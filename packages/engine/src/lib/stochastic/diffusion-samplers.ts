@@ -90,7 +90,11 @@ export const diffusionSamplerContract: Contract<SamplerState, DiffusionSamplerPa
     description: "the model's estimate of the clean samples at the step",
   }),
   'sampler/noiseLevel': scalar({ description: 'sigma(t) of the cloud after the step', direction: 'lower' }),
-  'sampler/time': scalar({ description: 'the diffusion time t after the step', direction: 'lower' }),
+  'sampler/time': scalar({
+    description: 'the diffusion time t after the step',
+    direction: 'lower',
+    quantity: 'progress',
+  }),
   'sampler/step': scalar({ description: 'the steps taken' }),
   'sampler/cloud': derived<SamplerState>({
     description: 'the cloud as points (the first two coordinates) at the step',

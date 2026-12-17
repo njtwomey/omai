@@ -327,8 +327,11 @@ function sweepContract<S, C extends Config, K extends string>(
 ): Contract<SweepState, SweepPath> {
   const metrics: string[] = [...spec.metrics, ...(spec.final ?? [])]
   const out: Record<string, Source<SweepState> | EventSource> = {
-    'trial/config': scalar({ description: 'the index of the trial’s configuration in the design' }),
-    'trial/repeat': scalar({ description: 'which repeat of the configuration this trial is' }),
+    'trial/config': scalar({
+      description: 'the index of the trial’s configuration in the design',
+      quantity: 'progress',
+    }),
+    'trial/repeat': scalar({ description: 'which repeat of the configuration this trial is', quantity: 'progress' }),
     'trial/best': scalar({ description: 'the best objective value of any trial so far' }),
     'sweep/configurations': derived({
       description: 'each configuration with the mean and spread of its repeats so far',

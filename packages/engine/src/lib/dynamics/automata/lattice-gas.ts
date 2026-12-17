@@ -282,7 +282,7 @@ export function latticeGasContract(
       shape: ['height', 'width'],
       description: latticeGasChannels['lattice/occupancy'].description,
     }),
-    'lattice/mass': scalar({ description: latticeGasChannels['lattice/mass'].description }),
+    'lattice/mass': scalar({ description: latticeGasChannels['lattice/mass'].description, quantity: 'invariant' }),
     'lattice/momentum': tensor({
       role: 'state',
       shape: [2],

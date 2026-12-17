@@ -397,7 +397,7 @@ export function graphicalLassoSelectionAlgorithm(
           description: graphicalLassoSelectionChannels.criterion.description,
         },
         edges: { description: graphicalLassoSelectionChannels.edges.description },
-        gap: { description: graphicalLassoSelectionChannels.gap.description, direction: 'lower' },
+        gap: { description: graphicalLassoSelectionChannels.gap.description, direction: 'lower', quantity: 'gap' },
       },
       tensors: {
         precision: {

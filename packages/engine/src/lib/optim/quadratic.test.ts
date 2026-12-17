@@ -78,7 +78,7 @@ describe('active set', () => {
       policy: tracePolicy({ messages: true, tensors: true, detail: 'full', roles: ['param'] }),
     })
     expect(r.state.solution.status).toBe('optimal')
-    const changes = messages(rec.run(), 'workingSet').map((m) => m.payload as { added: number; removed: number })
+    const changes = messages(rec.run(), 'workingSetChange').map((m) => m.payload as { added: number; removed: number })
     // The book's path: drop constraint 3, step to (1, 0), drop 5, step to (1, 1.5) where constraint 1 blocks, then stop.
     expect(changes.map((c) => [c.added, c.removed])).toEqual([
       [-1, 2],

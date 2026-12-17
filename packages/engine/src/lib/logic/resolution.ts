@@ -277,7 +277,7 @@ export interface Answer {
 
 /** What a step did, for the trace (Byrd's box ports plus solutions, cuts and exceptions). */
 export interface SldEvent {
-  readonly kind: 'call' | 'exit' | 'redo' | 'fail' | 'solution' | 'cut' | 'exception' | 'depth'
+  readonly kind: 'call' | 'exit' | 'redo' | 'fail' | 'solution' | 'cut' | 'exception' | 'depthLimit'
   readonly goal: Term | null
   readonly depth: number
   readonly via?: string
@@ -376,7 +376,7 @@ const SLD_SCHEMA: TraceSchema = channels({
     solution: { description: 'an answer', payload: { answer: 'bindings' } },
     cut: { description: 'a cut removed choice points', payload: { removed: 'count' } },
     exception: { description: 'an exception raised or caught', payload: { ball: 'term', caught: 'boolean' } },
-    depth: { description: 'a call beyond the depth limit failed', payload: { goal: 'goal', depth: 'depth' } },
+    depthLimit: { description: 'a call beyond the depth limit failed', payload: { goal: 'goal', depth: 'depth' } },
   },
 })
 
@@ -616,7 +616,7 @@ function machine(db0: Database, query: string | Term, options: SolveOptions): Al
     }
     if (depth + 1 > maxDepth) {
       s.depthLimited = true
-      emit(s, { kind: 'depth', goal: g, depth })
+      emit(s, { kind: 'depthLimit', goal: g, depth })
       if (record) addNode(s, s.node, 'depth limit', 'failure')
       backtrack(s)
       return
@@ -993,6 +993,7 @@ export interface SldChannels {
   readonly solution: Stepped<readonly SldSolution[]>
   readonly cut: Stepped<readonly SldCut[]>
   readonly exception: Stepped<readonly SldException[]>
+  readonly depthLimit: Stepped<readonly SldPort[]>
 }
 
 /**
@@ -1001,7 +1002,7 @@ export interface SldChannels {
  * @example
  * ```ts
  * import { sldChannels } from 'omai-engine/logic'
- * Object.keys(sldChannels).length // => 11
+ * Object.keys(sldChannels).length // => 12
  * ```
  */
 export const sldChannels: ChannelTable<SldChannels> = {
@@ -1046,6 +1047,14 @@ export const sldChannels: ChannelTable<SldChannels> = {
   exception: stepChannel(
     'an exception raised or caught',
     valueTypes.record({ ball: valueTypes.nullable(valueTypes.text()), caught: valueTypes.flag() }),
+  ),
+  depthLimit: stepChannel(
+    'a call beyond the depth limit failed',
+    valueTypes.record({
+      goal: valueTypes.nullable(valueTypes.text()),
+      depth: valueTypes.integer(),
+      via: valueTypes.optional(valueTypes.text()),
+    }),
   ),
 }
 

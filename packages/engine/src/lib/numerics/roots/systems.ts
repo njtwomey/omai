@@ -115,7 +115,7 @@ export type SystemPath =
  */
 export const systemContract: Contract<SystemState, SystemPath> = defineContract({
   'system/x': tensor({ role: 'state', shape: ['n'], description: 'the iterate' }),
-  'system/residual': scalar({ description: 'the norm of F at the iterate', direction: 'lower' }),
+  'system/residual': scalar({ description: 'the norm of F at the iterate', direction: 'lower', quantity: 'residual' }),
   'system/step-length': scalar({ description: 'the line-search step length (1 = the full Newton step)' }),
   'system/backtracks': scalar({ description: 'halvings of the step by the line search' }),
   'system/jacobian-age': scalar({ description: 'iterations since the Jacobian was computed exactly' }),
@@ -496,7 +496,7 @@ export type FixedPointPath = 'fixed-point/x' | 'fixed-point/residual' | 'fixed-p
 /** What {@link fixedPointAlgorithm} logs, by path: the iterate, the norm of x - g(x) and the largest relative change. */
 export const fixedPointContract: Contract<FixedPointState, FixedPointPath> = defineContract({
   'fixed-point/x': tensor({ role: 'state', shape: ['n'], description: 'the iterate' }),
-  'fixed-point/residual': scalar({ description: 'the norm of x - g(x)', direction: 'lower' }),
+  'fixed-point/residual': scalar({ description: 'the norm of x - g(x)', direction: 'lower', quantity: 'residual' }),
   'fixed-point/change': scalar({
     description: 'the largest relative change of a coordinate in this step',
     quantity: 'change',

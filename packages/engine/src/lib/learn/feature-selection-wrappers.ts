@@ -486,7 +486,10 @@ export type RfecvPath = 'rfecv/fold' | 'rfecv/best' | 'rfecv/remaining'
 
 /** What a stepped cross-validated elimination logs, by path. */
 export const rfecvContract: Contract<unknown, RfecvPath> = defineContract({
-  'rfecv/fold': scalar({ description: 'the fold whose elimination path was just scored (from 0)' }),
+  'rfecv/fold': scalar({
+    description: 'the fold whose elimination path was just scored (from 0)',
+    quantity: 'progress',
+  }),
   'rfecv/best': scalar({ description: 'the feature count with the best total score, once all folds are done' }),
   'rfecv/remaining': scalar({ description: 'features kept by the final elimination' }),
 })

@@ -200,7 +200,7 @@ export function mplpAlgorithm(
       metrics: {
         dual: { description: mplpChannels.dual.description, direction: 'lower' },
         primal: { description: mplpChannels.primal.description, direction: 'higher' },
-        gap: { description: mplpChannels.gap.description, direction: 'lower' },
+        gap: { description: mplpChannels.gap.description, direction: 'lower', quantity: 'gap' },
         change: { description: mplpChannels.change.description, direction: 'lower', quantity: 'change' },
       },
     }),

@@ -84,6 +84,7 @@ export interface DualAnnealingChannels {
   readonly step: RealSteps
   readonly nfev: RealSteps
   readonly temperature: RealSteps
+  readonly currentValue: RealSteps
   readonly current: TensorSteps<'float64'>
   readonly restarts: RealSteps
   readonly x: TensorSteps<'float64'>
@@ -95,7 +96,7 @@ export interface DualAnnealingChannels {
  * @example
  * ```ts
  * import { dualAnnealingChannels } from 'omai-engine/optim/minimize'
- * Object.keys(dualAnnealingChannels).length // => 7
+ * Object.keys(dualAnnealingChannels).length // => 8
  * ```
  */
 export const dualAnnealingChannels: ChannelTable<DualAnnealingChannels> = {
@@ -103,6 +104,7 @@ export const dualAnnealingChannels: ChannelTable<DualAnnealingChannels> = {
   step: stepChannels.real('length of the last accepted step'),
   nfev: stepChannels.real('objective evaluations so far'),
   temperature: stepChannels.real('visiting temperature'),
+  currentValue: stepChannels.real('objective at the current point'),
   current: stepChannels.float64('current point of the chain', 'n'),
   restarts: stepChannels.real('reannealing restarts so far'),
   x: stepChannels.float64('current iterate', 'n'),
@@ -214,7 +216,7 @@ export function dualAnnealingAlgorithm(
       gradient: false,
       metrics: {
         temperature: { description: dualAnnealingChannels.temperature.description },
-        current: { description: 'objective at the current point' },
+        currentValue: { description: dualAnnealingChannels.currentValue.description },
         restarts: { description: dualAnnealingChannels.restarts.description },
       },
       tensors: { current: { role: 'state', description: dualAnnealingChannels.current.description, shape: ['n'] } },
@@ -372,7 +374,7 @@ export function dualAnnealingAlgorithm(
     reason: vectorReason,
     observe: (s) =>
       observeVector(s, {
-        metrics: { temperature: s.temperature, current: s.currentValue, restarts: s.restarts },
+        metrics: { temperature: s.temperature, currentValue: s.currentValue, restarts: s.restarts },
         tensors: { current: { role: 'state', value: s.current } },
       }),
   }

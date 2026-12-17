@@ -55,7 +55,7 @@ export type StreamPath = 'stream/row' | 'stream/uncertainty' | 'stream/queried' 
 
 /** What a stepped stream learner logs, by path: the row, its uncertainty, whether it was bought, labels so far. */
 export const streamContract: Contract<unknown, StreamPath> = defineContract({
-  'stream/row': scalar({ description: 'the index of the arriving row' }),
+  'stream/row': scalar({ description: 'the index of the arriving row', quantity: 'progress' }),
   'stream/uncertainty': scalar({ description: 'the model’s uncertainty about the row, in [0, 1]', direction: 'lower' }),
   'stream/queried': scalar({ description: '1 when the row was labelled, else 0' }),
   'stream/labeled': scalar({ description: 'labels bought so far' }),

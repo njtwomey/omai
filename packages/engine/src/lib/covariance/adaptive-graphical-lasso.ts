@@ -144,7 +144,7 @@ export function adaptiveGraphicalLassoAlgorithm(
         gap: {
           description: adaptiveGraphicalLassoChannels.gap.description,
           direction: 'lower',
-          quantity: 'stationarity',
+          quantity: 'gap',
         },
         objective: {
           description: adaptiveGraphicalLassoChannels.objective.description,

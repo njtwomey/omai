@@ -53,7 +53,7 @@ export const LP_INTERIOR_SCHEMA: TraceSchema = channels({
     objective: LP_OBJECTIVE,
     primalResidual: { description: 'relative primal residual', direction: 'lower' },
     dualResidual: { description: 'relative dual residual', direction: 'lower' },
-    gap: { description: 'relative duality gap', direction: 'lower', quantity: 'stationarity' },
+    gap: { description: 'relative duality gap', direction: 'lower', quantity: 'gap' },
   },
   tensors: { x: LP_POINT },
 })

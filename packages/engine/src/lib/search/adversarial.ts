@@ -140,7 +140,7 @@ const GAME_MESSAGES = {
     description: 'the node visited',
     payload: { node: 'state label', depth: 'ply', kind: 'max, min, chance or leaf' },
   },
-  value: { description: 'values backed up', payload: { nodes: 'labels and values' } },
+  backup: { description: 'values backed up', payload: { nodes: 'labels and values' } },
 }
 
 /** The channels of a game search that visits every child. */
@@ -361,7 +361,7 @@ function gameEngine<S, A>(
           ...(s.visited === null ? [] : [{ kind: 'visit', payload: s.visited as Json }]),
           ...(s.backedUp.length === 0
             ? []
-            : [{ kind: 'value', payload: { nodes: s.backedUp.map((b) => ({ node: b.node, value: b.value })) } }]),
+            : [{ kind: 'backup', payload: { nodes: s.backedUp.map((b) => ({ node: b.node, value: b.value })) } }]),
           ...(s.pruned.length === 0 ? [] : [{ kind: 'prune', payload: { nodes: s.pruned } as Json }]),
         ],
       }
@@ -387,12 +387,16 @@ function runGame<S, A>(algorithm: Algorithm<GameSearchState<A> & EngineState<S, 
 /** One record of the `visit` channel. */
 export type VisitedNode = { readonly node: string; readonly depth: number; readonly kind: string }
 
+/** One record of the `backup` channel: the values backed up at a step. */
+export type BackedUpValues = { readonly nodes: readonly { readonly node: string; readonly value: number }[] }
+
 /** What {@link minimaxAlgorithm} and {@link expectimaxAlgorithm} write. */
 export interface GameSearchChannels {
   readonly nodes: CountSteps
   readonly cutoffs: RealSteps
   readonly value: RealSteps
   readonly visit: Stepped<readonly VisitedNode[]>
+  readonly backup: Stepped<readonly BackedUpValues[]>
 }
 
 /**
@@ -401,7 +405,7 @@ export interface GameSearchChannels {
  * @example
  * ```ts
  * import { gameSearchChannels } from 'omai-engine/search'
- * Object.keys(gameSearchChannels) // => ['nodes', 'cutoffs', 'value', 'visit']
+ * Object.keys(gameSearchChannels) // => ['nodes', 'cutoffs', 'value', 'visit', 'backup']
  * ```
  */
 export const gameSearchChannels: ChannelTable<GameSearchChannels> = {
@@ -411,6 +415,12 @@ export const gameSearchChannels: ChannelTable<GameSearchChannels> = {
   visit: stepChannel(
     'the node visited',
     valueTypes.record({ node: valueTypes.text(), depth: valueTypes.integer(), kind: valueTypes.text() }),
+  ),
+  backup: stepChannel(
+    'values backed up',
+    valueTypes.record({
+      nodes: valueTypes.list(valueTypes.record({ node: valueTypes.text(), value: valueTypes.real() })),
+    }),
   ),
 }
 
@@ -473,6 +483,7 @@ export interface AlphaBetaChannels {
   readonly value: RealSteps
   readonly visit: Stepped<readonly VisitedNode[]>
   readonly prune: Stepped<readonly CutOffs[]>
+  readonly backup: Stepped<readonly BackedUpValues[]>
 }
 
 /**
@@ -481,7 +492,7 @@ export interface AlphaBetaChannels {
  * @example
  * ```ts
  * import { alphaBetaChannels } from 'omai-engine/search'
- * Object.keys(alphaBetaChannels) // => ['nodes', 'cutoffs', 'value', 'visit', 'prune']
+ * Object.keys(alphaBetaChannels) // => ['nodes', 'cutoffs', 'value', 'visit', 'prune', 'backup']
  * ```
  */
 export const alphaBetaChannels: ChannelTable<AlphaBetaChannels> = {
@@ -496,6 +507,12 @@ export const alphaBetaChannels: ChannelTable<AlphaBetaChannels> = {
     'cutoffs',
     valueTypes.record({
       nodes: valueTypes.list(valueTypes.record({ node: valueTypes.text(), skipped: valueTypes.integer() })),
+    }),
+  ),
+  backup: stepChannel(
+    'values backed up',
+    valueTypes.record({
+      nodes: valueTypes.list(valueTypes.record({ node: valueTypes.text(), value: valueTypes.real() })),
     }),
   ),
 }

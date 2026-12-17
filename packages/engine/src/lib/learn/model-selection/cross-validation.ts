@@ -185,7 +185,7 @@ export type CrossValidatePath =
 
 /** What a stepped cross-validation logs, by path. */
 export const crossValidateContract: Contract<unknown, CrossValidatePath> = defineContract({
-  'cv/fold': scalar({ description: 'the fold just fitted and scored (from 0)' }),
+  'cv/fold': scalar({ description: 'the fold just fitted and scored (from 0)', quantity: 'progress' }),
   'cv/trainSize': scalar({ description: 'rows the fold was fitted on' }),
   'cv/testSize': scalar({ description: 'rows the fold was scored on' }),
   'cv/testScore': scalar({ description: 'the test score of the fold under the first scorer', direction: 'higher' }),
@@ -449,7 +449,7 @@ export type CrossValPredictPath = 'cv/fold' | 'cv/testSize' | 'cv/predicted'
 
 /** What a stepped out-of-fold prediction logs, by path. */
 export const crossValPredictContract: Contract<unknown, CrossValPredictPath> = defineContract({
-  'cv/fold': scalar({ description: 'the fold just fitted and predicted (from 0)' }),
+  'cv/fold': scalar({ description: 'the fold just fitted and predicted (from 0)', quantity: 'progress' }),
   'cv/testSize': scalar({ description: 'rows predicted by the fold' }),
   'cv/predicted': scalar({ description: 'rows with an out-of-fold prediction so far' }),
 })
@@ -625,7 +625,7 @@ export type LearningCurvePath = 'curve/fold' | 'curve/size' | 'curve/trainScore'
 
 /** What a stepped learning curve logs, by path. */
 export const learningCurveContract: Contract<unknown, LearningCurvePath> = defineContract({
-  'curve/fold': scalar({ description: 'the fold of the job just done (from 0)' }),
+  'curve/fold': scalar({ description: 'the fold of the job just done (from 0)', quantity: 'progress' }),
   'curve/size': scalar({ description: 'the number of training rows of the job just done' }),
   'curve/trainScore': scalar({ description: 'the score on the training rows used', direction: 'higher' }),
   'curve/testScore': scalar({ description: 'the score on the fold’s test rows', direction: 'higher' }),

@@ -338,7 +338,7 @@ export function deepEnsembleAlgorithm(
     config: { estimator: estimator.name, members: count, bootstrap: options.bootstrap ?? false },
     schema: channels({
       metrics: {
-        'member/index': { description: deepEnsembleChannels['member/index'].description },
+        'member/index': { description: deepEnsembleChannels['member/index'].description, quantity: 'progress' },
         'ensemble/disagreement': { description: deepEnsembleChannels['ensemble/disagreement'].description },
       },
     }),
@@ -523,7 +523,7 @@ export function mcDropoutAlgorithm(
     config: { passes, kind: options.kind ?? 'auto' },
     schema: channels({
       metrics: {
-        'pass/index': { description: mcDropoutChannels['pass/index'].description },
+        'pass/index': { description: mcDropoutChannels['pass/index'].description, quantity: 'progress' },
         'predictive/convergence': {
           description: mcDropoutChannels['predictive/convergence'].description,
           direction: 'lower',

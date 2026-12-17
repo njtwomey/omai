@@ -257,7 +257,7 @@ export type BootstrapPath = 'bootstrap/replicate' | 'bootstrap/outOfBag' | 'boot
 
 /** What a stepped bootstrap estimate logs, by path. */
 export const bootstrapContract: Contract<unknown, BootstrapPath> = defineContract({
-  'bootstrap/replicate': scalar({ description: 'the replicate just fitted (from 0)' }),
+  'bootstrap/replicate': scalar({ description: 'the replicate just fitted (from 0)', quantity: 'progress' }),
   'bootstrap/outOfBag': scalar({ description: 'the running leave-one-out bootstrap error', direction: 'lower' }),
   'bootstrap/seen': scalar({ description: 'samples that have been out of bag at least once' }),
   'bootstrap/inBag': scalar({ description: 'distinct samples in this replicate' }),

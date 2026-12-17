@@ -360,7 +360,8 @@ function fitSchema(model: Module, plan: readonly Planned[], options: FitOptions)
     for (const name of Object.keys(options.validation.metrics ?? {}))
       metrics[`val_${name}`] = metric(`validation ${name}`)
   }
-  if (plan.length > 1) metrics['phase'] = metric('the index of the phase the step belongs to')
+  if (plan.length > 1)
+    metrics['phase'] = { ...metric('the index of the phase the step belongs to'), quantity: 'progress' }
   for (const [path, p] of params) {
     const shape = [...(p as Tensor).shape]
     metrics[`paramNorm/${path}`] = metric(`norm of the parameter ${path}`)
@@ -373,7 +374,8 @@ function fitSchema(model: Module, plan: readonly Planned[], options: FitOptions)
     for (const name of taps)
       tensors[`activations.${name}`] = { role: 'activation', description: `tapped at ${name}`, shape: ['batch', '...'] }
   return channels({
-    metrics: Object.assign(metrics, ...declared.map((d) => d.metrics ?? {})),
+    // A callback that declares a name of the run's own does not redescribe it.
+    metrics: Object.assign({}, ...declared.map((d) => d.metrics ?? {}), metrics),
     tensors: Object.assign(tensors, ...declared.map((d) => d.tensors ?? {})),
   })
 }
@@ -649,6 +651,14 @@ export function fitAlgorithm(model: Module, data: TabularData, options: FitOptio
       const step = s.step + 1
       let stopped: string | undefined
       let lrScale = s.lrScale
+      // What the loop writes itself at a step: a callback that logs one of these is not a second writer of it.
+      const writtenByLoop = (name: string, at: number): boolean => {
+        if (name === 'lr') return planned.lbfgs === undefined && planned.learningRate !== undefined
+        const [kind, ...rest] = name.split('/')
+        const role = kind === 'gradNorm' ? 'grad' : kind === 'paramNorm' ? 'param' : undefined
+        if (role === undefined || !ctx.run.due(at) || !ctx.run.policy.roles.includes(role)) return false
+        return rest.join('/') in treePaths(s.params)
+      }
       // `at` is the step the tape labels the hook's records with: for the hooks of a step under way, the one after it,
       // as the loop labels its own series of that step.
       const hook = (params: Params, step: number, at: number): TrainingHookContext => ({
@@ -658,7 +668,9 @@ export function fitAlgorithm(model: Module, data: TabularData, options: FitOptio
         params,
         lrScale,
         run: ctx.run,
-        log: (name, value) => ctx.run.metric(at, name, value),
+        log: (name, value) => {
+          if (!writtenByLoop(name, at)) ctx.run.metric(at, name, value)
+        },
         logTensor: (name, role, value) => ctx.run.tensor(at, name, role, value),
         stop: (reason) => {
           stopped ??= reason

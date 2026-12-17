@@ -163,7 +163,7 @@ describe('mirror descent and Frank-Wolfe against cvxpy', () => {
     expect(r.fun - c.out.fun).toBeLessThan(5e-3)
     const gaps = metricSeries(rec.run(), 'gap').values.filter(Number.isFinite)
     expect((gaps.at(-1) ?? Infinity) < (gaps[0] ?? 0)).toBe(true)
-    expect(messages(rec.run(), 'step').length).toBeGreaterThan(0)
+    expect(messages(rec.run(), 'stepKind').length).toBeGreaterThan(0)
     // The standard step 2 / (k + 2) over the L2 ball.
     const ball = O.frankWolfe((x) => sum(square(sub(x as Value, tensor([3, 4])))), [0, 0], O.l2BallLmo(1), {
       variant: 'standard',

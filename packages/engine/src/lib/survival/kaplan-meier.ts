@@ -371,7 +371,7 @@ export function kaplanMeierAlgorithm(
     config: { n: sample.n },
     schema: channels({
       metrics: {
-        time: { description: kaplanMeierChannels.time.description },
+        time: { description: kaplanMeierChannels.time.description, quantity: 'progress' },
         survival: { description: kaplanMeierChannels.survival.description },
         atRisk: { description: kaplanMeierChannels.atRisk.description },
         standardError: { description: kaplanMeierChannels.standardError.description },

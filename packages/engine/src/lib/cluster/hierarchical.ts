@@ -220,7 +220,7 @@ export function agglomerativeAlgorithm(
     schema: channels({
       metrics: {
         height: { description: agglomerativeChannels.height.description },
-        clusters: { description: agglomerativeChannels.clusters.description },
+        clusters: { description: agglomerativeChannels.clusters.description, quantity: 'progress' },
       },
       tensors: {
         labels: { role: 'state', description: agglomerativeChannels.labels.description, shape: ['n'] },

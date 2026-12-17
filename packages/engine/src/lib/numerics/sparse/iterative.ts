@@ -166,7 +166,9 @@ export const krylovChannels: ChannelTable<KrylovChannels> = {
 
 const schemaOf = (n: number): TraceSchema =>
   channels({
-    metrics: { residualNorm: { description: krylovChannels.residualNorm.description, direction: 'lower' } },
+    metrics: {
+      residualNorm: { description: krylovChannels.residualNorm.description, direction: 'lower', quantity: 'residual' },
+    },
     tensors: { x: { role: 'state', description: krylovChannels.x.description, shape: [n] } },
   })
 

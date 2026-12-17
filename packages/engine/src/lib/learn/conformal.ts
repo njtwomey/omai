@@ -258,7 +258,7 @@ export type CrossConformalPath = 'cross/fold' | 'cross/trainSize' | 'cross/resid
 
 /** What a stepped cross-conformal fit logs, by path. */
 export const crossConformalContract: Contract<unknown, CrossConformalPath> = defineContract({
-  'cross/fold': scalar({ description: 'the fold just fitted (from 0)' }),
+  'cross/fold': scalar({ description: 'the fold just fitted (from 0)', quantity: 'progress' }),
   'cross/trainSize': scalar({ description: 'rows the fold model was fitted on' }),
   'cross/residual': scalar({ description: 'the mean out-of-fold absolute residual of the fold' }),
   'cross/maxResidual': scalar({ description: 'the largest out-of-fold absolute residual so far' }),

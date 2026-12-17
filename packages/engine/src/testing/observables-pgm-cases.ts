@@ -278,7 +278,7 @@ export const cases: readonly ObservableCase[] = [
   }),
   // AD3 and the graph-cut moves reject a factor value that is not a number when they are built, so they have no fixture.
   solverCase('ad3Algorithm', () => pgm.ad3Algorithm(ising()), {
-    skip: { 'R3.objective': bounded, 'R3.stop': 'it stops on the gap or the ADMM residuals, which are not a quantity' },
+    skip: { 'R3.objective': bounded },
   }),
   solverCase('iteratedConditionalModes', () => pgm.iteratedConditionalModes(ising()), {
     failure: failureFixture(() => pgm.iteratedConditionalModes(lost())),

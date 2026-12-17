@@ -216,7 +216,7 @@ export function graphicalLassoAlgorithm(
     config: { alpha: typeof alpha === 'number' ? alpha : 'matrix', tol },
     schema: channels({
       metrics: {
-        gap: { description: graphicalLassoChannels.gap.description, direction: 'lower', quantity: 'stationarity' },
+        gap: { description: graphicalLassoChannels.gap.description, direction: 'lower', quantity: 'gap' },
         objective: {
           description: graphicalLassoChannels.objective.description,
           direction: 'lower',

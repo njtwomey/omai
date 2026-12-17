@@ -135,7 +135,11 @@ export const subspaceIterationChannels: ChannelTable<SubspaceIterationChannels> 
 const schemaOf = (n: number, k: number): TraceSchema =>
   channels({
     metrics: {
-      maxResidual: { description: subspaceIterationChannels.maxResidual.description, direction: 'lower' },
+      maxResidual: {
+        description: subspaceIterationChannels.maxResidual.description,
+        direction: 'lower',
+        quantity: 'residual',
+      },
       leadingRitzValue: { description: subspaceIterationChannels.leadingRitzValue.description },
     },
     tensors: {

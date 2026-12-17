@@ -288,6 +288,7 @@ export const keplerContract: Contract<KeplerState, KeplerPath> = defineContract(
   'kepler/residual': scalar({
     description: 'E - e sin E - M at the iterate (or its hyperbolic form)',
     direction: 'lower',
+    quantity: 'residual',
   }),
   'kepler/error': scalar({ description: 'the distance of the iterate from the root', direction: 'lower' }),
   'kepler/digits': scalar({ description: 'correct decimal digits of the iterate: -log10 of the error, capped at 16' }),

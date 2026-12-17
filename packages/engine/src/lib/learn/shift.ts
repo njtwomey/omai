@@ -364,7 +364,7 @@ export function emPriorAdjustmentAlgorithm(
     config: { nTarget: nT, k, tol, maxIterations: options.maxIterations ?? 100 },
     schema: channels({
       metrics: {
-        'em/iteration': { description: emPriorAdjustmentChannels['em/iteration'].description },
+        'em/iteration': { description: emPriorAdjustmentChannels['em/iteration'].description, quantity: 'progress' },
         'em/change': {
           description: emPriorAdjustmentChannels['em/change'].description,
           direction: 'lower',

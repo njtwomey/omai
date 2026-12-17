@@ -371,7 +371,10 @@ export type GptqPath = 'quant/column' | 'quant/error' | 'quant/loss' | 'quant/we
 
 /** What a stepped GPTQ logs: the column quantised, its rounding error, the loss so far and the weight as it stands. */
 export const gptqContract: Contract<unknown, GptqPath> = defineContract({
-  'quant/column': scalar({ description: 'the column quantised at this step (a column of the original weight)' }),
+  'quant/column': scalar({
+    description: 'the column quantised at this step (a column of the original weight)',
+    quantity: 'progress',
+  }),
   'quant/error': scalar({
     description: 'the squared rounding error of the column, summed over rows, before compensation',
     direction: 'lower',
@@ -541,7 +544,7 @@ function gptqRun(
     done: (s) => (s.j >= cols ? 'completed' : undefined),
     reason: (_s, _t, status) => (status === 'completed' ? `all ${cols} columns quantised` : undefined),
     schema: withContract(
-      traceChannels({ metrics: { columns: { description: gptqChannels.columns.description } } }),
+      traceChannels({ metrics: { columns: { description: gptqChannels.columns.description, quantity: 'progress' } } }),
       gptqContract,
     ),
     observe: (s) => ({ metrics: { columns: s.j } }),

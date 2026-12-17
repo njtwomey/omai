@@ -176,7 +176,7 @@ export function psroAlgorithm(
   }
   const schema: TraceSchema = channels({
     metrics: {
-      nashConv: { description: psroChannels.nashConv.description, direction: 'lower' },
+      nashConv: { description: psroChannels.nashConv.description, direction: 'lower', quantity: 'gap' },
       populationSize: { description: psroChannels.populationSize.description },
     },
     tensors: { strategy: { role: 'state', description: psroChannels.strategy.description, shape: [size] } },

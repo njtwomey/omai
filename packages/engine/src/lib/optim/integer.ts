@@ -376,7 +376,7 @@ export function milpAlgorithm(
       metrics: {
         incumbent: { description: milpChannels.incumbent.description, direction: 'lower', quantity: 'objective' },
         bound: { description: milpChannels.bound.description },
-        gap: { description: milpChannels.gap.description, direction: 'lower', quantity: 'stationarity' },
+        gap: { description: milpChannels.gap.description, direction: 'lower', quantity: 'gap' },
         open: { description: milpChannels.open.description },
       },
       messages: { node: { description: milpChannels.node.description } },

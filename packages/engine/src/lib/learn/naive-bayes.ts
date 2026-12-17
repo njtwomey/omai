@@ -465,7 +465,7 @@ export function naiveBayesAlgorithm(
     config: { family: hyper.family, alpha: hyper.alpha, rows: m.n },
     schema: channels({
       metrics: {
-        rows: { description: naiveBayesChannels.rows.description, direction: 'higher' },
+        rows: { description: naiveBayesChannels.rows.description, direction: 'higher', quantity: 'progress' },
         accuracy: {
           description: naiveBayesChannels.accuracy.description,
           direction: 'higher',
@@ -1217,7 +1217,7 @@ function aodeAlgorithm(data: LearnData, h: DiscreteBayesHyper): Algorithm<AodeSt
     config: { alpha: h.alpha, rows: m.n },
     schema: channels({
       metrics: {
-        rows: { description: 'training rows counted so far', direction: 'higher' },
+        rows: { description: 'training rows counted so far', direction: 'higher', quantity: 'progress' },
         accuracy: { description: 'prequential accuracy', direction: 'higher' },
         logLoss: { description: 'mean log loss of each row’s class before it was counted', direction: 'lower' },
       },

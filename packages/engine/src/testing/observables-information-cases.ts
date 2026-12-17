@@ -50,7 +50,6 @@ const damaged = (positions: readonly number[]) => {
 
 const bounds = {
   'R3.objective': 'it reports the two bounds on the capacity, and a bound has no quantity (README 2.8)',
-  'R3.stop': 'it stops on the gap between the bounds, which is not a quantity',
 }
 const checking = {
   'R3.objective': 'belief propagation descends no objective',

@@ -15,7 +15,6 @@ import {
   channels,
   defineContract,
   divergedIfNotFinite,
-  type ObservationOf,
   type RealSteps,
   runAlgorithm,
   scalar,
@@ -370,17 +369,15 @@ export type HeatFemPath = 'pde/t' | 'pde/u' | 'pde/norm'
 
 /** What {@link heatFemAlgorithm} logs, by path: the time, the nodal values and their l2 norm. */
 export const heatFemContract: Contract<HeatFemState, HeatFemPath> = defineContract({
-  'pde/t': scalar({ description: 'the time reached' }),
+  'pde/t': scalar({ description: 'the time reached', quantity: 'progress' }),
   'pde/u': tensor({ role: 'state', shape: ['node'], description: 'the nodal values' }),
   'pde/norm': scalar({ description: 'the l2 norm of the nodal values' }),
 })
 
 /** What {@link heatFemAlgorithm} writes. */
 export interface HeatFemChannels {
-  readonly t: RealSteps
   readonly 'pde/t': RealSteps
   readonly 'pde/norm': RealSteps
-  readonly u: TensorSteps<'float64'>
   readonly 'pde/u': TensorSteps<'float64'>
 }
 
@@ -390,14 +387,12 @@ export interface HeatFemChannels {
  * @example
  * ```ts
  * import { heatFemChannels } from 'omai-engine/dynamics/pde'
- * Object.keys(heatFemChannels) // => ['t', 'pde/t', 'pde/norm', 'u', 'pde/u']
+ * Object.keys(heatFemChannels) // => ['pde/t', 'pde/norm', 'pde/u']
  * ```
  */
 export const heatFemChannels: ChannelTable<HeatFemChannels> = {
-  t: stepChannels.real('time'),
   'pde/t': stepChannels.real(heatFemContract['pde/t'].description),
   'pde/norm': stepChannels.real(heatFemContract['pde/norm'].description),
-  u: stepChannels.float64('nodal values', 'node'),
   'pde/u': stepChannels.float64(heatFemContract['pde/u'].description, 'node'),
 }
 
@@ -461,13 +456,7 @@ export function heatFemAlgorithm(
   return {
     name: 'heat-fem',
     config: { dt, theta, tEnd: options.tEnd, steps },
-    schema: withContract(
-      channels({
-        metrics: { t: { description: heatFemChannels.t.description } },
-        tensors: { u: { role: 'state', description: heatFemChannels.u.description, shape: ['node'] } },
-      }),
-      heatFemContract,
-    ),
+    schema: withContract(channels({}), heatFemContract),
     init: () => ({ step: 0, u: start, t: 0, ts: [0], us: [start] }),
     step: (s, ctx) => {
       const rhs = csrApply(explicitPart, s.u)
@@ -489,10 +478,6 @@ export function heatFemAlgorithm(
     },
     done: (s) => divergedIfNotFinite(s.u) ?? (s.step >= steps ? 'completed' : undefined),
     reason: (_s, _t, status) => (status === 'completed' ? `the end time ${options.tEnd} was reached` : undefined),
-    observe: (s): ObservationOf<HeatFemChannels> => ({
-      metrics: { t: s.t },
-      tensors: { u: { role: 'state', value: s.u } },
-    }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as HeatFemState,
   }

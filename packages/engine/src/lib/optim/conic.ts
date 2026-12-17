@@ -424,7 +424,7 @@ export function conicBarrierAlgorithm(
           direction: 'lower',
           quantity: 'objective',
         },
-        gap: { description: conicBarrierChannels.gap.description, direction: 'lower', quantity: 'stationarity' },
+        gap: { description: conicBarrierChannels.gap.description, direction: 'lower', quantity: 'gap' },
         t: { description: conicBarrierChannels.t.description },
         newtonSteps: { description: conicBarrierChannels.newtonSteps.description },
       },

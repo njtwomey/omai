@@ -32,7 +32,7 @@ Results on finite games are unchanged (compared case by case before and after). 
 
 ## 5. Open, for the owner
 
-- **GA-D1.** NashConv and exploitability are gaps to equilibrium, and README 2.8 gives a gap no quantity. So no game run says which number measures its progress. A new quantity, or count them as `stationarity`?
+- **GA-D1.** NashConv and exploitability are gaps to equilibrium, and README 2.8 gave a gap no quantity. So no game run said which number measures its progress. Applied (decision 12): both carry the quantity `gap`.
 - **GA-D2.** `sampledShapley` ends `converged` after a count of orders, not a test.
 - **GA-D3.** `normalFormGame` accepts payoffs that are not finite. Should it throw, by the failure convention (F5)?
 

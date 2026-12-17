@@ -155,7 +155,7 @@ export function pathAlgorithm(spec: PathSpec): Algorithm<PathState, keyof PathCh
     config: spec.config ?? { steps: dts.length },
     schema: channels({
       metrics: {
-        t: { description: pathChannels.t.description },
+        t: { description: pathChannels.t.description, quantity: 'progress' },
         mean: { description: pathChannels.mean.description },
       },
       tensors: { state: { role: 'state', description: pathChannels.state.description, shape: [...x0.shape] } },

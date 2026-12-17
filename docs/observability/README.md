@@ -173,7 +173,7 @@ into the `run` event with the rest of the schema, so a tape carries it, and a ta
 order, so a viewer or a test asks for "the objective of this run" without knowing whether the method calls it `loss`, `objective`,
 `cost` or `deviance`. An empty answer means the method does not tag it, or the tape is old: the reader falls back to the names it knows.
 
-| quantity       | what the metric is                                                                                                                       | names tagged today in `optim` and `linear`                                                                        |
+| quantity       | what the metric is                                                                                                                       | names tagged, for example                                                                                         |
 | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | `objective`    | the value of what the method minimises or maximises at its iterate: a loss, a penalised likelihood, a deviance, a cost                   | `loss`, `objective`, `cost`, `primal`, `deviance`, `incumbent`, `criterion`, `solver/objective`, `ls/phi`         |
 | `stationarity` | how far the iterate is from a stationary point by the method's first-order stop test; not a constraint violation or a duality gap        | `gradNorm`, `gradient`, `projectedGradNorm`, `projectedGradient`, `kkt`, `optimality`, `violation` (SMO, dual CD) |
@@ -181,13 +181,19 @@ order, so a viewer or a test asks for "the objective of this run" without knowin
 | `change`       | how much the iterate, or the objective, changed since the previous step, as the stop test of a fixed-point or coordinate method reads it | `change`, `maxUpdate`, `maxChange`, `update`                                                                      |
 | `evaluations`  | how many evaluations of the objective (or of its gradient) the run has used so far                                                       | `nfev`, `evaluations`                                                                                             |
 | `evidence`     | the log evidence (the log marginal likelihood, or a bound on it) of the model given the data seen                                        | `logEvidence`, `evidence/logEvidence`, `blr/log-evidence`                                                         |
+| `gap`          | a certificate of how far the iterate is from optimal or from equilibrium, zero at a solution                                             | `gap`, `eg/gap`, `nashConv`, `exploitability`                                                                     |
+| `residual`     | how far the iterate is from solving the equations of the method: F(x) = 0, A x = b, A v = λ v, a boundary condition                      | `system/residual`, `residualNorm`, `shoot/miss`, `shot/miss`, `kepler/residual`, `poisson/residual`               |
+| `invariant`    | what the system should conserve (an energy, a momentum, a total mass), or its drift from the start value                                 | `bodies/energyDrift`, `mass/jacobi`, `pde/mass`, `lattice/mass`                                                   |
+| `progress`     | how far the run is along its own axis: simulated time, or the fold, round, stage or draw of a study, or the count worked through         | `pde/t`, `t`, `cv/fold`, `schedule/round`, `attack/step`, `stage`                                                 |
 
 The rules for a tag:
 - It is given only where the metric is exactly the quantity. Close is not enough: a smooth part of the objective (`smoothLoss`), the
-  best value so far (`best`), the mean over a population, a bound or a duality gap (`gap`, `dual`, `bound`), a constraint violation
+  best value so far (`best`), the mean over a population, a bound on the objective (`dual`, `bound`), a constraint violation
   (`violation` of a penalty method, `maxcv`), a residual of a splitting method (`primalResidual`), a trust radius or a mesh
   that a method reports beside its own `step`, a learning rate (`lr`), the loss of one round of an online learner and its cumulative sum, and a count of anything but evaluations
-  (`trials`, `innerSteps`) have none. The feasibility and duality measures differ from method to method, so they have no quantity.
+  (`trials`, `innerSteps`) have no quantity, `progress` apart where the count is the run's own axis. The feasibility measures differ
+  from method to method, so they have none. A `gap` is zero at a solution and bounds the distance to it; its scale is the method's
+  (absolute or relative), and the description says which.
 - A metric has at most one. A schema may have more than one name for a quantity when each is exactly it (a least-squares `cost`
   and the `loss` with the same value, `gradNorm` and `projectedGradNorm`, `step` and `alpha`). The names come in declaration order:
   in the vector family the shared ones (`loss`, `gradNorm`, `step`, `nfev`) first and the method's own after; for a model on the solver
@@ -200,9 +206,7 @@ The rules for a tag:
   (`fitAlgorithm`, the critic, the neural process, truncated BPTT) is the Euclidean norm of the minibatch gradient before clipping, so it is
   stochastic and noisier than a full-batch norm. Comparing two methods by
   `stationarity` compares their stop tests, not their norms.
-- The tag does not give a direction. The conformance sketch (optim-linear.md, section 7, rule R2) will require one on every
-  `objective` and `stationarity` metric; 19 of the tagged ones in `optim` and `linear` have none yet (listed in optim-linear.md, under
-  O-F02).
+- The tag does not give a direction. Rule R2 requires one on every `objective`, `stationarity`, `gap` and `residual` metric.
 
 ### 2.9 Neural trainers (a loop that fits the weights of a network by minibatches)
 
@@ -234,13 +238,13 @@ system conserved, the events, and an end that says which of the four things happ
 | M1  | the time (or the step count) and the state at each step                                                                                                                                            | a metric for the time, a tensor of role `state` with its shape | cheap; the state can be large   |
 | M2  | the step size and, for an adaptive integrator, the local error estimate, the order and whether the step was rejected                                                                               | quantity `step` (`h`), `error`, `order`, `rejected`            | cheap                           |
 | M3  | the evaluations of the right-hand side so far                                                                                                                                                      | quantity `evaluations` (`nfev`)                                | cheap                           |
-| M4  | what the system conserves, and its drift from the start value (energy, momentum, mass, the Jacobi constant)                                                                                        | per method; no quantity yet (dynamics.md, D-F09)               | one evaluation of the invariant |
+| M4  | what the system conserves, and its drift from the start value (energy, momentum, mass, the Jacobi constant)                                                                                        | quantity `invariant`                                           | one evaluation of the invariant |
 | M5  | what the system does that a reader waits for (a collision, a capture, an extinction, a settled board), each as an event with a description and a payload; a run that has reached such a state ends | a message path, and the end                                    | none                            |
 | M6  | how close the scheme is to instability, where a number exists (a Courant or diffusion number, the step ratio)                                                                                      | per method                                                     | cheap                           |
 | M7  | the end: `completed` when the end time or the step count was reached, `stopped` on a terminal event, `converged` only where a test fired, `diverged` when the state is not finite, with the reason | the end event                                                  | none                            |
 | M8  | a failure fixture: a field or a start state that makes the state non-finite ends `diverged` at once, with the last finite state on the tape                                                        | the end event (F2)                                             | none                            |
 
-Status in dynamics (dynamics.md): M1 exists for every method but the generic integrator (D-F04); M2 and M3 only in `solveIvp`; M4 in the celestial runs and the conservation laws, with no quantity (D-F09); M5 in five methods, none of which ends the run (D-F06); M6 nowhere;
+Status in dynamics (dynamics.md): M1 exists for every method but the generic integrator (D-F04); M2 and M3 only in `solveIvp`; M4 in the celestial runs, the lattices and the conservation laws, tagged `invariant`; M5 in five methods, none of which ends the run (D-F06); M6 nowhere;
 At the audit M7 failed for 18 runs that ended `converged` having tested nothing and for 11 with no reason (D-F02, D-F03), and M8 for 12 of the 19 fixtures (D-F01); all three are fixed since.
 
 ## 3. How an inventory is made
@@ -337,8 +341,8 @@ a method. Required means every case of the kind is checked; optional means it is
 | rule | what it checks                                                                                                                                                                                  | checklist          | solver   | estimator | path     | online   | bayesian | trainer  | simulation |
 | ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ | -------- | --------- | -------- | -------- | -------- | -------- | ---------- |
 | R1   | declared equals emitted, on the root run. Parts: `R1.never-emitted`, `R1.undeclared`, `R1.schema`.                                                                                              | C9                 | required | required  | optional | required | required | required | required   |
-| R2   | metadata: every path described, a direction on objective and stationarity scalars, a shape on tensors, and the rest a ratchet. Parts: `R2.description`, `R2.direction`, `R2.shape`, `R2.floor`. | C7                 | required | required  | optional | required | required | required | required   |
-| R3   | the method declares a metric of quantity objective and one of stationarity or change (a trainer: its gradient norm, of stationarity). Parts: `R3.objective`, `R3.stop`.                         | S1, S2, S6, T1, T3 | required | required  | n/a (1)  | n/a (2)  | required | required | n/a (6)    |
+| R2   | metadata: every path described, a direction on objective and stop-value scalars, a shape on tensors, and the rest a ratchet. Parts: `R2.description`, `R2.direction`, `R2.shape`, `R2.floor`.   | C7                 | required | required  | optional | required | required | required | required   |
+| R3   | the method declares a metric of quantity objective and one of stationarity, gap, residual or change (a trainer: its gradient norm). Parts: `R3.objective`, `R3.stop`.                           | S1, S2, S6, T1, T3 | required | required  | n/a (1)  | n/a (2)  | required | required | n/a (6)    |
 | R4   | the root run ends with a status of the vocabulary and, unless it converged, a reason. Parts: `R4.end`, `R4.status`, `R4.reason`.                                                                | C5, C6, S10, F1    | required | required  | required | required | required | required | required   |
 | R5   | with no tracer, observe is never called.                                                                                                                                                        | C8                 | required | required  | n/a (3)  | required | required | required | required   |
 | R6   | with one path subscribed, no dear derived path is computed.                                                                                                                                     | C8                 | optional | optional  | optional | optional | optional | optional | optional   |
@@ -386,7 +390,7 @@ key of one part (`R3.stop`). The keys:
 | `R0.case`                                                | the case did not run                                                                                                                                    |
 | `R1.never-emitted`, `R1.undeclared`, `R1.schema`         | declared and not emitted; emitted and not declared; a tape that differs from the schema, or none                                                        |
 | `R2.description`, `R2.direction`, `R2.shape`, `R2.floor` | a path without a description; an objective or stationarity scalar without a direction; a tensor without a shape; a fall below the metadata the case had |
-| `R3.objective`, `R3.stop`                                | no metric of quantity objective (or evidence, for a Bayesian method); none of stationarity or change                                                    |
+| `R3.objective`, `R3.stop`                                | no metric of quantity objective (or evidence, for a Bayesian method); none of stationarity, gap, residual or change                                     |
 | `R4.end`, `R4.status`, `R4.reason`                       | no end event; a status outside the vocabulary; no reason on a run that did not converge                                                                 |
 | `R5`, `R6`                                               | observe called with no tracer; a dear derived path computed unasked                                                                                     |
 | `R7.budget`, `R7.failure`                                | a budget of two steps that ends without a status and a reason; a failure fixture that does not end diverged or failed with a reason                     |

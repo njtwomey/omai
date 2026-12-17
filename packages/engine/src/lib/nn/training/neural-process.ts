@@ -33,7 +33,6 @@ import {
   channels,
   defineContract,
   divergedIfNotFinite,
-  type ObservationOf,
   type RealSteps,
   runAlgorithm,
   scalar,
@@ -173,7 +172,6 @@ export interface NeuralProcessTrainOptions {
 
 /** What {@link neuralProcessAlgorithm} writes. */
 export interface NeuralProcessChannels {
-  readonly loss: RealSteps
   readonly 'np/loss': RealSteps
   readonly 'np/contextSize': CountSteps
   readonly 'np/gradNorm': RealSteps
@@ -185,11 +183,10 @@ export interface NeuralProcessChannels {
  * @example
  * ```ts
  * import { neuralProcessChannels } from 'omai-engine/nn/training'
- * Object.keys(neuralProcessChannels) // => ['loss', 'np/loss', 'np/contextSize', 'np/gradNorm']
+ * Object.keys(neuralProcessChannels) // => ['np/loss', 'np/contextSize', 'np/gradNorm']
  * ```
  */
 export const neuralProcessChannels: ChannelTable<NeuralProcessChannels> = {
-  loss: stepChannels.real('the loss on the batch of tasks', 'lower'),
   'np/loss': stepChannels.real(neuralProcessContract['np/loss'].description, 'lower'),
   'np/contextSize': stepChannels.integer(neuralProcessContract['np/contextSize'].description),
   'np/gradNorm': stepChannels.real(neuralProcessContract['np/gradNorm'].description, 'lower'),
@@ -276,16 +273,9 @@ export function neuralProcessAlgorithm(
       return lost ?? (s.iteration >= options.iterations ? 'completed' : undefined)
     },
     reason: (_s, _t, status) => (status === 'completed' ? `all ${options.iterations} iterations done` : undefined),
-    schema: withContract(
-      channels({ metrics: { loss: { description: neuralProcessChannels.loss.description, direction: 'lower' } } }),
-      neuralProcessContract,
-    ),
+    schema: withContract(channels({}), neuralProcessContract),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as NeuralProcessState,
-    observe: (s): ObservationOf<NeuralProcessChannels> => {
-      const last = s.history[s.history.length - 1]
-      return { metrics: last === undefined ? {} : { loss: last.loss } }
-    },
   }
 }
 

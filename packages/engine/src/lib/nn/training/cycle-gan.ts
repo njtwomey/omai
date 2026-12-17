@@ -84,7 +84,7 @@ export const cycleGanContract: Contract<CycleGanState, CycleGanPath> = defineCon
   'player/discriminatorA/gradNorm': scalar({ description: 'the norm of its gradient' }),
   'player/discriminatorB/loss': scalar({ description: 'the loss of the discriminator of domain B at its last update' }),
   'player/discriminatorB/gradNorm': scalar({ description: 'the norm of its gradient' }),
-  'schedule/round': scalar({ description: 'rounds completed' }),
+  'schedule/round': scalar({ description: 'rounds completed', quantity: 'progress' }),
   'cycle/errorA': scalar({ description: 'the cycle error E |G_BA(G_AB(a)) - a|_1 on a fresh batch of domain A' }),
   'cycle/errorB': scalar({ description: 'the cycle error E |G_AB(G_BA(b)) - b|_1 on a fresh batch of domain B' }),
   'cycle/identityA': identityTrack('the identity error E |G_BA(a) - a|_1 on a fresh batch of domain A'),
@@ -207,16 +207,12 @@ export function updateReplayPool(pool: Tensor | null, fresh: Value, size: number
 export interface CycleGanChannels {
   readonly 'player/discriminatorA/loss': RealSteps
   readonly 'player/discriminatorA/gradNorm': RealSteps
-  readonly 'discriminatorA.loss': RealSteps
   readonly 'player/discriminatorB/loss': RealSteps
   readonly 'player/discriminatorB/gradNorm': RealSteps
-  readonly 'discriminatorB.loss': RealSteps
   readonly 'player/generatorAB/loss': RealSteps
   readonly 'player/generatorAB/gradNorm': RealSteps
-  readonly 'generatorAB.loss': RealSteps
   readonly 'player/generatorBA/loss': RealSteps
   readonly 'player/generatorBA/gradNorm': RealSteps
-  readonly 'generatorBA.loss': RealSteps
   readonly 'schedule/round': RealSteps
   readonly 'cycle/errorA': RealSteps
   readonly 'cycle/errorB': RealSteps
@@ -232,22 +228,18 @@ export interface CycleGanChannels {
  * @example
  * ```ts
  * import { cycleGanChannels } from 'omai-engine/nn/training'
- * Object.keys(cycleGanChannels).length // => 19
+ * Object.keys(cycleGanChannels).length // => 15
  * ```
  */
 export const cycleGanChannels: ChannelTable<CycleGanChannels> = {
   'player/discriminatorA/loss': stepChannels.real(cycleGanContract['player/discriminatorA/loss'].description),
   'player/discriminatorA/gradNorm': stepChannels.real(cycleGanContract['player/discriminatorA/gradNorm'].description),
-  'discriminatorA.loss': stepChannels.real('the loss of player discriminatorA, as the run observes it', 'lower'),
   'player/discriminatorB/loss': stepChannels.real(cycleGanContract['player/discriminatorB/loss'].description),
   'player/discriminatorB/gradNorm': stepChannels.real(cycleGanContract['player/discriminatorB/gradNorm'].description),
-  'discriminatorB.loss': stepChannels.real('the loss of player discriminatorB, as the run observes it', 'lower'),
   'player/generatorAB/loss': stepChannels.real(cycleGanContract['player/generatorAB/loss'].description),
   'player/generatorAB/gradNorm': stepChannels.real(cycleGanContract['player/generatorAB/gradNorm'].description),
-  'generatorAB.loss': stepChannels.real('the loss of player generatorAB, as the run observes it', 'lower'),
   'player/generatorBA/loss': stepChannels.real(cycleGanContract['player/generatorBA/loss'].description),
   'player/generatorBA/gradNorm': stepChannels.real(cycleGanContract['player/generatorBA/gradNorm'].description),
-  'generatorBA.loss': stepChannels.real('the loss of player generatorBA, as the run observes it', 'lower'),
   'schedule/round': stepChannels.real(cycleGanContract['schedule/round'].description),
   'cycle/errorA': stepChannels.real(cycleGanContract['cycle/errorA'].description),
   'cycle/errorB': stepChannels.real(cycleGanContract['cycle/errorB'].description),
@@ -404,7 +396,7 @@ export function cycleGanAlgorithm(options: CycleGanOptions): Algorithm<CycleGanS
       if (ctx.wants('cycle/translatedBA')) ctx.log('cycle/translatedBA', ba(b) as Tensor)
     },
   })
-  const { done, reason, observe, serialise } = inner
+  const { done, reason, serialise } = inner
   const schema = withContract(inner.schema as TraceSchema, cycleGanContract)
   // The identity terms that are off are never written, so the run does not declare them.
   const off = identityWeight > 0 ? [] : ['cycle/identityA', 'cycle/identityB']
@@ -435,7 +427,6 @@ export function cycleGanAlgorithm(options: CycleGanOptions): Algorithm<CycleGanS
     },
     ...(done === undefined ? {} : { done }),
     ...(reason === undefined ? {} : { reason }),
-    ...(observe === undefined ? {} : { observe }),
     ...(serialise === undefined ? {} : { serialise }),
     deserialise: (j) => stateFromJson(j) as CycleGanState,
   }

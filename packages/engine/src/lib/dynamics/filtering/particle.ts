@@ -267,8 +267,6 @@ export interface ParticleAlgorithmOptions {
 
 /** What {@link bootstrapParticleAlgorithm} and {@link auxiliaryParticleAlgorithm} write. */
 export interface PfChannels {
-  readonly ess: RealSteps
-  readonly logEvidence: RealSteps
   readonly 'pf/ess': RealSteps
   readonly 'pf/log-evidence': RealSteps
   readonly 'pf/resampled': CountSteps
@@ -284,12 +282,10 @@ export interface PfChannels {
  * @example
  * ```ts
  * import { pfChannels } from 'omai-engine/dynamics/filtering'
- * Object.keys(pfChannels).length // => 9
+ * Object.keys(pfChannels).length // => 7
  * ```
  */
 export const pfChannels: ChannelTable<PfChannels> = {
-  ess: stepChannels.real('effective sample size before resampling'),
-  logEvidence: stepChannels.real('running log p(z_1..t) estimate', 'higher'),
   'pf/ess': stepChannels.real(pfContract['pf/ess'].description),
   'pf/log-evidence': stepChannels.real(pfContract['pf/log-evidence'].description, 'higher'),
   'pf/resampled': stepChannels.integer(pfContract['pf/resampled'].description),
@@ -319,15 +315,7 @@ function pfAlgorithm(
   return {
     name,
     config: { particles: N, resampling: scheme, threshold, steps: T },
-    schema: withContract(
-      channels({
-        metrics: {
-          ess: { description: pfChannels.ess.description },
-          logEvidence: { description: pfChannels.logEvidence.description, direction: 'higher', quantity: 'evidence' },
-        },
-      }),
-      pfContract,
-    ),
+    schema: withContract(channels({}), pfContract),
     init: () => ({
       t: 0,
       particles: model.initial(foldIn(root, 0), N),
@@ -409,7 +397,6 @@ function pfAlgorithm(
     // A filter whose every particle is ruled out has NaN weights and so a NaN `ess` and `logEvidence`.
     done: (s) => divergedIfNotFinite(s.logEvidence, s.ess.at(-1) ?? 1) ?? (s.t >= T ? 'completed' : undefined),
     reason: (_s, _t, status) => (status === 'completed' ? `the last of ${T} observations was filtered` : undefined),
-    observe: (s) => ({ metrics: { ess: s.ess.at(-1) ?? 0, logEvidence: s.logEvidence } }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as PfState,
   }

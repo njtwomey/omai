@@ -132,19 +132,19 @@ A recommendation that ends in (Q1) to (Q5) follows from your answer to that ques
 
 ### Names
 
-| #   | Question                                                                | Recommendation                             | Areas                                                                  |
-| --- | ----------------------------------------------------------------------- | ------------------------------------------ | ---------------------------------------------------------------------- |
-| 10  | Where one value has two names (`grad_norm`, `gradNorm`), keep only one? | yes: the contract path, or `gradNorm` (Q4) | optim and linear O-F12, dynamics D-F05, nn N-F04 N-F08, fairness FA-D1 |
-| 16  | The warm-ups record the step size under two names                       | keep one (Q4)                              | sampling SA-D4                                                         |
-| 32  | The step beam records its score and candidate count twice               | keep one (Q4)                              | search SR-D4                                                           |
-| 47  | `prune/trainError` holds the held-out error in reduced-error pruning    | give it its own path                       | trees TR-D2                                                            |
+| #   | Question                                                                | Recommendation                                       | Areas                                                                  |
+| --- | ----------------------------------------------------------------------- | ---------------------------------------------------- | ---------------------------------------------------------------------- |
+| 10  | Where one value has two names (`grad_norm`, `gradNorm`), keep only one? | yes: the contract path, or `gradNorm` (Q4). Applied. | optim and linear O-F12, dynamics D-F05, nn N-F04 N-F08, fairness FA-D1 |
+| 16  | The warm-ups record the step size under two names                       | keep one (Q4). Applied.                              | sampling SA-D4                                                         |
+| 32  | The step beam records its score and candidate count twice               | keep one (Q4). Applied.                              | search SR-D4                                                           |
+| 47  | `prune/trainError` holds the held-out error in reduced-error pruning    | give it its own path                                 | trees TR-D2                                                            |
 
 ### Quantities and objectives
 
 | #   | Question                                                                                  | Recommendation                           | Areas                                                      |
 | --- | ----------------------------------------------------------------------------------------- | ---------------------------------------- | ---------------------------------------------------------- |
-| 8   | Add `residual` and `invariant` quantities, and one name for progress and simulated time?  | yes (Q5)                                 | dynamics D-F08 D-F09, cluster C-F07, learn L-F10, nn N-F13 |
-| 12  | NashConv, exploitability, primal-dual and the cross-entropy planner have no quantity      | add `gap` (Q5)                           | games GA-D1, rl RL-D3                                      |
+| 8   | Add `residual` and `invariant` quantities, and one name for progress and simulated time?  | yes (Q5). Applied.                       | dynamics D-F08 D-F09, cluster C-F07, learn L-F10, nn N-F13 |
+| 12  | NashConv, exploitability, primal-dual and the cross-entropy planner have no quantity      | add `gap` (Q5). Applied; rl has no gap.  | games GA-D1, rl RL-D3                                      |
 | 9   | Does the meta-learning validation loss count as the objective?                            | no, Reptile does not minimise it         | nn N-F10                                                   |
 | 21  | Do the Bethe free energy, the MPLP and AD3 dual and the LDA bound count as the objective? | yes, as the ELBO does                    | pgm PG-D1, decomposition section 4                         |
 | 48  | An SVM under SMO records the dual as its objective. Record the primal instead?            | no, the primal is not monotone under SMO | svm SVM-D1                                                 |

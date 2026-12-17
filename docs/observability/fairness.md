@@ -10,7 +10,7 @@ Searched first and reused: the case builders, `failureFixture`, `withContract`, 
 | entries tagged `@index algorithm` | 5 (3 before this round)                                                  |
 | cases                             | 15: 5 algorithms and 10 functions that fit, search or play in one call   |
 | indexed, not covered              | 0                                                                        |
-| exemptions left                   | `R10.labels` on the two reductions, as algorithm and as function (FA-D1) |
+| exemptions left                   | none                                                                     |
 | failure fixtures                  | 3                                                                        |
 
 ## 2. Judgements
@@ -40,7 +40,7 @@ Results on finite inputs are unchanged (compared case by case before and after).
 
 ## 6. Open, for the owner
 
-- **FA-D1.** The reductions write one value under two names, one step apart: `gap` and `eg/gap`, `loss` and `grid/loss`. Drop the `observe` names (`gap`, `loss`)? It changes what a tape holds, as decision 10 does.
+- **FA-D1.** The reductions write one value under two names, one step apart: `gap` and `eg/gap`, `loss` and `grid/loss`. Drop the `observe` names (`gap`, `loss`)? It changes what a tape holds, as decision 10 does. Applied 2026-12-17 (decision 10): `eg/gap` and `grid/loss` are the only names.
 - **FA-D2.** Should features that are not numbers be refused at construction, as PELT refuses such a series, instead of ending `diverged` (decision 25)?
 
 ## 7. Reproduce

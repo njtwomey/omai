@@ -34,7 +34,6 @@ import {
   type Contract,
   channels,
   defineContract,
-  type Observation,
   type RealSteps,
   type RunOptions,
   runAlgorithm,
@@ -211,9 +210,7 @@ function logFilter<K extends string>(ctx: StepContext<K>, s: NonlinearFilterStat
 
 /** What {@link extendedKalmanAlgorithm} writes. */
 export interface ExtendedKalmanChannels {
-  readonly logLikelihood: RealSteps
   readonly 'filter/log-likelihood': RealSteps
-  readonly x: TensorSteps<'float64'>
   readonly 'filter/mean': TensorSteps<'float64'>
   readonly 'filter/cov': TensorSteps<'float64'>
   readonly 'filter/predicted-mean': TensorSteps<'float64'>
@@ -226,13 +223,11 @@ export interface ExtendedKalmanChannels {
  * @example
  * ```ts
  * import { extendedKalmanChannels } from 'omai-engine/dynamics/filtering'
- * Object.keys(extendedKalmanChannels).length // => 7
+ * Object.keys(extendedKalmanChannels).length // => 5
  * ```
  */
 export const extendedKalmanChannels: ChannelTable<ExtendedKalmanChannels> = {
-  logLikelihood: stepChannels.real('log p(z_1..t) (Gaussian approximation)', 'higher'),
   'filter/log-likelihood': stepChannels.real(nonlinearFilterContract['filter/log-likelihood'].description, 'higher'),
-  x: stepChannels.float64('the filtered mean', 'state'),
   'filter/mean': stepChannels.float64(nonlinearFilterContract['filter/mean'].description, 'state'),
   'filter/cov': stepChannels.float64(nonlinearFilterContract['filter/cov'].description, 'state', 'state'),
   'filter/predicted-mean': stepChannels.float64(nonlinearFilterContract['filter/predicted-mean'].description, 'state'),
@@ -241,9 +236,7 @@ export const extendedKalmanChannels: ChannelTable<ExtendedKalmanChannels> = {
 
 /** What {@link unscentedKalmanAlgorithm} writes. */
 export interface UnscentedKalmanChannels {
-  readonly logLikelihood: RealSteps
   readonly 'filter/log-likelihood': RealSteps
-  readonly x: TensorSteps<'float64'>
   readonly 'filter/mean': TensorSteps<'float64'>
   readonly 'filter/cov': TensorSteps<'float64'>
   readonly 'filter/predicted-mean': TensorSteps<'float64'>
@@ -257,13 +250,11 @@ export interface UnscentedKalmanChannels {
  * @example
  * ```ts
  * import { unscentedKalmanChannels } from 'omai-engine/dynamics/filtering'
- * Object.keys(unscentedKalmanChannels).length // => 8
+ * Object.keys(unscentedKalmanChannels).length // => 6
  * ```
  */
 export const unscentedKalmanChannels: ChannelTable<UnscentedKalmanChannels> = {
-  logLikelihood: stepChannels.real('log p(z_1..t) (Gaussian approximation)', 'higher'),
   'filter/log-likelihood': stepChannels.real(nonlinearFilterContract['filter/log-likelihood'].description, 'higher'),
-  x: stepChannels.float64('the filtered mean', 'state'),
   'filter/mean': stepChannels.float64(nonlinearFilterContract['filter/mean'].description, 'state'),
   'filter/cov': stepChannels.float64(nonlinearFilterContract['filter/cov'].description, 'state', 'state'),
   'filter/predicted-mean': stepChannels.float64(nonlinearFilterContract['filter/predicted-mean'].description, 'state'),
@@ -277,9 +268,7 @@ export const unscentedKalmanChannels: ChannelTable<UnscentedKalmanChannels> = {
 
 /** What {@link ensembleKalmanAlgorithm} writes. */
 export interface EnsembleKalmanChannels {
-  readonly logLikelihood: RealSteps
   readonly 'filter/log-likelihood': RealSteps
-  readonly x: TensorSteps<'float64'>
   readonly 'filter/mean': TensorSteps<'float64'>
   readonly 'filter/cov': TensorSteps<'float64'>
   readonly 'filter/predicted-mean': TensorSteps<'float64'>
@@ -293,36 +282,16 @@ export interface EnsembleKalmanChannels {
  * @example
  * ```ts
  * import { ensembleKalmanChannels } from 'omai-engine/dynamics/filtering'
- * Object.keys(ensembleKalmanChannels).length // => 8
+ * Object.keys(ensembleKalmanChannels).length // => 6
  * ```
  */
 export const ensembleKalmanChannels: ChannelTable<EnsembleKalmanChannels> = {
-  logLikelihood: stepChannels.real('log p(z_1..t) (Gaussian approximation)', 'higher'),
   'filter/log-likelihood': stepChannels.real(nonlinearFilterContract['filter/log-likelihood'].description, 'higher'),
-  x: stepChannels.float64('the filtered mean', 'state'),
   'filter/mean': stepChannels.float64(nonlinearFilterContract['filter/mean'].description, 'state'),
   'filter/cov': stepChannels.float64(nonlinearFilterContract['filter/cov'].description, 'state', 'state'),
   'filter/predicted-mean': stepChannels.float64(nonlinearFilterContract['filter/predicted-mean'].description, 'state'),
   'filter/innovation': stepChannels.float64(nonlinearFilterContract['filter/innovation'].description, 'observation'),
   'filter/ensemble': stepChannels.float64(ensembleFilterContract['filter/ensemble'].description, 'member', 'state'),
-}
-
-const filterSchema = channels({
-  metrics: {
-    logLikelihood: {
-      description: extendedKalmanChannels.logLikelihood.description,
-      direction: 'higher',
-      quantity: 'evidence',
-    },
-  },
-  tensors: { x: { role: 'state', description: extendedKalmanChannels.x.description, shape: ['state'] } },
-})
-
-function observeFilter(s: NonlinearFilterState): Observation {
-  return {
-    metrics: { logLikelihood: numbersOf(s.logLik)[0] ?? 0 },
-    tensors: { x: { role: 'state', value: numbersOf(s.x) } },
-  }
 }
 
 function observationsOf(name: string, observations: TensorLike): { readonly Z: Value; readonly T: number } {
@@ -370,7 +339,7 @@ export function extendedKalmanAlgorithm(
   return {
     name: 'extended-kalman-filter',
     config: { steps: T },
-    schema: withContract(filterSchema, nonlinearFilterContract),
+    schema: withContract(channels({}), nonlinearFilterContract),
     init: () => startState(x0, asTensor(model.P0), R.shape[0] ?? 0),
     step: (s, ctx) => {
       const F = jacfwd(model.f)(s.x)
@@ -393,7 +362,6 @@ export function extendedKalmanAlgorithm(
     },
     done: (s) => (s.t >= T ? 'completed' : undefined),
     reason: (_s, _t, status) => (status === 'completed' ? `the last of ${T} observations was filtered` : undefined),
-    observe: observeFilter,
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as NonlinearFilterState,
   }
@@ -586,7 +554,7 @@ export function unscentedKalmanAlgorithm(
   return {
     name: 'unscented-kalman-filter',
     config: { steps: T, points: pts.count, redraw: options.redraw === true },
-    schema: withContract(filterSchema, unscentedFilterContract),
+    schema: withContract(channels({}), unscentedFilterContract),
     init: () => ({
       ...startState(x0, asTensor(model.P0), R.shape[0] ?? 0),
       sigmaPoints: fromNumbers(new Float64Array(0), [0, n]),
@@ -624,7 +592,6 @@ export function unscentedKalmanAlgorithm(
     },
     done: (s) => (s.t >= T ? 'completed' : undefined),
     reason: (_s, _t, status) => (status === 'completed' ? `the last of ${T} observations was filtered` : undefined),
-    observe: observeFilter,
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as UnscentedFilterState,
   }
@@ -727,7 +694,7 @@ export function ensembleKalmanAlgorithm(
   return {
     name: 'ensemble-kalman-filter',
     config: { steps: T, size: N, inflation },
-    schema: withContract(filterSchema, ensembleFilterContract),
+    schema: withContract(channels({}), ensembleFilterContract),
     init: () => ({
       ...startState(x0, asTensor(model.P0), p),
       ensemble: add(reshape(x0, [1, n]), matmul(normal(foldIn(root, 0), [N, n]), transpose(LP0))),
@@ -768,7 +735,6 @@ export function ensembleKalmanAlgorithm(
     },
     done: (s) => (s.t >= T ? 'completed' : undefined),
     reason: (_s, _t, status) => (status === 'completed' ? `the last of ${T} observations was filtered` : undefined),
-    observe: observeFilter,
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as EnsembleFilterState,
   }

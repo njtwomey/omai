@@ -49,7 +49,7 @@ function unpaid(): ReturnType<typeof games.kuhnPoker> {
 
 const glove = games.gloveGame(1, 2)
 
-const noObjective = 'it has no objective, and its NashConv is a gap to equilibrium, which has no quantity (README 2.8)'
+const noObjective = 'it has no objective: its NashConv is a gap to equilibrium, its stop value'
 const finite = 'a finite procedure: it has no objective and no measure of the distance to its end'
 
 export const cases: readonly ObservableCase[] = [
@@ -83,7 +83,7 @@ export const cases: readonly ObservableCase[] = [
     failure: failureFixture(() => games.multiplicativeWeightsAlgorithm(unpriced())),
   }),
   solverCase('psroAlgorithm', () => games.psroAlgorithm(rps()), {
-    skip: { 'R3.objective': noObjective, 'R3.stop': 'it stops when the oracle finds no new strategy, a yes or no' },
+    skip: { 'R3.objective': noObjective },
     failure: failureFixture(() => games.psroAlgorithm(unpriced(), { metaSolver: 'uniform' })),
   }),
   onlineCase('mccfrAlgorithm', () => games.mccfrAlgorithm(kuhn()), {

@@ -20,7 +20,7 @@ export const exemptions: ObservableExemptions = {
     ['softLogicWeightsAlgorithm', 1, 0, 1, 0],
     ['maxsatAlgorithm', 1, 0, 0, 2],
     ['foilAlgorithm:stuck', 0, 0, 0, 3],
-    ['metagolAlgorithm:failed', 0, 0, 0, 2],
+    ['metagolAlgorithm:failed', 0, 0, 0, 1],
     ['learnFromFailuresAlgorithm:failed', 0, 0, 0, 1],
     ['resolutionAlgorithm:capped', 0, 0, 0, 3],
     ['alcTableauAlgorithm', 0, 0, 0, 1],
@@ -53,7 +53,7 @@ export const exemptions: ObservableExemptions = {
     ['findSAlgorithm', 0, 0, 0, 1],
     ['foilAlgorithm', 0, 0, 0, 3],
     ['learnFromFailuresAlgorithm', 0, 0, 0, 1],
-    ['metagolAlgorithm', 0, 0, 0, 2],
+    ['metagolAlgorithm', 0, 0, 0, 1],
     ['progolAlgorithm', 0, 0, 0, 3],
   ],
 }

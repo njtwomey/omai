@@ -199,7 +199,7 @@ export type EigenIterationPath = 'eig/vector' | 'eig/value' | 'eig/residual' | '
 export const eigenIterationContract: Contract<EigenIterationState, EigenIterationPath> = defineContract({
   'eig/vector': tensor({ role: 'state', shape: ['n'], description: 'the current unit vector' }),
   'eig/value': scalar({ description: 'the eigenvalue estimate (the Rayleigh quotient of the vector)' }),
-  'eig/residual': scalar({ description: 'the norm of A x - value x', direction: 'lower' }),
+  'eig/residual': scalar({ description: 'the norm of A x - value x', direction: 'lower', quantity: 'residual' }),
   'eig/angle': scalar({ description: 'the angle between this iterate and the last, in radians', direction: 'lower' }),
   'eig/shift': scalar({ description: 'the shift of the shifted solve (inverse and Rayleigh quotient iteration)' }),
   'eig/change': scalar({

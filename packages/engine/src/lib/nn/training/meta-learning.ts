@@ -42,7 +42,6 @@ import {
   channels,
   defineContract,
   divergedIfNotFinite,
-  type ObservationOf,
   onlyWhen,
   type RealSteps,
   runAlgorithm,
@@ -219,11 +218,8 @@ export const metaContract: Contract<MetaState, MetaPath> = defineContract({
   }),
 })
 
-// The channels of a run outside a session: the two losses `observe` writes and the contract's paths.
 /** What {@link metaLearnAlgorithm} writes. */
 export interface MetaLearnChannels {
-  readonly queryLoss: RealSteps
-  readonly supportLoss: RealSteps
   readonly 'meta/queryLoss': RealSteps
   readonly 'meta/supportLoss': RealSteps
   readonly 'meta/gradNorm': RealSteps
@@ -236,12 +232,10 @@ export interface MetaLearnChannels {
  * @example
  * ```ts
  * import { metaLearnChannels } from 'omai-engine/nn/training'
- * Object.keys(metaLearnChannels).length // => 6
+ * Object.keys(metaLearnChannels).length // => 4
  * ```
  */
 export const metaLearnChannels: ChannelTable<MetaLearnChannels> = {
-  queryLoss: stepChannels.real('the mean loss on the query sets after adapting', 'lower'),
-  supportLoss: stepChannels.real('the mean loss on the support sets before adapting', 'lower'),
   'meta/queryLoss': stepChannels.real(metaContract['meta/queryLoss'].description, 'lower'),
   'meta/supportLoss': stepChannels.real(metaContract['meta/supportLoss'].description, 'lower'),
   'meta/gradNorm': stepChannels.real(metaContract['meta/gradNorm'].description, 'lower'),
@@ -249,13 +243,7 @@ export const metaLearnChannels: ChannelTable<MetaLearnChannels> = {
 }
 
 const metaSchema = (method: MetaMethod): TraceSchema => {
-  const own = channels({
-    metrics: {
-      queryLoss: { description: metaLearnChannels.queryLoss.description, direction: 'lower' },
-      supportLoss: { description: metaLearnChannels.supportLoss.description, direction: 'lower' },
-    },
-  })
-  const schema = withContract(own, metaContract)
+  const schema = withContract(channels({}), metaContract)
   if (method === 'reptile') return schema
   const { 'meta/epsilon': _, ...metrics } = schema.metrics
   return { ...schema, metrics }
@@ -416,10 +404,6 @@ export function metaLearnAlgorithm(options: MetaLearnOptions): Algorithm<MetaSta
     schema: metaSchema(method),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as MetaState,
-    observe: (s): ObservationOf<MetaLearnChannels> => {
-      const last = s.history[s.history.length - 1]
-      return { metrics: last === undefined ? {} : { queryLoss: last.queryLoss, supportLoss: last.supportLoss } }
-    },
   }
 }
 

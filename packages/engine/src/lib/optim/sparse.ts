@@ -145,7 +145,7 @@ export const pursuitChannels: ChannelTable<PursuitChannels> = {
 
 const PURSUIT_SCHEMA = channels({
   metrics: {
-    residualNorm: { description: pursuitChannels.residualNorm.description, direction: 'lower' },
+    residualNorm: { description: pursuitChannels.residualNorm.description, direction: 'lower', quantity: 'residual' },
     supportSize: { description: pursuitChannels.supportSize.description },
   },
   tensors: { x: { role: 'param', description: pursuitChannels.x.description, shape: ['k'] } },
@@ -876,7 +876,7 @@ export function lassoCoordinateDescentAlgorithm(
           direction: 'lower',
           quantity: 'objective',
         },
-        gap: { description: lassoCoordinateDescentChannels.gap.description },
+        gap: { description: lassoCoordinateDescentChannels.gap.description, direction: 'lower', quantity: 'gap' },
         maxUpdate: { description: lassoCoordinateDescentChannels.maxUpdate.description, quantity: 'change' },
       },
       tensors: { x: { role: 'param', description: lassoCoordinateDescentChannels.x.description, shape: ['k'] } },
@@ -1009,7 +1009,7 @@ export function lassoCoordinateDescentGramAlgorithm(
           direction: 'lower',
           quantity: 'objective',
         },
-        gap: { description: lassoCoordinateDescentChannels.gap.description },
+        gap: { description: lassoCoordinateDescentChannels.gap.description, direction: 'lower', quantity: 'gap' },
         maxUpdate: { description: lassoCoordinateDescentChannels.maxUpdate.description, quantity: 'change' },
       },
       tensors: { x: { role: 'param', description: lassoCoordinateDescentChannels.x.description, shape: ['k'] } },

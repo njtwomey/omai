@@ -116,7 +116,7 @@ export const observableRules: Readonly<Record<RuleId, ObservableRule>> = {
   },
   R3: {
     summary:
-      'the method declares a metric of quantity objective and one of stationarity or change (a trainer: one of stationarity, its gradient norm)',
+      'the method declares a metric of quantity objective and one of stationarity, gap, residual or change (a trainer: one of stationarity, its gradient norm)',
     checklist: 'S1, S2, S6, T1, T3',
     parts: ['objective', 'stop'],
     kinds: {
@@ -788,6 +788,9 @@ function metadataOf(schema: TraceSchema): MetadataCounts {
   }
 }
 
+/** The quantities of which one way is better, so a metric that carries one declares a direction. */
+const DIRECTED: ReadonlySet<MetricQuantity> = new Set<MetricQuantity>(['objective', 'stationarity', 'gap', 'residual'])
+
 // R2: described; a direction on the quantities that need one; a shape on every tensor; no fall below the floor.
 function metadataProblems(schema: TraceSchema, floor: MetadataCounts | undefined): string[] {
   const problems: string[] = []
@@ -796,7 +799,7 @@ function metadataProblems(schema: TraceSchema, floor: MetadataCounts | undefined
   }
   for (const [name, m] of Object.entries(schema.metrics)) {
     described('metric', name, m.description)
-    if ((m.quantity === 'objective' || m.quantity === 'stationarity') && m.direction === undefined)
+    if (m.quantity !== undefined && DIRECTED.has(m.quantity) && m.direction === undefined)
       problems.push(`R2.direction: metric ${name} is the ${m.quantity} and has no direction`)
   }
   for (const [name, t] of Object.entries(schema.tensors)) {
@@ -823,8 +826,8 @@ function quantityProblems(kind: ObservableKind, schema: TraceSchema): string[] {
   if (kind === 'trainer') {
     if (!has('stationarity'))
       problems.push('R3.stop: a trainer has no metric with the quantity stationarity (its gradient norm)')
-  } else if (!has('stationarity') && !has('change'))
-    problems.push('R3.stop: no metric has the quantity stationarity or change')
+  } else if (!has('stationarity') && !has('gap') && !has('residual') && !has('change'))
+    problems.push('R3.stop: no metric has the quantity stationarity, gap, residual or change')
   return problems
 }
 

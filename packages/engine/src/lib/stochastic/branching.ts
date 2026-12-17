@@ -535,7 +535,7 @@ export function birthDeathAlgorithm(
     config: { n0, horizon },
     schema: channels({
       metrics: {
-        t: { description: birthDeathChannels.t.description },
+        t: { description: birthDeathChannels.t.description, quantity: 'progress' },
         n: { description: birthDeathChannels.n.description },
       },
     }),

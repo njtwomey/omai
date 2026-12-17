@@ -554,7 +554,7 @@ export type NestedPath = 'nested/outer' | 'nested/score' | 'nested/mean' | 'nest
 
 /** What a stepped nested cross-validation logs, by path. */
 export const nestedContract: Contract<unknown, NestedPath> = defineContract({
-  'nested/outer': scalar({ description: 'the outer fold just done (from 0)' }),
+  'nested/outer': scalar({ description: 'the outer fold just done (from 0)', quantity: 'progress' }),
   'nested/score': scalar({
     description: 'the outer test score of the model the inner search chose',
     direction: 'higher',

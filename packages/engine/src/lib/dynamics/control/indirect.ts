@@ -158,7 +158,11 @@ export type ShootingPath =
 export const shootingContract: Contract<ShotState, ShootingPath> = defineContract({
   'shot/initialCostate': tensor({ role: 'param', shape: ['n'], description: 'the initial costate being solved for' }),
   'shot/horizon': scalar({ description: 'the horizon T (an unknown when it is free)' }),
-  'shot/miss': scalar({ description: 'the norm of the residual at the far boundary', direction: 'lower' }),
+  'shot/miss': scalar({
+    description: 'the norm of the residual at the far boundary',
+    direction: 'lower',
+    quantity: 'residual',
+  }),
   'shot/cost': scalar({ description: 'the running cost along the shot' }),
   'trajectory/state': tensor({ role: 'state', shape: ['steps', 'n'], description: 'the shot’s states' }),
   'trajectory/costate': tensor({ role: 'state', shape: ['steps', 'n'], description: 'the shot’s costates' }),

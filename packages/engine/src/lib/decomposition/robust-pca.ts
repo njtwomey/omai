@@ -137,7 +137,7 @@ export const robustPcaChannels: ChannelTable<RobustPcaChannels> = {
 
 const schema = channels({
   metrics: {
-    residual: { description: robustPcaChannels.residual.description },
+    residual: { description: robustPcaChannels.residual.description, direction: 'lower', quantity: 'residual' },
     change: { description: robustPcaChannels.change.description, quantity: 'change' },
     rank: { description: robustPcaChannels.rank.description },
     nonzero: { description: robustPcaChannels.nonzero.description },
