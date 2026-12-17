@@ -263,6 +263,51 @@ export function cloneEstimator<E extends Estimator>(estimator: E, changes: Reado
   return estimator.with(changes) as E
 }
 
+/** `T` without the members named `K`, its other members and index signature as they are. */
+type Without<T, K> = { [P in keyof T as P extends K ? never : P]: T[P] }
+
+/**
+ * A wrapper whose hyperparameter `F` is typed as the very model given to it, `M`, so that
+ * `wrapper.hyper.estimator.channels` lists that model's channels and `withObservables` on it knows their names. `with`
+ * and `withObservables` on the wrapper give its plain type again, in which the model is any {@link Estimator}.
+ */
+export type Holding<W extends { readonly hyper: object }, M, F extends string = 'estimator'> = Without<W, 'hyper'> & {
+  readonly hyper: Without<W['hyper'], F> & Readonly<Record<F, M>>
+}
+
+/**
+ * `wrapper`, typed as holding `model` under `hyper[field]`, after checking that it does: the last line of a wrapper's
+ * factory.
+ *
+ * @param wrapper - The estimator made.
+ * @param field - The hyperparameter that holds the model.
+ * @param model - The model the caller gave; `undefined` when the wrapper chose its own, which is not checked.
+ * @returns The same estimator.
+ * @throws OmaiError with code `value` when the wrapper holds another model.
+ * @example
+ * ```ts
+ * import { dummyClassifier, holding, oneVsRest } from 'omai-engine/learn'
+ * const base = dummyClassifier()
+ * holding(oneVsRest(base), 'estimator', base).hyper.estimator === base // => true
+ * holding(oneVsRest(base), 'estimator', dummyClassifier()) // => throws value
+ * ```
+ */
+export function holding<W extends { readonly name: string; readonly hyper: object }, M, F extends string>(
+  wrapper: W,
+  field: F,
+  model: M | undefined,
+): Holding<W, M, F> {
+  const made: unknown = wrapper
+  if (!holds<Holding<W, M, F>>(made, wrapper.hyper, field, model))
+    throw new OmaiError('value', `${wrapper.name}: hyper.${field} is not the model given`)
+  return made
+}
+
+// The one narrowing: `made` is the wrapper whose hyperparameters are `hyper`, and the field is compared.
+function holds<R>(made: unknown, hyper: object, field: string, model: unknown): made is R {
+  return model === undefined || (hyper as Readonly<Record<string, unknown>>)[field] === model
+}
+
 /**
  * Whether a value follows the estimator contract.
  *

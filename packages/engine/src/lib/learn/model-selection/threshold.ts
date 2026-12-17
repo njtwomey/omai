@@ -25,7 +25,16 @@ import { innerFitOptions, keyFor } from '../_shared.ts'
 import { type Chain, NO_CHANNELS, type NoChannels, type PredictChain } from '../bases/observable.ts'
 import { type ObservableDirectEstimator, observableEstimator } from '../bases/observable-direct.ts'
 import { THRESHOLD_PREDICT, type ThresholdPredictChannels } from '../channels.ts'
-import { type Estimator, type Fitted, type Hyper, type LearnData, requireTargets, requireVerb } from '../estimator.ts'
+import {
+  type Estimator,
+  type Fitted,
+  type Holding,
+  type Hyper,
+  holding,
+  type LearnData,
+  requireTargets,
+  requireVerb,
+} from '../estimator.ts'
 import { encodeLabels, rowsOf, takeData } from '../validation.ts'
 import { type CvOption, checkCv, splitInputOf } from './cross-validation.ts'
 import { splitIndices } from './splitters.ts'
@@ -221,45 +230,49 @@ function nestedWith<H extends { readonly estimator: Estimator }>(
  * toFlat(f.predict([[0.2], [0.35], [0.8]])) // => [0, 1, 1]
  * ```
  */
-export function fixedThresholdClassifier(
-  hyper: Partial<FixedThresholdHyper> & { readonly estimator: Estimator },
-): ThresholdEstimator<FixedThresholdHyper & Hyper> {
+export function fixedThresholdClassifier<E extends Estimator>(
+  hyper: Partial<FixedThresholdHyper> & { readonly estimator: Estimator } & { readonly estimator: E },
+): Holding<ThresholdEstimator<FixedThresholdHyper & Hyper>, E> {
   const h: FixedThresholdHyper = {
     estimator: hyper.estimator,
     threshold: hyper.threshold ?? 'auto',
     responseMethod: hyper.responseMethod ?? 'auto',
     ...(hyper.posLabel === undefined ? {} : { posLabel: hyper.posLabel }),
   }
-  return observableEstimator<
-    FixedThresholdHyper & Hyper,
-    ThresholdedParams,
-    ThresholdedVerbs,
-    ThresholdAnswers,
-    NoChannels,
-    ThresholdPredictChannels
-  >(
-    {
-      name: 'fixed-threshold-classifier',
-      kind: 'classifier',
-      defaults: h as FixedThresholdHyper & Hyper,
-      channels: { fit: NO_CHANNELS, predict: THRESHOLD_PREDICT },
-      fit: (data, hy, options) => {
-        const { classes } = binaryClasses(data, 'fixedThresholdClassifier')
-        const posLabel = hy.posLabel ?? (classes[1] as number)
-        const inner = hy.estimator.fit(
-          data,
-          innerFitOptions(options, keyFor(options, 'fixedThreshold'), options.parent, true),
-        )
-        const response = positiveScores(inner, data.x, hy.responseMethod, posLabel).method
-        const threshold = hy.threshold === 'auto' ? (response === 'predictProba' ? 0.5 : 0) : hy.threshold
-        return { classes, posLabel, threshold, responseMethod: response, estimator: inner.params }
+  return holding(
+    observableEstimator<
+      FixedThresholdHyper & Hyper,
+      ThresholdedParams,
+      ThresholdedVerbs,
+      ThresholdAnswers,
+      NoChannels,
+      ThresholdPredictChannels
+    >(
+      {
+        name: 'fixed-threshold-classifier',
+        kind: 'classifier',
+        defaults: h as FixedThresholdHyper & Hyper,
+        channels: { fit: NO_CHANNELS, predict: THRESHOLD_PREDICT },
+        fit: (data, hy, options) => {
+          const { classes } = binaryClasses(data, 'fixedThresholdClassifier')
+          const posLabel = hy.posLabel ?? (classes[1] as number)
+          const inner = hy.estimator.fit(
+            data,
+            innerFitOptions(options, keyFor(options, 'fixedThreshold'), options.parent, true),
+          )
+          const response = positiveScores(inner, data.x, hy.responseMethod, posLabel).method
+          const threshold = hy.threshold === 'auto' ? (response === 'predictProba' ? 0.5 : 0) : hy.threshold
+          return { classes, posLabel, threshold, responseMethod: response, estimator: inner.params }
+        },
+        chain: thresholdChain,
+        verbs: thresholdedVerbs,
+        update: (hy, changes) => nestedWith(hy, changes),
       },
-      chain: thresholdChain,
-      verbs: thresholdedVerbs,
-      update: (hy, changes) => nestedWith(hy, changes),
-    },
-    h as FixedThresholdHyper & Hyper,
-    {},
+      h as FixedThresholdHyper & Hyper,
+      {},
+    ),
+    'estimator',
+    hyper.estimator,
   )
 }
 
@@ -301,9 +314,9 @@ export interface TunedThresholdHyper {
  * toFlat(f.predict([[0.2], [2.2]])) // => [0, 1]
  * ```
  */
-export function tunedThresholdClassifierCV(
-  hyper: Partial<TunedThresholdHyper> & { readonly estimator: Estimator },
-): ThresholdEstimator<TunedThresholdHyper & Hyper> {
+export function tunedThresholdClassifierCV<E extends Estimator>(
+  hyper: Partial<TunedThresholdHyper> & { readonly estimator: Estimator } & { readonly estimator: E },
+): Holding<ThresholdEstimator<TunedThresholdHyper & Hyper>, E> {
   const h: TunedThresholdHyper = {
     estimator: hyper.estimator,
     scoring: hyper.scoring ?? 'balanced_accuracy',
@@ -322,90 +335,94 @@ export function tunedThresholdClassifierCV(
       )
     return m
   }
-  return observableEstimator<
-    TunedThresholdHyper & Hyper,
-    ThresholdedParams,
-    ThresholdedVerbs,
-    ThresholdAnswers,
-    NoChannels,
-    ThresholdPredictChannels
-  >(
-    {
-      name: 'tuned-threshold-classifier-cv',
-      kind: 'classifier',
-      defaults: h as TunedThresholdHyper & Hyper,
-      channels: { fit: NO_CHANNELS, predict: THRESHOLD_PREDICT },
-      hyperSpace: (current) =>
-        dict({
-          ...(typeof current.thresholds === 'number'
-            ? { thresholds: int(10, 500, { default: current.thresholds, label: 'thresholds' }) }
-            : {}),
-          scoring: choice(Object.keys(thresholdMetrics) as [string, ...string[]], {
-            default: typeof current.scoring === 'string' ? current.scoring : 'balanced_accuracy',
+  return holding(
+    observableEstimator<
+      TunedThresholdHyper & Hyper,
+      ThresholdedParams,
+      ThresholdedVerbs,
+      ThresholdAnswers,
+      NoChannels,
+      ThresholdPredictChannels
+    >(
+      {
+        name: 'tuned-threshold-classifier-cv',
+        kind: 'classifier',
+        defaults: h as TunedThresholdHyper & Hyper,
+        channels: { fit: NO_CHANNELS, predict: THRESHOLD_PREDICT },
+        hyperSpace: (current) =>
+          dict({
+            ...(typeof current.thresholds === 'number'
+              ? { thresholds: int(10, 500, { default: current.thresholds, label: 'thresholds' }) }
+              : {}),
+            scoring: choice(Object.keys(thresholdMetrics) as [string, ...string[]], {
+              default: typeof current.scoring === 'string' ? current.scoring : 'balanced_accuracy',
+            }),
           }),
-        }),
-      fit: (data, hy, options) => {
-        const who = 'tunedThresholdClassifierCV'
-        const { classes, codes } = binaryClasses(data, who)
-        const posLabel = hy.posLabel ?? (classes[1] as number)
-        const negLabel = classes.find((c) => c !== posLabel) ?? posLabel
-        const metric = metricOf(hy.scoring)
-        const key = keyFor(options, who)
-        const splitter = checkCv(hy.cv, { kind: 'classifier' })
-        const folds = splitIndices(splitter, splitInputOf(data), foldIn(key, 0))
-        const y = Array.from(codes, (c) => classes[c] ?? 0)
-        const perFold = folds.map((fold, f) => {
-          const fitted = hy.estimator.fit(
-            takeData(data, fold.train),
-            innerFitOptions(options, foldIn(key, 1 + f), options.parent),
-          )
-          const test = takeData(data, fold.test)
-          const { scores } = positiveScores(fitted, test.x, hy.responseMethod, posLabel)
-          const truth = Array.from(fold.test, (i) => y[i] ?? 0)
-          const own =
+        fit: (data, hy, options) => {
+          const who = 'tunedThresholdClassifierCV'
+          const { classes, codes } = binaryClasses(data, who)
+          const posLabel = hy.posLabel ?? (classes[1] as number)
+          const negLabel = classes.find((c) => c !== posLabel) ?? posLabel
+          const metric = metricOf(hy.scoring)
+          const key = keyFor(options, who)
+          const splitter = checkCv(hy.cv, { kind: 'classifier' })
+          const folds = splitIndices(splitter, splitInputOf(data), foldIn(key, 0))
+          const y = Array.from(codes, (c) => classes[c] ?? 0)
+          const perFold = folds.map((fold, f) => {
+            const fitted = hy.estimator.fit(
+              takeData(data, fold.train),
+              innerFitOptions(options, foldIn(key, 1 + f), options.parent),
+            )
+            const test = takeData(data, fold.test)
+            const { scores } = positiveScores(fitted, test.x, hy.responseMethod, posLabel)
+            const truth = Array.from(fold.test, (i) => y[i] ?? 0)
+            const own =
+              typeof hy.thresholds === 'number'
+                ? linspace(minOf(scores), maxOf(scores), hy.thresholds)
+                : [...hy.thresholds]
+            return {
+              thresholds: own,
+              scores: own.map((t) => metric(truth, labelsAt(scores, t, posLabel, negLabel), posLabel)),
+            }
+          })
+          const grid =
             typeof hy.thresholds === 'number'
-              ? linspace(minOf(scores), maxOf(scores), hy.thresholds)
+              ? linspace(
+                  Math.min(...perFold.map((f) => f.thresholds[0] ?? 0)),
+                  Math.max(...perFold.map((f) => f.thresholds[f.thresholds.length - 1] ?? 0)),
+                  hy.thresholds,
+                )
               : [...hy.thresholds]
-          return {
-            thresholds: own,
-            scores: own.map((t) => metric(truth, labelsAt(scores, t, posLabel, negLabel), posLabel)),
+          const mean = grid.map(() => 0)
+          for (const f of perFold) {
+            const v = toFlat(interp(grid, f.thresholds, f.scores))
+            for (const [i, s] of v.entries()) mean[i] = (mean[i] ?? 0) + s / perFold.length
           }
-        })
-        const grid =
-          typeof hy.thresholds === 'number'
-            ? linspace(
-                Math.min(...perFold.map((f) => f.thresholds[0] ?? 0)),
-                Math.max(...perFold.map((f) => f.thresholds[f.thresholds.length - 1] ?? 0)),
-                hy.thresholds,
-              )
-            : [...hy.thresholds]
-        const mean = grid.map(() => 0)
-        for (const f of perFold) {
-          const v = toFlat(interp(grid, f.thresholds, f.scores))
-          for (const [i, s] of v.entries()) mean[i] = (mean[i] ?? 0) + s / perFold.length
-        }
-        let best = 0
-        for (const [i, s] of mean.entries()) if (s > (mean[best] ?? Number.NEGATIVE_INFINITY)) best = i
-        const refit = hy.estimator.fit(
-          data,
-          innerFitOptions(options, foldIn(key, 1 + folds.length), options.parent, true),
-        )
-        const response = positiveScores(refit, data.x, hy.responseMethod, posLabel).method
-        return {
-          classes,
-          posLabel,
-          threshold: grid[best] ?? 0,
-          responseMethod: response,
-          estimator: refit.params,
-          curve: { thresholds: grid, scores: mean },
-          bestScore: mean[best] ?? Number.NaN,
-        }
+          let best = 0
+          for (const [i, s] of mean.entries()) if (s > (mean[best] ?? Number.NEGATIVE_INFINITY)) best = i
+          const refit = hy.estimator.fit(
+            data,
+            innerFitOptions(options, foldIn(key, 1 + folds.length), options.parent, true),
+          )
+          const response = positiveScores(refit, data.x, hy.responseMethod, posLabel).method
+          return {
+            classes,
+            posLabel,
+            threshold: grid[best] ?? 0,
+            responseMethod: response,
+            estimator: refit.params,
+            curve: { thresholds: grid, scores: mean },
+            bestScore: mean[best] ?? Number.NaN,
+          }
+        },
+        chain: thresholdChain,
+        verbs: thresholdedVerbs,
+        update: (hy, changes) => nestedWith(hy, changes),
       },
-      chain: thresholdChain,
-      verbs: thresholdedVerbs,
-      update: (hy, changes) => nestedWith(hy, changes),
-    },
-    h as TunedThresholdHyper & Hyper,
-    {},
+      h as TunedThresholdHyper & Hyper,
+      {},
+    ),
+    'estimator',
+    hyper.estimator,
   )
 }

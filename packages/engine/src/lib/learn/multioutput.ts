@@ -13,7 +13,7 @@ import { fromStorage, stack, type Tensor, type TensorLike, toFlat } from '../ten
 import { confidence, matrix, type StagedState, stagedAlgorithm } from './_staged.ts'
 import { type Chain, type ObservableEstimator, observable } from './bases/observable.ts'
 import { OUTPUTS_PREDICT, PROBLEM_FIT, type ProblemFitChannels, type ProblemPredictChannels } from './channels.ts'
-import type { Estimator, EstimatorKind, Fitted, LearnData } from './estimator.ts'
+import { type Estimator, type EstimatorKind, type Fitted, type Holding, holding, type LearnData } from './estimator.ts'
 import { fromView, hstackViews, type MatrixView, matrixView } from './validation.ts'
 
 /** How a chain passes an earlier output on as a feature: the prediction, or the base's score. */
@@ -391,8 +391,16 @@ function outputsReading(p: OutputsParams, h: OutputsHyper): OutputsReading {
  * toArray(est.fit({ x: [[0], [1]], y: [[0, 5], [1, 6]] }).predict([[0.1]])) // => [[0, 5]]
  * ```
  */
-export function independentOutputs(name: string, estimator: Estimator, task: OutputsHyper['task']): OutputsEstimator {
-  return outputsEstimator(name, { estimator, chain: false, chainMethod: 'predict', task })
+export function independentOutputs<E extends Estimator>(
+  name: string,
+  estimator: E,
+  task: OutputsHyper['task'],
+): Holding<OutputsEstimator, E> {
+  return holding(
+    outputsEstimator(name, { estimator, chain: false, chainMethod: 'predict', task }),
+    'estimator',
+    estimator,
+  )
 }
 
 /**
@@ -411,19 +419,23 @@ export function independentOutputs(name: string, estimator: Estimator, task: Out
  * toArray(est.fit({ x: [[0], [1]], y: [[0, 5], [1, 6]] }).predict([[0.1]])) // => [[0, 5]]
  * ```
  */
-export function outputChain(
+export function outputChain<E extends Estimator>(
   name: string,
-  estimator: Estimator,
+  estimator: E,
   task: OutputsHyper['task'],
   options: { readonly order?: OutputsHyper['order']; readonly chainMethod?: ChainMethod } = {},
-): OutputsEstimator {
-  return outputsEstimator(name, {
+): Holding<OutputsEstimator, E> {
+  return holding(
+    outputsEstimator(name, {
+      estimator,
+      chain: true,
+      chainMethod: options.chainMethod ?? 'predict',
+      task,
+      ...(options.order === undefined ? {} : { order: options.order }),
+    }),
+    'estimator',
     estimator,
-    chain: true,
-    chainMethod: options.chainMethod ?? 'predict',
-    task,
-    ...(options.order === undefined ? {} : { order: options.order }),
-  })
+  )
 }
 
 /**
@@ -442,7 +454,7 @@ export function outputChain(
  * toArray(f.predict([[1.1]])) // => [[1, 11]]
  * ```
  */
-export function multiOutputRegressor(estimator: Estimator): OutputsEstimator {
+export function multiOutputRegressor<E extends Estimator>(estimator: E): Holding<OutputsEstimator, E> {
   return independentOutputs('multi-output-regressor', estimator, 'regression')
 }
 
@@ -463,7 +475,7 @@ export function multiOutputRegressor(estimator: Estimator): OutputsEstimator {
  * toArray(f.predict([[0.4], [10.6]])) // => [[0, 5], [1, 7]]
  * ```
  */
-export function multiOutputClassifier(estimator: Estimator): OutputsEstimator {
+export function multiOutputClassifier<E extends Estimator>(estimator: E): Holding<OutputsEstimator, E> {
   return independentOutputs('multi-output-classifier', estimator, 'classification')
 }
 
@@ -487,9 +499,9 @@ export function multiOutputClassifier(estimator: Estimator): OutputsEstimator {
  * toArray(f.predict([[2.2]])) // => [[2, 12]]
  * ```
  */
-export function regressorChain(
-  estimator: Estimator,
+export function regressorChain<E extends Estimator>(
+  estimator: E,
   options: { readonly order?: OutputsHyper['order'] } = {},
-): OutputsEstimator {
+): Holding<OutputsEstimator, E> {
   return outputChain('regressor-chain', estimator, 'regression', options)
 }

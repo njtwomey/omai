@@ -11,7 +11,7 @@ import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/ind
 import { matrix, type StagedState, stagedAlgorithm } from './_staged.ts'
 import { type Chain, type ObservableEstimator, observable } from './bases/observable.ts'
 import { POWERSET_PREDICT, type PowersetPredictChannels, PROBLEM_FIT, type ProblemFitChannels } from './channels.ts'
-import type { Estimator, LearnData } from './estimator.ts'
+import { type Estimator, type Holding, holding, type LearnData } from './estimator.ts'
 import {
   type ChainMethod,
   independentOutputs,
@@ -39,7 +39,7 @@ import { matrixView, takeData } from './validation.ts'
  * toArray(f.predict([[0.4], [10.6]])) // => [[1, 0], [1, 1]]
  * ```
  */
-export function binaryRelevance(estimator: Estimator): OutputsEstimator {
+export function binaryRelevance<E extends Estimator>(estimator: E): Holding<OutputsEstimator, E> {
   return independentOutputs('binary-relevance', estimator, 'classification')
 }
 
@@ -64,10 +64,10 @@ export function binaryRelevance(estimator: Estimator): OutputsEstimator {
  * toArray(f.predict([[0.4], [10.6]])) // => [[1, 0], [1, 1]]
  * ```
  */
-export function classifierChain(
-  estimator: Estimator,
+export function classifierChain<E extends Estimator>(
+  estimator: E,
   options: { readonly order?: OutputsHyper['order']; readonly chainMethod?: ChainMethod } = {},
-): OutputsEstimator {
+): Holding<OutputsEstimator, E> {
   return outputChain('classifier-chain', estimator, 'classification', options)
 }
 
@@ -232,10 +232,10 @@ function prunedRows(
  * rare.params.plan.prunedRows // => 2
  * ```
  */
-export function labelPowerset(
-  estimator: Estimator,
+export function labelPowerset<E extends Estimator>(
+  estimator: E,
   options: { readonly minCount?: number; readonly reintroduce?: number } = {},
-): LabelPowersetEstimator {
+): Holding<LabelPowersetEstimator, E> {
   const hyper: LabelPowersetHyper = {
     estimator,
     minCount: options.minCount ?? 1,
@@ -251,62 +251,66 @@ export function labelPowerset(
     }
     return reading
   }
-  return observable<
-    LabelPowersetHyper,
-    StagedState<LabelPowersetPlan>,
-    LabelPowersetParams,
-    LabelPowersetVerbs,
-    never,
-    LabelPowersetAnswers,
-    ProblemFitChannels,
-    PowersetPredictChannels
-  >(
-    {
-      channels: { fit: PROBLEM_FIT, predict: POWERSET_PREDICT },
-      chain: (p, h) => readingOf(p, h).chain,
-      name: 'label-powerset',
-      kind: 'other',
-      defaults: hyper,
-      algorithm: (data, h) => {
-        if (!Number.isInteger(h.minCount) || h.minCount < 1)
-          throw new OmaiError('value', `labelPowerset: minCount must be a positive integer, got ${h.minCount}`)
-        if (!Number.isInteger(h.reintroduce) || h.reintroduce < 0)
-          throw new OmaiError(
-            'value',
-            `labelPowerset: reintroduce must be a non-negative integer, got ${h.reintroduce}`,
-          )
-        const y = labelMatrix(data)
-        const rows = Array.from({ length: y.n }, (_, i) => Array.from(y.data.subarray(i * y.d, (i + 1) * y.d)))
-        const plan = prunedRows(rows, h.minCount, h.reintroduce)
-        // The rows the base trains on: all of them as they are, unless some were pruned or reintroduced.
-        const whole = plan.pruned === 0
-        return stagedAlgorithm<LabelPowersetPlan>(h.estimator, {
-          name: 'label-powerset',
-          plan: () => ({ combinations: plan.combinations, prunedRows: plan.pruned, reintroducedRows: plan.added }),
-          total: () => 1,
-          stage: () => ({
-            ...(whole ? data : takeData(data, plan.rows)),
-            y: matrix(plan.classes, [plan.classes.length]),
-          }),
-        })
+  return holding(
+    observable<
+      LabelPowersetHyper,
+      StagedState<LabelPowersetPlan>,
+      LabelPowersetParams,
+      LabelPowersetVerbs,
+      never,
+      LabelPowersetAnswers,
+      ProblemFitChannels,
+      PowersetPredictChannels
+    >(
+      {
+        channels: { fit: PROBLEM_FIT, predict: POWERSET_PREDICT },
+        chain: (p, h) => readingOf(p, h).chain,
+        name: 'label-powerset',
+        kind: 'other',
+        defaults: hyper,
+        algorithm: (data, h) => {
+          if (!Number.isInteger(h.minCount) || h.minCount < 1)
+            throw new OmaiError('value', `labelPowerset: minCount must be a positive integer, got ${h.minCount}`)
+          if (!Number.isInteger(h.reintroduce) || h.reintroduce < 0)
+            throw new OmaiError(
+              'value',
+              `labelPowerset: reintroduce must be a non-negative integer, got ${h.reintroduce}`,
+            )
+          const y = labelMatrix(data)
+          const rows = Array.from({ length: y.n }, (_, i) => Array.from(y.data.subarray(i * y.d, (i + 1) * y.d)))
+          const plan = prunedRows(rows, h.minCount, h.reintroduce)
+          // The rows the base trains on: all of them as they are, unless some were pruned or reintroduced.
+          const whole = plan.pruned === 0
+          return stagedAlgorithm<LabelPowersetPlan>(h.estimator, {
+            name: 'label-powerset',
+            plan: () => ({ combinations: plan.combinations, prunedRows: plan.pruned, reintroducedRows: plan.added }),
+            total: () => 1,
+            stage: () => ({
+              ...(whole ? data : takeData(data, plan.rows)),
+              y: matrix(plan.classes, [plan.classes.length]),
+            }),
+          })
+        },
+        maxSteps: () => 1,
+        params: (s, data) => ({
+          nLabels: labelMatrix(data).d,
+          nFeatures: matrixView(data.x, 'labelPowerset').d,
+          plan: s.plan,
+          models: s.models,
+        }),
+        verbs: (p, h, chain) => {
+          const { verbs, gives } = readingOf(p, h)
+          return {
+            ...verbs,
+            predict: (x) => chain(x).answers.predicted(),
+            ...(gives ? { predictProba: (x) => chain(x).answers.proba?.() as Tensor } : {}),
+          }
+        },
       },
-      maxSteps: () => 1,
-      params: (s, data) => ({
-        nLabels: labelMatrix(data).d,
-        nFeatures: matrixView(data.x, 'labelPowerset').d,
-        plan: s.plan,
-        models: s.models,
-      }),
-      verbs: (p, h, chain) => {
-        const { verbs, gives } = readingOf(p, h)
-        return {
-          ...verbs,
-          predict: (x) => chain(x).answers.predicted(),
-          ...(gives ? { predictProba: (x) => chain(x).answers.proba?.() as Tensor } : {}),
-        }
-      },
-    },
-    hyper,
+      hyper,
+    ),
+    'estimator',
+    estimator,
   )
 }
 

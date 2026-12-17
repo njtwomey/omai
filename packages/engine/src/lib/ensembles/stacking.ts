@@ -16,6 +16,8 @@ import {
   type Estimator,
   type Fitted,
   type FittedFacts,
+  type Holding,
+  holding,
   type LearnData,
   type Verbs,
   withDefaultScore,
@@ -538,12 +540,15 @@ const stackingDefaults = (
  * votingClassifier({ estimators: bases, voting: 'soft' }).fit({ x, y }).params.bases.length // => 2
  * ```
  */
-export function votingClassifier(hyper: Partial<StackingHyper> & Pick<StackingHyper, 'estimators'>): StackingEstimator {
-  return stackingEstimator(
+export function votingClassifier<const L extends readonly NamedEstimator[], M extends Estimator = Estimator>(
+  hyper: Partial<StackingHyper> & { readonly estimators: L; readonly final?: M },
+): Holding<Holding<StackingEstimator, L, 'estimators'>, M, 'final'> {
+  const made = stackingEstimator(
     'voting-classifier',
     true,
     stackingDefaults(hyper, 'voting', decisionTreeClassifier({ maxDepth: 2, record: 0 })),
   )
+  return holding(holding(made, 'estimators', hyper.estimators), 'final', hyper.final)
 }
 
 /**
@@ -563,12 +568,15 @@ export function votingClassifier(hyper: Partial<StackingHyper> & Pick<StackingHy
  * toFlat(f.fit({ x, y: x.map(([a = 0]) => a) }).predict([[3]])).length // => 1
  * ```
  */
-export function votingRegressor(hyper: Partial<StackingHyper> & Pick<StackingHyper, 'estimators'>): StackingEstimator {
-  return stackingEstimator(
+export function votingRegressor<const L extends readonly NamedEstimator[], M extends Estimator = Estimator>(
+  hyper: Partial<StackingHyper> & { readonly estimators: L; readonly final?: M },
+): Holding<Holding<StackingEstimator, L, 'estimators'>, M, 'final'> {
+  const made = stackingEstimator(
     'voting-regressor',
     false,
     stackingDefaults(hyper, 'voting', decisionTreeRegressor({ maxDepth: 2, record: 0 })),
   )
+  return holding(holding(made, 'estimators', hyper.estimators), 'final', hyper.final)
 }
 
 /**
@@ -590,14 +598,15 @@ export function votingRegressor(hyper: Partial<StackingHyper> & Pick<StackingHyp
  * stackingClassifier({ estimators: bases, cv: 3 }).fit({ x, y }).params.final === null // => false
  * ```
  */
-export function stackingClassifier(
-  hyper: Partial<StackingHyper> & Pick<StackingHyper, 'estimators'>,
-): StackingEstimator {
-  return stackingEstimator(
+export function stackingClassifier<const L extends readonly NamedEstimator[], M extends Estimator = Estimator>(
+  hyper: Partial<StackingHyper> & { readonly estimators: L; readonly final?: M },
+): Holding<Holding<StackingEstimator, L, 'estimators'>, M, 'final'> {
+  const made = stackingEstimator(
     'stacking-classifier',
     true,
     stackingDefaults(hyper, 'stacking', decisionTreeClassifier({ maxDepth: 2, record: 0 })),
   )
+  return holding(holding(made, 'estimators', hyper.estimators), 'final', hyper.final)
 }
 
 /**
@@ -617,12 +626,13 @@ export function stackingClassifier(
  * f.fit({ x, y: x.map(([a = 0]) => a) }).params.mode // => 'stacking'
  * ```
  */
-export function stackingRegressor(
-  hyper: Partial<StackingHyper> & Pick<StackingHyper, 'estimators'>,
-): StackingEstimator {
-  return stackingEstimator(
+export function stackingRegressor<const L extends readonly NamedEstimator[], M extends Estimator = Estimator>(
+  hyper: Partial<StackingHyper> & { readonly estimators: L; readonly final?: M },
+): Holding<Holding<StackingEstimator, L, 'estimators'>, M, 'final'> {
+  const made = stackingEstimator(
     'stacking-regressor',
     false,
     stackingDefaults(hyper, 'stacking', decisionTreeRegressor({ maxDepth: 2, record: 0 })),
   )
+  return holding(holding(made, 'estimators', hyper.estimators), 'final', hyper.final)
 }

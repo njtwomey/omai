@@ -38,7 +38,7 @@ import {
   RAKEL_PREDICT,
   type RakelPredictChannels,
 } from './channels.ts'
-import type { Estimator, LearnData } from './estimator.ts'
+import { type Estimator, type Holding, holding, type LearnData } from './estimator.ts'
 import { classifierChain, labelPowerset } from './multilabel.ts'
 import type { ChainMethod } from './multioutput.ts'
 import { matrixView } from './validation.ts'
@@ -181,10 +181,10 @@ function checkOrder(order: readonly number[], labels: number): void {
  * f.nProblems // => 2
  * ```
  */
-export function ensembleOfChains(
-  estimator: Estimator,
+export function ensembleOfChains<E extends Estimator>(
+  estimator: E,
   options: Partial<Omit<EnsembleOfChainsHyper, 'estimator'>> = {},
-): EnsembleOfChainsEstimator {
+): Holding<EnsembleOfChainsEstimator, E> {
   const hyper: EnsembleOfChainsHyper = { ...ENSEMBLE_DEFAULTS, ...options, estimator }
   const chainOf = (h: EnsembleOfChainsHyper, order: readonly number[]): Estimator =>
     classifierChain(h.estimator, { order, chainMethod: h.chainMethod })
@@ -220,64 +220,73 @@ export function ensembleOfChains(
     }
     return found
   }
-  return observable<
-    EnsembleOfChainsHyper,
-    StagedState<EnsembleOfChainsPlan>,
-    EnsembleOfChainsParams,
-    EnsembleOfChainsVerbs,
-    never,
-    LabelAnswers,
-    ProblemFitChannels,
-    EnsembleOfChainsPredictChannels
-  >(
-    {
-      channels: { fit: PROBLEM_FIT, predict: ENSEMBLE_OF_CHAINS_PREDICT },
-      chain: (p, h) => reading(p, h).chain,
-      name: 'ensemble-of-chains',
-      kind: 'other',
-      defaults: hyper,
-      algorithm: (data, h) => {
-        const { labels } = labelsOf(data, 'ensembleOfChains')
-        if (!(h.threshold >= 0 && h.threshold <= 1))
-          throw new OmaiError('value', `ensembleOfChains: threshold must be in [0, 1], got ${h.threshold}`)
-        if (h.orders === undefined && (!Number.isInteger(h.nChains) || h.nChains < 1))
-          throw new OmaiError('value', `ensembleOfChains: nChains must be a positive integer, got ${h.nChains}`)
-        if (h.orders !== undefined && h.orders.length < 1)
-          throw new OmaiError('value', 'ensembleOfChains: orders is empty')
-        for (const order of h.orders ?? []) checkOrder(order, labels)
-        return stagedAlgorithm<EnsembleOfChainsPlan>(h.estimator, {
-          name: 'ensemble-of-chains',
-          plan: (key) => ({
-            orders:
-              h.orders?.map((order) => [...order]) ??
-              Array.from({ length: h.nChains }, (_, c) =>
-                Array.from(toFlat(permutation(foldIn(h.key ?? key, c), labels)), Number),
-              ),
-          }),
-          total: (plan) => plan.orders.length,
-          stage: () => data,
-          estimator: (plan, index) => chainOf(h, plan.orders[index] ?? []),
-        })
+  return holding(
+    observable<
+      EnsembleOfChainsHyper,
+      StagedState<EnsembleOfChainsPlan>,
+      EnsembleOfChainsParams,
+      EnsembleOfChainsVerbs,
+      never,
+      LabelAnswers,
+      ProblemFitChannels,
+      EnsembleOfChainsPredictChannels
+    >(
+      {
+        channels: { fit: PROBLEM_FIT, predict: ENSEMBLE_OF_CHAINS_PREDICT },
+        chain: (p, h) => reading(p, h).chain,
+        name: 'ensemble-of-chains',
+        kind: 'other',
+        defaults: hyper,
+        algorithm: (data, h) => {
+          const { labels } = labelsOf(data, 'ensembleOfChains')
+          if (!(h.threshold >= 0 && h.threshold <= 1))
+            throw new OmaiError('value', `ensembleOfChains: threshold must be in [0, 1], got ${h.threshold}`)
+          if (h.orders === undefined && (!Number.isInteger(h.nChains) || h.nChains < 1))
+            throw new OmaiError('value', `ensembleOfChains: nChains must be a positive integer, got ${h.nChains}`)
+          if (h.orders !== undefined && h.orders.length < 1)
+            throw new OmaiError('value', 'ensembleOfChains: orders is empty')
+          for (const order of h.orders ?? []) checkOrder(order, labels)
+          return stagedAlgorithm<EnsembleOfChainsPlan>(h.estimator, {
+            name: 'ensemble-of-chains',
+            plan: (key) => ({
+              orders:
+                h.orders?.map((order) => [...order]) ??
+                Array.from({ length: h.nChains }, (_, c) =>
+                  Array.from(toFlat(permutation(foldIn(h.key ?? key, c), labels)), Number),
+                ),
+            }),
+            total: (plan) => plan.orders.length,
+            stage: () => data,
+            estimator: (plan, index) => chainOf(h, plan.orders[index] ?? []),
+          })
+        },
+        maxSteps: (h) => h.orders?.length ?? h.nChains,
+        params: (s, data) => {
+          const { labels } = labelsOf(data, 'ensembleOfChains')
+          return {
+            nLabels: labels,
+            nFeatures: matrixView(data.x, 'ensembleOfChains').d,
+            plan: s.plan,
+            models: s.models,
+          }
+        },
+        verbs: (p, h, chain) => {
+          const { each, count } = reading(p, h)
+          const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
+          return {
+            nFeaturesIn: p.nFeatures,
+            predict,
+            predictProba: (x) => chain(x).answers.proba(),
+            predictProbaChains: each,
+            score: (data) => subsetAccuracy(predict(data.x), data, 'ensembleOfChains'),
+            nProblems: count,
+          }
+        },
       },
-      maxSteps: (h) => h.orders?.length ?? h.nChains,
-      params: (s, data) => {
-        const { labels } = labelsOf(data, 'ensembleOfChains')
-        return { nLabels: labels, nFeatures: matrixView(data.x, 'ensembleOfChains').d, plan: s.plan, models: s.models }
-      },
-      verbs: (p, h, chain) => {
-        const { each, count } = reading(p, h)
-        const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
-        return {
-          nFeaturesIn: p.nFeatures,
-          predict,
-          predictProba: (x) => chain(x).answers.proba(),
-          predictProbaChains: each,
-          score: (data) => subsetAccuracy(predict(data.x), data, 'ensembleOfChains'),
-          nProblems: count,
-        }
-      },
-    },
-    hyper,
+      hyper,
+    ),
+    'estimator',
+    estimator,
   )
 }
 
@@ -400,7 +409,10 @@ export function labelsets(labels: number, k: number, nSets: number, key: Key): n
  * toArray(f.coverage) // => [2, 2, 2]
  * ```
  */
-export function rakel(estimator: Estimator, options: Partial<Omit<RakelHyper, 'estimator'>> = {}): RakelEstimator {
+export function rakel<E extends Estimator>(
+  estimator: E,
+  options: Partial<Omit<RakelHyper, 'estimator'>> = {},
+): Holding<RakelEstimator, E> {
   const hyper: RakelHyper = { k: 3, threshold: 0.5, ...options, estimator }
   // The queries and the verbs of one set of parameters read the same revived models.
   const readings = new WeakMap<RakelParams, ReturnType<typeof readingOf>>()
@@ -437,63 +449,67 @@ export function rakel(estimator: Estimator, options: Partial<Omit<RakelHyper, 'e
     }
     return found
   }
-  return observable<
-    RakelHyper,
-    StagedState<RakelPlan>,
-    RakelParams,
-    RakelVerbs,
-    never,
-    LabelAnswers,
-    ProblemFitChannels,
-    RakelPredictChannels
-  >(
-    {
-      channels: { fit: PROBLEM_FIT, predict: RAKEL_PREDICT },
-      chain: (p, h) => reading(p, h).chain,
-      name: 'rakel',
-      kind: 'other',
-      defaults: hyper,
-      algorithm: (data, h) => {
-        const { y, labels } = labelsOf(data, 'rakel')
-        if (!(h.threshold >= 0 && h.threshold <= 1))
-          throw new OmaiError('value', `rakel: threshold must be in [0, 1], got ${h.threshold}`)
-        for (const set of h.sets ?? []) {
-          if (
-            set.length < 1 ||
-            new Set(set).size !== set.length ||
-            set.some((l) => !Number.isInteger(l) || l < 0 || l >= labels)
-          )
-            throw new OmaiError('value', `rakel: the set ${set.join(',')} is not distinct labels in 0..${labels - 1}`)
-        }
-        if (h.sets !== undefined && h.sets.length < 1) throw new OmaiError('value', 'rakel: sets is empty')
-        return stagedAlgorithm<RakelPlan>(h.estimator, {
-          name: 'rakel',
-          plan: (key) => ({
-            sets: h.sets?.map((set) => [...set]) ?? labelsets(labels, h.k, h.nSets ?? 2 * labels, h.key ?? key),
-          }),
-          total: (plan) => plan.sets.length,
-          stage: (plan, index) => ({ ...data, y: primalOf(take(y, plan.sets[index] ?? [], 1)) }),
-          estimator: () => labelPowerset(h.estimator),
-        })
+  return holding(
+    observable<
+      RakelHyper,
+      StagedState<RakelPlan>,
+      RakelParams,
+      RakelVerbs,
+      never,
+      LabelAnswers,
+      ProblemFitChannels,
+      RakelPredictChannels
+    >(
+      {
+        channels: { fit: PROBLEM_FIT, predict: RAKEL_PREDICT },
+        chain: (p, h) => reading(p, h).chain,
+        name: 'rakel',
+        kind: 'other',
+        defaults: hyper,
+        algorithm: (data, h) => {
+          const { y, labels } = labelsOf(data, 'rakel')
+          if (!(h.threshold >= 0 && h.threshold <= 1))
+            throw new OmaiError('value', `rakel: threshold must be in [0, 1], got ${h.threshold}`)
+          for (const set of h.sets ?? []) {
+            if (
+              set.length < 1 ||
+              new Set(set).size !== set.length ||
+              set.some((l) => !Number.isInteger(l) || l < 0 || l >= labels)
+            )
+              throw new OmaiError('value', `rakel: the set ${set.join(',')} is not distinct labels in 0..${labels - 1}`)
+          }
+          if (h.sets !== undefined && h.sets.length < 1) throw new OmaiError('value', 'rakel: sets is empty')
+          return stagedAlgorithm<RakelPlan>(h.estimator, {
+            name: 'rakel',
+            plan: (key) => ({
+              sets: h.sets?.map((set) => [...set]) ?? labelsets(labels, h.k, h.nSets ?? 2 * labels, h.key ?? key),
+            }),
+            total: (plan) => plan.sets.length,
+            stage: (plan, index) => ({ ...data, y: primalOf(take(y, plan.sets[index] ?? [], 1)) }),
+            estimator: () => labelPowerset(h.estimator),
+          })
+        },
+        maxSteps: (h, data) => h.sets?.length ?? h.nSets ?? 2 * labelsOf(data, 'rakel').labels,
+        params: (s, data) => {
+          const { labels } = labelsOf(data, 'rakel')
+          return { nLabels: labels, nFeatures: matrixView(data.x, 'rakel').d, plan: s.plan, models: s.models }
+        },
+        verbs: (p, h, chain) => {
+          const { coverage, count } = reading(p, h)
+          const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
+          return {
+            nFeaturesIn: p.nFeatures,
+            predict,
+            predictProba: (x) => chain(x).answers.proba(),
+            coverage,
+            score: (data) => subsetAccuracy(predict(data.x), data, 'rakel'),
+            nProblems: count,
+          }
+        },
       },
-      maxSteps: (h, data) => h.sets?.length ?? h.nSets ?? 2 * labelsOf(data, 'rakel').labels,
-      params: (s, data) => {
-        const { labels } = labelsOf(data, 'rakel')
-        return { nLabels: labels, nFeatures: matrixView(data.x, 'rakel').d, plan: s.plan, models: s.models }
-      },
-      verbs: (p, h, chain) => {
-        const { coverage, count } = reading(p, h)
-        const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
-        return {
-          nFeaturesIn: p.nFeatures,
-          predict,
-          predictProba: (x) => chain(x).answers.proba(),
-          coverage,
-          score: (data) => subsetAccuracy(predict(data.x), data, 'rakel'),
-          nProblems: count,
-        }
-      },
-    },
-    hyper,
+      hyper,
+    ),
+    'estimator',
+    estimator,
   )
 }

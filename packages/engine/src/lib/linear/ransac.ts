@@ -11,6 +11,8 @@ import {
   type Chain,
   type Estimator,
   type Fitted,
+  type Holding,
+  holding,
   type LearnData,
   observable,
   type RegressorAnswers,
@@ -131,82 +133,90 @@ function ransacChain(p: RansacRegressorParams, fitted: Fitted): Chain<RegressorA
  * toArray(f.predict([[10]])).map((v) => Math.round(v * 1000) / 1000) // => [21]
  * ```
  */
-export function ransacRegressor(
-  hyper: Partial<RansacRegressorHyper> = {},
-): LinearEstimator<
-  RansacRegressorHyper,
-  RansacState<Trial>,
-  RansacRegressorParams,
-  RansacRegressorVerbs,
-  RansacFitChannels,
-  MaybeLinearPredictChannels
-> {
-  return observable<
+export function ransacRegressor<E extends Estimator = Estimator>(
+  hyper: Partial<RansacRegressorHyper> & { readonly base?: E } = {},
+): Holding<
+  LinearEstimator<
     RansacRegressorHyper,
     RansacState<Trial>,
     RansacRegressorParams,
     RansacRegressorVerbs,
-    never,
-    RegressorAnswers,
     RansacFitChannels,
     MaybeLinearPredictChannels
-  >(
-    {
-      name: 'ransac-regressor',
-      kind: 'regressor',
-      defaults: { ...defaultsOf(), ...hyper },
-      hyperSpace: (h) =>
-        dict({
-          maxTrials: int(1, Math.max(1000, h.maxTrials), { default: h.maxTrials, label: 'trials' }),
-          stopProbability: real(0.5, 0.9999, { default: h.stopProbability, label: 'stop probability' }),
-        }),
-      algorithm: (data, h) => {
-        const { n, y, threshold, minSamples } = problemOf(data, h)
-        const rows = Array.from(toFlat(arange(n)))
-        return ransacAlgorithm(rows, trialModel(data, h, y), {
-          minSamples,
-          residualThreshold: threshold,
-          maxTrials: h.maxTrials,
-          stopProbability: h.stopProbability,
-        })
+  >,
+  E,
+  'base'
+> {
+  return holding(
+    observable<
+      RansacRegressorHyper,
+      RansacState<Trial>,
+      RansacRegressorParams,
+      RansacRegressorVerbs,
+      never,
+      RegressorAnswers,
+      RansacFitChannels,
+      MaybeLinearPredictChannels
+    >(
+      {
+        name: 'ransac-regressor',
+        kind: 'regressor',
+        defaults: { ...defaultsOf(), ...hyper },
+        hyperSpace: (h) =>
+          dict({
+            maxTrials: int(1, Math.max(1000, h.maxTrials), { default: h.maxTrials, label: 'trials' }),
+            stopProbability: real(0.5, 0.9999, { default: h.stopProbability, label: 'stop probability' }),
+          }),
+        algorithm: (data, h) => {
+          const { n, y, threshold, minSamples } = problemOf(data, h)
+          const rows = Array.from(toFlat(arange(n)))
+          return ransacAlgorithm(rows, trialModel(data, h, y), {
+            minSamples,
+            residualThreshold: threshold,
+            maxTrials: h.maxTrials,
+            stopProbability: h.stopProbability,
+          })
+        },
+        maxSteps: (h) => h.maxTrials,
+        params: (s, data, h) => {
+          const { n, threshold } = problemOf(data, h)
+          // Before the first trial (a session's first state) the model is the base fitted to every row.
+          if (s.bestInliers.length === 0 && s.trials > 0)
+            throw new OmaiError('convergence', 'ransacRegressor: no trial found any inlier (raise the threshold)')
+          const consensus = s.trials === 0 ? Array.from(toFlat(arange(n))) : s.bestInliers
+          const fitted = h.base.fit(takeData(data, consensus), { explain: false })
+          const members = new Set(consensus)
+          const reported = fitted.params as { coef?: unknown; intercept?: unknown }
+          return {
+            model: fitted.params,
+            coef: Array.isArray(reported.coef) ? (reported.coef as number[]) : null,
+            intercept: typeof reported.intercept === 'number' ? reported.intercept : null,
+            inliers: Array.from({ length: n }, (_, i) => members.has(i)),
+            trials: s.trials,
+            threshold,
+          }
+        },
+        chain: (p, h) => ransacChain(p, h.base.revive(p.model) as Fitted),
+        channels: { fit: RANSAC_FIT, predict: MAYBE_LINEAR_PREDICT },
+        verbs: (p, h, chain) => {
+          const fitted = h.base.revive(p.model) as Fitted
+          const predict = fitted.predict
+          if (predict === undefined) throw new OmaiError('value', 'ransacRegressor: the base estimator has no predict')
+          const base = {
+            nFeaturesIn: fitted.nFeaturesIn ?? 0,
+            predict: (x: TensorLike): Tensor => chain(x).answers.predicted(),
+            ...(fitted.featureImportances === undefined ? {} : { featureImportances: [...fitted.featureImportances] }),
+          }
+          return {
+            ...base,
+            score: fitted.score ?? withDefaultScore('regressor', base).score ?? ((): number => Number.NaN),
+          }
+        },
       },
-      maxSteps: (h) => h.maxTrials,
-      params: (s, data, h) => {
-        const { n, threshold } = problemOf(data, h)
-        // Before the first trial (a session's first state) the model is the base fitted to every row.
-        if (s.bestInliers.length === 0 && s.trials > 0)
-          throw new OmaiError('convergence', 'ransacRegressor: no trial found any inlier (raise the threshold)')
-        const consensus = s.trials === 0 ? Array.from(toFlat(arange(n))) : s.bestInliers
-        const fitted = h.base.fit(takeData(data, consensus), { explain: false })
-        const members = new Set(consensus)
-        const reported = fitted.params as { coef?: unknown; intercept?: unknown }
-        return {
-          model: fitted.params,
-          coef: Array.isArray(reported.coef) ? (reported.coef as number[]) : null,
-          intercept: typeof reported.intercept === 'number' ? reported.intercept : null,
-          inliers: Array.from({ length: n }, (_, i) => members.has(i)),
-          trials: s.trials,
-          threshold,
-        }
-      },
-      chain: (p, h) => ransacChain(p, h.base.revive(p.model) as Fitted),
-      channels: { fit: RANSAC_FIT, predict: MAYBE_LINEAR_PREDICT },
-      verbs: (p, h, chain) => {
-        const fitted = h.base.revive(p.model) as Fitted
-        const predict = fitted.predict
-        if (predict === undefined) throw new OmaiError('value', 'ransacRegressor: the base estimator has no predict')
-        const base = {
-          nFeaturesIn: fitted.nFeaturesIn ?? 0,
-          predict: (x: TensorLike): Tensor => chain(x).answers.predicted(),
-          ...(fitted.featureImportances === undefined ? {} : { featureImportances: [...fitted.featureImportances] }),
-        }
-        return {
-          ...base,
-          score: fitted.score ?? withDefaultScore('regressor', base).score ?? ((): number => Number.NaN),
-        }
-      },
-    },
-    { ...defaultsOf(), ...hyper },
+      { ...defaultsOf(), ...hyper },
+    ),
+    'base',
+    hyper.base,
   )
 }
 

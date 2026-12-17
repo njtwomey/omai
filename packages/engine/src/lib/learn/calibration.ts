@@ -36,7 +36,15 @@ import {
   observableComposite,
 } from './bases/observable-direct.ts'
 import { CALIBRATED_PREDICT, type CalibratedPredictChannels } from './channels.ts'
-import { type Estimator, type FitOptions, type Fitted, type LearnData, requireTargets } from './estimator.ts'
+import {
+  type Estimator,
+  type FitOptions,
+  type Fitted,
+  type Holding,
+  holding,
+  type LearnData,
+  requireTargets,
+} from './estimator.ts'
 import { type CvOption, checkCv, crossValPredict, splitInputOf } from './model-selection/cross-validation.ts'
 import { splitIndices } from './model-selection/splitters.ts'
 import { pavaAlgorithm, pavaFitted } from './pava.ts'
@@ -792,10 +800,10 @@ export interface FittedCalibrated extends Fitted<CalibratedParams> {
  * f.predictProba([[3]]).shape // => [1, 2]
  * ```
  */
-export function calibratedClassifierCV(
-  hyper: Partial<CalibratedHyper> & { readonly estimator: Estimator },
-): CalibratedEstimator {
-  return observableComposite(calibratedParts(hyper))
+export function calibratedClassifierCV<E extends Estimator>(
+  hyper: Partial<CalibratedHyper> & { readonly estimator: Estimator } & { readonly estimator: E },
+): Holding<CalibratedEstimator, E> {
+  return holding(observableComposite(calibratedParts(hyper)), 'estimator', hyper.estimator)
 }
 
 /** A calibrated classifier as a composite: how it is fitted, revived and queried. */

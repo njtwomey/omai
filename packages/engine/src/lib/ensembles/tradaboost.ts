@@ -16,6 +16,8 @@ import {
   type Estimator,
   type Fitted,
   type FittedFacts,
+  type Holding,
+  holding,
   type LearnData,
   type Verbs,
   withDefaultScore,
@@ -260,7 +262,9 @@ function defaultsOf(hyper: Partial<TrAdaBoostHyper>): TrAdaBoostHyper {
  * fitted.params.weights.length // => 6
  * ```
  */
-export function trAdaBoostClassifier(hyper: Partial<TrAdaBoostHyper> = {}): TrAdaBoostEstimator {
+export function trAdaBoostClassifier<E extends Estimator = Estimator>(
+  hyper: Partial<TrAdaBoostHyper> & { readonly estimator?: E } = {},
+): Holding<TrAdaBoostEstimator, E> {
   const defaults = defaultsOf(hyper)
   const algorithmOf = (given: LearnData, h: TrAdaBoostHyper): Algorithm<TrAdaBoostState, TrAdaBoostPath> => {
     // The matrix is built once, so that every member shares one split index.
@@ -333,62 +337,66 @@ export function trAdaBoostClassifier(hyper: Partial<TrAdaBoostHyper> = {}): TrAd
       deserialise: (j) => stateFromJson(j) as TrAdaBoostState,
     }
   }
-  return observable<
-    TrAdaBoostHyper,
-    TrAdaBoostState,
-    TrAdaBoostParams,
-    TrAdaBoostVerbs,
-    TrAdaBoostPath,
-    ClassifierAnswers,
-    TrAdaBoostFitChannels,
-    TrAdaBoostPredictChannels
-  >(
-    {
-      channels: { fit: TRADABOOST_FIT, predict: TRADABOOST_PREDICT },
-      name: 'tr-ada-boost-classifier',
-      kind: 'classifier',
-      defaults,
-      hyperSpace: (h) =>
-        dict({
-          rounds: int(1, Math.max(200, h.rounds), { default: h.rounds, label: 'rounds' }),
-          dynamic: bool({ default: h.dynamic, label: 'dynamic' }),
-          minError: real(1e-9, 0.25, { default: h.minError, log: true, label: 'smallest error' }),
+  return holding(
+    observable<
+      TrAdaBoostHyper,
+      TrAdaBoostState,
+      TrAdaBoostParams,
+      TrAdaBoostVerbs,
+      TrAdaBoostPath,
+      ClassifierAnswers,
+      TrAdaBoostFitChannels,
+      TrAdaBoostPredictChannels
+    >(
+      {
+        channels: { fit: TRADABOOST_FIT, predict: TRADABOOST_PREDICT },
+        name: 'tr-ada-boost-classifier',
+        kind: 'classifier',
+        defaults,
+        hyperSpace: (h) =>
+          dict({
+            rounds: int(1, Math.max(200, h.rounds), { default: h.rounds, label: 'rounds' }),
+            dynamic: bool({ default: h.dynamic, label: 'dynamic' }),
+            minError: real(1e-9, 0.25, { default: h.minError, log: true, label: 'smallest error' }),
+          }),
+        algorithm: (data, h) => algorithmOf(data, h),
+        params: (state, data) => ({
+          members: [...state.members],
+          alphas: state.betas.map((b) => Math.log(1 / b)),
+          betas: [...state.betas],
+          targetErrors: [...state.targetErrors],
+          sourceShares: [...state.sourceShares],
+          weights: state.fittedTo.map((w) => Array.from(w)),
+          classes: [...encodeLabels(data.y ?? [], who).classes],
+          nFeatures: matrixView(data.x, who, { allowNaN: true }).d,
         }),
-      algorithm: (data, h) => algorithmOf(data, h),
-      params: (state, data) => ({
-        members: [...state.members],
-        alphas: state.betas.map((b) => Math.log(1 / b)),
-        betas: [...state.betas],
-        targetErrors: [...state.targetErrors],
-        sourceShares: [...state.sourceShares],
-        weights: state.fittedTo.map((w) => Array.from(w)),
-        classes: [...encodeLabels(data.y ?? [], who).classes],
-        nFeatures: matrixView(data.x, who, { allowNaN: true }).d,
-      }),
-      chain: (p, h) =>
-        transferChain(
-          p,
-          p.members.map((m) => h.estimator.revive(m)),
-        ),
-      verbs: (p, h, chain) => {
-        const fitted = p.members.map((m) => h.estimator.revive(m))
-        const proba = (x: TensorLike): Tensor => chain(x).answers.proba()
-        return withDefaultScore('classifier', {
-          predict: (x: TensorLike) => chain(x).answers.predicted(),
-          predictProba: proba,
-          predictDistribution: (x: TensorLike) => categorical({ probs: proba(x) }),
-          stagedPredict: (x: TensorLike) => {
-            const preds = memberLabels(fitted, x)
-            return preds.map((_, t) =>
-              labelsOf(votes(preds, p.alphas, p.classes, Math.ceil((t + 1) / 2) - 1, t + 1), p.classes),
-            )
-          },
-          classes: p.classes,
-          nFeaturesIn: p.nFeatures,
-        })
+        chain: (p, h) =>
+          transferChain(
+            p,
+            p.members.map((m) => h.estimator.revive(m)),
+          ),
+        verbs: (p, h, chain) => {
+          const fitted = p.members.map((m) => h.estimator.revive(m))
+          const proba = (x: TensorLike): Tensor => chain(x).answers.proba()
+          return withDefaultScore('classifier', {
+            predict: (x: TensorLike) => chain(x).answers.predicted(),
+            predictProba: proba,
+            predictDistribution: (x: TensorLike) => categorical({ probs: proba(x) }),
+            stagedPredict: (x: TensorLike) => {
+              const preds = memberLabels(fitted, x)
+              return preds.map((_, t) =>
+                labelsOf(votes(preds, p.alphas, p.classes, Math.ceil((t + 1) / 2) - 1, t + 1), p.classes),
+              )
+            },
+            classes: p.classes,
+            nFeaturesIn: p.nFeatures,
+          })
+        },
+        maxSteps: (h) => h.rounds,
       },
-      maxSteps: (h) => h.rounds,
-    },
-    defaults,
+      defaults,
+    ),
+    'estimator',
+    hyper.estimator,
   )
 }

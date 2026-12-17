@@ -42,6 +42,8 @@ import {
   type FitOptions,
   type Fitted,
   type FittedByName,
+  type Holding,
+  holding,
   isEstimator,
   type LearnData,
   requireTargets,
@@ -1056,8 +1058,10 @@ export type TransformedTargetEstimator = ObservableDirectEstimator<
  * toFlat(t.fit({ x: [[0], [0]], y: [1, 100] }).predict([[0]])) // => [10.000000000000002]
  * ```
  */
-export function transformedTargetRegressor(hyper: TransformedTargetHyper): TransformedTargetEstimator {
-  return observableComposite(transformedTargetParts(hyper))
+export function transformedTargetRegressor<E extends Estimator>(
+  hyper: TransformedTargetHyper & { readonly regressor: E },
+): Holding<TransformedTargetEstimator, E, 'regressor'> {
+  return holding(observableComposite(transformedTargetParts(hyper)), 'regressor', hyper.regressor)
 }
 
 /** A transformed-target regressor as a composite: how it is fitted, revived and queried. */

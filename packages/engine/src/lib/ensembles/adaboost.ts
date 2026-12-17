@@ -17,6 +17,8 @@ import {
   type Estimator,
   type Fitted,
   type FittedFacts,
+  type Holding,
+  holding,
   type LearnData,
   type Verbs,
   withDefaultScore,
@@ -874,12 +876,18 @@ function adaDefaults(hyper: Partial<AdaBoostHyper>, estimator: Estimator): AdaBo
  * fitted.stagedDecisionFunction?.([[0.9, 0.9]]).length === fitted.params.members.length // => true
  * ```
  */
-export function adaBoostClassifier(hyper: Partial<AdaBoostHyper> = {}): AdaBoostClassifierEstimator {
-  return adaBoostEstimator(
-    'ada-boost-classifier',
-    true,
-    adaDefaults(hyper, decisionTreeClassifier({ maxDepth: 1, record: 0 })),
-  ) as AdaBoostClassifierEstimator
+export function adaBoostClassifier<E extends Estimator = Estimator>(
+  hyper: Partial<AdaBoostHyper> & { readonly estimator?: E } = {},
+): Holding<AdaBoostClassifierEstimator, E> {
+  return holding(
+    adaBoostEstimator(
+      'ada-boost-classifier',
+      true,
+      adaDefaults(hyper, decisionTreeClassifier({ maxDepth: 1, record: 0 })),
+    ) as AdaBoostClassifierEstimator,
+    'estimator',
+    hyper.estimator,
+  )
 }
 
 /**
@@ -899,10 +907,16 @@ export function adaBoostClassifier(hyper: Partial<AdaBoostHyper> = {}): AdaBoost
  * adaBoostRegressor({ nEstimators: 4 }).fit({ x, y: x.map(([a = 0]) => a * a) }, { key: key(0) }).params.classes // => []
  * ```
  */
-export function adaBoostRegressor(hyper: Partial<AdaBoostHyper> = {}): AdaBoostEstimator {
-  return adaBoostEstimator(
-    'ada-boost-regressor',
-    false,
-    adaDefaults(hyper, decisionTreeRegressor({ maxDepth: 3, record: 0 })),
+export function adaBoostRegressor<E extends Estimator = Estimator>(
+  hyper: Partial<AdaBoostHyper> & { readonly estimator?: E } = {},
+): Holding<AdaBoostEstimator, E> {
+  return holding(
+    adaBoostEstimator(
+      'ada-boost-regressor',
+      false,
+      adaDefaults(hyper, decisionTreeRegressor({ maxDepth: 3, record: 0 })),
+    ),
+    'estimator',
+    hyper.estimator,
   )
 }

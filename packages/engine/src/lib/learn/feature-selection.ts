@@ -13,7 +13,7 @@ import { fOneway } from '../stats/tests/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import { inputNames } from './_shared.ts'
 import { type DefinedEstimator, defineEstimator, NOTHING_TO_OBSERVE } from './bases/defined.ts'
-import type { Estimator, FitOptions, Fitted, LearnData } from './estimator.ts'
+import { type Estimator, type FitOptions, type Fitted, type Holding, holding, type LearnData } from './estimator.ts'
 import { columnOf, encodeLabels, fromView, matrixView, takeColumns, targetVector } from './validation.ts'
 
 /** Scores and p-values of each feature from a univariate test. */
@@ -519,35 +519,39 @@ function resolveThreshold(threshold: number | string, importances: readonly numb
  * selectFromModel({ estimator: fixed }).fit({ x: [[0, 0, 0]], y: [0] }).support // => [false, true, false]
  * ```
  */
-export function selectFromModel(
-  options: SelectFromModelOptions,
-): DefinedEstimator<SelectFromModelOptions, FromModelParams, SelectorVerbs> {
-  return defineEstimator(
-    {
-      name: 'select-from-model',
-      kind: 'transformer',
-      channels: NOTHING_TO_OBSERVE,
-      fit: (data, h, fitOptions) => {
-        const fitted = h.estimator.fit(data, fitOptions)
-        const imp = fitted.featureImportances
-        if (imp === undefined)
-          throw new OmaiError('value', `selectFromModel: ${fitted.estimator} reports no featureImportances`)
-        const threshold = resolveThreshold(h.threshold ?? 'mean', imp)
-        let support = imp.map((v) => v >= threshold)
-        if (h.maxFeatures !== undefined) {
-          const top = new Set(
-            imp
-              .map((v, j) => ({ v, j }))
-              .sort((a, b) => b.v - a.v || a.j - b.j)
-              .slice(0, h.maxFeatures)
-              .map((e) => e.j),
-          )
-          support = support.map((s, j) => s && top.has(j))
-        }
-        return { support, scores: [...imp], pValues: null, threshold, estimator: fitted.params }
+export function selectFromModel<E extends Estimator>(
+  options: SelectFromModelOptions & { readonly estimator: E },
+): Holding<DefinedEstimator<SelectFromModelOptions, FromModelParams, SelectorVerbs>, E> {
+  return holding(
+    defineEstimator(
+      {
+        name: 'select-from-model',
+        kind: 'transformer',
+        channels: NOTHING_TO_OBSERVE,
+        fit: (data, h, fitOptions) => {
+          const fitted = h.estimator.fit(data, fitOptions)
+          const imp = fitted.featureImportances
+          if (imp === undefined)
+            throw new OmaiError('value', `selectFromModel: ${fitted.estimator} reports no featureImportances`)
+          const threshold = resolveThreshold(h.threshold ?? 'mean', imp)
+          let support = imp.map((v) => v >= threshold)
+          if (h.maxFeatures !== undefined) {
+            const top = new Set(
+              imp
+                .map((v, j) => ({ v, j }))
+                .sort((a, b) => b.v - a.v || a.j - b.j)
+                .slice(0, h.maxFeatures)
+                .map((e) => e.j),
+            )
+            support = support.map((s, j) => s && top.has(j))
+          }
+          return { support, scores: [...imp], pValues: null, threshold, estimator: fitted.params }
+        },
+        methods: (p) => selectorVerbs(p.support, 'selectFromModel'),
       },
-      methods: (p) => selectorVerbs(p.support, 'selectFromModel'),
-    },
-    options,
+      options,
+    ),
+    'estimator',
+    options.estimator,
   )
 }
