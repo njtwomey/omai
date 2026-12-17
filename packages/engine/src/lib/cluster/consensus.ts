@@ -11,7 +11,44 @@ import { type DistanceAlias, type DistanceName, distanceMatrix } from '../distan
 import { type ClustererAnswers, type MatrixView, matrixView, observable } from '../learn/index.ts'
 import { foldIn, type Key, subsample } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
-import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
+import {
+  abs,
+  add,
+  arange,
+  asTensor,
+  div,
+  equal,
+  expandDims,
+  eye,
+  full,
+  greater,
+  item,
+  less,
+  linspace,
+  logicalAnd,
+  matmul,
+  maximum,
+  mul,
+  nonzero,
+  oneHot,
+  ones,
+  outer,
+  reshape,
+  scatter,
+  searchsorted,
+  slice,
+  sort,
+  sub,
+  sum,
+  type Tensor,
+  type TensorLike,
+  take,
+  toArray,
+  transpose,
+  triu,
+  where,
+  zeros,
+} from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -68,10 +105,10 @@ export interface ConsensusOptions {
 export interface ConsensusState {
   /** Subsamples clustered so far. */
   readonly run: number
-  /** `[n, n]`, flat: the runs in which rows i and j were in one cluster. */
-  readonly together: number[]
-  /** `[n, n]`, flat: the runs in which rows i and j were both drawn. */
-  readonly drawn: number[]
+  /** `[n, n]`: the runs in which rows i and j were in one cluster. */
+  readonly together: Tensor
+  /** `[n, n]`: the runs in which rows i and j were both drawn. */
+  readonly drawn: Tensor
   /** The cluster of each row in the last run (-1: not drawn). */
   readonly labels: number[]
   /** The mean absolute change of the consensus matrix in the last run. */
@@ -105,28 +142,17 @@ export const consensusChannels: ChannelTable<ConsensusChannels> = {
 }
 
 /** The consensus matrix: `together / drawn`, ones on the diagonal, 0 for a pair never drawn together. */
-function consensusOf(s: { together: readonly number[]; drawn: readonly number[] }, n: number): Float64Array {
-  const m = new Float64Array(n * n)
-  for (let i = 0; i < n; i++)
-    for (let j = 0; j < n; j++) {
-      const seen = s.drawn[i * n + j] as number
-      m[i * n + j] = i === j ? 1 : seen === 0 ? 0 : (s.together[i * n + j] as number) / seen
-    }
-  return m
+function consensusOf(s: { together: Tensor; drawn: Tensor }, n: number): Tensor {
+  // A pair never drawn together has together 0, so dividing by at least one leaves it 0.
+  return where(eye(n), 1, div(s.together, maximum(s.drawn, 1))) as Tensor
 }
 
 /** The share of the pairs drawn together at least once whose consensus lies in (0.1, 0.9). */
-function ambiguityOf(m: Float64Array, drawn: readonly number[], n: number): number {
-  let pairs = 0
-  let unsure = 0
-  for (let i = 0; i < n; i++)
-    for (let j = i + 1; j < n; j++) {
-      if (drawn[i * n + j] === 0) continue
-      pairs++
-      const v = m[i * n + j] as number
-      if (v > 0.1 && v < 0.9) unsure++
-    }
-  return pairs === 0 ? 0 : unsure / pairs
+function ambiguityOf(m: Tensor, drawn: Tensor, n: number): number {
+  const counted = logicalAnd(triu(ones([n, n]), 1), greater(drawn, 0))
+  const unsure = logicalAnd(counted, logicalAnd(greater(m, 0.1), less(m, 0.9)))
+  const pairs = item(sum(counted)) as number
+  return pairs === 0 ? 0 : (item(sum(unsure)) as number) / pairs
 }
 
 /** The labels of one subsample under the base clusterer. */
@@ -172,7 +198,8 @@ export function consensusAlgorithm(
   options: ConsensusOptions,
 ): Algorithm<ConsensusState, keyof ConsensusChannels> {
   const m: MatrixView = matrixView(x, 'consensusClustering', { minSamples: 2 })
-  const { n, d } = m
+  const { n } = m
+  const data = rowsTensor(m)
   const k = options.nClusters
   const runs = options.runs ?? 100
   const fraction = options.fraction ?? 0.8
@@ -199,37 +226,31 @@ export function consensusAlgorithm(
     }),
     init: () => ({
       run: 0,
-      together: new Array<number>(n * n).fill(0),
-      drawn: new Array<number>(n * n).fill(0),
-      labels: new Array<number>(n).fill(-1),
+      together: zeros([n, n]) as Tensor,
+      drawn: zeros([n, n]) as Tensor,
+      labels: toArray(full([n], -1, { dtype: 'int32' })) as number[],
       change: 0,
       ambiguity: 0,
     }),
     step: (s, ctx) => {
       const draws = foldIn(options.key ?? ctx.key, s.run)
-      const rows = Array.from(subsample(foldIn(draws, 0), n, size).data)
-      const sample = new Float64Array(size * d)
-      for (const [a, i] of rows.entries()) sample.set(m.data.subarray(i * d, (i + 1) * d), a * d)
-      const found = cluster(fromStorage(sample, [size, d], 'float64') as Tensor, base, k, metric, foldIn(draws, 1))
-      const together = s.together.slice()
-      const drawn = s.drawn.slice()
-      const labels = new Array<number>(n).fill(-1)
-      for (const [a, i] of rows.entries()) labels[i] = found[a] as number
-      for (const i of rows)
-        for (const j of rows) {
-          drawn[i * n + j] = (drawn[i * n + j] as number) + 1
-          if (labels[i] === labels[j]) together[i * n + j] = (together[i * n + j] as number) + 1
-        }
+      const rows = subsample(foldIn(draws, 0), n, size)
+      const found = cluster(take(data, rows, 0) as Tensor, base, k, metric, foldIn(draws, 1))
+      const at = reshape(rows, [-1, 1])
+      const labels = scatter(full([n], -1), at, asTensor(Array.from(found))) as Tensor
+      const inSample = scatter(zeros([n]), at, ones([size])) as Tensor
+      const pair = outer(inSample, inSample)
+      const drawn = add(s.drawn, pair) as Tensor
+      const same = equal(expandDims(labels, 1), expandDims(labels, 0))
+      const together = add(s.together, mul(pair, asTensor(same, 'float64'))) as Tensor
       const before = consensusOf(s, n)
       const after = consensusOf({ together, drawn }, n)
-      let change = 0
-      for (let i = 0; i < n * n; i++) change += Math.abs((after[i] as number) - (before[i] as number))
       return {
         run: s.run + 1,
         together,
         drawn,
-        labels,
-        change: change / Math.max(n * (n - 1), 1),
+        labels: toArray(labels) as number[],
+        change: (item(sum(abs(sub(after, before)))) as number) / Math.max(n * (n - 1), 1),
         ambiguity: ambiguityOf(after, drawn, n),
       }
     },
@@ -267,8 +288,7 @@ export function coAssociation(x: TensorLike, options: ConsensusOptions): number[
   const runs = options.runs ?? 100
   const state = runAlgorithm(consensusAlgorithm(x, options), { maxSteps: runs }).state
   const n = state.labels.length
-  const m = consensusOf(state, n)
-  return Array.from({ length: n }, (_, i) => Array.from(m.subarray(i * n, (i + 1) * n)))
+  return toArray(consensusOf(state, n)) as number[][]
 }
 
 /** A consensus partition and how sure it is. */
@@ -291,7 +311,7 @@ export type ConsensusParams = {
 
 /** The leaves of a linkage tree, left to right. */
 function leafOrder(merges: readonly (readonly number[])[], n: number): number[] {
-  if (merges.length === 0) return Array.from({ length: n }, (_, i) => i)
+  if (merges.length === 0) return toArray(arange(0, n)) as number[]
   const out: number[] = []
   const stack = [n + merges.length - 1]
   while (stack.length > 0) {
@@ -306,34 +326,31 @@ function leafOrder(merges: readonly (readonly number[])[], n: number): number[] 
 }
 
 /** The partition of a consensus matrix and what it says about each cluster and row. */
-function partition(consensus: Float64Array, data: MatrixView, k: number): ConsensusParams {
-  const { n, d } = data
-  const away = Float64Array.from(consensus, (v) => 1 - v)
-  for (let i = 0; i < n; i++) away[i * n + i] = 0
-  const distances = fromStorage(away, [n, n], 'float64')
-  const tree = runAlgorithm(agglomerativeAlgorithm(distances, { linkage: 'average', metric: 'precomputed' }), {
+function partition(consensus: Tensor, data: MatrixView, k: number): ConsensusParams {
+  const { n } = data
+  const apart = sub(1, eye(n))
+  const away = mul(sub(1, consensus), apart) as Tensor
+  const tree = runAlgorithm(agglomerativeAlgorithm(away, { linkage: 'average', metric: 'precomputed' }), {
     maxSteps: n,
   }).state.merges
   const labels = cutTree(tree, n, { nClusters: k })
-  const members: number[][] = Array.from({ length: k }, () => [])
-  for (const [i, c] of labels.entries()) members[c]?.push(i)
-  const mean = (values: number[]): number =>
-    values.length === 0 ? 1 : values.reduce((a, v) => a + v, 0) / values.length
-  const itemConsensus = Array.from({ length: n }, (_, i) =>
-    members.map((rows) => mean(rows.filter((j) => j !== i).map((j) => consensus[i * n + j] as number))),
-  )
+  // Membership [n, k]; sums over the members of a cluster are products with it.
+  const member = oneHot(asTensor(Array.from(labels), 'int32'), k) as Tensor
+  const sizes = sum(member, 0) as Tensor
+  const toOthers = matmul(mul(consensus, apart), member) as Tensor
+  const others = sub(sizes, member) as Tensor
+  // A mean over nothing (a cluster of one row) counts as 1.
+  const meanOr = (total: Tensor, count: Tensor) => where(greater(count, 0), div(total, maximum(count, 1)), 1) as Tensor
+  const within = sum(mul(member, toOthers), 0) as Tensor
   return {
-    consensus: Array.from({ length: n }, (_, i) => Array.from(consensus.subarray(i * n, (i + 1) * n))),
+    consensus: toArray(consensus) as number[][],
     labels,
     order: leafOrder(tree, n),
-    ambiguity: ambiguityOf(consensus, new Array<number>(n * n).fill(1), n),
-    clusterConsensus: members.map((rows) =>
-      mean(rows.flatMap((i, a) => rows.slice(a + 1).map((j) => consensus[i * n + j] as number))),
-    ),
-    itemConsensus,
-    centres: members.map((rows) =>
-      Array.from({ length: d }, (_, q) => mean(rows.map((i) => data.data[i * d + q] as number))),
-    ),
+    ambiguity: ambiguityOf(consensus, ones([n, n]) as Tensor, n),
+    // Each pair inside a cluster is counted from both its ends, so both the sum and the count are twice the pairs'.
+    clusterConsensus: toArray(meanOr(within, mul(sizes, sub(sizes, 1)) as Tensor)) as number[],
+    itemConsensus: toArray(meanOr(toOthers, others)) as number[][],
+    centres: toArray(div(matmul(transpose(member), rowsTensor(data)), expandDims(maximum(sizes, 1), 1))) as number[][],
   }
 }
 
@@ -454,21 +471,15 @@ export function consensusSweep(
       const alg = consensusAlgorithm(rowsTensor(m), { ...options, nClusters: k, key })
       const fit = partition(consensusOf(runAlgorithm(alg, { maxSteps: runs }).state, m.n), m, k)
       fits.push(fit)
-      const values: number[] = []
-      for (let i = 0; i < m.n; i++) for (let j = i + 1; j < m.n; j++) values.push(fit.consensus[i]?.[j] as number)
-      values.sort((a, b) => a - b)
-      let at = 0
-      cdf.push(
-        Array.from({ length: 101 }, (_, g) => {
-          while (at < values.length && (values[at] as number) <= g / 100 + 1e-12) at++
-          return at / values.length
-        }),
-      )
+      const matrix = asTensor(fit.consensus)
+      const upper = nonzero(triu(ones([m.n, m.n]), 1)) as [Tensor, Tensor]
+      const values = sort(take(reshape(matrix, [-1]), add(mul(upper[0], m.n), upper[1]))) as Tensor
+      const count = values.shape[0] as number
+      const grid = add(linspace(0, 1, 101), 1e-12)
+      cdf.push(toArray(div(asTensor(searchsorted(values, grid, 'right'), 'float64'), count)) as number[])
       // Monti's area: the steps between sorted values times the distribution at the upper one.
-      let sum = 0
-      for (let i = 1; i < values.length; i++)
-        sum += ((values[i] as number) - (values[i - 1] as number)) * ((i + 1) / values.length)
-      area.push(sum)
+      const steps = sub(slice(values, [1]), slice(values, [0], [-1]))
+      area.push(item(sum(mul(steps, div(arange(2, count + 1), count)))) as number)
     }
     const ambiguity = fits.map((f) => f.ambiguity)
     const delta = area.map((a, i) => (i === 0 ? a : (a - (area[i - 1] as number)) / ((area[i - 1] as number) || 1)))
