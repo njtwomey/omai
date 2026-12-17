@@ -34,6 +34,7 @@ import {
   stepChannels,
   type TensorSteps,
   tensor,
+  withContract,
 } from '../trace/index.ts'
 import { nearestChain, predictVerbs } from './_chains.ts'
 import { concreteRows, divergedTree, kthInRow, matrixMemo, rowsAt } from './_support.ts'
@@ -1144,13 +1145,16 @@ export function hdbscanAlgorithm(
   return {
     name: 'cluster/hdbscan',
     config: { n, minClusterSize: mcs, minSamples: k, alpha, selection: rule, allowSingleCluster: single },
-    schema: channels({
-      metrics: {
-        merges: { description: hdbscanChannels.merges.description },
-        clusters: { description: hdbscanChannels.clusters.description },
-        selected: { description: hdbscanChannels.selected.description },
-      },
-    }),
+    schema: withContract(
+      channels({
+        metrics: {
+          merges: { description: hdbscanChannels.merges.description },
+          clusters: { description: hdbscanChannels.clusters.description },
+          selected: { description: hdbscanChannels.selected.description },
+        },
+      }),
+      hdbscanContract,
+    ),
     init: () => settle(base),
     step: (s, ctx) => {
       let t: HdbscanState = s

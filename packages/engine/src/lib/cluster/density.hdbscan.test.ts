@@ -2,7 +2,15 @@ import { describe, expect, it } from 'vitest'
 import { generate } from '../data/index.ts'
 import { blobs } from '../datasets/index.ts'
 import { key } from '../random/index.ts'
-import { policies, recorder, runAlgorithm } from '../trace/index.ts'
+import {
+  channels,
+  observablePolicy,
+  policies,
+  recorder,
+  runAlgorithm,
+  type TraceSchema,
+  validateAgainstSchema,
+} from '../trace/index.ts'
 import {
   hdbscan,
   hdbscanAlgorithm,
@@ -59,6 +67,17 @@ describe('hdbscanAlgorithm', () => {
     const labels = rec.events.find((e) => e.type === 'tensor' && e.name === 'labels/labels')
     expect(labels?.type === 'tensor' ? labels.shape : []).toEqual([10])
     expect(Object.keys(hdbscanContract)).toContain('select/stability')
+  })
+
+  it('lists in its run event every path it writes', () => {
+    const rec = recorder()
+    runAlgorithm(hdbscanAlgorithm(twoGroups, { minClusterSize: 3 }), {
+      maxSteps: 100,
+      tracer: rec,
+      policy: observablePolicy,
+    })
+    const listed = rec.events.flatMap((e) => (e.type === 'run' ? [e.channels] : []))[0]
+    expect(validateAgainstSchema(rec.events, channels(listed as Partial<TraceSchema>))).toEqual([])
   })
 
   it('resumes from a JSON checkpoint in every phase, with an infinite lambda in the rows', () => {

@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { full, sum, toFlat } from '../tensor/index.ts'
-import { policies, recorder, runAlgorithm } from '../trace/index.ts'
+import {
+  channels,
+  observablePolicy,
+  policies,
+  recorder,
+  runAlgorithm,
+  type TraceSchema,
+  validateAgainstSchema,
+} from '../trace/index.ts'
 import { defineEstimator } from './estimator.ts'
 import { eliminationSchedules } from './feature-selection-options.ts'
 import { rfe, rfeAlgorithm, rfecv, rfecvAlgorithm } from './feature-selection-wrappers.ts'
@@ -54,6 +62,18 @@ describe('rfeAlgorithm', () => {
     const est = rfe({ estimator: bySum, nFeaturesToSelect: 1 }).fit(data)
     expect(est.params.support).toEqual(run.state.support)
     expect(est.params.ranking).toEqual([...run.state.ranking])
+  })
+
+  it('lists in its run event every path it writes, the score only where it has rows to score on', () => {
+    const scored = { nFeaturesToSelect: 1, evaluation: data, scoring: 'neg_mean_squared_error' as const }
+    for (const alg of [rfeAlgorithm(bySum, data, { nFeaturesToSelect: 1 }), rfeAlgorithm(bySum, data, scored)]) {
+      const rec = recorder()
+      runAlgorithm(alg, { maxSteps: 10, tracer: rec, policy: observablePolicy })
+      const listed = rec.events.flatMap((e) => (e.type === 'run' ? [e.channels] : []))[0]
+      expect(validateAgainstSchema(rec.events, channels(listed as Partial<TraceSchema>))).toEqual([])
+      const written = new Set(rec.events.flatMap((e) => (e.type === 'metric' ? [e.name] : [])))
+      expect('rfe/score' in (alg.schema?.metrics ?? {})).toBe(written.has('rfe/score'))
+    }
   })
 
   it('resumes from a JSON checkpoint to the same selection', () => {
@@ -110,6 +130,15 @@ describe('rfecvAlgorithm', () => {
     const rest = runAlgorithm(alg, { maxSteps: 10, start: { state: stored, step: 1, serialised: true } })
     expect(rest.state.final?.support).toEqual(whole.state.final?.support)
     expect(rest.state.foldCounts).toEqual(whole.state.foldCounts)
+  })
+
+  it('lists in its run event every path it writes', () => {
+    const rec = recorder()
+    runAlgorithm(rfecvAlgorithm(bySum, d, options), { maxSteps: 10, tracer: rec, policy: observablePolicy })
+    for (const run of rec.events.flatMap((e) => (e.type === 'run' ? [e] : []))) {
+      const own = rec.events.filter((e) => e.runId === run.runId)
+      expect(validateAgainstSchema(own, channels(run.channels as Partial<TraceSchema>))).toEqual([])
+    }
   })
 
   it('fits as an estimator with the counts it evaluated', () => {

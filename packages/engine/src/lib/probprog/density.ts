@@ -37,6 +37,7 @@ import {
   type ChannelTable,
   type Contract,
   type CountSteps,
+  contractSchema,
   defineContract,
   numberFromJson,
   numberToJson,
@@ -716,6 +717,7 @@ export function initialParamsAlgorithm<D = void>(
   return {
     name: 'probprog/initial-params',
     config: { maxTries },
+    schema: contractSchema(initContract),
     init: () => ({ tries: 0, last: null }),
     step: (st, ctx) => {
       const i = st.tries
