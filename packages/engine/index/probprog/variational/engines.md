@@ -15,7 +15,7 @@ Part of [probprog](../../probprog.md).
 - algorithm `boostedAlgorithm`: Boosted variational inference. `src/lib/probprog/variational/engines/boosted.ts:150` `omai-engine/probprog`
 - algorithm `collapsedMixtureAlgorithm`: Collapsed variational inference (CVB0) for a Dirichlet mixture or topic model. `src/lib/probprog/variational/engines/collapsed.ts:671` `omai-engine/probprog`
 - algorithm `conjugateNaturalGradientAlgorithm`: Natural-gradient SVI on conjugate models: minibatch conjugate updates with a Robbins-Monro rate. `src/lib/probprog/variational/engines/svi-natural.ts:136` `omai-engine/probprog`
-- algorithm `gaussianNaturalGradientAlgorithm`: Natural-gradient SVI with a mean-field or full-rank Gaussian guide: the step in the mean parameters. `src/lib/probprog/variational/engines/svi-natural.ts:529` `omai-engine/probprog`
+- algorithm `gaussianNaturalGradientAlgorithm`: Natural-gradient SVI with a mean-field or full-rank Gaussian guide: the step in the mean parameters. `src/lib/probprog/variational/engines/svi-natural.ts:530` `omai-engine/probprog`
 - algorithm `meanFieldMixtureAlgorithm`: Coordinate-ascent mean-field VB for a Dirichlet mixture or topic model, the uncollapsed reference. `src/lib/probprog/variational/engines/collapsed.ts:589` `omai-engine/probprog`
 - algorithm `pathfinderAlgorithm`: Pathfinder: normal approximations along an L-BFGS path, best ELBO, PSIS importance draws, multi-path. `src/lib/probprog/variational/engines/pathfinder.ts:182` `omai-engine/probprog`
 - algorithm `svgdProgramAlgorithm`: Stein variational gradient descent on a program's unconstrained latent space: particles, kernel, median heuristic. `src/lib/probprog/variational/engines/svgd.ts:142` `omai-engine/probprog`

@@ -318,7 +318,7 @@ describe('a draw on a pole of the density', () => {
   it('does not end the run diverged', () => {
     const m = hybridMethod(sparse, { blocks: [{ sites: ['r'], kernel: blockKernels.gibbs() }] })
     const s = session(m, { config: { numChains: 2, numWarmup: 3, numDraws: 30 }, key: key(1), logs: 'off' })
-    s.advance(1000)
+    s.advance({ steps: 1000 })
     expect([s.status, s.t]).toEqual(['converged', 34])
   })
 })
