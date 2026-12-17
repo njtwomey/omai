@@ -10,14 +10,7 @@ import { foldIn, type Key, normal } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import { quantile } from '../stats/index.ts'
 import type { Tensor, TensorLike } from '../tensor/index.ts'
-import {
-  type Algorithm,
-  channels,
-  divergedIfNotFinite,
-  runAlgorithm,
-  stateFromJson,
-  stateToJson,
-} from '../trace/index.ts'
+import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
 import { nearestChain, predictVerbs } from './_chains.ts'
 import { rowsAt } from './_support.ts'
 import {
@@ -122,6 +115,9 @@ export function affinityPropagationAlgorithm(
 ): Algorithm<AffinityPropagationState> {
   const damping = options.damping ?? 0.5
   const window = options.convergenceIter ?? 15
+  // Similarities that join no pair of rows at all are distances that overflowed, not pairs forbidden one by one.
+  let joined = n < 2
+  for (let p = 0; p < n * n && !joined; p++) joined = p % (n + 1) !== 0 && s[p] !== Number.NEGATIVE_INFINITY
   return {
     name: 'affinity-propagation',
     config: { damping, convergenceIter: window, n },
@@ -184,9 +180,11 @@ export function affinityPropagationAlgorithm(
         flags.some((v) => v) &&
         flags.every((_, i) => recent.every((e) => e[i] === recent[0]?.[i]))
       const exemplars = flags.flatMap((v, i) => (v ? [i] : []))
+      // A message held at -Infinity (a pair that a similarity of -Infinity forbids) has not moved.
+      const moved = (x: number, y: number): number => (x === y ? 0 : Math.abs(x - y))
       let change = 0
       for (let p = 0; p < n * n; p++)
-        change = Math.max(change, Math.abs((r[p] ?? 0) - (st.r[p] ?? 0)), Math.abs((a[p] ?? 0) - (st.a[p] ?? 0)))
+        change = Math.max(change, moved(r[p] ?? 0, st.r[p] ?? 0), moved(a[p] ?? 0, st.a[p] ?? 0))
       const labels = exemplarLabels(s, n, exemplars)
       const netSimilarity =
         exemplars.length === 0
@@ -194,13 +192,14 @@ export function affinityPropagationAlgorithm(
           : labels.reduce((total, l, i) => total + (s[i * n + (exemplars[l] ?? 0)] ?? 0), 0)
       return { r, a, recent, stable, labels, change, ...(netSimilarity === undefined ? {} : { netSimilarity }) }
     },
-    done: (st) => divergedIfNotFinite(st.change ?? 0) ?? (st.stable ? 'converged' : undefined),
+    // An infinite change is a message reaching -Infinity, which a forbidden pair does; a NaN is a lost message.
+    done: (st) => (!joined || Number.isNaN(st.change) ? 'diverged' : st.stable ? 'converged' : undefined),
     reason: (_st, _t, status) =>
       status === 'converged' ? `the exemplars were stable for ${window} iterations` : undefined,
     observe: (st) => ({
       metrics: {
-        ...(st.netSimilarity === undefined ? {} : { netSimilarity: st.netSimilarity }),
-        ...(st.change === undefined ? {} : { change: st.change }),
+        ...(Number.isFinite(st.netSimilarity) ? { netSimilarity: st.netSimilarity as number } : {}),
+        ...(Number.isFinite(st.change) ? { change: st.change as number } : {}),
         exemplars: (st.recent.at(-1) ?? []).filter((v) => v).length,
       },
       tensors: { labels: { role: 'state', value: st.labels, shape: [n] } },

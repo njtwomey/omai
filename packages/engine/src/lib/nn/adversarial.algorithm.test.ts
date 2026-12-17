@@ -3,7 +3,7 @@ import { cases } from '../../testing/observables-nn-cases.ts'
 import { endOf, failureOf } from '../../testing/runs.ts'
 import { optimisers } from '../optim/index.ts'
 import { key } from '../random/index.ts'
-import { matmul, tensor, toFlat } from '../tensor/index.ts'
+import { add, greater, matmul, sliceAxis, tensor, toFlat, where } from '../tensor/index.ts'
 import { type Algorithm, policies, recorder, runAlgorithm, stateToJson } from '../trace/index.ts'
 import * as NN from './index.ts'
 
@@ -205,5 +205,73 @@ describe('a model whose logits are not finite', () => {
   ])('ends %s diverged, with the steps it took before it saw it', (id, steps) => {
     const end = endOf(failureOf(cases, id), 10)
     expect(end).toMatchObject({ status: 'diverged', steps, reason: 'objective or state not finite' })
+  })
+})
+
+// The stepped attacks over one model, with the rows of their adversarial inputs.
+const stepped: readonly (readonly [string, number, (m: NN.LogitsFunction) => Algorithm<unknown, string>])[] = [
+  ['pgdAlgorithm', 6, (m) => NN.pgdAlgorithm(m, x, y, { epsilon: 0.2, steps: 6 })],
+  ['pgdAlgorithm, margin loss', 6, (m) => NN.pgdAlgorithm(m, x, y, { epsilon: 0.2, steps: 6, loss: 'margin' })],
+  ['carliniWagnerAlgorithm', 30, (m) => NN.carliniWagnerAlgorithm(m, x, y, { steps: 30, c: 5 })],
+  ['squareAlgorithm', 30, (m) => NN.squareAlgorithm(m, x, y, { epsilon: 0.2, queries: 30, key: key(0) })],
+]
+
+const attacked = (s: unknown): number[][] => {
+  const state = s as { x?: never; best?: Float64Array; current?: Float64Array }
+  const flat = state.best ?? state.current ?? toFlat(state.x as never)
+  return [0, 1, 2].map((i) => Array.from(flat.slice(3 * i, 3 * i + 3)))
+}
+
+describe('a batch in which one input has a class the model gives no chance', () => {
+  // The first input's own label and a wrong class of the second have a logit of -Infinity.
+  const masked: NN.LogitsFunction = (v) =>
+    add(
+      model(v),
+      tensor([
+        [Number.NEGATIVE_INFINITY, 0, 0],
+        [0, 0, Number.NEGATIVE_INFINITY],
+        [0, 0, 0],
+      ]),
+    )
+
+  it('has a margin for every input: infinite for the masked label, finite for a masked wrong class', () => {
+    const margins = toFlat(NN.marginLoss(masked(x), y) as never)
+    expect(margins[0]).toBe(Number.POSITIVE_INFINITY)
+    expect(Number.isFinite(margins[1])).toBe(true)
+    expect(margins[2]).toBe(toFlat(NN.marginLoss(model(x), y) as never)[2])
+  })
+
+  it.each(stepped)('runs %s to its end, the unmasked input as without the mask', (_, steps, attack) => {
+    const r = runAlgorithm(attack(masked), { maxSteps: 100 })
+    const clean = runAlgorithm(attack(model), { maxSteps: 100 })
+    expect(r.status).toBe('completed')
+    // The black-box attack stops once every input is fooled.
+    expect(r.steps).toBeLessThanOrEqual(steps)
+    expect(r.steps).toBeGreaterThanOrEqual(Math.min(steps, clean.steps))
+    expect(attacked(r.state)[2]).toEqual(attacked(clean.state)[2])
+  })
+})
+
+describe('a batch in which one input gets no number from the model', () => {
+  // Only the second input has a first coordinate above 0.75, within every attack's reach of its start.
+  const patchy: NN.LogitsFunction = (v) => where(greater(sliceAxis(v, 1, 0, 1), 0.75), Number.NaN, model(v))
+
+  it.each(stepped)('runs %s on for the other inputs and ends diverged', (_, steps, attack) => {
+    const r = runAlgorithm(attack(patchy), { maxSteps: 100 })
+    const clean = runAlgorithm(attack(model), { maxSteps: 100 })
+    expect(r.status).toBe('diverged')
+    expect(r.steps).toBe(steps)
+    expect(attacked(r.state)[0]).toEqual(attacked(clean.state)[0])
+    expect(attacked(r.state)[2]).toEqual(attacked(clean.state)[2])
+  })
+
+  it('runs deepFoolAlgorithm on for the other inputs and ends diverged', () => {
+    const attack = (m: NN.LogitsFunction) => NN.deepFoolAlgorithm(m, x, { steps: 8 })
+    const r = runAlgorithm(attack(patchy), { maxSteps: 100 })
+    const clean = runAlgorithm(attack(model), { maxSteps: 100 })
+    expect(r.status).toBe('diverged')
+    expect(r.steps).toBe(8)
+    expect(attacked(r.state)[0]).toEqual(attacked(clean.state)[0])
+    expect(attacked(r.state)[2]).toEqual(attacked(clean.state)[2])
   })
 })

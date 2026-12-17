@@ -100,6 +100,22 @@ export function withShapes(schema: TraceSchema, shapes: Readonly<Record<string, 
   return { ...schema, tensors: Object.fromEntries(tensors) }
 }
 
+/**
+ * How many samples of a batch `[n, ...]` hold a number that is not finite. The samples of a cloud are drawn side by side,
+ * so a sampler counts them to tell one that was lost from a run with nothing left. A traced state is not looked at.
+ */
+export function lostSamples(x: Value): number {
+  const v = observable(x)
+  if (v === undefined) return 0
+  const flat = toFlat(v)
+  const width = flat.length / (v.shape[0] ?? 1)
+  const lost = new Set<number>()
+  flat.forEach((value, i) => {
+    if (!Number.isFinite(value)) lost.add(Math.floor(i / width))
+  })
+  return lost.size
+}
+
 /** `'diverged'` when some number of a state is not finite, else `undefined`. A traced state is not looked at. */
 export function divergedState(x: Value): 'diverged' | undefined {
   const v = observable(x)

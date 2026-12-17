@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { solverConfigOf } from '../optim/index.ts'
 import { key } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
 import { Log, metricSeries } from '../trace/index.ts'
-import { nuSvc, svc } from './classifier.ts'
+import { nuSvc, svc, svcSolvers } from './classifier.ts'
 
 const blobs = (centres: readonly (readonly [number, number])[], per: number): { x: number[][]; y: number[] } => {
   const x: number[][] = []
@@ -107,6 +108,20 @@ describe('svc', () => {
     expect(fitted.score(three)).toBeGreaterThan(0.9)
     expect(fitted.decisionFunction(three.x).shape).toEqual([30, 3])
     expect(svc.with({ decisionShape: 'ovo' }).revive(fitted.params).decisionFunction(three.x).shape).toEqual([30, 3])
+  })
+
+  it('solves every pair when a line search stops at the limit of precision, and the run says failed', () => {
+    const data = three
+    const settings = { kernel: 'rbf', gamma: 0.5, loss: 'squaredHinge' } as const
+    const smo = svc.with({ ...settings, tol: 1e-8 }).fit(data)
+    const est = svc.with({ ...settings, solver: solverConfigOf(svcSolvers, { kind: 'bfgs', gradTol: 1e-12 }) as never })
+    const s = est.session(data, { key: key(0), logs: 'all' })
+    s.advance()
+    expect(s.status).toBe('failed')
+    const fitted = est.fit(data)
+    expect(fitted.params.pairs).toHaveLength(3)
+    const [a, b] = [toFlat(fitted.decisionFunction(data.x)), toFlat(smo.decisionFunction(data.x))]
+    for (let i = 0; i < a.length; i++) expect(Math.abs((a[i] ?? 0) - (b[i] ?? 0))).toBeLessThan(1e-4)
   })
 
   it('fits probabilities by Platt scaling: rows sum to one and favour the predicted class', () => {

@@ -24,6 +24,25 @@ describe('linear SVM by dual coordinate descent', () => {
     expect(r.gap).toBeLessThan(1e-9)
   })
 
+  it('solves a hard margin (an infinite penalty), whose primal is infinite until every margin is met', () => {
+    const x = [
+      [2, 1],
+      [3, 0],
+      [-2, 1],
+      [-3, -1],
+      [2.5, -1],
+    ]
+    const y = [1, 1, -1, -1, 1]
+    for (const loss of ['l1', 'l2'] as const) {
+      const r = linearSvmDualCd(x, y, Number.POSITIVE_INFINITY, { loss })
+      expect(r.status).toBe('converged')
+      const large = linearSvmDualCd(x, y, 1e8, { loss })
+      expect(r.coef[0]).toBeCloseTo(large.coef[0] ?? Number.NaN, 4)
+      expect(r.coef[1]).toBeCloseTo(large.coef[1] ?? Number.NaN, 4)
+      expect(r.intercept).toBeCloseTo(large.intercept, 4)
+    }
+  })
+
   it('the duality gap is nonnegative at every sweep and closes, for both losses', () => {
     const { x, y } = blobs(1, 80, 4, 0.5)
     for (const loss of ['l1', 'l2'] as const) {

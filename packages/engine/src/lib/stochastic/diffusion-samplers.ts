@@ -41,7 +41,7 @@ import {
   tensor as tensorSource,
   withContract,
 } from '../trace/index.ts'
-import { divergedState, traceOf, withShapes } from './_shared.ts'
+import { lostSamples, traceOf, withShapes } from './_shared.ts'
 import {
   type DiffusionModel,
   type DiffusionPrediction,
@@ -339,8 +339,14 @@ export function diffusionSampler(options: DiffusionSamplerOptions): Algorithm<Sa
       ctx.log('sampler/step', i + 1)
       return nextState
     },
-    done: (state) =>
-      (state.step > 0 ? divergedState(state.x) : undefined) ?? (state.step >= steps ? 'completed' : undefined),
+    // One sample leaving the finite numbers does not end the others: the run stops at once only when none is left, and
+    // is diverged at its end when some were lost.
+    done: (state) => {
+      const over = state.step >= steps
+      const lost = state.step > 0 ? lostSamples(state.x) : 0
+      if (lost > 0 && (over || lost >= (options.shape[0] ?? 1))) return 'diverged'
+      return over ? 'completed' : undefined
+    },
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'the samples left the finite numbers' : 'the last time of the schedule was reached',
     serialise: (s) => stateToJson(s),
