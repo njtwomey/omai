@@ -10,7 +10,31 @@ import { OmaiError } from '../base/index.ts'
 import { type Chain, type ClustererAnswers, type MatrixView, matrixView, observable } from '../learn/index.ts'
 import { type Key, subsample, uniform } from '../random/index.ts'
 import { dict, int } from '../space/index.ts'
-import { fromStorage, type Tensor, type TensorLike, tensor, toFlat } from '../tensor/index.ts'
+import {
+  add,
+  arange,
+  asTensor,
+  cumsum,
+  fromStorage,
+  full,
+  item,
+  mean,
+  minimum,
+  mul,
+  notEqual,
+  reshape,
+  searchsorted,
+  sqrt,
+  square,
+  sub,
+  sum,
+  type Tensor,
+  type TensorLike,
+  takeAlongAxis,
+  tensor,
+  toArray,
+  toFlat,
+} from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -82,12 +106,10 @@ export const kPrototypesChannels: ChannelTable<KPrototypesChannels> = {
 
 /** Which columns are categorical, as a mask; refuses an index that is not a column. */
 function maskOf(d: number, categorical: readonly number[], who: string): boolean[] {
-  const mask = new Array<boolean>(d).fill(false)
-  for (const j of categorical) {
+  for (const j of categorical)
     if (!(Number.isInteger(j) && j >= 0 && j < d)) throw new OmaiError('value', `${who}: no column ${j} among ${d}`)
-    mask[j] = true
-  }
-  return mask
+  const chosen = new Set(categorical)
+  return (toArray(arange(0, d)) as number[]).map((j) => chosen.has(j))
 }
 
 /**
@@ -106,17 +128,12 @@ function maskOf(d: number, categorical: readonly number[], who: string): boolean
 export function prototypeGamma(x: TensorLike, categorical: readonly number[]): number {
   const m = matrixView(x, 'prototypeGamma')
   const mask = maskOf(m.d, categorical, 'prototypeGamma')
-  let total = 0
-  let count = 0
-  for (let j = 0; j < m.d; j++) {
-    if (mask[j]) continue
-    let mean = 0
-    for (let i = 0; i < m.n; i++) mean += (m.data[i * m.d + j] ?? 0) / m.n
-    let spread = 0
-    for (let i = 0; i < m.n; i++) spread += ((m.data[i * m.d + j] ?? 0) - mean) ** 2 / m.n
-    total += Math.sqrt(spread)
-    count++
-  }
+  const rows = fromStorage(m.data, [m.n, m.d], 'float64')
+  const numeric = sub(1, asTensor(mask.map(Number)))
+  const gap = sub(rows, mean(rows, 0))
+  const spread = sum(mul(sqrt(mean(square(gap), 0)), numeric))
+  const total = item(spread) as number
+  const count = item(sum(numeric)) as number
   return count === 0 || total === 0 ? 1 : (0.5 * total) / count
 }
 
@@ -125,28 +142,32 @@ function parts(
   m: MatrixView,
   mask: readonly boolean[],
   prototypes: readonly (readonly number[])[],
-): { numeric: Float64Array; mismatches: Float64Array } {
-  const k = prototypes.length
-  const numeric = new Float64Array(m.n * k)
-  const mismatches = new Float64Array(m.n * k)
-  for (let i = 0; i < m.n; i++)
-    for (let c = 0; c < k; c++) {
-      let sq = 0
-      let miss = 0
-      for (let j = 0; j < m.d; j++) {
-        const v = m.data[i * m.d + j] ?? 0
-        const p = prototypes[c]?.[j] ?? 0
-        if (mask[j]) miss += v === p ? 0 : 1
-        else sq += (v - p) ** 2
-      }
-      numeric[i * k + c] = sq
-      mismatches[i * k + c] = miss
-    }
-  return { numeric, mismatches }
+): { numeric: Tensor<'float64'>; mismatches: Tensor<'float64'> } {
+  const rows = fromStorage(m.data, [m.n, 1, m.d], 'float64')
+  const centres = asTensor(prototypes.map((row) => [...row]))
+  const categorical = asTensor(mask.map(Number))
+  const squares = mul(square(sub(rows, centres)), sub(1, categorical))
+  const differ = mul(asTensor(notEqual(rows, centres), 'float64'), categorical)
+  return { numeric: sum(squares, 2) as Tensor<'float64'>, mismatches: sum(differ, 2) as Tensor<'float64'> }
 }
 
-const combined = (numeric: Float64Array, mismatches: Float64Array, gamma: number): Float64Array =>
-  Float64Array.from(numeric, (v, i) => v + gamma * (mismatches[i] ?? 0))
+const combined = (numeric: Tensor, mismatches: Tensor, gamma: number): Tensor<'float64'> =>
+  add(numeric, mul(gamma, mismatches)) as Tensor<'float64'>
+
+/** The sum over the rows of the dissimilarity of each to the prototype it is labelled with. */
+const costOf = (d: Tensor, labels: readonly number[]): number =>
+  item(
+    sum(
+      takeAlongAxis(
+        d,
+        asTensor(
+          labels.map((c) => [c]),
+          'int32',
+        ),
+        1,
+      ),
+    ),
+  ) as number
 
 /**
  * The prototype of each cluster: means of the numeric columns, the most frequent level (the smallest of equals) of the
@@ -215,27 +236,22 @@ function seeds(
   if (init === 'random') return Array.from(subsample(draws, m.n, k).data)
   const u = toFlat(uniform(draws, [k]))
   const chosen = [Math.min(m.n - 1, Math.floor((u[0] ?? 0) * m.n))]
-  const closest = new Float64Array(m.n).fill(Number.POSITIVE_INFINITY)
+  let closest = full([m.n], Number.POSITIVE_INFINITY) as Tensor
   for (let c = 1; c < k; c++) {
     const last = rowsAt(m.data, m.d, [chosen[c - 1] as number])
     const { numeric, mismatches } = parts(m, mask, last)
-    let total = 0
-    for (let i = 0; i < m.n; i++) {
-      closest[i] = Math.min(closest[i] as number, (numeric[i] ?? 0) + gamma * (mismatches[i] ?? 0))
-      total += closest[i] as number
-    }
+    closest = minimum(closest, reshape(combined(numeric, mismatches, gamma), [m.n])) as Tensor
+    const total = item(sum(closest)) as number
     // Every row coincides with a chosen one: take the first not chosen.
     if (!(total > 0)) {
-      chosen.push(Array.from({ length: m.n }, (_, i) => i).find((i) => !chosen.includes(i)) ?? 0)
+      let free = 0
+      while (chosen.includes(free)) free++
+      chosen.push(free)
       continue
     }
-    let target = (u[c] ?? 0) * total
-    let next = 0
-    while (next < m.n - 1 && target >= (closest[next] as number)) {
-      target -= closest[next] as number
-      next++
-    }
-    chosen.push(next)
+    // A row in proportion to its dissimilarity: the first whose running total passes the draw.
+    const at = item(searchsorted(cumsum(closest) as Tensor, (u[c] ?? 0) * total, 'right')) as number
+    chosen.push(Math.min(m.n - 1, at))
   }
   return chosen
 }
@@ -250,8 +266,8 @@ function assign(
   const { numeric, mismatches } = parts(m, mask, prototypes)
   const d = combined(numeric, mismatches, gamma)
   const k = prototypes.length
-  const labels = smallestOfRows(d, m.n, k)
-  return { labels, cost: labels.reduce((s, c, i) => s + (d[i * k + c] ?? 0), 0) }
+  const labels = smallestOfRows(toFlat(d), m.n, k)
+  return { labels, cost: costOf(d, labels) }
 }
 
 /**
@@ -313,8 +329,7 @@ export function kPrototypesAlgorithm(
       if (s.phase === 'assign') {
         const prototypes = updated(m, mask, s.labels, s.prototypes)
         const { numeric, mismatches } = parts(m, mask, prototypes)
-        const d = combined(numeric, mismatches, gamma)
-        const cost = s.labels.reduce((a, c, i) => a + (d[i * k + c] ?? 0), 0)
+        const cost = costOf(combined(numeric, mismatches, gamma), s.labels)
         return { phase: 'update', prototypes, labels: s.labels, cost, moved: s.moved }
       }
       const next = assign(m, mask, s.prototypes, gamma)
@@ -366,14 +381,9 @@ const prototypeChain =
     const d = p.centres[0]?.length ?? 0
     const rows = step('design', () => matrixView(x, 'kPrototypes.predict', { nFeatures: d }))
     const split = step('split', () => parts(rows(), maskOf(d, p.categorical, 'kPrototypes'), p.centres))
-    const matrix = (name: string, values: () => Float64Array) =>
-      step(
-        name,
-        () => fromStorage(values() as Float64Array<ArrayBuffer>, [rows().n, k], 'float64') as Tensor<'float64'>,
-      )
-    const distances = matrix('query/distances', () => combined(split().numeric, split().mismatches, p.gamma))
-    const numeric = matrix('query/numeric', () => split().numeric)
-    const mismatches = matrix('query/mismatches', () => split().mismatches)
+    const distances = step('query/distances', () => combined(split().numeric, split().mismatches, p.gamma))
+    const numeric = step('query/numeric', () => split().numeric)
+    const mismatches = step('query/mismatches', () => split().mismatches)
     const predicted = step('predicted', () => tensor(smallestOfRows(toFlat(distances()), rows().n, k)))
     return {
       answers: { predicted },
