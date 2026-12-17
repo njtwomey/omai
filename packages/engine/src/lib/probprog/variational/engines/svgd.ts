@@ -37,7 +37,7 @@ import {
   transpose,
   type Value,
 } from '../../../tensor/index.ts'
-import { type Algorithm, channels, type StepContext } from '../../../trace/index.ts'
+import { type Algorithm, channels, type StepContext, toleranceStop } from '../../../trace/index.ts'
 import { potentialEnergy } from '../../density.ts'
 import { definePosterior, type Posterior } from '../../posterior.ts'
 import type { Model } from '../../primitives.ts'
@@ -169,7 +169,7 @@ export function svgdProgramAlgorithm(program: Model, options: SvgdProgramOptions
       metrics: {
         logDensity: { description: 'the mean log density of the particles', direction: 'higher' },
         bandwidth: { description: 'the squared length scale of the kernel' },
-        change: { description: 'the largest move of a coordinate in the step', direction: 'lower' },
+        change: { description: 'the largest move of a coordinate in the step', direction: 'lower', quantity: 'change' },
       },
       tensors: { particles: { role: 'state', description: 'the particles, unconstrained', shape: [n, D] } },
     }),
@@ -205,6 +205,10 @@ export function svgdProgramAlgorithm(program: Model, options: SvgdProgramOptions
       if (!Number.isFinite(s.change) || !Number.isFinite(s.meanLogDensity)) return 'diverged'
       return s.change < tol ? 'converged' : undefined
     },
+    reason: (s, _t, status) =>
+      status === 'converged'
+        ? toleranceStop('the largest move of a particle fell below the tolerance', s.change, tol)
+        : 'a particle or its log density is not finite',
     observe: (s) => ({
       metrics: s.steps === 0 ? {} : { logDensity: s.meanLogDensity, bandwidth: s.bandwidth, change: s.change },
       tensors: { particles: { role: 'state' as const, value: s.particles, shape: [n, D] } },

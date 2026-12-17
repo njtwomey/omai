@@ -22,6 +22,7 @@ describe('runEp', () => {
     expect(run.beliefs['mu']?.mean).toBeCloseTo(3.5 / 3.25, 6)
     expect(run.beliefs['mu']?.proper).toBe(true)
     expect(run.history.length).toBeGreaterThan(1)
+    expect(run.end).toBe('converged')
     expect(run.record().steps.length).toBeGreaterThan(0)
   })
 

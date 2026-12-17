@@ -270,7 +270,11 @@ export function boostedAlgorithm(program: Model, options: BoostedOptions = {}): 
     } as Json,
     schema: channels({
       metrics: {
-        elbo: { description: 'estimated ELBO of the mixture after each component', direction: 'higher' },
+        elbo: {
+          description: 'estimated ELBO of the mixture after each component',
+          direction: 'higher',
+          quantity: 'objective',
+        },
         weight: { description: 'the weight of the newest component' },
         components: { description: 'the components so far' },
       },
@@ -287,6 +291,7 @@ export function boostedAlgorithm(program: Model, options: BoostedOptions = {}): 
     }),
     step: (s: BoostedState, ctx: StepContext) => stage(s, ctx.key),
     done: (s) => (s.failure !== null ? 'diverged' : s.components >= total ? 'converged' : undefined),
+    reason: (s) => s.failure ?? `all ${total} components were fitted`,
     observe: (s) => ({
       metrics:
         s.elbos === null

@@ -8,7 +8,7 @@ Part of [probprog](../probprog.md).
 
 - function `agree`: Compare posterior approximations with an oracle or each other: moments, KS, Wasserstein, KL. `src/lib/probprog/validation/agree.ts:187` `omai-engine/probprog/validation`
 - function `gewekeTest`: Geweke joint-distribution test of a posterior transition operator. `src/lib/probprog/validation/geweke.ts:83` `omai-engine/probprog/validation`
-- function `gridPosterior`: Grid posterior of a small program: evidence, marginals and moments to quadrature accuracy. `src/lib/probprog/validation/grid.ts:190` `omai-engine/probprog/validation`
+- function `gridPosterior`: Grid posterior of a small program: evidence, marginals and moments to quadrature accuracy. `src/lib/probprog/validation/grid.ts:195` `omai-engine/probprog/validation`
 - function `mixtureOfRegressions`: Exact mixture-of-regressions posterior by enumerating the assignments of rows to classes. `src/lib/probprog/validation/enumeration.ts:391` `omai-engine/probprog/validation`
 - function `sbc`: Simulation-based calibration of an inference method with the exact rank distribution. `src/lib/probprog/validation/sbc.ts:180` `omai-engine/probprog/validation`
 - function `spikeSlabRegression`: Exact spike and slab regression posterior by enumerating the 2^p subsets of coefficients. `src/lib/probprog/validation/enumeration.ts:79` `omai-engine/probprog/validation`

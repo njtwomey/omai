@@ -159,7 +159,7 @@ export function boostedSviMethod(
     defaults: { 'boost/elbo': Log(), 'boost/weight': Log() },
     contract: (): Contract<BoostedState, BoostedPath> =>
       defineContract({
-        ...channelSources(boostedChannels),
+        ...channelSources(boostedChannels, { 'boost/elbo': { quantity: 'objective' } }),
         'boost/snapshot': derived<BoostedState>({
           cost: 'dear',
           description: 'the mixture so far as JSON: means, sds, quantiles',
