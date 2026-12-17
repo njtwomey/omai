@@ -177,6 +177,12 @@ describe('the connectivity-based outlier factor', () => {
     expect(alg.deserialise?.(alg.serialise?.(s) ?? null)).toEqual(s)
   })
 
+  it('completes on a row off a cluster of duplicates, whose factor is infinite', () => {
+    const r = runAlgorithm(cofAlgorithm([[0], [0], [0], [5]], { nNeighbors: 2 }), { maxSteps: 3 })
+    expect(r.state.cof).toEqual([1, 1, 1, Number.POSITIVE_INFINITY])
+    expect(r.status).toBe('completed')
+  })
+
   it('is a detector with the outlier verbs and an exposition', () => {
     const x = [
       [0, 0],
