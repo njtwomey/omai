@@ -8201,6 +8201,7 @@ built from: `kernels`, `numerics/linalg` (differentiable Cholesky), `optim`, `di
 - `multi-output.ts`: intrinsic and linear coregionalisation models.
 - `latent.ts`: GPLVM and Bayesian GPLVM.
 - `relevance-vector.ts`: relevance vector machines.
+- `multi-fidelity.ts`: Kennedy and O'Hagan's two-fidelity Gaussian process (`multiFidelityGp`).
 
 `multiclass/` (sklearn.multiclass, sklearn.multioutput)
 built from: `learn`

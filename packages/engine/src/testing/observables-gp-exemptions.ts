@@ -18,6 +18,8 @@ export const exemptions: ObservableExemptions = {
     ['svgpAlgorithm:natural', 3, 0, 3, 0],
     ['heteroscedasticGpAlgorithm', 2, 0, 2, 0],
     ['heteroscedasticGp', 2, 0, 2, 1],
+    ['multiFidelityGpAlgorithm', 2, 0, 1, 0],
+    ['multiFidelityGp', 2, 0, 1, 1],
     ['gpRegression', 2, 0, 1, 1],
     ['gpRegression:held', 2, 0, 1, 1],
     ['gpClassifier', 2, 0, 2, 1],
