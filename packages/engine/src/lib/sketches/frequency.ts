@@ -6,7 +6,17 @@
  */
 
 import { type Json, minOf, OmaiError } from '../base/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+} from '../trace/index.ts'
 import { fmix32, hash32, itemFromKey, itemKey, type SketchItem, type SketchSeed, seedOf } from './hashing.ts'
 
 /** Configuration of {@link countMinSketch}. */
@@ -194,6 +204,28 @@ export interface CountMinAlgorithmOptions extends CountMinOptions {
   readonly items: readonly SketchItem[]
 }
 
+/** What {@link countMinAlgorithm} writes. */
+export interface CountMinChannels {
+  readonly maxOverestimate: RealSteps
+  readonly meanOverestimate: RealSteps
+  readonly bound: RealSteps
+}
+
+/**
+ * The channels of {@link countMinAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { countMinChannels } from 'omai-engine/sketches'
+ * Object.keys(countMinChannels) // => ['maxOverestimate', 'meanOverestimate', 'bound']
+ * ```
+ */
+export const countMinChannels: ChannelTable<CountMinChannels> = {
+  maxOverestimate: stepChannels.real('largest estimate minus true count over the distinct items seen', 'lower'),
+  meanOverestimate: stepChannels.real('mean estimate minus true count over the distinct items seen', 'lower'),
+  bound: stepChannels.real('the guaranteed overestimate bound epsilon N (holds with probability 1 - delta per item)'),
+}
+
 /**
  * Count-Min over a stream as an algorithm, one item per step, logging the largest and mean overestimate against the
  * exact counts kept beside it, and the bound `epsilon N` they should stay under.
@@ -211,7 +243,7 @@ export interface CountMinAlgorithmOptions extends CountMinOptions {
  * [res.state.seen, res.state.truth['s:a'], res.state.maxOverestimate] // => [5, 3, 0]
  * ```
  */
-export function countMinAlgorithm(options: CountMinAlgorithmOptions): Algorithm<CountMinState> {
+export function countMinAlgorithm(options: CountMinAlgorithmOptions): Algorithm<CountMinState, keyof CountMinChannels> {
   const shape = resolveCountMin(options)
   const conservative = options.conservative ?? false
   const items = options.items
@@ -239,15 +271,15 @@ export function countMinAlgorithm(options: CountMinAlgorithmOptions): Algorithm<
     schema: channels({
       metrics: {
         maxOverestimate: {
-          description: 'largest estimate minus true count over the distinct items seen',
+          description: countMinChannels.maxOverestimate.description,
           direction: 'lower',
         },
         meanOverestimate: {
-          description: 'mean estimate minus true count over the distinct items seen',
+          description: countMinChannels.meanOverestimate.description,
           direction: 'lower',
         },
         bound: {
-          description: 'the guaranteed overestimate bound epsilon N (holds with probability 1 - delta per item)',
+          description: countMinChannels.bound.description,
         },
       },
     }),
@@ -262,7 +294,7 @@ export function countMinAlgorithm(options: CountMinAlgorithmOptions): Algorithm<
     },
     done: (s) => (s.seen >= items.length ? 'completed' : undefined),
     reason: () => `every item of the stream has been counted (${items.length})`,
-    observe: (s) => ({
+    observe: (s): ObservationOf<CountMinChannels> => ({
       metrics: { maxOverestimate: s.maxOverestimate, meanOverestimate: s.meanOverestimate, bound: s.bound },
     }),
     serialise: (s) => stateToJson(s),
@@ -509,6 +541,28 @@ export interface SpaceSavingAlgorithmOptions {
   readonly k: number
 }
 
+/** What {@link spaceSavingAlgorithm} writes. */
+export interface SpaceSavingChannels {
+  readonly maxError: RealSteps
+  readonly bound: RealSteps
+  readonly monitored: CountSteps
+}
+
+/**
+ * The channels of {@link spaceSavingAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { spaceSavingChannels } from 'omai-engine/sketches'
+ * Object.keys(spaceSavingChannels) // => ['maxError', 'bound', 'monitored']
+ * ```
+ */
+export const spaceSavingChannels: ChannelTable<SpaceSavingChannels> = {
+  maxError: stepChannels.real('largest counter minus true count over the monitored items', 'lower'),
+  bound: stepChannels.real('the guaranteed bound N / k on every counter error'),
+  monitored: stepChannels.integer('number of monitored items'),
+}
+
 /**
  * Space-Saving over a stream as an algorithm, one item per step, logging the largest counter error against the
  * exact counts and the guarantee `N / k` above it, and the entries as a probe.
@@ -526,7 +580,9 @@ export interface SpaceSavingAlgorithmOptions {
  * res.state.entries.map((e) => e.item) // => ['x', 'z']
  * ```
  */
-export function spaceSavingAlgorithm(options: SpaceSavingAlgorithmOptions): Algorithm<SpaceSavingState> {
+export function spaceSavingAlgorithm(
+  options: SpaceSavingAlgorithmOptions,
+): Algorithm<SpaceSavingState, keyof SpaceSavingChannels> {
   const { items, k } = options
   if (!(Number.isInteger(k) && k >= 1))
     throw new OmaiError('value', `spaceSavingAlgorithm: k must be a positive integer, got ${k}`)
@@ -544,9 +600,9 @@ export function spaceSavingAlgorithm(options: SpaceSavingAlgorithmOptions): Algo
     config: { k, items: items.length },
     schema: channels({
       metrics: {
-        maxError: { description: 'largest counter minus true count over the monitored items', direction: 'lower' },
-        bound: { description: 'the guaranteed bound N / k on every counter error' },
-        monitored: { description: 'number of monitored items' },
+        maxError: { description: spaceSavingChannels.maxError.description, direction: 'lower' },
+        bound: { description: spaceSavingChannels.bound.description },
+        monitored: { description: spaceSavingChannels.monitored.description },
       },
     }),
     init: () => measure([], 0, {}),
@@ -560,7 +616,9 @@ export function spaceSavingAlgorithm(options: SpaceSavingAlgorithmOptions): Algo
     },
     done: (s) => (s.seen >= items.length ? 'completed' : undefined),
     reason: () => `every item of the stream has been counted (${items.length})`,
-    observe: (s) => ({ metrics: { maxError: s.maxError, bound: s.bound, monitored: s.entries.length } }),
+    observe: (s): ObservationOf<SpaceSavingChannels> => ({
+      metrics: { maxError: s.maxError, bound: s.bound, monitored: s.entries.length },
+    }),
     serialise: (s) => stateToJson(s),
     deserialise: (j: Json) => stateFromJson(j) as SpaceSavingState,
   }
