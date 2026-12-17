@@ -171,6 +171,11 @@ const algorithms: ObservableCase[] = [
   simulationCase('voterModelAlgorithm', () => graph.voterModelAlgorithm(graph.completeGraph(6), { initial: 0.5 }), {
     steps: 1000,
   }),
+  solverCase(
+    'folkloreWeisfeilerLehmanAlgorithm',
+    () => graph.folkloreWeisfeilerLehmanAlgorithm([graph.cycleGraph(6), graph.pathGraph(6)]),
+    { steps: 40, skip: finite },
+  ),
   solverCase('weisfeilerLehmanAlgorithm', () => graph.weisfeilerLehmanAlgorithm(club()), {
     steps: 40,
     skip: finite,

@@ -20,6 +20,7 @@ import { spectralEmbeddingChannels } from './spectral.ts'
 import { cascadeChannels, networkEpidemicChannels } from './spreading.ts'
 import { topologicalSortChannels } from './traversal.ts'
 import { walkVisitChannels } from './visit-counts.ts'
+import { folkloreWeisfeilerLehmanChannels } from './wl-higher.ts'
 
 const club = () => graph.karateClubGraph()
 const roads = () =>
@@ -67,6 +68,11 @@ const supply = [-4, 0, 0, 4]
 const initial = Array.from({ length: 16 }, (_, i) => (i % 5) / 4)
 
 describeAlgorithmChannels([
+  algorithmRow(
+    () => graph.folkloreWeisfeilerLehmanAlgorithm([graph.cycleGraph(6), graph.pathGraph(6)]),
+    folkloreWeisfeilerLehmanChannels,
+    40,
+  ),
   algorithmRow(() => graph.walkVisitAlgorithm(club(), 0, { walks: 10, key: key(0) }), walkVisitChannels, 10),
   algorithmRow(() => graph.eigenvectorCentralityAlgorithm(club()), graph.powerChannels, 200),
   algorithmRow(() => graph.katzCentralityAlgorithm(club()), graph.powerChannels, 200),

@@ -55,6 +55,7 @@ export const exemptions: ObservableExemptions = {
     ['topologicalSortAlgorithm', 0, 0, 2, 0],
     ['vf2Algorithm', 0, 0, 1, 0],
     ['voterModelAlgorithm', 1, 0, 1, 1],
+    ['folkloreWeisfeilerLehmanAlgorithm', 2, 0, 1, 0],
     ['weisfeilerLehmanAlgorithm', 1, 0, 0, 0],
     ['yenAlgorithm', 0, 0, 1, 0],
     ['minimumSpanningTree', 0, 0, 1, 0],

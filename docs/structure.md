@@ -1726,6 +1726,8 @@ in it (`checkPrimitive`).
   layers, per-hop edges and the sampled subgraph) with `neighbourSampleVariance`, `layerwiseImportanceSample`
   (FastGCN and LADIES) with `sampledAggregate`, `randomWalks`, `node2vecWalks` with `node2vecTransition` (the exact
   second-order probabilities), `randomWalkSubgraph` (GraphSAINT). `randomWalks` takes a `restart` probability.
+- `wl-higher.ts`: `folkloreWeisfeilerLehman2` and `folkloreWeisfeilerLehmanAlgorithm` (colours of ordered node pairs,
+  one round a step), `subgraphBag` (node-deleted, edge-deleted, node-marked, ego) and `subgraphWeisfeilerLehman`.
 - `visit-counts.ts`: `walkVisitAlgorithm` (one walk a step), `walkVisitCounts` (with restarts the shares estimate
   personalised PageRank) and `importanceNeighbourhood` (PinSage's top `T` visited nodes with their weights).
 
