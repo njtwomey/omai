@@ -12,7 +12,7 @@ import { type Estimate, estimate, maxOf, minOf, OmaiError } from '../base/index.
 import { analyticObjective, type SmoothProblem } from '../optim/index.ts'
 import { bootstrapIndices, foldIn, type Key, key as makeKey } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
-import { fromStorage, toFlat } from '../tensor/index.ts'
+import { fromStorage, type Tensor, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -485,6 +485,38 @@ export function nuisancesFor(
 }
 
 /**
+ * The doubly robust (AIPW) score of each unit under each arm: the outcome model's prediction for the arm, corrected for
+ * the units that got the arm by their inverse-probability-weighted residual, `mu_a(x) + 1{t = a} (y - mu_a(x)) /
+ * P(t = a | x)`. A column's mean estimates the outcome had everyone been given that arm, and the difference of the two
+ * columns is each unit's estimate of the effect, the pseudo-outcome of the DR-learner, the AIPW average effect, policy
+ * trees and the validation of effect models.
+ *
+ * @param p - Treatment and outcome of each unit.
+ * @param nu - Propensity and outcome predictions per unit.
+ * @returns The scores `[n, 2]`: untreated, then treated.
+ * @index function Doubly robust score of every unit under each treatment arm.
+ * @example
+ * ```ts
+ * import { doublyRobustScores } from 'omai-engine/causal'
+ * const nu = { e: Float64Array.of(0.5, 0.5), mu0: Float64Array.of(1, 1), mu1: Float64Array.of(3, 3) }
+ * Array.from(doublyRobustScores({ n: 2, t: Float64Array.of(1, 0), y: Float64Array.of(4, 0) }, nu).data) // => [1, 5, -1, 3]
+ * ```
+ */
+export function doublyRobustScores(p: Pick<Prepared, 'n' | 't' | 'y'>, nu: Nuisances): Tensor<'float64'> {
+  const out = new Float64Array(2 * p.n)
+  for (let i = 0; i < p.n; i++) {
+    const e = nu.e[i] ?? 0.5
+    const t = p.t[i] ?? 0
+    const y = p.y[i] ?? 0
+    const m0 = nu.mu0[i] ?? 0
+    const m1 = nu.mu1[i] ?? 0
+    out[2 * i] = m0 + ((1 - t) * (y - m0)) / (1 - e)
+    out[2 * i + 1] = m1 + (t * (y - m1)) / e
+  }
+  return fromStorage(out, [p.n, 2], 'float64') as Tensor<'float64'>
+}
+
+/**
  * The AIPW estimate and its influence values from given nuisance predictions.
  *
  * @param p - Treatment and outcome of each unit.
@@ -507,14 +539,8 @@ export function aipwFrom(
   const n = p.n
   const influence = new Float64Array(n)
   if (estimand === 'ate') {
-    const gamma = Float64Array.from({ length: n }, (_, i) => {
-      const e = nu.e[i] ?? 0.5
-      const m1 = nu.mu1[i] ?? 0
-      const m0 = nu.mu0[i] ?? 0
-      return (
-        m1 - m0 + ((p.t[i] ?? 0) * ((p.y[i] ?? 0) - m1)) / e - ((1 - (p.t[i] ?? 0)) * ((p.y[i] ?? 0) - m0)) / (1 - e)
-      )
-    })
+    const scores = doublyRobustScores(p, nu).data
+    const gamma = Float64Array.from({ length: n }, (_, i) => (scores[2 * i + 1] ?? 0) - (scores[2 * i] ?? 0))
     const value = mean(gamma)
     for (let i = 0; i < n; i++) influence[i] = (gamma[i] ?? 0) - value
     return { value, influence }

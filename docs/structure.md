@@ -7397,6 +7397,14 @@ forest estimate that is the residual regression weighted by shared leaves; `caus
 (serialisable state), `causalForestOf` and `causalForest` give `predict`, `predictOutOfBag`, the doubly robust
 `averageEffect` and split importances. `uplift-tree.ts` is the Rzepakowski-Jaroszewicz uplift tree (`upliftTree` with the
 `KL`, `ED`, `Chi` divergences for 0/1 outcomes and the `tau` criterion for any outcome) and the bagged `upliftForest`.
+`policy-tree.ts` learns whom to treat (Athey-Wager, R's `policytree`): `policyTree` is the exact shallow tree with the
+largest total score over every unit and action, `policyTreeAlgorithm` searches one root covariate per step (the value
+below every root split is on the tape), and `causalPolicyTree` is the estimator that takes a study, cross-fits the
+nuisance models for the doubly robust scores (`doublyRobustScores` of `estimation.ts`, which AIPW and the DR-learner
+share) and learns the rule; its `evaluate` gives the rule's value on held-out data. `validation.ts` checks effect
+estimates on held-out data (econml's `DRTester`): `effectScores`, `calibrationTest` (best linear predictor, HC1),
+`groupedEffects` (GATES and calibration R^2), `targetingCurve` (TOC, AUTOC and Qini with bootstrap errors),
+`evaluatePolicy` and `validateEffects`, which runs them all.
 `metrics/uplift.ts` (4.28 `metrics/`) holds the scoring: `upliftCurve` (Qini and uplift gain curves with the random
 line), `qiniCoefficient`, `auuc`, `upliftAtK`, `upliftDeciles` and the inverse-propensity `policyValue` with the treat-all
 and treat-none values.
@@ -7423,7 +7431,8 @@ SLSQP (synthetic control), scipy's Wilcoxon test and binomial tails (Rosenbaum b
 examples are unit tests);
 scikit-learn's logistic and linear regressions for the nuisance models of the weighting, AIPW, stratification and TMLE
 formulas, which are written out in numpy beside them, and its nearest neighbours for matching; scipy's BFGS on the
-entropy-balancing dual. Planted truth (the effect of the generators, with the naive estimator shown biased) checks
+entropy-balancing dual; a search over every pair of splits (policy trees) and statsmodels OLS with HC1 errors (the
+calibration test), with the group effects, targeting curve and rule value written from their definitions. Planted truth (the effect of the generators, with the naive estimator shown biased) checks
 recovery.
 built from: `learn` (the estimator contract, neighbour search, splitters), `linear` (default nuisance models), `trees`
 (causal forests), `pgm` (graph queries), `optim` (`smoothSolvers`, `quadprog`), `numerics`, `random`, `trace`, `space`, `tensor`
