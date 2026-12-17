@@ -3,7 +3,8 @@
  * must balance trying arms against exploiting the best so far. Epsilon-greedy, UCB1, KL-UCB, Thompson sampling for
  * Bernoulli and Gaussian arms, EXP3 for adversarial rewards and the gradient bandit, the contextual linear bandits
  * `linUcb` and `linearThompson`, and `runBandit`, which runs an agent and measures its cumulative regret against the
- * environment's oracle.
+ * environment's oracle. An agent on `observableAgent` (`ucb1`) also reports, on request, the statistics each pull
+ * leaves and the values and confidence bounds behind each choice.
  */
 
 import { argmaxOf, type Json, maxOf, OmaiError } from '../base/index.ts'
@@ -11,15 +12,21 @@ import { cholesky, choSolve, ddot, dnrm2, solveTriangular } from '../numerics/li
 import { categorical, foldIn, gammaVariates, type Key, key as makeKey, normal } from '../random/index.ts'
 import {
   type Agent,
+  type AgentObserved,
+  actAndRecord,
   type BanditFamily,
   boltzmannProbabilities,
   type Env,
   isBandit,
   klUcbIndex,
+  type LearnReport,
+  learnAndRecord,
+  type ObservableAgent,
+  observableAgent,
   ucb1Index,
 } from '../rl/index.ts'
 import { dict, flatDim, type OptionTable, optionTable, real, type Space } from '../space/index.ts'
-import { fromStorage, toFlat } from '../tensor/index.ts'
+import { cast, fromStorage, fromVector, type Tensor, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -28,6 +35,7 @@ import {
   channels,
   defineContract,
   type RealSteps,
+  recordedRun,
   runAlgorithm,
   scalar,
   stateFromJson,
@@ -104,13 +112,16 @@ interface BanditSpec<G extends BanditState, O> {
   stats?(state: G): Readonly<Record<string, number>>
 }
 
-function banditAgent<G extends BanditState, O>(k: number, spec: BanditSpec<G, O>): Agent<G, O, number> {
+/** What a bandit agent is apart from how it chooses. */
+function banditBase<G extends BanditState, O>(
+  k: number,
+  spec: Omit<BanditSpec<G, O>, 'choose'>,
+): Omit<Agent<G, O, number>, 'act' | 'recording'> {
   return {
     name: spec.name,
     config: spec.config,
     metrics: { ...BANDIT_METRICS, ...(spec.metrics ?? {}) },
     init: () => spec.init(emptyBandit(k)),
-    act: (s, o, key) => spec.choose(s, o, key),
     greedy: (s, o) => spec.greedy(s, o),
     learn: (s, t, key) => {
       const next = { ...s, ...recordPull(s, t.action, t.reward) }
@@ -118,6 +129,40 @@ function banditAgent<G extends BanditState, O>(k: number, spec: BanditSpec<G, O>
     },
     stats: (s) => ({ ...banditStats(s), ...(spec.stats === undefined ? {} : spec.stats(s)) }),
   }
+}
+
+function banditAgent<G extends BanditState, O>(k: number, spec: BanditSpec<G, O>): Agent<G, O, number> {
+  return { ...banditBase(k, spec), act: (s, o, key) => spec.choose(s, o, key) }
+}
+
+/** What a learning step of a context-free bandit agent can report. */
+export interface BanditLearnChannels {
+  readonly 'learn/counts': TensorSteps<'int32'>
+  readonly 'learn/means': TensorSteps<'float64'>
+}
+
+const banditLearnChannels: ChannelTable<BanditLearnChannels> = {
+  'learn/counts': stepChannels.int32('the pulls of each arm so far', 'arms'),
+  'learn/means': stepChannels.float64('the sample mean reward of each arm', 'arms'),
+}
+
+const banditReport = (s: BanditState): LearnReport<BanditLearnChannels> => ({
+  'learn/counts': () => cast(fromVector(s.counts), 'int32') as Tensor<'int32'>,
+  'learn/means': () => fromVector(s.means),
+})
+
+/** What lies behind a pull of {@link ucb1}. */
+export interface Ucb1ActChannels {
+  readonly 'act/values': TensorSteps<'float64'>
+  readonly 'act/bounds': TensorSteps<'float64'>
+}
+
+const ucb1ActChannels: ChannelTable<Ucb1ActChannels> = {
+  'act/values': stepChannels.float64('the sample mean reward of each arm', 'arms'),
+  'act/bounds': stepChannels.float64(
+    'the upper confidence bound of each arm (infinite for an arm never pulled)',
+    'arms',
+  ),
 }
 
 const entropy = (p: ArrayLike<number>): number => {
@@ -209,7 +254,7 @@ export interface Ucb1Options {
 /**
  * UCB1 (Auer, Cesa-Bianchi and Fischer 2002): pull every arm once, then the arm with the largest upper confidence
  * bound `mean + sqrt(c log t / n)` (`ucb1Index` of `lib/rl`; the first such arm on ties). Its regret grows
- * logarithmically.
+ * logarithmically. Behind each pull it can report the sample means and the bounds it compared.
  *
  * @param env - The bandit.
  * @param options - The exploration constant.
@@ -223,19 +268,38 @@ export interface Ucb1Options {
  * import { key } from 'omai-engine/random'
  * const agent = ucb1(bernoulliBandit.create())
  * agent.act(agent.init(key(0)), 0, key(1)) // => 0
+ * const asked = agent.withObservables({ act: { 'act/bounds': true } }).query(agent.init(key(0)), 0, key(1))
+ * asked.observed['act/bounds'].data[0] // => Infinity
  * ```
  */
-export function ucb1(env: BanditSpaces, options: Ucb1Options = {}): Agent<BanditState, unknown, number> {
+export function ucb1(
+  env: BanditSpaces,
+  options: Ucb1Options = {},
+): ObservableAgent<BanditState, unknown, number, BanditLearnChannels, Ucb1ActChannels> {
   const k = arms(env, 'ucb1')
   const c = options.c ?? 2
   const indices = (s: BanditState): number[] =>
     Array.from({ length: k }, (_, a) => ucb1Index(s.means[a] ?? 0, s.counts[a] ?? 0, s.t, c))
-  return banditAgent<BanditState, unknown>(k, {
+  const base = banditBase<BanditState, unknown>(k, {
     name: 'ucb1',
     config: { arms: k, c },
     init: (b) => b,
-    choose: (s) => argmaxOf(indices(s)),
     greedy: (s) => argmaxOf(s.means),
+  })
+  return observableAgent<BanditState, unknown, number, BanditLearnChannels, Ucb1ActChannels>({
+    ...base,
+    channels: { learn: banditLearnChannels, act: ucb1ActChannels },
+    decide: (s, _observation, _key, step) => {
+      const bounds = step('bounds', () => indices(s))
+      return {
+        action: step('action', () => argmaxOf(bounds())),
+        channels: {
+          'act/values': step('act/values', () => fromVector(s.means)),
+          'act/bounds': step('act/bounds', () => fromVector(bounds())),
+        },
+      }
+    },
+    report: banditReport,
   })
 }
 
@@ -894,10 +958,11 @@ export function banditAlgorithm<G, S, O>(
   if (!isBandit(env)) throw new OmaiError('value', `runBandit: ${env.spec.id} has no oracle or discrete arms`)
   const oracle = env.oracle
   const root = options.key
+  const schema = withContract(channels({}), banditContract)
   return {
     name: `bandit:${agent.name}`,
     config: { env: env.spec.id, agent: agent.config, pulls: options.pulls ?? null } as Json,
-    schema: withContract(channels({}), banditContract),
+    schema: agent.recording === undefined ? schema : withContract(schema, agent.recording.sources),
     init: (k) => {
       const r = env.reset(foldIn(root ?? k, 1))
       return {
@@ -912,12 +977,13 @@ export function banditAlgorithm<G, S, O>(
     },
     step: (s, ctx) => {
       const k = root === undefined ? ctx.key : foldIn(foldIn(root, 2), ctx.t)
-      const action = agent.act(s.agent, s.observation, foldIn(k, 0))
+      const action = actAndRecord(agent, s.agent, s.observation, foldIn(k, 0), ctx)
       const step = env.step(s.envState, action, foldIn(k, 1))
       const regret =
         (s.regret[s.t - 1] ?? 0) +
         (oracle.optimalExpectedReward(s.envState) - oracle.expectedReward(s.envState, action))
-      const g = agent.learn(
+      const g = learnAndRecord(
+        agent,
         s.agent,
         {
           observation: s.observation,
@@ -928,6 +994,7 @@ export function banditAlgorithm<G, S, O>(
           truncated: step.truncated,
         },
         foldIn(k, 2),
+        ctx,
       )
       let envState = step.state
       let observation = step.observation
@@ -1045,7 +1112,8 @@ export interface BanditRun<G> {
  * Run a learning agent on a bandit for a number of pulls and measure its cumulative pseudo-regret with the
  * environment's oracle (`cumulativeRegret` of `lib/rl`), which `trainAgent` cannot see because it needs the
  * environment state before every pull. Keys derive from the run key and the pull number. This is
- * {@link banditAlgorithm} run to the end.
+ * {@link banditAlgorithm} run to the end. For an {@link ObservableAgent} the result has `observed`: the channels
+ * switched on, a series each.
  *
  * @param env - The bandit (with an oracle).
  * @param agent - The agent.
@@ -1061,20 +1129,44 @@ export interface BanditRun<G> {
  * runBandit(env, ucb1(env), { pulls: 2 }).regret // => [0.5, 0.5]
  * ```
  */
+export function runBandit<G, S, O, L, Q, LC, QC>(
+  env: Env<S, O, number>,
+  agent: ObservableAgent<G, O, number, L, Q, LC, QC>,
+  options?: { readonly pulls?: number; readonly seed?: number; readonly key?: Key } & TraceTarget,
+): BanditRun<G> & { readonly observed: AgentObserved<L, Q, LC, QC> }
+export function runBandit<G, S, O>(
+  env: Env<S, O, number>,
+  agent: Agent<G, O, number>,
+  options?: { readonly pulls?: number; readonly seed?: number; readonly key?: Key } & TraceTarget,
+): BanditRun<G>
 export function runBandit<G, S, O>(
   env: Env<S, O, number>,
   agent: Agent<G, O, number>,
   options: { readonly pulls?: number; readonly seed?: number; readonly key?: Key } & TraceTarget = {},
-): BanditRun<G> {
+): BanditRun<G> & { readonly observed?: Readonly<Record<string, unknown>> } {
   const pulls = options.pulls ?? env.spec.maxEpisodeSteps ?? 1000
   const root = options.key ?? makeKey(options.seed ?? 0)
   const { tracer, policy, parent } = options
-  const { state } = runAlgorithm(banditAlgorithm(env, agent, { pulls, key: root }), {
+  const algorithm = banditAlgorithm(env, agent, { pulls, key: root })
+  const settings = {
     key: root,
     maxSteps: pulls,
     ...(tracer === undefined ? {} : { tracer }),
     ...(policy === undefined ? {} : { policy }),
     ...(parent === undefined ? {} : { parent }),
-  })
-  return { agent: state.agent, actions: [...state.actions], rewards: [...state.rewards], regret: [...state.regret] }
+  }
+  const { recording } = agent
+  const result =
+    recording === undefined
+      ? { ...runAlgorithm(algorithm, settings), observed: {} }
+      : recordedRun(algorithm, recording.table, recording.logs, settings)
+  const { state } = result
+  return {
+    // An observable agent with nothing switched on has an empty record of it, as its type says.
+    ...('withObservables' in agent ? { observed: result.observed } : {}),
+    agent: state.agent,
+    actions: [...state.actions],
+    rewards: [...state.rewards],
+    regret: [...state.regret],
+  }
 }

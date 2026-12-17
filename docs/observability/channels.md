@@ -858,3 +858,46 @@ Nothing limits what `tree/search` holds.
 Recommendation: leave it unlimited while it is off by default, and add a byte budget when a viewer asks for large data.
 - For: a truncated record would break the rule that the best score at a node is the one chosen.
 - Against: switching it on for a large dataset can use gigabytes.
+
+## 8. Agents
+
+An agent has two sides: what a learning step reports (`learn/...`) and what lies behind an action (`act/...`). Both are
+tables of channels with one value per step. `observableAgent` (`rl/observable-agent.ts`) is the one place this is done;
+`ucb1` and `dqn` are converted, and every other agent is as it was.
+
+```ts
+const agent = dqn(env).withObservables({ learn: { 'learn/loss': true }, act: { 'act/values': true } })
+const trained = trainAgent(env, agent, { episodes: 50, seed: 0 })
+trained.observed['learn/loss'].values // Tensor [steps]
+trained.observed['act/values'].values // Tensor [actions] at every step
+agent.query(trained.agent, observation, key(1)).observed['act/values'] // Tensor [actions], nothing learnt
+agent.channels.act['act/values'].description
+```
+
+A loop takes its actions and learning steps through `actAndRecord` and `learnAndRecord` (`rl/agent.ts`), which are
+`act` and `learn` for an agent with nothing switched on. `trainingAlgorithm` and `banditAlgorithm` do; `trainAgent` and
+`runBandit` give the series back as `observed`. A run of your own is read with `agent.observed(run)`, under a policy that
+records tensors. Keys and numbers are those of an agent without channels.
+
+### 8.1 Converting an agent
+
+1. Declare the two interfaces and their tables. A name starts with its side. A value is a number
+   (`stepChannels.real`, `stepChannels.integer`) or a tensor (`stepChannels.float64`, `stepChannels.int32`, with named
+   axes). A flag is an integer, 0 or 1: a series of booleans has no type yet. A family shares one learn table and one
+   `report`, as `banditLearnChannels` and `banditReport` do in `agents/bandits.ts`.
+2. Replace `act` by `decide(state, observation, key, step)`. It returns `{ action, channels }`, each a
+   `step(label, compute)`, computed when first read and then kept. Move the body of `act` into the steps with the same
+   keys folded in the same order. A value only a channel needs gets its own step, so that nothing computes it unasked.
+3. Write `report(state, transition, previous)`: a thunk per learn channel, read off the state after the step. What the
+   update computes and drops has to be kept in the state, as `stats` already requires.
+4. Build the agent with `observableAgent({ ...rest, channels, decide, report })` and change the return type to
+   `ObservableAgent<G, O, A, Learns, Behind>`.
+5. Test as `agents/observable-agents.test.ts` does: the same actions and state with everything on as with nothing on,
+   and what is reported agrees with what was done.
+
+A wrapper that spreads the agent and changes `act` keeps the channels, and they then tell what lay behind the choice it
+replaced. A wrapper that changes the state type must not spread the agent: `report` and `decide` read the inner state.
+A wrapper that builds a new agent, as the exploration and model-based agents do, drops the inner channels.
+
+A loop that calls `agent.act` and `agent.learn` itself writes nothing, as the self-play loops of
+`agents/multi-agent.ts` do. A session of `defineAgentMethod` does not declare the paths, so it records none of them.

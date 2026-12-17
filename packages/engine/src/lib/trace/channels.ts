@@ -39,8 +39,8 @@ import {
 } from './shapes.ts'
 import type { TimingChoice, TimingSpan } from './timing.ts'
 
-/** When a channel is written: while fitting, or while predicting. */
-export type ChannelPhase = 'fit' | 'predict'
+/** When a channel is written: a model while fitting or predicting, an agent while learning or choosing an action. */
+export type ChannelPhase = 'fit' | 'predict' | 'learn' | 'act'
 
 /** One channel as a model lists it: the name, and what there is to know about it. */
 export interface ChannelInfo<N extends string = string, W extends 'once' | 'perStep' = 'once' | 'perStep'> {

@@ -1117,7 +1117,7 @@ oracle: jax and torch for derivative values; finite differences in property test
 - `observed-run.ts`: typed channels on a plain `Algorithm`, one with no estimator or method. `observedRun` runs it with
   the chosen channels and returns them typed; `ObservationOf<V>` types its `observe`, and `SameChannels` holds a table
   to the names the algorithm declares (`Algorithm<S, keyof V>`). The tables stand beside their algorithms in the
-  domains. `docs/observability/channels.md`, section 1.4.
+  domains. `recordedRun` is the same without that match, for a loop that writes an agent's channels. `docs/observability/channels.md`, section 1.4.
 - `timing.ts`: the standard `timing` channel of every model (a label, a start and a duration in milliseconds), switched
   on with the caller's clock, and the recorder that measures spans (`ctx.span`); nothing is measured without a clock.
 - `query.ts`: `metricSeries`, `tensorSeries`, `messages`, `subSteps` (the message events of a step in order, numbered
@@ -3794,7 +3794,10 @@ oracle: gymnasium step-for-step dynamics, stable-baselines3 for returns and adva
   observations, pixel observations rendered from scenes (`scene/raster.ts`).
 - `vector.ts`: vectorised environments with independent keys and auto-reset (same-step and next-step), `GymVectorEnv`.
 - `agent.ts`: `Agent<G, O, A>` (`init`, `act`, `learn`, `greedy`, `stats`), `Policy`, `Transition`,
-  `behaviourPolicy`, `greedyPolicyOf`, `policyAgent`.
+  `behaviourPolicy`, `greedyPolicyOf`, `policyAgent`, and `actAndRecord` and `learnAndRecord`, through which a loop runs
+  an agent so that its switched-on channels are written.
+- `observable-agent.ts`: `observableAgent`: typed, opt-in channels on an agent, what a learning step reports and what
+  lies behind an action (`withObservables`, `query`, `observed`). `docs/observability/channels.md`, section 8.
 - `rollout.ts`: rollouts as traced algorithms (episode events, optional frames), `runEpisode`, `evaluatePolicy`,
   `compareAgents` (common random numbers).
 - `_history.ts`: the append-only journals that the states of a training or rollout run share for their episode lists, so
@@ -3820,7 +3823,7 @@ oracle: gymnasium step-for-step dynamics, stable-baselines3 for returns and adva
   bootstrap intervals, learning-curve aggregation, `episodeCurve` (the mean return per bin of environment steps on a grid
   shared by runs; an empty bin repeats the one before it or is `NaN`).
 - `training.ts`: `trainAgent` (episodes or steps as a traced algorithm, checkpoints with doubling spacing, greedy
-  evaluation), `replayEpisode` (rebuild any episode, including its rendered frames, from the nearest checkpoint),
+  evaluation; `observed` for an observable agent), `replayEpisode` (rebuild any episode, including its rendered frames, from the nearest checkpoint),
   `recentEpisodes` (the last few returns and lengths of a state at a cost independent of the run length).
 - `constrained.ts`: constrained MDPs with expected-cost budgets: `solveConstrainedMdp` (the exact optimum by linear programming over discounted state-action
   occupancy measures, with the optimal multiplier of every cost limit), `lagrangeStep` (a multiplier update with proportional, integral and derivative
