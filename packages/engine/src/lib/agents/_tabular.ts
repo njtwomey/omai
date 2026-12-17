@@ -5,6 +5,7 @@ import type { LearningRateSchedule } from '../optim/index.ts'
 import { foldIn, type Key, uniform } from '../random/index.ts'
 import { nested, row } from '../rl/_tables.ts'
 import type { Space } from '../space/index.ts'
+import { fromStorage, type Tensor } from '../tensor/index.ts'
 
 /** What a tabular agent needs from an environment: its spaces (and, for type inference, its observations). */
 export interface TabularEnvLike<O> {
@@ -102,6 +103,11 @@ export function randomIndex(k: Key, n: number): number {
   return Math.min(n - 1, Math.floor(unit(k) * n))
 }
 
+/** Whether an epsilon-greedy policy draws its action at random for this key. */
+export function explores(epsilon: number, k: Key): boolean {
+  return epsilon > 0 && unit(foldIn(k, 0)) < epsilon
+}
+
 /** The maximising index of `values[offset .. offset + n)`, ties broken uniformly at random by the key. */
 export function argmaxRandom(values: ArrayLike<number>, offset: number, n: number, k: Key): number {
   let best = -Infinity
@@ -173,13 +179,13 @@ export function epsilonGreedyRow(
   legal?: readonly number[],
 ): number {
   if (legal !== undefined) {
-    if (epsilon > 0 && unit(foldIn(k, 0)) < epsilon) {
+    if (explores(epsilon, k)) {
       if (legal.length === 0) throw new OmaiError('value', `no legal action in state ${s}`)
       return legal[randomIndex(foldIn(k, 1), legal.length)] ?? 0
     }
     return argmaxAmong(Q, s, nA, legal, foldIn(k, 2))
   }
-  if (epsilon > 0 && unit(foldIn(k, 0)) < epsilon) return randomIndex(foldIn(k, 1), nA)
+  if (explores(epsilon, k)) return randomIndex(foldIn(k, 1), nA)
   return argmaxRandom(Q, s * nA, nA, foldIn(k, 2))
 }
 
@@ -214,6 +220,16 @@ export function writeTables(tables: WorkingTables): void {
   tables.Q = tables.Q.slice()
   tables.visits = tables.visits.slice()
   tables.owned = true
+}
+
+/** A copy of a flat table of an agent's state as a float64 tensor of this shape. */
+export function tableTensor(table: Float64Array, ...shape: number[]): Tensor<'float64'> {
+  return fromStorage(table.slice(), shape, 'float64')
+}
+
+/** A copy of a table of counts as an int32 tensor of this shape. */
+export function countTensor(table: ArrayLike<number>, ...shape: number[]): Tensor<'int32'> {
+  return fromStorage(Int32Array.from(table), shape, 'int32')
 }
 
 /** A table filled with a value. */
