@@ -6590,6 +6590,8 @@ throughout (as `signal/parametric.ts` and `datasets/timeseries.ts`).
   means and a prediction interval): `seasonalNaive` (channel `solver/residuals`), `etsForecaster` and
   `arimaForecaster` over `etsFitAlgorithm` and `arimaFitAlgorithm` on the iterative base (`session` steps through the fit,
   channel `solver/logLikelihood`).
+- `lag-forecaster.ts`: `lagForecaster`, forecasting with any regression estimator on the lags of the series, one step
+  at a time, optionally on differences; conformal intervals from the errors at each step ahead on a part held back.
 - `backtest.ts`: `backtest(forecasters, series, splitter)`, each forecaster fitted to the training rows of each fold of a
   time-ordered splitter and scored on the test rows (MAE, RMSE, MASE); a fold that would train on the rows it is scored
   on is refused.

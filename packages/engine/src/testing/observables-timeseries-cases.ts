@@ -110,6 +110,17 @@ export const cases: readonly ObservableCase[] = [
       },
     },
   ),
+  estimatorCase(
+    'lagForecaster',
+    () => ts.lagForecaster({ lags: [1, 12] }),
+    { x: wave },
+    {
+      plain: 'the fit is one call that has no session: the tape is what the tracer it is given receives',
+      skip: {
+        'R4.end': 'a closed form: the one-call base writes its channel to fitted.run and nothing to the tracer (O-F04)',
+      },
+    },
+  ),
   estimatorCase('etsForecaster', () => ts.etsForecaster(), { x: wave }),
   estimatorCase('arimaForecaster', () => ts.arimaForecaster({ order: [1, 0, 0] }), { x: wave }),
 

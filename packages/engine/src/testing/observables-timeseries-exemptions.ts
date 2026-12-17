@@ -14,6 +14,7 @@ export const exemptions: ObservableExemptions = {
     ['nonlinearFilter', 1, 0, 6, 1],
     ['particleFilter', 1, 0, 4, 1],
     ['seasonalNaive', 0, 0, 0, 0],
+    ['lagForecaster', 0, 0, 0, 0],
     ['etsForecaster', 3, 0, 2, 1],
     ['arimaForecaster', 3, 0, 2, 1],
     ['arOrderAlgorithm', 1, 0, 0, 0],

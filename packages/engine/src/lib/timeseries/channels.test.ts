@@ -35,6 +35,12 @@ const ROWS: readonly ChannelRow[] = [
     queries: [],
   },
   {
+    name: 'lagForecaster',
+    make: () => timeseries.lagForecaster({ lags: [1, 2] }),
+    data: { x: series },
+    queries: [],
+  },
+  {
     name: 'nonlinearFilter',
     make: () => timeseries.nonlinearFilter.with({ filter: unscented }),
     data: observations,
