@@ -53,6 +53,7 @@ import {
   runAlgorithm,
   stepChannels,
   toleranceStop,
+  traceGrid,
 } from '../../trace/index.ts'
 import { maskedLogProb } from '../_contract.ts'
 import type { ProgramAnalysis } from '../analysis.ts'
@@ -60,7 +61,7 @@ import { type LatentLayout, latentLayout, packLatents } from '../density.ts'
 import { handle, type ProgramTrace, seed, traceOf, uncondition } from '../handlers.ts'
 import { type Posterior, samplePosterior, weightedPosterior } from '../posterior.ts'
 import type { Message, Model } from '../primitives.ts'
-import { type EngineRunOptions, feasibility, type InferenceEngine } from './engine.ts'
+import { type EngineRunOptions, feasibility, type InferenceEngine, runTracing } from './engine.ts'
 
 /**
  * A simulator as a distribution: draws come from `simulate(key)` (repeated over sample and batch shapes), and there is
@@ -239,6 +240,31 @@ export interface AbcOptions {
  */
 export function abcRejection<D = void>(model: Model<D>, data: D, options: AbcOptions & EngineRunOptions): Posterior {
   const n = options.numSamples ?? 2000
+  // One computation, so one step on the tape: the tolerance, the fraction accepted and the draws kept.
+  return traceGrid(
+    'abcRejection',
+    runTracing(options),
+    {
+      epsilon: { description: 'the tolerance: simulations within this distance are kept', direction: 'lower' },
+      acceptance: { description: abcSmcRunChannels.acceptance.description },
+      ess: { description: 'effective sample size: the draws kept, which weigh the same' },
+    },
+    () => rejection(model, data, options, n),
+    (r) => ({ epsilon: [r.epsilon], acceptance: [n === 0 ? 0 : r.accepted / n], ess: [r.accepted] }),
+    (r) =>
+      r.accepted === 0
+        ? { status: 'failed', reason: 'no simulation within epsilon' }
+        : { status: 'completed', reason: `${r.accepted} of ${n} simulations fall within the tolerance` },
+  ).posterior
+}
+
+/** {@link abcRejection} without its record: the posterior, the tolerance it used and how many draws it kept. */
+function rejection<D>(
+  model: Model<D>,
+  data: D,
+  options: AbcOptions & EngineRunOptions,
+  n: number,
+): { readonly posterior: Posterior; readonly epsilon: number; readonly accepted: number } {
   const s = setting(model, data, options.summary, foldIn(options.key, 0))
   const traces: ProgramTrace[] = []
   const rows: Tensor[] = []
@@ -251,16 +277,18 @@ export function abcRejection<D = void>(model: Model<D>, data: D, options: AbcOpt
   const distances = n === 0 ? [] : toFlat(scaledDistances(summaries, s.target, madScale(summaries)))
   const eps = options.epsilon ?? quantileOf(distances, options.quantile ?? 0.05)
   const kept = traces.filter((_, i) => (distances[i] ?? Number.POSITIVE_INFINITY) <= eps)
-  if (kept.length === 0)
-    return samplePosterior(
-      {},
-      { engine: 'abc', status: 'failed', diagnostics: { reason: 'no simulation within epsilon', epsilon: eps } },
-    )
-  return samplePosterior(stack1(kept, s.latent), {
-    engine: 'abc',
-    status: 'completed',
-    diagnostics: { method: 'rejection', epsilon: eps, accepted: kept.length, simulations: n },
-  })
+  const posterior =
+    kept.length === 0
+      ? samplePosterior(
+          {},
+          { engine: 'abc', status: 'failed', diagnostics: { reason: 'no simulation within epsilon', epsilon: eps } },
+        )
+      : samplePosterior(stack1(kept, s.latent), {
+          engine: 'abc',
+          status: 'completed',
+          diagnostics: { method: 'rejection', epsilon: eps, accepted: kept.length, simulations: n },
+        })
+  return { posterior, epsilon: eps, accepted: kept.length }
 }
 
 function stack1(traces: readonly ProgramTrace[], names: readonly string[]): Record<string, Tensor> {
