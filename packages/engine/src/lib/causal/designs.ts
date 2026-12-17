@@ -15,10 +15,15 @@ import { bootstrapIndices, foldIn, type Key, key as makeKey } from '../random/in
 import { toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
+  type CountSteps,
   channels,
+  type ObservationOf,
+  type RealSteps,
   runAlgorithm,
   stateFromJson,
   stateToJson,
+  stepChannels,
   type TraceTarget,
   traceTarget,
 } from '../trace/index.ts'
@@ -602,6 +607,28 @@ export type PlaceboState = {
   readonly gaps: number[][]
 }
 
+/** What {@link placeboInSpaceAlgorithm} writes. */
+export interface PlaceboInSpaceChannels {
+  readonly donor: CountSteps
+  readonly ratio: RealSteps
+  readonly rank: RealSteps
+}
+
+/**
+ * The channels of {@link placeboInSpaceAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { placeboInSpaceChannels } from 'omai-engine/causal'
+ * Object.keys(placeboInSpaceChannels) // => ['donor', 'ratio', 'rank']
+ * ```
+ */
+export const placeboInSpaceChannels: ChannelTable<PlaceboInSpaceChannels> = {
+  donor: stepChannels.integer('the donor treated in this step'),
+  ratio: stepChannels.real('its post- to pre-treatment RMSPE ratio'),
+  rank: stepChannels.real('the share of placebos at least as extreme as the real ratio'),
+}
+
 /**
  * The placebo-in-space test as an algorithm with one donor per step: each donor is treated in turn (the real treated unit
  * left out), a synthetic control built for it from the remaining donors, and the real post-to-pre ratio ranked among
@@ -619,7 +646,9 @@ export type PlaceboState = {
  * runAlgorithm(placeboInSpaceAlgorithm({ treated, donors, donorCount: 3, start: 3 }), { maxSteps: 10 }).steps // => 3
  * ```
  */
-export function placeboInSpaceAlgorithm(data: SyntheticControlData): Algorithm<PlaceboState> {
+export function placeboInSpaceAlgorithm(
+  data: SyntheticControlData,
+): Algorithm<PlaceboState, keyof PlaceboInSpaceChannels> {
   const t = data.treated.length
   const j = data.donorCount
   const real = fitSynthetic(data.treated, data.donors, j, data.start, 0)
@@ -628,9 +657,9 @@ export function placeboInSpaceAlgorithm(data: SyntheticControlData): Algorithm<P
     config: { donors: j, periods: t, start: data.start },
     schema: channels({
       metrics: {
-        donor: { description: 'the donor treated in this step' },
-        ratio: { description: 'its post- to pre-treatment RMSPE ratio' },
-        rank: { description: 'the share of placebos at least as extreme as the real ratio' },
+        donor: { description: placeboInSpaceChannels.donor.description },
+        ratio: { description: placeboInSpaceChannels.ratio.description },
+        rank: { description: placeboInSpaceChannels.rank.description },
       },
     }),
     init: () => ({ done: 0, ratios: [], gaps: [] }),
@@ -644,7 +673,7 @@ export function placeboInSpaceAlgorithm(data: SyntheticControlData): Algorithm<P
     done: (s) => (s.done >= j ? 'converged' : undefined),
     reason: () => `all ${j} donors treated in turn`,
     // There is no ratio before the first placebo.
-    observe: (s) => ({
+    observe: (s): ObservationOf<PlaceboInSpaceChannels> => ({
       metrics: {
         donor: s.done,
         ...(s.done > 0

@@ -6,16 +6,11 @@
  */
 
 import { maxOf, OmaiError } from '../base/index.ts'
-import {
-  analyticObjective,
-  declaredSolver,
-  type GradientPath,
-  type SmoothProblem,
-  type SolverPath,
-} from '../optim/index.ts'
+import { analyticObjective, declaredSolver, type SmoothProblem } from '../optim/index.ts'
 import { type Key, key as makeKey } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
 import type { Algorithm, TraceTarget } from '../trace/index.ts'
+import { type ChannelTable, type RealSteps, stepChannels } from '../trace/index.ts'
 import { mean, type Prepared, prepare, variance } from './_dense.ts'
 import { newtonSolver, solveSmooth } from './_solve.ts'
 import { type CausalData, type EffectEstimate, effectFromSe } from './data.ts'
@@ -100,6 +95,31 @@ export function entropyBalancingProblem(
   }
 }
 
+/** What {@link entropyBalancingAlgorithm} writes. */
+export interface EntropyBalancingChannels {
+  readonly 'solver/objective': RealSteps
+  readonly 'solver/gradNorm': RealSteps
+  readonly 'solver/step': RealSteps
+}
+
+/**
+ * The channels of {@link entropyBalancingAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { entropyBalancingChannels } from 'omai-engine/causal'
+ * Object.keys(entropyBalancingChannels) // => ['solver/objective', 'solver/gradNorm', 'solver/step']
+ * ```
+ */
+export const entropyBalancingChannels: ChannelTable<EntropyBalancingChannels> = {
+  'solver/objective': stepChannels.real('the objective at the iterate', 'lower'),
+  'solver/gradNorm': stepChannels.real(
+    'the Euclidean norm of the gradient at the iterate (the solvers stop on its infinity norm, `gradTol`)',
+    'lower',
+  ),
+  'solver/step': stepChannels.real('the length of the last step (or trust radius, as the solver calls it)'),
+}
+
 /**
  * Entropy balancing as a logged algorithm over the solver slot: each step of the chosen solver (Newton, L-BFGS,
  * gradient descent, ...) logs the dual objective, its gradient norm and the step length.
@@ -125,7 +145,7 @@ export function entropyBalancingAlgorithm(
   target: ArrayLike<number>,
   solver: SpaceValue = newtonSolver(1e-10),
   key: Key = makeKey(0),
-): Algorithm<unknown, SolverPath | GradientPath> {
+): Algorithm<unknown, keyof EntropyBalancingChannels> {
   return declaredSolver(entropyBalancingProblem(moments, q, target), solver, key)
 }
 
