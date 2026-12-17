@@ -28,7 +28,8 @@ export interface MpVerdict {
  * update with an improper cavity, which leaves that message as it was). A fixed point with a belief that has no density is
  * `failed` with the reason `degenerate`; messages that are not finite are `diverged`; a run that reaches the sweep cap (counted from its last restart) is `completed`.
  * A run of a graph with an observation or a constant that is not a number is `diverged` when it ends, whatever its messages did,
- * and so is one that left updates out because the density of a factor is not a number.
+ * and so is one that left updates out because the density of a factor is not a number. One that left out a factor with no
+ * mass at all (a log density of minus infinity wherever it was asked), whose update can never be computed, is `failed`.
  *
  * @param g - The compiled graph.
  * @param state - A state of a run.
@@ -44,22 +45,36 @@ export function mpVerdict(
   const verdict = messageVerdict(g, state, s)
   if (verdict.status === undefined) return verdict
   if (lostData(g)) return { status: 'diverged', reason: 'an observation or a constant of the graph is not a number' }
-  if (lostFactor(g, state, s)) return { status: 'diverged', reason: 'the density of a factor is not a number' }
+  const beyond = neverComputable(g, state, s)
+  if (beyond === 'lost') return { status: 'diverged', reason: 'the density of a factor is not a number' }
+  if (beyond === 'empty')
+    return {
+      status: 'failed',
+      reason: 'a factor has no mass under any message it is shown, so the beliefs leave it out',
+    }
   return verdict
 }
 
 /**
- * Whether some update cannot be computed because its factor is not a number, whatever it is shown. Asked only of a run
- * that left updates out: the others have nothing to look for.
+ * Whether some update cannot be computed whatever it is shown: its factor is not a number (`lost`), or has no mass
+ * (`empty`). Asked only of a run that left updates out: the others have nothing to look for.
  */
-function lostFactor(g: CompiledGraph, state: MpState, s: Pick<EngineSettings, 'schedule' | 'projection'>): boolean {
+function neverComputable(
+  g: CompiledGraph,
+  state: MpState,
+  s: Pick<EngineSettings, 'schedule' | 'projection'>,
+): 'lost' | 'empty' | undefined {
   const unresolved =
     s.schedule === 'residual' ? residualUnresolved(g, s.projection, state.candidates) : state.unresolved
-  if (unresolved === 0) return false
-  return g.edges.some((_, e) => {
+  if (unresolved === 0) return undefined
+  let empty = false
+  for (let e = 0; e < g.edges.length; e++) {
     const p = propose(g, s, state.messages, e)
-    return p.kind === 'failed' && p.lost === true
-  })
+    if (p.kind !== 'failed') continue
+    if (p.lost === true) return 'lost'
+    if (p.empty === true) empty = true
+  }
+  return empty ? 'empty' : undefined
 }
 
 /** The verdict from the messages alone. */

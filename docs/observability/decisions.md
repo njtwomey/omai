@@ -124,7 +124,7 @@ A recommendation that ends in (Q1) to (Q5) follows from your answer to that ques
 | 40  | A BiCGSTAB breakdown ends `diverged`                                                     | `failed` (Q3). Applied.                                | numerics NU-D1        |
 | 41  | A search stalls near an optimum: `gp` says `failed`, `gam` says `stopped`                | `stopped` for both (Q3)                                | gp GP-D1, gam GAM-D1  |
 | 42  | NGBoost carries on with a scale of zero when its line search fails                       | end `stopped`, keep no empty rounds (Q3). Applied.     | ensembles ENS-D2      |
-| 43  | A message-passing update that can never be computed is skipped; the run ends `converged` | end `failed` (Q3)                                      | message-passing MP-D2 |
+| 43  | A message-passing update that can never be computed is skipped; the run ends `converged` | end `failed` (Q3). Applied to factors of no mass.      | message-passing MP-D2 |
 | 44  | Penalty selection records an identity precision for a graphical lasso fit that failed    | leave that penalty out; `failed` if none fits (Q3)     | covariance CV-D3      |
 | 45  | ABC-SMC that hits its simulation cap is documented as `stopped`, but usually tries again | do what the documentation says (Q3)                    | probprog PP-D3        |
 | 20  | EGARCH ends `failed` on a healthy series of 60 points                                    | give it an exact gradient, keep the tolerance          | timeseries TS-D2      |
