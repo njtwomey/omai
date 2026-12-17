@@ -1832,7 +1832,7 @@
       "reference": {
         "statsmodels": "0.15.0"
       },
-      "cases": 8
+      "cases": 12
     },
     {
       "fixture": "linear/paths.json",
