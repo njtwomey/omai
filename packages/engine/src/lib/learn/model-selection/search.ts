@@ -28,7 +28,7 @@ import {
   withContract,
 } from '../../trace/index.ts'
 import { innerFitOptions, keyFor, runOptionsFor } from '../_shared.ts'
-import type { Estimator, FitOptions, Fitted, LearnData } from '../estimator.ts'
+import type { Estimator, FitOptions, Fitted, Hyper, LearnData } from '../estimator.ts'
 import { type Scoring, scorersOf } from '../scoring.ts'
 import { takeData } from '../validation.ts'
 import { scoreRecordFromJson, scoreRecordToJson, scoresFromJson, scoresToJson } from './_state.ts'
@@ -138,7 +138,7 @@ export interface SearchOptions extends FitOptions {
 }
 
 /** The results of a search (sklearn's `cv_results_` and best attributes). */
-export interface SearchResult {
+export interface SearchResult<F extends Fitted = Fitted> {
   readonly params: readonly Candidate[]
   /** Per scorer: the mean, standard deviation and rank (1 is best, ties share the smallest rank) over candidates. */
   readonly meanTestScore: Readonly<Record<string, readonly number[]>>
@@ -151,7 +151,7 @@ export interface SearchResult {
   readonly bestParams: Candidate
   readonly bestScore: number
   /** The best candidate refitted on all the data (when `refit`). */
-  readonly bestEstimator?: Fitted
+  readonly bestEstimator?: F
   readonly folds: readonly Fold[]
 }
 
@@ -367,12 +367,12 @@ export function evaluateCandidatesAlgorithm(
  * r.bestParams // => { c: 2 }
  * ```
  */
-export function evaluateCandidates(
-  estimator: Estimator,
+export function evaluateCandidates<F extends Fitted = Fitted>(
+  estimator: Estimator<Hyper, F>,
   candidates: readonly Candidate[],
   data: LearnData,
   options: SearchOptions = {},
-): SearchResult {
+): SearchResult<F> {
   const { algorithm, folds, scorerNames, refitBy, key } = evaluateRun(estimator, candidates, data, options)
   const { state: end } = runAlgorithm(algorithm, { ...runOptionsFor(options, 'search'), maxSteps: candidates.length })
   const state = end.rows
@@ -431,12 +431,12 @@ export function evaluateCandidates(
  * r.rankTestScore.neg_mean_squared_error // => [2, 1, 2, 4]
  * ```
  */
-export function gridSearchCV(
-  estimator: Estimator,
+export function gridSearchCV<F extends Fitted = Fitted>(
+  estimator: Estimator<Hyper, F>,
   grid: ParamGrid,
   data: LearnData,
   options: SearchOptions = {},
-): Explained<SearchResult> {
+): Explained<SearchResult<F>> {
   const result = evaluateCandidates(estimator, parameterGrid(grid), data, options)
   return { ...result, exposition: searchExposition(result, 'grid') }
 }
@@ -511,12 +511,12 @@ function searchExposition(result: SearchResult, method: string): Exposition[] {
  * r.bestParams // => { c: 1 }
  * ```
  */
-export function randomizedSearchCV(
-  estimator: Estimator,
+export function randomizedSearchCV<F extends Fitted = Fitted>(
+  estimator: Estimator<Hyper, F>,
   distributions: Space | Readonly<Record<string, readonly unknown[]>> | undefined,
   data: LearnData,
   options: SearchOptions & { readonly nIter?: number } = {},
-): Explained<SearchResult> {
+): Explained<SearchResult<F>> {
   const space = distributions ?? estimator.hyperSpace
   if (space === undefined) throw new OmaiError('value', `randomizedSearchCV: ${estimator.name} declares no hyperSpace`)
   const candidates = parameterSampler(space, options.nIter ?? 10, foldIn(keyFor(options, 'randomizedSearchCV'), 0))

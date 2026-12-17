@@ -5,16 +5,7 @@
  */
 
 import { meanOf, OmaiError, varianceOf } from '../base/index.ts'
-import {
-  type Estimator,
-  type LearnData,
-  makeScorer,
-  type ResponseMethod,
-  type Scorer,
-  type ScorerName,
-  scorerFor,
-  takeData,
-} from '../learn/index.ts'
+import { type Estimator, type LearnData, makeScorer, type ResponseMethod, type Scorer, type ScorerName, scorerFor, takeData, type Fitted, type Hyper } from '../learn/index.ts'
 import { checkCv, type Fold, type Splitter, splitIndices, splitInputOf } from '../learn/model-selection/index.ts'
 import type { Metric } from '../metrics/index.ts'
 import { foldIn, type Key, key as makeKey } from '../random/index.ts'
@@ -23,7 +14,9 @@ import { type ObjectiveOptions, objectiveBase, type StudyObjective, type TrialCo
 import type { StudyDirection } from './study.ts'
 
 /** An estimator to re-create with each configuration (`estimator.with(params)`), or a function making one. */
-export type EstimatorSource = Estimator | ((params: SpaceValue) => Estimator)
+export type EstimatorSource<F extends Fitted = Fitted> =
+  | Estimator<Hyper, F>
+  | ((params: SpaceValue) => Estimator<Hyper, F>)
 
 /**
  * The estimator for a configuration: `estimator.with(params)` (scikit-learn's `clone(est).set_params(**params)`), or
@@ -41,7 +34,10 @@ export type EstimatorSource = Estimator | ((params: SpaceValue) => Estimator)
  * estimatorFor(standardScaler(), { withMean: false }).hyper // => { withMean: false, withStd: true }
  * ```
  */
-export function estimatorFor(source: EstimatorSource, params: SpaceValue): Estimator {
+export function estimatorFor<F extends Fitted = Fitted>(
+  source: EstimatorSource<F>,
+  params: SpaceValue,
+): Estimator<Hyper, F> {
   if (typeof source === 'function') return source(params)
   if (typeof params !== 'object' || params === null || Array.isArray(params))
     throw new OmaiError('value', `${source.name}: a configuration of an estimator is a record of hyperparameters`)

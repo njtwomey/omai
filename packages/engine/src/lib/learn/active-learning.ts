@@ -34,7 +34,7 @@ import {
 } from '../trace/index.ts'
 import { innerFitOptions, keyFor, rbfGram, runOptionsFor } from './_shared.ts'
 import { kCenterGreedy } from './coresets.ts'
-import { type Estimator, type FitOptions, type Fitted, type LearnData, requireVerb } from './estimator.ts'
+import { type Estimator, type FitOptions, type Fitted, type LearnData, requireVerb, type Hyper } from './estimator.ts'
 import { type Scorer, type Scoring, scorersOf } from './scoring.ts'
 import {
   encodeLabels,
@@ -964,9 +964,9 @@ export interface ActiveLearningState {
 }
 
 /** The result of {@link activeLearning}. */
-export interface ActiveLearningResult {
+export interface ActiveLearningResult<F extends Fitted = Fitted> {
   /** The model fitted on all labelled data at the end. */
-  readonly fitted: Fitted
+  readonly fitted: F
   /** Pool indices in the order they were queried. */
   readonly queried: readonly number[]
   /** The labelled data at the end. */
@@ -1137,7 +1137,10 @@ export function activeLearningAlgorithm(
  * r.queried // => [1, 3]
  * ```
  */
-export function activeLearning(estimator: Estimator, options: ActiveLearningOptions): ActiveLearningResult {
+export function activeLearning<F extends Fitted = Fitted>(
+  estimator: Estimator<Hyper, F>,
+  options: ActiveLearningOptions,
+): ActiveLearningResult<F> {
   const algorithm = activeLearningAlgorithm(estimator, options)
   const pool = matrixView(options.pool, 'activeLearning')
   const batch = options.batchSize ?? 1

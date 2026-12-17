@@ -36,17 +36,7 @@ import {
   TARGET_PREDICT,
   type TargetPredictChannels,
 } from './channels.ts'
-import {
-  type Estimator,
-  type EstimatorKind,
-  type FitOptions,
-  type Fitted,
-  isEstimator,
-  type LearnData,
-  requireTargets,
-  requireVerb,
-  type Verbs,
-} from './estimator.ts'
+import { type Estimator, type EstimatorKind, type FitOptions, type Fitted, isEstimator, type LearnData, requireTargets, requireVerb, type Verbs, type FittedByName } from './estimator.ts'
 import { classNamesOf, featureNamesOf } from './explained.ts'
 import { isResampler, type Resampler } from './preprocessing/resampler.ts'
 import { fromView, hstackViews, type MatrixView, matrixView, takeColumns, targetVector } from './validation.ts'
@@ -177,7 +167,8 @@ export interface PipelineOptions {
 export type FittedStepParams = { readonly name: string; readonly estimator: string | null; readonly params: Json }
 
 /** A fitted pipeline: the last step's verbs, plus the fitted steps and their intermediate outputs. */
-export interface FittedPipeline extends Fitted<{ readonly steps: FittedStepParams[] }> {
+export interface FittedPipeline<N = Readonly<Record<string, Fitted>>>
+  extends Fitted<{ readonly steps: FittedStepParams[] }> {
   /**
    * What each step did on the training data (a `pipelineStages` record: shapes, samples, each stage's output rows
    * with their classes and column statistics, what it learned and, for a final estimator on one or two raw
@@ -185,8 +176,8 @@ export interface FittedPipeline extends Fitted<{ readonly steps: FittedStepParam
    * after `revive`.
    */
   readonly exposition: readonly Exposition[]
-  /** The fitted steps by name (resamplers and passthroughs are absent). */
-  readonly namedSteps: Readonly<Record<string, Fitted>>
+  /** The fitted steps by name, each with its model's channels (resamplers and passthroughs are absent). */
+  readonly namedSteps: N
   /** The output of every transforming step on new data (step inspection), by step name. */
   readonly intermediate: (x: TensorLike) => Readonly<Record<string, Tensor>>
 }
@@ -267,9 +258,9 @@ export interface PipelineAnswers {
  * A pipeline with typed observables: its fit reports the output of each step, a query what each step makes of the
  * rows. Nothing is recorded unless switched on.
  */
-export type PipelineEstimator = ObservableDirectEstimator<
+export type PipelineEstimator<N = Readonly<Record<string, Fitted>>> = ObservableDirectEstimator<
   PipelineHyper & Readonly<Record<string, unknown>>,
-  FittedPipeline & { readonly run: Run },
+  FittedPipeline<N> & { readonly run: Run },
   PipelineAnswers,
   PipelineFitChannels,
   PipelinePredictChannels
@@ -371,8 +362,12 @@ function answeringVerbs(
  * p.with({ 'scale.withMean': false }).hyper.steps[1][1].hyper.withMean // => false
  * ```
  */
-export function pipeline(steps: readonly NamedStep[], options: PipelineOptions = {}): PipelineEstimator {
-  return observableComposite(pipelineParts(steps, options))
+export function pipeline<const S extends readonly NamedStep[]>(
+  steps: S,
+  options: PipelineOptions = {},
+): PipelineEstimator<FittedByName<S>> {
+  // The fitted models are kept by name, each made by its own step, which `with` changes but never replaces.
+  return observableComposite(pipelineParts(steps, options)) as PipelineEstimator<FittedByName<S>>
 }
 
 /** A pipeline as a composite: how it is fitted, revived and queried. */
@@ -693,9 +688,10 @@ export interface FeatureUnionHyper {
 }
 
 /** A fitted union or column transformer. */
-export interface FittedComposite extends Fitted<{ readonly parts: FittedStepParams[]; readonly nFeatures: number }> {
+export interface FittedComposite<N = Readonly<Record<string, Fitted>>>
+  extends Fitted<{ readonly parts: FittedStepParams[]; readonly nFeatures: number }> {
   readonly transform: (x: TensorLike) => Tensor
-  readonly namedTransformers: Readonly<Record<string, Fitted>>
+  readonly namedTransformers: N
   readonly featureNamesOut: (input?: readonly string[]) => string[]
   readonly nFeaturesIn: number
 }
@@ -705,9 +701,9 @@ function scaled(m: MatrixView, w: number | undefined): MatrixView {
 }
 
 /** A union or a column transformer: nothing between its input and its answer, so its channel sets are empty. */
-export type CompositeTransformerEstimator<H> = ObservableDirectEstimator<
+export type CompositeTransformerEstimator<H, N = Readonly<Record<string, Fitted>>> = ObservableDirectEstimator<
   H & Readonly<Record<string, unknown>>,
-  FittedComposite & { readonly run: Run },
+  FittedComposite<N> & { readonly run: Run },
   { readonly transformed: Tensor },
   NoChannels,
   NoChannels
@@ -731,11 +727,15 @@ export type CompositeTransformerEstimator<H> = ObservableDirectEstimator<
  * u.featureNamesOut() // => ['z__x0', 'm__x0']
  * ```
  */
-export function featureUnion(
-  transformers: FeatureUnionHyper['transformers'],
+export function featureUnion<const S extends FeatureUnionHyper['transformers']>(
+  transformers: S,
   options: { readonly weights?: Readonly<Record<string, number>> } = {},
-): CompositeTransformerEstimator<FeatureUnionHyper> {
-  return observableComposite(featureUnionParts(transformers, options))
+): CompositeTransformerEstimator<FeatureUnionHyper, FittedByName<S>> {
+  const made: CompositeTransformerEstimator<FeatureUnionHyper> = observableComposite(
+    featureUnionParts(transformers, options),
+  )
+  // The fitted models are kept by name, each made by its own entry, which `with` changes but never replaces.
+  return made as CompositeTransformerEstimator<FeatureUnionHyper, FittedByName<S>>
 }
 
 /** A feature union as a composite: how it is fitted, revived and queried. */
@@ -861,11 +861,18 @@ export interface ColumnTransformerHyper {
  * f.featureNamesOut() // => ['num__x0', 'cat__x1_1', 'cat__x1_2', 'remainder__x2']
  * ```
  */
-export function columnTransformer(
-  transformers: readonly ColumnSpec[],
+export function columnTransformer<const S extends readonly ColumnSpec[]>(
+  transformers: S,
   options: Partial<Omit<ColumnTransformerHyper, 'transformers'>> = {},
-): CompositeTransformerEstimator<ColumnTransformerHyper> {
-  return observableComposite(columnTransformerParts(transformers, options))
+): CompositeTransformerEstimator<ColumnTransformerHyper, FittedByName<S> & { readonly remainder?: Fitted }> {
+  const made: CompositeTransformerEstimator<ColumnTransformerHyper> = observableComposite(
+    columnTransformerParts(transformers, options),
+  )
+  // The fitted models are kept by name, each made by its own entry, which `with` changes but never replaces.
+  return made as CompositeTransformerEstimator<
+    ColumnTransformerHyper,
+    FittedByName<S> & { readonly remainder?: Fitted }
+  >
 }
 
 /** A column transformer as a composite: how it is fitted, revived and queried. */

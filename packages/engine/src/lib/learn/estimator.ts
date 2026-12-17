@@ -121,6 +121,25 @@ export interface AnyChannelChoice {
 }
 
 /**
+ * What fitting an estimator gives, as its own type has it: for an estimator with channels, a fitted model whose tape
+ * reads with their names and types. A wrapper that hands back a model it fitted uses it.
+ */
+export type FittedOf<E extends Estimator> = ReturnType<E['fit']>
+
+/**
+ * The models a composite fitted, by name, each as its estimator fits it, from the list of `[name, estimator, ...]`
+ * entries it was given. An entry without an estimator (a passthrough, a resampler) has none. A list whose length is not
+ * known to the compiler gives a record of any fitted model.
+ */
+export type FittedByName<S extends readonly (readonly [string, unknown, ...unknown[]])[]> = number extends S['length']
+  ? Readonly<Record<string, Fitted>>
+  : {
+      readonly [E in S[number] as Extract<E[1], Estimator> extends never ? never : E[0]]: FittedOf<
+        Extract<E[1], Estimator>
+      >
+    }
+
+/**
  * The estimator contract (section 3.7): a name, the hyperparameters it was made with, an optional `hyperSpace` for
  * tuning, `fit` returning a new {@link Fitted} value (never mutating), `revive` rebuilding a fitted value from its
  * parameters, `with` returning a copy with some hyperparameters changed, and the observable surface: `channels`, what
@@ -239,11 +258,9 @@ export function requireTargets(data: LearnData, who: string): TensorLike {
  * cloneEstimator(standardScaler(), { withMean: false }).hyper.withMean // => false
  * ```
  */
-export function cloneEstimator<H extends Hyper, F extends Fitted>(
-  estimator: Estimator<H, F>,
-  changes: Readonly<Record<string, unknown>> = {},
-): Estimator<H, F> {
-  return estimator.with(changes)
+export function cloneEstimator<E extends Estimator>(estimator: E, changes: Readonly<Record<string, unknown>> = {}): E {
+  // `with` gives the same estimator with other hyperparameters, its channels with it.
+  return estimator.with(changes) as E
 }
 
 /**

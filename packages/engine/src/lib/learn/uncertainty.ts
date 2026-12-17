@@ -23,16 +23,7 @@ import {
 } from '../trace/index.ts'
 import { innerFitOptions, keyFor, runOptionsFor } from './_shared.ts'
 import { baldAcquisition, predictiveEntropy } from './active-learning.ts'
-import {
-  type Estimator,
-  type FitOptions,
-  type Fitted,
-  type LearnData,
-  requireVerb,
-  revive,
-  type SerialisedFitted,
-  serialiseFitted,
-} from './estimator.ts'
+import { type Estimator, type FitOptions, type Fitted, type LearnData, requireVerb, revive, type SerialisedFitted, serialiseFitted, type Hyper } from './estimator.ts'
 import { integerOption, matrixView, takeData, targetVector } from './validation.ts'
 
 /** Decomposition of predictive uncertainty across ensemble members or stochastic passes. */
@@ -367,8 +358,8 @@ export function deepEnsembleAlgorithm(
 const mean1 = (xs: readonly number[]): number => (xs.length === 0 ? 0 : xs.reduce((a, b) => a + b, 0) / xs.length)
 
 /** A fitted deep ensemble: the members and the mixture predictive. */
-export interface DeepEnsemble {
-  readonly members: readonly Fitted[]
+export interface DeepEnsemble<F extends Fitted = Fitted> {
+  readonly members: readonly F[]
   /** The uncertainty decomposition of the members' predictions at new inputs. */
   readonly predict: (x: TensorLike, options?: DeepEnsemblePredictOptions) => UncertaintySummary
 }
@@ -393,7 +384,11 @@ export interface DeepEnsemble {
  * toFlat(deepEnsemble(mean, { x: [[0], [1]], y: [1, 3] }, { members: 2 }).predict([[5]]).mean) // => [2]
  * ```
  */
-export function deepEnsemble(estimator: Estimator, data: LearnData, options: DeepEnsembleOptions = {}): DeepEnsemble {
+export function deepEnsemble<F extends Fitted = Fitted>(
+  estimator: Estimator<Hyper, F>,
+  data: LearnData,
+  options: DeepEnsembleOptions = {},
+): DeepEnsemble<F> {
   const alg = deepEnsembleAlgorithm(estimator, data, options)
   const { state } = runAlgorithm(alg, {
     ...runOptionsFor(options, 'deepEnsemble'),

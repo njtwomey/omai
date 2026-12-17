@@ -4,14 +4,21 @@
  */
 
 import { describe, expectTypeOf, it } from 'vitest'
+import type { Reservoir } from '../../nn/index.ts'
 import type { Tensor } from '../../tensor/index.ts'
 import { bareEstimator } from '../_estimator.ts'
-import { featureUnion } from '../compose.ts'
+import { type ActiveLearningOptions, activeLearning } from '../active-learning.ts'
+import { columnTransformer, featureUnion, pipeline } from '../compose.ts'
 import { dummyRegressor } from '../dummy.ts'
-import type { Estimator, Fitted } from '../estimator.ts'
+import { cloneEstimator, type Estimator, type Fitted } from '../estimator.ts'
 import { selectKBest, varianceThreshold } from '../feature-selection.ts'
+import { crossValidate } from '../model-selection/cross-validation.ts'
+import { gridSearchCV } from '../model-selection/search.ts'
+import { oneVsRest } from '../multiclass.ts'
 import { standardScaler } from '../preprocessing/index.ts'
 import { smote } from '../preprocessing/resampling.ts'
+import { echoStateNetwork } from '../reservoir.ts'
+import { deepEnsemble } from '../uncertainty.ts'
 import { defineEstimator, NOTHING_TO_OBSERVE } from './defined.ts'
 
 const spec = {
@@ -40,6 +47,57 @@ describe('an estimator without channels', () => {
     const hidden = { fit: { loss: { written: 'once' } }, predict: {} }
     // @ts-expect-error the declaration of `defineEstimator` is empty
     defineEstimator({ ...spec, channels: hidden }, {})
+  })
+})
+
+describe('a model given to a wrapper', () => {
+  const data = { x: [[0]], y: [1] }
+
+  it('must have channels', () => {
+    const bare = bareEstimator(spec, {})
+    // @ts-expect-error no channels and no withObservables
+    pipeline([['model', bare]])
+    // @ts-expect-error nor cross-validation
+    crossValidate(bare, data)
+    // @ts-expect-error nor a search
+    gridSearchCV(bare, {}, data)
+    // @ts-expect-error nor a meta-estimator
+    oneVsRest(bare)
+  })
+
+  it('keeps its channels, with their types, on every model the wrapper fitted', () => {
+    const esn = echoStateNetwork({ reservoir: {} as Reservoir }).withObservables({ fit: { 'solver/weights': true } })
+    const states: Tensor<'float64'>[] = []
+    states.push(pipeline([['esn', esn]]).fit(data).namedSteps.esn.observed['solver/weights'])
+    states.push(columnTransformer([['esn', esn, [0]]]).fit(data).namedTransformers.esn.observed['solver/weights'])
+    states.push(featureUnion([['esn', esn]]).fit(data).namedTransformers.esn.observed['solver/weights'])
+    for (const fitted of crossValidate(esn, data, { returnEstimator: true }).estimators ?? [])
+      states.push(fitted.observed['solver/weights'])
+    const searched = gridSearchCV(esn, {}, data).bestEstimator
+    if (searched !== undefined) states.push(searched.observed['solver/weights'])
+    for (const member of deepEnsemble(esn, data).members) states.push(member.observed['solver/weights'])
+    states.push(activeLearning(esn, {} as ActiveLearningOptions).fitted.observed['solver/weights'])
+    expectTypeOf(states).toEqualTypeOf<Tensor<'float64'>[]>()
+  })
+
+  it('keeps them on a copy', () => {
+    const esn = echoStateNetwork({ reservoir: {} as Reservoir })
+    cloneEstimator(esn, { ridge: 1 }).withObservables({ fit: { 'solver/states': true } })
+    // @ts-expect-error still not a channel of it
+    cloneEstimator(esn).withObservables({ fit: { 'solver/loss': true } })
+  })
+
+  it('takes only its own names, and only those switched on are read', () => {
+    const esn = echoStateNetwork({ reservoir: {} as Reservoir })
+    const fitted = pipeline([['esn', esn]]).fit(data).namedSteps.esn
+    // @ts-expect-error not switched on
+    fitted.observed['solver/weights']
+    const mixed = pipeline([
+      ['skip', 'passthrough'],
+      ['esn', esn],
+    ]).fit(data)
+    // @ts-expect-error a passthrough has no fitted model
+    mixed.namedSteps.skip
   })
 })
 
