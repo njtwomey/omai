@@ -20,7 +20,7 @@ import {
   observedOn,
   type WrittenChoices,
 } from './channels.ts'
-import { isPattern, resolve } from './contract.ts'
+import { type Concrete, isPattern, resolve } from './contract.ts'
 import type { TensorRole } from './events.ts'
 import { gated, scheduler } from './logging.ts'
 import { channelSelected, type TracePolicy, tracePolicy } from './policy.ts'
@@ -67,7 +67,8 @@ export type ObservationOf<V> = {
 /**
  * Nothing when a table's names are the names an algorithm declares, and otherwise a property no table has, so the call
  * does not compile and the error lists the names that are on one side only. An algorithm that declares no names (`string`)
- * fits no table.
+ * fits no table. A family of paths is one name ending in `*` in a table (`params.*`), which covers the paths under it
+ * that the algorithm declares as a template (`params.${string}`).
  *
  * @example
  * ```ts
@@ -76,9 +77,19 @@ export type ObservationOf<V> = {
  * type Differs = SameChannels<{ error: number }, 'loss'> // { namesOnOneSideOnly: 'error' | 'loss' }
  * ```
  */
-export type SameChannels<V, K extends string> = [Exclude<keyof V, K>, Exclude<K, keyof V>] extends [never, never]
+export type SameChannels<V, K extends string> = [
+  Exclude<Families<keyof V & string>, Families<K>>,
+  Exclude<Families<K>, Families<keyof V & string>>,
+] extends [never, never]
   ? unknown
-  : { readonly namesOnOneSideOnly: Exclude<keyof V, K> | Exclude<K, keyof V> }
+  : {
+      readonly namesOnOneSideOnly:
+        | Exclude<Families<keyof V & string>, Families<K>>
+        | Exclude<Families<K>, Families<keyof V & string>>
+    }
+
+/** Each name with its `*` read as any text. */
+type Families<N extends string> = N extends string ? Concrete<N> : never
 
 /** Every role a tensor can have: a chosen tensor is recorded whatever its role. */
 const ROLES: readonly TensorRole[] = ['param', 'grad', 'state', 'activation', 'output']
