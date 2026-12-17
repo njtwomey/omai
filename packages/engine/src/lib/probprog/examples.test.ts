@@ -22,9 +22,13 @@ import * as space from '../space/index.ts'
 import * as stats from '../stats/index.ts'
 import * as tensor from '../tensor/index.ts'
 import * as trace from '../trace/index.ts'
+import * as probprogEnginesModule from './engines/index.ts'
 import * as probprog from './index.ts'
+import * as probprogVariationalEnginesModule from './variational/engines/index.ts'
 
 const MODULES: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
+  'omai-engine/probprog/engines': probprogEnginesModule,
+  'omai-engine/probprog/variational/engines': probprogVariationalEnginesModule,
   'omai-engine/probprog': probprog,
   'omai-engine/probprog/model': probprog.model,
   'omai-engine/probprog/model/dists': probprog.model.dists,

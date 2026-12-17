@@ -12,9 +12,11 @@ import * as linalg from '../numerics/linalg/index.ts'
 import * as random from '../random/index.ts'
 import * as tensor from '../tensor/index.ts'
 import * as trace from '../trace/index.ts'
+import * as samplingHamiltonianModule from './hamiltonian/index.ts'
 import * as sampling from './index.ts'
 
 const MODULES: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
+  'omai-engine/sampling/hamiltonian': samplingHamiltonianModule,
   'omai-engine/sampling': sampling,
   'omai-engine/tensor': tensor,
   'omai-engine/random': random,
