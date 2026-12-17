@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { key, normal } from '../random/index.ts'
 import { arange, concat, div, matmul, mean, sub, take, tensor, toArray, toFlat, transpose } from '../tensor/index.ts'
-import { huberWeight, mEstimatorScatter, studentTWeight, tylerScatter } from './scatter.ts'
+import {
+  huberWeight,
+  mEstimatorScatter,
+  mEstimatorScatterEstimator,
+  studentTWeight,
+  tylerScatter,
+  tylerScatterEstimator,
+} from './scatter.ts'
 
 // 400 draws of N(0, A A^T) with A = [[2, 0], [1.2, 1]]: covariance [[4, 2.4], [2.4, 2.44]].
 const A = [
@@ -165,5 +172,32 @@ describe('mEstimatorScatter', () => {
     expect(huberWeight(2)(16)).toBe(0.25)
     expect(() => studentTWeight(0, 2)).toThrow(/nu/)
     expect(() => huberWeight(-1)).toThrow(/positive/)
+  })
+})
+
+describe('the scatter estimators', () => {
+  it('fit the scatter of the plain functions, and again when revived from their parameters', () => {
+    const tyler = tylerScatterEstimator({ normalise: 'trace' })
+    const plain = tylerScatter(clean, { normalise: 'trace' })
+    const fitted = tyler.fit({ x: clean })
+    expect(fitted.params.covariance.flat()).toEqual(toFlat(plain.scatter))
+    expect(fitted.params.iterations).toBe(plain.iterations)
+    const again = tyler.revive(JSON.parse(JSON.stringify(fitted.params)))
+    expect(toFlat(again.mahalanobis(clean))).toEqual(toFlat(fitted.mahalanobis(clean)))
+    const weight = studentTWeight(3, 2)
+    const m = mEstimatorScatterEstimator({ weight }).fit({ x: dirty })
+    expect(m.params.covariance.flat()).toEqual(toFlat(mEstimatorScatter(dirty, { weight }).scatter))
+  })
+
+  it('record the change and the scatter at every iteration, and what each feature adds to a distance', () => {
+    const on = mEstimatorScatterEstimator({ weight: huberWeight(2) }).withObservables({ fit: 'all', predict: 'all' })
+    const fitted = on.fit({ x: clean })
+    const change = fitted.observed['solver/change']
+    expect(toFlat(change.values)).toHaveLength(fitted.params.iterations)
+    expect(toFlat(change.values).at(-1)).toBeLessThan(1e-9)
+    expect(fitted.observed['solver/scatter'].values).toHaveLength(fitted.params.iterations)
+    const q = fitted.query([[1, 1]])
+    const parts = toFlat(q.observed['query/contributions'])
+    expect((parts[0] ?? 0) + (parts[1] ?? 0)).toBeCloseTo(toFlat(q.mahalanobis)[0] ?? 0, 10)
   })
 })

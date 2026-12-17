@@ -9,6 +9,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { chi2 } from '../dists/index.ts'
+import { type DirectValue, type ObservableDirectEstimator, observableEstimator } from '../learn/index.ts'
 import { dpotrf, dpotrs } from '../numerics/linalg/index.ts'
 import { quantile } from '../stats/index.ts'
 import {
@@ -31,13 +32,24 @@ import {
   sort,
   sub,
   sum,
+  type Tensor,
   type TensorLike,
   take,
+  toArray,
   toFlat,
   transpose,
   type Value,
 } from '../tensor/index.ts'
-import { channels, nullTracer, type RunHandle, startRun, type TraceTarget } from '../trace/index.ts'
+import { channels, nullTracer, type RunHandle, startRun, type TraceTarget, traceTarget } from '../trace/index.ts'
+import { covarianceChain } from './_chains.ts'
+import {
+  MAHALANOBIS_PREDICT,
+  type MahalanobisAnswers,
+  type MahalanobisPredictChannels,
+  SCATTER_FIT,
+  type ScatterFitChannels,
+} from './channels.ts'
+import { type CovarianceParams, type CovarianceVerbs, covarianceVerbs } from './shrinkage.ts'
 
 /** Where the scatter is taken about: a rule, or a point `[p]`. */
 export type ScatterLocation = 'spatial-median' | 'median' | 'mean' | TensorLike
@@ -123,7 +135,12 @@ interface Loop {
   readonly maxIter: number
   /** Where the iterations are recorded. */
   readonly trace: TraceTarget
+  /** Told the change and the scatter of every iteration. */
+  readonly onStep?: OnStep
 }
+
+/** What an estimator hears of each iteration. */
+type OnStep = (iteration: number, change: number, scatter: Value) => void
 
 /** The run that records the iterations, when a tracer or a parent run is given. */
 function scatterRun(o: Loop): RunHandle | undefined {
@@ -203,6 +220,7 @@ function iterate(x: Value, n: number, p: number, o: Loop, run: RunHandle | undef
     converged = change < o.tol
     run?.metric(iterations + 1, 'change', change)
     run?.tensor(iterations + 1, 'scatter', 'param', v, [p, p])
+    o.onStep?.(iterations + 1, change, v)
   }
   const distances = sum(mul(matmul(z, inverse.inverse), z), 1)
   return { scatter: v, location: mu, distances, iterations, converged, logDet: inverse.logDet }
@@ -231,7 +249,7 @@ export interface TylerOptions extends ScatterOptions {
  * @param options - `location`, `normalise`, `tol`, `maxIter`.
  * @returns The scatter, the location, the squared distances, the iterations and whether it converged.
  * @throws OmaiError with code `shape` unless `x` is a matrix and `value` for too few rows.
- * @index estimator Tyler's distribution-free M-estimator of scatter, robust to heavy tails.
+ * @index function Tyler's distribution-free M-estimator of scatter, robust to heavy tails.
  * @example
  * ```ts
  * import { tylerScatter } from 'omai-engine/covariance'
@@ -239,6 +257,11 @@ export interface TylerOptions extends ScatterOptions {
  * ```
  */
 export function tylerScatter(x: TensorLike, options: TylerOptions = {}): ScatterFit {
+  return tylerWith(x, options)
+}
+
+// The work of `tylerScatter`, with the listener of an estimator.
+function tylerWith(x: TensorLike, options: TylerOptions, onStep?: OnStep): ScatterFit {
   const { t, n, p } = dataMatrix('tylerScatter', x)
   const fit = fixedPoint(t, n, p, {
     who: 'tylerScatter',
@@ -248,6 +271,7 @@ export function tylerScatter(x: TensorLike, options: TylerOptions = {}): Scatter
     tol: options.tol ?? 1e-9,
     maxIter: options.maxIter ?? 500,
     trace: options,
+    ...(onStep === undefined ? {} : { onStep }),
   })
   const rule = options.normalise ?? 'chi2-median'
   // The factor that multiplies the trace-p scatter; the squared distances divide by it.
@@ -281,7 +305,7 @@ export interface MEstimatorOptions extends Omit<ScatterOptions, 'location'> {
  * @param options - `weight`, `location`, `tol`, `maxIter`.
  * @returns The scatter, the location, the squared distances, the iterations and whether it converged.
  * @throws OmaiError with code `shape` unless `x` is a matrix and `value` for too few rows.
- * @index estimator Maronna's M-estimator of scatter for any weight function of the distance.
+ * @index function Maronna's M-estimator of scatter for any weight function of the distance.
  * @example
  * ```ts
  * import { mEstimatorScatter } from 'omai-engine/covariance'
@@ -289,6 +313,11 @@ export interface MEstimatorOptions extends Omit<ScatterOptions, 'location'> {
  * ```
  */
 export function mEstimatorScatter(x: TensorLike, options: MEstimatorOptions): ScatterFit {
+  return mEstimatorWith(x, options)
+}
+
+// The work of `mEstimatorScatter`, with the listener of an estimator.
+function mEstimatorWith(x: TensorLike, options: MEstimatorOptions, onStep?: OnStep): ScatterFit {
   const { t, n, p } = dataMatrix('mEstimatorScatter', x)
   const { logDet: _unused, ...fit } = fixedPoint(t, n, p, {
     who: 'mEstimatorScatter',
@@ -298,6 +327,7 @@ export function mEstimatorScatter(x: TensorLike, options: MEstimatorOptions): Sc
     tol: options.tol ?? 1e-9,
     maxIter: options.maxIter ?? 500,
     trace: options,
+    ...(onStep === undefined ? {} : { onStep }),
   })
   return fit
 }
@@ -337,4 +367,112 @@ export function studentTWeight(nu: number, p: number): (squaredDistance: number)
 export function huberWeight(c: number): (squaredDistance: number) => number {
   if (!(c > 0)) throw new OmaiError('value', 'huberWeight: c must be positive')
   return (d2) => (d2 <= c * c ? 1 : (c * c) / d2)
+}
+
+/** The learnt parameters of a robust scatter estimator: the scatter in the place of the covariance. */
+export type ScatterParams = CovarianceParams & {
+  readonly iterations: number
+  readonly converged: boolean
+}
+
+/** A robust scatter estimator with observables. */
+export type ScatterEstimator<H extends object> = ObservableDirectEstimator<
+  H,
+  DirectValue<ScatterParams, CovarianceVerbs>,
+  MahalanobisAnswers,
+  ScatterFitChannels,
+  MahalanobisPredictChannels
+>
+
+// What a fit keeps of a scatter fit: the location, the scatter and its inverse.
+function scatterParams(who: string, fit: ScatterFit): ScatterParams {
+  const p = fit.scatter.shape[0] ?? 0
+  return {
+    location: toArray(fit.location as Tensor) as number[],
+    covariance: toArray(fit.scatter as Tensor) as number[][],
+    precision: toArray(invert(who, fit.scatter, p).inverse as Tensor) as number[][],
+    shrinkage: 0,
+    iterations: fit.iterations,
+    converged: fit.converged,
+  }
+}
+
+// The estimator of a fixed point, given its fit.
+function scatterEstimator<H extends object>(
+  name: string,
+  hyper: H,
+  solve: (x: TensorLike, h: H, trace: TraceTarget, onStep: OnStep) => ScatterFit,
+): ScatterEstimator<H> {
+  return observableEstimator<
+    H,
+    ScatterParams,
+    CovarianceVerbs,
+    MahalanobisAnswers,
+    ScatterFitChannels,
+    MahalanobisPredictChannels
+  >(
+    {
+      name,
+      kind: 'density',
+      defaults: hyper,
+      channels: { fit: SCATTER_FIT, predict: MAHALANOBIS_PREDICT },
+      fit: (data, h, options, report) =>
+        scatterParams(
+          name,
+          solve(data.x, h, traceTarget(options), (iteration, change, scatter) => {
+            const at = report.at(iteration)
+            at('solver/change', () => change)
+            at('solver/scatter', () => scatter as Tensor<'float64'>)
+          }),
+        ),
+      chain: (p) => covarianceChain(p),
+      verbs: (p) => covarianceVerbs(p),
+    },
+    hyper,
+  )
+}
+
+/**
+ * Tyler's M-estimator of scatter as an estimator: {@link tylerScatter} on the rows of a fit, whose verbs give the squared
+ * Mahalanobis distances under the fitted scatter. It records the change and the scatter at every iteration, and for a
+ * query what each feature adds to the distance.
+ *
+ * @param hyper - `location`, `normalise`, `tol` and `maxIter`, as for {@link tylerScatter}.
+ * @returns The estimator.
+ * @concept covariance-estimation
+ * @index estimator Tyler's distribution-free robust scatter, with Mahalanobis distances.
+ * @example
+ * ```ts
+ * import { tylerScatterEstimator } from 'omai-engine/covariance'
+ * const x = [[1, 0], [-1, 0], [0, 2], [0, -2], [1, 1], [-1, -1]]
+ * tylerScatterEstimator({ location: [0, 0], normalise: 'trace' }).fit({ x }).params.converged // => true
+ * ```
+ */
+export function tylerScatterEstimator(
+  hyper: Omit<TylerOptions, keyof TraceTarget> = {},
+): ScatterEstimator<Omit<TylerOptions, keyof TraceTarget>> {
+  return scatterEstimator('tyler-scatter', hyper, (x, h, trace, onStep) => tylerWith(x, { ...h, ...trace }, onStep))
+}
+
+/**
+ * Maronna's M-estimator of scatter as an estimator: {@link mEstimatorScatter} on the rows of a fit with the weight
+ * function given, recording the change and the scatter at every iteration.
+ *
+ * @param hyper - `weight`, `location`, `tol` and `maxIter`, as for {@link mEstimatorScatter}.
+ * @returns The estimator.
+ * @concept covariance-estimation
+ * @index estimator Maronna's robust scatter for any weight function, with Mahalanobis distances.
+ * @example
+ * ```ts
+ * import { huberWeight, mEstimatorScatterEstimator } from 'omai-engine/covariance'
+ * const x = [[1, 0], [-1, 0], [0, 2], [0, -2], [1, 1], [-1, -1]]
+ * mEstimatorScatterEstimator({ weight: huberWeight(2), location: [0, 0] }).fit({ x }).params.location // => [0, 0]
+ * ```
+ */
+export function mEstimatorScatterEstimator(
+  hyper: Omit<MEstimatorOptions, keyof TraceTarget>,
+): ScatterEstimator<Omit<MEstimatorOptions, keyof TraceTarget>> {
+  return scatterEstimator('m-estimator-scatter', hyper, (x, h, trace, onStep) =>
+    mEstimatorWith(x, { ...h, ...trace }, onStep),
+  )
 }
