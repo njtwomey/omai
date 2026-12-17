@@ -49,7 +49,7 @@ describe('fewShotNetwork', () => {
   it.each(['prototypical', 'matching'])('places rows of unseen classes from five examples each: %s', (kind) => {
     const fitted = fewShotNetwork({ method: { kind }, steps: 120 }).fit(train, { key: key(1) })
     const result = fitted.evaluate(test, { queries: 5, episodes: 100 })
-    expect([result.ways, result.shots, result.accuracies.length]).toEqual([5, 5, 100])
+    expect([result.ways, result.shots, result.accuracies.shape[0]]).toEqual([5, 5, 100])
     // The raw rows reach about 0.65 and the four informative columns alone about 0.96.
     expect(result.accuracy).toBeGreaterThan(0.75)
     expect(result.standardError).toBeLessThan(0.02)

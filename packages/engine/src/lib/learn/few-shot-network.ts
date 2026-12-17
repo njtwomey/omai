@@ -50,12 +50,12 @@ import {
   searchsorted,
   sliceAxis,
   square,
+  stack,
   sub,
   sum,
   type Tensor,
   type TensorLike,
   take,
-  toFlat,
   transpose,
   unique,
   type Value,
@@ -271,8 +271,8 @@ export interface Evaluation {
   readonly accuracy: number
   /** The standard error of that mean. */
   readonly standardError: number
-  /** The accuracy of each episode. */
-  readonly accuracies: readonly number[]
+  /** The accuracy of each episode `[episodes]`. */
+  readonly accuracies: Tensor
   readonly ways: number
   readonly shots: number
 }
@@ -355,8 +355,8 @@ function checkRows(labels: Tensor, count: number, shots: number, queries: number
 }
 
 /** The share of queries whose most probable class is theirs. */
-const hits = (logProbabilities: Value, truth: Tensor): number =>
-  item(mean(cast(equal(argmax(logProbabilities as Tensor, 1), truth), 'float64')) as Tensor)
+const hits = (logProbabilities: Value, truth: Tensor): Tensor =>
+  mean(cast(equal(argmax(logProbabilities as Tensor, 1), truth), 'float64')) as Tensor
 
 /**
  * An embedding trained by episodes to tell apart classes from a few examples of each. `fit` takes labelled rows of the
@@ -451,7 +451,7 @@ export function fewShotNetwork(hyper: Partial<FewShotNetworkHyper> = {}): FewSho
               const now = read(s.params)
               if (ctx.wants('fewshot/loss')) ctx.log('fewshot/loss', item(value as Tensor))
               if (ctx.wants('fewshot/accuracy'))
-                ctx.log('fewshot/accuracy', hits(now.logProbabilities, episode.queryLabels))
+                ctx.log('fewshot/accuracy', item(hits(now.logProbabilities, episode.queryLabels)))
               if (ctx.wants('fewshot/spread')) {
                 const all = now.queries as Tensor
                 const centred = square(sub(all, mean(all, 0, true)))
@@ -515,19 +515,18 @@ export function fewShotNetwork(hyper: Partial<FewShotNetworkHyper> = {}): FewSho
           const root = options.key ?? makeKey(0)
           // The codes of all rows once; an episode then only picks rows of them.
           const codes = transform(given.x)
-          const at = arange(episodes)
           checkRows(given.labels, given.count, shots, queries)
-          const accuracies = Array.from({ length: at.shape[0] ?? 0 }, (_, i) => {
+          const each = Array.from({ length: episodes }, (_, i) => {
             const e = episodeRows(given.labels, ways, shots, queries, foldIn(root, i))
             const support = take(codes, e.support, 0) as Tensor
             const asked = take(codes, e.query, 0) as Tensor
             return hits(method.read(support, e.supportLabels, ways, asked).logProbabilities, e.queryLabels)
           })
-          const all = asTensor(accuracies) as Tensor
-          const accuracy = item(mean(all) as Tensor)
-          const squares = item(sum(square(sub(all, accuracy))) as Tensor)
+          const accuracies = stack(each, 0) as Tensor
+          const accuracy = item(mean(accuracies) as Tensor)
+          const squares = item(sum(square(sub(accuracies, accuracy))) as Tensor)
           const standardError = Math.sqrt(squares / Math.max(1, episodes - 1) / episodes)
-          return { accuracy, standardError, accuracies: toFlat(all), ways, shots }
+          return { accuracy, standardError, accuracies, ways, shots }
         }
         return {
           nFeaturesIn: p.widths[0] as number,

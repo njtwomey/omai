@@ -314,8 +314,7 @@ export function classBalancedBatch(labels: TensorLike, options: BalancedBatchOpt
   if (!(wanted >= 1 && options.perClass >= 1))
     throw new OmaiError('value', 'classBalancedBatch: needs rows, at least one class and one row of each')
   const order = sliceAxis(permutation(foldIn(options.key, 0), count), 0, 0, wanted)
-  const parts = arange(wanted)
-  const chosen = Array.from({ length: parts.shape[0] ?? 0 }, (_, i) => {
+  const chosen = Array.from({ length: wanted }, (_, i) => {
     const which = take(present, take(order, i, 0) as Tensor, 0) as Tensor
     const [rows] = nonzero(equal(y, which)) as [Tensor]
     const size = rows.shape[0] ?? 0
