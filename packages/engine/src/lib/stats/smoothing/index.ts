@@ -7,4 +7,5 @@
 export * from './bases.ts'
 export * from './basis-derivatives.ts'
 export * from './penalties.ts'
+export * from './series-bases.ts'
 export * from './smoothers.ts'

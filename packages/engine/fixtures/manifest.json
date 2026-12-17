@@ -1071,6 +1071,15 @@
       "cases": 2
     },
     {
+      "fixture": "gam/wavelet_basis.json",
+      "source": "oracle/cases/gam/wavelet_basis.py",
+      "reference": {
+        "numpy": "2.5.4",
+        "pywt": "1.8.0"
+      },
+      "cases": 4
+    },
+    {
       "fixture": "games/cooperative.json",
       "source": "oracle/cases/games/cooperative.py",
       "reference": {
@@ -4889,6 +4898,14 @@
         "scipy": "1.18.1"
       },
       "cases": 7
+    },
+    {
+      "fixture": "stats/smoothing/series_bases.json",
+      "source": "oracle/cases/stats/smoothing/series_bases.py",
+      "reference": {
+        "numpy": "2.5.4"
+      },
+      "cases": 2
     },
     {
       "fixture": "stats/smoothing/smoothers.json",

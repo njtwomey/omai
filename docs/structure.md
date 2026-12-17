@@ -2065,6 +2065,9 @@ of the rank tests); `_bandwidth.ts` (the fused cross-validation criteria of a Ga
   `ps` through `smoothing/basis-derivatives.ts` (`bsplineDerivativeDesign`, the exact piecewise polynomials of the
   identity-coefficient B-spline), `cr` and `cc` from the cubic-spline formulas, `tp`, `ts`, `duchon` and `gp` from the
   kernels' derivatives in the distance; `ns`, `re`, `fs`, `te` and `ti` have none.
+- `smoothing/series-bases.ts`: `fourierBasis` (a constant and a sine and cosine per harmonic of the period, penalised by
+  the fourth power of the frequency, derivatives exact). The wavelet basis is `gam/wavelet-basis.ts` (`waveletBasis`:
+  inverse transforms of unit coefficients, coarse to fine), in `gam` because `stats` may not import `signal`.
 - `smoothing/penalties.ts`: `differencePenalty`, `derivativePenalty`, `nullSpace`, `shrinkagePenalty`,
   `shapeConstraint` (increasing, decreasing, convex, concave reparameterisations), `sumToZeroConstraint`,
   `constraintNullSpace`.
