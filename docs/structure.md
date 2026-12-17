@@ -5993,6 +5993,9 @@ the distance-based ones take a `metric` from `distances` (or `'precomputed'`, th
   resample per step; `coAssociation`, `consensusClustering`, `consensusSweep` with the ambiguity and the area).
 - `optics-xi.ts`: the xi extraction of OPTICS (`opticsXiAlgorithm`, one steep area of the reachability plot per step;
   `opticsXi`). oracle: `cluster/optics_xi` against scikit-learn's `cluster_optics_xi`.
+- `deep.ts`: deep embedded clustering (`deepEmbeddedClusteringAlgorithm`: reconstruction pretraining, then the KL of
+  Student-t assignments to their sharpened target, with the decoder kept as in IDEC when `gamma` is above 0;
+  `studentTAssignments`, `decTarget`, `deepEmbeddedClustering`).
 - `subspace.ts`: sparse subspace clustering (`sparseSubspaceAlgorithm`, one ADMM iteration of the joint sparse coding
   per step, with the affine constraint; `sparseSubspaceClustering`, spectral clustering of the coefficient graph).
   oracle: `cluster/subspace` against scikit-learn's `Lasso` and scipy's SLSQP.

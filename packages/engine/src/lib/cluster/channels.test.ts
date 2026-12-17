@@ -35,6 +35,9 @@ const ROWS: readonly ChannelRow[] = [
   row('consensusClustering', () => cluster.consensusClustering.with({ nClusters: 3, runs: 10 })),
   row('copKMeans', () => cluster.copKMeans.with({ nClusters: 3 })),
   row('dbscan', () => cluster.dbscan.with({ eps: 1.5, minSamples: 3 })),
+  row('deepEmbeddedClustering', () =>
+    cluster.deepEmbeddedClustering.with({ nClusters: 3, encoder: [8, 2], pretrain: 20, steps: 10 }),
+  ),
   row('elkanKMeans', () => cluster.elkanKMeans.with({ nClusters: 3 })),
   row('fuzzyCMeans', () => cluster.fuzzyCMeans.with({ nClusters: 3 })),
   row('hdbscanClustering', () => cluster.hdbscanClustering({ minClusterSize: 4 })),

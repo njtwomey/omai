@@ -43,6 +43,11 @@ const positive = toRows(toFlat(add(mod(arange(12), 5), 1)), 4, 3)
 
 describeAlgorithmChannels([
   algorithmRow(
+    () => C.deepEmbeddedClusteringAlgorithm(blobs, { nClusters: 3, encoder: [8, 2], pretrain: 5, steps: 5 }),
+    C.deepClusteringChannels,
+    11,
+  ),
+  algorithmRow(
     () => C.spectralCoclusteringAlgorithm(exBlocks(), 2, { nInit: 2 }, key(0)),
     spectralCoclusteringChannels,
     60,

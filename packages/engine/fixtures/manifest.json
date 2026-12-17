@@ -73,6 +73,15 @@
       "cases": 6
     },
     {
+      "fixture": "cluster/deep_clustering.json",
+      "source": "oracle/cases/cluster/deep_clustering.py",
+      "reference": {
+        "scipy": "1.18.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 5
+    },
+    {
       "fixture": "cluster/mean_shift.json",
       "source": "oracle/cases/cluster/mean_shift.py",
       "reference": {

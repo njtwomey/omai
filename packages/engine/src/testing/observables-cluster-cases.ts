@@ -90,6 +90,16 @@ export const cases: readonly ObservableCase[] = [
       failure: failureFixture(() => C.kPrototypesAlgorithm(hugeBlobs, { nClusters: 3, gamma: 1, init: [0, 3, 6] })),
     },
   ),
+  solverCase(
+    'deepEmbeddedClusteringAlgorithm',
+    () => C.deepEmbeddedClusteringAlgorithm(blobs, { nClusters: 3, encoder: [8, 2], pretrain: 4, steps: 6 }),
+    {
+      steps: 12,
+      failure: failureFixture(() =>
+        C.deepEmbeddedClusteringAlgorithm(hugeBlobs, { nClusters: 3, encoder: [8, 2], pretrain: 4, steps: 6 }),
+      ),
+    },
+  ),
   solverCase('consensusAlgorithm', () => C.consensusAlgorithm(blobs, { nClusters: 3, runs: 6 }), {
     steps: 8,
     skip: {
@@ -179,6 +189,17 @@ export const cases: readonly ObservableCase[] = [
     steps: 30,
     failure: failureFixture(() => C.sparseSubspaceAlgorithm(hugeBlobs, { lambda: 1e10, normalise: false })),
   }),
+  estimatorCase(
+    'deepEmbeddedClustering',
+    () => C.deepEmbeddedClustering.with({ nClusters: 3, encoder: [8, 2], pretrain: 4, steps: 6 }),
+    points,
+    {
+      steps: 12,
+      failure: failureFixture(() =>
+        C.deepEmbeddedClusteringAlgorithm(hugeBlobs, { nClusters: 3, encoder: [8, 2], pretrain: 4, steps: 6 }),
+      ),
+    },
+  ),
   estimatorCase('kMedoids', () => C.kMedoids.with({ nClusters: 3 }), points, {
     steps: 20,
     failure: failureFixture(() => C.pamAlgorithm(hugeBlobs, { nClusters: 3 })),
