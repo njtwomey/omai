@@ -541,7 +541,8 @@ export function rtsSmootherAlgorithm(
       const t = s.t - 1
       const P = rowAt(filtered.covariances, t)
       const x = rowAt(filtered.means, t)
-      const predicted = { x: mv(m.F, x), P: add(matmul(m.F, matmul(P, transpose(m.F))), m.Q) }
+      // The filter's own prediction of t + 1, which holds the control term B u that F x alone would leave out.
+      const predicted = { x: rowAt(filtered.predictedMeans, t + 1), P: rowAt(filtered.predictedCovariances, t + 1) }
       const back = rtsStep({ x, P }, predicted, { x: s.x, P: s.P }, m.F)
       return {
         t,
@@ -570,9 +571,10 @@ export function rtsSmootherAlgorithm(
 /**
  * The Rauch-Tung-Striebel smoother (filterpy's `rts_smoother`): backwards from the last filtered estimate,
  * J = P_t F^T (P_{t+1|t})^-1, x_t|T = x_t + J (x_{t+1|T} - x_{t+1|t}), P_t|T = P_t + J (P_{t+1|T} - P_{t+1|t}) J^T.
- * The run of {@link rtsSmootherAlgorithm}; give a tracer (and a policy that keeps tensors) to record the pass.
+ * The prediction of t + 1 is the one the filter made, so control inputs given to the filter are kept. The run of
+ * {@link rtsSmootherAlgorithm}; give a tracer (and a policy that keeps tensors) to record the pass.
  *
- * @param model - The model (F and Q are needed).
+ * @param model - The model (F is needed).
  * @param filtered - The output of {@link kalmanFilter}.
  * @param options - Tracing.
  * @returns Smoothed moments and gains.

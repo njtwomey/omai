@@ -599,9 +599,10 @@
       "fixture": "dynamics/filtering/kalman.json",
       "source": "oracle/cases/dynamics/filtering/kalman.py",
       "reference": {
-        "filterpy": "1.4.5"
+        "filterpy": "1.4.5",
+        "statsmodels": "0.15.0"
       },
-      "cases": 10
+      "cases": 14
     },
     {
       "fixture": "dynamics/filtering/nonlinear.json",

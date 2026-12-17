@@ -219,6 +219,14 @@ describe('what the filter and the smoother put on the tape', () => {
     expect(rec.events.at(-1)).toMatchObject({ type: 'end', status: 'completed', reason: 'all 4 estimates smoothed' })
   })
 
+  it('the smoother keeps the control inputs the filter predicted with', () => {
+    const walk = { F: [[1]], H: [[1]], Q: [[1]], R: [[1]], x0: [0], P0: [[1]], B: [[1]] }
+    // The state is pushed by 10 at the second step and is seen to have moved by 10: nothing is left to revise.
+    const f = kalmanFilter(walk, [[0], [10]], { inputs: [[0], [10]] })
+    expect(toFlat(f.means)).toEqual([0, 10])
+    expect(toFlat(rtsSmoother(walk, f).means)).toEqual([0, 10])
+  })
+
   it('the smoother of one observation is that filtered estimate', () => {
     const f = kalmanFilter(model, [[1, 0.5]])
     const s = rtsSmoother(model, f)

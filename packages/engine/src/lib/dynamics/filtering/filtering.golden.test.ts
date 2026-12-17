@@ -44,6 +44,17 @@ const KALMAN: Readonly<Record<string, GoldenFn>> = {
   loglik: ([z]) => kalmanFilter(cv, z as Tensor).logLikelihood,
 }
 
+// The constant-velocity model pushed by a known acceleration.
+const driven = { ...cv, B: [[dt ** 2 / 2], [dt]] }
+const filtered = (z: Tensor, u: Tensor) => kalmanFilter(driven, z, { inputs: u })
+
+const CONTROLLED: Readonly<Record<string, GoldenFn>> = {
+  controlled_means: ([z, u]) => filtered(z as Tensor, u as Tensor).means,
+  controlled_predicted: ([z, u]) => filtered(z as Tensor, u as Tensor).predictedMeans,
+  controlled_smoothed: ([z, u]) => rtsSmoother(driven, filtered(z as Tensor, u as Tensor)).means,
+  controlled_smoothed_cov: ([z, u]) => rtsSmoother(driven, filtered(z as Tensor, u as Tensor)).covariances,
+}
+
 const at = (x: Value, i: number): Value => sum(sliceAxis(x, 0, i, i + 1))
 const DT = 0.1
 const pendulum = {
@@ -81,8 +92,8 @@ const CHANGEPOINT: Readonly<Record<string, GoldenFn>> = {
     ),
 }
 
-describe('dynamics/filtering against filterpy and ruptures', () => {
-  describe('kalman', () => runFixture('dynamics/filtering/kalman', KALMAN, it))
+describe('dynamics/filtering against filterpy, statsmodels and ruptures', () => {
+  describe('kalman', () => runFixture('dynamics/filtering/kalman', { ...KALMAN, ...CONTROLLED }, it))
   describe('nonlinear', () => runFixture('dynamics/filtering/nonlinear', NONLINEAR, it))
   describe('changepoint', () => runFixture('dynamics/filtering/changepoint', CHANGEPOINT, it))
 })

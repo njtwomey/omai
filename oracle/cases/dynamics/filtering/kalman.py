@@ -3,13 +3,17 @@
 A constant-velocity model observed in position with a random series; filterpy updates in Joseph form, as omai.
 """
 
+from typing import cast
+
 import filterpy
 import numpy as np
+import statsmodels
 from filterpy.kalman import KalmanFilter
 from omai_oracle.fixture import Case, case
 from omai_oracle.helpers import FloatArray, rng
+from statsmodels.tsa.statespace.kalman_smoother import KalmanSmoother, SmootherResults
 
-REFERENCE: dict[str, str] = {"filterpy": filterpy.__version__}
+REFERENCE: dict[str, str] = {"filterpy": filterpy.__version__, "statsmodels": statsmodels.__version__}
 
 
 def model() -> tuple[FloatArray, FloatArray, FloatArray, FloatArray, FloatArray, FloatArray]:
@@ -21,6 +25,36 @@ def model() -> tuple[FloatArray, FloatArray, FloatArray, FloatArray, FloatArray,
     x0 = np.array([0.0, 1.0])
     P0 = np.diag([1.0, 2.0])
     return F, H, Q, R, x0, P0
+
+
+def controlled_cases() -> list[Case]:
+    """The same model driven by a known acceleration, x_t = F x_{t-1} + B u_t + w_t, against statsmodels.
+
+    filterpy's rts_smoother has no control term, so the reference is statsmodels, with B u as the state intercept that
+    moves one state to the next and the first prediction F x0 + B u_0 as its initial state.
+    """
+    g = rng(26_4)
+    F, H, Q, R, x0, P0 = model()
+    B = np.array([[0.125], [0.5]])
+    u = g.normal(size=(12, 1)) * 3.0
+    zs = np.cumsum(g.normal(size=12)) * 0.5 + np.arange(12) * 0.5
+    ks = KalmanSmoother(k_endog=1, k_states=2, k_posdef=2, tolerance=0.0)
+    ks.bind(zs.reshape(1, -1).copy(order="F"))
+    ks["design"], ks["obs_cov"], ks["transition"], ks["selection"], ks["state_cov"] = H, R, F, np.eye(2), Q
+    intercept = np.zeros((2, 12), order="F")
+    intercept[:, :-1] = B @ u[1:].T
+    ks["state_intercept"] = intercept
+    ks.initialize_known(F @ x0 + B @ u[0], F @ P0 @ F.T + Q)
+    res = cast(SmootherResults, ks.smooth())
+    inputs = [zs.reshape(-1, 1), u]
+    moments: list[tuple[str, str, FloatArray]] = [
+        ("filtered_means", "controlled_means", np.asarray(res.filtered_state).T),
+        ("predicted", "controlled_predicted", np.asarray(res.predicted_state)[:, :-1].T),
+        # statsmodels sets smoothed_state on the instance, where the checker cannot see it.
+        ("smoothed_means", "controlled_smoothed", np.asarray(res.smoothed_state).T),  # pyright: ignore[reportAttributeAccessIssue]
+        ("smoothed_covariances", "controlled_smoothed_cov", np.asarray(res.smoothed_state_cov).transpose(2, 0, 1)),
+    ]
+    return [case(f"controlled/{name}", fn, inputs, out, rtol=1e-10, atol=1e-12) for name, fn, out in moments]
 
 
 def cases() -> list[Case]:
@@ -93,4 +127,4 @@ def cases() -> list[Case]:
         case("loglik", "loglik", inputs, np.array(ll), rtol=1e-10, atol=1e-12),
     ]
     _ = pcovs
-    return out
+    return out + controlled_cases()
