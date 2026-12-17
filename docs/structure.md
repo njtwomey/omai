@@ -5415,9 +5415,13 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
   `onTrainStart`, `onEpochStart`, `onBatchStart`, `onAfterBackward` (with gradients), `onBeforeOptimizerStep` (with
   gradients and updates), `onBatchEnd`, `onEpochEnd`, `onValidationEnd` (with validation metrics) and `onTrainEnd`; each
   hook gets `log(name, value)` and `logTensor` (into the run's trace, like `self.log`), `stop(reason)` and
-  `setLearningRateScale`; `onBatchEnd` gets the tapped activations. Built-ins: `gradNormLogger` (global and per
+  `setLearningRateScale`; `onBatchEnd` gets the tapped activations; every hook also has the rows of the run (`data`)
+  and its data loss at any parameters (`lossAt`). Built-ins: `gradNormLogger` (global and per
   parameter), `paramNormLogger`, `valueLogger` (gradient and parameter tensors), `learningRateMonitor`,
   `earlyStopping`, `bestCheckpoint`, `reduceLROnPlateau` (PyTorch's rule), `activationLogger` (activation taps).
+- `training/probes.ts`: what is worked out only when asked for: `rowLosses` and `gradientNoise` (per-row gradients
+  against their mean) over any loss on rows, and the callbacks `rowLossLogger`, `gradientNoiseLogger` and
+  `sharpnessLogger` (the largest Hessian eigenvalue, `optim`'s `sharpness`) over the run's own loss.
 - `training/alternating.ts`: several modules trained against one another: `alternatingAlgorithm` (players of a module,
   an optimiser and a loss that sees every player's parameters, stepped through a schedule with `times` per player; one
   round per step; per-player loss and gradient norm on the tape; buffers carried; frozen players skipped),

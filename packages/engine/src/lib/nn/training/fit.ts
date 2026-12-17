@@ -635,12 +635,17 @@ export function fitAlgorithm<M = unknown, C = unknown>(
     }
     return cached.batches[index] as TabularData
   }
-  const dataLoss = (params: Params, buffers: Params, rows: TabularData, step: number): number => {
-    if (options.objective !== undefined)
-      return item(objectiveOf(options.objective, rows, false, foldIn(base, 5), buffers, step)(params))
-    const prediction = model.apply(params, rows.x, { train: false, buffers })
-    return item((options.loss as (p: Value, t: Value) => Value)(prediction, rows.y))
-  }
+  // The run's data loss at any parameters, the model in evaluation mode: what validation records and callbacks ask for.
+  const lossOf =
+    (buffers: Params, step: number) =>
+    (params: Params, rows: TabularData): Value => {
+      if (options.objective !== undefined)
+        return objectiveOf(options.objective, rows, false, foldIn(base, 5), buffers, step)(params)
+      const prediction = model.apply(params, rows.x, { train: false, buffers })
+      return (options.loss as (p: Value, t: Value) => Value)(prediction, rows.y)
+    }
+  const dataLoss = (params: Params, buffers: Params, rows: TabularData, step: number): number =>
+    item(lossOf(buffers, step)(params, rows))
   const validate = (params: Params, buffers: Params, step: number): Record<string, number> => {
     const v = options.validation
     if (v === undefined) return {}
@@ -769,11 +774,13 @@ export function fitAlgorithm<M = unknown, C = unknown>(
       }
       // `at` is the step the tape labels the hook's records with: for the hooks of a step under way, the one after it,
       // as the loop labels its own series of that step.
-      const hook = (params: Params, step: number, at: number): TrainingHookContext => ({
+      const hook = (params: Params, step: number, at: number, buffers: Params): TrainingHookContext => ({
         step,
         epoch,
         batch: batchIndex,
         params,
+        data,
+        lossAt: lossOf(buffers, step),
         lrScale,
         run: ctx.run,
         log: (name, value) => {
@@ -793,10 +800,12 @@ export function fitAlgorithm<M = unknown, C = unknown>(
         params: Params,
         step = s.step,
         at = step,
+        buffers = s.buffers,
       ): void => {
         for (const c of callbacks) {
           const f = c[name]
-          if (typeof f === 'function') (f as (x: unknown) => void).call(c, { ...hook(params, step, at), ...extra })
+          if (typeof f === 'function')
+            (f as (x: unknown) => void).call(c, { ...hook(params, step, at, buffers), ...extra })
         }
       }
       if (s.step === 0) call('onTrainStart', {}, s.params)
@@ -880,18 +889,18 @@ export function fitAlgorithm<M = unknown, C = unknown>(
           ctx.run.metric(step, 'lr', rate(planned.learningRate, s.updates - phase.updates) * lrScale)
       }
       if (several) ctx.run.metric(step, 'phase', phase.index)
-      call('onBatchEnd', { loss, activations }, state.params, step)
+      call('onBatchEnd', { loss, activations }, state.params, step, step, state.buffers)
       let epochLossSum = s.epochLossSum + loss
       const phaseEnds = lastOfPhase || lbfgsEnded
       const epochEnds = (local + 1) % perEpoch === 0 || phaseEnds
       if (epochEnds) {
         const meanLoss = epochLossSum / (batchIndex + 1)
         ctx.run.metric(step, 'epochLoss', meanLoss)
-        call('onEpochEnd', { meanLoss }, state.params, step)
+        call('onEpochEnd', { meanLoss }, state.params, step, step, state.buffers)
         if (options.validation !== undefined && (epoch + 1) % (options.validation.every ?? 1) === 0) {
           const metrics = validate(state.params, state.buffers, step)
           for (const [k, v] of Object.entries(metrics)) ctx.run.metric(step, k, v)
-          call('onValidationEnd', { metrics }, state.params, step)
+          call('onValidationEnd', { metrics }, state.params, step, step, state.buffers)
         }
         epochLossSum = 0
       }
@@ -924,7 +933,14 @@ export function fitAlgorithm<M = unknown, C = unknown>(
       const { readouts: _, ...withoutReadouts } = next
       next = kept.length === 0 ? withoutReadouts : { ...withoutReadouts, readouts: kept }
       if (stopped !== undefined || ending)
-        call('onTrainEnd', { status: stopped !== undefined ? 'stopped' : 'completed' }, next.params, step)
+        call(
+          'onTrainEnd',
+          { status: stopped !== undefined ? 'stopped' : 'completed' },
+          next.params,
+          step,
+          step,
+          next.buffers,
+        )
       if (stopped !== undefined) ctx.run.log(step, 'info', stopped)
       if (lbfgsEnded) {
         const message = (state.optState as LbfgsState).stop?.message ?? ''
