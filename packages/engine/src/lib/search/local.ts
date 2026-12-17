@@ -221,11 +221,13 @@ function localAlgorithm<S, X>(
     },
     done: (s) => {
       if (s.status === 'goal') return 'converged'
+      // A schedule that has run out is a count that was reached. A temperature that is not a number is not one.
+      if (s.status === 'frozen' && !Number.isNaN(s.temperature)) return 'completed'
       return s.status === 'running' ? undefined : 'stopped'
     },
     tally: (s) => s.tally,
     reason: (s, _t, status) => {
-      if (status !== 'stopped') return undefined
+      if (status !== 'stopped' && status !== 'completed') return undefined
       return s.status === 'frozen' ? 'the temperature reached zero' : STUCK[name]
     },
     observe: observeLocal,
@@ -623,7 +625,7 @@ export const simulatedAnnealingChannels: ChannelTable<SimulatedAnnealingChannels
  *
  * @param problem - The problem.
  * @param options - The schedule (default aima-python's `exp_schedule`).
- * @returns The algorithm; it ends `frozen` at T = 0.
+ * @returns The algorithm; it ends `frozen` at T = 0, and its run `completed`: the schedule ran out.
  * @concept local-search
  * @example
  * ```ts
