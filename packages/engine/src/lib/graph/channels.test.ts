@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import { algorithmRow, describeAlgorithmChannels } from '../../testing/algorithm-channels.ts'
+import { key } from '../random/index.ts'
 import { observedRun } from '../trace/index.ts'
 import { betweennessChannels } from './centrality.ts'
 import { bronKerboschChannels, greedyColouringChannels, maximalIndependentSetChannels } from './colouring-algorithms.ts'
@@ -18,6 +19,7 @@ import { bellmanFordChannels, floydWarshallChannels, pathSearchChannels } from '
 import { spectralEmbeddingChannels } from './spectral.ts'
 import { cascadeChannels, networkEpidemicChannels } from './spreading.ts'
 import { topologicalSortChannels } from './traversal.ts'
+import { walkVisitChannels } from './visit-counts.ts'
 
 const club = () => graph.karateClubGraph()
 const roads = () =>
@@ -65,6 +67,7 @@ const supply = [-4, 0, 0, 4]
 const initial = Array.from({ length: 16 }, (_, i) => (i % 5) / 4)
 
 describeAlgorithmChannels([
+  algorithmRow(() => graph.walkVisitAlgorithm(club(), 0, { walks: 10, key: key(0) }), walkVisitChannels, 10),
   algorithmRow(() => graph.eigenvectorCentralityAlgorithm(club()), graph.powerChannels, 200),
   algorithmRow(() => graph.katzCentralityAlgorithm(club()), graph.powerChannels, 200),
   algorithmRow(() => graph.pagerankAlgorithm(club()), graph.powerChannels, 200),

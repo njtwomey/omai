@@ -1725,7 +1725,9 @@ in it (`checkPrimitive`).
 - `sampling.ts`: sampling from a graph: `neighbourSample` (GraphSAGE fan-out sampling with unbiasedness weights, the
   layers, per-hop edges and the sampled subgraph) with `neighbourSampleVariance`, `layerwiseImportanceSample`
   (FastGCN and LADIES) with `sampledAggregate`, `randomWalks`, `node2vecWalks` with `node2vecTransition` (the exact
-  second-order probabilities), `randomWalkSubgraph` (GraphSAINT).
+  second-order probabilities), `randomWalkSubgraph` (GraphSAINT). `randomWalks` takes a `restart` probability.
+- `visit-counts.ts`: `walkVisitAlgorithm` (one walk a step), `walkVisitCounts` (with restarts the shares estimate
+  personalised PageRank) and `importanceNeighbourhood` (PinSage's top `T` visited nodes with their weights).
 
 The graph machinery in `pgm/graphs.ts` and `pgm/triangulation.ts` predates this domain and works on
 string-named adjacency maps; `pgm.connectedComponents`, `topologicalOrder` and `maximalCliques` can later delegate to

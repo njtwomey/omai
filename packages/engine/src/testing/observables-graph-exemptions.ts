@@ -44,6 +44,7 @@ export const exemptions: ObservableExemptions = {
     ['minCostFlowAlgorithm', 0, 0, 3, 0],
     ['networkEpidemicAlgorithm', 0, 1, 2, 1],
     ['pagerankAlgorithm', 1, 0, 1, 0],
+    ['walkVisitAlgorithm', 1, 0, 1, 0],
     ['percolationAlgorithm', 0, 0, 1, 0],
     ['preferentialAttachmentAlgorithm', 0, 0, 1, 0],
     ['primAlgorithm', 0, 0, 1, 0],
