@@ -3,7 +3,9 @@
  * (a registry name with options, or a definition), the agent (from `lib/agents`, built over the environment), and the
  * schedule (episodes or steps, the steps of an episode, how often and how long to evaluate); the base owns the loop
  * (`trainingAlgorithm`, one step an environment step or, as an option, an episode), the standard paths
- * (`episode/return`, `episode/length`, `train/loss`, `agent/<statistic>`, `eval/return`, `env/frame`), the probes (an
+ * (`episode/return`, `episode/length`, `train/loss`, `agent/<statistic>`, `eval/return`, `env/frame`), the typed
+ * channels of an observable agent (`learn/...` and `act/...`: those the particular switched on are recorded by default,
+ * and a session's `logs` may name any of them; in episode units each holds the episode's last step), the probes (an
  * evaluation episode as an `episodes` record at any step, and for tabular agents the value and action maps as
  * `valueGrids`), serialisation of the whole run state so a session can seek, and `method`, `session` and `train`.
  *
@@ -25,6 +27,7 @@ import {
   runEpisode,
   type TrainState,
   trainingAlgorithm,
+  withAllChannels,
 } from '../../rl/index.ts'
 import { type DictSpace, dict, type SpaceValue } from '../../space/index.ts'
 import {
@@ -36,6 +39,9 @@ import {
   event,
   frame,
   Log,
+  type LogContext,
+  type LogSpec,
+  type LogValue,
   type Method,
   type Run,
   type RunStatus,
@@ -73,8 +79,9 @@ export interface AgentSchedule {
 
 /**
  * The paths of a session of the agent base: the particular's own (`K`) and the base's (`episode/...`, `eval/return`,
- * `eval/episode`, `train/loss`, `rl/episode/end`, `env/frame`, `agent/<statistic>` for the agent's own, and the maps of
- * a tabular agent). With `K` left at `string` every path is allowed.
+ * `eval/episode`, `train/loss`, `rl/episode/end`, `env/frame`, `agent/<statistic>` for the agent's own, `learn/...` and
+ * `act/...` for an observable agent's channels, and the maps of a tabular agent). With `K` left at `string` every path is
+ * allowed.
  *
  * @example
  * ```ts
@@ -92,6 +99,8 @@ export type AgentPath<K extends string = string> =
   | 'eval/episode'
   | 'train/loss'
   | `agent/${string}`
+  | `learn/${string}`
+  | `act/${string}`
   | 'agent/value-map'
   | 'agent/action-map'
 
@@ -226,7 +235,30 @@ export function defineAgentMethod<H extends object, G, O, A, K extends string = 
   const algorithmOf = (h: H, key: Key): Algorithm<TrainState<G, unknown, O>, AgentPath> => {
     const { env, agent } = partsOf(h, key)
     const s = p.schedule(h)
-    const inner = trainingAlgorithm(env, agent, {
+    // Every channel can be written; the session's subscription says which are. The agent writes into `held`, and the
+    // session step logs what is held at its own step (in episode units, the last environment step of the episode).
+    const recorded = withAllChannels(agent)
+    const { recording } = recorded
+    const held = new Map<string, LogValue>()
+    let session: Pick<LogContext, 'wants'> = { wants: () => false }
+    const sink: Pick<LogContext, 'wants' | 'log'> = {
+      wants: (path) => session.wants(path),
+      log: (path, value) => {
+        held.set(path, value)
+      },
+    }
+    const watched: Agent<G, O, A> =
+      recording === undefined
+        ? recorded
+        : {
+            ...recorded,
+            recording: {
+              ...recording,
+              act: (a, state, observation, k) => recording.act(a, state, observation, k, sink),
+              learn: (a, state, transition, k) => recording.learn(a, state, transition, k, sink),
+            },
+          }
+    const inner = trainingAlgorithm(env, watched, {
       checkpoints: false,
       ...(s.episodes === undefined ? {} : { episodes: s.episodes }),
       ...(s.evalEvery === undefined ? {} : { evalEvery: s.evalEvery }),
@@ -236,9 +268,12 @@ export function defineAgentMethod<H extends object, G, O, A, K extends string = 
       ...inner,
       name: p.name,
       step: (st, ctx) => {
+        session = ctx
+        held.clear()
         let next = inner.step(st, ctx)
         while (s.unit === 'episode' && next.episode === st.episode && inner.done?.(next, ctx.t) === undefined)
           next = inner.step(next, ctx)
+        for (const [path, value] of held) ctx.log(path as AgentPath, value)
         if (next.episode > st.episode) {
           const last = recentEpisodes(next, 1)
           ctx.log('episode/return', last.returns[0] ?? 0)
@@ -257,6 +292,8 @@ export function defineAgentMethod<H extends object, G, O, A, K extends string = 
       },
     }
   }
+  // The channels each contract's agent has switched on, which the session keeps by default.
+  const switchedOn = new WeakMap<object, Readonly<Record<string, LogSpec>>>()
   const contractOf = (h: H, key: Key): Contract<TrainState<G, unknown, O>, AgentPath<K>> => {
     const { env, agent } = partsOf(h, key)
     const s = p.schedule(h)
@@ -296,8 +333,14 @@ export function defineAgentMethod<H extends object, G, O, A, K extends string = 
       description: 'a tabular agent’s action values, one grid per action, and its greedy action',
       compute: (st) => valueGrids({ grids: mapsOf(st).actions, valueName: 'action value', diverging: true }),
     })
-    // The agent's statistics depend on the agent, so `out` is a plain record of `AgentPath` keys.
-    return { ...out, ...(p.contract?.(h) ?? {}) } as Contract<TrainState<G, unknown, O>, AgentPath<K>>
+    // The agent's statistics and channels depend on the agent, so `out` is a plain record of `AgentPath` keys.
+    const full = {
+      ...out,
+      ...withAllChannels(agent).recording?.sources,
+      ...(p.contract?.(h) ?? {}),
+    } as Contract<TrainState<G, unknown, O>, AgentPath<K>>
+    switchedOn.set(full, agent.recording?.logs ?? {})
+    return full
   }
   // What an agent logs by default follows the paths of the contract the session is made with.
   const defaultLogs = (known: Contract<TrainState<G, unknown, O>, AgentPath<K>>): Subscription<AgentPath<K>> => {
@@ -306,13 +349,20 @@ export function defineAgentMethod<H extends object, G, O, A, K extends string = 
       if (path in known) out[path] = Log()
     return out as Subscription<AgentPath<K>>
   }
+  // The particular's default logs, or the base's, with the channels its agent switched on.
+  const keptByDefault = (known: Contract<TrainState<G, unknown, O>, AgentPath<K>>): Subscription<AgentPath<K>> => {
+    const own: Subscription<AgentPath<K>> = p.logs ?? defaultLogs(known)
+    const on = switchedOn.get(known) ?? {}
+    if (Object.keys(on).length === 0 || own === 'all') return own
+    return { ...on, ...(typeof own === 'string' ? {} : own) } as Subscription<AgentPath<K>>
+  }
   const method = (): Method<TrainState<G, unknown, O>, Config, AgentPath<K>> =>
     defineMethod<TrainState<G, unknown, O>, Config, AgentPath<K>>({
       name: p.name,
       config: space,
       make: (c, key) => algorithmOf(hyperOf(c), key),
       contract: (c, key) => contractOf(hyperOf(c), key),
-      defaults: p.logs ?? defaultLogs,
+      defaults: keptByDefault,
       ...(p.projections === undefined
         ? {}
         : {

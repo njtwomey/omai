@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { greedyTable, qLearning } from '../../agents/index.ts'
+import { greedyTable, qLearning, ucb1 } from '../../agents/index.ts'
+import { bernoulliBandit } from '../../environments/index.ts'
 import { key } from '../../random/index.ts'
 import { dict, real } from '../../space/index.ts'
+import { toFlat } from '../../tensor/index.ts'
 import { Log, messages, metricSeries } from '../../trace/index.ts'
 import { defineAgentMethod } from './agent.ts'
 
@@ -132,5 +134,51 @@ describe('the agent and its environment of a run are built once', () => {
     expect(s.agentAt(50).steps).toBe(50)
     s.fork(60).advance({ steps: 10 })
     expect(built).toEqual({ agent: 1, environment: 1 })
+  })
+})
+
+describe('the typed channels of an observable agent in a session', () => {
+  const coin = () => bernoulliBandit.create({ probs: [0.2, 0.8] })
+  const chosen = () => ucb1(coin()).withObservables({ learn: { 'learn/counts': true }, act: { 'act/bounds': true } })
+  const method = (on: boolean, unit: 'step' | 'episode' = 'step') =>
+    defineAgentMethod<{ readonly on: boolean }, ReturnType<ReturnType<typeof ucb1>['init']>, number, number>({
+      name: 'ucb1/coin',
+      defaults: { on },
+      environment: () => ({ id: 'bernoulliBandit', options: { probs: [0.2, 0.8] } }),
+      agent: (env, h) => (h.on ? chosen() : ucb1(env)),
+      schedule: () => ({ episodes: 3, maxEpisodeSteps: 4, unit }),
+    })
+
+  it('records those switched on, at the steps of the session, and changes nothing', () => {
+    const off = method(false).train({ key: key(1) })
+    const on = method(true).train({ key: key(1) })
+    expect([on.agent, on.returns]).toEqual([off.agent, off.returns])
+    const seen = chosen().observed(on.run)
+    expect(seen['learn/counts'].values).toHaveLength(12)
+    expect(toFlat(seen['act/bounds'].steps)).toEqual(Array.from({ length: 12 }, (_, i) => i))
+    expect(seen['learn/counts'].values.slice(-1).map(toFlat)).toEqual([Array.from(on.agent.counts)])
+    expect(off.run.events.filter((e) => 'name' in e && /^(learn|act)\//.test(e.name))).toEqual([])
+  })
+
+  it('records a channel the session asks for by name, and one value an episode in episode units', () => {
+    const asked = method(false).train({ key: key(1), logs: { 'act/values': Log({ detail: 'full' }) } })
+    expect(
+      ucb1(coin())
+        .withObservables({ act: { 'act/values': true } })
+        .observed(asked.run)['act/values'].values,
+    ).toHaveLength(12)
+    const episodes = method(true, 'episode').train({ key: key(1) })
+    const seen = chosen().observed(episodes.run)
+    expect(toFlat(seen['act/bounds'].steps)).toEqual([0, 1, 2])
+    expect(episodes.returns).toEqual(method(false, 'episode').train({ key: key(1) }).returns)
+  })
+
+  it('seeks as it does without them', () => {
+    const [on, off] = [true, false].map((channels) => {
+      const s = method(channels).session({ key: key(2) })
+      s.advance()
+      return s.agentAt(7)
+    })
+    expect(on).toEqual(off)
   })
 })
