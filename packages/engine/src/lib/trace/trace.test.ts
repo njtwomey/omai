@@ -6,6 +6,7 @@ import {
   channels,
   diffRuns,
   exportRun,
+  isRun,
   iterate,
   metricSeries,
   onSchedule,
@@ -17,6 +18,7 @@ import {
   runAlgorithm,
   runTree,
   seek,
+  startRun,
   subRun,
   summary,
   tapContext,
@@ -142,6 +144,46 @@ describe('runs as data', () => {
     expect(diffRuns(a.run(), parsed).config).toEqual({})
     expect(summary(parsed)['noisy-halve:0']?.status).toBe('converged')
     expect(() => parseRun('{"schema":"nope"}')).toThrow(/invalid run/)
+  })
+
+  it('round-trips NaN and the infinities, wherever a run holds them', () => {
+    const rec = recorder()
+    const run = startRun(rec, {
+      name: 'blown',
+      seed: 0,
+      config: { bound: Number.POSITIVE_INFINITY },
+      policy: policies.debug,
+    })
+    run.metric(0, 'loss', Number.NaN)
+    run.metric(1, 'loss', Number.NEGATIVE_INFINITY)
+    run.tensor(1, 'w', 'param', [1, Number.NaN, Number.POSITIVE_INFINITY])
+    // Text and the tags of `toJson` are the payload's own, and stay.
+    run.message(1, 'note', { norm: Number.POSITIVE_INFINITY, word: 'nan', own: { $number: 'inf' }, gap: null })
+    run.checkpoint(1, () => ({ w: [Number.NaN] }))
+    run.tensor(1, 's', 'state', tensor([Number.NaN, 2]))
+    const summaryOfNaN = { n: 1, mean: Number.NaN, std: 0, min: Number.NEGATIVE_INFINITY, max: Number.NaN }
+    rec.emit({
+      type: 'tensor',
+      runId: run.runId,
+      step: 1,
+      name: 'big',
+      role: 'param',
+      shape: [1],
+      summary: { ...summaryOfNaN, norm: Number.NaN, zeros: 0, histogram: { edges: [Number.NaN], counts: [0] } },
+    })
+    run.end('diverged', 1, { loss: Number.NaN })
+    const saved = exportRun(rec.run())
+    expect(isRun(rec.run())).toBe(true)
+    expect(parseRun(saved)).toEqual(rec.run())
+    // A value read from the text by someone else (a file holding several runs) reads the same, and is left as it was.
+    const value = JSON.parse(saved) as { events: unknown[] }
+    expect(parseRun(value)).toEqual(rec.run())
+    expect(JSON.stringify(value)).toBe(saved)
+    expect(() => parseRun(saved.replace('"$nonfinite":"nan"', '"$nonfinite":"lots"'))).toThrow()
+    // A finite run is written as before.
+    const plain = recorder()
+    runAlgorithm(noisyHalve, { seed: 0, maxSteps: 10, tracer: plain })
+    expect(exportRun(plain.run())).toBe(JSON.stringify(plain.run()))
   })
 
   it('traces single calls, including failures', () => {
