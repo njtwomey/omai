@@ -28,6 +28,7 @@ import {
   type Algorithm,
   type ChannelTable,
   type Contract,
+  channels,
   defineContract,
   Log,
   type LogSpec,
@@ -42,6 +43,7 @@ import {
   stateToJson,
   stepChannel,
   valueTypes,
+  withContract,
 } from '../trace/index.ts'
 import { boolKnob, choiceKnob, ftolKnob, given, gradTolKnob, numberKnob } from './_knobs.ts'
 import {
@@ -511,6 +513,36 @@ export function loggedSolver<K extends string = never>(
   extra?: (x: Float64Array, ctx: StepContext<SolverPath | GradientPath | K>) => void,
 ): Algorithm<unknown, SolverPath | GradientPath | K> {
   return loggedSolverOf<SmoothProblem, K>(smoothSolvers, problem, config, key, extra)
+}
+
+/**
+ * {@link loggedSolver} with the paths it logs in its schema, so that the tape of a run outside a session says what they
+ * are and which is the objective. A caller that logs paths of its own through `extra` uses `loggedSolver` and declares
+ * them with a contract.
+ *
+ * @param problem - The objective and the start.
+ * @param config - A value of `smoothSolvers.space`.
+ * @param key - The run's key.
+ * @returns The algorithm, with `solverContract` (and `gradientContract` for the `gradient` mode) as its schema.
+ * @example
+ * ```ts
+ * import { declaredSolver } from 'omai-engine/optim'
+ * import { key } from 'omai-engine/random'
+ * import { square, sum, type Value } from 'omai-engine/tensor'
+ * const problem = { objective: (x: Value) => sum(square(x)), x0: [3, 4] }
+ * const algorithm = declaredSolver(problem, { kind: 'newton' }, key(0))
+ * Object.keys(algorithm.schema?.metrics ?? {}) // => ['solver/objective', 'solver/gradNorm', 'solver/step']
+ * ```
+ */
+export function declaredSolver(
+  problem: SmoothProblem,
+  config: SpaceValue,
+  key: Key,
+): Algorithm<unknown, SolverPath | GradientPath> {
+  // Only the stochastic mode logs a learning rate.
+  const { kind } = config as { readonly kind: string }
+  const paths = kind === 'gradient' ? { ...solverContract, ...gradientContract } : solverContract
+  return { ...loggedSolver(problem, config, key), schema: withContract(channels({}), paths) }
 }
 
 /** What `loggedSolver`'s paths keep by default. */

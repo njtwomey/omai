@@ -49,8 +49,10 @@ import {
 import {
   type Algorithm,
   channels,
+  divergedIfNotFinite,
   type ModeSpec,
   type ModeTable,
+  type Observation,
   type RunOptions,
   runAlgorithm,
 } from '../trace/index.ts'
@@ -125,8 +127,12 @@ export function newtonMleAlgorithm(
     config: { parameters: p, tol },
     schema: channels({
       metrics: {
-        logLikelihood: { description: 'log-likelihood', direction: 'higher' },
-        gradientNorm: { description: 'largest absolute score component', direction: 'lower' },
+        logLikelihood: { description: 'log-likelihood', direction: 'higher', quantity: 'objective' },
+        gradientNorm: {
+          description: 'largest absolute score component',
+          direction: 'lower',
+          quantity: 'stationarity',
+        },
       },
     }),
     init: () => {
@@ -184,8 +190,22 @@ export function newtonMleAlgorithm(
       const stalled = moved <= 1e-15 * (1 + scale)
       return { eta: next, logLikelihood: ll, gradientNorm: gn, iterations: s.iterations + 1, converged: false, stalled }
     },
-    done: (s) => (s.converged ? 'converged' : s.stalled ? 'converged' : undefined),
-    observe: (s) => ({ metrics: { logLikelihood: s.logLikelihood, gradientNorm: s.gradientNorm } }),
+    // There is no score before the first iteration, when the norm is Infinity.
+    done: (s) =>
+      (s.iterations > 0 ? divergedIfNotFinite(s.logLikelihood, s.gradientNorm) : undefined) ??
+      (s.converged || s.stalled ? 'converged' : undefined),
+    reason: (s, _t, status) => {
+      if (status === 'diverged') return 'the log-likelihood or its score is not finite'
+      return s.converged
+        ? `the largest score, ${s.gradientNorm}, is below the tolerance ${tol}`
+        : 'the step no longer moves the parameters in floating point'
+    },
+    observe: (s): Observation => ({
+      metrics: {
+        logLikelihood: s.logLikelihood,
+        ...(s.iterations > 0 ? { gradientNorm: s.gradientNorm } : {}),
+      },
+    }),
   }
 }
 

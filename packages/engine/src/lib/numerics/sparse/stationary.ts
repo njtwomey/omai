@@ -7,7 +7,7 @@
 
 import { type Json, OmaiError } from '../../base/index.ts'
 import { fromStorage, primalOf, promoteFloat, type Tensor, type TensorLike, toFlat } from '../../tensor/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm } from '../../trace/index.ts'
+import { type Algorithm, channels, type RunOptions, runAlgorithm, type TraceSchema } from '../../trace/index.ts'
 import { solveKernel } from '../linalg/_kernels.ts'
 import { dnrm2 as norm } from '../linalg/blas.ts'
 import { eigvals } from '../linalg/eig.ts'
@@ -41,10 +41,11 @@ export interface StationaryState {
   readonly history: readonly number[]
 }
 
-const SCHEMA = channels({
-  metrics: { residualNorm: { description: 'norm of the residual b - A x', direction: 'lower' } },
-  tensors: { x: { role: 'state', description: 'current iterate' } },
-})
+const schemaOf = (n: number): TraceSchema =>
+  channels({
+    metrics: { residualNorm: { description: 'norm of the residual b - A x', direction: 'lower' } },
+    tensors: { x: { role: 'state', description: 'current iterate', shape: [n] } },
+  })
 
 function checkOmega(method: StationaryMethod, omega: number): void {
   if (!(omega > 0 && Number.isFinite(omega))) throw new OmaiError('value', 'stationary iterations need omega > 0')
@@ -86,7 +87,7 @@ export function stationaryAlgorithm(
   return {
     name: method,
     config: { method, omega: method === 'gauss-seidel' ? 1 : omega, rtol, atol } as Json,
-    schema: SCHEMA,
+    schema: schemaOf(rows.n),
     init: () => {
       const rn = residualNormOf(rows, x0, bv)
       return { x: x0, residualNorm: rn, history: [rn] }
@@ -97,6 +98,7 @@ export function stationaryAlgorithm(
       return { x, residualNorm: rn, history: [...s.history, rn] }
     },
     done: (s) => (s.residualNorm <= tol ? 'converged' : Number.isFinite(s.residualNorm) ? undefined : 'diverged'),
+    reason: (_s, _t, status) => (status === 'diverged' ? 'the residual is not finite' : undefined),
     observe: (s) => ({
       metrics: { residualNorm: s.residualNorm },
       tensors: { x: { role: 'state' as const, value: s.x } },

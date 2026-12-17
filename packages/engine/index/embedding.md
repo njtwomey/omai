@@ -6,20 +6,20 @@ Embeddings learned from data: word vectors by prediction (word2vec's skip-gram a
 
 - function `knowledge-graph.ts` (file): Knowledge-graph embeddings: TransE, TransH, TransR, RotatE, DistMult, ComplEx, RESCAL, CP, SimplE, Tucker. `src/lib/embedding/knowledge-graph.ts:1` `omai-engine/embedding`
 
-- function `embeddingDistortion`: Average and worst-case distortion of an embedding against graph distances. `src/lib/embedding/hyperbolic.ts:167` `omai-engine/embedding`
-- function `netmf`: NetMF closed-form node embedding by SVD of the truncated log walk matrix. `src/lib/embedding/graph-embedding.ts:165` `omai-engine/embedding`
-- function `sarkarEmbedding`: Embed a rooted tree in the Poincare disc with edges of one hyperbolic length (Sarkar). `src/lib/embedding/hyperbolic.ts:112` `omai-engine/embedding`
-- function `solversWith`: Add a model's own training modes to the smooth solvers. `src/lib/embedding/word2vec.ts:539` `omai-engine/embedding`
-- function `trainWord2vec`: Train skip-gram or CBOW word vectors with negative sampling. `src/lib/embedding/word2vec.ts:649` `omai-engine/embedding`
-- function `walkCooccurrence`: Window co-occurrence counts of random walks. `src/lib/embedding/graph-embedding.ts:208` `omai-engine/embedding`
-- function `walkMatrix`: NetMF closed-form walk matrix that DeepWalk factorises. `src/lib/embedding/graph-embedding.ts:89` `omai-engine/embedding`
+- function `embeddingDistortion`: Average and worst-case distortion of an embedding against graph distances. `src/lib/embedding/hyperbolic.ts:168` `omai-engine/embedding`
+- function `netmf`: NetMF closed-form node embedding by SVD of the truncated log walk matrix. `src/lib/embedding/graph-embedding.ts:166` `omai-engine/embedding`
+- function `sarkarEmbedding`: Embed a rooted tree in the Poincare disc with edges of one hyperbolic length (Sarkar). `src/lib/embedding/hyperbolic.ts:113` `omai-engine/embedding`
+- function `solversWith`: Add a model's own training modes to the smooth solvers. `src/lib/embedding/word2vec.ts:567` `omai-engine/embedding`
+- function `trainWord2vec`: Train skip-gram or CBOW word vectors with negative sampling. `src/lib/embedding/word2vec.ts:677` `omai-engine/embedding`
+- function `walkCooccurrence`: Window co-occurrence counts of random walks. `src/lib/embedding/graph-embedding.ts:209` `omai-engine/embedding`
+- function `walkMatrix`: NetMF closed-form walk matrix that DeepWalk factorises. `src/lib/embedding/graph-embedding.ts:90` `omai-engine/embedding`
 
-- estimator `node2vecEmbedding`: node2vec and DeepWalk node embeddings from biased walks and skip-gram. `src/lib/embedding/graph-embedding.ts:288` `omai-engine/embedding`
-- estimator `poincareEmbedding`: Poincare embeddings of a hierarchy by Riemannian SGD in the ball or on the hyperboloid. `src/lib/embedding/hyperbolic.ts:281` `omai-engine/embedding`
+- estimator `node2vecEmbedding`: node2vec and DeepWalk node embeddings from biased walks and skip-gram. `src/lib/embedding/graph-embedding.ts:289` `omai-engine/embedding`
+- estimator `poincareEmbedding`: Poincare embeddings of a hierarchy by Riemannian SGD in the ball or on the hyperboloid. `src/lib/embedding/hyperbolic.ts:287` `omai-engine/embedding`
 
-- algorithm `gloveAdaGradAlgorithm`: GloVe training by AdaGrad. `src/lib/embedding/glove.ts:170` `omai-engine/embedding`
-- algorithm `word2vecSgdAlgorithm`: Word2vec training by SGD. `src/lib/embedding/word2vec.ts:363` `omai-engine/embedding`
+- algorithm `gloveAdaGradAlgorithm`: GloVe training by AdaGrad. `src/lib/embedding/glove.ts:178` `omai-engine/embedding`
+- algorithm `word2vecSgdAlgorithm`: Word2vec training by SGD. `src/lib/embedding/word2vec.ts:373` `omai-engine/embedding`
 
-- table `gloveSolvers`: Solvers for the GloVe loss. `src/lib/embedding/glove.ts:302` `omai-engine/embedding`
+- table `gloveSolvers`: Solvers for the GloVe loss. `src/lib/embedding/glove.ts:328` `omai-engine/embedding`
 - table `kgSolvers`: Solvers for knowledge-graph embedding losses. `src/lib/embedding/knowledge-graph.ts:655` `omai-engine/embedding`
-- table `word2vecSolvers`: Solvers for the word2vec loss. `src/lib/embedding/word2vec.ts:562` `omai-engine/embedding`
+- table `word2vecSolvers`: Solvers for the word2vec loss. `src/lib/embedding/word2vec.ts:590` `omai-engine/embedding`

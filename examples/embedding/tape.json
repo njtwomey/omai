@@ -35,10 +35,13 @@
               "metrics": {
                 "solver/kl": {
                   "description": "the KL divergence between the data and embedding affinities",
-                  "direction": "lower"
+                  "direction": "lower",
+                  "quantity": "objective"
                 },
                 "solver/gradNorm": {
-                  "description": "the norm of the gain-scaled gradient (-1 before the first step)"
+                  "description": "the norm of the gain-scaled gradient",
+                  "direction": "lower",
+                  "quantity": "stationarity"
                 }
               },
               "tensors": {

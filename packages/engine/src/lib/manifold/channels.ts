@@ -18,6 +18,7 @@ import {
   type ChannelTable,
   type CountSteps,
   onceChannel,
+  onlyWhen,
   type RealSteps,
   stepChannels,
   type TensorSteps,
@@ -56,12 +57,14 @@ const embedding = float64('the embedding of the training rows', 'rows', 'compone
 /** What a fit by multidimensional scaling can report. */
 export interface MdsFitChannels {
   readonly 'solver/stress': RealSteps
+  readonly 'solver/change': RealSteps
   readonly 'solver/embedding': TensorSteps
 }
 
 /** The fit channels of `mds`. */
 export const MDS_FIT: ChannelTable<MdsFitChannels> = {
   'solver/stress': real('the stress of the configuration', 'lower'),
+  'solver/change': onlyWhen('a SMACOF variant', real('the fall of the stress as a fraction of its scale', 'lower')),
   'solver/embedding': embedding,
 }
 
@@ -109,7 +112,7 @@ export interface TsneFitChannels {
 /** The fit channels of `tsne`. */
 export const TSNE_FIT: ChannelTable<TsneFitChannels> = {
   'solver/kl': real('the KL divergence between the data and embedding affinities', 'lower'),
-  'solver/gradNorm': real('the norm of the gain-scaled gradient, -1 before the first step'),
+  'solver/gradNorm': real('the norm of the gain-scaled gradient', 'lower'),
   'solver/embedding': embedding,
 }
 

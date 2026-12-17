@@ -26,6 +26,7 @@ import {
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
   type RunStatus,
   runAlgorithm,
@@ -33,7 +34,9 @@ import {
   stateFromJson,
   stateToJson,
   tensor,
+  withContract,
 } from '../../trace/index.ts'
+import { type TraceOptions, tracingOf } from '../_trace.ts'
 
 // Gauss-Kronrod 7-15 nodes (non-negative half) and weights (QUADPACK qk15).
 const XGK = [
@@ -149,8 +152,8 @@ export const quadContract: Contract<QuadState, QuadPath> = defineContract({
   'quad/error': scalar({ description: 'the sum of the subintervals’ error estimates', direction: 'lower' }),
   'quad/intervals': tensor({
     role: 'state',
-    shape: ['intervals', 4],
-    description: 'one row per subinterval: left end, right end, estimate, error',
+    shape: ['entries'],
+    description: 'the subintervals, flat, four numbers each: left end, right end, estimate, error',
   }),
   'quad/split': tensor({ role: 'output', shape: [2], description: 'the subinterval bisected in this step' }),
   'quad/count': scalar({ description: 'the number of subintervals' }),
@@ -238,6 +241,7 @@ export function quadAlgorithm(f: (x: Value) => Value, a: number, b: number, opti
   return {
     name: 'quad',
     config: { a, b, epsabs, epsrel, limit, points: [...(options.points ?? [])] },
+    schema: withContract(channels({}), quadContract),
     init: () => {
       const cuts = [lo, ...(options.points ?? []).filter((p) => p > lo && p < hi).sort((x, y) => x - y), hi]
       const intervals = cuts.slice(0, -1).map((l, i) => piece(l, cuts[i + 1] as number))
@@ -268,8 +272,18 @@ export function quadAlgorithm(f: (x: Value) => Value, a: number, b: number, opti
       if (ctx.wants('quad/evaluations')) ctx.log('quad/evaluations', next.evaluations)
       return next
     },
-    done: (s): RunStatus | undefined =>
-      s.converged ? 'converged' : s.stalled ? 'stopped' : s.intervals.length >= limit ? 'completed' : undefined,
+    // A sum that is not finite is reported once the run ends: bisecting can move the nodes off a singular point.
+    done: (s): RunStatus | undefined => {
+      if (s.converged) return 'converged'
+      if (!s.stalled && s.intervals.length < limit) return undefined
+      if (!Number.isFinite(s.estimate)) return 'diverged'
+      return s.stalled ? 'stopped' : 'completed'
+    },
+    reason: (_s, _t, status) => {
+      if (status === 'diverged') return 'the integral estimate is not finite'
+      if (status === 'stopped') return 'the worst subinterval cannot be split any further'
+      return status === 'completed' ? `maximum number of subintervals (${limit}) reached` : undefined
+    },
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as QuadState,
     value: (s) => s.intervals.map((iv) => rule(iv.a, iv.b).value).reduce((x, y) => add(x, y)),
@@ -287,6 +301,7 @@ export function quadAlgorithm(f: (x: Value) => Value, a: number, b: number, opti
  * @param a - Lower limit (may be -Infinity).
  * @param b - Upper limit (may be Infinity).
  * @param options - Tolerances (default 1.49e-8), subinterval limit and breakpoints.
+ *   With `tracer` and `policy` (or a `parent` run) the run is recorded.
  * @returns The value, error estimate and the intervals used.
  * @concept quadrature
  * @index function Adaptive Gauss-Kronrod integration, like scipy.integrate.quad.
@@ -297,7 +312,12 @@ export function quadAlgorithm(f: (x: Value) => Value, a: number, b: number, opti
  * Math.abs(item(quad((x) => exp(neg(square(x))), -Infinity, Infinity).value) - Math.sqrt(Math.PI)) < 1e-10 // => true
  * ```
  */
-export function quad(f: (x: Value) => Value, a: number, b: number, options: QuadOptions = {}): QuadResult {
+export function quad(
+  f: (x: Value) => Value,
+  a: number,
+  b: number,
+  options: QuadOptions & TraceOptions = {},
+): QuadResult {
   if (a === b)
     return {
       value: mul(f(promoteFloat([a])[0] as Value), 0) as Value,
@@ -312,7 +332,7 @@ export function quad(f: (x: Value) => Value, a: number, b: number, options: Quad
     return { ...r, value: neg(r.value) }
   }
   const algorithm = quadAlgorithm(f, a, b, options)
-  const run = runAlgorithm(algorithm, { maxSteps: options.limit ?? 50 })
+  const run = runAlgorithm(algorithm, { ...tracingOf(options), maxSteps: options.limit ?? 50 })
   const s = run.state
   return {
     value: algorithm.value(s),

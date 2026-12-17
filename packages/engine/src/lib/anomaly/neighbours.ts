@@ -28,7 +28,15 @@ import {
 import { choice, dict, int, real } from '../space/index.ts'
 import { median } from '../stats/index.ts'
 import { fromStorage, primalOf, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, type Step, type Steps, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  divergedIfNotFinite,
+  type Step,
+  type Steps,
+  stateFromJson,
+  stateToJson,
+} from '../trace/index.ts'
 import { chainVerbs, matrix, outlierAnswers, plain, vector } from './_chains.ts'
 import {
   COF_FIT,
@@ -178,7 +186,9 @@ export function lofAlgorithm(x: TensorLike, options: LofAlgorithmOptions = {}): 
       const lof = s.neighbours.map((ix, i) => mean(ix.map((o) => (s.lrd[o] ?? 0) / (s.lrd[i] ?? 1))))
       return { ...s, stage: 3, lof }
     },
-    done: (s) => (s.stage >= 3 ? 'completed' : undefined),
+    done: (s) => (s.stage >= 3 ? (divergedIfNotFinite(...s.lof) ?? 'completed') : undefined),
+    reason: (_s, _t, status) =>
+      status === 'diverged' ? 'a factor is not finite' : 'neighbourhoods, densities and factors are computed',
     observe: (s) => ({
       metrics: { stage: s.stage, ...(s.stage >= 3 ? { maxFactor: maxOf(s.lof) } : {}) },
       tensors: {
@@ -598,7 +608,9 @@ export function cofAlgorithm(x: TensorLike, options: CofAlgorithmOptions = {}): 
       )
       return { ...s, stage: 3, cof }
     },
-    done: (s) => (s.stage >= 3 ? 'completed' : undefined),
+    done: (s) => (s.stage >= 3 ? (divergedIfNotFinite(...s.cof) ?? 'completed') : undefined),
+    reason: (_s, _t, status) =>
+      status === 'diverged' ? 'a factor is not finite' : 'neighbourhoods, chaining distances and factors are computed',
     observe: (s) => ({
       metrics: { stage: s.stage, ...(s.stage >= 3 ? { maxFactor: maxOf(s.cof) } : {}) },
       tensors: {
@@ -887,7 +899,9 @@ export function knnAlgorithm(x: TensorLike, options: KnnAlgorithmOptions = {}): 
       }
       return { ...s, stage: 2, scores: s.distances.map((d) => aggregateDistances(d, how)) }
     },
-    done: (s) => (s.stage >= 2 ? 'completed' : undefined),
+    done: (s) => (s.stage >= 2 ? (divergedIfNotFinite(...s.scores) ?? 'completed') : undefined),
+    reason: (_s, _t, status) =>
+      status === 'diverged' ? 'a score is not finite' : 'neighbourhoods and scores are computed',
     observe: (s) => ({
       metrics: { stage: s.stage, ...(s.stage >= 2 ? { maxScore: maxOf(s.scores) } : {}) },
       tensors: s.stage >= 2 ? { scores: { role: 'state' as const, value: s.scores, shape: [m.n] } } : {},

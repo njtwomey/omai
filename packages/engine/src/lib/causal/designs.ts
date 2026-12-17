@@ -634,11 +634,17 @@ export function placeboInSpaceAlgorithm(data: SyntheticControlData): Algorithm<P
       return { done: s.done + 1, ratios: [...s.ratios, placebo.ratio], gaps: [...s.gaps, Array.from(placebo.gap)] }
     },
     done: (s) => (s.done >= j ? 'converged' : undefined),
+    reason: () => `all ${j} donors treated in turn`,
+    // There is no ratio before the first placebo.
     observe: (s) => ({
       metrics: {
         donor: s.done,
-        ratio: s.ratios[s.ratios.length - 1] ?? Number.NaN,
-        rank: (1 + s.ratios.filter((r) => r >= real.ratio).length) / (1 + s.done),
+        ...(s.done > 0
+          ? {
+              ratio: s.ratios[s.ratios.length - 1] ?? Number.NaN,
+              rank: (1 + s.ratios.filter((r) => r >= real.ratio).length) / (1 + s.done),
+            }
+          : {}),
       },
     }),
     serialise: (s) => stateToJson(s),

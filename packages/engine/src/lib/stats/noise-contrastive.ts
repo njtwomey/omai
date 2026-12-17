@@ -25,11 +25,12 @@ import {
   toFlat,
   type Value,
 } from '../tensor/index.ts'
+import { type TraceTarget, traceTarget } from '../trace/index.ts'
 import { vec } from './_util.ts'
 import { type NewtonMleOptions, newtonMle } from './fit.ts'
 
 /** Options of {@link noiseContrastiveEstimation}. */
-export interface NceOptions {
+export interface NceOptions extends TraceTarget {
   /** The observations: `[N]` or `[N, D]`. */
   readonly data: TensorLike
   /** The log of the unnormalised model at each row of `x` for parameters `theta`, as a differentiable vector `[M]`. */
@@ -107,6 +108,7 @@ export function noiseContrastiveEstimation(options: NceOptions): NceFit {
   }
   const start = free ? [...theta0, options.c0 ?? 0] : theta0
   const fit = newtonMle(objective, start, {
+    ...traceTarget(options),
     ...(options.solver === undefined ? {} : { solver: options.solver }),
     ...(options.maxIterations === undefined ? {} : { maxIterations: options.maxIterations }),
   })
@@ -121,7 +123,7 @@ export function noiseContrastiveEstimation(options: NceOptions): NceFit {
 }
 
 /** Options of {@link rankingNce}. */
-export interface RankingNceOptions {
+export interface RankingNceOptions extends TraceTarget {
   /** The observations `[N]` or `[N, D]`. */
   readonly data: TensorLike
   /** The conditioning of each observation `[N, ...]`, passed to `logModel` (the same context scores the observation and its noise). */
@@ -176,6 +178,7 @@ export function rankingNce(options: RankingNceOptions): NceFit {
     return sum(sub(winner, logsumexp(scores, 1)))
   }
   const fit = newtonMle(objective, options.theta0, {
+    ...traceTarget(options),
     ...(options.solver === undefined ? {} : { solver: options.solver }),
     ...(options.maxIterations === undefined ? {} : { maxIterations: options.maxIterations }),
   })

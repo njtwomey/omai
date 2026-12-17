@@ -23,4 +23,4 @@ Rule learning on the `learn` contract: the rule, literal and coverage representa
 - estimator `ripperClassifier`: RIPPER rule-list classifier. `src/lib/rules/estimators.ts:385` `omai-engine/rules`
 
 - algorithm `coveringAlgorithm`: Sequential covering rule learning (CN2, PRISM). `src/lib/rules/covering.ts:246` `omai-engine/rules`
-- algorithm `ripperAlgorithm`: RIPPER or IREP rule learning. `src/lib/rules/ripper.ts:327` `omai-engine/rules`
+- algorithm `ripperAlgorithm`: RIPPER or IREP rule learning. `src/lib/rules/ripper.ts:328` `omai-engine/rules`

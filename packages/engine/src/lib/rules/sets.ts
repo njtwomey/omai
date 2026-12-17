@@ -88,7 +88,11 @@ function featureRules(rd: RuleData, j: number, minBucket: number): Rule[] {
 const ONER_SCHEMA: TraceSchema = channels({
   metrics: {
     errors: { description: 'training errors of the feature just examined', direction: 'lower' },
-    bestErrors: { description: 'training errors of the best feature so far', direction: 'lower' },
+    bestErrors: {
+      description: 'training errors of the best feature so far',
+      direction: 'lower',
+      quantity: 'objective',
+    },
     rules: { description: 'rules of the feature just examined' },
   },
   messages: {
@@ -126,6 +130,7 @@ export function oneRAlgorithm(data: LearnData, options: OneROptions = {}): Algor
       return { candidates, best, done: j + 1 >= rd.d }
     },
     done: (s) => (s.done ? 'converged' : undefined),
+    reason: () => `every feature examined (${rd.d})`,
     observe: (s) => {
       const last = s.candidates[s.candidates.length - 1]
       return {
@@ -270,7 +275,7 @@ function looAccuracy(rd: RuleData, codes: readonly Int32Array[], subset: readonl
 
 const TABLE_SCHEMA: TraceSchema = channels({
   metrics: {
-    accuracy: { description: 'leave-one-out accuracy of the table', direction: 'higher' },
+    accuracy: { description: 'leave-one-out accuracy of the table', direction: 'higher', quantity: 'objective' },
     features: { description: 'features in the table' },
     cells: { description: 'cells in the table' },
   },
@@ -325,6 +330,10 @@ export function decisionTableAlgorithm(
       return { subset, accuracy: tried[best] as number, tried, done: subset.length >= maxFeatures }
     },
     done: (s) => (s.done ? 'converged' : undefined),
+    reason: (s) =>
+      s.subset.length >= maxFeatures
+        ? `the most features allowed (${maxFeatures}) are in the table`
+        : 'no further feature raises the leave-one-out accuracy',
     observe: (s) => ({
       metrics: {
         accuracy: s.accuracy,

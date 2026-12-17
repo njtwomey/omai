@@ -14,7 +14,7 @@ import { analyticObjective, type OptimiserShape, optimisers, type SmoothProblem 
 import { foldIn, type Key, normal } from '../random/index.ts'
 import { choice, dict, int, real, type SpaceValue } from '../space/index.ts'
 import { asTensor, primalOf, type TensorLike, toArray, toFlat, type Value } from '../tensor/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, divergedIfNotFinite, stateFromJson, stateToJson } from '../trace/index.ts'
 import { embeddingChain, embeddingVerbs } from './_chains.ts'
 import {
   drawIndices,
@@ -319,8 +319,13 @@ export function pacmapAlgorithm(
         loss: {
           description: 'the weighted pair loss at the iterate (the weights change with the phase)',
           direction: 'lower',
+          quantity: 'objective',
         },
-        gradNorm: { description: 'the norm of the gradient at the iterate', direction: 'lower' },
+        gradNorm: {
+          description: 'the norm of the gradient at the iterate',
+          direction: 'lower',
+          quantity: 'stationarity',
+        },
         phase: { description: 'the phase of the weight schedule, 1 to 3' },
       },
       tensors: { embedding: { role: 'state', description: 'the embedding', shape: ['n', 'k'] } },
@@ -344,7 +349,9 @@ export function pacmapAlgorithm(
       const next = pacmapLoss(y.flat(), k, pairs, pacmapWeights(ctx.t + 1, phases, midInit))
       return { y, opt: state, loss: next.loss, grad: Array.from(next.grad), gradNorm: dnrm2(next.grad) }
     },
-    done: (_s, t) => (t >= total ? 'completed' : undefined),
+    done: (s, t) => divergedIfNotFinite(s.loss, s.gradNorm) ?? (t >= total ? 'completed' : undefined),
+    reason: (_s, _t, status) =>
+      status === 'diverged' ? 'the loss or its gradient is not finite' : `all ${total} iterations of the schedule done`,
     observe: (s, t) => ({
       metrics: { loss: s.loss, gradNorm: s.gradNorm, phase: phaseOf(t) },
       tensors: { embedding: { role: 'state', value: s.y.flat(), shape: [n, k] } },

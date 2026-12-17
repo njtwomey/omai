@@ -6,7 +6,15 @@
 
 import { type Json, OmaiError } from '../../base/index.ts'
 import { concreteOrThrow, fromStorage, promoteFloat, type Tensor, type TensorLike } from '../../tensor/index.ts'
-import { type Algorithm, channels, type RunOptions, type RunStatus, runAlgorithm } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  divergedIfNotFinite,
+  type RunOptions,
+  type RunStatus,
+  runAlgorithm,
+  type TraceSchema,
+} from '../../trace/index.ts'
 
 /** Options of the one-sided Jacobi iteration. */
 export interface JacobiSvdOptions {
@@ -55,16 +63,17 @@ function maxCosineOf(u: ArrayLike<number>, m: number, n: number): number {
   return worst
 }
 
-const SCHEMA = channels({
-  metrics: {
-    maxCosine: { description: 'largest cosine between two columns (the off-diagonal measure)', direction: 'lower' },
-    sweeps: { description: 'full cyclic sweeps made' },
-  },
-  tensors: {
-    columns: { role: 'state', description: 'the working matrix A V, whose columns become U S' },
-    singularValues: { role: 'state', description: 'the column norms' },
-  },
-})
+const schemaOf = (m: number, n: number): TraceSchema =>
+  channels({
+    metrics: {
+      maxCosine: { description: 'largest cosine between two columns (the off-diagonal measure)', direction: 'lower' },
+      sweeps: { description: 'full cyclic sweeps made' },
+    },
+    tensors: {
+      columns: { role: 'state', description: 'the working matrix A V, whose columns become U S', shape: [m, n] },
+      singularValues: { role: 'state', description: 'the column norms', shape: [n] },
+    },
+  })
 
 /**
  * The singular values of a state: the norms of the working columns, in column order.
@@ -116,7 +125,7 @@ export function jacobiSvdAlgorithm(a: TensorLike, options: JacobiSvdOptions = {}
   return {
     name: 'jacobi-svd',
     config: { m, n, tol, granularity } as Json,
-    schema: SCHEMA,
+    schema: schemaOf(m, n),
     init: () => ({
       u: a0,
       v: identity,
@@ -172,7 +181,9 @@ export function jacobiSvdAlgorithm(a: TensorLike, options: JacobiSvdOptions = {}
       }
       return { u, v, sweeps, pair: [p, q], rotationsInSweep: rotations, maxCosine: maxCosineOf(u, m, n), finished }
     },
-    done: (s) => (s.finished ? 'converged' : undefined),
+    // A rotation is skipped where the columns are not numbers, so a lost matrix would otherwise pass as orthogonal.
+    done: (s) => divergedIfNotFinite(s.u) ?? (s.finished ? 'converged' : undefined),
+    reason: (_s, _t, status) => (status === 'diverged' ? 'the working matrix is not finite' : undefined),
     observe: (s) => ({
       metrics: { maxCosine: s.maxCosine, sweeps: s.sweeps },
       tensors: {

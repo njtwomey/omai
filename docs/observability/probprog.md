@@ -5,12 +5,12 @@ Searched first and reused: `methodCase`, `failureFixture`, `simulationCase`, `so
 
 ## 1. Numbers
 
-| what | count |
-| --- | --- |
-| cases | 86: 14 algorithms, 67 methods and 5 one-call functions |
-| failure fixtures | 69 |
+| what                 | count                                                                                                    |
+| -------------------- | -------------------------------------------------------------------------------------------------------- |
+| cases                | 86: 14 algorithms, 67 methods and 5 one-call functions                                                   |
+| failure fixtures     | 69                                                                                                       |
 | indexed, not covered | 12: the ELBO estimators, which have no run of their own (each is on the tape of the method that uses it) |
-| exemptions left | none |
+| exemptions left      | none                                                                                                     |
 
 No failure fixture: nested sampling, EP and VMP on a spec, belief propagation, the two EP searches, the GAM method, the trace-graph, trace-enumeration, amortised, graph and collapsed SVI methods, and the one-call functions.
 `probprog/model` has no algorithm, estimator or run of its own.
@@ -64,7 +64,6 @@ Not verified (no fixture reaches them): the `diverged` ends of NUTS, the hybrid 
 Not changed, already in [decisions.md](decisions.md): ends on a count still say `converged` (11), and nested sampling with zero likelihood everywhere (14).
 
 Noticed and left:
-
 - `abcRejection` takes a tracer in its options and records nothing (one pass of simulations).
 - `bnnReferenceRun` leaves no tape (a ten-minute reference script).
 - The benchmark and validation campaigns are harnesses that return summaries; not audited.

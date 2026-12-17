@@ -10,7 +10,7 @@
 import { hessian } from '../autodiff/index.ts'
 import { LOG_SQRT_2PI, OmaiError } from '../base/index.ts'
 import { logNdtr } from '../numerics/special/index.ts'
-import { loggedSolver, type SmoothProblem, smoothSolvers } from '../optim/index.ts'
+import { declaredSolver, type SmoothProblem, smoothSolvers } from '../optim/index.ts'
 import { type Key, key as makeKey } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
 import {
@@ -253,9 +253,9 @@ export function aftAlgorithm(
   data: AftData,
   hyper: Partial<AftHyper> = {},
   key: Key = makeKey(0),
-): ReturnType<typeof loggedSolver> {
+): ReturnType<typeof declaredSolver> {
   const h = { ...aftDefaults, ...hyper }
-  return loggedSolver(aftProblem(data, { distribution: h.distribution, fitIntercept: h.fitIntercept }), h.solver, key)
+  return declaredSolver(aftProblem(data, { distribution: h.distribution, fitIntercept: h.fitIntercept }), h.solver, key)
 }
 
 /** One parameter of a fitted accelerated failure time model. */
@@ -320,7 +320,7 @@ export function aft(
   const h = { ...aftDefaults, ...hyper }
   const problem = aftProblem(data, { distribution: h.distribution, fitIntercept: h.fitIntercept })
   const key = run.key ?? makeKey(0)
-  const result = runAlgorithm(loggedSolver(problem, h.solver, key), { ...run, key, maxSteps: h.maxIter })
+  const result = runAlgorithm(declaredSolver(problem, h.solver, key), { ...run, key, maxSteps: h.maxIter })
   const theta = smoothSolvers.params(h.solver, result.state).x
   const m = problem.dimension
   const info = problem.information(theta)
