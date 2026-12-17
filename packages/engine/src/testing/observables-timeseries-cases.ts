@@ -126,6 +126,46 @@ export const cases: readonly ObservableCase[] = [
   ),
   estimatorCase('etsForecaster', () => ts.etsForecaster(), { x: wave }),
   estimatorCase('arimaForecaster', () => ts.arimaForecaster({ order: [1, 0, 0] }), { x: wave }),
+  estimatorCase(
+    'autoArimaForecaster',
+    () => ts.autoArimaForecaster({ maxP: 1, maxQ: 1 }),
+    { x: wave },
+    {
+      skip: {
+        'R3.stop': 'it fits candidate models until none next to the best is better: there is no distance to its end',
+      },
+    },
+  ),
+  estimatorCase(
+    'autoEtsForecaster',
+    () => ts.autoEtsForecaster(),
+    { x: wave },
+    {
+      skip: { 'R3.stop': 'it fits every candidate once: there is no distance to its end' },
+    },
+  ),
+  solverCase('autoArimaAlgorithm', () => ts.autoArimaAlgorithm(series, { maxP: 1, maxQ: 1 }), {
+    skip: {
+      'R3.stop': 'it fits candidate models until none next to the best is better: there is no distance to its end',
+    },
+  }),
+  solverCase('autoEtsAlgorithm', () => ts.autoEtsAlgorithm(series), {
+    skip: { 'R3.stop': 'it fits every candidate once: there is no distance to its end' },
+  }),
+  solverCase(
+    'modelSearchAlgorithm',
+    () =>
+      ts.modelSearchAlgorithm<number, number>({
+        name: 'walk',
+        config: {},
+        start: [0],
+        label: String,
+        fit: (k) => ({ fit: k, criterion: (k - 3) ** 2, logLikelihood: 0 }),
+        neighbours: (k) => [k - 1, k + 1],
+        maxModels: 20,
+      }),
+    { skip: { 'R3.stop': 'it walks until no neighbour is better: there is no distance to its end' } },
+  ),
   estimatorCase('structuralForecaster', () => ts.structuralForecaster({ seasonal: 'dummy', period: 4 }), { x: wave }),
 
   solverCase('backtestAlgorithm', () => ts.backtestAlgorithm(rivals, series), {

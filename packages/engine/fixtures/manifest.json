@@ -5652,6 +5652,15 @@
       "cases": 17
     },
     {
+      "fixture": "timeseries/auto.json",
+      "source": "oracle/cases/timeseries/auto.py",
+      "reference": {
+        "statsmodels": "0.15.0",
+        "numpy": "2.5.4"
+      },
+      "cases": 8
+    },
+    {
       "fixture": "timeseries/cointegration.json",
       "source": "oracle/cases/timeseries/cointegration.py",
       "reference": {

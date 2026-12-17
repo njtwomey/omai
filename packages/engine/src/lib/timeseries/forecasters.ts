@@ -49,11 +49,10 @@ import {
   valueTypes,
 } from '../trace/index.ts'
 import { resolveSpec } from './_arima-model.ts'
-import { column, horizonOf, noRows, normalInterval, seriesOf } from './_forecaster.ts'
+import { arimaAhead, column, etsAhead, horizonOf, noRows, normalInterval, seriesOf } from './_forecaster.ts'
 import { NO_LIKELIHOOD } from './_ml.ts'
-import { type ArimaFit, type ArimaSpec, arimaFitAlgorithm, arimaForecast, type Trend } from './arima.ts'
-import { etsPredictionIntervals, etsPredictionVariance } from './ets-intervals.ts'
-import { type EtsFit, type EtsParameters, type EtsSpec, etsFitAlgorithm, etsForecast } from './smoothing.ts'
+import { type ArimaFit, type ArimaSpec, arimaFitAlgorithm, type Trend } from './arima.ts'
+import { type EtsFit, type EtsParameters, type EtsSpec, etsFitAlgorithm } from './smoothing.ts'
 
 /** A central prediction interval, one end per step ahead. */
 export interface ForecastInterval {
@@ -263,19 +262,6 @@ const etsSpecOf = (h: EtsForecasterHyper): EtsSpec => ({
   ...(h.seasonal === 'none' ? {} : { period: h.period }),
 })
 
-function etsAhead(p: EtsForecasterParams, horizon: number, options: ForecastOptions): Forecast {
-  const h = horizonOf(horizon, 'etsForecaster')
-  // The forecasts read no count of iterations.
-  const fit: EtsFit = { ...p, iterations: 0 }
-  const mean = column(etsForecast(fit, h).mean)
-  if (etsPredictionVariance(fit, h) === undefined && options.key === undefined) return { mean }
-  const level = options.level ?? 0.95
-  const given = options.key === undefined ? {} : { key: options.key }
-  const [first] = etsPredictionIntervals(fit, h, { levels: [level], ...given }).intervals
-  if (first === undefined) return { mean }
-  return { mean, interval: { level, lower: column(first.lower), upper: column(first.upper) } }
-}
-
 /**
  * Exponential smoothing (ETS) as a forecaster: the structure is the hyperparameters, the smoothing parameters and initial
  * states are fitted by maximum likelihood as `etsFit` does it (statsmodels' `ETSModel`). `session` steps through the
@@ -383,17 +369,6 @@ function arimaSpecOf(h: ArimaForecasterHyper): ArimaSpec {
     ...(h.period > 1 ? { seasonal: { order: h.seasonalOrder, period: h.period } } : {}),
     ...(h.trend === undefined ? {} : { trend: h.trend }),
   }
-}
-
-function arimaAhead(p: ArimaForecasterParams, horizon: number, options: ForecastOptions): Forecast {
-  const level = options.level ?? 0.95
-  // The forecasts read no count of iterations.
-  const fit: ArimaFit = { ...p.fit, iterations: 0 }
-  const f = arimaForecast(fit, p.series, horizonOf(horizon, 'arimaForecaster'), { levels: [level] })
-  const mean = column(f.mean)
-  const [first] = f.intervals
-  if (first === undefined) return { mean }
-  return { mean, interval: { level, lower: column(first.lower), upper: column(first.upper) } }
 }
 
 /**

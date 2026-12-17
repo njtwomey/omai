@@ -5,7 +5,16 @@ import type { Chain, LearnData, NoAnswers, NoChannels } from '../learn/index.ts'
 import { ndtri } from '../numerics/special/index.ts'
 import { add, asTensor, item, mul, sub, type Tensor, type TensorLike } from '../tensor/index.ts'
 import { asSeries } from './_series.ts'
-import type { ForecastInterval } from './forecasters.ts'
+import { type ArimaFit, arimaForecast } from './arima.ts'
+import { etsPredictionIntervals, etsPredictionVariance } from './ets-intervals.ts'
+import type {
+  ArimaForecasterParams,
+  EtsForecasterParams,
+  Forecast,
+  ForecastInterval,
+  ForecastOptions,
+} from './forecasters.ts'
+import { type EtsFit, etsForecast } from './smoothing.ts'
 
 /** The horizon, refused unless a positive whole number. */
 export function horizonOf(horizon: number, who: string): number {
@@ -31,4 +40,30 @@ export const noRows: Chain<NoAnswers, NoChannels> = () => ({ answers: {}, channe
 export function normalInterval(mean: Tensor, spread: Tensor, level: number): ForecastInterval {
   const half = mul(spread, item(ndtri((1 + level) / 2)))
   return { level, lower: sub(mean, half) as Tensor<'float64'>, upper: add(mean, half) as Tensor<'float64'> }
+}
+
+/** The forecasts of a fitted ETS model, with the interval in closed form or, given a key, simulated. */
+export function etsAhead(p: EtsForecasterParams, horizon: number, options: ForecastOptions): Forecast {
+  const h = horizonOf(horizon, 'etsForecaster')
+  // The forecasts read no count of iterations.
+  const fit: EtsFit = { ...p, iterations: 0 }
+  const mean = column(etsForecast(fit, h).mean)
+  if (etsPredictionVariance(fit, h) === undefined && options.key === undefined) return { mean }
+  const level = options.level ?? 0.95
+  const given = options.key === undefined ? {} : { key: options.key }
+  const [first] = etsPredictionIntervals(fit, h, { levels: [level], ...given }).intervals
+  if (first === undefined) return { mean }
+  return { mean, interval: { level, lower: column(first.lower), upper: column(first.upper) } }
+}
+
+/** The forecasts of a fitted ARIMA model with the interval. */
+export function arimaAhead(p: ArimaForecasterParams, horizon: number, options: ForecastOptions): Forecast {
+  const level = options.level ?? 0.95
+  // The forecasts read no count of iterations.
+  const fit: ArimaFit = { ...p.fit, iterations: 0 }
+  const f = arimaForecast(fit, p.series, horizonOf(horizon, 'arimaForecaster'), { levels: [level] })
+  const mean = column(f.mean)
+  const [first] = f.intervals
+  if (first === undefined) return { mean }
+  return { mean, interval: { level, lower: column(first.lower), upper: column(first.upper) } }
 }

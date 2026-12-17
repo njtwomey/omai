@@ -81,7 +81,11 @@ export function likelihoodAlgorithm(
   nobs: number,
   options: LikelihoodOptions = {},
 ): Algorithm<BfgsState> {
-  const base = bfgsAlgorithm(finiteDifferenceObjective(negLogLikPerObs, `${name}-nll`), Array.from(x0), {
+  // A model with no coefficient to search (white noise, a random walk) still has a likelihood: one coordinate that the
+  // objective does not read stands in, and its gradient of zero ends the run at the start.
+  const searched = x0.length > 0 ? negLogLikPerObs : () => negLogLikPerObs(new Float64Array(0))
+  const start = x0.length > 0 ? Array.from(x0) : [0]
+  const base = bfgsAlgorithm(finiteDifferenceObjective(searched, `${name}-nll`), start, {
     gradTol: options.gradTol ?? 1e-6,
   })
   const baseSchema = base.schema

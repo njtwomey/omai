@@ -23,6 +23,18 @@ const ROWS: readonly ChannelRow[] = [
     queries: [],
   },
   {
+    name: 'autoArimaForecaster',
+    make: () => timeseries.autoArimaForecaster({ maxP: 1, maxQ: 1 }),
+    data: { x: series },
+    queries: [],
+  },
+  {
+    name: 'autoEtsForecaster',
+    make: () => timeseries.autoEtsForecaster(),
+    data: { x: series },
+    queries: [],
+  },
+  {
     name: 'bocpdDetector',
     make: () => timeseries.bocpdDetector,
     data: timeseries.changepointData(series),

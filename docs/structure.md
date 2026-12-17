@@ -6592,6 +6592,12 @@ throughout (as `signal/parametric.ts` and `datasets/timeseries.ts`).
   observation per step: forecast, residual, states and the running likelihood as metrics; serialisable), `etsFitAlgorithm`
   and `etsFit` (BFGS on logistic-bounded smoothing parameters and the initial states), `etsForecast` (point forecasts,
   analytic standard errors and intervals for additive models). Recursions and likelihood follow statsmodels' `ETSModel`.
+- `model-search.ts`: `modelSearchAlgorithm` (candidate models compared by an information criterion, one fitted a step
+  as a child run; with a rule for neighbours the search is stepwise), `MODEL_SEARCH_CHANNELS`.
+- `auto.ts`: the automatic choice of a model: `arimaDifferences` (seasonal strength of an STL, then KPSS, as R's
+  `auto.arima`), `autoArima` (stepwise as Hyndman and Khandakar, or a grid; AIC, AICc, BIC), `autoEts` (every
+  admissible error, trend and season), their algorithms and the forecasters `autoArimaForecaster` and
+  `autoEtsForecaster`.
 - `forecasters.ts`: forecasters as estimators (`fit` takes a series, `forecast(horizon, { level, key })` gives the
   means and a prediction interval): `seasonalNaive` (channel `solver/residuals`), `etsForecaster` and
   `arimaForecaster` over `etsFitAlgorithm` and `arimaFitAlgorithm` on the iterative base (`session` steps through the fit,
