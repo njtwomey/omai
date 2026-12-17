@@ -186,7 +186,7 @@ export function lofAlgorithm(x: TensorLike, options: LofAlgorithmOptions = {}): 
       const lof = s.neighbours.map((ix, i) => mean(ix.map((o) => (s.lrd[o] ?? 0) / (s.lrd[i] ?? 1))))
       return { ...s, stage: 3, lof }
     },
-    done: (s) => (s.stage >= 3 ? (divergedIfNotFinite(...s.lof) ?? 'completed') : undefined),
+    done: (s) => (s.stage >= 3 ? (divergedIfNotFinite(s.lof) ?? 'completed') : undefined),
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'a factor is not finite' : 'neighbourhoods, densities and factors are computed',
     observe: (s) => ({
@@ -902,7 +902,7 @@ export function knnAlgorithm(x: TensorLike, options: KnnAlgorithmOptions = {}): 
       }
       return { ...s, stage: 2, scores: s.distances.map((d) => aggregateDistances(d, how)) }
     },
-    done: (s) => (s.stage >= 2 ? (divergedIfNotFinite(...s.scores) ?? 'completed') : undefined),
+    done: (s) => (s.stage >= 2 ? (divergedIfNotFinite(s.scores) ?? 'completed') : undefined),
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'a score is not finite' : 'neighbourhoods and scores are computed',
     observe: (s) => ({
