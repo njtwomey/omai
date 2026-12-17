@@ -3651,7 +3651,7 @@ none of those weights. Each file builds its specs with `specOf(category, inputs,
   them aliases of `stats/correlation.ts` once the stats domain exists; for now they are implemented here), Cramer's
   V, Theil's U, Lin's concordance correlation, Bland-Altman limits, intraclass correlation (all six Shrout-Fleiss
   forms), weighted Cohen's kappa, Fleiss' kappa (and Randolph's), Krippendorff's alpha (nominal, ordinal, interval,
-  ratio, missing data).
+  ratio, missing data), and `meanCorrelationCoefficient` (recovered against true sources).
 - `distances.ts`: Minkowski distances, cosine similarity, Mahalanobis distance, Procrustes disparity (metrics over
   the canonical `numerics/geometry` functions), Hausdorff and Chamfer distances between point sets.
 - `forecasting.ts`: MAPE (`mape`, an alias of the regression metric), sMAPE, WMAPE, MASE, RMSSE, MSIS, CRPS for
@@ -8259,6 +8259,7 @@ built from: `numerics/linalg`, `optim`, `probprog` (latent-variable programs), `
   (varimax, quartimax).
 - `kernel-pca.ts`: kernel PCA with pre-images.
 - `ica.ts`: FastICA (parallel and deflation, traced), Infomax.
+- `nonlinear-ica.ts`: nonlinear ICA by time-, permutation- and generalised contrastive learning.
 - `nmf.ts`: NMF (multiplicative updates, HALS, coordinate descent; Frobenius and KL), online NMF.
 - `svd.ts`: truncated SVD (LSA), dictionary learning and sparse coding (from `optim/sparse.ts`).
 - `cross-decomposition.ts`: CCA, PLS regression, PLS canonical, PLS-SVD.
@@ -9014,6 +9015,7 @@ built from: `data`, `random`, `dists`, `probprog`, `stochastic`, `graph`, `text`
 - `regression.ts`: `makeRegression` (several targets, low-rank designs with an effective rank, column shuffling),
   Friedman 1 to 3, `sparseUncorrelated`, with regression functions and joint log densities.
 - `additive.ts`: `additiveData`, Gu and Wahba's known smooth components with a Gaussian, Poisson or Bernoulli response.
+- `nonstationary.ts`: `nonstationaryMixture`, sources of changing variance through an invertible nonlinear mixing.
 - `regression-curves.ts`: `curve` (any function on a range, uniform, sorted, grid or gapped design, Gaussian noise; the
   named curves are presets of the same construction), one-dimensional functions (`sineCurve`, `stepCurve`, `sincCurve`, `dopplerCurve`,
   `heteroscedastic` noise), additive (GAM) data (`additiveModel`, with its components) and additive data with a pairwise interaction

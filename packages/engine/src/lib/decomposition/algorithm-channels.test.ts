@@ -27,6 +27,7 @@ import * as D from './index.ts'
 import { ldaChannels } from './lda.ts'
 import { miniBatchNmfChannels } from './minibatch-nmf.ts'
 import { nmfChannels } from './nmf.ts'
+import { contrastiveIcaChannels } from './nonlinear-ica.ts'
 import { ojaPcaChannels } from './oja.ts'
 import { incrementalPcaChannels, pcaChannels, powerPcaChannels } from './pca.ts'
 import { factorAnalysisChannels } from './probabilistic.ts'
@@ -86,6 +87,11 @@ const exBatches = [
 ] as const
 
 describeAlgorithmChannels([
+  algorithmRow(
+    () => D.contrastiveIcaAlgorithm({ x: mixed, u: floor(div(t20, 5)) }, { steps: 12 }),
+    contrastiveIcaChannels,
+    15,
+  ),
   algorithmRow(() => D.plsAlgorithm(x3Rows, y2Rows, 'regression', 2), plsChannels, 4),
   algorithmRow(
     () => D.miniBatchDictionaryLearningAlgorithm(exMatrix(), exAtoms(), { batchSize: 4 }),

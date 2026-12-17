@@ -115,6 +115,8 @@ const twoResponses = { x: x3, y: y2 }
 const plainFit = 'the fit is one call that has no session: the tape is what the tracer it is given receives'
 
 /** The cases of decomposition. */
+const standardised = 'the columns are standardised first, so large values cannot overflow the network'
+
 export const cases: readonly ObservableCase[] = [
   // algorithms
   solverCase('pcaSvdAlgorithm', () => D.pcaSvdAlgorithm(x3, 2), {
@@ -233,6 +235,33 @@ export const cases: readonly ObservableCase[] = [
     steps: 4,
     config: { n: 60, pulses: 1, pulseLength: 6, occurrences: 2, filters: 1, length: 6, codeSteps: 5, filterSteps: 5 },
   }),
+  // nonlinear ICA by contrastive learning: three segments of the twelve rows
+  solverCase(
+    'contrastiveIcaAlgorithm',
+    () => D.contrastiveIcaAlgorithm({ x: x3, u: floor(div(i, 4)) }, { steps: 4, hidden: [4] }),
+    { steps: 6, skip: { 'R7.failure': standardised } },
+  ),
+  estimatorCase(
+    'timeContrastiveLearning',
+    () => D.timeContrastiveLearning.with({ steps: 4, hidden: [4] }),
+    { x: x3, y: floor(div(i, 4)) },
+    { steps: 6, skip: { 'R7.failure': standardised } },
+  ),
+  estimatorCase(
+    'permutationContrastiveLearning',
+    () => D.permutationContrastiveLearning.with({ steps: 4 }),
+    { x: x3 },
+    {
+      steps: 6,
+      skip: { 'R7.failure': standardised },
+    },
+  ),
+  estimatorCase(
+    'generalisedContrastiveLearning',
+    () => D.generalisedContrastiveLearning.with({ steps: 4 }),
+    { x: x3, y: c3 },
+    { steps: 6, skip: { 'R7.failure': standardised } },
+  ),
   // estimators: cross-decomposition and the regressions on components
   estimatorCase('plsRegression', () => D.plsRegression.with({ nComponents: 2 }), twoResponses, {
     steps: 4,
