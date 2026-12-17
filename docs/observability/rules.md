@@ -11,7 +11,7 @@ Searched first and reused: `solverCase`, `estimatorCase` and the reasons and qua
 | cases                | 14: the 9 indexed methods, the OneR, decision table, CORELS and rule list searches, and PRISM mode  |
 | indexed, not covered | 0                                                                                                   |
 | exemptions left      | none                                                                                                |
-| skips                | R3 on covering; R3.stop on the other searches; R1.never-emitted on the seven estimators (RUL-F03)   |
+| skips                | R3 on covering; R3.stop on the other searches                                                       |
 | failure fixtures     | none: labels are class codes, and a missing feature value is a value the rules are written to carry |
 
 ## Gaps, ranked
@@ -20,8 +20,8 @@ Fixed:
 - **RUL-F01.** No rule search said why it ended. They do: the class left, the rules or features allowed, the list certified or the prefix budget spent.
 - **RUL-F02.** OneR's best errors, the decision table's accuracy, RIPPER's description length, CORELS' objective and the best log posterior had no quantity.
 
-Left:
-- **RUL-F03.** On the estimators the `solver/` paths and the typed `rule/`, `ruleset/`, `search/` and `chain/` paths read the same observations. A tape that subscribes both, as `'all'` does, records only the typed path; a `solver/` path records when it is asked for alone. The iterative base builds these paths, as ANO-F04 in [anomaly.md](anomaly.md).
+Fixed later:
+- **RUL-F03.** On the estimators the `solver/` paths and the typed `rule/`, `ruleset/`, `search/` and `chain/` paths read the same observations. A tape that subscribed both, as `'all'` does, recorded only the typed path. Both record, as ANO-F04 in [anomaly.md](anomaly.md).
 
 ## Behaviour changes
 

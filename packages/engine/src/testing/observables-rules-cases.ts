@@ -18,12 +18,6 @@ const combinatorial = { 'R3.stop': 'a combinatorial search: there is no first-or
 // A covering learner adds one rule at a time by a local quality and minimises nothing over the rule set.
 const covering = { R3: 'it adds one rule at a time by a local quality measure: nothing is optimised over the set' }
 
-// The rule and rule-set paths of an estimator read the same observations as its `solver/` paths. With both subscribed,
-// as `'all'` does, only the typed path is written; a `solver/` path asked for alone records.
-const alias = {
-  'R1.never-emitted': 'a typed path reads the same observation: with both subscribed it is the one written',
-}
-
 /** The cases of rules. */
 export const cases: readonly ObservableCase[] = [
   solverCase('coveringAlgorithm', () => R.coveringAlgorithm(data), { steps: 60, skip: covering }),
@@ -42,24 +36,24 @@ export const cases: readonly ObservableCase[] = [
     steps: 50,
     skip: combinatorial,
   }),
-  estimatorCase('cn2Classifier', () => R.cn2Classifier(), data, { steps: 60, skip: { ...covering, ...alias } }),
-  estimatorCase('prismClassifier', () => R.prismClassifier(), data, { steps: 60, skip: { ...covering, ...alias } }),
+  estimatorCase('cn2Classifier', () => R.cn2Classifier(), data, { steps: 60, skip: covering }),
+  estimatorCase('prismClassifier', () => R.prismClassifier(), data, { steps: 60, skip: covering }),
   estimatorCase('ripperClassifier', () => R.ripperClassifier(), data, {
     steps: 200,
-    skip: { ...combinatorial, ...alias },
+    skip: combinatorial,
   }),
-  estimatorCase('oneRClassifier', () => R.oneRClassifier(), data, { steps: 10, skip: { ...combinatorial, ...alias } }),
+  estimatorCase('oneRClassifier', () => R.oneRClassifier(), data, { steps: 10, skip: combinatorial }),
   estimatorCase('decisionTableClassifier', () => R.decisionTableClassifier(), data, {
     steps: 10,
-    skip: { ...combinatorial, ...alias },
+    skip: combinatorial,
   }),
   estimatorCase('corelsClassifier', () => R.corelsClassifier({ minSupport: 0.2 }), data, {
     steps: 300,
-    skip: { ...combinatorial, ...alias },
+    skip: combinatorial,
   }),
   estimatorCase('bayesianRuleListClassifier', () => R.bayesianRuleListClassifier({ steps: 50 }), data, {
     steps: 50,
-    skip: { ...combinatorial, ...alias },
+    skip: combinatorial,
   }),
 ]
 

@@ -47,6 +47,18 @@ describe('per-path detail and budgets', () => {
     expect(rec.events.slice(-2).map((e) => e.type)).toEqual(['tensor', 'message'])
   })
 
+  it('writes every path that reads one observation, each under its own name', () => {
+    const both = { 'solver/trees': scalar({ from: 'trees' }), 'forest/trees': scalar({ from: 'trees' }) }
+    const r = resolve(both, { 'solver/trees': Log(), 'forest/trees': Log() })
+    const rec = recorder()
+    const run = startRun(gated(rec, r, scheduler(r)), { name: 'x', seed: 0, config: {}, policy: r.policy })
+    run.metric(1, 'trees', 3)
+    expect(rec.events.flatMap((e) => (e.type === 'metric' ? [[e.name, e.value]] : []))).toEqual([
+      ['solver/trees', 3],
+      ['forest/trees', 3],
+    ])
+  })
+
   it('stops a path once its events pass their byte budget, and leaves the others alone', () => {
     const r = resolve(contract, { 'c/n': Log({ budget: 150 }), 'a/t': Log() })
     const s = scheduler(r)

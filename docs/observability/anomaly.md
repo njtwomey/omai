@@ -11,7 +11,7 @@ Searched first and reused: `solverCase`, `estimatorCase`, `failureFixture`, `div
 | cases                | 14: the stepped detectors, their estimators, and the closed-form detectors |
 | indexed, not covered | 0                                                                          |
 | exemptions left      | none                                                                       |
-| skips                | R3 on every case; the shadowed `solver/` paths of the two forests          |
+| skips                | R3 on every case                                                           |
 | failure fixtures     | 3 (rows whose squared distances overflow), all end `diverged`              |
 
 ## Judgement
@@ -25,8 +25,8 @@ Fixed.
 - **ANO-F02.** The PCA detector, HBOS and ECOD left a tape with no run and no end.
 - **ANO-F03.** No detector gave a reason for its end.
 
-Left.
-- **ANO-F04.** On the two isolation forest estimators `solver/trees` and `forest/trees` are two names for one observation, and so are `solver/scoreChange` and `forest/scoreChange`. A tape that subscribes both, as `'all'` does, records only the `forest/` path; the `solver/` path records when it is asked for alone.
+Fixed later.
+- **ANO-F04.** On the two isolation forest estimators `solver/trees` and `forest/trees` are two names for one observation, and so are `solver/scoreChange` and `forest/scoreChange`. A tape that subscribed both, as `'all'` does, recorded only the `forest/` path. Every subscribed path that reads an observation records it (`lib/trace/logging.ts`).
 
 ## Behaviour changes
 
