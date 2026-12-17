@@ -30,7 +30,7 @@ Gradient descent, momentum and Adam against BFGS, L-BFGS and Newton on the Rosen
 
 ![Six optimisers on the Rosenbrock function: their paths over the function and the loss against the step on a log axis](optimisers/figure.svg)
 
-[optimisers/main.tsx](optimisers/main.tsx), [optimisers/README.md](optimisers/README.md), tape: [tape-adam.json](optimisers/tape-adam.json), tape: [tape-bfgs.json](optimisers/tape-bfgs.json), tape: [tape-gradient-descent.json](optimisers/tape-gradient-descent.json), tape: [tape-lbfgs.json](optimisers/tape-lbfgs.json), tape: [tape-momentum.json](optimisers/tape-momentum.json), tape: [tape-newton.json](optimisers/tape-newton.json)
+[optimisers/main.tsx](optimisers/main.tsx), [optimisers/README.md](optimisers/README.md), tape: [tape-gradient-descent.json](optimisers/tape-gradient-descent.json), tape: [tape-momentum.json](optimisers/tape-momentum.json), tape: [tape-adam.json](optimisers/tape-adam.json), tape: [tape-bfgs.json](optimisers/tape-bfgs.json), tape: [tape-lbfgs.json](optimisers/tape-lbfgs.json), tape: [tape-newton.json](optimisers/tape-newton.json)
 
 ## Pause, jump back, compare with the truth
 
@@ -46,7 +46,7 @@ A kernel support vector classifier with a small and a large C: the score, the bo
 
 ![Two support vector classifiers on the two-moons data: the score as a heat map with the boundary and margins as contours, and the support vectors ringed](svm/figure.svg)
 
-[svm/main.tsx](svm/main.tsx), [svm/README.md](svm/README.md), tape: [tape-large-c.json](svm/tape-large-c.json), tape: [tape-small-c.json](svm/tape-small-c.json)
+[svm/main.tsx](svm/main.tsx), [svm/README.md](svm/README.md), tape: [tape-small-c.json](svm/tape-small-c.json), tape: [tape-large-c.json](svm/tape-large-c.json)
 
 # More
 
@@ -56,7 +56,7 @@ Epsilon-greedy, UCB1 and Thompson sampling on a five-armed bandit: the regret cu
 
 ![Cumulative regret of three bandit strategies over 400 pulls, and the number of pulls of each of the five arms](bandit/figure.svg)
 
-[bandit/main.tsx](bandit/main.tsx), [bandit/README.md](bandit/README.md), tape: [tape-epsilon-greedy.json](bandit/tape-epsilon-greedy.json), tape: [tape-thompson.json](bandit/tape-thompson.json), tape: [tape-ucb1.json](bandit/tape-ucb1.json)
+[bandit/main.tsx](bandit/main.tsx), [bandit/README.md](bandit/README.md), tape: [tape-epsilon-greedy.json](bandit/tape-epsilon-greedy.json), tape: [tape-ucb1.json](bandit/tape-ucb1.json), tape: [tape-thompson.json](bandit/tape-thompson.json)
 
 ## Finding the moment a stream changes
 
@@ -144,7 +144,7 @@ grad(grad(f)), hessian and hvp; Newton reaches the minimum in 12 steps where gra
 
 ![Newton's path against gradient descent on the Rosenbrock function, with the curvature at two points](newton/figure.svg)
 
-[newton/main.tsx](newton/main.tsx), [newton/README.md](newton/README.md), tape: [tape-gradient-descent.json](newton/tape-gradient-descent.json), tape: [tape-newton.json](newton/tape-newton.json)
+[newton/main.tsx](newton/main.tsx), [newton/README.md](newton/README.md), tape: [tape-newton.json](newton/tape-newton.json), tape: [tape-gradient-descent.json](newton/tape-gradient-descent.json)
 
 ## Predators and prey, from an equation
 
@@ -208,5 +208,5 @@ Six pigeons cannot each have their own hole in five holes. Two SAT solvers, DPLL
 
 ![Conflicts and decision level against steps for the DPLL and CDCL solvers on the pigeonhole formula with six pigeons and five holes](sat/figure.svg)
 
-[sat/main.tsx](sat/main.tsx), [sat/README.md](sat/README.md), tape: [tape-cdcl.json](sat/tape-cdcl.json), tape: [tape-dpll.json](sat/tape-dpll.json)
+[sat/main.tsx](sat/main.tsx), [sat/README.md](sat/README.md), tape: [tape-dpll.json](sat/tape-dpll.json), tape: [tape-cdcl.json](sat/tape-cdcl.json)
 

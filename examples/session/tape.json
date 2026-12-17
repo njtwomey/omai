@@ -46,7 +46,8 @@
                 },
                 "solver/gap": {
                   "description": "the primal-dual gap of the pair being solved (zero at the optimum)",
-                  "direction": "lower"
+                  "direction": "lower",
+                  "quantity": "gap"
                 },
                 "solver/violation": {
                   "description": "the largest KKT violation m(alpha) - M(alpha) of the working-set selection",

@@ -14,7 +14,7 @@
         "maxDepth": 3
       },
       "head": 9,
-      "status": "converged",
+      "status": "completed",
       "run": {
         "schema": "omai.run/1",
         "events": [
@@ -805,7 +805,7 @@
           {
             "type": "end",
             "runId": "decision-tree-classifier:0",
-            "status": "converged",
+            "status": "completed",
             "steps": 9,
             "summary": {},
             "reason": "no node is left to split"
