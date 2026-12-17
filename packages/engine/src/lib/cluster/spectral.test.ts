@@ -10,6 +10,19 @@ import { affinityMatrix, spectralClustering, spectralClusteringEmbedding } from 
 const ring = generate(circles, { key: key(4), knobs: { n: 80, noise: 0.03, factor: 0.3 } }).data
 
 describe('spectral clustering', () => {
+  it('takes a precomputed affinity as a matrix or as the flat values affinityMatrix returns', () => {
+    const x = [[0], [0.1], [0.3], [5], [5.1], [5.3]]
+    const flat = affinityMatrix(x, 'rbf', { gamma: 1 })
+    const square = Array.from({ length: 6 }, (_, i) => flat.slice(i * 6, i * 6 + 6))
+    const options = { nClusters: 2, affinity: 'precomputed' } as const
+    const e = spectralClusteringEmbedding(flat, options)
+    expect(e.data).toEqual(spectralClusteringEmbedding(square, options).data)
+    expect(e.rows).toHaveLength(6)
+    expect(e.rows.flat()).toEqual(e.data)
+    expect(affinityMatrix(flat, 'precomputed')).toEqual(flat)
+    expect(() => spectralClusteringEmbedding([1, 2, 3], options)).toThrow(/n \* n/)
+  })
+
   it('separates concentric circles with a neighbour graph; the embedding has one column per cluster', () => {
     const f = spectralClustering
       .with({ nClusters: 2, affinity: 'nearest_neighbors', nNeighbors: 8 })
