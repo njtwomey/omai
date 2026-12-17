@@ -6942,7 +6942,8 @@ algorithm with one cycle over the features per step, `explainableBoosting` runs 
 member (or round) sees a class-balanced random sample, through the `balance` hyperparameter of bagging, forests and
 AdaBoost (`balancedBag` of `learn/preprocessing`); a row a member's sample leaves out is out of bag for it, so the
 stages show the balanced bags.
-`stacking.ts` has voting (hard, soft, weighted) and stacking (the final estimator on out-of-fold predictions), one base
+`stacking.ts` has voting (hard, soft, weighted) and stacking (the final estimator on out-of-fold predictions, kept as
+`outOfFold`, or on a held-out share with `blend`; a non-negative final is `linearModel({ positive: true })`), one base
 estimator per step, logging `ensemble/baseScores`, `ensemble/weights`, `ensemble/diversity`. The fit of each records the
 stages (`ensemble/stages`, an `EnsembleStages` projection of the tape).
 

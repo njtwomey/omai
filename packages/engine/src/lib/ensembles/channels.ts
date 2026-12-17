@@ -325,6 +325,8 @@ export interface StackingFitChannels {
   readonly 'ensemble/diversity': TensorSteps
   readonly 'ensemble/weight': RealSteps
   readonly 'ensemble/trainScore': RealSteps
+  /** A stack's matrix Z of out-of-fold predictions, on its last step `[rows, columns]`. */
+  readonly 'ensemble/outOfFold': TensorSteps
   readonly 'eval/accuracy': RealSteps
   readonly 'eval/r2': RealSteps
 }
@@ -342,6 +344,13 @@ export const STACKING_FIT: ChannelTable<StackingFitChannels> = {
   ),
   'ensemble/weight': stepChannels.real('the new base’s voting weight'),
   'ensemble/trainScore': stepChannels.real('the ensemble’s training accuracy (or R²)', 'higher'),
+  'ensemble/outOfFold': onlyWhen(
+    'stacking',
+    stepChannel(
+      'the out-of-fold predictions the final estimator is fitted to',
+      valueTypes.float64(['rows', 'columns']),
+    ),
+  ),
   'eval/accuracy': onlyWhen('classification', stepChannels.real('the ensemble’s training accuracy so far', 'higher')),
   'eval/r2': onlyWhen('regression', stepChannels.real('the ensemble’s training R² so far', 'higher')),
 }

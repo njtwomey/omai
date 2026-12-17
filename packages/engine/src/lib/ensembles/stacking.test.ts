@@ -4,8 +4,9 @@ import { classificationSet, regressionSet } from '../../testing/supervised.ts'
 import { iris } from '../datasets/index.ts'
 import { mlpClassifier } from '../learn/mlp.ts'
 import { crossValPredict } from '../learn/model-selection/cross-validation.ts'
+import { linearModel } from '../linear/index.ts'
 import { key } from '../random/index.ts'
-import { toFlat } from '../tensor/index.ts'
+import { type Tensor, toArray, toFlat } from '../tensor/index.ts'
 import { Log, metricSeries, type Run, tensorSeries } from '../trace/index.ts'
 import { decisionTreeClassifier, decisionTreeRegressor } from '../trees/decision-tree.ts'
 import { stackingClassifier, stackingRegressor, votingClassifier, votingRegressor } from './stacking.ts'
@@ -136,5 +137,39 @@ describe('stacking', () => {
   it('rejects bad hyperparameters', () => {
     expect(() => votingClassifier({ estimators: [] }).fit(flowers)).toThrow(/at least one/)
     expect(() => votingClassifier({ estimators: bases, weights: [1] }).fit(moons)).toThrow(/weights/)
+  })
+})
+
+describe('the matrix a stack learns from', () => {
+  const [x, y] = [sine.x, toFlat(sine.y) as number[]]
+  const two = [
+    ['stump', decisionTreeRegressor({ maxDepth: 1, record: 0 })],
+    ['tree', decisionTreeRegressor({ maxDepth: 4, record: 0 })],
+  ] as const
+  const nonNegative = linearModel({ positive: true })
+
+  it('is kept in the fit, and a non-negative final estimator weighs its columns', () => {
+    const f = stackingRegressor({ estimators: two, final: nonNegative, cv: 4 }).fit({ x, y }, { key: key(5) })
+    const z = f.params.outOfFold ?? []
+    expect(z).toHaveLength(80)
+    expect(f.params.holdout).toBeNull()
+    const direct = nonNegative.fit({ x: z, y }).params
+    expect(f.params.weights).toEqual(direct.coef)
+    expect(f.params.weights.every((w) => w >= 0)).toBe(true)
+  })
+
+  it('under blending is the held-out rows, seen by bases fitted to the others', () => {
+    const f = stackingRegressor({ estimators: two, final: nonNegative, blend: 0.25 }).fit({ x, y }, { key: key(6) })
+    const holdout = f.params.holdout ?? []
+    expect(holdout).toHaveLength(20)
+    const rest = [...Array(80).keys()].filter((i) => !holdout.includes(i))
+    const all = toArray(x) as unknown as number[][]
+    const rows = (of: number[]): number[][] => of.map((i) => all[i] ?? [])
+    for (const [j, [, base]] of two.entries()) {
+      const alone = base.fit({ x: rows(rest), y: rest.map((i) => y[i] ?? 0) })
+      const want = toFlat(alone.predict?.(rows(holdout)) as Tensor) as number[]
+      expect((f.params.outOfFold ?? []).map((r) => r[j])).toEqual(want)
+    }
+    expect(() => stackingRegressor({ estimators: two, blend: 1 }).fit({ x, y })).toThrow(/blending/)
   })
 })
