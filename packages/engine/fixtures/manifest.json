@@ -5670,6 +5670,15 @@
       "cases": 16
     },
     {
+      "fixture": "timeseries/egarch.json",
+      "source": "oracle/cases/timeseries/egarch.py",
+      "reference": {
+        "scipy": "1.18.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 11
+    },
+    {
       "fixture": "timeseries/smoothing.json",
       "source": "oracle/cases/timeseries/smoothing.py",
       "reference": {

@@ -315,19 +315,12 @@ export function asymmetricFitAlgorithm(
       lowest = value
     }
   }
-  const algorithm = likelihoodSlot(
-    `${spec.kind}-fit`,
-    { spec },
-    objective,
-    start,
-    n,
-    {
-      ...(options.solver === undefined ? {} : { solver: options.solver }),
-      ...(options.gradTol === undefined ? {} : { tol: options.gradTol }),
-      ...(options.key === undefined ? {} : { key: options.key }),
-      ...(r.egarch ? { gradient } : {}),
-    },
-  )
+  const algorithm = likelihoodSlot(`${spec.kind}-fit`, { spec }, objective, start, n, {
+    ...(options.solver === undefined ? {} : { solver: options.solver }),
+    ...(options.gradTol === undefined ? {} : { tol: options.gradTol }),
+    ...(options.key === undefined ? {} : { key: options.key }),
+    ...(r.egarch ? { gradient } : {}),
+  })
   return {
     algorithm,
     fit: (u, iterations = 0, converged = true) => {
@@ -360,7 +353,9 @@ export function asymmetricFitAlgorithm(
 }
 
 /**
- * Fit an EGARCH or APARCH model by maximum likelihood.
+ * Fit an EGARCH or APARCH model by maximum likelihood. EGARCH uses the exact gradient and starts at the most likely of
+ * a grid of starting values. Where its filter is not invertible the EGARCH likelihood is spiked and has no maximum, and
+ * a search that goes there ends with `converged` false; short series with little clustering of volatility can.
  *
  * @param y - The series (returns, typically).
  * @param spec - The structure.
