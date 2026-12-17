@@ -404,6 +404,12 @@ export const cases: readonly ObservableCase[] = [
     { steps: 50 },
   ),
   estimatorCase(
+    'entropyMinimisation',
+    () => Learn.entropyMinimisation(),
+    { x: xBin, y: where(greater(arange(bags.length), 3), -1, mod(arange(bags.length), 2)) },
+    { steps: 50 },
+  ),
+  estimatorCase(
     'meanMapClassifier',
     () => Learn.meanMapClassifier({ l2: 0.01 }),
     Learn.bagData(xBin, bags, {

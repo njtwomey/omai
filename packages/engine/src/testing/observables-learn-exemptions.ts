@@ -233,6 +233,7 @@ export const exemptions: ObservableExemptions = {
     ['puClassifier', 2, 0, 2, 1],
     ['elkanNoto', 0, 0, 0, 1],
     ['labelProportionClassifier', 2, 0, 2, 1],
+    ['entropyMinimisation', 4, 0, 3, 1],
     ['meanMapClassifier', 2, 0, 5, 1],
     ['multipleInstanceSvm', 1, 0, 0, 1],
     ['coTeaching', 3, 0, 0, 1],

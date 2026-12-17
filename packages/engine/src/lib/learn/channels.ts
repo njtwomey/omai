@@ -904,6 +904,21 @@ export const MEAN_MAP_FIT: ChannelTable<MeanMapFitChannels> = {
   'solver/operator': float64('the mean operator, once', 'features', 'classes'),
 }
 
+/** What a fit of `entropyMinimisation` can report. */
+export interface EntropyMinimisationFitChannels extends LinearLossFitChannels {
+  readonly 'solver/crossEntropy': RealSteps
+  readonly 'solver/entropy': RealSteps
+  readonly 'solver/weights': TensorSteps
+}
+
+/** The fit channels of `entropyMinimisation`. */
+export const ENTROPY_MINIMISATION_FIT: ChannelTable<EntropyMinimisationFitChannels> = {
+  ...LINEAR_LOSS_FIT,
+  'solver/crossEntropy': real('the mean cross-entropy of the labelled rows', 'lower'),
+  'solver/entropy': real('the mean entropy of the predictions on the unlabelled rows', 'lower'),
+  'solver/weights': float64('the weights, the bias last', 'features', 'classes'),
+}
+
 /** What lies behind the score of `puClassifier`, whose sign is the answer. */
 export interface PuPredictChannels {
   /** The bias plus the contributions `[queries]`. */

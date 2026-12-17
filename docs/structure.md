@@ -4918,6 +4918,9 @@ modAL for active learning, diffprivlib and opacus for privacy
   seen and unseen classes and their harmonic mean).
 - `coupling.ts`: `pairwiseCoupling` (Wu, Lin and Weng; libsvm's iteration or the exact system) and
   `hastieTibshiraniCoupling`, used by `oneVsOne` and offered by `svm`. oracle: `learn/coupling` against numpy and scipy.
+- `entropyMinimisation` and `entropyMinimisationPath` in `semi-supervised.ts`. oracle:
+  `learn/entropy_minimisation` against scipy's BFGS. `_linear-softmax.ts` (private) holds the query chain of the
+  softmax-linear classifiers.
 - label proportions in `weak-supervision.ts`: `meanOperator` and `meanMapClassifier` (the mean map, and with `gamma` the
   Laplacian mean map). oracle: `learn/mean_map` against numpy's least squares and, on pure bags, scikit-learn's logistic
   regression.

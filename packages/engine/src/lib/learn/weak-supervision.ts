@@ -54,6 +54,7 @@ import {
   stepChannels,
 } from '../trace/index.ts'
 import { accuracyOf } from './_classify.ts'
+import { argmaxIndex, augmented, softmaxLinearChain } from './_linear-softmax.ts'
 import { BROKEN_BASE, brokenFit, confidence } from './_staged.ts'
 import {
   type Chain,
@@ -679,12 +680,6 @@ function posteriorFor(
   if (vt.m !== p.confusions.length)
     throw new OmaiError('shape', `dawidSkene: ${vt.m} sources, fitted on ${p.confusions.length}`)
   return expectation(vt, p.priors, (j, _i, c, l) => logOf(p.confusions[j]?.[c]?.[l] ?? 0)).posterior
-}
-
-const argmaxIndex = (a: ArrayLike<number>, from: number, k: number): number => {
-  let best = 0
-  for (let c = 1; c < k; c++) if ((a[from + c] ?? 0) > (a[from + best] ?? 0)) best = c
-  return best
 }
 
 /**
@@ -1573,20 +1568,6 @@ export interface PuClassifierVerbs {
   readonly nFeaturesIn: number
 }
 
-const augmented = (
-  x: TensorLike,
-  who: string,
-  nFeatures?: number,
-): { readonly aug: Tensor; readonly n: number; readonly d: number } => {
-  const m = matrixView(x, who, nFeatures === undefined ? {} : { nFeatures })
-  const data = new Float64Array(m.n * (m.d + 1))
-  for (let i = 0; i < m.n; i++) {
-    data.set(m.data.subarray(i * m.d, (i + 1) * m.d), i * (m.d + 1))
-    data[i * (m.d + 1) + m.d] = 1
-  }
-  return { aug: fromStorage(data, [m.n, m.d + 1], 'float64'), n: m.n, d: m.d }
-}
-
 /** A query of the PU classifier: the linear score, what each feature adds to it, and the answer read from its sign. */
 function puChain(p: PuClassifierParams): Chain<Pick<ClassifierAnswers, 'predicted'>, PuPredictChannels> {
   return (x, step) => {
@@ -2000,39 +1981,6 @@ export interface LabelProportionVerbs {
   readonly nFeaturesIn: number
 }
 
-/** A query of the proportion classifier: the linear score of each class, what each feature adds to it, the softmax. */
-function proportionChain(p: LabelProportionParams): Chain<ClassifierAnswers, ProportionPredictChannels> {
-  const k = p.classes.length
-  const w = fromStorage(Float64Array.from(p.weights), [p.d + 1, k], 'float64')
-  return (x, step) => {
-    const design = step('design', () => augmented(x, 'labelProportions', p.d))
-    const scores = step('score', () => matmul(design().aug, w) as Tensor<'float64'>)
-    const proba = step('proba', () => asTensor(softmax(scores(), -1)) as Tensor)
-    return {
-      answers: {
-        predicted: step('predicted', () => {
-          const pr = toFlat(proba())
-          return fromStorage(
-            Float64Array.from({ length: pr.length / k }, (_, i) => p.classes[argmaxIndex(pr, i * k, k)] ?? 0),
-            [pr.length / k],
-            'float64',
-          )
-        }),
-        proba,
-      },
-      channels: {
-        'query/score': step('query/score', () => scores()),
-        'query/contributions': step('query/contributions', () => {
-          const m = matrixView(x, 'labelProportions', { nFeatures: p.d })
-          // The last row of the weights is the bias, which no feature multiplies.
-          const slopes = fromStorage(Float64Array.from(p.weights.slice(0, p.d * k)), [p.d, k], 'float64')
-          return mul(reshape(fromStorageView(m), [m.n, p.d, 1]), slopes) as Tensor<'float64'>
-        }),
-      },
-    }
-  }
-}
-
 /** `labelProportionClassifier` with typed observables: nothing is recorded unless switched on. */
 export type LabelProportionEstimator = ObservableEstimator<
   LabelProportionHyper,
@@ -2118,7 +2066,7 @@ export function labelProportionClassifier(hyper: Partial<LabelProportionHyper> =
   >(
     {
       channels: { fit: LINEAR_LOSS_FIT, predict: PROPORTION_PREDICT },
-      chain: proportionChain,
+      chain: (p) => softmaxLinearChain(p, 'labelProportions'),
       name: 'label-proportions',
       kind: 'classifier',
       defaults: h,
@@ -2360,7 +2308,7 @@ export function meanMapClassifier(hyper: Partial<MeanMapHyper> = {}): MeanMapEst
   >(
     {
       channels: { fit: MEAN_MAP_FIT, predict: PROPORTION_PREDICT },
-      chain: proportionChain,
+      chain: (p) => softmaxLinearChain(p, 'labelProportions'),
       name: 'mean-map',
       kind: 'classifier',
       defaults: h,
