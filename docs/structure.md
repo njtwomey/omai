@@ -3798,6 +3798,8 @@ oracle: gymnasium step-for-step dynamics, stable-baselines3 for returns and adva
   an agent so that its switched-on channels are written.
 - `observable-agent.ts`: `observableAgent`: typed, opt-in channels on an agent, what a learning step reports and what
   lies behind an action (`withObservables`, `query`, `observed`). `docs/observability/channels.md`, section 8.
+- `wrapped-agent.ts`: `wrappedAgent` (an agent around another one that keeps its channels and may add learn channels of
+  its own) and `withAllChannels` (every channel on, for a run whose subscription chooses).
 - `rollout.ts`: rollouts as traced algorithms (episode events, optional frames), `runEpisode`, `evaluatePolicy`,
   `compareAgents` (common random numbers).
 - `_history.ts`: the append-only journals that the states of a training or rollout run share for their episode lists, so

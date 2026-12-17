@@ -862,8 +862,9 @@ Recommendation: leave it unlimited while it is off by default, and add a byte bu
 ## 8. Agents
 
 An agent has two sides: what a learning step reports (`learn/...`) and what lies behind an action (`act/...`). Both are
-tables of channels with one value per step. `observableAgent` (`rl/observable-agent.ts`) is the one place this is done;
-`ucb1` and `dqn` are converted, and every other agent is as it was.
+tables of channels with one value per step. `observableAgent` (`rl/observable-agent.ts`) is the one place this is done.
+Converted: `dqn`, every bandit (`agents/bandits.ts` and `agents/non-stationary-bandits.ts`), `rmaxAgent`, `ucbviAgent`,
+`psrlAgent` and the wrapper `intrinsicReward` (section 8.2).
 
 ```ts
 const agent = dqn(env).withObservables({ learn: { 'learn/loss': true }, act: { 'act/values': true } })
@@ -897,7 +898,34 @@ records tensors. Keys and numbers are those of an agent without channels.
 
 A wrapper that spreads the agent and changes `act` keeps the channels, and they then tell what lay behind the choice it
 replaced. A wrapper that changes the state type must not spread the agent: `report` and `decide` read the inner state.
-A wrapper that builds a new agent, as the exploration and model-based agents do, drops the inner channels.
+A wrapper that builds a new agent uses `wrappedAgent` (`rl/wrapped-agent.ts`): it keeps the channels of the agent inside,
+with their types, and can add learn channels of its own, as `intrinsicReward` and `mbpo` do. A choice made before
+wrapping switches on none of the wrapper's own. `mbpo` reports the update from the real transition, not those from
+model rollouts. A wrapper that builds a new agent without it drops the channels.
 
 A loop that calls `agent.act` and `agent.learn` itself writes nothing, as the self-play loops of
-`agents/multi-agent.ts` do. A session of `defineAgentMethod` does not declare the paths, so it records none of them.
+`agents/multi-agent.ts` do. A session of `defineAgentMethod` declares the paths of its agent. By default it records the
+channels switched on in the agent; a `logs` of the session replaces the defaults, as for any path, and may name any
+channel. A value is at the step of the session, so in episode units it is that of the episode's last environment step.
+
+### 8.2 Bandits and exploration
+
+| Agent                                                | `learn/...`                                                                      | `act/...`                                    |
+| ---------------------------------------------------- | -------------------------------------------------------------------------------- | -------------------------------------------- |
+| every bandit                                         | `counts`, `means`                                                                |                                              |
+| `ucb1`, `klUcb`, `slidingWindowUcb`, `discountedUcb` |                                                                                  | `values`, `bounds`                           |
+| `epsilonGreedyBandit`                                | `estimates`                                                                      | `values`, `probabilities`, `explored`        |
+| `thompsonBernoulli`                                  | `alpha`, `beta`                                                                  | `values`, `samples`                          |
+| `thompsonGaussian`                                   | `posterior-means`, `posterior-precisions`, `posterior-shapes`, `posterior-rates` | `values`, `samples`, `precisions`            |
+| `exp3`                                               | `log-weights`, `probabilities`, `estimate`                                       | `probabilities`                              |
+| `gradientBandit`                                     | `preferences`, `probabilities`, `baseline`, `advantage`                          | `preferences`, `probabilities`               |
+| `linUcb`                                             | `theta`                                                                          | `values`, `bounds`                           |
+| `linearThompson`                                     | `theta`                                                                          | `values`, `theta`, `samples`                 |
+| `rmaxAgent`, `psrlAgent`                             | `visits`, `values`, `policy`, `rewards`, `transitions`                           | `state`, `step`, `value`, `visits`, `values` |
+| `ucbviAgent`                                         | as above                                                                         | `state`, `step`, `value`, `visits`           |
+| `intrinsicReward`                                    | `intrinsic`, `intrinsic-scale`, `shaped-reward`, and the agent's                 | the agent's                                  |
+
+With a known variance `thompsonGaussian` keeps no precision, shape or rate, and those channels hold empty tensors.
+`ucbviAgent` has no `values`: its bonus is not kept in the state, so a value read back would not be the one acted on.
+`randomAgent` and `constantAgent` learn nothing and have no channels. `independentLearners` is not converted: its
+channel names would follow the names of the environment's agents.
