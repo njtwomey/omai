@@ -19,6 +19,7 @@ import {
   arange,
   asTensor,
   bincount,
+  cast,
   concat,
   div,
   einsum,
@@ -2171,7 +2172,7 @@ export function meanOperator(
   if (unknown !== undefined) throw new OmaiError('value', `${who}: bag ${unknown} has no proportions`)
   const P = asTensor(proportions, 'float64') as Tensor
   const ids = asTensor(bags, 'int32') as Tensor
-  const sizes = asTensor(bincount(ids, B), 'float64')
+  const sizes = cast(bincount(ids, B), 'float64')
   const means = div(segmentSum(fromView(m), ids, B), reshape(maximum(sizes, 1), [B, 1])) as Tensor
   const share = div(sizes, m.n) as Tensor
   const prior = matmul(swapaxes(P, 0, 1), share) as Tensor

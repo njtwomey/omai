@@ -34,6 +34,7 @@ import { dict, real } from '../space/index.ts'
 import {
   asTensor,
   bincount,
+  cast,
   clip,
   div,
   fromStorage,
@@ -167,7 +168,7 @@ function invCalChain(p: InvCalParams, h: InvCalHyper): Chain<ClassifierAnswers, 
     const score = step('query/score', () => fromStorage(e.values(), [e.rows().n], 'float64') as Tensor<'float64'>)
     return {
       answers: {
-        predicted: step('predicted', () => asTensor(where(greater(score(), 0), 1, 0), 'float64') as Tensor),
+        predicted: step('predicted', () => cast(where(greater(score(), 0), 1, 0), 'float64') as Tensor),
         proba: step('proba', () => {
           const one = asTensor(sigmoid(score())) as Tensor
           return stack([asTensor(sub(1, one)) as Tensor, one], 1) as Tensor

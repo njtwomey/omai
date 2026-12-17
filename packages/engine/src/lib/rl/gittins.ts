@@ -10,6 +10,7 @@ import {
   add,
   arange,
   asTensor,
+  cast,
   concat,
   div,
   greater,
@@ -118,7 +119,7 @@ function solveStopping(
     if (low <= high) {
       const these = arange(low, high + 1, 1, { dtype: 'int32' })
       places.push(add(mul(these, shown), sub(depth, these)))
-      flags.push(asTensor(greater(take(on, these), retired), 'float64'))
+      flags.push(cast(greater(take(on, these), retired), 'float64'))
     }
   }
   const playing = scatter(zeros([shown * shown]), reshape(concat(places), [-1, 1]), concat(flags))

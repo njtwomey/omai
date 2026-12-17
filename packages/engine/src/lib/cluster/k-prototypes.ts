@@ -17,6 +17,7 @@ import {
   argmax,
   argmin,
   asTensor,
+  cast,
   concat,
   cumsum,
   div,
@@ -161,7 +162,7 @@ function parts(
   const spread = reshape(rows, [n, 1, d])
   const centres = asTensor(prototypes, 'float64')
   const squares = where(mask, 0, square(sub(spread, centres)))
-  const differ = where(mask, asTensor(notEqual(spread, centres), 'float64'), 0)
+  const differ = where(mask, cast(notEqual(spread, centres), 'float64'), 0)
   return { numeric: sum(squares, 2) as Tensor<'float64'>, mismatches: sum(differ, 2) as Tensor<'float64'> }
 }
 
@@ -370,7 +371,7 @@ const prototypeChain =
     const distances = step('query/distances', () => combined(split().numeric, split().mismatches, p.gamma))
     const numeric = step('query/numeric', () => split().numeric)
     const mismatches = step('query/mismatches', () => split().mismatches)
-    const predicted = step('predicted', () => asTensor(argmin(distances(), 1), 'float64') as Tensor)
+    const predicted = step('predicted', () => cast(argmin(distances(), 1), 'float64') as Tensor)
     return {
       answers: { predicted },
       channels: { 'query/distances': distances, 'query/numeric': numeric, 'query/mismatches': mismatches },

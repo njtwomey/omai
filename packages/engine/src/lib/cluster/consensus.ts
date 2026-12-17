@@ -17,6 +17,7 @@ import {
   arange,
   argmin,
   asTensor,
+  cast,
   concat,
   div,
   equal,
@@ -471,7 +472,7 @@ export function consensusSweep(
       const values = sort(take(reshape(matrix, [-1]), add(mul(upper[0], m.n), upper[1]))) as Tensor
       const count = values.shape[0] as number
       const grid = add(linspace(0, 1, 101), 1e-12)
-      const cdf = toArray(div(asTensor(searchsorted(values, grid, 'right'), 'float64'), count)) as number[]
+      const cdf = toArray(div(cast(searchsorted(values, grid, 'right'), 'float64'), count)) as number[]
       // Monti's area: the steps between sorted values times the distribution at the upper one.
       const steps = sub(slice(values, [1]), slice(values, [0], [-1]))
       const area = item(sum(mul(steps, div(arange(2, count + 1), count))))
