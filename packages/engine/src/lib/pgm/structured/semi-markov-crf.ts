@@ -648,7 +648,7 @@ export interface SemiMarkovOracleOptions {
  * @param options - The task loss.
  * @returns The oracle.
  * @concept semi-markov-crf
- * @index estimator Semi-Markov CRF oracle: segment features, exact expectations, cost-augmented Viterbi over segmentations.
+ * @index function Semi-Markov CRF oracle: segment features, exact expectations, cost-augmented Viterbi over segmentations.
  * @example
  * ```ts
  * import { semiMarkovCrf, semiMarkovOracle } from 'omai-engine/pgm'

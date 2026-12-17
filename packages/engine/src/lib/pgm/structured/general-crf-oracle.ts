@@ -42,7 +42,7 @@ export interface GeneralCrfOracleOptions {
  * @returns The oracle over instances and labellings by variable.
  * @throws OmaiError with code `value` for a label that is not a state of its variable.
  * @concept conditional-random-fields
- * @index estimator The structured-model oracle of a general CRF with per-assignment feature tables.
+ * @index function The structured-model oracle of a general CRF with per-assignment feature tables.
  * @example
  * ```ts
  * import { generalCrf, generalCrfOracle } from 'omai-engine/pgm'

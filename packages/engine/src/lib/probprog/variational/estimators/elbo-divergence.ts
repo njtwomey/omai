@@ -120,7 +120,7 @@ export interface CuboOptions {
  *   site without a reparameterised sampler.
  * @concept variational-inference
  * @reference A. B. Dieng, D. Tran, R. Ranganath, J. Paisley and D. M. Blei, Variational inference via chi upper bound minimization (NeurIPS 2017, arXiv:1611.00328).
- * @index estimator CUBO, the chi upper bound on the log evidence, in the stable log-sum-exp form.
+ * @index function CUBO, the chi upper bound on the log evidence, in the stable log-sum-exp form.
  * @example
  * ```ts
  * import { cuboElbo } from 'omai-engine/probprog'
@@ -240,7 +240,7 @@ export interface FDivergenceOptions {
  *   particles, or, at an estimate, a guide site without a reparameterised sampler.
  * @concept variational-inference
  * @reference N. Wan, D. Li and N. Hovakimyan, f-divergence variational inference (NeurIPS 2020, arXiv:2009.13093).
- * @index estimator f-divergence objective on self-normalised importance ratios with a table of generators.
+ * @index function f-divergence objective on self-normalised importance ratios with a table of generators.
  * @example
  * ```ts
  * import { fDivergenceElbo } from 'omai-engine/probprog'
@@ -336,7 +336,7 @@ export interface TailAdaptiveOptions {
  *   guide site without a reparameterised sampler.
  * @concept variational-inference
  * @reference D. Wang, H. Liu and Q. Liu, Variational inference with tail-adaptive f-divergence (NeurIPS 2018, arXiv:1810.11943).
- * @index estimator Tail-adaptive f-divergence gradient: importance weights adapted to their own tail (rank or Pareto-smoothed).
+ * @index function Tail-adaptive f-divergence gradient: importance weights adapted to their own tail (rank or Pareto-smoothed).
  * @example
  * ```ts
  * import { tailAdaptiveElbo } from 'omai-engine/probprog'

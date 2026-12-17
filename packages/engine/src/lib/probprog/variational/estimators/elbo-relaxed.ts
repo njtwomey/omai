@@ -155,7 +155,7 @@ function relaxedEstimator(name: string, mode: Relaxation, options: RelaxedElboOp
  * @concept variational-inference
  * @reference C. J. Maddison, A. Mnih, Y. W. Teh, The Concrete distribution (ICLR 2017, arXiv 1611.00712); E. Jang, S. Gu,
  *   B. Poole, Categorical reparameterization with Gumbel-softmax (ICLR 2017, arXiv 1611.01144).
- * @index estimator Concrete (Gumbel-softmax) relaxation of Bernoulli and one-hot guide sites with an annealed temperature.
+ * @index function Concrete (Gumbel-softmax) relaxation of Bernoulli and one-hot guide sites with an annealed temperature.
  * @example
  * ```ts
  * import { relaxedElbo } from 'omai-engine/probprog'
@@ -182,7 +182,7 @@ export function relaxedElbo(options: RelaxedElboOptions = {}): ElboEstimator<Rel
  * @concept variational-inference
  * @reference Y. Bengio, N. Leonard, A. Courville, Estimating or propagating gradients through stochastic neurons for
  *   conditional computation (2013, arXiv 1308.3432).
- * @index estimator Straight-through estimator: hard Bernoulli and one-hot draws forward, the relaxed gradient backward.
+ * @index function Straight-through estimator: hard Bernoulli and one-hot draws forward, the relaxed gradient backward.
  * @example
  * ```ts
  * import { straightThroughElbo } from 'omai-engine/probprog'
@@ -225,7 +225,7 @@ export interface DiscreteState {
  * @returns The estimator; its state records the choice and the chosen estimator's state.
  * @throws OmaiError with code `value` for particles below one, or the leave-one-out baseline with fewer than two.
  * @concept variational-inference
- * @index estimator ELBO for discrete guide sites: summed when they fit, else score function.
+ * @index function ELBO for discrete guide sites: summed when they fit, else score function.
  * @example
  * ```ts
  * import { discreteElbo } from 'omai-engine/probprog'

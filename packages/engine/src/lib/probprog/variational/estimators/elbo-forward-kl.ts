@@ -66,7 +66,7 @@ export interface ForwardKlOptions {
  * @throws OmaiError with code `value` for fewer than 2 particles.
  * @concept variational-inference
  * @reference J. Bornschein and Y. Bengio, Reweighted wake-sleep (ICLR 2015, arXiv:1406.2751); G. E. Hinton, P. Dayan, B. J. Frey and R. M. Neal, The wake-sleep algorithm for unsupervised neural networks (Science 1995).
- * @index estimator Forward-KL fit by self-normalised importance weighting (reweighted wake-sleep, wake-phi); not a bound.
+ * @index function Forward-KL fit by self-normalised importance weighting (reweighted wake-sleep, wake-phi); not a bound.
  * @example
  * ```ts
  * import { forwardKlElbo } from 'omai-engine/probprog'
