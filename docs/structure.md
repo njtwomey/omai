@@ -5190,6 +5190,8 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
     `visionTransformer`, `gMlp`, and their table `imageNetworks`; `uNet` (`UNet`); the pieces `PositionedTokens` and
     `TokenPooling`.
   - `gmlp.ts`: `SpatialGatingUnit` and `GatedMlpBlock`.
+  - `hypernetwork.ts`: `HyperNetwork`, a generator that writes every weight of a target network from a condition
+    (`weights`, `applyTarget`, and `[x, z]` with weights per task for rows of conditions).
   - `sequence.ts`: `causalPad`, `TemporalBlock` and `TCN` (dilated causal, weight-normalised), `WaveNetBlock` and
     `WaveNet` (gated, residual and skip, conditioning), `StackedRecurrent` (residual LSTM or GRU layers).
   - `experts.ts`: routing (`softmaxRouting`, `topKRouting` with an optional `capacity` and `priority` (token order or router
