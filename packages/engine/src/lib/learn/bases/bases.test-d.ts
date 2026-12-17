@@ -23,7 +23,16 @@ import { type BareTrainerEstimator, defineTrainer } from './_define-trainer.ts'
 import { type BareIterativeEstimator, iterative } from './_iterative.ts'
 import { type AgentMethod, type AgentPath, defineAgentMethod } from './agent.ts'
 import type { IterativePath, IterativeSession, IterativeSessionOptions } from './iterative.ts'
-import { type RacePath, race, type SweepPath, type SweepSpec, type SweepState, sweep, sweepMethod } from './sweep.ts'
+import {
+  type RacePath,
+  race,
+  type SweepLoggedPath,
+  type SweepPath,
+  type SweepSpec,
+  type SweepState,
+  sweep,
+  sweepMethod,
+} from './sweep.ts'
 import type { TrainerEstimator, TrainerPath, TrainerSession } from './trainer.ts'
 
 const data: LearnData = { x: [[0], [1]], y: [0, 1] }
@@ -298,7 +307,9 @@ describe('the sweep and the race', () => {
     sweep({ method: inner, metrics: ['inner/loss'], logs: { 'inner/lss': Log() } })
     const untypedInner: Method<number, Config> = null as unknown as Method<number, Config>
     sweep({ method: untypedInner, metrics: ['any/thing'] })
-    expectTypeOf(sweep({ method: inner, metrics: ['inner/loss'] })).toEqualTypeOf<Algorithm<SweepState, SweepPath>>()
+    expectTypeOf(sweep({ method: inner, metrics: ['inner/loss'] })).toEqualTypeOf<
+      Algorithm<SweepState, SweepLoggedPath<string, 'inner/loss'>>
+    >()
     expectTypeOf<SweepSpec<number, Config>['metrics']>().toEqualTypeOf<readonly string[]>()
   })
 

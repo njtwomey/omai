@@ -96,10 +96,11 @@ export interface TupleSpace extends SpaceMeta {
   readonly spaces: readonly Space[]
 }
 
-/** Named sub-spaces, with conditional dimensions (`when` on a child). */
-export interface DictSpace extends SpaceMeta {
+/** Named sub-spaces, with conditional dimensions (`when` on a child). `S` keeps the names and their spaces. */
+export interface DictSpace<S extends Readonly<Record<string, Space>> = Readonly<Record<string, Space>>>
+  extends SpaceMeta {
   readonly kind: 'dict'
-  readonly spaces: Readonly<Record<string, Space>>
+  readonly spaces: Readonly<Record<string, Space>> & S
 }
 
 /**
@@ -351,7 +352,7 @@ export function tuple(spaces: readonly Space[], meta: SpaceMeta = {}): TupleSpac
  * Object.keys(dict({ lr: real(1e-4, 1, { log: true }), act: choice(['relu', 'tanh']) }).spaces) // => ['lr', 'act']
  * ```
  */
-export function dict(spaces: Readonly<Record<string, Space>>, meta: SpaceMeta = {}): DictSpace {
+export function dict<S extends Readonly<Record<string, Space>>>(spaces: S, meta: SpaceMeta = {}): DictSpace<S> {
   return { kind: 'dict', spaces, ...meta }
 }
 
