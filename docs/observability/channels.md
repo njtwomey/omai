@@ -863,7 +863,8 @@ Recommendation: leave it unlimited while it is off by default, and add a byte bu
 
 An agent has two sides: what a learning step reports (`learn/...`) and what lies behind an action (`act/...`). Both are
 tables of channels with one value per step. `observableAgent` (`rl/observable-agent.ts`) is the one place this is done;
-`ucb1` and `dqn` are converted, and every other agent is as it was.
+`ucb1` and `dqn` were the first; the tabular, linear, hierarchical and off-policy Monte Carlo agents (`tabular.ts`,
+`approximation.ts`, `hierarchical.ts`, `two-level.ts`, `off-policy-monte-carlo.ts`) have them too.
 
 ```ts
 const agent = dqn(env).withObservables({ learn: { 'learn/loss': true }, act: { 'act/values': true } })
@@ -899,5 +900,11 @@ A wrapper that spreads the agent and changes `act` keeps the channels, and they 
 replaced. A wrapper that changes the state type must not spread the agent: `report` and `decide` read the inner state.
 A wrapper that builds a new agent, as the exploration and model-based agents do, drops the inner channels.
 
-A loop that calls `agent.act` and `agent.learn` itself writes nothing, as the self-play loops of
-`agents/multi-agent.ts` do. A session of `defineAgentMethod` does not declare the paths, so it records none of them.
+A loop that calls `agent.act` and `agent.learn` itself writes nothing. The self-play loops of `agents/multi-agent.ts`
+go through the two hooks: `selfPlay` writes an observable learner's channels into its own run, at the learner's steps,
+and returns them as `observed`; fictitious self-play, which makes its best responses itself, takes the channels in
+`observe`, writes each player's under the player's name (`player_0/learn/loss`) and returns them by player. A session of
+`defineAgentMethod` does not declare the paths, so it records none of them.
+
+An agent with more on it than the contract (`twoLevelAgent` and its `rollout`) wraps `withObservables` so that the type
+keeps it, as `two-level.ts` does.
