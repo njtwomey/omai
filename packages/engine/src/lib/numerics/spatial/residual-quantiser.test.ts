@@ -1,6 +1,21 @@
 import { describe, expect, it } from 'vitest'
 import { key, normal, randint, split } from '../../random/index.ts'
-import { add, arange, div, floor, mean, mod, mul, square, stack, sub, sum, tensor, toFlat } from '../../tensor/index.ts'
+import {
+  add,
+  arange,
+  div,
+  floor,
+  mean,
+  mod,
+  mul,
+  slice,
+  square,
+  stack,
+  sub,
+  sum,
+  tensor,
+  toFlat,
+} from '../../tensor/index.ts'
 import { runAlgorithm } from '../../trace/index.ts'
 import { codePrefixTree, kmeansCodebook, residualQuantiser, residualQuantiserAlgorithm } from './quantisation.ts'
 
@@ -20,10 +35,10 @@ describe('residual quantisation', () => {
     expect(error(rq.decode(codes), x)).toBeLessThan(1e-18)
     expect(rq.distortionByLevel[1]).toBeLessThan(1e-18)
     // Points of one coarse place share their first code, and no two places do.
-    const first = Array.from({ length: n }, (_, r) => codes[2 * r] as number)
+    const first = toFlat(slice(codes, [0, 0], [n, 1]))
     expect(new Set(first.filter((_, r) => r % 4 === 0)).size).toBe(1)
     expect(new Set([first[0], first[1], first[2], first[3]]).size).toBe(4)
-    const tree = codePrefixTree(codes, 2)
+    const tree = codePrefixTree(codes)
     expect(tree.filter((g) => g.depth === 1).map((g) => g.count)).toEqual([16, 16, 16, 16])
     expect(tree.filter((g) => g.depth === 2)).toHaveLength(16)
     expect(
@@ -49,12 +64,12 @@ describe('residual quantisation', () => {
       key: key(2),
     })
     expect(run.status).toBe('completed')
-    expect(run.state.codebooks[0]).toHaveLength(24)
+    expect(run.state.codebooks[0]?.shape).toEqual([8, 3])
   })
 
   it('refuses points that are not a matrix and codes of the wrong width', () => {
     expect(() => residualQuantiser(tensor([1, 2, 3]), { key: key(0) })).toThrow(/points/)
-    expect(() => codePrefixTree(Int32Array.from([1, 2, 3]), 2)).toThrow(/row-major/)
+    expect(() => codePrefixTree(tensor([1, 2, 3], { dtype: 'int32' }))).toThrow(/levels/)
     expect(kmeansCodebook(x, 4, { key: key(0) }).inertia).toBeGreaterThan(0)
   })
 })

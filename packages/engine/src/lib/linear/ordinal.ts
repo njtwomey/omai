@@ -17,6 +17,7 @@ import {
   type ClassifierAnswers,
   encodeLabels,
   featureNamesOf,
+  fromView,
   type LearnData,
   type MatrixView,
   matrixView,
@@ -29,7 +30,40 @@ import { ndtr, ndtri } from '../numerics/special/index.ts'
 import { analyticObjective, type SmoothProblem, smoothSolvers } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
 import { dict, real, type SpaceValue } from '../space/index.ts'
-import { fromStorage, item, type Tensor, type TensorLike } from '../tensor/index.ts'
+import {
+  add,
+  arange,
+  asTensor,
+  concat,
+  cumsum,
+  div,
+  exp,
+  expm1,
+  flip,
+  fromStorage,
+  greater,
+  item,
+  log,
+  matmul,
+  maximum,
+  mul,
+  neg,
+  ones,
+  reshape,
+  slice,
+  softmax,
+  square,
+  sub,
+  sum,
+  swapaxes,
+  type Tensor,
+  type TensorLike,
+  takeAlongAxis,
+  toFlat,
+  type Value,
+  where,
+  zeros,
+} from '../tensor/index.ts'
 import type { Algorithm, ObservationOf } from '../trace/index.ts'
 import { type ChannelTable, type RealSteps, stepChannels, type TensorSteps } from '../trace/index.ts'
 import { affineSteps } from './_chains.ts'
@@ -107,38 +141,60 @@ export interface OrdinalLikelihood {
 }
 
 /**
- * The adjacent-category log odds `r_j = log P(Y = j + 1) / P(Y = j) = logit F(eta - theta_j)` and its derivative in
- * `eta`. With the logit link `r_j = eta - theta_j`.
+ * The adjacent-category log odds `r = log F(z) / (1 - F(z))` and their derivatives in `z`, a whole array at once. With the
+ * logit link `r = z`.
  */
-function adjacentOdds(F: LinkFunctions, z: number): { odds: number; slope: number } {
-  const p = Math.max(F.cdf(z), TINY)
-  const q = Math.max(F.sf(z), TINY)
-  return { odds: Math.log(p) - Math.log(q), slope: F.pdf(z) / (p * q) }
+function adjacentOdds(link: OrdinalLink, z: Tensor): { readonly odds: Tensor; readonly slope: Tensor } {
+  if (link === 'logit') return { odds: z, slope: ones([...z.shape]) as Tensor }
+  const [cdf, sf, pdf] =
+    link === 'probit'
+      ? [ndtr(z), ndtr(neg(z)), div(exp(mul(-0.5, square(z))), Math.sqrt(2 * Math.PI))]
+      : link === 'cloglog'
+        ? [neg(expm1(neg(exp(z)))), exp(neg(exp(z))), exp(sub(z, exp(z)))]
+        : [exp(neg(exp(neg(z)))), neg(expm1(neg(exp(neg(z))))), exp(sub(neg(z), exp(neg(z))))]
+  const p = maximum(cdf as Value, TINY)
+  const q = maximum(sf as Value, TINY)
+  return { odds: sub(log(p), log(q)) as Tensor, slope: div(pdf as Value, mul(p, q)) as Tensor }
 }
 
-/** Write the `K` category probabilities of one score into `out` from `offset`: a softmax of the summed log odds. */
-function adjacentRow(
-  F: LinkFunctions,
-  eta: number,
+/** The category probabilities `[n, K]` of the scores `[n]`: the softmax of the running sums of the log odds. */
+function adjacentTable(
+  link: OrdinalLink,
+  eta: Tensor,
   thresholds: ArrayLike<number>,
-  out: Float64Array,
-  offset: number,
-): void {
-  const K = thresholds.length + 1
-  let sum = 0
-  let top = 0
-  out[offset] = 0
-  for (let k = 1; k < K; k++) {
-    sum += adjacentOdds(F, eta - (thresholds[k - 1] ?? 0)).odds
-    out[offset + k] = sum
-    top = Math.max(top, sum)
+): { readonly probabilities: Tensor; readonly slope: Tensor } {
+  const n = eta.shape[0] as number
+  const z = sub(reshape(eta, [n, 1]), asTensor(thresholds as Float64Array, 'float64')) as Tensor
+  const { odds, slope } = adjacentOdds(link, z)
+  const scores = concat([zeros([n, 1]), cumsum(odds, 1)], 1)
+  return { probabilities: softmax(scores, 1) as Tensor, slope }
+}
+
+/** {@link ordinalLogLikelihood} of the adjacent-category model. */
+function adjacentLogLikelihood(
+  problem: OrdinalProblem,
+  coef: ArrayLike<number>,
+  thresholds: ArrayLike<number>,
+  link: OrdinalLink,
+): OrdinalLikelihood {
+  const { x, nClasses: K } = problem
+  const n = x.n
+  const design = fromView(x)
+  const y = reshape(asTensor(problem.codes as Int32Array, 'int32'), [n, 1])
+  const weights = asTensor(problem.w as Float64Array, 'float64')
+  const eta = matmul(design, asTensor(coef as Float64Array, 'float64')) as Tensor
+  const { probabilities, slope } = adjacentTable(link, eta, thresholds)
+  const own = reshape(takeAlongAxis(probabilities, y, 1), [n])
+  // d ll / d r_j = [y > j] - P(Y > j), and d r_j / d theta_j = -slope.
+  const above = flip(cumsum(flip(slice(probabilities, [0, 1], [n, K]), 1), 1), 1)
+  const passed = where(greater(y, arange(0, K - 1, 1, { dtype: 'int32' })), 1, 0)
+  const dTheta = mul(mul(reshape(neg(weights), [n, 1]), sub(passed, above)), slope)
+  return {
+    logLikelihood: item(sum(mul(weights, log(maximum(own, TINY))))),
+    // The score enters every threshold with the opposite sign.
+    gradCoef: (neg(matmul(swapaxes(design, 0, 1), sum(dTheta, 1))) as Tensor).data as Float64Array,
+    gradThresholds: (sum(dTheta, 0) as Tensor).data as Float64Array,
   }
-  let total = 0
-  for (let k = 0; k < K; k++) {
-    out[offset + k] = Math.exp((out[offset + k] ?? 0) - top)
-    total += out[offset + k] ?? 0
-  }
-  for (let k = 0; k < K; k++) out[offset + k] = (out[offset + k] ?? 0) / total
 }
 
 /**
@@ -168,6 +224,7 @@ export function ordinalLogLikelihood(
   link: OrdinalLink = 'logit',
   mode: OrdinalMode = 'cumulative',
 ): OrdinalLikelihood {
+  if (mode === 'adjacent') return adjacentLogLikelihood(problem, coef, thresholds, link)
   const { x, codes, w, nClasses: K } = problem
   const F = LINKS[link]
   const eta = dgemv(x.data, x.n, x.d, coef)
@@ -175,7 +232,6 @@ export function ordinalLogLikelihood(
   const gradThresholds = new Float64Array(K - 1)
   let ll = 0
   const dA = new Float64Array(K - 1)
-  const probabilities = new Float64Array(mode === 'adjacent' ? K : 0)
   for (let i = 0; i < x.n; i++) {
     const y = codes[i] ?? 0
     const wi = w[i] ?? 0
@@ -196,16 +252,6 @@ export function ordinalLogLikelihood(
       ll += wi * Math.log(safe)
       if (hasUpper) dA[y] = (wi * F.pdf(upper)) / safe
       if (hasLower) dA[y - 1] = (dA[y - 1] ?? 0) - (wi * F.pdf(lower)) / safe
-    } else if (mode === 'adjacent') {
-      adjacentRow(F, eta[i] ?? 0, thresholds, probabilities, 0)
-      ll += wi * Math.log(Math.max(probabilities[y] ?? 0, TINY))
-      // d ll / d r_j = [y > j] - P(Y > j), and d r_j / d theta_j = -slope; dA holds d ll / d theta_j.
-      let above = 0
-      for (let j = K - 2; j >= 0; j--) {
-        above += probabilities[j + 1] ?? 0
-        const slope = adjacentOdds(F, (eta[i] ?? 0) - (thresholds[j] ?? 0)).slope
-        dA[j] = -wi * ((y > j ? 1 : 0) - above) * slope
-      }
     } else {
       if (y < K - 1) {
         ll += wi * Math.log(Math.max(F.cdf(a(y)), TINY))
@@ -248,13 +294,12 @@ export function ordinalProbabilities(
   mode: OrdinalMode = 'cumulative',
 ): Float64Array {
   const K = thresholds.length + 1
+  if (mode === 'adjacent')
+    return adjacentTable(link, asTensor(eta as Float64Array, 'float64') as Tensor, thresholds).probabilities
+      .data as Float64Array
   const F = LINKS[link]
   const out = new Float64Array(eta.length * K)
   for (let i = 0; i < eta.length; i++) {
-    if (mode === 'adjacent') {
-      adjacentRow(F, eta[i] ?? 0, thresholds, out, i * K)
-      continue
-    }
     const a = (k: number): number => (thresholds[k] ?? 0) - (eta[i] ?? 0)
     if (mode === 'cumulative') {
       let prev = 0
@@ -324,13 +369,15 @@ function startOf(problem: OrdinalProblem, link: OrdinalLink, mode: OrdinalMode):
   const clamp = (p: number): number => Math.min(1 - 1e-6, Math.max(1e-6, p))
   const theta: number[] = []
   let below = 0
+  if (mode === 'adjacent') {
+    // At slopes zero, F(-theta_k) is the share of category k + 1 among categories k and k + 1.
+    const counts = asTensor(count, 'float64')
+    const upper = slice(counts, [1])
+    const pair = add(upper, slice(counts, [0], [-1]))
+    const share = toFlat(where(greater(pair, 0), div(upper, pair), 0.5))
+    return [...toFlat(zeros([problem.x.d])), ...share.map((p) => -LINKS[link].inverse(clamp(p)))]
+  }
   for (let k = 0; k < K - 1; k++) {
-    if (mode === 'adjacent') {
-      // At slopes zero, F(-theta_k) is the share of category k + 1 among categories k and k + 1.
-      const pair = (count[k] ?? 0) + (count[k + 1] ?? 0)
-      theta.push(-LINKS[link].inverse(clamp(pair > 0 ? (count[k + 1] ?? 0) / pair : 0.5)))
-      continue
-    }
     const p = mode === 'cumulative' ? (below + (count[k] ?? 0)) / total : (count[k] ?? 0) / (total - below)
     theta.push(LINKS[link].inverse(clamp(p)))
     below += count[k] ?? 0

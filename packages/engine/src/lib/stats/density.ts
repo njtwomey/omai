@@ -5,9 +5,26 @@
  */
 
 import { OmaiError, varianceOf } from '../base/index.ts'
-import { dpotrf } from '../numerics/linalg/index.ts'
+import { cdist } from '../numerics/geometry/index.ts'
+import { cholesky, dpotrf, solveTriangular } from '../numerics/linalg/index.ts'
 import { categorical, foldIn, type Key, normal as normalNoise } from '../random/index.ts'
-import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
+import {
+  add,
+  asTensor,
+  eye,
+  fromStorage,
+  log,
+  log1p,
+  logsumexp,
+  mul,
+  neg,
+  reshape,
+  sub,
+  swapaxes,
+  type Tensor,
+  type TensorLike,
+  where,
+} from '../tensor/index.ts'
 import { runAlgorithm } from '../trace/index.ts'
 import { bandwidthCriterionFunctions } from './_bandwidth.ts'
 import { maximiseSmooth } from './_optimise.ts'
@@ -252,8 +269,7 @@ export function gaussianKde(data: TensorLike, options: KdeOptions = {}): Gaussia
           'value',
           `gaussianKde: the ${rule} bandwidth is univariate${rule === 'cv-likelihood' ? ' when weighted' : ''}`,
         )
-      const rows = fromStorage(Float64Array.from(m.data), [n, d], 'float64')
-      return runAlgorithm(kdeBandwidthAlgorithm(rows), { maxSteps: 100 }).state.factor
+      return runAlgorithm(kdeBandwidthAlgorithm(reshape(asTensor(m.data), [n, d])), { maxSteps: 100 }).state.factor
     }
     let h: number
     if (rule === 'sheather-jones') h = bandwidthSheatherJones(m.data)
@@ -293,7 +309,7 @@ export function gaussianKde(data: TensorLike, options: KdeOptions = {}): Gaussia
   const solved = new Float64Array(d)
   // The density of z without its boundary correction: the logarithms t_i = log w_i - m_i / 2 of the terms, with m_i the squared
   // Mahalanobis distance of z to x_i by forward substitution with L, then the sum of exp(t_i - max t) in two passes.
-  const logRaw = (z: ArrayLike<number>, skip = -1): number => {
+  const logRaw = (z: ArrayLike<number>): number => {
     let top = Number.NEGATIVE_INFINITY
     if (d === 1) {
       const z0 = z[0] ?? 0
@@ -319,12 +335,6 @@ export function gaussianKde(data: TensorLike, options: KdeOptions = {}): Gaussia
         terms[i] = t
         if (t > top) top = t
       }
-    }
-    if (skip >= 0) {
-      // Leave one row's kernel out: its term goes and the largest of the others leads the sum.
-      terms[skip] = Number.NEGATIVE_INFINITY
-      top = Number.NEGATIVE_INFINITY
-      for (let i = 0; i < n; i++) if ((terms[i] ?? 0) > top) top = terms[i] as number
     }
     if (top === Number.NEGATIVE_INFINITY) return Number.NEGATIVE_INFINITY
     let s = 0
@@ -363,7 +373,14 @@ export function gaussianKde(data: TensorLike, options: KdeOptions = {}): Gaussia
     logpdfLeaveOneOut: () => {
       if (boundary !== undefined)
         throw new OmaiError('value', 'gaussianKde: leave-one-out densities have no boundary correction')
-      return vec(Array.from(w, (wi, i) => logRaw(m.data.subarray(i * d, (i + 1) * d), i) - Math.log1p(-wi)))
+      // In the coordinates where the kernel is round: every kernel at every row, each row's own left out.
+      const rows = reshape(asTensor(m.data), [n, d])
+      const lower = cholesky(mat(cov, d, d))
+      const round = swapaxes(solveTriangular(lower, swapaxes(rows, 0, 1), { lower: true }), 0, 1)
+      const weights = asTensor(w)
+      const terms = sub(log(weights), mul(0.5, cdist(round, round, 'sqeuclidean')))
+      const others = logsumexp(where(eye(n), Number.NEGATIVE_INFINITY, terms), 1)
+      return sub(others, add(log1p(neg(weights)), logNorm)) as Tensor
     },
     resample: (key, size) => {
       const idx = categorical(foldIn(key, 0), Array.from(w), [size]).data

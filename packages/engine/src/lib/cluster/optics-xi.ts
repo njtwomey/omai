@@ -6,6 +6,26 @@
 
 import { OmaiError } from '../base/index.ts'
 import {
+  arange,
+  asTensor,
+  concat,
+  div,
+  full,
+  greater,
+  greaterEqual,
+  item,
+  less,
+  lessEqual,
+  max,
+  reshape,
+  scatter,
+  slice,
+  type Tensor,
+  take,
+  toFlat,
+  type Value,
+} from '../tensor/index.ts'
+import {
   type Algorithm,
   type ChannelTable,
   type CountSteps,
@@ -107,17 +127,21 @@ export const opticsXiChannels: ChannelTable<XiChannels> = {
   labels: stepChannels.int32('the smallest cluster of each row so far (-1: none)', 'n'),
 }
 
-/** The labels by row: each cluster numbered unless a cluster inside it already is. */
-function labelsOf(o: OpticsOrdering, clusters: readonly (readonly number[])[]): number[] {
-  const byPosition = o.ordering.map(() => -1)
+/** The labels by row `[n]`: each cluster numbered unless a cluster inside it already is. */
+function labelsOf(o: OpticsOrdering, clusters: readonly (readonly number[])[]): Tensor {
+  const n = o.reachability.length
+  const m = o.ordering.length
+  const unlabelled = full([n], -1, { dtype: 'int32' }) as Tensor
+  if (clusters.length === 0) return unlabelled
+  let byPosition = full([m], -1, { dtype: 'int32' }) as Tensor
   let label = 0
   for (const [first, last] of clusters as readonly (readonly [number, number])[]) {
-    if (byPosition.slice(first, last + 1).some((v) => v !== -1)) continue
-    byPosition.fill(label++, first, last + 1)
+    const span = arange(first, last + 1, 1, { dtype: 'int32' })
+    const size = last + 1 - first
+    if (item(max(take(byPosition, span, 0))) !== -1) continue
+    byPosition = scatter(byPosition, reshape(span, [size, 1]), full([size], label++, { dtype: 'int32' })) as Tensor
   }
-  const labels = o.reachability.map(() => -1)
-  for (const [i, p] of o.ordering.entries()) labels[p] = byPosition[i] as number
-  return labels
+  return scatter(unlabelled, reshape(asTensor(o.ordering, 'int32'), [m, 1]), byPosition) as Tensor
 }
 
 /**
@@ -147,14 +171,18 @@ export function opticsXiAlgorithm(o: OpticsOrdering, options: XiOptions = {}): A
   const m = ordered.length
   const n = o.reachability.length
   // The plot, with a wall after the last point so that a cluster may run to the end.
-  const r = [...ordered.map((p) => o.reachability[p] ?? Number.POSITIVE_INFINITY), Number.POSITIVE_INFINITY]
-  const at = (i: number): number => r[i] as number
+  const along = take(asTensor(o.reachability, 'float64'), asTensor(ordered, 'int32'), 0)
+  const plot = concat([along, full([1], Number.POSITIVE_INFINITY)], 0)
   const keep = 1 - xi
-  const ratio = r.slice(0, m).map((v, i) => v / at(i + 1))
-  const steepUp = ratio.map((v) => v <= keep)
-  const steepDown = ratio.map((v) => v >= 1 / keep)
-  const down = ratio.map((v) => v > 1)
-  const up = ratio.map((v) => v < 1)
+  const ratio = div(slice(plot, [0], [m]), slice(plot, [1], [m + 1]))
+  // The scan walks the plot position by position, so it reads plain values.
+  const r = toFlat(plot)
+  const at = (i: number): number => r[i] as number
+  const flags = (of: Value): boolean[] => toFlat(of).map(Boolean)
+  const steepUp = flags(lessEqual(ratio, keep))
+  const steepDown = flags(greaterEqual(ratio, 1 / keep))
+  const down = flags(greater(ratio, 1))
+  const up = flags(less(ratio, 1))
   const nextSteep = (from: number): number => {
     for (let i = from; i < m; i++) if (steepUp[i] || steepDown[i]) return i
     return -1
@@ -253,7 +281,7 @@ export function opticsXiAlgorithm(o: OpticsOrdering, options: XiOptions = {}): A
 export function opticsXi(o: OpticsOrdering, options: XiOptions = {}): XiClusters {
   const { state } = runAlgorithm(opticsXiAlgorithm(o, options), { maxSteps: o.ordering.length + 1 })
   return {
-    labels: labelsOf(o, state.clusters),
+    labels: toFlat(labelsOf(o, state.clusters)),
     clusters: state.clusters.map((c) => [...c]),
     steepAreas: [...state.steepAreas],
   }

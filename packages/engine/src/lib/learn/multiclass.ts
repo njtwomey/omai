@@ -10,7 +10,50 @@
 import { argmaxOf, type Json, OmaiError } from '../base/index.ts'
 import { foldIn, type Key, permutation, uniform } from '../random/index.ts'
 import { choice, type DictSpace, dict, real } from '../space/index.ts'
-import { fromStorage, stack, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import {
+  abs,
+  add,
+  argmax,
+  argmin,
+  asTensor,
+  clip,
+  div,
+  equal,
+  exp,
+  eye,
+  fromStorage,
+  full,
+  greater,
+  greaterEqual,
+  less,
+  log,
+  logicalAnd,
+  matmul,
+  maximum,
+  mul,
+  neg,
+  nonzero,
+  notEqual,
+  oneHot,
+  reshape,
+  sign,
+  slice,
+  softplus,
+  sqrt,
+  square,
+  stack,
+  sub,
+  sum,
+  type Tensor,
+  type TensorLike,
+  take,
+  takeAlongAxis,
+  toFlat,
+  unstack,
+  type Value,
+  where,
+  zeros,
+} from '../tensor/index.ts'
 import type { ChannelTable } from '../trace/index.ts'
 import { accuracyOf, type ScoreClassifierVerbs } from './_classify.ts'
 import { confidence, hasDecision, matrix, predicted, type StagedState, stagedAlgorithm } from './_staged.ts'
@@ -388,138 +431,134 @@ export function oneVsOne<E extends Estimator>(
           const order = h.order === undefined ? p.classes.map((_, c) => c) : h.order.map((v) => p.classes.indexOf(v))
           if (order.length !== k || new Set(order).size !== k || order.includes(-1))
             throw new OmaiError('value', 'oneVsOne: order must list every class once')
+          // The problems of each pair: which class is first, which second, as indices into the classes.
+          const solved = p.plan.pairs.slice(0, fits.length)
+          const firsts = asTensor(
+            solved.map(([a]) => a),
+            'int32',
+          )
+          const seconds = asTensor(
+            solved.map(([, b]) => b),
+            'int32',
+          )
+          const classValues = asTensor(p.classes, 'float64')
+          const columns = (values: readonly Float64Array[], n: number): Tensor =>
+            values.length === 0
+              ? (zeros([n, 0]) as Tensor)
+              : (stack(
+                  values.map((c) => asTensor(c, 'float64')),
+                  1,
+                ) as Tensor)
           /** The pairwise probabilities of each query: `[n, k, k]`, the row class against the column class. */
-          const pairwise = (x: TensorLike): { readonly n: number; readonly r: Float64Array } => {
+          const pairwise = (x: TensorLike): Tensor<'float64'> => {
             const n = matrixView(x, 'oneVsOne').n
+            const second = columns(
+              fits.map((f) => {
+                const pr = (f.predictProba as (x: TensorLike) => Tensor)(x)
+                const last = pr.shape[1] === undefined ? 0 : pr.shape[1] - 1
+                return (clip(slice(pr, [0, last], [n, last + 1]), CERTAIN, 1 - CERTAIN) as Tensor).data as Float64Array
+              }),
+              n,
+            )
+            // One row per problem, one column per cell of the k x k table that the problem fills.
+            const upper = oneHot(add(mul(firsts, k), seconds), k * k) as Tensor
+            const lower = oneHot(add(mul(seconds, k), firsts), k * k) as Tensor
+            const filled = sum(add(upper, lower), 0)
             // A pair not yet solved, in a session, is even.
-            const r = new Float64Array(n * k * k).fill(0.5)
-            for (let q = 0; q < n; q++) for (let a = 0; a < k; a++) r[q * k * k + a * k + a] = 0
-            fits.forEach((f, m) => {
-              const [a, b] = p.plan.pairs[m] ?? [0, 1]
-              const pr = (f.predictProba as (x: TensorLike) => Tensor)(x)
-              const columns = pr.shape[1] ?? 2
-              const flat = toFlat(pr)
-              for (let q = 0; q < n; q++) {
-                const second = Math.min(Math.max(flat[q * columns + columns - 1] ?? 0.5, CERTAIN), 1 - CERTAIN)
-                r[q * k * k + b * k + a] = second
-                r[q * k * k + a * k + b] = 1 - second
-              }
-            })
-            return { n, r }
+            const even = reshape(mul(sub(1, eye(k)), 0.5), [k * k])
+            const cells = add(
+              add(matmul(second, lower), matmul(sub(1, second), upper)),
+              where(greater(filled, 0), 0, even),
+            )
+            return reshape(cells, [n, k, k]) as Tensor<'float64'>
           }
           const decide = (x: TensorLike) => {
             const conf = fits.map((f) => confidence(f, x))
-            const hard = fits.map((f) => predicted(f, x))
             const n = conf[0]?.length ?? 0
-            const votes = new Float64Array(n * k)
-            const sums = new Float64Array(n * k)
-            const winners = new Int32Array(n * fits.length)
-            fits.forEach((_, m) => {
-              const [a, b] = p.plan.pairs[m] ?? [0, 1]
-              for (let r = 0; r < n; r++) {
-                const c = conf[m]?.[r] ?? 0
-                sums[r * k + a] = (sums[r * k + a] ?? 0) - c
-                sums[r * k + b] = (sums[r * k + b] ?? 0) + c
-                // The base's label where it gives one (0 or 1); a base whose `predict` is a mean response (a
-                // probability) votes by its confidence against the threshold.
-                const label = hard[m]?.[r] ?? 0
-                const target = label === 0 ? a : label === 1 ? b : c > threshold ? b : a
-                winners[r * fits.length + m] = target
-                votes[r * k + target] = (votes[r * k + target] ?? 0) + 1
-              }
-            })
-            const y =
-              h.ties === 'none'
-                ? votes.slice()
-                : votes.map((v, i) => v + (sums[i] ?? 0) / (3 * (Math.abs(sums[i] ?? 0) + 1)))
-            const pairs = soft ? pairwise(x).r : null
-            return { n, c: conf, votes, y, winners, pairs }
+            const C = columns(conf, n)
+            const H = columns(
+              fits.map((f) => predicted(f, x)),
+              n,
+            )
+            const sums = matmul(C, sub(oneHot(seconds, k), oneHot(firsts, k))) as Tensor<'float64'>
+            // The base's label where it gives one (0 or 1); a base whose `predict` is a mean response (a
+            // probability) votes by its confidence against the threshold.
+            const byScore = where(greater(C, threshold), seconds, firsts)
+            const winners = where(equal(H, 0), firsts, where(equal(H, 1), seconds, byScore)) as Tensor<'int32'>
+            const votes = sum(oneHot(winners, k), 1) as Tensor<'float64'>
+            const y = (
+              h.ties === 'none' ? votes : add(votes, div(sums, mul(3, add(abs(sums), 1))))
+            ) as Tensor<'float64'>
+            return { n, c: conf, votes, y, winners, pairs: soft ? pairwise(x) : null }
           }
           type Decided = ReturnType<typeof decide>
-          const coupled = ({ n, pairs }: Decided): Float64Array => {
-            const out = new Float64Array(n * k)
-            for (let q = 0; q < n; q++) {
-              const r = Array.from({ length: k }, (_, a) =>
-                Array.from({ length: k }, (_, b) => pairs?.[q * k * k + a * k + b] ?? 0),
-              )
-              out.set(pairwiseCoupling(r), q * k)
-            }
-            return out
+          const coupled = ({ n, pairs }: Decided): Tensor<'float64'> => {
+            const each = pairs === null ? [] : (unstack(pairs, 0) as Tensor[]).map((r) => pairwiseCoupling(r))
+            return reshape(asTensor(each, 'float64'), [n, k]) as Tensor<'float64'>
           }
+          // Which problem separates two classes, `[k * k]` row-major, and -1 where none does.
+          const problemOf = asTensor(
+            p.classes.flatMap((_, a) =>
+              p.classes.map((_, b) => p.plan.pairs.findIndex(([i, j]) => i === Math.min(a, b) && j === Math.max(a, b))),
+            ),
+            'int32',
+          )
           /** The decision DAG of each query: the class left, and the problems asked. */
-          const walk = ({ n, winners }: Decided): { readonly left: Int32Array; readonly path: Int32Array } => {
-            const left = new Int32Array(n)
-            const path = new Int32Array(n * (k - 1))
-            const index = new Map(p.plan.pairs.map(([a, b], m) => [a * k + b, m]))
-            for (let q = 0; q < n; q++) {
-              let candidates = order
-              for (let step = 0; candidates.length > 1; step++) {
-                const first = candidates[0] as number
-                const last = candidates.at(-1) as number
-                const m = index.get(Math.min(first, last) * k + Math.max(first, last)) ?? -1
-                path[q * (k - 1) + step] = m
-                // A problem not yet solved, in a session, keeps the first candidate.
-                const winner = m < 0 || m >= fits.length ? first : (winners[q * fits.length + m] as number)
-                candidates = winner === first ? candidates.slice(0, -1) : candidates.slice(1)
-              }
-              left[q] = candidates[0] as number
+          const walk = ({ n, winners }: Decided): { readonly left: Tensor; readonly path: Tensor<'int32'> } => {
+            const ranked = asTensor(order, 'int32')
+            // The DAG drops the first or the last candidate, so those left are always a stretch of the order.
+            let low = zeros([n], { dtype: 'int32' }) as Tensor
+            let high = full([n], k - 1, { dtype: 'int32' }) as Tensor
+            const asked: Tensor[] = []
+            for (let step = 0; step < k - 1; step++) {
+              const first = take(ranked, low, 0) as Tensor
+              const last = take(ranked, high, 0) as Tensor
+              const m = take(problemOf, add(mul(first, k), last), 0) as Tensor
+              asked.push(m)
+              // A problem not yet solved, in a session, keeps the first candidate.
+              const known = logicalAnd(greaterEqual(m, 0), less(m, fits.length))
+              const winner =
+                fits.length === 0
+                  ? first
+                  : where(
+                      known,
+                      reshape(takeAlongAxis(winners, reshape(clip(m, 0, fits.length - 1), [n, 1]), 1), [n]),
+                      first,
+                    )
+              const keep = equal(winner, first)
+              low = where(keep, low, add(low, 1)) as Tensor
+              high = where(keep, sub(high, 1), high) as Tensor
             }
-            return { left, path }
+            const path = asked.length === 0 ? zeros([n, 0], { dtype: 'int32' }) : stack(asked, 1)
+            return { left: take(ranked, low, 0) as Tensor, path: path as Tensor<'int32'> }
           }
-          const argmaxLabels = (scores: Float64Array, n: number): Tensor =>
-            matrix(
-              Array.from({ length: n }, (_, r) => p.classes[argmaxOf(scores.subarray(r * k, (r + 1) * k))] ?? 0),
-              [n],
-            )
+          const classesAt = (index: TensorLike): Tensor => take(classValues, index, 0) as Tensor
+          const second = (scores: Tensor, n: number): Tensor => reshape(slice(scores, [0, 1], [n, 2]), [n]) as Tensor
           const labels = (q: Decided): Tensor => {
             const { n, y } = q
-            if (h.combine === 'dag')
-              return matrix(
-                Array.from(walk(q).left, (c) => p.classes[c] ?? 0),
-                [n],
-              )
-            if (h.combine === 'coupling') return argmaxLabels(coupled(q), n)
-            if (k === 2 && h.ties === 'confidence')
-              return matrix(
-                Array.from({ length: n }, (_, r) => p.classes[(y[r * 2 + 1] ?? 0) > threshold ? 1 : 0] ?? 0),
-                [n],
-              )
-            return argmaxLabels(y, n)
+            if (h.combine === 'dag') return classesAt(walk(q).left)
+            if (h.combine === 'coupling') return classesAt(argmax(coupled(q), 1))
+            if (k === 2 && h.ties === 'confidence') return classesAt(where(greater(second(y, n), threshold), 1, 0))
+            return classesAt(argmax(y, 1))
           }
           const decision = (x: TensorLike): Tensor => {
             const q = decide(x)
             const scores = h.combine === 'coupling' ? coupled(q) : q.y
-            return k === 2
-              ? matrix(
-                  Array.from({ length: q.n }, (_, r) => scores[r * 2 + 1] ?? 0),
-                  [q.n],
-                )
-              : matrix(scores, [q.n, k])
+            return k === 2 ? second(scores, q.n) : scores
           }
-          const cube = (values: Float64Array, n: number): Tensor<'float64'> =>
-            matrix(values, [n, k, k]) as Tensor<'float64'>
           const chain: Chain<MulticlassAnswers, OneVsOnePredictChannels> = (x, step) => {
             const q = step('problems', () => decide(x))
             return {
               answers: {
                 predicted: step('predicted', () => labels(q())),
-                ...(h.combine === 'coupling' ? { proba: step('proba', () => matrix(coupled(q()), [q().n, k])) } : {}),
+                ...(h.combine === 'coupling' ? { proba: step('proba', () => coupled(q())) } : {}),
               },
               channels: {
                 'query/problems': step('query/problems', () => problemsOf(q())),
-                'query/votes': step('query/votes', () => ({
-                  values: matrix(q().votes, [q().n, k]) as Tensor<'float64'>,
-                })),
-                'query/score': step('query/score', () => ({ values: matrix(q().y, [q().n, k]) as Tensor<'float64'> })),
-                'query/path': step('query/path', () =>
-                  h.combine === 'dag'
-                    ? (fromStorage(walk(q()).path, [q().n, k - 1], 'int32') as Tensor<'int32'>)
-                    : null,
-                ),
-                'query/pairwise': step('query/pairwise', () => {
-                  const pairs = q().pairs
-                  return pairs === null ? null : cube(pairs, q().n)
-                }),
+                'query/votes': step('query/votes', () => ({ values: q().votes })),
+                'query/score': step('query/score', () => ({ values: q().y })),
+                'query/path': step('query/path', () => (h.combine === 'dag' ? walk(q()).path : null)),
+                'query/pairwise': step('query/pairwise', () => q().pairs),
               },
             }
           }
@@ -528,14 +567,7 @@ export function oneVsOne<E extends Estimator>(
             proba: h.combine === 'coupling',
             decision,
             chain,
-            ...(soft
-              ? {
-                  pairwise: (x: TensorLike): Tensor => {
-                    const { n, r } = pairwise(x)
-                    return cube(r, n)
-                  },
-                }
-              : {}),
+            ...(soft ? { pairwise } : {}),
           }
         },
       },
@@ -555,10 +587,10 @@ export type Decoding = 'euclidean' | 'hamming' | 'loss'
 
 /** The margin losses of loss-based decoding, as functions of `z`, the code entry times the margin. */
 const decodingLosses = {
-  hinge: (z: number): number => Math.max(0, 1 - z),
-  exponential: (z: number): number => Math.exp(-z),
-  logistic: (z: number): number => (z > 0 ? Math.log1p(Math.exp(-2 * z)) : -2 * z + Math.log1p(Math.exp(2 * z))),
-  squared: (z: number): number => (1 - z) ** 2,
+  hinge: (z: TensorLike): Value => maximum(0, sub(1, z)),
+  exponential: (z: TensorLike): Value => exp(neg(z)),
+  logistic: (z: TensorLike): Value => softplus(mul(-2, z)),
+  squared: (z: TensorLike): Value => square(sub(1, z)),
 }
 
 /** The loss of loss-based decoding. */
@@ -651,10 +683,15 @@ export function outputCode<E extends Estimator>(
         },
         total: (plan) => plan.codeBook[0]?.length ?? 0,
         problem: (plan, index, codes) => {
-          if (!isTernary(plan.codeBook))
-            return { labels: Float64Array.from(codes, (c) => plan.codeBook[c]?.[index] ?? 0) }
-          const rows = Array.from(codes.keys()).filter((i) => (plan.codeBook[codes[i] as number]?.[index] ?? 0) !== 0)
-          return { rows, labels: rows.map((i) => (plan.codeBook[codes[i] as number]?.[index] === 1 ? 1 : 0)) }
+          // The entry of each row's class in this problem's column of the book.
+          const column = asTensor(
+            plan.codeBook.map((row) => row[index] ?? 0),
+            'float64',
+          )
+          const entry = take(column, asTensor(codes, 'int32'), 0) as Tensor
+          if (!isTernary(plan.codeBook)) return { labels: toFlat(entry) }
+          const rows = nonzero(notEqual(entry, 0))[0] as Tensor
+          return { rows: toFlat(rows), labels: toFlat(where(equal(take(entry, rows, 0), 1), 1, 0) as Tensor) }
         },
         channels: OUTPUT_CODE_PREDICT,
         read: (p, h) => {
@@ -663,63 +700,49 @@ export function outputCode<E extends Estimator>(
           const d = fits[0]?.nFeaturesIn ?? 0
           const signed = fits[0] !== undefined && hasDecision(fits[0])
           const ternary = isTernary(p.plan.codeBook)
-          /** The code word of a class as signs: 1, -1 and, when ternary, 0. */
-          const sign = (c: number, j: number): number => {
-            const entry = p.plan.codeBook[c]?.[j] ?? 0
-            return ternary ? entry : 2 * entry - 1
-          }
+          const book = asTensor(p.plan.codeBook, 'float64') as Tensor
+          /** The code word of each class as signs: 1, -1 and, when ternary, 0. */
+          const signs = (ternary ? book : sub(mul(2, book), 1)) as Tensor
           /** What a binary model says, on the scale of a margin: positive for the second class. */
-          const margin = (v: number): number => {
-            if (signed) return v
-            const q = Math.min(Math.max(v, CERTAIN), 1 - CERTAIN)
-            return Math.log(q / (1 - q))
-          }
-          const term = (value: number, c: number, j: number): number => {
-            if (h.decoding === 'euclidean') return (value - (signed ? sign(c, j) : (p.plan.codeBook[c]?.[j] ?? 0))) ** 2
-            const z = sign(c, j) * margin(value)
-            return h.decoding === 'hamming' ? (1 - Math.sign(z)) / 2 : decodingLosses[h.loss](z)
+          const margin = (said: Tensor): Tensor => {
+            if (signed) return said
+            const q = clip(said, CERTAIN, 1 - CERTAIN)
+            return log(div(q, sub(1, q))) as Tensor
           }
           const distances = (
             x: TensorLike,
-          ): { readonly n: number; readonly c: Float64Array[]; readonly dist: Float64Array } => {
+          ): { readonly n: number; readonly c: Float64Array[]; readonly dist: Tensor<'float64'> } => {
             const conf = fits.map((f) => confidence(f, x))
             const n = conf[0]?.length ?? 0
-            const dist = new Float64Array(n * k)
-            for (let r = 0; r < n; r++)
-              for (let c = 0; c < k; c++) {
-                let s = 0
-                fits.forEach((_, j) => {
-                  s += term(conf[j]?.[r] ?? 0, c, j)
-                })
-                dist[r * k + c] = h.decoding === 'euclidean' ? Math.sqrt(s) : s
-              }
-            return { n, c: conf, dist }
+            const J = fits.length
+            const said = (
+              J === 0
+                ? zeros([n, 0])
+                : stack(
+                    conf.map((c) => asTensor(c, 'float64')),
+                    1,
+                  )
+            ) as Tensor
+            // Against the columns of the book solved so far (all of them, once fitted).
+            const word = (table: Tensor): Tensor => slice(table, [0, 0], [k, J]) as Tensor
+            if (h.decoding === 'euclidean') {
+              const gap = sub(reshape(said, [n, 1, J]), word(signed ? signs : book))
+              return { n, c: conf, dist: sqrt(sum(square(gap), 2)) as Tensor<'float64'> }
+            }
+            const z = mul(word(signs), reshape(margin(said), [n, 1, J]))
+            const loss = h.decoding === 'hamming' ? div(sub(1, sign(z)), 2) : decodingLosses[h.loss](z)
+            return { n, c: conf, dist: sum(loss, 2) as Tensor<'float64'> }
           }
-          const labels = ({ n, dist }: ReturnType<typeof distances>): Tensor => {
-            return matrix(
-              Array.from(
-                { length: n },
-                (_, r) => p.classes[argmaxOf(dist.subarray(r * k, (r + 1) * k).map((v) => -v))] ?? 0,
-              ),
-              [n],
-            )
-          }
-          const decision = (x: TensorLike): Tensor => {
-            const { n, dist } = distances(x)
-            return matrix(
-              dist.map((v) => -v),
-              [n, k],
-            )
-          }
+          const labels = ({ dist }: ReturnType<typeof distances>): Tensor =>
+            take(asTensor(p.classes, 'float64'), argmin(dist, 1), 0) as Tensor
+          const decision = (x: TensorLike): Tensor => neg(distances(x).dist) as Tensor
           const chain: Chain<MulticlassAnswers, OutputCodePredictChannels> = (x, step) => {
             const q = step('problems', () => distances(x))
             return {
               answers: { predicted: step('predicted', () => labels(q())) },
               channels: {
                 'query/problems': step('query/problems', () => problemsOf(q())),
-                'query/distances': step('query/distances', () => ({
-                  values: matrix(q().dist, [q().n, k]) as Tensor<'float64'>,
-                })),
+                'query/distances': step('query/distances', () => ({ values: q().dist })),
               },
             }
           }

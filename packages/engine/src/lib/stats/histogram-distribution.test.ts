@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { key } from '../random/index.ts'
-import { item, mean, toArray, toFlat } from '../tensor/index.ts'
+import { item, mean, sum, toArray } from '../tensor/index.ts'
 import { histogramDistribution } from './histogram-distribution.ts'
 
 describe('a histogram as a distribution', () => {
@@ -37,8 +37,7 @@ describe('a histogram as a distribution', () => {
       { bins: [2, 4] },
     )
     expect(d.eventShape).toEqual([2])
-    const mass = toFlat(d.mass) as ArrayLike<number>
-    expect(Array.from(mass).reduce((s, v) => s + v, 0)).toBeCloseTo(1, 12)
+    expect(item(sum(d.mass))).toBeCloseTo(1, 12)
     // The first bin is [0, 0.5) by [0, 0.5): two of the four rows on an area of a quarter.
     expect(item(d.prob([0.1, 0.1]))).toBeCloseTo(0.5 / 0.25, 12)
     const draws = d.sample(key(2), [20000])

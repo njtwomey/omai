@@ -7,19 +7,26 @@
 import { linalg } from '../numerics/index.ts'
 import {
   add,
+  asTensor,
+  div,
   eye,
+  greater,
   item,
+  matmul,
   mean,
   mul,
+  pow,
+  sqrt,
   square,
   stack,
   sub,
   sum,
+  swapaxes,
   type Tensor,
-  tensor,
+  type TensorLike,
   toArray,
-  toFlat,
   unstack,
+  where,
 } from '../tensor/index.ts'
 
 /**
@@ -36,11 +43,8 @@ import {
  * rotationCriterion([[0.8, 0], [0.8, 0], [0, 0.8], [0, 0.8]]) // => 0.2048
  * ```
  */
-export function rotationCriterion(
-  loadings: readonly (readonly number[])[],
-  method: 'varimax' | 'quartimax' = 'varimax',
-): number {
-  const squares = square(tensor(loadings.map((r) => [...r])))
+export function rotationCriterion(loadings: TensorLike, method: 'varimax' | 'quartimax' = 'varimax'): number {
+  const squares = square(asTensor(loadings, 'float64'))
   const axis = method === 'varimax' ? 0 : 1
   return item(sum(mean(square(sub(squares, mean(squares, axis, true))), axis)))
 }
@@ -48,14 +52,13 @@ export function rotationCriterion(
 // Kaiser's sweeps: each pair of factors is turned by the angle that maximises the criterion, found in closed form, so
 // the criterion never falls and a minimum is left at once.
 function pairwiseRotation(
-  loadings: readonly (readonly number[])[],
+  loadings: Tensor,
   method: 'varimax' | 'quartimax',
   tol: number,
   maxIter: number,
 ): RotationRun {
-  const d = loadings.length
-  const k = loadings[0]?.length ?? 0
-  const columns = unstack(tensor(loadings.map((r) => [...r])), 1) as Tensor[]
+  const [d, k] = loadings.shape as readonly [number, number]
+  const columns = unstack(loadings, 1) as Tensor[]
   // The identity turned by the same angles is the rotation matrix.
   const turns = unstack(eye(k), 1) as Tensor[]
   const centre = method === 'varimax' ? 1 / d : 0
@@ -86,16 +89,12 @@ function pairwiseRotation(
       }
     if (widest < tol) break
   }
-  return {
-    loadings: toArray(stack(columns, 1)) as number[][],
-    rotation: toArray(stack(turns, 1)) as number[][],
-    iterations,
-  }
+  return { loadings: stack(columns, 1) as Tensor, rotation: stack(turns, 1) as Tensor, iterations }
 }
 
 interface RotationRun {
-  readonly loadings: number[][]
-  readonly rotation: number[][]
+  readonly loadings: Tensor
+  readonly rotation: Tensor
   readonly iterations: number
 }
 
@@ -146,68 +145,57 @@ export interface RotationDetails {
  * ```
  */
 export function rotateLoadings(
-  loadings: readonly (readonly number[])[],
+  loadings: TensorLike,
   method: 'varimax' | 'quartimax' | undefined,
   options: RotateOptions & { readonly returnDetails: true },
 ): RotationDetails
 export function rotateLoadings(
-  loadings: readonly (readonly number[])[],
+  loadings: TensorLike,
   method?: 'varimax' | 'quartimax',
   options?: RotateOptions & { readonly returnDetails?: false },
 ): number[][]
 export function rotateLoadings(
-  loadings: readonly (readonly number[])[],
+  loadings: TensorLike,
   method: 'varimax' | 'quartimax' = 'varimax',
   options: RotateOptions & { readonly returnDetails?: boolean } = {},
 ): number[][] | RotationDetails {
-  const lengths = loadings.map((r) => (options.normalise === true ? Math.hypot(...r) || 1 : 1))
-  const scaled = loadings.map((r, i) => r.map((v) => v / (lengths[i] ?? 1)))
+  const given = asTensor(loadings, 'float64') as Tensor
+  // Kaiser's normalisation divides every row by its length, and the rotated rows are multiplied back.
+  const norms = sqrt(sum(square(given), 1, true))
+  const lengths = options.normalise === true ? where(greater(norms, 0), norms, 1) : 1
+  const scaled = div(given, lengths) as Tensor
   const run =
     options.algorithm === 'pairwise'
       ? pairwiseRotation(scaled, method, options.tol ?? 1e-10, options.maxIter ?? 100)
       : svdRotation(scaled, method, options.tol ?? 1e-6, options.maxIter ?? 100)
-  const rotated = run.loadings.map((r, i) => r.map((v) => v * (lengths[i] ?? 1)))
+  const rotated = toArray(mul(run.loadings, lengths)) as number[][]
   if (options.returnDetails !== true) return rotated
   const { rotation, iterations } = run
-  return { loadings: rotated, rotation, criterion: rotationCriterion(rotated, method), iterations }
+  return {
+    loadings: rotated,
+    rotation: toArray(rotation) as number[][],
+    criterion: rotationCriterion(rotated, method),
+    iterations,
+  }
 }
 
 // sklearn's `_ortho_rotation`: the rotation is the orthogonal factor of the criterion's gradient, from the identity.
-function svdRotation(
-  loadings: readonly (readonly number[])[],
-  method: 'varimax' | 'quartimax',
-  tol: number,
-  maxIter: number,
-): RotationRun {
-  const d = loadings.length
-  const k = loadings[0]?.length ?? 0
-  const a = loadings.map((r) => [...r])
-  let r: number[][] = Array.from({ length: k }, (_, i) => Array.from({ length: k }, (_, j) => (i === j ? 1 : 0)))
-  const mul = (x: number[][], y: number[][]): number[][] =>
-    x.map((row) => (y[0] ?? []).map((_, j) => row.reduce((s, v, l) => s + v * (y[l]?.[j] ?? 0), 0)))
+function svdRotation(loadings: Tensor, method: 'varimax' | 'quartimax', tol: number, maxIter: number): RotationRun {
+  const k = loadings.shape[1] as number
+  const across = swapaxes(loadings, 0, 1)
+  let rotation = eye(k) as Tensor
   let variance = 0
   let iterations = 0
   for (let it = 0; it < maxIter; it++) {
     iterations++
-    const rot = mul(a, r)
-    const colSq = Array.from({ length: k }, (_, j) => rot.reduce((s, row) => s + (row[j] ?? 0) ** 2, 0) / d)
-    const target = rot.map((row) => row.map((v, j) => v ** 3 - (method === 'varimax' ? v * (colSq[j] ?? 0) : 0)))
-    const g = Array.from({ length: k }, (_, i) =>
-      Array.from({ length: k }, (_, j) => a.reduce((s, row, l) => s + (row[i] ?? 0) * (target[l]?.[j] ?? 0), 0)),
-    )
-    const svd = linalg.svd(g)
-    const u = toFlat(svd.u)
-    const vh = toFlat(svd.vh)
-    r = Array.from({ length: k }, (_, i) =>
-      Array.from({ length: k }, (_, j) => {
-        let s = 0
-        for (let l = 0; l < k; l++) s += (u[i * k + l] ?? 0) * (vh[l * k + j] ?? 0)
-        return s
-      }),
-    )
-    const next = toFlat(svd.s).reduce((s, v) => s + v, 0)
+    const rotated = matmul(loadings, rotation)
+    const cubes = pow(rotated, 3)
+    const target = method === 'varimax' ? sub(cubes, mul(rotated, mean(square(rotated), 0))) : cubes
+    const { u, s, vh } = linalg.svd(matmul(across, target))
+    rotation = matmul(u, vh) as Tensor
+    const next = item(sum(s))
     if (variance !== 0 && next < variance * (1 + tol)) break
     variance = next
   }
-  return { loadings: mul(a, r), rotation: r, iterations }
+  return { loadings: matmul(loadings, rotation) as Tensor, rotation, iterations }
 }

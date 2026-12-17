@@ -6,7 +6,7 @@ import { kdeBandwidthAlgorithm } from './kde-bandwidth.ts'
 
 learnGolden('leave-one-out kernel densities and bandwidths against scipy', 'stats/kde_leave_one_out', {
   densities: ([x], p) => ({
-    log: Array.from(toFlat(gaussianKde(x as TensorLike, { bandwidth: num(p, 'factor') }).logpdfLeaveOneOut())),
+    log: toFlat(gaussianKde(x as TensorLike, { bandwidth: num(p, 'factor') }).logpdfLeaveOneOut()),
   }),
   factor: ([x]) => ({
     factor: [runAlgorithm(kdeBandwidthAlgorithm(x as TensorLike), { maxSteps: 100 }).state.factor],

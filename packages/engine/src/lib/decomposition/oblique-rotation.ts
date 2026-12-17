@@ -11,22 +11,28 @@ import { linalg } from '../numerics/index.ts'
 import {
   abs,
   add,
+  asTensor,
   diagonal,
   div,
   exp,
   eye,
+  greater,
+  item,
   log,
   matmul,
+  max,
   mul,
   ones,
   pow,
   sqrt,
+  square,
   sub,
   sum,
   type Tensor,
-  tensor,
+  type TensorLike,
   toArray,
   transpose,
+  where,
 } from '../tensor/index.ts'
 import {
   type Algorithm,
@@ -68,7 +74,7 @@ export interface ObliqueOptions {
 /** The state of {@link obliqueRotationAlgorithm}. */
 export interface ObliqueState {
   /** `[k, k]`: the pattern is the (normalised) loadings times this. */
-  readonly rotation: number[][]
+  readonly rotation: Tensor
   /** The criterion being minimised (oblimin, geomin) or, for promax, the varimax criterion being maximised. */
   readonly criterion: number
   /** The Frobenius norm of the projected gradient (oblimin, geomin). */
@@ -77,8 +83,8 @@ export interface ObliqueState {
   readonly stepSize: number
   /** Promax: sweeping towards the varimax solution, then bent towards the target. */
   readonly phase: 'gradient' | 'varimax' | 'target' | 'done'
-  /** Promax: the target pattern, once made. */
-  readonly target?: number[][]
+  /** Promax: the target pattern `[d, k]`, once made. */
+  readonly target?: Tensor
   /** Promax: the sum of squared differences between the pattern and the target. */
   readonly targetError?: number
 }
@@ -123,11 +129,12 @@ export const obliqueRotationChannels: ChannelTable<ObliqueChannels> = {
 const matrix = (t: Tensor): number[][] => toArray(t) as number[][]
 
 /** The rows of the loadings scaled to unit length (Kaiser), and the lengths to scale them back. */
-function normalised(loadings: readonly (readonly number[])[], normalise: boolean): { a: Tensor; lengths: Tensor } {
-  const d = loadings.length
-  if (d === 0 || (loadings[0]?.length ?? 0) === 0) throw new OmaiError('shape', 'obliqueRotation: no loadings')
-  const a = tensor(loadings.map((row) => [...row]))
-  const lengths = normalise ? (tensor(loadings.map((row) => [Math.hypot(...row) || 1])) as Tensor) : ones([d, 1])
+function normalised(loadings: TensorLike, normalise: boolean): { a: Tensor; lengths: Tensor } {
+  const a = asTensor(loadings, 'float64') as Tensor
+  const [d, k] = a.shape as readonly number[]
+  if (!d || !k) throw new OmaiError('shape', 'obliqueRotation: no loadings')
+  const norms = sqrt(sum(square(a), 1, true))
+  const lengths = (normalise ? where(greater(norms, 0), norms, 1) : ones([d, 1])) as Tensor
   return { a: div(a, lengths) as Tensor, lengths }
 }
 
@@ -180,7 +187,7 @@ const geomin =
  * ```
  */
 export function obliqueRotationAlgorithm(
-  loadings: readonly (readonly number[])[],
+  loadings: TensorLike,
   method: ObliqueMethod = 'oblimin',
   options: ObliqueOptions = {},
 ): Algorithm<ObliqueState, keyof ObliqueChannels> {
@@ -192,7 +199,7 @@ export function obliqueRotationAlgorithm(
   const tol = options.tol ?? 1e-6
   if (!(power >= 1)) throw new OmaiError('value', 'obliqueRotation: power must be at least 1')
   const criterion = method === 'geomin' ? geomin(options.delta ?? 0.01) : oblimin(options.gamma ?? 0)
-  const identity = matrix(eye(k) as Tensor)
+  const identity = eye(k) as Tensor
 
   // Gradient projection: T has unit columns, the pattern is A T^-T, and the rotation reported is T^-T.
   const rotationOfT = (t: Tensor): Tensor => transpose(linalg.inv(t) as Tensor) as Tensor
@@ -206,12 +213,12 @@ export function obliqueRotationAlgorithm(
   }
   const projected = (t: Tensor, g: Tensor): Tensor => sub(g, mul(t, sum(mul(t, g), 0, true))) as Tensor
   const norm = (m: Tensor): number => Math.sqrt((sum(mul(m, m)) as Tensor).data[0] as number)
-  const tOf = (rotation: number[][]): Tensor => transpose(linalg.inv(tensor(rotation)) as Tensor) as Tensor
+  const tOf = (rotation: Tensor): Tensor => transpose(linalg.inv(rotation) as Tensor) as Tensor
 
   const gradientState = (t: Tensor, stepSize: number): ObliqueState => {
     const { value, gradient } = at(t)
     return {
-      rotation: matrix(rotationOfT(t)),
+      rotation: rotationOfT(t),
       criterion: value,
       gradientNorm: norm(projected(t, gradient)),
       stepSize,
@@ -235,46 +242,44 @@ export function obliqueRotationAlgorithm(
   }
 
   // Promax: varimax sweeps, then a least-squares rotation to the sharpened target.
-  const varimaxValue = (rotation: number[][]): number => {
-    const squares = pow(matmul(a, tensor(rotation)) as Tensor, 2) as Tensor
+  const varimaxValue = (rotation: Tensor): number => {
+    const squares = pow(matmul(a, rotation) as Tensor, 2) as Tensor
     const centred = sub(squares, div(sum(squares, 0, true), d)) as Tensor
     return ((sum(mul(centred, centred)) as Tensor).data[0] as number) / d
   }
   const sweep = (s: ObliqueState): ObliqueState => {
-    const current = matrix(matmul(a, tensor(s.rotation)) as Tensor)
+    const current = matmul(a, s.rotation)
     const turned = rotateLoadings(current, 'varimax', { algorithm: 'pairwise', maxIter: 1, returnDetails: true })
-    const rotation = matrix(matmul(tensor(s.rotation), tensor(turned.rotation)) as Tensor)
+    const rotation = matmul(s.rotation, turned.rotation) as Tensor
     // A sweep that turns by nothing: every entry of its matrix is that of the identity.
-    const moved = Math.max(
-      ...matrix(abs(sub(tensor(turned.rotation), tensor(identity))) as Tensor).map((r) => Math.max(...r)),
-    )
+    const moved = item(max(abs(sub(turned.rotation, identity))))
     return { ...s, rotation, criterion: varimaxValue(rotation), phase: moved < 1e-10 ? 'target' : 'varimax' }
   }
   const bend = (s: ObliqueState): ObliqueState => {
-    const v = matmul(a, tensor(s.rotation)) as Tensor
+    const v = matmul(a, s.rotation) as Tensor
     const target = mul(v, pow(abs(v), power - 1)) as Tensor
     const u = linalg.lstsq(v, target) as Tensor
     // Scale the columns so that the factors have unit variance.
     const variances = diagonal(linalg.inv(matmul(transpose(u), u)) as Tensor) as Tensor
-    const rotation = matmul(tensor(s.rotation), mul(u, sqrt(variances)) as Tensor) as Tensor
+    const rotation = matmul(s.rotation, mul(u, sqrt(variances)) as Tensor) as Tensor
     const miss = sub(matmul(a, rotation), target) as Tensor
     return {
       ...s,
-      rotation: matrix(rotation),
+      rotation,
       phase: 'done',
-      target: matrix(target),
+      target,
       targetError: (sum(mul(miss, miss)) as Tensor).data[0] as number,
     }
   }
 
   const observe = (s: ObliqueState): ObservationOf<ObliqueChannels> => {
-    const rotation = tensor(s.rotation)
+    const { rotation } = s
     const state = (value: Tensor) => ({ role: 'state' as const, value, shape: value.shape as number[] })
     const tensors = {
-      rotation: state(rotation as Tensor),
+      rotation: state(rotation),
       pattern: state(mul(matmul(a, rotation), lengths) as Tensor),
-      factorCorrelation: state(correlationOf(rotation as Tensor)),
-      ...(s.target === undefined ? {} : { target: state(tensor(s.target) as Tensor) }),
+      factorCorrelation: state(correlationOf(rotation)),
+      ...(s.target === undefined ? {} : { target: state(s.target) }),
     }
     const metrics =
       method === 'promax'
@@ -393,7 +398,7 @@ export interface ObliqueRotation {
  * ```
  */
 export function obliqueRotation(
-  loadings: readonly (readonly number[])[],
+  loadings: TensorLike,
   method: ObliqueMethod = 'oblimin',
   options: ObliqueOptions & { readonly tracer?: Tracer } = {},
 ): ObliqueRotation {
@@ -403,7 +408,7 @@ export function obliqueRotation(
     ...(options.tracer === undefined ? {} : { tracer: options.tracer }),
   })
   const s = result.state
-  const rotation = tensor(s.rotation)
+  const { rotation } = s
   const { a, lengths } = normalised(loadings, options.normalise === true)
   const pattern = mul(matmul(a, rotation), lengths) as Tensor
   const factorCorrelation = correlationOf(rotation)
@@ -411,7 +416,7 @@ export function obliqueRotation(
     pattern: matrix(pattern),
     structure: matrix(matmul(pattern, factorCorrelation) as Tensor),
     factorCorrelation: matrix(factorCorrelation),
-    rotation: s.rotation,
+    rotation: matrix(rotation),
     criterion: method === 'promax' ? (s.targetError ?? Number.NaN) : s.criterion,
     iterations: result.steps,
     converged: result.status === 'converged' || result.status === 'completed',

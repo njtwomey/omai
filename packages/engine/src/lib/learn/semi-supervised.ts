@@ -18,11 +18,13 @@ import { foldIn, type Key, permutation, randint } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import {
   add,
+  arange,
   asTensor,
   cast,
   concat,
   diag,
   div,
+  equal,
   exp,
   eye,
   fromStorage,
@@ -35,6 +37,7 @@ import {
   mul,
   neg,
   oneHot,
+  pow,
   reshape,
   sqrt,
   stack,
@@ -2548,21 +2551,15 @@ export type EntropyMinimisationEstimator = ObservableEstimator<
 
 /** The design, the one-hot labels of the labelled rows and each row's share of the two means. */
 function entropyProblem(data: LearnData, who: string) {
-  const { m, y, classes } = readPartial(data, who)
+  const { y, classes } = readPartial(data, who)
   if (classes.length < 2) throw new OmaiError('value', `${who}: needs labelled rows of two classes or more`)
   const { aug, n, d } = augmented(data.x, who)
   const k = classes.length
   const labelled = labelledRows(y).length
-  const at = new Map(classes.map((c, i) => [c, i]))
-  const target = new Float64Array(n * k)
-  const free = new Float64Array(n)
-  for (let i = 0; i < m.n; i++) {
-    const c = at.get(y[i] as number)
-    if (c === undefined) free[i] = 1 / (n - labelled)
-    else target[i * k + c] = 1 / labelled
-  }
-  const oneHotShare = fromStorage(target, [n, k], 'float64')
-  const unlabelledShare = fromStorage(free, [n, 1], 'float64')
+  // Which class each row is labelled with, one-hot; a row without a label has none.
+  const own = equal(reshape(asTensor(y, 'float64'), [n, 1]), asTensor(classes, 'float64'))
+  const oneHotShare = where(own, 1 / labelled, 0) as Tensor
+  const unlabelledShare = where(sum(where(own, 1, 0), 1, true), 0, 1 / (n - labelled)) as Tensor
   /** The cross-entropy of the labelled rows and the entropy of the unlabelled ones at weights `[d + 1, k]`. */
   const parts = (w: Value): { readonly crossEntropy: Value; readonly entropy: Value } => {
     const logp = logSoftmax(matmul(aug, w), 1)
@@ -2622,10 +2619,10 @@ export function entropyMinimisation(hyper: Partial<EntropyMinimisationHyper> = {
       maxSteps: (c) => c.maxIter + 2,
       params: (s, data) => {
         const p = entropyProblem(data, who)
-        const at = p.parts(fromStorage(Float64Array.from(s.x), [p.d + 1, p.k], 'float64'))
+        const at = p.parts(reshape(asTensor(s.x), [p.d + 1, p.k]))
         return {
           classes: p.classes,
-          weights: Array.from(s.x),
+          weights: toFlat(asTensor(s.x)),
           d: p.d,
           crossEntropy: item(at.crossEntropy),
           entropy: item(at.entropy),
@@ -2650,7 +2647,7 @@ export function entropyMinimisation(hyper: Partial<EntropyMinimisationHyper> = {
 function entropyAlgorithm(
   problem: ReturnType<typeof entropyProblem>,
   h: EntropyMinimisationHyper,
-  start?: Float64Array,
+  start?: TensorLike,
 ): Algorithm<LbfgsState> {
   const { d, k, parts } = problem
   const shape = [d + 1, k]
@@ -2659,7 +2656,7 @@ function entropyAlgorithm(
     const at = parts(w)
     return add(add(at.crossEntropy, mul(at.entropy, h.lambda)), mul(sum(mul(w, w)), h.l2 / 2))
   }
-  const base = lbfgsAlgorithm(objective, start ?? new Float64Array((d + 1) * k), { maxIterations: h.maxIter })
+  const base = lbfgsAlgorithm(objective, start ?? zeros([(d + 1) * k]), { maxIterations: h.maxIter })
   return {
     ...base,
     name: 'entropy-minimisation',
@@ -2677,7 +2674,7 @@ function entropyAlgorithm(
     }),
     observe: (s, t) => {
       const seen = base.observe?.(s, t) ?? {}
-      const at = parts(fromStorage(Float64Array.from(s.x), shape, 'float64'))
+      const at = parts(reshape(asTensor(s.x), shape))
       return {
         ...seen,
         metrics: { ...seen.metrics, crossEntropy: item(at.crossEntropy), entropy: item(at.entropy) },
@@ -2719,20 +2716,20 @@ export function entropyMinimisationPath(
 ): EntropyMinimisationStage[] {
   const l2 = options.l2 ?? 0.01
   const maxIter = options.maxIter ?? 300
-  const lambdas = options.lambdas ?? [0, ...Array.from({ length: 10 }, (_, i) => 0.01 * 2 ** i)]
+  const lambdas = options.lambdas ?? [0, ...toFlat(mul(0.01, pow(2, arange(0, 10, 1))) as Tensor)]
   const problem = entropyProblem(data, 'entropyMinimisationPath')
-  let start: Float64Array | undefined
+  let start: Tensor | undefined
   return lambdas.map((lambda) => {
     const run = runAlgorithm(entropyAlgorithm(problem, { lambda, l2, maxIter }, start), { maxSteps: maxIter + 2 })
-    start = Float64Array.from(run.state.x)
-    const w = fromStorage(start, [problem.d + 1, problem.k], 'float64')
+    start = asTensor(run.state.x) as Tensor
+    const w = reshape(start, [problem.d + 1, problem.k])
     const at = problem.parts(w)
     const crossEntropy = item(at.crossEntropy)
     const entropy = item(at.entropy)
     return {
       lambda,
       classes: problem.classes,
-      weights: Array.from(start),
+      weights: toFlat(start),
       d: problem.d,
       crossEntropy,
       entropy,

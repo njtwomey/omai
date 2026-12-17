@@ -17,7 +17,24 @@ import {
 } from '../distances/index.ts'
 import { type ClustererAnswers, matrixView, observable } from '../learn/index.ts'
 import { choice, dict, int, real, type SpaceValue } from '../space/index.ts'
-import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import {
+  asTensor,
+  cumsum,
+  fromStorage,
+  full,
+  greater,
+  lessEqual,
+  logicalAnd,
+  logicalNot,
+  reshape,
+  scatter,
+  sub,
+  type Tensor,
+  type TensorLike,
+  take,
+  toFlat,
+  where,
+} from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -519,16 +536,16 @@ export function opticsOrdering(x: TensorLike, options: OpticsOptions = {}): Opti
 export function opticsClustersAt(o: OpticsOrdering, eps: number): number[] {
   // By rows, not by the ordering's length: a part of an ordering leaves the rows not yet emitted as noise.
   const n = o.reachability.length
-  const labels = new Array<number>(n).fill(-1)
-  let c = -1
-  for (const p of o.ordering) {
-    const far = (o.reachability[p] ?? 0) > eps
-    const near = (o.coreDistances[p] ?? 0) <= eps
-    if (far && near) c++
-    labels[p] = c
-  }
-  for (let p = 0; p < n; p++) if ((o.reachability[p] ?? 0) > eps && !((o.coreDistances[p] ?? 0) <= eps)) labels[p] = -1
-  return labels
+  const m = o.ordering.length
+  const unlabelled = full([n], -1, { dtype: 'int32' })
+  if (m === 0) return toFlat(unlabelled)
+  const far = greater(asTensor(o.reachability, 'float64'), eps)
+  const near = lessEqual(asTensor(o.coreDistances, 'float64'), eps)
+  const order = asTensor(o.ordering, 'int32')
+  // Along the ordering, a row that is far from the last and dense itself opens the next cluster.
+  const opens = take(where(logicalAnd(far, near), 1, 0), order, 0)
+  const labels = scatter(unlabelled, reshape(order, [m, 1]), sub(cumsum(opens), 1))
+  return toFlat(where(logicalAnd(far, logicalNot(near)), -1, labels))
 }
 
 /** Hyperparameters of {@link optics}. */

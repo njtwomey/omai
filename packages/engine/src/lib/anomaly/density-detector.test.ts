@@ -30,10 +30,10 @@ describe('kernel density detector', () => {
 
   it('shares the density of a query among the rows near it', () => {
     const fitted = kernelDensityDetector({ bandwidth: 0.2 }).fit({ x })
-    const shares = toFlat(fitted.shares([[0, 0]])) as ArrayLike<number>
-    const total = (values: ArrayLike<number>) => Array.from(values).reduce((s, v) => s + v, 0)
+    const shares = toFlat(fitted.shares([[0, 0]])) as number[]
+    const total = (values: readonly number[]) => values.reduce((s, v) => s + v, 0)
     expect(total(shares)).toBeCloseTo(1, 12)
-    expect(total(Array.from(shares).slice(0, 8))).toBeGreaterThan(0.999)
+    expect(total(shares.slice(0, 8))).toBeGreaterThan(0.999)
   })
 
   it('scores a training row without its own kernel unless told otherwise', () => {

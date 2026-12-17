@@ -7,33 +7,48 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { type Chain, type ClustererAnswers, type MatrixView, matrixView, observable } from '../learn/index.ts'
+import { type Chain, type ClustererAnswers, matrixView, observable } from '../learn/index.ts'
 import { type Key, subsample, uniform } from '../random/index.ts'
 import { dict, int } from '../space/index.ts'
 import {
   add,
+  any,
   arange,
+  argmax,
+  argmin,
   asTensor,
+  concat,
   cumsum,
-  fromStorage,
+  div,
+  equal,
   full,
+  greater,
   item,
+  matmul,
+  maximum,
   mean,
   minimum,
   mul,
+  nonzero,
   notEqual,
+  oneHot,
   reshape,
   searchsorted,
   sqrt,
   square,
+  stack,
   sub,
   sum,
+  swapaxes,
   type Tensor,
   type TensorLike,
+  take,
   takeAlongAxis,
-  tensor,
   toArray,
   toFlat,
+  unique,
+  unstack,
+  where,
 } from '../tensor/index.ts'
 import {
   type Algorithm,
@@ -49,7 +64,7 @@ import {
   type TensorSteps,
 } from '../trace/index.ts'
 import { predictVerbs } from './_chains.ts'
-import { clusterCount, rowsAt, smallestOfRows } from './_support.ts'
+import { clusterCount, rowsTensor } from './_support.ts'
 import {
   type ObservableClusterer,
   PROTOTYPE_FIT,
@@ -71,9 +86,9 @@ export interface KPrototypesState {
   /** What the last step did. */
   readonly phase: 'assign' | 'update'
   /** `[k, d]`: means in the numeric columns, modes in the categorical ones. */
-  readonly prototypes: number[][]
-  /** The prototype of each row. */
-  readonly labels: number[]
+  readonly prototypes: Tensor
+  /** The prototype of each row `[n]`. */
+  readonly labels: Tensor
   /** The total dissimilarity of the rows to their prototypes. */
   readonly cost: number
   /** The rows that changed cluster at the last assignment (every row at the start). */
@@ -104,12 +119,12 @@ export const kPrototypesChannels: ChannelTable<KPrototypesChannels> = {
   labels: stepChannels.int32('the prototype of each row', 'n'),
 }
 
-/** Which columns are categorical, as a mask; refuses an index that is not a column. */
-function maskOf(d: number, categorical: readonly number[], who: string): boolean[] {
+/** Which columns are categorical, as a boolean mask `[d]`; refuses an index that is not a column. */
+function maskOf(d: number, categorical: readonly number[], who: string): Tensor {
   for (const j of categorical)
     if (!(Number.isInteger(j) && j >= 0 && j < d)) throw new OmaiError('value', `${who}: no column ${j} among ${d}`)
-  const chosen = new Set(categorical)
-  return (toArray(arange(0, d)) as number[]).map((j) => chosen.has(j))
+  const columns = reshape(arange(0, d, 1, { dtype: 'int32' }), [d, 1])
+  return any(equal(columns, asTensor(categorical, 'int32')), 1) as Tensor
 }
 
 /**
@@ -128,26 +143,25 @@ function maskOf(d: number, categorical: readonly number[], who: string): boolean
 export function prototypeGamma(x: TensorLike, categorical: readonly number[]): number {
   const m = matrixView(x, 'prototypeGamma')
   const mask = maskOf(m.d, categorical, 'prototypeGamma')
-  const rows = fromStorage(m.data, [m.n, m.d], 'float64')
-  const numeric = sub(1, asTensor(mask.map(Number)))
+  const rows = rowsTensor(m)
+  const numeric = where(mask, 0, 1)
   const gap = sub(rows, mean(rows, 0))
-  const spread = sum(mul(sqrt(mean(square(gap), 0)), numeric))
-  const total = item(spread) as number
-  const count = item(sum(numeric)) as number
+  const total = item(sum(mul(sqrt(mean(square(gap), 0)), numeric)))
+  const count = item(sum(numeric))
   return count === 0 || total === 0 ? 1 : (0.5 * total) / count
 }
 
 /** The numeric part (squared distance) and the mismatches of every row against every prototype, `[n, k]` each. */
 function parts(
-  m: MatrixView,
-  mask: readonly boolean[],
-  prototypes: readonly (readonly number[])[],
+  rows: Tensor,
+  mask: Tensor,
+  prototypes: TensorLike,
 ): { numeric: Tensor<'float64'>; mismatches: Tensor<'float64'> } {
-  const rows = fromStorage(m.data, [m.n, 1, m.d], 'float64')
-  const centres = asTensor(prototypes.map((row) => [...row]))
-  const categorical = asTensor(mask.map(Number))
-  const squares = mul(square(sub(rows, centres)), sub(1, categorical))
-  const differ = mul(asTensor(notEqual(rows, centres), 'float64'), categorical)
+  const [n, d] = rows.shape as readonly [number, number]
+  const spread = reshape(rows, [n, 1, d])
+  const centres = asTensor(prototypes, 'float64')
+  const squares = where(mask, 0, square(sub(spread, centres)))
+  const differ = where(mask, asTensor(notEqual(spread, centres), 'float64'), 0)
   return { numeric: sum(squares, 2) as Tensor<'float64'>, mismatches: sum(differ, 2) as Tensor<'float64'> }
 }
 
@@ -155,52 +169,28 @@ const combined = (numeric: Tensor, mismatches: Tensor, gamma: number): Tensor<'f
   add(numeric, mul(gamma, mismatches)) as Tensor<'float64'>
 
 /** The sum over the rows of the dissimilarity of each to the prototype it is labelled with. */
-const costOf = (d: Tensor, labels: readonly number[]): number =>
-  item(
-    sum(
-      takeAlongAxis(
-        d,
-        asTensor(
-          labels.map((c) => [c]),
-          'int32',
-        ),
-        1,
-      ),
-    ),
-  ) as number
+const costOf = (d: Tensor, labels: Tensor): number =>
+  item(sum(takeAlongAxis(d, reshape(labels, [labels.shape[0] as number, 1]), 1)))
 
 /**
  * The prototype of each cluster: means of the numeric columns, the most frequent level (the smallest of equals) of the
  * categorical ones. A cluster with no row keeps its previous prototype.
  */
-function updated(
-  m: MatrixView,
-  mask: readonly boolean[],
-  labels: readonly number[],
-  previous: readonly (readonly number[])[],
-): number[][] {
-  const members: number[][] = previous.map(() => [])
-  for (const [i, c] of labels.entries()) members[c]?.push(i)
-  return previous.map((old, c) => {
-    const rows = members[c] ?? []
-    if (rows.length === 0) return [...old]
-    return old.map((_, j) => {
-      if (!mask[j]) return rows.reduce((s, i) => s + (m.data[i * m.d + j] ?? 0), 0) / rows.length
-      const count = new Map<number, number>()
-      for (const i of rows) {
-        const v = m.data[i * m.d + j] ?? 0
-        count.set(v, (count.get(v) ?? 0) + 1)
-      }
-      let best = Number.POSITIVE_INFINITY
-      let most = 0
-      for (const [level, n] of count)
-        if (n > most || (n === most && level < best)) {
-          best = level
-          most = n
-        }
-      return best
-    })
-  })
+function updated(rows: Tensor, mask: Tensor, labels: Tensor, previous: Tensor): Tensor {
+  const k = previous.shape[0] as number
+  const member = oneHot(labels, k)
+  const share = swapaxes(member, 0, 1)
+  const sizes = sum(member, 0)
+  const means = div(matmul(share, rows), reshape(maximum(sizes, 1), [k, 1]))
+  const columns = unstack(means, 1)
+  for (const j of toFlat(nonzero(mask)[0] as Tensor)) {
+    // The levels in increasing order, and how often each occurs in each cluster [k, levels].
+    const column = take(rows, j, 1)
+    const levels = unique(column).values
+    const counts = matmul(share, oneHot(searchsorted(levels, column), levels.shape[0] as number))
+    columns[j] = take(levels, argmax(counts, 1), 0)
+  }
+  return where(reshape(greater(sizes, 0), [k, 1]), stack(columns, 1), previous) as Tensor
 }
 
 /** Options of {@link kPrototypesAlgorithm}. */
@@ -219,54 +209,48 @@ export interface KPrototypesOptions {
   readonly key?: Key
 }
 
-/** The rows the first prototypes are taken from. */
+/** The indices of the rows the first prototypes are taken from `[k]`. */
 function seeds(
-  m: MatrixView,
-  mask: readonly boolean[],
+  rows: Tensor,
+  mask: Tensor,
   k: number,
   gamma: number,
   init: 'k-means++' | 'random' | readonly number[],
   draws: Key,
-): number[] {
+): Tensor {
+  const n = rows.shape[0] as number
   if (typeof init !== 'string') {
-    if (init.length !== k || init.some((i) => !(Number.isInteger(i) && i >= 0 && i < m.n)))
+    if (init.length !== k || init.some((i) => !(Number.isInteger(i) && i >= 0 && i < n)))
       throw new OmaiError('value', `kPrototypes: init must hold ${k} row indices`)
-    return [...init]
+    return asTensor(init, 'int32') as Tensor
   }
-  if (init === 'random') return Array.from(subsample(draws, m.n, k).data)
+  if (init === 'random') return subsample(draws, n, k)
   const u = toFlat(uniform(draws, [k]))
-  const chosen = [Math.min(m.n - 1, Math.floor((u[0] ?? 0) * m.n))]
-  let closest = full([m.n], Number.POSITIVE_INFINITY) as Tensor
+  let last = Math.min(n - 1, Math.floor((u[0] ?? 0) * n))
+  let chosen = asTensor([last], 'int32') as Tensor
+  let closest = full([n], Number.POSITIVE_INFINITY) as Tensor
   for (let c = 1; c < k; c++) {
-    const last = rowsAt(m.data, m.d, [chosen[c - 1] as number])
-    const { numeric, mismatches } = parts(m, mask, last)
-    closest = minimum(closest, reshape(combined(numeric, mismatches, gamma), [m.n])) as Tensor
-    const total = item(sum(closest)) as number
-    // Every row coincides with a chosen one: take the first not chosen.
+    const { numeric, mismatches } = parts(rows, mask, take(rows, [last], 0))
+    closest = minimum(closest, reshape(combined(numeric, mismatches, gamma), [n])) as Tensor
+    const total = item(sum(closest))
     if (!(total > 0)) {
-      let free = 0
-      while (chosen.includes(free)) free++
-      chosen.push(free)
-      continue
+      // Every row coincides with a chosen one: take the first not chosen.
+      const taken = any(equal(reshape(arange(0, n, 1, { dtype: 'int32' }), [n, 1]), chosen), 1)
+      last = item(argmax(where(taken, 0, 1)))
+    } else {
+      // A row in proportion to its dissimilarity: the first whose running total passes the draw.
+      last = Math.min(n - 1, item(searchsorted(cumsum(closest) as Tensor, (u[c] ?? 0) * total, 'right')))
     }
-    // A row in proportion to its dissimilarity: the first whose running total passes the draw.
-    const at = item(searchsorted(cumsum(closest) as Tensor, (u[c] ?? 0) * total, 'right')) as number
-    chosen.push(Math.min(m.n - 1, at))
+    chosen = concat([chosen, asTensor([last], 'int32')], 0) as Tensor
   }
   return chosen
 }
 
 /** Nearest-prototype labels and the total dissimilarity. */
-function assign(
-  m: MatrixView,
-  mask: readonly boolean[],
-  prototypes: readonly (readonly number[])[],
-  gamma: number,
-): { labels: number[]; cost: number } {
-  const { numeric, mismatches } = parts(m, mask, prototypes)
+function assign(rows: Tensor, mask: Tensor, prototypes: Tensor, gamma: number): { labels: Tensor; cost: number } {
+  const { numeric, mismatches } = parts(rows, mask, prototypes)
   const d = combined(numeric, mismatches, gamma)
-  const k = prototypes.length
-  const labels = smallestOfRows(toFlat(d), m.n, k)
+  const labels = argmin(d, 1) as Tensor
   return { labels, cost: costOf(d, labels) }
 }
 
@@ -282,10 +266,12 @@ function assign(
  * @example
  * ```ts
  * import { kPrototypesAlgorithm } from 'omai-engine/cluster'
+ * import { toFlat } from 'omai-engine/tensor'
  * import { runAlgorithm } from 'omai-engine/trace'
  * // A number and a colour code.
  * const x = [[0, 1], [0.2, 1], [5, 2], [5.3, 2]]
- * runAlgorithm(kPrototypesAlgorithm(x, { nClusters: 2, categorical: [1], init: [0, 2] }), { maxSteps: 20 }).state.labels // => [0, 0, 1, 1]
+ * const run = runAlgorithm(kPrototypesAlgorithm(x, { nClusters: 2, categorical: [1], init: [0, 2] }), { maxSteps: 20 })
+ * toFlat(run.state.labels) // => [0, 0, 1, 1]
  * ```
  */
 export function kPrototypesAlgorithm(
@@ -298,12 +284,13 @@ export function kPrototypesAlgorithm(
     throw new OmaiError('value', `kPrototypesAlgorithm: nClusters must be in 1..${m.n}`)
   const categorical = options.categorical ?? []
   const mask = maskOf(m.d, categorical, 'kPrototypesAlgorithm')
+  const data = rowsTensor(m)
   const gamma = options.gamma ?? prototypeGamma(x, categorical)
   if (!(gamma >= 0)) throw new OmaiError('value', 'kPrototypesAlgorithm: gamma must not be negative')
   const observeState = (s: KPrototypesState): ObservationOf<KPrototypesChannels> => ({
     metrics: { cost: s.cost, moved: s.moved },
     tensors: {
-      prototypes: { role: 'state', value: s.prototypes.flat(), shape: [k, m.d] },
+      prototypes: { role: 'state', value: s.prototypes, shape: [k, m.d] },
       labels: { role: 'state', value: s.labels, shape: [m.n] },
     },
   })
@@ -321,19 +308,19 @@ export function kPrototypesAlgorithm(
       },
     }),
     init: (draws) => {
-      const rows = seeds(m, mask, k, gamma, options.init ?? 'k-means++', options.key ?? draws)
-      const prototypes = rowsAt(m.data, m.d, rows)
-      return { phase: 'assign', prototypes, ...assign(m, mask, prototypes, gamma), moved: m.n }
+      const chosen = seeds(data, mask, k, gamma, options.init ?? 'k-means++', options.key ?? draws)
+      const prototypes = take(data, chosen, 0) as Tensor
+      return { phase: 'assign', prototypes, ...assign(data, mask, prototypes, gamma), moved: m.n }
     },
     step: (s) => {
       if (s.phase === 'assign') {
-        const prototypes = updated(m, mask, s.labels, s.prototypes)
-        const { numeric, mismatches } = parts(m, mask, prototypes)
+        const prototypes = updated(data, mask, s.labels, s.prototypes)
+        const { numeric, mismatches } = parts(data, mask, prototypes)
         const cost = costOf(combined(numeric, mismatches, gamma), s.labels)
         return { phase: 'update', prototypes, labels: s.labels, cost, moved: s.moved }
       }
-      const next = assign(m, mask, s.prototypes, gamma)
-      const moved = next.labels.reduce((a, c, i) => a + (c === s.labels[i] ? 0 : 1), 0)
+      const next = assign(data, mask, s.prototypes, gamma)
+      const moved = item(sum(where(notEqual(next.labels, s.labels), 1, 0)))
       return { phase: 'assign', prototypes: s.prototypes, ...next, moved }
     },
     done: (s) => divergedIfNotFinite(s.cost) ?? (s.phase === 'assign' && s.moved === 0 ? 'converged' : undefined),
@@ -377,14 +364,13 @@ export interface PrototypeVerbs {
 const prototypeChain =
   (p: PrototypeParams): Chain<ClustererAnswers, PrototypePredictChannels> =>
   (x, step) => {
-    const k = p.centres.length
     const d = p.centres[0]?.length ?? 0
     const rows = step('design', () => matrixView(x, 'kPrototypes.predict', { nFeatures: d }))
-    const split = step('split', () => parts(rows(), maskOf(d, p.categorical, 'kPrototypes'), p.centres))
+    const split = step('split', () => parts(rowsTensor(rows()), maskOf(d, p.categorical, 'kPrototypes'), p.centres))
     const distances = step('query/distances', () => combined(split().numeric, split().mismatches, p.gamma))
     const numeric = step('query/numeric', () => split().numeric)
     const mismatches = step('query/mismatches', () => split().mismatches)
-    const predicted = step('predicted', () => tensor(smallestOfRows(toFlat(distances()), rows().n, k)))
+    const predicted = step('predicted', () => asTensor(argmin(distances(), 1), 'float64') as Tensor)
     return {
       answers: { predicted },
       channels: { 'query/distances': distances, 'query/numeric': numeric, 'query/mismatches': mismatches },
@@ -392,8 +378,8 @@ const prototypeChain =
   }
 
 const paramsOf = (s: KPrototypesState, categorical: readonly number[], gamma: number): PrototypeParams => ({
-  centres: s.prototypes.map((row) => [...row]),
-  labels: [...s.labels],
+  centres: toArray(s.prototypes) as number[][],
+  labels: toFlat(s.labels),
   inertia: s.cost,
   categorical: [...categorical],
   gamma,
@@ -467,10 +453,8 @@ export interface KModesHyper {
   readonly maxIter: number
 }
 
-const everyColumn = (x: TensorLike): number[] => {
-  const m = matrixView(x, 'kModes')
-  return Array.from({ length: m.d }, (_, j) => j)
-}
+const everyColumn = (x: TensorLike): number[] =>
+  toArray(arange(0, matrixView(x, 'kModes').d, 1, { dtype: 'int32' })) as number[]
 
 /**
  * k-modes (Huang 1998; the `kmodes` package's `KModes`): k-means for rows of categorical columns, with the number of

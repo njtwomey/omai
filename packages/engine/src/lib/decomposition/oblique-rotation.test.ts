@@ -59,7 +59,7 @@ describe('obliqueRotation', () => {
   it('promax sweeps to varimax and takes one step to its target', () => {
     const run = runAlgorithm(obliqueRotationAlgorithm(loadings, 'promax'), { maxSteps: 100 })
     expect(run.status).toBe('completed')
-    expect(run.state.target).toHaveLength(6)
+    expect(run.state.target?.shape).toEqual([6, 2])
   })
 
   it('refuses one factor', () => {

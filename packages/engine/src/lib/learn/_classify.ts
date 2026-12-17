@@ -42,6 +42,11 @@ export function r2Of(predict: (x: TensorLike) => Tensor): (data: LearnData) => n
   return (data) => r2Score(data.y ?? [], predict(data.x), optionalWeights(data)).estimate.value
 }
 
+/** Class scores `[n, k]`: a float64 tensor, or its values row by row. */
+export type ClassScores = Float64Array | Tensor
+
+const scoreValues = (s: ClassScores): Float64Array => (s instanceof Float64Array ? s : (s.data as Float64Array))
+
 /** The log posterior of each class from the scores, row-major `[n, k]`. */
 function logProbaFrom(s: Float64Array, k: number): Float64Array {
   const out = new Float64Array(s.length)
@@ -71,11 +76,11 @@ export function probaFromScores(s: Float64Array, k: number): Tensor {
 export function scoredAnswers(
   classes: readonly number[],
   step: Steps,
-  scored: Step<Float64Array>,
+  scored: Step<ClassScores>,
 ): { readonly predicted: Step<Tensor>; readonly proba: Step<Tensor> } {
   return {
-    predicted: step('predicted', () => labelsFromScores(classes, scored())),
-    proba: step('proba', () => probaFromScores(scored(), classes.length)),
+    predicted: step('predicted', () => labelsFromScores(classes, scoreValues(scored()))),
+    proba: step('proba', () => probaFromScores(scoreValues(scored()), classes.length)),
   }
 }
 
@@ -87,13 +92,13 @@ export function scoredAnswers(
 export function classifierFromScores(
   classes: readonly number[],
   d: number,
-  scores: (m: MatrixView) => Float64Array,
+  scores: (m: MatrixView) => ClassScores,
   who: string,
 ): ScoreClassifierVerbs {
   const k = classes.length
   const read = (x: TensorLike): { readonly m: MatrixView; readonly s: Float64Array } => {
     const m = matrixView(x, who, { nFeatures: d })
-    return { m, s: scores(m) }
+    return { m, s: scoreValues(scores(m)) }
   }
   const logProba = (x: TensorLike): Float64Array => logProbaFrom(read(x).s, k)
   const predict = (x: TensorLike): Tensor => labelsFromScores(classes, read(x).s)

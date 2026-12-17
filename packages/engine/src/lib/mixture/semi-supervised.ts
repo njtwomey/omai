@@ -11,7 +11,34 @@ import { classifierFromScores, type ScoreClassifierVerbs, scoredAnswers } from '
 import { type Chain, type ClassifierAnswers, type ObservableEstimator, observable } from '../learn/bases/observable.ts'
 import { type MatrixView, matrixView, targetVector } from '../learn/validation.ts'
 import { choice, dict, real } from '../space/index.ts'
-import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
+import {
+  argmax,
+  asTensor,
+  div,
+  equal,
+  exp,
+  fromStorage,
+  greaterEqual,
+  isnan,
+  item,
+  logicalOr,
+  logsumexp,
+  maximum,
+  mul,
+  oneHot,
+  reshape,
+  searchsorted,
+  sub,
+  sum,
+  type Tensor,
+  type TensorLike,
+  take,
+  takeAlongAxis,
+  toArray,
+  toFlat,
+  unique,
+  where,
+} from '../tensor/index.ts'
 import {
   type Algorithm,
   channels,
@@ -34,7 +61,6 @@ import {
   gaussianEmChannels,
   gaussianMStep,
   type MixtureParameters,
-  normaliseLogDensities,
 } from './gaussian.ts'
 
 /** Options of {@link semiSupervisedEmAlgorithm}. */
@@ -48,19 +74,19 @@ export interface SemiSupervisedEmOptions {
   readonly tol?: number
 }
 
-/** The rows as points and class indices (-1 for unlabelled), and the class labels. */
+/** The rows as points and class indices `[n]` (-1 for unlabelled), and the class labels in increasing order. */
 function partial(
   x: TensorLike,
   y: TensorLike,
   who: string,
-): { readonly m: MatrixView; readonly labels: number[]; readonly classes: number[] } {
+): { readonly m: MatrixView; readonly labels: Tensor; readonly classes: number[] } {
   const m = matrixView(x, who)
-  const raw = Array.from(targetVector(y, who, m.n))
-  const classes = [...new Set(raw.filter((v) => v !== -1 && !Number.isNaN(v)))].sort((a, b) => a - b)
+  const raw = asTensor(targetVector(y, who, m.n), 'float64') as Tensor
+  const classes = toFlat(unique(raw).values).filter((v) => v !== -1 && !Number.isNaN(v))
   if (classes.length < 2)
     throw new OmaiError('value', `${who}: needs labelled rows of two classes or more (label -1: none)`)
-  const at = new Map(classes.map((c, k) => [c, k]))
-  return { m, labels: raw.map((v) => at.get(v) ?? -1), classes }
+  const unknown = logicalOr(equal(raw, -1), isnan(raw))
+  return { m, labels: where(unknown, -1, searchsorted(asTensor(classes), raw)) as Tensor, classes }
 }
 
 /**
@@ -96,29 +122,23 @@ export function semiSupervisedEmAlgorithm(
   const tol = options.tol ?? 1e-6
   if (!(alpha >= 0)) throw new OmaiError('value', `semiSupervisedEm: unlabelledWeight must be 0 or more, got ${alpha}`)
   const K = classes.length
-  const total = labels.reduce((a, l) => a + (l < 0 ? alpha : 1), 0)
-  const oneHot = (l: number): number[] => classes.map((_, k) => (k === l ? 1 : 0))
+  const n = m.n
+  const known = reshape(greaterEqual(labels, 0), [n, 1])
+  // Each labelled row's class as an indicator row (an unlabelled row's is never read).
+  const own = reshape(maximum(labels, 0), [n, 1])
+  const hot = mul(oneHot(maximum(labels, 0), K), where(known, 1, 0))
+  const total = item(sum(where(known, 1, alpha)))
   /** The parameters from the responsibilities, an unlabelled row counting `weight` of a labelled one. */
-  const mStep = (resp: readonly (readonly number[])[], weight: number): MixtureParameters => {
-    const weighted = resp.map((r, i) => ((labels[i] as number) < 0 ? r.map((v) => v * weight) : r))
-    const p = gaussianMStep(m, weighted, type, reg)
-    const sum = p.weights.reduce((a, v) => a + v, 0)
-    return { ...p, weights: p.weights.map((v) => v / sum) }
+  const mStep = (resp: TensorLike, weight: number): MixtureParameters => {
+    const p = gaussianMStep(m, mul(resp, where(known, 1, weight)), type, reg)
+    return { ...p, weights: toFlat(div(p.weights, sum(p.weights))) }
   }
   /** Responsibilities (labelled rows clamped to their class) and the objective under the parameters. */
-  const eStep = (p: MixtureParameters): { readonly resp: number[][]; readonly objective: number } => {
-    const joint = componentLogDensities(x, p.weights, p.means, p.covariances)
-    const { resp, logNorm } = normaliseLogDensities(joint)
-    let objective = 0
-    const clamped = labels.map((l, i) => {
-      if (l < 0) {
-        objective += alpha * (logNorm[i] as number)
-        return resp[i] as number[]
-      }
-      objective += joint[i]?.[l] as number
-      return oneHot(l)
-    })
-    return { resp: clamped, objective: objective / total }
+  const eStep = (p: MixtureParameters): { readonly resp: Tensor; readonly objective: number } => {
+    const joint = asTensor(componentLogDensities(x, p.weights, p.means, p.covariances))
+    const logNorm = logsumexp(joint, 1, true)
+    const objective = item(sum(where(known, takeAlongAxis(joint, own, 1), mul(logNorm, alpha))))
+    return { resp: where(known, hot, exp(sub(joint, logNorm))) as Tensor, objective: objective / total }
   }
   return {
     name: 'semi-supervised-em',
@@ -145,11 +165,9 @@ export function semiSupervisedEmAlgorithm(
     }),
     init: () => {
       // The fit of the labelled rows alone: unlabelled rows have no responsibility yet.
-      const start = mStep(
-        labels.map((l) => oneHot(l)),
-        0,
-      )
-      return { ...start, logLikelihood: -Number.MAX_VALUE, change: Number.MAX_VALUE, resp: eStep(start).resp }
+      const start = mStep(hot, 0)
+      const resp = toArray(eStep(start).resp) as number[][]
+      return { ...start, logLikelihood: -Number.MAX_VALUE, change: Number.MAX_VALUE, resp }
     },
     step: (s) => {
       const { resp, objective } = eStep(s)
@@ -157,7 +175,7 @@ export function semiSupervisedEmAlgorithm(
         ...mStep(resp, alpha),
         logLikelihood: objective,
         change: s.logLikelihood === -Number.MAX_VALUE ? Number.MAX_VALUE : Math.abs(objective - s.logLikelihood),
-        resp,
+        resp: toArray(resp) as number[][],
       }
     },
     done: (s) => divergedIfNotFinite(s.logLikelihood) ?? (s.change < tol ? 'converged' : undefined),
@@ -203,35 +221,20 @@ export type SemiSupervisedMixtureParams = {
 /** The verbs of a fitted semi-supervised mixture. */
 export type SemiSupervisedMixtureVerbs = ScoreClassifierVerbs & { readonly transduction: readonly number[] }
 
-/** The log joint of each row and class, row-major. */
-function scoresOf(
-  p: SemiSupervisedMixtureParams,
-  m: MatrixView,
-): { readonly joint: number[][]; readonly score: Float64Array } {
-  const x = fromStorage(Float64Array.from(m.data), [m.n, m.d], 'float64')
-  const joint = componentLogDensities(x, p.weights, p.means, p.covariances)
-  return { joint, score: Float64Array.from(joint.flat()) }
+/** The log joint of each row and class, `[n, K]`. */
+function logJointOf(p: SemiSupervisedMixtureParams, m: MatrixView): Tensor<'float64'> {
+  const x = fromStorage(m.data as Float64Array<ArrayBuffer>, [m.n, m.d], 'float64')
+  return asTensor(componentLogDensities(x, p.weights, p.means, p.covariances)) as Tensor<'float64'>
 }
 
 function chainOf(p: SemiSupervisedMixtureParams): Chain<ClassifierAnswers, MixturePredictChannels> {
   const d = p.means[0]?.length ?? 0
   return (x, step) => {
     const rows = step('rows', () => matrixView(x, 'semiSupervisedMixture', { nFeatures: d }))
-    const scored = step('scores', () => scoresOf(p, rows()))
-    const score = step('score', () => scored().score)
+    const joint = step('scores', () => logJointOf(p, rows()))
     return {
-      answers: scoredAnswers(p.classes, step, score),
-      channels: {
-        'query/logJoint': step(
-          'query/logJoint',
-          () =>
-            fromStorage(
-              score() as Float64Array<ArrayBuffer>,
-              [rows().n, p.classes.length],
-              'float64',
-            ) as Tensor<'float64'>,
-        ),
-      },
+      answers: scoredAnswers(p.classes, step, joint),
+      channels: { 'query/logJoint': step('query/logJoint', () => joint()) },
     }
   }
 }
@@ -298,20 +301,18 @@ export const semiSupervisedMixture: SemiSupervisedMixtureEstimator = observable<
   maxSteps: (h) => h.maxIter,
   params: (s, data) => {
     const { labels, classes } = partial(data.x, data.y ?? [], 'semiSupervisedMixture')
+    const best = where(greaterEqual(labels, 0), labels, argmax(s.resp, 1))
     return {
       classes,
       weights: s.weights,
       means: s.means,
       covariances: s.covariances,
       logLikelihood: s.logLikelihood,
-      transduction: labels.map((l, i) => {
-        const r = s.resp[i] as number[]
-        return classes[l >= 0 ? l : r.indexOf(Math.max(...r))] as number
-      }),
+      transduction: toFlat(take(asTensor(classes), best)),
     }
   },
   verbs: (p) => ({
-    ...classifierFromScores(p.classes, p.means[0]?.length ?? 0, (m) => scoresOf(p, m).score, 'semiSupervisedMixture'),
+    ...classifierFromScores(p.classes, p.means[0]?.length ?? 0, (m) => logJointOf(p, m), 'semiSupervisedMixture'),
     transduction: p.transduction,
   }),
 })

@@ -9,7 +9,7 @@ import { nuSmoCore, smoCore } from '../optim/_smo-core.ts'
 import { nuSvcSource, nuSvrSource, oneClassSource, svcSource, svddSource, svrSource } from '../optim/_smo-problems.ts'
 import { nuRho, nuSvcStart, nuSvrStart, type SmoState, smoRho } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
-import { fromStorage, toFlat } from '../tensor/index.ts'
+import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
   channels,
@@ -27,6 +27,10 @@ export interface Expansion {
   readonly coef: Float64Array
   readonly rho: number
 }
+
+/** The values of a float64 tensor, row by row, without a copy. */
+const flatValues = (x: TensorLike): Float64Array =>
+  x instanceof Float64Array ? x : ((asTensor(x, 'float64') as Tensor).data as Float64Array)
 
 /** The entries of a float64 array as the plain numbers a state stores (one loop: `Array.from` walks the iterator). */
 export function plainNumbers(v: Float64Array): number[] {
@@ -220,12 +224,17 @@ export function nuSvcDual(
 
 /** The epsilon-SVR dual over 2n variables (alpha, alpha*), with a penalty and, if wanted, a tube width per sample. */
 export function svrDual(
-  K: Float64Array,
-  t: Float64Array,
-  C: Float64Array,
-  epsilon: number | Float64Array,
+  gram: TensorLike,
+  targets: TensorLike,
+  penalties: TensorLike,
+  tubes: number | TensorLike,
   options: DualOptions,
 ): Dual {
+  // The solver's loops read flat storage, which a float64 tensor already is.
+  const K = flatValues(gram)
+  const t = flatValues(targets)
+  const C = flatValues(penalties)
+  const epsilon = typeof tubes === 'number' ? tubes : flatValues(tubes)
   const n = t.length
   const m = 2 * n
   const half = (i: number): number => (typeof epsilon === 'number' ? epsilon : (epsilon[i] ?? 0))

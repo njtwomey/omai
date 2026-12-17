@@ -3,19 +3,22 @@
 // from the barrel.
 
 import {
+  argmax,
   asTensor,
-  fromStorage,
+  concat,
   matmul,
   mul,
+  ones,
   reshape,
+  slice,
   softmax,
   type Tensor,
   type TensorLike,
-  toFlat,
+  take,
 } from '../tensor/index.ts'
 import type { Chain, ClassifierAnswers } from './bases/observable.ts'
 import type { ProportionPredictChannels } from './channels.ts'
-import { fromView as fromStorageView, matrixView } from './validation.ts'
+import { fromView, matrixView } from './validation.ts'
 
 /** A softmax-linear model: the weights `[d + 1][k]` row-major, the last row the bias. */
 export interface SoftmaxLinear {
@@ -38,12 +41,7 @@ export function augmented(
   nFeatures?: number,
 ): { readonly aug: Tensor; readonly n: number; readonly d: number } {
   const m = matrixView(x, who, nFeatures === undefined ? {} : { nFeatures })
-  const data = new Float64Array(m.n * (m.d + 1))
-  for (let i = 0; i < m.n; i++) {
-    data.set(m.data.subarray(i * m.d, (i + 1) * m.d), i * (m.d + 1))
-    data[i * (m.d + 1) + m.d] = 1
-  }
-  return { aug: fromStorage(data, [m.n, m.d + 1], 'float64'), n: m.n, d: m.d }
+  return { aug: concat([fromView(m), ones([m.n, 1])], 1) as Tensor, n: m.n, d: m.d }
 }
 
 /**
@@ -52,30 +50,24 @@ export function augmented(
  */
 export function softmaxLinearChain(p: SoftmaxLinear, who: string): Chain<ClassifierAnswers, ProportionPredictChannels> {
   const k = p.classes.length
-  const w = fromStorage(Float64Array.from(p.weights), [p.d + 1, k], 'float64')
+  const w = reshape(asTensor(p.weights), [p.d + 1, k])
+  const classes = asTensor(p.classes, 'float64')
+  // The last row of the weights is the bias, which no feature multiplies.
+  const slopes = slice(w, [0, 0], [p.d, k])
   return (x, step) => {
     const design = step('design', () => augmented(x, who, p.d))
     const scores = step('score', () => matmul(design().aug, w) as Tensor<'float64'>)
     const proba = step('proba', () => asTensor(softmax(scores(), -1)) as Tensor)
     return {
       answers: {
-        predicted: step('predicted', () => {
-          const pr = toFlat(proba())
-          return fromStorage(
-            Float64Array.from({ length: pr.length / k }, (_, i) => p.classes[argmaxIndex(pr, i * k, k)] ?? 0),
-            [pr.length / k],
-            'float64',
-          )
-        }),
+        predicted: step('predicted', () => take(classes, argmax(proba(), 1)) as Tensor<'float64'>),
         proba,
       },
       channels: {
         'query/score': step('query/score', () => scores()),
         'query/contributions': step('query/contributions', () => {
           const m = matrixView(x, who, { nFeatures: p.d })
-          // The last row of the weights is the bias, which no feature multiplies.
-          const slopes = fromStorage(Float64Array.from(p.weights.slice(0, p.d * k)), [p.d, k], 'float64')
-          return mul(reshape(fromStorageView(m), [m.n, p.d, 1]), slopes) as Tensor<'float64'>
+          return mul(reshape(fromView(m), [m.n, p.d, 1]), slopes) as Tensor<'float64'>
         }),
       },
     }

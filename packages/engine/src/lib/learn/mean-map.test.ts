@@ -1,7 +1,21 @@
 import { describe, expect, it } from 'vitest'
 import { accuracyScore } from '../metrics/index.ts'
 import { key, normal } from '../random/index.ts'
-import { add, arange, floor, greater, mod, mul, stack, toFlat } from '../tensor/index.ts'
+import {
+  add,
+  arange,
+  floor,
+  greater,
+  mean,
+  mod,
+  mul,
+  reshape,
+  stack,
+  sub,
+  toArray,
+  toFlat,
+  where,
+} from '../tensor/index.ts'
 import { bagData, meanMapClassifier, meanOperator } from './weak-supervision.ts'
 
 // Ten bags of forty rows, bag b holding about (b + 1) / 11 of class 1, three units from class 0 in the first feature.
@@ -11,12 +25,8 @@ const i = arange(B * size)
 const bag = floor(mul(i, 1 / size))
 const label = greater(mul(add(bag, 1), size / 11), mod(i, size))
 const x = add(stack([mul(label, 3), mul(label, 0)], 1), normal(key(5), [B * size, 2]))
-const proportions = Array.from({ length: B }, (_, b) => {
-  const one = toFlat(label)
-    .slice(b * size, (b + 1) * size)
-    .reduce((s, v) => s + Number(v), 0)
-  return [1 - one / size, one / size]
-})
+const share = mean(reshape(where(label, 1, 0), [B, size]), 1)
+const proportions = toArray(stack([sub(1, share), share], 1)) as number[][]
 const data = bagData(x, toFlat(bag), { proportions })
 
 const accuracy = (predicted: unknown): number =>

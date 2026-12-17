@@ -7,9 +7,26 @@
 
 import { OmaiError } from '../base/index.ts'
 import { type LearnData, observable, type RegressorAnswers } from '../learn/index.ts'
-import { daxpy, dgemm, dgemv } from '../numerics/linalg/index.ts'
 import { dict, int, real } from '../space/index.ts'
-import { toFlat } from '../tensor/index.ts'
+import {
+  abs,
+  argmax,
+  diagonal,
+  fromStorage,
+  item,
+  matmul,
+  max,
+  mul,
+  scatter,
+  square,
+  sub,
+  sum,
+  swapaxes,
+  type Tensor,
+  take,
+  toFlat,
+  zeros,
+} from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -39,9 +56,9 @@ export interface StagewiseOptions {
 
 /** The state of forward stagewise regression. */
 export interface StagewiseState {
-  readonly coef: readonly number[]
+  readonly coef: Tensor
   /** The inner product of every column with the residual. */
-  readonly correlations: readonly number[]
+  readonly correlations: Tensor
   /** The residual sum of squares. */
   readonly rss: number
   /** The feature moved by the last step (-1 before the first). */
@@ -76,11 +93,8 @@ export const forwardStagewiseChannels: ChannelTable<StagewiseChannels> = {
   coefficients: stepChannels.float64('the coefficients', 'coefficients'),
 }
 
-/** The size of an entry of a vector. */
-const sizeAt = (c: ArrayLike<number>, j: number): number => Math.abs(c[j] ?? 0)
-
-const largest = (c: readonly number[]): number =>
-  c.reduce((best, v, j) => (Math.abs(v) > sizeAt(c, best) ? j : best), 0)
+/** An entry of a vector. */
+const entry = (v: Tensor, j: number): number => item(take(v, j, 0))
 
 /**
  * Forward stagewise regression as a traced {@link Algorithm}, one `epsilon` step per step.
@@ -93,10 +107,11 @@ const largest = (c: readonly number[]): number =>
  * @example
  * ```ts
  * import { designOf, forwardStagewiseAlgorithm } from 'omai-engine/linear'
+ * import { toFlat } from 'omai-engine/tensor'
  * import { runAlgorithm } from 'omai-engine/trace'
  * const design = designOf({ x: [[1, 0], [0, 1], [0, 0], [0, 0]], y: [3, -1, 0, 0] }, 'demo')
  * const end = runAlgorithm(forwardStagewiseAlgorithm(design, { epsilon: 0.5, fitIntercept: false }), { maxSteps: 99 })
- * end.state.coef // => [3, -1]
+ * toFlat(end.state.coef) // => [3, -1]
  * ```
  */
 export function forwardStagewiseAlgorithm(
@@ -111,13 +126,16 @@ export function forwardStagewiseAlgorithm(
   if (d === 0) throw new OmaiError('shape', 'forwardStagewiseAlgorithm: there are no features')
   const c0 = centre(design, fitIntercept)
   // The inner products move by a column of the Gram matrix at each step, so the rows are read only once.
-  const gram = dgemm(c0.x, c0.x, d, n, d, { transposeA: true })
-  const start = Array.from(dgemv(c0.x, n, d, c0.y, true))
-  const rss0 = c0.y.reduce((a, v) => a + v * v, 0)
+  const rows = fromStorage(c0.x as Float64Array<ArrayBuffer>, [n, d], 'float64')
+  const y = fromStorage(c0.y as Float64Array<ArrayBuffer>, [n], 'float64')
+  const gram = matmul(swapaxes(rows, 0, 1), rows) as Tensor
+  const squares = diagonal(gram) as Tensor
+  const start = matmul(swapaxes(rows, 0, 1), y) as Tensor
+  const rss0 = item(sum(square(y)))
   /** The step on the most correlated feature, when it lowers the residual sum of squares. */
-  const next = (correlations: readonly number[]): number => {
-    const j = largest(correlations)
-    return 2 * sizeAt(correlations, j) > epsilon * (gram[j * d + j] ?? 0) * (1 + 1e-9) ? j : -1
+  const next = (correlations: Tensor): number => {
+    const j = item(argmax(abs(correlations)))
+    return 2 * Math.abs(entry(correlations, j)) > epsilon * entry(squares, j) * (1 + 1e-9) ? j : -1
   }
   return {
     name: 'forward-stagewise',
@@ -138,7 +156,7 @@ export function forwardStagewiseAlgorithm(
       },
     }),
     init: () => ({
-      coef: start.map(() => 0),
+      coef: zeros([d]) as Tensor,
       correlations: start,
       rss: rss0,
       feature: -1,
@@ -147,14 +165,13 @@ export function forwardStagewiseAlgorithm(
     step: (s) => {
       const j = next(s.correlations)
       if (j < 0) return { ...s, finished: true }
-      const correlation = s.correlations[j] ?? 0
+      const correlation = entry(s.correlations, j)
       const by = epsilon * Math.sign(correlation)
-      const coef = [...s.coef]
       // Whole steps of epsilon, without the rounding of repeated sums.
-      coef[j] = Math.round(((coef[j] ?? 0) + by) / epsilon) * epsilon
-      const column = gram.subarray(j * d, (j + 1) * d)
-      const correlations = Array.from(daxpy(-by, column, Float64Array.from(s.correlations)))
-      const rss = s.rss - 2 * by * correlation + by * by * (column[j] ?? 0)
+      const moved = Math.round((entry(s.coef, j) + by) / epsilon) * epsilon
+      const coef = scatter(s.coef, [[j]], [moved]) as Tensor
+      const correlations = sub(s.correlations, mul(by, take(gram, j, 0))) as Tensor
+      const rss = s.rss - 2 * by * correlation + by * by * entry(squares, j)
       return { coef, correlations, rss, feature: j, finished: next(correlations) < 0 }
     },
     done: (s) => (s.finished ? 'converged' : undefined),
@@ -163,11 +180,11 @@ export function forwardStagewiseAlgorithm(
     observe: (s): ObservationOf<StagewiseChannels> => ({
       metrics: {
         rss: s.rss,
-        correlation: sizeAt(s.correlations, largest(s.correlations)),
-        l1: s.coef.reduce((a, v) => a + Math.abs(v), 0),
+        correlation: item(max(abs(s.correlations))),
+        l1: item(sum(abs(s.coef))),
         feature: s.feature,
       },
-      tensors: { coefficients: { role: 'param', value: [...s.coef], shape: [d] } },
+      tensors: { coefficients: { role: 'param', value: s.coef, shape: [d] } },
     }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as StagewiseState,
@@ -307,11 +324,8 @@ export function forwardStagewise(
       maxSteps: (h) => h.maxSteps,
       params: (s, data, h) => {
         const c = centre(designOf(data, 'forwardStagewise'), h.fitIntercept)
-        return {
-          coef: [...s.coef],
-          intercept: h.fitIntercept ? interceptFor(c, s.coef) : 0,
-          converged: s.finished,
-        }
+        const coef = toFlat(s.coef)
+        return { coef, intercept: h.fitIntercept ? interceptFor(c, coef) : 0, converged: s.finished }
       },
       channels: { fit: STAGEWISE_FIT, predict: LINEAR_PREDICT },
       chain: (p) => affineChain(p.coef, p.intercept, 'forwardStagewise'),

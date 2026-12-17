@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { adjustedRandScore } from '../metrics/index.ts'
 import { key, normal } from '../random/index.ts'
-import { add, arange, concat, matmul, mul, reshape, take, toFlat } from '../tensor/index.ts'
+import { add, arange, concat, floorDiv, matmul, mul, reshape, sum, take, toFlat } from '../tensor/index.ts'
 import { runAlgorithm } from '../trace/index.ts'
 import { kMeans } from './kmeans.ts'
 import { sparseSubspaceAlgorithm, sparseSubspaceClustering } from './subspace.ts'
@@ -10,7 +10,7 @@ import { sparseSubspaceAlgorithm, sparseSubspaceClustering } from './subspace.ts
 const along = add(mul(arange(30), 0.1), -1.45)
 const line = (direction: number[]) => matmul(reshape(along, [30, 1]), reshape(direction, [1, 3]))
 const x = add(concat([line([1, 1, 0]), line([-1, 1, 1]), line([0, -1, 2])], 0), mul(normal(key(5), [90, 3]), 0.01))
-const truth = Array.from({ length: 90 }, (_, i) => Math.floor(i / 30))
+const truth = toFlat(floorDiv(arange(0, 90, 1, { dtype: 'int32' }), 30))
 
 describe('sparseSubspaceClustering', () => {
   it('finds the lines that k-means cannot', () => {
@@ -25,11 +25,7 @@ describe('sparseSubspaceClustering', () => {
     const few = take(x, arange(0, 90, 3), 0)
     const run = runAlgorithm(sparseSubspaceAlgorithm(few, { affine: true, tol: 1e-4 }), { maxSteps: 5000 })
     expect(run.status).toBe('converged')
-    for (let j = 0; j < 30; j++) {
-      let total = 0
-      for (let i = 0; i < 30; i++) total += run.state.c[i * 30 + j] as number
-      expect(total).toBeCloseTo(1, 3)
-    }
+    for (const total of toFlat(sum(run.state.c, 0))) expect(total).toBeCloseTo(1, 3)
   })
 
   it('records the coefficients becoming sparse as the objective falls', () => {

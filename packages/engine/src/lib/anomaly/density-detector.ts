@@ -6,7 +6,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { matrixView, type ObservableEstimator, type OutlierAnswers, observable } from '../learn/index.ts'
+import { fromView, matrixView, type ObservableEstimator, type OutlierAnswers, observable } from '../learn/index.ts'
 import { dict, real } from '../space/index.ts'
 import {
   type KdeBandwidthChannels,
@@ -18,7 +18,7 @@ import {
   kdeLogDensity,
   kdeRows,
 } from '../stats/index.ts'
-import { neg, softmax, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import { neg, softmax, type Tensor, type TensorLike, toArray, toFlat } from '../tensor/index.ts'
 import { chainVerbs, outlierAnswers } from './_chains.ts'
 import { DENSITY_DETECTOR_PREDICT, type DensityDetectorPredictChannels } from './channels.ts'
 import { contaminationThreshold, type OutlierVerbs } from './combine.ts'
@@ -119,7 +119,7 @@ export function kernelDensityDetector(hyper: Partial<DensityDetectorHyper> = {})
         const x = matrixRows(data.x)
         const rows = kdeRows(x)
         const log = h.leaveOneOut ? kdeLeaveOneOut(rows, s.factor) : kdeLogDensity(rows, x, s.factor).logDensity
-        const scores = Array.from(toFlat(neg(log) as Tensor), (v) => v as number)
+        const scores = toFlat(neg(log))
         return {
           rows: x,
           factor: s.factor,
@@ -132,7 +132,7 @@ export function kernelDensityDetector(hyper: Partial<DensityDetectorHyper> = {})
         const rows = kdeRows(p.rows)
         return (x, step) => {
           const found = step('density', () => kdeLogDensity(rows, matrixRows(x, rows.d), p.factor))
-          const scores = step('score', () => Array.from(toFlat(found().logDensity), (v) => -(v as number)))
+          const scores = step('score', () => toFlat(neg(found().logDensity)))
           return {
             answers: outlierAnswers(step, scores, p.threshold),
             channels: {
@@ -157,5 +157,5 @@ export function kernelDensityDetector(hyper: Partial<DensityDetectorHyper> = {})
 /** The rows as nested numbers, checked for the number of features. */
 function matrixRows(x: TensorLike, nFeatures?: number): number[][] {
   const view = matrixView(x, WHO, nFeatures === undefined ? { minSamples: 2 } : { nFeatures })
-  return Array.from({ length: view.n }, (_, i) => Array.from(view.data.subarray(i * view.d, (i + 1) * view.d)))
+  return toArray(fromView(view)) as number[][]
 }

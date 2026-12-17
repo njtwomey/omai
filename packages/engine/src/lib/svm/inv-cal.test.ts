@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { bagData } from '../learn/index.ts'
 import { accuracyScore } from '../metrics/index.ts'
 import { key, normal } from '../random/index.ts'
-import { add, arange, floor, greater, mod, mul, stack, toFlat } from '../tensor/index.ts'
+import { add, arange, div, floor, greater, mod, mul, round, stack, sub, toArray, toFlat } from '../tensor/index.ts'
 import { invCal } from './inv-cal.ts'
 
 // Ten bags of forty rows, bag b holding (b + 1) / 11 of class 1, which lies two units from class 0 in each feature.
@@ -12,10 +12,9 @@ const i = arange(B * size)
 const bag = floor(mul(i, 1 / size))
 const label = greater(mul(add(bag, 1), size / 11), mod(i, size))
 const x = add(stack([mul(label, 2), mul(label, 2)], 1), normal(key(3), [B * size, 2]))
-const proportions = Array.from({ length: B }, (_, b) => [
-  1 - Math.round(((b + 1) * size) / 11) / size,
-  Math.round(((b + 1) * size) / 11) / size,
-])
+// Deliberately a little off the true shares of the rows, as reported proportions are.
+const share = div(round(div(mul(add(arange(B), 1), size), 11)), size)
+const proportions = toArray(stack([sub(1, share), share], 1)) as number[][]
 const data = bagData(x, toFlat(bag), { proportions, y: label })
 
 describe('inverse calibration', () => {

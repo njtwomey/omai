@@ -8,6 +8,7 @@
  */
 
 import { type Json, logSumExpOf, maxOf, OmaiError } from '../base/index.ts'
+import { cdist } from '../numerics/geometry/index.ts'
 import { lstsq, matrixRank, solve } from '../numerics/linalg/index.ts'
 import { logSigmoid } from '../numerics/special/index.ts'
 import { type LbfgsState, lbfgsAlgorithm } from '../optim/index.ts'
@@ -15,14 +16,18 @@ import { foldIn, type Key, key as makeKey, permutation, uniform } from '../rando
 import { choice, dict, int, real } from '../space/index.ts'
 import {
   add,
+  arange,
   asTensor,
+  bincount,
   concat,
   div,
   einsum,
+  exp,
   eye,
   fromStorage,
   full,
   item,
+  kron,
   log,
   logsumexp,
   matmul,
@@ -32,16 +37,21 @@ import {
   mul,
   neg,
   oneHot,
+  ones,
   reshape,
+  segmentSum,
   sigmoid,
   softmax,
+  sqrt,
   sub,
   sum,
+  swapaxes,
   type Tensor,
   type TensorLike,
   toArray,
   toFlat,
   type Value,
+  zeros,
 } from '../tensor/index.ts'
 import {
   type Algorithm,
@@ -87,7 +97,7 @@ import {
   type VotePredictChannels,
 } from './channels.ts'
 import { type Estimator, type Fitted, type Holding, holding, type LearnData, requireTargets } from './estimator.ts'
-import { matrixView, takeData } from './validation.ts'
+import { fromView, matrixView, takeData } from './validation.ts'
 
 /** The vote of a source that does not label an item. */
 export const ABSTAIN = -1
@@ -2079,10 +2089,10 @@ export function labelProportionClassifier(hyper: Partial<LabelProportionHyper> =
       maxSteps: (c) => c.maxIter + 2,
       params: (s, data) => {
         const r = read(data)
-        const w = fromStorage(Float64Array.from(s.x), [r.d + 1, r.k], 'float64')
+        const w = reshape(asTensor(s.x), [r.d + 1, r.k])
         return {
-          classes: Array.from({ length: r.k }, (_, i) => i),
-          weights: Array.from(s.x),
+          classes: toArray(arange(0, r.k, 1, { dtype: 'int32' })) as number[],
+          weights: toFlat(asTensor(s.x)),
           d: r.d,
           loss: item(lossOf(r, w, 0)),
         }
@@ -2118,15 +2128,12 @@ export interface MeanOperator {
 }
 
 /** The kernel between the bags' summaries, zero on the diagonal, and its graph Laplacian `[bags, bags]`. */
-function bagLaplacian(summaries: readonly (readonly number[])[]): number[][] {
-  const distance = summaries.map((a) => summaries.map((b) => a.reduce((s, v, j) => s + (v - (b[j] as number)) ** 2, 0)))
-  const B = summaries.length
-  const scale = distance.reduce((s, row) => s + row.reduce((t, v) => t + v, 0), 0) / Math.max(1, B * (B - 1)) || 1
-  const weight = distance.map((row, a) => row.map((v, b) => (a === b ? 0 : Math.exp(-v / scale))))
-  return weight.map((row, a) => {
-    const degree = row.reduce((s, v) => s + v, 0)
-    return row.map((v, b) => (a === b ? degree : -v))
-  })
+function bagLaplacian(summaries: Tensor): Tensor {
+  const B = summaries.shape[0] as number
+  const distance = cdist(summaries, summaries, 'sqeuclidean')
+  const scale = item(sum(distance)) / Math.max(1, B * (B - 1)) || 1
+  const weight = mul(exp(neg(div(distance, scale))), sub(1, eye(B)))
+  return sub(mul(eye(B), sum(weight, 1)), weight) as Tensor
 }
 
 /**
@@ -2160,65 +2167,41 @@ export function meanOperator(
   const B = proportions.length
   const C = proportions[0]?.length ?? 0
   if (bags.length !== m.n) throw new OmaiError('shape', `${who}: ${m.n} instances but ${bags.length} bag ids`)
-  const sizes = proportions.map(() => 0)
-  const sums = proportions.map(() => Array.from({ length: m.d }, () => 0))
-  for (const [i, b] of bags.entries()) {
-    const row = sums[b]
-    if (row === undefined) throw new OmaiError('value', `${who}: bag ${b} has no proportions`)
-    sizes[b] = (sizes[b] as number) + 1
-    for (let j = 0; j < m.d; j++) row[j] = (row[j] as number) + (m.data[i * m.d + j] as number)
-  }
-  const means = sums.map((r, b) => r.map((v) => v / Math.max(1, sizes[b] as number)))
-  const share = sizes.map((s) => s / m.n)
-  const prior = Array.from({ length: C }, (_, c) =>
-    proportions.reduce((s, p, b) => s + (share[b] as number) * (p[c] as number), 0),
-  )
+  const unknown = bags.find((b) => !(Number.isInteger(b) && b >= 0 && b < B))
+  if (unknown !== undefined) throw new OmaiError('value', `${who}: bag ${unknown} has no proportions`)
+  const P = asTensor(proportions, 'float64') as Tensor
+  const ids = asTensor(bags, 'int32') as Tensor
+  const sizes = asTensor(bincount(ids, B), 'float64')
+  const means = div(segmentSum(fromView(m), ids, B), reshape(maximum(sizes, 1), [B, 1])) as Tensor
+  const share = div(sizes, m.n) as Tensor
+  const prior = matmul(swapaxes(P, 0, 1), share) as Tensor
+  // share_b pi_bc, what bag b holds of class c.
+  const held = mul(P, reshape(share, [B, 1])) as Tensor
   const gamma = options.gamma ?? 0
-  let features: number[][]
+  let features: Tensor
   if (gamma === 0) {
-    const weighted = proportions.map((p, b) => p.map((v) => v * Math.sqrt(share[b] as number)))
+    const roots = reshape(sqrt(share), [B, 1])
+    const weighted = mul(P, roots) as Tensor
     if (matrixRank(weighted) < C)
       throw new OmaiError(
         'value',
         `${who}: the proportions of the bags do not tell the ${C} classes apart (give more varied bags, or gamma)`,
       )
-    const target = means.map((r, b) => r.map((v) => v * Math.sqrt(share[b] as number)))
-    features = toArray(lstsq(weighted, target) as Tensor) as number[][]
+    features = lstsq(weighted, mul(means, roots)) as Tensor
   } else {
     // One unknown mean per bag and class, the classes of a bag side by side.
-    const graph = options.graph ?? 'feature'
-    const L = bagLaplacian(graph === 'feature' ? means : proportions)
-    const size = B * C
-    const system = Array.from({ length: size }, (_, a) =>
-      Array.from({ length: size }, (_, b) => {
-        const [i, c, k, l] = [Math.floor(a / C), a % C, Math.floor(b / C), b % C]
-        const fit =
-          i === k ? (share[i] as number) * (proportions[i]?.[c] as number) * (proportions[i]?.[l] as number) : 0
-        const smooth = c === l ? gamma * ((L[i]?.[k] as number) + (i === k ? 1e-6 : 0)) : 0
-        return fit + smooth
-      }),
-    )
-    const target = Array.from({ length: size }, (_, a) => {
-      const [i, c] = [Math.floor(a / C), a % C]
-      return (means[i] as number[]).map((v) => v * (share[i] as number) * (proportions[i]?.[c] as number))
-    })
-    const each = toArray(solve(system, target) as Tensor) as number[][]
-    features = Array.from({ length: C }, (_, c) =>
-      Array.from({ length: m.d }, (_, j) => {
-        let s = 0
-        for (let i = 0; i < B; i++)
-          s += (share[i] as number) * (proportions[i]?.[c] as number) * (each[i * C + c]?.[j] as number)
-        return s / (prior[c] as number)
-      }),
-    )
+    const L = bagLaplacian((options.graph ?? 'feature') === 'feature' ? means : P)
+    const fit = reshape(einsum('ik,i,ic,il->ickl', eye(B), share, P, P), [B * C, B * C])
+    const system = add(fit, kron(mul(add(L, mul(1e-6, eye(B))), gamma), eye(C)))
+    const target = reshape(mul(reshape(held, [B, C, 1]), reshape(means, [B, 1, m.d])), [B * C, m.d])
+    const each = reshape(solve(system, target), [B, C, m.d])
+    features = div(sum(mul(reshape(held, [B, C, 1]), each), 0), reshape(prior, [C, 1])) as Tensor
   }
-  const classMeans = features.map((r) => [...r, 1])
+  const classMeans = concat([features, ones([C, 1])], 1) as Tensor
   return {
-    classMeans,
-    operator: Array.from({ length: m.d + 1 }, (_, j) =>
-      classMeans.map((r, c) => (prior[c] as number) * (r[j] as number)),
-    ),
-    prior,
+    classMeans: toArray(classMeans) as number[][],
+    operator: toArray(swapaxes(mul(classMeans, reshape(prior, [C, 1])), 0, 1)) as number[][],
+    prior: toFlat(prior),
   }
 }
 
@@ -2288,7 +2271,7 @@ export function meanMapClassifier(hyper: Partial<MeanMapHyper> = {}): MeanMapEst
     if (proportions === undefined) throw new OmaiError('value', 'meanMap: needs proportions per bag (use bagData)')
     const map = meanOperator(data.x, bags, proportions, { gamma: c.gamma, graph: c.graph })
     const k = map.prior.length
-    const operator = fromStorage(Float64Array.from(map.operator.flat()), [d + 1, k], 'float64')
+    const operator = asTensor(map.operator, 'float64') as Tensor
     return { aug, d, k, map, operator }
   }
   const lossOf = (r: ReturnType<typeof read>, w: Value, l2: number): Value => {
@@ -2322,16 +2305,12 @@ export function meanMapClassifier(hyper: Partial<MeanMapHyper> = {}): MeanMapEst
         const shape = [r.d + 1, r.k]
         const base = lbfgsAlgorithm(
           (theta: TensorLike): Value => lossOf(r, reshape(theta, shape), c.l2),
-          new Float64Array((r.d + 1) * r.k),
+          zeros([(r.d + 1) * r.k]),
           { maxIterations: c.maxIter },
         )
         const once = {
-          classMeans: {
-            role: 'state' as const,
-            value: Float64Array.from(r.map.classMeans.flat()),
-            shape: [r.k, r.d + 1],
-          },
-          operator: { role: 'state' as const, value: Float64Array.from(r.map.operator.flat()), shape },
+          classMeans: { role: 'state' as const, value: asTensor(r.map.classMeans), shape: [r.k, r.d + 1] },
+          operator: { role: 'state' as const, value: r.operator, shape },
         }
         return {
           ...base,

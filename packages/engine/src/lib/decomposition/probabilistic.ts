@@ -9,7 +9,19 @@ import { OmaiError } from '../base/index.ts'
 import { type Chain, type LearnData, matrixView, observable, type PredictChain } from '../learn/index.ts'
 import { linalg } from '../numerics/index.ts'
 import { choice, dict, int } from '../space/index.ts'
-import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import {
+  add,
+  asTensor,
+  eye,
+  fromStorage,
+  matmul,
+  mul,
+  swapaxes,
+  type Tensor,
+  type TensorLike,
+  toArray,
+  toFlat,
+} from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -70,22 +82,12 @@ export interface LatentVerbs {
  * ```
  */
 export function latentCovariance(p: LatentGaussianParams): number[][] {
-  const d = p.mean.length
+  const noise = mul(eye(p.mean.length), p.noiseVariance)
+  if (p.components.length === 0) return toArray(noise) as number[][]
+  const loadings = asTensor(p.components)
   // With correlated factors, the loadings Phi W on one side.
-  const phi = p.factorCorrelation
-  const other =
-    phi === undefined
-      ? p.components
-      : phi.map((row) =>
-          Array.from({ length: d }, (_, j) => p.components.reduce((s, w, c) => s + (row[c] ?? 0) * (w[j] ?? 0), 0)),
-        )
-  return Array.from({ length: d }, (_, a) =>
-    Array.from({ length: d }, (_, b) => {
-      let v = a === b ? (p.noiseVariance[a] ?? 0) : 0
-      for (const [c, w] of p.components.entries()) v += (w[a] ?? 0) * (other[c]?.[b] ?? 0)
-      return v
-    }),
-  )
+  const other = p.factorCorrelation === undefined ? loadings : matmul(p.factorCorrelation, loadings)
+  return toArray(add(noise, matmul(swapaxes(loadings, 0, 1), other))) as number[][]
 }
 
 /** The steps behind a latent variable model's posterior mean and log density. */
@@ -93,17 +95,13 @@ function latentChain(p: LatentGaussianParams): Chain<LatentAnswers, LatentPredic
   const d = p.mean.length
   const k = p.components.length
   const wpsi = p.components.map((w) => w.map((v, j) => v / (p.noiseVariance[j] ?? 1)))
-  // The prior precision of the factors: the identity, or the inverse of their correlations.
-  const prior = p.factorCorrelation === undefined || k === 0 ? undefined : toFlat(linalg.inv(p.factorCorrelation))
-  const inner = Array.from({ length: k }, (_, a) =>
-    Array.from({ length: k }, (_, b) => {
-      let v = prior === undefined ? (a === b ? 1 : 0) : (prior[a * k + b] ?? 0)
-      for (let j = 0; j < d; j++) v += (wpsi[a]?.[j] ?? 0) * (p.components[b]?.[j] ?? 0)
-      return v
-    }),
-  )
-  const invert = (m: number[][]): number[] => namingData('latent linear model', () => toFlat(linalg.inv(m)))
-  const covZ = k === 0 ? [] : invert(inner)
+  const invert = (m: TensorLike): number[] => namingData('latent linear model', () => toFlat(linalg.inv(m)))
+  // The prior precision of the factors (the identity, or the inverse of their correlations) plus W Psi^-1 W'.
+  const precisionZ = (): TensorLike => {
+    const prior = p.factorCorrelation === undefined ? eye(k) : linalg.inv(p.factorCorrelation)
+    return add(prior, matmul(wpsi, swapaxes(asTensor(p.components), 0, 1)))
+  }
+  const covZ = k === 0 ? [] : invert(precisionZ())
   const density = (): { precision: number[]; logdet: number } => {
     const cov = latentCovariance(p)
     return { precision: invert(cov), logdet: toFlat(linalg.slogdet(cov).logabsdet)[0] ?? 0 }
@@ -457,11 +455,11 @@ export const factorAnalysis: ObservableTransformer<
     const k = s.components.length
     // A rotation of one factor turns nothing.
     if (h.rotation === 'none' || k < 2) return { mean: columnMeans(m), components: s.components, noiseVariance: s.psi }
-    const loadings = s.components[0]?.map((_, j) => s.components.map((w) => w[j] ?? 0)) ?? []
+    const loadings = swapaxes(asTensor(s.components), 0, 1)
     const oblique =
       h.rotation === 'varimax' || h.rotation === 'quartimax' ? undefined : obliqueRotation(loadings, h.rotation)
     const rotated = oblique?.pattern ?? rotateLoadings(loadings, h.rotation as 'varimax' | 'quartimax')
-    const components = Array.from({ length: k }, (_, c) => rotated.map((row) => row[c] ?? 0))
+    const components = toArray(swapaxes(asTensor(rotated), 0, 1)) as number[][]
     return {
       mean: columnMeans(m),
       components,

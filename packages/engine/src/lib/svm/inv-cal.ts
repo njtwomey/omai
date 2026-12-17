@@ -22,6 +22,7 @@ import {
   type BagData,
   type Chain,
   type ClassifierAnswers,
+  fromView,
   type LearnData,
   matrixView,
   observable,
@@ -43,6 +44,8 @@ import {
   matmul,
   min,
   mul,
+  nonzero,
+  notEqual,
   oneHot,
   sigmoid,
   stack,
@@ -130,9 +133,9 @@ function bagsOf(
   const B = proportions.length
   if (!bags.every((b) => Number.isInteger(b) && b >= 0 && b < B))
     throw new OmaiError('value', `${WHO}: every bag id needs proportions`)
-  const sizes = bincount(asTensor(Array.from(bags), 'int32'), B) as Tensor
+  const sizes = bincount(asTensor(bags, 'int32'), B) as Tensor
   if ((item(min(sizes)) as number) === 0) throw new OmaiError('value', `${WHO}: every bag needs at least one row`)
-  const share = clip(take(asTensor(proportions.map((p) => [...p])), 1, 1), h.clip, 1 - h.clip) as Tensor
+  const share = clip(take(asTensor(proportions), 1, 1), h.clip, 1 - h.clip) as Tensor
   return {
     n: m.n,
     d: m.d,
@@ -145,7 +148,7 @@ function bagsOf(
 
 /** The mean kernel between bags `[bags, bags]`: the membership, each row of a bag one over its size, on both sides. */
 function bagGram(K: Tensor, bags: readonly number[], sizes: Tensor): Tensor {
-  const member = div(oneHot(asTensor(Array.from(bags), 'int32'), sizes.shape[0] as number), sizes) as Tensor
+  const member = div(oneHot(asTensor(bags, 'int32'), sizes.shape[0] as number), sizes) as Tensor
   return matmul(matmul(transpose(member), K), member) as Tensor
 }
 
@@ -241,9 +244,7 @@ export const invCal: SvmEstimator<
     const dualOf = (_key?: Key): Dual => {
       const n = bags.length
       const gram = bagGram(fromStorage(kernelMatrix(h, kernel, data.x), [n, n], 'float64'), bags, sizes)
-      // The dual solver works on flat storage.
-      const flat = (t: Tensor) => Float64Array.from(toFlat(t))
-      dual ??= svrDual(flat(gram), flat(targets), flat(full([sizes.shape[0] as number], h.C) as Tensor), flat(tubes), {
+      dual ??= svrDual(gram, targets, full([sizes.shape[0] as number], h.C), tubes, {
         tol: h.tol,
         selection: h.selection,
       })
@@ -263,15 +264,14 @@ export const invCal: SvmEstimator<
   params: (s, data, h) => {
     const m = matrixView(data.x, WHO)
     const { bags, sizes, targets, tubes } = bagsOf(data, h)
-    const rows = bags.flatMap((b, i) => (s.live.coef[b] === 0 ? [] : [i]))
-    const size = toFlat(sizes)
+    const bagOf = asTensor(bags, 'int32')
+    // Each row carries its bag's coefficient, shared among the rows of the bag.
+    const perRow = take(asTensor(s.live.coef), bagOf, 0)
+    const rows = nonzero(notEqual(perRow, 0))[0] as Tensor
     return {
       kernel: resolveKernel(h as KernelChoice, data.x),
-      vectors: toArray(take(fromStorage(m.data, [m.n, m.d], 'float64'), asTensor(rows, 'int32'), 0)) as number[][],
-      coef: rows.map((i) => {
-        const b = bags[i] as number
-        return (s.live.coef[b] as number) / (size[b] as number)
-      }),
+      vectors: toArray(take(fromView(m), rows, 0)) as number[][],
+      coef: toFlat(take(div(perRow, take(sizes, bagOf, 0)), rows, 0)),
       intercept: -s.live.rho,
       bagCoef: s.live.coef,
       targets: toArray(targets) as number[],
@@ -299,14 +299,14 @@ export const invCal: SvmEstimator<
       'model/support-vectors': derived<RegressionRun>({
         description: 'the support bags of the tube so far: coefficients, intercept and the residual of every bag',
         compute: (s) => {
-          const support: number[] = []
-          const dualCoefficients: number[] = []
-          for (const [i, c] of s.live.coef.entries())
-            if (c !== 0) {
-              support.push(i)
-              dualCoefficients.push(c)
-            }
-          return marginRecord({ support, dualCoefficients, intercept: -s.live.rho, margins: s.residuals })
+          const coef = asTensor(s.live.coef)
+          const support = nonzero(notEqual(coef, 0))[0] as Tensor
+          return marginRecord({
+            support: toFlat(support),
+            dualCoefficients: toFlat(take(coef, support, 0)),
+            intercept: -s.live.rho,
+            margins: s.residuals,
+          })
         },
       }),
     }) as unknown as Contract<RegressionRun, SvmPath | 'solver/pair'>,

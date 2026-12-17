@@ -7,7 +7,27 @@
 
 import { heap, OmaiError } from '../../base/index.ts'
 import { foldIn, type Key, uniform } from '../../random/index.ts'
-import { concreteOrThrow, fromStorage, promoteFloat, type Tensor, type TensorLike, toFlat } from '../../tensor/index.ts'
+import {
+  add,
+  argmin,
+  asTensor,
+  concreteOrThrow,
+  fromStorage,
+  item,
+  promoteFloat,
+  reshape,
+  slice,
+  square,
+  stack,
+  sub,
+  sum,
+  type Tensor,
+  type TensorLike,
+  take,
+  toArray,
+  toFlat,
+  zeros,
+} from '../../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -469,12 +489,12 @@ export interface ResidualQuantiserOptions {
 export interface ResidualQuantiserState {
   /** The levels trained so far. */
   readonly level: number
-  /** The codewords of each trained level, `[k, d]` row-major. */
-  readonly codebooks: readonly (readonly number[])[]
-  /** The codes of the training points at each trained level. */
-  readonly codes: readonly (readonly number[])[]
-  /** What is left of each point after the trained levels, `[n, d]` row-major. */
-  readonly residuals: readonly number[]
+  /** The codewords of each trained level, `[k, d]`. */
+  readonly codebooks: readonly Tensor[]
+  /** The codes of the training points at each trained level, `[n]`. */
+  readonly codes: readonly Tensor[]
+  /** What is left of each point after the trained levels, `[n, d]`. */
+  readonly residuals: Tensor
   /** The mean squared length of what is left, after each level. */
   readonly distortion: readonly number[]
   /** Lloyd iterations the last codebook took. */
@@ -533,7 +553,7 @@ export function residualQuantiserAlgorithm(
   if (!(Number.isInteger(k) && k >= 1))
     throw new OmaiError('value', 'residualQuantiser: codewords must be a positive integer')
   /** The distortion before any level: the mean squared length of a point. */
-  const power = toFlat(t).reduce((a, v) => a + v * v, 0) / n
+  const power = item(sum(square(t))) / n
   return {
     name: 'residual-quantiser',
     config: { n, d, levels, codewords: k },
@@ -554,24 +574,20 @@ export function residualQuantiserAlgorithm(
         residuals: { role: 'state', description: residualQuantiserChannels.residuals.description, shape: ['n', 'd'] },
       },
     }),
-    init: () => ({ level: 0, codebooks: [], codes: [], residuals: toFlat(t), distortion: [], iterations: 0 }),
+    init: () => ({ level: 0, codebooks: [], codes: [], residuals: t, distortion: [], iterations: 0 }),
     step: (s, ctx) => {
-      const left = Float64Array.from(s.residuals)
-      const book = kmeansCodebook(fromStorage(left, [n, d], 'float64'), k, {
+      const book = kmeansCodebook(s.residuals, k, {
         key: foldIn(ctx.key, s.level),
         ...(options.maxIterations === undefined ? {} : { maxIterations: options.maxIterations }),
       })
-      const centres = toFlat(book.centroids)
-      const codes = Array.from(book.assignments)
-      const residuals = s.residuals.map(
-        (v, i) => v - (centres[(codes[Math.floor(i / d)] as number) * d + (i % d)] as number),
-      )
+      const codes = asTensor(book.assignments, 'int32') as Tensor
+      const residuals = sub(s.residuals, take(book.centroids, codes, 0)) as Tensor
       return {
         level: s.level + 1,
-        codebooks: [...s.codebooks, centres],
+        codebooks: [...s.codebooks, book.centroids],
         codes: [...s.codes, codes],
         residuals,
-        distortion: [...s.distortion, residuals.reduce((a, v) => a + v * v, 0) / n],
+        distortion: [...s.distortion, item(sum(square(residuals))) / n],
         iterations: book.iterations,
       }
     },
@@ -588,13 +604,9 @@ export function residualQuantiserAlgorithm(
               drop: (s.distortion[s.level - 2] ?? power) - (s.distortion[s.level - 1] as number),
             },
             tensors: {
-              codebook: {
-                role: 'param',
-                value: Float64Array.from(s.codebooks[s.level - 1] as number[]),
-                shape: [k, d],
-              },
-              codes: { role: 'state', value: Int32Array.from(s.codes[s.level - 1] as number[]), shape: [n] },
-              residuals: { role: 'state', value: Float64Array.from(s.residuals), shape: [n, d] },
+              codebook: { role: 'param', value: s.codebooks[s.level - 1] as Tensor, shape: [k, d] },
+              codes: { role: 'state', value: s.codes[s.level - 1] as Tensor, shape: [n] },
+              residuals: { role: 'state', value: s.residuals, shape: [n, d] },
             },
           },
     serialise: (s) => stateToJson(s),
@@ -606,10 +618,10 @@ export function residualQuantiserAlgorithm(
 export interface ResidualQuantiser {
   /** One codebook `[k, d]` per level. */
   readonly codebooks: readonly Tensor[]
-  /** The codes of points, `[n, levels]` row-major: the nearest codeword of what each level before has left. */
-  readonly encode: (points: TensorLike) => Int32Array
-  /** The reconstructions `[n, d]` from codes, using the first `levels` of them (default all). */
-  readonly decode: (codes: Int32Array, levels?: number) => Tensor
+  /** The codes of points `[n, levels]` (int32): the nearest codeword of what each level before has left. */
+  readonly encode: (points: TensorLike) => Tensor
+  /** The reconstructions `[n, d]` from codes `[n, levels]`, using the first `levels` of them (default all). */
+  readonly decode: (codes: TensorLike, levels?: number) => Tensor
   /** The mean squared reconstruction error of the training points after each level. */
   readonly distortionByLevel: readonly number[]
 }
@@ -642,49 +654,37 @@ export function residualQuantiser(
   const d = concreteOrThrow(promoteFloat(data)[0] as Tensor, 'residualQuantiser').shape[1] ?? 0
   const books = run.state.codebooks
   const levels = books.length
-  const k = (books[0]?.length ?? 0) / d
-  const encode = (points: TensorLike): Int32Array => {
+  const k = books[0]?.shape[0] ?? 0
+  const encode = (points: TensorLike): Tensor => {
     const p = concreteOrThrow(promoteFloat(points)[0] as Tensor, 'encode')
-    if (p.shape[1] !== d) throw new OmaiError('shape', `residualQuantiser: points must be [n, ${d}]`)
-    const left = Float64Array.from(toFlat(p))
+    if (p.shape.length !== 2 || p.shape[1] !== d)
+      throw new OmaiError('shape', `residualQuantiser: points must be [n, ${d}]`)
     const rows = p.shape[0] ?? 0
-    const codes = new Int32Array(rows * levels)
-    for (let i = 0; i < rows; i++) {
-      for (const [level, book] of books.entries()) {
-        let best = 0
-        let bestD = squared(left, i * d, book, 0, d)
-        for (let j = 1; j < k; j++) {
-          const dd = squared(left, i * d, book, j * d, d)
-          if (dd < bestD) {
-            bestD = dd
-            best = j
-          }
-        }
-        codes[i * levels + level] = best
-        for (let q = 0; q < d; q++) left[i * d + q] = (left[i * d + q] as number) - (book[best * d + q] as number)
-      }
+    let left = p
+    const chosen: Tensor[] = []
+    for (const book of books) {
+      const gap = sub(reshape(left, [rows, 1, d]), reshape(book, [1, k, d]))
+      const nearest = argmin(sum(square(gap), 2), 1) as Tensor
+      chosen.push(nearest)
+      left = sub(left, take(book, nearest, 0)) as Tensor
     }
-    return codes
+    return stack(chosen, 1) as Tensor
   }
-  const decode = (codes: Int32Array, upTo: number = levels): Tensor => {
+  const decode = (codes: TensorLike, upTo: number = levels): Tensor => {
     if (!(upTo >= 0 && upTo <= levels))
       throw new OmaiError('value', `residualQuantiser: levels must lie in [0, ${levels}]`)
-    const rows = codes.length / levels
-    const out = new Float64Array(rows * d)
-    for (let i = 0; i < rows; i++) {
-      for (let level = 0; level < upTo; level++) {
-        const j = codes[i * levels + level] as number
-        for (let q = 0; q < d; q++) out[i * d + q] = (out[i * d + q] as number) + (books[level]?.[j * d + q] as number)
-      }
+    const c = asTensor(codes, 'int32') as Tensor
+    if (c.shape.length !== 2 || c.shape[1] !== levels)
+      throw new OmaiError('shape', `residualQuantiser: codes must be [n, ${levels}]`)
+    const rows = c.shape[0] ?? 0
+    let out = zeros([rows, d]) as Tensor
+    for (let level = 0; level < upTo; level++) {
+      const column = reshape(slice(c, [0, level], [rows, level + 1]), [rows])
+      out = add(out, take(books[level] as Tensor, column, 0)) as Tensor
     }
-    return fromStorage(out, [rows, d], 'float64')
+    return out
   }
-  return {
-    codebooks: books.map((b) => fromStorage(Float64Array.from(b), [k, d], 'float64')),
-    encode,
-    decode,
-    distortionByLevel: run.state.distortion,
-  }
+  return { codebooks: books, encode, decode, distortionByLevel: run.state.distortion }
 }
 
 /** A node of the prefix tree of codes: the items whose codes start alike. */
@@ -703,41 +703,36 @@ export interface CodePrefix {
  * The prefix tree of codes: for each depth from 1 to `levels`, the groups of items that share their first codes, in the
  * order of the codes. It is how a residual code is a hierarchy.
  *
- * @param codes - Codes `[n, levels]` row-major, as {@link residualQuantiser} encodes.
- * @param levels - The codes per item.
+ * @param codes - Codes `[n, levels]`, as {@link residualQuantiser} encodes.
  * @returns The groups, depth by depth.
  * @index function The hierarchy of items that share their first codes.
  * @example
  * ```ts
  * import { codePrefixTree } from 'omai-engine/numerics/spatial'
- * codePrefixTree(Int32Array.from([0, 1, 0, 0, 1, 1]), 2).map((g) => [g.prefix.join(''), g.count])
+ * codePrefixTree([[0, 1], [0, 0], [1, 1]]).map((g) => [g.prefix.join(''), g.count])
  * // => [['0', 2], ['1', 1], ['00', 1], ['01', 1], ['11', 1]]
  * ```
  */
-export function codePrefixTree(codes: Int32Array, levels: number): CodePrefix[] {
-  if (!(levels >= 1) || codes.length % levels !== 0)
-    throw new OmaiError('shape', 'codePrefixTree: codes must be [n, levels] row-major')
-  const rows = codes.length / levels
-  const order = Array.from({ length: rows }, (_, i) => i).sort((a, b) => {
-    for (let l = 0; l < levels; l++) {
-      const by = (codes[a * levels + l] as number) - (codes[b * levels + l] as number)
-      if (by !== 0) return by
-    }
-    return a - b
-  })
+export function codePrefixTree(codes: TensorLike): CodePrefix[] {
+  const c = asTensor(codes, 'int32') as Tensor
+  const [rows = 0, levels = 0] = c.shape
+  if (c.shape.length !== 2 || levels < 1) throw new OmaiError('shape', 'codePrefixTree: codes must be [n, levels]')
+  const words = toArray(c) as number[][]
+  const order = words
+    .map((_, i) => i)
+    .sort((a, b) => {
+      const l = (words[a] as number[]).findIndex((v, j) => v !== words[b]?.[j])
+      return l < 0 ? a - b : (words[a]?.[l] as number) - (words[b]?.[l] as number)
+    })
   const out: CodePrefix[] = []
   for (let depth = 1; depth <= levels; depth++) {
     let from = 0
     for (let i = 1; i <= rows; i++) {
-      const first = order[from] as number
-      const same =
-        i < rows &&
-        Array.from({ length: depth }, (_, l) => l).every(
-          (l) => codes[(order[i] as number) * levels + l] === codes[first * levels + l],
-        )
+      const start = words[order[from] as number] as number[]
+      const same = i < rows && start.slice(0, depth).every((v, l) => words[order[i] as number]?.[l] === v)
       if (same) continue
       out.push({
-        prefix: Array.from(codes.subarray(first * levels, first * levels + depth)),
+        prefix: start.slice(0, depth),
         depth,
         count: i - from,
         offset: from,

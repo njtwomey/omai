@@ -13,6 +13,7 @@ import {
   diagonal,
   expandDims,
   eye,
+  isfinite,
   item,
   log,
   logsumexp,
@@ -25,8 +26,8 @@ import {
   swapaxes,
   type Tensor,
   type TensorLike,
-  toFlat,
   where,
+  zeros,
 } from '../tensor/index.ts'
 import {
   type Algorithm,
@@ -182,8 +183,8 @@ export interface KdeBandwidthState {
   readonly criterion: number
   /** The factor tried in the last step. */
   readonly tried: number
-  /** The leave-one-out log density of each row at the best factor. */
-  readonly logDensity: readonly number[]
+  /** The leave-one-out log density of each row at the best factor `[n]` (empty before the first step). */
+  readonly logDensity: Tensor
 }
 
 /** What {@link kdeBandwidthAlgorithm} records at every step. */
@@ -211,6 +212,9 @@ export interface KdeBandwidthOptions {
   /** Stop when the log factor is bracketed this tightly (default 1e-4). */
   readonly tol?: number
 }
+
+/** Whether no factor has been tried yet. */
+const unstarted = (s: KdeBandwidthState): boolean => s.logDensity.shape[0] === 0
 
 const SCAN = 21
 const GOLDEN = (Math.sqrt(5) - 1) / 2
@@ -248,18 +252,18 @@ export function kdeBandwidthAlgorithm(
   const silverman = ((rows.n * (rows.d + 2)) / 4) ** (-1 / (rows.d + 4))
   const low = Math.log(scott / 10)
   const spacing = (2 * Math.LN10) / (SCAN - 1)
-  const evaluate = (logFactor: number): { readonly criterion: number; readonly logDensity: number[] } => {
-    const log = leaveOneOut(rows, squared, Math.exp(logFactor))
-    const criterion = (toFlat(sum(log) as Tensor)[0] ?? 0) as number
+  const evaluate = (logFactor: number): { readonly criterion: number; readonly logDensity: Tensor } => {
+    const density = leaveOneOut(rows, squared, Math.exp(logFactor))
+    const criterion = item(sum(density))
     return {
       // A kernel too narrow to reach any neighbour gives a row no density at all.
       criterion: Number.isFinite(criterion) ? criterion : -Number.MAX_VALUE,
-      logDensity: Array.from(toFlat(log), (v) => (Number.isFinite(v) ? (v as number) : -Number.MAX_VALUE)),
+      logDensity: where(isfinite(density), density, -Number.MAX_VALUE) as Tensor,
     }
   }
   const best = (s: KdeBandwidthState, logFactor: number): KdeBandwidthState & { readonly value: number } => {
     const at = evaluate(logFactor)
-    const better = s.logDensity.length === 0 || at.criterion > s.criterion
+    const better = unstarted(s) || at.criterion > s.criterion
     return {
       ...s,
       t: s.t + 1,
@@ -298,7 +302,7 @@ export function kdeBandwidthAlgorithm(
       factor: typeof rule === 'number' ? rule : rule === 'silverman' ? silverman : scott,
       criterion: 0,
       tried: 0,
-      logDensity: [],
+      logDensity: zeros([0]) as Tensor,
     }),
     step: (s) => {
       if (s.phase === 'given') {
@@ -339,17 +343,17 @@ export function kdeBandwidthAlgorithm(
         phase: upper - lower <= tol ? 'done' : 'refine',
       }
     },
-    done: (s) => (s.phase === 'done' ? 'converged' : divergedIfNotFinite(s.logDensity.length === 0 ? 0 : s.criterion)),
+    done: (s) => (s.phase === 'done' ? 'converged' : divergedIfNotFinite(unstarted(s) ? 0 : s.criterion)),
     reason: (s) =>
       rule === 'cv-likelihood'
         ? `the log factor is bracketed within ${(s.upper - s.lower).toExponential(1)}`
         : 'the factor was given by its rule',
     observe: (s): ObservationOf<KdeBandwidthChannels> =>
-      s.logDensity.length === 0
+      unstarted(s)
         ? {}
         : {
             metrics: { tried: s.tried, factor: s.factor, criterion: s.criterion, change: s.upper - s.lower },
-            tensors: { logDensity: { role: 'state', value: [...s.logDensity], shape: [rows.n] } },
+            tensors: { logDensity: { role: 'state', value: s.logDensity, shape: [rows.n] } },
           },
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as KdeBandwidthState,

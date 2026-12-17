@@ -9,7 +9,40 @@ import { type Json, OmaiError } from '../base/index.ts'
 import { foldIn, type Key } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import { quantile } from '../stats/index.ts'
-import { fromStorage, type Tensor, type TensorLike, tensor, toFlat } from '../tensor/index.ts'
+import {
+  add,
+  all,
+  argmax,
+  argmin,
+  asTensor,
+  div,
+  equal,
+  greater,
+  item,
+  less,
+  log,
+  max,
+  maximum,
+  mean,
+  mul,
+  neg,
+  nonzero,
+  ones,
+  reshape,
+  scatter,
+  square,
+  sub,
+  sum,
+  type Tensor,
+  type TensorLike,
+  take,
+  takeAlongAxis,
+  tensor,
+  toFlat,
+  unique,
+  type Value,
+  where,
+} from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -29,7 +62,7 @@ import { accuracyOf, r2Of } from './_classify.ts'
 import { BROKEN_BASE, brokenFit } from './_staged.ts'
 import { type ClassifierAnswers, type ObservableEstimator, observable } from './bases/observable.ts'
 import { type Estimator, type Fitted, type Holding, holding, type LearnData, requireVerb } from './estimator.ts'
-import { matrixView, targetVector } from './validation.ts'
+import { fromView, matrixView, targetVector } from './validation.ts'
 
 /** How a row's weight falls with its loss below the threshold. */
 export type SelfPacedWeighting = 'hard' | 'linear' | 'log'
@@ -51,19 +84,14 @@ export type SelfPacedWeighting = 'hard' | 'linear' | 'log'
  * selfPacedWeights([0, 0.25, 2], 0.5, 'linear') // => [1, 0.5, 0]
  * ```
  */
-export function selfPacedWeights(
-  losses: readonly number[],
-  lambda: number,
-  weighting: SelfPacedWeighting = 'hard',
-): number[] {
+export function selfPacedWeights(losses: TensorLike, lambda: number, weighting: SelfPacedWeighting = 'hard'): number[] {
   if (weighting === 'log' && !(lambda < 1))
     throw new OmaiError('value', `selfPacedWeights: log weights need a threshold below 1, got ${lambda}`)
-  return losses.map((loss) => {
-    if (!(loss < lambda)) return 0
-    if (weighting === 'hard') return 1
-    if (weighting === 'linear') return 1 - loss / lambda
-    return Math.log(loss + 1 - lambda) / Math.log(1 - lambda)
-  })
+  const loss = asTensor(losses, 'float64')
+  const below = less(loss, lambda)
+  if (weighting === 'hard') return toFlat(where(below, 1, 0))
+  if (weighting === 'linear') return toFlat(where(below, sub(1, div(loss, lambda)), 0))
+  return toFlat(where(below, div(log(add(loss, 1 - lambda)), Math.log(1 - lambda)), 0))
 }
 
 /** The hyperparameters of {@link selfPacedLearning}. */
@@ -80,7 +108,7 @@ export interface SelfPacedHyper {
    * The loss of each row under a fitted model (`null`: minus the log probability of the row's class for a classifier,
    * the squared error for a regressor).
    */
-  readonly loss: ((fitted: Fitted, data: LearnData) => readonly number[]) | null
+  readonly loss: ((fitted: Fitted, data: LearnData) => TensorLike) | null
 }
 
 /** The state of {@link selfPacedAlgorithm}. */
@@ -88,9 +116,10 @@ export type SelfPacedState = {
   readonly round: number
   /** The threshold the weights of this round were set with. */
   readonly lambda: number
-  readonly weights: number[]
-  /** The loss of each row under `model`. */
-  readonly losses: number[]
+  /** The weight of each row `[n]`. */
+  readonly weights: Tensor
+  /** The loss of each row under `model` `[n]`. */
+  readonly losses: Tensor
   readonly model: Json
 }
 
@@ -120,32 +149,33 @@ export const selfPacedChannels: ChannelTable<SelfPacedChannels> = {
   losses: stepChannels.float64('the loss of each row under the model of this round', 'rows'),
 }
 
+/** The targets of the rows `[n]`. */
+function targets(data: LearnData, n: number): Tensor {
+  return asTensor(targetVector(data.y ?? [], 'selfPacedLearning', n), 'float64') as Tensor
+}
+
 /** The default loss of a fitted model on each row. */
-function defaultLoss(fitted: Fitted, data: LearnData): number[] {
-  const y = Array.from(targetVector(data.y ?? [], 'selfPacedLearning', matrixView(data.x, 'selfPacedLearning').n))
-  if (fitted.classes === undefined) {
-    const predicted = toFlat(requireVerb(fitted, 'predict', 'selfPacedLearning')(data.x))
-    return y.map((v, i) => (v - (predicted[i] as number)) ** 2)
-  }
+function defaultLoss(fitted: Fitted, data: LearnData): Value {
+  const { n } = matrixView(data.x, 'selfPacedLearning')
+  const y = targets(data, n)
+  if (fitted.classes === undefined) return square(sub(y, requireVerb(fitted, 'predict', 'selfPacedLearning')(data.x)))
   const proba = requireVerb(fitted, 'predictProba', 'selfPacedLearning')(data.x)
-  const p = toFlat(proba)
-  const k = proba.shape[1] ?? 1
-  const at = new Map(fitted.classes.map((c, j) => [c, j]))
-  return y.map((v, i) => -Math.log(Math.max(p[i * k + (at.get(v) ?? 0)] as number, 1e-12)))
+  // The column of each row's class (the first for a class the model does not know).
+  const at = argmax(equal(reshape(y, [n, 1]), asTensor(fitted.classes, 'float64')), 1)
+  const own = takeAlongAxis(proba, reshape(at, [n, 1]), 1)
+  return neg(log(maximum(reshape(own, [n]), 1e-12)))
 }
 
 /** The rows of the data with a weight above zero, carrying their weights unless every one of them is 1. */
-function weighted(data: LearnData, weights: readonly number[]): LearnData {
+function weighted(data: LearnData, weights: Tensor): LearnData {
   const m = matrixView(data.x, 'selfPacedLearning')
-  const y = targetVector(data.y ?? [], 'selfPacedLearning', m.n)
-  const given = data.weights === undefined ? undefined : toFlat(data.weights as TensorLike as Tensor)
-  const rows = weights.flatMap((w, i) => (w > 0 ? [i] : []))
-  const x = rows.flatMap((i) => Array.from(m.data.subarray(i * m.d, (i + 1) * m.d)))
-  const w = rows.map((i) => (weights[i] as number) * ((given?.[i] as number | undefined) ?? 1))
+  const rows = nonzero(greater(weights, 0))[0] as Tensor
+  const given = data.weights === undefined ? 1 : take(data.weights as TensorLike, rows, 0)
+  const w = mul(take(weights, rows, 0), given) as Tensor
   return {
-    x: fromStorage(Float64Array.from(x), [rows.length, m.d], 'float64'),
-    y: tensor(rows.map((i) => y[i] as number)),
-    ...(w.every((v) => v === 1) ? {} : { weights: tensor(w) }),
+    x: take(fromView(m), rows, 0) as Tensor,
+    y: take(targets(data, m.n), rows, 0) as Tensor,
+    ...(item(all(equal(w, 1))) ? {} : { weights: w }),
   }
 }
 
@@ -162,11 +192,12 @@ function weighted(data: LearnData, weights: readonly number[]): LearnData {
  * @example
  * ```ts
  * import { gaussianNaiveBayes, selfPacedAlgorithm } from 'omai-engine/learn'
+ * import { toFlat } from 'omai-engine/tensor'
  * import { runAlgorithm } from 'omai-engine/trace'
  * const x = [[0], [0.2], [0.4], [5], [5.2], [5.4], [5.1]]
  * const hyper = { base: gaussianNaiveBayes(), lambda0: 1, startFraction: 0.5, growth: 2, rounds: 2, weighting: 'hard', loss: null } as const
  * const end = runAlgorithm(selfPacedAlgorithm({ x, y: [0, 0, 0, 1, 1, 1, 0] }, hyper), { maxSteps: 2 })
- * end.state.weights // => [1, 1, 1, 1, 1, 1, 0]
+ * toFlat(end.state.weights) // => [1, 1, 1, 1, 1, 1, 0]
  * ```
  */
 export function selfPacedAlgorithm(
@@ -180,21 +211,21 @@ export function selfPacedAlgorithm(
   if (!(startFraction > 0 && startFraction <= 1))
     throw new OmaiError('value', `selfPacedLearning: startFraction must be in (0, 1], got ${startFraction}`)
   const { n } = matrixView(data.x, 'selfPacedLearning')
-  const y = Array.from(targetVector(data.y ?? [], 'selfPacedLearning', n))
+  const y = targets(data, n)
   const lossOf = hyper.loss ?? defaultLoss
-  const fitOn = (rows: LearnData, key: Key): { readonly model: Json; readonly losses: number[] } => {
+  const fitOn = (rows: LearnData, key: Key): { readonly model: Json; readonly losses: Tensor } => {
     const model = base.fit(rows, { key, explain: false }).params
-    return { model, losses: [...lossOf(base.revive(model), data)] }
+    return { model, losses: asTensor(lossOf(base.revive(model), data), 'float64') as Tensor }
   }
   /** The weights at a threshold, with the easiest row of a class that would otherwise be left out. */
-  const weightsAt = (losses: readonly number[], lambda: number): number[] => {
-    const weights = selfPacedWeights(losses, lambda, weighting)
+  const weightsAt = (losses: Tensor, lambda: number): Tensor => {
+    let weights = tensor(selfPacedWeights(losses, lambda, weighting)) as Tensor
     if (base.kind !== 'classifier') return weights
-    for (const c of new Set(y)) {
-      const rows = y.flatMap((v, i) => (v === c ? [i] : []))
-      if (rows.some((i) => (weights[i] as number) > 0)) continue
-      const easiest = rows.reduce((a, i) => ((losses[i] as number) < (losses[a] as number) ? i : a), rows[0] as number)
-      weights[easiest] = 1
+    for (const c of toFlat(unique(y).values)) {
+      const rows = nonzero(equal(y, c))[0] as Tensor
+      if (item(max(take(weights, rows, 0))) > 0) continue
+      const easiest = item(take(rows, argmin(take(losses, rows, 0)), 0))
+      weights = scatter(weights, [[easiest]], [1]) as Tensor
     }
     return weights
   }
@@ -214,18 +245,18 @@ export function selfPacedAlgorithm(
     }),
     init: (key) => {
       const first = fitOn(data, foldIn(key, 0))
-      const lambda = hyper.lambda0 ?? quantile(tensor(first.losses), startFraction)
+      const lambda = hyper.lambda0 ?? quantile(first.losses, startFraction)
       const last = lambda * growth ** (rounds - 1)
       if (weighting === 'log' && !(last < 1))
         throw new OmaiError('value', `selfPacedLearning: log weights need every threshold below 1, the last is ${last}`)
-      return { round: 0, lambda, weights: first.losses.map(() => 1), ...first }
+      return { round: 0, lambda, weights: ones([n]) as Tensor, ...first }
     },
     step: (s, ctx) => {
       const round = s.round + 1
       const lambda = round === 1 ? s.lambda : s.lambda * growth
       const weights = weightsAt(s.losses, lambda)
       // Nothing under the threshold: keep the model and let the threshold rise.
-      if (weights.every((w) => w === 0)) return { ...s, round, lambda, weights }
+      if (item(max(weights)) === 0) return { ...s, round, lambda, weights }
       return { round, lambda, weights, ...fitOn(weighted(data, weights), foldIn(ctx.key, round)) }
     },
     done: (s) => (brokenFit(base, s.model, data.x) ? 'diverged' : s.round >= rounds ? 'completed' : undefined),
@@ -234,8 +265,8 @@ export function selfPacedAlgorithm(
     observe: (s): ObservationOf<SelfPacedChannels> => ({
       metrics: {
         lambda: s.lambda,
-        selected: s.weights.filter((w) => w > 0).length,
-        meanLoss: s.losses.reduce((a, v) => a + v, 0) / s.losses.length,
+        selected: item(sum(where(greater(s.weights, 0), 1, 0))),
+        meanLoss: item(mean(s.losses)),
       },
       tensors: {
         weights: { role: 'state', value: s.weights, shape: [n] },
@@ -247,8 +278,13 @@ export function selfPacedAlgorithm(
   }
 }
 
-/** The fitted parameters of {@link selfPacedLearning}: the last round, and what its queries need. */
-export type SelfPacedParams = SelfPacedState & { readonly classes: number[] | null; readonly d: number }
+/** The fitted parameters of {@link selfPacedLearning}: the last round, as plain JSON, and what its queries need. */
+export type SelfPacedParams = Omit<SelfPacedState, 'weights' | 'losses'> & {
+  readonly weights: number[]
+  readonly losses: number[]
+  readonly classes: number[] | null
+  readonly d: number
+}
 
 /** What a fitted self-paced model offers: the base's verbs, and the weight of each training row in the last round. */
 export interface SelfPacedVerbs {
@@ -358,9 +394,8 @@ export function selfPacedLearning<E extends Estimator>(
         maxSteps: (c) => c.rounds,
         params: (s, data) => {
           const m = matrixView(data.x, 'selfPacedLearning')
-          const classes =
-            base.kind === 'classifier' ? Array.from(targetVector(data.y ?? [], 'selfPacedLearning', m.n)) : null
-          return { ...s, classes: classes === null ? null : [...new Set(classes)].sort((a, b) => a - b), d: m.d }
+          const classes = base.kind === 'classifier' ? toFlat(unique(targets(data, m.n)).values) : null
+          return { ...s, weights: toFlat(s.weights), losses: toFlat(s.losses), classes, d: m.d }
         },
         channels: { fit: SELF_PACED_FIT, predict: SELF_PACED_PREDICT },
         chain: (p, c) => {

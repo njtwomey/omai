@@ -15,7 +15,9 @@ import {
   abs,
   add,
   arange,
+  argmin,
   asTensor,
+  concat,
   div,
   equal,
   expandDims,
@@ -44,6 +46,7 @@ import {
   type TensorLike,
   take,
   toArray,
+  toFlat,
   transpose,
   triu,
   where,
@@ -80,11 +83,7 @@ import { pamSolve } from './medoids.ts'
  * The clusterer run on each subsample: k-means, average linkage, PAM, or a function of the subsample's rows, k and a key
  * that returns one label per row.
  */
-export type ConsensusBase =
-  | 'kmeans'
-  | 'average'
-  | 'pam'
-  | ((rows: Tensor, nClusters: number, key: Key) => ArrayLike<number>)
+export type ConsensusBase = 'kmeans' | 'average' | 'pam' | ((rows: Tensor, nClusters: number, key: Key) => TensorLike)
 
 /** Options of {@link consensusAlgorithm}. */
 export interface ConsensusOptions {
@@ -162,7 +161,7 @@ function cluster(
   k: number,
   metric: DistanceName | DistanceAlias,
   key: Key,
-): ArrayLike<number> {
+): TensorLike {
   if (typeof base === 'function') return base(sample, k, key)
   const n = sample.shape[0] as number
   if (base === 'kmeans') {
@@ -237,7 +236,7 @@ export function consensusAlgorithm(
       const rows = subsample(foldIn(draws, 0), n, size)
       const found = cluster(take(data, rows, 0) as Tensor, base, k, metric, foldIn(draws, 1))
       const at = reshape(rows, [-1, 1])
-      const labels = scatter(full([n], -1), at, asTensor(Array.from(found))) as Tensor
+      const labels = scatter(full([n], -1), at, asTensor(found)) as Tensor
       const inSample = scatter(zeros([n]), at, ones([size])) as Tensor
       const pair = outer(inSample, inSample)
       const drawn = add(s.drawn, pair) as Tensor
@@ -335,7 +334,7 @@ function partition(consensus: Tensor, data: MatrixView, k: number): ConsensusPar
   }).state.merges
   const labels = cutTree(tree, n, { nClusters: k })
   // Membership [n, k]; sums over the members of a cluster are products with it.
-  const member = oneHot(asTensor(Array.from(labels), 'int32'), k) as Tensor
+  const member = oneHot(asTensor(labels, 'int32'), k) as Tensor
   const sizes = sum(member, 0) as Tensor
   const toOthers = matmul(mul(consensus, apart), member) as Tensor
   const others = sub(sizes, member) as Tensor
@@ -464,27 +463,30 @@ export function consensusSweep(
   if (ks.length === 0) throw new OmaiError('value', 'consensusSweep: no number of clusters to try')
   const runs = options.runs ?? 100
   const compute = (): ConsensusSweep => {
-    const fits: ConsensusParams[] = []
-    const cdf: number[][] = []
-    const area: number[] = []
-    for (const k of ks) {
+    const points = ks.map((k) => {
       const alg = consensusAlgorithm(rowsTensor(m), { ...options, nClusters: k, key })
       const fit = partition(consensusOf(runAlgorithm(alg, { maxSteps: runs }).state, m.n), m, k)
-      fits.push(fit)
       const matrix = asTensor(fit.consensus)
       const upper = nonzero(triu(ones([m.n, m.n]), 1)) as [Tensor, Tensor]
       const values = sort(take(reshape(matrix, [-1]), add(mul(upper[0], m.n), upper[1]))) as Tensor
       const count = values.shape[0] as number
       const grid = add(linspace(0, 1, 101), 1e-12)
-      cdf.push(toArray(div(asTensor(searchsorted(values, grid, 'right'), 'float64'), count)) as number[])
+      const cdf = toArray(div(asTensor(searchsorted(values, grid, 'right'), 'float64'), count)) as number[]
       // Monti's area: the steps between sorted values times the distribution at the upper one.
       const steps = sub(slice(values, [1]), slice(values, [0], [-1]))
-      area.push(item(sum(mul(steps, div(arange(2, count + 1), count)))) as number)
-    }
+      const area = item(sum(mul(steps, div(arange(2, count + 1), count))))
+      return { fit, cdf, area }
+    })
+    const fits = points.map((p) => p.fit)
     const ambiguity = fits.map((f) => f.ambiguity)
-    const delta = area.map((a, i) => (i === 0 ? a : (a - (area[i - 1] as number)) / ((area[i - 1] as number) || 1)))
-    const best = ks[ambiguity.indexOf(Math.min(...ambiguity))] as number
-    return { ks: [...ks], ambiguity, area, delta, cdf, fits, best }
+    const area = points.map((p) => p.area)
+    // The relative gain over the previous k (the first: the area itself).
+    const areas = asTensor(area, 'float64')
+    const before = slice(areas, [0], [-1])
+    const gain = div(sub(slice(areas, [1]), before), where(equal(before, 0), 1, before))
+    const delta = toFlat(concat([slice(areas, [0], [1]), gain], 0))
+    const best = ks[item(argmin(asTensor(ambiguity)))] as number
+    return { ks: [...ks], ambiguity, area, delta, cdf: points.map((p) => p.cdf), fits, best }
   }
   return traceGrid(
     'consensusSweep',

@@ -1,12 +1,8 @@
 import { learnGolden, num, str } from '../../testing/learn.ts'
-import { type Tensor, toFlat } from '../tensor/index.ts'
+import { type Tensor, toArray, toFlat } from '../tensor/index.ts'
 import { bagData, meanMapClassifier, meanOperator } from './weak-supervision.ts'
 
-const rowsOf = (t: Tensor): number[][] => {
-  const [n = 0, k = 0] = t.shape
-  const flat = toFlat(t)
-  return Array.from({ length: n }, (_, i) => flat.slice(i * k, (i + 1) * k))
-}
+const rowsOf = (t: Tensor): number[][] => toArray(t) as number[][]
 
 learnGolden('the mean map against numpy and scikit-learn', 'learn/mean_map', {
   fit: (inputs, p) => {

@@ -6,13 +6,41 @@
  * step is one round, so the subclasses can be watched settling.
  */
 
-import { logSumExpOf, OmaiError } from '../base/index.ts'
+import { OmaiError } from '../base/index.ts'
 import { classifierFromScores, type ScoreClassifierVerbs, scoredAnswers } from '../learn/_classify.ts'
 import { type Chain, type ClassifierAnswers, type ObservableEstimator, observable } from '../learn/bases/observable.ts'
 import { encodeLabels, type MatrixView, matrixView, rowsOf } from '../learn/validation.ts'
 import { foldIn, type Key } from '../random/index.ts'
 import { choice, dict, int } from '../space/index.ts'
-import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
+import {
+  arange,
+  asTensor,
+  concat,
+  div,
+  equal,
+  exp,
+  floorDiv,
+  fromStorage,
+  item,
+  logsumexp,
+  mean,
+  mul,
+  nonzero,
+  oneHot,
+  reshape,
+  scatter,
+  slice,
+  softmax,
+  sub,
+  sum,
+  type Tensor,
+  type TensorLike,
+  take,
+  toArray,
+  toFlat,
+  where,
+  zeros,
+} from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -31,7 +59,7 @@ import {
   type MixtureDiscriminantFitChannels,
   type MixtureDiscriminantPredictChannels,
 } from './channels.ts'
-import { componentLogDensities, gaussianMStep, initialResponsibilities, normaliseLogDensities } from './gaussian.ts'
+import { componentLogDensities, gaussianMStep, initialResponsibilities, type MixtureParameters } from './gaussian.ts'
 
 /**
  * Which subclasses share a covariance: all of them (`'pooled'`), those of one class (`'class'`), or none
@@ -60,13 +88,13 @@ export interface MixtureDiscriminantOptions {
 /** The state of {@link mixtureDiscriminantAlgorithm}: component `c` is subclass `c % R` of class `floor(c / R)`. */
 export interface MixtureDiscriminantState {
   /** The share of all rows of each component, `[K R]`: those of one class add to its prior. */
-  readonly weights: number[]
+  readonly weights: Tensor
   /** `[K R, d]`. */
-  readonly means: number[][]
+  readonly means: Tensor
   /** `[K R, d, d]`. */
-  readonly covariances: number[][][]
+  readonly covariances: Tensor
   /** `[n, K R]`, zero outside each row's own class. */
-  readonly responsibilities: number[][]
+  readonly responsibilities: Tensor
   /** The mean log density per row of the row and its class together. */
   readonly logLikelihood: number
   readonly change: number
@@ -100,16 +128,22 @@ export const mixtureDiscriminantChannels: ChannelTable<MixtureDiscriminantChanne
   covariances: stepChannels.float64('the covariance of each subclass', 'c', 'd', 'd'),
 }
 
-/** The rows of one class and their places. */
-function classRows(m: MatrixView, codes: Int32Array, k: number): { rows: number[]; x: MatrixView } {
-  const rows: number[] = []
-  for (let i = 0; i < m.n; i++) if (codes[i] === k) rows.push(i)
-  const data = new Float64Array(rows.length * m.d)
-  for (const [a, i] of rows.entries()) data.set(m.data.subarray(i * m.d, (i + 1) * m.d), a * m.d)
-  return { rows, x: { n: rows.length, d: m.d, data } }
+/** The components of every class, class by class: `[K R]`, `[K R, d]` and `[K R, d, d]`. */
+type Components = Pick<MixtureDiscriminantState, 'weights' | 'means' | 'covariances'>
+
+/** The rows of one class: their places and their values. */
+function classRows(all: Tensor, codes: Tensor, k: number): { readonly rows: Tensor; readonly x: Tensor } {
+  const rows = nonzero(equal(codes, k))[0] as Tensor
+  return { rows, x: take(all, rows, 0) as Tensor }
 }
 
 const tensorOf = (m: MatrixView): Tensor => fromStorage(m.data as Float64Array<ArrayBuffer>, [m.n, m.d], 'float64')
+
+const componentsOf = (p: MixtureParameters): Components => ({
+  weights: asTensor(p.weights) as Tensor,
+  means: asTensor(p.means) as Tensor,
+  covariances: asTensor(p.covariances) as Tensor,
+})
 
 /**
  * Mixture discriminant analysis as a traced {@link Algorithm}. The first state takes the parameters of the starting
@@ -126,7 +160,7 @@ const tensorOf = (m: MatrixView): Tensor => fromStorage(m.data as Float64Array<A
  * import { runAlgorithm } from 'omai-engine/trace'
  * const x = [[0], [0.2], [8], [8.2], [4], [4.2]]
  * const run = runAlgorithm(mixtureDiscriminantAlgorithm(x, [0, 0, 0, 0, 1, 1], { subclasses: 2 }), { maxSteps: 50 })
- * run.state.weights.length // => 4
+ * run.state.weights.shape // => [4]
  * ```
  */
 export function mixtureDiscriminantAlgorithm(
@@ -144,49 +178,64 @@ export function mixtureDiscriminantAlgorithm(
   const tol = options.tol ?? 1e-6
   const init = options.init ?? 'kmeans'
   if (!(Number.isInteger(R) && R >= 1)) throw new OmaiError('value', `${who}: subclasses must be at least 1`)
-  const groups = classes.map((_, k) => classRows(m, codes, k))
+  const all = tensorOf(m)
+  const labels = asTensor(codes, 'int32') as Tensor
+  const groups = classes.map((_, k) => classRows(all, labels, k))
   for (const [k, g] of groups.entries())
-    if (g.rows.length < R)
-      throw new OmaiError('value', `${who}: class ${classes[k]} has ${g.rows.length} rows for ${R} subclasses`)
+    if ((g.rows.shape[0] as number) < R)
+      throw new OmaiError('value', `${who}: class ${classes[k]} has ${g.rows.shape[0]} rows for ${R} subclasses`)
   if (typeof init !== 'string' && (init.length !== m.n || init.some((r) => !(Number.isInteger(r) && r >= 0 && r < R))))
     throw new OmaiError('value', `${who}: init must hold a subclass in 0..${R - 1} for each of the ${m.n} rows`)
-  const all = tensorOf(m)
 
-  const blank = (): number[] => new Array<number>(K * R).fill(0)
-  const starting = (draws: Key): number[][] => {
-    const resp = Array.from({ length: m.n }, blank)
-    for (const [k, g] of groups.entries()) {
+  // One block of columns per class, filled on that class's rows only.
+  const starting = (draws: Key): Tensor => {
+    const given = typeof init === 'string' ? undefined : asTensor(init, 'int32')
+    const blocks = groups.map((g, k) => {
       const own =
-        typeof init === 'string'
-          ? initialResponsibilities(tensorOf(g.x), R, init, foldIn(draws, k))
-          : g.rows.map((i) => Array.from({ length: R }, (_, r) => (init[i] === r ? 1 : 0)))
-      for (const [a, i] of g.rows.entries())
-        for (let r = 0; r < R; r++) (resp[i] as number[])[k * R + r] = own[a]?.[r] ?? 0
-    }
-    return resp
+        given === undefined
+          ? asTensor(initialResponsibilities(g.x, R, init as 'kmeans' | 'random', foldIn(draws, k)))
+          : oneHot(take(given, g.rows, 0), R)
+      return scatter(zeros([m.n, R]), reshape(g.rows, [g.rows.shape[0] as number, 1]), own)
+    })
+    return concat(blocks, 1) as Tensor
   }
 
-  const maximise = (resp: readonly (readonly number[])[]) => {
-    if (covariance !== 'class') return gaussianMStep(m, resp, covariance === 'pooled' ? 'tied' : 'full', reg)
+  const maximise = (resp: Tensor): Components => {
+    if (covariance !== 'class')
+      return componentsOf(gaussianMStep(m, resp, covariance === 'pooled' ? 'tied' : 'full', reg))
     // One tied M-step per class, on its own rows and its own columns of the responsibilities.
     const each = groups.map((g, k) => {
-      const own = g.rows.map((i) => (resp[i] as number[]).slice(k * R, (k + 1) * R))
-      const p = gaussianMStep(g.x, own, 'tied', reg)
-      return { ...p, weights: p.weights.map((w) => (w * g.rows.length) / m.n) }
+      const count = g.rows.shape[0] as number
+      const own = slice(take(resp, g.rows, 0), [0, k * R], [count, (k + 1) * R])
+      const p = componentsOf(gaussianMStep(matrixView(g.x, who), own, 'tied', reg))
+      return { ...p, weights: mul(p.weights, count / m.n) as Tensor }
     })
     return {
-      weights: each.flatMap((p) => p.weights),
-      means: each.flatMap((p) => p.means),
-      covariances: each.flatMap((p) => p.covariances),
+      weights: concat(
+        each.map((p) => p.weights),
+        0,
+      ) as Tensor,
+      means: concat(
+        each.map((p) => p.means),
+        0,
+      ) as Tensor,
+      covariances: concat(
+        each.map((p) => p.covariances),
+        0,
+      ) as Tensor,
     }
   }
 
-  const expect = (p: { weights: number[]; means: number[][]; covariances: number[][][] }) => {
-    const joint = componentLogDensities(all, p.weights, p.means, p.covariances).map((row, i) =>
-      row.map((v, c) => (Math.floor(c / R) === codes[i] ? v : Number.NEGATIVE_INFINITY)),
+  // Which components belong to each row's class [n, K R].
+  const ownClass = equal(floorDiv(arange(0, K * R, 1, { dtype: 'int32' }), R), reshape(labels, [m.n, 1]))
+  const expect = (p: Components) => {
+    const joint = where(
+      ownClass,
+      asTensor(componentLogDensities(all, p.weights, p.means, p.covariances)),
+      Number.NEGATIVE_INFINITY,
     )
-    const { resp, logNorm } = normaliseLogDensities(joint)
-    return { responsibilities: resp, logLikelihood: logNorm.reduce((a, v) => a + v, 0) / m.n }
+    const logNorm = logsumexp(joint, 1, true)
+    return { responsibilities: exp(sub(joint, logNorm)) as Tensor, logLikelihood: item(mean(logNorm)) }
   }
 
   return {
@@ -234,10 +283,10 @@ export function mixtureDiscriminantAlgorithm(
         ...(Number.isFinite(s.change) ? { change: s.change } : {}),
       },
       tensors: {
-        responsibilities: { role: 'state', value: s.responsibilities.flat(), shape: [m.n, K * R] },
-        means: { role: 'param', value: s.means.flat(), shape: [K * R, m.d] },
+        responsibilities: { role: 'state', value: s.responsibilities, shape: [m.n, K * R] },
+        means: { role: 'param', value: s.means, shape: [K * R, m.d] },
         weights: { role: 'param', value: s.weights, shape: [K * R] },
-        covariances: { role: 'param', value: s.covariances.flat(2), shape: [K * R, m.d, m.d] },
+        covariances: { role: 'param', value: s.covariances, shape: [K * R, m.d, m.d] },
       },
     }),
     serialise: (s) => stateToJson(s),
@@ -283,48 +332,36 @@ export interface MixtureDiscriminantAnswers extends ClassifierAnswers {
 }
 
 /** The log joint of each query with every subclass `[m, K R]`, and with every class `[m, K]`. */
-function scoresOf(p: MixtureDiscriminantParams, m: MatrixView): { joint: number[][]; score: Float64Array } {
+function scoresOf(p: MixtureDiscriminantParams, m: MatrixView): { readonly joint: Tensor; readonly score: Tensor } {
   const K = p.classes.length
   const R = p.means[0]?.length ?? 0
-  const joint = componentLogDensities(
-    tensorOf(m),
-    p.weights.flatMap((w, k) => w.map((v) => v * (p.priors[k] ?? 0))),
-    p.means.flat(),
-    p.covariances.flat(),
-  )
-  const score = new Float64Array(m.n * K)
-  for (let i = 0; i < m.n; i++)
-    for (let k = 0; k < K; k++) score[i * K + k] = logSumExpOf((joint[i] as number[]).slice(k * R, (k + 1) * R))
-  return { joint, score }
+  const weights = mul(p.weights, reshape(p.priors, [K, 1]))
+  const joint = asTensor(
+    componentLogDensities(
+      tensorOf(m),
+      reshape(weights, [K * R]),
+      reshape(p.means, [K * R, m.d]),
+      reshape(p.covariances, [K * R, m.d, m.d]),
+    ),
+  ) as Tensor
+  return { joint, score: logsumexp(reshape(joint, [m.n, K, R]), 2) as Tensor }
 }
 
-const matrix = (rows: readonly (readonly number[])[], columns: number): Tensor<'float64'> =>
-  fromStorage(Float64Array.from(rows.flat()), [rows.length, columns], 'float64') as Tensor<'float64'>
-
-const subclassProbaOf = (joint: readonly (readonly number[])[], columns: number): Tensor<'float64'> =>
-  matrix(normaliseLogDensities(joint).resp, columns)
+/** The posterior of every subclass from the log joint. */
+const subclassProbaOf = (joint: Tensor): Tensor<'float64'> => softmax(joint, 1) as Tensor<'float64'>
 
 function chainOf(p: MixtureDiscriminantParams): Chain<MixtureDiscriminantAnswers, MixtureDiscriminantPredictChannels> {
   const d = p.means[0]?.[0]?.length ?? 0
-  const columns = p.means.flat().length
   return (x, step) => {
     const rows = step('rows', () => matrixView(x, 'mixtureDiscriminant', { nFeatures: d }))
     const scored = step('scores', () => scoresOf(p, rows()))
     const score = step('score', () => scored().score)
-    const subclasses = step('subclassProba', () => subclassProbaOf(scored().joint, columns))
+    const subclasses = step('subclassProba', () => subclassProbaOf(scored().joint))
     return {
       answers: { ...scoredAnswers(p.classes, step, score), subclassProba: subclasses },
       channels: {
-        'query/logJoint': step('query/logJoint', () => matrix(scored().joint, columns)),
-        'query/score': step(
-          'query/score',
-          () =>
-            fromStorage(
-              score() as Float64Array<ArrayBuffer>,
-              [rows().n, p.classes.length],
-              'float64',
-            ) as Tensor<'float64'>,
-        ),
+        'query/logJoint': step('query/logJoint', () => scored().joint as Tensor<'float64'>),
+        'query/score': step('query/score', () => score() as Tensor<'float64'>),
         'query/subclassProba': subclasses,
       },
     }
@@ -333,16 +370,18 @@ function chainOf(p: MixtureDiscriminantParams): Chain<MixtureDiscriminantAnswers
 
 /** The parameters of a state, class by class. */
 function paramsOf(s: MixtureDiscriminantState, classes: readonly number[]): MixtureDiscriminantParams {
-  const R = s.weights.length / classes.length
-  const perClass = <T>(values: readonly T[]): T[][] => classes.map((_, k) => values.slice(k * R, (k + 1) * R))
-  const weights = perClass(s.weights)
-  const priors = weights.map((w) => w.reduce((a, v) => a + v, 0))
+  const K = classes.length
+  const R = (s.weights.shape[0] as number) / K
+  const d = s.means.shape[1] as number
+  const shares = reshape(s.weights, [K, R])
+  const priors = sum(shares, 1)
   return {
     classes: [...classes],
-    priors,
-    weights: weights.map((w, k) => w.map((v) => v / (priors[k] ?? 1))),
-    means: perClass(s.means),
-    covariances: perClass(s.covariances),
+    priors: toFlat(priors),
+    // Fitted parameters are plain JSON, so the arrays are written out here.
+    weights: toArray(div(shares, reshape(priors, [K, 1]))) as number[][],
+    means: toArray(reshape(s.means, [K, R, d])) as number[][][],
+    covariances: toArray(reshape(s.covariances, [K, R, d, d])) as number[][][][],
     logLikelihood: s.logLikelihood,
   }
 }
@@ -421,11 +460,9 @@ export const mixtureDiscriminant: MixtureDiscriminantEstimator = observable<
   params: (s, data) => paramsOf(s, encodeLabels(data.y ?? [], 'mixtureDiscriminant', rowsOf(data.x)).classes),
   verbs: (p) => {
     const d = p.means[0]?.[0]?.length ?? 0
-    const columns = p.means.flat().length
     return {
       ...classifierFromScores(p.classes, d, (m) => scoresOf(p, m).score, 'mixtureDiscriminant'),
-      subclassProba: (x) =>
-        subclassProbaOf(scoresOf(p, matrixView(x, 'mixtureDiscriminant', { nFeatures: d })).joint, columns),
+      subclassProba: (x) => subclassProbaOf(scoresOf(p, matrixView(x, 'mixtureDiscriminant', { nFeatures: d })).joint),
     }
   },
 })

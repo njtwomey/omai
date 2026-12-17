@@ -6,9 +6,9 @@ learnGolden('a histogram as a distribution against scipy and numpy', 'stats/hist
   one: ([x, at, q], p) => {
     const d = histogramDistribution(x as TensorLike, { bins: num(p, 'bins') })
     return {
-      pdf: Array.from(toFlat(d.prob(at as TensorLike))),
-      cdf: Array.from(toFlat(d.cdf(at as TensorLike))),
-      ppf: Array.from(toFlat(d.ppf(q as TensorLike))),
+      pdf: toFlat(d.prob(at as TensorLike)),
+      cdf: toFlat(d.cdf(at as TensorLike)),
+      ppf: toFlat(d.ppf(q as TensorLike)),
       moments: [d.mean(), d.variance(), d.entropy()].map((v) => toFlat(v)[0] as number),
     }
   },
