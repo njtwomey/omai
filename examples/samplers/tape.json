@@ -79,420 +79,420 @@
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "step": 0,
       "name": "adapt/logDensity",
-      "value": -4.981489355077455
+      "value": -4.585028481907182
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "step": 5,
       "name": "adapt/logDensity",
-      "value": -3.10519398416526
+      "value": -3.585037855736913
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "step": 10,
       "name": "adapt/logDensity",
-      "value": -4.3230990750051035
+      "value": -3.722554375184228
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "step": 15,
       "name": "adapt/logDensity",
-      "value": -4.7360429236105315
+      "value": -3.6274584762063076
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "step": 20,
       "name": "adapt/logDensity",
-      "value": -3.447054145551304
+      "value": -3.10316305904172
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "step": 25,
       "name": "adapt/logDensity",
-      "value": -2.943229915214774
+      "value": -3.1526554705117396
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "step": 30,
       "name": "adapt/logDensity",
-      "value": -2.9762721858164327
+      "value": -3.0155788371909797
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "step": 35,
       "name": "adapt/logDensity",
-      "value": -3.940280759231781
+      "value": -5.959007536621314
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "step": 40,
       "name": "adapt/logDensity",
-      "value": -2.9868440838675636
+      "value": -3.6139906214304767
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "step": 45,
       "name": "adapt/logDensity",
-      "value": -3.9530233279768057
+      "value": -3.1214741982437757
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "step": 50,
       "name": "adapt/logDensity",
-      "value": -3.9970336696534754
+      "value": -3.4418718899359977
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "step": 55,
       "name": "adapt/logDensity",
-      "value": -3.0496324003859137
+      "value": -3.1372904591160937
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "step": 60,
       "name": "adapt/logDensity",
-      "value": -3.3455947254337413
+      "value": -4.133258334025229
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "step": 65,
       "name": "adapt/logDensity",
-      "value": -3.3313307143790643
+      "value": -3.5359344771249153
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "step": 70,
       "name": "adapt/logDensity",
-      "value": -3.2773847172030566
+      "value": -3.650579756512035
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "step": 75,
       "name": "adapt/logDensity",
-      "value": -5.2755515148124354
+      "value": -3.326826037621863
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "step": 80,
       "name": "adapt/logDensity",
-      "value": -3.2909999647308434
+      "value": -3.2025933690729205
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "step": 85,
       "name": "adapt/logDensity",
-      "value": -5.837459089977407
+      "value": -5.1258474103818195
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "step": 90,
       "name": "adapt/logDensity",
-      "value": -3.007375622518594
+      "value": -3.3217410084798606
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "step": 95,
       "name": "adapt/logDensity",
-      "value": -3.088106720676272
+      "value": -6.5433125980204085
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "step": 100,
       "name": "adapt/logDensity",
-      "value": -3.873679554295209
+      "value": -3.0658582107317325
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "step": 105,
       "name": "adapt/logDensity",
-      "value": -3.9542356766625524
+      "value": -3.4967465058170104
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "step": 110,
       "name": "adapt/logDensity",
-      "value": -3.475204530422106
+      "value": -3.347254383901991
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "step": 115,
       "name": "adapt/logDensity",
-      "value": -5.593785467849107
+      "value": -3.275094909164884
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "step": 120,
       "name": "adapt/logDensity",
-      "value": -3.5157250326844984
+      "value": -2.9952957485606087
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "step": 125,
       "name": "adapt/logDensity",
-      "value": -3.8545642535386397
+      "value": -4.434611579294632
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "step": 130,
       "name": "adapt/logDensity",
-      "value": -3.3140333826385686
+      "value": -3.3158414276755126
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "step": 135,
       "name": "adapt/logDensity",
-      "value": -2.9729213251986524
+      "value": -3.254261255545056
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "step": 140,
       "name": "adapt/logDensity",
-      "value": -3.1738353345361188
+      "value": -3.7718537963587466
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "step": 145,
       "name": "adapt/logDensity",
-      "value": -3.4227270416100075
+      "value": -3.2151395787082917
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "step": 150,
       "name": "adapt/logDensity",
-      "value": -3.4507607167053846
+      "value": -3.403801994549414
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "step": 155,
       "name": "adapt/logDensity",
-      "value": -7.102180303679081
+      "value": -6.470154926633814
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "step": 160,
       "name": "adapt/logDensity",
-      "value": -5.636437793925584
+      "value": -3.2807604991026675
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "step": 165,
       "name": "adapt/logDensity",
-      "value": -8.562696306405414
+      "value": -2.9646596307746633
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "step": 170,
       "name": "adapt/logDensity",
-      "value": -3.2640067502412564
+      "value": -3.3344551618448595
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "step": 175,
       "name": "adapt/logDensity",
-      "value": -8.162425643866781
+      "value": -3.3163188770068697
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "step": 180,
       "name": "adapt/logDensity",
-      "value": -4.04649336454685
+      "value": -3.222494821010058
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "step": 185,
       "name": "adapt/logDensity",
-      "value": -3.198304200137511
+      "value": -3.3440727179932863
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "step": 190,
       "name": "adapt/logDensity",
-      "value": -2.9966966428642454
+      "value": -3.2455538700605477
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "step": 195,
       "name": "adapt/logDensity",
-      "value": -3.3119247414350124
+      "value": -3.0552205693157872
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "step": 200,
       "name": "adapt/logDensity",
-      "value": -3.4622559974390037
+      "value": -5.598054673183775
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "step": 205,
       "name": "adapt/logDensity",
-      "value": -4.278243240091743
+      "value": -4.2875635152404135
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "step": 210,
       "name": "adapt/logDensity",
-      "value": -3.2169901041592475
+      "value": -3.5516619765828805
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "step": 215,
       "name": "adapt/logDensity",
-      "value": -3.0128224952252243
+      "value": -3.3956017183981806
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "step": 220,
       "name": "adapt/logDensity",
-      "value": -5.078530386940353
+      "value": -4.982814184370641
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "step": 225,
       "name": "adapt/logDensity",
-      "value": -3.9240742807248923
+      "value": -3.337667484008502
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "step": 230,
       "name": "adapt/logDensity",
-      "value": -3.05552992102107
+      "value": -4.298879532982102
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "step": 235,
       "name": "adapt/logDensity",
-      "value": -3.0725507960289975
+      "value": -3.7959974298348236
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "step": 240,
       "name": "adapt/logDensity",
-      "value": -3.6836334408870397
+      "value": -3.410069451679421
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "step": 245,
       "name": "adapt/logDensity",
-      "value": -3.017734954262093
+      "value": -3.023009333483878
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "step": 250,
       "name": "adapt/logDensity",
-      "value": -2.9646440365093802
+      "value": -3.034581689852103
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "step": 255,
       "name": "adapt/logDensity",
-      "value": -4.119835104056703
+      "value": -3.2427731053475335
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "step": 260,
       "name": "adapt/logDensity",
-      "value": -5.279138230677067
+      "value": -4.278195770700544
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "step": 265,
       "name": "adapt/logDensity",
-      "value": -3.4529243103636427
+      "value": -4.080947234186132
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "step": 270,
       "name": "adapt/logDensity",
-      "value": -3.285542226466629
+      "value": -3.9170642886715568
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "step": 275,
       "name": "adapt/logDensity",
-      "value": -6.098600102553383
+      "value": -3.145498903836648
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "step": 280,
       "name": "adapt/logDensity",
-      "value": -3.1608041709873533
+      "value": -4.832530160082378
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "step": 285,
       "name": "adapt/logDensity",
-      "value": -3.011970267982924
+      "value": -3.0341652855293484
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "step": 290,
       "name": "adapt/logDensity",
-      "value": -3.3376962708446847
+      "value": -3.2336444561344364
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "step": 295,
       "name": "adapt/logDensity",
-      "value": -3.451981330890219
+      "value": -3.019304915902348
     },
     {
       "type": "end",
@@ -511,7 +511,7 @@
       "version": "0.1.17",
       "config": {
         "dim": 2,
-        "stepSize": 0.28983420499580126,
+        "stepSize": 0.38118746240329027,
         "numIntegrationSteps": 12,
         "divergenceThreshold": 1000
       },
@@ -563,427 +563,427 @@
       "runId": "sampleChains:none/chain-0",
       "step": 0,
       "name": "logDensity",
-      "value": -2.948978103149451
+      "value": -3.20101820434121
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/chain-0",
       "step": 5,
       "name": "logDensity",
-      "value": -3.651584461422679
+      "value": -3.45996986114337
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/chain-0",
       "step": 10,
       "name": "logDensity",
-      "value": -4.923785090362305
+      "value": -3.8634325489309393
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/chain-0",
       "step": 15,
       "name": "logDensity",
-      "value": -3.242508633938136
+      "value": -3.3780300379418966
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/chain-0",
       "step": 20,
       "name": "logDensity",
-      "value": -4.369836820857739
+      "value": -4.125700501053844
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/chain-0",
       "step": 25,
       "name": "logDensity",
-      "value": -3.9596954911239464
+      "value": -3.204227767929938
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/chain-0",
       "step": 30,
       "name": "logDensity",
-      "value": -3.087400528228048
+      "value": -3.0740481148635146
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/chain-0",
       "step": 35,
       "name": "logDensity",
-      "value": -3.4031503283085054
+      "value": -3.536395296856688
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/chain-0",
       "step": 40,
       "name": "logDensity",
-      "value": -4.187109701902957
+      "value": -3.482017700177545
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/chain-0",
       "step": 45,
       "name": "logDensity",
-      "value": -3.5227148587680053
+      "value": -3.4633978396758396
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/chain-0",
       "step": 50,
       "name": "logDensity",
-      "value": -3.801374217509779
+      "value": -3.0125263925667607
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/chain-0",
       "step": 55,
       "name": "logDensity",
-      "value": -5.339591516056314
+      "value": -3.3375329624354326
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/chain-0",
       "step": 60,
       "name": "logDensity",
-      "value": -3.3618352741366873
+      "value": -3.6198204029836414
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/chain-0",
       "step": 65,
       "name": "logDensity",
-      "value": -3.1440855110973756
+      "value": -3.7714455411160603
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/chain-0",
       "step": 70,
       "name": "logDensity",
-      "value": -4.181509420150767
+      "value": -5.643705587305224
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/chain-0",
       "step": 75,
       "name": "logDensity",
-      "value": -3.7295591841029303
+      "value": -3.113115711116848
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/chain-0",
       "step": 80,
       "name": "logDensity",
-      "value": -3.236585996639092
+      "value": -3.38690982989681
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/chain-0",
       "step": 85,
       "name": "logDensity",
-      "value": -3.565243538060489
+      "value": -3.657213629867176
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/chain-0",
       "step": 90,
       "name": "logDensity",
-      "value": -3.1266013399958035
+      "value": -3.1794168357223436
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/chain-0",
       "step": 95,
       "name": "logDensity",
-      "value": -4.238164533648501
+      "value": -3.5574084619927153
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/chain-0",
       "step": 100,
       "name": "logDensity",
-      "value": -4.942102105499815
+      "value": -3.641290968333591
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/chain-0",
       "step": 105,
       "name": "logDensity",
-      "value": -4.796482391266029
+      "value": -3.655708835824859
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/chain-0",
       "step": 110,
       "name": "logDensity",
-      "value": -4.604776402034104
+      "value": -3.678676300778927
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/chain-0",
       "step": 115,
       "name": "logDensity",
-      "value": -4.836005058990306
+      "value": -2.9963268021346665
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/chain-0",
       "step": 120,
       "name": "logDensity",
-      "value": -3.899302705491972
+      "value": -3.240932291482803
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/chain-0",
       "step": 125,
       "name": "logDensity",
-      "value": -4.968388113442506
+      "value": -3.833293480777037
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/chain-0",
       "step": 130,
       "name": "logDensity",
-      "value": -3.0282848098693065
+      "value": -3.1499445510623687
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/chain-0",
       "step": 135,
       "name": "logDensity",
-      "value": -3.157525611051271
+      "value": -4.025864983520885
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/chain-0",
       "step": 140,
       "name": "logDensity",
-      "value": -4.70342131403015
+      "value": -3.6954722322069067
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/chain-0",
       "step": 145,
       "name": "logDensity",
-      "value": -3.1914423737939734
+      "value": -3.1234268449100897
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/chain-0",
       "step": 150,
       "name": "logDensity",
-      "value": -3.4228324579349736
+      "value": -3.8102884989090113
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/chain-0",
       "step": 155,
       "name": "logDensity",
-      "value": -4.960122401131439
+      "value": -5.010329471702384
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/chain-0",
       "step": 160,
       "name": "logDensity",
-      "value": -4.682208571863669
+      "value": -3.925189681829918
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/chain-0",
       "step": 165,
       "name": "logDensity",
-      "value": -5.119597873543401
+      "value": -3.925133009348456
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/chain-0",
       "step": 170,
       "name": "logDensity",
-      "value": -4.92347592184667
+      "value": -3.3426444433991658
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/chain-0",
       "step": 175,
       "name": "logDensity",
-      "value": -3.297284147501501
+      "value": -3.7520597374207973
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/chain-0",
       "step": 180,
       "name": "logDensity",
-      "value": -3.4233175025718356
+      "value": -3.4277437303665086
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/chain-0",
       "step": 185,
       "name": "logDensity",
-      "value": -4.271405948180117
+      "value": -3.1635978733115757
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/chain-0",
       "step": 190,
       "name": "logDensity",
-      "value": -3.1183047684506775
+      "value": -3.1421334817201285
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/chain-0",
       "step": 195,
       "name": "logDensity",
-      "value": -3.353601878832031
+      "value": -3.6822307103358933
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/chain-0",
       "step": 200,
       "name": "logDensity",
-      "value": -4.026986193522872
+      "value": -3.1457155899126192
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/chain-0",
       "step": 205,
       "name": "logDensity",
-      "value": -4.576359795348743
+      "value": -6.545698616637332
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/chain-0",
       "step": 210,
       "name": "logDensity",
-      "value": -3.936023524568334
+      "value": -3.598197414505611
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/chain-0",
       "step": 215,
       "name": "logDensity",
-      "value": -4.015270076574861
+      "value": -4.431434590312341
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/chain-0",
       "step": 220,
       "name": "logDensity",
-      "value": -3.5494205447312632
+      "value": -3.3969585036153553
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/chain-0",
       "step": 225,
       "name": "logDensity",
-      "value": -3.000778636159895
+      "value": -2.9803005525079715
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/chain-0",
       "step": 230,
       "name": "logDensity",
-      "value": -4.10760972610426
+      "value": -5.22406268442223
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/chain-0",
       "step": 235,
       "name": "logDensity",
-      "value": -3.559881532464282
+      "value": -3.731564264427505
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/chain-0",
       "step": 240,
       "name": "logDensity",
-      "value": -5.556469195264364
+      "value": -4.664833395849149
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/chain-0",
       "step": 245,
       "name": "logDensity",
-      "value": -3.702106968365969
+      "value": -3.231064492850843
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/chain-0",
       "step": 250,
       "name": "logDensity",
-      "value": -3.0917848557455407
+      "value": -3.1955470355342728
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/chain-0",
       "step": 255,
       "name": "logDensity",
-      "value": -6.310384293497432
+      "value": -5.687636365447984
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/chain-0",
       "step": 260,
       "name": "logDensity",
-      "value": -3.4844390384261335
+      "value": -3.4888278120878344
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/chain-0",
       "step": 265,
       "name": "logDensity",
-      "value": -4.724787094736016
+      "value": -3.867274244849822
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/chain-0",
       "step": 270,
       "name": "logDensity",
-      "value": -3.931151447985177
+      "value": -5.36768936272901
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/chain-0",
       "step": 275,
       "name": "logDensity",
-      "value": -3.7430469629550895
+      "value": -3.495261416281176
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/chain-0",
       "step": 280,
       "name": "logDensity",
-      "value": -3.352845753866131
+      "value": -3.4674743640984236
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/chain-0",
       "step": 285,
       "name": "logDensity",
-      "value": -3.595074249926435
+      "value": -3.3802025561268008
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/chain-0",
       "step": 290,
       "name": "logDensity",
-      "value": -3.2518314462734788
+      "value": -3.627159017974643
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/chain-0",
       "step": 295,
       "name": "logDensity",
-      "value": -3.0260488966334633
+      "value": -3.0919272403932183
     },
     {
       "type": "metric",
       "runId": "sampleChains:none/chain-0",
       "step": 300,
       "name": "logDensity",
-      "value": -2.9590723803411847
+      "value": -3.0031819456547795
     },
     {
       "type": "end",
@@ -991,13 +991,13 @@
       "status": "completed",
       "steps": 300,
       "summary": {
-        "logDensity": -2.9590723803411847,
-        "acceptanceRate": 1,
+        "logDensity": -3.0031819456547795,
+        "acceptanceRate": 0.9981813101100009,
         "accepted": 1,
         "divergent": 0,
         "numSteps": 12,
-        "energy": 3.450853440476455,
-        "stepSize": 0.28983420499580126
+        "energy": 3.4819962538398377,
+        "stepSize": 0.38118746240329027
       },
       "reason": "maximum number of iterations (300) reached"
     },

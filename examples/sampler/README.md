@@ -20,8 +20,8 @@ iterations in which the step size is tuned and then 500 kept draws. `summary` co
 
 ## Printed values
 
-- `x[0]`: mean -0.08 (true 0), standard deviation 2.86 (true 3), R-hat 1.009, bulk effective sample size 339 of 2000.
-- `x[1]`: mean -0.08 (true 0), standard deviation 1.46 (true 1.62), R-hat 1.014, bulk effective sample size 527.
+- `x[0]`: mean -0.19 (true 0), standard deviation 3.02 (true 3), R-hat 1.010, bulk effective sample size 283 of 2000.
+- `x[1]`: mean 0.03 (true 0), standard deviation 1.58 (true 1.62), R-hat 1.008, bulk effective sample size 462.
 
 R-hat compares the chains with one another; values near 1 mean they agree. The effective sample size is how many
 independent draws the 2000 correlated ones are worth.
