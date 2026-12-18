@@ -41,10 +41,11 @@ const SOLVERS = [
   { kind: 'bfgs', gradTol: 1e-10 },
   { kind: 'lbfgs', gradTol: 1e-10 },
   { kind: 'conjugateGradient', gradTol: 1e-8 },
+  { kind: 'coordinateDescent', gradTol: 1e-9 },
 ] as const
 
 describe('glmSolvers', () => {
-  it('is one slot over seven solvers, IRLS the default', () => {
+  it('is one slot over eight solvers, IRLS the default', () => {
     expect(glmSolvers.names).toEqual([
       'irls',
       'newton',
@@ -52,6 +53,7 @@ describe('glmSolvers', () => {
       'lbfgs',
       'conjugateGradient',
       'gradientDescent',
+      'coordinateDescent',
       'gradient',
     ])
     expect(defaults(glmSolvers.space)).toMatchObject({ kind: 'irls' })
@@ -69,6 +71,14 @@ describe('glmSolvers', () => {
         expect(toFlat(fit.x)[j], `${config.kind} ${j}`).toBeCloseTo(toFlat(reference.x)[j] ?? 0, 5)
       expect(fit.objective, config.kind).toBeCloseTo(reference.objective, 10)
     }
+  })
+
+  it('runs coordinate descent as coordinate descent, not as the default it used to be read as', () => {
+    const problem = logistic()
+    const fit = fitGlm(problem, { kind: 'coordinateDescent', gradTol: 1e-9 }, { maxSteps: 500 })
+    expect(fit.solver).toBe('coordinateDescent')
+    expect(fit.converged).toBe(true)
+    expect(glmSolvers.modeOf({ kind: 'coordinateDescent' }).name).toBe('coordinateDescent')
   })
 
   it('reaches the same optimum with the stochastic gradient mode (Adam, whole set and a batch)', () => {

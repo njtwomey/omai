@@ -75,7 +75,7 @@ const kindOf = (config: SpaceValue): string => String((config as Readonly<Record
 function checkSolver(solver: LinearSolver | SpaceValue): void {
   const name = typeof solver === 'string' ? solver : kindOf(solver)
   if (typeof solver === 'string' && NAMED.includes(name)) return
-  const kinds = [...glmSolvers.names, 'coordinateDescent']
+  const kinds = glmSolvers.names
   if (!kinds.includes(name))
     throw new OmaiError(
       'value',
@@ -280,8 +280,10 @@ function ridgeMatrix(problem: GlmDesignProblem): Tensor {
  * @returns The solution, with the objective after each step and the iterates (the start first).
  */
 export function solveGlmWith(problem: GlmDesignProblem, config: SpaceValue, options: SolveOptions = {}): GlmSolution {
-  // `coordinateDescent` is not a mode of the table, and a kind that is none of them is refused.
-  if (!glmSolvers.names.includes(kindOf(config))) return solveGlm(problem, { ...options, solver: config })
+  // Coordinate descent is a mode of the table, but `solveGlm` runs it (the elastic net has an L1 part the table has not);
+  // a kind that is none of the modes is refused there.
+  if (kindOf(config) === 'coordinateDescent' || !glmSolvers.names.includes(kindOf(config)))
+    return solveGlm(problem, { ...options, solver: config })
   const factory = factoryProblem(problem, options.start)
   const d = problem.design.x.d
   const { onStep } = options

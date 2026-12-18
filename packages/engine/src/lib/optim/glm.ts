@@ -526,7 +526,7 @@ function throughSmooth(name: string): ModeSpec<GlmProblem, unknown, VectorParams
 /**
  * The solvers of a smooth penalised GLM as one slot (no penalty, ridge, or a quadratic penalty matrix; the non-smooth
  * penalties, lasso and elastic net, are particular algorithms of `linear`). `irls` (Fisher scoring with step halving),
- * `newton` (the observed information), `bfgs`, `lbfgs`, `conjugateGradient`, `gradientDescent` and the stochastic `gradient` mode (an optimiser, a schedule and a batch size) all minimise the
+ * `newton` (the observed information), `bfgs`, `lbfgs`, `conjugateGradient`, `gradientDescent`, `coordinateDescent` and the stochastic `gradient` mode (an optimiser, a schedule and a batch size) all minimise the
  * same objective of a {@link GlmProblem} and yield the same fitted vector.
  * @index table Solvers for a smooth penalised GLM.
  */
@@ -538,6 +538,7 @@ export const glmSolvers: ModeTable<GlmProblem, VectorParams> = modes(
     lbfgs: throughSmooth('lbfgs'),
     conjugateGradient: throughSmooth('conjugateGradient'),
     gradientDescent: throughSmooth('gradientDescent'),
+    coordinateDescent: throughSmooth('coordinateDescent'),
     gradient: throughSmooth('gradient'),
   },
   { label: 'solver', description: 'how the penalised GLM objective is minimised', default: 'irls' },

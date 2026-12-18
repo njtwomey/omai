@@ -538,9 +538,14 @@ export function linearModelDefaults(hyper: Partial<LinearModelHyper>): LinearMod
   }
 }
 
-/** Whether a solver configuration names a mode of `glmSolvers`. */
-const inSolverTable = (config: SpaceValue): boolean =>
-  glmSolvers.names.includes(String((config as Record<string, unknown>)['kind']))
+/**
+ * Whether a solver configuration names a mode of `glmSolvers` that has no L1 part. Coordinate descent is a mode of the
+ * table and also the solver of the elastic net, so it keeps the L1 share beside it.
+ */
+const inSolverTable = (config: SpaceValue): boolean => {
+  const kind = String((config as Record<string, unknown>)['kind'])
+  return kind !== 'coordinateDescent' && glmSolvers.names.includes(kind)
+}
 
 /**
  * What writes each step of a GLM solve to a fit's channels, or `undefined` when none of them is switched on, so that the
