@@ -51,6 +51,16 @@ def channels_last(image: torch.Tensor) -> FloatArray:
     return image.permute(1, 2, 0).numpy().astype(np.float64)
 
 
+def single_precision_space() -> dict[str, tuple[torch.Tensor, bool]]:
+    """The strengths of torchvision's levels in single precision, whatever default another case module left behind."""
+    previous = torch.get_default_dtype()
+    torch.set_default_dtype(torch.float32)
+    try:
+        return RandAugment()._augmentation_space(31, (32, 40))  # pyright: ignore[reportPrivateUsage]
+    finally:
+        torch.set_default_dtype(previous)
+
+
 def cases() -> list[Case]:
     g = rng(5150)
     out: list[Case] = []
@@ -90,7 +100,7 @@ def cases() -> list[Case]:
             case(f"posterize/{bits}", "posterize", [levels / 255], channels_last(posterised) / 255, **EXACT, bits=bits)
         )
     # The strengths of the levels, on a 32 by 40 image with torchvision's 31 levels.
-    space = RandAugment()._augmentation_space(31, (32, 40))  # pyright: ignore[reportPrivateUsage]
+    space = single_precision_space()
     names = ["ShearX", "ShearY", "TranslateX", "TranslateY", "Rotate", "Brightness", "Color", "Contrast", "Sharpness"]
     for level in [0, 9, 17, 30]:
         values = [float(space[n][0][level]) for n in names]
