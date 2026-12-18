@@ -5943,6 +5943,15 @@
       "cases": 11
     },
     {
+      "fixture": "tune/budgets.json",
+      "source": "oracle/cases/tune/budgets.py",
+      "reference": {
+        "numpy": "2.5.4",
+        "scipy": "1.18.1"
+      },
+      "cases": 16
+    },
+    {
       "fixture": "tune/importance.json",
       "source": "oracle/cases/tune/importance.py",
       "reference": {

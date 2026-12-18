@@ -5637,6 +5637,13 @@ resumed at trial t draws exactly what an uninterrupted run would.
 - `importance.ts`: parameter importance: correlation based, permutation based (on a GP surrogate), functional ANOVA of a
   GP surrogate, and PED-ANOVA as Optuna's evaluator. TODO(methods/trees): fANOVA on random forests as Optuna's default
   evaluator, once regression forests exist.
+- `fanova-table.ts`: `fanovaTable`, the exact functional ANOVA of a full grid of results (mean, variance, a main effect with
+  its marginal for each axis, the interaction of each pair, the share left to higher orders).
+- `portfolio.ts`: portfolios of configurations over a table of losses (candidates by tasks): `greedyPortfolio` (greedy or
+  exhaustive), `greedyPortfolioAlgorithm` (one member a step, with every candidate's score and the member covering each
+  task on the tape), `portfolioLoss`, `leaveOneTaskOut` and `averageRank`.
+- `budgets.ts`: `expectedMaxOfDraws` (the expected best of b random draws from a pool of scores, Dodge et al.) and
+  `fitPowerLaw` / `fitPowerLaws` (a + b t^-c through learning curves, profiling the rate).
 
 ### 4.36 `worlds/`: discrete worlds shared by search, reinforcement learning and graphics
 

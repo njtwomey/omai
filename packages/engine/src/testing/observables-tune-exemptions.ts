@@ -15,6 +15,7 @@ export const exemptions: ObservableExemptions = {
     ['tpeAlgorithm', 2, 0, 0, 0],
     ['bayesianOptimisationAlgorithm', 2, 0, 3, 0],
     ['bayesianOptimisationAlgorithm:ucb', 2, 0, 3, 0],
+    ['greedyPortfolioAlgorithm', 2, 0, 3, 0],
     ['simulateSchedule', 1, 0, 0, 0],
     ['gridSearchCv', 0, 0, 0, 0],
     ['randomizedSearchCv', 0, 0, 0, 0],

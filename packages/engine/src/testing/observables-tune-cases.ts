@@ -37,6 +37,13 @@ const halvings = () =>
   tune.successiveHalvingSchedule({ nConfigs: 4, minResource: 1, maxResource: 4, reductionFactor: 2 })
 const curves = (config: number, budget: number): number => 1 / (budget * (config + 1))
 
+// Three candidates on three tasks: the first two are specialists, the third is even.
+const losses = [
+  [0.3, 0.9, 0.5],
+  [0.8, 0.2, 0.6],
+  [0.4, 0.4, 0.4],
+]
+
 const rows = toArray(reshape(arange(12), [12, 1])) as number[][]
 const data = { x: rows, y: toFlat(full([12], 2)) }
 const constant = defineEstimator(
@@ -82,6 +89,10 @@ const algorithms: ObservableCase[] = [
     failure: failureFixture(() => tune.bayesianOptimisationAlgorithm(lostHeight, box, { grid: 9 })),
   }),
   solverCase('bayesianOptimisationAlgorithm:ucb', () => loop({ acquisition: 'ucb' }), { steps: 4, skip: searching }),
+  solverCase('greedyPortfolioAlgorithm', () => tune.greedyPortfolioAlgorithm(losses, { size: 3 }), {
+    steps: 4,
+    skip: { 'R3.stop': 'it adds a fixed number of members: there is no tolerance to meet' },
+  }),
   simulationCase('simulateSchedule', () => tune.simulateSchedule(curves, halvings(), { workers: 2, maxConfigs: 4 }), {
     steps: 40,
   }),

@@ -2,6 +2,7 @@ import { algorithmRow, describeAlgorithmChannels } from '../../testing/algorithm
 import { real } from '../space/index.ts'
 import { bayesianOptimisationChannels } from './bayesian-loop.ts'
 import * as tune from './index.ts'
+import { greedyPortfolioChannels } from './portfolio.ts'
 import { simulateScheduleChannels } from './simulation.ts'
 import { tpeChannels } from './tpe-loop.ts'
 import { studyChannels } from './tuning.ts'
@@ -18,6 +19,11 @@ const loop = (options: tune.BayesianOptimisationOptions = {}) =>
 const halvings = () =>
   tune.successiveHalvingSchedule({ nConfigs: 4, minResource: 1, maxResource: 4, reductionFactor: 2 })
 const curves = (config: number, budget: number): number => 1 / (budget * (config + 1))
+const losses = [
+  [0.3, 0.9, 0.5],
+  [0.8, 0.2, 0.6],
+  [0.4, 0.4, 0.4],
+]
 
 describeAlgorithmChannels([
   algorithmRow(() => loop(), bayesianOptimisationChannels, 4, [() => loop({ acquisition: 'ucb' })]),
@@ -26,6 +32,7 @@ describeAlgorithmChannels([
     simulateScheduleChannels,
     40,
   ),
+  algorithmRow(() => tune.greedyPortfolioAlgorithm(losses, { size: 3 }), greedyPortfolioChannels, 4),
   algorithmRow(() => tune.tpeAlgorithm(square, interval(), { nStartupTrials: 3, resolution: 11 }), tpeChannels, 6),
   algorithmRow(() => study(), studyChannels, 8),
 ])
