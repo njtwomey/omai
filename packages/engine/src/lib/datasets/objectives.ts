@@ -7,10 +7,11 @@
 
 import { grad, hessian } from '../autodiff/index.ts'
 import { argminOf, OmaiError } from '../base/index.ts'
+import { type DatasetGenerator, type RegressionData, xy } from '../data/index.ts'
 import { qr } from '../numerics/linalg/index.ts'
 import { fminbound } from '../optim/index.ts'
 import { foldIn, type Key, normal } from '../random/index.ts'
-import { type DictSpace, dict, real } from '../space/index.ts'
+import { choice, type DictSpace, dict, int, real } from '../space/index.ts'
 import {
   add,
   asTensor,
@@ -19,23 +20,28 @@ import {
   exp,
   item,
   linspace,
+  logspace,
   matmul,
   mean,
+  meshgrid,
   mul,
   reshape,
   sin,
   sliceAxis,
   sqrt,
   square,
+  stack,
   sub,
   sum,
   type Tensor,
   type TensorLike,
   tensor,
+  toArray,
   toFlat,
   transpose,
   type Value,
 } from '../tensor/index.ts'
+import { stamp, vector } from './_util.ts'
 
 /**
  * An optimisation test function with its gradient and Hessian (by automatic differentiation), known minimisers and
@@ -464,4 +470,197 @@ export function braninSurface(noise = 0): TuningSurface {
     noise,
     maxBudget: 1,
   }
+}
+
+/** Clamp `v` into `[low, high]`. */
+function clamp(v: number, low: number, high: number): number {
+  return Math.min(high, Math.max(low, v))
+}
+
+/**
+ * A synthetic validation-error surface of an RBF support vector machine over `C` and `gamma`, shaped like the real
+ * one: a diagonal valley in `(log10 C, log10 gamma)` where a larger `C` wants a smaller `gamma`, flat at the error of
+ * guessing far from the valley, and a small penalty along it. The optimum is `C = 10`, `gamma = 0.01` with error
+ * `0.04`. The budget is the fraction of the training rows used; a smaller one adds `0.06 (1 / sqrt(budget) - 1)`, so
+ * multi-fidelity schedulers see a cheap view that ranks configurations the same way.
+ *
+ * @param noise - The standard deviation of evaluation noise (default 0.01).
+ * @returns The surface.
+ * @index function Synthetic SVM tuning surface over C and gamma with a known optimum.
+ * @example
+ * ```ts
+ * import { svmTuningSurface } from 'omai-engine/datasets'
+ * const s = svmTuningSurface()
+ * s.mean(s.optimum) // => 0.04
+ * ```
+ */
+export function svmTuningSurface(noise = 0.01): TuningSurface {
+  const u0 = 1
+  const v0 = -2
+  const floor = 0.04
+  const ceiling = 0.5
+  const width = 0.8
+  const slope = 0.5
+  const mean = (p: Readonly<Record<string, number>>, budget = 1): number => {
+    const u = Math.log10(p['C'] ?? 1) - u0
+    const v = Math.log10(p['gamma'] ?? 1) - v0
+    const across = (v + slope * u) / width
+    return (
+      floor + (ceiling - floor) * (1 - Math.exp(-0.5 * across * across)) + 0.004 * u * u + 0.06 * (budget ** -0.5 - 1)
+    )
+  }
+  const optimum = { C: 10 ** u0, gamma: 10 ** v0 }
+  return {
+    name: 'svmTuningSurface',
+    space: dict({
+      C: real(1e-2, 1e3, { log: true, label: 'C', description: 'The margin penalty.' }),
+      gamma: real(1e-4, 1e2, { log: true, label: 'gamma', description: 'The width of the RBF kernel.' }),
+    }),
+    mean,
+    evaluate: (p, key, budget = 1) =>
+      mean(p, budget) + noise * (normal(foldIn(key, Math.round(budget * 1000)), [1]).data[0] ?? 0),
+    optimum,
+    optimalValue: floor,
+    noise,
+    maxBudget: 1,
+  }
+}
+
+/** A tuning surface over the size of the training set and the capacity of the model, with the best capacity known. */
+export interface LearningCurveSurface extends TuningSurface {
+  /** The error no model can go below (the noise of the problem). */
+  readonly irreducible: number
+  /** The capacity that minimises the expected error at a training size, within the box of the space. */
+  readonly bestCapacity: (size: number) => number
+}
+
+/**
+ * The bias and variance of a model family as a surface over the training size `n` and the capacity `c` (the degree of
+ * a polynomial, the leaves of a tree): `error = 0.05 + 0.4 exp(-c / 4) + 3 c / n`. The bias falls with capacity, the
+ * variance grows with capacity and falls with `n`, so the best capacity is `4 ln(n / 30)` (clamped to the box) and
+ * grows with the data: the learning curves of different capacities cross. Both the optimum and the best capacity at
+ * each size are exact.
+ *
+ * @param noise - The standard deviation of evaluation noise (default 0.005).
+ * @returns The surface, with `bestCapacity(size)` and `irreducible`.
+ * @index function Learning-curve surface over training size and capacity with known best capacity.
+ * @example
+ * ```ts
+ * import { learningCurveSurface } from 'omai-engine/datasets'
+ * const s = learningCurveSurface()
+ * s.bestCapacity(30 * Math.E ** 2.5) // => 10
+ * ```
+ */
+export function learningCurveSurface(noise = 0.005): LearningCurveSurface {
+  const irreducible = 0.05
+  const bias = 0.4
+  const scale = 4
+  const variance = 3
+  const low = 1
+  const high = 30
+  const sizeMax = 20_000
+  const mean = (p: Readonly<Record<string, number>>): number => {
+    const n = p['trainingSize'] ?? 100
+    const c = p['capacity'] ?? 1
+    return irreducible + bias * Math.exp(-c / scale) + (variance * c) / n
+  }
+  const bestCapacity = (size: number): number => clamp(scale * Math.log((bias * size) / (variance * scale)), low, high)
+  const optimum = { trainingSize: sizeMax, capacity: bestCapacity(sizeMax) }
+  return {
+    name: 'learningCurveSurface',
+    space: dict({
+      trainingSize: real(20, sizeMax, {
+        log: true,
+        label: 'training size',
+        description: 'The rows the model learns from.',
+      }),
+      capacity: real(low, high, { label: 'capacity', description: 'The flexibility of the model.' }),
+    }),
+    mean,
+    evaluate: (p, key) => mean(p) + noise * (normal(key, [1]).data[0] ?? 0),
+    optimum,
+    optimalValue: mean(optimum),
+    noise,
+    maxBudget: 1,
+    irreducible,
+    bestCapacity,
+  }
+}
+
+/** The tuning surfaces a {@link tuningTable} can be made from. */
+export const tuningSurfaces: Readonly<
+  Record<'learningRate' | 'svm' | 'branin' | 'learningCurve', (noise: number) => TuningSurface>
+> = {
+  learningRate: learningRateSurface,
+  svm: svmTuningSurface,
+  branin: braninSurface,
+  learningCurve: learningCurveSurface,
+}
+
+/**
+ * A tuning surface evaluated on a grid, as a table of what a tuner would have seen: each row is a configuration (a
+ * point of the grid, log-spaced for a log axis), the target is the validation loss of one noisy evaluation. The truth
+ * has the noise-free surface as the regression function, the optimum with its value, and the noise.
+ *
+ * @index dataset Tuning-surface grid of configurations and losses with the optimum known.
+ * @example
+ * ```ts
+ * import { generate } from 'omai-engine/data'
+ * import { tuningTable } from 'omai-engine/datasets'
+ * generate(tuningTable, { knobs: { surface: 'svm', points: 5 } }).data.x.shape // => [25, 2]
+ * ```
+ */
+export const tuningTable: DatasetGenerator<RegressionData> = {
+  name: 'tuningTable',
+  kind: 'regression',
+  description: 'A synthetic hyperparameter surface evaluated on a grid, with noisy losses and the optimum known.',
+  knobs: dict({
+    surface: choice(['learningRate', 'svm', 'branin', 'learningCurve'], {
+      default: 'svm',
+      label: 'surface',
+      description:
+        'Which tuning problem: learning rate and weight decay, SVM C and gamma, Branin, or size and capacity.',
+    }),
+    points: int(2, 200, {
+      default: 12,
+      label: 'points per axis',
+      description: 'The grid has this many values per axis.',
+    }),
+    noise: real(0, 1, { default: 0.01, label: 'noise', description: 'The standard deviation of evaluation noise.' }),
+    budget: real(0.05, 1, {
+      default: 1,
+      label: 'budget',
+      description: 'The fraction of the full budget of each evaluation (surfaces without a budget ignore it).',
+    }),
+  }),
+  generate: (k, knobs) => {
+    const surface = tuningSurfaces[knobs['surface'] as keyof typeof tuningSurfaces](knobs['noise'] as number)
+    const points = knobs['points'] as number
+    const budget = (knobs['budget'] as number) * surface.maxBudget
+    const names = Object.keys(surface.space.spaces)
+    const axes = names.map((name) => {
+      const s = surface.space.spaces[name]
+      if (s?.kind !== 'real') throw new OmaiError('value', `tuningTable: ${name} is not a real axis`)
+      return s.log === true ? logspace(Math.log10(s.low), Math.log10(s.high), points) : linspace(s.low, s.high, points)
+    })
+    const grid = meshgrid(axes, 'ij')
+    const x = stack(
+      grid.map((g) => reshape(g, [-1])),
+      1,
+    ) as Tensor
+    const rows = toArray(x) as number[][]
+    const at = (row: readonly number[]): Record<string, number> =>
+      Object.fromEntries(names.map((name, j) => [name, row[j] ?? 0]))
+    const noisy = rows.map((row, i) => surface.evaluate(at(row), foldIn(k, i), budget))
+    const clean = (v: Value): Value => vector((toArray(v) as number[][]).map((row) => surface.mean(at(row), budget)))
+    return {
+      data: xy(x, vector(noisy), { ...stamp('tuningTable', tuningTable.description, knobs), featureNames: names }),
+      truth: {
+        regressionFunction: clean,
+        noiseScale: surface.noise,
+        relevantFeatures: names.map((_, j) => j),
+        extra: { surface: surface.name, optimum: surface.optimum, optimalValue: surface.optimalValue },
+      },
+    }
+  },
 }

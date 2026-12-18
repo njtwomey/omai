@@ -53,8 +53,22 @@ function inputs(k: Key, n: number, low: number, high: number, design: string): F
   return design === 'sorted' ? u.sort() : u
 }
 
-/** Standardised noise distributions with known quantiles. */
-function noiseDistribution(name: string): Distribution {
+/**
+ * The standardised noise of the quantile curves, with zero mean and unit variance: `gaussian` (the default for any other
+ * name), `laplace`, `student-t` (3 degrees of freedom) or `gumbel`. Its quantile function and distribution function give
+ * the exact quantiles and coverages of data `f(x) + s(x) e`.
+ *
+ * @param name - The noise.
+ * @returns The distribution of `e`.
+ * @index function The standardised noise distributions of the quantile curves.
+ * @example
+ * ```ts
+ * import { noiseDistribution } from 'omai-engine/datasets'
+ * import { item } from 'omai-engine/tensor'
+ * item(noiseDistribution('laplace').cdf(0)) // => 0.5
+ * ```
+ */
+export function noiseDistribution(name: string): Distribution {
   switch (name) {
     case 'laplace':
       return laplace(0, 1 / Math.SQRT2)
@@ -440,6 +454,7 @@ export const quantileCurves: DatasetGenerator<RegressionData> = {
       scale,
       [0, 10],
       knobs['noise'] as string,
+      { scale },
     )
   },
 }

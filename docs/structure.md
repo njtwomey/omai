@@ -1538,6 +1538,9 @@ are inlined into `omai-engine/data`. Each modifier also comes as a recipe `Modif
   generated or a plain dataset, the flipped rows recorded), `withPrevalence`, `withLabelShift`, `withClassImbalance` (exponential and step profiles); posteriors adjusted.
 - `modifiers/features.ts`: `withMissing` (MCAR, MAR, MNAR), `withOutliers`, `withNuisanceFeatures`, `withTransform`
   (keeping the density truth consistent; `featureTransform`), `withCorrelatedFeatures` (Toeplitz and equicorrelated).
+- `modifiers/perturbations.ts`: `withLinearTransform` (a fixed invertible map `M x + b` of the features, the truth pushed through
+  the inverse and the density given `-log |det M|`), `withInputJitter` (Gaussian noise on the inputs) and `withFeatureDropout`
+  (values set to zero at random, optionally rescaled); the last two keep the clean features and the mask in the truth.
 - `modifiers/shift.ts`: `withCovariateShift` (with the density ratio), `withConceptDrift` (sudden, gradual,
   recurring), `shiftedSplit`, `semiSupervisedSplit`.
 - `modifiers/shift.ts` also has `withSubpopulationShift` (a group under-represented in the source, with the density ratio) and
@@ -3861,7 +3864,7 @@ none of those weights. Each file builds its specs with `specOf(category, inputs,
   `text/shingles.ts`; private `_ter.ts`. Also the alignment error rate of word alignments against known links
   (`alignmentErrorRate`, `alignmentPairs`; nltk's `alignment_error_rate`).
 - `latent.ts`: latent-factor data with the factors as truth: `mixedSources` (non-Gaussian sources and their mixing
-  matrix, for ICA), `twoViews` (shared latent signals in two views, plus private factors with loading directions of their own and a
+  matrix and its inverse, for ICA), `twoViews` (shared latent signals in two views, plus private factors with loading directions of their own and a
   scale, `mixing: 'linear' | 'mlp'`; truth: shared and private factors, loadings, and for linear mixing the population
   canonical correlations, for CCA, PLS, deep CCA and multi-view contrastive learning), `toySuperposition` (sparse features with importances), `sparseDictionary` (sparse non-negative codes through a dictionary of unit directions, the plant a sparse autoencoder must recover; truth: codes, dictionary, coherence). `sparseCodedSignal` (exactly k signed atoms per signal over a unit-norm dictionary, the plant of dictionary learning and sparse coding; truth: codes, dictionary, supports, coherence).
 - `known-covariance.ts`: Gaussian data with a known population covariance, the test bed of the covariance estimators:
@@ -5106,6 +5109,11 @@ modAL for active learning, diffprivlib and opacus for privacy
   means or attention).
 - `views.ts`: `viewMakers`, the table of what two views of a row are: `tabular` (entries swapped for values the same
   column takes elsewhere, after SCARF) and `image` (small rotations, shifts and shears, noise and brightness).
+- `conditional-vae.ts`: `conditionalVariationalAutoencoder`, a variational autoencoder whose encoder and decoder are both
+  told a condition (class labels, one-hot, or a matrix of values); `sample(n, { condition })` draws rows that follow it,
+  `sampleAccuracy(classify)` says how often a classifier of the real rows agrees, `withCondition` makes the rows a `query`
+  takes. Channels `cvae/classAccuracy` (a nearest-class-mean classifier of the real rows on decoded prior draws, per class),
+  `cvae/conditionEffect` (does the decoder use the condition), `cvae/latent`, `cvae/klPerUnit` and the loss parts.
 - `physics-informed.ts`: `physicsInformedOscillator`, a network of time fitted to measured rows, the initial
   conditions and the residual of the damped oscillator's equation (`losses/physics.ts`), Adam then L-BFGS;
   `dampedOscillation` is the exact solution and the `pinn/` channels follow the residual, the conditions and the error.
@@ -9600,16 +9608,20 @@ built from: `data`, `random`, `dists`, `probprog`, `stochastic`, `graph`, `text`
   `rosenbrock`, `himmelblau`, `beale`, `rastrigin`, `ackley`, `branin`, `quadraticBowl` with a set condition number,
   and the one-dimensional `forrester` (high and low fidelity), `gramacyLee` and `dampedSine` for watching a surrogate model),
   hyperparameter-tuning surfaces (`TuningSurface`: `learningRateSurface` with learning curves for multi-fidelity
-  tuning, `braninSurface`).
+  tuning, `braninSurface`, `svmTuningSurface` with a diagonal valley in C and gamma and a data-fraction budget,
+  `learningCurveSurface` over training size and capacity with the best capacity known at each size) and the
+  `tuningTable` generator that evaluates any of them on a grid.
 - `changepoints.ts`: tunable changepoint series (`changepointSeries`: mean, variance and rate shifts, AR regime
-  switches, trend breaks; hazard rate, minimum segment length and noise as knobs) with true changepoints, segment
+  switches, trend breaks; hazard rate or the mean gap between changes, minimum segment length, the smallest jump or ratio
+  between neighbouring segments and noise as knobs) with true changepoints, segment
   parameters and the exact BOCPD predictive (`exactBocpd` with conjugate `SegmentModel`s and constant or run-length
   hazards: run-length posteriors, one-step predictives, evidence; all five kinds run `dynamics`' `filtering.bocpd`, the
   one implementation, checked against the oracle's brute-force enumeration; `conjugateModelOf` maps a generator's model
   to the detector's).
 - `timeseries.ts`: AR and ARMA processes (`armaProcess`, `arma`, with autocovariances and spectral densities),
   sinusoids in noise (`sinusoids`), uneven sampling (`sinusoids` with uneven times, `subsampleSeries`), seasonal
-  series with known components (`seasonalSeries`), airline passengers (`airPassengers`), `sunspots`, coal-mining
+  series with known components (`seasonalSeries`; truth: trend, seasonal and remainder, the level and the amplitude and phase
+  of every harmonic), airline passengers (`airPassengers`), `sunspots`, coal-mining
   disasters (`coalMiningDisasters` as events, `coalMiningCounts`), the annual flow of the Nile (`nile`, with its apparent
   level shift near 1898), an ECG record (`electrocardiogram`, remote).
 - `events.ts`: Poisson and Hawkes event data with true intensities: `poissonProcess`, `inhomogeneousPoisson`
@@ -9671,6 +9683,27 @@ built from: `data`, `random`, `dists`, `probprog`, `stochastic`, `graph`, `text`
   collection.
 - `oscillator-regimes.ts`: `oscillatorRegimes`, a sine whose period switches between regimes (geometric periods, geometric
   durations, a fresh phase at every switch) with the same mean and variance in every regime; truth: regimes, phases, segments.
+- `series-gaps.ts`: series with something missing or shifted: `withGaps` (stretches removed by a two-state chain, as rows or as
+  NaN; truth: the gaps, the kept indices, the complete series) and `delayedPair` (a smooth series and its noisy, scaled copy
+  delayed by a known lag; truth: the lag, the gain and the cross-correlation at every lag).
+- `ecg.ts`: a synthetic electrocardiogram with its annotations (`syntheticEcg`: P, Q, R, S and T waves at known R peaks,
+  breathing variability in the intervals, baseline drift, noise, and ectopic beats that come early with a compensatory pause,
+  annotated `V` as in MIT-BIH, at random or in fixed bigeminy or trigeminy; truth: R-peak indices and times, intervals, ectopic
+  flags, the clean signal) and the one-beat
+  template `syntheticBeat`.
+- `ar-regimes.ts`: `arRegimes`, a series that switches between autoregressive regimes (stationary coefficients by the step-up from
+  partial autocorrelations, levels at least `minJump` noises apart, scales at least a factor `minRatio` apart, geometric stays of mean
+  `meanGap`); truth: the regime of every step, the innovations, the changepoints, coefficients, levels, scales and transition matrix.
+- `motif-series.ts`: `motifSeries`, several motifs planted at known places with a scale and offset of their own per copy, in noise
+  on a random walk; truth: every copy, the starts of each motif, the shapes, the planted signal and a label per sample.
+- `quantile-outputs.ts`: `quantileModelOutputs`, the quantiles a model predicts at several levels over `quantileCurves` data, too
+  narrow, too wide or shifted by chosen amounts; truth: the true quantiles, the coverage of every level, the model's quantile at
+  any level and the level to ask for a target coverage.
+- `cocktail-party.ts`: `cocktailParty`, voices, a melody and percussion heard by microphones with gains `1 / (distance + 0.1)`
+  (truth: sources, mixing, its pseudo-inverse, the places, the kinds, the sampling rate), and `cocktailPartySources`, the sources alone.
+- `nested-clusters.ts`: `nestedClusters`, groups of points whose centres are the leaves of a random binary tree (a coalescent),
+  moved apart by a random walk along its branches; truth: the tree as a linkage matrix with merge heights, the cophenetic
+  heights, the centres and `labelsAt(h)`, the labels when the tree is cut at height `h`.
 - `hyphenation.ts`: English hyphenation as sequence labelling: `hyphenationWords`, a deterministic sample (3984 words, every
   32nd eligible entry) of the public-domain Moby Hyphenator list (Project Gutenberg 3204), one tag per letter (`B` a hyphen
   follows), vendored by `oracle/datasets/hyphenation_words.py`; `hyphenationTables` (letter and vowel/consonant token
@@ -9737,7 +9770,31 @@ built from: `data`, `random`, `dists`, `probprog`, `stochastic`, `graph`, `text`
   `whereDatasets` and `matchesDatasetQuery` (by kinds, modalities, real, form and search text), `registerDatasets`
   (a new registry with an app's entries, kinds checked), `findDataset`, `loadDataset` (synchronous: generate or
   load) and `fetchDataset` (remote assets too).
-- `predictions.ts`: model outputs with known miscalibration (`miscalibratedPredictions`, with the population ECE),
+- `classification-tasks.ts`: classification tasks with one idea each and the exact posterior: `lineThresholdProblem` (a hidden
+  threshold on a line, margin, label flips; truth: version space, true error of any threshold), `feasibilityTask` (feasible
+  or not under a polytope, ball or ring; truth: rule and slack) and `twoViewClasses` (two views independent given the
+  class; truth: joint and per-view posteriors and Bayes errors).
+- `sets-and-clouds.ts`: rows that are sets or point clouds, for models that must not care about order: `numberSets` (sets of
+  different sizes padded with NaN; the target is the sum, mean, maximum, range, size, median or number of distinct values;
+  truth: the exact function, sizes and mask) and `shapeClouds` (point clouds of a circle, square, triangle, cross or line
+  outline under random rotation, scale and shift; truth: angle, scale and shift of each cloud).
+- `molecules.ts`: molecules from SMILES as data: `moleculeGraph` (one molecule as a graph with formula, weight and ring
+  count in the truth, the graph `smallMolecules` has for each of its own) and `countFingerprints` (Morgan-style count
+  fingerprints, independent of the order of atoms; the shared graph builder is in `_molecules.ts`).
+- `stroke-glyphs.ts`: `strokeGlyphs`, digits drawn from jittered pen paths (wobble of the control points, slant, scale, shift,
+  pen width; rasterised by distance to the path); truth: the pen path and pen width of every image, the clean images and the
+  templates.
+- `shape-images.ts`: `renderShapes` (circles, squares and triangles drawn from a tensor of their parameters, differentiable in them),
+  `shapeTexture` (shapes filled with stripes, checks or dots whose agreement with the shape is a knob; truth: textures, masks,
+  specs) and `pairedShapes` (two shapes in independent poses labelled same or different; truth: kinds and specs).
+- `noisy-digits.ts`: `corruptImages` (Gaussian noise, salt and pepper, speckle or an occluding square on any images) and
+  `noisyDigits` (`strokeGlyphs` corrupted, with the clean images, the corruption and the touched pixels as truth).
+- `outlines/`: contours of real shapes and letters. `fonts.ts`: the capitals of 66 font instances in dense correspondence
+  (`fonts` as a classification dataset, `fontInstances`, `fontGlyphs`, `glyphContours`, `glyphOutline`; `fontVectors`, every
+  font as one row of 4479 values, with `glyphContoursOf` and `advance` reading any such vector, a blend or a model's output, back
+  into contours and advance widths); `shapes.ts`: icon, drawing and curve outlines.
+- `predictions.ts`: model outputs with known miscalibration (`miscalibratedPredictions`, as probabilities or logits, with the
+  population ECE and the temperature that recovers the true probabilities),
   survival data with known hazards (`survivalData`: Weibull and exponential proportional hazards, log-normal AFT,
   censoring).
 

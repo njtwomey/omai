@@ -224,6 +224,7 @@ export const exemptions: ObservableExemptions = {
     ['fewShotNetwork', 2, 0, 6, 1],
     ['dualEncoder', 4, 0, 2, 1],
     ['semiSupervisedClassifier', 2, 0, 2, 1],
+    ['conditionalVariationalAutoencoder', 2, 0, 15, 2],
     ['gcnClassifier', 1, 0, 3, 1],
     ['graphClassifier', 3, 0, 5, 1],
     ['graphRegressor', 3, 0, 5, 1],

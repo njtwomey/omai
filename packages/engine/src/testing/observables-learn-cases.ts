@@ -660,6 +660,12 @@ export const cases: readonly ObservableCase[] = [
     { steps: 6, skip: noStop('a fixed number of steps: nothing is tested') },
   ),
   estimatorCase(
+    'conditionalVariationalAutoencoder',
+    () => Learn.conditionalVariationalAutoencoder({ latent: 2, hidden: [4], epochs: 6 }),
+    threeClasses,
+    { steps: 6 },
+  ),
+  estimatorCase(
     'gcnClassifier',
     () => Learn.gcnClassifier({ hidden: 3, steps: 4 }),
     { x: joined, y: [0, -1, -1, -1, -1, -1, -1, 1] },

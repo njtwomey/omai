@@ -33,6 +33,7 @@ import {
   prevalenceModifier,
 } from './modifiers/labels.ts'
 import { duplicatesModifier, leakModifier } from './modifiers/leaks.ts'
+import { featureDropoutModifier, inputJitterModifier, linearTransformModifier } from './modifiers/perturbations.ts'
 import {
   conceptDriftModifier,
   covariateShiftModifier,
@@ -89,6 +90,9 @@ export const builtinModifiers: Readonly<Record<string, Modifier>> = Object.fromE
     nuisanceFeaturesModifier,
     transformModifier,
     correlatedFeaturesModifier,
+    linearTransformModifier,
+    inputJitterModifier,
+    featureDropoutModifier,
     covariateShiftModifier,
     conceptDriftModifier,
     randomCropModifier,

@@ -8,6 +8,7 @@
 import { OmaiError, registry } from '../base/index.ts'
 import type { DatasetGenerator, DatasetRef } from '../data/index.ts'
 import { additiveData } from './additive.ts'
+import { arRegimes } from './ar-regimes.ts'
 import { spokenDigits } from './audio.ts'
 import { captionedShapes } from './captions.ts'
 import {
@@ -42,8 +43,10 @@ import {
   titanic,
   wine,
 } from './classification-real.ts'
+import { feasibilityTask, lineThresholdProblem, twoViewClasses } from './classification-tasks.ts'
 import { dbnClickLogs } from './click-sessions.ts'
 import { anisotropicBlobs, oldFaithful, rings, unequalVarianceBlobs } from './clustering.ts'
+import { cocktailParty } from './cocktail-party.ts'
 import { eloGames, roundRobin } from './comparisons.ts'
 import {
   driftingTopics,
@@ -57,6 +60,7 @@ import {
   workedExampleCorpus,
 } from './corpus.ts'
 import { densitySamples } from './densities.ts'
+import { syntheticEcg } from './ecg.ts'
 import { hawkesProcess, inhomogeneousPoisson, poissonProcess, spatialPoisson } from './events.ts'
 import { abTest, carryoverExperiment, networkExperiment } from './experiments.ts'
 import { biasedCredit, germanCredit, titanicSurvival } from './fairness.ts'
@@ -87,9 +91,13 @@ import { mixedSources, sparseCodedSignal, sparseDictionary, toySuperposition, tw
 import { latentFactors } from './latent-factors.ts'
 import { makeClassification, makeMultilabelClassification } from './make-classification.ts'
 import { sCurve, severedSphere, swissRoll, torus } from './manifolds.ts'
+import { motifSeries } from './motif-series.ts'
 import { multiViewImages } from './multiview.ts'
+import { nestedClusters } from './nested-clusters.ts'
 import { fieldImage, signedDistance } from './neural-fields.ts'
+import { noisyDigits } from './noisy-digits.ts'
 import { nonstationaryMixture } from './nonstationary.ts'
+import { tuningTable } from './objectives.ts'
 import { antiderivativeOperator, burgersOperator, heatOperator } from './operators.ts'
 import { oscillatorRegimes } from './oscillator-regimes.ts'
 import { blobsWithOutliers, linearOutliers, moonsWithOutliers } from './outliers.ts'
@@ -98,6 +106,7 @@ import { bayesNetSamples, irtResponses, pottsSamples } from './planted-pgm.ts'
 import { gaussianGraph } from './precision-graphs.ts'
 import { miscalibratedPredictions, survivalData } from './predictions.ts'
 import { pulseTrain } from './pulse-trains.ts'
+import { quantileModelOutputs } from './quantile-outputs.ts'
 import {
   clickLogs,
   implicitFeedback,
@@ -155,7 +164,11 @@ import {
   selectiveCopying,
   sortTask,
 } from './sequence-tasks.ts'
+import { delayedPair } from './series-gaps.ts'
+import { numberSets, shapeClouds } from './sets-and-clouds.ts'
+import { pairedShapes, shapeTexture } from './shape-images.ts'
 import { shapeletSeries } from './shapelet-series.ts'
+import { strokeGlyphs } from './stroke-glyphs.ts'
 import { taggedEnglish } from './tagged-english.ts'
 import {
   airPassengers,
@@ -226,6 +239,9 @@ export const datasetGenerators: Readonly<Record<string, DatasetGenerator>> = {
   copyTask,
   coupledSeries,
   dbnClickLogs,
+  delayedPair,
+  feasibilityTask,
+  lineThresholdProblem,
   crowdLabels,
   densitySamples,
   digitGlyphs,
@@ -282,6 +298,7 @@ export const datasetGenerators: Readonly<Record<string, DatasetGenerator>> = {
   factorCovarianceData,
   latentFactors,
   mixedSources,
+  numberSets,
   modularArithmetic,
   moons,
   moonsWithOutliers,
@@ -315,6 +332,7 @@ export const datasetGenerators: Readonly<Record<string, DatasetGenerator>> = {
   seasonalSeries,
   shapeletSeries,
   severedSphere,
+  shapeClouds,
   shapes,
   sincCurve,
   sineCurve,
@@ -329,9 +347,19 @@ export const datasetGenerators: Readonly<Record<string, DatasetGenerator>> = {
   spirals,
   spokenDigits,
   stepCurve,
+  strokeGlyphs,
+  quantileModelOutputs,
+  motifSeries,
+  arRegimes,
+  noisyDigits,
+  pairedShapes,
+  shapeTexture,
+  nestedClusters,
+  cocktailParty,
   survivalData,
   swissRoll,
   syntheticControlPanel,
+  syntheticEcg,
   taggedCorpus,
   topicCorpus,
   toeplitzCovarianceData,
@@ -339,6 +367,8 @@ export const datasetGenerators: Readonly<Record<string, DatasetGenerator>> = {
   torus,
   toySuperposition,
   treatmentEffects,
+  tuningTable,
+  twoViewClasses,
   twoViews,
   typoPairs,
   unequalVarianceBlobs,
@@ -469,6 +499,12 @@ export const datasetRegistry: DatasetRegistry = registry<DatasetEntry>([
     ['swissRoll', 'Swiss roll'],
     ['torus', 'Torus'],
     ['treatmentEffects', 'Treatment effects'],
+    ['tuningTable', 'Tuning surface of hyperparameters'],
+    ['numberSets', 'Sets of numbers with a known function'],
+    ['shapeClouds', 'Point clouds of shape outlines'],
+    ['lineThresholdProblem', 'Points on a line with a hidden threshold'],
+    ['feasibilityTask', 'Feasible and infeasible points under constraints'],
+    ['twoViewClasses', 'Two views independent given the class'],
     ['unequalVarianceBlobs', 'Blobs of unequal variance'],
     ['xor', 'XOR'],
     ['panelEffects', 'Panel with staggered adoption'],
@@ -487,16 +523,22 @@ export const datasetRegistry: DatasetRegistry = registry<DatasetEntry>([
     ['toySuperposition', 'Toy model of superposition'],
     ['sparseDictionary', 'Sparse codes through a dictionary'],
     ['sparseCodedSignal', 'Signals of a few atoms over a dictionary'],
+    ['nestedClusters', 'Groups on a random tree with merge heights'],
+    ['quantileModelOutputs', 'Predicted quantiles with known coverage'],
   ]),
   ...g('image', [
     ['barsAndStripes', 'Bars and stripes'],
     ['digitGlyphs', 'Digit glyphs'],
+    ['strokeGlyphs', 'Digits drawn from jittered pen paths'],
     ['geometricScenes', 'Geometric scenes'],
     ['shapes', 'Shapes'],
     ['zonePlate', 'Zone plate'],
     ['captionedShapes', 'Captioned shapes'],
     ['multiViewImages', 'Posed views of a small scene (novel view synthesis)'],
     ['latentFactors', 'Blobs from position, scale and orientation factors'],
+    ['shapeTexture', 'Textured shapes whose texture agrees with the shape'],
+    ['pairedShapes', 'Pairs of shapes labelled same or different'],
+    ['noisyDigits', 'Digits under noise, salt and pepper, speckle or occlusion'],
   ]),
   ...g('timeSeries', [
     ['arma', 'ARMA process'],
@@ -510,6 +552,10 @@ export const datasetRegistry: DatasetRegistry = registry<DatasetEntry>([
     ['pulseTrain', 'Planted pulses at sparse positions'],
     ['garchReturns', 'GARCH returns'],
     ['coupledSeries', 'Coupled series'],
+    ['delayedPair', 'A series and its delayed copy'],
+    ['syntheticEcg', 'Electrocardiogram with R peaks and ectopic beats'],
+    ['arRegimes', 'Switching autoregressive regimes'],
+    ['motifSeries', 'Several planted motifs with scale and offset varying'],
   ]),
   ...g('text', [
     ['analogyCorpus', 'Planted analogies and clusters'],
@@ -571,7 +617,10 @@ export const datasetRegistry: DatasetRegistry = registry<DatasetEntry>([
     ['loggedBandit', 'Logged bandit'],
     ['offlineMdp', 'Offline MDP episodes'],
   ]),
-  ...g('audio', [['spokenDigits', 'Spoken digits (synthetic)']]),
+  ...g('audio', [
+    ['spokenDigits', 'Spoken digits (synthetic)'],
+    ['cocktailParty', 'Voices, a melody and percussion heard at microphones'],
+  ]),
   // Vendored real datasets, with the provenance their metadata records.
   vendoredEntry('iris', iris, {
     title: 'Iris',
