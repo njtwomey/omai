@@ -8,7 +8,8 @@
  */
 
 import { OmaiError } from '../../base/index.ts'
-import { type Key, key as makeKey } from '../../random/index.ts'
+import { resolveKey } from '../../context/index.ts'
+import type { Key } from '../../random/index.ts'
 import { wassersteinDistance } from '../../stats/tests/index.ts'
 import { add, arange, div, exp, reshape, take, tensor, toFlat, zeros } from '../../tensor/index.ts'
 import type { Posterior } from '../posterior.ts'
@@ -59,7 +60,7 @@ export interface FromPosteriorOptions {
 export function fromPosterior(name: string, posterior: Posterior, options: FromPosteriorOptions = {}): Approximation {
   const stored = posterior.draws
   const n = options.numDraws ?? 4000
-  const draws = stored ?? posterior.sample(options.key ?? makeKey(0), n)
+  const draws = stored ?? posterior.sample(resolveKey(options, 'agreement'), n)
   const rows = new Map(posterior.summary().map((r) => [r.name, r]))
   const out: Record<string, number[]> = {}
   const ess: Record<string, number> = {}

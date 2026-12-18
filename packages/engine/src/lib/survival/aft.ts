@@ -10,6 +10,7 @@
 
 import { hessian } from '../autodiff/index.ts'
 import { LOG_SQRT_2PI, OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { logNdtr } from '../numerics/special/index.ts'
 import { declaredSolver, type SmoothProblem, smoothSolvers } from '../optim/index.ts'
 import { type Key, key as makeKey } from '../random/index.ts'
@@ -352,7 +353,7 @@ export function aft(
 ): AftFit {
   const h = { ...aftDefaults, ...hyper }
   const problem = aftProblem(data, { distribution: h.distribution, fitIntercept: h.fitIntercept })
-  const key = run.key ?? makeKey(0)
+  const key = resolveKey(run, 'aft')
   const result = runAlgorithm(declaredSolver(problem, h.solver, key), { ...run, key, maxSteps: h.maxIter })
   const theta = smoothSolvers.params(h.solver, result.state).x
   const m = problem.dimension

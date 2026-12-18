@@ -8,6 +8,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import {
   type Chain,
   type FitOptions,
@@ -22,7 +23,7 @@ import {
   type WrittenChoices,
 } from '../learn/index.ts'
 import { matrixView } from '../learn/validation.ts'
-import { type Key, key as makeKey } from '../random/index.ts'
+import type { Key } from '../random/index.ts'
 import { ranksOf } from '../stats/index.ts'
 import {
   add,
@@ -657,7 +658,7 @@ export interface PolicyEstimator<FC = NoChannels, C = NoChannels>
 
 const DEFAULTS: PolicyHyper = { depth: 2, minLeaf: 1, splits: 0, folds: 5, clip: 0.01 }
 
-const keyOf = (options: FitOptions): Key => options.key ?? makeKey(0)
+const keyOf = (options: FitOptions): Key => resolveKey(options, 'policyTree')
 
 /** The study read, and its scores: what the search learns from. */
 function studyOf(given: LearnData, h: PolicyHyper, options: FitOptions): { study: PolicyData; scored: EffectScores } {

@@ -5,8 +5,9 @@
  */
 
 import { type MetricResult, OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { eigvalsh, funmSymmetric } from '../numerics/linalg/index.ts'
-import { type Key, key as makeKey, permutation, split } from '../random/index.ts'
+import { type Key, permutation, split } from '../random/index.ts'
 import { quantile } from '../stats/index.ts'
 import {
   argmax,
@@ -206,7 +207,7 @@ export const kernelInceptionDistance: MetricFunction<[TensorLike, TensorLike, Ki
     if (subsets === 1 && (options.subsetSize ?? 1000) >= Math.max(x.n, y.n))
       values.push(polyMmd(x, y, all(x.n), all(y.n), degree, gamma, coef))
     else {
-      for (const k of split(options.key ?? makeKey(0), subsets)) {
+      for (const k of split(resolveKey(options, 'kernelInceptionDistance'), subsets)) {
         const [kx, ky] = split(k, 2)
         const ix = toFlat(permutation(kx ?? k, x.n)).slice(0, size)
         const iy = toFlat(permutation(ky ?? k, y.n)).slice(0, size)

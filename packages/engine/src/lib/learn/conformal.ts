@@ -613,7 +613,7 @@ export function splitConformalClassifier(
   const u =
     options.uniforms !== undefined
       ? Float64Array.from(options.uniforms)
-      : Float64Array.from(toFlat(uniform(options.key ?? foldIn(resolveKey({}, 'splitConformalClassifier'), 0), [p.n])))
+      : Float64Array.from(toFlat(uniform(resolveKey(options, 'splitConformalClassifier'), [p.n])))
   // The score of class c for a row: LAC 1 - p_c; APS/RAPS the (penalised) mass of the labels ranked up to c.
   const scoreOf = (row: Float64Array, c: number, ui: number | undefined): number => {
     if (score === 'lac') return 1 - (row[c] ?? 0)

@@ -7,7 +7,8 @@
  */
 
 import { OmaiError } from '../../base/index.ts'
-import { foldIn, type Key, key as makeKey } from '../../random/index.ts'
+import { resolveKey } from '../../context/index.ts'
+import { foldIn, type Key } from '../../random/index.ts'
 import {
   add,
   asTensor,
@@ -141,7 +142,7 @@ export function mcPredictive(
   const draws = options.samples ?? 50
   if (!Number.isInteger(draws) || draws < 2)
     throw new OmaiError('value', `mcPredictive: samples must be an integer of at least 2, got ${draws}`)
-  const base = options.key ?? makeKey(0)
+  const base = resolveKey(options, 'mcPredictive')
   const input = asTensor(x) as Value
   const outputs: Value[] = []
   for (let s = 0; s < draws; s++) outputs.push(model.apply(params, input, { train: true, key: foldIn(base, s) }))

@@ -8,8 +8,9 @@
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { lassoCoordinateDescent } from '../optim/sparse.ts'
-import { type Key, key as makeKey, subsample } from '../random/index.ts'
+import { type Key, subsample } from '../random/index.ts'
 import { fromStorage, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
@@ -243,7 +244,7 @@ export function lassoStabilitySelection(
 ): StabilitySelectionResult {
   const alg = lassoStabilityAlgorithm(x, y, options)
   const subsamples = options.subsamples ?? 100
-  const r = runAlgorithm(alg, { maxSteps: subsamples, key: options.key ?? makeKey(0) })
+  const r = runAlgorithm(alg, { maxSteps: subsamples, key: resolveKey(options, 'lassoStabilitySelection') })
   const threshold = options.threshold ?? 0.8
   const p = r.state.counts.length
   const frequencies = r.state.counts.map((c) => c / subsamples)

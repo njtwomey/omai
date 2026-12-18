@@ -9,7 +9,8 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { foldIn, type Key, key as makeKey, normal, permutation } from '../random/index.ts'
+import { resolveKey } from '../context/index.ts'
+import { foldIn, type Key, normal, permutation } from '../random/index.ts'
 import { fromStorage, toFlat } from '../tensor/index.ts'
 import { betaInc, mean, normCdf, prepare, tPpf, variance, wls } from './_dense.ts'
 import type { CausalData } from './data.ts'
@@ -540,7 +541,7 @@ export function refute(
 ): Refutation {
   const test = options.test ?? 'placebo-treatment'
   const trials = options.trials ?? 20
-  const key = options.key ?? makeKey(0)
+  const key = resolveKey(options, 'refute')
   const p = prepare(data.x, data.treatment, data.outcome, 'refute')
   const asData = (x: Float64Array, d: number, t: ArrayLike<number>, y: ArrayLike<number>, n: number): CausalData => ({
     x: fromStorage(x, [n, d], 'float64'),

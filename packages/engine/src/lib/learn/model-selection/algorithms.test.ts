@@ -161,7 +161,8 @@ describe('permutationTestAlgorithm', () => {
     const options: PermutationTestOptions = { cv: 2, nPermutations: 6, scoring: 'neg_mean_absolute_error', key: key(3) }
     const alg = permutationTestAlgorithm(meanModel, ramp, options)
     const rec = recorder()
-    const run = runAlgorithm(alg, { maxSteps: 20, tracer: rec, policy })
+    // The run takes the key the function gives its run.
+    const run = runAlgorithm(alg, { key: key(3), maxSteps: 20, tracer: rec, policy })
     expect(run.steps).toBe(7)
     const r = permutationTestScore(meanModel, ramp, options)
     expect(run.state.real).toBeCloseTo(r.score, 12)
@@ -240,7 +241,7 @@ describe('bootstrap632Algorithm', () => {
     const options = { nBootstraps: 12, key: key(5) }
     const alg = bootstrap632Algorithm(meanModel, ramp, options)
     const rec = recorder()
-    const run = runAlgorithm(alg, { maxSteps: 30, tracer: rec, policy })
+    const run = runAlgorithm(alg, { key: key(5), maxSteps: 30, tracer: rec, policy })
     expect(run.steps).toBe(12)
     expect(metricsOf(rec, 'bootstrap/replicate')).toEqual(Array.from({ length: 12 }, (_, i) => i))
     const seen = metricsOf(rec, 'bootstrap/seen')

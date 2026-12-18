@@ -12,8 +12,9 @@
 
 import { valueAndGrad, vjp } from '../../autodiff/index.ts'
 import { OmaiError } from '../../base/index.ts'
+import { resolveKey } from '../../context/index.ts'
 import { applyUpdates, type GradientTransformation, globalNorm, sgd } from '../../optim/index.ts'
-import { type Key, key as makeKey } from '../../random/index.ts'
+import type { Key } from '../../random/index.ts'
 import {
   add,
   arange,
@@ -561,7 +562,7 @@ export function truncatedBptt<S>(
   const T = inputs.shape[0] ?? 0
   const maxSteps = (options.epochs ?? 1) * Math.ceil(T / options.truncate.k1)
   const rec = recorder()
-  const { state } = runAlgorithm(alg, { maxSteps, key: options.key ?? makeKey(0), tracer: rec })
+  const { state } = runAlgorithm(alg, { maxSteps, key: resolveKey(options, 'truncatedBptt'), tracer: rec })
   return {
     params: state.params,
     losses: metricSeries(rec.run(), 'bptt/loss').values,

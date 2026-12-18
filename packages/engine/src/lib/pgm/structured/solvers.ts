@@ -12,6 +12,7 @@
  */
 
 import { type Json, OmaiError } from '../../base/index.ts'
+import { resolveKey } from '../../context/index.ts'
 import { ddot, dnrm2 } from '../../numerics/linalg/index.ts'
 import {
   familySolvers,
@@ -485,7 +486,7 @@ export function structuredTrainAlgorithm<X, Y>(
     table: structuredSolvers,
     solver,
     tol: options.tol ?? 1e-6,
-    key: options.key ?? makeKey(0),
+    key: resolveKey(options, 'structuredTrainAlgorithm'),
     view: (r) => ({ ...structuredTrainView(problem as AnyStructuredProblem, r), evaluations: 0, stalled: false }),
     observe: (s) => ({
       metrics: {

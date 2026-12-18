@@ -8,8 +8,9 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { CONJUGATES, type ConjugatePair, type Distribution } from '../dists/index.ts'
-import { foldIn, type Key, key as makeKey } from '../random/index.ts'
+import { foldIn, type Key } from '../random/index.ts'
 import {
   broadcastShapes,
   broadcastTo,
@@ -197,7 +198,7 @@ function structureOf<D>(
  * ```
  */
 export function collapse<D = void>(model: Model<D>, data: D, options: CollapseOptions = {}): Collapsed<D> {
-  const k = options.key ?? makeKey(0)
+  const k = resolveKey(options, 'collapse')
   const a = analyse(model, data, { key: k })
   const requested = options.sites ?? a.latent
   const structures: ConjugateStructure[] = []

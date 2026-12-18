@@ -25,6 +25,7 @@ const lake = () =>
 
 const base = {
   hidden: [32],
+  key: key(0),
   learningRate: 5e-3,
   gamma: 0.9,
   batchSize: 32,

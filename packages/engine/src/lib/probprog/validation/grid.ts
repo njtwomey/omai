@@ -9,8 +9,9 @@
  */
 
 import { OmaiError } from '../../base/index.ts'
+import { resolveKey } from '../../context/index.ts'
 import { bijectors, type Support } from '../../dists/index.ts'
-import { type Key, key as makeKey } from '../../random/index.ts'
+import type { Key } from '../../random/index.ts'
 import {
   add,
   arange,
@@ -203,7 +204,7 @@ export function gridPosterior<D = void>(model: Model<D>, data: D, options: GridO
     if (options.box.length !== d) throw new OmaiError('shape', `gridPosterior: the box needs ${d} intervals`)
     box = options.box.map(([lo, hi]) => [lo, hi])
   } else {
-    const start = findInitialParams(um, model, data, { key: options.key ?? makeKey(0) })
+    const start = findInitialParams(um, model, data, { key: resolveKey(options, 'gridPosterior') })
     if (!start.valid) throw new OmaiError('value', 'gridPosterior: no valid starting point')
     const fit = laplaceFit(um, start.unconstrained)
     const width = options.width ?? 7

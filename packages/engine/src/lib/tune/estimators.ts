@@ -5,6 +5,7 @@
  */
 
 import { meanOf, OmaiError, varianceOf } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import {
   type Estimator,
   type Fitted,
@@ -20,7 +21,7 @@ import {
 import { withCandidate } from '../learn/model-selection/_candidate.ts'
 import { checkCv, type Fold, type Splitter, splitIndices, splitInputOf } from '../learn/model-selection/index.ts'
 import type { Metric } from '../metrics/index.ts'
-import { foldIn, type Key, key as makeKey } from '../random/index.ts'
+import { foldIn, type Key } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
 import { type ObjectiveOptions, objectiveBase, type StudyObjective, type TrialContext } from './objectives.ts'
 import type { StudyDirection } from './study.ts'
@@ -159,7 +160,11 @@ export function estimatorObjective(
     evaluate: (params, trial) => {
       const est = estimatorFor(estimator, params)
       const splitter = checkCv(options.splitter ?? options.cv, est)
-      const folds: Fold[] = splitIndices(splitter, splitInputOf(data, options.groups), options.splitKey ?? makeKey(0))
+      const folds: Fold[] = splitIndices(
+        splitter,
+        splitInputOf(data, options.groups),
+        resolveKey({ key: options.splitKey }, 'estimatorObjective'),
+      )
       const scores: number[] = []
       for (const [i, fold] of folds.entries()) {
         scores.push(

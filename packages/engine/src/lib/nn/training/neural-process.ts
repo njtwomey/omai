@@ -8,9 +8,10 @@
 
 import { valueAndGrad } from '../../autodiff/index.ts'
 import { OmaiError } from '../../base/index.ts'
+import { resolveKey } from '../../context/index.ts'
 import { gaussianNll } from '../../losses/index.ts'
 import { adam, applyUpdates, type GradientTransformation, globalNorm } from '../../optim/index.ts'
-import { foldIn, type Key, key as makeKey, normal, uniform } from '../../random/index.ts'
+import { foldIn, type Key, normal, uniform } from '../../random/index.ts'
 import {
   add,
   asTensor,
@@ -97,7 +98,7 @@ export function neuralProcessLoss(
   if (model.latentDim > 0) {
     const posterior = model.latentDistribution(params, { x, y })
     const prior = model.latentDistribution(params, context)
-    const draw = normal(options.key ?? makeKey(0), posterior.mean.shape)
+    const draw = normal(resolveKey(options, 'neuralProcessLoss'), posterior.mean.shape)
     prediction = model.apply(params, context, x, { z: add(posterior.mean, mul(posterior.std, draw)) })
     kl = mean(latentKl(posterior, prior))
   } else {
@@ -301,7 +302,7 @@ export interface NeuralProcessResult {
 export function trainNeuralProcess(options: NeuralProcessTrainOptions): NeuralProcessResult {
   const { state } = runAlgorithm(neuralProcessAlgorithm(options), {
     maxSteps: options.iterations,
-    key: options.key ?? makeKey(0),
+    key: resolveKey(options, 'trainNeuralProcess'),
   })
   return { params: state.params, history: state.history }
 }

@@ -7,6 +7,7 @@
 
 import { contaminationThreshold, type OutlierVerbs, outlierExposition, outlierVerbs } from '../anomaly/index.ts'
 import { OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { chi2 } from '../dists/index.ts'
 import {
   type Chain,
@@ -20,7 +21,7 @@ import {
   observable,
 } from '../learn/index.ts'
 import { linalg } from '../numerics/index.ts'
-import { foldIn, type Key, keys, key as makeKey, permutation } from '../random/index.ts'
+import { foldIn, type Key, keys, permutation } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import { fromStorage, item, type Tensor, type TensorLike, toArray } from '../tensor/index.ts'
 import {
@@ -322,7 +323,7 @@ export function fastMcdAlgorithm(
       },
     }),
     init: (key: Key) => {
-      const k0 = key ?? makeKey(0)
+      const k0 = resolveKey({ key }, 'fastMcdAlgorithm')
       const starts = keys(foldIn(k0, 0), nTrials).map((k) => Array.from(permutation(k, m.n).data).slice(0, hSize))
       const twoStep = starts.map((start, idx) => ({
         idx,

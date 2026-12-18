@@ -10,6 +10,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import {
   type Chain,
   type DirectValue,
@@ -24,7 +25,7 @@ import {
   type Verbs,
   type WrittenChoices,
 } from '../learn/index.ts'
-import { bootstrapIndices, foldIn, type Key, key as makeKey, permutation, randint } from '../random/index.ts'
+import { bootstrapIndices, foldIn, type Key, permutation, randint } from '../random/index.ts'
 import { asTensor, bincount, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
@@ -523,7 +524,7 @@ function fitted(prep: Prepared, state: SurvivalForestState): FittedSurvivalFores
     oobMortality: () => fromStorage(oobMortalityOf(), [n], 'float64'),
     oobConcordance: () => concordanceOf(oobMortalityOf()),
     permutationImportance: (options = {}) => {
-      const key = options.key ?? makeKey(0)
+      const key = resolveKey(options, 'randomSurvivalForest')
       const repeats = options.repeats ?? 1
       const reference = oobMortalityOf()
       const drop = new Float64Array(p)
@@ -771,7 +772,7 @@ export function randomSurvivalForest(hyper: Partial<SurvivalForestHyper> = {}): 
 }
 
 // The key a forest is grown under when a fit is given none.
-const forestKey = (options: FitOptions): Key => options.key ?? makeKey(0)
+const forestKey = (options: FitOptions): Key => resolveKey(options, 'randomSurvivalForest')
 
 const leavesOf = (tree: SurvivalTree): number => tree.feature.filter((f) => f < 0).length
 

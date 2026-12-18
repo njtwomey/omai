@@ -6,7 +6,8 @@
  */
 
 import { OmaiError } from '../../base/index.ts'
-import { foldIn, key as makeKey, permutation } from '../../random/index.ts'
+import { resolveKey } from '../../context/index.ts'
+import { foldIn, permutation } from '../../random/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -233,7 +234,7 @@ export function trafficDiagram(options: {
   const length = options.length ?? 200
   const settle = options.settle ?? 300
   const measure = options.measure ?? 100
-  const root = makeKey(options.seed ?? 0)
+  const root = resolveKey(options, 'trafficDiagram')
   const flow = new Float64Array(options.densities.length)
   const meanSpeed = new Float64Array(options.densities.length)
   const maxSpeed = options.maxSpeed ?? 5

@@ -9,6 +9,7 @@
  */
 
 import { maxOf, OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { type Kernel, scaleKernel, sumKernel } from '../kernels/index.ts'
 import { eigvalsh, solve } from '../numerics/linalg/index.ts'
 import {
@@ -22,7 +23,7 @@ import {
   smoothSolvers,
   solverContract,
 } from '../optim/index.ts'
-import { type Key, key as makeKey } from '../random/index.ts'
+import type { Key } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
 import {
   add,
@@ -409,7 +410,7 @@ export function mklAlgorithm(
   const algorithm = loggedSolver<'mkl/weights'>(
     mklProblem(grams, y, options.lambda ?? 1),
     solver,
-    options.key ?? makeKey(0),
+    resolveKey(options, 'mklAlgorithm'),
     (x, ctx) => ctx.log('mkl/weights', softmaxOf(x)),
   )
   // Declared for a run outside a session; only the stochastic mode writes a learning rate.

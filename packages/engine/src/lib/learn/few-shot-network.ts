@@ -10,6 +10,7 @@
 
 import { valueAndGrad } from '../autodiff/index.ts'
 import { type Json, OmaiError, range } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import {
   classBalancedBatch,
   crossEntropy,
@@ -19,7 +20,7 @@ import {
 } from '../losses/index.ts'
 import { mlp, type Params, ReLU, Tanh } from '../nn/index.ts'
 import { applyUpdates, type GradientTransformation, optimisers } from '../optim/index.ts'
-import { foldIn, type Key, key as makeKey } from '../random/index.ts'
+import { foldIn, type Key } from '../random/index.ts'
 import {
   choice,
   completeOption,
@@ -513,7 +514,7 @@ export function fewShotNetwork(hyper: Partial<FewShotNetworkHyper> = {}): FewSho
           const shots = options.shots ?? h.shots
           const queries = options.queries ?? h.queries
           const episodes = options.episodes ?? 200
-          const root = options.key ?? makeKey(0)
+          const root = resolveKey(options, 'fewShotNetwork')
           // The codes of all rows once; an episode then only picks rows of them.
           const codes = transform(given.x)
           checkRows(given.labels, given.count, shots, queries)

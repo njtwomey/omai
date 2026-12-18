@@ -7,6 +7,7 @@
  */
 
 import { argmaxOf, type Json, OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { crossEntropy, mse } from '../losses/index.ts'
 import { mlp } from '../nn/index.ts'
 import { adamw, type ParamTree } from '../optim/index.ts'
@@ -54,6 +55,7 @@ import {
 } from '../tensor/index.ts'
 import {
   type Algorithm,
+  buildKeyOf,
   type ChannelTable,
   type CountSteps,
   channels,
@@ -827,7 +829,7 @@ function resolve<S, O>(env: AecEnv<S, O, number>, options: AlphaZeroOptions<S>):
   const space = env.observationSpaces[first]
   const d = space?.kind === 'box' ? space.shape.reduce((a, b) => a * b, 1) : encode(env.reset(makeKey(0)), first).length
   return {
-    net: policyValueNetwork(d, nA, options.hidden ?? [64, 64], options.key ?? makeKey(0)),
+    net: policyValueNetwork(d, nA, options.hidden ?? [64, 64], resolveKey(options, 'alphaZero')),
     encode,
     simulations: options.simulations ?? 50,
     c: options.c ?? 1.5,
@@ -1116,10 +1118,12 @@ export function alphaZero<S, O>(
   env: AecEnv<S, O, number>,
   options: AlphaZeroOptions<S> & { readonly iterations?: number } & Partial<Omit<RunOptions, 'maxSteps'>> = {},
 ): AlphaZeroResult {
-  const { iterations, seed, key, tracer, policy, runId, parent, start, ...algorithmOptions } = options
+  const { iterations, seed, key, tracer, policy, runId, parent, start, ...rest } = options
+  // One key fixes the fit: the run's root, and the network's first weights from its build key.
+  const root = resolveKey({ key, seed }, 'alphaZero')
+  const algorithmOptions = { ...rest, key: buildKeyOf(root) }
   const run: Partial<RunOptions> = {
-    ...(seed === undefined ? {} : { seed }),
-    ...(key === undefined ? {} : { key }),
+    key: root,
     ...(tracer === undefined ? {} : { tracer }),
     ...(policy === undefined ? {} : { policy }),
     ...(runId === undefined ? {} : { runId }),

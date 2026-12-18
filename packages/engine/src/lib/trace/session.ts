@@ -8,14 +8,14 @@
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
-import { foldIn, type Key, key as makeKey } from '../random/index.ts'
+import { type Key, key as makeKey } from '../random/index.ts'
 import { contains, type DictSpace, defaults, type SpaceValue } from '../space/index.ts'
 import { asTensor, type TensorLike } from '../tensor/index.ts'
 import { captureState, detachedState, encodeChecked, expectCheckpointable } from './_capture.ts'
 import { closeRun, failRun } from './_end.ts'
-import { keyTags, rootKey, rootLabel, seedOf } from './_keys.ts'
+import { rootKey, rootLabel, seedOf } from './_keys.ts'
 import { type Algorithm, initialSlice, runAlgorithm, runFor, type Slice, type SliceBudget } from './algorithm.ts'
-import { withBuildKey } from './build-keys.ts'
+import { buildKeyOf, withBuildKey } from './build-keys.ts'
 import { channelSources, standardChannels } from './channels.ts'
 import { seek } from './checkpoint.ts'
 import {
@@ -398,7 +398,7 @@ export function session<S, C extends Config, K extends string = string>(
   options: SessionOptions<S, C, K> = {},
 ): Session<S, C, K> {
   const root: Key = rootKey(options)
-  return openSession(method, options, root, foldIn(root, keyTags.make))
+  return openSession(method, options, root, buildKeyOf(root))
 }
 
 /**

@@ -9,11 +9,12 @@
 
 import { grad, jvp, valueAndGrad } from '../autodiff/index.ts'
 import { type Json, meanOf, OmaiError, range } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { GRU, LSTM, type Params } from '../nn/index.ts'
 import { daxpy, dnrm2 } from '../numerics/linalg/index.ts'
 import { cg } from '../numerics/sparse/index.ts'
 import { adam, type ParamTree, rmsprop } from '../optim/index.ts'
-import { foldIn, type Key, key as makeKey } from '../random/index.ts'
+import { foldIn, type Key } from '../random/index.ts'
 import {
   type Decision,
   discountedReturns,
@@ -1175,7 +1176,7 @@ export function recurrentPpo<A extends PolicyAction = number>(
     options,
     'recurrentPpo',
   )
-  const key = options.key ?? makeKey(0)
+  const key = resolveKey(options, 'recurrentPpo')
   const policyLayer = recurrentLayer(mode, d, width, foldIn(key, 10))
   const valueLayer = recurrentLayer(mode, d, width, foldIn(key, 11))
   const params: ActorCriticParams = {

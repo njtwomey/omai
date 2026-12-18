@@ -11,6 +11,7 @@
  */
 
 import { maxOf, OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { dgemm, dgemv, dpotrf, dpotrs, dsyev } from '../numerics/linalg/index.ts'
 import { fitGlm, fminbound, glmSolvers, nelderMead } from '../optim/index.ts'
 import { type Key, key as makeKey } from '../random/index.ts'
@@ -144,7 +145,7 @@ export function innerFit(
         ...(options.warm === undefined ? {} : { start: Float64Array.from(options.warm.beta) }),
       },
       options.solver as SpaceValue,
-      { key: options.key ?? makeKey(0) },
+      { key: resolveKey(options, 'gamOuter') },
     )
     const fitted = Float64Array.from(toFlat(fit.x))
     const eta = dgemv(design.X, n, p, fitted)

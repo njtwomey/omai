@@ -9,15 +9,7 @@
 import { argTopKOf, OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
 import { ddot, dnrm2 } from '../numerics/linalg/index.ts'
-import {
-  bootstrapIndices,
-  categorical,
-  foldIn,
-  type Key,
-  key as makeKey,
-  permutation,
-  uniform,
-} from '../random/index.ts'
+import { bootstrapIndices, categorical, foldIn, type Key, permutation, uniform } from '../random/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
@@ -622,7 +614,7 @@ export function batchBald(
     for (let i = 0; i < poolSize; i++) individualEnt[i] = (individualEnt[i] ?? 0) + (ent[i] ?? 0) / M
   }
   const maxExact = options.numSamples ?? 512
-  const k0 = options.key ?? makeKey(0)
+  const k0 = resolveKey(options, 'batchBald')
   // Maintain joint probabilities P_m(y_{1..t}) for each member m across configurations.
   let jointPerMember: Float64Array[] = Array.from({ length: M }, () => Float64Array.of(1))
   let configWeights = Float64Array.of(1)
@@ -875,7 +867,7 @@ export function badgeSelection(proba: TensorLike, x: TensorLike, n: number, opti
     normsSq[i] = ddot(gi, gi)
   }
 
-  const draws = toFlat(uniform(options.key ?? makeKey(0), [count]))
+  const draws = toFlat(uniform(resolveKey(options, 'badgeSelection'), [count]))
   let first = 0
   for (let i = 1; i < p.n; i++) if ((normsSq[i] ?? 0) > (normsSq[first] ?? 0)) first = i
   const chosen = [first]

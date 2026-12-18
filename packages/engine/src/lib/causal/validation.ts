@@ -8,7 +8,8 @@
  */
 
 import { type Estimate, estimate, OmaiError } from '../base/index.ts'
-import { bootstrapIndices, foldIn, type Key, key as makeKey } from '../random/index.ts'
+import { resolveKey } from '../context/index.ts'
+import { bootstrapIndices, foldIn, type Key } from '../random/index.ts'
 import { ranksOf } from '../stats/index.ts'
 import {
   all,
@@ -355,7 +356,7 @@ export function targetingCurve(
   const n = y.shape[0] ?? 0
   const tau = perUnit(predictions, n, 'targetingCurve', 'estimates')
   const own = targeting(tau, y)
-  const key = options.key ?? makeKey(0)
+  const key = resolveKey(options, 'targetingCurve')
   const replicates = options.replicates ?? 200
   const autocs: number[] = []
   const qinis: number[] = []

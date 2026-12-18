@@ -7,13 +7,13 @@
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { cmaesAlgorithm, crowdingDistance, nelderMeadAlgorithm, nonDominatedSort } from '../optim/index.ts'
 import {
   foldIn,
   halton,
   type Key,
   latinHypercube,
-  key as makeKey,
   permutation,
   scrambledSobol,
   sobol,
@@ -200,7 +200,7 @@ export function haltonSampler(options: { readonly skip?: number } = {}): StudySa
 export function latinHypercubeSampler(options: { readonly n?: number; readonly key?: Key } = {}): StudySampler {
   const n = options.n ?? 10
   if (!(Number.isInteger(n) && n >= 1)) throw new OmaiError('value', 'latinHypercubeSampler: n must be positive')
-  const base = options.key ?? makeKey(0)
+  const base = resolveKey(options, 'latinHypercubeSampler')
   return {
     name: 'latinHypercube',
     config: { n },
@@ -237,7 +237,7 @@ function optimiserSampler(
   make: (f: (x: unknown) => Value, x0: number[], restart: number) => Algorithm<unknown>,
   options: { readonly x0?: SpaceValue; readonly key?: Key },
 ): StudySampler {
-  const base = options.key ?? makeKey(0)
+  const base = resolveKey(options, 'optimiserSampler')
   return {
     name,
     config,

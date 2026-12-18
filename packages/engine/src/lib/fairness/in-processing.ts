@@ -6,10 +6,11 @@
  */
 
 import { maxOf, minOf, OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { type Estimator, type Fitted, type Hyper, requireVerb } from '../learn/index.ts'
 import { ddot } from '../numerics/linalg/index.ts'
 import { linprog } from '../optim/index.ts'
-import { foldIn, type Key, key as makeKey } from '../random/index.ts'
+import { foldIn, type Key } from '../random/index.ts'
 import { asTensor, fromStorage, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
@@ -384,7 +385,7 @@ function exponentiatedGradientRun<F extends Fitted>(
   const maxIter = options.iterations ?? 50
   const B = 1 / epsilon
   const bound = options.differenceBound ?? 0.01
-  const key = options.key ?? makeKey(0)
+  const key = resolveKey(options, 'exponentiatedGradientRun')
   const m = moments(constraint, groups, labels)
   const n = labels.length
   const objectiveWeights = labels.map((y) => 2 * (y === 1 ? 1 : 0) - 1)

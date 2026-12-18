@@ -53,7 +53,7 @@ describe('policy-gradient agents on CartPole', () => {
   })
 
   it('A2C improves the returns markedly', () => {
-    const agent = a2c<number>(cartPole.create(), { hidden: [32], nSteps: 8, learningRate: 3e-3 })
+    const agent = a2c<number>(cartPole.create(), { hidden: [32], nSteps: 8, learningRate: 3e-3, key: key(0) })
     const { result, greedy } = trainCartPole(agent, 3000, 2)
     expect(last(result.returns)).toBeGreaterThan(3 * first(result.returns))
     expect(greedy).toBeGreaterThan(100)
@@ -68,7 +68,7 @@ describe('policy-gradient agents on CartPole', () => {
   })
 
   it('PPO (clipped) improves the returns markedly and traces its statistics', () => {
-    const agent = ppo<number>(cartPole.create(), { hidden: [32], learningRate: 3e-3, nEpochs: 4 })
+    const agent = ppo<number>(cartPole.create(), { hidden: [32], learningRate: 3e-3, nEpochs: 4, key: key(0) })
     const rec = recorder()
     const env = make(cartPole)
     const result = trainAgent(env, agent, {

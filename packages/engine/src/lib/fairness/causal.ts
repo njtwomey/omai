@@ -7,8 +7,9 @@
  */
 
 import { maxOf, OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { doIntervention, type Model, seed, traceOf } from '../probprog/index.ts'
-import { foldIn, type Key, key as makeKey } from '../random/index.ts'
+import { foldIn, type Key } from '../random/index.ts'
 import { toFlat, type Value } from '../tensor/index.ts'
 
 /** The value of each sample and deterministic site of a run, as numbers (the first element of each). */
@@ -88,7 +89,7 @@ export function counterfactualFairness(model: Model, options: CounterfactualFair
   const [a0, a1] = options.values ?? [0, 1]
   const n = options.n ?? 2000
   const t = options.threshold ?? 0.5
-  const k = options.key ?? makeKey(0)
+  const k = resolveKey(options, 'counterfactualFairness')
   const attribute: number[] = []
   const factual: number[] = []
   const counterfactual: number[] = []
@@ -169,7 +170,7 @@ export interface PathSpecificEffects {
 export function pathSpecificEffects(model: Model, options: PathSpecificOptions): PathSpecificEffects {
   const [a0, a1] = options.values ?? [0, 1]
   const n = options.n ?? 2000
-  const k = options.key ?? makeKey(0)
+  const k = resolveKey(options, 'pathSpecificEffects')
   let y0 = 0
   let y1 = 0
   let y1m0 = 0

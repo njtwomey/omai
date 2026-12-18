@@ -80,7 +80,7 @@ describe('amortised guide', () => {
       })
     }
     const gapFor = (hidden: readonly number[]): number => {
-      const guide = amortisedGuide(model, { sites: ['z'], input: () => tensor(xs), hidden })
+      const guide = amortisedGuide(model, { sites: ['z'], input: () => tensor(xs), hidden, encoderKey: key(0) })
       const r = svi(model, undefined, {
         key: key(1),
         guide,

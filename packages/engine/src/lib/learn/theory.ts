@@ -12,12 +12,13 @@
  */
 
 import { type Json, maxOf, minOf, OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { binomialExact } from '../foundations/combinatorics.ts'
 import { svd } from '../numerics/linalg/index.ts'
 import { brentq } from '../numerics/roots/index.ts'
 import { ndtr } from '../numerics/special/index.ts'
 import { linprog } from '../optim/linear-programming.ts'
-import { foldIn, type Key, key as makeKey, normal, randint } from '../random/index.ts'
+import { foldIn, type Key, normal, randint } from '../random/index.ts'
 import { asTensor, item, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
@@ -394,7 +395,7 @@ function randomPoints(cls: ConceptClass, k: number, key: Key): number[][] {
  * ```
  */
 export function growthFunction(cls: ConceptClass, k: number, options: ShatteringOptions = {}): number {
-  const key = options.key ?? makeKey(0)
+  const key = resolveKey(options, 'growthFunction')
   let best = shatterCount(structuredPoints(cls, k), cls)
   for (let t = 0; t < (options.trials ?? 30) && best < 2 ** k; t++)
     best = Math.max(best, shatterCount(randomPoints(cls, k, foldIn(key, t)), cls))
@@ -428,7 +429,7 @@ export interface VcSearch {
  * ```
  */
 export function vcDimensionByShattering(cls: ConceptClass, maxK = 6, options: ShatteringOptions = {}): VcSearch {
-  const key = options.key ?? makeKey(0)
+  const key = resolveKey(options, 'vcDimensionByShattering')
   const trials = options.trials ?? 60
   const attempt = (k: number): readonly (readonly number[])[] | undefined => {
     const s = structuredPoints(cls, k)
@@ -612,7 +613,7 @@ export function empiricalRademacher(
   const draws = options.draws ?? 200
   const result = runAlgorithm(rademacherAlgorithm(predictions, options), {
     maxSteps: draws,
-    key: options.key ?? makeKey(0),
+    key: resolveKey(options, 'empiricalRademacher'),
   })
   const v = result.state.values
   const mean = result.state.total / v.length
@@ -1415,7 +1416,10 @@ export function biasVarianceAlgorithm(
  */
 export function monteCarloBiasVariance(study: BiasVarianceStudy): BiasVariance {
   const repeats = study.repeats ?? 100
-  const result = runAlgorithm(biasVarianceAlgorithm(study), { maxSteps: repeats, key: study.key ?? makeKey(0) })
+  const result = runAlgorithm(biasVarianceAlgorithm(study), {
+    maxSteps: repeats,
+    key: resolveKey(study, 'monteCarloBiasVariance'),
+  })
   return biasVariance(result.state.predictions as number[][], study.truth, study.noiseVariance ?? 0)
 }
 
@@ -1528,7 +1532,7 @@ export function effectiveDegreesOfFreedom(
   const draws = options.draws ?? 500
   const r = runAlgorithm(degreesOfFreedomAlgorithm(fit, mu, sigma, options), {
     maxSteps: draws,
-    key: options.key ?? makeKey(0),
+    key: resolveKey(options, 'effectiveDegreesOfFreedom'),
   })
   const v = r.state.values
   const mean = r.state.total / v.length

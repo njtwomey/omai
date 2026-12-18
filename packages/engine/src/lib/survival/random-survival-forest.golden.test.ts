@@ -69,7 +69,7 @@ describe('the random survival forest against exhaustive log-rank trees written o
         const end = tree.leafHazard.map((h, i) => (internal[i] === 1 ? MARKER : (h[h.length - 1] ?? 0)))
         expectMatches(tensor(end), at('leafHazard'), rtol, atol, label('leafHazard', b))
       }
-      const forest = randomSurvivalForest(hyper).fit(data)
+      const forest = randomSurvivalForest(hyper).fit(data, { key: key(0) })
       expect(forest.inBag.map((row) => Array.from(row))).toEqual(toArray(counts))
       const grid = Array.from(toFlat(decode(out['grid']) as Tensor))
       expectMatches(forest.cumulativeHazard(xq), out['hazard'], rtol, atol, `${c.name} cumulative hazard`)

@@ -9,6 +9,7 @@
  */
 
 import { OmaiError, range } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { gaussianKl, vectorQuantise } from '../losses/index.ts'
 import { type ApplyContext, Module, type Params, type Sequential, type TrainState } from '../nn/index.ts'
 import { optimisers } from '../optim/index.ts'
@@ -254,7 +255,7 @@ export function variationalAutoencoder(hyper: Partial<VaeHyper> = {}): VaeEstima
           inverseTransform: decode,
           anomalyScore: (x: TensorLike) => rowErrors(x, predict(x)),
           sample: (n: number, options: { readonly key?: Key } = {}) =>
-            decode(normal(options.key ?? makeKey(0), [n, h.latent])),
+            decode(normal(resolveKey(options, 'variationalAutoencoder'), [n, h.latent])),
           score: (rows: LearnData) => -errorOf(rows.x, predict(rows.x)),
           featureNamesOut: () => range(h.latent).map((i) => `latent${i}`),
         }

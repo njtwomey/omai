@@ -8,6 +8,7 @@
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { crossEntropy, mse } from '../losses/index.ts'
 import { mlp } from '../nn/index.ts'
 import type { LearningRateSchedule, ParamTree } from '../optim/index.ts'
@@ -361,7 +362,7 @@ export function rndModule<O, A>(env: Spaces, options: RndOptions = {}): BonusMod
   const d = obs.size
   const hidden = options.hidden ?? [64]
   const k = options.features ?? 32
-  const key = options.key ?? makeKey(0)
+  const key = resolveKey(options, 'rndModule')
   const targetNet = mlp([d, ...hidden, k], { key: foldIn(key, 0) })
   const predictorNet = mlp([d, ...hidden, ...hidden.slice(-1), k], { key: foldIn(key, 1) })
   const rnd: RandomNetworkDistillation<ParamTree> = {
@@ -473,7 +474,7 @@ export function icmModule<O, A>(env: Spaces, options: IcmOptions = {}): BonusMod
     throw new OmaiError('value', 'icmModule: needs discrete or box actions')
   const hidden = options.hidden ?? [64]
   const k = options.features ?? 32
-  const key = options.key ?? makeKey(0)
+  const key = resolveKey(options, 'icmModule')
   const encoder = mlp([obs.size, ...hidden, k], { key: foldIn(key, 0) })
   const forwardNet = mlp([k + act.size, ...hidden, k], { key: foldIn(key, 1) })
   const inverseNet = mlp([2 * k, ...hidden, act.size], { key: foldIn(key, 2) })

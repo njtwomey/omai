@@ -8,8 +8,9 @@
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { dnrm2 } from '../numerics/linalg/index.ts'
-import { type Key, key as makeKey } from '../random/index.ts'
+import type { Key } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
 import {
   type Algorithm,
@@ -205,7 +206,7 @@ export function slotAlgorithm<S extends SlotState, Problem = SmoothProblem, V = 
 ): Algorithm<S, SlotPath<V>> {
   const own = ownSchema(spec.name, spec)
   const table = (spec.table ?? smoothSolvers) as unknown as ModeTable<Problem, VectorParams>
-  const inner = table.make(spec.problem, spec.solver, spec.key ?? makeKey(0))
+  const inner = table.make(spec.problem, spec.solver, resolveKey(spec, 'slotAlgorithm'))
   const reached = (s: SlotState): SolverReached => s.solver as SolverReached
   // The stochastic mode steps at a learning rate, which no other solver has: only its runs declare and report one.
   const rate = table.modeOf(spec.solver).name === 'gradient'

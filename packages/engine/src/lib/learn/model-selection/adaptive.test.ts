@@ -77,7 +77,7 @@ describe('thresholdout', () => {
         : answers.length === 1
           ? (x) => (x[0] ?? 0) * (answers[0] ?? 0)
           : undefined
-    const r = thresholdout(d, d, analyst, { threshold: 0.5 })
+    const r = thresholdout(d, d, analyst, { threshold: 0.5, key: key(0) })
     expect(r.answers).toEqual([2, 4])
   })
 })

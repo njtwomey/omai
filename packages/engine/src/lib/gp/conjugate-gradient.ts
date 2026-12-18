@@ -9,10 +9,11 @@
 
 import { grad } from '../autodiff/index.ts'
 import { OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { asRows, type Kernel, theta as thetaOf, withTheta } from '../kernels/index.ts'
 import { cholesky, choleskyLogdet, choSolve, pivotedCholesky } from '../numerics/linalg/index.ts'
 import { batchedCg, slqLogdet } from '../numerics/sparse/index.ts'
-import { type Key, key as makeKey, normal, split } from '../random/index.ts'
+import { type Key, normal, split } from '../random/index.ts'
 import {
   add,
   asTensor,
@@ -178,7 +179,7 @@ export function gpConjugateGradient(
   const at = options.theta === undefined ? kernel : withTheta(kernel, options.theta)
   const gram = add(at.k(rows), mul(eye(n), noise)) as Tensor
   const pre = preconditioning(at, rows, n, noise, options.preconditioner ?? { pivotedCholesky: 5 })
-  const z = pre.sample(options.key ?? makeKey(0), probes)
+  const z = pre.sample(resolveKey(options, 'gpConjugateGradient'), probes)
   const block = concat([expandDims(target, 1), z], 1) as Tensor
   const run = batchedCg(gram, block, {
     rtol: options.rtol ?? 1e-6,

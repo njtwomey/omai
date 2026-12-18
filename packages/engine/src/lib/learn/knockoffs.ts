@@ -8,9 +8,10 @@
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { cholesky, dgemm, eigh, solve } from '../numerics/linalg/index.ts'
 import { lassoCoordinateDescent } from '../optim/sparse.ts'
-import { type Key, key as makeKey, normal } from '../random/index.ts'
+import { type Key, normal } from '../random/index.ts'
 import { empiricalCovariance } from '../stats/index.ts'
 import { fromStorage, primalOf, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
@@ -268,7 +269,7 @@ export function gaussianKnockoffs(x: TensorLike, options: GaussianKnockoffOption
   // Conditional mean: mu + (x - mu)(I - A).
   const centred = Float64Array.from(m.data, (val, k) => val - (mean[k % p] ?? 0))
   const shift = dgemm(centred, a, n, p, p)
-  const z = Float64Array.from(toFlat(normal(options.key ?? makeKey(0), [n * p])))
+  const z = Float64Array.from(toFlat(normal(resolveKey(options, 'gaussianKnockoffs'), [n * p])))
   const noise = dgemm(z, chol, n, p, p, { transposeB: true })
   const out = new Float64Array(n * p)
   for (let k = 0; k < n * p; k++) out[k] = (mean[k % p] ?? 0) + (centred[k] ?? 0) - (shift[k] ?? 0) + (noise[k] ?? 0)

@@ -7,10 +7,11 @@
  */
 
 import { argmaxOf, type Json } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { crossEntropy } from '../losses/index.ts'
 import { embedding, gelu } from '../nn/index.ts'
 import type { GradientTransformation, ParamTree } from '../optim/index.ts'
-import { foldIn, type Key, key as makeKey, normal, randint } from '../random/index.ts'
+import { foldIn, type Key, normal, randint } from '../random/index.ts'
 import {
   type Agent,
   categoricalPolicy,
@@ -370,7 +371,7 @@ export function decisionTransformerLearner<O, A>(
   const opt = optimiserOf(options, 1e-3)
   const statesOnly = options.lastBlockAtStatesOnly ?? true
   const modelFor = (maxT: number): Model =>
-    buildModel(sp, K, h, heads, layers, maxT, options.key ?? makeKey(0), statesOnly)
+    buildModel(sp, K, h, heads, layers, maxT, resolveKey(options, 'decisionTransformerLearner'), statesOnly)
   let cached: { readonly maxT: number; readonly model: Model } | undefined
   const model = (maxT: number): Model => {
     if (cached === undefined || cached.maxT !== maxT) cached = { maxT, model: modelFor(maxT) }
@@ -585,7 +586,7 @@ export function decisionTransformerAgent<O, A>(
     options.heads ?? 2,
     options.layers ?? 1,
     trained.maxTimestep,
-    options.key ?? makeKey(0),
+    resolveKey(options, 'decisionTransformerAgent'),
     options.lastBlockAtStatesOnly ?? true,
   )
   const target = options.targetReturn ?? trained.targetReturn

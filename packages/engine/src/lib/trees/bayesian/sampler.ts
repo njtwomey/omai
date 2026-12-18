@@ -7,7 +7,8 @@
  */
 
 import { OmaiError } from '../../base/index.ts'
-import { foldIn, type Key, key as makeKey, uniform } from '../../random/index.ts'
+import { resolveKey } from '../../context/index.ts'
+import { foldIn, type Key, uniform } from '../../random/index.ts'
 import { ess, rhat } from '../../sampling/diagnostics/index.ts'
 import { metropolisAcceptance } from '../../sampling/index.ts'
 import { div, stack, sum, type TensorLike, tensor, toFlat, type Value } from '../../tensor/index.ts'
@@ -282,7 +283,7 @@ export function sampleTrees(space: TreeSpace, options: SampleTreesOptions & Trac
   const warmup = options.warmup ?? 500
   const thin = options.thin ?? 5
   const moves = options.moves ?? defaultMoves
-  const base = options.key ?? makeKey(0)
+  const base = resolveKey(options, 'sampleTrees')
   const draws: BayesTree[] = []
   const chainOf: number[] = []
   const logs: number[][] = []

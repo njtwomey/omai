@@ -8,7 +8,8 @@
  */
 
 import { minOf, OmaiError } from '../../base/index.ts'
-import { foldIn, type Key, laplace, key as makeKey, randint } from '../../random/index.ts'
+import { resolveKey } from '../../context/index.ts'
+import { foldIn, type Key, laplace, randint } from '../../random/index.ts'
 import { toFlat } from '../../tensor/index.ts'
 import {
   type Algorithm,
@@ -240,7 +241,7 @@ export function thresholdout(
   const { key, maxQueries, ...rest } = options
   const alg = thresholdoutAlgorithm(train, holdout, analyst, rest)
   const limit = typeof analyst === 'function' ? (maxQueries ?? 100000) : analyst.length
-  const result = runAlgorithm(alg, { key: key ?? makeKey(0), maxSteps: limit })
+  const result = runAlgorithm(alg, { key: resolveKey({ key }, 'thresholdout'), maxSteps: limit })
   return result.state
 }
 
@@ -412,7 +413,7 @@ export function adaptiveOverfittingDemo(
 ): AttackResult {
   const n = options.n ?? 1000
   const d = options.features ?? 1000
-  const k = options.key ?? makeKey(0)
+  const k = resolveKey(options, 'adaptiveOverfittingDemo')
   const tr = planted(foldIn(k, 10), n, d)
   const ho = planted(foldIn(k, 11), n, d)
   const fresh = planted(foldIn(k, 12), n, d)
@@ -490,7 +491,7 @@ export interface LeaderboardResult {
 export function leaderboardAttack(mechanism: 'naive' | 'ladder', options: AttackOptions = {}): LeaderboardResult {
   const n = options.n ?? 1000
   const d = options.features ?? 1000
-  const k = options.key ?? makeKey(0)
+  const k = resolveKey(options, 'leaderboardAttack')
   const ho = planted(foldIn(k, 11), n, d)
   const fresh = planted(foldIn(k, 12), n, d)
   const eta = options.threshold ?? 1 / Math.sqrt(n)

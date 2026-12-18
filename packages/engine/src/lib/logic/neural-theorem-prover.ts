@@ -11,6 +11,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import {
   type GradientPath,
   gradientContract,
@@ -20,7 +21,7 @@ import {
   smoothSolverConfig,
   solverContract,
 } from '../optim/index.ts'
-import { foldIn, type Key, key as makeKey, normal, permutation } from '../random/index.ts'
+import { foldIn, type Key, normal, permutation } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
 import {
   add,
@@ -571,7 +572,7 @@ export function ntpAlgorithm(
   const inner = loggedSolver<'ntp/embeddings' | 'ntp/positive' | 'ntp/negative'>(
     options.start === undefined ? problem : { ...problem, x0: [...options.start] },
     solver,
-    options.key ?? makeKey(0),
+    resolveKey(options, 'ntpAlgorithm'),
     (x, ctx) => {
       ctx.log('ntp/embeddings', x)
       if (!ctx.wants('ntp/positive') && !ctx.wants('ntp/negative')) return
@@ -623,7 +624,7 @@ export function trainNtp(
     readonly restarts?: number
   } = {},
 ): NtpFit {
-  const key = options.key ?? makeKey(0)
+  const key = resolveKey(options, 'trainNtp')
   let best: NtpFit | null = null
   for (let r = 0; r < (options.restarts ?? 1); r++) {
     const alg = ntpAlgorithm(prover, examples, {

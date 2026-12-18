@@ -70,6 +70,7 @@ describe('PETS', () => {
       const env = make(doubleIntegrator, { maxForce: 2 }, { maxEpisodeSteps: 100 })
       const agent = pets(env as never, {
         hidden: [16, 16],
+        key: key(0),
         members: 3,
         population: 24,
         particles: 2,
@@ -98,6 +99,7 @@ describe('MBPO', () => {
     make(frozenLake, { isSlippery: false }, { wrappers: [(e) => oneHotObservation(e as never) as never] })
   const base = {
     hidden: [32],
+    key: key(0),
     learningRate: 5e-3,
     gamma: 0.9,
     batchSize: 32,
@@ -122,6 +124,7 @@ describe('MBPO', () => {
           // One member keeps the test fast; the ensemble machinery is the same for any size.
           members: 1,
           hidden: [32],
+          key: key(0),
           gradientSteps: 150,
           learningRate: 2e-2,
           warmup: 100,

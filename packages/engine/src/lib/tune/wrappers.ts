@@ -6,6 +6,7 @@
  */
 
 import { type Decoded, type Encodable, fromJson, type Json, OmaiError, toJson } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import {
   type DirectValue,
   type FitOptions,
@@ -241,7 +242,7 @@ function searchEstimator<F extends Fitted>(
     defaults: {},
     channels: { fit: SEARCH_FIT, predict: SEARCH_PREDICT },
     fit: (data, _hyper, fit, report): Json => {
-      const key = fit.key ?? makeKey(0)
+      const key = resolveKey(fit, 'searchEstimator')
       const handle = openRun(name, fit, { kind })
       try {
         const outcome = report.span('search', () => run(data, fit, handle, key))

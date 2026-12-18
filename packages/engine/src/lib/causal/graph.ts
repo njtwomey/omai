@@ -8,9 +8,10 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { frontdoorAdjustmentSets, minimalAdjustmentSet } from '../pgm/causal/identification.ts'
 import type { DirectedModel } from '../pgm/graphs.ts'
-import { bootstrapIndices, foldIn, type Key, key as makeKey } from '../random/index.ts'
+import { bootstrapIndices, foldIn, type Key } from '../random/index.ts'
 import { fromStorage, toFlat } from '../tensor/index.ts'
 import { covariance, mean, variance, wls } from './_dense.ts'
 import { type EffectEstimate, effectFromSe } from './data.ts'
@@ -250,7 +251,7 @@ export function frontdoorEffect(
   })
   const all = Int32Array.from({ length: n }, (_, i) => i)
   const value = frontdoorValue(t, y, cells, all)
-  const key = options.key ?? makeKey(0)
+  const key = resolveKey(options, 'frontdoorEffect')
   const draws: number[] = []
   for (let b = 0; b < (options.resamples ?? 200); b++) {
     const rows = toFlat(bootstrapIndices(foldIn(key, b), n))

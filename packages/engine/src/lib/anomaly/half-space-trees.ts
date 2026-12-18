@@ -8,8 +8,9 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { type LearnData, matrixView } from '../learn/index.ts'
-import { foldIn, type Key, key as makeKey, uniform } from '../random/index.ts'
+import { foldIn, type Key, uniform } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import {
   add,
@@ -338,7 +339,7 @@ export function halfSpaceTreesAlgorithm(x: TensorLike, options: HalfSpaceTreesOp
     config: { trees, height, window, sizeLimit },
     schema: channels({}),
     init: () => {
-      const forest = halfSpaceForest(features, { trees, height }, options.key ?? makeKey(0))
+      const forest = halfSpaceForest(features, { trees, height }, resolveKey(options, 'halfSpaceTreesAlgorithm'))
       const nodes = trees * nodesOf(height)
       return {
         forest,

@@ -20,6 +20,7 @@ import { dqn } from './value-based.ts'
 const river = () => make(riverSwim, {}, { wrappers: [(e) => oneHotObservation(e as never) as never] })
 const base = {
   hidden: [32],
+  key: key(0),
   learningRate: 5e-3,
   gamma: 0.95,
   batchSize: 32,

@@ -38,6 +38,7 @@ import {
 import { type DictSpace, dict, type SpaceValue } from '../../space/index.ts'
 import {
   type Algorithm,
+  buildKeyOf,
   type Config,
   type Contract,
   channelSources,
@@ -414,7 +415,7 @@ export function defineAgentMethod<H extends object, G, O, A, K extends string = 
     // The environment and agent the session will run, built here so that what the particular rejects is its own error,
     // before the session's checks of the configuration; the session reads these same ones, and the environment that
     // sizes the run is the one the run uses.
-    const { env } = partsOf(hyper, foldIn(root, 7))
+    const { env } = partsOf(hyper, buildKeyOf(root))
     const steps = options.steps ?? budget(hyper, env)
     const s = session(method(), {
       key: root,
@@ -428,7 +429,7 @@ export function defineAgentMethod<H extends object, G, O, A, K extends string = 
     const agentOf = (inner: Session<TrainState<G, unknown, O>, Config, AgentPath<K>>, t: number): G =>
       inner.stateAt(t).agent
     return extendSession(s, (inner) => {
-      const { agent } = partsOf(hyperOf(inner.config), foldIn(root, 7))
+      const { agent } = partsOf(hyperOf(inner.config), buildKeyOf(root))
       return {
         agentAt: (t: number): G => agentOf(inner, t),
         policyAt: (t: number): Policy<O, A> => greedyPolicyOf(agent, agentOf(inner, t)),

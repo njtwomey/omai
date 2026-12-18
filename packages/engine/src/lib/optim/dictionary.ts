@@ -6,8 +6,9 @@
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { ddot, dnrm2, lstsq, svd } from '../numerics/linalg/index.ts'
-import { foldIn, type Key, key as makeKey, permutation } from '../random/index.ts'
+import { foldIn, type Key, permutation } from '../random/index.ts'
 import { asTensor, fromStorage, primalOf, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
@@ -721,7 +722,7 @@ export function ripEstimate(
   const d = matrix(dictionary, 'ripEstimate')
   if (!(s >= 1 && s <= d.cols)) throw new OmaiError('value', `ripEstimate: s must be in 1..${d.cols}`)
   const samples = options.samples ?? 200
-  const base = options.key ?? makeKey(0)
+  const base = resolveKey(options, 'ripEstimate')
   let lower = Infinity
   let upper = 0
   for (let t = 0; t < samples; t++) {

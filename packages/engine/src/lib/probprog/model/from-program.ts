@@ -13,6 +13,7 @@
  */
 
 import { OmaiError } from '../../base/index.ts'
+import { resolveKey } from '../../context/index.ts'
 import { foldIn, type Key, key as makeKey } from '../../random/index.ts'
 import { broadcastTo, type NestedArray, primalOf, toArray, toFlat, type Value } from '../../tensor/index.ts'
 import { unexpanded } from '../_expand.ts'
@@ -183,7 +184,7 @@ const same = (a: Value, b: Value): boolean => {
  * ```
  */
 export function fromProgram<D = void>(program: Model<D>, data: D, options: LiftProgramOptions = {}): LiftedProgram {
-  const key = options.key ?? makeKey(0)
+  const key = resolveKey(options, 'fromProgram')
   const trials = Math.max(2, options.trials ?? 4)
   const families = distributionFamilies()
   const a = analyse(program, data, { key })

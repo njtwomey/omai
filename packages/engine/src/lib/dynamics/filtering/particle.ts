@@ -5,7 +5,8 @@
  */
 
 import { logSumExpOf, OmaiError } from '../../base/index.ts'
-import { foldIn, type Key, key as makeKey, uniform } from '../../random/index.ts'
+import { resolveKey } from '../../context/index.ts'
+import { foldIn, type Key, uniform } from '../../random/index.ts'
 import {
   asTensor,
   primalOf,
@@ -608,7 +609,7 @@ export function particleSmoother(
   if (logT === undefined) throw new OmaiError('value', 'particleSmoother: the model needs logTransition')
   const M = options.trajectories ?? 100
   const T = filtered.particles.length
-  const root = options.key ?? makeKey(0)
+  const root = resolveKey(options, 'particleSmoother')
   const d = (filtered.particles[0]?.shape[1] ?? 1) | 0
   const paths = new Float64Array(M * T * d)
   const lastW = filtered.weights[T - 1] as Float64Array

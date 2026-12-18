@@ -8,6 +8,7 @@
  */
 
 import { minOf, OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import type { LearnData } from '../learn/estimator.ts'
 import { matrixView, targetVector } from '../learn/validation.ts'
 import { quadprog } from '../optim/index.ts'
@@ -351,11 +352,12 @@ function groupTimeEffects(
  * @example
  * ```ts
  * import { eventStudy } from 'omai-engine/causal'
+ * import { key } from 'omai-engine/random'
  * const unit = [0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3]
  * const period = [0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2]
  * const treated = [0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0]
  * const outcome = [1, 2, 6, 2, 3, 7, 1, 2, 3, 0, 1, 2]
- * eventStudy({ unit, period, treated, outcome }, { leads: 2, lags: 0, method: 'callaway-santanna', resamples: 5 }).coefficients // => [0, 0, 3]
+ * eventStudy({ unit, period, treated, outcome }, { leads: 2, lags: 0, method: 'callaway-santanna', resamples: 5, key: key(0) }).coefficients // => [0, 0, 3]
  * ```
  */
 export function eventStudy(panel: PanelData, options: EventStudyOptions = {}): EventStudyResult {
@@ -407,7 +409,7 @@ export function eventStudy(panel: PanelData, options: EventStudyOptions = {}): E
       throw new OmaiError('value', "eventStudy: Callaway-Sant'Anna needs never-treated units")
     const all = Int32Array.from({ length: ix.units.length }, (_, i) => i)
     coefficients = groupTimeEffects(ix, all, relative, reference)
-    const key = options.key ?? makeKey(0)
+    const key = resolveKey(options, 'eventStudy')
     const draws: number[][] = []
     for (let b = 0; b < (options.resamples ?? 200); b++)
       draws.push(groupTimeEffects(ix, toFlat(bootstrapIndices(foldIn(key, b), ix.units.length)), relative, reference))

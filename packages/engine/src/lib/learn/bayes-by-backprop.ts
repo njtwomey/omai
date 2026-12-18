@@ -13,6 +13,7 @@
 
 import type { Json } from '../base/index.ts'
 import { maxOf, minOf } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import {
   bayesEstimators,
   bayesianElbo,
@@ -264,7 +265,7 @@ function verbsOf(
     mcPredictive(model, state.params, x, {
       likelihood,
       samples: options.samples ?? h.predictSamples,
-      key: options.key ?? makeKey(0),
+      key: resolveKey(options, 'bayesByBackprop'),
     })
   const verbs: Omit<BayesByBackpropVerbs, 'predict'> = {
     network: model,

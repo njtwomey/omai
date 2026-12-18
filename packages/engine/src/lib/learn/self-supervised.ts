@@ -11,6 +11,7 @@
 
 import { stopGradient } from '../autodiff/index.ts'
 import { OmaiError, range } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { cosineEmbedding, ntXent } from '../losses/index.ts'
 import {
   type ApplyContext,
@@ -590,7 +591,7 @@ function verbsOf(model: JointEmbedding, state: State, h: SelfSupervisedHyper) {
     project: (x: TensorLike): Tensor => model.projections(state, x),
     views: (x: TensorLike, options: { readonly key?: Key; readonly rows?: TensorLike } = {}): [Tensor, Tensor] => {
       const view = viewMakers.make(h.views)(options.rows ?? x)
-      const key = options.key ?? makeKey(0)
+      const key = resolveKey(options, 'selfSupervised')
       return [view(x, foldIn(key, 0)), view(x, foldIn(key, 1))]
     },
     featureNamesOut: () => range(h.code).map((i) => `code${i}`),

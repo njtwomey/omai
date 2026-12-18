@@ -10,6 +10,7 @@
 
 import { valueAndGrad } from '../../autodiff/index.ts'
 import { type Json, maxOf, OmaiError } from '../../base/index.ts'
+import { resolveKey } from '../../context/index.ts'
 import { accuracyScore, bioViolations, entityScores, type TagScheme } from '../../metrics/index.ts'
 import {
   type ApplyContext,
@@ -17,6 +18,7 @@ import {
   assemble,
   dropout,
   Embedding,
+  initKey,
   isTraining,
   Linear,
   LSTM,
@@ -26,7 +28,7 @@ import {
   trainState,
 } from '../../nn/index.ts'
 import { chain, clipByGlobalNorm, type GradientTransformation, globalNorm } from '../../optim/index.ts'
-import { foldIn, type Key, key as makeKey, permutation } from '../../random/index.ts'
+import { foldIn, type Key, permutation } from '../../random/index.ts'
 import {
   asTensor,
   div,
@@ -159,7 +161,7 @@ export class SequenceTagger extends Module<TagBatch, Value> {
   readonly crfLayer: NeuralCrf | undefined
 
   constructor(options: SequenceTaggerOptions) {
-    const k = options.key ?? makeKey(0)
+    const k = initKey('SequenceTagger', options.key)
     const embeddingDim = options.embeddingDim ?? 16
     const hiddenSize = options.hiddenSize ?? 16
     const bidirectional = options.bidirectional ?? true
@@ -580,7 +582,7 @@ export function fitTagger(
   const perEpoch = Math.ceil(data.length / Math.min(options.batchSize ?? 16, data.length))
   const run = runAlgorithm(taggerAlgorithm(model, data, options), {
     maxSteps: options.epochs * perEpoch,
-    key: options.key ?? makeKey(0),
+    key: resolveKey(options, 'fitTagger'),
     ...traceTarget(options),
   })
   model.setParams(run.state.params)

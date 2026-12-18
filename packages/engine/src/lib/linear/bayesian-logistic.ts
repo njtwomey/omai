@@ -9,6 +9,7 @@
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import {
   type Chain,
   type ClassifierAnswers,
@@ -25,7 +26,7 @@ import {
 import { encodeLabels } from '../learn/validation.ts'
 import { choInverse, cholesky, choleskyLogdet, choSolve } from '../numerics/linalg/index.ts'
 import { expit, logisticNormalMean } from '../numerics/special/index.ts'
-import { type Key, key as makeKey, normal } from '../random/index.ts'
+import { type Key, normal } from '../random/index.ts'
 import { dict, real } from '../space/index.ts'
 import {
   add,
@@ -311,7 +312,7 @@ function chainOf(
       if (method === 'plugin') return expit(score()) as Tensor
       if (method === 'monteCarlo') {
         const draws = options.draws ?? 2000
-        const w = sample(options.key ?? makeKey(0), draws)
+        const w = sample(resolveKey(options, 'bayesianLogistic'), draws)
         const logits = matmul(design(), swapaxes(w, 0, 1))
         return mul(sum(expit(logits), 1), 1 / draws) as Tensor
       }

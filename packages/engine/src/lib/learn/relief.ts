@@ -7,7 +7,8 @@
  */
 
 import { type Json, maxOf, OmaiError } from '../base/index.ts'
-import { type Key, key as makeKey, permutation, randint } from '../random/index.ts'
+import { resolveKey } from '../context/index.ts'
+import { type Key, permutation, randint } from '../random/index.ts'
 import { type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
@@ -183,7 +184,7 @@ export function relief(
   const { key, ...rest } = options
   const alg = reliefAlgorithm(x, y, rest)
   const iterations = rest.iterations ?? matrixView(x, 'relief').n
-  const r = runAlgorithm(alg, { maxSteps: iterations, key: key ?? makeKey(0) })
+  const r = runAlgorithm(alg, { maxSteps: iterations, key: resolveKey({ key }, 'relief') })
   const weights = r.state.weights
   return { weights, ranking: Array.from(weights.keys()).sort((a, b) => (weights[b] ?? 0) - (weights[a] ?? 0)) }
 }

@@ -347,7 +347,7 @@ describeAlgorithmChannels([
       }),
   ]),
   algorithmRow(
-    () => Learn.rfecvAlgorithm(exByColumnSum, exRegression, { cv: 2, scoring: 'neg_mean_squared_error' }),
+    () => Learn.rfecvAlgorithm(exByColumnSum, exRegression, { cv: 2, scoring: 'neg_mean_squared_error' }, key(0)),
     rfecvChannels,
     10,
   ),

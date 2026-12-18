@@ -5,7 +5,8 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { type Key, key as makeKey } from '../random/index.ts'
+import { resolveKey } from '../context/index.ts'
+import type { Key } from '../random/index.ts'
 import type { AecEnv, PerAgent } from '../rl/index.ts'
 import type { Game } from './adversarial.ts'
 import type { StateKey } from './problem.ts'
@@ -46,7 +47,7 @@ export interface AecGameOptions<S> {
  * ```
  */
 export function aecGame<S, A>(env: AecEnv<S, unknown, A>, options: AecGameOptions<S> = {}): Game<S, A> {
-  const stepKey = options.stepKey ?? makeKey(0)
+  const stepKey = resolveKey({ key: options.stepKey }, 'aecGame')
   // The rewards collected from the search root to a position, recorded when the position is produced by `result`.
   const byObject = new WeakMap<object, PerAgent<number>>()
   const byKey = new Map<StateKey, PerAgent<number>>()

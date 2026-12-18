@@ -8,7 +8,8 @@
 
 import { vjp } from '../../autodiff/index.ts'
 import { OmaiError } from '../../base/index.ts'
-import { foldIn, type Key, key as makeKey, normal } from '../../random/index.ts'
+import { resolveKey } from '../../context/index.ts'
+import { foldIn, type Key, normal } from '../../random/index.ts'
 import {
   add,
   asTensor,
@@ -165,7 +166,7 @@ export class CNF extends Composite<CnfInput, CnfOutput> {
 
   private noiseFor(rows: number, key: Key | undefined): Value | undefined {
     if (this.trace !== 'hutchinson') return undefined
-    const k = key ?? makeKey(0)
+    const k = resolveKey({ key }, 'standardNormalLogProb')
     if (this.noise === 'gaussian') return normal(k, [rows, this.dim])
     // Rademacher: the sign of a Gaussian draw.
     return sign(normal(k, [rows, this.dim]))

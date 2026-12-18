@@ -5,9 +5,10 @@
  */
 
 import type { Json } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import type { ActivationName, Params } from '../nn/index.ts'
 import { adam, type GradientTransformation } from '../optim/index.ts'
-import { foldIn, type Key, key as makeKey, uniform } from '../random/index.ts'
+import { foldIn, type Key, uniform } from '../random/index.ts'
 import {
   type AgentChannels,
   bufferAdd,
@@ -226,7 +227,7 @@ export function boxNetworks(
   const k = box.size
   const hidden = options.hidden ?? [64, 64]
   const activation = options.activation ?? 'relu'
-  const key = options.key ?? makeKey(0)
+  const key = resolveKey(options, 'boxNetworks')
   const actor = mlpNet([d, ...hidden, actorOutputs(k)], activation, foldIn(key, 0))
   const q1 = mlpNet([d + k, ...hidden, 1], activation, foldIn(key, 1))
   const q2 = mlpNet([d + k, ...hidden, 1], activation, foldIn(key, 2))

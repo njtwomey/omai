@@ -13,6 +13,7 @@
 
 import { hessian, valueAndGrad } from '../autodiff/index.ts'
 import { OmaiError, type TestResult } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { declaredSolver, type SmoothProblem, smoothSolvers } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
 import { key as makeKey } from '../random/index.ts'
@@ -331,7 +332,7 @@ export function coxPh(
 ): CoxFit {
   const h = { ...coxDefaults, ...hyper }
   const problem = coxProblem(data, { ties: h.ties, ridge: h.ridge })
-  const key = run.key ?? makeKey(0)
+  const key = resolveKey(run, 'coxPh')
   const algorithm = declaredSolver(problem, h.solver, key)
   const result = runAlgorithm(algorithm, { ...run, key, maxSteps: h.maxIter })
   const beta = smoothSolvers.params(h.solver, result.state).x

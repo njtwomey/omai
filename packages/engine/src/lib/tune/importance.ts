@@ -5,7 +5,8 @@
  */
 
 import { meanOf, OmaiError, varianceOf } from '../base/index.ts'
-import { foldIn, type Key, key as makeKey, permutation, scrambledSobol } from '../random/index.ts'
+import { resolveKey } from '../context/index.ts'
+import { foldIn, type Key, permutation, scrambledSobol } from '../random/index.ts'
 import { pearson, spearman } from '../stats/index.ts'
 import { type Leaf, leafCoordinate, leavesOf, nativeOf } from './_leaves.ts'
 import { type ParzenEstimator, parzenEstimator, parzenLogPdf } from './parzen.ts'
@@ -131,7 +132,7 @@ export function permutationImportance(
   }
   const base = error(columns)
   const repeats = options.repeats ?? 5
-  const key = options.key ?? makeKey(0)
+  const key = resolveKey(options, 'permutationImportance')
   return normalised(
     data.leaves.map((l, j) => {
       let total = 0
@@ -185,7 +186,7 @@ export function fanovaImportance(
   const d = data.leaves.length
   const m = options.nSamples ?? 128
   const g = options.gridSize ?? 16
-  const u = scrambledSobol(options.key ?? makeKey(0), m, Math.max(1, d)).data
+  const u = scrambledSobol(resolveKey(options, 'fanovaImportance'), m, Math.max(1, d)).data
   const base = Array.from({ length: m }, (_, i) =>
     data.leaves.map((l, j) => {
       const v = u[i * Math.max(1, d) + j] ?? 0.5

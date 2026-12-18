@@ -4,9 +4,10 @@
  */
 
 import { argmaxOf, OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { crossEntropy, mse } from '../losses/index.ts'
 import type { ActivationName, Params } from '../nn/index.ts'
-import { type Key, key as makeKey } from '../random/index.ts'
+import type { Key } from '../random/index.ts'
 import { toFlat, type Value } from '../tensor/index.ts'
 import { observationSize, rowsTensor, type Spaces, vectorTensor } from './_common.ts'
 import { mlpNet } from './_networks.ts'
@@ -45,7 +46,7 @@ export function learner(
         ? env.actionSpace.shape.reduce((a, b) => a * b, 1)
         : 0
   if (k === 0) throw new OmaiError('value', 'imitation: needs a discrete or box action space')
-  const head = mlpNet([d, ...(options.hidden ?? [32]), k], options.activation ?? 'relu', options.key ?? makeKey(0))
+  const head = mlpNet([d, ...(options.hidden ?? [32]), k], options.activation ?? 'relu', resolveKey(options, 'learner'))
   const predict = (p: Params, obs: readonly number[]): PolicyAction => {
     const out = toFlat(head.apply(p, rowsTensor([obs], d)))
     return discrete ? argmaxOf(out) : out

@@ -9,13 +9,14 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { randomForestRegressor } from '../ensembles/index.ts'
 import { plugInEntropy, plugInMutualInformation } from '../information/index.ts'
 import { matrixView } from '../learn/validation.ts'
 import { multinomial } from '../linear/index.ts'
 import { lstsq } from '../numerics/linalg/index.ts'
 import { lassoCoordinateDescent } from '../optim/index.ts'
-import { foldIn, type Key, key as makeKey, permutation, uniform } from '../random/index.ts'
+import { foldIn, type Key, permutation, uniform } from '../random/index.ts'
 import { corrcoef } from '../stats/index.ts'
 import {
   abs,
@@ -259,17 +260,18 @@ function rowEntropy(p: Value, base: number): Value {
  * @example
  * ```ts
  * import { dciScores } from 'omai-engine/explain'
+ * import { key } from 'omai-engine/random'
  * // The code is the factors, in the other order, with a little unrelated wiggle: both scores are near 1.
  * const factors = [[0, 0], [1, 3], [2, 1], [3, 2], [0, 2], [1, 1], [2, 3], [3, 0], [0, 1], [1, 2], [2, 0], [3, 3]]
  * const z = factors.map(([a, b], i) => [(b as number) + 0.01 * ((i * 7) % 5), (a as number) + 0.01 * ((i * 3) % 4)])
- * const { disentanglement, completeness } = dciScores(z, factors)
+ * const { disentanglement, completeness } = dciScores(z, factors, { key: key(0) })
  * disentanglement > 0.98 && completeness > 0.98 // => true
  * ```
  */
 export function dciScores(z: TensorLike, factors: TensorLike, options: DisentanglementOptions = {}): DciScores {
   const t = tableOf('dciScores', z, factors)
   const regressor = options.regressor ?? 'linear'
-  const theKey = options.key ?? makeKey(0)
+  const theKey = resolveKey(options, 'dciScores')
   const testFraction = options.testFraction ?? 0.25
   if (!(testFraction > 0 && testFraction < 1)) throw new OmaiError('value', 'dciScores: testFraction must be in (0, 1)')
   const order = permutation(theKey, t.n)

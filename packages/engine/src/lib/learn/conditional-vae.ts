@@ -9,6 +9,7 @@
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { gaussianKl } from '../losses/index.ts'
 import { type ApplyContext, Module, type Params, Sequential, type TrainState } from '../nn/index.ts'
 import { optimisers } from '../optim/index.ts'
@@ -519,14 +520,17 @@ export function conditionalVariationalAutoencoder(hyper: Partial<CvaeHyper> = {}
           options: { readonly condition?: ConditionInput; readonly key?: Key } = {},
         ): Tensor => {
           const classes = options.condition ?? (primalOf(cast(mod(arange(n), k), 'int32')) as Tensor)
-          return decodeUnder(normal(options.key ?? makeKey(0), [n, h.latent]), classes)
+          return decodeUnder(normal(resolveKey(options, 'conditionalVariationalAutoencoder'), [n, h.latent]), classes)
         }
         const sampleAccuracy: CvaeVerbs['sampleAccuracy'] = (classify, options = {}) => {
           const conditions = tensorOf(options.conditions ?? oneHot(arange(k), k))
           const g = conditions.shape[0] ?? 0
           const per = options.perCondition ?? h.probeDraws
           const asked = cast(floor(div(arange(g * per), per)), 'float64')
-          const rows = decodeUnder(normal(options.key ?? makeKey(0), [g * per, h.latent]), repeat(conditions, per, 0))
+          const rows = decodeUnder(
+            normal(resolveKey(options, 'conditionalVariationalAutoencoder'), [g * per, h.latent]),
+            repeat(conditions, per, 0),
+          )
           const hits = cast(equal(classify(rows), asked), 'float64')
           const perCondition = mean(reshape(hits, [g, per]), 1) as Tensor<'float64'>
           return { accuracy: item(mean(perCondition)), perCondition }

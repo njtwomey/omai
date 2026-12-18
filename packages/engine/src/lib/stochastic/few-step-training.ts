@@ -10,9 +10,10 @@
 
 import { valueAndGrad } from '../autodiff/index.ts'
 import { OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { applyGradients, type Module, mlp, type Params, SiLU, type TrainState, trainState } from '../nn/index.ts'
 import { adam, type GradientTransformation, globalNorm, incrementalUpdate } from '../optim/index.ts'
-import { foldIn, type Key, key as makeKey, normal, randint } from '../random/index.ts'
+import { foldIn, type Key, normal, randint } from '../random/index.ts'
 import {
   add,
   concat,
@@ -561,7 +562,11 @@ export function distilProgressive(
       return next
     },
   }
-  const run = { ...traceOf(options), maxSteps: options.rounds * options.steps, key: options.key ?? makeKey(0) }
+  const run = {
+    ...traceOf(options),
+    maxSteps: options.rounds * options.steps,
+    key: resolveKey(options, 'distilProgressive'),
+  }
   runAlgorithm(tracked, run)
   return { rounds, losses }
 }

@@ -32,7 +32,7 @@ describe('samplers on Branin (minimum 0.397887) within a budget', () => {
   const cases: [string, StudySampler, number, number][] = [
     ['random', randomSampler(), 100, 2],
     ['sobol', sobolSampler(), 64, 3],
-    ['latin hypercube', latinHypercubeSampler({ n: 64 }), 64, 1],
+    ['latin hypercube', latinHypercubeSampler({ n: 64, key: key(0) }), 64, 1],
     ['grid', gridSampler({ points: 9 }), 81, 1.5],
     ['tpe', tpeSampler(), 100, 0.7],
     ['gp', gpSampler(), 25, 0.6],
@@ -121,7 +121,7 @@ describe('sampler behaviour', () => {
       calls += 1
       return calls % 3 === 0 ? Number.NaN : ((p as number) - 0.25) ** 2
     })
-    for (const sampler of [cmaesSampler(), nelderMeadSampler()]) {
+    for (const sampler of [cmaesSampler({ key: key(0) }), nelderMeadSampler()]) {
       const r = tune(flaky, real(0, 1), { sampler, nTrials: 60, maxFailures: 100 })
       expect(r.best?.values[0]).toBeLessThan(1e-3)
     }

@@ -8,6 +8,7 @@
  */
 
 import { foldIn, type Key } from '../random/index.ts'
+import { keyTags } from './_keys.ts'
 
 // The tag folded into a scope's key before the count, so a scope's keys never meet the keys its owner derives itself
 // (`foldIn(key, 3)` for a stream, say).
@@ -20,6 +21,23 @@ interface Scope {
 
 // The scopes open now, innermost last: runs and builds are synchronous, so a stack is the whole story.
 const open: Scope[] = []
+
+/**
+ * The build key of a run whose root key is `root`: the key a session's `Method.make` builds with, and the one a
+ * wrapper hands to a factory that builds before it runs (a network's first weights), so that one key fixes the whole fit.
+ *
+ * @param root - The run's root key.
+ * @returns The build key, `foldIn(root, 7)`.
+ * @example
+ * ```ts
+ * import { buildKeyOf } from 'omai-engine/trace'
+ * import { foldIn, key } from 'omai-engine/random'
+ * buildKeyOf(key(3)).words[0] === foldIn(key(3), 7).words[0] // => true
+ * ```
+ */
+export function buildKeyOf(root: Key): Key {
+  return foldIn(root, keyTags.make)
+}
 
 /**
  * Run `build` with `key` as the key of what it builds without one: inside, {@link nextBuildKey} gives

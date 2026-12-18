@@ -6,6 +6,7 @@
  */
 
 import { argmaxOf, type Json, meanOf, minOf } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { adam, type ParamTree } from '../optim/index.ts'
 import { foldIn, type Key, key as makeKey, uniform } from '../random/index.ts'
 import {
@@ -247,11 +248,11 @@ interface Learner {
 function ensembleLearner(env: Spaces, options: EnsembleOptions, warmup: number): Learner {
   const d = observationSize(env.observationSpace)
   const { size, encode } = actionEncoding(env.actionSpace)
-  const net = probabilisticNet(d, size, options.hidden ?? [64, 64], options.key ?? makeKey(0))
+  const net = probabilisticNet(d, size, options.hidden ?? [64, 64], resolveKey(options, 'ensembleLearner'))
   const n = options.members ?? 5
   const opt = adam({ learningRate: options.learningRate ?? 1e-3 })
   const trainEvery = options.trainEvery ?? 200
-  const k0 = options.key ?? makeKey(0)
+  const k0 = resolveKey(options, 'ensembleLearner')
   return {
     net,
     encode,
@@ -683,7 +684,7 @@ export function dreamer<A extends number | readonly number[] = readonly number[]
     stoch: options.stoch ?? 4,
     hidden: options.hidden ?? 32,
   }
-  const k0 = options.key ?? makeKey(0)
+  const k0 = resolveKey(options, 'dreamer')
   const nets = dreamerNets(d, { size: enc.size, discrete: isDiscrete, low: bounds.low, high: bounds.high }, sizes, k0)
   const worldOpt = adam({ learningRate: options.modelLearningRate ?? 3e-3 })
   const actorOpt = adam({ learningRate: options.actorLearningRate ?? 1e-3 })
@@ -992,7 +993,7 @@ export function muZero(
 ): ObservableAgent<MuZeroState, readonly number[], number, MuZeroLearnChannels, MuZeroActChannels> {
   const d = observationSize(env.observationSpace)
   const nA = actionCount(env.actionSpace, 'muZero')
-  const nets = muZeroNets(d, nA, options.latent ?? 16, options.hidden ?? 32, options.key ?? makeKey(0))
+  const nets = muZeroNets(d, nA, options.latent ?? 16, options.hidden ?? 32, resolveKey(options, 'muZero'))
   const opt = adam({ learningRate: options.learningRate ?? 3e-3 })
   const K = options.unroll ?? 3
   const n = options.nStep ?? 5

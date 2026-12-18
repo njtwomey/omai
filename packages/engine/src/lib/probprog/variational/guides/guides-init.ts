@@ -7,9 +7,10 @@
  */
 
 import { OmaiError } from '../../../base/index.ts'
+import { resolveKey } from '../../../context/index.ts'
 import { cholesky, eigh } from '../../../numerics/linalg/index.ts'
 import { lbfgs } from '../../../optim/index.ts'
-import { foldIn, type Key, key as makeKey } from '../../../random/index.ts'
+import { foldIn, type Key } from '../../../random/index.ts'
 import {
   arange,
   asTensor,
@@ -105,7 +106,7 @@ export function laplaceInitialParams<D = void>(
   options: LaplaceInitOptions = {},
 ): LaplaceInit {
   const kind = options.guide ?? 'autoNormal'
-  const key = options.key ?? makeKey(0)
+  const key = resolveKey(options, 'laplaceInitialParams')
   const fallback = options.fallbackScale ?? 0.1
   const um: UnconstrainedModel = isolated(() => potentialEnergy(model, data, { key: foldIn(key, 0) }))
   const start = findInitialParams(um, model, data, { key: foldIn(key, 1), strategy: initToMedian() })

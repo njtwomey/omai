@@ -16,8 +16,9 @@ import {
   quantilesOf,
   varianceOf,
 } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { interp } from '../numerics/interpolate/index.ts'
-import { foldIn, type Key, key as makeKey, randint } from '../random/index.ts'
+import { foldIn, type Key, randint } from '../random/index.ts'
 import {
   add,
   arange,
@@ -287,7 +288,7 @@ export function percentileInterval(samples: ArrayLike<number>, level = 0.95): [n
   return [low, high]
 }
 
-const bootKey = (options: BootstrapOptions): Key => options.key ?? makeKey(options.seed ?? 0)
+const bootKey = (options: BootstrapOptions): Key => resolveKey(options, 'bootstrap')
 
 /**
  * One stratified resample of a score matrix: optionally resample tasks, then, within each task, resample runs with

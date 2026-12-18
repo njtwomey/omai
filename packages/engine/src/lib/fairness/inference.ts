@@ -5,10 +5,11 @@
  */
 
 import { type Estimate, type MetricResult, OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { labelValues, sortLabels } from '../metrics/_labels.ts'
 import type { MetricInput } from '../metrics/metric.ts'
 import { brentq } from '../numerics/roots/index.ts'
-import { foldIn, type Key, key as makeKey, permutation, randint } from '../random/index.ts'
+import { foldIn, type Key, permutation, randint } from '../random/index.ts'
 import { type BootstrapMethod, bootstrap, powerProportions, quantile } from '../stats/index.ts'
 import { type ProportionInterval, proportionConfint } from '../stats/tests/index.ts'
 
@@ -143,7 +144,7 @@ export function bootstrapStatistics(
   if (!(Number.isInteger(n) && n > 0)) throw new OmaiError('value', 'bootstrapStatistics: needs at least one row')
   const total = options.nResamples ?? 500
   const level = options.level ?? 0.95
-  const k = options.key ?? makeKey(options.seed ?? 0)
+  const k = resolveKey(options, 'bootstrapStatistics')
   const distribution: number[][] = []
   for (let b = 0; b < total; b++) distribution.push([...statistic(randint(foldIn(k, b), [n], 0, n).data as Int32Array)])
   const outputs = distribution[0]?.length ?? 0
@@ -203,7 +204,7 @@ export function permutationTestDisparity(
 ): DisparityTest {
   const { t, p, g } = columns('permutationTestDisparity', yTrue, yPred, groups)
   const n = options.nResamples ?? 999
-  const k = options.key ?? makeKey(options.seed ?? 0)
+  const k = resolveKey(options, 'permutationTestDisparity')
   const alternative = options.alternative ?? 'two-sided'
   const observed = numberOf(statistic(t, p, g))
   const extreme = (v: number): boolean =>

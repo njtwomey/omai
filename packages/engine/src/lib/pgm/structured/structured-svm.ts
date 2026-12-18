@@ -12,6 +12,7 @@
  */
 
 import { type Json, OmaiError } from '../../base/index.ts'
+import { resolveKey } from '../../context/index.ts'
 import { ddot, dnrm2 } from '../../numerics/linalg/index.ts'
 import {
   qpActiveSet,
@@ -820,7 +821,7 @@ export function structuredSvmAlgorithm<X, Y>(
     table: structuredSvmSolvers,
     solver,
     tol: options.tol ?? 1e-9,
-    key: options.key ?? makeKey(0),
+    key: resolveKey(options, 'structuredSvmAlgorithm'),
     view: (r: SolverReached) => {
       const s = r as unknown as AnySvmState & Partial<StructuredBcfwState & StructuredCuttingPlaneState>
       return {

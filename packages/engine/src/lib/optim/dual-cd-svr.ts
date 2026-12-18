@@ -8,7 +8,8 @@
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
-import { type Key, key as makeKey, permutation } from '../random/index.ts'
+import { resolveKey } from '../context/index.ts'
+import { type Key, permutation } from '../random/index.ts'
 import { asTensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
@@ -310,7 +311,7 @@ export function linearSvrDualCd(
   const { maxSweeps, key, ...rest } = options
   const r = runAlgorithm(linearSvrDualCdAlgorithm(x, y, C, rest), {
     maxSteps: maxSweeps ?? 1000,
-    key: key ?? makeKey(0),
+    key: resolveKey({ key }, 'linearSvrDualCd'),
   })
   const s = r.state
   const intercept = options.fitIntercept ?? true

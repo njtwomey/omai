@@ -10,10 +10,10 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { kFold, splitIndices } from '../learn/model-selection/index.ts'
 import { daxpy, ddot } from '../numerics/linalg/index.ts'
 import type { Key } from '../random/index.ts'
-import { key as makeKey } from '../random/index.ts'
 import { exp, fromStorage, linspace, take, toFlat } from '../tensor/index.ts'
 import { type TraceTarget, traceGrid } from '../trace/index.ts'
 import { type CoxPlan, type CoxWorking, coxWorking, planOf } from './_cox-plan.ts'
@@ -390,7 +390,11 @@ function crossValidateCoxPath(data: CoxData, options: CvCoxPathOptions): CvCoxPa
   // Folds are of subjects: rows of one subject (intervals of its follow-up) are not split between train and test.
   const subjects = data.id === undefined ? undefined : Array.from(new Set(data.id))
   const units = subjects?.length ?? n
-  const splits = splitIndices(kFold(folds, { shuffle: true }), { n: units }, options.key ?? makeKey(0))
+  const splits = splitIndices(
+    kFold(folds, { shuffle: true }),
+    { n: units },
+    resolveKey(options, 'crossValidateCoxPath'),
+  )
   const scoresByFold = splits.map((split) => {
     const train = subset(data, rowsOfSubjects(data, subjects, split.train))
     const test = subset(data, rowsOfSubjects(data, subjects, split.test))

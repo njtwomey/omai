@@ -6,7 +6,8 @@
  */
 
 import { argmaxOf, type Json, maxOf, OmaiError } from '../base/index.ts'
-import { foldIn, type Key, key as makeKey, normal, uniform } from '../random/index.ts'
+import { resolveKey } from '../context/index.ts'
+import { foldIn, type Key, normal, uniform } from '../random/index.ts'
 import type { Space } from '../space/index.ts'
 import {
   type Algorithm,
@@ -365,7 +366,7 @@ export function gameMcts<S, O>(
   options: GameMctsOptions<S> = {},
 ): MctsResult<number> {
   const c = options.c ?? (options.prior === undefined ? Math.SQRT2 : 1.5)
-  const k0 = options.key ?? makeKey(0)
+  const k0 = resolveKey(options, 'gameMcts')
   const legal = (s: S, p: string | undefined): readonly number[] => {
     if (p === undefined) return []
     return env.legalActions?.(s, p) ?? discreteActions(env.actionSpaces[p] as Space, 'gameMcts')
@@ -558,7 +559,7 @@ export function rolloutPlannerAlgorithm<S, O, A>(
   const n = options.rollouts ?? 16
   const horizon = options.horizon ?? 100
   const gamma = options.gamma ?? 1
-  const k = options.key ?? makeKey(0)
+  const k = resolveKey(options, 'rolloutPlannerAlgorithm')
   const observe = env.observe
   return {
     name: 'rolloutPlanner',
@@ -966,7 +967,7 @@ export function mppi<S, O>(
   const population = options.population ?? 64
   const lambda = options.lambda ?? 1
   const gamma = options.gamma ?? 1
-  const k = options.key ?? makeKey(0)
+  const k = resolveKey(options, 'mppi')
   const sigma = Array.from({ length: dim }, (_, d) => options.sigma ?? ((high[d] ?? 1) - (low[d] ?? -1)) / 4)
   let plan = Array.from({ length: horizon }, (_, t) =>
     Array.from({ length: dim }, (_, d) => options.initial?.[t]?.[d] ?? ((low[d] ?? -1) + (high[d] ?? 1)) / 2),

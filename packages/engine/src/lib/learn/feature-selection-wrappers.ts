@@ -569,6 +569,7 @@ export const rfecvChannels: ChannelTable<RfecvChannels> = {
  * @example
  * ```ts
  * import { defineEstimator, NOTHING_TO_OBSERVE, rfecvAlgorithm } from 'omai-engine/learn'
+ * import { key } from 'omai-engine/random'
  * import { runAlgorithm } from 'omai-engine/trace'
  * import { full } from 'omai-engine/tensor'
  * const constant = defineEstimator(
@@ -576,14 +577,14 @@ export const rfecvChannels: ChannelTable<RfecvChannels> = {
  *   {},
  * )
  * const data = { x: [[1, 2], [3, 4], [5, 6], [7, 8]], y: [0, 0, 0, 0] }
- * runAlgorithm(rfecvAlgorithm(constant, data, { cv: 2, scoring: 'neg_mean_squared_error' }), { maxSteps: 5 }).steps // => 3
+ * runAlgorithm(rfecvAlgorithm(constant, data, { cv: 2, scoring: 'neg_mean_squared_error' }, key(0)), { maxSteps: 5 }).steps // => 3
  * ```
  */
 export function rfecvAlgorithm(
   estimator: Estimator,
   data: LearnData,
   options: Omit<RfecvOptions, 'estimator'> = {},
-  key: Key = resolveKey({}, 'rfecv'),
+  key: Key,
 ): Algorithm<RfecvState, keyof RfecvChannels> {
   const d = matrixView(data.x, 'rfecv', { allowNaN: true }).d
   const minFeatures = Math.min(options.minFeaturesToSelect ?? 1, d)

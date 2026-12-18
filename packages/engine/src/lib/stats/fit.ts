@@ -8,6 +8,7 @@
 
 import { grad, hessian } from '../autodiff/index.ts'
 import { meanOf, OmaiError, varianceOf } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import {
   bernoulli,
   beta,
@@ -30,7 +31,6 @@ import {
 } from '../dists/index.ts'
 import { dpotrf, dpotrs } from '../numerics/linalg/index.ts'
 import { familySolvers, type SmoothProblem, solverConfigOf, type VectorParams } from '../optim/index.ts'
-import { key as makeKey } from '../random/index.ts'
 import { dict, real, type SpaceValue } from '../space/index.ts'
 import {
   asTensor,
@@ -343,7 +343,11 @@ export function newtonMleTraining(
   const maxSteps = options.maxIterations ?? 200
   const config = solver === undefined ? undefined : solverConfigOf(mleSolvers, solver)
   if (config !== undefined && mleSolvers.modeOf(config).name !== 'levenbergNewton') {
-    const algorithm = mleSolvers.make({ logLikelihood, eta0 }, config, options.key ?? makeKey(0)) as Algorithm<unknown>
+    const algorithm = mleSolvers.make(
+      { logLikelihood, eta0 },
+      config,
+      resolveKey(options, 'newtonMleTraining'),
+    ) as Algorithm<unknown>
     return {
       algorithm,
       maxSteps,

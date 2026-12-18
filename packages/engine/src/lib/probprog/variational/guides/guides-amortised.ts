@@ -7,10 +7,11 @@
  */
 
 import { OmaiError } from '../../../base/index.ts'
+import { resolveKey } from '../../../context/index.ts'
 import { compose, type Distribution, normal } from '../../../dists/index.ts'
 import { type Module, mlp, ReLU, Tanh } from '../../../nn/index.ts'
 import { adam } from '../../../optim/index.ts'
-import { foldIn, type Key, key as makeKey } from '../../../random/index.ts'
+import { foldIn, type Key } from '../../../random/index.ts'
 import {
   add,
   asTensor,
@@ -124,9 +125,9 @@ export function amortisedGuide<D = void>(model: Model<D>, options: AmortisedGuid
     const k = total / n
     const module = mlp([d, ...(options.hidden ?? [16]), 2 * k], {
       activation: options.activation === 'relu' ? () => new ReLU() : () => new Tanh(),
-      key: options.encoderKey ?? makeKey(0),
+      key: resolveKey({ key: options.encoderKey }, 'amortisedGuide'),
     })
-    const flat = treeFlatten(module.initParams(options.encoderKey ?? makeKey(0)))
+    const flat = treeFlatten(module.initParams(resolveKey({ key: options.encoderKey }, 'amortisedGuide')))
     const e: Encoder = { site, module, k, def: flat.def, init: flat.leaves }
     cache.set(site, e)
     return e

@@ -7,7 +7,7 @@
 
 import { isOmaiError, type Json, OmaiError, quantileOf } from '../base/index.ts'
 import { bijectors, type Support } from '../dists/index.ts'
-import { foldIn, type Key, key as makeKey, uniform } from '../random/index.ts'
+import { foldIn, type Key, uniform } from '../random/index.ts'
 import { type LogDensity, target } from '../sampling/index.ts'
 import {
   add,
@@ -56,6 +56,7 @@ import {
   maxPlateNesting,
   traceFactors,
 } from './_contract.ts'
+import { PROBE_KEY } from './_probe.ts'
 import {
   enumerate,
   handle,
@@ -334,7 +335,7 @@ export function potentialEnergy<D = void>(
   options: PotentialOptions = {},
 ): UnconstrainedModel {
   const m = options.enumerate === false ? model : enumerate(model)
-  const proto = traceOf(seed(m, options.key ?? makeKey(0)), data)
+  const proto = traceOf(seed(m, options.key ?? PROBE_KEY), data)
   const depth = maxPlateNesting(proto)
   const { layout, enumerated } = latentLayout(proto)
   const dim = layout.reduce((a, l) => a + l.size, 0)

@@ -6,11 +6,12 @@
  */
 
 import { argmaxOf, type Json, meanOf, OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { solveZeroSum } from '../games/index.ts'
 import { crossEntropy } from '../losses/index.ts'
 import { mlp } from '../nn/index.ts'
 import { adam, type ParamTree } from '../optim/index.ts'
-import { foldIn, type Key, key as makeKey, uniform } from '../random/index.ts'
+import { foldIn, type Key, uniform } from '../random/index.ts'
 import {
   type AecEnv,
   type Agent,
@@ -851,7 +852,7 @@ function fspModel<S>(env: AecEnv<S, readonly number[], number>, options: Fictiti
   const size = encodedSize(observationSpace)
   const nActions = actionCount(actionSpace, 'fictitiousSelfPlay')
   const net = mlp([size, ...(options.averageHidden ?? [64]), nActions], {
-    key: foldIn(options.key ?? makeKey(0), 77),
+    key: foldIn(resolveKey(options, 'fspModel'), 77),
   })
   const best = dqn({ observationSpace, actionSpace }, options)
   return {

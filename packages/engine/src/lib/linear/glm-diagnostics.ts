@@ -6,12 +6,13 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import type { DispersionFamily, Link } from '../dists/families/index.ts'
 import type { Distribution } from '../dists/index.ts'
 import type { LearnData } from '../learn/index.ts'
 import { matrixView, sampleWeightsOf, targetVector } from '../learn/index.ts'
 import { ndtri } from '../numerics/special/index.ts'
-import { type Key, key as makeKey, uniform } from '../random/index.ts'
+import { type Key, uniform } from '../random/index.ts'
 import { add, clip, div, mul, primalOf, sqrt, square, sub, sum, type Tensor, type TensorLike } from '../tensor/index.ts'
 import { vectorTensor } from './design.ts'
 import { leverage } from './diagnostics.ts'
@@ -95,7 +96,7 @@ export function glmResiduals(fit: GlmFitLike, data: LearnData, options: GlmResid
       let u: TensorLike = upper
       if (isDiscrete(law)) {
         const lower = law.cdf(sub(y, 1))
-        const draws = uniform(options.key ?? makeKey(0), [n])
+        const draws = uniform(resolveKey(options, 'glmResiduals'), [n])
         u = add(lower, mul(draws, sub(upper, lower)))
       }
       // Keep the normal score finite when a probability rounds to 0 or 1.

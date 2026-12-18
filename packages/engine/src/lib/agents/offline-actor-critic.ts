@@ -7,9 +7,10 @@
  */
 
 import { argmaxOf, type Json, OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { expectile, mse } from '../losses/index.ts'
 import { incrementalUpdate, type ParamTree } from '../optim/index.ts'
-import { foldIn, type Key, key as makeKey, normal } from '../random/index.ts'
+import { foldIn, type Key, normal } from '../random/index.ts'
 import { categoricalPolicy, gaussianPolicy, type Transition } from '../rl/index.ts'
 import {
   add,
@@ -171,7 +172,7 @@ export function iqlLearner<O, A>(
 ): ObservableOfflineLearner<IqlState, O, A, IqlActChannels> {
   const sp = offlineSpaces(env)
   const hidden = options.hidden ?? [64, 64]
-  const key = options.key ?? makeKey(0)
+  const key = resolveKey(options, 'iqlLearner')
   const gamma = options.gamma ?? 0.99
   const tauE = options.expectile ?? 0.7
   const beta = options.temperature ?? 3
@@ -380,7 +381,7 @@ export function td3bcLearner<O>(
   const sp = offlineSpaces(env)
   if (sp.discrete) throw new OmaiError('value', 'td3bc: needs a box action space')
   const hidden = options.hidden ?? [64, 64]
-  const key = options.key ?? makeKey(0)
+  const key = resolveKey(options, 'td3bcLearner')
   const gamma = options.gamma ?? 0.99
   const tau = options.tau ?? 0.005
   const policyNoise = options.policyNoise ?? 0.2

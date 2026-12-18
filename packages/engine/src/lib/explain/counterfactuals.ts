@@ -863,7 +863,7 @@ function faceRun(
       }),
       faceContract,
     ),
-    init: () => ({ search: inner.init(key0), best: -1 }),
+    init: (key) => ({ search: inner.init(key), best: -1 }),
     step: (s, ctx) => {
       // The search settles nodes in order of cost, so the first qualifying node is the cheapest; settling goes on while
       // costs tie, so that the lowest index among equals wins.
@@ -914,8 +914,6 @@ function faceRun(
   }
   return { algorithm, finish, nodes: n }
 }
-
-const key0: Key = resolveKey({}, 'faceCounterfactual')
 
 /**
  * FACE (Poyiadzi et al. 2020) as a stepped algorithm: Dijkstra over the density-weighted k-nearest-neighbour graph of x

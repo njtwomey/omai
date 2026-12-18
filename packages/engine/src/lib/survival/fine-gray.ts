@@ -10,8 +10,9 @@
 
 import { hessian } from '../autodiff/index.ts'
 import { OmaiError, type TestResult } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { declaredSolver, type SmoothProblem, smoothSolvers } from '../optim/index.ts'
-import { type Key, key as makeKey } from '../random/index.ts'
+import type { Key } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
 import {
   add,
@@ -337,7 +338,7 @@ export function fineGray(
 ): FineGrayFit {
   const h = { ...fineGrayDefaults, ...hyper }
   const problem = fineGrayProblem(data, { ridge: h.ridge })
-  const key: Key = run.key ?? makeKey(0)
+  const key: Key = resolveKey(run, 'fineGray')
   const result = runAlgorithm(declaredSolver(problem, h.solver, key), { ...run, key, maxSteps: h.maxIter })
   const beta = smoothSolvers.params(h.solver, result.state).x
   const p = problem.p

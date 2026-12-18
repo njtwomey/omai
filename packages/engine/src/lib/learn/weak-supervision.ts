@@ -8,11 +8,12 @@
  */
 
 import { type Json, logSumExpOf, maxOf, OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { cdist } from '../numerics/geometry/index.ts'
 import { lstsq, matrixRank, solve } from '../numerics/linalg/index.ts'
 import { logSigmoid } from '../numerics/special/index.ts'
 import { type LbfgsState, lbfgsAlgorithm } from '../optim/index.ts'
-import { foldIn, type Key, key as makeKey, permutation, uniform } from '../random/index.ts'
+import { foldIn, type Key, permutation, uniform } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import {
   add,
@@ -279,7 +280,7 @@ export function majorityVote(
   const w = options.weights ?? new Array<number>(m).fill(1)
   if (w.length !== m) throw new OmaiError('shape', `majorityVote: ${w.length} weights for ${m} sources`)
   const ties = options.ties ?? 'abstain'
-  const draws = ties === 'random' ? uniform(options.key ?? makeKey(0), [n]) : undefined
+  const draws = ties === 'random' ? uniform(resolveKey(options, 'majorityVote'), [n]) : undefined
   const labels: number[] = []
   const proba: number[][] = []
   const covered: boolean[] = []

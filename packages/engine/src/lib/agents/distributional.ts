@@ -7,6 +7,7 @@
  */
 
 import { type Json, linspaceNumbers, OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { ndtr, ndtri } from '../numerics/special/index.ts'
 import { foldIn, type Key, key as makeKey, uniform } from '../random/index.ts'
 import type { ObservableAgent } from '../rl/index.ts'
@@ -327,7 +328,7 @@ function categoricalHead(
   const vMax = options.vMax ?? 10
   const support = categoricalSupport(vMin, vMax, atoms)
   const z = vectorTensor(support)
-  const net = qNetwork(d, nA, { ...options, atoms }, options.key ?? makeKey(0))
+  const net = qNetwork(d, nA, { ...options, atoms }, resolveKey(options, 'categoricalHead'))
   const noisy = options.noisy ?? false
   const probs = (p: QParams, x: Value, k?: Key): Value => softmax(net.apply(p, x, k), -1)
   const q = (p: QParams, x: Value, k?: Key): Value => matmul(probs(p, x, k), z)
@@ -509,7 +510,7 @@ export interface QrDqnOptions extends DqnOptions {
 function quantileNet(env: Spaces, options: QrDqnOptions): QNetwork {
   const d = observationSize(env.observationSpace)
   const nA = actionCount(env.actionSpace, 'qrDqn')
-  return qNetwork(d, nA, { ...options, atoms: options.quantiles ?? 200 }, options.key ?? makeKey(0))
+  return qNetwork(d, nA, { ...options, atoms: options.quantiles ?? 200 }, resolveKey(options, 'quantileNet'))
 }
 
 /**
@@ -665,7 +666,7 @@ export function iqn(
       hidden: options.hidden ?? [64],
       ...(options.embedding === undefined ? {} : { embedding: options.embedding }),
     },
-    options.key ?? makeKey(0),
+    resolveKey(options, 'iqn'),
   )
   const grid = beta(Array.from({ length: K }, (_, k) => (k + 0.5) / K))
   const fractions = (rows: number, k?: Key): Tensor => {

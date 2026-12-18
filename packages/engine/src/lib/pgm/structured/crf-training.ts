@@ -14,6 +14,7 @@
  */
 
 import { OmaiError } from '../../base/index.ts'
+import { resolveKey } from '../../context/index.ts'
 import { familySolvers, type SmoothProblem, slotAlgorithm, type VectorParams } from '../../optim/index.ts'
 import { foldIn, type Key, key as makeKey } from '../../random/index.ts'
 import type { SpaceValue } from '../../space/index.ts'
@@ -234,7 +235,7 @@ export function crfTrainAlgorithm(
     table: crfSolvers,
     solver,
     tol,
-    key: options.key ?? makeKey(0),
+    key: resolveKey(options, 'crfTrainAlgorithm'),
     view: (r) => {
       const { error, ...rest } = structuredTrainView(crfStructuredProblem(problem), r)
       return { ...rest, sequenceError: error, evaluations: 0, stalled: false }

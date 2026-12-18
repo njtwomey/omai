@@ -5,7 +5,8 @@
  */
 
 import { type Json, meanOf, OmaiError, varianceOf } from '../base/index.ts'
-import { foldIn, type Key, key as makeKey } from '../random/index.ts'
+import { resolveKey } from '../context/index.ts'
+import { foldIn, type Key } from '../random/index.ts'
 import type { Scene } from '../scene/index.ts'
 import {
   type Algorithm,
@@ -345,7 +346,7 @@ export function compareAgents<S, O, A>(
   const names = Object.keys(policies)
   if (names.length === 0) throw new OmaiError('value', 'compareAgents: no policies given')
   const episodes = options.episodes ?? 20
-  const root = options.key ?? makeKey(options.seed ?? 0)
+  const root = resolveKey(options, 'compareAgents')
   const returns: Record<string, number[]> = {}
   const meanReturn: Record<string, number> = {}
   const stdReturn: Record<string, number> = {}

@@ -124,7 +124,7 @@ describe('GAIL', () => {
       action: expert(o),
     }))
   const path = [0, 4, 5, 6, 7]
-  const options = { hidden: [16], learningRate: 3e-3, nEpochs: 4, nSteps: 128, batchSize: 32 } as const
+  const options = { hidden: [16], learningRate: 3e-3, nEpochs: 4, nSteps: 128, batchSize: 32, key: key(0) } as const
 
   it('improves imitation of the expert from the discriminator reward alone', () => {
     const agent = gail<number>(env, demonstrations, {
@@ -214,10 +214,13 @@ describe('daggerPolicy', () => {
 
   it('needs the activation of the state: rebuilt as ReLU it gives a different network', () => {
     const env = timeLimit(make(cartPoleDefinition), 30)
-    const run = runAlgorithm(daggerAlgorithm(env, expert, { hidden: [6], activation: 'tanh', epochs: 40 }), {
-      maxSteps: 2,
-      seed: 1,
-    })
+    const run = runAlgorithm(
+      daggerAlgorithm(env, expert, { hidden: [6], activation: 'tanh', epochs: 40, key: key(0) }),
+      {
+        maxSteps: 2,
+        seed: 1,
+      },
+    )
     const own = daggerPolicy(run.state, env)
     const relu = daggerPolicy({ ...run.state, activation: 'relu' }, env)
     const probes = run.state.dataset.map((d) => d.observation)

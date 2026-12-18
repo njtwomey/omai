@@ -7,7 +7,8 @@
 
 import { type Json, OmaiError } from '../base/index.ts'
 import { initialCentres, lloydAlgorithm } from '../cluster/index.ts'
-import { type Key, key as makeKey } from '../random/index.ts'
+import { resolveKey } from '../context/index.ts'
+import type { Key } from '../random/index.ts'
 
 import type { Tensor, TensorLike } from '../tensor/index.ts'
 import {
@@ -787,7 +788,7 @@ export function kmeansQuantise(
   const n = r.h * r.w
   if (!(Number.isInteger(k) && k >= 1 && k <= n)) throw new OmaiError('value', 'kmeansQuantise: k must be in 1..pixels')
   const rows = Array.from({ length: n }, (_, i) => Array.from(r.data.subarray(i * r.c, (i + 1) * r.c)))
-  const init = initialCentres(rows, k, 'k-means++', options.key ?? makeKey(0))
+  const init = initialCentres(rows, k, 'k-means++', resolveKey(options, 'kmeansQuantise'))
   const st = runAlgorithm(lloydAlgorithm(rows, init), {
     maxSteps: options.maxIter ?? 50,
     ...traceTarget(options),

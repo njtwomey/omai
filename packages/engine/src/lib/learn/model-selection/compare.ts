@@ -8,6 +8,7 @@
  */
 
 import { type Alternative, meanOf, OmaiError, type TestResult, varianceOf } from '../../base/index.ts'
+import { resolveKey } from '../../context/index.ts'
 import { studentisedRange } from '../../dists/index.ts'
 import { fdtrc, ndtr, stdtr, stdtrit } from '../../numerics/special/index.ts'
 import { type Key, key as makeKey } from '../../random/index.ts'
@@ -314,7 +315,7 @@ export function pairedCvScores(
   data: LearnData,
   options: PairedScoresOptions = {},
 ): PairedScores {
-  const key0 = options.key ?? makeKey(0)
+  const key0 = resolveKey(options, 'pairedCvScores')
   const splitter = options.splitter ?? repeatedKFold(2, 5)
   const input = splitInputOf(data)
   const folds = splitIndices(splitter, input, key0)

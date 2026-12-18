@@ -10,6 +10,7 @@
 
 import { grad, valueAndGrad } from '../../autodiff/index.ts'
 import { OmaiError } from '../../base/index.ts'
+import { resolveKey } from '../../context/index.ts'
 import { mse } from '../../losses/index.ts'
 import {
   adam,
@@ -19,7 +20,7 @@ import {
   type LearningRate,
   sgd,
 } from '../../optim/index.ts'
-import { foldIn, type Key, key as makeKey } from '../../random/index.ts'
+import { foldIn, type Key } from '../../random/index.ts'
 import {
   add,
   asTensor,
@@ -439,7 +440,7 @@ export interface MetaLearnResult {
 export function metaLearn(options: MetaLearnOptions): MetaLearnResult {
   const { state } = runAlgorithm(metaLearnAlgorithm(options), {
     maxSteps: options.iterations,
-    key: options.key ?? makeKey(0),
+    key: resolveKey(options, 'metaLearn'),
   })
   return { params: state.params, history: state.history }
 }

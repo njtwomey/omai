@@ -8,9 +8,9 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { declaredSolver, type SmoothProblem, smoothSolvers } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
-import { key as makeKey } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
 import {
   add,
@@ -249,7 +249,7 @@ export function discreteHazard(
 ): DiscreteHazardFit {
   const solver = hyper.solver ?? { kind: 'newton', gradTol: 1e-8 }
   const problem = discreteHazardProblem(rows, hyper)
-  const key: Key = run.key ?? makeKey(0)
+  const key: Key = resolveKey(run, 'discreteHazard')
   const result = runAlgorithm(declaredSolver(problem, solver, key), { ...run, key, maxSteps: hyper.maxIter ?? 100 })
   const theta = smoothSolvers.params(solver, result.state).x
   return {

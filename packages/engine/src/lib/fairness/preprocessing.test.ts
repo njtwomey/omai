@@ -1,5 +1,6 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
+import { key } from '../random/index.ts'
 import { type Tensor, toFlat } from '../tensor/index.ts'
 import { encodeState, runAlgorithm } from '../trace/index.ts'
 import {
@@ -112,7 +113,7 @@ describe('massaging, preferential sampling, label mapping and fair representatio
     const x = Array.from({ length: 40 }, (_, i) => [Math.sin(i), (i % 2) * 2 + Math.cos(i)])
     const labels = x.map((r) => ((r[1] ?? 0) > 1 ? 1 : 0))
     const groups = x.map((_, i) => i % 2)
-    const options = { prototypes: 3, weights: { parity: 1 } }
+    const options = { prototypes: 3, weights: { parity: 1 }, key: key(0) }
 
     it('reproduces the L-BFGS fit of the default solver', () => {
       const fit = learnFairRepresentation(x, labels, groups, options)

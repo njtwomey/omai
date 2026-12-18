@@ -7,7 +7,8 @@
  */
 
 import { meanOf, OmaiError, popcount, varianceOf } from '../base/index.ts'
-import { foldIn, type Key, key as makeKey, permutation } from '../random/index.ts'
+import { resolveKey } from '../context/index.ts'
+import { foldIn, type Key, permutation } from '../random/index.ts'
 import { dict, type OptionTable, optionTable } from '../space/index.ts'
 import { toFlat } from '../tensor/index.ts'
 import {
@@ -459,7 +460,7 @@ export function sampledShapleyAlgorithm(
       ? (members: readonly number[]): number => value([...members].sort((a, b) => a - b))
       : (members: readonly number[]): number => coalitionValue(value, members)
   const orderAt = orderSamplers.make({ kind: options.antithetic === true ? 'antithetic' : 'independent' })(
-    options.key ?? makeKey(0),
+    resolveKey(options, 'sampledShapleyAlgorithm'),
     n,
   )
   let empty: number | undefined

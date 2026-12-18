@@ -8,6 +8,7 @@
  */
 
 import { type Json, OmaiError, toRows } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import type { DispersionFamily, Link } from '../dists/families/index.ts'
 import { collecting, type MatrixView } from '../learn/index.ts'
 import { cholesky, choSolve, ddot, dgemv, dnrm2, lstsq, pinv, svd, weightedGram } from '../numerics/linalg/index.ts'
@@ -296,7 +297,7 @@ export function solveGlmWith(problem: GlmDesignProblem, config: SpaceValue, opti
     })
   const fit = fitGlm(factory, config, {
     ...(options.maxIter === undefined ? {} : { maxSteps: options.maxIter }),
-    key: options.key ?? key(0),
+    key: resolveKey(options, 'solveGlmWith'),
     ...runOf(options),
     ...(onStep === undefined ? {} : { onStep: stepped }),
   })
@@ -849,7 +850,7 @@ export function solveGlm(problem: GlmDesignProblem, options: SolveOptions = {}):
 /** A penalised GLM without an L1 part by `smoothSolvers`' coordinate descent, which the GLM table does not list. */
 function smoothDescentSolve(problem: GlmDesignProblem, config: SpaceValue, options: SolveOptions): GlmSolution {
   const d = problem.design.x.d
-  const runKey = options.key ?? key(0)
+  const runKey = resolveKey(options, 'smoothDescentSolve')
   const inner = smoothSolvers.make(
     glmSmoothProblem(factoryProblem(problem, options.start)),
     { gradTol: options.tol ?? 1e-8, ...(config as Record<string, SpaceValue>) },

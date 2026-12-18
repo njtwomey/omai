@@ -56,7 +56,9 @@ describe('the base draws', () => {
 
 describe('a Gaussian target, by closed forms', () => {
   it('has a mean-field optimum with variances 1 / P_ii, so the sd ratio is sqrt(1 - rho^2), and the full-rank optimum is the target', () => {
-    const mf = dadvi(correlated, { key: key(0), draws: 30, matchMoments: true, gradTol: 1e-11 })
+    // gradTol 1e-9: from the start that key 0 draws (since the initial-parameter search draws each try from its step key)
+    // the gradient norm stops at 3.3e-10, the floor of the arithmetic, with the scale exact to 1e-11 either way.
+    const mf = dadvi(correlated, { key: key(0), draws: 30, matchMoments: true, gradTol: 1e-9 })
     for (const v of toFlat(mf.scale)) expect(v).toBeCloseTo(Math.sqrt(1 - RHO * RHO), 8)
     for (const v of toFlat(mf.mean)) expect(Math.abs(v)).toBeLessThan(1e-8)
     expect(mf.converged).toBe(true)

@@ -13,9 +13,10 @@
 
 import type { Json } from '../base/index.ts'
 import { OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import type { DispersionFamily, Link } from '../dists/families/index.ts'
 import { ddot, dnrm2, dpotrf, dpotrs, weightedGram } from '../numerics/linalg/index.ts'
-import { type Key, key as makeKey } from '../random/index.ts'
+import type { Key } from '../random/index.ts'
 import { dict, int, real, type SpaceValue } from '../space/index.ts'
 import {
   add,
@@ -636,7 +637,7 @@ export function fitGlm(
   const kind = glmSolvers.modeOf(config).name
   const history: number[] = []
   const path: Float64Array[] = []
-  const key = options.key ?? makeKey(options.seed ?? 0)
+  const key = resolveKey(options, 'fitGlm')
   const inner = glmSolvers.make(problem, config, key)
   const tracked: Algorithm<unknown> = {
     ...inner,

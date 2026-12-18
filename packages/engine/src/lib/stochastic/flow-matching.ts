@@ -12,12 +12,13 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { euler, heun, midpoint, odeint, rk4 } from '../dynamics/ode/index.ts'
 import type { Module, TrainState } from '../nn/index.ts'
 import { trainState, trainStep } from '../nn/index.ts'
 import { cdist } from '../numerics/geometry/index.ts'
 import { adam, type GradientTransformation, linearSumAssignment } from '../optim/index.ts'
-import { foldIn, type Key, key as makeKey, normal, randint, uniform } from '../random/index.ts'
+import { foldIn, type Key, normal, randint, uniform } from '../random/index.ts'
 import {
   add,
   argsort,
@@ -422,7 +423,11 @@ export function trainFlowMatching(network: ScoreNetwork, data: TensorLike, optio
       return next
     },
   }
-  const { state } = runAlgorithm(tracked, { ...traceOf(options), maxSteps: steps, key: key ?? makeKey(0) })
+  const { state } = runAlgorithm(tracked, {
+    ...traceOf(options),
+    maxSteps: steps,
+    key: resolveKey({ key }, 'trainFlowMatching'),
+  })
   return { params: state.params, model: networkFlow(network, state.params), losses, state }
 }
 
