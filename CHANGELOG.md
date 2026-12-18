@@ -154,6 +154,28 @@ Inline maths and layout fixes for the ml-concepts site, what a run says about it
   - Integration. The autoencoder family answers `transformed` in a query. Where two branches built the same thing, one kept its name and the other moved: the two-tower contrastive trainer is `learn/contrastive-dual-encoder.ts` (`contrastiveDualEncoder`, `contrastiveDualEncoderAlgorithm`; `dualEncoder` is the projection heads over frozen towers), the PDE network is `learn/physics-informed-network.ts` (`physicsInformedNetwork`; `physicsInformedOscillator` stays in `physics-informed.ts`), the picture augmentations of the requests are `withMovedAffine`, `withMovedRandAugment` and `augmentMovedImage` (`withRandomAffine`, `withRandAugment` and `augmentImage` are the data-check branch's), and `agents/gittins.ts` holds the one Gittins index the agents use (`rl/gittins.ts` has a second, redundant one).
   - After the join. A composite fit (`columnTransformer`, `featureUnion`, `transformedTargetRegressor`) ends its run `completed` with a reason (`traceCall` takes a `reason` option); `weightOfEvidenceEncoder`, `leaveOneOutEncoder`, `quantileEncoder`, `datePartsEncoder` and `cyclicalEncoder` end their run on a traced tape; `invCal` records `solver/rho`; the span of `contrastiveDualEncoder`'s query answer is `transformed`; an `ODEBlock` lists no taps for its field (the field runs inside the solver, many times for one output), so a neural ODE classifier no longer declares `layer/<i>/activations` for the layers of its field; a layer of a network that is not a plain chain has its `layer/<i>/activations` declared when that network taps the layer's own output by its path (the image classifier on a `NamedSequential` no longer declares paths it cannot write); `perplexityCalibrationAlgorithm`'s `error` is tagged a residual. The observability tests have cases and rows for the estimators and algorithms the join added.
 
+Behaviour changes from the design review of December 2026 (D2, D7, D8):
+- omai-engine `trace`: an algorithm with no `serialise` is checkpointed by the generic state codec, so `seek`, `stateAt`,
+  `fork` and probes of past steps work for every session under the default `past: true`. A session with a past now fails
+  when it opens, naming the algorithm, if its first state holds what the codec refuses (a map, a set, a class instance, a
+  function), where it used to fail at the first `stateAt` or `fork`; give the algorithm `serialise` and `deserialise`, or
+  open the session with `past: false`. A run on its own keeps no checkpoint of such a state, as before.
+- omai-engine `trace`: the `persistent` option of `Algorithm` is removed (nothing used it). Arrays in a state keep their
+  empty places through a checkpoint (`[undefined, x]` used to come back as `[null, x]`).
+- omai-engine `losses`: these losses now throw a shape error naming the loss where they used to broadcast mismatched
+  shapes into a wrong number: `categoricalFocal`, `multiLabelSoftMargin`, `crossEntropy`, `nllLoss`,
+  `generalisedCrossEntropy`, `truncatedCrossEntropy`, `symmetricCrossEntropy`, `probabilityMae`, `bootstrapped`, `forwardCorrected`, `backwardCorrected`, `biTemperedLogistic`,
+  `crammerSinger`, `westonWatkins`, `evidentialNll`, `dice`, `tversky`, `focalTversky`, `lovaszHinge`,
+  `lovaszSoftmax`, `rankNet`, `pairwiseHinge`, `lambdaRank`, `listNet`, `softmaxRanking`, `listMle`, `approxNdcg`,
+  `bpr` (broadcasting kept within one rank), `sequenceLogProb`, `bradleyTerry`, `orpo`, `simpo`,
+  `bernoulliLogLikelihood`, `gaussianLogLikelihood`, `gaussianKl`, `negativeElbo`, `alignment`, `hingeEmbedding`,
+  `ntXent`, `supervisedContrastive`, `klDivergence`, `jensenShannon`, `mmd`, `sinkhorn`, `coral`.
+- omai-engine: MCTS keeps its tree once, under `root`; the Krylov solvers, `emAlgorithm` and `gibbsAlgorithm` continue
+  exactly from a checkpoint (a fork or a resumed run of them used to lose the residual history, throw, or skip every block).
+- Tests: the observability conformance has four new rules, R11 to R14 (the same seed gives the same tape, a sought step is
+  exact, a fork continues exactly, a fork on another seed draws anew where the steps are random), and an exemption may name
+  a base (`docs/observability/README.md`, section 5).
+
 ## 0.1.17
 
 Layout faults in omai-render found by a visual review of the ml-concepts site, inline maths in chart text, and two engine
