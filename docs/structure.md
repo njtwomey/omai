@@ -3166,6 +3166,9 @@ by the adjoint method in `ode/adjoint.ts`. Neural ODEs and PINNs in `methods/sci
 - `pde/method-of-lines.ts`: semi-discretisation of PDEs into ODE systems for `solveIvp`.
 - `pde/operators.ts`: differential operators applied to functions by autodiff (gradient, divergence, Laplacian,
   time derivatives of networks): the residual machinery used by physics-informed networks.
+- `pde/problems.ts`: named equations with their conditions, exact solutions, lifts and envelopes (`poissonProblem`,
+  `heatProblem`, `burgersProblem` by Cole-Hopf, `layerProblem`, `convectionProblem`), for the solvers and for
+  `learn/physics-informed.ts`.
 - `pde/stability.ts`: von Neumann analysis, CFL conditions, numerical dispersion and dissipation.
 - `pde/fokker-planck.ts`: density evolution for SDEs (Scharfetter-Gummel), stationary densities;
   `fokkerPlanckAlgorithm` steps the density (logs `pde/t`, `density`, `mean`, `variance`, `mass`, `entropy`),
@@ -4995,6 +4998,9 @@ modAL for active learning, diffprivlib and opacus for privacy
   refit), query-strategy contract (uncertainty, margin, entropy, random, ranked batch, expected error reduction, query
   by committee, expected model change, BALD and BatchBALD, density-weighted uncertainty, k-centre core sets through
   `coresets.ts`, BADGE), budget handling. `activeLearningAlgorithm` is the stepped form.
+- `physics-informed.ts`: physics-informed networks as a traced algorithm (`physicsInformedAlgorithm`: Adam then L-BFGS,
+  soft or hard conditions, Fourier features, gradient and tangent-kernel loss weights, residual-adaptive points, causal
+  weights, learned coefficients) and the `physicsInformedNetwork` estimator, on the problems of `dynamics/pde/problems.ts`.
 - `self-paced.ts`: self-paced learning around any classifier or regressor (`selfPacedAlgorithm`, one reweighting and
   refit per step; `selfPacedLearning`; hard, linear and logarithmic weights in `selfPacedWeights`).
 - `coresets.ts`: Gonzalez's k-centre traversal (`kCenterGreedyAlgorithm`, with fixed outside centres), kernel herding,

@@ -1,4 +1,5 @@
 import { algorithmRow, describeAlgorithmChannels } from '../../testing/algorithm-channels.ts'
+import { heatProblem } from '../dynamics/pde/index.ts'
 import * as Lin from '../linear/index.ts'
 import { Linear } from '../nn/index.ts'
 import { sgd } from '../optim/index.ts'
@@ -53,6 +54,7 @@ import { mrmrChannels } from './mrmr.ts'
 import { naiveBayesChannels, tanChannels } from './naive-bayes.ts'
 import { coTeachingChannels } from './noisy-labels.ts'
 import { pavaChannels } from './pava.ts'
+import { physicsInformedChannels } from './physics-informed.ts'
 import { hartCondensingChannels } from './preprocessing/hart-condensing.ts'
 import * as Preprocessing from './preprocessing/index.ts'
 import { gradientLeakageChannels, modelInversionChannels } from './privacy-attacks.ts'
@@ -215,6 +217,23 @@ const sessions = [...toFlat(arange(12))].map((s) => ({
 }))
 
 describeAlgorithmChannels([
+  algorithmRow(
+    () => {
+      const problem = heatProblem()
+      return Learn.physicsInformedAlgorithm(problem, problem.conditions(), {
+        hidden: [4],
+        points: 8,
+        steps: 6,
+        polish: 3,
+        learn: ['nu'],
+        causal: 1,
+        balance: 'ntk',
+        balanceEvery: 3,
+      })
+    },
+    physicsInformedChannels,
+    10,
+  ),
   algorithmRow(
     () =>
       Learn.activeLearningAlgorithm(exCoin, {

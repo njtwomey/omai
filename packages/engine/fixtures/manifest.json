@@ -735,6 +735,14 @@
       "cases": 4
     },
     {
+      "fixture": "dynamics/pde/problems.json",
+      "source": "oracle/cases/dynamics/pde/problems.py",
+      "reference": {
+        "scipy": "1.18.1"
+      },
+      "cases": 2
+    },
+    {
       "fixture": "dynamics/pde/spectral.json",
       "source": "oracle/cases/dynamics/pde/spectral.py",
       "reference": {

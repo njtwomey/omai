@@ -7,6 +7,7 @@
  */
 
 import { normal as gaussian } from '../lib/dists/index.ts'
+import { heatProblem, poissonProblem } from '../lib/dynamics/pde/index.ts'
 import * as Learn from '../lib/learn/index.ts'
 import * as Sel from '../lib/learn/model-selection/index.ts'
 import * as Pre from '../lib/learn/preprocessing/index.ts'
@@ -54,6 +55,10 @@ import {
   scalar,
   solverCase,
 } from '../lib/trace/index.ts'
+
+// A differential equation with the points where its solution is known.
+const poisson = poissonProblem()
+const heat = heatProblem()
 
 // The data. Row i has the columns sin(i), cos(2i), sin(5i + 1) and (i mod 7) - 3.
 const N = 24
@@ -879,6 +884,36 @@ export const cases: readonly ObservableCase[] = [
     },
     Learn.leakageContract,
     { steps: 6, skip: noStop(fixedSteps) },
+  ),
+  // physics-informed networks: a differential equation as the objective, the conditions as the data
+  solverCase(
+    'physicsInformedAlgorithm',
+    () =>
+      Learn.physicsInformedAlgorithm(heat, heat.conditions(), {
+        hidden: [4],
+        points: 8,
+        steps: 6,
+        polish: 2,
+        learn: ['nu'],
+        causal: 1,
+      }),
+    {
+      steps: 8,
+      failure: failureFixture(() =>
+        Learn.physicsInformedAlgorithm(heat, heat.conditions(), {
+          hidden: [4],
+          points: 8,
+          steps: 4,
+          learningRate: 1e300,
+        }),
+      ),
+    },
+  ),
+  estimatorCase(
+    'physicsInformedNetwork',
+    () => Learn.physicsInformedNetwork.with({ problem: poisson, hidden: [4], points: 8, steps: 6 }),
+    poisson.conditions(),
+    { steps: 8 },
   ),
 ]
 
