@@ -9122,6 +9122,9 @@ built from: `data`, `random`, `dists`, `probprog`, `stochastic`, `graph`, `text`
   `meanGap`); truth: the regime of every step, the innovations, the changepoints, coefficients, levels, scales and transition matrix.
 - `motif-series.ts`: `motifSeries`, several motifs planted at known places with a scale and offset of their own per copy, in noise
   on a random walk; truth: every copy, the starts of each motif, the shapes, the planted signal and a label per sample.
+- `quantile-outputs.ts`: `quantileModelOutputs`, the quantiles a model predicts at several levels over `quantileCurves` data, too
+  narrow, too wide or shifted by chosen amounts; truth: the true quantiles, the coverage of every level, the model's quantile at
+  any level and the level to ask for a target coverage.
 - `cocktail-party.ts`: `cocktailParty`, voices, a melody and percussion heard by microphones with gains `1 / (distance + 0.1)`
   (truth: sources, mixing, its pseudo-inverse, the places, the kinds, the sampling rate), and `cocktailPartySources`, the sources alone.
 - `nested-clusters.ts`: `nestedClusters`, groups of points whose centres are the leaves of a random binary tree (a coalescent),

@@ -93,6 +93,7 @@ import { irtResponses, pottsSamples } from './planted-pgm.ts'
 import { gaussianGraph } from './precision-graphs.ts'
 import { miscalibratedPredictions, survivalData } from './predictions.ts'
 import { pulseTrain } from './pulse-trains.ts'
+import { quantileModelOutputs } from './quantile-outputs.ts'
 import {
   clickLogs,
   implicitFeedback,
@@ -323,6 +324,7 @@ export const datasetGenerators: Readonly<Record<string, DatasetGenerator>> = {
   spokenDigits,
   stepCurve,
   strokeGlyphs,
+  quantileModelOutputs,
   motifSeries,
   arRegimes,
   noisyDigits,
@@ -493,6 +495,7 @@ export const datasetRegistry: DatasetRegistry = registry<DatasetEntry>([
     ['sparseDictionary', 'Sparse codes through a dictionary'],
     ['sparseCodedSignal', 'Signals of a few atoms over a dictionary'],
     ['nestedClusters', 'Groups on a random tree with merge heights'],
+    ['quantileModelOutputs', 'Predicted quantiles with known coverage'],
   ]),
   ...g('image', [
     ['barsAndStripes', 'Bars and stripes'],
