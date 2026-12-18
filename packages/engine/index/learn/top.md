@@ -8,8 +8,6 @@ Part of [learn](../learn.md).
 - function `drift.ts` (file): Concept-drift detectors: DDM, EDDM, ADWIN, KSWIN. `src/lib/learn/drift.ts:1` `omai-engine/learn`
 - function `feature-selection-wrappers.ts` (file): RFE, sequential selection and stability selection around any estimator. `src/lib/learn/feature-selection-wrappers.ts:1` `omai-engine/learn`
 
-- estimator `physics-informed-network.ts` (file): Physics-informed neural network for differential equations, forward and inverse. `src/lib/learn/physics-informed-network.ts:1` `omai-engine/learn`
-
 - structure `channels.ts` (file): The typed channels of the learning estimators. `src/lib/learn/channels.ts:1` `omai-engine/learn`
 - structure `estimator.ts` (file): The estimator protocol: hyperparameters, fitted values with verbs, channels, serialisation. `src/lib/learn/estimator.ts:1` `omai-engine/learn`
 - structure `stepped.ts` (file): Sessions for one-call fits that iterate: the fit's loop, stepped. `src/lib/learn/stepped.ts:1` `omai-engine/learn`
@@ -121,7 +119,7 @@ Part of [learn](../learn.md).
 - estimator `oneVsOne`: Multiclass by one classifier per pair. `src/lib/learn/multiclass.ts:404` `omai-engine/learn`
 - estimator `oneVsRest`: Turn a binary classifier into a multiclass one. `src/lib/learn/multiclass.ts:266` `omai-engine/learn`
 - estimator `outputCode`: Multiclass by error-correcting output codes. `src/lib/learn/multiclass.ts:661` `omai-engine/learn`
-- estimator `physicsInformedNetwork`: Physics-informed network: solve an equation, or find its coefficients. `src/lib/learn/physics-informed-network.ts:666` `omai-engine/learn`
+- estimator `physicsInformedNetwork`: Physics-informed network: solve an equation, or find its coefficients. `src/lib/learn/physics-informed-network.ts:664` `omai-engine/learn`
 - estimator `physicsInformedOscillator`: Physics-informed network (PINN) of a damped oscillator. `src/lib/learn/physics-informed.ts:270` `omai-engine/learn`
 - estimator `pipeline`: Chain of steps fitted in order, like sklearn Pipeline. `src/lib/learn/compose.ts:378` `omai-engine/learn`
 - estimator `popularityRecommender`: Popularity recommender, the baseline. `src/lib/learn/recommender.ts:131` `omai-engine/learn`
@@ -187,7 +185,7 @@ Part of [learn](../learn.md).
 - algorithm `modelInversionAlgorithm`: Model inversion attack. `src/lib/learn/privacy-attacks.ts:533` `omai-engine/learn`
 - algorithm `mrmrAlgorithm`: mRMR feature selection. `src/lib/learn/mrmr.ts:100` `omai-engine/learn`
 - algorithm `pavaAlgorithm`: Pool adjacent violators (isotonic regression). `src/lib/learn/pava.ts:174` `omai-engine/learn`
-- algorithm `physicsInformedAlgorithm`: Train a physics-informed network, recording losses, field and collocation points. `src/lib/learn/physics-informed-network.ts:360` `omai-engine/learn`
+- algorithm `physicsInformedAlgorithm`: Train a physics-informed network, recording losses, field and collocation points. `src/lib/learn/physics-informed-network.ts:358` `omai-engine/learn`
 - algorithm `positionBasedAlgorithm`: Position-based click model by EM. `src/lib/learn/click-models.ts:147` `omai-engine/learn`
 - algorithm `rademacherAlgorithm`: Empirical Rademacher complexity by Monte Carlo. `src/lib/learn/theory.ts:541` `omai-engine/learn`
 - algorithm `reliefAlgorithm`: Relief and ReliefF feature weighting. `src/lib/learn/relief.ts:82` `omai-engine/learn`
