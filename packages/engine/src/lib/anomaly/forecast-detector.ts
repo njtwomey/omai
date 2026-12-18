@@ -10,7 +10,31 @@ import { type Json, OmaiError } from '../base/index.ts'
 import type { LearnData } from '../learn/index.ts'
 import { choice, dict, real } from '../space/index.ts'
 import { quantile } from '../stats/index.ts'
-import { asTensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import {
+  abs,
+  arange,
+  asTensor,
+  concat,
+  div,
+  equal,
+  full,
+  greater,
+  greaterEqual,
+  isnan,
+  logicalAnd,
+  logicalNot,
+  mul,
+  ones,
+  reshape,
+  slice,
+  sqrt,
+  sub,
+  type Tensor,
+  type TensorLike,
+  toFlat,
+  type Value,
+  where,
+} from '../tensor/index.ts'
 import {
   type ArimaFit,
   type ArimaForecaster,
@@ -30,7 +54,6 @@ import {
   structuralModel,
 } from '../timeseries/index.ts'
 import type { ChannelTable, Config, Contract, Method, Steps } from '../trace/index.ts'
-import { vector } from './_chains.ts'
 import { type DetectorFit, fittedDetector, fromMethod, inOneStep } from './_fitted-detector.ts'
 import { FORECAST_RESIDUAL_PREDICT, type ForecastResidualPredictChannels } from './channels.ts'
 import { contaminationThreshold, type FittedDetector } from './combine.ts'
@@ -74,16 +97,15 @@ export interface ForecastResidualHyper {
 
 /** One-step forecasts of a series under a fitted model, the spread of each, and the rows before the first of them. */
 interface OneStep {
-  readonly forecast: Float64Array
-  readonly spread: Float64Array
+  readonly forecast: Value
+  readonly spread: Value
   readonly first: number
 }
 
-/** The one-step forecasts of `y` under a fitted forecaster. A missing value (NaN) still gets a forecast. */
-function oneStep(model: ForecastModel, y: Float64Array): OneStep {
-  const n = y.length
-  const forecast = new Float64Array(n)
-  const spread = new Float64Array(n)
+/** The one-step forecasts of `y` `[n]` under a fitted forecaster. A missing value (NaN) still gets a forecast. */
+function oneStep(model: ForecastModel, y: Value): OneStep {
+  const n = y.shape[0] as number
+  const values = toFlat(y)
   switch (model.forecaster) {
     case 'timeseries/structural-forecaster': {
       const p = model.params as unknown as StructuralForecasterParams
@@ -95,97 +117,97 @@ function oneStep(model: ForecastModel, y: Float64Array): OneStep {
         toFlat(asTensor(m.R))[0] as number,
         toFlat(asTensor(m.x0)),
         toFlat(asTensor(m.P0)),
-        y,
+        values,
       )
-      forecast.set(f.predictions)
-      for (let t = 0; t < n; t++) spread[t] = Math.sqrt(f.variances[t] as number)
-      return { forecast, spread, first: toFlat(asTensor(m.x0)).length }
+      return {
+        forecast: asTensor(f.predictions),
+        spread: sqrt(asTensor(f.variances)),
+        first: toFlat(asTensor(m.x0)).length,
+      }
     }
     case 'timeseries/arima-forecaster': {
       const { fit } = model.params as unknown as ArimaForecasterParams
-      const f = arimaResiduals(fit as unknown as ArimaFit, y)
+      const f = arimaResiduals(fit as unknown as ArimaFit, values)
       const first = n - f.innovations.length
-      for (let t = 0; t < n; t++) {
-        const i = t - first
-        forecast[t] = i < 0 ? (y[t] as number) : (y[t] as number) - (f.innovations[i] as number)
-        spread[t] = Math.sqrt(fit.sigma2 * (i < 0 ? 1 : (f.relativeVariances[i] as number)))
-      }
-      return { forecast, spread, first }
+      // The innovations start at row `first`; before it the value is its own forecast, with the spread of one error.
+      const forecast = concat([slice(y, [0], [first]), sub(slice(y, [first]), asTensor(f.innovations as TensorLike))])
+      const relative = concat([ones([first]), asTensor(f.relativeVariances as TensorLike)])
+      return { forecast, spread: sqrt(mul(relative, fit.sigma2)), first }
     }
     case 'timeseries/ets-forecaster': {
       const p = model.params as unknown as EtsForecasterParams
-      const f = etsFilter(y, p.spec, p.params)
-      forecast.set(f.fitted)
+      const forecast = asTensor(etsFilter(values, p.spec, p.params).fitted)
       const sigma = Math.sqrt(p.sigma2)
-      for (let t = 0; t < n; t++) spread[t] = p.spec.error === 'mul' ? sigma * Math.abs(f.fitted[t] as number) : sigma
-      return { forecast, spread, first: 0 }
+      return { forecast, spread: p.spec.error === 'mul' ? mul(abs(forecast), sigma) : full([n], sigma), first: 0 }
     }
     case 'timeseries/seasonal-naive': {
       const p = model.params as unknown as SeasonalNaiveParams
-      for (let t = 0; t < n; t++) forecast[t] = y[t < p.period ? t : t - p.period] as number
-      spread.fill(p.sigma)
-      return { forecast, spread, first: p.period }
+      // The value one season back, and the value itself in the first season.
+      const forecast = concat([slice(y, [0], [Math.min(p.period, n)]), slice(y, [0], [Math.max(0, n - p.period)])])
+      return { forecast, spread: full([n], p.sigma), first: p.period }
     }
     default:
       throw new OmaiError('value', `forecastResidualDetector: no one-step forecasts for ${model.forecaster}`)
   }
 }
 
+/** Whether each row is one a score is read from: past the burn-in, and not missing `[n]`. */
+const counted = (y: Value, burnIn: number): Value =>
+  logicalAnd(greaterEqual(arange(y.shape[0] as number), burnIn), logicalNot(isnan(y)))
+
 /** The error of each value in model spreads: 0 before the first forecast and where the value is missing. */
-function standardised(y: Float64Array, o: OneStep, burnIn: number): Float64Array {
-  return y.map((v, t) => {
-    const s = o.spread[t] as number
-    return t < burnIn || Number.isNaN(v) || !(s > 0) ? 0 : (v - (o.forecast[t] as number)) / s
-  })
+function standardised(y: Value, o: OneStep, burnIn: number): Value {
+  return where(logicalAnd(counted(y, burnIn), greater(o.spread, 0)), div(sub(y, o.forecast), o.spread), 0)
 }
 
-const scoreOf = (z: number, c: ForecastCalibration): number => Math.abs(z - c.centre) / c.scale
+/** How far each standardised error is from the centre, in scales. */
+const scoreOf = (z: Value, c: ForecastCalibration): Value => div(abs(sub(z, c.centre)), c.scale)
 
 /** The forecasts when a value past the gate is replaced by its forecast before the next one is made. */
-function gated(model: ForecastModel, y: Float64Array, c: ForecastCalibration, gate: number): OneStep {
-  const taken = y.slice()
+function gated(model: ForecastModel, y: Value, c: ForecastCalibration, gate: number): OneStep {
+  const n = y.shape[0] as number
+  const at = arange(n)
+  let taken = y
   let out = oneStep(model, taken)
   // Each replacement changes every forecast after it, so the series is filtered again from the first value past the gate.
-  for (let from = c.burnIn; from < y.length; ) {
-    const z = standardised(taken, out, c.burnIn)
-    let t = from
-    while (t < y.length && (Number.isNaN(y[t] as number) || scoreOf(z[t] as number, c) <= gate)) t++
-    if (t === y.length) break
-    taken[t] = out.forecast[t] as number
+  for (let from = c.burnIn; from < n; ) {
+    const over = logicalAnd(
+      logicalAnd(greaterEqual(at, from), logicalNot(isnan(y))),
+      greater(scoreOf(standardised(taken, out, c.burnIn), c), gate),
+    )
+    const t = toFlat(where(over, 1, 0)).indexOf(1)
+    if (t < 0) break
+    taken = where(equal(at, t), out.forecast, taken)
     out = oneStep(model, taken)
     from = t + 1
   }
   return out
 }
 
-/** The series of a data set or a query: `[n]` or `[n, 1]`, missing values as NaN. */
-function seriesValues(x: TensorLike): Float64Array {
+/** The series of a data set or a query `[n]`, from `[n]` or `[n, 1]`: missing values are NaN. */
+function seriesValues(x: TensorLike): Value {
   const t = asTensor(x, 'float64')
   if (!(t.shape.length === 1 || (t.shape.length === 2 && t.shape[1] === 1)))
     throw new OmaiError('shape', `forecastResidualDetector: expected a series, got shape [${t.shape.join(', ')}]`)
-  return Float64Array.from(toFlat(t))
+  return reshape(t, [-1])
 }
-
-const median = (values: ArrayLike<number>): number => quantile(vector(values), 0.5)
 
 /** Where the standardised errors of the training series sit and how far they spread. */
 function calibrationOf(model: ForecastModel, data: LearnData, h: ForecastResidualHyper): ForecastCalibration {
   const y = seriesValues(data.x)
   const o = oneStep(model, y)
   const burnIn = h.burnIn ?? o.first
-  if (h.scale === 'model') return { centre: 0, scale: 1, burnIn }
-  const z = standardised(y, o, burnIn).subarray(burnIn)
-  if (z.length === 0) return { centre: 0, scale: 1, burnIn }
-  const centre = median(z)
-  const spread = 1.4826 * median(z.map((v) => Math.abs(v - centre)))
+  if (h.scale === 'model' || burnIn >= (y.shape[0] as number)) return { centre: 0, scale: 1, burnIn }
+  const z = slice(standardised(y, o, burnIn), [burnIn])
+  const centre = quantile(z, 0.5)
+  const spread = 1.4826 * quantile(abs(sub(z, centre)), 0.5)
   return { centre, scale: spread > 0 ? spread : 1, burnIn }
 }
 
 /** The scores of a series and what they were measured from. */
-function scored(model: ForecastModel, c: ForecastCalibration, h: ForecastResidualHyper, y: Float64Array) {
+function scored(model: ForecastModel, c: ForecastCalibration, h: ForecastResidualHyper, y: Value) {
   const o = h.gate === undefined ? oneStep(model, y) : gated(model, y, c, h.gate)
-  const z = standardised(y, o, c.burnIn)
-  const scores = Array.from(z, (v, t) => (t < c.burnIn || Number.isNaN(y[t] as number) ? 0 : scoreOf(v, c)))
+  const scores = where(counted(y, c.burnIn), scoreOf(standardised(y, o, c.burnIn), c), 0)
   return { scores, ...o }
 }
 
@@ -295,15 +317,15 @@ export function forecastResidualDetector(
           const y = seriesValues(x)
           return { y, ...scored(model, calibration, h, y) }
         })
-        const scores = step('score', () => read().scores)
+        const scores = step('score', () => toFlat(read().scores))
         return {
           scores,
           channels: {
-            'query/forecast': step('forecast', () => vector(read().forecast)),
-            'query/spread': step('spread', () => vector(read().spread)),
+            'query/forecast': step('forecast', () => read().forecast as Tensor<'float64'>),
+            'query/spread': step('spread', () => read().spread as Tensor<'float64'>),
             'query/residual': step('residual', () => {
               const { y, forecast } = read()
-              return vector(y.map((v, t) => (Number.isNaN(v) ? 0 : v - (forecast[t] as number))))
+              return where(isnan(y), 0, sub(y, forecast)) as Tensor<'float64'>
             }),
           },
         }
@@ -312,7 +334,7 @@ export function forecastResidualDetector(
         h.limit ?? contaminationThreshold(scores.slice(calibration.burnIn), h.contamination),
       evidence: (model, calibration, data, h) => ({
         name: 'forecast',
-        values: Array.from(scored(model, calibration, h, seriesValues(data.x)).forecast),
+        values: toFlat(scored(model, calibration, h, seriesValues(data.x)).forecast),
       }),
     },
     full,

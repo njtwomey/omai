@@ -7333,7 +7333,9 @@ minibatch per step, the centre from the first outputs, no bias terms, the one-cl
 `deepSvdd` (features brought to [0, 1], the threshold at the contamination fraction or at the radius).
 `half-space-trees.ts` is half-space trees for streams (Tan, Ting and Liu): `halfSpaceForest`,
 `halfSpaceTreesAlgorithm` (a row per step, scored against the last window and then counted) and `halfSpaceTrees`, whose
-`update` goes on along the stream.
+`update` goes on along the stream. The forest, the ranges, the scores of a query and of the first window are tensor
+operations; the walk and the counting of one row at a time are loops over the mass counters, which as tensor
+operations measured several times slower.
 
 Over a series: `forecast-detector.ts` is `forecastResidualDetector` (the errors of the one-step forecasts of
 `structuralForecaster`, `arimaForecaster`, `etsForecaster` or `seasonalNaive`, in spreads, centred and scaled

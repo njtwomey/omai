@@ -60,6 +60,15 @@ describe('half-space trees', () => {
     }
   })
 
+  it('scores a query as the stream scored its rows: the loop and the tensor walk agree to the bit', () => {
+    // Up to the second window every row is scored against the masses of the first, which is what a query sees.
+    const rows = x.slice(0, 190)
+    const { model } = halfSpaceTrees({ trees: 7, height: 6, window: 100 }).fit({ x: rows }).params
+    expect(model.windows).toBe(1)
+    const fitted = halfSpaceTrees({ trees: 7, height: 6, window: 100 }).fit({ x: rows })
+    expect(toFlat(fitted.scoreSamples(rows))).toEqual(model.scores)
+  })
+
   it('finds rows between two clusters, which distance from the mean ranks last', () => {
     const fitted = halfSpaceTrees({ window: 250, contamination: 0.03 }).fit({ x }, { key: key(0) })
     expect(

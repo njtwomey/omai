@@ -11,9 +11,41 @@ import { OmaiError } from '../base/index.ts'
 import { type LearnData, matrixView } from '../learn/index.ts'
 import { foldIn, type Key, key as makeKey, uniform } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
-import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, derived, type Steps } from '../trace/index.ts'
-import { matrix, vector } from './_chains.ts'
+import {
+  add,
+  arange,
+  asTensor,
+  cast,
+  concat,
+  cumsum,
+  div,
+  equal,
+  floor,
+  greater,
+  less,
+  logicalNot,
+  max,
+  maximum,
+  min,
+  minimum,
+  mul,
+  oneHot,
+  ones,
+  pow,
+  reshape,
+  slice,
+  stack,
+  sub,
+  sum,
+  type Tensor,
+  type TensorLike,
+  take,
+  toFlat,
+  type Value,
+  where,
+  zeros,
+} from '../tensor/index.ts'
+import { type Algorithm, channels, derived, type Steps, stateFromJson, stateToJson } from '../trace/index.ts'
 import { type DetectorFit, fittedDetector } from './_fitted-detector.ts'
 import {
   HALF_SPACE_FIT,
@@ -58,36 +90,38 @@ export function halfSpaceForest(
   const trees = options.trees ?? 25
   const height = options.height ?? 8
   const internal = 2 ** height - 1
-  const starts = toFlat(uniform(foldIn(key, 0), [trees, features]))
-  const picks = toFlat(uniform(foldIn(key, 1), [trees, internal]))
-  const split: number[] = []
-  const at: number[] = []
-  for (let t = 0; t < trees; t++) {
-    // The box of each node, per feature, filled from the root down.
-    const lower: number[][] = [[]]
-    const upper: number[][] = [[]]
-    for (let q = 0; q < features; q++) {
-      const s = starts[t * features + q] as number
-      const spread = 2 * Math.max(s, 1 - s)
-      lower[0]?.push(s - spread)
-      upper[0]?.push(s + spread)
-    }
-    for (let node = 0; node < internal; node++) {
-      const q = Math.min(features - 1, Math.floor((picks[t * internal + node] as number) * features))
-      const low = lower[node] as number[]
-      const high = upper[node] as number[]
-      const middle = ((low[q] as number) + (high[q] as number)) / 2
-      split.push(q)
-      at.push(middle)
-      if (2 * node + 2 < internal) {
-        lower[2 * node + 1] = low
-        upper[2 * node + 1] = high.map((v, j) => (j === q ? middle : v))
-        lower[2 * node + 2] = low.map((v, j) => (j === q ? middle : v))
-        upper[2 * node + 2] = high
-      }
-    }
+  const starts = uniform(foldIn(key, 0), [trees, features])
+  const picks = uniform(foldIn(key, 1), [trees, internal])
+  const spread = mul(maximum(starts, sub(1, starts)), 2)
+  // The box of every node of a level, per feature `[trees, nodes, features]`, from the root down: a node's two children
+  // are its box cut in half at the middle of the feature it picks, and sit side by side in the next level.
+  let low: Value = reshape(sub(starts, spread), [trees, 1, features])
+  let high: Value = reshape(add(starts, spread), [trees, 1, features])
+  const chosen: Value[] = []
+  const middles: Value[] = []
+  for (let depth = 0; depth < height; depth++) {
+    const first = 2 ** depth - 1
+    const width = 2 ** depth
+    const pick = slice(picks, [undefined, first], [undefined, first + width])
+    const feature = minimum(floor(mul(pick, features)), features - 1)
+    const onFeature = oneHot(feature, features)
+    const middle = div(add(sum(mul(low, onFeature), 2), sum(mul(high, onFeature), 2)), 2)
+    const there = greater(onFeature, 0)
+    const cutAt = reshape(middle, [trees, width, 1])
+    const lowAbove = where(there, cutAt, low)
+    const highBelow = where(there, cutAt, high)
+    chosen.push(feature)
+    middles.push(middle)
+    low = reshape(stack([low, lowAbove], 2), [trees, 2 * width, features])
+    high = reshape(stack([highBelow, high], 2), [trees, 2 * width, features])
   }
-  return { trees, height, features, split, at }
+  return {
+    trees,
+    height,
+    features,
+    split: toFlat(concat(chosen, 1)),
+    at: toFlat(concat(middles, 1)),
+  }
 }
 
 /** The state of a stream through half-space trees. */
@@ -113,37 +147,41 @@ export type HalfSpaceState = {
   readonly scores: number[]
 }
 
-/** Where a row ends in one tree, scored against a window: the node's mass and depth. */
+/** The nodes of a tree of this height, internal and leaves. */
+const nodesOf = (height: number): number => 2 ** (height + 1) - 1
+
+/** Where a row (the numbers at `at` of `data`) ends in one tree, scored against a window: the node's mass and depth. */
 function terminal(
   forest: HalfSpaceForest,
   mass: ArrayLike<number>,
-  row: ArrayLike<number>,
+  data: ArrayLike<number>,
+  at: number,
   tree: number,
   sizeLimit: number,
 ): { readonly mass: number; readonly depth: number } {
   const internal = 2 ** forest.height - 1
-  const nodes = 2 * internal + 1
+  const nodes = nodesOf(forest.height)
   let node = 0
   let depth = 0
   while (depth < forest.height && (mass[tree * nodes + node] as number) > sizeLimit) {
     const s = tree * internal + node
-    node = 2 * node + ((row[forest.split[s] as number] as number) < (forest.at[s] as number) ? 1 : 2)
+    node = 2 * node + ((data[at + (forest.split[s] as number)] as number) < (forest.at[s] as number) ? 1 : 2)
     depth++
   }
   return { mass: mass[tree * nodes + node] as number, depth }
 }
 
 /** Add a row to the mass of every node it passes, root to leaf, in every tree. */
-function count(forest: HalfSpaceForest, mass: Int32Array, row: ArrayLike<number>): void {
+function count(forest: HalfSpaceForest, mass: Int32Array, data: ArrayLike<number>, at: number): void {
   const internal = 2 ** forest.height - 1
-  const nodes = 2 * internal + 1
+  const nodes = nodesOf(forest.height)
   for (let tree = 0; tree < forest.trees; tree++) {
     let node = 0
     for (let depth = 0; ; depth++) {
       mass[tree * nodes + node] = (mass[tree * nodes + node] as number) + 1
       if (depth === forest.height) break
       const s = tree * internal + node
-      node = 2 * node + ((row[forest.split[s] as number] as number) < (forest.at[s] as number) ? 1 : 2)
+      node = 2 * node + ((data[at + (forest.split[s] as number)] as number) < (forest.at[s] as number) ? 1 : 2)
     }
   }
 }
@@ -152,13 +190,14 @@ function count(forest: HalfSpaceForest, mass: Int32Array, row: ArrayLike<number>
 function densityOf(
   forest: HalfSpaceForest,
   mass: ArrayLike<number>,
-  row: ArrayLike<number>,
+  data: ArrayLike<number>,
+  at: number,
   window: number,
   sizeLimit: number,
 ): number {
   let total = 0
   for (let tree = 0; tree < forest.trees; tree++) {
-    const end = terminal(forest, mass, row, tree, sizeLimit)
+    const end = terminal(forest, mass, data, at, tree, sizeLimit)
     total += end.mass * 2 ** end.depth
   }
   return total / (forest.trees * window)
@@ -167,22 +206,25 @@ function densityOf(
 /** The anomaly score of a density: 1 where the window left nothing, 0.5 where it was as dense as an even spread. */
 const scoreOf = (density: number): number => 1 / (1 + density)
 
-const rowsOf = (x: TensorLike, features?: number): number[][] => {
+/** The rows of a matrix as a tensor, and its sizes. */
+const rowsOf = (x: TensorLike, features?: number): { readonly rows: Value; readonly n: number; readonly d: number } => {
   const view = matrixView(x, 'halfSpaceTrees', features === undefined ? {} : { nFeatures: features })
-  return Array.from({ length: view.n }, (_, i) => Array.from(view.data.subarray(i * view.d, (i + 1) * view.d)))
+  return { rows: reshape(asTensor(view.data, 'float64'), [view.n, view.d]), n: view.n, d: view.d }
 }
 
-const unit = (row: ArrayLike<number>, lower: readonly number[], range: readonly number[]): number[] =>
-  lower.map((low, j) => ((row[j] as number) - low) / (range[j] as number))
+/** Rows in the unit box: `(row - lower) / range`. */
+const unitOf = (rows: Value, lower: readonly number[], range: readonly number[]): Value =>
+  div(sub(rows, asTensor(lower, 'float64')), asTensor(range, 'float64'))
 
-/** Take one row into a state: score it against the last window, count it, and turn the window over when it is full. */
-function consume(s: HalfSpaceState, row: readonly number[]): HalfSpaceState {
-  const x = unit(row, s.lower, s.range)
+/** Take one row (the numbers at `at` of `data`) into a state: score it against the last window, count it, and turn the window over when it is full. */
+function consume(s: HalfSpaceState, data: ArrayLike<number>, at: number): HalfSpaceState {
   const latest = s.latest.slice()
-  count(s.forest, latest, x)
+  count(s.forest, latest, data, at)
   const full = s.count + 1 === s.window
   const scores =
-    s.windows === 0 ? s.scores : s.scores.concat(scoreOf(densityOf(s.forest, s.reference, x, s.window, s.sizeLimit)))
+    s.windows === 0
+      ? s.scores
+      : s.scores.concat(scoreOf(densityOf(s.forest, s.reference, data, at, s.window, s.sizeLimit)))
   return {
     ...s,
     t: s.t + 1,
@@ -193,6 +235,54 @@ function consume(s: HalfSpaceState, row: readonly number[]): HalfSpaceState {
     scores,
   }
 }
+
+/**
+ * The node each row passes at each depth in each tree, root first, as ids over the whole forest (`tree * nodes + node`)
+ * `[rows, trees, height + 1]`: the walk of a batch of independent rows, level by level for every row and tree together.
+ */
+function pathsOf(forest: HalfSpaceForest, unit: Value): Value {
+  const { trees, height, features } = forest
+  const internal = 2 ** height - 1
+  const m = unit.shape[0] as number
+  const split = asTensor(forest.split, 'int32')
+  const cuts = asTensor(forest.at, 'float64')
+  const cells = reshape(unit, [-1])
+  const ofRow = reshape(mul(arange(m, undefined, 1, { dtype: 'int32' }), features), [m, 1])
+  const ofTree = reshape(arange(trees, undefined, 1, { dtype: 'int32' }), [1, trees])
+  let node: Value = zeros([m, trees], { dtype: 'int32' })
+  const levels: Value[] = []
+  for (let depth = 0; depth <= height; depth++) {
+    levels.push(add(mul(ofTree, nodesOf(height)), node))
+    if (depth === height) break
+    const at = add(mul(ofTree, internal), node)
+    const value = take(cells, add(ofRow, take(split, at)))
+    node = add(mul(node, 2), where(less(value, take(cuts, at)), 1, 2))
+  }
+  return cast(stack(levels, 2), 'int32')
+}
+
+/** What {@link terminal} finds for a batch of rows, given their paths: the mass and the depth of each, `[rows, trees]`. */
+function endsOf(
+  forest: HalfSpaceForest,
+  mass: Value,
+  paths: Value,
+  sizeLimit: number,
+): { readonly mass: Value; readonly depth: Value } {
+  const along = take(mass, paths)
+  const inner = slice(along, [undefined, undefined, 0], [undefined, undefined, forest.height])
+  const closed = logicalNot(greater(inner, sizeLimit))
+  const depth = sum(equal(cumsum(closed, 2), 0), 2)
+  return { mass: sum(mul(along, oneHot(depth, forest.height + 1)), 2), depth }
+}
+
+/** {@link densityOf} and {@link scoreOf} for a batch, from the ends of its rows `[rows]`. */
+const batchDensity = (
+  forest: HalfSpaceForest,
+  end: { readonly mass: Value; readonly depth: Value },
+  window: number,
+): Value => div(sum(mul(end.mass, pow(2, end.depth)), 1), forest.trees * window)
+
+const batchScore = (density: Value): Value => div(1, add(1, density))
 
 /** The options of {@link halfSpaceTreesAlgorithm}. */
 export interface HalfSpaceTreesOptions {
@@ -230,23 +320,26 @@ export interface HalfSpaceTreesOptions {
  * ```
  */
 export function halfSpaceTreesAlgorithm(x: TensorLike, options: HalfSpaceTreesOptions = {}): Algorithm<HalfSpaceState> {
-  const rows = rowsOf(x)
-  const features = rows[0]?.length ?? 0
-  const window = Math.min(options.window ?? 250, rows.length)
+  const { rows, n, d: features } = rowsOf(x)
+  const window = Math.min(options.window ?? 250, n)
   if (!(window >= 1)) throw new OmaiError('value', `halfSpaceTrees: window must be at least 1, got ${window}`)
   const sizeLimit = options.sizeLimit ?? 0.1 * window
   const trees = options.trees ?? 25
   const height = options.height ?? 8
-  const first = rows.slice(0, window)
-  const lower = Array.from({ length: features }, (_, j) => Math.min(...first.map((r) => r[j] as number)))
-  const range = lower.map((low, j) => Math.max(...first.map((r) => r[j] as number)) - low || 1)
+  const head = slice(rows, [0], [window])
+  const low = min(head, 0)
+  const spread = sub(max(head, 0), low)
+  const lower = toFlat(low)
+  const range = toFlat(where(equal(spread, 0), 1, spread))
+  const unit = unitOf(rows, lower, range)
+  const data = toFlat(unit)
   return {
     name: 'halfSpaceTrees',
     config: { trees, height, window, sizeLimit },
     schema: channels({}),
     init: () => {
       const forest = halfSpaceForest(features, { trees, height }, options.key ?? makeKey(0))
-      const nodes = trees * (2 ** (height + 1) - 1)
+      const nodes = trees * nodesOf(height)
       return {
         forest,
         lower,
@@ -262,24 +355,16 @@ export function halfSpaceTreesAlgorithm(x: TensorLike, options: HalfSpaceTreesOp
       }
     },
     step: (s) => {
-      const next = consume(s, rows[s.t] as number[])
-      // The first window's rows can only be scored once it is complete.
+      const next = consume(s, data, s.t * features)
       if (s.windows > 0 || next.windows === 0) return next
-      const scores = first.map((r) =>
-        scoreOf(densityOf(s.forest, next.reference, unit(r, lower, range), window, sizeLimit)),
-      )
-      return { ...next, scores }
+      // The first window's rows can only be scored once it is complete: the rows are independent, so they go together.
+      const ends = endsOf(s.forest, asTensor(next.reference), pathsOf(s.forest, slice(unit, [0], [window])), sizeLimit)
+      return { ...next, scores: toFlat(batchScore(batchDensity(s.forest, ends, window))) }
     },
-    done: (s) => (s.t >= rows.length ? 'completed' : undefined),
+    done: (s) => (s.t >= n ? 'completed' : undefined),
     reason: () => 'the whole stream was consumed',
-    serialise: (s) => ({ ...s, reference: Array.from(s.reference), latest: Array.from(s.latest) }),
-    deserialise: (j) => {
-      const saved = j as unknown as Omit<HalfSpaceState, 'reference' | 'latest'> & {
-        readonly reference: number[]
-        readonly latest: number[]
-      }
-      return { ...saved, reference: Int32Array.from(saved.reference), latest: Int32Array.from(saved.latest) }
-    },
+    serialise: (s) => stateToJson(s),
+    deserialise: (j) => stateFromJson(j) as HalfSpaceState,
   }
 }
 
@@ -426,49 +511,40 @@ export function halfSpaceTrees(hyper: Partial<HalfSpaceTreesHyper> = {}): HalfSp
       calibrate: () => null,
       // A row not yet scored has nothing to be unlike: 1, and it does not count towards the threshold.
       training: (model, _calibration, data) =>
-        model.scores.concat(Array.from({ length: (asTensor(data.x).shape[0] ?? 0) - model.scores.length }, () => 1)),
+        toFlat(
+          concat([asTensor(model.scores, 'float64'), ones([(asTensor(data.x).shape[0] ?? 0) - model.scores.length])]),
+        ),
       threshold: (model, _calibration, _scores, h) =>
         model.scores.length === 0 ? 1 : contaminationThreshold(model.scores, h.contamination),
-      score: (model) => (x: TensorLike, step: Steps) => {
-        const rows = step('rows', () => rowsOf(x, model.forest.features).map((r) => unit(r, model.lower, model.range)))
-        const ends = step('ends', () =>
-          rows().map((r) =>
-            Array.from({ length: model.forest.trees }, (_, t) =>
-              terminal(model.forest, model.reference, r, t, model.sizeLimit),
-            ),
-          ),
-        )
-        const density = step('density', () =>
-          ends().map((row) => row.reduce((a, e) => a + e.mass * 2 ** e.depth, 0) / (row.length * model.window)),
-        )
-        const scores = step('score', () => density().map(scoreOf))
-        const perTree = (name: string, of: 'mass' | 'depth') =>
-          step(name, () =>
-            matrix(
-              ends().flatMap((row) => row.map((e) => e[of])),
-              ends().length,
-              model.forest.trees,
-            ),
-          )
-        return {
-          scores,
-          channels: {
-            'query/density': step('densities', () => vector(density())),
-            'query/mass': perTree('masses', 'mass'),
-            'query/depth': perTree('depths', 'depth'),
-          },
+      score: (model) => {
+        const reference = asTensor(model.reference, 'int32')
+        return (x: TensorLike, step: Steps) => {
+          const unit = step('rows', () => unitOf(rowsOf(x, model.forest.features).rows, model.lower, model.range))
+          const paths = step('paths', () => pathsOf(model.forest, unit()))
+          const ends = step('ends', () => endsOf(model.forest, reference, paths(), model.sizeLimit))
+          const density = step('density', () => batchDensity(model.forest, ends(), model.window))
+          const scores = step('score', () => toFlat(batchScore(density())))
+          const real = (v: Value): Tensor<'float64'> => cast(v, 'float64') as Tensor<'float64'>
+          return {
+            scores,
+            channels: {
+              'query/density': step('densities', () => real(density())),
+              'query/mass': step('masses', () => real(ends().mass)),
+              'query/depth': step('depths', () => real(ends().depth)),
+            },
+          }
         }
       },
       verbs: (params) => ({
         update: (x) => {
-          let state = stateOf(params.model)
-          const scores: number[] = []
-          for (const row of rowsOf(x, params.model.forest.features)) {
-            state = consume(state, row)
-            scores.push(state.scores[state.scores.length - 1] as number)
-          }
+          const start = stateOf(params.model)
+          const { rows, n, d } = rowsOf(x, params.model.forest.features)
+          const data = toFlat(unitOf(rows, start.lower, start.range))
+          // Each row is scored against the window as it stands, then counted: the rows go one after another.
+          let state = start
+          for (let i = 0; i < n; i++) state = consume(state, data, i * d)
           return {
-            scores: fromStorage(Float64Array.from(scores), [scores.length], 'float64') as Tensor<'float64'>,
+            scores: asTensor(state.scores, 'float64') as Tensor<'float64'>,
             params: { ...params, model: modelOf({ ...state, scores: [] }) },
           }
         },

@@ -11,7 +11,34 @@ import type { LearnData } from '../learn/index.ts'
 import { key as makeKey } from '../random/index.ts'
 import { bool, choice, dict, int, real } from '../space/index.ts'
 import { quantile, variance } from '../stats/index.ts'
-import { asTensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import {
+  abs,
+  add,
+  arange,
+  asTensor,
+  concat,
+  cumsum,
+  div,
+  exp,
+  greater,
+  isfinite,
+  item,
+  maximum,
+  minimum,
+  notEqual,
+  reshape,
+  scatter,
+  slice,
+  sub,
+  sum,
+  type Tensor,
+  type TensorLike,
+  take,
+  toFlat,
+  type Value,
+  where,
+  zeros,
+} from '../tensor/index.ts'
 import { stump, stumpAlgorithm } from '../timeseries/index.ts'
 import { type Algorithm, derived, runAlgorithm, type Steps } from '../trace/index.ts'
 import { vector } from './_chains.ts'
@@ -28,33 +55,39 @@ import {
 } from './channels.ts'
 import type { FittedDetector } from './combine.ts'
 
-/** The values of a data set or a query as a finite series: `[n]` or `[n, 1]`. */
-function seriesValues(x: TensorLike, who: string): number[] {
+/** The values of a data set or a query as a finite series `[n]`, from `[n]` or `[n, 1]`. */
+function seriesValues(x: TensorLike, who: string): Value {
   const t = asTensor(x, 'float64')
   if (!(t.shape.length === 1 || (t.shape.length === 2 && t.shape[1] === 1)))
     throw new OmaiError('shape', `${who}: expected a series, got shape [${t.shape.join(', ')}]`)
-  const y = toFlat(t)
-  if (!y.every((v) => Number.isFinite(v))) throw new OmaiError('value', `${who}: the series must be finite`)
-  return Array.from(y)
+  const y = reshape(t, [-1])
+  if (item(sum(isfinite(y))) !== y.shape[0]) throw new OmaiError('value', `${who}: the series must be finite`)
+  return y
 }
 
-/** The score of each value from a score of each window: the mean over the windows that hold the value. */
-function pointScores(windows: ArrayLike<number>, m: number, n: number): number[] {
-  const total = new Float64Array(n)
-  const count = new Float64Array(n)
-  for (let i = 0; i < windows.length; i++) {
-    const v = windows[i] as number
-    if (!Number.isFinite(v)) continue
-    for (let t = i; t < Math.min(n, i + m); t++) {
-      total[t] = (total[t] as number) + v
-      count[t] = (count[t] as number) + 1
-    }
-  }
-  return Array.from(total, (v, t) => ((count[t] as number) > 0 ? v / (count[t] as number) : 0))
+/**
+ * The score of each value from a score of each window: the mean over the windows that hold the value, as a difference of
+ * running sums over the windows that start at most `m - 1` before it and at or before it.
+ */
+function pointScores(windows: TensorLike, m: number, n: number): number[] {
+  const w = asTensor(windows, 'float64')
+  const l = w.shape[0] as number
+  const seen = isfinite(w)
+  const total = concat([zeros([1]), cumsum(where(seen, w, 0), 0)])
+  const hits = concat([zeros([1]), cumsum(seen, 0)])
+  const t = arange(n)
+  const to = add(minimum(t, l - 1), 1)
+  const from = maximum(sub(t, m - 1), 0)
+  const sums = sub(take(total, to), take(total, from))
+  const counts = sub(take(hits, to), take(hits, from))
+  return toFlat(where(greater(counts, 0), div(sums, maximum(counts, 1)), 0))
 }
 
-/** A profile as plain numbers, 0 where no neighbour has been seen. */
-const finiteOrZero = (values: ArrayLike<number>): number[] => Array.from(values, (v) => (Number.isFinite(v) ? v : 0))
+/** A profile with 0 where no neighbour has been seen. */
+const finiteOrZero = (values: TensorLike): Value => {
+  const p = asTensor(values, 'float64')
+  return where(isfinite(p), p, 0)
+}
 
 /** The hyperparameters of {@link matrixProfileDetector}. */
 export interface MatrixProfileDetectorHyper {
@@ -75,13 +108,14 @@ export type MatrixProfileModel = {
 }
 
 type ProfileState = {
-  readonly profile: { readonly P: ArrayLike<number> }
+  readonly profile: { readonly P: TensorLike }
   readonly done: number
   readonly order: unknown
 }
 
 function profileFit(data: LearnData, h: MatrixProfileDetectorHyper): DetectorFit<ProfileState, MatrixProfileModel> {
   const series = seriesValues(data.x, 'matrixProfileDetector')
+  const values = toFlat(series)
   return {
     algorithm: () => {
       // The profile is written under the detector's own channels, so the algorithm's trace schema is left out.
@@ -97,7 +131,7 @@ function profileFit(data: LearnData, h: MatrixProfileDetectorHyper): DetectorFit
     contract: () => ({
       'matrixProfile/profile': derived<ProfileState>({
         description: MATRIX_PROFILE_FIT['matrixProfile/profile'].description,
-        compute: (s) => vector(finiteOrZero(s.profile.P)),
+        compute: (s) => finiteOrZero(s.profile.P) as Tensor<'float64'>,
       }),
       'matrixProfile/progress': derived<ProfileState>({
         description: MATRIX_PROFILE_FIT['matrixProfile/progress'].description,
@@ -108,10 +142,10 @@ function profileFit(data: LearnData, h: MatrixProfileDetectorHyper): DetectorFit
       }),
     }),
     model: (s) => ({
-      series,
+      series: values,
       window: h.window,
       normalize: h.normalize,
-      profile: finiteOrZero(s.profile.P),
+      profile: toFlat(finiteOrZero(s.profile.P)),
     }),
   }
 }
@@ -142,21 +176,26 @@ export type MatrixProfileDetector = FittedDetector<
  * @example
  * ```ts
  * import { matrixProfileDetector } from 'omai-engine/anomaly'
+ * import { arange, argmax, greaterEqual, item, less, logicalAnd, mul, sin, where } from 'omai-engine/tensor'
  * // A repeating wave with one beat flattened.
- * const x = Array.from({ length: 120 }, (_, t) => (t >= 64 && t < 72 ? 0 : Math.sin(t / 1.6)))
- * const scores = matrixProfileDetector({ window: 8, normalize: false }).fit({ x }).scoreSamples(x).data
- * const worst = Array.from(scores).indexOf(Math.max(...scores))
+ * const t = arange(120)
+ * const flat = logicalAnd(greaterEqual(t, 64), less(t, 72))
+ * const x = where(flat, 0, sin(mul(t, 1 / 1.6)))
+ * const scores = matrixProfileDetector({ window: 8, normalize: false }).fit({ x }).scoreSamples(x)
+ * const worst = item(argmax(scores))
  * worst >= 64 && worst < 72 // => true
  * ```
  */
 export function matrixProfileDetector(hyper: Partial<MatrixProfileDetectorHyper> = {}): MatrixProfileDetector {
   const full: MatrixProfileDetectorHyper = { window: 16, contamination: 0.05, normalize: true, ...hyper }
-  const scoresOf = (model: MatrixProfileModel, y: number[]): { windows: number[]; points: number[] } => {
-    const same = y.length === model.series.length && y.every((v, i) => v === model.series[i])
+  const scoresOf = (model: MatrixProfileModel, y: Value): { windows: Value; points: number[] } => {
+    const n = y.shape[0] as number
+    const series = asTensor(model.series, 'float64')
+    const same = n === model.series.length && item(sum(notEqual(y, series))) === 0
     const windows = same
-      ? model.profile
-      : finiteOrZero(stump(y, model.window, { tB: model.series, normalize: model.normalize }).P)
-    return { windows, points: pointScores(windows, model.window, y.length) }
+      ? asTensor(model.profile, 'float64')
+      : finiteOrZero(stump(y, model.window, { tB: series, normalize: model.normalize }).P)
+    return { windows, points: pointScores(windows, model.window, n) }
   }
   return fittedDetector<
     MatrixProfileDetectorHyper,
@@ -187,14 +226,13 @@ export function matrixProfileDetector(hyper: Partial<MatrixProfileDetectorHyper>
         const read = step('profile', () => scoresOf(model, seriesValues(x, 'matrixProfileDetector')))
         return {
           scores: step('score', () => read().points),
-          channels: { 'query/profile': step('windows', () => vector(read().windows)) },
+          channels: { 'query/profile': step('windows', () => read().windows as Tensor<'float64'>) },
         }
       },
       evidence: (model) => ({
         name: 'distance to the nearest other window',
-        values: Array.from(
-          { length: model.series.length },
-          (_, t) => model.profile[Math.min(t, model.profile.length - 1)] as number,
+        values: toFlat(
+          take(asTensor(model.profile, 'float64'), minimum(arange(model.series.length), model.profile.length - 1)),
         ),
       }),
     },
@@ -227,14 +265,14 @@ export type ChangePointModel = {
 }
 
 /** The scale of a series and the segment model in it: the noise is read from successive differences. */
-function scaleOf(y: readonly number[], shift: ChangePointDetectorHyper['shift']) {
-  const series = vector(y)
-  const centre = quantile(series, 0.5)
-  const steps = vector(y.slice(1).map((v, i) => v - (y[i] as number)))
+function scaleOf(y: Value, shift: ChangePointDetectorHyper['shift']) {
+  const n = y.shape[0] as number
+  const centre = quantile(y, 0.5)
+  const steps = sub(slice(y, [1]), slice(y, [0], [n - 1]))
   const middle = quantile(steps, 0.5)
-  const deviation = quantile(vector(toFlat(steps).map((v) => Math.abs(v - middle))), 0.5)
+  const deviation = quantile(abs(sub(steps, middle)), 0.5)
   const robust = (1.4826 * deviation) / Math.SQRT2
-  const std = Math.sqrt(variance(series))
+  const std = Math.sqrt(variance(y))
   const noise = robust > 0 ? robust : std || 1
   const spread = Math.max(3, std / noise)
   const segment: ConjugateModel =
@@ -258,14 +296,20 @@ function lengthProbability(filter: FilterState, length: number, hazard: number):
   return run === undefined ? 0 : Math.exp(run.logp) / (1 - hazard)
 }
 
-/** The score of every value seen: the settled starts, then the later ones as the latest posterior has them. */
+/**
+ * The score of every value seen: the settled starts, then the later ones as the latest posterior has them, a start at
+ * `s` being a run of `n - s` values. The probability of each run length is put in a table by length, once.
+ */
 function startScores(state: ChangePointState, hazard: number): number[] {
   const n = state.filter.t
-  return state.settled.concat(
-    Array.from({ length: n - state.settled.length }, (_, i) => {
-      const s = state.settled.length + i
-      return s === 0 ? 0 : lengthProbability(state.filter, n - s, hazard)
-    }),
+  const known = state.settled.length
+  const { hyps } = state.filter
+  const lengths = reshape(asTensor(hyps.map((p) => p.length)), [-1, 1])
+  const byLength = scatter(zeros([n + 1]), lengths, div(exp(asTensor(hyps.map((p) => p.logp))), 1 - hazard))
+  const later = take(byLength, sub(n, arange(known, n)))
+  // The first value starts the first segment, which is no change.
+  return toFlat(
+    concat([asTensor(state.settled, 'float64'), known === 0 ? concat([zeros([1]), slice(later, [1])]) : later]),
   )
 }
 
@@ -298,9 +342,10 @@ function changeAlgorithm(
 
 function changeFit(data: LearnData, h: ChangePointDetectorHyper): DetectorFit<ChangePointState, ChangePointModel> {
   const y = seriesValues(data.x, 'changePointDetector')
-  if (y.length < 3) throw new OmaiError('value', 'changePointDetector: the series needs at least 3 values')
+  if ((y.shape[0] as number) < 3)
+    throw new OmaiError('value', 'changePointDetector: the series needs at least 3 values')
   const { centre, noise, segment } = scaleOf(y, h.shift)
-  const z = y.map((v) => (v - centre) / noise)
+  const z = toFlat(div(sub(y, centre), noise))
   return {
     algorithm: () => changeAlgorithm(z, segment, h.hazard, h.delay),
     contract: () => ({
@@ -363,11 +408,11 @@ export function changePointDetector(hyper: Partial<ChangePointDetectorHyper> = {
   // Under any step of the fit the model is the same, and a session asks for the scores of its series at every step: the
   // last series filtered is kept.
   let last: { readonly id: string; readonly state: ChangePointState } | undefined
-  const filtered = (model: ChangePointModel, y: readonly number[]): ChangePointState => {
+  const filtered = (model: ChangePointModel, y: Value): ChangePointState => {
     const { centre, noise, segment, hazard, delay } = model
-    const id = JSON.stringify([centre, noise, segment, hazard, delay, y])
+    const z = toFlat(div(sub(y, centre), noise))
+    const id = JSON.stringify([centre, noise, segment, hazard, delay, z])
     if (last?.id !== id) {
-      const z = y.map((v) => (v - centre) / noise)
       const alg = changeAlgorithm(z, segment, hazard, delay)
       last = { id, state: runAlgorithm(alg, { maxSteps: z.length }).state }
     }
@@ -398,7 +443,9 @@ export function changePointDetector(hyper: Partial<ChangePointDetectorHyper> = {
       features: () => 1,
       calibrate: () => null,
       training: (model, _calibration, data) =>
-        model.starts.concat(Array.from({ length: (asTensor(data.x).shape[0] ?? 0) - model.starts.length }, () => 0)),
+        toFlat(
+          concat([asTensor(model.starts, 'float64'), zeros([(asTensor(data.x).shape[0] ?? 0) - model.starts.length])]),
+        ),
       threshold: (_model, _calibration, _scores, h) => h.limit,
       score: (model) => (x: TensorLike, step: Steps) => {
         const run = step('filter', () => filtered(model, seriesValues(x, 'changePointDetector')))
