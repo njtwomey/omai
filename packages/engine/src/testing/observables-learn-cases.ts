@@ -917,6 +917,26 @@ export const cases: readonly ObservableCase[] = [
       ),
     },
   ),
+  // stochastic vector field mixtures: the weights over the fields and where each field takes each row
+  solverCase(
+    'svfmAlgorithm',
+    () =>
+      Learn.svfmAlgorithm(regressionOne, {
+        hidden: 4,
+        grid: 2,
+        batchSize: 12,
+        steps: 6,
+        selection: 'forward-filtering',
+        losses: { transport: 0.1, variance: 0.1 },
+      }),
+    {
+      steps: 8,
+      failure: failureFixture(() =>
+        Learn.svfmAlgorithm(regressionOne, { hidden: 4, grid: 2, steps: 4, learningRate: 1e300 }),
+      ),
+    },
+  ),
+  estimatorCase('svfm', () => Learn.svfm({ hidden: 4, grid: 2, batchSize: 12, steps: 6 }), regressionOne, { steps: 8 }),
   estimatorCase(
     'physicsInformedNetwork',
     () => Learn.physicsInformedNetwork.with({ problem: poisson, hidden: [4], points: 8, steps: 6 }),

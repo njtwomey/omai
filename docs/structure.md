@@ -5035,6 +5035,10 @@ modAL for active learning, diffprivlib and opacus for privacy
 - `physics-informed.ts`: physics-informed networks as a traced algorithm (`physicsInformedAlgorithm`: Adam then L-BFGS,
   soft or hard conditions, Fourier features, gradient and tangent-kernel loss weights, residual-adaptive points, causal
   weights, learned coefficients) and the `physicsInformedNetwork` estimator, on the problems of `dynamics/pde/problems.ts`.
+- `svfm.ts`: stochastic vector field mixtures (the paper's units are not built, the vector-field ones are): `svfmAlgorithm`
+  (Adam on minibatches through the RK4 steps; mixture density loss with the transport and variance regularisers; pick and
+  stick or forward filtering over learnt emissions and transitions, the component states moment-matched) and the `svfm`
+  estimator, whose verbs give the weights, the component ends, the path of every component and sampled paths.
 - `self-paced.ts`: self-paced learning around any classifier or regressor (`selfPacedAlgorithm`, one reweighting and
   refit per step; `selfPacedLearning`; hard, linear and logarithmic weights in `selfPacedWeights`).
 - `coresets.ts`: Gonzalez's k-centre traversal (`kCenterGreedyAlgorithm`, with fixed outside centres), kernel herding,

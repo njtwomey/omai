@@ -333,6 +333,8 @@ export const exemptions: ObservableExemptions = {
     ['modelInversionAlgorithm', 0, 0, 0, 0],
     ['gradientLeakageAlgorithm', 0, 0, 0, 0],
     ['physicsInformedAlgorithm', 5, 0, 4, 0],
+    ['svfmAlgorithm', 5, 0, 3, 0],
+    ['svfm', 5, 0, 3, 1],
     ['physicsInformedNetwork', 5, 0, 4, 1],
   ],
 }

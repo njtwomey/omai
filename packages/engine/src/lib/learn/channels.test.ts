@@ -71,6 +71,7 @@ import {
 import { emPriorAdjustmentChannels } from './shift.ts'
 import { lassoStabilityChannels } from './stability-selection.ts'
 import { streamActiveLearningChannels } from './stream-active-learning.ts'
+import { svfmChannels } from './svfm.ts'
 import { biasVarianceChannels, degreesOfFreedomChannels, rademacherChannels } from './theory.ts'
 import { deepEnsembleChannels, mcDropoutChannels } from './uncertainty.ts'
 import { dawidSkeneChannels, labelModelChannels, multipleInstanceChannels } from './weak-supervision.ts'
@@ -233,6 +234,15 @@ describeAlgorithmChannels([
     },
     physicsInformedChannels,
     10,
+  ),
+  algorithmRow(
+    () =>
+      Learn.svfmAlgorithm(
+        { x: [[0], [0.1], [-0.1], [0.05]], y: [1, -1, 1, -1] },
+        { hidden: 4, grid: 2, steps: 6, selection: 'forward-filtering', losses: { transport: 0.1, variance: 0.1 } },
+      ),
+    svfmChannels,
+    8,
   ),
   algorithmRow(
     () =>
