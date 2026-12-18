@@ -19,6 +19,7 @@ import {
   type Contract,
   channelLogs,
   channelSources,
+  type ForkOptions,
   observedOn,
   type Run,
   type Span,
@@ -51,7 +52,6 @@ import type {
   IterativePath,
   IterativeSession,
   IterativeSessionOptions,
-  SessionForkOptions,
 } from './iterative.ts'
 import type { KindPath } from './kinds.ts'
 
@@ -218,7 +218,7 @@ export interface ObservableSession<
    * fit channels switched on, as the tape has them up to that step (a fork's tape begins where it forked).
    */
   fittedAt(t: number): ObservableValue<Fitted<P> & V, A, F, Q, FC, C, O>
-  fork(t: number, options?: SessionForkOptions<S, K>): ObservableSession<S, P, V, A, F, Q, FC, C, O, K>
+  fork(t: number, options?: ForkOptions<S, K>): ObservableSession<S, P, V, A, F, Q, FC, C, O, K>
 }
 
 /**
