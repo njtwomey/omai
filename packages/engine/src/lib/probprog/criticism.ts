@@ -44,7 +44,8 @@ import type { RunOptions } from '../trace/index.ts'
 
 /** An estimate of the expected log pointwise predictive density (elpd), with its parts. */
 export interface ElpdEstimate {
-  readonly method: 'waic' | 'loo'
+  /** How it was estimated: `lfo` is `validation`'s leave-future-out, over forecast origins. */
+  readonly method: 'waic' | 'loo' | 'lfo'
   /** The estimated elpd (higher is better). */
   readonly elpd: number
   /** Its standard error, sqrt(N var(pointwise)) with the n - 1 denominator (as ArviZ). */

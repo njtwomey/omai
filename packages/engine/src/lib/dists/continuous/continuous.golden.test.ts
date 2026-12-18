@@ -38,7 +38,34 @@ const FAMILIES: Readonly<Record<string, Family>> = {
   noncentralT: (p) => D.noncentralT(t(p, 0), t(p, 1)),
   noncentralF: (p) => D.noncentralF(t(p, 0), t(p, 1), t(p, 2)),
   studentisedRange: (p) => D.studentisedRange(t(p, 0), t(p, 1)),
+  rayleigh: (p) => D.rayleigh(t(p, 0), t(p, 1)),
+  maxwell: (p) => D.maxwell(t(p, 0), t(p, 1)),
+  chi: (p) => D.chi(t(p, 0), t(p, 1), t(p, 2)),
+  nakagami: (p) => D.nakagami(t(p, 0), t(p, 1), t(p, 2)),
+  rice: (p) => D.rice(t(p, 0), t(p, 1), t(p, 2)),
+  generalisedGamma: (p) => D.generalisedGamma(t(p, 0), t(p, 1), t(p, 2), t(p, 3)),
+  gompertz: (p) => D.gompertz(t(p, 0), t(p, 1), t(p, 2)),
+  burr: (p) => D.burr(t(p, 0), t(p, 1), t(p, 2), t(p, 3)),
+  burr12: (p) => D.burr12(t(p, 0), t(p, 1), t(p, 2), t(p, 3)),
+  logLogistic: (p) => D.logLogistic(t(p, 0), t(p, 1), t(p, 2)),
+  lomax: (p) => D.lomax(t(p, 0), t(p, 1), t(p, 2)),
+  powerLaw: (p) => D.powerLaw(t(p, 0), t(p, 1), t(p, 2)),
+  arcsine: (p) => D.arcsine(t(p, 0), t(p, 1)),
+  semicircular: (p) => D.semicircular(t(p, 0), t(p, 1)),
+  doubleWeibull: (p) => D.doubleWeibull(t(p, 0), t(p, 1), t(p, 2)),
+  generalisedNormal: (p) => D.generalisedNormal(t(p, 0), t(p, 1), t(p, 2)),
+  generalisedLogistic: (p) => D.generalisedLogistic(t(p, 0), t(p, 1), t(p, 2)),
+  exponentiallyModifiedNormal: (p) => D.exponentiallyModifiedNormal(t(p, 0), t(p, 1), t(p, 2)),
+  levy: (p) => D.levy(t(p, 0), t(p, 1)),
+  leftLevy: (p) => D.leftLevy(t(p, 0), t(p, 1)),
+  normalInverseGaussian: (p) => D.normalInverseGaussian(t(p, 0), t(p, 1), t(p, 2), t(p, 3)),
+  tukeyLambda: (p) => D.tukeyLambda(t(p, 0), t(p, 1), t(p, 2)),
+  wrappedCauchy: (p) => D.wrappedCauchy(t(p, 0), t(p, 1), t(p, 2)),
+  continuousBernoulli: (p) => D.continuousBernoulli(t(p, 0)),
+  levyStable: (p) => D.levyStable(t(p, 0), t(p, 1), t(p, 2), t(p, 3)),
 }
 
-for (const file of ['normal', 'heavy_tailed', 'gamma', 'bounded', 'extreme', 'sampling_distributions'])
+const FILES = ['normal', 'heavy_tailed', 'gamma', 'bounded', 'extreme', 'sampling_distributions']
+
+for (const file of [...FILES, 'lifetime', 'shapes', 'stable'])
   describeDistributions(`dists/continuous/${file}`, FAMILIES)

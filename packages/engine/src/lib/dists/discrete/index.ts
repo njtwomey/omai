@@ -1,7 +1,8 @@
 /**
  * Discrete distributions, scipy.stats and torch.distributions style, part of `omai-engine/dists`: Bernoulli,
  * binomial and beta-binomial successes, categorical, uniform and ordinal outcomes, and Poisson, negative binomial,
- * hypergeometric and zero-inflated counts.
+ * hypergeometric and zero-inflated counts, and the counts of particular tails: log-series, Planck, discrete Laplace,
+ * Yule-Simon, Zipf, Skellam, beta-negative binomial and Poisson binomial.
  *
  * @inline
  */
@@ -9,3 +10,4 @@
 export * from './binary.ts'
 export * from './categorical.ts'
 export * from './counts.ts'
+export * from './tails.ts'

@@ -7,7 +7,8 @@ import * as D from './index.ts'
 
 // Contract checks over one table of (family, parameters) rows. Each check is a single test that loops over the rows and
 // names the row in its failure message, so a new family costs one line here and no test.
-const families: readonly (readonly [string, () => D.Distribution])[] = [
+type Rows = readonly (readonly [string, () => D.Distribution])[]
+const general: Rows = [
   ['normal', () => D.normal(1, 2)],
   ['halfNormal', () => D.halfNormal(2)],
   ['logNormal', () => D.logNormal(0, 1)],
@@ -62,6 +63,46 @@ const families: readonly (readonly [string, () => D.Distribution])[] = [
   ['zeroInflatedPoisson', () => D.zeroInflatedPoisson(3, 0.2)],
   ['hurdle(poisson)', () => D.hurdle(D.poisson(3), { probs: 0.2 })],
 ]
+// The laws of particular shapes and tails, a second group so that each check of consistency stays quick.
+const particular: Rows = [
+  ['rayleigh', () => D.rayleigh(1, 2)],
+  ['maxwell', () => D.maxwell(0, 1.5)],
+  ['chi', () => D.chi(3)],
+  ['nakagami', () => D.nakagami(2, 0, 1)],
+  ['rice', () => D.rice(1.5)],
+  ['generalisedGamma', () => D.generalisedGamma(2, 1.5)],
+  ['generalisedGamma (negative power)', () => D.generalisedGamma(3, -2)],
+  ['gompertz', () => D.gompertz(0.5)],
+  ['burr', () => D.burr(6, 2)],
+  ['burr12', () => D.burr12(6, 2)],
+  ['logLogistic', () => D.logLogistic(6)],
+  ['lomax', () => D.lomax(6)],
+  ['powerLaw', () => D.powerLaw(3)],
+  ['arcsine', () => D.arcsine(-1, 2)],
+  ['semicircular', () => D.semicircular(1, 2)],
+  ['doubleWeibull', () => D.doubleWeibull(2.5)],
+  ['generalisedNormal', () => D.generalisedNormal(1.5)],
+  ['generalisedLogistic', () => D.generalisedLogistic(3)],
+  ['exponentiallyModifiedNormal', () => D.exponentiallyModifiedNormal(1.5)],
+  ['levy', () => D.levy()],
+  ['leftLevy', () => D.leftLevy()],
+  ['normalInverseGaussian', () => D.normalInverseGaussian(2, 0.5)],
+  ['tukeyLambda', () => D.tukeyLambda(0.5)],
+  ['tukeyLambda (heavy tails)', () => D.tukeyLambda(-0.1)],
+  ['wrappedCauchy', () => D.wrappedCauchy(0.4)],
+  ['continuousBernoulli', () => D.continuousBernoulli(0.2)],
+  ['levyStable', () => D.levyStable(1.5, 0.5)],
+  ['logSeries', () => D.logSeries(0.7)],
+  ['planck', () => D.planck(0.4)],
+  ['discreteLaplace', () => D.discreteLaplace(0.6)],
+  ['yuleSimon', () => D.yuleSimon(5)],
+  ['zipf', () => D.zipf(6)],
+  ['zipfian', () => D.zipfian(1.2, 20)],
+  ['skellam', () => D.skellam(3, 2)],
+  ['betaNegativeBinomial', () => D.betaNegativeBinomial(3, 8, 2)],
+  ['poissonBinomial', () => D.poissonBinomial([0.1, 0.5, 0.9, 0.3])],
+]
+const families: Rows = [...general, ...particular]
 
 const methods: readonly (readonly [string, (d: D.Distribution, x: number) => number])[] = [
   ['logProb', (d, x) => item(d.logProb(x))],
@@ -229,6 +270,9 @@ function panel(f: (xs: number[]) => ArrayLike<number>, a: number, b: number): nu
 }
 
 const flat = (v: Value): number[] => Array.from(toFlat(v))
+// Points besides the mode where a density is not smooth, so that a panel ends there: the double Weibull with a shape
+// above one has two modes and no density at all between them, at its centre.
+const kinks: Readonly<Record<string, readonly number[]>> = { doubleWeibull: [0] }
 const isDiscrete = (d: D.Distribution): boolean => d.support.kind === 'integerInterval' || d.support.kind === 'boolean'
 
 /** Integers from the `1e-12` quantile to the `1 - 1e-12` quantile of a discrete distribution (at most 3000 of them). */
@@ -250,8 +294,11 @@ function probabilityEdges(): number[] {
  * moment and the entropy of a continuous law. A node where the log density is infinite (the quantile is rounded onto an
  * edge of the support, `1 - 1e-10` of beta(3, 0.5) is 1) counts as zero: it carries at most 1e-10 of the mass.
  */
-function quantileIntegrals(d: D.Distribution): { mean: number; second: number; entropy: number } {
-  const kink = [item(d.cdf(d.mode()))].filter((u) => u > 1e-10 && u < 1 - 1e-10)
+function quantileIntegrals(
+  d: D.Distribution,
+  at: readonly number[] = [],
+): { mean: number; second: number; entropy: number } {
+  const kink = [d.mode(), ...at].map((x) => item(d.cdf(x))).filter((u) => u > 1e-10 && u < 1 - 1e-10)
   const edges = [...probabilityEdges(), ...kink].sort((a, b) => a - b)
   const out = { mean: 0, second: 0, entropy: 0 }
   for (let i = 1; i < edges.length; i++) {
@@ -268,7 +315,10 @@ function quantileIntegrals(d: D.Distribution): { mean: number; second: number; e
   return out
 }
 
-describe('every family is consistent with itself', () => {
+describe.each([
+  { group: 'every general family', families: general },
+  { group: 'every family of particular shapes and tails', families: particular },
+])('$group is consistent with itself', ({ families }) => {
   it('has a density that integrates to the probability, and a CDF that is its running integral', () => {
     for (const [name, make] of families) {
       const d = make()
@@ -303,7 +353,11 @@ describe('every family is consistent with itself', () => {
         const [a, b] = [xs[i - 1] ?? 0, xs[i] ?? 0]
         // Geometric sub-panels next to a singular edge (the density of gamma(0.3) at 0), equal ones elsewhere.
         const cuts = Array.from({ length: 5 }, (_, j) =>
-          a > 0 && b / a > 10 ? a * (b / a) ** (j / 4) : a + ((b - a) * j) / 4,
+          a > 0 && b / a > 10
+            ? a * (b / a) ** (j / 4)
+            : b < 0 && a / b > 10
+              ? a * (b / a) ** (j / 4)
+              : a + ((b - a) * j) / 4,
         )
         let mass = 0
         for (let j = 1; j < cuts.length; j++) mass += panel((x) => flat(d.prob(x)), cuts[j - 1] ?? a, cuts[j] ?? b)
@@ -327,6 +381,7 @@ describe('every family is consistent with itself', () => {
       pareto: 3e-3,
       fDistribution: 3e-3,
       frechet: 3e-3,
+      levyStable: 3e-3,
     }
     for (const [name, make] of families) {
       const d = make()
@@ -344,7 +399,7 @@ describe('every family is consistent with itself', () => {
         v = ks.reduce((a, k, i) => a + (k - m) ** 2 * (pmf[i] ?? 0), 0)
         h = -pmf.reduce((a, p) => a + (p > 0 ? p * Math.log(p) : 0), 0)
       } else {
-        const q = quantileIntegrals(d)
+        const q = quantileIntegrals(d, kinks[name])
         m = q.mean
         v = q.second - q.mean ** 2
         h = q.entropy
@@ -401,6 +456,26 @@ describe('every family is consistent with itself', () => {
             .every((e) => e < 1e-6 * (1 + Math.abs(xs[0] ?? 0)) + 1e-6 * Math.max(...xs.map(Math.abs))),
           `${name}: ppf inverts cdf`,
         ).toBe(true)
+    }
+  })
+})
+
+// The golden tests cover the density, the distribution function and the quantiles of the laws of particular shapes and
+// tails; this is the check of their samplers against those.
+describe('the samples of the laws of particular shapes and tails follow their distribution functions', () => {
+  it('has an empirical distribution function within five standard errors of the CDF', () => {
+    const n = 4000
+    for (const [name, make] of particular) {
+      const d = make()
+      const draws = flat(d.sample(key(11), [n]))
+      for (const p of [0.1, 0.3, 0.5, 0.7, 0.9]) {
+        const x = item(d.ppf(p))
+        const c = item(d.cdf(x))
+        const empirical = draws.filter((v) => v <= x).length / n
+        expect(Math.abs(empirical - c), `${name}: P(X <= ${x}) is ${c}, the samples say ${empirical}`).toBeLessThan(
+          5 * Math.sqrt((c * (1 - c)) / n) + 1e-9,
+        )
+      }
     }
   })
 })

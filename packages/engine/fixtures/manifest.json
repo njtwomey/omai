@@ -163,6 +163,15 @@
       "cases": 45
     },
     {
+      "fixture": "covariance/student_t.json",
+      "source": "oracle/cases/covariance/student_t.py",
+      "reference": {
+        "scipy": "1.18.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 2
+    },
+    {
       "fixture": "data/batching.json",
       "source": "oracle/cases/data/batching.py",
       "reference": {
@@ -413,6 +422,14 @@
       "cases": 134
     },
     {
+      "fixture": "dists/continuous/lifetime.json",
+      "source": "oracle/cases/dists/continuous/lifetime.py",
+      "reference": {
+        "scipy": "1.18.1"
+      },
+      "cases": 460
+    },
+    {
       "fixture": "dists/continuous/normal.json",
       "source": "oracle/cases/dists/continuous/normal.py",
       "reference": {
@@ -436,6 +453,23 @@
         "scipy": "1.18.1"
       },
       "cases": 103
+    },
+    {
+      "fixture": "dists/continuous/shapes.json",
+      "source": "oracle/cases/dists/continuous/shapes.py",
+      "reference": {
+        "scipy": "1.18.1",
+        "torch": "2.14.1"
+      },
+      "cases": 440
+    },
+    {
+      "fixture": "dists/continuous/stable.json",
+      "source": "oracle/cases/dists/continuous/stable.py",
+      "reference": {
+        "scipy": "1.18.1"
+      },
+      "cases": 18
     },
     {
       "fixture": "dists/discrete/binary.json",
@@ -462,6 +496,14 @@
         "statsmodels": "0.15.0"
       },
       "cases": 103
+    },
+    {
+      "fixture": "dists/discrete/tails.json",
+      "source": "oracle/cases/dists/discrete/tails.py",
+      "reference": {
+        "scipy": "1.18.1"
+      },
+      "cases": 164
     },
     {
       "fixture": "dists/divergences.json",
@@ -525,6 +567,15 @@
       "source": "oracle/cases/dists/multivariate/directional.py",
       "reference": {
         "scipy": "1.18.1"
+      },
+      "cases": 19
+    },
+    {
+      "fixture": "dists/multivariate/joint.json",
+      "source": "oracle/cases/dists/multivariate/joint.py",
+      "reference": {
+        "scipy": "1.18.1",
+        "numpy": "2.5.4"
       },
       "cases": 19
     },
@@ -4167,6 +4218,17 @@
         "scipy": "1.18.1"
       },
       "cases": 1
+    },
+    {
+      "fixture": "probprog/validation/model_checks.json",
+      "source": "oracle/cases/probprog/validation/model_checks.py",
+      "reference": {
+        "arviz-stats": "1.3.3",
+        "arviz-base": "1.3.1",
+        "numpy": "2.5.4",
+        "scipy": "1.18.1"
+      },
+      "cases": 14
     },
     {
       "fixture": "random/continuous.json",

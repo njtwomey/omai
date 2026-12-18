@@ -647,7 +647,7 @@ the import graph between them has no cycles (section 2). Each domain's own summa
 | `ensembles`       | bagging, random forests and extra trees, AdaBoost, gradient and histogram boosting, the cyclic booster of explainable boosting, voting and stacking, the balanced ensembles                                                                                                                                                                                                                                                                                                             |
 | `kernel-methods`  | kernel ridge regression with exact leave-one-out, online kernel recursive least squares (ALD, coherence, sliding window) and NORMA                                                                                                                                                                                                                                                                                                                                                      |
 | `gam`             | generalised additive models: smooth, tensor-product and parametric terms on the penalised bases of `stats/smoothing`, penalised IRLS with REML, GCV and UBRE smoothing selection, backfitting, effective degrees of freedom                                                                                                                                                                                                                                                             |
-| `covariance`      | covariance and precision estimation: shrunk, Ledoit-Wolf and OAS estimators, shrinkage to other targets with a traced path, nonlinear shrinkage, Marchenko-Pastur denoising and detoning, nearest correlation matrix, selection by held-out likelihood, FastMCD, the graphical lasso                                                                                                                                                                                                    |
+| `covariance`      | covariance and precision estimation: shrunk, Ledoit-Wolf and OAS estimators, shrinkage to other targets with a traced path, nonlinear shrinkage, Marchenko-Pastur denoising and detoning, nearest correlation matrix, the multivariate Student t by ECME, selection by held-out likelihood, FastMCD, the graphical lasso                                                                                                                                                                                                    |
 | `anomaly`         | outlier detection: isolation forest and its extended variant, local and connectivity-based outlier factors, k-nearest-neighbour distances, score normalisation and combination, threshold rules                                                                                                                                                                                                                                                                                         |
 | `sketches`        | probabilistic data structures for streams: Bloom, counting Bloom and cuckoo filters, HyperLogLog, Count-Min and Count sketches, Misra-Gries and Space-Saving, MinHash and LSH, reservoir samplers, GK, t-digest and KLL quantile sketches, the skip list                                                                                                                                                                                                                                |
 | `survival`        | survival analysis of right-censored data: Kaplan-Meier and Nelson-Aalen, weighted log-rank tests, Cox proportional hazards with Breslow and Efron ties, accelerated-failure-time models, concordance, censoring-weighted Brier scores and time-dependent AUC                                                                                                                                                                                                                            |
@@ -1213,6 +1213,8 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
 - `elliptic.ts`: complete and incomplete elliptic integrals (`ellipk`, `ellipe`, `ellipkinc`), Jacobi elliptic functions
   (the exact pendulum period and motion).
 - `zeta.ts`: `zeta`, `hurwitzZeta`, `lambertW`, `expn`, `expi`, `sici`, `fresnel`.
+- `stable.ts`: `stablePdf` and `stableCdf`, the standard stable laws by Nolan's integrals over an angle (S1, tanh-sinh on each
+  side of the peak; kernels in `_stable.ts`).
 - `cdf.ts`: CDFs and inverses for test statistics (`stdtr`, `stdtrit`, `chdtr`, `chdtrc`, `fdtr`, `kolmogorov`,
   `smirnov`, and the exact law of the one-sample Kolmogorov-Smirnov statistic `kolmogn` with its density `kolmognp`,
   from `_kolmogn.ts`). TODO: the studentised range distribution (deferred: a nested-quadrature CDF too slow to test).
@@ -1804,6 +1806,17 @@ Reparameterisation comes in three forms:
 - `continuous/studentised-range.ts`: `studentisedRange` (double integrals by a product double-exponential rule).
 - `continuous/box-cox.ts`: `boxCoxColeGreen` (BCCG of gamlss.dist, the LMS method of growth charts: closed-form density, cdf
   and quantiles with the normal truncation exact in the tails, the log-normal at `nu = 0`).
+- `continuous/lifetime.ts`: scipy's lifetime and amplitude laws with `(shape..., loc, scale)`: `rayleigh`, `maxwell`, `chi`,
+  `nakagami`, `rice`, `generalisedGamma`, `gompertz`, `burr`, `burr12`, `logLogistic` (fisk), `lomax`, `powerLaw`. Closed
+  forms; entropies and the harder modes by quadrature. oracle: scipy.stats.
+- `continuous/shapes.ts`: `arcsine`, `semicircular`, `doubleWeibull`, `generalisedNormal`, `generalisedLogistic`,
+  `exponentiallyModifiedNormal`, `levy`, `leftLevy`, `normalInverseGaussian`, `tukeyLambda` (the CDF inverts the quantile
+  function), `wrappedCauchy` and `continuousBernoulli` (torch's, with its series near one half). oracle: scipy.stats, torch.
+- `continuous/stable.ts`: `levyStable` (S1 parameterisation, including the location shift at alpha 1; density and CDF by
+  Nolan's integrals from `numerics/special/stable.ts`, quantiles by inversion, Chambers-Mallows-Stuck sampling). oracle:
+  scipy.stats.levy_stable (a few points: scipy integrates for every one).
+- `_location-scale.ts`: `locationScale(law, loc, scale)`, the shared wrapper that gives a standard law its location, scale,
+  support guards and sampling.
 - `continuous/random-matrix.ts`: `marchenkoPastur` (the limiting eigenvalue law of a sample covariance of aspect ratio
   `p / n` and noise variance: density, closed-form cdf, quantiles with the atom `1 - 1 / ratio` at zero above ratio 1,
   sampling by the quantile, mean, variance, mode, entropy by quadrature) and `marchenkoPasturEdges`. oracle: scipy has no
@@ -1813,12 +1826,20 @@ Reparameterisation comes in three forms:
 - `discrete/categorical.ts`: `categorical`, `oneHotCategorical`, `discreteUniform`, `orderedLogistic`, `orderedProbit`,
   `orderedCategorical` (any cumulative link).
 - `relaxed.ts`: `relaxedBernoulli`, `relaxedOneHotCategorical` (Concrete / Gumbel-softmax) and `straightThrough`.
+- `discrete/tails.ts`: `logSeries`, `planck`, `discreteLaplace`, `yuleSimon`, `zipf`, `zipfian`, `skellam`,
+  `betaNegativeBinomial` (its CDF averages the negative binomial's over the beta, whatever the count) and `poissonBinomial`.
+  Each tail is computed as itself (the survival function is not 1 minus the CDF). oracle: scipy.stats, entropies of the
+  power laws by direct sum plus an integral.
 - `discrete/counts.ts`: `poisson`, `negativeBinomial`, `geometric`, `hypergeometric`, `zeroInflated` (any count
   base), `zeroInflatedPoisson`, `zeroInflatedNegativeBinomial` and `hurdle` (any count base: every zero from the
   gate, the base conditioned to be positive above it). `truncated` on a count base rounds a bound between integers
   inward (low up, high down).
 - `multivariate/normal.ts`: `multivariateNormal` (covariance, precision or Cholesky, batched), `condition`,
   `marginal`, `lowRankMultivariateNormal`, `matrixNormal`.
+- `multivariate/student-t.ts`: `multivariateStudentT` (marginal, condition, covariance, entropy) and `matrixStudentT`.
+  `multivariate/joint.ts`: `multivariateHypergeometric` and `normalInverseGamma`. `multivariate/random-matrices.ts`:
+  `randomOrthogonal`, `randomRotation`, `randomUnitary`, `randomCorrelation` (a given spectrum) and `randomTable` (given margins).
+  oracle: scipy.stats.
 - `multivariate/simplex.ts`: `dirichlet`, `multinomial`, `dirichletMultinomial`, `logisticNormal`.
 - `multivariate/matrix.ts`: `wishart`, `inverseWishart` (Bartlett reparameterised draws), `lkjCholesky`, `lkj`,
   `multigammaln`.
@@ -2981,7 +3002,9 @@ gradients, infinite step sizes) end in rejections or divergences, never hangs.
 - `pmcmc.ts`: `pseudoMarginalMetropolis` (Andrieu and Roberts 2009), a random-walk Metropolis chain on parameters whose
   likelihood is an unbiased noisy estimate (a particle filter, an importance sampler, a simulator): the estimate at the
   current point is kept with the state and never redrawn, so the chain's marginal is exactly the posterior. The kernel under
-  particle marginal Metropolis-Hastings (`dynamics/filtering/pmcmc.ts`).
+  particle marginal Metropolis-Hastings (`dynamics/filtering/pmcmc.ts`). `pmcmc.test.ts` checks it against the closed-form posterior of a
+  normal mean with an exact and with a noisy unbiased estimate, against a grid for a prior that cuts the support and for an estimate
+  that is not unbiased (whose chain has the distorted target), and in two dimensions with a full proposal covariance.
 - `nested.ts`: static nested sampling (Skilling 2006) as `nestedAlgorithm` (one live-point replacement per step, by slice or
   random-walk chains from another live point; `nestedContract`, `nestedPosterior`, `nestedEvidence` with an error bar from the
   information gained, `nestedLogZDraws`) and `nestedSampler`.
@@ -3995,8 +4018,8 @@ unchanged and is one way in, not the only one: there is no universal entry point
 engine (and the algorithms beside them) is also an inference method of its own in `inference/`, with its own knobs, typed
 tape, capability check, budget and anytime snapshots, which the user chooses; message passing (EP, VMP) lives in its
 own domain, `message-passing/` (4.32a), and runs on a spec through `model/factors.ts`. Adding an engine is adding a file
-to `engines/` (inlined into `omai-engine/probprog`), a variational estimator or guide is one entry of the tables of `variational/registry`; the folders `model/`, `inference/`, `models/` and `validation/` are
-namespaces (`omai-engine/probprog/model`, `/inference`, `/models`, `/validation`, with `/model/dists`). The handler stack
+to `engines/` (inlined into `omai-engine/probprog`), a variational estimator or guide is one entry of the tables of `variational/registry`; the folders `model/`, `inference/`, `models/`, `sbi/` and `validation/`
+are namespaces (`omai-engine/probprog/model`, `/inference`, `/models`, `/sbi`, `/validation`, with `/model/dists`). The handler stack
 (`_stack.ts`) is internal bookkeeping like the transform depth of `autodiff`: pushed and popped by try/finally around one
 call, empty whenever no program runs.
 
@@ -4444,6 +4467,12 @@ end, never what a run computes.
   per step), `nested-method.ts` (`nestedMethod`, one live-point replacement per step) and `evidence-methods.ts`
   (`steppingStoneMethod`, `thermodynamicIntegrationMethod`, `bridgeSamplingMethod`, `importanceEvidenceMethod`, and
   `evidenceEstimators`, a lookup of what exists with the harmonic mean listed as refused and why).
+- `exact-answers.test.ts`: the ledger of method kinds. Every kind of `methodKinds` runs by name on the normal-mean model against its
+  closed form (the exact engines to rounding, the samplers and the variational methods to a stated tolerance on a fixed seed); the
+  discrete and sequential kinds meet references written in the test (the forward-backward recursion, the Kalman filter, the
+  stationarity of a mixture's likelihood); a kind checked in another file is listed with that file and the title of the test, which
+  the ledger looks up, and a kind with none of these fails the ledger, so a new kind cannot join the registry without an exact
+  answer. `svi-cubo` is listed as a gap, by the id of the gap in the variational suite.
 - `kernel.ts`: `defineKernel`, writing a sampler of your own in a few lines on the handlers and trace operations (a `step`
   that moves a program's trace), run as a chain of draws or as an `MCMCKernel` of `sampling` (so `sampleChain`, the
   diagnostics and the invariance tests apply); two worked kernels, `resimulationKernel` (lightweight Metropolis-Hastings)
@@ -4477,6 +4506,14 @@ library code with no clock and no file system.
   made of); `sbc-method.ts`: `sbcMethod`, the same as a steppable, resumable method (a step is one replication, the tape has
   `sbc/replications`, the state the ranks, `result(state)` the tests from the tenth replication on), so a page runs it within a
   time budget with `runAnytimeAsync` and shows the rank histograms fill in; `geweke.ts`: `gewekeTest` of a transition kernel's joint distribution.
+- Checks of a fitted model, against ArviZ (`fixtures/probprog/validation/model_checks.json`): `loo-pit.ts`: `looPit`,
+  the leave-one-out probability integral transform of each observation with its Pareto k; `lfo.ts`: leave-future-out
+  cross-validation of a time series (`leaveFutureOut`; `leaveFutureOutMethod` steps one forecast origin at a time, with
+  the score, the Pareto k and the refits on the tape), exact or with one fit carried forward by PSIS, its estimate an
+  `ElpdEstimate` so `compareModels` takes it; `r-squared.ts`: `bayesianR2` and `residualR2`, one value per posterior
+  draw; `power-scaling.ts`: `powerScaleSensitivity` of each quantity to the prior and to the likelihood by
+  cumulative Jensen-Shannon distance, with `powerScaleDensities` reading both densities off a program; `_weights.ts`,
+  the smoothed importance weights they share.
 - `runner.ts`: `Campaign` (a named check with a budget that scales), `runCampaigns`, `campaignMarkdown`.
   `campaigns.ts`: `validationCampaigns`: `sbc/nuts-conjugate`, `sbc/svi-normal-guide`, `sbc/nuts-hierarchical`, two
   deliberately wrong guides that must fail calibration (`sbc/wrong-guide-delta`, `sbc/wrong-guide-narrow`),
@@ -4486,6 +4523,20 @@ library code with no clock and no file system.
   `docs/probprog/results/`, each with the commit, date, seed, budgets and time. It is not part of `make verify` or
   `make check`: re-run it when the probprog, sampling or message-passing code changes and commit the tables (`--check`
   lists the stale ones).
+
+**Simulation-based inference (`sbi/`, `omai-engine/probprog/sbi`).** A posterior from a prior and a simulator, with no
+likelihood. Check: the exact posteriors of Gaussian and beta-Bernoulli simulators, simulation-based calibration and
+expected coverage.
+- `problem.ts`: `SimulatorProblem` (names, supports, prior draws, one observation per row of parameters),
+  `simulatorProblem` (independent priors and a vectorised simulator), `programSimulator` (a program's latent sites as
+  parameters and its observed sites as the observation), `simulatePairs`.
+- `heads.ts`: `posteriorHeads`, the families of the posterior as one slot: a Gaussian, or a mixture density network,
+  with full or diagonal covariances.
+- `npe.ts`: neural posterior estimation. `neuralPosteriorMethod` steps a minibatch at a time (parameters scaled and,
+  when bounded, unconstrained; optimiser, schedule, clipping and early stopping on held-out pairs), with the loss, the
+  held-out loss, the gradient norm and the posterior at an observed `x` on the tape; `neuralPosteriorOf` reads a state
+  as a posterior for any observation, `neuralPosterior` is the one call.
+- `calibration.ts`: `sbcOfPosterior` (the simulator and fit `sbc` and `sbcMethod` take) and `expectedCoverage`.
 
 **Benchmark models (`models/`, `omai-engine/probprog/models`).** Models with truth, written as specs where the spec layer
 can say them. `benchmark.ts`: `BenchmarkModel` (a spec or program, title, description, tags, references, a seeded data
@@ -7361,7 +7412,12 @@ splitting (`selectThreshold`). `poet.ts` is POET (`poetCovariance`: K principal 
 K given or by eigenvalue ratio or the Bai-Ng criterion; `poetAlgorithm`, `poetEstimator` on the iterative base).
 `scatter.ts` is Tyler's M-estimator (`tylerScatter`) and Maronna's general one (`mEstimatorScatter`, with
 `studentTWeight` and `huberWeight`), about a median, the mean, a point or a jointly estimated location;
-`tylerScatterEstimator` and `mEstimatorScatterEstimator` record the change and the scatter at every iteration. `portfolio.ts`
+`tylerScatterEstimator` and `mEstimatorScatterEstimator` record the change and the scatter at every iteration.
+`student-t.ts` is the multivariate Student t by expectation-conditional maximisation with the parameter-expanded scatter update
+(`multivariateStudentTAlgorithm` and `multivariateStudentTEstimator`; the degrees of freedom estimated by a search on the
+profile slope or fixed; metrics `logLikelihood`, `df` and `gain`, tensors `location`, `scatter` and the E-step `weights`,
+channel table `studentTSeries`; oracle: a direct BFGS maximisation of the same likelihood; `_invert.ts` is the checked inverse
+`scatter.ts` shares). `portfolio.ts`
 has `minimumVarianceWeights` and `portfolioRisk`, the downstream check of a covariance estimate.
 `graphical-lasso.ts` is the graphical lasso by block coordinate descent as scikit-learn does it (each column's lasso
 through `optim`'s `lassoCoordinateDescent` in the Gram form, factored by Cholesky; the duality gap as the stopping rule),

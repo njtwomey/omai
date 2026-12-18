@@ -87,6 +87,26 @@ export const SHRINKAGE_FIT: ChannelTable<ShrinkageFitChannels> = {
   'solver/precision': precision,
 }
 
+/** What a fit of the multivariate Student t can report, iteration by iteration. */
+export interface StudentTFitChannels {
+  readonly 'solver/logLikelihood': RealSteps
+  readonly 'solver/df': RealSteps
+  readonly 'solver/gain': RealSteps
+  readonly 'solver/location': TensorSteps
+  readonly 'solver/scatter': TensorSteps
+  readonly 'solver/weights': TensorSteps
+}
+
+/** The fit channels of `multivariateStudentTEstimator`. */
+export const STUDENT_T_FIT: ChannelTable<StudentTFitChannels> = {
+  'solver/logLikelihood': real('the log likelihood of the data', 'higher'),
+  'solver/df': real('the degrees of freedom'),
+  'solver/gain': real('what the step gained in log likelihood per observation', 'lower'),
+  'solver/location': float64('the location', 'features'),
+  'solver/scatter': float64('the scatter matrix', 'features', 'features'),
+  'solver/weights': float64('the weight of each observation', 'points'),
+}
+
 /** What a fit by the graphical lasso can report. */
 export interface GraphicalLassoFitChannels {
   readonly 'solver/gap': RealSteps

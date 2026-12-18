@@ -1,8 +1,10 @@
 /**
  * Univariate continuous distributions, scipy.stats and torch.distributions style, part of `omai-engine/dists`: the
  * normal family, the gamma family, bounded, heavy-tailed and extreme-value distributions, the sampling
- * distributions of test statistics and the Marchenko-Pastur law of random-matrix theory, each with densities, CDFs,
- * quantiles, moments and sampling.
+ * distributions of test statistics and the Marchenko-Pastur law of random-matrix theory, the lifetime and amplitude
+ * laws (Rayleigh, Rice, Burr, generalised gamma, Lomax and others), laws of particular shapes (arcsine, semicircle,
+ * generalised normal, Lévy, normal-inverse Gaussian, Tukey lambda, wrapped Cauchy, continuous Bernoulli) and the
+ * Lévy alpha-stable laws, each with densities, CDFs, quantiles, moments and sampling.
  *
  * @inline
  */
@@ -12,7 +14,10 @@ export * from './box-cox.ts'
 export * from './extreme.ts'
 export * from './gamma.ts'
 export * from './heavy-tailed.ts'
+export * from './lifetime.ts'
 export * from './normal.ts'
 export * from './random-matrix.ts'
 export * from './sampling-distributions.ts'
+export * from './shapes.ts'
+export * from './stable.ts'
 export * from './studentised-range.ts'
