@@ -14,14 +14,22 @@ import { foldIn, type Key, normal, randint, uniform } from '../random/index.ts'
 import {
   add,
   asTensor,
+  div,
   fromStorage,
   isTensor,
+  matmul,
   mul,
+  notEqual,
+  relu as reluOf,
+  reshape,
   sub,
+  sum,
   type Tensor,
   type TensorLike,
+  toArray,
   toFlat,
   type Value,
+  where,
 } from '../tensor/index.ts'
 
 /** A differentiable model: inputs `[n, d]` to outputs `[n, k]` (or `[n]`), rows independent. */
@@ -631,14 +639,18 @@ export function deconvolution(
 /**
  * Grad-CAM (Selvaraju et al. 2017; captum LayerGradCam): weight each channel of a convolutional layer's activations by
  * the spatial mean of the target output's gradient with respect to it, sum over channels and keep the positive part:
- * a coarse map of where in the layer's grid the evidence for the target lies.
+ * a coarse map of where in the layer's grid the evidence for the target lies. Grad-CAM++ (Chattopadhay et al. 2018,
+ * `weighting: 'grad-cam++'`) weights each cell's positive gradient by alpha = g^2 / (2 g^2 + sum(A) g^3), the closed
+ * form of the second and third derivatives of exp(score) for a network that is piecewise linear after the layer, so that
+ * a class seen in several places in the grid is credited in all of them and not only where its gradient is largest.
  *
  * @param head - The network up to the layer: inputs to activations `[n, c, h, w]` (or `[n, c, l]`).
  * @param tail - The rest: activations to outputs `[n, k]`.
  * @param x - Inputs.
- * @param options - target (default 0) and relu (default true; false keeps negative evidence).
+ * @param options - target (default 0), relu (default true; false keeps negative evidence) and weighting (default
+ *   `'grad-cam'`).
  * @returns The maps `[n, h, w]` (or `[n, 1, l]`) as nested arrays.
- * @index function Grad-CAM class activation map.
+ * @index function Grad-CAM and Grad-CAM++ class activation maps.
  * @example
  * ```ts
  * import * as explain from 'omai-engine/explain'
@@ -647,17 +659,21 @@ export function deconvolution(
  * const head = (x) => reshape(x, [1, 1, 1, 2])
  * const tail = (a) => matmul(reshape(a, [1, 2]), [[1], [1]])
  * explain.gradCam(head, tail, [[3, 1]]) // => [[[3, 1]]]
+ * // Grad-CAM++ gives each cell alpha = 1 / (2 + 4) of its gradient 1, so the map is a third of the activations.
+ * explain.gradCam(head, tail, [[3, 1]], { weighting: 'grad-cam++' }) // => [[[1, 0.333333]]]
  * ```
  */
 export function gradCam(
   head: DifferentiableModel,
   tail: DifferentiableModel,
   x: TensorLike,
-  options: { readonly target?: Target; readonly relu?: boolean } = {},
+  options: { readonly target?: Target; readonly relu?: boolean; readonly weighting?: 'grad-cam' | 'grad-cam++' } = {},
 ): number[][][] {
   const xt = concrete(x, 'gradCam')
   const a = concrete(head(xt), 'gradCam')
   if (a.shape.length < 3) throw new OmaiError('shape', 'gradCam: the layer must have channels and a grid')
+  if (options.weighting === 'grad-cam++')
+    return gradCamPlusPlus(a, targetGradient(tail, a, options.target ?? 0), options.relu !== false)
   const [n = 1, c = 1] = a.shape
   const grid = a.shape.slice(2)
   const h = grid.length === 1 ? 1 : (grid[0] ?? 1)
@@ -679,6 +695,54 @@ export function gradCam(
       }),
     ),
   )
+}
+
+/** The Grad-CAM++ maps of activations `a` `[n, c, ...grid]` from the target output's gradient `g` with respect to them. */
+function gradCamPlusPlus(a: Tensor, g: Tensor, positive: boolean): number[][][] {
+  const [n = 1, c = 1] = a.shape
+  const grid = a.shape.slice(2)
+  const h = grid.length === 1 ? 1 : (grid[0] ?? 1)
+  const w = grid.length === 1 ? (grid[0] ?? 1) : (grid[1] ?? 1)
+  const cells = reshape(a, [n, c, h * w])
+  const gradient = reshape(g, [n, c, h * w])
+  const g2 = mul(gradient, gradient)
+  const g3 = mul(g2, gradient)
+  const denominator = add(mul(g2, 2), mul(sum(cells, 2, true), g3))
+  const defined = notEqual(denominator, 0)
+  const alpha = where(defined, div(g2, where(defined, denominator, 1)), 0)
+  const channelWeights = sum(mul(alpha, reluOf(gradient)), 2, true)
+  const map = sum(mul(channelWeights, cells), 1)
+  return toArray(reshape(positive ? reluOf(map) : map, [n, h, w])) as number[][][]
+}
+
+/**
+ * The class activation map of Zhou et al. (2016): for a network that ends in global average pooling and one dense layer,
+ * the evidence for a class at each cell of the last convolutional layer's grid is the sum over channels of the class's
+ * weight times the channel's feature there. (Grad-CAM, applied to such a network, gives the same map divided by the
+ * number of cells; that is how it generalises this one.)
+ *
+ * @param features - The last layer's activations `[c, ...grid]`, such as `[c, h, w]`.
+ * @param classWeights - The class's weight on each channel `[c]`.
+ * @returns The map over the grid `[...grid]`.
+ * @throws OmaiError with code `shape` when the weights do not have one entry per channel.
+ * @index function Class activation map: class weights times the last layer's features.
+ * @example
+ * ```ts
+ * import * as explain from 'omai-engine/explain'
+ * import { toArray } from 'omai-engine/tensor'
+ * // Two channels on a 1 x 2 grid, the class weighing the first twice and the second negatively.
+ * toArray(explain.classActivationMap([[[1, 2]], [[3, 1]]], [2, -1])) // => [[-1, 3]]
+ * ```
+ */
+export function classActivationMap(features: TensorLike, classWeights: TensorLike): Tensor {
+  const f = concrete(features, 'classActivationMap')
+  const v = concrete(classWeights, 'classActivationMap')
+  const channels = f.shape[0] ?? 0
+  if (f.shape.length < 2 || v.shape.length !== 1 || (v.shape[0] ?? 0) !== channels)
+    throw new OmaiError('shape', 'classActivationMap: features [c, ...grid] and one class weight per channel [c]')
+  const grid = f.shape.slice(1)
+  const cells = grid.reduce((p, q) => p * q, 1)
+  return reshape(matmul(reshape(v, [1, channels]), reshape(f, [channels, cells])), grid) as Tensor
 }
 
 /**

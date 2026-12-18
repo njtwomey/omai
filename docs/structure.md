@@ -5806,13 +5806,15 @@ methods), alibi (anchors, CEM, counterfactuals, ALE, trust scores), lime, interp
   TODO: interventional Tree SHAP, Shapley-Taylor and Faith-SHAP interaction indices.
 - Gradient-based (`gradients.ts`): saliency, input times gradient, integrated gradients (baselines, Riemann and
   Gauss-Legendre paths), SmoothGrad, VarGrad and SmoothGrad squared (noise tunnels), expected gradients and
-  GradientSHAP, DeepLIFT and DeepLIFT SHAP, guided backpropagation and deconvolution, Grad-CAM and guided Grad-CAM,
-  layer-wise relevance propagation (epsilon, gamma, alpha-beta rules).
+  GradientSHAP, DeepLIFT and DeepLIFT SHAP, guided backpropagation and deconvolution, Grad-CAM, Grad-CAM++ and guided
+  Grad-CAM, the class activation map, layer-wise relevance propagation (epsilon, gamma, alpha-beta rules).
   Built: `saliency`, `inputXGradient`, `integratedGradients` (`pathRule`), `smoothGrad`, `noiseTunnel` (SmoothGrad,
   SmoothGrad squared, VarGrad over any method), `expectedGradients`, `gradientShap`, `deepLift`, `guidedBackprop`,
-  `deconvolution`, `gradCam` with `interpolateMap` (guided Grad-CAM is their product, in `methods/explain`), `lrp`
+  `deconvolution`, `gradCam` (weighting `grad-cam` or `grad-cam++`) with `interpolateMap` (guided Grad-CAM is their
+  product, in `methods/explain`), `classActivationMap` (the class weights on the last layer's features), `lrp`
   (epsilon, gamma, alpha-beta). Goldens: captum Saliency, InputXGradient, IntegratedGradients, DeepLift,
-  GuidedBackprop, Deconvolution, LRP (epsilon, gamma), LayerGradCam. TODO: DeepLIFT SHAP, LRP for convolutions.
+  GuidedBackprop, Deconvolution, LRP (epsilon, gamma), LayerGradCam; Grad-CAM++ against torch autograd's second and third
+  derivatives of exp(score) through a ReLU tail, the class activation map against numpy. TODO: DeepLIFT SHAP, LRP for convolutions.
 - Layer and neuron attribution (`internal.ts`): layer conductance, internal influence, layer activation times
   gradient, neuron conductance and integrated gradients, attention rollout and attention flow for transformers.
   Built: `layerGradientXActivation`, `internalInfluence`, `layerConductance`, `neuronConductance`,

@@ -810,6 +810,15 @@
       "cases": 7
     },
     {
+      "fixture": "explain/class_activation.json",
+      "source": "oracle/cases/explain/class_activation.py",
+      "reference": {
+        "torch": "2.14.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 5
+    },
+    {
       "fixture": "explain/gradients.json",
       "source": "oracle/cases/explain/gradients.py",
       "reference": {
