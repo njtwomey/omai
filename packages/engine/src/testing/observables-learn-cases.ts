@@ -917,6 +917,30 @@ export const cases: readonly ObservableCase[] = [
       ),
     },
   ),
+  // a two-tower contrastive encoder on two views of the same rows: retrieval, alignment and the gap between the views
+  solverCase(
+    'contrastiveDualEncoderAlgorithm',
+    () =>
+      Learn.contrastiveDualEncoderAlgorithm(
+        { a: xReg, b: yMulti },
+        { hidden: [4], dim: 2, batchSize: 8, steps: 6, loss: 'sigmoid', temperature: 0.2 },
+      ),
+    {
+      steps: 8,
+      failure: failureFixture(() =>
+        Learn.contrastiveDualEncoderAlgorithm(
+          { a: xReg, b: yMulti },
+          { hidden: [4], dim: 2, batchSize: 8, steps: 4, learningRate: 1e300 },
+        ),
+      ),
+    },
+  ),
+  estimatorCase(
+    'contrastiveDualEncoder',
+    () => Learn.contrastiveDualEncoder({ hidden: [4], dim: 2, batchSize: 8, steps: 6 }),
+    multiOutput,
+    { steps: 8 },
+  ),
   // stochastic vector field mixtures: the weights over the fields and where each field takes each row
   solverCase(
     'svfmAlgorithm',

@@ -1673,6 +1673,15 @@
       "cases": 5
     },
     {
+      "fixture": "learn/dual_encoder.json",
+      "source": "oracle/cases/learn/dual_encoder.py",
+      "reference": {
+        "torch": "2.14.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 5
+    },
+    {
       "fixture": "learn/dummy.json",
       "source": "oracle/cases/learn/dummy.py",
       "reference": {

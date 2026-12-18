@@ -5035,6 +5035,10 @@ modAL for active learning, diffprivlib and opacus for privacy
 - `physics-informed.ts`: physics-informed networks as a traced algorithm (`physicsInformedAlgorithm`: Adam then L-BFGS,
   soft or hard conditions, Fourier features, gradient and tangent-kernel loss weights, residual-adaptive points, causal
   weights, learned coefficients) and the `physicsInformedNetwork` estimator, on the problems of `dynamics/pde/problems.ts`.
+- `dual-encoder.ts`: two-tower contrastive training on paired views (`contrastiveDualEncoderAlgorithm` and the
+  `contrastiveDualEncoder` estimator): CLIP's softmax or SigLIP's sigmoid loss over the in-batch pairs, a fixed or learned
+  temperature, a tower started from given parameters and frozen (locked-image tuning, binding a new view to a trained
+  space), recording the retrieval of each row's partner, the alignment, the gap between the views and the embeddings.
 - `svfm.ts`: stochastic vector field mixtures (the paper's units are not built, the vector-field ones are): `svfmAlgorithm`
   (Adam on minibatches through the RK4 steps; mixture density loss with the transport and variance regularisers; pick and
   stick or forward filtering over learnt emissions and transitions, the component states moment-matched) and the `svfm`

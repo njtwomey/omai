@@ -34,6 +34,7 @@ import { kliepChannels } from './density-ratio.ts'
 import { domainAdaptationChannels } from './domain-adaptation.ts'
 import { dpSgdChannels } from './dp-sgd.ts'
 import { ddmChannels } from './drift.ts'
+import { contrastiveDualEncoderChannels } from './dual-encoder.ts'
 import { rfeChannels, rfecvChannels } from './feature-selection-wrappers.ts'
 import * as Learn from './index.ts'
 import { gaussianNaiveBayes } from './index.ts'
@@ -234,6 +235,23 @@ describeAlgorithmChannels([
     },
     physicsInformedChannels,
     10,
+  ),
+  algorithmRow(
+    () =>
+      Learn.contrastiveDualEncoderAlgorithm(
+        {
+          a: [
+            [0, 0],
+            [1, 0],
+            [0, 1],
+            [1, 1],
+          ],
+          b: [[1], [2], [3], [4]],
+        },
+        { hidden: [4], dim: 2, batchSize: 4, steps: 6 },
+      ),
+    contrastiveDualEncoderChannels,
+    8,
   ),
   algorithmRow(
     () =>
