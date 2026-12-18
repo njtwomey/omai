@@ -18,7 +18,9 @@ import {
   add,
   asFloat,
   asTensor,
+  bincount,
   cast,
+  clip,
   div,
   eye,
   full,
@@ -31,6 +33,8 @@ import {
   neg,
   promoteFloat,
   reshape,
+  searchsorted,
+  segmentSum,
   sliceAxis,
   softmax,
   square,
@@ -852,6 +856,39 @@ export function weightedDiffusionLoss(
   schedule: NoiseSchedule,
   options: DiffusionLossOptions = {},
 ): Value {
+  return mean(diffusionSampleLosses(output, x0, noise, times, schedule, options))
+}
+
+/**
+ * The weighted loss of each sample of a batch: the squared error against the prediction's target, averaged over the
+ * sample's elements and times the weight of its noise level. Their mean is {@link weightedDiffusionLoss}.
+ *
+ * @param output - The network output, shaped like x0.
+ * @param x0 - The clean samples.
+ * @param noise - The noise drawn for them.
+ * @param times - The time of each sample `[N]`.
+ * @param schedule - The schedule.
+ * @param options - The prediction, the weighting and their parameters.
+ * @returns The losses `[N]`.
+ * @concept diffusion-models
+ * @index function The weighted denoising loss of each sample, not averaged.
+ * @example
+ * ```ts
+ * import { diffusionSampleLosses, linearSchedule } from 'omai-engine/stochastic'
+ * import { toFlat } from 'omai-engine/tensor'
+ * // The first sample's noise is predicted exactly; the second is off by 3 in both elements.
+ * const each = diffusionSampleLosses([[1, 2], [0, 0]], [[0, 0], [0, 0]], [[1, 2], [3, 3]], [0.5, 0.5], linearSchedule())
+ * toFlat(each).map((v) => Math.round(Number(v))) // => [0, 9]
+ * ```
+ */
+export function diffusionSampleLosses(
+  output: TensorLike,
+  x0: TensorLike,
+  noise: TensorLike,
+  times: readonly number[],
+  schedule: NoiseSchedule,
+  options: DiffusionLossOptions = {},
+): Value {
   const [o, x, e] = promoteFloat(output, x0, noise) as [Value, Value, Value]
   const prediction = options.prediction ?? 'epsilon'
   const weighting = options.weighting ?? 'simple'
@@ -869,7 +906,56 @@ export function weightedDiffusionLoss(
   )
   const perElement = square(sub(o, targetOf(prediction, x, e, alpha, sigma)))
   const perSample = mean(reshape(perElement, [x.shape[0] ?? 1, -1]), 1)
-  return mean(mul(perSample, tensor(weights)))
+  return mul(perSample, tensor(weights))
+}
+
+/** Per-sample losses averaged within bins of a noise level. */
+export interface LossByLevel {
+  /** The edges of the bins `[B + 1]`, increasing. */
+  readonly edges: readonly number[]
+  /** The mean loss of the samples in each bin `[B]`; NaN for a bin with none. */
+  readonly loss: Value
+  /** The number of samples in each bin `[B]`. */
+  readonly count: Value
+}
+
+/**
+ * Where a denoiser or a velocity network finds its problem hard: per-sample losses averaged within bins of the noise
+ * level of each sample (a time, a sigma, a log signal-to-noise ratio). Bin k holds the levels from edge k up to but not
+ * including edge k + 1; levels outside the edges go to the first or last bin.
+ *
+ * @param losses - The loss of each sample `[N]` (see {@link diffusionSampleLosses}).
+ * @param levels - The noise level of each sample `[N]`.
+ * @param edges - The edges of the bins `[B + 1]`, increasing.
+ * @returns The mean loss and the number of samples of each bin.
+ * @throws OmaiError with code `value` for edges that do not increase, and `shape` for losses and levels of different
+ *   sizes.
+ * @concept diffusion-models
+ * @index function Per-sample losses averaged within bins of noise level.
+ * @example
+ * ```ts
+ * import { lossByNoiseLevel } from 'omai-engine/stochastic'
+ * import { toArray } from 'omai-engine/tensor'
+ * const r = lossByNoiseLevel([1, 3, 10], [0.1, 0.2, 0.9], [0, 0.5, 1])
+ * toArray(r.loss) // => [2, 10]
+ * toArray(r.count) // => [2, 1]
+ * ```
+ */
+export function lossByNoiseLevel(losses: TensorLike, levels: TensorLike, edges: TensorLike): LossByLevel {
+  const bounds = Array.from(toFlat(asTensor(edges)), Number)
+  const bins = bounds.length - 1
+  if (bins < 1 || bounds.some((b, i) => i > 0 && !(b > (bounds[i - 1] as number))))
+    throw new OmaiError('value', 'lossByNoiseLevel: edges must be two or more increasing numbers')
+  const [loss, level] = [asTensor(losses) as Tensor, asTensor(levels) as Tensor]
+  if (loss.shape.length !== 1 || level.shape.length !== 1 || loss.shape[0] !== level.shape[0])
+    throw new OmaiError(
+      'shape',
+      `lossByNoiseLevel: losses [${loss.shape}] and noise levels [${level.shape}] must be [N]`,
+    )
+  const at = clip(sub(searchsorted(tensor(bounds), level, 'right'), 1), 0, bins - 1)
+  const index = cast(at, 'int32')
+  const count = bincount(index, bins)
+  return { edges: bounds, loss: div(segmentSum(loss, index, bins), count), count }
 }
 
 /** A training batch: noisy samples with the times, noise and targets that make the loss. */

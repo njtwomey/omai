@@ -7,11 +7,13 @@ import {
   cos,
   item,
   matmul,
+  mean,
   mod,
   mul,
   reshape,
   sin,
   sliceAxis,
+  softmax,
   square,
   stack,
   sub,
@@ -202,6 +204,23 @@ describeAlgorithmChannels([
       }),
     ganChannels,
     4,
+    [
+      () =>
+        Nn.ganAlgorithm({
+          generator: Nn.mlp([2, 4, 2], { key: key(0) }),
+          discriminator: Nn.mlp([2, 4, 1], { key: key(1) }),
+          generatorOptimizer: adam({ learningRate: 1e-3 }),
+          discriminatorOptimizer: adam({ learningRate: 1e-3 }),
+          noiseDim: 2,
+          sampleReal: (n, k) => normal(k, [n, 2]),
+          batchSize: 8,
+          rounds: 2,
+          coverage: {
+            truth: { logProb: (x) => mean(x, 1), posterior: (x) => softmax(x, 1) },
+            reference: normal(key(7), [8, 2]),
+          },
+        }),
+    ],
   ),
   algorithmRow(
     () =>

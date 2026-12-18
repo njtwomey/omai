@@ -51,7 +51,7 @@ export function headReadouts(
 ): HeadReadouts {
   const run = model.run([tokens], options.hook, { readouts: true })
   const layers = run.heads ?? []
-  if (layers.length === 0) throw new OmaiError('value', 'headReadouts: the model has no blocks')
+  if (layers.length === 0) throw new OmaiError('value', 'headReadouts: the model has no attention heads')
   // Drop the batch axis of the single prompt.
   const first = (v: Value): Value => reshape(sliceAxis(v, 0, 0, 1), v.shape.slice(1))
   return {

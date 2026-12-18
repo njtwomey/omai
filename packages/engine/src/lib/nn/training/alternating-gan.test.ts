@@ -1,7 +1,26 @@
 import { describe, expect, it } from 'vitest'
+import { modeCoverage } from '../../metrics/index.ts'
 import { adam, sgd } from '../../optim/index.ts'
 import { key, normal } from '../../random/index.ts'
-import { cast, full, item, mul, ones, sum, tensor, toArray, treeLeaves, type Value } from '../../tensor/index.ts'
+import {
+  add,
+  cast,
+  expandDims,
+  full,
+  item,
+  min,
+  mul,
+  ones,
+  reshape,
+  softmax,
+  square,
+  sub,
+  sum,
+  tensor,
+  toArray,
+  treeLeaves,
+  type Value,
+} from '../../tensor/index.ts'
 import { metricSeries, policies, recorder, runAlgorithm, tensorSeries } from '../../trace/index.ts'
 import { mlp } from '../module/containers.ts'
 import { Linear } from '../module/layers.ts'
@@ -239,5 +258,60 @@ describe('ganAlgorithm: conditional', () => {
     expect(Number.isFinite(state.losses['discriminator'])).toBe(true)
     expect(Number.isFinite(state.losses['generator'])).toBe(true)
     expect(toArray(full([1], 0))).toEqual([0])
+  })
+})
+
+describe('ganAlgorithm: mode coverage', () => {
+  // A density that is high within one unit of (-2, 0) or (2, 0), with the mode of the nearer one.
+  const centres = tensor([
+    [-2, 0],
+    [2, 0],
+  ])
+  const squared = (x: Value): Value => sum(square(sub(expandDims(x, 1), centres)), 2)
+  const truth = {
+    logProb: (x: Value): Value => mul(min(squared(x), 1), -0.5),
+    posterior: (x: Value): Value => softmax(mul(squared(x), -1), 1),
+  }
+  const reference = normal(key(3), [64, 2])
+  const options: GanOptions = {
+    generator: mlp([2, 8, 2], { key: key(0) }),
+    discriminator: mlp([2, 8, 1], { key: key(1) }),
+    generatorOptimizer: adam({ learningRate: 0.05 }),
+    discriminatorOptimizer: adam({ learningRate: 0.05 }),
+    noiseDim: 2,
+    sampleReal: (n, k) => add(normal(k, [n, 2]), 1),
+    batchSize: 16,
+    rounds: 4,
+    objective: 'non-saturating',
+    sampleCount: 32,
+  }
+
+  it('logs what modeCoverage gives on the samples it logs, round by round', () => {
+    const trace = recorder()
+    const data = add(mul(reference, 0.3), tensor([2, 0]))
+    const coverage = { truth, reference: data, quantile: 0.05 }
+    runAlgorithm(ganAlgorithm({ ...options, coverage }), {
+      maxSteps: 4,
+      seed: 0,
+      tracer: trace,
+      policy: policies.teaching,
+    })
+    const samples = tensorSeries(trace.run(), 'gan/samples')
+    const counts = tensorSeries(trace.run(), 'gan/modeCounts')
+    const hit = metricSeries(trace.run(), 'gan/modesHit').values
+    const quality = metricSeries(trace.run(), 'gan/highQuality').values
+    expect(samples).toHaveLength(4)
+    samples.forEach((s, i) => {
+      const want = modeCoverage(reshape(tensor(Array.from(s.values ?? [])), [32, 2]), truth, data, coverage)
+      expect(hit[i]).toBe(want.hit)
+      expect(quality[i]).toBe(want.precision)
+      expect(Array.from(counts[i]?.values ?? [])).toEqual(want.counts)
+    })
+  })
+
+  it('does not measure it unless asked', () => {
+    const run = ganAlgorithm(options)
+    expect(Object.keys(run.schema?.metrics ?? {}).filter((n) => /mode|Quality/.test(n))).toEqual([])
+    expect(Object.keys(run.schema?.tensors ?? {})).not.toContain('gan/modeCounts')
   })
 })
