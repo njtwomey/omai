@@ -274,7 +274,11 @@ function withTiming<S>(
 
 /** What a {@link Session.fork} changes. */
 export interface ForkOptions<S = unknown, K extends string = string> {
-  /** Draw the steps from this seed instead. */
+  /**
+   * Draw the steps from `key(seed)`. The session's own root key continues exactly; any other branches, over what `make`
+   * built for the session. A session on a key of its own has the seed it was asked for, which is not its root: leave
+   * the seed out to continue it.
+   */
   readonly seed?: number
   /** Knob values over the session's. */
   readonly config?: Partial<Config>
@@ -619,8 +623,10 @@ function openSession<S, C extends Config, K extends string>(
     stop,
     stateAt,
     fork: (t, forkOptions = {}) => {
-      // The same root continues exactly; a seed that is not the session's own branches, whatever key the session had.
-      const branch = forkOptions.seed !== undefined && forkOptions.seed !== seed ? forkOptions.seed : undefined
+      // A fork seed s draws from key(s): the session's own root continues exactly, any other branches, whatever key the
+      // session had (so on a session with a key of its own, its asked seed is another root, not its own).
+      const own = (s: number): boolean => makeKey(s).words[0] === root.words[0] && makeKey(s).words[1] === root.words[1]
+      const branch = forkOptions.seed !== undefined && !own(forkOptions.seed) ? forkOptions.seed : undefined
       // A fork stands at its start until asked to advance, whatever mode its parent ran in.
       const { logs, inner } = forkOptions
       const at = stateAt(t)

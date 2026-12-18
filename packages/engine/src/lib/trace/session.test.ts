@@ -215,7 +215,8 @@ describe('sessions', () => {
     }
     const [own, two, nine] = [ended(), ended({ seed: 2 }), ended({ seed: 999 })]
     expect(own.state).toBe(parent.state)
-    expect(ended({ seed: parent.seed }).state).toBe(parent.state)
+    // Its seed is the one it was asked for, 0, but its root is a key of its own: key(0) is another root, so this branches.
+    expect(ended({ seed: parent.seed }).state).not.toBe(parent.state)
     expect(new Set([parent.state, two.state, nine.state]).size).toBe(3)
     expect(ended({ seed: 2 }).state).toBe(two.state)
     expect(two.stateAt(20)).toBe(parent.stateAt(20))
@@ -732,5 +733,24 @@ describe('the seed a session draws from', () => {
     expect(idOf(s.fork(2))).toBe('counter:5@2')
     expect(idOf(s.fork(2, { seed: 8 }))).toBe('counter:8@2')
     expect(idOf(s.fork(2, { seed: 5 }))).toBe('counter:5@2')
+  })
+
+  it('is branched from by a fork seed unless key(seed) is the root of the session itself', () => {
+    const own = session(walk, { mode: 'eager', steps: 30, seed: 4, logs: 'all' })
+    const same = own.fork(10, { seed: 4 })
+    same.advance()
+    expect(same.state).toEqual(own.state)
+
+    // A session on a key of its own has the seed it was asked for (here 0), but key(0) is not its root.
+    const derived = session(walk, { mode: 'eager', steps: 30, key: foldIn(key(7), 5), logs: 'all' })
+    expect(derived.seed).toBe(0)
+    const continued = derived.fork(10)
+    continued.advance()
+    expect(continued.state).toEqual(derived.state)
+    const branched = derived.fork(10, { seed: 0 })
+    branched.advance()
+    expect(branched.state).not.toEqual(derived.state)
+    const fresh = session(walk, { mode: 'eager', steps: 30, seed: 0, logs: 'all' })
+    expect(metricSeries(branched.run(), 'draw').values).toEqual(metricSeries(fresh.run(), 'draw').values.slice(10))
   })
 })
