@@ -555,12 +555,9 @@ export class EventTape implements Tape {
       }
       return log[pos[a] as number] as CheckpointEvent
     }
-    const before: CheckpointEvent[] = []
-    for (let k = list.head; k < end; k++) {
-      const e = log[pos[k] as number] as CheckpointEvent
-      if (e.step <= step) before.push(e)
-    }
-    return latestCheckpoint(before, inner)
+    const all: CheckpointEvent[] = []
+    for (let k = list.head; k < end; k++) all.push(log[pos[k] as number] as CheckpointEvent)
+    return latestCheckpoint(all, inner, step)
   }
 
   /** The inner runs a view knows of: from the run events it holds, so one made before a child began does not. */
@@ -570,15 +567,23 @@ export class EventTape implements Tape {
 }
 
 /**
- * The checkpoint with the greatest step among those given (the first on a tie), those of outer runs before any other: a
- * child's states are not the states of the run it is inside.
+ * The checkpoint with the greatest step at or before `step` (the first on a tie), among the checkpoints of the outer runs:
+ * a child's states are not the states of the run it is inside, so a trace whose outer run holds checkpoints, none of them
+ * early enough, has none to start from. Only a trace whose outer runs hold no checkpoint at all is sought from those of
+ * its inner runs.
+ *
+ * @param checkpoints - Every checkpoint of the trace, whatever its step.
+ * @param inner - The ids of the runs inside others.
+ * @param step - The step to start at or before.
  */
 export function latestCheckpoint(
   checkpoints: CheckpointEvent[],
   inner: ReadonlySet<string>,
+  step: number,
 ): CheckpointEvent | undefined {
   let best: CheckpointEvent | undefined
-  for (const e of outerFirst(checkpoints, inner)) if (best === undefined || e.step > best.step) best = e
+  for (const e of outerFirst(checkpoints, inner))
+    if (e.step <= step && (best === undefined || e.step > best.step)) best = e
   return best
 }
 

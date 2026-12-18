@@ -99,10 +99,11 @@ export function seek<S>(
   options: Pick<RunOptions, 'seed' | 'key'> = {},
 ): S {
   const view = readerOf(run)
-  const before = (): CheckpointEvent[] =>
-    run.events.filter((e): e is CheckpointEvent => e.type === 'checkpoint' && e.step <= step)
+  const checkpoints = (): CheckpointEvent[] => run.events.filter((e): e is CheckpointEvent => e.type === 'checkpoint')
   const best =
-    view === undefined ? latestCheckpoint(before(), innerRunIds(run.events)) : view.checkpointAtOrBefore(step)
+    view === undefined
+      ? latestCheckpoint(checkpoints(), innerRunIds(run.events), step)
+      : view.checkpointAtOrBefore(step)
   if (best === undefined) throw new OmaiError('value', `seek: no checkpoint at or before step ${step}`)
   const told = options.key !== undefined || options.seed !== undefined
   const draws = told ? options : recordedDraws(view?.runEvents() ?? run.events, best.runId)
