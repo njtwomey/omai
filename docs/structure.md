@@ -1126,6 +1126,24 @@ oracle: jax and torch for derivative values; finite differences in property test
 - `query.ts`: `metricSeries`, `tensorSeries`, `messages`, `subSteps` (the message events of a step in order, numbered
   within it: what happened inside a step, `docs/design/sub-step-events.md`), `episodes`, `frames`, `runTree`, `summary`,
   `diffRuns`, `metricsOfQuantity` (the metric names that carry a quantity, from a schema, a `run` event or a trace).
+- What a caller of recorded runs will notice (changes of this phase; nothing of it is on unless a run is keyed, nested, forked or renamed):
+  - The `run` event says what the run drew from. `seed` is `n` when the root key is `key(n)`; any other root (a key derived by a
+    caller, a fit's key) gives `seed: null` and the key's words in `key`, in a session. `runAlgorithm` keeps the seed it was given and
+    adds `key` only when its key is not `key(seed ?? 0)`. `seek` with no options rebuilds the draws from the event, so it is right for
+    both; with a key it gives the same state as with the key named. The event may also carry `edited` (a fork whose state was changed
+    by hand, or a fork of one) and `data` (the shape and the column and target names of what the run was given, `dataCard`).
+  - A run id ends in `session.seed`: `name:seed`, and `name:seed@t` for a fork from step t. A session on `key(5)` has the id `name:5`.
+  - The readers (`metricSeries`, `tensorSeries`, `messages`, `subSteps`, `episodes`, `frames`) called with no `runId` on a trace with
+    nested runs (a study's trials, the folds of a validation, an inner solve, a sampler's chains) return the events of the outer run
+    only, or every run's when no outer run has any. They used to mix the inner runs in, so the default read of a sweep, tune or
+    sampler tape changes: name the `runId` of an inner run to read it.
+  - `fork(t, { seed })` draws from `key(seed)`; only the session's own root key continues exactly, and with no seed a fork always does.
+    A fork on a new seed gives `make` the key the parent's `make` was given, so what the session built (data, a model, an environment)
+    is the parent's; it used to be built again from the new seed.
+  - A session records what `ctx.log` writes under the path of a renamed channel (`scalar({ from })`) as well as what `observe` reports
+    under the native name; `ctx.log` to such a path used to be dropped (`withRenamedPaths` in `session.ts`).
+  - `seek` starts from a checkpoint of the outer run, never from one of a run inside it; it says so when the outer run has none at or
+    before the step, and goes by the inner runs' only when no outer run has any.
 - `observables.ts`: the conformance check of what a method declares, emits and says when it ends: `checkObservables` over a case
   (`solverCase`, `onlineCase`, `bayesianCase`, `methodCase`, `contractCase`, `estimatorCase`, `pathCase`), the rules and the table of what
   does not apply to a kind (`observableRules`), and `completenessProblems` against the agent index. A domain keeps a table of cases

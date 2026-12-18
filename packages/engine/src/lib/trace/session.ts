@@ -339,8 +339,8 @@ export interface Session<S, C extends Config = Config, K extends string = string
    */
   stateAt(t: number): S
   /**
-   * A new session starting from `stateAt(t)`. With no `seed`, or the session's own, it continues exactly. Another seed
-   * branches: the steps from `t` draw from it, over what `make` built for this session (its data, model or
+   * A new session starting from `stateAt(t)`. With no `seed`, or one whose `key(seed)` is the session's own root, it
+   * continues exactly. Another seed branches: the steps from `t` draw from it, over what `make` built for this session (its data, model or
    * environment), which the state at `t` belongs to. With `logs` it records something else from there on, and with
    * `edit` it starts from a state you have changed: what had it been otherwise.
    */

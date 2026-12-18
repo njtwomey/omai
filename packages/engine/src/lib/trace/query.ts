@@ -52,6 +52,10 @@ function endEventsOf(run: Run): readonly EndEvent[] {
 /**
  * The values of one metric over steps, for plotting.
  *
+ * With runs nested inside it (the trials of a study, the folds of a validation, an inner solve, a sampler's chains), a
+ * read that names no `runId` returns what the outer run recorded and not what the runs inside did: name an inner run's
+ * `runId` to read it.
+ *
  * @param run - The trace.
  * @param name - The metric.
  * @param runId - Restrict to one run (default: the outer runs, or every run when none of them has the metric).
@@ -140,6 +144,10 @@ export function metricsOfQuantity(
 /**
  * The recorded values of one tensor channel over steps.
  *
+ * With runs nested inside it (the trials of a study, the folds of a validation, an inner solve, a sampler's chains), a
+ * read that names no `runId` returns what the outer run recorded and not what the runs inside did: name an inner run's
+ * `runId` to read it.
+ *
  * @param run - The trace.
  * @param name - The tensor channel.
  * @param runId - Restrict to one run (default: the outer runs, or every run when none of them has the tensor).
@@ -159,6 +167,10 @@ export function tensorSeries(run: Run, name: string, runId?: string): TensorEven
 
 /**
  * The messages of a trace, optionally of one kind.
+ *
+ * With runs nested inside it (the trials of a study, the folds of a validation, an inner solve, a sampler's chains), a
+ * read that names no `runId` returns what the outer run recorded and not what the runs inside did: name an inner run's
+ * `runId` to read it.
  *
  * @param run - The trace.
  * @param kind - The message kind.
@@ -192,6 +204,10 @@ export interface SubStep<E extends Json = Json> {
  * (`ctx.emit(path, payload)`), in the order they were emitted, numbered within each step. The payload type is the
  * algorithm's own event type (see `docs/design/sub-step-events.md`); the run must have been recorded with messages
  * kept (`tracePolicy({ messages: true })` or a session subscribing to the paths).
+ *
+ * With runs nested inside it (the trials of a study, the folds of a validation, an inner solve, a sampler's chains), a
+ * read that names no `runId` returns what the outer run recorded and not what the runs inside did: name an inner run's
+ * `runId` to read it.
  *
  * @param run - The trace.
  * @param options - Only the events of one step, of some paths (kinds) or of one run.
@@ -239,6 +255,10 @@ export function subSteps<E extends Json = Json>(
 /**
  * The episodes of a trace.
  *
+ * With runs nested inside it (the trials of a study, the folds of a validation, an inner solve, a sampler's chains), a
+ * read that names no `runId` returns what the outer run recorded and not what the runs inside did: name an inner run's
+ * `runId` to read it.
+ *
  * @param run - The trace.
  * @param runId - Restrict to one run (default: the outer runs, or every run when none of them has an episode).
  * @returns The episode events in order.
@@ -257,6 +277,10 @@ export function episodes(run: Run, runId?: string): EpisodeEvent[] {
 
 /**
  * The frames of a trace, as `{ step, frame }` pairs for building animations.
+ *
+ * With runs nested inside it (the trials of a study, the folds of a validation, an inner solve, a sampler's chains), a
+ * read that names no `runId` returns what the outer run recorded and not what the runs inside did: name an inner run's
+ * `runId` to read it.
  *
  * @param run - The trace.
  * @param runId - Restrict to one run (default: the outer runs, or every run when none of them has a frame).
