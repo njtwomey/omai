@@ -143,6 +143,9 @@ export class EventTape implements Tape {
   private byStep: Map<number, number[]> | undefined
   private byStepTo = 0
   private compacted = 0
+  // The inner runs among the run events the last read saw, and how many times they were worked out.
+  private innerKept: { readonly head: number; readonly end: number; readonly ids: ReadonlySet<string> } | undefined
+  private scans = 0
   private readonly floor: number
 
   /** @param floor - Below this many dead events the log is not compacted (the tests lower it to compact often). */
@@ -190,6 +193,11 @@ export class EventTape implements Tape {
   /** How many times the log has been compacted. */
   get compactions(): number {
     return this.compacted
+  }
+
+  /** How many times the runs inside others were worked out for a read (a read of a tape that has not changed reuses them). */
+  get innerScans(): number {
+    return this.scans
   }
 
   view(): RunView {
@@ -257,6 +265,7 @@ export class EventTape implements Tape {
     this.frameList = new Path(false)
     this.episodeList = new Path(false)
     this.runList = new Path(false)
+    this.innerKept = undefined
     this.endList = new Path(false)
     this.checkpointList = new Path(false)
     this.checkpointsSorted = true
@@ -288,6 +297,7 @@ export class EventTape implements Tape {
         return
       case 'run':
         this.runList.drop(i)
+        this.innerKept = undefined
         return
       case 'end':
         this.endList.drop(i)
@@ -560,9 +570,19 @@ export class EventTape implements Tape {
     return latestCheckpoint(all, inner, step)
   }
 
-  /** The inner runs a view knows of: from the run events it holds, so one made before a child began does not. */
-  private innerAt(upto: number): Set<string> {
-    return innerRunIds(this.collect<RunEvent>(this.runList, upto, undefined))
+  /**
+   * The inner runs a view knows of: from the run events it holds, so one made before a child began does not. Worked out
+   * once for the run events a view sees (a read asks every time), and again when a run begins or one is forgotten.
+   */
+  private innerAt(upto: number): ReadonlySet<string> {
+    const list = this.runList
+    const end = list.end(this.limit(upto))
+    const kept = this.innerKept
+    if (kept !== undefined && kept.head === list.head && kept.end === end) return kept.ids
+    const ids = innerRunIds(this.collect<RunEvent>(list, upto, undefined))
+    this.scans += 1
+    this.innerKept = { head: list.head, end, ids }
+    return ids
   }
 }
 
