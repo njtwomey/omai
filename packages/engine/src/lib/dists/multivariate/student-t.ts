@@ -5,7 +5,7 @@
  * (`multivariateStudentTEstimator`).
  */
 
-import { LOG_2PI, OmaiError } from '../../base/index.ts'
+import { LOG_2PI, OmaiError, range } from '../../base/index.ts'
 import { cholesky, slogdet, solve, solveTriangular } from '../../numerics/linalg/index.ts'
 import { digamma, lgamma } from '../../numerics/special/index.ts'
 import { foldIn, type Key, normal as normalNoise } from '../../random/index.ts'
@@ -156,8 +156,7 @@ export function multivariateStudentT(df: TensorLike, loc: TensorLike, params: St
   }
 }
 
-const toRest = (d: number, observed: readonly number[]): number[] =>
-  Array.from({ length: d }, (_, i) => i).filter((i) => !observed.includes(i))
+const toRest = (d: number, observed: readonly number[]): number[] => range(d).filter((i) => !observed.includes(i))
 
 /** The row and column spread matrices of a matrix t. */
 export interface MatrixStudentTSpreads {

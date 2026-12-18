@@ -20,7 +20,7 @@ export interface PosteriorSbc {
   /** One draw of the parameters from the prior and of the observation from it. */
   readonly simulate: (key: Key) => SbcSimulation<Tensor>
   /** `draws` posterior draws of each parameter at the observation. */
-  readonly fit: (x: Tensor, key: Key) => Readonly<Record<string, Float64Array | number[]>>
+  readonly fit: (x: Tensor, key: Key) => Readonly<Record<string, ArrayLike<number>>>
 }
 
 /**
