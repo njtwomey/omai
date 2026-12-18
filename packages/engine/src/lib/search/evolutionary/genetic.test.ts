@@ -1,11 +1,19 @@
 import { describe, expect, it } from 'vitest'
 import { key } from '../../random/index.ts'
-import { metricSeries, policies, recorder, validateAgainstSchema } from '../../trace/index.ts'
+import {
+  metricSeries,
+  policies,
+  recorder,
+  runAlgorithm,
+  tensorSeries,
+  validateAgainstSchema,
+} from '../../trace/index.ts'
 import {
   arithmeticPrimitives,
   bitStrings,
   evaluateTree,
   evolutionStrategy,
+  evolutionStrategyAlgorithm,
   formatTree,
   geneticAlgorithm,
   geneticAlgorithmAlgorithm,
@@ -185,5 +193,42 @@ describe('a genome whose fitness is not a number', () => {
     for (const run of [rec, rec2]) {
       expect(run.run().events.find((e) => e.type === 'end')).toMatchObject({ status: 'diverged' })
     }
+  })
+})
+
+describe('the population on the tape', () => {
+  it('holds every member and its fitness as the state does', () => {
+    const algorithm = geneticAlgorithmAlgorithm(bitStrings(8), onemax, { populationSize: 6 })
+    const rec = recorder()
+    const { state } = runAlgorithm(algorithm, { maxSteps: 3, tracer: rec, policy: policies.teaching, seed: 1 })
+    expect(tensorSeries(rec.run(), 'fitness').at(-1)?.values).toEqual(state.fitness)
+    const population = tensorSeries(rec.run(), 'population').at(-1)
+    expect(population?.shape).toEqual([6, 8])
+    expect(population?.values).toEqual(state.population.flat())
+    expect(validateAgainstSchema(rec.events, algorithm.schema ?? (undefined as never))).toEqual([])
+  })
+
+  it('holds the points of an evolution strategy', () => {
+    const algorithm = evolutionStrategyAlgorithm((x) => -x.reduce((a, v) => a + v * v, 0), [1, 1], { mu: 3 })
+    const rec = recorder()
+    const { state } = runAlgorithm(algorithm, { maxSteps: 3, tracer: rec, policy: policies.teaching, seed: 1 })
+    const population = tensorSeries(rec.run(), 'population').at(-1)
+    expect(population?.shape).toEqual([3, 2])
+    expect(population?.values).toEqual(state.population.flatMap((p) => p.x))
+  })
+
+  it('leaves out genomes that are no vectors', () => {
+    const words = {
+      random: () => 'a',
+      mutate: (_k: unknown, g: string) => g,
+      crossover: (_k: unknown, a: string, b: string): [string, string] => [a, b],
+    }
+    const rec = recorder()
+    runAlgorithm(
+      geneticAlgorithmAlgorithm(words, () => 1),
+      { maxSteps: 2, tracer: rec, policy: policies.teaching },
+    )
+    expect(tensorSeries(rec.run(), 'population')).toEqual([])
+    expect(tensorSeries(rec.run(), 'fitness')).toHaveLength(3)
   })
 })

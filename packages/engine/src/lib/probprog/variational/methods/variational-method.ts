@@ -9,7 +9,7 @@
  * The file was `_variational.ts` and private to the folder; it is public now, so a page can build a method of its own.
  */
 
-import { OmaiError } from '../../../base/index.ts'
+import { type Json, OmaiError } from '../../../base/index.ts'
 import { type GradientTransformation, globalNorm, optimisers, schedules } from '../../../optim/index.ts'
 import { foldIn } from '../../../random/index.ts'
 import { completeOption, type DictSpace, dict, type Space } from '../../../space/index.ts'
@@ -65,7 +65,7 @@ import {
   loopKnobs,
   optimiserKnobs,
 } from '../registry/knobs.ts'
-import { boundOf, diagnoseKnobs, variationalPosterior } from './variational-posterior.ts'
+import { boundOf, diagnoseFit, diagnoseKnobs, variationalPosterior } from './variational-posterior.ts'
 
 /** The paths the variational methods log (`svi/diag/*` carries what the estimator reports about itself). */
 export type VariationalPath =
@@ -79,6 +79,7 @@ export type VariationalPath =
   | `svi/diag/${string}`
   | `svi/params/${string}`
   | 'svi/snapshot'
+  | 'svi/fit'
 
 /** What a variational method of the `svi/` family can report. */
 export interface VariationalChannels {
@@ -387,6 +388,11 @@ export function variationalMethod(
       ...(flag(config, 'diagnose') ? { diagnose: num(config, 'diagnoseDraws') } : {}),
     })
   }
+  /** The importance checks of the state's guide, the record `diagnoseFit` puts on the posterior. */
+  const fitOf = (state: SviState, config: Config): Json => {
+    const built = posterior(state, { ...config, diagnose: false })
+    return diagnoseFit(built, { draws: num(config, 'diagnoseDraws'), bySite: true }).diagnostics['fit'] as Json
+  }
   /** What the number of this configuration is (a bound or not): the guide's and the estimator's declarations. */
   const boundOfConfig = (g: AutoGuide<void> | Model, config: Config) => {
     try {
@@ -418,6 +424,7 @@ export function variationalMethod(
           'svi/gradNorm': { quantity: 'stationarity' },
           'svi/params/*': { role: 'param' },
         })
+        // `svi/fit` is there only with the `diagnose` knob on, hence the cast.
         return defineContract({
           ...sources,
           'svi/elbo': { ...sources['svi/elbo'], description: elboDescription(spec, config, custom) },
@@ -426,7 +433,18 @@ export function variationalMethod(
             description: 'the variational posterior of the state as JSON: means, sds, quantiles',
             compute: (s) => posteriorJson(posterior(s, config)),
           }),
-        })
+          // Only with `diagnose` on: a run that logs every path would otherwise diagnose its guide at every step.
+          ...(flag(config, 'diagnose')
+            ? {
+                'svi/fit': derived<SviState>({
+                  cost: 'dear',
+                  description:
+                    'how good the guide of the state is: Pareto k-hat, ESS, evidence, gap, the ELBO site by site and a verdict',
+                  compute: (s) => fitOf(s, config),
+                }),
+              }
+            : {}),
+        }) as Contract<SviState, VariationalPath>
       },
       make: (config, key) => {
         const estimator = estimatorOf(spec, config)

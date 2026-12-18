@@ -7,6 +7,7 @@
 
 import { argmaxOf, type Json, OmaiError } from '../base/index.ts'
 import { Generator, type Key } from '../random/index.ts'
+import { tensor } from '../tensor/index.ts'
 import {
   type Algorithm,
   type CandidateTally,
@@ -22,6 +23,7 @@ import {
   type Stepped,
   stepChannel,
   stepChannels,
+  type TensorSteps,
   type TraceSchema,
   tallyOf,
   valueTypes,
@@ -756,6 +758,8 @@ export interface MctsChannels {
   readonly simulations: RealSteps
   readonly best: RealSteps
   readonly simulation: Stepped<readonly SimulatedPath[]>
+  readonly visits: TensorSteps<'int32'>
+  readonly values: TensorSteps<'float64'>
 }
 
 /**
@@ -764,7 +768,7 @@ export interface MctsChannels {
  * @example
  * ```ts
  * import { mctsChannels } from 'omai-engine/search'
- * Object.keys(mctsChannels) // => ['simulations', 'best', 'simulation']
+ * Object.keys(mctsChannels) // => ['simulations', 'best', 'simulation', 'visits', 'values']
  * ```
  */
 export const mctsChannels: ChannelTable<MctsChannels> = {
@@ -774,6 +778,16 @@ export const mctsChannels: ChannelTable<MctsChannels> = {
     'the tree path of a simulation',
     valueTypes.record({ path: valueTypes.list(valueTypes.text()) }),
   ),
+  visits: stepChannels.int32('visits of each root move, in the order the game lists them', 'moves'),
+  values: stepChannels.float64('mean return of each root move for the player to move (0 while unvisited)', 'moves'),
+}
+
+/** The visits and mean returns of the root moves. */
+function rootStatistics<S, A>(tree: TreeNode<S, A>): { readonly visits: number[]; readonly values: number[] } {
+  return {
+    visits: tree.children.map((ch) => ch?.visits ?? 0),
+    values: tree.children.map((ch) => (ch === undefined || ch.visits === 0 ? 0 : ch.total / ch.visits)),
+  }
 }
 
 function mctsEngine<S, A>(
@@ -835,6 +849,10 @@ function mctsEngine<S, A>(
         best: { description: mctsChannels.best.description },
       },
       messages: { simulation: { description: mctsChannels.simulation.description, payload: { path: 'state labels' } } },
+      tensors: {
+        visits: { role: 'state', description: mctsChannels.visits.description, shape: ['moves'] },
+        values: { role: 'output', description: mctsChannels.values.description, shape: ['moves'] },
+      },
     }),
     init: () => {
       const tree = node(state)
@@ -906,13 +924,18 @@ function mctsEngine<S, A>(
       return s
     },
     tally: (s) => s.tally,
-    observe: (s): ObservationOf<MctsChannels> => ({
-      metrics: {
-        simulations: s.simulations,
-        best: s.tree.children.reduce((m, ch) => Math.max(m, ch?.visits ?? 0), 0),
-      },
-      messages: [{ kind: 'simulation', payload: { path: [...s.path] } }],
-    }),
+    observe: (s): ObservationOf<MctsChannels> => {
+      const { visits, values } = rootStatistics(s.tree)
+      const shape = [visits.length]
+      return {
+        metrics: { simulations: s.simulations, best: visits.reduce((m, v) => Math.max(m, v), 0) },
+        messages: [{ kind: 'simulation', payload: { path: [...s.path] } }],
+        tensors: {
+          visits: { role: 'state', value: tensor(visits, { dtype: 'int32' }), shape },
+          values: { role: 'output', value: values, shape },
+        },
+      }
+    },
   }
 }
 
@@ -969,8 +992,7 @@ export function mcts<S, A>(game: Game<S, A>, state: S, options: MctsOptions<S, A
     throw new OmaiError('value', `mcts: simulations ${simulations} must be a positive integer`)
   }
   const { state: s } = runAlgorithm(mctsEngine(game, state, options), { ...run, maxSteps: simulations })
-  const visits = s.tree.children.map((ch) => ch?.visits ?? 0)
-  const values = s.tree.children.map((ch) => (ch === undefined || ch.visits === 0 ? 0 : ch.total / ch.visits))
+  const { visits, values } = rootStatistics(s.tree)
   return {
     action: s.tree.actions.length === 0 ? undefined : s.tree.actions[argmaxOf(visits)],
     actions: s.tree.actions,

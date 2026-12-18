@@ -27,6 +27,8 @@ import {
   toFlat,
   type Value,
 } from '../../../tensor/index.ts'
+import { dependsOnEnumeration, hasEnumerated, maxPlateNesting } from '../../_contract.ts'
+import { siteLogProbs } from '../../density.ts'
 import { stackSiteValues } from '../../engines/importance.ts'
 import type { ProgramTrace } from '../../handlers.ts'
 import type { Model } from '../../primitives.ts'
@@ -44,6 +46,20 @@ export interface GuideDrawOptions<D = void> {
   readonly draws?: number
 }
 
+/** What one site gives the ELBO, averaged over the draws of the guide. */
+export interface ElboSiteTerm {
+  /** The site's name; `(summed out)` holds the model's enumerated sites and what depends on them, which do not separate. */
+  readonly site: string
+  /** Whether the site is data. */
+  readonly observed: boolean
+  /** E_q[log p(site | parents)] under the model, scaled and masked; 0 for a site of the guide alone. */
+  readonly logP: number
+  /** E_q[log q(site)] under the guide; 0 for a site the guide does not have (the data). */
+  readonly logQ: number
+  /** `logP - logQ`: the likelihood of a data site, minus the KL cost of a latent one. The terms add up to the ELBO. */
+  readonly term: number
+}
+
 /** The draws of a guide and the log densities at them: see {@link guideRatios}. */
 export interface GuideRatios {
   /** The number of draws S. */
@@ -58,6 +74,8 @@ export interface GuideRatios {
   readonly values: Readonly<Record<string, Tensor>>
   /** Whether the guide is a point mass: every latent coordinate takes one value across the draws, so it has no density to weight by. */
   readonly degenerate: boolean
+  /** The ELBO of these draws site by site; only when asked for (`bySite`). */
+  readonly sites?: readonly ElboSiteTerm[]
 }
 
 const DEFAULT_DRAWS = 1000
@@ -77,6 +95,48 @@ function latentNames(trace: ProgramTrace): string[] {
   return names
 }
 
+const SUMMED_OUT = '(summed out)'
+
+/** A trace's log density by site; an enumerated trace keeps what does not separate together, as `total` less the rest. */
+function densityBySite(trace: ProgramTrace, total: Value): [string, number][] {
+  const enumerated = hasEnumerated(trace)
+  const depth = enumerated ? maxPlateNesting(trace) : 0
+  const logProbs = siteLogProbs(trace)
+  const out: [string, number][] = []
+  let rest = scalarOf(total)
+  for (const site of trace.sites.values()) {
+    if (site.type !== 'sample') continue
+    if (enumerated && (site.enumDim !== undefined || dependsOnEnumeration(site, depth))) continue
+    const logProb = scalarOf(logProbs[site.name] as Value)
+    out.push([site.name, logProb])
+    rest -= logProb
+  }
+  if (enumerated) out.push([SUMMED_OUT, rest])
+  return out
+}
+
+/** The mean of log p and of log q over the draws, site by site, the model's sites first. */
+function siteTerms(draws: readonly Particle[]): ElboSiteTerm[] {
+  const sums = new Map<string, { logP: number; logQ: number }>()
+  const at = (site: string): { logP: number; logQ: number } => {
+    let s = sums.get(site)
+    if (s === undefined) {
+      s = { logP: 0, logQ: 0 }
+      sums.set(site, s)
+    }
+    return s
+  }
+  for (const p of draws) {
+    for (const [site, logProb] of densityBySite(p.modelTrace, p.logP)) at(site).logP += logProb / draws.length
+    for (const [site, logProb] of densityBySite(p.guideTrace, p.logQ)) at(site).logQ += logProb / draws.length
+  }
+  const model = (draws[0] as Particle).modelTrace.sites
+  return [...sums].map(([site, { logP, logQ }]) => {
+    const s = model.get(site)
+    return { site, observed: s?.type === 'sample' && s.isObserved, logP, logQ, term: logP - logQ }
+  })
+}
+
 /**
  * Draw a guide S times at fixed parameters and evaluate the model and the guide at each draw: the log importance ratios
  * log p(x, z) - log q(z) and the draws themselves. The model's finite discrete latents are summed out, as in every ELBO
@@ -85,7 +145,7 @@ function latentNames(trace: ProgramTrace): string[] {
  *
  * @param guide - An automatic guide or a guide written by hand.
  * @param model - The model (the program, closed over its data or given `data`).
- * @param options - The parameters, the key and the number of draws.
+ * @param options - The parameters, the key and the number of draws; `bySite` also gives the ELBO site by site.
  * @returns The draws, the log densities and the ratios.
  * @throws OmaiError with code `value` for fewer than 2 draws.
  * @concept variational-inference
@@ -99,9 +159,16 @@ function latentNames(trace: ProgramTrace): string[] {
  * const params = { m_auto_loc: 1, m_auto_scale: Math.SQRT1_2 }
  * const r = guideRatios(autoNormal(model), model, { params, key: key(0), draws: 50 })
  * [r.draws, r.values['m']?.shape] // => [50, [50]]
+ * // At the exact posterior every draw gives the same ratio, and the two sites' terms add up to it.
+ * const { sites } = guideRatios(autoNormal(model), model, { params, key: key(0), draws: 50, bySite: true })
+ * sites?.map((s) => [s.site, s.observed]) // => [['m', false], ['y', true]]
  * ```
  */
-export function guideRatios<D = void>(guide: Model<D>, model: Model<D>, options: GuideDrawOptions<D>): GuideRatios {
+export function guideRatios<D = void>(
+  guide: Model<D>,
+  model: Model<D>,
+  options: GuideDrawOptions<D> & { readonly bySite?: boolean },
+): GuideRatios {
   const n = options.draws ?? DEFAULT_DRAWS
   if (!(Number.isInteger(n) && n >= 2))
     throw new OmaiError('value', 'guideRatios: draws must be an integer of at least 2')
@@ -128,6 +195,7 @@ export function guideRatios<D = void>(guide: Model<D>, model: Model<D>, options:
     logRatios: primalOf(sub(logP, logQ)),
     values,
     degenerate: spreads.length > 0 && spreads.every((v) => v < POINT_MASS),
+    ...(options.bySite === true ? { sites: siteTerms(draws) } : {}),
   }
 }
 

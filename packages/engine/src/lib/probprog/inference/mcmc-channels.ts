@@ -24,17 +24,26 @@ export interface McmcWindow {
   readonly inverseMassMatrix: readonly number[]
 }
 
+/** What one column of `mcmc/position` holds: a chain's (or a walker's) value of one unconstrained coordinate. */
+export interface McmcColumn {
+  readonly chain: number
+  readonly site: string
+}
+
 /**
  * What a kernel method can report. Each name is a path of the method's contract. A position of `[chains, dim]` is read
- * as the log holds it: one flat tensor, row-major.
+ * as the log holds it: one flat tensor, row-major, whose columns `init/columns` names.
  */
 export interface McmcChannels {
   readonly 'init/tries': Tensor<'int32'>
   readonly 'init/potential': Tensor<'float64'>
+  readonly 'init/columns': readonly McmcColumn[]
   readonly 'mcmc/stage': CountSteps
   readonly 'mcmc/logDensity': TensorSteps
   readonly 'mcmc/stepSize': TensorSteps
   readonly 'mcmc/accept': TensorSteps
+  readonly 'mcmc/accepted': TensorSteps<'int32'>
+  readonly 'mcmc/numSteps': TensorSteps<'int32'>
   readonly 'mcmc/divergent': TensorSteps<'int32'>
   readonly 'mcmc/treeDepth': TensorSteps<'int32'>
   readonly 'mcmc/energy': TensorSteps
@@ -60,6 +69,10 @@ const hamiltonian = 'a Hamiltonian kernel'
 export const mcmcChannels: ChannelTable<McmcChannels> = {
   'init/tries': onceChannel("tries the search for each chain's start made", valueTypes.int32(['chains'])),
   'init/potential': onceChannel("the potential energy at each chain's starting point", valueTypes.float64(['chains'])),
+  'init/columns': onceChannel(
+    'the chain and coordinate of each column of mcmc/position, in order',
+    valueTypes.list(valueTypes.record({ chain: valueTypes.integer(), site: valueTypes.text() })),
+  ),
   'mcmc/stage': stepChannels.integer('1 while adapting, 2 while drawing, 3 while recovering enumerated sites'),
   'mcmc/logDensity': stepChannels.float64('the log density of each chain now', 'chains'),
   'mcmc/stepSize': onlyWhen(
@@ -67,6 +80,14 @@ export const mcmcChannels: ChannelTable<McmcChannels> = {
     stepChannels.float64('the step size, proposal scale or friction-scaled step each chain used', 'chains'),
   ),
   'mcmc/accept': stepChannels.float64("the acceptance probability of each chain's transition", 'chains'),
+  'mcmc/accepted': stepChannels.int32('1 for each chain whose transition took a new point', 'chains'),
+  'mcmc/numSteps': onlyWhen(
+    'a kernel that counts the work of a transition',
+    stepChannels.int32(
+      "each chain's work in its transition: leapfrog or integrator steps, or density evaluations for slice moves",
+      'chains',
+    ),
+  ),
   'mcmc/divergent': onlyWhen(hamiltonian, stepChannels.int32('1 for each chain whose transition diverged', 'chains')),
   'mcmc/treeDepth': onlyWhen(
     'a kernel that builds trees',

@@ -2,11 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { argmaxOf, argminOf, varianceOf } from '../base/index.ts'
 import { choleskyJitter } from '../numerics/linalg/index.ts'
 import { foldIn, type Key, key, normal } from '../random/index.ts'
-import { add, asTensor, diagonal, div, matmul, mul, ones, reshape, toFlat, zeros } from '../tensor/index.ts'
-import { iterate, runAlgorithm } from '../trace/index.ts'
+import { add, asTensor, diagonal, div, matmul, mul, ones, reshape, toArray, toFlat, zeros } from '../tensor/index.ts'
+import { iterate, observedRun, recorder, runAlgorithm } from '../trace/index.ts'
 import {
   type BayesianOptimisationState,
   bayesianOptimisationAlgorithm,
+  bayesianOptimisationChannels,
   expectedImprovement,
   fitGpSurrogate,
   type GpSurrogate,
@@ -332,5 +333,36 @@ describe('bayesianOptimisationAlgorithm: Thompson draws and L-BFGS-B seeds', () 
       [-5, 0],
     ]
     expect(t.x).toEqual(points.map((p) => p.map((v) => expect.closeTo(v, 9))))
+  })
+})
+
+describe('the points tried on the tape of bayesianOptimisationAlgorithm', () => {
+  const f = (x: readonly number[]): number => ((x[0] ?? 0) - 0.3) ** 2 + ((x[1] ?? 0) + 0.2) ** 2
+  const square = { lo: [-1, -1], hi: [1, 1] }
+
+  it('are the initial design and then each batch, and give the values on the tape again', () => {
+    for (const batch of [1, 3]) {
+      const options = { init: 4, grid: 9, maxIterations: 5, ...(batch > 1 ? { batch: { size: batch } } : {}) }
+      const { observed, state } = observedRun(
+        bayesianOptimisationAlgorithm(f, square, options),
+        bayesianOptimisationChannels,
+        { point: true, value: true },
+        { maxSteps: 3, seed: 0 },
+      )
+      const points = observed.point.values.map((p) => toArray(p) as number[][])
+      expect(points.map((p) => p.length)).toEqual([4, batch, batch, batch])
+      expect(points.flat()).toEqual(state.x)
+      expect(points.map((p) => f(p.at(-1) as number[]))).toEqual(Array.from(observed.value.values.data))
+    }
+  })
+
+  it('stay off a tape that does not ask for them', () => {
+    const rec = recorder()
+    runAlgorithm(bayesianOptimisationAlgorithm(f, square, { grid: 9, maxIterations: 5 }), {
+      maxSteps: 2,
+      seed: 0,
+      tracer: rec,
+    })
+    expect(rec.events.filter((e) => e.type === 'tensor')).toEqual([])
   })
 })

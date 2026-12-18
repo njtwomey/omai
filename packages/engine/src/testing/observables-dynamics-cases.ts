@@ -495,6 +495,16 @@ export const cases: readonly ObservableCase[] = [
   bayesianCase('kalmanFilterAlgorithm', () => filtering.kalmanFilterAlgorithm(linear, observations).algorithm, {
     skip: { 'R3.stop': passOnce },
   }),
+  bayesianCase(
+    'rtsSmootherAlgorithm',
+    () => filtering.rtsSmootherAlgorithm(linear, filtering.kalmanFilter(linear, observations)).algorithm,
+    {
+      skip: {
+        'R3.objective': 'smoothing computes the moments of a fixed model: there is no objective',
+        'R3.stop': passOnce,
+      },
+    },
+  ),
   bayesianCase('extendedKalmanAlgorithm', () => filtering.extendedKalmanAlgorithm(nonlinear, observations), {
     skip: { 'R3.stop': passOnce },
   }),

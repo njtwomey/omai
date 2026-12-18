@@ -10,6 +10,7 @@ import { type Env, type EnvDefinition, type Outcome, tabularEnv } from '../rl/in
 import { circle, line, rect, type Scene, type SceneNode, scene, text } from '../scene/index.ts'
 import { bool, dict, discrete, int, real, tuple } from '../space/index.ts'
 import { destination, taxiWorld, toScene } from '../worlds/index.ts'
+import type { GridEnv } from './grid-env.ts'
 
 // ---------------------------------------------------------------------------------------------------------- Blackjack
 
@@ -429,7 +430,7 @@ export function makeTaxi(options: TaxiOptions = {}): Env<number, number, number>
       if (fickle) initial[s + 500] = fp / count
     }
   }
-  return tabularEnv({
+  const env = tabularEnv({
     id: 'Taxi-v4',
     description: 'Pick up a passenger and drop them at their destination on a small grid with walls.',
     nStates: fickle ? 1000 : 500,
@@ -444,6 +445,15 @@ export function makeTaxi(options: TaxiOptions = {}): Env<number, number, number>
     stateLabel: 'taxi row, column, passenger, destination (encoded)',
     actionLabel: 'south (0), north (1), east (2), west (3), pick up (4), drop off (5)',
   })
+  const grid: GridEnv<number, number> = {
+    ...env,
+    worldOf: () => TAXI.world,
+    cellOf: (s) => {
+      const [row, col] = taxiDecode(s % 500)
+      return row * 5 + col
+    },
+  }
+  return grid
 }
 
 /**

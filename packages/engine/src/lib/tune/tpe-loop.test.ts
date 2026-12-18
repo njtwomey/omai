@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { key } from '../random/index.ts'
 import { choice, dict, int, real, type SpaceValue } from '../space/index.ts'
-import { iterate, runAlgorithm } from '../trace/index.ts'
+import { iterate, observedRun, recorder, runAlgorithm } from '../trace/index.ts'
 import {
   createStudy,
   defaultGamma,
   functionObjective,
   type TpeState,
   tpeAlgorithm,
+  tpeChannels,
   tpeProposal,
   tpeSampler,
   tune,
@@ -117,5 +118,31 @@ describe('tpeAlgorithm', () => {
     expect(state.best).toBeLessThan(0.5)
     const study = tune(functionObjective(quadratic), plane, { sampler: tpeSampler(), nTrials: 80, seed: 0 })
     expect(study.best?.values[0] ?? 9).toBeLessThan(0.5)
+  })
+})
+
+describe('the configurations tried on the tape of tpeAlgorithm', () => {
+  const space = dict({ x: real(-5, 5), y: int(-3, 3), kind: choice(['a', 'b']) })
+  const loss = (p: SpaceValue): number => {
+    const { x, y, kind } = p as { x: number; y: number; kind: string }
+    return (x - 1) ** 2 + y ** 2 + (kind === 'a' ? 0 : 1)
+  }
+
+  it('are one per step, in order, and give the losses on the tape again', () => {
+    const { observed, state } = observedRun(tpeAlgorithm(loss, space, { nStartupTrials: 3 }), tpeChannels, 'all', {
+      maxSteps: 8,
+      seed: 0,
+    })
+    expect(observed.params.values).toEqual(state.observations)
+    expect(Array.from(observed.params.steps.data)).toEqual([1, 2, 3, 4, 5, 6, 7, 8])
+    // The loss metric at step 0 is NaN: nothing has been tried yet.
+    const losses = Array.from(observed.loss.values.data).slice(1)
+    expect(observed.params.values.map((p) => loss(p as SpaceValue))).toEqual(losses)
+  })
+
+  it('stay off a tape that does not ask for them', () => {
+    const rec = recorder()
+    runAlgorithm(tpeAlgorithm(loss, space), { maxSteps: 3, seed: 0, tracer: rec })
+    expect(rec.events.filter((e) => e.type === 'message')).toEqual([])
   })
 })

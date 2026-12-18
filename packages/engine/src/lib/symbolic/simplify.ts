@@ -5,7 +5,7 @@
  * derivation, and `compareExprs` gives SymPy's canonical ordering.
  */
 
-import { attempt, bounded, withBudget } from './_budget.ts'
+import { attempt, bounded, exhaustions, withBudget } from './_budget.ts'
 import {
   asCoeffMul,
   isNumeric,
@@ -339,11 +339,13 @@ function simplifyNode(e: Expr, steps: Step[], progress?: Progress): Expr {
 function simplifyWithin(e: Expr, budget: WorkBudget | undefined): Derivation {
   const steps: Step[] = []
   const progress: Progress = { best: e, steps: 0 }
-  return withBudget(
+  const before = exhaustions()
+  const found = withBudget(
     budget,
     () => ({ result: simplifyNode(e, steps, progress), steps }),
     () => ({ result: progress.best, steps: steps.slice(0, progress.steps) }),
   )
+  return exhaustions() > before ? { ...found, cut: true } : found
 }
 
 /**
@@ -372,11 +374,12 @@ export function simplify(e: Expr, budget?: WorkBudget): Expr {
  *
  * @param e - The expression.
  * @param budget - Work limits, as for simplify.
- * @returns The result and its steps.
+ * @returns The result and its steps, marked `cut` when the work ran out on the way.
  * @example
  * ```ts
  * import { parse, simplifySteps } from 'omai-engine/symbolic'
  * simplifySteps(parse('(x^2 - 1)/(x - 1)')).steps.map((s) => s.rule) // => ['cancel']
+ * simplifySteps(parse('(x^2 - 1)/(x - 1)'), { steps: 10 }).cut // => true
  * ```
  */
 export function simplifySteps(e: Expr, budget?: WorkBudget): Derivation {

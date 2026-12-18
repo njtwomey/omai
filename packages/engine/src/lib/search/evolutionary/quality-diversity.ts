@@ -7,7 +7,7 @@
 import { meanOf, OmaiError } from '../../base/index.ts'
 import { kNearest } from '../../numerics/spatial/index.ts'
 import { foldIn, type Key } from '../../random/index.ts'
-import { toFlat } from '../../tensor/index.ts'
+import { tensor, toFlat } from '../../tensor/index.ts'
 import {
   type Algorithm,
   type CandidateTally,
@@ -18,6 +18,7 @@ import {
   type RealSteps,
   runAlgorithm,
   stepChannels,
+  type TensorSteps,
   tallyOf,
 } from '../../trace/index.ts'
 import { draws } from '../_draw.ts'
@@ -108,6 +109,8 @@ export interface MapElitesChannels {
   readonly coverage: RealSteps
   readonly qdScore: RealSteps
   readonly best: RealSteps
+  readonly cells: TensorSteps<'int32'>
+  readonly elites: TensorSteps<'float64'>
 }
 
 /**
@@ -116,13 +119,15 @@ export interface MapElitesChannels {
  * @example
  * ```ts
  * import { mapElitesChannels } from 'omai-engine/search/evolutionary'
- * Object.keys(mapElitesChannels) // => ['coverage', 'qdScore', 'best']
+ * Object.keys(mapElitesChannels) // => ['coverage', 'qdScore', 'best', 'cells', 'elites']
  * ```
  */
 export const mapElitesChannels: ChannelTable<MapElitesChannels> = {
   coverage: stepChannels.real('fraction of cells filled', 'higher'),
   qdScore: stepChannels.real('sum of elite fitnesses', 'higher'),
   best: stepChannels.real('best elite fitness', 'higher'),
+  cells: stepChannels.int32('the filled cells of the archive, row-major over the bins, in increasing order', 'filled'),
+  elites: stepChannels.float64('the fitness of the elite of each filled cell', 'filled'),
 }
 
 /**
@@ -169,6 +174,10 @@ export function mapElitesAlgorithm<G>(
         qdScore: { description: mapElitesChannels.qdScore.description, direction: 'higher' },
         best: { description: mapElitesChannels.best.description, direction: 'higher' },
       },
+      tensors: {
+        cells: { role: 'state', description: mapElitesChannels.cells.description, shape: ['filled'] },
+        elites: { role: 'state', description: mapElitesChannels.elites.description, shape: ['filled'] },
+      },
     }),
     init: (key) => {
       const archive = new Map<number, Elite<G>>()
@@ -208,7 +217,15 @@ export function mapElitesAlgorithm<G>(
         if (e.fitness > best) best = e.fitness
       }
       const held = best === Number.NEGATIVE_INFINITY ? {} : { best }
-      return { metrics: { coverage: s.archive.size / cells, qdScore: qd, ...held } }
+      const filled = [...s.archive.keys()].sort((a, b) => a - b)
+      const shape = [filled.length]
+      return {
+        metrics: { coverage: s.archive.size / cells, qdScore: qd, ...held },
+        tensors: {
+          cells: { role: 'state', value: tensor(filled, { dtype: 'int32' }), shape },
+          elites: { role: 'state', value: filled.map((c) => s.archive.get(c)?.fitness ?? Number.NaN), shape },
+        },
+      }
     },
   }
 }

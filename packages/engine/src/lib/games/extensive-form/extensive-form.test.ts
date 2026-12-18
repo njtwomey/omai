@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { recorder } from '../../trace/index.ts'
+import { policies, recorder, runAlgorithm, tensorSeries } from '../../trace/index.ts'
 import {
   backwardInduction,
   bestResponse,
   cfr,
+  cfrAlgorithm,
   cfrPlus,
   expectedReturns,
   exploitability,
@@ -12,6 +13,7 @@ import {
   kuhnPoker,
   leducPoker,
   mccfr,
+  mccfrAlgorithm,
   payoffMatrices,
   solveSequenceForm,
   solveZeroSum,
@@ -181,5 +183,33 @@ describe('a forbidden leaf', () => {
   it('refuses a payoff that is not a number before the first iteration', () => {
     expect(cfr(apart(Number.NaN), { iterations: 300 }).iterations).toBe(0)
     expect(mccfr(apart(Number.NaN), { iterations: 300 }).iterations).toBe(0)
+  })
+})
+
+describe('the current policy on the tape', () => {
+  const flat = (xs: readonly Float64Array[]): number[] => xs.flatMap((x) => [...x])
+
+  it('is the one the CFR state holds', () => {
+    const rec = recorder()
+    const { state } = runAlgorithm(cfrAlgorithm(kuhnPoker()), { maxSteps: 7, tracer: rec, policy: policies.teaching })
+    expect(tensorSeries(rec.run(), 'current').at(-1)?.values).toEqual(flat(state.current))
+    expect(tensorSeries(rec.run(), 'current').at(-1)?.values).not.toEqual(
+      tensorSeries(rec.run(), 'average').at(-1)?.values,
+    )
+  })
+
+  it('is the regret-matching one of Monte Carlo CFR', () => {
+    const rec = recorder()
+    const { state } = runAlgorithm(mccfrAlgorithm(kuhnPoker()), {
+      maxSteps: 50,
+      tracer: rec,
+      policy: policies.teaching,
+      seed: 2,
+    })
+    const matched = state.regrets.map((r) => {
+      const total = r.reduce((a, v) => a + Math.max(0, v), 0)
+      return total > 0 ? r.map((v) => Math.max(0, v) / total) : r.map(() => 1 / r.length)
+    })
+    expect(tensorSeries(rec.run(), 'current').at(-1)?.values).toEqual(flat(matched))
   })
 })

@@ -54,6 +54,7 @@ export const CFR_SCHEMA: TraceSchema = channels({
   tensors: {
     regrets: { role: 'state', description: 'cumulative regrets, information sets in tree order', shape: ['actions'] },
     average: { role: 'state', description: 'the average policy, information sets in tree order', shape: ['actions'] },
+    current: { role: 'state', description: 'the current policy, information sets in tree order', shape: ['actions'] },
   },
 })
 
@@ -63,20 +64,26 @@ export interface CfrObserved {
   readonly averageRegret: RealSteps
   readonly regrets: TensorSteps<'float64'>
   readonly average: TensorSteps<'float64'>
+  readonly current: TensorSteps<'float64'>
 }
 
-/** Exploitability, average regret, and the regrets and average policy flattened in tree order. */
+/**
+ * Exploitability, average regret, and the regrets, average policy and current policy flattened in tree order. A method
+ * that keeps no current policy passes none, and the one its regrets give by regret matching is written.
+ */
 export function cfrObservation<V extends CfrObserved>(
   tree: GameTree,
   t: number,
   regrets: readonly Float64Array[],
   sums: readonly Float64Array[],
+  current?: readonly ArrayLike<number>[],
 ): ObservationOf<V>
 export function cfrObservation(
   tree: GameTree,
   t: number,
   regrets: readonly Float64Array[],
   sums: readonly Float64Array[],
+  current: readonly ArrayLike<number>[] = regrets.map(regretMatch),
 ): Observation {
   const average = averageOf(sums)
   let bound = 0
@@ -85,10 +92,14 @@ export function cfrObservation(
     for (const v of r) top = Math.max(top, v)
     bound += top
   }
-  const flat = (xs: readonly Float64Array[]): number[] => xs.flatMap((x) => Array.from(x))
+  const flat = (xs: readonly ArrayLike<number>[]): number[] => xs.flatMap((x) => Array.from(x))
   const observed: ObservationOf<CfrObserved> = {
     metrics: { exploitability: exploitability(tree, tablePolicy(tree, average)), averageRegret: t > 0 ? bound / t : 0 },
-    tensors: { regrets: { role: 'state', value: flat(regrets) }, average: { role: 'state', value: flat(average) } },
+    tensors: {
+      regrets: { role: 'state', value: flat(regrets) },
+      average: { role: 'state', value: flat(average) },
+      current: { role: 'state', value: flat(current) },
+    },
   }
   return observed
 }

@@ -97,6 +97,18 @@ const hmm = {
   ],
 }
 const symbols = [[0, 0, 1, 1, 0, 0, 1, 1]]
+const potentials = {
+  logInitial: [-0.7, -0.7],
+  logTransition: [
+    [-0.2, -1.7],
+    [-1.7, -0.2],
+  ],
+  logEmission: [
+    [-0.3, -1.3],
+    [-1.3, -0.3],
+    [-0.3, -1.3],
+  ],
+}
 const continuousHmm = {
   kind: 'gaussian' as const,
   start: [0.5, 0.5],
@@ -236,6 +248,8 @@ describeAlgorithmChannels([
   algorithmRow(() => pgm.meanFieldAlgorithm(ising()), meanFieldChannels, 30),
   algorithmRow(() => pgm.variationalMessagePassingAlgorithm(ising()), variationalMessagePassingChannels, 30),
   algorithmRow(() => pgm.treeReweightedAlgorithm(ising()), treeReweightedChannels, 30),
+  algorithmRow(() => pgm.forwardBackwardAlgorithm(potentials), pgm.forwardBackwardChannels, 30),
+  algorithmRow(() => pgm.chainViterbiAlgorithm(potentials), pgm.chainViterbiChannels, 30),
   algorithmRow(() => learning.baumWelchAlgorithm(symbols, hmm), baumWelchChannels, 30),
   algorithmRow(() => learning.meekRulesAlgorithm(partly()), meekChannels, 30),
   algorithmRow(() => learning.cpdagAlgorithm(pgm.dag(sequences)), meekChannels, 30),

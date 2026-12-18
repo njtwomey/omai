@@ -13,9 +13,11 @@ import {
   type ChannelTable,
   channels,
   type ObservationOf,
+  onlyWhen,
   type RealSteps,
   runAlgorithm,
   stepChannels,
+  type TensorSteps,
   type TraceSchema,
   tallyOf,
 } from '../../trace/index.ts'
@@ -52,6 +54,8 @@ export interface Representation<G> {
   random(key: Key): G
   crossover(key: Key, a: G, b: G): readonly [G, G]
   mutate(key: Key, genome: G): G
+  /** True when a genome is no vector of numbers (a tree, say), so the genomes of a generation are not written. */
+  readonly opaque?: boolean
 }
 
 /**
@@ -236,6 +240,8 @@ export interface GeneticChannels {
   readonly mean: RealSteps
   readonly worst: RealSteps
   readonly evaluations: RealSteps
+  readonly fitness: TensorSteps<'float64'>
+  readonly population: TensorSteps<'float64'>
 }
 
 /**
@@ -244,7 +250,7 @@ export interface GeneticChannels {
  * @example
  * ```ts
  * import { geneticChannels } from 'omai-engine/search/evolutionary'
- * Object.keys(geneticChannels) // => ['best', 'mean', 'worst', 'evaluations']
+ * Object.keys(geneticChannels) // => ['best', 'mean', 'worst', 'evaluations', 'fitness', 'population']
  * ```
  */
 export const geneticChannels: ChannelTable<GeneticChannels> = {
@@ -252,16 +258,54 @@ export const geneticChannels: ChannelTable<GeneticChannels> = {
   mean: stepChannels.real('mean fitness of the population', 'higher'),
   worst: stepChannels.real('worst fitness of the population'),
   evaluations: stepChannels.real('fitness evaluations so far'),
+  fitness: stepChannels.float64('the fitness of every member of the population', 'population'),
+  population: onlyWhen(
+    'genomes that are vectors of numbers of one length',
+    stepChannels.float64('the genomes of the population, one row each', 'population', 'genes'),
+  ),
 }
 
+const POPULATION_METRICS = {
+  best: { description: geneticChannels.best.description, direction: 'higher' },
+  mean: { description: geneticChannels.mean.description, direction: 'higher' },
+  worst: { description: geneticChannels.worst.description },
+  evaluations: { description: geneticChannels.evaluations.description },
+} as const
+
+const FITNESS_TENSOR = {
+  role: 'state',
+  description: geneticChannels.fitness.description,
+  shape: ['population'],
+} as const
+
 const POPULATION_SCHEMA: TraceSchema = channels({
-  metrics: {
-    best: { description: geneticChannels.best.description, direction: 'higher' },
-    mean: { description: geneticChannels.mean.description, direction: 'higher' },
-    worst: { description: geneticChannels.worst.description },
-    evaluations: { description: geneticChannels.evaluations.description },
+  metrics: POPULATION_METRICS,
+  tensors: {
+    fitness: FITNESS_TENSOR,
+    population: { role: 'state', description: geneticChannels.population.description, shape: ['population', 'genes'] },
   },
 })
+
+/** The schema of a run whose genomes are not written. */
+const OPAQUE_SCHEMA: TraceSchema = channels({ metrics: POPULATION_METRICS, tensors: { fitness: FITNESS_TENSOR } })
+
+/** Whether the genomes are lists of numbers of one length, so they read as a table. */
+function areVectors(genomes: readonly unknown[]): genomes is readonly (readonly number[])[] {
+  const first = genomes[0]
+  if (!Array.isArray(first) || first.length === 0) return false
+  return genomes.every((g) => Array.isArray(g) && g.length === first.length && g.every((v) => typeof v === 'number'))
+}
+
+/** The fitness of every member and, when the genomes are (or hold) vectors of numbers, the genomes. */
+function populationTensors(
+  genomes: readonly unknown[],
+  fitness: readonly number[],
+): NonNullable<ObservationOf<GeneticChannels>['tensors']> {
+  const n = fitness.length
+  const members = { fitness: { role: 'state' as const, value: [...fitness], shape: [n] } }
+  if (!areVectors(genomes)) return members
+  return { ...members, population: { role: 'state', value: genomes.flat(), shape: [n, genomes[0]?.length ?? 0] } }
+}
 
 /** The mean and the worst of the fitnesses that are numbers, and nothing when none is. */
 function spread(fitness: readonly number[]): { mean?: number; worst?: number } {
@@ -327,7 +371,7 @@ export function geneticAlgorithmAlgorithm<G>(
   return {
     name: 'genetic-algorithm',
     config: { size, crossoverRate, mutationRate, elitism, selection, tournamentSize } as Json,
-    schema: POPULATION_SCHEMA,
+    schema: representation.opaque ? OPAQUE_SCHEMA : POPULATION_SCHEMA,
     init: (key) => {
       const population = Array.from({ length: size }, (_, i) => representation.random(foldIn(key, i)))
       const f = population.map(fitness)
@@ -379,6 +423,7 @@ export function geneticAlgorithmAlgorithm<G>(
     tally: (s) => s.tally,
     observe: (s): ObservationOf<GeneticChannels> => ({
       metrics: { best: s.bestFitness, ...spread(s.fitness), evaluations: s.evaluations },
+      tensors: populationTensors(s.population, s.fitness),
     }),
   }
 }
@@ -587,6 +632,10 @@ export function evolutionStrategyAlgorithm(
     tally: (s) => s.tally,
     observe: (s): ObservationOf<GeneticChannels> => ({
       metrics: { best: s.bestFitness, ...spread(s.fitness), evaluations: s.evaluations },
+      tensors: populationTensors(
+        s.population.map((p) => p.x),
+        s.fitness,
+      ),
     }),
   }
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { queensCsp, sendMoreMoney, sudokuCsp } from '../../testing/search.ts'
-import { messages, policies, recorder, runAlgorithm, validateAgainstSchema } from '../trace/index.ts'
+import { messages, policies, recorder, runAlgorithm, tensorSeries, validateAgainstSchema } from '../trace/index.ts'
 import {
   ac3,
   ac3Algorithm,
@@ -101,5 +101,35 @@ describe('solvers', () => {
     const r = minConflicts(q, { initial: { '0': 1, '1': 3, '2': 0, '3': 2 } })
     expect(r.assignment).toEqual({ '0': 1, '1': 3, '2': 0, '3': 2 })
     expect(r.assignments).toBe(4)
+  })
+})
+
+describe('the domains on the tape', () => {
+  /** The values of each variable that the last mask on the tape keeps. */
+  const alive = (rec: ReturnType<typeof recorder>, problem: ReturnType<typeof queensCsp>): Record<string, number[]> => {
+    const mask = tensorSeries(rec.run(), 'domains').at(-1)
+    const width = mask?.shape[1] ?? 0
+    return Object.fromEntries(
+      problem.variables.map((name, v) => [
+        name,
+        (problem.domains[name] ?? []).filter((_, a) => mask?.values?.[v * width + a] === 1),
+      ]),
+    )
+  }
+
+  it('are those AC-3 ends with', () => {
+    const problem = queensCsp(5, 0)
+    const rec = recorder()
+    const r = ac3(problem, { tracer: rec, policy: policies.teaching })
+    expect(alive(rec, problem)).toEqual(r.domains)
+  })
+
+  it('are the solution when backtracking ends with one', () => {
+    const problem = queensCsp(5)
+    const rec = recorder()
+    const r = backtrackingSearch(problem, { inference: 'forward-checking', tracer: rec, policy: policies.teaching })
+    expect(alive(rec, problem)).toEqual(
+      Object.fromEntries(Object.entries(r.solutions[0] ?? {}).map(([k, v]) => [k, [v]])),
+    )
   })
 })

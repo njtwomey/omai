@@ -2,8 +2,20 @@ import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { grad } from '../../autodiff/index.ts'
 import { key, normal } from '../../random/index.ts'
-import { item, reshape, tensor, toFlat, type Value } from '../../tensor/index.ts'
-import { kalmanFilter, kalmanLogLikelihood, nees, nisTest, rtsSmoother, steadyStateKalman } from './kalman.ts'
+import { arange, item, reshape, sin, tensor, toFlat, type Value } from '../../tensor/index.ts'
+import { observedRun, policies, recorder, runAlgorithm, stateToJson } from '../../trace/index.ts'
+import {
+  kalmanFilter,
+  kalmanFilterAlgorithm,
+  kalmanFilterChannels,
+  kalmanLogLikelihood,
+  nees,
+  nisTest,
+  rtsSmoother,
+  rtsSmootherAlgorithm,
+  rtsSmootherChannels,
+  steadyStateKalman,
+} from './kalman.ts'
 
 describe('the Kalman filter', () => {
   it('equals batch weighted least squares on a static linear-Gaussian model (property)', () => {
@@ -118,5 +130,118 @@ describe('the Kalman filter', () => {
     expect(nisTest(f).consistent).toBe(true)
     const e = nees(f, xs)
     expect(e.reduce((a, b) => a + b, 0) / T).toBeLessThan(3)
+  })
+})
+
+describe('what the filter and the smoother put on the tape', () => {
+  // Two sensors, with one reading missing at the second step and both at the third.
+  const model = {
+    F: [
+      [1, 0.5],
+      [0, 1],
+    ],
+    H: [
+      [1, 0],
+      [0, 1],
+    ],
+    Q: [
+      [0.1, 0],
+      [0, 0.1],
+    ],
+    R: [
+      [1, 0],
+      [0, 1],
+    ],
+    x0: [0, 0],
+    P0: [
+      [1, 0],
+      [0, 2],
+    ],
+  }
+  const z = [
+    [1, 0.5],
+    [Number.NaN, 1],
+    [Number.NaN, Number.NaN],
+    [2, 1.5],
+  ]
+
+  it('the channels are the moments the filter returns, and the innovation covers what was observed', () => {
+    const { algorithm, steps } = kalmanFilterAlgorithm(model, z)
+    const { observed } = observedRun(algorithm, kalmanFilterChannels, 'all', { maxSteps: steps })
+    const f = kalmanFilter(model, z)
+    const flat = (name: keyof typeof observed & `filter/${string}`) => observed[name].values.flatMap((v) => toFlat(v))
+    // Step 0 holds the prior.
+    expect(flat('filter/cov')).toEqual([...toFlat(tensor(model.P0)), ...toFlat(f.covariances)])
+    expect(flat('filter/predicted-mean')).toEqual(toFlat(f.predictedMeans))
+    expect(flat('filter/predicted-cov')).toEqual(toFlat(f.predictedCovariances))
+    expect(Array.from(observed['filter/innovation'].steps.data)).toEqual([1, 2, 4])
+    expect(observed['filter/innovation'].values.map((v) => v.shape)).toEqual([[2], [1], [2]])
+    expect(observed['filter/gain'].values.map((v) => v.shape)).toEqual([
+      [2, 2],
+      [2, 1],
+      [2, 2],
+    ])
+    // The second step saw the second sensor alone: y = z - x_pred, S = P_pred + R, K = P_pred H^T / S.
+    const x = toFlat(f.predictedMeans).slice(2, 4)
+    const P = toFlat(f.predictedCovariances).slice(4, 8)
+    const second = (name: 'filter/innovation' | 'filter/innovation-cov' | 'filter/gain') =>
+      toFlat(observed[name].values[1] as Value)
+    expect(second('filter/innovation')[0]).toBeCloseTo(1 - (x[1] ?? 0), 12)
+    const S = second('filter/innovation-cov')[0] ?? 0
+    expect(S).toBeCloseTo((P[3] ?? 0) + 1, 12)
+    const K = second('filter/gain')
+    expect(K[0]).toBeCloseTo((P[1] ?? 0) / S, 12)
+    expect(K[1]).toBeCloseTo((P[3] ?? 0) / S, 12)
+  })
+
+  it('a default tape holds the two metrics and no tensor', () => {
+    const rec = recorder()
+    const { algorithm, steps } = kalmanFilterAlgorithm(model, z)
+    runAlgorithm(algorithm, { maxSteps: steps, tracer: rec })
+    const kinds = rec.events.flatMap((e) => (e.type === 'metric' || e.type === 'tensor' ? [`${e.type} ${e.name}`] : []))
+    expect([...new Set(kinds)].sort()).toEqual(['metric logLikelihood', 'metric nis'])
+  })
+
+  it('the smoother records its pass backwards, ending at what it returns', () => {
+    const f = kalmanFilter(model, z)
+    const s = rtsSmoother(model, f)
+    const { algorithm, steps } = rtsSmootherAlgorithm(model, f)
+    const { observed } = observedRun(algorithm, rtsSmootherChannels, 'all', { maxSteps: steps })
+    const inTimeOrder = (values: readonly Value[]) => [...values].reverse().flatMap((v) => toFlat(v))
+    expect(inTimeOrder(observed['smoother/mean'].values)).toEqual(toFlat(s.means))
+    expect(inTimeOrder(observed['smoother/cov'].values)).toEqual(toFlat(s.covariances))
+    expect(inTimeOrder(observed['smoother/gain'].values)).toEqual(toFlat(s.gains as Value))
+    // A tracer given to the function records the same pass.
+    const rec = recorder()
+    rtsSmoother(model, f, { tracer: rec, policy: policies.debug })
+    const means = rec.events.flatMap((e) => (e.type === 'tensor' && e.name === 'smoother/mean' ? [e.values] : []))
+    expect(means).toHaveLength(z.length)
+    expect(rec.events.at(-1)).toMatchObject({ type: 'end', status: 'completed', reason: 'all 4 estimates smoothed' })
+  })
+
+  it('the state of the smoother holds the step it is at, not the pass so far', () => {
+    const walk = { F: [[1]], H: [[1]], Q: [[0.1]], R: [[1]], x0: [0], P0: [[1]] }
+    const f = kalmanFilter(walk, reshape(sin(arange(300)), [300, 1]))
+    const { algorithm } = rtsSmootherAlgorithm(walk, f)
+    const size = (steps: number): number =>
+      JSON.stringify(stateToJson(runAlgorithm(algorithm, { maxSteps: steps }).state)).length
+    // Keeping the pass in the state would copy it at every step, and make the later states larger.
+    expect(size(250) / size(10)).toBeLessThan(2)
+    const s = rtsSmoother(walk, f)
+    expect([...toFlat(s.means)]).toHaveLength(300)
+  })
+
+  it('the smoother keeps the control inputs the filter predicted with', () => {
+    const walk = { F: [[1]], H: [[1]], Q: [[1]], R: [[1]], x0: [0], P0: [[1]], B: [[1]] }
+    // The state is pushed by 10 at the second step and is seen to have moved by 10: nothing is left to revise.
+    const f = kalmanFilter(walk, [[0], [10]], { inputs: [[0], [10]] })
+    expect(toFlat(f.means)).toEqual([0, 10])
+    expect(toFlat(rtsSmoother(walk, f).means)).toEqual([0, 10])
+  })
+
+  it('the smoother of one observation is that filtered estimate', () => {
+    const f = kalmanFilter(model, [[1, 0.5]])
+    const s = rtsSmoother(model, f)
+    expect([toFlat(s.means), s.gains]).toEqual([toFlat(f.means), undefined])
   })
 })

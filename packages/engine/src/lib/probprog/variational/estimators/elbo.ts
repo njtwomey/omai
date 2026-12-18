@@ -23,7 +23,7 @@ import {
   tensor,
   type Value,
 } from '../../../tensor/index.ts'
-import { hasEnumerated, maskedLogProb, maxPlateNesting } from '../../_contract.ts'
+import { dependsOnEnumeration, hasEnumerated, maskedLogProb, maxPlateNesting } from '../../_contract.ts'
 import { logJoint, traceLogJoint } from '../../density.ts'
 import { enumerate, type ProgramTrace, replay, type SampleSite, seed, substitute, traceOf } from '../../handlers.ts'
 import type { Model } from '../../primitives.ts'
@@ -219,12 +219,6 @@ function closedFormKl(q: SampleSite, site: SampleSite): Value | undefined {
   } catch {
     return undefined
   }
-}
-
-/** Whether a model site's log density varies over an enumerated site (a batch axis to the left of the plates). */
-function dependsOnEnumeration(site: SampleSite, plateDepth: number): boolean {
-  const shape = maskedLogProb(site).shape
-  return shape.some((size, a) => size > 1 && a - shape.length < -plateDepth)
 }
 
 /** The mean-field term of a particle of a model with no enumerated site: each shared latent contributes its KL in closed form. */

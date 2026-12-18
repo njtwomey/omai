@@ -64,6 +64,7 @@ export interface CfrChannels {
   readonly averageRegret: RealSteps
   readonly regrets: TensorSteps<'float64'>
   readonly average: TensorSteps<'float64'>
+  readonly current: TensorSteps<'float64'>
 }
 
 /**
@@ -72,7 +73,7 @@ export interface CfrChannels {
  * @example
  * ```ts
  * import { cfrChannels } from 'omai-engine/games/extensive-form'
- * Object.keys(cfrChannels) // => ['exploitability', 'averageRegret', 'regrets', 'average']
+ * Object.keys(cfrChannels) // => ['exploitability', 'averageRegret', 'regrets', 'average', 'current']
  * ```
  */
 export const cfrChannels: ChannelTable<CfrChannels> = {
@@ -83,6 +84,7 @@ export const cfrChannels: ChannelTable<CfrChannels> = {
   ),
   regrets: stepChannels.float64('cumulative regrets, information sets in tree order', 'actions'),
   average: stepChannels.float64('the average policy, information sets in tree order', 'actions'),
+  current: stepChannels.float64('the current policy, information sets in tree order', 'actions'),
 }
 
 /**
@@ -216,7 +218,7 @@ export function cfrAlgorithm<S>(
     },
     done: (s) => verdict(s.regrets),
     reason: (_s, _t, status) => (status === 'diverged' ? 'a payoff or a regret is not a finite number' : undefined),
-    observe: (s) => cfrObservation<CfrChannels>(tree, s.t, s.regrets, s.policySums),
+    observe: (s) => cfrObservation<CfrChannels>(tree, s.t, s.regrets, s.policySums, s.current),
   }
 }
 

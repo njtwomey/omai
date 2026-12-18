@@ -39,6 +39,7 @@ describe('every registered environment', () => {
       const pic = env.render(s.state)
       expect(pic.kind, def.id).toBe('scene')
       expect(pic.width, def.id).toBeGreaterThan(0)
+      expect(pic.children.length, def.id).toBeGreaterThan(0)
       if (env.model !== undefined) checkModel(env as Env<number, number, number>)
     }
   })

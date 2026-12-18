@@ -963,7 +963,7 @@ lambdify values)
   gcds with modular coprimality checks and primitive remainder sequences), `_zpoly.ts` (dense polynomials over Z and
   Z/p), `_factor.ts` (with an irreducibility test by evaluation before Kronecker's substitution), `_series.ts`
   (truncated Laurent series engine), `_integrals.ts` (tables, rational and trigonometric rules), `_latex-parse.ts`,
-  `_budget.ts` (work budgets: frames, charges and fallbacks).
+  `_budget.ts` (work budgets: frames, charges and fallbacks; a derivation is marked `cut` when work ran out).
 
 ### 4.6 `autodiff/`: differentiation transforms (jax, torch.func)
 
@@ -2722,21 +2722,26 @@ frontiers reuse `graph`'s `BinaryHeap`.
     crossover and mutation for bit strings, permutations (order, PMX, cycle; swap, inversion, scramble) and real
     vectors (blend, SBX, arithmetic; Gaussian, polynomial).
   - `genetic.ts`: genetic algorithms over representations (`bitStrings`, `permutations`, `realVectors`),
-    self-adaptive evolution strategies ((mu, lambda) and (mu + lambda); CMA-ES is `optim`'s).
+    self-adaptive evolution strategies ((mu, lambda) and (mu + lambda); CMA-ES is `optim`'s). Each generation writes the
+    fitness of every member and, for genomes that are vectors of numbers, the genomes (`Representation.opaque` marks
+    those that are not).
   - `programming.ts`: genetic programming over expression trees (primitive sets, grow, full and ramped half-and-half,
     subtree crossover and mutation, point mutation, symbolic-regression fitness). `methods/evolutionary` maps trees to
     `symbolic` expressions.
-  - `quality-diversity.ts`: MAP-Elites, novelty search (`numerics`' `kNearest`).
+  - `quality-diversity.ts`: MAP-Elites (the tape holds the filled cells of the archive and their elites), novelty
+    search (`numerics`' `kNearest`).
 - `swarm.ts`: ant colony optimisation for the travelling salesman (Ant System, elitist, MAX-MIN), discrete (binary)
   particle swarm (continuous swarms are `optim`'s).
 - `adversarial.ts`: minimax, alpha-beta with move ordering, negamax (with or without pruning), expectimax, Monte Carlo
-  tree search (UCT and PUCT with priors and value estimates), traced node by node with visit, value and prune events.
+  tree search (UCT and PUCT with priors and value estimates), traced node by node with visit, value and prune events;
+  tree search also writes the visits and mean return of each root move.
 - `aec-game.ts`: `aecGame`, the adapter from a turn-based `AecEnv` (tic-tac-toe, connect four, nim, any environment with
   `currentAgent` and legal actions) to the `Game` contract of minimax, alpha-beta and MCTS; the utilities are the
   cumulative rewards of the player to move.
 - `csp.ts`: constraint satisfaction problems with constraints of any arity: backtracking with MRV, degree and LCV
   heuristics, forward checking, AC-3 (generalised to n-ary constraints), maintaining arc consistency, min-conflicts;
-  all-solution enumeration and the incremental search formulation (`cspProblem`).
+  all-solution enumeration and the incremental search formulation (`cspProblem`). AC-3 and backtracking write the
+  values still alive in each domain at every step.
 - `planning/` (inlined into `search`):
   - `strips.ts`: STRIPS actions and problems, progression and regression, plan validation, forward and regression
     planning (A*, greedy, weighted A*, breadth-first) with h-add, h-max, FF and goal-count heuristics; regression
@@ -2896,7 +2901,8 @@ gradients, infinite step sizes) end in rejections or divergences, never hangs.
   velocity Verlet, McLachlan, Yoshida and Omelyan, `leapfrog`, `integratorState`, `hamiltonian`,
   `hamiltonianTrajectory`); `hmc.ts` (`hmcKernel`, with `recordTrajectory` an `HMCTrajectory` of positions, momenta and energies in each
   transition's info, `hmcAdaptation`, `hmc`); `nuts.ts` (multinomial NUTS with biased
-  progressive sampling, the U-turn checks across subtrees, divergences, `nutsKernel`, `nutsAdaptation`, `nuts`);
+  progressive sampling, the U-turn checks across subtrees, divergences, why a tree stopped and where it diverged,
+  `nutsKernel`, `nutsAdaptation`, `nuts`);
   `adaptation.ts` (dual averaging, `findReasonableStepSize`, Welford mass-matrix adaptation, diagonal or dense,
   `windowSchedule`, `windowAdaptation`, and as Algorithms `findReasonableStepSizeAlgorithm` and
   `windowAdaptationAlgorithm`, one try or one warm-up transition per step, read with `windowAdaptationResult`; its
@@ -3015,7 +3021,8 @@ size budgets and a clear status on unsatisfiable or infinite inputs.
 - `propositional.ts`: `quineMcCluskeyAlgorithm` (a merging round per step, then a cover: exact or greedy; `qm/` paths; the prime
   implicants and `minimalDnf` run it), formulas, evaluation, truth tables, models, entailment, CNF (Tseitin) and DNF, simplification,
   prime implicants and exact minimal DNF and CNF.
-- `sat.ts`: DPLL, CDCL (clause learning, watched literals, traced decisions and conflicts), WalkSAT, DIMACS.
+- `sat.ts`: DPLL, CDCL (clause learning, watched literals, traced decisions and conflicts, the clause that forced
+  each implied literal, and, for a run that ends unsatisfiable, the clauses at fault as `core`), WalkSAT, DIMACS.
 - `maxsat.ts`: weighted partial MaxSAT (branch and bound, traced), model counting and enumeration, minimal
   unsatisfiable cores (selector assumptions with deletion-based minimisation).
 - `first-order.ts`: clausal form (Skolemisation), given-clause resolution proving, subsumption, proof checking.
@@ -3101,7 +3108,7 @@ size budgets and a clear status on unsatisfiable or infinite inputs.
   Learns the predecessor, graph reachability (recursive) and, with restarts, the even numbers with an invented auxiliary.
 - Internal: `_errors.ts` (ISO error terms), `_arith.ts` (arithmetic with SWI-Prolog's defaults), `_builtins.ts` (the
   built-in predicates), `_library.ts` (the standard library in Prolog), `_cdcl.ts` (the CDCL core shared by `sat` and
-  `maxsat`), `_relations.ts` (fact stores and joins shared by Datalog and answer-set grounding), `_schema.ts` (the
+  `maxsat`, with the deletion method of minimal unsatisfiable sets), `_relations.ts` (fact stores and joins shared by Datalog and answer-set grounding), `_schema.ts` (the
   declared channels of the weight learners over the solver slot). Test generators of
   terms, formulas and CNF are in `packages/engine/src/testing/logic.ts`.
 
@@ -3246,7 +3253,8 @@ by the adjoint method in `ode/adjoint.ts`. Neural ODEs and PINNs in `methods/sci
   disturbance as functions of time (`setpoints`: step, square, ramp, sine; `disturbances`: none, step, pulse, sine).
 - `control/trajectory.ts`: trajectory optimisation: single and multiple shooting, direct collocation, iLQR and DDP.
 - `filtering/kalman.ts`: Kalman filter (Joseph form, missing data), RTS smoother, steady-state filter, log-likelihood,
-  consistency checks.
+  consistency checks. The filter and the smoother are algorithms (`kalmanFilterAlgorithm`, `rtsSmootherAlgorithm`) with
+  channel tables: covariances, prediction, innovation and its covariance and gain; the smoothed moments and gain.
 - `filtering/nonlinear.ts`: extended, unscented and ensemble Kalman filters as steppable algorithms
   (`extendedKalmanAlgorithm`, `unscentedKalmanAlgorithm`, `ensembleKalmanAlgorithm`: tensor states that serialise and
   resume, one observation per step, logging `filter/mean`, `cov`, `predicted-mean`, `innovation`, `log-likelihood` and
@@ -3502,7 +3510,8 @@ inlined into `omai-engine/pgm`; `learning` and `causal` are namespaces.
 - `inference/chain.ts`: forward-backward (scaled and log space, pairwise posteriors unless `pairwise: false`), Viterbi,
   posterior decoding, forward filtering (scaled by default, or in log space) and backward sampling (on the log filter); `viterbiKBest` (exact list Viterbi), `ChainConstraints` (allowed moves, starts,
   ends and states per position), `constrainChain`, `constrainedViterbi` and `constrainedPosteriorDecode` (maximum expected
-  accuracy among feasible paths).
+  accuracy among feasible paths). `forwardBackwardAlgorithm` and `chainViterbiAlgorithm` do one position per step (forward,
+  then backward or the trace back), with their messages on the tape and the one-call numbers at the end.
 - `inference/sampling.ts`: forward (`forwardSample`, `ancestralSample` in models/bayes-net.ts), rejection and
   likelihood-weighted sampling with effective sample sizes (`rejectionSampleAlgorithm`, `likelihoodWeightingAlgorithm`,
   one sample per step, `importanceContract`, the slot `importanceSamplers`), Gibbs sampling on factor graphs, weighted marginals, approximate queries.
@@ -3525,7 +3534,8 @@ inlined into `omai-engine/pgm`; `learning` and `causal` are namespaces.
   (AD3, alternating-directions dual decomposition with exact per-factor QPs; bound, integrality gap and residuals on the tape).
   The variational `treeReweighted` also returns the edge pseudo-marginals `edgeBeliefs`.
 - `learning/baum-welch.ts`: Baum-Welch for hidden Markov models (`baumWelchAlgorithm` as a traced algorithm with no past,
-  `baumWelch` to fit, `initialHmmParameters`, `hmmDecode`, `hmmFromParameters`): categorical or Gaussian emissions
+  `baumWelch` to fit, `initialHmmParameters`, `hmmDecode`, `hmmFromParameters`; each step also writes the state
+  posteriors of its E-step): categorical or Gaussian emissions
   (diagonal or full covariances with hmmlearn's prior) over `inference/chain.ts`; parameters are plain JSON
   (`HmmParameters`). The golden against hmmlearn keeps its fixture under `methods/models/hmm`. `methods/sequence/hmm.ts`
   is its particular on the iterative base.
@@ -3810,7 +3820,7 @@ oracle: gymnasium step-for-step dynamics, stable-baselines3 for returns and adva
 - `pomdp.ts`: tabular POMDPs (`pomdp`, `tigerPomdp`): the belief update (`beliefUpdate`), alpha vectors and belief
   values, exact value iteration with incremental pruning (`pomdpValueIteration`, the traced
   `pomdpValueIterationAlgorithm`), point-based value iteration, belief-space rollouts (`simulatePomdp`) and the
-  regions of beliefs where each action is best (`beliefRegions`).
+  regions of beliefs where each action is best (`beliefRegions`). Both solvers write their alpha vectors and actions.
 - `observation-wrappers.ts`: observation normalisation, frame stacking, flattening, one-hot observations, time-aware
   observations, pixel observations rendered from scenes (`scene/raster.ts`).
 - `vector.ts`: vectorised environments with independent keys and auto-reset (same-step and next-step), `GymVectorEnv`.
@@ -3846,7 +3856,7 @@ oracle: gymnasium step-for-step dynamics, stable-baselines3 for returns and adva
   bootstrap intervals, learning-curve aggregation, `episodeCurve` (the mean return per bin of environment steps on a grid
   shared by runs; an empty bin repeats the one before it or is `NaN`).
 - `training.ts`: `trainAgent` (episodes or steps as a traced algorithm, checkpoints with doubling spacing, greedy
-  evaluation; `observed` for an observable agent), `replayEpisode` (rebuild any episode, including its rendered frames, from the nearest checkpoint),
+  evaluation; `observed` for an observable agent, and with `observables` the observation and action of every step), `replayEpisode` (rebuild any episode, including its rendered frames, from the nearest checkpoint),
   `recentEpisodes` (the last few returns and lengths of a state at a cost independent of the run length).
 - `constrained.ts`: constrained MDPs with expected-cost budgets: `solveConstrainedMdp` (the exact optimum by linear programming over discounted state-action
   occupancy measures, with the optimal multiplier of every cost limit), `lagrangeStep` (a multiplier update with proportional, integral and derivative
@@ -3911,8 +3921,8 @@ Learning in normal-form games (every routine is a traced algorithm with an itera
 - `sequence-form.ts`: sequences, realisation-plan constraints and payoff matrices; the two-player zero-sum solution
   by one LP (Koller, Megiddo and von Stengel), realisation plans back to behaviour policies.
 - `cfr.ts`: counterfactual regret minimisation as a traced algorithm: vanilla CFR, CFR+, linear and discounted CFR
-  (alternating or simultaneous updates, OpenSpiel's conventions); exploitability, average regret, regrets and the
-  average policy per iteration.
+  (alternating or simultaneous updates, OpenSpiel's conventions); exploitability, average regret, regrets, the
+  average policy and the current policy per iteration.
 - `mccfr.ts`: Monte Carlo CFR with external and outcome sampling, keys per iteration.
 - `poker.ts`: Kuhn poker and Leduc poker (OpenSpiel's rules and information states), `kuhnEquilibrium` (the
   one-parameter family of equilibria).
@@ -4146,12 +4156,14 @@ the model layer, the inference methods, validation and the benchmark models.
     guide as well as the automatic ones.
   - `diagnostics/`: checks of a fitted guide against the model, for any guide of `guides`. `guide-ratios.ts`: `guideRatios`
     (S draws of the guide with log p and log q at each; q is the marginal over an enumerated guide site, the mixture's
-    component). `psis.ts`: `psisKhat` (the Pareto k-hat of the importance ratios, Yao et al. 2018, with the ESS and the
+    component; asked `bySite`, also the ELBO of the draws site by site, `ElboSiteTerm`: each likelihood and each latent's cost, with what
+    enumeration sums out kept together). `psis.ts`: `psisKhat` (the Pareto k-hat of the importance ratios, Yao et al. 2018, with the ESS and the
     importance-corrected means and sds), `psisOfRatios`, `khatLevel`, `khatThresholds`. `importance-bound.ts`:
     `importanceBound` (the importance-weighted log evidence, the ELBO and the gap between them), `boundOfRatios`.
     `chi-bound.ts`: `chiUpperBound` (the CUBO of a fitted guide from its draws, the upper end of the sandwich of the log evidence).
     `fit-diagnostics.ts`: `diagnoseGuide` (all of it from one set of draws, with a verdict in plain language and a `flagged`
-    flag) and `diagnosticsJson`. `vsbc.ts`: `variationalSbc` (variational SBC after Yao et al.: the ranks of the truth among
+    flag; asked `bySite`, the site terms too) and `diagnosticsJson`; a method with its `diagnose` knob on offers the record of any state as the path
+    `svi/fit`. `vsbc.ts`: `variationalSbc` (variational SBC after Yao et al.: the ranks of the truth among
     draws of the guide fitted to simulated data sets, tested for uniformity by `probprog/validation`'s `sbc` and for
     symmetry by a randomisation test, with a verdict per marginal). The ELBO-trace diagnostics (`gradientMoments`) stay in
     `estimators/`.
@@ -4346,7 +4358,8 @@ every slice. The library reads no clock: a time budget needs a `clock` injected 
 end, never what a run computes.
 `model-input.ts` takes a bound spec or a program closed over its data (`programOf`, `analysisOf`).
 - One method per engine, each made from a spec or a program: `nutsMethod` (one iteration of every chain per step, warm-up
-  by `windowAdaptationAlgorithm`, enumerated discrete sites recovered), `sviMethod`, `gibbsMethod`, `laplaceMethod` (the
+  by `windowAdaptationAlgorithm`, enumerated discrete sites recovered; on request, why each chain's tree stopped
+  (`mcmc/treeStop`) and where a trajectory diverged (`mcmc/divergence`)), `sviMethod`, `gibbsMethod`, `laplaceMethod` (the
   optimiser's iterations, then one step for the Hessian), `emMethod`, `importanceMethod` (batches), `temperedSmcMethod`,
   `particleFilterMethod`, `abcSmcMethod` (`smc-methods.ts`, `abc-methods.ts`), and the one-step exact ones in
   `exact-methods.ts` and `abc-methods.ts` (`conjugateMethod`, `gaussianMethod`, `enumerationMethod`, `chainMethod`,
@@ -4357,7 +4370,8 @@ end, never what a run computes.
 - The kernels of `sampling` as methods on programs and bound specs, one each with its own knobs and tape, on a shared driver
   (`_mcmc-driver.ts`: a family says how to build its kernel from tuned parameters and which warm-up tunes them; the driver runs
   the chains one transition per step on the unconstrained scale of `potentialEnergy`, with enumerated discrete sites recovered
-  as for NUTS, keeps the draws in a state that serialises and publishes them as a `Posterior`; `_mcmc-families.ts`: the
+  as for NUTS, keeps the draws in a state that serialises and publishes them as a `Posterior`; `mcmc-channels.ts` types what
+  every kernel method can report, the chain and site of each column of the position among it; `_mcmc-families.ts`: the
   window-adapted plan of the Hamiltonian, Langevin and Barker kernels, with the `lowRank` knob of the dense mass matrix, and
   the plan of a kernel with parameters fixed by its knobs). `mcmc-methods.ts`: `rwmMethod`, `malaMethod`, `barkerMethod`,
   `hmcMethod`, `sliceMethod`, `ellipticalSliceMethod` (Gaussian-prior latents), `sgldMethod` and `sghmcMethod` (a program with
@@ -4546,7 +4560,9 @@ variable is its name, a factor its `id` (`factor:<site>` from the spec compiler)
   and `numeric-rules.ts` (the `TiltedRule`s of the engine's `numeric` slot). `engine/`: `state.ts` (settings and
   state types), `cavity.ts` (beliefs, marginals, snapshot), `dispatch.ts` (`operatorMessage`, `ruleMessage`), `evidence.ts`, `verdict.ts`,
   `run.ts` (`messagePassingAlgorithm`), the slots `projections.ts` and `schedules.ts`, and the internal `_cavities.ts`,
-  `_arguments.ts`, `_update.ts` (the proposal, damping and `repairImproper`), `_restart.ts`, `_advance.ts` and `_sums.ts` (the belief of a variable with 64 edges or more kept as a running sum, `MpState.sums`). `algorithms/`: `named.ts`, `power.ts`, `alpha.ts`, `numerical.ts`, `stochastic.ts`, `regions.ts`,
+  `_arguments.ts`, `_update.ts` (the proposal, damping and `repairImproper`; the advancer counts each repair against its message,
+  `MpState.repairs`, which `repairsByFactor` in `verdict.ts` names by factor and variable, and `evidence.ts` also gives the part of
+  the evidence each factor has, `evidenceByFactor`), `_restart.ts`, `_advance.ts` and `_sums.ts` (the belief of a variable with 64 edges or more kept as a running sum, `MpState.sums`). `algorithms/`: `named.ts`, `power.ts`, `alpha.ts`, `numerical.ts`, `stochastic.ts`, `regions.ts`,
   `consistent.ts`, `amp.ts`, `anytime.ts`, `clutter.ts`, `skills.ts` (TrueSkill through time: `trueskillThroughTimeGraph`, the
   history of matches as one graph of drifting skills, performances, team sums, differences and comparisons with the draw margin;
   `trueskillThroughTimeAlgorithm`, expectation propagation one match or drift per step over forward and backward passes;
@@ -4606,11 +4622,11 @@ variable is its name, a factor its `id` (`factor:<site>` from the spec compiler)
   for EP, `klqpProjection` for VMP, `sumProductProjection` for BP; `projections`, `projectionOf`), the schedule
   (`flooding`, `serial`, `tree`, `residual`, `custom`) and its granularity (`sweep`, `factor`, `message`, which is what
   makes a run steppable and cancellable), damping, the improper policy (`skip`, `damp`, `reset`, `error`, counted on the
-  tape) and the start messages; `compileGraph` validates a `FactorGraphSpec` against an operator registry; `graphStructure`
+  tape, with the factors it acted on in the `repairs` message, written once it has acted and with every verdict) and the start messages; `compileGraph` validates a `FactorGraphSpec` against an operator registry; `graphStructure`
   draws the graph in the form `pgm` draws factor graphs, so a diagram can be coloured by a run.
 - `named.ts`: `epAlgorithm`, `vmpAlgorithm`, `bpAlgorithm` with their own defaults (`epDefaults`, `vmpDefaults`,
   `bpDefaults`), tape contracts (`epContract`, `vmpContract`: `mp/change`, `mp/sweeps`, `mp/updates`, `mp/improper`,
-  `mp/skipped`, `mp/damped`, `mp/reset`, `mp/message`, `mp/marginals`, `mp/frame`, `mp/snapshot`, with `mp/evidence` for EP
+  `mp/skipped`, `mp/damped`, `mp/reset`, `mp/repairs`, `mp/message`, `mp/marginals`, `mp/frame`, `mp/snapshot`, with `mp/evidence` for EP
   and BP and `mp/elbo` for VMP) and the `Method`s `epMethod`, `vmpMethod`, `bpMethod` a session or worker drives by name.
   Nothing picks among the three.
 - Variations, each its own algorithm with its own knobs and a method (`...Method`): `power.ts` (power and fractional EP,
@@ -4673,13 +4689,15 @@ variable is its name, a factor its `id` (`factor:<site>` from the spec compiler)
   activations when its output can be read, and they are computed on probe rows only when due), the events `train/step/end` and `train/epoch/end`, `model/params` and the kind's probes; the state serialises
   with the optimiser's moments, so `session.fittedAt(t)`, `probe` and `fork` work at any reached step, and `fit`
   returns the verbs of the kind over the trained network, the training `curves` record and the tape); `agent.ts`: the
-  agent base (`defineAgentMethod(particular)`: an environment from the registry or a definition, an `Agent` from
+  agent base (`defineAgentMethod(particular)`: an environment from the registry, a definition or already made, an `Agent` from
   `agents`, an `AgentSchedule` of episodes or steps, steps per episode and evaluation, run by `trainingAlgorithm`, a
   session step being an environment step or an episode; it logs `episode/return`, `episode/length`, `eval/return`,
   `train/loss` where the agent reports one, `agent/<statistic>`, `env/frame` and the event `rl/episode/end`, and probes
   `eval/episode` (a greedy episode as an `episodes` record, with the tables of a tabular agent as snapshots) and, for
   tabular agents, `agent/value-map` and `agent/action-map` as `valueGrids`; `session(...)` adds `agentAt(t)` and
-  `policyAt(t)`, `train()` runs it to completion). Private: `_session.ts` (`extendSession`, a session with extra verbs
+  `policyAt(t)`, `train()` runs it to completion; `logs` may name `rl/observation` and `rl/action`, what each step's
+  transition held. `agentSession(env, agent, options)` is that session for any agent and environment already made, with
+  nothing to declare, running as `trainAgent` does under the same key). Private: `_session.ts` (`extendSession`, a session with extra verbs
   that its forks keep, behind `fittedSession` and the agent session), `_trainer.ts` (plan arithmetic, the rows of a
   classifier with its labels as indices into the sorted training labels, layer records, evaluation, curves and the verbs
   of a network) and `_agent.ts` (the value and action maps on a grid, an episode as a
@@ -5557,7 +5575,7 @@ resumed at trial t draws exactly what an uninterrupted run would.
   `tpeProposal`, the sampler's proposal opened up (the split, each group's densities, candidates and scores).
 - `tpe-loop.ts`: `tpeAlgorithm`, TPE minimisation as an `Algorithm` with Optuna's defaults whose states hold the
   observations, the good group and its threshold, the good and bad densities and their ratio along each parameter, the
-  candidates with their scores and the next configuration.
+  candidates with their scores and the next configuration; the configuration tried at each step goes on the tape.
 - `simulation.ts`: `simulateSchedule`, successive halving, Hyperband and ASHA run over learning curves (a table or a
   function) by one or several workers in simulated time, one finished evaluation per step, recording every evaluation
   (configuration, bracket, rung, budget, loss, worker, start, end), the promotions and the incumbent. BOHB and
@@ -5578,7 +5596,8 @@ resumed at trial t draws exactly what an uninterrupted run would.
   refined by L-BFGS-B; batches filled by the kriging believer, constant liars or independent Thompson draws, with the
   fantasies and the acquisition before each pick in the state; Thompson draws of one surrogate share one factor of its
   covariance. The default grid fits the acquisition's limit (the largest side within it, scrambled Sobol' points where
-  not even 3 a side fit). Constraints and forest surrogates are not there yet.
+  not even 3 a side fit). The points tried at each step go on the tape. Constraints and forest surrogates are not there
+  yet.
 - `pruners.ts`: median, percentile, threshold, patient, successive-halving (ASHA) and Hyperband pruners, and the no-op
   pruner, decision for decision as Optuna's.
 - `schedules.ts`: multi-fidelity schedules as data (successive halving, Hyperband brackets, ASHA rungs),
@@ -8614,7 +8633,11 @@ oracle: gymnasium and MinAtar (step-for-step dynamics), PettingZoo, OpenSpiel; s
 curves as loose references
 built from: `lib/rl`, `nn`, `optim`, `losses`, `search`, `games`, `dynamics`, `scene`
 
-`rl/environments/` (each file exports `EnvDefinition`s; every environment has `render`)
+`rl/environments/` (each file exports `EnvDefinition`s; every environment has `render`; an episode as a list of
+scenes is `runEpisode(env, policy, key, { frames: true }).frames`)
+- `grid-env.ts`: `GridEnv`, what the grid environments add to the contract (`worldOf` and `cellOf`, so values, a
+  path or a policy can be laid over the picture), and `isGridEnv`: the grid worlds, the changing mazes, the procedural
+  mazes and Taxi.
 - `bandits.ts`: Bernoulli, Gaussian (the 10-armed testbed), contextual linear, adversarial and non-stationary bandits,
   with oracles for regret.
 - `gridworlds.ts`: grid world (AIMA 4 x 3 by default), cliff walking (and slippery), frozen lake (4 x 4, 8 x 8, random
@@ -8653,7 +8676,7 @@ built from: `lib/rl`, `nn`, `optim`, `losses`, `search`, `games`, `dynamics`, `s
   worlds' `generateMaze` draws other random streams (every level would change) and thin-walled worlds, where these
   levels place keys and doors in the passages of a character grid.
 - `models.ts`: differentiable dynamics models of the control environments (`ControlModel`, matching each environment's
-  step), `linearize`, trajectory derivatives and rollouts, for LQR, MPC and model-based agents.
+  step and drawn as it draws), `linearize`, trajectory derivatives and rollouts, for LQR, MPC and model-based agents.
 
 `rl/agents/` (each file exports agents implementing the `Agent` contract)
 - `random.ts`: random and constant agents.

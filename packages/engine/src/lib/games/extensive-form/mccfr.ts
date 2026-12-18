@@ -69,6 +69,7 @@ export interface MccfrChannels {
   readonly averageRegret: RealSteps
   readonly regrets: TensorSteps<'float64'>
   readonly average: TensorSteps<'float64'>
+  readonly current: TensorSteps<'float64'>
 }
 
 /**
@@ -77,7 +78,7 @@ export interface MccfrChannels {
  * @example
  * ```ts
  * import { mccfrChannels } from 'omai-engine/games/extensive-form'
- * Object.keys(mccfrChannels) // => ['exploitability', 'averageRegret', 'regrets', 'average']
+ * Object.keys(mccfrChannels) // => ['exploitability', 'averageRegret', 'regrets', 'average', 'current']
  * ```
  */
 export const mccfrChannels: ChannelTable<MccfrChannels> = {
@@ -88,6 +89,7 @@ export const mccfrChannels: ChannelTable<MccfrChannels> = {
   ),
   regrets: stepChannels.float64('cumulative regrets, information sets in tree order', 'actions'),
   average: stepChannels.float64('the average policy, information sets in tree order', 'actions'),
+  current: stepChannels.float64('the current (regret-matching) policy, information sets in tree order', 'actions'),
 }
 
 /**

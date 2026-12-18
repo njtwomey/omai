@@ -278,6 +278,46 @@ export class CdclCore {
   }
 }
 
+/**
+ * A minimal unsatisfiable subset of a formula's clauses, as their indices in ascending order, or null when the formula
+ * is satisfiable. Each clause gets a selector variable; solving under all the selectors gives a core, which deletion
+ * then shrinks until every clause of it is needed. `failedUnder` solves a formula under assumed literals and gives the
+ * assumptions that failed, or null when it is satisfiable.
+ */
+export function minimalUnsatisfiable(
+  numVars: number,
+  clauses: readonly (readonly number[])[],
+  failedUnder: (
+    formula: { readonly numVars: number; readonly clauses: readonly (readonly number[])[] },
+    assumptions: readonly number[],
+  ) => readonly number[] | null,
+): number[] | null {
+  const empty = clauses.findIndex((c) => c.length === 0)
+  if (empty >= 0) return [empty]
+  const selector = (i: number): number => numVars + 1 + i
+  const relaxed = { numVars: numVars + clauses.length, clauses: clauses.map((c, i) => [...c, -selector(i)]) }
+  // The clauses (a subset of `set`) whose selectors fail together, or null when `set` is satisfiable.
+  const failed = (set: readonly number[]): number[] | null => {
+    const found = failedUnder(relaxed, set.map(selector))
+    if (found === null) return null
+    const inSet = new Set(set)
+    return found
+      .map((s) => s - numVars - 1)
+      .filter((i) => inSet.has(i))
+      .sort((a, b) => a - b)
+  }
+  let current = failed(clauses.map((_, i) => i))
+  if (current === null) return null
+  // Deletion-based minimisation: a clause stays only if removing it makes the rest satisfiable.
+  for (let k = 0; k < current.length; ) {
+    const without = current.filter((_, j) => j !== k)
+    const smaller = failed(without)
+    if (smaller === null) k++
+    else current = smaller
+  }
+  return current
+}
+
 /** The Luby restart sequence 1, 1, 2, 1, 1, 2, 4, ... (`i` from 0). */
 export function luby(i: number): number {
   let size = 1

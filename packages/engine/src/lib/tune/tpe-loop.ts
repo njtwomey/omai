@@ -6,7 +6,7 @@
  * compute at each trial.
  */
 
-import { nanArgmaxOf } from '../base/index.ts'
+import { type Json, nanArgmaxOf } from '../base/index.ts'
 import { foldIn, type Key } from '../random/index.ts'
 import { type Space, type SpaceValue, sample } from '../space/index.ts'
 import { exp, linspace, toFlat } from '../tensor/index.ts'
@@ -17,10 +17,13 @@ import {
   channels,
   type ObservationOf,
   type RealSteps,
+  type Stepped,
   stateFromJson,
   stateToJson,
+  stepChannel,
   stepChannels,
   tallyOf,
+  valueTypes,
 } from '../trace/index.ts'
 import { assemble, type Leaf, leavesOf } from './_leaves.ts'
 import { type ParzenEstimator, parzenLogPdf } from './parzen.ts'
@@ -102,6 +105,8 @@ export interface TpeChannels {
   readonly best: RealSteps
   readonly loss: RealSteps
   readonly threshold: RealSteps
+  /** The configurations, as JSON (they are {@link SpaceValue}s). */
+  readonly params: Stepped<readonly Json[]>
 }
 
 /**
@@ -110,13 +115,14 @@ export interface TpeChannels {
  * @example
  * ```ts
  * import { tpeChannels } from 'omai-engine/tune'
- * Object.keys(tpeChannels) // => ['best', 'loss', 'threshold']
+ * Object.keys(tpeChannels) // => ['best', 'loss', 'threshold', 'params']
  * ```
  */
 export const tpeChannels: ChannelTable<TpeChannels> = {
   best: stepChannels.real('the smallest loss so far', 'lower'),
   loss: stepChannels.real('the loss of the last evaluation', 'lower'),
   threshold: stepChannels.real('the largest loss in the good group'),
+  params: stepChannel('the configuration tried at this step', valueTypes.json()),
 }
 
 /**
@@ -255,6 +261,7 @@ export function tpeAlgorithm(
         loss: { description: tpeChannels.loss.description, direction: 'lower', quantity: 'objective' },
         threshold: { description: tpeChannels.threshold.description },
       },
+      messages: { params: { description: tpeChannels.params.description } },
     }),
     init: (key) => propose(0, [], [], foldIn(key, 1)),
     step: (s, ctx) => {
@@ -268,6 +275,8 @@ export function tpeAlgorithm(
         loss: s.losses.at(-1) ?? Number.NaN,
         ...(Number.isFinite(s.threshold) ? { threshold: s.threshold } : {}),
       },
+      // Nothing has been tried at step 0.
+      ...(s.t === 0 ? {} : { messages: [{ kind: 'params', payload: s.observations.at(-1) as Json }] }),
     }),
     serialise: (s) => stateToJson(s),
     deserialise: (json) => stateFromJson(json) as TpeState,

@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { policies, recorder, runAlgorithm, runFor, session, startRun } from '../../trace/index.ts'
+import { dict } from '../../space/index.ts'
+import {
+  defineMethod,
+  observedRun,
+  policies,
+  recorder,
+  runAlgorithm,
+  runFor,
+  session,
+  startRun,
+} from '../../trace/index.ts'
 import * as M from '../index.ts'
 
 const operators = M.defaultOperators()
@@ -225,6 +235,97 @@ describe('improper messages are repaired by policy, with counts', () => {
     )
     const r = runAlgorithm(M.messagePassingAlgorithm(gf, settings({ maxSweeps: 3, tol: 0 })), { maxSteps: 10 })
     expect(r.state.improper.events).toBe(3)
+  })
+})
+
+describe('the factor behind a repair, and the evidence factor by factor', () => {
+  const sharp: M.FactorOperator = {
+    name: 'sharp',
+    description: 'sends a negative precision',
+    ports: [{ name: 'x', accepts: ['gaussian'] }],
+    support: { ep: 'exact' },
+    ep: () => ({ message: [0, -5] }),
+  }
+  /** Three honest factors on two variables, and one bad one planted on `b`. */
+  const planted = M.compileGraph(
+    {
+      variables: [
+        { name: 'a', family: { kind: 'gaussian' } },
+        { name: 'b', family: { kind: 'gaussian' } },
+      ],
+      factors: [
+        M.gaussianPrior('a', 0, 1),
+        M.gaussianPrior('b', 1, 2),
+        { operator: 'gaussian', args: ['b', 'a'], params: { precision: 1 } },
+        { operator: 'sharp', args: ['b'] },
+      ],
+    },
+    { ...operators, sharp },
+  )
+  const bad = planted.factors[3]?.id as string
+  const run = (o: Partial<M.EngineSettings>) =>
+    runAlgorithm(M.messagePassingAlgorithm(planted, settings({ maxSweeps: 4, tol: 0, ...o })), { maxSteps: 50 }).state
+
+  // The residual schedule sends the sharp message first, before `b` has a density to lose: nothing is repaired there.
+  for (const schedule of ['serial', 'flooding'] as const) {
+    for (const improper of ['skip', 'damp', 'reset'] as const) {
+      it(`names the planted factor, under ${schedule} and ${improper}`, () => {
+        const state = run({ schedule, improper })
+        const repairs = M.repairsByFactor(planted, state)
+        expect(repairs.map((r) => [r.factor, r.variable, r.operator])).toContainEqual([bad, 'b', 'sharp'])
+        // Damping the bad message leaves `b` sharp enough to get an honest factor repaired after it: every repair is
+        // put down to one message, so the parts add up to the run's counts.
+        if (improper !== 'damp') expect(repairs).toHaveLength(1)
+        for (const k of ['events', 'skipped', 'damped', 'reset'] as const)
+          expect(repairs.reduce((total, r) => total + r[k], 0)).toBe(state.improper[k])
+        expect(state.improper.events).toBeGreaterThan(0)
+      })
+    }
+  }
+
+  it('records the names on the tape, and nothing while there is nothing to name', () => {
+    const options = { improper: 'skip', maxSweeps: 3, tol: 0 } as const
+    const algorithm = M.epAlgorithm(planted, options)
+    const { observed, state } = observedRun(algorithm, M.mpChannels, 'all', { maxSteps: 10 })
+    expect(observed['repairs'].values.at(-1)).toEqual(M.repairsByFactor(planted, state))
+    // A resumed run carries the names it had.
+    const sess = session(
+      defineMethod({
+        name: 'mp',
+        config: dict({}),
+        make: () => algorithm,
+        contract: () => ({}),
+      }),
+      { steps: 10, checkpointEvery: 1 },
+    )
+    sess.advance()
+    expect(sess.stateAt(2).repairs).toEqual(sess.state.repairs === undefined ? undefined : sess.stateAt(2).repairs)
+    const clean = M.messagePassingAlgorithm(M.compileGraph(tree, operators), settings())
+    const rec = recorder()
+    const end = runAlgorithm(clean, { maxSteps: 50, tracer: rec, policy: policies.debug })
+    expect(rec.events.filter((e) => e.type === 'message' && e.kind === 'repairs')).toEqual([])
+    expect('repairs' in end.state).toBe(false)
+  })
+
+  it('gives the part of the evidence each factor has, and names the one that has none', () => {
+    const g = M.compileGraph(tree, operators)
+    const state = runAlgorithm(M.messagePassingAlgorithm(g, settings()), { maxSteps: 50 }).state
+    const parts = M.evidenceByFactor(g, { projection: M.momentProjection }, state)
+    expect(parts.map((p) => p.factor)).toEqual(g.factors.map((f) => f.id))
+    // The evidence is the factors' parts and (1 - degree) A(belief) of each unobserved variable.
+    const terms = g.variables.reduce(
+      (total, v, i) =>
+        v.observed === undefined
+          ? total + (1 - v.edges.length) * v.family.logPartition(M.beliefOf(g, state.messages, i))
+          : total,
+      0,
+    )
+    const whole = parts.reduce((total, p) => total + p.value, 0) + terms
+    expect(whole).toBeCloseTo(exactTree().logEvidence, 10)
+    expect(whole).toBeCloseTo(M.evidenceOf(g, { projection: M.momentProjection }, state), 12)
+    // A factor whose operator has no evidence rule is the only one without a part.
+    const broken = M.evidenceByFactor(planted, { projection: M.momentProjection }, run({}))
+    expect(broken.filter((p) => Number.isNaN(p.value)).map((p) => p.factor)).toEqual([bad])
   })
 })
 

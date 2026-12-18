@@ -98,6 +98,7 @@ export interface MpSpecChannels {
   readonly 'mp/reset': CountSteps
   readonly 'mp/unresolved': CountSteps
   readonly 'mp/restarts': CountSteps
+  readonly 'mp/repairs': Stepped<readonly Json[]>
   readonly 'mp/verdict': Stepped<readonly MpStopped[]>
   readonly 'mp/message': Stepped<readonly MpMessage[]>
   /** By variable: the marginal's family and its parameters. */
@@ -128,6 +129,10 @@ const commonChannels: ChannelTable<MpSpecChannels> = {
   'mp/reset': stepChannels.integer(said('mp/reset')),
   'mp/unresolved': stepChannels.integer(said('mp/unresolved')),
   'mp/restarts': stepChannels.integer(said('mp/restarts')),
+  'mp/repairs': onlyWhen(
+    'a run whose improper policy has acted, or that ends without converging',
+    stepChannel(said('mp/repairs'), valueTypes.json()),
+  ),
   'mp/verdict': onlyWhen(
     'a run that ends without converging',
     stepChannel(said('mp/verdict'), valueTypes.record({ status: valueTypes.text(), reason: valueTypes.text() })),
@@ -383,7 +388,7 @@ function specMethod<P extends string, V>(
   const tape = knobs.contract as Contract<MpState, string>
   // The typed channels say which of the engine's paths only some runs write.
   const sometimes = Object.fromEntries(
-    (['mp/verdict', 'mp/snapshot'] as const).map((path) => [
+    (['mp/repairs', 'mp/verdict', 'mp/snapshot'] as const).map((path) => [
       path,
       { ...tape[path], declared: (channels as ChannelTable<MpSpecChannels>)[path] },
     ]),

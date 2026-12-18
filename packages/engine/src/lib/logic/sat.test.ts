@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { messages, policies, recorder, runAlgorithm, validateAgainstSchema } from '../trace/index.ts'
+import { tensor, toFlat } from '../tensor/index.ts'
+import { messages, observedRun, policies, recorder, runAlgorithm, validateAgainstSchema } from '../trace/index.ts'
 import {
   cdcl,
   cdclAlgorithm,
+  cdclChannels,
   cnf,
   dpll,
   dpllAlgorithm,
@@ -10,6 +12,7 @@ import {
   maxsatAlgorithm,
   parseDimacs,
   toDimacs,
+  unsatCore,
   walksat,
 } from './index.ts'
 
@@ -81,5 +84,74 @@ describe('SAT solvers', () => {
     ).toBe(1)
     expect(() => maxsat({ numVars: 1, hard: [[2]], soft: [] })).toThrow(/literal/)
     expect(() => maxsatAlgorithm({ numVars: 1, hard: [], soft: [{ clause: [1], weight: 0 }] })).toThrow(/weight/)
+  })
+})
+
+describe('why CDCL says no', () => {
+  // x1 and x2 are both wanted and cannot both hold; the last two clauses have nothing to do with it.
+  const clash = cnf([[1], [2], [-1, -2], [3, 4], [-3, 4]])
+
+  it('names the clauses at fault when the run ends unsatisfiable', () => {
+    const out = observedRun(cdclAlgorithm(clash), cdclChannels, { core: true }, { maxSteps: 50 })
+    expect(out.status).toBe('converged')
+    expect([...toFlat(out.observed.core ?? tensor([]))]).toEqual([0, 1, 2])
+  })
+
+  it('names none for a satisfiable formula, also one that fails under assumptions', () => {
+    const f = cnf([
+      [1, 2],
+      [-1, 2],
+    ])
+    for (const assumptions of [[], [-2]]) {
+      const out = observedRun(cdclAlgorithm(f, { assumptions }), cdclChannels, { core: true }, { maxSteps: 50 })
+      expect([...toFlat(out.observed.core ?? tensor([9]))]).toEqual([])
+    }
+  })
+
+  it('writes nothing when the run stopped before it knew the answer', () => {
+    // Three pigeons in two holes: unsatisfiable, but not before the first conflict.
+    const pigeons = cnf([
+      [1, 2],
+      [3, 4],
+      [5, 6],
+      [-1, -3],
+      [-1, -5],
+      [-3, -5],
+      [-2, -4],
+      [-2, -6],
+      [-4, -6],
+    ])
+    const out = observedRun(cdclAlgorithm(pigeons, { maxConflicts: 1 }), cdclChannels, { core: true }, { maxSteps: 50 })
+    expect(out.status).toBe('stopped')
+    expect(() => out.observed.core).toThrow(/does not hold this channel/)
+    // Given room, the same formula is answered, and then the core is written.
+    const whole = observedRun(cdclAlgorithm(pigeons), cdclChannels, { core: true }, { maxSteps: 200 })
+    expect(whole.status).toBe('converged')
+    expect([...toFlat(whole.observed.core ?? tensor([]))].length).toBeGreaterThan(0)
+  })
+
+  it('agrees with unsatCore, and writes nothing unless asked', () => {
+    const rec = recorder()
+    runAlgorithm(cdclAlgorithm(clash), { maxSteps: 50, tracer: rec, policy: policies.teaching })
+    expect(rec.run().events.some((e) => e.type === 'tensor')).toBe(false)
+    expect(unsatCore(clash)).toEqual([0, 1, 2])
+  })
+
+  it('gives the clause that forced each implied literal', () => {
+    // Deciding nothing is needed: 1 is a unit, so 2 and then 3 follow from their clauses.
+    const chain = cnf([
+      [-1, 2],
+      [-2, 3],
+      [1, 4],
+      [-4, 1],
+    ])
+    const rec = recorder()
+    runAlgorithm(cdclAlgorithm(chain), { maxSteps: 50, tracer: rec, policy: policies.teaching })
+    const steps = messages(rec.run(), 'propagate').map((m) => m.payload as { literals: number[]; because: number[][] })
+    expect(steps.length).toBeGreaterThan(0)
+    for (const { literals, because } of steps) {
+      expect(because).toHaveLength(literals.length)
+      for (const [i, literal] of literals.entries()) expect(because[i]).toContain(literal)
+    }
   })
 })

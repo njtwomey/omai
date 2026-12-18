@@ -23,6 +23,7 @@ interface Frame {
 
 const stack: Frame[] = []
 let last = 0
+let runOut = 0
 
 /** Raised when a frame runs out of work or an expansion would exceed the term cap. @internal */
 export class WorkExhausted extends OmaiError {
@@ -56,6 +57,14 @@ export function lastWork(): number {
   return last
 }
 
+/**
+ * How many frames have run out of work so far: a caller compares two readings to know whether anything it ran was cut.
+ * @internal
+ */
+export function exhaustions(): number {
+  return runOut
+}
+
 /** Work left in the innermost frame (Infinity outside any frame). @internal */
 export function workLeft(): number {
   const f = stack[stack.length - 1]
@@ -78,6 +87,7 @@ export function withBudget<T>(budget: WorkBudget | undefined, body: () => T, fal
     return body()
   } catch (err) {
     if (!(err instanceof WorkExhausted) || err.frame !== frame) throw err
+    runOut++
   } finally {
     stack.pop()
     // The work refused by the charge that ran out was never done, so a frame spends at most its limit.

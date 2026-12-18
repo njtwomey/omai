@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { boardGame } from '../../testing/search.ts'
-import { messages, policies, recorder, validateAgainstSchema } from '../trace/index.ts'
+import { messages, policies, recorder, runAlgorithm, tensorSeries, validateAgainstSchema } from '../trace/index.ts'
 import {
   alphaBeta,
   alphaBetaAlgorithm,
@@ -172,5 +172,23 @@ describe('a playout of a game whose value is not a number', () => {
     const r = mcts(fork(Number.NaN), 'root', { simulations: 30, seed: 0, tracer: rec })
     expect(r.tally).toEqual({ succeeded: 0, nan: 30 })
     expect(rec.run().events.find((e) => e.type === 'end')).toMatchObject({ status: 'diverged' })
+  })
+})
+
+describe('the root of the game tree on the tape', () => {
+  it('holds the visits and values the search ends with', () => {
+    const game = boardGame()
+    const pos = game.play([
+      [1, 1],
+      [2, 2],
+      [1, 2],
+    ])
+    const algorithm = mctsAlgorithm(game, pos)
+    const rec = recorder()
+    runAlgorithm(algorithm, { maxSteps: 120, tracer: rec, policy: policies.teaching, seed: 4 })
+    const last = mcts(game, pos, { simulations: 120, seed: 4 })
+    expect(tensorSeries(rec.run(), 'visits').at(-1)?.values).toEqual(last.visits)
+    expect(tensorSeries(rec.run(), 'values').at(-1)?.values).toEqual(last.values)
+    expect(validateAgainstSchema(rec.events, algorithm.schema ?? (undefined as never))).toEqual([])
   })
 })
