@@ -7,7 +7,7 @@
 
 import { type Json, OmaiError } from '../base/index.ts'
 import { type ContextOptions, resolveKey, resolvePolicy, resolveTracer } from '../context/index.ts'
-import { startRun } from '../trace/index.ts'
+import { openRun } from '../trace/index.ts'
 import { analyse, type ProgramAnalysis } from './analysis.ts'
 import { abcEngine } from './engines/abc.ts'
 import { chainEngine } from './engines/chain.ts'
@@ -208,15 +208,17 @@ export function infer<D = void>(model: Model<D>, data: D, options: InferOptions 
   } else candidates = [chosen]
   if (candidates.length === 0)
     throw new OmaiError('value', `infer: no engine applies within the budget\n${explainPlan(p)}`)
-  const run = startRun(tracer, {
-    name: 'infer',
-    seed: null,
-    config: {
-      engine: typeof chosen === 'string' ? chosen : chosen.name,
-      budget: Number.isFinite(p.budget) ? p.budget : null,
-    } as Json,
-    policy,
-  })
+  const run = openRun(
+    { tracer, policy },
+    {
+      name: 'infer',
+      seed: null,
+      config: {
+        engine: typeof chosen === 'string' ? chosen : chosen.name,
+        budget: Number.isFinite(p.budget) ? p.budget : null,
+      } as Json,
+    },
+  )
   run.message(0, 'plan', {
     ranking: p.entries.map((e) => ({
       engine: e.engine.name,

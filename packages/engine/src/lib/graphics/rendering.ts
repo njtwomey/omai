@@ -7,7 +7,7 @@
 import { OmaiError } from '../base/index.ts'
 import { type ImageStep, type ImageSteps, imageSteps } from '../exposition/index.ts'
 import type { Key } from '../random/index.ts'
-import { nullTracer, type RunOptions, runFor, type Slice, startRun } from '../trace/index.ts'
+import { openRun, type RunOptions, runFor, type Slice } from '../trace/index.ts'
 import type { RenderCamera } from './camera.ts'
 import { type PathTraceOptions, type PathTracerState, pathTracerAlgorithm } from './pathtracing.ts'
 import type { RayScene } from './raytracing.ts'
@@ -89,9 +89,13 @@ export function progressiveRender(
     seed: null,
     config: algorithm.config,
     ...(algorithm.schema === undefined ? {} : { schema: algorithm.schema }),
-    ...(policy === undefined ? {} : { policy }),
   }
-  const run = parent === undefined ? startRun(tracer ?? nullTracer, info) : parent.child(info)
+  const target = {
+    ...(tracer === undefined ? {} : { tracer }),
+    ...(policy === undefined ? {} : { policy }),
+    ...(parent === undefined ? {} : { parent }),
+  }
+  const run = openRun(target, info)
   let slice: Slice<PathTracerState> | undefined
   let done = 0
   try {

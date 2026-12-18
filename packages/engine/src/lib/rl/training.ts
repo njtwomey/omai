@@ -17,14 +17,13 @@ import {
   channels,
   defaultLogContext,
   type LogContext,
-  nullTracer,
+  openRun,
   type RealSteps,
   type RunOptions,
   recordedRun,
   runAlgorithm,
   type StepContext,
   type Stepped,
-  startRun,
   stateFromJson,
   stateToJson,
   stepChannel,
@@ -604,7 +603,7 @@ export function replayEpisode<G, S, O, A>(
   let s: TrainState<G, S, O> =
     cp === undefined ? initialState(env, agent, foldIn(result.key, 0), false) : { ...cp.state, checkpoints: [] }
   const stepsKey = foldIn(result.key, 1)
-  const run = startRun(nullTracer, { name: 'replay', seed: null, config: {} })
+  const run = openRun({}, { name: 'replay', seed: null, config: {} })
   // Evaluations never change the agent or the environment, so the replay skips them.
   const quiet: TrainOptions = { checkpoints: false }
   const step = (state: TrainState<G, S, O>): TrainState<G, S, O> =>

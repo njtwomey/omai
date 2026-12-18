@@ -6,35 +6,24 @@
 import type { TensorLike } from '../../tensor/index.ts'
 import {
   type ChannelChoices,
-  type ChannelDecl,
   type ChannelTable,
   type ChannelWriter,
   type Config,
-  type Contract,
   channelInfo,
   channelLogs,
   channelRun,
-  channelSources,
-  contractSchema,
   type EndEvent,
-  gated,
   Log,
-  logContext,
-  logged,
   type Run,
   type RunHandle,
   type RunStatus,
   readChannel,
-  recorder,
-  resolve,
   type Session,
   type StandardChannels,
   type Steps,
   type Subscription,
-  scheduler,
   spans,
   standardChannels,
-  startRun,
   steps,
   type TimingChoice,
   type TimingSpan,
@@ -114,8 +103,6 @@ export function queries<A, Q, C, O>(
   const timing = timingOf(choices as ChannelChoices<StandardChannels> | undefined, name)
   const recorded = Object.keys(logs)
   const names = recorded.filter((channel) => channel !== 'timing')
-  const declared = table as Readonly<Record<string, ChannelDecl>>
-  const contract = channelSources(table) as Contract<never>
   return (x, options) => {
     const taken: TimingSpan[] = []
     const span = timing === undefined ? untimed : spans(timing.clock, (record) => taken.push(record))
@@ -132,24 +119,15 @@ export function queries<A, Q, C, O>(
     const observed: Record<string, unknown> = {}
     let run = EMPTY_RUN
     if (recorded.length > 0) {
-      const resolved = resolve(contract, logs)
-      const sched = scheduler(resolved)
-      const rec = recorder()
-      const handle = startRun(gated(rec, resolved, sched), {
-        name: `${name}/query`,
-        seed: null,
-        config: {},
-        schema: contractSchema(contract),
-        policy: resolved.policy,
-      })
-      const ctx = logContext(handle, resolved, sched, 0, { stop: () => {} })
+      // Written through the table's writer, as a fit's channels are: a family one path per name, a message as a message.
+      const tape = channelRun(`${name}/query`, table, logs, timing === undefined ? {} : { timing })
+      const write = tape.at(0) as unknown as ChannelWriter<Readonly<Record<string, unknown>>>
       for (const [i, channel] of names.entries()) {
         observed[channel] = values[i]
-        ctx.log(channel, logged((declared[channel] as ChannelDecl).type, values[i]))
+        write(channel, () => values[i])
       }
-      for (const record of taken) ctx.log('timing', record)
-      handle.end('completed', 1)
-      run = { schema: 'omai.run/1', events: rec.events }
+      for (const record of taken) tape.context(0).log('timing', record)
+      run = tape.end('completed', 1)
       if (timing !== undefined) observed['timing'] = readChannel(run, standardChannels, 'timing')
     }
     const query = { observed, run }

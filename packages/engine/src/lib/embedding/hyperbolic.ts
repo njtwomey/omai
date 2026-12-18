@@ -42,7 +42,7 @@ import {
   where,
   zeros,
 } from '../tensor/index.ts'
-import { type Algorithm, channels, nullTracer, type Span, startRun, type TraceTarget, untimed } from '../trace/index.ts'
+import { type Algorithm, channels, openRun, type Span, type TraceTarget, untimed } from '../trace/index.ts'
 import { lorentzSgd } from './_lorentz-sgd.ts'
 import { poincareSgd } from './_poincare-sgd.ts'
 
@@ -401,9 +401,8 @@ export function poincareEmbedding(
     seed: null,
     config: poincareConfig(options),
     schema: EPOCH_SCHEMA,
-    ...(options.policy === undefined ? {} : { policy: options.policy }),
   }
-  const run = options.parent?.child(info) ?? startRun(options.tracer ?? nullTracer, info)
+  const run = openRun(options, info)
   let z = setup.start
   onEpoch?.(0, z, Number.NaN)
   const losses: number[] = []

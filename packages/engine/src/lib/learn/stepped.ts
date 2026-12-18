@@ -19,10 +19,9 @@ import {
   channels,
   type Method,
   type MetricQuantity,
-  nullTracer,
+  openRun,
   type Span,
   type StandardChannels,
-  startRun,
   stateFromJson,
   stateToJson,
   type TensorSource,
@@ -195,7 +194,7 @@ export function steppedEstimator<H extends Hyper, P extends Json, V extends Verb
   const schema = channels({ metrics, tensors })
   // A step's inner fits write nothing on the session's tape: a checkpoint of theirs would be taken for the session's own
   // when it seeks or forks.
-  const silent = startRun(nullTracer, { name: p.name, seed: null, config: {} })
+  const silent = openRun({}, { name: p.name, seed: null, config: {} })
 
   const observing = (loop: SteppedLoop<S, P>): Algorithm<S> => ({
     serialise: stateToJson,

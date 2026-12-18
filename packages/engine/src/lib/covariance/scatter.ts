@@ -40,16 +40,7 @@ import {
   transpose,
   type Value,
 } from '../tensor/index.ts'
-import {
-  channels,
-  nullTracer,
-  type RunHandle,
-  type Span,
-  startRun,
-  type TraceTarget,
-  traceTarget,
-  untimed,
-} from '../trace/index.ts'
+import { channels, openRun, type RunHandle, type Span, type TraceTarget, traceTarget, untimed } from '../trace/index.ts'
 import { covarianceChain } from './_chains.ts'
 import { invert } from './_invert.ts'
 import {
@@ -143,7 +134,7 @@ type OnStep = (iteration: number, change: number, scatter: Value, weights: () =>
 
 /** The run that records the iterations, when a tracer or a parent run is given. */
 function scatterRun(o: Loop): RunHandle | undefined {
-  const { tracer, policy, parent } = o.trace
+  const { tracer, parent } = o.trace
   if (tracer === undefined && parent === undefined) return undefined
   const info = {
     name: o.who,
@@ -159,9 +150,8 @@ function scatterRun(o: Loop): RunHandle | undefined {
       },
       tensors: { scatter: { role: 'param', description: 'the scatter matrix', shape: ['p', 'p'] } },
     }),
-    ...(policy === undefined ? {} : { policy }),
   }
-  return parent !== undefined ? parent.child(info) : startRun(tracer ?? nullTracer, info)
+  return openRun(o.trace, info)
 }
 
 /** The fixed point, under its run: a run that throws ends `failed`. */

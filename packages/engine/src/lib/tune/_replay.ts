@@ -5,7 +5,7 @@
 // study needs no sampler state). When the optimiser stops (it converged), it restarts from a new key. Not re-exported.
 import { foldIn, type Key } from '../random/index.ts'
 import { asTensor, toFlat, type Value } from '../tensor/index.ts'
-import { type Algorithm, nullTracer, startRun, stepContext } from '../trace/index.ts'
+import { type Algorithm, openRun, stepContext } from '../trace/index.ts'
 
 /** A function of a flat vector, as the optimisers take it (a parameter tree; here always a vector). */
 type Probe = (x: unknown) => Value
@@ -41,7 +41,7 @@ export function replayAsk<S>(
     }
     throw new Asked(toFlat(x as Value))
   }
-  const run = startRun(nullTracer, { name: 'replay', seed: null, config: {} })
+  const run = openRun({}, { name: 'replay', seed: null, config: {} })
   try {
     for (let restart = 0; restart <= maxRestarts; restart++) {
       const before = used

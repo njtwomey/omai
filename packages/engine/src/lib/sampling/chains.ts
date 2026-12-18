@@ -15,12 +15,11 @@ import {
   type CountSteps,
   channels,
   divergedIfNotFinite,
-  nullTracer,
   type ObservationOf,
+  openRun,
   type RealSteps,
   type RunHandle,
   runAlgorithm,
-  startRun,
   stepChannels,
   type TensorSteps,
   type TracePolicy,
@@ -485,11 +484,10 @@ export function sampleChains<S extends MCMCState>(
   const dim = sampler.dim
   const names = options.names ?? Array.from({ length: dim }, (_, i) => `x[${i}]`)
   if (names.length !== dim) throw new OmaiError('value', `sampleChains: ${names.length} names for ${dim} coordinates`)
-  const run = startRun(options.tracer ?? nullTracer, {
+  const run = openRun(options, {
     name: 'sampleChains',
     seed: null,
     config: { sampler: sampler.name, numChains, numDraws, numWarmup, thin: options.thin ?? 1 },
-    ...(options.policy === undefined ? {} : { policy: options.policy }),
   })
   const summary = `${numChains} chains of ${numDraws} draws`
   const keys = splitKey(options.key, numChains)

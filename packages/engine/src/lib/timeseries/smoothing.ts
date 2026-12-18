@@ -118,8 +118,8 @@ function resolve(spec: EtsSpec): Resolved {
   return { spec, m, damped: spec.trend !== 'none' && spec.damped === true }
 }
 
-/** The mutable run state of the filter: level, trend and the circular buffer of seasonal values. */
-interface Run {
+/** The mutable state of the filter: level, trend and the circular buffer of seasonal values (not a trace run). */
+interface FilterState {
   level: number
   trend: number
   readonly ring: Float64Array
@@ -127,14 +127,14 @@ interface Run {
   pos: number
 }
 
-function startRun(r: Resolved, p: EtsParameters): Run {
+function filterStart(r: Resolved, p: EtsParameters): FilterState {
   const ring = new Float64Array(r.m)
   for (let j = 0; j < r.m; j++) ring[j] = p.seasonal0?.[j] ?? (r.spec.seasonal === 'mul' ? 1 : 0)
   return { level: p.level0, trend: p.trend0 ?? (r.spec.trend === 'mul' ? 1 : 0), ring, pos: 0 }
 }
 
 /** Advance the run over one observation; returns the one-step forecast. */
-function advance(r: Resolved, p: EtsParameters, s: Run, y: number): number {
+function advance(r: Resolved, p: EtsParameters, s: FilterState, y: number): number {
   const { spec } = r
   const alpha = p.alpha
   const phi = r.damped ? (p.phi ?? 1) : 1
@@ -206,7 +206,7 @@ export interface EtsFilterResult {
 export function etsFilter(y: ArrayLike<number>, spec: EtsSpec, params: EtsParameters): EtsFilterResult {
   const x = asSeries(Float64Array.from(y), 'etsFilter')
   const r = resolve(spec)
-  const s = startRun(r, params)
+  const s = filterStart(r, params)
   const n = x.length
   const fitted = new Float64Array(n)
   const residuals = new Float64Array(n)
@@ -235,7 +235,7 @@ export function etsFilter(y: ArrayLike<number>, spec: EtsSpec, params: EtsParame
   }
 }
 
-function ordered(s: Run): number[] {
+function ordered(s: FilterState): number[] {
   const m = s.ring.length
   return Array.from({ length: m }, (_, j) => s.ring[(s.pos + j) % m] ?? 0)
 }
@@ -327,7 +327,7 @@ export function etsAlgorithm(
       tensors: { seasonal: { role: 'state', description: etsChannels.seasonal.description, shape: [r.m] } },
     }),
     init: () => {
-      const s = startRun(r, params)
+      const s = filterStart(r, params)
       return {
         t: 0,
         level: s.level,
@@ -341,7 +341,7 @@ export function etsAlgorithm(
       }
     },
     step: (st) => {
-      const s: Run = { level: st.level, trend: st.trend, ring: Float64Array.from(st.ring), pos: st.pos }
+      const s: FilterState = { level: st.level, trend: st.trend, ring: Float64Array.from(st.ring), pos: st.pos }
       const yt = x[st.t] ?? Number.NaN
       const yhat = advance(r, params, s, yt)
       const e = residualOf(r, yt, yhat)
@@ -543,7 +543,7 @@ export function etsFitAlgorithm(y: ArrayLike<number>, spec: EtsSpec, options: Et
 
 /** The log-likelihood only, without allocating the series of states (the inner loop of the fit). */
 function etsFilterQuick(x: Float64Array, r: Resolved, params: EtsParameters): number {
-  const s = startRun(r, params)
+  const s = filterStart(r, params)
   let sse = 0
   let sumLog = 0
   for (let t = 0; t < x.length; t++) {
@@ -696,7 +696,7 @@ export function etsSimulate(
   const sd = Math.sqrt(fit.sigma2)
   const out: number[][] = []
   for (let p = 0; p < paths; p++) {
-    const run: Run = {
+    const run: FilterState = {
       level: fit.final.level,
       trend: fit.final.trend,
       ring: Float64Array.from({ length: r.m }, (_, j) => fit.final.seasonal[j] ?? 0),
@@ -704,7 +704,7 @@ export function etsSimulate(
     }
     const path: number[] = []
     for (let h = 0; h < steps; h++) {
-      const probe: Run = { level: run.level, trend: run.trend, ring: Float64Array.from(run.ring), pos: run.pos }
+      const probe: FilterState = { level: run.level, trend: run.trend, ring: Float64Array.from(run.ring), pos: run.pos }
       const yhat = advance(r, fit.params, probe, 0)
       const e = sd * (z[p * steps + h] ?? 0)
       const y = fit.spec.error === 'mul' ? yhat * (1 + e) : yhat + e

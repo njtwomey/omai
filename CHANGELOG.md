@@ -201,6 +201,34 @@ Behaviour changes from the design review of December 2026 (D1, one owner of rand
 - Tests: R14 also holds a case marked `startOnly` (its randomness is at the start only) to a fork on another seed that
   continues exactly; the exemptions for randomness with more than one owner are gone.
 
+Behaviour changes from the design review of December 2026 (D3, one way to record):
+- omai-engine `learn`: `FitOptions` loses `tracer` and `policy`. A fit records to its own run, `fitted.run` (or the
+  session's tape on the iterative, trainer, agent and sweep bases), whatever its base; `logs` says which channels it
+  keeps, `inner` what the runs inside it (a solver, a member) keep, and `parent` nests it under the caller's run. Calls
+  that are not fits (explanations, model selection, conformal, drift, active learning and the like) take `CallOptions`,
+  which keeps `tracer`, `policy` and `parent`. Before:
+  `const rec = recorder(); linearModel().fit(data, { tracer: rec, policy: policies.all }); rec.events`. After:
+  `linearModel().fit(data, { logs: 'all', inner: policies.all }).run.events`, or `fit(data, { parent: run })` to nest
+  it in a run of your own. 113 estimators that recorded nothing on a tracer they were given (k-means, SVC, the MLP
+  classifier, PCA, naive Bayes among them) now record their fit.
+- omai-engine: every composite (pipelines, searches, cross-validation, ensembles, calibration wrappers) nests the runs of
+  its parts under its own run, so a composite fit is one tree of runs with one root. Run ids of the parts change:
+  a part's run is `<parent run id>/<name>#k`, and a solver run inside a fit is `<fit run id>/<solver>#k`.
+- omai-engine: the end of a fit's own run carries its solver's verdict: `converged` when the solver converged,
+  `completed` with the reason it stopped when it did not (a fit stopped at its budget used to end `completed` with no
+  reason while its parameters said `converged: false`), `diverged` when a run inside it diverged, `completed` for a
+  fit of one call. These end `converged` where they ended `completed`: `linearModel` (OLS, ridge, lasso, elastic
+  net, logistic by IRLS, L-BFGS and Newton, Poisson), `negativeBinomialRegression`, `mEstimatorScatterEstimator`,
+  `tylerScatterEstimator`, `nceEstimator`, `rankingNceEstimator` and `graphCrfEstimator`.
+- omai-engine: a query's tape is written through the channel table's writer, as a fit's is: a family channel is one path
+  per name and reads back with `readChannel` (it was one summarised tensor that could not be read back).
+- omai-engine `trace`: `openRun` opens the run of a call (under the caller's run, else on a tracer) and `channelRun`
+  the run of a fit or a query on a channel table; the runs that `sampleChains`, `infer`, the chain inference of
+  `pgm`, the scatter estimators, `poincareEmbedding`, `progressiveRender`, `dynamicsEnsemble`, the sweeping
+  planner, the replays of `rl` and `tune` and the stepped base opened by hand go through `openRun`. Given both a
+  parent and a policy, such a run now takes the policy (it used to take the parent's).
+- Tests: the observability conformance judges an estimator with no session on `fitted.run`; its floors moved up.
+
 ## 0.1.17
 
 Layout faults in omai-render found by a visual review of the ml-concepts site, inline maths in chart text, and two engine

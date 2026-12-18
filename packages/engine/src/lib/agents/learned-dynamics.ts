@@ -39,10 +39,9 @@ import {
 import {
   type ChannelTable,
   channels,
-  nullTracer,
   onceChannel,
+  openRun,
   type RealSteps,
-  startRun,
   stateFromJson,
   stateToJson,
   stepChannels,
@@ -290,11 +289,7 @@ function fitMembers(
       },
     }),
   }
-  const { tracer, policy, parent } = options
-  const run =
-    parent === undefined
-      ? startRun(tracer ?? nullTracer, { ...info, ...(policy === undefined ? {} : { policy }) })
-      : parent.child(info)
+  const run = openRun(options, info)
   for (let m = 0; m < members; m++) {
     const net = mlp([width, ...hidden, base.stateSize], {
       activation: options.activation ?? ((): Module => new Tanh()),

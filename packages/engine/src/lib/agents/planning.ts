@@ -60,13 +60,12 @@ import {
   type CountSteps,
   channels,
   divergedIfNotFinite,
-  nullTracer,
   type ObservationOf,
+  openRun,
   type RealSteps,
   type RunOptions,
   runAlgorithm,
   type StepContext,
-  startRun,
   stepChannels,
   stepContext,
   type TensorSteps,
@@ -350,7 +349,7 @@ export function sweepingPlannerAgent<S, O, A>(
   const every = options.every ?? 1
   const toState = options.toState ?? identity<O, S>
   const mdp = mdpFromEnv(env, gamma)
-  const run = startRun(nullTracer, { name: 'sweep', seed: null, config: {} })
+  const run = openRun({}, { name: 'sweep', seed: null, config: {} })
   const ctx = (t: number): StepContext => stepContext(t, SWEEP_KEY, run)
   const greedyOf = (V: readonly number[]): number[] => greedyPolicy(qFromV(mdp, V, gamma))
   const vi = valueIterationAlgorithm(mdp, { gamma })
