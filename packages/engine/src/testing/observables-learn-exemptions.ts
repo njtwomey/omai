@@ -20,6 +20,7 @@ export const exemptions: ObservableExemptions = {
       cases: [
         'mlpClassifier',
         'mlpRegressor',
+        'neuralOdeClassifier',
         'kanClassifier',
         'kanRegressor',
         'progressiveKan',
@@ -34,6 +35,7 @@ export const exemptions: ObservableExemptions = {
       cases: [
         'mlpClassifier',
         'mlpRegressor',
+        'neuralOdeClassifier',
         'kanClassifier',
         'kanRegressor',
         'progressiveKan',
@@ -53,6 +55,7 @@ export const exemptions: ObservableExemptions = {
         'makePipeline',
         'mlpClassifier',
         'mlpRegressor',
+        'neuralOdeClassifier',
         'kanClassifier',
         'kanRegressor',
         'bayesByBackpropClassifier',
@@ -257,6 +260,7 @@ export const exemptions: ObservableExemptions = {
     ['stabilitySelection', 0, 0, 0, 0],
     ['mlpClassifier', 1, 0, 0, 2],
     ['mlpRegressor', 1, 0, 0, 2],
+    ['neuralOdeClassifier', 1, 0, 0, 2],
     ['kanClassifier', 1, 0, 0, 2],
     ['kanRegressor', 1, 0, 0, 2],
     ['progressiveKan', 1, 0, 0, 4],

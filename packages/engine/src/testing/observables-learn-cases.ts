@@ -571,6 +571,14 @@ export const cases: readonly ObservableCase[] = [
   estimatorCase('mlpRegressor', () => Learn.mlpRegressor({ hidden: [4], solver: 'gradient', epochs: 6 }), regression, {
     steps: 6,
   }),
+  estimatorCase(
+    'neuralOdeClassifier',
+    () => Learn.neuralOdeClassifier({ hidden: [4], epochs: 6, batchSize: 12 }),
+    binary,
+    {
+      steps: 6,
+    },
+  ),
   estimatorCase('kanClassifier', () => Learn.kanClassifier.with({ hidden: [], epochs: 6 }), binary, { steps: 6 }),
   estimatorCase('kanRegressor', () => Learn.kanRegressor.with({ hidden: [], epochs: 6 }), regressionOne, { steps: 6 }),
   estimatorCase('progressiveKan', () => Learn.progressiveKan.with({ stepsPerStage: 3 }), regressionOne, { steps: 12 }),

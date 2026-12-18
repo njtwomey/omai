@@ -5005,6 +5005,9 @@ modAL for active learning, diffprivlib and opacus for privacy
   refit), query-strategy contract (uncertainty, margin, entropy, random, ranked batch, expected error reduction, query
   by committee, expected model change, BALD and BatchBALD, density-weighted uncertainty, k-centre core sets through
   `coresets.ts`, BADGE), budget handling. `activeLearningAlgorithm` is the stepped form.
+- `neural-ode.ts`: `neuralOdeClassifier` on the trainer base: a neural ODE, an augmented one or a ResNet (untied residual
+  blocks), the solver and its gradient (through the steps or by the adjoint) as options, and the path of every row through
+  the flow, frame by frame, with the evaluations of the field, in a query and as the `paths` verb.
 - `physics-informed.ts`: physics-informed networks as a traced algorithm (`physicsInformedAlgorithm`: Adam then L-BFGS,
   soft or hard conditions, Fourier features, gradient and tangent-kernel loss weights, residual-adaptive points, causal
   weights, learned coefficients) and the `physicsInformedNetwork` estimator, on the problems of `dynamics/pde/problems.ts`.
