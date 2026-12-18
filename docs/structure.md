@@ -9173,6 +9173,10 @@ built from: `data`, `random`, `dists`, `probprog`, `stochastic`, `graph`, `text`
   `whereDatasets` and `matchesDatasetQuery` (by kinds, modalities, real, form and search text), `registerDatasets`
   (a new registry with an app's entries, kinds checked), `findDataset`, `loadDataset` (synchronous: generate or
   load) and `fetchDataset` (remote assets too).
+- `classification-tasks.ts`: classification tasks with one idea each and the exact posterior: `lineThresholdProblem` (a hidden
+  threshold on a line, margin, label flips; truth: version space, true error of any threshold), `feasibilityTask` (feasible
+  or not under a polytope, ball or ring; truth: rule and slack) and `twoViewClasses` (two views independent given the
+  class; truth: joint and per-view posteriors and Bayes errors).
 - `predictions.ts`: model outputs with known miscalibration (`miscalibratedPredictions`, with the population ECE),
   survival data with known hazards (`survivalData`: Weibull and exponential proportional hazards, log-normal AFT,
   censoring).

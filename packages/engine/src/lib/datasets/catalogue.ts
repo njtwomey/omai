@@ -41,6 +41,7 @@ import {
   titanic,
   wine,
 } from './classification-real.ts'
+import { feasibilityTask, lineThresholdProblem, twoViewClasses } from './classification-tasks.ts'
 import { dbnClickLogs } from './click-sessions.ts'
 import { anisotropicBlobs, oldFaithful, rings, unequalVarianceBlobs } from './clustering.ts'
 import { eloGames, roundRobin } from './comparisons.ts'
@@ -214,6 +215,8 @@ export const datasetGenerators: Readonly<Record<string, DatasetGenerator>> = {
   coupledSeries,
   dbnClickLogs,
   delayedPair,
+  feasibilityTask,
+  lineThresholdProblem,
   crowdLabels,
   densitySamples,
   digitGlyphs,
@@ -320,6 +323,7 @@ export const datasetGenerators: Readonly<Record<string, DatasetGenerator>> = {
   toySuperposition,
   treatmentEffects,
   tuningTable,
+  twoViewClasses,
   twoViews,
   typoPairs,
   unequalVarianceBlobs,
@@ -447,6 +451,9 @@ export const datasetRegistry: DatasetRegistry = registry<DatasetEntry>([
     ['torus', 'Torus'],
     ['treatmentEffects', 'Treatment effects'],
     ['tuningTable', 'Tuning surface of hyperparameters'],
+    ['lineThresholdProblem', 'Points on a line with a hidden threshold'],
+    ['feasibilityTask', 'Feasible and infeasible points under constraints'],
+    ['twoViewClasses', 'Two views independent given the class'],
     ['unequalVarianceBlobs', 'Blobs of unequal variance'],
     ['xor', 'XOR'],
     ['panelEffects', 'Panel with staggered adoption'],
