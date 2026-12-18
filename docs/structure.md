@@ -9196,6 +9196,11 @@ built from: `data`, `random`, `dists`, `probprog`, `stochastic`, `graph`, `text`
 - `stroke-glyphs.ts`: `strokeGlyphs`, digits drawn from jittered pen paths (wobble of the control points, slant, scale, shift,
   pen width; rasterised by distance to the path); truth: the pen path and pen width of every image, the clean images and the
   templates.
+- `shape-images.ts`: `renderShapes` (circles, squares and triangles drawn from a tensor of their parameters, differentiable in them),
+  `shapeTexture` (shapes filled with stripes, checks or dots whose agreement with the shape is a knob; truth: textures, masks,
+  specs) and `pairedShapes` (two shapes in independent poses labelled same or different; truth: kinds and specs).
+- `noisy-digits.ts`: `corruptImages` (Gaussian noise, salt and pepper, speckle or an occluding square on any images) and
+  `noisyDigits` (`strokeGlyphs` corrupted, with the clean images, the corruption and the touched pixels as truth).
 - `outlines/`: contours of real shapes and letters. `fonts.ts`: the capitals of 66 font instances in dense correspondence
   (`fonts` as a classification dataset, `fontInstances`, `fontGlyphs`, `glyphContours`, `glyphOutline`; `fontVectors`, every
   font as one row of 4479 values, with `glyphContoursOf` and `advance` reading any such vector, a blend or a model's output, back

@@ -81,6 +81,7 @@ import { sCurve, severedSphere, swissRoll, torus } from './manifolds.ts'
 import { multiViewImages } from './multiview.ts'
 import { nestedClusters } from './nested-clusters.ts'
 import { fieldImage, signedDistance } from './neural-fields.ts'
+import { noisyDigits } from './noisy-digits.ts'
 import { tuningTable } from './objectives.ts'
 import { antiderivativeOperator, burgersOperator, heatOperator } from './operators.ts'
 import { oscillatorRegimes } from './oscillator-regimes.ts'
@@ -148,6 +149,7 @@ import {
 } from './sequence-tasks.ts'
 import { delayedPair } from './series-gaps.ts'
 import { numberSets, shapeClouds } from './sets-and-clouds.ts'
+import { pairedShapes, shapeTexture } from './shape-images.ts'
 import { shapeletSeries } from './shapelet-series.ts'
 import { strokeGlyphs } from './stroke-glyphs.ts'
 import {
@@ -319,6 +321,9 @@ export const datasetGenerators: Readonly<Record<string, DatasetGenerator>> = {
   spokenDigits,
   stepCurve,
   strokeGlyphs,
+  noisyDigits,
+  pairedShapes,
+  shapeTexture,
   nestedClusters,
   cocktailParty,
   survivalData,
@@ -494,6 +499,9 @@ export const datasetRegistry: DatasetRegistry = registry<DatasetEntry>([
     ['captionedShapes', 'Captioned shapes'],
     ['multiViewImages', 'Posed views of a small scene (novel view synthesis)'],
     ['latentFactors', 'Blobs from position, scale and orientation factors'],
+    ['shapeTexture', 'Textured shapes whose texture agrees with the shape'],
+    ['pairedShapes', 'Pairs of shapes labelled same or different'],
+    ['noisyDigits', 'Digits under noise, salt and pepper, speckle or occlusion'],
   ]),
   ...g('timeSeries', [
     ['arma', 'ARMA process'],
