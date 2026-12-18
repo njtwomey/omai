@@ -2899,6 +2899,23 @@
       "cases": 84
     },
     {
+      "fixture": "mixture/bayesian_estimator.json",
+      "source": "oracle/cases/mixture/bayesian_estimator.py",
+      "reference": {
+        "scikit-learn": "1.9.1"
+      },
+      "cases": 4
+    },
+    {
+      "fixture": "mixture/experts.json",
+      "source": "oracle/cases/mixture/experts.py",
+      "reference": {
+        "numpy": "2.5.4",
+        "scipy": "1.18.1"
+      },
+      "cases": 12
+    },
+    {
       "fixture": "mixture/gaussian_estimator.json",
       "source": "oracle/cases/mixture/gaussian_estimator.py",
       "reference": {
