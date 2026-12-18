@@ -1,8 +1,7 @@
 import { algorithmRow, describeAlgorithmChannels } from '../../testing/algorithm-channels.ts'
 import { add, arange, cos, greater, mul, sin, stack, where } from '../tensor/index.ts'
+import { cofChannels, forestChannels, knnChannels, lofChannels } from './channels.ts'
 import * as A from './index.ts'
-import { forestChannels } from './isolation.ts'
-import { cofChannels, knnChannels, lofChannels } from './neighbours.ts'
 
 const i = arange(30)
 const far = where(greater(i, 27), 8, 0)

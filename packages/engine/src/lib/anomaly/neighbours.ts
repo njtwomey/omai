@@ -28,30 +28,25 @@ import {
 import { choice, dict, int, real } from '../space/index.ts'
 import { median } from '../stats/index.ts'
 import { fromStorage, primalOf, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import {
-  type Algorithm,
-  type ChannelTable,
-  type CountSteps,
-  channels,
-  type ObservationOf,
-  type RealSteps,
-  type Step,
-  type Steps,
-  stepChannels,
-  type TensorSteps,
-} from '../trace/index.ts'
+import { type Algorithm, channelSchema, type ObservationOf, type Step, type Steps } from '../trace/index.ts'
 import { chainVerbs, matrix, outlierAnswers, plain, vector } from './_chains.ts'
 import {
   COF_FIT,
   COF_PREDICT,
+  type CofChannels,
   type CofFitChannels,
   type CofPredictChannels,
+  cofChannels,
   KNN_DETECTOR_FIT,
+  type KnnChannels,
   type KnnDetectorFitChannels,
+  knnChannels,
   LOF_FIT,
   LOF_PREDICT,
+  type LofChannels,
   type LofFitChannels,
   type LofPredictChannels,
+  lofChannels,
   NEIGHBOUR_PREDICT,
   type NeighbourPredictChannels,
 } from './channels.ts'
@@ -137,32 +132,6 @@ export interface LofState {
   readonly lof: number[]
 }
 
-/** What {@link lofAlgorithm} writes. */
-export interface LofChannels {
-  readonly stage: CountSteps
-  readonly maxFactor: RealSteps
-  readonly kDistance: TensorSteps<'float64'>
-  readonly lrd: TensorSteps<'float64'>
-  readonly lof: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link lofAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { lofChannels } from 'omai-engine/anomaly'
- * Object.keys(lofChannels) // => ['stage', 'maxFactor', 'kDistance', 'lrd', 'lof']
- * ```
- */
-export const lofChannels: ChannelTable<LofChannels> = {
-  stage: stepChannels.integer('the stage reached: 1 neighbourhoods, 2 densities, 3 factors'),
-  maxFactor: stepChannels.real('the largest local outlier factor'),
-  kDistance: stepChannels.float64('distance to the k-th neighbour of each row', 'n'),
-  lrd: stepChannels.float64('local reachability density of each row', 'n'),
-  lof: stepChannels.float64('local outlier factor of each row', 'n'),
-}
-
 /**
  * The local outlier factor (Breunig, Kriegel, Ng and Sander 2000; scikit-learn's `LocalOutlierFactor`) as a stepped
  * {@link Algorithm}: step 1 finds each row's `k` nearest other rows and its k-distance, step 2 the local reachability
@@ -189,17 +158,7 @@ export function lofAlgorithm(x: TensorLike, options: LofAlgorithmOptions = {}): 
   return {
     name: 'local-outlier-factor',
     config: { nNeighbors: k, metric: options.metric ?? 'euclidean' },
-    schema: channels({
-      metrics: {
-        stage: { description: lofChannels.stage.description, quantity: 'progress' },
-        maxFactor: { description: lofChannels.maxFactor.description },
-      },
-      tensors: {
-        kDistance: { role: 'state', description: lofChannels.kDistance.description, shape: ['n'] },
-        lrd: { role: 'state', description: lofChannels.lrd.description, shape: ['n'] },
-        lof: { role: 'state', description: lofChannels.lof.description, shape: ['n'] },
-      },
-    }),
+    schema: channelSchema(lofChannels),
     init: empty,
     step: (s) => {
       if (s.stage === 0) {
@@ -577,30 +536,6 @@ const connectivity = (acPoint: number, acNeighbours: readonly number[]): number 
   return m > 0 ? acPoint / m : acPoint > 0 ? Number.POSITIVE_INFINITY : 1
 }
 
-/** What {@link cofAlgorithm} writes. */
-export interface CofChannels {
-  readonly stage: CountSteps
-  readonly maxFactor: RealSteps
-  readonly acDist: TensorSteps<'float64'>
-  readonly cof: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link cofAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { cofChannels } from 'omai-engine/anomaly'
- * Object.keys(cofChannels) // => ['stage', 'maxFactor', 'acDist', 'cof']
- * ```
- */
-export const cofChannels: ChannelTable<CofChannels> = {
-  stage: stepChannels.integer('the stage reached: 1 neighbourhoods, 2 chaining distances, 3 factors'),
-  maxFactor: stepChannels.real('the largest connectivity-based outlier factor'),
-  acDist: stepChannels.float64('average chaining distance of each row', 'n'),
-  cof: stepChannels.float64('connectivity-based outlier factor of each row', 'n'),
-}
-
 /**
  * The connectivity-based outlier factor (Tang, Chen, Fu and Cheung 2002) as a stepped {@link Algorithm}: step 1 finds
  * the `k` nearest other rows of each row, step 2 the average chaining distance of each row through them, step 3 the
@@ -627,16 +562,7 @@ export function cofAlgorithm(x: TensorLike, options: CofAlgorithmOptions = {}): 
   return {
     name: 'connectivity-outlier-factor',
     config: { nNeighbors: k, metric: options.metric ?? 'euclidean' },
-    schema: channels({
-      metrics: {
-        stage: { description: cofChannels.stage.description, quantity: 'progress' },
-        maxFactor: { description: cofChannels.maxFactor.description },
-      },
-      tensors: {
-        acDist: { role: 'state', description: cofChannels.acDist.description, shape: ['n'] },
-        cof: { role: 'state', description: cofChannels.cof.description, shape: ['n'] },
-      },
-    }),
+    schema: channelSchema(cofChannels),
     init: () => ({ stage: 0, k, neighbours: [], distances: [], acDist: [], cof: [] }),
     step: (s) => {
       if (s.stage === 0) {
@@ -918,28 +844,6 @@ export interface KnnAlgorithmOptions extends Partial<NeighbourSearch> {
   readonly aggregation?: KnnAggregation
 }
 
-/** What {@link knnAlgorithm} writes. */
-export interface KnnChannels {
-  readonly stage: CountSteps
-  readonly maxScore: RealSteps
-  readonly scores: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link knnAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { knnChannels } from 'omai-engine/anomaly'
- * Object.keys(knnChannels) // => ['stage', 'maxScore', 'scores']
- * ```
- */
-export const knnChannels: ChannelTable<KnnChannels> = {
-  stage: stepChannels.integer('the stage reached: 1 neighbourhoods, 2 scores'),
-  maxScore: stepChannels.real('the largest neighbour-distance score'),
-  scores: stepChannels.float64('neighbour-distance score of each row', 'n'),
-}
-
 /**
  * The k-nearest-neighbour distance score as a stepped {@link Algorithm}: step 1 finds each row's `k` nearest other
  * rows, step 2 aggregates their distances.
@@ -961,13 +865,7 @@ export function knnAlgorithm(x: TensorLike, options: KnnAlgorithmOptions = {}): 
   return {
     name: 'knn-distance',
     config: { nNeighbors: k, aggregation: how, metric: options.metric ?? 'euclidean' },
-    schema: channels({
-      metrics: {
-        stage: { description: knnChannels.stage.description, quantity: 'progress' },
-        maxScore: { description: knnChannels.maxScore.description },
-      },
-      tensors: { scores: { role: 'state', description: knnChannels.scores.description, shape: ['n'] } },
-    }),
+    schema: channelSchema(knnChannels),
     init: () => ({ stage: 0, k, neighbours: [], distances: [], scores: [] }),
     step: (s) => {
       if (s.stage === 0) {
