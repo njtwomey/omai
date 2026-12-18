@@ -145,6 +145,7 @@ import {
   sortTask,
 } from './sequence-tasks.ts'
 import { delayedPair } from './series-gaps.ts'
+import { numberSets, shapeClouds } from './sets-and-clouds.ts'
 import { shapeletSeries } from './shapelet-series.ts'
 import {
   airPassengers,
@@ -267,6 +268,7 @@ export const datasetGenerators: Readonly<Record<string, DatasetGenerator>> = {
   factorCovarianceData,
   latentFactors,
   mixedSources,
+  numberSets,
   modularArithmetic,
   moons,
   moonsWithOutliers,
@@ -298,6 +300,7 @@ export const datasetGenerators: Readonly<Record<string, DatasetGenerator>> = {
   seasonalSeries,
   shapeletSeries,
   severedSphere,
+  shapeClouds,
   shapes,
   sincCurve,
   sineCurve,
@@ -451,6 +454,8 @@ export const datasetRegistry: DatasetRegistry = registry<DatasetEntry>([
     ['torus', 'Torus'],
     ['treatmentEffects', 'Treatment effects'],
     ['tuningTable', 'Tuning surface of hyperparameters'],
+    ['numberSets', 'Sets of numbers with a known function'],
+    ['shapeClouds', 'Point clouds of shape outlines'],
     ['lineThresholdProblem', 'Points on a line with a hidden threshold'],
     ['feasibilityTask', 'Feasible and infeasible points under constraints'],
     ['twoViewClasses', 'Two views independent given the class'],

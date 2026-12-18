@@ -9177,6 +9177,10 @@ built from: `data`, `random`, `dists`, `probprog`, `stochastic`, `graph`, `text`
   threshold on a line, margin, label flips; truth: version space, true error of any threshold), `feasibilityTask` (feasible
   or not under a polytope, ball or ring; truth: rule and slack) and `twoViewClasses` (two views independent given the
   class; truth: joint and per-view posteriors and Bayes errors).
+- `sets-and-clouds.ts`: rows that are sets or point clouds, for models that must not care about order: `numberSets` (sets of
+  different sizes padded with NaN; the target is the sum, mean, maximum, range, size, median or number of distinct values;
+  truth: the exact function, sizes and mask) and `shapeClouds` (point clouds of a circle, square, triangle, cross or line
+  outline under random rotation, scale and shift; truth: angle, scale and shift of each cloud).
 - `predictions.ts`: model outputs with known miscalibration (`miscalibratedPredictions`, with the population ECE),
   survival data with known hazards (`survivalData`: Weibull and exponential proportional hazards, log-normal AFT,
   censoring).
