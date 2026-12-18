@@ -103,10 +103,11 @@ const KINDS: readonly LinkScore[] = [
  * @example
  * ```ts
  * import { neighbourhoodLinkPredictor } from 'omai-engine/learn'
+ * import { toFlat } from 'omai-engine/tensor'
  * // A square 0 - 1 - 2 - 3 - 0: the diagonals share two neighbours, the sides none.
  * const x = [[0, 1, 0, 1], [1, 0, 1, 0], [0, 1, 0, 1], [1, 0, 1, 0]]
  * const fitted = neighbourhoodLinkPredictor({ kind: 'common-neighbours' }).fit({ x })
- * fitted.predict([[0, 2], [0, 1]]) // => [2, 0]
+ * toFlat(fitted.predict([[0, 2], [0, 1]])) // => [2, 0]
  * ```
  */
 export function neighbourhoodLinkPredictor(hyper: Partial<NeighbourhoodLinkHyper> = {}): NeighbourhoodLinkPredictor {

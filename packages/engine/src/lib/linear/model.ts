@@ -360,14 +360,14 @@ export function fitLinear(
 export function writeFitDiagnostics(report: FitReport<GlmFitChannels>, fit: LinearFit, h: LinearModelHyper): void {
   const write = report.at(0)
   const { design, mean, working, params } = fit
-  const residuals = (): Residual => sub(vectorTensor(design.y), vectorTensor(mean)) as Residual
+  const residuals = (): ResidualVector => sub(vectorTensor(design.y), vectorTensor(mean)) as ResidualVector
   write('fit/residuals', residuals)
   // The hat diagonal, computed once for whichever of the two channels asks first.
-  let found: Residual | undefined
-  const hat = (weights: ArrayLike<number>): Residual => {
+  let found: ResidualVector | undefined
+  const hat = (weights: ArrayLike<number>): ResidualVector => {
     found ??= vectorTensor(
       leverage(fromView(design.x), { weights: vectorTensor(weights), fitIntercept: h.fitIntercept }),
-    ) as Residual
+    ) as ResidualVector
     return found
   }
   write('fit/leverage', () => (working === undefined ? null : hat(working)))
@@ -377,13 +377,13 @@ export function writeFitDiagnostics(report: FitReport<GlmFitChannels>, fit: Line
     const spare = sub(1, own)
     const pearson = mul(sqrt(vectorTensor(design.w)), residuals())
     const spread = mul(mul(familyOf(h).family.variance(vectorTensor(mean)), params.scale), spare)
-    const studentised = div(pearson, sqrt(spread)) as Residual
-    const cooksDistance = div(mul(square(studentised), own), mul(sum(own), spare)) as Residual
+    const studentised = div(pearson, sqrt(spread)) as ResidualVector
+    const cooksDistance = div(mul(square(studentised), own), mul(sum(own), spare)) as ResidualVector
     return { studentised, cooksDistance }
   })
 }
 
-type Residual = Tensor<'float64'>
+type ResidualVector = Tensor<'float64'>
 
 /** The centre of the penalty as one number per feature, zero for the features left out of the model. */
 function centreOf(centre: readonly number[], d: number, factors: ArrayLike<number> | undefined, who: string): number[] {

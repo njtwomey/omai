@@ -139,7 +139,8 @@ function hodgkinHuxleyRates(v: Value): { [k in 'alphaM' | 'betaM' | 'alphaH' | '
  * ```ts
  * import { hodgkinHuxleyGates } from 'omai-engine/dynamics'
  * const rest = hodgkinHuxleyGates(-65)
- * ;[rest.mInf, rest.hInf, rest.nInf].map((x) => Math.round(x * 1e4) / 1e4) // => [0.0529, 0.5961, 0.3177]
+ * const steady = [rest.mInf, rest.hInf, rest.nInf]
+ * steady.map((x) => Math.round(x * 1e4) / 1e4) // => [0.0529, 0.5961, 0.3177]
  * ```
  */
 export function hodgkinHuxleyGates(v: number): {
@@ -363,7 +364,8 @@ export interface FitzHughNagumoParameters {
  * ```ts
  * import { fitzHughNagumoField } from 'omai-engine/dynamics'
  * import { tensor, toFlat } from 'omai-engine/tensor'
- * toFlat(fitzHughNagumoField({ current: 0.5 })(0, tensor([0, 0]))) // => [0.5, 0.056]
+ * const rate = toFlat(fitzHughNagumoField({ current: 0.5 })(0, tensor([0, 0])))
+ * rate.map((x) => Math.round(x * 1e6) / 1e6) // => [0.5, 0.056]
  * ```
  */
 export function fitzHughNagumoField(parameters: FitzHughNagumoParameters = {}): OdeVectorField {

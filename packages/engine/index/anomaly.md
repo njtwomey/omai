@@ -13,9 +13,9 @@ Anomaly and outlier detection: the isolation forest and extended isolation fores
 - function `hotellingChiSquareLimit`: Chi-square limit of Hotelling's T-squared for large samples. `src/lib/anomaly/pca-detector.ts:166` `omai-engine/anomaly`
 - function `hotellingLimit`: Hotelling T-squared control limit for a new observation. `src/lib/anomaly/pca-detector.ts:143` `omai-engine/anomaly`
 - function `jacksonMudholkarLimit`: Jackson-Mudholkar control limit for PCA squared prediction error. `src/lib/anomaly/pca-detector.ts:116` `omai-engine/anomaly`
-- function `reconstructionDetector`: Turn any autoencoder into an anomaly detector. `src/lib/anomaly/autoencoder-detector.ts:118` `omai-engine/anomaly`
+- function `reconstructionDetector`: Turn any autoencoder into an anomaly detector. `src/lib/anomaly/autoencoder-detector.ts:115` `omai-engine/anomaly`
 
-- estimator `autoencoderDetector`: Autoencoder anomaly detector: reconstruction error as the score. `src/lib/anomaly/autoencoder-detector.ts:185` `omai-engine/anomaly`
+- estimator `autoencoderDetector`: Autoencoder anomaly detector: reconstruction error as the score. `src/lib/anomaly/autoencoder-detector.ts:182` `omai-engine/anomaly`
 - estimator `changePointDetector`: Change points of a series as a detector. `src/lib/anomaly/series-detectors.ts:402` `omai-engine/anomaly`
 - estimator `connectivityOutlierFactor`: Connectivity-based outlier factor detector (Tang et al.). `src/lib/anomaly/neighbours.ts:797` `omai-engine/anomaly`
 - estimator `copod`: COPOD outlier detection (the ECOD score). `src/lib/anomaly/marginal-scores.ts:436` `omai-engine/anomaly`

@@ -19,23 +19,23 @@ Part of [dynamics](../dynamics.md).
 - function `dmd`: Exact dynamic mode decomposition. `src/lib/dynamics/identification.ts:355` `omai-engine/dynamics`
 - function `doublePendulumField`: Double pendulum equations of motion. `src/lib/dynamics/mechanics.ts:297` `omai-engine/dynamics`
 - function `edmd`: Extended DMD. `src/lib/dynamics/identification.ts:462` `omai-engine/dynamics`
-- function `fitzHughNagumoField`: FitzHugh-Nagumo neuron vector field. `src/lib/dynamics/neurons.ts:369` `omai-engine/dynamics`
-- function `fitzHughNagumoHopf`: Currents between which the FitzHugh-Nagumo neuron fires. `src/lib/dynamics/neurons.ts:395` `omai-engine/dynamics`
-- function `fitzHughNagumoNeuron`: FitzHugh-Nagumo neuron model to simulate. `src/lib/dynamics/neurons.ts:416` `omai-engine/dynamics`
+- function `fitzHughNagumoField`: FitzHugh-Nagumo neuron vector field. `src/lib/dynamics/neurons.ts:371` `omai-engine/dynamics`
+- function `fitzHughNagumoHopf`: Currents between which the FitzHugh-Nagumo neuron fires. `src/lib/dynamics/neurons.ts:397` `omai-engine/dynamics`
+- function `fitzHughNagumoNeuron`: FitzHugh-Nagumo neuron model to simulate. `src/lib/dynamics/neurons.ts:418` `omai-engine/dynamics`
 - function `fixedPoints`: Find and classify equilibria of a vector field. `src/lib/dynamics/fields.ts:183` `omai-engine/dynamics`
 - function `henonMap`: Hénon map. `src/lib/dynamics/maps.ts:201` `omai-engine/dynamics`
-- function `hodgkinHuxleyField`: Hodgkin-Huxley neuron vector field. `src/lib/dynamics/neurons.ts:184` `omai-engine/dynamics`
-- function `hodgkinHuxleyGates`: Gate steady states and time constants of the Hodgkin-Huxley neuron. `src/lib/dynamics/neurons.ts:145` `omai-engine/dynamics`
-- function `hodgkinHuxleyNeuron`: Hodgkin-Huxley neuron model to simulate. `src/lib/dynamics/neurons.ts:215` `omai-engine/dynamics`
+- function `hodgkinHuxleyField`: Hodgkin-Huxley neuron vector field. `src/lib/dynamics/neurons.ts:185` `omai-engine/dynamics`
+- function `hodgkinHuxleyGates`: Gate steady states and time constants of the Hodgkin-Huxley neuron. `src/lib/dynamics/neurons.ts:146` `omai-engine/dynamics`
+- function `hodgkinHuxleyNeuron`: Hodgkin-Huxley neuron model to simulate. `src/lib/dynamics/neurons.ts:216` `omai-engine/dynamics`
 - function `ikedaMap`: The Ikeda map of a laser in a ring cavity. `src/lib/dynamics/maps.ts:291` `omai-engine/dynamics`
-- function `interspikeIntervals`: Gaps between successive spike times. `src/lib/dynamics/neurons.ts:541` `omai-engine/dynamics`
-- function `izhikevichField`: Izhikevich neuron vector field. `src/lib/dynamics/neurons.ts:301` `omai-engine/dynamics`
-- function `izhikevichNeuron`: Izhikevich neuron model to simulate. `src/lib/dynamics/neurons.ts:325` `omai-engine/dynamics`
+- function `interspikeIntervals`: Gaps between successive spike times. `src/lib/dynamics/neurons.ts:543` `omai-engine/dynamics`
+- function `izhikevichField`: Izhikevich neuron vector field. `src/lib/dynamics/neurons.ts:302` `omai-engine/dynamics`
+- function `izhikevichNeuron`: Izhikevich neuron model to simulate. `src/lib/dynamics/neurons.ts:326` `omai-engine/dynamics`
 - function `lagrangianAccelerations`: Euler-Lagrange accelerations of a batch of states in a few passes. `src/lib/dynamics/mechanics.ts:98` `omai-engine/dynamics`
 - function `lagrangianEnergies`: Energy qdot.dL/dqdot - L of every state of a batch. `src/lib/dynamics/mechanics.ts:137` `omai-engine/dynamics`
-- function `leakyIntegrateAndFireField`: Leaky integrate-and-fire neuron vector field. `src/lib/dynamics/neurons.ts:468` `omai-engine/dynamics`
-- function `leakyIntegrateAndFireNeuron`: Leaky integrate-and-fire neuron model to simulate. `src/lib/dynamics/neurons.ts:488` `omai-engine/dynamics`
-- function `lifInterspikeInterval`: Interspike interval of the leaky integrate-and-fire neuron. `src/lib/dynamics/neurons.ts:520` `omai-engine/dynamics`
+- function `leakyIntegrateAndFireField`: Leaky integrate-and-fire neuron vector field. `src/lib/dynamics/neurons.ts:470` `omai-engine/dynamics`
+- function `leakyIntegrateAndFireNeuron`: Leaky integrate-and-fire neuron model to simulate. `src/lib/dynamics/neurons.ts:490` `omai-engine/dynamics`
+- function `lifInterspikeInterval`: Interspike interval of the leaky integrate-and-fire neuron. `src/lib/dynamics/neurons.ts:522` `omai-engine/dynamics`
 - function `limitCycle`: Find a periodic orbit by shooting. `src/lib/dynamics/nonlinear.ts:117` `omai-engine/dynamics`
 - function `logisticMap`: The logistic map x -> r x (1 - x). `src/lib/dynamics/maps.ts:127` `omai-engine/dynamics`
 - function `lorenzField`: Lorenz system vector field. `src/lib/dynamics/named-systems.ts:76` `omai-engine/dynamics`
@@ -61,9 +61,9 @@ Part of [dynamics](../dynamics.md).
 - algorithm `continuationAlgorithm`: Continue a branch of equilibria in a parameter. `src/lib/dynamics/nonlinear.ts:731` `omai-engine/dynamics`
 - algorithm `epidemicAlgorithm`: Agents moving in a room spreading a disease. `src/lib/dynamics/epidemics.ts:182` `omai-engine/dynamics`
 - algorithm `kuramotoAlgorithm`: Kuramoto coupled oscillators. `src/lib/dynamics/synchronisation.ts:327` `omai-engine/dynamics`
-- algorithm `neuronAlgorithm`: Simulate a spiking neuron model step by step. `src/lib/dynamics/neurons.ts:678` `omai-engine/dynamics`
+- algorithm `neuronAlgorithm`: Simulate a spiking neuron model step by step. `src/lib/dynamics/neurons.ts:680` `omai-engine/dynamics`
 - algorithm `orbitAlgorithm`: Iterate a map: the orbit of a point. `src/lib/dynamics/maps.ts:399` `omai-engine/dynamics`
 - algorithm `rlsAlgorithm`: Recursive least squares. `src/lib/dynamics/identification.ts:819` `omai-engine/dynamics`
 
-- table `izhikevichPresets`: Izhikevich firing patterns by name. `src/lib/dynamics/neurons.ts:275` `omai-engine/dynamics`
+- table `izhikevichPresets`: Izhikevich firing patterns by name. `src/lib/dynamics/neurons.ts:276` `omai-engine/dynamics`
 - table `namedSystems`: Lorenz, Van der Pol, Lotka-Volterra and other systems with start and span. `src/lib/dynamics/named-systems.ts:287` `omai-engine/dynamics`

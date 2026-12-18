@@ -60,8 +60,6 @@ import {
 } from './forecasters.ts'
 import { type ScalarFilterResult, scalarKalmanFilter } from './state-space.ts'
 
-type LinearGaussianModel = filtering.LinearGaussianModel
-
 /** How the level moves: a random walk, a random walk with a moving slope, or a slope alone (the smooth trend). */
 export type StructuralTrend = 'level' | 'local-linear' | 'smooth'
 
@@ -217,7 +215,7 @@ const noiseDiagonal = (layout: Layout, v: StructuralVariances): number[] =>
 const DIFFUSE = 1e6
 
 /**
- * A structural model as a {@link LinearGaussianModel}, ready for the Kalman filter of `dynamics` (stepped by
+ * A structural model as a {@link filtering.LinearGaussianModel}, ready for the Kalman filter of `dynamics` (stepped by
  * `filtering.kalmanFilterAlgorithm`, one observation at a time) and its smoother. The states are the level, the slope
  * when there is one and the season, from an approximately diffuse start.
  *
@@ -232,7 +230,7 @@ const DIFFUSE = 1e6
  * toArray(m.F) // => [[1, 1], [0, 1]]
  * ```
  */
-export function structuralModel(spec: StructuralSpec, variances: StructuralVariances): LinearGaussianModel {
+export function structuralModel(spec: StructuralSpec, variances: StructuralVariances): filtering.LinearGaussianModel {
   const layout = layoutOf(spec)
   return {
     F: layout.F,

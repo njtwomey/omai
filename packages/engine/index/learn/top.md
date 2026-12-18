@@ -76,7 +76,7 @@ Part of [learn](../learn.md).
 - estimator `entropyMinimisation`: Semi-supervised logistic regression by entropy minimisation. `src/lib/learn/semi-supervised.ts:2622` `omai-engine/learn`
 - estimator `featureUnion`: Concatenate the outputs of several transformers. `src/lib/learn/compose.ts:745` `omai-engine/learn`
 - estimator `federatedClassifier`: Federated averaging and FedProx classifier on simulated clients. `src/lib/learn/federated.ts:375` `omai-engine/learn`
-- estimator `fewShotNetwork`: Few-shot learning by episodes: prototypical and matching networks. `src/lib/learn/few-shot-network.ts:383` `omai-engine/learn`
+- estimator `fewShotNetwork`: Few-shot learning by episodes: prototypical and matching networks. `src/lib/learn/few-shot-network.ts:384` `omai-engine/learn`
 - estimator `gcnClassifier`: Graph convolutional network node classifier (semi-supervised GCN). `src/lib/learn/node-classification.ts:267` `omai-engine/learn`
 - estimator `graphAutoencoder`: Graph autoencoder: node vectors whose dot products predict edges. `src/lib/learn/graph-autoencoder.ts:569` `omai-engine/learn`
 - estimator `graphClassifier`: Graph classifier: message passing, pooling over each graph, batched. `src/lib/learn/graph-classification.ts:855` `omai-engine/learn`
@@ -113,7 +113,7 @@ Part of [learn](../learn.md).
 - estimator `nceEstimator`: Unnormalised density fitted by noise-contrastive estimation. `src/lib/learn/noise-contrastive.ts:253` `omai-engine/learn`
 - estimator `nearestCentroid`: Nearest (shrunken) centroid classifier. `src/lib/learn/neighbours.ts:1128` `omai-engine/learn`
 - estimator `neighbourhoodComponentsAnalysis`: Metric learning by neighbourhood components analysis. `src/lib/learn/metric-learning.ts:455` `omai-engine/learn`
-- estimator `neighbourhoodLinkPredictor`: Link prediction from common neighbours, Adamic-Adar and other scores. `src/lib/learn/link-prediction.ts:112` `omai-engine/learn`
+- estimator `neighbourhoodLinkPredictor`: Link prediction from common neighbours, Adamic-Adar and other scores. `src/lib/learn/link-prediction.ts:113` `omai-engine/learn`
 - estimator `nestedDichotomies`: Multiclass by a tree of binary splits. `src/lib/learn/multiclass.ts:815` `omai-engine/learn`
 - estimator `neuralOdeClassifier`: Neural ODE, augmented neural ODE and ResNet classifier with paths through the flow. `src/lib/learn/neural-ode.ts:335` `omai-engine/learn`
 - estimator `oneVsOne`: Multiclass by one classifier per pair. `src/lib/learn/multiclass.ts:404` `omai-engine/learn`

@@ -99,7 +99,8 @@ function layout(series: FourierSeries): { modes: number; batch: readonly number[
  * import { fourierSeries, heatSeriesSolution } from 'omai-engine/dynamics/pde'
  * import { toFlat } from 'omai-engine/tensor'
  * // With D = 0.01 the first mode decays by exp(-0.01 (2 pi)^2) in one unit of time.
- * toFlat(heatSeriesSolution(fourierSeries(0, [1], [0]), 0.01, 1).cos) // => [0.673825]
+ * const decayed = toFlat(heatSeriesSolution(fourierSeries(0, [1], [0]), 0.01, 1).cos)
+ * decayed.map((x) => Math.round(x * 1e6) / 1e6) // => [0.673825]
  * ```
  */
 export function heatSeriesSolution(series: FourierSeries, diffusivity: number, time: number): FourierSeries {

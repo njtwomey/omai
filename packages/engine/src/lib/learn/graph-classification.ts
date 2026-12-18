@@ -563,7 +563,7 @@ interface Network {
   readonly head: Module
 }
 
-interface Shape {
+interface GraphNetworkShape {
   readonly inWidth: number
   readonly layer: SpaceValue
   readonly layers: number
@@ -571,7 +571,7 @@ interface Shape {
   readonly pooling: SpaceValue
 }
 
-function networkOf(shape: Shape, outputs: number, key?: Key): Network {
+function networkOf(shape: GraphNetworkShape, outputs: number, key?: Key): Network {
   const make = graphLayers.make(shape.layer)
   return {
     convs: range(shape.layers).map((i) =>

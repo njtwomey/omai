@@ -298,20 +298,20 @@ export interface MarkovSwitchingProblem {
   readonly x0: number[]
 }
 
-type Objective = (x: ArrayLike<number>) => {
+type SwitchingObjective = (x: ArrayLike<number>) => {
   readonly evaluation: Evaluation | undefined
   readonly value: number
   readonly gradient: number[]
 }
 
-const objectives = new WeakMap<Layout, Objective>()
+const objectives = new WeakMap<Layout, SwitchingObjective>()
 
 /** The objective and its gradient at a point; the work at the last point is kept, one per layout. */
-function objectiveOf(layout: Layout): Objective {
+function objectiveOf(layout: Layout): SwitchingObjective {
   let kept = objectives.get(layout)
   if (kept !== undefined) return kept
   let at: number[] = []
-  let found: ReturnType<Objective> | undefined
+  let found: ReturnType<SwitchingObjective> | undefined
   kept = (x) => {
     if (found === undefined || at.length !== x.length || at.some((v, i) => v !== x[i])) {
       at = Array.from(x)

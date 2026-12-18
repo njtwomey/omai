@@ -8,17 +8,17 @@ Part of [dynamics](../dynamics.md).
 
 - function `advection1d`: Linear advection u_t + a u_x = 0 by first-order upwind. `src/lib/dynamics/pde/finite-difference.ts:553` `omai-engine/dynamics/pde`
 - function `allenCahn`: Allen-Cahn equation (phase separation). `src/lib/dynamics/pde/spectral.ts:653` `omai-engine/dynamics/pde`
-- function `applyModeMultiplier`: Apply a per-mode multiplier to Fourier series. `src/lib/dynamics/pde/periodic-heat.ts:283` `omai-engine/dynamics/pde`
+- function `applyModeMultiplier`: Apply a per-mode multiplier to Fourier series. `src/lib/dynamics/pde/periodic-heat.ts:284` `omai-engine/dynamics/pde`
 - function `burgersRiemann`: The exact solution of the Riemann problem for Burgers' equation. `src/lib/dynamics/pde/finite-volume.ts:382` `omai-engine/dynamics/pde`
 - function `chebyshevBvp`: Solve a boundary-value problem by Chebyshev collocation. `src/lib/dynamics/pde/spectral.ts:173` `omai-engine/dynamics/pde`
 - function `conservationLaw`: Finite-volume solution of a scalar conservation law. `src/lib/dynamics/pde/finite-volume.ts:337` `omai-engine/dynamics/pde`
-- function `evaluateSeries`: Evaluate Fourier series on a periodic grid or at points. `src/lib/dynamics/pde/periodic-heat.ts:133` `omai-engine/dynamics/pde`
-- function `fitPhysicsInformedMultiplier`: Physics-informed least-squares multiplier per Fourier mode for the periodic heat equation. `src/lib/dynamics/pde/periodic-heat.ts:208` `omai-engine/dynamics/pde`
+- function `evaluateSeries`: Evaluate Fourier series on a periodic grid or at points. `src/lib/dynamics/pde/periodic-heat.ts:134` `omai-engine/dynamics/pde`
+- function `fitPhysicsInformedMultiplier`: Physics-informed least-squares multiplier per Fourier mode for the periodic heat equation. `src/lib/dynamics/pde/periodic-heat.ts:209` `omai-engine/dynamics/pde`
 - function `fokkerPlanck`: Evolve a density under the Fokker-Planck equation. `src/lib/dynamics/pde/fokker-planck.ts:322` `omai-engine/dynamics/pde`
 - function `fourierSeries`: A batch of periodic functions as Fourier series: mean, cosine and sine coefficients. `src/lib/dynamics/pde/periodic-heat.ts:67` `omai-engine/dynamics/pde`
 - function `heat`: Heat equation on a 1-D or 2-D grid with boundary conditions. `src/lib/dynamics/pde/finite-difference.ts:315` `omai-engine/dynamics/pde`
 - function `heat1d`: Solve the one-dimensional heat equation. `src/lib/dynamics/pde/finite-difference.ts:373` `omai-engine/dynamics/pde`
-- function `heatSeriesSolution`: Exact solution of the periodic heat equation for a Fourier series. `src/lib/dynamics/pde/periodic-heat.ts:105` `omai-engine/dynamics/pde`
+- function `heatSeriesSolution`: Exact solution of the periodic heat equation for a Fourier series. `src/lib/dynamics/pde/periodic-heat.ts:106` `omai-engine/dynamics/pde`
 - function `kdv`: Korteweg-de Vries equation (solitons). `src/lib/dynamics/pde/spectral.ts:618` `omai-engine/dynamics/pde`
 - function `kuramotoSivashinsky`: Kuramoto-Sivashinsky equation (spatiotemporal chaos). `src/lib/dynamics/pde/spectral.ts:577` `omai-engine/dynamics/pde`
 - function `meshHeatRollout`: Heat equation on an irregular mesh as explicit message passing. `src/lib/dynamics/pde/mesh-heat.ts:174` `omai-engine/dynamics/pde`

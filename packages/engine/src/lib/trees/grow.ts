@@ -29,10 +29,10 @@ import { deepest, MajorityScore, OrderedSum, SquaredScore } from './_running.ts'
 import { type NodeBounds, TREE_CLASSIFIER_FIT, TREE_GROW, TREE_REGRESSOR_FIT } from './channels.ts'
 import {
   allowedFeatures,
-  type Bounds,
   boundedValue,
   childBounds,
   interactionGroups,
+  type LeafBounds,
   monotonicOf,
   openGroups,
   UNBOUNDED,
@@ -142,7 +142,7 @@ export interface GrownNode {
   /** The key the node's search drew with (which features, which thresholds), so that the search can be run again. */
   readonly drawn?: Key
   /** With monotonic constraints: the bounds of the node's value, in the units of {@link monotonicValue}. */
-  readonly bounds?: Bounds
+  readonly bounds?: LeafBounds
   /** With monotonic constraints: the cuts the node's search refused. */
   readonly refused?: number
   /** With interaction constraints: the groups that hold every feature split on above the node. */
@@ -254,7 +254,7 @@ export function growTreeAlgorithm(
   const allowedAt = (node: GrownNode): number[] | undefined =>
     groups === undefined ? undefined : allowedFeatures(groups, node.groups ?? [])
   // The bounds of a classifier are kept on the first class's share; what is reported is on the second's probability.
-  const reported = ([lower, upper]: Bounds): NodeBounds =>
+  const reported = ([lower, upper]: LeafBounds): NodeBounds =>
     problem.k > 0 ? { lower: 1 - upper, upper: 1 - lower } : { lower, upper }
   const stopsHere = (rows: Int32Array, weight: number, depth: number, impurity: number): boolean =>
     depth >= maxDepth ||
@@ -338,7 +338,7 @@ export function growTreeAlgorithm(
     }
   }
   /** A node's value brought within its bounds (a classifier keeps counts: the share of the first class moves). */
-  const valueWithin = (rows: Int32Array, weight: number, bounds: Bounds | undefined): number[] => {
+  const valueWithin = (rows: Int32Array, weight: number, bounds: LeafBounds | undefined): number[] => {
     const value = nodeValue(problem, rows)
     if (bounds === undefined) return value
     if (problem.k === 0) return [boundedValue(value[0] ?? 0, bounds)]

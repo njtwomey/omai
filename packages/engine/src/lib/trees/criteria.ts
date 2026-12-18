@@ -14,7 +14,7 @@ import type { MatrixView } from '../learn/validation.ts'
 import { weightedPercentile } from '../metrics/index.ts'
 import { foldIn, type Key, uniform } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
-import { type Bounds, UNBOUNDED } from './constraints.ts'
+import { type LeafBounds, UNBOUNDED } from './constraints.ts'
 import { surrogateSplits } from './surrogate.ts'
 import type { Surrogate } from './tree.ts'
 
@@ -356,7 +356,7 @@ export interface SearchOptions {
   /**
    * The bounds of the node's value under `monotonic` constraints, in the units of {@link monotonicValue} (default free).
    */
-  readonly bounds?: Bounds
+  readonly bounds?: LeafBounds
 }
 
 /**
@@ -546,7 +546,7 @@ class NodeSearch {
   readonly candidates: SplitCandidate[] = []
   readonly cuts: CutSink | undefined
   /** The bounds of the node's value, and how many cuts the monotonic constraints have refused. */
-  readonly bounds: Bounds
+  readonly bounds: LeafBounds
   refused = 0
   /** The current feature's candidates kept so far (best first when limited). */
   kept: SplitCandidate[] = []
@@ -572,7 +572,7 @@ class NodeSearch {
     parent: number,
     record: number | 'all' | undefined,
     cuts?: CutSink,
-    bounds: Bounds = UNBOUNDED,
+    bounds: LeafBounds = UNBOUNDED,
   ) {
     this.cuts = cuts
     this.bounds = bounds

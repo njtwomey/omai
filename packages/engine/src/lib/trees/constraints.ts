@@ -10,10 +10,10 @@ import { OmaiError } from '../base/index.ts'
 import { arange, toFlat } from '../tensor/index.ts'
 
 /** The range a node's value, and every value below it, must lie in: lower and upper end (infinite when free). */
-export type Bounds = readonly [number, number]
+export type LeafBounds = readonly [lower: number, upper: number]
 
 /** The bounds of a root: none. */
-export const UNBOUNDED: Bounds = [Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY]
+export const UNBOUNDED: LeafBounds = [Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY]
 
 /**
  * Check monotonic constraints against the data of a fit.
@@ -136,7 +136,7 @@ export function openGroups(groups: readonly (readonly number[])[], open: readonl
  * boundedValue(3, [0, 2]) // => 2
  * ```
  */
-export function boundedValue(value: number, bounds: Bounds): number {
+export function boundedValue(value: number, bounds: LeafBounds): number {
   return Math.min(Math.max(value, bounds[0]), bounds[1])
 }
 
@@ -157,15 +157,15 @@ export function boundedValue(value: number, bounds: Bounds): number {
  * ```
  */
 export function childBounds(
-  bounds: Bounds,
+  bounds: LeafBounds,
   sign: number,
   left: number,
   right: number,
-): { readonly left: Bounds; readonly right: Bounds } {
+): { readonly left: LeafBounds; readonly right: LeafBounds } {
   if (sign === 0) return { left: bounds, right: bounds }
   const middle = boundedValue((left + right) / 2, bounds)
-  const below: Bounds = [bounds[0], middle]
-  const above: Bounds = [middle, bounds[1]]
+  const below: LeafBounds = [bounds[0], middle]
+  const above: LeafBounds = [middle, bounds[1]]
   return sign > 0 ? { left: below, right: above } : { left: above, right: below }
 }
 
@@ -192,7 +192,7 @@ export function monotoneValues(
   values: readonly number[],
   monotonic: readonly number[],
 ): number[] {
-  const bounds: Bounds[] = values.map(() => UNBOUNDED)
+  const bounds: LeafBounds[] = values.map(() => UNBOUNDED)
   const out = values.slice()
   for (let node = 0; node < values.length; node++) {
     const own = bounds[node] ?? UNBOUNDED

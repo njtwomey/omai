@@ -1,5 +1,5 @@
 omai-engine/agents	648	26488aa57ee4
-omai-engine/anomaly	219	e3224e5be7f5
+omai-engine/anomaly	219	09fc1b2b494a
 omai-engine/autodiff	62	03028cbffb14
 omai-engine/base	92	aa64a72abb1c
 omai-engine/causal	185	ce50633a12bb
@@ -106,9 +106,9 @@ omai-engine/systems	127	9bc3b5832b7d
 omai-engine/tensor	263	cbfc4a8636d0
 omai-engine/text	402	10d269eef389
 omai-engine/text/subword	41	c420f53cffed
-omai-engine/timeseries	562	2c90c3301edf
+omai-engine/timeseries	562	cb2f23bcf096
 omai-engine/trace	291	b0d744a8daa9
-omai-engine/trees	307	0f1b0b229df1
+omai-engine/trees	307	16d6ad6f93e1
 omai-engine/tune	240	387aff67fe01
 omai-engine/vision	457	9e2479db9dac
 omai-engine/worlds	149	072acb4a7919
@@ -131,4 +131,4 @@ omai-render/svg	19	955e2dc8c790
 omai-render/theme	54	3ef6982b717d
 omai-render/trace	22	a3f38dda16b2
 omai-render/views	304	2e6c4409f9d2
-total	27107	53ae5d180d2e
+total	27107	10f57b173fdb

@@ -16,9 +16,9 @@ import { fromView, type MatrixView } from '../learn/validation.ts'
 import { any, arange, div, isnan, mul, toFlat } from '../tensor/index.ts'
 import {
   allowedFeatures,
-  type Bounds,
   boundedValue,
   childBounds,
+  type LeafBounds,
   monotoneValues,
   openGroups,
   UNBOUNDED,
@@ -169,7 +169,7 @@ interface BestSplit {
 /** What a node is born with under the constraints. */
 interface Born {
   /** The bounds of its value, and of every value below it. */
-  readonly bounds: Bounds
+  readonly bounds: LeafBounds
   /** The interaction groups that hold every feature split on above it. */
   readonly open: readonly number[]
   /** Under monotonic constraints: the value its gains are measured from (0 at the root, as scikit-learn). */
@@ -226,7 +226,8 @@ function histogramGrower({ m, w, y, loss, h, monotonic, groups }: BoostEnv): Sta
   // Histograms freed by split nodes, reused by later nodes and stages.
   const pool: Float64Array[] = []
   const take = (): Float64Array => pool.pop() ?? new Float64Array(width)
-  const within = (g: number, hs: number, bounds: Bounds): number => boundedValue(-g / (hs + lambda || 1e-12), bounds)
+  const within = (g: number, hs: number, bounds: LeafBounds): number =>
+    boundedValue(-g / (hs + lambda || 1e-12), bounds)
   const allFeatures = toFlat(arange(d))
   return ({ c, bag, residual, column }) => {
     const hess = loss.hessian?.(column, c)

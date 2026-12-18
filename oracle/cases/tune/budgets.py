@@ -1,8 +1,8 @@
 """The two budget models of the tuning chapter in numpy and scipy.
 
-The expected best of b draws from a pool of scores, by enumerating every one of the N**b ordered draws with replacement,
-and the power law a + b t**-c through a learning curve, by the Levenberg-Marquardt least squares of scipy started from the
-best point of a dense grid of rates.
+The expected best of b draws from a pool of scores, by enumerating every one of the N**b ordered draws with
+replacement, and the power law a + b t**-c through a learning curve, by the Levenberg-Marquardt least squares of
+scipy started from the best point of a dense grid of rates.
 """
 
 import itertools

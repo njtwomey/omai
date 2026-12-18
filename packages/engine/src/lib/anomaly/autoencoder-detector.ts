@@ -39,12 +39,9 @@ export interface Reconstructor {
   }
 }
 
-/** The parameters of the network inside a fitted reconstruction detector. */
-type Rebuilder = TrainerParams
-
 /** The fitted value of the autoencoder at a state of its training. */
 const fitOf = (model: Reconstructor, data: LearnData) =>
-  fromMethod<TrainState, Rebuilder>(model.method(data), (s) => ({
+  fromMethod<TrainState, TrainerParams>(model.method(data), (s) => ({
     params: stateToJson(s.params),
     buffers: stateToJson(s.buffers),
     d: asTensor(data.x).shape[1] ?? 1,
@@ -53,7 +50,7 @@ const fitOf = (model: Reconstructor, data: LearnData) =>
   }))
 
 /** The reconstruction of rows and what it misses, as steps. */
-function reconstructionScore(model: Reconstructor, params: Rebuilder) {
+function reconstructionScore(model: Reconstructor, params: TrainerParams) {
   const rebuilt = model.revive(params)
   return (x: TensorLike, step: Steps) => {
     const rows = step('rows', () => {
@@ -88,7 +85,7 @@ export interface ReconstructionDetectorHyper {
 export type ReconstructionDetector = FittedDetector<
   ReconstructionDetectorHyper,
   TrainState,
-  Rebuilder,
+  TrainerParams,
   null,
   object,
   TrainerFitChannels,
@@ -123,7 +120,7 @@ export function reconstructionDetector(
   return fittedDetector<
     ReconstructionDetectorHyper,
     TrainState,
-    Rebuilder,
+    TrainerParams,
     null,
     object,
     TrainerFitChannels,
@@ -153,7 +150,7 @@ export interface AutoencoderDetectorHyper extends AutoencoderHyper {
 export type AutoencoderDetector = FittedDetector<
   AutoencoderDetectorHyper,
   TrainState,
-  Rebuilder,
+  TrainerParams,
   null,
   object,
   AutoencoderFitChannels,
@@ -191,7 +188,7 @@ export function autoencoderDetector(hyper: Partial<AutoencoderDetectorHyper> = {
   return fittedDetector<
     AutoencoderDetectorHyper,
     TrainState,
-    Rebuilder,
+    TrainerParams,
     null,
     object,
     AutoencoderFitChannels,

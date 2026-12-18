@@ -371,13 +371,14 @@ const hits = (logProbabilities: Value, truth: Tensor): Tensor =>
  * @example
  * ```ts
  * import { fewShotNetwork } from 'omai-engine/learn'
+ * import { toFlat } from 'omai-engine/tensor'
  * // Four training classes in two columns; the third column is noise.
  * const x = [[0, 0, 5], [0.1, 0, -5], [1, 0, 4], [1.1, 0, -4], [0, 1, -5], [0, 1.1, 5], [1, 1, -4], [1, 1.1, 4]]
  * const y = [0, 0, 1, 1, 2, 2, 3, 3]
  * const fitted = fewShotNetwork({ code: 2, hidden: [], ways: 2, shots: 1, queries: 1, learningRate: 0.1 }).fit({ x, y })
  * // Two new classes, one example of each, and two rows to place.
  * const support = { x: [[0.5, 3, 5], [0.5, -3, -5]], y: [7, 8] }
- * fitted.classify(support, [[0.5, 3, -5], [0.5, -3, 5]]) // => [7, 8]
+ * toFlat(fitted.classify(support, [[0.5, 3, -5], [0.5, -3, 5]])) // => [7, 8]
  * ```
  */
 export function fewShotNetwork(hyper: Partial<FewShotNetworkHyper> = {}): FewShotNetwork {

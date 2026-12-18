@@ -65,8 +65,8 @@ Part of [timeseries](../timeseries.md).
 - function `stimp`: The pan matrix profile (stumpy.stimp, run to completion). `src/lib/timeseries/pan-profile.ts:278` `omai-engine/timeseries`
 - function `stl`: STL seasonal-trend decomposition; mstl handles several seasons. `src/lib/timeseries/stl.ts:415` `omai-engine/timeseries`
 - function `stomp`: The exact matrix profile by STOMP (row order); equal to stump's. `src/lib/timeseries/matrix-profile.ts:246` `omai-engine/timeseries`
-- function `structuralComponents`: Level, slope and season of a series under a structural model. `src/lib/timeseries/structural.ts:265` `omai-engine/timeseries`
-- function `structuralLogLikelihood`: Log-likelihood of a series under a structural model. `src/lib/timeseries/structural.ts:319` `omai-engine/timeseries`
+- function `structuralComponents`: Level, slope and season of a series under a structural model. `src/lib/timeseries/structural.ts:263` `omai-engine/timeseries`
+- function `structuralLogLikelihood`: Log-likelihood of a series under a structural model. `src/lib/timeseries/structural.ts:317` `omai-engine/timeseries`
 - function `stump`: The exact matrix profile by STUMP. `src/lib/timeseries/matrix-profile.ts:146` `omai-engine/timeseries`
 - function `thetaSeason`: Test for a season and take it out, as Theta does. `src/lib/timeseries/theta.ts:75` `omai-engine/timeseries`
 - function `timeSeriesFeatures`: The features of one series as a labelled vector. `src/lib/timeseries/features.ts:99` `omai-engine/timeseries`
@@ -91,7 +91,7 @@ Part of [timeseries](../timeseries.md).
 - estimator `particleFilter`: Particle filter over a state-space model. `src/lib/timeseries/state-filters.ts:281` `omai-engine/timeseries`
 - estimator `rocket`: ROCKET random convolution features of time series. `src/lib/timeseries/rocket.ts:292` `omai-engine/timeseries`
 - estimator `seasonalNaive`: Seasonal naive forecast, the baseline for a series. `src/lib/timeseries/forecasters.ts:157` `omai-engine/timeseries`
-- estimator `structuralForecaster`: Structural time series: level, slope and season on the Kalman filter. `src/lib/timeseries/structural.ts:600` `omai-engine/timeseries`
+- estimator `structuralForecaster`: Structural time series: level, slope and season on the Kalman filter. `src/lib/timeseries/structural.ts:598` `omai-engine/timeseries`
 - estimator `thetaForecaster`: The Theta method: smoothing plus half the slope. `src/lib/timeseries/theta.ts:295` `omai-engine/timeseries`
 
 - algorithm `arOrderAlgorithm`: Choose an autoregressive order. `src/lib/timeseries/arma-fit.ts:200` `omai-engine/timeseries`
