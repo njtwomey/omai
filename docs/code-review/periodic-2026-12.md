@@ -1,0 +1,150 @@
+# Periodic code review of the engine, December 2026
+
+Written 2026-12-18, after the 22 branches of 17 and 18 December were merged into `main` (`2cfa5b3ac`). A periodic review,
+not a complete one: it spends the effort where a fault spreads furthest and where the most new code has the fewest
+reference checks. Rendering (`packages/render`) is out of scope for now.
+
+The structural review of November (this folder, [plan.md](plan.md)) looked at how the code is composed. This one looks
+at whether it is right: the models and numerics, repeatability, and the repository's own philosophy, observability and
+correctness of machine-learning models.
+
+## What is reviewed for
+
+- **Correctness of models and numerics.** The maths against scipy, scikit-learn or the paper; shapes and edge cases
+  (empty input, one class, ties, NaN, degenerate data); convergence that is reported honestly.
+- **Repeatability.** The same seed gives the same tape. A session sought to step $k$, a session advanced to $k$ and a
+  fresh run stopped at $k$ agree. A fork with the same options continues exactly like the straight run; a fork with a
+  different seed changes the trajectory wherever there is randomness. No hidden module state, no key used twice.
+- **Observability.** Every iterative routine is an `Algorithm` with a typed channel table; what a method declares on its
+  tape is what it emits; the observables describe the model, not only its loop.
+- **The repository's rules** (`CLAUDE.md`). A model is an objective and the solver is a slot; randomness only through
+  `Key`s and `Context`; no clocks, `Math.random` or `console` in published source; no hand-built arrays; no local copies
+  of generic helpers; no second version of something that exists.
+- **Design.** Single-purpose modules, dependencies that go one way, no reaching into another domain's private files.
+
+## Size
+
+About 1,010,000 lines of engine source in 69 domains; the join added about 140,000.
+
+| Area                     | Lines  | Added in the join | Golden test files |
+| ------------------------ | ------ | ----------------- | ----------------- |
+| `learn`                  | 71,300 | 29,500            | 35                |
+| `probprog`               | 95,500 | 6,900             | 14                |
+| `timeseries`             | 21,400 | 10,000            | 27                |
+| `agents`, `search`, `rl` | 55,300 | 15,000            | 23                |
+| `trees`, `ensembles`     | 21,900 | 4,500             | 5                 |
+| `anomaly`                | 6,800  | 4,300             | 6                 |
+| `trace`                  | 9,500  | 2,400             | 1                 |
+
+## The areas, in order
+
+### Area 1: the shared core of observability (first)
+
+`trace` (runs, sessions, seek, fork, channels, run card, inner runs), `learn/bases` (trainer, iterative, sweep and agent
+sessions, `_observed.ts`, `_trainer.ts`), `random` and `context`, `exposition`. Small code that every estimator stands on.
+
+Probes: same-seed tapes; seek against advance against a fresh run; fork with the same and with a different seed; declared
+channels against emitted ones. A sample across the bases (an iterative GLM, a tree or ensemble, a neural trainer, a
+clustering method, an agent), then, if cheap, every estimator in the observables conformance cases
+(`packages/engine/src/testing/observables-*-cases.ts`).
+
+Known points to confirm and explain: a different fork seed changes a trainer session's run id and seed but not its
+trajectory; `queries()` writes named tensors as one value that cannot be read back; a stepped session rescores the
+training data every step.
+
+### Area 3: a sweep for the rules (with area 1)
+
+Mostly greps across the whole engine, then reading the hits: estimators fused to one solver; iterative loops that are not
+`Algorithm`s; clocks, `Math.random`, `console`; duplicated implementations; copied helpers; imports of another domain's
+underscore files. The November scans are reused (`scripts/review/names.mjs`, `scan.mjs`, `types.mjs`; see
+[README.md](README.md)).
+
+Known duplicates: the Gittins index (`rl/gittins.*` and `agents/gittins.ts`), affine and RandAugment (two files in
+`vision`), `withInputJitter` and `withJitter`, two dual encoders, two physics-informed networks.
+
+### Area 2: models where the new code is (after areas 1 and 3)
+
+In this order: `learn`'s new estimators (few-shot, contrastive and dual encoders, preference training, physics-informed
+networks, graph classification and pooling, autoencoders, semi-supervised and metric learning); `trees` and `ensembles`
+(monotone and interaction constraints, categorical boosting, the change to histogram boosting's bin edges, the files two
+lanes both edited); `timeseries` (structural, Markov switching, automatic ARIMA and ETS, Theta, Croston, ROCKET,
+Prophet-like); `agents`, `search`, `rl` (RRT, PRM, Theta*, D* Lite, PPO variants, Gittins, Bayesian optimisation, BOHB,
+PBT); `anomaly` (deep SVDD, half-space trees, the series detectors). With them, the 142 estimators that still have no
+reference fixture.
+
+### Lighter, or later
+
+`probprog`: the EP and VI digests already pin it, so only the new parts (simulation-based inference, LOO-PIT, power
+scaling, the 43 new distributions). `tensor`, `autodiff`, `numerics`: unchanged and covered by `checkPrimitive`.
+
+### Known issues folded in
+
+HMC's default of 10 leapfrog steps resonates on a one-dimensional Gaussian (sd 1.24 against 0.70); three HDBSCAN
+differences from scikit-learn (probabilities with sub-clusters, a 9-point labelling, `allowSingleCluster`); `betainc`
+wrong for $b$ above about $10^{16}$; `svi-cubo` collapses on the normal-mean model; losses without shape checks
+(`dpo`, `ipo`, `slic`, `bradleyTerry`, `orpo`, `simpo`, `multiLabelSoftMargin`, `hingeEmbedding`, `dice`,
+`bernoulliLogLikelihood`); `gamlssAlgorithm` in `rs` mode with no predictors reports converged.
+
+## How it runs
+
+- **One stream.** One review agent at a time (the owner's choice). It works area by area and stops after each pass to
+  report.
+- **Read and probe, never fix.** The agent changes nothing in the repository. Probes are small scripts in the scratchpad,
+  run niced with one worker; it runs only focused existing test files, one at a time; no gate, no digests, no fixture
+  generation, no network.
+- **Evidence for every finding.** A probe that was run (input and the wrong output) or a precise reading at
+  `file:line`, and a reference for numerics. Each is marked CONFIRMED (run) or PLAUSIBLE (read only); anything without
+  support is dropped.
+- **One ranked list, then a fix lane.** The owner picks what is fixed. Fixes go in a separate lane, each with a test that
+  fails before it and passes after.
+
+## A finding
+
+| Field    | What it holds                                             |
+| -------- | --------------------------------------------------------- |
+| id, area | `R1-03`, area 1                                           |
+| where    | `file:line`                                               |
+| summary  | one line                                                  |
+| failure  | the inputs and the wrong or surprising output             |
+| category | correctness, repeatability, observability, design or rule |
+| severity | bug, risk or nit                                          |
+| status   | CONFIRMED or PLAUSIBLE                                    |
+| evidence | the probe and its output, or the reference                |
+| fix      | one or two sentences, not applied                         |
+
+Each pass ends with a section "looked at, nothing found", so the coverage is clear.
+
+## Where things are
+
+- The brief of the current pass and the agent's working notes and findings: in the session's scratchpad while it runs
+  (`review/brief-area1-3.md`, `review/notes.md`, `review/findings.md`).
+- Kept here once a pass is done: `findings/periodic-2026-12-<area>.md`, and the decisions in [decisions.md](decisions.md).
+
+## Status
+
+| Pass | Areas                                                | State                              |
+| ---- | ---------------------------------------------------- | ---------------------------------- |
+| 1    | area 1 (observability core) and area 3 (rules sweep) | running since 2026-12-18 18:40 UTC |
+| 2    | area 2, `learn`                                      | after pass 1 is read               |
+| 3    | area 2, `trees` and `ensembles`, `timeseries`        | later                              |
+| 4    | area 2, `agents`, `search`, `rl`, `anomaly`          | later                              |
+| 5    | the new parts of `probprog`                          | later                              |
+
+## Decisions
+
+**Make repeatability a standing check.**
+Recommendation: after pass 1, add a conformance test that runs every estimator in the observables cases twice with the
+same seed and compares tapes, and checks seek and fork against a straight run.
+For: repeatability is a promise of the log contract and nothing checks it across the library; a test keeps it after the
+review. Against: it adds test time (a few seconds per estimator on small data) and needs care for estimators whose tape
+holds timings.
+
+**Keep findings in the repository.**
+Recommendation: copy each pass's findings into `findings/` here when it is done.
+For: they outlive the session and sit beside the November review. Against: some will be fixed within days, so the files
+go stale unless their status is kept.
+
+**When to fix.**
+Recommendation: fix after each pass, before the next, in one lane at a time.
+For: later passes then read code that is already right, and the owner sees progress. Against: it slows the review; a
+single fix wave at the end would batch the testing.

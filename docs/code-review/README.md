@@ -16,6 +16,8 @@ review of whether each function is perfect. Started 2026-11-07.
 | [log.md](log.md)             | dated notes: decisions, noteworthy things found, gotchas                                                                                                                                                                               |
 | [reports/](reports/)         | outputs worth keeping that the scripts would otherwise regenerate: `duplicates-strict.txt` (verified duplicate function clusters), `tensor-migration-candidates.txt` (local vector and matrix types left alone, to migrate to tensors) |
 
+The periodic review of December 2026 (correctness, repeatability, observability) has its own plan: [periodic-2026-12.md](periodic-2026-12.md).
+
 Findings from the reading agents are written to `findings/<cluster>.md` in this folder when each cluster is done.
 
 ## Re-running the scans
