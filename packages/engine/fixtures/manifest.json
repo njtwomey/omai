@@ -1448,12 +1448,60 @@
       "cases": 4
     },
     {
+      "fixture": "kernel_methods/feature_ridge_estimator.json",
+      "source": "oracle/cases/kernel_methods/feature_ridge_estimator.py",
+      "reference": {
+        "scikit-learn": "1.9.1"
+      },
+      "cases": 3
+    },
+    {
+      "fixture": "kernel_methods/kernel_classifiers.json",
+      "source": "oracle/cases/kernel_methods/kernel_classifiers.py",
+      "reference": {
+        "scikit-learn": "1.9.1"
+      },
+      "cases": 3
+    },
+    {
+      "fixture": "kernel_methods/kernel_multivariate.json",
+      "source": "oracle/cases/kernel_methods/kernel_multivariate.py",
+      "reference": {
+        "scikit-learn": "1.9.1"
+      },
+      "cases": 4
+    },
+    {
+      "fixture": "kernel_methods/kernel_quantile.json",
+      "source": "oracle/cases/kernel_methods/kernel_quantile.py",
+      "reference": {
+        "scikit-learn": "1.9.1"
+      },
+      "cases": 4
+    },
+    {
       "fixture": "kernel_methods/kernel_ridge.json",
       "source": "oracle/cases/kernel_methods/kernel_ridge.py",
       "reference": {
         "scikit-learn": "1.9.1"
       },
       "cases": 9
+    },
+    {
+      "fixture": "kernel_methods/multiple_kernel.json",
+      "source": "oracle/cases/kernel_methods/multiple_kernel.py",
+      "reference": {
+        "numpy": "2.5.4"
+      },
+      "cases": 2
+    },
+    {
+      "fixture": "kernel_methods/online_learners.json",
+      "source": "oracle/cases/kernel_methods/online_learners.py",
+      "reference": {
+        "scikit-learn": "1.9.1"
+      },
+      "cases": 17
     },
     {
       "fixture": "kernel_methods/pls.json",
