@@ -24,7 +24,7 @@ import {
   type WrittenChoices,
 } from '../../learn/index.ts'
 import { choice, dict, int } from '../../space/index.ts'
-import { arange, fromStorage, type Tensor, type TensorLike, tensor, zeros } from '../../tensor/index.ts'
+import { arange, asTensor, type Tensor, type TensorLike, tensor, zeros } from '../../tensor/index.ts'
 import {
   type AlignmentModelKind,
   alignmentLayout,
@@ -159,10 +159,7 @@ function queryChain(params: WordAlignerParams): Chain<WordAlignerAnswers, WordAl
     return {
       answers: { predicted: step('predicted', () => aligned().alignments) },
       channels: {
-        'query/offsets': step(
-          'query/offsets',
-          () => fromStorage(Int32Array.from(aligned().offsets), [aligned().offsets.length], 'int32') as Tensor<'int32'>,
-        ),
+        'query/offsets': step('query/offsets', () => asTensor(aligned().offsets, 'int32') as Tensor<'int32'>),
         'query/posterior': step('query/posterior', () => aligned().posterior),
         'query/logProbability': step('query/logProbability', () => tensor(aligned().logProbability)),
       },

@@ -5,6 +5,7 @@
  * Bradley-Terry model. The data are paired comparisons whose players are the (request, reply) pairs.
  */
 
+import { range } from '../base/index.ts'
 import { type ComparisonData, comparisons, type DatasetGenerator } from '../data/index.ts'
 import { foldIn, gumbel, uniform } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
@@ -143,7 +144,7 @@ export const replyPreferences: DatasetGenerator<ReplyPreferences> = {
     const n = knobs['pairs'] as number
     const temperature = knobs['temperature'] as number
     const tasks = knobs['part'] === 'test' ? TEST : TRAIN
-    const asked = Array.from({ length: P }, (_, p) => tasks[p % tasks.length] as Task)
+    const asked = range(P).map((p) => tasks[p % tasks.length] as Task)
     // The two sets of requests draw apart, so a test request offers its own mix of replies.
     const part = foldIn(k, knobs['part'] === 'test' ? 1 : 0)
     // Each request offers its own kinds of reply: the first A of a random order.

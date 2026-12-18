@@ -11,7 +11,7 @@
  * @index function IBM word alignment Models 1 and 2 by EM, alignments at every step.
  */
 
-import { OmaiError } from '../base/index.ts'
+import { OmaiError, range } from '../base/index.ts'
 import { key } from '../random/index.ts'
 import {
   div,
@@ -433,7 +433,7 @@ export function wordAlignmentModel(
     const flat = toFlat(state.positions ?? initialPositions(layout))
     for (const [name, first] of layout.lengths) {
       const [l, m] = name.split(',').map(Number) as [number, number]
-      positions[name] = Array.from({ length: m }, (_, j) => flat.slice(first + j * (l + 1), first + (j + 1) * (l + 1)))
+      positions[name] = range(m).map((j) => flat.slice(first + j * (l + 1), first + (j + 1) * (l + 1)))
     }
   }
   return {
