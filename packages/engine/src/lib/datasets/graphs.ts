@@ -28,7 +28,14 @@ import {
   LES_MISERABLES_NAMES,
   LES_MISERABLES_WEIGHTS,
 } from './_data/graphs.data.ts'
-import { ATOMIC_WEIGHTS, formulaOf, MOLECULES, parseSmiles } from './_molecules.ts'
+import {
+  formulaOf,
+  MOLECULE_ELEMENTS,
+  MOLECULES,
+  molecularWeightOf,
+  moleculeRecord,
+  parseSmiles,
+} from './_molecules.ts'
 import { labels, matrix, stamp } from './_util.ts'
 
 function pairs(flat: readonly number[]): number[][] {
@@ -550,37 +557,10 @@ export const graphFamilies: DatasetGenerator<GraphData> = {
  * ```
  */
 export function smallMolecules(): Generated<GraphData> {
-  const elements = ['C', 'N', 'O', 'S', 'P', 'F', 'Cl', 'Br', 'I', 'B']
-  const bondTypes = [1, 2, 3, 1.5]
   const parsed = MOLECULES.map((m) => parseSmiles(m.smiles))
-  const graphs = parsed.map((p) =>
-    graphRecord(
-      p.bonds.map(([a, b]) => [a, b]),
-      {
-        nNodes: p.atoms.length,
-        nodeLabels: p.atoms.map((a) => elements.indexOf(a)),
-        edgeLabels: p.bonds.map(([, , o]) => bondTypes.indexOf(o)),
-        nodeFeatures: matrix(
-          p.atoms.flatMap((a, i) => [
-            ...elements.map((e) => (e === a ? 1 : 0)),
-            p.hydrogens[i] ?? 0,
-            p.aromatic[i] === true ? 1 : 0,
-          ]),
-          p.atoms.length,
-          elements.length + 2,
-        ),
-      },
-    ),
-  )
+  const graphs = parsed.map(moleculeRecord)
   const formulas = parsed.map(formulaOf)
-  const weights = parsed.map(
-    (p) =>
-      Math.round(
-        (p.atoms.reduce((s, a) => s + (ATOMIC_WEIGHTS[a] ?? 0), 0) +
-          (ATOMIC_WEIGHTS['H'] ?? 0) * p.hydrogens.reduce((s, h) => s + h, 0)) *
-          1000,
-      ) / 1000,
-  )
+  const weights = parsed.map(molecularWeightOf)
   const ringCounts = parsed.map((p) => p.bonds.length - p.atoms.length + 1)
   const aromaticLabel = parsed.map((p) => (p.aromatic.some(Boolean) ? 1 : 0))
   return {
@@ -601,7 +581,7 @@ export function smallMolecules(): Generated<GraphData> {
         formulas,
         molecularWeights: weights,
         ringCounts,
-        elements,
+        elements: MOLECULE_ELEMENTS,
         bondTypes: ['single', 'double', 'triple', 'aromatic'],
       },
     },

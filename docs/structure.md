@@ -9181,6 +9181,9 @@ built from: `data`, `random`, `dists`, `probprog`, `stochastic`, `graph`, `text`
   different sizes padded with NaN; the target is the sum, mean, maximum, range, size, median or number of distinct values;
   truth: the exact function, sizes and mask) and `shapeClouds` (point clouds of a circle, square, triangle, cross or line
   outline under random rotation, scale and shift; truth: angle, scale and shift of each cloud).
+- `molecules.ts`: molecules from SMILES as data: `moleculeGraph` (one molecule as a graph with formula, weight and ring
+  count in the truth, the graph `smallMolecules` has for each of its own) and `countFingerprints` (Morgan-style count
+  fingerprints, independent of the order of atoms; the shared graph builder is in `_molecules.ts`).
 - `predictions.ts`: model outputs with known miscalibration (`miscalibratedPredictions`, with the population ECE),
   survival data with known hazards (`survivalData`: Weibull and exponential proportional hazards, log-normal AFT,
   censoring).
