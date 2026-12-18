@@ -7,9 +7,8 @@ import { observedRun, policies, readChannel, recorder, runAlgorithm } from '../t
 import { bayesGrowChannels } from './bayesian/grow.ts'
 import { treeSamplerChannels } from './bayesian/sampler.ts'
 import { streamChannels } from './bayesian/stream.ts'
-import { CLASSIC_FIT, HOEFFDING_FIT, TREE_GROW } from './channels.ts'
+import { CLASSIC_FIT, HOEFFDING_FIT, obliqueGrowChannels, TREE_GROW } from './channels.ts'
 import * as trees from './index.ts'
-import { obliqueGrowChannels } from './oblique.ts'
 import { reducedErrorChannels, weakestLinkChannels } from './prune.ts'
 import { softTreeChannels } from './soft-tree.ts'
 

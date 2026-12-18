@@ -33,13 +33,19 @@ import {
   type Algorithm,
   type ChannelTable,
   type CountSteps,
-  channels,
+  channelSchema,
   type ObservationOf,
   type RealSteps,
-  stepChannels,
   steps,
 } from '../trace/index.ts'
-import { OBLIQUE_FIT, OBLIQUE_PREDICT, type ObliqueFitChannels, type ObliquePredictChannels } from './channels.ts'
+import {
+  OBLIQUE_FIT,
+  OBLIQUE_PREDICT,
+  type ObliqueFitChannels,
+  type ObliqueGrowChannels,
+  type ObliquePredictChannels,
+  obliqueGrowChannels,
+} from './channels.ts'
 import { type TreeData, treeData } from './grow.ts'
 
 /** How a node's hyperplane is found. */
@@ -701,39 +707,7 @@ export interface ObliqueGrowState {
   readonly decrease: number
 }
 
-/** What {@link obliqueGrowAlgorithm} writes. */
-export interface ObliqueGrowChannels {
-  readonly leaves: CountSteps
-  readonly depth: CountSteps
-  readonly impurity: RealSteps
-  readonly decrease: RealSteps
-}
-
-/**
- * The channels of {@link obliqueGrowAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { obliqueGrowChannels } from 'omai-engine/trees'
- * Object.keys(obliqueGrowChannels) // => ['leaves', 'depth', 'impurity', 'decrease']
- * ```
- */
-export const obliqueGrowChannels: ChannelTable<ObliqueGrowChannels> = {
-  leaves: stepChannels.integer('leaves so far, counting the nodes not yet decided'),
-  depth: stepChannels.integer('the depth of the deepest node so far'),
-  impurity: stepChannels.real('the weighted impurity of the leaves so far', 'lower'),
-  decrease: stepChannels.real('the weighted impurity decrease of the node just split', 'higher'),
-}
-
-const growSchema = channels({
-  metrics: {
-    leaves: { description: obliqueGrowChannels.leaves.description },
-    depth: { description: obliqueGrowChannels.depth.description },
-    impurity: { description: obliqueGrowChannels.impurity.description, direction: 'lower' },
-    decrease: { description: obliqueGrowChannels.decrease.description, direction: 'higher' },
-  },
-  tensors: {},
-})
+const growSchema = channelSchema(obliqueGrowChannels)
 
 /** What the grower needs to know of the data besides the problem itself. */
 interface ObliqueInfo {

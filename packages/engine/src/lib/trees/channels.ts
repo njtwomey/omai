@@ -14,12 +14,15 @@ import {
   type CountSteps,
   onceChannel,
   onlyWhen,
+  type PrefixedChannels,
+  prefixChannels,
   type RealSteps,
   type Stepped,
   stepChannel,
   stepChannels,
   type TensorSteps,
   valueTypes,
+  withRole,
 } from '../trace/index.ts'
 import type { SplitSearchNode } from './search.ts'
 
@@ -440,21 +443,35 @@ export const HOEFFDING_FIT: ChannelTable<HoeffdingFitChannels> = {
 // ---------------------------------------------------------------------------------------------------------------------
 // The oblique tree.
 
-/** What the fit of an oblique tree can report. */
-export interface ObliqueFitChannels {
-  readonly 'solver/leaves': CountSteps
-  readonly 'solver/depth': CountSteps
-  readonly 'solver/impurity': RealSteps
-  readonly 'solver/decrease': RealSteps
+/** What {@link obliqueGrowAlgorithm} writes. */
+export interface ObliqueGrowChannels {
+  readonly leaves: CountSteps
+  readonly depth: CountSteps
+  readonly impurity: RealSteps
+  readonly decrease: RealSteps
 }
 
-/** The fit channels of the oblique trees. */
-export const OBLIQUE_FIT: ChannelTable<ObliqueFitChannels> = {
-  'solver/leaves': count('leaves so far, counting the nodes not yet decided'),
-  'solver/depth': count('the depth of the deepest node so far'),
-  'solver/impurity': real('the weighted impurity of the leaves so far', 'lower'),
-  'solver/decrease': real('the weighted impurity decrease of the node just split', 'higher'),
+/**
+ * The channels of {@link obliqueGrowAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { obliqueGrowChannels } from 'omai-engine/trees'
+ * Object.keys(obliqueGrowChannels) // => ['leaves', 'depth', 'impurity', 'decrease']
+ * ```
+ */
+export const obliqueGrowChannels: ChannelTable<ObliqueGrowChannels> = {
+  leaves: stepChannels.integer('leaves so far, counting the nodes not yet decided'),
+  depth: stepChannels.integer('the depth of the deepest node so far'),
+  impurity: stepChannels.real('the weighted impurity of the leaves so far', 'lower'),
+  decrease: stepChannels.real('the weighted impurity decrease of the node just split', 'higher'),
 }
+
+/** What the fit of an oblique tree can report: its grower's channels. */
+export interface ObliqueFitChannels extends PrefixedChannels<'solver', ObliqueGrowChannels> {}
+
+/** The fit channels of the oblique trees. */
+export const OBLIQUE_FIT: ChannelTable<ObliqueFitChannels> = prefixChannels('solver', obliqueGrowChannels)
 
 /** The tests of an oblique tree: the signed distance to the node's hyperplane and the side taken. */
 export interface ObliquePathTests extends NodeTests {
@@ -486,17 +503,36 @@ export const OBLIQUE_PREDICT: ChannelTable<ObliquePredictChannels> = {
 // ---------------------------------------------------------------------------------------------------------------------
 // The soft tree.
 
-/** What the fit of a soft tree can report: the solver's channels, and the gates and leaves of each iterate. */
-export interface SoftTreeFitChannels extends SolverChannels {
-  readonly 'solver/gates': TensorSteps
-  readonly 'solver/leaves': TensorSteps
+/** The tensors a soft tree's fit writes at each iterate, beside its solver's metrics. */
+export interface SoftTreeIterateChannels {
+  readonly gates: TensorSteps
+  readonly leaves: TensorSteps
 }
+
+/**
+ * The gates and leaves of each iterate of a soft tree's fit.
+ *
+ * @example
+ * ```ts
+ * import { softTreeIterateChannels } from 'omai-engine/trees'
+ * Object.keys(softTreeIterateChannels) // => ['gates', 'leaves']
+ * ```
+ */
+export const softTreeIterateChannels: ChannelTable<SoftTreeIterateChannels> = {
+  gates: withRole(
+    'param',
+    stepChannels.float64('each gate: its unit direction then its threshold', 'gates', 'parameters'),
+  ),
+  leaves: withRole('param', stepChannels.float64('the value of each leaf', 'leaves', 'outputs')),
+}
+
+/** What the fit of a soft tree can report: the solver's channels, and the gates and leaves of each iterate. */
+export interface SoftTreeFitChannels extends SolverChannels, PrefixedChannels<'solver', SoftTreeIterateChannels> {}
 
 /** The fit channels of the soft trees. */
 export const SOFT_TREE_FIT: ChannelTable<SoftTreeFitChannels> = {
   ...solverChannels,
-  'solver/gates': stepChannels.float64('each gate: its unit direction then its threshold', 'gates', 'parameters'),
-  'solver/leaves': stepChannels.float64('the value of each leaf', 'leaves', 'outputs'),
+  ...prefixChannels('solver', softTreeIterateChannels),
 }
 
 /** What a query of a soft tree can report. */

@@ -67,13 +67,20 @@ import {
 import {
   type Algorithm,
   type ChannelTable,
+  channelSchema,
   type RealSteps,
   runAlgorithm,
   stepChannels,
   steps,
   type TensorSteps,
 } from '../trace/index.ts'
-import { SOFT_TREE_FIT, SOFT_TREE_PREDICT, type SoftTreeFitChannels, type SoftTreePredictChannels } from './channels.ts'
+import {
+  SOFT_TREE_FIT,
+  SOFT_TREE_PREDICT,
+  type SoftTreeFitChannels,
+  type SoftTreePredictChannels,
+  softTreeIterateChannels,
+} from './channels.ts'
 import { type TreeData, treeData } from './grow.ts'
 import { type ObliqueTree, obliqueTreeClassifier, obliqueTreeDefaults, obliqueTreeRegressor } from './oblique.ts'
 
@@ -461,10 +468,7 @@ function stageAlgorithm(
     config: { depth: h.depth, temperature, ridge: h.ridge, solver } as never,
     schema: {
       metrics: schema.metrics,
-      tensors: {
-        gates: { role: 'param', description: 'each gate: its unit direction then its threshold', shape: [m, p.d + 1] },
-        leaves: { role: 'param', description: 'the value of each leaf', shape: [leaves, p.outputs] },
-      },
+      tensors: channelSchema(softTreeIterateChannels).tensors,
     },
     problem,
     solver,
@@ -527,8 +531,7 @@ export const softTreeChannels: ChannelTable<SoftTreeChannels> = {
     'lower',
   ),
   step: stepChannels.real('the length of the last step'),
-  gates: stepChannels.float64('each gate: its unit direction then its threshold', 'gates', 'weights'),
-  leaves: stepChannels.float64('the value of each leaf', 'gates', 'values'),
+  ...softTreeIterateChannels,
 }
 
 /**
