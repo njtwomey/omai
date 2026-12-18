@@ -55,6 +55,7 @@ import { lSystemChannels } from './fractals/l-systems.ts'
 import { newtonFractalChannels } from './fractals/newton.ts'
 import { rlsChannels } from './identification.ts'
 import * as dynamics from './index.ts'
+import { neuronChannels } from './neurons.ts'
 import { solveBvpChannels, systemChannels } from './ode/boundary.ts'
 import { flowChannels } from './ode/flow.ts'
 import { poissonChannels, timeStepChannels } from './pde/finite-difference.ts'
@@ -134,6 +135,11 @@ describeAlgorithmChannels([
   algorithmRow(
     () => dynamics.kuramotoAlgorithm({ omega: [1, 1, 1], K: 1 }, tensor([0, 1, 2]), { dt: 0.05, steps: 8 }),
     kuramotoChannels,
+    30,
+  ),
+  algorithmRow(
+    () => dynamics.neuronAlgorithm(dynamics.leakyIntegrateAndFireNeuron({ current: 2.5 }), { dt: 1, steps: 30 }),
+    neuronChannels,
     30,
   ),
   algorithmRow(() => automata.langtonsAnt({ width: 9, height: 9 }), langtonsAntChannels, 30, [

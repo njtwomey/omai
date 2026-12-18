@@ -14,6 +14,16 @@ const joint = [
   [0.25, 0.05],
   [0.05, 0.3],
 ]
+const sources = [
+  [
+    [0.3, 0.05],
+    [0.1, 0.2],
+  ],
+  [
+    [0.05, 0.1],
+    [0.1, 0.1],
+  ],
+]
 const channel = [
   [0.9, 0.1],
   [0.2, 0.8],
@@ -62,6 +72,21 @@ const solvers: ObservableCase[] = [
     () => information.informationBottleneckAlgorithm(joint, { beta: 5, clusters: 2 }),
     { steps: 200 },
   ),
+  solverCase('brojaAlgorithm', () => information.brojaAlgorithm(sources), {
+    steps: 200,
+    failure: failureFixture(() =>
+      information.brojaAlgorithm([
+        [
+          [Number.POSITIVE_INFINITY, 1],
+          [1, 1],
+        ],
+        [
+          [1, 1],
+          [1, 1],
+        ],
+      ]),
+    ),
+  }),
   solverCase('rateDistortionAlgorithm', () => information.rateDistortionAlgorithm([0.3, 0.7], hamming, 2), {
     steps: 200,
     failure: failureFixture(() => information.rateDistortionAlgorithm([0.3, 0.7], lost, 2)),

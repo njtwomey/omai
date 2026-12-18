@@ -406,6 +406,17 @@ export const cases: readonly ObservableCase[] = [
     },
   ),
   contractCase(
+    'simulation',
+    'neuronAlgorithm',
+    () => dynamics.neuronAlgorithm(dynamics.leakyIntegrateAndFireNeuron({ current: 2.5 }), { dt: 1, steps: 30 }),
+    dynamics.neuronContract,
+    {
+      failure: failureFixture(() =>
+        dynamics.neuronAlgorithm({ ...dynamics.fitzHughNagumoNeuron(), start: [nan, 0] }, { dt: 1, steps: 30 }),
+      ),
+    },
+  ),
+  contractCase(
     'online',
     'rlsAlgorithm',
     () => dynamics.rlsAlgorithm({ phi: [[1], [2], [3], [4]], y: [3, 6, 9, 12] }),

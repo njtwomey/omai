@@ -1286,8 +1286,9 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
   the largest column cosine), `jacobiSvd`, `jacobiSingularValues`.
 - `completion.ts`: matrix completion from observed entries (`ObservedEntries`): `alsCompletionAlgorithm` (one
   half-sweep of ridge solves per step), `sgdCompletionAlgorithm` (biased factorisation, one epoch per step),
-  `implicitAlsAlgorithm` (confidence-weighted implicit feedback), `softImputeAlgorithm` and `softImpute` (iterated
-  soft-thresholded SVD), `softImputeLambdaMax`, `predictEntry`, `factorsToMatrix`.
+  `svdppAlgorithm` (SVD++: the biased factorisation with an implicit factor per item a row has, optional sampled
+  zeros, one epoch per step), `implicitAlsAlgorithm` (confidence-weighted implicit feedback), `softImputeAlgorithm` and
+  `softImpute` (iterated soft-thresholded SVD), `softImputeLambdaMax`, `predictEntry`, `factorsToMatrix`.
 
 `sparse/` (scipy.sparse)
 - `csr.ts`: `CsrMatrix`, `csr`, `fromCoo`, `toDense`, `spmv`, `spmm`, `transposeCsr`, `columnNeighbours` (the k most similar columns by cosine),
@@ -1933,6 +1934,19 @@ reedsolo (Reed-Solomon), scikit-commpy (convolutional encoding), antropy (Lempel
 - `neighbour-estimators.ts`: k-nearest-neighbour estimators on `numerics/spatial` KD trees: Kozachenko-Leonenko
   entropy, KSG mutual information (algorithms 1 and 2) and conditional mutual information, k-NN KL divergence, Ross's
   mixed continuous-discrete estimator.
+- `multivariate.ts`: information among several variables from a joint table with one axis per variable (oracle: pyitlib):
+  `totalCorrelation` (multi-information), `dualTotalCorrelation` (binding information), `oInformation` (their difference,
+  redundancy against synergy), `variationOfInformation` (Meila's metric on partitions, also normalised by the joint
+  entropy) and `countTable` (paired samples counted into a table, which every function of the file and of
+  `partial-information.ts` takes).
+- `partial-information.ts`: partial information decomposition of two sources about a target (tables with axes source 1,
+  source 2, target; oracle: a numpy restatement for Williams-Beer and the minimum mutual information, scipy.optimize
+  SLSQP for BROJA): `partialInformation` (redundancy, the two unique parts and synergy under the measure `williamsBeer`
+  (I_min), `mmi` or `broja`), `specificInformation` (the pointwise terms of I_min), `brojaAlgorithm` (Csiszar-Tusnady
+  alternating minimisation of I_Q(T; S1 | S2) over the distributions with the data pairwise marginals, by iterative
+  proportional fitting; the unique information, the four parts, the marginal deviation and Q on the tape, an event at
+  convergence; accurate to about 1e-5 bits where the optimum has zero cells, as for the AND gate; `brojaContract`,
+  `brojaChannels`) and `pidGate` (AND, XOR, copy, unique and redundant gates with their known decompositions).
 - `divergences.ts`: the f-divergence family (named generators or any convex f), Renyi divergence and entropy, alpha
   and beta divergences, Bregman divergences (named or any convex function, gradients by autodiff), on discrete
   distributions and on grids (trapezoidal rule); all differentiable.
@@ -3297,6 +3311,16 @@ by the adjoint method in `ode/adjoint.ts`. Neural ODEs and PINNs in `methods/sci
   `orderParameter`, `kuramotoFrequencies` quantile or sampled populations, `kuramotoCriticalCoupling` and
   `kuramotoTheoreticalOrder` as the closed-form truth, `kuramotoAlgorithm` logging the order parameter and the locked
   share) and the consensus flow (`consensusField`, whose rate is the algebraic connectivity).
+- `neurons.ts`: spiking neuron models (oracle: scipy.integrate with threshold events, and the closed form of the leaky
+  integrate-and-fire neuron). Fields as tensor ops, so the phase-plane tools of `fields.ts` apply to the two-variable
+  ones: `hodgkinHuxleyField` and `hodgkinHuxleyGates` (the squid axon, four variables, steps of 0.05 ms or less),
+  `izhikevichField` with `izhikevichPresets` (seven firing patterns, reset after the spike), `fitzHughNagumoField` with
+  `fitzHughNagumoHopf` (the two currents at which the rest changes stability) and `leakyIntegrateAndFireField` with
+  `lifInterspikeInterval` (closed form), each with a `NeuronModel` constructor (`hodgkinHuxleyNeuron`, `izhikevichNeuron`,
+  `fitzHughNagumoNeuron`, `leakyIntegrateAndFireNeuron`) taking a constant or time-varying current. `neuronAlgorithm` steps any
+  model (Runge-Kutta, the threshold crossing located by Hermite interpolation, reset and refractory hold) and logs the
+  time, potential, current, state, spike count and rate, with an event per spike (`neuronContract`, `neuronChannels`);
+  `interspikeIntervals` reads the intervals.
 - `celestial/` (the celestial-mechanics namespace, `omai-engine/dynamics/celestial`; the chapter tables call it
   `dynamics/celestial.ts`, it is a folder because it holds five concerns; oracle: scipy.optimize and scipy.integrate):
   - `kepler.ts`: the anomalies (mean, eccentric, hyperbolic, parabolic, true) and their conversions; Kepler's equation
@@ -5086,9 +5110,19 @@ modAL for active learning, diffprivlib and opacus for privacy
   conditions and the residual of the damped oscillator's equation (`losses/physics.ts`), Adam then L-BFGS;
   `dampedOscillation` is the exact solution and the `pinn/` channels follow the residual, the conditions and the error.
 - `recommender.ts`: recommenders over rows `[user, item]` (`interactionRows`) behind `fit` and `recommend(user, k)`:
-  `popularityRecommender`, `itemKnnRecommender` (cosine neighbours, `columnNeighbours`) and `implicitAlsRecommender`
-  (`implicitAlsAlgorithm` on the iterative base, the channels of `factorChannels`), with `leaveLastOut` and
-  `evaluateRecommenders` (recall, NDCG and catalogue coverage at k on each user's held-out last item).
+  `popularityRecommender`, `itemKnnRecommender` and `userKnnRecommender` (cosine neighbours, `columnNeighbours`) and
+  `implicitAlsRecommender` (`implicitAlsAlgorithm` on the iterative base, the channels of `factorChannels`), with
+  `leaveLastOut` and `evaluateRecommenders` (recall, NDCG and catalogue coverage at k on each user's held-out last
+  item; with no times the last row decides, so shuffle rows that are sorted by item). `_recommender.ts` holds what the
+  recommender files share (the log of who took what, the `recommend` and `scoresFor` verbs, the taken matrix).
+- `recommender-linear.ts`: `easeRecommender` (EASE, the ridge item to item weights in closed form) and
+  `slimRecommender` on `slimAlgorithm` (SLIM: a non-negative elastic net per item by the library's Gram coordinate
+  descent, one sweep of every unsolved item per step; the weights, objective and non-zeros are channels).
+- `recommender-factors.ts`: `svdppRecommender`, SVD++ with the items taken fitted to 1 and sampled items to 0 (or the
+  ratings, with `useValues`), on `svdppAlgorithm` of `numerics/linalg/completion.ts`; one epoch per step.
+- `recommender-graph.ts`: `lightGcnRecommender` on `lightGcnAlgorithm` (LightGCN: layer-0 vectors only, propagation
+  through the normalised user-item graph with `spmm`, the layer mean, ranked by Bayesian personalised ranking and Adam);
+  `lightGcnPropagate` and `lightGcnLoss` are the differentiable pieces and the channels show every layer.
 - `kan.ts`: `kanRegressor` and `kanClassifier`, Kolmogorov-Arnold networks (`nn/kan`) on the trainer base: widths, grid,
   degree, the edge family (`kanBases`), the base function (`kanBaseFunctions`), the knots (`splineKnots`), the optimiser
   and schedule as slots, and the paper's sparsification penalties (`lambdaL1`, `lambdaEntropy`, `lambdaCoef`) through the

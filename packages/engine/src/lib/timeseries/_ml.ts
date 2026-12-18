@@ -18,14 +18,19 @@ import {
 import type { Key } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
 import {
+  all,
+  asTensor,
   diagonal,
   fromStorage,
   full,
+  isfinite,
+  item,
   mul,
   primalOf,
+  reshape,
   sqrt,
   type Tensor,
-  toArray,
+  type TensorLike,
   toFlat,
   type Value,
   zeros,
@@ -174,27 +179,28 @@ export interface StdErrorsOfHessian {
  * The square roots of the diagonal of the inverse of a symmetric matrix, the standard errors of a maximum whose negative
  * log likelihood has that Hessian: NaN where there is none, with the reason.
  */
-export function inverseDiagonalRoots(h: Float64Array, n: number): StdErrorsOfHessian {
+export function inverseDiagonalRoots(h: TensorLike, n: number): StdErrorsOfHessian {
   const none = (reason: StdErrorsUnavailable['reason'], message: string): StdErrorsOfHessian => ({
-    stdErrors: toArray(full([n], Number.NaN)) as number[],
+    stdErrors: toFlat(full([n], Number.NaN)),
     stdErrorsUnavailable: { reason, message },
   })
+  const hessian = reshape(asTensor(h), [n, n])
   // `inv` rejects a non-finite entry (the NaN rule of numerics): the likelihood was not finite beside the estimate.
-  if (!h.every((v) => Number.isFinite(v)))
+  if (!item(all(isfinite(hessian))))
     return none(
       'non-finite-hessian',
       'the log likelihood is not finite beside the estimate, so it has no curvature there',
     )
   let covariance: Value
   try {
-    covariance = inv(fromStorage(h, [n, n], 'float64'))
+    covariance = inv(hessian)
   } catch (error) {
     // A parameter the data say nothing about, as in a series shorter than the model's lags: the fit stands.
     if (error instanceof OmaiError)
       return none('singular-hessian', 'the Hessian is singular: the data do not determine every parameter')
     throw error
   }
-  const stdErrors = toArray(sqrt(diagonal(covariance))) as number[]
+  const stdErrors = toFlat(sqrt(diagonal(covariance)))
   if (!stdErrors.some((v) => Number.isNaN(v))) return { stdErrors }
   const message = 'the inverse Hessian has a negative variance: the estimate is not a maximum, or sits on a bound'
   return { stdErrors, stdErrorsUnavailable: { reason: 'negative-variance', message } }

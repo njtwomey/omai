@@ -752,6 +752,15 @@
       "cases": 6
     },
     {
+      "fixture": "dynamics/neurons.json",
+      "source": "oracle/cases/dynamics/neurons.py",
+      "reference": {
+        "numpy": "2.5.4",
+        "scipy": "1.18.1"
+      },
+      "cases": 22
+    },
+    {
       "fixture": "dynamics/nonlinear.json",
       "source": "oracle/cases/dynamics/nonlinear.py",
       "reference": {
@@ -1607,6 +1616,16 @@
       "cases": 14
     },
     {
+      "fixture": "information/multivariate.json",
+      "source": "oracle/cases/information/multivariate.py",
+      "reference": {
+        "numpy": "2.5.4",
+        "scipy": "1.18.1",
+        "pyitlib": "0.3.1"
+      },
+      "cases": 41
+    },
+    {
       "fixture": "information/neighbour_estimators.json",
       "source": "oracle/cases/information/neighbour_estimators.py",
       "reference": {
@@ -1990,6 +2009,15 @@
         "opacus": "1.6.0"
       },
       "cases": 20
+    },
+    {
+      "fixture": "learn/recommender.json",
+      "source": "oracle/cases/learn/recommender.py",
+      "reference": {
+        "scikit-learn": "1.9.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 14
     },
     {
       "fixture": "learn/relevant_components.json",

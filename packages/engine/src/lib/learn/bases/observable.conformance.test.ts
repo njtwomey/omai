@@ -427,6 +427,11 @@ const ROWS: readonly ChannelRow[] = [
   row('popularityRecommender', () => learn.popularityRecommender(), taken),
   row('itemKnnRecommender', () => learn.itemKnnRecommender({ neighbours: 2 }), taken),
   row('implicitAlsRecommender', () => learn.implicitAlsRecommender({ rank: 2, sweeps: 2 }), taken),
+  row('userKnnRecommender', () => learn.userKnnRecommender({ neighbours: 2 }), taken),
+  row('easeRecommender', () => learn.easeRecommender({ lambda: 1 }), taken),
+  row('slimRecommender', () => learn.slimRecommender({ l1: 0.1, l2: 1, maxSweeps: 6 }), taken),
+  row('svdppRecommender', () => learn.svdppRecommender({ rank: 2, epochs: 4 }), taken),
+  row('lightGcnRecommender', () => learn.lightGcnRecommender({ rank: 4, epochs: 6 }), taken),
   // A selector's query only keeps columns, so it has an answer and no channel behind it.
   row(
     'sequentialFeatureSelector',

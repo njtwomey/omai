@@ -11,6 +11,7 @@ export const exemptions: ObservableExemptions = {
   rules: [],
   floors: [
     ['informationBottleneckAlgorithm', 4, 3, 1, 1],
+    ['brojaAlgorithm', 5, 5, 1, 1],
     ['rateDistortionAlgorithm', 2, 2, 1, 0],
     ['blahutArimotoAlgorithm', 1, 3, 1, 0],
     ['beliefPropagationAlgorithm', 1, 0, 1, 0],
