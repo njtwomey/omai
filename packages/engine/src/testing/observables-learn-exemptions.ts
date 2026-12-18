@@ -205,6 +205,7 @@ export const exemptions: ObservableExemptions = {
     ['treeAugmentedNaiveBayes', 2, 0, 0, 2],
     ['mlKnn', 1, 0, 0, 1],
     ['neighbourhoodComponentsAnalysis', 2, 0, 1, 1],
+    ['relevantComponentAnalysis', 0, 0, 0, 0],
     ['largeMarginNearestNeighbour', 3, 0, 1, 1],
     ['oneVsRest', 1, 0, 0, 1],
     ['oneVsOne', 1, 0, 0, 1],

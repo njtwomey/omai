@@ -209,6 +209,7 @@ const ROWS: readonly ChannelRow[] = [
   row('nearestCentroid', () => learn.nearestCentroid(), classes),
   row('prototypeClassifier', () => learn.prototypeClassifier(), classes),
   row('attributeClassifier', () => learn.attributeClassifier({ attributes: ATTRIBUTES, estimator: tree }), classes),
+  row('relevantComponentAnalysis', () => learn.relevantComponentAnalysis(), classes, { sums: [MAP_SUM] }),
   row('largeMarginNearestNeighbour', () => learn.largeMarginNearestNeighbour({ maxIter: 4 }), classes, {
     sums: [MAP_SUM],
   }),

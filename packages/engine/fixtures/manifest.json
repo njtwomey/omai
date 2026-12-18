@@ -1871,6 +1871,14 @@
       "cases": 20
     },
     {
+      "fixture": "learn/relevant_components.json",
+      "source": "oracle/cases/learn/relevant_components.py",
+      "reference": {
+        "scipy": "1.18.1"
+      },
+      "cases": 5
+    },
+    {
       "fixture": "learn/semi_supervised.json",
       "source": "oracle/cases/learn/semi_supervised.py",
       "reference": {

@@ -8247,6 +8247,8 @@ built from: `numerics/spatial`, `learn`
 - `knn.ts`: k-nearest-neighbour and radius classifiers and regressors.
 - `centroid.ts`: nearest centroids, kernel-density classifiers.
 - `metric-learning.ts`: neighbourhood components analysis, LMNN.
+- `relevant-components.ts`: relevant component analysis (`relevantComponentAnalysis`): the map that whitens the covariance within
+  chunklets, closed form, with the Fisher step for fewer components; the fit reports the chunklet sizes, covariance, eigenvalues and map.
 
 `naive-bayes/` (sklearn.naive_bayes, pgmpy classifiers)
 built from: `pgm` (models and parameter learning), `dists`, `learn`

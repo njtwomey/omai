@@ -271,6 +271,7 @@ export const cases: readonly ObservableCase[] = [
       steps: 20,
     },
   ),
+  estimatorCase('relevantComponentAnalysis', () => Learn.relevantComponentAnalysis(), noisyBinary, { plain: plainFit }),
   estimatorCase(
     'largeMarginNearestNeighbour',
     () => Learn.largeMarginNearestNeighbour({ nNeighbors: 1 }),
