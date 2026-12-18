@@ -7,6 +7,7 @@
  */
 
 import { argTopKOf, OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { ddot, dnrm2 } from '../numerics/linalg/index.ts'
 import {
   bootstrapIndices,
@@ -30,7 +31,7 @@ import {
   stepChannels,
   valueTypes,
 } from '../trace/index.ts'
-import { innerFitOptions, keyFor, rbfGram, runOptionsFor } from './_shared.ts'
+import { innerFitOptions, rbfGram, runOptionsFor } from './_shared.ts'
 import { kCenterGreedy } from './coresets.ts'
 import { type Estimator, type FitOptions, type Fitted, type Hyper, type LearnData, requireVerb } from './estimator.ts'
 import { type Scorer, type Scoring, scorersOf } from './scoring.ts'
@@ -1145,7 +1146,7 @@ export function activeLearning<F extends Fitted = Fitted>(
   const pool = matrixView(options.pool, 'activeLearning')
   const batch = options.batchSize ?? 1
   const budget = Math.min(options.budget ?? pool.n, pool.n)
-  const key = keyFor(options, 'activeLearning')
+  const key = resolveKey(options, 'activeLearning')
   const { state } = runAlgorithm(algorithm, {
     ...runOptionsFor(options, 'activeLearning'),
     maxSteps: Math.ceil(budget / batch) + 1,

@@ -8,8 +8,9 @@
 
 import { grad } from '../autodiff/index.ts'
 import { argmaxOf, type Json, OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { dijkstraAlgorithm, graph, type PathSearchState, type ShortestPathPath } from '../graph/index.ts'
-import { keyFor, runOptionsFor } from '../learn/_shared.ts'
+import { runOptionsFor } from '../learn/_shared.ts'
 import type { FitOptions } from '../learn/estimator.ts'
 import { columnOf, matrixView } from '../learn/validation.ts'
 import { foldIn, type Key, normal, uniform } from '../random/index.ts'
@@ -557,7 +558,7 @@ function diceRun(model: DifferentiableModel, x: TensorLike, options: DiverseOpti
     return sub(add(mul(hinge, 1 / k), mul(proximity(c), wProx / k)), mul(diversity, wDiv))
   }
   const dl = grad(loss)
-  const key = keyFor(options, 'diverseCounterfactuals')
+  const key = resolveKey(options, 'diverseCounterfactuals')
   const lr = options.learningRate ?? 0.05
   const asTensorK = (c: Float64Array): Tensor => fromStorage(Float64Array.from(c), [k, d], 'float64')
   const predictionsOf = (c: Float64Array): number[] => {
@@ -914,7 +915,7 @@ function faceRun(
   return { algorithm, finish, nodes: n }
 }
 
-const key0: Key = keyFor({}, 'faceCounterfactual')
+const key0: Key = resolveKey({}, 'faceCounterfactual')
 
 /**
  * FACE (Poyiadzi et al. 2020) as a stepped algorithm: Dijkstra over the density-weighted k-nearest-neighbour graph of x
@@ -1240,7 +1241,7 @@ function growingSpheresRun(
   const d = x0.length
   const scales = options.scales ?? new Array<number>(d).fill(1)
   const ns = options.nSamples ?? 200
-  const key = options.key ?? keyFor({}, 'growingSpheres')
+  const key = resolveKey(options, 'growingSpheres')
   const constraints = options.constraints ?? {}
   const maxLayers = options.maxLayers ?? 50
   const evalRows = (rows: readonly (readonly number[])[]): number[] =>

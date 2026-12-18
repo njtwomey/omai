@@ -7,6 +7,7 @@
  */
 
 import { type Json, meanOf, OmaiError, varianceOf } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { foldIn, type Key, subsample } from '../random/index.ts'
 import { dict, int, type SpaceValue } from '../space/index.ts'
 import {
@@ -36,7 +37,7 @@ import {
   tensor,
   withContract,
 } from '../trace/index.ts'
-import { innerFitOptions, keyFor, runOptionsFor } from './_shared.ts'
+import { innerFitOptions, runOptionsFor } from './_shared.ts'
 import {
   type Chain,
   NO_CHANNELS,
@@ -582,7 +583,7 @@ export function rfecvAlgorithm(
   estimator: Estimator,
   data: LearnData,
   options: Omit<RfecvOptions, 'estimator'> = {},
-  key: Key = keyFor({}, 'rfecv'),
+  key: Key = resolveKey({}, 'rfecv'),
 ): Algorithm<RfecvState, keyof RfecvChannels> {
   const d = matrixView(data.x, 'rfecv', { allowNaN: true }).d
   const minFeatures = Math.min(options.minFeaturesToSelect ?? 1, d)
@@ -915,7 +916,7 @@ function sequentialLoop(
     throw new OmaiError('value', `sequentialFeatureSelector: nFeaturesToSelect must be in [1, ${d - 1}]`)
   }
   const iterations = auto || forward ? wanted : d - wanted
-  const key = keyFor(fitOptions, 'sequentialFeatureSelector')
+  const key = resolveKey(fitOptions, 'sequentialFeatureSelector')
   const algorithm: Algorithm<SequentialState> = {
     name: 'sequential-feature-selector',
     config: { estimator: h.estimator.name, direction: forward ? 'forward' : 'backward', iterations },
@@ -1111,7 +1112,7 @@ function stabilityLoop(
   if (!(Number.isInteger(b) && b >= 1)) throw new OmaiError('value', 'stabilitySelection: nSubsamples must be >= 1')
   const half = Math.floor(m.n / 2)
   if (half < 2) throw new OmaiError('value', 'stabilitySelection: needs at least 4 samples')
-  const key = keyFor(fitOptions, 'stabilitySelection')
+  const key = resolveKey(fitOptions, 'stabilitySelection')
   const algorithm: Algorithm<StabilityState> = {
     name: 'stability-selection',
     config: { selector: h.selector.name, nSubsamples: b },

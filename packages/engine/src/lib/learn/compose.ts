@@ -6,6 +6,7 @@
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { type Exposition, type PipelineStage, pipelineStages } from '../exposition/index.ts'
 import { r2Score } from '../metrics/index.ts'
 import { foldIn } from '../random/index.ts'
@@ -19,7 +20,7 @@ import {
   type Run,
   runAlgorithm,
 } from '../trace/index.ts'
-import { innerFitOptions, inputNames, keyFor, nestedFit, runOptionsFor } from './_shared.ts'
+import { innerFitOptions, inputNames, nestedFit, runOptionsFor } from './_shared.ts'
 import { parametersOf, rowTargetsOf, STAGE_ROWS, stageDataOf, surfaceAndLossOf } from './_stages.ts'
 import { verbChain } from './bases/defined.ts'
 import { type Chain, NO_CHANNELS, type NoChannels, type PredictChain } from './bases/observable.ts'
@@ -819,7 +820,7 @@ function featureUnionParts(
     fit: (data, fitOptions) =>
       nestedFit('feature-union', fitOptions, (parent) => {
         const d = matrixView(data.x, 'featureUnion', { allowNaN: true }).d
-        const key = keyFor(fitOptions, 'featureUnion')
+        const key = resolveKey(fitOptions, 'featureUnion')
         return build(
           transformers.map(([, t], i) =>
             t === 'drop' ? undefined : t.fit(data, innerFitOptions(fitOptions, foldIn(key, i), parent)),
@@ -973,7 +974,7 @@ function columnTransformerParts(
     fit: (data, fitOptions) =>
       nestedFit('column-transformer', fitOptions, (parent) => {
         const m = matrixView(data.x, 'columnTransformer', { allowNaN: true })
-        const key = keyFor(fitOptions, 'columnTransformer')
+        const key = resolveKey(fitOptions, 'columnTransformer')
         return build(
           plan(m.d).map(([, t, cols], i) =>
             t === 'drop' || t === 'passthrough'
@@ -1152,7 +1153,7 @@ function transformedTargetParts(
     fit: (data, fitOptions) =>
       nestedFit('transformed-target-regressor', fitOptions, (parent) => {
         const y = targetVector(requireTargets(data, 'transformedTargetRegressor'), 'transformedTargetRegressor')
-        const key = keyFor(fitOptions, 'transformedTargetRegressor')
+        const key = resolveKey(fitOptions, 'transformedTargetRegressor')
         const transformer = hyper.transformer?.fit(
           { x: columnOf(y) },
           innerFitOptions(fitOptions, foldIn(key, 0), parent),

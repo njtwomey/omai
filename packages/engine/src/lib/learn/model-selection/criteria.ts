@@ -7,6 +7,7 @@
  */
 
 import { meanOf, OmaiError } from '../../base/index.ts'
+import { resolveKey } from '../../context/index.ts'
 import { bootstrapIndices, foldIn } from '../../random/index.ts'
 import { asTensor, isTensor, type TensorLike, toFlat } from '../../tensor/index.ts'
 import {
@@ -25,7 +26,7 @@ import {
   stepChannels,
   withContract,
 } from '../../trace/index.ts'
-import { innerFitOptions, keyFor, runOptionsFor } from '../_shared.ts'
+import { innerFitOptions, runOptionsFor } from '../_shared.ts'
 import { type Estimator, type FitOptions, type LearnData, requireVerb } from '../estimator.ts'
 import { rowsOf, takeData, targetVector } from '../validation.ts'
 import { scoresFromJson, scoresToJson } from './_state.ts'
@@ -324,7 +325,7 @@ function bootstrapRun(estimator: Estimator, data: LearnData, options: Bootstrap6
     (estimator.kind === 'classifier'
       ? (a: number, b: number) => (a === b ? 0 : 1)
       : (a: number, b: number) => (a - b) ** 2)
-  const key = keyFor(options, 'bootstrap632')
+  const key = resolveKey(options, 'bootstrap632')
   const full = estimator.fit(data, innerFitOptions(options, foldIn(key, 0), options.parent, true))
   const fullPred = toFlat(requireVerb(full, 'predict', 'bootstrap632')(data.x))
   const trainingError = meanOf(Array.from(y, (v, i) => loss(v, fullPred[i] ?? 0)))

@@ -5,10 +5,11 @@
  */
 
 import { type Json, OmaiError } from '../../base/index.ts'
+import { resolveKey } from '../../context/index.ts'
 import { foldIn } from '../../random/index.ts'
 import { choice, dict, real, type Space } from '../../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../../tensor/index.ts'
-import { inputNames, keyFor, recordedFit } from '../_shared.ts'
+import { inputNames, recordedFit } from '../_shared.ts'
 import { type DefinedEstimator, defineEstimator, NOTHING_TO_OBSERVE } from '../bases/defined.ts'
 import { NO_CHANNELS, type NoChannels, type TransformerAnswers } from '../bases/observable.ts'
 import { type DirectValue, type ObservableDirectEstimator, observableEstimator } from '../bases/observable-direct.ts'
@@ -800,7 +801,7 @@ export function targetEncoder(
         const folds = splitIndices(
           splitter,
           { n: m.n, ...(labels === undefined ? {} : { y: labels.codes }) },
-          keyFor(options, 'targetEncoder'),
+          resolveKey(options, 'targetEncoder'),
         )
         for (const fold of folds) {
           const train = Array.from(fold.train)
@@ -840,7 +841,7 @@ export function targetEncoder(
               const cells = Array.from(codesJ, (c) => (c >= 0 ? c : f.categories.length))
               const encoded = toFlat(
                 orderedTargetStatistics(cells, t, {
-                  key: foldIn(keyFor(options, 'targetEncoder'), 1000 + column),
+                  key: foldIn(resolveKey(options, 'targetEncoder'), 1000 + column),
                   prior: targetMean[k] ?? 0,
                   weight: typeof h.smooth === 'number' && h.smooth > 0 ? h.smooth : 1,
                   permutations: h.permutations ?? 1,

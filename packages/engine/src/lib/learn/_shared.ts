@@ -1,6 +1,5 @@
 // Helpers shared by the learn modules (not exported from the domain).
 import { OmaiError } from '../base/index.ts'
-import { resolveKey } from '../context/index.ts'
 import { dgemm } from '../numerics/linalg/index.ts'
 import type { Key } from '../random/index.ts'
 import { type RunOptions, traceCall, traceFit } from '../trace/index.ts'
@@ -57,11 +56,6 @@ export function mapEntries(m: MatrixView, f: (v: number, j: number) => number): 
     }
   }
   return { n: m.n, d: m.d, data: out }
-}
-
-/** The key of a randomised learn function, by the context rule of section 3.2. */
-export function keyFor(options: FitOptions, name: string): Key {
-  return resolveKey(options, name)
 }
 
 /** Run options for a traced learn procedure: the caller's parent run, or the resolved tracer and policy. */

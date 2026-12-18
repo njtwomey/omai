@@ -7,10 +7,11 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { categorical, type Key, randint } from '../random/index.ts'
 import { choice, dict, real } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
-import { keyFor, recordedFit } from './_shared.ts'
+import { recordedFit } from './_shared.ts'
 import { type DefinedEstimator, defineEstimator, NOTHING_TO_OBSERVE } from './bases/defined.ts'
 import { requireTargets } from './estimator.ts'
 import { encodeLabels, rowsOf, sampleWeightsOf, targetVector } from './validation.ts'
@@ -165,7 +166,7 @@ export function dummyClassifier(
           prior: counts.map((v) => v / total),
           strategy: hy.strategy,
           constantIndex,
-          keyWords: [...keyFor(options, 'dummyClassifier').words],
+          keyWords: [...resolveKey(options, 'dummyClassifier').words],
           nFeaturesIn: matrixWidth(data.x),
         }
       }),

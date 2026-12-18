@@ -9,6 +9,7 @@
  */
 
 import { maxOf, OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { foldIn, type Key, permutation, uniform } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
 import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
@@ -28,7 +29,7 @@ import {
   stepChannels,
   withContract,
 } from '../trace/index.ts'
-import { innerFitOptions, keyFor, runOptionsFor } from './_shared.ts'
+import { innerFitOptions, runOptionsFor } from './_shared.ts'
 import { scoreMemories } from './conformal-options.ts'
 import {
   type Estimator,
@@ -293,7 +294,7 @@ function crossConformalRun(
   const splitter = checkCv(options.cv, estimator)
   if (!splitter.partition)
     throw new OmaiError('value', 'crossConformalRegressor: the splitter must partition the samples')
-  const key = keyFor(options, 'crossConformalRegressor')
+  const key = resolveKey(options, 'crossConformalRegressor')
   const folds = splitIndices(splitter, splitInputOf(data), foldIn(key, 0))
   const models: Fitted[] = []
   const algorithm: Algorithm<CrossConformalState, CrossConformalPath> = {
@@ -612,7 +613,7 @@ export function splitConformalClassifier(
   const u =
     options.uniforms !== undefined
       ? Float64Array.from(options.uniforms)
-      : Float64Array.from(toFlat(uniform(options.key ?? foldIn(keyFor({}, 'splitConformalClassifier'), 0), [p.n])))
+      : Float64Array.from(toFlat(uniform(options.key ?? foldIn(resolveKey({}, 'splitConformalClassifier'), 0), [p.n])))
   // The score of class c for a row: LAC 1 - p_c; APS/RAPS the (penalised) mass of the labels ranked up to c.
   const scoreOf = (row: Float64Array, c: number, ui: number | undefined): number => {
     if (score === 'lac') return 1 - (row[c] ?? 0)
@@ -644,7 +645,7 @@ export function splitConformalClassifier(
     const out = new Float64Array(m.n * k)
     const draws =
       options.include === 'randomized'
-        ? Float64Array.from(toFlat(uniform(foldIn(options.key ?? keyFor({}, 'splitConformalClassifier'), 1), [m.n])))
+        ? Float64Array.from(toFlat(uniform(foldIn(resolveKey(options, 'splitConformalClassifier'), 1), [m.n])))
         : undefined
     for (let i = 0; i < m.n; i++) {
       const row = m.data.subarray(i * k, (i + 1) * k)
@@ -726,7 +727,7 @@ export function tuneRaps(
   const n = rowsOf(calibration.x)
   const nTune = Math.max(1, Math.round((options.fraction ?? 0.2) * n))
   if (nTune >= n) throw new OmaiError('value', 'tuneRaps: no calibration rows left after tuning')
-  const order = toFlat(permutation(options.key ?? keyFor({}, 'tuneRaps'), n))
+  const order = toFlat(permutation(resolveKey(options, 'tuneRaps'), n))
   const tuneRows = order.slice(0, nTune)
   const rest = order.slice(nTune).sort((a, b) => a - b)
   const tune = takeData(calibration, tuneRows)

@@ -5,6 +5,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { bootstrapIndices, foldIn, type Key } from '../random/index.ts'
 import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
@@ -19,7 +20,7 @@ import {
   stepChannels,
   type TensorSteps,
 } from '../trace/index.ts'
-import { innerFitOptions, keyFor, runOptionsFor } from './_shared.ts'
+import { innerFitOptions, runOptionsFor } from './_shared.ts'
 import { BROKEN_BASE, brokenFit } from './_staged.ts'
 import { baldAcquisition, predictiveEntropy } from './active-learning.ts'
 import {
@@ -329,7 +330,7 @@ export function deepEnsembleAlgorithm(
 ): Algorithm<DeepEnsembleState, keyof DeepEnsembleChannels> {
   const who = 'deepEnsemble'
   const count = integerOption(options.members ?? 5, 'members', who, 1)
-  const baseKey = keyFor(options, who)
+  const baseKey = resolveKey(options, who)
   const rows = matrixView(data.x, who).n
   const evaluation = options.evaluation
   return {
@@ -518,7 +519,7 @@ export function mcDropoutAlgorithm(
   options: McDropoutOptions = {},
 ): Algorithm<McDropoutState, keyof McDropoutChannels> {
   const passes = integerOption(options.passes ?? 20, 'passes', 'mcDropoutPredict', 1)
-  const baseKey = keyFor(options, 'mcDropoutPredict')
+  const baseKey = resolveKey(options, 'mcDropoutPredict')
   return {
     name: 'mc-dropout',
     config: { passes, kind: options.kind ?? 'auto' },

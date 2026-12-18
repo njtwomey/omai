@@ -13,7 +13,7 @@ import { contains, type DictSpace, defaults, type SpaceValue } from '../space/in
 import { asTensor, type TensorLike } from '../tensor/index.ts'
 import { captureState, detachedState, encodeChecked, expectCheckpointable } from './_capture.ts'
 import { closeRun, failRun } from './_end.ts'
-import { keyTags } from './_keys.ts'
+import { keyTags, rootKey, rootLabel, seedOf } from './_keys.ts'
 import { type Algorithm, initialSlice, runAlgorithm, runFor, type Slice, type SliceBudget } from './algorithm.ts'
 import { channelSources, standardChannels } from './channels.ts'
 import { seek } from './checkpoint.ts'
@@ -200,6 +200,7 @@ export type Mode = 'eager' | 'live' | { readonly eager: number | EventSchedule }
 export interface SessionOptions<S, C extends Config, K extends string = string> {
   /** Knob values over the method's defaults. */
   readonly config?: Partial<C>
+  /** The seed the run draws from: its root is `key(seed)` (seed 0 when neither this nor `key` is given). */
   readonly seed?: number
   /** The run's root key, in place of the seed (an estimator fitting with a key from its options). */
   readonly key?: Key
@@ -303,10 +304,10 @@ export interface Session<S, C extends Config = Config, K extends string = string
   readonly config: C
   /**
    * The seed the run draws from, also when it was given as `key(n)`: the run id ends in it (`name:seed`, and
-   * `name:seed@t` for a fork from step t). A key that is no seed's leaves the seed given (0 when none), and the run event
-   * records no seed but the key's words.
+   * `name:seed@t` for a fork from step t). A run on a key that is no seed's (a key derived from another) has none: its
+   * run id names the key's words instead (`name:k<hex>`), and its run event records no seed but the words.
    */
-  readonly seed: number
+  readonly seed: number | undefined
   readonly algorithm: Algorithm<S, K>
   /** The contract this session was made with. */
   readonly contract: Contract<S, K>
@@ -395,7 +396,7 @@ export function session<S, C extends Config, K extends string = string>(
   method: Method<S, C, K>,
   options: SessionOptions<S, C, K> = {},
 ): Session<S, C, K> {
-  const root: Key = options.key ?? makeKey(options.seed ?? 0)
+  const root: Key = rootKey(options)
   return openSession(method, options, root, foldIn(root, keyTags.make))
 }
 
@@ -412,10 +413,9 @@ function openSession<S, C extends Config, K extends string>(
   forked: { readonly record?: boolean; readonly edited?: boolean } = {},
 ): Session<S, C, K> {
   const config = configOf<C>(method.config, options.config, method.name)
-  const given = options.seed ?? 0
-  // A root that is `key(n)` is the seed n, however the session was asked for; any other key has no seed.
-  const drawn = root.words[1] === 0 ? root.words[0] : undefined
-  const seed = drawn ?? given
+  // A root that is `key(n)` is the seed n, however the session was asked for; any other key has no seed, and the run
+  // id names the key's words.
+  const seed = seedOf(root)
   const total = options.steps ?? 1000
   const checkpointEvery = options.checkpointEvery ?? Math.max(1, Math.floor(total / 100))
   const timing = options.timing
@@ -457,11 +457,11 @@ function openSession<S, C extends Config, K extends string>(
     rec === undefined ? nullTracer : resolved.off ? rec : gated(rec, resolved, sched, { inner: keepsInner }),
     {
       name: method.name,
-      seed: drawn ?? null,
-      ...(drawn === undefined ? { key: root.words } : {}),
+      seed: seed ?? null,
+      ...(seed === undefined ? { key: root.words } : {}),
       config: config as Json,
       ...(card === undefined ? {} : { data: card }),
-      runId: startAt === 0 ? `${method.name}:${seed}` : `${method.name}:${seed}@${startAt}`,
+      runId: startAt === 0 ? `${method.name}:${rootLabel(root)}` : `${method.name}:${rootLabel(root)}@${startAt}`,
       ...(forked.edited ? { edited: true } : {}),
       schema: contractSchema(contract),
       policy,
@@ -637,7 +637,7 @@ function openSession<S, C extends Config, K extends string>(
           ...options,
           mode: 'live',
           config: { ...config, ...forkOptions.config } as Partial<C>,
-          seed: branch ?? seed,
+          ...(branch === undefined ? {} : { seed: branch }),
           start: { state, t },
           ...(logs === undefined ? {} : { logs }),
           ...(inner === undefined ? {} : { inner }),

@@ -4,7 +4,7 @@
  * far a model departs from linear around a point.
  */
 import { OmaiError } from '../base/index.ts'
-import { keyFor } from '../learn/_shared.ts'
+import { resolveKey } from '../context/index.ts'
 import type { LearnData } from '../learn/estimator.ts'
 import { matrixView, targetVector } from '../learn/validation.ts'
 import { lassoCoordinateDescent } from '../optim/index.ts'
@@ -151,7 +151,7 @@ export function ruleFit(data: LearnData, options: RuleFitOptions = {}): RuleFitM
   const m = matrixView(data.x, 'ruleFit')
   if (data.y === undefined) throw new OmaiError('value', 'ruleFit: needs targets')
   const y = targetVector(data.y, 'ruleFit', m.n)
-  const key = options.key ?? keyFor({}, 'ruleFit')
+  const key = resolveKey(options, 'ruleFit')
   const nTrees = options.nTrees ?? 30
   const size = Math.max(2, Math.floor((options.subsample ?? 0.5) * m.n))
   const mean = y.reduce((a, b) => a + b, 0) / m.n
@@ -306,7 +306,7 @@ export function linearityMeasure(predict: PredictFunction, x: TensorLike, option
   const d = xv.length
   const n = options.nSamples ?? 50
   const eps = options.epsilon ?? 0.04
-  const u = toFlat(uniform(options.key ?? keyFor({}, 'linearityMeasure'), [n, d]))
+  const u = toFlat(uniform(resolveKey(options, 'linearityMeasure'), [n, d]))
   const z = Float64Array.from(
     { length: n * d },
     (_, p) => (xv[p % d] ?? 0) + (2 * (u[p] ?? 0) - 1) * eps * (options.scales?.[p % d] ?? 1),

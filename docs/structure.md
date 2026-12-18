@@ -464,12 +464,30 @@ The arena never changes a result.
 
 Randomness is explicit. `Key` values are immutable and derived, never advanced. A `Context` holds a seed and derives
 keys by name: `ctx.key('init')`, `ctx.key('data', 3)`. The same names give the same numbers on every machine, in any
-call order. A context also carries the tracer and the trace policy. Every high-level
-function resolves randomness with one rule: an explicit `key` option, else `ctx.key(<function name>)` from the
-`ctx` option, else the default context. The default context (seed 0) can be replaced once at application start with
-`setDefaultContext(createContext({ seed: 42 }))`. That is the only module-level state in the library, and the core
-functions never read it; only the convenience layer (class wrappers, scripts) does. So "set the global seed" works,
-and every reader of the encyclopedia sees the same numbers.
+call order. A context also carries the tracer and the trace policy. The default context (seed 0) can be replaced once
+at application start with `setDefaultContext(createContext({ seed: 42 }))`. That is the only module-level state in the
+library, and the core functions never read it; only the public edge does (below). So "set the global seed" works, and
+every reader of the encyclopedia sees the same numbers.
+
+**One owner of randomness.** A missing key is resolved once, at the public edge, and nowhere deeper:
+
+- A call (an estimator's `fit` or `session`, a convenience function that draws, a module built at top level)
+  resolves it with `resolveKey` (`lib/context/resolve.ts`): an explicit `key` option, else `key(seed)` of an explicit
+  `seed`, else `ctx.key(<function name>)` from the `ctx` option, else the default context.
+- A run (`runAlgorithm`, `session`, `nn`'s `fit`) draws from its root key: the `key` given, else `key(seed)`, seed 0
+  when none is given (`rootKey`, `lib/trace/_keys.ts`; `trace` sits below `context` and does not read the default
+  context). Its run id names the seed (`name:seed`), or the key's words when the root is no seed's (`name:k<hex>`),
+  and `session.seed` is then `undefined`.
+- Below the edge every key is passed. A run gives an algorithm keys with roles: the key `Method.make` builds with (data,
+  a network's initial weights), the key `Algorithm.init` draws the first state from, and `ctx.key` for each step. A
+  step draws only from its own key (minibatch order, dropout, proposals, particles, exploration), never from a key
+  captured when the model or the algorithm was built; a construction key only builds. So a fork on another seed draws
+  anew from the fork on, and two runs on one seed agree whatever ran before them in the process.
+- A module built without a key inside a fit takes its key from the fit (`moduleKeys`, `lib/nn/module`), never from
+  the default context's counter, which serves only a module built at top level.
+
+The conformance rules R11 to R14 (`lib/trace/observables.ts`) check this for every case: two runs on one seed record
+the same tape, and a case whose steps draw (`randomSteps`) must leave the run when forked on another seed.
 
 ### 3.3 Algorithms and what they record
 

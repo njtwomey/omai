@@ -5,6 +5,7 @@
  */
 
 import { type Json, meanOf, OmaiError, varianceOf } from '../../base/index.ts'
+import { resolveKey } from '../../context/index.ts'
 import { crossValidationCurve, type Explained, type Exposition, searchTrials } from '../../exposition/index.ts'
 import { foldIn, permutation } from '../../random/index.ts'
 import { type Space, sample } from '../../space/index.ts'
@@ -28,7 +29,7 @@ import {
   valueTypes,
   withContract,
 } from '../../trace/index.ts'
-import { innerFitOptions, keyFor, runOptionsFor } from '../_shared.ts'
+import { innerFitOptions, runOptionsFor } from '../_shared.ts'
 import type { Estimator, FitOptions, Fitted, Hyper, LearnData } from '../estimator.ts'
 import { type Scoring, scorersOf } from '../scoring.ts'
 import { takeData } from '../validation.ts'
@@ -218,10 +219,10 @@ function evaluateRun(
   readonly folds: Fold[]
   readonly scorerNames: string[]
   readonly refitBy: string
-  readonly key: ReturnType<typeof keyFor>
+  readonly key: ReturnType<typeof resolveKey>
 } {
   if (candidates.length === 0) throw new OmaiError('value', 'search: no candidates')
-  const key = keyFor(options, 'search')
+  const key = resolveKey(options, 'search')
   const splitter = checkCv(options.cv, estimator)
   const folds = splitIndices(splitter, splitInputOf(data, options.groups), foldIn(key, 0))
   // Every candidate sees the same folds.
@@ -519,7 +520,7 @@ export function randomizedSearchCV<F extends Fitted = Fitted>(
 ): Explained<SearchResult<F>> {
   const space = distributions ?? estimator.hyperSpace
   if (space === undefined) throw new OmaiError('value', `randomizedSearchCV: ${estimator.name} declares no hyperSpace`)
-  const candidates = parameterSampler(space, options.nIter ?? 10, foldIn(keyFor(options, 'randomizedSearchCV'), 0))
+  const candidates = parameterSampler(space, options.nIter ?? 10, foldIn(resolveKey(options, 'randomizedSearchCV'), 0))
   const result = evaluateCandidates(estimator, candidates, data, options)
   return { ...result, exposition: searchExposition(result, 'random') }
 }
@@ -612,7 +613,7 @@ function nestedRun(
   data: LearnData,
   options: NestedOptions,
 ): { readonly algorithm: Algorithm<NestedState, NestedPath>; readonly folds: readonly Fold[] } {
-  const key = keyFor(options, 'nestedCrossValidation')
+  const key = resolveKey(options, 'nestedCrossValidation')
   const outer = splitIndices(checkCv(options.outerCv ?? 5, estimator), splitInputOf(data), foldIn(key, 0))
   const candidates = parameterGrid(grid)
   const scorer = Object.values(scorersOf(options.scoring))[0]

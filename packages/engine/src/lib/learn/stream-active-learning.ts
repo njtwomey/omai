@@ -5,6 +5,7 @@
  * `activeLearningAlgorithm` in `active-learning.ts`.
  */
 
+import { resolveKey } from '../context/index.ts'
 import { foldIn } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
 import type { TensorLike } from '../tensor/index.ts'
@@ -22,7 +23,7 @@ import {
   stepChannels,
   withContract,
 } from '../trace/index.ts'
-import { innerFitOptions, keyFor, runOptionsFor } from './_shared.ts'
+import { innerFitOptions, runOptionsFor } from './_shared.ts'
 import { appendRows } from './active-learning.ts'
 import { streamUncertainties } from './active-learning-options.ts'
 import { type Estimator, type FitOptions, type Fitted, type LearnData, requireVerb } from './estimator.ts'
@@ -120,7 +121,7 @@ function streamRun(
   const budget = options.budget ?? Number.POSITIVE_INFINITY
   const measure = streamUncertainties.make(options.uncertainty)
   const scorer = options.evaluation === undefined ? undefined : Object.values(scorersOf(options.scoring))[0]
-  const key = keyFor(options, 'streamActiveLearning')
+  const key = resolveKey(options, 'streamActiveLearning')
   // The model for a labelled set is a function of how many labels were bought, so a resumed run refits the same one.
   let cache: { readonly count: number; readonly fitted: Fitted } | undefined
   const modelOf = (s: StreamState, parent: FitOptions['parent'] = options.parent): Fitted => {

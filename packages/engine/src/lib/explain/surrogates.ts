@@ -4,7 +4,8 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { keyFor, runOptionsFor } from '../learn/_shared.ts'
+import { resolveKey } from '../context/index.ts'
+import { runOptionsFor } from '../learn/_shared.ts'
 import type { FitOptions } from '../learn/estimator.ts'
 import { columnOf, type MatrixView, matrixView, takeColumns, targetVector } from '../learn/validation.ts'
 import { pinv } from '../numerics/linalg/index.ts'
@@ -225,7 +226,7 @@ export function lime(
     return s === 0 ? 1 : s
   })
   const ns = options.nSamples ?? 5000
-  const z = toFlat(normal(options.key ?? keyFor({}, 'lime'), [ns, d]))
+  const z = toFlat(normal(resolveKey(options, 'lime'), [ns, d]))
   const centre = options.sampleAroundInstance === true ? xv : mean
   const data = new Float64Array(ns * d)
   for (let i = 0; i < ns; i++) {
@@ -289,7 +290,7 @@ export function limeMasked(
   const d = nFeatures
   if (!(Number.isInteger(d) && d >= 1)) throw new OmaiError('value', 'limeMasked: needs at least one feature')
   const ns = options.nSamples ?? 1000
-  const key = options.key ?? keyFor({}, 'limeMasked')
+  const key = resolveKey(options, 'limeMasked')
   const data = new Float64Array(ns * d).fill(1)
   for (let i = 1; i < ns; i++) {
     const k = foldIn(key, i)

@@ -6,6 +6,7 @@
  */
 
 import { meanOf, OmaiError, varianceOf } from '../../base/index.ts'
+import { resolveKey } from '../../context/index.ts'
 import { type Explained, learningCurve as learningCurveRecord } from '../../exposition/index.ts'
 import { foldIn, type Key, permutation } from '../../random/index.ts'
 import { fromStorage, type Tensor, toFlat } from '../../tensor/index.ts'
@@ -30,7 +31,7 @@ import {
   valueTypes,
   withContract,
 } from '../../trace/index.ts'
-import { innerFitOptions, keyFor, runOptionsFor } from '../_shared.ts'
+import { innerFitOptions, runOptionsFor } from '../_shared.ts'
 import { type Estimator, type FitOptions, type Fitted, type Hyper, type LearnData, requireVerb } from '../estimator.ts'
 import { type Scorer, type Scoring, scorersOf } from '../scoring.ts'
 import { encodeLabels, rowsOf, takeData, targetVector } from '../validation.ts'
@@ -276,7 +277,11 @@ function crossValidateRun<F extends Fitted>(
   options: CrossValidateOptions,
 ): CvRun<F> {
   const splitter = checkCv(options.cv, estimator)
-  const folds = splitIndices(splitter, splitInputOf(data, options.groups), foldIn(keyFor(options, 'crossValidate'), 0))
+  const folds = splitIndices(
+    splitter,
+    splitInputOf(data, options.groups),
+    foldIn(resolveKey(options, 'crossValidate'), 0),
+  )
   const scorers = scorersOf(options.scoring)
   const names = Object.keys(scorers)
   const withTrain = options.returnTrainScore === true
@@ -478,7 +483,7 @@ function crossValPredictRun(
   const folds = splitIndices(
     splitter,
     splitInputOf(data, options.groups),
-    foldIn(keyFor(options, 'crossValPredict'), 0),
+    foldIn(resolveKey(options, 'crossValPredict'), 0),
   )
   const method = options.method ?? 'predict'
   const classes =
@@ -685,7 +690,7 @@ function learningCurveRun(
   readonly scoreName: string
 } {
   const splitter = checkCv(options.cv, estimator)
-  const key = keyFor(options, 'learningCurve')
+  const key = resolveKey(options, 'learningCurve')
   const folds = splitIndices(splitter, splitInputOf(data, options.groups), foldIn(key, 0))
   const scorer = Object.values(scorersOf(options.scoring))[0] as Scorer
   const nMax = folds[0]?.train.length ?? 0
@@ -868,7 +873,7 @@ export function validationCurve(
   const results = range.map((v) =>
     crossValidate(withCandidate(estimator, { [param]: v }), data, {
       ...options,
-      key: foldIn(keyFor(options, 'validationCurve'), 0),
+      key: foldIn(resolveKey(options, 'validationCurve'), 0),
       returnTrainScore: true,
     }),
   )
@@ -959,7 +964,7 @@ function permutationTestRun(
   const nPerm = options.nPermutations ?? 100
   if (!(Number.isInteger(nPerm) && nPerm >= 1))
     throw new OmaiError('value', 'permutationTestScore: nPermutations must be >= 1')
-  const key = keyFor(options, 'permutationTestScore')
+  const key = resolveKey(options, 'permutationTestScore')
   const n = rowsOf(data.x)
   const y = targetVector(data.y ?? [], 'permutationTestScore', n)
   const cvOptions = {

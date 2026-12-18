@@ -5,7 +5,8 @@
  */
 
 import { meanOf, OmaiError, quantilesOf, varianceOf } from '../base/index.ts'
-import { keyFor, runOptionsFor } from '../learn/_shared.ts'
+import { resolveKey } from '../context/index.ts'
+import { runOptionsFor } from '../learn/_shared.ts'
 import { type Estimator, type FitOptions, type Fitted, type LearnData, requireTargets } from '../learn/estimator.ts'
 import { type Scoring, scorersOf } from '../learn/scoring.ts'
 import {
@@ -116,7 +117,7 @@ function permutationImportanceRun(
   requireTargets(data, 'permutationImportance')
   const scorer = Object.values(scorersOf(options.scoring))[0]
   if (scorer === undefined) throw new OmaiError('value', 'permutationImportance: no scorer')
-  const key = keyFor(options, 'permutationImportance')
+  const key = resolveKey(options, 'permutationImportance')
   const nRepeats = options.permutations?.length ?? options.nRepeats ?? 5
   const perms =
     options.permutations ?? Array.from({ length: nRepeats }, (_, r) => toFlat(permutation(foldIn(key, r), m.n)))
@@ -543,7 +544,7 @@ export function hStatistic(
 ): number {
   let m = matrixView(x, 'hStatistic')
   const max = options.maxSamples ?? 200
-  if (m.n > max) m = takeRows(m, toFlat(subsample(options.key ?? keyFor({}, 'hStatistic'), m.n, max)))
+  if (m.n > max) m = takeRows(m, toFlat(subsample(resolveKey(options, 'hStatistic'), m.n, max)))
   const response = responseFn(fitted, options.response ?? 'auto')
   const pdJ = pdAtRows(response, m, [j])
   if (k !== undefined) {
@@ -979,7 +980,7 @@ export function conditionalPermutationImportance(
   requireTargets(data, 'conditionalPermutationImportance')
   const scorer = Object.values(scorersOf(options.scoring))[0]
   if (scorer === undefined) throw new OmaiError('value', 'conditionalPermutationImportance: no scorer')
-  const key = keyFor(options, 'conditionalPermutationImportance')
+  const key = resolveKey(options, 'conditionalPermutationImportance')
   const nRepeats = options.nRepeats ?? 5
   const bins = options.bins ?? 4
   const threshold = options.threshold ?? 0.3

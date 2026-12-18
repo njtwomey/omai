@@ -7,8 +7,9 @@
  */
 
 import { factorialOf, minOf, OmaiError, popcount } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { type CoalitionalGame, coalitionalGame, shapleyInteractionIndex, shapleyValue } from '../games/index.ts'
-import { keyFor, runOptionsFor } from '../learn/_shared.ts'
+import { runOptionsFor } from '../learn/_shared.ts'
 import { type FitOptions, type LearnData, requireTargets } from '../learn/estimator.ts'
 import { type MatrixView, matrixView } from '../learn/validation.ts'
 import { choleskyJitter, pinv, solve } from '../numerics/linalg/index.ts'
@@ -191,7 +192,7 @@ export function kernelShap(
   const xs = matrixView(x, 'kernelShap')
   const bg = matrixView(background, 'kernelShap', { nFeatures: xs.d })
   const baseValue = evalRows(predict, Float64Array.from(bg.data), bg.n, bg.d).reduce((a, b) => a + b, 0) / bg.n
-  const key = options.key ?? keyFor({}, 'kernelShap')
+  const key = resolveKey(options, 'kernelShap')
   const values = Array.from({ length: xs.n }, (_, r) => {
     const row = xs.data.subarray(r * xs.d, (r + 1) * xs.d)
     const varying = Array.from(row, (v, j) => {
@@ -340,7 +341,7 @@ function samplingShapleyRun(
   const nPerm = options.nPermutations ?? 200
   if (!(Number.isInteger(nPerm) && nPerm >= 1))
     throw new OmaiError('value', 'samplingShapley: nPermutations must be >= 1')
-  const key = keyFor(options, 'samplingShapley')
+  const key = resolveKey(options, 'samplingShapley')
   const algorithm: Algorithm<ShapleyState, ShapleyPath> = {
     name: 'sampling-shapley',
     config: { features: d, nPermutations: nPerm },
@@ -841,7 +842,7 @@ export function conditionalValue(
   const d = bg.d
   const { mu, sigma } = meanAndCovariance(bg)
   const method = options.method ?? 'gaussian'
-  const key = options.key ?? keyFor({}, 'conditionalValue')
+  const key = resolveKey(options, 'conditionalValue')
   if (method === 'empirical') {
     const h = options.sigma ?? 0.4
     return (s) => {
@@ -980,7 +981,7 @@ function sageRun(
     }
   }
   const nPerm = options.nPermutations ?? 256
-  const key = keyFor(options, 'sage')
+  const key = resolveKey(options, 'sage')
   const algorithm: Algorithm<ShapleyState, ShapleyPath> = {
     name: 'sage',
     config: { features: d, nPermutations: nPerm },

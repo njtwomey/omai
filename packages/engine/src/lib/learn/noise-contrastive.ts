@@ -6,6 +6,7 @@
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { key as makeKey } from '../random/index.ts'
 import {
   type NceFit,
@@ -178,14 +179,14 @@ const NCE_QUANTITIES = { 'solver/logLikelihood': 'objective', 'solver/gradientNo
 // The problems of the two fits, from the data and the hyperparameters.
 function densityProblem(data: LearnData, h: NceHyper, options: FitOptions): NceOptions {
   const { seed, ...spec } = h
-  return { ...spec, data: data.x, key: keyFor(options, seed) }
+  return { ...spec, data: data.x, key: resolveKey({ ...options, seed: seed ?? 0 }, 'nceEstimator') }
 }
 
 function rankingProblem(data: LearnData, h: RankingNceHyper, options: FitOptions): RankingNceOptions {
   if (data.x === undefined) throw new OmaiError('value', 'rankingNceEstimator: x is required')
   const { seed, ...spec } = h
   const conditional = data.y === undefined ? { data: data.x } : { data: data.y, context: data.x }
-  return { ...spec, ...conditional, key: keyFor(options, seed) }
+  return { ...spec, ...conditional, key: resolveKey({ ...options, seed: seed ?? 0 }, 'rankingNceEstimator') }
 }
 
 // The solver's steps, heard from its tape: Newton's names, or a generic solver's loss (the negative log likelihood).
@@ -228,8 +229,6 @@ function solve(
   })
   return paramsOf(problem.fit(training.result(state, steps)))
 }
-
-const keyFor = (options: FitOptions, seed: number | undefined) => options.key ?? makeKey(seed ?? 0)
 
 /**
  * Noise-contrastive estimation of an unnormalised density as an estimator (Gutmann and Hyvarinen 2010): the rows of `x`

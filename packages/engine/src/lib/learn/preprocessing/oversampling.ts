@@ -8,10 +8,10 @@
  */
 
 import { OmaiError } from '../../base/index.ts'
+import { resolveKey } from '../../context/index.ts'
 import { kmeansCodebook } from '../../numerics/spatial/index.ts'
 import { beta, choice as drawChoice, foldIn, uniform } from '../../random/index.ts'
 import { fromStorage, type Tensor, type TensorLike, tensor, toFlat } from '../../tensor/index.ts'
-import { keyFor } from '../_shared.ts'
 import { NOTHING_TO_OBSERVE } from '../bases/defined.ts'
 import type { NoChannels } from '../bases/observable.ts'
 import type { Estimator } from '../estimator.ts'
@@ -183,7 +183,7 @@ export function smoten(options: SmoteVariantOptions = {}): ObservableResampler<N
     channels: NOTHING_TO_OBSERVE,
     fitResample: (data, fit = {}) => {
       const c = classesOf(data, 'smoten')
-      const key = keyFor(fit, 'smoten')
+      const key = resolveKey(fit, 'smoten')
       const distance = valueDifferenceMetric(fromRows(c.m), c.labels)
       const synthetic: number[][] = []
       const labels: number[] = []
@@ -249,7 +249,7 @@ export function smotenc(options: SmoteNcOptions): ObservableResampler<NoChannels
       const cont = Array.from({ length: c.m.d }, (_, j) => j).filter((j) => !cat.includes(j))
       if (cat.length === 0 || cont.length === 0)
         throw new OmaiError('value', 'smotenc: needs both categorical and continuous features')
-      const key = keyFor(fit, 'smotenc')
+      const key = resolveKey(fit, 'smotenc')
       const d = c.m.d
       const synthetic: number[][] = []
       const labels: number[] = []
@@ -355,7 +355,7 @@ export function svmSmote(options: SvmSmoteOptions): ObservableResampler<SvmSmote
     channels: SVM_SMOTE_FIT,
     fitResample: (data, fit, report) => {
       const c = classesOf(data, 'svmSmote')
-      const key = keyFor(fit, 'svmSmote')
+      const key = resolveKey(fit, 'svmSmote')
       const jobs = wanted(c, options.samplingStrategy ?? 'auto')
       const synthetic: number[][] = []
       const labels: number[] = []
@@ -458,7 +458,7 @@ export function kMeansSmote(options: KMeansSmoteOptions = {}): ObservableResampl
     channels: KMEANS_SMOTE_FIT,
     fitResample: (data, fit, report) => {
       const c = classesOf(data, 'kMeansSmote')
-      const key = keyFor(fit, 'kMeansSmote')
+      const key = resolveKey(fit, 'kMeansSmote')
       const jobs = wanted(c, options.samplingStrategy ?? 'auto')
       const total = jobs.reduce((s, j) => s + j.need, 0)
       const synthetic: number[][] = []

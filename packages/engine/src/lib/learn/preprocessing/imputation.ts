@@ -5,6 +5,7 @@
  */
 
 import { type Json, OmaiError, range } from '../../base/index.ts'
+import { resolveKey } from '../../context/index.ts'
 import { solve } from '../../numerics/linalg/index.ts'
 import { foldIn, type Key, permutation, uniform } from '../../random/index.ts'
 import { choice, dict, int, type Space } from '../../space/index.ts'
@@ -34,7 +35,7 @@ import {
   where,
 } from '../../tensor/index.ts'
 import { type Algorithm, channels, runAlgorithm } from '../../trace/index.ts'
-import { innerFitOptions, inputNames, keyFor, present, recordedFit, runOptionsFor } from '../_shared.ts'
+import { innerFitOptions, inputNames, present, recordedFit, runOptionsFor } from '../_shared.ts'
 import { defineEstimator, NOTHING_TO_OBSERVE } from '../bases/defined.ts'
 import { NO_CHANNELS, type NoChannels, type TransformerAnswers } from '../bases/observable.ts'
 import { type DirectValue, type ObservableDirectEstimator, observableEstimator } from '../bases/observable-direct.ts'
@@ -618,7 +619,7 @@ function imputerLoop(
   const x = takeColumns(raw, kept)
   const mask = missingMask(x, h.missingValues)
   const filled = matrixView(initial.transform(fromView(raw)), 'iterativeImputer')
-  const key = keyFor(options, 'iterativeImputer')
+  const key = resolveKey(options, 'iterativeImputer')
   const d = x.d
   const missingCount = item(sum(cast(mask, 'float64')))
   // The share of the rows missing each feature.

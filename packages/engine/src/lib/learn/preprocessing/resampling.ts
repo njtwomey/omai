@@ -5,9 +5,9 @@
  */
 
 import { OmaiError } from '../../base/index.ts'
+import { resolveKey } from '../../context/index.ts'
 import { beta, choice as drawChoice, foldIn, type Key, randint } from '../../random/index.ts'
 import { tensor, toFlat } from '../../tensor/index.ts'
-import { keyFor } from '../_shared.ts'
 import { NOTHING_TO_OBSERVE } from '../bases/defined.ts'
 import type { NoChannels } from '../bases/observable.ts'
 import type { LearnData } from '../estimator.ts'
@@ -140,7 +140,7 @@ export function randomUnderSampler(options: RandomUnderSamplerOptions = {}): Obs
         options.samplingStrategy ?? 'auto',
         'under',
       )
-      const key = keyFor(fit, 'randomUnderSampler')
+      const key = resolveKey(fit, 'randomUnderSampler')
       const rows = c.members.flatMap((members, k) => {
         const t = targets[k]
         if (t === undefined) return members
@@ -235,7 +235,7 @@ export function randomOverSampler(options: RandomSamplerOptions = {}): Observabl
         options.samplingStrategy ?? 'auto',
         'over',
       )
-      const key = keyFor(fit, 'randomOverSampler')
+      const key = resolveKey(fit, 'randomOverSampler')
       const extra = c.members.flatMap((members, k) => {
         const t = targets[k]
         if (t === undefined || t <= members.length) return []
@@ -282,7 +282,7 @@ export function smote(options: SmoteOptions = {}): ObservableResampler<NoChannel
         options.samplingStrategy ?? 'auto',
         'over',
       )
-      const key = keyFor(fit, 'smote')
+      const key = resolveKey(fit, 'smote')
       const synthetic: number[][] = []
       const labels: number[] = []
       const provenance = syntheticRows()
@@ -377,7 +377,7 @@ export function borderlineSmote(options: BorderlineSmoteOptions = {}): Observabl
         options.samplingStrategy ?? 'auto',
         'over',
       )
-      const key = keyFor(fit, 'borderlineSmote')
+      const key = resolveKey(fit, 'borderlineSmote')
       const synthetic: number[][] = []
       const labels: number[] = []
       const provenance = syntheticRows()
@@ -492,7 +492,7 @@ export function adasyn(options: SmoteOptions = {}): ObservableResampler<AdasynCh
         options.samplingStrategy ?? 'auto',
         'over',
       )
-      const key = keyFor(fit, 'adasyn')
+      const key = resolveKey(fit, 'adasyn')
       const synthetic: number[][] = []
       const labels: number[] = []
       const provenance = syntheticRows()

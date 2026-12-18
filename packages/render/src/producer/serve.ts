@@ -337,7 +337,8 @@ export function serveProducer(
         seq,
         variants: made.sessions.map((s) => ({
           config: s.config as never,
-          seed: s.seed,
+          // A worker's session is made from a seed (a key cannot cross), so it has one.
+          seed: s.seed as number,
           kinds: Object.fromEntries(Object.entries(s.contract).map(([path, source]) => [path, source.kind])),
         })),
       }))

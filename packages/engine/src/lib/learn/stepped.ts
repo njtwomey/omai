@@ -7,6 +7,7 @@
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import type { Key } from '../random/index.ts'
 import type { Value } from '../tensor/index.ts'
 import {
@@ -27,7 +28,6 @@ import {
   type TensorSource,
   type TraceSchema,
 } from '../trace/index.ts'
-import { keyFor } from './_shared.ts'
 import type { IterativeSession, IterativeSessionOptions } from './bases/iterative.ts'
 import { type NoChannels, observable, type WrittenChoices } from './bases/observable.ts'
 import {
@@ -256,7 +256,7 @@ export function steppedEstimator<H extends Hyper, P extends Json, V extends Verb
         ...rest
       } = options
       const loop = stepping.open(data, hyper, rest)
-      return live(loop).session(data, { ...options, key: loop.key ?? keyFor(options, p.name) })
+      return live(loop).session(data, { ...options, key: loop.key ?? resolveKey(options, p.name) })
     },
   } as unknown as SteppedEstimator<H, P, V, A, F, Q, NoChannels, NoChannels, O>
 }

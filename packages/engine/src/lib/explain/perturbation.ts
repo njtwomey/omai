@@ -5,7 +5,7 @@
  * images and series.
  */
 import { OmaiError } from '../base/index.ts'
-import { keyFor } from '../learn/_shared.ts'
+import { resolveKey } from '../context/index.ts'
 import { matrixView } from '../learn/validation.ts'
 import { foldIn, type Key, permutation, randint, uniform } from '../random/index.ts'
 import { type TensorLike, toFlat } from '../tensor/index.ts'
@@ -223,7 +223,7 @@ export function rise(predict: PredictFunction, x: TensorLike, options: RiseOptio
   const s = options.cells ?? 7
   const p = options.keep ?? 0.5
   if (!(p > 0 && p <= 1)) throw new OmaiError('value', 'rise: keep must be in (0, 1]')
-  const key = options.key ?? keyFor({}, 'rise')
+  const key = resolveKey(options, 'rise')
   const base = baselineRows(options.baseline, m.n, m.d, 'rise')
   const sal = new Float64Array(m.n * m.d)
   const batch = 50
@@ -307,7 +307,7 @@ export function morrisEffects(
   const p = options.levels ?? 4
   if (!(Number.isInteger(p) && p >= 2)) throw new OmaiError('value', 'morrisEffects: levels must be >= 2')
   const delta = p / (2 * (p - 1))
-  const key = options.key ?? keyFor({}, 'morrisEffects')
+  const key = resolveKey(options, 'morrisEffects')
   // Grid levels from which a step of delta stays inside [0, 1].
   const starts = Array.from({ length: p }, (_, l) => l / (p - 1)).filter((v) => v + delta <= 1 + 1e-12)
   const effects = Array.from({ length: d }, () => new Array<number>(r).fill(0))

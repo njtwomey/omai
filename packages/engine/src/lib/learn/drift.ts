@@ -8,6 +8,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { foldIn, permutation } from '../random/index.ts'
 import { ks2samp } from '../stats/tests/two-sample.ts'
 import { type TensorLike, toFlat } from '../tensor/index.ts'
@@ -24,7 +25,7 @@ import {
   stepChannels,
   valueTypes,
 } from '../trace/index.ts'
-import { keyFor, runOptionsFor } from './_shared.ts'
+import { runOptionsFor } from './_shared.ts'
 import type { FitOptions } from './estimator.ts'
 import { fractionOption, integerOption, targetVector } from './validation.ts'
 
@@ -756,7 +757,7 @@ export function kswinAlgorithm(
   const statSize = integerOption(options.statSize ?? Math.min(30, Math.floor(windowSize / 2)), 'statSize', 'kswin', 2)
   if (statSize >= windowSize) throw new OmaiError('value', 'kswin: statSize must be < windowSize')
   const subsample = options.subsample ?? true
-  const baseKey = keyFor(options, 'kswin')
+  const baseKey = resolveKey(options, 'kswin')
 
   return {
     name: 'kswin',

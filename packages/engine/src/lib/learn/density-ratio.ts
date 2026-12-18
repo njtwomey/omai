@@ -8,6 +8,7 @@
  */
 
 import { type Json, maxOf, OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { ddot, dgemv, dnrm2, solve } from '../numerics/linalg/index.ts'
 import { declaredSolver, type SmoothProblem, smoothSolvers, type VectorParams } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
@@ -41,7 +42,7 @@ import {
   stepChannels,
   type TensorSteps,
 } from '../trace/index.ts'
-import { innerFitOptions, keyFor, rbfGram, runOptionsFor, squaredDistances } from './_shared.ts'
+import { innerFitOptions, rbfGram, runOptionsFor, squaredDistances } from './_shared.ts'
 import { linearDiscriminant } from './discriminant.ts'
 import { type Estimator, type FitOptions, requireVerb } from './estimator.ts'
 import { fractionOption, fromView, integerOption, type MatrixView, matrixView } from './validation.ts'
@@ -118,7 +119,7 @@ export function classifierDensityRatio(
   domain.fill(1, tr.n)
   const fitted = estimator.fit(
     { x: fromStorage(all, [tr.n + te.n, tr.d], 'float64'), y: domain },
-    innerFitOptions(options, keyFor(options, who), options.parent),
+    innerFitOptions(options, resolveKey(options, who), options.parent),
   )
   const proba = requireVerb(fitted, 'predictProba', who)
   const positive = Math.max(0, fitted.classes?.indexOf(1) ?? 1)
@@ -475,7 +476,7 @@ function kliepSetup(
 ): { readonly algorithm: Algorithm<unknown>; readonly problem: KliepProblem; readonly solver: SpaceValue } {
   const problem = kliepProblem(xTrain, xTest, options)
   const solver = solverConfig(kliepSolvers, options.solver)
-  const key = keyFor(options, 'kliep')
+  const key = resolveKey(options, 'kliep')
   const algorithm =
     kliepSolvers.modeOf(solver).name === 'projectedGradient'
       ? kliepSolvers.make(problem, solver, key)
@@ -857,7 +858,7 @@ export function ulsif(xTrain: TensorLike, xTest: TensorLike, options: UlsifOptio
   })
   const solver = solverConfig(ulsifSolvers, options.solver)
   const closed = ulsifSolvers.modeOf(solver).name === 'closedForm'
-  const key = keyFor(options, who)
+  const key = resolveKey(options, who)
   const algorithm = closed ? ulsifSolvers.make(problem, solver, key) : declaredSolver(problem, solver, key)
   const run = runAlgorithm(algorithm, {
     ...runOptionsFor(options, who),

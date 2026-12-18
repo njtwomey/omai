@@ -6,6 +6,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { ddot, dnrm2, svd } from '../numerics/linalg/index.ts'
 import { categorical, foldIn, type Key } from '../random/index.ts'
 import { type TensorLike, toFlat } from '../tensor/index.ts'
@@ -20,7 +21,7 @@ import {
   stepChannels,
   type TensorSteps,
 } from '../trace/index.ts'
-import { keyFor, rbfGram, runOptionsFor, squaredDistances } from './_shared.ts'
+import { rbfGram, runOptionsFor, squaredDistances } from './_shared.ts'
 import type { FitOptions } from './estimator.ts'
 import { fromView, integerOption, matrixView, takeRows } from './validation.ts'
 
@@ -507,7 +508,7 @@ export function leverageScoreCoreset(
     }
     scores[i] = Math.max(lev, 1e-15)
   }
-  const key = keyFor(options.key === undefined ? {} : { key: options.key }, 'leverageScoreCoreset')
+  const key = resolveKey(options.key === undefined ? {} : { key: options.key }, 'leverageScoreCoreset')
   return selectByImportance(scores, k, options.deterministic ?? false, key)
 }
 
@@ -547,7 +548,7 @@ export function sensitivitySampling(
   const m = matrixView(x, 'sensitivitySampling')
   const coresetSize = integerOption(size, 'size', 'sensitivitySampling', 1)
   const numCentres = Math.min(integerOption(options.k ?? Math.min(5, coresetSize), 'k', 'sensitivitySampling', 1), m.n)
-  const key = keyFor(options.key === undefined ? {} : { key: options.key }, 'sensitivitySampling')
+  const key = resolveKey(options.key === undefined ? {} : { key: options.key }, 'sensitivitySampling')
 
   // The rough solution B: a Gonzalez k-center traversal (a bicriteria stand-in for the D^2 seeding of the paper).
   const rough = kCenterGreedy(x, numCentres, { seedIndex: 0 }).indices

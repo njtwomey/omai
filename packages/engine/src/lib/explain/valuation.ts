@@ -6,7 +6,8 @@
 
 import { grad, hessian } from '../autodiff/index.ts'
 import { meanOf, OmaiError } from '../base/index.ts'
-import { innerFitOptions, keyFor, runOptionsFor } from '../learn/_shared.ts'
+import { resolveKey } from '../context/index.ts'
+import { innerFitOptions, runOptionsFor } from '../learn/_shared.ts'
 import type { Estimator, FitOptions, LearnData } from '../learn/estimator.ts'
 import { type Scorer, type Scoring, scorersOf } from '../learn/scoring.ts'
 import { matrixView, rowsOf, takeData, targetVector } from '../learn/validation.ts'
@@ -235,7 +236,7 @@ function dataShapleyRun(
   const nPerm = options.nPermutations ?? 100
   if (!(Number.isInteger(nPerm) && nPerm >= 1)) throw new OmaiError('value', 'dataShapley: nPermutations must be >= 1')
   const empty = options.emptyUtility ?? 0
-  const key = keyFor(options, 'dataShapley')
+  const key = resolveKey(options, 'dataShapley')
   const utility = (idx: readonly number[], opts: FitOptions): number => {
     if (idx.length === 0) return empty
     try {
@@ -567,7 +568,7 @@ export function betaShapley(
     const logChoose = logGamma(n) - logGamma(j) - logGamma(n - j + 1)
     return n * Math.exp(logChoose + logBeta(j + b - 1, n - j + a) - logB)
   })
-  const key = keyFor(options, 'betaShapley')
+  const key = resolveKey(options, 'betaShapley')
   const nPerm = options.nPermutations ?? 100
   const sum = new Float64Array(n)
   const sumSq = new Float64Array(n)
@@ -615,7 +616,7 @@ export function dataBanzhaf(
   options: { readonly nSamples?: number; readonly key?: Key } = {},
 ): { readonly values: readonly number[] } {
   if (!(Number.isInteger(n) && n >= 1)) throw new OmaiError('value', 'dataBanzhaf: needs at least one point')
-  const key = options.key ?? keyFor({}, 'dataBanzhaf')
+  const key = resolveKey(options, 'dataBanzhaf')
   const ns = options.nSamples ?? 200
   const inSum = new Float64Array(n)
   const inCount = new Float64Array(n)

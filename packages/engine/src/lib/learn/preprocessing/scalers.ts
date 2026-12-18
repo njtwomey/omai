@@ -5,6 +5,7 @@
  */
 
 import { type Json, OmaiError } from '../../base/index.ts'
+import { resolveKey } from '../../context/index.ts'
 import { interp } from '../../numerics/interpolate/index.ts'
 import { ndtr, ndtri } from '../../numerics/special/index.ts'
 import { subsample } from '../../random/index.ts'
@@ -12,7 +13,7 @@ import { bool, choice, dict, int, type Space } from '../../space/index.ts'
 import { boxcox, invBoxcox, invYeojohnson, quantile, yeojohnson } from '../../stats/index.ts'
 import { fromStorage, linspace, type Tensor, type TensorLike, toFlat } from '../../tensor/index.ts'
 import type { ChannelTable } from '../../trace/index.ts'
-import { handleZeros, inputNames, keyFor, mapColumns, mapEntries, present, recordedFit } from '../_shared.ts'
+import { handleZeros, inputNames, mapColumns, mapEntries, present, recordedFit } from '../_shared.ts'
 import { type DefinedEstimator, defineEstimator, NOTHING_TO_OBSERVE } from '../bases/defined.ts'
 import { NO_CHANNELS, type NoChannels, type PredictChain, type TransformerAnswers } from '../bases/observable.ts'
 import { type DirectValue, type ObservableDirectEstimator, observableEstimator } from '../bases/observable-direct.ts'
@@ -624,7 +625,7 @@ export function quantileTransformer(
       let m = matrixView(data.x, 'quantileTransformer', { allowNaN: true })
       if (h.nQuantiles < 2) throw new OmaiError('value', 'quantileTransformer: nQuantiles must be at least 2')
       if (m.n > h.subsample) {
-        m = takeRows(m, toFlat(subsample(keyFor(options, 'quantileTransformer'), m.n, h.subsample)))
+        m = takeRows(m, toFlat(subsample(resolveKey(options, 'quantileTransformer'), m.n, h.subsample)))
       }
       const nq = Math.min(h.nQuantiles, m.n)
       const references = toFlat(linspace(0, 1, nq))

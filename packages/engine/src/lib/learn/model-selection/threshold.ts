@@ -7,6 +7,7 @@
  */
 
 import { type Json, maxOf, minOf, OmaiError } from '../../base/index.ts'
+import { resolveKey } from '../../context/index.ts'
 import {
   accuracyScore,
   balancedAccuracyScore,
@@ -21,7 +22,7 @@ import { foldIn } from '../../random/index.ts'
 import { choice, dict, int } from '../../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../../tensor/index.ts'
 import type { Run } from '../../trace/index.ts'
-import { innerFitOptions, keyFor, recordedFit } from '../_shared.ts'
+import { innerFitOptions, recordedFit } from '../_shared.ts'
 import { type Chain, NO_CHANNELS, type NoChannels, type PredictChain } from '../bases/observable.ts'
 import { type ObservableDirectEstimator, observableEstimator } from '../bases/observable-direct.ts'
 import { THRESHOLD_PREDICT, type ThresholdPredictChannels } from '../channels.ts'
@@ -258,7 +259,7 @@ export function fixedThresholdClassifier<E extends Estimator>(
           const posLabel = hy.posLabel ?? (classes[1] as number)
           const inner = hy.estimator.fit(
             data,
-            innerFitOptions(options, keyFor(options, 'fixedThreshold'), options.parent, true),
+            innerFitOptions(options, resolveKey(options, 'fixedThreshold'), options.parent, true),
           )
           const response = positiveScores(inner, data.x, hy.responseMethod, posLabel).method
           const threshold = hy.threshold === 'auto' ? (response === 'predictProba' ? 0.5 : 0) : hy.threshold
@@ -364,7 +365,7 @@ export function tunedThresholdClassifierCV<E extends Estimator>(
           const posLabel = hy.posLabel ?? (classes[1] as number)
           const negLabel = classes.find((c) => c !== posLabel) ?? posLabel
           const metric = metricOf(hy.scoring)
-          const key = keyFor(options, who)
+          const key = resolveKey(options, who)
           const splitter = checkCv(hy.cv, { kind: 'classifier' })
           const folds = splitIndices(splitter, splitInputOf(data), foldIn(key, 0))
           const y = Array.from(codes, (c) => classes[c] ?? 0)

@@ -9,7 +9,8 @@
  */
 
 import { maxOf, minOf, OmaiError } from '../base/index.ts'
-import { keyFor, runOptionsFor } from '../learn/_shared.ts'
+import { resolveKey } from '../context/index.ts'
+import { runOptionsFor } from '../learn/_shared.ts'
 import type { FitOptions } from '../learn/estimator.ts'
 import { encodeLabels, type MatrixView, matrixView } from '../learn/validation.ts'
 import { ndtri } from '../numerics/special/index.ts'
@@ -289,7 +290,7 @@ export function trepanAlgorithm(
     high: Array.from({ length: d }, (_, j) => maxOf(toFlat(columns[j] as Tensor))),
   }
   const z = item(ndtri(1 - delta))
-  const key = keyFor(options, who)
+  const key = resolveKey(options, who)
   const problemOptions = {
     criterion: 'gain_ratio' as const,
     splitter: 'best' as const,

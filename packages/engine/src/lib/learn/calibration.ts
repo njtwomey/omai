@@ -7,6 +7,7 @@
  */
 
 import { type Json, OmaiError, sigmoidOf } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import type { Distribution } from '../dists/index.ts'
 import { interp } from '../numerics/interpolate/index.ts'
 import { solve } from '../numerics/linalg/index.ts'
@@ -32,7 +33,7 @@ import {
   type Value,
 } from '../tensor/index.ts'
 import { steps as querySteps, type Run, runAlgorithm, traceFit } from '../trace/index.ts'
-import { innerFitOptions, keyFor } from './_shared.ts'
+import { innerFitOptions } from './_shared.ts'
 import { type Chain, NO_CHANNELS, type NoChannels } from './bases/observable.ts'
 import {
   type CompositeParticular,
@@ -895,7 +896,7 @@ function calibratedParts(
         const { classes, codes } = encodeLabels(y, 'calibratedClassifierCV')
         const w =
           data.weights === undefined ? undefined : sampleWeightsOf(data.weights, codes.length, 'calibratedClassifierCV')
-        const key = keyFor(options, 'calibratedClassifierCV')
+        const key = resolveKey(options, 'calibratedClassifierCV')
         const splitter = checkCv(h.cv, { kind: 'classifier' })
         if (h.ensemble) {
           const folds = splitIndices(splitter, splitInputOf(data), foldIn(key, 0))
