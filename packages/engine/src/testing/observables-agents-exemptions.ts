@@ -32,6 +32,8 @@ export const exemptions: ObservableExemptions = {
     ['fitDynamicsEnsemble', 1, 0, 0, 0],
     ['dynamicsEnsemble', 1, 0, 0, 0],
     ['preferenceRewardModel', 2, 0, 2, 1],
+    ['preferencePolicy', 4, 0, 2, 1],
+    ['preferencePolicy:grpo', 4, 0, 2, 1],
     ['runBandit', 0, 0, 2, 0],
     ['runBestArm', 0, 0, 4, 1],
     ['tabularIql', 1, 0, 1, 0],

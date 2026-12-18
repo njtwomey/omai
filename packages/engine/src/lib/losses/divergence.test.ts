@@ -101,4 +101,11 @@ describe('sliced Wasserstein', () => {
       ],
     )
   })
+
+  it('klDiv refuses inputs and targets of different shapes', () => {
+    const logp = [[Math.log(0.5), Math.log(0.5)]]
+    expect(() => L.klDiv(logp, [1, 0])).toThrow(/differ in shape/)
+    expect(() => L.klDiv(logp, [[1], [0]])).toThrow(/differ in shape/)
+    expect(item(L.klDiv(logp, [[1, 0]], { reduction: 'sum' }))).toBeCloseTo(Math.LN2, 14)
+  })
 })

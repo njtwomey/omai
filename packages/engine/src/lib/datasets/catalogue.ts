@@ -136,6 +136,7 @@ import {
   mtcars,
   mtcarsRegression,
 } from './regression-real.ts'
+import { replyPreferences } from './replies.ts'
 import { plantedRuleList } from './rule-lists.ts'
 import {
   additionTask,
@@ -153,6 +154,7 @@ import {
   sortTask,
 } from './sequence-tasks.ts'
 import { shapeletSeries } from './shapelet-series.ts'
+import { taggedEnglish } from './tagged-english.ts'
 import {
   airPassengers,
   arma,
@@ -169,6 +171,7 @@ import {
 } from './timeseries.ts'
 import { loggedBandit, offlineMdp } from './trajectories.ts'
 import { plantedTransactions } from './transactions.ts'
+import { translationPairs } from './translation.ts'
 import { uciEntries } from './uci.ts'
 import {
   clusterAssumption,
@@ -298,6 +301,7 @@ export const datasetGenerators: Readonly<Record<string, DatasetGenerator>> = {
   positiveUnlabelled,
   quantileCurves,
   regimeSwitching,
+  replyPreferences,
   reverseTask,
   rings,
   roundRobin,
@@ -326,6 +330,7 @@ export const datasetGenerators: Readonly<Record<string, DatasetGenerator>> = {
   taggedCorpus,
   topicCorpus,
   toeplitzCovarianceData,
+  translationPairs,
   torus,
   toySuperposition,
   treatmentEffects,
@@ -507,6 +512,7 @@ export const datasetRegistry: DatasetRegistry = registry<DatasetEntry>([
     ['topicCorpus', 'Topic corpus (LDA)'],
     ['taggedCorpus', 'Tagged corpus (tag HMM)'],
     ['typoPairs', 'Typos and intended words'],
+    ['translationPairs', 'English and French sentences (alignments known)'],
     ['plantedTransactions', 'Baskets with planted itemsets'],
   ]),
   ...g('sequence', [
@@ -546,6 +552,7 @@ export const datasetRegistry: DatasetRegistry = registry<DatasetEntry>([
     ['dbnClickLogs', 'Click sessions (dynamic Bayesian network)'],
     ['crowdLabels', 'Crowd labels'],
     ['eloGames', 'Games between rated players'],
+    ['replyPreferences', 'Preferences between replies to requests'],
     ['implicitFeedback', 'Implicit feedback'],
     ['lowRankRatings', 'Low-rank ratings'],
     ['ordinalRatings', 'Ordinal ratings (ordered probit)'],
@@ -796,6 +803,16 @@ export const datasetRegistry: DatasetRegistry = registry<DatasetEntry>([
     size: 3984,
     licence: 'Public domain (by grant of the author)',
     source: 'Moby Hyphenator II, Grady Ward (Project Gutenberg eBook 3204)',
+  }),
+  vendoredEntry('taggedEnglish', taggedEnglish, {
+    title: 'Tagged English sentences',
+    description:
+      'Short English sentences written by hand with a part of speech for every word and the names of people, places and organisations, with a held-out part.',
+    kind: 'sequence-labelling',
+    modality: 'text',
+    size: 210,
+    licence: 'MIT (with the library)',
+    source: 'omai (written by hand)',
   }),
   vendoredEntry('deerwester', () => workedExampleCorpus('deerwester'), {
     title: 'Deerwester memo titles',

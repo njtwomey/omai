@@ -25,21 +25,11 @@ import {
   type Value,
   where,
 } from '../tensor/index.ts'
-import { checkScalar, type LossOptions, reduce } from './_reduce.ts'
-
-/**
- * Predictions and targets must have one shape, or one of the two be a single number. Broadcasting is refused: `[n, 1]`
- * against `[n]` would silently compare every prediction with every target.
- */
-function matched(who: string, input: Value, target: Value): void {
-  const [a, b] = [input.shape, target.shape]
-  if (a.length === 0 || b.length === 0 || (a.length === b.length && a.every((size, i) => size === b[i]))) return
-  throw new OmaiError('shape', `${who}: input [${a.join(', ')}] and target [${b.join(', ')}] differ in shape`)
-}
+import { checkMatched, checkScalar, type LossOptions, reduce } from './_reduce.ts'
 
 const pair = (who: string, input: TensorLike, target: TensorLike): [Value, Value] => {
   const [x, y] = promoteFloat(input, target) as [Value, Value]
-  matched(who, x, y)
+  checkMatched(who, x, y)
   return [x, y]
 }
 
@@ -219,7 +209,7 @@ export function gaussianNll(
   options: LossOptions & { readonly full?: boolean; readonly eps?: number } = {},
 ): Value {
   const [x, y, v] = promoteFloat(input, target, variance) as [Value, Value, Value]
-  matched('gaussianNll', x, y)
+  checkMatched('gaussianNll', x, y)
   const clamped = maximum(v, options.eps ?? 1e-6)
   let terms = mul(add(log(clamped), div(square(sub(x, y)), clamped)), 0.5)
   if (options.full === true) terms = add(terms, 0.5 * Math.log(2 * Math.PI))

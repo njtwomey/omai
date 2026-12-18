@@ -2613,6 +2613,8 @@ jellyfish, Biopython, pyphen
 - `stopwords.ts`: stop-word lists (scikit-learn's, gensim's) and removal.
 - `hashing.ts`: MurmurHash3 (scikit-learn's), FNV-1a (with fastText's sign-extended variant), UTF-8 bytes.
 - `vocabulary.ts`: `Vocabulary`, building (minimum count, maximum size, specials, ordering), encoding and decoding.
+- `word-shape.ts`: what a word looks like, for tagging words never seen: `wordShape`, `wordClass` (number,
+  punctuation, capital, English ending) and `wordAttributes` (word, endings, shape and neighbours at a position).
 - `subword/bpe.ts`: BPE training (character and byte level, traced merges), encoding with dropout, the GPT-2 byte
   alphabet.
 - `subword/wordpiece.ts`: WordPiece training and greedy longest-match encoding (`wordPieceAlgorithm`, one piece per step);
@@ -2657,6 +2659,9 @@ jellyfish, Biopython, pyphen
 - `alignment.ts`: Needleman-Wunsch and Smith-Waterman with linear or affine (Gotoh) gaps, alignment scoring and
   formatting.
 - `phonetic.ts`: Soundex and Metaphone (jellyfish's).
+- `word-alignment.ts`: IBM Models 1 and 2 (Brown et al. 1993) by EM: `wordAlignmentAlgorithm` (Model 2 starts from
+  `warmup` iterations of Model 1; alignments, link probabilities and tables on the tape at every step),
+  `fitWordAlignment`, `alignWords`, `translationsOf`, `bestLinks`. Oracle: nltk's `IBMModel1` and `IBMModel2`.
 - `approximate-search.ts`: approximate string search: q-gram indexes with count filtering, BK-trees, tries with fuzzy
   lookup, Sellers' approximate substring matching, top-k fuzzy matches with traced candidate pruning.
 - `fingerprinting.ts`: Rabin-Karp rolling hashes and search, winnowing (MOSS), SimHash, MinHash signatures (datasketch's
@@ -3502,6 +3507,16 @@ inlined into `omai-engine/pgm`; `learning` and `causal` are namespaces.
   `stateFeatures` / `transitionFeatures` as dictionaries, `scoreSequence`, `logLikelihood`, `topFeatures`, `templateWeights`, a
   `decoder` hook and JSON params. It has the shape of the estimator protocol over its own data type (`crfData`), because the
   protocol is tensors-only. `graphCrfEstimator` does the same for trees, grids, skip chains and any graph.
+- `structured/word-tagging.ts`: tagging words with the sequence models: `taggingData` (a sequence-labelling dataset as
+  `CrfData`) and `wordExtractor` (the attributes of `text/word-shape.ts` as a CRF feature extractor).
+- `structured/hmm-tagger.ts`: `hmmTagger`, the supervised hidden Markov model tagger by counting with add-alpha
+  smoothing (nltk's trainer with a Lidstone estimator), unknown words read by their class or by the smoothing alone,
+  Viterbi and marginals; `transitions: false` is the most-frequent-tag baseline. Channels: the initial and transition
+  tables and tag counts at the fit; emissions, marginals, sentence log-likelihood and new words at a query.
+- `structured/word-aligner.ts`: `wordAligner`, IBM Model 1 or 2 of `text/word-alignment.ts` as an estimator over
+  parallel sentences (`alignmentData`): EM one iteration a step, so a session can be stopped anywhere; channels at
+  every iteration for the likelihood, the change, each target word's best link and link probabilities, and the
+  translation and position tables; the fitted value aligns new pairs and lists a word's likeliest translations.
 - `structured/decoding.ts`: `allowedTransitions(labels, scheme)` (BIO, IOB2, IOB1, BIOES, BILOU, BMES as AllenNLP),
   `crfDecodeConstrained`, `crfNBest`, `crfPosteriorDecode` (maximum expected accuracy under constraints) and `crfSample`.
 - `models/plates.ts`: plate notation and template models, grounding against plate elements and relations, grounded
@@ -3719,7 +3734,8 @@ none of those weights. Each file builds its specs with `specOf(category, inputs,
   ROUGE-L and ROUGE-Lsum (rouge-score; `stem: true` is rouge-score's `use_stemmer`, nltk's Porter from `text/stem.ts`,
   or a stemmer can be supplied); SQuAD exact match and token F1; BERTScore from embeddings (idf weights, baseline
   rescaling); perplexity; distinct-n. The edit alignment, LCS and n-gram counts come from `text/similarity.ts` and
-  `text/shingles.ts`; private `_ter.ts`.
+  `text/shingles.ts`; private `_ter.ts`. Also the alignment error rate of word alignments against known links
+  (`alignmentErrorRate`, `alignmentPairs`; nltk's `alignment_error_rate`).
 - `latent.ts`: latent-factor data with the factors as truth: `mixedSources` (non-Gaussian sources and their mixing
   matrix, for ICA), `twoViews` (shared latent signals in two views, plus private factors with loading directions of their own and a
   scale, `mixing: 'linear' | 'mlp'`; truth: shared and private factors, loadings, and for linear mixing the population
@@ -8903,6 +8919,12 @@ scenes is `runEpisode(env, policy, key, { frames: true }).frames`)
   smooth problem in the solver slot, an estimator with typed observables; `preferencePrior` is the reward before any
   answer) and `selectQuery` (the next pair to ask about by uncertainty, information or
   volume removed).
+- `preference-policy.ts`: `preferencePolicy`, a reply policy tuned from preferences: a softmax over each request's
+  candidate replies, the reference policy plus a weight on every property of a reply, so what is learnt carries to new
+  requests. The objective is a slot (`preferenceObjectives`: the DPO family of `losses/preference.ts` on comparisons,
+  or GRPO on a verifier with the advantages and clipped step of `group-relative.ts`), a fit is one Adam step at a time
+  (`preferencePolicyAlgorithm`), and the whole policy, the expected reward and the KL from the reference are on the
+  tape at every step. `preferenceData` reads a preference dataset.
 - `best-of-n.ts`: selection by a score over a finite pool of equally likely candidates: `bestOfN` (the exact law of the best of n
   draws with or without replacement, ties sharing their mass), `bestOfNRankWeights`, `bestOfNKlBound` (log n - (n - 1) / n) and
   `tilted` (the KL-regularised optimum, base times exp(score / beta), optionally on a non-uniform base), each returning a
@@ -9253,6 +9275,13 @@ built from: `data`, `random`, `dists`, `probprog`, `stochastic`, `graph`, `text`
   Poisson factorisation), Zipfian catalogues (`zipfianCatalogue`), a small MovieLens (`movielensSmall`, remote).
 - `click-sessions.ts`: `dbnClickLogs`, click sessions from a dynamic Bayesian network with each item's attractiveness
   and satisfaction and the continuation probability as truth.
+- `tagged-english.ts`: `taggedEnglish`, 210 short English sentences written and tagged by hand (universal parts of
+  speech or BIO names, 170 to learn from and 40 held out; payload in `_data/tagged-english.data.ts`).
+- `translation.ts`: `translationPairs`, English and French sentences from a small grammar (adjectives after the noun,
+  two-word negation, an article before mass nouns), with the true word alignment of every pair.
+- `replies.ts`: `replyPreferences`, rater preferences between replies to how-to requests: candidate replies of ten
+  kinds described by what can be seen in them, a reference policy with bad habits, comparisons judged by the
+  Bradley-Terry model, and the reward of every reply as truth.
 - `corpus.ts`: toy and topic corpora with true topics (`naiveBayesCorpus`, `topicCorpus` with Dirichlet or bars
   topics), drifting topics (`driftingTopics`), worked-example corpora (`workedExampleCorpus`: Deerwester's LSA
   titles, the IR book's Caesar passages), `nurseryRhymes`, Tiny Shakespeare (`tinyShakespeare`, remote), near-duplicate

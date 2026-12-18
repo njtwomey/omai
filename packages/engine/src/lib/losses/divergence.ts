@@ -39,7 +39,7 @@ import {
   type Value,
   where,
 } from '../tensor/index.ts'
-import { checkScalar, reduce } from './_reduce.ts'
+import { checkMatched, checkScalar, reduce } from './_reduce.ts'
 import { crossEntropy } from './classification.ts'
 
 /**
@@ -51,6 +51,7 @@ import { crossEntropy } from './classification.ts'
  * @param target - Probabilities (or log-probabilities with `logTarget`) of the reference distribution.
  * @param options - reduction (default 'mean') and logTarget.
  * @returns The loss, differentiable in the input (and target).
+ * @throws OmaiError with code `shape` when the input and target differ in shape (either may be a single number).
  * @concept kl-divergence
  * @index function Pointwise KL divergence terms, as torch kl_div.
  * @example
@@ -66,6 +67,7 @@ export function klDiv(
   options: { readonly reduction?: Reduction | 'batchmean'; readonly logTarget?: boolean } = {},
 ): Value {
   const [x, t] = promoteFloat(input, target) as [Value, Value]
+  checkMatched('klDiv', x, t)
   const terms = options.logTarget === true ? mul(exp(t), sub(t, x)) : sub(xlogy(t, t), mul(t, x))
   const reduction = options.reduction ?? 'mean'
   if (reduction === 'batchmean') return div(sum(terms), x.shape.length === 0 ? 1 : (x.shape[0] ?? 1))

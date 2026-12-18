@@ -6,6 +6,7 @@
  */
 
 import { argmaxOf } from '../base/index.ts'
+import { mse } from '../losses/index.ts'
 import type { Params } from '../nn/index.ts'
 import { adam, incrementalUpdate, type ParamTree } from '../optim/index.ts'
 import { foldIn, type Key, key as makeKey, normal, uniform } from '../random/index.ts'
@@ -51,7 +52,6 @@ import {
   criticValue,
   type Machinery,
   METRICS,
-  mse,
   type OffPolicyOptions,
   offPolicyAgent,
   offPolicyLearnChannels,

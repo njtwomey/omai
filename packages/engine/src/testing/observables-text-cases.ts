@@ -62,6 +62,9 @@ export const cases: readonly ObservableCase[] = [
   solverCase('pcfgEmAlgorithm', () => text.pcfgEmAlgorithm(pcfg, strings), {
     failure: failureFixture(() => text.pcfgEmAlgorithm(lostPcfg, strings)),
   }),
+  solverCase('wordAlignmentAlgorithm', () =>
+    text.wordAlignmentAlgorithm({ source: corpus, target: corpus.map((s) => s.map((w) => w.toUpperCase())) }),
+  ),
   simulationCase('dpAlgorithm', () => text.dpAlgorithm('kitten', 'sitting'), {
     failure: failureFixture(() => text.dpAlgorithm('kitten', 'sitting', { weights: { substitution: nan } })),
   }),

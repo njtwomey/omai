@@ -1066,3 +1066,72 @@ export const distinctN: MetricFunction<
     return metricResult('distinctN', count === 0 ? 0 : all.size / count, count)
   },
 )
+
+/** The links of one sentence pair, each `[source position, target position]`. */
+export type AlignmentLinks = readonly (readonly [number, number])[]
+
+/**
+ * The links of alignments given as the source position of each target word (`null` for none), as `alignWords` and the
+ * word aligner give them.
+ *
+ * @param alignments - For each sentence, one entry per target word.
+ * @returns For each sentence, its `[source, target]` links.
+ * @example
+ * ```ts
+ * import { alignmentPairs } from 'omai-engine/metrics'
+ * alignmentPairs([[1, null, 0]]) // => [[[1, 0], [0, 2]]]
+ * ```
+ */
+export function alignmentPairs(alignments: readonly (readonly (number | null)[])[]): [number, number][][] {
+  return alignments.map((sentence) =>
+    sentence.flatMap((source, target): [number, number][] => (source === null ? [] : [[source, target]])),
+  )
+}
+
+/**
+ * The alignment error rate (Och and Ney 2003), over a corpus: `1 - (|A ∩ S| + |A ∩ P|) / (|A| + |S|)` with `A` the
+ * predicted links, `S` the sure ones and `P` the possible ones (which include the sure; default the sure alone).
+ * `nltk.translate.metrics.alignment_error_rate` gives the same for one sentence.
+ *
+ * @param predicted - The links predicted, per sentence.
+ * @param sure - The links every annotator marks, per sentence.
+ * @param possible - Links that may be there, per sentence (the sure ones count as possible too).
+ * @returns The rate, 0 when every predicted link is possible and every sure one is found.
+ * @index function Alignment error rate of predicted word links against sure and possible ones.
+ * @example
+ * ```ts
+ * import { alignmentErrorRate } from 'omai-engine/metrics'
+ * alignmentErrorRate([[[0, 0], [1, 1]]], [[[0, 0], [2, 1]]]).estimate.value // => 0.5
+ * ```
+ */
+export const alignmentErrorRate: MetricFunction<
+  [readonly AlignmentLinks[], readonly AlignmentLinks[], (readonly AlignmentLinks[])?]
+> = defineMetric(
+  spec('alignmentErrorRate', 'lower', [0, 1]),
+  (
+    predicted: readonly AlignmentLinks[],
+    sure: readonly AlignmentLinks[],
+    possible: readonly AlignmentLinks[] = sure,
+  ): MetricResult => {
+    sameLength('alignmentErrorRate', predicted, sure)
+    sameLength('alignmentErrorRate', predicted, possible)
+    const names = (links: AlignmentLinks): Set<string> => new Set(links.map(([i, j]) => `${i},${j}`))
+    let inSure = 0
+    let inPossible = 0
+    let given = 0
+    let wanted = 0
+    for (const [n, links] of predicted.entries()) {
+      const a = names(links)
+      const s = names(sure[n] as AlignmentLinks)
+      const p = new Set([...names(possible[n] as AlignmentLinks), ...s])
+      for (const link of a) {
+        if (s.has(link)) inSure++
+        if (p.has(link)) inPossible++
+      }
+      given += a.size
+      wanted += s.size
+    }
+    const value = given + wanted === 0 ? 0 : 1 - (inSure + inPossible) / (given + wanted)
+    return metricResult('alignmentErrorRate', value, predicted.length)
+  },
+)
