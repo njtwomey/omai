@@ -80,8 +80,10 @@ export interface TrainerSettings {
 
 /**
  * The paths of a session of the trainer base: the particular's own (`K`), the base's (`train/...`, `eval/<metric>`
- * for the validation metrics, `layer/<i>/...` for the layers, `model/params`) and the kind's probes. With `K` left at
- * `string` every path is allowed.
+ * for the validation metrics, `layer/<i>/...` for the layers, `model/params`) and the kind's probes. The layers are the
+ * parts of the network's whole tree, in tree order: a flat `Sequential` numbers its children, any other network its
+ * leaf modules (and the parameters of a module that also has parts), so `layer/0` is its first part, not the whole.
+ * With `K` left at `string` every path is allowed.
  *
  * @example
  * ```ts

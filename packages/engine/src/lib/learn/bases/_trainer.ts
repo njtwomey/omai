@@ -71,7 +71,12 @@ export interface Layer {
   readonly own?: readonly string[]
 }
 
-/** The layers of a module, in the order of its tree: every module below it that computes or holds parameters. */
+/**
+ * The layers of a module, in the order of its tree: every module below it that computes or holds parameters. A flat
+ * `Sequential` is numbered by its children, as it always was. Any other network (a sequence model, a KAN, an additive
+ * net, a `Sequential` with another inside it) is numbered by the parts of its whole tree, so `layer/0` is its first
+ * part and no longer the whole network (before, such a network was the one layer `layer/0`).
+ */
 export const layersOf = (model: Module): readonly Layer[] => {
   const out: Layer[] = []
   const visit = (module: Module, name: string | undefined): void => {

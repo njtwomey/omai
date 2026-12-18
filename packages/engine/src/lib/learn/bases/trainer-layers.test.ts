@@ -1,6 +1,7 @@
 /** A trainer's layers are those of its whole module tree, and what the training loop knows of them can be asked for. */
 
 import { describe, expect, it } from 'vitest'
+import { Linear, mlp, ReLU, Sequential } from '../../nn/index.ts'
 import { key, normal } from '../../random/index.ts'
 import { toArray, toFlat } from '../../tensor/index.ts'
 import { Log, tensorSeries } from '../../trace/index.ts'
@@ -63,6 +64,15 @@ describe('the layers of a trainer', () => {
       .fit(data, { key: key(3), logs: { 'layer/0/activations': Log({ detail: 'full' }) } })
     expect(layerPaths(session.contract)).toContain('layer/2/activations')
     expect(tensorSeries(fitted.run, 'layer/0/activations').length).toBeGreaterThan(0)
+  })
+
+  it('number the parts of a network that is not a flat Sequential, layer 0 being its first part, not the whole', () => {
+    const paths = layerPaths(sequences.session(tokens, { key: key(3) }).contract)
+    expect(paths).toContain('layer/0/weights')
+    expect(paths).not.toContain('layer/0/activations')
+    const nested = new Sequential(new Linear(2, 3), new Sequential(new ReLU(), new Linear(3, 1)))
+    expect(layersOf(nested).map((l) => l.name)).toEqual(['0', '1.0', '1.1'])
+    expect(layersOf(mlp([2, 3, 1])).map((l) => l.name)).toEqual(['0', '1', '2'])
   })
 
   it('are one for a module without parts', () => {
