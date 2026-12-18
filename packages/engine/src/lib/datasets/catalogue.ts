@@ -143,6 +143,7 @@ import {
   selectiveCopying,
   sortTask,
 } from './sequence-tasks.ts'
+import { delayedPair } from './series-gaps.ts'
 import { shapeletSeries } from './shapelet-series.ts'
 import {
   airPassengers,
@@ -212,6 +213,7 @@ export const datasetGenerators: Readonly<Record<string, DatasetGenerator>> = {
   copyTask,
   coupledSeries,
   dbnClickLogs,
+  delayedPair,
   crowdLabels,
   densitySamples,
   digitGlyphs,
@@ -485,6 +487,7 @@ export const datasetRegistry: DatasetRegistry = registry<DatasetEntry>([
     ['pulseTrain', 'Planted pulses at sparse positions'],
     ['garchReturns', 'GARCH returns'],
     ['coupledSeries', 'Coupled series'],
+    ['delayedPair', 'A series and its delayed copy'],
     ['syntheticEcg', 'Electrocardiogram with R peaks and ectopic beats'],
   ]),
   ...g('text', [

@@ -9104,6 +9104,9 @@ built from: `data`, `random`, `dists`, `probprog`, `stochastic`, `graph`, `text`
   collection.
 - `oscillator-regimes.ts`: `oscillatorRegimes`, a sine whose period switches between regimes (geometric periods, geometric
   durations, a fresh phase at every switch) with the same mean and variance in every regime; truth: regimes, phases, segments.
+- `series-gaps.ts`: series with something missing or shifted: `withGaps` (stretches removed by a two-state chain, as rows or as
+  NaN; truth: the gaps, the kept indices, the complete series) and `delayedPair` (a smooth series and its noisy, scaled copy
+  delayed by a known lag; truth: the lag, the gain and the cross-correlation at every lag).
 - `ecg.ts`: a synthetic electrocardiogram with its annotations (`syntheticEcg`: P, Q, R, S and T waves at known R peaks,
   breathing variability in the intervals, baseline drift, noise, and ectopic beats that come early with a compensatory pause,
   annotated `V` as in MIT-BIH; truth: R-peak indices and times, intervals, ectopic flags, the clean signal) and the one-beat
