@@ -9196,6 +9196,10 @@ built from: `data`, `random`, `dists`, `probprog`, `stochastic`, `graph`, `text`
 - `stroke-glyphs.ts`: `strokeGlyphs`, digits drawn from jittered pen paths (wobble of the control points, slant, scale, shift,
   pen width; rasterised by distance to the path); truth: the pen path and pen width of every image, the clean images and the
   templates.
+- `outlines/`: contours of real shapes and letters. `fonts.ts`: the capitals of 66 font instances in dense correspondence
+  (`fonts` as a classification dataset, `fontInstances`, `fontGlyphs`, `glyphContours`, `glyphOutline`; `fontVectors`, every
+  font as one row of 4479 values, with `glyphContoursOf` and `advance` reading any such vector, a blend or a model's output, back
+  into contours and advance widths); `shapes.ts`: icon, drawing and curve outlines.
 - `predictions.ts`: model outputs with known miscalibration (`miscalibratedPredictions`, as probabilities or logits, with the
   population ECE and the temperature that recovers the true probabilities),
   survival data with known hazards (`survivalData`: Weibull and exponential proportional hazards, log-normal AFT,
