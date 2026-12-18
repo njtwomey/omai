@@ -158,3 +158,20 @@ go stale unless their status is kept.
 Recommendation: fix after each pass, before the next, in one lane at a time.
 For: later passes then read code that is already right, and the owner sees progress. Against: it slows the review; a
 single fix wave at the end would batch the testing.
+
+## Execution of the design decisions (from 2026-12-18 19:15 UTC)
+
+The owner adopted the design review's decisions D1 to D9 ([findings/periodic-2026-12-design.md](findings/periodic-2026-12-design.md)) and the order recommended
+with them. One agent at a time, each in its own worktree, local tests only; the main session merges each stage into
+`main` after checking it (no push). While stages 1 to 4 run, no new estimators or algorithms are added (D9).
+
+| Stage | Decisions  | What                                                                                                                                  | State   |
+| ----- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| 1     | D2, D7, D8 | checkpoints by default; shape checks on the 49 losses; conformance rules for what a session promises, exemptions that can name a base | running |
+| 2     | D1         | one owner of randomness: steps draw from the step key, a missing key is resolved once at the public edge                              | next    |
+| 3     | D3         | one recording system, in stages, `parent` first                                                                                       | later   |
+| 4     | D4         | the channel table as the only declaration of what a model reports                                                                     | later   |
+| 5     | D5         | the estimator protocol and bases out of `learn` into a small domain                                                                   | later   |
+| 6     | D6         | one contract for every estimator: a session, one end-status rule, one label dtype, one way to construct                               | later   |
+
+After stage 6 the review continues with area 2 (the models), in the same form: design and detail.
