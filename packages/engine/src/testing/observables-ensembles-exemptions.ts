@@ -12,6 +12,8 @@ export const exemptions: ObservableExemptions = {
   floors: [
     ['averagingAlgorithm', 4, 0, 1, 0],
     ['randomTreesEmbeddingAlgorithm', 0, 0, 0, 0],
+    ['refitForestAlgorithm', 2, 0, 1, 0],
+    ['refreshBoostingAlgorithm', 2, 0, 1, 0],
     ['bartAlgorithm', 1, 0, 2, 0],
     ['bart', 1, 0, 2, 1],
     ['adaBoostClassifier', 3, 0, 1, 2],

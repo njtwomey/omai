@@ -8212,12 +8212,17 @@ built from: `learn`, `metrics`, `scene` (tree structures)
 - `grow.ts`: depth-first, breadth-first and best-first growth (one node per step, traced), classifiers and regressors.
 - `classic.ts`: ID3, C4.5 (gain ratio, multiway splits, pruning) and CHAID, for comparison with CART.
 - `prune.ts`: cost-complexity paths and pruning, reduced-error pruning, impurity importances.
+- `refit.ts`: a fitted tree's leaves recomputed from new rows with every split kept (`refitTree`: weighted means or class counts,
+  impurities and counts, for every node).
 
 `ensemble/` (sklearn.ensemble, XGBoost and LightGBM ideas)
 built from: `trees`, `learn`, `losses`
 - `bagging.ts`: bagging classifiers and regressors, out-of-bag estimates.
 - `forest.ts`: random forests, extra trees, random trees embedding, importances.
 - `forest-weights.ts`: forest weights and proximities, out-of-bag curve, quantile regression forest.
+- `refresh.ts`: leaf refresh of fitted forests and boosted models on new rows, every split kept (`refitForest`,
+  `refreshBoosting` and their algorithms, one tree or stage a step, recording the error beside that of the stale model,
+  how far the leaves moved and how many no row reaches).
 - `adaboost.ts`: AdaBoost (SAMME, R2), staged predictions.
 - `tradaboost.ts`: `trAdaBoostClassifier` (TrAdaBoost over source and target rows marked by `domain`, with `dynamic` for the
   Al-Stouhi and Reddy correction; the per-round weights, target errors and source shares are in the fitted parameters,

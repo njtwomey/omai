@@ -810,6 +810,14 @@
       "cases": 7
     },
     {
+      "fixture": "ensembles/refresh.json",
+      "source": "oracle/cases/ensembles/refresh.py",
+      "reference": {
+        "scikit-learn": "1.9.1"
+      },
+      "cases": 5
+    },
+    {
       "fixture": "explain/class_activation.json",
       "source": "oracle/cases/explain/class_activation.py",
       "reference": {

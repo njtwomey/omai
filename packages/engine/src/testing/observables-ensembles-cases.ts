@@ -100,6 +100,41 @@ export const cases: readonly ObservableCase[] = [
     () => E.randomTreesEmbeddingAlgorithm(unlabelled, { nEstimators: 3, maxDepth: 2, minSamplesSplit: 2 }),
     { skip: { R3: 'random splits fit nothing: there is no objective and no stop test' } },
   ),
+  // A pass over fitted trees: each is refilled from the new rows, and the error is read after each.
+  solverCase(
+    'refitForestAlgorithm',
+    () =>
+      E.refitForestAlgorithm(
+        E.extraTreesRegressor({ nEstimators: 3, maxDepth: 2 }).fit(regression, { key: key(0) }),
+        regression,
+      ),
+    {
+      skip: { 'R3.stop': 'a pass over the trees: it ends when every one is refilled, there is no test to pass' },
+      failure: failureFixture(() =>
+        E.refitForestAlgorithm(
+          E.extraTreesRegressor({ nEstimators: 3, maxDepth: 1 }).fit(regression, { key: key(0) }),
+          hugeRegression,
+        ),
+      ),
+    },
+  ),
+  solverCase(
+    'refreshBoostingAlgorithm',
+    () =>
+      E.refreshBoostingAlgorithm(
+        E.gradientBoostingRegressor({ nEstimators: 4, maxDepth: 2 }).fit(regression, { key: key(0) }),
+        regression,
+      ),
+    {
+      skip: { 'R3.stop': 'a pass over the stages: it ends when every one is refreshed, there is no test to pass' },
+      failure: failureFixture(() =>
+        E.refreshBoostingAlgorithm(
+          E.gradientBoostingRegressor({ nEstimators: 4, maxDepth: 2 }).fit(regression, { key: key(0) }),
+          hugeRegression,
+        ),
+      ),
+    },
+  ),
   // A posterior sampler optimises nothing and runs its sweeps to the count.
   solverCase('bartAlgorithm', () => E.bartAlgorithm(regression, { trees: 4, burn: 2, draws: 4 }), {
     skip: {
