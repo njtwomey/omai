@@ -12,7 +12,7 @@ import { type Estimate, estimate, maxOf, minOf, OmaiError } from '../base/index.
 import { analyticObjective, type SmoothProblem } from '../optim/index.ts'
 import { bootstrapIndices, foldIn, type Key, key as makeKey } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
-import { fromStorage, type Tensor, toFlat } from '../tensor/index.ts'
+import { add, div, fromStorage, mul, reshape, sliceAxis, stack, sub, type Tensor, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -503,17 +503,32 @@ export function nuisancesFor(
  * ```
  */
 export function doublyRobustScores(p: Pick<Prepared, 'n' | 't' | 'y'>, nu: Nuisances): Tensor<'float64'> {
-  const out = new Float64Array(2 * p.n)
-  for (let i = 0; i < p.n; i++) {
-    const e = nu.e[i] ?? 0.5
-    const t = p.t[i] ?? 0
-    const y = p.y[i] ?? 0
-    const m0 = nu.mu0[i] ?? 0
-    const m1 = nu.mu1[i] ?? 0
-    out[2 * i] = m0 + ((1 - t) * (y - m0)) / (1 - e)
-    out[2 * i + 1] = m1 + (t * (y - m1)) / e
-  }
-  return fromStorage(out, [p.n, 2], 'float64') as Tensor<'float64'>
+  const column = (v: Float64Array): Tensor => fromStorage(v, [p.n], 'float64')
+  const t = column(p.t)
+  const y = column(p.y)
+  const e = column(nu.e)
+  const m0 = column(nu.mu0)
+  const m1 = column(nu.mu1)
+  const untreated = add(m0, div(mul(sub(1, t), sub(y, m0)), sub(1, e)))
+  const treated = add(m1, div(mul(t, sub(y, m1)), e))
+  return stack([untreated, treated], 1) as Tensor<'float64'>
+}
+
+/**
+ * The doubly robust effect score of every unit: its score under treatment less its score under no treatment.
+ *
+ * @param arms - The scores of both arms `[n, 2]` (`doublyRobustScores`).
+ * @returns The effect scores `[n]`.
+ * @example
+ * ```ts
+ * import { scoreContrast } from 'omai-engine/causal'
+ * import { tensor } from 'omai-engine/tensor'
+ * Array.from(scoreContrast(tensor([[1, 5], [-1, 3]])).data) // => [4, 4]
+ * ```
+ */
+export function scoreContrast(arms: Tensor<'float64'>): Tensor<'float64'> {
+  const column = (a: number): Tensor => reshape(sliceAxis(arms, 1, a, a + 1), [-1]) as Tensor
+  return sub(column(1), column(0)) as Tensor<'float64'>
 }
 
 /**
@@ -539,8 +554,7 @@ export function aipwFrom(
   const n = p.n
   const influence = new Float64Array(n)
   if (estimand === 'ate') {
-    const scores = doublyRobustScores(p, nu).data
-    const gamma = Float64Array.from({ length: n }, (_, i) => (scores[2 * i + 1] ?? 0) - (scores[2 * i] ?? 0))
+    const gamma = scoreContrast(doublyRobustScores(p, nu)).data
     const value = mean(gamma)
     for (let i = 0; i < n; i++) influence[i] = (gamma[i] ?? 0) - value
     return { value, influence }

@@ -4,6 +4,7 @@
  * `coxRegression`.
  */
 
+import { fromStorage, full, matmul, type Tensor, tensor, toFlat, zeros } from '../tensor/index.ts'
 import { chiSquareTest, inverseSpd, normPpf, normSf, quadraticForm, rowsOfMatrix } from './_util.ts'
 import { concordanceIndex } from './concordance.ts'
 import type { CoxCoefficient, CoxData, CoxFit, CoxProblem } from './cox.ts'
@@ -20,7 +21,7 @@ export function summariseCox(
   const n = data.sample.n
   const info = problem.information(beta)
   const inv = inverseSpd(info, p)
-  const covariance = inv === undefined ? new Float64Array(p * p).fill(Number.NaN) : inv
+  const covariance = inv === undefined ? (full([p * p], Number.NaN).data as Float64Array) : inv
   const z = normPpf(0.5 + level / 2)
   const coefficients: CoxCoefficient[] = beta.map((b, j) => {
     const se = Math.sqrt(covariance[j * p + j] ?? Number.NaN)
@@ -39,17 +40,12 @@ export function summariseCox(
     }
   })
   const logLikelihood = problem.logLikelihood(beta)
-  const zeros = new Array<number>(p).fill(0)
-  const nullLogLikelihood = problem.logLikelihood(zeros)
-  const infoNull = problem.information(zeros)
+  const origin = toFlat(zeros([p]))
+  const nullLogLikelihood = problem.logLikelihood(origin)
+  const infoNull = problem.information(origin)
   const invNull = inverseSpd(infoNull, p)
-  const scoreNull = problem.score(zeros)
-  const eta = new Float64Array(n)
-  for (let i = 0; i < n; i++) {
-    let s = 0
-    for (let j = 0; j < p; j++) s += (data.x[i * p + j] ?? 0) * (beta[j] ?? 0)
-    eta[i] = s
-  }
+  const scoreNull = problem.score(origin)
+  const eta = matmul(fromStorage(data.x, [n, p], 'float64'), tensor([...beta])) as Tensor<'float64'>
   let concordance = Number.NaN
   try {
     const entry = data.entry === undefined ? {} : { entry: data.entry }

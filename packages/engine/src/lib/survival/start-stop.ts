@@ -17,6 +17,7 @@ import {
   take,
   tensor,
   toFlat,
+  zeros,
 } from '../tensor/index.ts'
 import type { CoxFit } from './cox.ts'
 import { entryTimes, survivalSample } from './data.ts'
@@ -93,20 +94,25 @@ function checkRows(values: Tensor, rows: number, who: string): void {
 export function startStopRows(subjects: FollowUp, changes: CovariateChanges): StartStopRows {
   const sample = survivalSample(subjects.time, subjects.event, 'startStopRows')
   const n = sample.n
-  const entry = subjects.entry === undefined ? new Float64Array(n) : entryTimes(subjects.entry, sample, 'startStopRows')
+  const entry =
+    subjects.entry === undefined
+      ? (zeros([n]).data as Float64Array)
+      : entryTimes(subjects.entry, sample, 'startStopRows')
   if (subjects.x !== undefined) checkRows(matrix(subjects.x), n, 'startStopRows')
   const whose = toFlat(asTensor(changes.id))
   const when = toFlat(asTensor(changes.time))
   if (when.length !== whose.length)
     throw new OmaiError('shape', `startStopRows: ${when.length} change times for ${whose.length} ids`)
   checkRows(matrix(changes.x), whose.length, 'startStopRows')
-  const ofSubject: number[][] = Array.from({ length: n }, () => [])
+  const ofSubject = new Map<number, number[]>()
   for (let k = 0; k < whose.length; k++) {
-    const list = ofSubject[whose[k] as number]
-    if (list === undefined)
-      throw new OmaiError('value', `startStopRows: change ${k} is of subject ${whose[k]}, of ${n} subjects`)
+    const subject = whose[k] as number
+    if (!(Number.isInteger(subject) && subject >= 0 && subject < n))
+      throw new OmaiError('value', `startStopRows: change ${k} is of subject ${subject}, of ${n} subjects`)
     if (!Number.isFinite(when[k])) throw new OmaiError('value', `startStopRows: change ${k} has no finite time`)
-    list.push(k)
+    const list = ofSubject.get(subject)
+    if (list === undefined) ofSubject.set(subject, [k])
+    else list.push(k)
   }
   const id: number[] = []
   const from: number[] = []
@@ -115,7 +121,7 @@ export function startStopRows(subjects: FollowUp, changes: CovariateChanges): St
   /** The change in force over each row. */
   const inForce: number[] = []
   for (let i = 0; i < n; i++) {
-    const own = (ofSubject[i] as number[]).sort((a, b) => (when[a] as number) - (when[b] as number) || a - b)
+    const own = (ofSubject.get(i) ?? []).sort((a, b) => (when[a] as number) - (when[b] as number) || a - b)
     const start = entry[i] as number
     const end = sample.time[i] as number
     let k = 0

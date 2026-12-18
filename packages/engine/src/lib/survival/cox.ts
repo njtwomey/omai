@@ -19,6 +19,7 @@ import { key as makeKey } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
 import {
   add,
+  argsort,
   asTensor,
   fromStorage,
   matmul,
@@ -28,9 +29,11 @@ import {
   sum,
   type Tensor,
   type TensorLike,
+  take,
   tensor,
   toFlat,
   type Value,
+  zeros,
 } from '../tensor/index.ts'
 import { type RunOptions, type RunStatus, runAlgorithm } from '../trace/index.ts'
 import { type BaselineHazard, type CoxTies, coxLogLikelihoodKernel, planOf, riskSetMeans } from './_cox-plan.ts'
@@ -69,9 +72,10 @@ export interface CoxDataOptions {
 /** Throw when two rows of one subject cover the same time. */
 function checkIntervals(id: Float64Array, entry: Float64Array | undefined, time: Float64Array): void {
   const start = (i: number): number => entry?.[i] ?? 0
-  const order = Array.from({ length: id.length }, (_, i) => i).sort(
-    (a, b) => (id[a] as number) - (id[b] as number) || start(a) - start(b),
-  )
+  const n = id.length
+  // The rows by subject and then by start: a stable sort by start, then a stable sort of that by subject.
+  const byStart = argsort(entry === undefined ? zeros([n]) : fromStorage(entry, [n], 'float64'))
+  const order = toFlat(take(byStart, argsort(take(fromStorage(id, [n], 'float64'), byStart))))
   for (let k = 1; k < order.length; k++) {
     const previous = order[k - 1] as number
     const next = order[k] as number

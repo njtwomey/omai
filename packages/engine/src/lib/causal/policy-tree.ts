@@ -23,7 +23,44 @@ import {
 } from '../learn/index.ts'
 import { matrixView } from '../learn/validation.ts'
 import { type Key, key as makeKey } from '../random/index.ts'
-import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import { ranksOf } from '../stats/index.ts'
+import {
+  add,
+  all,
+  arange,
+  argsort,
+  asTensor,
+  cast,
+  concat,
+  cumsum,
+  div,
+  floor,
+  fromStorage,
+  full,
+  greaterEqual,
+  isfinite,
+  item,
+  lessEqual,
+  logicalNot,
+  maximum,
+  minimum,
+  mul,
+  ones,
+  reshape,
+  scatter,
+  sliceAxis,
+  sub,
+  sum,
+  type Tensor,
+  type TensorLike,
+  take,
+  takeAlongAxis,
+  tensor,
+  toFlat,
+  unique,
+  where,
+  zeros,
+} from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelChoices,
@@ -151,42 +188,43 @@ function searchOf(x: TensorLike, scores: TensorLike, options: PolicyTreeOptions,
   const splits = options.splits ?? 0
   if (!Number.isInteger(depth) || depth < 0) throw new OmaiError('value', `${who}: depth is an integer >= 0`)
   if (!(minLeaf >= 1)) throw new OmaiError('value', `${who}: minLeaf must be at least 1`)
-  const values = Float64Array.from(toFlat(s))
-  if (!values.every(Number.isFinite)) throw new OmaiError('value', `${who}: a score is not finite`)
+  const values = cast(s, 'float64') as Tensor<'float64'>
+  if (item(all(isfinite(values))) === 0) throw new OmaiError('value', `${who}: a score is not finite`)
   const { n, d: p } = m
+  const covariates = fromStorage(m.data, [n, p], 'float64')
   const order: Int32Array[] = []
   const rank: Int32Array[] = []
   const allowed: Int32Array[] = []
   const gap: Float64Array[] = []
   for (let g = 0; g < p; g++) {
-    const at = (i: number): number => m.data[i * p + g] as number
-    const sorted = Int32Array.from({ length: n }, (_, i) => i).sort((a, b) => at(a) - at(b) || a - b)
-    const ranks = new Int32Array(n)
-    const distinct: number[] = []
-    for (const i of sorted) {
-      if (distinct.length === 0 || at(i) > (distinct.at(-1) as number)) distinct.push(at(i))
-      ranks[i] = distinct.length - 1
+    const covariate = reshape(sliceAxis(covariates, 1, g, g + 1), [-1])
+    // The units in increasing order of the covariate, ties in the order given.
+    const sorted = argsort(covariate) as Tensor<'int32'>
+    // The rank of each value among the distinct values, which are the ends of the gaps between them.
+    const ranks = cast(sub(ranksOf(covariate, 'dense'), 1), 'int32') as Tensor<'int32'>
+    const distinct = unique(covariate).values as Tensor<'float64'>
+    const gaps = (distinct.shape[0] ?? 1) - 1
+    // Every gap may be split at, or only the ones at the quantiles.
+    const thinned = splits > 0 && splits < gaps
+    let open = full([gaps], thinned ? 0 : 1, { dtype: 'int32' })
+    if (thinned) {
+      const quantile = cast(minimum(floor(div(mul(arange(1, splits + 1), n), splits + 1)), n - 1), 'int32')
+      const gapOf = minimum(take(ranks, take(sorted, quantile)), gaps - 1)
+      open = scatter(open, reshape(gapOf, [splits, 1]), ones([splits], { dtype: 'int32' })) as Tensor<'int32'>
     }
-    const gaps = Math.max(0, distinct.length - 1)
-    const open = new Uint8Array(gaps).fill(splits > 0 && splits < gaps ? 0 : 1)
-    if (splits > 0 && splits < gaps)
-      for (let q = 1; q <= splits; q++) {
-        const i = sorted[Math.min(n - 1, Math.floor((q * n) / (splits + 1)))] as number
-        open[Math.min(gaps - 1, ranks[i] as number)] = 1
-      }
-    const counts = new Int32Array(gaps + 1)
-    for (let j = 0; j < gaps; j++) counts[j + 1] = (counts[j] as number) + (open[j] as number)
-    order.push(sorted)
-    rank.push(ranks)
-    allowed.push(counts)
-    gap.push(Float64Array.from({ length: gaps }, (_, j) => ((distinct[j] as number) + (distinct[j + 1] as number)) / 2))
+    order.push((sorted as Tensor<'int32'>).data)
+    rank.push(ranks.data)
+    allowed.push((concat([zeros([1], { dtype: 'int32' }), cumsum(open)]) as Tensor<'int32'>).data)
+    gap.push(
+      (div(add(sliceAxis(distinct, 0, 0, gaps), sliceAxis(distinct, 0, 1, gaps + 1)), 2) as Tensor<'float64'>).data,
+    )
   }
   return {
     n,
     p,
     k: s.shape[1] as number,
     x: m.data,
-    s: values,
+    s: values.data,
     order,
     rank,
     allowed,
@@ -244,9 +282,9 @@ function splitsOf(
   n: number,
   visit: (threshold: number, left: Uint8Array, right: Uint8Array, below: Float64Array, nLeft: number) => void,
 ): void {
-  const left = new Uint8Array(s.n)
+  const left = zeros([s.n], { dtype: 'bool' }).data as Uint8Array
   const right = Uint8Array.from(member)
-  const below = new Float64Array(s.k)
+  const below = zeros([s.k]).data as Float64Array
   let nLeft = 0
   let previous = -1
   for (const i of s.order[g] as Int32Array) {
@@ -271,14 +309,13 @@ const minus = (a: Float64Array, b: Float64Array): Float64Array => Float64Array.f
  */
 function stump(s: Search, member: Uint8Array, sums: Float64Array, n: number): Grown {
   const { k } = s
-  const below = new Float64Array(k)
-  const kept = new Float64Array(k)
+  const kept = zeros([k]).data as Float64Array
   let total = sums[argmax(sums)] as number
   let feature = -1
   let threshold = 0
   let nKept = 0
   for (let g = 0; g < s.p; g++) {
-    below.fill(0)
+    const below = zeros([k]).data as Float64Array
     let m = 0
     let previous = -1
     const order = s.order[g] as Int32Array
@@ -349,33 +386,42 @@ function flatten(tree: Grown): PolicyNode[] {
   return nodes
 }
 
-/** The leaf of each row of a matrix. */
-function leaves(nodes: readonly PolicyNode[], x: TensorLike, p: number, who: string): Int32Array {
+/** The leaf of each row of a matrix, found by moving every row one level down the tree at a time. */
+function leaves(nodes: readonly PolicyNode[], x: TensorLike, p: number, who: string): Tensor<'int32'> {
   const m = matrixView(x, who)
   if (m.d !== p) throw new OmaiError('shape', `${who}: the tree was learnt on ${p} covariates, got ${m.d}`)
-  return Int32Array.from({ length: m.n }, (_, i) => {
-    let node = 0
-    for (;;) {
-      const nd = nodes[node] as PolicyNode
-      if (nd.feature < 0) return node
-      node = (m.data[i * p + nd.feature] as number) <= nd.threshold ? nd.left : nd.right
-    }
-  })
+  const rows = fromStorage(m.data, [m.n, p], 'float64')
+  const feature = tensor(
+    nodes.map((nd) => nd.feature),
+    { dtype: 'int32' },
+  )
+  const threshold = tensor(nodes.map((nd) => nd.threshold))
+  const left = tensor(
+    nodes.map((nd) => nd.left),
+    { dtype: 'int32' },
+  )
+  const right = tensor(
+    nodes.map((nd) => nd.right),
+    { dtype: 'int32' },
+  )
+  let at = zeros([m.n], { dtype: 'int32' }) as Tensor<'int32'>
+  for (;;) {
+    const asked = take(feature, at)
+    const inside = greaterEqual(asked, 0)
+    if (item(all(logicalNot(inside))) === 1) return at
+    const value = reshape(takeAlongAxis(rows, reshape(maximum(asked, 0), [m.n, 1]), 1), [-1])
+    const next = where(lessEqual(value, take(threshold, at)), take(left, at), take(right, at))
+    at = where(inside, next, at) as Tensor<'int32'>
+  }
 }
 
 function treeOf(nodes: readonly PolicyNode[], value: number, p: number): PolicyTree {
-  const apply = (x: TensorLike): Tensor<'int32'> => {
-    const reached = leaves(nodes, x, p, 'policyTree')
-    return fromStorage(reached, [reached.length], 'int32') as Tensor<'int32'>
-  }
+  const apply = (x: TensorLike): Tensor<'int32'> => leaves(nodes, x, p, 'policyTree')
   return {
     nodes,
     value,
     apply,
-    predict: (x) => {
-      const actions = Float64Array.from(leaves(nodes, x, p, 'policyTree'), (at) => (nodes[at] as PolicyNode).action)
-      return fromStorage(actions, [actions.length], 'float64') as Tensor<'float64'>
-    },
+    predict: (x) => take(tensor(nodes.map((nd) => nd.action)), apply(x)) as Tensor<'float64'>,
   }
 }
 
@@ -405,12 +451,10 @@ export function policyTreeAlgorithm(
   options: PolicyTreeOptions = {},
 ): Algorithm<PolicyTreeState, keyof PolicyTreeChannels> {
   const s = searchOf(x, scores, options, 'policyTreeAlgorithm')
-  const all = new Uint8Array(s.n).fill(1)
-  const sums = new Float64Array(s.k)
-  for (let i = 0; i < s.n; i++)
-    for (let a = 0; a < s.k; a++) sums[a] = (sums[a] as number) + (s.s[i * s.k + a] as number)
+  const everyone = ones([s.n], { dtype: 'bool' }).data
+  const sums = (sum(fromStorage(s.s, [s.n, s.k], 'float64'), 0) as Tensor<'float64'>).data
   const features = s.depth === 0 ? 0 : s.p
-  const floats = (v: readonly number[]): Tensor => fromStorage(Float64Array.from(v), [v.length], 'float64')
+  const floats = (v: readonly number[]): Tensor => tensor([...v])
   return {
     name: 'policy-tree',
     config: { depth: s.depth, minLeaf: s.minLeaf, splits: options.splits ?? 0, n: s.n, actions: s.k },
@@ -435,7 +479,7 @@ export function policyTreeAlgorithm(
       const profile: number[] = []
       let value = state.value
       let nodes = state.nodes
-      splitsOf(s, g, all, s.n, (threshold, left, right, below, nLeft) => {
+      splitsOf(s, g, everyone, s.n, (threshold, left, right, below, nLeft) => {
         const l = solve(s, left, Float64Array.from(below), nLeft, s.depth - 1)
         const r = solve(s, right, minus(sums, below), s.n - nLeft, s.depth - 1)
         const mean = (l.total + r.total) / s.n
@@ -647,7 +691,7 @@ function paramsOf(state: PolicyTreeState, scored: EffectScores, p: number): Poli
 
 /** What one state of the search has to report, by channel. */
 function reportOf(state: PolicyTreeState, scored: EffectScores): Readonly<Record<string, number | Tensor | undefined>> {
-  const floats = (v: readonly number[]): Tensor => fromStorage(Float64Array.from(v), [v.length], 'float64')
+  const floats = (v: readonly number[]): Tensor => tensor([...v])
   return {
     'search/feature': state.next - 1,
     'search/value': state.value,
@@ -703,10 +747,12 @@ function policyEstimator(inner: Direct<NoChannels, NoChannels>): PolicyEstimator
  * @example
  * ```ts
  * import { causalPolicyTree } from 'omai-engine/causal'
- * const x = Array.from({ length: 80 }, (_, i) => [i % 8])
- * const treatment = x.map((_, i) => (Math.sin(3 * i) > 0 ? 1 : 0))
+ * import { arange, cast, greater, mod, mul, reshape, sin, where } from 'omai-engine/tensor'
+ * const level = mod(arange(80), 8)
+ * const x = reshape(level, [80, 1])
+ * const treatment = cast(greater(sin(mul(arange(80), 3)), 0), 'float64')
  * // Treatment helps above 3.5 and harms below it.
- * const outcome = x.map(([v], i) => (treatment[i] ?? 0) * ((v ?? 0) > 3.5 ? 2 : -2))
+ * const outcome = mul(treatment, where(greater(level, 3.5), 2, -2))
  * const rule = causalPolicyTree({ depth: 1, folds: 1 }).fit({ x, treatment, outcome })
  * Array.from(rule.predict([[1], [6]]).data) // => [0, 1]
  * ```

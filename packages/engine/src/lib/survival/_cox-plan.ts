@@ -8,19 +8,37 @@
  * sorted order, so two cumulative sums still give every risk set.
  */
 
+import { ranksOf } from '../stats/index.ts'
 import {
+  add,
+  argsort,
+  cast,
   concat,
   cumsum,
+  div,
+  equal,
   exp,
+  fromStorage,
+  greaterEqual,
+  item,
   log,
+  logicalAnd,
   max,
+  maximum,
+  minimum,
   mul,
+  reshape,
+  searchsorted,
+  sliceAxis,
   stopGradient,
   sub,
   sum,
+  type Tensor,
   take,
   tensor,
   type Value,
+  where,
+  zeros,
 } from '../tensor/index.ts'
 import type { SurvivalSample } from './data.ts'
 
@@ -52,6 +70,12 @@ export interface LateEntry {
   readonly order: Int32Array
   /** Per tied event-time group: the first index of `order` whose row had not yet entered (`entry >= t`). */
   readonly groupFrom: Int32Array
+  /**
+   * Per sorted row, the event-time groups of its stratum with time up to its entry (the risk sets it was not yet in) as
+   * the range `lostFrom..lostTo` of the groups, empty (both 0) when there is none.
+   */
+  readonly lostFrom: Int32Array
+  readonly lostTo: Int32Array
 }
 
 /** The subjects in (stratum, time) order and the index tables the partial likelihood is computed from. */
@@ -165,25 +189,39 @@ function lateEntryOf(
   stratumEnd: readonly number[],
 ): LateEntry {
   const entry = Float64Array.from(order, (i) => entryOfSubject[i] ?? 0)
-  const byEntry = Int32Array.from(
-    Array.from({ length: order.length }, (_, k) => k).sort(
-      (a, b) => (stratum[a] as number) - (stratum[b] as number) || (entry[a] as number) - (entry[b] as number),
-    ),
-  )
-  const groupFrom = new Int32Array(groupStart.length)
-  // The groups ascend in (stratum, time), as the rows of `byEntry` do in (stratum, entry): one pointer serves them all.
-  let q = 0
-  for (let g = 0; g < groupStart.length; g++) {
-    const own = stratum[groupStart[g] as number] as number
-    const t = groupTime[g] as number
-    while (q < byEntry.length) {
-      const k = byEntry[q] as number
-      if ((stratum[k] as number) < own || (stratum[k] === own && (entry[k] as number) < t)) q++
-      else break
-    }
-    groupFrom[g] = Math.min(q, stratumEnd[g] as number)
+  const n = order.length
+  const groups = groupTime.length
+  const strata = fromStorage(stratum, [n], 'float64')
+  const entries = fromStorage(entry, [n], 'float64')
+  // The rows in (stratum, entry) order: a stable sort by entry, then a stable sort of that by stratum.
+  const byEntryFirst = argsort(entries)
+  const byEntry = take(byEntryFirst, argsort(take(strata, byEntryFirst))) as Tensor<'int32'>
+  // A (stratum, time) pair as one number that sorts like the pair: where the stratum starts among the rows, times the
+  // number of distinct times and entries, plus the rank of the time or entry among them.
+  const own = take(strata, tensor([...groupStart], { dtype: 'int32' }))
+  const ranks = ranksOf(concat([entries, tensor([...groupTime])]), 'dense')
+  const width = item(max(ranks)) + 1
+  const key = (stratumOf: Tensor, rank: Tensor): Tensor =>
+    add(mul(cast(searchsorted(strata, stratumOf), 'float64'), width), rank) as Tensor
+  const rowKey = key(strata, sliceAxis(ranks, 0, 0, n) as Tensor)
+  const groupKey = key(own as Tensor, sliceAxis(ranks, 0, n, n + groups) as Tensor)
+  // Per group, the rows with a smaller (stratum, entry) have entered: all of the earlier strata and those of its own
+  // with an earlier entry, but no more than its own stratum holds.
+  const groupFrom = minimum(
+    searchsorted(take(rowKey, byEntry), groupKey, 'left'),
+    tensor([...stratumEnd], { dtype: 'int32' }),
+  ) as Tensor<'int32'>
+  // Per row, the groups of its stratum with time up to its entry, the last of which is the one it missed.
+  let lostFrom = zeros([n], { dtype: 'int32' }) as Tensor<'int32'>
+  let lostTo = lostFrom
+  if (groups > 0) {
+    const last = sub(searchsorted(groupKey, rowKey, 'right'), 1)
+    const at = maximum(last, 0)
+    const missed = logicalAnd(greaterEqual(last, 0), equal(take(own, at), strata))
+    lostFrom = where(missed, take(searchsorted(own, own), at), 0) as Tensor<'int32'>
+    lostTo = where(missed, add(last, 1), 0) as Tensor<'int32'>
   }
-  return { entry, order: byEntry, groupFrom }
+  return { entry, order: byEntry.data, groupFrom: groupFrom.data, lostFrom: lostFrom.data, lostTo: lostTo.data }
 }
 
 /**
@@ -192,36 +230,30 @@ function lateEntryOf(
  */
 export function riskSetMeans(plan: CoxPlan, e: Float64Array): Float64Array {
   const { n, p } = plan
-  const tails = (at: (k: number) => number): { sum: Float64Array; weighted: Float64Array } => {
-    const sum = new Float64Array(n + 1)
-    const weighted = new Float64Array((n + 1) * p)
-    for (let q = n - 1; q >= 0; q--) {
-      const k = at(q)
-      sum[q] = (sum[q + 1] ?? 0) + (e[k] ?? 0)
-      for (let j = 0; j < p; j++)
-        weighted[q * p + j] = (weighted[(q + 1) * p + j] ?? 0) + (e[k] ?? 0) * (plan.x[k * p + j] ?? 0)
+  const weights = fromStorage(e, [n], 'float64')
+  const covariates = fromStorage(plan.x, [n, p], 'float64')
+  // The totals of the weights, and of the weighted covariates, from each sorted position on (one more row of zeros).
+  const tails = (rows: Tensor<'int32'> | undefined): { sum: Tensor; weighted: Tensor } => {
+    const w = rows === undefined ? weights : take(weights, rows)
+    const x = rows === undefined ? covariates : take(covariates, rows, 0)
+    return {
+      sum: concat([cumsum(w, 0, true), zeros([1])], 0) as Tensor,
+      weighted: concat([cumsum(mul(reshape(w, [n, 1]), x), 0, true), zeros([1, p])], 0) as Tensor,
     }
-    return { sum, weighted }
   }
-  const all = tails((q) => q)
+  const all = tails(undefined)
   const late = plan.late
-  const waiting = late === undefined ? undefined : tails((q) => late.order[q] ?? 0)
-  const groups = plan.groupStart.length
-  const out = new Float64Array(groups * p)
-  for (let g = 0; g < groups; g++) {
-    const start = plan.groupStart[g] ?? 0
-    const stop = plan.stratumEnd[g] ?? n
-    const from = late?.groupFrom[g] ?? stop
-    const risk = (all.sum[start] ?? 0) - (all.sum[stop] ?? 0) - ((waiting?.sum[from] ?? 0) - (waiting?.sum[stop] ?? 0))
-    for (let j = 0; j < p; j++) {
-      const total =
-        (all.weighted[start * p + j] ?? 0) -
-        (all.weighted[stop * p + j] ?? 0) -
-        ((waiting?.weighted[from * p + j] ?? 0) - (waiting?.weighted[stop * p + j] ?? 0))
-      out[g * p + j] = total / risk
-    }
+  const waiting = late === undefined ? undefined : tails(fromStorage(late.order, [n], 'int32'))
+  const start = fromStorage(plan.groupStart, [plan.groupStart.length], 'int32')
+  const stop = fromStorage(plan.stratumEnd, [plan.stratumEnd.length], 'int32')
+  const from = late === undefined ? stop : fromStorage(late.groupFrom, [late.groupFrom.length], 'int32')
+  let risk = sub(take(all.sum, start), take(all.sum, stop))
+  let total = sub(take(all.weighted, start, 0), take(all.weighted, stop, 0))
+  if (waiting !== undefined) {
+    risk = sub(risk, sub(take(waiting.sum, from), take(waiting.sum, stop)))
+    total = sub(total, sub(take(waiting.weighted, from, 0), take(waiting.weighted, stop, 0)))
   }
-  return out
+  return (div(total, reshape(risk, [-1, 1])) as Tensor<'float64'>).data
 }
 
 /**
@@ -286,12 +318,19 @@ export function coxWorking(plan: CoxPlan, eta: ArrayLike<number>): CoxWorking {
   let logLikelihood = 0
   for (let k = 0; k < n; k++) logLikelihood += (plan.event[k] ?? 0) * (eta[k] ?? 0)
   const late = plan.late
-  const waiting = new Float64Array(late === undefined ? 0 : n + 1)
-  if (late !== undefined)
-    for (let q = n - 1; q >= 0; q--) waiting[q] = (waiting[q + 1] ?? 0) + (e[late.order[q] as number] ?? 0)
+  // The rows that had not yet entered, summed from each position of their order on.
+  const waiting =
+    late === undefined
+      ? undefined
+      : (
+          concat([
+            cumsum(take(fromStorage(e, [n], 'float64'), fromStorage(late.order, [n], 'int32')), 0, true),
+            zeros([1]),
+          ]) as Tensor<'float64'>
+        ).data
   for (let g = 0; g < groups; g++) {
     risk[g] = (reverse[plan.groupStart[g] ?? 0] ?? 0) - (reverse[plan.stratumEnd[g] ?? 0] ?? 0)
-    if (late !== undefined)
+    if (late !== undefined && waiting !== undefined)
       risk[g] =
         (risk[g] as number) -
         ((waiting[late.groupFrom[g] as number] ?? 0) - (waiting[plan.stratumEnd[g] as number] ?? 0))
@@ -299,9 +338,6 @@ export function coxWorking(plan: CoxPlan, eta: ArrayLike<number>): CoxWorking {
   }
   const gradient = new Float64Array(n)
   const weight = new Float64Array(n)
-  // The sums of d / R and d / R^2 over the groups of the stratum up to and including each group.
-  const upToA = new Float64Array(groups)
-  const upToB = new Float64Array(groups)
   let a = 0
   let b = 0
   let g = 0
@@ -316,30 +352,33 @@ export function coxWorking(plan: CoxPlan, eta: ArrayLike<number>): CoxWorking {
       const r = risk[g] ?? 1
       a += (plan.groupEvents[g] ?? 0) / r
       b += (plan.groupEvents[g] ?? 0) / (r * r)
-      upToA[g] = a
-      upToB[g] = b
       g++
     }
     const ek = e[k] ?? 0
     gradient[k] = (plan.event[k] ?? 0) - ek * a
     weight[k] = ek * a - ek * ek * b
   }
-  if (plan.late !== undefined) {
-    // A row that entered late was in none of the risk sets at or before its entry: take those terms back.
-    let h = 0
-    for (const k of plan.late.order) {
-      const own = plan.stratum[k] as number
-      const from = plan.late.entry[k] as number
-      while (h < groups) {
-        const s = plan.groupStratum[h] as number
-        if (s < own || (s === own && (plan.groupTime[h] as number) <= from)) h++
-        else break
-      }
-      if (h === 0 || plan.groupStratum[h - 1] !== own) continue
-      const ek = e[k] as number
-      const lostA = upToA[h - 1] as number
-      gradient[k] = (gradient[k] as number) + ek * lostA
-      weight[k] = (weight[k] as number) - (ek * lostA - ek * ek * (upToB[h - 1] as number))
+  if (plan.late !== undefined && groups > 0) {
+    // A row that entered late was in none of the risk sets at or before its entry: take those terms back. The sums of
+    // d / R and d / R^2 over the groups of a stratum up to and including each group are cumulative sums less those of
+    // the strata before.
+    const d = fromStorage(plan.groupEvents, [groups], 'float64')
+    const r = fromStorage(risk, [groups], 'float64')
+    const lostFrom = fromStorage(plan.late.lostFrom, [n], 'int32')
+    const lostTo = fromStorage(plan.late.lostTo, [n], 'int32')
+    const lost = (terms: Tensor): Tensor => {
+      const running = concat([zeros([1]), cumsum(terms, 0)], 0)
+      return sub(take(running, lostTo), take(running, lostFrom)) as Tensor
+    }
+    const lostA = lost(div(d, r) as Tensor)
+    const lostB = lost(div(d, mul(r, r)) as Tensor)
+    const ek = fromStorage(e, [n], 'float64')
+    return {
+      logLikelihood,
+      gradient: (add(fromStorage(gradient, [n], 'float64'), mul(ek, lostA)) as Tensor<'float64'>).data,
+      weight: (
+        sub(fromStorage(weight, [n], 'float64'), sub(mul(ek, lostA), mul(mul(ek, ek), lostB))) as Tensor<'float64'>
+      ).data,
     }
   }
   return { logLikelihood, gradient, weight }

@@ -32,6 +32,7 @@ import {
   tensor,
   toFlat,
   type Value,
+  zeros,
 } from '../tensor/index.ts'
 import { type RunOptions, type RunStatus, runAlgorithm } from '../trace/index.ts'
 import { inverseSpd, normPpf, normSf, rowsOfMatrix } from './_util.ts'
@@ -81,7 +82,7 @@ export function aftData(
   const late = entry === undefined ? {} : { entry }
   for (let i = 0; i < sample.n; i++)
     if (!((sample.time[i] ?? 0) > 0)) throw new OmaiError('value', `aftData: time ${i} must be > 0`)
-  if (x === undefined) return { sample, x: new Float64Array(0), p: 0, names: [], ...late }
+  if (x === undefined) return { sample, x: zeros([0]).data as Float64Array, p: 0, names: [], ...late }
   const t = asTensor(x)
   const n = t.shape[0] ?? 0
   const p = t.shape.length === 1 ? 1 : (t.shape[1] ?? 0)

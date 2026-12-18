@@ -8,7 +8,24 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { asTensor, flatten, mul, sum, type TensorLike, take, toFlat, type Value } from '../tensor/index.ts'
+import {
+  asTensor,
+  concat,
+  cumsum,
+  exp,
+  flatten,
+  fromStorage,
+  mul,
+  sub,
+  sum,
+  type Tensor,
+  type TensorLike,
+  take,
+  tensor,
+  toFlat,
+  type Value,
+  zeros,
+} from '../tensor/index.ts'
 import {
   type BaselineHazard,
   type CoxPlan,
@@ -193,10 +210,31 @@ export function breslowBaseline(
   for (let k = n - 1; k >= 0; k--)
     reverse[k] = (reverse[k + 1] ?? 0) + Math.exp((score[plan.order[k] ?? 0] ?? 0) - shift)
   const late = plan.late
-  const waiting = new Float64Array(late === undefined ? 0 : n + 1)
-  if (late !== undefined)
-    for (let q = n - 1; q >= 0; q--)
-      waiting[q] = (waiting[q + 1] ?? 0) + Math.exp((score[plan.order[late.order[q] as number] ?? 0] ?? 0) - shift)
+  // The rows that had not yet entered, summed from each position of their order on.
+  const waiting =
+    late === undefined
+      ? undefined
+      : (
+          concat(
+            [
+              cumsum(
+                exp(
+                  sub(
+                    take(
+                      tensor(score),
+                      take(fromStorage(plan.order, [n], 'int32'), fromStorage(late.order, [n], 'int32')),
+                    ),
+                    shift,
+                  ),
+                ),
+                0,
+                true,
+              ),
+              zeros([1]),
+            ],
+            0,
+          ) as Tensor<'float64'>
+        ).data
   const out: BaselineHazard[] = []
   let current: { stratum: number; time: number[]; cum: number[] } | undefined
   let cumulative = 0
@@ -209,7 +247,10 @@ export function breslowBaseline(
       cumulative = 0
     }
     const end = plan.stratumEnd[g] ?? 0
-    const notEntered = late === undefined ? 0 : (waiting[late.groupFrom[g] as number] ?? 0) - (waiting[end] ?? 0)
+    const notEntered =
+      late === undefined || waiting === undefined
+        ? 0
+        : (waiting[late.groupFrom[g] as number] ?? 0) - (waiting[end] ?? 0)
     const risk = (reverse[plan.groupStart[g] ?? 0] ?? 0) - (reverse[end] ?? 0) - notEntered
     cumulative += ((plan.groupEvents[g] ?? 0) / risk) * Math.exp(-shift)
     current.time.push(plan.groupTime[g] ?? 0)

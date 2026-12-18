@@ -6,7 +6,7 @@
  */
 
 import { OmaiError, quantilesOf } from '../base/index.ts'
-import { asTensor, cast, fromStorage, isTensor, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import { arange, asTensor, cast, fromStorage, isTensor, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import { cardinality, concrete, concreteFloat, defaultNames, metaFor } from './schema/_coerce.ts'
 import { type Dataset, type DatasetMeta, perRowFields, rowCount } from './schema/common.ts'
 import type {
@@ -294,7 +294,7 @@ export function tableRows(data: TableData): Record<string, string | number | nul
       return [name, Array.from(toFlat(column.codes), (code) => column.levels[code] ?? null)]
     return [name, Array.from(toFlat(column.values), (v) => (Number.isNaN(v) ? null : Number(v)))]
   })
-  return Array.from({ length: rowCount(data) }, (_, i) =>
+  return toFlat(arange(rowCount(data))).map((i) =>
     Object.fromEntries(columns.map(([name, values]) => [name, values[i] ?? null])),
   )
 }
