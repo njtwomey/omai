@@ -1,0 +1,843 @@
+item	domain	kind	name	at	why_unknown
+K4	agents	estimator	dynamicsEnsemble	src/lib/agents/learned-dynamics.ts:463	tested without a fixture: lib/agents/learned-dynamics.test.ts
+K4	agents	estimator	preferenceRewardModel	src/lib/agents/preference-reward.ts:227	tested without a fixture: lib/agents/preference-reward.test.ts
+K4	agents	algorithm	alphaZeroAlgorithm	src/lib/agents/planning.ts:974	reached only through other tested code
+K4	agents	algorithm	banditAlgorithm	src/lib/agents/bandits.ts:1307	tested without a fixture: lib/agents/bandits.algorithm.test.ts
+K4	agents	algorithm	daggerAlgorithm	src/lib/agents/imitation.ts:160	tested without a fixture: lib/agents/imitation.test.ts
+K4	agents	algorithm	fictitiousSelfPlayAlgorithm	src/lib/agents/multi-agent.ts:927	tested without a fixture: lib/agents/multi-agent.test.ts
+K4	agents	algorithm	grpoAlgorithm	src/lib/agents/group-relative.ts:227	tested without a fixture: lib/agents/group-relative.test.ts
+K4	agents	algorithm	lucbAlgorithm	src/lib/agents/best-arm.ts:584	tested without a fixture: lib/agents/best-arm.test.ts
+K4	agents	algorithm	medianEliminationAlgorithm	src/lib/agents/best-arm.ts:462	tested without a fixture: lib/agents/best-arm.test.ts
+K4	agents	algorithm	offlineAlgorithm	src/lib/agents/offline.ts:254	tested without a fixture: lib/agents/offline.test.ts
+K4	agents	algorithm	selfPlayAlgorithm	src/lib/agents/multi-agent.ts:637	reached only through other tested code
+K4	agents	algorithm	successiveEliminationAlgorithm	src/lib/agents/best-arm.ts:335	tested without a fixture: lib/agents/best-arm.test.ts
+K4	agents	algorithm	tabularAdversarialImitation	src/lib/agents/adversarial-imitation.ts:179	tested without a fixture: lib/agents/adversarial-imitation.test.ts
+K4	agents	algorithm	tabularIqlAlgorithm	src/lib/agents/offline-tabular.ts:296	tested without a fixture: lib/agents/offline-tabular.test.ts
+K4	agents	algorithm	trackAndStopAlgorithm	src/lib/agents/best-arm.ts:806	tested without a fixture: lib/agents/best-arm.test.ts
+K4	agents	agent	a2c	src/lib/agents/policy-gradient.ts:435	tested without a fixture: lib/agents/observable-deep-agents.test.ts
+K4	agents	agent	alphaZeroAgent	src/lib/agents/planning.ts:1159	tested without a fixture: lib/agents/observable-deep-agents.test.ts
+K4	agents	agent	c51	src/lib/agents/distributional.ts:412	tested without a fixture: lib/agents/distributional.test.ts
+K4	agents	agent	categoricalTd	src/lib/agents/distributional-td.ts:532	tested without a fixture: lib/agents/distributional-td.test.ts
+K4	agents	agent	cemAgent	src/lib/agents/control.ts:508	tested without a fixture: lib/agents/control.test.ts
+K4	agents	agent	constantAgent	src/lib/agents/random.ts:64	tested without a fixture: lib/agents/random.test.ts
+K4	agents	agent	ddpg	src/lib/agents/actor-critic.ts:280	tested without a fixture: lib/agents/actor-critic.test.ts
+K4	agents	agent	decisionTransformerAgent	src/lib/agents/decision-transformer.ts:568	tested without a fixture: lib/agents/decision-transformer.test.ts
+K4	agents	agent	discountedUcb	src/lib/agents/non-stationary-bandits.ts:215	tested without a fixture: lib/agents/non-stationary-bandits.test.ts
+K4	agents	agent	dqn	src/lib/agents/value-based.ts:347	tested without a fixture: lib/agents/exploration.test.ts
+K4	agents	agent	dreamer	src/lib/agents/model-based.ts:672	tested without a fixture: lib/agents/model-based.test.ts
+K4	agents	agent	emphaticTd	src/lib/agents/approximation.ts:599	tested without a fixture: lib/agents/approximation.test.ts
+K4	agents	agent	gail	src/lib/agents/imitation.ts:428	tested without a fixture: lib/agents/imitation.test.ts
+K4	agents	agent	gameMctsAgent	src/lib/agents/planning.ts:496	tested without a fixture: lib/agents/observable-deep-agents.test.ts
+K4	agents	agent	goalConditionedQ	src/lib/agents/goal-conditioned.ts:204	tested without a fixture: lib/agents/goal-conditioned.test.ts
+K4	agents	agent	gradientTd	src/lib/agents/approximation.ts:520	tested without a fixture: lib/agents/approximation.test.ts
+K4	agents	agent	independentLearners	src/lib/agents/multi-agent.ts:268	tested without a fixture: lib/agents/multi-agent.test.ts
+K4	agents	agent	intraOptionQLearning	src/lib/agents/hierarchical.ts:596	tested without a fixture: lib/agents/hierarchical.test.ts
+K4	agents	agent	intrinsicReward	src/lib/agents/exploration.ts:145	tested without a fixture: lib/agents/exploration.test.ts
+K4	agents	agent	iqn	src/lib/agents/distributional.ts:649	tested without a fixture: lib/agents/distributional.test.ts
+K4	agents	agent	lagrangianPpo	src/lib/agents/safe.ts:175	tested without a fixture: lib/agents/observable-deep-agents.test.ts
+K4	agents	agent	linearThompson	src/lib/agents/bandits.ts:1170	tested without a fixture: lib/agents/bandits.test.ts
+K4	agents	agent	lqrAgent	src/lib/agents/control.ts:160	tested without a fixture: lib/agents/control.test.ts
+K4	agents	agent	maddpg	src/lib/agents/cooperative.ts:452	tested without a fixture: lib/agents/cooperative.test.ts
+K4	agents	agent	mbpo	src/lib/agents/model-based.ts:512	tested without a fixture: lib/agents/model-based.test.ts
+K4	agents	agent	mctsAgent	src/lib/agents/planning.ts:438	tested without a fixture: lib/agents/observable-deep-agents.test.ts
+K4	agents	agent	minimaxAgent	src/lib/agents/planning.ts:662	tested without a fixture: lib/agents/observable-deep-agents.test.ts
+K4	agents	agent	minimaxQ	src/lib/agents/multi-agent.ts:398	tested without a fixture: lib/agents/multi-agent.test.ts
+K4	agents	agent	mpcAgent	src/lib/agents/control.ts:423	tested without a fixture: lib/agents/control.test.ts
+K4	agents	agent	muZero	src/lib/agents/model-based.ts:989	tested without a fixture: lib/agents/model-based.test.ts
+K4	agents	agent	nStepTd	src/lib/agents/tabular.ts:1390	tested without a fixture: lib/agents/n-step-td.test.ts
+K4	agents	agent	offPolicyMonteCarloControl	src/lib/agents/off-policy-monte-carlo.ts:319	tested without a fixture: lib/agents/observable-off-policy-monte-carlo.test.ts
+K4	agents	agent	offPolicyMonteCarloPrediction	src/lib/agents/off-policy-monte-carlo.ts:130	tested without a fixture: lib/agents/observable-off-policy-monte-carlo.test.ts
+K4	agents	agent	offlineAgent	src/lib/agents/offline.ts:306	tested without a fixture: lib/agents/observable-rest-agents.test.ts
+K4	agents	agent	optionCritic	src/lib/agents/hierarchical.ts:726	tested without a fixture: lib/agents/hierarchical.test.ts
+K4	agents	agent	pets	src/lib/agents/model-based.ts:358	tested without a fixture: lib/agents/model-based.test.ts
+K4	agents	agent	policyIterationAgent	src/lib/agents/planning.ts:285	tested without a fixture: lib/agents/observable-deep-agents.test.ts
+K4	agents	agent	ppo	src/lib/agents/policy-gradient.ts:771	tested without a fixture: lib/agents/observable-deep-agents.test.ts
+K4	agents	agent	psrlAgent	src/lib/agents/episodic-exploration.ts:428	tested without a fixture: lib/agents/episodic-exploration.test.ts
+K4	agents	agent	qmix	src/lib/agents/cooperative.ts:353	tested without a fixture: lib/agents/cooperative.test.ts
+K4	agents	agent	qrDqn	src/lib/agents/distributional.ts:532	tested without a fixture: lib/agents/distributional.test.ts
+K4	agents	agent	quantileTd	src/lib/agents/distributional-td.ts:448	tested without a fixture: lib/agents/distributional-td.test.ts
+K4	agents	agent	rainbow	src/lib/agents/distributional.ts:444	tested without a fixture: lib/agents/distributional.test.ts
+K4	agents	agent	randomAgent	src/lib/agents/random.ts:37	tested without a fixture: lib/agents/bandits.test.ts
+K4	agents	agent	reinforce	src/lib/agents/policy-gradient.ts:291	tested without a fixture: lib/agents/observable-deep-agents.test.ts
+K4	agents	agent	rmaxAgent	src/lib/agents/episodic-exploration.ts:299	tested without a fixture: lib/agents/episodic-exploration.test.ts
+K4	agents	agent	sac	src/lib/agents/actor-critic.ts:377	tested without a fixture: lib/agents/actor-critic.test.ts
+K4	agents	agent	sacDiscrete	src/lib/agents/actor-critic.ts:504	tested without a fixture: lib/agents/actor-critic.test.ts
+K4	agents	agent	semiGradientSarsa	src/lib/agents/approximation.ts:861	tested without a fixture: lib/agents/approximation.test.ts
+K4	agents	agent	semiGradientTd	src/lib/agents/approximation.ts:428	tested without a fixture: lib/agents/approximation.test.ts
+K4	agents	agent	shield	src/lib/agents/safe.ts:454	tested without a fixture: lib/agents/observable-bandits.test.ts
+K4	agents	agent	slidingWindowUcb	src/lib/agents/non-stationary-bandits.ts:108	tested without a fixture: lib/agents/non-stationary-bandits.test.ts
+K4	agents	agent	smdpQLearning	src/lib/agents/hierarchical.ts:570	tested without a fixture: lib/agents/hierarchical.test.ts
+K4	agents	agent	sweepingPlannerAgent	src/lib/agents/planning.ts:339	tested without a fixture: lib/agents/observable-deep-agents.test.ts
+K4	agents	agent	swingUpAgent	src/lib/agents/control.ts:248	tested without a fixture: lib/agents/control.test.ts
+K4	agents	agent	td3	src/lib/agents/actor-critic.ts:309	tested without a fixture: lib/agents/actor-critic.test.ts
+K4	agents	agent	thompsonGaussian	src/lib/agents/bandits.ts:656	tested without a fixture: lib/agents/bandits.test.ts
+K4	agents	agent	trpo	src/lib/agents/policy-gradient.ts:614	tested without a fixture: lib/agents/observable-deep-agents.test.ts
+K4	agents	agent	twoLevelAgent	src/lib/agents/two-level.ts:211	tested without a fixture: lib/agents/observable-hierarchical.test.ts
+K4	agents	agent	ucbviAgent	src/lib/agents/episodic-exploration.ts:351	tested without a fixture: lib/agents/episodic-exploration.test.ts
+K4	agents	agent	valueIterationAgent	src/lib/agents/planning.ts:259	tested without a fixture: lib/agents/observable-deep-agents.test.ts
+K4	agents	agent	vdn	src/lib/agents/cooperative.ts:330	tested without a fixture: lib/agents/cooperative.test.ts
+K1	anomaly	estimator	connectivityOutlierFactor	src/lib/anomaly/neighbours.ts:797	reached only through other tested code
+K1	anomaly	estimator	copod	src/lib/anomaly/marginal-scores.ts:436	tested without a fixture: lib/anomaly/marginal-scores.test.ts
+K1	anomaly	estimator	ecod	src/lib/anomaly/marginal-scores.ts:385	tested without a fixture: lib/anomaly/marginal-scores.test.ts
+K1	anomaly	estimator	extendedIsolationForest	src/lib/anomaly/isolation.ts:661	reached only through other tested code
+K1	anomaly	estimator	hbos	src/lib/anomaly/marginal-scores.ts:199	tested without a fixture: lib/anomaly/marginal-scores.test.ts
+K1	anomaly	estimator	isolationForest	src/lib/anomaly/isolation.ts:526	tested without a fixture: lib/anomaly/isolation.test.ts
+K1	anomaly	estimator	knnDetector	src/lib/anomaly/neighbours.ts:1060	tested without a fixture: lib/anomaly/neighbours.test.ts
+K1	anomaly	estimator	pcaDetector	src/lib/anomaly/pca-detector.ts:294	tested without a fixture: lib/anomaly/pca-detector.test.ts
+K1	anomaly	algorithm	lofAlgorithm	src/lib/anomaly/neighbours.ts:187	a fixture test reaches it only through other code
+K5	causal	algorithm	causalForestAlgorithm	src/lib/causal/causal-forest.ts:164	tested without a fixture: lib/causal/heterogeneous.test.ts
+K5	causal	algorithm	doubleMachineLearningAlgorithm	src/lib/causal/estimation.ts:825	tested without a fixture: lib/causal/estimation.test.ts
+K5	causal	algorithm	entropyBalancingAlgorithm	src/lib/causal/balancing.ts:142	tested without a fixture: lib/causal/matching.test.ts
+K5	causal	algorithm	placeboInSpaceAlgorithm	src/lib/causal/designs.ts:649	tested without a fixture: lib/causal/designs.test.ts
+K1	cluster	estimator	affinityPropagation	src/lib/cluster/exemplar.ts:312	tested without a fixture: lib/cluster/exemplar.test.ts
+K1	cluster	estimator	agglomerativeClustering	src/lib/cluster/hierarchical.ts:549	tested without a fixture: lib/cluster/hierarchical.test.ts
+K1	cluster	estimator	bisectingKMeans	src/lib/cluster/kmeans-variants.ts:463	tested without a fixture: lib/cluster/kmeans-variants.test.ts
+K1	cluster	estimator	copKMeans	src/lib/cluster/constrained.ts:290	tested without a fixture: lib/cluster/constrained.test.ts
+K1	cluster	estimator	elkanKMeans	src/lib/cluster/kmeans-variants.ts:518	tested without a fixture: lib/cluster/kmeans-variants.test.ts
+K1	cluster	estimator	fuzzyCMeans	src/lib/cluster/fuzzy.ts:258	tested without a fixture: lib/cluster/fuzzy.test.ts
+K1	cluster	estimator	hdbscanClustering	src/lib/cluster/density.ts:1383	tested without a fixture: lib/cluster/density.hdbscan.test.ts
+K1	cluster	estimator	hdbscanEstimator	src/lib/cluster/density.ts:1298	tested without a fixture: lib/cluster/density.hdbscan.test.ts
+K1	cluster	estimator	kMedoids	src/lib/cluster/medoids.ts:447	tested without a fixture: lib/cluster/kmeans.test.ts
+K1	cluster	estimator	kernelKMeans	src/lib/cluster/kmeans-variants.ts:810	tested without a fixture: lib/cluster/kmeans-variants.test.ts
+K1	cluster	estimator	miniBatchKMeans	src/lib/cluster/kmeans.ts:592	tested without a fixture: lib/cluster/kmeans.test.ts
+K1	cluster	estimator	spectralClustering	src/lib/cluster/spectral.ts:205	tested without a fixture: lib/cluster/spectral.invariants.test.ts
+K1	cluster	algorithm	claraAlgorithm	src/lib/cluster/medoids.ts:353	tested without a fixture: lib/cluster/medoids.test.ts
+K1	cluster	algorithm	miniBatchKMeansAlgorithm	src/lib/cluster/kmeans.ts:313	tested without a fixture: lib/cluster/kmeans.test.ts
+K1	cluster	algorithm	pamAlgorithm	src/lib/cluster/medoids.ts:280	tested without a fixture: lib/cluster/medoids.test.ts
+K1	covariance	estimator	covarianceEstimator	src/lib/covariance/shrinkage.ts:352	tested without a fixture: lib/covariance/covariance.test.ts
+K1	covariance	estimator	covarianceSelectionEstimator	src/lib/covariance/model-selection.ts:418	tested without a fixture: lib/covariance/model-selection.test.ts
+K1	covariance	estimator	graphicalLassoEstimator	src/lib/covariance/graphical-lasso.ts:418	tested without a fixture: lib/covariance/covariance.test.ts
+K1	covariance	estimator	graphicalLassoSelectionEstimator	src/lib/covariance/graph-selection.ts:836	tested without a fixture: lib/covariance/graph-selection.test.ts
+K1	covariance	estimator	mEstimatorScatterEstimator	src/lib/covariance/scatter.ts:472	tested without a fixture: lib/covariance/scatter.test.ts
+K1	covariance	estimator	nonlinearShrinkageEstimator	src/lib/covariance/nonlinear-shrinkage.ts:322	tested without a fixture: lib/covariance/nonlinear-shrinkage.test.ts
+K1	covariance	estimator	poetEstimator	src/lib/covariance/poet.ts:339	tested without a fixture: lib/covariance/poet.test.ts
+K1	covariance	estimator	spectralCleaningEstimator	src/lib/covariance/spectral.ts:585	tested without a fixture: lib/covariance/spectral.test.ts
+K1	covariance	estimator	targetShrinkageEstimator	src/lib/covariance/shrinkage-targets.ts:693	tested without a fixture: lib/covariance/shrinkage-targets.test.ts
+K1	covariance	estimator	tylerScatterEstimator	src/lib/covariance/scatter.ts:451	tested without a fixture: lib/covariance/scatter.test.ts
+K1	covariance	algorithm	cStepAlgorithm	src/lib/covariance/robust.ts:179	a fixture test reaches it only through other code
+K1	covariance	algorithm	fastMcdAlgorithm	src/lib/covariance/robust.ts:298	a fixture test reaches it only through other code
+K1	covariance	algorithm	nonlinearShrinkageAlgorithm	src/lib/covariance/nonlinear-shrinkage.ts:229	tested without a fixture: lib/covariance/nonlinear-shrinkage.test.ts
+K1	covariance	algorithm	poetAlgorithm	src/lib/covariance/poet.ts:294	tested without a fixture: lib/covariance/poet.test.ts
+K1	covariance	algorithm	shrinkageAlgorithm	src/lib/covariance/shrinkage.ts:295	a fixture test reaches it only through other code
+K1	covariance	algorithm	spectralCleaningAlgorithm	src/lib/covariance/spectral.ts:483	tested without a fixture: lib/covariance/spectral.test.ts
+K5	data	algorithm	streamAlgorithm	src/lib/data/streams.ts:537	tested without a fixture: lib/data/streams.test.ts
+K1	decomposition	estimator	dictionaryLearning	src/lib/decomposition/dictionary-learning.ts:405	tested without a fixture: lib/decomposition/dictionary-learning.test.ts
+K1	decomposition	estimator	ojaPca	src/lib/decomposition/oja.ts:346	tested without a fixture: lib/decomposition/oja.test.ts
+K1	decomposition	estimator	randomProjection	src/lib/decomposition/random-projection.ts:66	tested without a fixture: lib/decomposition/random-projection.test.ts
+K1	decomposition	estimator	robustPca	src/lib/decomposition/robust-pca.ts:355	tested without a fixture: lib/decomposition/robust-pca.test.ts
+K1	decomposition	estimator	sparseCoder	src/lib/decomposition/sparse-coding.ts:254	tested without a fixture: lib/decomposition/sparse-coding.test.ts
+K1	decomposition	estimator	sparsePca	src/lib/decomposition/pca.ts:979	tested without a fixture: lib/decomposition/data-errors.test.ts
+K1	decomposition	algorithm	convolutionalDictionaryMethod	src/lib/decomposition/convolutional-method.ts:172	tested without a fixture: lib/decomposition/convolutional-method.test.ts
+K1	decomposition	algorithm	fastIcaDeflationAlgorithm	src/lib/decomposition/ica.ts:259	a fixture test reaches it only through other code
+K1	decomposition	algorithm	ldaAlgorithm	src/lib/decomposition/lda.ts:343	a fixture test reaches it only through other code
+K1	decomposition	algorithm	miniBatchNmfAlgorithm	src/lib/decomposition/minibatch-nmf.ts:420	a fixture test reaches it only through other code
+K1	decomposition	algorithm	pcaSvdAlgorithm	src/lib/decomposition/pca.ts:306	a fixture test reaches it only through other code
+K1	decomposition	algorithm	plsAlgorithm	src/lib/decomposition/cross-decomposition.ts:202	a fixture test reaches it only through other code
+K1	decomposition	algorithm	powerPcaAlgorithm	src/lib/decomposition/pca.ts:393	a fixture test reaches it only through other code
+K1	decomposition	algorithm	truncatedSvdAlgorithm	src/lib/decomposition/truncated-svd.ts:112	a fixture test reaches it only through other code
+K3	dynamics	algorithm	boidsAlgorithm	src/lib/dynamics/flocking.ts:111	tested without a fixture: lib/dynamics/flocking.test.ts
+K3	dynamics	algorithm	continuationAlgorithm	src/lib/dynamics/nonlinear.ts:731	tested without a fixture: lib/dynamics/tape.test.ts
+K3	dynamics	algorithm	epidemicAlgorithm	src/lib/dynamics/epidemics.ts:182	tested without a fixture: lib/dynamics/epidemics.test.ts
+K3	dynamics	algorithm	kuramotoAlgorithm	src/lib/dynamics/synchronisation.ts:327	tested without a fixture: lib/dynamics/synchronisation.test.ts
+K3	dynamics	algorithm	orbitAlgorithm	src/lib/dynamics/maps.ts:397	tested without a fixture: lib/dynamics/tape.test.ts
+K3	dynamics	algorithm	rlsAlgorithm	src/lib/dynamics/identification.ts:819	tested without a fixture: lib/dynamics/rls.test.ts
+K3	dynamics	algorithm	elementaryAutomaton	src/lib/dynamics/automata/elementary.ts:349	tested without a fixture: lib/dynamics/automata/automata.test.ts
+K3	dynamics	algorithm	forestFire	src/lib/dynamics/automata/forest-fire.ts:125	tested without a fixture: lib/dynamics/automata/automata.test.ts
+K3	dynamics	algorithm	langtonsAnt	src/lib/dynamics/automata/ant.ts:156	tested without a fixture: lib/dynamics/automata/automata.test.ts
+K3	dynamics	algorithm	latticeBoltzmann	src/lib/dynamics/automata/boltzmann.ts:253	tested without a fixture: lib/dynamics/automata/boltzmann.test.ts
+K3	dynamics	algorithm	latticeGas	src/lib/dynamics/automata/lattice-gas.ts:363	tested without a fixture: lib/dynamics/automata/lattice-gas.test.ts
+K3	dynamics	algorithm	lifeAutomaton	src/lib/dynamics/automata/life.ts:367	tested without a fixture: lib/dynamics/automata/automata.test.ts
+K3	dynamics	algorithm	nagelSchreckenberg	src/lib/dynamics/automata/traffic.ts:157	tested without a fixture: lib/dynamics/automata/agents.test.ts
+K3	dynamics	algorithm	sandpileAlgorithm	src/lib/dynamics/automata/sandpile.ts:246	tested without a fixture: lib/dynamics/automata/automata.test.ts
+K3	dynamics	algorithm	schelling	src/lib/dynamics/automata/schelling.ts:195	tested without a fixture: lib/dynamics/automata/agents.test.ts
+K3	dynamics	algorithm	sugarscape	src/lib/dynamics/automata/sugarscape.ts:160	tested without a fixture: lib/dynamics/automata/agents.test.ts
+K3	dynamics	algorithm	waTor	src/lib/dynamics/automata/wa-tor.ts:124	tested without a fixture: lib/dynamics/automata/agents.test.ts
+K3	dynamics	algorithm	keplerAlgorithm	src/lib/dynamics/celestial/kepler.ts:444	tested without a fixture: lib/dynamics/celestial/kepler.test.ts
+K3	dynamics	algorithm	nBodyAlgorithm	src/lib/dynamics/celestial/nbody.ts:391	tested without a fixture: lib/dynamics/celestial/nbody.test.ts
+K3	dynamics	algorithm	hinfBisectionAlgorithm	src/lib/dynamics/control/robust.ts:363	tested without a fixture: lib/dynamics/control/robust.test.ts
+K3	dynamics	algorithm	ilqrAlgorithm	src/lib/dynamics/control/trajectory.ts:313	tested without a fixture: lib/agents/control.test.ts
+K3	dynamics	algorithm	mracAlgorithm	src/lib/dynamics/control/adaptive.ts:172	tested without a fixture: lib/dynamics/control/adaptive.test.ts
+K3	dynamics	algorithm	pidLoopAlgorithm	src/lib/dynamics/control/pid.ts:230	tested without a fixture: lib/dynamics/control/control.algorithm.test.ts
+K3	dynamics	algorithm	pontryaginAlgorithm	src/lib/dynamics/control/indirect.ts:263	tested without a fixture: lib/dynamics/control/indirect.test.ts
+K3	dynamics	algorithm	recedingHorizonAlgorithm	src/lib/dynamics/control/predictive.ts:300	tested without a fixture: lib/dynamics/control/control.algorithm.test.ts
+K3	dynamics	algorithm	relayAutotuneAlgorithm	src/lib/dynamics/control/pid.ts:440	tested without a fixture: lib/dynamics/control/control.algorithm.test.ts
+K3	dynamics	algorithm	auxiliaryParticleAlgorithm	src/lib/dynamics/filtering/particle.ts:469	tested without a fixture: lib/dynamics/filtering/particle.algorithm.test.ts
+K3	dynamics	algorithm	bocpdAlgorithm	src/lib/dynamics/filtering/changepoint.ts:239	a fixture test reaches it only through other code
+K3	dynamics	algorithm	bootstrapParticleAlgorithm	src/lib/dynamics/filtering/particle.ts:433	tested without a fixture: lib/dynamics/filtering/particle.algorithm.test.ts
+K3	dynamics	algorithm	emAlgorithm	src/lib/dynamics/filtering/em.ts:166	tested without a fixture: lib/dynamics/tape.test.ts
+K3	dynamics	algorithm	ensembleKalmanAlgorithm	src/lib/dynamics/filtering/nonlinear.ts:676	tested without a fixture: lib/dynamics/filtering/nonlinear.algorithm.test.ts
+K3	dynamics	algorithm	kalmanFilterAlgorithm	src/lib/dynamics/filtering/kalman.ts:215	a fixture test reaches it only through other code
+K3	dynamics	algorithm	chaosGame	src/lib/dynamics/fractals/ifs.ts:241	tested without a fixture: lib/dynamics/fractals/fractals.test.ts
+K3	dynamics	algorithm	escapeTimeAlgorithm	src/lib/dynamics/fractals/escape-time.ts:320	tested without a fixture: lib/dynamics/fractals/fractals.test.ts
+K3	dynamics	algorithm	ifsDeterministic	src/lib/dynamics/fractals/ifs.ts:381	tested without a fixture: lib/dynamics/fractals/fractals.test.ts
+K3	dynamics	algorithm	lSystemAlgorithm	src/lib/dynamics/fractals/l-systems.ts:307	tested without a fixture: lib/dynamics/fractals/fractals.test.ts
+K3	dynamics	algorithm	mapCloud	src/lib/dynamics/fractals/attractors.ts:106	tested without a fixture: lib/dynamics/fractals/attractors.test.ts
+K3	dynamics	algorithm	newtonFractal	src/lib/dynamics/fractals/newton.ts:163	tested without a fixture: lib/dynamics/fractals/fractals.test.ts
+K3	dynamics	algorithm	multipleShootingAlgorithm	src/lib/dynamics/ode/boundary.ts:677	tested without a fixture: lib/dynamics/ode/shooting.algorithm.test.ts
+K3	dynamics	algorithm	singleShootingAlgorithm	src/lib/dynamics/ode/boundary.ts:588	tested without a fixture: lib/dynamics/ode/shooting.algorithm.test.ts
+K3	dynamics	algorithm	solveIvpAlgorithm	src/lib/dynamics/ode/solve-ivp.ts:419	a fixture test reaches it only through other code
+K3	dynamics	algorithm	symplecticAlgorithm	src/lib/dynamics/ode/symplectic.ts:213	tested without a fixture: lib/dynamics/tape.test.ts
+K3	dynamics	algorithm	advection1dAlgorithm	src/lib/dynamics/pde/finite-difference.ts:497	tested without a fixture: lib/dynamics/pde/finite-difference.algorithm.test.ts
+K3	dynamics	algorithm	conservationLawAlgorithm	src/lib/dynamics/pde/finite-volume.ts:226	tested without a fixture: lib/dynamics/pde/solvers.algorithm.test.ts
+K3	dynamics	algorithm	heat1dAlgorithm	src/lib/dynamics/pde/finite-difference.ts:345	tested without a fixture: lib/dynamics/pde/finite-difference.algorithm.test.ts
+K3	dynamics	algorithm	heatAlgorithm	src/lib/dynamics/pde/finite-difference.ts:246	a fixture test reaches it only through other code
+K3	dynamics	algorithm	heatFemAlgorithm	src/lib/dynamics/pde/finite-element.ts:417	tested without a fixture: lib/dynamics/pde/solvers.algorithm.test.ts
+K3	dynamics	algorithm	poissonAlgorithm	src/lib/dynamics/pde/finite-difference.ts:708	tested without a fixture: lib/dynamics/pde/poisson.algorithm.test.ts
+K3	dynamics	algorithm	spectralEtdrk4Algorithm	src/lib/dynamics/pde/spectral.ts:405	tested without a fixture: lib/dynamics/pde/solvers.algorithm.test.ts
+K3	dynamics	algorithm	wave1dAlgorithm	src/lib/dynamics/pde/finite-difference.ts:407	tested without a fixture: lib/dynamics/pde/finite-difference.algorithm.test.ts
+K5	embedding	estimator	hyperbolicEmbedding	src/lib/embedding/estimators.ts:199	tested without a fixture: lib/embedding/estimators.test.ts
+K5	embedding	estimator	node2vec	src/lib/embedding/estimators.ts:117	tested without a fixture: lib/embedding/estimators.test.ts
+K5	embedding	algorithm	gloveAdaGradAlgorithm	src/lib/embedding/glove.ts:202	tested without a fixture: lib/embedding/glove.test.ts
+K5	embedding	algorithm	word2vecSgdAlgorithm	src/lib/embedding/word2vec.ts:398	tested without a fixture: lib/embedding/word2vec.test.ts
+K1	ensembles	estimator	adaBoostRegressor	src/lib/ensembles/adaboost.ts:910	tested without a fixture: lib/ensembles/boosting.test.ts
+K1	ensembles	estimator	baggingClassifier	src/lib/ensembles/bagging.ts:420	tested without a fixture: lib/ensembles/bagging.test.ts
+K1	ensembles	estimator	baggingRegressor	src/lib/ensembles/bagging.ts:451	tested without a fixture: lib/ensembles/bagging.test.ts
+K1	ensembles	estimator	balancedBaggingClassifier	src/lib/ensembles/balanced.ts:41	tested without a fixture: lib/ensembles/balanced.test.ts
+K1	ensembles	estimator	balancedRandomForestClassifier	src/lib/ensembles/balanced.ts:72	tested without a fixture: lib/ensembles/balanced.test.ts
+K1	ensembles	estimator	easyEnsembleClassifier	src/lib/ensembles/balanced.ts:109	tested without a fixture: lib/ensembles/balanced.test.ts
+K1	ensembles	estimator	explainableBoostingClassifier	src/lib/ensembles/cyclic.ts:599	tested without a fixture: lib/ensembles/boosting.test.ts
+K1	ensembles	estimator	explainableBoostingRegressor	src/lib/ensembles/cyclic.ts:578	tested without a fixture: lib/ensembles/boosting.test.ts
+K1	ensembles	estimator	extraTreesClassifier	src/lib/ensembles/forest.ts:544	tested without a fixture: lib/ensembles/forest.test.ts
+K1	ensembles	estimator	extraTreesRegressor	src/lib/ensembles/forest.ts:567	tested without a fixture: lib/ensembles/forest.test.ts
+K1	ensembles	estimator	gradientBoostingSurvival	src/lib/ensembles/gradient-boosting.ts:145	tested without a fixture: lib/ensembles/survival-boosting.test.ts
+K1	ensembles	estimator	ngboost	src/lib/ensembles/ngboost.ts:619	tested without a fixture: lib/ensembles/ngboost.test.ts
+K1	ensembles	estimator	quantileForest	src/lib/ensembles/forest-weights.ts:378	tested without a fixture: lib/ensembles/forest-weights.test.ts
+K1	ensembles	estimator	randomForestClassifier	src/lib/ensembles/forest.ts:493	tested without a fixture: lib/ensembles/balanced.test.ts
+K1	ensembles	estimator	randomForestRegressor	src/lib/ensembles/forest.ts:517	tested without a fixture: lib/causal/estimation.test.ts
+K1	ensembles	estimator	randomTreesEmbedding	src/lib/ensembles/forest.ts:743	tested without a fixture: lib/ensembles/forest.test.ts
+K1	ensembles	estimator	rusBoostClassifier	src/lib/ensembles/balanced.ts:141	tested without a fixture: lib/ensembles/balanced.test.ts
+K1	ensembles	estimator	stackingClassifier	src/lib/ensembles/stacking.ts:608	tested without a fixture: lib/ensembles/stacking.test.ts
+K1	ensembles	estimator	stackingRegressor	src/lib/ensembles/stacking.ts:636	tested without a fixture: lib/ensembles/stacking.test.ts
+K1	ensembles	estimator	trAdaBoostClassifier	src/lib/ensembles/tradaboost.ts:265	tested without a fixture: lib/ensembles/tradaboost.test.ts
+K1	ensembles	estimator	votingClassifier	src/lib/ensembles/stacking.ts:550	tested without a fixture: lib/ensembles/stacking.test.ts
+K1	ensembles	estimator	votingRegressor	src/lib/ensembles/stacking.ts:578	tested without a fixture: lib/ensembles/stacking.test.ts
+K1	ensembles	algorithm	averagingAlgorithm	src/lib/ensembles/averaging.ts:163	reached only through other tested code
+K5	explain	algorithm	anchorsAlgorithm	src/lib/explain/surrogates.ts:658	tested without a fixture: lib/explain/algorithms.test.ts
+K5	explain	algorithm	crossLayerTranscoderAlgorithm	src/lib/explain/transcoder.ts:652	tested without a fixture: lib/explain/transcoder.test.ts
+K5	explain	algorithm	dataShapleyAlgorithm	src/lib/explain/valuation.ts:321	tested without a fixture: lib/explain/algorithms.test.ts
+K5	explain	algorithm	diverseCounterfactualsAlgorithm	src/lib/explain/counterfactuals.ts:658	tested without a fixture: lib/explain/algorithms.test.ts
+K5	explain	algorithm	faceCounterfactualAlgorithm	src/lib/explain/counterfactuals.ts:945	tested without a fixture: lib/explain/algorithms.test.ts
+K5	explain	algorithm	featureVisualisation	src/lib/explain/visualisation.ts:247	tested without a fixture: lib/explain/visualisation.test.ts
+K5	explain	algorithm	growingSpheresAlgorithm	src/lib/explain/counterfactuals.ts:1407	tested without a fixture: lib/explain/algorithms.test.ts
+K5	explain	algorithm	permutationImportanceAlgorithm	src/lib/explain/inspection.ts:191	tested without a fixture: lib/explain/algorithms.test.ts
+K5	explain	algorithm	prototypeCounterfactualAlgorithm	src/lib/explain/counterfactuals.ts:1939	tested without a fixture: lib/explain/algorithms.test.ts
+K5	explain	algorithm	randomisationTestAlgorithm	src/lib/explain/sanity.ts:130	tested without a fixture: lib/explain/sanity.test.ts
+K5	explain	algorithm	saeAlgorithm	src/lib/explain/sae.ts:268	tested without a fixture: lib/explain/sae.test.ts
+K5	explain	algorithm	sageAlgorithm	src/lib/explain/shapley.ts:1208	tested without a fixture: lib/explain/algorithms.test.ts
+K5	explain	algorithm	samplingShapleyAlgorithm	src/lib/explain/shapley.ts:415	tested without a fixture: lib/explain/algorithms.test.ts
+K5	explain	algorithm	superpositionAlgorithm	src/lib/explain/superposition.ts:181	tested without a fixture: lib/explain/superposition.test.ts
+K5	explain	algorithm	transcoderAlgorithm	src/lib/explain/transcoder.ts:355	tested without a fixture: lib/explain/transcoder.test.ts
+K5	explain	algorithm	trepanAlgorithm	src/lib/explain/trepan.ts:265	tested without a fixture: lib/explain/trepan.test.ts
+K5	explain	algorithm	tunedLensAlgorithm	src/lib/explain/lens.ts:290	tested without a fixture: lib/explain/mechanistic.test.ts
+K5	explain	algorithm	wachterAlgorithm	src/lib/explain/counterfactuals.ts:259	tested without a fixture: lib/explain/counterfactuals.algorithm.test.ts
+K5	fairness	algorithm	adversarialDebiasingAlgorithm	src/lib/fairness/fair-classifiers.ts:299	reached only through other tested code
+K5	fairness	algorithm	exponentiatedGradientAlgorithm	src/lib/fairness/in-processing.ts:656	tested without a fixture: lib/fairness/reductions.algorithm.test.ts
+K5	fairness	algorithm	fairRepresentationAlgorithm	src/lib/fairness/preprocessing.ts:619	tested without a fixture: lib/fairness/preprocessing.test.ts
+K5	fairness	algorithm	gerryFairAlgorithm	src/lib/fairness/fair-classifiers.ts:752	reached only through other tested code
+K5	fairness	algorithm	gridReductionAlgorithm	src/lib/fairness/in-processing.ts:919	tested without a fixture: lib/fairness/reductions.algorithm.test.ts
+K5	fields	algorithm	fitFieldMethod	src/lib/fields/field-method.ts:119	tested without a fixture: lib/fields/field-method.test.ts
+K5	fields	algorithm	fitNerfMethod	src/lib/fields/nerf-method.ts:128	tested without a fixture: lib/fields/fit-nerf.test.ts
+K5	fields	algorithm	fitSplatsMethod	src/lib/fields/splats-method.ts:147	tested without a fixture: lib/fields/fit-splats.test.ts
+K1	gam	estimator	additiveClassifier	src/lib/gam/neural.ts:628	tested without a fixture: lib/gam/neural.test.ts
+K1	gam	estimator	additiveDistribution	src/lib/gam/neural.ts:668	tested without a fixture: lib/gam/neural.test.ts
+K1	gam	estimator	additiveRegressor	src/lib/gam/neural.ts:588	tested without a fixture: lib/gam/neural.test.ts
+K1	gam	estimator	gam	src/lib/gam/estimators.ts:418	tested without a fixture: lib/gam/derivatives.test.ts
+K1	gam	estimator	gamClassifier	src/lib/gam/estimators.ts:445	tested without a fixture: lib/gam/gam.test.ts
+K1	gam	algorithm	backfittingAlgorithm	src/lib/gam/backfitting.ts:86	tested without a fixture: lib/gam/gam.test.ts
+K1	gam	algorithm	gamlssAlgorithm	src/lib/gam/gamlss.ts:265	tested without a fixture: lib/gam/gamlss-centiles.test.ts
+K1	gam	algorithm	posteriorSampler	src/lib/gam/posterior.ts:249	tested without a fixture: lib/gam/posterior.test.ts
+K4	games	algorithm	asymmetricReplicatorDynamicsAlgorithm	src/lib/games/evolutionary.ts:349	a fixture test reaches it only through other code
+K4	games	algorithm	bestResponseDynamicsAlgorithm	src/lib/games/learning.ts:341	tested without a fixture: lib/games/algorithms.test.ts
+K4	games	algorithm	multiplicativeWeightsAlgorithm	src/lib/games/no-regret.ts:323	tested without a fixture: lib/games/algorithms.test.ts
+K4	games	algorithm	psroAlgorithm	src/lib/games/psro.ts:140	tested without a fixture: lib/games/psro.test.ts
+K4	games	algorithm	replicatorDynamicsAlgorithm	src/lib/games/evolutionary.ts:287	a fixture test reaches it only through other code
+K4	games	algorithm	sampledShapleyAlgorithm	src/lib/games/cooperative.ts:452	tested without a fixture: lib/games/algorithms.test.ts
+K4	games	algorithm	stochasticFictitiousPlayAlgorithm	src/lib/games/learning.ts:229	tested without a fixture: lib/games/algorithms.test.ts
+K4	games	algorithm	mccfrAlgorithm	src/lib/games/extensive-form/mccfr.ts:114	tested without a fixture: testing/large-states.test.ts
+K4	games	algorithm	iteratedEliminationAlgorithm	src/lib/games/normal-form/dominance.ts:327	tested without a fixture: lib/games/algorithms.test.ts
+K1	gp	estimator	svgp	src/lib/gp/svgp.ts:741	tested without a fixture: lib/gp/svgp.test.ts
+K1	gp	algorithm	epAlgorithm	src/lib/gp/approximations.ts:496	a fixture test reaches it only through other code
+K1	gp	algorithm	laplaceAlgorithm	src/lib/gp/approximations.ts:194	a fixture test reaches it only through other code
+K1	gp	algorithm	svgpAlgorithm	src/lib/gp/svgp.ts:368	tested without a fixture: lib/gp/svgp.test.ts
+K4	graph	algorithm	biconnectivityAlgorithm	src/lib/graph/component-algorithms.ts:466	a fixture test reaches it only through other code
+K4	graph	algorithm	blockGrowthAlgorithm	src/lib/graph/growth.ts:611	tested without a fixture: lib/graph/growth.test.ts
+K4	graph	algorithm	bondPercolationAlgorithm	src/lib/graph/percolation.ts:406	tested without a fixture: lib/graph/percolation.test.ts
+K4	graph	algorithm	boruvkaAlgorithm	src/lib/graph/spanning-trees.ts:344	a fixture test reaches it only through other code
+K4	graph	algorithm	boundedConfidenceAlgorithm	src/lib/graph/opinion.ts:514	tested without a fixture: lib/graph/opinion.test.ts
+K4	graph	algorithm	degrootAlgorithm	src/lib/graph/opinion.ts:367	tested without a fixture: lib/graph/opinion.test.ts
+K4	graph	algorithm	dijkstraAlgorithm	src/lib/graph/shortest-paths.ts:332	a fixture test reaches it only through other code
+K4	graph	algorithm	edgeByEdgeAlgorithm	src/lib/graph/growth.ts:202	tested without a fixture: lib/graph/growth.test.ts
+K4	graph	algorithm	eigenvectorCentralityAlgorithm	src/lib/graph/centrality.ts:609	a fixture test reaches it only through other code
+K4	graph	algorithm	girvanNewmanAlgorithm	src/lib/graph/community.ts:640	a fixture test reaches it only through other code
+K4	graph	algorithm	hitsAlgorithm	src/lib/graph/centrality.ts:883	a fixture test reaches it only through other code
+K4	graph	algorithm	independentCascadeAlgorithm	src/lib/graph/spreading.ts:641	tested without a fixture: lib/graph/spreading.test.ts
+K4	graph	algorithm	influenceMaximisationAlgorithm	src/lib/graph/influence.ts:332	tested without a fixture: lib/graph/influence.test.ts
+K4	graph	algorithm	katzCentralityAlgorithm	src/lib/graph/centrality.ts:690	a fixture test reaches it only through other code
+K4	graph	algorithm	kosarajuAlgorithm	src/lib/graph/component-algorithms.ts:273	a fixture test reaches it only through other code
+K4	graph	algorithm	kruskalAlgorithm	src/lib/graph/spanning-trees.ts:232	a fixture test reaches it only through other code
+K4	graph	algorithm	linearThresholdAlgorithm	src/lib/graph/spreading.ts:725	tested without a fixture: lib/graph/influence.test.ts
+K4	graph	algorithm	maxFlowAlgorithm	src/lib/graph/flow-algorithms.ts:233	a fixture test reaches it only through other code
+K4	graph	algorithm	networkEpidemicAlgorithm	src/lib/graph/spreading.ts:172	tested without a fixture: lib/graph/spreading.test.ts
+K4	graph	algorithm	pagerankAlgorithm	src/lib/graph/centrality.ts:781	a fixture test reaches it only through other code
+K4	graph	algorithm	preferentialAttachmentAlgorithm	src/lib/graph/growth.ts:278	tested without a fixture: lib/graph/growth.test.ts
+K4	graph	algorithm	primAlgorithm	src/lib/graph/spanning-trees.ts:272	a fixture test reaches it only through other code
+K4	graph	algorithm	sitePercolationAlgorithm	src/lib/graph/percolation.ts:381	tested without a fixture: lib/graph/percolation.test.ts
+K4	graph	algorithm	tarjanAlgorithm	src/lib/graph/component-algorithms.ts:195	a fixture test reaches it only through other code
+K4	graph	algorithm	voterModelAlgorithm	src/lib/graph/opinion.ts:128	tested without a fixture: lib/graph/opinion.test.ts
+K4	graph	algorithm	weisfeilerLehmanAlgorithm	src/lib/graph/isomorphism.ts:99	a fixture test reaches it only through other code
+K5	graphics	algorithm	pathTracerAlgorithm	src/lib/graphics/pathtracing.ts:251	reached only through other tested code
+K5	graphics	algorithm	raycastAlgorithm	src/lib/graphics/raycasting.ts:314	a fixture test reaches it only through other code
+K5	information	algorithm	agglomerativeBottleneckAlgorithm	src/lib/information/bottleneck.ts:663	tested without a fixture: lib/information/bottleneck.test.ts
+K5	information	algorithm	arithmeticDecoderAlgorithm	src/lib/information/stream-coding.ts:895	tested without a fixture: lib/information/stepped-coding.test.ts
+K5	information	algorithm	arithmeticEncoderAlgorithm	src/lib/information/stream-coding.ts:654	tested without a fixture: lib/information/stepped-coding.test.ts
+K5	information	algorithm	blahutArimotoAlgorithm	src/lib/information/channels.ts:236	tested without a fixture: lib/information/channels.test.ts
+K5	information	algorithm	bottleneckCurveAlgorithm	src/lib/information/bottleneck.ts:438	tested without a fixture: lib/information/bottleneck.test.ts
+K5	information	algorithm	informationBottleneckAlgorithm	src/lib/information/bottleneck.ts:290	tested without a fixture: lib/information/bottleneck.test.ts
+K5	information	algorithm	lz77Algorithm	src/lib/information/dictionary-coding.ts:123	tested without a fixture: lib/information/information-algorithms.test.ts
+K5	information	algorithm	mdlSelectionAlgorithm	src/lib/information/mdl.ts:534	tested without a fixture: lib/information/mdl.test.ts
+K5	information	algorithm	prefixEncoderAlgorithm	src/lib/information/source-coding.ts:676	tested without a fixture: lib/information/stepped-coding.test.ts
+K5	information	algorithm	rangeDecoderAlgorithm	src/lib/information/stream-coding.ts:972	tested without a fixture: lib/information/stepped-coding.test.ts
+K5	information	algorithm	rangeEncoderAlgorithm	src/lib/information/stream-coding.ts:750	tested without a fixture: lib/information/stepped-coding.test.ts
+K5	information	algorithm	rateDistortionAlgorithm	src/lib/information/rate-distortion.ts:84	tested without a fixture: lib/information/rate-distortion.test.ts
+K1	kernel-methods	estimator	approximateKernelRidge	src/lib/kernel-methods/feature-ridge.ts:527	tested without a fixture: lib/kernel-methods/feature-ridge.test.ts
+K1	kernel-methods	estimator	importVectorMachine	src/lib/kernel-methods/kernel-classifiers.ts:471	tested without a fixture: lib/kernel-methods/kernel-classifiers.test.ts
+K1	kernel-methods	estimator	kernelExpectileRegression	src/lib/kernel-methods/kernel-quantile.ts:186	tested without a fixture: lib/kernel-methods/kernel-quantile.test.ts
+K1	kernel-methods	estimator	kernelPassiveAggressive	src/lib/kernel-methods/online-learners.ts:873	tested without a fixture: lib/kernel-methods/online-learners.test.ts
+K1	kernel-methods	estimator	kernelPerceptron	src/lib/kernel-methods/online-learners.ts:830	tested without a fixture: lib/kernel-methods/online-learners.test.ts
+K1	kernel-methods	estimator	klms	src/lib/kernel-methods/online-learners.ts:425	tested without a fixture: lib/kernel-methods/online-learners.test.ts
+K1	kernel-methods	estimator	krls	src/lib/kernel-methods/online-kernel.ts:570	tested without a fixture: lib/kernel-methods/kernel-methods.test.ts
+K1	kernel-methods	estimator	norma	src/lib/kernel-methods/online-kernel.ts:826	tested without a fixture: lib/kernel-methods/kernel-methods.test.ts
+K1	kernel-methods	estimator	qklms	src/lib/kernel-methods/online-learners.ts:446	tested without a fixture: lib/kernel-methods/online-learners.test.ts
+K1	kernel-methods	algorithm	kernelPlsAlgorithm	src/lib/kernel-methods/kernel-multivariate.ts:278	a fixture test reaches it only through other code
+K1	kernel-methods	algorithm	mklAlgorithm	src/lib/kernel-methods/multiple-kernel.ts:403	tested without a fixture: lib/kernel-methods/multiple-kernel.test.ts
+K1	learn	estimator	attributeClassifier	src/lib/learn/zero-shot.ts:144	tested without a fixture: lib/learn/zero-shot.test.ts
+K1	learn	estimator	bayesByBackpropClassifier	src/lib/learn/bayes-by-backprop.ts:520	tested without a fixture: lib/learn/bayes-by-backprop.test.ts
+K1	learn	estimator	bayesByBackpropRegressor	src/lib/learn/bayes-by-backprop.ts:506	tested without a fixture: lib/learn/bayes-by-backprop.test.ts
+K1	learn	estimator	coTeaching	src/lib/learn/noisy-labels.ts:351	tested without a fixture: lib/learn/broken-base.test.ts
+K1	learn	estimator	coTraining	src/lib/learn/semi-supervised.ts:849	tested without a fixture: lib/learn/broken-base.test.ts
+K1	learn	estimator	echoStateNetwork	src/lib/learn/reservoir.ts:133	tested without a fixture: lib/learn/reservoir.test.ts
+K1	learn	estimator	elkanNoto	src/lib/learn/weak-supervision.ts:1814	tested without a fixture: lib/learn/broken-base.test.ts
+K1	learn	estimator	ensembleOfChains	src/lib/learn/multilabel-ensembles.ts:184	tested without a fixture: lib/learn/multilabel-ensembles.test.ts
+K1	learn	estimator	independentOutputs	src/lib/learn/multioutput.ts:394	a fixture test reaches it only through other code
+K1	learn	estimator	kanClassifier	src/lib/learn/kan.ts:443	tested without a fixture: lib/learn/kan.test.ts
+K1	learn	estimator	kanRegressor	src/lib/learn/kan.ts:430	tested without a fixture: lib/learn/kan.planted.test.ts
+K1	learn	estimator	kernelFisherDiscriminant	src/lib/learn/discriminant.ts:758	tested without a fixture: lib/learn/discriminant.test.ts
+K1	learn	estimator	labelModel	src/lib/learn/weak-supervision.ts:1117	tested without a fixture: lib/learn/weak-supervision.test.ts
+K1	learn	estimator	labelProportionClassifier	src/lib/learn/weak-supervision.ts:2060	tested without a fixture: lib/learn/weak-supervision.test.ts
+K1	learn	estimator	laplacianRlsClassifier	src/lib/learn/semi-supervised.ts:2164	tested without a fixture: lib/learn/semi-supervised.test.ts
+K1	learn	estimator	laplacianRlsRegressor	src/lib/learn/semi-supervised.ts:2184	tested without a fixture: lib/learn/semi-supervised.test.ts
+K1	learn	estimator	largeMarginNearestNeighbour	src/lib/learn/metric-learning.ts:843	tested without a fixture: lib/learn/metric-learning.test.ts
+K1	learn	estimator	lastLayerLaplaceEstimator	src/lib/learn/laplace.ts:176	tested without a fixture: lib/learn/laplace.test.ts
+K1	learn	estimator	makePipeline	src/lib/learn/compose.ts:686	tested without a fixture: lib/learn/compose.test.ts
+K1	learn	estimator	mlKnn	src/lib/learn/ml-knn.ts:274	tested without a fixture: lib/learn/ml-knn.test.ts
+K1	learn	estimator	mlpClassifier	src/lib/learn/mlp.ts:184	tested without a fixture: lib/ensembles/stacking.test.ts
+K1	learn	estimator	mlpRegressor	src/lib/learn/mlp.ts:224	tested without a fixture: lib/learn/broken-base.test.ts
+K1	learn	estimator	multipleInstanceSvm	src/lib/learn/weak-supervision.ts:2373	tested without a fixture: lib/learn/broken-base.test.ts
+K1	learn	estimator	nceEstimator	src/lib/learn/noise-contrastive.ts:174	tested without a fixture: lib/learn/noise-contrastive.test.ts
+K1	learn	estimator	progressiveKan	src/lib/learn/kan-progressive.ts:436	tested without a fixture: lib/learn/kan.planted.test.ts
+K1	learn	estimator	prototypeClassifier	src/lib/learn/prototype-classifier.ts:96	tested without a fixture: lib/learn/prototype-classifier.test.ts
+K1	learn	estimator	puClassifier	src/lib/learn/weak-supervision.ts:1645	tested without a fixture: lib/learn/weak-supervision.test.ts
+K1	learn	estimator	rakel	src/lib/learn/multilabel-ensembles.ts:412	tested without a fixture: lib/learn/broken-base.test.ts
+K1	learn	estimator	rankingNceEstimator	src/lib/learn/noise-contrastive.ts:234	tested without a fixture: lib/learn/noise-contrastive.test.ts
+K1	learn	estimator	s3vm	src/lib/learn/semi-supervised.ts:2426	tested without a fixture: lib/learn/broken-base.test.ts
+K1	learn	estimator	sequenceModelTrainer	src/lib/learn/sequence-model.ts:148	tested without a fixture: lib/learn/sequence-model.test.ts
+K1	learn	estimator	stabilitySelection	src/lib/learn/feature-selection-wrappers.ts:942	tested without a fixture: lib/learn/feature-selection.test.ts
+K1	learn	estimator	triTraining	src/lib/learn/semi-supervised.ts:1213	tested without a fixture: lib/learn/broken-base.test.ts
+K1	learn	algorithm	adaptiveConformalAlgorithm	src/lib/learn/conformal.ts:870	tested without a fixture: lib/learn/lifted.algorithm.test.ts
+K1	learn	algorithm	adwinAlgorithm	src/lib/learn/drift.ts:570	tested without a fixture: lib/learn/drift.test.ts
+K1	learn	algorithm	bayesianCoresetAlgorithm	src/lib/learn/coresets.ts:663	tested without a fixture: lib/learn/coresets.test.ts
+K1	learn	algorithm	biasVarianceAlgorithm	src/lib/learn/theory.ts:1361	tested without a fixture: lib/learn/theory.test.ts
+K1	learn	algorithm	crossConformalAlgorithm	src/lib/learn/conformal.ts:385	tested without a fixture: lib/learn/lifted.algorithm.test.ts
+K1	learn	algorithm	dbnAlgorithm	src/lib/learn/click-models.ts:503	tested without a fixture: lib/learn/click-models.test.ts
+K1	learn	algorithm	ddmAlgorithm	src/lib/learn/drift.ts:156	tested without a fixture: lib/learn/drift.test.ts
+K1	learn	algorithm	deepEnsembleAlgorithm	src/lib/learn/uncertainty.ts:327	tested without a fixture: lib/learn/broken-base.test.ts
+K1	learn	algorithm	degreesOfFreedomAlgorithm	src/lib/learn/theory.ts:1472	tested without a fixture: lib/trace/capture.test.ts
+K1	learn	algorithm	domainAdaptationAlgorithm	src/lib/learn/domain-adaptation.ts:234	tested without a fixture: lib/learn/domain-adaptation.test.ts
+K1	learn	algorithm	dpSgdAlgorithm	src/lib/learn/dp-sgd.ts:491	tested without a fixture: lib/learn/dp-sgd.test.ts
+K1	learn	algorithm	eddmAlgorithm	src/lib/learn/drift.ts:333	tested without a fixture: lib/learn/drift.test.ts
+K1	learn	algorithm	emPriorAdjustmentAlgorithm	src/lib/learn/shift.ts:331	tested without a fixture: lib/learn/shift.test.ts
+K1	learn	algorithm	gradientLeakageAlgorithm	src/lib/learn/privacy-attacks.ts:688	tested without a fixture: lib/learn/privacy-attacks.test.ts
+K1	learn	algorithm	herdingAlgorithm	src/lib/learn/coresets.ts:305	tested without a fixture: lib/learn/coresets.test.ts
+K1	learn	algorithm	kCenterGreedyAlgorithm	src/lib/learn/coresets.ts:100	tested without a fixture: lib/learn/coresets.test.ts
+K1	learn	algorithm	knockoffScaleAlgorithm	src/lib/learn/knockoffs.ts:114	tested without a fixture: lib/learn/knockoffs.test.ts
+K1	learn	algorithm	kswinAlgorithm	src/lib/learn/drift.ts:757	tested without a fixture: lib/learn/drift.test.ts
+K1	learn	algorithm	lassoStabilityAlgorithm	src/lib/learn/stability-selection.ts:153	tested without a fixture: lib/learn/stability-selection.test.ts
+K1	learn	algorithm	mcDropoutAlgorithm	src/lib/learn/uncertainty.ts:520	tested without a fixture: lib/learn/uncertainty.test.ts
+K1	learn	algorithm	modelInversionAlgorithm	src/lib/learn/privacy-attacks.ts:533	tested without a fixture: lib/learn/privacy-attacks.test.ts
+K1	learn	algorithm	mrmrAlgorithm	src/lib/learn/mrmr.ts:100	tested without a fixture: lib/learn/mrmr.test.ts
+K1	learn	algorithm	pavaAlgorithm	src/lib/learn/pava.ts:174	a fixture test reaches it only through other code
+K1	learn	algorithm	positionBasedAlgorithm	src/lib/learn/click-models.ts:147	tested without a fixture: lib/learn/click-models.test.ts
+K1	learn	algorithm	rademacherAlgorithm	src/lib/learn/theory.ts:541	tested without a fixture: lib/learn/theory.test.ts
+K1	learn	algorithm	reliefAlgorithm	src/lib/learn/relief.ts:82	tested without a fixture: lib/learn/relief.test.ts
+K1	learn	algorithm	streamActiveLearningAlgorithm	src/lib/learn/stream-active-learning.ts:202	tested without a fixture: lib/learn/lifted.algorithm.test.ts
+K1	learn	algorithm	sweep	src/lib/learn/bases/sweep.ts:588	tested without a fixture: lib/learn/bases/bases.test.ts
+K1	learn	algorithm	bootstrap632Algorithm	src/lib/learn/model-selection/criteria.ts:401	tested without a fixture: lib/learn/model-selection/algorithms.test.ts
+K1	learn	algorithm	crossValPredictAlgorithm	src/lib/learn/model-selection/cross-validation.ts:567	tested without a fixture: lib/learn/model-selection/algorithms.test.ts
+K1	learn	algorithm	evaluateCandidatesAlgorithm	src/lib/learn/model-selection/search.ts:331	tested without a fixture: lib/learn/model-selection/algorithms.test.ts
+K1	learn	algorithm	ladderAlgorithm	src/lib/learn/model-selection/adaptive.ts:304	tested without a fixture: lib/learn/model-selection/adaptive.test.ts
+K1	learn	algorithm	learningCurveAlgorithm	src/lib/learn/model-selection/cross-validation.ts:775	tested without a fixture: lib/learn/model-selection/algorithms.test.ts
+K1	learn	algorithm	nestedCrossValidationAlgorithm	src/lib/learn/model-selection/search.ts:708	tested without a fixture: lib/learn/model-selection/algorithms.test.ts
+K1	learn	algorithm	thresholdoutAlgorithm	src/lib/learn/model-selection/adaptive.ts:129	tested without a fixture: lib/learn/model-selection/adaptive.test.ts
+K1	learn	estimator	interactionFeatures	src/lib/learn/preprocessing/features.ts:170	reached only through other tested code
+K1	learn	estimator	kMeansSmote	src/lib/learn/preprocessing/oversampling.ts:454	tested without a fixture: lib/learn/preprocessing/imbalance.test.ts
+K1	learn	estimator	smoteEnn	src/lib/learn/preprocessing/combined.ts:94	tested without a fixture: lib/learn/preprocessing/imbalance.test.ts
+K1	learn	estimator	smoteTomek	src/lib/learn/preprocessing/combined.ts:125	tested without a fixture: lib/learn/preprocessing/imbalance.test.ts
+K1	learn	estimator	whitening	src/lib/learn/preprocessing/whitening.ts:77	tested without a fixture: lib/learn/preprocessing/whitening.test.ts
+K1	linear	estimator	adaptiveLasso	src/lib/linear/adaptive-lasso.ts:134	tested without a fixture: lib/linear/adaptive-lasso.test.ts
+K1	linear	estimator	bayesianLogistic	src/lib/linear/bayesian-logistic.ts:173	tested without a fixture: lib/linear/bayesian-logistic.test.ts
+K1	linear	estimator	bayesianOnlineLinear	src/lib/linear/bayesian-online.ts:273	tested without a fixture: lib/linear/bayesian-online.test.ts
+K1	linear	estimator	deming	src/lib/linear/errors-in-variables.ts:152	tested without a fixture: lib/linear/errors-in-variables.test.ts
+K1	linear	estimator	gls	src/lib/linear/gls.ts:250	tested without a fixture: lib/linear/gls.test.ts
+K1	linear	estimator	groupLasso	src/lib/linear/group-lasso.ts:574	tested without a fixture: lib/linear/group-lasso.test.ts
+K1	linear	estimator	leastMedianOfSquares	src/lib/linear/lms.ts:334	tested without a fixture: lib/linear/lms.test.ts
+K1	linear	estimator	leastTrimmedSquares	src/lib/linear/lts.ts:311	tested without a fixture: lib/linear/lts.test.ts
+K1	linear	estimator	linearModel	src/lib/linear/model.ts:494	a fixture test reaches it only through other code
+K1	linear	estimator	mmEstimator	src/lib/linear/mm.ts:749	tested without a fixture: lib/linear/mm.test.ts
+K1	linear	estimator	multiTaskRidge	src/lib/linear/multi-task-ridge.ts:389	tested without a fixture: lib/linear/multi-task-ridge.test.ts
+K1	linear	estimator	negativeBinomialRegression	src/lib/linear/negative-binomial.ts:112	tested without a fixture: lib/linear/glm-diagnostics.test.ts
+K1	linear	estimator	ransacRegressor	src/lib/linear/ransac.ts:136	tested without a fixture: lib/learn/wrapper-models.test.ts
+K1	linear	estimator	relaxedLasso	src/lib/linear/adaptive-lasso.ts:276	tested without a fixture: lib/linear/adaptive-lasso.test.ts
+K1	linear	estimator	robustLinearModel	src/lib/linear/robust-m.ts:449	tested without a fixture: lib/linear/robust-m.test.ts
+K1	linear	estimator	sEstimator	src/lib/linear/mm.ts:469	tested without a fixture: lib/linear/mm.test.ts
+K1	linear	estimator	sgdRegressor	src/lib/linear/sgd.ts:405	tested without a fixture: lib/linear/sgd.test.ts
+K1	linear	algorithm	ardAlgorithm	src/lib/linear/ard.ts:215	a fixture test reaches it only through other code
+K1	linear	algorithm	countModelAlgorithm	src/lib/linear/zero-inflated.ts:559	a fixture test reaches it only through other code
+K1	linear	algorithm	irlsAlgorithm	src/lib/linear/solvers.ts:463	a fixture test reaches it only through other code
+K1	linear	algorithm	lmsAlgorithm	src/lib/linear/lms.ts:189	tested without a fixture: lib/linear/lms.test.ts
+K1	linear	algorithm	ltsAlgorithm	src/lib/linear/lts.ts:152	tested without a fixture: lib/linear/lts.test.ts
+K1	linear	algorithm	mixedAlgorithm	src/lib/linear/mixed.ts:447	a fixture test reaches it only through other code
+K1	linear	algorithm	mmAlgorithm	src/lib/linear/mm.ts:581	tested without a fixture: lib/linear/mm.test.ts
+K1	linear	algorithm	robustLinearAlgorithm	src/lib/linear/robust-m.ts:275	tested without a fixture: lib/linear/robust-m.test.ts
+K1	linear	algorithm	subsetAlgorithm	src/lib/linear/subset.ts:229	a fixture test reaches it only through other code
+K4	logic	algorithm	alcTableauAlgorithm	src/lib/logic/description.ts:267	tested without a fixture: lib/logic/description.test.ts
+K4	logic	algorithm	cdclAlgorithm	src/lib/logic/sat.ts:838	tested without a fixture: lib/logic/sat.test.ts
+K4	logic	algorithm	datalogAlgorithm	src/lib/logic/datalog.ts:507	tested without a fixture: lib/logic/datalog.test.ts
+K4	logic	algorithm	diffIlpAlgorithm	src/lib/logic/diff-ilp.ts:547	tested without a fixture: lib/logic/diff-ilp.test.ts
+K4	logic	algorithm	dpllAlgorithm	src/lib/logic/sat.ts:552	tested without a fixture: lib/logic/sat.test.ts
+K4	logic	algorithm	evidenceAlgorithm	src/lib/logic/uncertain.ts:340	tested without a fixture: lib/logic/uncertain.test.ts
+K4	logic	algorithm	fuzzyTheoryAlgorithm	src/lib/logic/fuzzy-logic.ts:764	tested without a fixture: lib/logic/fuzzy-logic.test.ts
+K4	logic	algorithm	groundedAlgorithm	src/lib/logic/argumentation.ts:324	tested without a fixture: lib/logic/argumentation.test.ts
+K4	logic	algorithm	hingeMrfAdmmAlgorithm	src/lib/logic/hinge-mrf.ts:278	tested without a fixture: lib/logic/hinge-mrf.test.ts
+K4	logic	algorithm	maxsatAlgorithm	src/lib/logic/maxsat.ts:456	tested without a fixture: lib/logic/sat.test.ts
+K4	logic	algorithm	mlnGibbsAlgorithm	src/lib/logic/markov-logic.ts:1240	tested without a fixture: lib/logic/markov-logic.test.ts
+K4	logic	algorithm	mlnMcSatAlgorithm	src/lib/logic/markov-logic.ts:1296	tested without a fixture: lib/logic/markov-logic.test.ts
+K4	logic	algorithm	mlnPerceptronAlgorithm	src/lib/logic/mln-learning.ts:701	tested without a fixture: lib/logic/mln-learning.test.ts
+K4	logic	algorithm	mlnPseudoLikelihoodAlgorithm	src/lib/logic/mln-learning.ts:516	tested without a fixture: lib/logic/mln-learning.test.ts
+K4	logic	algorithm	ntpAlgorithm	src/lib/logic/neural-theorem-prover.ts:558	tested without a fixture: lib/logic/neural-theorem-prover.test.ts
+K4	logic	algorithm	probLogEmAlgorithm	src/lib/logic/problog.ts:373	tested without a fixture: lib/logic/problog.test.ts
+K4	logic	algorithm	productionSystemAlgorithm	src/lib/logic/production.ts:395	tested without a fixture: lib/logic/production.test.ts
+K4	logic	algorithm	resolutionAlgorithm	src/lib/logic/first-order.ts:898	tested without a fixture: lib/logic/first-order.test.ts
+K4	logic	algorithm	sampleSatAlgorithm	src/lib/logic/markov-logic.ts:904	tested without a fixture: lib/logic/algorithms.test.ts
+K4	logic	algorithm	sldAlgorithm	src/lib/logic/resolution.ts:1091	tested without a fixture: lib/logic/resolution.test.ts
+K4	logic	algorithm	softLogicWeightsAlgorithm	src/lib/logic/soft-logic.ts:273	reached only through other tested code
+K4	logic	algorithm	stableModelsAlgorithm	src/lib/logic/answer-sets.ts:336	shares private code with something that is tested
+K4	logic	algorithm	unificationAlgorithm	src/lib/logic/unify.ts:1171	tested without a fixture: lib/logic/unify.test.ts
+K4	logic	algorithm	unifyAlgorithm	src/lib/logic/unify.ts:669	tested without a fixture: lib/logic/algorithms.test.ts
+K4	logic	algorithm	walksatAlgorithm	src/lib/logic/sat.ts:1036	shares private code with something that is tested
+K4	logic	algorithm	learnFromFailuresAlgorithm	src/lib/logic/ilp/meta-interpretive.ts:810	tested without a fixture: lib/logic/ilp/ilp.test.ts
+K4	logic	algorithm	metagolAlgorithm	src/lib/logic/ilp/meta-interpretive.ts:460	tested without a fixture: lib/logic/ilp/ilp.test.ts
+K4	logic	algorithm	progolAlgorithm	src/lib/logic/ilp/progol.ts:540	tested without a fixture: lib/logic/ilp/ilp.test.ts
+K1	manifold	estimator	diffusionMap	src/lib/manifold/spectral.ts:165	tested without a fixture: lib/manifold/spectral-options.test.ts
+K1	manifold	estimator	pacmap	src/lib/manifold/pacmap.ts:429	tested without a fixture: lib/manifold/pacmap.test.ts
+K1	manifold	estimator	selfOrganisingMap	src/lib/manifold/som.ts:284	tested without a fixture: lib/manifold/manifold.test.ts
+K1	manifold	estimator	trimap	src/lib/manifold/trimap.ts:435	tested without a fixture: lib/manifold/trimap.test.ts
+K1	manifold	estimator	tsne	src/lib/manifold/tsne.ts:705	tested without a fixture: lib/manifold/manifold.test.ts
+K1	manifold	estimator	umap	src/lib/manifold/umap.ts:387	tested without a fixture: lib/manifold/manifold.test.ts
+K1	manifold	algorithm	classicalMdsAlgorithm	src/lib/manifold/mds.ts:295	a fixture test reaches it only through other code
+K1	manifold	algorithm	smacofAlgorithm	src/lib/manifold/mds.ts:183	a fixture test reaches it only through other code
+K1	manifold	algorithm	somAlgorithm	src/lib/manifold/som.ts:100	tested without a fixture: lib/manifold/manifold.test.ts
+K2	message-passing	algorithm	alphaEpAlgorithm	src/lib/message-passing/algorithms/alpha.ts:190	tested without a fixture: lib/message-passing/algorithms/alpha.test.ts
+K2	message-passing	algorithm	ampAlgorithm	src/lib/message-passing/algorithms/amp.ts:407	tested without a fixture: lib/message-passing/algorithms/amp.test.ts
+K2	message-passing	algorithm	bpAlgorithm	src/lib/message-passing/algorithms/named.ts:460	tested without a fixture: lib/message-passing/engine/reproduce.test.ts
+K2	message-passing	algorithm	ecAlgorithm	src/lib/message-passing/algorithms/consistent.ts:210	tested without a fixture: lib/message-passing/algorithms/consistent.test.ts
+K2	message-passing	algorithm	numericEpAlgorithm	src/lib/message-passing/algorithms/numerical.ts:155	tested without a fixture: lib/message-passing/algorithms/numerical.test.ts
+K2	message-passing	algorithm	powerEpAlgorithm	src/lib/message-passing/algorithms/power.ts:189	tested without a fixture: lib/message-passing/algorithms/power.test.ts
+K2	message-passing	algorithm	regionBpAlgorithm	src/lib/message-passing/algorithms/regions.ts:658	tested without a fixture: lib/message-passing/algorithms/regions.test.ts
+K2	message-passing	algorithm	stochasticEpAlgorithm	src/lib/message-passing/algorithms/stochastic.ts:338	tested without a fixture: lib/message-passing/algorithms/stochastic.test.ts
+K2	message-passing	algorithm	stochasticVmpAlgorithm	src/lib/message-passing/algorithms/stochastic-vmp.ts:346	tested without a fixture: lib/message-passing/algorithms/stochastic-vmp.test.ts
+K2	message-passing	algorithm	structuredVmpAlgorithm	src/lib/message-passing/algorithms/structured.ts:376	tested without a fixture: lib/message-passing/algorithms/structured.test.ts
+K2	message-passing	algorithm	trueskillThroughTimeAlgorithm	src/lib/message-passing/algorithms/skills.ts:384	tested without a fixture: lib/message-passing/algorithms/skills.test.ts
+K2	message-passing	algorithm	vmpAlgorithm	src/lib/message-passing/algorithms/named.ts:429	tested without a fixture: lib/message-passing/algorithms/stochastic-vmp.test.ts
+K2	message-passing	algorithm	messagePassingAlgorithm	src/lib/message-passing/engine/run.ts:156	a fixture test reaches it only through other code
+K1	mixture	estimator	bayesianGaussianMixture	src/lib/mixture/estimators.ts:309	tested without a fixture: lib/mixture/estimators.test.ts
+K1	mixture	algorithm	mixtureOfExpertsAlgorithm	src/lib/mixture/experts.ts:475	tested without a fixture: lib/mixture/experts.test.ts
+K5	nn	algorithm	awqAlgorithm	src/lib/nn/quantise.ts:777	tested without a fixture: lib/nn/quantise.algorithm.test.ts
+K5	nn	algorithm	carliniWagnerAlgorithm	src/lib/nn/adversarial.ts:562	tested without a fixture: lib/nn/adversarial.algorithm.test.ts
+K5	nn	algorithm	deepFoolAlgorithm	src/lib/nn/adversarial.ts:797	tested without a fixture: lib/nn/adversarial.algorithm.test.ts
+K5	nn	algorithm	gptqAlgorithm	src/lib/nn/quantise.ts:592	tested without a fixture: lib/nn/quantise.algorithm.test.ts
+K5	nn	algorithm	iterativeMagnitudePruningAlgorithm	src/lib/nn/pruning-iterative.ts:141	tested without a fixture: lib/nn/pruning.algorithm.test.ts
+K5	nn	algorithm	pgdAlgorithm	src/lib/nn/adversarial.ts:381	tested without a fixture: lib/nn/adversarial.algorithm.test.ts
+K5	nn	algorithm	ringAttentionAlgorithm	src/lib/nn/ring-attention.ts:189	tested without a fixture: lib/nn/ring-attention.test.ts
+K5	nn	algorithm	smoothingAlgorithm	src/lib/nn/certify.ts:350	tested without a fixture: lib/nn/certify.test.ts
+K5	nn	algorithm	squareAlgorithm	src/lib/nn/adversarial.ts:1097	tested without a fixture: lib/nn/adversarial.algorithm.test.ts
+K5	nn	algorithm	swagAlgorithm	src/lib/nn/swag.ts:253	tested without a fixture: lib/nn/swag.test.ts
+K5	nn	algorithm	contrastiveDivergenceAlgorithm	src/lib/nn/blocks/rbm.ts:471	tested without a fixture: lib/nn/blocks/rbm.test.ts
+K5	nn	algorithm	generationAlgorithm	src/lib/nn/blocks/sequence-generation.ts:121	tested without a fixture: lib/nn/blocks/sequence-generation.test.ts
+K5	nn	algorithm	hopfieldRecallAlgorithm	src/lib/nn/blocks/hopfield.ts:291	tested without a fixture: lib/nn/blocks/hopfield.test.ts
+K5	nn	algorithm	modernHopfieldAlgorithm	src/lib/nn/blocks/hopfield.ts:463	tested without a fixture: lib/nn/blocks/hopfield.test.ts
+K5	nn	algorithm	beamSearchAlgorithm	src/lib/nn/decoding/beam.ts:174	tested without a fixture: lib/nn/decoding/decoding.test.ts
+K5	nn	algorithm	decodingAlgorithm	src/lib/nn/decoding/generate.ts:152	tested without a fixture: lib/nn/tape.test.ts
+K5	nn	algorithm	speculativeAlgorithm	src/lib/nn/decoding/speculative.ts:157	reached only through other tested code
+K5	nn	algorithm	alternatingAlgorithm	src/lib/nn/training/alternating.ts:231	tested without a fixture: lib/nn/training/alternating.test.ts
+K5	nn	algorithm	criticAlgorithm	src/lib/nn/training/critic.ts:139	tested without a fixture: lib/nn/training/critic.test.ts
+K5	nn	algorithm	cycleGanAlgorithm	src/lib/nn/training/cycle-gan.ts:282	tested without a fixture: lib/nn/training/cycle-gan.test.ts
+K5	nn	algorithm	fitAlgorithm	src/lib/nn/training/fit.ts:590	tested without a fixture: lib/nn/tape.test.ts
+K5	nn	algorithm	ganAlgorithm	src/lib/nn/training/alternating.ts:508	tested without a fixture: lib/nn/training/alternating-gan.test.ts
+K5	nn	algorithm	metaLearnAlgorithm	src/lib/nn/training/meta-learning.ts:316	tested without a fixture: lib/nn/tape.test.ts
+K5	nn	algorithm	neuralProcessAlgorithm	src/lib/nn/training/neural-process.ts:212	tested without a fixture: lib/nn/training/neural-process.test.ts
+K5	nn	algorithm	truncatedBpttAlgorithm	src/lib/nn/training/truncated-bptt.ts:463	tested without a fixture: lib/nn/training/truncated-bptt.test.ts
+K3	numerics	algorithm	remezAlgorithm	src/lib/numerics/approximation/best.ts:146	tested without a fixture: lib/numerics/approximation/approximation.algorithm.test.ts
+K3	numerics	algorithm	cglsAlgorithm	src/lib/numerics/inverse/iterative.ts:221	tested without a fixture: lib/numerics/inverse/inverse.test.ts
+K3	numerics	algorithm	landweberAlgorithm	src/lib/numerics/inverse/iterative.ts:175	tested without a fixture: lib/numerics/inverse/inverse.test.ts
+K3	numerics	algorithm	eigenIteration	src/lib/numerics/linalg/eig-options.ts:159	tested without a fixture: lib/numerics/linalg/eig-iterations.test.ts
+K3	numerics	algorithm	inverseIterationAlgorithm	src/lib/numerics/linalg/eig.ts:382	tested without a fixture: lib/numerics/linalg/eig-iterations.test.ts
+K3	numerics	algorithm	jacobiSvdAlgorithm	src/lib/numerics/linalg/svd-steps.ts:145	a fixture test reaches it only through other code
+K3	numerics	algorithm	powerIterationAlgorithm	src/lib/numerics/linalg/eig.ts:308	tested without a fixture: lib/numerics/linalg/eig-iterations.test.ts
+K3	numerics	algorithm	rayleighQuotientIterationAlgorithm	src/lib/numerics/linalg/eig.ts:429	tested without a fixture: lib/numerics/linalg/eig-iterations.test.ts
+K3	numerics	algorithm	bisectAlgorithm	src/lib/numerics/roots/scalar-algorithms.ts:355	a fixture test reaches it only through other code
+K3	numerics	algorithm	halleyAlgorithm	src/lib/numerics/roots/scalar-algorithms.ts:949	tested without a fixture: lib/numerics/roots/scalar-algorithms.test.ts
+K3	numerics	algorithm	ridderAlgorithm	src/lib/numerics/roots/scalar-algorithms.ts:540	a fixture test reaches it only through other code
+K3	numerics	algorithm	secantAlgorithm	src/lib/numerics/roots/scalar-algorithms.ts:924	tested without a fixture: lib/numerics/roots/scalar-algorithms.test.ts
+K3	numerics	algorithm	toms748Algorithm	src/lib/numerics/roots/scalar-algorithms.ts:632	a fixture test reaches it only through other code
+K3	numerics	algorithm	arnoldiAlgorithm	src/lib/numerics/sparse/eigen.ts:258	tested without a fixture: lib/numerics/sparse/eigen.algorithm.test.ts
+K3	numerics	algorithm	bicgstabAlgorithm	src/lib/numerics/sparse/iterative.ts:322	a fixture test reaches it only through other code
+K3	numerics	algorithm	gmresAlgorithm	src/lib/numerics/sparse/iterative.ts:443	a fixture test reaches it only through other code
+K3	numerics	algorithm	minresAlgorithm	src/lib/numerics/sparse/iterative.ts:609	a fixture test reaches it only through other code
+K3	numerics	algorithm	svdsAlgorithm	src/lib/numerics/sparse/eigen.ts:679	tested without a fixture: lib/numerics/sparse/eigen.algorithm.test.ts
+K3	numerics	algorithm	hnswAlgorithm	src/lib/numerics/spatial/graphs.ts:253	tested without a fixture: lib/numerics/spatial/graphs.algorithm.test.ts
+K3	numerics	algorithm	nnDescentAlgorithm	src/lib/numerics/spatial/graphs.ts:402	reached only through other tested code
+K3	optim	algorithm	backtrackingAlgorithm	src/lib/optim/line-search-algorithms.ts:403	tested without a fixture: lib/optim/line-search.algorithm.test.ts
+K3	optim	algorithm	banditGradientDescent	src/lib/optim/online-bandit.ts:137	tested without a fixture: lib/optim/online-bandit.test.ts
+K3	optim	algorithm	brentAlgorithm	src/lib/optim/scalar.ts:409	a fixture test reaches it only through other code
+K3	optim	algorithm	coinBetting	src/lib/optim/coin-betting.ts:61	tested without a fixture: lib/optim/coin-betting.test.ts
+K3	optim	algorithm	consensusAdmmAlgorithm	src/lib/optim/admm.ts:483	reached only through other tested code
+K3	optim	algorithm	convolutionalDictionaryLearningAlgorithm	src/lib/optim/convolutional-sparse.ts:664	tested without a fixture: lib/optim/convolutional-sparse.test.ts
+K3	optim	algorithm	convolutionalSparseCodeAlgorithm	src/lib/optim/convolutional-sparse.ts:253	tested without a fixture: lib/optim/convolutional-sparse.test.ts
+K3	optim	algorithm	cosampAlgorithm	src/lib/optim/sparse.ts:423	tested without a fixture: lib/optim/sparse.test.ts
+K3	optim	algorithm	exp4Algorithm	src/lib/optim/online-experts.ts:676	tested without a fixture: lib/optim/online-experts.test.ts
+K3	optim	algorithm	expertsAlgorithm	src/lib/optim/online-experts.ts:466	tested without a fixture: lib/optim/end-reason.test.ts
+K3	optim	algorithm	fminboundAlgorithm	src/lib/optim/scalar.ts:591	a fixture test reaches it only through other code
+K3	optim	algorithm	galeShapleyAlgorithm	src/lib/optim/assignment.ts:519	reached only through other tested code
+K3	optim	algorithm	goldenAlgorithm	src/lib/optim/scalar.ts:524	a fixture test reaches it only through other code
+K3	optim	algorithm	gradientAlgorithm	src/lib/optim/stochastic.ts:123	a fixture test reaches it only through other code
+K3	optim	algorithm	hagerZhangAlgorithm	src/lib/optim/line-search-algorithms.ts:603	tested without a fixture: lib/optim/line-search.algorithm.test.ts
+K3	optim	algorithm	iterativeHardThresholdingAlgorithm	src/lib/optim/sparse.ts:515	tested without a fixture: lib/optim/sparse.test.ts
+K3	optim	algorithm	ksvdAlgorithm	src/lib/optim/dictionary.ts:267	reached only through other tested code
+K3	optim	algorithm	linearSvrDualCdAlgorithm	src/lib/optim/dual-cd-svr.ts:120	a fixture test reaches it only through other code
+K3	optim	algorithm	lpInteriorPointAlgorithm	src/lib/optim/lp-interior-point.ts:134	a fixture test reaches it only through other code
+K3	optim	algorithm	matchingPursuitAlgorithm	src/lib/optim/sparse.ts:210	reached only through other tested code
+K3	optim	algorithm	modAlgorithm	src/lib/optim/dictionary.ts:408	reached only through other tested code
+K3	optim	algorithm	nuSmoAlgorithm	src/lib/optim/smo-nu.ts:207	tested without a fixture: lib/optim/smo-nu.test.ts
+K3	optim	algorithm	onlineAlgorithm	src/lib/optim/online.ts:429	reached only through other tested code
+K3	optim	algorithm	onlineDictionaryLearningAlgorithm	src/lib/optim/dictionary.ts:505	reached only through other tested code
+K3	optim	algorithm	orthogonalMatchingPursuitAlgorithm	src/lib/optim/sparse.ts:285	a fixture test reaches it only through other code
+K3	optim	algorithm	proximalGradientAlgorithm	src/lib/optim/splitting.ts:126	a fixture test reaches it only through other code
+K3	optim	algorithm	qpActiveSetAlgorithm	src/lib/optim/qp-active-set.ts:115	a fixture test reaches it only through other code
+K3	optim	algorithm	qpInteriorPointAlgorithm	src/lib/optim/qp-interior-point.ts:83	a fixture test reaches it only through other code
+K3	optim	algorithm	sagAlgorithm	src/lib/optim/variance-reduced.ts:246	reached only through other tested code
+K3	optim	algorithm	sagaAlgorithm	src/lib/optim/variance-reduced.ts:345	reached only through other tested code
+K3	optim	algorithm	simplexAlgorithm	src/lib/optim/lp-simplex.ts:154	a fixture test reaches it only through other code
+K3	optim	algorithm	smoAlgorithm	src/lib/optim/smo.ts:178	tested without a fixture: lib/optim/smo-trace.test.ts
+K3	optim	algorithm	svrgAlgorithm	src/lib/optim/variance-reduced.ts:439	reached only through other tested code
+K3	optim	algorithm	augmentedLagrangianAlgorithm	src/lib/optim/minimize/penalty.ts:436	a fixture test reaches it only through other code
+K3	optim	algorithm	barrierMethodAlgorithm	src/lib/optim/minimize/penalty.ts:315	a fixture test reaches it only through other code
+K3	optim	algorithm	basinHoppingAlgorithm	src/lib/optim/minimize/global.ts:424	a fixture test reaches it only through other code
+K3	optim	algorithm	bvlsAlgorithm	src/lib/optim/minimize/least-squares-linear.ts:365	reached only through other tested code
+K3	optim	algorithm	cobylaAlgorithm	src/lib/optim/minimize/cobyla.ts:228	a fixture test reaches it only through other code
+K3	optim	algorithm	compassSearchAlgorithm	src/lib/optim/minimize/pattern-search.ts:323	reached only through other tested code
+K3	optim	algorithm	conjugateGradientAlgorithm	src/lib/optim/minimize/gradient.ts:371	a fixture test reaches it only through other code
+K3	optim	algorithm	coordinateDescentAlgorithm	src/lib/optim/minimize/gradient.ts:592	a fixture test reaches it only through other code
+K3	optim	algorithm	dogboxAlgorithm	src/lib/optim/minimize/least-squares-bounded.ts:205	reached only through other tested code
+K3	optim	algorithm	dualAnnealingAlgorithm	src/lib/optim/minimize/dual-annealing.ts:142	a fixture test reaches it only through other code
+K3	optim	algorithm	dualAscentAlgorithm	src/lib/optim/minimize/convex.ts:541	a fixture test reaches it only through other code
+K3	optim	algorithm	frankWolfeAlgorithm	src/lib/optim/minimize/frank-wolfe.ts:246	a fixture test reaches it only through other code
+K3	optim	algorithm	gaussNewtonAlgorithm	src/lib/optim/minimize/least-squares.ts:173	reached only through other tested code
+K3	optim	algorithm	gradientDescentAlgorithm	src/lib/optim/minimize/gradient.ts:138	a fixture test reaches it only through other code
+K3	optim	algorithm	hookeJeevesAlgorithm	src/lib/optim/minimize/pattern-search.ts:121	reached only through other tested code
+K3	optim	algorithm	levenbergMarquardtAlgorithm	src/lib/optim/minimize/levenberg-marquardt.ts:177	reached only through other tested code
+K3	optim	algorithm	mirrorDescentAlgorithm	src/lib/optim/minimize/convex.ts:343	a fixture test reaches it only through other code
+K3	optim	algorithm	newtonCgAlgorithm	src/lib/optim/minimize/newton.ts:437	tested without a fixture: lib/optim/minimize/arena.test.ts
+K3	optim	algorithm	nnlsAlgorithm	src/lib/optim/minimize/least-squares-linear.ts:189	reached only through other tested code
+K3	optim	algorithm	owlqnAlgorithm	src/lib/optim/minimize/owlqn.ts:189	a fixture test reaches it only through other code
+K3	optim	algorithm	particleSwarmAlgorithm	src/lib/optim/minimize/particle-swarm.ts:127	a fixture test reaches it only through other code
+K3	optim	algorithm	penaltyMethodAlgorithm	src/lib/optim/minimize/penalty.ts:180	a fixture test reaches it only through other code
+K3	optim	algorithm	powellAlgorithm	src/lib/optim/minimize/powell.ts:192	a fixture test reaches it only through other code
+K3	optim	algorithm	projectedGradientAlgorithm	src/lib/optim/minimize/constrained.ts:187	reached only through other tested code
+K3	optim	algorithm	slsqpAlgorithm	src/lib/optim/minimize/slsqp.ts:122	a fixture test reaches it only through other code
+K3	optim	algorithm	subgradientAlgorithm	src/lib/optim/minimize/convex.ts:144	a fixture test reaches it only through other code
+K3	optim	algorithm	trfAlgorithm	src/lib/optim/minimize/least-squares-trf.ts:361	reached only through other tested code
+K3	optim	algorithm	trustRegionAlgorithm	src/lib/optim/minimize/trust-region.ts:189	tested without a fixture: lib/optim/minimize/arena.test.ts
+K4	patterns	algorithm	aprioriSdAlgorithm	src/lib/patterns/subgroups.ts:595	tested without a fixture: lib/patterns/subgroups.test.ts
+K4	patterns	algorithm	cn2SdAlgorithm	src/lib/patterns/subgroups.ts:537	reached only through other tested code
+K4	patterns	algorithm	eclatAlgorithm	src/lib/patterns/itemsets.ts:740	reached only through other tested code
+K4	patterns	algorithm	fpGrowthAlgorithm	src/lib/patterns/itemsets.ts:535	tested without a fixture: lib/patterns/itemsets.test.ts
+K4	patterns	algorithm	gspAlgorithm	src/lib/patterns/sequences.ts:536	tested without a fixture: lib/patterns/sequences.test.ts
+K4	patterns	algorithm	prefixSpanAlgorithm	src/lib/patterns/sequences.ts:310	tested without a fixture: lib/patterns/sequences.test.ts
+K2	pgm	algorithm	irtAlgorithm	src/lib/pgm/irt.ts:429	tested without a fixture: lib/pgm/irt.test.ts
+K2	pgm	algorithm	maximumCardinalitySearchAlgorithm	src/lib/pgm/triangulation.ts:427	a fixture test reaches it only through other code
+K2	pgm	algorithm	notearsAlgorithm	src/lib/pgm/causal/discovery.ts:719	reached only through other tested code
+K2	pgm	algorithm	ad3Algorithm	src/lib/pgm/inference/lp-relaxation-map.ts:264	reached only through other tested code
+K2	pgm	algorithm	expectationPropagationAlgorithm	src/lib/pgm/inference/ep.ts:129	reached only through other tested code
+K2	pgm	algorithm	gaussianEpAlgorithm	src/lib/pgm/inference/ep.ts:459	reached only through other tested code
+K2	pgm	algorithm	gibbsSamplingAlgorithm	src/lib/pgm/inference/sampling.ts:509	reached only through other tested code
+K2	pgm	algorithm	iteratedConditionalModes	src/lib/pgm/inference/map.ts:361	reached only through other tested code
+K2	pgm	algorithm	likelihoodWeightingAlgorithm	src/lib/pgm/inference/sampling.ts:232	tested without a fixture: lib/pgm/algorithms.test.ts
+K2	pgm	algorithm	meanFieldAlgorithm	src/lib/pgm/inference/variational.ts:279	shares private code with something that is tested
+K2	pgm	algorithm	pottsSamplerAlgorithm	src/lib/pgm/inference/cluster-updates.ts:304	tested without a fixture: lib/pgm/inference/cluster-updates.test.ts
+K2	pgm	algorithm	rejectionSampleAlgorithm	src/lib/pgm/inference/sampling.ts:151	tested without a fixture: lib/pgm/algorithms.test.ts
+K2	pgm	algorithm	treeReweightedAlgorithm	src/lib/pgm/inference/variational.ts:623	reached only through other tested code
+K2	pgm	algorithm	variationalMessagePassingAlgorithm	src/lib/pgm/inference/variational.ts:304	shares private code with something that is tested
+K2	pgm	algorithm	cpdagAlgorithm	src/lib/pgm/learning/equivalence.ts:491	tested without a fixture: lib/pgm/algorithms.test.ts
+K2	pgm	algorithm	factorialHmmAlgorithm	src/lib/pgm/learning/factorial-hmm.ts:361	tested without a fixture: lib/pgm/learning/factorial-hmm.test.ts
+K2	pgm	algorithm	gmmHmmAlgorithm	src/lib/pgm/learning/gmm-hmm.ts:184	tested without a fixture: lib/pgm/learning/gmm-hmm.test.ts
+K2	pgm	algorithm	hsmmAlgorithm	src/lib/pgm/learning/hsmm.ts:442	tested without a fixture: lib/pgm/learning/hsmm.property.test.ts
+K2	pgm	algorithm	ioHmmAlgorithm	src/lib/pgm/learning/io-hmm.ts:328	tested without a fixture: lib/pgm/learning/io-hmm.test.ts
+K2	pgm	algorithm	meekRulesAlgorithm	src/lib/pgm/learning/equivalence.ts:380	a fixture test reaches it only through other code
+K2	pgm	algorithm	viterbiTrainingAlgorithm	src/lib/pgm/learning/hmm-variants.ts:114	tested without a fixture: lib/pgm/learning/hmm-variants.test.ts
+K2	pgm	estimator	graphCrfEstimator	src/lib/pgm/structured/graph-crf-estimator.ts:359	tested without a fixture: lib/pgm/structured/channels.test.ts
+K2	pgm	algorithm	crfTrainAlgorithm	src/lib/pgm/structured/crf-training.ts:213	tested without a fixture: lib/pgm/structured/crf-training.test.ts
+K2	pgm	algorithm	crfTrainingAlgorithm	src/lib/pgm/structured/crf.ts:657	reached only through other tested code
+K2	pgm	algorithm	structuredSvmAlgorithm	src/lib/pgm/structured/structured-svm.ts:782	tested without a fixture: lib/pgm/structured/structured-svm.test.ts
+K2	pgm	algorithm	structuredTrainAlgorithm	src/lib/pgm/structured/solvers.ts:465	tested without a fixture: lib/pgm/structured/solvers.test.ts
+K2	pgm	algorithm	taggerAlgorithm	src/lib/pgm/structured/sequence-tagger.ts:438	tested without a fixture: lib/pgm/structured/sequence-tagger.test.ts
+K2	probprog	algorithm	initialParamsAlgorithm	src/lib/probprog/density.ts:708	a fixture test reaches it only through other code
+K2	probprog	algorithm	abcSmcAlgorithm	src/lib/probprog/engines/abc.ts:382	tested without a fixture: lib/probprog/engines/weighted.test.ts
+K2	probprog	algorithm	emAlgorithm	src/lib/probprog/engines/em.ts:637	tested without a fixture: lib/probprog/engines/conditional.test.ts
+K2	probprog	algorithm	gibbsAlgorithm	src/lib/probprog/engines/gibbs.ts:460	tested without a fixture: lib/probprog/engines/conditional.test.ts
+K2	probprog	algorithm	inferDiscreteAlgorithm	src/lib/probprog/engines/nuts.ts:155	a fixture test reaches it only through other code
+K2	probprog	algorithm	particleFilterAlgorithm	src/lib/probprog/engines/smc.ts:150	reached only through other tested code
+K2	probprog	estimator	abcRejectionMethod	src/lib/probprog/inference/abc-methods.ts:268	tested without a fixture: lib/probprog/inference/methods.test.ts
+K2	probprog	estimator	abcSmcMethod	src/lib/probprog/inference/abc-methods.ts:131	tested without a fixture: lib/probprog/inference/methods.test.ts
+K2	probprog	estimator	bpSpecMethod	src/lib/probprog/inference/mp.ts:507	tested without a fixture: lib/probprog/inference/mp.test.ts
+K2	probprog	estimator	bridgeSamplingMethod	src/lib/probprog/inference/evidence-methods.ts:415	tested without a fixture: lib/probprog/inference/evidence-methods.test.ts
+K2	probprog	estimator	chainMethod	src/lib/probprog/inference/exact-methods.ts:188	tested without a fixture: lib/probprog/inference/methods.test.ts
+K2	probprog	estimator	cheesMethod	src/lib/probprog/inference/chees-method.ts:80	tested without a fixture: lib/probprog/inference/chees-method.test.ts
+K2	probprog	estimator	conjugateMethod	src/lib/probprog/inference/exact-methods.ts:36	tested without a fixture: lib/probprog/inference/methods.test.ts
+K2	probprog	estimator	ellipticalSliceMethod	src/lib/probprog/inference/mcmc-methods.ts:391	tested without a fixture: lib/probprog/inference/mcmc-methods.test.ts
+K2	probprog	estimator	emMethod	src/lib/probprog/inference/em-method.ts:127	tested without a fixture: lib/probprog/inference/methods.test.ts
+K2	probprog	estimator	enumerationMethod	src/lib/probprog/inference/exact-methods.ts:128	tested without a fixture: lib/probprog/inference/methods.test.ts
+K2	probprog	estimator	epGridMethod	src/lib/probprog/inference/ep-grid.ts:467	tested without a fixture: lib/probprog/inference/ep-grid-hyper.test.ts
+K2	probprog	estimator	epMultiStartMethod	src/lib/probprog/inference/ep-multistart.ts:385	tested without a fixture: lib/probprog/ep/ep-power.test.ts
+K2	probprog	estimator	epSpecMethod	src/lib/probprog/inference/mp.ts:449	tested without a fixture: lib/probprog/ep/ep-evidence.test.ts
+K2	probprog	estimator	gaussianMethod	src/lib/probprog/inference/exact-methods.ts:81	tested without a fixture: lib/probprog/inference/methods.test.ts
+K2	probprog	estimator	gibbsMethod	src/lib/probprog/inference/gibbs-method.ts:115	tested without a fixture: lib/probprog/inference/methods.test.ts
+K2	probprog	estimator	hmcMethod	src/lib/probprog/inference/mcmc-methods.ts:273	tested without a fixture: lib/probprog/inference/mcmc-methods.test.ts
+K2	probprog	estimator	hybridMethod	src/lib/probprog/inference/hybrid.ts:326	tested without a fixture: lib/probprog/inference/hybrid.test.ts
+K2	probprog	estimator	importanceEvidenceMethod	src/lib/probprog/inference/evidence-methods.ts:687	tested without a fixture: lib/probprog/inference/evidence-methods.test.ts
+K2	probprog	estimator	importanceMethod	src/lib/probprog/inference/importance-method.ts:114	tested without a fixture: lib/probprog/inference/methods.test.ts
+K2	probprog	estimator	nestedMethod	src/lib/probprog/inference/nested-method.ts:123	tested without a fixture: lib/probprog/inference/evidence-methods.test.ts
+K2	probprog	estimator	nutsMethod	src/lib/probprog/inference/nuts-method.ts:319	tested without a fixture: lib/exposition/model-run.test.ts
+K2	probprog	estimator	particleFilterMethod	src/lib/probprog/inference/smc-methods.ts:295	tested without a fixture: lib/probprog/inference/methods.test.ts
+K2	probprog	estimator	particleGibbsMethod	src/lib/probprog/inference/pmcmc-methods.ts:472	tested without a fixture: lib/probprog/inference/pmcmc-methods.test.ts
+K2	probprog	estimator	pmmhMethod	src/lib/probprog/inference/pmcmc-methods.ts:288	tested without a fixture: lib/probprog/inference/pmcmc-methods.test.ts
+K2	probprog	estimator	rwmMethod	src/lib/probprog/inference/mcmc-methods.ts:99	tested without a fixture: lib/probprog/inference/mcmc-methods.test.ts
+K2	probprog	estimator	sliceMethod	src/lib/probprog/inference/mcmc-methods.ts:323	tested without a fixture: lib/probprog/inference/mcmc-methods.test.ts
+K2	probprog	estimator	stateSpaceFilterMethod	src/lib/probprog/inference/state-space-methods.ts:90	tested without a fixture: lib/probprog/inference/state-space-methods.test.ts
+K2	probprog	estimator	steppingStoneMethod	src/lib/probprog/inference/evidence-methods.ts:272	tested without a fixture: lib/probprog/inference/evidence-methods.test.ts
+K2	probprog	estimator	temperedSmcMethod	src/lib/probprog/inference/smc-methods.ts:127	tested without a fixture: lib/probprog/inference/methods.test.ts
+K2	probprog	estimator	temperingMethod	src/lib/probprog/inference/tempering-method.ts:108	tested without a fixture: lib/probprog/inference/nuts-method.test.ts
+K2	probprog	estimator	thermodynamicIntegrationMethod	src/lib/probprog/inference/evidence-methods.ts:307	tested without a fixture: lib/probprog/inference/evidence-methods.test.ts
+K2	probprog	estimator	vmpSpecMethod	src/lib/probprog/inference/mp.ts:478	tested without a fixture: lib/probprog/ep/ep-power.test.ts
+K2	probprog	estimator	bayesianGamMethod	src/lib/probprog/models/bayesian-gam.ts:1006	tested without a fixture: lib/probprog/models/bayesian-gam-ep.test.ts
+K2	probprog	estimator	sbcMethod	src/lib/probprog/validation/sbc-method.ts:92	tested without a fixture: lib/probprog/validation/sbc-method.test.ts
+K2	probprog	algorithm	boostedAlgorithm	src/lib/probprog/variational/engines/boosted.ts:180	tested without a fixture: lib/probprog/variational/engines/boosted.test.ts
+K2	probprog	algorithm	collapsedMixtureAlgorithm	src/lib/probprog/variational/engines/collapsed.ts:701	tested without a fixture: lib/probprog/variational/engines/collapsed.test.ts
+K2	probprog	algorithm	conjugateNaturalGradientAlgorithm	src/lib/probprog/variational/engines/svi-natural.ts:168	tested without a fixture: lib/probprog/variational/engines/svi-natural.test.ts
+K2	probprog	algorithm	gaussianNaturalGradientAlgorithm	src/lib/probprog/variational/engines/svi-natural.ts:562	tested without a fixture: lib/probprog/variational/engines/_monitor.test.ts
+K2	probprog	algorithm	meanFieldMixtureAlgorithm	src/lib/probprog/variational/engines/collapsed.ts:619	tested without a fixture: lib/probprog/variational/engines/collapsed.test.ts
+K2	probprog	algorithm	svgdProgramAlgorithm	src/lib/probprog/variational/engines/svgd.ts:176	tested without a fixture: lib/probprog/variational/engines/svgd.test.ts
+K2	probprog	estimator	amortisedSviMethod	src/lib/probprog/variational/methods/svi-guide-methods.ts:167	tested without a fixture: lib/probprog/variational/methods/svi-guide-methods.test.ts
+K2	probprog	estimator	boostedSviMethod	src/lib/probprog/variational/methods/svi-boosted-method.ts:85	tested without a fixture: lib/probprog/variational/methods/svi-boosted-method.test.ts
+K2	probprog	estimator	collapsedSviMethod	src/lib/probprog/variational/methods/svi-collapsed-method.ts:214	tested without a fixture: lib/probprog/variational/methods/svi-collapsed-method.test.ts
+K2	probprog	estimator	conjugateNaturalSviMethod	src/lib/probprog/variational/methods/svi-natural-method.ts:341	tested without a fixture: lib/probprog/variational/methods/svi-natural-method.test.ts
+K2	probprog	estimator	cuboSviMethod	src/lib/probprog/variational/methods/svi-divergence-methods.ts:127	tested without a fixture: lib/probprog/variational/methods/svi-divergence-methods.test.ts
+K2	probprog	estimator	deterministicSviMethod	src/lib/probprog/variational/methods/svi-deterministic-method.ts:262	tested without a fixture: lib/probprog/variational/methods/svi-deterministic-method.test.ts
+K2	probprog	estimator	discreteSviMethod	src/lib/probprog/variational/methods/svi-discrete-methods.ts:158	tested without a fixture: lib/probprog/variational/methods/svi-discrete-methods.test.ts
+K2	probprog	estimator	fDivergenceSviMethod	src/lib/probprog/variational/methods/svi-divergence-methods.ts:153	tested without a fixture: lib/probprog/variational/methods/svi-divergence-methods.test.ts
+K2	probprog	estimator	forwardKlSviMethod	src/lib/probprog/variational/methods/svi-divergence-methods.ts:103	tested without a fixture: lib/probprog/variational/methods/svi-divergence-methods.test.ts
+K2	probprog	estimator	graphSviMethod	src/lib/probprog/variational/methods/svi-graph-method.ts:219	tested without a fixture: lib/probprog/variational/methods/svi-graph-method.test.ts
+K2	probprog	estimator	laplaceMethod	src/lib/probprog/variational/methods/laplace-method.ts:162	tested without a fixture: lib/probprog/inference/methods.test.ts
+K2	probprog	estimator	mixtureSviMethod	src/lib/probprog/variational/methods/svi-guide-methods.ts:132	tested without a fixture: lib/probprog/variational/methods/svi-guide-methods.test.ts
+K2	probprog	estimator	naturalGradientSviMethod	src/lib/probprog/variational/methods/svi-natural-method.ts:158	tested without a fixture: lib/probprog/variational/engines/svi-natural-safety.test.ts
+K2	probprog	estimator	pathfinderMethod	src/lib/probprog/variational/methods/pathfinder-method.ts:113	tested without a fixture: lib/exposition/elbo-run.test.ts
+K2	probprog	estimator	relaxedSviMethod	src/lib/probprog/variational/methods/svi-discrete-methods.ts:216	tested without a fixture: lib/probprog/variational/methods/svi-discrete-methods.test.ts
+K2	probprog	estimator	renyiSviMethod	src/lib/probprog/variational/methods/svi-extra-methods.ts:204	tested without a fixture: lib/probprog/variational/methods/svi-extra-methods.test.ts
+K2	probprog	estimator	semiImplicitSviMethod	src/lib/probprog/variational/methods/svi-semi-implicit-method.ts:57	tested without a fixture: lib/probprog/variational/methods/svi-semi-implicit-method.test.ts
+K2	probprog	estimator	stickingTheLandingMethod	src/lib/probprog/variational/methods/svi-extra-methods.ts:181	tested without a fixture: lib/probprog/variational/methods/svi-extra-methods.test.ts
+K2	probprog	estimator	straightThroughSviMethod	src/lib/probprog/variational/methods/svi-discrete-methods.ts:244	tested without a fixture: lib/probprog/variational/methods/svi-discrete-methods.test.ts
+K2	probprog	estimator	structuredSviMethod	src/lib/probprog/variational/methods/svi-guide-methods.ts:105	tested without a fixture: lib/probprog/variational/methods/svi-guide-methods.test.ts
+K2	probprog	estimator	svgdMethod	src/lib/probprog/variational/methods/svgd-method.ts:85	tested without a fixture: lib/probprog/variational/methods/svgd-method.test.ts
+K2	probprog	estimator	sviMethod	src/lib/probprog/variational/methods/svi-method.ts:94	tested without a fixture: lib/exposition/elbo-run.test.ts
+K2	probprog	estimator	tailAdaptiveSviMethod	src/lib/probprog/variational/methods/svi-divergence-methods.ts:178	tested without a fixture: lib/probprog/variational/methods/svi-divergence-methods.test.ts
+K2	probprog	estimator	traceEnumSviMethod	src/lib/probprog/variational/methods/svi-extra-methods.ts:156	tested without a fixture: lib/probprog/variational/methods/svi-extra-methods.test.ts
+K2	probprog	estimator	traceGraphSviMethod	src/lib/probprog/variational/methods/svi-extra-methods.ts:128	tested without a fixture: lib/probprog/variational/methods/svi-extra-methods.test.ts
+K2	probprog	estimator	vimcoSviMethod	src/lib/probprog/variational/methods/svi-discrete-methods.ts:186	tested without a fixture: lib/probprog/variational/methods/svi-discrete-methods.test.ts
+K4	rl	algorithm	cemPlannerAlgorithm	src/lib/rl/planning.ts:778	tested without a fixture: lib/rl/planning.test.ts
+K4	rl	algorithm	fittedQEvaluationAlgorithm	src/lib/rl/off-policy.ts:543	reached only through other tested code
+K4	rl	algorithm	modifiedPolicyIterationAlgorithm	src/lib/rl/mdp.ts:813	tested without a fixture: lib/rl/mdp.modified.test.ts
+K4	rl	algorithm	pointBasedValueIterationAlgorithm	src/lib/rl/pomdp.ts:662	tested without a fixture: lib/rl/pomdp.test.ts
+K4	rl	algorithm	pomdpValueIterationAlgorithm	src/lib/rl/pomdp.ts:515	tested without a fixture: lib/rl/pomdp.test.ts
+K4	rl	algorithm	primalDualPolicyGradientAlgorithm	src/lib/rl/constrained.ts:322	tested without a fixture: lib/rl/constrained.test.ts
+K4	rl	algorithm	rolloutAlgorithm	src/lib/rl/rollout.ts:79	tested without a fixture: lib/rl/rollout.test.ts
+K4	rl	algorithm	rolloutPlannerAlgorithm	src/lib/rl/planning.ts:552	tested without a fixture: lib/rl/evaluation.algorithm.test.ts
+K4	rl	algorithm	trainingAlgorithm	src/lib/rl/training.ts:347	tested without a fixture: lib/agents/tabular.sessions.test.ts
+K4	rl	agent	policyAgent	src/lib/rl/agent.ts:195	tested without a fixture: lib/agents/exploration.test.ts
+K4	rules	estimator	bayesianRuleListClassifier	src/lib/rules/estimators.ts:574	tested without a fixture: lib/rules/estimators.test.ts
+K4	rules	estimator	cn2Classifier	src/lib/rules/estimators.ts:320	tested without a fixture: lib/rules/covering.test.ts
+K4	rules	estimator	corelsClassifier	src/lib/rules/estimators.ts:482	tested without a fixture: lib/rules/estimators.test.ts
+K4	rules	estimator	decisionTableClassifier	src/lib/rules/estimators.ts:747	tested without a fixture: lib/rules/estimators.test.ts
+K4	rules	estimator	oneRClassifier	src/lib/rules/estimators.ts:668	tested without a fixture: lib/rules/estimators.test.ts
+K4	rules	estimator	prismClassifier	src/lib/rules/estimators.ts:342	tested without a fixture: lib/rules/covering.test.ts
+K4	rules	estimator	ripperClassifier	src/lib/rules/estimators.ts:386	tested without a fixture: lib/rules/estimators.test.ts
+K4	rules	algorithm	coveringAlgorithm	src/lib/rules/covering.ts:289	tested without a fixture: lib/rules/covering.test.ts
+K4	rules	algorithm	ripperAlgorithm	src/lib/rules/ripper.ts:372	tested without a fixture: lib/rules/ripper.test.ts
+K2	sampling	algorithm	adaptiveRejectionAlgorithm	src/lib/sampling/rejection.ts:525	tested without a fixture: lib/sampling/rejection.algorithm.test.ts
+K2	sampling	algorithm	aisAlgorithm	src/lib/sampling/smc.ts:736	tested without a fixture: lib/sampling/smc.ais.test.ts
+K2	sampling	algorithm	mclmcAdaptationAlgorithm	src/lib/sampling/mclmc.ts:304	a fixture test reaches it only through other code
+K2	sampling	algorithm	nestedAlgorithm	src/lib/sampling/nested.ts:306	tested without a fixture: lib/sampling/nested.test.ts
+K2	sampling	algorithm	randomWalkAdaptationAlgorithm	src/lib/sampling/metropolis.ts:421	tested without a fixture: lib/sampling/adaptation.algorithm.test.ts
+K2	sampling	algorithm	ratioOfUniformsAlgorithm	src/lib/sampling/rejection.ts:796	tested without a fixture: lib/sampling/rejection.algorithm.test.ts
+K2	sampling	algorithm	rejectionAlgorithm	src/lib/sampling/rejection.ts:236	tested without a fixture: lib/sampling/rejection.algorithm.test.ts
+K2	sampling	algorithm	samplerAlgorithm	src/lib/sampling/chains.ts:222	a fixture test reaches it only through other code
+K2	sampling	algorithm	smcAlgorithm	src/lib/sampling/smc.ts:455	reached only through other tested code
+K2	sampling	algorithm	svgdAlgorithm	src/lib/sampling/langevin.ts:482	reached only through other tested code
+K2	sampling	algorithm	varianceReductionAlgorithm	src/lib/sampling/variance-reduction.ts:713	tested without a fixture: lib/sampling/variance-reduction.test.ts
+K2	sampling	algorithm	cheesAdaptationAlgorithm	src/lib/sampling/hamiltonian/chees.ts:307	tested without a fixture: lib/sampling/hamiltonian/chees.test.ts
+K2	sampling	algorithm	findReasonableStepSizeAlgorithm	src/lib/sampling/hamiltonian/adaptation.ts:214	a fixture test reaches it only through other code
+K2	sampling	algorithm	windowAdaptationAlgorithm	src/lib/sampling/hamiltonian/adaptation.ts:584	a fixture test reaches it only through other code
+K4	search	algorithm	aStarSearchAlgorithm	src/lib/search/informed.ts:225	shares private code with something that is tested
+K4	search	algorithm	ac3Algorithm	src/lib/search/csp.ts:515	tested without a fixture: lib/search/csp.test.ts
+K4	search	algorithm	antColonyAlgorithm	src/lib/search/swarm.ts:132	tested without a fixture: lib/search/swarm.test.ts
+K4	search	algorithm	backtrackingAlgorithm	src/lib/search/csp.ts:875	tested without a fixture: lib/search/csp.test.ts
+K4	search	algorithm	bidirectionalSearchAlgorithm	src/lib/search/uninformed.ts:772	shares private code with something that is tested
+K4	search	algorithm	breadthFirstSearchAlgorithm	src/lib/search/uninformed.ts:217	tested without a fixture: lib/search/uninformed.test.ts
+K4	search	algorithm	depthFirstSearchAlgorithm	src/lib/search/uninformed.ts:263	shares private code with something that is tested
+K4	search	algorithm	depthLimitedSearchAlgorithm	src/lib/search/uninformed.ts:492	shares private code with something that is tested
+K4	search	algorithm	discreteParticleSwarmAlgorithm	src/lib/search/swarm.ts:370	tested without a fixture: lib/search/swarm.test.ts
+K4	search	algorithm	expectimaxAlgorithm	src/lib/search/adversarial.ts:651	shares private code with something that is tested
+K4	search	algorithm	hillClimbingAlgorithm	src/lib/search/local.ts:319	tested without a fixture: lib/search/local.test.ts
+K4	search	algorithm	idaStarSearchAlgorithm	src/lib/search/informed.ts:471	shares private code with something that is tested
+K4	search	algorithm	iterativeDeepeningSearchAlgorithm	src/lib/search/uninformed.ts:544	shares private code with something that is tested
+K4	search	algorithm	lateAcceptanceAlgorithm	src/lib/search/local.ts:987	reached only through other tested code
+K4	search	algorithm	localBeamSearchAlgorithm	src/lib/search/local.ts:817	reached only through other tested code
+K4	search	algorithm	minConflictsAlgorithm	src/lib/search/csp.ts:1060	tested without a fixture: lib/search/csp.test.ts
+K4	search	algorithm	minimaxAlgorithm	src/lib/search/adversarial.ts:452	shares private code with something that is tested
+K4	search	algorithm	negamaxAlgorithm	src/lib/search/adversarial.ts:598	shares private code with something that is tested
+K4	search	algorithm	randomRestartHillClimbingAlgorithm	src/lib/search/local.ts:439	reached only through other tested code
+K4	search	algorithm	recursiveBestFirstSearchAlgorithm	src/lib/search/informed.ts:605	shares private code with something that is tested
+K4	search	algorithm	refinementBeamSearchAlgorithm	src/lib/search/refinement.ts:595	shares private code with something that is tested
+K4	search	algorithm	refinementBestFirstAlgorithm	src/lib/search/refinement.ts:544	shares private code with something that is tested
+K4	search	algorithm	refinementExhaustiveAlgorithm	src/lib/search/refinement.ts:494	tested without a fixture: lib/search/refinement.property.test.ts
+K4	search	algorithm	stepBeamSearchAlgorithm	src/lib/search/step-beam.ts:152	tested without a fixture: lib/search/step-beam.test.ts
+K4	search	algorithm	tabuSearchAlgorithm	src/lib/search/local.ts:705	reached only through other tested code
+K4	search	algorithm	evolutionStrategyAlgorithm	src/lib/search/evolutionary/genetic.ts:506	reached only through other tested code
+K4	search	algorithm	mapElitesAlgorithm	src/lib/search/evolutionary/quality-diversity.ts:146	tested without a fixture: lib/search/evolutionary/quality-diversity.test.ts
+K4	search	algorithm	neatAlgorithm	src/lib/search/evolutionary/neat.ts:284	tested without a fixture: lib/search/evolutionary/neat.test.ts
+K4	search	algorithm	noveltySearchAlgorithm	src/lib/search/evolutionary/quality-diversity.ts:360	reached only through other tested code
+K4	search	algorithm	graphplanAlgorithm	src/lib/search/planning/graphplan.ts:405	tested without a fixture: lib/search/planning/graphplan.test.ts
+K4	search	algorithm	htnPlanAlgorithm	src/lib/search/planning/htn.ts:221	tested without a fixture: lib/search/planning/graphplan.test.ts
+K5	signal	algorithm	ceemdanAlgorithm	src/lib/signal/decompositions.ts:622	tested without a fixture: lib/signal/decompositions.algorithm.test.ts
+K5	signal	algorithm	eemdAlgorithm	src/lib/signal/decompositions.ts:505	tested without a fixture: lib/signal/decompositions.algorithm.test.ts
+K5	signal	algorithm	emdAlgorithm	src/lib/signal/decompositions.ts:325	tested without a fixture: lib/signal/decompositions.algorithm.test.ts
+K5	signal	algorithm	hornSchunckAlgorithm	src/lib/signal/image/motion.ts:333	reached only through other tested code
+K5	signal	algorithm	watershedAlgorithm	src/lib/signal/image/segmentation.ts:383	tested without a fixture: lib/vision/regions.test.ts
+K5	sketches	algorithm	countMinAlgorithm	src/lib/sketches/frequency.ts:246	tested without a fixture: lib/sketches/frequency.test.ts
+K5	sketches	algorithm	cuckooFilterAlgorithm	src/lib/sketches/membership.ts:685	tested without a fixture: lib/sketches/membership.test.ts
+K5	sketches	algorithm	gkSummaryAlgorithm	src/lib/sketches/quantiles.ts:636	tested without a fixture: lib/sketches/quantiles.algorithm.test.ts
+K5	sketches	algorithm	kllSketchAlgorithm	src/lib/sketches/quantiles.ts:702	tested without a fixture: lib/sketches/quantiles.algorithm.test.ts
+K5	sketches	algorithm	p2Algorithm	src/lib/sketches/quantiles.ts:778	tested without a fixture: lib/sketches/quantiles.algorithm.test.ts
+K5	sketches	algorithm	skipListAlgorithm	src/lib/sketches/skiplist.ts:330	tested without a fixture: lib/sketches/skiplist.test.ts
+K5	sketches	algorithm	spaceSavingAlgorithm	src/lib/sketches/frequency.ts:583	tested without a fixture: lib/sketches/frequency.test.ts
+K5	stats	algorithm	bootstrapAlgorithm	src/lib/stats/resampling.ts:478	reached only through other tested code
+K5	stats	algorithm	minimizationAlgorithm	src/lib/stats/design.ts:432	tested without a fixture: lib/stats/design.test.ts
+K5	stats	algorithm	newtonMleAlgorithm	src/lib/stats/fit.ts:133	a fixture test reaches it only through other code
+K5	stats	algorithm	ransacAlgorithm	src/lib/stats/robust.ts:358	a fixture test reaches it only through other code
+K5	stats	algorithm	sprtAlgorithm	src/lib/stats/tests/sequential.ts:78	reached only through other tested code
+K2	stochastic	algorithm	birthDeathAlgorithm	src/lib/stochastic/branching.ts:526	reached only through other tested code
+K2	stochastic	algorithm	chineseRestaurantAlgorithm	src/lib/stochastic/random-measures.ts:194	reached only through other tested code
+K2	stochastic	algorithm	consistencyTrainer	src/lib/stochastic/few-step-training.ts:265	tested without a fixture: lib/stochastic/few-step-training.test.ts
+K2	stochastic	algorithm	ctmcAlgorithm	src/lib/stochastic/ctmc.ts:250	tested without a fixture: lib/stochastic/markov-chains.test.ts
+K2	stochastic	algorithm	ddimSampler	src/lib/stochastic/diffusion-samplers.ts:423	tested without a fixture: lib/stochastic/diffusion-samplers.test.ts
+K2	stochastic	algorithm	ddpmSampler	src/lib/stochastic/diffusion-samplers.ts:404	tested without a fixture: lib/stochastic/diffusion-samplers.test.ts
+K2	stochastic	algorithm	diffusionSampler	src/lib/stochastic/diffusion-samplers.ts:228	tested without a fixture: lib/stochastic/diffusion-samplers.test.ts
+K2	stochastic	algorithm	diffusionTrainer	src/lib/stochastic/diffusion-training.ts:214	tested without a fixture: lib/stochastic/diffusion-training.test.ts
+K2	stochastic	algorithm	dppAlgorithm	src/lib/stochastic/dpp.ts:358	tested without a fixture: lib/stochastic/dpp.algorithm.test.ts
+K2	stochastic	algorithm	flowMatchingTrainer	src/lib/stochastic/flow-matching.ts:318	tested without a fixture: lib/stochastic/flow-matching.test.ts
+K2	stochastic	algorithm	galtonWatsonAlgorithm	src/lib/stochastic/branching.ts:270	reached only through other tested code
+K2	stochastic	algorithm	gamblersRuinAlgorithm	src/lib/stochastic/random-walks.ts:602	reached only through other tested code
+K2	stochastic	algorithm	hawkesProcessAlgorithm	src/lib/stochastic/point-processes.ts:535	tested without a fixture: lib/stochastic/point-processes.algorithm.test.ts
+K2	stochastic	algorithm	indianBuffetAlgorithm	src/lib/stochastic/random-measures.ts:455	reached only through other tested code
+K2	stochastic	algorithm	pathAlgorithm	src/lib/stochastic/paths.ts:149	a fixture test reaches it only through other code
+K2	stochastic	algorithm	pointProcess	src/lib/stochastic/point-process-options.ts:168	tested without a fixture: lib/stochastic/point-processes.algorithm.test.ts
+K2	stochastic	algorithm	poissonProcessAlgorithm	src/lib/stochastic/point-processes.ts:255	tested without a fixture: lib/stochastic/point-processes.algorithm.test.ts
+K2	stochastic	algorithm	polyaUrnAlgorithm	src/lib/stochastic/random-measures.ts:359	reached only through other tested code
+K2	stochastic	algorithm	progressiveDistillation	src/lib/stochastic/few-step-training.ts:431	tested without a fixture: lib/stochastic/few-step-training.test.ts
+K2	stochastic	algorithm	queueAlgorithm	src/lib/stochastic/queues.ts:288	reached only through other tested code
+K2	stochastic	algorithm	renewalProcessAlgorithm	src/lib/stochastic/point-processes.ts:409	tested without a fixture: lib/stochastic/point-processes.algorithm.test.ts
+K2	stochastic	algorithm	selfAvoidingWalkAlgorithm	src/lib/stochastic/random-walks.ts:357	reached only through other tested code
+K2	stochastic	algorithm	thinningAlgorithm	src/lib/stochastic/point-processes.ts:310	tested without a fixture: lib/stochastic/point-processes.algorithm.test.ts
+K2	stochastic	algorithm	unmaskSampler	src/lib/stochastic/diffusion-masked.ts:420	tested without a fixture: lib/stochastic/diffusion-masked.test.ts
+K1	survival	estimator	randomSurvivalForest	src/lib/survival/random-survival-forest.ts:707	tested without a fixture: lib/survival/random-survival-forest.test.ts
+K1	survival	algorithm	kaplanMeierAlgorithm	src/lib/survival/kaplan-meier.ts:359	tested without a fixture: lib/survival/survival.test.ts
+K1	survival	algorithm	survivalForestAlgorithm	src/lib/survival/random-survival-forest.ts:376	reached only through other tested code
+K1	svm	estimator	nuSvc	src/lib/svm/classifier.ts:786	tested without a fixture: lib/svm/classifier.test.ts
+K1	svm	estimator	nuSvr	src/lib/svm/regressor.ts:394	tested without a fixture: lib/svm/consistency.test.ts
+K5	text	algorithm	dpAlgorithm	src/lib/text/dp-tables.ts:151	a fixture test reaches it only through other code
+K5	text	algorithm	fellegiSunterAlgorithm	src/lib/text/linkage.ts:275	tested without a fixture: lib/text/linkage.test.ts
+K5	text	algorithm	indexingAlgorithm	src/lib/text/retrieval.ts:147	tested without a fixture: lib/text/retrieval.test.ts
+K5	text	algorithm	ngramTrainingAlgorithm	src/lib/text/language-models.ts:520	tested without a fixture: lib/text/language-models.test.ts
+K5	text	algorithm	pcfgEmAlgorithm	src/lib/text/pcfg.ts:329	tested without a fixture: lib/text/parsing.property.test.ts
+K5	text	algorithm	topKFuzzyAlgorithm	src/lib/text/approximate-search.ts:435	reached only through other tested code
+K1	timeseries	estimator	bocpdDetector	src/lib/timeseries/bocpd-detector.ts:166	tested without a fixture: lib/timeseries/bocpd-detector.test.ts
+K1	timeseries	estimator	nonlinearFilter	src/lib/timeseries/state-filters.ts:176	tested without a fixture: lib/timeseries/state-filters.test.ts
+K1	timeseries	estimator	particleFilter	src/lib/timeseries/state-filters.ts:281	tested without a fixture: lib/timeseries/state-filters.test.ts
+K1	timeseries	algorithm	cointegrationRankAlgorithm	src/lib/timeseries/cointegration.ts:352	tested without a fixture: lib/timeseries/order-selection.algorithm.test.ts
+K1	timeseries	algorithm	cusumAlgorithm	src/lib/timeseries/online-detection.ts:102	tested without a fixture: lib/timeseries/online-detection.test.ts
+K1	timeseries	algorithm	etsAlgorithm	src/lib/timeseries/smoothing.ts:307	tested without a fixture: lib/timeseries/smoothing.test.ts
+K1	timeseries	algorithm	flossAlgorithm	src/lib/timeseries/segmentation.ts:354	tested without a fixture: lib/timeseries/matrix-profile.test.ts
+K1	timeseries	algorithm	garchFilterAlgorithm	src/lib/timeseries/volatility.ts:222	tested without a fixture: lib/timeseries/volatility.test.ts
+K1	timeseries	algorithm	learnedShapeletsAlgorithm	src/lib/timeseries/learned-shapelets.ts:361	tested without a fixture: lib/timeseries/learned-shapelets.test.ts
+K1	timeseries	algorithm	pageHinkleyAlgorithm	src/lib/timeseries/online-detection.ts:262	tested without a fixture: lib/timeseries/online-detection.test.ts
+K1	timeseries	algorithm	stlAlgorithm	src/lib/timeseries/stl.ts:333	tested without a fixture: lib/timeseries/decomposition.test.ts
+K1	timeseries	algorithm	stumpiAlgorithm	src/lib/timeseries/stumpi.ts:265	tested without a fixture: lib/timeseries/matrix-profile.test.ts
+K1	trees	estimator	classicTreeClassifier	src/lib/trees/classic.ts:836	tested without a fixture: lib/trees/classic.test.ts
+K1	trees	estimator	extraTreeClassifier	src/lib/trees/decision-tree.ts:467	tested without a fixture: lib/trees/decision-tree.test.ts
+K1	trees	estimator	extraTreeRegressor	src/lib/trees/decision-tree.ts:491	tested without a fixture: lib/trees/decision-tree.test.ts
+K1	trees	estimator	hoeffdingTreeClassifier	src/lib/trees/hoeffding.ts:448	tested without a fixture: lib/trees/hoeffding.test.ts
+K1	trees	estimator	obliqueTreeClassifier	src/lib/trees/oblique.ts:1173	tested without a fixture: lib/trees/oblique.test.ts
+K1	trees	estimator	obliqueTreeRegressor	src/lib/trees/oblique.ts:1194	tested without a fixture: lib/trees/oblique.test.ts
+K1	trees	estimator	softTreeClassifier	src/lib/trees/soft-tree.ts:813	tested without a fixture: lib/trees/soft-tree.test.ts
+K1	trees	estimator	softTreeRegressor	src/lib/trees/soft-tree.ts:833	tested without a fixture: lib/trees/soft-tree.test.ts
+K1	trees	algorithm	growTreeAlgorithm	src/lib/trees/grow.ts:205	a fixture test reaches it only through other code
+K1	trees	algorithm	hoeffdingTreeAlgorithm	src/lib/trees/hoeffding.ts:257	reached only through other tested code
+K1	trees	algorithm	obliqueGrowAlgorithm	src/lib/trees/oblique.ts:821	tested without a fixture: lib/trees/oblique.test.ts
+K1	trees	algorithm	reducedErrorAlgorithm	src/lib/trees/prune.ts:527	tested without a fixture: lib/trees/prune.test.ts
+K1	trees	algorithm	softTreeAlgorithm	src/lib/trees/soft-tree.ts:553	tested without a fixture: lib/trees/soft-tree.test.ts
+K1	trees	algorithm	weakestLinkAlgorithm	src/lib/trees/prune.ts:337	a fixture test reaches it only through other code
+K1	trees	algorithm	bayesGrowAlgorithm	src/lib/trees/bayesian/grow.ts:267	tested without a fixture: lib/trees/bayesian/grow.test.ts
+K1	trees	algorithm	streamAlgorithm	src/lib/trees/bayesian/stream.ts:352	tested without a fixture: lib/trees/bayesian/stream.test.ts
+K1	trees	algorithm	treeSampler	src/lib/trees/bayesian/sampler.ts:195	tested without a fixture: lib/trees/bayesian/sampler.test.ts
+K5	tune	estimator	randomizedSearchCv	src/lib/tune/wrappers.ts:449	tested without a fixture: lib/tune/wrappers.test.ts
+K5	tune	algorithm	bayesianOptimisationAlgorithm	src/lib/tune/bayesian-loop.ts:291	tested without a fixture: lib/tune/bayesian-loop.test.ts
+K5	tune	algorithm	simulateSchedule	src/lib/tune/simulation.ts:161	tested without a fixture: lib/tune/simulation.test.ts
+K5	tune	algorithm	tpeAlgorithm	src/lib/tune/tpe-loop.ts:154	tested without a fixture: lib/tune/tpe-loop.test.ts
+K5	vision	algorithm	activeContourAlgorithm	src/lib/vision/snakes.ts:89	reached only through other tested code
+K5	vision	algorithm	adaBoostAlgorithm	src/lib/vision/haar.ts:283	reached only through other tested code
+K5	vision	algorithm	anisotropicDiffusionAlgorithm	src/lib/vision/denoise.ts:317	tested without a fixture: lib/vision/denoise.property.test.ts
+K5	vision	algorithm	bundleAdjustmentAlgorithm	src/lib/vision/sfm.ts:290	tested without a fixture: lib/vision/sfm.test.ts
+K5	vision	algorithm	calibrationAlgorithm	src/lib/vision/calibration.ts:278	tested without a fixture: lib/vision/sfm.test.ts
+K5	vision	algorithm	cannyAlgorithm	src/lib/vision/edges.ts:110	tested without a fixture: lib/vision/edges.test.ts
+K5	vision	algorithm	essentialRansacAlgorithm	src/lib/vision/sfm.ts:103	tested without a fixture: lib/vision/sfm.test.ts
+K5	vision	algorithm	grabCutAlgorithm	src/lib/vision/grabcut.ts:88	reached only through other tested code
+K5	vision	algorithm	houghLineAlgorithm	src/lib/vision/edges.ts:243	tested without a fixture: lib/vision/algorithms.test.ts
+K5	vision	algorithm	houghPeaksAlgorithm	src/lib/vision/edges.ts:382	tested without a fixture: lib/vision/algorithms.test.ts
+K5	vision	algorithm	inpaintAlgorithm	src/lib/vision/denoise.ts:499	reached only through other tested code
+K5	vision	algorithm	kltAlgorithm	src/lib/vision/tracking.ts:808	tested without a fixture: lib/vision/tracking.property.test.ts
+K5	vision	algorithm	meanShiftSegmentationAlgorithm	src/lib/vision/segmentation.ts:696	tested without a fixture: lib/vision/regions.test.ts
+K5	vision	algorithm	mixtureBackgroundAlgorithm	src/lib/vision/background.ts:168	reached only through other tested code
+K5	vision	algorithm	regionGrowingAlgorithm	src/lib/vision/segmentation.ts:350	tested without a fixture: lib/vision/algorithms.test.ts
+K5	vision	algorithm	runningAverageAlgorithm	src/lib/vision/background.ts:100	reached only through other tested code
+K5	vision	algorithm	seamCarveAlgorithm	src/lib/vision/seams.ts:234	tested without a fixture: lib/vision/algorithms.test.ts
+K5	vision	algorithm	slicAlgorithm	src/lib/vision/segmentation.ts:104	tested without a fixture: lib/vision/algorithms.test.ts
+K5	vision	algorithm	sortAlgorithm	src/lib/vision/tracking.ts:142	tested without a fixture: lib/vision/tracking.property.test.ts
+K5	worlds	algorithm	caveAlgorithm	src/lib/worlds/levels.ts:199	tested without a fixture: lib/worlds/levels.test.ts

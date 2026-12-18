@@ -1,0 +1,140 @@
+kind	request	state	item	decision	named_pieces_not_exported
+method	Stability region of a linear multistep method	done	SI1	in	
+method	Rank measures from one co-ranking matrix, at many K	done	SI1	in	coRankingQuality
+method	χ² limit of T² and Box's limit of Q	done	SI1	in	
+method	Resized crop and colour jitter that move annotations	open	VS2	in	
+method	Edit operations of a word alignment	done	SI1	in	
+method	Per-order detail in the text-metric breakdowns	done	SI1	in	charPrecision1 charRecall1 matched1 total1 matches
+method	LOESS diagnostics	open	SL5	in	loessSpan
+method	Non-negative final estimator for stacking	open	SL5	in	finalEstimator blend
+method	Rotation matrix from rotateLoadings	done	SI1	in	normalise
+method	Given parameters and partial dependence in labellingFunctions	open	SI4	later	accuracies coverages copies
+method	gMLP spatial gating unit	open	NN4	in	SpatialGatingUnit
+method	More knowledge-graph models and losses	open	SI4	later	
+method	Random affine and rotation modifiers	open	VS2	in	withRandomAffine withRandomRotation
+method	RandAugment and TrivialAugment	open	VS2	in	withRandAugment withTrivialAugment
+method	Augmentation modifiers for tabular and point data	open	VS2	in	withJitter withRandomRotation withRandomScaling
+method	Self-paced learning	open	FL9	later	selfPaced
+method	Mixture sampling weights	done	SI1	in	
+method	Density-model outlier detector	open	UN3	in	densityDetector
+method	ADBench synthetic anomaly types	open	UN3	in	anomalyTypes
+method	Optimistic multiplicative weights	done	SI1	in	optimistic
+method	Frozen and pretrained towers in the dual-encoder trainer	open	FL6	in	onCheckpoint
+method	Nonlinear ICA by contrastive learning	open	UN8	later	timeContrastiveLearning generalisedContrastiveLearning permutationContrastiveLearning nonstationaryMixture
+method	Fourier and wavelet regression bases	open	SL5	in	fourierBasis waveletBasis
+method	Silverman's equivalent kernel	open	SL5	in	splineEquivalentKernel
+method	Deep GP prior and DSVI	open	PB5	later	deepGpPrior deepGp
+method	Mixture discriminant analysis	open	SL5	in	mixtureDiscriminant predictProba subclassProba
+method	Monotone and interaction constraints in boosting	open	SL3	in	monotoneConstraints interactionConstraints
+method	Bayesian additive regression trees	open	SL7	later	bart predictDraws sigmaTrace variableCounts
+method	Two-class boundary of discriminant analysis	open	SL5	in	coef
+method	Penalty centre in linearModel (L2-SP)	done	SI1	in	
+method	Multivariate likelihood cross-validation in gaussianKde	open	SI4	later	bandwidth
+method	Deep embedded clustering	open	UN7	later	deepEmbeddedClustering studentTAssignments decTarget
+method	Eigenvalues from the spectral embeddings	done	SI1	in	eigenvalues
+method	Geodesic distances on a disconnected graph	done	SI1	in	
+method	Neighbour-truncated kernel in diffusionMap	done	SI1	in	
+method	Regularised CCA with directions	open	UN7	later	canonicalDirections
+method	OPTICS ξ extraction	open	UN7	later	opticsXi
+method	Heat-kernel weights on the neighbour graph	done	SI1	in	
+method	UMAP's directed memberships	open	SI4	later	directed
+method	A histogram as a distribution	open	SI4	later	histogramDistribution prob logProb
+method	A hypernetwork module	open	NN4	in	HyperNetwork weights applyTarget
+method	Activation patterns and linear regions	open	NN4	in	activationPatterns linearRegions
+method	Random pruning masks	done	SI1	in	randomMask
+method	Score distillation (SDS) and VSD	open	GE4	later	scoreDistillationGradient scoreDistillation
+method	Random-walk visit counts	open	SI4	later	walkVisitCounts importanceNeighbourhood
+method	Maximal marginal relevance	done	SI1	in	
+method	Quantisation with a chosen range; MSE range setting	open	SI4	later	mseRange
+method	Heteroscedastic GP regression	open	PB5	later	
+method	Collapsed Gibbs for Dirichlet process mixtures	done	UN2	in	dpMixtureGibbs
+method	Perplexity calibration as a traced algorithm	open	SI4	later	perplexityCalibrationAlgorithm
+method	discriminantAnalysis: Friedman's weighting and a diagonal target	open	SL5	in	mixWeighting
+method	Leaf refresh for frozen trees	open	SL5	in	refitLeaves
+method	Oblique rotations	done	SI1	in	obliqueRotation
+aifn request	DS-1 simulators with known truth	out: compose on the site	SI6	out	fraction weibullPhSurvival followUp survival learnerResponses ratingPopulation focalPlayer plantedSubgroups parallelWaves bishopInverse lowRankTarget periodicGaussianField coverageProblem solveProbabilities syntheticPreferences contextualBandit logBandit odeFailureCase discInRing reflection
+aifn request	DS-3 tuning testbeds	open	OP4	later	svmTuningSurface tuningTables learningCurveSurface
+aifn request	DS-4 images, glyphs and paired shapes	open	DA3	in	perClass noisyDigits strokeGlyphs shapeTexture renderShapes pairedShapes fontVectors advance glyphContoursOf
+aifn request	DS-9 time-series generators	open	DA3	in	arRegimes sampling gapFraction gaps delayedPair motifSeries syntheticEcg syntheticBeat mitBihRecord208 meanGap minJump minRatio kind
+aifn request	DS-10 classification task generators	open	DA3	in	classifierLogits quantileModelOutputs kind twoViewClasses lineThresholdProblem feasibilityTask
+aifn request	DS-11 one-dimensional regression curves	done	SI1	in	bumpCurve cubicCurve interactionTask linearRegression
+aifn request	DS-12 data modifiers	open	DA3	in	linearTransform inputJitter featureDropout
+aifn request	DS-13 sets, point clouds, molecules and graph families	open	DA3	in	numberSets shapeClouds moleculeGraph countFingerprints
+aifn request	DS-14 unsupervised structure	open	DA3	in	height loadings uniquenesses cocktailParty kind
+aifn request	DS-15 `seasonalSeries` level, phase and amplitudes	open	DA3	in	amplitudes
+aifn request	LT-10 expectile GAM (LAWS) and `additiveData`	open	SI3	later	additiveData
+aifn request	TU-10 line decimation	open	SI3	later	
+aifn request	ST-1 inductive logic programming with traces	open	SI2	later	stopped inventedPrefix testedAt prunedAt prunedBy foilProblem done removed newlyCovered bottomClauseSearch lggTrace lggClausesTrace rlggTrace thetaSubsumptionTrace conjunctionLattice topDownSearch bottomUpSearch mineClosedRules predictLinks propositionalise featureTable stringVersionSpace countByLength topPrograms runStringProgram
+aifn request	ST-2 rule learners with sub-step events	open	SI2	later	c45RulesAlgorithm pessimisticError booleanRuleColumnGenerationAlgorithm classAssociationRules cbaAlgorithm cmar ruleListPosterior ruleFitPath ruleFitImportances intervalSelectors
+aifn request	ST-3 Bayesian optimisation with its posterior in every state	done	SI1	in	treePredictions logCost interleaveRandom constraints multiFidelityBayesianOptimisationAlgorithm
+aifn request	ST-4 traces of inference and sequence algorithms	open	SI2	later	standardiseNeck upper blellochScanAlgorithm hillisSteeleScanAlgorithm flashAttentionAlgorithm expectedTokensPerCall
+aifn request	ST-5 linear-model steps and paths	open	SI2	later	subsetPath forwardStagewiseAlgorithm forwardStagewisePath ridgeHypergradient ridgeHyperDescentAlgorithm omega
+aifn request	ST-6 TPE, BOHB, PBT and fidelity schedules	open	OP3	in	bohbAlgorithm populationBasedTrainingAlgorithm pbtToyProblem
+aifn request	ST-7 logic programming steps	open	SI2	later	sldTreeNodes created closed leastHerbrandModel maxRounds fixpoint herbrandBase
+aifn request	ST-10 Gittins index	open	RL4	in	
+aifn request	ST-11 and ST-12 site-composed rule and logic sketches	out: compose on the site	SI6	out	moves
+aifn request	NF-1 spec-based cost models	open	NN6	later	convolutionCost outputPadding channelScale convolutionStackCost convolutionAlgorithmCosts winogradTransforms winogradTile winogradRelativeError kvCacheMemory relativeToMultiHead servingMemory decodeThroughput adapterParameters fineTuningMemory fineTuningCompute
+aifn request	NF-2 convolutional, graph and quantised layers	open	NN6	later	propagationStack deformableConv2d bilinearSample squash capsulePredictions dynamicRouting dilatedTapCoverage meanValidTaps diffPool attentionPool t5RelativeBucket t5RelativeBias hopfieldCapacity
+aifn request	NF-3 recurrent and state-space pieces	open	NN6	later	decay states rgLru mlstm semiseparableMask ssdCost implicitFilter convolutionMultiplies hippoOnline hippoWindow hippoReconstruct associativeRecallProbe scanOrder routePositions sequenceDistance visibleTo neighbourPairs
+aifn request	NF-4 attention variants and masks	open	NN6	later	blockScores selectBlocks blockSparseMask capturedWeight linformerAttention nystromAttention angularLshBuckets lshAttention segmentMeans rowTotalVariation linearAttentionWeights positiveRandomFeatures
+aifn request	NF-10 scalar density functions on plain numbers	open	SI3	later	
+aifn request	NF-11 small smoothing splines, barycentric derivatives, Lebesgue function	open	SI3	later	
+aifn request	NF-12 Poincaré operations and a metric geodesic solver	open	SI3	later	
+aifn request	TR-1 classifiers, encoders and probes	open	SI3	later	contrastiveDualEncoder grokkingRun lowRankFit graphAutoencoder normalise init classActivationMap weighting
+aifn request	TR-2 generative models	open	GE3	later	semiSupervisedGanAlgorithm semiSupervisedVaeAlgorithm realNvpAlgorithm jemAlgorithm mixtureDensityNetwork
+aifn request	TR-3 physics-informed networks	open	NN5	in	pinnTraining heatProblem burgersProblem poissonProblem layerProblem convectionProblem
+aifn request	TR-4 consistency-regularisation trainer	open	FL5	in	consistencyTraining predictProbabilities sharpen
+aifn request	TR-5 autoencoder runs	open	FL2	in	autoencoderRun
+aifn request	TR-6 post-training and recommender runs	open	TX4	in	toyPolicyTraining logits advantage dynamicSampling clipFraction recommenderRun
+aifn request	TR-7 continuous-depth models	open	NN7	later	neuralOdeClassifier svfm
+aifn request	TR-10 joint-energy trainer and a RealNVP container	open	GE3	later	
+aifn request	SS-1 self-training with per-round state	open	FL5	in	student keep diagnostics evaluateProbs pseudoLabelError unlabelledAccuracy evaluateAccuracy
+aifn request	SS-3 exact graph label propagation	done	SI1	in	pointAffinity harmonicExtension neighbourhoodGraph counts
+aifn request	SS-4 low-density separation methods	open	FL5	in	gradientTsvmAlgorithm gradientTsvmFit entropyMinimisation entropyMinimisationPath clusterThenLabel thresholdErm lowDensityThreshold symmetricHinge symmetricSigmoid symmetricRamp
+aifn request	SS-5 semi-supervised Gaussian EM and novelty scores	open	FL5	in	semiSupervisedGaussianEmAlgorithm unlabelledWeight varianceFloor gaussianNoveltyScores
+aifn request	SS-6 co-training and tri-training state	open	FL5	in	perRound test inPool addedWrong testAccuracy productOfExperts redrawMissingClass diagnostics decisions pseudo updated unlabelledAccuracy pseudoLabelError
+aifn request	SS-7 constrained clustering and density-sensitive distances	open	FL5	in	weight constraintClosure relevantComponentAnalysis rhoPathDistances rhoPathExtend rhoQueryNeighbours rhoPathNodes
+aifn request	SS-10 BCa internals and YIN's d′(τ)	open	SI3	later	
+aifn request	SP-1 closed forms and small studies	out: compose on the site	SI6	out	jamesSteinRisk jamesSteinExactRisk expectedNormalMaximum trackingMetrics gaussianMutualInformation correlationForMutualInformation johnsonLindenstraussEps
+aifn request	SP-2 P-splines on a fixed range	done	SI1	in	pspline coef psplineGcvPath
+aifn request	SP-3 simulated sample means of a bounded law	out: compose on the site	SI6	out	sampleMeans empiricalTail
+aifn request	SP-4 Kolmogorov-Smirnov details	done	SI1	in	ks2sampSf
+aifn request	SP-5 model comparison criteria	done	SI1	in	elpd
+aifn request	SP-6 a null law on exact tests	open	SI3	later	
+aifn request	SP-7 quasi-random designs and discrepancy	open	SI3	later	randomShift maxGap
+aifn request	LM-1 model-selection studies as methods	open	SI3	later	typeIErrorStudy typeIErrorReplicate nestedCvInterval selectionStudy boostingAttack kept spent thresholdLearningCurve optimismSweep doubleDescentStudy
+aifn request	LM-2 preprocessing and calibration	open	SI3	later	predictDistribution dirichletCalibration
+aifn request	LM-4 Bayesian signed-rank test and SURE	open	SI3	later	bayesianSignedRankTest sure softThresholdSure
+aifn request	LM-5 spatial splitters	open	SI3	later	origin bufferedSplit nndmLeaveOneOut knndm
+aifn request	DY-1 PDE and operator-learning helpers	out: compose on the site	SI6	out	meshHeatRollout messageWeights heatSeriesSolution evaluateSeries fitPhysicsInformedMultiplier applyModeMultiplier fitFourierMultiplier applyFourierMultiplier ridgeMap
+aifn request	DY-2 maps for chaos figures	out: compose on the site	SI6	out	lyapunovCurve
+aifn request	DY-3 control and filtering builders	open	SI3	later	lqgLoopAlgorithm constantVelocityModel
+aifn request	DY-4 changepoints and alignment	open	SI3	later	laggedObservations bocpdPredictiveDensity bocpdForecast runLengthRow cost keoghEnvelope
+aifn request	DY-5 stability of linear multistep methods	done	SI1	in	
+aifn request	DY-6 anisotropic mixture truth for diffusion samplers	out: compose on the site	SI6	out	evaluations
+aifn request	TU-2 study analysis	open	OP4	later	fanovaTable greedyPortfolio leaveOneTaskOut portfolioLoss averageRank expectedMaxOfDraws fitPowerLaw
+aifn request	TU-3 multi-fidelity Gaussian process	open	OP2	in	multiFidelityGp
+aifn request	RP-1 ratings and skill models	open	SI3	later	initialDeviation kSchedule provisionalDeviation ratingScaleMap settlingGames learnerModels
+aifn request	RP-2 grid worlds and mazes	done	SI1	in	exitValues greedyRoute
+aifn request	RP-3 switch doubly robust estimator	open	SI3	later	switchDoublyRobust
+aifn request	RP-10 maximal marginal relevance; force-directed layout	open	SI3	later	
+aifn request	GR-1 rewiring, link prediction, temporal graphs and filters	open	GR6	later	fosrRewire withVirtualNode memoryTrace timeRespectingReach staticReach chebyshevInterpolate
+aifn request	GR-2 Weisfeiler-Leman refinement across graphs	open	GR6	later	folkloreWeisfeilerLehman2 subgraphBag subgraphWeisfeilerLehman
+aifn request	LT-1 GAMLSS with the BCCG family	open	SI3	later	
+aifn request	LT-2 residual quantiser	open	GE2	in	residualQuantiser codePrefixTree
+aifn request	LT-3 detection helpers	open	VS4	later	fcosTargets roiLevel
+aifn request	LT-4 multiclass SVM and output codes	open	SI3	later	
+aifn request	LT-5 non-convex thresholding	done	SI1	in	hardThreshold
+aifn request	LT-6 spatial tree internals	open	SI3	later	shell order
+aifn request	LT-7 counterfactual search records	open	SI3	later	returnPath constraints faceGraph faceSearch
+aifn request	LT-8 smaller wishes	out: compose on the site	SI6	out	simplexLattice eigenvalues greedyMapAlgorithm minimalSpecialisations labellingTable adjacencySequence sequenceBandwidth meanPropagation cliqueExpansion hypergraphMeanPass pnaAggregate nextPowerOfTwo
+aifn request	LT-11 site-composed changepoint, splitter and tree sketches	out: compose on the site	SI6	out	nndmLeaveOneOut knndm maxRuns arRegimes
+fault	fitLinear throws on separable data	done (0.1.17)	SI1	in	
+option	plattScaling plain targets	done (0.1.17)	SI1	in	
+option	resize kernels	open	VS3	in	
+option	fit an image to a shape	open	VS3	in	
+option	tiles with overlap and stitching	open	VS3	in	
+option	zone plate test image	open	VS3	in	
+wrong results	7 entries of section 1	done (0.1.16, per reply)	SL2	in	
+options	29 entries of section 2	done (0.1.16, per reply)	SL2	in	
+render faults	7 drawing faults	done (0.1.17, per changelog)	SI1	in	

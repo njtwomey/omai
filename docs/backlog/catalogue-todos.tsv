@@ -1,0 +1,436 @@
+chapter	method	name_check	named_pieces_not_found	todo_text
+active-learning	expected-error-reduction	built		TODO `expectedModelChange` in `learn/active-learning.ts`
+active-learning	bald	built		TODO `baldSampling`, `batchBald` in `learn/active-learning.ts`
+active-learning	diversity-strategies	built		TODO `densityWeightedSampling`, `coreSetSampling`, `badgeSampling` in `learn/active-learning.ts`
+anomaly-detection	mahalanobis	no name to check		TODO fast MCD in `lib/covariance/robust.ts` (as `unsupervised-learning` asks)
+anomaly-detection	local-outlier-factor	built		TODO `lib/anomaly/neighbours.ts`: `localOutlierFactor`, `connectivityOutlierFactor`
+anomaly-detection	isolation-forest	built		TODO `lib/anomaly/isolation.ts`: `isolationForestAlgorithm` (its trees have no criterion, so they need no `lib/trees`), `extendedIsolationForest`
+anomaly-detection	one-class-svm	built		TODO the one-class and SVDD duals beside `svcDual` and `svrDual` in `optim/smo.ts`
+anomaly-detection	score-combination	no name to check		TODO `lib/anomaly/combine.ts`: the normalisations and combinations
+anomaly-detection	threshold-rule	no name to check		TODO the contamination-to-threshold rule in `shared/threshold.ts`
+causal-inference	treatment-effect	partly by name	matchingEstimate learn	TODO `lib/causal/estimation.ts`: `regressionAdjustment`, `ipw`, `stratifiedEstimate`, `matchingEstimate`, `aipw`, `doubleMachineLearningAlgorithm` (traced, one fold per step), `balanceTable`, `overlap`, each on the `learn` contract for the nuisance models
+causal-inference	difference-in-differences	built		TODO `datasets/causal.ts`: `panelEffects` (a panel generator with the trend and adoption knobs); TODO `lib/causal/quasi-experimental.ts`: `differenceInDifferences`, `eventStudy`
+causal-inference	synthetic-control	built		TODO `lib/causal/quasi-experimental.ts`: `syntheticControl` (simplex-constrained least squares), `placeboInSpace`
+causal-inference	regression-discontinuity	partly by name	rddBandwidth	TODO `datasets/causal.ts`: `discontinuityDesign` (sharp and fuzzy, with the jump as truth); TODO `lib/causal/quasi-experimental.ts`: `regressionDiscontinuity`, `rddBandwidth`, `densityTest`
+causal-inference	instrumental-variables	built		TODO `lib/causal/quasi-experimental.ts`: `twoStageLeastSquares`, `firstStageF`, `waldEstimate`
+causal-inference	cate-learners	partly by name	learn	TODO `lib/causal/heterogeneous.ts`: `sLearner`, `tLearner`, `xLearner`, `rLearner`, `drLearner` (compositions on the `learn` contract), `causalForest` (waits on the trees of `methods/README.md` section 6, problem 12), `pehe`
+causal-inference	uplift	partly by name	qiniCurve	TODO `metrics/uplift.ts`: `qiniCurve`, `upliftCurve`, `auuc`, `policyValue`
+causal-inference	sensitivity-analysis	partly by name	hidden	TODO as `hidden`); the estimators of `effects/`; `stats/resampling.ts`: `bootstrapAlgorithm`; TODO `lib/causal/sensitivity.ts`: `omittedVariableBias` (the contours), `eValue`, `rosenbaumBounds`, `refute` (placebo treatment, random common cause, data subset)
+complex-systems	elementary-automaton	built		TODO `lib/dynamics/automata.ts`: `elementaryAutomaton` (an `Algorithm`, one row per step), `wolframClass`
+complex-systems	life	partly by name	lifeLike	TODO `lib/dynamics/automata.ts`: `lifeLike`, `LIFE_PATTERNS`, `detectPeriod`
+complex-systems	langtons-ant	built		TODO `lib/dynamics/automata.ts`: `langtonsAnt`, `highwayDetected`
+complex-systems	lattice-gas	built		TODO `lib/dynamics/lattice.ts`: `latticeGas` (HPP, FHP), `latticeBoltzmann` (D2Q9 with bounce-back)
+complex-systems	schelling	partly by name	worlds	TODO `lib/dynamics/agent-based.ts`: `schelling` (an `Algorithm` over a `worlds` grid), `segregationIndex`
+complex-systems	traffic	built		TODO `lib/dynamics/agent-based.ts`: `nagelSchreckenberg`
+complex-systems	predator-prey-grid	built		TODO `lib/dynamics/agent-based.ts`: `waTor`
+complex-systems	sugarscape	built		TODO `stats/descriptive.ts`: `gini`; TODO `lib/dynamics/agent-based.ts`: `sugarscape`
+complex-systems	sandpile	not found by name	sandpile	TODO `lib/dynamics/automata.ts`: `sandpile`
+complex-systems	forest-fire	built		TODO `lib/dynamics/automata.ts`: `forestFire`
+complex-systems	percolation	built		TODO `graph/percolation.ts`: `sitePercolationAlgorithm`, `bondPercolationAlgorithm`, `spanningCluster`
+complex-systems	random-graphs	built		TODO (`graph/growth.ts`: `edgeByEdgeAlgorithm`, `preferentialAttachmentAlgorithm`, `rewiringAlgorithm`)
+complex-systems	network-epidemic	built		TODO `graph/spreading.ts`: `networkEpidemicAlgorithm` (Gillespie over edges)
+complex-systems	cascades	partly by name	greedyInfluence	TODO `graph/spreading.ts`: `linearThresholdAlgorithm`, `independentCascadeAlgorithm`, `greedyInfluence`
+complex-systems	kuramoto	built		TODO `dynamics/named-systems.ts`: `kuramotoField` (all-to-all and on a graph)
+complex-systems	phase-portrait	no name to check		TODO the portrait probes)
+complex-systems	chaos-in-flows	built		TODO `dynamics/named-systems.ts`: `rosslerField`
+complex-systems	escape-time	partly by name	MANDELBROT JULIA BURNING_SHIP multibrot	TODO `lib/dynamics/fractals/escape-time.ts`: `escapeTimeAlgorithm` (incremental iteration over a grid with bailout and smooth counts), `MANDELBROT`, `JULIA`, `BURNING_SHIP`, `multibrot`
+complex-systems	iterated-function-system	partly by name	chaosGameAlgorithm ifsDeterministicAlgorithm	TODO `lib/dynamics/fractals/ifs.ts`: `chaosGameAlgorithm`, `ifsDeterministicAlgorithm`, `SIERPINSKI`, `BARNSLEY_FERN`, `boxCountingDimension`
+complex-systems	l-system	built		TODO `lib/dynamics/fractals/l-systems.ts`: `lSystemAlgorithm` (the rewriting), `turtle` (the interpretation), `L_SYSTEMS` (the named grammars)
+complex-systems	strange-attractor	built		TODO `dynamics/named-systems.ts`: `rosslerField`, `thomasField`; TODO `dynamics/maps.ts`: `deJongMap`, `cliffordMap`, `ikedaMap`
+computer-vision	seam-carving	no name to check		TODO).
+computer-vision	canny	built		TODO `cannyStages` returning each stage), `structureTensor`; `signal/image/filters.ts`: `gaussianFilter`, `sobel`; `datasets/images.ts`: `geometricScenes` (true edges)
+computer-vision	hough	no name to check		TODO peak extraction)
+computer-vision	line-segments	no name to check		TODO the region growth as steps)
+computer-vision	calibration	built		TODO expose its LM iterations); `vision/camera.ts`: `projectPoints`, `undistortImage`, `reprojectionError`; `optim/minimize/levenberg-marquardt.ts`: `levenbergMarquardtAlgorithm`
+computer-vision	structure-from-motion	built		TODO `vision/sfm.ts`: `bundleAdjustmentAlgorithm` over `optim/minimize/levenberg-marquardt.ts`: `levenbergMarquardtAlgorithm`
+computer-vision	watershed-and-region-growing	built		TODO per-level steps); `vision/segmentation.ts`: `regionGrowing`; `vision/components.ts`: `floodFill`, `connectedComponentsWithStats`
+computer-vision	mean-shift-segmentation	built		TODO the iteration as steps); `cluster/kmeans.ts`: `lloydAlgorithm`
+control-theory	time-response	built		TODO (`systems/responses.ts`: `stepInfo`)
+control-theory	frequency-response	built		TODO (`systems/representations.ts`: `pade`)
+control-theory	lead-lag	built		TODO (`dynamics/control/compensators.ts`: `leadCompensator`, `lagCompensator`)
+control-theory	pontryagin	built		TODO the Hamiltonian and costate setup (`dynamics/control/indirect.ts`: `hamiltonianSystem`, `bangBang`)
+control-theory	kalman-observer	built		TODO the stepped forms as `kalmanFilterAlgorithm` has); `dynamics/control/optimal.ts`: `lqe`, `lqg`
+control-theory	system-identification	built		TODO (`dynamics/identification.ts`: `rlsAlgorithm`)
+control-theory	norms-and-reduction	built		TODO (`dynamics/control/robust.ts`: `hinfSynthesis` by the two Riccati equations)
+control-theory	adaptive-control	partly by name	mrac	TODO `dynamics/control/adaptive.ts`: `mrac` (the MIT rule and its Lyapunov form), `gainSchedule`
+convolutional-networks	receptive-field	built		TODO `nn/describe.ts`: `receptiveField` (the arithmetic over a module's conv and pool layers, as `blocks/sequence.ts` has for a `TCN`); `autodiff/transforms.ts`: `grad` (the effective field)
+convolutional-networks	feature-visualisation	built		TODO `explain/gradients.ts`: `featureVisualisation` (the regularised ascent as an `Algorithm`)
+curiosities	keplers-equation	not found by name	keplerEquation orbitFromElements	TODO `dynamics/celestial.ts`: `keplerEquation`, `orbitFromElements` (the elements to a position)
+curiosities	orbits	built		TODO `dynamics/celestial.ts`: `nBodyHamiltonian`, `FIGURE_EIGHT`, `PYTHAGOREAN`, the planetary elements
+curiosities	lagrange-points	built		TODO `dynamics/celestial.ts`: `restrictedThreeBodyField`, `effectivePotential`, `jacobiConstant`
+curiosities	light-bending	built		TODO `dynamics/celestial.ts`: `schwarzschildNullGeodesicField`, `deflectionAngle`
+curiosities	keplerian-shear	no name to check		TODO)
+curiosities	double-pendulum	built		TODO `dynamics/named-systems.ts`: `doublePendulumField` with its Hamiltonian form
+curiosities	kelvin-helmholtz	built		TODO `lib/dynamics/lattice.ts`: `latticeBoltzmann` (D2Q9, shared with `complex-systems` lattice-gas)
+data-centric-learning	image-augmentation	not found by name	mixup cutmix	TODO `nn/functional/regularisation.ts`: `mixup`, `cutmix`
+data-centric-learning	removal-curves	not found by name	removeRowsAndRetrain	TODO `removeRowsAndRetrain` beside it)
+data-centric-learning	coresets	built		TODO `learn/coresets.ts`: `kCenterGreedyAlgorithm`, `sensitivitySampling`, `bayesianCoresetAlgorithm`
+data-centric-learning	label-errors	built		TODO `learn/label-noise.ts`: `confidentJoint`, `findLabelIssues`, `estimateNoiseTransition`
+data-centric-learning	noise.ts	no name to check		TODO) and annotators with their confusion matrices, with the truth (which labels are wrong, the transition, the posterior); part of the planted-problem catalogue `data/shared/problems.ts`, shared with `weak-supervision` and `trustworthy-machine-learning`
+data-preparation	missingness-diagnosis	built		TODO `stats/tests/missing.ts`: `littleMcarTest`
+data-preparation	leakage	built		TODO `data/modifiers/leaks.ts`: `withLeak` (a target-derived feature), `withDuplicates`
+decision-theory-and-calibration	cost-sensitive-learning	no name to check		TODO, section 7.6 of `methods/README.md`)
+decision-theory-and-calibration	abstention	not found by name	rejectThresholds riskCoverageCurve	TODO `shared/decisions.ts`: `rejectThresholds`, `riskCoverageCurve` (a few lines)
+decision-theory-and-calibration	predictive-distribution-calibration	built		TODO `learn/calibration.ts`: `quantileCalibration` (the isotonic map from nominal to observed quantiles) and `pitHistogram`
+decision-theory-and-calibration	regression-recalibration	built		TODO `quantileCalibration` as above
+decision-theory-and-calibration	deep-ensembles	built		TODO `learn/uncertainty.ts`: `deepEnsemble` (the member loop and the mixture predictive), `disagreement`
+decision-theory-and-calibration	monte-carlo-dropout	built		TODO `learn/uncertainty.ts`: `monteCarloDropout` (the pass loop with the mode forced on)
+engineering	data-parallel-simulation	no name to check		TODO `shared/cluster.ts` (the simulated cluster: shards, clocks, latencies, a reduce)
+engineering	model-and-pipeline-parallel-simulation	no name to check		TODO `shared/cluster.ts` (the pipeline schedule over stages)
+engineering	mixed-precision	built		TODO `numerics/approximation/floating-point.ts`: `toFloat16`, `toBfloat16` (round-to-nearest emulation with the range)
+engineering	quantisation	built		TODO per-column steps), `awq`, `quantiseModule`
+exploration-and-discovery	frequent-itemsets	built		TODO `lib/patterns/itemsets.ts`: `aprioriAlgorithm`, `fpGrowthAlgorithm`, `eclat`, `supportCount`; TODO `datasets/transactions.ts`: `plantedTransactions` (the patterns and their supports as the truth)
+exploration-and-discovery	association-rules	built		TODO `lib/patterns/rules.ts`: `associationRules`, `ruleMeasures`
+exploration-and-discovery	sequential-patterns	built		TODO `lib/patterns/sequences.ts`: `prefixSpanAlgorithm`, `gsp`; planted sequences in `shared/structure.ts`
+exploration-and-discovery	subgroup-discovery	not found by name	subgroupDiscoveryAlgorithm wracc	TODO `lib/patterns/subgroups.ts`: `subgroupDiscoveryAlgorithm`, `wracc` and the other quality measures
+exploration-and-discovery	constraint-based	built		TODO a stepped form); `pgm/learning/equivalence.ts`: `cpdag`, `meekRules`, `structuralHammingDistance`, `isMarkovEquivalent`; `datasets/causal.ts`: `linearScm`; `pgm/models/bayes-net.ts`: `ancestralSample`
+features	feature-construction	partly by name	cyclicalFeatures dateFeatures	TODO `cyclicalFeatures`, `dateFeatures` beside them); `numerics/linalg/basics.ts`: `cond`
+features	aggregates	built		TODO `learn/preprocessing/aggregates.ts`: `rollingFeatures`, `groupAggregates` (a few lines over the kernels above)
+features	feature-synthesis	not found by name	synthesiseFeaturesAlgorithm	TODO `learn/feature-synthesis.ts`: `synthesiseFeaturesAlgorithm` (the candidate grammar and the beam)
+features	filter-selection	built		TODO `learn/feature-selection.ts`: `mrmr`, `relief`
+features	importance-measures	no name to check		TODO there)
+features	knockoffs	built		TODO `learn/knockoffs.ts`: `gaussianKnockoffs`, `knockoffStatistics`, `knockoffFilter`
+features	post-selection-inference	built		TODO `learn/selective-inference.ts`: `lassoSelectiveInference` (the polyhedral lemma)
+feedforward-networks	perceptron	built		TODO the update-per-step `Algorithm` with the mistake count (`linear/perceptron.ts`, beside the GLM solvers)
+feedforward-networks	schedules	no name to check		TODO the range test as a sweep in `shared/lr-finder.ts`
+feedforward-networks	augmentation	not found by name	randomCrop randomFlip mixup	TODO `data/modifiers/images.ts`: `randomCrop`, `randomFlip`, `mixup` (image modifiers beside the tabular ones of `data/modifiers/`)
+feedforward-networks	loss-landscape	no name to check		TODO the filter-normalised directions and the slice evaluator (`shared/landscape.ts`; `lib/nn/landscape.ts` once stable)
+feedforward-networks	swag	partly by name	swagCollector	TODO `nn/training/callbacks.ts`: `swagCollector` (beside `bestCheckpoint`); the moments in `shared/swag.ts`; `phenomena/loss-landscape` for the slice
+feedforward-networks	evidential-heads	built		TODO `losses/density.ts`: `evidentialNll` (Dirichlet and normal-inverse-gamma); `metrics/probabilistic.ts`: `expectedCalibrationError`, `calibrationCurve`
+feedforward-networks	hopfield	built		TODO `nn/blocks/energy.ts` (proposed): `hopfieldWeights`, `hopfieldEnergy`, `hopfieldRecallAlgorithm`, `denseAssociativeMemory`; `nn/functional/attention.ts`: `attention` (the modern update); `datasets/images.ts`: `digitGlyphs`, `barsAndStripes` (the patterns)
+feedforward-networks	rbm	built		TODO `nn/blocks/energy.ts`: `rbm`, `rbmFreeEnergy`, `contrastiveDivergenceAlgorithm`, `rbmLogPartition` (exact for small n); `datasets/images.ts`: `barsAndStripes`, `digitGlyphs`
+games	nash-enumeration	no name to check		TODO per-support step records)
+games	backward-induction	no name to check		TODO the node-per-step form)
+generative-models	vq-vae	not found by name	vqLoss	TODO `losses/generative.ts`: `vqLoss` (codebook and commitment terms with the EMA update)
+generative-models	pixelcnn	built		TODO `nn/functional/conv.ts`: `maskedConv2d` (type A and B masks); `datasets/images.ts`: `digitGlyphs`
+generative-models	normalising-flow	built		TODO `dists/bijectors/structured.ts`: `planar`, `radial`, `actNorm`, `invertibleLinear` (planar, radial and Glow modes)
+generative-models	continuous-flow	not found by name	CNFBlock	TODO `nn/blocks/continuous.ts`: `CNFBlock` (the augmented state carrying the log-density)
+generative-models	energy-based-model	built		TODO `losses/generative.ts`: `noiseContrastive`, `slicedScoreMatching`; TODO the replay-buffer loop (`shared/replay.ts`)
+generative-models	forward-process	built		TODO `stochastic/diffusion-models.ts` (proposed): `noiseSchedule` (linear, cosine, sigmoid), `vpSde`, `veSde`, the α and σ of each (the one time axis for discrete and continuous models)
+generative-models	diffusion-sampler	built		TODO `stochastic/diffusion-models.ts`: `ddpmSampler`, `ddimSampler` as `Algorithm`s (one level per step, the x0 prediction exposed)
+generative-models	guidance	built		TODO the mixing of conditional and unconditional predictions (a line in `stochastic/diffusion-models.ts`: `guidedScore`)
+generative-models	flow-matching	not found by name	consistencyLoss	TODO the reflow loop and the consistency objective (`shared/reflow.ts`; `losses/generative.ts`: `consistencyLoss`)
+graph-neural-networks	over-squashing	built		TODO `graph/spectral.ts`: `effectiveResistance` (the bottleneck measure)
+graph-neural-networks	neighbour-sampling	built		TODO `graph/`: `neighbourSample` (k-hop sampling of a target set with the induced subgraph; proposed in `graph/traversal.ts`)
+graph-neural-networks	relational-graphs	built		TODO `nn/functional/graph.ts`: `rgcnConv` (per-relation weights with basis decomposition, beside `gcnConv`)
+graph-neural-networks	graph-transformer	not found by name	GraphTransformerBlock	TODO a `GraphTransformerBlock` in `nn/blocks/` once stable)
+graph-neural-networks	equivariant-graph-network	built		TODO 2-D layouts or a planted point-cloud generator in `shared/`); TODO `nn/functional/graph.ts`: `egnnLayer` (features and coordinates); `nn/equivariant.ts`: `equivarianceError`
+information-theory	directed-information	no name to check		TODO in `shared/sources.ts`)
+information-theory	arithmetic-coding	built		TODO a stepped `arithmeticEncoderAlgorithm`, one symbol per step with the interval)
+information-theory	dictionary-coding	no name to check		TODO stepped forms, one phrase per step)
+information-theory	information-bottleneck	partly by name	agglomerativeBottleneck	TODO `information/bottleneck.ts`: `informationBottleneckAlgorithm` (Tishby's self-consistent updates), `agglomerativeBottleneck`
+information-theory	minimum-description-length	partly by name	twoPartCodeLength	TODO `information/mdl.ts`: `twoPartCodeLength`, `nmlCodeLength` (the normalised maximum likelihood for small families)
+large-language-models	n-gram-model	built		TODO `text/ngram.ts`: `ngramModel` with the smoothing modes as a `LanguageModel` (add-k, interpolated, Kneser-Ney)
+large-language-models	lora	partly by name	Adapter PrefixTuning	TODO `nn/module/parametrisation.ts`: `LoRA` (a parametrisation beside `WeightNorm` and `SpectralNorm`, with the scaling and the SVD start), `Adapter`, `PrefixTuning`; `numerics/linalg/svd.ts`: `svd` (the update's spectrum); `optim/transform.ts`: `masked`
+large-language-models	direct-preference-optimisation	built		TODO `losses/preference.ts`: `dpo`, `ipo`, `kto` (pairwise objectives over policy and reference log-probabilities)
+large-language-models	rlhf-ppo	no name to check		TODO the group-relative and leave-one-out advantages (a few lines in `shared/advantages.ts`)
+large-language-models	in-context-learning	built		TODO `datasets/sequence-tasks.ts`: `inContextRegression` (random linear tasks as token sequences with the least-squares truth)
+learning-theory	generalisation-gap	partly by name	rademacherBound	TODO `learn/theory.ts`: `pacFiniteBound`, `vcBound`, `rademacherBound` (functions of n, δ and the class's capacity); `shared/classes.ts` (the classes with their VC dimensions); `shared/repeat.ts`
+learning-theory	concentration-against-tails	built		TODO `foundations/probability.ts` (or `stats/concentration.ts`): `markovBound`, `chebyshevBound`, `hoeffdingBound`, `bernsteinBound`, `chernoffBound`
+learning-theory	uniform-convergence	built		TODO `learn/theory.ts`: `unionBound`
+learning-theory	shattering	built		TODO `learn/theory.ts`: `shatterCount`, `growthFunction` (by enumeration on small k)
+learning-theory	growth-function	built		TODO `learn/theory.ts`: `growthFunction`, `sauerBound`; `foundations/combinatorics.ts`: `binomialExact`
+learning-theory	rademacher-complexity	built		TODO `learn/theory.ts`: `empiricalRademacher` (the loop), `rademacherBoundFinite`, `rademacherBoundLinear`
+learning-theory	margin-bound	built		TODO `learn/theory.ts`: `marginBound`
+learning-theory	stability	built		TODO `learn/theory.ts`: `stabilityBound`
+learning-theory	pac-bayes	built		TODO `learn/theory.ts`: `mcAllesterBound`, `catoniBound`, `klInverse`
+learning-theory	online-regret	built		TODO `learn/theory.ts`: `hedgeRegretBound`, `ogdRegretBound` (one line each)
+learning-theory	bias-variance-decomposition	built		TODO `learn/theory.ts`: `biasVariance` (the decomposition over a set of fits, squared and 0-1)
+learning-theory	optimism-and-degrees-of-freedom	built		TODO `learn/theory.ts`: `effectiveDegreesOfFreedom` (the hat-matrix trace, and Stein's estimate by the covariance)
+learning-theory	james-stein	built		TODO `stats/shrinkage.ts`: `jamesStein`, `positivePartJamesStein` with their risk formulas
+learning-theory	information-theoretic-bounds	built		TODO `learn/theory.ts`: `mutualInformationBound`
+logic-and-rule-learning	sat-solver	partly by name	sudokuCnf queensCnf colouringCnf	TODO the instances (`problems/sat.ts`: `randomKSat`, `sudokuCnf`, `queensCnf`, `colouringCnf`)
+logic-and-rule-learning	production-system	not found by name	productionSystem rete	TODO `logic/production.ts`: `productionSystem` with the conflict-resolution strategies, `rete` (alpha and beta memories as a structure)
+logic-and-rule-learning	uncertain-reasoning	not found by name	certaintyFactors dempsterShafer possibility fuzzyInference	TODO `logic/uncertain.ts`: `certaintyFactors`, `dempsterShafer`, `possibility`, `fuzzyInference` (Mamdani, Sugeno, the defuzzifiers)
+logic-and-rule-learning	argumentation	built		TODO `logic/argumentation.ts`: `groundedAlgorithm`, `preferredExtensions`, `stableExtensions`
+logic-and-rule-learning	description-logic	built		TODO `logic/description.ts`: `alcTableauAlgorithm`, `subsumes`, `classify`
+logic-and-rule-learning	sequential-covering	not found by name	sequentialCovering cn2 prism learn	TODO the covering loop and its heuristics (`lib/rules/covering.ts`: `sequentialCovering`, `cn2`, `prism` as iterative estimators on the `learn` contract)
+logic-and-rule-learning	ripper	not found by name	ripper irep	TODO `lib/rules/ripper.ts`: `ripper`, `irep`
+logic-and-rule-learning	rule-lists	not found by name	bayesianRuleList corels	TODO `lib/rules/lists.ts`: `bayesianRuleList`, `corels`
+logic-and-rule-learning	rule-sets	not found by name	oneR decisionTable	TODO `lib/rules/sets.ts`: `oneR`, `decisionTable`
+logic-and-rule-learning	markov-logic	partly by name	mcSat pseudoLikelihoodGradient	TODO `logic/markov-logic.ts`: `groundMln`, `mcSat`, `pseudoLikelihoodGradient`
+logic-and-rule-learning	probabilistic-logic-program	partly by name	problogEm	TODO `logic/problog.ts`: `successProbability` (weighted model counting), `problogEm`
+logic-and-rule-learning	neuro-symbolic	partly by name	tNorms	TODO `logic/differentiable.ts`: `tNorms`, `formulaSatisfaction` (formulas as tensor operations over `nn`), the ProbLog bridge of the row above
+loss-functions	classification-loss-curve	no name to check		TODO as entries or knobs of the table)
+loss-functions	penalty-curve	no name to check		TODO as entries)
+loss-functions	robust-regression	no name to check		TODO `methods/shared/sweeps.ts` (the sweep base over an inner method, section 4 of `methods/README.md`)
+loss-functions	loss-slot-of-logistic-regression	built		TODO in the validity table); `datasets/classification.ts`: `moons`, `blobs`, `gaussianQuantiles`; `learn/bases/kinds.ts`: `kindProbes` (the decision surface); the sweep base (TODO)
+loss-functions	approximate-softmax	built		TODO `noiseContrastive` in the same file; `datasets/ranking.ts`: `zipfianCatalogue` for the frequencies
+mathematics	qr-iteration	no name to check		TODO expose its sweeps as steps for the shifted mode)
+mathematics	subspace-iteration	built		TODO `subspaceIteration` in `linalg/eig.ts`
+mathematics	lanczos	built		TODO a stepped `Algorithm` form, one Krylov vector per step)
+mathematics	svd-by-jacobi	built		TODO step records as `jacobiEigenSteps` has)
+mathematics	cholesky	no name to check		TODO a column-per-step form)
+mathematics	stationary-iterations	partly by name	jacobiIteration	TODO `numerics/sparse/stationary.ts`: `jacobiIteration`, `gaussSeidel`, `sor` as `Algorithm`s; `dynamics/pde/grids.ts`: `laplacian1d`, `laplacian2d` for the system
+mathematics	two-grid	not found by name	twoGridAlgorithm	TODO `numerics/sparse/multigrid.ts`: restriction and prolongation operators, `twoGridAlgorithm`; the smoother from `stationary-iterations`
+mathematics	matrix-exponential	partly by name	polynomial	TODO expose the squaring steps), `funm`, `matrixPower`, `polynomial`-free Taylor in the method
+mathematics	matrix-square-root	built		TODO the iteration as steps), `funmSymmetric` for the truth
+mathematics	best-approximation	built		TODO per-exchange records); `chebyshev.ts`: `chebfun`, `chebyshevCoefficients`
+mathematics	adaptive-step	no name to check		TODO rejected steps as events)
+mathematics	boundary-value	no name to check		TODO the shots as records)
+mathematics	hulls-and-triangulations	no name to check		TODO per-point and per-flip step records)
+mathematics	hyperbolic-embedding	built		TODO `foundations/hyperbolic.ts`: Poincaré distance, Möbius addition, `sarkarEmbedding`; `graph/trees.ts`: `rootTree`, `treeOrder`
+mathematics	shortest-paths	no name to check		TODO stepped forms, as `search/informed.ts` has for problems)
+mathematics	spanning-trees	no name to check		TODO the Kruskal and Prim steps)
+mathematics	max-flow	no name to check		TODO per-augmentation steps)
+model-selection	cross-validation	no name to check		TODO `methods/shared/sweeps.ts` (the harness over an inner method, section 4 of `methods/README.md`)
+model-selection	selection-bias	partly by name	ladder	TODO `learn/model-selection/adaptive.ts`: `thresholdout`, `ladder` (a few lines each)
+model-selection	paired-comparison	partly by name	fiveByTwoCv	TODO `learn/model-selection/compare.ts`: `correctedResampledTTest` (Nadeau-Bengio), `fiveByTwoCv`
+model-selection	bayesian-optimisation	no name to check		TODO as the objective, with the surrogate over its encoding.
+model-selection	population-based-training	partly by name	populationBasedTraining	TODO `tune/population.ts`: `populationBasedTraining` (the exploit and explore steps over a set of running sub-runs); `trace/nesting.ts`: `subRun`
+model-selection	cost-sensitive-selection	no name to check		TODO, section 7.6)
+multi-task-learning	multi-output-regression	no name to check		TODO the multi-task lasso path in `linear/` (coordinate descent over groups); partly
+multimodal-learning	contrastive-alignment	built		TODO `datasets/captions.ts`: `captionedShapes` (scenes with sentences from a template grammar and questions with answers, the attributes as truth) and a paired schema in `data/schema/`
+multimodal-learning	captioning	no name to check		TODO as above
+multimodal-learning	visual-question-answering	no name to check		TODO, above)
+multimodal-learning	fusion-strategies	no name to check		TODO as above
+natural-language-processing	subword-tokeniser	built		TODO per-merge steps), `wordPieceTokenize`; `text/tokenizer.ts`: `tokenizer`, `encode`, `decode`; `text/statistics.ts`: `tokenizerStatistics`; `datasets/corpus.ts`: `nurseryRhymes`, `tinyShakespeare`
+natural-language-processing	n-gram-language-model	partly by name	addK wittenBell kneserNey	TODO `lib/text/language-models.ts`: `ngramModel` with the smoothers (`addK`, `goodTuring`, `wittenBell`, `kneserNey`, interpolated and backoff forms) as a `LanguageModel`
+natural-language-processing	text-classification	no name to check		TODO (`supervised-learning`'s generative classifiers: multinomial and Bernoulli models with their class-conditional counts as probes)
+natural-language-processing	keywords-and-summarisation	built		TODO `lib/text/keywords.ts`: `rake`, `textRankGraph` (the co-occurrence and sentence graphs as `graph` inputs)
+natural-language-processing	hmm-tagger	built		TODO a tagged corpus in `datasets/corpus.ts` (`taggedCorpus`: sentences generated from a small tag HMM with its tables as truth)
+natural-language-processing	named-entity-recognition	partly by name	entityPrecisionRecallF1	TODO `lib/metrics/sequence-labelling.ts`: `entitySpans`, `entityPrecisionRecallF1` (seqeval's rules); the averaged perceptron TODO beside the CRF's online modes; the tagged corpus TODO as above
+natural-language-processing	chart-parsing	built		TODO the cell-per-step chart), `earley` (whole; TODO per-state steps), `treeToString`; grammars in `shared/grammars.ts`
+natural-language-processing	dependency-parsing	built		TODO per-span steps), `greedyArcStandard`, `arcStandardOracle`, `applyArcStandard`, `isProjective`; gold heads in `shared/grammars.ts`
+natural-language-processing	spelling-correction	no name to check		TODO the channel model (a few lines in `shared/` or `lib/text/language-models.ts`) and a typo generator in `shared/corpora.ts`
+online-experimentation	variance-reduction	built		TODO `lib/stats/experiments.ts`: `cuped`, `postStratification`, `regressionAdjustment` (a few lines each, with their variance estimates)
+online-experimentation	ratio-metrics	built		TODO `lib/stats/experiments.ts`: `deltaMethodRatio` (the variance of a ratio of means with the covariance term); the sessions-per-user structure in `shared/arrivals.ts`
+online-experimentation	novelty-and-carryover	no name to check		TODO carryover in `shared/pitfalls.ts` (two experiments chained on one user population with a planted persistence)
+online-experimentation	interference	built		TODO `datasets/experiments.ts`: `networkExperiment` (a planted spillover with the direct and total effects as truth); TODO `lib/stats/experiments.ts`: `clusterRandomisation`, `switchbackDesign`
+online-experimentation	multi-armed-bandit	no name to check		TODO (`agents/bandits.ts`)
+online-experimentation	best-arm-identification	not found by name	successiveElimination lucb sequentialHalving done	TODO `lib/agents/bandits.ts`: `successiveElimination`, `lucb`, `sequentialHalving` (as agents with a `done`)
+online-learning	online-gradient-descent	no name to check		TODO the loss-sequence generators in `shared/stream.ts`
+online-learning	prediction-with-experts	built		TODO weighted majority, follow the leader, follow the perturbed leader and fixed share as `OnlineLearner`s in `optim/online.ts` (a few lines each)
+online-learning	perceptron	built		TODO `lib/linear/online.ts`: `perceptronAlgorithm` (plain, averaged, voted, kernel, pocket)
+online-learning	passive-aggressive	built		TODO `lib/linear/online.ts`: `passiveAggressiveAlgorithm`
+online-learning	hoeffding-tree	built		TODO `lib/trees/hoeffding.ts`: `hoeffdingTreeAlgorithm`
+online-learning	recursive-least-squares	built		TODO the forgetting factor as an option of `bayesianUpdate`
+online-learning	online-kernel-regression	built		TODO `lib/kernel-methods/online.ts`: `krlsAlgorithm`
+online-learning	streaming-k-means	no name to check		TODO a drifting-cluster generator in `shared/stream.ts`
+online-learning	drift-detection	no name to check		TODO ADWIN and DDM
+optimisation	momentum	built		TODO a `gradient` mode of `smoothSolvers` that takes an `optim/transform.ts` chain, a batch and a `schedules` entry (section 7.1 of `methods/README.md`), so momentum is a knob of the solver slot rather than a method of its own
+optimisation	sgd	partly by name	momentum	TODO the `gradient` mode of `smoothSolvers` (as `momentum`)
+optimisation	schedules	no name to check		TODO as entries of the option table
+optimisation	optimiser-race	built		TODO); `trace/nesting.ts`: `subRun`; TODO `methods/shared/sweeps.ts`: the race base (one session driving several, the same key) and the comparison panel of section 5 of `methods/README.md`
+optimisation	conditioning-study	no name to check		TODO, as above)
+optimisation	schedule-race	no name to check		TODO)
+optimisation	batch-size-study	no name to check		TODO)
+optimisation	loss-landscape	no name to check		TODO the slice and filter-normalisation helpers in `shared/landscape.ts`
+probabilistic-inference	forward-backward	built		TODO the recursion as an `Algorithm`, one t per step); `pgm/models/state-space.ts`: `hiddenMarkovModel`, `hmmChain`
+probabilistic-inference	hmm-variants	built		TODO in `pgm/models/state-space.ts` and `pgm/learning/baum-welch.ts`: mixture emissions, duration distributions, input-dependent transitions; factorial by `pgm/inference/variational.ts`: `meanFieldAlgorithm` on the unrolled network
+probabilistic-inference	linear-chain-crf	built		TODO the online modes (perceptron, PA, MIRA, AROW) as `Algorithm`s
+probabilistic-inference	topic-model	no name to check		TODO the LDA at corpus size (the shared programs are test-only, `src/testing/probprog.ts`); pLSA, HDP, correlated and dynamic topic models after
+probabilistic-inference	online-bayesian-classifiers	no name to check		TODO the online loop in `shared/`
+probability	transform-sampling	no name to check		TODO as modes of the built method)
+probability	quasi-random	built		TODO a discrepancy measure (`random/sequences.ts`: `starDiscrepancy`)
+probability	variance-reduction	partly by name	controlVariates antitheticPairs raoBlackwell random	TODO `sampling/variance-reduction.ts`: `controlVariates`, `antitheticPairs`, `stratifiedEstimate`, `raoBlackwell` (a few lines each over `random`); `random/sequences.ts`: `latinHypercube` for the stratified mode
+probability	gradient-estimators	built		TODO `sampling/gradient-estimators.ts`: `scoreFunctionGradient`, `pathwiseGradient` with baselines (the RL form is `agents/policy-gradient.ts`: `reinforce`)
+probability	concentration-bounds	built		TODO `foundations/probability.ts` (or `stats/concentration.ts`): `markovBound`, `chebyshevBound`, `hoeffdingBound`, `bernsteinBound`, `chernoffBound` as functions of n and t
+probability	diffusion-paths	no name to check		TODO as further modes
+probability	coupon-collector	no name to check		TODO `shared/classics.ts`: the exact mean and variance (harmonic numbers, a few lines)
+probability	secretary-problem	no name to check		TODO `shared/classics.ts`: the exact success probability for each r
+recommendation-and-retrieval	matrix-factorisation	partly by name	sgdFactorisationAlgorithm alsAlgorithm	TODO `lib/numerics/linalg/completion.ts`: `sgdFactorisationAlgorithm`, `alsAlgorithm`, `implicitAlsAlgorithm`, `nmfAlgorithm`, `softImputeAlgorithm` (the loops over the solves above, as stepped `Algorithm`s); SVD++ TODO beside them
+recommendation-and-retrieval	factorisation-machine	built		TODO `lib/nn/blocks/recommender.ts`: `FactorisationMachine`, `FieldAwareFm`, `DeepFm`, `WideAndDeep` as modules; a context-aware generator in `shared/interactions.ts`
+recommendation-and-retrieval	ranking-loss	no name to check		TODO (the boosted trees are `supervised-learning`'s)
+recommendation-and-retrieval	unbiased-learning-to-rank	not found by name	positionBasedModelEm regressionEm cascadeModelFit	TODO `lib/learn/click-models.ts`: `positionBasedModelEm`, `regressionEm`, `cascadeModelFit` (stepped)
+recommendation-and-retrieval	lexical-retrieval	partly by name	binaryIndependenceModel queryLikelihood	TODO `lib/text/retrieval.ts`: `invertedIndex` (postings with an `add` per document), `binaryIndependenceModel`, `queryLikelihood`
+recommendation-and-retrieval	dense-retrieval	built		TODO (`lib/metrics/ranking.ts`: `reciprocalRankFusion`, a few lines)
+recommendation-and-retrieval	approximate-nearest-neighbours	built		TODO expose the insertion and the search path as steps), `nnDescentAlgorithm` (stepped)
+recommendation-and-retrieval	record-linkage	partly by name	fellegiSunterEmAlgorithm	TODO `lib/text/linkage.ts`: `comparisonVectors`, `fellegiSunterEmAlgorithm`, `sortedNeighbourhoodBlocking`
+recommendation-and-retrieval	interleaving	built		TODO `lib/metrics/ranking.ts`: `teamDraftInterleave`, `interleavingCredit` (a few lines)
+reinforcement-learning	value-iteration	no name to check		TODO (a sweep order in `rl/mdp.ts`)
+reinforcement-learning	monte-carlo-control	not found by name	offPolicyMonteCarlo	TODO (`agents/tabular.ts`: `offPolicyMonteCarlo`)
+reinforcement-learning	td-prediction	built		TODO (`environments/toy-text.ts`: `randomWalk`)
+reinforcement-learning	dyna	not found by name	changingMaze	TODO (`environments/gridworlds.ts`: `changingMaze` over `worlds/rules.ts`)
+reinforcement-learning	linear-td	partly by name	tileCoding	TODO (`agents/approximation.ts`: `tileCoding`, `semiGradientSarsa`, `semiGradientTd`, `gradientTd`); Baird's counterexample TODO (`environments/toy-text.ts`: `bairdCounterexample`)
+reinforcement-learning	inverse-rl	not found by name	preferenceReward	TODO (`agents/imitation.ts`: `preferenceReward`, a Bradley-Terry fit over trajectory pairs)
+reinforcement-learning	goal-conditioned	partly by name	her	TODO `agents/goal-conditioned.ts`: `her` (relabelling over `rl/buffers.ts`: `replayBuffer`), a goal-conditioned agent over `agents/value-based.ts`: `dqn` or `agents/actor-critic.ts`: `td3`; a reaching task from `environments/continuous-control.ts`: `pointMass`
+representation-learning	simclr	no name to check		TODO alignment and uniformity (a few lines in `shared/metrics.ts`) and the augmentation slot
+representation-learning	triplet-and-margin	no name to check		TODO the miners in `shared/pairs.ts`
+representation-learning	two-tower	no name to check		TODO the tiny caption grammar in `shared/`
+representation-learning	non-contrastive	no name to check		TODO the Barlow Twins and VICReg losses in `losses/contrastive.ts` (a few lines) and the stop-gradient in the loop
+representation-learning	masked-autoencoder	no name to check		TODO the masking as an augmentation of `shared/augmentations.ts`
+representation-learning	skip-gram	built		TODO `lib/embedding/word2vec.ts` (the pair sampler with the unigram table and subsampling, the training loop as an `Algorithm`) and `glove.ts`
+representation-learning	random-walk-embeddings	built		TODO the second-order biased walk of node2vec beside `graphRandomWalk`
+representation-learning	spectral-node-embedding	no name to check		TODO NetMF (a few lines)
+representation-learning	graph-contrastive	no name to check		TODO the graph augmentations in `shared/augmentations.ts`
+representation-learning	knowledge-graph-embedding	no name to check		TODO `lib/embedding/knowledge-graph.ts` (the scoring functions, the corruption sampler, filtered ranking)
+representation-learning	alignment-and-uniformity	built		TODO `alignment`, `uniformity` in `shared/metrics.ts` (a few lines over `kernels/kernel.ts`: `gram`)
+representation-learning	representation-similarity	no name to check		TODO SVCCA over `fit/reduce/cross/cca` (`unsupervised-learning`)
+scientific-machine-learning	loss-balancing	no name to check		TODO the causal weighting over time slices (`shared/causal.ts`)
+scientific-machine-learning	variants	no name to check		TODO the interface terms and the test-function residual (`shared/variants.ts`)
+scientific-machine-learning	hamiltonian-network	not found by name	HamiltonianBlock LagrangianBlock	TODO `nn/blocks/continuous.ts`: `HamiltonianBlock`, `LagrangianBlock` (the field from a scalar network)
+scientific-machine-learning	deeponet	built		TODO `nn/blocks/operators.ts`: `DeepONet` once stable)
+scientific-machine-learning	fourier-neural-operator	built		TODO `nn/blocks/operators.ts`: `SpectralConv1d`, `FNO` (the spectral layer with its mode truncation)
+scientific-machine-learning	sindy	built		TODO the threshold passes as an `Algorithm`, one pass per step), `polynomialLibrary`; `dynamics/named-systems.ts`: `lorenzField`, `lotkaVolterraField`; `symbolic/latex.ts`: `toLatex`; `symbolic/parse.ts`: `parse` (the truth); `numerics/differentiate/finite-differences.ts`: `derivative`
+scientific-machine-learning	multi-fidelity	no name to check		TODO the autoregressive multi-fidelity GP (`shared/fidelity.ts`; `tune/surrogate.ts` once stable)
+search-and-planning	graph-search	no name to check		TODO depth-limited, iterative deepening, bidirectional)
+search-and-planning	heuristic-search	no name to check		TODO IDA*, recursive best-first, beam, the heuristic slot and its report)
+search-and-planning	puzzle-search	not found by name	eightPuzzle hanoi missionariesAndCannibals romania	TODO `problems/puzzles.ts`: `eightPuzzle`, `hanoi`, `missionariesAndCannibals`, `romania` (the map with straight-line distances as the heuristic)
+search-and-planning	local-search	built		TODO (`problems/tours.ts`: `randomTour`, `tourLength`, the classic small instances); all strategies ready
+search-and-planning	ant-colony	no name to check		TODO under `problems/tours.ts`); both modes ready
+search-and-planning	particle-swarm	built		TODO (`search/swarm.ts`: `particleSwarmAlgorithm`)
+search-and-planning	neuroevolution	built		TODO `search/evolutionary/neat.ts`: `neatAlgorithm` (innovation numbers, speciation, the crossover of aligned genes)
+semi-supervised-learning	self-training	built		TODO `lib/learn/semi-supervised.ts`: `selfTrainingAlgorithm`
+semi-supervised-learning	co-training	built		TODO `coTrainingAlgorithm`, `triTrainingAlgorithm` in `lib/learn/semi-supervised.ts`
+semi-supervised-learning	label-propagation	built		TODO `lib/learn/semi-supervised.ts`: `labelPropagationAlgorithm`, `labelSpreadingAlgorithm` (named apart from the community `graph/community.ts: labelPropagationAlgorithm`)
+semi-supervised-learning	laplacian-regularisation	no name to check		TODO the penalised solve in `lib/learn/semi-supervised.ts` (a few lines)
+semi-supervised-learning	em-with-labels	built		TODO pinned responsibilities as an option of `gaussianEmAlgorithm`
+semi-supervised-learning	transductive-svm	built		TODO `lib/learn/semi-supervised.ts`: `s3vmAlgorithm`
+semi-supervised-learning	consistency-regularisation	no name to check		TODO the two-stream training loop and the augmentation slot in `shared/`
+sequence-models	encoder-decoder	built		TODO the additive scorer of Bahdanau as an option of `attention` or a line in `shared/`); `datasets/sequence-tasks.ts`: `reverseTask`, `sortTask`, `additionTask`
+sequence-models	ctc	built		TODO `losses/sequence.ts`: `ctc` (the forward-backward over the blank-augmented lattice, with the trellis available for the probe); `metrics/text.ts`: `characterErrorRate`
+shift-and-drift	shift-modifiers	built		TODO `data/modifiers/shift.ts`: `withSubpopulationShift`, `withShortcut`
+shift-and-drift	label-shift-estimation	built		TODO `learn/shift.ts`: `blackBoxShiftEstimate`, `emPriorAdjustmentAlgorithm`, `adjustPriors` (the private `priorShifted` of `data/modifiers/_shared.ts` made public)
+shift-and-drift	drift-detectors	built		TODO `learn/drift.ts`: `ddm`, `eddm`, `adwin`, `kswin` as `Algorithm`s, with `cusum` and `pageHinkley` shared with the time-series chapter's proposed `lib/timeseries/online-detection.ts`; `stats/tests/two-sample.ts`: `ks2samp` for KSWIN
+shift-and-drift	monitoring	built		TODO `learn/drift.ts`: `populationStabilityIndex`
+shift-and-drift	shortcut-reliance	built		TODO `withShortcut` as above
+shift-and-drift	importance-weighting	built		TODO `learn/density-ratio.ts`: `classifierDensityRatio`, `kliepAlgorithm`, `ulsif` (shared with `unsupervised-learning`'s density-ratio row)
+shift-and-drift	label-shift-correction	built		TODO `learn/shift.ts`: `adjustPriors`; `learn/calibration.ts`: `plattScaling` (recalibration on the target); `exposition/trust.ts`: `calibrationRecord`
+shift-and-drift	conformal-under-shift	built		TODO `learn/conformal.ts`: `weightedConformalRegressor`
+signal-processing	dft	not found by name	fftAlgorithm	TODO a radix-2 `fftAlgorithm` exposing the stages)
+signal-processing	fir-design	partly by name	mathematics	TODO per-exchange records, as `mathematics` asks of `best-approximation`); `signal/filters/response.ts`: `frequencyResponse`, `groupDelay`, `checkSpecification`
+signal-processing	separation	built		TODO `optim/nmf.ts`: `nmfAlgorithm` (multiplicative updates under the Frobenius and KL objectives)
+signal-processing	keyword-spotting	no name to check		TODO a spoken-digit set in `datasets/` (7.11: the Free Spoken Digit Dataset)
+statistics	sampling-distribution	no name to check		TODO, the repeated-sample base)
+statistics	shrinkage	built		TODO `stats/shrinkage.ts`: `jamesStein`, `positivePartJamesStein` with their risks (shared with `learning-theory`)
+statistics	residual-diagnostics	partly by name	studentisedResiduals	TODO `linear/diagnostics.ts`: `breuschPagan`, `whiteTest`, `studentisedResiduals`
+statistics	leverage-and-influence	built		TODO `linear/diagnostics.ts`: `hatMatrix`, `leverage`, `cooksDistance`, `dfbetas`; `explain/valuation.ts`: `influenceFunctions` for the general model
+statistics	multicollinearity	built		TODO `linear/diagnostics.ts`: `varianceInflationFactors`, `conditionIndices`
+statistics	kaplan-meier	partly by name	greenwood	TODO `stats/survival.ts`: `kaplanMeier`, `nelsonAalen`, `greenwood` (as one-event-per-step `Algorithm`s)
+statistics	log-rank-test	built		TODO `stats/survival.ts`: `logRankTest` (with the Gehan-Wilcoxon weights); `shared/repeat.ts`
+statistics	cox-regression	partly by name	coxPartialLikelihood	TODO `stats/survival.ts`: `coxPartialLikelihood`, `coxAlgorithm` (Newton on the partial likelihood), `breslowBaseline`, `schoenfeldResiduals`; `stats/fit.ts`: `newtonMleAlgorithm` as the solver pattern
+statistics	randomisation-and-blocking	built		TODO `stats/design.ts`: `completelyRandomised`, `blockedDesign`, `matchedPairs` (allocations as data, a few lines each)
+statistics	factorial-and-anova	built		TODO `stats/design.ts`: `fullFactorial`, `fractionalFactorial` with the alias structure, `twoWayAnova`
+supervised-learning	linear-classifier	no name to check		TODO the multinomial (softmax) family beside `dists/families/dispersion.ts`, the dual coordinate descent for the hinge (`optim/`), and a class-weight option on the objective slot (7.6)
+supervised-learning	discriminant-analysis	no name to check		TODO `lib/learn/discriminant.ts` (the estimator: pooled and per-class covariances, the discriminant functions and axes)
+supervised-learning	naive-bayes	no name to check		TODO `lib/learn/naive-bayes.ts` (the five families as one estimator with a per-row update)
+supervised-learning	bayes-net-classifiers	no name to check		TODO the class-conditional tree and the AODE averaging in `lib/learn/naive-bayes.ts`
+supervised-learning	k-nearest-neighbours	no name to check		TODO `lib/learn/neighbours.ts` (the classifier and regressor over the indexes, the weighting)
+supervised-learning	nearest-centroid	no name to check		TODO the shrinkage path in `lib/learn/neighbours.ts`
+supervised-learning	metric-learning	no name to check		TODO `lib/learn/metric-learning.ts` (the NCA objective, LMNN's impostor search)
+supervised-learning	support-vector-machine	no name to check		TODO `lib/svm/classifier.ts` (the estimator over the dual: the kernel expansion as the decision function, ν-SVC, one-versus-one)
+supervised-learning	kernel-fisher-discriminant	no name to check		TODO the regularised solve in `lib/learn/discriminant.ts`
+supervised-learning	gp-classification	no name to check		TODO `lib/gp/classification.ts` (the estimator with both approximations and the predictive integral)
+supervised-learning	decision-tree	partly by name	explain	TODO `lib/trees/`: `tree.ts` (the structure, prediction, decision paths, node regions, moved from `explain`), `criteria.ts` (Gini, entropy, log loss, squared and absolute error, Poisson; exact and histogram split search), `grow.ts` (the grower as a stepped `Algorithm` with the candidates it considered)
+supervised-learning	classic-trees	no name to check		TODO `lib/trees/classic.ts`
+supervised-learning	pruning	no name to check		TODO `lib/trees/prune.ts` (the weakest-link sequence, reduced-error pruning)
+supervised-learning	bagging	no name to check		TODO `lib/ensembles/bagging.ts` (the loop with out-of-bag bookkeeping)
+supervised-learning	random-forest	built		TODO in `lib/trees/grow.ts`); `explain/inspection.ts`: `permutationImportance`; TODO `lib/ensembles/forest.ts` (forests, extra trees, random trees embedding)
+supervised-learning	adaboost	no name to check		TODO `lib/ensembles/adaboost.ts`: the generic form over any base estimator with the Haar instance as a special case, SAMME.R and R2
+supervised-learning	gradient-boosting	no name to check		TODO `lib/ensembles/gradient-boosting.ts`
+supervised-learning	histogram-boosting	no name to check		TODO `lib/ensembles/histogram-boosting.ts` (binning, leaf-wise growth, missing values)
+supervised-learning	stacking	no name to check		TODO `lib/ensembles/stacking.ts`
+supervised-learning	multiclass-reductions	no name to check		TODO `lib/learn/multiclass.ts` (the three reductions, nested dichotomies)
+supervised-learning	multilabel	no name to check		TODO `lib/learn/multilabel.ts`
+supervised-learning	ordinal-regression	no name to check		TODO `lib/linear/ordinal.ts` (the estimator with the ordering constraint on the thresholds)
+supervised-learning	structured-perceptron	built		TODO the online trainers (perceptron, passive-aggressive, MIRA, AROW) as `Algorithm`s in `pgm/models/crf.ts`, as `probabilistic-inference` asks
+supervised-learning	linear-regression	built		TODO `lib/linear/lars.ts`: `larsAlgorithm` (one knot per step) and the group lasso as a penalty option
+supervised-learning	bayesian-regression	built		TODO the per-feature precisions of ARD beside `maximiseEvidence`
+supervised-learning	zero-inflated-and-hurdle	no name to check		TODO the zero-inflated and hurdle estimators in `lib/linear/glm.ts`
+supervised-learning	mixed-model	no name to check		TODO `lib/linear/mixed.ts` (the REML objective over the design with random effects)
+supervised-learning	theil-sen	built		TODO `lib/linear/robust.ts`: `theilSen` (the pair sampler and the spatial median for several features)
+supervised-learning	generalised-additive-model	partly by name	pirlsAlgorithm	TODO `lib/gam/` (terms and the penalised design, `backfittingAlgorithm`, `pirlsAlgorithm`, REML and UBRE selection, the EDF per term, the k-index)
+supervised-learning	gamlss	no name to check		TODO the RS and CG fitting loops in `lib/gam/gamlss.ts`
+supervised-learning	kernel-ridge	no name to check		TODO `lib/kernel-methods/kernel-ridge.ts` (the estimator)
+supervised-learning	support-vector-regression	no name to check		TODO `lib/svm/regressor.ts`
+supervised-learning	gp-regression	built		TODO `lib/gp/regression.ts` (the estimator over any kernel with the log marginal likelihood and its gradient through `gramGradient`, restarts, posterior samples)
+supervised-learning	sparse-gp	no name to check		TODO `lib/gp/sparse.ts`
+supervised-learning	multi-output-gp	no name to check		TODO `lib/gp/multi-output.ts`
+supervised-learning	relevance-vector-machine	no name to check		TODO `lib/gp/relevance-vector.ts` (the ARD update with pruning)
+supervised-learning	regression-tree	built		TODO `lib/trees/criteria.ts`: squared error two-pass, absolute error, Poisson); `datasets/regression-curves.ts`: `stepCurve`, `sineCurve`, `piecewiseLinear`
+supervised-learning	k-nearest-regression	no name to check		TODO the kNN regressor in `lib/learn/neighbours.ts`
+supervised-learning	mixture-of-experts	no name to check		TODO the hierarchical gate and the switching regression in `mixture/experts.ts`
+supervised-learning	multi-output-regression	no name to check		TODO `lib/learn/multioutput.ts`
+supervised-learning	kaplan-meier	built		TODO `lib/survival/nonparametric.ts`: `kaplanMeier`, `nelsonAalen`, `logRankTest`
+supervised-learning	cox-proportional-hazards	no name to check		TODO `lib/survival/cox.ts` (the partial likelihood with ties, the baseline hazard), `lib/survival/metrics.ts` (concordance, time-dependent Brier and AUC)
+supervised-learning	accelerated-failure-time	no name to check		TODO `lib/survival/parametric.ts` (the AFT families and their survival functions)
+time-series	ma	built		TODO `lib/timeseries/arma.ts`: `innovationsAlgorithm`, `armaAcf` (the theoretical ACF); the CSS fit by `optim/minimize/quasi-newton.ts`: `lbfgs`
+time-series	arma	no name to check		TODO in `shared/structural.ts`)
+time-series	sarima	built		TODO `lib/timeseries/arima.ts`: the seasonal state-space form and the multiplicative polynomial; `datasets/timeseries.ts`: `airPassengers`, `seasonalSeries`
+time-series	auto-arima	not found by name	sarima	TODO: needs `sarima`
+time-series	var	not found by name	impulseResponses fevd grangerTest	TODO `lib/timeseries/var.ts`: `impulseResponses`, `fevd`, `grangerTest`
+time-series	cointegration	partly by name	errorCorrectionModel	TODO `lib/timeseries/cointegration.ts`: `johansen`, `errorCorrectionModel`
+time-series	garch	built		TODO `lib/timeseries/volatility.ts`: the recursions and the Gaussian and Student likelihoods; the fit by `optim/minimize/quasi-newton.ts`: `lbfgs` with bounds (`lbfgsb`); `datasets/timeseries.ts` lacks a returns series (add a GARCH generator with its true variance)
+time-series	exponential-smoothing	partly by name	holt holtWinters ets	TODO `lib/timeseries/smoothing.ts`: `holt`, `holtWinters`, `ets` as one-observation-per-step `Algorithm`s with the likelihood; `datasets/timeseries.ts`: `seasonalSeries`, `airPassengers`
+time-series	nonlinear-filter	built		TODO stepped forms as `kalmanFilterAlgorithm` has)
+time-series	bayesian-structural	no name to check		TODO)
+time-series	baselines	built		TODO `shared/baselines.ts` (a few lines each); `metrics/forecasting.ts`: `meanAbsoluteScaledError`; TODO: trivial
+time-series	reconciliation	no name to check		TODO `lib/timeseries/hierarchy.ts`: the summing matrix and the MinT projection (`linalg/solve`); a hierarchical generator in `shared/series.ts`
+time-series	n-beats	no name to check		TODO `nn/blocks/forecasting.ts` once stable)
+time-series	autocorrelation	built		TODO `lib/timeseries/arma.ts`: `armaAcf` for the theoretical ACF
+time-series	classical-decomposition	not found by name	classicalDecompose	TODO `lib/timeseries/decomposition.ts`: `classicalDecompose` (a centred moving average from `signal/filters` and seasonal means); TODO: trivial
+time-series	stl	built		TODO the STL loop in `lib/timeseries/decomposition.ts`: `stlAlgorithm`, `mstl`
+time-series	pelt	no name to check		TODO the scan as a stepped form with the candidate set)
+time-series	binary-segmentation	no name to check		TODO per-split steps)
+time-series	online-detectors	built		TODO `lib/timeseries/online-detection.ts`: `cusum`, `pageHinkley` (a few lines each, as `Algorithm`s)
+time-series	profile	partly by name	scrimpAlgorithm	TODO `lib/signal/matrix-profile.ts`: `stompAlgorithm`, `stumpAlgorithm`, `stampAlgorithm`, `scrimpAlgorithm` (the loops over the kernels above)
+time-series	streaming-profile	built		TODO `lib/signal/matrix-profile.ts`: `stumpiInit`, `stumpiUpdate`
+time-series	discovery	built		TODO `lib/signal/matrix-profile.ts`: `motifs`, `discords`, `match`, `atsc`, `allc`; `datasets/timeseries.ts` lacks a planted-motif generator (add `plantedSeries` with motif, discord and regime truths)
+time-series	segmentation	built		TODO `lib/signal/matrix-profile.ts`: `fluss`, `flossInit`, `flossUpdate` (the arc counts from the index profile)
+time-series	consensus	built		TODO `lib/signal/matrix-profile.ts`: `mpdist`, `snippets`, `ostinato`
+time-series	pan-profile	built		TODO `lib/signal/matrix-profile.ts`: `stimp` (the profile above over a schedule of lengths)
+time-series	multidimensional	built		TODO `lib/signal/matrix-profile.ts`: `mstump`, `subspace`, `mdl`
+time-series	shapelets	no name to check		TODO `lib/timeseries/shapelets.ts`: the candidate enumeration and the gain split
+time-series	rocket	no name to check		TODO the kernel sampler and the PPV features in `shared/` or `lib/timeseries/rocket.ts`
+time-series	feature-based	built		TODO `lib/timeseries/features.ts`: the feature set; `explain/inspection.ts`: `permutationImportance`
+transfer-learning	label-shift-estimation	built		TODO `learn/shift.ts`: `blackBoxShiftEstimate`, `emPriorAdjustment` (a few lines each); partly
+transfer-learning	invariant-risk-minimisation	built		TODO `losses/invariance.ts`: `irmPenalty`, `vrexPenalty`; the environment generator in `shared/domains.ts`; TODO
+transfer-learning	elastic-weight-consolidation	not found by name	ewcPenalty	TODO `ewcPenalty` with a given anchor and weights (a few lines, in `shared/` first); partly
+transfer-learning	experience-replay	no name to check		TODO if absent (`lib/sketches` lists reservoir sampling); partly
+transformers	attention-variants	built		TODO a block-sparse mask builder beside `localMask` (sparse)
+transformers	logit-lens	built		TODO `explain/internal.ts`: `logitLens`, `tunedLens` (beside `attentionRollout`)
+transformers	activation-patching	built		TODO `explain/internal.ts`: `activationPatching` (run with an override at a tapped site)
+transformers	superposition-and-sparse-autoencoders	no name to check		TODO the toy-model generator (sparse features with importance) in `shared/superposition.ts`
+trustworthy-machine-learning	global-surrogates-and-rules	built		TODO (`supervised-learning`'s trees-and-ensembles); record `rules`
+trustworthy-machine-learning	glass-box-models	built		TODO per-round records), `glassBoxContributions`, `glassBoxPredict`, `termImportances`; record `dependence`
+trustworthy-machine-learning	prototypes-and-criticisms	partly by name	prototypes	TODO one selection per step), `nearestExamples`, `trustScores`, `gradientSimilarity`; records `prototypes`, `neighbours`
+trustworthy-machine-learning	in-processing	built		TODO the stepped form), `gridReduction`; `fairness/fair-classifiers.ts`: `prejudiceRemover`, `adversarialDebiasing`, `fairConstrainedLogistic`, `metaFairClassifier`, `gerryFairClassifier`
+trustworthy-machine-learning	adversarial-examples	partly by name	carliniWagner boundaryAttack	TODO `lib/nn/adversarial.ts`: `fgsm`, `pgdAlgorithm` (stepped), `deepFool`, `carliniWagner`, `boundaryAttack`, `squareAttack` (the old plan's `attacks.ts`)
+trustworthy-machine-learning	adversarial-training	no name to check		TODO as above
+trustworthy-machine-learning	certified-robustness	built		TODO `lib/nn/adversarial.ts`: `randomisedSmoothing`, `certifiedRadius`, `intervalBoundPropagation`
+trustworthy-machine-learning	dp-sgd	built		TODO the per-example clip-and-noise transformation (`lib/learn/privacy.ts`: `dpGradientTransformation`, over `vmap`)
+trustworthy-machine-learning	privacy-attacks	built		TODO `lib/learn/privacy-attacks.ts`: `lossThresholdAttack`, `shadowModelAttack`, `likelihoodRatioAttack`, `attributeInference`, `modelInversionAlgorithm`, `extractionAttack` (the old plan's `attacks.ts`)
+trustworthy-machine-learning	robust-objectives	partly by name	estimateTransition	TODO `losses/classification.ts`: `symmetricCrossEntropy`, `generalisedCrossEntropy`, `forwardCorrected`, `backwardCorrected`, `bootstrapped`; TODO the transition estimate (`lib/learn/noisy-labels.ts`: `estimateTransition`)
+trustworthy-machine-learning	sample-selection	built		TODO `lib/learn/noisy-labels.ts`: `smallLossSelection`, `coTeachingAlgorithm` (two trainers exchanging indices)
+trustworthy-machine-learning	cleaning	partly by name	confidentLearning pruneByRank	TODO `lib/learn/noisy-labels.ts`: `confidentJoint`, `confidentLearning`, `pruneByRank`
+unsupervised-learning	k-means	no name to check		TODO Elkan's bounds, bisecting and kernel k-means in `cluster/kmeans.ts`
+unsupervised-learning	k-medoids	partly by name	clara	TODO `lib/cluster/medoids.ts`: `pamAlgorithm`, `clara`
+unsupervised-learning	fuzzy-c-means	built		TODO `lib/cluster/fuzzy.ts`: `fuzzyCMeansAlgorithm` (the alternating updates)
+unsupervised-learning	gaussian-mixture	no name to check		TODO the Bernoulli, multinomial and Student-t emissions in `mixture/`
+unsupervised-learning	agglomerative	built		TODO `lib/cluster/hierarchical.ts`: `agglomerativeAlgorithm`, the linkage matrix, `copheneticCorrelation`
+unsupervised-learning	birch	built		TODO `lib/cluster/hierarchical.ts`: `birchAlgorithm`
+unsupervised-learning	dbscan	built		TODO `lib/cluster/density.ts`: `dbscanAlgorithm`
+unsupervised-learning	optics-and-hdbscan	built		TODO `lib/cluster/density.ts`: `opticsAlgorithm`, `hdbscan` (the condensed tree and its stability)
+unsupervised-learning	mean-shift	built		TODO `lib/cluster/density.ts`: `meanShiftAlgorithm`
+unsupervised-learning	spectral-clustering	no name to check		TODO the assembly as `lib/cluster/spectral.ts` (a few lines)
+unsupervised-learning	affinity-propagation	built		TODO `lib/cluster/exemplar.ts`: `affinityPropagationAlgorithm`
+unsupervised-learning	constrained-clustering	built		TODO `lib/cluster/constrained.ts`: `copKMeansAlgorithm`
+unsupervised-learning	choosing-k	no name to check		TODO the gap statistic and the stability index (a few lines in `shared/validity.ts`)
+unsupervised-learning	pca	no name to check		TODO `lib/decomposition/pca.ts` (the transformer with incremental and sparse modes, whitening, the inverse transform)
+unsupervised-learning	probabilistic-pca-and-factor-analysis	no name to check		TODO the program in `shared/programs.ts` and varimax (a few lines)
+unsupervised-learning	ica	built		TODO `lib/decomposition/ica.ts`: `fastIcaAlgorithm`, a mixed-sources generator in `shared/`
+unsupervised-learning	nmf	built		TODO `lib/decomposition/nmf.ts`: `nmfAlgorithm` (multiplicative and HALS updates)
+unsupervised-learning	cca-and-pls	built		TODO `lib/decomposition/cross-decomposition.ts`: `cca`, `plsAlgorithm` (NIPALS one component per step), a two-view generator in `shared/`
+unsupervised-learning	kernel-pca	no name to check		TODO the pre-image iteration (a few lines)
+unsupervised-learning	mds	built		TODO `lib/manifold/mds.ts`: `classicalMds`, `smacofAlgorithm`
+unsupervised-learning	isomap	no name to check		TODO the assembly as `lib/manifold/isomap.ts`
+unsupervised-learning	lle	no name to check		TODO `lib/manifold/lle.ts`
+unsupervised-learning	spectral-embedding	no name to check		TODO the diffusion-map scaling by the eigenvalues' powers (a few lines)
+unsupervised-learning	t-sne	built		TODO `lib/manifold/tsne.ts`: `tsneAlgorithm` (the affinities, the gradient, Barnes-Hut)
+unsupervised-learning	umap	built		TODO `lib/manifold/umap.ts`: `umapAlgorithm` (the fuzzy set, the curve fit for a and b, the epoch)
+unsupervised-learning	pacmap-and-trimap	no name to check		TODO `lib/manifold/pacmap.ts`
+unsupervised-learning	self-organising-map	built		TODO `lib/manifold/som.ts`: `somAlgorithm`
+unsupervised-learning	embedding-quality	built		TODO `lib/manifold/quality.ts`: `trustworthiness`, `continuity`, `coRankingMatrix`
+unsupervised-learning	density-ratio	built		TODO `lib/learn/density-ratio.ts`: `kliepAlgorithm`, `ulsif`
+unsupervised-learning	robust-covariance	built		TODO `lib/covariance/robust.ts`: `fastMcdAlgorithm`
+unsupervised-learning	graphical-lasso	built		TODO `lib/covariance/graphical-lasso.ts`: `graphicalLassoAlgorithm`
+weak-supervision	majority-vote	built		TODO `lib/learn/weak-supervision.ts`: `majorityVote` (a few lines)
+weak-supervision	dawid-skene	built		TODO the wrapper `dawidSkene` in `lib/learn/weak-supervision.ts` with the one-coin and GLAD modes
+weak-supervision	label-model	partly by name	probprog	TODO `lib/learn/weak-supervision.ts`: `labelModel` (the agreement-based estimate), or a `probprog` program with `probprog/engines/svi.ts` as the second mode
+weak-supervision	noise-transition	built		TODO `estimateNoiseTransition` in `lib/learn/weak-supervision.ts` (a few lines)
+weak-supervision	confident-learning	not found by name	confidentLearning	TODO `confidentLearning` in `lib/learn/weak-supervision.ts`
+weak-supervision	loss-correction	no name to check		TODO the corrected and robust losses (a few lines over `losses/classification.ts`) and the co-teaching loop in `shared/`
+weak-supervision	positive-unlabelled	partly by name	elkanNotoPrior nnPuRisk	TODO `lib/learn/weak-supervision.ts`: `elkanNotoPrior`, `puRisk`, `nnPuRisk`
+weak-supervision	label-proportions	no name to check		TODO the proportion loss in `lib/learn/weak-supervision.ts` (a few lines)
+weak-supervision	multiple-instance	not found by name	miSvmAlgorithm	TODO a bag generator with witness instances in `shared/bags.ts` and `miSvmAlgorithm` in `lib/learn/weak-supervision.ts`
