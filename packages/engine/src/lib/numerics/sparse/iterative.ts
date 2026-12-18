@@ -68,6 +68,13 @@ interface Trail {
 
 const trails = new WeakMap<object, Trail>()
 
+/** The trail of a state rebuilt from a checkpoint, which holds its history as a plain array. */
+const trailOf = (norms: readonly number[]): Trail | null =>
+  norms.reduce<Trail | null>((previous, norm) => ({ norm, previous }), null)
+
+/** The trail of a state: its own, or one made from its history when it was rebuilt from a checkpoint. */
+const trailOfState = (state: KrylovState): Trail | null => trails.get(state) ?? trailOf(state.history)
+
 function readTrail(trail: Trail | null): number[] {
   const norms: number[] = []
   for (let t = trail; t !== null; t = t.previous) norms.push(t.norm)
@@ -85,7 +92,7 @@ function stateOf(
   previous: KrylovState | null,
   internal: Readonly<Record<string, unknown>>,
 ): KrylovState {
-  const trail: Trail = { norm: residualNorm, previous: previous === null ? null : (trails.get(previous) ?? null) }
+  const trail: Trail = { norm: residualNorm, previous: previous === null ? null : trailOfState(previous) }
   let list: readonly number[] | undefined
   const state: KrylovState = {
     x,
@@ -114,8 +121,8 @@ function keepHistory(
     },
     internal,
   }
-  const trail = trails.get(previous)
-  if (trail !== undefined) trails.set(state, trail)
+  const trail = trailOfState(previous)
+  if (trail !== null) trails.set(state, trail)
   return state
 }
 

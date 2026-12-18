@@ -41,9 +41,34 @@ function tensorTag(x: object): Json | undefined {
   return { $object: { $tensor: { dtype: x.dtype, shape: [...x.shape], data } } }
 }
 
-/** The inverse of the tags {@link tensorTag} writes, over what `fromJson` returns. */
+/**
+ * An array that holds `undefined` (a slot not filled yet: the unexpanded children of a search node), which JSON would
+ * turn into `null`: written as `{ $holes: [...] }` under `$object`, each `undefined` as `{ $undefined: true }`.
+ */
+function holesTag(x: object): Json | undefined {
+  if (!Array.isArray(x) || !(x as readonly unknown[]).includes(undefined)) return undefined
+  const items = (x as readonly unknown[]).map((v) =>
+    v === undefined ? { $object: { $undefined: true } } : stateToJson(v),
+  )
+  return { $object: { $holes: items } }
+}
+
+const isHoles = (x: unknown): boolean =>
+  isPlain(x) && Object.keys(x).length === 1 && Array.isArray((x as { readonly $holes?: unknown }).$holes)
+
+const isUndefinedTag = (x: unknown): boolean =>
+  isPlain(x) && Object.keys(x).length === 1 && (x as { readonly $undefined?: unknown }).$undefined === true
+
+/** What the codec writes for an object of its own: a tensor, or an array with `undefined` in it. */
+const stateTag = (x: object): Json | undefined => tensorTag(x) ?? holesTag(x)
+
+/** The inverse of the tags {@link stateTag} writes, over what `fromJson` returns. */
 function tagsToTensors(x: unknown): unknown {
   if (isTag(x)) return tensorFromJson((x as { readonly $tensor: TensorJson }).$tensor)
+  if (isHoles(x))
+    return (x as { readonly $holes: readonly unknown[] }).$holes.map((v) =>
+      isUndefinedTag(v) ? undefined : tagsToTensors(v),
+    )
   if (Array.isArray(x)) return x.map(tagsToTensors)
   if (isPlain(x)) return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, tagsToTensors(v)]))
   return x
@@ -51,8 +76,9 @@ function tagsToTensors(x: unknown): unknown {
 
 /**
  * An algorithm state as JSON, in the encoding of `toJson`: non-finite numbers and -0 are tagged, typed arrays become
- * `{ $typed, values }`, plain objects and arrays recurse, `undefined` fields are dropped, and tensors become
- * `{ $tensor: ... }` objects (carried, like any object with a `$` key, under `$object`).
+ * `{ $typed, values }`, plain objects and arrays recurse, `undefined` fields are dropped, tensors become
+ * `{ $tensor: ... }` objects (carried, like any object with a `$` key, under `$object`), and an array that holds
+ * `undefined` becomes `{ $holes: [...] }` with `{ $undefined: true }` in those places, so it comes back as it was.
  *
  * @param x - The state.
  * @returns Its JSON.
@@ -65,8 +91,8 @@ function tagsToTensors(x: unknown): unknown {
  * ```
  */
 export function stateToJson(x: unknown): Json {
-  // One walk: `toJson` asks `tensorTag` about every object it meets and writes the tensors as it goes.
-  return toJson(x as Encodable, tensorTag)
+  // One walk: `toJson` asks `stateTag` about every object it meets and writes the tensors as it goes.
+  return toJson(x as Encodable, stateTag)
 }
 
 /** The typed-array classes the codec knows (`base/json.ts` encodes exactly these), for the copy of a state. */
@@ -149,11 +175,12 @@ export function copyState<T>(x: T): T {
  * import { stateFromJson, stateToJson } from 'omai-engine/trace'
  * const back = stateFromJson(stateToJson({ q: Float64Array.of(1, 2) })) as { q: Float64Array }
  * back.q instanceof Float64Array // => true
+ * stateFromJson(JSON.parse(JSON.stringify(stateToJson([1, undefined])))) // => [1, undefined]
  * ```
  */
 export function stateFromJson(json: Json): unknown {
   const state = fromJson(hasLegacy(json) ? fromLegacy(json) : json)
-  return holds(state, isTag) ? tagsToTensors(state) : state
+  return holds(state, (v) => isTag(v) || isHoles(v)) ? tagsToTensors(state) : state
 }
 
 /** The part of an algorithm that encodes its states, for {@link encodeState} and {@link decodeState}. */

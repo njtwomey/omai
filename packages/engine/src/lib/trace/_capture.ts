@@ -85,6 +85,24 @@ export function detachedState<S>(algorithm: Algorithm<S>, state: S): S {
   return decodeState(algorithm, copyState(encodeState(algorithm, state)))
 }
 
+/** Whether the generic codec took the snapshot of an algorithm with no codec of its own, asked once per algorithm. */
+const takes = new WeakMap<object, boolean>()
+
+// A snapshot is encoded when the checkpoint is read; whether the generic codec can carry it is asked of the first one, so
+// that a state it refuses leaves no checkpoint rather than one that throws when read.
+function carried<S>(algorithm: Algorithm<S>, snapshot: S): boolean {
+  const known = takes.get(algorithm)
+  if (known !== undefined) return known
+  let ok = true
+  try {
+    stateToJson(snapshot)
+  } catch {
+    ok = false
+  }
+  takes.set(algorithm, ok)
+  return ok
+}
+
 /**
  * What to record for a checkpoint of `state`: a function that encodes the state when it is first read (a copy of it, so
  * later steps cannot change what is encoded), or the JSON itself when the state cannot be copied. The state is encoded by
@@ -93,21 +111,32 @@ export function detachedState<S>(algorithm: Algorithm<S>, state: S): S {
  *
  * @param algorithm - The algorithm.
  * @param state - The state to checkpoint.
- * @returns The JSON, or a function that makes it.
- * @throws OmaiError with code `value` when the algorithm has no codec of its own and the generic one refuses the state.
+ * @returns The JSON, or a function that makes it; `undefined` when the algorithm has no codec of its own and the generic
+ *   one refuses the state. Such a run keeps no checkpoint there, as before the codec was the default: only a session with a
+ *   past promises to seek, and it refuses such a state when it opens ({@link expectCheckpointable}).
  */
-export function captureState<S>(algorithm: Algorithm<S>, state: S): Json | (() => Json) {
+export function captureState<S>(algorithm: Algorithm<S>, state: S): Json | (() => Json) | undefined {
   const encode = (s: S) => (): Json => encodeChecked(algorithm, s)
-  if (eagerCheckpoints()) return encodeChecked(algorithm, state)
-  if (algorithm.snapshot !== undefined) return encode(algorithm.snapshot(state))
+  if (eagerCheckpoints()) {
+    if (algorithm.serialise !== undefined) return encodeChecked(algorithm, state)
+    try {
+      return encodeChecked(algorithm, state)
+    } catch {
+      return undefined
+    }
+  }
   const own = algorithm.serialise
+  if (algorithm.snapshot !== undefined) {
+    const snapshot = algorithm.snapshot(state)
+    return own !== undefined || carried(algorithm, snapshot) ? encode(snapshot) : undefined
+  }
   if (own === undefined || !refused.has(own)) {
     try {
       return encode(copyState(state))
-    } catch (error) {
+    } catch {
       // A map, a set, a function, a class instance or a cycle: not a state this copy can keep. With a codec of its own
-      // the algorithm encodes it now, as before; without one there is nothing that could.
-      if (own === undefined) throw uncheckpointable(algorithm.name, messageOf(error))
+      // the algorithm encodes it now, as before; without one there is nothing that could, and no checkpoint is kept.
+      if (own === undefined) return undefined
       refused.add(own)
     }
   }

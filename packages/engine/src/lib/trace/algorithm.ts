@@ -403,7 +403,8 @@ function stepper<S>(
   }
   const mark = (state: S, t: number): void => {
     if (run.enabled && shouldRecord(run.policy, { kind: 'checkpoint' }, t)) {
-      run.checkpoint(t, captureState(algorithm, state))
+      const taken = captureState(algorithm, state)
+      if (taken !== undefined) run.checkpoint(t, taken)
     }
   }
   return {

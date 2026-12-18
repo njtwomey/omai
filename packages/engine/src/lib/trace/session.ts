@@ -531,12 +531,12 @@ function openSession<S, C extends Config, K extends string>(
   )
   const due = (t: number): boolean => run.enabled && (everyStep || observed.some((l) => sched.due(l.path, t)))
   let slice: Slice<S> | undefined = options.start === undefined ? undefined : { ...options.start }
-  if (slice !== undefined && run.wants('checkpoint')) run.checkpoint(slice.t, captureState(raw, slice.state))
-  // Without a past, a fork keeps its first state to replay from (off the tape, which holds no checkpoints).
+  const start = slice !== undefined && run.wants('checkpoint') ? captureState(raw, slice.state) : undefined
+  if (slice !== undefined && start !== undefined) run.checkpoint(slice.t, start)
+  // Without a past, a fork keeps its first state to replay from (off the tape, which holds no checkpoints), when the
+  // codec carries it; a state it cannot carry leaves the fork running on, and only a seek into it fails (below).
   const origin: CheckpointEvent | undefined =
-    slice !== undefined && !past
-      ? { type: 'checkpoint', runId: run.runId, step: slice.t, state: encodeChecked(raw, slice.state) }
-      : undefined
+    slice !== undefined && !past ? originOf(raw, run.runId, slice.t, slice.state) : undefined
   const current = (): Slice<S> => {
     if (slice === undefined) slice = initialSlice(algorithm, { key: root, run, due })
     return slice
@@ -596,7 +596,10 @@ function openSession<S, C extends Config, K extends string>(
     // Without a past the run is replayed from its start, with the same keys: from `init`, or from a fork's first state.
     if (options.start === undefined) return runAlgorithm(raw, { key: root, maxSteps: t }).state
     if (origin === undefined)
-      throw new OmaiError('value', `${method.name}: a session without a past keeps no checkpoints`)
+      throw new OmaiError(
+        'value',
+        `${method.name}: a fork without a past whose first state the codec cannot carry has nothing to replay from`,
+      )
     return seek(raw, { schema: 'omai.run/1', events: [origin] }, t, { key: root })
   }
   // A state of the fork's own, as a checkpoint would give it back: what an edit changes in place stays in the fork.
@@ -673,6 +676,20 @@ function openSession<S, C extends Config, K extends string>(
     }
   }
   return self
+}
+
+// The first state of a fork without a past, as a checkpoint to replay from; none when the codec cannot carry it.
+function originOf<S, K extends string>(
+  raw: Algorithm<S, K>,
+  runId: string,
+  step: number,
+  state: S,
+): CheckpointEvent | undefined {
+  try {
+    return { type: 'checkpoint', runId, step, state: encodeChecked(raw, state) }
+  } catch {
+    return undefined
+  }
 }
 
 /** Options of {@link zoom}. */

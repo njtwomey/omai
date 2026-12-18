@@ -8,7 +8,7 @@ import { OmaiError } from '../base/index.ts'
 import { key } from '../random/index.ts'
 import { dict } from '../space/index.ts'
 import { type Algorithm, runAlgorithm } from './algorithm.ts'
-import { checkpointEvery } from './checkpoint.ts'
+import { checkpointEvery, seek } from './checkpoint.ts'
 import type { ObservableCase } from './observables.ts'
 import { decodeState, encodeState } from './serialise.ts'
 import { defineMethod, type Session, session } from './session.ts'
@@ -98,11 +98,11 @@ describe('a state the generic codec cannot carry', () => {
     expect(s.stateAt(2).seen.size).toBe(2)
   })
 
-  it('fails at the first checkpoint a policy asks for, and runs with none', () => {
-    expect(() => runAlgorithm(tally, { maxSteps: 3, tracer: recorder(), policy: checkpointEvery(2) })).toThrow(
-      OmaiError,
-    )
-    expect(runAlgorithm(tally, { maxSteps: 3, tracer: recorder() }).state.seen.size).toBe(3)
+  it('runs on its own with no checkpoints, though its policy asks for them: only a session with a past promises to seek', () => {
+    const rec = recorder()
+    expect(runAlgorithm(tally, { maxSteps: 3, tracer: rec, policy: checkpointEvery(2) }).state.seen.size).toBe(3)
+    expect(rec.run().events.filter((e) => e.type === 'checkpoint')).toEqual([])
+    expect(() => seek(tally, rec.run(), 2, { seed: 0 })).toThrow(OmaiError)
   })
 
   it('checkpoints with a codec of its own', () => {

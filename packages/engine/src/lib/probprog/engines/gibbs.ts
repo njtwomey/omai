@@ -462,7 +462,7 @@ export function gibbsAlgorithm<D = void>(
   data: D,
   options: GibbsOptions = {},
 ): Algorithm<GibbsState, keyof GibbsRunChannels> {
-  let blocks: Block[] = []
+  let blocks: Block[] | undefined
   const collapseOn = options.collapse ?? true
   const width = options.sliceWidth ?? 1
   const runAt = (values: Readonly<Record<string, Value>>, key?: Key): ProgramTrace =>
@@ -509,6 +509,9 @@ export function gibbsAlgorithm<D = void>(
       return { values, logJoint: item(primalOf(logJoint(model, data, values).logJoint)) }
     },
     step: (state, ctx) => {
+      // A run resumed from a checkpoint steps without running `init`: the plan reads the program's structure (which
+      // sites are conjugate, collapsible or discrete), which any prototype draw shows alike, so it is made again here.
+      blocks ??= plan(model, data, analyse(model, data, { key: foldIn(ctx.key, 0) }), collapseOn)
       let values: Record<string, Value> = { ...state.values }
       const collapsed = blocks.flatMap((b) => (b.kind === 'collapsed' ? [b.collapsed] : []))
       blocks.forEach((b, bi) => {
