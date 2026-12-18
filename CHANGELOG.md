@@ -176,6 +176,31 @@ Behaviour changes from the design review of December 2026 (D2, D7, D8):
   exact, a fork continues exactly, a fork on another seed draws anew where the steps are random), and an exemption may name
   a base (`docs/observability/README.md`, section 5).
 
+Behaviour changes from the design review of December 2026 (D1, one owner of randomness):
+- omai-engine: a missing key is resolved once, where a call or a run starts. A call uses `resolveKey` (`omai-engine/context`):
+  the key given, else `key(seed)` of a seed given, else the key the context (the default one if none is given) derives for
+  the function's name. A run (`runAlgorithm`, a session) uses the key given, else `key(seed)`, seed 0. About 190
+  functions that fell back to `key(0)` when no key was given now draw from the default context, so **a call with no key
+  gives other numbers than before**; pass `key(0)` to get the old ones. Results with an explicit key are unaffected by the
+  default context. `rfecvAlgorithm` and `trainState` require their key.
+- omai-engine: a step draws only from the key the run gives it, never from a key captured when the model or the algorithm
+  was made. **Trainer trajectories move for the same seed**: `fitAlgorithm` takes no key; its first state comes from the
+  run's init key, and dropout, an objective's noise and each epoch's minibatch order come from step keys. The same holds
+  for the samplers, filters and simulators that drew from a construction key (rejection and ratio-of-uniforms sampling,
+  AIS, EEMD, the DPP sampler, the KLL sketch, the ensemble Kalman and particle filters, likelihood weighting, NUTS on
+  discrete sites, the importance, evidence and PMCMC methods, SBC, the BiLSTM-CRF tagger, the factorial HMM), the bandit
+  runner (it loses its own seed rule), the Bayesian tree sampler and BART, deep and consensus clustering, the square attack
+  and decoding, RandAugment, the fairness reductions, the few-shot, metric, dual-encoder, semi-supervised and graph
+  trainers, stability selection, deep ensembles, MC dropout, the permutation, Shapley and SAGE estimates. Their factories
+  lose the `key` option the run now gives. A fork on another seed draws anew from the fork on.
+- omai-engine `nn`: a module built without a key inside a fit or a session takes its key from the run's build key
+  (`withBuildKey`, `buildKeyOf` in `trace`), so a fit's weights depend on its key alone and two fits on one key agree
+  whatever ran before them in the process. The default context's counter serves only modules built at top level.
+- omai-engine `trace`: a session on a key that is no seed's reports `seed` undefined and a run id `name:k<hex>`;
+  `runAlgorithm` given `key(n)` reports seed n. The agent base resolves its key with `resolveKey`.
+- Tests: R14 also holds a case marked `startOnly` (its randomness is at the start only) to a fork on another seed that
+  continues exactly; the exemptions for randomness with more than one owner are gone.
+
 ## 0.1.17
 
 Layout faults in omai-render found by a visual review of the ml-concepts site, inline maths in chart text, and two engine
