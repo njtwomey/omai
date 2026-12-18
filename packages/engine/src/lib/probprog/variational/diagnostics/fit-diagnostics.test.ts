@@ -66,7 +66,7 @@ describe('the ELBO site by site', () => {
   const sum = (xs: readonly number[]): number => xs.reduce((a, b) => a + b, 0)
 
   it('adds up to the ELBO of the same draws, data and latents apart', () => {
-    const d = diagnoseGuide(guide, model, { params: at(0.3), key: key(0), draws: 500 })
+    const d = diagnoseGuide(guide, model, { params: at(0.3), key: key(0), draws: 500, bySite: true })
     const sites = d.sites ?? []
     expect(sites.map((s) => [s.site, s.observed])).toEqual([
       ['m', false],
@@ -79,6 +79,15 @@ describe('the ELBO site by site', () => {
     expect([sites[0]?.logQ === 0, sites[1]?.logQ]).toEqual([false, 0])
   })
 
+  it('is not worked out unless asked, and asking changes nothing else', () => {
+    const plain = diagnoseGuide(guide, model, { params: at(0.3), key: key(0), draws: 200 })
+    const asked = diagnoseGuide(guide, model, { params: at(0.3), key: key(0), draws: 200, bySite: true })
+    expect(plain.sites).toBeUndefined()
+    expect(asked.sites).toHaveLength(2)
+    expect({ ...asked, sites: undefined }).toEqual({ ...plain, sites: undefined })
+    expect(diagnosticsJson(plain)['sites']).toBeUndefined()
+  })
+
   it('keeps the summed-out sites of a mixture together', () => {
     const mixture = (): void => {
       const mu = sample('mu', normal(0, 1))
@@ -89,6 +98,7 @@ describe('the ELBO site by site', () => {
       params: { mu_auto_loc: 1, mu_auto_scale: 0.5 },
       key: key(0),
       draws: 200,
+      bySite: true,
     })
     const sites = d.sites ?? []
     expect(sites.map((s) => s.site)).toEqual(['mu', '(summed out)'])

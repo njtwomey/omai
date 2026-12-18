@@ -4141,7 +4141,7 @@ the model layer, the inference methods, validation and the benchmark models.
     `importanceBound` (the importance-weighted log evidence, the ELBO and the gap between them), `boundOfRatios`.
     `chi-bound.ts`: `chiUpperBound` (the CUBO of a fitted guide from its draws, the upper end of the sandwich of the log evidence).
     `fit-diagnostics.ts`: `diagnoseGuide` (all of it from one set of draws, with a verdict in plain language and a `flagged`
-    flag, and the site terms) and `diagnosticsJson`; a method with its `diagnose` knob on offers the record of any state as the path
+    flag; asked `bySite`, the site terms too) and `diagnosticsJson`; a method with its `diagnose` knob on offers the record of any state as the path
     `svi/fit`. `vsbc.ts`: `variationalSbc` (variational SBC after Yao et al.: the ranks of the truth among
     draws of the guide fitted to simulated data sets, tested for uniformity by `probprog/validation`'s `sbc` and for
     symmetry by a randomisation test, with a verdict per marginal). The ELBO-trace diagnostics (`gradientMoments`) stay in

@@ -134,6 +134,8 @@ export interface DiagnoseOptions {
   readonly draws?: number
   /** The key of the draws (default fixed, so a diagnosis is reproducible). */
   readonly key?: Key
+  /** Also give the ELBO site by site, as `fit.sites` (default false: it evaluates the site densities of every draw again). */
+  readonly bySite?: boolean
 }
 
 /** What a posterior built by {@link variationalPosterior} remembers about its fit, so {@link diagnoseFit} can run the checks. */
@@ -266,7 +268,7 @@ export function variationalPosterior(
  * run's and is not changed by the verdict: a fit that converged to a poor approximation is `converged` with `fit.flagged`.
  *
  * @param posterior - A posterior from a variational method of the library.
- * @param options - The draws (default 1000) and the key.
+ * @param options - The draws (default 1000), the key, and `bySite` for the ELBO site by site in `fit.sites`.
  * @returns A posterior like the given one, with the checks in its diagnostics.
  * @throws OmaiError with code `value` for a posterior that no variational method built, and for fewer than 25 draws.
  * @concept variational-inference
@@ -292,6 +294,7 @@ export function diagnoseFit(posterior: Posterior, options: DiagnoseOptions = {})
     params: record.params,
     key: options.key ?? diagnoseKey,
     draws: options.draws ?? DEFAULT_DIAGNOSE_DRAWS,
+    bySite: options.bySite === true,
   })
   const evidence = d.bound.logEvidence
   const base = Number.isFinite(evidence.value)
@@ -334,7 +337,7 @@ export const diagnoseKnobs: Record<string, Space> = {
     default: false,
     label: 'diagnose the fit',
     description:
-      'run the importance checks (k-hat, ESS, evidence, gap, the ELBO by site) on the posterior and offer them as the path svi/fit; off, nothing else changes',
+      'run the importance checks (k-hat, ESS, evidence, gap) on the posterior and offer them, with the ELBO by site, as the path svi/fit; off, nothing else changes',
   }),
   diagnoseDraws: int(25, 100_000, {
     default: DEFAULT_DIAGNOSE_DRAWS,

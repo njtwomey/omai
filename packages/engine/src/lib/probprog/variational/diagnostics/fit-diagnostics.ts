@@ -30,7 +30,7 @@ export interface GuideDiagnostics {
   readonly flagged: boolean
   /** Not flagged, but the k-hat is in the `ok` band or `notes` is not empty: a fit to look at before relying on it. */
   readonly warned: boolean
-  /** The ELBO of the same draws site by site: which site the bound, and so the guide, loses on. */
+  /** The ELBO of the same draws site by site: which site the bound, and so the guide, loses on. Only when asked (`bySite`). */
   readonly sites?: readonly ElboSiteTerm[]
 }
 
@@ -67,7 +67,8 @@ function verdictOf(psis: PsisKhat, bound: ImportanceBound, notes: readonly strin
  *
  * @param guide - An automatic guide or a guide written by hand, with parameters in `options.params`.
  * @param model - The model.
- * @param options - The guide's parameters, the key and the number of draws (default 1000, at least 25).
+ * @param options - The guide's parameters, the key and the number of draws (default 1000, at least 25); `bySite` also
+ *   gives the ELBO site by site, which evaluates the site densities of every draw again.
  * @returns The records and the verdict.
  * @throws OmaiError with code `value` for fewer than 25 draws.
  * @concept variational-inference
@@ -87,9 +88,9 @@ function verdictOf(psis: PsisKhat, bound: ImportanceBound, notes: readonly strin
 export function diagnoseGuide<D = void>(
   guide: Model<D>,
   model: Model<D>,
-  options: GuideDrawOptions<D>,
+  options: GuideDrawOptions<D> & { readonly bySite?: boolean },
 ): GuideDiagnostics {
-  const r = guideRatios(guide, model, { ...options, bySite: true })
+  const r = guideRatios(guide, model, options)
   const psis = psisOfRatios(r.logRatios, r.values, r.degenerate)
   const bound = boundOfRatios(r.logRatios, r.degenerate)
   const moments = psis.moments ?? []

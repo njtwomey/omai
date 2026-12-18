@@ -149,10 +149,11 @@ describe('the fit of a state, on request', () => {
     const config = { learningRate: 0.05, diagnose: true }
     const s = session(method, { steps: 300, mode: 'eager', config })
     const fit = s.probe(300, 'svi/fit') as { khat: number; elbo: number; sites: { site: string; term: number }[] }
-    // The posterior carries the same record, and so does diagnosing the posterior by hand.
+    // The posterior carries the same record without the sites, which diagnosing it by hand gives when asked.
     const post = method.posterior?.(s.state, s.config) ?? failedPosterior('svi', 'none')
-    expect(fit).toEqual(post.diagnostics['fit'])
-    expect(fit).toEqual(diagnoseFit(post).diagnostics['fit'])
+    const { sites: _, ...own } = fit
+    expect(post.diagnostics['fit']).toEqual(own)
+    expect(fit).toEqual(diagnoseFit(post, { bySite: true }).diagnostics['fit'])
     expect(fit.khat).toBeLessThan(0.5)
     expect(fit.sites.map((x) => x.site)).toEqual(['m', 'y'])
     expect(fit.sites.reduce((a, x) => a + x.term, 0)).toBeCloseTo(fit.elbo, 10)

@@ -391,7 +391,7 @@ export function variationalMethod(
   /** The importance checks of the state's guide, the record `diagnoseFit` puts on the posterior. */
   const fitOf = (state: SviState, config: Config): Json => {
     const built = posterior(state, { ...config, diagnose: false })
-    return diagnoseFit(built, { draws: num(config, 'diagnoseDraws') }).diagnostics['fit'] as Json
+    return diagnoseFit(built, { draws: num(config, 'diagnoseDraws'), bySite: true }).diagnostics['fit'] as Json
   }
   /** What the number of this configuration is (a bound or not): the guide's and the estimator's declarations. */
   const boundOfConfig = (g: AutoGuide<void> | Model, config: Config) => {
