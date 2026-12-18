@@ -20,6 +20,7 @@
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "name": "sampling/window-adaptation",
       "seed": null,
+      "key": [740722978,133767948],
       "version": "0.1.17",
       "config": {
         "dim": 2,
@@ -506,6 +507,7 @@
       "runId": "sampleChains:none/chain-0",
       "name": "hmc",
       "seed": null,
+      "key": [447234626,1449284415],
       "version": "0.1.17",
       "config": {
         "dim": 2,

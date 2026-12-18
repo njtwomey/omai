@@ -275,7 +275,12 @@ export function snapshotOf<S>(algorithm: Algorithm<S>, state: S): S {
 /** Options for {@link runAlgorithm}. */
 export interface RunOptions {
   readonly maxSteps: number
+  /** The seed the steps draw from: `key(seed)`, which is `key(0)` when neither this nor `key` is given. */
   readonly seed?: number
+  /**
+   * The root key the steps draw from, in place of the seed's. A run given a key that is not `key(seed)` records its words
+   * in its `run` event, so that `seek` rebuilds its draws from the tape.
+   */
   readonly key?: Key
   readonly tracer?: Tracer
   readonly policy?: TracePolicy
@@ -302,6 +307,17 @@ export interface RunResult<S> {
 
 function rootKey(options: Pick<RunOptions, 'key' | 'seed'>): Key {
   return options.key ?? makeKey(options.seed ?? 0)
+}
+
+/**
+ * What a run event says of the draws beyond its seed: the words of the key, when the run draws from one that is not
+ * `key(seed)` (a derived key, or a key given with another seed or none), since `seek` rebuilds the draws from the event.
+ */
+function keyRecord(options: Pick<RunOptions, 'key' | 'seed'>): { readonly key?: readonly [number, number] } {
+  const given = options.key
+  if (given === undefined) return {}
+  const own = makeKey(options.seed ?? 0).words
+  return given.words[0] === own[0] && given.words[1] === own[1] ? {} : { key: [given.words[0], given.words[1]] }
 }
 
 /** A run that records nothing, for the drivers that are given no run to record into. */
@@ -482,6 +498,7 @@ export function runAlgorithm<S>(algorithm: Algorithm<S>, options: RunOptions): R
   const info = {
     name: algorithm.name,
     seed: options.seed ?? null,
+    ...keyRecord(options),
     config: algorithm.config,
     ...(options.runId === undefined ? {} : { runId: options.runId }),
     ...(algorithm.schema === undefined ? {} : { schema: algorithm.schema }),
