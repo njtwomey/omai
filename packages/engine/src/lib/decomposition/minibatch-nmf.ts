@@ -19,8 +19,6 @@ import {
   divergedIfNotFinite,
   type ObservationOf,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   toleranceStop,
@@ -538,8 +536,6 @@ export function miniBatchNmfAlgorithm(
         weights: { role: 'state', value: s.w.flat(), shape: [n, k] },
       },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as MiniBatchNmfState,
   }
 }
 

@@ -4,6 +4,7 @@ import { blobs } from '../datasets/index.ts'
 import { key } from '../random/index.ts'
 import {
   channels,
+  encodeState,
   observablePolicy,
   policies,
   recorder,
@@ -86,7 +87,7 @@ describe('hdbscanAlgorithm', () => {
     expect(whole.state.rows.some((r) => !Number.isFinite(r[2]))).toBe(true)
     for (const cut of [3, 9, 12, whole.steps - 1]) {
       const half = runAlgorithm(alg, { maxSteps: cut }).state
-      const stored = viaJson(alg.serialise?.(half) ?? null)
+      const stored = viaJson(encodeState(alg, half) ?? null)
       const rest = runAlgorithm(alg, { maxSteps: 100, start: { state: stored, step: cut, serialised: true } })
       expect([...rest.state.labels]).toEqual([...whole.state.labels])
       expect(rest.state.rows).toEqual(whole.state.rows)
@@ -98,9 +99,9 @@ describe('hdbscanAlgorithm', () => {
   it('never changes a state it was given', () => {
     const alg = hdbscanAlgorithm(twoGroups, { minClusterSize: 3 })
     const early = runAlgorithm(alg, { maxSteps: 4 }).state
-    const before = JSON.stringify(alg.serialise?.(early))
+    const before = JSON.stringify(encodeState(alg, early))
     runAlgorithm(alg, { maxSteps: 100, start: { state: early, step: 4 } })
-    expect(JSON.stringify(alg.serialise?.(early))).toBe(before)
+    expect(JSON.stringify(encodeState(alg, early))).toBe(before)
   })
 
   it('selects the leaves of the condensed tree when asked, and many more small clusters on blobs', () => {

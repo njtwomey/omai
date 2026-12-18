@@ -18,8 +18,6 @@ import {
   divergedIfNotFinite,
   type ObservationOf,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannel,
   stepChannels,
   type TensorSteps,
@@ -175,8 +173,6 @@ export function somAlgorithm(
         },
       },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as SomState,
   }
 }
 

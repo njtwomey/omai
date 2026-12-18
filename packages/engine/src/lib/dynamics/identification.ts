@@ -6,7 +6,7 @@
  * sample at a time (with a forgetting factor to follow a changing system).
  */
 
-import { type Json, OmaiError } from '../base/index.ts'
+import { OmaiError } from '../base/index.ts'
 import { ddot, dgemv, eig, lstsq, pinv, solve, svd } from '../numerics/linalg/index.ts'
 import { leastSquares } from '../optim/index.ts'
 import { type Key, key, normal } from '../random/index.ts'
@@ -37,8 +37,6 @@ import {
   divergedIfNotFinite,
   type RealSteps,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   tensor as tensorSource,
@@ -852,8 +850,6 @@ export function rlsAlgorithm(regression: Regression, options: RlsOptions = {}): 
     },
     done: (s) => divergedIfNotFinite(s.theta, s.covariance, s.error, s.gain) ?? (s.t >= n ? 'completed' : undefined),
     reason: (_s, _t, status) => (status === 'completed' ? `the last of ${n} samples was used` : undefined),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j: Json) => stateFromJson(j) as RlsState,
   }
 }
 

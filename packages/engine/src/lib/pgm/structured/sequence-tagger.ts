@@ -54,8 +54,6 @@ import {
   type RealSteps,
   runAlgorithm,
   type Stepped,
-  stateFromJson,
-  stateToJson,
   stepChannel,
   stepChannels,
   type TraceTarget,
@@ -528,8 +526,6 @@ export function taggerAlgorithm(
       if (s.step > 0 && !Number.isFinite(s.loss)) return 'diverged'
       return s.step >= total ? 'completed' : undefined
     },
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as TrainState,
     observe: (s): ObservationOf<TaggerChannels> => ({
       metrics: Number.isNaN(s.loss) ? {} : { loss: s.loss, gradNorm: s.gradNorm },
       tensors: Object.fromEntries(

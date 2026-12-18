@@ -32,8 +32,6 @@ import {
   type RealSteps,
   type RunStatus,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
 } from '../trace/index.ts'
@@ -211,8 +209,6 @@ export function cStepAlgorithm(
       metrics: Number.isFinite(s.logdet) ? { logdet: s.logdet, determinant: Math.exp(s.logdet), ...fallOf(s) } : {},
       tensors: { subset: { role: 'state', value: s.support, shape: [h] } },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as CStepState,
   }
 }
 
@@ -366,8 +362,6 @@ export function fastMcdAlgorithm(
       metrics: Number.isFinite(s.logdet) ? { determinant: s.determinant, logdet: s.logdet, ...fallOf(s) } : {},
       tensors: { subset: { role: 'state', value: s.subset, shape: [hSize] } },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as FastMcdState,
   }
 }
 
@@ -635,8 +629,6 @@ export function ellipticEnvelope(
         observe: (s): ObservationOf<CStepChannels> => ({
           metrics: Number.isFinite(s.logdet) ? { determinant: s.determinant, logdet: s.logdet } : {},
         }),
-        serialise: (s) => stateToJson(s),
-        deserialise: (j) => stateFromJson(j) as FastMcdState,
       }
     },
     maxSteps: (h) => (h.method === 'mcd' ? 30 : 1),

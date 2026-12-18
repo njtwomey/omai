@@ -50,8 +50,10 @@ import {
   type Config,
   type Contract,
   channelSources,
+  decodeState,
   defineContract,
   derived,
+  encodeState,
   Log,
   numberFromJson,
   numberToJson,
@@ -710,7 +712,7 @@ export function nutsMethod(model: MethodModel, options: { readonly name?: string
             drawIndex: s.drawIndex,
             failure: s.failure === null ? null : stateToJson(s.failure),
             chains: s.chains.map((ch) => ({
-              warm: ch.warm === null ? null : (shared.serialise?.(ch.warm) ?? null),
+              warm: ch.warm === null ? null : encodeState(shared, ch.warm),
               chain: ch.chain === null ? null : chainToJson(ch.chain),
               tuned:
                 ch.tuned === null
@@ -737,7 +739,7 @@ export function nutsMethod(model: MethodModel, options: { readonly name?: string
               chains: o.chains.map((ch): NutsChainState => {
                 const tuned = ch['tuned'] as { stepSize: Json; inverseMassMatrix: Json } | null
                 return {
-                  warm: ch['warm'] === null ? null : (shared.deserialise?.(ch['warm'] as Json) ?? null),
+                  warm: ch['warm'] === null ? null : decodeState(shared, ch['warm'] as Json),
                   chain: ch['chain'] === null ? null : chainFromJson<HMCState>(ch['chain'] as Json),
                   tuned:
                     tuned === null

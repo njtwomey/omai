@@ -3,7 +3,7 @@ import { generate } from '../data/index.ts'
 import { pulseTrain } from '../datasets/index.ts'
 import { key } from '../random/index.ts'
 import { toArray, toFlat } from '../tensor/index.ts'
-import { policies, recorder, runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, policies, recorder, runAlgorithm } from '../trace/index.ts'
 import {
   convolutionalAnalysis,
   convolutionalDictionaryContract,
@@ -179,7 +179,7 @@ describe('convolutionalSparseCode', () => {
     const alg = convolutionalSparseCodeAlgorithm([[1, 2, 1]], y, { lambda: 0.1 })
     const whole = runAlgorithm(alg, { maxSteps: 12 })
     const half = runAlgorithm(alg, { maxSteps: 5 }).state
-    const stored = viaJson(alg.serialise?.(half) ?? null)
+    const stored = viaJson(encodeState(alg, half) ?? null)
     // The budget of a resumed run counts from where it starts.
     const rest = runAlgorithm(alg, { maxSteps: 7, start: { state: stored, step: 5, serialised: true } })
     expect(Array.from(rest.state.x)).toEqual(Array.from(whole.state.x))
@@ -327,8 +327,8 @@ describe('the learner as an algorithm', () => {
   it('serialises a state through JSON and resumes to the same end (and the same init from the same key)', () => {
     const whole = runAlgorithm(alg, { maxSteps: 6, key: key(2) })
     const half = runAlgorithm(alg, { maxSteps: 3, key: key(2) }).state
-    const stored = viaJson(alg.serialise?.(half) ?? null)
-    const back = alg.deserialise?.(stored)
+    const stored = viaJson(encodeState(alg, half) ?? null)
+    const back = decodeState(alg, stored)
     expect(Array.from(back?.filters ?? [])).toEqual(Array.from(half.filters))
     const rest = runAlgorithm(alg, { maxSteps: 3, key: key(2), start: { state: stored, step: 3, serialised: true } })
     expect(Array.from(rest.state.filters)).toEqual(Array.from(whole.state.filters))

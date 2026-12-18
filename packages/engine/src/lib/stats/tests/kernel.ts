@@ -20,8 +20,6 @@ import {
   type RunOptions,
   runAlgorithm,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   withContract,
 } from '../../trace/index.ts'
@@ -262,8 +260,6 @@ export function permutationNullAlgorithm(
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'a statistic is not a number' : `all ${total} permutations drawn`,
     observe: (s): ObservationOf<PermutationNullChannels> => ({ metrics: { resamples: s.done } }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as KernelTestState,
   }
 }
 

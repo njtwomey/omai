@@ -423,8 +423,6 @@ export function contrastiveDualEncoderAlgorithm(
         embeddingsB: { role: 'output' as const, value: state.embeddingsB },
       },
     }),
-    serialise: stateToJson,
-    deserialise: (j) => stateFromJson(j) as ContrastiveDualEncoderState,
   }
 }
 

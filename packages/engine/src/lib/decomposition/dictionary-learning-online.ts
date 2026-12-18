@@ -21,8 +21,6 @@ import {
   type ObservationOf,
   type RealSteps,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   toleranceStop,
@@ -313,8 +311,6 @@ export function miniBatchDictionaryLearningAlgorithm(
         codes: { role: 'state', value: s.code.flat(), shape: [s.code.length, k] },
       },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as MiniBatchState,
   }
 }
 

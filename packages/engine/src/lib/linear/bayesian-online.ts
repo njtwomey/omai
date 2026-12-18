@@ -29,8 +29,6 @@ import {
   defineContract,
   derived,
   scalar,
-  stateFromJson,
-  stateToJson,
   tensor,
   withContract,
 } from '../trace/index.ts'
@@ -156,8 +154,6 @@ export function bayesianOnlineAlgorithm(
     },
     done: (s) => (s.n >= y.length ? 'completed' : undefined),
     reason: (_s, _t, status) => (status === 'completed' ? `every row is conditioned on (${y.length})` : undefined),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as BayesianOnlineState,
   }
 }
 

@@ -796,7 +796,9 @@ function mctsEngine<S, A>(
   options: MctsOptions<S, A>,
 ): Algorithm<
   MctsState<S, A> & {
-    readonly tree: TreeNode<S, A>
+    // The root is the tree itself: one object, so that a state rebuilt from a checkpoint (which copies every reference
+    // apart) still grows the tree it reports.
+    readonly root: TreeNode<S, A>
     path: string[]
     simulations: number
     tally: CandidateTally
@@ -856,12 +858,12 @@ function mctsEngine<S, A>(
     }),
     init: () => {
       const tree = node(state)
-      return { root: tree, tree, actions: tree.actions, simulations: 0, tally: tallyOf([]), path: [] }
+      return { root: tree, actions: tree.actions, simulations: 0, tally: tallyOf([]), path: [] }
     },
     step: (s, ctx) => {
       const rng = new Generator(ctx.key)
-      const path: TreeNode<S, A>[] = [s.tree]
-      let n = s.tree
+      const path: TreeNode<S, A>[] = [s.root]
+      let n = s.root
       // Selection and expansion: descend by the upper confidence rule, creating the first unvisited node.
       while (!n.terminal) {
         const i = select(n)
@@ -925,7 +927,7 @@ function mctsEngine<S, A>(
     },
     tally: (s) => s.tally,
     observe: (s): ObservationOf<MctsChannels> => {
-      const { visits, values } = rootStatistics(s.tree)
+      const { visits, values } = rootStatistics(s.root)
       const shape = [visits.length]
       return {
         metrics: { simulations: s.simulations, best: visits.reduce((m, v) => Math.max(m, v), 0) },
@@ -992,10 +994,10 @@ export function mcts<S, A>(game: Game<S, A>, state: S, options: MctsOptions<S, A
     throw new OmaiError('value', `mcts: simulations ${simulations} must be a positive integer`)
   }
   const { state: s } = runAlgorithm(mctsEngine(game, state, options), { ...run, maxSteps: simulations })
-  const { visits, values } = rootStatistics(s.tree)
+  const { visits, values } = rootStatistics(s.root)
   return {
-    action: s.tree.actions.length === 0 ? undefined : s.tree.actions[argmaxOf(visits)],
-    actions: s.tree.actions,
+    action: s.root.actions.length === 0 ? undefined : s.root.actions[argmaxOf(visits)],
+    actions: s.root.actions,
     visits,
     values,
     simulations: s.simulations,

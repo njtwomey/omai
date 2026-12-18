@@ -52,8 +52,6 @@ import {
   onceChannel,
   onlyWhen,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   valueTypes,
@@ -273,8 +271,6 @@ export function selfPacedAlgorithm(
         losses: { role: 'state', value: s.losses, shape: [n] },
       },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as SelfPacedState,
   }
 }
 

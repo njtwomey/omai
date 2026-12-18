@@ -2,7 +2,7 @@ import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { key, normal, uniform } from '../../random/index.ts'
 import { toFlat } from '../../tensor/index.ts'
-import { runAlgorithm } from '../../trace/index.ts'
+import { decodeState, encodeState, runAlgorithm } from '../../trace/index.ts'
 import * as L from './index.ts'
 
 /** A rank-r matrix with a share of its entries observed (noise-free), from a seed. */
@@ -64,7 +64,7 @@ describe('alternating least squares', () => {
     const alg = L.alsCompletionAlgorithm(obs, { rank: 2 })
     const straight = runAlgorithm(alg, { maxSteps: 6, key: key(1) }).state
     const first = runAlgorithm(alg, { maxSteps: 2, key: key(1) })
-    const stored = JSON.parse(JSON.stringify(alg.serialise?.(first.state)))
+    const stored = JSON.parse(JSON.stringify(encodeState(alg, first.state)))
     const resumed = runAlgorithm(alg, {
       maxSteps: 4,
       key: key(1),
@@ -170,7 +170,7 @@ describe('SVD++', () => {
     const alg = L.svdppAlgorithm(obs, { rank: 2, negatives: 1 })
     const straight = runAlgorithm(alg, { maxSteps: 6, key: key(1) }).state
     const first = runAlgorithm(alg, { maxSteps: 2, key: key(1) })
-    const stored = JSON.parse(JSON.stringify(alg.serialise?.(first.state)))
+    const stored = JSON.parse(JSON.stringify(encodeState(alg, first.state)))
     const resumed = runAlgorithm(alg, {
       maxSteps: 4,
       key: key(1),
@@ -242,7 +242,7 @@ describe('soft-impute', () => {
     const { obs } = problem(13)
     const alg = L.softImputeAlgorithm(obs, { lambda: 0.2 })
     const first = runAlgorithm(alg, { maxSteps: 2, seed: 0 })
-    const stored = JSON.parse(JSON.stringify(alg.serialise?.(first.state)))
+    const stored = JSON.parse(JSON.stringify(encodeState(alg, first.state)))
     const straight = runAlgorithm(alg, { maxSteps: 5, seed: 0 }).state
     const resumed = runAlgorithm(alg, {
       maxSteps: 3,
@@ -250,7 +250,7 @@ describe('soft-impute', () => {
       start: { state: stored, step: 2, serialised: true },
     }).state
     expect(resumed.z).toEqual(straight.z)
-    const initial = JSON.parse(JSON.stringify(alg.serialise?.(alg.init(key(0)))))
-    expect(alg.deserialise?.(initial)?.relativeChange).toBe(Number.POSITIVE_INFINITY)
+    const initial = JSON.parse(JSON.stringify(encodeState(alg, alg.init(key(0)))))
+    expect(decodeState(alg, initial)?.relativeChange).toBe(Number.POSITIVE_INFINITY)
   })
 })

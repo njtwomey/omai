@@ -19,8 +19,6 @@ import {
   channels,
   type ObservationOf,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   toleranceStop,
@@ -490,8 +488,6 @@ export function factorialHmmAlgorithm(
       },
       tensors: { bias: { role: 'param', value: s.params.bias, shape: [D] } },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as FactorialHmmState,
   }
 }
 

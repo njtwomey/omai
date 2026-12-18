@@ -21,8 +21,6 @@ import {
   type RunOptions,
   runAlgorithm,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   tensor,
@@ -272,8 +270,6 @@ export function hnswAlgorithm(data: TensorLike, options: HnswOptions): Algorithm
     // Every point goes in either way, so the index is whole; a graph over non-finite points is reported at the end.
     done: (s) => (s.inserted >= n ? (divergedIfNotFinite(flat) ?? 'converged') : undefined),
     reason: (_s, _t, status) => (status === 'diverged' ? 'a point has a coordinate that is not finite' : undefined),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as HnswState,
   }
 }
 

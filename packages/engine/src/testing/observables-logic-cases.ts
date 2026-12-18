@@ -181,6 +181,7 @@ const procedures: ObservableCase[] = [
   simulationCase('groundedAlgorithm', () => logic.groundedAlgorithm(logic.framework(['a', 'b'], [['a', 'b']]))),
   simulationCase('mlnGibbsAlgorithm', () => logic.mlnGibbsAlgorithm(coin(), { burnIn: 2 }), { steps: 10 }),
   simulationCase('mlnMcSatAlgorithm', () => logic.mlnMcSatAlgorithm(coin(), { burnIn: 2, sampler: 'exact' }), {
+    randomSteps: true,
     steps: 10,
   }),
   simulationCase('productionSystemAlgorithm', () =>

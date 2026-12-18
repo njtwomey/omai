@@ -59,8 +59,6 @@ import {
   divergedIfNotFinite,
   type ObservationOf,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
 } from '../trace/index.ts'
@@ -327,8 +325,6 @@ export function kPrototypesAlgorithm(
     done: (s) => divergedIfNotFinite(s.cost) ?? (s.phase === 'assign' && s.moved === 0 ? 'converged' : undefined),
     reason: (_s, _t, status) => (status === 'converged' ? 'an assignment moved no row' : undefined),
     observe: observeState,
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as KPrototypesState,
   }
 }
 

@@ -6,7 +6,7 @@ import { ndtri } from '../numerics/special/index.ts'
 import { key } from '../random/index.ts'
 import { empiricalCovariance } from '../stats/index.ts'
 import { item, toArray } from '../tensor/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, runAlgorithm } from '../trace/index.ts'
 import { edgeRecovery, graphEdges } from './evaluation.ts'
 import {
   clime,
@@ -64,7 +64,7 @@ describe('Meinshausen-Buhlmann neighbourhood selection', () => {
     const run = runAlgorithm(alg, { maxSteps: 10 })
     expect(run.steps).toBe(4)
     expect(run.state.node).toBe(4)
-    expect(alg.deserialise?.(alg.serialise?.(run.state) ?? null)).toEqual(run.state)
+    expect(decodeState(alg, encodeState(alg, run.state) ?? null)).toEqual(run.state)
     expect(() =>
       neighbourhoodSelection([
         [1, 2],

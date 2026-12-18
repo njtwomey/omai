@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest'
 import { families } from '../dists/index.ts'
 import { glmSolvers, solverConfigOf } from '../optim/index.ts'
 import { key } from '../random/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { encodeState, runAlgorithm } from '../trace/index.ts'
 import { fitGam, GAM_DEFAULTS, gamAlgorithm, gamProblem, s } from './index.ts'
 
 const n = 60
@@ -53,7 +53,7 @@ describe('GAM with a solver of the slot', () => {
     const algorithm = gamAlgorithm(problem, hyper, key(0))
     const straight = runAlgorithm(algorithm, { key: key(0), maxSteps: 6 })
     const head = runAlgorithm(algorithm, { key: key(0), maxSteps: 3 })
-    const json = algorithm.serialise?.(head.state)
+    const json = encodeState(algorithm, head.state)
     const resumed = runAlgorithm(algorithm, {
       key: key(0),
       maxSteps: 6 - head.steps,

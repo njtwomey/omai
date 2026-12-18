@@ -6,7 +6,7 @@ import { gpFunctionTasks } from '../../datasets/index.ts'
 import { adam } from '../../optim/index.ts'
 import { key, normal } from '../../random/index.ts'
 import { item, ravel, reshape, stack, tensor, toFlat, type Value } from '../../tensor/index.ts'
-import { runAlgorithm } from '../../trace/index.ts'
+import { decodeState, encodeState, runAlgorithm } from '../../trace/index.ts'
 import type { Params } from '../module/module.ts'
 import { neuralProcess } from '../module/neural-process.ts'
 import { neuralProcessAlgorithm, neuralProcessLoss, trainNeuralProcess } from './neural-process.ts'
@@ -138,7 +138,7 @@ describe('neuralProcessAlgorithm and trainNeuralProcess', () => {
     const algorithm = neuralProcessAlgorithm(options)
     const run = runAlgorithm(algorithm, { maxSteps: 4, key: key(9) })
     expect(run.status).toBe('completed')
-    const back = algorithm.deserialise?.(algorithm.serialise?.(run.state) ?? null)
+    const back = decodeState(algorithm, encodeState(algorithm, run.state) ?? null)
     expect(back?.iteration).toBe(4)
     expect(back?.history.map((h) => h.loss)).toEqual(a.history.map((h) => h.loss))
   })

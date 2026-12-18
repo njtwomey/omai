@@ -38,8 +38,6 @@ import {
   type RealSteps,
   runAlgorithm,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   withContract,
 } from '../trace/index.ts'
@@ -437,8 +435,6 @@ export function trepanAlgorithm(
       }),
       trepanContract,
     ),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as TrepanState,
     observe: (s): ObservationOf<TrepanChannels> => ({ metrics: { internalNodes: s.internal, queries: s.queries } }),
   }
 }

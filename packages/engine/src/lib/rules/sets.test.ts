@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { CONTACT_LENSES, plantedRules } from '../../testing/rules.ts'
 import { toFlat } from '../tensor/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, runAlgorithm } from '../trace/index.ts'
 import { decisionTreeClassifier } from '../trees/index.ts'
 import {
   decisionTableAlgorithm,
@@ -71,7 +71,7 @@ describe('decision table', () => {
     const alg = decisionTableAlgorithm(lenses, { nominal: CONTACT_LENSES.nominal })
     const { state } = runAlgorithm(alg, { maxSteps: 20 })
     expect(state.subset.length).toBeGreaterThan(0)
-    expect(alg.deserialise?.(JSON.parse(JSON.stringify(alg.serialise?.(state))))).toEqual(state)
+    expect(decodeState(alg, JSON.parse(JSON.stringify(encodeState(alg, state))))).toEqual(state)
   })
 
   it('a numeric feature is binned and its cells read as threshold literals', () => {

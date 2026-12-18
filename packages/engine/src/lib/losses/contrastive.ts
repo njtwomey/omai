@@ -53,7 +53,7 @@ import {
   variance,
   where,
 } from '../tensor/index.ts'
-import { checkScalar, type LossOptions, reduce } from './_reduce.ts'
+import { checkMatched, checkRowLabels, checkScalar, type LossOptions, reduce } from './_reduce.ts'
 import { l2Normalise, pairwiseDistance } from './_vectors.ts'
 import { crossEntropy } from './classification.ts'
 
@@ -149,11 +149,12 @@ export function ntXent(
   options: { readonly temperature?: number } = {},
 ): Value {
   const [e] = promoteFloat(embeddings) as [Value]
+  const y = asTensor(labels)
+  checkRowLabels('ntXent', e, y)
   const n = e.shape[0] ?? 0
   const z = l2Normalise(e, 2.220446049250313e-16)
   checkScalar('ntXent', 'temperature', options.temperature, 'positive')
   const sim = div(matmul(z, transpose(z)), options.temperature ?? 0.07)
-  const y = asTensor(labels)
   const same = equal(expandDims(y, 1), expandDims(y, 0))
   const positives = sub(cast(same, 'float64'), eye(n))
   // One positive for every anchor (two views of each row, the case of SimCLR): the loss is the cross-entropy of finding
@@ -286,6 +287,7 @@ export function hingeEmbedding(
 ): Value {
   checkScalar('hingeEmbedding', 'margin', options.margin, 'nonNegative')
   const [d, t] = promoteFloat(x, y) as [Value, Value]
+  checkMatched('hingeEmbedding', d, t, ['x', 'y'])
   return reduce(where(greater(t, 0), d, relu(sub(options.margin ?? 1, d))), options)
 }
 
@@ -315,6 +317,8 @@ export function supervisedContrastive(
   checkScalar('supervisedContrastive', 'temperature', options.temperature, 'positive')
   checkScalar('supervisedContrastive', 'baseTemperature', options.baseTemperature, 'positive')
   const [f] = promoteFloat(features) as [Value]
+  const y = asTensor(labels)
+  checkRowLabels('supervisedContrastive', f, y, ['features', 'labels'])
   const z = (options.normalise ?? true) ? l2Normalise(f) : f
   const t = options.temperature ?? 0.07
   const n = z.shape[0] ?? 0
@@ -323,7 +327,6 @@ export function supervisedContrastive(
   const others = sub(1, eye(n))
   const logits = where(greater(others, 0), sim, Number.NEGATIVE_INFINITY)
   const logProb = where(greater(others, 0), logSoftmax(logits, 1), 0)
-  const y = asTensor(labels)
   const positives = mul(cast(equal(expandDims(y, 1), expandDims(y, 0)), 'float64'), others)
   const counts = sum(positives, 1)
   const anchors = cast(greater(counts, 0), 'float64')
@@ -809,6 +812,7 @@ export function vicreg(z1: TensorLike, z2: TensorLike, options: VicregOptions = 
 export function alignment(x: TensorLike, y: TensorLike, options: { readonly alpha?: number } = {}): Value {
   checkScalar('alignment', 'alpha', options.alpha, 'positive')
   const [a, b] = promoteFloat(x, y) as [Value, Value]
+  checkMatched('alignment', a, b, ['x', 'y'])
   const alpha = options.alpha ?? 2
   const sq = sum(square(sub(a, b)), -1)
   return mean(alpha === 2 ? sq : pow(sq, alpha / 2))

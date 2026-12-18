@@ -4,14 +4,14 @@
 
 Probabilistic data structures for streams: Bloom, counting Bloom and cuckoo filters, the Count-Min and Count sketches, Misra-Gries and Space-Saving heavy hitters, HyperLogLog distinct counting, MinHash with banded LSH, reservoir sampling, the Greenwald-Khanna, t-digest and KLL quantile sketches, and the skip list. Each has the guarantee it is known for stated and tested, every hash is seeded by a number or a `Key`, and the ones worth watching are algorithms.
 
-- algorithm `countMinAlgorithm`: Count-Min sketch over a stream. `src/lib/sketches/frequency.ts:246` `omai-engine/sketches`
-- algorithm `cuckooFilterAlgorithm`: Cuckoo filter insertion. `src/lib/sketches/membership.ts:685` `omai-engine/sketches`
-- algorithm `gkSummaryAlgorithm`: Greenwald-Khanna quantile summary. `src/lib/sketches/quantiles.ts:636` `omai-engine/sketches`
-- algorithm `kllSketchAlgorithm`: KLL quantile sketch. `src/lib/sketches/quantiles.ts:702` `omai-engine/sketches`
-- algorithm `p2Algorithm`: P-squared streaming quantile estimate. `src/lib/sketches/quantiles.ts:778` `omai-engine/sketches`
-- algorithm `skipListAlgorithm`: Skip list construction. `src/lib/sketches/skiplist.ts:330` `omai-engine/sketches`
-- algorithm `spaceSavingAlgorithm`: Space-Saving heavy hitters. `src/lib/sketches/frequency.ts:583` `omai-engine/sketches`
+- algorithm `countMinAlgorithm`: Count-Min sketch over a stream. `src/lib/sketches/frequency.ts:244` `omai-engine/sketches`
+- algorithm `cuckooFilterAlgorithm`: Cuckoo filter insertion. `src/lib/sketches/membership.ts:681` `omai-engine/sketches`
+- algorithm `gkSummaryAlgorithm`: Greenwald-Khanna quantile summary. `src/lib/sketches/quantiles.ts:634` `omai-engine/sketches`
+- algorithm `kllSketchAlgorithm`: KLL quantile sketch. `src/lib/sketches/quantiles.ts:700` `omai-engine/sketches`
+- algorithm `p2Algorithm`: P-squared streaming quantile estimate. `src/lib/sketches/quantiles.ts:776` `omai-engine/sketches`
+- algorithm `skipListAlgorithm`: Skip list construction. `src/lib/sketches/skiplist.ts:328` `omai-engine/sketches`
+- algorithm `spaceSavingAlgorithm`: Space-Saving heavy hitters. `src/lib/sketches/frequency.ts:579` `omai-engine/sketches`
 
-- structure `bloomFilter`: Bloom filter for approximate set membership. `src/lib/sketches/membership.ts:228` `omai-engine/sketches`
-- structure `countMinSketch`: Count-Min sketch for stream frequencies. `src/lib/sketches/frequency.ts:180` `omai-engine/sketches`
-- structure `hyperLogLog`: HyperLogLog distinct-count sketch. `src/lib/sketches/cardinality.ts:185` `omai-engine/sketches`
+- structure `bloomFilter`: Bloom filter for approximate set membership. `src/lib/sketches/membership.ts:226` `omai-engine/sketches`
+- structure `countMinSketch`: Count-Min sketch for stream frequencies. `src/lib/sketches/frequency.ts:178` `omai-engine/sketches`
+- structure `hyperLogLog`: HyperLogLog distinct-count sketch. `src/lib/sketches/cardinality.ts:183` `omai-engine/sketches`

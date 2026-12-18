@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { full, sum, toFlat } from '../tensor/index.ts'
 import {
   channels,
+  encodeState,
   observablePolicy,
   policies,
   recorder,
@@ -81,7 +82,7 @@ describe('rfeAlgorithm', () => {
     const alg = rfeAlgorithm(bySum, data, { nFeaturesToSelect: 1 })
     const whole = runAlgorithm(alg, { maxSteps: 10 })
     const half = runAlgorithm(alg, { maxSteps: 2 }).state
-    const stored = viaJson(alg.serialise?.(half) ?? null)
+    const stored = viaJson(encodeState(alg, half) ?? null)
     const rest = runAlgorithm(alg, { maxSteps: 10, start: { state: stored, step: 2, serialised: true } })
     expect(rest.state.support).toEqual(whole.state.support)
     expect(rest.state.ranking).toEqual(whole.state.ranking)
@@ -127,7 +128,7 @@ describe('rfecvAlgorithm', () => {
     expect(whole.state.final).not.toBeNull()
     expect(metricsOf(rec, 'rfecv/best')).toEqual([1])
     const half = runAlgorithm(alg, { maxSteps: 1 }).state
-    const stored = viaJson(alg.serialise?.(half) ?? null)
+    const stored = viaJson(encodeState(alg, half) ?? null)
     const rest = runAlgorithm(alg, { maxSteps: 10, start: { state: stored, step: 1, serialised: true } })
     expect(rest.state.final?.support).toEqual(whole.state.final?.support)
     expect(rest.state.foldCounts).toEqual(whole.state.foldCounts)

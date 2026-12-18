@@ -47,8 +47,6 @@ import {
   type RealSteps,
   runAlgorithm,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   tensor as tensorSource,
@@ -260,8 +258,6 @@ export function ringAttentionAlgorithm(
       return status === 'diverged' ? 'the query-key scores or the output are not finite' : undefined
     },
     schema: withContract(channels({}), ringAttentionContract),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as RingState,
   }
 }
 

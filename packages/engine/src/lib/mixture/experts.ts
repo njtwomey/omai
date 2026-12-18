@@ -20,8 +20,6 @@ import {
   divergedIfNotFinite,
   type ObservationOf,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
 } from '../trace/index.ts'
@@ -534,7 +532,5 @@ export function mixtureOfExpertsAlgorithm(
         variances: { role: 'param', value: s.variances, shape: [k] },
       },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as MoeState,
   }
 }

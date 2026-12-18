@@ -20,8 +20,6 @@ import {
   type RealSteps,
   runAlgorithm,
   type Stepped,
-  stateFromJson,
-  stateToJson,
   stepChannel,
   stepChannels,
   valueTypes,
@@ -246,8 +244,6 @@ export function ddmAlgorithm(errors: TensorLike, options: DdmOptions = {}): Algo
               },
             ],
     }),
-    serialise: (st) => stateToJson(st),
-    deserialise: (j) => stateFromJson(j) as DdmState,
   }
 }
 
@@ -427,8 +423,6 @@ export function eddmAlgorithm(errors: TensorLike, options: EddmOptions = {}): Al
               },
             ],
     }),
-    serialise: (st) => stateToJson(st),
-    deserialise: (j) => stateFromJson(j) as EddmState,
   }
 }
 
@@ -673,8 +667,6 @@ export function adwinAlgorithm(
               },
             ],
     }),
-    serialise: (st) => stateToJson(st),
-    deserialise: (j) => stateFromJson(j) as AdwinState,
   }
 }
 
@@ -846,8 +838,6 @@ export function kswinAlgorithm(
               },
             ],
     }),
-    serialise: (st) => stateToJson(st),
-    deserialise: (j) => stateFromJson(j) as KswinState,
   }
 }
 

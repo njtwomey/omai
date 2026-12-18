@@ -6,7 +6,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { key } from '../random/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, runAlgorithm } from '../trace/index.ts'
 import { reservoirAlgorithm, reservoirSample, reservoirSampler } from './index.ts'
 
 const range = (n: number): number[] => Array.from({ length: n }, (_, i) => i)
@@ -127,7 +127,7 @@ describe('reservoirAlgorithm', () => {
     const alg = reservoirAlgorithm({ length: n, k, weights: range(n).map((i) => 1 + i) })
     const run = runAlgorithm(alg, { seed: 1, maxSteps: 100 })
     expect(run.state.seen).toBe(n)
-    const again = alg.deserialise?.(alg.serialise?.(run.state) ?? null)
+    const again = decodeState(alg, encodeState(alg, run.state) ?? null)
     expect(again?.indices).toEqual(run.state.indices)
     // late items are heavier, so they are over-represented
     expect(run.state.indices.reduce((a, b) => a + b, 0) / k).toBeGreaterThan(14)

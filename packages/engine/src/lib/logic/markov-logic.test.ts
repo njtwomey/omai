@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { key, uniformStream } from '../random/index.ts'
-import { recorder, runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, recorder, runAlgorithm } from '../trace/index.ts'
 import {
   groundMln,
   groundQuery,
@@ -133,7 +133,7 @@ describe('Gibbs sampling', () => {
     expect(run.steps).toBe(20)
     const state = run.state
     expect(state.samples).toBe(15)
-    const back = alg.deserialise?.(alg.serialise?.(state) as never)
+    const back = decodeState(alg, encodeState(alg, state) as never)
     expect(Array.from(back?.world ?? [])).toEqual(Array.from(state.world))
     expect(Array.from(back?.atomCounts ?? [])).toEqual(Array.from(state.atomCounts))
     const names = JSON.stringify(rec.run())
@@ -147,7 +147,7 @@ describe('Gibbs sampling', () => {
     const rest = runAlgorithm(alg, {
       seed: 3,
       maxSteps: 6,
-      start: { state: alg.serialise?.(half), step: 6, serialised: true },
+      start: { state: encodeState(alg, half), step: 6, serialised: true },
     }).state
     expect(Array.from(rest.atomCounts)).toEqual(Array.from(whole.atomCounts))
   })

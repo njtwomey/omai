@@ -19,11 +19,11 @@ import {
 import { add, asTensor, mean, sub, type Tensor, type TensorLike, toFlat, type Value } from '../tensor/index.ts'
 import {
   type ChannelTable,
+  decodeState,
+  encodeState,
   onceChannel,
   type RealSteps,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type Tracer,
   tee,
@@ -152,10 +152,10 @@ function nceLoop(problem: NceProblem, h: Pick<NceHyper, 'solver' | 'maxIteration
       step: (s, ctx) => ({ solver: solver.step(s.solver, ctx), taken: s.taken + 1 }),
       done: (s, t) => solver.done?.(s.solver, t),
       reason: (s, t, status) => solver.reason?.(s.solver, t, status),
-      serialise: (s) => ({ solver: (solver.serialise ?? stateToJson)(s.solver), taken: s.taken }),
+      serialise: (s) => ({ solver: encodeState(solver, s.solver), taken: s.taken }),
       deserialise: (json) => {
         const { solver: inner, taken } = json as unknown as { readonly solver: Json; readonly taken: number }
-        return { solver: (solver.deserialise ?? stateFromJson)(inner), taken }
+        return { solver: decodeState(solver, inner), taken }
       },
     },
     params: (s) => paramsOf(problem.fit(training.result(s.solver, s.taken))),

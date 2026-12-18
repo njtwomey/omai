@@ -38,8 +38,6 @@ import {
   type RealSteps,
   runAlgorithm,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   tensor as tensorSource,
@@ -423,8 +421,6 @@ export function diffusionSampler(options: DiffusionSamplerOptions): Algorithm<Sa
     },
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'the samples left the finite numbers' : 'the last time of the schedule was reached',
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as SamplerState,
   }
 }
 

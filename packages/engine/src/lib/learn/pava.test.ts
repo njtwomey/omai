@@ -1,6 +1,6 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
-import { policies, recorder, runAlgorithm } from '../trace/index.ts'
+import { encodeState, policies, recorder, runAlgorithm } from '../trace/index.ts'
 import { isotonicCalibration, poolAdjacentViolators } from './calibration.ts'
 import { pavaAlgorithm, pavaContract, pavaFitted, pavaMeans } from './pava.ts'
 import { isotonicDirections } from './pava-options.ts'
@@ -38,7 +38,7 @@ describe('pavaAlgorithm', () => {
     const alg = pavaAlgorithm(y)
     const whole = runAlgorithm(alg, { maxSteps: 100 })
     const half = runAlgorithm(alg, { maxSteps: 6 }).state
-    const stored = viaJson(alg.serialise?.(half) ?? null)
+    const stored = viaJson(encodeState(alg, half) ?? null)
     const rest = runAlgorithm(alg, { maxSteps: 100, start: { state: stored, step: 6, serialised: true } })
     expect(rest.state.starts).toEqual(whole.state.starts)
     expect(rest.state.merges).toBe(whole.state.merges)

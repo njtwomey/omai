@@ -17,8 +17,6 @@ import {
   type RealSteps,
   runAlgorithm,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   tensor as tensorSource,
@@ -195,8 +193,6 @@ export function iterativeMagnitudePruningAlgorithm(
       return status === 'diverged' ? 'the trained parameters have a NaN or an infinite entry' : undefined
     },
     schema: withContract(channels({}), pruneContract),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as PruningState,
   }
 }
 

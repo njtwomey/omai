@@ -19,8 +19,6 @@ import {
   type RealSteps,
   runAlgorithm,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TraceTarget,
   traceTarget,
@@ -244,8 +242,6 @@ export function arOrderAlgorithm(
       if (status === 'diverged') return 'the criterion of an order is not finite'
       return status === 'converged' ? `every order up to ${maxOrder} is tried` : undefined
     },
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as ArOrderState,
   }
 }
 

@@ -35,8 +35,6 @@ import {
   channels,
   type ObservationOf,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
 } from '../trace/index.ts'
@@ -250,8 +248,6 @@ export function multivariateStudentTAlgorithm(
         weights: { role: 'state', value: state.weights, shape: [n] },
       },
     }),
-    serialise: (state) => stateToJson(state),
-    deserialise: (json) => stateFromJson(json) as StudentTFitState,
   }
 }
 

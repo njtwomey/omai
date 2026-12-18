@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { generate } from '../data/index.ts'
 import { linkageTables } from '../datasets/index.ts'
 import { key } from '../random/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, runAlgorithm } from '../trace/index.ts'
 import {
   clusterMatches,
   comparisonVectors,
@@ -134,7 +134,7 @@ describe('Fellegi-Sunter on two planted tables', () => {
       expect(s.logLikelihood).toBeGreaterThanOrEqual(last - 1e-9)
       last = s.logLikelihood
     }
-    const back = alg.deserialise?.(alg.serialise?.(s) as never)
+    const back = decodeState(alg, encodeState(alg, s) as never)
     expect(back?.lambda).toBe(s.lambda)
   })
 })

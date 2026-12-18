@@ -19,8 +19,6 @@ import {
   channels,
   type ObservationOf,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   tallyOf,
@@ -433,7 +431,5 @@ export function multiFidelityBayesianOptimisationAlgorithm(
         point: { role: 'state', value: asTensor(s.last.points as number[][]) },
       },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (json) => stateFromJson(json) as MultiFidelityBayesianOptimisationState,
   }
 }

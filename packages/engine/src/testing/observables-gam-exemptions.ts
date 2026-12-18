@@ -8,21 +8,27 @@ import type { ObservableExemptions } from '../lib/trace/index.ts'
 
 /** A case is listed under a rule while it fails it; the test says to remove it once it passes. */
 export const exemptions: ObservableExemptions = {
-  rules: [
+  rules: [],
+  bases: [
     {
       rule: 'R2.description',
+      base: 'observableTrainer',
       why: 'day one: a path has no description (O-F09)',
-      cases: ['additiveRegressor', 'additiveClassifier', 'additiveDistribution'],
     },
     {
       rule: 'R2.direction',
+      base: 'observableTrainer',
       why: 'day one: an objective or stationarity scalar has no direction (O-F09)',
-      cases: ['additiveRegressor', 'additiveClassifier', 'additiveDistribution'],
     },
     {
       rule: 'R2.shape',
+      base: 'observableTrainer',
       why: 'day one: a tensor has no declared shape (O-F09)',
-      cases: ['additiveRegressor', 'additiveClassifier', 'additiveDistribution'],
+    },
+    {
+      rule: 'R14',
+      base: 'observableTrainer',
+      why: 'D1 (F1): the trainer base makes fitAlgorithm with a key from make(), and its minibatch order and dropout come from that key, which a fork on another seed keeps',
     },
   ],
   floors: [

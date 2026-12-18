@@ -21,8 +21,6 @@ import {
   type ObservationOf,
   type RealSteps,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TraceTarget,
   traceTarget,
@@ -684,8 +682,6 @@ export function placeboInSpaceAlgorithm(
           : {}),
       },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (json) => stateFromJson(json) as PlaceboState,
   }
 }
 

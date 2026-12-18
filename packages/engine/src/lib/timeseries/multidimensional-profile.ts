@@ -23,8 +23,6 @@ import {
   type ObservationOf,
   type RealSteps,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
 } from '../trace/index.ts'
@@ -216,8 +214,6 @@ export function mstumpAlgorithm(
   const first = stats.map((s) => slidingDotProductDirect(s.t.subarray(0, m), s.t))
   return {
     name: 'mstump',
-    serialise: (st) => stateToJson(st),
-    deserialise: (j) => stateFromJson(j) as MstumpState,
     config: { m, d, include, discords, batch } as Json,
     schema: channels({
       metrics: { fraction: { description: mstumpChannels.fraction.description } },

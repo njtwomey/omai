@@ -25,8 +25,6 @@ import {
   divergedIfNotFinite,
   runAlgorithm,
   scalar,
-  stateFromJson,
-  stateToJson,
   type TraceTarget,
   traceTarget,
   withContract,
@@ -282,8 +280,6 @@ export function cyclicBoosting(data: LearnData, options: ExplainableBoostingOpti
       divergedIfNotFinite(s.round > 0 ? lossOf(s.f) : 0) ?? (s.round >= rounds + pairRounds ? 'completed' : undefined),
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'the training loss is not finite' : `all ${rounds + pairRounds} cycles done`,
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as CyclicState,
   }
   const model = (s: CyclicState): GlassBoxModel => {
     const terms: GlassBoxTerm[] = []

@@ -38,9 +38,11 @@ import {
   type CountSteps,
   channels,
   contractOf,
+  decodeState,
   defineMethod,
   derived,
   type EventSource,
+  encodeState,
   Log,
   type LogSpec,
   logObservation,
@@ -58,8 +60,6 @@ import {
   type Stepped,
   scalar,
   session,
-  stateFromJson,
-  stateToJson,
   stepChannel,
   stepChannels,
   valueTypes,
@@ -667,8 +667,6 @@ function studyOf<S, C extends Config, K extends string>(
       return next
     },
     done: (s) => (s.trials.length >= total ? 'completed' : undefined),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as SweepState,
   }
 }
 
@@ -805,9 +803,6 @@ export function race<S, C extends Config, K extends string = string>(
       }
       const each = <T>(f: (v: string, a: Algorithm<S, K>) => T): Record<string, T> =>
         Object.fromEntries(names.map((v) => [v, f(v, algorithms[v] as Algorithm<S, K>)]))
-      const serialisable = names.every(
-        (v) => algorithms[v]?.serialise !== undefined && algorithms[v]?.deserialise !== undefined,
-      )
       const status = (a: Algorithm<S, K>, s: S, t: number): RunStatus | null => a.done?.(s, t) ?? null
       return {
         name: `race(${method.name})`,
@@ -832,21 +827,17 @@ export function race<S, C extends Config, K extends string = string>(
           return { states, finished }
         },
         done: (s) => (names.every((v) => s.finished[v] !== null) ? 'completed' : undefined),
-        ...(serialisable
-          ? {
-              serialise: (s: RaceState): Json => ({
-                states: each((v, a) => (a.serialise as (x: S) => Json)(s.states[v] as S)),
-                finished: s.finished as Json,
-              }),
-              deserialise: (j: Json): RaceState => {
-                const o = j as { states: Record<string, Json>; finished: Record<string, RunStatus | null> }
-                return {
-                  states: each((v, a) => (a.deserialise as (x: Json) => S)(o.states[v] as Json)),
-                  finished: o.finished,
-                }
-              },
-            }
-          : {}),
+        serialise: (s: RaceState): Json => ({
+          states: each((v, a) => encodeState(a, s.states[v] as S)),
+          finished: s.finished as Json,
+        }),
+        deserialise: (j: Json): RaceState => {
+          const o = j as { states: Record<string, Json>; finished: Record<string, RunStatus | null> }
+          return {
+            states: each((v, a) => decodeState(a, o.states[v] as Json)),
+            finished: o.finished,
+          }
+        },
       }
     },
     contract: (config, k) => {

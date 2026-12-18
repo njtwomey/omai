@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { key } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { encodeState, runAlgorithm } from '../trace/index.ts'
 import { designOf } from './design.ts'
 import { huber, huberAlgorithm, quantileRegression, quantileRegressor, theilSen, theilSenAlgorithm } from './robust.ts'
 import { leastSquaresSolve } from './solvers.ts'
@@ -44,7 +44,7 @@ describe('Theil-Sen', () => {
     const first = runAlgorithm(alg, { maxSteps: 1 })
     const rest = runAlgorithm(alg, {
       maxSteps: 2,
-      start: { state: alg.serialise?.(first.state), step: first.steps, serialised: true },
+      start: { state: encodeState(alg, first.state), step: first.steps, serialised: true },
     })
     expect(rest.state.median).toEqual(full.state.median)
   })

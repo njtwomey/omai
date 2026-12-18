@@ -40,8 +40,6 @@ import {
   type ModeSpec,
   type ModeTable,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
 } from '../trace/index.ts'
@@ -683,8 +681,6 @@ const adaptiveDescent: ModeSpec<LmnnProblem, AdaptiveState, VectorParams> = {
         return { ...s, step: s.step * 0.5, nfev: s.nfev + 1, accepted: false, change: Number.POSITIVE_INFINITY }
       },
       done: (s) => (s.accepted && s.change < tol ? 'converged' : s.step < 1e-14 ? 'converged' : undefined),
-      serialise: (s) => stateToJson(s),
-      deserialise: (j) => stateFromJson(j) as AdaptiveState,
     }
   },
   params: (s) => ({ x: Array.from(s.x) }),

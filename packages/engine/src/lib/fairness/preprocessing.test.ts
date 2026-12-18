@@ -1,7 +1,7 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { type Tensor, toFlat } from '../tensor/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { encodeState, runAlgorithm } from '../trace/index.ts'
 import {
   fairRepresentationAlgorithm,
   fairRepresentationMemberships,
@@ -155,7 +155,7 @@ describe('massaging, preferential sampling, label mapping and fair representatio
       const algorithm = fairRepresentationAlgorithm(x, labels, groups, options)
       const straight = runAlgorithm(algorithm, { maxSteps: 6 })
       const head = runAlgorithm(algorithm, { maxSteps: 3 })
-      const json = algorithm.serialise?.(head.state)
+      const json = encodeState(algorithm, head.state)
       const resumed = runAlgorithm(algorithm, {
         maxSteps: 6 - head.steps,
         start: { state: json, step: head.steps, serialised: true },

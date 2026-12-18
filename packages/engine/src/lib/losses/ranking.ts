@@ -38,7 +38,7 @@ import {
   type Value,
   where,
 } from '../tensor/index.ts'
-import { checkScalar, type LossOptions, reduce } from './_reduce.ts'
+import { checkBroadcastable, checkMatched, checkScalar, type LossOptions, reduce } from './_reduce.ts'
 
 /** Options shared by the learning-to-rank losses: lists lie along the last axis. */
 export interface RankingOptions {
@@ -50,10 +50,17 @@ export interface RankingOptions {
 /** The gain of a relevance grade: 2^rel - 1 ('exponential', the usual NDCG gain) or rel ('linear'). */
 export type Gain = 'exponential' | 'linear'
 
-const listInputs = (scores: TensorLike, relevance: TensorLike, mask?: TensorLike): [Value, Value, Value] => {
+const listInputs = (
+  loss: string,
+  scores: TensorLike,
+  relevance: TensorLike,
+  mask?: TensorLike,
+): [Value, Value, Value] => {
   const [s, r] = promoteFloat(scores, relevance) as [Value, Value]
-  if (s.shape.length === 0) throw new OmaiError('shape', 'ranking losses need lists along the last axis')
+  if (s.shape.length === 0) throw new OmaiError('shape', `${loss}: ranking losses need lists along the last axis`)
+  checkMatched(loss, s, r, ['scores', 'relevance'])
   const m = mask === undefined ? add(mul(r, 0), 1) : cast(promoteFloat(mask)[0] as Value, 'float64')
+  checkMatched(loss, s, m, ['scores', 'mask'])
   return [s, r, m]
 }
 
@@ -117,7 +124,7 @@ export function rankNet(
   relevance: TensorLike,
   options: RankingOptions & { readonly sigma?: number } = {},
 ): Value {
-  const [s, r, m] = listInputs(scores, relevance, options.mask)
+  const [s, r, m] = listInputs('rankNet', scores, relevance, options.mask)
   const terms = softplus(mul(differences(s), -(options.sigma ?? 1)))
   return reducePairs(terms, preferred(r, m), options.reduction ?? 'mean')
 }
@@ -141,18 +148,19 @@ export function pairwiseHinge(
   relevance: TensorLike,
   options: RankingOptions & { readonly margin?: number } = {},
 ): Value {
-  const [s, r, m] = listInputs(scores, relevance, options.mask)
+  const [s, r, m] = listInputs('pairwiseHinge', scores, relevance, options.mask)
   const terms = relu(sub(options.margin ?? 1, differences(s)))
   return reducePairs(terms, preferred(r, m), options.reduction ?? 'mean')
 }
 
 /**
  * Bayesian personalised ranking (Rendle et al., 2009): -log sigma(s_pos - s_neg), for implicit feedback where each
- * observed item should outscore sampled unobserved ones. Negatives broadcast against positives (`[N]` against
- * `[N, K]` after expanding).
+ * observed item should outscore sampled unobserved ones. Broadcasting is kept on purpose, axis by axis within one rank:
+ * several sampled negatives per positive are `[N, K]` against positives `[N, 1]`. A missing axis is refused
+ * (`[N]` against `[N, K]`, or `[N, 1]` against `[N]`, would pair each positive with other rows' negatives).
  *
  * @param positive - Scores of observed items.
- * @param negative - Scores of sampled negatives (broadcastable).
+ * @param negative - Scores of sampled negatives: the shape of `positive`, or with a size-one axis of either widened.
  * @param options - Reduction and weights.
  * @returns The loss, differentiable.
  * @index function Bayesian personalised ranking.
@@ -165,6 +173,7 @@ export function pairwiseHinge(
  */
 export function bpr(positive: TensorLike, negative: TensorLike, options: LossOptions = {}): Value {
   const [p, n] = promoteFloat(positive, negative) as [Value, Value]
+  checkBroadcastable('bpr', p, n, ['positive', 'negative'])
   return reduce(neg(logSigmoid(sub(p, n))), options)
 }
 
@@ -213,7 +222,7 @@ export function lambdaRank(
   relevance: TensorLike,
   options: RankingOptions & { readonly sigma?: number; readonly k?: number; readonly gain?: Gain } = {},
 ): Value {
-  const [s, r, m] = listInputs(scores, relevance, options.mask)
+  const [s, r, m] = listInputs('lambdaRank', scores, relevance, options.mask)
   const g = gains(r, options.gain ?? 'exponential')
   const d = discounts(ranksOf(s, m), options.k)
   const ideal = idealDcg(g, m, options.k)
@@ -249,7 +258,7 @@ export function listNet(
   options: RankingOptions & { readonly temperature?: number } = {},
 ): Value {
   checkScalar('listNet', 'temperature', options.temperature, 'positive')
-  const [s, r, m] = listInputs(scores, relevance, options.mask)
+  const [s, r, m] = listInputs('listNet', scores, relevance, options.mask)
   const target = mul(softmax(where(greater(m, 0), div(r, options.temperature ?? 1), Number.NEGATIVE_INFINITY), -1), m)
   const logp = where(greater(m, 0), maskedLogSoftmax(s, m), 0)
   return reduce(neg(sum(mul(target, logp), -1)), { reduction: options.reduction ?? 'mean' })
@@ -271,7 +280,7 @@ export function listNet(
  * ```
  */
 export function softmaxRanking(scores: TensorLike, relevance: TensorLike, options: RankingOptions = {}): Value {
-  const [s, r, m] = listInputs(scores, relevance, options.mask)
+  const [s, r, m] = listInputs('softmaxRanking', scores, relevance, options.mask)
   const logp = where(greater(m, 0), maskedLogSoftmax(s, m), 0)
   return reduce(neg(sum(mul(mul(r, m), logp), -1)), { reduction: options.reduction ?? 'mean' })
 }
@@ -293,7 +302,7 @@ export function softmaxRanking(scores: TensorLike, relevance: TensorLike, option
  * ```
  */
 export function listMle(scores: TensorLike, relevance: TensorLike, options: RankingOptions = {}): Value {
-  const [s, r, m] = listInputs(scores, relevance, options.mask)
+  const [s, r, m] = listInputs('listMle', scores, relevance, options.mask)
   // Padding sorts last because its key is -inf.
   const key = where(greater(m, 0), r, Number.NEGATIVE_INFINITY)
   const order = argsort(key, -1, true)
@@ -329,7 +338,7 @@ export function approxNdcg(
   options: RankingOptions & { readonly alpha?: number; readonly gain?: Gain } = {},
 ): Value {
   checkScalar('approxNdcg', 'alpha', options.alpha, 'positive')
-  const [s, r, m] = listInputs(scores, relevance, options.mask)
+  const [s, r, m] = listInputs('approxNdcg', scores, relevance, options.mask)
   const alpha = options.alpha ?? 10
   const pairMask = mul(expandDims(m, -1), expandDims(m, -2))
   // sigma(alpha (s_j - s_i)) summed over j != i; the diagonal contributes sigma(0) = 1/2, removed below.

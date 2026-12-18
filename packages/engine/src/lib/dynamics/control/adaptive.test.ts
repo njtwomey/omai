@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { toFlat } from '../../tensor/index.ts'
-import { metricSeries, recorder, runAlgorithm } from '../../trace/index.ts'
+import { decodeState, encodeState, metricSeries, recorder, runAlgorithm } from '../../trace/index.ts'
 import { gainSchedule, matchingParameters, mracAlgorithm } from './adaptive.ts'
 import { lqr } from './optimal.ts'
 
@@ -105,7 +105,7 @@ describe('model-reference adaptive control', () => {
       expect(metricSeries(rec.run(), name).values.length).toBe(60)
     }
     const half = runAlgorithm(alg, { maxSteps: 25 }).state
-    let s = alg.deserialise?.(alg.serialise?.(half) as never) as typeof half
+    let s = decodeState(alg, encodeState(alg, half) as never) as typeof half
     const ctx = { log: () => undefined, emit: () => undefined, wants: () => false } as never
     while (alg.done?.(s, s.step) === undefined) s = alg.step(s, ctx)
     expect(Array.from(s.y)).toEqual(Array.from(straight.y))

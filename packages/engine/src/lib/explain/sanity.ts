@@ -21,8 +21,6 @@ import {
   type RealSteps,
   runAlgorithm,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   type TraceTarget,
@@ -183,8 +181,6 @@ export function randomisationTestAlgorithm(
       metrics: { similarity: s.similarity[s.similarity.length - 1] ?? 1 },
       tensors: { map: { role: 'output', value: s.map } },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as RandomisationState,
   }
 }
 

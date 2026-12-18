@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { key } from '../random/index.ts'
-import { policies, recorder, runAlgorithm } from '../trace/index.ts'
+import { encodeState, policies, recorder, runAlgorithm } from '../trace/index.ts'
 import {
   averageClustering,
   averageShortestPathLength,
@@ -150,7 +150,7 @@ describe('preferential attachment', () => {
     const resumed = runAlgorithm(alg, {
       seed: 3,
       maxSteps: 20,
-      start: { state: alg.serialise?.(early.state) ?? null, step: early.steps, serialised: true },
+      start: { state: encodeState(alg, early.state) ?? null, step: early.steps, serialised: true },
     })
     expect(Array.from(resumed.state.edges)).toEqual(Array.from(straight.state.edges))
   })

@@ -205,8 +205,6 @@ export function temperedSmcMethod(
           },
           done: (s, t) => inner.done?.(s, t),
           reason: (s, t, status) => inner.reason?.(s, t, status),
-          serialise: (s) => stateToJson(s),
-          deserialise: (j: Json) => stateFromJson(j) as SMCState,
         }
       },
     },

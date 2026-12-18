@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { key } from '../../random/index.ts'
-import { runAlgorithm } from '../../trace/index.ts'
+import { decodeState, encodeState, runAlgorithm } from '../../trace/index.ts'
 import * as P from '../index.ts'
 
 /** The exact mean energy and magnetisation per site of a small lattice by summing over every configuration. */
@@ -121,7 +121,7 @@ describe('the critical lattice', () => {
   it('serialises the sampler state', () => {
     const alg = P.pottsSamplerAlgorithm('swendsen-wang', { L: 6, beta })
     const r = runAlgorithm(alg, { maxSteps: 5, seed: 3 })
-    expect(alg.deserialise?.(alg.serialise?.(r.state) as never)).toEqual(r.state)
+    expect(decodeState(alg, encodeState(alg, r.state) as never)).toEqual(r.state)
   })
 })
 

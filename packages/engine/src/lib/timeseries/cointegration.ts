@@ -18,8 +18,6 @@ import {
   type RealSteps,
   runAlgorithm,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TraceTarget,
   traceTarget,
@@ -380,8 +378,6 @@ export function cointegrationRankAlgorithm(
       if (status !== 'converged') return undefined
       return s.rank === null ? 'every rank is rejected' : `rank ${s.rank} is the first one not rejected`
     },
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as RankState,
   }
 }
 

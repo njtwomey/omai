@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { fromStorage, toFlat } from '../../tensor/index.ts'
-import { messages, metricSeries, policies, recorder, runAlgorithm, tensorSeries } from '../../trace/index.ts'
+import {
+  decodeState,
+  encodeState,
+  messages,
+  metricSeries,
+  policies,
+  recorder,
+  runAlgorithm,
+  tensorSeries,
+} from '../../trace/index.ts'
 import { energyDrift } from '../ode/index.ts'
 import {
   configurationState,
@@ -268,7 +277,7 @@ describe('the n-body algorithm', () => {
     const alg = make(40)
     const straight = runAlgorithm(alg, { maxSteps: 100 }).state
     const half = runAlgorithm(alg, { maxSteps: 17 }).state
-    const restored = alg.deserialise?.(alg.serialise?.(half) as never) as typeof half
+    const restored = decodeState(alg, encodeState(alg, half) as never) as typeof half
     let s = restored
     const ctx = { log: () => undefined, emit: () => undefined, wants: () => false } as never
     while (alg.done?.(s, s.step) === undefined) s = alg.step(s, ctx)

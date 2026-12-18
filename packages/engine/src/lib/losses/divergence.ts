@@ -39,7 +39,7 @@ import {
   type Value,
   where,
 } from '../tensor/index.ts'
-import { checkMatched, checkScalar, reduce } from './_reduce.ts'
+import { checkMatched, checkSamples, checkScalar, reduce } from './_reduce.ts'
 import { crossEntropy } from './classification.ts'
 
 /**
@@ -99,6 +99,7 @@ export function klDivergence(
   options: { readonly logits?: boolean; readonly reduction?: Reduction } = {},
 ): Value {
   const [a, b] = promoteFloat(p, q) as [Value, Value]
+  checkMatched('klDivergence', a, b, ['p', 'q'])
   const logits = options.logits ?? false
   const pa = probs(a, logits)
   const terms = logits ? mul(pa, sub(logSoftmax(a, -1), logSoftmax(b, -1))) : sub(xlogy(pa, pa), xlogy(pa, b))
@@ -127,6 +128,7 @@ export function jensenShannon(
   options: { readonly logits?: boolean; readonly base?: number; readonly reduction?: Reduction } = {},
 ): Value {
   const [a, b] = promoteFloat(p, q) as [Value, Value]
+  checkMatched('jensenShannon', a, b, ['p', 'q'])
   const logits = options.logits ?? false
   const pa = probs(a, logits)
   const pb = probs(b, logits)
@@ -199,7 +201,7 @@ export interface MmdOptions {
  * domain adaptation. The default bandwidth is the median pairwise distance of the pooled sample (no gradient).
  *
  * @param x - Samples `[N, D]`.
- * @param y - Samples `[M, D]`.
+ * @param y - Samples `[M, D]`: the counts may differ (each sample is averaged on its own), the width may not.
  * @param options - kernel, bandwidths and estimator.
  * @returns The scalar MMD^2, differentiable in both samples.
  * @index function Squared maximum mean discrepancy between samples x and y.
@@ -212,6 +214,7 @@ export interface MmdOptions {
  */
 export function mmd(x: TensorLike, y: TensorLike, options: MmdOptions = {}): Value {
   const [a, b] = promoteFloat(x, y) as [Value, Value]
+  checkSamples('mmd', a, b)
   const kind = options.kernel ?? 'gaussian'
   const dxx = squaredDistances(a, a)
   const dyy = squaredDistances(b, b)
@@ -322,7 +325,7 @@ function sinkhornCost(cost: Value, logA: Value, logB: Value, eps: number, maxIte
  * folder.
  *
  * @param x - Points `[N, D]`.
- * @param y - Points `[M, D]`.
+ * @param y - Points `[M, D]`: the counts may differ (the plan is `[N, M]`), the width may not.
  * @param options - epsilon, weights, iteration limits and debiasing.
  * @returns The scalar loss.
  * @index function Entropic optimal-transport loss between two weighted point clouds.
@@ -336,6 +339,7 @@ function sinkhornCost(cost: Value, logA: Value, logB: Value, eps: number, maxIte
 export function sinkhorn(x: TensorLike, y: TensorLike, options: SinkhornOptions = {}): Value {
   checkScalar('sinkhorn', 'epsilon', options.epsilon, 'positive')
   const [p, q] = promoteFloat(x, y) as [Value, Value]
+  checkSamples('sinkhorn', p, q)
   const n = p.shape[0] ?? 1
   const m = q.shape[0] ?? 1
   const eps = options.epsilon ?? 0.1

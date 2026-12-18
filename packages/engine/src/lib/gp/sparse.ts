@@ -66,8 +66,6 @@ import {
   defineContract,
   derived,
   scalar,
-  stateFromJson,
-  stateToJson,
   steps,
   tensor,
 } from '../trace/index.ts'
@@ -564,8 +562,6 @@ export const sparseGp: ObservableEstimator<
       observe: (s) => ({
         metrics: { run: s.run, ...(s.inner === null ? {} : { gradNorm: gradNormOf(s.inner) }) },
       }),
-      serialise: (s) => stateToJson(s),
-      deserialise: (j) => stateFromJson(j) as SparseState,
     }
   },
   maxSteps: (h) => (h.restarts + 1) * h.maxIter + 1,

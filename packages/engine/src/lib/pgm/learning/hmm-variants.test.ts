@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { key, uniformStream } from '../../random/index.ts'
-import { runAlgorithm } from '../../trace/index.ts'
+import { decodeState, encodeState, runAlgorithm } from '../../trace/index.ts'
 import { baumWelchAlgorithm, type HmmParameters, hmmDecode } from './baum-welch.ts'
 import { isLeftRight, leftRightParameters, viterbiTrainingAlgorithm } from './hmm-variants.ts'
 
@@ -147,6 +147,6 @@ describe('Viterbi training', () => {
     if (p.kind !== 'gaussian') throw new Error('gaussian expected')
     expect(p.means[0]?.[0]).toBeCloseTo(-1.95, 1)
     expect(p.means[1]?.[0]).toBeCloseTo(3.05, 1)
-    expect(alg.deserialise?.(alg.serialise?.(run.state) as never)).toEqual(run.state)
+    expect(decodeState(alg, encodeState(alg, run.state) as never)).toEqual(run.state)
   })
 })

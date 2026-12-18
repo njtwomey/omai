@@ -39,8 +39,6 @@ import {
   type RealSteps,
   type Step,
   type Steps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
 } from '../trace/index.ts'
@@ -313,8 +311,6 @@ export function perceptronAlgorithm(
       },
       tensors: { weights: { role: 'param', value: modelOf(s, hyper.variant).w, shape: [d] } },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as PerceptronState,
   }
 }
 
@@ -597,8 +593,6 @@ export function kernelPerceptronAlgorithm(
       metrics: { mistakes: s.mistakes, epoch: Math.floor(s.t / n), support: s.alpha.filter((a) => a !== 0).length },
       tensors: { alpha: { role: 'param', value: s.alpha, shape: [n] } },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as KernelPerceptronState,
   }
 }
 
@@ -878,8 +872,6 @@ function passiveAlgorithm(
       metrics: { mistakes: s.mistakes, loss: s.loss, updates: s.updates, epoch: Math.floor(s.t / n) },
       tensors: { weights: { role: 'param', value: s.w, shape: [rows.d] } },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as PassiveAggressiveState,
   }
 }
 

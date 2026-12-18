@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { flatObjective } from '../optim/index.ts'
 import { key } from '../random/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, runAlgorithm } from '../trace/index.ts'
 import * as P from './index.ts'
 
 const truth2: P.IrtItem[] = [
@@ -172,6 +172,6 @@ describe('ability estimation', () => {
       { solver: { kind: 'bfgs', gradTol: 1e-6 } },
     )
     const run = runAlgorithm(algorithm, { maxSteps: 3 })
-    expect(algorithm.deserialise?.(algorithm.serialise?.(run.state) as never)?.u).toEqual(run.state.u)
+    expect(decodeState(algorithm, encodeState(algorithm, run.state) as never)?.u).toEqual(run.state.u)
   })
 })

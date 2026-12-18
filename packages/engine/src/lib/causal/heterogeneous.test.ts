@@ -5,7 +5,7 @@ import { randomForestRegressor } from '../ensembles/index.ts'
 import { qiniCoefficient, upliftAtK } from '../metrics/index.ts'
 import { key } from '../random/index.ts'
 import { type Tensor, toFlat } from '../tensor/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, runAlgorithm } from '../trace/index.ts'
 import {
   causalForest,
   causalForestAlgorithm,
@@ -99,7 +99,7 @@ describe('a nonlinear effect needs a flexible effect learner', () => {
     const run = runAlgorithm(alg, { key: key(0), maxSteps: 20 })
     expect(run.steps).toBe(6)
     expect(run.state.trees.length).toBe(6)
-    const back = alg.deserialise?.(JSON.parse(JSON.stringify(alg.serialise?.(run.state))))
+    const back = decodeState(alg, JSON.parse(JSON.stringify(encodeState(alg, run.state))))
     expect(back).toBeDefined()
     expect(causalForestOf(back ?? run.state, data).predict(x)[0]).toBeCloseTo(
       causalForestOf(run.state, data).predict(x)[0] ?? 0,

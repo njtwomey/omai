@@ -4,7 +4,7 @@ import { cases } from '../../testing/observables-nn-cases.ts'
 import { endOf, failureOf } from '../../testing/runs.ts'
 import { key, multivariateNormal, normal, subsample } from '../random/index.ts'
 import { add, matmul, mul, sub, sum, take, tensor, toArray, toFlat, transpose, type Value } from '../tensor/index.ts'
-import { metricSeries, policies, recorder, runAlgorithm, tensorSeries } from '../trace/index.ts'
+import { encodeState, metricSeries, policies, recorder, runAlgorithm, tensorSeries } from '../trace/index.ts'
 import {
   type SwagState,
   swagAlgorithm,
@@ -162,7 +162,7 @@ describe('SWAG along an SGD trajectory', () => {
   it('serialises and resumes to the same state', () => {
     const full = runAlgorithm(algo, { maxSteps: 150, seed: 4 })
     const half = runAlgorithm(algo, { maxSteps: 90, seed: 4 })
-    const json = JSON.parse(JSON.stringify(algo.serialise?.(half.state)))
+    const json = JSON.parse(JSON.stringify(encodeState(algo, half.state)))
     const resumed = runAlgorithm(algo, { maxSteps: 60, seed: 4, start: { state: json, step: 90, serialised: true } })
     expect(resumed.state.swag.mean).toEqual(full.state.swag.mean)
     expectClose(resumed.state.params['w'] as Value, full.state.params['w'] as Value, 0)

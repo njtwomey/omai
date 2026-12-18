@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { CONTACT_LENSES, plantedRules } from '../../testing/rules.ts'
 import { toFlat } from '../tensor/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, runAlgorithm } from '../trace/index.ts'
 import {
   cn2Classifier,
   coveringAlgorithm,
@@ -96,7 +96,7 @@ describe('the covering loop as an algorithm', () => {
     const alg = coveringAlgorithm(p.data, { nominal: p.nominal, beamWidth: 8, alpha: 0.01, maxLength: 3 })
     const { state, steps } = runAlgorithm(alg, { maxSteps: 50, seed: 0 })
     expect(steps).toBe(state.rules.length + 1)
-    const back = alg.deserialise?.(JSON.parse(JSON.stringify(alg.serialise?.(state))))
+    const back = decodeState(alg, JSON.parse(JSON.stringify(encodeState(alg, state))))
     expect(back).toEqual(state)
     // Each ordered rule removes rows: the rows in play shrink.
     expect(state.remaining.length).toBeLessThan(500)

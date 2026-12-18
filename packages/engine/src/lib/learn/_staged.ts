@@ -4,15 +4,7 @@
 import type { Json } from '../base/index.ts'
 import { foldIn, type Key } from '../random/index.ts'
 import { asTensor, fromStorage, sliceAxis, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import {
-  type Algorithm,
-  type ChannelTable,
-  type CountSteps,
-  channels,
-  stateFromJson,
-  stateToJson,
-  stepChannels,
-} from '../trace/index.ts'
+import { type Algorithm, type ChannelTable, type CountSteps, channels, stepChannels } from '../trace/index.ts'
 import type { Estimator, Fitted, LearnData } from './estimator.ts'
 
 /** The reason of a run that ends `diverged` because an inner fit of its base estimator did. */
@@ -96,8 +88,6 @@ export function stagedAlgorithm<Plan extends Json>(
     },
     reason: (_s, _t, status) => (status === 'diverged' ? BROKEN_BASE : undefined),
     observe: (s) => ({ metrics: { problems: s.models.length } }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as StagedState<Plan>,
   }
 }
 

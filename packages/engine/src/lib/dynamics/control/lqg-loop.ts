@@ -40,8 +40,6 @@ import {
   divergedIfNotFinite,
   type RealSteps,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   tensor,
@@ -274,7 +272,5 @@ export function lqgLoopAlgorithm(
     done: (s) =>
       divergedIfNotFinite(toFlat(s.x), toFlat(s.xHat), s.cost) ?? (s.step >= steps ? 'completed' : undefined),
     reason: (_s, _t, status) => (status === 'completed' ? `all ${steps} steps were taken` : undefined),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as LqgLoopState,
   }
 }

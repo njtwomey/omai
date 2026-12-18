@@ -18,8 +18,6 @@ import {
   type RunHandle,
   type Stepped,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannel,
   stepChannels,
   valueTypes,
@@ -216,8 +214,6 @@ export function modelSearchAlgorithm<S, F>(
       if (status !== 'completed') return undefined
       return s.queue.length === 0 ? 'every candidate is fitted' : `the budget of ${problem.maxModels} models is spent`
     },
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as ModelSearchState<S, F>,
   }
 }
 

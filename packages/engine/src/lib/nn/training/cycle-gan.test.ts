@@ -14,7 +14,15 @@ import {
   type Value,
   zeros,
 } from '../../tensor/index.ts'
-import { metricSeries, policies, recorder, runAlgorithm, tensorSeries } from '../../trace/index.ts'
+import {
+  decodeState,
+  encodeState,
+  metricSeries,
+  policies,
+  recorder,
+  runAlgorithm,
+  tensorSeries,
+} from '../../trace/index.ts'
 import { mlp } from '../module/containers.ts'
 import { Linear } from '../module/layers.ts'
 import type { Module } from '../module/module.ts'
@@ -218,7 +226,7 @@ describe('cycleGanAlgorithm with a pool', () => {
     const { state } = runAlgorithm(alg, { maxSteps: 3, seed: 0 })
     expect(state.poolA?.shape).toEqual([6, 2])
     expect(state.poolB?.shape).toEqual([6, 2])
-    const back = alg.deserialise?.(alg.serialise?.(state) as never)
+    const back = decodeState(alg, encodeState(alg, state) as never)
     expect(back?.poolB?.shape).toEqual([6, 2])
     expect(toArray(back?.poolA as Tensor)).toEqual(toArray(state.poolA as Tensor))
   })

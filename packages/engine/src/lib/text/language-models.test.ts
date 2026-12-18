@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { key } from '../random/index.ts'
-import { recorder, runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, recorder, runAlgorithm } from '../trace/index.ts'
 import {
   countNgrams,
   goodTuring,
@@ -153,7 +153,7 @@ describe('n-gram models', () => {
     expect(r.state.counts.sentences).toBe(3)
     const direct = ngramFromCounts(countNgrams(corpus, { order: 2 }), { order: 2 }).perplexity([['a', 'b']])
     expect(ngramFromCounts(r.state.counts, { order: 2 }).perplexity([['a', 'b']])).toBeCloseTo(direct, 12)
-    const back = alg.deserialise?.(alg.serialise?.(r.state) as never)
+    const back = decodeState(alg, encodeState(alg, r.state) as never)
     expect(back?.counts.counts[1]?.get('<s>\u0000a')).toBe(2)
   })
 })

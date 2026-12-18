@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { toFlat } from '../../tensor/index.ts'
-import { policies, recorder, runAlgorithm } from '../../trace/index.ts'
+import { encodeState, policies, recorder, runAlgorithm } from '../../trace/index.ts'
 import { arnoldi, arnoldiAlgorithm, eigsh, eigshAlgorithm, krylovContract, svds, svdsAlgorithm } from './eigen.ts'
 import { spectrumTargets } from './eigen-options.ts'
 
@@ -45,7 +45,7 @@ describe('arnoldiAlgorithm', () => {
     const part = runAlgorithm(alg, { maxSteps: 3 }).state
     const rest = runAlgorithm(alg, {
       maxSteps: 20,
-      start: { state: viaJson(alg.serialise?.(part) ?? null), step: 3, serialised: true },
+      start: { state: viaJson(encodeState(alg, part) ?? null), step: 3, serialised: true },
     })
     expect(rest.state.columns).toEqual(whole.state.columns)
     const rec = recorder()
@@ -79,7 +79,7 @@ describe('eigshAlgorithm', () => {
     const part = runAlgorithm(alg, { maxSteps: 2 }).state
     const rest = runAlgorithm(alg, {
       maxSteps: 400,
-      start: { state: viaJson(alg.serialise?.(part) ?? null), step: 2, serialised: true },
+      start: { state: viaJson(encodeState(alg, part) ?? null), step: 2, serialised: true },
     })
     expect(rest.state.restarts).toBe(whole.state.restarts)
     for (const [i, v] of rest.state.lockedValues.entries()) expect(v).toBeCloseTo(whole.state.lockedValues[i] ?? 0, 9)

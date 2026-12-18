@@ -23,7 +23,7 @@ import {
   tensor,
 } from '../trace/index.ts'
 import { neighbourSets } from './_neighbours.ts'
-import { codec, loggedSchema } from './_run.ts'
+import { loggedSchema } from './_run.ts'
 import { connectedComponents } from './components.ts'
 import { degree, type Graph, type NodeId, nodeIndex } from './graph.ts'
 import { BinaryHeap } from './structures.ts'
@@ -409,7 +409,6 @@ export function greedyColouringAlgorithm(
     },
     done: (s) => (s.position >= g.n ? 'completed' : undefined),
     reason: (_s, _t, status) => (status === 'completed' ? 'every node is coloured' : undefined),
-    ...codec<ColouringState>(),
   }
 }
 
@@ -574,7 +573,6 @@ export function maximalIndependentSetAlgorithm(
     snapshot: (s) => ({ chosen: [...s.chosen], free: [...s.free], order: s.order, cursor: s.cursor, node: s.node }),
     done: (s) => (s.free.length === 0 ? 'completed' : undefined),
     reason: (_s, _t, status) => (status === 'completed' ? 'no node is left free' : undefined),
-    ...codec<IndependentSetState>(),
   }
 }
 
@@ -851,6 +849,5 @@ export function bronKerboschAlgorithm(
     },
     done: (s) => (s.stack.length === 0 ? 'completed' : undefined),
     reason: (_s, _t, status) => (status === 'completed' ? 'every branch of the clique search is done' : undefined),
-    ...codec<CliqueState>(),
   }
 }

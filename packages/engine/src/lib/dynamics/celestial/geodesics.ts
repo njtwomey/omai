@@ -15,8 +15,10 @@ import {
   type ChannelTable,
   type Contract,
   channels,
+  decodeState,
   defineContract,
   divergedIfNotFinite,
+  encodeState,
   event,
   type RealSteps,
   type Stepped,
@@ -364,8 +366,8 @@ export function lightRayAlgorithm(M: number, b: number, options: RayOptions = {}
         : status === 'completed'
           ? `the ray escaped: it returned to the start radius ${rStart}`
           : undefined,
-    serialise: (s) => inner.serialise?.(s) as never,
-    deserialise: (j) => inner.deserialise?.(j) as RayState,
+    serialise: (s) => encodeState(inner, s),
+    deserialise: (j) => decodeState(inner, j) as RayState,
   }
 }
 

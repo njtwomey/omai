@@ -11,7 +11,7 @@
 import { OmaiError } from '../base/index.ts'
 import { ndtr, ndtri } from '../numerics/special/index.ts'
 import { item } from '../tensor/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels } from '../trace/index.ts'
 
 const Phi = (x: number): number => item(ndtr(x))
 const phi = (x: number): number => Math.exp(-0.5 * x * x) / Math.sqrt(2 * Math.PI)
@@ -454,8 +454,6 @@ export function ratingAlgorithm(
       metrics: Number.isNaN(s.logLoss) ? {} : { logLoss: s.logLoss },
       tensors: { rating: { role: 'state', value: [...s.rating], shape: [nPlayers] } },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as RatingState,
   }
   return { algorithm, steps: groups.length }
 }

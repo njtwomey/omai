@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { key } from '../random/index.ts'
-import { policies, recorder, runAlgorithm, stateToJson } from '../trace/index.ts'
+import { encodeState, policies, recorder, runAlgorithm, stateToJson } from '../trace/index.ts'
 import { dppAlgorithm, dppContract, sampleDpp, sampleKDpp } from './dpp.ts'
 
 const L = [
@@ -43,7 +43,7 @@ describe('dppAlgorithm', () => {
     const whole = runAlgorithm(alg, { maxSteps: 10 })
     const half = runAlgorithm(alg, { maxSteps: 1 }).state
     expect(half.chosen).toHaveLength(1)
-    const stored = JSON.parse(JSON.stringify(alg.serialise?.(half)))
+    const stored = JSON.parse(JSON.stringify(encodeState(alg, half)))
     const rest = runAlgorithm(alg, { maxSteps: 9, start: { state: stored, step: 1, serialised: true } })
     expect(stateToJson(rest.state)).toEqual(stateToJson(whole.state))
     expect(whole.status).toBe('completed')

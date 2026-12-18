@@ -29,7 +29,7 @@ Part of [pgm](../pgm.md).
 - algorithm `likelihoodWeightingAlgorithm`: Likelihood weighting in a Bayesian network. `src/lib/pgm/inference/sampling.ts:232` `omai-engine/pgm`
 - algorithm `meanFieldAlgorithm`: Naive mean-field inference. `src/lib/pgm/inference/variational.ts:279` `omai-engine/pgm`
 - algorithm `mplpAlgorithm`: MAP by LP relaxation (MPLP). `src/lib/pgm/inference/map.ts:144` `omai-engine/pgm`
-- algorithm `pottsSamplerAlgorithm`: Sample a Potts or Ising model. `src/lib/pgm/inference/cluster-updates.ts:304` `omai-engine/pgm`
+- algorithm `pottsSamplerAlgorithm`: Sample a Potts or Ising model. `src/lib/pgm/inference/cluster-updates.ts:302` `omai-engine/pgm`
 - algorithm `rejectionSampleAlgorithm`: Rejection sampling in a Bayesian network. `src/lib/pgm/inference/sampling.ts:151` `omai-engine/pgm`
 - algorithm `treeReweightedAlgorithm`: Tree-reweighted belief propagation. `src/lib/pgm/inference/variational.ts:623` `omai-engine/pgm`
 - algorithm `variationalMessagePassingAlgorithm`: Variational message passing. `src/lib/pgm/inference/variational.ts:304` `omai-engine/pgm`

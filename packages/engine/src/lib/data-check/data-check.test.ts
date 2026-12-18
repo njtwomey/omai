@@ -14,7 +14,7 @@ import { gaussianClasses } from '../datasets/index.ts'
 import { foldIn, key, normal, uniform } from '../random/index.ts'
 import { ks2samp } from '../stats/tests/index.ts'
 import { add, matmul, mul, tensor, toFlat } from '../tensor/index.ts'
-import { iterate, runAlgorithm, session } from '../trace/index.ts'
+import { encodeState, iterate, runAlgorithm, session } from '../trace/index.ts'
 import {
   type DataCheckInput,
   type DataCheckOptions,
@@ -269,7 +269,7 @@ describe('the run', () => {
     const states = Array.from(iterate(algorithm, { seed: 0, maxSteps: algorithm.steps }))
     expect(states).toHaveLength(algorithm.steps + 1)
     const at = 8
-    const saved = JSON.parse(JSON.stringify(algorithm.serialise?.(states[at]?.state as never)))
+    const saved = JSON.parse(JSON.stringify(encodeState(algorithm, states[at]?.state as never)))
     const resumed = runAlgorithm(algorithm, {
       seed: 0,
       maxSteps: algorithm.steps,

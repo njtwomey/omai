@@ -50,8 +50,6 @@ import {
   type RealSteps,
   runAlgorithm,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   type TraceTarget,
@@ -238,8 +236,6 @@ export function superpositionAlgorithm(
       metrics: { loss: s.loss },
       tensors: { weights: { role: 'param', value: s.params.weights } },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as SuperpositionState,
   }
 }
 

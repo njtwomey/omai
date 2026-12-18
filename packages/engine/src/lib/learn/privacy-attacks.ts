@@ -42,8 +42,6 @@ import {
   type ObservationOf,
   type RealSteps,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   tensor as tensorSource,
@@ -572,8 +570,6 @@ export function modelInversionAlgorithm(
       return next
     },
     done: (s) => (s.step >= options.steps ? 'completed' : undefined),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as InversionState,
     observe: (s): ObservationOf<ModelInversionChannels> => ({ metrics: { confidence: s.confidence } }),
   }
 }
@@ -725,8 +721,6 @@ export function gradientLeakageAlgorithm(
       return { x, optState: r.state, step: s.step + 1, match: m }
     },
     done: (s) => (s.step >= options.steps ? 'completed' : undefined),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as LeakageState,
     observe: (s): ObservationOf<GradientLeakageChannels> => ({
       metrics: Number.isNaN(s.match) ? {} : { match: s.match },
     }),

@@ -47,8 +47,6 @@ import {
   type ObservationOf,
   type RealSteps,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   tensor as tensorSource,
@@ -372,7 +370,5 @@ export function featureVisualisation(
       metrics: { activation: s.activation },
       tensors: { image: { role: 'state', value: s.image } },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as FeatureVisualisationState,
   }
 }

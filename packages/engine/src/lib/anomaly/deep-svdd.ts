@@ -44,7 +44,15 @@ import {
   treeLeaves,
   zeros,
 } from '../tensor/index.ts'
-import { type Algorithm, derived, type Steps, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  decodeState,
+  derived,
+  encodeState,
+  type Steps,
+  stateFromJson,
+  stateToJson,
+} from '../trace/index.ts'
 import { vector } from './_chains.ts'
 import { type DetectorFit, fittedDetector } from './_fitted-detector.ts'
 import { DEEP_SVDD_FIT, DEEP_SVDD_PREDICT, type DeepSvddFitChannels, type DeepSvddPredictChannels } from './channels.ts'
@@ -140,10 +148,10 @@ export function deepSvddAlgorithm(x: TensorLike, options: DeepSvddOptions): Algo
     name: 'deepSvdd',
     init: (k, watching) => ({ ...inner.init(k, watching), centre }),
     step: (s, ctx) => ({ ...inner.step(s, ctx), centre: s.centre }),
-    serialise: (s) => ({ state: (inner.serialise as (s: TrainState) => Json)(s), centre: [...s.centre] }),
+    serialise: (s) => ({ state: encodeState(inner, s), centre: [...s.centre] }),
     deserialise: (j) => {
       const saved = j as { readonly state: Json; readonly centre: number[] }
-      return { ...(inner.deserialise as (j: Json) => TrainState)(saved.state), centre: saved.centre }
+      return { ...decodeState(inner, saved.state), centre: saved.centre }
     },
   }
 }

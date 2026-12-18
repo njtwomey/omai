@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { arange, reshape, sum, toFlat } from '../tensor/index.ts'
-import { Log, metricSeries, runAlgorithm, tensorSeries } from '../trace/index.ts'
+import { encodeState, Log, metricSeries, runAlgorithm, tensorSeries } from '../trace/index.ts'
 import {
   type CountFamily,
   type CountModelKind,
@@ -274,7 +274,7 @@ describe('zero-inflated and hurdle estimators', () => {
     const first = runAlgorithm(alg, { maxSteps: 2 })
     const rest = runAlgorithm(alg, {
       maxSteps: 2,
-      start: { state: alg.serialise?.(first.state), step: first.steps, serialised: true },
+      start: { state: encodeState(alg, first.state), step: first.steps, serialised: true },
     })
     expect(rest.state.theta).toEqual(full.state.theta)
     const table = zeroInflated().fit({ x, y }).exposition[0]

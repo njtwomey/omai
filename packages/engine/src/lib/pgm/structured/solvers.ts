@@ -33,8 +33,6 @@ import {
   type ModeTable,
   type RealSteps,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   type TraceTarget,
@@ -220,8 +218,6 @@ function onlineMode(
         // perceptron may separate before or after the weights themselves stop changing)
         done: (s) =>
           s.mistakes === 0 || (s.mistakes > 0 && structuredErrors(problem, s.x).error === 0) ? 'converged' : undefined,
-        serialise: (s) => stateToJson(s) as Json,
-        deserialise: (j) => stateFromJson(j) as StructuredOnlineState,
       }
     },
     params: (s) => ({ x: Array.from(s.x) }),

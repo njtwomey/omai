@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { toFlat } from '../../tensor/index.ts'
-import { type Algorithm, runAlgorithm } from '../../trace/index.ts'
+import { type Algorithm, encodeState, runAlgorithm } from '../../trace/index.ts'
 import * as S from './index.ts'
 
 const ones = (n: number): number[] => new Array<number>(n).fill(1)
@@ -79,7 +79,7 @@ describe('stationary iterations', () => {
     const alg: Algorithm<S.StationaryState> = S.stationaryAlgorithm(a, ones(n), { method: 'sor', omega: 1.4 })
     const straight = runAlgorithm(alg, { maxSteps: 12, seed: 1 })
     const first = runAlgorithm(alg, { maxSteps: 5, seed: 1 })
-    const json = JSON.parse(JSON.stringify(alg.serialise?.(first.state)))
+    const json = JSON.parse(JSON.stringify(encodeState(alg, first.state)))
     const resumed = runAlgorithm(alg, { maxSteps: 7, seed: 1, start: { state: json, step: 5, serialised: true } })
     expect(resumed.state.x).toEqual(straight.state.x)
     expect(resumed.state.history).toEqual(straight.state.history)

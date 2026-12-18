@@ -17,8 +17,6 @@ import {
   type ObservationOf,
   type RealSteps,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
 } from '../trace/index.ts'
@@ -198,8 +196,6 @@ export function kCenterGreedyAlgorithm(
         },
       },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as KCenterState,
   }
 }
 
@@ -386,8 +382,6 @@ export function herdingAlgorithm(
         },
       },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as HerdingState,
   }
 }
 
@@ -789,8 +783,6 @@ export function bayesianCoresetAlgorithm(
         'coreset/weights': { role: 'state', value: s.weights, shape: [n] },
       },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as BayesianCoresetState,
   }
 }
 

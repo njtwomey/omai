@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { expectResumable, probitRows } from '../../../testing/mp-variants.ts'
-import { policies, recorder, runAlgorithm } from '../../trace/index.ts'
+import { encodeState, policies, recorder, runAlgorithm } from '../../trace/index.ts'
 import * as M from '../index.ts'
 
 const operators = M.defaultOperators()
@@ -42,7 +42,7 @@ describe('stochastic EP: memory independent of the number of factors', () => {
       const ep = runAlgorithm(M.epAlgorithm(g), { maxSteps: 1 })
       return {
         site: r.state.site.length,
-        json: JSON.stringify(alg.serialise?.(r.state)).length,
+        json: JSON.stringify(encodeState(alg, r.state)).length,
         epEdges: ep.state.messages.length,
       }
     })

@@ -20,8 +20,6 @@ import {
   type RealSteps,
   runAlgorithm,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   tensor,
@@ -211,8 +209,6 @@ export function dtwBarycentreAlgorithm(
       status === 'converged'
         ? toleranceStop('relative fall of the cost', (s.previous - s.cost) / s.cost || 0, tol)
         : undefined,
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as DtwBarycentreState,
   }
 }
 

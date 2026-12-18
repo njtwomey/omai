@@ -35,7 +35,7 @@ import {
   type Value,
   where,
 } from '../tensor/index.ts'
-import { checkScalar, reduce } from './_reduce.ts'
+import { checkClassTargets, checkMatched, checkScalar, reduce } from './_reduce.ts'
 
 /** Options of the overlap losses (Dice, Tversky, focal Tversky); classes lie along the last axis, as MONAI's. */
 export interface OverlapOptions {
@@ -64,7 +64,7 @@ interface Counts {
   readonly t2: Value
 }
 
-function counts(input: TensorLike, target: TensorLike, options: OverlapOptions): Counts {
+function counts(loss: string, input: TensorLike, target: TensorLike, options: OverlapOptions): Counts {
   const [x] = promoteFloat(input) as [Value]
   if (x.shape.length < 2) throw new OmaiError('shape', 'overlap losses expect [N, ..., C] inputs')
   const c = x.shape[x.shape.length - 1] ?? 1
@@ -75,11 +75,13 @@ function counts(input: TensorLike, target: TensorLike, options: OverlapOptions):
   let t: Value
   if (t0.shape.length === x.shape.length - 1) {
     const labels = promoteFloat(t0)[0] as Value
+    checkClassTargets(loss, x, labels, ['input', 'target'])
     const ignore = options.ignoreIndex
     if (ignore !== undefined) keep = expandDims(cast(notEqual(labels, ignore), 'float64'), -1)
     t = oneHot(cast(ignore === undefined ? labels : where(equal(labels, ignore), 0, labels), 'int32'), c)
   } else {
     t = promoteFloat(t0)[0] as Value
+    checkMatched(loss, x, t)
   }
   if (keep !== undefined) {
     p = mul(p, keep)
@@ -130,7 +132,7 @@ export function dice(
   target: TensorLike,
   options: OverlapOptions & { readonly squared?: boolean } = {},
 ): Value {
-  const k = counts(input, target, options)
+  const k = counts('dice', input, target, options)
   const s = options.smooth ?? 1e-5
   const denominator = options.squared === true ? add(k.p2, k.t2) : add(add(add(k.tp, k.fp), k.tp), k.fn)
   return finish(sub(1, div(add(mul(k.tp, 2), s), add(denominator, s))), options)
@@ -159,7 +161,7 @@ export function tversky(
 ): Value {
   checkScalar('tversky', 'alpha', options.alpha, 'nonNegative')
   checkScalar('tversky', 'beta', options.beta, 'nonNegative')
-  return finish(tverskyLoss(counts(input, target, options), options), options)
+  return finish(tverskyLoss(counts('tversky', input, target, options), options), options)
 }
 
 function tverskyLoss(k: Counts, options: OverlapOptions & { readonly alpha?: number; readonly beta?: number }): Value {
@@ -189,7 +191,7 @@ export function focalTversky(
   options: OverlapOptions & { readonly alpha?: number; readonly beta?: number; readonly gamma?: number } = {},
 ): Value {
   checkScalar('focalTversky', 'gamma', options.gamma, 'positive')
-  const k = counts(input, target, options)
+  const k = counts('focalTversky', input, target, options)
   const score = tverskyLoss(k, { ...options, alpha: options.alpha ?? 0.7, beta: options.beta ?? 0.3 })
   return finish(pow(relu(score), options.gamma ?? 0.75), options)
 }
@@ -229,6 +231,7 @@ export function lovaszHinge(
   options: { readonly perImage?: boolean; readonly ignoreIndex?: number } = {},
 ): Value {
   const [x, y] = promoteFloat(logits, labels) as [Value, Value]
+  checkMatched('lovaszHinge', x, y, ['logits', 'labels'])
   const n = x.shape[0] ?? 1
   const perImage = options.perImage ?? true
   const rows = perImage ? n : 1
@@ -284,6 +287,7 @@ export function lovaszSoftmax(
   const rows = options.perImage === true ? n : 1
   const flatP = reshape(p, [rows, -1, c])
   const labelValues = promoteFloat(labels)[0] as Value
+  checkClassTargets('lovaszSoftmax', p, labelValues, ['probs', 'labels'])
   const flatY = reshape(labelValues, [rows, -1])
   const ignore = options.ignoreIndex
   const keep = ignore === undefined ? undefined : cast(notEqual(flatY, ignore), 'float64')

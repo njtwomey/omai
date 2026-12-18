@@ -25,7 +25,7 @@ import {
   tensor,
   valueTypes,
 } from '../../trace/index.ts'
-import { codec, draws, positiveInt } from './_core.ts'
+import { draws, positiveInt } from './_core.ts'
 
 /**
  * The sugar capacity of every site of a square landscape with two peaks: 4 within a band of the peak, falling by one
@@ -295,6 +295,5 @@ export function sugarscape(options: SugarscapeOptions = {}): Algorithm<Sugarscap
         },
       }
     },
-    ...codec<SugarscapeState>(),
   }
 }

@@ -19,8 +19,6 @@ import {
   type RealSteps,
   runAlgorithm,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   withContract,
 } from '../trace/index.ts'
@@ -169,8 +167,6 @@ function streamRun(
     },
     done: (s) => (s.t >= stream.n ? 'completed' : undefined),
     observe: (s): ObservationOf<StreamActiveLearningChannels> => ({ metrics: { labeled: s.queried.length } }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as StreamState,
   }
   return { algorithm, modelOf, rows: stream.n }
 }

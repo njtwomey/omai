@@ -201,24 +201,28 @@ export const cases: readonly ObservableCase[] = [
     steps: 80,
     skip: noStop(noGradient),
   }),
-  solverCase('cmaesAlgorithm', () => O.cmaesAlgorithm(bowlOne, x0), { steps: 40, skip: noStop(searchOnly) }),
+  solverCase('cmaesAlgorithm', () => O.cmaesAlgorithm(bowlOne, x0), {
+    randomSteps: true,
+    steps: 40,
+    skip: noStop(searchOnly),
+  }),
   solverCase(
     'differentialEvolutionAlgorithm',
     () => O.differentialEvolutionAlgorithm(bowlOne, tensor([0, 0]), { bounds: box }),
-    {
-      steps: 30,
-      skip: noStop(searchOnly),
-    },
+    { randomSteps: true, steps: 30, skip: noStop(searchOnly) },
   ),
   solverCase('dualAnnealingAlgorithm', () => O.dualAnnealingAlgorithm(bowlOne, tensor([1, 2]), { bounds: box }), {
+    randomSteps: true,
     steps: 30,
     skip: noStop(searchOnly),
   }),
   solverCase('particleSwarmAlgorithm', () => O.particleSwarmAlgorithm(bowlOne, tensor([0, 0]), { bounds: box }), {
+    randomSteps: true,
     steps: 30,
     skip: noStop(searchOnly),
   }),
   solverCase('simulatedAnnealingAlgorithm', () => O.simulatedAnnealingAlgorithm(bowlOne, x0), {
+    randomSteps: true,
     steps: 60,
     skip: noStop(searchOnly),
   }),
@@ -277,8 +281,14 @@ export const cases: readonly ObservableCase[] = [
       steps: 60,
     },
   ),
-  solverCase('sagAlgorithm', () => O.sagAlgorithm(finiteSum, tensor([0]), { lipschitz: 2 }), { steps: 40 }),
-  solverCase('sagaAlgorithm', () => O.sagaAlgorithm(finiteSum, tensor([0]), { lipschitz: 2 }), { steps: 40 }),
+  solverCase('sagAlgorithm', () => O.sagAlgorithm(finiteSum, tensor([0]), { lipschitz: 2 }), {
+    randomSteps: true,
+    steps: 40,
+  }),
+  solverCase('sagaAlgorithm', () => O.sagaAlgorithm(finiteSum, tensor([0]), { lipschitz: 2 }), {
+    randomSteps: true,
+    steps: 40,
+  }),
   solverCase('svrgAlgorithm', () => O.svrgAlgorithm(finiteSum, tensor([0]), { lipschitz: 2 }), { steps: 40 }),
   solverCase(
     'proximalGradientAlgorithm',
@@ -384,7 +394,7 @@ export const cases: readonly ObservableCase[] = [
         ]),
         2,
       ),
-    { steps: 10 },
+    { randomSteps: true, steps: 10 },
   ),
   solverCase(
     'convolutionalSparseCodeAlgorithm',
@@ -443,7 +453,7 @@ export const cases: readonly ObservableCase[] = [
     'linearSvmDualCdAlgorithm',
     () =>
       O.linearSvmDualCdAlgorithm(tensor([[2], [3], [-2], [-3]]), tensor([1, 1, -1, -1]), 1, { fitIntercept: false }),
-    { steps: 50 },
+    { randomSteps: true, steps: 50 },
   ),
   solverCase(
     'linearSvrDualCdAlgorithm',
@@ -549,7 +559,7 @@ export const cases: readonly ObservableCase[] = [
         popSize: 8,
         reference: [30, 30],
       }),
-    { steps: 5, skip: neither(exhaustive) },
+    { randomSteps: true, steps: 5, skip: neither(exhaustive) },
   ),
   // online learning
   onlineCase(
@@ -562,9 +572,7 @@ export const cases: readonly ObservableCase[] = [
         radius: 1,
         comparator: tensor([0, 0]),
       }),
-    {
-      steps: 20,
-    },
+    { randomSteps: true, steps: 20 },
   ),
   onlineCase(
     'expertsAlgorithm:hedge',

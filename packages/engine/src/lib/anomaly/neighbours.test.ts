@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { recordsOf } from '../exposition/index.ts'
 import { key, normal } from '../random/index.ts'
 import { ones, toArray, toFlat } from '../tensor/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, runAlgorithm } from '../trace/index.ts'
 import {
   averageChainingDistance,
   ConnectivityOutlierFactor,
@@ -47,7 +47,7 @@ describe('the local outlier factor', () => {
     const stages = [1, 2, 3].map((n) => runAlgorithm(alg, { maxSteps: n }).state)
     expect(stages.map((s) => s.stage)).toEqual([1, 2, 3])
     expect(stages[0]?.lrd).toEqual([])
-    expect(alg.deserialise?.(alg.serialise?.(stages[2] as never) ?? null)).toEqual(stages[2])
+    expect(decodeState(alg, encodeState(alg, stages[2] as never) ?? null)).toEqual(stages[2])
     for (const algorithm of ['kd-tree', 'ball-tree'] as const) {
       const other = localOutlierFactors(x, { nNeighbors: 8, algorithm })
       other.lof.forEach((v, i) => {
@@ -174,7 +174,7 @@ describe('the connectivity-based outlier factor', () => {
     expect(Math.max(...r.cof.slice(0, 6))).toBeLessThan(1.6)
     const alg = cofAlgorithm(x, { nNeighbors: 3 })
     const s = runAlgorithm(alg, { maxSteps: 3 }).state
-    expect(alg.deserialise?.(alg.serialise?.(s) ?? null)).toEqual(s)
+    expect(decodeState(alg, encodeState(alg, s) ?? null)).toEqual(s)
   })
 
   it('judges more factors and scores than a function call takes arguments', () => {

@@ -17,8 +17,6 @@ import {
   channels,
   type ObservationOf,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   toleranceStop,
@@ -280,8 +278,6 @@ export function gmmHmmAlgorithm(
       },
       tensors: { weights: { role: 'param', value: s.params.weights.flat(), shape: [K, M] } },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as GmmHmmState,
   }
 }
 

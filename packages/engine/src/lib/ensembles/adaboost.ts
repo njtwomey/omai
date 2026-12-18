@@ -35,8 +35,6 @@ import {
   defineContract,
   derived,
   divergedIfNotFinite,
-  stateFromJson,
-  stateToJson,
 } from '../trace/index.ts'
 import { decisionTreeClassifier, decisionTreeRegressor } from '../trees/decision-tree.ts'
 import { memberProba, stagesFromRun, stagesOf } from './_stages.ts'
@@ -687,8 +685,6 @@ export function adaBoostEstimator(name: string, classifier: boolean, defaults: A
         if (status === 'diverged') return 'the weighted error of a member is not finite'
         return status === 'stopped' ? s.why : `all ${h.nEstimators} rounds done`
       },
-      serialise: (s) => stateToJson(s),
-      deserialise: (j) => stateFromJson(j) as AdaBoostState,
     }
   }
   return observable<

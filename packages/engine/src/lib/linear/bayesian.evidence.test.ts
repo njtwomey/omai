@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { policies, recorder, runAlgorithm } from '../trace/index.ts'
+import { encodeState, policies, recorder, runAlgorithm } from '../trace/index.ts'
 import { maximiseEvidence, maximiseEvidenceAlgorithm } from './bayesian.ts'
 import { evidenceUpdates } from './bayesian-options.ts'
 import { designOf } from './index.ts'
@@ -43,11 +43,11 @@ describe('maximiseEvidenceAlgorithm', () => {
   it('resumes from a JSON checkpoint, including the not-yet-evaluated evidence', () => {
     const alg = maximiseEvidenceAlgorithm(design, { alpha: 1, beta: 1 })
     const whole = runAlgorithm(alg, { maxSteps: 200 })
-    const fresh = viaJson(alg.serialise?.(alg.init({ words: [0, 0], kind: 'key' } as never)) ?? null)
+    const fresh = viaJson(encodeState(alg, alg.init({ words: [0, 0], kind: 'key' } as never)) ?? null)
     const rest0 = runAlgorithm(alg, { maxSteps: 200, start: { state: fresh, step: 0, serialised: true } })
     expect(rest0.steps).toBe(whole.steps)
     const half = runAlgorithm(alg, { maxSteps: 2 }).state
-    const stored = viaJson(alg.serialise?.(half) ?? null)
+    const stored = viaJson(encodeState(alg, half) ?? null)
     const rest = runAlgorithm(alg, { maxSteps: 198, start: { state: stored, step: 2, serialised: true } })
     expect(rest.steps).toBe(whole.steps)
     expect(rest.state.alpha).toBeCloseTo(whole.state.alpha, 12)

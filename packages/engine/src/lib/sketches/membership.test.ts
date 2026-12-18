@@ -8,7 +8,7 @@ import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { RUNS } from '../../testing/arbitrary.ts'
 import { key } from '../random/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, runAlgorithm } from '../trace/index.ts'
 import {
   bloomFalsePositiveRate,
   bloomFilter,
@@ -102,7 +102,7 @@ describe('bloomFilter', () => {
     expect(run.state.inserted).toBe(300)
     expect(run.state.theoreticalFpr).toBeCloseTo(bloomFalsePositiveRate(4096, 5, 300), 12)
     expect(Math.abs(run.state.empiricalFpr - run.state.theoreticalFpr)).toBeLessThan(0.01)
-    const again = alg.deserialise?.(alg.serialise?.(run.state) ?? null)
+    const again = decodeState(alg, encodeState(alg, run.state) ?? null)
     expect(Array.from(again?.words ?? [])).toEqual(Array.from(run.state.words))
   })
 })
@@ -185,7 +185,7 @@ describe('cuckooFilter', () => {
     const full = runAlgorithm(alg, { maxSteps: 2000 })
     expect(early.state.kicks).toBeLessThanOrEqual(1)
     expect(full.state.size + full.state.failures).toBe(1100)
-    const again = alg.deserialise?.(alg.serialise?.(full.state) ?? null)
+    const again = decodeState(alg, encodeState(alg, full.state) ?? null)
     expect(Array.from(again?.slots ?? [])).toEqual(Array.from(full.state.slots))
   })
 })

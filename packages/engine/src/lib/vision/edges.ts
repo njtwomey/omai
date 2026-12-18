@@ -21,8 +21,6 @@ import {
   type RealSteps,
   runAlgorithm,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   type TraceTarget,
@@ -181,8 +179,6 @@ export function cannyAlgorithm(x: TensorLike, options: CannyOptions = {}): Algor
       metrics: { edgePixels: s.edgePixels },
       tensors: { image: { role: 'state', value: s.image } },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as CannyState,
   }
 }
 
@@ -300,8 +296,6 @@ export function houghLineAlgorithm(
       metrics: { voted: s.voted, maxVotes: maxOf(s.accumulator) },
       tensors: { accumulator: { role: 'state', value: s.accumulator, shape: [nd, nt] } },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as HoughState,
   }
   return { algorithm, geometry: { thetas, distances, shape: [nd, nt] } }
 }
@@ -439,8 +433,6 @@ export function houghPeaksAlgorithm(
       if (status === 'diverged') return 'a cell of the accumulator is not finite'
       return status === 'converged' ? 'no cell is left above the threshold' : 'the number of peaks asked for is found'
     },
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as HoughPeaksState,
   }
 }
 

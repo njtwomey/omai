@@ -98,8 +98,12 @@ const grow = { skip: { 'R3.objective': counted, 'R3.stop': counted } }
  * @returns One case per method and configuration.
  */
 export const cases: readonly ObservableCase[] = [
-  simulationCase('growTreeAlgorithm', () => grower(two, true), { steps: 100, skip: bare }),
-  simulationCase('growTreeAlgorithm:regression', () => grower(one, false), { steps: 100, skip: bare }),
+  simulationCase('growTreeAlgorithm', () => grower(two, true), { randomSteps: true, steps: 100, skip: bare }),
+  simulationCase('growTreeAlgorithm:regression', () => grower(one, false), {
+    randomSteps: true,
+    steps: 100,
+    skip: bare,
+  }),
   simulationCase('hoeffdingTreeAlgorithm', () => trees.hoeffdingTreeAlgorithm(two, hoeffding), { steps: 200 }),
   simulationCase('classicTreeAlgorithm', () => trees.classicTreeAlgorithm(two, c45), { steps: 100 }),
   simulationCase('classicTreeAlgorithm:chaid', () => trees.classicTreeAlgorithm(categories, chaid), { steps: 100 }),
@@ -112,16 +116,29 @@ export const cases: readonly ObservableCase[] = [
   simulationCase('bayesGrowAlgorithm', () => trees.bayesGrowAlgorithm(bayes)),
   simulationCase('streamAlgorithm', () => trees.streamAlgorithm(stream, { batch: 2 })),
   simulationCase('treeSampler', () => trees.treeSampler(space), {
+    randomSteps: true,
     failure: failureFixture(() => {
       const lost = trees.bayesData(points, [0, 0.1, nan, 5, 5.1, 5], leaf)
       return trees.treeSampler(trees.treeSpace(lost, trees.treePrior({ maxDepth: 2 }), trees.quantileRules(points, 5)))
     }),
   }),
   estimatorCase('classicTreeClassifier', () => trees.classicTreeClassifier('c45'), two, grow),
-  estimatorCase('decisionTreeClassifier', () => trees.decisionTreeClassifier({ maxDepth: 3 }), two, grow),
-  estimatorCase('decisionTreeRegressor', () => trees.decisionTreeRegressor({ maxDepth: 3 }), one, grow),
-  estimatorCase('extraTreeClassifier', () => trees.extraTreeClassifier({ maxDepth: 3 }), two, grow),
-  estimatorCase('extraTreeRegressor', () => trees.extraTreeRegressor({ maxDepth: 3 }), one, grow),
+  estimatorCase('decisionTreeClassifier', () => trees.decisionTreeClassifier({ maxDepth: 3 }), two, {
+    ...grow,
+    randomSteps: true,
+  }),
+  estimatorCase('decisionTreeRegressor', () => trees.decisionTreeRegressor({ maxDepth: 3 }), one, {
+    ...grow,
+    randomSteps: true,
+  }),
+  estimatorCase('extraTreeClassifier', () => trees.extraTreeClassifier({ maxDepth: 3 }), two, {
+    ...grow,
+    randomSteps: true,
+  }),
+  estimatorCase('extraTreeRegressor', () => trees.extraTreeRegressor({ maxDepth: 3 }), one, {
+    ...grow,
+    randomSteps: true,
+  }),
   estimatorCase(
     'hoeffdingTreeClassifier',
     () => trees.hoeffdingTreeClassifier({ gracePeriod: 5, delta: 0.3, passes: 5 }),

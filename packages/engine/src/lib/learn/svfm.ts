@@ -71,8 +71,6 @@ import {
   divergedIfNotFinite,
   onceChannel,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   valueTypes,
@@ -631,8 +629,6 @@ export function svfmAlgorithm(
         means: { role: 'output' as const, value: state.means },
       },
     }),
-    serialise: stateToJson,
-    deserialise: (j) => stateFromJson(j) as SvfmState,
   }
 }
 

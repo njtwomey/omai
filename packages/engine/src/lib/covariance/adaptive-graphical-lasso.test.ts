@@ -5,7 +5,7 @@ import { linalg } from '../numerics/index.ts'
 import { key } from '../random/index.ts'
 import { empiricalCovariance } from '../stats/index.ts'
 import { toArray } from '../tensor/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, runAlgorithm } from '../trace/index.ts'
 import { adaptiveGraphicalLasso, adaptiveGraphicalLassoAlgorithm } from './adaptive-graphical-lasso.ts'
 import { edgeRecovery, precisionGraph } from './evaluation.ts'
 import { graphicalLasso } from './graphical-lasso.ts'
@@ -87,7 +87,7 @@ describe('the adaptive graphical lasso', () => {
     expect(run.steps).toBe(3)
     expect(run.state.round).toBe(3)
     expect(Number.isFinite(run.state.change)).toBe(true)
-    expect(alg.deserialise?.(alg.serialise?.(run.state) ?? null)).toEqual(run.state)
+    expect(decodeState(alg, encodeState(alg, run.state) ?? null)).toEqual(run.state)
   })
 
   it('rejects bad options', () => {

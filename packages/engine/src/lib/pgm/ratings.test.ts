@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { gumbel, key } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, runAlgorithm } from '../trace/index.ts'
 import * as P from './index.ts'
 
 const worked = [
@@ -116,6 +116,6 @@ describe('rating algorithm', () => {
   it('serialises its state', () => {
     const { algorithm } = P.ratingAlgorithm('glicko2', games, n)
     const half = runAlgorithm(algorithm, { maxSteps: 4 })
-    expect(algorithm.deserialise?.(algorithm.serialise?.(half.state) as never)).toEqual(half.state)
+    expect(decodeState(algorithm, encodeState(algorithm, half.state) as never)).toEqual(half.state)
   })
 })

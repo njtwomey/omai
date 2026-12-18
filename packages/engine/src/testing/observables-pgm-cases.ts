@@ -302,9 +302,12 @@ export const cases: readonly ObservableCase[] = [
   solverCase('alphaBetaSwapAlgorithm', () => pgm.alphaBetaSwapAlgorithm(potts())),
 
   simulationCase('gibbsSamplingAlgorithm', () => pgm.gibbsSamplingAlgorithm(ising()), {
+    randomSteps: true,
     failure: failureFixture(() => pgm.gibbsSamplingAlgorithm(lost())),
   }),
-  simulationCase('pottsSamplerAlgorithm', () => pgm.pottsSamplerAlgorithm('swendsen-wang', { L: 6, beta: 0.4 })),
+  simulationCase('pottsSamplerAlgorithm', () => pgm.pottsSamplerAlgorithm('swendsen-wang', { L: 6, beta: 0.4 }), {
+    randomSteps: true,
+  }),
   simulationCase('rejectionSampleAlgorithm', () => pgm.rejectionSampleAlgorithm(net(), key(0), 20, { b: '1' })),
   simulationCase('likelihoodWeightingAlgorithm', () => pgm.likelihoodWeightingAlgorithm(net(), key(0), 20, { b: '1' })),
 
@@ -382,16 +385,22 @@ export const cases: readonly ObservableCase[] = [
   solverCase(
     'structuredTrainAlgorithm:perceptron',
     () => pgm.structuredTrainAlgorithm(structured(), { solver: { kind: 'perceptron' } }),
-    { skip: { 'R3.stop': 'the perceptron stops at a pass with no error: it has no distance to its end' } },
+    {
+      randomSteps: true,
+      skip: { 'R3.stop': 'the perceptron stops at a pass with no error: it has no distance to its end' },
+    },
   ),
   solverCase('structuredSvmAlgorithm', () => pgm.structuredSvmAlgorithm(structured()), {
+    randomSteps: true,
     failure: failureFixture(() => pgm.structuredSvmAlgorithm(structured(unreadable))),
   }),
   solverCase('structuredSvmAlgorithm:subgradient', () =>
     pgm.structuredSvmAlgorithm(structured(), { solver: { kind: 'subgradient' } }),
   ),
-  solverCase('structuredSvmAlgorithm:bcfw', () =>
-    pgm.structuredSvmAlgorithm(structured(), { solver: { kind: 'bcfw' } }),
+  solverCase(
+    'structuredSvmAlgorithm:bcfw',
+    () => pgm.structuredSvmAlgorithm(structured(), { solver: { kind: 'bcfw' } }),
+    { randomSteps: true },
   ),
   solverCase('structuredSvmAlgorithm:n-slack', () =>
     pgm.structuredSvmAlgorithm(structured(), { solver: { kind: 'n-slack' } }),

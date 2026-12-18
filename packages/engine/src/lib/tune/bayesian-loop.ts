@@ -38,8 +38,6 @@ import {
   channels,
   type ObservationOf,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   tallyOf,
@@ -840,7 +838,5 @@ export function bayesianOptimisationAlgorithm(
           : { probabilityFeasible: { role: 'state' as const, value: s.probabilityFeasible } }),
       },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (json) => stateFromJson(json) as BayesianOptimisationState,
   }
 }

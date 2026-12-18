@@ -24,8 +24,6 @@ import {
   type ModeSpec,
   type RealSteps,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   type TraceTarget,
@@ -161,8 +159,6 @@ const mm: ModeSpec<ChoiceProblem, MmState, VectorParams> = {
         const x = Float64Array.from(logs.slice(0, n - 1), (v) => v - centre)
         return at(x, Math.hypot(...Array.from(x, (v, i) => v - (s.x[i] ?? 0))))
       },
-      serialise: (s) => stateToJson(s),
-      deserialise: (j) => stateFromJson(j) as MmState,
     }
   },
   params: (s) => ({ x: Array.from(s.x) }),

@@ -36,8 +36,6 @@ import {
   type ObservationOf,
   type RealSteps,
   type Steps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   steps,
   type TensorSteps,
@@ -251,8 +249,6 @@ export function klmsAlgorithm(data: LearnData, hyper: KlmsHyper): Algorithm<Expa
       },
       tensors: { coef: { role: 'param', value: s.coef } },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as ExpansionState,
   }
 }
 
@@ -657,8 +653,6 @@ function classifierAlgorithm(
       },
       tensors: { coef: { role: 'param', value: s.coef } },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as ExpansionState,
   }
 }
 

@@ -64,8 +64,6 @@ import {
   onceChannel,
   onlyWhen,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   valueTypes,
@@ -589,8 +587,6 @@ export function physicsInformedAlgorithm(
         tensors,
       }
     },
-    serialise: stateToJson,
-    deserialise: (j) => stateFromJson(j) as PhysicsInformedState,
   }
 }
 

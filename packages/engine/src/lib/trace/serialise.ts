@@ -1,8 +1,9 @@
 /**
  * Generic state serialisation for checkpoints: `stateToJson` turns an algorithm state made of plain objects, arrays,
- * numbers, strings, keys, tensors and typed arrays into JSON, and `stateFromJson` turns it back, so an algorithm's
- * `serialise` and `deserialise` are one line each. Maps, sets, functions and class instances are refused. The codec is
- * the engine's one, `toJson` and `fromJson` of `base/json.ts` (non-finite numbers and -0 survive a trip through JSON
+ * numbers, strings, keys, tensors and typed arrays into JSON, and `stateFromJson` turns it back. It is the default codec
+ * of every algorithm: `encodeState` and `decodeState` use it for an algorithm that gives no `serialise` and
+ * `deserialise` of its own, so an algorithm whose state it accepts needs neither. Maps, sets, functions and class
+ * instances are refused. The codec is the engine's one, `toJson` and `fromJson` of `base/json.ts` (non-finite numbers and -0 survive a trip through JSON
  * text, typed arrays are `{ $typed, values }`); the only thing added here is the tensor, which `base` does not know.
  */
 
@@ -40,9 +41,34 @@ function tensorTag(x: object): Json | undefined {
   return { $object: { $tensor: { dtype: x.dtype, shape: [...x.shape], data } } }
 }
 
-/** The inverse of the tags {@link tensorTag} writes, over what `fromJson` returns. */
+/**
+ * An array that holds `undefined` (a slot not filled yet: the unexpanded children of a search node), which JSON would
+ * turn into `null`: written as `{ $holes: [...] }` under `$object`, each `undefined` as `{ $undefined: true }`.
+ */
+function holesTag(x: object): Json | undefined {
+  if (!Array.isArray(x) || !(x as readonly unknown[]).includes(undefined)) return undefined
+  const items = (x as readonly unknown[]).map((v) =>
+    v === undefined ? { $object: { $undefined: true } } : stateToJson(v),
+  )
+  return { $object: { $holes: items } }
+}
+
+const isHoles = (x: unknown): boolean =>
+  isPlain(x) && Object.keys(x).length === 1 && Array.isArray((x as { readonly $holes?: unknown }).$holes)
+
+const isUndefinedTag = (x: unknown): boolean =>
+  isPlain(x) && Object.keys(x).length === 1 && (x as { readonly $undefined?: unknown }).$undefined === true
+
+/** What the codec writes for an object of its own: a tensor, or an array with `undefined` in it. */
+const stateTag = (x: object): Json | undefined => tensorTag(x) ?? holesTag(x)
+
+/** The inverse of the tags {@link stateTag} writes, over what `fromJson` returns. */
 function tagsToTensors(x: unknown): unknown {
   if (isTag(x)) return tensorFromJson((x as { readonly $tensor: TensorJson }).$tensor)
+  if (isHoles(x))
+    return (x as { readonly $holes: readonly unknown[] }).$holes.map((v) =>
+      isUndefinedTag(v) ? undefined : tagsToTensors(v),
+    )
   if (Array.isArray(x)) return x.map(tagsToTensors)
   if (isPlain(x)) return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, tagsToTensors(v)]))
   return x
@@ -50,8 +76,9 @@ function tagsToTensors(x: unknown): unknown {
 
 /**
  * An algorithm state as JSON, in the encoding of `toJson`: non-finite numbers and -0 are tagged, typed arrays become
- * `{ $typed, values }`, plain objects and arrays recurse, `undefined` fields are dropped, and tensors become
- * `{ $tensor: ... }` objects (carried, like any object with a `$` key, under `$object`).
+ * `{ $typed, values }`, plain objects and arrays recurse, `undefined` fields are dropped, tensors become
+ * `{ $tensor: ... }` objects (carried, like any object with a `$` key, under `$object`), and an array that holds
+ * `undefined` becomes `{ $holes: [...] }` with `{ $undefined: true }` in those places, so it comes back as it was.
  *
  * @param x - The state.
  * @returns Its JSON.
@@ -64,8 +91,8 @@ function tagsToTensors(x: unknown): unknown {
  * ```
  */
 export function stateToJson(x: unknown): Json {
-  // One walk: `toJson` asks `tensorTag` about every object it meets and writes the tensors as it goes.
-  return toJson(x as Encodable, tensorTag)
+  // One walk: `toJson` asks `stateTag` about every object it meets and writes the tensors as it goes.
+  return toJson(x as Encodable, stateTag)
 }
 
 /** The typed-array classes the codec knows (`base/json.ts` encodes exactly these), for the copy of a state. */
@@ -148,11 +175,64 @@ export function copyState<T>(x: T): T {
  * import { stateFromJson, stateToJson } from 'omai-engine/trace'
  * const back = stateFromJson(stateToJson({ q: Float64Array.of(1, 2) })) as { q: Float64Array }
  * back.q instanceof Float64Array // => true
+ * stateFromJson(JSON.parse(JSON.stringify(stateToJson([1, undefined])))) // => [1, undefined]
  * ```
  */
 export function stateFromJson(json: Json): unknown {
   const state = fromJson(hasLegacy(json) ? fromLegacy(json) : json)
-  return holds(state, isTag) ? tagsToTensors(state) : state
+  return holds(state, (v) => isTag(v) || isHoles(v)) ? tagsToTensors(state) : state
+}
+
+/** The part of an algorithm that encodes its states, for {@link encodeState} and {@link decodeState}. */
+export interface StateCodec<S> {
+  readonly name: string
+  serialise?(state: S): Json
+  deserialise?(json: Json): S
+}
+
+/**
+ * A state as a checkpoint holds it: the algorithm's own `serialise` when it gives one, else the generic codec
+ * ({@link stateToJson}), which is the default of every algorithm. Code that reads a state's JSON goes through this rather
+ * than `algorithm.serialise`, which is absent on most algorithms.
+ *
+ * @param algorithm - The algorithm the state belongs to.
+ * @param state - The state.
+ * @returns Its JSON.
+ * @throws OmaiError with code `value` when the algorithm has no codec of its own and its state holds what the generic one
+ *   refuses (a map, a set, a function, a class instance).
+ * @concept algorithm-protocol
+ * @example
+ * ```ts
+ * import { encodeState } from 'omai-engine/trace'
+ * const count = { name: 'count', config: {}, init: () => ({ n: 0 }), step: (s: { n: number }) => ({ n: s.n + 1 }) }
+ * encodeState(count, { n: 3 }) // => { n: 3 }
+ * ```
+ */
+export function encodeState<S>(algorithm: StateCodec<S>, state: S): Json {
+  return algorithm.serialise === undefined ? stateToJson(state) : algorithm.serialise(state)
+}
+
+/**
+ * The inverse of {@link encodeState}: the algorithm's own `deserialise` when it gives one, else the generic codec
+ * ({@link stateFromJson}).
+ *
+ * @param algorithm - The algorithm the state belongs to.
+ * @param json - What {@link encodeState} made.
+ * @returns The state.
+ * @throws OmaiError with code `value` when the algorithm serialises its states its own way and gives no `deserialise`.
+ * @concept algorithm-protocol
+ * @example
+ * ```ts
+ * import { decodeState, encodeState } from 'omai-engine/trace'
+ * const walk = { name: 'walk', config: {}, init: () => ({ x: Float64Array.of(0) }), step: (s: { x: Float64Array }) => s }
+ * decodeState(walk, encodeState(walk, { x: Float64Array.of(2) })).x // => Float64Array.of(2)
+ * ```
+ */
+export function decodeState<S>(algorithm: StateCodec<S>, json: Json): S {
+  if (algorithm.deserialise !== undefined) return algorithm.deserialise(json)
+  if (algorithm.serialise !== undefined)
+    throw new OmaiError('value', `${algorithm.name} serialises its states its own way and does not deserialise them`)
+  return stateFromJson(json) as S
 }
 
 type JsonObject = { readonly [key: string]: Json }

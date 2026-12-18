@@ -6,7 +6,7 @@ import { Linear, mlp } from '../../nn/index.ts'
 import { adam, sgd } from '../../optim/index.ts'
 import { key } from '../../random/index.ts'
 import { dict, real } from '../../space/index.ts'
-import { mul, square, sum, type Tensor, tensor, toFlat, type Value } from '../../tensor/index.ts'
+import { mul, reshape, square, sum, type Tensor, tensor, toFlat, type Value } from '../../tensor/index.ts'
 import { Log, messages, metricSeries, type Run, type RunEvent, tensorSeries } from '../../trace/index.ts'
 import type { LearnData } from '../estimator.ts'
 import { defineTrainer } from './_define-trainer.ts'
@@ -228,13 +228,14 @@ describe('the trainer base', () => {
   })
 
   it('a network of another kind has predictions but no default score (its targets need not be one column)', () => {
-    // Token targets [n, L] against logits [n, L, V]: r2 would throw; a particular scores through its own metrics.
+    // Token targets [n, L] against logits [n, L, V] (here L = 1, the network's [n, V] read as [n, 1, V]): r2 would
+    // throw; a particular scores through its own metrics.
     const tokens = defineTrainer({
       name: 'tokens',
       kind: 'other',
       defaults: {},
       model: (_d, _h, k) => new Linear(2, 3, { key: k }),
-      objective: () => (p, t) => crossEntropy(p, t),
+      objective: () => (p, t) => crossEntropy(reshape(p, [-1, 1, 3]), t),
       optimiser: (lr) => sgd({ learningRate: lr }),
       settings: () => ({ learningRate: 0.1, steps: 3, batchSize: 4 }),
       metrics: () => ({ zero: () => 0 }),

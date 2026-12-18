@@ -24,7 +24,7 @@ import {
   tensor,
   valueTypes,
 } from '../../trace/index.ts'
-import { codec, mod, positiveInt } from './_core.ts'
+import { mod, positiveInt } from './_core.ts'
 import { curl2d } from './lattice-gas.ts'
 
 const CX = [0, 1, 0, -1, 0, 1, -1, -1, 1] as const
@@ -384,6 +384,5 @@ export function latticeBoltzmann(
         },
       }
     },
-    ...codec<LatticeBoltzmannState>(),
   }
 }

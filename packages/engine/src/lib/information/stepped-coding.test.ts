@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { key } from '../random/index.ts'
-import { iterate, runAlgorithm } from '../trace/index.ts'
+import { encodeState, iterate, runAlgorithm } from '../trace/index.ts'
 import {
   arithmeticDecode,
   arithmeticDecoderAlgorithm,
@@ -149,7 +149,7 @@ describe('arithmetic encoder as an algorithm', () => {
     const resumed = runAlgorithm(alg, {
       seed: 0,
       maxSteps: 1000,
-      start: { state: alg.serialise?.(early.state) ?? null, step: early.steps, serialised: true },
+      start: { state: encodeState(alg, early.state) ?? null, step: early.steps, serialised: true },
     })
     expect(resumed.state.output).toEqual(straight.state.output)
     expect(resumed.state.counts).toEqual(straight.state.counts)
@@ -180,7 +180,7 @@ describe('arithmetic decoder as an algorithm', () => {
     const resumed = runAlgorithm(alg, {
       seed: 0,
       maxSteps: 1000,
-      start: { state: alg.serialise?.(early.state) ?? null, step: early.steps, serialised: true },
+      start: { state: encodeState(alg, early.state) ?? null, step: early.steps, serialised: true },
     })
     expect(resumed.state.output).toEqual(sample.symbols)
   })

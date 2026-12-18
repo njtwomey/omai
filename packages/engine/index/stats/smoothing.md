@@ -10,8 +10,8 @@ Part of [stats](../stats.md).
 - function `fourierBasis`: The Fourier regression basis of a periodic covariate, with its penalty. `src/lib/stats/smoothing/series-bases.ts:66` `omai-engine/stats/smoothing`
 - function `gp`: A Gaussian-process smooth basis. `src/lib/stats/smoothing/bases.ts:780` `omai-engine/stats/smoothing`
 - function `loess`: LOESS local polynomial smoother. `src/lib/stats/smoothing/smoothers.ts:183` `omai-engine/stats/smoothing`
-- function `loessFit`: LOESS with its hat matrix, equivalent parameters and local fits. `src/lib/stats/smoothing/loess-diagnostics.ts:302` `omai-engine/stats/smoothing`
-- function `loessSpan`: The LOESS span by corrected AIC or generalised cross-validation. `src/lib/stats/smoothing/loess-diagnostics.ts:368` `omai-engine/stats/smoothing`
+- function `loessFit`: LOESS with its hat matrix, equivalent parameters and local fits. `src/lib/stats/smoothing/loess-diagnostics.ts:298` `omai-engine/stats/smoothing`
+- function `loessSpan`: The LOESS span by corrected AIC or generalised cross-validation. `src/lib/stats/smoothing/loess-diagnostics.ts:364` `omai-engine/stats/smoothing`
 - function `lowess`: Cleveland's LOWESS. `src/lib/stats/smoothing/smoothers.ts:71` `omai-engine/stats/smoothing`
 - function `ps`: A P-spline basis. `src/lib/stats/smoothing/bases.ts:311` `omai-engine/stats/smoothing`
 - function `pspline`: P-spline fit in one call: GCV or fixed smoothing, with leverages and effective degrees of freedom. `src/lib/stats/smoothing/pspline.ts:184` `omai-engine/stats/smoothing`
@@ -20,4 +20,4 @@ Part of [stats](../stats.md).
 - function `smoothingSpline`: A cubic smoothing-spline smoother. `src/lib/stats/smoothing/smoothers.ts:572` `omai-engine/stats/smoothing`
 - function `splineEquivalentKernel`: Silverman's equivalent kernel and bandwidth of a smoothing spline. `src/lib/stats/smoothing/smoothers.ts:321` `omai-engine/stats/smoothing`
 
-- algorithm `loessAlgorithm`: LOESS, one robustness pass a step. `src/lib/stats/smoothing/loess-diagnostics.ts:189` `omai-engine/stats/smoothing`
+- algorithm `loessAlgorithm`: LOESS, one robustness pass a step. `src/lib/stats/smoothing/loess-diagnostics.ts:187` `omai-engine/stats/smoothing`

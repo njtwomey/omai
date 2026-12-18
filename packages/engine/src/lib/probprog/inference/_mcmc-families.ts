@@ -23,7 +23,7 @@ import {
 import { bool, type DictSpace, dict, int, real } from '../../space/index.ts'
 import { asTensor, diagonal, fromStorage, reshape, type Tensor, toFlat, zeros } from '../../tensor/index.ts'
 import type { Config } from '../../trace/index.ts'
-import { stateFromJson, stateToJson } from '../../trace/index.ts'
+import { decodeState, encodeState, stateFromJson, stateToJson } from '../../trace/index.ts'
 import type { McmcBuild, McmcPlan, Warmer } from './_mcmc-driver.ts'
 import { flag, num } from './_support.ts'
 
@@ -77,8 +77,8 @@ export function windowWarmer(
     chain: (w) => (w as WarmupState).chain,
     info: (w) => (w as WarmupState).info,
     result: (w) => windowAdaptationResult(w as WarmupState),
-    toJson: (w) => shared.serialise?.(w as WarmupState) ?? null,
-    fromJson: (j) => shared.deserialise?.(j) as WarmupState,
+    toJson: (w) => encodeState(shared, w as WarmupState),
+    fromJson: (j) => decodeState(shared, j) as WarmupState,
     restart: (w, position) => {
       const s = w as WarmupState
       return {

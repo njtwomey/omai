@@ -10,7 +10,7 @@ import { gamma, normal, poisson } from '../../dists/index.ts'
 import { normal as drawNormal, foldIn, key } from '../../random/index.ts'
 import { sliceSampler } from '../../sampling/index.ts'
 import { log, mul, sub, type Tensor, tensor, toFlat } from '../../tensor/index.ts'
-import { session, stateFromJson, stateToJson } from '../../trace/index.ts'
+import { decodeState, encodeState, session, stateFromJson, stateToJson } from '../../trace/index.ts'
 import { factor, type Model, observe, plate, sample } from '../primitives.ts'
 import { agree, agreementWithin, fromPosterior, gridPosterior } from '../validation/index.ts'
 import {
@@ -286,7 +286,7 @@ describe('the plan and the method convention', () => {
     const m = hybridMethod(chain, { blocks })
     const s = session(m, { config: small, steps: 500, mode: 'eager' })
     const algorithm = m.make(s.config, key(0))
-    const saved = JSON.parse(JSON.stringify(algorithm.serialise?.(s.state))) as { chains: Record<string, Json>[] }
+    const saved = JSON.parse(JSON.stringify(encodeState(algorithm, s.state))) as { chains: Record<string, Json>[] }
     const older = {
       ...saved,
       chains: saved.chains.map((ch) => {
@@ -294,7 +294,7 @@ describe('the plan and the method convention', () => {
         return { ...ch, kept: stateToJson(flat) }
       }),
     }
-    const back = algorithm.deserialise?.(older as never)
+    const back = decodeState(algorithm, older as never)
     expect(back?.chains.map((ch) => ch.kept.map((r) => toFlat(r)))).toEqual(
       s.state.chains.map((ch) => ch.kept.map((r) => toFlat(r))),
     )

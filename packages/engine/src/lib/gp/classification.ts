@@ -53,8 +53,6 @@ import {
   derived,
   type RunStatus,
   scalar,
-  stateFromJson,
-  stateToJson,
   steps,
   tensor,
 } from '../trace/index.ts'
@@ -563,8 +561,6 @@ export const gpClassifier: ObservableEstimator<
           ...(s.search.inner === null || s.phase !== 'hyper' ? {} : { gradNorm: gradNormOf(s.search.inner) }),
         },
       }),
-      serialise: (s) => stateToJson(s),
-      deserialise: (j) => stateFromJson(j) as GpcState,
     }
   },
   maxSteps: (h, data) => {

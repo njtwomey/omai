@@ -49,8 +49,6 @@ import {
   divergedIfNotFinite,
   type RealSteps,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   tensor,
@@ -472,7 +470,5 @@ export function greedyPortfolioAlgorithm(
     },
     done: (s) => divergedIfNotFinite(s.loss) ?? (s.step >= size ? 'completed' : undefined),
     reason: (_s, _t, status) => (status === 'completed' ? `the portfolio has its ${size} members` : undefined),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as GreedyPortfolioState,
   }
 }

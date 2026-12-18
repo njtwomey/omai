@@ -14,8 +14,6 @@ import {
   type ObservationOf,
   type RealSteps,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
 } from '../trace/index.ts'
@@ -139,8 +137,6 @@ export function stimpAlgorithm(t: TensorLike, options: StimpOptions = {}): Algor
   const percentage = Math.min(1, Math.max(0, options.percentage ?? 0.01))
   return {
     name: 'stimp',
-    serialise: (st) => stateToJson(st),
-    deserialise: (j) => stateFromJson(j) as StimpState,
     config: { n, windows: Array.from(windows), percentage } as Json,
     schema: channels({
       metrics: {

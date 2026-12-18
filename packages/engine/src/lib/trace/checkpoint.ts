@@ -12,7 +12,8 @@ import { policies, type TracePolicy } from './policy.ts'
 
 /**
  * A policy that also stores a checkpoint every `n` steps (from step 0), so that a recorded run can be resumed or
- * sought to any step by re-running at most `n - 1` steps. Only algorithms with `serialise` produce checkpoints.
+ * sought to any step by re-running at most `n - 1` steps. Every algorithm produces them: its own `serialise` encodes a
+ * state, or the generic codec when it has none.
  *
  * @param n - The interval in steps (a positive integer).
  * @param policy - The policy to extend (default `minimal`).
@@ -23,7 +24,6 @@ import { policies, type TracePolicy } from './policy.ts'
  * import { checkpointEvery, recorder, runAlgorithm, type Algorithm } from 'omai-engine/trace'
  * const count: Algorithm<number> = {
  *   name: 'count', config: {}, init: () => 0, step: (s) => s + 1,
- *   serialise: (s) => s, deserialise: (j) => j as number,
  * }
  * const rec = recorder()
  * runAlgorithm(count, { maxSteps: 7, tracer: rec, policy: checkpointEvery(3) })
@@ -39,18 +39,17 @@ export function checkpointEvery(n: number, policy: TracePolicy = policies.minima
  * Continue a run from a checkpoint: the algorithm restarts from the stored state and step, with the same step keys, so
  * the continuation is exactly what the original run would have done.
  *
- * @param algorithm - The algorithm (it must implement `deserialise`).
+ * @param algorithm - The algorithm (its own `deserialise` decodes the state, or the generic codec when it has none).
  * @param checkpoint - A checkpoint event from a recorded run.
  * @param options - The original seed or key, and how many more steps to run.
  * @returns The continued run's result.
- * @throws OmaiError with code `value` when the algorithm cannot deserialise states.
+ * @throws OmaiError with code `value` when the algorithm serialises its own way and does not deserialise.
  * @index function Continue a run exactly from a stored checkpoint.
  * @example
  * ```ts
  * import { resume, type Algorithm } from 'omai-engine/trace'
  * const count: Algorithm<number> = {
  *   name: 'count', config: {}, init: () => 0, step: (s) => s + 1,
- *   serialise: (s) => s, deserialise: (j) => j as number,
  * }
  * resume(count, { type: 'checkpoint', runId: 'r', step: 5, state: 5 }, { seed: 0, maxSteps: 2 }).state // => 7
  * ```
@@ -60,9 +59,6 @@ export function resume<S>(
   checkpoint: CheckpointEvent,
   options: Omit<RunOptions, 'start'>,
 ): RunResult<S> {
-  if (algorithm.deserialise === undefined) {
-    throw new OmaiError('value', `resume: ${algorithm.name} does not deserialise states`)
-  }
   return runAlgorithm(algorithm, {
     ...options,
     start: { state: checkpoint.state, step: checkpoint.step, serialised: true },
@@ -86,7 +82,6 @@ export function resume<S>(
  * import { seek, type Algorithm } from 'omai-engine/trace'
  * const count: Algorithm<number> = {
  *   name: 'count', config: {}, init: () => 0, step: (s) => s + 1,
- *   serialise: (s) => s, deserialise: (j) => j as number,
  * }
  * const run = { schema: 'omai.run/1' as const, events: [{ type: 'checkpoint' as const, runId: 'r', step: 4, state: 4 }] }
  * seek(count, run, 6, { seed: 0 }) // => 6

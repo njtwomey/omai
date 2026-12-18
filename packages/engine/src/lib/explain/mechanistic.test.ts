@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { blocks } from '../nn/index.ts'
 import { key } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, runAlgorithm } from '../trace/index.ts'
 import {
   activationPatching,
   attributionPatching,
@@ -101,7 +101,7 @@ describe('tuned lens', () => {
   it('serialises its state', () => {
     const alg = tunedLensAlgorithm(model, corpus, { steps: 3 })
     const r = runAlgorithm(alg, { maxSteps: 2 })
-    const back = alg.deserialise?.(alg.serialise?.(r.state) as never)
+    const back = decodeState(alg, encodeState(alg, r.state) as never)
     expect(back?.step).toBe(2)
     close(toFlat(back?.lens.w[0] as never), toFlat(r.state.lens.w[0] as never))
   })

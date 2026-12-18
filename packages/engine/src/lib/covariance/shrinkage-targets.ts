@@ -23,8 +23,6 @@ import {
   type ObservationOf,
   type RealSteps,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   type TraceTarget,
@@ -496,8 +494,6 @@ export function shrinkagePathAlgorithm(
         tensors: { eigenvalues: { role: 'state', value: p.eigenvalues, shape: [d] } },
       }
     },
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as ShrinkagePathState,
   }
 }
 
@@ -647,8 +643,6 @@ export function targetShrinkageAlgorithm(
         precision: { role: 'param', value: s.precision.flat(), shape: [d, d] },
       },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as TargetShrinkageState,
   }
 }
 

@@ -34,8 +34,6 @@ import {
   channels,
   divergedIfNotFinite,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   type TraceTarget,
   traceTarget,
 } from '../trace/index.ts'
@@ -496,8 +494,6 @@ function bootstrapAlgorithm(u: Float64Array, n: number, total: number): Algorith
     done: (s) => divergedIfNotFinite(s.draws) ?? (s.done >= total ? 'completed' : undefined),
     reason: (_s, _t, status) => (status === 'completed' ? `all ${total} bootstrap statistics drawn` : undefined),
     observe: (s) => ({ metrics: { draws: s.done } }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as BootstrapState,
   }
 }
 

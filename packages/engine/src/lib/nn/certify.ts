@@ -37,8 +37,6 @@ import {
   defineContract,
   type RealSteps,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   tensor as tensorSource,
@@ -391,8 +389,6 @@ export function smoothingAlgorithm(
     done: (s) => (s.n >= steps * perStep ? 'completed' : undefined),
     reason: (s, _t, status) => (status === 'completed' ? `all ${s.n} noisy samples drawn` : undefined),
     schema: withContract(channels({}), smoothingContract),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as SmoothingState,
   }
 }
 

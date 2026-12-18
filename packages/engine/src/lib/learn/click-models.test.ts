@@ -3,7 +3,7 @@ import { generate } from '../data/index.ts'
 import { clickLogs, dbnClickLogs } from '../datasets/index.ts'
 import { key } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, runAlgorithm } from '../trace/index.ts'
 import {
   type ClickSession,
   cascadeClickProbabilities,
@@ -70,7 +70,7 @@ describe('the position-based model', () => {
       expect(s.logLikelihood).toBeGreaterThanOrEqual(last - 1e-8)
       last = s.logLikelihood
     }
-    const back = alg.deserialise?.(alg.serialise?.(s) as never)
+    const back = decodeState(alg, encodeState(alg, s) as never)
     expect(back?.alpha).toEqual(s.alpha)
     expect(runAlgorithm(alg, { seed: 0, maxSteps: 3 }).steps).toBe(3)
   })
@@ -181,7 +181,7 @@ describe('the dynamic Bayesian network model', () => {
       expect(s.logLikelihood).toBeGreaterThanOrEqual(last - 1e-7)
       last = s.logLikelihood
     }
-    expect(alg.deserialise?.(alg.serialise?.(s) as never)?.continuation).toBe(s.continuation)
+    expect(decodeState(alg, encodeState(alg, s) as never)?.continuation).toBe(s.continuation)
   })
 
   it('predicts the click rate by rank', () => {

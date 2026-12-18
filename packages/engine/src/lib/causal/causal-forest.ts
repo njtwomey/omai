@@ -19,8 +19,6 @@ import {
   channels,
   type ObservationOf,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TraceTarget,
   traceTarget,
@@ -229,8 +227,6 @@ export function causalForestAlgorithm(
     done: (s) => (s.grown >= total ? 'completed' : undefined),
     reason: () => `all ${total} trees grown`,
     observe: (s): ObservationOf<CausalForestChannels> => ({ metrics: { grown: s.grown } }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as CausalForestState,
   }
 }
 

@@ -4,7 +4,7 @@ import { endOf, failureOf } from '../../testing/runs.ts'
 import { optimisers } from '../optim/index.ts'
 import { key } from '../random/index.ts'
 import { add, greater, matmul, sliceAxis, tensor, toFlat, where } from '../tensor/index.ts'
-import { type Algorithm, policies, recorder, runAlgorithm, stateToJson } from '../trace/index.ts'
+import { type Algorithm, encodeState, policies, recorder, runAlgorithm, stateToJson } from '../trace/index.ts'
 import * as NN from './index.ts'
 
 const w = [
@@ -29,7 +29,7 @@ const close = (got: ArrayLike<number>, want: readonly number[]): void => {
 function resumes<S>(alg: Algorithm<S, string>, steps: number, half: number): void {
   const whole = runAlgorithm(alg, { maxSteps: steps })
   const first = runAlgorithm(alg, { maxSteps: half })
-  const stored = JSON.parse(JSON.stringify(alg.serialise?.(first.state)))
+  const stored = JSON.parse(JSON.stringify(encodeState(alg, first.state)))
   const rest = runAlgorithm(alg, {
     maxSteps: steps - half,
     start: { state: stored, step: first.steps, serialised: true },

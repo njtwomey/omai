@@ -23,8 +23,6 @@ import {
   type RealSteps,
   runAlgorithm,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   tensor,
@@ -945,8 +943,6 @@ export function sampleSatAlgorithm(
     },
     done: (s) => (s.status === 'running' ? undefined : s.status === 'sampled' ? 'converged' : 'failed'),
     reason: (s) => (s.status === 'failed' ? `no model found within the budget of flips (${s.flips} made)` : undefined),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as SampleSatState,
   }
 }
 
@@ -1267,8 +1263,6 @@ export function mlnGibbsAlgorithm(
       return accumulate(ground, p, s, world)
     },
     observe: observeSampler,
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as MlnSamplerState,
   }
 }
 
@@ -1346,8 +1340,6 @@ export function mlnMcSatAlgorithm(
       return accumulate(ground, p, s, world)
     },
     observe: observeSampler,
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as MlnSamplerState,
   }
 }
 

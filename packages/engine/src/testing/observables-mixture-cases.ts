@@ -67,6 +67,7 @@ export const cases: readonly ObservableCase[] = [
     failure: failureFixture(() => M.mixtureOfExpertsAlgorithm(x, mul(y, 1e200), { nExperts: 2 }, key(0))),
   }),
   bayesianCase('dpMixtureAlgorithm', () => M.dpMixtureAlgorithm(x), {
+    randomSteps: true,
     steps: 20,
     // Rows far beyond the prior's scale: their squares overflow and no cluster's scale matrix can be factored.
     failure: failureFixture(() => M.dpMixtureAlgorithm(huge, { prior: M.dpMixturePrior(x) })),
@@ -76,7 +77,7 @@ export const cases: readonly ObservableCase[] = [
     'dirichletProcessMixture',
     () => M.dirichletProcessMixture.with({ sweeps: 20 }),
     { x },
-    { steps: 20, kind: 'bayesian', skip: noStop },
+    { randomSteps: true, steps: 20, kind: 'bayesian', skip: noStop },
   ),
   solverCase('mixtureDiscriminantAlgorithm', () => M.mixtureDiscriminantAlgorithm(x, group, { subclasses: 2 }), {
     steps: 100,

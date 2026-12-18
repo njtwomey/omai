@@ -39,14 +39,7 @@ import {
   unique,
   where,
 } from '../tensor/index.ts'
-import {
-  type Algorithm,
-  channels,
-  divergedIfNotFinite,
-  type ObservationOf,
-  stateFromJson,
-  stateToJson,
-} from '../trace/index.ts'
+import { type Algorithm, channels, divergedIfNotFinite, type ObservationOf } from '../trace/index.ts'
 import {
   MIXTURE_PREDICT,
   type MixturePredictChannels,
@@ -193,8 +186,6 @@ export function semiSupervisedEmAlgorithm(
         covariances: { role: 'param', value: s.covariances.flat(2), shape: [K, m.d, m.d] },
       },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as GaussianEmState,
   }
 }
 

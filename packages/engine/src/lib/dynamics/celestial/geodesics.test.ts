@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { tensor, toFlat } from '../../tensor/index.ts'
-import { messages, metricSeries, policies, recorder, runAlgorithm } from '../../trace/index.ts'
+import {
+  decodeState,
+  encodeState,
+  messages,
+  metricSeries,
+  policies,
+  recorder,
+  runAlgorithm,
+} from '../../trace/index.ts'
 import { flowAlgorithm } from '../ode/flow.ts'
 import {
   criticalImpactParameter,
@@ -128,7 +136,7 @@ describe('a ray as a stepped algorithm', () => {
     const alg = lightRayAlgorithm(1, 12, { dphi: 0.004, startRadius: 1200 })
     const straight = runAlgorithm(alg, { maxSteps: 60000 }).state
     const half = runAlgorithm(alg, { maxSteps: 700 }).state
-    let s = alg.deserialise?.(alg.serialise?.(half) as never) as typeof half
+    let s = decodeState(alg, encodeState(alg, half) as never) as typeof half
     const ctx = { log: () => undefined, emit: () => undefined, wants: () => false } as never
     while (alg.done?.(s, s.step) === undefined) s = alg.step(s, ctx)
     expect(s.fate).toBe(straight.fate)

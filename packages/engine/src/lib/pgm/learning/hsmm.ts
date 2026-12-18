@@ -19,8 +19,6 @@ import {
   channels,
   type ObservationOf,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   toleranceStop,
@@ -531,8 +529,6 @@ export function hsmmAlgorithm(
         duration: { role: 'param', value: s.params.duration.flat(), shape: [K, D] },
       },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as HsmmState,
   }
 }
 

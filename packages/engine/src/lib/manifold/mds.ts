@@ -19,8 +19,6 @@ import {
   divergedIfNotFinite,
   type ObservationOf,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
 } from '../trace/index.ts'
@@ -252,8 +250,6 @@ export function smacofAlgorithm(
       metrics: { stress: s.stress, ...(s.change === Number.MAX_VALUE ? {} : { change: s.change }) },
       tensors: { embedding: { role: 'state', value: s.x.flat(), shape: [n, k] } },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as SmacofState,
   }
 }
 
@@ -325,8 +321,6 @@ export function classicalMdsAlgorithm(
       metrics: s.stress === Number.MAX_VALUE ? {} : { stress: s.stress },
       tensors: { embedding: { role: 'state', value: s.x.flat(), shape: [n, k] } },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as SmacofState,
   }
 }
 

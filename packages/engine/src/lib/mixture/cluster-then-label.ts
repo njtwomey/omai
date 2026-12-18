@@ -54,8 +54,6 @@ import {
   channels,
   type ObservationOf,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
 } from '../trace/index.ts'
@@ -358,8 +356,6 @@ export function clusterThenLabelAlgorithm(
     },
     done: (s, t) => inner.done?.(s, t),
     reason: (s, t, status) => inner.reason?.(s, t, status),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as ClusterThenLabelState,
   }
 }
 

@@ -18,8 +18,6 @@ import {
   type RealSteps,
   runAlgorithm,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   tensor as tensorSource,
@@ -471,8 +469,6 @@ export function watershedAlgorithm(
       metrics: { ...(Number.isFinite(s.level) ? { level: s.level } : {}), labelled: labelled(s.labels) },
       tensors: { labels: { role: 'state', value: toFlat(fromStorage(s.labels, [h, w], 'float64')), shape: [h, w] } },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as WatershedState,
   }
 }
 
@@ -676,8 +672,6 @@ export function felzenszwalbAlgorithm(
     },
     done: (s) => (s.phase === 1 && s.edge >= order.length ? 'completed' : order.length === 0 ? 'completed' : undefined),
     reason: () => 'every edge has been tried, then the small components joined',
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as FelzenszwalbState,
   }
 }
 

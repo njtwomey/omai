@@ -60,8 +60,6 @@ import {
   type ObservationOf,
   type RealSteps,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   type TraceTarget,
@@ -266,8 +264,6 @@ export function consensusAlgorithm(
               consensus: { role: 'state', value: consensusOf(s, n), shape: [n, n] },
             },
           },
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as ConsensusState,
   }
 }
 

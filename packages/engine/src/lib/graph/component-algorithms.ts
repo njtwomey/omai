@@ -19,7 +19,7 @@ import {
   type TensorSteps,
   tensor,
 } from '../trace/index.ts'
-import { codec, loggedSchema } from './_run.ts'
+import { loggedSchema } from './_run.ts'
 import type { Graph } from './graph.ts'
 
 /** The paths the depth-first connectivity algorithms log, as a type. */
@@ -248,7 +248,6 @@ export function tarjanAlgorithm(g: Graph): Algorithm<ComponentSearchState, DfsPa
     },
     done: (s) => (s.frames.length === 0 && nextUnseen(s, s.cursor, g.n) >= g.n ? 'completed' : undefined),
     reason: (_s, _t, status) => (status === 'completed' ? 'every node has its component' : undefined),
-    ...codec<ComponentSearchState>(),
   }
 }
 
@@ -341,7 +340,6 @@ export function kosarajuAlgorithm(g: Graph): Algorithm<ComponentSearchState, Dfs
       return c < 0 ? 'completed' : undefined
     },
     reason: (_s, _t, status) => (status === 'completed' ? 'every node has its component' : undefined),
-    ...codec<ComponentSearchState>(),
   }
 }
 
@@ -566,6 +564,5 @@ export function biconnectivityAlgorithm(g: Graph): Algorithm<BiconnectivityState
     },
     done: (s) => (s.frames.length === 0 && firstUnseen(s) >= g.n ? 'completed' : undefined),
     reason: (_s, _t, status) => (status === 'completed' ? 'every node is searched' : undefined),
-    ...codec<BiconnectivityState>(),
   }
 }

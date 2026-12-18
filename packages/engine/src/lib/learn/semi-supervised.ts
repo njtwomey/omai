@@ -62,8 +62,6 @@ import {
   type ObservationOf,
   type RealSteps,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannels,
 } from '../trace/index.ts'
 import { accuracyOf, r2Of } from './_classify.ts'
@@ -446,8 +444,6 @@ export function selfTrainingAlgorithm(
         meanConfidence: s.meanConfidence,
       },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as SelfTrainingState,
   }
 }
 
@@ -744,8 +740,6 @@ export function coTrainingAlgorithm(
     observe: (s): ObservationOf<CoTrainingChannels> => ({
       metrics: { labelled: labelledRows(s.labels).length, added: s.added, disagreement: s.disagreement },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as CoTrainingState,
   }
 }
 
@@ -1108,8 +1102,6 @@ export function triTrainingAlgorithm(
         errorC: s.agreement[2] ?? 0.5,
       },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as TriTrainingState,
   }
 }
 
@@ -1467,8 +1459,6 @@ function graphAlgorithm(
         clampedMass: labelledRows(y).reduce((a, i) => a + classes.reduce((b, _, c) => b + (s.f[i * k + c] ?? 0), 0), 0),
       },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as GraphLabelState,
   }
 }
 
@@ -2051,8 +2041,6 @@ export function laplacianRlsAlgorithm(
       for (let i = 0; i < n * outputs; i++) pen += (f[i] ?? 0) * (lf[i] ?? 0)
       return { metrics: { labelledError: err / (nl * outputs), smoothness: pen } }
     },
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as LaplacianRlsState,
   }
 }
 
@@ -2433,8 +2421,6 @@ export function s3vmAlgorithm(data: LearnData, hyper: S3vmHyper): Algorithm<S3vm
         slackUnlabelled: s.slackUnlabelled,
       },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as S3vmState,
   }
 }
 

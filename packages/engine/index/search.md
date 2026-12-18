@@ -13,7 +13,7 @@ Search, AIMA style: state-space search (uninformed and informed), local, evoluti
 - function `backtrackingSearch`: Backtracking search for constraint satisfaction problems. `src/lib/search/csp.ts:940` `omai-engine/search`
 - function `dStarLite`: Walk to a goal past unknown obstacles, replanning with D* Lite. `src/lib/search/replanning.ts:540` `omai-engine/search`
 - function `lrtaStar`: Learn a shortest path by repeated walks with LRTA*. `src/lib/search/replanning.ts:838` `omai-engine/search`
-- function `mcts`: Monte Carlo tree search for games. `src/lib/search/adversarial.ts:989` `omai-engine/search`
+- function `mcts`: Monte Carlo tree search for games. `src/lib/search/adversarial.ts:991` `omai-engine/search`
 - function `motionGrid`: Lattice graph of an obstacle map, for A*, Theta*, D* Lite and LRTA*. `src/lib/search/motion.ts:353` `omai-engine/search`
 - function `motionScene`: Draw an obstacle map with a planner's tree, roadmap and path. `src/lib/search/motion.ts:488` `omai-engine/search`
 - function `prm`: Plan a path in continuous space over a probabilistic roadmap. `src/lib/search/prm.ts:337` `omai-engine/search`

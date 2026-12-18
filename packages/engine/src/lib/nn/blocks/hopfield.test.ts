@@ -4,7 +4,7 @@ import { expectClose } from '../../../testing/close.ts'
 import { checkPrimitive } from '../../autodiff/index.ts'
 import { key, normal, randint } from '../../random/index.ts'
 import { item, toArray, toFlat, type Value } from '../../tensor/index.ts'
-import { iterate, metricSeries, recorder, runAlgorithm } from '../../trace/index.ts'
+import { decodeState, encodeState, iterate, metricSeries, recorder, runAlgorithm } from '../../trace/index.ts'
 import {
   classicalMemory,
   denseAssociativeMemory,
@@ -120,7 +120,7 @@ describe('classical Hopfield network', () => {
       signs(9, 1, 10)[0] as number[],
     )
     const s = runAlgorithm(algo, { maxSteps: 7 }).state
-    expect(algo.deserialise?.(JSON.parse(JSON.stringify(algo.serialise?.(s))))).toEqual(s)
+    expect(decodeState(algo, JSON.parse(JSON.stringify(encodeState(algo, s))))).toEqual(s)
   })
 })
 

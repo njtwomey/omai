@@ -25,8 +25,6 @@ import {
   channelWriter,
   contractSchema,
   derived,
-  stateFromJson,
-  stateToJson,
 } from '../trace/index.ts'
 import { CLASSIC_FIT, CLASSIC_PREDICT, type ClassicFitChannels, type ClassicPredictChannels } from './channels.ts'
 
@@ -427,8 +425,6 @@ export function classicTreeAlgorithm(
     },
     done: (s) => (s.open.length === 0 ? 'completed' : undefined),
     reason: () => 'no node is left to split',
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as ClassicState,
   }
 }
 

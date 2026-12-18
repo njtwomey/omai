@@ -18,8 +18,6 @@ import {
   channels,
   type ObservationOf,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
 } from '../../trace/index.ts'
 
@@ -345,8 +343,6 @@ export function pottsSamplerAlgorithm(
     observe: (s): ObservationOf<PottsSamplerChannels> => ({
       metrics: { energy: s.energy, magnetisation: s.magnetisation, work: s.work },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as PottsState,
   }
 }
 

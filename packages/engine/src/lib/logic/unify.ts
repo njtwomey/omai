@@ -20,8 +20,6 @@ import {
   runAlgorithm,
   type Stepped,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannel,
   stepChannels,
   type TraceSchema,
@@ -735,8 +733,6 @@ export function unifyAlgorithm(a: Term, b: Term, options: UnifyOptions = {}): Al
         : s.failed
           ? 'two terms cannot be made equal'
           : undefined,
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as UnifyState,
   }
 }
 

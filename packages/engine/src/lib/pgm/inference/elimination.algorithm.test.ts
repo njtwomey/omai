@@ -1,6 +1,6 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
-import { policies, recorder, runAlgorithm, stateToJson } from '../../trace/index.ts'
+import { encodeState, policies, recorder, runAlgorithm, stateToJson } from '../../trace/index.ts'
 import { factorFromJson, factorToJson, factorValues } from '../factor.ts'
 import { bayesNet } from '../models/bayes-net.ts'
 import { isingModel } from '../models/markov-network.ts'
@@ -60,7 +60,7 @@ describe('variableEliminationAlgorithm', () => {
       const whole = runAlgorithm(alg, { maxSteps: 10 })
       const k = Math.max(1, Math.floor(whole.steps / 2))
       const half = runAlgorithm(alg, { maxSteps: k })
-      const stored = JSON.parse(JSON.stringify(alg.serialise?.(half.state)))
+      const stored = JSON.parse(JSON.stringify(encodeState(alg, half.state)))
       const rest = runAlgorithm(alg, { maxSteps: 10, start: { state: stored, step: k, serialised: true } })
       expect(stateToJson(rest.state)).toEqual(stateToJson(whole.state))
     }

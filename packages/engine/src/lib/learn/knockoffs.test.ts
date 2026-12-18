@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { eigh } from '../numerics/linalg/index.ts'
 import { foldIn, key, multivariateNormal, normal } from '../random/index.ts'
 import { fromStorage, primalOf, toFlat } from '../tensor/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, runAlgorithm } from '../trace/index.ts'
 import {
   equicorrelatedScale,
   gaussianKnockoffs,
@@ -92,7 +92,7 @@ describe('knockoff scales', () => {
     const r = runAlgorithm(alg, { maxSteps: 10 })
     const total = (s: readonly number[]): number => s.reduce((a, b) => a + b, 0)
     expect(total(r.state.s)).toBeGreaterThanOrEqual(total(alg.init(key(0)).s) - 1e-12)
-    const back = alg.deserialise?.(JSON.parse(JSON.stringify(alg.serialise?.(r.state))))
+    const back = decodeState(alg, JSON.parse(JSON.stringify(encodeState(alg, r.state))))
     expect(back?.s).toEqual(r.state.s)
   })
 

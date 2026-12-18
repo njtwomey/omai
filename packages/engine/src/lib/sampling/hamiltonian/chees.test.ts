@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { expectInvariant, standardNormal } from '../../../testing/sampling.ts'
 import { key, normal } from '../../random/index.ts'
-import { runAlgorithm, stateToJson } from '../../trace/index.ts'
+import { decodeState, encodeState, runAlgorithm, stateToJson } from '../../trace/index.ts'
 import { cheesAdaptationAlgorithm, cheesAdaptationResult, cheesKernel } from './chees.ts'
 
 describe('cheesKernel', () => {
@@ -71,7 +71,7 @@ describe('cheesAdaptationAlgorithm', () => {
     const alg = cheesAdaptationAlgorithm(standardNormal(2), normal(key(6), [8]).data, { numChains: 4, numWarmup: 30 })
     const whole = runAlgorithm(alg, { key: key(7), maxSteps: 30 }).state
     const part = runAlgorithm(alg, { key: key(7), maxSteps: 12 }).state
-    const back = alg.deserialise?.(JSON.parse(JSON.stringify(alg.serialise?.(part) ?? null)))
+    const back = decodeState(alg, JSON.parse(JSON.stringify(encodeState(alg, part) ?? null)))
     expect(back?.adamStep).toBe(part.adamStep)
     expect(stateToJson(Array.from(back?.chain.position ?? []))).toEqual(stateToJson(Array.from(part.chain.position)))
     expect(Number.isFinite(whole.trajectoryLength)).toBe(true)

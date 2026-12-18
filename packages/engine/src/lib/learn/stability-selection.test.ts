@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { foldIn, key, normal } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, runAlgorithm } from '../trace/index.ts'
 import {
   lassoStabilityAlgorithm,
   lassoStabilitySelection,
@@ -73,7 +73,7 @@ describe('lasso stability selection', () => {
     const a = runAlgorithm(alg, { maxSteps: 5, key: key(1) })
     const b = runAlgorithm(alg, { maxSteps: 5, key: key(1) })
     expect(a.state.counts).toEqual(b.state.counts)
-    expect(alg.deserialise?.(JSON.parse(JSON.stringify(alg.serialise?.(a.state))))?.counts).toEqual(a.state.counts)
+    expect(decodeState(alg, JSON.parse(JSON.stringify(encodeState(alg, a.state))))?.counts).toEqual(a.state.counts)
     expect(a.state.counts[0]).toBe(5)
   })
 })

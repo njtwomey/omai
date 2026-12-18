@@ -63,8 +63,6 @@ import {
   channels,
   onceChannel,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   valueTypes,
@@ -304,8 +302,6 @@ export function heteroscedasticGpAlgorithm(
         noiseStd: { role: 'state', value: exp(mul(s.logNoise, 0.5)) as F },
       },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as HeteroscedasticGpState,
   }
 }
 

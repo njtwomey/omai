@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { conv2d } from '../nn/index.ts'
 import { key, normal } from '../random/index.ts'
 import { relu, reshape, toFlat, type Value } from '../tensor/index.ts'
-import { runAlgorithm, untimed } from '../trace/index.ts'
+import { decodeState, encodeState, runAlgorithm, untimed } from '../trace/index.ts'
 import { channelObjective, featureVisualisation, totalVariation, unitObjective } from './index.ts'
 
 // A tiny CNN: one 3x3 convolution of a 1-channel image into 3 feature maps, then a ReLU.
@@ -105,7 +105,7 @@ describe('feature visualisation', () => {
   it('serialises and resumes', () => {
     const alg = featureVisualisation(cnn, { shape, objective: channelObjective(0), steps: 6 })
     const mid = runAlgorithm(alg, { maxSteps: 3, seed: 5 })
-    const back = alg.deserialise?.(alg.serialise?.(mid.state) as never)
+    const back = decodeState(alg, encodeState(alg, mid.state) as never)
     expect(back?.step).toBe(3)
     expect(back?.activation).toBeCloseTo(mid.state.activation, 12)
     expect(toFlat(back?.image as never)).toEqual(toFlat(mid.state.image))

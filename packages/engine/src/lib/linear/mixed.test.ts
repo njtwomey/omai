@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { slogdet, solve } from '../numerics/linalg/index.ts'
 import { key } from '../random/index.ts'
 import { fromStorage, item, toFlat } from '../tensor/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { encodeState, runAlgorithm } from '../trace/index.ts'
 import {
   covarianceFactor,
   type MixedLayout,
@@ -111,7 +111,7 @@ describe('mixed model likelihood', () => {
     const rest = runAlgorithm(alg, {
       maxSteps: 2,
       key: key(0),
-      start: { state: alg.serialise?.(first.state), step: first.steps, serialised: true },
+      start: { state: encodeState(alg, first.state), step: first.steps, serialised: true },
     })
     expect(rest.state.theta).toEqual(full.state.theta)
   })

@@ -7,15 +7,15 @@ Root finding: scalar methods with brackets or derivatives, solvers for systems o
 Part of [numerics](../numerics.md).
 
 - function `brentq`: Brent's bracketing root finder for a scalar function. `src/lib/numerics/roots/scalar.ts:66` `omai-engine/numerics/roots`
-- function `root`: Solve F(x) = 0 with newton, broyden or other methods. `src/lib/numerics/roots/systems.ts:694` `omai-engine/numerics/roots`
+- function `root`: Solve F(x) = 0 with newton, broyden or other methods. `src/lib/numerics/roots/systems.ts:686` `omai-engine/numerics/roots`
 
-- algorithm `bisectAlgorithm`: Root finding by bisection. `src/lib/numerics/roots/scalar-algorithms.ts:355` `omai-engine/numerics/roots`
-- algorithm `broydenAlgorithm`: Broyden quasi-Newton root finding. `src/lib/numerics/roots/systems.ts:370` `omai-engine/numerics/roots`
-- algorithm `fixedPointAlgorithm`: Fixed-point iteration. `src/lib/numerics/roots/systems.ts:547` `omai-engine/numerics/roots`
-- algorithm `fsolveAlgorithm`: Damped Newton for systems of equations. `src/lib/numerics/roots/systems.ts:266` `omai-engine/numerics/roots`
-- algorithm `halleyAlgorithm`: Halley root finding. `src/lib/numerics/roots/scalar-algorithms.ts:949` `omai-engine/numerics/roots`
-- algorithm `ridderAlgorithm`: Ridders root finding. `src/lib/numerics/roots/scalar-algorithms.ts:540` `omai-engine/numerics/roots`
-- algorithm `secantAlgorithm`: Secant root finding. `src/lib/numerics/roots/scalar-algorithms.ts:924` `omai-engine/numerics/roots`
-- algorithm `toms748Algorithm`: TOMS 748 bracketing root finder. `src/lib/numerics/roots/scalar-algorithms.ts:632` `omai-engine/numerics/roots`
+- algorithm `bisectAlgorithm`: Root finding by bisection. `src/lib/numerics/roots/scalar-algorithms.ts:351` `omai-engine/numerics/roots`
+- algorithm `broydenAlgorithm`: Broyden quasi-Newton root finding. `src/lib/numerics/roots/systems.ts:366` `omai-engine/numerics/roots`
+- algorithm `fixedPointAlgorithm`: Fixed-point iteration. `src/lib/numerics/roots/systems.ts:541` `omai-engine/numerics/roots`
+- algorithm `fsolveAlgorithm`: Damped Newton for systems of equations. `src/lib/numerics/roots/systems.ts:264` `omai-engine/numerics/roots`
+- algorithm `halleyAlgorithm`: Halley root finding. `src/lib/numerics/roots/scalar-algorithms.ts:945` `omai-engine/numerics/roots`
+- algorithm `ridderAlgorithm`: Ridders root finding. `src/lib/numerics/roots/scalar-algorithms.ts:536` `omai-engine/numerics/roots`
+- algorithm `secantAlgorithm`: Secant root finding. `src/lib/numerics/roots/scalar-algorithms.ts:920` `omai-engine/numerics/roots`
+- algorithm `toms748Algorithm`: TOMS 748 bracketing root finder. `src/lib/numerics/roots/scalar-algorithms.ts:628` `omai-engine/numerics/roots`
 
 - table `rootFinders`: The scalar root finders as one named slot. `src/lib/numerics/roots/scalar-options.ts:126` `omai-engine/numerics/roots`

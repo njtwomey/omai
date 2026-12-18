@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { foldIn, key, normal } from '../../random/index.ts'
 import { full, item } from '../../tensor/index.ts'
-import { session } from '../../trace/index.ts'
+import { decodeState, encodeState, session } from '../../trace/index.ts'
 import { runAnytimeAsync } from '../inference/index.ts'
 import { sbc } from './sbc.ts'
 import { sbcMethod } from './sbc-method.ts'
@@ -67,12 +67,12 @@ describe('sbcMethod', () => {
     const whole = session(method, { steps: 24, mode: 'eager', checkpointEvery: 1 })
     const part = session(method, { steps: 24, mode: 'live', checkpointEvery: 1 })
     part.advance({ steps: 11 })
-    const json = JSON.parse(JSON.stringify(part.algorithm.serialise?.(part.state)))
+    const json = JSON.parse(JSON.stringify(encodeState(part.algorithm, part.state)))
     const fresh = session(method, { steps: 24, mode: 'live', checkpointEvery: 1 })
     const resumed = session(method, {
       steps: 24,
       mode: 'live',
-      start: { state: fresh.algorithm.deserialise?.(json) as never, t: 11 },
+      start: { state: decodeState(fresh.algorithm, json) as never, t: 11 },
     })
     resumed.advance()
     expect(resumed.state.ranks).toEqual(whole.state.ranks)

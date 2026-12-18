@@ -1,14 +1,8 @@
-// Small helpers shared by the automata and agent-based models: a state codec for checkpoints, modular indices on a
-// torus, a hash of a board for period detection, and the bits of a keyed uniform stream. Not exported.
-import { type Json, OmaiError } from '../../base/index.ts'
+// Small helpers shared by the automata and agent-based models: modular indices on a torus, a hash of a board for period
+// detection, and the bits of a keyed uniform stream. Not exported.
+import { OmaiError } from '../../base/index.ts'
 import type { Key } from '../../random/index.ts'
 import { uniform } from '../../random/index.ts'
-import { stateFromJson, stateToJson } from '../../trace/index.ts'
-
-/** The `serialise` and `deserialise` of an algorithm whose state is plain objects, arrays and typed arrays. */
-export function codec<S>(): { serialise: (s: S) => Json; deserialise: (j: Json) => S } {
-  return { serialise: (s) => stateToJson(s), deserialise: (j) => stateFromJson(j) as S }
-}
 
 /** `n` uniform draws in [0, 1) from a key. */
 export function draws(key: Key, n: number): Float64Array {

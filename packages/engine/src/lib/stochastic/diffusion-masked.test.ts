@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { grad } from '../autodiff/index.ts'
 import { key } from '../random/index.ts'
 import { item, mean, softmax, tensor, toArray, toFlat, type Value } from '../tensor/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, runAlgorithm } from '../trace/index.ts'
 import * as D from './index.ts'
 
 describe('maskingSchedule', () => {
@@ -243,7 +243,7 @@ describe('unmaskSampler', () => {
   it('serialises its state and logs the masked count on the tape', () => {
     const sampler = D.unmaskSampler({ length, steps: 3, schedule: 'linear', predict: oracle })
     const run = runAlgorithm(sampler, { maxSteps: 1, seed: 0 })
-    const again = sampler.deserialise?.(sampler.serialise?.(run.state) as never)
+    const again = decodeState(sampler, encodeState(sampler, run.state) as never)
     expect(Array.from(toFlat(again?.tokens as Value))).toEqual(Array.from(toFlat(run.state.tokens)))
     expect(again?.step).toBe(1)
   })

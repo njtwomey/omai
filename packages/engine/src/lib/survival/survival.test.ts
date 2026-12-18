@@ -5,7 +5,7 @@ import { smoothSolvers } from '../optim/index.ts'
 import { key } from '../random/index.ts'
 import { type DictSpace, defaults } from '../space/index.ts'
 import { sliceAxis, type TensorLike, toFlat } from '../tensor/index.ts'
-import { recorder, runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, recorder, runAlgorithm } from '../trace/index.ts'
 import * as S from './index.ts'
 
 const near = (a: readonly number[], b: readonly number[], tol: number): void => {
@@ -91,7 +91,7 @@ describe('Kaplan-Meier and Nelson-Aalen', () => {
     expect(run.state.survival).toBeCloseTo(km.survival[km.survival.length - 1] ?? Number.NaN, 12)
     // Half way: the state round trips through JSON and the run resumes to the same end.
     const half = runAlgorithm(algorithm, { seed: 0, maxSteps: 4 })
-    const restored = algorithm.deserialise?.(algorithm.serialise?.(half.state) ?? null)
+    const restored = decodeState(algorithm, encodeState(algorithm, half.state) ?? null)
     expect(restored?.survival).toBeCloseTo(half.state.survival, 15)
     const rest = runAlgorithm(algorithm, { seed: 0, maxSteps: 4, start: { state: restored, step: 4 } })
     expect(rest.state.survival).toBeCloseTo(run.state.survival, 15)

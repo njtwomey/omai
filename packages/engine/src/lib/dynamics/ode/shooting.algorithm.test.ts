@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { concat, neg, sliceAxis, sub, toFlat, type Value } from '../../tensor/index.ts'
-import { policies, recorder, runAlgorithm } from '../../trace/index.ts'
+import { encodeState, policies, recorder, runAlgorithm } from '../../trace/index.ts'
 import {
   multipleShooting,
   multipleShootingAlgorithm,
@@ -50,7 +50,7 @@ describe('singleShootingAlgorithm', () => {
     const part = runAlgorithm(alg, { maxSteps: 1 }).state
     const rest = runAlgorithm(alg, {
       maxSteps: 50,
-      start: { state: viaJson(alg.serialise?.(part) ?? null), step: 1, serialised: true },
+      start: { state: viaJson(encodeState(alg, part) ?? null), step: 1, serialised: true },
     })
     expect(rest.state.x).toEqual(whole.state.x)
     expect(shootingAccuracies.make({ kind: 'fast' }).method).toBe('RK45')

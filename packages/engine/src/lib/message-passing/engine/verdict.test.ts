@@ -3,7 +3,7 @@
 // is `failed` as `degenerate`, an automatic damped restart can recover a stall, and the tape says which and why.
 
 import { describe, expect, it } from 'vitest'
-import { policies, recorder, runAlgorithm } from '../../trace/index.ts'
+import { decodeState, encodeState, policies, recorder, runAlgorithm } from '../../trace/index.ts'
 import { ImproperMessageError } from '../core/errors.ts'
 import type { FactorOperator } from '../core/types.ts'
 import * as M from '../index.ts'
@@ -156,12 +156,12 @@ describe('a run that cannot compute an update does not converge', () => {
   it('a state saved by an older run, without the new fields, resumes with their starting values', () => {
     const g = graphWith(reluctant(0))
     const alg = M.epAlgorithm(g)
-    const saved = JSON.parse(JSON.stringify(alg.serialise?.(runAlgorithm(alg, { maxSteps: 1 }).state))) as Record<
+    const saved = JSON.parse(JSON.stringify(encodeState(alg, runAlgorithm(alg, { maxSteps: 1 }).state))) as Record<
       string,
       unknown
     >
     for (const k of ['unresolved', 'pending', 'damping', 'restarts', 'restartAt']) delete saved[k]
-    const restored = alg.deserialise?.(saved as never) as M.MpState
+    const restored = decodeState(alg, saved as never) as M.MpState
     expect([restored.unresolved, restored.pending, restored.damping, restored.restarts, restored.restartAt]).toEqual([
       0, 0, 0, 0, 0,
     ])

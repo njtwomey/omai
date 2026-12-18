@@ -21,8 +21,6 @@ import {
   type ObservationOf,
   type RealSteps,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   type TraceTarget,
@@ -185,8 +183,6 @@ export function neighbourhoodSelectionAlgorithm(
       metrics: { neighbours: st.coefficients.reduce((s, r) => s + r.filter((v) => v !== 0).length, 0) },
       tensors: { coefficients: { role: 'param', value: st.coefficients.flat(), shape: [p, p] } },
     }),
-    serialise: (st) => stateToJson(st),
-    deserialise: (j) => stateFromJson(j) as NeighbourhoodState,
   }
 }
 
@@ -321,8 +317,6 @@ export function climeAlgorithm(
       },
       tensors: { columns: { role: 'param', value: st.columns.flat(), shape: [p, p] } },
     }),
-    serialise: (st) => stateToJson(st),
-    deserialise: (j) => stateFromJson(j) as ClimeState,
   }
 }
 

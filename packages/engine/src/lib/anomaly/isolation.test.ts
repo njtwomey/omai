@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { recordsOf } from '../exposition/index.ts'
 import { key, normal } from '../random/index.ts'
 import { toArray, toFlat } from '../tensor/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, runAlgorithm } from '../trace/index.ts'
 import {
   averagePathLength,
   ExtendedIsolationForest,
@@ -132,7 +132,7 @@ describe('the isolation forest', () => {
     const out = runAlgorithm(alg, { maxSteps: 40, key: key(3) })
     expect(out.steps).toBe(30)
     expect(out.state.trees.length).toBe(30)
-    expect(alg.deserialise?.(alg.serialise?.(out.state) ?? null)).toEqual(out.state)
+    expect(decodeState(alg, encodeState(alg, out.state) ?? null)).toEqual(out.state)
     const early = runAlgorithm(alg, { maxSteps: 3, key: key(3) }).state.scoreChange
     expect(out.state.scoreChange).toBeLessThan(early)
   })

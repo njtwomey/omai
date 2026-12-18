@@ -1,6 +1,6 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
-import { policies, recorder, runAlgorithm, stateToJson } from '../../trace/index.ts'
+import { encodeState, policies, recorder, runAlgorithm, stateToJson } from '../../trace/index.ts'
 import * as R from './index.ts'
 
 const f1 = (x: number): number => x ** 3 - x - 1
@@ -87,7 +87,7 @@ describe('the root algorithms: state and paths', () => {
       const alg = c.make()
       const whole = runAlgorithm(alg, { maxSteps: 100 })
       const half = runAlgorithm(alg, { maxSteps: 2 }).state
-      const stored = JSON.parse(JSON.stringify(alg.serialise?.(half)))
+      const stored = JSON.parse(JSON.stringify(encodeState(alg, half)))
       const rest = runAlgorithm(alg, { maxSteps: 98, start: { state: stored, step: 2, serialised: true } })
       expect(stateToJson(rest.state)).toEqual(stateToJson(whole.state))
       expect(rest.status).toBe(whole.status)

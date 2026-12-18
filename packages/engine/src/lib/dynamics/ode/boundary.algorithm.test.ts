@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { concat, exp, mul, neg, sliceAxis, sub, tensor, type Value } from '../../tensor/index.ts'
-import { policies, recorder, runAlgorithm, stateToJson } from '../../trace/index.ts'
+import { encodeState, policies, recorder, runAlgorithm, stateToJson } from '../../trace/index.ts'
 import { bvpContract, bvpSolution, solveBvp, solveBvpAlgorithm } from './boundary.ts'
 
 const sinFun = (_x: unknown, y: Value): Value => concat([sliceAxis(y, 0, 1, 2), neg(sliceAxis(y, 0, 0, 1))], 0)
@@ -67,7 +67,7 @@ describe('solveBvpAlgorithm', () => {
     const whole = runAlgorithm(alg, { maxSteps: 50 })
     const half = runAlgorithm(alg, { maxSteps: 2 })
     expect(half.state.status).toBeNull()
-    const stored = JSON.parse(JSON.stringify(alg.serialise?.(half.state)))
+    const stored = JSON.parse(JSON.stringify(encodeState(alg, half.state)))
     const rest = runAlgorithm(alg, { maxSteps: 48, start: { state: stored, step: 2, serialised: true } })
     expect(stateToJson(rest.state)).toEqual(stateToJson(whole.state))
   })

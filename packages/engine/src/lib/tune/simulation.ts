@@ -16,8 +16,6 @@ import {
   channels,
   type ObservationOf,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
 } from '../trace/index.ts'
 import { type Assignment, type FidelitySchedule, nextParallelAssignment } from './schedules.ts'
@@ -284,7 +282,5 @@ export function simulateSchedule(
         ...(s.incumbent === undefined ? {} : { incumbent: s.incumbent.loss }),
       },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (json) => stateFromJson(json) as SimulationState,
   }
 }

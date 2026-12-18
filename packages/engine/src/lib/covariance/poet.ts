@@ -31,8 +31,6 @@ import {
   divergedIfNotFinite,
   type ObservationOf,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
 } from '../trace/index.ts'
@@ -318,8 +316,6 @@ export function poetAlgorithm(x: TensorLike, options: PoetHyper = {}): Algorithm
       },
       tensors: { covariance: { role: 'param', value: s.covariance.flat(), shape: [p, p] } },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as PoetState,
   }
 }
 

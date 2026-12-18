@@ -320,8 +320,6 @@ function crossConformalRun(
       return { done: s.done + 1, foldOf, residuals }
     },
     done: (s) => (s.done >= folds.length ? 'completed' : undefined),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as CrossConformalState,
   }
   return { algorithm, models, folds: folds.length, alpha, n, key }
 }

@@ -238,6 +238,7 @@ export const cases: readonly ObservableCase[] = [
       }),
     Nn.criticContract,
     {
+      randomSteps: true,
       steps: 6,
       // Real samples that are NaN: the critic's first loss is NaN.
       failure: failureFixture(() =>
@@ -255,6 +256,7 @@ export const cases: readonly ObservableCase[] = [
     },
   ),
   contractCase('trainer', 'ganAlgorithm', () => gan(), Nn.ganContract, {
+    randomSteps: true,
     steps: 5,
     skip: { R3: game },
     // Real samples that are NaN: the discriminator's first loss is NaN.
@@ -262,10 +264,12 @@ export const cases: readonly ObservableCase[] = [
   }),
   // The R1 and R2 penalties on: their two tracks are on the tape.
   contractCase('trainer', 'ganAlgorithm:penalties', () => gan({ r1: 1, r2: 1 }), Nn.ganContract, {
+    randomSteps: true,
     steps: 5,
     skip: { R3: game },
   }),
   contractCase('trainer', 'cycleGanAlgorithm', () => cycleGan(), Nn.cycleGanContract, {
+    randomSteps: true,
     steps: 5,
     skip: { R3: game },
     // Samples of A that are NaN: the first loss is NaN.
@@ -273,6 +277,7 @@ export const cases: readonly ObservableCase[] = [
   }),
   // The identity terms on: their two tracks are on the tape.
   contractCase('trainer', 'cycleGanAlgorithm:identity', () => cycleGan({ identityWeight: 0.5 }), Nn.cycleGanContract, {
+    randomSteps: true,
     steps: 5,
     skip: { R3: game },
   }),
@@ -289,6 +294,7 @@ export const cases: readonly ObservableCase[] = [
       }),
     Nn.metaContract,
     {
+      randomSteps: true,
       steps: 5,
       failure: failureFixture(() =>
         Nn.metaLearnAlgorithm({
@@ -439,7 +445,11 @@ export const cases: readonly ObservableCase[] = [
         steps: 4,
       }),
     Nn.smoothingContract,
-    { steps: 6, skip: { R3: 'a sampling estimate of a bound: it minimises nothing and converges to no point' } },
+    {
+      randomSteps: true,
+      steps: 6,
+      skip: { R3: 'a sampling estimate of a bound: it minimises nothing and converges to no point' },
+    },
   ),
   contractCase(
     'solver',
@@ -484,7 +494,7 @@ export const cases: readonly ObservableCase[] = [
         validation: sliceAxis(bits, 0, 0, 2),
         exactLogPartition: true,
       }),
-    { steps: 4, skip: { R3: contrastive } },
+    { randomSteps: true, steps: 4, skip: { R3: contrastive } },
   ),
   solverCase(
     'hopfieldRecallAlgorithm',
@@ -525,10 +535,7 @@ export const cases: readonly ObservableCase[] = [
   solverCase(
     'decodingAlgorithm:sampled',
     () => Nn.decodingAlgorithm(bigram, [0], { maxNewTokens: 4, sample: true, temperature: 0.8, topK: 2 }),
-    {
-      steps: 6,
-      skip: { R3: decoder },
-    },
+    { randomSteps: true, steps: 6, skip: { R3: decoder } },
   ),
   solverCase('beamSearchAlgorithm', () => Nn.beamSearchAlgorithm(bigram, [0], { beamWidth: 2, maxNewTokens: 3 }), {
     steps: 5,
@@ -537,10 +544,7 @@ export const cases: readonly ObservableCase[] = [
   solverCase(
     'speculativeAlgorithm',
     () => Nn.speculativeAlgorithm(bigram, drafter, [0], { gamma: 2, maxNewTokens: 12 }),
-    {
-      steps: 6,
-      skip: { R3: decoder },
-    },
+    { randomSteps: true, steps: 6, skip: { R3: decoder } },
   ),
   // The fits that are one solve: a run each, with its end.
   pathCase('esnFit', (tracer, policy) =>

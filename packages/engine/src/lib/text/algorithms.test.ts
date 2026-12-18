@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { key } from '../random/index.ts'
-import { policies, recorder, runAlgorithm } from '../trace/index.ts'
+import { encodeState, policies, recorder, runAlgorithm } from '../trace/index.ts'
 import { bpeDropouts, parsingStrategies, punktProfiles } from './algorithm-options.ts'
 import {
   cyk,
@@ -54,7 +54,7 @@ describe('cykAlgorithm', () => {
     const part = runAlgorithm(alg, { maxSteps: 2 }).state
     const rest = runAlgorithm(alg, {
       maxSteps: 10,
-      start: { state: viaJson(alg.serialise?.(part) ?? null), step: 2, serialised: true },
+      start: { state: viaJson(encodeState(alg, part) ?? null), step: 2, serialised: true },
     })
     expect(rest.state.cells).toEqual(whole.state.cells)
     const rec = recorder()
@@ -92,7 +92,7 @@ describe('earleyAlgorithm', () => {
     const part = runAlgorithm(alg, { maxSteps: 40 }).state
     const rest = runAlgorithm(alg, {
       maxSteps: 2000,
-      start: { state: viaJson(alg.serialise?.(part) ?? null), step: 40, serialised: true },
+      start: { state: viaJson(encodeState(alg, part) ?? null), step: 40, serialised: true },
     })
     expect(rest.state.chart).toEqual(whole.state.chart)
     const rec = recorder()
@@ -173,7 +173,7 @@ describe('bpeTokenizeAlgorithm', () => {
       const part = runAlgorithm(alg, { maxSteps: cut }).state
       const rest = runAlgorithm(alg, {
         maxSteps: 50,
-        start: { state: viaJson(alg.serialise?.(part) ?? null), step: cut, serialised: true },
+        start: { state: viaJson(encodeState(alg, part) ?? null), step: cut, serialised: true },
       })
       expect(rest.state.symbols).toEqual(whole.state.symbols)
     }
@@ -199,7 +199,7 @@ describe('wordPieceAlgorithm', () => {
     const part = runAlgorithm(alg, { maxSteps: 1 }).state
     const rest = runAlgorithm(alg, {
       maxSteps: 10,
-      start: { state: viaJson(alg.serialise?.(part) ?? null), step: 1, serialised: true },
+      start: { state: viaJson(encodeState(alg, part) ?? null), step: 1, serialised: true },
     })
     expect(rest.state).toEqual(run.state)
   })
@@ -226,7 +226,7 @@ describe('trainPunktAlgorithm', () => {
     const part = runAlgorithm(alg, { maxSteps: 3 }).state
     const rest = runAlgorithm(alg, {
       maxSteps: 500,
-      start: { state: viaJson(alg.serialise?.(part) ?? null), step: 3, serialised: true },
+      start: { state: viaJson(encodeState(alg, part) ?? null), step: 3, serialised: true },
     })
     expect(rest.state.result).toEqual(whole.state.result)
     const rec = recorder()

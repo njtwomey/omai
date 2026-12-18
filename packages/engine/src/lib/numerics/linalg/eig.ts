@@ -19,8 +19,6 @@ import {
   runAlgorithm,
   type StepContext,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   tensor,
@@ -327,8 +325,6 @@ export function powerIterationAlgorithm(
     },
     done: (s) => statusOfIteration(s, max),
     reason: (_s, _t, status) => iterationReason(status, max),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as EigenIterationState,
   }
 }
 
@@ -403,8 +399,6 @@ export function inverseIterationAlgorithm(
     },
     done: (s) => statusOfIteration(s, max),
     reason: (_s, _t, status) => iterationReason(status, max),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as EigenIterationState,
   }
 }
 
@@ -462,8 +456,6 @@ export function rayleighQuotientIterationAlgorithm(
     },
     done: (s) => statusOfIteration(s, max),
     reason: (_s, _t, status) => iterationReason(status, max),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as EigenIterationState,
   }
 }
 

@@ -22,8 +22,6 @@ import {
   runAlgorithm,
   type Stepped,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannel,
   stepChannels,
   type TensorSteps,
@@ -710,7 +708,5 @@ export function prefixEncoderAlgorithm(
       },
       tensors: { 'code/output': { role: 'output', value: s.output, shape: [s.output.length] } },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as PrefixEncoderState,
   }
 }

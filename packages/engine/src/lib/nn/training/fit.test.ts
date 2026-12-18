@@ -29,7 +29,7 @@ import {
   transpose,
   type Value,
 } from '../../tensor/index.ts'
-import { metricSeries, recorder, runAlgorithm, tensorSeries, tracePolicy } from '../../trace/index.ts'
+import { encodeState, metricSeries, recorder, runAlgorithm, tensorSeries, tracePolicy } from '../../trace/index.ts'
 import * as NN from '../index.ts'
 
 const mseLoss = (p: Value, t: Value): Value => mse(p, t)
@@ -178,7 +178,7 @@ describe('fit readouts', () => {
     // Resume from the serialised state at step 5: the readout at step 12 is the same.
     const alg = NN.fitAlgorithm(NN.mlp([1, 4, 1], { key: key(6) }), data, options)
     const mid = runAlgorithm(alg, { maxSteps: 5 })
-    const json = alg.serialise?.(mid.state)
+    const json = encodeState(alg, mid.state)
     const rest = runAlgorithm(alg, { maxSteps: 12, start: { state: json, step: 5, serialised: true } })
     expect(rest.steps).toBe(12)
     const resumed = rest.state.readouts?.find((v) => v.name === 'field')

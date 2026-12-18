@@ -6,7 +6,7 @@
  * (late entry, left truncation) a subject counts in a risk set only after it has entered.
  */
 
-import { type Json, OmaiError, resolveConfidenceLevel } from '../base/index.ts'
+import { OmaiError, resolveConfidenceLevel } from '../base/index.ts'
 import type { TensorLike } from '../tensor/index.ts'
 import {
   type Algorithm,
@@ -15,8 +15,6 @@ import {
   type ObservationOf,
   type RealSteps,
   type RunStatus,
-  stateFromJson,
-  stateToJson,
   stepChannels,
 } from '../trace/index.ts'
 import { normPpf } from './_util.ts'
@@ -449,7 +447,5 @@ export function kaplanMeierAlgorithm(
         censored: s.nCensored,
       },
     }),
-    serialise: (s): Json => stateToJson(s),
-    deserialise: (j): KaplanMeierState => stateFromJson(j) as KaplanMeierState,
   }
 }

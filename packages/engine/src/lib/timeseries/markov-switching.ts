@@ -35,8 +35,6 @@ import {
   type ModeTable,
   onlyWhen,
   type Stepped,
-  stateFromJson,
-  stateToJson,
   stepChannel,
   stepChannels,
   type TensorSteps,
@@ -372,8 +370,6 @@ const emMode: ModeSpec<MarkovSwitchingProblem, EmState, VectorParams> = {
       },
       // A step that moves nothing: the point is fixed even where a variance rests on its floor.
       done: (s) => (s.gain < 1e-12 ? 'converged' : undefined),
-      serialise: (s) => stateToJson(s),
-      deserialise: (j) => stateFromJson(j) as EmState,
     }
   },
   params: (s) => ({ x: Array.from(s.x) }),

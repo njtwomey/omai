@@ -31,8 +31,6 @@ import {
   type RunStatus,
   runAlgorithm,
   scalar,
-  stateFromJson,
-  stateToJson,
   type TraceTarget,
   tensor,
   traceGrid,
@@ -286,8 +284,6 @@ export function quadAlgorithm(f: (x: Value) => Value, a: number, b: number, opti
       if (status === 'stopped') return 'the worst subinterval cannot be split any further'
       return status === 'completed' ? `maximum number of subintervals (${limit}) reached` : undefined
     },
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as QuadState,
     value: (s) => s.intervals.map((iv) => rule(iv.a, iv.b).value).reduce((x, y) => add(x, y)),
   }
 }

@@ -17,8 +17,6 @@ import {
   type RealSteps,
   type StepContext,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   tensor,
@@ -162,7 +160,5 @@ export function steppedRefinement<D>(
       },
       tensors: { parameters: { role: 'param', value: s.solver.x } },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as RefinementState<D>,
   }
 }

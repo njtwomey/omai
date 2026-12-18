@@ -22,8 +22,6 @@ import {
   type ObservationOf,
   type RealSteps,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   withContract,
@@ -283,8 +281,6 @@ function dataShapleyRun(
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'a marginal contribution is not a number' : 'every order has been sampled',
     observe: (s): ObservationOf<DataShapleyChannels> => ({ metrics: { permutations: s.count } }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as ShapleyState,
   }
   return { algorithm, nPerm, fullUtility }
 }

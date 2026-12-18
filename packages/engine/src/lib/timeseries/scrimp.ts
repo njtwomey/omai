@@ -18,8 +18,6 @@ import {
   type ChannelTable,
   type RealSteps,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
 } from '../trace/index.ts'
@@ -204,8 +202,6 @@ export function scrumpAlgorithm(
   const seed = (options.preScrump ?? true) && s.normalize
   return {
     name: 'scrump',
-    serialise: (st) => stateToJson(st),
-    deserialise: (j) => stateFromJson(j) as DiagonalState,
     config: { m, k: s.k, normalize: s.normalize, fraction, preScrump: seed, batch } as Json,
     schema: PROFILE_SCHEMA,
     reason: (_s, _t, status) =>

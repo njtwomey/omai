@@ -19,8 +19,6 @@ import {
   type ObservationOf,
   type RealSteps,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannel,
   stepChannels,
   type TensorSteps,
@@ -344,7 +342,5 @@ export function lSystemAlgorithm(options: LSystemOptions = {}): Algorithm<LSyste
         tensors: { 'generation/curve': { role: 'state', value: t.segments, shape: [t.segments.length / 4, 4] } },
       }
     },
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as LSystemState,
   }
 }

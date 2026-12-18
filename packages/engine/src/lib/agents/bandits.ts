@@ -39,8 +39,6 @@ import {
   recordedRun,
   runAlgorithm,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   type TraceTarget,
@@ -1489,8 +1487,6 @@ export function banditAlgorithm<G, S, O>(
       if (status === 'diverged') return 'a reward is not a number'
       return status === 'completed' && options.pulls !== undefined ? `all ${options.pulls} pulls are made` : undefined
     },
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as BanditAlgorithmState<G, S, O>,
   }
 }
 

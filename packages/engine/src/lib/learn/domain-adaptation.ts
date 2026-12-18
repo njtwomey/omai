@@ -47,8 +47,6 @@ import {
   type RealSteps,
   runAlgorithm,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   withContract,
 } from '../trace/index.ts'
@@ -360,8 +358,6 @@ export function domainAdaptationAlgorithm(
       }
     },
     done: (s) => (s.step >= options.steps ? 'completed' : undefined),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as DomainAdaptationState,
     observe: (s): ObservationOf<DomainAdaptationChannels> => {
       const last = s.history[s.history.length - 1]
       return { metrics: last === undefined ? {} : { loss: last.loss, sourceLoss: last.sourceLoss } }

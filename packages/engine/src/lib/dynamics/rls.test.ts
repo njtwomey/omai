@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { solve } from '../numerics/linalg/index.ts'
 import { key, normal } from '../random/index.ts'
-import { metricSeries, policies, recorder, runAlgorithm, tensorSeries } from '../trace/index.ts'
+import {
+  decodeState,
+  encodeState,
+  metricSeries,
+  policies,
+  recorder,
+  runAlgorithm,
+  tensorSeries,
+} from '../trace/index.ts'
 import { arx, arxRegression, rlsAlgorithm, rlsUpdate, simulateArx } from './identification.ts'
 import { fromNumbers, numbersOf } from './ode/_vec.ts'
 
@@ -90,7 +98,7 @@ describe('recursive least squares', () => {
     const alg = rlsAlgorithm(arxRegression(y, u, { na: 2, nb: 2 }), { forgetting: 0.99 })
     const straight = runAlgorithm(alg, { maxSteps: 500 }).state
     const half = runAlgorithm(alg, { maxSteps: 120 }).state
-    let s = alg.deserialise?.(alg.serialise?.(half) as never) as typeof half
+    let s = decodeState(alg, encodeState(alg, half) as never) as typeof half
     const ctx = { log: () => undefined, emit: () => undefined, wants: () => false } as never
     while (alg.done?.(s, s.t) === undefined) s = alg.step(s, ctx)
     expect(Array.from(s.theta)).toEqual(Array.from(straight.theta))

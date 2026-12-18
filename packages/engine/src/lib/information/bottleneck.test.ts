@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { fromStorage, item, toFlat } from '../tensor/index.ts'
-import { iterate, runAlgorithm } from '../trace/index.ts'
+import { encodeState, iterate, runAlgorithm } from '../trace/index.ts'
 import {
   agglomerativeBottleneckAlgorithm,
   type BottleneckState,
@@ -161,7 +161,7 @@ describe('the iteration', () => {
     const resumed = runAlgorithm(alg, {
       seed: 7,
       maxSteps: 25,
-      start: { state: alg.serialise?.(early.state) ?? null, step: early.steps, serialised: true },
+      start: { state: encodeState(alg, early.state) ?? null, step: early.steps, serialised: true },
     })
     expect(Array.from(resumed.state.encoder)).toEqual(Array.from(straight.state.encoder))
   })
@@ -213,7 +213,7 @@ describe('the information curve', () => {
     const resumed = runAlgorithm(alg, {
       seed: 9,
       maxSteps: 20,
-      start: { state: alg.serialise?.(early.state) ?? null, step: early.steps, serialised: true },
+      start: { state: encodeState(alg, early.state) ?? null, step: early.steps, serialised: true },
     })
     expect(resumed.state.points).toEqual(straight.state.points)
     expect(() => bottleneckCurveAlgorithm(planted.joint, [])).toThrow(/betas/)

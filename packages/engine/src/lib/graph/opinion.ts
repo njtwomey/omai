@@ -27,7 +27,7 @@ import {
   toleranceStop,
   valueTypes,
 } from '../trace/index.ts'
-import { checkNumber, codec } from './_run.ts'
+import { checkNumber } from './_run.ts'
 import type { Graph } from './graph.ts'
 
 function degreesOf(g: Graph): Float64Array {
@@ -178,7 +178,6 @@ export function voterModelAlgorithm(g: Graph, options: VoterOptions = {}): Algor
         tensors: { 'voter/opinions': { role: 'state', value: s.opinions, shape: [g.n] } },
       }
     },
-    ...codec<VoterState>(),
   }
 }
 
@@ -400,7 +399,6 @@ export function degrootAlgorithm(
     reason: (s, _t, status) =>
       status === 'converged' ? toleranceStop('the largest change below tolerance', s.change, tolerance) : undefined,
     observe: (s): ObservationOf<OpinionChannels> => opinionObserve(g, s),
-    ...codec<OpinionState>(),
   }
 }
 
@@ -552,6 +550,5 @@ export function boundedConfidenceAlgorithm(
     reason: (s, _t, status) =>
       status === 'converged' ? toleranceStop('the largest change below tolerance', s.change, tolerance) : undefined,
     observe: (s): ObservationOf<OpinionChannels> => opinionObserve(g, s),
-    ...codec<OpinionState>(),
   }
 }

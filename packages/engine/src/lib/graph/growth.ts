@@ -26,7 +26,7 @@ import {
   type TraceSchema,
   tensor,
 } from '../trace/index.ts'
-import { checkNumber, codec, pathsOf } from './_run.ts'
+import { checkNumber, pathsOf } from './_run.ts'
 import { connectedComponents } from './components.ts'
 import { wattsStrogatzGraph } from './generators.ts'
 import { type Graph, graph } from './graph.ts'
@@ -221,7 +221,6 @@ export function edgeByEdgeAlgorithm(n: number, maxEdges?: number): Algorithm<Edg
     done: (s) => (s.k >= limit ? 'completed' : undefined),
     reason: (s) => (s.k >= limit ? `all ${limit} edges added` : undefined),
     observe: (s): ObservationOf<EdgeByEdgeChannels> => observeGrowth(n, s.edges),
-    ...codec<EdgeByEdgeState>(),
   }
 }
 
@@ -315,7 +314,6 @@ export function preferentialAttachmentAlgorithm(
     done: (s) => (s.nodes >= n ? 'completed' : undefined),
     reason: (s) => (s.nodes >= n ? `the graph has its ${n} nodes` : undefined),
     observe: (s): ObservationOf<EdgeByEdgeChannels> => observeGrowth(s.nodes, s.edges),
-    ...codec<AttachmentState>(),
   }
 }
 
@@ -461,7 +459,6 @@ export function rewiringAlgorithm(n: number, k: number, p: number): Algorithm<Re
     done: (s) => (s.considered >= total ? 'completed' : undefined),
     reason: (s) => (s.considered >= total ? `all ${total} lattice edges considered` : undefined),
     observe: (s): ObservationOf<RewiringChannels> => observeGrowth(n, s.edges, { clustering: true, pathLength: true }),
-    ...codec<RewiringState>(),
   }
 }
 
@@ -653,7 +650,6 @@ export function blockGrowthAlgorithm(
         tensors: { ...o.tensors, 'graph/blocks': { role: 'state', value: s.blocks, shape: [s.blocks.length] } },
       }
     },
-    ...codec<BlockGrowthState>(),
   }
 }
 

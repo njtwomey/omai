@@ -19,8 +19,6 @@ import {
   type ScalarSource,
   type StepContext,
   scalar,
-  stateFromJson,
-  stateToJson,
   type TensorSource,
   tensor,
   channels as traceChannels,
@@ -237,8 +235,6 @@ export function averagingAlgorithm<P extends Json, K extends string = never>(
       status === 'diverged'
         ? 'a member answered with a number that is not finite'
         : `all ${options.nEstimators} members grown`,
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as AveragingState<P>,
   }
 }
 

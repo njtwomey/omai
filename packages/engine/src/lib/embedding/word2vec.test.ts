@@ -4,7 +4,7 @@ import { analogyCorpus } from '../datasets/index.ts'
 import { flatObjective } from '../optim/index.ts'
 import { key } from '../random/index.ts'
 import { nearestWords } from '../text/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, runAlgorithm } from '../trace/index.ts'
 import { analogyAccuracy, neighbourPurity } from './evaluation.ts'
 import {
   subwordVector,
@@ -156,7 +156,7 @@ describe('the solver slot', () => {
     const alg = word2vecSgdAlgorithm(p, { epochs: 2, batch: 3, shuffle: true })
     const r = runAlgorithm(alg, { seed: 1, maxSteps: 10_000 })
     expect(r.steps).toBe(Math.ceil(p.examples.n / 3) * 2)
-    const back = alg.deserialise?.(alg.serialise?.(r.state) as never)
+    const back = decodeState(alg, encodeState(alg, r.state) as never)
     expect(Array.from(back?.x ?? [])).toEqual(Array.from(r.state.x))
   })
 })

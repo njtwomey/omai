@@ -20,8 +20,6 @@ import {
   defineContract,
   type RealSteps,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   tensor,
@@ -566,7 +564,5 @@ export function streamAlgorithm(options: StreamOptions = {}): Algorithm<StreamSt
     },
     done: (s) => (s.t >= length ? 'completed' : undefined),
     reason: (s) => (s.t >= length ? `delivered all ${length} steps of the stream` : undefined),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as StreamState,
   }
 }

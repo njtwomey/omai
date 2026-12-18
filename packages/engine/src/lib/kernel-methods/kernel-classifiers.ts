@@ -20,7 +20,7 @@ import { permutation } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import { asTensor, fromStorage, primalOf, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import type { Algorithm } from '../trace/index.ts'
-import { channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import { channels } from '../trace/index.ts'
 import {
   type ClassificationSetup,
   classificationSetup,
@@ -563,8 +563,6 @@ export function importVectorMachine(
               : `all ${h.nImport} import vectors chosen`
           },
           observe: (st) => ({ metrics: { objective: st.objective, imports: st.imports.length } }),
-          serialise: (st) => stateToJson(st),
-          deserialise: (j) => stateFromJson(j) as ImportVectorState,
         }
       },
       maxSteps: (h) => h.nImport + 1,

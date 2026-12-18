@@ -14,8 +14,6 @@ import {
   channels,
   type ObservationOf,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
 } from '../../trace/index.ts'
@@ -213,7 +211,5 @@ export function viterbiTrainingAlgorithm(
       metrics: s.score === null ? {} : { score: s.score, changed: s.changed ? 1 : 0 },
       tensors: { transition: { role: 'param', value: s.params.transition.flat(), shape: [K, K] } },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as ViterbiTrainingState,
   }
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { foldIn, key } from '../random/index.ts'
 import { full, item, mul, tensor, toArray, type Value, where } from '../tensor/index.ts'
-import { nullTracer, runAlgorithm, startRun, stepContext } from '../trace/index.ts'
+import { encodeState, nullTracer, runAlgorithm, startRun, stepContext } from '../trace/index.ts'
 import * as D from './index.ts'
 
 const schedule = D.linearSchedule()
@@ -215,7 +215,7 @@ describe('the sampler as an algorithm', () => {
     const algorithm = D.diffusionSampler(options)
     const full = runAlgorithm(algorithm, { maxSteps: 13, seed: 4 }).state
     const half = runAlgorithm(algorithm, { maxSteps: 5, seed: 4 })
-    const stored = algorithm.serialise?.(half.state)
+    const stored = encodeState(algorithm, half.state)
     expect(stored).toBeDefined()
     const resumed = runAlgorithm(algorithm, {
       maxSteps: 13,

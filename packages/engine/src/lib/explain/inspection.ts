@@ -30,8 +30,6 @@ import {
   type RealSteps,
   runAlgorithm,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   withContract,
 } from '../trace/index.ts'
@@ -160,8 +158,6 @@ function permutationImportanceRun(
     observe: (s): ObservationOf<PermutationImportanceChannels> => ({
       metrics: s.drops.length === 0 ? {} : { importance: meanOf(s.drops[s.drops.length - 1] ?? []) },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as PermutationImportanceState,
   }
   return { algorithm, features: groups.length, baseline }
 }

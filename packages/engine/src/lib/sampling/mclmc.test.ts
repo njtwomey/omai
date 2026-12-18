@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { expectInvariant, gaussian2, moments, standardNormal } from '../../testing/sampling.ts'
 import { key, normal } from '../random/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, runAlgorithm } from '../trace/index.ts'
 import { sampleChain } from './chains.ts'
 import { mclmcAdaptationAlgorithm, mclmcAdaptationResult, mclmcKernel } from './mclmc.ts'
 import { numericTarget } from './target.ts'
@@ -94,8 +94,8 @@ describe('mclmcAdaptationAlgorithm', () => {
     expect(() => mclmcAdaptationAlgorithm(t, Float64Array.of(0, 0), { numWarmup: 5 })).toThrow()
     const alg = mclmcAdaptationAlgorithm(t, Float64Array.of(0.1, 0.2), { numWarmup: 30 })
     const s0 = alg.init(key(0))
-    const j = alg.serialise?.(s0)
-    const back = alg.deserialise?.(JSON.parse(JSON.stringify(j)))
+    const j = encodeState(alg, s0)
+    const back = decodeState(alg, JSON.parse(JSON.stringify(j)))
     expect(Array.from((back as { inverseMassMatrix: Float64Array }).inverseMassMatrix)).toEqual([1, 1])
   })
 })

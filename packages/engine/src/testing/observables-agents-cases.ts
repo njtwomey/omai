@@ -188,13 +188,16 @@ const fixedRounds = 'it runs the rounds it is given: it has no test of stationar
 
 export const cases: readonly ObservableCase[] = [
   onlineCase('banditAlgorithm', () => agents.banditAlgorithm(coin(), ucb1(coin()), { pulls: 20 }), {
+    randomSteps: true,
     failure: failureFixture(() => agents.banditAlgorithm(unrewarded(coin()), ucb1(coin()), { pulls: 20 })),
   }),
   onlineCase('successiveEliminationAlgorithm', () => agents.successiveEliminationAlgorithm(coin(), { sigma: 0.25 }), {
+    randomSteps: true,
     steps: 200,
     failure: failureFixture(() => agents.successiveEliminationAlgorithm(unrewarded(coin()))),
   }),
   onlineCase('medianEliminationAlgorithm', () => agents.medianEliminationAlgorithm(coin(), { epsilon: 4 }), {
+    randomSteps: true,
     steps: 200,
     failure: failureFixture(() => agents.medianEliminationAlgorithm(unrewarded(coin()))),
   }),
@@ -209,6 +212,7 @@ export const cases: readonly ObservableCase[] = [
     failure: failureFixture(() => agents.lucbAlgorithm(unrewarded(coin()))),
   }),
   onlineCase('trackAndStopAlgorithm', () => agents.trackAndStopAlgorithm(bells()), {
+    randomSteps: true,
     steps: 200,
     failure: failureFixture(() => agents.trackAndStopAlgorithm(unrewarded(bells()))),
   }),
@@ -226,35 +230,46 @@ export const cases: readonly ObservableCase[] = [
     failure: failureFixture(() => agents.tabularIqlAlgorithm(endless, { ...iql, gamma: 1 })),
   }),
   trainerCase('grpoAlgorithm', () => agents.grpoAlgorithm(worth([0, 1, 0]), { steps: 5 }), {
+    randomSteps: true,
     failure: failureFixture(() => agents.grpoAlgorithm(worth([0, Number.NaN, 0]), { steps: 5 })),
   }),
   trainerCase('daggerAlgorithm', () => agents.daggerAlgorithm(cart(), balance, dagger), {
+    randomSteps: true,
     steps: 2,
     failure: failureFixture(() => agents.daggerAlgorithm(unrewarded(cart()), balance, dagger)),
   }),
   trainerCase('alphaZeroAlgorithm', () => agents.alphaZeroAlgorithm(piles(), moves), {
+    randomSteps: true,
     steps: 2,
     failure: failureFixture(() => agents.alphaZeroAlgorithm(unpaid(piles()), moves)),
   }),
   trainerCase('fictitiousSelfPlayAlgorithm', () => agents.fictitiousSelfPlayAlgorithm(poker(), fsp), {
+    randomSteps: true,
     steps: 8,
     failure: failureFixture(() => agents.fictitiousSelfPlayAlgorithm(unpaid(poker()), fsp)),
   }),
   onlineCase('selfPlayAlgorithm', () => agents.selfPlayAlgorithm(piles(), selfLearner(), { stepsPerGeneration: 30 }), {
+    randomSteps: true,
     steps: 2,
     failure: failureFixture(() => agents.selfPlayAlgorithm(unpaid(piles()), selfLearner(), { stepsPerGeneration: 30 })),
   }),
   trainerCase('offlineAlgorithm', () => offline(agents.behaviourCloningLearner(cart(), small), data(0)), {
+    randomSteps: true,
     failure: failureFixture(() => offline(agents.behaviourCloningLearner(cart(), small), data(Number.NaN))),
   }),
   trainerCase('offlineAlgorithm:cql', () => offline(agents.cqlLearner(cart(), small), data(0)), {
+    randomSteps: true,
     failure: failureFixture(() => offline(agents.cqlLearner(cart(), small), data(Number.NaN))),
   }),
-  trainerCase('offlineAlgorithm:bcq', () => offline(agents.bcqLearner(cart(), small), data(0))),
-  trainerCase('offlineAlgorithm:iql', () => offline(agents.iqlLearner(cart(), small), data(0))),
-  trainerCase('offlineAlgorithm:td3bc', () => offline(agents.td3bcLearner(pendulum.create(), small), swings(1))),
-  trainerCase('offlineAlgorithm:decisionTransformer', () =>
-    offline(agents.decisionTransformerLearner(cart(), { context: 2, embedding: 4, heads: 1 }), data(0)),
+  trainerCase('offlineAlgorithm:bcq', () => offline(agents.bcqLearner(cart(), small), data(0)), { randomSteps: true }),
+  trainerCase('offlineAlgorithm:iql', () => offline(agents.iqlLearner(cart(), small), data(0)), { randomSteps: true }),
+  trainerCase('offlineAlgorithm:td3bc', () => offline(agents.td3bcLearner(pendulum.create(), small), swings(1)), {
+    randomSteps: true,
+  }),
+  trainerCase(
+    'offlineAlgorithm:decisionTransformer',
+    () => offline(agents.decisionTransformerLearner(cart(), { context: 2, embedding: 4, heads: 1 }), data(0)),
+    { randomSteps: true },
   ),
 
   pathCase('fitDynamicsEnsemble', (tracer, policy) => {
@@ -296,7 +311,7 @@ export const cases: readonly ObservableCase[] = [
     'preferencePolicy:grpo',
     () => agents.preferencePolicy({ objective: { kind: 'grpo' }, steps: 6 }),
     preferences,
-    { steps: 6 },
+    { randomSteps: true, steps: 6 },
   ),
   pathCase('runBandit', (tracer, policy) => agents.runBandit(coin(), ucb1(coin()), { pulls: 5, tracer, policy })),
   pathCase('runBestArm', (tracer, policy) =>

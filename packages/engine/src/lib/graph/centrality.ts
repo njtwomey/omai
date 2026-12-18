@@ -25,7 +25,7 @@ import {
   toleranceStop,
 } from '../trace/index.ts'
 import { hopBuffers, hopDistances } from './_hops.ts'
-import { codec, loggedSchema, runFields } from './_run.ts'
+import { loggedSchema, runFields } from './_run.ts'
 import {
   type Adjacency,
   degree,
@@ -383,7 +383,6 @@ function brandes(
     }),
     done: (st) => (st.cursor >= st.sources.length ? 'completed' : undefined),
     reason: (st, _t, status) => (status === 'completed' ? `all ${st.sources.length} sources are done` : undefined),
-    ...codec<BetweennessState>(),
   }
 }
 

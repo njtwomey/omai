@@ -33,18 +33,18 @@ Survival analysis of right-censored data: Kaplan-Meier and Nelson-Aalen estimate
 - function `fineGrayProblem`: Fine-Gray weighted partial likelihood as a smooth problem. `src/lib/survival/fine-gray.ts:202` `omai-engine/survival`
 - function `hazardAndSurvival`: Interval hazards and survival of a discrete-time fit. `src/lib/survival/person-period.ts:282` `omai-engine/survival`
 - function `integratedBrierScore`: The integrated Brier score. `src/lib/survival/prediction.ts:115` `omai-engine/survival`
-- function `kaplanMeier`: Kaplan-Meier survival curve for right-censored data. `src/lib/survival/kaplan-meier.ts:106` `omai-engine/survival`
+- function `kaplanMeier`: Kaplan-Meier survival curve for right-censored data. `src/lib/survival/kaplan-meier.ts:104` `omai-engine/survival`
 - function `logRankTest`: Log-rank test between survival curves. `src/lib/survival/log-rank.ts:101` `omai-engine/survival`
-- function `nelsonAalen`: Nelson-Aalen cumulative hazard estimate. `src/lib/survival/kaplan-meier.ts:265` `omai-engine/survival`
+- function `nelsonAalen`: Nelson-Aalen cumulative hazard estimate. `src/lib/survival/kaplan-meier.ts:263` `omai-engine/survival`
 - function `personPeriod`: Person-period rows from right-censored survival data. `src/lib/survival/person-period.ts:79` `omai-engine/survival`
-- function `restrictedMeanSurvival`: The restricted mean survival time up to a horizon. `src/lib/survival/kaplan-meier.ts:216` `omai-engine/survival`
+- function `restrictedMeanSurvival`: The restricted mean survival time up to a horizon. `src/lib/survival/kaplan-meier.ts:214` `omai-engine/survival`
 - function `schoenfeldResiduals`: Schoenfeld residuals of a fitted Cox model. `src/lib/survival/cox.ts:417` `omai-engine/survival`
 - function `startStopRows`: Start-stop rows from follow-up times and covariate changes. `src/lib/survival/start-stop.ts:94` `omai-engine/survival`
-- function `survivalForestFromState`: Rebuild a fitted random survival forest from its trees. `src/lib/survival/random-survival-forest.ts:572` `omai-engine/survival`
+- function `survivalForestFromState`: Rebuild a fitted random survival forest from its trees. `src/lib/survival/random-survival-forest.ts:568` `omai-engine/survival`
 - function `unoConcordance`: Uno's censoring-weighted concordance index of a risk score. `src/lib/survival/uno-concordance.ts:60` `omai-engine/survival`
 
 - estimator `coxRegression`: Cox proportional hazards with late entry and time-varying covariates. `src/lib/survival/cox-regression.ts:384` `omai-engine/survival`
-- estimator `randomSurvivalForest`: Random survival forest with log-rank splits, out-of-bag scores and permutation importance. `src/lib/survival/random-survival-forest.ts:718` `omai-engine/survival`
+- estimator `randomSurvivalForest`: Random survival forest with log-rank splits, out-of-bag scores and permutation importance. `src/lib/survival/random-survival-forest.ts:714` `omai-engine/survival`
 
-- algorithm `kaplanMeierAlgorithm`: Kaplan-Meier as an algorithm that takes one subject per step. `src/lib/survival/kaplan-meier.ts:372` `omai-engine/survival`
-- algorithm `survivalForestAlgorithm`: Random survival forest, one tree per step. `src/lib/survival/random-survival-forest.ts:379` `omai-engine/survival`
+- algorithm `kaplanMeierAlgorithm`: Kaplan-Meier as an algorithm that takes one subject per step. `src/lib/survival/kaplan-meier.ts:370` `omai-engine/survival`
+- algorithm `survivalForestAlgorithm`: Random survival forest, one tree per step. `src/lib/survival/random-survival-forest.ts:377` `omai-engine/survival`

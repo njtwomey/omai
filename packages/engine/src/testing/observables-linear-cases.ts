@@ -189,6 +189,7 @@ export const cases: readonly ObservableCase[] = [
         tol: 0,
       }),
     {
+      randomSteps: true,
       steps: 100,
       failure: failureFixture(() =>
         Lin.sgdAlgorithm(matrixView(x1, 'sgdAlgorithm'), targetVector(yReg, 'sgdAlgorithm', 40), {
@@ -303,6 +304,7 @@ export const cases: readonly ObservableCase[] = [
     skip: { R3: greedy },
   }),
   estimatorCase('leastMedianOfSquares', () => Lin.leastMedianOfSquares({ starts: 40 }), outliers, {
+    randomSteps: true,
     steps: 100,
     skip: { R3: resampling },
   }),
@@ -339,6 +341,7 @@ export const cases: readonly ObservableCase[] = [
   estimatorCase('perceptron', () => Lin.perceptron({ variant: 'averaged' }), binaryOne, { kind: 'online', steps: 400 }),
   estimatorCase('ordinal', () => Lin.ordinal(), threeClasses, { steps: 100 }),
   estimatorCase('ransacRegressor', () => Lin.ransacRegressor({ residualThreshold: 0.5 }), outliers, {
+    randomSteps: true,
     steps: 100,
     skip: noStop(resampling),
   }),
@@ -349,7 +352,7 @@ export const cases: readonly ObservableCase[] = [
     'sgdRegressor',
     () => Lin.sgdRegressor({ penalty: 'none', eta0: 0.05, tol: 0, epochs: 50 }),
     regressionOne,
-    { steps: 100 },
+    { randomSteps: true, steps: 100 },
   ),
   estimatorCase('subsetRegression', () => Lin.subsetRegression({ method: 'forward', criterion: 'bic' }), regression, {
     steps: 100,

@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest'
 import { poisson } from '../dists/families/index.ts'
 import { solve } from '../numerics/linalg/index.ts'
 import { fromStorage, toFlat } from '../tensor/index.ts'
-import { runAlgorithm, session } from '../trace/index.ts'
+import { decodeState, encodeState, runAlgorithm, session } from '../trace/index.ts'
 import {
   assemblePenalty,
   backfittingAlgorithm,
@@ -309,7 +309,7 @@ describe('backfitting and the session', () => {
     const problem = gamProblem(x, y, { ...GAM_DEFAULTS, terms: [s(0, { k: 6 }), s(1, { k: 6 })] })
     const alg = gamAlgorithm(problem, { ...GAM_DEFAULTS, terms: [s(0, { k: 6 }), s(1, { k: 6 })] })
     const run = runAlgorithm(alg, { maxSteps: 50 })
-    expect(alg.deserialise?.(JSON.parse(JSON.stringify(alg.serialise?.(run.state))))).toEqual(run.state)
+    expect(decodeState(alg, JSON.parse(JSON.stringify(encodeState(alg, run.state))))).toEqual(run.state)
     const session = est.session(data)
     session.advance({ steps: 3 })
     expect(session.fittedAt(1).params.coef.length).toBe(problem.design.p)

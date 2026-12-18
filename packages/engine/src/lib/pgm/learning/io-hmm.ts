@@ -21,8 +21,6 @@ import {
   type ObservationOf,
   type RealSteps,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   toleranceStop,
@@ -462,8 +460,6 @@ export function ioHmmAlgorithm(
       },
       tensors: { start: { role: 'param', value: s.params.start, shape: [K] } },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as IoHmmState,
   }
 }
 

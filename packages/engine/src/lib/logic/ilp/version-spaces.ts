@@ -16,8 +16,6 @@ import {
   runAlgorithm,
   type Stepped,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannel,
   stepChannels,
   valueTypes,
@@ -148,8 +146,6 @@ export function findSAlgorithm(
     },
     done: (st) => (st.seen >= examples.length ? 'completed' : undefined),
     reason: (_st, _t, status) => (status === 'completed' ? `all ${examples.length} examples are seen` : undefined),
-    serialise: (st) => stateToJson(st),
-    deserialise: (j) => stateFromJson(j) as FindSState,
   }
 }
 
@@ -317,8 +313,6 @@ export function candidateEliminationAlgorithm(
     // A collapsed version space is an answer (no conjunction fits), so it is a test that passed; the last example is a count.
     done: (s) => (s.collapsed ? 'converged' : s.seen >= examples.length ? 'completed' : undefined),
     reason: (_s, _t, status) => (status === 'completed' ? `all ${examples.length} examples are seen` : undefined),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as VersionSpaceState,
   }
 }
 

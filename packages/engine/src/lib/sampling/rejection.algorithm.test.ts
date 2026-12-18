@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { normal } from '../dists/index.ts'
 import { key, uniformStream } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
-import { policies, recorder, runAlgorithm, stateToJson } from '../trace/index.ts'
+import { encodeState, policies, recorder, runAlgorithm, stateToJson } from '../trace/index.ts'
 import {
   adaptiveRejectionAlgorithm,
   adaptiveRejectionSample,
@@ -78,7 +78,7 @@ describe('the rejection algorithms: state, paths, invariants', () => {
       const alg = make() as ReturnType<typeof algorithms.rejection>
       const whole = runAlgorithm(alg, { maxSteps: 1000 })
       const half = runAlgorithm(alg, { maxSteps: 17 }).state
-      const stored = JSON.parse(JSON.stringify(alg.serialise?.(half)))
+      const stored = JSON.parse(JSON.stringify(encodeState(alg, half)))
       const rest = runAlgorithm(alg, { maxSteps: 983, start: { state: stored, step: 17, serialised: true } })
       expect(stateToJson(rest.state)).toEqual(stateToJson(whole.state))
       expect(whole.status).toBe('completed')

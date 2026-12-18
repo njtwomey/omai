@@ -20,8 +20,6 @@ import {
   type ObservationOf,
   type RealSteps,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   type TraceTarget,
@@ -379,8 +377,6 @@ export function etsAlgorithm(
       },
       tensors: { seasonal: { role: 'state', value: seasonalOf(st), shape: [r.m] } },
     }),
-    serialise: (st) => stateToJson(st),
-    deserialise: (j) => stateFromJson(j) as EtsState,
   }
 }
 

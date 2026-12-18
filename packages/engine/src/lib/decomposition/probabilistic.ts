@@ -29,8 +29,6 @@ import {
   divergedIfNotFinite,
   type ObservationOf,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   steps,
   type TensorSteps,
@@ -388,8 +386,6 @@ export function factorAnalysisAlgorithm(
       },
       tensors: { components: { role: 'state', value: s.components.flat(), shape: [s.components.length, d] } },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as FactorAnalysisState,
   }
 }
 

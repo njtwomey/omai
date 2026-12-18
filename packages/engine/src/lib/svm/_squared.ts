@@ -19,14 +19,7 @@ import {
 import type { Key } from '../random/index.ts'
 import { dict, type SpaceValue } from '../space/index.ts'
 import { fromStorage, type Tensor } from '../tensor/index.ts'
-import {
-  type Algorithm,
-  type ModeSpec,
-  type ModeTable,
-  runAlgorithm,
-  stateFromJson,
-  stateToJson,
-} from '../trace/index.ts'
+import { type Algorithm, type ModeSpec, type ModeTable, runAlgorithm } from '../trace/index.ts'
 import type { Dual, DualOptions, EndedState, Expansion } from './_dual.ts'
 
 /** An upper bound that never binds, finite so that the pair updates stay free of NaN. */
@@ -193,8 +186,6 @@ export function smoothAlgorithm(
       const why = inner.reason?.(next, out.iterations, ended)
       return { ...out, finished: true, ended, ...(why === undefined ? {} : { why }) }
     },
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as SmoState,
   }
 }
 

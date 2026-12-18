@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { key, normal } from '../random/index.ts'
 import { matmul, type Tensor, tanh, toFlat, type Value } from '../tensor/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, runAlgorithm } from '../trace/index.ts'
 import {
   dataRandomisationTest,
   inputXGradient,
@@ -48,7 +48,7 @@ describe('model randomisation test', () => {
     const alg = randomisationTestAlgorithm(gradientExplainer, trained, { key: key(7) })
     const r = runAlgorithm(alg, { maxSteps: 2 })
     expect(r.state.randomised).toEqual([2, 1])
-    const back = alg.deserialise?.(alg.serialise?.(r.state) as never)
+    const back = decodeState(alg, encodeState(alg, r.state) as never)
     expect(back?.similarity).toEqual(r.state.similarity)
     expect(runAlgorithm(alg, { maxSteps: 10 }).status).toBe('completed')
   })

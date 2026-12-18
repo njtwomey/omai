@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { key } from '../../random/index.ts'
-import { policies, recorder, runAlgorithm } from '../../trace/index.ts'
+import { encodeState, policies, recorder, runAlgorithm } from '../../trace/index.ts'
 import { hnswAlgorithm, hnswContract, hnswIndex } from './graphs.ts'
 import { hnswProfiles } from './graphs-options.ts'
 
@@ -40,7 +40,7 @@ describe('hnswAlgorithm', () => {
     const part = runAlgorithm(alg, { maxSteps: 25 }).state
     const rest = runAlgorithm(alg, {
       maxSteps: 100,
-      start: { state: viaJson(alg.serialise?.(part) ?? null), step: 25, serialised: true },
+      start: { state: viaJson(encodeState(alg, part) ?? null), step: 25, serialised: true },
     })
     expect(rest.state.links).toEqual(whole.state.links)
     expect(rest.state.entry).toBe(whole.state.entry)

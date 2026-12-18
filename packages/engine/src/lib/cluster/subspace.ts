@@ -49,8 +49,6 @@ import {
   type ObservationOf,
   type RealSteps,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
 } from '../trace/index.ts'
@@ -278,8 +276,6 @@ export function sparseSubspaceAlgorithm(
       },
       tensors: { coefficients: { role: 'state', value: s.c, shape: [n, n] } },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as SubspaceClusteringState,
   }
 }
 

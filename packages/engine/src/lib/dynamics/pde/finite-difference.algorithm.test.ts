@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { toFlat } from '../../tensor/index.ts'
-import { policies, recorder, runAlgorithm, stateToJson } from '../../trace/index.ts'
+import { encodeState, policies, recorder, runAlgorithm, stateToJson } from '../../trace/index.ts'
 import {
   advection1d,
   advection1dAlgorithm,
@@ -142,7 +142,7 @@ describe('finite-difference time steppers as algorithms', () => {
       const whole = runAlgorithm(alg, { maxSteps: c.steps }).state
       const half = runAlgorithm(alg, { maxSteps: 7 }).state
       expect(half.step).toBe(7)
-      const stored = JSON.parse(JSON.stringify(alg.serialise?.(half)))
+      const stored = JSON.parse(JSON.stringify(encodeState(alg, half)))
       const rest = runAlgorithm(alg, { maxSteps: c.steps - 7, start: { state: stored, step: 7, serialised: true } })
       expect(rest.steps).toBe(c.steps)
       expect(stateToJson(rest.state)).toEqual(stateToJson(whole))

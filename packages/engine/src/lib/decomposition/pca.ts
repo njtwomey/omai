@@ -28,8 +28,6 @@ import {
   type ObservationOf,
   type RealSteps,
   type Step,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   steps,
   type TensorSteps,
@@ -346,8 +344,6 @@ export function pcaSvdAlgorithm(
         ? `${s.components.length} ${s.components.length === 1 ? 'component' : 'components'} found`
         : undefined,
     observe: (s): ObservationOf<PcaChannels> => observePca(s, m.d),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as PcaState,
   }
 }
 
@@ -464,8 +460,6 @@ export function powerPcaAlgorithm(
         ? seen
         : { ...seen, metrics: { ...seen.metrics, rounds: s.rounds, change: s.change ?? 0 } }
     },
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as PcaState,
   }
 }
 
@@ -695,8 +689,6 @@ export function incrementalPcaAlgorithm(
       metrics: { seen: s.seen, explained: s.explainedVarianceRatio.reduce((acc, v) => acc + v, 0) },
       tensors: { components: { role: 'state', value: s.components.flat(), shape: [s.components.length, d] } },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as IncrementalPcaState,
   }
 }
 
@@ -851,8 +843,6 @@ export function sparsePcaAlgorithm(
         ? `${s.components.length} ${s.components.length === 1 ? 'component' : 'components'} found`
         : undefined,
     observe: (s): ObservationOf<PcaChannels> => observePca(s, m.d),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as PcaState,
   }
 }
 

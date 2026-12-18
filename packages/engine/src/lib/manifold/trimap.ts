@@ -21,8 +21,6 @@ import {
   divergedIfNotFinite,
   type ObservationOf,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
 } from '../trace/index.ts'
@@ -397,8 +395,6 @@ export function trimapAlgorithm(
       metrics: { loss: s.loss, violations: s.violations, gradNorm: s.gradNorm, lr: s.lr },
       tensors: { embedding: { role: 'state', value: s.y.flat(), shape: [n, k] } },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as TrimapState,
   }
 }
 

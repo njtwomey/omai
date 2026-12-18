@@ -3,7 +3,7 @@ import { crossEntropy } from '../losses/index.ts'
 import { adam } from '../optim/index.ts'
 import { key, normal } from '../random/index.ts'
 import { argmax, matmul, type Tensor, tensor, toFlat, type Value } from '../tensor/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, runAlgorithm } from '../trace/index.ts'
 import * as NN from './index.ts'
 
 const flat = (v: unknown): number[] => toFlat(v as Value)
@@ -89,7 +89,7 @@ describe('randomised smoothing', () => {
     expect(r.state.n).toBe(4000)
     expect(bounds.at(-1) as number).toBeGreaterThan(bounds[0] as number)
     expect(r.state.radius).toBeLessThanOrEqual(0.5)
-    expect(alg.deserialise?.(alg.serialise?.(r.state) ?? null)?.n).toBe(4000)
+    expect(decodeState(alg, encodeState(alg, r.state) ?? null)?.n).toBe(4000)
   })
 })
 

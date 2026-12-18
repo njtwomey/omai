@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { key, normal } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { encodeState, runAlgorithm } from '../trace/index.ts'
 import { olsSummary } from './inference.ts'
 import { subsetAlgorithm, subsetRegression } from './subset.ts'
 
@@ -66,7 +66,7 @@ describe('subsetRegression', () => {
     const algorithm = subsetAlgorithm({ x, y }, { method: 'forward', criterion: 'aic' })
     const straight = runAlgorithm(algorithm, { key: key(0), maxSteps: 12 })
     const head = runAlgorithm(algorithm, { key: key(0), maxSteps: 2 })
-    const json = algorithm.serialise?.(head.state)
+    const json = encodeState(algorithm, head.state)
     const resumed = runAlgorithm(algorithm, {
       key: key(0),
       maxSteps: 10,

@@ -44,8 +44,6 @@ import {
   channels,
   onceChannel,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   valueTypes,
@@ -218,8 +216,6 @@ export function expectileGamAlgorithm(
         weights: { role: 'state', value: s.weights },
       },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as ExpectileGamState,
   }
 }
 

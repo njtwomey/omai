@@ -90,6 +90,7 @@ export const cases: readonly ObservableCase[] = [
     steps: 60,
   }),
   simulationCase('posteriorSampler', () => G.posteriorSampler(normal(), [0], { covariance: [1] }), {
+    randomSteps: true,
     steps: 20,
     skip: { 'R1.never-emitted': 'one schema serves every kernel: the tree depth is a statistic of NUTS' },
   }),
@@ -100,9 +101,19 @@ export const cases: readonly ObservableCase[] = [
   }),
   estimatorCase('gam:outer', () => G.gam.with({ ...terms, iteration: 'outer' }), regression, { steps: 50 }),
   estimatorCase('gamClassifier', () => G.gamClassifier.with(terms), binary, { steps: 50 }),
-  estimatorCase('additiveRegressor', () => G.additiveRegressor.with({ epochs: 3 }), regression, { kind: 'trainer' }),
-  estimatorCase('additiveClassifier', () => G.additiveClassifier.with({ epochs: 3 }), binary, { kind: 'trainer' }),
+  estimatorCase('additiveRegressor', () => G.additiveRegressor.with({ epochs: 3 }), regression, {
+    base: 'observableTrainer',
+    randomSteps: true,
+    kind: 'trainer',
+  }),
+  estimatorCase('additiveClassifier', () => G.additiveClassifier.with({ epochs: 3 }), binary, {
+    base: 'observableTrainer',
+    randomSteps: true,
+    kind: 'trainer',
+  }),
   estimatorCase('additiveDistribution', () => G.additiveDistribution.with({ epochs: 3 }), regression, {
+    base: 'observableTrainer',
+    randomSteps: true,
     kind: 'trainer',
   }),
   // the functions that run an algorithm in a single call

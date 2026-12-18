@@ -99,7 +99,7 @@ export const cases: readonly ObservableCase[] = [
     'particleFilter',
     () => ts.particleFilter.with({ particles: 50 }),
     ts.stateSpaceData(filtering.simulateStateSpace(walk(), 6, key(0)).observations),
-    { kind: 'bayesian', skip: { 'R3.stop': once } },
+    { randomSteps: true, kind: 'bayesian', skip: { 'R3.stop': once } },
   ),
 
   estimatorCase(
@@ -261,7 +261,7 @@ export const cases: readonly ObservableCase[] = [
   simulationCase('stompAlgorithm', () => ts.stompAlgorithm(series, 8, { batch: 10 })),
   simulationCase('stumpAlgorithm', () => ts.stumpAlgorithm(series, 8, { batch: 10 })),
   simulationCase('scrumpAlgorithm', () => ts.scrumpAlgorithm(series, 8, { percentage: 0.5, batch: 5 })),
-  simulationCase('stimpAlgorithm', () => ts.stimpAlgorithm(series, { minM: 4, maxM: 8 })),
+  simulationCase('stimpAlgorithm', () => ts.stimpAlgorithm(series, { minM: 4, maxM: 8 }), { randomSteps: true }),
   solverCase('stlAlgorithm', () => ts.stlAlgorithm(series, { period: 12 }).algorithm, {
     skip: { 'R3.objective': passes, 'R3.stop': passes },
     failure: failureFixture(() => ts.stlAlgorithm(nearLimit, { period: 12 }).algorithm),

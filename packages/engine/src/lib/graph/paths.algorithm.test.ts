@@ -1,7 +1,7 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { defaults } from '../space/index.ts'
-import { policies, recorder, runAlgorithm } from '../trace/index.ts'
+import { encodeState, policies, recorder, runAlgorithm } from '../trace/index.ts'
 import { gridGraph, pathGraph } from './generators.ts'
 import { digraph, graph } from './graph.ts'
 import { bellmanFord, dijkstra, floydWarshall } from './paths.ts'
@@ -58,7 +58,7 @@ describe('dijkstraAlgorithm', () => {
     const alg = dijkstraAlgorithm(withIsland, 0)
     const whole = runAlgorithm(alg, { maxSteps: 10 }).state
     const half = runAlgorithm(alg, { maxSteps: 2 }).state
-    const stored = viaJson(alg.serialise?.(half) ?? null)
+    const stored = viaJson(encodeState(alg, half) ?? null)
     const rest = runAlgorithm(alg, { maxSteps: 8, start: { state: stored, step: 2, serialised: true } })
     expect(rest.state.expanded).toEqual(whole.expanded)
     expect(Array.from(rest.state.distance)).toEqual(Array.from(whole.distance))
@@ -127,7 +127,7 @@ describe('aStarAlgorithm', () => {
     const alg = aStarAlgorithm(g, 0, 24, { heuristic: (v) => 8 - Math.floor(v / 5) - (v % 5) })
     const whole = runAlgorithm(alg, { maxSteps: 40 }).state
     const half = runAlgorithm(alg, { maxSteps: 3 }).state
-    const stored = viaJson(alg.serialise?.(half) ?? null)
+    const stored = viaJson(encodeState(alg, half) ?? null)
     const rest = runAlgorithm(alg, { maxSteps: 40, start: { state: stored, step: 3, serialised: true } }).state
     expect(rest.expanded).toEqual(whole.expanded)
     expect(Array.from(rest.distance)).toEqual(Array.from(whole.distance))
@@ -164,7 +164,7 @@ describe('bellmanFordAlgorithm', () => {
     const alg = bellmanFordAlgorithm(withIsland, 0)
     const whole = runAlgorithm(alg, { maxSteps: 10 }).state
     const half = runAlgorithm(alg, { maxSteps: 1 }).state
-    const stored = viaJson(alg.serialise?.(half) ?? null)
+    const stored = viaJson(encodeState(alg, half) ?? null)
     const rest = runAlgorithm(alg, { maxSteps: 10, start: { state: stored, step: 1, serialised: true } }).state
     expect(Array.from(rest.distance)).toEqual(Array.from(whole.distance))
     expect(rest.rounds).toBe(whole.rounds)
@@ -222,7 +222,7 @@ describe('floydWarshallAlgorithm', () => {
     const alg = floydWarshallAlgorithm(withIsland)
     const whole = runAlgorithm(alg, { maxSteps: 10 }).state
     const half = runAlgorithm(alg, { maxSteps: 2 }).state
-    const stored = viaJson(alg.serialise?.(half) ?? null)
+    const stored = viaJson(encodeState(alg, half) ?? null)
     const rest = runAlgorithm(alg, { maxSteps: 10, start: { state: stored, step: 2, serialised: true } }).state
     expect(Array.from(rest.distance)).toEqual(Array.from(whole.distance))
     expect(Array.from(rest.predecessor)).toEqual(Array.from(whole.predecessor))

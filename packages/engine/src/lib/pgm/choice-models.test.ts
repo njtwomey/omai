@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { gumbel, key } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, runAlgorithm } from '../trace/index.ts'
 import * as P from './index.ts'
 
 const n = 6
@@ -79,6 +79,6 @@ describe('Plackett-Luce', () => {
   it('serialises the traced fit', () => {
     const algorithm = P.choiceAlgorithm(problem, { solver: { kind: 'bfgs', gradTol: 1e-9 } })
     const run = runAlgorithm(algorithm, { maxSteps: 3 })
-    expect(algorithm.deserialise?.(algorithm.serialise?.(run.state) as never)?.u).toEqual(run.state.u)
+    expect(decodeState(algorithm, encodeState(algorithm, run.state) as never)?.u).toEqual(run.state.u)
   })
 })

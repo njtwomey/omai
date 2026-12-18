@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, runAlgorithm } from '../trace/index.ts'
 import { bm25, bm25Scores } from './features.ts'
 import {
   booleanSearch,
@@ -35,7 +35,7 @@ describe('inverted index', () => {
     const r = runAlgorithm(alg, { seed: 0, maxSteps: 100 })
     expect(r.steps).toBe(6)
     expect(r.state.index.postings.size).toBe(indexCorpus(docs).postings.size)
-    const back = alg.deserialise?.(alg.serialise?.(r.state) as never)
+    const back = decodeState(alg, encodeState(alg, r.state) as never)
     expect(back?.index.documents).toBe(6)
   })
 })

@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { key, normal } from '../../random/index.ts'
 import { toArray, toFlat } from '../../tensor/index.ts'
-import { runAlgorithm } from '../../trace/index.ts'
+import { decodeState, encodeState, runAlgorithm } from '../../trace/index.ts'
 import * as M from '../index.ts'
 import { DRIFT_BOUND, RunningSums, TRACKED_DEGREE, trackedOf } from './_sums.ts'
 
@@ -184,23 +184,23 @@ describe('the sums in a run', () => {
     expect(middle.cursor).toBeGreaterThan(0)
     const row = (middle.sums as readonly (readonly number[])[])[0] as readonly number[]
     expect(row[2]).toBeGreaterThan(0)
-    const json = alg.serialise?.(middle) as never
+    const json = encodeState(alg, middle) as never
     let straight = middle
-    let resumed = alg.deserialise?.(json) as M.MpState
+    let resumed = decodeState(alg, json) as M.MpState
     for (let t = 0; t < 120; t++) {
       straight = alg.step(straight, {} as never)
       resumed = alg.step(resumed, {} as never)
-      expect(alg.serialise?.(resumed)).toEqual(alg.serialise?.(straight))
+      expect(encodeState(alg, resumed)).toEqual(encodeState(alg, straight))
     }
   })
 
   it('are made when read in a state saved without them, which then ends in the same beliefs to the last few bits', () => {
     const run = states(40)
     const middle = run[40] as M.MpState
-    const json = alg.serialise?.(middle) as Record<string, unknown>
+    const json = encodeState(alg, middle) as Record<string, unknown>
     const { sums: _sums, ...without } = json
     let a = middle
-    let b = alg.deserialise?.(without as never) as M.MpState
+    let b = decodeState(alg, without as never) as M.MpState
     expect(b.sums).toBeUndefined()
     for (let t = 0; t < 400; t++) {
       a = alg.step(a, {} as never)
@@ -219,7 +219,7 @@ describe('the sums in a run', () => {
     const foreign: M.MpState = { ...middle, messages }
     const plain: M.MpState = { ...rest, messages }
     expect(foreign.sums).toBeDefined()
-    expect(alg.serialise?.(alg.step(foreign, {} as never))).toEqual(alg.serialise?.(alg.step(plain, {} as never)))
+    expect(encodeState(alg, alg.step(foreign, {} as never))).toEqual(encodeState(alg, alg.step(plain, {} as never)))
   })
 })
 

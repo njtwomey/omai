@@ -5,7 +5,7 @@ import { endOf, failureOf } from '../../testing/runs.ts'
 import { dropout } from '../nn/index.ts'
 import { key, normal } from '../random/index.ts'
 import { mul, toFlat } from '../tensor/index.ts'
-import { recorder, runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, recorder, runAlgorithm } from '../trace/index.ts'
 import {
   deepEnsemble,
   deepEnsembleAlgorithm,
@@ -119,7 +119,7 @@ describe('uncertainty', () => {
     const run = runAlgorithm(alg, { maxSteps: 3 })
     expect(run.state.members.length).toBe(3)
     expect(run.state.disagreement).toBeGreaterThan(0)
-    const back = alg.deserialise?.(JSON.parse(JSON.stringify(alg.serialise?.(run.state))))
+    const back = decodeState(alg, JSON.parse(JSON.stringify(encodeState(alg, run.state))))
     expect(back?.members.length).toBe(3)
     expect(back?.members[0]?.estimator).toBe('least-squares')
   })
@@ -159,9 +159,9 @@ describe('uncertainty', () => {
 
     const alg = mcDropoutAlgorithm((k) => normal(k, [2]), { passes: 4, key: key(3) })
     const run = runAlgorithm(alg, { maxSteps: 4, key: key(3) })
-    const json = alg.serialise?.(run.state)
+    const json = encodeState(alg, run.state)
     expect(json).toBeDefined()
-    const back = alg.deserialise?.(json as NonNullable<typeof json>)
+    const back = decodeState(alg, json as NonNullable<typeof json>)
     expect(back?.t).toBe(4)
     expect(monteCarloDropout(() => [1, 2], { passes: 2, key: key(0) }).samples.length).toBe(2)
   })

@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { dict } from '../../space/index.ts'
 import {
+  decodeState,
   defineMethod,
+  encodeState,
   observedRun,
   policies,
   recorder,
@@ -349,8 +351,8 @@ describe('a run is steppable, serialisable and resumable', () => {
     const alg = M.epAlgorithm(g, { granularity: 'message', tol: 1e-12 })
     const whole = runAlgorithm(alg, { maxSteps: 200 })
     const first = runFor(alg, { steps: 4 }, { maxSteps: 200 })
-    const json = JSON.parse(JSON.stringify(alg.serialise?.(first.state))) as never
-    const restored = alg.deserialise?.(json) as M.MpState
+    const json = JSON.parse(JSON.stringify(encodeState(alg, first.state))) as never
+    const restored = decodeState(alg, json) as M.MpState
     const rest = runFor(alg, { steps: 1000 }, { maxSteps: 200, from: { state: restored, t: first.t } })
     expect(M.mpSnapshot(g, rest.state).marginals).toEqual(M.mpSnapshot(g, whole.state).marginals)
   })

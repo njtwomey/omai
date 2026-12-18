@@ -34,8 +34,6 @@ import {
   type ObservationOf,
   type RealSteps,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
 } from '../trace/index.ts'
@@ -386,8 +384,6 @@ export function isolationForestAlgorithm(
         meanPaths: { role: 'state', value: s.meanPaths, shape: [m.n] },
       },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as ForestState,
   }
 }
 

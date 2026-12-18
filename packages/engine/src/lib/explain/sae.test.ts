@@ -3,7 +3,7 @@ import { generate } from '../data/index.ts'
 import { sparseDictionary } from '../datasets/index.ts'
 import { key } from '../random/index.ts'
 import { eye, fromStorage, tensor, toArray, toFlat, zeros } from '../tensor/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, runAlgorithm } from '../trace/index.ts'
 import { dictionaryRecovery, saeAlgorithm, saeDecode, saeEncode } from './index.ts'
 
 const plant = generate(sparseDictionary, { key: key(4), knobs: { n: 800, features: 6, dim: 8, sparsity: 0.8 } })
@@ -66,7 +66,7 @@ describe('sparse autoencoder', () => {
     const first = runAlgorithm(alg, { maxSteps: 1, seed: 5 }).state
     const later = runAlgorithm(alg, { maxSteps: 60, seed: 5 }).state
     expect(later.reconstruction).toBeLessThan(first.reconstruction)
-    const back = alg.deserialise?.(alg.serialise?.(later) as never)
+    const back = decodeState(alg, encodeState(alg, later) as never)
     expect(back?.step).toBe(60)
     expect(back?.dead).toBe(later.dead)
   })

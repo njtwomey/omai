@@ -5,7 +5,7 @@
  * addition; each has its error guarantee stated in its documentation and checked in its property tests.
  */
 
-import { type Json, minOf, OmaiError } from '../base/index.ts'
+import { minOf, OmaiError } from '../base/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -13,8 +13,6 @@ import {
   channels,
   type ObservationOf,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
 } from '../trace/index.ts'
 import { fmix32, hash32, itemFromKey, itemKey, type SketchItem, type SketchSeed, seedOf } from './hashing.ts'
@@ -297,8 +295,6 @@ export function countMinAlgorithm(options: CountMinAlgorithmOptions): Algorithm<
     observe: (s): ObservationOf<CountMinChannels> => ({
       metrics: { maxOverestimate: s.maxOverestimate, meanOverestimate: s.meanOverestimate, bound: s.bound },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j: Json) => stateFromJson(j) as CountMinState,
   }
 }
 
@@ -619,8 +615,6 @@ export function spaceSavingAlgorithm(
     observe: (s): ObservationOf<SpaceSavingChannels> => ({
       metrics: { maxError: s.maxError, bound: s.bound, monitored: s.entries.length },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j: Json) => stateFromJson(j) as SpaceSavingState,
   }
 }
 

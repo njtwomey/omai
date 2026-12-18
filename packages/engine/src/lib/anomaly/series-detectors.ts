@@ -40,7 +40,7 @@ import {
   zeros,
 } from '../tensor/index.ts'
 import { stump, stumpAlgorithm } from '../timeseries/index.ts'
-import { type Algorithm, derived, runAlgorithm, type Steps } from '../trace/index.ts'
+import { type Algorithm, decodeState, derived, encodeState, runAlgorithm, type Steps } from '../trace/index.ts'
 import { vector } from './_chains.ts'
 import { type DetectorFit, fittedDetector } from './_fitted-detector.ts'
 import {
@@ -332,10 +332,10 @@ function changeAlgorithm(
       return { filter: next, settled }
     },
     done: (s, t) => filter.done?.(s.filter, t),
-    serialise: (s) => ({ filter: (filter.serialise?.(s.filter) ?? s.filter) as Json, settled: s.settled }),
+    serialise: (s) => ({ filter: encodeState(filter, s.filter), settled: s.settled }),
     deserialise: (json) => {
       const { filter: held, settled } = json as { readonly filter: Json; readonly settled: number[] }
-      return { filter: (filter.deserialise?.(held) ?? held) as FilterState, settled }
+      return { filter: decodeState(filter, held), settled }
     },
   }
 }

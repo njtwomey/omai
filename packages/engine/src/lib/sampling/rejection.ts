@@ -22,8 +22,6 @@ import {
   runAlgorithm,
   type StepContext,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannel,
   stepChannels,
   type TensorSteps,
@@ -297,8 +295,6 @@ export function rejectionAlgorithm(
     },
     done: (s) => statusOf(s.accepted, n, s.proposals, budget),
     reason: (s) => reasonFor(s.accepted, n, budget),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as RejectionState,
   }
 }
 
@@ -629,8 +625,6 @@ export function adaptiveRejectionAlgorithm(
     },
     done: (s) => statusOf(s.accepted, n, s.proposals, budget),
     reason: (s) => reasonFor(s.accepted, n, budget),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as AdaptiveRejectionState,
   }
 }
 
@@ -836,8 +830,6 @@ export function ratioOfUniformsAlgorithm(
     },
     done: (s) => statusOf(s.accepted, n, s.proposals, budget),
     reason: (s) => reasonFor(s.accepted, n, budget),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as RejectionBaseState,
   }
 }
 

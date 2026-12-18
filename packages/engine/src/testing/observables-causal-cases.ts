@@ -29,7 +29,11 @@ const counted = { R3: 'it does one of a set number of things per step: nothing i
 
 /** The cases of causal. */
 export const cases: readonly ObservableCase[] = [
-  solverCase('causalForestAlgorithm', () => C.causalForestAlgorithm(data, { trees: 4 }), { steps: 4, skip: counted }),
+  solverCase('causalForestAlgorithm', () => C.causalForestAlgorithm(data, { trees: 4 }), {
+    randomSteps: true,
+    steps: 4,
+    skip: counted,
+  }),
   solverCase('doubleMachineLearningAlgorithm', () => C.doubleMachineLearningAlgorithm(data, { folds: 3 }), {
     steps: 3,
     skip: counted,

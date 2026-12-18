@@ -30,6 +30,7 @@ import {
   type Value,
   variance,
 } from '../tensor/index.ts'
+import { checkSamples } from './_reduce.ts'
 import { binaryCrossEntropyWithLogits } from './classification.ts'
 import { mmd } from './divergence.ts'
 
@@ -267,6 +268,7 @@ function covariance(x: Value): Value {
  */
 export function coral(source: TensorLike, target: TensorLike, options: { readonly matchMean?: boolean } = {}): Value {
   const [s, t] = promoteFloat(source, target) as [Value, Value]
+  checkSamples('coral', s, t, ['source', 'target'])
   const d = s.shape[1] ?? 1
   const covariancePart = div(sum(square(sub(covariance(s), covariance(t)))), 4 * d * d)
   if (options.matchMean !== true) return covariancePart

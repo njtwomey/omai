@@ -48,13 +48,14 @@ export const cases: readonly ObservableCase[] = [
     failure: failureFixture(() => A.knnAlgorithm(huge, { nNeighbors: 5 })),
   }),
   solverCase('isolationForestAlgorithm', () => A.isolationForestAlgorithm(x, { nEstimators: 5, maxSamples: 16 }), {
+    randomSteps: true,
     steps: 5,
     skip: scored,
   }),
   solverCase(
     'extendedIsolationForestAlgorithm',
     () => A.extendedIsolationForestAlgorithm(x, { nEstimators: 5, maxSamples: 16 }),
-    { steps: 5, skip: scored },
+    { randomSteps: true, steps: 5, skip: scored },
   ),
   estimatorCase('localOutlierFactor', () => A.localOutlierFactor({ nNeighbors: 5 }), data, { steps: 3, skip: scored }),
   estimatorCase('connectivityOutlierFactor', () => A.connectivityOutlierFactor({ nNeighbors: 5 }), data, {
@@ -63,10 +64,12 @@ export const cases: readonly ObservableCase[] = [
   }),
   estimatorCase('knnDetector', () => A.knnDetector({ nNeighbors: 5 }), data, { steps: 2, skip: scored }),
   estimatorCase('isolationForest', () => A.isolationForest({ nEstimators: 5, maxSamples: 16 }), data, {
+    randomSteps: true,
     steps: 5,
     skip: scored,
   }),
   estimatorCase('extendedIsolationForest', () => A.extendedIsolationForest({ nEstimators: 5 }), data, {
+    randomSteps: true,
     steps: 5,
     skip: scored,
   }),
@@ -80,8 +83,10 @@ export const cases: readonly ObservableCase[] = [
     () => A.deepSvddAlgorithm(x, { model: mlp([2, 4, 2], { key: key(0), bias: false }), epochs: 6, batchSize: 10 }),
     { steps: 6, failure: failureFixture(() => A.deepSvddAlgorithm(huge, { model: mlp([2, 1]), epochs: 6 })) },
   ),
-  estimatorCase('deepSvdd', () => A.deepSvdd({ hidden: [4], epochs: 6 }), data, { steps: 6 }),
+  estimatorCase('deepSvdd', () => A.deepSvdd({ hidden: [4], epochs: 6 }), data, { randomSteps: true, steps: 6 }),
   estimatorCase('autoencoderDetector', () => A.autoencoderDetector({ code: 1, hidden: [4], epochs: 6 }), data, {
+    base: 'observableTrainer',
+    randomSteps: true,
     steps: 6,
   }),
   onlineCase('halfSpaceTreesAlgorithm', () => A.halfSpaceTreesAlgorithm(x, { trees: 5, height: 4, window: 10 }), {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { tf } from '../../systems/index.ts'
 import { add, mul, sin, sum } from '../../tensor/index.ts'
-import { policies, recorder, runAlgorithm, stateToJson } from '../../trace/index.ts'
+import { encodeState, policies, recorder, runAlgorithm, stateToJson } from '../../trace/index.ts'
 import { antiWindups, disturbances, qpMethods, setpoints } from './control-options.ts'
 import {
   pid,
@@ -77,7 +77,7 @@ describe('pidLoopAlgorithm', () => {
     const alg = make()
     const whole = runAlgorithm(alg, { maxSteps: 500 }).state
     const half = runAlgorithm(alg, { maxSteps: 200 }).state
-    const stored = JSON.parse(JSON.stringify(alg.serialise?.(half)))
+    const stored = JSON.parse(JSON.stringify(encodeState(alg, half)))
     const rest = runAlgorithm(alg, { maxSteps: 300, start: { state: stored, step: 200, serialised: true } })
     expect(rest.steps).toBe(500)
     expect(stateToJson(rest.state)).toEqual(stateToJson(whole))
@@ -129,7 +129,7 @@ describe('relayAutotuneAlgorithm', () => {
     expect(new Set(s.samples.map((q) => Math.abs(q.u)))).toEqual(new Set([1]))
     // Resume mid-cycle.
     const half = runAlgorithm(alg, { maxSteps: 5000 }).state
-    const stored = JSON.parse(JSON.stringify(alg.serialise?.(half)))
+    const stored = JSON.parse(JSON.stringify(encodeState(alg, half)))
     const rest = runAlgorithm(alg, { maxSteps: 7000, start: { state: stored, step: 5000, serialised: true } })
     expect(stateToJson(rest.state)).toEqual(stateToJson(s))
   })
@@ -168,7 +168,7 @@ describe('recedingHorizonAlgorithm', () => {
     // A fresh planner (no memory of its own) resumes from the stored state to the same end.
     const half = runAlgorithm(alg, { maxSteps: 4 }).state
     expect(half.warm.length).toBe(6)
-    const stored = JSON.parse(JSON.stringify(alg.serialise?.(half)))
+    const stored = JSON.parse(JSON.stringify(encodeState(alg, half)))
     const again = recedingHorizonAlgorithm(nonlinearMpc(model, { horizon: 6 }), nlPlant, [2], { steps: 8 })
     const rest = runAlgorithm(again, { maxSteps: 4, start: { state: stored, step: 4, serialised: true } })
     expect(stateToJson(rest.state)).toEqual(stateToJson(whole))
@@ -178,7 +178,7 @@ describe('recedingHorizonAlgorithm', () => {
     const alg = recedingHorizonAlgorithm(linearMpc(mpcCfg), plant, [5, 0], { steps: 12 })
     const whole = runAlgorithm(alg, { maxSteps: 12 }).state
     const half = runAlgorithm(alg, { maxSteps: 5 }).state
-    const stored = JSON.parse(JSON.stringify(alg.serialise?.(half)))
+    const stored = JSON.parse(JSON.stringify(encodeState(alg, half)))
     const rest = runAlgorithm(alg, { maxSteps: 7, start: { state: stored, step: 5, serialised: true } })
     expect(stateToJson(rest.state)).toEqual(stateToJson(whole))
     const rec = recorder()

@@ -170,6 +170,7 @@ export const cases: readonly ObservableCase[] = [
     },
   ),
   solverCase('cemPlannerAlgorithm', () => rl.cemPlannerAlgorithm(swing(), [1, 0], { horizon: 3, population: 8 }), {
+    randomSteps: true,
     steps: 4,
     skip: { 'R3.stop': fixedRounds },
     failure: failureFixture(() => rl.cemPlannerAlgorithm(unrewarded(swing()), [1, 0], { horizon: 3, population: 8 })),

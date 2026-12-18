@@ -45,8 +45,6 @@ import {
   type ObservationOf,
   type RealSteps,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   tensor as tensorSource,
@@ -353,7 +351,5 @@ export function tunedLensAlgorithm(
       metrics: { loss: s.loss },
       tensors: { layerDivergence: { role: 'state', value: s.layerDivergence } },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as TunedLensState,
   }
 }

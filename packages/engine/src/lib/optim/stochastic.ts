@@ -13,15 +13,7 @@ import { OmaiError } from '../base/index.ts'
 import { daxpy, dnrm2 } from '../numerics/linalg/index.ts'
 import { type Key, subsample } from '../random/index.ts'
 import { asTensor, primalOf, toFlat, type Value } from '../tensor/index.ts'
-import {
-  type Algorithm,
-  type ChannelTable,
-  type RealSteps,
-  stateFromJson,
-  stateToJson,
-  stepChannels,
-  type TensorSteps,
-} from '../trace/index.ts'
+import { type Algorithm, type ChannelTable, type RealSteps, stepChannels, type TensorSteps } from '../trace/index.ts'
 import { sgd } from './first-order.ts'
 import { observeVector, type VectorState, vectorDone, vectorReason, vectorSchema } from './minimize/_shared.ts'
 import { flatObjective, infNorm, type Parameters } from './minimize/objective.ts'
@@ -208,7 +200,5 @@ export function gradientAlgorithm(
     done: vectorDone,
     reason: vectorReason,
     observe: (s) => observeVector<GradientChannels>(s, { metrics: { lr: s.lr } }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as GradientState,
   }
 }

@@ -51,8 +51,6 @@ import {
   type RealSteps,
   type RunOptions,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   toleranceStop,
@@ -606,8 +604,6 @@ export function irlsAlgorithm(
       metrics: { objective: state.objective, change: state.change, halvings: state.halvings },
       tensors: { coef: { role: 'param', value: state.coef } },
     }),
-    serialise: (state) => stateToJson(state),
-    deserialise: (json) => stateFromJson(json) as IrlsState,
   }
 }
 
@@ -713,8 +709,6 @@ function elasticNetIrlsAlgorithm(problem: GlmDesignProblem, options: SolveOption
       metrics: { objective: state.objective, change: state.change, halvings: state.halvings },
       tensors: { coef: { role: 'param', value: state.coef } },
     }),
-    serialise: (state) => stateToJson(state),
-    deserialise: (json) => stateFromJson(json) as IrlsState,
   }
 }
 

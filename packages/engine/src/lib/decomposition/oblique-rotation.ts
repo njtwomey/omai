@@ -43,8 +43,6 @@ import {
   onlyWhen,
   type RealSteps,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   type Tracer,
@@ -355,8 +353,6 @@ export function obliqueRotationAlgorithm(
           ? 'the varimax solution was rotated to its target'
           : undefined,
     observe,
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as ObliqueState,
   }
 }
 

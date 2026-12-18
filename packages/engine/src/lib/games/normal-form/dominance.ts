@@ -17,8 +17,6 @@ import {
   defineContract,
   runAlgorithm,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   type TraceTarget,
@@ -362,8 +360,6 @@ export function iteratedEliminationAlgorithm(
       if (status === 'diverged') return 'a payoff is not a number'
       return status === 'converged' ? 'a round removes no action' : undefined
     },
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as EliminationState,
   }
 }
 

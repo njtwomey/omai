@@ -17,8 +17,6 @@ import {
   channels,
   divergedIfNotFinite,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannel,
   stepChannels,
   type TensorSteps,
@@ -328,8 +326,6 @@ export function minEnclosingCircleAlgorithm(
     },
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'the circle is not finite' : 'every point has been checked against the circle',
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as EnclosingCircleState,
   }
 }
 

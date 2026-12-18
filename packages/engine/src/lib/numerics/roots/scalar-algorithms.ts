@@ -22,8 +22,6 @@ import {
   type StepContext,
   type Stepped,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannel,
   stepChannels,
   type TensorSteps,
@@ -242,8 +240,6 @@ function assemble(
         ? `maximum number of iterations (${maxIterations}) reached`
         : undefined
     },
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as RootState,
   }
 }
 

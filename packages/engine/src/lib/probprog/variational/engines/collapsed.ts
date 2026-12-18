@@ -63,8 +63,6 @@ import {
   channels,
   type ObservationOf,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   toleranceStop,
 } from '../../../trace/index.ts'
@@ -565,8 +563,6 @@ function mixtureAlgorithm(
         ...(Number.isFinite(s.change) ? { change: s.change } : {}),
       },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (json) => stateFromJson(json) as unknown as MixtureState,
   }
 }
 

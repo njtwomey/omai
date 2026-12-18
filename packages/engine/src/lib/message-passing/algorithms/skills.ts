@@ -24,8 +24,6 @@ import {
   type RealSteps,
   type RunStatus,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TraceTarget,
   traceTarget,
@@ -476,8 +474,6 @@ export function trueskillThroughTimeAlgorithm(
     observe: (s): ObservationOf<SkillHistoryChannels> => ({
       metrics: { sweep: s.sweep, match: s.match, ...(Number.isFinite(s.change) ? { change: s.change } : {}) },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (json) => stateFromJson(json) as SkillHistoryState,
   }
 }
 

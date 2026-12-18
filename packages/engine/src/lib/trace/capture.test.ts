@@ -254,32 +254,6 @@ describe('a checkpoint is a copy of the state, encoded when it is first read', (
     expect(asked).toEqual(snapshots)
   })
 
-  it('keeps the state itself for a persistent algorithm, and the tapes agree with a copy and with an eager one', () => {
-    const asked: Vec[] = []
-    const persistent = counting(asked, { persistent: true })
-    const seen: Vec[] = []
-    const rec = recorder()
-    runAlgorithm(
-      {
-        ...persistent,
-        step: (s, ctx) => {
-          const next = persistent.step(s, ctx)
-          seen.push(next)
-          return next
-        },
-      },
-      { maxSteps: 3, tracer: rec, policy: checkpointEvery(1) },
-    )
-    expect(asked).toHaveLength(0)
-    JSON.stringify(rec.run())
-    // The serialiser was given the states the steps made, not copies of them.
-    expect(asked.slice(1)).toEqual(seen)
-    asked.slice(1).forEach((s, i) => {
-      expect(s).toBe(seen[i])
-    })
-    expect(expectCheckpointsEqual(counting([], { persistent: true }), { maxSteps: 6, every: 2 })).toBe(4)
-  })
-
   it('seeks from lazily encoded checkpoints to the states an uninterrupted run had', () => {
     const alg = counting([])
     const rec = recorder()

@@ -26,8 +26,6 @@ import {
   type ModeSpec,
   type RealSteps,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   type TraceTarget,
@@ -268,8 +266,6 @@ const johansenMode: ModeSpec<VecmProblem, ClosedState, VectorParams> = {
       // The point is the solution from the start: an ill-conditioned one with a gradient above the tolerance stops too.
       done: (_s, t) => (t >= 1 ? 'converged' : undefined),
       reason: (_s, t, status) => (status === 'converged' && t >= 1 ? 'closed-form solution: one step' : undefined),
-      serialise: (s) => stateToJson(s),
-      deserialise: (j) => stateFromJson(j) as ClosedState,
     }
   },
   params: (s) => ({ x: Array.from(s.x) }),

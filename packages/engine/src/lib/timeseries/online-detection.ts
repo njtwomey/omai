@@ -16,8 +16,6 @@ import {
   type ObservationOf,
   type RealSteps,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TraceTarget,
   traceTarget,
@@ -155,8 +153,6 @@ export function cusumAlgorithm(
     observe: (s): ObservationOf<CusumChannels> => ({
       metrics: { high: s.high, low: s.low, alarm: s.alarms.at(-1)?.index === s.t - 1 && s.t > 0 ? 1 : 0 },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as CusumState,
   }
 }
 
@@ -321,8 +317,6 @@ export function pageHinkleyAlgorithm(
         alarm: s.alarms.at(-1)?.index === s.t - 1 && s.t > 0 ? 1 : 0,
       },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as PageHinkleyState,
   }
 }
 

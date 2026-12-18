@@ -45,13 +45,22 @@ describe('state serialisation', () => {
   })
 
   it('has no codec of its own: tensor-free states are exactly base toJson, and numbers use encodeNumber', () => {
-    const state = { f: Float64Array.of(1, Number.NaN), x: Infinity, y: undefined, a: [undefined, 1] }
+    const state = { f: Float64Array.of(1, Number.NaN), x: Infinity, y: undefined, a: [null, 1] }
     expect(stateToJson(state)).toEqual(toJson(state))
     expect(fromJson(stateToJson(state))).toEqual({ f: Float64Array.of(1, Number.NaN), x: Infinity, a: [null, 1] })
     expect(stateToJson(undefined)).toBeNull()
     expect([Number.NaN, Infinity, -Infinity].map(numberToJson)).toEqual(
       [Number.NaN, Infinity, -Infinity].map(encodeNumber),
     )
+  })
+
+  it('keeps the empty places of an array, which base toJson would turn into null', () => {
+    // The unexpanded children of a search tree are `undefined`: a state rebuilt with `null` there is another tree.
+    const state = { children: [undefined, { children: [undefined, undefined], visits: 1 }], n: 2 }
+    const back = stateFromJson(JSON.parse(JSON.stringify(stateToJson(state))) as Json) as typeof state
+    expect(back).toEqual(state)
+    expect(back.children[0]).toBeUndefined()
+    expect(back.children.indexOf(undefined)).toBe(0)
   })
 
   it('writes a state in one pass, to exactly the JSON of tagging its tensors first and then encoding it', () => {

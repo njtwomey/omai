@@ -7,7 +7,7 @@
  * with Type I, II, and III sums of squares (`oneWayAnova`, `twoWayAnova`).
  */
 
-import { type Json, meanOf, OmaiError, type TestResult } from '../base/index.ts'
+import { meanOf, OmaiError, type TestResult } from '../base/index.ts'
 import { categorical, foldIn, type Key, key as makeKey, permutation, split, uniform } from '../random/index.ts'
 import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
 import {
@@ -20,8 +20,6 @@ import {
   type RunStatus,
   runAlgorithm,
   type StepContext,
-  stateFromJson,
-  stateToJson,
   stepChannels,
 } from '../trace/index.ts'
 import { covarianceOfColumns, invSpdOrPinv, ols, orthonormalContrasts } from './_linear.ts'
@@ -554,8 +552,6 @@ export function minimizationAlgorithm(
     observe: (state: MinimizationState): ObservationOf<MinimizationChannels> => ({
       metrics: { imbalance: state.imbalance, ...(state.step > 0 ? { assignedArm: state.lastAssignedArm } : {}) },
     }),
-    serialise: (state: MinimizationState): Json => stateToJson(state),
-    deserialise: (json: Json): MinimizationState => stateFromJson(json) as MinimizationState,
   }
 }
 

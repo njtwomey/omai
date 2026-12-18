@@ -92,6 +92,9 @@ a metric that is one of the quantities of section 2.8 carries that as a tag (`qu
 | C8  | cost: nothing computed with no subscriber; only the subscribed paths computed otherwise            | `ctx.wants`, `derived`      |                                                                                   |
 | C9  | declared equals emitted                                                                            |                             | per run, on the root run id                                                       |
 | C10 | a record or view a reader can draw, or a statement that `metricSeries` is enough                   | exposition record           |                                                                                   |
+| C11 | the same seed gives the same tape, timings aside                                                   | seed, key                   | randomness comes from the run's key, never from a counter of the process          |
+| C12 | the state at a past step is exact: sought from the checkpoints, it is the state a fresh run had    | `stateAt`, `seek`           | the generic codec carries the state, or the algorithm gives `serialise`           |
+| C13 | a fork continues exactly on the same options, and draws anew on another seed when its steps draw   | `fork`, `resume`            | the steps draw from the step's key, not from a key kept when the method was made  |
 
 The two words for a good end (C5) are kept apart: `converged` means a stop test fired, `completed` means the run reached its own end
 (its end time, its step count, its last observation) or ran out of the caller's budget (dynamics.md, D-F02).
@@ -350,18 +353,37 @@ a method. Required means every case of the kind is checked; optional means it is
 | R8   | an estimator has a method, every derived and frame path of its contract is described, every cheap probe answers. Parts: `R8.method`, `R8.described`, `R8.probe`.                              | E1, C7             | n/a (4)  | required  | n/a (5)  | optional | optional | optional | optional   |
 | R9   | completeness: every indexed algorithm and estimator of the domain has a case or a reason; every case names a real export. Parts: `R9.index`, `R9.export`, `R9.case`.                          | all                | required | required  | required | required | required | required | required   |
 | R10  | no path has two events at one step in one run, and the series recorded once per step (per-layer beside global) share their step labels. Parts: `R10.duplicate`, `R10.labels`.                 | C3                 | required | required  | optional | required | required | required | required   |
+| R11  | the same seed gives the same tape: a second run of the case records the same events, timings aside.                                                                                           | C11                | required | required  | required | required | required | required | required   |
+| R12  | seek is exact: the state a session gives for a past step is the state of a fresh session advanced to it.                                                                                      | C12                | required | required  | n/a (7)  | required | required | required | required   |
+| R13  | a fork with the same options continues exactly: it reaches the same step, status and state as the run.                                                                                        | C13                | required | required  | n/a (7)  | required | required | required | required   |
+| R14  | a fork on another seed draws anew: for a case whose steps draw random numbers (`randomSteps`), it leaves the run.                                                                             | C13                | optional | optional  | n/a (7)  | optional | optional | optional | optional   |
 1. R3, kind path: a path function returns a grid of fits; the solver under each fit is a case of its own
 2. R3, kind online: an online learner has no iterate to be stationary at: its loss, regret and mistakes are per round (checklist O1)
 3. R5, kind path: a path function has no observe of its own; the algorithms it runs are cases of their own
 4. R8, kind solver: an algorithm is run directly; only an estimator has a method and a contract of its own
 5. R8, kind path: a path function has no method or contract
 6. R3, kind simulation: a simulation runs a system forward to a time or a step count: it has no objective and no stop test (what it conserves or measures is a state quantity, not an objective)
+7. R12 to R14, kind path: a path function returns its grid of fits at once: there is no session to seek or fork
 
 The kind `trainer` (a neural network fitted by minibatches: `fitAlgorithm`, the critic, the neural process, truncated BPTT, the games; section 2.9) reads R3 differently: the stop value it needs is a metric of
 quantity `stationarity`, its global gradient norm, and a `change` does not satisfy it. R6 and R8 are optional for it.
 
 The kind `simulation` (an integrator, a time-stepping PDE solver, an automaton, a control loop; section 2.10) has no R3. The rest apply, and R7.failure matters most: a run whose state has become non-finite must end `diverged` or `failed`, and a simulation
 that ends `completed` with NaN on its tape fails it. R6 and R8 are optional for it.
+
+R11 to R14 hold a run to what a session promises (design decision D8 of the December 2026 review). R11 runs the case a second
+time on seed 0 and compares the tapes event by event, timing messages left out. R12 to R14 run the case for at most 8 steps
+and look at the middle step k. A method or an estimator with a session is run as a session that keeps its past (one whose
+state the generic codec cannot carry keeps none and replays instead): R12 compares `stateAt(k)` with a fresh session advanced
+to k, R13 a `fork(k)` advanced to the end with the run, and R14 a `fork(k, { seed: 1 })` with the run. An algorithm on its own
+is run with a checkpoint at every step: R12 compares `seek` at k with a fresh run stopped at k, R13 a `resume` from the
+checkpoint at k on seed 0 with the run, R14 one on seed 1. States are compared as the JSON of their codec, keys sorted.
+R14 applies only to a case marked `randomSteps: true`. The mark says that the steps draw random numbers (minibatches,
+proposals, exploration, noise), not only the start: a k-means whose seeding is its only draw has no mark, and a fork on another
+seed rightly continues as the run did. The marks were set from a probe that forks every case on seed 1: the cases whose
+continuation changed are marked, and so are the known failures of D1 below. A case whose steps draw but whose short run
+ends the same either way (a maze whose last steps are forced) has no mark. Over the 51 domains the four rules take about
+11 seconds of the suite's 25 in one process (1869 cases).
 
 R0 is not a rule of the checklist: it reports that the case itself did not run (building it or running it threw), so a broken
 table row cannot pass by saying nothing.
@@ -397,6 +419,7 @@ key of one part (`R3.stop`). The keys:
 | `R8.method`, `R8.described`, `R8.probe`                  | an estimator with no method or session and no reason; an undescribed derived or frame path; a cheap probe that throws or answers nothing                |
 | `R9.index`, `R9.export`, `R9.case`                       | an indexed method with no case or reason; a case or reason naming no export; a reason that is empty                                                     |
 | `R10.duplicate`, `R10.labels`                            | a metric or tensor with two events at one step; a series with as many events as the objective whose steps are the objective's moved by a constant       |
+| `R11`, `R12`, `R13`, `R14`                               | two runs on one seed that differ; a sought state unlike a fresh one; a fork on the same options that leaves the run; one on another seed that does not  |
 
 The findings keep their ids (`O-F01` and on, section 4); the generated reason of an exemption names the finding it belongs to.
 
@@ -435,6 +458,24 @@ nice -n 15 env OMAI_TEST_WORKERS=1 OMAI_OBSERVABLES=day-one mise exec -- pnpm ex
 # after a fix: drop what now passes and raise the floors (it never adds an exemption)
 nice -n 15 env OMAI_TEST_WORKERS=1 OMAI_OBSERVABLES=shrink mise exec -- pnpm exec vitest run packages/engine/src/lib/<domain>/observables.test.ts
 ```
+
+An exemption may name a base instead of its cases: `bases: [{ rule, base, why }]` covers every case of the table built on that
+base (`base: 'observableTrainer'` on the case), when one cause in the base explains them all. `day-one` writes a base entry when
+two or more cases of one base fail a rule, and `shrink` keeps it while one of them still fails; a test of the suite fails when
+none does. The trainer cases of learn and gam are exempt this way from `R2.description`, `R2.direction` and `R2.shape` (the
+base's `train/*` and `layer/*` paths) and from R14.
+
+The exemptions whose reason begins "D1" are known failures of randomness that has more than one owner; stage 2 of the review
+(D1, one owner of randomness) removes them, and the list is theirs to empty:
+- R11 and R12, D1 (F8), a module built without a key takes its weights from the process-wide counter: fields
+  `fitNerfAlgorithm`, `fitNerf` (R11 only); learn `domainAdaptationAlgorithm`, `dpSgdAlgorithm`, `gradientLeakageAlgorithm` (also
+  R13); stochastic `diffusionTrainer`, `flowMatchingTrainer`, `consistencyTrainer`, `progressiveDistillation`, and
+  `trainFlowMatching` and `distilProgressive` (R11 only).
+- R14, D1 (F1), fitAlgorithm takes its minibatch order and dropout from the key the estimator was made with: the base
+  `observableTrainer` in learn, gam and anomaly (20 cases), and anomaly `deepSvdd` and learn `progressiveKan`.
+- R14, D1 (F2), steps drawing from a key closed over when the method was made: learn `metricEncoder`, `fewShotNetwork`,
+  `dualEncoder`, `semiSupervisedClassifier`, `graphClassifier`, `graphRegressor`, `graphAutoencoder`,
+  `variationalGraphAutoencoder`, `stabilitySelection`; timeseries `particleFilter`.
 
 A tag or a description added in a shared base (the iterative base) changes the exemptions of every domain on that base, so run `shrink` for each. The file is written in the form biome prints, so the diff of a regeneration is the change and nothing else. Read the diff of
 `shrink` before committing it: the lines that went are the gaps that were fixed.

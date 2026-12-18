@@ -46,8 +46,6 @@ import {
   type StepContext,
   type Stepped,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannel,
   valueTypes,
   withContract,
@@ -750,8 +748,6 @@ export function loggedSolverOf<Problem, K extends string = never>(
     },
     ...(inner.done === undefined ? {} : { done: inner.done }),
     ...(inner.reason === undefined ? {} : { reason: inner.reason }),
-    serialise: (s) => stateToJson(s) as Json,
-    deserialise: (j) => stateFromJson(j),
   }
 }
 

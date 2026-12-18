@@ -63,8 +63,6 @@ import {
   divergedIfNotFinite,
   onceChannel,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   valueTypes,
@@ -328,8 +326,6 @@ export function contrastiveIcaAlgorithm(
       metrics: s.iteration === 0 ? {} : { loss: s.loss, accuracy: s.accuracy, gradNorm: s.gradNorm },
       tensors: { features: { role: 'state', value: features(s.net, view.x, task) } },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as ContrastiveIcaState,
   }
 }
 

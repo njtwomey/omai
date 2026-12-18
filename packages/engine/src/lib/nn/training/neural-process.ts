@@ -36,8 +36,6 @@ import {
   type RealSteps,
   runAlgorithm,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   withContract,
 } from '../../trace/index.ts'
@@ -274,8 +272,6 @@ export function neuralProcessAlgorithm(
     },
     reason: (_s, _t, status) => (status === 'completed' ? `all ${options.iterations} iterations done` : undefined),
     schema: withContract(channels({}), neuralProcessContract),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as NeuralProcessState,
   }
 }
 

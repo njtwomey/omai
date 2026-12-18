@@ -1,6 +1,6 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
-import { runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, runAlgorithm } from '../trace/index.ts'
 import {
   conditionalProbability,
   disjunctionProbability,
@@ -177,6 +177,6 @@ describe('EM', () => {
     for (let i = 1; i < lls.length; i++) expect(lls[i]).toBeGreaterThanOrEqual((lls[i - 1] ?? 0) - 1e-9)
     expect(s.probabilities[1]).toBeCloseTo(0.25, 6)
     const { state } = runAlgorithm(alg, { maxSteps: 500, seed: 0 })
-    expect(alg.deserialise?.(JSON.parse(JSON.stringify(alg.serialise?.(state))))).toEqual(state)
+    expect(decodeState(alg, JSON.parse(JSON.stringify(encodeState(alg, state))))).toEqual(state)
   })
 })

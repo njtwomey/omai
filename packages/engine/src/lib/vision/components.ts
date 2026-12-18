@@ -14,8 +14,6 @@ import {
   channels,
   type RealSteps,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TraceTarget,
   traceTarget,
@@ -355,8 +353,6 @@ export function floodFillAlgorithm(
     },
     done: (st) => (st.stack.length === 0 ? 'completed' : undefined),
     reason: () => 'no span is left to fill',
-    serialise: (st) => stateToJson(st),
-    deserialise: (j) => stateFromJson(j) as FloodFillState,
   }
 }
 

@@ -40,8 +40,6 @@ import {
   runAlgorithm,
   type Stepped,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannel,
   stepChannels,
   valueTypes,
@@ -679,8 +677,6 @@ export function fitSplatsAlgorithm(
       return { params, optState, step, loss, mse: error, gradNorm, gradSum, seen }
     },
     done: (s) => divergedIfNotFinite(s.loss, s.gradNorm),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as SplatState,
   }
 }
 

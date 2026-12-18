@@ -16,15 +16,7 @@ import type { FitOptions, LearnData } from '../learn/estimator.ts'
 import { encodeLabels, type MatrixView, matrixView, sampleWeightsOf, targetVector } from '../learn/validation.ts'
 import { foldIn, type Key, permutation } from '../random/index.ts'
 import { tensor, toFlat } from '../tensor/index.ts'
-import {
-  type Algorithm,
-  channelSources,
-  channelWriter,
-  contractSchema,
-  runAlgorithm,
-  stateFromJson,
-  stateToJson,
-} from '../trace/index.ts'
+import { type Algorithm, channelSources, channelWriter, contractSchema, runAlgorithm } from '../trace/index.ts'
 import { deepest, MajorityScore, OrderedSum, SquaredScore } from './_running.ts'
 import { type NodeBounds, TREE_CLASSIFIER_FIT, TREE_GROW, TREE_REGRESSOR_FIT } from './channels.ts'
 import {
@@ -501,8 +493,6 @@ export function growTreeAlgorithm(
     },
     done: (s) => (s.open.length === 0 ? 'completed' : undefined),
     reason: () => 'no node is left to split',
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as GrowState,
   }
 }
 

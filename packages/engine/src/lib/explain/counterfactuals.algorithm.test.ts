@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { fromStorage, matmul, sigmoid, type Value } from '../tensor/index.ts'
-import { policies, recorder, runAlgorithm, stateToJson } from '../trace/index.ts'
+import { encodeState, policies, recorder, runAlgorithm, stateToJson } from '../trace/index.ts'
 import { lambdaSchedules } from './counterfactual-options.ts'
 import { counterfactualContract, wachterAlgorithm, wachterCounterfactual } from './counterfactuals.ts'
 
@@ -25,7 +25,7 @@ describe('wachterAlgorithm', () => {
     const alg = wachterAlgorithm(proba, [-1, 1, 0], settings)
     const whole = runAlgorithm(alg, { maxSteps: 4000 })
     const half = runAlgorithm(alg, { maxSteps: 7 })
-    const stored = JSON.parse(JSON.stringify(alg.serialise?.(half.state)))
+    const stored = JSON.parse(JSON.stringify(encodeState(alg, half.state)))
     const rest = runAlgorithm(alg, { maxSteps: 4000, start: { state: stored, step: half.steps, serialised: true } })
     const json = (v: unknown): unknown => JSON.parse(JSON.stringify(stateToJson(v)))
     expect(json(rest.state)).toEqual(json(whole.state))

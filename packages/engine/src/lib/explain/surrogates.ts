@@ -21,8 +21,6 @@ import {
   type RealSteps,
   runAlgorithm,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   tensor,
@@ -610,8 +608,6 @@ function anchorsRun(
         precision: s.beam[0] === undefined || s.beam[0].pulls === 0 ? 0 : s.beam[0].hits / s.beam[0].pulls,
       },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as AnchorState,
   }
   const finish = (state: AnchorState): Anchor => {
     const chosen = state.best ?? state.beam[0] ?? { rule: [], hits: 0, pulls: 0 }

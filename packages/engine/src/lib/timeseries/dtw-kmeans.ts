@@ -24,8 +24,6 @@ import {
   type ObservationOf,
   onceChannel,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   toleranceStop,
@@ -220,8 +218,6 @@ export function dtwKMeansAlgorithm(
         labels: { role: 'state', value: s.labels, shape: [n] },
       },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as DtwKMeansState,
   }
 }
 

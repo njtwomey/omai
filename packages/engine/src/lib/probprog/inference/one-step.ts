@@ -6,7 +6,6 @@
  * folder.
  */
 
-import type { Json } from '../../base/index.ts'
 import type { DictSpace } from '../../space/index.ts'
 import {
   type Algorithm,
@@ -20,8 +19,6 @@ import {
   onlyWhen,
   type RunStatus,
   type SourceOverride,
-  stateFromJson,
-  stateToJson,
   valueTypes,
 } from '../../trace/index.ts'
 import type { Posterior } from '../posterior.ts'
@@ -130,8 +127,6 @@ export function oneShotMethod<P extends string>(def: OneShotDefinition<P>): OneS
           const why = posterior(s, config).diagnostics['reason']
           return typeof why === 'string' ? why : 'the method gave no posterior'
         },
-        serialise: (s) => stateToJson(s),
-        deserialise: (j: Json) => stateFromJson(j) as OneShotState,
       }),
     },
     channels,

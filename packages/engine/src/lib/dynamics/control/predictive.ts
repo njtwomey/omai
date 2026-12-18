@@ -17,8 +17,6 @@ import {
   type RunOptions,
   runAlgorithm,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   tensor,
@@ -333,8 +331,6 @@ export function recedingHorizonAlgorithm(
     },
     done: (s) => (s.step >= options.steps ? 'completed' : undefined),
     reason: (_s, _t, status) => (status === 'completed' ? `the last of ${options.steps} steps was taken` : undefined),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as RecedingState,
   }
 }
 

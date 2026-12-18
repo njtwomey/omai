@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { key, normal } from '../../random/index.ts'
 import { toFlat } from '../../tensor/index.ts'
-import { runAlgorithm, stateFromJson, stateToJson } from '../../trace/index.ts'
+import { decodeState, runAlgorithm, stateFromJson, stateToJson } from '../../trace/index.ts'
 import { compileGraph, type FactorGraphSpec } from '../core/index.ts'
 import { beliefOf, marginalsOf } from '../engine/index.ts'
 import { defaultOperators } from '../operators/index.ts'
@@ -210,7 +210,7 @@ describe('stochastic variational message passing over a Gaussian hierarchy', () 
     const c = runAlgorithm(alg, { maxSteps: 30, seed: 2 }).state
     expect(beliefOf(graph, a.messages, mu)).toEqual(beliefOf(graph, b.messages, mu))
     expect(beliefOf(graph, a.messages, mu)).not.toEqual(beliefOf(graph, c.messages, mu))
-    const restored = alg.deserialise?.(stateToJson(a)) as StochasticVmpState
+    const restored = decodeState(alg, stateToJson(a)) as StochasticVmpState
     expect(restored.t).toBe(30)
     expect(stateFromJson(stateToJson(a))).toBeDefined()
   })

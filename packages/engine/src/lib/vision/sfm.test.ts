@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { key, normal } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, runAlgorithm } from '../trace/index.ts'
 import {
   addView,
   bundleAdjustmentAlgorithm,
@@ -226,7 +226,7 @@ describe('structure from motion', () => {
     }
     const alg = bundleAdjustmentAlgorithm(scene, K, { iterations: 5 })
     const mid = runAlgorithm(alg, { maxSteps: 2 })
-    const back = alg.deserialise?.(alg.serialise?.(mid.state) as never)
+    const back = decodeState(alg, encodeState(alg, mid.state) as never)
     expect(back?.iteration).toBe(2)
     expect(back?.rms).toBeCloseTo(mid.state.rms, 12)
     const rest = runAlgorithm(alg, { maxSteps: 5, start: { state: back, step: 2 } })

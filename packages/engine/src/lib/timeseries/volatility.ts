@@ -19,8 +19,6 @@ import {
   type ObservationOf,
   type RealSteps,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TraceTarget,
   traceTarget,
@@ -288,8 +286,6 @@ export function garchFilterAlgorithm(
               logLikelihood: s.logLikelihood,
             },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as GarchFilterState,
   }
 }
 

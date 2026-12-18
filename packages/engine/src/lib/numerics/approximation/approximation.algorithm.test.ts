@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { abs, exp, sin, toFlat, type Value } from '../../tensor/index.ts'
-import { policies, recorder, runAlgorithm } from '../../trace/index.ts'
+import { encodeState, policies, recorder, runAlgorithm } from '../../trace/index.ts'
 import { approximationContract } from './approximation-contract.ts'
 import { chebyshevResolutions, minimaxTypes } from './approximation-options.ts'
 import { remez, remezAlgorithm } from './best.ts'
@@ -37,7 +37,7 @@ describe('remezAlgorithm', () => {
     const part = runAlgorithm(alg, { maxSteps: 1 }).state
     const rest = runAlgorithm(alg, {
       maxSteps: 60,
-      start: { state: viaJson(alg.serialise?.(part) ?? null), step: 1, serialised: true },
+      start: { state: viaJson(encodeState(alg, part) ?? null), step: 1, serialised: true },
     })
     expect(rest.state.iterations).toBe(whole.state.iterations)
     expect(rest.state.error).toBeCloseTo(whole.state.error, 12)
@@ -93,7 +93,7 @@ describe('chebfunAlgorithm', () => {
     const part = runAlgorithm(alg, { maxSteps: 1 }).state
     const rest = runAlgorithm(alg, {
       maxSteps: 20,
-      start: { state: viaJson(alg.serialise?.(part) ?? null), step: 1, serialised: true },
+      start: { state: viaJson(encodeState(alg, part) ?? null), step: 1, serialised: true },
     })
     expect(rest.state.points).toBe(whole.state.points)
     expect(rest.state.coefficients).toEqual(whole.state.coefficients)

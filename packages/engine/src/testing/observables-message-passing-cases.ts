@@ -211,6 +211,7 @@ export const cases: readonly ObservableCase[] = [
     'stochasticVmpAlgorithm',
     () => mp.stochasticVmpAlgorithm(hierarchy(-1.5), { globals: ['mu'], batch: 2, localSweeps: 1, elboEvery: 1 }),
     {
+      randomSteps: true,
       failure: failureFixture(() =>
         mp.stochasticVmpAlgorithm(hierarchy(nan), { globals: ['mu'], batch: 4, localSweeps: 1, elboEvery: 1 }),
       ),

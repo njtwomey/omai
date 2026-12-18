@@ -23,8 +23,6 @@ import {
   runAlgorithm,
   type Stepped,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannel,
   stepChannels,
   type TensorSteps,
@@ -425,8 +423,6 @@ export function compareDetectorsAlgorithm(
     },
     done: (s) => (s.results.length >= names.length ? 'completed' : undefined),
     reason: (_s, _t, status) => (status === 'completed' ? `all ${names.length} detectors are judged` : undefined),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as DetectorComparisonState,
   }
 }
 

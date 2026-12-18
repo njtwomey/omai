@@ -5,7 +5,9 @@
  * with `solverCase`, `onlineCase`, `bayesianCase`, `trainerCase`, `simulationCase`, `methodCase`, `contractCase`, `estimatorCase` or `pathCase` (the kind of method, and what is
  * run: an algorithm, a method run as a session, an estimator fitted, or a function that is handed a tracer);
  * `checkObservables` runs it and returns the problems, each a string that begins with the rule that found it
- * (`R2.shape: ...`). The rules, and which of them a kind of method needs, are one table, `observableRules`; the checklist they
+ * (`R2.shape: ...`). Rules R11 to R14 hold a run to what a session promises: the same seed gives the same tape, a past step
+ * sought is exact, a fork on the same options continues exactly, and one on another seed draws anew where the steps are random
+ * (`randomSteps`). The rules, and which of them a kind of method needs, are one table, `observableRules`; the checklist they
  * enforce is in `docs/observability/README.md`. The helper is domain-agnostic and reads no file: the case tables, the
  * day-one exemptions and the completeness check against the agent index belong to the domains and to
  * `src/testing/observables.ts`.
@@ -16,13 +18,15 @@
 import type { Json } from '../base/index.ts'
 import { type Key, key as makeKey } from '../random/index.ts'
 import { dict } from '../space/index.ts'
-import { type Algorithm, runAlgorithm } from './algorithm.ts'
+import { type Algorithm, type RunResult, runAlgorithm } from './algorithm.ts'
+import { checkpointEvery, resume, seek } from './checkpoint.ts'
 import { type Contract, contractSchema, isPattern, Log, matchesPath, type Subscription } from './contract.ts'
-import type { EndEvent, Run, RunEvent, RunStatus, TraceEvent } from './events.ts'
+import type { CheckpointEvent, EndEvent, Run, RunEvent, RunStatus, TraceEvent } from './events.ts'
 import { type TracePolicy, tracePolicy } from './policy.ts'
 import { metricsOfQuantity } from './query.ts'
 import { channels, type MetricQuantity, type TraceSchema, validateAgainstSchema } from './schema.ts'
-import { type Config, defineMethod, type Method, type Mode, session } from './session.ts'
+import { encodeState } from './serialise.ts'
+import { type Config, defineMethod, type Method, type Mode, type Session, session } from './session.ts'
 import { recorder, type Tracer } from './tracer.ts'
 
 /**
@@ -37,7 +41,22 @@ import { recorder, type Tracer } from './tracer.ts'
 export type ObservableKind = 'solver' | 'estimator' | 'path' | 'online' | 'bayesian' | 'trainer' | 'simulation'
 
 /** The rules, by the number the audit gave them (`docs/observability/optim-linear.md`, section 7). */
-export type RuleId = 'R0' | 'R1' | 'R2' | 'R3' | 'R4' | 'R5' | 'R6' | 'R7' | 'R8' | 'R9' | 'R10'
+export type RuleId =
+  | 'R0'
+  | 'R1'
+  | 'R2'
+  | 'R3'
+  | 'R4'
+  | 'R5'
+  | 'R6'
+  | 'R7'
+  | 'R8'
+  | 'R9'
+  | 'R10'
+  | 'R11'
+  | 'R12'
+  | 'R13'
+  | 'R14'
 
 /**
  * Whether a rule applies to a kind of method: `required` (every case of the kind is checked; a case may drop a rule or
@@ -58,6 +77,8 @@ export interface ObservableRule {
 
 const NO_EXPORT_TO_CHECK = 'an algorithm is run directly; only an estimator has a method and a contract of its own'
 
+const NO_SESSION = 'a path function returns its grid of fits at once: there is no session to seek or fork'
+
 /**
  * The rules and, for each kind of method, whether it applies: the one table behind the checks (the README prints it).
  *
@@ -67,7 +88,7 @@ const NO_EXPORT_TO_CHECK = 'an algorithm is run directly; only an estimator has 
  * import { observableRules } from 'omai-engine/trace'
  * observableRules.R1.kinds.solver // => 'required'
  * observableRules.R6.kinds.solver // => 'optional'
- * Object.keys(observableRules).length // => 11
+ * Object.keys(observableRules).length // => 15
  * ```
  */
 export const observableRules: Readonly<Record<RuleId, ObservableRule>> = {
@@ -235,6 +256,63 @@ export const observableRules: Readonly<Record<RuleId, ObservableRule>> = {
       simulation: 'required',
     },
   },
+  R11: {
+    summary: 'the same seed gives the same tape: a second run of the case records the same events, timings aside',
+    checklist: 'C11',
+    parts: [],
+    kinds: {
+      solver: 'required',
+      estimator: 'required',
+      path: 'required',
+      online: 'required',
+      bayesian: 'required',
+      trainer: 'required',
+      simulation: 'required',
+    },
+  },
+  R12: {
+    summary: 'seek is exact: the state a session gives for a past step is the state of a fresh session advanced to it',
+    checklist: 'C12',
+    parts: [],
+    kinds: {
+      solver: 'required',
+      estimator: 'required',
+      path: { na: NO_SESSION },
+      online: 'required',
+      bayesian: 'required',
+      trainer: 'required',
+      simulation: 'required',
+    },
+  },
+  R13: {
+    summary: 'a fork with the same options continues exactly: it reaches the same step, status and state as the run',
+    checklist: 'C13',
+    parts: [],
+    kinds: {
+      solver: 'required',
+      estimator: 'required',
+      path: { na: NO_SESSION },
+      online: 'required',
+      bayesian: 'required',
+      trainer: 'required',
+      simulation: 'required',
+    },
+  },
+  R14: {
+    summary:
+      'a fork on another seed draws anew: for a case whose steps draw random numbers (randomSteps), it leaves the run',
+    checklist: 'C13',
+    parts: [],
+    kinds: {
+      solver: 'optional',
+      estimator: 'optional',
+      path: { na: NO_SESSION },
+      online: 'optional',
+      bayesian: 'optional',
+      trainer: 'optional',
+      simulation: 'optional',
+    },
+  },
 }
 
 /** What an estimator offers the check: `fit`, and for those on the log contract a `method` and a `session`. */
@@ -289,6 +367,10 @@ export interface ObservableCase {
   readonly failure?: FailureFixture
   /** Rules, or parts of them (`R3.stop`), that do not apply to this method, each with the reason. */
   readonly skip: Readonly<Record<string, string>>
+  /** The base or family the method is built on (`observableTrainer`), for exemptions that one cause in it explains. */
+  readonly base?: string
+  /** Whether its steps draw random numbers (minibatches, proposals, exploration), so a fork on another seed must differ. */
+  readonly randomSteps?: boolean
 }
 
 /**
@@ -320,6 +402,16 @@ export interface CaseOptions {
   readonly failure?: FailureFixture
   /** Rules, or parts of them (`R3.stop`), that do not apply to this method, each with the reason. */
   readonly skip?: Readonly<Record<string, string>>
+  /**
+   * The base or family the method is built on (`observableTrainer`): an exemption may name it instead of each of its
+   * cases, when one cause in the base explains them all.
+   */
+  readonly base?: string
+  /**
+   * The steps draw random numbers (minibatches, proposals, exploration, noise), not only the start: rule R14 then wants a
+   * fork on another seed to leave the run.
+   */
+  readonly randomSteps?: boolean
 }
 
 const DEFAULT_STEPS = 30
@@ -332,6 +424,8 @@ function caseOf(id: string, kind: ObservableKind, subject: ObservableSubject, op
     subject,
     ...(options.failure === undefined ? {} : { failure: options.failure }),
     skip: options.skip ?? {},
+    ...(options.base === undefined ? {} : { base: options.base }),
+    ...(options.randomSteps === true ? { randomSteps: true } : {}),
   }
 }
 
@@ -580,7 +674,7 @@ export function estimatorCase<D>(
 export function pathCase(
   id: string,
   call: (tracer: Tracer, policy: TracePolicy) => unknown,
-  options: Pick<CaseOptions, 'skip'> = {},
+  options: Pick<CaseOptions, 'skip' | 'base'> = {},
 ): ObservableCase {
   return caseOf(id, 'path', { type: 'call', call }, options)
 }
@@ -976,6 +1070,216 @@ function failureProblems(failure: FailureFixture, steps: number): string[] {
     : []
 }
 
+// R11: the same seed gives the same tape. A tape is compared as text, event by event, with the timing messages left out
+// (a clock is the one thing two runs may disagree on). Typed arrays, maps and sets are written out as their contents,
+// non-finite numbers by name, so two equal tapes (or states) print alike.
+function canonical(value: unknown): string {
+  // Keys sorted, so a state rebuilt from a checkpoint (whose fields may come in another order) prints alike; an object
+  // inside itself is a cycle, one met twice on different branches is written out twice, as a checkpoint has it.
+  const within = new Set<object>()
+  const walk = (x: unknown): unknown => {
+    if (typeof x === 'number') return Number.isFinite(x) ? x : String(x)
+    if (typeof x === 'bigint') return `${x}n`
+    if (typeof x === 'function') return 'function'
+    if (typeof x !== 'object' || x === null) return x
+    if (ArrayBuffer.isView(x)) return Array.from(x as unknown as ArrayLike<number>, (v) => walk(v))
+    if (within.has(x)) return 'cycle'
+    within.add(x)
+    let out: unknown
+    if (x instanceof Map) out = ['Map', ...[...x.entries()].map(walk)]
+    else if (x instanceof Set) out = ['Set', ...[...x.values()].map(walk)]
+    else if (Array.isArray(x)) out = x.map(walk)
+    else {
+      const record = x as Readonly<Record<string, unknown>>
+      out = Object.fromEntries(
+        Object.keys(record)
+          .sort()
+          .filter((key) => record[key] !== undefined)
+          .map((key) => [key, walk(record[key])]),
+      )
+    }
+    within.delete(x)
+    return out
+  }
+  return JSON.stringify(walk(value))
+}
+
+const untimed = (events: readonly TraceEvent[]): string[] =>
+  events.filter((e) => !(e.type === 'message' && e.kind === 'timing')).map(canonical)
+
+function repeatProblems(subject: ObservableSubject, steps: number, first: Tape): string[] {
+  const a = untimed(first.events)
+  const b = untimed(runSubject(subject, steps).events)
+  const at = a.findIndex((line, i) => line !== b[i])
+  if (at < 0 && a.length === b.length) return []
+  const where = at < 0 ? `the second run has ${b.length} events, the first ${a.length}` : `event ${at} differs`
+  const shown = at < 0 ? '' : `: ${(a[at] ?? '').slice(0, 120)} against ${(b[at] ?? '').slice(0, 120)}`
+  return [`R11: two runs on seed 0 record different tapes (${where}${shown})`]
+}
+
+/** How many steps the session rules run: enough for a checkpoint, a seek and a fork on either side, and cheap. */
+const SESSION_STEPS = 8
+
+// The session as rules R12 to R14 use it: stepped, sought and forked, its states compared.
+type SteppedSession = Session<unknown, Config, string>
+
+// A session of the subject that records nothing but its checkpoints, on seed 0: for a method or an estimator that has
+// one (an algorithm is checked through its checkpoints, below).
+function subjectSession(subject: ObservableSubject, steps: number, past: boolean): SteppedSession | undefined {
+  const options = { logs: 'off' as const, mode: 'live' as const, steps, past }
+  switch (subject.type) {
+    case 'method':
+      return session(subject.make(), {
+        ...options,
+        ...(subject.config === undefined ? {} : { config: subject.config }),
+        seed: 0,
+      })
+    case 'estimator': {
+      const estimator = subject.make()
+      if (estimator.session === undefined) return undefined
+      return estimator.session(subject.data, { ...options, key: makeKey(0) }) as SteppedSession
+    }
+    case 'algorithm':
+    case 'call':
+      return undefined
+  }
+}
+
+// A state as text: through the algorithm's codec (its own, or the generic one), or written out when no codec carries it.
+function fingerprint(algorithm: Algorithm<unknown>, state: unknown): string {
+  try {
+    return canonical(encodeState(algorithm, state))
+  } catch {
+    return canonical(state)
+  }
+}
+
+// R12, R13 and R14 on one session run to its budget: seek to the middle against a fresh session advanced there, a fork
+// there on the same options against the run, and (for random steps) a fork there on another seed.
+function sessionProblems(c: ObservableCase, runs: (key: string) => boolean): string[] {
+  const steps = Math.min(c.steps, SESSION_STEPS)
+  // A state the generic codec cannot carry cannot be checkpointed; such a session keeps no past and replays instead.
+  let past = true
+  let straight: SteppedSession | undefined
+  try {
+    straight = subjectSession(c.subject, steps, true)
+    straight?.advance()
+  } catch {
+    past = false
+    straight = subjectSession(c.subject, steps, false)
+    straight?.advance()
+  }
+  if (straight === undefined || straight.t < 2) return []
+  const s = straight
+  const k = Math.floor(s.t / 2)
+  const end = fingerprint(s.algorithm, s.state)
+  const problems: string[] = []
+  const check = (rule: string, what: string, f: () => string | undefined): void => {
+    try {
+      const problem = f()
+      if (problem !== undefined) problems.push(`${rule}: ${problem}`)
+    } catch (e) {
+      problems.push(`${rule}: ${what} threw: ${describeError(e)}`)
+    }
+  }
+  if (runs('R12'))
+    check('R12', `seeking step ${k}`, () => {
+      const fresh = subjectSession(c.subject, steps, past) as SteppedSession
+      fresh.advance({ steps: k })
+      const same = fresh.t === k && fingerprint(s.algorithm, s.stateAt(k)) === fingerprint(fresh.algorithm, fresh.state)
+      return same ? undefined : `the state sought at step ${k} differs from a fresh session advanced to ${k}`
+    })
+  if (runs('R13'))
+    check('R13', `a fork at step ${k}`, () => {
+      const fork = s.fork(k)
+      fork.advance()
+      const same = fork.t === s.t && fork.status === s.status && fingerprint(fork.algorithm, fork.state) === end
+      return same
+        ? undefined
+        : `a fork at step ${k} on the same options ends unlike the run (step ${fork.t} against ${s.t})`
+    })
+  if (runs('R14') && c.randomSteps === true)
+    check('R14', `a fork at step ${k} on seed 1`, () => {
+      const fork = s.fork(k, { seed: 1 })
+      fork.advance()
+      const same = fork.t === s.t && fingerprint(fork.algorithm, fork.state) === end
+      return same
+        ? `a fork at step ${k} on seed 1 continues exactly like the run on seed 0, though its steps are random`
+        : undefined
+    })
+  return problems
+}
+
+// Whether a checkpoint holds a state: a run encodes its checkpoints when they are read, and one whose state the codec
+// cannot carry fails then.
+function encodes(checkpoint: CheckpointEvent): boolean {
+  try {
+    return checkpoint.state !== undefined
+  } catch {
+    return false
+  }
+}
+
+// R12 to R14 for an algorithm run on its own: its checkpoints, every step, are what a session seeks and forks from. The
+// state at the middle sought from them against a fresh run stopped there; a run resumed from the checkpoint there on the
+// same seed against the run; and, for random steps, one resumed on seed 1. An algorithm whose state the codec cannot
+// carry has no checkpoints, and nothing to seek: rule R11 alone holds it to its seed.
+function checkpointProblems(
+  c: ObservableCase,
+  make: () => Algorithm<unknown>,
+  runs: (key: string) => boolean,
+): string[] {
+  const steps = Math.min(c.steps, SESSION_STEPS)
+  const rec = recorder()
+  let straight: RunResult<unknown>
+  try {
+    straight = runAlgorithm(make(), { maxSteps: steps, seed: 0, tracer: rec, policy: checkpointEvery(1) })
+  } catch {
+    return []
+  }
+  if (straight.steps < 2) return []
+  const algorithm = make()
+  const k = Math.floor(straight.steps / 2)
+  const tape = rec.run()
+  // The run's own checkpoints, not those of the runs it starts inside its steps.
+  const runId = tape.events.find((e) => e.type === 'run')?.runId
+  const at = tape.events.find((e): e is CheckpointEvent => e.type === 'checkpoint' && e.runId === runId && e.step === k)
+  if (at === undefined || !encodes(at)) return []
+  const end = fingerprint(algorithm, straight.state)
+  const problems: string[] = []
+  const check = (rule: string, what: string, f: () => string | undefined): void => {
+    try {
+      const problem = f()
+      if (problem !== undefined) problems.push(`${rule}: ${problem}`)
+    } catch (e) {
+      problems.push(`${rule}: ${what} threw: ${describeError(e)}`)
+    }
+  }
+  if (runs('R12'))
+    check('R12', `seeking step ${k}`, () => {
+      const fresh = runAlgorithm(make(), { maxSteps: k, seed: 0 })
+      const same = fingerprint(algorithm, seek(make(), tape, k, { seed: 0 })) === fingerprint(algorithm, fresh.state)
+      return same ? undefined : `the state sought at step ${k} differs from a fresh run stopped at ${k}`
+    })
+  if (runs('R13'))
+    check('R13', `resuming at step ${k}`, () => {
+      const again = resume(make(), at, { seed: 0, maxSteps: steps - k, tracer: recorder(), policy: checkpointEvery(1) })
+      const same = again.steps === straight.steps && again.status === straight.status
+      return same && fingerprint(algorithm, again.state) === end
+        ? undefined
+        : `a run resumed at step ${k} on the same seed ends unlike the run (step ${again.steps} against ${straight.steps})`
+    })
+  if (runs('R14') && c.randomSteps === true)
+    check('R14', `resuming at step ${k} on seed 1`, () => {
+      const other = resume(make(), at, { seed: 1, maxSteps: steps - k, tracer: recorder(), policy: checkpointEvery(1) })
+      const same = other.steps === straight.steps && fingerprint(algorithm, other.state) === end
+      return same
+        ? `a run resumed at step ${k} on seed 1 continues exactly like the run on seed 0, though its steps are random`
+        : undefined
+    })
+  return problems
+}
+
 // The subject of a case is what its kind says it is.
 function subjectProblems(c: ObservableCase): string[] {
   const type = c.subject.type
@@ -1050,6 +1354,16 @@ export function inspectObservables(c: ObservableCase, floor?: MetadataCounts): O
   )
   guard('R8', () => (subject.type === 'estimator' && runs('R8', true) ? estimatorProblems(subject, t.session) : []))
   guard('R10', () => (runs('R10') ? stepLabelProblems(t) : []))
+  guard('R11', () => (runs('R11') ? repeatProblems(subject, c.steps, t) : []))
+  guard('R12 to R14 (seek and fork)', () =>
+    !(runs('R12') || runs('R13') || runs('R14', c.randomSteps === true))
+      ? []
+      : subject.type === 'algorithm'
+        ? checkpointProblems(c, subject.make, runs)
+        : hasSession || subject.type === 'method'
+          ? sessionProblems(c, runs)
+          : [],
+  )
   return {
     problems: problems.filter((p) => !skipped(ruleOf(p))),
     metadata: declared === undefined ? undefined : metadataOf(declared),
@@ -1087,12 +1401,26 @@ export interface ObservableExemption {
 }
 
 /**
+ * An exemption by base: one cause in a base or family (`observableTrainer`) that makes its cases fail one rule (or part
+ * of one). It holds while one case of the base in the domain still fails the rule; the test says to remove it after.
+ */
+export interface ObservableBaseExemption {
+  /** The rule or the part of one (`R2.shape`, `R14`). */
+  readonly rule: string
+  /** The `base` of the cases it covers. */
+  readonly base: string
+  readonly why: string
+}
+
+/**
  * What a domain keeps beside its case table: the exemptions, by rule, and the floors of the metadata ratchet (per case:
  * its id, then the scalars with a direction, the scalars with a unit, the tensors with a shape, the messages with a payload).
  * Generated by the test in a write mode (`docs/observability/README.md`), never written by hand.
  */
 export interface ObservableExemptions {
   readonly rules: readonly ObservableExemption[]
+  /** Exemptions by base: every case built on the base (its `base`) may fail the rule, for the one reason given. */
+  readonly bases?: readonly ObservableBaseExemption[]
   readonly floors: readonly (readonly [
     id: string,
     directions: number,

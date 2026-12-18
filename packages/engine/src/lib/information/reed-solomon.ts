@@ -14,8 +14,6 @@ import {
   type RealSteps,
   runAlgorithm,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   tensor,
@@ -428,8 +426,6 @@ export function rsDecodeAlgorithm(
     },
     done: (st) => (st.phase !== 'done' ? undefined : st.failure === null ? 'converged' : 'failed'),
     reason: (st) => st.failure ?? undefined,
-    serialise: (st) => stateToJson(st),
-    deserialise: (j) => stateFromJson(j) as RsDecodeState,
   }
 }
 

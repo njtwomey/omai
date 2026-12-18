@@ -70,8 +70,6 @@ import {
   onlyWhen,
   type RealSteps,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
 } from '../trace/index.ts'
@@ -343,8 +341,6 @@ function lassoAlgorithm(problem: Problem, knobs: Readonly<Record<string, unknown
       return at(refit, item(sqrt(sum(square(sub(refit, x))))), nfev + 1, s.value)
     },
     done: (s, t) => (t > 0 ? s.stop?.status : undefined),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as LassoState,
   }
 }
 

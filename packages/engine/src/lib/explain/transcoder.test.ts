@@ -3,7 +3,7 @@ import { grad } from '../autodiff/index.ts'
 import { blocks } from '../nn/index.ts'
 import { key } from '../random/index.ts'
 import { eye, mul, sum, tensor, toArray, toFlat, type Value } from '../tensor/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, runAlgorithm } from '../trace/index.ts'
 import { jumpRelu, unitRows } from './_sparse-code.ts'
 import { residualModel } from './residual.ts'
 import { dictionaryRecovery } from './sae.ts'
@@ -75,7 +75,7 @@ describe('transcoderAlgorithm', () => {
   it('serialises its state and refuses mismatched rows', () => {
     const alg = transcoderAlgorithm(x, y, { features: 3, steps: 5, batchSize: 20 })
     const r = runAlgorithm(alg, { maxSteps: 3, seed: 4 })
-    const back = alg.deserialise?.(alg.serialise?.(r.state) as never)
+    const back = decodeState(alg, encodeState(alg, r.state) as never)
     expect(back?.step).toBe(3)
     expect(() => transcoderAlgorithm(x, tensor([[1, 2]]), { features: 2 })).toThrow(/same rows/)
     expect(() => transcoderAlgorithm(x, y, { features: 0 })).toThrow(/features/)

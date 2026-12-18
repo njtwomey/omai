@@ -65,8 +65,6 @@ import {
   type ScalarSource,
   type StepContext,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannel,
   stepChannels,
   type TensorSteps,
@@ -354,8 +352,6 @@ export function alternatingAlgorithm<B, N extends string, K extends string = nev
         'schedule/round': { description: ganChannels['schedule/round'].description, quantity: 'progress' },
       },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as AlternatingState,
   }
 }
 

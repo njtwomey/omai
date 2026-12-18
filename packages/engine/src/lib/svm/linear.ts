@@ -32,8 +32,6 @@ import {
   metricsOfQuantity,
   type RunStatus,
   type StopReason,
-  stateFromJson,
-  stateToJson,
 } from '../trace/index.ts'
 import {
   checkLinearSvc,
@@ -218,8 +216,6 @@ function inTurn<P>(spec: InTurn<P>): Algorithm<LinearSvmState> {
       },
       tensors: { weights: { role: 'param', value: s.weights.flat(), shape: [problems.length, spec.width] } },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as LinearSvmState,
   }
 }
 

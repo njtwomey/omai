@@ -37,8 +37,6 @@ import {
   type ObservationOf,
   type RealSteps,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
 } from '../../trace/index.ts'
@@ -225,8 +223,6 @@ export function batchedCgAlgorithm(
       metrics: { residual: s.residual, active: Array.from(toFlat(s.active)).reduce((acc, v) => acc + v, 0) },
       tensors: { x: { role: 'state', value: s.x } },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as BatchedCgState,
   }
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { key } from '../../random/index.ts'
-import { policies, recorder, runAlgorithm, stateToJson } from '../../trace/index.ts'
+import { encodeState, policies, recorder, runAlgorithm, stateToJson } from '../../trace/index.ts'
 import { hsicTest, mmdTest, nullContract, permutationNullAlgorithm } from './kernel.ts'
 
 const x = [0, 0.1, 0.2, 0.3, 0.4]
@@ -26,7 +26,7 @@ describe('permutationNullAlgorithm', () => {
     const whole = runAlgorithm(alg, { key: key(1), maxSteps: 100 })
     const half = runAlgorithm(alg, { key: key(1), maxSteps: 1 }).state
     expect(half.done).toBe(100)
-    const stored = JSON.parse(JSON.stringify(alg.serialise?.(half)))
+    const stored = JSON.parse(JSON.stringify(encodeState(alg, half)))
     const rest = runAlgorithm(alg, { key: key(1), maxSteps: 99, start: { state: stored, step: 1, serialised: true } })
     expect(stateToJson(rest.state)).toEqual(stateToJson(whole.state))
     expect(whole.state.nullDistribution).toHaveLength(350)

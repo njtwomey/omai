@@ -38,7 +38,7 @@ import {
   type Value,
   where,
 } from '../tensor/index.ts'
-import { checkScalar, type LossOptions, reduce } from './_reduce.ts'
+import { checkClassTargets, checkScalar, type LossOptions, reduce } from './_reduce.ts'
 
 /**
  * Negative log-likelihood of observations under any distribution: -log p(x), reduced. Gradients flow to the
@@ -279,7 +279,9 @@ export function evidentialNll(
 ): Value {
   const [e] = promoteFloat(evidence) as [Value]
   const k = e.shape[e.shape.length - 1] ?? 1
-  const y = oneHot(cast(promoteFloat(target)[0] as Value, 'int32'), k)
+  const labels = promoteFloat(target)[0] as Value
+  checkClassTargets('evidentialNll', e, labels, ['evidence', 'target'])
+  const y = oneHot(cast(labels, 'int32'), k)
   const alpha = add(e, 1)
   const strength = sum(alpha, -1, true)
   let terms: Value

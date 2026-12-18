@@ -21,7 +21,7 @@ import {
   type TensorSteps,
   tensor,
 } from '../../trace/index.ts'
-import { codec, draws, positiveInt } from './_core.ts'
+import { draws, positiveInt } from './_core.ts'
 
 /** What stabilising a pile did. */
 export interface Stabilised {
@@ -298,6 +298,5 @@ export function sandpileAlgorithm(options: SandpileOptions = {}): Algorithm<Sand
         'pile/avalanche': { role: 'state', value: s.avalanche, shape: [height, width] },
       },
     }),
-    ...codec<SandpileState>(),
   }
 }

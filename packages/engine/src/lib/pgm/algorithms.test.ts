@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { foldIn, key, normal, uniform } from '../random/index.ts'
-import { type Algorithm, policies, recorder, runAlgorithm } from '../trace/index.ts'
+import { type Algorithm, encodeState, policies, recorder, runAlgorithm } from '../trace/index.ts'
 import { directLingam, directLingamAlgorithm, exogeneityMeasures, lingamContract } from './causal/discovery.ts'
 import { fci, fciAlgorithm, fciContract } from './causal/fci.ts'
 import { dag, dagEdges } from './graphs.ts'
@@ -34,7 +34,7 @@ const viaJson = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T
 function expectResumes<S>(alg: Algorithm<S>, cut: number, project: (s: S) => unknown): S {
   const whole = runAlgorithm(alg, { maxSteps: 10_000 })
   const half = runAlgorithm(alg, { maxSteps: cut })
-  const stored = viaJson(alg.serialise?.(half.state) ?? null)
+  const stored = viaJson(encodeState(alg, half.state) ?? null)
   const rest = runAlgorithm(alg, { maxSteps: 10_000, start: { state: stored, step: half.steps, serialised: true } })
   expect(project(rest.state)).toEqual(project(whole.state))
   expect(rest.status).toBe(whole.status)

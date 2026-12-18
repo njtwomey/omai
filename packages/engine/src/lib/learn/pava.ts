@@ -17,8 +17,6 @@ import {
   type ObservationOf,
   type RealSteps,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   tensor,
@@ -227,8 +225,6 @@ export function pavaAlgorithm(
       return s
     },
     done: (s) => (s.pushed === n && !topViolates(s) ? 'converged' : undefined),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as PavaState,
     observe: (s): ObservationOf<PavaChannels> => ({
       metrics: { blocks: s.starts.length, error: Math.max(0, s.error) },
     }),

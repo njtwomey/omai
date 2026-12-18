@@ -8,7 +8,7 @@ import { DISCRETE, MODELS, Y4 } from '../../../testing/probprog.ts'
 import { categorical, normal } from '../../dists/index.ts'
 import { key } from '../../random/index.ts'
 import { item, type Tensor, take, toArray, toFlat, type Value } from '../../tensor/index.ts'
-import { type Config, Log, session } from '../../trace/index.ts'
+import { type Config, decodeState, encodeState, Log, session } from '../../trace/index.ts'
 import { chainInference } from '../engines/chain.ts'
 import { conjugateInference } from '../engines/conjugate.ts'
 import { em } from '../engines/em.ts'
@@ -296,14 +296,15 @@ describe('every iterative method is resumable, snapshots on the clock and cancel
     const saved = open.state.smc
     const older = { ...open.state, smc: { ...saved, particles: legacy(saved.particles) as never } }
     const abcAlgorithm = abc.make(open.config, key(0))
-    const abcBack = abcAlgorithm.deserialise?.(JSON.parse(JSON.stringify(abcAlgorithm.serialise?.(older as never))))
+    const abcBack = decodeState(abcAlgorithm, JSON.parse(JSON.stringify(encodeState(abcAlgorithm, older as never))))
     expect(toFlat(abcBack?.smc.particles as Tensor)).toEqual(toFlat(saved.particles))
     const filter = particleFilterMethod(walk as never)
     const ran = session(filter, { config: { numParticles: 40 }, steps: 2, seed: 2, mode: 'eager' })
     const filterAlgorithm = filter.make(ran.config, key(0))
     const weights = legacy(ran.state.logWeights) as never
-    const filterBack = filterAlgorithm.deserialise?.(
-      JSON.parse(JSON.stringify(filterAlgorithm.serialise?.({ ...ran.state, logWeights: weights }))),
+    const filterBack = decodeState(
+      filterAlgorithm,
+      JSON.parse(JSON.stringify(encodeState(filterAlgorithm, { ...ran.state, logWeights: weights }))),
     )
     expect(toFlat(filterBack?.logWeights as Tensor)).toEqual(toFlat(ran.state.logWeights))
   })

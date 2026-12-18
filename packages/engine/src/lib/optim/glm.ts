@@ -38,8 +38,6 @@ import {
   type RunOptions,
   type RunStatus,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
 } from '../trace/index.ts'
 import { numberKnob } from './_knobs.ts'
 import { flatOf, matrixOf, vectorOf } from './_vector.ts'
@@ -486,8 +484,6 @@ function reweighting(problem: GlmProblem, name: string, knobs: ReweightingKnobs)
       }
     },
     done: (s) => (s.diverged === true ? 'diverged' : s.change <= knobs.tol ? 'converged' : undefined),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as GlmState,
   }
 }
 

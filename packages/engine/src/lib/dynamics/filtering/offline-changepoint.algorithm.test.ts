@@ -1,6 +1,6 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
-import { policies, recorder, runAlgorithm, stateToJson } from '../../trace/index.ts'
+import { encodeState, policies, recorder, runAlgorithm, stateToJson } from '../../trace/index.ts'
 import {
   binarySegmentation,
   binarySegmentationAlgorithm,
@@ -37,7 +37,7 @@ describe('PELT as an algorithm', () => {
     const alg = peltAlgorithm(y, 3, { cost: 'l1', jump: 2 })
     const whole = runAlgorithm(alg, { maxSteps: 100 })
     const half = runAlgorithm(alg, { maxSteps: 4 })
-    const stored = JSON.parse(JSON.stringify(alg.serialise?.(half.state)))
+    const stored = JSON.parse(JSON.stringify(encodeState(alg, half.state)))
     const rest = runAlgorithm(alg, { maxSteps: 100, start: { state: stored, step: 4, serialised: true } })
     expect(stateToJson(rest.state)).toEqual(stateToJson(whole.state))
   })
@@ -112,7 +112,7 @@ describe('binary segmentation as an algorithm', () => {
     const whole = runAlgorithm(alg, { maxSteps: 50 })
     const half = runAlgorithm(alg, { maxSteps: 1 })
     expect(half.state.bkps).toHaveLength(2)
-    const stored = JSON.parse(JSON.stringify(alg.serialise?.(half.state)))
+    const stored = JSON.parse(JSON.stringify(encodeState(alg, half.state)))
     const rest = runAlgorithm(alg, { maxSteps: 50, start: { state: stored, step: 1, serialised: true } })
     expect(stateToJson(rest.state)).toEqual(stateToJson(whole.state))
   })

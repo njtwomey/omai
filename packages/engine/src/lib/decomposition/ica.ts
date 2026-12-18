@@ -17,8 +17,6 @@ import {
   channels,
   type ObservationOf,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   toleranceStop,
@@ -233,8 +231,6 @@ export function fastIcaAlgorithm(
       },
       tensors: { unmixing: { role: 'state', value: s.w.flat(), shape: [k, k] } },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as FastIcaState,
   }
 }
 
@@ -311,8 +307,6 @@ export function fastIcaDeflationAlgorithm(
           : { negentropy: negentropy(fun, mm(s.w, z)), change: s.change, rounds: s.rounds },
       tensors: { unmixing: { role: 'state', value: s.w.flat(), shape: [s.w.length, k] } },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as FastIcaState,
   }
 }
 

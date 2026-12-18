@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest'
 import { binomial, gamma, log, poisson, probit } from '../dists/families/index.ts'
 import { glmSolvers, solverConfigOf } from '../optim/index.ts'
 import { foldIn, key, normal, poisson as poissonDraw } from '../random/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { encodeState, runAlgorithm } from '../trace/index.ts'
 import {
   evaluateOuter,
   fitGam,
@@ -138,7 +138,7 @@ describe('the slot, the state and the estimator', () => {
     const algorithm = gamOuterAlgorithm(problem, hyper)
     const straight = runAlgorithm(algorithm, { maxSteps: 4 })
     const head = runAlgorithm(algorithm, { maxSteps: 2 })
-    const json = algorithm.serialise?.(head.state)
+    const json = encodeState(algorithm, head.state)
     const resumed = runAlgorithm(algorithm, {
       maxSteps: 4 - head.steps,
       start: { state: json, step: head.steps, serialised: true },

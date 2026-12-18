@@ -23,8 +23,6 @@ import {
   type ChannelTable,
   type RealSteps,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
 } from '../trace/index.ts'
@@ -109,8 +107,6 @@ export function stumpAlgorithm(
   const batch = options.batch ?? Math.max(1, Math.ceil(order.length / 10))
   return {
     name: 'stump',
-    serialise: (st) => stateToJson(st),
-    deserialise: (j) => stateFromJson(j) as DiagonalState,
     config: { m, k: s.k, normalize: s.normalize, p: s.p, selfJoin: s.selfJoin, batch } as Json,
     schema: PROFILE_SCHEMA,
     reason: (_s, _t, status) => (status === 'converged' ? `all ${order.length} diagonals are evaluated` : undefined),
@@ -181,8 +177,6 @@ export function stompAlgorithm(
   for (let j = 0; j < s.lB; j++) meanB[j] = sb.isFinite[j] === 1 ? (sb.mean[j] ?? 0) : Number.POSITIVE_INFINITY
   return {
     name: 'stomp',
-    serialise: (st) => stateToJson(st),
-    deserialise: (j) => stateFromJson(j) as RowState,
     config: { m, k: s.k, selfJoin: s.selfJoin, batch } as Json,
     schema: PROFILE_SCHEMA,
     reason: (_s, _t, status) => (status === 'converged' ? `all ${s.lA} rows are evaluated` : undefined),
@@ -289,8 +283,6 @@ export function stampAlgorithm(
   const massOptions = { normalize: s.normalize, p: s.p, ...(s.normalize ? { stats: subsequenceStats(s.b, m) } : {}) }
   return {
     name: 'stamp',
-    serialise: (st) => stateToJson(st),
-    deserialise: (j) => stateFromJson(j) as RowState,
     config: { m, selfJoin: s.selfJoin, rows, exclusion, normalize: s.normalize, batch } as Json,
     schema: PROFILE_SCHEMA,
     reason: (_s, _t, status) => (status === 'converged' ? `${rows} of ${s.lA} rows are evaluated` : undefined),

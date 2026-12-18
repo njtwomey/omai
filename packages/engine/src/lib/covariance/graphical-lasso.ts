@@ -28,8 +28,6 @@ import {
   type ObservationOf,
   type RealSteps,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   type TraceTarget,
@@ -316,8 +314,6 @@ export function graphicalLassoAlgorithm(
         covariance: { role: 'state', value: st.covariance.flat(), shape: [p, p] },
       },
     }),
-    serialise: (st) => stateToJson(st),
-    deserialise: (j) => stateFromJson(j) as GraphicalLassoState,
   }
 }
 

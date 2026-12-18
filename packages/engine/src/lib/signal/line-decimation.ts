@@ -41,8 +41,6 @@ import {
   channels,
   type RealSteps,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
 } from '../trace/index.ts'
@@ -246,8 +244,6 @@ export function lttbAlgorithm(
         ...(s.bucket === 0 ? {} : { triangle: { role: 'state' as const, value: s.triangle } }),
       },
     }),
-    serialise: stateToJson,
-    deserialise: (j) => stateFromJson(j) as LttbState,
   }
 }
 

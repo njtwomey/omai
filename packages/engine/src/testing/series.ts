@@ -4,7 +4,7 @@ import { expect } from 'vitest'
 import { armaProcess } from '../lib/datasets/index.ts'
 import { key } from '../lib/random/index.ts'
 import { toFlat } from '../lib/tensor/index.ts'
-import { type Algorithm, runAlgorithm } from '../lib/trace/index.ts'
+import { type Algorithm, decodeState, encodeState, runAlgorithm } from '../lib/trace/index.ts'
 
 /** A seeded Gaussian ARMA series of length n. */
 export function simulateArma(
@@ -23,11 +23,9 @@ export function simulateArma(
  * observe the same as an uninterrupted run of `first + rest` steps.
  */
 export function expectResumable<S>(algorithm: Algorithm<S>, first: number, rest: number): void {
-  if (algorithm.serialise === undefined || algorithm.deserialise === undefined)
-    throw new Error('the algorithm does not serialise')
   const straight = runAlgorithm(algorithm, { maxSteps: first + rest, seed: 1 })
   const paused = runAlgorithm(algorithm, { maxSteps: first, seed: 1 })
-  const restored = algorithm.deserialise(algorithm.serialise(paused.state))
+  const restored = decodeState(algorithm, encodeState(algorithm, paused.state))
   const resumed = runAlgorithm(algorithm, {
     maxSteps: rest,
     seed: 1,

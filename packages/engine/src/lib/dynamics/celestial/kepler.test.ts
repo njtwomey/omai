@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { metricSeries, recorder, runAlgorithm } from '../../trace/index.ts'
+import { decodeState, encodeState, metricSeries, recorder, runAlgorithm } from '../../trace/index.ts'
 import {
   conicKind,
   eccentricFromTrue,
@@ -147,7 +147,7 @@ describe('Kepler solvers', () => {
     const alg = keplerAlgorithm({ M: 1, e: 0.9 }, { method: 'secant' })
     const straight = runAlgorithm(alg, { maxSteps: 4 })
     const half = runAlgorithm(alg, { maxSteps: 2 })
-    const restored = alg.deserialise?.(alg.serialise?.(half.state) as never) as typeof half.state
+    const restored = decodeState(alg, encodeState(alg, half.state) as never) as typeof half.state
     expect(restored).toEqual(half.state)
     const resumed = alg.step(alg.step(restored, { log: () => undefined } as never), { log: () => undefined } as never)
     expect(resumed.x).toBe(straight.state.x)

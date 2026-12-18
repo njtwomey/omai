@@ -43,8 +43,6 @@ import {
   runAlgorithm,
   type Stepped,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannel,
   stepChannels,
   type TensorSteps,
@@ -381,8 +379,6 @@ export function brojaAlgorithm(joint: TensorLike, options: BrojaOptions = {}): A
         tensors: { 'pid/q': { role: 'state', value: s.q, shape } },
       }
     },
-    serialise: (s) => stateToJson(s),
-    deserialise: (json) => stateFromJson(json) as BrojaState,
   }
 }
 

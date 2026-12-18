@@ -41,8 +41,6 @@ import {
   type RealSteps,
   runAlgorithm,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   withContract,
 } from '../trace/index.ts'
@@ -315,8 +313,6 @@ export function consistencyTrainer(
       (state.step >= options.steps ? 'completed' : undefined),
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'the loss or its gradient is not finite' : 'every training step has been taken',
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as ConsistencyState,
   }
 }
 
@@ -489,8 +485,6 @@ export function progressiveDistillation(
       (state.round >= rounds ? 'completed' : undefined),
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'the loss or its gradient is not finite' : 'every round of distillation is done',
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as ProgressiveState,
   }
 }
 

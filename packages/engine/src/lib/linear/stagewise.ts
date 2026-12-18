@@ -35,8 +35,6 @@ import {
   type ObservationOf,
   observedRun,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
 } from '../trace/index.ts'
@@ -186,8 +184,6 @@ export function forwardStagewiseAlgorithm(
       },
       tensors: { coefficients: { role: 'param', value: s.coef, shape: [d] } },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as StagewiseState,
   }
 }
 

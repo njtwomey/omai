@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { toArray, toFlat } from '../../tensor/index.ts'
-import { policies, recorder, runAlgorithm } from '../../trace/index.ts'
+import { encodeState, policies, recorder, runAlgorithm } from '../../trace/index.ts'
 import { place, placeAlgorithm, placeContract, placementOf } from './placement.ts'
 import { placementSchemes } from './placement-options.ts'
 
@@ -93,7 +93,7 @@ describe('placeAlgorithm', () => {
     const part = runAlgorithm(alg, { maxSteps: 1 }).state
     const rest = runAlgorithm(alg, {
       maxSteps: 10,
-      start: { state: viaJson(alg.serialise?.(part) ?? null), step: 1, serialised: true },
+      start: { state: viaJson(encodeState(alg, part) ?? null), step: 1, serialised: true },
     })
     expect(Array.from(rest.state.X)).toEqual(Array.from(whole.state.X))
     expect(rest.state.iterations).toBe(whole.state.iterations)

@@ -20,8 +20,6 @@ import {
   type ObservationOf,
   type RealSteps,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannel,
   stepChannels,
   type TensorSteps,
@@ -566,7 +564,5 @@ export function mdlSelectionAlgorithm(rows: readonly MdlRow[]): Algorithm<MdlSel
         tensors: { 'study/curve': { role: 'output', value: s.table, shape: [s.table.length / 4, 4] } },
       }
     },
-    serialise: (s) => stateToJson(s),
-    deserialise: (json) => stateFromJson(json) as MdlSelectionState,
   }
 }

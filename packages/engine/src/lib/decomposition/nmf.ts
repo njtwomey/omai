@@ -19,8 +19,6 @@ import {
   type ObservationOf,
   type RealSteps,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
 } from '../trace/index.ts'
@@ -273,8 +271,6 @@ export function nmfAlgorithm(
         weights: { role: 'state', value: s.w.flat(), shape: [n, k] },
       },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as NmfState,
   }
 }
 

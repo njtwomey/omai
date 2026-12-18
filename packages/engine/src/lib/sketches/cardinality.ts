@@ -5,15 +5,13 @@
  * accurate from empty to saturation. Sketches merge by register-wise maximum, so the union of streams is a merge.
  */
 
-import { type Json, OmaiError } from '../base/index.ts'
+import { OmaiError } from '../base/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
   channels,
   type ObservationOf,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
 } from '../trace/index.ts'
@@ -329,7 +327,5 @@ export function hyperLogLogAlgorithm(
       metrics: { estimate: s.estimate, trueCardinality: s.trueCardinality, relativeError: s.relativeError },
       tensors: { registers: { role: 'state', value: s.registers } },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j: Json) => stateFromJson(j) as HyperLogLogState,
   }
 }

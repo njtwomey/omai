@@ -150,12 +150,14 @@ const algorithms: ObservableCase[] = [
   solverCase('alphaBetaAlgorithm', () => search.alphaBetaAlgorithm(game, 0), { steps: 200, skip: finite }),
   solverCase('expectimaxAlgorithm', () => search.expectimaxAlgorithm(dice, 0), { steps: 200, skip: finite }),
   solverCase('mctsAlgorithm', () => search.mctsAlgorithm(game, 0), {
+    randomSteps: true,
     skip: budget,
     failure: failureFixture(() => search.mctsAlgorithm(broken, 0)),
   }),
   solverCase('ac3Algorithm', () => search.ac3Algorithm(map()), { steps: 100, skip: finite }),
   solverCase('backtrackingAlgorithm', () => search.backtrackingAlgorithm(tight()), { steps: 100, skip: finite }),
   solverCase('minConflictsAlgorithm', () => search.minConflictsAlgorithm(map(), { initial: { a: 1, b: 1, c: 1 } }), {
+    randomSteps: true,
     steps: 100,
     skip: finite,
   }),
@@ -169,10 +171,12 @@ const algorithms: ObservableCase[] = [
     failure: failureFixture(() => search.randomRestartHillClimbingAlgorithm(flat)),
   }),
   solverCase('simulatedAnnealingAlgorithm', () => search.simulatedAnnealingAlgorithm(hill), {
+    randomSteps: true,
     skip: climbing,
     failure: failureFixture(() => search.simulatedAnnealingAlgorithm(flat)),
   }),
   solverCase('lateAcceptanceAlgorithm', () => search.lateAcceptanceAlgorithm(hill), {
+    randomSteps: true,
     skip: climbing,
     failure: failureFixture(() => search.lateAcceptanceAlgorithm(flat)),
   }),
@@ -200,20 +204,24 @@ const algorithms: ObservableCase[] = [
     skip: finite,
     failure: failureFixture(() => search.stepBeamSearchAlgorithm(0, { ...steps, score: unfit })),
   }),
-  solverCase('antColonyAlgorithm', () => search.antColonyAlgorithm(cities), { skip: budget }),
+  solverCase('antColonyAlgorithm', () => search.antColonyAlgorithm(cities), { randomSteps: true, skip: budget }),
   solverCase('discreteParticleSwarmAlgorithm', () => search.discreteParticleSwarmAlgorithm(ones, 8), {
+    randomSteps: true,
     skip: budget,
     failure: failureFixture(() => search.discreteParticleSwarmAlgorithm(unfit, 8)),
   }),
   solverCase('geneticAlgorithmAlgorithm', () => search.geneticAlgorithmAlgorithm(bits(), ones), {
+    randomSteps: true,
     skip: budget,
     failure: failureFixture(() => search.geneticAlgorithmAlgorithm(bits(), unfit)),
   }),
   solverCase('evolutionStrategyAlgorithm', () => search.evolutionStrategyAlgorithm(square, [1, 1]), {
+    randomSteps: true,
     skip: budget,
     failure: failureFixture(() => search.evolutionStrategyAlgorithm(unfit, [1, 1])),
   }),
   solverCase('geneticProgrammingAlgorithm', () => search.geneticProgrammingAlgorithm(functions, fit), {
+    randomSteps: true,
     skip: budget,
     failure: failureFixture(() => search.geneticProgrammingAlgorithm(functions, unfit)),
   }),
@@ -226,6 +234,7 @@ const algorithms: ObservableCase[] = [
     failure: failureFixture(() => search.noveltySearchAlgorithm({ ...behaviours, behaviour: () => [Number.NaN] })),
   }),
   solverCase('neatAlgorithm', () => search.neatAlgorithm({ populationSize: 20 }), {
+    randomSteps: true,
     steps: 5,
     skip: budget,
     failure: failureFixture(() => search.neatAlgorithm({ populationSize: 20, fitness: unfit })),
@@ -233,16 +242,19 @@ const algorithms: ObservableCase[] = [
   solverCase('graphplanAlgorithm', () => search.graphplanAlgorithm(moves()), { skip: finite }),
   solverCase('htnPlanAlgorithm', () => search.htnPlanAlgorithm(chores, [], ['hello']), { skip: finite }),
   solverCase('rrtAlgorithm', () => search.rrtAlgorithm(field()), {
+    randomSteps: true,
     steps: 2000,
     skip: sampling,
     failure: stuck(() => search.rrtAlgorithm(walled(), { maxSamples: 20 })),
   }),
   solverCase('rrtStarAlgorithm', () => search.rrtStarAlgorithm(field(), { maxSamples: 1000 }), {
+    randomSteps: true,
     steps: 1000,
     skip: { 'R3.stop': sampling['R3.stop'] },
     failure: stuck(() => search.rrtStarAlgorithm(walled(), { maxSamples: 20 })),
   }),
   solverCase('prmAlgorithm', () => search.prmAlgorithm(field(), { maxSamples: 100 }), {
+    randomSteps: true,
     steps: 100,
     skip: sampling,
     failure: stuck(() => search.prmAlgorithm(walled(), { maxSamples: 20 })),

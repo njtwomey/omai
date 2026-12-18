@@ -20,7 +20,6 @@ import {
   type ObservationOf,
   type RealSteps,
   type Stepped,
-  stateFromJson,
   stateToJson,
   stepChannel,
   stepChannels,
@@ -449,7 +448,5 @@ export function bohbAlgorithm(
             }),
       }
     },
-    serialise: (s) => stateToJson(s),
-    deserialise: (json) => stateFromJson(json) as BohbState,
   }
 }

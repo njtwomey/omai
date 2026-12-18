@@ -83,6 +83,7 @@ export const cases: readonly ObservableCase[] = [
   estimatorCase('svdd', () => S.svdd, unlabelled),
   estimatorCase('svdd:lbfgs', () => S.svdd.with({ loss: 'squaredSlack', solver: lbfgs() }), unlabelled),
   estimatorCase('linearSvc', () => S.linearSvc, binary, {
+    randomSteps: true,
     failure: failureFixture(() => algorithmOf(S.linearSvc, hugeBinary)),
   }),
   estimatorCase('linearSvc:owlqn', () => S.linearSvc.with({ penalty: 'l1' }), binary),
@@ -90,6 +91,7 @@ export const cases: readonly ObservableCase[] = [
     failure: failureFixture(() => algorithmOf(S.linearSvc, hugeBinary, { solver: lbfgs() })),
   }),
   estimatorCase('linearSvr', () => S.linearSvr, regression, {
+    randomSteps: true,
     failure: failureFixture(() => algorithmOf(S.linearSvr, hugeRegression)),
   }),
   estimatorCase(

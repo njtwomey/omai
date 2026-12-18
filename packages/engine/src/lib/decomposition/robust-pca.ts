@@ -41,8 +41,6 @@ import {
   channels,
   type ObservationOf,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   toleranceStop,
@@ -273,8 +271,6 @@ export function robustPcaAlgorithm(
       },
       tensors: { low: { role: 'state', value: s.low }, sparse: { role: 'state', value: s.sparse } },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as RobustPcaState,
   }
 }
 

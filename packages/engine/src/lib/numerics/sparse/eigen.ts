@@ -27,8 +27,6 @@ import {
   type RealSteps,
   runAlgorithm,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   tensor,
@@ -310,8 +308,6 @@ export function arnoldiAlgorithm(
       if (status === 'converged') return 'the Krylov space is invariant'
       return status === 'completed' ? `took ${s.columns.length} Krylov vectors` : undefined
     },
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as ArnoldiState,
   }
 }
 
@@ -577,8 +573,6 @@ export function eigshAlgorithm(
       if (status === 'diverged') return 'a Ritz value or residual is not finite'
       return status === 'failed' ? `${s.locked.length} of ${k} pairs locked after ${maxRestarts} restarts` : undefined
     },
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as EigshState,
   }
 }
 

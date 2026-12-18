@@ -6,8 +6,8 @@ Part of [pgm](../pgm.md).
 
 - structure `factor.ts` (file): Discrete factors, the tables inference algorithms manipulate. `src/lib/pgm/factor.ts:1` `omai-engine/pgm`
 
-- function `junctionTree`: Junction tree from a model's moral graph. `src/lib/pgm/triangulation.ts:623` `omai-engine/pgm`
+- function `junctionTree`: Junction tree from a model's moral graph. `src/lib/pgm/triangulation.ts:617` `omai-engine/pgm`
 
-- algorithm `eliminationOrderAlgorithm`: Greedy elimination ordering. `src/lib/pgm/triangulation.ts:225` `omai-engine/pgm`
-- algorithm `irtAlgorithm`: Fit an item response theory model. `src/lib/pgm/irt.ts:429` `omai-engine/pgm`
-- algorithm `maximumCardinalitySearchAlgorithm`: Maximum cardinality search. `src/lib/pgm/triangulation.ts:427` `omai-engine/pgm`
+- algorithm `eliminationOrderAlgorithm`: Greedy elimination ordering. `src/lib/pgm/triangulation.ts:223` `omai-engine/pgm`
+- algorithm `irtAlgorithm`: Fit an item response theory model. `src/lib/pgm/irt.ts:425` `omai-engine/pgm`
+- algorithm `maximumCardinalitySearchAlgorithm`: Maximum cardinality search. `src/lib/pgm/triangulation.ts:423` `omai-engine/pgm`

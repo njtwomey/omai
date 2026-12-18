@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { key } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { encodeState, runAlgorithm } from '../trace/index.ts'
 import { designOf } from './design.ts'
 import {
   groupLasso,
@@ -125,7 +125,7 @@ describe('group lasso', () => {
     const rest = runAlgorithm(alg, {
       maxSteps: 7,
       key: key(0),
-      start: { state: alg.serialise?.(half.state), step: half.steps, serialised: true },
+      start: { state: encodeState(alg, half.state), step: half.steps, serialised: true },
     })
     expect(rest.state.coef).toEqual(direct.state.coef)
   })

@@ -24,8 +24,6 @@ import {
   type RealSteps,
   type Stepped,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannel,
   stepChannels,
   type TensorSteps,
@@ -326,8 +324,6 @@ export function informationBottleneckAlgorithm(
       },
       tensors: { 'solver/encoder': { role: 'state', value: s.encoder, shape: [j.nx, nt] } },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (json) => stateFromJson(json) as BottleneckState,
   }
 }
 
@@ -498,8 +494,6 @@ export function bottleneckCurveAlgorithm(
         },
       }
     },
-    serialise: (s) => stateToJson(s),
-    deserialise: (json) => stateFromJson(json) as BottleneckCurveState,
   }
 }
 
@@ -712,8 +706,6 @@ export function agglomerativeBottleneckAlgorithm(joint: TensorLike): Algorithm<A
         ? {}
         : { messages: [{ kind: 'merge/pair', payload: { a: s.last.pair[0], b: s.last.pair[1], cost: s.last.cost } }] }),
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (json) => stateFromJson(json) as AgglomerativeState,
   }
 }
 

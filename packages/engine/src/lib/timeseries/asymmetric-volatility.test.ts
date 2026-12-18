@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { key, normal } from '../random/index.ts'
 import { add, arange, mul, sin, toFlat } from '../tensor/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, runAlgorithm } from '../trace/index.ts'
 import { egarchScore } from './_volatility.ts'
 import * as T from './index.ts'
 
@@ -59,7 +59,7 @@ describe('EGARCH fit', () => {
   it('logs the likelihood rising along the traced fit and serialises its state', () => {
     const { algorithm } = T.asymmetricFitAlgorithm(y.slice(0, 600), egarch)
     const run = runAlgorithm(algorithm, { maxSteps: 4 })
-    const back = algorithm.deserialise?.(algorithm.serialise?.(run.state) as never)
+    const back = decodeState(algorithm, encodeState(algorithm, run.state) as never)
     expect(back?.u).toEqual(run.state.u)
   })
   it('forecasts the variance by simulation, near the one-step recursion at horizon one', () => {

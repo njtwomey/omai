@@ -29,8 +29,6 @@ import {
   channels,
   type ObservationOf,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
 } from '../trace/index.ts'
 import { accuracyOf } from './_classify.ts'
@@ -309,8 +307,6 @@ export function coTeachingAlgorithm(
         metrics: { keep: s.keep, agreement: s.agreement, lossA: mean_(la, s.chosenByB), lossB: mean_(lb, s.chosenByA) },
       }
     },
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as CoTeachingState,
   }
 }
 

@@ -64,8 +64,6 @@ import {
   channels,
   onceChannel,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   valueTypes,
@@ -543,8 +541,6 @@ export function bartAlgorithm(data: LearnData, options: BartOptions = {}): Algor
         },
       }
     },
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as BartState,
   }
 }
 

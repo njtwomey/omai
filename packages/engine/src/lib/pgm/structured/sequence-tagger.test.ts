@@ -3,7 +3,7 @@ import { checkPrimitive } from '../../autodiff/index.ts'
 import { adam } from '../../optim/index.ts'
 import { key, uniform } from '../../random/index.ts'
 import { toArray, type Value } from '../../tensor/index.ts'
-import { metricSeries, recorder, runAlgorithm } from '../../trace/index.ts'
+import { encodeState, metricSeries, recorder, runAlgorithm } from '../../trace/index.ts'
 import type { NeuralCrfAllowed } from './neural-crf.ts'
 import {
   evaluateTagger,
@@ -190,7 +190,7 @@ describe('training a BiLSTM-CRF tagger end to end', () => {
     expect(epochLoss[2] ?? 0).toBeLessThan(epochLoss[0] ?? 0)
     // A stored state resumes to the same place.
     const half = runAlgorithm(alg, { maxSteps: 3 })
-    const json = alg.serialise?.(half.state)
+    const json = encodeState(alg, half.state)
     expect(json).toBeDefined()
     const resumed = runAlgorithm(alg, { maxSteps: 100, start: { state: json, step: 3, serialised: true } })
     expect(resumed.state.step).toBe(6)

@@ -759,8 +759,6 @@ function estimator<V extends Verbs, A, F>(
           },
           done: (s) => divergedIfNotFinite(s.loss),
           // With these a session keeps checkpoints: it seeks back to any step and resumes or forks from there.
-          serialise: (s) => stateToJson(s),
-          deserialise: (j) => stateFromJson(j) as GraphLevelState,
         }
       },
       maxSteps: (h, data) =>

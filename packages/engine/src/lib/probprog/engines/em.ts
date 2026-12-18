@@ -651,8 +651,9 @@ function emParts<D = void>(
   const iters = options.gradientIterations ?? 50
   const accelerate = options.accelerate ?? true
   let problem: Problem<D> | undefined
+  // A session forked from a past state steps without running `init`: the problem is the same, so it is built here.
   const get = (): Problem<D> => {
-    if (problem === undefined) throw new OmaiError('value', 'em: not initialised')
+    problem ??= setup(model, data, options).problem
     return problem
   }
   const algorithm: Algorithm<EmState> = {

@@ -3,7 +3,18 @@ import { iris } from '../datasets/index.ts'
 import { key } from '../random/index.ts'
 import { dict } from '../space/index.ts'
 import { toFlat } from '../tensor/index.ts'
-import { defineMethod, event, Log, messages, metricSeries, runAlgorithm, scalar, session } from '../trace/index.ts'
+import {
+  decodeState,
+  defineMethod,
+  encodeState,
+  event,
+  Log,
+  messages,
+  metricSeries,
+  runAlgorithm,
+  scalar,
+  session,
+} from '../trace/index.ts'
 import { decisionTreeClassifier } from './decision-tree.ts'
 import {
   collapseTree,
@@ -40,11 +51,10 @@ describe('cost-complexity pruning', () => {
 
   it('is an algorithm that serialises and takes one link per step', () => {
     const alg = weakestLinkAlgorithm(full)
-    expect(alg.serialise).toBeDefined()
     const run = runAlgorithm(alg, { maxSteps: 100, seed: 0 })
     expect(run.status).toBe('completed')
     expect(run.steps).toBe(run.state.alphas.length - 1)
-    const back = alg.deserialise?.(JSON.parse(JSON.stringify(alg.serialise?.(run.state))))
+    const back = decodeState(alg, JSON.parse(JSON.stringify(encodeState(alg, run.state))))
     expect(back?.alphas).toEqual(run.state.alphas)
   })
 

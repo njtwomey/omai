@@ -85,6 +85,7 @@ const ladder = 'it ends at the last temperature of its ladder: a position, neith
 
 export const cases: readonly ObservableCase[] = [
   simulationCase('samplerAlgorithm', () => samplerAlgorithm(randomWalkMetropolis(gaussian, { scale: 1 }), [0]), {
+    randomSteps: true,
     steps: 20,
     skip: { 'R1.never-emitted': oneSchema },
     // Langevin dynamics has no accept or reject step: a step far too long for the gradient leaves the finite numbers.
@@ -96,6 +97,7 @@ export const cases: readonly ObservableCase[] = [
     ),
   }),
   simulationCase('samplerAlgorithm:nuts', () => samplerAlgorithm(nutsKernel(gaussian, { stepSize: 0.5 }), [0.3]), {
+    randomSteps: true,
     steps: 20,
   }),
 
@@ -132,6 +134,7 @@ export const cases: readonly ObservableCase[] = [
     },
   ),
   bayesianCase('smcAlgorithm', () => smcAlgorithm(prior, likelihood, { numParticles: 50, mcmcSteps: 2 }), {
+    randomSteps: true,
     skip: { 'R3.stop': ladder },
     failure: failureFixture(() => smcAlgorithm(prior, impossible, { numParticles: 20, mcmcSteps: 1 })),
   }),
@@ -141,6 +144,7 @@ export const cases: readonly ObservableCase[] = [
     () => nestedAlgorithm(prior, likelihood, { numLive: 20, innerSteps: 2 }),
     nestedContract,
     {
+      randomSteps: true,
       steps: 200,
       skip: {
         'R3.stop':
@@ -150,8 +154,10 @@ export const cases: readonly ObservableCase[] = [
     },
   ),
 
-  simulationCase('randomWalkAdaptationAlgorithm', () =>
-    randomWalkAdaptationAlgorithm(plane, Float64Array.of(1, 1), { numWarmup: 30 }),
+  simulationCase(
+    'randomWalkAdaptationAlgorithm',
+    () => randomWalkAdaptationAlgorithm(plane, Float64Array.of(1, 1), { numWarmup: 30 }),
+    { randomSteps: true },
   ),
   simulationCase(
     'windowAdaptationAlgorithm',
@@ -160,6 +166,7 @@ export const cases: readonly ObservableCase[] = [
         numWarmup: 150,
       }),
     {
+      randomSteps: true,
       steps: 150,
       skip: {
         'R1.never-emitted':
@@ -170,15 +177,20 @@ export const cases: readonly ObservableCase[] = [
   simulationCase(
     'windowAdaptationAlgorithm:nuts',
     () => windowAdaptationAlgorithm(1, (p) => nutsKernel(gaussian, p), Float64Array.of(1), { numWarmup: 150 }),
-    { steps: 150 },
+    { randomSteps: true, steps: 150 },
   ),
   simulationCase(
     'mclmcAdaptationAlgorithm',
     () => mclmcAdaptationAlgorithm(plane, Float64Array.of(0.5, -0.5), { numWarmup: 30 }),
-    { failure: failureFixture(() => mclmcAdaptationAlgorithm(stiff, Float64Array.of(1, 1), { numWarmup: 20 })) },
+    {
+      randomSteps: true,
+      failure: failureFixture(() => mclmcAdaptationAlgorithm(stiff, Float64Array.of(1, 1), { numWarmup: 20 })),
+    },
   ),
-  simulationCase('cheesAdaptationAlgorithm', () =>
-    cheesAdaptationAlgorithm(gaussian, Float64Array.of(-1, -0.5, 0.5, 1), { numChains: 4, numWarmup: 30 }),
+  simulationCase(
+    'cheesAdaptationAlgorithm',
+    () => cheesAdaptationAlgorithm(gaussian, Float64Array.of(-1, -0.5, 0.5, 1), { numChains: 4, numWarmup: 30 }),
+    { randomSteps: true },
   ),
   contractCase(
     'solver',
@@ -196,6 +208,7 @@ export const cases: readonly ObservableCase[] = [
     failure: failureFixture(() => svgdAlgorithm(steep, [[-1], [2]], { stepSize: 10 })),
   }),
   simulationCase('varianceReductionAlgorithm', () => varianceReductionAlgorithm({ batches: 5, truth: Math.E - 1 }), {
+    randomSteps: true,
     failure: failureFixture(() => varianceReductionAlgorithm({ fn: () => Number.NaN, batches: 5 })),
   }),
 

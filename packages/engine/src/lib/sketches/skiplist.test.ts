@@ -8,7 +8,7 @@ import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { RUNS } from '../../testing/arbitrary.ts'
 import { key } from '../random/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, runAlgorithm } from '../trace/index.ts'
 import { skipList, skipListAlgorithm, skipListSearchPath } from './index.ts'
 
 describe('skipList', () => {
@@ -97,7 +97,7 @@ describe('skipListAlgorithm', () => {
     expect(run.state.heights.every((h) => h >= 1)).toBe(true)
     const late = runAlgorithm(alg, { seed: 3, maxSteps: 1024 })
     expect(late.state.comparisons).toBeLessThan(60)
-    const again = alg.deserialise?.(alg.serialise?.(run.state) ?? null)
+    const again = decodeState(alg, encodeState(alg, run.state) ?? null)
     expect(again?.heights).toEqual(run.state.heights)
   })
 

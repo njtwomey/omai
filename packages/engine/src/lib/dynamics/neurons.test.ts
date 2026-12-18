@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { type Tensor, tensor, toFlat } from '../tensor/index.ts'
-import { observedRun, runAlgorithm } from '../trace/index.ts'
+import { encodeState, observedRun, runAlgorithm } from '../trace/index.ts'
 import { classifyFixedPoint, fieldJacobian, fixedPoints, nullclines } from './fields.ts'
 import {
   fitzHughNagumoField,
@@ -261,7 +261,7 @@ describe('the neuron algorithm', () => {
     expect(split.state.spikes.length).toBe(whole.state.spikes.length)
     const alg = neuronAlgorithm(model, { dt: 0.1, steps: 400 })
     const first = runAlgorithm(alg, { maxSteps: 150 })
-    const stored = JSON.parse(JSON.stringify(alg.serialise?.(first.state)))
+    const stored = JSON.parse(JSON.stringify(encodeState(alg, first.state)))
     const resumed = runAlgorithm(alg, { maxSteps: 251, start: { state: stored, step: 150, serialised: true } })
     expect(resumed.state.spikes).toEqual(whole.state.spikes)
     expect(Array.from(resumed.state.y)).toEqual(Array.from(whole.state.y))

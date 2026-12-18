@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { gaussianNB } from '../../testing/learn.ts'
 import { full, item, mean } from '../tensor/index.ts'
-import { policies, recorder, runAlgorithm } from '../trace/index.ts'
+import { encodeState, policies, recorder, runAlgorithm } from '../trace/index.ts'
 import { streamUncertainties } from './active-learning-options.ts'
 import { defineEstimator, NOTHING_TO_OBSERVE } from './bases/defined.ts'
 import {
@@ -62,7 +62,7 @@ describe('streamActiveLearningAlgorithm', () => {
     const alg = streamActiveLearningAlgorithm(gaussianNB(), options)
     const whole = runAlgorithm(alg, { maxSteps: 40 })
     const half = runAlgorithm(alg, { maxSteps: 12 }).state
-    const stored = viaJson(alg.serialise?.(half) ?? null)
+    const stored = viaJson(encodeState(alg, half) ?? null)
     const rest = runAlgorithm(streamActiveLearningAlgorithm(gaussianNB(), options), {
       maxSteps: 40,
       start: { state: stored, step: 12, serialised: true },
@@ -125,7 +125,7 @@ describe('adaptiveConformalAlgorithm', () => {
     const whole = runAlgorithm(alg, { maxSteps: 200 }).state
     expect(whole.lower.some((v) => !Number.isFinite(v))).toBe(true)
     const half = runAlgorithm(alg, { maxSteps: 7 }).state
-    const stored = viaJson(alg.serialise?.(half) ?? null)
+    const stored = viaJson(encodeState(alg, half) ?? null)
     const rest = runAlgorithm(alg, { maxSteps: 200, start: { state: stored, step: 7, serialised: true } }).state
     expect([...rest.errors]).toEqual([...whole.errors])
     expect([...rest.lower]).toEqual([...whole.lower])
@@ -182,7 +182,7 @@ describe('crossConformalAlgorithm', () => {
     const alg = crossConformalAlgorithm(meanModel, data, { cv: 4 })
     const whole = runAlgorithm(alg, { maxSteps: 10 }).state
     const half = runAlgorithm(alg, { maxSteps: 2 }).state
-    const stored = viaJson(alg.serialise?.(half) ?? null)
+    const stored = viaJson(encodeState(alg, half) ?? null)
     const rest = runAlgorithm(alg, { maxSteps: 10, start: { state: stored, step: 2, serialised: true } }).state
     expect([...rest.residuals]).toEqual([...whole.residuals])
     expect(rest.foldOf).toEqual(whole.foldOf)

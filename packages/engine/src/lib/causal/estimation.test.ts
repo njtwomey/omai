@@ -5,7 +5,7 @@ import { randomForestRegressor } from '../ensembles/index.ts'
 import { smoothSolverConfig } from '../optim/index.ts'
 import { key } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
-import { metricSeries, recorder, runAlgorithm, runTree } from '../trace/index.ts'
+import { decodeState, encodeState, metricSeries, recorder, runAlgorithm, runTree } from '../trace/index.ts'
 import { solveSmooth } from './_solve.ts'
 import {
   aipw,
@@ -163,7 +163,7 @@ describe('cross-fitting and the solver slot', () => {
     expect(run.steps).toBe(4)
     expect(run.status).toBe('completed')
     expect(run.state.filled.length).toBe(4000)
-    const back = alg.deserialise?.(alg.serialise?.(run.state) ?? null)
+    const back = decodeState(alg, encodeState(alg, run.state) ?? null)
     expect(back?.estimate).toBeCloseTo(run.state.estimate, 12)
   })
 

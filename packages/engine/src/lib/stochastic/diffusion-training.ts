@@ -36,8 +36,6 @@ import {
   onlyWhen,
   type RealSteps,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannel,
   stepChannels,
   type TensorSteps,
@@ -294,7 +292,5 @@ export function diffusionTrainer(options: DiffusionTrainerOptions): Algorithm<Tr
       (state.step >= options.steps ? 'completed' : undefined),
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'the loss or its gradient is not finite' : 'every training step has been taken',
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as TrainState,
   }
 }

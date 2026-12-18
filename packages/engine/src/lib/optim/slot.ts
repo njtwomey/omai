@@ -25,8 +25,6 @@ import {
   type ObservationOf,
   onlyWhen,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TraceSchema,
   toleranceStop,
@@ -282,8 +280,6 @@ export function slotAlgorithm<S extends SlotState, Problem = SmoothProblem, V = 
         messages: [...(seen.messages ?? []), ...(own.messages as NonNullable<Observation['messages']>)],
       }
     },
-    serialise: (s) => stateToJson(s) as Json,
-    deserialise: (j) => stateFromJson(j) as S,
   }
 }
 

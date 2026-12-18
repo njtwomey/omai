@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { mul, tensor, toArray, toFlat, type Value } from '../tensor/index.ts'
-import { policies, recorder, runAlgorithm } from '../trace/index.ts'
+import { encodeState, policies, recorder, runAlgorithm } from '../trace/index.ts'
 import { sparsityOf } from './pruning.ts'
 import { iterativeMagnitudePruning, iterativeMagnitudePruningAlgorithm } from './pruning-iterative.ts'
 import { pruneRoundSchedules, pruneScopes } from './pruning-options.ts'
@@ -59,7 +59,7 @@ describe('iterativeMagnitudePruningAlgorithm', () => {
     const alg = iterativeMagnitudePruningAlgorithm(initial, train as never, options)
     const whole = runAlgorithm(alg, { maxSteps: 10 })
     const half = runAlgorithm(alg, { maxSteps: 1 }).state
-    const stored = viaJson(alg.serialise?.(half) ?? null)
+    const stored = viaJson(encodeState(alg, half) ?? null)
     const rest = runAlgorithm(alg, { maxSteps: 9, start: { state: stored, step: 1, serialised: true } })
     expect(rest.steps).toBe(whole.steps)
     expect(toArray(rest.state.masks['w'] as never)).toEqual(toArray(whole.state.masks['w'] as never))

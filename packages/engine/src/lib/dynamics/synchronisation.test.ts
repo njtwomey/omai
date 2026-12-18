@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { key } from '../random/index.ts'
 import { tensor, toFlat } from '../tensor/index.ts'
-import { metricSeries, recorder, runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, metricSeries, recorder, runAlgorithm } from '../trace/index.ts'
 import { flowAlgorithm } from './ode/flow.ts'
 import {
   consensusField,
@@ -136,7 +136,7 @@ describe('the Kuramoto simulation', () => {
       expect(metricSeries(rec.run(), name).values.length).toBe(20)
     }
     const half = runAlgorithm(alg, { maxSteps: 7 }).state
-    let s = alg.deserialise?.(alg.serialise?.(half) as never) as typeof half
+    let s = decodeState(alg, encodeState(alg, half) as never) as typeof half
     const ctx = { log: () => undefined, emit: () => undefined, wants: () => false } as never
     while (alg.done?.(s, s.step) === undefined) s = alg.step(s, ctx)
     expect(Array.from(s.y)).toEqual(Array.from(straight.y))

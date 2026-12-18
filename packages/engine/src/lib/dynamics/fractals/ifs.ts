@@ -19,8 +19,6 @@ import {
   type ObservationOf,
   type RealSteps,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannel,
   stepChannels,
   type TensorSteps,
@@ -290,8 +288,6 @@ export function chaosGame(options: ChaosGameOptions = {}): Algorithm<ChaosGameSt
         'ifs/maps': { role: 'param', value: mapRows(ifs), shape: [ifs.maps.length, 6] },
       },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as ChaosGameState,
   }
 }
 
@@ -420,7 +416,5 @@ export function ifsDeterministic(
       metrics: { 'set/pixels': s.lit, 'set/changed': s.changed, 'ifs/dimension': safeDimension(ifs) },
       tensors: { 'set/mask': { role: 'state', value: s.mask, shape: [N, N] } },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as IfsDeterministicState,
   }
 }

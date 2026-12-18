@@ -21,8 +21,6 @@ import {
   runAlgorithm,
   type StepContext,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   tensor,
@@ -144,8 +142,6 @@ function timeStepAlgorithm(
     },
     done: (s) => (s.failed ? 'diverged' : s.step >= steps ? 'completed' : undefined),
     reason: (_s, _t, status) => (status === 'completed' ? `the end time ${tEnd} was reached` : undefined),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as TimeStepState,
   }
 }
 
@@ -751,8 +747,6 @@ function sweepAlgorithm(
     done: (s) => (s.residual <= tol ? 'converged' : Number.isFinite(s.residual) ? undefined : 'diverged'),
     reason: (s, _t, status) =>
       status === 'converged' ? toleranceStop('the relative residual fell to tol', s.residual, tol) : undefined,
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as PoissonState,
   }
 }
 
@@ -1045,7 +1039,5 @@ function multigridPoisson(
     done: (s) => (s.residual <= tol ? 'converged' : Number.isFinite(s.residual) ? undefined : 'diverged'),
     reason: (s, _t, status) =>
       status === 'converged' ? toleranceStop('the relative residual fell to tol', s.residual, tol) : undefined,
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as PoissonState,
   }
 }

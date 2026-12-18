@@ -35,8 +35,6 @@ import {
   type ObservationOf,
   type RealSteps,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
 } from '../trace/index.ts'
@@ -142,8 +140,6 @@ export function walkVisitAlgorithm(
             metrics: { visits: item(sum(s.counts)), change: s.change },
             tensors: { counts: { role: 'state', value: s.counts, shape: [n] } },
           },
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as WalkVisitState,
   }
 }
 

@@ -24,7 +24,7 @@ import {
   tensor,
   valueTypes,
 } from '../../trace/index.ts'
-import { codec, draws, mod, positiveInt, unit } from './_core.ts'
+import { draws, mod, positiveInt, unit } from './_core.ts'
 
 /** Options of {@link waTor}. */
 export interface WaTorOptions {
@@ -234,6 +234,5 @@ export function waTor(options: WaTorOptions = {}): Algorithm<WaTorState, WaTorPa
       metrics: { 'world/fish': s.fish, 'world/sharks': s.sharks },
       tensors: { 'world/board': { role: 'state', value: s.kind, shape: [height, width] } },
     }),
-    ...codec<WaTorState>(),
   }
 }

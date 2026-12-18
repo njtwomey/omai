@@ -18,8 +18,6 @@ import {
   type Method,
   type Step,
   type Steps,
-  stateFromJson,
-  stateToJson,
   steps,
 } from '../trace/index.ts'
 import { chainVerbs, outlierAnswers, vector } from './_chains.ts'
@@ -100,8 +98,6 @@ export function inOneStep<M extends Json>(name: string, fit: () => M): DetectorF
       step: (s) => ({ ...s, fitted: true }),
       done: (s) => (s.fitted ? 'completed' : undefined),
       reason: () => 'fitted in one computation',
-      serialise: (s) => stateToJson(s),
-      deserialise: (j) => stateFromJson(j) as OneStep<M>,
     }),
     model: (s) => s.model,
   }
