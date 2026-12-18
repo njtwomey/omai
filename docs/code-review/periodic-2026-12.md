@@ -85,6 +85,16 @@ wrong for $b$ above about $10^{16}$; `svi-cubo` collapses on the normal-mean mod
 (`dpo`, `ipo`, `slic`, `bradleyTerry`, `orpo`, `simpo`, `multiLabelSoftMargin`, `hingeEmbedding`, `dice`,
 `bernoulliLogLikelihood`); `gamlssAlgorithm` in `rs` mode with no predictors reports converged.
 
+## Design and detail (added after pass 1)
+
+Pass 1 found concrete defects with probes but did not look at the design. The owner wants both. So every pass now
+answers two questions: what is wrong (defects with evidence), and which design decisions make those defects likely
+(ownership of randomness, state, the tape and validation; the abstractions and where two do the same job; coupling and
+how many places a new estimator touches; consistency across domains; whether observability and repeatability hold by
+construction or by exception lists). Each design issue comes with options and a recommendation with a case for and
+against. Pass 1b, a design review of the core and of the engine as a whole, is running; the passes on area 2 follow
+in the same form.
+
 ## How it runs
 
 - **One stream.** One review agent at a time (the owner's choice). It works area by area and stops after each pass to
