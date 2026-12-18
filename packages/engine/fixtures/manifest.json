@@ -97,6 +97,15 @@
         "scikit-learn": "1.9.1",
         "numpy": "2.5.4"
       },
+      "cases": 14
+    },
+    {
+      "fixture": "covariance/model_selection.json",
+      "source": "oracle/cases/covariance/model_selection.py",
+      "reference": {
+        "scikit-learn": "1.9.1",
+        "numpy": "2.5.4"
+      },
       "cases": 4
     },
     {
@@ -124,7 +133,15 @@
       "reference": {
         "numpy": "2.5.4"
       },
-      "cases": 14
+      "cases": 26
+    },
+    {
+      "fixture": "covariance/poet.json",
+      "source": "oracle/cases/covariance/poet.py",
+      "reference": {
+        "numpy": "2.5.4"
+      },
+      "cases": 6
     },
     {
       "fixture": "covariance/rank.json",
@@ -142,7 +159,26 @@
         "scikit-learn": "1.9.1",
         "numpy": "2.5.4"
       },
-      "cases": 4
+      "cases": 6
+    },
+    {
+      "fixture": "covariance/scatter.json",
+      "source": "oracle/cases/covariance/scatter.py",
+      "reference": {
+        "statsmodels": "0.15.0",
+        "scipy": "1.18.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 12
+    },
+    {
+      "fixture": "covariance/shrinkage.json",
+      "source": "oracle/cases/covariance/shrinkage.py",
+      "reference": {
+        "scikit-learn": "1.9.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 8
     },
     {
       "fixture": "covariance/shrinkage_targets.json",
@@ -152,6 +188,14 @@
         "numpy": "2.5.4"
       },
       "cases": 45
+    },
+    {
+      "fixture": "covariance/spectral.json",
+      "source": "oracle/cases/covariance/spectral.py",
+      "reference": {
+        "numpy": "2.5.4"
+      },
+      "cases": 6
     },
     {
       "fixture": "data/batching.json",

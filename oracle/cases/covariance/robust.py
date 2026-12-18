@@ -1,6 +1,7 @@
 """The minimum covariance determinant and the elliptic envelope against scikit-learn on data with planted outliers: the
 reweighted and raw location and covariance, the support and the squared Mahalanobis distances. The planted outliers are
-far enough that the global minimum of the determinant is unique, so scikit-learn's random starts and ours find it."""
+far enough that the global minimum of the determinant is unique, so scikit-learn's random starts and ours find it. The
+concentration steps are compared from fixed starting supports, where both implementations follow the same sequence."""
 
 from importlib.metadata import version
 
@@ -8,7 +9,8 @@ import numpy as np
 import numpy.typing as npt
 from omai_oracle.fixture import Case, case
 from omai_oracle.helpers import rng
-from sklearn.covariance import EllipticEnvelope, MinCovDet
+from sklearn.covariance import EllipticEnvelope, MinCovDet, empirical_covariance
+from sklearn.covariance._robust_covariance import c_step  # pyright: ignore[reportPrivateUsage]
 
 REFERENCE: dict[str, str] = {"scikit-learn": version("scikit-learn"), "numpy": np.__version__}
 
@@ -55,6 +57,32 @@ def cases() -> list[Case]:
                 },
                 **TOL,
                 fraction=-1.0 if fraction is None else fraction,
+            )
+        )
+    # The concentration steps from fixed starting supports (scikit-learn's `c_step` takes estimates, which are the mean
+    # and covariance of the support): clean rows only, and a spread of rows with some of the planted outliers.
+    n_support = (x.shape[0] + x.shape[1] + 1) // 2
+    starts = {"clean": np.arange(n_support), "spread": np.linspace(0, x.shape[0] - 1, n_support).round().astype(int)}
+    for name, start in starts.items():
+        # It returns the location, covariance, log determinant, support mask and distances.
+        location, covariance, _, support, _ = c_step(
+            x,
+            n_support,
+            remaining_iterations=100,
+            initial_estimates=(x[start].mean(axis=0), empirical_covariance(x[start])),
+            random_state=0,
+        )
+        out.append(
+            case(
+                f"cstep/{name}",
+                "cstep",
+                [x, start.astype(np.float64)],
+                {
+                    "location": np.asarray(location),
+                    "covariance": np.asarray(covariance),
+                    "support": np.asarray(support, dtype=np.float64),
+                },
+                **TOL,
             )
         )
     for contamination in [0.1, 0.2]:
