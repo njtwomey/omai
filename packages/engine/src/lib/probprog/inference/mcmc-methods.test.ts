@@ -274,7 +274,7 @@ describe('a chain that leaves the finite numbers', () => {
   const run = (numChains: number) => {
     const m = sgldMethod(wall)
     const config = { numChains, numWarmup: 0, numDraws: 30, stepSize: 1.2, temperature: 0.01 }
-    const s = session(m, { config, steps: 500, mode: 'eager', seed: 2 })
+    const s = session(m, { config, steps: 500, mode: 'eager', seed: 7 })
     const x = toFlat(m.posterior?.(s.state, s.config).draws?.['x'] as Tensor)
     const chains = Array.from({ length: numChains }, (_, k) => x.slice(k * 30, (k + 1) * 30))
     return { s, chains }
@@ -283,10 +283,10 @@ describe('a chain that leaves the finite numbers', () => {
   it('leaves the other chains their draws, and the run ends diverged', () => {
     const { s, chains } = run(4)
     expect([s.status, s.t]).toEqual(['diverged', 31])
-    expect(chains.map((c) => c.filter(Number.isFinite).length)).toEqual([0, 30, 0, 30])
-    // The means of the two chains that stayed, as release 0.1.17 drew them.
-    expect(chains[1]?.reduce((a, b) => a + b, 0)).toBeCloseTo(30 * -0.000302295, 6)
-    expect(chains[3]?.reduce((a, b) => a + b, 0)).toBeCloseTo(30 * -0.0173689, 5)
+    expect(chains.map((c) => c.filter(Number.isFinite).length)).toEqual([0, 0, 30, 30])
+    // The means of the two chains that stayed, as the step keys draw them (seed 7: the first two chains start past the wall).
+    expect(chains[2]?.reduce((a, b) => a + b, 0)).toBeCloseTo(30 * 0.00554073, 6)
+    expect(chains[3]?.reduce((a, b) => a + b, 0)).toBeCloseTo(30 * 0.0495582, 5)
   })
 
   it('ends at once when no chain is left', () => {
