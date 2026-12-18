@@ -103,11 +103,16 @@ const algorithms: ObservableCase[] = [
     failure: failureFixture(() => tune.tpeAlgorithm(() => Number.NaN, interval(), { resolution: 11 })),
   }),
   solverCase('bayesianOptimisationAlgorithm', () => loop(), {
+    startOnly: true,
     steps: 4,
     skip: searching,
     failure: failureFixture(() => tune.bayesianOptimisationAlgorithm(lostHeight, box, { grid: 9 })),
   }),
-  solverCase('bayesianOptimisationAlgorithm:ucb', () => loop({ acquisition: 'ucb' }), { steps: 4, skip: searching }),
+  solverCase('bayesianOptimisationAlgorithm:ucb', () => loop({ acquisition: 'ucb' }), {
+    startOnly: true,
+    steps: 4,
+    skip: searching,
+  }),
   solverCase('bayesianOptimisationAlgorithm:forest', () => loop({ surrogate: 'forest' }), {
     randomSteps: true,
     steps: 5,
@@ -119,6 +124,7 @@ const algorithms: ObservableCase[] = [
     { randomSteps: true, steps: 4, skip: searching },
   ),
   solverCase('multiFidelityBayesianOptimisationAlgorithm', multiFidelityLoop, {
+    startOnly: true,
     steps: 3,
     skip: searching,
     failure: failureFixture(() => tune.multiFidelityBayesianOptimisationAlgorithm(lostHeight, box, { grid: 9 })),

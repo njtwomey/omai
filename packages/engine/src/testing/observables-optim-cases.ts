@@ -365,7 +365,7 @@ export const cases: readonly ObservableCase[] = [
         2,
         1,
       ),
-    { steps: 10 },
+    { startOnly: true, steps: 10 },
   ),
   solverCase(
     'modAlgorithm',
@@ -380,7 +380,7 @@ export const cases: readonly ObservableCase[] = [
         2,
         1,
       ),
-    { steps: 10 },
+    { startOnly: true, steps: 10 },
   ),
   solverCase(
     'onlineDictionaryLearningAlgorithm',
@@ -412,7 +412,7 @@ export const cases: readonly ObservableCase[] = [
         length: 4,
         lambda: 0.1,
       }),
-    { steps: 8 },
+    { startOnly: true, steps: 8 },
   ),
   // linear, quadratic, conic and integer programs; the duals of the support vector machines
   solverCase('simplexAlgorithm', () => O.simplexAlgorithm(twoPhaseLp), {
@@ -462,7 +462,7 @@ export const cases: readonly ObservableCase[] = [
         fitIntercept: false,
         tol: 1e-9,
       }),
-    { steps: 100 },
+    { startOnly: true, steps: 100 },
   ),
   // assignment, transport, Gromov-Wasserstein and barycentres
   solverCase(
@@ -599,7 +599,7 @@ export const cases: readonly ObservableCase[] = [
           [0, 1],
         ],
       ),
-    { steps: 5 },
+    { startOnly: true, steps: 5 },
   ),
   onlineCase(
     'onlineAlgorithm:hedge',

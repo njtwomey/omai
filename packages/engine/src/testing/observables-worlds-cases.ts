@@ -20,13 +20,21 @@ const mazes: readonly MazeAlgorithmName[] = [
 // The generators whose later steps still draw on the case's small grid: a fork on another seed carves another maze.
 const randomMazes: readonly MazeAlgorithmName[] = ['prim', 'wilson', 'aldousBroder', 'eller', 'sidewinder', 'division']
 
+// The generators whose randomness is at the start on the case's small grid: the steps carve what the start drew.
+const startMazes: readonly MazeAlgorithmName[] = ['backtracker', 'kruskal']
+
 export const cases: readonly ObservableCase[] = [
-  simulationCase('caveAlgorithm', () => caveAlgorithm({ rows: 10, cols: 12 }), { steps: 8 }),
+  // The cave's randomness is its first fill; the automaton's steps are deterministic.
+  simulationCase('caveAlgorithm', () => caveAlgorithm({ rows: 10, cols: 12 }), { steps: 8, startOnly: true }),
   ...mazes.map((algorithm) =>
     simulationCase(
       algorithm === 'backtracker' ? 'mazeAlgorithm' : `mazeAlgorithm:${algorithm}`,
       () => mazeAlgorithm({ rows: 4, cols: 4, algorithm }),
-      { steps: 2000, ...(randomMazes.includes(algorithm) ? { randomSteps: true } : {}) },
+      {
+        steps: 2000,
+        ...(randomMazes.includes(algorithm) ? { randomSteps: true } : {}),
+        ...(startMazes.includes(algorithm) ? { startOnly: true } : {}),
+      },
     ),
   ),
   pathCase('cave', (tracer, policy) => cave(key(2), { rows: 10, cols: 12, tracer, policy })),

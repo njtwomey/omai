@@ -109,6 +109,7 @@ export const cases: readonly ObservableCase[] = [
     'approximateKernelRidge:lbfgs',
     () => K.approximateKernelRidge({ nComponents: 6, solver: smoothSolverConfig({ kind: 'lbfgs' }) }),
     regression,
+    { startOnly: true },
   ),
   estimatorCase('kernelLogisticRegression', () => K.kernelLogisticRegression(), binary, {
     failure: failureFixture(() => algorithmOf(K.kernelLogisticRegression({ ...linear }))(hugeBinary)),

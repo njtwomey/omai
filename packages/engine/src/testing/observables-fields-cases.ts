@@ -56,6 +56,7 @@ const algorithms: ObservableCase[] = [
 
 const methods: ObservableCase[] = [
   methodCase('trainer', 'fitFieldMethod', () => fields.fitFieldMethod, {
+    startOnly: true,
     steps: 4,
     config: { resolution: 8, width: 8, depth: 1, probeResolution: 8 },
   }),

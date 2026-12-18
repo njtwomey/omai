@@ -269,6 +269,7 @@ export const cases: readonly ObservableCase[] = [
     skip: skip.eigenpair,
   }),
   solverCase('subspaceIterationAlgorithm', () => subspaceIterationAlgorithm(spd, 2), {
+    startOnly: true,
     steps: 50,
     skip: skip.eigenpair,
     failure: failureFixture(() => subspaceIterationAlgorithm(spdNan, 2)),
@@ -279,6 +280,7 @@ export const cases: readonly ObservableCase[] = [
     failure: failureFixture(() => jacobiSvdAlgorithm(spdNan)),
   }),
   solverCase('alsCompletionAlgorithm', () => alsCompletionAlgorithm(observed, { rank: 1 }), {
+    startOnly: true,
     steps: 5,
     skip: skip.sweeps,
     failure: failureFixture(() => alsCompletionAlgorithm(observedNan, { rank: 1 })),
@@ -290,6 +292,7 @@ export const cases: readonly ObservableCase[] = [
     failure: failureFixture(() => sgdCompletionAlgorithm(observedNan, { rank: 1, learningRate: 0.05 })),
   }),
   solverCase('implicitAlsAlgorithm', () => implicitAlsAlgorithm(observed, { rank: 1 }), {
+    startOnly: true,
     steps: 5,
     skip: skip.sweeps,
     failure: failureFixture(() => implicitAlsAlgorithm(observed, { rank: 1, alpha: 1e308 })),

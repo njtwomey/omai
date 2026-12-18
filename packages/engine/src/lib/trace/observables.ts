@@ -7,7 +7,7 @@
  * `checkObservables` runs it and returns the problems, each a string that begins with the rule that found it
  * (`R2.shape: ...`). Rules R11 to R14 hold a run to what a session promises: the same seed gives the same tape, a past step
  * sought is exact, a fork on the same options continues exactly, and one on another seed draws anew where the steps are random
- * (`randomSteps`). The rules, and which of them a kind of method needs, are one table, `observableRules`; the checklist they
+ * (`randomSteps`) and continues exactly where only the start is (`startOnly`). The rules, and which of them a kind of method needs, are one table, `observableRules`; the checklist they
  * enforce is in `docs/observability/README.md`. The helper is domain-agnostic and reads no file: the case tables, the
  * day-one exemptions and the completeness check against the agent index belong to the domains and to
  * `src/testing/observables.ts`.
@@ -300,7 +300,7 @@ export const observableRules: Readonly<Record<RuleId, ObservableRule>> = {
   },
   R14: {
     summary:
-      'a fork on another seed draws anew: for a case whose steps draw random numbers (randomSteps), it leaves the run',
+      'a fork on another seed draws anew where the steps draw random numbers (randomSteps) and continues exactly where only the start does (startOnly)',
     checklist: 'C13',
     parts: [],
     kinds: {
@@ -371,6 +371,8 @@ export interface ObservableCase {
   readonly base?: string
   /** Whether its steps draw random numbers (minibatches, proposals, exploration), so a fork on another seed must differ. */
   readonly randomSteps?: boolean
+  /** Whether its randomness is at the start only (its first state, what it builds), so a fork on another seed must not differ. */
+  readonly startOnly?: boolean
 }
 
 /**
@@ -412,6 +414,12 @@ export interface CaseOptions {
    * fork on another seed to leave the run.
    */
   readonly randomSteps?: boolean
+  /**
+   * The randomness is at the start only: the first state and what is built draw, the steps do not (a shuffle of every epoch
+   * drawn with the first state counts as the start). Rule R14 then wants a fork on another seed to continue exactly like
+   * the run, so that a step that starts to draw is seen.
+   */
+  readonly startOnly?: boolean
 }
 
 const DEFAULT_STEPS = 30
@@ -426,6 +434,7 @@ function caseOf(id: string, kind: ObservableKind, subject: ObservableSubject, op
     skip: options.skip ?? {},
     ...(options.base === undefined ? {} : { base: options.base }),
     ...(options.randomSteps === true ? { randomSteps: true } : {}),
+    ...(options.startOnly === true ? { startOnly: true } : {}),
   }
 }
 
@@ -1198,11 +1207,15 @@ function sessionProblems(c: ObservableCase, runs: (key: string) => boolean): str
         ? undefined
         : `a fork at step ${k} on the same options ends unlike the run (step ${fork.t} against ${s.t})`
     })
-  if (runs('R14') && c.randomSteps === true)
+  if (runs('R14') && (c.randomSteps === true || c.startOnly === true))
     check('R14', `a fork at step ${k} on seed 1`, () => {
       const fork = s.fork(k, { seed: 1 })
       fork.advance()
       const same = fork.t === s.t && fingerprint(fork.algorithm, fork.state) === end
+      if (c.startOnly === true)
+        return same
+          ? undefined
+          : `a fork at step ${k} on seed 1 leaves the run on seed 0, though its randomness is at the start only`
       return same
         ? `a fork at step ${k} on seed 1 continues exactly like the run on seed 0, though its steps are random`
         : undefined
@@ -1269,10 +1282,14 @@ function checkpointProblems(
         ? undefined
         : `a run resumed at step ${k} on the same seed ends unlike the run (step ${again.steps} against ${straight.steps})`
     })
-  if (runs('R14') && c.randomSteps === true)
+  if (runs('R14') && (c.randomSteps === true || c.startOnly === true))
     check('R14', `resuming at step ${k} on seed 1`, () => {
       const other = resume(make(), at, { seed: 1, maxSteps: steps - k, tracer: recorder(), policy: checkpointEvery(1) })
       const same = other.steps === straight.steps && fingerprint(algorithm, other.state) === end
+      if (c.startOnly === true)
+        return same
+          ? undefined
+          : `a run resumed at step ${k} on seed 1 leaves the run on seed 0, though its randomness is at the start only`
       return same
         ? `a run resumed at step ${k} on seed 1 continues exactly like the run on seed 0, though its steps are random`
         : undefined
@@ -1287,6 +1304,7 @@ function subjectProblems(c: ObservableCase): string[] {
     return ['R0.case: a case of kind estimator needs an estimator subject']
   if (c.kind === 'path' && type !== 'call') return ['R0.case: a case of kind path needs a call subject']
   if (c.kind !== 'path' && type === 'call') return ['R0.case: only a case of kind path takes a call subject']
+  if (c.randomSteps === true && c.startOnly === true) return ['R0.case: a case is randomSteps or startOnly, not both']
   return []
 }
 
@@ -1356,7 +1374,7 @@ export function inspectObservables(c: ObservableCase, floor?: MetadataCounts): O
   guard('R10', () => (runs('R10') ? stepLabelProblems(t) : []))
   guard('R11', () => (runs('R11') ? repeatProblems(subject, c.steps, t) : []))
   guard('R12 to R14 (seek and fork)', () =>
-    !(runs('R12') || runs('R13') || runs('R14', c.randomSteps === true))
+    !(runs('R12') || runs('R13') || runs('R14', c.randomSteps === true || c.startOnly === true))
       ? []
       : subject.type === 'algorithm'
         ? checkpointProblems(c, subject.make, runs)

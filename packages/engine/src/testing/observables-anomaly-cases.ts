@@ -94,6 +94,7 @@ export const cases: readonly ObservableCase[] = [
     skip: scored,
   }),
   estimatorCase('halfSpaceTrees', () => A.halfSpaceTrees({ trees: 5, height: 4, window: 10 }), data, {
+    startOnly: true,
     steps: 30,
     skip: scored,
   }),

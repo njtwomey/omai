@@ -246,10 +246,16 @@ const procedures: ObservableCase[] = [
   ),
   simulationCase('unifyAlgorithm:clash', () => logic.unifyAlgorithm(logic.parseTerm('f(a)'), logic.parseTerm('g(a)'))),
   // One model, which a random start is unlikely to be: the search has to flip its way there.
-  simulationCase('walksatAlgorithm', () => logic.walksatAlgorithm(logic.cnf([[1], [2], [3], [4]])), { steps: 100 }),
+  simulationCase('walksatAlgorithm', () => logic.walksatAlgorithm(logic.cnf([[1], [2], [3], [4]])), {
+    startOnly: true,
+    steps: 100,
+  }),
   simulationCase('walksatAlgorithm:unsatisfiable', () => logic.walksatAlgorithm(impossible(), { maxFlips: 10 }), {
     steps: 100,
-    skip: { 'R1.never-emitted': met },
+    skip: {
+      'R1.never-emitted': met,
+      R14: 'its flips are random, but its last steps are forced: on an unsatisfiable formula every run ends at the flip cap with the same verdict, whatever it flipped',
+    },
   }),
   simulationCase('candidateEliminationAlgorithm', () =>
     ilp.candidateEliminationAlgorithm(

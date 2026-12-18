@@ -488,7 +488,8 @@ every reader of the encyclopedia sees the same numbers.
   default context's counter, which serves only a module built at top level.
 
 The conformance rules R11 to R14 (`lib/trace/observables.ts`) check this for every case: two runs on one seed record
-the same tape, and a case whose steps draw (`randomSteps`) must leave the run when forked on another seed.
+the same tape, a case whose steps draw (`randomSteps`) must leave the run when forked on another seed, and a case whose
+randomness is at the start only (`startOnly`) must continue exactly like it.
 
 ### 3.3 Algorithms and what they record
 

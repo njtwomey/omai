@@ -96,6 +96,7 @@ export const cases: readonly ObservableCase[] = [
     'deepEmbeddedClusteringAlgorithm',
     () => C.deepEmbeddedClusteringAlgorithm(blobs, { nClusters: 3, encoder: [8, 2], pretrain: 4, steps: 6 }),
     {
+      startOnly: true,
       steps: 12,
       failure: failureFixture(() =>
         C.deepEmbeddedClusteringAlgorithm(hugeBlobs, { nClusters: 3, encoder: [8, 2], pretrain: 4, steps: 6 }),
@@ -111,6 +112,7 @@ export const cases: readonly ObservableCase[] = [
     },
   }),
   solverCase('sparseSubspaceAlgorithm', () => C.sparseSubspaceAlgorithm(mixed, { alpha: 20 }), {
+    startOnly: true,
     steps: 30,
     failure: failureFixture(() => C.sparseSubspaceAlgorithm(hugeBlobs, { lambda: 1e10, normalise: false })),
   }),
@@ -139,6 +141,7 @@ export const cases: readonly ObservableCase[] = [
     },
   ),
   estimatorCase('elkanKMeans', () => C.elkanKMeans.with({ nClusters: 3, init: 'random' }), points, {
+    startOnly: true,
     steps: 30,
     failure: failureFixture(() => C.elkanAlgorithm(hugeBlobs, hugeStart)),
   }),
@@ -158,6 +161,7 @@ export const cases: readonly ObservableCase[] = [
     { randomSteps: true, steps: 30, failure: failureFixture(() => C.copKMeansAlgorithm(hugeBlobs, hugeStart, {})) },
   ),
   estimatorCase('fuzzyCMeans', () => C.fuzzyCMeans.with({ nClusters: 3 }), points, {
+    startOnly: true,
     steps: 30,
     failure: failureFixture(() => C.fuzzyCMeansAlgorithm(hugeBlobs, hugeStart)),
   }),
@@ -182,6 +186,7 @@ export const cases: readonly ObservableCase[] = [
     },
   ),
   estimatorCase('consensusClustering', () => C.consensusClustering.with({ nClusters: 3, runs: 6 }), points, {
+    randomSteps: true,
     steps: 8,
     skip: {
       R3: 'resampling minimises nothing: it counts how often two rows share a cluster',
@@ -189,6 +194,7 @@ export const cases: readonly ObservableCase[] = [
     },
   }),
   estimatorCase('sparseSubspaceClustering', () => C.sparseSubspaceClustering.with({ nClusters: 3 }), points, {
+    startOnly: true,
     steps: 30,
     failure: failureFixture(() => C.sparseSubspaceAlgorithm(hugeBlobs, { lambda: 1e10, normalise: false })),
   }),
@@ -258,6 +264,7 @@ export const cases: readonly ObservableCase[] = [
     skip: { R3: greedyHierarchy },
   }),
   estimatorCase('affinityPropagation', () => C.affinityPropagation.with({ maxIter: 30, convergenceIter: 5 }), points, {
+    startOnly: true,
     steps: 40,
   }),
   estimatorCase('spectralClustering', () => C.spectralClustering.with({ nClusters: 3, gamma: 0.2 }), points, {
@@ -265,6 +272,7 @@ export const cases: readonly ObservableCase[] = [
     steps: 30,
   }),
   estimatorCase('spectralCoclustering', () => C.spectralCoclustering.with({ nClusters: 2, nInit: 2 }), blocks, {
+    startOnly: true,
     steps: 30,
   }),
   estimatorCase(

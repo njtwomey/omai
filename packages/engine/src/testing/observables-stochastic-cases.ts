@@ -186,6 +186,7 @@ const algorithms: ObservableCase[] = [
   solverCase('hawkesEmAlgorithm', () => stochastic.hawkesEmAlgorithm(events, 7, start)),
   simulationCase('dppAlgorithm', () => stochastic.dppAlgorithm(kernel)),
   simulationCase('diffusionSampler', () => stochastic.diffusionSampler({ ...image, model: still }), {
+    startOnly: true,
     failure: failureFixture(() => stochastic.diffusionSampler({ ...image, model: lostModel })),
   }),
   simulationCase('ddpmSampler', () => stochastic.ddpmSampler({ ...image, model: still }), {
@@ -193,9 +194,11 @@ const algorithms: ObservableCase[] = [
     failure: failureFixture(() => stochastic.ddpmSampler({ ...image, model: lostModel })),
   }),
   simulationCase('ddimSampler', () => stochastic.ddimSampler({ ...image, model: still }), {
+    startOnly: true,
     failure: failureFixture(() => stochastic.ddimSampler({ ...image, model: lostModel })),
   }),
   simulationCase('unmaskSampler', () => stochastic.unmaskSampler(unmask), {
+    startOnly: true,
     failure: failureFixture(() => stochastic.unmaskSampler({ ...unmask, predict: lostPredict })),
   }),
   trainerCase('diffusionTrainer', () => diffusion(rows), {

@@ -276,8 +276,8 @@ export const cases: readonly ObservableCase[] = [
     regression,
     { plain: plainFit },
   ),
-  estimatorCase('nceEstimator', () => Learn.nceEstimator(nceSpec), { x: c0 }),
-  estimatorCase('rankingNceEstimator', () => Learn.rankingNceEstimator(nceSpec), { x: c0 }),
+  estimatorCase('nceEstimator', () => Learn.nceEstimator(nceSpec), { x: c0 }, { startOnly: true }),
+  estimatorCase('rankingNceEstimator', () => Learn.rankingNceEstimator(nceSpec), { x: c0 }, { startOnly: true }),
   // estimators that reveal their rows one per step: nearest neighbours, discriminants, naive Bayes
   estimatorCase('kNeighboursClassifier', () => Learn.kNeighboursClassifier({ nNeighbors: 3 }), binary, {
     skip: { R3: lazyLearner },
@@ -341,9 +341,11 @@ export const cases: readonly ObservableCase[] = [
     { skip: { R3: staged } },
   ),
   estimatorCase('outputCode', () => Learn.outputCode(Learn.linearDiscriminant(), { codeSize: 2 }), threeClasses, {
+    startOnly: true,
     skip: { R3: staged },
   }),
   estimatorCase('nestedDichotomies', () => Learn.nestedDichotomies(Learn.naiveBayes(), { trees: 2 }), threeClasses, {
+    startOnly: true,
     skip: { R3: staged },
   }),
   estimatorCase('binaryRelevance', () => Learn.binaryRelevance(knn1), multiLabel, { skip: { R3: staged } }),
@@ -414,9 +416,10 @@ export const cases: readonly ObservableCase[] = [
     skip: { R3: selfLabelling },
   }),
   estimatorCase('coTraining', () => Learn.coTraining(gnb, { growth: 2, threshold: 0.6 }), semi, {
+    startOnly: true,
     skip: { R3: selfLabelling },
   }),
-  estimatorCase('triTraining', () => Learn.triTraining(gnb), semi, { skip: { R3: selfLabelling } }),
+  estimatorCase('triTraining', () => Learn.triTraining(gnb), semi, { startOnly: true, skip: { R3: selfLabelling } }),
   estimatorCase('s3vm', () => Learn.s3vm(Svm.svc.with({ kernel: 'linear', C: 10 }), { maxSteps: 20 }), semi, {
     steps: 20,
   }),
@@ -442,6 +445,7 @@ export const cases: readonly ObservableCase[] = [
   }),
   // Three stages: the base fit, the label frequency on the held-out positives, the prior (the base is not fitted at step 0, L-B2).
   estimatorCase('elkanNoto', () => Learn.elkanNoto(gnb, { holdout: 0.3 }), positiveUnlabelled, {
+    startOnly: true,
     skip: { R3: composition },
   }),
   estimatorCase(
@@ -686,7 +690,7 @@ export const cases: readonly ObservableCase[] = [
     'gcnClassifier',
     () => Learn.gcnClassifier({ hidden: 3, steps: 4 }),
     { x: joined, y: [0, -1, -1, -1, -1, -1, -1, 1] },
-    { steps: 4, skip: noStop('a fixed number of steps: nothing is tested') },
+    { startOnly: true, steps: 4, skip: noStop('a fixed number of steps: nothing is tested') },
   ),
   estimatorCase(
     'graphClassifier',
@@ -704,7 +708,8 @@ export const cases: readonly ObservableCase[] = [
     'graphAutoencoder',
     () => Learn.graphAutoencoder({ hidden: 3, latent: 2, steps: 4, validationFraction: 0.25 }),
     { x: joined },
-    { randomSteps: true, steps: 4, skip: noStop('a fixed number of steps: nothing is tested') },
+    // With negatives 'all' (the default) every free pair is a negative: the steps draw nothing, the hold-out and weights do.
+    { startOnly: true, steps: 4, skip: noStop('a fixed number of steps: nothing is tested') },
   ),
   estimatorCase(
     'variationalGraphAutoencoder',
@@ -743,7 +748,7 @@ export const cases: readonly ObservableCase[] = [
     'federatedClassifier',
     () => Learn.federatedClassifier({ clients: 2, split: 'uniform', rounds: 4, localSteps: 2 }),
     binary,
-    { steps: 4, skip: noStop('a fixed number of rounds: nothing is tested') },
+    { startOnly: true, steps: 4, skip: noStop('a fixed number of rounds: nothing is tested') },
   ),
   estimatorCase(
     'continualClassifier',
@@ -768,6 +773,7 @@ export const cases: readonly ObservableCase[] = [
     skip: { 'R4.end': countedOnce },
   }),
   estimatorCase('implicitAlsRecommender', () => Learn.implicitAlsRecommender({ rank: 2, sweeps: 2 }), taken, {
+    startOnly: true,
     steps: 4,
     skip: noStop('the sweeps are a knob: alternating least squares here has no stop test'),
   }),
@@ -948,7 +954,7 @@ export const cases: readonly ObservableCase[] = [
   onlineCase(
     'thresholdoutAlgorithm',
     () => Sel.thresholdoutAlgorithm(binary, binary, [(row) => row[0] ?? 0, (row) => row[1] ?? 0]),
-    { steps: 4 },
+    { startOnly: true, steps: 4 },
   ),
   onlineCase(
     'streamActiveLearningAlgorithm',
@@ -976,6 +982,7 @@ export const cases: readonly ObservableCase[] = [
   }),
   solverCase('mrmrAlgorithm', () => Learn.mrmrAlgorithm(xDiscrete, yDiscrete, 2), { steps: 10, skip: { R3: greedy } }),
   solverCase('reliefAlgorithm', () => Learn.reliefAlgorithm(xBin, yBin, { k: 2 }), {
+    startOnly: true,
     steps: 30,
     skip: { R3: resampling },
   }),
@@ -1061,11 +1068,7 @@ export const cases: readonly ObservableCase[] = [
     'solver',
     'sweep',
     () => Learn.sweepMethod({ method: bowl, vary: dict({ a: real(0, 1) }), metrics: ['loss'] }),
-    {
-      config: { points: 4 },
-      steps: 6,
-      skip: { R3: study },
-    },
+    { startOnly: true, config: { points: 4 }, steps: 6, skip: { R3: study } },
   ),
   // algorithms: fits with a stop test of their own
   solverCase('emPriorAdjustmentAlgorithm', () => Learn.emPriorAdjustmentAlgorithm(tensor([0.5, 0.5]), targetProba), {
@@ -1130,7 +1133,8 @@ export const cases: readonly ObservableCase[] = [
       })
     },
     Learn.leakageContract,
-    { randomSteps: true, steps: 6, skip: noStop(fixedSteps) },
+    // Its randomness is the dummy input it starts from (the init key); the steps descend from there.
+    { startOnly: true, steps: 6, skip: noStop(fixedSteps) },
   ),
   // physics-informed networks: a differential equation as the objective, the conditions as the data
   solverCase(
@@ -1145,6 +1149,7 @@ export const cases: readonly ObservableCase[] = [
         causal: 1,
       }),
     {
+      startOnly: true,
       steps: 8,
       failure: failureFixture(() =>
         Learn.physicsInformedAlgorithm(heat, heat.conditions(), {
@@ -1209,7 +1214,7 @@ export const cases: readonly ObservableCase[] = [
     'physicsInformedNetwork',
     () => Learn.physicsInformedNetwork.with({ problem: poisson, hidden: [4], points: 8, steps: 6 }),
     poisson.conditions(),
-    { steps: 8 },
+    { startOnly: true, steps: 8 },
   ),
 ]
 

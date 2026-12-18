@@ -104,41 +104,6 @@ export const exemptions: ObservableExemptions = {
         'nestedCrossValidationAlgorithm',
       ],
     },
-    {
-      rule: 'R11',
-      why: 'D1 (F8): a module built without a key takes its weights from the process-wide counter, so two runs on one seed start from different weights',
-      cases: ['domainAdaptationAlgorithm', 'dpSgdAlgorithm', 'gradientLeakageAlgorithm'],
-    },
-    {
-      rule: 'R12',
-      why: 'D1 (F8): a module built without a key takes its weights from the process-wide counter, so two runs on one seed start from different weights',
-      cases: ['domainAdaptationAlgorithm', 'dpSgdAlgorithm', 'gradientLeakageAlgorithm'],
-    },
-    {
-      rule: 'R13',
-      why: 'D1 (F8): a module built without a key takes its weights from the process-wide counter, so two runs on one seed start from different weights',
-      cases: ['gradientLeakageAlgorithm'],
-    },
-    {
-      rule: 'R14',
-      why: 'D1 (F1): fitAlgorithm draws its minibatch order and dropout from the key the estimator was made with, which a fork on another seed keeps',
-      cases: ['progressiveKan'],
-    },
-    {
-      rule: 'R14',
-      why: 'D1 (F2): the steps draw from a key closed over when the method is made (folded with the step count), not from the key of the step, so a fork on another seed keeps them',
-      cases: [
-        'metricEncoder',
-        'fewShotNetwork',
-        'dualEncoder',
-        'semiSupervisedClassifier',
-        'graphClassifier',
-        'graphRegressor',
-        'graphAutoencoder',
-        'variationalGraphAutoencoder',
-        'stabilitySelection',
-      ],
-    },
   ],
   bases: [
     {
@@ -155,11 +120,6 @@ export const exemptions: ObservableExemptions = {
       rule: 'R2.shape',
       base: 'observableTrainer',
       why: 'L-F08: a tensor has no declared shape (O-F09)',
-    },
-    {
-      rule: 'R14',
-      base: 'observableTrainer',
-      why: 'D1 (F1): the trainer base makes fitAlgorithm with a key from make(), and its minibatch order and dropout come from that key, which a fork on another seed keeps',
     },
   ],
   floors: [

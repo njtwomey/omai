@@ -362,6 +362,7 @@ export const cases: readonly ObservableCase[] = [
     () => Nn.pgdAlgorithm(logits, points, labels, { epsilon: 0.4, steps: 5 }),
     Nn.pgdContract,
     {
+      startOnly: true,
       steps: 7,
       skip: { 'R3.stop': fixedBudget },
       failure: failureFixture(() => Nn.pgdAlgorithm(brokenLogits, points, labels, { epsilon: 0.4, steps: 5 })),
@@ -476,6 +477,7 @@ export const cases: readonly ObservableCase[] = [
   ),
   // A thin product fitted to a matrix, by Adam from LoRA's start.
   solverCase('lowRankFitAlgorithm', () => Nn.lowRankFitAlgorithm(weight, { rank: 2, steps: 6, every: 2, alpha: 2 }), {
+    startOnly: true,
     steps: 8,
     failure: failureFixture(() =>
       Nn.lowRankFitAlgorithm(weight, { rank: 2, steps: 4, learningRate: 1e300, optimiser: 'sgd' }),

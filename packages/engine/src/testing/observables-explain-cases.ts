@@ -181,12 +181,15 @@ export const cases: readonly ObservableCase[] = [
     failure: failureFixture(() => explain.randomisationTestAlgorithm(lostMaps, layers, {})),
   }),
   trainerCase('superpositionAlgorithm', () => explain.superpositionAlgorithm(amounts, { hidden: 1, steps: 5 }), {
+    startOnly: true,
     failure: failureFixture(() => explain.superpositionAlgorithm(amounts, { hidden: 1, steps: 5, learningRate: wild })),
   }),
   trainerCase('saeAlgorithm', () => explain.saeAlgorithm(sparse, { features: 2, steps: 5 }), {
+    startOnly: true,
     failure: failureFixture(() => explain.saeAlgorithm(sparse, { features: 2, steps: 5, learningRate: wild })),
   }),
   trainerCase('transcoderAlgorithm', () => explain.transcoderAlgorithm(blockIn, blockOut, { features: 4, steps: 5 }), {
+    startOnly: true,
     failure: failureFixture(() =>
       explain.transcoderAlgorithm(blockIn, blockOut, { features: 4, steps: 5, learningRate: wild }),
     ),
@@ -195,6 +198,7 @@ export const cases: readonly ObservableCase[] = [
     'crossLayerTranscoderAlgorithm',
     () => explain.crossLayerTranscoderAlgorithm([blockIn, blockIn], [blockOut, blockOut], { features: 3, steps: 5 }),
     {
+      startOnly: true,
       failure: failureFixture(() =>
         explain.crossLayerTranscoderAlgorithm([blockIn, blockIn], [blockOut, blockOut], {
           features: 3,
@@ -208,6 +212,7 @@ export const cases: readonly ObservableCase[] = [
     failure: failureFixture(() => explain.tunedLensAlgorithm(transformer, corpus, { steps: 4, learningRate: wild })),
   }),
   solverCase('featureVisualisation', () => explain.featureVisualisation(brightness, picture), {
+    startOnly: true,
     failure: failureFixture(() => explain.featureVisualisation((x) => mul(brightness(x), nan), picture)),
   }),
 

@@ -57,13 +57,16 @@ export const cases: readonly ObservableCase[] = [
     randomSteps: true,
     failure: failureFixture(() => G.svgpAlgorithm(hugeRegression, { inducing: 4, batch: 6 })),
   }),
-  bayesianCase('svgpAlgorithm:natural', () =>
-    G.svgpAlgorithm(binary, {
-      inducing: 4,
-      batch: 0,
-      natural: true,
-      likelihood: G.svgpLikelihoodConfig({ kind: 'bernoulli' }),
-    }),
+  bayesianCase(
+    'svgpAlgorithm:natural',
+    () =>
+      G.svgpAlgorithm(binary, {
+        inducing: 4,
+        batch: 0,
+        natural: true,
+        likelihood: G.svgpLikelihoodConfig({ kind: 'bernoulli' }),
+      }),
+    { startOnly: true },
   ),
   bayesianCase('heteroscedasticGpAlgorithm', () => G.heteroscedasticGpAlgorithm(regression, { optimise: false }), {
     failure: failureFixture(() => G.heteroscedasticGpAlgorithm(hugeRegression, { optimise: false })),
@@ -73,12 +76,14 @@ export const cases: readonly ObservableCase[] = [
     failure: failureFixture(() => algorithmOf(G.heteroscedasticGp.with({ optimise: false }), hugeRegression)),
   }),
   bayesianCase('multiFidelityGpAlgorithm', () => G.multiFidelityGpAlgorithm(fidelities, { restarts: 1 }), {
+    startOnly: true,
     steps: 60,
     skip: {
       'R7.failure': 'the values are divided by their own scale before the fit, so large ones cannot overflow it',
     },
   }),
   estimatorCase('multiFidelityGp', () => G.multiFidelityGp.with({ low: fidelities.low, restarts: 1 }), regression, {
+    startOnly: true,
     kind: 'bayesian',
     steps: 60,
     skip: {
@@ -99,6 +104,7 @@ export const cases: readonly ObservableCase[] = [
     steps: 400,
   }),
   estimatorCase('sparseGp', () => G.sparseGp.with({ inducing: 4 }), regression, {
+    startOnly: true,
     kind: 'bayesian',
     failure: failureFixture(() => algorithmOf(G.sparseGp.with({ inducing: 4 }), hugeRegression)),
   }),

@@ -208,6 +208,7 @@ export const cases: readonly ObservableCase[] = [
     },
   }),
   onlineCase('lucbAlgorithm', () => agents.lucbAlgorithm(coin(), { sigma: 0.25, epsilon: 0.5 }), {
+    startOnly: true,
     steps: 200,
     failure: failureFixture(() => agents.lucbAlgorithm(unrewarded(coin()))),
   }),

@@ -257,10 +257,12 @@ export const cases: readonly ObservableCase[] = [
     failure: failureFixture(() => ts.learnedShapeletsAlgorithm(overflowing, { nShapelets: 1, length: 3 })),
   }),
   simulationCase('mstumpAlgorithm', () => ts.mstumpAlgorithm(channels, 8, { batch: 10 })),
-  simulationCase('stampAlgorithm', () => ts.stampAlgorithm(series, 8, { batch: 10 })),
+  simulationCase('stampAlgorithm', () => ts.stampAlgorithm(series, 8, { batch: 10 }), { startOnly: true }),
   simulationCase('stompAlgorithm', () => ts.stompAlgorithm(series, 8, { batch: 10 })),
   simulationCase('stumpAlgorithm', () => ts.stumpAlgorithm(series, 8, { batch: 10 })),
-  simulationCase('scrumpAlgorithm', () => ts.scrumpAlgorithm(series, 8, { percentage: 0.5, batch: 5 })),
+  simulationCase('scrumpAlgorithm', () => ts.scrumpAlgorithm(series, 8, { percentage: 0.5, batch: 5 }), {
+    startOnly: true,
+  }),
   simulationCase('stimpAlgorithm', () => ts.stimpAlgorithm(series, { minM: 4, maxM: 8 }), { randomSteps: true }),
   solverCase('stlAlgorithm', () => ts.stlAlgorithm(series, { period: 12 }).algorithm, {
     skip: { 'R3.objective': passes, 'R3.stop': passes },

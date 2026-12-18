@@ -45,7 +45,7 @@ export const cases: readonly ObservableCase[] = [
     steps: 3,
     skip: counted,
   }),
-  estimatorCase('causalPolicyTree', () => C.causalPolicyTree(), data, { skip: counted }),
+  estimatorCase('causalPolicyTree', () => C.causalPolicyTree(), data, { startOnly: true, skip: counted }),
   pathCase('policyTree', (tracer, policy) =>
     C.policyTree(x, stack([outcome, mul(outcome, 0.5)], 1), { tracer, policy }),
   ),

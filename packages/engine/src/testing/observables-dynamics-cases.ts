@@ -434,7 +434,7 @@ export const cases: readonly ObservableCase[] = [
   simulationCase('forestFire', () => automata.forestFire({ width: 6, height: 6 }), { randomSteps: true }),
   simulationCase('langtonsAnt', () => automata.langtonsAnt({ width: 9, height: 9 })),
   simulationCase('latticeBoltzmann', () => automata.latticeBoltzmann({ width: 6, height: 6 })),
-  simulationCase('latticeGas', () => automata.latticeGas({ width: 8, height: 8, block: 4 })),
+  simulationCase('latticeGas', () => automata.latticeGas({ width: 8, height: 8, block: 4 }), { startOnly: true }),
   simulationCase('lifeAutomaton', () => automata.lifeAutomaton({ start: 'blinker', width: 8, height: 8 })),
   simulationCase('nagelSchreckenberg', () => automata.nagelSchreckenberg({ length: 20, cars: 5 }), {
     randomSteps: true,

@@ -309,12 +309,17 @@ export const cases: readonly ObservableCase[] = [
     skip: { R3: resampling },
   }),
   estimatorCase('leastTrimmedSquares', () => Lin.leastTrimmedSquares({ starts: 20 }), outliers, {
+    startOnly: true,
     steps: 100,
     skip: noStop(resampling),
   }),
   estimatorCase('mixedModel', () => Lin.mixedModel(), grouped, { steps: 100 }),
-  estimatorCase('mmEstimator', () => Lin.mmEstimator({ starts: 30 }), outliers, { steps: 300 }),
-  estimatorCase('sEstimator', () => Lin.sEstimator({ starts: 30 }), outliers, { steps: 100, skip: noStop(resampling) }),
+  estimatorCase('mmEstimator', () => Lin.mmEstimator({ starts: 30 }), outliers, { startOnly: true, steps: 300 }),
+  estimatorCase('sEstimator', () => Lin.sEstimator({ starts: 30 }), outliers, {
+    startOnly: true,
+    steps: 100,
+    skip: noStop(resampling),
+  }),
   estimatorCase('multiTaskRidge', () => Lin.multiTaskRidge({ lambdaTask: 1e-3, lambdaShared: 1e-3 }), tasks, {
     steps: 100,
   }),

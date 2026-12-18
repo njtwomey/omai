@@ -96,11 +96,15 @@ export const cases: readonly ObservableCase[] = [
     steps: 40,
     skip: { 'R3.stop': epochs },
   }),
-  estimatorCase('pacmap', () => M.pacmap.with({ nNeighbors: 5, phases: [10, 10, 20] }), data, { steps: 50 }),
-  estimatorCase('trimap', () => M.trimap.with({ nInliers: 5, nOutliers: 3, nRandom: 2, nIters: 40 }), data, {
+  estimatorCase('pacmap', () => M.pacmap.with({ nNeighbors: 5, phases: [10, 10, 20] }), data, {
+    startOnly: true,
     steps: 50,
   }),
-  estimatorCase('mds', () => M.mds, data, { steps: 300 }),
+  estimatorCase('trimap', () => M.trimap.with({ nInliers: 5, nOutliers: 3, nRandom: 2, nIters: 40 }), data, {
+    startOnly: true,
+    steps: 50,
+  }),
+  estimatorCase('mds', () => M.mds, data, { startOnly: true, steps: 300 }),
   estimatorCase('mds:classical', () => M.mds.with({ variant: 'classical' }), data, {
     steps: 1,
     skip: { R3: 'a closed form: one eigendecomposition, nothing to lower and no stop test' },

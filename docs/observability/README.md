@@ -356,7 +356,7 @@ a method. Required means every case of the kind is checked; optional means it is
 | R11  | the same seed gives the same tape: a second run of the case records the same events, timings aside.                                                                                           | C11                | required | required  | required | required | required | required | required   |
 | R12  | seek is exact: the state a session gives for a past step is the state of a fresh session advanced to it.                                                                                      | C12                | required | required  | n/a (7)  | required | required | required | required   |
 | R13  | a fork with the same options continues exactly: it reaches the same step, status and state as the run.                                                                                        | C13                | required | required  | n/a (7)  | required | required | required | required   |
-| R14  | a fork on another seed draws anew: for a case whose steps draw random numbers (`randomSteps`), it leaves the run.                                                                             | C13                | optional | optional  | n/a (7)  | optional | optional | optional | optional   |
+| R14  | a fork on another seed draws anew where the steps draw (`randomSteps`) and continues exactly where only the start draws (`startOnly`).                                                        | C13                | optional | optional  | n/a (7)  | optional | optional | optional | optional   |
 1. R3, kind path: a path function returns a grid of fits; the solver under each fit is a case of its own
 2. R3, kind online: an online learner has no iterate to be stationary at: its loss, regret and mistakes are per round (checklist O1)
 3. R5, kind path: a path function has no observe of its own; the algorithms it runs are cases of their own
@@ -378,11 +378,15 @@ state the generic codec cannot carry keeps none and replays instead): R12 compar
 to k, R13 a `fork(k)` advanced to the end with the run, and R14 a `fork(k, { seed: 1 })` with the run. An algorithm on its own
 is run with a checkpoint at every step: R12 compares `seek` at k with a fresh run stopped at k, R13 a `resume` from the
 checkpoint at k on seed 0 with the run, R14 one on seed 1. States are compared as the JSON of their codec, keys sorted.
-R14 applies only to a case marked `randomSteps: true`. The mark says that the steps draw random numbers (minibatches,
-proposals, exploration, noise), not only the start: a k-means whose seeding is its only draw has no mark, and a fork on another
-seed rightly continues as the run did. The marks were set from a probe that forks every case on seed 1: the cases whose
-continuation changed are marked, and so are the known failures of D1 below. A case whose steps draw but whose short run
-ends the same either way (a maze whose last steps are forced) has no mark. Over the 51 domains the four rules take about
+R14 applies to a case marked `randomSteps: true` or `startOnly: true`. The first says that the steps draw random numbers
+(minibatches, proposals, exploration, noise), and a fork on another seed must leave the run. The second says that the
+randomness is at the start only (the first state, what is built, a shuffle of every epoch drawn with the first state): a
+k-means whose seeding is its only draw, and a fork on another seed must continue exactly as the run did, so that a step
+that starts to draw is seen. The marks were set in stage 2 of the review (D1) from a probe that runs every case on seeds 0
+and 1 and forks it at each later step: a case whose continuation changed has `randomSteps`, and a case whose result
+changes with the seed but whose forks continue alike has `startOnly`. A case whose steps draw but whose short run ends the
+same either way (WalkSAT on an unsatisfiable formula, whose last steps are forced) skips R14 with that reason; a case
+whose seed changes nothing has no mark. Over the 51 domains the four rules take about
 11 seconds of the suite's 25 in one process (1869 cases).
 
 R0 is not a rule of the checklist: it reports that the case itself did not run (building it or running it threw), so a broken
@@ -463,19 +467,13 @@ An exemption may name a base instead of its cases: `bases: [{ rule, base, why }]
 base (`base: 'observableTrainer'` on the case), when one cause in the base explains them all. `day-one` writes a base entry when
 two or more cases of one base fail a rule, and `shrink` keeps it while one of them still fails; a test of the suite fails when
 none does. The trainer cases of learn and gam are exempt this way from `R2.description`, `R2.direction` and `R2.shape` (the
-base's `train/*` and `layer/*` paths) and from R14.
+base's `train/*` and `layer/*` paths).
 
-The exemptions whose reason begins "D1" are known failures of randomness that has more than one owner; stage 2 of the review
-(D1, one owner of randomness) removes them, and the list is theirs to empty:
-- R11 and R12, D1 (F8), a module built without a key takes its weights from the process-wide counter: fields
-  `fitNerfAlgorithm`, `fitNerf` (R11 only); learn `domainAdaptationAlgorithm`, `dpSgdAlgorithm`, `gradientLeakageAlgorithm` (also
-  R13); stochastic `diffusionTrainer`, `flowMatchingTrainer`, `consistencyTrainer`, `progressiveDistillation`, and
-  `trainFlowMatching` and `distilProgressive` (R11 only).
-- R14, D1 (F1), fitAlgorithm takes its minibatch order and dropout from the key the estimator was made with: the base
-  `observableTrainer` in learn, gam and anomaly (20 cases), and anomaly `deepSvdd` and learn `progressiveKan`.
-- R14, D1 (F2), steps drawing from a key closed over when the method was made: learn `metricEncoder`, `fewShotNetwork`,
-  `dualEncoder`, `semiSupervisedClassifier`, `graphClassifier`, `graphRegressor`, `graphAutoencoder`,
-  `variationalGraphAutoencoder`, `stabilitySelection`; timeseries `particleFilter`.
+There are no exemptions whose reason begins "D1" (randomness with more than one owner). Stage 2 of the review (D1, one
+owner of randomness) emptied the list it was given: the modules built without a key (F8), the trainer base's minibatch
+order and dropout (F1) and the steps that drew from a key closed over when the method was made (F2) now draw from the
+keys the run gives them, and the cases pass R11 to R14. Do not add one: a case that fails R11 to R14 is a defect of where
+its randomness comes from, to be fixed where it draws.
 
 A tag or a description added in a shared base (the iterative base) changes the exemptions of every domain on that base, so run `shrink` for each. The file is written in the form biome prints, so the diff of a regeneration is the change and nothing else. Read the diff of
 `shrink` before committing it: the lines that went are the gaps that were fixed.

@@ -332,6 +332,17 @@ describe('the observability check', () => {
     expect(failing(solverCase('halving', () => halving()))).toEqual([])
   })
 
+  it('R14 holds a case whose randomness is at the start only to forks that continue exactly', () => {
+    // The start draws from the init key and the steps draw nothing: a fork on another seed continues as the run did.
+    const start = halving({ init: (key) => 8 + (uniform(key, [1]).data[0] ?? 0), step: (x) => x / 2 })
+    expect(failing(solverCase('halving', () => start, { startOnly: true }))).toEqual([])
+    // A step that draws is seen: the fork on seed 1 leaves the run.
+    const walk = halving({ step: (x, ctx) => x / 2 + (uniform(ctx.key, [1]).data[0] ?? 0) * 1e-3 })
+    expect(failing(solverCase('halving', () => walk, { startOnly: true }))).toEqual(['R14'])
+    // The two marks say opposite things.
+    expect(failing(solverCase('halving', () => walk, { startOnly: true, randomSteps: true }))).toEqual(['R0.case'])
+  })
+
   it('R12 to R14 seek and fork a method as a session', () => {
     const method = defineMethod({
       name: 'walk',

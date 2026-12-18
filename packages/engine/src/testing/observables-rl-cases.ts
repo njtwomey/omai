@@ -176,6 +176,7 @@ export const cases: readonly ObservableCase[] = [
     failure: failureFixture(() => rl.cemPlannerAlgorithm(unrewarded(swing()), [1, 0], { horizon: 3, population: 8 })),
   }),
   simulationCase('rolloutAlgorithm', () => rl.rolloutAlgorithm(cart(), push), {
+    startOnly: true,
     steps: 40,
     failure: failureFixture(() => rl.rolloutAlgorithm(unrewarded(cart()), push)),
   }),
@@ -192,6 +193,7 @@ export const cases: readonly ObservableCase[] = [
     failure: failureFixture(() => rl.mctsAlgorithm(unrewarded(cartPole.create()), balanced, { depth: 5 })),
   }),
   onlineCase('trainingAlgorithm', () => rl.trainingAlgorithm(cart(), policyAgent(push), trained), {
+    startOnly: true,
     steps: 60,
     failure: failureFixture(() => rl.trainingAlgorithm(unrewarded(cart()), policyAgent(push), trained)),
   }),

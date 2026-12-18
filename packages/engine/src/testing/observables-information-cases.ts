@@ -70,7 +70,7 @@ const solvers: ObservableCase[] = [
   solverCase(
     'informationBottleneckAlgorithm',
     () => information.informationBottleneckAlgorithm(joint, { beta: 5, clusters: 2 }),
-    { steps: 200 },
+    { startOnly: true, steps: 200 },
   ),
   solverCase('brojaAlgorithm', () => information.brojaAlgorithm(sources), {
     steps: 200,

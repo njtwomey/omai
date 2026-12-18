@@ -394,8 +394,10 @@ export const cases: readonly ObservableCase[] = [
     randomSteps: true,
     failure: failureFixture(() => pgm.structuredSvmAlgorithm(structured(unreadable))),
   }),
-  solverCase('structuredSvmAlgorithm:subgradient', () =>
-    pgm.structuredSvmAlgorithm(structured(), { solver: { kind: 'subgradient' } }),
+  solverCase(
+    'structuredSvmAlgorithm:subgradient',
+    () => pgm.structuredSvmAlgorithm(structured(), { solver: { kind: 'subgradient' } }),
+    { startOnly: true },
   ),
   solverCase(
     'structuredSvmAlgorithm:bcfw',

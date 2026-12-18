@@ -161,6 +161,7 @@ export const cases: readonly ObservableCase[] = [
     skip: { R3: oneBatchPerStep },
   }),
   estimatorCase('sparsePca', () => D.sparsePca.with({ nComponents: 2 }), designOnly, {
+    startOnly: true,
     steps: 30,
     skip: { R3: perComponent },
   }),
@@ -175,6 +176,7 @@ export const cases: readonly ObservableCase[] = [
     failure: failureFixture(() => D.pcaSvdAlgorithm(flat, 2)),
   }),
   estimatorCase('ojaPca', () => D.ojaPca.with({ nComponents: 2, batchSize: 4, epochs: 3 }), designOnly, {
+    startOnly: true,
     steps: 12,
     skip: { 'R3.stop': fixedPasses },
     failure: failureFixture(() => D.ojaPcaAlgorithm(x3, { nComponents: 2, rate: 1e200, batchSize: 4, epochs: 3 })),
@@ -219,7 +221,7 @@ export const cases: readonly ObservableCase[] = [
     'miniBatchDictionaryLearning',
     () => D.miniBatchDictionaryLearning.with({ nComponents: 3, batchSize: 4, maxIter: 8 }),
     designOnly,
-    { steps: 10 },
+    { startOnly: true, steps: 10 },
   ),
   estimatorCase(
     'sparseCoder',
@@ -230,6 +232,7 @@ export const cases: readonly ObservableCase[] = [
     },
   ),
   methodCase('solver', 'convolutionalDictionaryMethod', () => D.convolutionalDictionaryMethod, {
+    startOnly: true,
     steps: 4,
     config: { n: 60, pulses: 1, pulseLength: 6, occurrences: 2, filters: 1, length: 6, codeSteps: 5, filterSteps: 5 },
   }),
