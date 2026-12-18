@@ -56,6 +56,7 @@ import {
   workedExampleCorpus,
 } from './corpus.ts'
 import { densitySamples } from './densities.ts'
+import { syntheticEcg } from './ecg.ts'
 import { hawkesProcess, inhomogeneousPoisson, poissonProcess, spatialPoisson } from './events.ts'
 import { abTest, carryoverExperiment, networkExperiment } from './experiments.ts'
 import { biasedCredit, germanCredit, titanicSurvival } from './fairness.ts'
@@ -309,6 +310,7 @@ export const datasetGenerators: Readonly<Record<string, DatasetGenerator>> = {
   survivalData,
   swissRoll,
   syntheticControlPanel,
+  syntheticEcg,
   taggedCorpus,
   topicCorpus,
   toeplitzCovarianceData,
@@ -483,6 +485,7 @@ export const datasetRegistry: DatasetRegistry = registry<DatasetEntry>([
     ['pulseTrain', 'Planted pulses at sparse positions'],
     ['garchReturns', 'GARCH returns'],
     ['coupledSeries', 'Coupled series'],
+    ['syntheticEcg', 'Electrocardiogram with R peaks and ectopic beats'],
   ]),
   ...g('text', [
     ['analogyCorpus', 'Planted analogies and clusters'],

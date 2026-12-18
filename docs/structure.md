@@ -9104,6 +9104,10 @@ built from: `data`, `random`, `dists`, `probprog`, `stochastic`, `graph`, `text`
   collection.
 - `oscillator-regimes.ts`: `oscillatorRegimes`, a sine whose period switches between regimes (geometric periods, geometric
   durations, a fresh phase at every switch) with the same mean and variance in every regime; truth: regimes, phases, segments.
+- `ecg.ts`: a synthetic electrocardiogram with its annotations (`syntheticEcg`: P, Q, R, S and T waves at known R peaks,
+  breathing variability in the intervals, baseline drift, noise, and ectopic beats that come early with a compensatory pause,
+  annotated `V` as in MIT-BIH; truth: R-peak indices and times, intervals, ectopic flags, the clean signal) and the one-beat
+  template `syntheticBeat`.
 - `hyphenation.ts`: English hyphenation as sequence labelling: `hyphenationWords`, a deterministic sample (3984 words, every
   32nd eligible entry) of the public-domain Moby Hyphenator list (Project Gutenberg 3204), one tag per letter (`B` a hyphen
   follows), vendored by `oracle/datasets/hyphenation_words.py`; `hyphenationTables` (letter and vowel/consonant token
