@@ -137,6 +137,7 @@ export function observableResampler<F, FC = NoChannels>(
       let made: Resampled | undefined
       const run = fitTape<F>(p.name, table, logs, chosen, options, (report, given) => {
         made = p.fitResample(data, given, report)
+        return made
       })
       const observed = observedOn(run, table, chosen.names, chosen.readUnder(logs))
       return { ...(made as Resampled), observed, run }

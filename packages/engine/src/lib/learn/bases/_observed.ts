@@ -16,12 +16,14 @@ import {
   channelRun,
   channelSources,
   contractSchema,
+  type EndEvent,
   gated,
   Log,
   logContext,
   logged,
   type Run,
   type RunHandle,
+  type RunStatus,
   readChannel,
   recorder,
   resolve,
@@ -183,15 +185,16 @@ export function fitTape<F>(
   logs: Subscription,
   chosen: FitChoice,
   options: FitOptions,
-  fit: (report: FitReport<F>, options: FitOptions) => void,
+  fit: (report: FitReport<F>, options: FitOptions) => unknown,
 ): Run {
   const tape = channelRun(`${name}/fit`, table, logs, {
     ...(options.parent === undefined ? {} : { parent: options.parent }),
     ...(options.inner === undefined ? {} : { inner: options.inner }),
     ...(chosen.timing === undefined ? {} : { timing: chosen.timing }),
   })
+  let result: unknown
   try {
-    tape.span('fit', () =>
+    result = tape.span('fit', () =>
       fit(
         {
           at: (t) => tape.at(t) as unknown as ChannelWriter<F>,
@@ -205,7 +208,58 @@ export function fitTape<F>(
     tape.fail(error)
     throw error
   }
-  return tape.end('completed', 1, 'the fit is one call: it has no iterations to record')
+  const { status, reason } = fitEnd(result, tape.inner())
+  return tape.end(status, 1, reason)
+}
+
+const ONE_CALL = 'the fit is one call: it has no iterations to record'
+
+/**
+ * How a one-call fit ended, for the end of its run: the verdict of its solver when it gives one, so that the tape and the
+ * fitted parameters agree, the same rule on every base. A run under the fit that diverged makes the fit diverged.
+ * Parameters (the fit's result, or its `params`) that say `converged: true` make it converged, and `converged: false`
+ * completed, with the reason its solver stopped; a `status` that is a run status is taken as it is. Anything else is a
+ * fit of one call with nothing to say: completed.
+ *
+ * @param result - What the fit returned.
+ * @param inner - The ends of the runs directly under the fit's run.
+ * @returns The status and reason of the fit's end.
+ */
+export function fitEnd(result: unknown, inner: readonly EndEvent[]): { status: RunStatus; reason?: string } {
+  const diverged = inner.find((e) => e.status === 'diverged')
+  if (diverged !== undefined)
+    return { status: 'diverged', reason: `a run inside the fit diverged: ${diverged.reason ?? 'not finite'}` }
+  const params = verdictOf(result)
+  const last = inner.at(-1)
+  if (params.converged === true)
+    return last?.status === 'converged' && last.reason !== undefined
+      ? { status: 'converged', reason: last.reason }
+      : { status: 'converged' }
+  if (params.converged === false) {
+    const why = last !== undefined && last.status === 'completed' && last.reason !== undefined ? `: ${last.reason}` : ''
+    return { status: 'completed', reason: `the solver stopped before it converged${why}` }
+  }
+  if (typeof params.status === 'string' && Object.hasOwn(RUN_STATUSES, params.status))
+    return { status: params.status as RunStatus, reason: `the fit ended ${params.status}` }
+  return { status: 'completed', reason: ONE_CALL }
+}
+
+const RUN_STATUSES: Readonly<Record<RunStatus, true>> = {
+  completed: true,
+  converged: true,
+  diverged: true,
+  stopped: true,
+  failed: true,
+}
+
+// The fields of a fit's result that carry its solver's verdict: on the result itself or on its `params`.
+function verdictOf(result: unknown): { readonly converged?: unknown; readonly status?: unknown } {
+  if (typeof result !== 'object' || result === null) return {}
+  const own = result as { readonly converged?: unknown; readonly status?: unknown; readonly params?: unknown }
+  if (own.converged !== undefined || own.status !== undefined) return own
+  return typeof own.params === 'object' && own.params !== null
+    ? (own.params as { converged?: unknown; status?: unknown })
+    : {}
 }
 
 /**

@@ -158,6 +158,7 @@ function direct<H extends Hyper, P extends Json, V extends Verbs & FittedFacts, 
     let fitted: ExplainedFit<P> | undefined
     const run = fitTape<F>(p.name, tables.fit, logs, chosen, options, (report, given) => {
       fitted = p.fit(data, hyper, given, report)
+      return fitted
     })
     const { params, exposition } = fitted as ExplainedFit<P>
     const observed = observedOn(run, tables.fit, chosen.names, chosen.readUnder(logs))
@@ -331,6 +332,7 @@ export function observableComposite<H extends Hyper, B extends Fitted, A, F, Q>(
       let built: B | undefined
       const run = fitTape<F>(p.name, tables.fit, logs, chosen, options, (report, given) => {
         built = p.fit(data, given, report)
+        return built
       })
       return finish(built as B, run, observedOn(run, tables.fit, chosen.names, chosen.readUnder(logs)))
     },

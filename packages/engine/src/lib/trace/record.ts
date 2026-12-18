@@ -9,7 +9,7 @@ import type { Json } from '../base/index.ts'
 import { relay } from './_relay.ts'
 import { type ChannelSources, type ChannelWriter, channelSources, channelWriter } from './channels.ts'
 import { contractSchema, Log, resolve, type Subscription } from './contract.ts'
-import type { Run, RunStatus } from './events.ts'
+import type { EndEvent, Run, RunStatus } from './events.ts'
 import { gated, type LogContext, logContext, scheduler } from './logging.ts'
 import type { TracePolicy } from './policy.ts'
 import type { ChannelTable } from './shapes.ts'
@@ -76,6 +76,8 @@ export interface ChannelRun<V> {
   readonly span: Span
   /** End the run (default `completed` after one step) and return its tape. */
   end(status?: RunStatus, steps?: number, reason?: string): Run
+  /** The ends of the runs directly under this one so far (an inner solver's, a part's), in the order they ended. */
+  inner(): readonly EndEvent[]
   /** End the run as `failed` with the error's message and return its tape (the error is the caller's to rethrow). */
   fail(error: unknown, steps?: number): Run
 }
@@ -145,6 +147,10 @@ export function channelRun<V>(
     end: (status = 'completed', steps = 1, reason) => {
       handle.end(status, steps, {}, reason)
       return tape()
+    },
+    inner: () => {
+      const under = new Set(rec.events.flatMap((e) => (e.type === 'run' && e.parent === handle.runId ? [e.runId] : [])))
+      return rec.events.filter((e): e is EndEvent => e.type === 'end' && under.has(e.runId))
     },
     fail: (error, steps = 0) => {
       handle.end('failed', steps, {}, error instanceof Error ? error.message : String(error))
