@@ -61,6 +61,7 @@ import { poissonChannels, timeStepChannels } from './pde/finite-difference.ts'
 import { heatFemChannels } from './pde/finite-element.ts'
 import { conservationLawChannels } from './pde/finite-volume.ts'
 import { fokkerPlanckChannels } from './pde/fokker-planck.ts'
+import { meshHeatChannels } from './pde/mesh-heat.ts'
 import { spectralEtdrk4Channels } from './pde/spectral.ts'
 import { kuramotoChannels } from './synchronisation.ts'
 
@@ -367,6 +368,11 @@ describeAlgorithmChannels([
         tEnd: 0.05,
       }),
     heatFemChannels,
+    30,
+  ),
+  algorithmRow(
+    () => pde.meshHeatAlgorithm([0, 0.1, 0.35, 0.5, 0.8, 1], [0, 1, 1, 1, 1, 0], { diffusivity: 0.1, time: 0.05 }),
+    meshHeatChannels,
     30,
   ),
   algorithmRow(

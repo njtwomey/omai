@@ -2511,6 +2511,9 @@ representations are in `optim/sparse.ts`.
   upsampling, polyphase decomposition and recombination, filter expansion (noble identities).
 - `line-decimation.ts`: decimation of a long line for drawing: `lttb` (largest-triangle-three-buckets) and `lttbAlgorithm` (one
   bucket per step, the triangle recorded), `minMaxDecimate`; the kept indices and the buckets come back with the points.
+- `fourier-multiplier.ts`: the linear map that is diagonal in the Fourier basis: `fitFourierMultiplier` (the least-squares
+  complex multiplier of each frequency from pairs of input and output functions on a periodic grid, the closed form of a
+  one-layer Fourier neural operator) and `applyFourierMultiplier` (on a grid of any length).
 - `filter-banks.ts`: DFT analysis and synthesis banks, quadrature-mirror and perfect-reconstruction checks, power
   complementarity, wavelet filter banks, wavelet packets.
 - `spectral.ts`: detrending, periodogram, Welch, Bartlett, Blackman-Tukey, cross-spectral density, coherence, adaptive
@@ -3184,6 +3187,14 @@ by the adjoint method in `ode/adjoint.ts`. Neural ODEs and PINNs in `methods/sci
 - `pde/problems.ts`: named equations with their conditions, exact solutions, lifts and envelopes (`poissonProblem`,
   `heatProblem`, `burgersProblem` by Cole-Hopf, `layerProblem`, `convectionProblem`), for the solvers and for
   `learn/physics-informed.ts`.
+- `pde/periodic-heat.ts`: the periodic heat equation in the Fourier basis, for operator learning: `FourierSeries` (a batch of
+  periodic functions as mean, cosine and sine tensors, `fourierSeries`), `heatSeriesSolution` (the exact solution, each mode
+  decayed), `evaluateSeries` (on a uniform grid by the inverse FFT, or at points), `fitPhysicsInformedMultiplier` (the
+  closed-form multiplier of each mode over the time levels from solved pairs and the backward-Euler residual of the equation,
+  all modes in one batched solve) and `applyModeMultiplier`.
+- `pde/mesh-heat.ts`: the heat equation on an irregular 1-D mesh as message passing: `messageWeights` (geometric, the second
+  difference on the mesh, or uniform, blind to the edge lengths), `meshHeatRollout` (explicit Euler inside the stability
+  limit, over frames) and `meshHeatAlgorithm` (one Euler step a step; logs `mesh/u`, `mesh/time`, `mesh/norm`).
 - `pde/stability.ts`: von Neumann analysis, CFL conditions, numerical dispersion and dissipation.
 - `pde/fokker-planck.ts`: density evolution for SDEs (Scharfetter-Gummel), stationary densities;
   `fokkerPlanckAlgorithm` steps the density (logs `pde/t`, `density`, `mean`, `variance`, `mass`, `entropy`),
@@ -7009,7 +7020,7 @@ expansion truncated to `budget`). Logs `solver/dictionarySize`, `solver/novelty`
 `solver/alpha` and the message `solver/dictionaryAdd`; probe `model/dictionary`.
 
 `feature-ridge.ts` is ridge regression in an explicit feature space (primal, `O(n D^2)` instead of the dual's `O(n^3)`):
-`ridgeSolve` (the normal equations), `featureRidgeProblem` (the same ridge as a `SmoothProblem`, so every solver of
+`ridgeSolve` (the normal equations), `ridgeMap` (the same as a matrix map between vectors), `featureRidgeProblem` (the same ridge as a `SmoothProblem`, so every solver of
 `smoothSolvers` reaches it), `featureRidge` (over any `FeatureMap`), the estimator `approximateKernelRidge` (draws a
 Nystrom, random Fourier or orthogonal-random map itself; `solver: 'closed-form'` or a value of `smoothSolvers.space`) and
 `ridgeGap`, the explicit approximation error against exact kernel ridge: the fitted-value gap, `|K - K~|_2` and the

@@ -24,6 +24,7 @@ export const exemptions: ObservableExemptions = {
     ['singleShootingAlgorithm', 3, 0, 2, 0],
     ['multipleShootingAlgorithm', 3, 0, 2, 0],
     ['heat1dAlgorithm', 0, 0, 1, 0],
+    ['meshHeatAlgorithm', 1, 0, 1, 0],
     ['wave1dAlgorithm', 0, 0, 1, 0],
     ['advection1dAlgorithm', 0, 0, 1, 0],
     ['conservationLawAlgorithm', 1, 0, 1, 0],

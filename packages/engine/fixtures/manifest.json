@@ -735,6 +735,24 @@
       "cases": 4
     },
     {
+      "fixture": "dynamics/pde/mesh_heat.json",
+      "source": "oracle/cases/dynamics/pde/mesh_heat.py",
+      "reference": {
+        "numpy": "2.5.4",
+        "scipy": "1.18.1"
+      },
+      "cases": 4
+    },
+    {
+      "fixture": "dynamics/pde/periodic_heat.json",
+      "source": "oracle/cases/dynamics/pde/periodic_heat.py",
+      "reference": {
+        "numpy": "2.5.4",
+        "scipy": "1.18.1"
+      },
+      "cases": 9
+    },
+    {
       "fixture": "dynamics/pde/problems.json",
       "source": "oracle/cases/dynamics/pde/problems.py",
       "reference": {
@@ -4549,6 +4567,15 @@
       "fixture": "signal/fourier.json",
       "source": "oracle/cases/signal/fourier.py",
       "reference": {
+        "scipy": "1.18.1"
+      },
+      "cases": 7
+    },
+    {
+      "fixture": "signal/fourier_multiplier.json",
+      "source": "oracle/cases/signal/fourier_multiplier.py",
+      "reference": {
+        "numpy": "2.5.4",
         "scipy": "1.18.1"
       },
       "cases": 7

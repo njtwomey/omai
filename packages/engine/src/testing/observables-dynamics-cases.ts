@@ -213,6 +213,20 @@ export const cases: readonly ObservableCase[] = [
     },
   ),
   simulationCase(
+    'meshHeatAlgorithm',
+    () => pde.meshHeatAlgorithm([0, 0.1, 0.35, 0.5, 0.8, 1], [0, 1, 1, 1, 1, 0], { diffusivity: 0.1, time: 0.05 }),
+    {
+      // A step far beyond the stability limit multiplies the values by a huge factor at each step, until they overflow.
+      failure: failureFixture(() =>
+        pde.meshHeatAlgorithm([0, 0.1, 0.35, 0.5, 0.8, 1], [0, 1, 1, 1, 1, 0], {
+          diffusivity: 0.1,
+          time: 1e301,
+          dt: 1e300,
+        }),
+      ),
+    },
+  ),
+  simulationCase(
     'wave1dAlgorithm',
     () =>
       pde.wave1dAlgorithm(
