@@ -56,6 +56,16 @@
       "cases": 8
     },
     {
+      "fixture": "causal/policy.json",
+      "source": "oracle/cases/causal/policy.py",
+      "reference": {
+        "numpy": "2.5.4",
+        "scipy": "1.18.1",
+        "statsmodels": "0.15.0"
+      },
+      "cases": 10
+    },
+    {
       "fixture": "causal/sensitivity.json",
       "source": "oracle/cases/causal/sensitivity.py",
       "reference": {
@@ -4020,6 +4030,14 @@
       "cases": 24
     },
     {
+      "fixture": "pgm/models/bif.json",
+      "source": "oracle/cases/pgm/models/bif.py",
+      "reference": {
+        "pgmpy": "1.1.2"
+      },
+      "cases": 8
+    },
+    {
       "fixture": "pgm/models/dynamic.json",
       "source": "oracle/cases/pgm/models/dynamic.py",
       "reference": {
@@ -5259,6 +5277,15 @@
         "statsmodels": "0.15.0"
       },
       "cases": 36
+    },
+    {
+      "fixture": "survival/time_varying.json",
+      "source": "oracle/cases/survival/time_varying.py",
+      "reference": {
+        "scipy": "1.18.1",
+        "statsmodels": "0.15.0"
+      },
+      "cases": 17
     },
     {
       "fixture": "svm/classifier.json",

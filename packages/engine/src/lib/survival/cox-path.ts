@@ -77,7 +77,7 @@ function sortedData(data: CoxData, standardise: boolean): Sorted {
       scale[j] = sd > 0 ? sd : 1
       for (let i = 0; i < n; i++) x[i * p + j] = ((x[i * p + j] ?? 0) - mean) / (scale[j] ?? 1)
     }
-  const plan = planOf({ sample, x, p, strata: data.strata })
+  const plan = planOf({ sample, x, p, strata: data.strata, entry: data.entry })
   const columns = Array.from({ length: p }, (_, j) =>
     Float64Array.from({ length: n }, (_, k) => plan.x[k * p + j] ?? 0),
   )
@@ -328,7 +328,16 @@ function subset(data: CoxData, rows: Int32Array): CoxData {
   return coxData(column(data.sample.time, 1), column(data.sample.event, 1), column(data.x, data.p), {
     strata: column(data.strata, 1),
     names: data.names,
+    ...(data.entry === undefined ? {} : { entry: column(data.entry, 1) }),
+    ...(data.id === undefined ? {} : { id: column(data.id, 1) }),
   })
+}
+
+/** The rows of the chosen subjects: with an `id`, a subject's rows stay together. */
+function rowsOfSubjects(data: CoxData, subjects: readonly number[] | undefined, chosen: Int32Array): Int32Array {
+  if (subjects === undefined) return chosen
+  const wanted = new Set(Array.from(chosen, (i) => subjects[i] as number))
+  return Int32Array.from(Array.from(data.id ?? [], (id, row) => (wanted.has(id) ? row : -1)).filter((row) => row >= 0))
 }
 
 /**
@@ -378,10 +387,13 @@ function crossValidateCoxPath(data: CoxData, options: CvCoxPathOptions): CvCoxPa
   let events = 0
   for (let i = 0; i < n; i++) events += data.sample.event[i] ?? 0
   if (events < folds) throw new OmaiError('value', `cvCoxPath: ${events} events for ${folds} folds`)
-  const splits = splitIndices(kFold(folds, { shuffle: true }), { n }, options.key ?? makeKey(0))
+  // Folds are of subjects: rows of one subject (intervals of its follow-up) are not split between train and test.
+  const subjects = data.id === undefined ? undefined : Array.from(new Set(data.id))
+  const units = subjects?.length ?? n
+  const splits = splitIndices(kFold(folds, { shuffle: true }), { n: units }, options.key ?? makeKey(0))
   const scoresByFold = splits.map((split) => {
-    const train = subset(data, split.train)
-    const test = subset(data, split.test)
+    const train = subset(data, rowsOfSubjects(data, subjects, split.train))
+    const test = subset(data, rowsOfSubjects(data, subjects, split.test))
     let testEvents = 0
     for (let i = 0; i < test.sample.n; i++) testEvents += test.sample.event[i] ?? 0
     const fold = fitCoxPath(train, { ...options, lambdas })
@@ -394,7 +406,8 @@ function crossValidateCoxPath(data: CoxData, options: CvCoxPathOptions): CvCoxPa
         beta.reduce((sum, b, j) => sum + b * (test.x[i * test.p + j] ?? 0), 0),
       )
       try {
-        return concordanceIndex(test.sample.time, test.sample.event, risk).concordance
+        const entry = test.entry === undefined ? {} : { entry: test.entry }
+        return concordanceIndex(test.sample.time, test.sample.event, risk, entry).concordance
       } catch {
         return Number.NaN
       }

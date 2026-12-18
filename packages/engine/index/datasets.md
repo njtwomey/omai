@@ -4,7 +4,7 @@
 
 Ready-made datasets: generators with exact truths, vendored real datasets (iris, wine, MovieLens samples and more) and themed collections, for regression, classification, clustering, ranking and time series. The way in is the tagged registry: `datasetRegistry`, queried with `whereDatasets` and loaded with `loadDataset`. It sits at the top of the core so a truth can come from any other domain. The two-dimensional target densities (`densities`) have exact log densities for testing samplers, flows and diffusion models.
 
-209 entries, too many for one page, so this one has the names by folder and file. For a line on each,
+210 entries, too many for one page, so this one has the names by folder and file. For a line on each,
 with its `path:line`, open the page linked under the folder, or search that page for the name.
 
 ## datasets
@@ -50,7 +50,7 @@ Files in `src/lib/datasets/`; import from `omai-engine/datasets`. One line per n
 - `oscillator-regimes.ts`: `oscillatorRegimes`
 - `outliers.ts`: `blobsWithOutliers`, `linearOutliers`, `moonsWithOutliers`
 - `planted-embeddings.ts`: `linkageTables`
-- `planted-pgm.ts`: `irtResponses`, `pottsSamples`
+- `planted-pgm.ts`: `bayesNetSamples`, `irtResponses`, `pottsSamples`
 - `predictions.ts`: `miscalibratedPredictions`, `survivalData`
 - `ranking.ts`: `clickLogs`, `implicitFeedback`, `lowRankRatings`, `movielensSmall`, `ordinalRatings`
 - `regression-curves.ts`: `additiveModel`, `curve`, `dopplerCurve`, `heteroscedastic`, `kanFunctions`, `lineData`, `piecewiseLinear`, `quantileCurves`, `sincCurve`, `sineCurve`, `stepCurve`

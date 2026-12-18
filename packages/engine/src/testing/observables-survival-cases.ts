@@ -30,6 +30,11 @@ export const cases: readonly ObservableCase[] = [
     steps: 5,
     skip: counted,
   }),
+  estimatorCase('coxRegression', () => S.coxRegression(), data),
+  estimatorCase('coxRegression:late', () => S.coxRegression(), {
+    ...data,
+    entry: where(greater(mod(i, 3), 0), 0, mul(time, 0.5)),
+  }),
   estimatorCase('randomSurvivalForest', () => S.randomSurvivalForest({ trees: 5 }), data, { skip: counted }),
   solverCase('coxAlgorithm', () => S.coxAlgorithm(S.coxData(time, event, x)), {
     steps: 40,

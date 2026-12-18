@@ -4,7 +4,8 @@
  * `sigma = 1` is the exponential), log-normal and log-logistic models are fitted to right-censored data by maximum
  * likelihood. The negative log-likelihood is a smooth objective of `(beta, log sigma)` (`aftProblem`), so the fit takes
  * its solver from the slot (Newton by default, any other smooth solver reaches the same optimum); `aft` adds the
- * covariance from the observed information, the coefficient table and predictions of survival and quantiles.
+ * covariance from the observed information, the coefficient table and predictions of survival and quantiles. A subject
+ * that entered late (left truncation) is conditioned on having survived to its entry, `- log S(entry)`.
  */
 
 import { hessian } from '../autodiff/index.ts'
@@ -31,11 +32,12 @@ import {
   tensor,
   toFlat,
   type Value,
+  zeros,
 } from '../tensor/index.ts'
 import { type RunOptions, type RunStatus, runAlgorithm } from '../trace/index.ts'
 import { inverseSpd, normPpf, normSf, rowsOfMatrix } from './_util.ts'
 import { concordanceIndex } from './concordance.ts'
-import { type SurvivalSample, survivalSample } from './data.ts'
+import { entryTimes, type SurvivalSample, survivalSample } from './data.ts'
 
 /** The error distribution of the log time: `weibull`, `lognormal`, `loglogistic`, or `exponential` (Weibull with `sigma = 1`). */
 export type AftDistribution = 'weibull' | 'lognormal' | 'loglogistic' | 'exponential'
@@ -47,6 +49,8 @@ export interface AftData {
   readonly x: Float64Array
   readonly p: number
   readonly names: readonly string[]
+  /** When each subject came under observation (late entry); absent: from the start. */
+  readonly entry?: Float64Array
 }
 
 /**
@@ -56,26 +60,36 @@ export interface AftData {
  * @param event - Event indicators (omitted: all events).
  * @param x - Covariates `[n, p]` (a vector is one covariate); omitted for no covariates.
  * @param names - Covariate names.
+ * @param options - `entry`, when each subject came under observation (late entry).
  * @returns The data.
- * @throws OmaiError with code `value` for a time that is not positive, `shape` when the lengths disagree.
+ * @throws OmaiError with code `value` for a time that is not positive or an entry not before its time, `shape` when the
+ *   lengths disagree.
  * @example
  * ```ts
  * import { aftData } from 'omai-engine/survival'
  * aftData([1, 2, 3], [1, 0, 1], [[0.5], [1], [2]]).p // => 1
  * ```
  */
-export function aftData(time: TensorLike, event?: TensorLike, x?: TensorLike, names?: readonly string[]): AftData {
+export function aftData(
+  time: TensorLike,
+  event?: TensorLike,
+  x?: TensorLike,
+  names?: readonly string[],
+  options: { readonly entry?: TensorLike } = {},
+): AftData {
   const sample = survivalSample(time, event, 'aftData')
+  const entry = options.entry === undefined ? undefined : entryTimes(options.entry, sample, 'aftData')
+  const late = entry === undefined ? {} : { entry }
   for (let i = 0; i < sample.n; i++)
     if (!((sample.time[i] ?? 0) > 0)) throw new OmaiError('value', `aftData: time ${i} must be > 0`)
-  if (x === undefined) return { sample, x: new Float64Array(0), p: 0, names: [] }
+  if (x === undefined) return { sample, x: zeros([0]).data as Float64Array, p: 0, names: [], ...late }
   const t = asTensor(x)
   const n = t.shape[0] ?? 0
   const p = t.shape.length === 1 ? 1 : (t.shape[1] ?? 0)
   if (n !== sample.n) throw new OmaiError('shape', `aftData: ${n} covariate rows for ${sample.n} times`)
   const nm = names ?? Array.from({ length: p }, (_, j) => `x${j}`)
   if (nm.length !== p) throw new OmaiError('shape', `aftData: ${nm.length} names for ${p} covariates`)
-  return { sample, x: Float64Array.from(toFlat(t)), p, names: nm }
+  return { sample, x: Float64Array.from(toFlat(t)), p, names: nm, ...late }
 }
 
 /** Options of {@link aftProblem}. */
@@ -168,6 +182,20 @@ export function aftProblem(data: AftData, options: AftProblemOptions = {}): AftP
   const delta = tensor(Array.from(sample.event, Number))
   const censored = tensor(Array.from(sample.event, (e) => 1 - e))
   const names = [...(intercept ? ['(intercept)'] : []), ...data.names, ...(scaled ? ['log(scale)'] : [])]
+  // The rows that entered after time 0: their likelihood is conditional on surviving to the entry.
+  const entered = Array.from(data.entry ?? [], (e, i) => (e > 0 ? i : -1)).filter((i) => i >= 0)
+  const logEntry = tensor(entered.map((i) => Math.log(data.entry?.[i] ?? 1)))
+  const truncation = (location: Value, s: Value): Value => {
+    const z = mul(sub(logEntry, take(location, entered)), exp(neg(s)))
+    switch (distribution) {
+      case 'lognormal':
+        return sum(logNdtr(neg(z)))
+      case 'loglogistic':
+        return neg(sum(softplus(z)))
+      default:
+        return neg(sum(exp(z)))
+    }
+  }
   const logLik = (theta: Value): Value => {
     const thetaBeta = k === 0 ? undefined : sliceVector(theta, 0, k)
     const logScale = scaled ? sliceVector(theta, k, k + 1) : undefined
@@ -176,21 +204,24 @@ export function aftProblem(data: AftData, options: AftProblemOptions = {}): AftP
     const location = eta === undefined ? mul(logT, 0) : eta
     const z = mul(sub(logT, location), exp(neg(s)))
     const eventTerm = neg(add(s, logT))
-    switch (distribution) {
-      case 'lognormal': {
-        const density = sub(eventTerm, add(mul(square(z), 0.5), LOG_SQRT_2PI))
-        const survival = logNdtr(neg(z))
-        return add(sum(mul(delta, density)), sum(mul(censored, survival)))
+    const observed = ((): Value => {
+      switch (distribution) {
+        case 'lognormal': {
+          const density = sub(eventTerm, add(mul(square(z), 0.5), LOG_SQRT_2PI))
+          const survival = logNdtr(neg(z))
+          return add(sum(mul(delta, density)), sum(mul(censored, survival)))
+        }
+        case 'loglogistic': {
+          const density = add(eventTerm, sub(z, mul(softplus(z), 2)))
+          return add(sum(mul(delta, density)), neg(sum(mul(censored, softplus(z)))))
+        }
+        default: {
+          const density = add(eventTerm, z)
+          return sub(sum(mul(delta, density)), sum(exp(z)))
+        }
       }
-      case 'loglogistic': {
-        const density = add(eventTerm, sub(z, mul(softplus(z), 2)))
-        return add(sum(mul(delta, density)), neg(sum(mul(censored, softplus(z)))))
-      }
-      default: {
-        const density = add(eventTerm, z)
-        return sub(sum(mul(delta, density)), sum(exp(z)))
-      }
-    }
+    })()
+    return entered.length === 0 ? observed : sub(observed, truncation(location, s))
   }
   const objective = (theta: Value): Value => mul(neg(logLik(theta)), 1 / n)
   const asVector = (theta: ArrayLike<number>): Tensor => tensor(Array.from(theta))
@@ -352,7 +383,8 @@ export function aft(
   const eta = Array.from({ length: n }, (_, i) => linearPredictor(data, intercept, beta, i))
   let concordance = Number.NaN
   try {
-    concordance = concordanceIndex(data.sample.time, data.sample.event, eta, { score: 'time' }).concordance
+    const entry = data.entry === undefined ? {} : { entry: data.entry }
+    concordance = concordanceIndex(data.sample.time, data.sample.event, eta, { score: 'time', ...entry }).concordance
   } catch {
     concordance = Number.NaN
   }

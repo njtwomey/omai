@@ -32,7 +32,7 @@ import {
 } from '../../trace/index.ts'
 import { type Dag, type DirectedModel, dag } from '../graphs.ts'
 import { code, type DataRow, dataVariables } from './_data.ts'
-import { meekRules, type Pdag, pdag } from './equivalence.ts'
+import { cpdag, meekRules, type Pdag, pdag, structuralHammingDistance } from './equivalence.ts'
 import { type CiTest, type IndependenceOptions, independenceOracle } from './independence.ts'
 import {
   type DiscreteScore,
@@ -620,6 +620,11 @@ export interface HillClimbOptions extends ScoreOptions {
   readonly tabuLength?: number
   /** Stop when the best improvement is below this (default 1e-4, as pgmpy). */
   readonly epsilon?: number
+  /**
+   * The graph the data came from, when it is known: each step then also records `shd`, the structural Hamming distance
+   * between the equivalence class of the graph so far and that of the truth. It does not steer the search.
+   */
+  readonly truth?: DirectedModel
   readonly tracer?: Tracer
   readonly policy?: TracePolicy
 }
@@ -667,6 +672,8 @@ export type EdgeMove = {
 export interface HillClimbChannels {
   readonly score: RealSteps
   readonly move: Stepped<readonly EdgeMove[]>
+  /** Written only with a `truth` option. */
+  readonly shd: CountSteps
 }
 
 /**
@@ -675,7 +682,7 @@ export interface HillClimbChannels {
  * @example
  * ```ts
  * import { hillClimbChannels } from 'omai-engine/pgm/learning'
- * Object.keys(hillClimbChannels) // => ['score', 'move']
+ * Object.keys(hillClimbChannels) // => ['score', 'move', 'shd']
  * ```
  */
 export const hillClimbChannels: ChannelTable<HillClimbChannels> = {
@@ -689,6 +696,7 @@ export const hillClimbChannels: ChannelTable<HillClimbChannels> = {
       delta: valueTypes.real(),
     }),
   ),
+  shd: stepChannels.integer('structural Hamming distance from the equivalence class of the truth'),
 }
 
 /**
@@ -696,11 +704,13 @@ export const hillClimbChannels: ChannelTable<HillClimbChannels> = {
  * HillClimbSearch): each step applies the single edge addition, removal or reversal that most improves a decomposable
  * score (BIC, AIC, K2, BDeu, BDs, log-likelihood, or their Gaussian forms), subject to acyclicity, a parent limit and a
  * tabu list of recent operations, and stops when no move improves the score by epsilon. Each move is recorded as a
- * `move` message, the score as a metric.
+ * `move` message, the score as a metric; with a `truth` graph the distance to it is recorded as `shd`. The search is
+ * greedy and can stop at a local optimum: moves that score the same are told apart by rounding alone.
  *
  * @param data - The rows.
- * @param options - Score, start, parent limit, tabu length, epsilon and score options.
+ * @param options - Score, start, parent limit, tabu length, epsilon, the truth to measure against and score options.
  * @returns The algorithm.
+ * @throws OmaiError with code `value` when `truth` does not have the variables of the data.
  * @concept score-based-learning
  * @index algorithm Greedy hill climbing over DAGs.
  * @example
@@ -734,12 +744,31 @@ export function hillClimbAlgorithm(
     )
   // The change of the log structure prior when an edge is added or removed (nonzero only for BDs).
   const priorStep = structurePrior(score, 1, 0) - structurePrior(score, 0, 0)
+  const truth = options.truth
+  if (truth !== undefined) {
+    const expected = truth.nodes.map((n) => n.name).sort()
+    if (expected.join() !== [...names].sort().join())
+      throw new OmaiError('value', 'hillClimb: truth must have the variables of the data')
+  }
+  const target = truth === undefined ? undefined : cpdag(truth)
+  const distance = (parents: ReadonlyMap<string, readonly string[]>): { readonly shd?: number } =>
+    target === undefined
+      ? {}
+      : {
+          shd: structuralHammingDistance(
+            cpdag({ nodes: names.map((name) => ({ name, parents: parents.get(name) ?? [] })) }),
+            target,
+          ),
+        }
   return {
     name: 'hillClimb',
     config: { score, maxIndegree: Number.isFinite(maxIndegree) ? maxIndegree : -1, tabuLength, epsilon } as Json,
     schema: channels({
       metrics: {
         score: { description: hillClimbChannels.score.description, direction: 'higher', quantity: 'objective' },
+        ...(truth === undefined
+          ? {}
+          : { shd: { description: hillClimbChannels.shd.description, direction: 'lower' as const } }),
       },
       messages: { move: { description: hillClimbChannels.move.description } },
     }),
@@ -829,7 +858,7 @@ export function hillClimbAlgorithm(
       return { parents, score: s.score + chosen.delta, tabu: nextTabu, last: chosen, stuck: false }
     },
     done: (s) => (s.stuck ? 'converged' : undefined),
-    observe: (s): ObservationOf<HillClimbChannels> => ({ metrics: { score: s.score } }),
+    observe: (s): ObservationOf<HillClimbChannels> => ({ metrics: { score: s.score, ...distance(s.parents) } }),
   }
 }
 
@@ -837,7 +866,7 @@ export function hillClimbAlgorithm(
  * Learn a DAG by greedy hill climbing ({@link hillClimbAlgorithm}).
  *
  * @param data - The rows.
- * @param options - Score, start, parent limit, tabu length, epsilon, score options and tracer.
+ * @param options - Score, start, parent limit, tabu length, epsilon, truth, score options and tracer.
  * @returns The learned DAG and its score.
  * @concept score-based-learning
  * @example

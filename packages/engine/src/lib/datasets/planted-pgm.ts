@@ -1,21 +1,25 @@
 /**
  * Samples from probabilistic graphical models with their truth: item-response data from a known test (the true abilities
- * and item parameters) and configurations of a Potts lattice at a chosen coupling, drawn by the Swendsen-Wang cluster
+ * and item parameters), configurations of a Potts lattice at a chosen coupling, drawn by the Swendsen-Wang cluster
  * update (the critical coupling, the exact Onsager magnetisation for the Ising case, and each sample's energy and
- * magnetisation).
+ * magnetisation), and rows from a textbook Bayesian network (the network and its graph).
  */
 
-import { type DatasetGenerator, type RegressionData, xy } from '../data/index.ts'
+import { type DatasetGenerator, type RegressionData, type TableData, table, xy } from '../data/index.ts'
 import {
+  ancestralSample,
   type IrtItem,
   ISING_CRITICAL_ENERGY_PER_SITE,
   irtSimulate,
   onsagerMagnetisation,
   pottsCriticalCoupling,
   pottsSamplerAlgorithm,
+  textbookNetworks,
+  toStructure,
 } from '../pgm/index.ts'
 import { foldIn } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
+import { tensor } from '../tensor/index.ts'
 import { iterate } from '../trace/index.ts'
 import { matrix, stamp, vector } from './_util.ts'
 
@@ -142,6 +146,55 @@ export const pottsSamples: DatasetGenerator<RegressionData> = {
             : {}),
         },
       },
+    }
+  },
+}
+
+/**
+ * Rows drawn by ancestral sampling from a textbook Bayesian network: a table with one categorical column per variable,
+ * its levels the variable's states. The truth holds the network (`extra.network`, whose graph structure learning is
+ * compared with) and its drawing as a structure.
+ *
+ * @index dataset Samples from a textbook Bayesian network, with its graph.
+ * @example
+ * ```ts
+ * import { generate } from 'omai-engine/data'
+ * import { bayesNetSamples } from 'omai-engine/datasets'
+ * const { data } = generate(bayesNetSamples, { knobs: { network: 'asia', samples: 10 } })
+ * Object.keys(data.columns).length // => 8
+ * ```
+ */
+export const bayesNetSamples: DatasetGenerator<TableData> = {
+  name: 'bayesNetSamples',
+  kind: 'table',
+  description: 'Rows sampled from a textbook Bayesian network (sprinkler, Asia, cancer, burglary or student).',
+  knobs: dict({
+    network: choice(textbookNetworks.names, {
+      default: 'asia',
+      label: 'network',
+      description: 'The textbook network the rows are drawn from.',
+    }),
+    samples: int(1, 1_000_000, { default: 1000, label: 'samples', description: 'The number of rows.' }),
+  }),
+  generate: (k, knobs) => {
+    const bn = textbookNetworks.make({ kind: knobs['network'] as string })
+    const rows = ancestralSample(bn, k, knobs['samples'] as number)
+    const columns = Object.fromEntries(
+      bn.nodes.map((node) => [
+        node.name,
+        {
+          kind: 'categorical' as const,
+          codes: tensor(
+            rows.map((row) => row[node.name] ?? 0),
+            { dtype: 'int32' },
+          ),
+          levels: node.states,
+        },
+      ]),
+    )
+    return {
+      data: table(columns, { meta: stamp('bayesNetSamples', bayesNetSamples.description, knobs) }),
+      truth: { structure: toStructure(bn), extra: { network: bn } },
     }
   },
 }

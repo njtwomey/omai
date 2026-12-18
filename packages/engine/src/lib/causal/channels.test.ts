@@ -1,10 +1,12 @@
 import { algorithmRow, describeAlgorithmChannels } from '../../testing/algorithm-channels.ts'
+import { describeChannels } from '../../testing/channels.ts'
 import { add, arange, cos, greater, mul, sin, stack, toFlat, where } from '../tensor/index.ts'
 import { entropyBalancingChannels } from './balancing.ts'
 import { causalForestChannels } from './causal-forest.ts'
 import { placeboInSpaceChannels } from './designs.ts'
 import { doubleMachineLearningChannels } from './estimation.ts'
 import * as C from './index.ts'
+import { policyTreeChannels } from './policy-tree.ts'
 
 const i = arange(60)
 const x = stack([sin(i), cos(mul(i, 2))], 1)
@@ -24,4 +26,21 @@ describeAlgorithmChannels([
   algorithmRow(() => C.causalForestAlgorithm(data, { trees: 4 }), causalForestChannels, 4),
   algorithmRow(() => C.placeboInSpaceAlgorithm(panel), placeboInSpaceChannels, 5),
   algorithmRow(() => C.doubleMachineLearningAlgorithm(data, { folds: 3 }), doubleMachineLearningChannels, 3),
+  algorithmRow(() => C.policyTreeAlgorithm(x, stack([outcome, mul(outcome, 0.5)], 1)), policyTreeChannels, 3),
+])
+
+const queries = [
+  [0.2, 0.1],
+  [-0.4, 0.9],
+  [0.7, -0.3],
+]
+
+describeChannels([
+  {
+    name: 'causalPolicyTree',
+    make: () => C.causalPolicyTree(),
+    data: data as never,
+    queries,
+    answers: { predicted: 'predict', advantage: 'advantage' },
+  },
 ])

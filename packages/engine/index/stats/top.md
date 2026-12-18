@@ -28,7 +28,7 @@ Part of [stats](../stats.md).
 - function `ecdf`: The empirical cumulative distribution function, with Greenwood pointwise intervals. `src/lib/stats/quantiles.ts:301` `omai-engine/stats`
 - function `effectiveTokens`: Effective number of tokens when data repeats. `src/lib/stats/scaling-laws.ts:311` `omai-engine/stats`
 - function `expectile`: The tau-expectile of a weighted sample, exact, along an axis. `src/lib/stats/expectile.ts:54` `omai-engine/stats`
-- function `fitDistribution`: Fit a distribution family by maximum likelihood. `src/lib/stats/fit.ts:624` `omai-engine/stats`
+- function `fitDistribution`: Fit a distribution family by maximum likelihood. `src/lib/stats/fit.ts:682` `omai-engine/stats`
 - function `fitGev`: Fit the generalised extreme value distribution to block maxima by maximum likelihood. `src/lib/stats/extremes.ts:81` `omai-engine/stats`
 - function `fitGpd`: Fit the generalised Pareto distribution to exceedances by maximum likelihood. `src/lib/stats/extremes.ts:107` `omai-engine/stats`
 - function `fitScalingLaw`: Fit the Chinchilla loss law E + A/N^a + B/D^b to training runs. `src/lib/stats/scaling-laws.ts:123` `omai-engine/stats`
@@ -50,7 +50,9 @@ Part of [stats](../stats.md).
 - function `majorityVoteLimit`: Large-k limit of majority-vote accuracy. `src/lib/stats/answer-selection.ts:132` `omai-engine/stats`
 - function `median`: The median (numpy.median). `src/lib/stats/quantiles.ts:192` `omai-engine/stats`
 - function `monteCarloTest`: A Monte Carlo test. `src/lib/stats/resampling.ts:678` `omai-engine/stats`
-- function `noiseContrastiveEstimation`: Noise-contrastive estimation of an unnormalised density by logistic regression against noise. `src/lib/stats/noise-contrastive.ts:88` `omai-engine/stats`
+- function `newtonMleTraining`: The maximum-likelihood fit as an algorithm to run or step. `src/lib/stats/fit.ts:337` `omai-engine/stats`
+- function `noiseContrastiveEstimation`: Noise-contrastive estimation of an unnormalised density by logistic regression against noise. `src/lib/stats/noise-contrastive.ts:159` `omai-engine/stats`
+- function `noiseContrastiveProblem`: The objective of noise-contrastive estimation, for any solver. `src/lib/stats/noise-contrastive.ts:100` `omai-engine/stats`
 - function `normalMeansPosterior`: Posterior of a vector of normal means under a prior. `src/lib/stats/normal-means.ts:121` `omai-engine/stats`
 - function `oas`: The oracle approximating shrinkage covariance. `src/lib/stats/covariance.ts:164` `omai-engine/stats`
 - function `oneWayAnova`: One-way analysis of variance. `src/lib/stats/design.ts:1219` `omai-engine/stats`
@@ -61,7 +63,8 @@ Part of [stats](../stats.md).
 - function `powerTTest`: The power of a t test. `src/lib/stats/power.ts:48` `omai-engine/stats`
 - function `quantile`: Sample quantiles by any of the nine Hyndman-Fan definitions. `src/lib/stats/quantiles.ts:150` `omai-engine/stats`
 - function `rankdata`: Rank data. `src/lib/stats/ranks.ts:52` `omai-engine/stats`
-- function `rankingNce`: Ranking noise-contrastive estimation of a conditional model against K noise draws. `src/lib/stats/noise-contrastive.ts:163` `omai-engine/stats`
+- function `rankingNce`: Ranking noise-contrastive estimation of a conditional model against K noise draws. `src/lib/stats/noise-contrastive.ts:249` `omai-engine/stats`
+- function `rankingNceProblem`: The objective of ranking noise-contrastive estimation, for any solver. `src/lib/stats/noise-contrastive.ts:199` `omai-engine/stats`
 - function `ransac`: Robust fitting by RANSAC with any model. `src/lib/stats/robust.ts:471` `omai-engine/stats`
 - function `rolloutValues`: Monte Carlo value of prefixes from rollouts: estimate, standard error, any-success label. `src/lib/stats/answer-selection.ts:307` `omai-engine/stats`
 - function `sampleSizeProportions`: The sample size giving the two-sample proportion test a target power. `src/lib/stats/power.ts:145` `omai-engine/stats`

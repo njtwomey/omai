@@ -336,6 +336,11 @@ export const cases: readonly ObservableCase[] = [
     skip: { 'R3.objective': search, 'R3.stop': search },
   }),
   solverCase('hillClimbAlgorithm', () => learning.hillClimbAlgorithm(counted), { skip: { 'R3.stop': search } }),
+  solverCase(
+    'hillClimbAlgorithm:truth',
+    () => learning.hillClimbAlgorithm(counted, { truth: pgm.dag([['a', 'b']], ['a', 'b', 'c']) }),
+    { skip: { 'R3.stop': search } },
+  ),
   solverCase('pcAlgorithm', () => learning.pcAlgorithm(counted), {
     skip: { 'R3.objective': search, 'R3.stop': search },
   }),

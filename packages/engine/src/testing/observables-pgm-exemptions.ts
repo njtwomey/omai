@@ -45,6 +45,7 @@ export const exemptions: ObservableExemptions = {
     ['factorialHmmAlgorithm', 2, 0, 1, 0],
     ['chowLiuAlgorithm', 0, 0, 1, 0],
     ['hillClimbAlgorithm', 1, 0, 0, 0],
+    ['hillClimbAlgorithm:truth', 2, 0, 0, 0],
     ['pcAlgorithm', 0, 0, 0, 0],
     ['meekRulesAlgorithm', 0, 0, 1, 0],
     ['cpdagAlgorithm', 0, 0, 1, 0],

@@ -29,7 +29,7 @@ Part of [datasets](../datasets.md).
 - structure `Density`: A 2-D target with exact log density and sampler, for samplers and flows. `src/lib/datasets/densities.ts:51` `omai-engine/datasets`
 
 - table `datasetGenerators`: Every dataset generator in the registry. `src/lib/datasets/catalogue.ts:183` `omai-engine/datasets`
-- table `datasetRegistry`: Tagged registry of every generator, vendored and remote dataset. `src/lib/datasets/catalogue.ts:380` `omai-engine/datasets`
+- table `datasetRegistry`: Tagged registry of every generator, vendored and remote dataset. `src/lib/datasets/catalogue.ts:381` `omai-engine/datasets`
 - table `uciEntries`: Registry entries for the vendored UCI datasets. `src/lib/datasets/uci.ts:106` `omai-engine/datasets`
 
 - dataset `abTest`: A/B test data with known effects. `src/lib/datasets/experiments.ts:33` `omai-engine/datasets`
@@ -49,6 +49,7 @@ Part of [datasets](../datasets.md).
 - dataset `bananaDensity`: Haario's banana: a curved, correlated target for MCMC. `src/lib/datasets/densities.ts:313` `omai-engine/datasets`
 - dataset `banknoteAuthentication`: Banknote authentication data. `src/lib/datasets/classification-uci.ts:95` `omai-engine/datasets`
 - dataset `barsAndStripes`: Bars-and-stripes binary images. `src/lib/datasets/images.ts:226` `omai-engine/datasets`
+- dataset `bayesNetSamples`: Samples from a textbook Bayesian network, with its graph. `src/lib/datasets/planted-pgm.ts:167` `omai-engine/datasets`
 - dataset `beale`: Beale test function. `src/lib/datasets/objectives.ts:160` `omai-engine/datasets`
 - dataset `biasedCredit`: Credit decisions with a protected group and known bias. `src/lib/datasets/fairness.ts:152` `omai-engine/datasets`
 - dataset `bikeSharingDaily`: Daily bike sharing table. `src/lib/datasets/tables-uci.ts:383` `omai-engine/datasets`
@@ -119,7 +120,7 @@ Part of [datasets](../datasets.md).
 - dataset `instrumentalVariables`: Instrumental-variable data with a confounder. `src/lib/datasets/causal.ts:273` `omai-engine/datasets`
 - dataset `ionosphere`: Ionosphere radar data. `src/lib/datasets/classification-uci.ts:120` `omai-engine/datasets`
 - dataset `iris`: Fisher's iris measurements. `src/lib/datasets/classification-real.ts:63` `omai-engine/datasets`
-- dataset `irtResponses`: Item responses with known abilities and difficulties. `src/lib/datasets/planted-pgm.ts:36` `omai-engine/datasets`
+- dataset `irtResponses`: Item responses with known abilities and difficulties. `src/lib/datasets/planted-pgm.ts:40` `omai-engine/datasets`
 - dataset `kanFunctions`: Regression problems from the KAN paper. `src/lib/datasets/regression-curves.ts:723` `omai-engine/datasets`
 - dataset `karateClub`: Zachary's karate club graph. `src/lib/datasets/graphs.ts:51` `omai-engine/datasets`
 - dataset `kinshipTriples`: Knowledge-graph triples of family relations. `src/lib/datasets/graphs.ts:627` `omai-engine/datasets`
@@ -171,7 +172,7 @@ Part of [datasets](../datasets.md).
 - dataset `plantedTransactions`: Transactions with planted itemsets. `src/lib/datasets/transactions.ts:27` `omai-engine/datasets`
 - dataset `poissonProcess`: Homogeneous Poisson process events. `src/lib/datasets/events.ts:36` `omai-engine/datasets`
 - dataset `positiveUnlabelled`: Positive-unlabelled data. `src/lib/datasets/weak-labels.ts:265` `omai-engine/datasets`
-- dataset `pottsSamples`: Samples of a Potts model. `src/lib/datasets/planted-pgm.ts:83` `omai-engine/datasets`
+- dataset `pottsSamples`: Samples of a Potts model. `src/lib/datasets/planted-pgm.ts:87` `omai-engine/datasets`
 - dataset `quadraticBowl`: Convex quadratic bowl. `src/lib/datasets/objectives.ts:366` `omai-engine/datasets`
 - dataset `quantileCurves`: Curves with known conditional quantiles. `src/lib/datasets/regression-curves.ts:418` `omai-engine/datasets`
 - dataset `rastrigin`: Rastrigin test function. `src/lib/datasets/objectives.ts:184` `omai-engine/datasets`

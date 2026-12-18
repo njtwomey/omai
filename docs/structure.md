@@ -1507,7 +1507,7 @@ are inlined into `omai-engine/data`. Each modifier also comes as a recipe `Modif
 - `rows.ts`: `take`, `splitSize` (the one size rule: a fraction or a count of rows), `trainTestSplit` (optionally
   stratified), `trainValTestSplit`, `stratifiedSplit`, `stratifiedIndices`, `bootstrap` (with out-of-bag rows), `concatRows`, `shuffleRows`, `labelsOf`.
 - `tensors.ts`: `toTensors`, `fromTensors`, `xy`, `xyClasses`, `xyMultilabel`, `xyMultiOutput` (build a dataset from
-  arrays), `table`, `tableToXy` (one-hot or code encoding), `describe` (pandas-style feature summaries and class
+  arrays), `table`, `tableRows` (its inverse: one record per row), `tableToXy` (one-hot or code encoding), `describe` (pandas-style feature summaries and class
   counts).
 - `loader.ts`: `DatasetRef`, `load` (embedded, remote or several remote files; sha256 verification with Web Crypto),
   `AssetCache` (`memoryCache`, `indexedDbCache`), `sha256Hex`.
@@ -3435,6 +3435,13 @@ inlined into `omai-engine/pgm`; `learning` and `causal` are namespaces.
 - `models/bayes-net.ts`: Bayes networks (nodes, states, parents, CPTs, validation), d-separation, Bayes-ball active
   trails, minimal d-separators, local and pairwise independencies, Markov blankets, children, CPT rows, ancestral
   (forward) sampling, joint probabilities, factors.
+- `models/bif.ts`: the Bayesian Interchange Format: `readBif` (rows by parent states, the flat `table` form with the
+  node's own states slowest as pgmpy reads it, `default`, properties and comments; rows that rounding left short of one by
+  up to 0.01 are rescaled) and `writeBif`. Text in, text out: nothing is fetched.
+- `models/textbook.ts`: `textbookNetworks` (sprinkler, Asia, cancer, burglary and student, written out from their books
+  and paper, as an option table with node and arc counts and the source) and `sachsStructure` (the consensus signalling
+  graph, without tables). The fitted Sachs tables and the Alarm network are published under CC BY-SA and are not copied;
+  `readBif` loads either from a copy of its file.
 - `models/markov-network.ts`: Markov networks (cliques and potentials), moralisation (`moralise`), neighbours and
   separation, maximal cliques, Ising and Potts models on grids or graphs, Gibbs distributions and energies.
 - `models/factor-graph.ts`: factor graphs, `DiscreteModel`, conversions from the other model types (`toFactorGraph`,
@@ -3633,7 +3640,9 @@ inlined into `omai-engine/pgm`; `learning` and `causal` are namespaces.
   node per step), structural Hamming distance.
 - `learning/structure.ts`: Chow-Liu trees (and TAN; `chowLiuAlgorithm`, one edge per step, `chowLiuContract`, the slot
   `mutualInformationEstimators`), the PC algorithm (stable; first or union separating sets), hill
-  climbing with any score (BIC, BDeu, ...), tabu list and parent limit, mutual information.
+  climbing with any score (BIC, BDeu, ...), tabu list and parent limit (given the graph the data came from, `truth`,
+  it records the structural Hamming distance to it at every step, `shd`), mutual information. The textbook networks of
+  `models/textbook.ts` sampled by `bayesNetSamples` are the study structure learners are run against.
 - `causal/scm.ts`: structural causal models (discrete and linear assignments plus noise), sampling, induced Bayes and
   linear-Gaussian networks, `scmStructure` (also through `toStructure`).
 - `causal/interventions.ts`: the do-operator (graph surgery), mutilated models, interventional distributions and
@@ -7595,10 +7604,12 @@ algorithm form for the quantile sketches, sliding-window variants, serialisation
 states serialise).
 built from: `base`, `random`, `trace`, `numerics` (the quadrature rule of `lshOptimalParams`)
 
-### 4.55 `survival/`: survival analysis of right-censored data (lifelines, statsmodels duration, R survival)
+### 4.55 `survival/`: survival analysis of censored and truncated data (lifelines, statsmodels duration, R survival)
 
 `data.ts` reads right-censored data (`survivalSample`: times and 0/1 event indicators, validated once) and builds the
-table of distinct event times (`eventTable`: at risk, events, censored). `kaplan-meier.ts` is the product-limit
+table of distinct event times (`eventTable`: at risk, events, censored). Late entry (left truncation) is `entry`, when a
+row starts to be at risk: it is at risk over `(entry, time]` (`entryTimes`), in the Kaplan-Meier and Nelson-Aalen
+curves, the Cox model and its path, the AFT likelihood and the concordance index. `kaplan-meier.ts` is the product-limit
 estimator with Greenwood's variance and the log-log, plain and log intervals (`kaplanMeier`, `survivalAt`,
 `survivalQuantile`, `restrictedMeanSurvival`), the Nelson-Aalen cumulative hazard (`nelsonAalen`), and
 `kaplanMeierAlgorithm`, which takes one subject per step (events before censorings at a tied time) so the curve forms
@@ -7610,7 +7621,11 @@ partial likelihood (Breslow or Efron ties, strata, a ridge) as a `SmoothProblem`
 `smoothSolvers` (default Newton to a gradient tolerance of 1e-10, which reproduces the references; every other smooth
 solver reaches the same optimum), and the fit carries the covariance from the observed information, Wald,
 likelihood-ratio and score tests, the concordance, Breslow's baseline cumulative hazard per stratum and
-`coxPredictSurvival`. `aft.ts` is the accelerated failure time family (`aftProblem`, `aftAlgorithm`, `aft`: Weibull,
+`coxPredictSurvival`. Covariates that change over time are start-stop rows: `coxData` takes `entry` and the subject's
+`id`, `start-stop.ts` builds the rows from follow-up times and changes (`startStopRows`) and gives the survival curve of
+a subject whose covariates change (`coxPredictSurvivalChanging`), and `cox-regression.ts` is the same model as an
+estimator with typed observables (`coxRegression`: the coefficients, score, risk-set means, baseline hazard and
+martingale residuals at every solver step). `aft.ts` is the accelerated failure time family (`aftProblem`, `aftAlgorithm`, `aft`: Weibull,
 log-normal, log-logistic, exponential) on the same slot, with `aftPredictSurvival` and `aftPredictQuantile`.
 `cox.ts` also has the Schoenfeld and martingale residuals. `concordance.ts` is Harrell's C (`concordanceIndex`, with pair
 counts, taken in O(n log n) by a Fenwick tree over the ranks of the scores). `prediction.ts` scores predictions under censoring with inverse-probability-of-censoring weights: the
@@ -7641,9 +7656,10 @@ Tarone-Ware, Fleming-Harrington, two and three groups, with and without tied tim
 partial log-likelihood, baseline hazard and Schoenfeld residuals for both tie methods, and a stratified fit); the AFT fits are compared with
 a maximum-likelihood fit written from `scipy.stats` log densities (Gumbel, normal, logistic) polished by Newton steps
 on numerical derivatives, and the concordance index with a direct count of the pairs (neither statsmodels nor
-scikit-learn has an equivalent installed); the Brier score and AUC are tested on hand-computed values. TODO: left
-truncation (entry times), case weights, time-varying covariates, interval and left censoring for the AFT family, the
-Grambsch-Therneau proportional-hazards test.
+scikit-learn has an equivalent installed); the Brier score and AUC are tested on hand-computed values. Late entry and
+start-stop rows are compared with `PHReg` and `SurvfuncRight` given entry times, and with numbers recorded from
+lifelines' `CoxTimeVaryingFitter`. TODO: case weights, interval and left censoring for the AFT family, the
+Grambsch-Therneau proportional-hazards test, entry times for Fine-Gray, discrete hazards and the survival forest.
 built from: `optim` (`smoothSolvers`, `loggedSolver`), `autodiff`, `tensor`, `numerics` (special functions, LAPACK),
 `trace`, `space`, `random`
 
@@ -7692,6 +7708,14 @@ forest estimate that is the residual regression weighted by shared leaves; `caus
 (serialisable state), `causalForestOf` and `causalForest` give `predict`, `predictOutOfBag`, the doubly robust
 `averageEffect` and split importances. `uplift-tree.ts` is the Rzepakowski-Jaroszewicz uplift tree (`upliftTree` with the
 `KL`, `ED`, `Chi` divergences for 0/1 outcomes and the `tau` criterion for any outcome) and the bagged `upliftForest`.
+`policy-tree.ts` learns whom to treat (Athey-Wager, R's `policytree`): `policyTree` is the exact shallow tree with the
+largest total score over every unit and action, `policyTreeAlgorithm` searches one root covariate per step (the value
+below every root split is on the tape), and `causalPolicyTree` is the estimator that takes a study, cross-fits the
+nuisance models for the doubly robust scores (`doublyRobustScores` of `estimation.ts`, which AIPW and the DR-learner
+share) and learns the rule; its `evaluate` gives the rule's value on held-out data. `validation.ts` checks effect
+estimates on held-out data (econml's `DRTester`): `effectScores`, `calibrationTest` (best linear predictor, HC1),
+`groupedEffects` (GATES and calibration R^2), `targetingCurve` (TOC, AUTOC and Qini with bootstrap errors),
+`evaluatePolicy` and `validateEffects`, which runs them all.
 `metrics/uplift.ts` (4.28 `metrics/`) holds the scoring: `upliftCurve` (Qini and uplift gain curves with the random
 line), `qiniCoefficient`, `auuc`, `upliftAtK`, `upliftDeciles` and the inverse-propensity `policyValue` with the treat-all
 and treat-none values.
@@ -7718,7 +7742,8 @@ SLSQP (synthetic control), scipy's Wilcoxon test and binomial tails (Rosenbaum b
 examples are unit tests);
 scikit-learn's logistic and linear regressions for the nuisance models of the weighting, AIPW, stratification and TMLE
 formulas, which are written out in numpy beside them, and its nearest neighbours for matching; scipy's BFGS on the
-entropy-balancing dual. Planted truth (the effect of the generators, with the naive estimator shown biased) checks
+entropy-balancing dual; a search over every pair of splits (policy trees) and statsmodels OLS with HC1 errors (the
+calibration test), with the group effects, targeting curve and rule value written from their definitions. Planted truth (the effect of the generators, with the naive estimator shown biased) checks
 recovery.
 built from: `learn` (the estimator contract, neighbour search, splitters), `linear` (default nuisance models), `trees`
 (causal forests), `pgm` (graph queries), `optim` (`smoothSolvers`, `quadprog`), `numerics`, `random`, `trace`, `space`, `tensor`
@@ -9390,7 +9415,8 @@ built from: `data`, `random`, `dists`, `probprog`, `stochastic`, `graph`, `text`
 - `planted-pgm.ts`: `irtResponses` (0/1 test responses from known abilities and 1PL, 2PL or 3PL items, the abilities as
   the regression target and the true items in the truth) and `pottsSamples` (Swendsen-Wang samples of the Potts lattice at
   a multiple of the critical coupling, with each sample's magnetisation as the target and the energy, the critical
-  coupling and Onsager's magnetisation in the truth).
+  coupling and Onsager's magnetisation in the truth), and `bayesNetSamples` (a table of rows drawn from one of
+  `textbookNetworks`, the network and its graph in the truth).
 - `precision-graphs.ts`: Gaussian graphical models with a known sparse precision matrix for graph estimation:
   `makeGaussianGraph` (a band, hub or random graph with chosen partial correlations on its edges, rescaled so the
   precision is positive definite and the covariance has a unit diagonal: the precision, covariance, partial
