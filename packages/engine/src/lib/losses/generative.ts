@@ -47,7 +47,7 @@ import {
   type Value,
   where,
 } from '../tensor/index.ts'
-import { reduce } from './_reduce.ts'
+import { checkMatched, reduce } from './_reduce.ts'
 
 /** The GAN objectives: the original minimax game, its non-saturating generator, WGAN, hinge and least squares. */
 export type GanObjective = 'minimax' | 'non-saturating' | 'wasserstein' | 'hinge' | 'least-squares'
@@ -57,6 +57,9 @@ export type GanObjective = 'minimax' | 'non-saturating' | 'wasserstein' | 'hinge
  * minimax and non-saturating: softplus(-D(x)) + softplus(D(G(z))) (Goodfellow et al., 2014); wasserstein:
  * D(G(z)) - D(x) (Arjovsky et al., 2017); hinge: relu(1 - D(x)) + relu(1 + D(G(z))) (Miyato et al., 2018);
  * least-squares: 0.5 (D(x) - 1)^2 + 0.5 D(G(z))^2 (Mao et al., 2017). Each term is averaged over its batch.
+ *
+ * The two shapes need not match, on purpose: no real output is set against a generated one, each batch is averaged on
+ * its own, so a generated batch of another size is a valid input.
  *
  * @param realLogits - Discriminator outputs on real samples.
  * @param fakeLogits - Discriminator outputs on generated samples.
@@ -233,6 +236,7 @@ export function gaussianKl(
   options: { readonly reduction?: Reduction; readonly perDimension?: boolean } = {},
 ): Value {
   const [mu, s] = promoteFloat(mean, logVariance) as [Value, Value]
+  checkMatched('gaussianKl', mu, s, ['mean', 'logVariance'])
   const terms = mul(sub(sub(add(square(mu), exp(s)), 1), s), 0.5)
   if (options.perDimension) return reduceSamples('gaussianKl', terms, options.reduction ?? 'mean')
   return reduce(perSample(terms), { reduction: options.reduction ?? 'mean' })
@@ -351,6 +355,7 @@ export function negativeElbo(
   options: { readonly beta?: number; readonly reduction?: Reduction } = {},
 ): Value {
   const [ll, k] = promoteFloat(reconstructionLogLik, kl) as [Value, Value]
+  checkMatched('negativeElbo', ll, k, ['reconstructionLogLik', 'kl'])
   return reduce(sub(mul(k, options.beta ?? 1), ll), { reduction: options.reduction ?? 'mean' })
 }
 
@@ -370,6 +375,7 @@ export function negativeElbo(
  */
 export function bernoulliLogLikelihood(logits: TensorLike, x: TensorLike): Value {
   const [l, y] = promoteFloat(logits, x) as [Value, Value]
+  checkMatched('bernoulliLogLikelihood', l, y, ['logits', 'x'])
   return perSample(neg(add(mul(y, softplus(neg(l))), mul(sub(1, y), softplus(l)))))
 }
 
@@ -394,6 +400,7 @@ export function gaussianLogLikelihood(
   options: { readonly logVariance?: TensorLike } = {},
 ): Value {
   const [mu, y] = promoteFloat(mean, x) as [Value, Value]
+  checkMatched('gaussianLogLikelihood', mu, y, ['mean', 'x'])
   const s = options.logVariance === undefined ? 0 : (promoteFloat(options.logVariance)[0] as Value)
   const terms = add(mul(square(sub(y, mu)), exp(neg(s))), add(s, Math.log(2 * Math.PI)))
   return perSample(mul(terms, -0.5))

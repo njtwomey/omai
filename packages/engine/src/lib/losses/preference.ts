@@ -25,7 +25,7 @@ import {
   type Value,
   where,
 } from '../tensor/index.ts'
-import { checkScalar, reduce } from './_reduce.ts'
+import { checkMatched, checkScalar, reduce } from './_reduce.ts'
 
 /**
  * The log-probability of a response from its per-token log-probabilities: their sum over the tokens that are not
@@ -43,7 +43,10 @@ import { checkScalar, reduce } from './_reduce.ts'
  */
 export function sequenceLogProb(tokenLogProbs: TensorLike, mask?: TensorLike): Value {
   const [lp] = promoteFloat(tokenLogProbs) as [Value]
-  return sum(mask === undefined ? lp : mul(lp, promoteFloat(mask)[0] as Value), -1)
+  if (mask === undefined) return sum(lp, -1)
+  const m = promoteFloat(mask)[0] as Value
+  checkMatched('sequenceLogProb', lp, m, ['tokenLogProbs', 'mask'])
+  return sum(mul(lp, m), -1)
 }
 
 /**
@@ -69,6 +72,7 @@ export function bradleyTerry(
   options: { readonly margin?: number; readonly reduction?: Reduction } = {},
 ): Value {
   const [c, r] = promoteFloat(rewardChosen, rewardRejected) as [Value, Value]
+  checkMatched('bradleyTerry', c, r, ['rewardChosen', 'rewardRejected'])
   return reduce(neg(logSigmoid(sub(sub(c, r), options.margin ?? 0))), { reduction: options.reduction ?? 'mean' })
 }
 
@@ -254,6 +258,7 @@ export function orpo(
   options: { readonly lambda?: number; readonly reduction?: Reduction } = {},
 ): Value {
   const [c, r] = promoteFloat(logProbChosen, logProbRejected) as [Value, Value]
+  checkMatched('orpo', c, r, ['logProbChosen', 'logProbRejected'])
   const logOdds = (lp: Value): Value => sub(lp, log1mexp(lp))
   const ratioTerm = neg(logSigmoid(sub(logOdds(c), logOdds(r))))
   return reduce(add(neg(c), mul(ratioTerm, options.lambda ?? 0.1)), { reduction: options.reduction ?? 'mean' })
@@ -282,6 +287,7 @@ export function simpo(
   options: { readonly beta?: number; readonly gamma?: number; readonly reduction?: Reduction } = {},
 ): Value {
   const [c, r] = promoteFloat(logProbChosen, logProbRejected) as [Value, Value]
+  checkMatched('simpo', c, r, ['logProbChosen', 'logProbRejected'])
   const z = sub(mul(sub(c, r), options.beta ?? 2), options.gamma ?? 0.5)
   return reduce(neg(logSigmoid(z)), { reduction: options.reduction ?? 'mean' })
 }

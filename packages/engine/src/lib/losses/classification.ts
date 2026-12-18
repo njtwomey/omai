@@ -45,7 +45,7 @@ import {
   type Value,
   where,
 } from '../tensor/index.ts'
-import { checkMatched, checkScalar, checkWeights, type LossOptions, reduce } from './_reduce.ts'
+import { checkClassTargets, checkMatched, checkScalar, checkWeights, type LossOptions, reduce } from './_reduce.ts'
 
 /**
  * Binary cross-entropy on logits, -[y log sigma(x) + (1 - y) log(1 - sigma(x))], computed stably from the logits
@@ -183,6 +183,7 @@ export function categoricalFocal(
   const [z] = promoteFloat(logits) as [Value]
   const gamma = options.gamma ?? 2
   const t = promoteFloat(target)[0] as Value
+  checkClassTargets('categoricalFocal', z, t)
   const ignore = options.ignoreIndex
   const index = cast(ignore === undefined ? t : where(equal(t, ignore), 0, t), 'int32')
   const logp = squeeze(takeAlongAxis(logSoftmax(z, -1), expandDims(index, -1), -1), -1)
@@ -215,6 +216,7 @@ export function multiLabelSoftMargin(
   options: { readonly classWeight?: TensorLike; readonly reduction?: Reduction } = {},
 ): Value {
   const [x, y] = promoteFloat(logits, target) as [Value, Value]
+  checkMatched('multiLabelSoftMargin', x, y, ['logits', 'target'])
   let terms = neg(add(mul(y, logSigmoid(x)), mul(sub(1, y), logSigmoid(neg(x)))))
   if (options.classWeight !== undefined) terms = mul(terms, promoteFloat(options.classWeight)[0] as Value)
   const c = x.shape[x.shape.length - 1] ?? 1
@@ -260,12 +262,12 @@ export function crossEntropy(logits: TensorLike, target: TensorLike, options: Cr
   const t = promoteFloat(target)[0] as Value
   const probabilityTargets = t.shape.length === z.shape.length
   if (probabilityTargets) {
+    checkMatched('crossEntropy', z, t, ['logits', 'target'])
     const smoothed = eps === 0 ? t : add(mul(t, 1 - eps), eps / c)
     const terms = neg(sum(mul(weights === undefined ? smoothed : mul(smoothed, weights), logp), -1))
     return reduce(terms, { reduction: options.reduction ?? 'mean' })
   }
-  if (t.shape.length !== z.shape.length - 1)
-    throw new OmaiError('shape', 'crossEntropy: targets must be [...] or [..., C]')
+  checkClassTargets('crossEntropy', z, t)
   const ignore = options.ignoreIndex
   const keep = ignore === undefined ? undefined : cast(sub(1, cast(equal(t, ignore), 'float64')), 'float64')
   // Ignored targets gather class 0 (any valid class) and are then masked out.
@@ -306,6 +308,7 @@ export function nllLoss(
 ): Value {
   const [lp] = promoteFloat(logProbs) as [Value]
   const t = promoteFloat(target)[0] as Value
+  checkClassTargets('nllLoss', lp, t, ['logProbs', 'target'])
   const ignore = options.ignoreIndex
   const index = cast(ignore === undefined ? t : where(equal(t, ignore), 0, t), 'int32')
   const weights = options.classWeight === undefined ? undefined : (promoteFloat(options.classWeight)[0] as Value)
@@ -322,13 +325,14 @@ export function nllLoss(
 
 /** The class probabilities and the probability of each target class, for the noise-robust losses below. */
 function classProbabilities(
+  loss: string,
   logits: TensorLike,
   target: TensorLike,
 ): { readonly logp: Value; readonly p: Value; readonly picked: Value; readonly pickedLog: Value; readonly c: number } {
   const [z] = promoteFloat(logits) as [Value]
   const c = z.shape[z.shape.length - 1] ?? 0
   const t = promoteFloat(target)[0] as Value
-  if (t.shape.length !== z.shape.length - 1) throw new OmaiError('shape', 'targets must be class indices [...]')
+  checkClassTargets(loss, z, t)
   const logp = logSoftmax(z, -1)
   const index = expandDims(cast(t, 'int32'), -1)
   const pickedLog = squeeze(takeAlongAxis(logp, index, -1), -1)
@@ -360,7 +364,7 @@ export function generalisedCrossEntropy(
 ): Value {
   const q = options.q ?? 0.7
   if (!(q > 0 && q <= 1)) throw new OmaiError('value', 'generalisedCrossEntropy: q must lie in (0, 1]')
-  const { pickedLog } = classProbabilities(logits, target)
+  const { pickedLog } = classProbabilities('generalisedCrossEntropy', logits, target)
   return reduce(div(sub(1, exp(mul(pickedLog, q))), q), { reduction: options.reduction ?? 'mean' })
 }
 
@@ -388,7 +392,7 @@ export function truncatedCrossEntropy(
   const q = options.q ?? 0.7
   const k = options.k ?? 0.5
   if (!(q > 0 && q <= 1)) throw new OmaiError('value', 'truncatedCrossEntropy: q must lie in (0, 1]')
-  const { picked } = classProbabilities(logits, target)
+  const { picked } = classProbabilities('truncatedCrossEntropy', logits, target)
   const floor = (1 - k ** q) / q
   const terms = where(greater(picked, k), div(sub(1, pow(picked, q)), q), floor)
   return reduce(terms, { reduction: options.reduction ?? 'mean' })
@@ -421,7 +425,7 @@ export function symmetricCrossEntropy(
     readonly reduction?: Reduction
   } = {},
 ): Value {
-  const { pickedLog, picked } = classProbabilities(logits, target)
+  const { pickedLog, picked } = classProbabilities('symmetricCrossEntropy', logits, target)
   const a = options.A ?? Math.log(1e-4)
   const terms = add(mul(neg(pickedLog), options.alpha ?? 0.1), mul(sub(1, picked), -a * (options.beta ?? 1)))
   return reduce(terms, { reduction: options.reduction ?? 'mean' })
@@ -447,7 +451,7 @@ export function probabilityMae(
   target: TensorLike,
   options: { readonly reduction?: Reduction } = {},
 ): Value {
-  const { p, c } = classProbabilities(logits, target)
+  const { p, c } = classProbabilities('probabilityMae', logits, target)
   const hot = oneHot(cast(promoteFloat(target)[0] as Value, 'int32'), c)
   return reduce(sum(abs(sub(hot, p)), -1), { reduction: options.reduction ?? 'mean' })
 }
@@ -474,7 +478,7 @@ export function bootstrapped(
   options: { readonly beta?: number; readonly mode?: 'soft' | 'hard'; readonly reduction?: Reduction } = {},
 ): Value {
   const beta = options.beta ?? 0.8
-  const { logp, p, c } = classProbabilities(logits, target)
+  const { logp, p, c } = classProbabilities('bootstrapped', logits, target)
   const hot = oneHot(cast(promoteFloat(target)[0] as Value, 'int32'), c)
   const belief =
     (options.mode ?? 'soft') === 'soft' ? stopGradient(p) : oneHot(cast(stopGradient(argmax(p, -1)), 'int32'), c)
@@ -505,7 +509,7 @@ export function forwardCorrected(
   transition: TensorLike,
   options: { readonly reduction?: Reduction } = {},
 ): Value {
-  const { p } = classProbabilities(logits, target)
+  const { p } = classProbabilities('forwardCorrected', logits, target)
   const t = promoteFloat(transition)[0] as Value
   const noisy = matmul(p, t)
   const index = expandDims(cast(promoteFloat(target)[0] as Value, 'int32'), -1)
@@ -536,7 +540,7 @@ export function backwardCorrected(
   transition: TensorLike,
   options: { readonly reduction?: Reduction } = {},
 ): Value {
-  const { logp } = classProbabilities(logits, target)
+  const { logp } = classProbabilities('backwardCorrected', logits, target)
   const tinv = inv(promoteFloat(transition)[0] as Value)
   const corrected = matmul(neg(logp), transpose(tinv))
   const index = expandDims(cast(promoteFloat(target)[0] as Value, 'int32'), -1)
@@ -641,7 +645,9 @@ export function biTemperedLogistic(
   const t2 = options.t2 ?? 1.2
   const [a] = promoteFloat(activations) as [Value]
   const c = a.shape[a.shape.length - 1] ?? 0
-  const hot = oneHot(cast(promoteFloat(target)[0] as Value, 'int32'), c)
+  const labels = promoteFloat(target)[0] as Value
+  checkClassTargets('biTemperedLogistic', a, labels, ['activations', 'target'])
+  const hot = oneHot(cast(labels, 'int32'), c)
   const p = temperedSoftmax(a, t2, options.iterations ?? 5)
   // For a one-hot label y the terms y (log_t1 y - log_t1 p) - (y^(2-t1) - p^(2-t1)) / (2-t1) reduce to the following.
   const picked = sum(mul(hot, p), -1)

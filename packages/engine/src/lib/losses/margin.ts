@@ -29,7 +29,7 @@ import {
   type Value,
   where,
 } from '../tensor/index.ts'
-import { checkMatched, checkScalar, type LossOptions, reduce } from './_reduce.ts'
+import { checkClassTargets, checkMatched, checkScalar, type LossOptions, reduce } from './_reduce.ts'
 
 /** The margins y f of binary scores with labels in {-1, +1}, of one shape (or either a single number). */
 const margins = (who: string, scores: TensorLike, labels: TensorLike): Value => {
@@ -195,7 +195,9 @@ export function crammerSinger(scores: TensorLike, target: TensorLike, options: M
   checkScalar('crammerSinger', 'margin', options.margin, 'nonNegative')
   const [s] = promoteFloat(scores) as [Value]
   const c = s.shape[s.shape.length - 1] ?? 0
-  const index = cast(promoteFloat(target)[0] as Value, 'int32')
+  const labels = promoteFloat(target)[0] as Value
+  checkClassTargets('crammerSinger', s, labels, ['scores', 'target'])
+  const index = cast(labels, 'int32')
   const hot = oneHot(index, c)
   const own = squeeze(takeAlongAxis(s, expandDims(index, -1), -1), -1)
   const strongest = max(add(s, mul(sub(1, hot), options.margin ?? 1)), -1)
@@ -226,7 +228,9 @@ export function westonWatkins(
   checkScalar('westonWatkins', 'margin', options.margin, 'nonNegative')
   const [s] = promoteFloat(scores) as [Value]
   const c = s.shape[s.shape.length - 1] ?? 0
-  const index = cast(promoteFloat(target)[0] as Value, 'int32')
+  const labels = promoteFloat(target)[0] as Value
+  checkClassTargets('westonWatkins', s, labels, ['scores', 'target'])
+  const index = cast(labels, 'int32')
   const hot = oneHot(index, c)
   const own = takeAlongAxis(s, expandDims(index, -1), -1)
   let violations = relu(add(sub(s, own), options.margin ?? 1))
