@@ -2,6 +2,15 @@
   "schema": "omai.fixtures/1",
   "fixtures": [
     {
+      "fixture": "anomaly/isolation.json",
+      "source": "oracle/cases/anomaly/isolation.py",
+      "reference": {
+        "scikit-learn": "1.9.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 4
+    },
+    {
       "fixture": "anomaly/lof.json",
       "source": "oracle/cases/anomaly/lof.py",
       "reference": {
@@ -9,6 +18,32 @@
         "numpy": "2.5.4"
       },
       "cases": 11
+    },
+    {
+      "fixture": "anomaly/marginal_scores.json",
+      "source": "oracle/cases/anomaly/marginal_scores.py",
+      "reference": {
+        "numpy": "2.5.4"
+      },
+      "cases": 5
+    },
+    {
+      "fixture": "anomaly/neighbours.json",
+      "source": "oracle/cases/anomaly/neighbours.py",
+      "reference": {
+        "scikit-learn": "1.9.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 13
+    },
+    {
+      "fixture": "anomaly/pca_detector.json",
+      "source": "oracle/cases/anomaly/pca_detector.py",
+      "reference": {
+        "scikit-learn": "1.9.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 5
     },
     {
       "fixture": "causal/designs.json",

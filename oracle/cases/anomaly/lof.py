@@ -2,6 +2,7 @@
 decision function and labels at a contamination, for the Euclidean and Manhattan metrics."""
 
 from importlib.metadata import version
+from typing import cast
 
 import numpy as np
 from omai_oracle.fixture import Case, case
@@ -47,7 +48,7 @@ def cases() -> list[Case]:
     for contamination in [0.1, 0.2]:
         nov = LocalOutlierFactor(
             n_neighbors=10,
-            contamination=contamination,  # pyright: ignore[reportArgumentType]
+            contamination=cast(str, contamination),
             novelty=True,
         ).fit(x)
         out.append(
