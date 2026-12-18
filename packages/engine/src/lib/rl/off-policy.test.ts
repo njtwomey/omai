@@ -17,6 +17,7 @@ import {
   ips,
   type LoggedBandit,
   snips,
+  switchDoublyRobust,
   tabularFqe,
   tabularFqeAlgorithm,
 } from './off-policy.ts'
@@ -251,5 +252,35 @@ describe('fitted Q evaluation', () => {
     })
     expect(result.state.Q[0]).toBeCloseTo(2, 9)
     expect(() => tabularFqe([{ ...t, observation: 3 }], [0], { nStates: 1, nActions: 1 })).toThrow(/outside/)
+  })
+})
+
+describe('switchDoublyRobust', () => {
+  const data: LoggedBandit<number> = {
+    contexts: [0, 1, 2, 3],
+    actions: [0, 1, 0, 1],
+    rewards: [1, 0, 2, 1],
+    propensities: [0.05, 0.5, 0.8, 0.2],
+  }
+  const target = (x: number): number[] => (x % 2 === 0 ? [0.9, 0.1] : [0.3, 0.7])
+  const model = (x: number, a: number): number => 0.2 * x + 0.1 * a
+
+  it('is doublyRobust with no threshold and the direct method at a threshold of 0', () => {
+    expect(switchDoublyRobust(data, target, model, { tau: Number.POSITIVE_INFINITY }).value).toBeCloseTo(
+      doublyRobust(data, target, model).value,
+      12,
+    )
+    expect(switchDoublyRobust(data, target, model, { tau: 0 }).value).toBeCloseTo(
+      directMethod(data, target, model).value,
+      12,
+    )
+    expect(() => switchDoublyRobust(data, target, model, { tau: -1 })).toThrow(/tau/)
+  })
+
+  it('drops only the corrections whose weight is above the threshold', () => {
+    // The weights are 18, 1.4, 1.125 and 3.5.
+    const kept = [0, 1.4 * (0 - 0.3), 1.125 * (2 - 0.4), 0]
+    const expected = directMethod(data, target, model).value + kept.reduce((a, b) => a + b, 0) / 4
+    expect(switchDoublyRobust(data, target, model, { tau: 2 }).value).toBeCloseTo(expected, 12)
   })
 })

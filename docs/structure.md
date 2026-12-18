@@ -3842,7 +3842,8 @@ oracle: gymnasium step-for-step dynamics, stable-baselines3 for returns and adva
   training; `search.mcts` also labels every path for its trace.
 - `models.ts`: learned-dynamics interfaces (deterministic and probabilistic ensembles) for model-based agents; `ensembleSample` runs each member only on the rows it was drawn for.
 - `exploration.ts`: count-based bonuses, pseudo-counts, random network distillation and curiosity interfaces.
-- `off-policy.ts`: IPS, SNIPS, clipped IPS, direct method, doubly robust, fitted Q evaluation and fitted Q iteration.
+- `off-policy.ts`: IPS, SNIPS, clipped IPS, direct method, doubly robust and its switch form, fitted Q evaluation and
+  fitted Q iteration.
 - `bandits.ts`: bandit problem interface, regret, Lai-Robbins bounds, KL helpers.
 - `gittins.ts`: the Gittins index of a Beta-Bernoulli arm (`gittinsIndex`; `gittinsAlgorithm`, one bisection per step).
   oracle: `rl/gittins` against numpy and scipy, and the published table.

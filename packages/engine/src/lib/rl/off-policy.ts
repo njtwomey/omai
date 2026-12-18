@@ -6,7 +6,18 @@
  */
 
 import { type Estimate, estimate, type Json, meanOf, OmaiError, varianceOf } from '../base/index.ts'
-import { asTensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import {
+  add,
+  asTensor,
+  lessEqual,
+  mul,
+  sub,
+  type Tensor,
+  type TensorLike,
+  tensor,
+  toFlat,
+  where,
+} from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -220,6 +231,45 @@ export function doublyRobust<C>(
       return modelValue(x, target, model) + Math.min(w[i] ?? 0, cap) * ((data.rewards[i] ?? 0) - model(x, a))
     }),
   )
+}
+
+/**
+ * The switch doubly robust estimator (Wang, Agarwal and Dudik 2017, in the form of the Open Bandit Pipeline): the
+ * direct method, corrected by the importance-weighted residual only in the rounds whose weight is at most `tau`;
+ * beyond it the reward model is trusted instead of a large weight. `tau = Infinity` is {@link doublyRobust} and
+ * `tau = 0` the direct method, so `tau` moves between low bias and low variance. Where `clippedIps` caps a large
+ * weight, this drops the correction altogether.
+ *
+ * @param data - The logged rounds.
+ * @param target - The target policy.
+ * @param model - The reward model.
+ * @param options - The threshold `tau` (default 10).
+ * @returns The estimate with its standard error.
+ * @throws OmaiError `value` for a negative threshold.
+ * @concept off-policy-evaluation
+ * @index function Off-policy value: doubly robust where the weight is small, else the model.
+ * @example
+ * ```ts
+ * import { switchDoublyRobust } from 'omai-engine/rl'
+ * const data = { contexts: [0, 0], actions: [0, 1], rewards: [1, 0], propensities: [0.1, 0.9] }
+ * // The first round's weight is 10: corrected at tau = 20, left to the model at tau = 5.
+ * ;[20, 5].map((tau) => switchDoublyRobust(data, () => [1, 0], () => 0.5, { tau }).value) // => [3, 0.5]
+ * ```
+ */
+export function switchDoublyRobust<C>(
+  data: LoggedBandit<C>,
+  target: TargetPolicy<C>,
+  model: RewardModel<C>,
+  options: { readonly tau?: number } = {},
+): Estimate {
+  const tau = options.tau ?? 10
+  if (!(tau >= 0)) throw new OmaiError('value', 'switchDoublyRobust: tau cannot be negative')
+  const weights = tensor(importanceWeights(data, target))
+  const fromModel = tensor(data.contexts.map((x) => modelValue(x, target, model)))
+  const predicted = tensor(data.contexts.map((x, i) => model(x, data.actions[i] as number)))
+  const kept = where(lessEqual(weights, tau) as Tensor, weights, 0)
+  const corrected = add(fromModel, mul(kept, sub(asTensor(data.rewards), predicted)))
+  return meanEstimate(toFlat(corrected) as number[])
 }
 
 // ------------------------------------------------------------------------------------------ fitted Q evaluation
