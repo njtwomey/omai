@@ -108,6 +108,28 @@ describe('why CDCL says no', () => {
     }
   })
 
+  it('writes nothing when the run stopped before it knew the answer', () => {
+    // Three pigeons in two holes: unsatisfiable, but not before the first conflict.
+    const pigeons = cnf([
+      [1, 2],
+      [3, 4],
+      [5, 6],
+      [-1, -3],
+      [-1, -5],
+      [-3, -5],
+      [-2, -4],
+      [-2, -6],
+      [-4, -6],
+    ])
+    const out = observedRun(cdclAlgorithm(pigeons, { maxConflicts: 1 }), cdclChannels, { core: true }, { maxSteps: 50 })
+    expect(out.status).toBe('stopped')
+    expect(() => out.observed.core).toThrow(/does not hold this channel/)
+    // Given room, the same formula is answered, and then the core is written.
+    const whole = observedRun(cdclAlgorithm(pigeons), cdclChannels, { core: true }, { maxSteps: 200 })
+    expect(whole.status).toBe('converged')
+    expect([...toFlat(whole.observed.core ?? tensor([]))].length).toBeGreaterThan(0)
+  })
+
   it('agrees with unsatCore, and writes nothing unless asked', () => {
     const rec = recorder()
     runAlgorithm(cdclAlgorithm(clash), { maxSteps: 50, tracer: rec, policy: policies.teaching })

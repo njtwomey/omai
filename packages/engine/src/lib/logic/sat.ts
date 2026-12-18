@@ -254,7 +254,8 @@ const CDCL_PROPAGATE = {
   payload: { ...propagate.payload, because: 'the clause that forced each literal' },
 }
 
-const CORE = 'a minimal unsatisfiable set of the clauses, by index; none when the formula is satisfiable'
+const CORE =
+  'a minimal unsatisfiable set of the clauses, by index; empty when the formula is satisfiable; not written when the run stopped without an answer'
 
 // Each solver declares what it can emit.
 const DPLL_SCHEMA: TraceSchema = channels({
@@ -762,6 +763,8 @@ function cdclMachine(f: Cnf, options: CdclOptions): Algorithm<CdclMachine> {
     observe: (s) => observeSat(s, s.level, s.assigned),
     conclude: (s, ctx) => {
       if (!ctx.wants('core')) return
+      // A run that stopped on its conflict budget has no answer yet, so it has nothing to say about the clauses.
+      if (s.status === 'running') return
       // A satisfiable formula can fail under assumptions: `failedAssumptions` names those, and no clauses are at fault.
       const atFault = s.status === 'unsat' && (s.failedAssumptions?.length ?? 0) === 0
       const clauses = atFault
@@ -863,7 +866,8 @@ export const cdclChannels: ChannelTable<CdclChannels> = {
  * activities with phase saving, Luby restarts, and assumptions with failed-assumption analysis. Each step propagates
  * and then either analyses a conflict (learning a clause and backjumping) or makes a decision, so the trace shows every
  * decision, implication (with the clause that forced it), conflict and learned clause. A run that ends unsatisfiable
- * can also say why, once, as `core`: a minimal unsatisfiable set of the formula's clauses (see `unsatCore`).
+ * can also say why, once, as `core`: a minimal unsatisfiable set of the formula's clauses (see `unsatCore`). A run that
+ * stopped on its conflict budget without an answer writes no `core`.
  *
  * @param f - The formula.
  * @param options - Assumptions, restarts, decay and a conflict budget.
