@@ -11,20 +11,19 @@ Every item below is opt-in.
 ## The short answer
 
 Recording exists almost everywhere. What is thin is what gets recorded.
-
 - Much of what explains a result is computed and then dropped.
 - The decision a method takes is often not recorded, only its score.
 - Looking back into an earlier step, into an inner run, or across two runs is weak.
 
 ## Faults found
 
-| Fault | What goes wrong | Checked |
-|---|---|---|
-| Forking an agent session with a new seed | the parent's key wins, so both forks repeat the parent (`trace/session.ts`, `fork`) | reproduced |
-| Seed of a saved run | a keyed session writes `seed: 0`; seeking with that seed gives another state (3.53 for 4.16) | reproduced |
-| A run holding NaN or Infinity | `parseRun(exportRun(run))` throws, so a diverged run cannot be reloaded | reproduced |
-| More than 1,000,000 events | recording stops with no mark and the run still ends `completed` | code read |
-| CSV with numeric columns | numbers are read as categories, with no error | tried by the survey |
+| Fault                                    | What goes wrong                                                                              | Checked             |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------- | ------------------- |
+| Forking an agent session with a new seed | the parent's key wins, so both forks repeat the parent (`trace/session.ts`, `fork`)          | reproduced          |
+| Seed of a saved run                      | a keyed session writes `seed: 0`; seeking with that seed gives another state (3.53 for 4.16) | reproduced          |
+| A run holding NaN or Infinity            | `parseRun(exportRun(run))` throws, so a diverged run cannot be reloaded                      | reproduced          |
+| More than 1,000,000 events               | recording stops with no mark and the run still ends `completed`                              | code read           |
+| CSV with numeric columns                 | numbers are read as categories, with no error                                                | tried by the survey |
 
 The first, as code:
 
@@ -52,13 +51,13 @@ second.advance()
 
 ## By area
 
-| Area | Present | Weak | Computed, not exposed | Missing |
-|---|---|---|---|---|
-| Classical models | per-feature contributions for 98 of 251; solver counters | 28 record nothing in fit, 29 only a counter or objective; `linearModel` only its objective | DBSCAN and OPTICS core points, t-SNE and UMAP bandwidths, SMO bias, robust row weights, forest proximity | contributions on trees and forests (TreeSHAP exists but no model can be asked), standard errors of GLM answers |
-| Deep learning and optimisation | activations on main layers, loss and gradient norm, direct solvers' line searches | an estimator fit cannot ask for what the training loop computes | gradient norm and update size per parameter, dead units, optimiser moments, solver diagnostics behind the solver slot | a divergence locator, an autoencoder or graph trainer, lens and probes on the library's own sequence models |
-| Probabilistic and time series | samplers, particle filter, changepoints, nested sampling, resampling tests | the linear Kalman filter shows less than the nonlinear ones | leapfrog counts, which factor message passing damped or skipped | k-hat on the tape, ELBO per variable, state posteriors during Baum-Welch |
-| Decisions and search | learn and act channels on 78 of 81 agents; step metrics in searches and games | mostly scores and counters; probes computed on demand are barely used | tree-search visits, MAP-Elites archive, genetic population, CFR strategy, POMDP alpha vectors | the action and state taken, the point Bayesian optimisation tried, why SAT said no |
-| The recording machinery | cheap flat recording (about 12 bytes per tensor number), sessions that step back and fork | runs inside runs; saved runs | re-running a window with more recorded | a live session from a saved run, the first difference between two runs, forking from an edited state |
+| Area                           | Present                                                                                   | Weak                                                                                       | Computed, not exposed                                                                                                 | Missing                                                                                                        |
+| ------------------------------ | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Classical models               | per-feature contributions for 98 of 251; solver counters                                  | 28 record nothing in fit, 29 only a counter or objective; `linearModel` only its objective | DBSCAN and OPTICS core points, t-SNE and UMAP bandwidths, SMO bias, robust row weights, forest proximity              | contributions on trees and forests (TreeSHAP exists but no model can be asked), standard errors of GLM answers |
+| Deep learning and optimisation | activations on main layers, loss and gradient norm, direct solvers' line searches         | an estimator fit cannot ask for what the training loop computes                            | gradient norm and update size per parameter, dead units, optimiser moments, solver diagnostics behind the solver slot | a divergence locator, an autoencoder or graph trainer, lens and probes on the library's own sequence models    |
+| Probabilistic and time series  | samplers, particle filter, changepoints, nested sampling, resampling tests                | the linear Kalman filter shows less than the nonlinear ones                                | leapfrog counts, which factor message passing damped or skipped                                                       | k-hat on the tape, ELBO per variable, state posteriors during Baum-Welch                                       |
+| Decisions and search           | learn and act channels on 78 of 81 agents; step metrics in searches and games             | mostly scores and counters; probes computed on demand are barely used                      | tree-search visits, MAP-Elites archive, genetic population, CFR strategy, POMDP alpha vectors                         | the action and state taken, the point Bayesian optimisation tried, why SAT said no                             |
+| The recording machinery        | cheap flat recording (about 12 bytes per tensor number), sessions that step back and fork | runs inside runs; saved runs                                                               | re-running a window with more recorded                                                                                | a live session from a saved run, the first difference between two runs, forking from an edited state           |
 
 ## Against the old plans
 
@@ -85,12 +84,12 @@ object (medium). The full ranked list is in [capability/method-gaps.md](capabili
 
 ## How complete the 1,150 indexed methods are
 
-| Point | Yes | No | Unknown |
-|---|---|---|---|
-| Records typed values (one is enough) | 1120 | 21 | 9 |
-| Runs step by step | 971 | 88 | 91 |
-| Ends with an honest status | 397 | 41 | 712 |
-| Checked against a reference | 306 | 2 | 842 |
+| Point                                | Yes  | No  | Unknown |
+| ------------------------------------ | ---- | --- | ------- |
+| Records typed values (one is enough) | 1120 | 21  | 9       |
+| Runs step by step                    | 971  | 88  | 91      |
+| Ends with an honest status           | 397  | 41  | 712     |
+| Checked against a reference          | 306  | 2   | 842     |
 
 "Unknown" means the code alone could not decide it. `learn` is the weakest area: 53 of its 139 methods cannot be
 stepped, and it holds all 41 methods that record no end status.
