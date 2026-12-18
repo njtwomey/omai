@@ -13,13 +13,8 @@ import { foldIn, type Key, uniform } from '../random/index.ts'
 import { image as imageOps } from '../signal/index.ts'
 import {
   add,
-  clip,
   concat,
-  greaterEqual,
   less,
-  logicalAnd,
-  matmul,
-  mean,
   mod,
   mul,
   primalOf,
@@ -35,6 +30,7 @@ import {
 } from '../tensor/index.ts'
 import { gaussianBlur } from './blur.ts'
 import { hsvToRgb, rgbToHsv } from './colour.ts'
+import { adjustBrightness, adjustContrast, adjustSaturation, solarize } from './enhance.ts'
 
 /** The image pixels replaced, with the annotations a resize would leave stale dropped on request. */
 function withPixels(data: ImageData, pixels: Value, dropAnnotations = false): ImageData {
@@ -43,9 +39,6 @@ function withPixels(data: ImageData, pixels: Value, dropAnnotations = false): Im
   const { boxes: _b, boxLabels: _bl, masks: _m, ...rest } = data
   return { ...rest, images }
 }
-
-/** The BT.601 luma weights as a column, so `matmul(x, LUMA)` is the grey of RGB images. */
-const LUMA_COLUMN = tensor([[0.299], [0.587], [0.114]])
 
 /** A per-image yes or no with probability p, as `[n]` booleans. */
 const chance = (key: Key, n: number, p: number): Value => less(uniform(key, [n]), p)
@@ -195,15 +188,9 @@ export function withColourJitter(input: Generated, options: ColourJitterOptions)
   const shifts = where(jittered, mul(sub(mul(uniform(foldIn(options.key, 4), [n]), 2), 1), hue), 0)
   const original: Value = data.images
   let x: Value = original
-  if (b > 0) x = clip(mul(x, perImage(fb)), 0, 1)
-  if (ct > 0) {
-    const middle = mean(matmul(x, LUMA_COLUMN), [1, 2, 3], true)
-    x = clip(add(mul(sub(x, middle), perImage(fc)), middle), 0, 1)
-  }
-  if (s > 0) {
-    const grey = matmul(x, LUMA_COLUMN)
-    x = clip(add(grey, mul(sub(x, grey), perImage(fs))), 0, 1)
-  }
+  if (b > 0) x = adjustBrightness(x, perImage(fb))
+  if (ct > 0) x = adjustContrast(x, perImage(fc))
+  if (s > 0) x = adjustSaturation(x, perImage(fs))
   if (hue > 0) {
     const turns = Array.from(toFlat(shifts))
     const rotated = turns.map((turn, i) => {
@@ -263,7 +250,7 @@ export function withRandomGreyscale(input: Generated, options: RandomGreyscaleOp
   if (c !== 1 && c !== 3) throw new OmaiError('shape', `withRandomGreyscale: images need 1 or 3 channels, got ${c}`)
   const grey = chance(options.key, n, p)
   if (c === 1) return { data, truth: withLatents(input, { greyscaled: mul(grey, 0) }) }
-  const pixels = where(perImage(grey), matmul(data.images, LUMA_COLUMN), data.images)
+  const pixels = where(perImage(grey), adjustSaturation(data.images, 0), data.images)
   return { data: withPixels(data, pixels), truth: withLatents(input, { greyscaled: grey }) }
 }
 
@@ -357,9 +344,9 @@ export function withSolarize(input: Generated, options: SolarizeOptions): Genera
   const p = options.p ?? 0.2
   requireChance(p, 'withSolarize')
   const solarized = chance(options.key, n, p)
-  const invert = logicalAnd(perImage(solarized), greaterEqual(data.images, options.threshold ?? 0.5))
+  const inverted = solarize(data.images, options.threshold ?? 0.5)
   return {
-    data: withPixels(data, where(invert, sub(1, data.images), data.images)),
+    data: withPixels(data, where(perImage(solarized), inverted, data.images)),
     truth: withLatents(input, { solarized }),
   }
 }

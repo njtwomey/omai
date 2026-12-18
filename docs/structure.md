@@ -636,6 +636,7 @@ the import graph between them has no cycles (section 2). Each domain's own summa
 | `nn`              | neural networks: functional layers, modules, blocks, description, training, decoding                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `tune`            | studies, objectives, samplers, pruners, multi-fidelity schedules                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `datasets`        | dataset generators with exact truths, vendored real datasets, themed dataset collections                                                                                                                                                                                                                                                                                                                                                                                                |
+| `data-check`      | faults in a dataset before training: leaks, drift, label errors, near duplicates, gaps, outliers, imbalance                                                                                                                                                                                                                                                                                                                                                                             |
 | `explain`         | attributions (Shapley, LIME, gradients), surrogates, counterfactuals, inspection, data valuation, explanation quality                                                                                                                                                                                                                                                                                                                                                                   |
 | `fairness`        | group, individual and intersectional fairness, bias in data, mitigation, trade-off frontiers                                                                                                                                                                                                                                                                                                                                                                                            |
 | `vision`          | classical computer vision: colour, histograms, contours, features and matching, multi-view geometry, calibration, stereo, tracking, denoising, segmentation, detection                                                                                                                                                                                                                                                                                                                  |
@@ -1537,6 +1538,9 @@ are inlined into `omai-engine/data`. Each modifier also comes as a recipe `Modif
   `withShortcut` (a feature tracking the label at the source and independent of it at the target).
 - `modifiers/leaks.ts`: `withLeak` (a noisy copy of the target, or a target encoding fitted on all rows) and
   `withDuplicates` (exact or jittered copies shuffled in, with the source row of each as truth).
+- `modifiers/augment.ts`: augmentations of tables and point sets: `withJitter` (noise a share of each column's spread),
+  `withSwapNoise` (cells replaced by other rows' values, as in SCARF), both also recipe modifiers, and
+  `withPointAugmentation` (rotate, scale, shift, jitter and drop the points of a cloud, as PointNet trains).
 - `modifiers/images.ts`: image augmentations with their draws kept as truth: `withRandomCrop` (padding, offsets), `withRandomFlip`,
   `withCutout`, `withMixup` and `withCutmix` (weights, partners and soft labels), each also a recipe modifier; and the public
   helpers `requireImages`, `imageDims` and `withLatents` that augmentations in other domains share. The views of self-supervised
@@ -2581,6 +2585,9 @@ representations are in `optim/sparse.ts`.
   Zhang-Suen skeletonisation.
 - `image/geometry.ts`: `mapCoordinates`, affine transforms, shifts, zooms and rotations (orders 0 and 1, every ndimage
   mode), scikit-image resizing and projective warps, Gaussian pyramids, integral images. TODO: spline orders 2 to 5.
+- `image/resample.ts`: resizing with a filter, as Pillow (`resample`: nearest, box, bilinear, hamming, bicubic, lanczos,
+  antialiased when shrinking) and OpenCV's `INTER_AREA` (`area`); the kernels (`resampleFilters`) and the weight matrix
+  of an axis (`resampleWeights`). oracle: `signal/image/resample` (Pillow, OpenCV).
 - `image/segmentation.ts`: Otsu and Li thresholds, marker watershed, Felzenszwalb's graph-based segmentation (`felzenszwalbAlgorithm`, one edge per step, `seg/` paths; `felzenszwalbCoarseness` in `segmentation-options.ts`), exact
   binary graph cuts (by `graph` minimum cut). TODO: SLIC superpixels.
 - `image/motion.ts`: template matching (normalised cross-correlation), phase correlation, block matching, dense
@@ -6581,11 +6588,26 @@ built from: `signal/image`, `numerics/linalg` (blas `dgemm`, lapack), `numerics/
 - `tiling.ts`: `anyResolutionGrid`, the tile grid of a vision-language model for an image of any resolution (the InternVL
   rule: the grid of at most `maxTiles` whose aspect ratio is closest, the resized size, the crops and boxes, and an optional
   thumbnail view). Geometry only; no pixels are resampled.
+- `letterbox.ts`: pictures of any size brought to one shape, each with the matrix that moves boxes: `letterbox` (Pillow's
+  `ImageOps.pad`), `coverCrop` (`ImageOps.fit`), `cropToShape` (torchvision's `center_crop`) and `withImageShape` over a
+  dataset with its boxes and masks. oracle: `vision/letterbox` (Pillow, torchvision).
+- `stitching.ts`: `cutTiles` (overlapping tiles, the last flush with the edge), `tileWindow` (linear, hann, mean),
+  `stitchAlgorithm` (a tile per step, `stitch/` channels: the tile, its corner, the weights, the picture so far) and
+  `stitchTiles`.
 - `augmentations.ts`: the augmentations of self-supervised views as data modifiers (draws kept in `truth.latents`):
   `withRandomResizedCrop` (area and ratio ranges, ten tries then the centred window, bilinear resize), `withColourJitter`
   (brightness, contrast, saturation and an HSV hue turn, each by a factor drawn per image), `withRandomGreyscale`,
   `withGaussianBlur` (sigma range, kernel a share of the image side), `withSolarize`, and `augmentedViews` (a pipeline run twice
   with two keys: SimCLR, BYOL, DINO, VICReg).
+- `enhance.ts`: the photometric operations on an image or a batch: `adjustBrightness`, `adjustContrast`,
+  `adjustSaturation`, `adjustSharpness`, `autoContrast`, `posterize`, `solarize`, `equalizeChannels`.
+- `affine.ts`: `affineMatrix` (torchvision's parametrisation, continuous pixel coordinates), `warpImage` and `warpBoxes`
+  (the upright box around the moved corners, clipped, dropped below a visible share). `random-affine.ts`:
+  `withRandomAffine`, which moves boxes and masks with the pixels. `_annotated.ts` (private): an image with its boxes and
+  mask, warped together.
+- `rand-augment.ts`: RandAugment with torchvision's operations and strengths: `augmentOperations` (the table),
+  `augmentImage`, `randAugmentAlgorithm` (one operation per step, channels `randAugmentChannels`) and
+  `withRandAugment`. oracle: `vision/augmentation` (torchvision).
 - `segmentation.ts`: SLIC superpixels, seeded region growing (`regionGrowingAlgorithm`, a pixel per step), mean-shift segmentation, k-means colour quantisation
   (over `cluster`). `snakes.ts`: active contours. `grabcut.ts`: GrabCut with mixture colour models and min cuts.
   `seams.ts`: seam energy, minimum seams, removal, content-aware resizing (`seamCarveAlgorithm`, a seam per step, `seam/` paths, protect
@@ -7847,6 +7869,28 @@ rendering and splatting. The model is an objective and the optimiser a slot, as 
   and `gaussiansToPly` (the binary `.ply` of the 3-D Gaussian splatting viewers).
 
 built from: `nn`, `optim`, `autodiff`, `trace`, `losses`, `random`, `space`, `tensor`, `datasets`
+
+### 4.62 `data-check/`: faults in a dataset before anything is trained on it (cleanlab, deepchecks, Evidently)
+
+oracle: none; truth from the faults `data/modifiers` plants and from clean generators; the statistics reused are those of
+`stats` and `covariance`, which have their own fixtures
+
+One report on a table as `readTable` or a generator gives it, optionally against a test split. It sits above `learn`
+(which fits the out-of-fold models), `covariance` (the robust fit of the rows) and `stats`; nothing in the core imports
+it. Each finding names its kind, its severity, the column, the rows and the number behind it.
+- `data-check.ts`: `dataCheck` (the report), `dataCheckAlgorithm` (one check, one column or one fold of a check per
+  step; serialisable and resumable) and `dataCheckMethod` (the same in a session), with the channels
+  `dataCheckChannels`: `check/name`, `check/findings`, `finding`, `missing/fraction`, `leak/column`, `leak/score`,
+  `labels/fold`, `labels/suspicion`, `outliers/score`, `outliers/distance`, `drift/column`, `drift/statistic`,
+  `drift/pValue`. The checks: constant and identifier columns; missing shares and gaps that depend on another column;
+  exact, near-exact and repeated rows and test rows copied from training; columns that alone predict the target, target
+  encodings, groups and times shared between splits; labels an out-of-fold model gives to another class and numeric
+  targets far from their prediction; outlying values and rows; class imbalance; drift of a column, of the columns
+  together, of the relation to the target and of the schema.
+- Private parts, one per family of checks: `_frame.ts`, `_design.ts`, `_finding.ts`, `_missing.ts`, `_duplicates.ts`,
+  `_leaks.ts`, `_labels.ts`, `_outliers.ts`, `_imbalance.ts`, `_drift.ts`.
+
+built from: `data`, `learn`, `covariance`, `stats`, `numerics`, `trace`, `space`, `random`, `tensor`, `base`
 
 ## 5. Methods, exposition records and views
 
@@ -9281,7 +9325,7 @@ built from: `data`, `random`, `dists`, `probprog`, `stochastic`, `graph`, `text`
   cannot tell apart), `communityGraphs` (two or three communities at one average degree) and `graphProperties` (the
   edges, triangles, average or highest degree of a random graph, for regression).
 - `images.ts`: `shapes` (with boxes and masks), `digitGlyphs` (its 5 by 7 font as `digitFont`), `barsAndStripes`, geometric scenes with true edges and
-  corners (`geometricScenes`), a small Fashion-MNIST (`fashionMnistTest`, remote, parsed by `parseIdxImages`). The shapes of `shapes`,
+  corners (`geometricScenes`), the resampling test pattern (`zonePlate`, with its local frequency), a small Fashion-MNIST (`fashionMnistTest`, remote, parsed by `parseIdxImages`). The shapes of `shapes`,
   `geometricScenes` and `captionedShapes` (`captions.ts`) are drawn over their bounding boxes, and a scene's polygons by scanlines
   (`_raster.ts`, equal to the even-odd test of every pixel it replaces), with the edge map written in the pass that writes the pixels.
 - `latent-factors.ts`: `latentFactors`, blobs or soft-edged rectangles rendered by tensor ops from independent position, scale and

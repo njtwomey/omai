@@ -30,6 +30,7 @@ export const moduleLoaders: Readonly<Record<string, ModuleLoader>> = {
   'omai-engine/context': () => import('omai-engine/context'),
   'omai-engine/covariance': () => import('omai-engine/covariance'),
   'omai-engine/data': () => import('omai-engine/data'),
+  'omai-engine/data-check': () => import('omai-engine/data-check'),
   'omai-engine/data/modifiers': () => import('omai-engine/data/modifiers'),
   'omai-engine/data/schema': () => import('omai-engine/data/schema'),
   'omai-engine/datasets': () => import('omai-engine/datasets'),

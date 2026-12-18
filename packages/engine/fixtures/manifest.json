@@ -4539,6 +4539,15 @@
       "cases": 5
     },
     {
+      "fixture": "signal/image/resample.json",
+      "source": "oracle/cases/signal/image/resample.py",
+      "reference": {
+        "Pillow": "13.0.0",
+        "opencv": "5.0.0"
+      },
+      "cases": 33
+    },
+    {
       "fixture": "signal/image/segmentation.json",
       "source": "oracle/cases/signal/image/segmentation.py",
       "reference": {
@@ -5937,6 +5946,14 @@
       "cases": 2
     },
     {
+      "fixture": "vision/augmentation.json",
+      "source": "oracle/cases/vision/augmentation.py",
+      "reference": {
+        "torchvision": "0.29.1"
+      },
+      "cases": 33
+    },
+    {
       "fixture": "vision/background.json",
       "source": "oracle/cases/vision/background.py",
       "reference": {
@@ -6074,6 +6091,15 @@
         "opencv-python-headless": "5.0.0.93"
       },
       "cases": 12
+    },
+    {
+      "fixture": "vision/letterbox.json",
+      "source": "oracle/cases/vision/letterbox.py",
+      "reference": {
+        "Pillow": "13.0.0",
+        "torchvision": "0.29.1"
+      },
+      "cases": 96
     },
     {
       "fixture": "vision/lines.json",

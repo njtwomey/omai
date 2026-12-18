@@ -11,6 +11,7 @@ import { OmaiError } from '../base/index.ts'
 import { type Key, keyFromPath } from '../random/index.ts'
 import { contains, type DictSpace, defaults, type SpaceValue } from '../space/index.ts'
 import type { DatasetGenerator, Generated, GeneratorKnobs } from './generator.ts'
+import { jitterModifier, swapNoiseModifier } from './modifiers/augment.ts'
 import {
   correlatedFeaturesModifier,
   missingModifier,
@@ -99,6 +100,8 @@ export const builtinModifiers: Readonly<Record<string, Modifier>> = Object.fromE
     duplicatesModifier,
     subpopulationShiftModifier,
     shortcutModifier,
+    jitterModifier,
+    swapNoiseModifier,
   ].map((m) => [m.name, m]),
 )
 
