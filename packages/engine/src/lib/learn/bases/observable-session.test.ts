@@ -4,10 +4,11 @@ import { describe, expect, it } from 'vitest'
 import { multinomial } from '../../linear/index.ts'
 import { key, normal } from '../../random/index.ts'
 import { toArray, toFlat } from '../../tensor/index.ts'
-import type { Run } from '../../trace/index.ts'
+import type { Config, Run, Session } from '../../trace/index.ts'
 import { decisionTreeClassifier } from '../../trees/index.ts'
 import { mlpClassifier } from '../mlp.ts'
 import { upTo } from './_observed.ts'
+import { extendSession, type SessionForkOptions } from './_session.ts'
 
 const x = toArray(normal(key(1), [40, 3])) as number[][]
 const y = x.map(([a = 0, b = 0]) => (a + b > 0 ? 1 : 0))
@@ -54,6 +55,24 @@ describe('the tape up to a step', () => {
     const before = upTo(s.run(), 1).events
     expect(before.some((e) => e.type === 'end')).toBe(false)
     expect(before.every((e) => !('step' in e) || e.step <= 1)).toBe(true)
+  })
+})
+
+describe('a fork of a wrapped session', () => {
+  it('hands what it was asked to the session it wraps, and wraps the fork', () => {
+    const asked: unknown[] = []
+    const inner: unknown = {
+      fork: (_t: number, options: unknown): unknown => {
+        asked.push(options)
+        return inner
+      },
+    }
+    const wrapped = extendSession(inner as Session<number, Config, string>, () => ({ extra: true }))
+    const options: SessionForkOptions<number> = { seed: 4, inner: 'off', edit: (state) => state + 1 }
+    const fork = wrapped.fork(2, options)
+    expect(asked).toEqual([options])
+    expect(asked[0]).toBe(options)
+    expect(fork.extra).toBe(true)
   })
 })
 

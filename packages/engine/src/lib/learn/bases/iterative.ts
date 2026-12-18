@@ -25,7 +25,10 @@ import type {
   TimingChoice,
 } from '../../trace/index.ts'
 import type { Estimator, EstimatorKind, FitOptions, Fitted, FittedFacts, LearnData, Verbs } from '../estimator.ts'
-import { extendSession } from './_session.ts'
+import { extendSession, type SessionForkOptions } from './_session.ts'
+
+export type { SessionForkOptions } from './_session.ts'
+
 import type { KindPath } from './kinds.ts'
 
 /**
@@ -136,7 +139,7 @@ export interface IterativeSession<S, P extends Json, V extends Verbs & FittedFac
    * value `fit` would return.
    */
   fittedAt(t: number): Fitted<P> & V
-  fork(t: number, options?: { readonly seed?: number; readonly config?: Partial<Config> }): IterativeSession<S, P, V, K>
+  fork(t: number, options?: SessionForkOptions<S, K>): IterativeSession<S, P, V, K>
 }
 
 /**
