@@ -13,7 +13,7 @@ RBF kernel whose dictionary holds every row, kernel ridge on the window for the 
 """
 
 import warnings
-from typing import cast
+from typing import Any
 
 import numpy as np
 import sklearn
@@ -27,9 +27,10 @@ from sklearn.metrics.pairwise import rbf_kernel
 REFERENCE: dict[str, str] = {"scikit-learn": sklearn.__version__}
 
 
-def scalar_gamma(value: float) -> str:
-    """scikit-learn takes a number for gamma; its type stubs only declare the string forms."""
-    return cast("str", value)
+def kernel_ridge(alpha: float, gamma: float) -> KernelRidge:
+    """`KernelRidge` with an RBF kernel; scikit-learn takes numbers here and its stubs declare other types."""
+    params: dict[str, Any] = {"alpha": alpha, "kernel": "rbf", "gamma": gamma}
+    return KernelRidge(**params)
 
 
 def landmark_features(x: FloatArray, xt: FloatArray, gamma: float) -> tuple[FloatArray, FloatArray]:
@@ -56,7 +57,7 @@ def classification_data(g: np.random.Generator, n: int) -> tuple[FloatArray, Flo
 
 def sgd_regressor(eta: float, epochs: int, decay: float | None = None, epsilon: float | None = None) -> SGDRegressor:
     """KLMS (constant step, no decay) or NORMA (`invscaling` step, L2 decay) as scikit-learn's SGDRegressor."""
-    common: dict[str, object] = {
+    common: dict[str, Any] = {
         "fit_intercept": False,
         "max_iter": epochs,
         "tol": None,
@@ -70,7 +71,36 @@ def sgd_regressor(eta: float, epochs: int, decay: float | None = None, epsilon: 
     }
     if epsilon is not None:
         common["epsilon"] = epsilon
-    return SGDRegressor(**common)  # pyright: ignore[reportArgumentType]
+    return SGDRegressor(**common)
+
+
+def perceptron_model() -> Perceptron:
+    """The perceptron update on the rows in order, no intercept, three epochs (the stubs type `tol` as a string)."""
+    params: dict[str, Any] = {
+        "penalty": None,
+        "alpha": 0.0,
+        "fit_intercept": False,
+        "max_iter": 3,
+        "tol": None,
+        "shuffle": False,
+        "eta0": 1.0,
+    }
+    return Perceptron(**params)
+
+
+def passive_aggressive_model(rate: str, c_value: float) -> SGDClassifier:
+    """The passive-aggressive update (`pa1` or `pa2`, `eta0` is C) on the rows in order, no intercept, two epochs."""
+    params: dict[str, Any] = {
+        "loss": "hinge",
+        "penalty": None,
+        "learning_rate": rate,
+        "eta0": c_value,
+        "fit_intercept": False,
+        "max_iter": 2,
+        "tol": None,
+        "shuffle": False,
+    }
+    return SGDClassifier(**params)
 
 
 def run_regressor(
@@ -263,29 +293,12 @@ def cases() -> list[Case]:
     lin_x = np.column_stack([xc[:, 0] + 2.0 * (yc - 0.5), xc[:, 1]])
     lin_xt = xtc.copy()
     for tag, gamma, a, b, c in [("linear", None, lin_x, yc, lin_xt), ("rbf", 0.6, xc, yc, xtc)]:
-        perceptron = Perceptron(
-            penalty=None,  # pyright: ignore[reportArgumentType]
-            alpha=0.0,
-            fit_intercept=False,
-            max_iter=3,
-            tol=None,  # pyright: ignore[reportArgumentType]
-            shuffle=False,
-            eta0=1.0,
-        )
+        perceptron = perceptron_model()
         out.append(classifier_case(f"perceptron/{tag}", "perceptron", perceptron, a, b, c, gamma, epochs=3))
         # PassiveAggressiveClassifier is deprecated in scikit-learn; its update is this learning rate of the SGD
         # classifier (eta0 is C), and plain PA is PA-I with a cap too large to bind.
         for variant, rate, c_value in [("pa", "pa1", 1e12), ("pa1", "pa1", 0.3), ("pa2", "pa2", 0.3)]:
-            pa = SGDClassifier(
-                loss="hinge",
-                penalty=None,  # pyright: ignore[reportArgumentType]
-                learning_rate=rate,  # pyright: ignore[reportArgumentType]
-                eta0=c_value,
-                fit_intercept=False,
-                max_iter=2,
-                tol=None,  # pyright: ignore[reportArgumentType]
-                shuffle=False,
-            )
+            pa = passive_aggressive_model(rate, c_value)
             out.append(
                 classifier_case(
                     f"passive-aggressive/{tag}-{variant}",
@@ -324,7 +337,7 @@ def cases() -> list[Case]:
     xr = uniform(g, (10, 2), -2.0, 2.0)
     yr = np.sin(xr[:, 0]) * np.cos(xr[:, 1]) + 0.05 * g.normal(size=10)
     xtr = uniform(g, (9, 2), -2.0, 2.0)
-    interpolant = KernelRidge(alpha=1e-12, kernel="rbf", gamma=scalar_gamma(0.3)).fit(xr, yr)  # pyright: ignore[reportArgumentType]
+    interpolant = kernel_ridge(1e-12, 0.3).fit(xr, yr)
     out.append(
         case(
             "krls/rbf-ald",
@@ -343,7 +356,7 @@ def cases() -> list[Case]:
     xs = uniform(g, (25, 2), -2.0, 2.0)
     ys = np.sin(xs[:, 0]) * np.cos(xs[:, 1]) + 0.05 * g.normal(size=25)
     window, ridge = 10, 0.05
-    krr = KernelRidge(alpha=ridge, kernel="rbf", gamma=scalar_gamma(0.4))  # pyright: ignore[reportArgumentType]
+    krr = kernel_ridge(ridge, 0.4)
     windowed = krr.fit(xs[-window:], ys[-window:])
     out.append(
         case(

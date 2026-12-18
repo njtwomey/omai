@@ -7,6 +7,7 @@ scaled to unit variance, as scikit-learn's own).
 """
 
 import warnings
+from typing import Any
 
 import numpy as np
 import sklearn
@@ -35,15 +36,17 @@ def cases() -> list[Case]:
     for fun in ("logcosh", "exp", "cube"):
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            ica = FastICA(
-                n_components=k,
-                algorithm="deflation",
-                whiten=False,  # pyright: ignore[reportArgumentType]
-                fun=fun,
-                w_init=init,
-                tol=1e-6,
-                max_iter=500,
-            ).fit(z.T)
+            # The stubs type `whiten` as a string; False is how the data are declared already white.
+            options: dict[str, Any] = {
+                "n_components": k,
+                "algorithm": "deflation",
+                "whiten": False,
+                "fun": fun,
+                "w_init": init,
+                "tol": 1e-6,
+                "max_iter": 500,
+            }
+            ica = FastICA(**options).fit(z.T)
         out.append(
             case(
                 f"deflation/{fun}",

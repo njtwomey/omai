@@ -42,9 +42,11 @@ def cases() -> list[Case]:
         else:
             model = CCA(n_components=k, scale=False, tol=1e-13, max_iter=5000)
         model.fit(x, y)
-        # The scores of the NIPALS iterations; scikit-learn keeps them public for PLSRegression only.
-        xs = np.asarray(model._x_scores)  # pyright: ignore[reportPrivateUsage]
-        ys = np.asarray(model._y_scores)  # pyright: ignore[reportPrivateUsage]
+        # The scores of the NIPALS iterations; scikit-learn keeps them public for PLSRegression only, so they are read
+        # from the fitted attributes by name.
+        attributes = vars(model)
+        xs = np.asarray(attributes["_x_scores"])
+        ys = np.asarray(attributes["_y_scores"])
         correlations = np.asarray([np.corrcoef(xs[:, c], ys[:, c])[0, 1] for c in range(k)])
         out.append(
             case(

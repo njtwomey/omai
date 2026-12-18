@@ -6,7 +6,7 @@ other levels no library fits an expectile in an RKHS; the objective `sum 2 |tau 
 L-BFGS-B on the same objective, to 1e-6 in the fitted values, before it is stored.
 """
 
-from typing import cast
+from typing import Any
 
 import numpy as np
 import sklearn
@@ -19,9 +19,10 @@ from sklearn.metrics.pairwise import rbf_kernel
 REFERENCE: dict[str, str] = {"scikit-learn": sklearn.__version__}
 
 
-def scalar_gamma(value: float) -> str:
-    """scikit-learn takes a number for gamma; its type stubs only declare the string forms."""
-    return cast("str", value)
+def kernel_ridge(alpha: float, gamma: float) -> KernelRidge:
+    """`KernelRidge` with an RBF kernel; scikit-learn takes numbers here and its stubs declare other types."""
+    params: dict[str, Any] = {"alpha": alpha, "kernel": "rbf", "gamma": gamma}
+    return KernelRidge(**params)
 
 
 def expectile_weights(r: FloatArray, tau: float) -> FloatArray:
@@ -61,7 +62,7 @@ def cases() -> list[Case]:
     k = rbf_kernel(x, x, gamma=gamma)
     kt = rbf_kernel(xt, x, gamma=gamma)
     out: list[Case] = []
-    ridge = KernelRidge(alpha=alpha, kernel="rbf", gamma=scalar_gamma(gamma)).fit(x, y)  # pyright: ignore[reportArgumentType]
+    ridge = kernel_ridge(alpha, gamma).fit(x, y)
     out.append(
         case(
             "expectile/mean",

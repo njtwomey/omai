@@ -7,6 +7,8 @@ squared entry, 1/k, averaged over many scikit-learn draws) and the mean ratio of
 distances, with the tolerances a draw of this size warrants.
 """
 
+from typing import Any
+
 import numpy as np
 import sklearn
 from omai_oracle.fixture import Case, case
@@ -15,6 +17,22 @@ from scipy.spatial.distance import pdist
 from sklearn.random_projection import GaussianRandomProjection, SparseRandomProjection
 
 REFERENCE: dict[str, str] = {"scikit-learn": sklearn.__version__}
+
+
+def gaussian_projection(n_components: int, seed: int) -> GaussianRandomProjection:
+    """The projection with a count of components; scikit-learn's stubs declare the argument as a string."""
+    params: dict[str, Any] = {"n_components": n_components, "random_state": seed}
+    return GaussianRandomProjection(**params)
+
+
+def sparse_projection(n_components: int, density: float | None) -> SparseRandomProjection:
+    """The sparse projection, with scikit-learn's default density when none is given."""
+    params: dict[str, Any] = {
+        "n_components": n_components,
+        "density": "auto" if density is None else density,
+        "random_state": 0,
+    }
+    return SparseRandomProjection(**params)
 
 
 def mean_ratio(x: FloatArray, components: FloatArray) -> float:
@@ -43,11 +61,7 @@ def cases() -> list[Case]:
     d, k = 400, 60
     x = g.normal(size=(40, d))
     for density in (None, 0.1, 0.5):
-        sparse = SparseRandomProjection(
-            n_components=k,  # pyright: ignore[reportArgumentType]
-            density=density if density is not None else "auto",  # pyright: ignore[reportArgumentType]
-            random_state=0,
-        )
+        sparse = sparse_projection(k, density)
         r = sparse.fit(x).components_.toarray()
         magnitude = np.unique(np.abs(r[r != 0]))
         assert len(magnitude) == 1
@@ -76,21 +90,8 @@ def cases() -> list[Case]:
                 density=density,
             )
         )
-    gaussian_scale = np.mean(
-        [
-            np.mean(GaussianRandomProjection(n_components=k, random_state=seed).fit(x).components_ ** 2) * k  # pyright: ignore[reportArgumentType]
-            for seed in range(30)
-        ]
-    )
-    ratio = np.mean(
-        [
-            mean_ratio(
-                x,
-                GaussianRandomProjection(n_components=200, random_state=s).fit(x).components_,  # pyright: ignore[reportArgumentType]
-            )
-            for s in range(10)
-        ]
-    )
+    gaussian_scale = np.mean([np.mean(gaussian_projection(k, seed).fit(x).components_ ** 2) * k for seed in range(30)])
+    ratio = np.mean([mean_ratio(x, gaussian_projection(200, s).fit(x).components_) for s in range(10)])
     out.append(
         case(
             "gaussian/scale-and-distortion",

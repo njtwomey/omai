@@ -7,7 +7,7 @@ frequencies from omai's own keys, so they have no scikit-learn counterpart to co
 exact kernel ridge is a bound of `ridgeGap`, checked in the unit tests.
 """
 
-from typing import cast
+from typing import Any
 
 import numpy as np
 import sklearn
@@ -20,9 +20,10 @@ from sklearn.linear_model import Ridge
 REFERENCE: dict[str, str] = {"scikit-learn": sklearn.__version__}
 
 
-def scalar_gamma(value: float) -> str:
-    """scikit-learn takes a number for gamma; its type stubs only declare the string forms."""
-    return cast("str", value)
+def kernel_ridge(alpha: float, gamma: float) -> KernelRidge:
+    """`KernelRidge` with an RBF kernel; scikit-learn takes numbers here and its stubs declare other types."""
+    params: dict[str, Any] = {"alpha": alpha, "kernel": "rbf", "gamma": gamma}
+    return KernelRidge(**params)
 
 
 def cases() -> list[Case]:
@@ -37,7 +38,7 @@ def cases() -> list[Case]:
         ridge = Ridge(alpha=alpha, fit_intercept=fit_intercept).fit(ny.transform(x), y)
         predicted = ridge.predict(ny.transform(xt))
         if not fit_intercept:
-            krr = KernelRidge(alpha=alpha, kernel="rbf", gamma=scalar_gamma(gamma))  # pyright: ignore[reportArgumentType]
+            krr = kernel_ridge(alpha, gamma)
             exact = krr.fit(x, y).predict(xt)
             assert float(np.max(np.abs(exact - predicted))) < 1e-7
         out.append(

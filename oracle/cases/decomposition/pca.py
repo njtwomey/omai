@@ -9,6 +9,8 @@ sparse components of both are supported on the three groups (the supports are co
 components, not the loadings).
 """
 
+from typing import Any
+
 import numpy as np
 import sklearn
 from omai_oracle.fixture import Case, case
@@ -53,14 +55,16 @@ def cases() -> list[Case]:
         )
     )
     # The same components, the same projection of the centred rows.
-    sparse = SparsePCA(
-        n_components=3,
-        alpha=0.6,  # pyright: ignore[reportArgumentType]
-        ridge_alpha=0.05,
-        random_state=0,
-        max_iter=2000,
-        tol=1e-9,
-    ).fit(x)
+    # The stubs type `alpha` as an integer; it is the weight of the L1 penalty.
+    options: dict[str, Any] = {
+        "n_components": 3,
+        "alpha": 0.6,
+        "ridge_alpha": 0.05,
+        "random_state": 0,
+        "max_iter": 2000,
+        "tol": 1e-9,
+    }
+    sparse = SparsePCA(**options).fit(x)
     held = grouped_data(g, 10)
     out.append(
         case(
