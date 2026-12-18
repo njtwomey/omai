@@ -5,7 +5,7 @@
  * image-to-image network with skip connections. `imageNetworks` is the table of the classifiers by name.
  */
 
-import { OmaiError } from '../../base/index.ts'
+import { OmaiError, range } from '../../base/index.ts'
 import { foldIn, type Key, normal } from '../../random/index.ts'
 import {
   bool,
@@ -259,7 +259,7 @@ export function resNet(options: ResNetOptions = {}): NamedSequential {
   }
   let channels = first
   widths.forEach((out, i) => {
-    const blocks = Array.from({ length: depth[i] ?? 1 }, (_, j) => {
+    const blocks = range(depth[i] ?? 1).map((j) => {
       const block = new BasicBlock(channels, out, { stride: i > 0 && j === 0 ? 2 : 1, key: next() })
       channels = out
       return block

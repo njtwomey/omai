@@ -5,7 +5,7 @@
  */
 
 import { vjp } from '../autodiff/index.ts'
-import { OmaiError } from '../base/index.ts'
+import { OmaiError, range } from '../base/index.ts'
 import {
   asTensor,
   broadcastTo,
@@ -181,7 +181,7 @@ export function linearRegions(net: Module, x: TensorLike, options: RegionOptions
   const { out, pullback } = vjp((batch: Value) => net.apply(params, batch, { train: false, buffers }), representatives)
   const outputs = sizeOf((out as Tensor).shape) / count
   const identity = eye(outputs)
-  const rows = Array.from({ length: outputs }, (_, k) => {
+  const rows = range(outputs).map((k) => {
     const column = broadcastTo(sliceAxis(identity, 0, k, k + 1), [count, outputs])
     const gradient = pullback(reshape(column, (out as Tensor).shape) as Value) as Tensor
     return reshape(gradient, [count, features])
