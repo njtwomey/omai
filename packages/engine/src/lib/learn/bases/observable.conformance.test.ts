@@ -270,6 +270,32 @@ const ROWS: readonly ChannelRow[] = [
       same: { transform: 'query/mean' },
     },
   ),
+  row('simclr', () => learn.simclr({ code: 3, hidden: [4], projection: 2, epochs: 2, batchSize: 10 }), values, {
+    defaults: ['train/loss'],
+    answers: { predicted: 'predict' },
+    same: { transform: 'query/code', project: 'query/projection' },
+  }),
+  row('byol', () => learn.byol({ code: 3, hidden: [4], projection: 2, epochs: 2, batchSize: 10 }), values, {
+    defaults: ['train/loss'],
+    answers: { predicted: 'predict' },
+    same: { transform: 'query/code', project: 'query/projection' },
+  }),
+  row('metricEncoder', () => learn.metricEncoder({ code: 3, hidden: [4], steps: 3, perClass: 4 }), classes, {
+    queries: classes.x as number[][],
+    answers: { predicted: 'predict' },
+    same: { transform: 'query/code' },
+  }),
+  row('fewShotNetwork', () => learn.fewShotNetwork({ code: 3, hidden: [4], steps: 3, shots: 1, queries: 1 }), classes, {
+    queries: classes.x as number[][],
+    answers: { predicted: 'predict' },
+    same: { transform: 'query/code' },
+  }),
+  row(
+    'dualEncoder',
+    () => learn.dualEncoder({ code: 3, steps: 3, batchSize: 10 }),
+    { x, y: x.map((r) => [r[1] as number, r[0] as number]) },
+    { answers: { predicted: 'predict' }, same: { transform: 'query/code' } },
+  ),
   row(
     'vectorQuantisedAutoencoder',
     () => learn.vectorQuantisedAutoencoder({ codes: 4, slots: 2, codeWidth: 2, hidden: [3], epochs: 2, batchSize: 10 }),
@@ -283,6 +309,12 @@ const ROWS: readonly ChannelRow[] = [
     {
       answers: { predicted: 'predict', proba: 'predictProba' },
     },
+  ),
+  row(
+    'semiSupervisedClassifier',
+    () => learn.semiSupervisedClassifier({ hidden: [3], steps: 3, batchSize: 4 }),
+    { x: classes.x, y: (classes.y as number[]).map((c, i) => (i % 2 === 0 ? c : -1)) },
+    { queries: classes.x as number[][], answers: { predicted: 'predict', proba: 'predictProba' } },
   ),
   row(
     'gcnClassifier',

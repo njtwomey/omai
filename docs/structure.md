@@ -3741,7 +3741,7 @@ oracle: torch.nn.functional, optax, MONAI, POT, torchvision, scikit-learn, scipy
 Training objectives with a uniform `reduction` option. Evaluation metrics live in `metrics`; where a loss and a metric
 share a concept they share a definition but not a name.
 - `regression.ts`: `mse`, `mae`, `huber`, `smoothL1`, `logCosh`, `pinball`, `expectile`, `poissonNll`, `gaussianNll`,
-  `tweedieDeviance`.
+  `tweedieDeviance`. Predictions and targets have one shape, or one is a single number: nothing else is broadcast.
 - `classification.ts`: binary and categorical cross-entropy (`binaryCrossEntropy`, `binaryCrossEntropyWithLogits`,
   `crossEntropy`: with logits, label smoothing, class weights and ignore index), `focal` (sigmoid) and
   `categoricalFocal`, `nllLoss`, `multiLabelSoftMargin`; the losses for noisy labels: `generalisedCrossEntropy`,
@@ -3773,7 +3773,10 @@ share a concept they share a definition but not a name.
   weighted risk, over the same `EnvironmentBatch`es).
 - `few-shot.ts`: the loss of prototypical networks (Snell et al.): `classPrototypes` (the class means of an embedded support
   set), `prototypeDistances` (squared Euclidean or cosine), `prototypeLogits` (minus the scaled distances) and
-  `prototypicalLoss` (their cross-entropy against the queries' classes, differentiable in both embeddings).
+  `prototypicalLoss` (their cross-entropy against the queries' classes, differentiable in both embeddings); for matching
+  networks (Vinyals et al.), `matchingPrediction` (attention over the support rows, gathered by class) and `matchingLoss`.
+- `metric-learning.ts`: `mineTriplets` (all, batch-hard, semi-hard), `tripletViolations`, `minedTripletLoss`, the
+  proxy losses `proxyNca` and `proxyAnchor`, and `classBalancedBatch` (several rows of each of several classes).
 - `preference.ts`: preference objectives on response log-probabilities: `bradleyTerry` (reward-model pairwise loss with a
   margin), `dpo` (with conservative label smoothing and the reference-free form), `implicitRewards`, `ipo`, `kto`,
   `orpo`, `simpo`, `slic` (the hinge member of the margin family, with a margin), `sequenceLogProb`; `tables.ts` has them as `preferenceLosses` (needs a reference, length-normalised,
@@ -4896,6 +4899,28 @@ modAL for active learning, diffprivlib and opacus for privacy
   shows over-smoothing, and `labelPropagation` with a precomputed graph is the baseline.
 - `link-prediction.ts`: `neighbourhoodLinkPredictor`, the neighbourhood scores of `graph/link-prediction.ts` as an
   estimator of pairs, with the terms each common neighbour adds (`linkScoreTerms`).
+- `self-supervised.ts`: encoders learnt without labels on the trainer base: `simclr` (two views, NT-Xent) and `byol`
+  (predictor, stopped gradient, a moving-average target in the buffers; `momentum: 0` is SimSiam), with `transform`,
+  `project` and `views`. Collapse is watched through `ssl/spread`, `ssl/effectiveRank`, `ssl/alignment`,
+  `ssl/uniformity`, `ssl/knnAccuracy` and `byol/targetGap`.
+- `semi-supervised-network.ts`: `semiSupervisedClassifier`, a network over rows whose targets are partly `-1`, on the
+  iterative base: cross-entropy on the labelled rows plus a ramped term on the unlabelled ones from the table
+  `semiSupervisedMethods` (supervised baseline, pseudo-labels, entropy minimisation, Pi-model, mean teacher, VAT,
+  FixMatch). Channels `semi/...` (losses, weight, share used, confidence, teacher agreement, class shares,
+  probabilities of unlabelled rows) show confirmation bias.
+- `metric-encoder.ts`: `metricEncoder`, a network that learns a metric from labelled rows, with the table
+  `metricLosses` (triplets mined semi-hard, batch-hard or all; supervised contrastive; ProxyNCA; Proxy-Anchor), and
+  `retrievalRecall`. Judged on classes held out of training. Channels `metric/...` (loss, share of triplets that break
+  the margin, recall, distances within and between classes, spread, codes, class vectors).
+- `dual-encoder.ts`: `dualEncoder`, projection heads over the features of two frozen towers, with the table
+  `dualLosses` (CLIP, SigLIP) and a learnt sharpness. Channels `dual/...` (loss, scale, recall both ways, cosines of
+  pairs and non-pairs, codes).
+- `few-shot-network.ts`: `fewShotNetwork`, an embedding trained by episodes to tell new classes apart from a few
+  examples, with the table `fewShotMethods` (prototypical and matching networks) and the verbs `classify` and
+  `evaluate`. Channels `fewshot/...` (loss and accuracy of each episode, its classes, codes, probabilities, class
+  means or attention).
+- `views.ts`: `viewMakers`, the table of what two views of a row are: `tabular` (entries swapped for values the same
+  column takes elsewhere, after SCARF) and `image` (small rotations, shifts and shears, noise and brightness).
 - `physics-informed.ts`: `physicsInformedOscillator`, a network of time fitted to measured rows, the initial
   conditions and the residual of the damped oscillator's equation (`losses/physics.ts`), Adam then L-BFGS;
   `dampedOscillation` is the exact solution and the `pinn/` channels follow the residual, the conditions and the error.
@@ -5481,9 +5506,13 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
   `onTrainStart`, `onEpochStart`, `onBatchStart`, `onAfterBackward` (with gradients), `onBeforeOptimizerStep` (with
   gradients and updates), `onBatchEnd`, `onEpochEnd`, `onValidationEnd` (with validation metrics) and `onTrainEnd`; each
   hook gets `log(name, value)` and `logTensor` (into the run's trace, like `self.log`), `stop(reason)` and
-  `setLearningRateScale`; `onBatchEnd` gets the tapped activations. Built-ins: `gradNormLogger` (global and per
+  `setLearningRateScale`; `onBatchEnd` gets the tapped activations; every hook also has the rows of the run (`data`)
+  and its data loss at any parameters (`lossAt`). Built-ins: `gradNormLogger` (global and per
   parameter), `paramNormLogger`, `valueLogger` (gradient and parameter tensors), `learningRateMonitor`,
   `earlyStopping`, `bestCheckpoint`, `reduceLROnPlateau` (PyTorch's rule), `activationLogger` (activation taps).
+- `training/probes.ts`: what is worked out only when asked for: `rowLosses` and `gradientNoise` (per-row gradients
+  against their mean) over any loss on rows, and the callbacks `rowLossLogger`, `gradientNoiseLogger` and
+  `sharpnessLogger` (the largest Hessian eigenvalue, `optim`'s `sharpness`) over the run's own loss.
 - `training/alternating.ts`: several modules trained against one another: `alternatingAlgorithm` (players of a module,
   an optimiser and a loss that sees every player's parameters, stepped through a schedule with `times` per player; one
   round per step; per-player loss and gradient norm on the tape; buffers carried; frozen players skipped),

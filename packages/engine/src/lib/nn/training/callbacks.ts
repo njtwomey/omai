@@ -4,6 +4,7 @@
  * reducing the learning rate on a plateau.
  */
 
+import type { TabularData } from '../../data/index.ts'
 import { item, norm, type Tensor, toFlat, treePaths, type Value } from '../../tensor/index.ts'
 import {
   type ChannelTable,
@@ -77,7 +78,8 @@ const leaves = (description: string) => stepChannel(description, valueTypes.map(
  * gradient norm is `fit`’s own `gradNorm`), the size of the updates (`updateNorm/...`, `updateRatio/<parameter>`,
  * `clipped`), the full tensors (`grad/<parameter>`, `param/<parameter>`), the learning rate (`lr`, and `lr_scale` when
  * a plateau rule lowers it) and the tapped activations (`activation/<name>`,
- * `activation_norm/<name>`, `activation_zeros/<name>`).
+ * `activation_norm/<name>`, `activation_zeros/<name>`), and the probes of `probes.ts` (`rowLoss`,
+ * `gradNoise/variance`, `gradNoise/signal`, `sharpness`).
  *
  * @example
  * ```ts
@@ -100,6 +102,10 @@ export type CallbackPath =
   | `updateNorm/${string}`
   | `updateRatio/${string}`
   | 'clipped'
+  | 'rowLoss'
+  | 'gradNoise/variance'
+  | 'gradNoise/signal'
+  | 'sharpness'
 
 /**
  * What a training hook sees (the ideas of PyTorch Lightning's hooks, without its machinery): where training is, the
@@ -113,6 +119,13 @@ export interface TrainingHookContext<K extends string = string> {
   /** The index of the minibatch within the epoch. */
   readonly batch: number
   readonly params: Params
+  /** The rows the run is fitted to. */
+  readonly data: TabularData
+  /**
+   * The run's own data loss (its `loss` or `objective`, without the penalty) on `rows` at `params`, the model in
+   * evaluation mode with the buffers of this point of the run. It can be differentiated in `params`.
+   */
+  lossAt(params: Params, rows: TabularData): Value
   /** Log a scalar into the run's trace at this step (Lightning's self.log); recorded when the policy selects it. */
   log(name: K, value: number): void
   /** Log a tensor (by role) into the trace, recorded when the policy selects the name and role. */

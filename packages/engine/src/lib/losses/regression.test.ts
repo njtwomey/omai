@@ -73,4 +73,21 @@ describe('regression losses', () => {
   it('rejects Tweedie powers in (0, 1)', () => {
     expect(() => L.tweedieDeviance([1], [1], { power: 0.5 })).toThrow()
   })
+
+  it('refuses to broadcast predictions against targets of another shape, and takes a single number', () => {
+    const column = [[1], [2], [3]]
+    const row = [1, 2, 3]
+    const losses = [L.mse, L.mae, L.huber, L.logCosh, L.pinball, L.poissonNll, L.smoothL1, L.expectile]
+    for (const loss of losses) {
+      expect(() => loss(column, row)).toThrow(/differ in shape/)
+      expect(() => loss(row, column)).toThrow(/differ in shape/)
+      expect(() => loss(row, [1, 2])).toThrow(/differ in shape/)
+    }
+    expect(() => L.tweedieDeviance(column, row)).toThrow(/differ in shape/)
+    expect(() => L.gaussianNll(column, row, 1)).toThrow(/differ in shape/)
+    expect(item(L.mse(column, 2))).toBeCloseTo(2 / 3, 14)
+    expect(item(L.mse(2, column))).toBeCloseTo(2 / 3, 14)
+    // The variance of the Gaussian may still be one number for all rows.
+    expect(item(L.gaussianNll(row, row, 1))).toBe(0)
+  })
 })
