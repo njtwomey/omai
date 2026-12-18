@@ -254,11 +254,11 @@ const ROWS: readonly ChannelRow[] = [
   row('mlpRegressor', () => learn.mlpRegressor({ hidden: [4], epochs: 2, batchSize: 10 }), values, {
     defaults: ['train/loss'],
   }),
-  // The trainer base answers `predicted` and `proba` alone, so a query has no `transformed`: the code is a channel, held
-  // to what `transform` returns.
+  // The trainer base answers `transformed` too, where the model has `transform`; the code is also a channel, held to the
+  // same verb.
   row('autoencoder', () => learn.autoencoder({ code: 1, hidden: [3], epochs: 2, batchSize: 10 }), values, {
     defaults: ['train/loss'],
-    answers: { predicted: 'predict' },
+    answers: { predicted: 'predict', transformed: 'transform' },
     same: { transform: 'query/code' },
   }),
   row(
@@ -267,18 +267,18 @@ const ROWS: readonly ChannelRow[] = [
     values,
     {
       defaults: ['train/loss'],
-      answers: { predicted: 'predict' },
+      answers: { predicted: 'predict', transformed: 'transform' },
       same: { transform: 'query/mean' },
     },
   ),
   row('simclr', () => learn.simclr({ code: 3, hidden: [4], projection: 2, epochs: 2, batchSize: 10 }), values, {
     defaults: ['train/loss'],
-    answers: { predicted: 'predict' },
+    answers: { predicted: 'predict', transformed: 'transform' },
     same: { transform: 'query/code', project: 'query/projection' },
   }),
   row('byol', () => learn.byol({ code: 3, hidden: [4], projection: 2, epochs: 2, batchSize: 10 }), values, {
     defaults: ['train/loss'],
-    answers: { predicted: 'predict' },
+    answers: { predicted: 'predict', transformed: 'transform' },
     same: { transform: 'query/code', project: 'query/projection' },
   }),
   row('metricEncoder', () => learn.metricEncoder({ code: 3, hidden: [4], steps: 3, perClass: 4 }), classes, {
@@ -301,7 +301,11 @@ const ROWS: readonly ChannelRow[] = [
     'vectorQuantisedAutoencoder',
     () => learn.vectorQuantisedAutoencoder({ codes: 4, slots: 2, codeWidth: 2, hidden: [3], epochs: 2, batchSize: 10 }),
     values,
-    { defaults: ['train/loss'], answers: { predicted: 'predict' }, same: { codes: 'query/codes' } },
+    {
+      defaults: ['train/loss'],
+      answers: { predicted: 'predict', transformed: 'transform' },
+      same: { codes: 'query/codes' },
+    },
   ),
   row(
     'conditionalVariationalAutoencoder',
@@ -311,7 +315,7 @@ const ROWS: readonly ChannelRow[] = [
       // A query of this model is a row followed by its condition: the class of each, as a one-hot row.
       queries: queries.map((q, i) => [...q, ...[0, 1, 2].map((c) => (c === i % 3 ? 1 : 0))]),
       defaults: ['train/loss'],
-      answers: { predicted: 'predict' },
+      answers: { predicted: 'predict', transformed: 'transform' },
       same: { transform: 'query/mean' },
     },
   ),

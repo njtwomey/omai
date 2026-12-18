@@ -427,9 +427,10 @@ function trainerWith<H extends object, K extends string, B, A, F, Q, FC, C>(
       )
       const verbs: Verbs = { ...networkVerbs(p.kind, model, state, classes, () => forward()), ...own }
       const answers: Record<string, Step<unknown>> = {}
-      const { predict, predictProba } = verbs
+      const { predict, predictProba, transform } = verbs
       if (predict !== undefined) answers['predicted'] = step('predicted', () => predict(x))
       if (predictProba !== undefined) answers['proba'] = step('proba', () => predictProba(x))
+      if (transform !== undefined) answers['transformed'] = step('transformed', () => transform(x))
       return { answers: answers as PredictChain<A, Q>['answers'], channels: channels(x, step, forward) }
     }
   })

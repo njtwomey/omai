@@ -78,7 +78,7 @@ import {
 } from '../trace/index.ts'
 import { described } from './_trainer-paths.ts'
 import { heldOut } from './bases/_trainer.ts'
-import type { RegressorAnswers } from './bases/observable.ts'
+import type { RegressorAnswers, TransformerAnswers } from './bases/observable.ts'
 import {
   type NetworkSteps,
   type ObservableTrainerEstimator,
@@ -498,7 +498,7 @@ export type SimclrEstimator = ObservableTrainerEstimator<
   SimclrHyper,
   SimclrPath,
   SelfSupervisedVerbs,
-  RegressorAnswers,
+  RegressorAnswers & TransformerAnswers,
   SelfSupervisedFitChannels,
   SelfSupervisedPredictChannels
 >
@@ -508,7 +508,7 @@ export type ByolEstimator = ObservableTrainerEstimator<
   ByolHyper,
   ByolPath,
   SelfSupervisedVerbs,
-  RegressorAnswers,
+  RegressorAnswers & TransformerAnswers,
   ByolFitChannels,
   SelfSupervisedPredictChannels
 >
@@ -659,7 +659,7 @@ export function simclr(hyper: Partial<SimclrHyper> = {}): SimclrEstimator {
     SimclrHyper,
     SimclrPath,
     SelfSupervisedVerbs,
-    RegressorAnswers,
+    RegressorAnswers & TransformerAnswers,
     SelfSupervisedFitChannels,
     SelfSupervisedPredictChannels
   >(
@@ -725,7 +725,7 @@ export function byol(hyper: Partial<ByolHyper> = {}): ByolEstimator {
     ByolHyper,
     ByolPath,
     SelfSupervisedVerbs,
-    RegressorAnswers,
+    RegressorAnswers & TransformerAnswers,
     ByolFitChannels,
     SelfSupervisedPredictChannels
   >(

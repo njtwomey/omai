@@ -79,6 +79,8 @@ describe('autoencoder', () => {
     expect(toFlat(codes.steps)).toEqual([0, 3, 6])
     const q = fitted.query(rows)
     expect(toFlat(q.observed['query/code'])).toEqual(toFlat(fitted.transform(rows)))
+    // The query answers with the code too, as every transformer's does.
+    expect(toFlat(q.transformed)).toEqual(toFlat(fitted.transform(rows)))
     const perRow = toFlat(q.observed['query/error'])
     expect(perRow).toHaveLength(300)
     expect(perRow.reduce((a, b) => a + b, 0) / 300).toBeCloseTo(meanSquared(rows, q.predicted), 12)

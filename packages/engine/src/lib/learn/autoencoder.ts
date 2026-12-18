@@ -40,7 +40,7 @@ import {
 import { errorOf, rowErrors } from './_autoencoding.ts'
 import { described } from './_trainer-paths.ts'
 import { heldOut, type Layer, layersOf, under } from './bases/_trainer.ts'
-import type { RegressorAnswers } from './bases/observable.ts'
+import type { RegressorAnswers, TransformerAnswers } from './bases/observable.ts'
 import {
   type NetworkSteps,
   type ObservableTrainerEstimator,
@@ -185,7 +185,7 @@ export type AutoencoderEstimator = ObservableTrainerEstimator<
   AutoencoderHyper,
   AutoencoderPath,
   AutoencoderVerbs,
-  RegressorAnswers,
+  RegressorAnswers & TransformerAnswers,
   AutoencoderFitChannels,
   AutoencoderPredictChannels
 >
@@ -280,7 +280,7 @@ export function autoencoder(hyper: Partial<AutoencoderHyper> = {}): AutoencoderE
     AutoencoderHyper,
     AutoencoderPath,
     AutoencoderVerbs,
-    RegressorAnswers,
+    RegressorAnswers & TransformerAnswers,
     AutoencoderFitChannels,
     AutoencoderPredictChannels
   >(

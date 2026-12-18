@@ -62,7 +62,7 @@ import {
   widthOf,
 } from './_autoencoding.ts'
 import { described } from './_trainer-paths.ts'
-import type { RegressorAnswers } from './bases/observable.ts'
+import type { RegressorAnswers, TransformerAnswers } from './bases/observable.ts'
 import {
   type ObservableTrainerEstimator,
   observableTrainer,
@@ -184,7 +184,7 @@ export type VaeEstimator = ObservableTrainerEstimator<
   VaeHyper,
   VaePath,
   VaeVerbs,
-  RegressorAnswers,
+  RegressorAnswers & TransformerAnswers,
   VaeFitChannels,
   VaePredictChannels
 >
@@ -214,7 +214,14 @@ export function variationalAutoencoder(hyper: Partial<VaeHyper> = {}): VaeEstima
     ...h,
     optimiser: completeOption(optimisers, h.optimiser ?? VAE_DEFAULTS.optimiser),
   })
-  return observableTrainer<VaeHyper, VaePath, VaeVerbs, RegressorAnswers, VaeFitChannels, VaePredictChannels>(
+  return observableTrainer<
+    VaeHyper,
+    VaePath,
+    VaeVerbs,
+    RegressorAnswers & TransformerAnswers,
+    VaeFitChannels,
+    VaePredictChannels
+  >(
     {
       name: 'variationalAutoencoder',
       kind: 'transformer',
@@ -455,7 +462,7 @@ export type VqVaeEstimator = ObservableTrainerEstimator<
   VqVaeHyper,
   VqVaePath,
   VqVaeVerbs,
-  RegressorAnswers,
+  RegressorAnswers & TransformerAnswers,
   VqVaeFitChannels,
   VqVaePredictChannels
 >
@@ -492,7 +499,14 @@ export function vectorQuantisedAutoencoder(hyper: Partial<VqVaeHyper> = {}): VqV
     ...h,
     optimiser: completeOption(optimisers, h.optimiser ?? VQ_VAE_DEFAULTS.optimiser),
   })
-  return observableTrainer<VqVaeHyper, VqVaePath, VqVaeVerbs, RegressorAnswers, VqVaeFitChannels, VqVaePredictChannels>(
+  return observableTrainer<
+    VqVaeHyper,
+    VqVaePath,
+    VqVaeVerbs,
+    RegressorAnswers & TransformerAnswers,
+    VqVaeFitChannels,
+    VqVaePredictChannels
+  >(
     {
       name: 'vectorQuantisedAutoencoder',
       kind: 'transformer',

@@ -71,7 +71,7 @@ import {
   widthOf,
 } from './_autoencoding.ts'
 import { described } from './_trainer-paths.ts'
-import type { RegressorAnswers } from './bases/observable.ts'
+import type { RegressorAnswers, TransformerAnswers } from './bases/observable.ts'
 import {
   type ObservableTrainerEstimator,
   observableTrainer,
@@ -414,7 +414,7 @@ export type CvaeEstimator = ObservableTrainerEstimator<
   CvaeHyper,
   CvaePath,
   CvaeVerbs,
-  RegressorAnswers,
+  RegressorAnswers & TransformerAnswers,
   CvaeFitChannels,
   CvaePredictChannels
 >
@@ -449,7 +449,14 @@ export function conditionalVariationalAutoencoder(hyper: Partial<CvaeHyper> = {}
     ...h,
     optimiser: completeOption(optimisers, h.optimiser ?? CVAE_DEFAULTS.optimiser),
   })
-  return observableTrainer<CvaeHyper, CvaePath, CvaeVerbs, RegressorAnswers, CvaeFitChannels, CvaePredictChannels>(
+  return observableTrainer<
+    CvaeHyper,
+    CvaePath,
+    CvaeVerbs,
+    RegressorAnswers & TransformerAnswers,
+    CvaeFitChannels,
+    CvaePredictChannels
+  >(
     {
       name: WHO,
       kind: 'transformer',
