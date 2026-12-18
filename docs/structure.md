@@ -5577,8 +5577,16 @@ resumed at trial t draws exactly what an uninterrupted run would.
   refined by L-BFGS-B) and `gpSampler`. TODO(tune): multi-objective acquisition (log expected hypervolume improvement).
 - `acquisitions.ts`: `ucbBeta` (the GP-UCB schedule of Srinivas et al.), max-value entropy search with Gumbel samples of
   the minimum (`maxValueSamples`, `maxValueEntropySearch`), multi-point expected improvement by Monte Carlo with common
-  random numbers, and the exact two-objective `expectedHypervolumeImprovement` (Emmerich et al.). Oracle: scipy
-  (closed forms, quartiles by brentq, numerical integration of q-EI) and pymoo's hypervolume integrated by scipy.
+  random numbers, `batchExpectedImprovement` (the q-EI of a batch with each further candidate, for every candidate at
+  once, which fills a batch greedily), `expectedImprovementLogNormal` (SMAC's criterion for a positive objective
+  predicted on the log scale) and the exact two-objective `expectedHypervolumeImprovement` (Emmerich et al.). Oracle:
+  scipy (closed forms, quartiles by brentq, numerical integration of q-EI and of the log-normal improvement) and
+  pymoo's hypervolume integrated by scipy.
+- `forest-surrogate.ts`: `fitForestSurrogate`, a random forest as the surrogate of Bayesian optimisation (SMAC: the trees'
+  mean, their spread plus the variance in the leaves), and `treePredictions`, what every tree says at every row; from
+  `ensembles` (`randomForestRegressor`) and `trees`.
+- `_grid.ts`: the candidate grid of the optimisation loops over a box (a regular grid, scrambled Sobol' points where none
+  of a size fits) and the check of the box; shared by `bayesian-loop.ts` and `multi-fidelity-loop.ts`.
 - `bayesian-loop.ts`: `bayesianOptimisationAlgorithm`, Bayesian optimisation over a box as an `Algorithm` whose every state
   holds the observations, the posterior mean and standard deviation on a grid, the acquisition (EI, PI, the confidence
   bound with a fixed or Srinivas beta, Thompson sampling, max-value entropy search), the next point and the best so far;
@@ -5586,8 +5594,18 @@ resumed at trial t draws exactly what an uninterrupted run would.
   refined by L-BFGS-B; batches filled by the kriging believer, constant liars or independent Thompson draws, with the
   fantasies and the acquisition before each pick in the state; Thompson draws of one surrogate share one factor of its
   covariance. The default grid fits the acquisition's limit (the largest side within it, scrambled Sobol' points where
-  not even 3 a side fit). The points tried at each step go on the tape. Constraints and forest surrogates are not there
-  yet.
+  not even 3 a side fit). The points tried at each step go on the tape. The surrogate may be a forest
+  (`forest-surrogate.ts`; its Thompson draw is one tree, ties of its flat acquisition broken at random, no L-BFGS-B or
+  q-EI); `constraints` (each at most 0) are modelled like the objective and the acquisition is multiplied by the
+  probability that all hold, or is that probability until a point holds them all (`probabilityFeasible` in the state);
+  `logCost` fits the logarithm of a positive objective and takes the log-normal EI; `interleaveRandom` draws every k-th
+  proposal at random (SMAC; every 4th for a forest); the batch strategy `qei` adds the grid point that gives the batch
+  the largest multi-point expected improvement.
+- `multi-fidelity-loop.ts`: `multiFidelityBayesianOptimisationAlgorithm`, Bayesian optimisation with a cheap and an
+  expensive objective: a nested design, the two-fidelity process of `gp/multi-fidelity.ts` refitted at each step (the
+  multiplier warm-started), the expected improvement of the expensive function on a grid for where, and for which
+  fidelity the one whose evaluation removes more of the expensive function's variance per unit cost; a budget in cost
+  ends the run `completed`; both posteriors, the gains and the cost spent are in every state.
 - `pruners.ts`: median, percentile, threshold, patient, successive-halving (ASHA) and Hyperband pruners, and the no-op
   pruner, decision for decision as Optuna's.
 - `schedules.ts`: multi-fidelity schedules as data (successive halving, Hyperband brackets, ASHA rungs),
@@ -8159,6 +8177,7 @@ built from: `kernels`, `numerics/linalg` (differentiable Cholesky), `optim`, `di
 - `multi-output.ts`: intrinsic and linear coregionalisation models.
 - `latent.ts`: GPLVM and Bayesian GPLVM.
 - `relevance-vector.ts`: relevance vector machines.
+- `multi-fidelity.ts`: Kennedy and O'Hagan's two-fidelity Gaussian process (`multiFidelityGp`).
 
 `multiclass/` (sklearn.multiclass, sklearn.multioutput)
 built from: `learn`

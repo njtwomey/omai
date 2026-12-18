@@ -7,7 +7,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { choleskyJitter } from '../numerics/linalg/index.ts'
+import { choleskyJitter, solveTriangular } from '../numerics/linalg/index.ts'
 import { brentq } from '../numerics/roots/index.ts'
 import { logNdtr, ndtr, normalPdf } from '../numerics/special/index.ts'
 import { type Key, normal, uniform } from '../random/index.ts'
@@ -15,8 +15,10 @@ import {
   add,
   asTensor,
   concat,
+  diagonal,
   div,
   exp,
+  full,
   log,
   matmul,
   maximum,
@@ -27,11 +29,13 @@ import {
   neg,
   reshape,
   sliceAxis,
+  sqrt,
   std as stdOf,
   sub,
   sum,
   type Tensor,
   type TensorLike,
+  take,
   toFlat,
   transpose,
   type Value,
@@ -244,6 +248,92 @@ export function multiPointExpectedImprovement(
   const value = toFlat(meanAlong(improvement))[0] ?? 0
   const se = n > 1 ? (toFlat(stdOf(improvement, undefined, { ddof: 1 }))[0] ?? 0) / Math.sqrt(n) : Number.NaN
   return { value, se }
+}
+
+/**
+ * Expected improvement of a positive objective whose logarithm is predicted: for Y = exp(Z), Z ~ N(mean, std^2),
+ * E[max(best - Y, 0)] = best Phi(v) - exp(mean + std^2 / 2) Phi(v - std) with v = (log best - mean) / std. It is
+ * SMAC's criterion for run times and other costs that span orders of magnitude, modelled on the log scale.
+ *
+ * @param mean - The predicted means of log y.
+ * @param std - Their standard deviations (positive).
+ * @param best - The best (smallest) value so far, on the scale of y (positive).
+ * @returns EI, on the scale of y.
+ * @throws OmaiError with code `value` when `best` is not positive.
+ * @concept bayesian-optimisation
+ * @reference Hutter, Hoos, Leyton-Brown and Murphy (2009), An experimental investigation of model-based parameter
+ *   optimisation: SPO and beyond.
+ * @example
+ * ```ts
+ * import { expectedImprovementLogNormal } from 'omai-engine/tune'
+ * import { toFlat } from 'omai-engine/tensor'
+ * toFlat(expectedImprovementLogNormal([0], [1], 1)) // => [0.238422]
+ * ```
+ */
+export function expectedImprovementLogNormal(mean: TensorLike, std: TensorLike, best: number): Value {
+  if (!(best > 0)) throw new OmaiError('value', 'expectedImprovementLogNormal: the best value must be positive')
+  const v = div(sub(Math.log(best), mean), std)
+  return sub(mul(best, ndtr(v)), mul(exp(add(mean, mul(mul(std, std), 0.5))), ndtr(sub(v, std))))
+}
+
+/**
+ * Multi-point expected improvement of the chosen points together with each further candidate, for every candidate at
+ * once, over the same draws: what a greedy batch picks its next point by.
+ *
+ * @param mean - The predicted means of all candidates, `[m]`.
+ * @param cov - Their joint covariance, `[m, m]`.
+ * @param chosen - The candidates already in the batch.
+ * @param best - The best (smallest) value so far.
+ * @param draws - Standard normal draws `[S, chosen + 1]` (common to every candidate).
+ * @returns The q-EI of `chosen` with each candidate added, `[m]`.
+ * @throws OmaiError with code `value` when the draws do not have one column more than the points chosen.
+ * @concept bayesian-optimisation
+ * @example
+ * ```ts
+ * import { batchExpectedImprovement } from 'omai-engine/tune'
+ * import { key, normal } from 'omai-engine/random'
+ * import { toFlat } from 'omai-engine/tensor'
+ * // Two candidates alike and one independent of them: having chosen the first, its twin adds nothing.
+ * const cov = [[1, 1, 0], [1, 1, 0], [0, 0, 1]]
+ * const q = toFlat(batchExpectedImprovement([0, 0, 0], cov, [0], 0, normal(key(0), [4000, 2])))
+ * (q[2] ?? 0) > (q[1] ?? 0) + 0.2 // => true
+ * ```
+ */
+export function batchExpectedImprovement(
+  mean: TensorLike,
+  cov: TensorLike,
+  chosen: readonly number[],
+  best: number,
+  draws: TensorLike,
+): Value {
+  const mu = asTensor(mean) as Tensor
+  const k = asTensor(cov) as Tensor
+  const z = asTensor(draws) as Tensor
+  const j = chosen.length
+  const m = mu.shape[0] ?? 0
+  if (z.shape.length !== 2 || z.shape[1] !== j + 1)
+    throw new OmaiError('value', `batchExpectedImprovement: the draws must be [S, ${j + 1}]`)
+  const last = reshape(sliceAxis(z, 1, j, j + 1), [-1, 1])
+  const variances = diagonal(k)
+  let loading: Value = zeros([0, m])
+  let explained: Value = zeros([m])
+  // The smallest value among the points chosen, in each draw [S, 1].
+  let lowest: Value = full([z.shape[0] ?? 0, 1], best)
+  let shared: Value = zeros([z.shape[0] ?? 0, m])
+  if (j > 0) {
+    const at = Int32Array.from(chosen)
+    const rows = take(k, at, 0)
+    const l = choleskyJitter(take(rows, at, 1)).l
+    loading = solveTriangular(l, rows, { lower: true })
+    explained = sum(mul(loading, loading), 0)
+    const head = sliceAxis(z, 1, 0, j)
+    const taken = add(take(mu, at, 0), matmul(head, transpose(l)))
+    lowest = minimum(lowest, min(taken, 1, true))
+    shared = matmul(head, loading)
+  }
+  const rest = sqrt(maximum(sub(variances, explained), 0))
+  const candidate = add(add(mu, shared), mul(last, rest))
+  return meanAlong(maximum(sub(best, minimum(lowest, candidate)), 0), 0)
 }
 
 /** E[(u - Y)^+] for Y ~ N(mu, sigma^2), broadcast: (u - mu) Phi((u - mu) / sigma) + sigma phi((u - mu) / sigma). */

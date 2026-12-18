@@ -5761,7 +5761,7 @@
         "pymoo": "0.6.2",
         "numpy": "2.5.4"
       },
-      "cases": 7
+      "cases": 8
     },
     {
       "fixture": "tune/bayesian.json",
