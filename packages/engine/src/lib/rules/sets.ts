@@ -11,22 +11,22 @@ import { type Json, OmaiError } from '../base/index.ts'
 import type { LearnData } from '../learn/estimator.ts'
 import {
   type Algorithm,
-  type ChannelTable,
-  type CountSteps,
-  channels,
+  channelSchema,
   type ObservationOf,
-  type RealSteps,
   type RunOptions,
   runAlgorithm,
-  type Stepped,
-  stepChannel,
-  stepChannels,
   type TraceSchema,
-  valueTypes,
 } from '../trace/index.ts'
 import type { FittedTree } from '../trees/index.ts'
 import { countClasses, type RuleData, ruleData } from './_table.ts'
-import type { AddedFeature, ExaminedFeature } from './channels.ts'
+import {
+  type AddedFeature,
+  type DecisionTableChannels,
+  decisionTableChannels,
+  type ExaminedFeature,
+  type OneRChannels,
+  oneRChannels,
+} from './channels.ts'
 import { argmaxOf, type Literal, type Rule, type RuleModel } from './rule.ts'
 
 const allRows = (rd: RuleData): Int32Array => Int32Array.from({ length: rd.n }, (_, i) => i)
@@ -100,50 +100,7 @@ function featureRules(rd: RuleData, j: number, minBucket: number): Rule[] {
   })
 }
 
-/** What {@link oneRAlgorithm} writes. */
-export interface OneRChannels {
-  readonly errors: RealSteps
-  readonly bestErrors: RealSteps
-  readonly rules: CountSteps
-  readonly feature: Stepped<readonly ExaminedFeature[]>
-}
-
-/**
- * The channels of {@link oneRAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { oneRChannels } from 'omai-engine/rules'
- * Object.keys(oneRChannels) // => ['errors', 'bestErrors', 'rules', 'feature']
- * ```
- */
-export const oneRChannels: ChannelTable<OneRChannels> = {
-  errors: stepChannels.real('training errors of the feature just examined', 'lower'),
-  bestErrors: stepChannels.real('training errors of the best feature so far', 'lower'),
-  rules: stepChannels.integer('rules of the feature just examined'),
-  feature: stepChannel(
-    'a feature examined',
-    valueTypes.record({ feature: valueTypes.integer(), errors: valueTypes.integer() }),
-  ),
-}
-
-const ONER_SCHEMA: TraceSchema = channels({
-  metrics: {
-    errors: { description: oneRChannels.errors.description, direction: 'lower' },
-    bestErrors: {
-      description: oneRChannels.bestErrors.description,
-      direction: 'lower',
-      quantity: 'objective',
-    },
-    rules: { description: oneRChannels.rules.description },
-  },
-  messages: {
-    feature: {
-      description: oneRChannels.feature.description,
-      payload: { feature: 'index', errors: 'training errors' },
-    },
-  },
-})
+const ONER_SCHEMA: TraceSchema = channelSchema(oneRChannels)
 
 /**
  * OneR as a traced algorithm, one feature per step: the rules that feature's values give (the majority class of each
@@ -318,46 +275,7 @@ function looAccuracy(rd: RuleData, codes: readonly Int32Array[], subset: readonl
   return right / Math.max(1, rd.n)
 }
 
-/** What {@link decisionTableAlgorithm} writes. */
-export interface DecisionTableChannels {
-  readonly accuracy: RealSteps
-  readonly features: CountSteps
-  readonly cells: CountSteps
-  readonly add: Stepped<readonly AddedFeature[]>
-}
-
-/**
- * The channels of {@link decisionTableAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { decisionTableChannels } from 'omai-engine/rules'
- * Object.keys(decisionTableChannels) // => ['accuracy', 'features', 'cells', 'add']
- * ```
- */
-export const decisionTableChannels: ChannelTable<DecisionTableChannels> = {
-  accuracy: stepChannels.real('leave-one-out accuracy of the table', 'higher'),
-  features: stepChannels.integer('features in the table'),
-  cells: stepChannels.integer('cells in the table'),
-  add: stepChannel(
-    'a feature added to the table',
-    valueTypes.record({ feature: valueTypes.integer(), accuracy: valueTypes.real() }),
-  ),
-}
-
-const TABLE_SCHEMA: TraceSchema = channels({
-  metrics: {
-    accuracy: { description: decisionTableChannels.accuracy.description, direction: 'higher', quantity: 'objective' },
-    features: { description: decisionTableChannels.features.description },
-    cells: { description: decisionTableChannels.cells.description },
-  },
-  messages: {
-    add: {
-      description: decisionTableChannels.add.description,
-      payload: { feature: 'index', accuracy: 'leave-one-out accuracy' },
-    },
-  },
-})
+const TABLE_SCHEMA: TraceSchema = channelSchema(decisionTableChannels)
 
 /**
  * The decision table majority classifier (Kohavi 1995) as a traced algorithm: a forward search over feature subsets

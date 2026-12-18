@@ -17,21 +17,14 @@ import { foldIn, permutation } from '../random/index.ts'
 import { item } from '../tensor/index.ts'
 import {
   type Algorithm,
-  type ChannelTable,
-  type CountSteps,
-  channels,
+  channelSchema,
   type ObservationOf,
-  type RealSteps,
   type RunOptions,
   runAlgorithm,
-  type Stepped,
-  stepChannel,
-  stepChannels,
   type TraceSchema,
-  valueTypes,
 } from '../trace/index.ts'
 import { conflicts, countClasses, type LiteralPool, literalPool, type RuleData, ruleData } from './_table.ts'
-import type { RipperStep } from './channels.ts'
+import { type RipperChannels, type RipperStep, ripperChannels } from './channels.ts'
 import { coverageOf, type Literal, literalText, type Rule, type RuleModel } from './rule.ts'
 
 /** Options of RIPPER. */
@@ -77,58 +70,7 @@ export type RipperState = {
   readonly event: { readonly kind: string; readonly detail: string } | null
 }
 
-/** What {@link ripperAlgorithm} writes. */
-export interface RipperChannels {
-  readonly rules: CountSteps
-  readonly descriptionLength: RealSteps
-  readonly minDescriptionLength: RealSteps
-  readonly inPlay: CountSteps
-  readonly step: Stepped<readonly RipperStep[]>
-}
-
-/**
- * The channels of {@link ripperAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { ripperChannels } from 'omai-engine/rules'
- * Object.keys(ripperChannels).length // => 5
- * ```
- */
-export const ripperChannels: ChannelTable<RipperChannels> = {
-  rules: stepChannels.integer('rules in the rule set so far'),
-  descriptionLength: stepChannels.real('description length of the current class’s rule set in bits', 'lower'),
-  minDescriptionLength: stepChannels.real('the shortest description length seen for this class', 'lower'),
-  inPlay: stepChannels.integer('rows not covered by an earlier class’s rules'),
-  step: stepChannel(
-    'what the step did: a rule grown, a stop, a revision',
-    valueTypes.record({ kind: valueTypes.text(), detail: valueTypes.text() }),
-  ),
-}
-
-const RIPPER_SCHEMA: TraceSchema = channels({
-  metrics: {
-    rules: { description: ripperChannels.rules.description },
-    descriptionLength: {
-      description: ripperChannels.descriptionLength.description,
-      unit: 'bits',
-      direction: 'lower',
-      quantity: 'objective',
-    },
-    minDescriptionLength: {
-      description: ripperChannels.minDescriptionLength.description,
-      unit: 'bits',
-      direction: 'lower',
-    },
-    inPlay: { description: ripperChannels.inPlay.description },
-  },
-  messages: {
-    step: {
-      description: ripperChannels.step.description,
-      payload: { kind: 'event kind', detail: 'text' },
-    },
-  },
-})
+const RIPPER_SCHEMA: TraceSchema = channelSchema(ripperChannels)
 
 const log2 = Math.log2
 
