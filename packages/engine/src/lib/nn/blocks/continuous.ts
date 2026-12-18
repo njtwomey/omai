@@ -191,6 +191,11 @@ export class ODEBlock extends Composite {
     return this.trajectory ? stack(ys, 0) : (ys[ys.length - 1] as Value)
   }
 
+  /** None: the field is applied inside the solver, many times for one output, so no layer of it has one output to tap. */
+  override tapNames(): readonly string[] {
+    return []
+  }
+
   outputShape(s: readonly number[]): number[] {
     return this.trajectory ? [this.times.length, ...s] : [...s]
   }

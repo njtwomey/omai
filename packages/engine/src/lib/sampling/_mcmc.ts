@@ -17,6 +17,14 @@ export function checkStepSize(stepSize: number, name: string): void {
   if (!(stepSize > 0)) throw new OmaiError('value', `${name}: the step size must be positive`)
 }
 
+/**
+ * Refuse a target acceptance rate that no chain can average: an adaptation aiming for it drives the step size to zero or
+ * to the largest numbers and reports a finished warm-up.
+ */
+export function checkTargetAcceptance(target: number, name: string): void {
+  if (!(target > 0 && target < 1)) throw new OmaiError('value', `${name}: targetAcceptance must lie in (0, 1)`)
+}
+
 /** One uniform draw in [0, 1). */
 export function uniformOne(key: Key): number {
   return uniform(key, [1]).data[0] ?? 0

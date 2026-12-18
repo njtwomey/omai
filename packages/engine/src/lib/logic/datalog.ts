@@ -5,7 +5,7 @@
  * was obtained.
  */
 
-import { type Json, OmaiError } from '../base/index.ts'
+import { OmaiError } from '../base/index.ts'
 import { condensation, digraph, topologicalSort } from '../graph/index.ts'
 import { type Structure, type StructureEdge, type StructureNode, structure } from '../scene/index.ts'
 import {
@@ -13,6 +13,7 @@ import {
   type ChannelTable,
   type CountSteps,
   channels,
+  type ObservationOf,
   type RealSteps,
   type RunOptions,
   runAlgorithm,
@@ -335,7 +336,7 @@ const DATALOG_SCHEMA: TraceSchema = channels({
     facts: { description: 'facts derived so far (including the given ones)' },
     delta: { description: 'new facts in the last round' },
     stratum: { description: 'the stratum being evaluated' },
-    round: { description: 'round within the stratum' },
+    stratumRound: { description: 'round within the stratum' },
   },
   messages: {
     round: {
@@ -433,14 +434,14 @@ function datalogMachine(p: DatalogProgram, options: DatalogOptions): Algorithm<D
     },
     done: (s) => (s.status === 'fixpoint' ? 'converged' : s.facts >= maxFacts ? 'stopped' : undefined),
     reason: (_, __, status) => (status === 'stopped' ? `the model grew past ${maxFacts} facts` : undefined),
-    observe: (s) => {
+    observe: (s): ObservationOf<DatalogChannels> => {
       const last = s.history[s.history.length - 1]
       return {
-        metrics: { facts: s.facts, delta: s.delta.length, stratum: s.stratum, round: s.round },
+        metrics: { facts: s.facts, delta: s.delta.length, stratum: s.stratum, stratumRound: s.round },
         messages:
           last === undefined
             ? []
-            : [{ kind: 'round', payload: { ...last, facts: s.delta.map((f) => termToString(f)) } as Json }],
+            : [{ kind: 'round', payload: { ...last, facts: s.delta.map((f) => termToString(f)) } }],
       }
     },
   }
@@ -459,6 +460,7 @@ export interface DatalogChannels {
   readonly facts: CountSteps
   readonly delta: RealSteps
   readonly stratum: RealSteps
+  readonly stratumRound: CountSteps
   readonly round: Stepped<readonly EvaluationRound[]>
 }
 
@@ -468,13 +470,14 @@ export interface DatalogChannels {
  * @example
  * ```ts
  * import { datalogChannels } from 'omai-engine/logic'
- * Object.keys(datalogChannels) // => ['facts', 'delta', 'stratum', 'round']
+ * Object.keys(datalogChannels) // => ['facts', 'delta', 'stratum', 'stratumRound', 'round']
  * ```
  */
 export const datalogChannels: ChannelTable<DatalogChannels> = {
   facts: stepChannels.integer('facts derived so far (including the given ones)'),
   delta: stepChannels.real('new facts in the last round'),
   stratum: stepChannels.real('the stratum being evaluated'),
+  stratumRound: stepChannels.integer('round within the stratum'),
   round: stepChannel(
     'a round of bottom-up evaluation',
     valueTypes.record({

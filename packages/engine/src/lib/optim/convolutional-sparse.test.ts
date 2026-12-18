@@ -345,7 +345,7 @@ describe('the learner as an algorithm', () => {
       policy: { ...policies.minimal, metrics: true, tensors: true, roles: ['param', 'state'], detail: 'full' },
     })
     const names = new Set(rec.events.flatMap((e) => (e.type === 'metric' ? [e.name] : [])))
-    for (const n of ['objective', 'fit', 'nonzeros', 'change']) expect(names.has(n)).toBe(true)
+    for (const n of ['cdl/objective', 'cdl/fit', 'cdl/nonzeros', 'cdl/change']) expect(names.has(n)).toBe(true)
     const tensors = new Set(rec.events.flatMap((e) => (e.type === 'tensor' ? [e.name] : [])))
     expect(tensors.has('filters')).toBe(true)
     expect(tensors.has('codes')).toBe(true)

@@ -8,13 +8,16 @@ Part of [numerics](../numerics.md).
 
 - function `beamSearch`: Beam search over a label tree: top labels from few scores. `src/lib/numerics/spatial/label-tree.ts:173` `omai-engine/numerics/spatial`
 - function `binaryCodes`: Binary embedding codes: sign bits packed 32 to a word. `src/lib/numerics/spatial/binary-codes.ts:55` `omai-engine/numerics/spatial`
+- function `codePrefixTree`: The hierarchy of items that share their first codes. `src/lib/numerics/spatial/quantisation.ts:716` `omai-engine/numerics/spatial`
 - function `hammingSimilarities`: Hamming similarity of binary codes: bits that agree, by XOR and popcount. `src/lib/numerics/spatial/binary-codes.ts:113` `omai-engine/numerics/spatial`
 - function `kNearest`: Exact k nearest neighbours by brute force. `src/lib/numerics/spatial/brute.ts:176` `omai-engine/numerics/spatial`
 - function `labelTree`: Balanced 2-means tree over label vectors for extreme classification. `src/lib/numerics/spatial/label-tree.ts:93` `omai-engine/numerics/spatial`
 - function `rescore`: Rescoring pass of binary-code retrieval. `src/lib/numerics/spatial/binary-codes.ts:148` `omai-engine/numerics/spatial`
+- function `residualQuantiser`: A residual quantiser: codebooks that each refine the last. `src/lib/numerics/spatial/quantisation.ts:648` `omai-engine/numerics/spatial`
 - function `unpackCodes`: Binary codes unpacked to plus or minus one coordinates. `src/lib/numerics/spatial/binary-codes.ts:84` `omai-engine/numerics/spatial`
 
 - algorithm `hnswAlgorithm`: HNSW index construction. `src/lib/numerics/spatial/graphs.ts:253` `omai-engine/numerics/spatial`
 - algorithm `nnDescentAlgorithm`: Approximate k-nearest-neighbour graph by NN-descent. `src/lib/numerics/spatial/graphs.ts:402` `omai-engine/numerics/spatial`
+- algorithm `residualQuantiserAlgorithm`: Residual quantiser training, one codebook per step. `src/lib/numerics/spatial/quantisation.ts:542` `omai-engine/numerics/spatial`
 
 - structure `kdTree`: KD tree for nearest-neighbour and radius queries. `src/lib/numerics/spatial/trees.ts:407` `omai-engine/numerics/spatial`

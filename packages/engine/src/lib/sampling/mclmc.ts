@@ -250,9 +250,7 @@ function mclmcSchedule(numWarmup: number, preconditioning: boolean): readonly [n
 
 /** What {@link mclmcAdaptationAlgorithm} writes. */
 export interface MclmcAdaptationChannels {
-  readonly stepSize: RealSteps
   readonly energyChange: RealSteps
-  readonly logDensity: RealSteps
   readonly 'adapt/stepSize': RealSteps
   readonly 'adapt/accept': RealSteps
   readonly 'adapt/logDensity': RealSteps
@@ -264,13 +262,11 @@ export interface MclmcAdaptationChannels {
  * @example
  * ```ts
  * import { mclmcAdaptationChannels } from 'omai-engine/sampling'
- * Object.keys(mclmcAdaptationChannels).length // => 6
+ * Object.keys(mclmcAdaptationChannels).length // => 4
  * ```
  */
 export const mclmcAdaptationChannels: ChannelTable<MclmcAdaptationChannels> = {
-  stepSize: stepChannels.real('step size in force'),
   energyChange: stepChannels.real('energy change of the transition'),
-  logDensity: stepChannels.real('log density at the current position'),
   'adapt/stepSize': stepChannels.real(adaptContract['adapt/stepSize'].description),
   'adapt/accept': stepChannels.real(adaptContract['adapt/accept'].description, 'higher'),
   'adapt/logDensity': stepChannels.real(adaptContract['adapt/logDensity'].description),
@@ -337,9 +333,7 @@ export function mclmcAdaptationAlgorithm(
     schema: withContract(
       channels({
         metrics: {
-          stepSize: { description: mclmcAdaptationChannels.stepSize.description, quantity: 'step' },
           energyChange: { description: mclmcAdaptationChannels.energyChange.description },
-          logDensity: { description: mclmcAdaptationChannels.logDensity.description },
         },
       }),
       {
@@ -441,7 +435,7 @@ export function mclmcAdaptationAlgorithm(
       return next
     },
     observe: (s): ObservationOf<MclmcAdaptationChannels> => ({
-      metrics: { stepSize: s.stepSize, logDensity: s.chain.logDensity, energyChange: s.chain.energyChange },
+      metrics: { energyChange: s.chain.energyChange },
     }),
     done: (s, t) => warmupDone(t, options.numWarmup, s.chain.position, s.stepSize),
     reason: (_, __, status) => warmupReason(options.numWarmup, status),

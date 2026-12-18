@@ -11,6 +11,7 @@ import type { Env, EnvDefinition } from '../rl/index.ts'
 import { scene } from '../scene/index.ts'
 import { dict, discrete, int } from '../space/index.ts'
 import { destination, distanceField, fromAscii, toScene, type World } from '../worlds/index.ts'
+import type { GridEnv } from './grid-env.ts'
 
 /** Which maze changes: the gap moves (`blocking`) or a second gap opens (`shortcut`). */
 export type ChangingMazeKind = 'blocking' | 'shortcut'
@@ -134,7 +135,7 @@ export function makeChangingMaze(options: ChangingMazeOptions = {}): Env<Changin
     info: { phase: phaseOf(t) },
   })
   const id = kind === 'blocking' ? 'BlockingMaze-v0' : 'ShortcutMaze-v0'
-  return {
+  const env: GridEnv<ChangingMazeState, number> = {
     spec: {
       id,
       description: 'A maze whose wall changes after a number of steps; the agent must notice and adapt.',
@@ -164,7 +165,10 @@ export function makeChangingMaze(options: ChangingMazeOptions = {}): Env<Changin
       return scene(pic.width, pic.height, pic.children, { title: id })
     },
     observe: (s) => s.cell,
+    worldOf: (s) => truth.worlds[phaseOf(s.t)],
+    cellOf: (s) => s.cell,
   }
+  return env
 }
 
 /**

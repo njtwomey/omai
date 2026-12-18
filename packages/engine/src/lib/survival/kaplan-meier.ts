@@ -2,7 +2,8 @@
  * Non-parametric estimation of the survival function and the cumulative hazard from right-censored data: the
  * Kaplan-Meier product-limit estimator with Greenwood's variance and its log-log, plain and log intervals, the
  * Nelson-Aalen cumulative hazard, quantiles and restricted mean survival of a curve, and `kaplanMeierAlgorithm`,
- * which adds one subject (an event or a censoring) per step so the curve can be watched forming.
+ * which adds one subject (an event or a censoring) per step so the curve can be watched forming. With entry times
+ * (late entry, left truncation) a subject counts in a risk set only after it has entered.
  */
 
 import { type Json, OmaiError, resolveConfidenceLevel } from '../base/index.ts'
@@ -11,7 +12,7 @@ import {
   type Algorithm,
   type ChannelTable,
   channels,
-  type Observation,
+  type ObservationOf,
   type RealSteps,
   type RunStatus,
   stateFromJson,
@@ -19,7 +20,7 @@ import {
   stepChannels,
 } from '../trace/index.ts'
 import { normPpf } from './_util.ts'
-import { eventTable, type SurvivalSample, survivalSample } from './data.ts'
+import { entryTimes, eventTable, type SurvivalSample, survivalSample } from './data.ts'
 
 /** How the interval of a survival probability is transformed: `'log-log'` (the default), `'plain'` or `'log'`. */
 export type SurvivalInterval = 'log-log' | 'plain' | 'log'
@@ -56,6 +57,11 @@ export interface KaplanMeierOptions {
   readonly interval?: SurvivalInterval
   /** The confidence level (default 0.95). */
   readonly level?: number
+  /**
+   * When each subject came under observation (late entry, left truncation): it is at risk over `(entry, time]`. A risk
+   * set that is small at first can take the curve to 0 early, where nothing later brings it back.
+   */
+  readonly entry?: TensorLike
 }
 
 function intervalBounds(
@@ -84,7 +90,7 @@ function intervalBounds(
  *
  * @param time - Observed times.
  * @param event - Event indicators (omitted: all events).
- * @param options - `interval` and `level`.
+ * @param options - `interval`, `level` and `entry` times.
  * @returns The curve.
  * @index function Kaplan-Meier survival curve for right-censored data.
  * @example
@@ -93,6 +99,8 @@ function intervalBounds(
  * const km = kaplanMeier([1, 2, 2, 3, 4, 5], [1, 1, 0, 1, 0, 1])
  * km.survival.map((s) => Number(s.toFixed(4))) // => [0.8333, 0.6667, 0.4444, 0]
  * km.median // => 3
+ * // A subject who entered late is not among those at risk before it entered.
+ * kaplanMeier([2, 3, 4], [1, 1, 1], { entry: [0, 0, 2.5] }).atRisk // => [2, 2, 1]
  * ```
  */
 export function kaplanMeier(time: TensorLike, event?: TensorLike, options: KaplanMeierOptions = {}): SurvivalCurve {
@@ -115,7 +123,8 @@ export function kaplanMeierOf(sample: SurvivalSample, options: KaplanMeierOption
   const level = resolveConfidenceLevel(options.level)
   const interval = options.interval ?? 'log-log'
   const z = normPpf(0.5 + level / 2)
-  const t = eventTable(sample)
+  const entry = options.entry === undefined ? undefined : entryTimes(options.entry, sample, 'kaplanMeier')
+  const t = eventTable(sample, entry)
   const m = t.time.length
   const survival: number[] = []
   const standardError: number[] = []
@@ -244,7 +253,7 @@ export interface CumulativeHazardCurve {
  *
  * @param time - Observed times.
  * @param event - Event indicators (omitted: all events).
- * @param options - The confidence `level`.
+ * @param options - The confidence `level` and the `entry` times of late-entering subjects.
  * @returns The curve.
  * @index function Nelson-Aalen cumulative hazard estimate.
  * @example
@@ -256,12 +265,13 @@ export interface CumulativeHazardCurve {
 export function nelsonAalen(
   time: TensorLike,
   event?: TensorLike,
-  options: { readonly level?: number } = {},
+  options: { readonly level?: number; readonly entry?: TensorLike } = {},
 ): CumulativeHazardCurve {
   const sample = survivalSample(time, event, 'nelsonAalen')
   const level = resolveConfidenceLevel(options.level)
   const z = normPpf(0.5 + level / 2)
-  const t = eventTable(sample)
+  const entry = options.entry === undefined ? undefined : entryTimes(options.entry, sample, 'nelsonAalen')
+  const t = eventTable(sample, entry)
   const h: number[] = []
   const se: number[] = []
   const lower: number[] = []
@@ -301,6 +311,8 @@ export type KaplanMeierState = {
   /** Times of the subjects in order (events before censorings at a tied time). */
   readonly time: Float64Array
   readonly event: Uint8Array
+  /** With late entry: how many subjects had entered before each subject's time (in the same order). */
+  readonly entered?: Float64Array
   readonly survival: number
   /** Greenwood's sum `sum d / (n (n - d))` so far. */
   readonly greenwood: number
@@ -332,7 +344,7 @@ export interface KaplanMeierChannels {
 export const kaplanMeierChannels: ChannelTable<KaplanMeierChannels> = {
   time: stepChannels.real('the time of the subject just taken'),
   survival: stepChannels.real('the estimated probability of surviving past that time'),
-  atRisk: stepChannels.real('the subjects still to be taken'),
+  atRisk: stepChannels.real('the subjects still at risk at that time (all those left to take, without late entry)'),
   standardError: stepChannels.real("Greenwood's standard error of the survival estimate, while it is defined"),
   events: stepChannels.real('the events taken so far'),
   censored: stepChannels.real('the censored subjects taken so far'),
@@ -345,6 +357,7 @@ export const kaplanMeierChannels: ChannelTable<KaplanMeierChannels> = {
  *
  * @param time - Observed times.
  * @param event - Event indicators (omitted: all events).
+ * @param options - `entry`, when each subject came under observation (default from the start).
  * @returns The algorithm.
  * @index algorithm Kaplan-Meier as an algorithm that takes one subject per step.
  * @example
@@ -359,19 +372,32 @@ export const kaplanMeierChannels: ChannelTable<KaplanMeierChannels> = {
 export function kaplanMeierAlgorithm(
   time: TensorLike,
   event?: TensorLike,
+  options: { readonly entry?: TensorLike } = {},
 ): Algorithm<KaplanMeierState, keyof KaplanMeierChannels> {
   const sample = survivalSample(time, event, 'kaplanMeierAlgorithm')
+  const entry = options.entry === undefined ? undefined : entryTimes(options.entry, sample, 'kaplanMeierAlgorithm')
   const order = Array.from({ length: sample.n }, (_, i) => i).sort(
     (a, b) => (sample.time[a] ?? 0) - (sample.time[b] ?? 0) || (sample.event[b] ?? 0) - (sample.event[a] ?? 0),
   )
   const t = Float64Array.from(order, (i) => sample.time[i] ?? 0)
   const e = Uint8Array.from(order, (i) => sample.event[i] ?? 0)
+  let entered: Float64Array | undefined
+  if (entry !== undefined) {
+    const sorted = Float64Array.from(entry).sort()
+    let arrived = 0
+    entered = Float64Array.from(t, (now) => {
+      while (arrived < sorted.length && (sorted[arrived] as number) < now) arrived++
+      return arrived
+    })
+  }
+  // At risk when the subject in position i is taken: those entered before its time, less the i already gone.
+  const atRiskOf = (s: KaplanMeierState, i: number): number => (s.entered?.[i] ?? s.n) - i
   return {
     name: 'kaplan-meier',
     config: { n: sample.n },
     schema: channels({
       metrics: {
-        time: { description: kaplanMeierChannels.time.description },
+        time: { description: kaplanMeierChannels.time.description, quantity: 'progress' },
         survival: { description: kaplanMeierChannels.survival.description },
         atRisk: { description: kaplanMeierChannels.atRisk.description },
         standardError: { description: kaplanMeierChannels.standardError.description },
@@ -379,10 +405,21 @@ export function kaplanMeierAlgorithm(
         censored: { description: kaplanMeierChannels.censored.description },
       },
     }),
-    init: () => ({ i: 0, n: sample.n, time: t, event: e, survival: 1, greenwood: 0, now: 0, nEvents: 0, nCensored: 0 }),
+    init: () => ({
+      i: 0,
+      n: sample.n,
+      time: t,
+      event: e,
+      ...(entered === undefined ? {} : { entered }),
+      survival: 1,
+      greenwood: 0,
+      now: 0,
+      nEvents: 0,
+      nCensored: 0,
+    }),
     step: (s) => {
       if (s.i >= s.n) return s
-      const atRisk = s.n - s.i
+      const atRisk = atRiskOf(s, s.i)
       const isEvent = s.event[s.i] === 1
       const survival = isEvent ? s.survival * (1 - 1 / atRisk) : s.survival
       const greenwood = isEvent
@@ -400,11 +437,12 @@ export function kaplanMeierAlgorithm(
     },
     done: (s): RunStatus | undefined => (s.i >= s.n ? 'completed' : undefined),
     reason: () => `all ${sample.n} subjects taken`,
-    observe: (s): Observation => ({
+    observe: (s): ObservationOf<KaplanMeierChannels> => ({
       metrics: {
         time: s.now,
         survival: s.survival,
-        atRisk: s.n - s.i,
+        // Before the first subject is taken, the risk set of its time; afterwards that set less the one taken.
+        atRisk: s.i === 0 ? atRiskOf(s, 0) : atRiskOf(s, s.i - 1) - 1,
         // Greenwood's sum is infinite once the last subject at risk has an event: there is no standard error then.
         ...(Number.isFinite(s.greenwood) ? { standardError: s.survival * Math.sqrt(s.greenwood) } : {}),
         events: s.nEvents,

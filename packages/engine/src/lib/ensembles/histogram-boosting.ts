@@ -4,12 +4,26 @@
  * (the open leaf with the largest gain next, up to a leaf limit) from per-bin sums of gradients and hessians instead of
  * sorted values, a node's histogram is its parent's minus its sibling's (the subtraction trick, so only the smaller
  * child is scanned), and missing values get a bin of their own and are sent to whichever side gains more. Splits and
- * leaf values are second-order, gain G_L^2 / (H_L + l2) + G_R^2 / (H_R + l2) - G^2 / (H + l2) and -G / (H + l2). The
- * boosting loop, losses and logs are those of gradient boosting; only the tree grower is different.
+ * leaf values are second-order, gain G_L^2 / (H_L + l2) + G_R^2 / (H_R + l2) - G^2 / (H + l2) and -G / (H + l2).
+ * Categorical features are split on as they are, by ordering their categories' gradients over hessians, and monotonic
+ * and interaction constraints bound the splits. The boosting loop, losses and logs are those of gradient boosting; only
+ * the tree grower is different. The bin edges and the rule for missing values are scikit-learn's: predictions on a feature
+ * with more than `maxBins` distinct values, or with missing values among the training rows, differ from earlier versions.
  */
 
-import { maxOf } from '../base/index.ts'
-import type { MatrixView } from '../learn/validation.ts'
+import { maxOf, OmaiError, quantileOf } from '../base/index.ts'
+import { fromView, type MatrixView } from '../learn/validation.ts'
+import { any, arange, div, isnan, mul, toFlat } from '../tensor/index.ts'
+import {
+  allowedFeatures,
+  boundedValue,
+  childBounds,
+  type LeafBounds,
+  monotoneValues,
+  openGroups,
+  UNBOUNDED,
+} from '../trees/constraints.ts'
+import { ALL_PRESENT } from '../trees/criteria.ts'
 import type { FittedTree } from '../trees/tree.ts'
 import {
   type BoostEnv,
@@ -26,29 +40,41 @@ import {
 export interface Binning {
   /** `edges[j]` are the thresholds of feature j, ascending; bin b holds values in (edges[b - 1], edges[b]]. */
   readonly edges: readonly (readonly number[])[]
-  /** `codes[i * d + j]` is the bin of row i on feature j; missing values are in bin `edges[j].length + 1`. */
+  /** `codes[i * d + j]` is the bin of row i on feature j; missing values are in the bin after the last (`bins[j]`). */
   readonly codes: Uint16Array
+  /** The bins of each feature, missing excluded. */
+  readonly bins: readonly number[]
+  /** Per categorical feature the codes seen, ascending (bin b is the b-th code); `null` for a numeric feature. */
+  readonly categories: readonly (readonly number[] | null)[]
 }
 
-/** The percentile of a sorted column by numpy's `averaged_inverted_cdf` method (the one scikit-learn bins with). */
-function invertedCdfPercentile(sorted: ArrayLike<number>, percent: number): number {
+/**
+ * The quantile of a sorted column by numpy's `averaged_inverted_cdf` method (the one scikit-learn bins with). The order
+ * of the arithmetic is numpy's: when a rank falls on a whole number, a rounding decides between a value and a mean.
+ */
+function invertedCdfQuantile(sorted: ArrayLike<number>, q: number): number {
   const n = sorted.length
-  const virtual = (n * percent) / 100 - 1
+  const virtual = n * q - 1
   const lo = Math.floor(virtual)
   const gamma = virtual - lo > 0 ? 1 : 0.5
   const a = sorted[Math.min(Math.max(lo, 0), n - 1)] ?? 0
   const b = sorted[Math.min(Math.max(lo + 1, 0), n - 1)] ?? 0
-  return a + (b - a) * gamma
+  // numpy's interpolation from the upper value, as it takes it for a weight of a half or more.
+  return b - (b - a) * (1 - gamma)
 }
 
 /**
  * Bin the features as scikit-learn's `_BinMapper`: a feature with at most `maxBins` distinct values gets a bin per value
  * (thresholds at the midpoints), otherwise thresholds at `maxBins - 1` evenly spaced percentiles (numpy's `averaged_inverted_cdf`); a value belongs to the first bin whose threshold it does not exceed, and a missing value to a last,
- * extra bin.
+ * extra bin. A categorical feature gets one bin per code, in ascending order of the codes. The edges of a feature with more
+ * than `maxBins` distinct values follow scikit-learn's, rounding included, so predictions on such features differ from
+ * those of earlier versions.
  *
  * @param m - The features, NaN for missing.
  * @param maxBins - The most bins per feature, missing excluded (default 255).
+ * @param categorical - Indices of the features whose values are category codes (default none).
  * @returns The thresholds and the binned data.
+ * @throws OmaiError with code `value` when a categorical feature has more than `maxBins` codes.
  * @example
  * ```ts
  * import { binFeatures } from 'omai-engine/ensembles'
@@ -56,33 +82,56 @@ function invertedCdfPercentile(sorted: ArrayLike<number>, percent: number): numb
  * const b = binFeatures(matrixView([[1], [2], [4], [Number.NaN]], 'demo', { allowNaN: true }), 255)
  * b.edges[0] // => [1.5, 3]
  * Array.from(b.codes) // => [0, 1, 2, 3]
+ * binFeatures(matrixView([[7], [3], [7]], 'demo'), 255, [0]).categories[0] // => [3, 7]
  * ```
  */
-export function binFeatures(m: MatrixView, maxBins = 255): Binning {
+export function binFeatures(m: MatrixView, maxBins = 255, categorical: readonly number[] = []): Binning {
   const edges: number[][] = []
+  const bins: number[] = []
+  const categories: (number[] | null)[] = []
   for (let j = 0; j < m.d; j++) {
     const column = Float64Array.from({ length: m.n }, (_, i) => m.data[i * m.d + j] ?? 0)
       .filter((v) => !Number.isNaN(v))
       .sort()
     const distinct = column.filter((v, i) => i === 0 || v !== column[i - 1])
     let cuts: number[]
+    if (categorical.includes(j)) {
+      if (distinct.length > maxBins)
+        throw new OmaiError(
+          'value',
+          `histogram boosting: categorical feature ${j} has ${distinct.length} categories, more than maxBins ${maxBins}`,
+        )
+      edges.push([])
+      categories.push(Array.from(distinct))
+      bins.push(distinct.length)
+      continue
+    }
     if (distinct.length <= maxBins) {
       cuts = Array.from({ length: Math.max(0, distinct.length - 1) }, (_, i) => {
         return ((distinct[i] ?? 0) + (distinct[i + 1] ?? 0)) / 2
       })
     } else {
-      const percents = Array.from({ length: maxBins - 1 }, (_, i) => ((i + 1) * 100) / maxBins)
-      cuts = [...new Set(percents.map((p) => invertedCdfPercentile(column, p)))].sort((a, b) => a - b)
+      // numpy's linspace of percentiles: the step first, then the multiple of it.
+      const levels = toFlat(div(mul(arange(1, maxBins), 100 / maxBins), 100))
+      cuts = [...new Set(levels.map((q) => invertedCdfQuantile(column, q)))].sort((a, b) => a - b)
     }
     edges.push(cuts)
+    categories.push(null)
+    bins.push(cuts.length + 1)
   }
   const codes = new Uint16Array(m.n * m.d)
   for (let j = 0; j < m.d; j++) {
     const cuts = edges[j] as number[]
+    const known = categories[j]
+    const binOf = known === null || known === undefined ? undefined : new Map(known.map((c, b) => [c, b]))
     for (let i = 0; i < m.n; i++) {
       const v = m.data[i * m.d + j] ?? 0
       if (Number.isNaN(v)) {
-        codes[i * m.d + j] = cuts.length + 1
+        codes[i * m.d + j] = bins[j] ?? 0
+        continue
+      }
+      if (binOf !== undefined) {
+        codes[i * m.d + j] = binOf.get(v) ?? 0
         continue
       }
       let lo = 0
@@ -95,15 +144,36 @@ export function binFeatures(m: MatrixView, maxBins = 255): Binning {
       codes[i * m.d + j] = lo
     }
   }
-  return { edges, codes }
+  return { edges, codes, bins, categories }
 }
+
+/**
+ * The fewest rows (scaled by the node's mean hessian) a category needs to take part in the ordering of a split, and the
+ * weight added to its hessian when the categories are ordered (LightGBM's `cat_smooth`, scikit-learn's value).
+ */
+const CATEGORY_SUPPORT = 10
 
 interface BestSplit {
   readonly feature: number
-  /** Split after this bin: bins up to it go left. */
+  /** Split after this bin: bins up to it go left (a categorical split lists its bins in `left`). */
   readonly bin: number
+  /** The bins a categorical split sends left, the missing bin among them when missing values go left. */
+  readonly left?: ReadonlySet<number>
   readonly missingLeft: boolean
   readonly gain: number
+  /** Under monotonic constraints: the two children's values, within the node's bounds. */
+  readonly valueLeft?: number
+  readonly valueRight?: number
+}
+
+/** What a node is born with under the constraints. */
+interface Born {
+  /** The bounds of its value, and of every value below it. */
+  readonly bounds: LeafBounds
+  /** The interaction groups that hold every feature split on above it. */
+  readonly open: readonly number[]
+  /** Under monotonic constraints: the value its gains are measured from (0 at the root, as scikit-learn). */
+  readonly base: number
 }
 
 /**
@@ -119,6 +189,7 @@ interface HNode {
   hist: Float64Array | undefined
   readonly g: number
   readonly h: number
+  readonly born: Born
   readonly best: BestSplit | undefined
   left: number
   right: number
@@ -130,16 +201,23 @@ interface HNode {
 }
 
 /** The histogram grower for boosting: leaf-wise trees from binned data. */
-function histogramGrower({ m, w, loss, h }: BoostEnv): StageGrower {
+function histogramGrower({ m, w, y, loss, h, monotonic, groups }: BoostEnv): StageGrower {
   const d = m.d
-  const binning = binFeatures(m, h.maxBins ?? 255)
-  const { edges, codes } = binning
-  const missingBin = (j: number): number => (edges[j]?.length ?? 0) + 1
+  const binning = binFeatures(m, h.maxBins ?? 255, h.categorical)
+  const { edges, codes, categories } = binning
+  const missingBin = (j: number): number => binning.bins[j] ?? 0
   const lambda = h.l2
   const minLeaf = h.minSamplesLeaf
   const minHessian = h.minHessian ?? 1e-3
   const maxLeaves = h.maxLeafNodes ?? 31
   const refit = h.loss === 'absolute_error' || h.loss === 'quantile' || h.loss === 'huber'
+  // The quantile of the residuals a pinball loss asks each leaf for. Unweighted, scikit-learn's histogram booster
+  // interpolates it (numpy's percentile); its exact booster, and the loss's own rule here, take an observed value.
+  const unweighted = Array.from(w).every((v) => v === w[0])
+  const level = h.loss === 'absolute_error' ? 0.5 : h.loss === 'quantile' ? h.alpha : undefined
+  // Whether any training row lacks a feature's value: such a feature is scanned from both ends, and may split the rows
+  // that have it from the rows that lack it (scikit-learn's rule).
+  const lacks = toFlat(any(isnan(fromView(m)), 0))
   // Feature j's bins (its values' bins and the missing bin) start at bin offset[j] of a histogram; each bin holds three
   // sums, so its gradient sum is at 3 (offset[j] + b), its hessian sum next and its count after that.
   const offset = new Int32Array(d + 1)
@@ -148,6 +226,9 @@ function histogramGrower({ m, w, loss, h }: BoostEnv): StageGrower {
   // Histograms freed by split nodes, reused by later nodes and stages.
   const pool: Float64Array[] = []
   const take = (): Float64Array => pool.pop() ?? new Float64Array(width)
+  const within = (g: number, hs: number, bounds: LeafBounds): number =>
+    boundedValue(-g / (hs + lambda || 1e-12), bounds)
+  const allFeatures = toFlat(arange(d))
   return ({ c, bag, residual, column }) => {
     const hess = loss.hessian?.(column, c)
     // scikit-learn keeps gradients and hessians in single precision.
@@ -156,6 +237,7 @@ function histogramGrower({ m, w, loss, h }: BoostEnv): StageGrower {
     // The stage's rows; each split partitions its node's stretch of them.
     const order = Int32Array.from(bag)
     const scratch = new Int32Array(order.length)
+    let refused = 0
     // The sums of a node's rows, row by row (so each bin adds its rows in their order).
     const build = (start: number, end: number): Float64Array => {
       const hist = take()
@@ -173,31 +255,97 @@ function histogramGrower({ m, w, loss, h }: BoostEnv): StageGrower {
       }
       return hist
     }
-    const bestSplit = (hist: Float64Array, total: { g: number; h: number; n: number }): BestSplit | undefined => {
+    const bestSplit = (
+      hist: Float64Array,
+      total: { g: number; h: number; n: number },
+      born: Born,
+    ): BestSplit | undefined => {
       let best: BestSplit | undefined
       const current = (total.g * total.g) / (total.h + lambda)
-      for (let j = 0; j < d; j++) {
+      // Score a cut and keep it when it is the best so far. Under monotonic constraints the children's values are brought
+      // within the node's bounds first, a cut that orders them the wrong way is refused, and the gain is that of the
+      // bounded values.
+      const consider = (j: number, gl: number, hl: number, cut: Omit<BestSplit, 'feature' | 'gain'>): void => {
+        const gr = total.g - gl
+        const hr = total.h - hl
+        let gain: number
+        let values: Pick<BestSplit, 'valueLeft' | 'valueRight'> = {}
+        if (monotonic === undefined) gain = (gl * gl) / (hl + lambda) + (gr * gr) / (hr + lambda) - current
+        else {
+          const valueLeft = within(gl, hl, born.bounds)
+          const valueRight = within(gr, hr, born.bounds)
+          if ((monotonic[j] ?? 0) * (valueLeft - valueRight) > 0) {
+            refused++
+            return
+          }
+          gain = born.base * total.g - valueLeft * gl - valueRight * gr
+          values = { valueLeft, valueRight }
+        }
+        if (best === undefined ? gain > -1 : gain > best.gain) best = { feature: j, gain, ...cut, ...values }
+      }
+      // The leaf limits of a cut with the given left side: 'left' too small yet, 'right' too small from here on.
+      const small = (nl: number, hl: number): 'left' | 'right' | undefined => {
+        if (nl < minLeaf || hl < minHessian) return 'left'
+        if (total.n - nl < minLeaf || total.h - hl < minHessian) return 'right'
+        return undefined
+      }
+      // Categories ordered by their gradient over hessian, then cut as if that order were the feature's: from both ends,
+      // each as far as the middle (Fisher 1958; scikit-learn's and LightGBM's categorical splits). A category with too
+      // few rows takes no part and goes right; the missing values are a category like the others.
+      const categoricalSplit = (j: number): void => {
+        const base = 3 * (offset[j] ?? 0)
+        const support = total.n / total.h
+        const used: { readonly bin: number; readonly key: number }[] = []
+        for (let b = 0; b < missingBin(j) + (lacks[j] ?? 0); b++) {
+          const hs = hist[base + 3 * b + 1] ?? 0
+          if (hs * support >= CATEGORY_SUPPORT)
+            used.push({ bin: b, key: (hist[base + 3 * b] ?? 0) / (hs + CATEGORY_SUPPORT) })
+        }
+        if (used.length <= 1) return
+        used.sort((a, b) => a.key - b.key)
+        for (const direction of [1, -1]) {
+          const middle = Math.floor((used.length + 1) / 2) - (direction === 1 ? 0 : 1)
+          const taken: number[] = []
+          let gl = 0
+          let hl = 0
+          let nl = 0
+          for (let i = 0; i < middle; i++) {
+            const { bin } = used[direction === 1 ? i : used.length - 1 - i] as (typeof used)[number]
+            taken.push(bin)
+            gl += hist[base + 3 * bin] ?? 0
+            hl += hist[base + 3 * bin + 1] ?? 0
+            nl += hist[base + 3 * bin + 2] ?? 0
+            const limit = small(nl, hl)
+            if (limit === 'left') continue
+            if (limit === 'right') break
+            const left = new Set(taken)
+            consider(j, gl, hl, { bin: 0, left, missingLeft: left.has(missingBin(j)) })
+          }
+        }
+      }
+      for (const j of groups === undefined ? allFeatures : allowedFeatures(groups, born.open)) {
+        if (categories[j] !== null) {
+          categoricalSplit(j)
+          continue
+        }
         const base = 3 * (offset[j] ?? 0)
         const real = missingBin(j) // bins 0 .. real - 1 hold values
-        const hasMissing = (hist[base + 3 * real + 2] ?? 0) > 0
+        const both = lacks[j] === 1
         let gl = 0
         let hl = 0
         let nl = 0
         // Missing values go right: scan the bins left to right.
-        for (let b = 0; b < real - 1; b++) {
+        for (let b = 0; b < real - 1 + (both ? 1 : 0); b++) {
           const at = base + 3 * b
           gl += hist[at] ?? 0
           hl += hist[at + 1] ?? 0
           nl += hist[at + 2] ?? 0
-          if (nl < minLeaf || hl < minHessian) continue
-          const nr = total.n - nl
-          const hr = total.h - hl
-          if (nr < minLeaf || hr < minHessian) break
-          const gr = total.g - gl
-          const gain = (gl * gl) / (hl + lambda) + (gr * gr) / (hr + lambda) - current
-          if (best === undefined ? gain > -1 : gain > best.gain) best = { feature: j, bin: b, missingLeft: false, gain }
+          const limit = small(nl, hl)
+          if (limit === 'left') continue
+          if (limit === 'right') break
+          consider(j, gl, hl, { bin: b, missingLeft: false })
         }
-        if (!hasMissing) continue
+        if (!both) continue
         // Missing values go left: scan from the right.
         let gr = 0
         let hr = 0
@@ -208,18 +356,14 @@ function histogramGrower({ m, w, loss, h }: BoostEnv): StageGrower {
           hr += hist[at + 1] ?? 0
           nr += hist[at + 2] ?? 0
           if (nr < minLeaf || hr < minHessian) continue
-          const nl2 = total.n - nr
           const hl2 = total.h - hr
-          if (nl2 < minLeaf || hl2 < minHessian) break
-          const gl2 = total.g - gr
-          const gain = (gl2 * gl2) / (hl2 + lambda) + (gr * gr) / (hr + lambda) - current
-          if (best === undefined ? gain > -1 : gain > best.gain)
-            best = { feature: j, bin: b - 1, missingLeft: true, gain }
+          if (total.n - nr < minLeaf || hl2 < minHessian) break
+          consider(j, total.g - gr, hl2, { bin: b - 1, missingLeft: true })
         }
       }
       return best !== undefined && best.gain > 0 ? best : undefined
     }
-    const make = (id: number, depth: number, start: number, end: number, hist: Float64Array): HNode => {
+    const make = (id: number, depth: number, start: number, end: number, hist: Float64Array, born: Born): HNode => {
       let g = 0
       let hh = 0
       for (let i = start; i < end; i++) {
@@ -227,7 +371,7 @@ function histogramGrower({ m, w, loss, h }: BoostEnv): StageGrower {
         g += grad[r] ?? 0
         hh += hessian[r] ?? 0
       }
-      const best = depth >= h.maxDepth ? undefined : bestSplit(hist, { g, h: hh, n: end - start })
+      const best = depth >= h.maxDepth ? undefined : bestSplit(hist, { g, h: hh, n: end - start }, born)
       return {
         id,
         depth,
@@ -236,6 +380,7 @@ function histogramGrower({ m, w, loss, h }: BoostEnv): StageGrower {
         hist,
         g,
         h: hh,
+        born,
         best,
         left: -1,
         right: -1,
@@ -245,7 +390,8 @@ function histogramGrower({ m, w, loss, h }: BoostEnv): StageGrower {
         rightCount: 0,
       }
     }
-    const nodes: HNode[] = [make(0, 0, 0, order.length, build(0, order.length))]
+    const root: Born = { bounds: UNBOUNDED, open: groups === undefined ? [] : groups.map((_, g) => g), base: 0 }
+    const nodes: HNode[] = [make(0, 0, 0, order.length, build(0, order.length), root)]
     const open: number[] = nodes[0]?.best === undefined ? [] : [0]
     let leaves = 1
     while (open.length > 0 && leaves < maxLeaves) {
@@ -262,8 +408,7 @@ function histogramGrower({ m, w, loss, h }: BoostEnv): StageGrower {
       let nRight = 0
       for (let i = node.start; i < node.end; i++) {
         const r = order[i] ?? 0
-        const b = codes[r * d + split.feature] ?? 0
-        if (b === miss ? split.missingLeft : b <= split.bin) order[mid++] = r
+        if (goesLeft(split, codes[r * d + split.feature] ?? 0, miss)) order[mid++] = r
         else scratch[nRight++] = r
       }
       order.set(scratch.subarray(0, nRight), mid)
@@ -274,8 +419,14 @@ function histogramGrower({ m, w, loss, h }: BoostEnv): StageGrower {
       const smallHist = smallLeft ? build(node.start, mid) : build(mid, node.end)
       const bigHist = take()
       for (let i = 0; i < width; i++) bigHist[i] = (parentHist[i] ?? 0) - (smallHist[i] ?? 0)
-      const left = make(nodes.length, node.depth + 1, node.start, mid, smallLeft ? smallHist : bigHist)
-      const right = make(nodes.length + 1, node.depth + 1, mid, node.end, smallLeft ? bigHist : smallHist)
+      // What the children are born with: their values and bounds, and the groups still open below this split.
+      const { valueLeft = 0, valueRight = 0 } = split
+      const sides = childBounds(node.born.bounds, monotonic?.[split.feature] ?? 0, valueLeft, valueRight)
+      const below = groups === undefined ? node.born.open : openGroups(groups, node.born.open, split.feature)
+      const leftBorn: Born = { bounds: sides.left, open: below, base: valueLeft }
+      const rightBorn: Born = { bounds: sides.right, open: below, base: valueRight }
+      const left = make(nodes.length, node.depth + 1, node.start, mid, smallLeft ? smallHist : bigHist, leftBorn)
+      const right = make(nodes.length + 1, node.depth + 1, mid, node.end, smallLeft ? bigHist : smallHist, rightBorn)
       node.split = split
       node.missingSeen = (parentHist[3 * ((offset[split.feature] ?? 0) + miss) + 2] ?? 0) > 0
       node.left = left.id
@@ -302,27 +453,50 @@ function histogramGrower({ m, w, loss, h }: BoostEnv): StageGrower {
         const node = nodes[id] as HNode
         if (node.split === undefined) break
         const b = codes[r * d + node.split.feature] ?? 0
-        id = (b === missingBin(node.split.feature) ? node.split.missingLeft : b <= node.split.bin)
-          ? node.left
-          : node.right
+        id = goesLeft(node.split, b, missingBin(node.split.feature)) ? node.left : node.right
       }
       leafOf[r] = id
     }
-    const value = nodes.map((node) => {
-      if (refit && node.split === undefined) {
-        const inLeaf = bag.filter((r) => leafOf[r] === node.id)
-        if (inLeaf.length > 0) return [loss.leaf(inLeaf, residual, column, c)]
+    // The leaf values: the Newton step of each leaf within its bounds, or, for a loss that is not smooth, the loss's own
+    // estimate of the leaf, which monotonic constraints then bring back into order.
+    const estimate = (node: HNode): number => {
+      if (refit) {
+        const inNode = bag.filter((r) => under(nodes, node.id, leafOf[r] ?? 0))
+        if (inNode.length > 0) {
+          if (level === undefined || !unweighted) return loss.leaf(inNode, residual, column, c)
+          return quantileOf(
+            Array.from(inNode, (r) => (y[r] ?? 0) - (column[r] ?? 0)),
+            level,
+          )
+        }
       }
-      return [-node.g / (node.h + lambda || 1e-12)]
-    })
+      return -node.g / (node.h + lambda || 1e-12)
+    }
+    const estimates = nodes.map((node) => (node.split === undefined || monotonic !== undefined ? estimate(node) : 0))
+    const feature = nodes.map((n) => n.split?.feature ?? -2)
+    const lefts = nodes.map((n) => n.left)
+    const rights = nodes.map((n) => n.right)
+    let bounded: number[] = estimates
+    if (monotonic !== undefined)
+      bounded = refit
+        ? monotoneValues({ feature, left: lefts, right: rights }, estimates, monotonic)
+        : nodes.map((node, k) => boundedValue(estimates[k] ?? 0, node.born.bounds))
+    const clipped = nodes.filter((node, k) => node.split === undefined && bounded[k] !== estimates[k]).length
+    // An internal node keeps its Newton value (bounded, under constraints), which no prediction reads.
+    const value = nodes.map((node, k) => [
+      node.split === undefined || monotonic !== undefined ? (bounded[k] ?? 0) : -node.g / (node.h + lambda || 1e-12),
+    ])
     const tree: FittedTree = {
       task: 'regression',
       classes: [],
       nFeatures: d,
-      feature: nodes.map((n) => n.split?.feature ?? -2),
-      threshold: nodes.map((n) => (n.split === undefined ? -2 : (edges[n.split.feature]?.[n.split.bin] ?? 0))),
-      left: nodes.map((n) => n.left),
-      right: nodes.map((n) => n.right),
+      feature,
+      threshold: nodes.map((n) => {
+        if (n.split === undefined || n.split.left !== undefined) return -2
+        return edges[n.split.feature]?.[n.split.bin] ?? ALL_PRESENT
+      }),
+      left: lefts,
+      right: rights,
       value,
       impurity: nodes.map(() => 0),
       nSamples: nodes.map((n) => n.end - n.start),
@@ -332,11 +506,32 @@ function histogramGrower({ m, w, loss, h }: BoostEnv): StageGrower {
         if (n.split === undefined) return false
         return n.missingSeen ? n.split.missingLeft : n.leftCount > n.rightCount
       }),
-      categories: nodes.map(() => []),
+      categories: nodes.map((n) => {
+        const known = n.split === undefined ? null : categories[n.split.feature]
+        if (known === null || known === undefined) return []
+        return known.filter((_, b) => n.split?.left?.has(b) === true)
+      }),
     }
-    const bins = maxOf(edges.map((e) => e.length + 1))
-    return { tree, leaves: leafOf, bins } satisfies StageTree
+    return {
+      tree,
+      leaves: leafOf,
+      bins: maxOf(binning.bins),
+      ...(monotonic === undefined ? {} : { refused, clipped }),
+    } satisfies StageTree
   }
+}
+
+/** Whether a row in bin `b` of the split's feature goes left (`missing` is that feature's bin of missing values). */
+function goesLeft(split: BestSplit, b: number, missing: number): boolean {
+  if (split.left !== undefined) return split.left.has(b)
+  return b === missing ? split.missingLeft : b <= split.bin
+}
+
+/** Whether leaf `leaf` is node `node` or lies under it. */
+function under(nodes: readonly HNode[], node: number, leaf: number): boolean {
+  if (node === leaf) return true
+  const { left, right } = nodes[node] as HNode
+  return left >= 0 && (under(nodes, left, leaf) || under(nodes, right, leaf))
 }
 
 /** Hyperparameters of the histogram boosters: those of gradient boosting, with leaf-wise growth by default. */
@@ -357,13 +552,17 @@ const histDefaults = (
   maxLeafNodes: hyper.maxLeafNodes ?? 31,
   loss: hyper.loss ?? loss,
   alpha: hyper.alpha ?? 0.5,
-  leaves: 'newton',
+  // A loss that is not smooth has no Newton step: the grower takes the loss's own estimate of each leaf.
+  leaves: ['absolute_error', 'quantile', 'huber'].includes(hyper.loss ?? loss) ? 'friedman' : 'newton',
   l2: hyper.l2 ?? 0,
   validationFraction: hyper.validationFraction ?? 0,
   ...(hyper.nIterNoChange === undefined ? {} : { nIterNoChange: hyper.nIterNoChange }),
   tol: hyper.tol ?? 1e-7,
   maxBins: hyper.maxBins ?? 255,
   minHessian: hyper.minHessian ?? 1e-3,
+  ...(hyper.monotonic === undefined ? {} : { monotonic: hyper.monotonic }),
+  ...(hyper.interactions === undefined ? {} : { interactions: hyper.interactions }),
+  categorical: hyper.categorical ?? [],
 })
 
 /**
@@ -373,8 +572,21 @@ const histDefaults = (
  * those of {@link gradientBoostingRegressor} (`boost/trainLoss`, `eval/loss`, `boost/residuals`, `boost/stopped`, ...)
  * and `boost/bins`, the number of bins per feature.
  *
+ * `monotonic`, `interactions` and `categorical` are as in {@link gradientBoostingRegressor} and as scikit-learn's
+ * `monotonic_cst`, `interaction_cst` and `categorical_features`: a categorical split orders the categories by gradient
+ * over hessian and cuts that order, categories with little weight go right, and a feature may have at most `maxBins`
+ * codes. A pinball or absolute loss under monotonic constraints re-orders the leaf values it re-estimates, where
+ * scikit-learn leaves them out of order.
+ *
+ * The bin edges follow scikit-learn's `_BinMapper`: a feature with more than `maxBins` distinct values is cut at `maxBins - 1`
+ * percentiles by numpy's `averaged_inverted_cdf`, with numpy's own arithmetic, so predictions on such features differ from
+ * those of earlier versions. Two other rules follow scikit-learn too: a feature that has missing values among the training
+ * rows is scanned for a split with them on either side at every node (earlier versions did so only at nodes that held
+ * missing values), and, with unweighted rows, an absolute or quantile loss sets each leaf to the interpolated percentile of
+ * its residuals (earlier versions took an observed value).
+ *
  * @param hyper - Iterations (default 100), learning rate (0.1), leaf limit (31), minimum leaf size (20), L2
- *   penalty, bins (255), loss and early stopping.
+ *   penalty, bins (255), loss, early stopping, and `monotonic`, `interactions` and `categorical`.
  * @returns The estimator.
  * @concept boosting
  * @index estimator Histogram gradient boosting for regression.
@@ -402,6 +614,10 @@ export function histGradientBoostingRegressor(
 /**
  * Histogram gradient boosting for classification (sklearn.ensemble.HistGradientBoostingClassifier): the logistic loss,
  * one tree per class per iteration for several classes.
+ *
+ * The bin edges and the rule for missing values are scikit-learn's, as in {@link histGradientBoostingRegressor}: predictions
+ * on a feature with more than `maxBins` distinct values, or with missing values among the training rows, differ from those
+ * of earlier versions.
  *
  * @param hyper - As {@link histGradientBoostingRegressor}.
  * @returns The estimator.

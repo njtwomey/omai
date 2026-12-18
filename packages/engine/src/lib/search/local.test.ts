@@ -23,6 +23,9 @@ import {
 
 const start = [0, 1, 2, 3, 4, 5, 6, 7]
 
+// The run's own end, after those of any child runs.
+const endOf = (rec: ReturnType<typeof recorder>) => rec.run().events.findLast((e) => e.type === 'end')
+
 describe('local search on eight queens', () => {
   it('climbs to a local optimum with no better neighbour, never descending', () => {
     const p = queensLocal(8, start)
@@ -148,5 +151,112 @@ describe('schedules, neighbourhoods and spaces', () => {
     const r = randomRestartHillClimbing({ ...p, isGoal: (v) => f(v) === 0 }, { restarts: 5, seed: 4 })
     expect(r.state).toEqual({ a: 13, b: 4 })
     expect(p.random?.(key(0))).toBeDefined()
+  })
+})
+
+describe('a state whose value is not a number', () => {
+  // States 0 to 9, worth their own number except 1, 4 and 7, which have no value. Moves go one back, or one or two on.
+  const neighbours = (x: number): number[] => [x - 1, x + 1, x + 2].filter((y) => y >= 0 && y <= 9)
+  const holes = (x: number): number => (x % 3 === 1 ? Number.NaN : x)
+  const line = { initial: 0, random: () => 0, neighbours, value: holes }
+  const none = { ...line, value: (): number => Number.NaN }
+  const searches = [
+    ['steepest', (p: typeof line, tracer: ReturnType<typeof recorder>) => hillClimbing(p, { tracer })],
+    [
+      'first-choice',
+      (p: typeof line, tracer: ReturnType<typeof recorder>) => hillClimbing(p, { variant: 'first-choice', tracer }),
+    ],
+    [
+      'stochastic',
+      (p: typeof line, tracer: ReturnType<typeof recorder>) => hillClimbing(p, { variant: 'stochastic', tracer }),
+    ],
+    [
+      'annealing',
+      (p: typeof line, tracer: ReturnType<typeof recorder>) =>
+        simulatedAnnealing(p, { schedule: geometricSchedule(1, 0.99, 1e-3), maxIterations: 2000, tracer }),
+    ],
+    ['tabu', (p: typeof line, tracer: ReturnType<typeof recorder>) => tabuSearch(p, { maxIterations: 50, tracer })],
+    [
+      'late acceptance',
+      (p: typeof line, tracer: ReturnType<typeof recorder>) =>
+        lateAcceptance(p, { length: 5, maxIterations: 200, tracer }),
+    ],
+    [
+      'beam',
+      (p: typeof line, tracer: ReturnType<typeof recorder>) => localBeamSearch(p, { k: 2, maxIterations: 50, tracer }),
+    ],
+    [
+      'random restarts',
+      (p: typeof line, tracer: ReturnType<typeof recorder>) =>
+        randomRestartHillClimbing(p, { restarts: 3, maxIterations: 50, tracer }),
+    ],
+  ] as const
+
+  it.each(searches)('%s: is passed over, counted and said in the end reason', (_name, search) => {
+    const rec = recorder()
+    const r = search(line, rec)
+    expect([r.state, r.value]).toEqual([9, 9])
+    expect(r.tally.nan).toBeGreaterThan(0)
+    expect(r.tally.succeeded).toBeGreaterThan(0)
+    const end = endOf(rec)
+    expect(end).not.toMatchObject({ status: 'diverged' })
+    expect(end?.type === 'end' ? end.reason : '').toContain('gave a value that is not a number')
+  })
+
+  it.each(searches)('%s: ends diverged when no state has a value', (_name, search) => {
+    const rec = recorder()
+    const r = search(none, rec)
+    expect(r.tally.succeeded).toBe(0)
+    expect(endOf(rec)).toMatchObject({
+      status: 'diverged',
+      reason: `no candidate gave a number (${r.tally.nan} tried)`,
+    })
+  })
+
+  it('does not stop a beam search with a goal from reaching it', () => {
+    const rec = recorder()
+    const goal = { ...none, neighbours: (x: number) => [x + 1], isGoal: (x: number) => x === 5 }
+    const r = localBeamSearch(goal, { k: 2, maxIterations: 50, tracer: rec })
+    expect([r.status, r.state, r.tally.succeeded]).toEqual(['goal', 5, 0])
+    expect(endOf(rec)).toMatchObject({ status: 'converged' })
+    const stochastic = localBeamSearch(goal, { k: 2, stochastic: true, maxIterations: 50 })
+    expect([stochastic.status, stochastic.state]).toEqual(['goal', 5])
+  })
+
+  it('keeps one with no value after every numbered one in a beam search with a goal', () => {
+    // From 0, state 10 is worth 1 and leads nowhere; state 1 has no value and leads to the goal.
+    const fork = {
+      random: () => 0,
+      neighbours: (x: number): number[] => (x === 0 ? [1, 10] : x === 1 ? [2] : []),
+      value: (x: number): number => (x === 1 ? Number.NaN : x === 10 ? 1 : 0),
+      isGoal: (x: number) => x === 2,
+    }
+    expect(localBeamSearch(fork, { k: 1 }).state).toBe(10)
+    expect(localBeamSearch(fork, { k: 2 }).state).toBe(2)
+  })
+})
+
+describe('a schedule that runs out', () => {
+  const far = {
+    initial: 0,
+    neighbours: (x: number) => [x - 1, x + 1],
+    value: (x: number) => -Math.abs(x - 300),
+  }
+
+  it.each([
+    ['exponential', exponentialSchedule()],
+    ['geometric', geometricSchedule(2, 0.9)],
+    ['logarithmic', logarithmicSchedule(2, 50)],
+  ])('%s: ends the run completed, a count reached and no test met', (_name, schedule) => {
+    const rec = recorder()
+    const r = simulatedAnnealing(far, { schedule, maxIterations: 1000, tracer: rec, seed: 1 })
+    expect(r.status).toBe('frozen')
+    expect(endOf(rec)).toMatchObject({ status: 'completed', reason: 'the temperature reached zero' })
+  })
+
+  it('does not call a temperature that is not a number a count reached', () => {
+    const rec = recorder()
+    simulatedAnnealing(far, { schedule: () => Number.NaN, tracer: rec })
+    expect(endOf(rec)).toMatchObject({ status: 'stopped' })
   })
 })

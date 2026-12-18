@@ -44,7 +44,8 @@ import type { RunOptions } from '../trace/index.ts'
 
 /** An estimate of the expected log pointwise predictive density (elpd), with its parts. */
 export interface ElpdEstimate {
-  readonly method: 'waic' | 'loo'
+  /** How it was estimated: `lfo` is `validation`'s leave-future-out, over forecast origins. */
+  readonly method: 'waic' | 'loo' | 'lfo'
   /** The estimated elpd (higher is better). */
   readonly elpd: number
   /** Its standard error, sqrt(N var(pointwise)) with the n - 1 denominator (as ArviZ). */
@@ -338,7 +339,8 @@ export interface PseudoBmaPlusOptions {
  *
  * @param pointwise - Each model's pointwise elpd (all of the same length).
  * @param options - The key and the number of replicates.
- * @returns The weights (summing to one) and the standard deviation of each model's `z` over the replicates.
+ * @returns The weights (summing to one), the standard deviation of each model's `z` over the replicates and each model's
+ *   `elpd`, the sum of its pointwise values.
  * @throws OmaiError with code `value` for no models or unequal lengths.
  * @concept model-comparison
  * @example
@@ -347,12 +349,14 @@ export interface PseudoBmaPlusOptions {
  * import { key } from 'omai-engine/random'
  * // Two equally good models share the weight.
  * pseudoBmaPlusWeights([[-1, -2, -1], [-1, -2, -1]], { key: key(0) }).weights // => [0.5, 0.5]
+ * // Each model's elpd is the sum of its pointwise values.
+ * pseudoBmaPlusWeights([[-1, -2, -1], [-1, -1, -1]], { key: key(0) }).elpd // => [-4, -3]
  * ```
  */
 export function pseudoBmaPlusWeights(
   pointwise: readonly ArrayLike<number>[],
   options: PseudoBmaPlusOptions,
-): { readonly weights: number[]; readonly se: number[] } {
+): { readonly weights: number[]; readonly se: number[]; readonly elpd: number[] } {
   const K = pointwise.length
   if (K === 0) throw new OmaiError('value', 'pseudoBmaPlusWeights: no models')
   const N = pointwise[0]?.length ?? 0
@@ -366,7 +370,7 @@ export function pseudoBmaPlusWeights(
   const weights = div(sum(softmax(z, 1), 0), B)
   const mean = div(sum(z, 0), B)
   const se = sqrt(div(sum(square(sub(z, mean)), 0), B))
-  return { weights: toFlat(weights), se: toFlat(se) }
+  return { weights: toFlat(weights), se: toFlat(se), elpd: toFlat(sum(elpds, 0)) }
 }
 
 /** One row of {@link compareModels}. */

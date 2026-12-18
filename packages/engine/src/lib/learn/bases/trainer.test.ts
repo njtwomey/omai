@@ -7,9 +7,9 @@ import { adam, sgd } from '../../optim/index.ts'
 import { key } from '../../random/index.ts'
 import { dict, real } from '../../space/index.ts'
 import { mul, square, sum, type Tensor, tensor, toFlat, type Value } from '../../tensor/index.ts'
-import { Log, messages, metricSeries, tensorSeries } from '../../trace/index.ts'
+import { Log, messages, metricSeries, type Run, type RunEvent, tensorSeries } from '../../trace/index.ts'
 import type { LearnData } from '../estimator.ts'
-import { defineTrainer } from './trainer.ts'
+import { defineTrainer } from './_define-trainer.ts'
 
 const draw = (n: number, seed: number): LearnData => {
   const d = generate(moons, { knobs: { n, noise: 0.1 }, key: key(seed) }).data
@@ -114,6 +114,21 @@ describe('the trainer base', () => {
     expect(s.fittedAt(s.t).score?.(valid)).toBeGreaterThan(0.9)
     expect(messages(s.run(), 'train/epoch/end')).toEqual([])
     expect(s.stepsOf('train/epoch/end')).toHaveLength(40)
+  })
+
+  it('passes the fork options on to the session: the seed of its own key continues the run, another names a branch', () => {
+    const s = net.session(train, { key: key(3), mode: 'live' })
+    s.advance({ steps: 40 })
+    const weightsOf = (state: typeof s.state): number[] =>
+      Object.values(state.params).flatMap((l) => toFlat((l as { weight: never }).weight))
+    const idOf = (x: { run(): Run }): string => (x.run().events.find((e) => e.type === 'run') as RunEvent).runId
+    const same = s.fork(20, { seed: 3 })
+    same.advance({ steps: 20 })
+    expect(weightsOf(same.state)).toEqual(weightsOf(s.state))
+    expect(idOf(same)).toBe('moons-mlp:3@20')
+    const named = s.fork(20, { seed: 4, inner: 'off' })
+    expect(named.seed).toBe(4)
+    expect(idOf(named)).toBe('moons-mlp:4@20')
   })
 
   it('runs an epoch to a step, and revives a fitted network from its parameters', () => {

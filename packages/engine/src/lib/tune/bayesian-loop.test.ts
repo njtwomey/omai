@@ -1,12 +1,28 @@
 import { describe, expect, it } from 'vitest'
 import { argmaxOf, argminOf, varianceOf } from '../base/index.ts'
+import { ackley, branin, type TestFunction } from '../datasets/index.ts'
 import { choleskyJitter } from '../numerics/linalg/index.ts'
-import { foldIn, type Key, key, normal } from '../random/index.ts'
-import { add, asTensor, diagonal, div, matmul, mul, ones, reshape, toFlat, zeros } from '../tensor/index.ts'
-import { iterate, runAlgorithm } from '../trace/index.ts'
+import { foldIn, type Key, key, normal, uniform } from '../random/index.ts'
+import {
+  add,
+  asTensor,
+  diagonal,
+  div,
+  item,
+  matmul,
+  mul,
+  ones,
+  reshape,
+  tensor,
+  toArray,
+  toFlat,
+  zeros,
+} from '../tensor/index.ts'
+import { iterate, observedRun, recorder, runAlgorithm } from '../trace/index.ts'
 import {
   type BayesianOptimisationState,
   bayesianOptimisationAlgorithm,
+  bayesianOptimisationChannels,
   expectedImprovement,
   fitGpSurrogate,
   type GpSurrogate,
@@ -25,6 +41,49 @@ const unit = { lo: [0], hi: [1] }
 function last(alg: ReturnType<typeof bayesianOptimisationAlgorithm>, steps: number): BayesianOptimisationState {
   return runAlgorithm(alg, { maxSteps: steps, seed: 0 }).state
 }
+
+describe('bayesianOptimisationAlgorithm on an objective that is not a number somewhere', () => {
+  const half = (x: readonly number[]): number => ((x[0] ?? 0) > 0.6 ? Number.NaN : ((x[0] ?? 0) - 0.3) ** 2)
+
+  it.each([
+    ['ei', {}],
+    ['ucb', { acquisition: 'ucb' }],
+    ['thompson', { acquisition: 'thompson' }],
+    ['a batch', { batch: { size: 3 } }],
+    ['lbfgsb', { search: 'lbfgsb' }],
+  ] as const)('%s: passes over it, counts it and never tries a lost point again', (_name, options) => {
+    const run = runAlgorithm(bayesianOptimisationAlgorithm(half, unit, { grid: 41, ...options }), {
+      maxSteps: 15,
+      seed: 0,
+    })
+    const { x, y, best, tally } = run.state
+    expect(run.status).toBe('completed')
+    expect(best).toBeLessThan(1e-3)
+    const lost = x.filter((_, i) => Number.isNaN(y[i])).map((p) => p[0])
+    expect(lost.length).toBeGreaterThan(0)
+    expect(new Set(lost).size).toBe(lost.length)
+    expect(tally).toEqual({ succeeded: y.length - lost.length, nan: lost.length })
+  })
+
+  it('draws untried points while nothing has a value, and ends diverged', () => {
+    const run = runAlgorithm(
+      bayesianOptimisationAlgorithm(() => Number.NaN, unit, { grid: 41 }),
+      {
+        maxSteps: 10,
+        seed: 0,
+      },
+    )
+    expect(run.status).toBe('diverged')
+    expect([run.state.best, run.state.bestX]).toEqual([Number.POSITIVE_INFINITY, []])
+    expect(run.state.tally).toEqual({ succeeded: 0, nan: 14 })
+    expect(new Set(run.state.x.map((p) => p[0])).size).toBe(14)
+  })
+
+  it('still refuses an infinite value', () => {
+    const alg = bayesianOptimisationAlgorithm(() => Number.POSITIVE_INFINITY, unit)
+    expect(() => runAlgorithm(alg, { maxSteps: 1 })).toThrow(/returned Infinity/)
+  })
+})
 
 describe('bayesianOptimisationAlgorithm', () => {
   it('holds the posterior of its observations, the acquisition on the grid and its maximiser', () => {
@@ -289,5 +348,198 @@ describe('bayesianOptimisationAlgorithm: Thompson draws and L-BFGS-B seeds', () 
       [-5, 0],
     ]
     expect(t.x).toEqual(points.map((p) => p.map((v) => expect.closeTo(v, 9))))
+  })
+})
+
+describe('the points tried on the tape of bayesianOptimisationAlgorithm', () => {
+  const f = (x: readonly number[]): number => ((x[0] ?? 0) - 0.3) ** 2 + ((x[1] ?? 0) + 0.2) ** 2
+  const square = { lo: [-1, -1], hi: [1, 1] }
+
+  it('are the initial design and then each batch, and give the values on the tape again', () => {
+    for (const batch of [1, 3]) {
+      const options = { init: 4, grid: 9, maxIterations: 5, ...(batch > 1 ? { batch: { size: batch } } : {}) }
+      const { observed, state } = observedRun(
+        bayesianOptimisationAlgorithm(f, square, options),
+        bayesianOptimisationChannels,
+        { point: true, value: true },
+        { maxSteps: 3, seed: 0 },
+      )
+      const points = observed.point.values.map((p) => toArray(p) as number[][])
+      expect(points.map((p) => p.length)).toEqual([4, batch, batch, batch])
+      expect(points.flat()).toEqual(state.x)
+      expect(points.map((p) => f(p.at(-1) as number[]))).toEqual(Array.from(observed.value.values.data))
+    }
+  })
+
+  it('stay off a tape that does not ask for them', () => {
+    const rec = recorder()
+    runAlgorithm(bayesianOptimisationAlgorithm(f, square, { grid: 9, maxIterations: 5 }), {
+      maxSteps: 2,
+      seed: 0,
+      tracer: rec,
+    })
+    expect(rec.events.filter((e) => e.type === 'tensor')).toEqual([])
+  })
+})
+
+/** The best value found, less the known minimum, averaged over three seeds. */
+const regret = (make: () => ReturnType<typeof bayesianOptimisationAlgorithm>, steps: number, optimum: number): number =>
+  [0, 1, 2].reduce((sum, seed) => sum + (runAlgorithm(make(), { maxSteps: steps, seed }).state.best - optimum) / 3, 0)
+
+/** A testbed of the library as the loop's objective and box. */
+function testbed(f: TestFunction): {
+  readonly objective: (x: readonly number[]) => number
+  readonly box: { readonly lo: number[]; readonly hi: number[] }
+  readonly minimum: number
+} {
+  return {
+    objective: (x) => item(f.f(tensor([...x]))),
+    box: { lo: f.bounds.map((b) => b[0] as number), hi: f.bounds.map((b) => b[1] as number) },
+    minimum: f.minimum,
+  }
+}
+
+// Gardner et al. (2014), first simulation: the best point that satisfies the constraint has value -1.999986.
+const wave = ([a = 0, b = 0]: readonly number[]): number => Math.cos(2 * a) * Math.cos(b) + Math.sin(a)
+const disc = ([a = 0, b = 0]: readonly number[]): number => Math.cos(a) * Math.cos(b) - Math.sin(a) * Math.sin(b) - 0.5
+const square6 = { lo: [0, 0], hi: [6, 6] }
+
+describe('bayesianOptimisationAlgorithm with a forest surrogate', () => {
+  for (const f of [branin(), ackley()])
+    it(`beats the same number of random points on ${f.name}, by the median of five seeds`, () => {
+      const median = (v: number[]): number => [...v].sort((p, q) => p - q)[2] as number
+      const { objective, box, minimum } = testbed(f)
+      const found = [0, 1, 2, 3, 4].map(
+        (seed) =>
+          runAlgorithm(bayesianOptimisationAlgorithm(objective, box, { init: 8, surrogate: 'forest' }), {
+            maxSteps: 22,
+            seed,
+          }).state.best - minimum,
+      )
+      // 30 points drawn uniformly over the box.
+      const drawn = [0, 1, 2, 3, 4].map((seed) => {
+        const u = toArray(uniform(key(seed), [30, box.lo.length])) as number[][]
+        const at = (p: number[]): number[] =>
+          p.map((v, j) => (box.lo[j] as number) + v * ((box.hi[j] as number) - (box.lo[j] as number)))
+        return Math.min(...u.map((p) => objective(at(p)))) - minimum
+      })
+      expect(median(found), f.name).toBeLessThan(median(drawn))
+    })
+
+  it('draws every fourth proposal at random, and every proposal when asked', () => {
+    const alg = bayesianOptimisationAlgorithm(forrester, unit, { init: 4, surrogate: 'forest' })
+    const flags = [...iterate(alg, { maxSteps: 8, seed: 0 })].map((s) => s.state.random)
+    expect(flags).toEqual([false, false, false, true, false, false, false, true, false])
+    const all = last(bayesianOptimisationAlgorithm(forrester, unit, { init: 4, interleaveRandom: 1 }), 5)
+    expect(all.random).toBe(true)
+    expect(new Set(all.x.map((p) => p[0])).size).toBe(all.x.length)
+  })
+
+  it('draws one tree under Thompson sampling, and fills a batch', () => {
+    const s = last(
+      bayesianOptimisationAlgorithm(forrester, unit, {
+        init: 6,
+        grid: 51,
+        surrogate: { trees: 8 },
+        acquisition: 'thompson',
+        interleaveRandom: 0,
+        batch: { size: 3 },
+      }),
+      2,
+    )
+    expect(s.batch).toHaveLength(3)
+    expect(s.draw).toHaveLength(51)
+    // A draw is flat between the splits of its tree, and the proposal is one of its minimisers.
+    expect(s.draw?.[s.nextIndex]).toBe(Math.min(...(s.draw as number[])))
+    const liar = last(
+      bayesianOptimisationAlgorithm(forrester, unit, { init: 6, surrogate: 'forest', batch: { size: 2 } }),
+      2,
+    )
+    expect(liar.evaluations).toBe(10)
+    expect(liar.fantasies).toHaveLength(1)
+  })
+})
+
+describe('bayesianOptimisationAlgorithm with constraints', () => {
+  it('finds the best point that satisfies them', () => {
+    const s = runAlgorithm(bayesianOptimisationAlgorithm(wave, square6, { init: 6, constraints: [disc] }), {
+      maxSteps: 18,
+      seed: 1,
+    }).state
+    expect(s.best).toBeLessThan(-1.98)
+    expect(disc(s.bestX)).toBeLessThanOrEqual(0)
+    expect(s.feasible).toBe(s.constraintValues?.filter(([v = 1]) => v <= 0).length)
+    expect(s.probabilityFeasible).toHaveLength(s.grid.length)
+    expect(s.best).toBe(Math.min(...s.y.filter((_, i) => (s.constraintValues?.[i]?.[0] ?? 1) <= 0)))
+  })
+
+  it('looks for a point that satisfies them before it looks for a good one', () => {
+    const s = last(
+      bayesianOptimisationAlgorithm(forrester, unit, {
+        init: [[0], [0.2], [0.4]],
+        grid: 51,
+        constraints: [(x) => 0.9 - (x[0] ?? 0)],
+      }),
+      0,
+    )
+    expect(s.best).toBe(Number.POSITIVE_INFINITY)
+    expect(s.bestX).toEqual([])
+    expect(s.acquisition).toEqual(s.probabilityFeasible)
+    expect(s.next[0]).toBeGreaterThan(0.4)
+  })
+
+  it('goes on in batches and with a forest', () => {
+    const s = last(
+      bayesianOptimisationAlgorithm(wave, square6, {
+        init: 8,
+        constraints: [disc],
+        surrogate: 'forest',
+        batch: { size: 3 },
+      }),
+      4,
+    )
+    expect(s.evaluations).toBe(20)
+    expect(s.constraintValues).toHaveLength(20)
+    expect(s.batch).toHaveLength(3)
+    expect(disc(s.bestX)).toBeLessThanOrEqual(0)
+  })
+})
+
+describe('bayesianOptimisationAlgorithm on the log scale', () => {
+  // Spans five orders of magnitude, with its minimum 1 at (0.6, 0.2).
+  const skew = ([a = 0, b = 0]: readonly number[]): number => Math.exp(12 * ((a - 0.6) ** 2 + (b - 0.2) ** 2))
+  const square1 = { lo: [0, 0], hi: [1, 1] }
+
+  it('models the logarithm and finds a minimum the plain surrogate misses', () => {
+    const logged = regret(() => bayesianOptimisationAlgorithm(skew, square1, { init: 6, logCost: true }), 8, 1)
+    const plain = regret(() => bayesianOptimisationAlgorithm(skew, square1, { init: 6 }), 8, 1)
+    expect(logged).toBeLessThan(0.01)
+    expect(plain).toBeGreaterThan(10 * logged)
+  })
+
+  it('refuses an objective that is not positive', () => {
+    const alg = bayesianOptimisationAlgorithm(forrester, unit, { init: 4, logCost: true })
+    expect(() => alg.init(key(0))).toThrow(/objective is positive/)
+  })
+})
+
+describe('bayesianOptimisationAlgorithm with q-EI batches', () => {
+  it('fills a batch with distinct points that do better together', () => {
+    const s = last(bayesianOptimisationAlgorithm(wave, square6, { init: 6, batch: { size: 4, strategy: 'qei' } }), 4)
+    expect(new Set(s.batchIndices).size).toBe(4)
+    expect(s.best).toBeLessThan(-1.9)
+  })
+
+  it('refuses options that do not go together', () => {
+    const make = (options: Parameters<typeof bayesianOptimisationAlgorithm>[2]) => () =>
+      bayesianOptimisationAlgorithm(forrester, unit, options)
+    expect(make({ surrogate: 'forest', search: 'lbfgsb' })).toThrow(/no gradient/)
+    expect(make({ surrogate: 'forest', batch: { size: 2, strategy: 'qei' } })).toThrow(/joint covariance/)
+    expect(make({ surrogate: 'forest', kernel: { lengthScales: [1], kernelScale: 1, noise: 0 } })).toThrow(/no kernel/)
+    expect(make({ constraints: [disc], acquisition: 'ucb' })).toThrow(/constraints go with/)
+    expect(make({ constraints: [disc], search: 'lbfgsb' })).toThrow(/on the grid/)
+    expect(make({ logCost: true, acquisition: 'pi' })).toThrow(/log-scale/)
+    expect(make({ constraints: [disc], batch: { size: 2, strategy: 'qei' } })).toThrow(/q-EI batches/)
+    expect(make({ interleaveRandom: -1 })).toThrow(/whole number/)
   })
 })

@@ -9,11 +9,19 @@ import { lgamma } from '../../numerics/special/index.ts'
 import { Generator } from '../../random/index.ts'
 import { item } from '../../tensor/index.ts'
 import type { Algorithm } from '../../trace/index.ts'
-import { type ChannelTable, type RealSteps, stepChannels, type TensorSteps } from '../../trace/index.ts'
+import {
+  type CandidateTally,
+  type ChannelTable,
+  type RealSteps,
+  stepChannels,
+  type TensorSteps,
+  tallyOf,
+} from '../../trace/index.ts'
 import { clipInto, finiteBounds } from './_bounds.ts'
 import { defaultLocal, localSearch } from './_local.ts'
 import {
   configOf,
+  lower,
   noParametersResult,
   observeVector,
   runVector,
@@ -73,6 +81,8 @@ export interface DualAnnealingState extends VectorState {
   readonly notImproved: number
   readonly notImprovedMax: number
   readonly restarts: number
+  /** The points the chain evaluated (not those of its local searches), by whether their value was a number. */
+  readonly tally: CandidateTally
 }
 
 const TAIL_LIMIT = 1e8
@@ -84,6 +94,7 @@ export interface DualAnnealingChannels {
   readonly step: RealSteps
   readonly nfev: RealSteps
   readonly temperature: RealSteps
+  readonly currentValue: RealSteps
   readonly current: TensorSteps<'float64'>
   readonly restarts: RealSteps
   readonly x: TensorSteps<'float64'>
@@ -95,7 +106,7 @@ export interface DualAnnealingChannels {
  * @example
  * ```ts
  * import { dualAnnealingChannels } from 'omai-engine/optim/minimize'
- * Object.keys(dualAnnealingChannels).length // => 7
+ * Object.keys(dualAnnealingChannels).length // => 8
  * ```
  */
 export const dualAnnealingChannels: ChannelTable<DualAnnealingChannels> = {
@@ -103,6 +114,7 @@ export const dualAnnealingChannels: ChannelTable<DualAnnealingChannels> = {
   step: stepChannels.real('length of the last accepted step'),
   nfev: stepChannels.real('objective evaluations so far'),
   temperature: stepChannels.real('visiting temperature'),
+  currentValue: stepChannels.real('objective at the current point'),
   current: stepChannels.float64('current point of the chain', 'n'),
   restarts: stepChannels.real('reannealing restarts so far'),
   x: stepChannels.float64('current iterate', 'n'),
@@ -214,7 +226,7 @@ export function dualAnnealingAlgorithm(
       gradient: false,
       metrics: {
         temperature: { description: dualAnnealingChannels.temperature.description },
-        current: { description: 'objective at the current point' },
+        currentValue: { description: dualAnnealingChannels.currentValue.description },
         restarts: { description: dualAnnealingChannels.restarts.description },
       },
       tensors: { current: { role: 'state', description: dualAnnealingChannels.current.description, shape: ['n'] } },
@@ -224,9 +236,11 @@ export function dualAnnealingAlgorithm(
       let x = options.randomStart === true ? randomPoint(rng) : clipInto(obj.x0, box)
       let e = obj.value(x)
       let nfev = 1
+      let tally = tallyOf([e])
       for (let tries = 0; !Number.isFinite(e) && tries < 1000; tries++) {
         x = randomPoint(rng)
         e = obj.value(x)
+        tally = tallyOf([e], tally)
         nfev += 1
       }
       if (!Number.isFinite(e)) throw new OmaiError('value', 'dualAnnealing: the objective is not finite anywhere tried')
@@ -247,6 +261,7 @@ export function dualAnnealingAlgorithm(
         notImproved: 0,
         notImprovedMax: 1000,
         restarts: 0,
+        tally,
       }
     },
     step: (s, ctx) => {
@@ -257,14 +272,17 @@ export function dualAnnealingAlgorithm(
       let ecur = s.currentValue
       let nfev = s.nfev
       let restarts = s.restarts
+      let tally = s.tally
       if (temperature < tRestart) {
         // Reanneal from a random point.
         current = randomPoint(rng)
         ecur = obj.value(current)
+        tally = tallyOf([ecur], tally)
         nfev += 1
         for (let tries = 0; !Number.isFinite(ecur) && tries < 1000; tries++) {
           current = randomPoint(rng)
           ecur = obj.value(current)
+          tally = tallyOf([ecur], tally)
           nfev += 1
         }
         i = 0
@@ -284,8 +302,9 @@ export function dualAnnealingAlgorithm(
       for (let j = 0; j < 2 * n; j++) {
         const visit = visiting(rng, current, j, temperature)
         const e = obj.value(visit)
+        tally = tallyOf([e], tally)
         nfev += 1
-        if (e < ecur) {
+        if (lower(e, ecur)) {
           current = visit
           ecur = e
           if (e < ebest) {
@@ -365,14 +384,16 @@ export function dualAnnealingAlgorithm(
         notImproved,
         notImprovedMax,
         restarts,
+        tally,
         ...(budget === undefined ? {} : { stop: { status: 'failed' as const, message: budget } }),
       }
     },
     done: vectorDone,
     reason: vectorReason,
+    tally: (s) => s.tally,
     observe: (s) =>
-      observeVector(s, {
-        metrics: { temperature: s.temperature, current: s.currentValue, restarts: s.restarts },
+      observeVector<DualAnnealingChannels>(s, {
+        metrics: { temperature: s.temperature, currentValue: s.currentValue, restarts: s.restarts },
         tensors: { current: { role: 'state', value: s.current } },
       }),
   }

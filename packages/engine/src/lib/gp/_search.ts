@@ -7,7 +7,7 @@ import { hyperparameters, type Kernel } from '../kernels/index.ts'
 import { type BoundedProblem, boundedSolvers, infNorm, solverConfigOf } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
-import { fromStorage, mul, toFlat, type Value } from '../tensor/index.ts'
+import { fromStorage, mul, neg, type TensorLike, toFlat, type Value } from '../tensor/index.ts'
 import type { Algorithm, RunStatus, StepContext, StopReason } from '../trace/index.ts'
 
 /** The box of the free hyperparameters in theta (log) coordinates: positive ones within `bounds`, real ones free. */
@@ -179,13 +179,13 @@ export function lbfgsbSearch(spec: SearchSpec): Search {
  */
 export function negatedObjective(
   name: string,
-  evaluate: (x: Float64Array) => { readonly value: number; readonly gradient: Float64Array },
+  evaluate: (x: readonly number[]) => { readonly value: number; readonly gradient: TensorLike },
 ): (x: Value) => Value {
   let last:
-    | { readonly key: string; readonly result: { readonly value: number; readonly gradient: Float64Array } }
+    | { readonly key: string; readonly result: { readonly value: number; readonly gradient: TensorLike } }
     | undefined
-  const at = (x: Value): { readonly value: number; readonly gradient: Float64Array } => {
-    const values = Float64Array.from(toFlat(x))
+  const at = (x: Value): { readonly value: number; readonly gradient: TensorLike } => {
+    const values = toFlat(x)
     const key = values.join(',')
     if (last?.key !== key) last = { key, result: evaluate(values) }
     return last.result
@@ -196,19 +196,7 @@ export function negatedObjective(
       const value = -at(x).value
       return fromStorage(Float64Array.of(Number.isFinite(value) ? value : PENALTY), [], 'float64')
     },
-    vjp: (g, [x]) => {
-      const gradient = at(x as Value).gradient
-      return [
-        mul(
-          g,
-          fromStorage(
-            Float64Array.from(gradient, (v) => -v),
-            [gradient.length],
-            'float64',
-          ),
-        ),
-      ]
-    },
+    vjp: (g, [x]) => [mul(g, neg(at(x as Value).gradient))],
   })
   return (x) => fn(x)
 }

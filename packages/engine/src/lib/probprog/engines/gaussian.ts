@@ -42,7 +42,8 @@ import { analyse, type ProgramAnalysis } from '../analysis.ts'
 import { handle, type ProgramTrace, type SampleSite, traceOf } from '../handlers.ts'
 import { definePosterior, type Posterior } from '../posterior.ts'
 import type { Message, Model } from '../primitives.ts'
-import { type EngineRunOptions, feasibility, type InferenceEngine } from './engine.ts'
+import { recordExact } from './_record.ts'
+import { type EngineRunOptions, feasibility, type InferenceEngine, runTracing } from './engine.ts'
 
 const product = (shape: readonly number[]): number => shape.reduce((a, b) => a * b, 1)
 
@@ -441,6 +442,8 @@ export interface GaussianOptions {
   readonly method?: 'auto' | 'joint' | 'kalman' | 'bp'
   readonly tracer?: EngineRunOptions['tracer']
   readonly policy?: EngineRunOptions['policy']
+  /** Record the computation as a child of this run (belief propagation writes a run of its own). */
+  readonly parent?: EngineRunOptions['parent']
 }
 
 function isChain(a: ProgramAnalysis): boolean {
@@ -455,7 +458,8 @@ function isChain(a: ProgramAnalysis): boolean {
  *
  * @param model - The program.
  * @param data - Its data.
- * @param options - The method, tracer and policy.
+ * @param options - The method, tracer, policy and parent run. A traced call is recorded: belief propagation message by
+ *   message, the other methods as a run of one step with the evidence.
  * @returns The posterior (exact; marginals are normal or multivariate normal per site).
  * @throws OmaiError with code `value` when the program is not linear-Gaussian.
  * @concept gaussian-conditioning
@@ -476,10 +480,23 @@ export function gaussianInference<D = void>(
   const a = options.analysis ?? analyse(model, data)
   if (!a.linearGaussian.linear)
     throw new OmaiError('value', `gaussianInference: the program is not linear-Gaussian (${a.linearGaussian.reason})`)
-  const form = linearGaussianForm(model, data, a.prototype)
-  const latent = form.blocks.filter((b) => !b.observed)
   const method =
     options.method === undefined || options.method === 'auto' ? (isChain(a) ? 'kalman' : 'joint') : options.method
+  const compute = (): Posterior => conditioned(model, data, a, method, options)
+  // Belief propagation is iterative and writes its own run.
+  return method === 'bp' ? compute() : recordExact('gaussianInference', options, compute)
+}
+
+/** {@link gaussianInference} by a chosen method, without its record. */
+function conditioned<D>(
+  model: Model<D>,
+  data: D,
+  a: ProgramAnalysis,
+  method: 'joint' | 'kalman' | 'bp',
+  options: GaussianOptions,
+): Posterior {
+  const form = linearGaussianForm(model, data, a.prototype)
+  const latent = form.blocks.filter((b) => !b.observed)
   if (method === 'kalman') {
     const k = kalmanSmoother(form)
     const marginals: Record<string, Distribution> = {}
@@ -632,8 +649,7 @@ export function gaussianEngine(options: Pick<GaussianOptions, 'method'> = {}): I
       gaussianInference(model, data, {
         analysis: a,
         ...(options.method === undefined ? {} : { method: options.method }),
-        ...(run.tracer === undefined ? {} : { tracer: run.tracer }),
-        ...(run.policy === undefined ? {} : { policy: run.policy }),
+        ...runTracing(run),
       }),
   }
 }

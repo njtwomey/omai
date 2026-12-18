@@ -11,10 +11,9 @@ Part of [nn](../nn.md).
 - function `categoricalLikelihood`: Categorical likelihood of class labels for a variational network. `src/lib/nn/variational/elbo.ts:140` `omai-engine/nn`
 - function `gaussianLikelihood`: Gaussian regression likelihood for a variational network, known or learned noise. `src/lib/nn/variational/elbo.ts:94` `omai-engine/nn`
 - function `klPenalty`: KL penalty per training row for fit: weight(step) * KL(q || prior) / N. `src/lib/nn/variational/elbo.ts:276` `omai-engine/nn`
+- function `lastLayerLaplace`: Last-layer Laplace of a trained network: Gauss-Newton posterior, linearised or sampled predictive, marginal likelihood. `src/lib/nn/variational/laplace.ts:336` `omai-engine/nn`
 - function `mcPredictive`: Monte Carlo predictive of a variational network: mean, epistemic and aleatoric variance, class probabilities. `src/lib/nn/variational/predictive.ts:135` `omai-engine/nn`
 - function `networkKl`: Closed-form KL(q || prior) summed over the variational layers of a network. `src/lib/nn/variational/bayes-network.ts:41` `omai-engine/nn`
-
-- estimator `lastLayerLaplace`: Last-layer Laplace of a trained network: Gauss-Newton posterior, linearised or sampled predictive, marginal likelihood. `src/lib/nn/variational/laplace.ts:276` `omai-engine/nn`
 
 - table `bayesEstimators`: Forward estimators of a Bayesian linear layer: weight sampling, local reparameterisation, flipout. `src/lib/nn/variational/forward.ts:142` `omai-engine/nn`
 

@@ -22,10 +22,11 @@ import {
   type SamplerChannels,
   sampleChain,
   samplerAlgorithm,
+  samplerChannels,
   target as tensorTarget,
 } from '../sampling/index.ts'
 import { fromStorage, matmul, mul, sub, sum, type Value } from '../tensor/index.ts'
-import { type Algorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, type ChannelTable, stateFromJson, stateToJson } from '../trace/index.ts'
 import type { ExtendedModel } from './extended.ts'
 import { assemblePenalty } from './penalised.ts'
 import type { GamProblem, GamState } from './pirls.ts'
@@ -208,11 +209,27 @@ export function samplePosterior(
   }
 }
 
+/** What {@link posteriorSampler} writes, a value per transition. */
+export type PosteriorChannels = Omit<SamplerChannels, 'treeDepth'>
+
+const { treeDepth: _treeDepth, ...withoutTrees } = samplerChannels
+
+/**
+ * The channels of {@link posteriorSampler}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { posteriorChannels } from 'omai-engine/gam'
+ * 'treeDepth' in posteriorChannels // => false
+ * ```
+ */
+export const posteriorChannels: ChannelTable<PosteriorChannels> = withoutTrees
+
 /**
  * The posterior chain as a traced algorithm: one transition per step (the log density, acceptance and the position on
  * the tape), with a state that serialises, so a chain pauses and resumes where it was. The paths are those of
- * `samplerAlgorithm`, read with `samplerChannels` of `sampling`; neither of its kernels builds a tree, so no
- * `treeDepth` is written.
+ * `samplerAlgorithm` but for `treeDepth`, since neither of its kernels builds a tree; read them with
+ * {@link posteriorChannels}.
  *
  * @param target - The posterior log density.
  * @param start - The starting coefficients.
@@ -233,10 +250,12 @@ export function posteriorSampler(
   target: LogDensity,
   start: ArrayLike<number>,
   options: PosteriorKernelOptions,
-): Algorithm<ReturnType<ReturnType<typeof samplerAlgorithm>['init']>, keyof SamplerChannels> {
+): Algorithm<ReturnType<ReturnType<typeof samplerAlgorithm>['init']>, keyof PosteriorChannels> {
   const algorithm = samplerAlgorithm(posteriorKernel(target, options), start)
+  const { treeDepth: _none, ...metrics } = algorithm.schema?.metrics ?? {}
   return {
     ...algorithm,
+    ...(algorithm.schema === undefined ? {} : { schema: { ...algorithm.schema, metrics } }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as ReturnType<typeof algorithm.init>,
   }

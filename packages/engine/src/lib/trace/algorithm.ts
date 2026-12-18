@@ -23,6 +23,7 @@ import type { RunStatus, TensorRole } from './events.ts'
 import { defaultLogContext, type LogContext } from './logging.ts'
 import { type ChannelSelection, shouldRecord, type TracePolicy } from './policy.ts'
 import type { TraceSchema } from './schema.ts'
+import { type CandidateTally, noneScored } from './tally.ts'
 import { nullTracer, type RunHandle, startRun, type Tracer } from './tracer.ts'
 
 /**
@@ -214,6 +215,13 @@ export interface Algorithm<S, K extends string = string> {
    * finite numbers.
    */
   reason?(state: S, t: number, status: RunStatus): string | StopReason | undefined
+  /**
+   * For a search that evaluates many candidates: how many gave a number and how many gave NaN, so far. The runner adds
+   * the counts to the end reason when any gave NaN, and ends `diverged` a run in which none gave a number, unless it
+   * ended `converged` (a goal can be reached without one). A search whose `done` says `converged` for merely having
+   * finished says `diverged` itself in that case.
+   */
+  tally?(state: S): CandidateTally
   observe?(state: S, t: number): Observation
   /**
    * Serialise a state for checkpoints (and restore it), enabling resume and seek. A checkpoint is taken when the step is
@@ -267,7 +275,12 @@ export function snapshotOf<S>(algorithm: Algorithm<S>, state: S): S {
 /** Options for {@link runAlgorithm}. */
 export interface RunOptions {
   readonly maxSteps: number
+  /** The seed the steps draw from: `key(seed)`, which is `key(0)` when neither this nor `key` is given. */
   readonly seed?: number
+  /**
+   * The root key the steps draw from, in place of the seed's. A run given a key that is not `key(seed)` records its words
+   * in its `run` event, so that `seek` rebuilds its draws from the tape.
+   */
   readonly key?: Key
   readonly tracer?: Tracer
   readonly policy?: TracePolicy
@@ -276,6 +289,12 @@ export interface RunOptions {
   readonly parent?: RunHandle
   /** Start from a stored state at a step instead of `init` (used by resume and seek). */
   readonly start?: { readonly state: unknown; readonly step: number; readonly serialised?: boolean }
+  /**
+   * Call the algorithm's `conclude` as the run ends, before its `end` event, as a session does, so what is reported once
+   * per run is on the tape. `true`: whatever the policy records. A function: only the paths it accepts. Default
+   * `false`. Read by {@link runAlgorithm} alone.
+   */
+  readonly conclude?: boolean | ((path: string) => boolean)
 }
 
 /** The outcome of {@link runAlgorithm}. */
@@ -288,6 +307,17 @@ export interface RunResult<S> {
 
 function rootKey(options: Pick<RunOptions, 'key' | 'seed'>): Key {
   return options.key ?? makeKey(options.seed ?? 0)
+}
+
+/**
+ * What a run event says of the draws beyond its seed: the words of the key, when the run draws from one that is not
+ * `key(seed)` (a derived key, or a key given with another seed or none), since `seek` rebuilds the draws from the event.
+ */
+function keyRecord(options: Pick<RunOptions, 'key' | 'seed'>): { readonly key?: readonly [number, number] } {
+  const given = options.key
+  if (given === undefined) return {}
+  const own = makeKey(options.seed ?? 0).words
+  return given.words[0] === own[0] && given.words[1] === own[1] ? {} : { key: [given.words[0], given.words[1]] }
 }
 
 /** A run that records nothing, for the drivers that are given no run to record into. */
@@ -381,7 +411,11 @@ function stepper<S>(
   }
   return {
     init: () => algorithm.init(foldIn(root, keyTags.init)),
-    verdict: (state, t) => algorithm.done?.(state, t) ?? (t >= limit ? 'completed' : undefined),
+    verdict: (state, t) => {
+      const own = algorithm.done?.(state, t) ?? (t >= limit ? 'completed' : undefined)
+      if (own === undefined || own === 'converged' || algorithm.tally === undefined) return own
+      return noneScored(algorithm.tally(state)) ? 'diverged' : own
+    },
     advance: (state, t) => {
       const next = algorithm.step(state, stepContext(t, foldIn(stepsKey, t), run))
       if (observing && due(t + 1)) observe(next, t + 1)
@@ -403,6 +437,26 @@ function stepper<S>(
       return seen
     },
   }
+}
+
+/** What an algorithm reports once, for the paths accepted, into a run that is about to end. */
+function concludeRun<S>(
+  run: RunHandle,
+  algorithm: Algorithm<S>,
+  state: S,
+  t: number,
+  accepted: true | ((path: string) => boolean),
+): void {
+  if (!run.enabled || algorithm.conclude === undefined) return
+  const logs = defaultLogContext(run, t)
+  const accepts = accepted === true ? () => true : accepted
+  algorithm.conclude(state, {
+    t,
+    wants: (path) => accepts(path) && logs.wants(path),
+    log: (path, value) => {
+      if (accepts(path)) logs.log(path, value)
+    },
+  })
 }
 
 /**
@@ -444,6 +498,7 @@ export function runAlgorithm<S>(algorithm: Algorithm<S>, options: RunOptions): R
   const info = {
     name: algorithm.name,
     seed: options.seed ?? null,
+    ...keyRecord(options),
     config: algorithm.config,
     ...(options.runId === undefined ? {} : { runId: options.runId }),
     ...(algorithm.schema === undefined ? {} : { schema: algorithm.schema }),
@@ -477,7 +532,10 @@ export function runAlgorithm<S>(algorithm: Algorithm<S>, options: RunOptions): R
       t += 1
       status = steps.verdict(state, t)
     }
-    closeRun(run, algorithm, state, t, status, steps.close(state, t), t0 + options.maxSteps)
+    const summary = steps.close(state, t)
+    if (options.conclude !== undefined && options.conclude !== false)
+      concludeRun(run, algorithm, state, t, options.conclude)
+    closeRun(run, algorithm, state, t, status, summary, t0 + options.maxSteps)
   } catch (error) {
     failRun(run, t, error)
     throw error
@@ -563,14 +621,18 @@ export function initialSlice<S>(
   options: Pick<RunOptions, 'seed' | 'key'> & {
     readonly run?: RunHandle
     readonly due?: (t: number) => boolean
+    /** Begin at a state already reached instead of at `init`: it is observed if due, and no checkpoint is stored. */
+    readonly at?: { readonly state: S; readonly t: number }
   },
 ): Slice<S> {
   const run = options.run ?? quietRun(algorithm, options)
   const steps = stepper(algorithm, rootKey(options), run, Number.POSITIVE_INFINITY, -1, options.due)
-  const state = steps.init()
-  steps.open(state, 0)
-  steps.mark(state, 0)
-  return { state, t: 0, observedAt: steps.observedAt }
+  const { at } = options
+  const state = at === undefined ? steps.init() : at.state
+  const t = at?.t ?? 0
+  steps.open(state, t)
+  if (at === undefined) steps.mark(state, 0)
+  return { state, t, observedAt: steps.observedAt }
 }
 
 /**

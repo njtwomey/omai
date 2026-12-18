@@ -263,9 +263,9 @@ function correlation(a: ArrayLike<number>, b: ArrayLike<number>): number {
  * @example
  * ```ts
  * import { selectSynthesised } from 'omai-engine/learn'
- * import { defineEstimator } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { asTensor, full, item, mean } from 'omai-engine/tensor'
- * const meanModel = defineEstimator({ name: 'mean', kind: 'regressor', fit: (d) => ({ m: item(mean(d.y as never)) }), methods: (p) => ({ predict: (x) => full([asTensor(x).shape[0] as number], p.m) }) }, {})
+ * const meanModel = defineEstimator({ name: 'mean', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: (d) => ({ m: item(mean(d.y as never)) }), methods: (p) => ({ predict: (x) => full([asTensor(x).shape[0] as number], p.m) }) }, {})
  * const f = { name: 'a', values: Float64Array.from([1, 2, 3, 4, 5, 6, 7, 8]), depth: 0, definition: 'a' }
  * selectSynthesised([f], [1, 2, 3, 4, 5, 6, 7, 8], { estimator: meanModel, maxFeatures: 1, folds: 2 }).features.length // => 1
  * ```

@@ -36,6 +36,7 @@ import { nBodyChannels } from './celestial/nbody.ts'
 import { restrictedThreeBodyChannels } from './celestial/three-body.ts'
 import { mracChannels } from './control/adaptive.ts'
 import { pontryaginChannels } from './control/indirect.ts'
+import { lqgLoopChannels } from './control/lqg-loop.ts'
 import { pidLoopChannels } from './control/pid.ts'
 import { placeChannels } from './control/placement.ts'
 import { recedingHorizonChannels } from './control/predictive.ts'
@@ -54,12 +55,14 @@ import { lSystemChannels } from './fractals/l-systems.ts'
 import { newtonFractalChannels } from './fractals/newton.ts'
 import { rlsChannels } from './identification.ts'
 import * as dynamics from './index.ts'
+import { neuronChannels } from './neurons.ts'
 import { solveBvpChannels, systemChannels } from './ode/boundary.ts'
 import { flowChannels } from './ode/flow.ts'
 import { poissonChannels, timeStepChannels } from './pde/finite-difference.ts'
 import { heatFemChannels } from './pde/finite-element.ts'
 import { conservationLawChannels } from './pde/finite-volume.ts'
 import { fokkerPlanckChannels } from './pde/fokker-planck.ts'
+import { meshHeatChannels } from './pde/mesh-heat.ts'
 import { spectralEtdrk4Channels } from './pde/spectral.ts'
 import { kuramotoChannels } from './synchronisation.ts'
 
@@ -114,6 +117,9 @@ const mpc = control.linearMpc({
 })
 const jump = [0, 0, 0, 0, 5, 5, 5, 5]
 const lag = tf([1], [1, 1])
+const lqgPlant = { a: [[1.1]], b: [[1]], c: [[1]] }
+const lqgWeights = { q: [[1]], r: [[1]], w: [[0.1]], v: [[0.2]] }
+const lqgGains = { k: [[0.9]], l: [[0.6]] }
 const window = { centre: [0, 0] as [number, number], width: 2, pixels: [4, 4] as [number, number] }
 const two = celestial.nBodyHamiltonian([1, 1], 2)
 const [l4x, l4y] = celestial.lagrangePoints(0.01).L4
@@ -129,6 +135,11 @@ describeAlgorithmChannels([
   algorithmRow(
     () => dynamics.kuramotoAlgorithm({ omega: [1, 1, 1], K: 1 }, tensor([0, 1, 2]), { dt: 0.05, steps: 8 }),
     kuramotoChannels,
+    30,
+  ),
+  algorithmRow(
+    () => dynamics.neuronAlgorithm(dynamics.leakyIntegrateAndFireNeuron({ current: 2.5 }), { dt: 1, steps: 30 }),
+    neuronChannels,
     30,
   ),
   algorithmRow(() => automata.langtonsAnt({ width: 9, height: 9 }), langtonsAntChannels, 30, [
@@ -206,6 +217,11 @@ describeAlgorithmChannels([
     30,
   ),
   algorithmRow(
+    () => control.lqgLoopAlgorithm(lqgPlant, lqgWeights, lqgGains, { x0: [1], steps: 8 }),
+    lqgLoopChannels,
+    30,
+  ),
+  algorithmRow(
     () => control.relayAutotuneAlgorithm(tf([1], [1, 3, 3, 1]), { dt: 0.05, duration: 0.5 }),
     pidLoopChannels,
     30,
@@ -243,6 +259,16 @@ describeAlgorithmChannels([
   algorithmRow(() => filtering.peltAlgorithm(jump, 1), peltChannels, 30),
   algorithmRow(() => filtering.binarySegmentationAlgorithm(jump, { changepoints: 2 }), binarySegmentationChannels, 30),
   algorithmRow(() => filtering.emAlgorithm(linear, observations), emChannels, 30),
+  algorithmRow(
+    () => filtering.kalmanFilterAlgorithm(linear, observations).algorithm,
+    filtering.kalmanFilterChannels,
+    30,
+  ),
+  algorithmRow(
+    () => filtering.rtsSmootherAlgorithm(linear, filtering.kalmanFilter(linear, observations)).algorithm,
+    filtering.rtsSmootherChannels,
+    30,
+  ),
   algorithmRow(() => filtering.extendedKalmanAlgorithm(nonlinear, observations), extendedKalmanChannels, 30),
   algorithmRow(() => filtering.unscentedKalmanAlgorithm(nonlinear, observations), unscentedKalmanChannels, 30),
   algorithmRow(
@@ -358,6 +384,11 @@ describeAlgorithmChannels([
         tEnd: 0.05,
       }),
     heatFemChannels,
+    30,
+  ),
+  algorithmRow(
+    () => pde.meshHeatAlgorithm([0, 0.1, 0.35, 0.5, 0.8, 1], [0, 1, 1, 1, 1, 0], { diffusivity: 0.1, time: 0.05 }),
+    meshHeatChannels,
     30,
   ),
   algorithmRow(

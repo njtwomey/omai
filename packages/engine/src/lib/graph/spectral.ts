@@ -701,7 +701,7 @@ export function spectralEmbeddingAlgorithm(
         residual: {
           description: spectralEmbeddingChannels.residual.description,
           direction: 'lower',
-          quantity: 'stationarity',
+          quantity: 'residual',
         },
       },
       tensors: { values: { role: 'state', description: spectralEmbeddingChannels.values.description, shape: [k] } },

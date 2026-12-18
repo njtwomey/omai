@@ -19,6 +19,7 @@ import {
   makeContextualSbm,
   shapes,
   smallMolecules,
+  zonePlate,
 } from './index.ts'
 
 function degrees(g: GraphRecord): number[] {
@@ -158,6 +159,19 @@ describe('images', () => {
     const px = toFlat(b.data.images)
     const patterns = new Set(Array.from({ length: 30 }, (_, i) => px.slice(i * 16, (i + 1) * 16).join('')))
     expect(patterns.size).toBe(30)
+  })
+  it('a zone plate has rings whose frequency is the one it says', () => {
+    const { data, truth } = generate(zonePlate, { knobs: { size: 64, frequency: 0.4 } })
+    const px = toFlat(data.images)
+    const frequency = toFlat(truth.latents?.['frequency'] as Tensor)
+    const at = (row: number, column: number): number => row * 64 + column
+    // Along the middle row the phase is pi f x^2 / R, so the frequency at x is f x / R cycles per pixel.
+    for (const column of [32, 45, 63]) {
+      const x = column + 0.5 - 32
+      const squared = x * x + 0.25
+      expect(px[at(32, column)]).toBeCloseTo(0.5 + 0.5 * Math.cos((Math.PI * 0.4 * squared) / 32), 12)
+      expect(frequency[at(32, column)]).toBeCloseTo((0.4 * Math.sqrt(squared)) / 32, 12)
+    }
   })
   it('geometric scenes mark edges between regions and visible corners', () => {
     const { data, truth } = generate(geometricScenes, { key: key(10), knobs: { n: 3, size: 40, noise: 0 } })

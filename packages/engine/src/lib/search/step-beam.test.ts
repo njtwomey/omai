@@ -158,14 +158,44 @@ describe('stepBeamSearch', () => {
         }),
         { maxSteps: 3, seed: 0 },
       )
-    // State 1 has no score; a tie by the sort, it leads the first frontier and its children overtake it.
+    // State 1 has no score: it is counted and never kept, so its children are never written.
     const one = run((s) => (s === 1 ? Number.NaN : s % 10))
     expect(one.status).toBe('completed')
     expect(one.state.step).toBe(3)
-    expect(one.state.frontier.map((l) => l.state)).toEqual([155, 955])
+    expect(one.state.frontier.map((l) => l.state)).toEqual([955, 855])
+    expect(one.state.tally).toEqual({ succeeded: 29, nan: 1 })
+    // With no score at all the root is kept and asked again, and the whole depth is spent.
     const none = run(() => Number.NaN)
     expect(none.status).toBe('diverged')
-    expect(none.state.step).toBe(1)
+    // Ten from the root at the first step, five at each later one, as for any kept prefix.
+    expect([none.state.step, none.state.tally]).toEqual([3, { succeeded: 0, nan: 20 }])
+  })
+
+  it('keeps candidates with no score after the numbered ones when there is a finished state to reach', () => {
+    const run = (score: (s: number) => number, width: number) =>
+      runAlgorithm(
+        stepBeamSearchAlgorithm(0, {
+          expand: (s, count) => toFlat(add(arange(count), s * 10 + 1)),
+          score,
+          done: (s) => s >= 100,
+          width,
+          branching: 2,
+          depth: 5,
+        }),
+        { maxSteps: 5, seed: 0 },
+      )
+    // Without a score in sight the prefixes are kept in the order written, as far as the finished states.
+    const none = run(() => Number.NaN, 2)
+    expect(none.state.frontier.map((l) => [l.state >= 100, l.finished])).toEqual([
+      [true, true],
+      [true, true],
+    ])
+    expect([none.status, none.state.tally.succeeded]).toEqual(['diverged', 0])
+    // Only the second child of each prefix has a score: it is preferred, and the other fills the place left.
+    const some = run((s) => (s % 10 === 2 ? s : Number.NaN), 1)
+    expect(some.state.frontier.map((l) => l.state)).toEqual([222])
+    expect(some.status).toBe('completed')
+    expect(some.state.tally.nan).toBeGreaterThan(0)
   })
 
   it('refuses a width, branching or depth that is not an integer in range', () => {

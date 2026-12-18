@@ -47,6 +47,10 @@ export const cases: readonly ObservableCase[] = [
       ),
     ),
   }),
+  solverCase('perplexityCalibrationAlgorithm', () => M.perplexityCalibrationAlgorithm(mul(i, i), 5, { self: 0 }), {
+    steps: 30,
+    skip: { 'R3.objective': 'a bisection for a root: the error is its residual, and there is no objective to lower' },
+  }),
   solverCase('smacofAlgorithm:nonmetric', () => M.smacofAlgorithm(d, start, { metric: false }), { steps: 100 }),
   solverCase('classicalMdsAlgorithm', () => M.classicalMdsAlgorithm(d, 24, 2), {
     steps: 1,

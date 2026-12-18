@@ -32,7 +32,7 @@ import { ParameterError } from '../core/errors.ts'
 import type { CompiledGraph } from '../core/graph.ts'
 import { takesPower } from '../core/types.ts'
 import type { Projection } from '../engine/projections.ts'
-import { messagePassingAlgorithm } from '../engine/run.ts'
+import { messagePassingAlgorithm, messagePassingChannels } from '../engine/run.ts'
 import type { MpState } from '../engine/state.ts'
 import {
   type EpPath,
@@ -73,7 +73,7 @@ export const alphaEpDefaults: Required<Omit<MessagePassingOptions, 'order' | 'in
  * alphaProjection(0.5).name // => 'alpha(0.5)'
  * ```
  */
-export function alphaProjection(alpha: number): Projection {
+export function alphaProjection(alpha: number): Projection<'ep-energy'> {
   if (!(alpha > 0 && alpha <= 1)) throw new ParameterError(`alpha: alpha must be in (0, 1], got ${alpha}`)
   return {
     name: `alpha(${alpha})`,
@@ -106,6 +106,7 @@ export interface AlphaEpChannels {
   readonly damped: CountSteps
   readonly reset: CountSteps
   readonly unresolved: CountSteps
+  readonly repairs: Stepped<readonly Json[]>
   readonly restarts: RealSteps
   readonly evidence: RealSteps
   readonly message: Stepped<readonly EdgeMessage[]>
@@ -119,7 +120,7 @@ export interface AlphaEpChannels {
  * @example
  * ```ts
  * import { alphaEpChannels } from 'omai-engine/message-passing/algorithms'
- * Object.keys(alphaEpChannels).length // => 13
+ * Object.keys(alphaEpChannels).length // => 14
  * ```
  */
 export const alphaEpChannels: ChannelTable<AlphaEpChannels> = {
@@ -133,6 +134,7 @@ export const alphaEpChannels: ChannelTable<AlphaEpChannels> = {
   unresolved: stepChannels.integer(
     'updates of the last completed sweep that could not be computed (those messages were not recomputed)',
   ),
+  repairs: messagePassingChannels.repairs,
   restarts: stepChannels.real('automatic restarts from the start messages with a stronger damping'),
   evidence: stepChannels.real('the EP (or Bethe) estimate of the log evidence', 'higher'),
   message: stepChannel(
@@ -202,7 +204,7 @@ export function alphaEpAlgorithm(
   if (alpha !== 1 && !g.factors.some((f) => takesPower(f.operator, f.params)))
     throw new ParameterError('alpha: no factor of the graph supports a power, so there is nothing to project by alpha')
   const alg = messagePassingAlgorithm(g, messagePassingSettings(projection, epDefaults, options))
-  return { ...alg, name: 'alpha-ep' } as Algorithm<MpState, keyof AlphaEpChannels>
+  return { ...alg, name: 'alpha-ep' }
 }
 
 /**

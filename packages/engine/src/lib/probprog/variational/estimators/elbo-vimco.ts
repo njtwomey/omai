@@ -102,7 +102,7 @@ export function vimcoBaselines(logWeights: Value): Value {
  * @throws OmaiError with code `value` for fewer than two particles with the `vimco` baseline.
  * @concept variational-inference
  * @reference A. Mnih and D. Rezende, Variational inference for Monte Carlo objectives (ICML 2016, arXiv 1602.06725).
- * @index estimator VIMCO: multi-sample importance-weighted bound with leave-one-out score-function baselines for discrete sites.
+ * @index function VIMCO: multi-sample importance-weighted bound with leave-one-out score-function baselines for discrete sites.
  * @example
  * ```ts
  * import { vimcoElbo } from 'omai-engine/probprog'

@@ -157,11 +157,11 @@ describe('propensity tools', () => {
 
 describe('cross-fitting and the solver slot', () => {
   const { data } = study({ confounding: 1 })
-  it('double machine learning takes one fold per step, converges, and its state serialises', () => {
+  it('double machine learning takes one fold per step, ends after the last, and its state serialises', () => {
     const alg = doubleMachineLearningAlgorithm(data, { folds: 4 })
     const run = runAlgorithm(alg, { maxSteps: 10, key: key(0) })
     expect(run.steps).toBe(4)
-    expect(run.status).toBe('converged')
+    expect(run.status).toBe('completed')
     expect(run.state.filled.length).toBe(4000)
     const back = alg.deserialise?.(alg.serialise?.(run.state) ?? null)
     expect(back?.estimate).toBeCloseTo(run.state.estimate, 12)

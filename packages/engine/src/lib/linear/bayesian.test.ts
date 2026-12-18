@@ -33,7 +33,7 @@ describe('Bayesian linear regression', () => {
     const batch = bayesianLinearFit(design, prior)
     for (const rows of [Array.from({ length: 40 }, (_, i) => i), order]) {
       const out = runAlgorithm(bayesianLinearAlgorithm(design, prior, rows), { maxSteps: 100 })
-      expect(out.status).toBe('converged')
+      expect(out.status).toBe('completed')
       expect(out.steps).toBe(40)
       close(out.state.mean, batch.mean, 1e-8)
       close(out.state.covariance.flat(), batch.covariance.flat(), 1e-8)

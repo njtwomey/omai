@@ -12,7 +12,7 @@ import { type Estimate, estimate, maxOf, minOf, OmaiError } from '../base/index.
 import { analyticObjective, type SmoothProblem } from '../optim/index.ts'
 import { bootstrapIndices, foldIn, type Key, key as makeKey } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
-import { fromStorage, toFlat } from '../tensor/index.ts'
+import { add, div, fromStorage, mul, reshape, sliceAxis, stack, sub, type Tensor, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -485,6 +485,53 @@ export function nuisancesFor(
 }
 
 /**
+ * The doubly robust (AIPW) score of each unit under each arm: the outcome model's prediction for the arm, corrected for
+ * the units that got the arm by their inverse-probability-weighted residual, `mu_a(x) + 1{t = a} (y - mu_a(x)) /
+ * P(t = a | x)`. A column's mean estimates the outcome had everyone been given that arm, and the difference of the two
+ * columns is each unit's estimate of the effect, the pseudo-outcome of the DR-learner, the AIPW average effect, policy
+ * trees and the validation of effect models.
+ *
+ * @param p - Treatment and outcome of each unit.
+ * @param nu - Propensity and outcome predictions per unit.
+ * @returns The scores `[n, 2]`: untreated, then treated.
+ * @index function Doubly robust score of every unit under each treatment arm.
+ * @example
+ * ```ts
+ * import { doublyRobustScores } from 'omai-engine/causal'
+ * const nu = { e: Float64Array.of(0.5, 0.5), mu0: Float64Array.of(1, 1), mu1: Float64Array.of(3, 3) }
+ * Array.from(doublyRobustScores({ n: 2, t: Float64Array.of(1, 0), y: Float64Array.of(4, 0) }, nu).data) // => [1, 5, -1, 3]
+ * ```
+ */
+export function doublyRobustScores(p: Pick<Prepared, 'n' | 't' | 'y'>, nu: Nuisances): Tensor<'float64'> {
+  const column = (v: Float64Array): Tensor => fromStorage(v, [p.n], 'float64')
+  const t = column(p.t)
+  const y = column(p.y)
+  const e = column(nu.e)
+  const m0 = column(nu.mu0)
+  const m1 = column(nu.mu1)
+  const untreated = add(m0, div(mul(sub(1, t), sub(y, m0)), sub(1, e)))
+  const treated = add(m1, div(mul(t, sub(y, m1)), e))
+  return stack([untreated, treated], 1) as Tensor<'float64'>
+}
+
+/**
+ * The doubly robust effect score of every unit: its score under treatment less its score under no treatment.
+ *
+ * @param arms - The scores of both arms `[n, 2]` (`doublyRobustScores`).
+ * @returns The effect scores `[n]`.
+ * @example
+ * ```ts
+ * import { scoreContrast } from 'omai-engine/causal'
+ * import { tensor } from 'omai-engine/tensor'
+ * Array.from(scoreContrast(tensor([[1, 5], [-1, 3]])).data) // => [4, 4]
+ * ```
+ */
+export function scoreContrast(arms: Tensor<'float64'>): Tensor<'float64'> {
+  const column = (a: number): Tensor => reshape(sliceAxis(arms, 1, a, a + 1), [-1]) as Tensor
+  return sub(column(1), column(0)) as Tensor<'float64'>
+}
+
+/**
  * The AIPW estimate and its influence values from given nuisance predictions.
  *
  * @param p - Treatment and outcome of each unit.
@@ -507,14 +554,7 @@ export function aipwFrom(
   const n = p.n
   const influence = new Float64Array(n)
   if (estimand === 'ate') {
-    const gamma = Float64Array.from({ length: n }, (_, i) => {
-      const e = nu.e[i] ?? 0.5
-      const m1 = nu.mu1[i] ?? 0
-      const m0 = nu.mu0[i] ?? 0
-      return (
-        m1 - m0 + ((p.t[i] ?? 0) * ((p.y[i] ?? 0) - m1)) / e - ((1 - (p.t[i] ?? 0)) * ((p.y[i] ?? 0) - m0)) / (1 - e)
-      )
-    })
+    const gamma = scoreContrast(doublyRobustScores(p, nu)).data
     const value = mean(gamma)
     for (let i = 0; i < n; i++) influence[i] = (gamma[i] ?? 0) - value
     return { value, influence }
@@ -880,7 +920,7 @@ export function doubleMachineLearningAlgorithm(
       }
     },
     done: (s) =>
-      s.fold >= folds.length ? (divergedIfNotFinite(s.estimate, s.standardError) ?? 'converged') : undefined,
+      s.fold >= folds.length ? (divergedIfNotFinite(s.estimate, s.standardError) ?? 'completed') : undefined,
     reason: (_s, _t, status) =>
       status === 'diverged'
         ? 'the effect or its standard error is not finite'

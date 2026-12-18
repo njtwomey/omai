@@ -858,16 +858,16 @@ export function notearsAlgorithm(
     done: (s, t) => {
       if (t === 0) return undefined
       if (Number.isNaN(s.h) || !Number.isFinite(s.loss)) return 'diverged'
-      return s.h <= hTol || s.rho >= rhoMax ? 'converged' : undefined
+      return s.h <= hTol ? 'converged' : s.rho >= rhoMax ? 'completed' : undefined
     },
     reason: (s, _t, status) => {
-      if (status !== 'converged') return undefined
-      return s.h <= hTol
-        ? toleranceStop('acyclicity constraint below tolerance', s.h, hTol)
-        : toleranceStop('penalty coefficient at its cap, the constraint still above tolerance: h', s.h, hTol)
+      if (status === 'converged') return toleranceStop('acyclicity constraint below tolerance', s.h, hTol)
+      return status === 'completed'
+        ? toleranceStop('penalty coefficient at its cap, the constraint still above tolerance: h', s.h, hTol)
+        : undefined
     },
     observe: (s): ObservationOf<NotearsChannels> => ({
-      metrics: { ...(Number.isFinite(s.h) ? { h: s.h } : {}), loss: s.loss, rho: s.rho } as Record<string, number>,
+      metrics: { ...(Number.isFinite(s.h) ? { h: s.h } : {}), loss: s.loss, rho: s.rho },
     }),
   }
 }

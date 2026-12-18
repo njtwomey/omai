@@ -54,6 +54,9 @@ const boostingDefaults = (
   l2: hyper.l2 ?? 0,
   validationFraction: hyper.validationFraction ?? 0,
   ...(hyper.nIterNoChange === undefined ? {} : { nIterNoChange: hyper.nIterNoChange }),
+  ...(hyper.monotonic === undefined ? {} : { monotonic: hyper.monotonic }),
+  ...(hyper.interactions === undefined ? {} : { interactions: hyper.interactions }),
+  categorical: hyper.categorical ?? [],
   tol: hyper.tol ?? 1e-4,
 })
 
@@ -64,11 +67,17 @@ const boostingDefaults = (
  * with out-of-bag losses, and `validationFraction` with `nIterNoChange` stops early on a held-out loss. A session
  * answers the probe `model/stagedPrediction`. `withObservables` switches on the fit channels (`boost/trainLoss`,
  * `boost/validLoss`, `eval/loss`, `boost/residuals`, the gradient each tree fits, `boost/leafValues`,
- * `boost/stopped`) and the predict channels `query/score` and `query/stages`, the raw prediction of a query and its
- * value after each stage.
+ * `boost/splitFeatures`, `boost/stopped`) and the predict channels `query/score` and `query/stages`, the raw
+ * prediction of a query and its value after each stage.
+ *
+ * Three things can be said about the features. `monotonic` makes the prediction rise (1) or fall (-1) with a feature:
+ * the trees refuse splits that order their children the wrong way, and the leaf values are brought back into order after
+ * the loss re-estimates them (`boost/refused` and `boost/clipped` count both). `interactions` keeps the features split
+ * on along a path within one group. `categorical` names the features that hold category codes: a split sends a subset of
+ * them left, with no encoding (`boost/categorySplits`), and a code not seen in training is read as missing.
  *
  * @param hyper - Stages (default 100), learning rate (0.1), tree depth (3), leaf limits, subsample, loss (squared
- *   error), alpha, leaf mode, L2 penalty and early stopping.
+ *   error), alpha, leaf mode, L2 penalty, early stopping, and `monotonic`, `interactions` and `categorical`.
  * @returns The estimator.
  * @concept boosting
  * @index estimator Gradient boosted trees for regression.
@@ -80,6 +89,16 @@ const boostingDefaults = (
  * const y = x.map(([a = 0]) => (a < 0.5 ? 1 : 3))
  * const fitted = gradientBoostingRegressor({ nEstimators: 30, maxDepth: 1 }).fit({ x, y })
  * toFlat(fitted.predict([[0.2], [0.8]])).map(Math.round) // => [1, 3]
+ * // Held to rise with the feature, the fit cannot follow a dip.
+ * const dip = x.map(([a = 0]) => [(a - 0.4) ** 2])
+ * const up = gradientBoostingRegressor({ monotonic: [1] }).fit({ x, y: dip.map(([v = 0]) => v) })
+ * const curve = toFlat(up.predict(x))
+ * curve.every((v, i) => i === 0 || v >= (curve[i - 1] ?? 0)) // => true
+ * // Codes whose order says nothing about their effect.
+ * const codes = [[0], [1], [2], [3], [0], [1], [2], [3]]
+ * const effect = [5, 1, 5, 1, 5, 1, 5, 1]
+ * const byCode = gradientBoostingRegressor({ categorical: [0], maxDepth: 1, nEstimators: 1, learningRate: 1 })
+ * byCode.fit({ x: codes, y: effect }).params.stages[0]?.[0]?.categories[0] // => [1, 3]
  * ```
  */
 export function gradientBoostingRegressor(

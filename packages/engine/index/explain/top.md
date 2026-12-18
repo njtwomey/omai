@@ -5,95 +5,94 @@
 Part of [explain](../explain.md).
 
 - function `ablateDirection`: Hook removing a direction from activations (directional ablation). `src/lib/explain/steering.ts:165` `omai-engine/explain`
-- function `accumulatedLocalEffects`: First-order accumulated local effects. `src/lib/explain/inspection.ts:439` `omai-engine/explain`
-- function `activationPatching`: Activation patching. `src/lib/explain/patching.ts:189` `omai-engine/explain`
-- function `anchors`: Anchor rule explaining one prediction. `src/lib/explain/surrogates.ts:683` `omai-engine/explain`
+- function `accumulatedLocalEffects`: First-order accumulated local effects. `src/lib/explain/inspection.ts:440` `omai-engine/explain`
+- function `activationPatching`: Activation patching. `src/lib/explain/patching.ts:190` `omai-engine/explain`
+- function `anchors`: Anchor rule explaining one prediction. `src/lib/explain/surrogates.ts:689` `omai-engine/explain`
 - function `attentionRollout`: Attention rollout. `src/lib/explain/internal.ts:293` `omai-engine/explain`
 - function `attributionGraph`: Attribution graph of a prompt through a transcoder replacement model. `src/lib/explain/attribution-graph.ts:139` `omai-engine/explain`
-- function `attributionPatching`: Attribution patching. `src/lib/explain/patching.ts:350` `omai-engine/explain`
+- function `attributionPatching`: Attribution patching. `src/lib/explain/patching.ts:352` `omai-engine/explain`
 - function `betaVaeScore`: Beta-VAE disentanglement score by factor classification. `src/lib/explain/disentanglement.ts:474` `omai-engine/explain`
+- function `classActivationMap`: Class activation map: class weights times the last layer's features. `src/lib/explain/gradients.ts:737` `omai-engine/explain`
 - function `collectMlpActivations`: Feed-forward layer inputs and outputs over a corpus. `src/lib/explain/transcoder.ts:480` `omai-engine/explain`
 - function `composeHooks`: Several activation hooks combined into one. `src/lib/explain/steering.ts:197` `omai-engine/explain`
 - function `conceptActivationVector`: A concept activation vector. `src/lib/explain/concepts.ts:97` `omai-engine/explain`
-- function `conditionalPermutationImportance`: Conditional permutation importance. `src/lib/explain/inspection.ts:976` `omai-engine/explain`
-- function `crossLayerTranscoderDecode`: Every layer's outputs predicted by a cross-layer transcoder. `src/lib/explain/transcoder.ts:618` `omai-engine/explain`
-- function `dataBanzhaf`: Data Banzhaf by the maximum sample reuse estimator. `src/lib/explain/valuation.ts:615` `omai-engine/explain`
+- function `conditionalPermutationImportance`: Conditional permutation importance. `src/lib/explain/inspection.ts:977` `omai-engine/explain`
+- function `crossLayerTranscoderDecode`: Every layer's outputs predicted by a cross-layer transcoder. `src/lib/explain/transcoder.ts:620` `omai-engine/explain`
+- function `dataBanzhaf`: Data Banzhaf by the maximum sample reuse estimator. `src/lib/explain/valuation.ts:616` `omai-engine/explain`
 - function `dciScores`: DCI disentanglement, completeness and informativeness of a code. `src/lib/explain/disentanglement.ts:269` `omai-engine/explain`
-- function `deepLift`: DeepLIFT attribution. `src/lib/explain/gradients.ts:374` `omai-engine/explain`
+- function `deepLift`: DeepLIFT attribution. `src/lib/explain/gradients.ts:382` `omai-engine/explain`
 - function `deletionCurve`: Deletion and insertion curves. `src/lib/explain/evaluation.ts:84` `omai-engine/explain`
-- function `directLogitAttribution`: Direct logit attribution. `src/lib/explain/patching.ts:514` `omai-engine/explain`
+- function `directLogitAttribution`: Direct logit attribution. `src/lib/explain/patching.ts:515` `omai-engine/explain`
 - function `disentanglementMetrics`: MIG, DCI, SAP and modularity of a code against known factors. `src/lib/explain/disentanglement.ts:369` `omai-engine/explain`
-- function `diverseCounterfactuals`: Diverse counterfactuals. `src/lib/explain/counterfactuals.ts:684` `omai-engine/explain`
-- function `ensembleTreeShap`: Tree SHAP for an ensemble that averages or sums its trees. `src/lib/explain/shapley.ts:647` `omai-engine/explain`
-- function `expectedGradients`: Expected gradients. `src/lib/explain/gradients.ts:317` `omai-engine/explain`
-- function `faceCounterfactual`: FACE feasible counterfactual explanation. `src/lib/explain/counterfactuals.ts:973` `omai-engine/explain`
+- function `diverseCounterfactuals`: Diverse counterfactuals. `src/lib/explain/counterfactuals.ts:686` `omai-engine/explain`
+- function `expectedGradients`: Expected gradients. `src/lib/explain/gradients.ts:325` `omai-engine/explain`
+- function `faceCounterfactual`: FACE feasible counterfactual explanation. `src/lib/explain/counterfactuals.ts:975` `omai-engine/explain`
 - function `factorVaeScore`: FactorVAE disentanglement score by majority vote. `src/lib/explain/disentanglement.ts:522` `omai-engine/explain`
 - function `faithfulnessCorrelation`: Faithfulness correlation. `src/lib/explain/evaluation.ts:161` `omai-engine/explain`
 - function `featureAblation`: Feature ablation. `src/lib/explain/perturbation.ts:61` `omai-engine/explain`
 - function `featureDimensionality`: Share of a dimension each feature has in superposition. `src/lib/explain/superposition.ts:262` `omai-engine/explain`
-- function `functionalAnova`: Functional ANOVA decomposition of a model. `src/lib/explain/inspection.ts:608` `omai-engine/explain`
-- function `globalSurrogate`: A global surrogate of a model in one call. `src/lib/explain/surrogates.ts:790` `omai-engine/explain`
-- function `gradCam`: Grad-CAM class activation map. `src/lib/explain/gradients.ts:652` `omai-engine/explain`
-- function `gradientShap`: GradientSHAP: expected gradients with noise on the inputs. `src/lib/explain/gradients.ts:450` `omai-engine/explain`
-- function `growingSpheres`: Growing spheres (Laugel et al. 2018): a model-agnostic counterfactual search. `src/lib/explain/counterfactuals.ts:1434` `omai-engine/explain`
-- function `hStatistic`: Friedman and Popescu's H-statistic of interaction strength. `src/lib/explain/inspection.ts:540` `omai-engine/explain`
+- function `functionalAnova`: Functional ANOVA decomposition of a model. `src/lib/explain/inspection.ts:609` `omai-engine/explain`
+- function `globalSurrogate`: A global surrogate of a model in one call. `src/lib/explain/surrogates.ts:796` `omai-engine/explain`
+- function `gradCam`: Grad-CAM and Grad-CAM++ class activation maps. `src/lib/explain/gradients.ts:666` `omai-engine/explain`
+- function `gradientShap`: GradientSHAP: expected gradients with noise on the inputs. `src/lib/explain/gradients.ts:458` `omai-engine/explain`
+- function `growingSpheres`: Growing spheres (Laugel et al. 2018): a model-agnostic counterfactual search. `src/lib/explain/counterfactuals.ts:1436` `omai-engine/explain`
+- function `hStatistic`: Friedman and Popescu's H-statistic of interaction strength. `src/lib/explain/inspection.ts:541` `omai-engine/explain`
 - function `headReadouts`: Per-head attention weights and value norms, read inside the forward pass. `src/lib/explain/head-readouts.ts:47` `omai-engine/explain`
-- function `influenceFunctions`: Influence functions. `src/lib/explain/valuation.ts:93` `omai-engine/explain`
-- function `inputXGradient`: Input times gradient. `src/lib/explain/gradients.ts:114` `omai-engine/explain`
-- function `integratedGradients`: Integrated-gradients attribution for differentiable models. `src/lib/explain/gradients.ts:206` `omai-engine/explain`
-- function `kernelShap`: KernelSHAP feature attributions for any model. `src/lib/explain/shapley.ts:191` `omai-engine/explain`
-- function `knnShapley`: Exact KNN-Shapley. `src/lib/explain/valuation.ts:384` `omai-engine/explain`
-- function `lime`: LIME local linear surrogate explanation. `src/lib/explain/surrogates.ts:213` `omai-engine/explain`
-- function `limeFit`: Fit LIME's local explanation to a given neighbourhood. `src/lib/explain/surrogates.ts:141` `omai-engine/explain`
+- function `influenceFunctions`: Influence functions. `src/lib/explain/valuation.ts:94` `omai-engine/explain`
+- function `inputXGradient`: Input times gradient. `src/lib/explain/gradients.ts:122` `omai-engine/explain`
+- function `integratedGradients`: Integrated-gradients attribution for differentiable models. `src/lib/explain/gradients.ts:214` `omai-engine/explain`
+- function `kernelShap`: KernelSHAP feature attributions for any model. `src/lib/explain/shapley.ts:187` `omai-engine/explain`
+- function `knnShapley`: Exact KNN-Shapley. `src/lib/explain/valuation.ts:385` `omai-engine/explain`
+- function `lime`: LIME local linear surrogate explanation. `src/lib/explain/surrogates.ts:214` `omai-engine/explain`
+- function `limeFit`: Fit LIME's local explanation to a given neighbourhood. `src/lib/explain/surrogates.ts:142` `omai-engine/explain`
 - function `linearProbe`: A linear probing classifier. `src/lib/explain/concepts.ts:38` `omai-engine/explain`
-- function `linearRecourse`: Actionable recourse for a linear classifier. `src/lib/explain/counterfactuals.ts:1023` `omai-engine/explain`
-- function `linearShap`: Linear SHAP. `src/lib/explain/shapley.ts:908` `omai-engine/explain`
+- function `linearRecourse`: Actionable recourse for a linear classifier. `src/lib/explain/counterfactuals.ts:1025` `omai-engine/explain`
+- function `linearShap`: Linear SHAP. `src/lib/explain/shapley.ts:748` `omai-engine/explain`
 - function `logitLens`: The logit lens of one prompt. `src/lib/explain/lens.ts:120` `omai-engine/explain`
-- function `lrp`: Layer-wise relevance propagation for dense networks. `src/lib/explain/gradients.ts:760` `omai-engine/explain`
+- function `lrp`: Layer-wise relevance propagation for dense networks. `src/lib/explain/gradients.ts:824` `omai-engine/explain`
 - function `mmdCritic`: MMD-critic prototypes and criticisms. `src/lib/explain/examples.ts:75` `omai-engine/explain`
 - function `morrisEffects`: Morris elementary effects: a global screening of a model over a box. `src/lib/explain/perturbation.ts:299` `omai-engine/explain`
 - function `mutualInformationGap`: Mutual information gap of a code against known factors. `src/lib/explain/disentanglement.ts:156` `omai-engine/explain`
 - function `occlusion`: Attribution by occluding windows of the input. `src/lib/explain/perturbation.ts:113` `omai-engine/explain`
 - function `onlineCodelength`: Online codelength of labels with probes trained on the past (MDL probing). `src/lib/explain/probing.ts:334` `omai-engine/explain`
-- function `partialDependence`: Partial dependence of a model on chosen features. `src/lib/explain/inspection.ts:331` `omai-engine/explain`
-- function `partitionShap`: Partition SHAP. `src/lib/explain/shapley.ts:861` `omai-engine/explain`
-- function `pathPatching`: Path patching. `src/lib/explain/patching.ts:442` `omai-engine/explain`
-- function `permutationImportance`: Permutation feature importance; PDP, ICE and ALE sit beside it. `src/lib/explain/inspection.ts:220` `omai-engine/explain`
+- function `partialDependence`: Partial dependence of a model on chosen features. `src/lib/explain/inspection.ts:332` `omai-engine/explain`
+- function `partitionShap`: Partition SHAP. `src/lib/explain/shapley.ts:701` `omai-engine/explain`
+- function `pathPatching`: Path patching. `src/lib/explain/patching.ts:443` `omai-engine/explain`
+- function `permutationImportance`: Permutation feature importance; PDP, ICE and ALE sit beside it. `src/lib/explain/inspection.ts:221` `omai-engine/explain`
 - function `plantedInductionCircuit`: Hand-built two-layer transformer with a previous-token head and an induction head. `src/lib/explain/planted-induction.ts:93` `omai-engine/explain`
 - function `pruneAttributionGraph`: Prune an attribution graph to what matters for the outputs. `src/lib/explain/attribution-graph.ts:374` `omai-engine/explain`
 - function `rise`: RISE (Petsiuk, Das and Saenko 2018): randomised input sampling for explanation. `src/lib/explain/perturbation.ts:218` `omai-engine/explain`
 - function `ruleFit`: RuleFit for regression. `src/lib/explain/rules.ts:150` `omai-engine/explain`
-- function `sage`: SAGE global feature importance. `src/lib/explain/shapley.ts:1242` `omai-engine/explain`
-- function `saliency`: Gradient saliency attribution. `src/lib/explain/gradients.ts:87` `omai-engine/explain`
+- function `sage`: SAGE global feature importance. `src/lib/explain/shapley.ts:1082` `omai-engine/explain`
+- function `saliency`: Gradient saliency attribution. `src/lib/explain/gradients.ts:95` `omai-engine/explain`
 - function `scorecard`: A points scorecard from a logistic model. `src/lib/explain/glassbox.ts:63` `omai-engine/explain`
-- function `shapleyValues`: Exact Shapley values of any coalition game. `src/lib/explain/shapley.ts:82` `omai-engine/explain`
-- function `smoothGrad`: SmoothGrad: gradients averaged over noisy inputs. `src/lib/explain/gradients.ts:274` `omai-engine/explain`
+- function `shapleyValues`: Exact Shapley values of any coalition game. `src/lib/explain/shapley.ts:85` `omai-engine/explain`
+- function `smoothGrad`: SmoothGrad: gradients averaged over noisy inputs. `src/lib/explain/gradients.ts:282` `omai-engine/explain`
 - function `steer`: Hook adding a steering vector to activations at a site. `src/lib/explain/steering.ts:115` `omai-engine/explain`
 - function `steeringVector`: Steering vector: difference of mean activations at a site. `src/lib/explain/steering.ts:74` `omai-engine/explain`
 - function `superpositionToy`: Toy model of superposition: sparse features packed into fewer dimensions, best of restarts. `src/lib/explain/superposition.ts:330` `omai-engine/explain`
 - function `tcav`: Testing with concept activation vectors. `src/lib/explain/concepts.ts:183` `omai-engine/explain`
-- function `tracIn`: TracIn training-point influence. `src/lib/explain/valuation.ts:149` `omai-engine/explain`
+- function `tracIn`: TracIn training-point influence. `src/lib/explain/valuation.ts:150` `omai-engine/explain`
 - function `trainProbe`: Softmax probe fitted by L-BFGS, with its log probabilities. `src/lib/explain/probing.ts:274` `omai-engine/explain`
 - function `transcoderDecode`: Block output a transcoder predicts from its code. `src/lib/explain/transcoder.ts:306` `omai-engine/explain`
 - function `transcoderEncode`: Sparse code of a block's inputs under a transcoder. `src/lib/explain/transcoder.ts:287` `omai-engine/explain`
-- function `treeShap`: Exact Shapley values for tree models. `src/lib/explain/shapley.ts:477` `omai-engine/explain`
-- function `treeShapInteractions`: SHAP interaction values of a tree. `src/lib/explain/shapley.ts:624` `omai-engine/explain`
+- function `treeShapInteractions`: SHAP interaction values of a tree. `src/lib/explain/shapley.ts:497` `omai-engine/explain`
 - function `trepan`: TREPAN: a tree that explains a black box by querying it. `src/lib/explain/trepan.ts:487` `omai-engine/explain`
 - function `wachterCounterfactual`: Wachter counterfactuals. `src/lib/explain/counterfactuals.ts:404` `omai-engine/explain`
 
-- algorithm `anchorsAlgorithm`: Anchors rule explanations. `src/lib/explain/surrogates.ts:652` `omai-engine/explain`
-- algorithm `crossLayerTranscoderAlgorithm`: Cross-layer transcoder: features at one layer write to the outputs of all later layers. `src/lib/explain/transcoder.ts:652` `omai-engine/explain`
-- algorithm `dataShapleyAlgorithm`: Data Shapley values by truncated Monte Carlo. `src/lib/explain/valuation.ts:320` `omai-engine/explain`
-- algorithm `diverseCounterfactualsAlgorithm`: Diverse counterfactual explanations (DiCE). `src/lib/explain/counterfactuals.ts:656` `omai-engine/explain`
-- algorithm `faceCounterfactualAlgorithm`: FACE feasible counterfactual paths. `src/lib/explain/counterfactuals.ts:943` `omai-engine/explain`
+- algorithm `anchorsAlgorithm`: Anchors rule explanations. `src/lib/explain/surrogates.ts:658` `omai-engine/explain`
+- algorithm `crossLayerTranscoderAlgorithm`: Cross-layer transcoder: features at one layer write to the outputs of all later layers. `src/lib/explain/transcoder.ts:654` `omai-engine/explain`
+- algorithm `dataShapleyAlgorithm`: Data Shapley values by truncated Monte Carlo. `src/lib/explain/valuation.ts:321` `omai-engine/explain`
+- algorithm `diverseCounterfactualsAlgorithm`: Diverse counterfactual explanations (DiCE). `src/lib/explain/counterfactuals.ts:658` `omai-engine/explain`
+- algorithm `faceCounterfactualAlgorithm`: FACE feasible counterfactual paths. `src/lib/explain/counterfactuals.ts:945` `omai-engine/explain`
 - algorithm `featureVisualisation`: Feature visualisation by activation maximisation. `src/lib/explain/visualisation.ts:247` `omai-engine/explain`
-- algorithm `growingSpheresAlgorithm`: Counterfactuals by growing spheres. `src/lib/explain/counterfactuals.ts:1405` `omai-engine/explain`
-- algorithm `permutationImportanceAlgorithm`: Permutation feature importance as a stepped algorithm. `src/lib/explain/inspection.ts:190` `omai-engine/explain`
-- algorithm `prototypeCounterfactualAlgorithm`: Prototype-guided counterfactual search. `src/lib/explain/counterfactuals.ts:1935` `omai-engine/explain`
+- algorithm `growingSpheresAlgorithm`: Counterfactuals by growing spheres. `src/lib/explain/counterfactuals.ts:1407` `omai-engine/explain`
+- algorithm `permutationImportanceAlgorithm`: Permutation feature importance as a stepped algorithm. `src/lib/explain/inspection.ts:191` `omai-engine/explain`
+- algorithm `prototypeCounterfactualAlgorithm`: Prototype-guided counterfactual search. `src/lib/explain/counterfactuals.ts:1939` `omai-engine/explain`
 - algorithm `randomisationTestAlgorithm`: Model randomisation sanity check for saliency. `src/lib/explain/sanity.ts:130` `omai-engine/explain`
 - algorithm `saeAlgorithm`: Train a sparse autoencoder on activations. `src/lib/explain/sae.ts:268` `omai-engine/explain`
-- algorithm `sageAlgorithm`: SAGE global feature importance. `src/lib/explain/shapley.ts:1207` `omai-engine/explain`
-- algorithm `samplingShapleyAlgorithm`: Shapley values by permutation sampling. `src/lib/explain/shapley.ts:414` `omai-engine/explain`
+- algorithm `sageAlgorithm`: SAGE global feature importance. `src/lib/explain/shapley.ts:1047` `omai-engine/explain`
+- algorithm `samplingShapleyAlgorithm`: Shapley values by permutation sampling. `src/lib/explain/shapley.ts:410` `omai-engine/explain`
 - algorithm `superpositionAlgorithm`: Train the toy model of superposition. `src/lib/explain/superposition.ts:181` `omai-engine/explain`
 - algorithm `transcoderAlgorithm`: Transcoder: sparse code from a block's input to its output (L1, top-k, JumpReLU). `src/lib/explain/transcoder.ts:355` `omai-engine/explain`
 - algorithm `trepanAlgorithm`: TREPAN as an algorithm. `src/lib/explain/trepan.ts:265` `omai-engine/explain`

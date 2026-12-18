@@ -19,7 +19,7 @@ import {
   valueTypes,
 } from '../trace/index.ts'
 
-const { integer, real, int32 } = stepChannels
+const { integer, real, int32, float64 } = stepChannels
 
 /** What every recursive elimination reports. */
 export interface EliminationChannels {
@@ -192,6 +192,10 @@ export interface OneVsOnePredictChannels extends ProblemPredictChannels {
   readonly 'query/votes': { readonly values: Tensor<'float64'> }
   /** The votes with the confidences as tie-break, which the label is read from, `values` `[queries, classes]`. */
   readonly 'query/score': { readonly values: Tensor<'float64'> }
+  /** The problems the decision DAG asked, in order, `[queries, classes - 1]`; null for the other rules. */
+  readonly 'query/path': Tensor<'int32'> | null
+  /** `[queries, classes, classes]`: the probability of the row class against the column class; null without them. */
+  readonly 'query/pairwise': Tensor<'float64'> | null
 }
 
 const perClass = (description: string) =>
@@ -202,11 +206,19 @@ export const ONE_VS_ONE_PREDICT: ChannelTable<OneVsOnePredictChannels> = {
   'query/problems': problems,
   'query/votes': perClass('the votes each class got'),
   'query/score': perClass('the votes with the confidences as tie-break, which the label is read from'),
+  'query/path': onceChannel(
+    'the problems the decision DAG asked, in the order it asked them',
+    valueTypes.nullable(valueTypes.int32(['queries', 'steps'])),
+  ),
+  'query/pairwise': onceChannel(
+    'the probability of each class against each other, from the binary models',
+    valueTypes.nullable(valueTypes.float64(['queries', 'classes', 'classes'])),
+  ),
 }
 
 /** What lies behind the answer of `outputCode`. */
 export interface OutputCodePredictChannels extends ProblemPredictChannels {
-  /** The distance of the confidences from each class's code word, `values` `[queries, classes]`. */
+  /** The distance of the models' answers from each class's code word, by the decoding, `values` `[queries, classes]`. */
   readonly 'query/distances': { readonly values: Tensor<'float64'> }
 }
 
@@ -525,7 +537,11 @@ export const BAYES_FIT: ChannelTable<BayesFitChannels> = {
 export interface BayesPredictChannels {
   /** The output of the network with each weight at its mean `[queries, outputs]`. */
   readonly 'query/score': Tensor<'float64'>
-  /** The mean, standard deviation and epistemic variance over draws from the posterior, each `[queries, outputs]`. */
+  /**
+   * Over draws of the weights from the posterior, each `[queries, outputs]`: the mean, the standard deviation of a new
+   * observation (`sd`, the spread of the weights and the noise together) and the variance the weights alone give
+   * (`epistemic`).
+   */
   readonly 'query/predictive': {
     readonly mean: Tensor<'float64'>
     readonly sd: Tensor<'float64'>
@@ -539,7 +555,7 @@ const perOutput = valueTypes.float64(['queries', 'outputs'])
 export const BAYES_PREDICT: ChannelTable<BayesPredictChannels> = {
   'query/score': onceChannel('the output of the network with each weight at its mean', perOutput),
   'query/predictive': onceChannel(
-    'the mean and spread over draws from the posterior',
+    'over posterior draws: the mean, the standard deviation of a new observation and the variance from the weights',
     valueTypes.record({ mean: perOutput, sd: perOutput, epistemic: perOutput }),
   ),
 }
@@ -877,6 +893,36 @@ export const LINEAR_LOSS_FIT: ChannelTable<LinearLossFitChannels> = {
   'solver/gradNorm': real('the norm of the gradient', 'lower'),
 }
 
+/** What a fit of `meanMapClassifier` can report. */
+export interface MeanMapFitChannels extends LinearLossFitChannels {
+  readonly 'solver/weights': TensorSteps
+  readonly 'solver/classMeans': TensorSteps
+  readonly 'solver/operator': TensorSteps
+}
+
+/** The fit channels of `meanMapClassifier`. */
+export const MEAN_MAP_FIT: ChannelTable<MeanMapFitChannels> = {
+  ...LINEAR_LOSS_FIT,
+  'solver/weights': float64('the weights, the bias last', 'features', 'classes'),
+  'solver/classMeans': float64('the mean row of each class as the bags give it, once', 'classes', 'features'),
+  'solver/operator': float64('the mean operator, once', 'features', 'classes'),
+}
+
+/** What a fit of `entropyMinimisation` can report. */
+export interface EntropyMinimisationFitChannels extends LinearLossFitChannels {
+  readonly 'solver/crossEntropy': RealSteps
+  readonly 'solver/entropy': RealSteps
+  readonly 'solver/weights': TensorSteps
+}
+
+/** The fit channels of `entropyMinimisation`. */
+export const ENTROPY_MINIMISATION_FIT: ChannelTable<EntropyMinimisationFitChannels> = {
+  ...LINEAR_LOSS_FIT,
+  'solver/crossEntropy': real('the mean cross-entropy of the labelled rows', 'lower'),
+  'solver/entropy': real('the mean entropy of the predictions on the unlabelled rows', 'lower'),
+  'solver/weights': float64('the weights, the bias last', 'features', 'classes'),
+}
+
 /** What lies behind the score of `puClassifier`, whose sign is the answer. */
 export interface PuPredictChannels {
   /** The bias plus the contributions `[queries]`. */
@@ -950,3 +996,17 @@ export const MULTIPLE_INSTANCE_FIT: ChannelTable<MultipleInstanceFitChannels> = 
 export const MULTIPLE_INSTANCE_PREDICT: ChannelTable<BaseScorePredictChannels> = baseScore(
   "the base model's decision value of each instance",
 )
+
+/** What a fit of `stabilitySelection` can report, one value per subsample. */
+export interface StabilityFitChannels {
+  readonly 'stability/rows': TensorSteps<'int32'>
+  readonly 'stability/selected': TensorSteps<'bool'>
+  readonly 'stability/frequencies': TensorSteps<'float64'>
+}
+
+/** The fit channels of `stabilitySelection`. */
+export const STABILITY_FIT: ChannelTable<StabilityFitChannels> = {
+  'stability/rows': int32('the rows of the subsample', 'rows'),
+  'stability/selected': stepChannels.bool('the features the selector chose on the subsample', 'features'),
+  'stability/frequencies': float64('the share of subsamples so far that chose each feature', 'features'),
+}

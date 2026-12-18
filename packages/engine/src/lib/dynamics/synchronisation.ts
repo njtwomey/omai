@@ -259,7 +259,7 @@ export type KuramotoPath =
 
 /** What a Kuramoto run logs. */
 export const kuramotoContract: Contract<FlowState, KuramotoPath> = defineContract({
-  'oscillators/t': scalar({ description: 'time' }),
+  'oscillators/t': scalar({ description: 'time', quantity: 'progress' }),
   'oscillators/phases': tensorSource({ role: 'state', shape: ['n'], description: 'the phases, wrapped to (-pi, pi]' }),
   'oscillators/order': scalar({ description: 'the order parameter r, the coherence of the phases' }),
   'oscillators/meanPhase': scalar({ description: 'the order parameter’s angle psi' }),

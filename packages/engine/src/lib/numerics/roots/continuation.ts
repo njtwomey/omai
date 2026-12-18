@@ -56,8 +56,8 @@ export function homotopy(
     'homotopy',
     options,
     {
-      t: { description: 'the parameter of the deformed system' },
-      residual: { description: 'the 2-norm of F at the point of the path', direction: 'lower' },
+      t: { description: 'the parameter of the deformed system', quantity: 'progress' },
+      residual: { description: 'the 2-norm of F at the point of the path', direction: 'lower', quantity: 'residual' },
     },
     () => follow(f, x0, options.steps ?? 20),
     ({ path }) => ({

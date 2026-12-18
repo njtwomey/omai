@@ -5,6 +5,7 @@
   the Gumbel for minima matched to them (the samples of max-value entropy search);
 - multi-point expected improvement E[max(best - min_j Y_j, 0)] at given standard normal draws (numpy, exact), and for
   q = 2 by scipy's numerical integration over the bivariate normal (the Monte Carlo estimate must cover it);
+- the expected improvement of a log-normal prediction by scipy's quad;
 - the two-objective expected hypervolume improvement by numerical integration (scipy's quad, nested, with the kinks as
   break points) of the hypervolume improvement computed by pymoo's exact hypervolume."""
 
@@ -128,8 +129,28 @@ def ehvi_case(name: str, seed: int, k: int) -> Case:
     return case(name, "ehvi", [means, stds, front, reference], np.asarray(out), rtol=1e-7, atol=1e-9)
 
 
+def log_normal_ei() -> Case:
+    """E[max(best - exp(Z), 0)] for a normal Z, by quadrature over z (the integrand is zero above log(best))."""
+    mean = np.array([0.0, -1.0, 0.5, 2.0, 0.0, -3.0])
+    std = np.array([1.0, 0.3, 2.0, 0.5, 0.05, 1.5])
+    best = 1.7
+
+    def one(m: float, s: float) -> float:
+        def integrand(z: float) -> float:
+            return (best - math.exp(z)) * float(norm.pdf(z, m, s))
+
+        top = math.log(best)
+        low = min(m - 12 * s, top - 1.0)
+        v, _ = integrate.quad(integrand, low, top, points=[m] if low < m < top else None, epsabs=1e-13, epsrel=1e-13)
+        return float(v)
+
+    out = np.asarray([one(float(m), float(s)) for m, s in zip(mean, std, strict=True)])
+    return case("logNormalEi/values", "logNormalEi", [mean, std], out, rtol=1e-9, atol=1e-11, best=best)
+
+
 def cases() -> list[Case]:
     return [
+        log_normal_ei(),
         *mes_cases(),
         gumbel_case("gumbel/small", 13, 5),
         gumbel_case("gumbel/grid", 14, 60),

@@ -6,13 +6,14 @@
 
 import { OmaiError } from '../base/index.ts'
 import { digraph, dijkstra } from '../graph/index.ts'
-import type { Algorithm } from '../trace/index.ts'
+import type { Algorithm, CandidateTally } from '../trace/index.ts'
 import {
   type ChannelTable,
   type CountSteps,
   type Stepped,
   stepChannel,
   stepChannels,
+  tallyOf,
   valueTypes,
 } from '../trace/index.ts'
 import { type BestFirstOptions, bestFirstEngine } from './_best-first.ts'
@@ -640,6 +641,7 @@ export interface BeamSearchOptions extends SearchOptions {
 interface BeamState<S, A> extends Core<S, A> {
   layer: SearchNode<S, A>[]
   readonly seen: Set<StateKey>
+  tally: CandidateTally
 }
 
 /**
@@ -685,7 +687,12 @@ function beam<S, A>(
     schema: PATH_SCHEMA,
     init: () => {
       const root = rootNode(problem)
-      const s: BeamState<S, A> = { ...core<S, A>(options.recordTree === true), layer: [root], seen: new Set() }
+      const s: BeamState<S, A> = {
+        ...core<S, A>(options.recordTree === true),
+        layer: [root],
+        seen: new Set(),
+        tally: tallyOf([]),
+      }
       s.tree?.push(root)
       s.seen.add(key(root.state))
       if (goalTest(problem, s, root.state)) solved(s, root)
@@ -716,7 +723,15 @@ function beam<S, A>(
           next.push(child)
         }
       }
-      const order = next.map((n, i) => ({ n, i, r: rank(n) })).sort((a, b) => a.r - b.r || a.i - b.i)
+      const ranked = next.map((n, i) => ({ n, i, r: rank(n) }))
+      s.tally = tallyOf(
+        ranked.map((x) => x.r),
+        s.tally,
+      )
+      // A node whose rank is not a number comes after every numbered one: a goal beyond it can still be reached.
+      const order = ranked.sort(
+        (a, b) => Number(Number.isNaN(a.r)) - Number(Number.isNaN(b.r)) || a.r - b.r || a.i - b.i,
+      )
       s.layer = order.slice(0, width).map((x) => x.n)
       noteFrontier(s, s.layer.length)
       s.exploredSize = s.seen.size
@@ -724,6 +739,7 @@ function beam<S, A>(
       return s
     },
     done: stopper(maxExpansions),
+    tally: (s) => s.tally,
     reason: pathReason(maxExpansions),
     observe: observer(problem),
   }

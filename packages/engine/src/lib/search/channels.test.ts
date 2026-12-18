@@ -1,4 +1,5 @@
 import { algorithmRow, describeAlgorithmChannels } from '../../testing/algorithm-channels.ts'
+import { vacuumWorld } from '../problems/index.ts'
 import { alphaBetaChannels, gameSearchChannels, mctsChannels } from './adversarial.ts'
 import { ac3Channels, backtrackingChannels, minConflictsChannels } from './csp.ts'
 import { geneticChannels } from './evolutionary/genetic.ts'
@@ -92,6 +93,8 @@ const steps = {
   depth: 3,
 }
 const bits = () => search.bitStrings(8)
+const field = () => search.motionMaps.gap()
+const lattice = () => search.motionGrid(search.motionMaps.gap(), { spacing: 10 })
 
 describeAlgorithmChannels([
   algorithmRow(() => search.minimaxAlgorithm(game, 0), gameSearchChannels, 60),
@@ -135,4 +138,11 @@ describeAlgorithmChannels([
   algorithmRow(() => search.noveltySearchAlgorithm(behaviours), noveltySearchChannels, 30),
   algorithmRow(() => search.graphplanAlgorithm(moves()), graphplanChannels, 30),
   algorithmRow(() => search.htnPlanAlgorithm(chores, [], ['hello']), htnPlanChannels, 30),
+  algorithmRow(() => search.rrtAlgorithm(field()), search.rrtChannels, 3000),
+  algorithmRow(() => search.rrtStarAlgorithm(field(), { maxSamples: 1000 }), search.rrtStarChannels, 1000),
+  algorithmRow(() => search.prmAlgorithm(field(), { maxSamples: 200 }), search.prmChannels, 200),
+  algorithmRow(() => search.thetaStarSearchAlgorithm(lattice()), searchChannels, 200),
+  algorithmRow(() => search.dStarLiteAlgorithm(lattice()), search.dStarLiteChannels, 500),
+  algorithmRow(() => search.lrtaStarAlgorithm(lattice(), { maxTrials: 3 }), search.lrtaStarChannels, 500),
+  algorithmRow(() => search.andOrSearchAlgorithm(vacuumWorld()), search.andOrChannels, 30),
 ])

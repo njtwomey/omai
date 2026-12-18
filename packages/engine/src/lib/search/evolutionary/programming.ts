@@ -8,7 +8,7 @@
 import { OmaiError } from '../../base/index.ts'
 import type { Key } from '../../random/index.ts'
 import type { Algorithm } from '../../trace/index.ts'
-import { type ChannelTable, type RealSteps, stepChannels } from '../../trace/index.ts'
+import { type ChannelTable, type RealSteps, stepChannels, type TensorSteps } from '../../trace/index.ts'
 import { type Draw, draws } from '../_draw.ts'
 import {
   type EvolutionResult,
@@ -375,6 +375,7 @@ export function trees(
   const hi = options.initialDepth ?? 6
   const maxDepth = options.maxDepth ?? 17
   return {
+    opaque: true,
     random: (k) => {
       const d = draws(k)
       return grow(d, set, lo + d.int(hi - lo + 1), d.uniform() < 0.5)
@@ -433,6 +434,7 @@ export interface GeneticProgrammingChannels {
   readonly mean: RealSteps
   readonly worst: RealSteps
   readonly evaluations: RealSteps
+  readonly fitness: TensorSteps<'float64'>
 }
 
 /**
@@ -441,7 +443,7 @@ export interface GeneticProgrammingChannels {
  * @example
  * ```ts
  * import { geneticProgrammingChannels } from 'omai-engine/search/evolutionary'
- * Object.keys(geneticProgrammingChannels) // => ['best', 'mean', 'worst', 'evaluations']
+ * Object.keys(geneticProgrammingChannels) // => ['best', 'mean', 'worst', 'evaluations', 'fitness']
  * ```
  */
 export const geneticProgrammingChannels: ChannelTable<GeneticProgrammingChannels> = {
@@ -449,6 +451,7 @@ export const geneticProgrammingChannels: ChannelTable<GeneticProgrammingChannels
   mean: stepChannels.real('mean fitness of the population', 'higher'),
   worst: stepChannels.real('worst fitness of the population'),
   evaluations: stepChannels.real('fitness evaluations so far'),
+  fitness: stepChannels.float64('the fitness of every member of the population', 'population'),
 }
 
 /**

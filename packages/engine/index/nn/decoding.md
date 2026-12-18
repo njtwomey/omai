@@ -12,6 +12,6 @@ Part of [nn](../nn.md).
 - function `maskedDecode`: MaskGIT-style parallel decoding by unmasking: schedule, confidence or random selection. `src/lib/nn/decoding/masked.ts:188` `omai-engine/nn`
 - function `validateJsonSchema`: Validate a parsed value against a JSON Schema subset, listing each violation. `src/lib/nn/decoding/json-schema.ts:524` `omai-engine/nn`
 
-- algorithm `beamSearchAlgorithm`: Beam search over a language model, one token a step. `src/lib/nn/decoding/beam.ts:172` `omai-engine/nn`
+- algorithm `beamSearchAlgorithm`: Beam search over a language model, one token a step. `src/lib/nn/decoding/beam.ts:174` `omai-engine/nn`
 - algorithm `decodingAlgorithm`: Autoregressive decoding (greedy, sampling or beam). `src/lib/nn/decoding/generate.ts:152` `omai-engine/nn`
 - algorithm `speculativeAlgorithm`: Speculative decoding. `src/lib/nn/decoding/speculative.ts:157` `omai-engine/nn`

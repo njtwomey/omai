@@ -355,7 +355,7 @@ export function slsqpAlgorithm(
     done: vectorDone,
     reason: vectorReason,
     observe: (s) =>
-      observeVector(s, {
+      observeVector<SlsqpChannels>(s, {
         metrics: { violation: s.violation, alpha: s.alpha, merit: merit(s.value, s.eq, s.ineq, s.rho) },
         tensors: { multipliers: { role: 'state', value: s.multipliers } },
       }),

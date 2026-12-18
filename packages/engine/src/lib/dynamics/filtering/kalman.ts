@@ -26,7 +26,18 @@ import {
   transpose,
   type Value,
 } from '../../tensor/index.ts'
-import { type Algorithm, channels, divergedIfNotFinite, type RunOptions, runAlgorithm } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
+  type RunOptions,
+  runAlgorithm,
+  stepChannels,
+  type TensorSteps,
+} from '../../trace/index.ts'
 import { fromNumbers, numbersOf } from '../ode/_vec.ts'
 
 /**
@@ -195,11 +206,87 @@ export interface KalmanState {
   readonly logLik: Value
   readonly nis: number[]
   readonly observed: number[]
+  /** The last step's correction; absent before the first step and where all of that observation was missing. */
+  readonly update?: KalmanUpdate | undefined
+}
+
+/**
+ * What {@link kalmanFilterAlgorithm} writes. Step k of the tape is the state after k observations. The innovation, its
+ * covariance and the gain are those of the k-th observation, over its observed components only, so they are absent at
+ * step 0 and where the whole observation is missing; the prediction is absent at step 0.
+ */
+export interface KalmanFilterChannels {
+  readonly logLikelihood: RealSteps
+  readonly nis: RealSteps
+  readonly x: TensorSteps<'float64'>
+  readonly 'filter/cov': TensorSteps<'float64'>
+  readonly 'filter/predicted-mean': TensorSteps<'float64'>
+  readonly 'filter/predicted-cov': TensorSteps<'float64'>
+  readonly 'filter/innovation': TensorSteps<'float64'>
+  readonly 'filter/innovation-cov': TensorSteps<'float64'>
+  readonly 'filter/gain': TensorSteps<'float64'>
+}
+
+const KALMAN_SCHEMA = channels({
+  metrics: {
+    logLikelihood: { description: 'log p(z_1..t)', direction: 'higher', quantity: 'evidence' },
+    nis: { description: 'normalised innovation squared of this step' },
+  },
+  tensors: {
+    x: { role: 'state', description: 'the filtered mean', shape: ['state'] },
+    'filter/cov': { role: 'state', description: 'the filtered covariance P', shape: ['state', 'state'] },
+    'filter/predicted-mean': { role: 'state', description: 'the mean predicted before z', shape: ['state'] },
+    'filter/predicted-cov': {
+      role: 'state',
+      description: 'the covariance predicted before z',
+      shape: ['state', 'state'],
+    },
+    'filter/innovation': { role: 'output', description: 'the innovation y = z - H x', shape: ['observation'] },
+    'filter/innovation-cov': {
+      role: 'output',
+      description: 'the innovation covariance S = H P H^T + R',
+      shape: ['observation', 'observation'],
+    },
+    'filter/gain': { role: 'output', description: 'the Kalman gain K', shape: ['state', 'observation'] },
+  },
+})
+
+const described = (name: keyof KalmanFilterChannels): string =>
+  (KALMAN_SCHEMA.metrics[name] ?? KALMAN_SCHEMA.tensors[name])?.description ?? ''
+
+/**
+ * The channels of {@link kalmanFilterAlgorithm}, for `observedRun`.
+ *
+ * @index table Typed channels of the linear Kalman filter.
+ * @example
+ * ```ts
+ * import { filtering } from 'omai-engine/dynamics'
+ * import { observedRun } from 'omai-engine/trace'
+ * import { toArray } from 'omai-engine/tensor'
+ * const model = { F: [[1]], H: [[1]], Q: [[0]], R: [[1]], x0: [0], P0: [[1]] }
+ * const { algorithm, steps } = filtering.kalmanFilterAlgorithm(model, [[2], [2]])
+ * const out = observedRun(algorithm, filtering.kalmanFilterChannels, { 'filter/gain': true }, { maxSteps: steps })
+ * // The first observation is trusted as much as the prior, the second half as much as the two before it.
+ * out.observed['filter/gain'].values.map((k) => Math.round(toArray(k)[0][0] * 1000) / 1000) // => [0.5, 0.333]
+ * ```
+ */
+export const kalmanFilterChannels: ChannelTable<KalmanFilterChannels> = {
+  logLikelihood: stepChannels.real(described('logLikelihood'), 'higher'),
+  nis: stepChannels.real(described('nis')),
+  x: stepChannels.float64(described('x'), 'state'),
+  'filter/cov': stepChannels.float64(described('filter/cov'), 'state', 'state'),
+  'filter/predicted-mean': stepChannels.float64(described('filter/predicted-mean'), 'state'),
+  'filter/predicted-cov': stepChannels.float64(described('filter/predicted-cov'), 'state', 'state'),
+  'filter/innovation': stepChannels.float64(described('filter/innovation'), 'observation'),
+  'filter/innovation-cov': stepChannels.float64(described('filter/innovation-cov'), 'observation', 'observation'),
+  'filter/gain': stepChannels.float64(described('filter/gain'), 'state', 'observation'),
 }
 
 /**
  * The Kalman filter as a traced algorithm (one observation per step, the log-likelihood and NIS as metrics); missing
- * observation components (NaN) are skipped by updating with the observed rows of H and R only.
+ * observation components (NaN) are skipped by updating with the observed rows of H and R only. The covariances, the
+ * prediction, the innovation and its covariance and the gain are tensors, so they are recorded only when asked for:
+ * by name through `observedRun` with {@link kalmanFilterChannels}, or by a policy that keeps tensors.
  *
  * @param model - The model.
  * @param observations - `[T, p]` (NaN marks missing values).
@@ -216,23 +303,17 @@ export function kalmanFilterAlgorithm(
   model: LinearGaussianModel,
   observations: TensorLike,
   options: { readonly inputs?: TensorLike; readonly joseph?: boolean } = {},
-): { readonly algorithm: Algorithm<KalmanState>; readonly steps: number } {
+): { readonly algorithm: Algorithm<KalmanState, keyof KalmanFilterChannels>; readonly steps: number } {
   const m = resolve(model)
   const Z = asTensor(observations)
   const T = Z.shape[0] ?? 0
   const zNumbers = numbersOf(Z)
   const U = options.inputs === undefined ? undefined : asTensor(options.inputs)
   const joseph = options.joseph ?? true
-  const algorithm: Algorithm<KalmanState> = {
+  const algorithm: Algorithm<KalmanState, keyof KalmanFilterChannels> = {
     name: 'kalman-filter',
     config: { steps: T, joseph },
-    schema: channels({
-      metrics: {
-        logLikelihood: { description: 'log p(z_1..t)', direction: 'higher', quantity: 'evidence' },
-        nis: { description: 'normalised innovation squared of this step' },
-      },
-      tensors: { x: { role: 'state', description: 'the filtered mean', shape: ['state'] } },
-    }),
+    schema: KALMAN_SCHEMA,
     init: () => ({
       x: m.x0,
       P: m.P0,
@@ -257,7 +338,7 @@ export function kalmanFilterAlgorithm(
         s.covs.push(pred.P)
         s.nis.push(Number.NaN)
         s.observed.push(0)
-        return { ...s, x: pred.x, P: pred.P }
+        return { ...s, x: pred.x, P: pred.P, update: undefined }
       }
       const idx = fromNumbers(obs, [obs.length])
       const pick = (a: Value, axis: number): Value => take(a, castInt(idx), axis)
@@ -274,19 +355,36 @@ export function kalmanFilterAlgorithm(
       s.covs.push(up.P)
       s.nis.push(nis)
       s.observed.push(obs.length)
-      return { ...s, x: up.x, P: up.P, logLik: add(s.logLik, up.logLikelihood) }
+      return { ...s, x: up.x, P: up.P, logLik: add(s.logLik, up.logLikelihood), update: up }
     },
     done: (s, t) => divergedIfNotFinite(numbersOf(s.logLik), numbersOf(s.x)) ?? (t >= T ? 'completed' : undefined),
     reason: (_s, _t, status) => (status === 'completed' ? `all ${T} observations filtered` : undefined),
-    observe: (s) => {
+    observe: (s): ObservationOf<KalmanFilterChannels> => {
       // A step with no observation (and the start) has no innovation.
       const nis = s.nis.at(-1)
+      const predictedMean = s.pmeans.at(-1)
+      const predictedCov = s.pcovs.at(-1)
+      const up = s.update
+      const state = (v: Value) => ({ role: 'state' as const, value: primalOf(v) })
+      const output = (v: Value) => ({ role: 'output' as const, value: primalOf(v) })
       return {
         metrics: {
           logLikelihood: numbersOf(s.logLik)[0] ?? 0,
           ...(nis === undefined || Number.isNaN(nis) ? {} : { nis }),
         },
-        tensors: { x: { role: 'state', value: numbersOf(s.x) } },
+        tensors: {
+          x: { role: 'state', value: numbersOf(s.x) },
+          'filter/cov': state(s.P),
+          ...(predictedMean === undefined ? {} : { 'filter/predicted-mean': state(predictedMean) }),
+          ...(predictedCov === undefined ? {} : { 'filter/predicted-cov': state(predictedCov) }),
+          ...(up === undefined
+            ? {}
+            : {
+                'filter/innovation': output(up.y),
+                'filter/innovation-cov': output(up.S),
+                'filter/gain': output(up.K),
+              }),
+        },
       }
     },
   }
@@ -347,11 +445,128 @@ export interface SmootherResult {
 }
 
 /**
- * The Rauch-Tung-Striebel smoother (filterpy's `rts_smoother`): backwards from the last filtered estimate,
- * J = P_t F^T (P_{t+1|t})^-1, x_t|T = x_t + J (x_{t+1|T} - x_{t+1|t}), P_t|T = P_t + J (P_{t+1|T} - P_{t+1|t}) J^T.
+ * The state of {@link rtsSmootherAlgorithm}: the smoothed moments at the earliest observation reached. What came
+ * before is on the tape (`smoother/mean` and the others), so a step never copies the pass.
+ */
+export interface RtsSmootherState {
+  /** The earliest observation smoothed so far; 0 when the pass is done. */
+  readonly t: number
+  /** The smoothed mean `[n]` and covariance `[n, n]` at `t`. */
+  readonly x: Value
+  readonly P: Value
+  /** The gain J_t of the last step; absent at the start, where the smoothed estimate is the filtered one. */
+  readonly gain?: Value
+}
+
+/**
+ * What {@link rtsSmootherAlgorithm} writes. The pass runs backwards, so step k of its tape holds observation
+ * T - 1 - k: step 0 is the last filtered estimate, which has no gain.
+ */
+export interface RtsSmootherChannels {
+  readonly 'smoother/mean': TensorSteps<'float64'>
+  readonly 'smoother/cov': TensorSteps<'float64'>
+  readonly 'smoother/gain': TensorSteps<'float64'>
+}
+
+const SMOOTHER_SCHEMA = channels({
+  tensors: {
+    'smoother/mean': { role: 'state', description: 'the smoothed mean at observation T - 1 - step', shape: ['state'] },
+    'smoother/cov': {
+      role: 'state',
+      description: 'the smoothed covariance at observation T - 1 - step',
+      shape: ['state', 'state'],
+    },
+    'smoother/gain': {
+      role: 'output',
+      description: 'the smoother gain J at observation T - 1 - step',
+      shape: ['state', 'state'],
+    },
+  },
+})
+
+const smootherDescribed = (name: keyof RtsSmootherChannels): string => SMOOTHER_SCHEMA.tensors[name]?.description ?? ''
+
+/**
+ * The channels of {@link rtsSmootherAlgorithm}, for `observedRun`.
+ *
+ * @index table Typed channels of the Rauch-Tung-Striebel smoother.
+ * @example
+ * ```ts
+ * import { filtering } from 'omai-engine/dynamics'
+ * Object.keys(filtering.rtsSmootherChannels) // => ['smoother/mean', 'smoother/cov', 'smoother/gain']
+ * ```
+ */
+export const rtsSmootherChannels: ChannelTable<RtsSmootherChannels> = {
+  'smoother/mean': stepChannels.float64(smootherDescribed('smoother/mean'), 'state'),
+  'smoother/cov': stepChannels.float64(smootherDescribed('smoother/cov'), 'state', 'state'),
+  'smoother/gain': stepChannels.float64(smootherDescribed('smoother/gain'), 'state', 'state'),
+}
+
+const rowAt = (v: Value, t: number): Value => reshape(sliceAxis(v, 0, t, t + 1), v.shape.slice(1))
+
+/**
+ * The Rauch-Tung-Striebel smoother as a traced algorithm: it starts at the last filtered estimate and takes one
+ * {@link rtsStep} back in time per step.
  *
  * @param model - The model (F and Q are needed).
  * @param filtered - The output of {@link kalmanFilter}.
+ * @returns The algorithm and the number of steps (one fewer than the observations).
+ * @concept rts-smoother
+ * @index algorithm Rauch-Tung-Striebel smoother, one backward step at a time.
+ * @example
+ * ```ts
+ * import { filtering } from 'omai-engine/dynamics'
+ * const m = { F: [[1]], H: [[1]], Q: [[0]], R: [[1]], x0: [0], P0: [[100]] }
+ * filtering.rtsSmootherAlgorithm(m, filtering.kalmanFilter(m, [[1], [3]])).steps // => 1
+ * ```
+ */
+export function rtsSmootherAlgorithm(
+  model: LinearGaussianModel,
+  filtered: KalmanResult,
+): { readonly algorithm: Algorithm<RtsSmootherState, keyof RtsSmootherChannels>; readonly steps: number } {
+  const m = resolve(model)
+  const T = filtered.means.shape[0] ?? 0
+  const algorithm: Algorithm<RtsSmootherState, keyof RtsSmootherChannels> = {
+    name: 'rts-smoother',
+    config: { steps: T },
+    schema: SMOOTHER_SCHEMA,
+    init: () => {
+      const x = rowAt(filtered.means, T - 1)
+      const P = rowAt(filtered.covariances, T - 1)
+      return { t: T - 1, x, P }
+    },
+    step: (s) => {
+      const t = s.t - 1
+      const P = rowAt(filtered.covariances, t)
+      const x = rowAt(filtered.means, t)
+      // The filter's own prediction of t + 1, which holds the control term B u that F x alone would leave out.
+      const predicted = { x: rowAt(filtered.predictedMeans, t + 1), P: rowAt(filtered.predictedCovariances, t + 1) }
+      const back = rtsStep({ x, P }, predicted, { x: s.x, P: s.P }, m.F)
+      return { t, x: back.x, P: back.P, gain: back.J }
+    },
+    // Judged only at the end: the pass always fills every time step, finite or not.
+    done: (s) => (s.t > 0 ? undefined : (divergedIfNotFinite(numbersOf(s.x), numbersOf(s.P)) ?? 'completed')),
+    reason: (_s, _t, status) => (status === 'completed' ? `all ${T} estimates smoothed` : undefined),
+    observe: (s): ObservationOf<RtsSmootherChannels> => ({
+      tensors: {
+        'smoother/mean': { role: 'state', value: primalOf(s.x) },
+        'smoother/cov': { role: 'state', value: primalOf(s.P) },
+        ...(s.gain === undefined ? {} : { 'smoother/gain': { role: 'output', value: primalOf(s.gain) } }),
+      },
+    }),
+  }
+  return { algorithm, steps: Math.max(0, T - 1) }
+}
+
+/**
+ * The Rauch-Tung-Striebel smoother (filterpy's `rts_smoother`): backwards from the last filtered estimate,
+ * J = P_t F^T (P_{t+1|t})^-1, x_t|T = x_t + J (x_{t+1|T} - x_{t+1|t}), P_t|T = P_t + J (P_{t+1|T} - P_{t+1|t}) J^T.
+ * The prediction of t + 1 is the one the filter made, so control inputs given to the filter are kept. The run of
+ * {@link rtsSmootherAlgorithm}; give a tracer (and a policy that keeps tensors) to record the pass.
+ *
+ * @param model - The model (F is needed).
+ * @param filtered - The output of {@link kalmanFilter}.
+ * @param options - Tracing.
  * @returns Smoothed moments and gains.
  * @concept rts-smoother
  * @index function The Rauch-Tung-Striebel smoother.
@@ -365,30 +580,33 @@ export interface SmootherResult {
  * toArray(s.means).map((r) => Math.round(r[0] * 1e6) / 1e6) // => [1.99005, 1.99005]
  * ```
  */
-export function rtsSmoother(model: LinearGaussianModel, filtered: KalmanResult): SmootherResult {
-  const m = resolve(model)
-  const T = filtered.means.shape[0] ?? 0
-  const at = (v: Value, t: number): Value => reshape(sliceAxis(v, 0, t, t + 1), v.shape.slice(1))
-  const xs: Value[] = new Array(T)
-  const Ps: Value[] = new Array(T)
-  const Js: Value[] = []
-  xs[T - 1] = at(filtered.means, T - 1)
-  Ps[T - 1] = at(filtered.covariances, T - 1)
-  for (let t = T - 2; t >= 0; t--) {
-    const P = at(filtered.covariances, t)
-    const Pp = add(matmul(m.F, matmul(P, transpose(m.F))), m.Q)
-    const xp = mv(m.F, at(filtered.means, t))
-    const step = rtsStep(
-      { x: at(filtered.means, t), P },
-      { x: xp, P: Pp },
-      { x: xs[t + 1] as Value, P: Ps[t + 1] as Value },
-      m.F,
-    )
-    xs[t] = step.x
-    Ps[t] = step.P
-    Js.unshift(step.J)
+export function rtsSmoother(
+  model: LinearGaussianModel,
+  filtered: KalmanResult,
+  options: Partial<Omit<RunOptions, 'maxSteps' | 'start'>> = {},
+): SmootherResult {
+  const { algorithm, steps } = rtsSmootherAlgorithm(model, filtered)
+  // The moments are gathered as the pass goes, the last observation first, so that no step copies what came before.
+  const means: Value[] = []
+  const covariances: Value[] = []
+  const gains: Value[] = []
+  const gather = (s: RtsSmootherState): RtsSmootherState => {
+    means.push(s.x)
+    covariances.push(s.P)
+    if (s.gain !== undefined) gains.push(s.gain)
+    return s
   }
-  return { means: stack(xs), covariances: stack(Ps), gains: Js.length === 0 ? undefined : stack(Js) }
+  const gathering: typeof algorithm = {
+    ...algorithm,
+    init: (k, watching) => gather(algorithm.init(k, watching)),
+    step: (s, ctx) => gather(algorithm.step(s, ctx)),
+  }
+  runAlgorithm(gathering, { maxSteps: steps, ...options })
+  return {
+    means: stack(means.reverse()),
+    covariances: stack(covariances.reverse()),
+    gains: gains.length === 0 ? undefined : stack(gains.reverse()),
+  }
 }
 
 /**

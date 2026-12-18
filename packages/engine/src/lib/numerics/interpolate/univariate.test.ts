@@ -6,14 +6,17 @@ import {
   add,
   arange,
   exp,
+  eye,
   item,
   linspace,
+  matmul,
   mul,
   sin,
   sum,
   type Tensor,
   type TensorLike,
   tensor,
+  toArray,
   toFlat,
   type Value,
 } from '../../tensor/index.ts'
@@ -81,7 +84,11 @@ describe('one-dimensional interpolation against scipy.interpolate', () => {
                                             ? I.univariateSpline(a, b, { s: 0 }).spline.evaluate(q)
                                             : c.fn === 'barycentric'
                                               ? I.barycentric(a, b).evaluate(q)
-                                              : I.lagrange(toFlat(a), toFlat(b))
+                                              : c.fn === 'barycentricDerivative'
+                                                ? I.barycentric(a, b).derivative(q, p['order'] as number)
+                                                : c.fn === 'lebesgueFunction'
+                                                  ? I.lebesgueFunction(a, b)
+                                                  : I.lagrange(toFlat(a), toFlat(b))
       expectMatches(Array.isArray(actual) ? tensor(actual) : actual, c.output, c.rtol, c.atol, c.name)
     })
   }
@@ -257,5 +264,79 @@ describe('interpolant properties', () => {
     const cheb = I.chebyshevInterpolant((v) => exp(v), 20)
     expect(Math.abs(item(cheb.evaluate(0.77)) - Math.exp(0.77))).toBeLessThan(1e-14)
     expect(item(sum(cheb.weights))).toBeCloseTo(0, 12)
+  })
+})
+
+describe('derivatives of the barycentric interpolant and the Lebesgue function', () => {
+  const nodes = [-1, -0.4, 0.1, 0.5, 1.2, 2]
+  const poly = (v: number): number => 3 * v ** 4 - 2 * v ** 3 + v - 5
+  const slopes: ((v: number) => number)[] = [
+    poly,
+    (v) => 12 * v ** 3 - 6 * v ** 2 + 1,
+    (v) => 36 * v ** 2 - 12 * v,
+    (v) => 72 * v - 12,
+    () => 72,
+    () => 0,
+    () => 0,
+  ]
+  const queries = [-1.3, -0.4, 0, 0.77, 1.2, 2.4]
+  const fit = I.barycentric(nodes, nodes.map(poly))
+
+  it('every order of a polynomial through enough nodes is exact, and zero from the order n on', () => {
+    for (const [order, truth] of slopes.entries()) {
+      const got = toFlat(fit.derivative(queries, order))
+      const scale = 1 + maxOf(queries.map((v) => Math.abs(truth(v))))
+      expect(
+        maxOf(got.map((v, i) => Math.abs(v - truth(queries[i] as number)))) / scale,
+        `order ${order}`,
+      ).toBeLessThan(1e-8)
+    }
+  })
+
+  it('agrees with differentiating the interpolant by autodiff', () => {
+    // Away from the nodes: at a node the evaluation returns the data, whose gradient in the query is 0.
+    const off = [-1.3, -0.1, 0.3, 0.77, 1.6, 2.4]
+    const viaGrad = toFlat(grad((v: Value) => sum(fit.evaluate(v)))(tensor(off)) as Tensor)
+    const exact = toFlat(fit.derivative(off))
+    expect(maxOf(exact.map((v, i) => Math.abs(v - (viaGrad[i] ?? 0))))).toBeLessThan(1e-8)
+  })
+
+  it('has a differentiation matrix whose rows sum to zero, whose square is the second-order matrix and whose order 0 is the identity', () => {
+    const d1 = I.differentiationMatrix(nodes)
+    const d2 = I.differentiationMatrix(nodes, 2)
+    const squared = toFlat(matmul(d1, d1))
+    expect(maxOf(toFlat(d2).map((v, i) => Math.abs(v - (squared[i] ?? 0))))).toBeLessThan(1e-9)
+    for (const row of toArray(d1) as number[][]) expect(Math.abs(row.reduce((a, b) => a + b, 0))).toBeLessThan(1e-10)
+    expect(toArray(I.differentiationMatrix(nodes, 0))).toEqual(toArray(eye(nodes.length)))
+    expect(toFlat(I.differentiationMatrix(nodes, nodes.length)).every((v) => v === 0)).toBe(true)
+  })
+
+  it('differentiates a smooth function on Chebyshev nodes to spectral accuracy', () => {
+    const cheb = I.chebyshevInterpolant((v) => exp(v), 20)
+    const at = [-0.9, -0.2, 0.3, 0.95]
+    for (const [order, point] of at.entries()) {
+      expect(Math.abs(item(cheb.derivative(point, order + 1)) - Math.exp(point))).toBeLessThan(1e-7)
+    }
+  })
+
+  it('gives a Lebesgue function that is 1 at the nodes, at least 1 between them, with the constant as its maximum', () => {
+    const at = toFlat(I.lebesgueFunction(nodes, nodes))
+    for (const v of at) expect(v).toBeCloseTo(1, 12)
+    const grid = linspace(-1, 2, 601)
+    const values = toFlat(I.lebesgueFunction(nodes, grid))
+    expect(Math.min(...values)).toBeGreaterThan(1 - 1e-12)
+    expect(I.lebesgueConstant(nodes, 600)).toBeCloseTo(maxOf(values), 10)
+    expect(item(I.lebesgueFunction(nodes, 0.77))).toBeGreaterThan(1)
+    expect(toFlat(I.lebesgueFunction([0, 1], [0, 0.5, 1, 1.5, -1])).map((v) => Math.round(v * 1e9) / 1e9)).toEqual([
+      1, 1, 1, 2, 3,
+    ])
+  })
+
+  it('refuses an order that is not a whole number, weights of the wrong length and repeated nodes', () => {
+    expect(() => I.differentiationMatrix(nodes, -1)).toThrow(expect.objectContaining({ code: 'value' }))
+    expect(() => I.differentiationMatrix(nodes, 1.5)).toThrow(expect.objectContaining({ code: 'value' }))
+    expect(() => I.differentiationMatrix(nodes, 1, [1, 2])).toThrow(expect.objectContaining({ code: 'shape' }))
+    expect(() => I.differentiationMatrix([0, 1, 1])).toThrow(expect.objectContaining({ code: 'value' }))
+    expect(() => I.lebesgueFunction([0, 1, 1], 0.5)).toThrow(expect.objectContaining({ code: 'value' }))
   })
 })

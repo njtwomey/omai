@@ -8,7 +8,7 @@ import { foldIn, type Key } from '../../random/index.ts'
 import { type TensorLike, tensor, type Value, zeros } from '../../tensor/index.ts'
 import { type Aggregation, gatConv, gcnConv, ginConv, pairNorm, sageConv } from '../functional/graph.ts'
 import { torchDefaultUniform, xavierUniform } from '../init.ts'
-import { type ApplyContext, childScope, initKey, Module, type Params, tap } from './module.ts'
+import { type ApplyContext, childScope, initKey, Module, type Params, tap, tapOutput } from './module.ts'
 
 /** The input of a graph convolution: node features, the edge index `[2, E]` (source, target) and edge weights. */
 export interface GraphInput {
@@ -51,7 +51,8 @@ export interface GCNConvOptions {
 
 /**
  * Graph convolution (PyTorch Geometric's GCNConv): `lin.weight` Glorot-initialised, `bias` zeros; symmetric
- * normalisation with self loops, optional edge weights.
+ * normalisation with self loops, optional edge weights. The node features it returns are tapped as `output` when the
+ * tap context asks for layer outputs (their `dirichletEnergy` layer by layer is how over-smoothing shows).
  *
  * @concept graph-neural-networks
  * @example
@@ -83,13 +84,20 @@ export class GCNConv extends GraphConv {
     }
   }
 
-  apply(params: Params, input: GraphInput): Value {
-    return gcnConv(input.x, input.edgeIndex, (params['lin'] as Params)['weight'] as Value, {
-      addSelfLoops: this.addSelfLoops,
-      normalize: this.normalize,
-      ...(params['bias'] === undefined ? {} : { bias: params['bias'] as Value }),
-      ...(input.edgeWeight === undefined ? {} : { edgeWeight: input.edgeWeight }),
-    })
+  protected override ownTaps(): readonly string[] {
+    return ['output']
+  }
+
+  apply(params: Params, input: GraphInput, ctx: ApplyContext = {}): Value {
+    return tapOutput(
+      ctx,
+      gcnConv(input.x, input.edgeIndex, (params['lin'] as Params)['weight'] as Value, {
+        addSelfLoops: this.addSelfLoops,
+        normalize: this.normalize,
+        ...(params['bias'] === undefined ? {} : { bias: params['bias'] as Value }),
+        ...(input.edgeWeight === undefined ? {} : { edgeWeight: input.edgeWeight }),
+      }),
+    )
   }
 }
 
@@ -324,7 +332,8 @@ export interface SAGEConvOptions {
 
 /**
  * GraphSAGE convolution (PyTorch Geometric's SAGEConv): `lin_l` (with bias) on the aggregated neighbours and `lin_r`
- * (no bias) on the node itself; mean, max or sum aggregation, optional L2 normalisation.
+ * (no bias) on the node itself; mean, max or sum aggregation, optional L2 normalisation. The node features it returns
+ * are tapped as `output` when the tap context asks for layer outputs.
  *
  * @concept graph-neural-networks
  * @example
@@ -361,18 +370,25 @@ export class SAGEConv extends GraphConv {
     }
   }
 
-  apply(params: Params, input: GraphInput): Value {
+  protected override ownTaps(): readonly string[] {
+    return ['output']
+  }
+
+  apply(params: Params, input: GraphInput, ctx: ApplyContext = {}): Value {
     const l = params['lin_l'] as Params
     const r = params['lin_r'] as Params | undefined
-    return sageConv(
-      input.x,
-      input.edgeIndex,
-      {
-        weightNeighbour: l['weight'] as Value,
-        ...(l['bias'] === undefined ? {} : { biasNeighbour: l['bias'] as Value }),
-        ...(r === undefined ? {} : { weightRoot: r['weight'] as Value }),
-      },
-      { aggregate: this.aggregate, normalize: this.normalize },
+    return tapOutput(
+      ctx,
+      sageConv(
+        input.x,
+        input.edgeIndex,
+        {
+          weightNeighbour: l['weight'] as Value,
+          ...(l['bias'] === undefined ? {} : { biasNeighbour: l['bias'] as Value }),
+          ...(r === undefined ? {} : { weightRoot: r['weight'] as Value }),
+        },
+        { aggregate: this.aggregate, normalize: this.normalize },
+      ),
     )
   }
 

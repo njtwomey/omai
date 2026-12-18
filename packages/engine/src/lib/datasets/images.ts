@@ -1,14 +1,27 @@
 /**
  * Image datasets: rendered shapes for classification or detection, MNIST-like digit glyphs with their clean images,
- * MacKay's bars and stripes, geometric scenes with exact edge maps for edge and corner detectors, and a parser for the
- * IDX format with Fashion-MNIST's test split as a pinned remote asset.
+ * MacKay's bars and stripes, geometric scenes with exact edge maps for edge and corner detectors, the zone plate that
+ * tests resampling, and a parser for the IDX format with Fashion-MNIST's test split as a pinned remote asset.
  */
 
 import { OmaiError } from '../base/index.ts'
 import { type DatasetGenerator, type DatasetRef, gunzip, type ImageData, images } from '../data/index.ts'
 import { foldIn, normal, randint, uniform } from '../random/index.ts'
 import { bool, choice, dict, int, real } from '../space/index.ts'
-import { fromStorage, type Tensor, tensor } from '../tensor/index.ts'
+import {
+  add,
+  arange,
+  cos,
+  fromStorage,
+  mul,
+  primalOf,
+  reshape,
+  sqrt,
+  square,
+  sub,
+  type Tensor,
+  tensor,
+} from '../tensor/index.ts'
 import { coverage, paintPolygon, polygon, type RasterShape, regular, samplePixels } from './_raster.ts'
 import { stamp } from './_util.ts'
 
@@ -381,6 +394,52 @@ export const geometricScenes: DatasetGenerator<ImageData> = {
         },
         noiseScale: noise,
       },
+    }
+  },
+}
+
+/**
+ * A zone plate: rings that crowd together from the centre outwards, the standard test picture for resampling and
+ * filtering. The local frequency at a pixel is proportional to its distance from the centre, so a resize without
+ * antialiasing shows false rings wherever the frequency is too high for the smaller picture. The truth has that
+ * frequency, in cycles per pixel, at every pixel.
+ *
+ * @concept resampling
+ * @index dataset Zone plate test pattern with its local frequency.
+ * @example
+ * ```ts
+ * import { generate } from 'omai-engine/data'
+ * import { zonePlate } from 'omai-engine/datasets'
+ * const d = generate(zonePlate, { knobs: { size: 32 } })
+ * d.data.images.shape // => [1, 32, 32, 1]
+ * d.truth.latents?.['frequency'] !== undefined // => true
+ * ```
+ */
+export const zonePlate: DatasetGenerator<ImageData> = {
+  name: 'zonePlate',
+  kind: 'image',
+  description: 'Rings whose spacing tightens outwards, to show what resampling keeps and what it aliases.',
+  knobs: dict({
+    size: int(4, 1024, { label: 'image side', description: 'The side of the square image in pixels.', default: 64 }),
+    frequency: real(0, 1, {
+      label: 'frequency at the edge',
+      description: 'Cycles per pixel at the middle of an edge; 0.5 is the finest a grid of pixels can hold.',
+      default: 0.5,
+    }),
+    phase: real(0, 1, { label: 'phase', description: 'The phase of the rings, in turns.', default: 0 }),
+  }),
+  generate: (_, knobs) => {
+    const size = knobs['size'] as number
+    const rate = (knobs['frequency'] as number) / (size / 2)
+    // Pixel centres measured from the centre of the picture.
+    const offset = sub(add(arange(size), 0.5), size / 2)
+    const squared = add(square(reshape(offset, [1, size])), square(reshape(offset, [size, 1])))
+    const angle = add(mul(squared, Math.PI * rate), 2 * Math.PI * (knobs['phase'] as number))
+    return {
+      data: images(primalOf(reshape(add(mul(cos(angle), 0.5), 0.5), [1, size, size, 1])) as Tensor, {
+        meta: stamp('zonePlate', zonePlate.description, knobs),
+      }),
+      truth: { latents: { frequency: primalOf(reshape(mul(sqrt(squared), rate), [1, size, size])) as Tensor } },
     }
   },
 }

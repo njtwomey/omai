@@ -12,7 +12,7 @@ const image = Array.from({ length: 8 }, (_, i) =>
 describe('felzenszwalbAlgorithm', () => {
   it('merges one edge per step, loses a component per merge and ends on the labels of felzenszwalb', () => {
     const run = runAlgorithm(felzenszwalbAlgorithm(image, { minSize: 10 }), { maxSteps: 2000 })
-    expect(run.status).toBe('converged')
+    expect(run.status).toBe('completed')
     // 8-connected edges, two passes.
     const edges = 8 * 7 + 7 * 8 + 7 * 7 + 7 * 7
     expect(run.steps).toBe(2 * edges)

@@ -17,7 +17,7 @@ import { optimisers } from '../optim/index.ts'
 import { type Key, key as makeKey } from '../random/index.ts'
 import { completeOption, dict, int, real, type SpaceValue } from '../space/index.ts'
 import { asTensor, sliceAxis, type Tensor, type TensorLike, toFlat, treePaths, type Value } from '../tensor/index.ts'
-import { type Contract, derived, tapContext } from '../trace/index.ts'
+import { type Contract, derived, stateFromJson, tapContext } from '../trace/index.ts'
 import type { RegressorAnswers } from './bases/observable.ts'
 import {
   CLASSIFIER_TRAINER_FIT,
@@ -26,6 +26,7 @@ import {
   type ObservableTrainerEstimator,
   observableTrainer,
 } from './bases/observable-trainer.ts'
+import type { TrainerParams } from './bases/trainer.ts'
 import { SEQUENCE_PREDICT, type SequencePredictChannels } from './channels.ts'
 import type { LearnData } from './estimator.ts'
 
@@ -229,6 +230,36 @@ export function sequenceModelTrainer(changes: Partial<SequenceModelHyper> = {}):
     },
     completed(changes),
   )
+}
+
+/**
+ * The network of a fitted sequence-model trainer, with its trained weights and in evaluation mode: what `residualModel`
+ * opens (and through it the lens, patching and steering), and what probes read activations from. The `params` of a
+ * fitted value give it, those of `session.fittedAt(t)` as it stood at step `t`, so a circuit can be watched forming.
+ *
+ * @param hyper - The trainer's hyperparameters (`estimator.hyper`).
+ * @param params - The fitted parameters (`fitted.params`).
+ * @returns The network.
+ * @concept sequence-models
+ * @index function The network inside a fitted sequence-model trainer.
+ * @example
+ * ```ts
+ * import { sequenceModelOf, sequenceModelTrainer } from 'omai-engine/learn'
+ * const est = sequenceModelTrainer({ dim: 8, steps: 2, batchSize: 2 })
+ * const fitted = est.fit({ x: [[1, 2, 3], [3, 2, 1]], y: [[2, 3, 1], [2, 1, 3]] })
+ * // `residualModel` of omai-engine/explain opens this network.
+ * const net = sequenceModelOf(est.hyper, fitted.params)
+ * net.forward([[1, 2, 3]]).shape // => [1, 3, 4]
+ * ```
+ */
+export function sequenceModelOf(hyper: SequenceModelHyper, params: TrainerParams): SequenceModel {
+  const weights = stateFromJson(params.params) as Params
+  const vocabSize = (((weights['embed'] as Params)['weight'] as Tensor).shape[0] ?? 0) as number
+  const model = build({ x: [[0]] }, { ...hyper, vocabSize }, makeKey(0))
+  model.setParams(weights)
+  model.setBuffers(stateFromJson(params.buffers) as Params)
+  model.eval()
+  return model
 }
 
 /** A query of a sequence model: the logits, and the hidden representation each position's logits are read from. */

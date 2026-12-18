@@ -1,11 +1,11 @@
 /**
  * The reverse process of a diffusion model as stepped algorithms, and the network that is trained to run it: the DDPM
- * ancestral sampler, DDIM (deterministic or with noise eta), the probability-flow ODE with Euler and Heun steps, and
- * DPM-Solver-2, each an `Algorithm` whose state (the sample cloud, the prediction of the clean sample, the noise
+ * ancestral sampler, DDIM (deterministic or with noise eta), the probability-flow ODE with Euler, Heun and fourth-order
+ * Runge-Kutta steps, and DPM-Solver-2, each an `Algorithm` whose state (the sample cloud, the prediction of the clean sample, the noise
  * level) serialises and logs on typed paths. The network and the trainer that fits it are in `diffusion-training.ts`, so
  * a full train-and-sample loop runs on a toy mixture.
  *
- * @index module Reverse diffusion samplers as stepped algorithms: DDPM, DDIM, Euler, Heun, DPM-Solver-2.
+ * @index module Reverse diffusion samplers as stepped algorithms: DDPM, DDIM, Euler, Heun, RK4, DPM-Solver-2.
  */
 
 import type { Json } from '../base/index.ts'
@@ -59,7 +59,7 @@ import { type ClipX0, thresholdX0 } from './diffusion-thresholding.ts'
 import type { TraceOptions } from './paths.ts'
 
 /** The reverse samplers. */
-export type SamplerMethod = 'ddpm' | 'ddim' | 'euler' | 'heun' | 'dpm2'
+export type SamplerMethod = 'ddpm' | 'ddim' | 'euler' | 'heun' | 'dpm2' | 'rk4'
 
 /** The state of a reverse sampler. */
 export interface SamplerState {
@@ -80,6 +80,7 @@ export type DiffusionSamplerPath =
   | 'sampler/noiseLevel'
   | 'sampler/time'
   | 'sampler/step'
+  | 'sampler/evaluations'
   | 'sampler/cloud'
 
 /** The contract of a reverse sampler: the cloud, the clean-sample estimate, the noise level, the time and the step. */
@@ -90,8 +91,13 @@ export const diffusionSamplerContract: Contract<SamplerState, DiffusionSamplerPa
     description: "the model's estimate of the clean samples at the step",
   }),
   'sampler/noiseLevel': scalar({ description: 'sigma(t) of the cloud after the step', direction: 'lower' }),
-  'sampler/time': scalar({ description: 'the diffusion time t after the step', direction: 'lower' }),
+  'sampler/time': scalar({
+    description: 'the diffusion time t after the step',
+    direction: 'lower',
+    quantity: 'progress',
+  }),
   'sampler/step': scalar({ description: 'the steps taken' }),
+  'sampler/evaluations': scalar({ description: 'the model evaluations made so far' }),
   'sampler/cloud': derived<SamplerState>({
     description: 'the cloud as points (the first two coordinates) at the step',
     compute: (s) => {
@@ -112,6 +118,7 @@ export const diffusionSamplerDefaults: Readonly<Record<DiffusionSamplerPath, Log
   'sampler/noiseLevel': Log(),
   'sampler/time': Log(),
   'sampler/step': Log(),
+  'sampler/evaluations': Log(),
   'sampler/cloud': Log({ every: 10 }),
 }
 
@@ -124,7 +131,7 @@ export interface DiffusionSamplerOptions {
   readonly prediction?: DiffusionPrediction
   /** The shape of the cloud `[N, ...]`. */
   readonly shape: readonly number[]
-  /** The number of steps (model evaluations: one per step, two for 'heun' and 'dpm2'). */
+  /** The number of steps (model evaluations: one per step, two for 'heun' and 'dpm2', four for 'rk4'). */
   readonly steps: number
   /** The sampler (default 'ddim'). */
   readonly method?: SamplerMethod
@@ -133,6 +140,11 @@ export interface DiffusionSamplerOptions {
   /** The times (default `n + 1` points spaced uniformly, ending at zero noise); see `samplerTimes`. */
   readonly times?: readonly number[]
   readonly spacing?: TimeSpacing
+  /**
+   * The cloud at the first time, shaped like `shape`, instead of the draw sigma(t_0) epsilon from the run's key: the same start
+   * for several samplers, so that their paths can be compared.
+   */
+  readonly start?: TensorLike
   /**
    * Keep the clean-sample estimate in range at every step: a fixed `[lo, hi]` (as DDPM implementations do for images), or
    * `{ kind: 'dynamic', percentile, floor? }`, Imagen's dynamic thresholding (see `thresholdX0`).
@@ -166,6 +178,7 @@ export interface SamplerChannels {
   readonly 'sampler/noiseLevel': RealSteps
   readonly 'sampler/time': RealSteps
   readonly 'sampler/step': RealSteps
+  readonly 'sampler/evaluations': RealSteps
   readonly 'sampler/xt': TensorSteps<'float64'>
   readonly 'sampler/x0Hat': TensorSteps<'float64'>
 }
@@ -176,20 +189,21 @@ export interface SamplerChannels {
  * @example
  * ```ts
  * import { samplerChannels } from 'omai-engine/stochastic'
- * Object.keys(samplerChannels).length // => 5
+ * Object.keys(samplerChannels).length // => 6
  * ```
  */
 export const samplerChannels: ChannelTable<SamplerChannels> = {
   'sampler/noiseLevel': stepChannels.real(diffusionSamplerContract['sampler/noiseLevel'].description, 'lower'),
   'sampler/time': stepChannels.real(diffusionSamplerContract['sampler/time'].description, 'lower'),
   'sampler/step': stepChannels.real(diffusionSamplerContract['sampler/step'].description),
+  'sampler/evaluations': stepChannels.real(diffusionSamplerContract['sampler/evaluations'].description),
   'sampler/xt': stepChannels.float64(diffusionSamplerContract['sampler/xt'].description, 'points', 'dims'),
   'sampler/x0Hat': stepChannels.float64(diffusionSamplerContract['sampler/x0Hat'].description, 'points', 'dims'),
 }
 
 /**
- * A reverse sampler as an {@link Algorithm}. All five start from x_T = sigma(tMax) epsilon and visit the times of
- * `samplerTimes` down to zero noise:
+ * A reverse sampler as an {@link Algorithm}. All start from x_T = sigma(tMax) epsilon (or from `start`) and visit the times
+ * of `samplerTimes` down to zero noise, counting the model evaluations they make:
  *
  * - 'ddpm': ancestral sampling from the posterior q(x_s | x_t, x0_hat) of the forward process (Ho et al., 2020), whose
  *   mean is a combination of the model's clean-sample and noise estimates and whose variance is the posterior's.
@@ -199,6 +213,8 @@ export const samplerChannels: ChannelTable<SamplerChannels> = {
  *   SDE, by Euler's method and by Heun's second-order method (Karras et al., 2022; the last step is Euler).
  * - 'dpm2': DPM-Solver-2 (Lu et al., 2022), a second-order exponential integrator in the log-SNR with a midpoint
  *   evaluation (the last step, to zero noise, is DDIM).
+ * - 'rk4': the same probability-flow ODE by the classical fourth-order Runge-Kutta method, four evaluations a step (the
+ *   last step, to zero noise, is Euler: the flow divides by sigma, which is zero there).
  *
  * With `known`, some coordinates are given and the rest is generated around them (inpainting by replacement): after every
  * step the known coordinates are overwritten by alpha(s) value + sigma(s) epsilon, a fresh forward-noised copy, and with
@@ -209,8 +225,9 @@ export const samplerChannels: ChannelTable<SamplerChannels> = {
  * @param options - Schedule, model and what it predicts, shape, steps, method and its parameters.
  * @returns The algorithm; its paths are {@link DiffusionSamplerPath}.
  * @throws OmaiError with code `value` for an unknown method or times that do not decrease to zero.
+ * @throws OmaiError with code `shape` for a `start` that is not shaped like the cloud.
  * @concept diffusion-models
- * @index algorithm Reverse diffusion sampler: DDPM, DDIM, Euler, Heun or DPM-Solver-2.
+ * @index algorithm Reverse diffusion sampler: DDPM, DDIM, Euler, Heun, DPM-Solver-2 or RK4.
  * @example
  * ```ts
  * import { diffusionSampler, gaussianMixtureTruth, linearSchedule } from 'omai-engine/stochastic'
@@ -233,6 +250,9 @@ export function diffusionSampler(options: DiffusionSamplerOptions): Algorithm<Sa
   if (steps < 1 || times[steps] !== 0 || times.some((t, i) => i > 0 && !(t < (times[i - 1] ?? 0))))
     throw new OmaiError('value', 'diffusionSampler: times must decrease to zero')
   const clip = options.clipX0
+  const start = options.start === undefined ? undefined : asFloat(asTensor(options.start))
+  if (start !== undefined && start.shape.join(',') !== options.shape.join(','))
+    throw new OmaiError('shape', `diffusionSampler: start must have the shape [${options.shape.join(', ')}]`)
   const resample = Math.max(1, Math.floor(options.known?.resample ?? 1))
   const known =
     options.known === undefined
@@ -286,6 +306,24 @@ export function diffusionSampler(options: DiffusionSamplerOptions): Algorithm<Sa
         }
         break
       }
+      case 'rk4': {
+        // Classical Runge-Kutta on the flow. The stage at s would divide by sigma(0) = 0, so the last step is Euler.
+        const h = s - t
+        const k1 = flow(x, first.noise, t)
+        if (s === 0) {
+          next = add(x, mul(k1, h))
+          break
+        }
+        const mid = t + 0.5 * h
+        const x2 = add(x, mul(k1, 0.5 * h))
+        const k2 = flow(x2, estimate(x2, mid).noise, mid)
+        const x3 = add(x, mul(k2, 0.5 * h))
+        const k3 = flow(x3, estimate(x3, mid).noise, mid)
+        const x4 = add(x, mul(k3, h))
+        const k4 = flow(x4, estimate(x4, s).noise, s)
+        next = add(x, mul(add(add(k1, k4), mul(add(k2, k3), 2)), h / 6))
+        break
+      }
       case 'dpm2': {
         if (s === 0) {
           next = ancestral(first.x0, first.noise, t, s, key, options.shape)
@@ -332,6 +370,11 @@ export function diffusionSampler(options: DiffusionSamplerOptions): Algorithm<Sa
     return add(mul(x, ratio), mul(normal(key, [...options.shape]), spread))
   }
 
+  // The model evaluations after n steps: a move costs what its method needs and is taken again for each repeat of RePaint
+  // (not on the last step, to zero noise, where every method makes one).
+  const perStep = samplerProperties[method].evaluationsPerStep * resample
+  const evaluationsAfter = (n: number): number => (n < steps ? n * perStep : (steps - 1) * perStep + 1)
+
   return {
     name: options.name ?? `diffusion-${method}`,
     config: { method, eta, steps, schedule: schedule.name, prediction },
@@ -341,7 +384,7 @@ export function diffusionSampler(options: DiffusionSamplerOptions): Algorithm<Sa
     }),
     init: (key) => {
       const top = times[0] ?? schedule.tMax
-      const noise = mul(normal(foldIn(key, 0), [...options.shape]), schedule.sigma(top))
+      const noise = start ?? mul(normal(foldIn(key, 0), [...options.shape]), schedule.sigma(top))
       const x = overwrite(noise, top, foldIn(key, 1)) as Tensor
       return { x, x0Hat: x, step: 0, t: top }
     },
@@ -367,6 +410,7 @@ export function diffusionSampler(options: DiffusionSamplerOptions): Algorithm<Sa
       ctx.log('sampler/noiseLevel', schedule.sigma(s))
       ctx.log('sampler/time', s)
       ctx.log('sampler/step', i + 1)
+      ctx.log('sampler/evaluations', evaluationsAfter(i + 1))
       return nextState
     },
     // One sample leaving the finite numbers does not end the others: the run stops at once only when none is left, and
@@ -458,9 +502,9 @@ export interface SamplerProperties {
   /** Whether it injects noise at every step (a different draw each run from one start). */
   readonly stochastic: boolean
   /** The order of its local error in the step. */
-  readonly order: 1 | 2
-  /** Model evaluations per step. */
-  readonly evaluationsPerStep: 1 | 2
+  readonly order: 1 | 2 | 4
+  /** Model evaluations per step (the last step, to zero noise, makes one whatever the method). */
+  readonly evaluationsPerStep: 1 | 2 | 4
 }
 
 /**
@@ -474,4 +518,5 @@ export const samplerProperties: Readonly<Record<SamplerMethod, SamplerProperties
   euler: { stochastic: false, order: 1, evaluationsPerStep: 1 },
   heun: { stochastic: false, order: 2, evaluationsPerStep: 2 },
   dpm2: { stochastic: false, order: 2, evaluationsPerStep: 2 },
+  rk4: { stochastic: false, order: 4, evaluationsPerStep: 4 },
 }

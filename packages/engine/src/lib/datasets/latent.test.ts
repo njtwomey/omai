@@ -22,6 +22,10 @@ describe('mixedSources', () => {
     })
     const sv = toFlat(svdvals(a))
     expect((sv[0] ?? 0) / (sv[2] ?? 1)).toBeLessThan(10.01)
+    // The truth carries the inverse itself.
+    toFlat((truth.extra ?? {})['unmixing'] as Tensor).forEach((v, i) => {
+      expect(v).toBeCloseTo(toFlat(inv(a))[i] ?? 0, 12)
+    })
   })
 
   it('has unit-variance uncorrelated sources whose kurtosis tells the kinds apart', () => {

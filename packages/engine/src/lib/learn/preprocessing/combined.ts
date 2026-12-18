@@ -6,8 +6,11 @@
  */
 
 import { OmaiError } from '../../base/index.ts'
+import { fromStorage } from '../../tensor/index.ts'
 import type { LearnData } from '../estimator.ts'
-import { type Resampled, type Resampler, type SamplingStrategy, smote, tomekLinks } from './resampling.ts'
+import { RESAMPLER_CHAIN_FIT, type ResamplerChainChannels } from './channels.ts'
+import { type ObservableResampler, observableResampler, type Resampled, type Resampler } from './resampler.ts'
+import { type SamplingStrategy, smote, tomekLinks } from './resampling.ts'
 import { editedNearestNeighbours } from './undersampling.ts'
 
 /**
@@ -28,24 +31,32 @@ import { editedNearestNeighbours } from './undersampling.ts'
  * r.y.shape // => [2]
  * ```
  */
-export function chainResamplers(name: string, steps: readonly Resampler[]): Resampler {
+export function chainResamplers(
+  name: string,
+  steps: readonly Resampler[],
+): ObservableResampler<ResamplerChainChannels> {
   if (steps.length === 0) throw new OmaiError('value', 'chainResamplers: needs at least one resampler')
-  return {
+  return observableResampler<ResamplerChainChannels>({
     name,
-    kind: 'resampler',
-    fitResample: (data, fit) => {
+    channels: RESAMPLER_CHAIN_FIT,
+    fitResample: (data, fit, report) => {
       let current: LearnData = data
       let indices: Int32Array | undefined
       let last: Resampled | undefined
-      for (const step of steps) {
-        last = step.fitResample(current, fit)
+      // A choice of channels is the chain's own; a step is asked for nothing.
+      const { logs: _own, ...inner } = fit
+      for (const [t, step] of steps.entries()) {
+        last = step.fitResample(current, inner)
         const before = indices
-        indices = before === undefined ? last.indices : last.indices.map((i) => (i < 0 ? -1 : (before[i] ?? -1)))
+        const now = before === undefined ? last.indices : last.indices.map((i) => (i < 0 ? -1 : (before[i] ?? -1)))
+        indices = now
         current = { ...current, x: last.x, y: last.y }
+        report.at(t)('step/rows', () => now.length)
+        report.at(t)('step/indices', () => fromStorage(now.slice(), [now.length], 'int32'))
       }
       return { x: (last as Resampled).x, y: (last as Resampled).y, indices: indices as Int32Array }
     },
-  }
+  })
 }
 
 /** Options of {@link smoteEnn} and {@link smoteTomek}. */
@@ -80,7 +91,7 @@ export interface SmoteEnnOptions extends SmoteCombinedOptions {
  * toFlat(r.y).length <= 12 // => true
  * ```
  */
-export function smoteEnn(options: SmoteEnnOptions = {}): Resampler {
+export function smoteEnn(options: SmoteEnnOptions = {}): ObservableResampler<ResamplerChainChannels> {
   return chainResamplers('smote-enn', [
     options.smote ?? smote({ samplingStrategy: options.samplingStrategy ?? 'auto' }),
     options.enn ?? editedNearestNeighbours({ samplingStrategy: 'all' }),
@@ -111,7 +122,7 @@ export interface SmoteTomekOptions extends SmoteCombinedOptions {
  * toFlat(r.y).length <= 12 // => true
  * ```
  */
-export function smoteTomek(options: SmoteTomekOptions = {}): Resampler {
+export function smoteTomek(options: SmoteTomekOptions = {}): ObservableResampler<ResamplerChainChannels> {
   return chainResamplers('smote-tomek', [
     options.smote ?? smote({ samplingStrategy: options.samplingStrategy ?? 'auto' }),
     options.tomek ?? tomekLinks({ samplingStrategy: 'all' }),

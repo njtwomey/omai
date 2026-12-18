@@ -6,9 +6,10 @@ Text processing: normalisation, tokenisation, stemming, vocabularies, subword mo
 
 - function `similarity.ts` (file): String similarity: Levenshtein, Jaro-Winkler, Jaccard. `src/lib/text/similarity.ts:1` `omai-engine/text`
 - function `tokenizer.ts` (file): Tokenizer pipelines with encode and decode. `src/lib/text/tokenizer.ts:1` `omai-engine/text`
+- function `word-alignment.ts` (file): IBM word alignment Models 1 and 2 by EM, alignments at every step. `src/lib/text/word-alignment.ts:1` `omai-engine/text`
 
 - function `analogy`: Word analogies by vector arithmetic. `src/lib/text/representations.ts:322` `omai-engine/text`
-- function `bkTree`: Build a BK-tree. `src/lib/text/approximate-search.ts:162` `omai-engine/text`
+- function `bkTree`: Build a BK-tree. `src/lib/text/approximate-search.ts:163` `omai-engine/text`
 - function `bm25`: BM25 ranking index. `src/lib/text/features.ts:463` `omai-engine/text`
 - function `bm25Scores`: The BM25 score of every document of an index for a query. `src/lib/text/features.ts:517` `omai-engine/text`
 - function `buildVocabulary`: Build a vocabulary from tokenised documents. `src/lib/text/vocabulary.ts:55` `omai-engine/text`
@@ -25,7 +26,7 @@ Text processing: normalisation, tokenisation, stemming, vocabularies, subword mo
 - function `encode`: Encode a text with a tokenizer pipeline, as HF tokenizers' Tokenizer.encode. `src/lib/text/tokenizer.ts:549` `omai-engine/text`
 - function `featureHash`: Hash records of features into a fixed-width sparse matrix. `src/lib/text/feature-dicts.ts:234` `omai-engine/text`
 - function `fellegiSunter`: Fit the Fellegi-Sunter model by EM on the comparison vectors. `src/lib/text/linkage.ts:387` `omai-engine/text`
-- function `goodTuring`: The Good-Turing adjustment of observed counts. `src/lib/text/language-models.ts:139` `omai-engine/text`
+- function `goodTuring`: The Good-Turing adjustment of observed counts. `src/lib/text/language-models.ts:140` `omai-engine/text`
 - function `grammar`: Parse a grammar in nltk's notation. `src/lib/text/parsing.ts:65` `omai-engine/text`
 - function `hashingVectorize`: The hashing trick. `src/lib/text/features.ts:403` `omai-engine/text`
 - function `invertedIndex`: An empty inverted index. `src/lib/text/retrieval.ts:55` `omai-engine/text`
@@ -42,7 +43,7 @@ Text processing: normalisation, tokenisation, stemming, vocabularies, subword mo
 - function `minhash`: A MinHash signature as datasketch's default scheme computes it. `src/lib/text/fingerprinting.ts:265` `omai-engine/text`
 - function `nearDuplicates`: Near-duplicate detection. `src/lib/text/fingerprinting.ts:408` `omai-engine/text`
 - function `needlemanWunsch`: Global alignment: the best-scoring alignment of the whole of both sequences. `src/lib/text/alignment.ts:162` `omai-engine/text`
-- function `ngramModel`: Count and build in one call. `src/lib/text/language-models.ts:468` `omai-engine/text`
+- function `ngramModel`: Count and build in one call. `src/lib/text/language-models.ts:469` `omai-engine/text`
 - function `ngrams`: The n-grams of a sequence. `src/lib/text/shingles.ts:46` `omai-engine/text`
 - function `normaliseText`: A normalisation pipeline. `src/lib/text/normalise.ts:186` `omai-engine/text`
 - function `pmi`: Pointwise mutual information of a co-occurrence matrix. `src/lib/text/representations.ts:89` `omai-engine/text`
@@ -65,13 +66,14 @@ Text processing: normalisation, tokenisation, stemming, vocabularies, subword mo
 - function `tfidfVectorize`: TF-IDF document vectors; count and hashing vectorisers beside it. `src/lib/text/features.ts:344` `omai-engine/text`
 - function `tokenSortRatio`: The token-sort ratio. `src/lib/text/similarity.ts:606` `omai-engine/text`
 - function `tokenizer`: A tokenizer pipeline from its parts. `src/lib/text/tokenizer.ts:682` `omai-engine/text`
-- function `topKFuzzy`: The k candidates nearest a query by edit distance. `src/lib/text/approximate-search.ts:517` `omai-engine/text`
+- function `topKFuzzy`: The k candidates nearest a query by edit distance. `src/lib/text/approximate-search.ts:518` `omai-engine/text`
 - function `topicCoherence`: Topic coherence as gensim's CoherenceModel computes it. `src/lib/text/statistics.ts:277` `omai-engine/text`
 - function `trainPcfg`: Train a PCFG by EM (pcfgEmAlgorithm), with an iteration cap. `src/lib/text/pcfg.ts:407` `omai-engine/text`
 - function `treebankTokenize`: The Penn Treebank tokeniser. `src/lib/text/treebank.ts:99` `omai-engine/text`
-- function `trie`: A trie of words (by code point). `src/lib/text/approximate-search.ts:248` `omai-engine/text`
+- function `trie`: A trie of words (by code point). `src/lib/text/approximate-search.ts:249` `omai-engine/text`
 - function `tweetTokenize`: nltk's TweetTokenizer. `src/lib/text/tweet.ts:168` `omai-engine/text`
 - function `viterbiParse`: The most probable parse of a sentence under a PCFG. `src/lib/text/pcfg.ts:147` `omai-engine/text`
+- function `wordAttributes`: Word, ending, shape and neighbour attributes of a word in its sentence. `src/lib/text/word-shape.ts:69` `omai-engine/text`
 - function `wordTokenize`: Word tokens as scikit-learn's vectorisers find them. `src/lib/text/tokenise.ts:121` `omai-engine/text`
 - function `zipfFit`: Fit Zipf's law to a text. `src/lib/text/statistics.ts:49` `omai-engine/text`
 
@@ -80,9 +82,9 @@ Text processing: normalisation, tokenisation, stemming, vocabularies, subword mo
 - algorithm `earleyAlgorithm`: Earley parsing. `src/lib/text/parsing.ts:450` `omai-engine/text`
 - algorithm `fellegiSunterAlgorithm`: Fellegi-Sunter record linkage by EM. `src/lib/text/linkage.ts:275` `omai-engine/text`
 - algorithm `indexingAlgorithm`: Build a search index. `src/lib/text/retrieval.ts:147` `omai-engine/text`
-- algorithm `ngramTrainingAlgorithm`: Count n-grams. `src/lib/text/language-models.ts:519` `omai-engine/text`
+- algorithm `ngramTrainingAlgorithm`: Count n-grams. `src/lib/text/language-models.ts:520` `omai-engine/text`
 - algorithm `pcfgEmAlgorithm`: PCFG estimation by inside-outside EM. `src/lib/text/pcfg.ts:329` `omai-engine/text`
-- algorithm `topKFuzzyAlgorithm`: Top-k fuzzy string matching. `src/lib/text/approximate-search.ts:434` `omai-engine/text`
+- algorithm `topKFuzzyAlgorithm`: Top-k fuzzy string matching. `src/lib/text/approximate-search.ts:435` `omai-engine/text`
 - algorithm `trainPunktAlgorithm`: Train the Punkt sentence splitter. `src/lib/text/sentences.ts:296` `omai-engine/text`
 
 ## text/subword

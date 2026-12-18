@@ -10,7 +10,7 @@
  * built from typed channel tables. Internal to the folder.
  */
 
-import type { Json } from '../../base/index.ts'
+import { type Json, range } from '../../base/index.ts'
 import { foldIn, type Key } from '../../random/index.ts'
 import {
   type Chains,
@@ -53,7 +53,6 @@ import {
   derived,
   Log,
   type ObservableMethod,
-  observableMethod,
   type SourceOverride,
   type StepContext,
   stateFromJson,
@@ -84,17 +83,20 @@ import {
   programOf,
   yes,
 } from './_support.ts'
-import { type McmcChannels, mcmcChannels } from './mcmc-channels.ts'
+import { type McmcChannels, type McmcColumn, mcmcChannels } from './mcmc-channels.ts'
 import { defineInferenceMethod, type InferenceMethod, type Verdict } from './method.ts'
 
 /** The paths every kernel method logs (a family adds its own). */
 export type McmcPath =
   | 'init/tries'
   | 'init/potential'
+  | 'init/columns'
   | 'mcmc/stage'
   | 'mcmc/logDensity'
   | 'mcmc/stepSize'
   | 'mcmc/accept'
+  | 'mcmc/accepted'
+  | 'mcmc/numSteps'
   | 'mcmc/divergent'
   | 'mcmc/treeDepth'
   | 'mcmc/energy'
@@ -122,6 +124,10 @@ const STATS: readonly SamplerStat[] = [
   'energy',
   'stepSize',
 ]
+
+/** The columns of `mcmc/position`: the chains one after another, each with its coordinates in order. */
+export const positionColumns = (names: readonly string[], chains: number): McmcColumn[] =>
+  range(chains).flatMap((chain) => names.map((site) => ({ chain, site })))
 
 /** What a family's warm-up gives the driver: a stepped algorithm over some state, and how to read the tuned parameters. */
 export interface Warmer<T> {
@@ -452,337 +458,350 @@ export function mcmcMethodOf<T, X = Record<never, never>>(
   const extraEntries = channelSources(extra, spec.declared)
   const channels = { ...mcmcChannels, ...extra } as ChannelTable<McmcChannels & X>
 
-  const method = defineInferenceMethod<McmcRunState, Config, Path, ModelAnalysis>({
-    name,
-    family: 'mcmc',
-    description: spec.description,
-    config: knobs,
-    check,
-    posterior,
-    defaults: {
-      'mcmc/stage': Log(),
-      'mcmc/logDensity': Log(),
-      'mcmc/stepSize': Log(),
-      'mcmc/accept': Log(),
-      'mcmc/divergences': Log(),
-      'mcmc/kept': Log(),
-      ...Object.fromEntries(Object.keys(extraEntries).map((p) => [p, Log()])),
-    } as never,
-    contract: (config): Contract<McmcRunState, Path> =>
-      defineContract({
-        ...channelSources(mcmcChannels, MCMC_DECLARED),
-        'mcmc/snapshot': derived<McmcRunState>({
-          cost: 'dear',
-          description: 'the posterior so far as JSON: means, sds, R-hat and ESS, divergences, parameters',
-          compute: (s) => posteriorJson(posterior(s, config)),
-        }),
-        ...extraEntries,
-      } as never) as unknown as Contract<McmcRunState, Path>,
-    make: (config) => {
-      ensure()
-      const c = {
-        numChains: num(config, 'numChains'),
-        numWarmup: num(config, 'numWarmup'),
-        numDraws: num(config, 'numDraws'),
-        thin: num(config, 'thin'),
-        inferDiscrete: flag(config, 'inferDiscrete'),
-      }
-      // A recording of the gradient belongs to one run: a compiled run gets a model and a plan of its own, and drops them
-      // at the end. The family decides, not the configuration alone, so a sampler that changes the target never compiles.
-      const compile = spec.compiles === true && flag(config, 'compile')
-      const um = compile ? potentialEnergy(program, undefined, { compile: true }) : unconstrained()
-      const plan = compile ? spec.plan({ um, program: raw, model, config }) : planOf(config)
-      const dim = um.dim
-      const kernels = new Map<number, { readonly tuned: T; readonly kernel: MCMCKernel }>()
-      const kernelOf = (i: number, tuned: T): MCMCKernel => {
-        const known = kernels.get(i)
-        if (known !== undefined && known.tuned === tuned) return known.kernel
-        const kernel = plan.kernel(tuned)
-        kernels.set(i, { tuned, kernel })
-        return kernel
-      }
-      // The inner algorithms are stepped by hand with a step context that logs nothing (the method's own tape is below).
-      const inner = (ctx: StepContext<Path>, t: number, key: Key): StepContext => ({
-        t,
-        key,
-        run: ctx.run,
-        log: () => undefined,
-        wants: () => false,
-        emit: () => undefined,
-        taps: ctx.taps,
-        span: ctx.span,
-      })
-      let constrainedFor: { readonly rows: readonly Float64Array[]; readonly draws: Record<string, Tensor> } | undefined
-      const constrainedDraws = (s: McmcRunState): Record<string, Tensor> => {
-        const first = s.chains[0]?.kept ?? []
-        if (constrainedFor?.rows !== first) {
-          // All the draws are kept when the discrete sites are recovered: a matrix per unit, then the walkers of every unit as chains.
-          const flat = Float64Array.from(
+  const method = defineInferenceMethod<McmcRunState, Config, McmcChannels & X, Path, ModelAnalysis>(
+    {
+      name,
+      family: 'mcmc',
+      description: spec.description,
+      config: knobs,
+      check,
+      posterior,
+      defaults: {
+        'mcmc/stage': Log(),
+        'mcmc/logDensity': Log(),
+        'mcmc/stepSize': Log(),
+        'mcmc/accept': Log(),
+        'mcmc/divergences': Log(),
+        'mcmc/kept': Log(),
+        ...Object.fromEntries(Object.keys(extraEntries).map((p) => [p, Log()])),
+      } as never,
+      contract: (config): Contract<McmcRunState, Path> =>
+        defineContract({
+          ...channelSources(mcmcChannels, MCMC_DECLARED),
+          'mcmc/snapshot': derived<McmcRunState>({
+            cost: 'dear',
+            description: 'the posterior so far as JSON: means, sds, R-hat and ESS, divergences, parameters',
+            compute: (s) => posteriorJson(posterior(s, config)),
+          }),
+          ...extraEntries,
+        } as never) as unknown as Contract<McmcRunState, Path>,
+      make: (config) => {
+        ensure()
+        const c = {
+          numChains: num(config, 'numChains'),
+          numWarmup: num(config, 'numWarmup'),
+          numDraws: num(config, 'numDraws'),
+          thin: num(config, 'thin'),
+          inferDiscrete: flag(config, 'inferDiscrete'),
+        }
+        // A recording of the gradient belongs to one run: a compiled run gets a model and a plan of its own, and drops them
+        // at the end. The family decides, not the configuration alone, so a sampler that changes the target never compiles.
+        const compile = spec.compiles === true && flag(config, 'compile')
+        const um = compile ? potentialEnergy(program, undefined, { compile: true }) : unconstrained()
+        const plan = compile ? spec.plan({ um, program: raw, model, config }) : planOf(config)
+        const dim = um.dim
+        const kernels = new Map<number, { readonly tuned: T; readonly kernel: MCMCKernel }>()
+        const kernelOf = (i: number, tuned: T): MCMCKernel => {
+          const known = kernels.get(i)
+          if (known !== undefined && known.tuned === tuned) return known.kernel
+          const kernel = plan.kernel(tuned)
+          kernels.set(i, { tuned, kernel })
+          return kernel
+        }
+        // The inner algorithms are stepped by hand with a step context that logs nothing (the method's own tape is below).
+        const inner = (ctx: StepContext<Path>, t: number, key: Key): StepContext => ({
+          t,
+          key,
+          run: ctx.run,
+          log: () => undefined,
+          wants: () => false,
+          emit: () => undefined,
+          taps: ctx.taps,
+          span: ctx.span,
+        })
+        let constrainedFor:
+          | { readonly rows: readonly Float64Array[]; readonly draws: Record<string, Tensor> }
+          | undefined
+        const constrainedDraws = (s: McmcRunState): Record<string, Tensor> => {
+          const first = s.chains[0]?.kept ?? []
+          if (constrainedFor?.rows !== first) {
+            // All the draws are kept when the discrete sites are recovered: a matrix per unit, then the walkers of every unit as chains.
+            const flat = Float64Array.from(
+              toFlat(
+                concat(
+                  s.chains.map((ch) =>
+                    transpose(
+                      reshape(
+                        sliceAxis(
+                          stack(ch.kept.map((r) => asTensor(r))),
+                          1,
+                          STATS.length,
+                          STATS.length + plan.walkers * dim,
+                        ),
+                        [c.numDraws, plan.walkers, dim],
+                      ),
+                      [1, 0, 2],
+                    ),
+                  ),
+                  0,
+                ),
+              ),
+            )
+            constrainedFor = { rows: first, draws: constrainDraws(um, flat) as Record<string, Tensor> }
+          }
+          return constrainedFor.draws
+        }
+        const enumerated = um.enumerated.length > 0 && c.inferDiscrete
+        /** How many chains stand at a position with a coordinate that is not finite. */
+        const lostChains = (s: McmcRunState): number =>
+          s.chains.filter((ch) => {
+            const state = ch.warm === null ? ch.chain : (plan.warm?.chain(ch.warm) ?? (ch.warm as MCMCState))
+            return state?.position.every((v) => Number.isFinite(v)) === false
+          }).length
+        const logTape = (ctx: StepContext<Path>, stage: number, chains: readonly McmcChainState[]): void => {
+          ctx.log('mcmc/stage', stage)
+          const column = (i: number): number[] => chains.map((ch) => ch.last[i] ?? Number.NaN)
+          const finite = (i: number): boolean => chains.some((ch) => !Number.isNaN(ch.last[i] ?? Number.NaN))
+          ctx.log('mcmc/logDensity', column(0))
+          ctx.log('mcmc/accept', column(1))
+          if (finite(2)) ctx.log('mcmc/accepted', column(2))
+          if (finite(5)) ctx.log('mcmc/numSteps', column(5))
+          if (finite(3)) ctx.log('mcmc/divergent', column(3))
+          if (finite(4)) ctx.log('mcmc/treeDepth', column(4))
+          if (finite(6)) ctx.log('mcmc/energy', column(6))
+          if (finite(7)) ctx.log('mcmc/stepSize', column(7))
+          ctx.log(
+            'mcmc/divergences',
+            chains.reduce((a, ch) => a + ch.divergences, 0),
+          )
+          ctx.log('mcmc/kept', chains[0]?.kept.length ?? 0)
+          const states = chains.map(
+            (ch) =>
+              (ch.warm !== null
+                ? plan.warm === undefined
+                  ? ch.warm
+                  : plan.warm.chain(ch.warm)
+                : ch.chain) as MCMCState,
+          )
+          if (ctx.wants('mcmc/position'))
+            ctx.log(
+              'mcmc/position',
+              states.flatMap((s) => Array.from(s?.position ?? [])),
+            )
+          if (plan.extraTape !== undefined && states.every((s) => s !== undefined))
+            plan.extraTape(ctx as StepContext<string>, states, stage)
+        }
+        /** A start for each walker of a unit, joined into the kernel's position. */
+        const startOf = (starts: readonly Float64Array[], key: Key): McmcChainState => {
+          const joined = Float64Array.from(
             toFlat(
               concat(
-                s.chains.map((ch) =>
-                  transpose(
-                    reshape(
-                      sliceAxis(
-                        stack(ch.kept.map((r) => asTensor(r))),
-                        1,
-                        STATS.length,
-                        STATS.length + plan.walkers * dim,
-                      ),
-                      [c.numDraws, plan.walkers, dim],
-                    ),
-                    [1, 0, 2],
-                  ),
-                ),
+                starts.map((s) => asTensor(s)),
                 0,
               ),
             ),
           )
-          constrainedFor = { rows: first, draws: constrainDraws(um, flat) as Record<string, Tensor> }
+          if (c.numWarmup > 0) {
+            const warm = plan.warm === undefined ? plan.kernel(plan.tuned0).init(joined) : plan.warm.init(joined, key)
+            return { ...emptyChain(), warm }
+          }
+          const kernel = plan.kernel(plan.tuned0)
+          return { ...emptyChain(), chain: kernel.init(joined), tuned: plan.tuned0 }
         }
-        return constrainedFor.draws
-      }
-      const enumerated = um.enumerated.length > 0 && c.inferDiscrete
-      /** How many chains stand at a position with a coordinate that is not finite. */
-      const lostChains = (s: McmcRunState): number =>
-        s.chains.filter((ch) => {
-          const state = ch.warm === null ? ch.chain : (plan.warm?.chain(ch.warm) ?? (ch.warm as MCMCState))
-          return state?.position.every((v) => Number.isFinite(v)) === false
-        }).length
-      const logTape = (ctx: StepContext<Path>, stage: number, chains: readonly McmcChainState[]): void => {
-        ctx.log('mcmc/stage', stage)
-        const column = (i: number): number[] => chains.map((ch) => ch.last[i] ?? Number.NaN)
-        const finite = (i: number): boolean => chains.some((ch) => !Number.isNaN(ch.last[i] ?? Number.NaN))
-        ctx.log('mcmc/logDensity', column(0))
-        ctx.log('mcmc/accept', column(1))
-        if (finite(3)) ctx.log('mcmc/divergent', column(3))
-        if (finite(4)) ctx.log('mcmc/treeDepth', column(4))
-        if (finite(6)) ctx.log('mcmc/energy', column(6))
-        if (finite(7)) ctx.log('mcmc/stepSize', column(7))
-        ctx.log(
-          'mcmc/divergences',
-          chains.reduce((a, ch) => a + ch.divergences, 0),
-        )
-        ctx.log('mcmc/kept', chains[0]?.kept.length ?? 0)
-        const states = chains.map(
-          (ch) =>
-            (ch.warm !== null ? (plan.warm === undefined ? ch.warm : plan.warm.chain(ch.warm)) : ch.chain) as MCMCState,
-        )
-        if (ctx.wants('mcmc/position'))
-          ctx.log(
-            'mcmc/position',
-            states.flatMap((s) => Array.from(s?.position ?? [])),
-          )
-        if (plan.extraTape !== undefined && states.every((s) => s !== undefined))
-          plan.extraTape(ctx as StepContext<string>, states, stage)
-      }
-      /** A start for each walker of a unit, joined into the kernel's position. */
-      const startOf = (starts: readonly Float64Array[], key: Key): McmcChainState => {
-        const joined = Float64Array.from(
-          toFlat(
-            concat(
-              starts.map((s) => asTensor(s)),
-              0,
-            ),
-          ),
-        )
-        if (c.numWarmup > 0) {
-          const warm = plan.warm === undefined ? plan.kernel(plan.tuned0).init(joined) : plan.warm.init(joined, key)
-          return { ...emptyChain(), warm }
+        /** Warm-up without a family adaptation: plain burn-in transitions of the untuned kernel. */
+        const burnIn = (ch: McmcChainState, ci: number, ctx: StepContext<Path>): McmcChainState => {
+          const kernel = kernelOf(ci, plan.tuned0)
+          const next = kernel.step(foldIn(ctx.key, ci), ch.warm as MCMCState)
+          return { ...ch, warm: next.state, last: Float64Array.from(statsOf(next.state.logDensity, next.info)) }
         }
-        const kernel = plan.kernel(plan.tuned0)
-        return { ...emptyChain(), chain: kernel.init(joined), tuned: plan.tuned0 }
-      }
-      /** Warm-up without a family adaptation: plain burn-in transitions of the untuned kernel. */
-      const burnIn = (ch: McmcChainState, ci: number, ctx: StepContext<Path>): McmcChainState => {
-        const kernel = kernelOf(ci, plan.tuned0)
-        const next = kernel.step(foldIn(ctx.key, ci), ch.warm as MCMCState)
-        return { ...ch, warm: next.state, last: Float64Array.from(statsOf(next.state.logDensity, next.info)) }
-      }
-      const algorithm: Algorithm<McmcRunState, Path> = {
-        name: `probprog/${name}`,
-        config: { numChains: c.numChains, numWarmup: c.numWarmup, numDraws: c.numDraws },
-        init: () => {
-          ensure()
-          return { stage: 'init', iteration: 0, chains: [], discrete: {}, shapes: {}, drawIndex: 0, failure: null }
-        },
-        step: (s, ctx) => {
-          if (s.stage === 'init') {
-            const startsByUnit: Float64Array[][] = []
-            const tries: number[] = []
-            const potentials: number[] = []
-            for (let u = 0; u < c.numChains; u++) {
-              const starts: Float64Array[] = []
-              for (let w = 0; w < plan.walkers; w++) {
-                const init = findInitialParams(um, program, undefined, {
-                  key: foldIn(foldIn(foldIn(ctx.key, 1), u), w),
-                  strategy: initToUniform(),
-                })
-                tries.push(init.tries)
-                potentials.push(init.potential)
-                if (!init.valid) {
-                  ctx.log('init/tries', tries)
-                  ctx.log('init/potential', potentials)
-                  return {
-                    ...s,
-                    stage: 'done',
-                    failure: {
-                      reason: 'no starting point with a finite log density and gradient',
-                      extra: { tries: init.tries },
-                    },
+        const algorithm: Algorithm<McmcRunState, Path> = {
+          name: `probprog/${name}`,
+          config: { numChains: c.numChains, numWarmup: c.numWarmup, numDraws: c.numDraws },
+          init: () => {
+            ensure()
+            return { stage: 'init', iteration: 0, chains: [], discrete: {}, shapes: {}, drawIndex: 0, failure: null }
+          },
+          step: (s, ctx) => {
+            if (s.stage === 'init') {
+              const startsByUnit: Float64Array[][] = []
+              const tries: number[] = []
+              const potentials: number[] = []
+              for (let u = 0; u < c.numChains; u++) {
+                const starts: Float64Array[] = []
+                for (let w = 0; w < plan.walkers; w++) {
+                  const init = findInitialParams(um, program, undefined, {
+                    key: foldIn(foldIn(foldIn(ctx.key, 1), u), w),
+                    strategy: initToUniform(),
+                  })
+                  tries.push(init.tries)
+                  potentials.push(init.potential)
+                  if (!init.valid) {
+                    ctx.log('init/tries', tries)
+                    ctx.log('init/potential', potentials)
+                    return {
+                      ...s,
+                      stage: 'done',
+                      failure: {
+                        reason: 'no starting point with a finite log density and gradient',
+                        extra: { tries: init.tries },
+                      },
+                    }
                   }
+                  starts.push(init.unconstrained)
                 }
-                starts.push(init.unconstrained)
+                startsByUnit.push(starts)
               }
-              startsByUnit.push(starts)
+              ctx.log('init/tries', tries)
+              ctx.log('init/potential', potentials)
+              if (ctx.wants('init/columns'))
+                ctx.log('init/columns', positionColumns(um.logDensity.names, c.numChains * plan.walkers) as never)
+              const chains = startsByUnit.map((starts, u) => startOf(starts, foldIn(foldIn(ctx.key, 2), u)))
+              return { ...s, chains, stage: c.numWarmup > 0 ? 'warmup' : 'sample', iteration: 0 }
             }
-            ctx.log('init/tries', tries)
-            ctx.log('init/potential', potentials)
-            const chains = startsByUnit.map((starts, u) => startOf(starts, foldIn(foldIn(ctx.key, 2), u)))
-            return { ...s, chains, stage: c.numWarmup > 0 ? 'warmup' : 'sample', iteration: 0 }
-          }
-          if (s.stage === 'warmup') {
-            const i = s.iteration
-            const warmer = plan.warm
-            const chains = s.chains.map((ch, ci): McmcChainState => {
-              if (warmer === undefined) return burnIn(ch, ci, ctx)
-              const warm = warmer.step(ch.warm, inner(ctx, i, foldIn(ctx.key, ci)))
-              const info = warmer.info(warm)
-              const closed = warmer.windowEnded?.(warm)
-              if (closed !== undefined)
-                ctx.emit('mcmc/windowEnd', {
-                  chain: ci,
-                  stepSize: closed.stepSize,
-                  inverseMassMatrix: [...closed.inverseMassMatrix],
-                })
-              return {
-                ...ch,
-                warm,
-                last: info === undefined ? ch.last : Float64Array.from(statsOf(warmer.chain(warm).logDensity, info)),
+            if (s.stage === 'warmup') {
+              const i = s.iteration
+              const warmer = plan.warm
+              const chains = s.chains.map((ch, ci): McmcChainState => {
+                if (warmer === undefined) return burnIn(ch, ci, ctx)
+                const warm = warmer.step(ch.warm, inner(ctx, i, foldIn(ctx.key, ci)))
+                const info = warmer.info(warm)
+                const closed = warmer.windowEnded?.(warm)
+                if (closed !== undefined)
+                  ctx.emit('mcmc/windowEnd', {
+                    chain: ci,
+                    stepSize: closed.stepSize,
+                    inverseMassMatrix: [...closed.inverseMassMatrix],
+                  })
+                return {
+                  ...ch,
+                  warm,
+                  last: info === undefined ? ch.last : Float64Array.from(statsOf(warmer.chain(warm).logDensity, info)),
+                }
+              })
+              if (i + 1 < c.numWarmup) {
+                logTape(ctx, 1, chains)
+                return { ...s, chains, iteration: i + 1 }
               }
-            })
-            if (i + 1 < c.numWarmup) {
-              logTape(ctx, 1, chains)
-              return { ...s, chains, iteration: i + 1 }
+              // Warm-up is over: every chain draws with its tuned kernel from where it stands.
+              const sampling = chains.map((ch): McmcChainState => {
+                if (warmer === undefined) return { ...ch, chain: ch.warm as MCMCState, warm: null, tuned: plan.tuned0 }
+                return { ...ch, chain: warmer.chain(ch.warm), warm: null, tuned: warmer.result(ch.warm) }
+              })
+              logTape(ctx, 1, sampling)
+              return { ...s, chains: sampling, stage: 'sample', iteration: 0 }
             }
-            // Warm-up is over: every chain draws with its tuned kernel from where it stands.
-            const sampling = chains.map((ch): McmcChainState => {
-              if (warmer === undefined) return { ...ch, chain: ch.warm as MCMCState, warm: null, tuned: plan.tuned0 }
-              return { ...ch, chain: warmer.chain(ch.warm), warm: null, tuned: warmer.result(ch.warm) }
-            })
-            logTape(ctx, 1, sampling)
-            return { ...s, chains: sampling, stage: 'sample', iteration: 0 }
-          }
-          if (s.stage === 'sample') {
-            const j = s.iteration
-            const keep = (j + 1) % c.thin === 0
-            const chains = s.chains.map((ch, ci): McmcChainState => {
-              const chain = ch.chain as MCMCState
-              const kernel = kernelOf(ci, ch.tuned as T)
-              const next = kernel.step(foldIn(foldIn(ctx.key, ci), j), chain)
-              const info = next.info
-              const stats = statsOf(next.state.logDensity, info)
-              return {
-                ...ch,
-                chain: next.state,
-                last: Float64Array.from(stats),
-                kept: keep ? [...ch.kept, Float64Array.from([...stats, ...next.state.position])] : ch.kept,
-                divergences: ch.divergences + (info.divergent === true ? 1 : 0),
-              }
-            })
-            const full = (chains[0]?.kept.length ?? 0) >= c.numDraws
-            logTape(ctx, 2, chains)
-            return { ...s, chains, iteration: j + 1, stage: full ? (enumerated ? 'discrete' : 'done') : 'sample' }
-          }
-          // Recover the enumerated discrete sites at one draw.
-          const draws = constrainedDraws(s)
-          const i = s.drawIndex
-          const values: Record<string, Value> = {}
-          for (const l of um.layout) {
-            const d = draws[l.name]
-            if (d !== undefined) values[l.name] = rowOf(d, i)
-          }
-          const r = inferDiscrete(program, undefined, values, foldIn(ctx.key, 3))
-          const discrete: Record<string, readonly number[]> = { ...s.discrete }
-          const shapes: Record<string, readonly number[]> = { ...s.shapes }
-          for (const site of um.enumerated) {
-            const v = primalOf(r[site] as Tensor)
-            shapes[site] = [...v.shape]
-            discrete[site] = [...(discrete[site] ?? []), ...toFlat(v)]
-          }
-          ctx.log('mcmc/stage', 3)
-          ctx.log('mcmc/site', i)
-          return {
-            ...s,
-            discrete,
-            shapes,
-            drawIndex: i + 1,
-            stage: i + 1 >= c.numChains * plan.walkers * c.numDraws ? 'done' : 'discrete',
-          }
-        },
-        done: (s) => {
-          // A chain whose position has left the finite numbers cannot come back, but it says nothing of the others: they
-          // draw their budget and the run then ends `diverged`. With no chain left it ends at once.
-          const lost = lostChains(s)
-          if (lost > 0 && (lost === s.chains.length || s.stage === 'done')) return 'diverged'
-          return s.stage !== 'done' ? undefined : s.failure === null ? 'converged' : 'failed'
-        },
-        reason: (s, _t, status) => {
-          if (status === 'diverged') return `the position of ${lostChains(s)} of ${c.numChains} chains is not finite`
-          return s.failure?.reason ?? `${c.numChains} chains of ${c.numDraws} draws were made`
-        },
-        serialise: (s) => ({
-          stage: s.stage,
-          iteration: s.iteration,
-          discrete: stateToJson(s.discrete),
-          shapes: stateToJson(s.shapes),
-          drawIndex: s.drawIndex,
-          failure: s.failure === null ? null : stateToJson(s.failure),
-          chains: s.chains.map((ch) => ({
-            warm:
-              ch.warm === null
-                ? null
-                : plan.warm !== undefined
-                  ? { kind: 'warm', value: plan.warm.toJson(ch.warm) }
-                  : { kind: 'burn', value: chainToJson(ch.warm as MCMCState) },
-            chain: ch.chain === null ? null : chainToJson(ch.chain),
-            tuned: ch.tuned === null ? null : plan.tunedToJson(ch.tuned as T),
-            last: stateToJson(ch.last),
-            kept: stateToJson(flatten(ch.kept)),
-            width: ch.kept[0]?.length ?? 0,
-            divergences: ch.divergences,
-          })),
-        }),
-        deserialise: (j) => {
-          const o = j as unknown as Record<string, Json> & { chains: Record<string, Json>[] }
-          return {
-            stage: o['stage'] as McmcRunState['stage'],
-            iteration: o['iteration'] as number,
-            discrete: stateFromJson(o['discrete'] as Json) as McmcRunState['discrete'],
-            shapes: stateFromJson(o['shapes'] as Json) as McmcRunState['shapes'],
-            drawIndex: o['drawIndex'] as number,
-            failure: o['failure'] === null ? null : (stateFromJson(o['failure'] as Json) as McmcRunState['failure']),
-            chains: o.chains.map((ch): McmcChainState => {
-              const warm = ch['warm'] as { kind: string; value: Json } | null
-              return {
-                warm:
-                  warm === null
-                    ? null
-                    : warm.kind === 'warm' && plan.warm !== undefined
-                      ? plan.warm.fromJson(warm.value)
-                      : chainFromJson<MCMCState>(warm.value),
-                chain: ch['chain'] === null ? null : chainFromJson<MCMCState>(ch['chain'] as Json),
-                tuned: ch['tuned'] === null ? null : plan.tunedFromJson(ch['tuned'] as Json),
-                last: stateFromJson(ch['last'] as Json) as Float64Array,
-                kept: unflatten(stateFromJson(ch['kept'] as Json) as Float64Array, ch['width'] as number),
-                divergences: ch['divergences'] as number,
-              }
-            }),
-          }
-        },
-      }
-      return algorithm
+            if (s.stage === 'sample') {
+              const j = s.iteration
+              const keep = (j + 1) % c.thin === 0
+              const chains = s.chains.map((ch, ci): McmcChainState => {
+                const chain = ch.chain as MCMCState
+                const kernel = kernelOf(ci, ch.tuned as T)
+                const next = kernel.step(foldIn(foldIn(ctx.key, ci), j), chain)
+                const info = next.info
+                const stats = statsOf(next.state.logDensity, info)
+                return {
+                  ...ch,
+                  chain: next.state,
+                  last: Float64Array.from(stats),
+                  kept: keep ? [...ch.kept, Float64Array.from([...stats, ...next.state.position])] : ch.kept,
+                  divergences: ch.divergences + (info.divergent === true ? 1 : 0),
+                }
+              })
+              const full = (chains[0]?.kept.length ?? 0) >= c.numDraws
+              logTape(ctx, 2, chains)
+              return { ...s, chains, iteration: j + 1, stage: full ? (enumerated ? 'discrete' : 'done') : 'sample' }
+            }
+            // Recover the enumerated discrete sites at one draw.
+            const draws = constrainedDraws(s)
+            const i = s.drawIndex
+            const values: Record<string, Value> = {}
+            for (const l of um.layout) {
+              const d = draws[l.name]
+              if (d !== undefined) values[l.name] = rowOf(d, i)
+            }
+            const r = inferDiscrete(program, undefined, values, foldIn(ctx.key, 3))
+            const discrete: Record<string, readonly number[]> = { ...s.discrete }
+            const shapes: Record<string, readonly number[]> = { ...s.shapes }
+            for (const site of um.enumerated) {
+              const v = primalOf(r[site] as Tensor)
+              shapes[site] = [...v.shape]
+              discrete[site] = [...(discrete[site] ?? []), ...toFlat(v)]
+            }
+            ctx.log('mcmc/stage', 3)
+            ctx.log('mcmc/site', i)
+            return {
+              ...s,
+              discrete,
+              shapes,
+              drawIndex: i + 1,
+              stage: i + 1 >= c.numChains * plan.walkers * c.numDraws ? 'done' : 'discrete',
+            }
+          },
+          done: (s) => {
+            // A chain whose position has left the finite numbers cannot come back, but it says nothing of the others: they
+            // draw their budget and the run then ends `diverged`. With no chain left it ends at once.
+            const lost = lostChains(s)
+            if (lost > 0 && (lost === s.chains.length || s.stage === 'done')) return 'diverged'
+            return s.stage !== 'done' ? undefined : s.failure === null ? 'converged' : 'failed'
+          },
+          reason: (s, _t, status) => {
+            if (status === 'diverged') return `the position of ${lostChains(s)} of ${c.numChains} chains is not finite`
+            return s.failure?.reason ?? `${c.numChains} chains of ${c.numDraws} draws were made`
+          },
+          serialise: (s) => ({
+            stage: s.stage,
+            iteration: s.iteration,
+            discrete: stateToJson(s.discrete),
+            shapes: stateToJson(s.shapes),
+            drawIndex: s.drawIndex,
+            failure: s.failure === null ? null : stateToJson(s.failure),
+            chains: s.chains.map((ch) => ({
+              warm:
+                ch.warm === null
+                  ? null
+                  : plan.warm !== undefined
+                    ? { kind: 'warm', value: plan.warm.toJson(ch.warm) }
+                    : { kind: 'burn', value: chainToJson(ch.warm as MCMCState) },
+              chain: ch.chain === null ? null : chainToJson(ch.chain),
+              tuned: ch.tuned === null ? null : plan.tunedToJson(ch.tuned as T),
+              last: stateToJson(ch.last),
+              kept: stateToJson(flatten(ch.kept)),
+              width: ch.kept[0]?.length ?? 0,
+              divergences: ch.divergences,
+            })),
+          }),
+          deserialise: (j) => {
+            const o = j as unknown as Record<string, Json> & { chains: Record<string, Json>[] }
+            return {
+              stage: o['stage'] as McmcRunState['stage'],
+              iteration: o['iteration'] as number,
+              discrete: stateFromJson(o['discrete'] as Json) as McmcRunState['discrete'],
+              shapes: stateFromJson(o['shapes'] as Json) as McmcRunState['shapes'],
+              drawIndex: o['drawIndex'] as number,
+              failure: o['failure'] === null ? null : (stateFromJson(o['failure'] as Json) as McmcRunState['failure']),
+              chains: o.chains.map((ch): McmcChainState => {
+                const warm = ch['warm'] as { kind: string; value: Json } | null
+                return {
+                  warm:
+                    warm === null
+                      ? null
+                      : warm.kind === 'warm' && plan.warm !== undefined
+                        ? plan.warm.fromJson(warm.value)
+                        : chainFromJson<MCMCState>(warm.value),
+                  chain: ch['chain'] === null ? null : chainFromJson<MCMCState>(ch['chain'] as Json),
+                  tuned: ch['tuned'] === null ? null : plan.tunedFromJson(ch['tuned'] as Json),
+                  last: stateFromJson(ch['last'] as Json) as Float64Array,
+                  kept: unflatten(stateFromJson(ch['kept'] as Json) as Float64Array, ch['width'] as number),
+                  divergences: ch['divergences'] as number,
+                }
+              }),
+            }
+          },
+        }
+        return algorithm
+      },
     },
-  })
-  return observableMethod(method, channels)
+    channels,
+  )
+  return method
 }

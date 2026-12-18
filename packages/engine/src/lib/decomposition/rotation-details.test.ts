@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { rotateLoadings, rotationCriterion } from './probabilistic.ts'
+import { rotateLoadings, rotationCriterion } from './rotation.ts'
 
 const loadings = [
   [0.8, 0.4],

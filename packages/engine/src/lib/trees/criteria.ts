@@ -14,6 +14,7 @@ import type { MatrixView } from '../learn/validation.ts'
 import { weightedPercentile } from '../metrics/index.ts'
 import { foldIn, type Key, uniform } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
+import { type LeafBounds, UNBOUNDED } from './constraints.ts'
 import { surrogateSplits } from './surrogate.ts'
 import type { Surrogate } from './tree.ts'
 
@@ -60,6 +61,12 @@ export interface SplitProblem {
   readonly totalWeight: number
   /** Per feature: whether its values are category codes (default none). */
   readonly categorical?: readonly boolean[]
+  /**
+   * Per feature: 1 when the prediction may not fall as the feature rises, -1 when it may not rise, 0 when free (see
+   * {@link monotonicOf}). A cut of a constrained feature is valid only when its children are ordered that way and both
+   * lie within the node's bounds.
+   */
+  readonly monotonic?: readonly number[]
 }
 
 /** The best split found at a node, with the rows it sends each way. */
@@ -110,6 +117,8 @@ function rowsAtLargest(present: ArrayLike<number>, value: (row: number) => numbe
 export interface SplitSearch {
   readonly best?: ChosenSplit
   readonly candidates: readonly SplitCandidate[]
+  /** With `monotonic` constraints: the cuts that would have been valid and were refused by them. */
+  readonly refused?: number
 }
 
 const LOG2 = Math.log(2)
@@ -274,6 +283,37 @@ export function nodeValue(problem: SplitProblem, rows: ArrayLike<number>): numbe
   return [sw > 0 ? s / sw : 0]
 }
 
+/** The value a monotonic constraint compares, from a set of rows' statistics (the rows are read for absolute error). */
+function constrainedValue(problem: SplitProblem, stats: Stats, rows: () => ArrayLike<number>): number {
+  if (problem.k > 0) return (stats.counts[0] ?? 0) / stats.weight
+  if (problem.criterion !== 'absolute_error') return stats.sum / stats.weight
+  const members = rows()
+  return weightedMedian(
+    Array.from(members, (r) => problem.y[r] ?? 0),
+    Array.from(members, (r) => problem.w[r] ?? 0),
+  )
+}
+
+/**
+ * The value of a set of rows that monotonic constraints compare: the weighted mean (the weighted median for absolute
+ * error) for regression, and for two classes the share of the **first** class, as scikit-learn does. A constraint on a
+ * classifier is on the probability of the second class, so it applies to this value with its sign turned round.
+ *
+ * @param problem - The data and criterion.
+ * @param rows - The rows.
+ * @returns The value.
+ * @example
+ * ```ts
+ * import { monotonicValue } from 'omai-engine/trees'
+ * import { matrixView } from 'omai-engine/learn'
+ * const p = { x: matrixView([[0], [1], [2], [3]], 'demo'), y: Float64Array.of(0, 1, 1, 1), w: Float64Array.of(1, 1, 1, 1), k: 2, criterion: 'gini' as const, minSamplesLeaf: 1, minWeightLeaf: 0, totalWeight: 4 }
+ * monotonicValue(p, [0, 1, 2, 3]) // => 0.25
+ * ```
+ */
+export function monotonicValue(problem: SplitProblem, rows: ArrayLike<number>): number {
+  return constrainedValue(problem, statsOf(problem, rows), () => rows)
+}
+
 /**
  * Per feature, the rows of a node that have a value on it, by increasing value with ties in the rows' order: what the
  * best splitter needs of a feature at a node. A node's are those of its parent kept in order (see {@link SearchOptions}).
@@ -313,6 +353,10 @@ export interface SearchOptions {
   readonly maxSurrogates?: number
   /** Told every valid cut and its score, for a caller that records the whole search. */
   readonly cuts?: CutSink
+  /**
+   * The bounds of the node's value under `monotonic` constraints, in the units of {@link monotonicValue} (default free).
+   */
+  readonly bounds?: LeafBounds
 }
 
 /**
@@ -501,6 +545,9 @@ class NodeSearch {
   readonly legacy: number | undefined
   readonly candidates: SplitCandidate[] = []
   readonly cuts: CutSink | undefined
+  /** The bounds of the node's value, and how many cuts the monotonic constraints have refused. */
+  readonly bounds: LeafBounds
+  refused = 0
   /** The current feature's candidates kept so far (best first when limited). */
   kept: SplitCandidate[] = []
   /** The current feature's missing rows, their statistics and whether there are any. */
@@ -519,8 +566,16 @@ class NodeSearch {
   bestRight = 0
   bestDecrease = 0
 
-  constructor(problem: SplitProblem, all: Stats, parent: number, record: number | 'all' | undefined, cuts?: CutSink) {
+  constructor(
+    problem: SplitProblem,
+    all: Stats,
+    parent: number,
+    record: number | 'all' | undefined,
+    cuts?: CutSink,
+    bounds: LeafBounds = UNBOUNDED,
+  ) {
     this.cuts = cuts
+    this.bounds = bounds
     this.problem = problem
     this.parent = parent
     this.wNode = all.weight
@@ -612,6 +667,23 @@ class NodeSearch {
     if (left.weight < problem.minWeightLeaf || right.weight < problem.minWeightLeaf) return
     if (left.weight <= 0 || right.weight <= 0) return
     if (problem.criterion === 'poisson' && (left.sum <= 1e-12 || right.sum <= 1e-12)) return
+    const sign = problem.monotonic?.[feature] ?? 0
+    if (sign !== 0) {
+      // The rows of each side as the absolute error reads them: with the missing ones where they are sent.
+      const side = (rows: (() => ArrayLike<number>) | undefined, takes: boolean): (() => ArrayLike<number>) => {
+        const own = rows ?? (() => [])
+        return takes ? () => [...Array.from(own()), ...Array.from(this.missingRows)] : own
+      }
+      const vl = constrainedValue(problem, left, side(leftRows, withMissing === 'left'))
+      const vr = constrainedValue(problem, right, side(rightRows, withMissing === 'right'))
+      const [lo, hi] = this.bounds
+      // A classifier's value is the first class's share, and the constraint is on the second's: the order turns round.
+      const order = problem.k > 0 ? -sign : sign
+      if (vl < lo || vr < lo || vl > hi || vr > hi || (vl - vr) * order > 0) {
+        this.refused++
+        return
+      }
+    }
     let il: number
     let ir: number
     if (this.needRows) {
@@ -755,7 +827,9 @@ export function searchSplits(
     all.impurity(problem, () => rows),
     options.record,
     options.cuts,
+    options.bounds,
   )
+  // The absolute error reads the rows of each side, for its impurity and for the medians a constraint compares.
   const { needRows } = search
   const poisson = problem.criterion === 'poisson'
   // The sorted rows of each feature searched, to be kept in order for the children.
@@ -863,8 +937,9 @@ export function searchSplits(
     search.endFeature()
   }
   const { candidates } = search
+  const refused = problem.monotonic === undefined ? {} : { refused: search.refused }
   const chosen = search.best()
-  if (chosen === undefined) return { candidates }
+  if (chosen === undefined) return { candidates, ...refused }
   let leftRows: Int32Array
   let rightRows: Int32Array
   let missingLeft: boolean
@@ -899,6 +974,7 @@ export function searchSplits(
       ...(kept.right === undefined ? {} : { rightOrders: kept.right }),
     },
     candidates,
+    ...refused,
   }
 }
 

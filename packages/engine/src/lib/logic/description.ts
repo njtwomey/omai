@@ -13,6 +13,7 @@ import {
   type ChannelTable,
   type CountSteps,
   channels,
+  type ObservationOf,
   type RunOptions,
   runAlgorithm,
   type Stepped,
@@ -413,14 +414,14 @@ export function alcTableauAlgorithm(
       return { ...s, nodes, edges, status: 'satisfiable', rule: null }
     },
     done: (s) => (s.status === 'running' ? undefined : 'converged'),
-    observe: (s) => ({
+    observe: (s): ObservationOf<AlcTableauChannels> => ({
       metrics: {
         nodes: s.nodes.length,
         branches: s.choices.length,
         clashes: s.clashes,
         blocked: s.nodes.filter((n) => n.blocked).length,
       },
-      messages: s.rule === null ? [] : [{ kind: 'rule', payload: s.rule as unknown as Json }],
+      messages: s.rule === null ? [] : [{ kind: 'rule', payload: s.rule }],
     }),
     serialise: (s) => s as unknown as Json,
     deserialise: (j) => j as unknown as TableauState,

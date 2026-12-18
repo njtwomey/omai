@@ -7,17 +7,25 @@
 
 import { argmaxOf, type Json, OmaiError } from '../base/index.ts'
 import { Generator, type Key } from '../random/index.ts'
+import { tensor } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type CandidateTally,
   type ChannelTable,
   type CountSteps,
   channels,
+  type Observation,
+  type ObservationOf,
+  type ObservedMessage,
+  type ObservedMetrics,
   type RealSteps,
   runAlgorithm,
   type Stepped,
   stepChannel,
   stepChannels,
+  type TensorSteps,
   type TraceSchema,
+  tallyOf,
   valueTypes,
 } from '../trace/index.ts'
 import { type SearchRunOptions, type StateKey, stateKeyOf } from './problem.ts'
@@ -140,7 +148,7 @@ const GAME_MESSAGES = {
     description: 'the node visited',
     payload: { node: 'state label', depth: 'ply', kind: 'max, min, chance or leaf' },
   },
-  value: { description: 'values backed up', payload: { nodes: 'labels and values' } },
+  backup: { description: 'values backed up', payload: { nodes: 'labels and values' } },
 }
 
 /** The channels of a game search that visits every child. */
@@ -350,21 +358,22 @@ function gameEngine<S, A>(
         : status === 'stopped'
           ? `maximum number of nodes (${maxNodes}) reached`
           : undefined,
-    observe: (s) => {
+    observe: (s): Observation => {
       const top = s.stack[0]
       // A max or min root has no value until a child has been backed up (it holds an infinity until then).
       const value =
         s.status === 'solved' ? s.value : top?.kind === 'chance' || top?.best !== undefined ? top.value : undefined
-      return {
-        metrics: { nodes: s.nodes, cutoffs: s.cutoffs, ...(value === undefined ? {} : { value }) },
-        messages: [
-          ...(s.visited === null ? [] : [{ kind: 'visit', payload: s.visited as Json }]),
-          ...(s.backedUp.length === 0
-            ? []
-            : [{ kind: 'value', payload: { nodes: s.backedUp.map((b) => ({ node: b.node, value: b.value })) } }]),
-          ...(s.pruned.length === 0 ? [] : [{ kind: 'prune', payload: { nodes: s.pruned } as Json }]),
-        ],
+      const metrics: ObservedMetrics<AlphaBetaChannels> = {
+        nodes: s.nodes,
+        cutoffs: s.cutoffs,
+        ...(value === undefined ? {} : { value }),
       }
+      const messages: ObservedMessage<AlphaBetaChannels>[] = []
+      if (s.visited !== null) messages.push({ kind: 'visit', payload: s.visited })
+      if (s.backedUp.length > 0)
+        messages.push({ kind: 'backup', payload: { nodes: s.backedUp.map((b) => ({ node: b.node, value: b.value })) } })
+      if (s.pruned.length > 0) messages.push({ kind: 'prune', payload: { nodes: s.pruned } })
+      return { metrics, messages }
     },
   }
 }
@@ -387,12 +396,16 @@ function runGame<S, A>(algorithm: Algorithm<GameSearchState<A> & EngineState<S, 
 /** One record of the `visit` channel. */
 export type VisitedNode = { readonly node: string; readonly depth: number; readonly kind: string }
 
+/** One record of the `backup` channel: the values backed up at a step. */
+export type BackedUpValues = { readonly nodes: readonly { readonly node: string; readonly value: number }[] }
+
 /** What {@link minimaxAlgorithm} and {@link expectimaxAlgorithm} write. */
 export interface GameSearchChannels {
   readonly nodes: CountSteps
   readonly cutoffs: RealSteps
   readonly value: RealSteps
   readonly visit: Stepped<readonly VisitedNode[]>
+  readonly backup: Stepped<readonly BackedUpValues[]>
 }
 
 /**
@@ -401,7 +414,7 @@ export interface GameSearchChannels {
  * @example
  * ```ts
  * import { gameSearchChannels } from 'omai-engine/search'
- * Object.keys(gameSearchChannels) // => ['nodes', 'cutoffs', 'value', 'visit']
+ * Object.keys(gameSearchChannels) // => ['nodes', 'cutoffs', 'value', 'visit', 'backup']
  * ```
  */
 export const gameSearchChannels: ChannelTable<GameSearchChannels> = {
@@ -411,6 +424,12 @@ export const gameSearchChannels: ChannelTable<GameSearchChannels> = {
   visit: stepChannel(
     'the node visited',
     valueTypes.record({ node: valueTypes.text(), depth: valueTypes.integer(), kind: valueTypes.text() }),
+  ),
+  backup: stepChannel(
+    'values backed up',
+    valueTypes.record({
+      nodes: valueTypes.list(valueTypes.record({ node: valueTypes.text(), value: valueTypes.real() })),
+    }),
   ),
 }
 
@@ -473,6 +492,7 @@ export interface AlphaBetaChannels {
   readonly value: RealSteps
   readonly visit: Stepped<readonly VisitedNode[]>
   readonly prune: Stepped<readonly CutOffs[]>
+  readonly backup: Stepped<readonly BackedUpValues[]>
 }
 
 /**
@@ -481,7 +501,7 @@ export interface AlphaBetaChannels {
  * @example
  * ```ts
  * import { alphaBetaChannels } from 'omai-engine/search'
- * Object.keys(alphaBetaChannels) // => ['nodes', 'cutoffs', 'value', 'visit', 'prune']
+ * Object.keys(alphaBetaChannels) // => ['nodes', 'cutoffs', 'value', 'visit', 'prune', 'backup']
  * ```
  */
 export const alphaBetaChannels: ChannelTable<AlphaBetaChannels> = {
@@ -496,6 +516,12 @@ export const alphaBetaChannels: ChannelTable<AlphaBetaChannels> = {
     'cutoffs',
     valueTypes.record({
       nodes: valueTypes.list(valueTypes.record({ node: valueTypes.text(), skipped: valueTypes.integer() })),
+    }),
+  ),
+  backup: stepChannel(
+    'values backed up',
+    valueTypes.record({
+      nodes: valueTypes.list(valueTypes.record({ node: valueTypes.text(), value: valueTypes.real() })),
     }),
   ),
 }
@@ -689,6 +715,8 @@ interface TreeNode<S, A> {
   visits: number
   /** The total return for the player who moved into this node. */
   total: number
+  /** Simulations through this node that were passed over because a return was not a number. */
+  skipped: number
 }
 
 /** The state of a Monte Carlo tree search: the tree's root statistics after each simulation. */
@@ -703,6 +731,8 @@ export interface MctsState<S, A> {
   }
   readonly actions: readonly A[]
   readonly simulations: number
+  /** The simulations, by whether every return was a number: one with a NaN return is not backed up. */
+  readonly tally: CandidateTally
   /** The states along the last simulation's tree path, as labels. */
   readonly path: readonly string[]
 }
@@ -716,6 +746,8 @@ export interface MctsResult<A> {
   /** Mean returns of the root actions for the player to move at the root. */
   readonly values: readonly number[]
   readonly simulations: number
+  /** The simulations, by whether every return was a number (one with a NaN return is passed over). */
+  readonly tally: CandidateTally
 }
 
 /** One record of the `simulation` channel. */
@@ -726,6 +758,8 @@ export interface MctsChannels {
   readonly simulations: RealSteps
   readonly best: RealSteps
   readonly simulation: Stepped<readonly SimulatedPath[]>
+  readonly visits: TensorSteps<'int32'>
+  readonly values: TensorSteps<'float64'>
 }
 
 /**
@@ -734,7 +768,7 @@ export interface MctsChannels {
  * @example
  * ```ts
  * import { mctsChannels } from 'omai-engine/search'
- * Object.keys(mctsChannels) // => ['simulations', 'best', 'simulation']
+ * Object.keys(mctsChannels) // => ['simulations', 'best', 'simulation', 'visits', 'values']
  * ```
  */
 export const mctsChannels: ChannelTable<MctsChannels> = {
@@ -744,6 +778,16 @@ export const mctsChannels: ChannelTable<MctsChannels> = {
     'the tree path of a simulation',
     valueTypes.record({ path: valueTypes.list(valueTypes.text()) }),
   ),
+  visits: stepChannels.int32('visits of each root move, in the order the game lists them', 'moves'),
+  values: stepChannels.float64('mean return of each root move for the player to move (0 while unvisited)', 'moves'),
+}
+
+/** The visits and mean returns of the root moves. */
+function rootStatistics<S, A>(tree: TreeNode<S, A>): { readonly visits: number[]; readonly values: number[] } {
+  return {
+    visits: tree.children.map((ch) => ch?.visits ?? 0),
+    values: tree.children.map((ch) => (ch === undefined || ch.visits === 0 ? 0 : ch.total / ch.visits)),
+  }
 }
 
 function mctsEngine<S, A>(
@@ -755,8 +799,7 @@ function mctsEngine<S, A>(
     readonly tree: TreeNode<S, A>
     path: string[]
     simulations: number
-    /** Whether a return was not a number, which the means it enters cannot recover from. */
-    undefinedReturn?: boolean
+    tally: CandidateTally
   }
 > {
   const key = stateKeyOf(game)
@@ -778,6 +821,7 @@ function mctsEngine<S, A>(
       prior: p,
       visits: 0,
       total: 0,
+      skipped: 0,
     }
   }
   const select = (n: TreeNode<S, A>): number => {
@@ -785,11 +829,14 @@ function mctsEngine<S, A>(
       const fresh = n.children.indexOf(undefined)
       if (fresh >= 0) return fresh
     }
+    // A skipped simulation says nothing of a move's value, yet counts as a try, so the search moves on.
+    const all = n.visits + n.skipped
     const scores = n.children.map((ch, i) => {
       const visits = ch?.visits ?? 0
+      const tries = visits + (ch?.skipped ?? 0)
       const q = visits === 0 ? 0 : (ch?.total ?? 0) / visits
-      if (puct) return q + c * (n.prior[i] ?? 1 / n.actions.length) * (Math.sqrt(n.visits) / (1 + visits))
-      return q + c * Math.sqrt(Math.log(n.visits) / visits)
+      if (puct) return q + c * (n.prior[i] ?? 1 / n.actions.length) * (Math.sqrt(all) / (1 + tries))
+      return q + c * Math.sqrt(Math.log(all) / tries)
     })
     return argmaxOf(scores)
   }
@@ -802,10 +849,14 @@ function mctsEngine<S, A>(
         best: { description: mctsChannels.best.description },
       },
       messages: { simulation: { description: mctsChannels.simulation.description, payload: { path: 'state labels' } } },
+      tensors: {
+        visits: { role: 'state', description: mctsChannels.visits.description, shape: ['moves'] },
+        values: { role: 'output', description: mctsChannels.values.description, shape: ['moves'] },
+      },
     }),
     init: () => {
       const tree = node(state)
-      return { root: tree, tree, actions: tree.actions, simulations: 0, path: [] }
+      return { root: tree, tree, actions: tree.actions, simulations: 0, tally: tallyOf([]), path: [] }
     },
     step: (s, ctx) => {
       const rng = new Generator(ctx.key)
@@ -850,29 +901,41 @@ function mctsEngine<S, A>(
         const known = memo.get(p)
         if (known !== undefined) return known
         const v = scored === undefined ? 0 : scored(p)
-        if (Number.isNaN(v)) s.undefinedReturn = true
         memo.set(p, v)
         return v
       }
+      // Every return is asked for before any is added, so a simulation with a NaN one leaves the statistics alone.
+      const returns = path.map((_, k) => {
+        const mover = path[k - 1]?.mover
+        return mover === undefined ? 0 : value(mover)
+      })
+      const lost = returns.some(Number.isNaN)
       for (let k = 0; k < path.length; k++) {
         const x = path[k] as TreeNode<S, A>
-        x.visits += 1
-        const mover = path[k - 1]?.mover
-        if (mover !== undefined) x.total += value(mover)
+        if (lost) x.skipped += 1
+        else {
+          x.visits += 1
+          x.total += returns[k] as number
+        }
       }
+      s.tally = tallyOf([lost ? Number.NaN : 0], s.tally)
       s.simulations += 1
       s.path = path.map((x) => label(x.state))
       return s
     },
-    done: (s) => (s.undefinedReturn === true ? 'diverged' : undefined),
-    reason: (_s, _t, status) => (status === 'diverged' ? 'a return was not a number' : undefined),
-    observe: (s) => ({
-      metrics: {
-        simulations: s.simulations,
-        best: s.tree.children.reduce((m, ch) => Math.max(m, ch?.visits ?? 0), 0),
-      },
-      messages: [{ kind: 'simulation', payload: { path: [...s.path] } }],
-    }),
+    tally: (s) => s.tally,
+    observe: (s): ObservationOf<MctsChannels> => {
+      const { visits, values } = rootStatistics(s.tree)
+      const shape = [visits.length]
+      return {
+        metrics: { simulations: s.simulations, best: visits.reduce((m, v) => Math.max(m, v), 0) },
+        messages: [{ kind: 'simulation', payload: { path: [...s.path] } }],
+        tensors: {
+          visits: { role: 'state', value: tensor(visits, { dtype: 'int32' }), shape },
+          values: { role: 'output', value: values, shape },
+        },
+      }
+    },
   }
 }
 
@@ -929,13 +992,13 @@ export function mcts<S, A>(game: Game<S, A>, state: S, options: MctsOptions<S, A
     throw new OmaiError('value', `mcts: simulations ${simulations} must be a positive integer`)
   }
   const { state: s } = runAlgorithm(mctsEngine(game, state, options), { ...run, maxSteps: simulations })
-  const visits = s.tree.children.map((ch) => ch?.visits ?? 0)
-  const values = s.tree.children.map((ch) => (ch === undefined || ch.visits === 0 ? 0 : ch.total / ch.visits))
+  const { visits, values } = rootStatistics(s.tree)
   return {
     action: s.tree.actions.length === 0 ? undefined : s.tree.actions[argmaxOf(visits)],
     actions: s.tree.actions,
     visits,
     values,
     simulations: s.simulations,
+    tally: s.tally,
   }
 }

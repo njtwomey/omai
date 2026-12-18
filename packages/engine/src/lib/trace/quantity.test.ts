@@ -167,6 +167,10 @@ describe('the closed set', () => {
     change: true,
     evaluations: true,
     evidence: true,
+    gap: true,
+    residual: true,
+    invariant: true,
+    progress: true,
   }
 
   it('is the vocabulary the observability checklist names', () => {

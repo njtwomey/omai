@@ -752,6 +752,10 @@ export const svc: SvmEstimator<
       'smo/alphaChanged': scalar({
         description: 'the change of the two dual variables updated in the step, |da_i| + |da_j|',
       }),
+      'solver/rho': derived<SvcState>({
+        description: "libsvm's rho of the pair being solved",
+        compute: (s) => s.live.rho,
+      }),
       'model/support-vectors': derived<SvcState>({
         description:
           'the support vectors, dual coefficients, intercept and margins of the pair being solved (the whole model for two classes)',

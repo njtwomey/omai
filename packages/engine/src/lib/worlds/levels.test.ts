@@ -80,7 +80,7 @@ describe('cellular-automaton caves', () => {
   it('are traced, reproducible, and keep one region between their start and goal', () => {
     const rec = recorder()
     const run = runAlgorithm(caveAlgorithm({ rows: 16, cols: 20 }), { seed: 1, maxSteps: 50, tracer: rec })
-    expect([run.steps, run.status]).toEqual([5, 'converged'])
+    expect([run.steps, run.status]).toEqual([5, 'completed'])
     for (let seed = 0; seed < 20; seed++) {
       const w = cave(key(seed), { rows: 18, cols: 26 })
       const r = regions(w)

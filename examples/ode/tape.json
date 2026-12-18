@@ -17,7 +17,8 @@
       "channels": {
         "metrics": {
           "t": {
-            "description": "the time reached"
+            "description": "the time reached",
+            "quantity": "progress"
           },
           "h": {
             "description": "the size of the last accepted step",
@@ -45,7 +46,7 @@
           }
         },
         "messages": {
-          "rejected": {
+          "rejectedAttempt": {
             "description": "a rejected step attempt",
             "payload": {
               "h": "attempted step",

@@ -461,6 +461,59 @@ class NQueensProblem(Problem):
         return not any(self.conflicted(s, s[col], col) for col in range(len(s)))
 
 
+class NondeterministicProblem:
+    """A problem whose actions have several possible results, as aima-python's stochastic graph problems: integer
+    states, a table of (action, results) per state and a set of goal states."""
+
+    def __init__(self, initial: int, goals: list[int], transitions: list[list[tuple[str, list[int]]]]) -> None:
+        self.initial = initial
+        self.goals = set(goals)
+        self.transitions = transitions
+
+    def actions(self, state: int) -> list[str]:
+        """The actions available in a state, in table order."""
+        return [a for a, _ in self.transitions[state]]
+
+    def result(self, state: int, action: str) -> list[int]:
+        """The states an action may lead to."""
+        return next(results for a, results in self.transitions[state] if a == action)
+
+    def goal_test(self, state: int) -> bool:
+        """Whether a state is a goal."""
+        return state in self.goals
+
+
+type ContingencyPlan = dict[str, object]
+"""A conditional plan: empty at a goal, else the action and, under `branches`, one (state, plan) pair per result."""
+
+
+def and_or_graph_search(problem: NondeterministicProblem) -> ContingencyPlan | None:
+    """aima-python's `and_or_graph_search` (figure 4.11): depth-first over OR and AND nodes, failing on a state that is
+    already on the branch."""
+
+    def or_search(state: int, path: list[int]) -> ContingencyPlan | None:
+        if problem.goal_test(state):
+            return {}
+        if state in path:
+            return None
+        for action in problem.actions(state):
+            branches = and_search(problem.result(state, action), [*path, state])
+            if branches is not None:
+                return {"action": action, "branches": branches}
+        return None
+
+    def and_search(states: list[int], path: list[int]) -> list[list[object]] | None:
+        plans: list[list[object]] = []
+        for s in states:
+            plan = or_search(s, path)
+            if plan is None:
+                return None
+            plans.append([s, plan])
+        return plans
+
+    return or_search(problem.initial, [])
+
+
 def run(search: Callable[[Problem], Node | str | None], problem: Problem) -> dict[str, object]:
     """Run a search on an instrumented problem: the solution and aima-python's counts."""
     p = InstrumentedProblem(problem)

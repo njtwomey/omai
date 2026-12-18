@@ -25,7 +25,7 @@ import {
   stepChannels,
   withContract,
 } from '../../trace/index.ts'
-import { type Rows, rowsOf } from '../_util.ts'
+import { checkBatch, checkCount, type Rows, rowsOf } from '../_util.ts'
 import { median } from '../quantiles.ts'
 import { testResult } from './result.ts'
 
@@ -230,6 +230,8 @@ export function permutationNullAlgorithm(
   options: { readonly observed?: number; readonly batch?: number } = {},
 ): Algorithm<KernelTestState, keyof PermutationNullChannels> {
   const batch = options.batch ?? 100
+  checkCount(name, 'nResamples', total)
+  checkBatch(name, batch)
   return {
     name,
     config: { nResamples: total, batch },
@@ -255,7 +257,7 @@ export function permutationNullAlgorithm(
     },
     done: (s) => {
       if (s.done < total) return undefined
-      return Number.isNaN(options.observed) || s.nullDistribution.some(Number.isNaN) ? 'diverged' : 'converged'
+      return Number.isNaN(options.observed) || s.nullDistribution.some(Number.isNaN) ? 'diverged' : 'completed'
     },
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'a statistic is not a number' : `all ${total} permutations drawn`,

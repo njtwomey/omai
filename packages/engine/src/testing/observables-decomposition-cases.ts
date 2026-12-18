@@ -42,6 +42,16 @@ const c0 = mul(sin(i), 3)
 const c1 = add(cos(mul(i, 2)), mul(c0, 0.5))
 const c2 = mul(sin(add(mul(i, 5), 1)), 0.2)
 const c3 = sub(mod(i, 5), 2)
+// Loadings of six features on two factors, and the same so large that the criterion overflows.
+const pattern = [
+  [0.8, 0.1],
+  [0.7, 0.2],
+  [0.6, 0.6],
+  [0.2, 0.8],
+  [0.1, 0.7],
+  [0.5, -0.4],
+]
+const hugePattern = pattern.map((row) => row.map((v) => v * 1e160))
 const x4 = stack([c0, c1, c2, c3], 1)
 const x3 = stack([c0, c1, c2], 1)
 // Two responses and one, linear in the design with a little wobble.
@@ -105,6 +115,8 @@ const twoResponses = { x: x3, y: y2 }
 const plainFit = 'the fit is one call that has no session: the tape is what the tracer it is given receives'
 
 /** The cases of decomposition. */
+const standardised = 'the columns are standardised first, so large values cannot overflow the network'
+
 export const cases: readonly ObservableCase[] = [
   // algorithms
   solverCase('pcaSvdAlgorithm', () => D.pcaSvdAlgorithm(x3, 2), {
@@ -133,6 +145,10 @@ export const cases: readonly ObservableCase[] = [
     failure: failureFixture(() => D.miniBatchNmfAlgorithm(hugePositiveRows, w0, h0, { batchSize: 4 })),
   }),
   bayesianCase('ldaAlgorithm', () => D.ldaAlgorithm(countRows, topics0), { steps: 10 }),
+  solverCase('obliqueRotationAlgorithm', () => D.obliqueRotationAlgorithm(pattern, 'oblimin'), {
+    steps: 200,
+    failure: failureFixture(() => D.obliqueRotationAlgorithm(hugePattern, 'oblimin')),
+  }),
   // estimators: projections and the variants of PCA
   estimatorCase('pca', () => D.pca.with({ nComponents: 2 }), designOnly, {
     steps: 4,
@@ -219,6 +235,33 @@ export const cases: readonly ObservableCase[] = [
     steps: 4,
     config: { n: 60, pulses: 1, pulseLength: 6, occurrences: 2, filters: 1, length: 6, codeSteps: 5, filterSteps: 5 },
   }),
+  // nonlinear ICA by contrastive learning: three segments of the twelve rows
+  solverCase(
+    'contrastiveIcaAlgorithm',
+    () => D.contrastiveIcaAlgorithm({ x: x3, u: floor(div(i, 4)) }, { steps: 4, hidden: [4] }),
+    { steps: 6, skip: { 'R7.failure': standardised } },
+  ),
+  estimatorCase(
+    'timeContrastiveLearning',
+    () => D.timeContrastiveLearning.with({ steps: 4, hidden: [4] }),
+    { x: x3, y: floor(div(i, 4)) },
+    { steps: 6, skip: { 'R7.failure': standardised } },
+  ),
+  estimatorCase(
+    'permutationContrastiveLearning',
+    () => D.permutationContrastiveLearning.with({ steps: 4 }),
+    { x: x3 },
+    {
+      steps: 6,
+      skip: { 'R7.failure': standardised },
+    },
+  ),
+  estimatorCase(
+    'generalisedContrastiveLearning',
+    () => D.generalisedContrastiveLearning.with({ steps: 4 }),
+    { x: x3, y: c3 },
+    { steps: 6, skip: { 'R7.failure': standardised } },
+  ),
   // estimators: cross-decomposition and the regressions on components
   estimatorCase('plsRegression', () => D.plsRegression.with({ nComponents: 2 }), twoResponses, {
     steps: 4,
@@ -233,6 +276,7 @@ export const cases: readonly ObservableCase[] = [
   estimatorCase('plsSvd', () => D.plsSvd({ nComponents: 2 }), twoResponses, { plain: plainFit }),
   estimatorCase('pcr', () => D.pcr({ nComponents: 2 }), regression, { plain: plainFit }),
   estimatorCase('reducedRankRegression', () => D.reducedRankRegression({ rank: 1 }), twoResponses, { plain: plainFit }),
+  estimatorCase('regularisedCca', () => D.regularisedCca({ nComponents: 2 }), twoResponses, { plain: plainFit }),
 ]
 
 /** The indexed algorithms and estimators with no case, each with why. */

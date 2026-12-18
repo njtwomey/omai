@@ -7,15 +7,18 @@ import {
   cos,
   item,
   matmul,
+  mean,
   mod,
   mul,
   reshape,
   sin,
   sliceAxis,
+  softmax,
   square,
   stack,
   sub,
   sum,
+  type Tensor,
   tensor,
   treeMap,
   type Value,
@@ -29,11 +32,12 @@ import { beamSearchChannels } from './decoding/beam.ts'
 import { decodingChannels } from './decoding/generate.ts'
 import { speculativeChannels } from './decoding/speculative.ts'
 import * as Nn from './index.ts'
+import { lowRankFitChannels } from './low-rank-fit.ts'
 import { iterativeMagnitudePruningChannels } from './pruning-iterative.ts'
 import { awqChannels, gptqChannels } from './quantise.ts'
 import { ringAttentionChannels } from './ring-attention.ts'
 import { swagChannels } from './swag.ts'
-import { ganChannels } from './training/alternating.ts'
+import { alternatingChannels, ganChannels } from './training/alternating.ts'
 import { criticChannels } from './training/critic.ts'
 import { cycleGanChannels } from './training/cycle-gan.ts'
 import { metaLearnChannels } from './training/meta-learning.ts'
@@ -120,6 +124,7 @@ describeAlgorithmChannels([
     5,
   ),
   algorithmRow(() => Nn.gptqAlgorithm(weight, calibration, { bits: 4 }), gptqChannels, 6),
+  algorithmRow(() => Nn.lowRankFitAlgorithm(weight, { rank: 2, steps: 6, every: 2, alpha: 2 }), lowRankFitChannels, 8),
   algorithmRow(() => Nn.awqAlgorithm(weight, calibration, { bits: 3, gridSize: 4 }), awqChannels, 8),
   algorithmRow(
     () => Nn.ringAttentionAlgorithm(queries, keys, values, { devices: 4, causal: true }),
@@ -201,6 +206,23 @@ describeAlgorithmChannels([
       }),
     ganChannels,
     4,
+    [
+      () =>
+        Nn.ganAlgorithm({
+          generator: Nn.mlp([2, 4, 2], { key: key(0) }),
+          discriminator: Nn.mlp([2, 4, 1], { key: key(1) }),
+          generatorOptimizer: adam({ learningRate: 1e-3 }),
+          discriminatorOptimizer: adam({ learningRate: 1e-3 }),
+          noiseDim: 2,
+          sampleReal: (n, k) => normal(k, [n, 2]),
+          batchSize: 8,
+          rounds: 2,
+          coverage: {
+            truth: { logProb: (x) => mean(x, 1), posterior: (x) => softmax(x, 1) },
+            reference: normal(key(7), [8, 2]),
+          },
+        }),
+    ],
   ),
   algorithmRow(
     () =>
@@ -272,5 +294,22 @@ describeAlgorithmChannels([
       }),
     truncatedBpttChannels,
     8,
+  ),
+  algorithmRow(
+    () =>
+      Nn.alternatingAlgorithm({
+        players: [
+          {
+            name: 'a',
+            module: new Nn.Linear(1, 1, { key: key(13) }),
+            optimizer: adam({ learningRate: 0.1 }),
+            loss: (own, _all, _batch, scope) => sum(square(scope.apply('a', own, tensor([[1]])) as Tensor)),
+          },
+        ],
+        batch: () => 0,
+        rounds: 3,
+      }),
+    alternatingChannels(['a']),
+    5,
   ),
 ])

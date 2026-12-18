@@ -194,7 +194,13 @@ export function bfsAlgorithm(
       frontier: s.frontier,
       layers: [...s.layers],
     }),
-    done: (s) => (s.frontier.length === 0 || s.layers.length - 1 >= maxDepth ? 'converged' : undefined),
+    done: (s) => (s.frontier.length === 0 || s.layers.length - 1 >= maxDepth ? 'completed' : undefined),
+    reason: (s, _t, status) =>
+      status === 'completed'
+        ? s.frontier.length === 0
+          ? 'every node in reach is visited'
+          : `the depth limit ${maxDepth} is reached`
+        : undefined,
     observe: (s): ObservationOf<BfsChannels> => ({
       metrics: { visited: s.order.length, frontier: s.frontier.length },
       messages: [{ kind: 'layer', payload: { depth: s.layers.length - 1, nodes: [...s.frontier] } }],
@@ -429,11 +435,12 @@ export function dfsAlgorithm(g: Graph, source?: NodeId): Algorithm<DfsState, key
     },
     done: (s) => {
       if (s.stack.length > 0) return undefined
-      if (only !== undefined) return s.preorder.length > 0 ? 'converged' : undefined
+      if (only !== undefined) return s.preorder.length > 0 ? 'completed' : undefined
       let r = s.nextRoot
       while (r < g.n && s.colour[r] !== 0) r++
-      return r >= g.n ? 'converged' : undefined
+      return r >= g.n ? 'completed' : undefined
     },
+    reason: (_s, _t, status) => (status === 'completed' ? 'every node to be searched is visited' : undefined),
     observe: (s): ObservationOf<DfsChannels> => ({
       metrics: { visited: s.preorder.length, depth: s.stack.length },
       messages: s.event === undefined ? [] : [{ kind: 'event', payload: { ...s.event } }],
@@ -595,7 +602,7 @@ export const topologicalSortChannels: ChannelTable<TopologicalSortChannels> = {
  * import { digraph, topologicalSortAlgorithm } from 'omai-engine/graph'
  * import { runAlgorithm } from 'omai-engine/trace'
  * const run = runAlgorithm(topologicalSortAlgorithm(digraph([[2, 0], [1, 0], [2, 1]])), { maxSteps: 10 })
- * [run.status, run.state.order] // => ['converged', [2, 1, 0]]
+ * [run.status, run.state.order] // => ['completed', [2, 1, 0]]
  * ```
  */
 export function topologicalSortAlgorithm(
@@ -641,8 +648,8 @@ export function topologicalSortAlgorithm(
       if (ctx.wants('order/indegree')) ctx.log('order/indegree', Int32Array.from(s.indegree))
       return { ...s, arrivals }
     },
-    done: (s) => (s.ready.size > 0 ? undefined : s.order.length < g.n ? 'diverged' : 'converged'),
-    reason: (s) => (s.order.length < g.n ? 'the graph has a cycle: its nodes have no order' : undefined),
+    done: (s) => (s.ready.size > 0 ? undefined : s.order.length < g.n ? 'diverged' : 'completed'),
+    reason: (s) => (s.order.length < g.n ? 'the graph has a cycle: its nodes have no order' : 'every node is ordered'),
     serialise: (s) => ({
       indegree: Array.from(s.indegree),
       ready: readyOf(s.ready),

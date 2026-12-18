@@ -20,7 +20,7 @@ Part of [react](../react.md).
 - function `RowsPanel`: React component: training rows with the model overlay. `src/react/session/RowsPanel.tsx:257` `omai-render/react`
 - function `SamplesPanel`: React component: generated samples over training. `src/react/session/RecordPanels.tsx:426` `omai-render/react`
 - function `ScenePanel`: React component: scene at the viewed step. `src/react/session/RecordPanels.tsx:249` `omai-render/react`
-- function `SessionExport`: React component: page export menu: PNG, SVG, GIF, WebM, tape JSON: `<SessionExport live={live} ... />` `src/react/session/SessionExport.tsx:74` `omai-render/react`
+- function `SessionExport`: React component: page export menu: PNG, SVG, GIF, WebM, tape JSON: `<SessionExport live={live} ... />` `src/react/session/SessionExport.tsx:75` `omai-render/react`
 - function `SessionPanels`: React component: panels of a layout over a session: `<SessionPanels id="p" live={live} at={at} layout={l} />` `src/react/session/SessionPanels.tsx:96` `omai-render/react`
 - function `SessionPlayer`: React component: play a session with controls: `<SessionPlayer live={live} at={at} onScrub={setAt} />` `src/react/session/SessionPlayer.tsx:51` `omai-render/react`
 - function `SessionPreferencesProvider`: React component: a store of session preferences for a subtree: `<SessionPreferencesProvider defaults={{ fps: 30 }} storage={false}>` `src/react/session/preferences.ts:183` `omai-render/react`

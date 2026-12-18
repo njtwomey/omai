@@ -53,7 +53,7 @@ import {
   divergedIfNotFinite,
   type ModeSpec,
   type ModeTable,
-  type Observation,
+  type ObservationOf,
   type RealSteps,
   type RunOptions,
   runAlgorithm,
@@ -227,7 +227,7 @@ export function newtonMleAlgorithm(
         ? `the largest score, ${s.gradientNorm}, is below the tolerance ${tol}`
         : 'the step no longer moves the parameters in floating point'
     },
-    observe: (s): Observation => ({
+    observe: (s): ObservationOf<NewtonMleChannels> => ({
       metrics: {
         logLikelihood: s.logLikelihood,
         ...(s.iterations > 0 ? { gradientNorm: s.gradientNorm } : {}),
@@ -300,6 +300,80 @@ export interface NewtonMleResult {
   readonly converged: boolean
 }
 
+/** A maximum-likelihood fit set up and not yet run: what {@link newtonMle} runs, to run or to step. */
+export interface NewtonMleTraining {
+  /** The solver of the slot over the log-likelihood. */
+  readonly algorithm: Algorithm<unknown>
+  /** The step budget. */
+  readonly maxSteps: number
+  /**
+   * The fit a solver state stands for.
+   *
+   * @param state - A state of the algorithm.
+   * @param steps - The steps it took.
+   * @returns The parameters there, their log-likelihood, the iterations and whether the solver has converged.
+   */
+  result(state: unknown, steps: number): NewtonMleResult
+}
+
+/**
+ * Set up the maximisation of a log-likelihood: the solver of the slot over it, its budget and how a state reads as a
+ * fit. {@link newtonMle} runs it to the end; a session or a loop can step it.
+ *
+ * @param logLikelihood - The log-likelihood of an unconstrained parameter vector.
+ * @param eta0 - The starting point.
+ * @param options - maxIterations, tol, solver and the key of a random solver.
+ * @returns The training.
+ * @index function The maximum-likelihood fit as an algorithm to run or step.
+ * @example
+ * ```ts
+ * import { newtonMleTraining } from 'omai-engine/stats'
+ * import { key } from 'omai-engine/random'
+ * import { neg, square, sub, sum, type Value } from 'omai-engine/tensor'
+ * const t = newtonMleTraining((eta: Value): Value => neg(sum(square(sub(eta, 2)))), [0])
+ * t.result(t.algorithm.init(key(0)), 0).iterations // => 0
+ * ```
+ */
+export function newtonMleTraining(
+  logLikelihood: (eta: Value) => Value,
+  eta0: TensorLike,
+  options: Pick<NewtonMleOptions, 'maxIterations' | 'tol' | 'solver' | 'key'> = {},
+): NewtonMleTraining {
+  const { tol, solver } = options
+  const maxSteps = options.maxIterations ?? 200
+  const config = solver === undefined ? undefined : solverConfigOf(mleSolvers, solver)
+  if (config !== undefined && mleSolvers.modeOf(config).name !== 'levenbergNewton') {
+    const algorithm = mleSolvers.make({ logLikelihood, eta0 }, config, options.key ?? makeKey(0)) as Algorithm<unknown>
+    return {
+      algorithm,
+      maxSteps,
+      result: (state, steps) => {
+        const eta = vec(mleSolvers.params(config, state).x)
+        return {
+          eta,
+          logLikelihood: item(logLikelihood(eta) as Tensor),
+          iterations: steps,
+          converged: algorithm.done?.(state, steps) === 'converged',
+        }
+      },
+    }
+  }
+  const algorithm = newtonMleAlgorithm(logLikelihood, eta0, tol === undefined ? {} : { tol })
+  return {
+    algorithm: algorithm as unknown as Algorithm<unknown>,
+    maxSteps,
+    result: (state) => {
+      const s = state as NewtonMleState
+      return {
+        eta: vec(s.eta),
+        logLikelihood: s.logLikelihood,
+        iterations: s.iterations,
+        converged: s.converged || s.stalled,
+      }
+    },
+  }
+}
+
 /**
  * Maximise a log-likelihood by Newton's method ({@link newtonMleAlgorithm}, traced). Takes tensors (migration, D-009:
  * `eta0` was `readonly number[]`; nested arrays still work).
@@ -323,30 +397,14 @@ export function newtonMle(
   options: NewtonMleOptions = {},
 ): NewtonMleResult {
   const { maxIterations, tol, solver, ...run } = options
-  const config = solver === undefined ? undefined : solverConfigOf(mleSolvers, solver)
-  if (config !== undefined && mleSolvers.modeOf(config).name !== 'levenbergNewton') {
-    const generic = runAlgorithm(mleSolvers.make({ logLikelihood, eta0 }, config, run.key ?? makeKey(0)), {
-      ...run,
-      maxSteps: maxIterations ?? 200,
-    })
-    const eta = vec(mleSolvers.params(config, generic.state).x)
-    return {
-      eta,
-      logLikelihood: item(logLikelihood(eta) as Tensor),
-      iterations: generic.steps,
-      converged: generic.status === 'converged',
-    }
-  }
-  const r = runAlgorithm(newtonMleAlgorithm(logLikelihood, eta0, tol === undefined ? {} : { tol }), {
-    ...run,
-    maxSteps: maxIterations ?? 200,
+  const training = newtonMleTraining(logLikelihood, eta0, {
+    ...(maxIterations === undefined ? {} : { maxIterations }),
+    ...(tol === undefined ? {} : { tol }),
+    ...(solver === undefined ? {} : { solver }),
+    ...(run.key === undefined ? {} : { key: run.key }),
   })
-  return {
-    eta: vec(r.state.eta),
-    logLikelihood: r.state.logLikelihood,
-    iterations: r.state.iterations,
-    converged: r.state.converged || r.state.stalled,
-  }
+  const r = runAlgorithm(training.algorithm, { ...run, maxSteps: training.maxSteps })
+  return training.result(r.state, r.steps)
 }
 
 /**

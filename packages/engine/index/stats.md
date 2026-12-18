@@ -4,7 +4,7 @@
 
 Statistics, scipy.stats and statsmodels style: descriptive statistics, hypothesis tests (the `stats/tests` folder; each returns a `TestResult`, defined in `base`), correlation, resampling (`bootstrap`, `permutationTest`), density estimation, robust and extreme-value statistics, and smoothing bases for additive models.
 
-145 entries, too many for one page, so this one has the names by folder and file. For a line on each,
+161 entries, too many for one page, so this one has the names by folder and file. For a line on each,
 with its `path:line`, open the page linked under the folder, or search that page for the name.
 
 ## stats
@@ -24,11 +24,13 @@ Files in `src/lib/stats/`; import from `omai-engine/stats`. One line per name: [
 - `expectile.ts`: `expectile`
 - `experiments.ts`: `cuped`, `deltaMethodRatio`
 - `extremes.ts`: `fitGev`, `fitGpd`
-- `fit.ts`: `fitDistribution`, `newtonMleAlgorithm`, `mleSolvers`
+- `fit.ts`: `fitDistribution`, `newtonMleTraining`, `newtonMleAlgorithm`, `mleSolvers`
+- `histogram-distribution.ts`: `histogramDistribution`
 - `histograms.ts`: `histogram`, `histogramCvScore`
+- `kde-bandwidth.ts`: `kdeBandwidthAlgorithm`
 - `kernel-density.ts`: `kde`, `knnDensity`, `variableKde`
-- `noise-contrastive.ts`: `noiseContrastiveEstimation`, `rankingNce`
-- `normal-means.ts`: `normalMeansPosterior`
+- `noise-contrastive.ts`: `noiseContrastiveEstimation`, `noiseContrastiveProblem`, `rankingNce`, `rankingNceProblem`
+- `normal-means.ts`: `normalMeansPosterior`, `sure`, `sureSoftThreshold`
 - `periodic.ts`: `periodicCopies`, `threeCopiesBound`, `wrappedNormalLogPdf`
 - `power.ts`: `powerProportions`, `powerTTest`, `sampleSizeProportions`, `sampleSizeTTest`
 - `quantiles.ts`: `ecdf`, `median`, `quantile`
@@ -47,7 +49,10 @@ Smoothing for regression, available as `omai-engine/stats/smoothing`: the penali
 Files in `src/lib/stats/smoothing/`; import from `omai-engine/stats/smoothing`. One line per name: [stats/smoothing.md](stats/smoothing.md).
 
 - `bases.ts`: `duchon`, `gp`, `ps`
-- `smoothers.ts`: `loess`, `lowess`, `smootherWeights`, `smoothingSpline`
+- `loess-diagnostics.ts`: `loessFit`, `loessSpan`, `loessAlgorithm`
+- `pspline.ts`: `pspline`, `psplineGcvPath`
+- `series-bases.ts`: `fourierBasis`
+- `smoothers.ts`: `loess`, `lowess`, `smootherWeights`, `smoothingSpline`, `splineEquivalentKernel`
 
 ## stats/tests
 
@@ -57,7 +62,7 @@ Files in `src/lib/stats/tests/`; import from `omai-engine/stats/tests`. One line
 
 - `multiple.ts`: p-value corrections: Bonferroni, Holm, Benjamini-Hochberg. Names: `adjustPValues`, `benjaminiHochberg`, `holm`
 - `result.ts`: testResult builder and options shared by hypothesis tests; TestResult is in base. Names: `bartlett`, `levene`
-- `bayesian.ts`: `bayesianAbTest`, `highestDensityInterval`, `rope`
+- `bayesian.ts`: `bayesianAbTest`, `bayesianSignedRankTest`, `highestDensityInterval`, `rope`
 - `contingency.ts`: `chi2Contingency`, `fisherExact`, `gTest`, `mcnemar`, `oddsRatio`, `relativeRisk`
 - `distribution.ts`: `andersonDarling`, `chisquare`, `jarqueBera`, `kstest`, `shapiro`
 - `equivalence.ts`: `tost`
@@ -69,4 +74,4 @@ Files in `src/lib/stats/tests/`; import from `omai-engine/stats/tests`. One line
 - `proportions.ts`: `binomTest`, `proportionConfint`, `proportionsZtest`
 - `sequential.ts`: `alphaSpending`, `alwaysValidPValues`, `confidenceSequence`, `msprt`, `sprtBernoulli`, `sprtAlgorithm`
 - `timeseries.ts`: `adfuller`, `kpss`, `ljungBox`
-- `two-sample.ts`: `classifierTwoSampleTest`, `energyTest`, `ks2samp`
+- `two-sample.ts`: `classifierTwoSampleTest`, `energyTest`, `ks2samp`, `ks2sampSf`

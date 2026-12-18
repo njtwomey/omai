@@ -181,6 +181,7 @@ describeAlgorithmChannels([
   algorithmRow(() => logic.sldAlgorithm(logic.consult('p(1). p(2).'), 'p(X)'), sldChannels, 40, [
     () => logic.sldAlgorithm(logic.consult('p(X) :- Y is X + 1.'), 'p(Z)'),
     () => logic.sldAlgorithm(logic.consult('p(1). p(2). q(X) :- p(X), !, X > 1.'), 'q(Y)'),
+    () => logic.sldAlgorithm(logic.consult('nat(0). nat(s(X)) :- nat(X).'), 'nat(X), fail', { maxDepth: 3 }),
   ]),
   algorithmRow(() => logic.dpllAlgorithm(cnf()), dpllChannels, 60, [() => logic.dpllAlgorithm(pigeons())]),
   algorithmRow(() => logic.cdclAlgorithm(cnf()), cdclChannels, 60, [

@@ -874,7 +874,7 @@ function passiveAlgorithm(
     },
     done: (s) => (s.lastEpochUpdates === 0 ? 'converged' : undefined),
     reason: (_s, _t, status) => (status === 'converged' ? 'an epoch with no update' : undefined),
-    observe: (s) => ({
+    observe: (s): ObservationOf<PassiveAggressiveChannels> => ({
       metrics: { mistakes: s.mistakes, loss: s.loss, updates: s.updates, epoch: Math.floor(s.t / n) },
       tensors: { weights: { role: 'param', value: s.w, shape: [rows.d] } },
     }),

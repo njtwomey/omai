@@ -125,7 +125,7 @@ export const batchedCgChannels: ChannelTable<BatchedCgChannels> = {
 
 const schema = channels({
   metrics: {
-    residual: { description: batchedCgChannels.residual.description },
+    residual: { description: batchedCgChannels.residual.description, direction: 'lower', quantity: 'residual' },
     active: { description: batchedCgChannels.active.description },
   },
   tensors: {

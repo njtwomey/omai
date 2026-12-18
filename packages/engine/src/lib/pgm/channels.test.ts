@@ -1,4 +1,5 @@
 import { algorithmRow, describeAlgorithmChannels } from '../../testing/algorithm-channels.ts'
+import { adam } from '../optim/index.ts'
 import { key, normal } from '../random/index.ts'
 import { add, arange, mul, toFlat } from '../tensor/index.ts'
 import { directLingamChannels, gesChannels, notearsChannels } from './causal/discovery.ts'
@@ -32,6 +33,7 @@ import { emChannels } from './learning/parameters.ts'
 import { chowLiuChannels, hillClimbChannels, pcChannels } from './learning/structure.ts'
 import { crfTrainingChannels } from './structured/crf.ts'
 import { crfTrainChannels } from './structured/crf-training.ts'
+import { taggerChannels } from './structured/sequence-tagger.ts'
 import { structuredTrainChannels } from './structured/solvers.ts'
 import { structuredSvmChannels } from './structured/structured-svm.ts'
 import { eliminationOrderChannels, maximumCardinalitySearchChannels } from './triangulation.ts'
@@ -95,6 +97,18 @@ const hmm = {
   ],
 }
 const symbols = [[0, 0, 1, 1, 0, 0, 1, 1]]
+const potentials = {
+  logInitial: [-0.7, -0.7],
+  logTransition: [
+    [-0.2, -1.7],
+    [-1.7, -0.2],
+  ],
+  logEmission: [
+    [-0.3, -1.3],
+    [-1.3, -0.3],
+    [-0.3, -1.3],
+  ],
+}
 const continuousHmm = {
   kind: 'gaussian' as const,
   start: [0.5, 0.5],
@@ -234,6 +248,8 @@ describeAlgorithmChannels([
   algorithmRow(() => pgm.meanFieldAlgorithm(ising()), meanFieldChannels, 30),
   algorithmRow(() => pgm.variationalMessagePassingAlgorithm(ising()), variationalMessagePassingChannels, 30),
   algorithmRow(() => pgm.treeReweightedAlgorithm(ising()), treeReweightedChannels, 30),
+  algorithmRow(() => pgm.forwardBackwardAlgorithm(potentials), pgm.forwardBackwardChannels, 30),
+  algorithmRow(() => pgm.chainViterbiAlgorithm(potentials), pgm.chainViterbiChannels, 30),
   algorithmRow(() => learning.baumWelchAlgorithm(symbols, hmm), baumWelchChannels, 30),
   algorithmRow(() => learning.meekRulesAlgorithm(partly()), meekChannels, 30),
   algorithmRow(() => learning.cpdagAlgorithm(pgm.dag(sequences)), meekChannels, 30),
@@ -246,11 +262,25 @@ describeAlgorithmChannels([
   algorithmRow(() => learning.emAlgorithm(pgm.dag([['a', 'b']]), gappy, { key: key(0) }), emChannels, 30),
   algorithmRow(() => learning.chowLiuAlgorithm(counted), chowLiuChannels, 30),
   algorithmRow(() => learning.pcAlgorithm(counted), pcChannels, 30),
-  algorithmRow(() => learning.hillClimbAlgorithm(counted), hillClimbChannels, 30),
+  algorithmRow(
+    () => learning.hillClimbAlgorithm(counted, { truth: pgm.dag([['a', 'b']], ['a', 'b', 'c']) }),
+    hillClimbChannels,
+    30,
+  ),
   algorithmRow(() => pgm.crfTrainAlgorithm(tagging()), crfTrainChannels, 30),
   algorithmRow(() => pgm.crfTrainingAlgorithm(chain(), words, { c2: 0.1 }), crfTrainingChannels, 30),
   algorithmRow(() => pgm.structuredTrainAlgorithm(structured()), structuredTrainChannels, 30),
   algorithmRow(() => pgm.structuredSvmAlgorithm(structured()), structuredSvmChannels, 30, [
     () => pgm.structuredSvmAlgorithm(structured(), { solver: { kind: 'n-slack' } }),
   ]),
+  algorithmRow(
+    () =>
+      pgm.taggerAlgorithm(
+        new pgm.SequenceTagger({ vocabSize: 4, numTags: 3, embeddingDim: 4, hiddenSize: 4, key: key(0) }),
+        [{ tokens: [1, 2, 1], tags: [0, 1, 2] }],
+        { optimizer: adam({ learningRate: 0.1 }), epochs: 2, tagNames: ['O', 'B-x', 'I-x'] },
+      ),
+    taggerChannels,
+    10,
+  ),
 ])

@@ -22,11 +22,13 @@ import {
   type TensorSteps,
 } from '../trace/index.ts'
 import { innerFitOptions, keyFor, runOptionsFor } from './_shared.ts'
+import { BROKEN_BASE, brokenFit } from './_staged.ts'
 import { baldAcquisition, predictiveEntropy } from './active-learning.ts'
 import {
   type Estimator,
   type FitOptions,
   type Fitted,
+  type Hyper,
   type LearnData,
   requireVerb,
   revive,
@@ -313,10 +315,10 @@ export const deepEnsembleChannels: ChannelTable<DeepEnsembleChannels> = {
  * @example
  * ```ts
  * import { deepEnsembleAlgorithm } from 'omai-engine/learn'
- * import { defineEstimator } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { runAlgorithm } from 'omai-engine/trace'
  * const mean = defineEstimator(
- *   { name: 'mean', kind: 'regressor', fit: (d) => ({ m: d.y.reduce((a, b) => a + b, 0) / d.y.length }), methods: (p) => ({ predict: (x) => x.map(() => p.m) }) },
+ *   { name: 'mean', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: (d) => ({ m: d.y.reduce((a, b) => a + b, 0) / d.y.length }), methods: (p) => ({ predict: (x) => x.map(() => p.m) }) },
  *   {},
  * )
  * runAlgorithm(deepEnsembleAlgorithm(mean, { x: [[0], [1]], y: [1, 3] }, { members: 3 }), { maxSteps: 3 }).state.members.length // => 3
@@ -337,7 +339,7 @@ export function deepEnsembleAlgorithm(
     config: { estimator: estimator.name, members: count, bootstrap: options.bootstrap ?? false },
     schema: channels({
       metrics: {
-        'member/index': { description: deepEnsembleChannels['member/index'].description },
+        'member/index': { description: deepEnsembleChannels['member/index'].description, quantity: 'progress' },
         'ensemble/disagreement': { description: deepEnsembleChannels['ensemble/disagreement'].description },
       },
     }),
@@ -355,7 +357,11 @@ export function deepEnsembleAlgorithm(
       }
       return { members, disagreement: spread }
     },
-    done: (s) => (s.members.length >= count ? 'completed' : undefined),
+    done: (s) => {
+      if (s.members.length < count) return undefined
+      return s.members.some((m) => brokenFit(estimator, m.params, data.x)) ? 'diverged' : 'completed'
+    },
+    reason: (_s, _t, status) => (status === 'diverged' ? BROKEN_BASE : undefined),
     observe: (s): ObservationOf<DeepEnsembleChannels> => ({
       metrics: { 'member/index': s.members.length, 'ensemble/disagreement': s.disagreement },
     }),
@@ -367,8 +373,8 @@ export function deepEnsembleAlgorithm(
 const mean1 = (xs: readonly number[]): number => (xs.length === 0 ? 0 : xs.reduce((a, b) => a + b, 0) / xs.length)
 
 /** A fitted deep ensemble: the members and the mixture predictive. */
-export interface DeepEnsemble {
-  readonly members: readonly Fitted[]
+export interface DeepEnsemble<F extends Fitted = Fitted> {
+  readonly members: readonly F[]
   /** The uncertainty decomposition of the members' predictions at new inputs. */
   readonly predict: (x: TensorLike, options?: DeepEnsemblePredictOptions) => UncertaintySummary
 }
@@ -384,16 +390,20 @@ export interface DeepEnsemble {
  * @example
  * ```ts
  * import { deepEnsemble } from 'omai-engine/learn'
- * import { defineEstimator } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { toFlat } from 'omai-engine/tensor'
  * const mean = defineEstimator(
- *   { name: 'mean', kind: 'regressor', fit: (d) => ({ m: d.y.reduce((a, b) => a + b, 0) / d.y.length }), methods: (p) => ({ predict: (x) => x.map(() => p.m) }) },
+ *   { name: 'mean', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: (d) => ({ m: d.y.reduce((a, b) => a + b, 0) / d.y.length }), methods: (p) => ({ predict: (x) => x.map(() => p.m) }) },
  *   {},
  * )
  * toFlat(deepEnsemble(mean, { x: [[0], [1]], y: [1, 3] }, { members: 2 }).predict([[5]]).mean) // => [2]
  * ```
  */
-export function deepEnsemble(estimator: Estimator, data: LearnData, options: DeepEnsembleOptions = {}): DeepEnsemble {
+export function deepEnsemble<F extends Fitted = Fitted>(
+  estimator: Estimator<Hyper, F>,
+  data: LearnData,
+  options: DeepEnsembleOptions = {},
+): DeepEnsemble<F> {
   const alg = deepEnsembleAlgorithm(estimator, data, options)
   const { state } = runAlgorithm(alg, {
     ...runOptionsFor(options, 'deepEnsemble'),
@@ -518,7 +528,7 @@ export function mcDropoutAlgorithm(
     config: { passes, kind: options.kind ?? 'auto' },
     schema: channels({
       metrics: {
-        'pass/index': { description: mcDropoutChannels['pass/index'].description },
+        'pass/index': { description: mcDropoutChannels['pass/index'].description, quantity: 'progress' },
         'predictive/convergence': {
           description: mcDropoutChannels['predictive/convergence'].description,
           direction: 'lower',

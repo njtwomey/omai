@@ -1,21 +1,28 @@
 // Shared machinery of the vector methods (not exported from the barrel): the common state, trace schema, observation
 // and the runner that turns a final state into a MinimizeResult.
-import { type Json, OmaiError } from '../../base/index.ts'
+import { beats, type Json, OmaiError } from '../../base/index.ts'
 import { dnrm2 } from '../../numerics/linalg/index.ts'
 import {
   type Algorithm,
+  type CandidateTally,
   channels,
   type MessageChannel,
   type MetricChannel,
+  noneScored,
   type Observation,
+  type ObservationOf,
+  type RealSteps,
   type RunStatus,
   runAlgorithm,
   type StopReason,
   type TensorChannel,
+  type TensorSteps,
   type TraceSchema,
   toleranceStop,
 } from '../../trace/index.ts'
 import type { LineSearchResult } from '../line-search.ts'
+import type { LineSearchRecord } from './gradient.ts'
+import type { CurvaturePair } from './lbfgsb.ts'
 import { type FlatObjective, infNorm, type MinimizeResult, type VectorMethodOptions } from './objective.ts'
 
 /** The state every vector method carries (extended by each method). */
@@ -42,6 +49,20 @@ export interface VectorState {
     /** Set when the method stopped because no further step could be made (see {@link stallStop}). */
     readonly stalled?: true
   }
+  /** For the global methods: the candidates evaluated, by whether their value was a number. */
+  readonly tally?: CandidateTally
+}
+
+/** Whether `a` ranks above `b` when lower is better: a value that is not a number ranks after every number. */
+export const lower = (a: number, b: number): boolean => beats(-a, -b)
+
+/**
+ * The `done` test of the global methods, which pass over a value that is not a number: a best point with no value does
+ * not end the run, and a method that stops having met no value at all has `diverged`.
+ */
+export function globalDone(s: VectorState): ReturnType<typeof vectorDone> {
+  if (s.stop !== undefined) return s.tally !== undefined && noneScored(s.tally) ? 'diverged' : s.stop.status
+  return Number.isNaN(s.value) ? undefined : vectorDone(s)
 }
 
 /** The stop of a method whose gradient test passed: the infinity norm of the gradient at or below its tolerance. */
@@ -57,17 +78,46 @@ export function gradientStop(
 export const gradNormAtStart = (obj: FlatObjective): number => infNorm(obj.valueAndGrad(obj.x0).grad)
 
 /**
+ * Whether some component of the gradient is still far from flat where a method stops without passing its absolute test,
+ * so that a small component (an intercept beside weights on a large scale) is not hidden under the largest one. A
+ * component above the tolerance is left when it started with a gradient of 1 or more and has not come down to a tenth
+ * of it, or started with less and its gradient times max(1, the parameter) is over a twentieth of max(1, |objective|).
+ *
+ * @param obj - The objective; its gradient at the start is evaluated only when a component is above the tolerance.
+ * @param at - The iterate where the method stops, its objective value and gradient.
+ * @param tolerance - The gradient tolerance of the method.
+ * @returns Whether a component is left.
+ */
+export function componentLeft(
+  obj: FlatObjective,
+  at: Pick<VectorState, 'x' | 'value' | 'grad'>,
+  tolerance: number,
+): boolean {
+  let start: Float64Array | undefined
+  for (let i = 0; i < at.grad.length; i++) {
+    const g = Math.abs(at.grad[i] as number)
+    if (!(g > tolerance)) continue
+    start ??= obj.valueAndGrad(obj.x0).grad
+    const g0 = Math.abs(start[i] as number)
+    const relative = (g * Math.max(1, Math.abs(at.x[i] as number))) / Math.max(1, Math.abs(at.value))
+    if (g0 >= 1 ? g > 0.1 * g0 : relative > 0.05) return true
+  }
+  return false
+}
+
+/**
  * The stop of a method that can make no further step: its line search found nothing better, usually because the
  * objective cannot be told apart at this precision. An absolute gradient tolerance can be out of reach on a large
- * objective, so a gradient within the tolerance times max(1, the gradient norm at the start) is `converged`. Short of
- * that the method has `stopped` at the point it reached, or `failed` when it never left its start. The point is the
- * same in all three.
+ * objective, so a gradient within the tolerance times max(1, the gradient norm at the start), with no component left
+ * ({@link componentLeft}), is `converged`. Short of that the method has `stopped` at the point it reached, or
+ * `failed` when it never left its start. The point is the same in all three.
  *
  * @param s - The objective value at the iterate and the last accepted step (0 before the first).
  * @param gradNorm - The infinity norm of the gradient (the projected or pseudo-gradient where that is the stop test).
  * @param tolerance - The gradient tolerance of the method.
  * @param startGradNorm - The same norm at the start, evaluated only here.
  * @param message - What the line search said.
+ * @param left - Whether a component of the gradient is left, asked only of a norm within the tolerance.
  * @returns The stop.
  */
 export function stallStop(
@@ -76,11 +126,12 @@ export function stallStop(
   tolerance: number,
   startGradNorm: () => number,
   message: string,
+  left: () => boolean = () => false,
 ): NonNullable<VectorState['stop']> {
   if (!Number.isFinite(s.value)) return { status: 'failed', message, stalled: true }
   const start = startGradNorm()
   const scaled = tolerance * Math.max(1, Number.isFinite(start) ? start : 1)
-  if (gradNorm <= scaled) {
+  if (gradNorm <= scaled && !left()) {
     return {
       status: 'converged',
       message: `gradient norm within the tolerance relative to the start, and no further step: ${message}`,
@@ -130,7 +181,26 @@ export function vectorSchema(
   })
 }
 
-/** The common observation of a vector state, with extra metrics, tensors and messages. */
+/**
+ * What every vector method with a channel table writes through {@link observeVector}. `gradNorm` and `grad` come with a
+ * gradient, so a table lists them only when its method has one.
+ */
+export interface VectorObserved {
+  readonly loss: RealSteps
+  readonly step: RealSteps
+  readonly nfev: RealSteps
+  readonly x: TensorSteps<'float64'>
+}
+
+/**
+ * The common observation of a vector state, with extra metrics, tensors and messages. With the table of the method as
+ * the type argument, the extras are checked against it, and so are the types of what every method writes.
+ */
+export function observeVector(s: VectorState, extra?: Observation): Observation
+export function observeVector<V extends VectorObserved>(
+  s: VectorState,
+  extra?: ObservationOf<NoInfer<V>>,
+): ObservationOf<V>
 export function observeVector(s: VectorState, extra: Observation = {}): Observation {
   const tensors: Record<string, { role: 'param' | 'grad' | 'state'; value: Float64Array }> = {
     x: { role: 'param', value: s.x },
@@ -250,14 +320,20 @@ export function runVectorState<S extends VectorState>(
     status: out.status,
     converged: out.status === 'converged',
     message:
-      s.stop?.message ??
-      (out.status === 'completed' ? 'maximum number of iterations reached' : `stopped: ${out.status}`),
+      s.tally !== undefined && noneScored(s.tally)
+        ? `no candidate gave a number (${s.tally.nan} tried)`
+        : (s.stop?.message ??
+          (out.status === 'completed' ? 'maximum number of iterations reached' : `stopped: ${out.status}`)),
+    ...(s.tally === undefined ? {} : { tally: s.tally }),
   }
   return { result, state: s }
 }
 
 /** A line search as a trace message: the accepted step, its evaluations and every trial point. */
-export function lineSearchMessage(r: LineSearchResult): { readonly kind: string; readonly payload: Json } {
+export function lineSearchMessage(r: LineSearchResult): {
+  readonly kind: 'lineSearch'
+  readonly payload: LineSearchRecord
+} {
   return {
     kind: 'lineSearch',
     payload: {
@@ -282,7 +358,7 @@ export function curvatureMessage(
   y: Float64Array,
   used: boolean,
   theta = 1,
-): { readonly kind: string; readonly payload: Json } {
+): { readonly kind: 'curvature'; readonly payload: CurvaturePair } {
   return { kind: 'curvature', payload: { sy, s: dnrm2(s), y: dnrm2(y), used, theta } }
 }
 

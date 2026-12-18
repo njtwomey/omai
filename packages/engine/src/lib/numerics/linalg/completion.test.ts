@@ -121,6 +121,73 @@ describe('biased SGD factorisation', () => {
   })
 })
 
+describe('SVD++', () => {
+  it('fits the observed entries and lowers its objective, as the biased factorisation does', () => {
+    const { obs } = problem(5, 20, 16, 2, 0.7)
+    const shifted = { ...obs, values: Array.from(obs.values, (v, k) => v + 3 + 0.5 * ((obs.rows[k] ?? 0) % 3)) }
+    const options = { rank: 2, lambda: 0.01, learningRate: 0.03, decay: 0.98 }
+    const alg = L.svdppAlgorithm(shifted, options)
+    const s = runAlgorithm(alg, { maxSteps: 150, key: key(2) }).state
+    expect(s.rmse).toBeLessThan(0.2)
+    expect(s.objective).toBeLessThan(alg.init(key(2)).objective / 5)
+    // The same data and settings without the implicit part fit about as well.
+    const plain = runAlgorithm(L.sgdCompletionAlgorithm(shifted, options), { maxSteps: 150, key: key(2) }).state
+    expect(Math.abs(s.rmse - plain.rmse)).toBeLessThan(0.15)
+    // The implicit factors have been trained.
+    expect(Math.max(...s.y.map(Math.abs))).toBeGreaterThan(0.05)
+  })
+
+  it('draws its negatives from the key, fits them to 0 and keeps them out of what each row has', () => {
+    const obs = { shape: [3, 5] as [number, number], rows: [0, 0, 1, 2], cols: [0, 1, 2, 4], values: [1, 1, 1, 1] }
+    const alg = L.svdppAlgorithm(obs, { rank: 2, negatives: 2, learningRate: 0.05, lambda: 0.01 })
+    const a = runAlgorithm(alg, { maxSteps: 4, key: key(4) }).state
+    const b = runAlgorithm(alg, { maxSteps: 4, key: key(4) }).state
+    const c = runAlgorithm(alg, { maxSteps: 4, key: key(5) }).state
+    expect(a.u).toEqual(b.u)
+    expect(a.u).not.toEqual(c.u)
+    // The mean is over the entries and their negatives: four ones among twelve cells.
+    expect(a.mean).toBeCloseTo(1 / 3, 12)
+    const longer = runAlgorithm(alg, { maxSteps: 300, key: key(4) }).state
+    const scoreOf = (i: number, j: number): number => {
+      const r = 2
+      const have = obs.cols.filter((_, k) => obs.rows[k] === i)
+      const z = [0, 1].map((f) => have.reduce((t, col) => t + (longer.y[col * r + f] ?? 0), 0) / Math.sqrt(have.length))
+      return (
+        longer.mean +
+        (longer.rowBias[i] ?? 0) +
+        (longer.colBias[j] ?? 0) +
+        [0, 1].reduce((t, f) => t + (longer.v[j * r + f] ?? 0) * ((longer.u[i * r + f] ?? 0) + (z[f] ?? 0)), 0)
+      )
+    }
+    // Observed cells are scored above cells that were never observed.
+    expect(scoreOf(0, 0)).toBeGreaterThan(scoreOf(0, 3))
+    expect(scoreOf(1, 2)).toBeGreaterThan(scoreOf(1, 0))
+    expect(scoreOf(2, 4)).toBeGreaterThan(scoreOf(2, 1))
+  })
+
+  it('serialises: pausing and resuming gives the same factors, implicit ones included', () => {
+    const { obs } = problem(3, 8, 6, 2, 0.6)
+    const alg = L.svdppAlgorithm(obs, { rank: 2, negatives: 1 })
+    const straight = runAlgorithm(alg, { maxSteps: 6, key: key(1) }).state
+    const first = runAlgorithm(alg, { maxSteps: 2, key: key(1) })
+    const stored = JSON.parse(JSON.stringify(alg.serialise?.(first.state)))
+    const resumed = runAlgorithm(alg, {
+      maxSteps: 4,
+      key: key(1),
+      start: { state: stored, step: 2, serialised: true },
+    }).state
+    expect(resumed.y).toEqual(straight.y)
+    expect(resumed.u).toEqual(straight.u)
+    expect(resumed.mean).toBe(straight.mean)
+  })
+
+  it('rejects negatives that are not a whole number and implicit factors of the wrong shape', () => {
+    const { obs } = problem(1, 4, 4, 2, 0.8)
+    expect(() => L.svdppAlgorithm(obs, { rank: 2, negatives: 1.5 })).toThrow('negatives')
+    expect(() => L.svdppAlgorithm(obs, { rank: 2, initImplicit: [[1, 2]] }).init(key(1))).toThrow('initImplicit')
+  })
+})
+
 describe('implicit-feedback ALS', () => {
   it('ranks the observed cells above unobserved ones and lowers its objective', () => {
     const { obs } = problem(9, 12, 10, 2, 0.3)

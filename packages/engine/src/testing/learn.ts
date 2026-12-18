@@ -4,7 +4,8 @@
 // adding model families to the library.
 import { describe, expect, it } from 'vitest'
 import { argmaxOf, maxOf } from '../lib/base/index.ts'
-import { defineEstimator, type Estimator, type Fitted, type LearnData } from '../lib/learn/estimator.ts'
+import { defineEstimator, NOTHING_TO_OBSERVE } from '../lib/learn/bases/defined.ts'
+import type { Estimator, Fitted, LearnData } from '../lib/learn/estimator.ts'
 import { encodeLabels, matrixView, sampleWeightsOf, targetVector } from '../lib/learn/validation.ts'
 import { pinv, solve } from '../lib/numerics/linalg/index.ts'
 import { dict, real } from '../lib/space/index.ts'
@@ -141,6 +142,7 @@ export function leastSquares(
     {
       name: 'least-squares',
       kind: 'regressor',
+      channels: NOTHING_TO_OBSERVE,
       fit: (data, h) => {
         const { m, xm, ym, xc, yc } = centred(data, 'leastSquares', h.fitIntercept)
         // The minimum-norm solution (scipy's gelsd), so rank-deficient designs (one-hot columns) match sklearn.
@@ -162,6 +164,7 @@ export function ridge(
     {
       name: 'ridge',
       kind: 'regressor',
+      channels: NOTHING_TO_OBSERVE,
       hyperSpace: () => dict({ alpha: real(1e-4, 1e3, { log: true }) }),
       fit: (data, h) => {
         const { m, xm, ym, xc, yc } = centred(data, 'ridge', h.fitIntercept)
@@ -197,6 +200,7 @@ export function nearestCentroid(): Estimator<Record<string, never>, Fitted<Centr
     {
       name: 'nearest-centroid',
       kind: 'classifier',
+      channels: NOTHING_TO_OBSERVE,
       fit: (data) => {
         const m = matrixView(data.x, 'nearestCentroid')
         const { classes, codes } = encodeLabels(data.y ?? [], 'nearestCentroid', m.n)
@@ -263,6 +267,7 @@ export function kNeighborsClassifier(
     {
       name: 'k-neighbors-classifier',
       kind: 'classifier',
+      channels: NOTHING_TO_OBSERVE,
       fit: (data) => {
         const m = matrixView(data.x, 'kNeighborsClassifier')
         const { classes, codes } = encodeLabels(data.y ?? [], 'kNeighborsClassifier', m.n)
@@ -305,6 +310,7 @@ export function kNeighborsRegressor(
     {
       name: 'k-neighbors-regressor',
       kind: 'regressor',
+      channels: NOTHING_TO_OBSERVE,
       fit: (data) => ({
         x: rows(data.x),
         y: Array.from(targetVector(data.y ?? [], 'kNeighborsRegressor')),
@@ -342,6 +348,7 @@ export function gaussianNB(
     {
       name: 'gaussian-nb',
       kind: 'classifier',
+      channels: NOTHING_TO_OBSERVE,
       fit: (data, h) => {
         const m = matrixView(data.x, 'gaussianNB')
         const { classes, codes } = encodeLabels(data.y ?? [], 'gaussianNB', m.n)
@@ -423,6 +430,7 @@ export function logisticRegression(
     {
       name: 'logistic-regression',
       kind: 'classifier',
+      channels: NOTHING_TO_OBSERVE,
       fit: (data, h) => {
         const m = matrixView(data.x, 'logisticRegression')
         const { classes, codes } = encodeLabels(data.y ?? [], 'logisticRegression', m.n)

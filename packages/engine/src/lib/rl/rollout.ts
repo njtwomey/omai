@@ -17,7 +17,7 @@ import {
   stepChannels,
 } from '../trace/index.ts'
 import { emptyHead, headOf, pushHead, withHeads } from './_history.ts'
-import type { Policy } from './agent.ts'
+import type { MemoryPolicy, Policy } from './agent.ts'
 import { type Env, resetAfter } from './env.ts'
 
 /** The state of a rollout. */
@@ -29,6 +29,8 @@ export interface RolloutState<S, O> {
   readonly episodeReturn: number
   readonly returns: readonly number[]
   readonly lengths: readonly number[]
+  /** What a policy with a memory remembers of this episode. */
+  readonly memory?: unknown
 }
 
 /** Options of {@link rolloutAlgorithm}. */
@@ -64,7 +66,7 @@ export const rolloutChannels: ChannelTable<RolloutChannels> = {
  * key, so a rollout resumed from any state replays exactly.
  *
  * @param env - The environment.
- * @param policy - The policy.
+ * @param policy - The policy, or one with a memory, which starts afresh each episode.
  * @param options - The number of episodes.
  * @returns The algorithm.
  * @concept rollouts
@@ -78,10 +80,14 @@ export const rolloutChannels: ChannelTable<RolloutChannels> = {
  */
 export function rolloutAlgorithm<S, O, A>(
   env: Env<S, O, A>,
-  policy: Policy<O, A>,
+  policy: Policy<O, A> | MemoryPolicy<O, A>,
   options: RolloutOptions = {},
 ): Algorithm<RolloutState<S, O>, keyof RolloutChannels> {
   const episodes = options.episodes ?? 1
+  const remembering = typeof policy === 'function' ? undefined : policy
+  const begin = (): { readonly memory?: unknown } => (remembering === undefined ? {} : { memory: remembering.start() })
+  const decide = (s: RolloutState<S, O>, k: Key): { readonly action: A; readonly memory?: unknown } =>
+    typeof policy === 'function' ? { action: policy(s.observation, k) } : policy.step(s.memory, s.observation, k)
   return {
     name: 'rollout',
     config: { env: env.spec.id, episodes } as Json,
@@ -95,11 +101,11 @@ export function rolloutAlgorithm<S, O, A>(
     }),
     init: (k) => {
       const r = env.reset(foldIn(k, 0))
-      const fields = { envState: r.state, observation: r.observation, episode: 0, t: 0, episodeReturn: 0 }
+      const fields = { envState: r.state, observation: r.observation, episode: 0, t: 0, episodeReturn: 0, ...begin() }
       return withHeads<RolloutState<S, O>>(fields, { returns: emptyHead(), lengths: emptyHead() })
     },
     step: (s, ctx) => {
-      const action = policy(s.observation, foldIn(ctx.key, 0))
+      const { action, ...remembered } = decide(s, foldIn(ctx.key, 0))
       const r = env.step(s.envState, action, foldIn(ctx.key, 1))
       const ret = s.episodeReturn + r.reward
       if (ctx.run.wants('metric', 'reward')) ctx.run.metric(ctx.t + 1, 'reward', r.reward)
@@ -111,6 +117,7 @@ export function rolloutAlgorithm<S, O, A>(
           episode: s.episode,
           t: s.t + 1,
           episodeReturn: ret,
+          ...remembered,
         }
         return withHeads<RolloutState<S, O>>(fields, heads)
       }
@@ -122,6 +129,7 @@ export function rolloutAlgorithm<S, O, A>(
         episode: s.episode + 1,
         t: 0,
         episodeReturn: 0,
+        ...begin(),
       }
       return withHeads<RolloutState<S, O>>(fields, {
         returns: pushHead(heads.returns, ret),
@@ -158,7 +166,7 @@ function meanStd(xs: readonly number[]): { readonly mean: number; readonly std: 
  * Run a policy for a number of episodes and summarise the returns (stable-baselines3's evaluate_policy).
  *
  * @param env - The environment (with its time limit, as from `make`).
- * @param policy - The policy.
+ * @param policy - The policy, or one with a memory.
  * @param options - Episodes (default 10), a step budget, and the run options (key, seed, tracer, policy).
  * @returns Returns, lengths, and their mean and (population) standard deviation.
  * @concept rollouts
@@ -172,7 +180,7 @@ function meanStd(xs: readonly number[]): { readonly mean: number; readonly std: 
  */
 export function evaluatePolicy<S, O, A>(
   env: Env<S, O, A>,
-  policy: Policy<O, A>,
+  policy: Policy<O, A> | MemoryPolicy<O, A>,
   options: { readonly episodes?: number; readonly maxSteps?: number } & Partial<Omit<RunOptions, 'maxSteps'>> = {},
 ): EvaluationResult {
   const { episodes = 10, maxSteps, ...run } = options
@@ -204,7 +212,7 @@ export interface Episode<S, O, A> {
  * key reproduces the same episode, which is what common random numbers and replay rely on.
  *
  * @param env - The environment (with a time limit, or pass `maxSteps`).
- * @param policy - The policy.
+ * @param policy - The policy, or one with a memory.
  * @param key - The key.
  * @param options - A step cap (default 100000) and whether to render frames.
  * @returns The episode.
@@ -221,7 +229,7 @@ export interface Episode<S, O, A> {
  */
 export function runEpisode<S, O, A>(
   env: Env<S, O, A>,
-  policy: Policy<O, A>,
+  policy: Policy<O, A> | MemoryPolicy<O, A>,
   key: Key,
   options: {
     readonly maxSteps?: number
@@ -245,8 +253,15 @@ export function runEpisode<S, O, A>(
   let terminated = false
   let truncated = false
   let ret = 0
+  let memory = typeof policy === 'function' ? undefined : policy.start()
   for (let t = 0; t < cap; t++) {
-    const a = policy(obs, foldIn(pk, t))
+    let a: A
+    if (typeof policy === 'function') a = policy(obs, foldIn(pk, t))
+    else {
+      const next = policy.step(memory, obs, foldIn(pk, t))
+      a = next.action
+      memory = next.memory
+    }
     const r = env.step(state, a, foldIn(ek, t))
     actions.push(a)
     rewards.push(r.reward)

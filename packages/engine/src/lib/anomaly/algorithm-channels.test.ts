@@ -14,4 +14,9 @@ describeAlgorithmChannels([
   algorithmRow(() => A.lofAlgorithm(x, { nNeighbors: 5 }), lofChannels, 3),
   algorithmRow(() => A.cofAlgorithm(x, { nNeighbors: 5 }), cofChannels, 3),
   algorithmRow(() => A.knnAlgorithm(x, { nNeighbors: 5 }), knnChannels, 2),
+  algorithmRow(
+    () => A.compareDetectorsAlgorithm({ ecod: A.ecod(), hbos: A.hbos() }, { x, y: greater(i, 27) }),
+    A.detectorComparisonChannels,
+    2,
+  ),
 ])

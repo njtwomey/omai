@@ -260,7 +260,7 @@ export function ctmcAlgorithm(
     config: { states: rows.length, horizon },
     schema: channels({
       metrics: {
-        t: { description: ctmcChannels.t.description },
+        t: { description: ctmcChannels.t.description, quantity: 'progress' },
         state: { description: ctmcChannels.state.description },
       },
     }),

@@ -6,8 +6,8 @@ Ensembles of learners: bagging with out-of-bag bookkeeping, random forests and e
 
 - structure `channels.ts` (file): The channels of the ensembles. `src/lib/ensembles/channels.ts:1` `omai-engine/ensembles`
 
-- function `forestProximity`: Random forest proximity between every pair of training rows. `src/lib/ensembles/forest-weights.ts:155` `omai-engine/ensembles`
-- function `forestWeights`: Training-row weights behind each random forest prediction. `src/lib/ensembles/forest-weights.ts:85` `omai-engine/ensembles`
+- function `forestProximity`: Random forest proximity between every pair of training rows. `src/lib/ensembles/forest-weights.ts:162` `omai-engine/ensembles`
+- function `forestWeights`: Training-row weights behind each forest or tree prediction. `src/lib/ensembles/forest-weights.ts:91` `omai-engine/ensembles`
 - function `gradientHistogram`: Per-bin gradient, Hessian and count sums that histogram boosting scans. `src/lib/ensembles/newton-splits.ts:264` `omai-engine/ensembles`
 - function `histogramSplits`: Best second-order split of each feature from its gradient histogram. `src/lib/ensembles/newton-splits.ts:366` `omai-engine/ensembles`
 - function `lossDerivatives`: Per-row gradient and Hessian of a boosting loss at raw predictions. `src/lib/ensembles/newton-splits.ts:440` `omai-engine/ensembles`
@@ -15,35 +15,41 @@ Ensembles of learners: bagging with out-of-bag bookkeeping, random forests and e
 - function `newtonLeaf`: Second-order leaf value from gradient and Hessian sums. `src/lib/ensembles/newton-splits.ts:149` `omai-engine/ensembles`
 - function `newtonSplitScan`: Second-order gain of every threshold of one feature from gradients and Hessians. `src/lib/ensembles/newton-splits.ts:191` `omai-engine/ensembles`
 - function `ngboostDerivatives`: NGBoost score, gradient and natural gradient per row. `src/lib/ensembles/ngboost.ts:544` `omai-engine/ensembles`
-- function `oobCurve`: Out-of-bag error of a forest as trees are added. `src/lib/ensembles/forest-weights.ts:207` `omai-engine/ensembles`
-- function `transferData`: Source and target domain data in one table for TrAdaBoost. `src/lib/ensembles/tradaboost.ts:56` `omai-engine/ensembles`
+- function `oobCurve`: Out-of-bag error of a forest as trees are added. `src/lib/ensembles/forest-weights.ts:214` `omai-engine/ensembles`
+- function `refitForest`: Refill the leaves of a fitted forest from new rows, keeping its splits. `src/lib/ensembles/refresh.ts:293` `omai-engine/ensembles`
+- function `refreshBoosting`: Refresh the leaf values of a boosted model on new rows, keeping its splits. `src/lib/ensembles/refresh.ts:573` `omai-engine/ensembles`
+- function `transferData`: Source and target domain data in one table for TrAdaBoost. `src/lib/ensembles/tradaboost.ts:58` `omai-engine/ensembles`
 
-- estimator `adaBoostClassifier`: AdaBoost (SAMME) over any base estimator. `src/lib/ensembles/adaboost.ts:877` `omai-engine/ensembles`
-- estimator `adaBoostRegressor`: AdaBoost.R2 regression. `src/lib/ensembles/adaboost.ts:902` `omai-engine/ensembles`
-- estimator `baggingClassifier`: Bagging with out-of-bag bookkeeping. `src/lib/ensembles/bagging.ts:418` `omai-engine/ensembles`
-- estimator `baggingRegressor`: Bagged regressors averaged over bootstrap samples. `src/lib/ensembles/bagging.ts:443` `omai-engine/ensembles`
+- estimator `adaBoostClassifier`: AdaBoost (SAMME) over any base estimator. `src/lib/ensembles/adaboost.ts:879` `omai-engine/ensembles`
+- estimator `adaBoostRegressor`: AdaBoost.R2 regression. `src/lib/ensembles/adaboost.ts:910` `omai-engine/ensembles`
+- estimator `baggingClassifier`: Bagging with out-of-bag bookkeeping. `src/lib/ensembles/bagging.ts:420` `omai-engine/ensembles`
+- estimator `baggingRegressor`: Bagged regressors averaged over bootstrap samples. `src/lib/ensembles/bagging.ts:451` `omai-engine/ensembles`
 - estimator `balancedBaggingClassifier`: Bagging of members fitted on class-balanced bootstrap samples. `src/lib/ensembles/balanced.ts:41` `omai-engine/ensembles`
 - estimator `balancedRandomForestClassifier`: Random forest whose every tree sees a class-balanced sample. `src/lib/ensembles/balanced.ts:72` `omai-engine/ensembles`
+- estimator `bart`: Bayesian additive regression trees with posterior draws. `src/lib/ensembles/bart.ts:665` `omai-engine/ensembles`
 - estimator `easyEnsembleClassifier`: Ensemble of AdaBoost members on balanced random samples. `src/lib/ensembles/balanced.ts:109` `omai-engine/ensembles`
 - estimator `explainableBoostingClassifier`: Cyclic boosting of additive terms (explainable boosting machine). `src/lib/ensembles/cyclic.ts:599` `omai-engine/ensembles`
 - estimator `explainableBoostingRegressor`: Explainable boosting machine (additive, boosted) for regression. `src/lib/ensembles/cyclic.ts:578` `omai-engine/ensembles`
-- estimator `extraTreesClassifier`: Extremely randomised trees for classification. `src/lib/ensembles/forest.ts:544` `omai-engine/ensembles`
-- estimator `extraTreesRegressor`: Extremely randomised trees for regression. `src/lib/ensembles/forest.ts:567` `omai-engine/ensembles`
-- estimator `gradientBoostingClassifier`: Gradient boosting over trees; regressor twin beside it. `src/lib/ensembles/gradient-boosting.ts:109` `omai-engine/ensembles`
-- estimator `gradientBoostingRegressor`: Gradient boosted trees for regression. `src/lib/ensembles/gradient-boosting.ts:85` `omai-engine/ensembles`
-- estimator `gradientBoostingSurvival`: Gradient boosting of Cox or accelerated-failure-time survival losses. `src/lib/ensembles/gradient-boosting.ts:145` `omai-engine/ensembles`
-- estimator `histGradientBoostingClassifier`: Histogram gradient boosting with leaf-wise growth. `src/lib/ensembles/histogram-boosting.ts:419` `omai-engine/ensembles`
-- estimator `histGradientBoostingRegressor`: Histogram gradient boosting for regression. `src/lib/ensembles/histogram-boosting.ts:391` `omai-engine/ensembles`
+- estimator `extraTreesClassifier`: Extremely randomised trees for classification. `src/lib/ensembles/forest.ts:557` `omai-engine/ensembles`
+- estimator `extraTreesRegressor`: Extremely randomised trees for regression. `src/lib/ensembles/forest.ts:580` `omai-engine/ensembles`
+- estimator `gradientBoostingClassifier`: Gradient boosting over trees; regressor twin beside it. `src/lib/ensembles/gradient-boosting.ts:128` `omai-engine/ensembles`
+- estimator `gradientBoostingRegressor`: Gradient boosted trees for regression. `src/lib/ensembles/gradient-boosting.ts:104` `omai-engine/ensembles`
+- estimator `gradientBoostingSurvival`: Gradient boosting of Cox or accelerated-failure-time survival losses. `src/lib/ensembles/gradient-boosting.ts:164` `omai-engine/ensembles`
+- estimator `histGradientBoostingClassifier`: Histogram gradient boosting with leaf-wise growth. `src/lib/ensembles/histogram-boosting.ts:635` `omai-engine/ensembles`
+- estimator `histGradientBoostingRegressor`: Histogram gradient boosting for regression. `src/lib/ensembles/histogram-boosting.ts:603` `omai-engine/ensembles`
 - estimator `ngboost`: Natural gradient boosting of a predictive distribution (normal, Laplace, log-normal, Poisson). `src/lib/ensembles/ngboost.ts:619` `omai-engine/ensembles`
-- estimator `quantileForest`: Quantile regression forest: conditional quantiles from forest weights. `src/lib/ensembles/forest-weights.ts:378` `omai-engine/ensembles`
-- estimator `randomForestClassifier`: Random forest; regressor and extra-trees twins beside it. `src/lib/ensembles/forest.ts:493` `omai-engine/ensembles`
-- estimator `randomForestRegressor`: Random forest regression. `src/lib/ensembles/forest.ts:517` `omai-engine/ensembles`
-- estimator `randomTreesEmbedding`: Random-tree leaf codes as a sparse feature map. `src/lib/ensembles/forest.ts:743` `omai-engine/ensembles`
+- estimator `quantileForest`: Quantile regression forest: conditional quantiles from forest weights. `src/lib/ensembles/forest-weights.ts:385` `omai-engine/ensembles`
+- estimator `randomForestClassifier`: Random forest; regressor and extra-trees twins beside it. `src/lib/ensembles/forest.ts:506` `omai-engine/ensembles`
+- estimator `randomForestRegressor`: Random forest regression. `src/lib/ensembles/forest.ts:530` `omai-engine/ensembles`
+- estimator `randomTreesEmbedding`: Random-tree leaf codes as a sparse feature map. `src/lib/ensembles/forest.ts:756` `omai-engine/ensembles`
 - estimator `rusBoostClassifier`: AdaBoost whose rounds each see a random under-sample. `src/lib/ensembles/balanced.ts:141` `omai-engine/ensembles`
-- estimator `stackingClassifier`: Stacked generalisation; voting ensembles sit beside it. `src/lib/ensembles/stacking.ts:593` `omai-engine/ensembles`
-- estimator `stackingRegressor`: Stacked regressors with a fitted final estimator. `src/lib/ensembles/stacking.ts:620` `omai-engine/ensembles`
-- estimator `trAdaBoostClassifier`: TrAdaBoost: boosting that moves weight between source and target rows. `src/lib/ensembles/tradaboost.ts:263` `omai-engine/ensembles`
-- estimator `votingClassifier`: Vote over several fitted classifiers. `src/lib/ensembles/stacking.ts:541` `omai-engine/ensembles`
-- estimator `votingRegressor`: Weighted mean of several regressors. `src/lib/ensembles/stacking.ts:566` `omai-engine/ensembles`
+- estimator `stackingClassifier`: Stacked generalisation; voting ensembles sit beside it. `src/lib/ensembles/stacking.ts:658` `omai-engine/ensembles`
+- estimator `stackingRegressor`: Stacked regressors with a fitted final estimator. `src/lib/ensembles/stacking.ts:686` `omai-engine/ensembles`
+- estimator `trAdaBoostClassifier`: TrAdaBoost: boosting that moves weight between source and target rows. `src/lib/ensembles/tradaboost.ts:265` `omai-engine/ensembles`
+- estimator `votingClassifier`: Vote over several fitted classifiers. `src/lib/ensembles/stacking.ts:600` `omai-engine/ensembles`
+- estimator `votingRegressor`: Weighted mean of several regressors. `src/lib/ensembles/stacking.ts:628` `omai-engine/ensembles`
 
 - algorithm `averagingAlgorithm`: Grow a bagged ensemble, one member per step. `src/lib/ensembles/averaging.ts:163` `omai-engine/ensembles`
+- algorithm `bartAlgorithm`: Bayesian additive regression trees sampled by backfitting. `src/lib/ensembles/bart.ts:444` `omai-engine/ensembles`
+- algorithm `refitForestAlgorithm`: Refill every tree of a forest from new rows, keeping its splits, tree by tree. `src/lib/ensembles/refresh.ts:196` `omai-engine/ensembles`
+- algorithm `refreshBoostingAlgorithm`: Refresh the leaf values of a boosted model's stages on new rows, stage by stage. `src/lib/ensembles/refresh.ts:484` `omai-engine/ensembles`

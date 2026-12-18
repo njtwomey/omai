@@ -3,6 +3,7 @@ import type { DatasetMeta, GeneratorKnobs } from '../data/index.ts'
 import { foldIn, type Key, normal, uniform } from '../random/index.ts'
 import {
   add,
+  arange,
   concat,
   fromStorage,
   mul,
@@ -11,6 +12,7 @@ import {
   squeeze,
   type Tensor,
   tensor,
+  toFlat,
   type Value,
 } from '../tensor/index.ts'
 
@@ -76,6 +78,11 @@ export function intKnob(knobs: GeneratorKnobs, name: string): number {
 /** Real knob value. */
 export function realKnob(knobs: GeneratorKnobs, name: string): number {
   return knobs[name] as number
+}
+
+/** The names `prefix0` to `prefix{n-1}`, as the default feature names are made. */
+export function numbered(prefix: string, n: number): string[] {
+  return toFlat(arange(n)).map((i) => `${prefix}${i}`)
 }
 
 /** Split `n` items into `k` near-equal parts (the first `n mod k` get one more), as sklearn does for blobs. */

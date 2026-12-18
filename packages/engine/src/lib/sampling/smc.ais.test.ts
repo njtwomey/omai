@@ -53,7 +53,7 @@ describe('aisAlgorithm', () => {
     const rest = runAlgorithm(alg, { maxSteps: 9, start: { state: stored, step: 1, serialised: true } })
     expect(stateToJson(rest.state)).toEqual(stateToJson(whole.state))
     expect(whole.state.rung).toBe(3)
-    expect(whole.status).toBe('converged')
+    expect(whole.status).toBe('completed')
   })
 
   it('logs the temperature, ESS, mean log weight and evidence at every rung', () => {

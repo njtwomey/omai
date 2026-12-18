@@ -6,9 +6,10 @@
 import { describe, expect, it } from 'vitest'
 import { type ChannelRow, describeChannels, type Sum } from '../../testing/channels.ts'
 import { indexedMethods } from '../../testing/observables.ts'
-import type { LearnData } from '../learn/index.ts'
+import { bagData, type LearnData } from '../learn/index.ts'
 import { key, normal } from '../random/index.ts'
 import { type Tensor, toArray, toFlat } from '../tensor/index.ts'
+import type { Stepped } from '../trace/index.ts'
 import * as svm from './index.ts'
 
 const x = toArray(normal(key(1), [20, 3])) as number[][]
@@ -39,7 +40,22 @@ const row = (name: string, make: () => unknown, data: LearnData, more: Partial<C
 const decision = { same: { decisionFunction: 'query/score' } }
 const support = { sums: sum('query/support', pairs) }
 
+// Four bags of five rows, with the share of class 1 in each.
+const bagged = bagData(
+  x,
+  x.map((_, i) => i % 4),
+  {
+    proportions: [
+      [0.8, 0.2],
+      [0.6, 0.4],
+      [0.4, 0.6],
+      [0.2, 0.8],
+    ],
+  },
+)
+
 const ROWS: readonly ChannelRow[] = [
+  row('invCal', () => svm.invCal, bagged, { ...decision, sums: sum('query/support', own) }),
   row('linearSvc', () => svm.linearSvc, two, { ...decision, sums: sum('query/contributions', own) }),
   row('linearSvc', () => svm.linearSvc, three, { ...decision, sums: sum('query/contributions', own) }),
   row('linearSvr', () => svm.linearSvr, one, { sums: sum('query/contributions', own) }),
@@ -94,5 +110,22 @@ describe('what lies behind a support vector machine’s answer', () => {
     const found = fitted.observed['solver/pair'].values
     expect(found.length).toBeGreaterThan(0)
     expect(Object.keys(found[0] ?? {}).sort()).toEqual(['i', 'j', 'negative', 'positive'])
+  })
+})
+
+describe('the bias of the solver', () => {
+  const lastRho = (observed: unknown): number =>
+    (toFlat((observed as Stepped<Tensor>).values as unknown as Tensor) as number[]).at(-1) as number
+
+  it('ends at the intercept the fit holds', () => {
+    const on = { fit: { 'solver/rho': true } } as const
+    const classes = svm.svc.withObservables(on).fit(two)
+    expect(lastRho(classes.observed['solver/rho'])).toBe(-(classes.params.pairs[0]?.intercept ?? Number.NaN))
+    const several = svm.svc.withObservables(on).fit(three)
+    expect(lastRho(several.observed['solver/rho'])).toBe(-(several.params.pairs.at(-1)?.intercept ?? Number.NaN))
+    const regression = svm.svr.withObservables(on).fit(one)
+    expect(lastRho(regression.observed['solver/rho'])).toBe(-regression.params.intercept)
+    const novelty = svm.oneClassSvm.withObservables(on).fit(one)
+    expect(lastRho(novelty.observed['solver/rho'])).toBe(novelty.params.rho)
   })
 })

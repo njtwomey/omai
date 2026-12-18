@@ -7,7 +7,7 @@ Checks of a fitted variational guide, which say how far it is from the posterior
 Part of [probprog](../../probprog.md).
 
 - function `chiUpperBound`: The chi upper bound CUBO of a fitted guide from its draws, above the log evidence. `src/lib/probprog/variational/diagnostics/chi-bound.ts:62` `omai-engine/probprog`
-- function `diagnoseGuide`: Importance checks of a fitted guide in one call, with a verdict. `src/lib/probprog/variational/diagnostics/fit-diagnostics.ts:85` `omai-engine/probprog`
+- function `diagnoseGuide`: Importance checks of a fitted guide in one call, with a verdict. `src/lib/probprog/variational/diagnostics/fit-diagnostics.ts:88` `omai-engine/probprog`
 - function `importanceBound`: Importance-weighted evidence of a fitted guide, its ELBO, the gap between them and the ESS. `src/lib/probprog/variational/diagnostics/importance-bound.ts:137` `omai-engine/probprog`
 - function `psisKhat`: Pareto k-hat of a fitted guide, with the importance ESS and importance-corrected moments. `src/lib/probprog/variational/diagnostics/psis.ts:287` `omai-engine/probprog`
 - function `variationalSbc`: Variational SBC: calibration and symmetry of a guide's marginals over simulated data sets. `src/lib/probprog/variational/diagnostics/vsbc.ts:152` `omai-engine/probprog`

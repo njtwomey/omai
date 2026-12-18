@@ -10,6 +10,7 @@ import {
   type ChannelTable,
   type CountSteps,
   channels,
+  type ObservationOf,
   type RealSteps,
   runAlgorithm,
   stepChannels,
@@ -310,7 +311,7 @@ function graphplanEngine(
         ? 'no plan exists: the planning graph has levelled off'
         : `the search budget ran out (at most ${maxLevels} levels and ${maxNodes} search nodes)`
     },
-    observe: (s) => {
+    observe: (s): ObservationOf<GraphplanChannels> => {
       const top = s.layers[s.layers.length - 1] as Layer
       return { metrics: { levels: s.levels, facts: top.facts.size, mutexes: top.factMutex.size, nogoods: s.nogoods } }
     },

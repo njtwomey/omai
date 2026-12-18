@@ -9,6 +9,7 @@ import { indexedMethods } from '../../testing/observables.ts'
 import type { LearnData } from '../learn/index.ts'
 import { key, normal } from '../random/index.ts'
 import { add, arange, mod, mul, stack, type Tensor, toArray, toFlat } from '../tensor/index.ts'
+import type { Stepped } from '../trace/index.ts'
 import * as cluster from './index.ts'
 
 // Twenty-four points in three blobs: row i lies near the blob i mod 3.
@@ -21,19 +22,36 @@ const block = x.slice(0, 12).map((_, i) => [0, 1, 2, 3, 4, 5].map((j) => (i % 2 
 
 const row = (name: string, make: () => unknown, data: LearnData = points): ChannelRow => ({ name, make, data, queries })
 
+// The same blobs with a column of levels, for the clusterers of mixed rows.
+const mixed: LearnData = { x: x.map((v, i) => [...v, i % 3]) }
+const levels: LearnData = { x: x.map((_, i) => [i % 3, (i % 3) + (i % 2), i % 2]) }
+const mixedQueries = queries.map((v, i) => [...v, i % 3])
+const levelQueries = queries.map((_, i) => [i % 3, i % 3, 0])
+
 const ROWS: readonly ChannelRow[] = [
   row('affinityPropagation', () => cluster.affinityPropagation),
   row('agglomerativeClustering', () => cluster.agglomerativeClustering.with({ nClusters: 3 })),
   row('birch', () => cluster.birch.with({ threshold: 0.5, nClusters: 3 })),
   row('bisectingKMeans', () => cluster.bisectingKMeans.with({ nClusters: 3 })),
+  row('consensusClustering', () => cluster.consensusClustering.with({ nClusters: 3, runs: 10 })),
   row('copKMeans', () => cluster.copKMeans.with({ nClusters: 3 })),
   row('dbscan', () => cluster.dbscan.with({ eps: 1.5, minSamples: 3 })),
+  row('deepEmbeddedClustering', () =>
+    cluster.deepEmbeddedClustering.with({ nClusters: 3, encoder: [8, 2], pretrain: 20, steps: 10 }),
+  ),
   row('elkanKMeans', () => cluster.elkanKMeans.with({ nClusters: 3 })),
   row('fuzzyCMeans', () => cluster.fuzzyCMeans.with({ nClusters: 3 })),
   row('hdbscanClustering', () => cluster.hdbscanClustering({ minClusterSize: 4 })),
   row('hdbscanEstimator', () => cluster.hdbscanEstimator.with({ minClusterSize: 4 })),
   row('kMeans', () => cluster.kMeans.with({ nClusters: 3 })),
   row('kMedoids', () => cluster.kMedoids.with({ nClusters: 3 })),
+  { name: 'kModes', make: () => cluster.kModes.with({ nClusters: 3 }), data: levels, queries: levelQueries },
+  {
+    name: 'kPrototypes',
+    make: () => cluster.kPrototypes.with({ nClusters: 3, categorical: [2] }),
+    data: mixed,
+    queries: mixedQueries,
+  },
   row('kernelKMeans', () => cluster.kernelKMeans.with({ nClusters: 3 })),
   row('meanShift', () => cluster.meanShift.with({ bandwidth: 2 })),
   row('miniBatchKMeans', () => cluster.miniBatchKMeans.with({ nClusters: 3, batchSize: 8 })),
@@ -42,6 +60,7 @@ const ROWS: readonly ChannelRow[] = [
     x: block,
   }),
   row('spectralClustering', () => cluster.spectralClustering.with({ nClusters: 3 })),
+  row('sparseSubspaceClustering', () => cluster.sparseSubspaceClustering.with({ nClusters: 3 })),
   row('spectralCoclustering', () => cluster.spectralCoclustering.with({ nClusters: 2 }), { x: block }),
 ]
 
@@ -112,5 +131,43 @@ describe('what lies behind a label', () => {
     const q = fitted.query(queries)
     for (const r of toArray(q.proba) as number[][]) expect(r.reduce((a, v) => a + v, 0)).toBeCloseTo(1, 12)
     expect(best(q.proba, -1)).toEqual(toFlat(q.predicted))
+  })
+})
+
+describe('the states a clustering fit used to drop', () => {
+  const lastOf = (series: Stepped<readonly Tensor[]>): number[] => toFlat(series.values.at(-1) as Tensor) as number[]
+
+  it('says which rows of a line are core, border and neither', () => {
+    // Within 1.1 and counting themselves, the middle two of four points have three rows: the ends border them.
+    const line = { x: [[0], [1], [2], [3], [10]] }
+    const fitted = cluster.dbscan
+      .with({ eps: 1.1, minSamples: 3 })
+      .withObservables({ fit: { 'solver/roles': true } })
+      .fit(line)
+    expect(lastOf(fitted.observed['solver/roles'])).toEqual([1, 2, 2, 1, 0])
+    expect(fitted.params.roles).toEqual(['border', 'core', 'core', 'border', 'noise'])
+  })
+
+  it('writes the core distances of OPTICS once, those of the fit', () => {
+    const line = { x: [[0], [1], [3], [7]] }
+    const fitted = cluster.optics
+      .with({ minSamples: 2, maxEps: 3 })
+      .withObservables({ fit: { 'solver/coreDistances': true } })
+      .fit(line)
+    // The nearest other row, and none within 3 for the last one.
+    expect(toFlat(fitted.observed['solver/coreDistances'])).toEqual([1, 1, 2, -1])
+    expect(fitted.params.coreDistances).toEqual([1, 1, 2, -1])
+  })
+
+  it('gives the messages whose diagonals name the exemplars of affinity propagation', () => {
+    const fitted = cluster.affinityPropagation
+      .withObservables({ fit: { 'solver/responsibility': true, 'solver/availability': true } })
+      .fit(points)
+    const r = lastOf(fitted.observed['solver/responsibility'])
+    const a = lastOf(fitted.observed['solver/availability'])
+    const n = x.length
+    const chosen = x.flatMap((_, k) => ((r[k * n + k] as number) + (a[k * n + k] as number) > 0 ? [k] : []))
+    // The fit then takes the best member of each cluster: one of the chosen rows per cluster of the fit.
+    expect(chosen.map((k) => fitted.params.labels[k]).sort()).toEqual(fitted.params.exemplarIndices.map((_, j) => j))
   })
 })

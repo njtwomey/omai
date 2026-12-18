@@ -47,6 +47,12 @@ export type TreeSplit =
       readonly right: number
     }
 
+/** The range a node's value had to lie in: a mean, or the probability of a classifier's second class. */
+export interface NodeBounds {
+  readonly lower: number
+  readonly upper: number
+}
+
 /** The fit channels of every tree but its training score. */
 export interface TreeGrowChannels {
   readonly 'tree/split': Stepped<readonly TreeSplit[]>
@@ -57,6 +63,12 @@ export interface TreeGrowChannels {
   readonly 'tree/impurity': Stepped<Tensor<'float64'>>
   /** The whole split search, following the tree, before pruning. */
   readonly 'tree/search': SplitSearchNode
+  /** The range the node's value had to lie in (infinite where nothing bounds it). */
+  readonly 'tree/bounds': Stepped<readonly NodeBounds[]>
+  /** The cuts the monotonic constraints refused at the node. */
+  readonly 'tree/refused': Stepped<Tensor<'int32'>>
+  /** The features the node could split on `[allowed]`. */
+  readonly 'tree/allowed': Stepped<readonly Tensor<'int32'>[]>
 }
 
 /** What the fit of a classification tree can report. */
@@ -88,12 +100,43 @@ export interface TreePathTests {
   readonly goesLeft: Tensor<'bool'>
 }
 
-/** What a query of a tree can report. */
-export interface TreePredictChannels {
+/** Where a query of a tree walked. */
+export interface TreeWalkChannels {
   readonly 'query/path': TreePathTests
   /** The leaf each query reaches `[queries]`. */
   readonly 'query/leaf': Tensor<'int32'>
 }
+
+/** What each feature adds to a query's answer, of a tree, a forest or a boosted ensemble. */
+export interface TreeAccountChannels {
+  /** By Tree SHAP: `[queries, features]`, or `[queries, features, outputs]` with several outputs. */
+  readonly 'query/contributions': Tensor<'float64'>
+  /** What the contributions are added to, the answer before any feature is known `[outputs]`. */
+  readonly 'query/baseline': Tensor<'float64'>
+}
+
+/**
+ * The declarations of the account of a query, for answers of a given shape.
+ *
+ * @param of - What the contributions add up to.
+ * @param outputs - The axis of the outputs, when the answer has more than one (default none).
+ * @returns The two channels.
+ * @example
+ * ```ts
+ * import { treeAccountChannels } from 'omai-engine/trees'
+ * treeAccountChannels('the probability of each class', 'classes')['query/contributions'].written // => 'once'
+ * ```
+ */
+export function treeAccountChannels(of: string, outputs?: string): ChannelTable<TreeAccountChannels> {
+  const shares = ['queries', 'features', ...(outputs === undefined ? [] : [outputs])]
+  return {
+    'query/contributions': onceChannel(`what each feature adds to ${of} (Tree SHAP)`, valueTypes.float64(shares)),
+    'query/baseline': onceChannel(`${of} before any feature is known`, valueTypes.float64([outputs ?? 'outputs'])),
+  }
+}
+
+/** What a query of a tree can report. */
+export interface TreePredictChannels extends TreeWalkChannels, TreeAccountChannels {}
 
 const COMMON = {
   node: valueTypes.integer('node id'),
@@ -158,6 +201,21 @@ const GROW: ChannelTable<TreeGrowChannels> = {
     'every cut scored at every node, following the tree as grown, before cost-complexity pruning',
     SEARCH,
   ),
+  'tree/bounds': onlyWhen(
+    'monotonic constraints',
+    stepChannel(
+      'the range the node’s value had to lie in (a mean, or the second class’s probability); infinite when free',
+      valueTypes.record({ lower: valueTypes.real(), upper: valueTypes.real() }),
+    ),
+  ),
+  'tree/refused': onlyWhen(
+    'monotonic constraints',
+    stepChannel('the cuts the monotonic constraints refused at the node', valueTypes.integer()),
+  ),
+  'tree/allowed': onlyWhen(
+    'interaction constraints',
+    stepChannel('the features the node could split on', valueTypes.int32(['allowed'])),
+  ),
 }
 
 /** The fit channels of a classification tree. */
@@ -178,8 +236,8 @@ export const TREE_GROW: ChannelTable<TreeClassifierFitChannels & TreeRegressorFi
   ...TREE_REGRESSOR_FIT,
 }
 
-/** The channels of a query of a tree. */
-export const TREE_PREDICT: ChannelTable<TreePredictChannels> = {
+/** The channels of the walk of a query down a tree. */
+export const TREE_PREDICT: ChannelTable<TreeWalkChannels> = {
   'query/path': onceChannel(
     'the tests each query passed, root first',
     valueTypes.record({
@@ -192,6 +250,26 @@ export const TREE_PREDICT: ChannelTable<TreePredictChannels> = {
     }),
   ),
   'query/leaf': onceChannel('the leaf each query reaches', valueTypes.int32(['queries'])),
+}
+
+/**
+ * The channels of a query of a tree, by task: its walk and the account of its answer.
+ *
+ * @param classifier - Whether the tree gives class probabilities.
+ * @returns The declarations.
+ * @example
+ * ```ts
+ * import { treePredictChannels } from 'omai-engine/trees'
+ * Object.keys(treePredictChannels(true)) // => ['query/path', 'query/leaf', 'query/contributions', 'query/baseline']
+ * ```
+ */
+export function treePredictChannels(classifier: boolean): ChannelTable<TreePredictChannels> {
+  return {
+    ...TREE_PREDICT,
+    ...(classifier
+      ? treeAccountChannels('the probability of each class', 'classes')
+      : treeAccountChannels('the prediction')),
+  }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

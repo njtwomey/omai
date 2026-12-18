@@ -6,6 +6,7 @@
  * the exemptions beside it.
  */
 
+import { vacuumWorld } from '../lib/problems/index.ts'
 import * as search from '../lib/search/index.ts'
 import { failureFixture, type ObservableCase, pathCase, solverCase } from '../lib/trace/index.ts'
 
@@ -97,6 +98,25 @@ const budget = {
 const climbing = { 'R3.stop': 'it ends where no move improves, or at its step budget' }
 const bestSoFar = { 'R3.objective': 'it reports only the best state so far, which has no quantity (README 2.8)' }
 const bits = () => search.bitStrings(8)
+const field = () => search.motionMaps.gap()
+const lattice = () => search.motionGrid(search.motionMaps.gap(), { spacing: 10 })
+// A wall across the map: no planner can get by it.
+const walled = () =>
+  search.obstacleMap({
+    width: 20,
+    height: 20,
+    obstacles: [{ kind: 'rectangle', x: 9, y: 0, width: 2, height: 20 }],
+    start: [2, 10],
+    goal: [18, 10],
+  })
+const barred = () => search.motionGrid(walled(), { spacing: 2 })
+const slippery = () => vacuumWorld({ slippery: true, erratic: false })
+const sampling = {
+  'R3.objective': 'it looks for a path by sampling: it descends no objective',
+  'R3.stop': 'it stops on reaching the goal or when its samples are drawn',
+}
+// No path exists, so these end stopped, with the reason said.
+const stuck = (make: Parameters<typeof failureFixture>[0]) => failureFixture(make, ['stopped'])
 
 const algorithms: ObservableCase[] = [
   solverCase('breadthFirstSearchAlgorithm', () => search.breadthFirstSearchAlgorithm(walk), { skip: finite }),
@@ -212,6 +232,39 @@ const algorithms: ObservableCase[] = [
   }),
   solverCase('graphplanAlgorithm', () => search.graphplanAlgorithm(moves()), { skip: finite }),
   solverCase('htnPlanAlgorithm', () => search.htnPlanAlgorithm(chores, [], ['hello']), { skip: finite }),
+  solverCase('rrtAlgorithm', () => search.rrtAlgorithm(field()), {
+    steps: 2000,
+    skip: sampling,
+    failure: stuck(() => search.rrtAlgorithm(walled(), { maxSamples: 20 })),
+  }),
+  solverCase('rrtStarAlgorithm', () => search.rrtStarAlgorithm(field(), { maxSamples: 1000 }), {
+    steps: 1000,
+    skip: { 'R3.stop': sampling['R3.stop'] },
+    failure: stuck(() => search.rrtStarAlgorithm(walled(), { maxSamples: 20 })),
+  }),
+  solverCase('prmAlgorithm', () => search.prmAlgorithm(field(), { maxSamples: 100 }), {
+    steps: 100,
+    skip: sampling,
+    failure: stuck(() => search.prmAlgorithm(walled(), { maxSamples: 20 })),
+  }),
+  solverCase('thetaStarSearchAlgorithm', () => search.thetaStarSearchAlgorithm(lattice()), {
+    steps: 200,
+    skip: finite,
+    failure: stuck(() => search.thetaStarSearchAlgorithm(barred())),
+  }),
+  solverCase('dStarLiteAlgorithm', () => search.dStarLiteAlgorithm(lattice()), {
+    steps: 500,
+    skip: finite,
+    failure: stuck(() => search.dStarLiteAlgorithm(barred())),
+  }),
+  solverCase('lrtaStarAlgorithm', () => search.lrtaStarAlgorithm(lattice(), { maxTrials: 3 }), {
+    steps: 500,
+    skip: finite,
+  }),
+  solverCase('andOrSearchAlgorithm', () => search.andOrSearchAlgorithm(vacuumWorld()), {
+    skip: finite,
+    failure: stuck(() => search.andOrSearchAlgorithm(slippery())),
+  }),
 ]
 
 const calls: ObservableCase[] = [
@@ -272,6 +325,13 @@ const calls: ObservableCase[] = [
   pathCase('forwardPlan', (tracer, policy) => search.forwardPlan(moves(), { tracer, policy })),
   pathCase('regressionPlan', (tracer, policy) => search.regressionPlan(moves(), { tracer, policy })),
   pathCase('partialOrderPlan', (tracer, policy) => search.partialOrderPlan(moves(), { tracer, policy })),
+  pathCase('rrt', (tracer, policy) => search.rrt(field(), { tracer, policy })),
+  pathCase('rrtStar', (tracer, policy) => search.rrtStar(field(), { maxSamples: 200, tracer, policy })),
+  pathCase('prm', (tracer, policy) => search.prm(field(), { maxSamples: 100, tracer, policy })),
+  pathCase('thetaStarSearch', (tracer, policy) => search.thetaStarSearch(lattice(), { tracer, policy })),
+  pathCase('dStarLite', (tracer, policy) => search.dStarLite(lattice(), { tracer, policy })),
+  pathCase('lrtaStar', (tracer, policy) => search.lrtaStar(lattice(), { maxTrials: 3, tracer, policy })),
+  pathCase('andOrSearch', (tracer, policy) => search.andOrSearch(vacuumWorld(), { tracer, policy })),
 ]
 
 /** One case per indexed algorithm of search, and one per function that runs one in a single call. */

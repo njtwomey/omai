@@ -485,8 +485,8 @@ export function krlsAlgorithm(data: LearnData, hyper: OnlineKernelHyper): Algori
     }),
     init: () => createKrlsState(m.d),
     step: (s) => krlsStep(s, row(s.step), y[s.step] ?? 0, hyper, kernel),
-    done: (s) => divergedIfNotFinite(s.sse, s.alpha) ?? (s.step >= m.n ? 'converged' : undefined),
-    reason: (_s, _t, status) => (status === 'converged' ? `all ${m.n} observations absorbed` : undefined),
+    done: (s) => divergedIfNotFinite(s.sse, s.alpha) ?? (s.step >= m.n ? 'completed' : undefined),
+    reason: (_s, _t, status) => (status === 'completed' ? `all ${m.n} observations absorbed` : undefined),
     observe: (s): ObservationOf<KrlsChannels> => ({
       metrics: {
         dictionarySize: s.dictionary.length,
@@ -786,8 +786,8 @@ export function normaAlgorithm(data: LearnData, hyper: NormaHyper): Algorithm<No
         cumulativeLoss: s.cumulativeLoss + loss,
       }
     },
-    done: (s) => divergedIfNotFinite(s.cumulativeLoss, s.coef) ?? (s.step >= total ? 'converged' : undefined),
-    reason: (_s, _t, status) => (status === 'converged' ? `all ${total} observations absorbed` : undefined),
+    done: (s) => divergedIfNotFinite(s.cumulativeLoss, s.coef) ?? (s.step >= total ? 'completed' : undefined),
+    reason: (_s, _t, status) => (status === 'completed' ? `all ${total} observations absorbed` : undefined),
     observe: (s): ObservationOf<NormaChannels> => ({
       metrics: {
         loss: s.step === 0 ? 0 : lossOf(hyper, s.error),

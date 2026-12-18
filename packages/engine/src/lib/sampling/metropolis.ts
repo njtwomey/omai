@@ -14,7 +14,6 @@ import {
   type ChannelTable,
   type CountSteps,
   channels,
-  type ObservationOf,
   type RealSteps,
   runAlgorithm,
   stateFromJson,
@@ -25,6 +24,7 @@ import {
 import { lowerCholesky, squareMatrix, vectorOf } from './_linear.ts'
 import {
   acceptWith,
+  checkTargetAcceptance,
   initState,
   type Welford,
   warmupDone,
@@ -371,9 +371,6 @@ export interface RandomWalkAdaptationRunOptions extends RandomWalkAdaptationOpti
 
 /** What {@link randomWalkAdaptationAlgorithm} writes. */
 export interface RandomWalkAdaptationChannels {
-  readonly acceptanceRate: RealSteps
-  readonly scale: RealSteps
-  readonly logDensity: RealSteps
   readonly 'adapt/stepSize': RealSteps
   readonly 'adapt/accept': RealSteps
   readonly 'adapt/window': CountSteps
@@ -386,13 +383,10 @@ export interface RandomWalkAdaptationChannels {
  * @example
  * ```ts
  * import { randomWalkAdaptationChannels } from 'omai-engine/sampling'
- * Object.keys(randomWalkAdaptationChannels).length // => 7
+ * Object.keys(randomWalkAdaptationChannels).length // => 4
  * ```
  */
 export const randomWalkAdaptationChannels: ChannelTable<RandomWalkAdaptationChannels> = {
-  acceptanceRate: stepChannels.real('acceptance probability of the transition', 'higher'),
-  scale: stepChannels.real('proposal scale'),
-  logDensity: stepChannels.real('log density at the current position'),
   'adapt/stepSize': stepChannels.real(adaptContract['adapt/stepSize'].description),
   'adapt/accept': stepChannels.real(adaptContract['adapt/accept'].description, 'higher'),
   'adapt/window': stepChannels.integer(adaptContract['adapt/window'].description),
@@ -431,30 +425,19 @@ export function randomWalkAdaptationAlgorithm(
 ): Algorithm<RwmWarmupState, keyof RandomWalkAdaptationChannels> {
   const dim = target.dim
   const goal = options.targetAcceptance ?? 0.234
-  if (!(goal > 0 && goal < 1)) {
-    throw new OmaiError('value', 'randomWalkAdaptation: targetAcceptance must lie in (0, 1)')
-  }
+  checkTargetAcceptance(goal, 'randomWalkAdaptation')
   const learnShape = options.adaptCovariance ?? true
   const initialScale = options.initialScale ?? 2.38 / Math.sqrt(dim)
   const half = Math.floor(options.numWarmup / 2)
   return {
     name: 'sampling/random-walk-adaptation',
     config: { dim, targetAcceptance: goal, adaptCovariance: learnShape, numWarmup: options.numWarmup },
-    schema: withContract(
-      channels({
-        metrics: {
-          acceptanceRate: { description: randomWalkAdaptationChannels.acceptanceRate.description, direction: 'higher' },
-          scale: { description: randomWalkAdaptationChannels.scale.description },
-          logDensity: { description: randomWalkAdaptationChannels.logDensity.description },
-        },
-      }),
-      {
-        'adapt/stepSize': adaptContract['adapt/stepSize'],
-        'adapt/accept': adaptContract['adapt/accept'],
-        'adapt/window': adaptContract['adapt/window'],
-        'adapt/logDensity': adaptContract['adapt/logDensity'],
-      },
-    ),
+    schema: withContract(channels({}), {
+      'adapt/stepSize': adaptContract['adapt/stepSize'],
+      'adapt/accept': adaptContract['adapt/accept'],
+      'adapt/window': adaptContract['adapt/window'],
+      'adapt/logDensity': adaptContract['adapt/logDensity'],
+    }),
     init: () => ({
       chain: initState(target, position, 'randomWalkAdaptation'),
       logScale: Math.log(initialScale),
@@ -481,13 +464,6 @@ export function randomWalkAdaptationAlgorithm(
       ctx.log('adapt/logDensity', tr.state.logDensity)
       return { chain: tr.state, logScale, history, shape, acceptance: tr.info.acceptanceRate }
     },
-    observe: (s): ObservationOf<RandomWalkAdaptationChannels> => ({
-      metrics: {
-        ...(s.acceptance === undefined ? {} : { acceptanceRate: s.acceptance }),
-        scale: Math.exp(s.logScale),
-        logDensity: s.chain.logDensity,
-      },
-    }),
     done: (s, t) => warmupDone(t, options.numWarmup, s.chain.position, Math.exp(s.logScale)),
     reason: (_, __, status) => warmupReason(options.numWarmup, status),
     serialise: (s) => ({
@@ -555,9 +531,7 @@ export function randomWalkAdaptationKernel(target: LogDensity, state: RwmWarmupS
 export function randomWalkAdaptation(target: LogDensity, options: RandomWalkAdaptationOptions = {}): Adaptation {
   const dim = target.dim
   const goal = options.targetAcceptance ?? 0.234
-  if (!(goal > 0 && goal < 1)) {
-    throw new OmaiError('value', 'randomWalkAdaptation: targetAcceptance must lie in (0, 1)')
-  }
+  checkTargetAcceptance(goal, 'randomWalkAdaptation')
   return {
     name: 'randomWalkAdaptation',
     dim,

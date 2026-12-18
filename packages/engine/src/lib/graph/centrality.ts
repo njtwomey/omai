@@ -381,7 +381,8 @@ function brandes(
       cursor: st.cursor,
       source: st.source,
     }),
-    done: (st) => (st.cursor >= st.sources.length ? 'converged' : undefined),
+    done: (st) => (st.cursor >= st.sources.length ? 'completed' : undefined),
+    reason: (st, _t, status) => (status === 'completed' ? `all ${st.sources.length} sources are done` : undefined),
     ...codec<BetweennessState>(),
   }
 }

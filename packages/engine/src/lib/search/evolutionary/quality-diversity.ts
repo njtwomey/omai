@@ -7,9 +7,10 @@
 import { meanOf, OmaiError } from '../../base/index.ts'
 import { kNearest } from '../../numerics/spatial/index.ts'
 import { foldIn, type Key } from '../../random/index.ts'
-import { toFlat } from '../../tensor/index.ts'
+import { tensor, toFlat } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type CandidateTally,
   type ChannelTable,
   type CountSteps,
   channels,
@@ -17,6 +18,8 @@ import {
   type RealSteps,
   runAlgorithm,
   stepChannels,
+  type TensorSteps,
+  tallyOf,
 } from '../../trace/index.ts'
 import { draws } from '../_draw.ts'
 import type { SearchRunOptions } from '../problem.ts'
@@ -58,6 +61,8 @@ export interface MapElitesState<G> {
   readonly archive: ReadonlyMap<number, Elite<G>>
   readonly evaluations: number
   readonly iteration: number
+  /** The fitness evaluations, by whether they gave a number: a NaN genome is never an elite. */
+  readonly tally: CandidateTally
 }
 
 /** The result of MAP-Elites: the filled cells with their elites, coverage and QD score. */
@@ -70,6 +75,8 @@ export interface MapElitesResult<G> {
   readonly qdScore: number
   readonly best: Elite<G> | null
   readonly evaluations: number
+  /** The fitness evaluations, by whether they gave a number (a NaN one is passed over). */
+  readonly tally: CandidateTally
 }
 
 function cellOf(
@@ -102,6 +109,8 @@ export interface MapElitesChannels {
   readonly coverage: RealSteps
   readonly qdScore: RealSteps
   readonly best: RealSteps
+  readonly cells: TensorSteps<'int32'>
+  readonly elites: TensorSteps<'float64'>
 }
 
 /**
@@ -110,13 +119,15 @@ export interface MapElitesChannels {
  * @example
  * ```ts
  * import { mapElitesChannels } from 'omai-engine/search/evolutionary'
- * Object.keys(mapElitesChannels) // => ['coverage', 'qdScore', 'best']
+ * Object.keys(mapElitesChannels) // => ['coverage', 'qdScore', 'best', 'cells', 'elites']
  * ```
  */
 export const mapElitesChannels: ChannelTable<MapElitesChannels> = {
   coverage: stepChannels.real('fraction of cells filled', 'higher'),
   qdScore: stepChannels.real('sum of elite fitnesses', 'higher'),
   best: stepChannels.real('best elite fitness', 'higher'),
+  cells: stepChannels.int32('the filled cells of the archive, row-major over the bins, in increasing order', 'filled'),
+  elites: stepChannels.float64('the fitness of the elite of each filled cell', 'filled'),
 }
 
 /**
@@ -144,11 +155,15 @@ export function mapElitesAlgorithm<G>(
   const { cells } = mapConfig(options)
   const initial = options.initial ?? 100
   const batch = options.batch ?? 50
-  const offer = (archive: Map<number, Elite<G>>, genome: G): void => {
-    const e = { genome, fitness: problem.fitness(genome), descriptor: problem.descriptor(genome) }
+  /** Offer a genome to its cell, and return its fitness. One that is not a number takes no cell. */
+  const offer = (archive: Map<number, Elite<G>>, genome: G): number => {
+    const fitness = problem.fitness(genome)
+    if (Number.isNaN(fitness)) return fitness
+    const e = { genome, fitness, descriptor: problem.descriptor(genome) }
     const c = cellOf(e.descriptor, options.bins, options.bounds)
     const old = archive.get(c)
     if (old === undefined || e.fitness > old.fitness) archive.set(c, e)
+    return fitness
   }
   return {
     name: 'map-elites',
@@ -159,19 +174,24 @@ export function mapElitesAlgorithm<G>(
         qdScore: { description: mapElitesChannels.qdScore.description, direction: 'higher' },
         best: { description: mapElitesChannels.best.description, direction: 'higher' },
       },
+      tensors: {
+        cells: { role: 'state', description: mapElitesChannels.cells.description, shape: ['filled'] },
+        elites: { role: 'state', description: mapElitesChannels.elites.description, shape: ['filled'] },
+      },
     }),
     init: (key) => {
       const archive = new Map<number, Elite<G>>()
-      for (let i = 0; i < initial; i++) offer(archive, problem.random(foldIn(key, i)))
-      return { archive, evaluations: initial, iteration: 0 }
+      const scores = Array.from({ length: initial }, (_, i) => offer(archive, problem.random(foldIn(key, i))))
+      return { archive, evaluations: initial, iteration: 0, tally: tallyOf(scores) }
     },
     step: (s, ctx) => {
       const d = draws(ctx.key)
       const archive = new Map(s.archive)
       const elites = [...s.archive.values()]
+      const scores: number[] = []
       for (let i = 0; i < batch; i++) {
         if (elites.length === 0) {
-          offer(archive, problem.random(d.key()))
+          scores.push(offer(archive, problem.random(d.key())))
           continue
         }
         const a = elites[d.int(elites.length)] as Elite<G>
@@ -179,13 +199,16 @@ export function mapElitesAlgorithm<G>(
         if (problem.crossover !== undefined && elites.length > 1) {
           child = problem.crossover(d.key(), a.genome, (elites[d.int(elites.length)] as Elite<G>).genome)
         }
-        offer(archive, problem.mutate(d.key(), child))
+        scores.push(offer(archive, problem.mutate(d.key(), child)))
       }
-      return { archive, evaluations: s.evaluations + batch, iteration: s.iteration + 1 }
+      return {
+        archive,
+        evaluations: s.evaluations + batch,
+        iteration: s.iteration + 1,
+        tally: tallyOf(scores, s.tally),
+      }
     },
-    done: (s) =>
-      s.archive.size > 0 && [...s.archive.values()].every((e) => Number.isNaN(e.fitness)) ? 'diverged' : undefined,
-    reason: (_s, _t, status) => (status === 'diverged' ? 'no elite has a fitness that is a number' : undefined),
+    tally: (s) => s.tally,
     observe: (s): ObservationOf<MapElitesChannels> => {
       let qd = 0
       let best = Number.NEGATIVE_INFINITY
@@ -194,7 +217,15 @@ export function mapElitesAlgorithm<G>(
         if (e.fitness > best) best = e.fitness
       }
       const held = best === Number.NEGATIVE_INFINITY ? {} : { best }
-      return { metrics: { coverage: s.archive.size / cells, qdScore: qd, ...held } }
+      const filled = [...s.archive.keys()].sort((a, b) => a - b)
+      const shape = [filled.length]
+      return {
+        metrics: { coverage: s.archive.size / cells, qdScore: qd, ...held },
+        tensors: {
+          cells: { role: 'state', value: tensor(filled, { dtype: 'int32' }), shape },
+          elites: { role: 'state', value: filled.map((c) => s.archive.get(c)?.fitness ?? Number.NaN), shape },
+        },
+      }
     },
   }
 }
@@ -232,7 +263,8 @@ export function mapElites<G>(problem: QualityDiversityProblem<G>, options: MapEl
     qdScore += e.fitness
     if (best === null || e.fitness > best.fitness) best = e
   }
-  return { archive: state.archive, coverage: state.archive.size / cells, qdScore, best, evaluations: state.evaluations }
+  const { archive, evaluations, tally } = state
+  return { archive, coverage: archive.size / cells, qdScore, best, evaluations, tally }
 }
 
 /** Options of {@link noveltySearch}. */
@@ -264,6 +296,11 @@ export interface NoveltyState<G> {
   /** The fittest genome seen (by `fitness`, when the problem has one). */
   readonly best: G
   readonly bestFitness: number
+  /**
+   * The genomes evaluated, by whether their behaviour and fitness were numbers. One whose behaviour has a NaN has no
+   * novelty: it is left out of the neighbours and the archive and is no parent while another has a novelty.
+   */
+  readonly tally: CandidateTally
 }
 
 /** A novelty-search problem: random genomes, mutation and a behaviour; fitness is optional (only tracked). */
@@ -279,15 +316,20 @@ function noveltyOf(
   archive: readonly (readonly number[])[],
   k: number,
 ): number[] {
-  const pool = [...behaviours, ...archive]
+  // A behaviour with a NaN is at no distance from anything: it has no novelty and is nobody's neighbour.
+  const placed = behaviours.map((b) => !b.some(Number.isNaN))
+  const pool = [...behaviours.filter((_, i) => placed[i]), ...archive]
   const m = Math.min(k, pool.length - 1)
-  if (m < 1) return behaviours.map(() => 0)
+  if (m < 1) return placed.map((p) => (p ? 0 : Number.NaN))
   // Mean distance to the k nearest others in the population and archive (numerics' brute-force kNearest).
   const near = kNearest(pool as number[][], undefined, m, { excludeSelf: true })
   const dist = toFlat(near.distances)
-  return behaviours.map((_, i) => {
+  let row = 0
+  return placed.map((p) => {
+    if (!p) return Number.NaN
     let s = 0
-    for (let j = 0; j < m; j++) s += dist[i * m + j] ?? 0
+    for (let j = 0; j < m; j++) s += dist[row * m + j] ?? 0
+    row++
     return s / m
   })
 }
@@ -350,15 +392,17 @@ export function noveltySearchAlgorithm<G>(
     const added = behaviours.filter((_, i) => (novelty[i] ?? 0) > threshold)
     let best = s?.best ?? (population[0] as G)
     let bestFitness = s?.bestFitness ?? Number.NEGATIVE_INFINITY
-    for (const g of population) {
+    const values = population.map((g, i) => {
       const f = score(g)
       if (f > bestFitness) {
         best = g
         bestFitness = f
       }
-    }
+      return Number.isNaN(novelty[i]) ? Number.NaN : f
+    })
     const found = s?.found ?? (isGoal === undefined ? null : (population.find((g) => isGoal(g)) ?? null))
-    return { behaviours, novelty, archive: [...archive, ...added], best, bestFitness, found }
+    const tally = tallyOf(values, s?.tally)
+    return { behaviours, novelty, archive: [...archive, ...added], best, bestFitness, found, tally }
   }
   return {
     name: 'novelty-search',
@@ -376,10 +420,14 @@ export function noveltySearchAlgorithm<G>(
     },
     step: (s, ctx) => {
       const d = draws(ctx.key)
+      // Parents come from the genomes that have a novelty, or from all of them while none has.
+      const placed = [...s.novelty.keys()].filter((i) => !Number.isNaN(s.novelty[i]))
+      const parents = placed.length > 0 ? placed : [...s.novelty.keys()]
+      const draw = (): number => parents[d.int(parents.length)] as number
       const children = Array.from({ length: size }, () => {
-        let w = d.int(size)
+        let w = draw()
         for (let t = 1; t < tournament; t++) {
-          const c = d.int(size)
+          const c = draw()
           if ((s.novelty[c] ?? 0) > (s.novelty[w] ?? 0)) w = c
         }
         return problem.mutate(d.key(), s.population[w] as G)
@@ -392,13 +440,17 @@ export function noveltySearchAlgorithm<G>(
       }
     },
     done: (s) => (s.found !== null ? 'converged' : undefined),
-    observe: (s): ObservationOf<NoveltySearchChannels> => ({
-      metrics: {
-        novelty: meanOf(s.novelty),
-        archive: s.archive.length,
-        best: s.bestFitness,
-      },
-    }),
+    tally: (s) => s.tally,
+    observe: (s): ObservationOf<NoveltySearchChannels> => {
+      const numbered = s.novelty.filter((v) => !Number.isNaN(v))
+      return {
+        metrics: {
+          ...(numbered.length === 0 ? {} : { novelty: meanOf(numbered) }),
+          archive: s.archive.length,
+          best: s.bestFitness,
+        },
+      }
+    },
   }
 }
 

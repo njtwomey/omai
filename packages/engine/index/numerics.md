@@ -4,7 +4,7 @@
 
 Numerical methods, scipy and numpy.linalg style, one subfolder per topic with an import path of its own: `numerics/linalg` (dense linear algebra: `solve`, `svd`, `eigh`, `qr`), `numerics/sparse` (`csr`, Krylov solvers), `numerics/special` (`gamma`, `erf`), `numerics/quadrature` (`quad`), `numerics/roots`, `numerics/interpolate`, `numerics/fourier` (`fft`), `numerics/polynomial`, `numerics/approximation`, `numerics/convolution`, `numerics/differentiate`, `numerics/geometry`, `numerics/spatial` (nearest-neighbour search) and `numerics/inverse`.
 
-107 entries, too many for one page, so this one has the names by folder and file. For a line on each,
+114 entries, too many for one page, so this one has the names by folder and file. For a line on each,
 with its `path:line`, open the page linked under the folder, or search that page for the name.
 
 ## numerics/approximation
@@ -62,6 +62,7 @@ Interpolation, scipy.interpolate style: polynomial interpolation in barycentric 
 Files in `src/lib/numerics/interpolate/`; import from `omai-engine/numerics/interpolate`. One line per name: [numerics/interpolate.md](numerics/interpolate.md).
 
 - `grid.ts`: `interp1d`
+- `polynomial.ts`: `differentiationMatrix`, `lebesgueFunction`
 - `scattered.ts`: `rbfInterpolator`
 - `smoothing.ts`: `univariateSplineAlgorithm`
 - `splines.ts`: `cubicSpline`
@@ -85,7 +86,7 @@ Files in `src/lib/numerics/linalg/`; import from `omai-engine/numerics/linalg`. 
 - `randomized.ts`: Randomised SVD, range finder and random projections. Names: `haarOrthogonal`
 - `basics.ts`: `norm`
 - `cholesky.ts`: `choInverse`, `cholesky`, `pivotedCholesky`
-- `completion.ts`: `alsCompletionAlgorithm`, `implicitAlsAlgorithm`, `sgdCompletionAlgorithm`, `softImputeAlgorithm`
+- `completion.ts`: `alsCompletionAlgorithm`, `implicitAlsAlgorithm`, `sgdCompletionAlgorithm`, `softImputeAlgorithm`, `svdppAlgorithm`
 - `eig-options.ts`: `eigenIteration`
 - `eig.ts`: `eig`, `inverseIterationAlgorithm`, `powerIterationAlgorithm`, `rayleighQuotientIterationAlgorithm`
 - `eigh.ts`: `eigh`
@@ -134,7 +135,7 @@ Files in `src/lib/numerics/sparse/`; import from `omai-engine/numerics/sparse`. 
 
 - `iterative.ts`: Krylov solvers: CG, BiCGSTAB, GMRES and MINRES with preconditioners. Names: `cg`, `bicgstabAlgorithm`, `gmresAlgorithm`, `minresAlgorithm`
 - `batched-cg.ts`: `batchedCg`, `slqLogdet`
-- `csr.ts`: `csr`
+- `csr.ts`: `columnNeighbours`, `csr`
 - `eigen.ts`: `eigsh`, `arnoldiAlgorithm`, `svdsAlgorithm`
 - `lanczos-steps.ts`: `lanczosAlgorithm`
 - `multigrid.ts`: `multigridAlgorithm`
@@ -150,6 +151,7 @@ Files in `src/lib/numerics/spatial/`; import from `omai-engine/numerics/spatial`
 - `brute.ts`: `kNearest`
 - `graphs.ts`: `hnswAlgorithm`, `nnDescentAlgorithm`
 - `label-tree.ts`: `beamSearch`, `labelTree`
+- `quantisation.ts`: `codePrefixTree`, `residualQuantiser`, `residualQuantiserAlgorithm`
 - `trees.ts`: `kdTree`
 
 ## numerics/special

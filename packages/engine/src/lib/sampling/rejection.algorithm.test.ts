@@ -81,7 +81,7 @@ describe('the rejection algorithms: state, paths, invariants', () => {
       const stored = JSON.parse(JSON.stringify(alg.serialise?.(half)))
       const rest = runAlgorithm(alg, { maxSteps: 983, start: { state: stored, step: 17, serialised: true } })
       expect(stateToJson(rest.state)).toEqual(stateToJson(whole.state))
-      expect(whole.status).toBe('converged')
+      expect(whole.status).toBe('completed')
     })
 
     it(`${name}: logs the proposal, whether it was kept, the running count and rate`, () => {

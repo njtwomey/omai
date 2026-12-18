@@ -5,13 +5,14 @@
  */
 
 import { valueAndGrad } from '../autodiff/index.ts'
-import { meanOf, OmaiError, varianceOf } from '../base/index.ts'
+import { meanOf, OmaiError, range, varianceOf } from '../base/index.ts'
 import { explainedVarianceScore } from '../metrics/index.ts'
 import type { ActivationName, Params } from '../nn/index.ts'
 import type { GradientTransformation, ParamTree } from '../optim/index.ts'
 import { foldIn, type Key, key as makeKey } from '../random/index.ts'
 import {
   categoricalPolicy,
+  type Decision,
   gaussianPolicy,
   minibatchIndices,
   type PolicyHead,
@@ -25,12 +26,15 @@ import {
   clip,
   exp,
   fromStorage,
+  fromVector,
+  greater,
   item,
   logSoftmax,
   mean,
   mul,
   primalOf,
   sliceAxis,
+  softmax,
   square,
   sub,
   sum,
@@ -38,7 +42,18 @@ import {
   take,
   toFlat,
   type Value,
+  where,
 } from '../tensor/index.ts'
+import {
+  type ChannelFor,
+  type ChannelTable,
+  type RealSteps,
+  type Stepped,
+  type Steps,
+  stepChannel,
+  stepChannels,
+  valueTypes,
+} from '../trace/index.ts'
 import {
   actionBox,
   actionCount,
@@ -69,6 +84,43 @@ export interface ActorCriticOptions {
   readonly squash?: boolean
   /** The initialisation key (default key(0)). */
   readonly key?: Key
+  /**
+   * The actions an observation allows, as a truthy entry per action (discrete actions only; default all of them). A
+   * forbidden action is never drawn, and the probabilities, their entropy and their gradients are over the allowed ones
+   * alone (Huang and Ontanon, 2022).
+   */
+  readonly actionMask?: (observation: readonly number[]) => ArrayLike<number | boolean>
+}
+
+/** The logit of a forbidden action: its probability is exactly zero in float64 (stable-baselines3-contrib's value). */
+const MASKED_LOGIT = -1e8
+
+/** The mask of each observation of a batch, one row of 1s and 0s per observation. */
+export function actionMasks(
+  observations: Value,
+  k: number,
+  mask: NonNullable<ActorCriticOptions['actionMask']>,
+): Tensor {
+  const [rows = 0, d = 0] = observations.shape
+  const flat = toFlat(primalOf(observations))
+  return rowsTensor(
+    range(rows).map((i) => {
+      const allowed = mask(flat.slice(i * d, (i + 1) * d))
+      if (allowed.length !== k) {
+        throw new OmaiError('shape', `actionMask: ${allowed.length} entries for ${k} actions`)
+      }
+      const row = range(k).map((a) => (allowed[a] ? 1 : 0))
+      if (!row.includes(1)) throw new OmaiError('value', 'actionMask: an observation allows no action')
+      return row
+    }),
+    k,
+  )
+}
+
+/** Logits with those of forbidden actions pushed to where their probability is zero. */
+export function maskLogits(logits: Value, observations: Value, mask: ActorCriticOptions['actionMask']): Value {
+  if (mask === undefined) return logits
+  return where(greater(actionMasks(observations, logits.shape[1] ?? 0, mask), 0), logits, MASKED_LOGIT)
 }
 
 /** The parameters of an actor-critic: the policy (network and log std), the value network and an optional cost one. */
@@ -76,6 +128,42 @@ export interface ActorCriticParams {
   readonly policy: Params
   readonly value: Params
   readonly cost?: Params
+}
+
+/**
+ * The distribution of one action of a policy: the probability of each action, or the mean and standard deviation of the
+ * Gaussian over a box action space (before any squashing).
+ */
+export type ActionDistribution =
+  | { readonly discrete: true; readonly probabilities: Tensor<'float64'> }
+  | { readonly discrete: false; readonly mean: Tensor<'float64'>; readonly std: Tensor<'float64'> }
+
+/** What lies behind an action of a policy agent: the distribution it was drawn from and the critic's value. */
+export interface PolicyActChannels {
+  readonly 'act/policy': Stepped<readonly ActionDistribution[]>
+  readonly 'act/value': RealSteps
+}
+
+const actionDistributionType = valueTypes.either(
+  'discrete',
+  valueTypes.record({ discrete: valueTypes.flag(), probabilities: valueTypes.float64(['actions']) }),
+  valueTypes.record({
+    discrete: valueTypes.flag(),
+    mean: valueTypes.float64(['actions']),
+    std: valueTypes.float64(['actions']),
+  }),
+)
+
+/** The declaration of an `act/policy` channel. */
+export const policyChannel: ChannelFor<Stepped<readonly ActionDistribution[]>> = stepChannel(
+  'the distribution the action is drawn from (a Gaussian: before any squashing)',
+  actionDistributionType,
+)
+
+/** The act channels of a policy agent. */
+export const policyActChannels: ChannelTable<PolicyActChannels> = {
+  'act/policy': policyChannel,
+  'act/value': stepChannels.real("the critic's value of the observation"),
 }
 
 /** A batch of policy distributions by their parameters. */
@@ -130,9 +218,12 @@ export function actorCritic(
   const logStd0 = fromStorage(new Float64Array(k).fill(options.logStdInit ?? 0), [k], 'float64')
   const policyParams: Params =
     discrete || stateStd ? { net: policyNet.params } : { net: policyNet.params, logStd: logStd0 }
+  if (options.actionMask !== undefined && !discrete) {
+    throw new OmaiError('value', `${name}: an action mask needs a discrete action space`)
+  }
   const dist = (p: Params, x: Value): PolicyDist => {
     const out = policyNet.apply(p['net'] as Params, x)
-    if (discrete) return { kind: 'categorical', logits: out }
+    if (discrete) return { kind: 'categorical', logits: maskLogits(out, x, options.actionMask) }
     if (stateStd) {
       const ls = clip(sliceAxis(out, 1, k, 2 * k), LOG_STD_MIN, LOG_STD_MAX)
       return { kind: 'gaussian', mean: sliceAxis(out, 1, 0, k), logStd: ls }
@@ -199,6 +290,28 @@ export function distRows(q: PolicyDist, rows: Tensor): PolicyDist {
     : { kind: 'gaussian', mean: take(q.mean, rows, 0), logStd: take(q.logStd, rows, 0) }
 }
 
+/** The distribution of the single row of a batch, as a channel holds it. */
+export function actionDistribution(q: PolicyDist): ActionDistribution {
+  const row = (x: Value): Tensor<'float64'> => fromVector(toFlat(x))
+  return q.kind === 'categorical'
+    ? { discrete: true, probabilities: row(softmax(q.logits, -1)) }
+    : { discrete: false, mean: row(q.mean), std: row(exp(q.logStd)) }
+}
+
+/** The act channels of one decision of an actor-critic. */
+export function policyBehind(
+  net: ActorCritic,
+  params: ActorCriticParams,
+  observation: readonly number[],
+  step: Steps,
+): Decision<PolicyAction, PolicyActChannels>['channels'] {
+  const rows = (): Tensor => rowsTensor([observation], net.observationSize)
+  return {
+    'act/policy': step('act/policy', () => actionDistribution(net.dist(params.policy, rows()))),
+    'act/value': step('act/value', () => toFlat(net.value(params.value, rows()))[0] ?? 0),
+  }
+}
+
 /** The concrete (untraced) version of a distribution. */
 function concrete(q: PolicyDist): PolicyDist {
   return q.kind === 'categorical'
@@ -254,9 +367,24 @@ function estimates(
 }
 
 /**
+ * How networks with a memory read a rollout. `rows` are the observations of the steps, then those to bootstrap from, and
+ * `boot` maps a step index (or the number of steps, for the one after the rollout) to the latter.
+ */
+export type RolloutReader = (
+  rows: readonly (readonly number[])[],
+  boot: ReadonlyMap<number, number>,
+) => {
+  /** The policy at each step. */
+  readonly dist: PolicyDist
+  /** A value network at every row. */
+  values(net: Params): readonly number[]
+}
+
+/**
  * Turn the pending transitions of a rollout into a batch in one forward pass of each network: values of every
  * observation, of the final observations of truncated steps (their bootstrap) and of the observation after the last
  * step, the behaviour policy's log-probabilities, and GAE advantages and returns (with `cost`, for the cost too).
+ * `read` replaces the forward pass for networks that take more than one observation at a time.
  */
 export function prepareRollout(
   net: ActorCritic,
@@ -265,6 +393,7 @@ export function prepareRollout(
   gamma: number,
   lambda: number,
   cost?: (t: Transition<readonly number[], PolicyAction>) => number,
+  read?: RolloutReader,
 ): RolloutBatch {
   const n = pending.length
   const d = net.observationSize
@@ -283,12 +412,14 @@ export function prepareRollout(
     boot.set(n, rows.length)
     rows.push(last.nextObservation)
   }
-  const all = rowsTensor(rows, d)
-  const obs = rowsTensor(observations, d)
+  const seen = read?.(rows, boot) ?? {
+    dist: net.dist(params.policy, rowsTensor(observations, d)),
+    values: (v: Params) => toFlat(net.value(v, rowsTensor(rows, d))),
+  }
   const actions = pending.map((t) => t.action)
-  const oldDist = concrete(net.dist(params.policy, obs))
+  const oldDist = concrete(seen.dist)
   const logProbs = toFlat(net.head(oldDist).logProb(net.actions(actions)))
-  const values = toFlat(net.value(params.value, all))
+  const values = seen.values(params.value)
   const reward = estimates(
     pending,
     pending.map((t) => t.reward),
@@ -299,7 +430,7 @@ export function prepareRollout(
     lambda,
   )
   if (cost === undefined || params.cost === undefined) return { observations, actions, logProbs, oldDist, reward }
-  const costValues = toFlat(net.value(params.cost, all))
+  const costValues = seen.values(params.cost)
   return {
     observations,
     actions,
@@ -339,10 +470,32 @@ export interface ValueHead {
   readonly oldValues: readonly number[]
 }
 
+/** Rows of a rollout, with the policy's distribution and the value networks' outputs on them. */
+export interface PpoMinibatch {
+  /** The rows of the rollout, in the order of the outputs. */
+  readonly rows: readonly number[]
+  dist(policy: Params): PolicyDist
+  value(net: Params): Value
+}
+
+/** Shuffled rows of the rollout, each minibatch read through the feed-forward networks. */
+export function rowMinibatches(
+  net: ActorCritic,
+  batch: RolloutBatch,
+  batchSize: number,
+): (key: Key) => readonly PpoMinibatch[] {
+  return (key) =>
+    minibatchIndices(batch.observations.length, batchSize, key).map((rows) => {
+      const obs = rowsTensor(pick(batch.observations, rows), net.observationSize)
+      return { rows, dist: (policy) => net.dist(policy, obs), value: (v) => net.value(v, obs) }
+    })
+}
+
 /** The configuration of {@link ppoEpochs}. */
 export interface PpoEpochConfig {
   readonly epochs: number
-  readonly batchSize: number
+  /** The minibatches of one epoch, drawn from its key (see {@link rowMinibatches}). */
+  readonly minibatches: (key: Key) => readonly PpoMinibatch[]
   /** The surrogate objective to maximise on a minibatch. */
   readonly objective: (inputs: ObjectiveInputs) => Value
   readonly clipRange: number
@@ -370,7 +523,7 @@ const pick = <T>(xs: readonly T[], idx: readonly number[]): T[] => idx.map((i) =
  * KL, training stops as soon as a minibatch's approximate KL exceeds 1.5 times the target (before that step).
  */
 export function ppoEpochs(
-  net: ActorCritic,
+  net: Pick<ActorCritic, 'head' | 'actions'>,
   params: ActorCriticParams,
   optState: unknown,
   opt: GradientTransformation,
@@ -380,16 +533,14 @@ export function ppoEpochs(
   config: PpoEpochConfig,
   key: Key,
 ): PpoEpochResult {
-  const n = batch.observations.length
-  const d = net.observationSize
   let p = params
   let state = optState
   const sums: Record<string, number> = {}
   let count = 0
   let stopped = false
   for (let epoch = 0; epoch < config.epochs && !stopped; epoch++) {
-    for (const idx of minibatchIndices(n, config.batchSize, foldIn(key, epoch))) {
-      const obs = rowsTensor(pick(batch.observations, idx), d)
+    for (const minibatch of config.minibatches(foldIn(key, epoch))) {
+      const idx = minibatch.rows
       const actions = net.actions(pick(batch.actions, idx))
       const oldLogProb = vectorTensor(pick(batch.logProbs, idx))
       const adv = pick(advantages, idx)
@@ -403,7 +554,7 @@ export function ppoEpochs(
       const aux: Record<string, number> = {}
       const loss = (tree: ParamTree): Value => {
         const q = tree as ActorCriticParams
-        const dist = net.dist(q.policy, obs)
+        const dist = minibatch.dist(q.policy)
         const head = net.head(dist)
         const logProb = head.logProb(actions)
         const objective = config.objective({
@@ -417,7 +568,7 @@ export function ppoEpochs(
         for (const t of targets) {
           const net2 = q[t.slot]
           if (net2 === undefined) continue
-          let v = net.value(net2, obs)
+          let v = minibatch.value(net2)
           if (config.clipRangeVf !== undefined)
             v = add(t.old, clip(sub(v, t.old), -config.clipRangeVf, config.clipRangeVf))
           const vl = mean(square(sub(t.returns, v)))

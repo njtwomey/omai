@@ -102,7 +102,7 @@ export interface FindSState {
  * Find-S as a stepped algorithm, one training example per step: negatives are ignored, a positive generalises the
  * hypothesis minimally (an unset attribute takes the example's value, a differing one becomes `'?'`), starting from the
  * hypothesis that matches nothing. It logs the boundary sizes and the example with the hypothesis after it, and is done
- * (`converged`) after the last example. The state serialises.
+ * (`completed`) after the last example. The state serialises.
  *
  * @param examples - The training examples.
  * @returns The algorithm.
@@ -146,7 +146,8 @@ export function findSAlgorithm(
       ctx.emit('vs/example', { example: [...e.values], positive: e.positive, S: [h], G: [] })
       return { hypothesis: h, seen: st.seen + 1 }
     },
-    done: (st) => (st.seen >= examples.length ? 'converged' : undefined),
+    done: (st) => (st.seen >= examples.length ? 'completed' : undefined),
+    reason: (_st, _t, status) => (status === 'completed' ? `all ${examples.length} examples are seen` : undefined),
     serialise: (st) => stateToJson(st),
     deserialise: (j) => stateFromJson(j) as FindSState,
   }
@@ -313,7 +314,9 @@ export function candidateEliminationAlgorithm(
       ctx.emit('vs/example', { example: [...e.values], positive: e.positive, S, G } as unknown as Json)
       return { specific: S, general: G, seen: s.seen + 1, collapsed: S.length === 0 || G.length === 0 }
     },
-    done: (s) => (s.seen >= examples.length || s.collapsed ? 'converged' : undefined),
+    // A collapsed version space is an answer (no conjunction fits), so it is a test that passed; the last example is a count.
+    done: (s) => (s.collapsed ? 'converged' : s.seen >= examples.length ? 'completed' : undefined),
+    reason: (_s, _t, status) => (status === 'completed' ? `all ${examples.length} examples are seen` : undefined),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as VersionSpaceState,
   }

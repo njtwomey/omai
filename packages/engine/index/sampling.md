@@ -23,7 +23,7 @@ Monte Carlo, BlackJAX and ArviZ style: log-density targets, Metropolis, Barker, 
 - function `paretoSmoothedWeights`: Pareto-smoothed importance weights (PSIS, as ArviZ). `src/lib/sampling/importance.ts:398` `omai-engine/sampling`
 - function `pseudoMarginalMetropolis`: Pseudo-marginal random-walk Metropolis on a noisy unbiased likelihood estimate. `src/lib/sampling/pmcmc.ts:61` `omai-engine/sampling`
 - function `randomWalkMetropolis`: Random-walk Metropolis kernel; Langevin kernels sit in langevin.ts. `src/lib/sampling/metropolis.ts:165` `omai-engine/sampling`
-- function `sampleChains`: Run several chains of any MCMC kernel. `src/lib/sampling/chains.ts:474` `omai-engine/sampling`
+- function `sampleChains`: Run several chains of any MCMC kernel. `src/lib/sampling/chains.ts:478` `omai-engine/sampling`
 - function `selfNormalisedEstimate`: Self-normalised importance estimate with delta-method standard error and ESS. `src/lib/sampling/importance.ts:82` `omai-engine/sampling`
 - function `sghmcKernel`: Stochastic-gradient Hamiltonian Monte Carlo kernel with friction, for minibatch gradients. `src/lib/sampling/sghmc.ts:60` `omai-engine/sampling`
 - function `smcSampler`: Sequential Monte Carlo sampler with adaptive tempering. `src/lib/sampling/smc.ts:583` `omai-engine/sampling`
@@ -34,12 +34,12 @@ Monte Carlo, BlackJAX and ArviZ style: log-density targets, Metropolis, Barker, 
 
 - algorithm `adaptiveRejectionAlgorithm`: Adaptive rejection sampling. `src/lib/sampling/rejection.ts:525` `omai-engine/sampling`
 - algorithm `aisAlgorithm`: Annealed importance sampling. `src/lib/sampling/smc.ts:736` `omai-engine/sampling`
-- algorithm `mclmcAdaptationAlgorithm`: MCLMC tuning. `src/lib/sampling/mclmc.ts:308` `omai-engine/sampling`
+- algorithm `mclmcAdaptationAlgorithm`: MCLMC tuning. `src/lib/sampling/mclmc.ts:304` `omai-engine/sampling`
 - algorithm `nestedAlgorithm`: Nested sampling, one live-point replacement per step, with evidence and error. `src/lib/sampling/nested.ts:306` `omai-engine/sampling`
-- algorithm `randomWalkAdaptationAlgorithm`: Random-walk Metropolis warm-up. `src/lib/sampling/metropolis.ts:427` `omai-engine/sampling`
+- algorithm `randomWalkAdaptationAlgorithm`: Random-walk Metropolis warm-up. `src/lib/sampling/metropolis.ts:421` `omai-engine/sampling`
 - algorithm `ratioOfUniformsAlgorithm`: Ratio-of-uniforms sampling. `src/lib/sampling/rejection.ts:796` `omai-engine/sampling`
 - algorithm `rejectionAlgorithm`: Rejection sampling. `src/lib/sampling/rejection.ts:236` `omai-engine/sampling`
-- algorithm `samplerAlgorithm`: Run any MCMC kernel as a steppable Algorithm. `src/lib/sampling/chains.ts:222` `omai-engine/sampling`
+- algorithm `samplerAlgorithm`: Run any MCMC kernel as a steppable Algorithm. `src/lib/sampling/chains.ts:226` `omai-engine/sampling`
 - algorithm `smcAlgorithm`: Sequential Monte Carlo, one tempering step at a time. `src/lib/sampling/smc.ts:455` `omai-engine/sampling`
 - algorithm `svgdAlgorithm`: Stein variational gradient descent. `src/lib/sampling/langevin.ts:482` `omai-engine/sampling`
 - algorithm `varianceReductionAlgorithm`: Antithetic, control-variate and stratified Monte Carlo. `src/lib/sampling/variance-reduction.ts:713` `omai-engine/sampling`
@@ -59,8 +59,8 @@ Hamiltonian Monte Carlo, BlackJAX and Stan style, part of `omai-engine/sampling`
 
 - function `cheesKernel`: Jittered HMC for an ensemble of chains with a shared step size and trajectory length. `src/lib/sampling/hamiltonian/chees.ts:101` `omai-engine/sampling`
 - function `hmc`: Hamiltonian Monte Carlo chains. `src/lib/sampling/hamiltonian/hmc.ts:260` `omai-engine/sampling`
-- function `nuts`: No-U-Turn sampler chains. `src/lib/sampling/hamiltonian/nuts.ts:274` `omai-engine/sampling`
+- function `nuts`: No-U-Turn sampler chains. `src/lib/sampling/hamiltonian/nuts.ts:282` `omai-engine/sampling`
 
-- algorithm `cheesAdaptationAlgorithm`: ChEES-HMC warm-up adaptation. `src/lib/sampling/hamiltonian/chees.ts:312` `omai-engine/sampling`
-- algorithm `findReasonableStepSizeAlgorithm`: Heuristic initial HMC step size. `src/lib/sampling/hamiltonian/adaptation.ts:208` `omai-engine/sampling`
-- algorithm `windowAdaptationAlgorithm`: Stan-style windowed warm-up. `src/lib/sampling/hamiltonian/adaptation.ts:592` `omai-engine/sampling`
+- algorithm `cheesAdaptationAlgorithm`: ChEES-HMC warm-up adaptation. `src/lib/sampling/hamiltonian/chees.ts:307` `omai-engine/sampling`
+- algorithm `findReasonableStepSizeAlgorithm`: Heuristic initial HMC step size. `src/lib/sampling/hamiltonian/adaptation.ts:214` `omai-engine/sampling`
+- algorithm `windowAdaptationAlgorithm`: Stan-style windowed warm-up. `src/lib/sampling/hamiltonian/adaptation.ts:584` `omai-engine/sampling`

@@ -185,7 +185,9 @@ export function discretePpf(concrete: Distribution, q: Value, low: number, high:
     const fb = cdf(b)
     let moved = false
     for (let i = 0; i < n; i++) {
-      if (!Number.isFinite(his[i] ?? 0) && (fb[i] ?? 1) < (qs[i] ?? 0) && (b[i] ?? 0) < 1e300) {
+      // A q of one is answered without a search: a CDF computed by quadrature may never reach it exactly.
+      const q = qs[i] ?? 0
+      if (!Number.isFinite(his[i] ?? 0) && q < 1 && (fb[i] ?? 1) < q && (b[i] ?? 0) < 1e300) {
         a[i] = b[i] ?? 0
         b[i] = low + 2 * ((b[i] ?? 0) - low + 1)
         moved = true

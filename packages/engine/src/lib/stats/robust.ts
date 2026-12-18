@@ -365,6 +365,8 @@ export function ransacAlgorithm<P, M>(
   if (!(Number.isInteger(m) && m >= 1 && m <= n)) throw new OmaiError('value', 'ransac: minSamples must be in [1, n]')
   const maxTrials = options.maxTrials ?? 100
   const stopP = options.stopProbability ?? 0.99
+  // Above 1 the number of trials needed is not a number, and the search ended after one trial as converged.
+  if (!(stopP >= 0 && stopP <= 1)) throw new OmaiError('value', 'ransac: stopProbability must lie in [0, 1]')
   const thr = options.residualThreshold
   return {
     name: 'ransac',

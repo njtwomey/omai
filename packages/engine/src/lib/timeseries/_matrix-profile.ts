@@ -6,7 +6,15 @@
 import { OmaiError } from '../base/index.ts'
 import { rollingIsFinite, seriesOf } from '../signal/index.ts'
 import type { TensorLike } from '../tensor/index.ts'
-import { channels, type Observation, type RunOptions, type TraceSchema } from '../trace/index.ts'
+import {
+  channels,
+  type Observation,
+  type ObservationOf,
+  type RealSteps,
+  type RunOptions,
+  type TensorSteps,
+  type TraceSchema,
+} from '../trace/index.ts'
 import {
   checkSelfJoin,
   correlationDiagonals,
@@ -179,6 +187,14 @@ export function diagonalProfile(s: Setup, m: number, diags: readonly number[]): 
   return profileFromPNorms(st, m, s.k, s.exclusion, s.p)
 }
 
+/** What every matrix profile method writes; the channel table of each lists at least these. */
+export interface ProfileObserved {
+  readonly fraction: RealSteps
+  readonly motif: RealSteps
+  readonly covered: RealSteps
+  readonly profile: TensorSteps<'float64'>
+}
+
 /** The state of {@link stumpAlgorithm} and {@link scrumpAlgorithm}: the profile so far and the diagonals done. */
 export interface DiagonalState {
   readonly profile: MatrixProfile
@@ -186,6 +202,7 @@ export interface DiagonalState {
   readonly order: readonly number[]
 }
 
+export function observeProfile<V extends ProfileObserved>(profile: MatrixProfile, fraction: number): ObservationOf<V>
 export function observeProfile(profile: MatrixProfile, fraction: number): Observation {
   let best = Number.POSITIVE_INFINITY
   let finite = 0
@@ -196,13 +213,14 @@ export function observeProfile(profile: MatrixProfile, fraction: number): Observ
       best = Math.min(best, v)
     }
   }
-  return {
+  const observed: ObservationOf<ProfileObserved> = {
     // Until a neighbour is found there is no smallest distance to report.
     metrics: { fraction, ...(finite > 0 ? { motif: best } : {}), covered: finite / profile.PL.length },
     tensors: {
       profile: { role: 'state', value: profile.P, shape: [profile.P.length / profile.k, profile.k] },
     },
   }
+  return observed
 }
 
 /** What the algorithms that build a profile record at every step (see {@link observeProfile}). */

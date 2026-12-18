@@ -29,7 +29,8 @@ const row = (name: string, make: () => unknown, data: LearnData, more: Partial<C
   ...more,
 })
 
-const leaf = { same: { apply: 'query/leaf' } }
+// The contributions add up to the answer from a baseline that is a channel, not a fitted parameter: `shap.test.ts`.
+const leaf = { same: { apply: 'query/leaf' }, sums: [] }
 const soft = { same: { gates: 'query/gates', reach: 'query/reach' } }
 
 const ROWS: readonly ChannelRow[] = [
@@ -40,6 +41,12 @@ const ROWS: readonly ChannelRow[] = [
   }),
   row('decisionTreeClassifier', () => trees.decisionTreeClassifier({ maxDepth: 3 }), two, leaf),
   row('decisionTreeRegressor', () => trees.decisionTreeRegressor({ maxDepth: 3 }), one, leaf),
+  row(
+    'decisionTreeClassifier',
+    () => trees.decisionTreeClassifier({ maxDepth: 3, monotonic: [1, 1, 0], interactions: [[0, 1]] }),
+    two,
+    leaf,
+  ),
   row('extraTreeClassifier', () => trees.extraTreeClassifier({ maxDepth: 3 }), two, leaf),
   row('extraTreeRegressor', () => trees.extraTreeRegressor({ maxDepth: 3 }), one, leaf),
   row(

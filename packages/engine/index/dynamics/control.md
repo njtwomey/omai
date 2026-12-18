@@ -12,20 +12,21 @@ Part of [dynamics](../dynamics.md).
 - function `dlqr`: The discrete-time linear-quadratic regulator. `src/lib/dynamics/control/optimal.ts:99` `omai-engine/dynamics/control`
 - function `hinfSynthesis`: H-infinity output-feedback synthesis at a level gamma. `src/lib/dynamics/control/robust.ts:200` `omai-engine/dynamics/control`
 - function `ilqr`: Optimise a trajectory by iterative LQR or DDP (see ilqrAlgorithm). `src/lib/dynamics/control/trajectory.ts:478` `omai-engine/dynamics/control`
-- function `linearMpc`: Linear model predictive control in the condensed form. `src/lib/dynamics/control/predictive.ts:99` `omai-engine/dynamics/control`
+- function `linearMpc`: Linear model predictive control in the condensed form. `src/lib/dynamics/control/predictive.ts:98` `omai-engine/dynamics/control`
 - function `lqe`: The continuous-time linear-quadratic estimator. `src/lib/dynamics/control/optimal.ts:143` `omai-engine/dynamics/control`
 - function `lqg`: The linear-quadratic-Gaussian controller. `src/lib/dynamics/control/optimal.ts:208` `omai-engine/dynamics/control`
 - function `lqr`: Continuous-time linear-quadratic regulator. `src/lib/dynamics/control/optimal.ts:68` `omai-engine/dynamics/control`
-- function `nonlinearMpc`: Nonlinear MPC. `src/lib/dynamics/control/predictive.ts:409` `omai-engine/dynamics/control`
-- function `pid`: Discrete PID controller with anti-windup. `src/lib/dynamics/control/pid.ts:84` `omai-engine/dynamics/control`
-- function `simulatePid`: Simulate a PID loop around a single-input single-output plant. `src/lib/dynamics/control/pid.ts:321` `omai-engine/dynamics/control`
-- function `zieglerNichols`: Ziegler-Nichols tuning from the ultimate gain Ku and period Tu. `src/lib/dynamics/control/pid.ts:377` `omai-engine/dynamics/control`
+- function `nonlinearMpc`: Nonlinear MPC. `src/lib/dynamics/control/predictive.ts:389` `omai-engine/dynamics/control`
+- function `pid`: Discrete PID controller with anti-windup. `src/lib/dynamics/control/pid.ts:83` `omai-engine/dynamics/control`
+- function `simulatePid`: Simulate a PID loop around a single-input single-output plant. `src/lib/dynamics/control/pid.ts:302` `omai-engine/dynamics/control`
+- function `zieglerNichols`: Ziegler-Nichols tuning from the ultimate gain Ku and period Tu. `src/lib/dynamics/control/pid.ts:358` `omai-engine/dynamics/control`
 
 - algorithm `hinfBisectionAlgorithm`: H-infinity control level by bisection. `src/lib/dynamics/control/robust.ts:363` `omai-engine/dynamics/control`
 - algorithm `ilqrAlgorithm`: Iterative LQR trajectory optimisation. `src/lib/dynamics/control/trajectory.ts:313` `omai-engine/dynamics/control`
+- algorithm `lqgLoopAlgorithm`: Simulated LQG loop: noisy plant, estimator and feedback, one sample per step. `src/lib/dynamics/control/lqg-loop.ts:207` `omai-engine/dynamics/control`
 - algorithm `mracAlgorithm`: Model-reference adaptive control loop. `src/lib/dynamics/control/adaptive.ts:172` `omai-engine/dynamics/control`
-- algorithm `pidLoopAlgorithm`: PID control loop on a plant. `src/lib/dynamics/control/pid.ts:237` `omai-engine/dynamics/control`
+- algorithm `pidLoopAlgorithm`: PID control loop on a plant. `src/lib/dynamics/control/pid.ts:230` `omai-engine/dynamics/control`
 - algorithm `placeAlgorithm`: Pole placement. `src/lib/dynamics/control/placement.ts:513` `omai-engine/dynamics/control`
-- algorithm `pontryaginAlgorithm`: Optimal control by Pontryagin shooting. `src/lib/dynamics/control/indirect.ts:259` `omai-engine/dynamics/control`
-- algorithm `recedingHorizonAlgorithm`: Receding-horizon (model predictive) control. `src/lib/dynamics/control/predictive.ts:307` `omai-engine/dynamics/control`
-- algorithm `relayAutotuneAlgorithm`: Relay auto-tuning of a PID controller. `src/lib/dynamics/control/pid.ts:459` `omai-engine/dynamics/control`
+- algorithm `pontryaginAlgorithm`: Optimal control by Pontryagin shooting. `src/lib/dynamics/control/indirect.ts:263` `omai-engine/dynamics/control`
+- algorithm `recedingHorizonAlgorithm`: Receding-horizon (model predictive) control. `src/lib/dynamics/control/predictive.ts:300` `omai-engine/dynamics/control`
+- algorithm `relayAutotuneAlgorithm`: Relay auto-tuning of a PID controller. `src/lib/dynamics/control/pid.ts:440` `omai-engine/dynamics/control`

@@ -8,12 +8,13 @@ import { type Json, OmaiError } from '../../base/index.ts'
 import { foldIn } from '../../random/index.ts'
 import { choice, dict, real, type Space } from '../../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../../tensor/index.ts'
-import { inputNames, keyFor } from '../_shared.ts'
+import { inputNames, keyFor, recordedFit } from '../_shared.ts'
+import { type DefinedEstimator, defineEstimator, NOTHING_TO_OBSERVE } from '../bases/defined.ts'
 import { NO_CHANNELS, type NoChannels, type TransformerAnswers } from '../bases/observable.ts'
 import { type DirectValue, type ObservableDirectEstimator, observableEstimator } from '../bases/observable-direct.ts'
-import { defineEstimator, type Estimator, type Fitted } from '../estimator.ts'
 import { kFold, type Splitter, splitIndices, stratifiedKFold } from '../model-selection/splitters.ts'
-import { columnOf, encodeLabels, fromView, type MatrixView, matrixView, targetVector } from '../validation.ts'
+import { columnOf, encodeLabels, fromView, matrixView, targetVector } from '../validation.ts'
+import { categoryCodes, categoryIndex, codesTensor } from './_categories.ts'
 import {
   CATEGORY_CODE_PREDICT,
   type CategoryCodePredictChannels,
@@ -43,24 +44,6 @@ export type FeatureCategories = {
   readonly nGrouped: number
   /** Indices (into `categories`) of the infrequent categories. */
   readonly infrequent: number[]
-}
-
-function sameCategory(a: number | null, v: number): boolean {
-  return a === null ? Number.isNaN(v) : a === v
-}
-
-/** Find the category index of a value, or -1 when unseen. */
-function categoryIndex(f: FeatureCategories, v: number): number {
-  const cats = f.categories
-  if (Number.isNaN(v)) return cats[cats.length - 1] === null ? cats.length - 1 : -1
-  let lo = 0
-  let hi = cats.length - (cats[cats.length - 1] === null ? 1 : 0)
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1
-    if ((cats[mid] ?? 0) < v) lo = mid + 1
-    else hi = mid
-  }
-  return lo < cats.length && sameCategory(cats[lo] ?? null, v) ? lo : -1
 }
 
 /**
@@ -151,21 +134,6 @@ export type EncoderEstimator<H extends object, P extends Json, Q, V = EncoderVer
   Q
 >
 
-/** The category of each value of the rows among those of its feature, -1 for one not seen `[rows, features]`. */
-function categoryCodes(features: readonly FeatureCategories[], m: MatrixView): Int32Array {
-  const d = features.length
-  const out = new Int32Array(m.n * d)
-  for (let i = 0; i < m.n; i++) {
-    for (let j = 0; j < d; j++) out[i * d + j] = categoryIndex(features[j] as FeatureCategories, m.data[i * d + j] ?? 0)
-  }
-  return out
-}
-
-/** The codes as a tensor `[rows, features]`. */
-function codesTensor(codes: Int32Array, rows: number, features: number): Tensor<'int32'> {
-  return fromStorage(codes, [rows, features], 'int32') as Tensor<'int32'>
-}
-
 /** Hyperparameters of {@link oneHotEncoder}. */
 export interface OneHotHyper extends CategoryOptions {
   /** Drop one column per feature: none, the first, or the first of binary features only. */
@@ -232,7 +200,7 @@ export function oneHotEncoder(
       defaults: chosen,
       channels: { fit: NO_CHANNELS, predict: CATEGORY_CODE_PREDICT },
       hyperSpace: (): Space => dict({ drop: choice(['none', 'first', 'if_binary']) }),
-      fit: (data, h) => {
+      fit: recordedFit('one-hot-encoder', (data, h) => {
         const features = fitCategories(data.x, h)
         const drop = features.map((f) => {
           if (h.drop === 'first') return 0
@@ -240,7 +208,7 @@ export function oneHotEncoder(
           return null
         })
         return { features, drop }
-      },
+      }),
       chain: (p, h) => {
         const blocks = p.features.map((f, j) => f.nGrouped - (p.drop[j] === null ? 0 : 1))
         const width = blocks.reduce((a, b) => a + b, 0)
@@ -385,7 +353,7 @@ export function ordinalEncoder(
       kind: 'transformer',
       defaults: chosen,
       channels: { fit: NO_CHANNELS, predict: CATEGORY_CODE_PREDICT },
-      fit: (data, h) => ({ features: fitCategories(data.x, h) }),
+      fit: recordedFit('ordinal-encoder', (data, h) => ({ features: fitCategories(data.x, h) })),
       chain: (p, h) => {
         const d = p.features.length
         return (x, step) => {
@@ -468,12 +436,15 @@ export interface LabelVerbs {
  * toArray(e.inverseTransform([0])) // => [5]
  * ```
  */
-export function labelEncoder(): Estimator<Record<string, never>, Fitted<LabelParams> & LabelVerbs> {
+export function labelEncoder(): DefinedEstimator<Record<string, never>, LabelParams, LabelVerbs> {
   return defineEstimator(
     {
       name: 'label-encoder',
       kind: 'transformer',
-      fit: (data) => ({ classes: [...encodeLabels(data.y ?? data.x, 'labelEncoder').classes] }),
+      channels: NOTHING_TO_OBSERVE,
+      fit: recordedFit('label-encoder', (data) => ({
+        classes: [...encodeLabels(data.y ?? data.x, 'labelEncoder').classes],
+      })),
       methods: (p) => {
         const index = new Map(p.classes.map((c, i) => [c, i]))
         return {
@@ -551,7 +522,9 @@ export function labelBinarizer(
       kind: 'transformer',
       defaults: h,
       channels: { fit: NO_CHANNELS, predict: LABEL_CODE_PREDICT },
-      fit: (data) => ({ classes: [...encodeLabels(data.y ?? data.x, 'labelBinarizer').classes] }),
+      fit: recordedFit('label-binarizer', (data) => ({
+        classes: [...encodeLabels(data.y ?? data.x, 'labelBinarizer').classes],
+      })),
       chain: (p, hp) => {
         const k = p.classes.length
         const cols = k === 2 ? 1 : k
@@ -795,8 +768,9 @@ export function targetEncoder(
       kind: 'transformer',
       defaults: chosen,
       channels: { fit: NO_CHANNELS, predict: CATEGORY_CODE_PREDICT },
-      hyperSpace: (): Space => dict({ smooth: real(0, 100) }),
-      fit: (data, h, options) => {
+      // 'auto' is each category's own weight, which no number of the space gives: there is no knob while it is chosen.
+      hyperSpace: (h): Space => dict(h.smooth === 'auto' ? {} : { smooth: real(0, 100, { default: h.smooth }) }),
+      fit: recordedFit('target-encoder', (data, h, options) => {
         const m = matrixView(data.x, 'targetEncoder', { allowNaN: true })
         const yRaw = targetVector(data.y ?? [], 'targetEncoder', m.n)
         const targetType = h.targetType === 'auto' ? inferTargetType(yRaw) : h.targetType
@@ -886,7 +860,7 @@ export function targetEncoder(
           crossFitted,
           ...(trainEncoded === undefined ? {} : { trainEncoded }),
         }
-      },
+      }),
       chain: (p) => {
         const d = p.features.length
         const k = p.encodings[0]?.length ?? 1

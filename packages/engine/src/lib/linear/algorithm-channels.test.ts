@@ -41,6 +41,7 @@ import { huberChannels, theilSenChannels } from './robust.ts'
 import { robustLinearChannels } from './robust-m.ts'
 import { sgdChannels } from './sgd.ts'
 import { irlsChannels } from './solvers.ts'
+import { forwardStagewiseChannels } from './stagewise.ts'
 import { subsetChannels } from './subset.ts'
 import { surChannels } from './sur.ts'
 import { tobitChannels } from './tobit.ts'
@@ -123,6 +124,11 @@ describeAlgorithmChannels([
   algorithmRow(
     () => Lin.larsAlgorithm(Lin.designOf(regression, 'larsAlgorithm'), { method: 'lasso' }),
     larsChannels,
+    20,
+  ),
+  algorithmRow(
+    () => Lin.forwardStagewiseAlgorithm(Lin.designOf(regression, 'forwardStagewiseAlgorithm'), { epsilon: 0.1 }),
+    forwardStagewiseChannels,
     20,
   ),
   algorithmRow(() => Lin.lmsAlgorithm(Lin.designOf(outliers, 'lmsAlgorithm'), { starts: 40 }, key(0)), lmsChannels, 10),

@@ -15,7 +15,10 @@ import { foldIn } from '../random/index.ts'
 import {
   add,
   asTensor,
+  cast,
+  equal,
   fromStorage,
+  full,
   logSoftmax,
   mul,
   neg,
@@ -24,10 +27,11 @@ import {
   sum,
   type Tensor,
   type TensorLike,
+  take,
   toFlat,
   type Value,
 } from '../tensor/index.ts'
-import { steps as querySteps, type Run, runAlgorithm } from '../trace/index.ts'
+import { steps as querySteps, type Run, runAlgorithm, traceFit } from '../trace/index.ts'
 import { innerFitOptions, keyFor } from './_shared.ts'
 import { type Chain, NO_CHANNELS, type NoChannels } from './bases/observable.ts'
 import {
@@ -36,7 +40,15 @@ import {
   observableComposite,
 } from './bases/observable-direct.ts'
 import { CALIBRATED_PREDICT, type CalibratedPredictChannels } from './channels.ts'
-import { type Estimator, type FitOptions, type Fitted, type LearnData, requireTargets } from './estimator.ts'
+import {
+  type Estimator,
+  type FitOptions,
+  type Fitted,
+  type Holding,
+  holding,
+  type LearnData,
+  requireTargets,
+} from './estimator.ts'
 import { type CvOption, checkCv, crossValPredict, splitInputOf } from './model-selection/cross-validation.ts'
 import { splitIndices } from './model-selection/splitters.ts'
 import { pavaAlgorithm, pavaFitted } from './pava.ts'
@@ -133,12 +145,7 @@ function isotonicPredict(p: IsotonicParams): (scores: TensorLike) => Tensor {
   const hi = p.x[p.x.length - 1] ?? 0
   return (scores) => {
     const s = vector(scores, 'isotonic').map((v) => Math.min(Math.max(v, lo), hi))
-    if (p.x.length === 1)
-      return fromStorage(
-        Float64Array.from(s, () => p.y[0] ?? 0),
-        [s.length],
-        'float64',
-      )
+    if (p.x.length === 1) return full([s.length], p.y[0] ?? 0)
     return interp(s, p.x, p.y) as Tensor
   }
 }
@@ -603,7 +610,7 @@ const BINARY: Readonly<
 function responseOf(
   fitted: Fitted,
   x: TensorLike,
-): { readonly values: Float64Array; readonly n: number; readonly k: number; readonly kind: 'decision' | 'proba' } {
+): { readonly values: readonly number[]; readonly n: number; readonly k: number; readonly kind: 'decision' | 'proba' } {
   const f = fitted.decisionFunction ?? fitted.predictProba
   if (f === undefined)
     throw new OmaiError('value', `calibration: ${fitted.estimator} has neither decisionFunction nor predictProba`)
@@ -611,7 +618,7 @@ function responseOf(
   const n = out.shape[0] ?? 0
   const k = out.shape.length === 2 ? (out.shape[1] ?? 1) : 1
   return {
-    values: Float64Array.from(toFlat(out)),
+    values: toFlat(out),
     n,
     k,
     kind: fitted.decisionFunction !== undefined ? 'decision' : 'proba',
@@ -627,17 +634,17 @@ interface Member {
 function calibrateMember(
   fitted: Fitted,
   scores: ReturnType<typeof responseOf>,
-  y: Int32Array,
+  y: TensorLike,
   classes: readonly number[],
   method: CalibrationMethod,
-  w: Float64Array | undefined,
+  w: TensorLike | undefined,
 ): Member {
   const k = classes.length
   if (method === 'temperature' || method === 'vector') {
     const input =
       scores.k === 1 && scores.kind === 'proba'
         ? Array.from(scores.values, (p) => [1 - p, p])
-        : fromStorage(scores.values, scores.k === 1 ? [scores.n] : [scores.n, scores.k], 'float64')
+        : reshape(asTensor(scores.values), scores.k === 1 ? [scores.n] : [scores.n, scores.k])
     const cal =
       method === 'temperature'
         ? temperatureScaling(input, y, w === undefined ? {} : { weights: w })
@@ -653,11 +660,7 @@ function calibrateMember(
       { length: scores.n },
       (_, i) => scores.values[i * scores.k + (scores.k === 1 ? 0 : col)] ?? 0,
     )
-    return fit(
-      s,
-      Float64Array.from(y, (v) => (v === cls ? 1 : 0)),
-      w === undefined ? {} : { weights: w },
-    )
+    return fit(s, toFlat(cast(equal(asTensor(y), cls), 'float64')), w === undefined ? {} : { weights: w })
   })
   return { fitted, calibrators }
 }
@@ -673,7 +676,7 @@ function memberProba(
     const input =
       s.k === 1 && s.kind === 'proba'
         ? Array.from(s.values, (p) => [1 - p, p])
-        : fromStorage(s.values, s.k === 1 ? [s.n] : [s.n, s.k], 'float64')
+        : reshape(asTensor(s.values), s.k === 1 ? [s.n] : [s.n, s.k])
     return Float64Array.from(toFlat((m.calibrators[0] as Calibrator).predict(input)))
   }
   const out = new Float64Array(s.n * k)
@@ -781,10 +784,10 @@ export interface FittedCalibrated extends Fitted<CalibratedParams> {
  * @index estimator Calibrate a classifier's probabilities by cross-validation.
  * @example
  * ```ts
- * import { calibratedClassifierCV, defineEstimator } from 'omai-engine/learn'
+ * import { calibratedClassifierCV, defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { tensor } from 'omai-engine/tensor'
  * const scoreByFirst = defineEstimator(
- *   { name: 'first', kind: 'classifier', fit: () => ({}), methods: () => ({ classes: [0, 1], decisionFunction: (x) => tensor(x.shape === undefined ? x.map((r) => r[0]) : Array.from({ length: x.shape[0] }, (_, i) => x.data[i * x.shape[1]])) }) },
+ *   { name: 'first', kind: 'classifier', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: () => ({ classes: [0, 1], decisionFunction: (x) => tensor(x.shape === undefined ? x.map((r) => r[0]) : Array.from({ length: x.shape[0] }, (_, i) => x.data[i * x.shape[1]])) }) },
  *   {},
  * )
  * const x = [[-2], [-1], [-0.5], [0.5], [1], [2], [-1.5], [1.5]]
@@ -792,10 +795,10 @@ export interface FittedCalibrated extends Fitted<CalibratedParams> {
  * f.predictProba([[3]]).shape // => [1, 2]
  * ```
  */
-export function calibratedClassifierCV(
-  hyper: Partial<CalibratedHyper> & { readonly estimator: Estimator },
-): CalibratedEstimator {
-  return observableComposite(calibratedParts(hyper))
+export function calibratedClassifierCV<E extends Estimator>(
+  hyper: Partial<CalibratedHyper> & { readonly estimator: Estimator } & { readonly estimator: E },
+): Holding<CalibratedEstimator, E> {
+  return holding(observableComposite(calibratedParts(hyper)), 'estimator', hyper.estimator)
 }
 
 /** A calibrated classifier as a composite: how it is fitted, revived and queried. */
@@ -886,50 +889,51 @@ function calibratedParts(
     channels: { fit: NO_CHANNELS, predict: CALIBRATED_PREDICT },
     chain: (built) => chains.get(built) as Chain<CalibratedAnswers, CalibratedPredictChannels>,
     verbs: () => ({}),
-    fit: (data: LearnData, options: FitOptions) => {
-      const y = requireTargets(data, 'calibratedClassifierCV')
-      const { classes, codes } = encodeLabels(y, 'calibratedClassifierCV')
-      const w =
-        data.weights === undefined ? undefined : sampleWeightsOf(data.weights, codes.length, 'calibratedClassifierCV')
-      const key = keyFor(options, 'calibratedClassifierCV')
-      const splitter = checkCv(h.cv, { kind: 'classifier' })
-      if (h.ensemble) {
-        const folds = splitIndices(splitter, splitInputOf(data), foldIn(key, 0))
-        const members = folds.map((fold, f) => {
-          const fitted = h.estimator.fit(
-            takeData(data, fold.train),
-            innerFitOptions(options, foldIn(key, 1 + f), options.parent),
-          )
-          const test = takeData(data, fold.test)
-          return calibrateMember(
-            fitted,
-            responseOf(fitted, test.x),
-            Int32Array.from(fold.test, (i) => codes[i] ?? 0),
-            classes,
-            h.method,
-            w === undefined ? undefined : Float64Array.from(fold.test, (i) => w[i] ?? 1),
-          )
+    fit: (data: LearnData, given: FitOptions) =>
+      traceFit('calibrated-classifier', given, (options) => {
+        const y = requireTargets(data, 'calibratedClassifierCV')
+        const { classes, codes } = encodeLabels(y, 'calibratedClassifierCV')
+        const w =
+          data.weights === undefined ? undefined : sampleWeightsOf(data.weights, codes.length, 'calibratedClassifierCV')
+        const key = keyFor(options, 'calibratedClassifierCV')
+        const splitter = checkCv(h.cv, { kind: 'classifier' })
+        if (h.ensemble) {
+          const folds = splitIndices(splitter, splitInputOf(data), foldIn(key, 0))
+          const members = folds.map((fold, f) => {
+            const fitted = h.estimator.fit(
+              takeData(data, fold.train),
+              innerFitOptions(options, foldIn(key, 1 + f), options.parent),
+            )
+            const test = takeData(data, fold.test)
+            return calibrateMember(
+              fitted,
+              responseOf(fitted, test.x),
+              toFlat(take(asTensor(codes), fold.test)),
+              classes,
+              h.method,
+              w === undefined ? undefined : toFlat(take(asTensor(w), fold.test)),
+            )
+          })
+          return build(classes, members)
+        }
+        const probe = h.estimator.fit(data, innerFitOptions(options, foldIn(key, 1), options.parent))
+        const method = probe.decisionFunction !== undefined ? 'decisionFunction' : 'predictProba'
+        const oof = crossValPredict(h.estimator, data, {
+          cv: splitter,
+          method,
+          key: foldIn(key, 2),
+          ...(options.parent === undefined ? {} : { parent: options.parent }),
         })
-        return build(classes, members)
-      }
-      const probe = h.estimator.fit(data, innerFitOptions(options, foldIn(key, 1), options.parent))
-      const method = probe.decisionFunction !== undefined ? 'decisionFunction' : 'predictProba'
-      const oof = crossValPredict(h.estimator, data, {
-        cv: splitter,
-        method,
-        key: foldIn(key, 2),
-        ...(options.parent === undefined ? {} : { parent: options.parent }),
-      })
-      const n = oof.shape[0] ?? 0
-      const kk = oof.shape.length === 2 ? (oof.shape[1] ?? 1) : 1
-      const scores = {
-        values: Float64Array.from(toFlat(oof)),
-        n,
-        k: kk,
-        kind: method === 'decisionFunction' ? ('decision' as const) : ('proba' as const),
-      }
-      return build(classes, [calibrateMember(probe, scores, codes, classes, h.method, w)])
-    },
+        const n = oof.shape[0] ?? 0
+        const kk = oof.shape.length === 2 ? (oof.shape[1] ?? 1) : 1
+        const scores = {
+          values: toFlat(oof),
+          n,
+          k: kk,
+          kind: method === 'decisionFunction' ? ('decision' as const) : ('proba' as const),
+        }
+        return build(classes, [calibrateMember(probe, scores, codes, classes, h.method, w)])
+      }),
     revive: (params) => {
       const p = params as CalibratedParams
       return build(

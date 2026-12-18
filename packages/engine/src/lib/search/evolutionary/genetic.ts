@@ -5,17 +5,21 @@
  * carries its own step size, both as traced algorithms.
  */
 
-import { argmaxOf, type Json, meanOf, minOf, OmaiError } from '../../base/index.ts'
+import { beats, type Json, meanOf, minOf, nanArgmaxOf, OmaiError } from '../../base/index.ts'
 import { foldIn, type Key, permutation } from '../../random/index.ts'
 import {
   type Algorithm,
+  type CandidateTally,
   type ChannelTable,
   channels,
   type ObservationOf,
+  onlyWhen,
   type RealSteps,
   runAlgorithm,
   stepChannels,
+  type TensorSteps,
   type TraceSchema,
+  tallyOf,
 } from '../../trace/index.ts'
 import { draws } from '../_draw.ts'
 import type { SearchRunOptions } from '../problem.ts'
@@ -50,6 +54,8 @@ export interface Representation<G> {
   random(key: Key): G
   crossover(key: Key, a: G, b: G): readonly [G, G]
   mutate(key: Key, genome: G): G
+  /** True when a genome is no vector of numbers (a tree, say), so the genomes of a generation are not written. */
+  readonly opaque?: boolean
 }
 
 /**
@@ -211,6 +217,8 @@ export interface GeneticState<G> {
   readonly bestFitness: number
   readonly generation: number
   readonly evaluations: number
+  /** The fitness evaluations, by whether they gave a number: a NaN individual is never a parent, elite or best. */
+  readonly tally: CandidateTally
 }
 
 /** The outcome of an evolutionary search. */
@@ -219,6 +227,8 @@ export interface EvolutionResult<G> {
   readonly fitness: number
   readonly generations: number
   readonly evaluations: number
+  /** The fitness evaluations, by whether they gave a number (a NaN one is passed over). */
+  readonly tally: CandidateTally
   /** The best fitness of each generation (the initial one first). */
   readonly history: readonly number[]
   readonly status: 'target' | 'budget'
@@ -230,6 +240,8 @@ export interface GeneticChannels {
   readonly mean: RealSteps
   readonly worst: RealSteps
   readonly evaluations: RealSteps
+  readonly fitness: TensorSteps<'float64'>
+  readonly population: TensorSteps<'float64'>
 }
 
 /**
@@ -238,7 +250,7 @@ export interface GeneticChannels {
  * @example
  * ```ts
  * import { geneticChannels } from 'omai-engine/search/evolutionary'
- * Object.keys(geneticChannels) // => ['best', 'mean', 'worst', 'evaluations']
+ * Object.keys(geneticChannels) // => ['best', 'mean', 'worst', 'evaluations', 'fitness', 'population']
  * ```
  */
 export const geneticChannels: ChannelTable<GeneticChannels> = {
@@ -246,19 +258,66 @@ export const geneticChannels: ChannelTable<GeneticChannels> = {
   mean: stepChannels.real('mean fitness of the population', 'higher'),
   worst: stepChannels.real('worst fitness of the population'),
   evaluations: stepChannels.real('fitness evaluations so far'),
+  fitness: stepChannels.float64('the fitness of every member of the population', 'population'),
+  population: onlyWhen(
+    'genomes that are vectors of numbers of one length',
+    stepChannels.float64('the genomes of the population, one row each', 'population', 'genes'),
+  ),
 }
 
+const POPULATION_METRICS = {
+  best: { description: geneticChannels.best.description, direction: 'higher' },
+  mean: { description: geneticChannels.mean.description, direction: 'higher' },
+  worst: { description: geneticChannels.worst.description },
+  evaluations: { description: geneticChannels.evaluations.description },
+} as const
+
+const FITNESS_TENSOR = {
+  role: 'state',
+  description: geneticChannels.fitness.description,
+  shape: ['population'],
+} as const
+
 const POPULATION_SCHEMA: TraceSchema = channels({
-  metrics: {
-    best: { description: geneticChannels.best.description, direction: 'higher' },
-    mean: { description: geneticChannels.mean.description, direction: 'higher' },
-    worst: { description: geneticChannels.worst.description },
-    evaluations: { description: geneticChannels.evaluations.description },
+  metrics: POPULATION_METRICS,
+  tensors: {
+    fitness: FITNESS_TENSOR,
+    population: { role: 'state', description: geneticChannels.population.description, shape: ['population', 'genes'] },
   },
 })
 
-function stats(fitness: readonly number[]): { mean: number; worst: number; bestAt: number } {
-  return { mean: meanOf(fitness), worst: minOf(fitness), bestAt: argmaxOf(fitness) }
+/** The schema of a run whose genomes are not written. */
+const OPAQUE_SCHEMA: TraceSchema = channels({ metrics: POPULATION_METRICS, tensors: { fitness: FITNESS_TENSOR } })
+
+/** Whether the genomes are lists of numbers of one length, so they read as a table. */
+function areVectors(genomes: readonly unknown[]): genomes is readonly (readonly number[])[] {
+  const first = genomes[0]
+  if (!Array.isArray(first) || first.length === 0) return false
+  return genomes.every((g) => Array.isArray(g) && g.length === first.length && g.every((v) => typeof v === 'number'))
+}
+
+/** The fitness of every member and, when the genomes are (or hold) vectors of numbers, the genomes. */
+function populationTensors(
+  genomes: readonly unknown[],
+  fitness: readonly number[],
+): NonNullable<ObservationOf<GeneticChannels>['tensors']> {
+  const n = fitness.length
+  const members = { fitness: { role: 'state' as const, value: [...fitness], shape: [n] } }
+  if (!areVectors(genomes)) return members
+  return { ...members, population: { role: 'state', value: genomes.flat(), shape: [n, genomes[0]?.length ?? 0] } }
+}
+
+/** The mean and the worst of the fitnesses that are numbers, and nothing when none is. */
+function spread(fitness: readonly number[]): { mean?: number; worst?: number } {
+  const numbers = fitness.filter((f) => !Number.isNaN(f))
+  return numbers.length === 0 ? {} : { mean: meanOf(numbers), worst: minOf(numbers) }
+}
+
+/** The members that can be ranked: those whose fitness is a number, or every member when none is. */
+function rankable(fitness: readonly number[]): number[] {
+  const all = fitness.map((_, i) => i)
+  const numbers = all.filter((i) => !Number.isNaN(fitness[i]))
+  return numbers.length > 0 ? numbers : all
 }
 
 function select(
@@ -271,7 +330,7 @@ function select(
   if (selection === 'tournament') return tournamentSelection(key, fitness, n, tournamentSize)
   if (selection === 'rank') return rankSelection(key, fitness, n)
   // The wheels need non-negative weights: shift by the worst fitness.
-  const { worst } = stats(fitness)
+  const worst = minOf(fitness)
   const shifted = fitness.map((f) => f - worst)
   return selection === 'roulette' ? rouletteSelection(key, shifted, n) : stochasticUniversalSampling(key, shifted, n)
 }
@@ -312,28 +371,31 @@ export function geneticAlgorithmAlgorithm<G>(
   return {
     name: 'genetic-algorithm',
     config: { size, crossoverRate, mutationRate, elitism, selection, tournamentSize } as Json,
-    schema: POPULATION_SCHEMA,
+    schema: representation.opaque ? OPAQUE_SCHEMA : POPULATION_SCHEMA,
     init: (key) => {
       const population = Array.from({ length: size }, (_, i) => representation.random(foldIn(key, i)))
       const f = population.map(fitness)
-      const { bestAt } = stats(f)
+      const bestAt = nanArgmaxOf(f)
       return {
         population,
         fitness: f,
-        best: population[bestAt] as G,
-        bestFitness: f[bestAt] ?? Number.NEGATIVE_INFINITY,
+        best: population[Math.max(0, bestAt)] as G,
+        bestFitness: f[bestAt] ?? Number.NaN,
         generation: 0,
         evaluations: size,
+        tally: tallyOf(f),
       }
     },
     step: (s, ctx) => {
       const d = draws(ctx.key)
-      const elite = s.fitness
-        .map((f, i) => ({ f, i }))
-        .sort((a, b) => b.f - a.f || a.i - b.i)
+      const ranked = rankable(s.fitness)
+      // A fitness that is not a number is passed over; when none is a number, the parents are drawn evenly.
+      const scores = ranked.map((i) => (Number.isNaN(s.fitness[i]) ? 0 : (s.fitness[i] as number)))
+      const elite = ranked
+        .filter((i) => !Number.isNaN(s.fitness[i]))
+        .sort((a, b) => (s.fitness[b] as number) - (s.fitness[a] as number) || a - b)
         .slice(0, elitism)
-        .map((x) => x.i)
-      const parents = select(d.key(), s.fitness, size - elitism + 1, selection, tournamentSize)
+      const parents = select(d.key(), scores, size - elitism + 1, selection, tournamentSize).map((j) => ranked[j] ?? 0)
       const children: G[] = elite.map((i) => s.population[i] as G)
       for (let p = 0; children.length < size; p += 2) {
         const a = s.population[parents[p % parents.length] ?? 0] as G
@@ -344,27 +406,25 @@ export function geneticAlgorithmAlgorithm<G>(
           children.push(d.uniform() < mutationRate ? representation.mutate(d.key(), child) : child)
         }
       }
-      const f = children.map((g, i) => (i < elitism ? (s.fitness[elite[i] ?? 0] ?? fitness(g)) : fitness(g)))
-      const { bestAt } = stats(f)
-      const improved = (f[bestAt] ?? Number.NEGATIVE_INFINITY) > s.bestFitness
+      const f = children.map((g, i) => (i < elite.length ? (s.fitness[elite[i] as number] as number) : fitness(g)))
+      const bestAt = nanArgmaxOf(f)
+      const improved = beats(f[bestAt] ?? Number.NaN, s.bestFitness)
       return {
         population: children,
         fitness: f,
         best: improved ? (children[bestAt] as G) : s.best,
         bestFitness: improved ? (f[bestAt] as number) : s.bestFitness,
         generation: s.generation + 1,
-        evaluations: s.evaluations + size - elitism,
+        evaluations: s.evaluations + size - elite.length,
+        tally: tallyOf(f.slice(elite.length), s.tally),
       }
     },
-    done: (s) => {
-      if (Number.isNaN(s.bestFitness)) return 'diverged'
-      return target !== undefined && s.bestFitness >= target ? 'converged' : undefined
-    },
-    reason: (_s, _t, status) => (status === 'diverged' ? 'the best fitness is not a number' : undefined),
-    observe: (s): ObservationOf<GeneticChannels> => {
-      const { mean, worst } = stats(s.fitness)
-      return { metrics: { best: s.bestFitness, mean, worst, evaluations: s.evaluations } }
-    },
+    done: (s) => (target !== undefined && s.bestFitness >= target ? 'converged' : undefined),
+    tally: (s) => s.tally,
+    observe: (s): ObservationOf<GeneticChannels> => ({
+      metrics: { best: s.bestFitness, ...spread(s.fitness), evaluations: s.evaluations },
+      tensors: populationTensors(s.population, s.fitness),
+    }),
   }
 }
 
@@ -394,6 +454,7 @@ function runPopulation<G>(
     fitness: state.bestFitness,
     generations: state.generation,
     evaluations: state.evaluations,
+    tally: state.tally,
     history,
     status: target !== undefined && state.bestFitness >= target ? 'target' : 'budget',
   }
@@ -513,21 +574,23 @@ export function evolutionStrategyAlgorithm(
         sigma: sigma0,
       }))
       const f = population.map((p) => fitness(p.x))
-      const { bestAt } = stats(f)
+      const bestAt = nanArgmaxOf(f)
       return {
         population,
         fitness: f,
-        best: population[bestAt] as Strategist,
-        bestFitness: f[bestAt] ?? Number.NEGATIVE_INFINITY,
+        best: population[Math.max(0, bestAt)] as Strategist,
+        bestFitness: f[bestAt] ?? Number.NaN,
         generation: 0,
         evaluations: mu,
+        tally: tallyOf(f),
       }
     },
     step: (s, ctx) => {
       const d = draws(ctx.key)
+      const ranked = rankable(s.fitness)
       const offspring = Array.from({ length: lambda }, () => {
-        const a = s.population[d.int(s.population.length)] as Strategist
-        const b = s.population[d.int(s.population.length)] as Strategist
+        const a = s.population[ranked[d.int(ranked.length)] ?? 0] as Strategist
+        const b = s.population[ranked[d.int(ranked.length)] ?? 0] as Strategist
         const base =
           recombination === 'none'
             ? a
@@ -549,28 +612,31 @@ export function evolutionStrategyAlgorithm(
         : offspring.map((p, i) => ({ p, f: fo[i] ?? 0 }))
       const kept = pool
         .map((x, i) => ({ ...x, i }))
+        .filter((x) => !Number.isNaN(x.f))
         .sort((a, b) => b.f - a.f || a.i - b.i)
         .slice(0, mu)
       const top = kept[0]
-      const improved = top !== undefined && top.f > s.bestFitness
+      const improved = top !== undefined && beats(top.f, s.bestFitness)
+      // A generation with no fitness that is a number leaves the parents as they were.
       return {
-        population: kept.map((k) => k.p),
-        fitness: kept.map((k) => k.f),
+        population: top === undefined ? s.population : kept.map((k) => k.p),
+        fitness: top === undefined ? s.fitness : kept.map((k) => k.f),
         best: improved ? top.p : s.best,
         bestFitness: improved ? top.f : s.bestFitness,
         generation: s.generation + 1,
         evaluations: s.evaluations + lambda,
+        tally: tallyOf(fo, s.tally),
       }
     },
-    done: (s) => {
-      if (Number.isNaN(s.bestFitness)) return 'diverged'
-      return options.target !== undefined && s.bestFitness >= options.target ? 'converged' : undefined
-    },
-    reason: (_s, _t, status) => (status === 'diverged' ? 'the best fitness is not a number' : undefined),
-    observe: (s): ObservationOf<GeneticChannels> => {
-      const { mean, worst } = stats(s.fitness)
-      return { metrics: { best: s.bestFitness, mean, worst, evaluations: s.evaluations } }
-    },
+    done: (s) => (options.target !== undefined && s.bestFitness >= options.target ? 'converged' : undefined),
+    tally: (s) => s.tally,
+    observe: (s): ObservationOf<GeneticChannels> => ({
+      metrics: { best: s.bestFitness, ...spread(s.fitness), evaluations: s.evaluations },
+      tensors: populationTensors(
+        s.population.map((p) => p.x),
+        s.fitness,
+      ),
+    }),
   }
 }
 

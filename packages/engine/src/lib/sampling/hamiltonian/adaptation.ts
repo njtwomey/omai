@@ -15,7 +15,6 @@ import {
   channels,
   numberFromJson,
   numberToJson,
-  type ObservationOf,
   type RealSteps,
   runAlgorithm,
   type Stepped,
@@ -29,7 +28,14 @@ import {
   withContract,
 } from '../../trace/index.ts'
 import { squareMatrix, vectorOf } from '../_linear.ts'
-import { warmupDone, warmupReason, welfordCovariance, welfordInit, welfordUpdate } from '../_mcmc.ts'
+import {
+  checkTargetAcceptance,
+  warmupDone,
+  warmupReason,
+  welfordCovariance,
+  welfordInit,
+  welfordUpdate,
+} from '../_mcmc.ts'
 import { adaptContract, chainFromJson, chainToJson } from '../adaptation-contract.ts'
 import type { Adaptation, MCMCKernel, MCMCState, TransitionInfo, Warmup } from '../chains.ts'
 import { lowRankInverseMassMatrix } from './low-rank.ts'
@@ -211,6 +217,7 @@ export function findReasonableStepSizeAlgorithm<S extends MCMCState>(
   options: ReasonableStepSizeOptions,
 ): Algorithm<StepSizeSearchState, keyof FindReasonableStepSizeChannels> {
   const target = options.targetAcceptance ?? 0.65
+  checkTargetAcceptance(target, 'findReasonableStepSizeAlgorithm')
   const maxIter = options.maxIter ?? 100
   const initial = options.initialStepSize ?? 1
   // The search did its job when the direction turned at a step size that is still a number; otherwise it ran into the
@@ -506,16 +513,11 @@ export interface WindowAdaptationRunOptions extends WindowAdaptationOptions {
   readonly onTransition?: (state: MCMCState, info: TransitionInfo) => void
 }
 
-/** One record of the `windowEnd` channel. */
+/** One record of the `adapt/windowEnd` channel. */
 export type WindowEnd = { readonly stepSize: number; readonly inverseMassMatrix: readonly number[] }
 
 /** What {@link windowAdaptationAlgorithm} writes. */
 export interface WindowAdaptationChannels {
-  readonly stepSize: RealSteps
-  readonly acceptanceRate: RealSteps
-  readonly logDensity: RealSteps
-  readonly divergent: CountSteps
-  readonly treeDepth: CountSteps
   readonly 'adapt/stepSize': RealSteps
   readonly 'adapt/accept': RealSteps
   readonly 'adapt/window': CountSteps
@@ -523,7 +525,6 @@ export interface WindowAdaptationChannels {
   readonly 'adapt/divergent': CountSteps
   readonly 'adapt/treeDepth': CountSteps
   readonly 'adapt/massMatrix': TensorSteps<'float64'>
-  readonly windowEnd: Stepped<readonly WindowEnd[]>
   readonly 'adapt/windowEnd': Stepped<readonly WindowEnd[]>
 }
 
@@ -533,15 +534,10 @@ export interface WindowAdaptationChannels {
  * @example
  * ```ts
  * import { windowAdaptationChannels } from 'omai-engine/sampling/hamiltonian'
- * Object.keys(windowAdaptationChannels).length // => 14
+ * Object.keys(windowAdaptationChannels).length // => 8
  * ```
  */
 export const windowAdaptationChannels: ChannelTable<WindowAdaptationChannels> = {
-  stepSize: stepChannels.real('step size used in the transition'),
-  acceptanceRate: stepChannels.real('acceptance rate of the transition', 'higher'),
-  logDensity: stepChannels.real('log density at the current position'),
-  divergent: stepChannels.integer('1 when the transition diverged', 'lower'),
-  treeDepth: stepChannels.integer('NUTS tree depth'),
   'adapt/stepSize': stepChannels.real(adaptContract['adapt/stepSize'].description),
   'adapt/accept': stepChannels.real(adaptContract['adapt/accept'].description, 'higher'),
   'adapt/window': stepChannels.integer(adaptContract['adapt/window'].description),
@@ -549,10 +545,6 @@ export const windowAdaptationChannels: ChannelTable<WindowAdaptationChannels> = 
   'adapt/divergent': stepChannels.integer(adaptContract['adapt/divergent'].description, 'lower'),
   'adapt/treeDepth': stepChannels.integer(adaptContract['adapt/treeDepth'].description),
   'adapt/massMatrix': stepChannels.float64(adaptContract['adapt/massMatrix'].description, 'mass'),
-  windowEnd: stepChannel(
-    'a slow window ended: new mass matrix and restarted dual averaging',
-    valueTypes.record({ stepSize: valueTypes.real(), inverseMassMatrix: valueTypes.list(valueTypes.real()) }),
-  ),
   'adapt/windowEnd': stepChannel(
     adaptContract['adapt/windowEnd'].description,
     valueTypes.record({ stepSize: valueTypes.real(), inverseMassMatrix: valueTypes.list(valueTypes.real()) }),
@@ -596,6 +588,7 @@ export function windowAdaptationAlgorithm<S extends MCMCState>(
   options: WindowAdaptationRunOptions,
 ): Algorithm<WarmupState<S>, keyof WindowAdaptationChannels> {
   const dense = options.dense ?? false
+  checkTargetAcceptance(options.targetAcceptance ?? 0.8, 'windowAdaptationAlgorithm')
   const daOptions: DualAveragingOptions = {
     targetAcceptance: options.targetAcceptance ?? 0.8,
     ...(options.t0 === undefined ? {} : { t0: options.t0 }),
@@ -615,33 +608,16 @@ export function windowAdaptationAlgorithm<S extends MCMCState>(
       targetAcceptance: daOptions.targetAcceptance ?? 0.8,
       regularisation,
     },
-    schema: withContract(
-      channels({
-        metrics: {
-          stepSize: { description: windowAdaptationChannels.stepSize.description, quantity: 'step' },
-          acceptanceRate: { description: windowAdaptationChannels.acceptanceRate.description, direction: 'higher' },
-          logDensity: { description: windowAdaptationChannels.logDensity.description },
-          divergent: { description: windowAdaptationChannels.divergent.description, direction: 'lower' },
-          treeDepth: { description: windowAdaptationChannels.treeDepth.description },
-        },
-        messages: {
-          windowEnd: {
-            description: windowAdaptationChannels.windowEnd.description,
-            payload: { stepSize: 'number', inverseMassMatrix: 'number[]' },
-          },
-        },
-      }),
-      {
-        'adapt/stepSize': adaptContract['adapt/stepSize'],
-        'adapt/accept': adaptContract['adapt/accept'],
-        'adapt/window': adaptContract['adapt/window'],
-        'adapt/logDensity': adaptContract['adapt/logDensity'],
-        'adapt/divergent': adaptContract['adapt/divergent'],
-        'adapt/treeDepth': adaptContract['adapt/treeDepth'],
-        'adapt/massMatrix': adaptContract['adapt/massMatrix'],
-        'adapt/windowEnd': adaptContract['adapt/windowEnd'],
-      },
-    ),
+    schema: withContract(channels({}), {
+      'adapt/stepSize': adaptContract['adapt/stepSize'],
+      'adapt/accept': adaptContract['adapt/accept'],
+      'adapt/window': adaptContract['adapt/window'],
+      'adapt/logDensity': adaptContract['adapt/logDensity'],
+      'adapt/divergent': adaptContract['adapt/divergent'],
+      'adapt/treeDepth': adaptContract['adapt/treeDepth'],
+      'adapt/massMatrix': adaptContract['adapt/massMatrix'],
+      'adapt/windowEnd': adaptContract['adapt/windowEnd'],
+    }),
     init: (key) => {
       const mm = massMatrixInit(dim, {
         dense,
@@ -708,25 +684,6 @@ export function windowAdaptationAlgorithm<S extends MCMCState>(
         windows: s.windows + (stage.windowEnd ? 1 : 0),
       }
     },
-    observe: (s): ObservationOf<WindowAdaptationChannels> => ({
-      metrics: {
-        stepSize: s.info?.stepSize ?? s.stepSize,
-        logDensity: s.chain.logDensity,
-        ...(s.info === undefined ? {} : { acceptanceRate: s.info.acceptanceRate }),
-        ...(s.info?.divergent === undefined ? {} : { divergent: s.info.divergent ? 1 : 0 }),
-        ...(s.info?.treeDepth === undefined ? {} : { treeDepth: s.info.treeDepth }),
-      },
-      ...(s.windowEnded
-        ? {
-            messages: [
-              {
-                kind: 'windowEnd',
-                payload: { stepSize: s.stepSize, inverseMassMatrix: Array.from(s.mm.inverseMassMatrix) },
-              },
-            ],
-          }
-        : {}),
-    }),
     done: (s, t) => warmupDone(t, options.numWarmup, s.chain.position, s.stepSize),
     reason: (_, __, status) => warmupReason(options.numWarmup, status),
     serialise: (s) => ({
@@ -780,7 +737,7 @@ export function windowAdaptationResult(state: WarmupState): HamiltonianParameter
  * Stan's windowed adaptation of the step size and mass matrix for Hamiltonian kernels (BlackJAX `window_adaptation`):
  * {@link windowAdaptationAlgorithm} run for the warm-up and turned into the tuned kernel. The final kernel uses the
  * averaged step size and the last window's mass matrix. Warm-up is traced: step size, acceptance, divergences and tree
- * depth per iteration, and a `windowEnd` message per window.
+ * depth per iteration, and an `adapt/windowEnd` message per window.
  *
  * @param dim - The target's dimension.
  * @param kernelFor - The kernel with given parameters (HMC, NUTS, MALA with a preconditioner, ...).

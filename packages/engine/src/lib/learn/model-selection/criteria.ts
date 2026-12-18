@@ -16,6 +16,7 @@ import {
   type CountSteps,
   channels,
   defineContract,
+  type ObservationOf,
   type RealSteps,
   runAlgorithm,
   scalar,
@@ -257,7 +258,7 @@ export type BootstrapPath = 'bootstrap/replicate' | 'bootstrap/outOfBag' | 'boot
 
 /** What a stepped bootstrap estimate logs, by path. */
 export const bootstrapContract: Contract<unknown, BootstrapPath> = defineContract({
-  'bootstrap/replicate': scalar({ description: 'the replicate just fitted (from 0)' }),
+  'bootstrap/replicate': scalar({ description: 'the replicate just fitted (from 0)', quantity: 'progress' }),
   'bootstrap/outOfBag': scalar({ description: 'the running leave-one-out bootstrap error', direction: 'lower' }),
   'bootstrap/seen': scalar({ description: 'samples that have been out of bag at least once' }),
   'bootstrap/inBag': scalar({ description: 'distinct samples in this replicate' }),
@@ -361,7 +362,7 @@ function bootstrapRun(estimator: Estimator, data: LearnData, options: Bootstrap6
       return next
     },
     done: (s) => (s.done >= nBoot ? 'completed' : undefined),
-    observe: (s) => {
+    observe: (s): ObservationOf<Bootstrap632Channels> => {
       const bag = outOfBagOf(s)
       return { metrics: bag.seen === 0 ? {} : { outOfBag: bag.error } }
     },
@@ -389,10 +390,10 @@ function bootstrapRun(estimator: Estimator, data: LearnData, options: Bootstrap6
  * @example
  * ```ts
  * import { bootstrap632Algorithm } from 'omai-engine/learn/model-selection'
- * import { defineEstimator, rowsOf } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE, rowsOf } from 'omai-engine/learn'
  * import { runAlgorithm } from 'omai-engine/trace'
  * import { full } from 'omai-engine/tensor'
- * const zero = defineEstimator({ name: 'zero', kind: 'regressor', fit: () => ({}), methods: () => ({ predict: (x) => full([rowsOf(x)], 0) }) }, {})
+ * const zero = defineEstimator({ name: 'zero', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: () => ({ predict: (x) => full([rowsOf(x)], 0) }) }, {})
  * const alg = bootstrap632Algorithm(zero, { x: [[0], [1], [2], [3]], y: [1, 1, 1, 1] }, { nBootstraps: 10 })
  * runAlgorithm(alg, { maxSteps: 20 }).state.done // => 10
  * ```
@@ -419,9 +420,9 @@ export function bootstrap632Algorithm(
  * @example
  * ```ts
  * import { bootstrap632 } from 'omai-engine/learn/model-selection'
- * import { defineEstimator, rowsOf } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE, rowsOf } from 'omai-engine/learn'
  * import { full } from 'omai-engine/tensor'
- * const zero = defineEstimator({ name: 'zero', kind: 'regressor', fit: () => ({}), methods: () => ({ predict: (x) => full([rowsOf(x)], 0) }) }, {})
+ * const zero = defineEstimator({ name: 'zero', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: () => ({ predict: (x) => full([rowsOf(x)], 0) }) }, {})
  * bootstrap632(zero, { x: [[0], [1], [2], [3]], y: [1, 1, 1, 1] }, { nBootstraps: 20 }).error // => 1
  * ```
  */

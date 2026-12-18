@@ -30,6 +30,16 @@ def data(seed: int, n: int) -> tuple[FloatArray, FloatArray, FloatArray]:
     return x, y, q
 
 
+def lebesgue_function(nodes: FloatArray, at: FloatArray) -> FloatArray:
+    """The sum over the nodes of |l_j(x)|, with the Lagrange basis written out as a product."""
+    total = np.zeros_like(at)
+    for j in range(len(nodes)):
+        others = np.delete(nodes, j)
+        basis = np.prod((at[:, None] - others[None, :]) / (nodes[j] - others)[None, :], axis=1)
+        total += np.abs(basis)
+    return total
+
+
 def cases() -> list[Case]:
     out: list[Case] = []
     x, y, q = data(50, 9)
@@ -240,6 +250,30 @@ def cases() -> list[Case]:
     )
     out.append(
         case("lagrange", "lagrange", [nodes, vals], np.polyfit(nodes, vals, len(nodes) - 1), rtol=1e-9, atol=1e-9)
+    )
+    interpolant = si.BarycentricInterpolator(nodes, vals, rng=0)
+    for order in (1, 2, 3, 4, 5):
+        out.append(
+            case(
+                f"barycentric/derivative{order}",
+                "barycentricDerivative",
+                [nodes, vals, pts],
+                interpolant.derivative(pts, order),
+                rtol=1e-8,
+                atol=1e-8,
+                order=order,
+            )
+        )
+    on_nodes = np.sort(np.r_[pts, nodes])
+    out.append(
+        case(
+            "lebesgueFunction",
+            "lebesgueFunction",
+            [nodes, on_nodes],
+            lebesgue_function(nodes, on_nodes),
+            rtol=1e-10,
+            atol=1e-11,
+        )
     )
     return out
 

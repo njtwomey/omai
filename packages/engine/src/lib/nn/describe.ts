@@ -13,7 +13,7 @@ import {
   structure,
 } from '../scene/index.ts'
 import { item, sizeOf, treeCount, treePaths, type Value, zeros } from '../tensor/index.ts'
-import { Parallel, Residual, Sequential } from './module/containers.ts'
+import { NamedSequential, Parallel, Residual, Sequential } from './module/containers.ts'
 import type { Module as BaseModule, Params } from './module/module.ts'
 
 type Module = BaseModule<never, unknown>
@@ -180,8 +180,8 @@ export interface LayerInfo {
   readonly depth: number
 }
 
-/** Containers whose data flow is known: they are expanded into their children. */
-const _isContainer = (m: Module): boolean => m instanceof Sequential || m instanceof Residual || m instanceof Parallel
+/** Containers whose parts run one after the other. */
+const inOrder = (m: Module): boolean => m instanceof Sequential || m instanceof NamedSequential
 
 /** FLOPs of a leaf module at an input shape, by tracing its forward pass in evaluation mode. */
 function leafFlops(m: Module, shape: readonly number[]): number | undefined {
@@ -234,7 +234,7 @@ function trainableCount(m: Module): number {
 export function layerTable(module: Module, inputShape: readonly number[]): LayerInfo[] {
   const rows: LayerInfo[] = []
   const visit = (m: Module, path: string, shape: readonly number[], depth: number): number[] => {
-    if (m instanceof Sequential)
+    if (inOrder(m))
       return m
         .children()
         .reduce<number[]>((s, [name, c]) => visit(c, path === '' ? name : `${path}.${name}`, s, depth + 1), [...shape])
@@ -360,7 +360,7 @@ export function describe(module: Module, inputShape: readonly number[], options:
     shape: readonly number[],
     group?: string,
   ): [string, number[]] => {
-    if (m instanceof Sequential) {
+    if (inOrder(m)) {
       const id = `group:${path || m.kind}`
       const g = path === '' ? group : id
       if (path !== '')

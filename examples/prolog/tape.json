@@ -79,7 +79,7 @@
               "caught": "boolean"
             }
           },
-          "depth": {
+          "depthLimit": {
             "description": "a call beyond the depth limit failed",
             "payload": {
               "goal": "goal",

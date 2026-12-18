@@ -15,7 +15,6 @@ import {
   channels,
   defineContract,
   divergedIfNotFinite,
-  type ObservationOf,
   type RealSteps,
   type RunOptions,
   runAlgorithm,
@@ -177,9 +176,6 @@ export interface PidLoopOptions {
 
 /** What {@link pidLoopAlgorithm} and {@link relayAutotuneAlgorithm} write. */
 export interface PidLoopChannels {
-  readonly y: RealSteps
-  readonly u: RealSteps
-  readonly error: RealSteps
   readonly 'pid/setpoint': RealSteps
   readonly 'pid/error': RealSteps
   readonly 'pid/u': RealSteps
@@ -195,13 +191,10 @@ export interface PidLoopChannels {
  * @example
  * ```ts
  * import { pidLoopChannels } from 'omai-engine/dynamics/control'
- * Object.keys(pidLoopChannels).length // => 10
+ * Object.keys(pidLoopChannels).length // => 7
  * ```
  */
 export const pidLoopChannels: ChannelTable<PidLoopChannels> = {
-  y: stepChannels.real('plant output'),
-  u: stepChannels.real('control input'),
-  error: stepChannels.real('setpoint minus output'),
   'pid/setpoint': stepChannels.real(pidLoopContract['pid/setpoint'].description),
   'pid/error': stepChannels.real(pidLoopContract['pid/error'].description),
   'pid/u': stepChannels.real(pidLoopContract['pid/u'].description),
@@ -258,16 +251,7 @@ export function pidLoopAlgorithm(
   return {
     name,
     config: { kp: controller.options.kp, ki: controller.options.ki ?? 0, kd: controller.options.kd ?? 0, dt, steps },
-    schema: withContract(
-      channels({
-        metrics: {
-          y: { description: pidLoopChannels.y.description },
-          u: { description: pidLoopChannels.u.description },
-          error: { description: pidLoopChannels.error.description },
-        },
-      }),
-      pidLoopContract,
-    ),
+    schema: withContract(channels({}), pidLoopContract),
     init: () => ({ step: 0, x: new Array<number>(n).fill(0), ctrl: controller.init(), samples: [] }),
     step: (s, ctx) => {
       const t = ctx.t * dt
@@ -291,10 +275,6 @@ export function pidLoopAlgorithm(
     done: (s) =>
       divergedIfNotFinite(s.x, s.ctrl.integral, s.ctrl.derivative) ?? (s.step >= steps ? 'completed' : undefined),
     reason: (_s, _t, status) => (status === 'completed' ? `the end time ${options.duration} was reached` : undefined),
-    observe: (s): ObservationOf<PidLoopChannels> => {
-      const last = s.samples.at(-1)
-      return { metrics: { y: last?.y ?? 0, u: last?.u ?? 0, error: (last?.r ?? 0) - (last?.y ?? 0) } }
-    },
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as PidLoopState,
   }
@@ -302,7 +282,8 @@ export function pidLoopAlgorithm(
 
 /**
  * Simulate a PID loop around a single-input single-output plant (exactly discretised with a zero-order hold at the
- * controller's sample time): {@link pidLoopAlgorithm} run to the end, with the output, input and error as metrics.
+ * controller's sample time): {@link pidLoopAlgorithm} run to the end, with the output, input and error on the tape
+ * (`plant/y`, `pid/u`, `pid/error`).
  *
  * @param plant - The plant (any LTI representation; continuous or discrete with the same sample time).
  * @param controller - The controller.

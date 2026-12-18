@@ -425,7 +425,7 @@ export function classicTreeAlgorithm(
       write('tree/leaves', () => nodes.filter((n) => n.children.length === 0).length)
       return { nodes, open }
     },
-    done: (s) => (s.open.length === 0 ? 'converged' : undefined),
+    done: (s) => (s.open.length === 0 ? 'completed' : undefined),
     reason: () => 'no node is left to split',
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as ClassicState,

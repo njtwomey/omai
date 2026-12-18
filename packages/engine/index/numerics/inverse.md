@@ -8,6 +8,6 @@ Part of [numerics](../numerics.md).
 
 - function `tikhonov`: Tikhonov-regularised solution of an ill-posed linear problem. `src/lib/numerics/inverse/tikhonov.ts:102` `omai-engine/numerics/inverse`
 
-- algorithm `cglsAlgorithm`: Conjugate gradients on the normal equations. `src/lib/numerics/inverse/iterative.ts:220` `omai-engine/numerics/inverse`
-- algorithm `landweberAlgorithm`: Landweber iteration. `src/lib/numerics/inverse/iterative.ts:174` `omai-engine/numerics/inverse`
-- algorithm `lsqrAlgorithm`: LSQR least squares. `src/lib/numerics/inverse/iterative.ts:270` `omai-engine/numerics/inverse`
+- algorithm `cglsAlgorithm`: Conjugate gradients on the normal equations. `src/lib/numerics/inverse/iterative.ts:221` `omai-engine/numerics/inverse`
+- algorithm `landweberAlgorithm`: Landweber iteration. `src/lib/numerics/inverse/iterative.ts:175` `omai-engine/numerics/inverse`
+- algorithm `lsqrAlgorithm`: LSQR least squares. `src/lib/numerics/inverse/iterative.ts:271` `omai-engine/numerics/inverse`

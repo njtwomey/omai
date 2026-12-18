@@ -14,7 +14,7 @@
 import type { Json } from '../base/index.ts'
 import { OmaiError } from '../base/index.ts'
 import type { DispersionFamily, Link } from '../dists/families/index.ts'
-import { ddot, dpotrf, dpotrs, weightedGram } from '../numerics/linalg/index.ts'
+import { ddot, dnrm2, dpotrf, dpotrs, weightedGram } from '../numerics/linalg/index.ts'
 import { type Key, key as makeKey } from '../random/index.ts'
 import { dict, int, real, type SpaceValue } from '../space/index.ts'
 import {
@@ -43,7 +43,14 @@ import {
 } from '../trace/index.ts'
 import { numberKnob } from './_knobs.ts'
 import { flatOf, matrixOf, vectorOf } from './_vector.ts'
-import { type SmoothProblem, smoothSolvers, type VectorParams } from './solvers.ts'
+import {
+  type SmoothProblem,
+  type SolverReached,
+  type SolverRecord,
+  smoothSolvers,
+  solverRecordOf,
+  type VectorParams,
+} from './solvers.ts'
 import type { BatchObjective } from './stochastic.ts'
 
 /**
@@ -519,7 +526,7 @@ function throughSmooth(name: string): ModeSpec<GlmProblem, unknown, VectorParams
 /**
  * The solvers of a smooth penalised GLM as one slot (no penalty, ridge, or a quadratic penalty matrix; the non-smooth
  * penalties, lasso and elastic net, are particular algorithms of `linear`). `irls` (Fisher scoring with step halving),
- * `newton` (the observed information), `bfgs`, `lbfgs`, `conjugateGradient`, `gradientDescent` and the stochastic `gradient` mode (an optimiser, a schedule and a batch size) all minimise the
+ * `newton` (the observed information), `bfgs`, `lbfgs`, `conjugateGradient`, `gradientDescent`, `coordinateDescent` and the stochastic `gradient` mode (an optimiser, a schedule and a batch size) all minimise the
  * same objective of a {@link GlmProblem} and yield the same fitted vector.
  * @index table Solvers for a smooth penalised GLM.
  */
@@ -531,6 +538,7 @@ export const glmSolvers: ModeTable<GlmProblem, VectorParams> = modes(
     lbfgs: throughSmooth('lbfgs'),
     conjugateGradient: throughSmooth('conjugateGradient'),
     gradientDescent: throughSmooth('gradientDescent'),
+    coordinateDescent: throughSmooth('coordinateDescent'),
     gradient: throughSmooth('gradient'),
   },
   { label: 'solver', description: 'how the penalised GLM objective is minimised', default: 'irls' },
@@ -561,12 +569,56 @@ export interface GlmFit {
   readonly solver: string
 }
 
+/** One step of {@link fitGlm}, as `onStep` is given it. */
+export interface GlmStep {
+  /** The coefficients after the step: slopes then intercept. The solver's own array: copy it to keep it. */
+  readonly x: Float64Array
+  /** The penalised objective there. */
+  readonly objective: number
+  /** The length of the step. */
+  readonly length: number
+  /** The learning rate of the step (the `gradient` mode only). */
+  readonly lr?: number
+  /** The Euclidean norm of the gradient there, computed when asked for. */
+  gradNorm(): number
+  /** The solver's own records of the step, read when asked for. */
+  record(): SolverRecord
+}
+
+/** What {@link fitGlm} takes beside the run options. */
+export type FitGlmOptions = Partial<Omit<RunOptions, 'start'>> & {
+  readonly key?: Key
+  /** Called after every step with what the solver reached: how a caller records a fit without a tape of the solver. */
+  readonly onStep?: (t: number, step: GlmStep) => void
+}
+
+/** What a GLM solver's state holds after a step, whichever the mode. */
+type AnyGlmState = SolverReached & Partial<Pick<GlmState, 'change' | 'halvings'>>
+
+function glmStep(solver: Algorithm<unknown>, state: unknown, t: number): GlmStep {
+  const r = state as AnyGlmState
+  return {
+    x: r.x,
+    objective: r.value,
+    length: r.step,
+    ...(r.lr === undefined ? {} : { lr: r.lr }),
+    gradNorm: () => dnrm2(r.grad),
+    record: () =>
+      r.halvings === undefined
+        ? solverRecordOf(solver.name, solver.observe?.(state, t))
+        : {
+            halvings: r.halvings,
+            ...(Number.isFinite(r.change) ? { relativeChange: r.change as number } : {}),
+          },
+  }
+}
+
 /**
  * Minimise a GLM problem with the configured solver and report the fit.
  *
  * @param problem - The problem.
  * @param config - A value of `glmSolvers.space` (default IRLS).
- * @param options - Steps (default 100 for `irls` and `newton`, else 1000), the key and run options.
+ * @param options - Steps (default 100 for `irls` and `newton`, else 1000), the key, run options and `onStep`.
  * @returns The fit, with the coefficients, the objective history and the path as tensors (they were plain arrays).
  * @example
  * ```ts
@@ -582,7 +634,7 @@ export interface GlmFit {
 export function fitGlm(
   problem: GlmProblem,
   config: SpaceValue = { kind: 'irls' },
-  options: Partial<Omit<RunOptions, 'start'>> & { readonly key?: Key } = {},
+  options: FitGlmOptions = {},
 ): GlmFit {
   const P = prepared(problem)
   const kind = glmSolvers.modeOf(config).name
@@ -597,11 +649,13 @@ export function fitGlm(
       const r = next as { readonly x: Float64Array; readonly value: number }
       history.push(r.value)
       path.push(Float64Array.from(r.x))
+      options.onStep?.(ctx.t, glmStep(inner, next, ctx.t + 1))
       return next
     },
   }
+  const { onStep: _onStep, ...run } = options
   const result = runAlgorithm(tracked, {
-    ...options,
+    ...run,
     key,
     maxSteps: options.maxSteps ?? (['irls', 'newton'].includes(kind) ? 100 : 1000),
   })

@@ -87,7 +87,7 @@ describe('seamCarveAlgorithm', () => {
 
   it('removes one seam per step, narrowing then shortening, and equals seamCarve', () => {
     const run = runAlgorithm(seamCarveAlgorithm(img, [6, 7]), { maxSteps: 20 })
-    expect([run.status, run.steps]).toEqual(['converged', 3 + 2])
+    expect([run.status, run.steps]).toEqual(['completed', 3 + 2])
     const out = seamCarveImage(run.state)
     expect(out.shape).toEqual([6, 7])
     expect(toArray(seamCarve(img, [6, 7]))).toEqual(toArray(out))
@@ -259,7 +259,7 @@ describe('floodFillAlgorithm', () => {
 
   it('scans one span per step, painting as it goes, and equals floodFill', () => {
     const run = runAlgorithm(floodFillAlgorithm(img, [0, 0], 0.5), { maxSteps: 20 })
-    expect(run.status).toBe('converged')
+    expect(run.status).toBe('completed')
     const r = floodFillResult(run.state)
     const direct = floodFill(img, [0, 0], 0.5)
     expect(toArray(r.image)).toEqual(toArray(direct.image))

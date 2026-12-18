@@ -21,6 +21,7 @@ import {
   type TensorSteps,
   valueTypes,
 } from '../trace/index.ts'
+import { type TreeAccountChannels, treeAccountChannels } from '../trees/channels.ts'
 
 const LEFT_OUT = 'members are fitted on samples that leave rows out'
 
@@ -108,11 +109,14 @@ export function baggingPredictChannels(classifier: boolean): ChannelTable<Member
 }
 
 /** The predict channels of a forest. */
-export interface ForestPredictChannels extends MemberChannels, LeavesChannels {}
+export interface ForestPredictChannels extends MemberChannels, LeavesChannels, TreeAccountChannels {}
 
 /** The predict channels of a forest, by task. */
 export function forestPredictChannels(classifier: boolean): ChannelTable<ForestPredictChannels> {
-  return { ...members(classifier), ...leaves }
+  const account = classifier
+    ? treeAccountChannels('the probability of each class', 'classes')
+    : treeAccountChannels('the prediction')
+  return { ...members(classifier), ...leaves, ...account }
 }
 
 /** The fit channels of the random trees embedding. */
@@ -206,6 +210,24 @@ export interface BoostingFitChannels {
   /** The leaf values of the stage's tree `[leaves]`. */
   readonly 'boost/leafValues': TensorSteps
   readonly 'boost/stopped': Stepped<readonly BoostingStop[]>
+  /** The feature each split of the stage's trees tests `[splits]`. */
+  readonly 'boost/splitFeatures': Stepped<readonly Tensor<'int32'>[]>
+  /** The stage's splits by categories. */
+  readonly 'boost/categorySplits': Stepped<readonly CategorySplits[]>
+  /** The cuts monotonic constraints refused while the stage's trees were grown. */
+  readonly 'boost/refused': CountSteps
+  /** The leaves of the stage whose value monotonic constraints moved. */
+  readonly 'boost/clipped': CountSteps
+}
+
+/** The splits of a stage that are by categories: split `s` sends left the codes from `offsets[s]` to `offsets[s + 1]`. */
+export interface CategorySplits {
+  /** The feature of each split `[splits]`. */
+  readonly feature: Tensor<'int32'>
+  /** Where each split's codes start, and the total `[splits + 1]`. */
+  readonly offsets: Tensor<'int32'>
+  /** The codes sent left, split after split `[codes]`. */
+  readonly codes: Tensor<'float64'>
 }
 
 /** The fit channels of gradient boosting, exact trees and histograms alike. */
@@ -228,10 +250,30 @@ export const BOOSTING_FIT: ChannelTable<BoostingFitChannels> = {
       valueTypes.record({ round: valueTypes.integer(), validLoss: valueTypes.real(), bestValid: valueTypes.real() }),
     ),
   ),
+  'boost/splitFeatures': stepChannel('the feature each split of the stage’s trees tests', valueTypes.int32(['splits'])),
+  'boost/categorySplits': onlyWhen(
+    'categorical features',
+    stepChannel(
+      'the stage’s splits by categories: the feature and the codes sent left',
+      valueTypes.record({
+        feature: valueTypes.int32(['splits']),
+        offsets: valueTypes.int32(['splits + 1']),
+        codes: valueTypes.float64(['codes']),
+      }),
+    ),
+  ),
+  'boost/refused': onlyWhen(
+    'monotonic constraints',
+    stepChannels.integer('cuts the monotonic constraints refused while the stage’s trees were grown'),
+  ),
+  'boost/clipped': onlyWhen(
+    'monotonic constraints',
+    stepChannels.integer('leaves of the stage whose value the monotonic constraints moved'),
+  ),
 }
 
 /** The predict channels of gradient boosting. */
-export interface BoostingPredictChannels {
+export interface BoostingPredictChannels extends TreeAccountChannels {
   /** The raw prediction `[queries, outputs]`: one output, or one per class beyond two. */
   readonly 'query/score': Tensor<'float64'>
   /** The raw prediction after each stage `[queries, stages, outputs]`. */
@@ -240,6 +282,7 @@ export interface BoostingPredictChannels {
 
 /** The predict channels of gradient boosting. */
 export const BOOSTING_PREDICT: ChannelTable<BoostingPredictChannels> = {
+  ...treeAccountChannels('the raw prediction', 'outputs'),
   'query/score': onceChannel('the raw prediction of each query', valueTypes.float64(['queries', 'outputs'])),
   'query/stages': onceChannel(
     'the raw prediction after each stage',
@@ -325,6 +368,8 @@ export interface StackingFitChannels {
   readonly 'ensemble/diversity': TensorSteps
   readonly 'ensemble/weight': RealSteps
   readonly 'ensemble/trainScore': RealSteps
+  /** A stack's matrix Z of out-of-fold predictions, on its last step `[rows, columns]`. */
+  readonly 'ensemble/outOfFold': TensorSteps
   readonly 'eval/accuracy': RealSteps
   readonly 'eval/r2': RealSteps
 }
@@ -342,6 +387,13 @@ export const STACKING_FIT: ChannelTable<StackingFitChannels> = {
   ),
   'ensemble/weight': stepChannels.real('the new base’s voting weight'),
   'ensemble/trainScore': stepChannels.real('the ensemble’s training accuracy (or R²)', 'higher'),
+  'ensemble/outOfFold': onlyWhen(
+    'stacking',
+    stepChannel(
+      'the out-of-fold predictions the final estimator is fitted to',
+      valueTypes.float64(['rows', 'columns']),
+    ),
+  ),
   'eval/accuracy': onlyWhen('classification', stepChannels.real('the ensemble’s training accuracy so far', 'higher')),
   'eval/r2': onlyWhen('regression', stepChannels.real('the ensemble’s training R² so far', 'higher')),
 }

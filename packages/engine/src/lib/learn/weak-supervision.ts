@@ -8,36 +8,51 @@
  */
 
 import { type Json, logSumExpOf, maxOf, OmaiError } from '../base/index.ts'
+import { cdist } from '../numerics/geometry/index.ts'
+import { lstsq, matrixRank, solve } from '../numerics/linalg/index.ts'
 import { logSigmoid } from '../numerics/special/index.ts'
 import { type LbfgsState, lbfgsAlgorithm } from '../optim/index.ts'
 import { foldIn, type Key, key as makeKey, permutation, uniform } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import {
   add,
+  arange,
   asTensor,
+  bincount,
+  cast,
   concat,
   div,
   einsum,
+  exp,
   eye,
   fromStorage,
   full,
   item,
+  kron,
   log,
+  logsumexp,
   matmul,
   maximum,
+  mean,
   minimum,
   mul,
   neg,
   oneHot,
+  ones,
   reshape,
+  segmentSum,
   sigmoid,
   softmax,
+  sqrt,
   sub,
   sum,
+  swapaxes,
   type Tensor,
   type TensorLike,
+  toArray,
   toFlat,
   type Value,
+  zeros,
 } from '../tensor/index.ts'
 import {
   type Algorithm,
@@ -50,7 +65,8 @@ import {
   stepChannels,
 } from '../trace/index.ts'
 import { accuracyOf } from './_classify.ts'
-import { confidence } from './_staged.ts'
+import { argmaxIndex, augmented, softmaxLinearChain } from './_linear-softmax.ts'
+import { BROKEN_BASE, brokenFit, confidence } from './_staged.ts'
 import {
   type Chain,
   type ClassifierAnswers,
@@ -69,6 +85,8 @@ import {
   type LabelModelFitChannels,
   LINEAR_LOSS_FIT,
   type LinearLossFitChannels,
+  MEAN_MAP_FIT,
+  type MeanMapFitChannels,
   MULTIPLE_INSTANCE_FIT,
   MULTIPLE_INSTANCE_PREDICT,
   type MultipleInstanceFitChannels,
@@ -79,8 +97,8 @@ import {
   VOTE_PREDICT,
   type VotePredictChannels,
 } from './channels.ts'
-import { type Estimator, type Fitted, type LearnData, requireTargets } from './estimator.ts'
-import { matrixView, takeData } from './validation.ts'
+import { type Estimator, type Fitted, type Holding, holding, type LearnData, requireTargets } from './estimator.ts'
+import { fromView, matrixView, takeData } from './validation.ts'
 
 /** The vote of a source that does not label an item. */
 export const ABSTAIN = -1
@@ -673,12 +691,6 @@ function posteriorFor(
   if (vt.m !== p.confusions.length)
     throw new OmaiError('shape', `dawidSkene: ${vt.m} sources, fitted on ${p.confusions.length}`)
   return expectation(vt, p.priors, (j, _i, c, l) => logOf(p.confusions[j]?.[c]?.[l] ?? 0)).posterior
-}
-
-const argmaxIndex = (a: ArrayLike<number>, from: number, k: number): number => {
-  let best = 0
-  for (let c = 1; c < k; c++) if ((a[from + c] ?? 0) > (a[from + best] ?? 0)) best = c
-  return best
 }
 
 /**
@@ -1567,20 +1579,6 @@ export interface PuClassifierVerbs {
   readonly nFeaturesIn: number
 }
 
-const augmented = (
-  x: TensorLike,
-  who: string,
-  nFeatures?: number,
-): { readonly aug: Tensor; readonly n: number; readonly d: number } => {
-  const m = matrixView(x, who, nFeatures === undefined ? {} : { nFeatures })
-  const data = new Float64Array(m.n * (m.d + 1))
-  for (let i = 0; i < m.n; i++) {
-    data.set(m.data.subarray(i * m.d, (i + 1) * m.d), i * (m.d + 1))
-    data[i * (m.d + 1) + m.d] = 1
-  }
-  return { aug: fromStorage(data, [m.n, m.d + 1], 'float64'), n: m.n, d: m.d }
-}
-
 /** A query of the PU classifier: the linear score, what each feature adds to it, and the answer read from its sign. */
 function puChain(p: PuClassifierParams): Chain<Pick<ClassifierAnswers, 'predicted'>, PuPredictChannels> {
   return (x, step) => {
@@ -1811,107 +1809,118 @@ export type ElkanNotoEstimator = ObservableEstimator<
  * f.prior > 0 && f.prior < 1 // => true
  * ```
  */
-export function elkanNoto(base: Estimator, hyper: { readonly holdout?: number } = {}): ElkanNotoEstimator {
+export function elkanNoto<E extends Estimator>(
+  base: E,
+  hyper: { readonly holdout?: number } = {},
+): Holding<ElkanNotoEstimator, E, 'base'> {
   const h = { base, holdout: hyper.holdout ?? 0.2 }
   type H = typeof h
-  return observable<
-    H,
-    ElkanNotoState,
-    ElkanNotoParams,
-    ElkanNotoVerbs,
-    never,
-    ClassifierAnswers,
-    ElkanNotoFitChannels,
-    BaseScorePredictChannels
-  >(
-    {
-      channels: { fit: ELKAN_NOTO_FIT, predict: ELKAN_NOTO_PREDICT },
-      chain: (p, c) => elkanNotoChain(p, c.base),
-      name: 'elkan-noto',
-      kind: 'classifier',
-      defaults: h,
-      algorithm: (data, c, key) => {
-        const y = Float64Array.from(toFlat(asTensor(requireTargets(data, 'elkanNoto'))))
-        const n = y.length
-        return {
-          name: 'elkan-noto',
-          config: { base: c.base.name, holdout: c.holdout },
-          schema: channels({
-            metrics: {
-              labelFrequency: { description: 'c: the mean score of the held-out labelled positives' },
-              prior: { description: 'the estimated class prior' },
-            },
-          }),
-          init: () => {
-            if (y.reduce((a, v) => a + (v === 1 ? 1 : 0), 0) < 2)
-              throw new OmaiError('value', 'elkanNoto: needs at least two labelled positives')
-            // A validation subset of all rows (so the labelling rate is the same in both parts), kept out of the base fit.
-            const order = Array.from(permutation(foldIn(key, 0), n).data)
-            const validation = order.slice(0, Math.max(1, Math.min(n - 1, Math.round(c.holdout * n))))
-            const kept = new Set(validation)
-            const held = validation.filter((i) => y[i] === 1)
-            if (held.length === 0)
-              throw new OmaiError('value', 'elkanNoto: the validation rows hold no labelled positive; raise holdout')
-            return {
-              stage: 0,
-              held,
-              train: Array.from(y, (_, i) => i).filter((i) => !kept.has(i)),
-              model: null,
-              labelFrequency: 0,
-              prior: 0,
-            }
-          },
-          step: (s, ctx) => {
-            if (s.stage === 0) {
-              const sub = takeData(data, s.train)
-              const labels = fromStorage(
-                Float64Array.from(s.train, (i) => y[i] ?? 0),
-                [s.train.length],
-                'float64',
-              )
+  return holding(
+    observable<
+      H,
+      ElkanNotoState,
+      ElkanNotoParams,
+      ElkanNotoVerbs,
+      never,
+      ClassifierAnswers,
+      ElkanNotoFitChannels,
+      BaseScorePredictChannels
+    >(
+      {
+        channels: { fit: ELKAN_NOTO_FIT, predict: ELKAN_NOTO_PREDICT },
+        chain: (p, c) => elkanNotoChain(p, c.base),
+        name: 'elkan-noto',
+        kind: 'classifier',
+        defaults: h,
+        algorithm: (data, c, key) => {
+          const y = Float64Array.from(toFlat(asTensor(requireTargets(data, 'elkanNoto'))))
+          const n = y.length
+          return {
+            name: 'elkan-noto',
+            config: { base: c.base.name, holdout: c.holdout },
+            schema: channels({
+              metrics: {
+                labelFrequency: { description: 'c: the mean score of the held-out labelled positives' },
+                prior: { description: 'the estimated class prior' },
+              },
+            }),
+            init: () => {
+              if (y.reduce((a, v) => a + (v === 1 ? 1 : 0), 0) < 2)
+                throw new OmaiError('value', 'elkanNoto: needs at least two labelled positives')
+              // A validation subset of all rows (so the labelling rate is the same in both parts), kept out of the base fit.
+              const order = Array.from(permutation(foldIn(key, 0), n).data)
+              const validation = order.slice(0, Math.max(1, Math.min(n - 1, Math.round(c.holdout * n))))
+              const kept = new Set(validation)
+              const held = validation.filter((i) => y[i] === 1)
+              if (held.length === 0)
+                throw new OmaiError('value', 'elkanNoto: the validation rows hold no labelled positive; raise holdout')
               return {
-                ...s,
-                stage: 1,
-                model: c.base.fit({ ...sub, y: labels }, { key: ctx.key, explain: false }).params,
+                stage: 0,
+                held,
+                train: Array.from(y, (_, i) => i).filter((i) => !kept.has(i)),
+                model: null,
+                labelFrequency: 0,
+                prior: 0,
               }
-            }
-            const f = c.base.revive(s.model)
-            const pr = Float64Array.from(
-              toFlat((f.predictProba as NonNullable<typeof f.predictProba>)(takeData(data, s.held).x)),
-            )
-            const k = pr.length / s.held.length
-            const col = (f.classes ?? []).indexOf(1)
-            const freq = s.held.reduce((a, _, i) => a + (pr[i * k + (col < 0 ? k - 1 : col)] ?? 0), 0) / s.held.length
-            const labelled = y.reduce((a, v) => a + (v === 1 ? 1 : 0), 0)
-            return { ...s, stage: 2, labelFrequency: freq, prior: Math.min(1, labelled / n / Math.max(freq, 1e-12)) }
-          },
-          done: (s) => (s.stage === 2 ? 'converged' : undefined),
-          observe: (s) => ({ metrics: { labelFrequency: s.labelFrequency, prior: s.prior } }),
-          serialise: (s) => stateToJson(s),
-          deserialise: (j) => stateFromJson(j) as ElkanNotoState,
-        }
+            },
+            step: (s, ctx) => {
+              if (s.stage === 0) {
+                const sub = takeData(data, s.train)
+                const labels = fromStorage(
+                  Float64Array.from(s.train, (i) => y[i] ?? 0),
+                  [s.train.length],
+                  'float64',
+                )
+                return {
+                  ...s,
+                  stage: 1,
+                  model: c.base.fit({ ...sub, y: labels }, { key: ctx.key, explain: false }).params,
+                }
+              }
+              const f = c.base.revive(s.model)
+              const pr = Float64Array.from(
+                toFlat((f.predictProba as NonNullable<typeof f.predictProba>)(takeData(data, s.held).x)),
+              )
+              const k = pr.length / s.held.length
+              const col = (f.classes ?? []).indexOf(1)
+              const freq = s.held.reduce((a, _, i) => a + (pr[i * k + (col < 0 ? k - 1 : col)] ?? 0), 0) / s.held.length
+              const labelled = y.reduce((a, v) => a + (v === 1 ? 1 : 0), 0)
+              return { ...s, stage: 2, labelFrequency: freq, prior: Math.min(1, labelled / n / Math.max(freq, 1e-12)) }
+            },
+            done: (s) => {
+              if (s.stage !== 2) return undefined
+              return brokenFit(c.base, s.model, data.x) ? 'diverged' : 'converged'
+            },
+            reason: (_s, _t, status) => (status === 'diverged' ? BROKEN_BASE : undefined),
+            observe: (s) => ({ metrics: { labelFrequency: s.labelFrequency, prior: s.prior } }),
+            serialise: (s) => stateToJson(s),
+            deserialise: (j) => stateFromJson(j) as ElkanNotoState,
+          }
+        },
+        maxSteps: () => 3,
+        params: (s, data) => ({
+          model: s.model,
+          labelFrequency: s.labelFrequency,
+          prior: s.prior,
+          d: matrixView(data.x, 'elkanNoto').d,
+        }),
+        verbs: (p, _c, chain) => {
+          const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
+          return {
+            predict,
+            predictProba: (x) => chain(x).answers.proba(),
+            score: accuracyOf(predict),
+            classes: [0, 1],
+            nFeaturesIn: p.d,
+            labelFrequency: p.labelFrequency,
+            prior: p.prior,
+          }
+        },
       },
-      maxSteps: () => 3,
-      params: (s, data) => ({
-        model: s.model,
-        labelFrequency: s.labelFrequency,
-        prior: s.prior,
-        d: matrixView(data.x, 'elkanNoto').d,
-      }),
-      verbs: (p, _c, chain) => {
-        const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
-        return {
-          predict,
-          predictProba: (x) => chain(x).answers.proba(),
-          score: accuracyOf(predict),
-          classes: [0, 1],
-          nFeaturesIn: p.d,
-          labelFrequency: p.labelFrequency,
-          prior: p.prior,
-        }
-      },
-    },
-    h,
+      h,
+    ),
+    'base',
+    base,
   )
 }
 
@@ -1981,39 +1990,6 @@ export interface LabelProportionVerbs {
   readonly score: (data: LearnData) => number
   readonly classes: readonly number[]
   readonly nFeaturesIn: number
-}
-
-/** A query of the proportion classifier: the linear score of each class, what each feature adds to it, the softmax. */
-function proportionChain(p: LabelProportionParams): Chain<ClassifierAnswers, ProportionPredictChannels> {
-  const k = p.classes.length
-  const w = fromStorage(Float64Array.from(p.weights), [p.d + 1, k], 'float64')
-  return (x, step) => {
-    const design = step('design', () => augmented(x, 'labelProportions', p.d))
-    const scores = step('score', () => matmul(design().aug, w) as Tensor<'float64'>)
-    const proba = step('proba', () => asTensor(softmax(scores(), -1)) as Tensor)
-    return {
-      answers: {
-        predicted: step('predicted', () => {
-          const pr = toFlat(proba())
-          return fromStorage(
-            Float64Array.from({ length: pr.length / k }, (_, i) => p.classes[argmaxIndex(pr, i * k, k)] ?? 0),
-            [pr.length / k],
-            'float64',
-          )
-        }),
-        proba,
-      },
-      channels: {
-        'query/score': step('query/score', () => scores()),
-        'query/contributions': step('query/contributions', () => {
-          const m = matrixView(x, 'labelProportions', { nFeatures: p.d })
-          // The last row of the weights is the bias, which no feature multiplies.
-          const slopes = fromStorage(Float64Array.from(p.weights.slice(0, p.d * k)), [p.d, k], 'float64')
-          return mul(reshape(fromStorageView(m), [m.n, p.d, 1]), slopes) as Tensor<'float64'>
-        }),
-      },
-    }
-  }
 }
 
 /** `labelProportionClassifier` with typed observables: nothing is recorded unless switched on. */
@@ -2101,7 +2077,7 @@ export function labelProportionClassifier(hyper: Partial<LabelProportionHyper> =
   >(
     {
       channels: { fit: LINEAR_LOSS_FIT, predict: PROPORTION_PREDICT },
-      chain: proportionChain,
+      chain: (p) => softmaxLinearChain(p, 'labelProportions'),
       name: 'label-proportions',
       kind: 'classifier',
       defaults: h,
@@ -2114,10 +2090,10 @@ export function labelProportionClassifier(hyper: Partial<LabelProportionHyper> =
       maxSteps: (c) => c.maxIter + 2,
       params: (s, data) => {
         const r = read(data)
-        const w = fromStorage(Float64Array.from(s.x), [r.d + 1, r.k], 'float64')
+        const w = reshape(asTensor(s.x), [r.d + 1, r.k])
         return {
-          classes: Array.from({ length: r.k }, (_, i) => i),
-          weights: Array.from(s.x),
+          classes: toArray(arange(0, r.k, 1, { dtype: 'int32' })) as number[],
+          weights: toFlat(asTensor(s.x)),
           d: r.d,
           loss: item(lossOf(r, w, 0)),
         }
@@ -2133,6 +2109,257 @@ export function labelProportionClassifier(hyper: Partial<LabelProportionHyper> =
 }
 
 const logSafe = (x: Value): Value => log(maximum(x, 1e-12))
+
+/** How the bag-and-class means are smoothed over a graph of bags (the Laplacian mean map). */
+export interface MeanOperatorOptions {
+  /** The strength of the smoothing; 0 (default) assumes each class has one mean shared by every bag. */
+  readonly gamma?: number
+  /** What makes two bags alike: the closeness of their mean rows (default) or of their proportions. */
+  readonly graph?: 'feature' | 'proportion'
+}
+
+/** What the bags say of the classes. */
+export interface MeanOperator {
+  /** The mean row of each class, with a last entry 1 for the intercept `[classes, d + 1]`. */
+  readonly classMeans: number[][]
+  /** The mean of `x` times the one-hot label over all rows, `[d + 1, classes]`: all a linear model needs of the labels. */
+  readonly operator: number[][]
+  /** The share of each class over all rows. */
+  readonly prior: number[]
+}
+
+/** The kernel between the bags' summaries, zero on the diagonal, and its graph Laplacian `[bags, bags]`. */
+function bagLaplacian(summaries: Tensor): Tensor {
+  const B = summaries.shape[0] as number
+  const distance = cdist(summaries, summaries, 'sqeuclidean')
+  const scale = item(sum(distance)) / Math.max(1, B * (B - 1)) || 1
+  const weight = mul(exp(neg(div(distance, scale))), sub(1, eye(B)))
+  return sub(mul(eye(B), sum(weight, 1)), weight) as Tensor
+}
+
+/**
+ * The mean operator from the proportions of bags (Quadrianto et al. 2009): if a class has the same mean row in every bag,
+ * the mean of bag `b` is `sum_c pi_bc m_c`, which least squares (bags weighted by their size) solves for the class means
+ * `m_c`; the mean operator is then `pi_c m_c`. With `gamma` above 0 (the Laplacian mean map of Patrini et al. 2014) each
+ * bag has its own class means, held close across alike bags.
+ *
+ * @param x - The instances `[n, d]`.
+ * @param bags - The bag of each instance.
+ * @param proportions - The class proportions of each bag.
+ * @param options - The smoothing over the graph of bags.
+ * @returns The class means, the mean operator and the class shares.
+ * @throws OmaiError `value` when, without smoothing, the proportions do not tell the classes apart.
+ * @index function Class means and mean operator from the label proportions of bags.
+ * @example
+ * ```ts
+ * import { meanOperator } from 'omai-engine/learn'
+ * const m = meanOperator([[0], [0], [10], [10]], [0, 0, 1, 1], [[0.8, 0.2], [0.2, 0.8]])
+ * m.classMeans.map((v) => Number(v[0]?.toFixed(2))) // => [-3.33, 13.33]
+ * ```
+ */
+export function meanOperator(
+  x: TensorLike,
+  bags: readonly number[],
+  proportions: readonly (readonly number[])[],
+  options: MeanOperatorOptions = {},
+): MeanOperator {
+  const who = 'meanOperator'
+  const m = matrixView(x, who)
+  const B = proportions.length
+  const C = proportions[0]?.length ?? 0
+  if (bags.length !== m.n) throw new OmaiError('shape', `${who}: ${m.n} instances but ${bags.length} bag ids`)
+  const unknown = bags.find((b) => !(Number.isInteger(b) && b >= 0 && b < B))
+  if (unknown !== undefined) throw new OmaiError('value', `${who}: bag ${unknown} has no proportions`)
+  const P = asTensor(proportions, 'float64') as Tensor
+  const ids = asTensor(bags, 'int32') as Tensor
+  const sizes = cast(bincount(ids, B), 'float64')
+  const means = div(segmentSum(fromView(m), ids, B), reshape(maximum(sizes, 1), [B, 1])) as Tensor
+  const share = div(sizes, m.n) as Tensor
+  const prior = matmul(swapaxes(P, 0, 1), share) as Tensor
+  // share_b pi_bc, what bag b holds of class c.
+  const held = mul(P, reshape(share, [B, 1])) as Tensor
+  const gamma = options.gamma ?? 0
+  let features: Tensor
+  if (gamma === 0) {
+    const roots = reshape(sqrt(share), [B, 1])
+    const weighted = mul(P, roots) as Tensor
+    if (matrixRank(weighted) < C)
+      throw new OmaiError(
+        'value',
+        `${who}: the proportions of the bags do not tell the ${C} classes apart (give more varied bags, or gamma)`,
+      )
+    features = lstsq(weighted, mul(means, roots)) as Tensor
+  } else {
+    // One unknown mean per bag and class, the classes of a bag side by side.
+    const L = bagLaplacian((options.graph ?? 'feature') === 'feature' ? means : P)
+    const fit = reshape(einsum('ik,i,ic,il->ickl', eye(B), share, P, P), [B * C, B * C])
+    const system = add(fit, kron(mul(add(L, mul(1e-6, eye(B))), gamma), eye(C)))
+    const target = reshape(mul(reshape(held, [B, C, 1]), reshape(means, [B, 1, m.d])), [B * C, m.d])
+    const each = reshape(solve(system, target), [B, C, m.d])
+    features = div(sum(mul(reshape(held, [B, C, 1]), each), 0), reshape(prior, [C, 1])) as Tensor
+  }
+  const classMeans = concat([features, ones([C, 1])], 1) as Tensor
+  return {
+    classMeans: toArray(classMeans) as number[][],
+    operator: toArray(swapaxes(mul(classMeans, reshape(prior, [C, 1])), 0, 1)) as number[][],
+    prior: toFlat(prior),
+  }
+}
+
+/** The hyperparameters of {@link meanMapClassifier}. */
+export interface MeanMapHyper {
+  /** The L2 penalty on the weights. */
+  readonly l2: number
+  readonly maxIter: number
+  /** The smoothing of the Laplacian mean map, 0 for the plain mean map. */
+  readonly gamma: number
+  readonly graph: 'feature' | 'proportion'
+}
+
+/** The fitted parameters of {@link meanMapClassifier}: a softmax-linear model and what the bags said of the classes. */
+export type MeanMapParams = {
+  readonly classes: number[]
+  /** The weights `[d + 1][k]` row-major, the last row the bias. */
+  readonly weights: number[]
+  readonly d: number
+  /** `mean_i log sum_c exp(f_c(x_i)) - <weights, operator>`, the mean negative log likelihood with the estimated operator. */
+  readonly loss: number
+  readonly classMeans: number[][]
+  readonly operator: number[][]
+  readonly prior: number[]
+}
+
+/** `meanMapClassifier` with typed observables: nothing is recorded unless switched on. */
+export type MeanMapEstimator = ObservableEstimator<
+  MeanMapHyper,
+  LbfgsState,
+  MeanMapParams,
+  LabelProportionVerbs,
+  never,
+  ClassifierAnswers,
+  MeanMapFitChannels,
+  ProportionPredictChannels
+>
+
+/**
+ * The mean map (Quadrianto et al. 2009): the likelihood of a softmax-linear model depends on the labels only through the
+ * mean operator, the mean of `x` times the one-hot label, so that operator is first estimated from the proportions of the
+ * bags ({@link meanOperator}) and the model is then fitted as if the labels were known, by L-BFGS. With `gamma` above 0 it
+ * is the Laplacian mean map of Patrini et al. 2014. An estimated operator that no data could give has no finite best fit:
+ * keep `l2` above 0. Data is {@link bagData} with `proportions`.
+ *
+ * `solver/classMeans` and `solver/operator` are recorded once, before the first step; the loss, the gradient norm and the
+ * weights at every step.
+ *
+ * @param hyper - `l2`, `maxIter`, `gamma` and `graph`.
+ * @returns The estimator.
+ * @index estimator Mean map: learning from label proportions through the mean operator.
+ * @example
+ * ```ts
+ * import { bagData, meanMapClassifier } from 'omai-engine/learn'
+ * import { toFlat } from 'omai-engine/tensor'
+ * const x = [[-2], [-1.8], [-2.1], [2], [-1.9], [1.9], [2.2], [2.1]]
+ * const data = bagData(x, [0, 0, 0, 0, 1, 1, 1, 1], { proportions: [[0.75, 0.25], [0.25, 0.75]] })
+ * toFlat(meanMapClassifier().with({ l2: 0.1 }).fit(data).predict([[-3], [3]])) // => [0, 1]
+ * ```
+ */
+export function meanMapClassifier(hyper: Partial<MeanMapHyper> = {}): MeanMapEstimator {
+  const h: MeanMapHyper = { l2: 1e-3, maxIter: 300, gamma: 0, graph: 'feature', ...hyper }
+  const read = (data: LearnData, c: MeanMapHyper) => {
+    const { aug, d } = augmented(data.x, 'meanMap')
+    const bags = bagsOf(data, 'meanMap')
+    const proportions = (data as Partial<BagData>).proportions
+    if (proportions === undefined) throw new OmaiError('value', 'meanMap: needs proportions per bag (use bagData)')
+    const map = meanOperator(data.x, bags, proportions, { gamma: c.gamma, graph: c.graph })
+    const k = map.prior.length
+    const operator = asTensor(map.operator, 'float64') as Tensor
+    return { aug, d, k, map, operator }
+  }
+  const lossOf = (r: ReturnType<typeof read>, w: Value, l2: number): Value => {
+    const scores = matmul(r.aug, w)
+    const fit = sub(mean(logsumexp(scores, 1)), sum(mul(w, r.operator)))
+    return add(fit, mul(sum(mul(w, w)), l2 / 2))
+  }
+  return observable<
+    MeanMapHyper,
+    LbfgsState,
+    MeanMapParams,
+    LabelProportionVerbs,
+    never,
+    ClassifierAnswers,
+    MeanMapFitChannels,
+    ProportionPredictChannels
+  >(
+    {
+      channels: { fit: MEAN_MAP_FIT, predict: PROPORTION_PREDICT },
+      chain: (p) => softmaxLinearChain(p, 'labelProportions'),
+      name: 'mean-map',
+      kind: 'classifier',
+      defaults: h,
+      hyperSpace: (c) =>
+        dict({
+          l2: real(1e-6, 10, { log: true, default: c.l2, label: 'L2 penalty' }),
+          gamma: real(0, Math.max(10, c.gamma), { default: c.gamma, label: 'smoothing over bags' }),
+        }),
+      algorithm: (data, c) => {
+        const r = read(data, c)
+        const shape = [r.d + 1, r.k]
+        const base = lbfgsAlgorithm(
+          (theta: TensorLike): Value => lossOf(r, reshape(theta, shape), c.l2),
+          zeros([(r.d + 1) * r.k]),
+          { maxIterations: c.maxIter },
+        )
+        const once = {
+          classMeans: { role: 'state' as const, value: asTensor(r.map.classMeans), shape: [r.k, r.d + 1] },
+          operator: { role: 'state' as const, value: r.operator, shape },
+        }
+        return {
+          ...base,
+          name: 'mean-map',
+          schema: channels({
+            ...base.schema,
+            tensors: {
+              ...base.schema?.tensors,
+              weights: { role: 'param', description: 'the weights, the bias last', shape: ['features', 'classes'] },
+              classMeans: { role: 'state', description: 'the mean row of each class', shape: ['classes', 'features'] },
+              operator: { role: 'state', description: 'the mean operator', shape: ['features', 'classes'] },
+            },
+          }),
+          observe: (s, t) => {
+            const seen = base.observe?.(s, t) ?? {}
+            return {
+              ...seen,
+              tensors: {
+                ...seen.tensors,
+                weights: { role: 'param', value: s.x, shape },
+                // What the bags said of the classes does not move: recorded before the first step only.
+                ...(t === 0 ? once : {}),
+              },
+            }
+          },
+        }
+      },
+      maxSteps: (c) => c.maxIter + 2,
+      params: (s, data, c) => {
+        const r = read(data, c)
+        const w = fromStorage(Float64Array.from(s.x), [r.d + 1, r.k], 'float64')
+        return {
+          classes: Array.from({ length: r.k }, (_, i) => i),
+          weights: Array.from(s.x),
+          d: r.d,
+          loss: item(lossOf(r, w, 0)),
+          ...r.map,
+        }
+      },
+      verbs: (p, _c, chain) => {
+        const proba = (x: TensorLike): Tensor => chain(x).answers.proba()
+        const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
+        return { predict, predictProba: proba, score: accuracyOf(predict), classes: p.classes, nFeaturesIn: p.d }
+      },
+    },
+    h,
+  )
+}
 
 /** The hyperparameters of {@link multipleInstanceSvm}. */
 export interface MultipleInstanceHyper {
@@ -2287,7 +2514,15 @@ export function multipleInstanceAlgorithm(
         iter: s.iter + 1,
       }
     },
-    done: (s) => (s.iter > 0 && s.changes === 0 ? 'converged' : s.iter >= hyper.maxIter ? 'completed' : undefined),
+    done: (s) =>
+      brokenFit(hyper.base, s.model, x)
+        ? 'diverged'
+        : s.iter > 0 && s.changes === 0
+          ? 'converged'
+          : s.iter >= hyper.maxIter
+            ? 'completed'
+            : undefined,
+    reason: (_s, _t, status) => (status === 'diverged' ? BROKEN_BASE : undefined),
     observe: (s): ObservationOf<MultipleInstanceChannels> => ({
       metrics: { changes: s.changes, positives: s.selected.reduce((a, b) => a + b, 0) },
     }),
@@ -2351,63 +2586,67 @@ export type MultipleInstanceEstimator = ObservableEstimator<
  * f.classes // => [0, 1]
  * ```
  */
-export function multipleInstanceSvm(
-  base: Estimator,
+export function multipleInstanceSvm<E extends Estimator>(
+  base: E,
   hyper: Partial<Omit<MultipleInstanceHyper, 'base'>> = {},
-): MultipleInstanceEstimator {
+): Holding<MultipleInstanceEstimator, E, 'base'> {
   const h: MultipleInstanceHyper = { base, mode: 'instance', maxIter: 30, ...hyper }
-  return observable<
-    MultipleInstanceHyper,
-    MultipleInstanceState,
-    MultipleInstanceParams,
-    MultipleInstanceVerbs,
-    never,
-    Pick<ClassifierAnswers, 'predicted'>,
-    MultipleInstanceFitChannels,
-    BaseScorePredictChannels
-  >(
-    {
-      channels: { fit: MULTIPLE_INSTANCE_FIT, predict: MULTIPLE_INSTANCE_PREDICT },
-      chain: (p, c) => instanceChain(c.base.revive(p.model)),
-      name: 'multiple-instance-svm',
-      kind: 'classifier',
-      defaults: h,
-      hyperSpace: (c) =>
-        dict({
-          mode: choice(['instance', 'bag'] as const, { default: c.mode, label: 'mode' }),
-          maxIter: int(1, 100, { default: c.maxIter, label: 'rounds' }),
-        }),
-      algorithm: (data, c) => multipleInstanceAlgorithm(data, c),
-      maxSteps: (c) => c.maxIter + 2,
-      params: (s, data) => ({ ...s, d: matrixView(data.x, 'multipleInstanceSvm').d }),
-      verbs: (p, _c, chain) => {
-        const decide = (x: TensorLike): Tensor => chain(x).channels['query/score']().values
-        const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
-        return {
-          predict,
-          decisionFunction: decide,
-          predictBags: (x, bags) => {
-            const z = toFlat(decide(x))
-            const ids = Array.from(new Set(bags)).sort((a, b) => a - b)
-            return fromStorage(
-              Float64Array.from(ids, (b) =>
-                bags.reduce(
-                  (best, bag, i) => (bag === b ? Math.max(best, z[i] ?? 0) : best),
-                  Number.NEGATIVE_INFINITY,
-                ) > 0
-                  ? 1
-                  : 0,
-              ),
-              [ids.length],
-              'float64',
-            )
-          },
-          score: accuracyOf(predict),
-          classes: [0, 1],
-          nFeaturesIn: p.d,
-        }
+  return holding(
+    observable<
+      MultipleInstanceHyper,
+      MultipleInstanceState,
+      MultipleInstanceParams,
+      MultipleInstanceVerbs,
+      never,
+      Pick<ClassifierAnswers, 'predicted'>,
+      MultipleInstanceFitChannels,
+      BaseScorePredictChannels
+    >(
+      {
+        channels: { fit: MULTIPLE_INSTANCE_FIT, predict: MULTIPLE_INSTANCE_PREDICT },
+        chain: (p, c) => instanceChain(c.base.revive(p.model)),
+        name: 'multiple-instance-svm',
+        kind: 'classifier',
+        defaults: h,
+        hyperSpace: (c) =>
+          dict({
+            mode: choice(['instance', 'bag'] as const, { default: c.mode, label: 'mode' }),
+            maxIter: int(1, 100, { default: c.maxIter, label: 'rounds' }),
+          }),
+        algorithm: (data, c) => multipleInstanceAlgorithm(data, c),
+        maxSteps: (c) => c.maxIter + 2,
+        params: (s, data) => ({ ...s, d: matrixView(data.x, 'multipleInstanceSvm').d }),
+        verbs: (p, _c, chain) => {
+          const decide = (x: TensorLike): Tensor => chain(x).channels['query/score']().values
+          const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
+          return {
+            predict,
+            decisionFunction: decide,
+            predictBags: (x, bags) => {
+              const z = toFlat(decide(x))
+              const ids = Array.from(new Set(bags)).sort((a, b) => a - b)
+              return fromStorage(
+                Float64Array.from(ids, (b) =>
+                  bags.reduce(
+                    (best, bag, i) => (bag === b ? Math.max(best, z[i] ?? 0) : best),
+                    Number.NEGATIVE_INFINITY,
+                  ) > 0
+                    ? 1
+                    : 0,
+                ),
+                [ids.length],
+                'float64',
+              )
+            },
+            score: accuracyOf(predict),
+            classes: [0, 1],
+            nFeaturesIn: p.d,
+          }
+        },
       },
-    },
-    h,
+      h,
+    ),
+    'base',
+    base,
   )
 }

@@ -24,7 +24,7 @@ import { ParameterError } from '../core/errors.ts'
 import type { CompiledGraph } from '../core/graph.ts'
 import type { TiltedRule } from '../core/types.ts'
 import type { Projection } from '../engine/projections.ts'
-import { messagePassingAlgorithm } from '../engine/run.ts'
+import { messagePassingAlgorithm, messagePassingChannels } from '../engine/run.ts'
 import type { MpState } from '../engine/state.ts'
 import { numericRules, quadratureRule } from '../numerics/numeric-rules.ts'
 import type { EdgeMessage, NonConvergence } from './alpha.ts'
@@ -52,7 +52,7 @@ import {
  * numericProjection(laplaceRule).name // => 'numeric(laplace)'
  * ```
  */
-export function numericProjection(rule: TiltedRule): Projection {
+export function numericProjection(rule: TiltedRule): Projection<'ep-energy'> {
   return {
     name: `numeric(${rule.name})`,
     hook: 'ep',
@@ -79,6 +79,7 @@ export interface NumericEpChannels {
   readonly damped: CountSteps
   readonly reset: CountSteps
   readonly unresolved: CountSteps
+  readonly repairs: Stepped<readonly Json[]>
   readonly restarts: RealSteps
   readonly evidence: RealSteps
   readonly message: Stepped<readonly EdgeMessage[]>
@@ -92,7 +93,7 @@ export interface NumericEpChannels {
  * @example
  * ```ts
  * import { numericEpChannels } from 'omai-engine/message-passing/algorithms'
- * Object.keys(numericEpChannels).length // => 13
+ * Object.keys(numericEpChannels).length // => 14
  * ```
  */
 export const numericEpChannels: ChannelTable<NumericEpChannels> = {
@@ -106,6 +107,7 @@ export const numericEpChannels: ChannelTable<NumericEpChannels> = {
   unresolved: stepChannels.integer(
     'updates of the last completed sweep that could not be computed (those messages were not recomputed)',
   ),
+  repairs: messagePassingChannels.repairs,
   restarts: stepChannels.real('automatic restarts from the start messages with a stronger damping'),
   evidence: stepChannels.real('the EP (or Bethe) estimate of the log evidence', 'higher'),
   message: stepChannel(
@@ -158,7 +160,7 @@ export function numericEpAlgorithm(
 ): Algorithm<MpState, keyof NumericEpChannels> {
   const rule = options.rule ?? quadratureRule
   const alg = messagePassingAlgorithm(g, messagePassingSettings(numericProjection(rule), epDefaults, options))
-  return { ...alg, name: 'numeric-ep' } as Algorithm<MpState, keyof NumericEpChannels>
+  return { ...alg, name: 'numeric-ep' }
 }
 
 /**

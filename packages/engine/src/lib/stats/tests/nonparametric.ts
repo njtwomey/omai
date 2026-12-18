@@ -5,7 +5,7 @@
  */
 
 import { OmaiError, type TestResult } from '../../base/index.ts'
-import { studentisedRange } from '../../dists/index.ts'
+import { binomial, studentisedRange } from '../../dists/index.ts'
 import { item, type Tensor, type TensorLike } from '../../tensor/index.ts'
 import { rankKernel } from '../_ranks.ts'
 import { chi2Sf, groupsOf, mat, normCdf, normSf, paired, rowsOf, sample, tCdf, tSf } from '../_util.ts'
@@ -13,7 +13,7 @@ import { median } from '../quantiles.ts'
 import { tieCorrection, tieTerm } from '../ranks.ts'
 import { permutationTest } from '../resampling.ts'
 import { binomTest } from './proportions.ts'
-import { pValueFromTails, resolveTestOptions, type TestOptions, testResult } from './result.ts'
+import { type ExactTestResult, pValueFromTails, resolveTestOptions, type TestOptions, testResult } from './result.ts'
 
 /** How a rank test computes its p-value. */
 export type RankTestMethod = 'auto' | 'exact' | 'asymptotic'
@@ -410,7 +410,8 @@ export function nemenyi(groups: readonly TensorLike[]): PosthocResult {
  * @param x - The sample.
  * @param mu0 - The hypothesised median (default 0).
  * @param options - alternative (two-sided by default; one-sided use the binomial tail of the count above).
- * @returns M and its p-value.
+ * @returns M and its p-value, and in `null` the law of the count above mu0 under the null, Binomial(n, 1/2) with n the
+ *   number of values that differ from mu0.
  * @index function The sign test of a median.
  * @example
  * ```ts
@@ -418,7 +419,7 @@ export function nemenyi(groups: readonly TensorLike[]): PosthocResult {
  * signTest([1, 2, 3, 4, 5, 6, 7, -1], 0).pValue // => 0.0703125
  * ```
  */
-export function signTest(x: TensorLike, mu0 = 0, options: TestOptions = {}): TestResult {
+export function signTest(x: TensorLike, mu0 = 0, options: TestOptions = {}): ExactTestResult {
   const { alternative } = resolveTestOptions(options)
   const a = sample('signTest', x, 1, true)
   let pos = 0
@@ -433,13 +434,16 @@ export function signTest(x: TensorLike, mu0 = 0, options: TestOptions = {}): Tes
     alternative === 'two-sided'
       ? binomTest(Math.min(pos, neg), n, 0.5).pValue
       : binomTest(pos, n, 0.5, { alternative }).pValue
-  return testResult({
-    test: 'sign test',
-    statistic: (pos - neg) / 2,
-    pValue: p,
-    alternative,
-    estimate: { value: median(a), method: 'sample median' },
-  })
+  return {
+    ...testResult({
+      test: 'sign test',
+      statistic: (pos - neg) / 2,
+      pValue: p,
+      alternative,
+      estimate: { value: median(a), method: 'sample median' },
+    }),
+    null: binomial(n, 0.5),
+  }
 }
 
 /**

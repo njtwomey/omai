@@ -82,7 +82,7 @@ function addCost(
  * @param crf - The model (labels, attributes, bigram attributes; its weights are not used).
  * @returns The oracle over input attributes and partial labellings.
  * @concept conditional-random-fields
- * @index estimator Linear-chain CRF oracle for partial labels: per-position label sets, clamped forward-backward.
+ * @index function Linear-chain CRF oracle for partial labels: per-position label sets, clamped forward-backward.
  * @example
  * ```ts
  * import { linearChainCrf, partialLabelOracle } from 'omai-engine/pgm'
@@ -214,7 +214,7 @@ export interface HiddenStateOracle extends StructuredOracle<CrfInput, readonly (
  * @param options - The decoding rule.
  * @returns The oracle over input attributes and observed label sequences.
  * @concept conditional-random-fields
- * @index estimator Hidden-state and latent-dynamic CRF oracle: substates per label, clamped sums over hidden paths.
+ * @index function Hidden-state and latent-dynamic CRF oracle: substates per label, clamped sums over hidden paths.
  * @example
  * ```ts
  * import { hiddenStateCrf, hiddenStateOracle } from 'omai-engine/pgm'

@@ -10,8 +10,10 @@
 import { OmaiError } from '../../base/index.ts'
 import { kmeansCodebook } from '../../numerics/spatial/index.ts'
 import { beta, choice as drawChoice, foldIn, uniform } from '../../random/index.ts'
-import { fromStorage, type Tensor, type TensorLike, toFlat } from '../../tensor/index.ts'
+import { fromStorage, type Tensor, type TensorLike, tensor, toFlat } from '../../tensor/index.ts'
 import { keyFor } from '../_shared.ts'
+import { NOTHING_TO_OBSERVE } from '../bases/defined.ts'
+import type { NoChannels } from '../bases/observable.ts'
 import type { Estimator } from '../estimator.ts'
 import { encodeLabels, type MatrixView, matrixView, takeRows } from '../validation.ts'
 import {
@@ -26,7 +28,9 @@ import {
   nearest,
   syntheticRows,
 } from './_sampling.ts'
-import { type Resampler, type SamplingStrategy, samplingTargets } from './resampling.ts'
+import { KMEANS_SMOTE_FIT, type KMeansSmoteChannels, SVM_SMOTE_FIT, type SvmSmoteChannels } from './channels.ts'
+import { defineResampler, type ObservableResampler, observableResampler } from './resampler.ts'
+import { type SamplingStrategy, samplingTargets } from './resampling.ts'
 
 /** Options shared by the SMOTE variants. */
 export interface SmoteVariantOptions {
@@ -172,11 +176,11 @@ export function valueDifferenceMetric(
  * toFlat(r.y).filter((v) => v === 1).length // => 6
  * ```
  */
-export function smoten(options: SmoteVariantOptions = {}): Resampler {
+export function smoten(options: SmoteVariantOptions = {}): ObservableResampler<NoChannels> {
   const k = options.kNeighbors ?? 5
-  return {
+  return defineResampler({
     name: 'smoten',
-    kind: 'resampler',
+    channels: NOTHING_TO_OBSERVE,
     fitResample: (data, fit = {}) => {
       const c = classesOf(data, 'smoten')
       const key = keyFor(fit, 'smoten')
@@ -203,7 +207,7 @@ export function smoten(options: SmoteVariantOptions = {}): Resampler {
         labels,
       )
     },
-  }
+  })
 }
 
 /** Options of {@link smotenc}. */
@@ -234,11 +238,11 @@ export interface SmoteNcOptions extends SmoteVariantOptions {
  * toFlat(r.y).filter((v) => v === 1).length // => 5
  * ```
  */
-export function smotenc(options: SmoteNcOptions): Resampler {
+export function smotenc(options: SmoteNcOptions): ObservableResampler<NoChannels> {
   const k = options.kNeighbors ?? 5
-  return {
+  return defineResampler({
     name: 'smotenc',
-    kind: 'resampler',
+    channels: NOTHING_TO_OBSERVE,
     fitResample: (data, fit = {}) => {
       const c = classesOf(data, 'smotenc')
       const cat = [...options.categorical].sort((a, b) => a - b)
@@ -305,7 +309,7 @@ export function smotenc(options: SmoteNcOptions): Resampler {
         provenance,
       )
     },
-  }
+  })
 }
 
 /** Options of {@link svmSmote}. */
@@ -342,14 +346,14 @@ export interface SvmSmoteOptions extends SmoteVariantOptions {
  * toFlat(r.y).filter((v) => v === 1).length // => 5
  * ```
  */
-export function svmSmote(options: SvmSmoteOptions): Resampler {
+export function svmSmote(options: SvmSmoteOptions): ObservableResampler<SvmSmoteChannels> {
   const k = options.kNeighbors ?? 5
   const m = options.mNeighbors ?? 10
   const outStep = options.outStep ?? 0.5
-  return {
+  return observableResampler<SvmSmoteChannels>({
     name: 'svm-smote',
-    kind: 'resampler',
-    fitResample: (data, fit = {}) => {
+    channels: SVM_SMOTE_FIT,
+    fitResample: (data, fit, report) => {
       const c = classesOf(data, 'svmSmote')
       const key = keyFor(fit, 'svmSmote')
       const jobs = wanted(c, options.samplingStrategy ?? 'auto')
@@ -372,6 +376,9 @@ export function svmSmote(options: SvmSmoteOptions): Resampler {
           const inDanger = (i: number): boolean => others(i) >= mm / 2
           const danger = kept.filter(inDanger)
           const safe = kept.filter((i) => !inDanger(i))
+          report.at(cls)('svm/class', () => label)
+          report.at(cls)('svm/danger', () => tensor(danger, { dtype: 'int32' }))
+          report.at(cls)('svm/safe', () => tensor(safe, { dtype: 'int32' }))
           const members = c.members[cls] ?? []
           const xc = takeRows(c.m, members)
           const share = toFlat(beta(foldIn(key, 3000 + cls), [1], 10, 10))[0] ?? 0.5
@@ -408,7 +415,7 @@ export function svmSmote(options: SvmSmoteOptions): Resampler {
         provenance,
       )
     },
-  }
+  })
 }
 
 /** Options of {@link kMeansSmote}. */
@@ -444,12 +451,12 @@ export interface KMeansSmoteOptions extends SmoteVariantOptions {
  * toFlat(r.y).filter((v) => v === 1).length >= 6 // => true
  * ```
  */
-export function kMeansSmote(options: KMeansSmoteOptions = {}): Resampler {
+export function kMeansSmote(options: KMeansSmoteOptions = {}): ObservableResampler<KMeansSmoteChannels> {
   const k = options.kNeighbors ?? 2
-  return {
+  return observableResampler<KMeansSmoteChannels>({
     name: 'k-means-smote',
-    kind: 'resampler',
-    fitResample: (data, fit = {}) => {
+    channels: KMEANS_SMOTE_FIT,
+    fitResample: (data, fit, report) => {
       const c = classesOf(data, 'kMeansSmote')
       const key = keyFor(fit, 'kMeansSmote')
       const jobs = wanted(c, options.samplingStrategy ?? 'auto')
@@ -460,7 +467,7 @@ export function kMeansSmote(options: KMeansSmoteOptions = {}): Resampler {
       for (const { cls, label, need } of jobs) {
         const clusters = Math.min(options.nClusters ?? 8, c.m.n)
         const assignment = kmeansCodebook(fromRows(c.m), clusters, { key: foldIn(key, cls) }).assignments
-        const valid: { readonly rows: number[]; readonly sparsity: number }[] = []
+        const valid: { readonly cluster: number; readonly rows: number[]; readonly sparsity: number }[] = []
         for (let cluster = 0; cluster < clusters; cluster++) {
           const inside = Array.from(assignment.keys()).filter((i) => assignment[i] === cluster)
           if (inside.length === 0) continue
@@ -473,7 +480,7 @@ export function kMeansSmote(options: KMeansSmoteOptions = {}): Resampler {
                 ? need / total / 2
                 : (options.clusterBalanceThreshold as number)
           if (share < threshold || share * inside.length < k + 1) continue
-          valid.push({ rows: own, sparsity: sparsityOf(c, own, options.densityExponent ?? 'auto') })
+          valid.push({ cluster, rows: own, sparsity: sparsityOf(c, own, options.densityExponent ?? 'auto') })
         }
         if (valid.length === 0)
           throw new OmaiError(
@@ -481,10 +488,21 @@ export function kMeansSmote(options: KMeansSmoteOptions = {}): Resampler {
             `kMeansSmote: no cluster holds enough of class ${label}; lower the threshold or the clusters`,
           )
         const sum = valid.reduce((s, v) => s + v.sparsity, 0)
+        const counts = valid.map((v) => Math.ceil((need * v.sparsity) / sum))
+        report.at(cls)('cluster/class', () => label)
+        report.at(cls)('cluster/assignment', () => tensor(Array.from(assignment), { dtype: 'int32' }))
+        report.at(cls)('cluster/used', () =>
+          tensor(
+            valid.map((v) => v.cluster),
+            { dtype: 'int32' },
+          ),
+        )
+        report.at(cls)('cluster/sparsity', () => tensor(valid.map((v) => v.sparsity)))
+        report.at(cls)('cluster/synthetic', () => tensor(counts, { dtype: 'int32' }))
         valid.forEach((v, t) => {
           const view = takeRows(c.m, v.rows)
           const around = v.rows.map((_, r) => nearest(view, r, view, k, r))
-          const count = Math.ceil((need * v.sparsity) / sum)
+          const count = counts[t] ?? 0
           for (const p of interpolate(
             foldIn(foldIn(key, 400 + cls), t),
             view,
@@ -508,7 +526,7 @@ export function kMeansSmote(options: KMeansSmoteOptions = {}): Resampler {
         provenance,
       )
     },
-  }
+  })
 }
 
 /** A cluster's sparsity of a class: its mean pairwise distance to the density exponent, per sample. */

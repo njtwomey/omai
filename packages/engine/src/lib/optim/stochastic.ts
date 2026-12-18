@@ -207,7 +207,7 @@ export function gradientAlgorithm(
     },
     done: vectorDone,
     reason: vectorReason,
-    observe: (s) => observeVector(s, { metrics: { lr: s.lr } }),
+    observe: (s) => observeVector<GradientChannels>(s, { metrics: { lr: s.lr } }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as GradientState,
   }

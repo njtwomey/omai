@@ -2,11 +2,16 @@
 
 # dists/multivariate
 
-Multivariate distributions, part of `omai-engine/dists`: the multivariate, low-rank and matrix normals, distributions on the simplex and over counts, Wishart and LKJ distributions over matrices, directional distributions on circles and spheres, and copulas with their fitting.
+Multivariate distributions, part of `omai-engine/dists`: the multivariate, low-rank and matrix normals, distributions on the simplex and over counts, Wishart and LKJ distributions over matrices, directional distributions on circles and spheres, copulas with their fitting, the multivariate and matrix Student t, the multivariate hypergeometric and normal-inverse-gamma laws, and random orthogonal, unitary, correlation and contingency-table matrices.
 
 Part of [dists](../dists.md).
 
 - function `fitCopula`: Fit a copula to data. `src/lib/dists/multivariate/copula-fitting.ts:145` `omai-engine/dists`
+- function `randomCorrelation`: A random correlation matrix with a given spectrum. `src/lib/dists/multivariate/random-matrices.ts:179` `omai-engine/dists`
+- function `randomOrthogonal`: Random orthogonal matrices, uniform on O(d). `src/lib/dists/multivariate/random-matrices.ts:82` `omai-engine/dists`
+- function `randomRotation`: Random rotation matrices, uniform on SO(d). `src/lib/dists/multivariate/random-matrices.ts:104` `omai-engine/dists`
+- function `randomUnitary`: Random unitary matrices, uniform on U(d). `src/lib/dists/multivariate/random-matrices.ts:136` `omai-engine/dists`
+- function `uniformDirection`: Uniform random unit vectors on a sphere. `src/lib/dists/multivariate/directional.ts:151` `omai-engine/dists`
 
 - distribution `claytonCopula`: Clayton copula. `src/lib/dists/multivariate/archimedean-copulas.ts:109` `omai-engine/dists`
 - distribution `copulaDistribution`: Joint distribution from marginals and a copula. `src/lib/dists/multivariate/copulas.ts:279` `omai-engine/dists`
@@ -21,10 +26,15 @@ Part of [dists](../dists.md).
 - distribution `logisticNormal`: Logistic-normal distribution on the simplex. `src/lib/dists/multivariate/simplex.ts:264` `omai-engine/dists`
 - distribution `lowRankMultivariateNormal`: Multivariate normal with low-rank covariance. `src/lib/dists/multivariate/normal.ts:190` `omai-engine/dists`
 - distribution `matrixNormal`: Matrix normal distribution. `src/lib/dists/multivariate/normal.ts:256` `omai-engine/dists`
+- distribution `matrixStudentT`: Matrix-variate Student t with row and column spreads. `src/lib/dists/multivariate/student-t.ts:187` `omai-engine/dists`
 - distribution `multinomial`: Multinomial distribution. `src/lib/dists/multivariate/simplex.ts:126` `omai-engine/dists`
+- distribution `multivariateHypergeometric`: Colours drawn from an urn without replacement. `src/lib/dists/multivariate/joint.ts:63` `omai-engine/dists`
 - distribution `multivariateNormal`: Multivariate normal by covariance, precision or Cholesky factor. `src/lib/dists/multivariate/normal.ts:97` `omai-engine/dists`
-- distribution `powerSpherical`: Power spherical distribution. `src/lib/dists/multivariate/directional.ts:238` `omai-engine/dists`
+- distribution `multivariateStudentT`: Multivariate Student t, with marginals and conditionals. `src/lib/dists/multivariate/student-t.ts:84` `omai-engine/dists`
+- distribution `normalInverseGamma`: Normal-inverse-gamma, conjugate prior of a normal's mean and variance. `src/lib/dists/multivariate/joint.ts:129` `omai-engine/dists`
+- distribution `powerSpherical`: Power spherical distribution. `src/lib/dists/multivariate/directional.ts:253` `omai-engine/dists`
+- distribution `randomTable`: Random contingency table with given margins. `src/lib/dists/multivariate/random-matrices.ts:238` `omai-engine/dists`
 - distribution `studentTCopula`: Student-t copula. `src/lib/dists/multivariate/copulas.ts:204` `omai-engine/dists`
 - distribution `vonMises`: Von Mises distribution on the circle. `src/lib/dists/multivariate/directional.ts:70` `omai-engine/dists`
-- distribution `vonMisesFisher`: Von Mises-Fisher distribution on the sphere. `src/lib/dists/multivariate/directional.ts:159` `omai-engine/dists`
+- distribution `vonMisesFisher`: Von Mises-Fisher distribution on the sphere. `src/lib/dists/multivariate/directional.ts:174` `omai-engine/dists`
 - distribution `wishart`: Wishart distribution. `src/lib/dists/multivariate/matrix.ts:128` `omai-engine/dists`

@@ -6,14 +6,8 @@ import type { DictSpace } from '../space/index.ts'
 import { toFlat } from '../tensor/index.ts'
 import { metricSeries, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
 import { pca } from './pca.ts'
-import {
-  factorAnalysis,
-  factorAnalysisAlgorithm,
-  latentCovariance,
-  probabilisticPca,
-  rotateLoadings,
-  rotationCriterion,
-} from './probabilistic.ts'
+import { factorAnalysis, factorAnalysisAlgorithm, latentCovariance, probabilisticPca } from './probabilistic.ts'
+import { rotateLoadings, rotationCriterion } from './rotation.ts'
 
 const { data } = generate(blobs, { key: key(2), knobs: { n: 80, centers: 3, clusterStd: 1, nFeatures: 5 } })
 

@@ -2,7 +2,7 @@
  * Cooperative multi-agent deep RL with centralised training and decentralised execution. Value decomposition builds the
  * team's action value from per-agent values so each agent can act greedily on its own: `vdn` sums them and `qmix` mixes
  * them through a monotonic network conditioned on the global state. `maddpg` trains per-agent deterministic actors
- * against centralised critics that see every agent's observation and action.
+ * against centralised critics that see every agent's observation and action. All three have typed, opt-in channels.
  */
 
 import { argmaxOf, type Json, maxOf, OmaiError } from '../base/index.ts'
@@ -10,24 +10,37 @@ import { mse } from '../losses/index.ts'
 import { elu, mlp } from '../nn/index.ts'
 import { adam, incrementalUpdate, linearSchedule, type ParamTree } from '../optim/index.ts'
 import { foldIn, type Key, key as makeKey, normal, uniform } from '../random/index.ts'
-import { type Agent, bufferAdd, bufferSample, type PerAgent, type ReplayBuffer, replayBuffer } from '../rl/index.ts'
+import {
+  bufferAdd,
+  bufferSample,
+  type ObservableAgent,
+  observableAgent,
+  type PerAgent,
+  type ReplayBuffer,
+  replayBuffer,
+} from '../rl/index.ts'
 import type { Space } from '../space/index.ts'
 import {
   abs,
   add,
   concat,
   fromStorage,
+  fromVector,
   mean,
   mul,
   neg,
   oneHot,
+  primalOf,
   reshape,
   square,
   sum,
+  type Tensor,
   tanh,
+  tensor,
   toFlat,
   type Value,
 } from '../tensor/index.ts'
+import { type ChannelTable, type CountSteps, type RealSteps, stepChannels, type TensorSteps } from '../trace/index.ts'
 import { actionBox, actionCount, gradientStep, rowsTensor } from './_common.ts'
 import { encodedSize, encodeObservation, randomIndex } from './_multi-agent.ts'
 import type { MultiAgentSpaces } from './multi-agent.ts'
@@ -76,11 +89,45 @@ export interface ValueDecompositionState {
   readonly loss: number
 }
 
+/** What a learning step of {@link vdn} and {@link qmix} can report: the last update's loss, repeated between updates. */
+export interface ValueDecompositionLearnChannels {
+  readonly 'learn/loss': RealSteps
+  readonly 'learn/epsilon': RealSteps
+  readonly 'learn/updates': CountSteps
+}
+
+/** What lies behind a joint action of {@link vdn} and {@link qmix}. */
+export interface ValueDecompositionActChannels {
+  readonly 'act/values': TensorSteps
+  readonly 'act/joint-value': RealSteps
+  readonly 'act/explored': TensorSteps<'int32'>
+}
+
+const valueDecompositionLearnChannels: ChannelTable<ValueDecompositionLearnChannels> = {
+  'learn/loss': stepChannels.real('TD loss of the joint value on the last batch', 'lower'),
+  'learn/epsilon': stepChannels.real('exploration rate'),
+  'learn/updates': stepChannels.integer('updates so far'),
+}
+
+const valueDecompositionActChannels: ChannelTable<ValueDecompositionActChannels> = {
+  'act/values': stepChannels.float64("each agent's value of each of its actions", 'agents', 'actions'),
+  'act/joint-value': stepChannels.real('the team value of the actions taken: their sum (VDN) or their mix (QMIX)'),
+  'act/explored': stepChannels.int32('1 for an agent whose action was drawn at random', 'agents'),
+}
+
+type ValueDecompositionAgent = ObservableAgent<
+  ValueDecompositionState,
+  PerAgent<unknown>,
+  PerAgent<number>,
+  ValueDecompositionLearnChannels,
+  ValueDecompositionActChannels
+>
+
 function valueDecomposition(
   kind: 'vdn' | 'qmix',
   env: MultiAgentSpaces,
   options: ValueDecompositionOptions,
-): Agent<ValueDecompositionState, PerAgent<unknown>, PerAgent<number>> {
+): ValueDecompositionAgent {
   const agents = env.possibleAgents
   const n = agents.length
   const nA = actionCount(env.actionSpaces[agents[0] ?? ''] as Space, kind)
@@ -186,7 +233,13 @@ function valueDecomposition(
     )
     return { ...s, params: step.params, optState: step.optState, updates: s.updates + 1, loss: step.loss }
   }
-  return {
+  return observableAgent<
+    ValueDecompositionState,
+    PerAgent<unknown>,
+    PerAgent<number>,
+    ValueDecompositionLearnChannels,
+    ValueDecompositionActChannels
+  >({
     name: kind,
     config: { agents: [...agents], hidden: [...(options.hidden ?? [64])], gamma, batchSize, embed } as Json,
     metrics: {
@@ -202,17 +255,37 @@ function valueDecomposition(
       updates: 0,
       loss: 0,
     }),
-    act: (s, obs, k) => {
-      const greedy = greedyActions(s.params, obs)
-      const eps = epsilon(s.steps)
-      return Object.fromEntries(
-        agents.map((a, i) => {
-          const ki = foldIn(k, i)
-          const explore = (uniform(foldIn(ki, 0), []).data[0] ?? 1) < eps
-          return [a, explore ? randomIndex(foldIn(ki, 1), nA) : (greedy[i] ?? 0)]
-        }),
+    channels: { learn: valueDecompositionLearnChannels, act: valueDecompositionActChannels },
+    decide: (s, obs, k, step) => {
+      const encoded = step('encoded', () => encodeAll(obs))
+      // Each agent's action values, one agent after another.
+      const flat = step('flat', () => toFlat(agentQ(s.params as P, [encoded()])))
+      const explored = step('explored', () => {
+        const eps = epsilon(s.steps)
+        return agents.map((_, i) => (uniform(foldIn(foldIn(k, i), 0), []).data[0] ?? 1) < eps)
+      })
+      const actions = step('actions', () =>
+        agents.map((_, i) =>
+          explored()[i] ? randomIndex(foldIn(foldIn(k, i), 1), nA) : argmaxOf(flat().slice(i * nA, (i + 1) * nA)),
+        ),
       )
+      return {
+        action: step('action', () => Object.fromEntries(agents.map((a, i) => [a, actions()[i] ?? 0]))),
+        channels: {
+          'act/values': step('act/values', () => primalOf(reshape(fromVector(flat()), [n, nA])) as Tensor<'float64'>),
+          'act/joint-value': step('act/joint-value', () => {
+            const taken = fromVector(actions().map((a, i) => flat()[i * nA + a] ?? 0))
+            return toFlat(mix(s.params as P, reshape(taken, [1, n]), [encoded()]))[0] ?? 0
+          }),
+          'act/explored': step('act/explored', () => tensor(explored().map(Number), { dtype: 'int32' })),
+        },
+      }
     },
+    report: (s) => ({
+      'learn/loss': () => s.loss,
+      'learn/epsilon': () => epsilon(s.steps),
+      'learn/updates': () => s.updates,
+    }),
     greedy: (s, obs) => {
       const g = greedyActions(s.params, obs)
       return Object.fromEntries(agents.map((a, i) => [a, g[i] ?? 0]))
@@ -232,7 +305,7 @@ function valueDecomposition(
       return next
     },
     stats: (s) => ({ epsilon: epsilon(s.steps), loss: s.loss }),
-  }
+  })
 }
 
 /**
@@ -254,10 +327,7 @@ function valueDecomposition(
  * vdn(cooperativeNavigation.create({ agents: 2 }), { hidden: [16] }).name // => 'vdn'
  * ```
  */
-export function vdn(
-  env: MultiAgentSpaces,
-  options: ValueDecompositionOptions = {},
-): Agent<ValueDecompositionState, PerAgent<unknown>, PerAgent<number>> {
+export function vdn(env: MultiAgentSpaces, options: ValueDecompositionOptions = {}): ValueDecompositionAgent {
   return valueDecomposition('vdn', env, options)
 }
 
@@ -280,10 +350,7 @@ export function vdn(
  * qmix(cooperativeNavigation.create({ agents: 2 }), { hidden: [16], embed: 8 }).name // => 'qmix'
  * ```
  */
-export function qmix(
-  env: MultiAgentSpaces,
-  options: ValueDecompositionOptions = {},
-): Agent<ValueDecompositionState, PerAgent<unknown>, PerAgent<number>> {
+export function qmix(env: MultiAgentSpaces, options: ValueDecompositionOptions = {}): ValueDecompositionAgent {
   return valueDecomposition('qmix', env, options)
 }
 
@@ -332,6 +399,33 @@ export interface MaddpgState {
   readonly actorLoss: number
 }
 
+/** What a learning step of {@link maddpg} can report: the losses of its last update, 0 before the first. */
+export interface MaddpgLearnChannels {
+  readonly 'learn/critic-loss': RealSteps
+  readonly 'learn/actor-loss': RealSteps
+}
+
+/** What lies behind a joint action of {@link maddpg}: what each actor said, the noise added and what the critics say. */
+export interface MaddpgActChannels {
+  readonly 'act/mean': TensorSteps
+  readonly 'act/noise': TensorSteps
+  readonly 'act/values': TensorSteps
+}
+
+const maddpgLearnChannels: ChannelTable<MaddpgLearnChannels> = {
+  'learn/critic-loss': stepChannels.real('mean squared TD error of the critics on the last batch', 'lower'),
+  'learn/actor-loss': stepChannels.real('loss of the actors on the last batch', 'lower'),
+}
+
+const maddpgActChannels: ChannelTable<MaddpgActChannels> = {
+  'act/mean': stepChannels.float64("the actors' actions before noise, the agents' one after another", 'actions'),
+  'act/noise': stepChannels.float64(
+    'the exploration noise drawn, in units of half the action range, before clipping',
+    'actions',
+  ),
+  'act/values': stepChannels.float64("each agent's critic on every observation and the joint action taken", 'agents'),
+}
+
 /**
  * MADDPG (Lowe et al. 2017): multi-agent deep deterministic policy gradients with centralised training and
  * decentralised execution. Each agent has a deterministic actor on its own observation (tanh, scaled to its action
@@ -358,7 +452,13 @@ export interface MaddpgState {
 export function maddpg(
   env: MultiAgentSpaces,
   options: MaddpgOptions = {},
-): Agent<MaddpgState, PerAgent<readonly number[]>, PerAgent<readonly number[]>> {
+): ObservableAgent<
+  MaddpgState,
+  PerAgent<readonly number[]>,
+  PerAgent<readonly number[]>,
+  MaddpgLearnChannels,
+  MaddpgActChannels
+> {
   const agents = env.possibleAgents
   const n = agents.length
   const sizes = agents.map((a) => encodedSize(env.observationSpaces[a]))
@@ -478,7 +578,13 @@ export function maddpg(
       actorLoss,
     }
   }
-  return {
+  return observableAgent<
+    MaddpgState,
+    PerAgent<readonly number[]>,
+    PerAgent<readonly number[]>,
+    MaddpgLearnChannels,
+    MaddpgActChannels
+  >({
     name: 'maddpg',
     config: { agents: [...agents], hidden: [...hidden], gamma, tau, batchSize, noise: sigma } as Json,
     metrics: {
@@ -501,20 +607,45 @@ export function maddpg(
         actorLoss: 0,
       }
     },
-    act: (s, obs, k) => {
-      const greedy = actions(s, obs)
-      return Object.fromEntries(
-        agents.map((a, i) => {
-          const b = boxes[i] ?? { size: 0, low: [], high: [] }
-          const z = normal(foldIn(k, i), [b.size]).data
-          const noisy = (greedy[i] ?? []).map((v, j) => {
-            const width = (b.high[j] ?? 1) - (b.low[j] ?? -1)
-            return Math.min(b.high[j] ?? 1, Math.max(b.low[j] ?? -1, v + (sigma * width * (z[j] ?? 0)) / 2))
-          })
-          return [a, noisy]
-        }),
+    channels: { learn: maddpgLearnChannels, act: maddpgActChannels },
+    decide: (s, obs, k, step) => {
+      const means = step('means', () => actions(s, obs))
+      const drawn = step('drawn', () => agents.map((_, i) => normal(foldIn(k, i), [boxes[i]?.size ?? 0]).data))
+      const action = step('action', () =>
+        Object.fromEntries(
+          agents.map((a, i) => {
+            const b = boxes[i] ?? { size: 0, low: [], high: [] }
+            const z = drawn()[i] ?? []
+            const noisy = (means()[i] ?? []).map((v, j) => {
+              const width = (b.high[j] ?? 1) - (b.low[j] ?? -1)
+              return Math.min(b.high[j] ?? 1, Math.max(b.low[j] ?? -1, v + (sigma * width * (z[j] ?? 0)) / 2))
+            })
+            return [a, noisy]
+          }),
+        ),
       )
+      return {
+        action,
+        channels: {
+          'act/mean': step('act/mean', () => fromVector(means().flat())),
+          'act/noise': step('act/noise', () => fromVector(drawn().flatMap((z) => Array.from(z, (v) => sigma * v)))),
+          'act/values': step('act/values', () => {
+            const joint = concat(
+              [
+                rowsTensor([encodeAll(obs).flat()], totalObs),
+                ...agents.map((a, i) => rowsTensor([action()[a] ?? []], boxes[i]?.size ?? 0)),
+              ],
+              -1,
+            )
+            return fromVector(agents.map((_, i) => toFlat(critic(i, s.critics[i], joint))[0] ?? 0))
+          }),
+        },
+      }
     },
+    report: (s) => ({
+      'learn/critic-loss': () => s.criticLoss,
+      'learn/actor-loss': () => s.actorLoss,
+    }),
     greedy: (s, obs) => {
       const g = actions(s, obs)
       return Object.fromEntries(agents.map((a, i) => [a, g[i] ?? []]))
@@ -534,5 +665,5 @@ export function maddpg(
       return next
     },
     stats: (s) => ({ criticLoss: s.criticLoss, actorLoss: s.actorLoss }),
-  }
+  })
 }

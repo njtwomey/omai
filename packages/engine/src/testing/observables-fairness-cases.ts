@@ -6,7 +6,7 @@
  */
 
 import * as fairness from '../lib/fairness/index.ts'
-import { defineEstimator, matrixView } from '../lib/learn/index.ts'
+import { defineEstimator, matrixView, NOTHING_TO_OBSERVE } from '../lib/learn/index.ts'
 import { tensor } from '../lib/tensor/index.ts'
 import { failureFixture, type ObservableCase, pathCase, solverCase } from '../lib/trace/index.ts'
 
@@ -24,6 +24,7 @@ const stump = defineEstimator(
   {
     name: 'stump',
     kind: 'classifier',
+    channels: NOTHING_TO_OBSERVE,
     fit: (d) => {
       const m = matrixView(d.x, 'stump')
       let s = 0
@@ -42,10 +43,8 @@ const stump = defineEstimator(
 )
 
 const algorithms: ObservableCase[] = [
-  solverCase(
-    'exponentiatedGradientAlgorithm',
-    () => fairness.exponentiatedGradientAlgorithm(stump, data, { iterations: 8 }),
-    { skip: { 'R3.stop': 'it stops on the duality gap, which is not a quantity' } },
+  solverCase('exponentiatedGradientAlgorithm', () =>
+    fairness.exponentiatedGradientAlgorithm(stump, data, { iterations: 8 }),
   ),
   solverCase('gridReductionAlgorithm', () => fairness.gridReductionAlgorithm(stump, data, { gridSize: 5 }), {
     skip: { 'R3.stop': 'it fits every point of a fixed grid: it has no stop test' },

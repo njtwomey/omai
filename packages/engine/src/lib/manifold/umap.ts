@@ -13,12 +13,16 @@ import { foldIn, type Key, uniform } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import {
   add,
+  asTensor,
   div,
   fromStorage,
   mul,
   pow,
   sliceAxis,
+  type Tensor,
   type TensorLike,
+  takeAlongAxis,
+  tensor,
   toArray,
   toFlat,
   type Value,
@@ -27,6 +31,7 @@ import {
   type Algorithm,
   type ChannelTable,
   channels,
+  channelWriter,
   divergedIfNotFinite,
   type ObservationOf,
   type RealSteps,
@@ -74,7 +79,8 @@ export function findAbParams(spread = 1, minDist = 0.1): { readonly a: number; r
 /**
  * The fuzzy simplicial set of UMAP (McInnes, Healy and Melville 2018): per row, rho = the distance to its nearest
  * neighbour and sigma found by bisection so that sum_j exp(-(d_ij - rho) / sigma) = log2(k); memberships
- * exp(-(d_ij - rho) / sigma) symmetrised by the fuzzy union a + b - ab.
+ * exp(-(d_ij - rho) / sigma) symmetrised by the fuzzy union a + b - ab. `directed` keeps each row's memberships of its
+ * neighbours from before the union, which sum to log2(k).
  *
  * @param x - Points `[n, d]`.
  * @param k - Neighbours (itself included, as umap-learn).
@@ -88,7 +94,13 @@ export function findAbParams(spread = 1, minDist = 0.1): { readonly a: number; r
 export function fuzzySimplicialSet(
   x: TensorLike,
   k: number,
-): { readonly weights: number[][]; readonly sigmas: number[]; readonly rhos: number[] } {
+): {
+  readonly weights: number[][]
+  readonly sigmas: number[]
+  readonly rhos: number[]
+  /** The memberships before the union: the neighbours of each row and `w(j | i)` for each, `[n, k - 1]`, nearest first. */
+  readonly directed: { readonly indices: Tensor; readonly weights: Tensor }
+} {
   const n = matrixView(x, 'fuzzySimplicialSet').n
   if (!(Number.isInteger(k) && k >= 2 && k <= n)) throw new OmaiError('value', `umap: nNeighbors must be in 2..${n}`)
   const { edges } = neighbourEdges(x, k - 1)
@@ -129,10 +141,12 @@ export function fuzzySimplicialSet(
       ;(w[i] as number[])[j] = d - rho <= 0 || sigma === 0 ? 1 : Math.exp(-(d - rho) / sigma)
     }
   }
+  const indices = tensor(nbr, { dtype: 'int32' })
   return {
     weights: w.map((r, i) => r.map((v, j) => v + (w[j]?.[i] ?? 0) - v * (w[j]?.[i] ?? 0))),
     sigmas,
     rhos,
+    directed: { indices, weights: takeAlongAxis(tensor(w), indices, 1) as Tensor },
   }
 }
 
@@ -346,13 +360,14 @@ export function umapSetup(
 ): {
   readonly weights: number[][]
   readonly sigmas: number[]
+  readonly rhos: number[]
   readonly start: number[][]
   readonly a: number
   readonly b: number
 } {
   const m = matrixView(x, 'umap', { minSamples: 4 })
   const k = h.nComponents
-  const { weights, sigmas } = fuzzySimplicialSet(x, Math.min(h.nNeighbors, m.n))
+  const { weights, sigmas, rhos } = fuzzySimplicialSet(x, Math.min(h.nNeighbors, m.n))
   let start: number[][]
   if (h.init === 'spectral')
     start = toArray(
@@ -368,7 +383,7 @@ export function umapSetup(
     r.map((v, c) => (10 * (v - (lo[c] ?? 0))) / Math.max((hi[c] ?? 1) - (lo[c] ?? 0), 1e-12) + (noise[i * k + c] ?? 0)),
   )
   const { a, b } = findAbParams(h.spread, h.minDist)
-  return { weights, sigmas, start, a, b }
+  return { weights, sigmas, rhos, start, a, b }
 }
 
 /**
@@ -415,14 +430,23 @@ export const umap: EmbeddingSolver<UmapHyper, UmapState, UmapFitChannels> = obse
       init: choice(['spectral', 'random'] as const, { default: h.init, label: 'initialisation' }),
     }),
   algorithm: (data, h, key) => {
-    const { weights, start, a, b } = umapSetup(data.x, h, foldIn(key, 7))
-    return umapAlgorithm(weights, start, {
+    const { weights, sigmas, rhos, start, a, b } = umapSetup(data.x, h, foldIn(key, 7))
+    const algorithm = umapAlgorithm(weights, start, {
       nEpochs: h.nEpochs,
       a,
       b,
       negativeSampleRate: h.negativeSampleRate,
       learningRate: h.learningRate,
     })
+    // The scales of the graph are found before the first epoch and never change: written once, as the run ends.
+    return {
+      ...algorithm,
+      conclude: (_s, ctx) => {
+        const write = channelWriter(ctx, UMAP_FIT)
+        write('solver/sigma', () => asTensor(sigmas) as Tensor<'float64'>)
+        write('solver/rho', () => asTensor(rhos) as Tensor<'float64'>)
+      },
+    }
   },
   maxSteps: (h) => h.nEpochs,
   params: (s, data, h) => {

@@ -4,7 +4,7 @@
 
 Graphs and graph algorithms, NetworkX style: the `graph` data type and its construction, traversal, components, shortest paths (`dijkstra`), spanning trees, flows and cuts, centrality (`pagerank`), communities (`louvain`), graph matrices and graph signal processing, measures, random graph generators, isomorphism and colouring.
 
-103 entries, too many for one page, so this one has the names by folder and file. For a line on each,
+113 entries, too many for one page, so this one has the names by folder and file. For a line on each,
 with its `path:line`, open the page linked under the folder, or search that page for the name.
 
 ## graph
@@ -26,7 +26,7 @@ Files in `src/lib/graph/`; import from `omai-engine/graph`. One line per name: [
 - `influence.ts`: `estimateSpread`, `influenceMaximisationAlgorithm`
 - `isomorphism.ts`: `subgraphIsomorphisms`, `vf2`, `weisfeilerLehman`, `weisfeilerLehmanJoint`, `vf2Algorithm`, `weisfeilerLehmanAlgorithm`
 - `k-shortest-paths.ts`: `kShortestPaths`, `yenAlgorithm`
-- `link-prediction.ts`: `linkPredictionScores`
+- `link-prediction.ts`: `linkExamples`, `linkPredictionScores`, `linkScoreTerms`, `splitEdges`
 - `matrices.ts`: `adjacencyMatrix`, `laplacian`, `normalisedLaplacian`
 - `measures.ts`: `averageShortestPathLength`, `clustering`
 - `opinion.ts`: `boundedConfidenceAlgorithm`, `degrootAlgorithm`, `voterModelAlgorithm`
@@ -41,3 +41,5 @@ Files in `src/lib/graph/`; import from `omai-engine/graph`. One line per name: [
 - `structures.ts`: `BinaryHeap`, `UnionFind`
 - `traversal.ts`: `bfs`, `topologicalSort`, `bfsAlgorithm`, `dfsAlgorithm`, `topologicalSortAlgorithm`
 - `trees.ts`: `minimumSpanningTree`
+- `visit-counts.ts`: `importanceNeighbourhood`, `walkVisitCounts`, `walkVisitAlgorithm`
+- `wl-higher.ts`: `folkloreWeisfeilerLehman2`, `subgraphBag`, `subgraphWeisfeilerLehman`, `folkloreWeisfeilerLehmanAlgorithm`

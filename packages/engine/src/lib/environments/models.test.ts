@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { foldIn, key, uniform } from '../random/index.ts'
+import type { Env } from '../rl/index.ts'
 import { tensor, toArray, toFlat } from '../tensor/index.ts'
 import {
+  acrobot,
   acrobotDynamics,
+  cartPole,
   cartPoleDynamics,
   continuousMountainCarDynamics,
+  mountainCarContinuous,
+  pendulum,
   pendulumDynamics,
 } from './classic-control.ts'
 import {
@@ -12,6 +17,11 @@ import {
   cartDoublePendulumParameters,
   doubleIntegratorDynamics,
   doubleIntegratorParameters,
+  makeCartDoublePendulum,
+  makeDoubleIntegrator,
+  makePlanarQuadrotor,
+  makePointMass,
+  makeReacher2d,
   planarQuadrotorDynamics,
   planarQuadrotorParameters,
   pointMassDynamics,
@@ -206,6 +216,39 @@ describe('differentiable models of the control environments', () => {
       }
     })
   }
+
+  it('draws a model state as the environment draws it', () => {
+    const drawn = {
+      CartPole: cartPole.create(),
+      Pendulum: pendulum.create(),
+      MountainCarContinuous: mountainCarContinuous.create(),
+      Acrobot: acrobot.create(),
+      PointMass: makePointMass(),
+      Reacher2D: makeReacher2d(),
+      DoubleIntegrator: makeDoubleIntegrator(),
+      PlanarQuadrotor: makePlanarQuadrotor(),
+      CartDoublePendulum: makeCartDoublePendulum(),
+    } as const
+    // What the environment holds beyond the model's state: the fixed goal or target.
+    const goals: Readonly<Record<string, readonly number[]>> = {
+      PointMass: [0, 0],
+      Reacher2D: [0.1, 0.1],
+      PlanarQuadrotor: [0, 0],
+    }
+    for (const pair of pairs) {
+      const env = drawn[pair.name as keyof typeof drawn] as Env<readonly number[], unknown, unknown>
+      const s = draw(3, pair.state[0], pair.state[1])
+      const picture = controlModelEnv(pair.model).render(s)
+      expect(picture, pair.name).toEqual(env.render([...s, ...(goals[pair.name] ?? [])]))
+      expect(picture.children.length, pair.name).toBeGreaterThan(0)
+    }
+    // A goal given to the model is the goal drawn.
+    const goal = controlModelEnv(pointMassModel({ goal: [0.1, -0.1] })).render([0, 0, 0, 0])
+    expect(goal).toEqual(makePointMass().render([0, 0, 0, 0, 0.1, -0.1]))
+    // A model with no picture of its own is named, with its state.
+    const { render: _, ...bare } = doubleIntegratorModel()
+    expect(controlModelEnv(bare).render([1, 0]).title).toBe('DoubleIntegrator-v0 model at [1.00, 0.00]')
+  })
 
   it('keeps every equilibrium fixed', () => {
     for (const pair of pairs) {

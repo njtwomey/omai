@@ -6,15 +6,18 @@
  * methods GTD2 and TDC, and emphatic TD(lambda), the last three being the answers to the divergence of off-policy
  * semi-gradient TD that Baird's counterexample shows. The learners take an optional gradient transformation from
  * `optim` as their update rule, so the direction `delta z` can be fed to momentum or Adam instead of a plain step.
+ * Every learner has typed, opt-in channels (`withObservables`): weights, traces and errors of a step, and the values and
+ * probabilities behind each action.
  */
 
 import { argmaxOf, type Json, maxOf, OmaiError } from '../base/index.ts'
 import { dnrm2 } from '../numerics/linalg/index.ts'
 import { applyUpdates, type GradientTransformation } from '../optim/index.ts'
 import { foldIn, type Key } from '../random/index.ts'
-import type { Agent, Transition } from '../rl/index.ts'
+import { type LearnReport, type ObservableAgent, observableAgent, type PerStep, type Transition } from '../rl/index.ts'
 import type { Space } from '../space/index.ts'
-import { type Tensor, tensor, toFlat } from '../tensor/index.ts'
+import { fromVector, type Tensor, tensor, toFlat } from '../tensor/index.ts'
+import { type ChannelTable, type CountSteps, type RealSteps, stepChannels, type TensorSteps } from '../trace/index.ts'
 import { type Rate, rateAt, unit } from './_tabular.ts'
 
 // ------------------------------------------------------------------------------------------------ feature maps
@@ -319,7 +322,45 @@ const sample = (probs: readonly number[], k: Key): number => {
 
 const configOf = (config: Readonly<Record<string, Json>>): Json => config
 
+// -------------------------------------------------------------------------------------------------- channels
+
+/** What a learning step of a linear prediction agent can report. */
+export interface LinearTdLearnChannels {
+  readonly 'learn/weights': TensorSteps<'float64'>
+  readonly 'learn/td-error': RealSteps
+  readonly 'learn/weight-norm': RealSteps
+  readonly 'learn/importance-ratio': RealSteps
+}
+
+const linearTdLearnChannels: ChannelTable<LinearTdLearnChannels> = {
+  'learn/weights': stepChannels.float64('the weights of the value function', 'features'),
+  'learn/td-error': stepChannels.real('TD error of the step'),
+  'learn/weight-norm': stepChannels.real('Euclidean norm of the weights'),
+  'learn/importance-ratio': stepChannels.real('target over behaviour probability of the action (1 on-policy)'),
+}
+
+/** What lies behind an action of a linear prediction agent. */
+export interface LinearTdActChannels {
+  readonly 'act/probabilities': TensorSteps<'float64'>
+  readonly 'act/value': RealSteps
+}
+
+const linearTdActChannels: ChannelTable<LinearTdActChannels> = {
+  'act/probabilities': stepChannels.float64('the probability of each action under the behaviour policy', 'actions'),
+  'act/value': stepChannels.real('the value the weights give the observation'),
+}
+
+const tracesChannel = stepChannels.float64(
+  'the eligibility trace carried to the next step (zero once an episode ends)',
+  'features',
+)
+
 // -------------------------------------------------------------------------------------- semi-gradient TD(lambda)
+
+/** What a learning step of {@link semiGradientTd} can report. */
+export interface SemiGradientTdLearnChannels extends LinearTdLearnChannels {
+  readonly 'learn/traces': TensorSteps<'float64'>
+}
 
 /** Options of {@link semiGradientTd}. */
 export interface SemiGradientTdOptions<O> extends LinearPredictionOptions<O> {
@@ -387,12 +428,12 @@ function applyDirection(
 export function semiGradientTd<O>(
   env: { readonly actionSpace: Space },
   options: SemiGradientTdOptions<O>,
-): Agent<LinearTdState, O, number> {
+): ObservableAgent<LinearTdState, O, number, SemiGradientTdLearnChannels, LinearTdActChannels> {
   const lambda = options.lambda ?? 0
   const kind = options.trace ?? 'accumulating'
   if (kind === 'dutch' && (options.target !== undefined || options.optimiser !== undefined || options.offline === true))
     throw new OmaiError('value', 'semiGradientTd: dutch traces are on-policy, online and take no optimiser')
-  return linearPrediction(
+  return linearPrediction<O, SemiGradientTdLearnChannels>(
     'semiGradientTd',
     env,
     options,
@@ -432,10 +473,19 @@ export function semiGradientTd<O>(
       const applied = applyDirection(s, direction, alpha, options.optimiser)
       return { w: applied.w, z: znext, rule: applied.rule }
     },
+    {
+      channels: { ...linearTdLearnChannels, 'learn/traces': tracesChannel },
+      report: (s, shared) => ({ ...shared, 'learn/traces': () => fromVector(s.z) }),
+    },
   )
 }
 
 // ------------------------------------------------------------------------------------- gradient-TD and emphatic
+
+/** What a learning step of {@link gradientTd} can report. */
+export interface GradientTdLearnChannels extends LinearTdLearnChannels {
+  readonly 'learn/secondary-weights': TensorSteps<'float64'>
+}
 
 /** Options of {@link gradientTd}. */
 export interface GradientTdOptions<O> extends LinearPredictionOptions<O> {
@@ -470,10 +520,10 @@ export interface GradientTdOptions<O> extends LinearPredictionOptions<O> {
 export function gradientTd<O>(
   env: { readonly actionSpace: Space },
   options: GradientTdOptions<O>,
-): Agent<LinearTdState, O, number> {
+): ObservableAgent<LinearTdState, O, number, GradientTdLearnChannels, LinearTdActChannels> {
   const variant = options.variant ?? 'tdc'
   const beta = options.beta ?? options.alpha ?? 0.01
-  return linearPrediction(
+  return linearPrediction<O, GradientTdLearnChannels>(
     variant,
     env,
     options,
@@ -494,8 +544,26 @@ export function gradientTd<O>(
         h2[i] = (h2[i] ?? 0) + beta * rho * (delta - xh) * (phi.values?.[k] ?? 1)
       return { w, h: h2, z: s.z }
     },
-    true,
+    {
+      secondary: true,
+      channels: {
+        ...linearTdLearnChannels,
+        'learn/secondary-weights': stepChannels.float64(
+          'the second weights, which estimate the expected TD error given the features',
+          'features',
+        ),
+      },
+      report: (s, shared) => ({
+        ...shared,
+        'learn/secondary-weights': () => fromVector(s.h ?? new Float64Array(options.features.size)),
+      }),
+    },
   )
+}
+
+/** What a learning step of {@link emphaticTd} can report. */
+export interface EmphaticTdLearnChannels extends SemiGradientTdLearnChannels {
+  readonly 'learn/followon': RealSteps
 }
 
 /** Options of {@link emphaticTd}. */
@@ -531,21 +599,39 @@ export interface EmphaticTdOptions<O> extends LinearPredictionOptions<O> {
 export function emphaticTd<O>(
   env: { readonly actionSpace: Space },
   options: EmphaticTdOptions<O>,
-): Agent<LinearTdState, O, number> {
+): ObservableAgent<LinearTdState, O, number, EmphaticTdLearnChannels, LinearTdActChannels> {
   const lambda = options.lambda ?? 0
-  return linearPrediction('emphaticTd', env, options, configOf({ lambda }), (s, c) => {
-    const { alpha, gamma, phi, delta, rho, ended, observation } = c
-    const n = s.w.length
-    const interest = options.interest?.(observation as O) ?? 1
-    const F = gamma * s.followon + interest
-    const M = lambda * interest + (1 - lambda) * F
-    const z = s.z.slice()
-    for (let i = 0; i < n; i++) z[i] = rho * gamma * lambda * (z[i] ?? 0)
-    for (const [k, i] of phi.indices.entries()) z[i] = (z[i] ?? 0) + rho * M * (phi.values?.[k] ?? 1)
-    const w = s.w.slice()
-    for (let i = 0; i < n; i++) w[i] = (w[i] ?? 0) + alpha * delta * (z[i] ?? 0)
-    return { w, z: ended ? new Float64Array(n) : z, followon: ended ? 0 : rho * F }
-  })
+  return linearPrediction<O, EmphaticTdLearnChannels>(
+    'emphaticTd',
+    env,
+    options,
+    configOf({ lambda }),
+    (s, c) => {
+      const { alpha, gamma, phi, delta, rho, ended, observation } = c
+      const n = s.w.length
+      const interest = options.interest?.(observation as O) ?? 1
+      const F = gamma * s.followon + interest
+      const M = lambda * interest + (1 - lambda) * F
+      const z = s.z.slice()
+      for (let i = 0; i < n; i++) z[i] = rho * gamma * lambda * (z[i] ?? 0)
+      for (const [k, i] of phi.indices.entries()) z[i] = (z[i] ?? 0) + rho * M * (phi.values?.[k] ?? 1)
+      const w = s.w.slice()
+      for (let i = 0; i < n; i++) w[i] = (w[i] ?? 0) + alpha * delta * (z[i] ?? 0)
+      return { w, z: ended ? new Float64Array(n) : z, followon: ended ? 0 : rho * F }
+    },
+    {
+      channels: {
+        ...linearTdLearnChannels,
+        'learn/traces': tracesChannel,
+        'learn/followon': stepChannels.real('the followon trace of the interest, carried to the next step'),
+      },
+      report: (s, shared) => ({
+        ...shared,
+        'learn/traces': () => fromVector(s.z),
+        'learn/followon': () => s.followon,
+      }),
+    },
+  )
 }
 
 // -------------------------------------------------------------------------------------------- the common agent
@@ -566,14 +652,21 @@ interface StepContext {
 
 type Update = Partial<LinearTdState> & { readonly w: Float64Array }
 
-function linearPrediction<O>(
+/** What a linear learner adds to the common agent: its learn channels, how to read them, and second weights. */
+interface Kept<L> {
+  readonly channels: ChannelTable<L>
+  report(state: LinearTdState, shared: LearnReport<LinearTdLearnChannels>): LearnReport<L>
+  readonly secondary?: boolean
+}
+
+function linearPrediction<O, L extends PerStep<L>>(
   name: string,
   env: { readonly actionSpace: Space },
   options: LinearPredictionOptions<O>,
   config: Json,
   update: (state: LinearTdState, context: StepContext) => Update,
-  secondary = false,
-): Agent<LinearTdState, O, number> {
+  kept: Kept<L>,
+): ObservableAgent<LinearTdState, O, number, L, LinearTdActChannels> {
   const nActions = actionCount(env, options.nActions, name)
   const alpha = options.alpha ?? 0.01
   const gamma = options.gamma ?? 0.99
@@ -581,7 +674,11 @@ function linearPrediction<O>(
   const uniformProbs = Array.from({ length: nActions }, () => 1 / nActions)
   const behaviour = options.behaviour ?? (() => uniformProbs)
   const w0 = Float64Array.from({ length: size }, (_, i) => options.initialWeights?.[i] ?? 0)
-  return {
+  const ratioOf = (t: Transition<O, number>): number =>
+    options.target === undefined
+      ? 1
+      : (options.target(t.observation)[t.action] ?? 0) / (behaviour(t.observation)[t.action] ?? 1)
+  return observableAgent<LinearTdState, O, number, L, LinearTdActChannels>({
     name,
     config: { alpha, gamma, features: size, nActions, offPolicy: options.target !== undefined, ...(config as object) },
     metrics: {
@@ -591,7 +688,7 @@ function linearPrediction<O>(
     init: () => ({
       w: w0,
       z: new Float64Array(size),
-      ...(secondary ? { h: new Float64Array(size) } : {}),
+      ...(kept.secondary === true ? { h: new Float64Array(size) } : {}),
       vOld: 0,
       followon: 0,
       steps: 0,
@@ -599,7 +696,24 @@ function linearPrediction<O>(
       tdError: 0,
       weightNorm: dnrm2(w0),
     }),
-    act: (_, o, k) => sample(behaviour(o), k),
+    channels: { learn: kept.channels, act: linearTdActChannels },
+    decide: (s, o, k, step) => {
+      const probabilities = step('behaviour', () => behaviour(o))
+      return {
+        action: step('action', () => sample(probabilities(), k)),
+        channels: {
+          'act/probabilities': step('act/probabilities', () => fromVector(probabilities())),
+          'act/value': step('act/value', () => dotSparse(s.w, options.features.features(o))),
+        },
+      }
+    },
+    report: (s, t) =>
+      kept.report(s, {
+        'learn/weights': () => fromVector(s.w),
+        'learn/td-error': () => s.tdError,
+        'learn/weight-norm': () => s.weightNorm,
+        'learn/importance-ratio': () => ratioOf(t),
+      }),
     greedy: (_, o) => argmaxOf((options.target ?? behaviour)(o)),
     learn: (s, t: Transition<O, number>) => {
       const phi = options.features.features(t.observation)
@@ -607,8 +721,7 @@ function linearPrediction<O>(
       const v = dotSparse(s.w, phi)
       const v2 = t.terminated ? 0 : dotSparse(s.w, phi2)
       const delta = t.reward + gamma * v2 - v
-      const b = behaviour(t.observation)[t.action] ?? 1
-      const rho = options.target === undefined ? 1 : (options.target(t.observation)[t.action] ?? 0) / b
+      const rho = ratioOf(t)
       const ended = t.terminated || t.truncated
       const next = update(s, {
         observation: t.observation,
@@ -632,10 +745,56 @@ function linearPrediction<O>(
       }
     },
     stats: (s) => ({ tdError: s.tdError, weightNorm: s.weightNorm }),
-  }
+  })
 }
 
 // ----------------------------------------------------------------------------------------- Sarsa(lambda)
+
+/** What a learning step of {@link semiGradientSarsa} can report. */
+export interface LinearSarsaLearnChannels {
+  readonly 'learn/weights': TensorSteps<'float64'>
+  readonly 'learn/traces': TensorSteps<'float64'>
+  readonly 'learn/td-error': RealSteps
+  readonly 'learn/weight-norm': RealSteps
+  readonly 'learn/epsilon': RealSteps
+}
+
+const linearSarsaLearnChannels: ChannelTable<LinearSarsaLearnChannels> = {
+  'learn/weights': stepChannels.float64('the weights of the action values', 'features'),
+  'learn/traces': tracesChannel,
+  'learn/td-error': stepChannels.real('TD error of the last update (of an earlier step while one waits)'),
+  'learn/weight-norm': stepChannels.real('Euclidean norm of the weights'),
+  'learn/epsilon': stepChannels.real('exploration rate'),
+}
+
+/** What lies behind an action of {@link semiGradientSarsa}. */
+export interface LinearSarsaActChannels {
+  readonly 'act/values': TensorSteps<'float64'>
+  readonly 'act/probabilities': TensorSteps<'float64'>
+  readonly 'act/explored': CountSteps
+}
+
+const linearSarsaActChannels: ChannelTable<LinearSarsaActChannels> = {
+  'act/values': stepChannels.float64('the value the weights give each action', 'actions'),
+  'act/probabilities': stepChannels.float64('the probability of each action under the behaviour policy', 'actions'),
+  'act/explored': stepChannels.integer('1 for an action drawn at random, 0 for one of largest value'),
+}
+
+/**
+ * The action probabilities of {@link semiGradientSarsa}: `epsilon / n` each from exploring, the rest on the actions of
+ * largest value. One number of the key decides both whether to explore and which tied action to take, so a draw that did
+ * not explore lies in `[epsilon, 1)`: tied actions are equally likely only when epsilon is 0.
+ */
+function tiedProbabilities(q: readonly number[], epsilon: number): number[] {
+  const eps = Math.min(1, Math.max(0, epsilon))
+  const top = maxOf(q)
+  const tied = q.flatMap((x, a) => (x === top ? [a] : []))
+  return q.map((_, a) => {
+    const j = tied.indexOf(a)
+    const greedy = j < 0 ? 0 : Math.max(0, (j + 1) / tied.length - Math.max(j / tied.length, eps))
+    return eps / q.length + greedy
+  })
+}
 
 /** Options of {@link semiGradientSarsa}. */
 export interface SemiGradientSarsaOptions<O> {
@@ -702,7 +861,7 @@ export interface LinearSarsaState {
 export function semiGradientSarsa<O>(
   env: { readonly actionSpace: Space },
   options: SemiGradientSarsaOptions<O>,
-): Agent<LinearSarsaState, O, number> {
+): ObservableAgent<LinearSarsaState, O, number, LinearSarsaLearnChannels, LinearSarsaActChannels> {
   const nActions = actionCount(env, options.nActions, 'semiGradientSarsa')
   const alpha = options.alpha ?? 0.1
   const gamma = options.gamma ?? 1
@@ -712,9 +871,7 @@ export function semiGradientSarsa<O>(
   const size = options.features.size
   const qs = (w: ArrayLike<number>, o: O): number[] =>
     Array.from({ length: nActions }, (_, a) => dotSparse(w, options.features.features(o, a)))
-  const bestAction = (w: ArrayLike<number>, o: O, k?: Key): number => {
-    const q = qs(w, o)
-    if (k === undefined) return argmaxOf(q)
+  const oneOfLargest = (q: readonly number[], k: Key): number => {
     const top = maxOf(q)
     const ties = q.flatMap((x, a) => (x === top ? [a] : []))
     return ties[Math.min(ties.length - 1, Math.floor(unit(k) * ties.length))] ?? 0
@@ -737,7 +894,7 @@ export function semiGradientSarsa<O>(
     for (let i = 0; i < size; i++) z[i] = gamma * lambda * (z[i] ?? 0)
     return { w: applied.w, z, rule: applied.rule, tdError: delta }
   }
-  return {
+  return observableAgent<LinearSarsaState, O, number, LinearSarsaLearnChannels, LinearSarsaActChannels>({
     name: 'semiGradientSarsa',
     config: {
       alpha,
@@ -761,12 +918,31 @@ export function semiGradientSarsa<O>(
       tdError: 0,
       weightNorm: 0,
     }),
-    act: (s, o, k) => {
+    channels: { learn: linearSarsaLearnChannels, act: linearSarsaActChannels },
+    decide: (s, o, k, step) => {
       const eps = rateAt(epsilon, s.steps)
-      if (eps > 0 && unit(k) < eps) return Math.min(nActions - 1, Math.floor(unit(foldIn(k, 1)) * nActions))
-      return bestAction(s.w, o, k)
+      const explored = step('explored', () => eps > 0 && unit(k) < eps)
+      const values = step('values', () => qs(s.w, o))
+      return {
+        // An exploring action computes no value.
+        action: step('action', () =>
+          explored() ? Math.min(nActions - 1, Math.floor(unit(foldIn(k, 1)) * nActions)) : oneOfLargest(values(), k),
+        ),
+        channels: {
+          'act/values': step('act/values', () => fromVector(values())),
+          'act/probabilities': step('act/probabilities', () => fromVector(tiedProbabilities(values(), eps))),
+          'act/explored': step('act/explored', () => Number(explored())),
+        },
+      }
     },
-    greedy: (s, o) => bestAction(s.w, o),
+    report: (s) => ({
+      'learn/weights': () => fromVector(s.w),
+      'learn/traces': () => fromVector(s.z),
+      'learn/td-error': () => s.tdError,
+      'learn/weight-norm': () => s.weightNorm,
+      'learn/epsilon': () => rateAt(epsilon, s.steps),
+    }),
+    greedy: (s, o) => argmaxOf(qs(s.w, o)),
     learn: (s, t) => {
       let state = s
       let delta = s.tdError
@@ -804,7 +980,7 @@ export function semiGradientSarsa<O>(
       }
     },
     stats: (s) => ({ tdError: s.tdError, weightNorm: s.weightNorm }),
-  }
+  })
 }
 
 /**

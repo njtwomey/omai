@@ -7,7 +7,7 @@
 
 import type { Json } from '../../../base/index.ts'
 import type { Model } from '../../primitives.ts'
-import { type GuideDrawOptions, guideRatios } from './guide-ratios.ts'
+import { type ElboSiteTerm, type GuideDrawOptions, guideRatios } from './guide-ratios.ts'
 import { boundOfRatios, type ImportanceBound } from './importance-bound.ts'
 import { type PsisKhat, psisOfRatios } from './psis.ts'
 
@@ -30,6 +30,8 @@ export interface GuideDiagnostics {
   readonly flagged: boolean
   /** Not flagged, but the k-hat is in the `ok` band or `notes` is not empty: a fit to look at before relying on it. */
   readonly warned: boolean
+  /** The ELBO of the same draws site by site: which site the bound, and so the guide, loses on. Only when asked (`bySite`). */
+  readonly sites?: readonly ElboSiteTerm[]
 }
 
 /** What the importance correction says is off, apart from the k-hat: a guide too narrow or too wide, a mean that moves, few draws that count. */
@@ -65,7 +67,8 @@ function verdictOf(psis: PsisKhat, bound: ImportanceBound, notes: readonly strin
  *
  * @param guide - An automatic guide or a guide written by hand, with parameters in `options.params`.
  * @param model - The model.
- * @param options - The guide's parameters, the key and the number of draws (default 1000, at least 25).
+ * @param options - The guide's parameters, the key and the number of draws (default 1000, at least 25); `bySite` also
+ *   gives the ELBO site by site, which evaluates the site densities of every draw again.
  * @returns The records and the verdict.
  * @throws OmaiError with code `value` for fewer than 25 draws.
  * @concept variational-inference
@@ -85,7 +88,7 @@ function verdictOf(psis: PsisKhat, bound: ImportanceBound, notes: readonly strin
 export function diagnoseGuide<D = void>(
   guide: Model<D>,
   model: Model<D>,
-  options: GuideDrawOptions<D>,
+  options: GuideDrawOptions<D> & { readonly bySite?: boolean },
 ): GuideDiagnostics {
   const r = guideRatios(guide, model, options)
   const psis = psisOfRatios(r.logRatios, r.values, r.degenerate)
@@ -106,6 +109,7 @@ export function diagnoseGuide<D = void>(
     verdict: verdictOf(psis, bound, notes),
     flagged: psis.level === 'bad',
     warned: psis.level === 'ok' || (psis.level === 'good' && notes.length > 0),
+    ...(r.sites === undefined ? {} : { sites: r.sites }),
   }
 }
 
@@ -146,5 +150,16 @@ export function diagnosticsJson(d: GuideDiagnostics): Record<string, Json> {
     notes: [...d.notes],
     interpretation: d.psis.interpretation,
     verdict: d.verdict,
+    ...(d.sites === undefined
+      ? {}
+      : {
+          sites: d.sites.map((s) => ({
+            site: s.site,
+            observed: s.observed,
+            logP: finite(s.logP),
+            logQ: finite(s.logQ),
+            term: finite(s.term),
+          })),
+        }),
   }
 }

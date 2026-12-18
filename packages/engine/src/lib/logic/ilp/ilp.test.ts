@@ -119,7 +119,8 @@ describe('ILP', () => {
         tracer: rec,
         policy: policies.teaching,
       })
-      expect(r.status).toBe('converged')
+      // Candidate elimination has only its examples to work through; the other learners stop on a test.
+      expect(r.status).toBe(a.name === 'candidate-elimination' ? 'completed' : 'converged')
       if (a.schema !== undefined) expect(validateAgainstSchema(rec.run().events, a.schema)).toEqual([])
       expect(rec.run().events.some((e) => e.type === 'message')).toBe(true)
     }

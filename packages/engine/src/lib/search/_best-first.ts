@@ -72,6 +72,8 @@ export function bestFirstEngine<S, A>(
   f: (node: SearchNode<S, A>) => number,
   options: BestFirstOptions<S>,
   config: Json,
+  // How a child is made: any-angle search may give it its grandparent as parent.
+  makeChild: (node: SearchNode<S, A>, action: A) => SearchNode<S, A> = (node, a) => childNode(problem, node, a),
 ): Algorithm<SearchState<S, A> & BestFirstState<S, A>> {
   const key = stateKeyOf(problem)
   const graph = options.graph ?? true
@@ -130,7 +132,7 @@ export function bestFirstEngine<S, A>(
       if (graph) s.closed.add(k)
       s.stats.expanded += 1
       for (const a of problem.actions(node.state)) {
-        const child = childNode(problem, node, a)
+        const child = makeChild(node, a)
         const ck = key(child.state)
         const fc = f(child)
         if (!graph) {

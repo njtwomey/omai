@@ -171,7 +171,8 @@ export function rejectionSampleAlgorithm(
       logImportance(ctx, next, accepted ? 0 : Number.NEGATIVE_INFINITY, accepted, next.samples.length / next.drawn)
       return next
     },
-    done: (s) => (s.drawn >= n ? 'converged' : undefined),
+    done: (s) => (s.drawn >= n ? 'completed' : undefined),
+    reason: (_s, _t, status) => (status === 'completed' ? `all ${n} samples are drawn` : undefined),
     schema: withContract(channels({}), importanceContract),
     ...importanceCodec(),
   }
@@ -275,7 +276,8 @@ export function likelihoodWeightingAlgorithm(
       )
       return next
     },
-    done: (s) => (s.drawn >= n ? 'converged' : undefined),
+    done: (s) => (s.drawn >= n ? 'completed' : undefined),
+    reason: (_s, _t, status) => (status === 'completed' ? `all ${n} samples are drawn` : undefined),
     schema: withContract(channels({}), importanceContract),
     ...importanceCodec(),
   }
@@ -563,9 +565,7 @@ export function gibbsSamplingAlgorithm(
     },
     done: (state) => (Number.isNaN(state.logProbability) ? 'diverged' : undefined),
     observe: (state): ObservationOf<GibbsSamplingChannels> => ({
-      metrics: Number.isNaN(state.logProbability)
-        ? ({} as Record<string, number>)
-        : { logProbability: state.logProbability },
+      metrics: Number.isNaN(state.logProbability) ? {} : { logProbability: state.logProbability },
     }),
   }
 }

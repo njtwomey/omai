@@ -258,7 +258,7 @@ export type CrossConformalPath = 'cross/fold' | 'cross/trainSize' | 'cross/resid
 
 /** What a stepped cross-conformal fit logs, by path. */
 export const crossConformalContract: Contract<unknown, CrossConformalPath> = defineContract({
-  'cross/fold': scalar({ description: 'the fold just fitted (from 0)' }),
+  'cross/fold': scalar({ description: 'the fold just fitted (from 0)', quantity: 'progress' }),
   'cross/trainSize': scalar({ description: 'rows the fold model was fitted on' }),
   'cross/residual': scalar({ description: 'the mean out-of-fold absolute residual of the fold' }),
   'cross/maxResidual': scalar({ description: 'the largest out-of-fold absolute residual so far' }),
@@ -371,11 +371,11 @@ export const crossConformalChannels: ChannelTable<CrossConformalChannels> = {
  * @index algorithm Jackknife+ and CV+ conformal folds.
  * @example
  * ```ts
- * import { crossConformalAlgorithm, defineEstimator, rowsOf } from 'omai-engine/learn'
+ * import { crossConformalAlgorithm, defineEstimator, NOTHING_TO_OBSERVE, rowsOf } from 'omai-engine/learn'
  * import { runAlgorithm } from 'omai-engine/trace'
  * import { full, item, mean } from 'omai-engine/tensor'
  * const meanModel = defineEstimator(
- *   { name: 'mean', kind: 'regressor', fit: (d) => ({ m: item(mean(d.y)) }), methods: (p) => ({ predict: (x) => full([rowsOf(x)], p.m) }) },
+ *   { name: 'mean', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: (d) => ({ m: item(mean(d.y)) }), methods: (p) => ({ predict: (x) => full([rowsOf(x)], p.m) }) },
  *   {},
  * )
  * const alg = crossConformalAlgorithm(meanModel, { x: [[0], [1], [2], [3]], y: [0, 2, 4, 6] }, { cv: 2 })
@@ -403,11 +403,11 @@ export function crossConformalAlgorithm(
  * @returns The conformal regressor (prediction: the mean of the fold models; its `quantile` is the residual quantile).
  * @example
  * ```ts
- * import { crossConformalRegressor, defineEstimator, rowsOf } from 'omai-engine/learn'
+ * import { crossConformalRegressor, defineEstimator, NOTHING_TO_OBSERVE, rowsOf } from 'omai-engine/learn'
  * import { leaveOneOut } from 'omai-engine/learn/model-selection'
  * import { full, item, mean, toFlat } from 'omai-engine/tensor'
  * const meanModel = defineEstimator(
- *   { name: 'mean', kind: 'regressor', fit: (d) => ({ m: item(mean(d.y)) }), methods: (p) => ({ predict: (x) => full([rowsOf(x)], p.m) }) },
+ *   { name: 'mean', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: (d) => ({ m: item(mean(d.y)) }), methods: (p) => ({ predict: (x) => full([rowsOf(x)], p.m) }) },
  *   {},
  * )
  * const y = [0, 1, 2, 3, 4, 5, 6, 7, 8]

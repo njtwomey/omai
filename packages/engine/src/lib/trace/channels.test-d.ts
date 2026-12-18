@@ -2,7 +2,16 @@ import { describe, expectTypeOf, it } from 'vitest'
 import { type Tensor, tensor } from '../tensor/index.ts'
 import { type ChannelChoices, type ChannelWriter, type Chosen, readChannel } from './channels.ts'
 import type { Run } from './events.ts'
-import { type ChannelTable, onceChannel, type Stepped, stepChannel, valueTypes, type Written } from './shapes.ts'
+import {
+  type ChannelTable,
+  type FlagSteps,
+  onceChannel,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  valueTypes,
+  type Written,
+} from './shapes.ts'
 
 type Split =
   | { readonly node: number; readonly leaf: true }
@@ -97,6 +106,17 @@ describe('channel declarations', () => {
     expectTypeOf(maybe['m/tree']).toEqualTypeOf<Node | undefined>()
     const wide = {} as Chosen<Values, Exclude<ChannelChoices<Values>, 'all'>>
     expectTypeOf(wide['m/tree']).toEqualTypeOf<Node | undefined>()
+  })
+
+  it('types a flag per step as the boolean tensor it is read back as', () => {
+    expectTypeOf<Written<FlagSteps>>().toEqualTypeOf<boolean>()
+    const flags: ChannelTable<{ 'm/ok': FlagSteps }> = { 'm/ok': stepChannels.flag('accepted') }
+    expectTypeOf(() => readChannel({} as Run, flags, 'm/ok').values).returns.toEqualTypeOf<Tensor<'bool'>>()
+    const list: ChannelTable<{ 'm/ok': Stepped<readonly boolean[]> }> = {
+      // @ts-expect-error a flag per step is read back as a tensor, so no description fits a list of booleans
+      'm/ok': stepChannel('accepted', valueTypes.flag()),
+    }
+    void list
   })
 
   it('reads a channel back with its type', () => {

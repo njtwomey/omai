@@ -27,21 +27,28 @@ import { foldIn, type Key, key as makeKey } from '../../random/index.ts'
 import { add, div, item, norm, type Tensor, treeMap, treePaths, type Value } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
+  type Concrete,
+  type CountSteps,
   channels,
   type MetricChannel,
+  type RealSteps,
   type RunHandle,
   type RunOptions,
   type RunStatus,
   runAlgorithm,
   stateFromJson,
   stateToJson,
+  stepChannel,
+  stepChannels,
   type TapContext,
   type TensorChannel,
   type TraceSchema,
   tapContext,
+  valueTypes,
 } from '../../trace/index.ts'
 import { concreteTree, type Module, type Params } from '../module/module.ts'
-import type { Callback, TrainingHookContext } from './callbacks.ts'
+import type { Callback, LeafSteps, NormSteps, TrainingHookContext } from './callbacks.ts'
 import {
   accumulate,
   applyGradients,
@@ -270,6 +277,102 @@ export interface FitOptions {
   readonly readouts?: Readonly<Record<string, Readout>>
 }
 
+/**
+ * What a run of {@link fitAlgorithm} writes, whatever its options. A channel that only some options write (`lr`,
+ * `phase`, `valLoss`, `activations.*`) reads as an empty series under the others. A family holds one value per
+ * parameter (or tap), by name.
+ */
+export interface FitRunChannels {
+  readonly loss: RealSteps
+  readonly gradNorm: RealSteps
+  readonly lrScale: RealSteps
+  readonly epochLoss: RealSteps
+  readonly lr: RealSteps
+  readonly phase: CountSteps
+  readonly valLoss: RealSteps
+  readonly 'gradNorm/*': NormSteps
+  readonly 'paramNorm/*': NormSteps
+  readonly 'params.*': LeafSteps
+  readonly 'grads.*': LeafSteps
+  readonly 'activations.*': LeafSteps
+}
+
+/** `val_<name>` for each validation metric whose name is in the type `M` of the metrics; none when it is not. */
+export type ValidationChannels<M> = string extends keyof M
+  ? unknown
+  : { readonly [N in keyof M & string as `val_${N}`]: RealSteps }
+
+/** The tables of the callbacks in `C`, together; a callback without one adds nothing. */
+export type CallbackTables<C> = C extends readonly (infer E)[]
+  ? TablesOf<E extends Callback<string, infer V> ? (unknown extends V ? never : V) : never>
+  : unknown
+
+/** The members of a union of tables as one table. */
+type TablesOf<U> = (U extends unknown ? (table: U) => void : never) extends (table: infer T) => void ? T : never
+
+/** What a run writes under the validation metrics `M` and the callbacks `C`, by name. */
+export type FitChannels<M = unknown, C = unknown> = FitRunChannels & ValidationChannels<M> & CallbackTables<C>
+
+/** The names a run with the validation metrics `M` and the callbacks `C` declares. */
+export type FitPath<M = unknown, C = unknown> = Concrete<keyof FitChannels<M, C> & string>
+
+const series = (description: string, direction?: 'lower') => stepChannels.real(description, direction)
+const perName = (description: string) => stepChannel(description, valueTypes.map(valueTypes.real()))
+const leafOf = (description: string) => stepChannel(description, valueTypes.map(valueTypes.float64(['...'])))
+
+const FIT_RUN: ChannelTable<FitRunChannels> = {
+  loss: series('minibatch loss', 'lower'),
+  gradNorm: series('global gradient norm', 'lower'),
+  lrScale: series('the factor on every update (1 unless a callback lowered it)'),
+  epochLoss: series('mean minibatch loss of the epoch', 'lower'),
+  lr: series('learning rate (times the plateau scale)'),
+  phase: stepChannels.integer('the index of the phase the step belongs to'),
+  valLoss: series('validation loss', 'lower'),
+  'gradNorm/*': perName('gradient norm of each parameter'),
+  'paramNorm/*': perName('norm of each parameter'),
+  'params.*': leafOf('each parameter'),
+  'grads.*': leafOf('the gradient of each parameter'),
+  'activations.*': leafOf('each tapped activation'),
+}
+
+/**
+ * The channel table of a run of {@link fitAlgorithm} under these options, for `observedRun`: the run's own channels,
+ * `val_<name>` per validation metric and the tables of the callbacks that have one. Give it the options given to
+ * `fitAlgorithm`: the metrics' names and the callbacks are typed from them. A readout is not a channel here, since
+ * whether it is a number or a tensor is only known by running it: read `state.readouts`.
+ *
+ * @param options - The options of the run; only `validation` and `callbacks` are read.
+ * @returns The table.
+ * @example
+ * ```ts
+ * import { fitAlgorithm, fitChannels, mlp } from 'omai-engine/nn'
+ * import { sgd } from 'omai-engine/optim'
+ * import { mse } from 'omai-engine/losses'
+ * import { xy } from 'omai-engine/data'
+ * import { observedRun } from 'omai-engine/trace'
+ * const options = { loss: mse, optimizer: sgd({ learningRate: 0.1 }), epochs: 3, validation: { data: xy([[1]], [[2]]), metrics: { bias: () => 0 } } }
+ * const run = observedRun(fitAlgorithm(mlp([1, 1]), xy([[1]], [[2]]), options), fitChannels(options), { val_bias: true }, { maxSteps: 3 })
+ * Array.from(run.observed.val_bias.values.data) // => [0, 0, 0]
+ * ```
+ */
+export function fitChannels<M = unknown, C = unknown>(
+  options: Partial<FitOptions> & {
+    readonly validation?: { readonly metrics?: M }
+    readonly callbacks?: C
+  },
+): ChannelTable<FitChannels<M, C>> {
+  const validation = Object.keys(options.validation?.metrics ?? {}).map((name) => [
+    `val_${name}`,
+    series(`validation ${name}`),
+  ])
+  const callbacks = (options.callbacks ?? []) as readonly Callback[]
+  return Object.assign(
+    { ...FIT_RUN },
+    Object.fromEntries(validation),
+    ...callbacks.map((c) => c.channels ?? {}),
+  ) as ChannelTable<FitChannels<M, C>>
+}
+
 const rate = (lr: LearningRate, step: number): number => (typeof lr === 'number' ? lr : lr(step))
 
 /** A phase with its plan: the kind, the minibatches per epoch and the most steps. */
@@ -360,7 +463,8 @@ function fitSchema(model: Module, plan: readonly Planned[], options: FitOptions)
     for (const name of Object.keys(options.validation.metrics ?? {}))
       metrics[`val_${name}`] = metric(`validation ${name}`)
   }
-  if (plan.length > 1) metrics['phase'] = metric('the index of the phase the step belongs to')
+  if (plan.length > 1)
+    metrics['phase'] = { ...metric('the index of the phase the step belongs to'), quantity: 'progress' }
   for (const [path, p] of params) {
     const shape = [...(p as Tensor).shape]
     metrics[`paramNorm/${path}`] = metric(`norm of the parameter ${path}`)
@@ -373,7 +477,8 @@ function fitSchema(model: Module, plan: readonly Planned[], options: FitOptions)
     for (const name of taps)
       tensors[`activations.${name}`] = { role: 'activation', description: `tapped at ${name}`, shape: ['batch', '...'] }
   return channels({
-    metrics: Object.assign(metrics, ...declared.map((d) => d.metrics ?? {})),
+    // A callback that declares a name of the run's own does not redescribe it.
+    metrics: Object.assign({}, ...declared.map((d) => d.metrics ?? {}), metrics),
     tensors: Object.assign(tensors, ...declared.map((d) => d.tensors ?? {})),
   })
 }
@@ -469,7 +574,8 @@ function objectiveAndGrads(
  * @param data - The training data.
  * @param options - Loss or objective, optimiser and epochs or phases, batch size, key, clipping, accumulation, learning
  *   rate, callbacks, validation and readouts.
- * @returns The algorithm.
+ * @returns The algorithm. Its type names what it writes: the run's channels, `val_<name>` for each validation metric and
+ *   what each callback with a table writes (see {@link fitChannels}).
  * @concept training
  * @index algorithm Train a module by minibatches, as a traced loop.
  * @example
@@ -478,10 +584,14 @@ function objectiveAndGrads(
  * import { sgd } from 'omai-engine/optim'
  * import { mse } from 'omai-engine/losses'
  * import { xy } from 'omai-engine/data'
- * fitAlgorithm(mlp([1, 1]), xy([[1]], [2]), { loss: (p, t) => mse(p, t), optimizer: sgd({ learningRate: 0.1 }), epochs: 1 }).name // => 'fit'
+ * fitAlgorithm(mlp([1, 1]), xy([[1]], [[2]]), { loss: (p, t) => mse(p, t), optimizer: sgd({ learningRate: 0.1 }), epochs: 1 }).name // => 'fit'
  * ```
  */
-export function fitAlgorithm(model: Module, data: TabularData, options: FitOptions): Algorithm<TrainState> {
+export function fitAlgorithm<M = unknown, C = unknown>(
+  model: Module,
+  data: TabularData,
+  options: FitOptions & { readonly validation?: { readonly metrics?: M }; readonly callbacks?: C },
+): Algorithm<TrainState, FitPath<M, C>> {
   const n = rowCount(data)
   // A plain object without the dataset's meta counts no rows, and the run would train nothing and report completed.
   if (n === 0) throw new OmaiError('value', 'fitAlgorithm: the dataset has no rows; build one with xy(x, y)')
@@ -525,12 +635,17 @@ export function fitAlgorithm(model: Module, data: TabularData, options: FitOptio
     }
     return cached.batches[index] as TabularData
   }
-  const dataLoss = (params: Params, buffers: Params, rows: TabularData, step: number): number => {
-    if (options.objective !== undefined)
-      return item(objectiveOf(options.objective, rows, false, foldIn(base, 5), buffers, step)(params))
-    const prediction = model.apply(params, rows.x, { train: false, buffers })
-    return item((options.loss as (p: Value, t: Value) => Value)(prediction, rows.y))
-  }
+  // The run's data loss at any parameters, the model in evaluation mode: what validation records and callbacks ask for.
+  const lossOf =
+    (buffers: Params, step: number) =>
+    (params: Params, rows: TabularData): Value => {
+      if (options.objective !== undefined)
+        return objectiveOf(options.objective, rows, false, foldIn(base, 5), buffers, step)(params)
+      const prediction = model.apply(params, rows.x, { train: false, buffers })
+      return (options.loss as (p: Value, t: Value) => Value)(prediction, rows.y)
+    }
+  const dataLoss = (params: Params, buffers: Params, rows: TabularData, step: number): number =>
+    item(lossOf(buffers, step)(params, rows))
   const validate = (params: Params, buffers: Params, step: number): Record<string, number> => {
     const v = options.validation
     if (v === undefined) return {}
@@ -649,16 +764,28 @@ export function fitAlgorithm(model: Module, data: TabularData, options: FitOptio
       const step = s.step + 1
       let stopped: string | undefined
       let lrScale = s.lrScale
+      // What the loop writes itself at a step: a callback that logs one of these is not a second writer of it.
+      const writtenByLoop = (name: string, at: number): boolean => {
+        if (name === 'lr') return planned.lbfgs === undefined && planned.learningRate !== undefined
+        const [kind, ...rest] = name.split('/')
+        const role = kind === 'gradNorm' ? 'grad' : kind === 'paramNorm' ? 'param' : undefined
+        if (role === undefined || !ctx.run.due(at) || !ctx.run.policy.roles.includes(role)) return false
+        return rest.join('/') in treePaths(s.params)
+      }
       // `at` is the step the tape labels the hook's records with: for the hooks of a step under way, the one after it,
       // as the loop labels its own series of that step.
-      const hook = (params: Params, step: number, at: number): TrainingHookContext => ({
+      const hook = (params: Params, step: number, at: number, buffers: Params): TrainingHookContext => ({
         step,
         epoch,
         batch: batchIndex,
         params,
+        data,
+        lossAt: lossOf(buffers, step),
         lrScale,
         run: ctx.run,
-        log: (name, value) => ctx.run.metric(at, name, value),
+        log: (name, value) => {
+          if (!writtenByLoop(name, at)) ctx.run.metric(at, name, value)
+        },
         logTensor: (name, role, value) => ctx.run.tensor(at, name, role, value),
         stop: (reason) => {
           stopped ??= reason
@@ -673,10 +800,12 @@ export function fitAlgorithm(model: Module, data: TabularData, options: FitOptio
         params: Params,
         step = s.step,
         at = step,
+        buffers = s.buffers,
       ): void => {
         for (const c of callbacks) {
           const f = c[name]
-          if (typeof f === 'function') (f as (x: unknown) => void).call(c, { ...hook(params, step, at), ...extra })
+          if (typeof f === 'function')
+            (f as (x: unknown) => void).call(c, { ...hook(params, step, at, buffers), ...extra })
         }
       }
       if (s.step === 0) call('onTrainStart', {}, s.params)
@@ -760,18 +889,18 @@ export function fitAlgorithm(model: Module, data: TabularData, options: FitOptio
           ctx.run.metric(step, 'lr', rate(planned.learningRate, s.updates - phase.updates) * lrScale)
       }
       if (several) ctx.run.metric(step, 'phase', phase.index)
-      call('onBatchEnd', { loss, activations }, state.params, step)
+      call('onBatchEnd', { loss, activations }, state.params, step, step, state.buffers)
       let epochLossSum = s.epochLossSum + loss
       const phaseEnds = lastOfPhase || lbfgsEnded
       const epochEnds = (local + 1) % perEpoch === 0 || phaseEnds
       if (epochEnds) {
         const meanLoss = epochLossSum / (batchIndex + 1)
         ctx.run.metric(step, 'epochLoss', meanLoss)
-        call('onEpochEnd', { meanLoss }, state.params, step)
+        call('onEpochEnd', { meanLoss }, state.params, step, step, state.buffers)
         if (options.validation !== undefined && (epoch + 1) % (options.validation.every ?? 1) === 0) {
           const metrics = validate(state.params, state.buffers, step)
           for (const [k, v] of Object.entries(metrics)) ctx.run.metric(step, k, v)
-          call('onValidationEnd', { metrics }, state.params, step)
+          call('onValidationEnd', { metrics }, state.params, step, step, state.buffers)
         }
         epochLossSum = 0
       }
@@ -804,7 +933,14 @@ export function fitAlgorithm(model: Module, data: TabularData, options: FitOptio
       const { readouts: _, ...withoutReadouts } = next
       next = kept.length === 0 ? withoutReadouts : { ...withoutReadouts, readouts: kept }
       if (stopped !== undefined || ending)
-        call('onTrainEnd', { status: stopped !== undefined ? 'stopped' : 'completed' }, next.params, step)
+        call(
+          'onTrainEnd',
+          { status: stopped !== undefined ? 'stopped' : 'completed' },
+          next.params,
+          step,
+          step,
+          next.buffers,
+        )
       if (stopped !== undefined) ctx.run.log(step, 'info', stopped)
       if (lbfgsEnded) {
         const message = (state.optState as LbfgsState).stop?.message ?? ''

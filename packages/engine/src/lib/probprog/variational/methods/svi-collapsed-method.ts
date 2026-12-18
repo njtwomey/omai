@@ -30,7 +30,6 @@ import {
   derived,
   Log,
   type ObservableMethod,
-  observableMethod,
   type RealSteps,
   type StepContext,
   stepChannels,
@@ -282,75 +281,78 @@ export function collapsedSviMethod(
       },
     })
   }
-  const method = defineInferenceMethod<MixtureState, Config, CollapsedPath, ModelAnalysis>({
-    name,
-    family: 'variational',
-    description:
-      'collapsed variational inference (CVB0) on the Dirichlet, categorical latent of a spec: weights and word distributions integrated out',
-    config: dict({
-      collapse: choice(['all', 'weights'], {
-        default: 'all',
-        label: 'collapse',
-        description:
-          'integrate out the weights of each group and the word distributions of the components (all), or the weights only (the words keep a mean-field distribution)',
-      }),
-      start: choice(['random', 'uniform'], {
-        default: 'random',
-        label: 'start',
-        description:
-          'random: softmax of normal noise as the first label probabilities (breaks the symmetry of the components); uniform: every component alike',
-      }),
-      damping: real(0, 0.95, {
-        default: 0.3,
-        label: 'damping',
-        description: 'the share of the old label probabilities kept at each update',
-      }),
-      tol: real(0, 1, {
-        default: 1e-8,
-        label: 'tolerance',
-        description: 'stop when no label probability moves more than this',
-      }),
-    }),
-    check,
-    posterior,
-    defaults: { 'svi/elbo': Log(), 'svi/change': Log() },
-    contract: (config): Contract<MixtureState, CollapsedPath> =>
-      defineContract({
-        ...channelSources(collapsedChannels, {
-          'svi/elbo': { quantity: 'objective' },
-          'svi/change': { quantity: 'change' },
+  const method = defineInferenceMethod<MixtureState, Config, CollapsedChannels, CollapsedPath, ModelAnalysis>(
+    {
+      name,
+      family: 'variational',
+      description:
+        'collapsed variational inference (CVB0) on the Dirichlet, categorical latent of a spec: weights and word distributions integrated out',
+      config: dict({
+        collapse: choice(['all', 'weights'], {
+          default: 'all',
+          label: 'collapse',
+          description:
+            'integrate out the weights of each group and the word distributions of the components (all), or the weights only (the words keep a mean-field distribution)',
         }),
-        'svi/snapshot': derived<MixtureState>({
-          cost: 'dear',
-          description: 'the variational posterior of the state as JSON',
-          compute: (s) => posteriorJson(posterior(s, config)),
+        start: choice(['random', 'uniform'], {
+          default: 'random',
+          label: 'start',
+          description:
+            'random: softmax of normal noise as the first label probabilities (breaks the symmetry of the components); uniform: every component alike',
+        }),
+        damping: real(0, 0.95, {
+          default: 0.3,
+          label: 'damping',
+          description: 'the share of the old label probabilities kept at each update',
+        }),
+        tol: real(0, 1, {
+          default: 1e-8,
+          label: 'tolerance',
+          description: 'stop when no label probability moves more than this',
         }),
       }),
-    make: (config, key) => {
-      ensure()
-      const r = found()
-      // The engine writes its own names beside the method’s paths: the method takes it with its names left open.
-      const inner: Algorithm<MixtureState> = collapsedMixtureAlgorithm(r.model, r.data, {
-        collapse: config['collapse'] === 'weights' ? 'weights' : 'all',
-        start: config['start'] === 'uniform' ? 'uniform' : 'random',
-        damping: typeof config['damping'] === 'number' ? config['damping'] : 0.3,
-        tol: typeof config['tol'] === 'number' ? config['tol'] : 1e-8,
-      })
-      const alg: Algorithm<MixtureState, CollapsedPath> = {
-        ...inner,
-        init: () => inner.init(foldIn(key, 0)),
-        step: (state: MixtureState, ctx: StepContext<CollapsedPath>) => {
-          const next = inner.step(state, ctx as never)
-          if (Number.isFinite(next.bound)) {
-            ctx.log('svi/elbo', next.bound)
-            ctx.log('svi/loss', -next.bound)
-          }
-          if (Number.isFinite(next.change)) ctx.log('svi/change', next.change)
-          return next
-        },
-      }
-      return alg
+      check,
+      posterior,
+      defaults: { 'svi/elbo': Log(), 'svi/change': Log() },
+      contract: (config): Contract<MixtureState, CollapsedPath> =>
+        defineContract({
+          ...channelSources(collapsedChannels, {
+            'svi/elbo': { quantity: 'objective' },
+            'svi/change': { quantity: 'change' },
+          }),
+          'svi/snapshot': derived<MixtureState>({
+            cost: 'dear',
+            description: 'the variational posterior of the state as JSON',
+            compute: (s) => posteriorJson(posterior(s, config)),
+          }),
+        }),
+      make: (config, key) => {
+        ensure()
+        const r = found()
+        // The engine writes its own names beside the method’s paths: the method takes it with its names left open.
+        const inner: Algorithm<MixtureState> = collapsedMixtureAlgorithm(r.model, r.data, {
+          collapse: config['collapse'] === 'weights' ? 'weights' : 'all',
+          start: config['start'] === 'uniform' ? 'uniform' : 'random',
+          damping: typeof config['damping'] === 'number' ? config['damping'] : 0.3,
+          tol: typeof config['tol'] === 'number' ? config['tol'] : 1e-8,
+        })
+        const alg: Algorithm<MixtureState, CollapsedPath> = {
+          ...inner,
+          init: () => inner.init(foldIn(key, 0)),
+          step: (state: MixtureState, ctx: StepContext<CollapsedPath>) => {
+            const next = inner.step(state, ctx as never)
+            if (Number.isFinite(next.bound)) {
+              ctx.log('svi/elbo', next.bound)
+              ctx.log('svi/loss', -next.bound)
+            }
+            if (Number.isFinite(next.change)) ctx.log('svi/change', next.change)
+            return next
+          },
+        }
+        return alg
+      },
     },
-  })
-  return observableMethod(method, collapsedChannels)
+    collapsedChannels,
+  )
+  return method
 }

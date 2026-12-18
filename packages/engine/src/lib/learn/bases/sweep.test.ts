@@ -313,6 +313,29 @@ describe('the race', () => {
     expect(Object.keys(s.contract).filter((p) => p.startsWith('race/slow/')).length).toBeGreaterThan(2)
   })
 
+  it('keeps what a variant reports through observe, under its prefix and only while it runs', () => {
+    const counting = defineMethod<number, { by: number }>({
+      name: 'counting',
+      config: dict({ by: choice([1, 2]) }),
+      make: (config) => ({
+        name: 'counting',
+        config: {},
+        init: () => 0,
+        step: (total) => total + config.by,
+        observe: (total) => ({ metrics: { total } }),
+        done: (total) => (total >= 6 ? 'completed' : undefined),
+      }),
+      contract: { total: scalar() },
+    })
+    const s = session(race(counting, { slow: { by: 1 }, fast: { by: 2 } }), {
+      mode: 'eager',
+      steps: 10,
+      logs: { 'race/slow/total': Log(), 'race/fast/total': Log() },
+    })
+    expect(metricSeries(s.run(), 'race/slow/total').values).toEqual([1, 2, 3, 4, 5, 6])
+    expect(metricSeries(s.run(), 'race/fast/total').values).toEqual([2, 4, 6])
+  })
+
   it('gives every variant the data of the key, and another key other data', () => {
     const start = (seed: number): number[] => {
       const s = session(study, { mode: 'eager', steps: 5, seed, logs: 'off' })

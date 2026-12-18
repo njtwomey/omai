@@ -68,7 +68,7 @@ export interface CvResults {
 }
 
 /** What a fitted search knows besides the best model's verbs. */
-export interface SearchFacts {
+export interface SearchFacts<F extends Fitted = Fitted> {
   readonly bestParams: SpaceValue
   readonly bestScore: number
   readonly bestIndex: number
@@ -76,14 +76,14 @@ export interface SearchFacts {
   /** The studies that ran (one per halving iteration). */
   readonly studies: readonly Study[]
   /** The best configuration refitted on all the data (absent with `refit: false`). */
-  readonly best?: Fitted
+  readonly best?: F
   /** The halving schedule actually run. */
   readonly nCandidates?: readonly number[]
   readonly nResources?: readonly number[]
 }
 
 /** A fitted search: a `learn` fitted value whose verbs are the refitted best model's. */
-export type FittedSearch = Fitted & SearchFacts
+export type FittedSearch<F extends Fitted = Fitted> = Fitted & SearchFacts<F>
 
 /** The answers of a search's query: those the best model has. */
 export interface SearchAnswers {
@@ -96,9 +96,9 @@ export interface SearchAnswers {
 }
 
 /** A search as a `learn` estimator: fitting it runs the search, so searches nest inside cross-validation. */
-export type SearchEstimator = ObservableDirectEstimator<
+export type SearchEstimator<F extends Fitted = Fitted> = ObservableDirectEstimator<
   object,
-  DirectValue<Json, Verbs & SearchFacts>,
+  DirectValue<Json, Verbs & SearchFacts<F>>,
   SearchAnswers,
   SearchFitChannels,
   SearchPredictChannels
@@ -217,21 +217,21 @@ function reportCandidates(report: FitReport<SearchFitChannels>, cv: CvResults): 
 }
 
 /** Build a search estimator: `run` performs the search; refit, serialisation and verbs are shared. */
-function searchEstimator(
+function searchEstimator<F extends Fitted>(
   name: string,
-  source: EstimatorSource,
+  source: EstimatorSource<F>,
   probe: SpaceValue,
   options: SearchOptions,
   run: (data: LearnData, fit: FitOptions, runHandle: RunHandle, key: Key) => SearchOutcome,
-): SearchEstimator {
+): SearchEstimator<F> {
   const kind = estimatorFor(source, probe).kind
-  const revived = (p: SearchParams): Fitted | undefined =>
+  const revived = (p: SearchParams): F | undefined =>
     p.best === null ? undefined : estimatorFor(source, p.bestParams).revive(p.best)
   const read = (params: Json): SearchParams => fromJson(params) as Decoded as unknown as SearchParams
   return observableEstimator<
     object,
     Json,
-    Verbs & SearchFacts,
+    Verbs & SearchFacts<F>,
     SearchAnswers,
     SearchFitChannels,
     SearchPredictChannels
@@ -296,7 +296,7 @@ function searchEstimator(
         channels: { 'query/candidate': step('candidate', () => p.bestIndex) },
       })
     },
-    verbs: (params): Verbs & SearchFacts => {
+    verbs: (params): Verbs & SearchFacts<F> => {
       const p = read(params)
       const best = revived(p)
       return {
@@ -385,22 +385,22 @@ function baseFolds(
  * @example
  * ```ts
  * import { gridSearchCv } from 'omai-engine/tune'
- * import { defineEstimator } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { meanSquaredError } from 'omai-engine/metrics'
  * import { asTensor, full } from 'omai-engine/tensor'
  * const constant = defineEstimator(
- *   { name: 'constant', kind: 'regressor', fit: () => ({}), methods: (_, h) => ({ predict: (x) => full([asTensor(x).shape[0] ?? 0], h.c) }) },
+ *   { name: 'constant', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: (_, h) => ({ predict: (x) => full([asTensor(x).shape[0] ?? 0], h.c) }) },
  *   { c: 0 },
  * )
  * const search = gridSearchCv(constant, { c: [0, 1, 2] }, { metric: meanSquaredError, cv: 2 })
  * search.fit({ x: [[0], [1], [2], [3]], y: [1, 1, 1, 1] }).bestParams // => { c: 1 }
  * ```
  */
-export function gridSearchCv(
-  estimator: EstimatorSource,
+export function gridSearchCv<F extends Fitted = Fitted>(
+  estimator: EstimatorSource<F>,
   paramGrid: ParamGrid,
   options: SearchOptions = {},
-): SearchEstimator {
+): SearchEstimator<F> {
   const { space, configs } = gridOf(paramGrid, options.points ?? 5)
   if (configs.length === 0) throw new OmaiError('value', 'gridSearchCv: the grid is empty')
   return searchEstimator('gridSearchCv', estimator, configs[0] as SpaceValue, options, (data, _fit, run, key) => {
@@ -434,23 +434,23 @@ export function gridSearchCv(
  * @example
  * ```ts
  * import { randomizedSearchCv } from 'omai-engine/tune'
- * import { defineEstimator } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { meanSquaredError } from 'omai-engine/metrics'
  * import { real } from 'omai-engine/space'
  * import { asTensor, full } from 'omai-engine/tensor'
  * const constant = defineEstimator(
- *   { name: 'constant', kind: 'regressor', fit: () => ({}), methods: (_, h) => ({ predict: (x) => full([asTensor(x).shape[0] ?? 0], h.c) }) },
+ *   { name: 'constant', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: (_, h) => ({ predict: (x) => full([asTensor(x).shape[0] ?? 0], h.c) }) },
  *   { c: 0 },
  * )
  * const fitted = randomizedSearchCv(constant, { c: real(0, 2) }, { metric: meanSquaredError, cv: 2, nIter: 30 }).fit({ x: [[0], [1], [2], [3]], y: [1, 1, 1, 1] })
  * Math.abs((fitted.bestParams as { c: number }).c - 1) < 0.1 // => true
  * ```
  */
-export function randomizedSearchCv(
-  estimator: EstimatorSource,
+export function randomizedSearchCv<F extends Fitted = Fitted>(
+  estimator: EstimatorSource<F>,
   distributions: ParamDistributions,
   options: SearchOptions & { readonly nIter?: number } = {},
-): SearchEstimator {
+): SearchEstimator<F> {
   const space = asDistributions(distributions)
   const nIter = options.nIter ?? 10
   const probe = sample(space, makeKey(0))
@@ -500,15 +500,15 @@ function rowsOf(data: LearnData): number {
   return splitInputOf(data).n
 }
 
-function halving(
+function halving<F extends Fitted>(
   name: string,
-  source: EstimatorSource,
+  source: EstimatorSource<F>,
   space: Space,
   probe: SpaceValue,
   candidatesFor: (plan: { readonly min: number; readonly max: number }, key: Key) => SpaceValue[],
   options: HalvingOptions,
   minDefault: 'exhaust' | 'smallest',
-): SearchEstimator {
+): SearchEstimator<F> {
   const factor = options.factor ?? 3
   const resource = options.resource ?? 'nSamples'
   return searchEstimator(name, source, probe, options, (data, _fit, run, key) => {
@@ -603,11 +603,11 @@ function halving(
  * @example
  * ```ts
  * import { halvingGridSearchCv } from 'omai-engine/tune'
- * import { defineEstimator } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { meanSquaredError } from 'omai-engine/metrics'
  * import { asTensor, full } from 'omai-engine/tensor'
  * const constant = defineEstimator(
- *   { name: 'constant', kind: 'regressor', fit: () => ({}), methods: (_, h) => ({ predict: (x) => full([asTensor(x).shape[0] ?? 0], h.c) }) },
+ *   { name: 'constant', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: (_, h) => ({ predict: (x) => full([asTensor(x).shape[0] ?? 0], h.c) }) },
  *   { c: 0 },
  * )
  * const data = { x: Array.from({ length: 60 }, (_, i) => [i]), y: new Array(60).fill(4) }
@@ -615,11 +615,11 @@ function halving(
  * [fitted.bestParams, fitted.nCandidates] // => [{ c: 4 }, [9, 3, 1]]
  * ```
  */
-export function halvingGridSearchCv(
-  estimator: EstimatorSource,
+export function halvingGridSearchCv<F extends Fitted = Fitted>(
+  estimator: EstimatorSource<F>,
   paramGrid: ParamGrid,
   options: HalvingOptions = {},
-): SearchEstimator {
+): SearchEstimator<F> {
   const { space, configs } = gridOf(paramGrid, options.points ?? 5)
   if (configs.length === 0) throw new OmaiError('value', 'halvingGridSearchCv: the grid is empty')
   return halving('halvingGridSearchCv', estimator, space, configs[0] as SpaceValue, () => configs, options, 'exhaust')
@@ -641,12 +641,12 @@ export function halvingGridSearchCv(
  * @example
  * ```ts
  * import { halvingRandomSearchCv } from 'omai-engine/tune'
- * import { defineEstimator } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { meanSquaredError } from 'omai-engine/metrics'
  * import { real } from 'omai-engine/space'
  * import { asTensor, full } from 'omai-engine/tensor'
  * const constant = defineEstimator(
- *   { name: 'constant', kind: 'regressor', fit: () => ({}), methods: (_, h) => ({ predict: (x) => full([asTensor(x).shape[0] ?? 0], h.c) }) },
+ *   { name: 'constant', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: (_, h) => ({ predict: (x) => full([asTensor(x).shape[0] ?? 0], h.c) }) },
  *   { c: 0 },
  * )
  * const data = { x: Array.from({ length: 90 }, (_, i) => [i]), y: new Array(90).fill(4) }
@@ -654,11 +654,11 @@ export function halvingGridSearchCv(
  * fitted.nCandidates // => [9, 3, 1]
  * ```
  */
-export function halvingRandomSearchCv(
-  estimator: EstimatorSource,
+export function halvingRandomSearchCv<F extends Fitted = Fitted>(
+  estimator: EstimatorSource<F>,
   distributions: ParamDistributions,
   options: HalvingOptions & { readonly nCandidates?: number | 'exhaust' } = {},
-): SearchEstimator {
+): SearchEstimator<F> {
   const space = asDistributions(distributions)
   const requested = options.nCandidates ?? 'exhaust'
   if (requested === 'exhaust' && options.minResources === 'exhaust')

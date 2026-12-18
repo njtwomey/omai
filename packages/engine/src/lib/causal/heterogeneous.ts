@@ -12,7 +12,7 @@ import { matrixView } from '../learn/validation.ts'
 import { fromStorage, type TensorLike } from '../tensor/index.ts'
 import { type Prepared, pick, pickRows, prepare, withTreatment } from './_dense.ts'
 import type { CausalData } from './data.ts'
-import { nuisancesFor } from './estimation.ts'
+import { doublyRobustScores, nuisancesFor, scoreContrast } from './estimation.ts'
 import {
   allRows,
   defaultOutcome,
@@ -262,12 +262,7 @@ export function rLearner(data: CausalData, options: MetaOptions = {}): CateModel
 export function drLearner(data: CausalData, options: MetaOptions = {}): CateModel {
   const p = prepare(data.x, data.treatment, data.outcome, 'drLearner')
   const nu = nuisancesFor(p, { ...options, folds: options.folds ?? 5 })
-  const score = Float64Array.from({ length: p.n }, (_, i) => {
-    const e = nu.e[i] ?? 0.5
-    const m1 = nu.mu1[i] ?? 0
-    const m0 = nu.mu0[i] ?? 0
-    return m1 - m0 + ((p.t[i] ?? 0) * ((p.y[i] ?? 0) - m1)) / e - ((1 - (p.t[i] ?? 0)) * ((p.y[i] ?? 0) - m0)) / (1 - e)
-  })
+  const score = scoreContrast(doublyRobustScores(p, nu)).data
   const predictMean = fitMean(options.effect ?? defaultOutcome(), p.x, p.d, score, options.key, false)
   return {
     learner: 'dr-learner',

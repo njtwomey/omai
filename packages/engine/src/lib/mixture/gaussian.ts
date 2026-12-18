@@ -10,7 +10,32 @@ import { initialCentres, lloydAlgorithm } from '../cluster/index.ts'
 import { multivariateNormal } from '../dists/index.ts'
 import { type MatrixView, matrixView } from '../learn/index.ts'
 import { type Key, uniform } from '../random/index.ts'
-import { type TensorLike, toFlat } from '../tensor/index.ts'
+import {
+  add,
+  asTensor,
+  broadcastTo,
+  div,
+  equal,
+  eye,
+  fromStorage,
+  log,
+  matmul,
+  mul,
+  reshape,
+  sqrt,
+  stack,
+  sub,
+  sum,
+  swapaxes,
+  type Tensor,
+  type TensorLike,
+  take,
+  toArray,
+  toFlat,
+  unstack,
+  type Value,
+  where,
+} from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -41,9 +66,9 @@ export interface MixtureParameters {
  * multivariate normal of `dists`.
  *
  * @param x - Points `[n, d]`.
- * @param weights - Mixing weights.
- * @param means - Component means.
- * @param covariances - Component covariances `[k][d][d]`.
+ * @param weights - Mixing weights `[k]`.
+ * @param means - Component means `[k, d]`.
+ * @param covariances - Component covariances `[k, d, d]`.
  * @returns The log joint densities.
  * @example
  * ```ts
@@ -53,17 +78,15 @@ export interface MixtureParameters {
  */
 export function componentLogDensities(
   x: TensorLike,
-  weights: readonly number[],
-  means: readonly (readonly number[])[],
-  covariances: readonly (readonly (readonly number[])[])[],
+  weights: TensorLike,
+  means: TensorLike,
+  covariances: TensorLike,
 ): number[][] {
-  const cols = means.map((mu, k) =>
-    toFlat(multivariateNormal(mu as number[], { covariance: covariances[k] as number[][] }).logProb(x)).map(
-      (v) => v + Math.log(weights[k] ?? 0),
-    ),
+  const spreads = unstack(covariances, 0)
+  const columns = unstack(means, 0).map((mean, k) =>
+    multivariateNormal(mean as Tensor, { covariance: spreads[k] as Tensor }).logProb(x),
   )
-  const n = cols[0]?.length ?? 0
-  return Array.from({ length: n }, (_, i) => cols.map((c) => c[i] ?? 0))
+  return toArray(add(stack(columns, 1), log(weights))) as number[][]
 }
 
 /**
@@ -128,63 +151,42 @@ export function componentLabels(resp: readonly (readonly number[])[]): number[] 
  * given type from responsibilities, with `reg` added to every diagonal.
  *
  * @param m - Points.
- * @param resp - Responsibilities `[n][k]`.
+ * @param resp - Responsibilities `[n, k]`.
  * @param type - The covariance type.
  * @param reg - Diagonal regularisation.
  * @returns Weights, means and full covariance matrices.
  */
-export function gaussianMStep(
-  m: MatrixView,
-  resp: readonly (readonly number[])[],
-  type: CovarianceType,
-  reg: number,
-): MixtureParameters {
-  const k = resp[0]?.length ?? 0
-  const { n, d, data } = m
-  const nk = Array.from({ length: k }, (_, j) => resp.reduce((a, r) => a + (r[j] ?? 0), 0) + 10 * Number.EPSILON)
-  const means = Array.from({ length: k }, (_, j) =>
-    Array.from({ length: d }, (_, q) => {
-      let s = 0
-      for (let i = 0; i < n; i++) s += (resp[i]?.[j] ?? 0) * (data[i * d + q] ?? 0)
-      return s / (nk[j] ?? 1)
+export function gaussianMStep(m: MatrixView, resp: TensorLike, type: CovarianceType, reg: number): MixtureParameters {
+  const { n, d } = m
+  const x = fromStorage(m.data as Float64Array<ArrayBuffer>, [n, d], 'float64')
+  const r = asTensor(resp, 'float64') as Tensor
+  const k = r.shape[1] ?? 0
+  const nk = add(sum(r, 0), 10 * Number.EPSILON)
+  const means = div(matmul(swapaxes(r, 0, 1), x), reshape(nk, [k, 1]))
+  // The weighted scatter of each component about its mean [k, d, d], each a matrix times its own transpose.
+  const roots = sqrt(r)
+  const scatter = stack(
+    unstack(means, 0).map((mean, j) => {
+      const weighted = mul(sub(x, mean), take(roots, [j], 1))
+      return matmul(swapaxes(weighted, 0, 1), weighted)
     }),
   )
-  const scatter = (j: number): number[][] => {
-    const c = Array.from({ length: d }, () => new Array<number>(d).fill(0))
-    const mu = means[j] as number[]
-    for (let i = 0; i < n; i++) {
-      const r = resp[i]?.[j] ?? 0
-      if (r === 0) continue
-      for (let a = 0; a < d; a++) {
-        const da = (data[i * d + a] ?? 0) - (mu[a] ?? 0)
-        const row = c[a] as number[]
-        for (let b = 0; b < d; b++) row[b] = (row[b] ?? 0) + r * da * ((data[i * d + b] ?? 0) - (mu[b] ?? 0))
-      }
+  const identity = eye(d)
+  const ridge = mul(identity, reg)
+  let covariances: Value
+  if (type === 'tied') covariances = broadcastTo(add(div(sum(scatter, 0), sum(nk)), ridge), [k, d, d])
+  else {
+    covariances = add(div(scatter, reshape(nk, [k, 1, 1])), ridge)
+    if (type !== 'full') {
+      const diagonals = where(equal(identity, 1), covariances, 0)
+      covariances = type === 'diag' ? diagonals : mul(identity, reshape(div(sum(diagonals, [1, 2]), d), [k, 1, 1]))
     }
-    return c
   }
-  const withReg = (c: number[][]): number[][] => c.map((row, a) => row.map((v, b) => (a === b ? v + reg : v)))
-  let covariances: number[][][]
-  if (type === 'tied') {
-    const total = Array.from({ length: d }, () => new Array<number>(d).fill(0))
-    for (let j = 0; j < k; j++) {
-      const s = scatter(j)
-      for (let a = 0; a < d; a++)
-        for (let b = 0; b < d; b++) (total[a] as number[])[b] = (total[a]?.[b] ?? 0) + (s[a]?.[b] ?? 0)
-    }
-    const sumNk = nk.reduce((a, v) => a + v, 0)
-    const shared = withReg(total.map((row) => row.map((v) => v / sumNk)))
-    covariances = means.map(() => shared)
-  } else {
-    covariances = means.map((_, j) => {
-      const s = scatter(j).map((row) => row.map((v) => v / (nk[j] ?? 1)))
-      if (type === 'full') return withReg(s)
-      const diag = s.map((row, a) => (row[a] ?? 0) + reg)
-      const values = type === 'diag' ? diag : diag.map(() => diag.reduce((a, v) => a + v, 0) / d)
-      return values.map((v, a) => values.map((_, b) => (a === b ? v : 0)))
-    })
+  return {
+    weights: toFlat(div(nk, n)),
+    means: toArray(means) as number[][],
+    covariances: toArray(covariances) as number[][][],
   }
-  return { weights: nk.map((v) => v / n), means, covariances }
 }
 
 /**

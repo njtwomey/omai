@@ -11,13 +11,16 @@ import { linear } from '../nn/index.ts'
 import { type GradientTransformation, incrementalUpdate, linearSchedule, type ParamTree } from '../optim/index.ts'
 import { foldIn, type Key, key as makeKey, normal, uniform } from '../random/index.ts'
 import {
-  type Agent,
   bufferAdd,
   bufferSample,
+  epsilonGreedyProbabilities,
+  type LearnReport,
   type NStepBuffer,
   type NStepTransition,
   nStepAdd,
   nStepBuffer,
+  type ObservableAgent,
+  observableAgent,
   type PrioritizedReplayBuffer,
   prioritizedAdd,
   prioritizedReplay,
@@ -32,6 +35,7 @@ import {
   add,
   argmax,
   fromStorage,
+  fromVector,
   mean,
   mul,
   oneHot,
@@ -45,6 +49,7 @@ import {
   toFlat,
   type Value,
 } from '../tensor/index.ts'
+import { type ChannelTable, type CountSteps, type RealSteps, stepChannels, type TensorSteps } from '../trace/index.ts'
 import {
   actionCount,
   gradientStep,
@@ -278,12 +283,44 @@ export interface DqnState {
 
 const stack = (rows: readonly (readonly number[])[], d: number): Tensor => rowsTensor(rows, d)
 
+/** What a learning step of {@link dqn} can report: those of the last update, repeated on the steps without one. */
+export interface DqnLearnChannels {
+  readonly 'learn/epsilon': RealSteps
+  readonly 'learn/loss': RealSteps
+  readonly 'learn/td-error': RealSteps
+  readonly 'learn/q-value': RealSteps
+}
+
+const dqnLearnChannels: ChannelTable<DqnLearnChannels> = {
+  'learn/epsilon': stepChannels.real('exploration rate'),
+  'learn/loss': stepChannels.real('Huber TD loss of the last update', 'lower'),
+  'learn/td-error': stepChannels.real('mean absolute TD error of the last batch', 'lower'),
+  'learn/q-value': stepChannels.real('mean Q value of the last batch'),
+}
+
+/** What lies behind an action of {@link dqn}. */
+export interface DqnActChannels {
+  readonly 'act/values': TensorSteps<'float64'>
+  readonly 'act/probabilities': TensorSteps<'float64'>
+  readonly 'act/explored': CountSteps
+}
+
+const dqnActChannels: ChannelTable<DqnActChannels> = {
+  'act/values': stepChannels.float64('the value of each action, as the online network gives it', 'actions'),
+  'act/probabilities': stepChannels.float64(
+    'the probability of each action under the exploration rate (noisy networks: all on the action of this draw)',
+    'actions',
+  ),
+  'act/explored': stepChannels.integer('1 for an action drawn at random, 0 for the one of largest value'),
+}
+
 /**
  * Deep Q-networks (Mnih et al. 2015) with the standard improvements as options: double Q-learning, duelling heads,
  * prioritised replay, n-step returns and noisy networks (which replace epsilon-greedy exploration). The agent keeps
  * its replay buffer, networks and optimiser state in its state, learns every `trainFrequency` steps from minibatches
  * with a Huber loss, and syncs a target network by hard or soft updates. Reports epsilon, the loss, the mean absolute
- * TD error and the mean Q value.
+ * TD error and the mean Q value, and behind each action, on request, the action values, the probabilities of the
+ * behaviour policy and whether it explored.
  *
  * @param env - The environment's spaces (vector observations, discrete actions).
  * @param options - Network, optimiser, replay, exploration and the variants.
@@ -296,8 +333,21 @@ const stack = (rows: readonly (readonly number[])[], d: number): Tensor => rowsT
  * import { cartPole } from 'omai-engine/environments'
  * dqn(cartPole.create(), { double: true, dueling: true }).name // => 'dqn'
  * ```
+ *
+ * @example
+ * ```ts
+ * import { dqn } from 'omai-engine/agents'
+ * import { cartPole } from 'omai-engine/environments'
+ * import { key } from 'omai-engine/random'
+ * const agent = dqn(cartPole.create(), { hidden: [8] }).withObservables({ act: { 'act/values': true } })
+ * const asked = agent.query(agent.init(key(0)), [0, 0, 0, 0], key(1))
+ * asked.observed['act/values'].shape // => [2]
+ * ```
  */
-export function dqn(env: Spaces, options: DqnOptions = {}): Agent<DqnState, readonly number[], number> {
+export function dqn(
+  env: Spaces,
+  options: DqnOptions = {},
+): ObservableAgent<DqnState, readonly number[], number, DqnLearnChannels, DqnActChannels> {
   const d = observationSize(env.observationSpace)
   const nA = actionCount(env.actionSpace, 'dqn')
   const net = qNetwork(d, nA, options, options.key ?? makeKey(0))
@@ -381,7 +431,9 @@ export function dqn(env: Spaces, options: DqnOptions = {}): Agent<DqnState, read
     }
   }
 
-  return {
+  const explorationRate = (s: DqnState): number => (noisy ? 0 : epsilon(s.steps))
+
+  return observableAgent<DqnState, readonly number[], number, DqnLearnChannels, DqnActChannels>({
     name: 'dqn',
     config: {
       hidden: [...(options.hidden ?? [64, 64])],
@@ -422,14 +474,31 @@ export function dqn(env: Spaces, options: DqnOptions = {}): Agent<DqnState, read
       tdError: 0,
       qValue: 0,
     }),
-    act: (s, obs, k) => {
-      if (noisy) return argmaxOf(qOf(s.params, obs, foldIn(k, 1)))
-      const eps = epsilon(s.steps)
-      // Explore without a forward pass when the coin says so.
-      if ((uniform(foldIn(k, 0), []).data[0] ?? 1) < eps)
-        return Math.min(nA - 1, Math.floor((uniform(foldIn(k, 2), []).data[0] ?? 0) * nA))
-      return argmaxOf(qOf(s.params, obs))
+    channels: { learn: dqnLearnChannels, act: dqnActChannels },
+    decide: (s, obs, k, step) => {
+      const eps = explorationRate(s)
+      // Noisy networks draw their noise from the key and explore with it; the others with the coin.
+      const values = step('values', () => qOf(s.params, obs, noisy ? foldIn(k, 1) : undefined))
+      const best = step('best', () => argmaxOf(values()))
+      const explored = step('explored', () => !noisy && (uniform(foldIn(k, 0), []).data[0] ?? 1) < eps)
+      return {
+        // An exploring action takes no forward pass.
+        action: step('action', () =>
+          explored() ? Math.min(nA - 1, Math.floor((uniform(foldIn(k, 2), []).data[0] ?? 0) * nA)) : best(),
+        ),
+        channels: {
+          'act/values': step('act/values', () => fromVector(values())),
+          'act/probabilities': step('act/probabilities', () => fromVector(epsilonGreedyProbabilities(values(), eps))),
+          'act/explored': step('act/explored', () => Number(explored())),
+        },
+      }
     },
+    report: (s): LearnReport<DqnLearnChannels> => ({
+      'learn/epsilon': () => explorationRate(s),
+      'learn/loss': () => s.loss,
+      'learn/td-error': () => s.tdError,
+      'learn/q-value': () => s.qValue,
+    }),
     greedy: (s, obs) => argmaxOf(qOf(s.params, obs)),
     learn: (s, t: Transition<readonly number[], number>, k) => {
       const acc = nStepAdd(s.nstep, t)
@@ -454,8 +523,8 @@ export function dqn(env: Spaces, options: DqnOptions = {}): Agent<DqnState, read
       else if (next.steps % targetInterval === 0) next = { ...next, target: next.params }
       return next
     },
-    stats: (s) => ({ epsilon: noisy ? 0 : epsilon(s.steps), loss: s.loss, tdError: s.tdError, qValue: s.qValue }),
-  }
+    stats: (s) => ({ epsilon: explorationRate(s), loss: s.loss, tdError: s.tdError, qValue: s.qValue }),
+  })
 }
 
 /**

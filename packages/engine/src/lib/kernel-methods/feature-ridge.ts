@@ -111,6 +111,41 @@ export function ridgeSolve(z: TensorLike, y: TensorLike, alpha = 1, fitIntercept
   return { weights: w, intercept: fitIntercept ? intercept : new Float64Array(k) }
 }
 
+/**
+ * The ridge map between two sets of vectors, as a matrix: the G `[n, k]` minimising sum_i |a_i G - b_i|^2 + alpha |G|_F^2 over
+ * the rows a_i of the inputs and b_i of the outputs, G = (A'A + alpha I)^(-1) A'B (no intercept). With a small alpha it is the
+ * least-squares linear operator on grid values that operator-learning figures set the structured models against; predict with
+ * `matmul(inputs, G)`. It is {@link ridgeSolve} with the weights as a matrix.
+ *
+ * @param inputs - The inputs `[N, n]`, one vector per row.
+ * @param outputs - The outputs `[N, k]`.
+ * @param alpha - The ridge penalty, positive (default 1e-8).
+ * @returns The map `[n, k]`.
+ * @throws OmaiError with code `shape` unless the inputs and outputs are matrices with the same number of rows, and `value` for a
+ *   non-positive alpha.
+ * @concept kernel-ridge
+ * @index function Closed-form ridge map between vectors as a matrix.
+ * @example
+ * ```ts
+ * import { ridgeMap } from 'omai-engine/kernel-methods'
+ * import { toArray } from 'omai-engine/tensor'
+ * // Three pairs of a map that doubles the first coordinate and adds the second.
+ * const G = ridgeMap([[1, 0], [0, 1], [1, 1]], [[2, 0], [1, 0], [3, 0]], 1e-12)
+ * toArray(G).map((row) => row.map((v) => Math.round(v * 1e6) / 1e6)) // => [[2, 0], [1, 0]]
+ * ```
+ */
+export function ridgeMap(inputs: TensorLike, outputs: TensorLike, alpha = 1e-8): Tensor {
+  const a = asTensor(inputs)
+  const b = asTensor(outputs)
+  if (a.shape.length !== 2 || b.shape.length !== 2)
+    throw new OmaiError(
+      'shape',
+      `ridgeMap: expected inputs [N, n] and outputs [N, k], got [${a.shape.join(', ')}] and [${b.shape.join(', ')}]`,
+    )
+  const { weights } = ridgeSolve(a, b, alpha)
+  return fromStorage(weights, [a.shape[1] ?? 0, b.shape[1] ?? 0], 'float64')
+}
+
 /** The ridge problem in feature space as an analytic objective: the unknowns are the weights then the intercepts. */
 function ridgeSmooth(
   zRows: Float64Array,

@@ -15,6 +15,7 @@ import {
   type CountSteps,
   channels,
   defineContract,
+  type ObservationOf,
   type RealSteps,
   runAlgorithm,
   scalar,
@@ -55,7 +56,7 @@ export type StreamPath = 'stream/row' | 'stream/uncertainty' | 'stream/queried' 
 
 /** What a stepped stream learner logs, by path: the row, its uncertainty, whether it was bought, labels so far. */
 export const streamContract: Contract<unknown, StreamPath> = defineContract({
-  'stream/row': scalar({ description: 'the index of the arriving row' }),
+  'stream/row': scalar({ description: 'the index of the arriving row', quantity: 'progress' }),
   'stream/uncertainty': scalar({ description: 'the model’s uncertainty about the row, in [0, 1]', direction: 'lower' }),
   'stream/queried': scalar({ description: '1 when the row was labelled, else 0' }),
   'stream/labeled': scalar({ description: 'labels bought so far' }),
@@ -167,7 +168,7 @@ function streamRun(
       return { ...next, scores: [...next.scores, score] }
     },
     done: (s) => (s.t >= stream.n ? 'completed' : undefined),
-    observe: (s) => ({ metrics: { labeled: s.queried.length } }),
+    observe: (s): ObservationOf<StreamActiveLearningChannels> => ({ metrics: { labeled: s.queried.length } }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as StreamState,
   }
@@ -187,11 +188,11 @@ function streamRun(
  * @index algorithm Stream-based active learning.
  * @example
  * ```ts
- * import { streamActiveLearningAlgorithm, defineEstimator } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE, streamActiveLearningAlgorithm } from 'omai-engine/learn'
  * import { runAlgorithm } from 'omai-engine/trace'
  * import { tensor } from 'omai-engine/tensor'
  * const logistic = defineEstimator(
- *   { name: 'l', kind: 'classifier', fit: () => ({}), methods: () => ({ classes: [0, 1], predictProba: (x) => tensor(Array.from({ length: x.shape[0] }, (_, i) => { const p = 1 / (1 + Math.exp(-x.data[i])); return [1 - p, p] })) }) },
+ *   { name: 'l', kind: 'classifier', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: () => ({ classes: [0, 1], predictProba: (x) => tensor(Array.from({ length: x.shape[0] }, (_, i) => { const p = 1 / (1 + Math.exp(-x.data[i])); return [1 - p, p] })) }) },
  *   {},
  * )
  * const alg = streamActiveLearningAlgorithm(logistic, { labeled: { x: [[-5], [5]], y: [0, 1] }, stream: [[4], [0.2], [-6], [-0.1]], oracle: () => 0 })
@@ -215,10 +216,10 @@ export function streamActiveLearningAlgorithm(
  * @returns The final model and the stream indices queried.
  * @example
  * ```ts
- * import { streamActiveLearning, defineEstimator } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE, streamActiveLearning } from 'omai-engine/learn'
  * import { tensor } from 'omai-engine/tensor'
  * const logistic = defineEstimator(
- *   { name: 'l', kind: 'classifier', fit: () => ({}), methods: () => ({ classes: [0, 1], predictProba: (x) => tensor(Array.from({ length: x.shape[0] }, (_, i) => { const p = 1 / (1 + Math.exp(-x.data[i])); return [1 - p, p] })) }) },
+ *   { name: 'l', kind: 'classifier', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: () => ({ classes: [0, 1], predictProba: (x) => tensor(Array.from({ length: x.shape[0] }, (_, i) => { const p = 1 / (1 + Math.exp(-x.data[i])); return [1 - p, p] })) }) },
  *   {},
  * )
  * const r = streamActiveLearning(logistic, { labeled: { x: [[-5], [5]], y: [0, 1] }, stream: [[4], [0.2], [-6], [-0.1]], oracle: () => 0 })

@@ -9,9 +9,9 @@ Neural fields: signals represented as functions fitted to samples, and scenes re
 - function `fitSplats`: Fit 3-D Gaussians to posed images, with adaptive density control. `src/lib/fields/fit-splats.ts:716` `omai-engine/fields`
 - function `volumeRender`: Differentiable volume rendering: composite densities and colours along rays. `src/lib/fields/volume.ts:75` `omai-engine/fields`
 
-- estimator `fitFieldMethod`: Fit an image or SDF with a neural field as a session. `src/lib/fields/field-method.ts:119` `omai-engine/fields`
-- estimator `fitNerfMethod`: Fit a NeRF to multi-view images as a session. `src/lib/fields/nerf-method.ts:128` `omai-engine/fields`
-- estimator `fitSplatsMethod`: Fit 3-D Gaussian splats to multi-view images as a session. `src/lib/fields/splats-method.ts:147` `omai-engine/fields`
+- algorithm `fitFieldMethod`: Fit an image or SDF with a neural field as a session. `src/lib/fields/field-method.ts:119` `omai-engine/fields`
+- algorithm `fitNerfMethod`: Fit a NeRF to multi-view images as a session. `src/lib/fields/nerf-method.ts:128` `omai-engine/fields`
+- algorithm `fitSplatsMethod`: Fit 3-D Gaussian splats to multi-view images as a session. `src/lib/fields/splats-method.ts:147` `omai-engine/fields`
 
 - structure `GaussianSet`: A set of 3-D Gaussians as a pytree of tensors. `src/lib/fields/gaussians.ts:49` `omai-engine/fields`
 - structure `nerfModel`: A NeRF model: one network, or coarse and fine networks. `src/lib/fields/nerf.ts:153` `omai-engine/fields`

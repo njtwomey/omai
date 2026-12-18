@@ -66,10 +66,10 @@ export interface ModelRunOptions {
 }
 
 /** The quantities a convergence chart reads, which make a metric a series of the record whatever its name. */
-const CONVERGENCE: readonly SeriesQuantity[] = ['objective', 'stationarity', 'change', 'evidence']
+const CONVERGENCE: readonly SeriesQuantity[] = ['objective', 'stationarity', 'gap', 'residual', 'change', 'evidence']
 
 /** Every quantity a metric can be tagged with (the trace's closed set; a test keeps it equal to `MetricQuantity`). */
-const QUANTITIES: readonly SeriesQuantity[] = [...CONVERGENCE, 'step', 'evaluations']
+const QUANTITIES: readonly SeriesQuantity[] = [...CONVERGENCE, 'step', 'evaluations', 'invariant', 'progress']
 
 const num = (x: unknown): number | undefined => (typeof x === 'number' && Number.isFinite(x) ? x : undefined)
 const isObject = (x: unknown): x is Readonly<Record<string, unknown>> =>

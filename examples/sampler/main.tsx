@@ -8,7 +8,7 @@
 import { key } from 'omai-engine/random'
 import { banana, type Chains, nuts, parameterDraws, summary, thin } from 'omai-engine/sampling'
 import { toFlat } from 'omai-engine/tensor'
-import { type Run, recorder, tracePolicy } from 'omai-engine/trace'
+import { filtered, type Run, recorder, tracePolicy } from 'omai-engine/trace'
 import { cartesian, contours, lines, points } from 'omai-render/charts'
 import type { ExampleModule, Outcome } from '../_shared/contract.ts'
 import { Row } from '../_shared/figure.tsx'
@@ -36,8 +36,13 @@ export function run(): Outcome<Result> {
     numChains: 4,
     numWarmup: 500,
     numDraws: 500,
-    tracer: tape,
-    policy: tracePolicy({ metrics: ['logDensity', 'treeDepth'], schedule: { every: 10 } }),
+    // The warm-up logs as it steps, which the policy's schedule does not thin, so the tape is thinned to the same steps.
+    tracer: filtered(tape, (e) => e.type !== 'metric' || e.step % 10 === 0),
+    // The warm-up writes its records under `adapt/`, so its names are asked for too.
+    policy: tracePolicy({
+      metrics: ['logDensity', 'treeDepth', 'adapt/logDensity', 'adapt/treeDepth'],
+      schedule: { every: 10 },
+    }),
   })
   const [first, second] = summary(chains)
   const notes = [

@@ -216,7 +216,13 @@ export function yenAlgorithm(
       if (ctx.wants('yen/cost')) ctx.log('yen/cost', (found[found.length - 1] as WeightedPath).cost)
       return { found, candidates, spur: spurNext, exhausted, lastSpur, lastCandidate }
     },
-    done: (st) => (st.exhausted || st.found.length >= k ? 'converged' : undefined),
+    done: (st) => (st.exhausted || st.found.length >= k ? 'completed' : undefined),
+    reason: (st, _t, status) =>
+      status === 'completed'
+        ? st.found.length >= k
+          ? `the ${k} shortest paths are found`
+          : `there are only ${st.found.length} paths`
+        : undefined,
     ...codec<YenState>(),
   }
 }

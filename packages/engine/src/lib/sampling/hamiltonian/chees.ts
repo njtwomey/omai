@@ -24,7 +24,7 @@ import {
   stepChannels,
   withContract,
 } from '../../trace/index.ts'
-import { warmupDone, warmupReason } from '../_mcmc.ts'
+import { checkTargetAcceptance, warmupDone, warmupReason } from '../_mcmc.ts'
 import { adaptContract, chainFromJson, chainToJson } from '../adaptation-contract.ts'
 import type { MCMCKernel, MCMCState } from '../chains.ts'
 import type { LogDensity } from '../target.ts'
@@ -101,8 +101,9 @@ export interface CheesKernelOptions {
 export function cheesKernel(target: LogDensity, options: CheesKernelOptions): MCMCKernel<CheesState> {
   const { numChains: c, stepSize: eps, trajectoryLength: length } = options
   if (!(Number.isInteger(c) && c >= 1)) throw new OmaiError('value', 'cheesKernel: need at least one chain')
-  if (!(eps > 0 && length > 0))
-    throw new OmaiError('value', 'cheesKernel: the step size and trajectory length must be positive')
+  // The leapfrog steps of a transition count up to length / eps: an infinite length never returns.
+  if (!(eps > 0 && length > 0 && Number.isFinite(length)))
+    throw new OmaiError('value', 'cheesKernel: the step size and trajectory length must be positive, the length finite')
   if (!target.hasGradient) throw new OmaiError('value', 'cheesKernel: the target has no gradient')
   const dim = target.dim
   const jitter = options.jitter ?? true
@@ -250,10 +251,7 @@ const LOG_UPDATE_CLIP = 0.35
 
 /** What {@link cheesAdaptationAlgorithm} writes. */
 export interface CheesAdaptationChannels {
-  readonly stepSize: RealSteps
   readonly trajectoryLength: RealSteps
-  readonly acceptanceRate: RealSteps
-  readonly logDensity: RealSteps
   readonly 'adapt/stepSize': RealSteps
   readonly 'adapt/accept': RealSteps
   readonly 'adapt/logDensity': RealSteps
@@ -266,14 +264,11 @@ export interface CheesAdaptationChannels {
  * @example
  * ```ts
  * import { cheesAdaptationChannels } from 'omai-engine/sampling/hamiltonian'
- * Object.keys(cheesAdaptationChannels).length // => 8
+ * Object.keys(cheesAdaptationChannels).length // => 5
  * ```
  */
 export const cheesAdaptationChannels: ChannelTable<CheesAdaptationChannels> = {
-  stepSize: stepChannels.real('step size in force'),
   trajectoryLength: stepChannels.real('trajectory length in force'),
-  acceptanceRate: stepChannels.real('mean acceptance probability of the chains', 'higher'),
-  logDensity: stepChannels.real('summed log density of the chains'),
   'adapt/stepSize': stepChannels.real(adaptContract['adapt/stepSize'].description),
   'adapt/accept': stepChannels.real(adaptContract['adapt/accept'].description, 'higher'),
   'adapt/logDensity': stepChannels.real(adaptContract['adapt/logDensity'].description),
@@ -318,6 +313,7 @@ export function cheesAdaptationAlgorithm(
   const dim = target.dim
   if (c < 2) throw new OmaiError('value', 'cheesAdaptationAlgorithm: the criterion needs at least two chains')
   const goal = options.targetAcceptance ?? 0.651
+  checkTargetAcceptance(goal, 'cheesAdaptationAlgorithm')
   const lr = options.learningRate ?? 0.025
   const decay = options.decayRate ?? 0.5
   const maxSteps = options.maxLeapfrogSteps ?? 1000
@@ -331,10 +327,7 @@ export function cheesAdaptationAlgorithm(
     schema: withContract(
       channels({
         metrics: {
-          stepSize: { description: cheesAdaptationChannels.stepSize.description, quantity: 'step' },
           trajectoryLength: { description: cheesAdaptationChannels.trajectoryLength.description },
-          acceptanceRate: { description: cheesAdaptationChannels.acceptanceRate.description, direction: 'higher' },
-          logDensity: { description: cheesAdaptationChannels.logDensity.description },
         },
       }),
       {
@@ -433,10 +426,7 @@ export function cheesAdaptationAlgorithm(
     },
     observe: (s): ObservationOf<CheesAdaptationChannels> => ({
       metrics: {
-        stepSize: s.stepSize,
         trajectoryLength: s.trajectoryLength,
-        acceptanceRate: s.chain.acceptProbs.reduce((a, v) => a + v, 0) / c,
-        logDensity: s.chain.logDensity,
       },
     }),
     done: (s, t) => warmupDone(t, options.numWarmup, s.chain.position, s.stepSize),

@@ -14,7 +14,7 @@ import { weightedGram } from '../numerics/linalg/index.ts'
 import { analyticObjective, type SmoothProblem, smoothSolvers } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
 import { dict, real, type SpaceValue } from '../space/index.ts'
-import type { Algorithm } from '../trace/index.ts'
+import type { Algorithm, ObservationOf } from '../trace/index.ts'
 import { type ChannelTable, type RealSteps, stepChannels, type TensorSteps } from '../trace/index.ts'
 import { affineChain } from './_chains.ts'
 import { inverseOf, sandwich } from './_cov.ts'
@@ -252,7 +252,7 @@ export function expectileAlgorithm(
       evaluations,
       stalled,
     }),
-    observe: (s) => ({
+    observe: (s): ObservationOf<ExpectileChannels> => ({
       metrics: { objective: s.objective, gradient: s.gradient },
       tensors: { parameters: { role: 'param', value: s.theta, shape: [problem.p] } },
     }),

@@ -9,7 +9,16 @@
 import { type Json, meanOf, OmaiError, varianceOf } from '../base/index.ts'
 import { foldIn, type Key, subsample } from '../random/index.ts'
 import { dict, int, type SpaceValue } from '../space/index.ts'
-import { type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import {
+  div,
+  ones,
+  primalOf,
+  type Tensor,
+  type TensorLike,
+  tensor as tensorOf,
+  toFlat,
+  zeros,
+} from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -36,7 +45,6 @@ import {
   observable,
   type PredictChain,
 } from './bases/observable.ts'
-import { type DirectValue, type ObservableDirectEstimator, observableEstimator } from './bases/observable-direct.ts'
 import {
   RFE_FIT,
   RFECV_FIT,
@@ -46,12 +54,15 @@ import {
   SEQUENTIAL_FIT,
   type SelectedPredictChannels,
   type SequentialFitChannels,
+  STABILITY_FIT,
+  type StabilityFitChannels,
 } from './channels.ts'
 import {
-  defineEstimator,
   type Estimator,
   type FitOptions,
   type Fitted,
+  type Holding,
+  holding,
   type LearnData,
   type Verbs,
 } from './estimator.ts'
@@ -61,6 +72,7 @@ import { scoresFromJson, scoresToJson } from './model-selection/_state.ts'
 import { type CvOption, checkCv, crossValScore, splitInputOf } from './model-selection/cross-validation.ts'
 import { splitIndices } from './model-selection/splitters.ts'
 import { type Scoring, scorersOf } from './scoring.ts'
+import { type SteppedEstimator, steppedEstimator, timedSteps } from './stepped.ts'
 import { fromView, matrixView, takeColumns, takeData } from './validation.ts'
 
 function columns(data: LearnData, support: readonly boolean[]): LearnData {
@@ -261,11 +273,11 @@ export const rfeChannels: ChannelTable<RfeChannels> = {
  * @concept feature-selection
  * @example
  * ```ts
- * import { defineEstimator, rfeAlgorithm } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE, rfeAlgorithm } from 'omai-engine/learn'
  * import { runAlgorithm } from 'omai-engine/trace'
  * import { sum, toFlat } from 'omai-engine/tensor'
  * const byColumnSum = defineEstimator(
- *   { name: 'sums', kind: 'regressor', fit: (d) => ({ imp: toFlat(sum(d.x, 0)) }), methods: (p) => ({ featureImportances: p.imp }) },
+ *   { name: 'sums', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: (d) => ({ imp: toFlat(sum(d.x, 0)) }), methods: (p) => ({ featureImportances: p.imp }) },
  *   {},
  * )
  * const alg = rfeAlgorithm(byColumnSum, { x: [[1, 5, 2], [1, 5, 2]], y: [0, 0] }, { nFeaturesToSelect: 1 })
@@ -308,13 +320,13 @@ export function rfeAlgorithm(
         : rfeContract,
     ),
     init: () => ({
-      support: new Array<boolean>(d).fill(true),
-      ranking: new Array<number>(d).fill(1),
+      support: toFlat(ones([d])).map(Boolean),
+      ranking: toFlat(ones([d])),
       counts: [],
       scores: [],
       finished: false,
       estimator: null,
-      fittedOn: new Array<boolean>(d).fill(true),
+      fittedOn: toFlat(ones([d])).map(Boolean),
     }),
     step: (s, ctx) => {
       const fitted = estimator.fit(columns(data, s.support), innerFitOptions({}, foldIn(ctx.key, 0), ctx.run))
@@ -386,28 +398,19 @@ const rfeVerbs = (p: RfeParams, h: { readonly estimator: Estimator }, who: strin
  * @index estimator Recursive feature elimination.
  * @example
  * ```ts
- * import { defineEstimator, rfe } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE, rfe } from 'omai-engine/learn'
  * import { sum, toFlat } from 'omai-engine/tensor'
  * const byColumnSum = defineEstimator(
- *   { name: 'sums', kind: 'regressor', fit: (d) => ({ imp: toFlat(sum(d.x, 0)) }), methods: (p) => ({ featureImportances: p.imp }) },
+ *   { name: 'sums', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: (d) => ({ imp: toFlat(sum(d.x, 0)) }), methods: (p) => ({ featureImportances: p.imp }) },
  *   {},
  * )
  * rfe({ estimator: byColumnSum, nFeaturesToSelect: 1 }).fit({ x: [[1, 5, 2], [1, 5, 2]], y: [0, 0] }).params.ranking // => [3, 1, 2]
  * ```
  */
-export function rfe(
-  options: RfeOptions,
-): ObservableEstimator<
-  RfeOptions,
-  RfeState,
-  RfeParams,
-  WrapperVerbs,
-  RfePath,
-  WrapperAnswers,
-  RfeFitChannels,
-  SelectedPredictChannels
-> {
-  return observable<
+export function rfe<E extends Estimator>(
+  options: RfeOptions & { readonly estimator: E },
+): Holding<
+  ObservableEstimator<
     RfeOptions,
     RfeState,
     RfeParams,
@@ -416,39 +419,55 @@ export function rfe(
     WrapperAnswers,
     RfeFitChannels,
     SelectedPredictChannels
-  >({
-    channels: { fit: RFE_FIT, predict: SELECTED_PREDICT },
-    chain: (p, h) => wrapperChain(p, h),
-    name: 'rfe',
-    kind: options.estimator.kind,
-    defaults: options,
-    hyperSpace: (h) =>
-      dict({
-        ...(h.nFeaturesToSelect === undefined || !Number.isInteger(h.nFeaturesToSelect)
-          ? {}
-          : { nFeaturesToSelect: int(1, 1000, { default: h.nFeaturesToSelect, label: 'features to keep' }) }),
-        ...(h.step === undefined || !Number.isInteger(h.step)
-          ? {}
-          : { step: int(1, 100, { default: h.step, label: 'features per round' }) }),
+  >,
+  E
+> {
+  return holding(
+    observable<
+      RfeOptions,
+      RfeState,
+      RfeParams,
+      WrapperVerbs,
+      RfePath,
+      WrapperAnswers,
+      RfeFitChannels,
+      SelectedPredictChannels
+    >({
+      channels: { fit: RFE_FIT, predict: SELECTED_PREDICT },
+      chain: (p, h) => wrapperChain(p, h),
+      name: 'rfe',
+      kind: options.estimator.kind,
+      defaults: options,
+      hyperSpace: (h) =>
+        dict({
+          ...(h.nFeaturesToSelect === undefined || !Number.isInteger(h.nFeaturesToSelect)
+            ? {}
+            : { nFeaturesToSelect: int(1, 1000, { default: h.nFeaturesToSelect, label: 'features to keep' }) }),
+          ...(h.step === undefined || !Number.isInteger(h.step)
+            ? {}
+            : { step: int(1, 100, { default: h.step, label: 'features per round' }) }),
+        }),
+      algorithm: (data, h) =>
+        rfeAlgorithm(h.estimator, data, {
+          ...(h.nFeaturesToSelect === undefined ? {} : { nFeaturesToSelect: h.nFeaturesToSelect }),
+          ...(h.step === undefined ? {} : { step: h.step }),
+          ...(h.schedule === undefined ? {} : { schedule: h.schedule }),
+        }),
+      maxSteps: (_, data) => matrixView(data.x, 'rfe', { allowNaN: true }).d + 1,
+      // Before the first round there is no model yet: the estimator fitted on every feature stands in, so the fitted value
+      // can predict at every step.
+      params: (s, data, h) => ({
+        support: [...s.support],
+        ranking: [...s.ranking],
+        estimator: s.estimator ?? h.estimator.fit(data).params,
+        estimatorSupport: [...s.fittedOn],
       }),
-    algorithm: (data, h) =>
-      rfeAlgorithm(h.estimator, data, {
-        ...(h.nFeaturesToSelect === undefined ? {} : { nFeaturesToSelect: h.nFeaturesToSelect }),
-        ...(h.step === undefined ? {} : { step: h.step }),
-        ...(h.schedule === undefined ? {} : { schedule: h.schedule }),
-      }),
-    maxSteps: (_, data) => matrixView(data.x, 'rfe', { allowNaN: true }).d + 1,
-    // Before the first round there is no model yet: the estimator fitted on every feature stands in, so the fitted value
-    // can predict at every step.
-    params: (s, data, h) => ({
-      support: [...s.support],
-      ranking: [...s.ranking],
-      estimator: s.estimator ?? h.estimator.fit(data).params,
-      estimatorSupport: [...s.fittedOn],
+      verbs: (p, h, chain) => answered(rfeVerbs(p, h, 'rfe'), chain),
+      contract: () => rfeContract as Contract<RfeState, RfePath>,
     }),
-    verbs: (p, h, chain) => answered(rfeVerbs(p, h, 'rfe'), chain),
-    contract: () => rfeContract as Contract<RfeState, RfePath>,
-  })
+    'estimator',
+    options.estimator,
+  )
 }
 
 /** The queries of a fitted `rfe` or `rfecv`. */
@@ -491,7 +510,10 @@ export type RfecvPath = 'rfecv/fold' | 'rfecv/best' | 'rfecv/remaining'
 
 /** What a stepped cross-validated elimination logs, by path. */
 export const rfecvContract: Contract<unknown, RfecvPath> = defineContract({
-  'rfecv/fold': scalar({ description: 'the fold whose elimination path was just scored (from 0)' }),
+  'rfecv/fold': scalar({
+    description: 'the fold whose elimination path was just scored (from 0)',
+    quantity: 'progress',
+  }),
   'rfecv/best': scalar({ description: 'the feature count with the best total score, once all folds are done' }),
   'rfecv/remaining': scalar({ description: 'features kept by the final elimination' }),
 })
@@ -545,11 +567,11 @@ export const rfecvChannels: ChannelTable<RfecvChannels> = {
  * @concept feature-selection
  * @example
  * ```ts
- * import { defineEstimator, rfecvAlgorithm } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE, rfecvAlgorithm } from 'omai-engine/learn'
  * import { runAlgorithm } from 'omai-engine/trace'
  * import { full } from 'omai-engine/tensor'
  * const constant = defineEstimator(
- *   { name: 'c', kind: 'regressor', fit: (d) => ({ d: d.x.shape[1] }), methods: (p) => ({ featureImportances: Array.from({ length: p.d }, (_, j) => j), predict: (x) => full([x.shape[0]], 0) }) },
+ *   { name: 'c', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: (d) => ({ d: d.x.shape[1] }), methods: (p) => ({ featureImportances: Array.from({ length: p.d }, (_, j) => j), predict: (x) => full([x.shape[0]], 0) }) },
  *   {},
  * )
  * const data = { x: [[1, 2], [3, 4], [5, 6], [7, 8]], y: [0, 0, 0, 0] }
@@ -660,28 +682,19 @@ export function rfecvAlgorithm(
  * @example
  * ```ts
  * import { rfecv } from 'omai-engine/learn'
- * import { defineEstimator } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { full } from 'omai-engine/tensor'
  * const constant = defineEstimator(
- *   { name: 'c', kind: 'regressor', fit: (d) => ({ d: d.x.shape[1] }), methods: (p) => ({ featureImportances: Array.from({ length: p.d }, (_, j) => j), predict: (x) => full([x.shape[0]], 0) }) },
+ *   { name: 'c', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: (d) => ({ d: d.x.shape[1] }), methods: (p) => ({ featureImportances: Array.from({ length: p.d }, (_, j) => j), predict: (x) => full([x.shape[0]], 0) }) },
  *   {},
  * )
  * rfecv({ estimator: constant, cv: 2, scoring: 'neg_mean_squared_error' }).fit({ x: [[1, 2], [3, 4], [5, 6], [7, 8]], y: [0, 0, 0, 0] }).params.nFeatures // => [1, 2]
  * ```
  */
-export function rfecv(
-  options: RfecvOptions,
-): ObservableEstimator<
-  RfecvOptions,
-  RfecvState,
-  RfecvParams,
-  WrapperVerbs,
-  RfecvPath,
-  WrapperAnswers,
-  RfecvFitChannels,
-  SelectedPredictChannels
-> {
-  return observable<
+export function rfecv<E extends Estimator>(
+  options: RfecvOptions & { readonly estimator: E },
+): Holding<
+  ObservableEstimator<
     RfecvOptions,
     RfecvState,
     RfecvParams,
@@ -690,50 +703,66 @@ export function rfecv(
     WrapperAnswers,
     RfecvFitChannels,
     SelectedPredictChannels
-  >({
-    channels: { fit: RFECV_FIT, predict: SELECTED_PREDICT },
-    chain: (p, h) => wrapperChain(p, h),
-    name: 'rfecv',
-    kind: options.estimator.kind,
-    defaults: options,
-    hyperSpace: (h) =>
-      dict({
-        ...(h.step === undefined || !Number.isInteger(h.step)
-          ? {}
-          : { step: int(1, 100, { default: h.step, label: 'features per round' }) }),
-        ...(h.minFeaturesToSelect === undefined
-          ? {}
-          : { minFeaturesToSelect: int(1, 1000, { default: h.minFeaturesToSelect, label: 'fewest features' }) }),
-      }),
-    algorithm: (data, h, key) => rfecvAlgorithm(h.estimator, data, h, key),
-    maxSteps: (_, data) => matrixView(data.x, 'rfecv', { allowNaN: true }).n + 2,
-    params: (s, data, h) => {
-      const d = matrixView(data.x, 'rfecv', { allowNaN: true }).d
-      const minFeatures = Math.min(h.minFeaturesToSelect ?? 1, d)
-      const counts = [...(s.foldCounts[0] ?? [])].reverse()
-      const splitScores = s.foldScores.map((row) => [...row].reverse())
-      const final = s.final
-      return {
-        support: final === null ? new Array<boolean>(d).fill(true) : [...final.support],
-        ranking: final === null ? new Array<number>(d).fill(1) : [...final.ranking],
-        estimator: final === null ? h.estimator.fit(data).params : final.estimator,
-        estimatorSupport: final === null ? new Array<boolean>(d).fill(true) : [...final.fittedOn],
-        nFeatures: counts.length === 0 ? [minFeatures] : counts,
-        meanTestScore: counts.map((_, c) => meanOf(splitScores.map((r) => r[c] ?? 0))),
-        stdTestScore: counts.map((_, c) =>
-          Math.sqrt(
-            varianceOf(
-              splitScores.map((r) => r[c] ?? 0),
-              0,
+  >,
+  E
+> {
+  return holding(
+    observable<
+      RfecvOptions,
+      RfecvState,
+      RfecvParams,
+      WrapperVerbs,
+      RfecvPath,
+      WrapperAnswers,
+      RfecvFitChannels,
+      SelectedPredictChannels
+    >({
+      channels: { fit: RFECV_FIT, predict: SELECTED_PREDICT },
+      chain: (p, h) => wrapperChain(p, h),
+      name: 'rfecv',
+      kind: options.estimator.kind,
+      defaults: options,
+      hyperSpace: (h) =>
+        dict({
+          ...(h.step === undefined || !Number.isInteger(h.step)
+            ? {}
+            : { step: int(1, 100, { default: h.step, label: 'features per round' }) }),
+          ...(h.minFeaturesToSelect === undefined
+            ? {}
+            : { minFeaturesToSelect: int(1, 1000, { default: h.minFeaturesToSelect, label: 'fewest features' }) }),
+        }),
+      algorithm: (data, h, key) => rfecvAlgorithm(h.estimator, data, h, key),
+      maxSteps: (_, data) => matrixView(data.x, 'rfecv', { allowNaN: true }).n + 2,
+      params: (s, data, h) => {
+        const d = matrixView(data.x, 'rfecv', { allowNaN: true }).d
+        const minFeatures = Math.min(h.minFeaturesToSelect ?? 1, d)
+        const counts = [...(s.foldCounts[0] ?? [])].reverse()
+        const splitScores = s.foldScores.map((row) => [...row].reverse())
+        const final = s.final
+        return {
+          support: final === null ? toFlat(ones([d])).map(Boolean) : [...final.support],
+          ranking: final === null ? toFlat(ones([d])) : [...final.ranking],
+          estimator: final === null ? h.estimator.fit(data).params : final.estimator,
+          estimatorSupport: final === null ? toFlat(ones([d])).map(Boolean) : [...final.fittedOn],
+          nFeatures: counts.length === 0 ? [minFeatures] : counts,
+          meanTestScore: counts.map((_, c) => meanOf(splitScores.map((r) => r[c] ?? 0))),
+          stdTestScore: counts.map((_, c) =>
+            Math.sqrt(
+              varianceOf(
+                splitScores.map((r) => r[c] ?? 0),
+                0,
+              ),
             ),
           ),
-        ),
-        splitScores,
-      }
-    },
-    verbs: (p, h, chain) => answered(rfeVerbs(p, h, 'rfecv'), chain),
-    contract: () => rfecvContract as Contract<RfecvState, RfecvPath>,
-  })
+          splitScores,
+        }
+      },
+      verbs: (p, h, chain) => answered(rfeVerbs(p, h, 'rfecv'), chain),
+      contract: () => rfecvContract as Contract<RfecvState, RfecvPath>,
+    }),
+    'estimator',
+    options.estimator,
+  )
 }
 
 /** Options of {@link sequentialFeatureSelector}. */
@@ -763,121 +792,175 @@ export type SequentialParams = { readonly support: boolean[]; readonly order: nu
  * @example
  * ```ts
  * import { sequentialFeatureSelector } from 'omai-engine/learn'
- * import { defineEstimator } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { tensor } from 'omai-engine/tensor'
  * const firstColumn = defineEstimator(
- *   { name: 'first', kind: 'regressor', fit: () => ({}), methods: () => ({ predict: (x) => tensor(Array.from({ length: x.shape[0] }, (_, i) => x.data[i * x.shape[1]])) }) },
+ *   { name: 'first', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: () => ({ predict: (x) => tensor(Array.from({ length: x.shape[0] }, (_, i) => x.data[i * x.shape[1]])) }) },
  *   {},
  * )
  * const x = [[0, 5], [1, 4], [2, 9], [3, 1]]
  * sequentialFeatureSelector({ estimator: firstColumn, nFeaturesToSelect: 1, cv: 2, scoring: 'neg_mean_squared_error' }).fit({ x, y: [0, 1, 2, 3] }).support // => [true, false]
  * ```
  */
-export function sequentialFeatureSelector(
-  options: SequentialOptions,
-): ObservableDirectEstimator<
-  SequentialOptions & Readonly<Record<string, unknown>>,
-  DirectValue<SequentialParams, SelectorVerbs>,
-  { readonly transformed: Tensor },
-  SequentialFitChannels,
-  NoChannels
-> {
-  const chosen = options as SequentialOptions & Readonly<Record<string, unknown>>
-  return observableEstimator<
+export function sequentialFeatureSelector<E extends Estimator>(
+  options: SequentialOptions & { readonly estimator: E },
+): Holding<
+  SteppedEstimator<
     SequentialOptions & Readonly<Record<string, unknown>>,
     SequentialParams,
     SelectorVerbs,
     { readonly transformed: Tensor },
     SequentialFitChannels,
     NoChannels
-  >(
-    {
-      name: 'sequential-feature-selector',
-      kind: 'transformer',
-      defaults: chosen,
-      channels: { fit: SEQUENTIAL_FIT, predict: NO_CHANNELS },
-      fit: (data, h, fitOptions, report) => {
-        const d = matrixView(data.x, 'sequentialFeatureSelector', { allowNaN: true }).d
-        const forward = (h.direction ?? 'forward') === 'forward'
-        const auto = h.nFeaturesToSelect === undefined || h.nFeaturesToSelect === 'auto'
-        const wanted = auto
-          ? h.tol === undefined
-            ? Math.floor(d / 2)
-            : d - 1
-          : (h.nFeaturesToSelect as number) > 0 && (h.nFeaturesToSelect as number) < 1
-            ? Math.floor((h.nFeaturesToSelect as number) * d)
-            : (h.nFeaturesToSelect as number)
-        if (!(Number.isInteger(wanted) && wanted >= 1 && wanted < d)) {
-          throw new OmaiError('value', `sequentialFeatureSelector: nFeaturesToSelect must be in [1, ${d - 1}]`)
-        }
-        const iterations = auto || forward ? wanted : d - wanted
-        const key = keyFor(fitOptions, 'sequentialFeatureSelector')
-        type State = {
-          readonly mask: boolean[]
-          readonly order: number[]
-          readonly scores: number[]
-          readonly stop: boolean
-        }
-        const algorithm: Algorithm<State> = {
-          name: 'sequential-feature-selector',
-          config: { estimator: h.estimator.name, direction: forward ? 'forward' : 'backward', iterations },
-          schema: channels({
-            metrics: { score: { description: 'the best mean CV score of the step', direction: 'higher' } },
-          }),
-          init: () => ({ mask: new Array<boolean>(d).fill(false), order: [], scores: [], stop: false }),
-          step: (s, ctx) => {
-            let bestJ = -1
-            let bestScore = Number.NEGATIVE_INFINITY
-            for (let j = 0; j < d; j++) {
-              if (s.mask[j] === true) continue
-              const candidate = s.mask.map((v, t) => v || t === j)
-              const support = forward ? candidate : candidate.map((v) => !v)
-              const score = meanOf(
-                crossValScore(h.estimator, columns(data, support), {
-                  ...innerFitOptions(fitOptions, foldIn(key, 0), ctx.run),
-                  ...(h.cv === undefined ? {} : { cv: h.cv }),
-                  ...(h.scoring === undefined ? {} : { scoring: h.scoring }),
-                }),
-              )
-              if (score > bestScore) {
-                bestScore = score
-                bestJ = j
-              }
-            }
-            const previous = s.scores[s.scores.length - 1] ?? Number.NEGATIVE_INFINITY
-            const mask = [...s.mask]
-            const stop = auto && h.tol !== undefined && bestScore - previous < h.tol
-            if (!stop) mask[bestJ] = true
-            const next = stop
-              ? { ...s, stop: true }
-              : { mask, order: [...s.order, bestJ], scores: [...s.scores, bestScore], stop: false }
-            const reached = next.scores[next.scores.length - 1]
-            if (reached !== undefined) report.at(ctx.t + 1)('score', () => reached)
-            return next
-          },
-          done: (s) => (s.stop || s.order.length >= iterations ? 'completed' : undefined),
-          observe: (s) => ({ metrics: s.scores.length === 0 ? {} : { score: s.scores[s.scores.length - 1] ?? 0 } }),
-        }
-        const { state } = runAlgorithm(algorithm, {
-          ...runOptionsFor(fitOptions, 'sequentialFeatureSelector'),
-          maxSteps: iterations,
-        })
-        return { support: forward ? state.mask : state.mask.map((v) => !v), order: state.order, scores: state.scores }
+  >,
+  E
+> {
+  const plain: SequentialOptions = options
+  const chosen = plain as SequentialOptions & Readonly<Record<string, unknown>>
+  return holding(
+    steppedEstimator<
+      SequentialOptions & Readonly<Record<string, unknown>>,
+      SequentialParams,
+      SelectorVerbs,
+      { readonly transformed: Tensor },
+      SequentialFitChannels,
+      NoChannels,
+      SequentialState
+    >(
+      {
+        name: 'sequential-feature-selector',
+        kind: 'transformer',
+        defaults: chosen,
+        channels: { fit: SEQUENTIAL_FIT, predict: NO_CHANNELS },
+        fit: (data, h, fitOptions, report) => {
+          const loop = sequentialLoop(data, h, fitOptions)
+          const { state } = runAlgorithm(
+            timedSteps(
+              {
+                ...loop.algorithm,
+                step: (s, ctx) => {
+                  const next = loop.algorithm.step(s, ctx)
+                  const reached = next.scores[next.scores.length - 1]
+                  if (reached !== undefined) report.at(ctx.t + 1)('score', () => reached)
+                  return next
+                },
+              },
+              report.span,
+            ),
+            { ...runOptionsFor(fitOptions, 'sequentialFeatureSelector'), maxSteps: loop.iterations },
+          )
+          return loop.params(state)
+        },
+        chain: (p) => {
+          const selection = selectorVerbs(p.support, 'sequentialFeatureSelector')
+          return (x, step) => ({
+            answers: { transformed: step('transformed', () => selection.transform(x)) },
+            channels: {},
+          })
+        },
+        verbs: (p, _h, chain) => ({
+          ...selectorVerbs(p.support, 'sequentialFeatureSelector'),
+          transform: (x) => chain(x).answers.transformed(),
+        }),
       },
-      chain: (p) => {
-        const selection = selectorVerbs(p.support, 'sequentialFeatureSelector')
-        return (x, step) => ({
-          answers: { transformed: step('transformed', () => selection.transform(x)) },
-          channels: {},
-        })
+      {
+        open: (data, h, fitOptions) => {
+          const loop = sequentialLoop(data, h, fitOptions)
+          return {
+            algorithm: loop.algorithm,
+            params: loop.params,
+            observe: (s) => ({ score: s.scores[s.scores.length - 1] }),
+            key: loop.key,
+            maxSteps: loop.iterations,
+          }
+        },
       },
-      verbs: (p, _h, chain) => ({
-        ...selectorVerbs(p.support, 'sequentialFeatureSelector'),
-        transform: (x) => chain(x).answers.transformed(),
-      }),
-    },
-    chosen,
+      chosen,
+    ),
+    'estimator',
+    options.estimator,
   )
+}
+
+/** What the sequential selection has decided so far. */
+type SequentialState = {
+  readonly mask: boolean[]
+  readonly order: number[]
+  readonly scores: number[]
+  readonly stop: boolean
+}
+
+// The greedy selection set up over the data: the fit runs it and a session steps it.
+function sequentialLoop(
+  data: LearnData,
+  h: SequentialOptions,
+  fitOptions: FitOptions,
+): {
+  readonly algorithm: Algorithm<SequentialState>
+  readonly iterations: number
+  readonly key: Key
+  params(state: SequentialState): SequentialParams
+} {
+  const d = matrixView(data.x, 'sequentialFeatureSelector', { allowNaN: true }).d
+  const forward = (h.direction ?? 'forward') === 'forward'
+  const auto = h.nFeaturesToSelect === undefined || h.nFeaturesToSelect === 'auto'
+  const wanted = auto
+    ? h.tol === undefined
+      ? Math.floor(d / 2)
+      : d - 1
+    : (h.nFeaturesToSelect as number) > 0 && (h.nFeaturesToSelect as number) < 1
+      ? Math.floor((h.nFeaturesToSelect as number) * d)
+      : (h.nFeaturesToSelect as number)
+  if (!(Number.isInteger(wanted) && wanted >= 1 && wanted < d)) {
+    throw new OmaiError('value', `sequentialFeatureSelector: nFeaturesToSelect must be in [1, ${d - 1}]`)
+  }
+  const iterations = auto || forward ? wanted : d - wanted
+  const key = keyFor(fitOptions, 'sequentialFeatureSelector')
+  const algorithm: Algorithm<SequentialState> = {
+    name: 'sequential-feature-selector',
+    config: { estimator: h.estimator.name, direction: forward ? 'forward' : 'backward', iterations },
+    schema: channels({
+      metrics: { score: { description: 'the best mean CV score of the step', direction: 'higher' } },
+    }),
+    init: () => ({ mask: toFlat(zeros([d])).map(Boolean), order: [], scores: [], stop: false }),
+    step: (s, ctx) => {
+      let bestJ = -1
+      let bestScore = Number.NEGATIVE_INFINITY
+      for (let j = 0; j < d; j++) {
+        if (s.mask[j] === true) continue
+        const candidate = s.mask.map((v, t) => v || t === j)
+        const support = forward ? candidate : candidate.map((v) => !v)
+        const score = meanOf(
+          crossValScore(h.estimator, columns(data, support), {
+            ...innerFitOptions(fitOptions, foldIn(key, 0), ctx.run),
+            ...(h.cv === undefined ? {} : { cv: h.cv }),
+            ...(h.scoring === undefined ? {} : { scoring: h.scoring }),
+          }),
+        )
+        if (score > bestScore) {
+          bestScore = score
+          bestJ = j
+        }
+      }
+      const previous = s.scores[s.scores.length - 1] ?? Number.NEGATIVE_INFINITY
+      const mask = [...s.mask]
+      const stop = auto && h.tol !== undefined && bestScore - previous < h.tol
+      if (!stop) mask[bestJ] = true
+      return stop
+        ? { ...s, stop: true }
+        : { mask, order: [...s.order, bestJ], scores: [...s.scores, bestScore], stop: false }
+    },
+    done: (s) => (s.stop || s.order.length >= iterations ? 'completed' : undefined),
+    reason: (s) =>
+      s.stop ? 'the best next step improves the score by less than tol' : 'the wanted number of features is reached',
+    observe: (s) => ({ metrics: s.scores.length === 0 ? {} : { score: s.scores[s.scores.length - 1] ?? 0 } }),
+  }
+  return {
+    algorithm,
+    iterations,
+    key,
+    params: (s) => ({ support: forward ? s.mask : s.mask.map((v) => !v), order: s.order, scores: s.scores }),
+  }
 }
 
 /** Options of {@link stabilitySelection}. */
@@ -911,48 +994,151 @@ export type StabilityParams = { readonly support: boolean[]; readonly frequencie
  * stabilitySelection({ selector: selectKBest({ scoreFunc: fRegression, k: 1 }), nSubsamples: 20 }).fit({ x, y }).support // => [true, false, false]
  * ```
  */
-export function stabilitySelection(
-  options: StabilityOptions,
-): Estimator<StabilityOptions, Fitted<StabilityParams> & SelectorVerbs> {
-  return defineEstimator(
-    {
-      name: 'stability-selection',
-      kind: 'transformer',
-      fit: (data, h, fitOptions) => {
-        const m = matrixView(data.x, 'stabilitySelection', { allowNaN: true })
-        const b = h.nSubsamples ?? 100
-        if (!(Number.isInteger(b) && b >= 1))
-          throw new OmaiError('value', 'stabilitySelection: nSubsamples must be >= 1')
-        const half = Math.floor(m.n / 2)
-        if (half < 2) throw new OmaiError('value', 'stabilitySelection: needs at least 4 samples')
-        const key = keyFor(fitOptions, 'stabilitySelection')
-        const counts = new Float64Array(m.d)
-        const algorithm: Algorithm<number> = {
-          name: 'stability-selection',
-          config: { selector: h.selector.name, nSubsamples: b },
-          init: () => 0,
-          step: (s, ctx) => {
-            const rows = toFlat(subsample(foldIn(key, 1 + s), m.n, half))
-            const fitted = h.selector.fit(
-              takeData(data, rows),
-              innerFitOptions(fitOptions, foldIn(ctx.key, 0), ctx.run),
-            )
-            const support = (fitted as Partial<SelectorVerbs>).support
-            const chosen =
-              support ?? importancesOf(fitted, 'stabilitySelection').map((v) => Math.abs(v) > (h.eps ?? 1e-10))
-            chosen.forEach((on, j) => {
-              if (on) counts[j] = (counts[j] ?? 0) + 1
-            })
-            return s + 1
-          },
-          done: (s) => (s >= b ? 'completed' : undefined),
-        }
-        runAlgorithm(algorithm, { ...runOptionsFor(fitOptions, 'stabilitySelection'), maxSteps: b })
-        const frequencies = Array.from(counts, (c) => c / b)
-        return { support: frequencies.map((f) => f >= (h.threshold ?? 0.6)), frequencies }
+export function stabilitySelection<E extends Estimator>(
+  options: StabilityOptions & { readonly selector: E },
+): Holding<
+  SteppedEstimator<
+    StabilityOptions & Readonly<Record<string, unknown>>,
+    StabilityParams,
+    SelectorVerbs,
+    { readonly transformed: Tensor },
+    StabilityFitChannels,
+    NoChannels
+  >,
+  E,
+  'selector'
+> {
+  const plain: StabilityOptions = options
+  const given = plain as StabilityOptions & Readonly<Record<string, unknown>>
+  return holding(
+    steppedEstimator<
+      StabilityOptions & Readonly<Record<string, unknown>>,
+      StabilityParams,
+      SelectorVerbs,
+      { readonly transformed: Tensor },
+      StabilityFitChannels,
+      NoChannels,
+      StabilityState
+    >(
+      {
+        name: 'stability-selection',
+        kind: 'transformer',
+        defaults: given,
+        channels: { fit: STABILITY_FIT, predict: NO_CHANNELS },
+        fit: (data, h, fitOptions, report) => {
+          const loop = stabilityLoop(data, h, fitOptions)
+          const { state } = runAlgorithm(
+            timedSteps(
+              {
+                ...loop.algorithm,
+                step: (s, ctx) => {
+                  const next = loop.algorithm.step(s, ctx)
+                  report.at(s.done)('stability/rows', () => next.rows as Tensor<'int32'>)
+                  report.at(s.done)('stability/selected', () => tensorOf([...next.selected], { dtype: 'bool' }))
+                  report.at(s.done)('stability/frequencies', () => frequencyTensor(next))
+                  return next
+                },
+              },
+              report.span,
+            ),
+            { ...runOptionsFor(fitOptions, 'stabilitySelection'), maxSteps: loop.subsamples },
+          )
+          return loop.params(state)
+        },
+        chain: (p) => {
+          const selection = selectorVerbs(p.support, 'stabilitySelection')
+          return (x, step) => ({
+            answers: { transformed: step('transformed', () => selection.transform(x)) },
+            channels: {},
+          })
+        },
+        verbs: (p, _h, chain) => ({
+          ...selectorVerbs(p.support, 'stabilitySelection'),
+          transform: (x) => chain(x).answers.transformed(),
+        }),
       },
-      methods: (p) => selectorVerbs(p.support, 'stabilitySelection'),
-    },
-    options,
+      {
+        open: (data, h, fitOptions) => {
+          const loop = stabilityLoop(data, h, fitOptions)
+          return {
+            algorithm: loop.algorithm,
+            params: loop.params,
+            observe: (s) =>
+              s.rows === null
+                ? {}
+                : {
+                    'stability/rows': s.rows,
+                    'stability/selected': tensorOf([...s.selected], { dtype: 'bool' }),
+                    'stability/frequencies': frequencyTensor(s),
+                  },
+            key: loop.key,
+            maxSteps: loop.subsamples,
+          }
+        },
+      },
+      given,
+    ),
+    'selector',
+    options.selector,
   )
+}
+
+/** The subsamples run so far, how often each feature was selected, and the last one. */
+type StabilityState = {
+  readonly done: number
+  readonly counts: readonly number[]
+  readonly rows: Tensor | null
+  readonly selected: readonly boolean[]
+}
+
+// The share of the subsamples so far that selected each feature.
+const frequencyTensor = (s: StabilityState): Tensor<'float64'> =>
+  primalOf(div(tensorOf([...s.counts]), Math.max(1, s.done))) as Tensor<'float64'>
+
+// Stability selection set up over the data: the fit runs it and a session steps it.
+function stabilityLoop(
+  data: LearnData,
+  h: StabilityOptions,
+  fitOptions: FitOptions,
+): {
+  readonly algorithm: Algorithm<StabilityState>
+  readonly subsamples: number
+  readonly key: Key
+  params(state: StabilityState): StabilityParams
+} {
+  const m = matrixView(data.x, 'stabilitySelection', { allowNaN: true })
+  const b = h.nSubsamples ?? 100
+  if (!(Number.isInteger(b) && b >= 1)) throw new OmaiError('value', 'stabilitySelection: nSubsamples must be >= 1')
+  const half = Math.floor(m.n / 2)
+  if (half < 2) throw new OmaiError('value', 'stabilitySelection: needs at least 4 samples')
+  const key = keyFor(fitOptions, 'stabilitySelection')
+  const algorithm: Algorithm<StabilityState> = {
+    name: 'stability-selection',
+    config: { selector: h.selector.name, nSubsamples: b },
+    init: () => ({ done: 0, counts: toFlat(zeros([m.d])), rows: null, selected: [] }),
+    step: (s, ctx) => {
+      const drawn = subsample(foldIn(key, 1 + s.done), m.n, half)
+      const rows = toFlat(drawn)
+      const fitted = h.selector.fit(takeData(data, rows), innerFitOptions(fitOptions, foldIn(ctx.key, 0), ctx.run))
+      const support = (fitted as Partial<SelectorVerbs>).support
+      const chosen = support ?? importancesOf(fitted, 'stabilitySelection').map((v) => Math.abs(v) > (h.eps ?? 1e-10))
+      return {
+        done: s.done + 1,
+        counts: s.counts.map((c, j) => c + (chosen[j] === true ? 1 : 0)),
+        rows: drawn,
+        selected: chosen,
+      }
+    },
+    done: (s) => (s.done >= b ? 'completed' : undefined),
+    reason: () => 'every subsample drawn',
+  }
+  return {
+    algorithm,
+    subsamples: b,
+    key,
+    params: (s) => {
+      const frequencies = Array.from(s.counts, (c) => c / Math.max(1, s.done))
+      return { support: frequencies.map((f) => f >= (h.threshold ?? 0.6)), frequencies }
+    },
+  }
 }

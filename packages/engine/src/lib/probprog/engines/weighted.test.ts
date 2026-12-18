@@ -3,7 +3,7 @@ import { expectPosteriorMoments, MODELS } from '../../../testing/probprog.ts'
 import { normal } from '../../dists/index.ts'
 import { key, normal as normalDraws } from '../../random/index.ts'
 import { add, item, mul, type Value } from '../../tensor/index.ts'
-import { runAlgorithm } from '../../trace/index.ts'
+import { recorder, runAlgorithm } from '../../trace/index.ts'
 import { analyse } from '../analysis.ts'
 import { factor, type Model, markov, observe, plate, sample } from '../primitives.ts'
 import { abcEngine, abcRejection, abcSmc, abcSmcAlgorithm, simulator } from './abc.ts'
@@ -62,7 +62,7 @@ describe('sequential Monte Carlo', () => {
     const model = MODELS['normalMean'] as Model
     const c = conjugateInference(model, undefined)
     const post = temperedSmc(model, undefined, { key: key(2), numParticles: 600 })
-    expect(post.status).toBe('converged')
+    expect(post.status).toBe('completed')
     expect(Math.abs((post.logEvidence?.value ?? 0) - (c.logEvidence?.value ?? 0))).toBeLessThan(0.1)
     expectPosteriorMoments(post, 'mu', { mean: item(c.mean('mu')) }, { z: 5 })
   })
@@ -90,7 +90,30 @@ describe('importance sampling', () => {
       sample('mu', normal(0, 1))
       factor('impossible', Number.NEGATIVE_INFINITY)
     }
-    expect(importanceInference(model, undefined, { key: key(4), numSamples: 50 }).status).toBe('failed')
+    const rec = recorder()
+    expect(importanceInference(model, undefined, { key: key(4), numSamples: 50, tracer: rec }).status).toBe('failed')
+    expect(rec.events.map((e) => e.type)).toEqual(['run', 'end'])
+    expect(rec.events.at(-1)).toMatchObject({ status: 'failed', reason: 'all 50 draws have zero likelihood' })
+  })
+
+  it('records the run: the evidence, the effective sample size, k-hat and how it ended', () => {
+    const rec = recorder()
+    const model = MODELS['normalMean'] as Model
+    const post = importanceInference(model, undefined, { key: key(3), numSamples: 200, tracer: rec })
+    expect(rec.events[0]).toMatchObject({ type: 'run', name: 'importanceInference' })
+    expect(rec.events.flatMap((e) => (e.type === 'metric' ? [[e.name, e.value]] : []))).toEqual([
+      ['logEvidence', post.logEvidence?.value],
+      ['ess', post.diagnostics['ess']],
+      ['paretoK', post.diagnostics['paretoK']],
+    ])
+    expect(rec.events.at(-1)).toMatchObject({ type: 'end', status: 'completed', steps: 1 })
+    const lost = recorder()
+    const nan: Model = () => {
+      sample('mu', normal(0, 1))
+      factor('lost', Number.NaN)
+    }
+    importanceInference(nan, undefined, { key: key(4), numSamples: 50, tracer: lost })
+    expect(lost.events.at(-1)).toMatchObject({ type: 'end', status: 'diverged' })
   })
 })
 
@@ -125,6 +148,21 @@ describe('approximate Bayesian computation', () => {
     const smc = abcSmc(simulated, undefined, { key: key(6), numParticles: 200, numGenerations: 5 })
     expect(Math.abs(item(smc.mean('m')) - m)).toBeLessThan(0.3)
     expect(Number(smc.diagnostics['epsilon'])).toBeLessThan(Number(rej.diagnostics['epsilon']) * 2)
+  })
+
+  it('records the rejection run: the tolerance, what it kept and how it ended', () => {
+    const rec = recorder()
+    const post = abcRejection(simulated, undefined, { key: key(5), numSamples: 200, tracer: rec })
+    const metrics = rec.events.flatMap((e) => (e.type === 'metric' ? [[e.name, e.value]] : []))
+    expect(metrics).toEqual([
+      ['epsilon', post.diagnostics['epsilon']],
+      ['acceptance', Number(post.diagnostics['accepted']) / 200],
+      ['ess', post.diagnostics['accepted']],
+    ])
+    expect(rec.events.at(-1)).toMatchObject({ type: 'end', status: 'completed' })
+    const none = recorder()
+    abcRejection(simulated, undefined, { key: key(5), numSamples: 20, epsilon: -1, tracer: none })
+    expect(none.events.at(-1)).toMatchObject({ type: 'end', status: 'failed', reason: 'no simulation within epsilon' })
   })
 
   it('ends stopped at the first generation that hits its simulation cap, with the population before it', () => {

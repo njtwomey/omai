@@ -13,6 +13,7 @@ import {
   type ChannelTable,
   channels,
   divergedIfNotFinite,
+  type ObservationOf,
   type RealSteps,
   type RunOptions,
   runAlgorithm,
@@ -52,6 +53,7 @@ export interface LanczosStepsState {
 export interface LanczosChannels {
   readonly orthogonalityLoss: RealSteps
   readonly maxResidual: RealSteps
+  readonly lastBeta: RealSteps
   readonly beta: TensorSteps<'float64'>
   readonly ritzValues: TensorSteps<'float64'>
   readonly ritzResiduals: TensorSteps<'float64'>
@@ -64,12 +66,13 @@ export interface LanczosChannels {
  * @example
  * ```ts
  * import { lanczosChannels } from 'omai-engine/numerics/sparse'
- * Object.keys(lanczosChannels).length // => 6
+ * Object.keys(lanczosChannels).length // => 7
  * ```
  */
 export const lanczosChannels: ChannelTable<LanczosChannels> = {
   orthogonalityLoss: stepChannels.real('largest departure of the basis from orthonormality', 'lower'),
   maxResidual: stepChannels.real('largest residual norm of a Ritz pair', 'lower'),
+  lastBeta: stepChannels.real('the newest off-diagonal entry of T'),
   beta: stepChannels.float64('the off-diagonal of T', 'steps'),
   ritzValues: stepChannels.float64('the eigenvalues of the tridiagonal matrix', 'steps'),
   ritzResiduals: stepChannels.float64('the residual norm of each Ritz pair', 'steps'),
@@ -79,8 +82,8 @@ export const lanczosChannels: ChannelTable<LanczosChannels> = {
 const SCHEMA = channels({
   metrics: {
     orthogonalityLoss: { description: lanczosChannels.orthogonalityLoss.description, direction: 'lower' },
-    maxResidual: { description: lanczosChannels.maxResidual.description, direction: 'lower' },
-    beta: { description: 'the newest off-diagonal entry of T' },
+    maxResidual: { description: lanczosChannels.maxResidual.description, direction: 'lower', quantity: 'residual' },
+    lastBeta: { description: lanczosChannels.lastBeta.description },
   },
   tensors: {
     ritzValues: { role: 'state', description: lanczosChannels.ritzValues.description, shape: ['steps'] },
@@ -197,11 +200,11 @@ export function lanczosAlgorithm(
     done: (s) => divergedIfNotFinite(s.alpha, s.beta) ?? (s.invariant ? 'converged' : undefined),
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'an entry of the tridiagonal matrix is not finite' : undefined,
-    observe: (s) => ({
+    observe: (s): ObservationOf<LanczosChannels> => ({
       metrics: {
         orthogonalityLoss: s.orthogonalityLoss,
         maxResidual: Math.max(0, maxOf(s.ritzResiduals)),
-        beta: s.beta[s.beta.length - 1] ?? 0,
+        lastBeta: s.beta[s.beta.length - 1] ?? 0,
       },
       tensors: {
         ritzValues: { role: 'state' as const, value: s.ritzValues },

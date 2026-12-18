@@ -3,7 +3,8 @@
  * plus a novelty bonus, and bonus modules supply that bonus. Visit counts (MBIE-EB, with SimHash codes for vector
  * observations), random network distillation (the error of predicting a fixed random network's output) and the
  * intrinsic curiosity module (the error of a learnt forward model); each module keeps what it learns in its own state
- * beside the inner agent's.
+ * beside the inner agent's. The wrapper keeps the inner agent's typed channels and adds its own: the bonus, its weight
+ * and the reward the inner agent learnt from.
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
@@ -15,12 +16,14 @@ import {
   type Agent,
   bufferAdd,
   bufferSample,
+  type CarriedChoices,
   type CountTable,
   type CuriosityModule,
   countBonus,
   countTable,
   countVisit,
   curiosityBonus,
+  type ObservableAgent,
   type RandomNetworkDistillation,
   type ReplayBuffer,
   type RunningMeanStd,
@@ -32,8 +35,10 @@ import {
   type Transition,
   updateRunningMeanStd,
   visits,
+  wrappedAgent,
 } from '../rl/index.ts'
 import { add, concat, mul, stack, type Value } from '../tensor/index.ts'
+import { type ChannelTable, type RealSteps, stepChannels } from '../trace/index.ts'
 import {
   gradientStep,
   gradientStepWithTerms,
@@ -82,11 +87,26 @@ export interface IntrinsicState<G, B> {
   readonly scale: number
 }
 
+/** What a learning step of {@link intrinsicReward} reports, beside the learn channels of the agent it wraps. */
+export interface IntrinsicLearnChannels {
+  readonly 'learn/intrinsic': RealSteps
+  readonly 'learn/intrinsic-scale': RealSteps
+  readonly 'learn/shaped-reward': RealSteps
+}
+
+const intrinsicLearnChannels: ChannelTable<IntrinsicLearnChannels> = {
+  'learn/intrinsic': stepChannels.real('intrinsic reward of the transition, before scaling'),
+  'learn/intrinsic-scale': stepChannels.real('weight of the intrinsic reward'),
+  'learn/shaped-reward': stepChannels.real('the reward the wrapped agent learnt from'),
+}
+
 /**
  * Wrap any agent so that it learns from `extrinsic r + scale_t b(s, a, s')`, with `b` from a bonus module: count-based
  * bonuses (MBIE-EB, #Exploration), random network distillation or the intrinsic curiosity module. Acting and greedy
  * evaluation are the inner agent's; the original and intrinsic rewards are kept in the transition's `info`.
  * Reports the inner agent's statistics plus `intrinsic` (the last bonus) and `intrinsicScale`, and the module's.
+ * The result has the inner agent's typed channels, as they were switched on, and `learn/intrinsic`,
+ * `learn/intrinsic-scale` and `learn/shaped-reward` of its own.
  *
  * A count bonus on a tabular agent needs an optimistic start. With the default zero-initialised table the first
  * bonus makes the tried action's value positive while untried actions stay at zero, so the greedy choice repeats what
@@ -122,6 +142,16 @@ export interface IntrinsicState<G, B> {
  * agent.init(key(0)).agent.Q[0] // => 1
  * ```
  */
+export function intrinsicReward<G, B, O, A, L, Q, LC, QC>(
+  agent: ObservableAgent<G, O, A, L, Q, LC, QC>,
+  module: BonusModule<B, O, A>,
+  options?: IntrinsicRewardOptions,
+): ObservableAgent<IntrinsicState<G, B>, O, A, L & IntrinsicLearnChannels, Q, CarriedChoices<LC, L>, QC>
+export function intrinsicReward<G, B, O, A>(
+  agent: Agent<G, O, A>,
+  module: BonusModule<B, O, A>,
+  options?: IntrinsicRewardOptions,
+): ObservableAgent<IntrinsicState<G, B>, O, A, IntrinsicLearnChannels, Record<never, never>>
 export function intrinsicReward<G, B, O, A>(
   agent: Agent<G, O, A>,
   module: BonusModule<B, O, A>,
@@ -131,7 +161,8 @@ export function intrinsicReward<G, B, O, A>(
   const decay = options.decay ?? 1
   const extrinsic = options.extrinsic ?? 1
   const scaleAt = (t: number): number => (typeof scale === 'number' ? scale : scale(t)) * decay ** t
-  return {
+  const shapedReward = (reward: number, weight: number, bonus: number): number => extrinsic * reward + weight * bonus
+  return wrappedAgent<IntrinsicState<G, B>, G, O, A, IntrinsicLearnChannels>(agent, {
     name: `${agent.name}+${module.name}`,
     config: {
       agent: agent.config,
@@ -145,6 +176,7 @@ export function intrinsicReward<G, B, O, A>(
       intrinsic: { description: 'intrinsic reward of the last transition (before scaling)' },
       intrinsicScale: { description: 'weight of the intrinsic reward' },
     },
+    inner: (s) => s.agent,
     init: (k) => ({
       agent: agent.init(foldIn(k, 0)),
       bonus: module.init(foldIn(k, 1)),
@@ -152,31 +184,35 @@ export function intrinsicReward<G, B, O, A>(
       lastBonus: 0,
       scale: scaleAt(0),
     }),
-    act: (s, obs, k) => agent.act(s.agent, obs, k),
-    greedy: (s, obs) => agent.greedy(s.agent, obs),
-    learn: (s, t, k) => {
+    learn: (s, t, k, learnInner) => {
       const { state: bonusState, bonus } = module.update(s.bonus, t, foldIn(k, 0))
       const w = scaleAt(s.steps)
       const shaped: Transition<O, A> = {
         ...t,
-        reward: extrinsic * t.reward + w * bonus,
+        reward: shapedReward(t.reward, w, bonus),
         info: { ...t.info, extrinsicReward: t.reward, intrinsicReward: bonus },
       }
       return {
-        agent: agent.learn(s.agent, shaped, foldIn(k, 1)),
+        agent: learnInner(s.agent, shaped, foldIn(k, 1)),
         bonus: bonusState,
         steps: s.steps + 1,
         lastBonus: bonus,
         scale: w,
       }
     },
+    channels: { learn: intrinsicLearnChannels },
+    report: (s, t) => ({
+      'learn/intrinsic': () => s.lastBonus,
+      'learn/intrinsic-scale': () => s.scale,
+      'learn/shaped-reward': () => shapedReward(t.reward, s.scale, s.lastBonus),
+    }),
     stats: (s) => ({
       ...agent.stats?.(s.agent),
       ...module.stats?.(s.bonus),
       intrinsic: s.lastBonus,
       intrinsicScale: s.scale,
     }),
-  }
+  })
 }
 
 // --------------------------------------------------------------------------------------------- shared plumbing

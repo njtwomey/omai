@@ -79,8 +79,17 @@ describe('GARCH fits and forecasts', () => {
     expect(Math.abs((fit.params.beta[0] ?? 0) - 0.8)).toBeLessThan(0.08)
     expect(Math.abs(fit.persistence - 0.9)).toBeLessThan(0.06)
     expect(fit.stdErrors.every((v) => v > 0)).toBe(true)
+    expect(fit.stdErrorsUnavailable).toBeUndefined()
     expect(fit.logLikelihood).toBeGreaterThan(T.garchLogLikelihood(y, zero, { ...truth, omega: 0.5 }))
     expect(fit.logLikelihood).toBeGreaterThan(T.garchLogLikelihood(y, zero, truth) - 5)
+  })
+
+  it('says why when the data do not place a coefficient', () => {
+    // White noise: alpha is at its bound of zero and beta then does nothing.
+    const flat = T.garchSimulate(key(0), 60, zero, { ...truth, omega: 1, alpha: [0], beta: [0] })
+    const fit = T.garchFit(flat, zero)
+    expect(fit.stdErrors.some((v) => Number.isNaN(v))).toBe(true)
+    expect(fit.stdErrorsUnavailable?.reason).toBe('negative-variance')
   })
 
   it('fits a mean and Student-t innovations', () => {

@@ -1,5 +1,7 @@
+import { expectMatches } from '../../testing/golden.ts'
 import { goldenSuite } from '../../testing/suite.ts'
 import { fromStorage, type Tensor, toFlat } from '../tensor/index.ts'
+import { runAlgorithm } from '../trace/index.ts'
 import * as T from './index.ts'
 
 const rowsOf = (t: Tensor): number[][] => {
@@ -37,9 +39,33 @@ goldenSuite('cointegration against statsmodels', 'timeseries/cointegration', {
     return vec([r.statistic, r.pValue, ...r.critical])
   },
   johansenEig: ([y], o) => vec(johansenOf(y, o).eigenvalues),
-  johansenStats: ([y], o) => {
+  johansenStats: ([y], o, c) => {
     const r = johansenOf(y, o)
+    // The rank-selection algorithm carries the same statistics, one row per method.
+    const rowsOfAlgorithm = (['trace', 'maxeig'] as const).map(
+      (method) =>
+        runAlgorithm(
+          T.cointegrationRankAlgorithm(rowsOf(y), o['det'] as T.JohansenDeterministicOrder, o['kd'] as number, method),
+          { maxSteps: 10 },
+        ).state.statistics,
+    )
+    expectMatches(tensorOf(rowsOfAlgorithm), c.output, c.rtol, c.atol, `${c.name} (algorithm)`)
     return tensorOf([[...r.traceStatistics], [...r.maxEigenvalueStatistics]])
+  },
+  rank: ([y], o) => {
+    const rows = rowsOf(y)
+    const state = runAlgorithm(
+      T.cointegrationRankAlgorithm(
+        rows,
+        o['det'] as T.JohansenDeterministicOrder,
+        o['kd'] as number,
+        o['method'] as 'trace',
+        o['signif'] as 0.05,
+      ),
+      { maxSteps: 10 },
+    ).state
+    // A rank that is rejected throughout is the full rank, as statsmodels reports it.
+    return state.rank ?? rows[0]?.length ?? 0
   },
   johansenCrit: ([y], o) => {
     const r = johansenOf(y, o)

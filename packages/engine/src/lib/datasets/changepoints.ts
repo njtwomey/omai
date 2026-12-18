@@ -136,6 +136,20 @@ function modelOf(kind: ChangeKind, noise: number, shift: number, meanRate: numbe
   }
 }
 
+/** A draw moved out to `least` from the previous value if it was closer, on its own side (no change for the first segment). */
+function apart(value: number, previous: number | undefined, least: number): number {
+  if (previous === undefined || least <= 0 || Math.abs(value - previous) >= least) return value
+  return previous + (value >= previous ? least : -least)
+}
+
+/** A positive draw moved out to a ratio of `least` from the previous value if it was closer, on its own side. */
+function ratioApart(value: number, previous: number | undefined, least: number): number {
+  if (previous === undefined || least <= 1) return value
+  const ratio = value / previous
+  if (ratio >= least || ratio <= 1 / least) return value
+  return value >= previous ? previous * least : previous / least
+}
+
 /**
  * Tunable changepoint series for detection methods (BOCPD, PELT, binary segmentation): once a segment has
  * `minSegment` steps, a new one starts before each step with probability `hazard` (so segment lengths are
@@ -175,6 +189,23 @@ export const changepointSeries: DatasetGenerator<TimeSeriesData> = {
       default: 1,
       label: 'shortest segment length',
     }),
+    meanGap: real(0, 100_000, {
+      description:
+        'If positive, the mean number of steps between changepoints; it sets the changepoint probability in place of the hazard.',
+      default: 0,
+      label: 'mean steps between changepoints',
+    }),
+    minJump: real(0, 100, {
+      description:
+        'The smallest change from one segment to the next in the mean (in noises), the AR coefficient or the trend slope (in slope spreads).',
+      default: 0,
+      label: 'smallest jump',
+    }),
+    minRatio: real(1, 100, {
+      description: 'The smallest ratio between the variances (or the Poisson rates) of neighbouring segments.',
+      default: 1,
+      label: 'smallest ratio',
+    }),
     noise: real(0.001, 100, {
       description: 'The standard deviation of the observation noise.',
       default: 1,
@@ -199,7 +230,18 @@ export const changepointSeries: DatasetGenerator<TimeSeriesData> = {
   generate: (k, knobs) => {
     const n = knobs['n'] as number
     const kind = knobs['kind'] as ChangeKind
-    const hazard = knobs['hazard'] as number
+    const minSegment = knobs['minSegment'] as number
+    const meanGap = knobs['meanGap'] as number
+    const minJump = knobs['minJump'] as number
+    const minRatio = knobs['minRatio'] as number
+    if (meanGap > 0 && meanGap < minSegment + 1)
+      throw new OmaiError(
+        'value',
+        `changepointSeries: meanGap ${meanGap} must exceed the shortest segment ${minSegment}`,
+      )
+    // After minSegment steps a change comes with probability hazard before each step, so a segment lasts minSegment
+    // plus a geometric number of steps with mean (1 - hazard) / hazard.
+    const hazard = meanGap > 0 ? 1 / (meanGap - minSegment + 1) : (knobs['hazard'] as number)
     const model = modelOf(
       kind,
       knobs['noise'] as number,
@@ -209,7 +251,6 @@ export const changepointSeries: DatasetGenerator<TimeSeriesData> = {
     )
     const u = uniform(foldIn(k, 0), [n]).data
     const starts = [0]
-    const minSegment = knobs['minSegment'] as number
     for (let t = 1; t < n; t++)
       if (t - (starts[starts.length - 1] ?? 0) >= minSegment && (u[t] ?? 1) < hazard) starts.push(t)
     const hazardOf = (runLength: number) => (runLength >= minSegment ? hazard : 0)
@@ -222,24 +263,40 @@ export const changepointSeries: DatasetGenerator<TimeSeriesData> = {
       const end = starts[s + 1] ?? n
       const ks = foldIn(foldIn(k, 2), s)
       const draw = normal(foldIn(ks, 0), [2]).data
+      // The segment before, to keep a draw that is too close to it at the smallest jump or ratio asked.
+      const before = params[s - 1]?.parameters
       let p: Record<string, number>
       switch (model.kind) {
         case 'mean':
-          p = { mean: model.priorMean + model.priorStd * (draw[0] ?? 0) }
+          p = {
+            mean: apart(model.priorMean + model.priorStd * (draw[0] ?? 0), before?.['mean'], minJump * model.sigma),
+          }
           break
         case 'variance':
-          p = { variance: model.beta / (gamma(foldIn(ks, 1), [1], model.alpha).data[0] ?? 1) }
+          p = {
+            variance: ratioApart(
+              model.beta / (gamma(foldIn(ks, 1), [1], model.alpha).data[0] ?? 1),
+              before?.['variance'],
+              minRatio,
+            ),
+          }
           break
         case 'rate':
-          p = { rate: (gamma(foldIn(ks, 1), [1], model.shape).data[0] ?? 1) / model.rate }
+          p = {
+            rate: ratioApart(
+              (gamma(foldIn(ks, 1), [1], model.shape).data[0] ?? 1) / model.rate,
+              before?.['rate'],
+              minRatio,
+            ),
+          }
           break
         case 'ar':
-          p = { phi: model.priorStd * (draw[0] ?? 0) }
+          p = { phi: apart(model.priorStd * (draw[0] ?? 0), before?.['phi'], minJump) }
           break
         case 'trend':
           p = {
             intercept: model.priorMean + model.interceptStd * (draw[0] ?? 0),
-            slope: model.slopeStd * (draw[1] ?? 0),
+            slope: apart(model.slopeStd * (draw[1] ?? 0), before?.['slope'], minJump * model.slopeStd),
           }
           break
       }
@@ -290,7 +347,17 @@ export const changepointSeries: DatasetGenerator<TimeSeriesData> = {
         changepoints: starts.slice(1),
         clusters: labels(segment),
         latents: { segments: labels(segment), parameter: vector(param) },
-        extra: { model, hazard, minSegment, hazardFunction: hazardOf, segments: params, bocpd },
+        extra: {
+          model,
+          hazard,
+          minSegment,
+          meanGap,
+          minJump,
+          minRatio,
+          hazardFunction: hazardOf,
+          segments: params,
+          bocpd,
+        },
       },
     }
   },

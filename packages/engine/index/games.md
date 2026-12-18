@@ -7,23 +7,23 @@ Game theory: normal-form games and their equilibria (Nash, correlated, evolution
 - function `psro`: Policy-space response oracles, run for a number of rounds. `src/lib/games/psro.ts:231` `omai-engine/games`
 
 - algorithm `asymmetricReplicatorDynamicsAlgorithm`: Two-population replicator dynamics. `src/lib/games/evolutionary.ts:349` `omai-engine/games`
-- algorithm `bestResponseDynamicsAlgorithm`: Best-response dynamics. `src/lib/games/learning.ts:339` `omai-engine/games`
+- algorithm `bestResponseDynamicsAlgorithm`: Best-response dynamics. `src/lib/games/learning.ts:341` `omai-engine/games`
 - algorithm `fictitiousPlayAlgorithm`: Fictitious play. `src/lib/games/learning.ts:129` `omai-engine/games`
-- algorithm `multiplicativeWeightsAlgorithm`: Multiplicative weights (Hedge) in a matrix game. `src/lib/games/no-regret.ts:321` `omai-engine/games`
+- algorithm `multiplicativeWeightsAlgorithm`: Multiplicative weights (Hedge) in a matrix game. `src/lib/games/no-regret.ts:323` `omai-engine/games`
 - algorithm `projectedReplicatorDynamicsAlgorithm`: Projected replicator dynamics. `src/lib/games/evolutionary.ts:467` `omai-engine/games`
 - algorithm `psroAlgorithm`: Policy-space response oracles with a meta-solver and an oracle, on normal-form games. `src/lib/games/psro.ts:140` `omai-engine/games`
-- algorithm `regretMatchingAlgorithm`: Regret matching. `src/lib/games/no-regret.ts:229` `omai-engine/games`
+- algorithm `regretMatchingAlgorithm`: Regret matching. `src/lib/games/no-regret.ts:231` `omai-engine/games`
 - algorithm `replicatorDynamicsAlgorithm`: Replicator dynamics of a symmetric game. `src/lib/games/evolutionary.ts:287` `omai-engine/games`
 - algorithm `sampledShapleyAlgorithm`: Shapley values of a game by sampling. `src/lib/games/cooperative.ts:452` `omai-engine/games`
-- algorithm `stochasticFictitiousPlayAlgorithm`: Stochastic fictitious play. `src/lib/games/learning.ts:227` `omai-engine/games`
+- algorithm `stochasticFictitiousPlayAlgorithm`: Stochastic fictitious play. `src/lib/games/learning.ts:229` `omai-engine/games`
 
 ## games/extensive-form
 
 Extensive-form games: sequential games with chance and hidden information, represented as trees with information sets in OpenSpiel's style. Here are the tree and policy contracts, backward induction, best responses and exploitability, counterfactual regret minimisation (full and Monte Carlo), the sequence form, and Kuhn and Leduc poker. Part of `omai-engine/games`.
 
-- function `cfr`: Counterfactual regret minimisation for imperfect-information games. `src/lib/games/extensive-form/cfr.ts:237` `omai-engine/games`
+- function `cfr`: Counterfactual regret minimisation for imperfect-information games. `src/lib/games/extensive-form/cfr.ts:239` `omai-engine/games`
 
-- algorithm `mccfrAlgorithm`: Monte Carlo counterfactual regret minimisation. `src/lib/games/extensive-form/mccfr.ts:114` `omai-engine/games`
+- algorithm `mccfrAlgorithm`: Monte Carlo counterfactual regret minimisation. `src/lib/games/extensive-form/mccfr.ts:116` `omai-engine/games`
 
 ## games/normal-form
 

@@ -17,6 +17,8 @@ import { propose, resolve, sweepChange } from './_update.ts'
 import type { Plan } from './schedules.ts'
 import type { EngineSettings, ImproperCounts, MpState } from './state.ts'
 
+const NONE: ImproperCounts = { events: 0, skipped: 0, damped: 0, reset: 0 }
+
 /** The damping of the warm-up sweeps (`EngineSettings.warmup`) when the run's own is smaller. */
 export const WARMUP_DAMPING = 0.5
 
@@ -72,10 +74,40 @@ export function advancerOf(
     return { eta: [...raw], r: family.change(old, raw) }
   }
 
+  /**
+   * What the repair of one update added to the counts, put down to its edge (`repaired` is the step's own copy of
+   * the counts by edge, made at its first repair, so a step with none copies nothing).
+   */
+  const tally = (
+    repaired: Record<string, ImproperCounts> | undefined,
+    state: MpState,
+    e: number,
+    before: ImproperCounts,
+    after: ImproperCounts,
+  ): Record<string, ImproperCounts> => {
+    const out = repaired ?? { ...state.repairs }
+    const has = out[e] ?? NONE
+    out[e] = {
+      events: has.events + after.events - before.events,
+      skipped: has.skipped + after.skipped - before.skipped,
+      damped: has.damped + after.damped - before.damped,
+      reset: has.reset + after.reset - before.reset,
+    }
+    return out
+  }
+  const repairsOf = (
+    state: MpState,
+    repaired: Record<string, ImproperCounts> | undefined,
+  ): { repairs?: Readonly<Record<string, ImproperCounts>> } => {
+    const repairs = repaired ?? state.repairs
+    return repairs === undefined ? {} : { repairs }
+  }
+
   const endOfSweep = (
     state: MpState,
     messages: readonly (readonly number[])[],
     counts: ImproperCounts,
+    repaired: Record<string, ImproperCounts> | undefined,
     sent: readonly number[],
     updates: number,
     candidates: MpState['candidates'],
@@ -96,6 +128,7 @@ export function advancerOf(
       updates,
       change,
       improper: counts,
+      ...repairsOf(state, repaired),
       sent,
       candidates,
       residuals,
@@ -110,6 +143,7 @@ export function advancerOf(
 
   const advance = (state: MpState): MpState => {
     const counts = { ...state.improper }
+    let repaired: Record<string, ImproperCounts> | undefined
     const damping =
       state.sweeps - state.restartAt < (settings.warmup ?? 0) ? Math.max(state.damping, WARMUP_DAMPING) : state.damping
     const s = damping === settings.damping ? settings : { ...settings, damping }
@@ -128,6 +162,7 @@ export function advancerOf(
       if (best >= 0) {
         const c = state.candidates[best]
         const old = messages[best] as Eta
+        const before = { ...counts }
         const next = resolve(
           g,
           s,
@@ -137,6 +172,7 @@ export function advancerOf(
           counts,
           reads,
         )
+        if (counts.events > before.events) repaired = tally(repaired, state, best, before, counts)
         messages[best] = next
         sums?.moved(best, old, next)
         sent.push(best)
@@ -165,13 +201,15 @@ export function advancerOf(
       carryFinite(state.messages, messages, written)
       const cursor = state.cursor + 1
       const updates = state.updates + sent.length
-      if (cursor >= plan.size) return endOfSweep(state, messages, counts, sent, updates, candidates, residuals, 0, sums)
+      if (cursor >= plan.size)
+        return endOfSweep(state, messages, counts, repaired, sent, updates, candidates, residuals, 0, sums)
       return {
         ...state,
         messages,
         cursor,
         updates,
         improper: counts,
+        ...repairsOf(state, repaired),
         sent,
         candidates,
         residuals,
@@ -191,9 +229,11 @@ export function advancerOf(
       reads.edge = e
       reads.without = undefined
       const proposal = propose(g, s, frozen ?? messages, e, memo, frozen === null ? reads : frozenReads)
-      const dropped = counts.skipped + counts.reset
+      const { events, skipped, damped, reset } = counts
+      const dropped = skipped + reset
       const old = messages[e] as Eta
       const next = resolve(g, s, messages, e, proposal, counts, reads)
+      if (counts.events > events) repaired = tally(repaired, state, e, { events, skipped, damped, reset }, counts)
       messages[e] = next
       sums?.moved(e, old, next)
       // An update that could not be computed, or that the improper policy dropped or reset, leaves the message as it was or as nothing: it has not been recomputed.
@@ -209,7 +249,8 @@ export function advancerOf(
     const cursor = state.cursor + 1
     const updates = state.updates + group.length
     const pending = state.pending + unresolved
-    if (cursor >= plan.groups.length) return endOfSweep(state, messages, counts, group, updates, [], [], pending, sums)
+    if (cursor >= plan.groups.length)
+      return endOfSweep(state, messages, counts, repaired, group, updates, [], [], pending, sums)
     return {
       ...state,
       messages,
@@ -217,6 +258,7 @@ export function advancerOf(
       cursor,
       updates,
       improper: counts,
+      ...repairsOf(state, repaired),
       sent: group,
       pending,
       ...(sums === undefined ? {} : { sums: sums.seal(messages) }),

@@ -7,6 +7,8 @@
 
 import { OmaiError, registry } from '../base/index.ts'
 import type { DatasetGenerator, DatasetRef } from '../data/index.ts'
+import { additiveData } from './additive.ts'
+import { arRegimes } from './ar-regimes.ts'
 import { spokenDigits } from './audio.ts'
 import { captionedShapes } from './captions.ts'
 import {
@@ -41,8 +43,10 @@ import {
   titanic,
   wine,
 } from './classification-real.ts'
+import { feasibilityTask, lineThresholdProblem, twoViewClasses } from './classification-tasks.ts'
 import { dbnClickLogs } from './click-sessions.ts'
 import { anisotropicBlobs, oldFaithful, rings, unequalVarianceBlobs } from './clustering.ts'
+import { cocktailParty } from './cocktail-party.ts'
 import { eloGames, roundRobin } from './comparisons.ts'
 import {
   driftingTopics,
@@ -56,14 +60,26 @@ import {
   workedExampleCorpus,
 } from './corpus.ts'
 import { densitySamples } from './densities.ts'
+import { syntheticEcg } from './ecg.ts'
 import { hawkesProcess, inhomogeneousPoisson, poissonProcess, spatialPoisson } from './events.ts'
 import { abTest, carryoverExperiment, networkExperiment } from './experiments.ts'
 import { biasedCredit, germanCredit, titanicSurvival } from './fairness.ts'
 import { glmCurve, zeroInflatedCounts } from './glm-curves.ts'
-import { contextualSbm, graphFamilies, karateClub, kinshipTriples, lesMiserables, smallMolecules } from './graphs.ts'
+import {
+  communityGraphs,
+  contextualSbm,
+  cycleSplitGraphs,
+  graphFamilies,
+  graphProperties,
+  karateClub,
+  kinshipTriples,
+  lesMiserables,
+  motifGraphs,
+  smallMolecules,
+} from './graphs.ts'
 import { dishonestCasino, regimeSwitching } from './hidden-markov.ts'
 import { hyphenationWords } from './hyphenation.ts'
-import { barsAndStripes, digitGlyphs, fashionMnistTest, geometricScenes, shapes } from './images.ts'
+import { barsAndStripes, digitGlyphs, fashionMnistTest, geometricScenes, shapes, zonePlate } from './images.ts'
 import {
   blockCovarianceData,
   factorCovarianceData,
@@ -75,16 +91,22 @@ import { mixedSources, sparseCodedSignal, sparseDictionary, toySuperposition, tw
 import { latentFactors } from './latent-factors.ts'
 import { makeClassification, makeMultilabelClassification } from './make-classification.ts'
 import { sCurve, severedSphere, swissRoll, torus } from './manifolds.ts'
+import { motifSeries } from './motif-series.ts'
 import { multiViewImages } from './multiview.ts'
+import { nestedClusters } from './nested-clusters.ts'
 import { fieldImage, signedDistance } from './neural-fields.ts'
+import { noisyDigits } from './noisy-digits.ts'
+import { nonstationaryMixture } from './nonstationary.ts'
+import { tuningTable } from './objectives.ts'
 import { antiderivativeOperator, burgersOperator, heatOperator } from './operators.ts'
 import { oscillatorRegimes } from './oscillator-regimes.ts'
 import { blobsWithOutliers, linearOutliers, moonsWithOutliers } from './outliers.ts'
 import { analogyCorpus, linkageTables, plantedRelations } from './planted-embeddings.ts'
-import { irtResponses, pottsSamples } from './planted-pgm.ts'
+import { bayesNetSamples, irtResponses, pottsSamples } from './planted-pgm.ts'
 import { gaussianGraph } from './precision-graphs.ts'
 import { miscalibratedPredictions, survivalData } from './predictions.ts'
 import { pulseTrain } from './pulse-trains.ts'
+import { quantileModelOutputs } from './quantile-outputs.ts'
 import {
   clickLogs,
   implicitFeedback,
@@ -125,6 +147,7 @@ import {
   mtcars,
   mtcarsRegression,
 } from './regression-real.ts'
+import { replyPreferences } from './replies.ts'
 import { plantedRuleList } from './rule-lists.ts'
 import {
   additionTask,
@@ -141,7 +164,12 @@ import {
   selectiveCopying,
   sortTask,
 } from './sequence-tasks.ts'
+import { delayedPair } from './series-gaps.ts'
+import { numberSets, shapeClouds } from './sets-and-clouds.ts'
+import { pairedShapes, shapeTexture } from './shape-images.ts'
 import { shapeletSeries } from './shapelet-series.ts'
+import { strokeGlyphs } from './stroke-glyphs.ts'
+import { taggedEnglish } from './tagged-english.ts'
 import {
   airPassengers,
   arma,
@@ -158,6 +186,7 @@ import {
 } from './timeseries.ts'
 import { loggedBandit, offlineMdp } from './trajectories.ts'
 import { plantedTransactions } from './transactions.ts'
+import { translationPairs } from './translation.ts'
 import { uciEntries } from './uci.ts'
 import {
   clusterAssumption,
@@ -210,6 +239,9 @@ export const datasetGenerators: Readonly<Record<string, DatasetGenerator>> = {
   copyTask,
   coupledSeries,
   dbnClickLogs,
+  delayedPair,
+  feasibilityTask,
+  lineThresholdProblem,
   crowdLabels,
   densitySamples,
   digitGlyphs,
@@ -219,6 +251,8 @@ export const datasetGenerators: Readonly<Record<string, DatasetGenerator>> = {
   driftingTopics,
   dyckTask,
   eloGames,
+  additiveData,
+  nonstationaryMixture,
   friedman1,
   friedman2,
   friedman3,
@@ -229,6 +263,10 @@ export const datasetGenerators: Readonly<Record<string, DatasetGenerator>> = {
   glmCurve,
   zeroInflatedCounts,
   graphFamilies,
+  motifGraphs,
+  cycleSplitGraphs,
+  communityGraphs,
+  graphProperties,
   gaussianGraph,
   growthCurves,
   hastie10_2,
@@ -260,6 +298,7 @@ export const datasetGenerators: Readonly<Record<string, DatasetGenerator>> = {
   factorCovarianceData,
   latentFactors,
   mixedSources,
+  numberSets,
   modularArithmetic,
   moons,
   moonsWithOutliers,
@@ -283,14 +322,17 @@ export const datasetGenerators: Readonly<Record<string, DatasetGenerator>> = {
   positiveUnlabelled,
   quantileCurves,
   regimeSwitching,
+  replyPreferences,
   reverseTask,
   rings,
   roundRobin,
   sCurve,
   irtResponses,
+  bayesNetSamples,
   seasonalSeries,
   shapeletSeries,
   severedSphere,
+  shapeClouds,
   shapes,
   sincCurve,
   sineCurve,
@@ -305,15 +347,28 @@ export const datasetGenerators: Readonly<Record<string, DatasetGenerator>> = {
   spirals,
   spokenDigits,
   stepCurve,
+  strokeGlyphs,
+  quantileModelOutputs,
+  motifSeries,
+  arRegimes,
+  noisyDigits,
+  pairedShapes,
+  shapeTexture,
+  nestedClusters,
+  cocktailParty,
   survivalData,
   swissRoll,
   syntheticControlPanel,
+  syntheticEcg,
   taggedCorpus,
   topicCorpus,
   toeplitzCovarianceData,
+  translationPairs,
   torus,
   toySuperposition,
   treatmentEffects,
+  tuningTable,
+  twoViewClasses,
   twoViews,
   typoPairs,
   unequalVarianceBlobs,
@@ -321,6 +376,7 @@ export const datasetGenerators: Readonly<Record<string, DatasetGenerator>> = {
   wishartCovarianceData,
   xor,
   zipfianCatalogue,
+  zonePlate,
 } as Readonly<Record<string, DatasetGenerator>>
 
 /**
@@ -383,7 +439,9 @@ export const datasetRegistry: DatasetRegistry = registry<DatasetEntry>([
     ['additiveInteraction', 'Additive model with an interaction (GA2M)'],
     ['additiveModel', 'Additive model (GAM)'],
     ['anisotropicBlobs', 'Anisotropic blobs'],
+    ['additiveData', 'Additive effects (known components)'],
     ['antiderivativeOperator', 'Antiderivative operator'],
+    ['nonstationaryMixture', 'Nonstationary sources, nonlinearly mixed'],
     ['biasedCredit', 'Credit with a protected group'],
     ['blobs', 'Blobs'],
     ['kanFunctions', 'The functions of the Kolmogorov-Arnold paper'],
@@ -406,6 +464,7 @@ export const datasetRegistry: DatasetRegistry = registry<DatasetEntry>([
     ['gaussianGraph', 'Gaussian graphical model (a known sparse precision)'],
     ['growthCurves', 'Growth curves (CDC charts)'],
     ['hastie10_2', 'Hastie 10.2'],
+    ['bayesNetSamples', 'Textbook Bayesian network samples'],
     ['irtResponses', 'Test responses (item response theory)'],
     ['heatOperator', 'Heat operator'],
     ['pottsSamples', 'Potts lattice configurations'],
@@ -440,6 +499,12 @@ export const datasetRegistry: DatasetRegistry = registry<DatasetEntry>([
     ['swissRoll', 'Swiss roll'],
     ['torus', 'Torus'],
     ['treatmentEffects', 'Treatment effects'],
+    ['tuningTable', 'Tuning surface of hyperparameters'],
+    ['numberSets', 'Sets of numbers with a known function'],
+    ['shapeClouds', 'Point clouds of shape outlines'],
+    ['lineThresholdProblem', 'Points on a line with a hidden threshold'],
+    ['feasibilityTask', 'Feasible and infeasible points under constraints'],
+    ['twoViewClasses', 'Two views independent given the class'],
     ['unequalVarianceBlobs', 'Blobs of unequal variance'],
     ['xor', 'XOR'],
     ['panelEffects', 'Panel with staggered adoption'],
@@ -458,15 +523,22 @@ export const datasetRegistry: DatasetRegistry = registry<DatasetEntry>([
     ['toySuperposition', 'Toy model of superposition'],
     ['sparseDictionary', 'Sparse codes through a dictionary'],
     ['sparseCodedSignal', 'Signals of a few atoms over a dictionary'],
+    ['nestedClusters', 'Groups on a random tree with merge heights'],
+    ['quantileModelOutputs', 'Predicted quantiles with known coverage'],
   ]),
   ...g('image', [
     ['barsAndStripes', 'Bars and stripes'],
     ['digitGlyphs', 'Digit glyphs'],
+    ['strokeGlyphs', 'Digits drawn from jittered pen paths'],
     ['geometricScenes', 'Geometric scenes'],
     ['shapes', 'Shapes'],
+    ['zonePlate', 'Zone plate'],
     ['captionedShapes', 'Captioned shapes'],
     ['multiViewImages', 'Posed views of a small scene (novel view synthesis)'],
     ['latentFactors', 'Blobs from position, scale and orientation factors'],
+    ['shapeTexture', 'Textured shapes whose texture agrees with the shape'],
+    ['pairedShapes', 'Pairs of shapes labelled same or different'],
+    ['noisyDigits', 'Digits under noise, salt and pepper, speckle or occlusion'],
   ]),
   ...g('timeSeries', [
     ['arma', 'ARMA process'],
@@ -480,6 +552,10 @@ export const datasetRegistry: DatasetRegistry = registry<DatasetEntry>([
     ['pulseTrain', 'Planted pulses at sparse positions'],
     ['garchReturns', 'GARCH returns'],
     ['coupledSeries', 'Coupled series'],
+    ['delayedPair', 'A series and its delayed copy'],
+    ['syntheticEcg', 'Electrocardiogram with R peaks and ectopic beats'],
+    ['arRegimes', 'Switching autoregressive regimes'],
+    ['motifSeries', 'Several planted motifs with scale and offset varying'],
   ]),
   ...g('text', [
     ['analogyCorpus', 'Planted analogies and clusters'],
@@ -490,6 +566,7 @@ export const datasetRegistry: DatasetRegistry = registry<DatasetEntry>([
     ['topicCorpus', 'Topic corpus (LDA)'],
     ['taggedCorpus', 'Tagged corpus (tag HMM)'],
     ['typoPairs', 'Typos and intended words'],
+    ['translationPairs', 'English and French sentences (alignments known)'],
     ['plantedTransactions', 'Baskets with planted itemsets'],
   ]),
   ...g('sequence', [
@@ -515,8 +592,12 @@ export const datasetRegistry: DatasetRegistry = registry<DatasetEntry>([
     ['spatialPoisson', 'Spatial Poisson process'],
   ]),
   ...g('graph', [
+    ['communityGraphs', 'Two or three communities'],
     ['contextualSbm', 'Contextual stochastic block model'],
+    ['cycleSplitGraphs', 'One cycle or two'],
     ['graphFamilies', 'Random graph families'],
+    ['graphProperties', 'Counted graph properties'],
+    ['motifGraphs', 'Motifs with equal degrees'],
     ['kinshipTriples', 'Kinship triples'],
     ['plantedRelations', 'Planted relation patterns'],
   ]),
@@ -525,6 +606,7 @@ export const datasetRegistry: DatasetRegistry = registry<DatasetEntry>([
     ['dbnClickLogs', 'Click sessions (dynamic Bayesian network)'],
     ['crowdLabels', 'Crowd labels'],
     ['eloGames', 'Games between rated players'],
+    ['replyPreferences', 'Preferences between replies to requests'],
     ['implicitFeedback', 'Implicit feedback'],
     ['lowRankRatings', 'Low-rank ratings'],
     ['ordinalRatings', 'Ordinal ratings (ordered probit)'],
@@ -535,7 +617,10 @@ export const datasetRegistry: DatasetRegistry = registry<DatasetEntry>([
     ['loggedBandit', 'Logged bandit'],
     ['offlineMdp', 'Offline MDP episodes'],
   ]),
-  ...g('audio', [['spokenDigits', 'Spoken digits (synthetic)']]),
+  ...g('audio', [
+    ['spokenDigits', 'Spoken digits (synthetic)'],
+    ['cocktailParty', 'Voices, a melody and percussion heard at microphones'],
+  ]),
   // Vendored real datasets, with the provenance their metadata records.
   vendoredEntry('iris', iris, {
     title: 'Iris',
@@ -775,6 +860,16 @@ export const datasetRegistry: DatasetRegistry = registry<DatasetEntry>([
     size: 3984,
     licence: 'Public domain (by grant of the author)',
     source: 'Moby Hyphenator II, Grady Ward (Project Gutenberg eBook 3204)',
+  }),
+  vendoredEntry('taggedEnglish', taggedEnglish, {
+    title: 'Tagged English sentences',
+    description:
+      'Short English sentences written by hand with a part of speech for every word and the names of people, places and organisations, with a held-out part.',
+    kind: 'sequence-labelling',
+    modality: 'text',
+    size: 210,
+    licence: 'MIT (with the library)',
+    source: 'omai (written by hand)',
   }),
   vendoredEntry('deerwester', () => workedExampleCorpus('deerwester'), {
     title: 'Deerwester memo titles',

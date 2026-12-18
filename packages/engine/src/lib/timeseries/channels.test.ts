@@ -11,15 +11,81 @@ import { type Contract, contractSchema, type TraceEvent, validateAgainstSchema }
 import * as timeseries from './index.ts'
 
 const series = [0, 0.1, -0.1, 0, 0.1, 5, 5.2, 4.9, 5.1, 5]
+const shapes = [
+  [0, 3, 0, 0, 0, 0, 0, 0],
+  [0, 0, 0, 2, 2, 2, 2, 2],
+  [0, 0, 0, 0, 3, 0, 0, 0],
+  [0, 0, 0, 0, 0, 2, 2, 2],
+]
 const walk = filtering.simulateStateSpace(filtering.stateSpaceModels.make({ kind: 'random-walk' }), 8, key(1))
 const observations = timeseries.stateSpaceData(walk.observations)
 const unscented = completeOption(filtering.nonlinearFilters, { kind: 'unscented' })
 
 const ROWS: readonly ChannelRow[] = [
   {
+    name: 'arimaForecaster',
+    make: () => timeseries.arimaForecaster({ order: [1, 0, 0] }),
+    data: { x: series },
+    queries: [],
+  },
+  {
+    name: 'autoArimaForecaster',
+    make: () => timeseries.autoArimaForecaster({ maxP: 1, maxQ: 1 }),
+    data: { x: series },
+    queries: [],
+  },
+  {
+    name: 'autoEtsForecaster',
+    make: () => timeseries.autoEtsForecaster(),
+    data: { x: series },
+    queries: [],
+  },
+  {
     name: 'bocpdDetector',
     make: () => timeseries.bocpdDetector,
     data: timeseries.changepointData(series),
+    queries: [],
+  },
+  {
+    name: 'crostonForecaster',
+    make: () => timeseries.crostonForecaster(),
+    data: { x: series.map((v, i) => (i % 3 === 0 ? Math.abs(v) : 0)) },
+    queries: [],
+  },
+  {
+    name: 'decomposableForecaster',
+    make: () => timeseries.decomposableForecaster({ changepoints: 3 }),
+    data: { x: series },
+    queries: [],
+  },
+  {
+    name: 'dtwKMeans',
+    make: () => timeseries.dtwKMeans({ nClusters: 2 }),
+    data: { x: shapes },
+    queries: shapes.slice(0, 2),
+  },
+  {
+    name: 'dtwNeighboursClassifier',
+    make: () => timeseries.dtwNeighboursClassifier(),
+    data: { x: shapes, y: [0, 1, 0, 1] },
+    queries: shapes.slice(0, 2),
+  },
+  {
+    name: 'etsForecaster',
+    make: () => timeseries.etsForecaster(),
+    data: { x: series },
+    queries: [],
+  },
+  {
+    name: 'lagForecaster',
+    make: () => timeseries.lagForecaster({ lags: [1, 2] }),
+    data: { x: series },
+    queries: [],
+  },
+  {
+    name: 'markovSwitchingForecaster',
+    make: () => timeseries.markovSwitchingForecaster({ order: 1 }),
+    data: { x: series },
     queries: [],
   },
   {
@@ -32,6 +98,30 @@ const ROWS: readonly ChannelRow[] = [
     name: 'particleFilter',
     make: () => timeseries.particleFilter.with({ particles: 20 }),
     data: observations,
+    queries: [],
+  },
+  {
+    name: 'rocket',
+    make: () => timeseries.rocket({ nKernels: 5 }),
+    data: { x: shapes },
+    queries: shapes.slice(0, 2),
+  },
+  {
+    name: 'seasonalNaive',
+    make: () => timeseries.seasonalNaive({ period: 2 }),
+    data: { x: series },
+    queries: [],
+  },
+  {
+    name: 'structuralForecaster',
+    make: () => timeseries.structuralForecaster(),
+    data: { x: series },
+    queries: [],
+  },
+  {
+    name: 'thetaForecaster',
+    make: () => timeseries.thetaForecaster(),
+    data: { x: series },
     queries: [],
   },
 ]

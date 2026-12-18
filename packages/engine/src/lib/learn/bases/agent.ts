@@ -3,9 +3,13 @@
  * (a registry name with options, or a definition), the agent (from `lib/agents`, built over the environment), and the
  * schedule (episodes or steps, the steps of an episode, how often and how long to evaluate); the base owns the loop
  * (`trainingAlgorithm`, one step an environment step or, as an option, an episode), the standard paths
- * (`episode/return`, `episode/length`, `train/loss`, `agent/<statistic>`, `eval/return`, `env/frame`), the probes (an
- * evaluation episode as an `episodes` record at any step, and for tabular agents the value and action maps as
- * `valueGrids`), serialisation of the whole run state so a session can seek, and `method`, `session` and `train`.
+ * (`episode/return`, `episode/length`, `train/loss`, `agent/<statistic>`, `eval/return`, `env/frame`), the typed
+ * channels of an observable agent (`learn/...` and `act/...`: those the particular switched on are recorded by default,
+ * and a session's `logs` may name any of them; in episode units each holds the episode's last step), what each step's
+ * transition held (`rl/observation` and `rl/action`, when `logs` names them), the probes (an evaluation episode as an
+ * `episodes` record at any step, and for tabular agents the value and action maps as `valueGrids`), serialisation of
+ * the whole run state so a session can seek, and `method`, `session` and `train`. `agentSession` is the same for an
+ * agent and an environment already made, with nothing to declare.
  *
  * @index structure Agent base: an RL agent learning in an environment, as a session.
  */
@@ -24,18 +28,26 @@ import {
   recentEpisodes,
   runEpisode,
   type TrainState,
+  type Transition,
+  timeLimit,
   trainingAlgorithm,
+  trainingTransitionChannels,
+  withAllChannels,
 } from '../../rl/index.ts'
 import { type DictSpace, dict, type SpaceValue } from '../../space/index.ts'
 import {
   type Algorithm,
   type Config,
   type Contract,
+  channelSources,
   defineMethod,
   derived,
   event,
   frame,
   Log,
+  type LogContext,
+  type LogSpec,
+  type LogValue,
   type Method,
   type Run,
   type RunStatus,
@@ -43,6 +55,8 @@ import {
   type Subscription,
   scalar,
   session,
+  stateToJson,
+  type TracePolicy,
 } from '../../trace/index.ts'
 import { episodeRecordOf, type GridLayout, type GridMaps, gridMaps } from './_agent.ts'
 import { extendSession, type SessionWith } from './_session.ts'
@@ -50,10 +64,11 @@ import { extendSession, type SessionWith } from './_session.ts'
 export type { GridLayout } from './_agent.ts'
 export type { SessionWith } from './_session.ts'
 
-/** Where an environment comes from: a registry name (with options), or a definition. */
+/** Where an environment comes from: a registry name (with options), a definition, or an environment already made. */
 export type EnvironmentChoice<O, A> =
   | string
   | EnvDefinition<unknown, O, A>
+  | Env<unknown, O, A>
   | { readonly id: string; readonly options?: Readonly<Record<string, unknown>> }
 
 /** The schedule of an agent's run, declared from its hyperparameters. */
@@ -73,8 +88,9 @@ export interface AgentSchedule {
 
 /**
  * The paths of a session of the agent base: the particular's own (`K`) and the base's (`episode/...`, `eval/return`,
- * `eval/episode`, `train/loss`, `rl/episode/end`, `env/frame`, `agent/<statistic>` for the agent's own, and the maps of
- * a tabular agent). With `K` left at `string` every path is allowed.
+ * `eval/episode`, `train/loss`, `rl/episode/end`, `rl/observation`, `rl/action`, `env/frame`, `agent/<statistic>` for
+ * the agent's own, `learn/...` and `act/...` for an observable agent's channels, and the maps of a tabular agent). With `K` left at `string` every path is
+ * allowed.
  *
  * @example
  * ```ts
@@ -87,11 +103,15 @@ export type AgentPath<K extends string = string> =
   | 'episode/return'
   | 'episode/length'
   | 'rl/episode/end'
+  | 'rl/observation'
+  | 'rl/action'
   | 'env/frame'
   | 'eval/return'
   | 'eval/episode'
   | 'train/loss'
   | `agent/${string}`
+  | `learn/${string}`
+  | `act/${string}`
   | 'agent/value-map'
   | 'agent/action-map'
 
@@ -155,6 +175,8 @@ export interface AgentSessionOptions<K extends string = string> {
   readonly mode?: 'live' | 'eager'
   /** Override the budget in session steps. */
   readonly steps?: number
+  /** What the runs inside the steps keep (an inner fit): a policy, or `'off'` (see `SessionOptions.inner`). */
+  readonly inner?: TracePolicy | 'off'
 }
 
 const metricNames = (agent: Agent<unknown, never, never>): string[] => Object.keys(agent.metrics ?? {})
@@ -191,8 +213,9 @@ export function defineAgentMethod<H extends object, G, O, A, K extends string = 
     Object.fromEntries(knobs.map((k) => [k, (h as Record<string, unknown>)[k] as SpaceValue])) as Config
   const envOf = (h: H): Env<unknown, O, A> => {
     const choice = p.environment(h)
-    const named = typeof choice === 'string' ? { id: choice } : 'create' in choice ? undefined : choice
     const limit = p.schedule(h).maxEpisodeSteps
+    if (typeof choice !== 'string' && 'step' in choice) return limit === undefined ? choice : timeLimit(choice, limit)
+    const named = typeof choice === 'string' ? { id: choice } : 'create' in choice ? undefined : choice
     const config = limit === undefined ? {} : { maxEpisodeSteps: limit }
     if (named === undefined) return make(choice as EnvDefinition<unknown, O, A>, undefined, config)
     const entry = lookup(environmentRegistry, named.id)
@@ -226,7 +249,46 @@ export function defineAgentMethod<H extends object, G, O, A, K extends string = 
   const algorithmOf = (h: H, key: Key): Algorithm<TrainState<G, unknown, O>, AgentPath> => {
     const { env, agent } = partsOf(h, key)
     const s = p.schedule(h)
-    const inner = trainingAlgorithm(env, agent, {
+    // Every channel can be written; the session's subscription says which are. The agent writes into `held`, and the
+    // session step logs what is held at its own step (in episode units, the last environment step of the episode).
+    const recorded = withAllChannels(agent)
+    const { recording } = recorded
+    const held = new Map<string, LogValue>()
+    let session: Pick<LogContext, 'wants'> = { wants: () => false }
+    let keepsMessages: (path: string) => boolean = () => false
+    const sink: Pick<LogContext, 'wants' | 'log'> = {
+      wants: (path) => session.wants(path),
+      log: (path, value) => {
+        held.set(path, value)
+      },
+    }
+    // What the step's transition held, read off the training step's `learn` (an evaluation episode never learns).
+    const hold = (transition: Transition<O, A>): void => {
+      for (const name of ['rl/observation', 'rl/action'] as const) {
+        if (!(session.wants(name) && keepsMessages(name))) continue
+        held.set(name, stateToJson(name === 'rl/action' ? transition.action : transition.observation))
+      }
+    }
+    const watched: Agent<G, O, A> = {
+      ...recorded,
+      learn: (state, transition, k) => {
+        hold(transition)
+        return recorded.learn(state, transition, k)
+      },
+      ...(recording === undefined
+        ? {}
+        : {
+            recording: {
+              ...recording,
+              act: (a, state, observation, k) => recording.act(a, state, observation, k, sink),
+              learn: (a, state, transition, k) => {
+                hold(transition)
+                return recording.learn(a, state, transition, k, sink)
+              },
+            },
+          }),
+    }
+    const inner = trainingAlgorithm(env, watched, {
       checkpoints: false,
       ...(s.episodes === undefined ? {} : { episodes: s.episodes }),
       ...(s.evalEvery === undefined ? {} : { evalEvery: s.evalEvery }),
@@ -236,9 +298,13 @@ export function defineAgentMethod<H extends object, G, O, A, K extends string = 
       ...inner,
       name: p.name,
       step: (st, ctx) => {
+        session = ctx
+        keepsMessages = (path) => ctx.run.wants('message', path)
+        held.clear()
         let next = inner.step(st, ctx)
         while (s.unit === 'episode' && next.episode === st.episode && inner.done?.(next, ctx.t) === undefined)
           next = inner.step(next, ctx)
+        for (const [path, value] of held) ctx.log(path as AgentPath, value)
         if (next.episode > st.episode) {
           const last = recentEpisodes(next, 1)
           ctx.log('episode/return', last.returns[0] ?? 0)
@@ -257,6 +323,8 @@ export function defineAgentMethod<H extends object, G, O, A, K extends string = 
       },
     }
   }
+  // The channels each contract's agent has switched on, which the session keeps by default.
+  const switchedOn = new WeakMap<object, Readonly<Record<string, LogSpec>>>()
   const contractOf = (h: H, key: Key): Contract<TrainState<G, unknown, O>, AgentPath<K>> => {
     const { env, agent } = partsOf(h, key)
     const s = p.schedule(h)
@@ -264,6 +332,7 @@ export function defineAgentMethod<H extends object, G, O, A, K extends string = 
       'episode/return': scalar({ description: 'return of each finished episode', direction: 'higher' }),
       'episode/length': scalar({ description: 'steps of each finished episode' }),
       'rl/episode/end': event({ context: { episode: 'index', return: 'its return', length: 'its steps' } }),
+      ...channelSources(trainingTransitionChannels),
       'env/frame': frame({ description: 'the environment’s scene' }),
     }
     if (s.evalEvery !== undefined)
@@ -296,8 +365,14 @@ export function defineAgentMethod<H extends object, G, O, A, K extends string = 
       description: 'a tabular agent’s action values, one grid per action, and its greedy action',
       compute: (st) => valueGrids({ grids: mapsOf(st).actions, valueName: 'action value', diverging: true }),
     })
-    // The agent's statistics depend on the agent, so `out` is a plain record of `AgentPath` keys.
-    return { ...out, ...(p.contract?.(h) ?? {}) } as Contract<TrainState<G, unknown, O>, AgentPath<K>>
+    // The agent's statistics and channels depend on the agent, so `out` is a plain record of `AgentPath` keys.
+    const full = {
+      ...out,
+      ...withAllChannels(agent).recording?.sources,
+      ...(p.contract?.(h) ?? {}),
+    } as Contract<TrainState<G, unknown, O>, AgentPath<K>>
+    switchedOn.set(full, agent.recording?.logs ?? {})
+    return full
   }
   // What an agent logs by default follows the paths of the contract the session is made with.
   const defaultLogs = (known: Contract<TrainState<G, unknown, O>, AgentPath<K>>): Subscription<AgentPath<K>> => {
@@ -306,13 +381,20 @@ export function defineAgentMethod<H extends object, G, O, A, K extends string = 
       if (path in known) out[path] = Log()
     return out as Subscription<AgentPath<K>>
   }
+  // The particular's default logs, or the base's, with the channels its agent switched on.
+  const keptByDefault = (known: Contract<TrainState<G, unknown, O>, AgentPath<K>>): Subscription<AgentPath<K>> => {
+    const own: Subscription<AgentPath<K>> = p.logs ?? defaultLogs(known)
+    const on = switchedOn.get(known) ?? {}
+    if (Object.keys(on).length === 0 || own === 'all') return own
+    return { ...on, ...(typeof own === 'string' ? {} : own) } as Subscription<AgentPath<K>>
+  }
   const method = (): Method<TrainState<G, unknown, O>, Config, AgentPath<K>> =>
     defineMethod<TrainState<G, unknown, O>, Config, AgentPath<K>>({
       name: p.name,
       config: space,
       make: (c, key) => algorithmOf(hyperOf(c), key),
       contract: (c, key) => contractOf(hyperOf(c), key),
-      defaults: p.logs ?? defaultLogs,
+      defaults: keptByDefault,
       ...(p.projections === undefined
         ? {}
         : {
@@ -335,6 +417,7 @@ export function defineAgentMethod<H extends object, G, O, A, K extends string = 
       logs: options.logs ?? 'defaults',
       mode: options.mode ?? 'live',
       steps,
+      ...(options.inner === undefined ? {} : { inner: options.inner }),
       checkpointEvery: Math.max(1, Math.floor(steps / 100)),
     })
     const agentOf = (inner: Session<TrainState<G, unknown, O>, Config, AgentPath<K>>, t: number): G =>
@@ -370,4 +453,68 @@ export function defineAgentMethod<H extends object, G, O, A, K extends string = 
     },
     with: (changes) => defineAgentMethod(p, { ...hyper, ...changes }),
   }
+}
+
+/** Options of {@link agentSession}: the run as `trainAgent` takes it, and the session's own options. */
+export interface ReadySessionOptions extends AgentSessionOptions<AgentPath> {
+  /** Stop after this many episodes. */
+  readonly episodes?: number
+  /** The budget in environment steps (default `episodes` times the environment's step limit). */
+  readonly maxSteps?: number
+  /** Evaluate the greedy policy every this many episodes, for `evalEpisodes` episodes (default 5), as `eval/return`. */
+  readonly evalEvery?: number
+  readonly evalEpisodes?: number
+  /** The layout of a tabular agent's states for `agent/value-map` and `agent/action-map` (default one row). */
+  readonly grid?: GridLayout
+}
+
+/**
+ * A session of an agent's training run for any agent and environment, with nothing to declare: advance and seek it,
+ * read the agent and its greedy policy at any step (`agentAt`, `policyAt`), fork it, probe a greedy episode from any
+ * point, and name in `logs` what to keep (the channels an observable agent has switched on are kept by default). The
+ * run is `trainAgent`'s: the same key gives the same actions, returns and agent at every step.
+ *
+ * @param env - The environment, as made (with its time limit).
+ * @param agent - The agent.
+ * @param options - `episodes` or `maxSteps`, evaluations, and the session's `seed`, `key`, `logs` and `mode`.
+ * @returns The session.
+ * @throws OmaiError with code `value` when neither `episodes` nor `maxSteps` is given.
+ * @concept log-contract
+ * @index function A session of any agent's training run, with agentAt and fork.
+ * @example
+ * ```ts
+ * import { agentSession } from 'omai-engine/learn'
+ * import { qLearning } from 'omai-engine/agents'
+ * import { frozenLake } from 'omai-engine/environments'
+ * import { make, trainAgent } from 'omai-engine/rl'
+ * const env = make(frozenLake)
+ * const agent = qLearning(env, { gamma: 0.95 })
+ * const s = agentSession(env, agent, { maxSteps: 200, seed: 1 })
+ * s.advance()
+ * const trained = trainAgent(env, agent, { maxSteps: 50, seed: 1 })
+ * s.agentAt(50).Q.join() === trained.agent.Q.join() // => true
+ * ```
+ */
+export function agentSession<G, O, A>(
+  env: Env<unknown, O, A>,
+  agent: Agent<G, O, A>,
+  options: ReadySessionOptions,
+): AgentSession<G, O, A, AgentPath> {
+  const { episodes, maxSteps, evalEvery, evalEpisodes, grid, ...rest } = options
+  if (episodes === undefined && maxSteps === undefined)
+    throw new OmaiError('value', 'agentSession: give episodes or maxSteps')
+  const schedule: AgentSchedule = {
+    ...(episodes === undefined ? {} : { episodes }),
+    ...(maxSteps === undefined ? {} : { steps: maxSteps }),
+    ...(evalEvery === undefined ? {} : { evalEvery }),
+    ...(evalEpisodes === undefined ? {} : { evalEpisodes }),
+  }
+  return defineAgentMethod<object, G, O, A>({
+    name: `${agent.name}/${env.spec.id}`,
+    defaults: {},
+    environment: () => env,
+    agent: () => agent,
+    schedule: () => schedule,
+    ...(grid === undefined ? {} : { grid: () => grid }),
+  }).session(rest)
 }

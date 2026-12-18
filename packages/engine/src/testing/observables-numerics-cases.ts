@@ -25,6 +25,7 @@ import {
   sqrtm,
   subspaceIteration,
   subspaceIterationAlgorithm,
+  svdppAlgorithm,
 } from '../lib/numerics/linalg/index.ts'
 import { adaptiveSimpson, quad, quadAlgorithm, romberg, tanhSinh } from '../lib/numerics/quadrature/index.ts'
 import {
@@ -86,6 +87,7 @@ import {
   nnDescent,
   nnDescentAlgorithm,
   productQuantiser,
+  residualQuantiserAlgorithm,
 } from '../lib/numerics/spatial/index.ts'
 import { key } from '../lib/random/index.ts'
 import { arange, cos, div, exp, mul, ones, sin, sqrt, square, sub, tensor, type Value } from '../lib/tensor/index.ts'
@@ -148,7 +150,9 @@ const skip = {
   decomposition: notMinimised('it orthogonalises the columns and reports no value that it minimises'),
   earlyStop: { 'R3.stop': 'stopping early is the regularisation, so the run takes the steps asked' },
   sweeps: { 'R3.stop': 'it has no stopping test and takes the sweeps asked' },
-  exchange: { 'R3.stop': 'it stops when the levelled error and the grid maximum agree, a gap, which is no quantity' },
+  exchange: {
+    'R3.stop': 'it stops when the levelled error and the grid maximum agree, and no metric is their difference',
+  },
   knots: { 'R3.stop': 'it stops when the residual sum of squares, its objective, reaches the level asked' },
   sampling: {
     ...notMinimised('it samples a function until its coefficients decay and minimises nothing'),
@@ -289,6 +293,11 @@ export const cases: readonly ObservableCase[] = [
     skip: skip.sweeps,
     failure: failureFixture(() => implicitAlsAlgorithm(observed, { rank: 1, alpha: 1e308 })),
   }),
+  solverCase('svdppAlgorithm', () => svdppAlgorithm(observed, { rank: 1, learningRate: 0.05 }), {
+    steps: 5,
+    skip: skip.sweeps,
+    failure: failureFixture(() => svdppAlgorithm(observedNan, { rank: 1, learningRate: 0.05 })),
+  }),
   solverCase('softImputeAlgorithm', () => softImputeAlgorithm(observed, { lambda: 0.1 }), {
     steps: 10,
     failure: failureFixture(() => softImputeAlgorithm(observedNan, { lambda: 0.1 })),
@@ -367,6 +376,10 @@ export const cases: readonly ObservableCase[] = [
     steps: 40,
     skip: skip.linear,
     failure: failureFixture(() => stationaryAlgorithm(spd, rhsNan, { method: 'jacobi' })),
+  }),
+  solverCase('residualQuantiserAlgorithm', () => residualQuantiserAlgorithm(points, { levels: 3, codewords: 2 }), {
+    steps: 5,
+    failure: failureFixture(() => residualQuantiserAlgorithm(pointsNan, { levels: 3, codewords: 2 })),
   }),
   simulationCase('hnswAlgorithm', () => hnswAlgorithm(points, { m: 2, key: key(0) }), {
     steps: 10,

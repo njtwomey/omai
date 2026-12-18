@@ -1,7 +1,9 @@
 /**
  * Multivariate distributions, part of `omai-engine/dists`: the multivariate, low-rank and matrix normals,
  * distributions on the simplex and over counts, Wishart and LKJ distributions over matrices, directional distributions
- * on circles and spheres, and copulas with their fitting.
+ * on circles and spheres, copulas with their fitting, the multivariate and matrix Student t, the multivariate
+ * hypergeometric and normal-inverse-gamma laws, and random orthogonal, unitary, correlation and contingency-table
+ * matrices.
  *
  * @inline
  */
@@ -10,6 +12,9 @@ export * from './archimedean-copulas.ts'
 export * from './copula-fitting.ts'
 export * from './copulas.ts'
 export * from './directional.ts'
+export * from './joint.ts'
 export * from './matrix.ts'
 export * from './normal.ts'
+export * from './random-matrices.ts'
 export * from './simplex.ts'
+export * from './student-t.ts'

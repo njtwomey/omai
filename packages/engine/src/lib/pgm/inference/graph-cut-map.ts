@@ -12,6 +12,7 @@ import {
   type ChannelTable,
   type CountSteps,
   channels,
+  type ObservationOf,
   type RealSteps,
   type RunStatus,
   runAlgorithm,
@@ -379,8 +380,8 @@ function moveMaking(
       return { x: r.x, energy: r.energy, moves: r.moves, history: [...s.history, r.energy] }
     },
     done: (s, t) => (t > 0 && s.moves === 0 ? 'converged' : undefined),
-    observe: (s) => ({
-      metrics: { energy: s.energy, ...(s.moves < 0 ? {} : { moves: s.moves }) } as Record<string, number>,
+    observe: (s): ObservationOf<MoveMakingChannels> => ({
+      metrics: { energy: s.energy, ...(s.moves < 0 ? {} : { moves: s.moves }) },
     }),
   }
 }

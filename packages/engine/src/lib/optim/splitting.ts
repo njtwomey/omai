@@ -246,7 +246,8 @@ export function proximalGradientAlgorithm(
     },
     done: vectorDone,
     reason: vectorReason,
-    observe: (s) => observeVector(s, { metrics: { smooth: s.fx, momentum: s.tk, trials: s.trials } }),
+    observe: (s) =>
+      observeVector<ProximalGradientChannels>(s, { metrics: { smooth: s.fx, momentum: s.tk, trials: s.trials } }),
   }
 }
 
@@ -510,7 +511,7 @@ export function chambollePockAlgorithm(
     done: (s) => divergedIfNotFinite(s.x, s.y) ?? s.stop?.status,
     reason: vectorReason,
     observe: (s) =>
-      observeVector(s, {
+      observeVector<ChambollePockChannels>(s, {
         metrics: { primalResidual: s.primalResidual, dualResidual: s.dualResidual },
         tensors: { y: { role: 'state', value: s.y } },
       }),

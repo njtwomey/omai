@@ -79,36 +79,19 @@ export type PdePath = 'pde/t' | 'pde/u' | 'pde/norm' | 'pde/max' | 'pde/failed'
  * largest absolute value, and whether it has become non-finite.
  */
 export const pdeContract: Contract<TimeStepState, PdePath> = defineContract({
-  'pde/t': scalar({ description: 'the time reached' }),
+  'pde/t': scalar({ description: 'the time reached', quantity: 'progress' }),
   'pde/u': tensor({ role: 'state', shape: ['node'], description: 'the field at the nodes' }),
   'pde/norm': scalar({ description: 'the l2 norm of the field' }),
   'pde/max': scalar({ description: 'the largest |u|' }),
   'pde/failed': scalar({ description: '1 when the field has become non-finite, else 0' }),
 })
 
-const STEP_SCHEMA = withContract(
-  channels({
-    metrics: {
-      t: { description: 'time' },
-      norm: { description: 'the l2 norm of the solution' },
-      max: { description: 'the largest |u|' },
-    },
-    tensors: { u: { role: 'state', description: 'the nodal values', shape: ['node'] } },
-  }),
-  pdeContract,
-)
+const STEP_SCHEMA = withContract(channels({}), pdeContract)
 
 function maxAbs(u: Float64Array): number {
   let m = 0
   for (const v of u) m = Math.max(m, Math.abs(v))
   return m
-}
-
-function observeState(s: TimeStepState): {
-  metrics: Record<string, number>
-  tensors: Record<string, { role: 'state'; value: Float64Array }>
-} {
-  return { metrics: { t: s.t, norm: dnrm2(s.u), max: maxAbs(s.u) }, tensors: { u: { role: 'state', value: s.u } } }
 }
 
 function finite(u: Float64Array): boolean {
@@ -161,7 +144,6 @@ function timeStepAlgorithm(
     },
     done: (s) => (s.failed ? 'diverged' : s.step >= steps ? 'completed' : undefined),
     reason: (_s, _t, status) => (status === 'completed' ? `the end time ${tEnd} was reached` : undefined),
-    observe: observeState,
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as TimeStepState,
   }
@@ -215,14 +197,10 @@ export interface HeatOptions extends PdeTraceOptions {
 
 /** What {@link heatAlgorithm}, {@link heat1dAlgorithm}, {@link wave1dAlgorithm} and {@link advection1dAlgorithm} write. */
 export interface TimeStepChannels {
-  readonly t: RealSteps
-  readonly norm: RealSteps
-  readonly max: RealSteps
   readonly 'pde/t': RealSteps
   readonly 'pde/norm': RealSteps
   readonly 'pde/max': RealSteps
   readonly 'pde/failed': CountSteps
-  readonly u: TensorSteps<'float64'>
   readonly 'pde/u': TensorSteps<'float64'>
 }
 
@@ -232,18 +210,14 @@ export interface TimeStepChannels {
  * @example
  * ```ts
  * import { timeStepChannels } from 'omai-engine/dynamics/pde'
- * Object.keys(timeStepChannels).length // => 9
+ * Object.keys(timeStepChannels).length // => 5
  * ```
  */
 export const timeStepChannels: ChannelTable<TimeStepChannels> = {
-  t: stepChannels.real('time'),
-  norm: stepChannels.real('the l2 norm of the solution'),
-  max: stepChannels.real('the largest |u|'),
   'pde/t': stepChannels.real(pdeContract['pde/t'].description),
   'pde/norm': stepChannels.real(pdeContract['pde/norm'].description),
   'pde/max': stepChannels.real(pdeContract['pde/max'].description),
   'pde/failed': stepChannels.integer(pdeContract['pde/failed'].description),
-  u: stepChannels.float64('the nodal values', 'node'),
   'pde/u': stepChannels.float64(pdeContract['pde/u'].description, 'node'),
 }
 
@@ -624,7 +598,11 @@ export type PoissonPath = 'poisson/residual' | 'poisson/iterate' | 'poisson/chan
 
 /** What {@link poissonAlgorithm} logs, by path: the relative residual, the iterate and the size of the last update. */
 export const poissonContract: Contract<PoissonState, PoissonPath> = defineContract({
-  'poisson/residual': scalar({ description: 'the relative residual after this sweep or cycle', direction: 'lower' }),
+  'poisson/residual': scalar({
+    description: 'the relative residual after this sweep or cycle',
+    direction: 'lower',
+    quantity: 'residual',
+  }),
   'poisson/iterate': tensor({ role: 'state', shape: ['node'], description: 'the iterate at the nodes' }),
   'poisson/change': scalar({ description: 'the l2 norm of the update this sweep or cycle made', direction: 'lower' }),
 })
@@ -684,7 +662,6 @@ function poissonProblem(
 
 /** What {@link poissonAlgorithm} writes. */
 export interface PoissonChannels {
-  readonly residual: RealSteps
   readonly 'poisson/residual': RealSteps
   readonly 'poisson/change': RealSteps
   readonly 'poisson/iterate': TensorSteps<'float64'>
@@ -696,11 +673,10 @@ export interface PoissonChannels {
  * @example
  * ```ts
  * import { poissonChannels } from 'omai-engine/dynamics/pde'
- * Object.keys(poissonChannels) // => ['residual', 'poisson/residual', 'poisson/change', 'poisson/iterate']
+ * Object.keys(poissonChannels) // => ['poisson/residual', 'poisson/change', 'poisson/iterate']
  * ```
  */
 export const poissonChannels: ChannelTable<PoissonChannels> = {
-  residual: stepChannels.real('relative residual', 'lower'),
   'poisson/residual': stepChannels.real(poissonContract['poisson/residual'].description, 'lower'),
   'poisson/change': stepChannels.real(poissonContract['poisson/change'].description, 'lower'),
   'poisson/iterate': stepChannels.float64(poissonContract['poisson/iterate'].description, 'node'),
@@ -757,10 +733,7 @@ function sweepAlgorithm(
   return {
     name: `poisson-${method}`,
     config: { method, omega, tol },
-    schema: withContract(
-      channels({ metrics: { residual: { description: poissonChannels.residual.description, direction: 'lower' } } }),
-      poissonContract,
-    ),
+    schema: withContract(channels({}), poissonContract),
     init: () => ({ u, residual: residualOf(u), history: [residualOf(u)] }),
     step: (s, ctx) => {
       const next = Float64Array.from(s.u)
@@ -778,7 +751,6 @@ function sweepAlgorithm(
     done: (s) => (s.residual <= tol ? 'converged' : Number.isFinite(s.residual) ? undefined : 'diverged'),
     reason: (s, _t, status) =>
       status === 'converged' ? toleranceStop('the relative residual fell to tol', s.residual, tol) : undefined,
-    observe: (s) => ({ metrics: { residual: s.residual } }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as PoissonState,
   }
@@ -1063,10 +1035,7 @@ function multigridPoisson(
   return {
     name: 'poisson-multigrid',
     config: { method: 'multigrid', tol, sweeps, coarseSweeps },
-    schema: withContract(
-      channels({ metrics: { residual: { description: 'relative residual', direction: 'lower' } } }),
-      poissonContract,
-    ),
+    schema: withContract(channels({}), poissonContract),
     init: () => ({ u: u0, residual: residualOf(u0), history: [residualOf(u0)] }),
     step: (s, ctx) => {
       const u = Float64Array.from(s.u)
@@ -1076,7 +1045,6 @@ function multigridPoisson(
     done: (s) => (s.residual <= tol ? 'converged' : Number.isFinite(s.residual) ? undefined : 'diverged'),
     reason: (s, _t, status) =>
       status === 'converged' ? toleranceStop('the relative residual fell to tol', s.residual, tol) : undefined,
-    observe: (s) => ({ metrics: { residual: s.residual } }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as PoissonState,
   }

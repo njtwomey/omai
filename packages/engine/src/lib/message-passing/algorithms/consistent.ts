@@ -34,7 +34,7 @@ import {
 import { type CompiledGraph, compileGraph } from '../core/graph.ts'
 import type { FactorSpec, VariableSpec } from '../core/types.ts'
 import { momentProjection } from '../engine/projections.ts'
-import { messagePassingAlgorithm } from '../engine/run.ts'
+import { messagePassingAlgorithm, messagePassingChannels } from '../engine/run.ts'
 import type { MpState } from '../engine/state.ts'
 import { unitArray, zeroArray } from '../numerics/_arrays.ts'
 import { defaultOperators } from '../operators/registry.ts'
@@ -137,6 +137,7 @@ export interface EcChannels {
   readonly damped: CountSteps
   readonly reset: CountSteps
   readonly unresolved: CountSteps
+  readonly repairs: Stepped<readonly Json[]>
   readonly restarts: RealSteps
   readonly evidence: RealSteps
   readonly message: Stepped<readonly EdgeMessage[]>
@@ -150,7 +151,7 @@ export interface EcChannels {
  * @example
  * ```ts
  * import { ecChannels } from 'omai-engine/message-passing/algorithms'
- * Object.keys(ecChannels).length // => 13
+ * Object.keys(ecChannels).length // => 14
  * ```
  */
 export const ecChannels: ChannelTable<EcChannels> = {
@@ -164,6 +165,7 @@ export const ecChannels: ChannelTable<EcChannels> = {
   unresolved: stepChannels.integer(
     'updates of the last completed sweep that could not be computed (those messages were not recomputed)',
   ),
+  repairs: messagePassingChannels.repairs,
   restarts: stepChannels.real('automatic restarts from the start messages with a stronger damping'),
   evidence: stepChannels.real('the EP (or Bethe) estimate of the log evidence', 'higher'),
   message: stepChannel(
@@ -209,7 +211,7 @@ export const ecChannels: ChannelTable<EcChannels> = {
  */
 export function ecAlgorithm(g: CompiledGraph, options: EcOptions = {}): Algorithm<MpState, keyof EcChannels> {
   const alg = messagePassingAlgorithm(g, messagePassingSettings(momentProjection, ecDefaults, options))
-  return { ...alg, name: 'ec' } as Algorithm<MpState, keyof EcChannels>
+  return { ...alg, name: 'ec' }
 }
 
 /**

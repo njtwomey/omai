@@ -18,7 +18,7 @@ import { variationalSpecs } from './svi-kinds.ts'
 import { sviMethod } from './svi-method.ts'
 import { naturalGradientSviMethod } from './svi-natural-method.ts'
 import { variationalMethod } from './variational-method.ts'
-import { failedPosterior } from './variational-posterior.ts'
+import { diagnoseFit, failedPosterior } from './variational-posterior.ts'
 
 // m ~ N(0, 1), y = 2 observed with unit noise: the posterior is N(1, 1/2).
 const model: Model = () => {
@@ -140,6 +140,29 @@ describe('the natural-gradient method takes `guide` for the older `family`', () 
       default: 'autoNormal',
     })
     expect(method.config.spaces['family']).toMatchObject({ options: ['meanField', 'fullRank'], default: 'meanField' })
+  })
+})
+
+describe('the fit of a state, on request', () => {
+  it('is the k-hat and the site by site ELBO that the diagnosed posterior has', () => {
+    const method = sviMethod(model)
+    const config = { learningRate: 0.05, diagnose: true }
+    const s = session(method, { steps: 300, mode: 'eager', config })
+    const fit = s.probe(300, 'svi/fit') as { khat: number; elbo: number; sites: { site: string; term: number }[] }
+    // The posterior carries the same record without the sites, which diagnosing it by hand gives when asked.
+    const post = method.posterior?.(s.state, s.config) ?? failedPosterior('svi', 'none')
+    const { sites: _, ...own } = fit
+    expect(post.diagnostics['fit']).toEqual(own)
+    expect(fit).toEqual(diagnoseFit(post, { bySite: true }).diagnostics['fit'])
+    expect(fit.khat).toBeLessThan(0.5)
+    expect(fit.sites.map((x) => x.site)).toEqual(['m', 'y'])
+    expect(fit.sites.reduce((a, x) => a + x.term, 0)).toBeCloseTo(fit.elbo, 10)
+    // An earlier state has a worse guide: the bound is lower there.
+    expect((s.probe(5, 'svi/fit') as { elbo: number }).elbo).toBeLessThan(fit.elbo)
+    // Without the knob there is no such path, and nothing of the run changes.
+    const plain = session(method, { steps: 300, mode: 'eager', config: { learningRate: 0.05 } })
+    expect(() => plain.probe(300, 'svi/fit')).toThrow(/svi\/fit/)
+    expect(plain.state.elbo).toBe(s.state.elbo)
   })
 })
 

@@ -12,7 +12,7 @@ import {
   type ChannelTable,
   channels,
   divergedIfNotFinite,
-  type Observation,
+  type ObservationOf,
   type RealSteps,
   type RunOptions,
   runAlgorithm,
@@ -398,7 +398,9 @@ export function hornSchunckAlgorithm(
       status === 'diverged'
         ? 'the flow is not finite'
         : `the largest change, ${st.change}, is below ${options.tol ?? 1e-6}`,
-    observe: (st): Observation => ({ metrics: Number.isFinite(st.change) ? { change: st.change } : {} }),
+    observe: (st): ObservationOf<HornSchunckChannels> => ({
+      metrics: Number.isFinite(st.change) ? { change: st.change } : {},
+    }),
   }
 }
 

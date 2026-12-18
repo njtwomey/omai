@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { cases } from '../../testing/observables-agents-cases.ts'
 import { hazardGrid, reach } from '../../testing/rl-continuous.ts'
 import { argmaxOf } from '../base/index.ts'
 import { cartPole as cartPoleDefinition, frozenLake, makeGridWorld } from '../environments/index.ts'
@@ -233,5 +234,14 @@ describe('daggerPolicy', () => {
     const action = daggerPolicy(run.state, env)([0.3, 0], key(0))
     expect(action).toHaveLength(1)
     expect(Number.isFinite(action[0])).toBe(true)
+  })
+})
+
+describe('the maximum-entropy IRL conformance case', () => {
+  // With the terminal state among the demonstrations the gap stopped at its share of the visits (0.77) for good.
+  it('has demonstrations the learner can match: the gap closes', () => {
+    const subject = cases.find((c) => c.id === 'maxEntIrlAlgorithm')?.subject
+    if (subject?.type !== 'algorithm') throw new Error('no case')
+    expect(runAlgorithm(subject.make(), { maxSteps: 3000 }).status).toBe('converged')
   })
 })

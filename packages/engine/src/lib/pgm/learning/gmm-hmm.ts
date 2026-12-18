@@ -277,7 +277,7 @@ export function gmmHmmAlgorithm(
       metrics: {
         ...(s.logLikelihood === null ? {} : { logLikelihood: s.logLikelihood }),
         ...(s.gain === null || !Number.isFinite(s.gain) ? {} : { change: s.gain }),
-      } as Record<string, number>,
+      },
       tensors: { weights: { role: 'param', value: s.params.weights.flat(), shape: [K, M] } },
     }),
     serialise: (s) => stateToJson(s),

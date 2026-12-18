@@ -6,5 +6,11 @@ The graphical model types, part of `omai-engine/pgm`: Bayes networks, Markov net
 
 Part of [pgm](../pgm.md).
 
+- function `readBif`: Bayesian network read from the text of a BIF file. `src/lib/pgm/models/bif.ts:51` `omai-engine/pgm`
+- function `writeBif`: BIF text of a Bayesian network. `src/lib/pgm/models/bif.ts:218` `omai-engine/pgm`
+
 - structure `bayesNet`: Discrete Bayesian network from nodes, parents and tables. `src/lib/pgm/models/bayes-net.ts:62` `omai-engine/pgm`
 - structure `hiddenMarkovModel`: Hidden Markov model with categorical or Gaussian emissions. `src/lib/pgm/models/state-space.ts:62` `omai-engine/pgm`
+- structure `sachsStructure`: The Sachs protein signalling graph: eleven nodes, seventeen arcs. `src/lib/pgm/models/textbook.ts:288` `omai-engine/pgm`
+
+- table `textbookNetworks`: Textbook Bayesian networks: sprinkler, Asia, cancer, burglary, student. `src/lib/pgm/models/textbook.ts:55` `omai-engine/pgm`

@@ -61,6 +61,7 @@ import {
   channels,
   defineContract,
   derived,
+  type ObservationOf,
   type RealSteps,
   scalar,
   stateFromJson,
@@ -557,7 +558,7 @@ function svgpSteps(data: LearnData, h: SvgpHyper): Algorithm<SvgpState, SvgpPath
           )
         : undefined
     },
-    observe: (s) => {
+    observe: (s): ObservationOf<SvgpChannels> => {
       const hyper = hyperparameters(p0 === 0 ? h.kernel : withTheta(h.kernel, s.theta)).find((hp) =>
         hp.name.endsWith('lengthScale'),
       )

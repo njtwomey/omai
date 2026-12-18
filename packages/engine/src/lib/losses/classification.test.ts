@@ -47,4 +47,17 @@ describe('classification losses', () => {
     const one = item(L.categoricalFocal([[0.3, -1.2, 2]], [2]))
     expect(item(L.categoricalFocal(x, [2, 1], { ignoreIndex: 1 }))).toBeCloseTo(one, 14)
   })
+
+  it('refuses to broadcast binary predictions against targets of another shape, and takes a single number', () => {
+    const column = [[0.2], [0.5], [0.9]]
+    const row = [0, 1, 1]
+    for (const loss of [L.binaryCrossEntropy, L.binaryCrossEntropyWithLogits, L.focal]) {
+      expect(() => loss(column, row)).toThrow(/differ in shape/)
+      expect(() => loss(row, column)).toThrow(/differ in shape/)
+      expect(() => loss(row, [0, 1])).toThrow(/differ in shape/)
+    }
+    expect(item(L.binaryCrossEntropy([[0.5], [0.5]], 1))).toBeCloseTo(Math.LN2, 14)
+    // posWeight still broadcasts over the last axis.
+    expect(() => L.binaryCrossEntropyWithLogits([[0, 0]], [[1, 0]], { posWeight: [2, 1] })).not.toThrow()
+  })
 })

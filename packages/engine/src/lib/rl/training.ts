@@ -9,11 +9,18 @@ import { foldIn, type Key, key as makeKey } from '../random/index.ts'
 import type { Scene } from '../scene/index.ts'
 import {
   type Algorithm,
+  type ChannelChoices,
   type ChannelTable,
+  type Chosen,
+  channelLogs,
+  channelSources,
   channels,
+  defaultLogContext,
+  type LogContext,
   nullTracer,
   type RealSteps,
   type RunOptions,
+  recordedRun,
   runAlgorithm,
   type StepContext,
   type Stepped,
@@ -24,10 +31,13 @@ import {
   stepChannels,
   stepContext,
   valueTypes,
+  type WrittenChoices,
+  withContract,
 } from '../trace/index.ts'
 import { divergedReturn, emptyHead, type Head, headOf, pushHead, withHeads } from './_history.ts'
-import { type Agent, greedyPolicyOf } from './agent.ts'
+import { type Agent, actAndRecord, greedyPolicyOf, learnAndRecord } from './agent.ts'
 import { type Env, resetAfter } from './env.ts'
+import type { AgentObserved, NoAgentChannels, ObservableAgent } from './observable-agent.ts'
 import { type Episode, evaluatePolicy } from './rollout.ts'
 
 /** A greedy evaluation made during training. */
@@ -77,7 +87,44 @@ export interface TrainOptions {
   readonly evalEnv?: Env<unknown, unknown, unknown>
   /** Keep doubling-spaced checkpoints for replay (default true). */
   readonly checkpoints?: boolean
+  /**
+   * Which parts of each transition to record, by name or `'all'` (default none): what the agent saw and what it did (see
+   * {@link trainingTransitionChannels}). They are messages, so a policy of the caller's keeps them only if it keeps
+   * messages.
+   */
+  readonly observables?: ChannelChoices<TrainingTransitionChannels>
 }
+
+/** What {@link trainingAlgorithm} writes of each transition, when asked (`observables`). */
+export interface TrainingTransitionChannels {
+  readonly 'rl/observation': Stepped<readonly unknown[]>
+  readonly 'rl/action': Stepped<readonly unknown[]>
+}
+
+/**
+ * The channels of a transition: the observation the action was chosen at (the state as the agent saw it) and the action,
+ * each at the step of its reward.
+ *
+ * @index table Typed channels of the training transition: observation and action.
+ * @example
+ * ```ts
+ * import { make, policyAgent, trainAgent } from 'omai-engine/rl'
+ * import { cartPole } from 'omai-engine/environments'
+ * const trained = trainAgent(make(cartPole), policyAgent(() => 1), { maxSteps: 3, observables: { 'rl/action': true } })
+ * trained.observed['rl/action'].values // => [1, 1, 1]
+ * ```
+ */
+export const trainingTransitionChannels: ChannelTable<TrainingTransitionChannels> = {
+  'rl/observation': stepChannel(
+    'the observation the action was chosen at: the state as the agent saw it',
+    valueTypes.json(),
+  ),
+  'rl/action': stepChannel('the action taken', valueTypes.json()),
+}
+
+/** The transition channels switched on, by name. */
+const transitionsOf = (options: TrainOptions, who: string): readonly (keyof TrainingTransitionChannels)[] =>
+  Object.keys(channelLogs(trainingTransitionChannels, options.observables, who)) as (keyof TrainingTransitionChannels)[]
 
 const isPowerOfTwoOrZero = (n: number): boolean => n === 0 || (n & (n - 1)) === 0
 
@@ -150,13 +197,27 @@ function trainStep<G, S, O, A>(
   env: Env<S, O, A>,
   agent: Agent<G, O, A>,
   options: TrainOptions,
+  recorded: readonly (keyof TrainingTransitionChannels)[],
   s: TrainState<G, S, O>,
   ctx: StepContext<TrainingPath>,
 ): TrainState<G, S, O> {
   const keep = options.checkpoints ?? true
-  const action = agent.act(s.agent, s.observation, foldIn(ctx.key, 0))
+  const step = s.totalSteps + 1
+  // What the agent reports goes at the step its reward and statistics do.
+  const agentLog: Pick<LogContext, 'wants' | 'log'> = ctx
+  const written: Pick<LogContext, 'wants' | 'log'> =
+    agent.recording === undefined
+      ? agentLog
+      : { wants: (path) => agentLog.wants(path), log: defaultLogContext(ctx.run, step).log }
+  const action = actAndRecord(agent, s.agent, s.observation, foldIn(ctx.key, 0), written)
+  // Written as messages here: `log` would take a number (a discrete action) for a metric.
+  for (const name of recorded) {
+    if (!ctx.run.wants('message', name)) continue
+    ctx.run.message(step, name, stateToJson(name === 'rl/action' ? action : s.observation))
+  }
   const r = env.step(s.envState, action, foldIn(ctx.key, 1))
-  const g = agent.learn(
+  const g = learnAndRecord(
+    agent,
     s.agent,
     {
       observation: s.observation,
@@ -168,8 +229,8 @@ function trainStep<G, S, O, A>(
       info: r.info,
     },
     foldIn(ctx.key, 2),
+    written,
   )
-  const step = s.totalSteps + 1
   if (ctx.run.wants('metric', 'reward')) ctx.run.metric(step, 'reward', r.reward)
   if (agent.stats !== undefined && ctx.run.enabled) {
     for (const [name, value] of Object.entries(agent.stats(g))) {
@@ -200,7 +261,7 @@ function trainStep<G, S, O, A>(
     let evaluations = heads.evaluations
     if (options.evalEvery !== undefined && episode % options.evalEvery === 0) {
       const evalEnv = (options.evalEnv ?? env) as Env<unknown, O, A>
-      const ev = evaluatePolicy(evalEnv, greedyPolicyOf(agent, g), {
+      const ev = evaluatePolicy(evalEnv, agent.memoryPolicy?.(g) ?? greedyPolicyOf(agent, g), {
         episodes: options.evalEpisodes ?? 5,
         key: foldIn(ctx.key, 9),
         parent: ctx.run,
@@ -314,12 +375,13 @@ export const trainingChannels: ChannelTable<TrainingChannels> = {
  * Training an agent in an environment as an {@link Algorithm}: one environment step per algorithm step (act, step,
  * learn), resetting between episodes. Records the reward each step, the agent's own statistics (its `metrics`: epsilon,
  * losses, TD errors), an `episode` event per episode, the greedy evaluations as child runs with an `evalReturn`
- * metric, and, by policy, a rendered frame per step. Snapshots at doubling step counts let {@link replayEpisode}
- * rebuild any episode cheaply.
+ * metric, and, by policy, a rendered frame per step. The typed channels an {@link ObservableAgent} has switched on are
+ * written each step, at the step of its reward, and so are the parts of the transition asked for with `observables`. Snapshots at doubling step counts let {@link replayEpisode} rebuild any
+ * episode cheaply.
  *
  * @param env - The environment (with its time limit, as from `make`).
  * @param agent - The agent.
- * @param options - Episodes, evaluation schedule and checkpoints.
+ * @param options - Episodes, evaluation schedule, checkpoints and the transition channels.
  * @returns The algorithm.
  * @concept agents
  * @index algorithm The RL training loop: act, step, learn, evaluate.
@@ -335,6 +397,36 @@ export function trainingAlgorithm<G, S, O, A>(
   agent: Agent<G, O, A>,
   options: TrainOptions = {},
 ): Algorithm<TrainState<G, S, O>, keyof TrainingChannels> {
+  const schema = channels({
+    metrics: {
+      reward: { description: trainingChannels.reward.description },
+      return: { description: trainingChannels.return.description },
+      ...(options.evalEvery === undefined
+        ? {}
+        : { evalReturn: { description: trainingChannels.evalReturn.description, direction: 'higher' as const } }),
+      ...(agent.metrics ?? {}),
+    },
+    messages: {
+      'rl/episode/end': {
+        description: trainingChannels['rl/episode/end'].description,
+        payload: {
+          episode: 'its index',
+          return: 'its return',
+          length: 'its steps',
+          terminated: 'whether the environment ended it, and not the time limit',
+        },
+      },
+    },
+    episodes: true,
+    frames: true,
+  })
+  const recorded = transitionsOf(options, 'trainingAlgorithm')
+  const sources = Object.fromEntries(
+    Object.entries(channelSources(trainingTransitionChannels)).filter(([name]) =>
+      (recorded as readonly string[]).includes(name),
+    ),
+  )
+  const reported = agent.recording === undefined ? schema : withContract(schema, agent.recording.sources)
   return {
     name: `train:${agent.name}`,
     config: {
@@ -343,31 +435,9 @@ export function trainingAlgorithm<G, S, O, A>(
       episodes: options.episodes ?? null,
       evalEvery: options.evalEvery ?? null,
     } as Json,
-    schema: channels({
-      metrics: {
-        reward: { description: trainingChannels.reward.description },
-        return: { description: trainingChannels.return.description },
-        ...(options.evalEvery === undefined
-          ? {}
-          : { evalReturn: { description: trainingChannels.evalReturn.description, direction: 'higher' as const } }),
-        ...(agent.metrics ?? {}),
-      },
-      messages: {
-        'rl/episode/end': {
-          description: trainingChannels['rl/episode/end'].description,
-          payload: {
-            episode: 'its index',
-            return: 'its return',
-            length: 'its steps',
-            terminated: 'whether the environment ended it, and not the time limit',
-          },
-        },
-      },
-      episodes: true,
-      frames: true,
-    }),
+    schema: recorded.length === 0 ? reported : withContract(reported, sources),
     init: (k) => initialState(env, agent, k, options.checkpoints ?? true),
-    step: (s, ctx) => trainStep(env, agent, options, s, ctx),
+    step: (s, ctx) => trainStep(env, agent, options, recorded, s, ctx),
     done: (s) =>
       divergedReturn(s) ?? (options.episodes !== undefined && s.episode >= options.episodes ? 'completed' : undefined),
     reason: (s, _t, status) => {
@@ -401,14 +471,16 @@ export interface TrainResult<G, S, O> {
 }
 
 /**
- * Train an agent for a number of episodes or environment steps (the stable-baselines3 `learn` loop), traced.
+ * Train an agent for a number of episodes or environment steps (the stable-baselines3 `learn` loop), traced. For an
+ * {@link ObservableAgent}, or with `observables`, the result has `observed`: the channels switched on, a series each.
  *
  * @param env - The environment (with its time limit).
  * @param agent - The agent.
- * @param options - Episodes or a step budget (`maxSteps`, default 100000), evaluation, checkpoints, and the run options
- *   (key, seed, tracer, policy).
+ * @param options - Episodes or a step budget (`maxSteps`, default 100000), evaluation, checkpoints, the transition
+ *   channels (`observables`), and the run options (key, seed, tracer, policy).
  * @returns The trained agent state, returns per episode, evaluations and the final state.
- * @throws OmaiError with code `value` when neither `episodes` nor `maxSteps` is given.
+ * @throws OmaiError with code `value` when neither `episodes` nor `maxSteps` is given, and for a channel name the
+ *   transition does not have.
  * @concept agents
  * @index function Train an agent in an environment, with periodic evaluation.
  * @example
@@ -418,26 +490,69 @@ export interface TrainResult<G, S, O> {
  * trainAgent(make(cartPole), policyAgent(() => 1), { episodes: 2 }).returns.length // => 2
  * ```
  */
+export function trainAgent<
+  G,
+  S,
+  O,
+  A,
+  L,
+  Q,
+  LC,
+  QC,
+  const T extends ChannelChoices<TrainingTransitionChannels> = NoAgentChannels,
+>(
+  env: Env<S, O, A>,
+  agent: ObservableAgent<G, O, A, L, Q, LC, QC>,
+  options?: TrainOptions &
+    Partial<RunOptions> & { readonly observables?: WrittenChoices<T, TrainingTransitionChannels> },
+): TrainResult<G, S, O> & {
+  readonly observed: AgentObserved<L, Q, LC, QC> & Chosen<TrainingTransitionChannels, T>
+}
+export function trainAgent<G, S, O, A, const T extends ChannelChoices<TrainingTransitionChannels>>(
+  env: Env<S, O, A>,
+  agent: Agent<G, O, A>,
+  options: TrainOptions & Partial<RunOptions> & { readonly observables: WrittenChoices<T, TrainingTransitionChannels> },
+): TrainResult<G, S, O> & { readonly observed: Chosen<TrainingTransitionChannels, T> }
+export function trainAgent<G, S, O, A>(
+  env: Env<S, O, A>,
+  agent: Agent<G, O, A>,
+  options?: TrainOptions & Partial<RunOptions>,
+): TrainResult<G, S, O>
 export function trainAgent<G, S, O, A>(
   env: Env<S, O, A>,
   agent: Agent<G, O, A>,
   options: TrainOptions & Partial<RunOptions> = {},
-): TrainResult<G, S, O> {
-  const { episodes, evalEvery, evalEpisodes, evalEnv, checkpoints, maxSteps, ...run } = options
+): TrainResult<G, S, O> & { readonly observed?: Readonly<Record<string, unknown>> } {
+  const { episodes, evalEvery, evalEpisodes, evalEnv, checkpoints, observables, maxSteps, ...run } = options
   if (episodes === undefined && maxSteps === undefined) {
     throw new OmaiError('value', 'trainAgent: give episodes or maxSteps')
   }
   const key = run.key ?? makeKey(run.seed ?? 0)
+  const chosen = channelLogs(trainingTransitionChannels, observables, 'trainAgent')
   const alg = trainingAlgorithm(env, agent, {
     ...(episodes === undefined ? {} : { episodes }),
     ...(evalEvery === undefined ? {} : { evalEvery }),
     ...(evalEpisodes === undefined ? {} : { evalEpisodes }),
     ...(evalEnv === undefined ? {} : { evalEnv }),
     ...(checkpoints === undefined ? {} : { checkpoints }),
+    ...(observables === undefined ? {} : { observables }),
   })
-  const result = runAlgorithm(alg, { ...run, key, maxSteps: maxSteps ?? 100_000_000 })
+  const settings = { ...run, key, maxSteps: maxSteps ?? 100_000_000 }
+  const { recording } = agent
+  const asked = Object.keys(chosen).length > 0
+  const result =
+    recording === undefined && !asked
+      ? { ...runAlgorithm(alg, settings), observed: {} }
+      : recordedRun(
+          alg,
+          { ...recording?.table, ...trainingTransitionChannels },
+          { ...recording?.logs, ...chosen },
+          settings,
+        )
   const s = result.state
   return {
+    // An observable agent with nothing switched on has an empty record of it, as its type says.
+    ...('withObservables' in agent || observables !== undefined ? { observed: result.observed } : {}),
     agent: s.agent,
     returns: s.returns,
     lengths: s.lengths,
@@ -493,7 +608,7 @@ export function replayEpisode<G, S, O, A>(
   // Evaluations never change the agent or the environment, so the replay skips them.
   const quiet: TrainOptions = { checkpoints: false }
   const step = (state: TrainState<G, S, O>): TrainState<G, S, O> =>
-    trainStep(env, agent, quiet, state, stepContext(state.totalSteps, foldIn(stepsKey, state.totalSteps), run))
+    trainStep(env, agent, quiet, [], state, stepContext(state.totalSteps, foldIn(stepsKey, state.totalSteps), run))
   while (s.totalSteps < start) s = step(s)
   const observations: O[] = [s.observation]
   const states: S[] = [s.envState]

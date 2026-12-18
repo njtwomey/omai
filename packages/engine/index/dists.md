@@ -4,7 +4,7 @@
 
 Probability distributions, scipy.stats and torch.distributions style: families that follow the `Distribution` contract (`normal`, `gamma`, `beta`, `studentT`, `bernoulli`, `categorical`, `multivariateNormal` and many more; `defineDistribution` makes a new one) with densities, CDFs, quantiles, moments, sampling and reparameterised sampling, plus bijectors, transformed distributions, exponential and GLM families, mixtures and copulas.
 
-101 entries, too many for one page, so this one has the names by folder and file. For a line on each,
+145 entries, too many for one page, so this one has the names by folder and file. For a line on each,
 with its `path:line`, open the page linked under the folder, or search that page for the name.
 
 ## dists
@@ -46,20 +46,24 @@ Files in `src/lib/dists/continuous/`; import from `omai-engine/dists`. One line 
 - `extreme.ts`: `frechet`, `generalisedExtremeValue`, `generalisedPareto`, `gumbel`
 - `gamma.ts`: `chi2`, `erlang`, `exponential`, `gamma`, `inverseGamma`, `inverseGaussian`, `weibull`
 - `heavy-tailed.ts`: `asymmetricLaplace`, `cauchy`, `halfCauchy`, `johnsonSU`, `laplace`, `logistic`, `pareto`, `sinhArcsinh`, `studentT`
+- `lifetime.ts`: `burr`, `burr12`, `chi`, `generalisedGamma`, `gompertz`, `logLogistic`, `lomax`, `maxwell`, `nakagami`, `powerLaw`, `rayleigh`, `rice`
 - `normal.ts`: `halfNormal`, `logNormal`, `normal`, `skewNormal`, `truncatedNormal`
 - `random-matrix.ts`: `marchenkoPasturEdges`, `marchenkoPastur`
 - `sampling-distributions.ts`: `fDistribution`, `kstwo`, `noncentralChi2`, `noncentralF`, `noncentralT`
+- `shapes.ts`: `arcsine`, `continuousBernoulli`, `doubleWeibull`, `exponentiallyModifiedNormal`, `generalisedLogistic`, `generalisedNormal`, `leftLevy`, `levy`, `normalInverseGaussian`, `semicircular`, `tukeyLambda`, `wrappedCauchy`
+- `stable.ts`: `levyStable`
 - `studentised-range.ts`: `studentisedRange`
 
 ## dists/discrete
 
-Discrete distributions, scipy.stats and torch.distributions style, part of `omai-engine/dists`: Bernoulli, binomial and beta-binomial successes, categorical, uniform and ordinal outcomes, and Poisson, negative binomial, hypergeometric and zero-inflated counts.
+Discrete distributions, scipy.stats and torch.distributions style, part of `omai-engine/dists`: Bernoulli, binomial and beta-binomial successes, categorical, uniform and ordinal outcomes, and Poisson, negative binomial, hypergeometric and zero-inflated counts ...
 
 Files in `src/lib/dists/discrete/`; import from `omai-engine/dists`. One line per name: [dists/discrete.md](dists/discrete.md).
 
 - `binary.ts`: `bernoulli`, `betaBinomial`, `binomial`
 - `categorical.ts`: `categorical`, `discreteUniform`, `oneHotCategorical`, `orderedCategorical`, `orderedLogistic`, `orderedProbit`
 - `counts.ts`: `geometric`, `hurdle`, `hypergeometric`, `negativeBinomial`, `poisson`, `zeroInflated`, `zeroInflatedNegativeBinomial`, `zeroInflatedPoisson`
+- `tails.ts`: `betaNegativeBinomial`, `discreteLaplace`, `logSeries`, `planck`, `poissonBinomial`, `skellam`, `yuleSimon`, `zipf`, `zipfian`
 
 ## dists/families
 
@@ -79,7 +83,10 @@ Files in `src/lib/dists/multivariate/`; import from `omai-engine/dists`. One lin
 - `archimedean-copulas.ts`: `claytonCopula`, `frankCopula`, `gumbelCopula`
 - `copula-fitting.ts`: `fitCopula`
 - `copulas.ts`: `copulaDistribution`, `gaussianCopula`, `studentTCopula`
-- `directional.ts`: `powerSpherical`, `vonMises`, `vonMisesFisher`
+- `directional.ts`: `uniformDirection`, `powerSpherical`, `vonMises`, `vonMisesFisher`
+- `joint.ts`: `multivariateHypergeometric`, `normalInverseGamma`
 - `matrix.ts`: `inverseWishart`, `lkj`, `lkjCholesky`, `wishart`
 - `normal.ts`: `lowRankMultivariateNormal`, `matrixNormal`, `multivariateNormal`
+- `random-matrices.ts`: `randomCorrelation`, `randomOrthogonal`, `randomRotation`, `randomUnitary`, `randomTable`
 - `simplex.ts`: `dirichlet`, `dirichletMultinomial`, `logisticNormal`, `multinomial`
+- `student-t.ts`: `matrixStudentT`, `multivariateStudentT`

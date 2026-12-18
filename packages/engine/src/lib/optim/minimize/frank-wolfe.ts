@@ -12,8 +12,11 @@ import {
   type ChannelTable,
   type CountSteps,
   type RealSteps,
+  type Stepped,
+  stepChannel,
   stepChannels,
   type TensorSteps,
+  valueTypes,
 } from '../../trace/index.ts'
 import {
   configOf,
@@ -196,6 +199,7 @@ export interface FrankWolfeChannels {
   readonly activeAtoms: CountSteps
   readonly x: TensorSteps<'float64'>
   readonly grad: TensorSteps<'float64'>
+  readonly stepKind: Stepped<readonly string[]>
 }
 
 /**
@@ -204,7 +208,7 @@ export interface FrankWolfeChannels {
  * @example
  * ```ts
  * import { frankWolfeChannels } from 'omai-engine/optim/minimize'
- * Object.keys(frankWolfeChannels).length // => 9
+ * Object.keys(frankWolfeChannels).length // => 10
  * ```
  */
 export const frankWolfeChannels: ChannelTable<FrankWolfeChannels> = {
@@ -217,6 +221,7 @@ export const frankWolfeChannels: ChannelTable<FrankWolfeChannels> = {
   activeAtoms: stepChannels.integer('size of the active set'),
   x: stepChannels.float64('current iterate', 'n'),
   grad: stepChannels.float64('gradient at the iterate', 'n'),
+  stepKind: stepChannel('the kind of step taken: frankWolfe, away, drop or pairwise', valueTypes.text()),
 }
 
 /**
@@ -265,11 +270,11 @@ export function frankWolfeAlgorithm(
     config: configOf({ ...options, variant, gapTol }),
     schema: vectorSchema({
       metrics: {
-        gap: { description: frankWolfeChannels.gap.description, direction: 'lower' },
+        gap: { description: frankWolfeChannels.gap.description, direction: 'lower', quantity: 'gap' },
         lipschitz: { description: frankWolfeChannels.lipschitz.description },
         activeAtoms: { description: frankWolfeChannels.activeAtoms.description },
       },
-      messages: { step: { description: 'the kind of step taken: frankWolfe, away, drop or pairwise' } },
+      messages: { stepKind: { description: frankWolfeChannels.stepKind.description } },
     }),
     init: () => {
       const x = Float64Array.from(obj.x0)
@@ -386,9 +391,9 @@ export function frankWolfeAlgorithm(
     done: vectorDone,
     reason: vectorReason,
     observe: (s) =>
-      observeVector(s, {
+      observeVector<FrankWolfeChannels>(s, {
         metrics: { gap: s.gap, lipschitz: s.lipschitz, activeAtoms: s.active.length },
-        messages: [{ kind: 'step', payload: s.kind }],
+        messages: [{ kind: 'stepKind', payload: s.kind }],
       }),
   }
 }

@@ -11,8 +11,9 @@ import { chdtrc, fdtrc } from '../numerics/special/index.ts'
 import { dict, int, real, type Space } from '../space/index.ts'
 import { fOneway } from '../stats/tests/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { inputNames } from './_shared.ts'
-import { defineEstimator, type Estimator, type FitOptions, type Fitted, type LearnData } from './estimator.ts'
+import { inputNames, recordedFit } from './_shared.ts'
+import { type DefinedEstimator, defineEstimator, NOTHING_TO_OBSERVE } from './bases/defined.ts'
+import { type Estimator, type FitOptions, type Fitted, type Holding, holding, type LearnData } from './estimator.ts'
 import { columnOf, encodeLabels, fromView, matrixView, takeColumns, targetVector } from './validation.ts'
 
 /** Scores and p-values of each feature from a univariate test. */
@@ -293,13 +294,14 @@ function selector<H extends object = Record<string, never>>(
   hyperSpace: (() => Space) | undefined,
   select: (data: LearnData, options: FitOptions, hyper: H) => SelectorParams,
   hyper: H = {} as H,
-): Estimator<H, FittedSelector> {
+): DefinedEstimator<H, SelectorParams, SelectorVerbs> {
   return defineEstimator(
     {
       name,
       kind: 'transformer',
+      channels: NOTHING_TO_OBSERVE,
       ...(hyperSpace === undefined ? {} : { hyperSpace }),
-      fit: (data, h: H, options) => select(data, options, h),
+      fit: recordedFit(name, (data, h: H, options) => select(data, options, h)),
       methods: (p) => selectorVerbs(p.support, name),
     },
     hyper,
@@ -319,7 +321,9 @@ function selector<H extends object = Record<string, never>>(
  * varianceThreshold().fit({ x: [[1, 0], [1, 2], [1, 4]] }).support // => [false, true]
  * ```
  */
-export function varianceThreshold(threshold = 0): Estimator<Record<string, never>, FittedSelector> {
+export function varianceThreshold(
+  threshold = 0,
+): DefinedEstimator<Record<string, never>, SelectorParams, SelectorVerbs> {
   return selector('variance-threshold', undefined, (data) => {
     const m = matrixView(data.x, 'varianceThreshold', { allowNaN: true })
     const scores = Array.from({ length: m.d }, (_, j) => {
@@ -368,7 +372,7 @@ function univariate(
  */
 export function selectKBest(
   options: { readonly scoreFunc?: ScoreFunction; readonly k?: number | 'all' } = {},
-): Estimator<{ readonly k: number | 'all' }, FittedSelector> {
+): DefinedEstimator<{ readonly k: number | 'all' }, SelectorParams, SelectorVerbs> {
   const scoreFunc = options.scoreFunc ?? fClassif
   return selector(
     'select-k-best',
@@ -401,7 +405,7 @@ export function selectKBest(
  */
 export function selectPercentile(
   options: { readonly scoreFunc?: ScoreFunction; readonly percentile?: number } = {},
-): Estimator<{ readonly percentile: number }, FittedSelector> {
+): DefinedEstimator<{ readonly percentile: number }, SelectorParams, SelectorVerbs> {
   const scoreFunc = options.scoreFunc ?? fClassif
   const checked = (percentile: number): number => {
     if (!(percentile >= 0 && percentile <= 100))
@@ -450,7 +454,7 @@ export type PValueControl = 'fpr' | 'fdr' | 'fwe'
 export function selectByPValue(
   control: PValueControl,
   options: { readonly scoreFunc?: ScoreFunction; readonly alpha?: number } = {},
-): Estimator<{ readonly alpha: number }, FittedSelector> {
+): DefinedEstimator<{ readonly alpha: number }, SelectorParams, SelectorVerbs> {
   const scoreFunc = options.scoreFunc ?? fClassif
   return selector(
     `select-${control}`,
@@ -510,39 +514,44 @@ function resolveThreshold(threshold: number | string, importances: readonly numb
  * @index estimator Keep the features a fitted model finds important.
  * @example
  * ```ts
- * import { defineEstimator, selectFromModel } from 'omai-engine/learn'
- * const fixed = defineEstimator({ name: 'fixed', kind: 'regressor', fit: () => ({}), methods: () => ({ featureImportances: [0.1, 2, 0.5] }) }, {})
+ * import { defineEstimator, NOTHING_TO_OBSERVE, selectFromModel } from 'omai-engine/learn'
+ * const fixed = defineEstimator({ name: 'fixed', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: () => ({ featureImportances: [0.1, 2, 0.5] }) }, {})
  * selectFromModel({ estimator: fixed }).fit({ x: [[0, 0, 0]], y: [0] }).support // => [false, true, false]
  * ```
  */
-export function selectFromModel(
-  options: SelectFromModelOptions,
-): Estimator<SelectFromModelOptions, Fitted<FromModelParams> & SelectorVerbs> {
-  return defineEstimator(
-    {
-      name: 'select-from-model',
-      kind: 'transformer',
-      fit: (data, h, fitOptions) => {
-        const fitted = h.estimator.fit(data, fitOptions)
-        const imp = fitted.featureImportances
-        if (imp === undefined)
-          throw new OmaiError('value', `selectFromModel: ${fitted.estimator} reports no featureImportances`)
-        const threshold = resolveThreshold(h.threshold ?? 'mean', imp)
-        let support = imp.map((v) => v >= threshold)
-        if (h.maxFeatures !== undefined) {
-          const top = new Set(
-            imp
-              .map((v, j) => ({ v, j }))
-              .sort((a, b) => b.v - a.v || a.j - b.j)
-              .slice(0, h.maxFeatures)
-              .map((e) => e.j),
-          )
-          support = support.map((s, j) => s && top.has(j))
-        }
-        return { support, scores: [...imp], pValues: null, threshold, estimator: fitted.params }
+export function selectFromModel<E extends Estimator>(
+  options: SelectFromModelOptions & { readonly estimator: E },
+): Holding<DefinedEstimator<SelectFromModelOptions, FromModelParams, SelectorVerbs>, E> {
+  return holding(
+    defineEstimator(
+      {
+        name: 'select-from-model',
+        kind: 'transformer',
+        channels: NOTHING_TO_OBSERVE,
+        fit: recordedFit('select-from-model', (data, h, fitOptions) => {
+          const fitted = h.estimator.fit(data, fitOptions)
+          const imp = fitted.featureImportances
+          if (imp === undefined)
+            throw new OmaiError('value', `selectFromModel: ${fitted.estimator} reports no featureImportances`)
+          const threshold = resolveThreshold(h.threshold ?? 'mean', imp)
+          let support = imp.map((v) => v >= threshold)
+          if (h.maxFeatures !== undefined) {
+            const top = new Set(
+              imp
+                .map((v, j) => ({ v, j }))
+                .sort((a, b) => b.v - a.v || a.j - b.j)
+                .slice(0, h.maxFeatures)
+                .map((e) => e.j),
+            )
+            support = support.map((s, j) => s && top.has(j))
+          }
+          return { support, scores: [...imp], pValues: null, threshold, estimator: fitted.params }
+        }),
+        methods: (p) => selectorVerbs(p.support, 'selectFromModel'),
       },
-      methods: (p) => selectorVerbs(p.support, 'selectFromModel'),
-    },
-    options,
+      options,
+    ),
+    'estimator',
+    options.estimator,
   )
 }

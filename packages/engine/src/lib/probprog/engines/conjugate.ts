@@ -35,13 +35,15 @@ import {
   toFlat,
   type Value,
 } from '../../tensor/index.ts'
+import type { TraceTarget } from '../../trace/index.ts'
 import { unexpanded } from '../_expand.ts'
 import { analyse, type ConjugateStructure, fixedParameters, type ProgramAnalysis } from '../analysis.ts'
 import { logJoint } from '../density.ts'
 import type { ProgramTrace } from '../handlers.ts'
 import { definePosterior, type Posterior } from '../posterior.ts'
 import type { Model } from '../primitives.ts'
-import { type EngineRunOptions, feasibility, type InferenceEngine } from './engine.ts'
+import { recordExact } from './_record.ts'
+import { type EngineRunOptions, feasibility, type InferenceEngine, runTracing } from './engine.ts'
 
 const product = (shape: readonly number[]): number => shape.reduce((a, b) => a * b, 1)
 
@@ -211,6 +213,7 @@ export function conjugatePredictive(
  * @param model - The program.
  * @param data - Its data.
  * @param analysis - Its analysis (default: analysed here).
+ * @param tracing - Tracer, policy and parent run; given either, the computation is recorded as a run of one step.
  * @returns The exact posterior; `diagnostics.predictive` lists the sites with a closed-form predictive.
  * @throws OmaiError with code `value` when the program is not fully conjugate.
  * @concept conjugate-priors
@@ -224,7 +227,17 @@ export function conjugatePredictive(
  * item(conjugateInference(model, [1, 2, 3]).mean('mu')) // => 1.5
  * ```
  */
-export function conjugateInference<D = void>(model: Model<D>, data: D, analysis?: ProgramAnalysis): Posterior {
+export function conjugateInference<D = void>(
+  model: Model<D>,
+  data: D,
+  analysis?: ProgramAnalysis,
+  tracing: TraceTarget = {},
+): Posterior {
+  return recordExact('conjugateInference', tracing, () => conjugate(model, data, analysis))
+}
+
+/** {@link conjugateInference} without its record. */
+function conjugate<D>(model: Model<D>, data: D, analysis: ProgramAnalysis | undefined): Posterior {
   const a = analysis ?? analyse(model, data)
   if (!a.fullyConjugate) throw new OmaiError('value', 'conjugateInference: the program is not fully conjugate')
   const t = a.prototype
@@ -307,7 +320,7 @@ export function conjugateEngine(): InferenceEngine {
         `every latent site is a conjugate prior (${a.conjugate.map((c) => `${c.priorFamily}-${c.likelihood}`).join(', ')})`,
       )
     },
-    run: <D>(model: Model<D>, data: D, a: ProgramAnalysis, _options: EngineRunOptions) =>
-      conjugateInference(model, data, a),
+    run: <D>(model: Model<D>, data: D, a: ProgramAnalysis, options: EngineRunOptions) =>
+      conjugateInference(model, data, a, runTracing(options)),
   }
 }

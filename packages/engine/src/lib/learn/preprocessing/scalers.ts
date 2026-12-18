@@ -12,10 +12,11 @@ import { bool, choice, dict, int, type Space } from '../../space/index.ts'
 import { boxcox, invBoxcox, invYeojohnson, quantile, yeojohnson } from '../../stats/index.ts'
 import { fromStorage, linspace, type Tensor, type TensorLike, toFlat } from '../../tensor/index.ts'
 import type { ChannelTable } from '../../trace/index.ts'
-import { handleZeros, inputNames, keyFor, mapColumns, mapEntries, present } from '../_shared.ts'
+import { handleZeros, inputNames, keyFor, mapColumns, mapEntries, present, recordedFit } from '../_shared.ts'
+import { type DefinedEstimator, defineEstimator, NOTHING_TO_OBSERVE } from '../bases/defined.ts'
 import { NO_CHANNELS, type NoChannels, type PredictChain, type TransformerAnswers } from '../bases/observable.ts'
 import { type DirectValue, type ObservableDirectEstimator, observableEstimator } from '../bases/observable-direct.ts'
-import { defineEstimator, type Estimator, type FitOptions, type Fitted, type LearnData } from '../estimator.ts'
+import type { FitOptions, Fitted, LearnData } from '../estimator.ts'
 import { columnOf, fromView, type MatrixView, matrixView, sampleWeightsOf, takeRows } from '../validation.ts'
 import {
   CENTRED_PREDICT,
@@ -101,7 +102,7 @@ function observableScaler<H extends object, P extends Json, Q>(spec: {
       defaults: hyper,
       hyperSpace: spec.hyperSpace,
       channels: { fit: NO_CHANNELS, predict: spec.predict },
-      fit: (data, h, options) => spec.fit(data, h, options),
+      fit: recordedFit(spec.name, (data, h, options) => spec.fit(data, h, options)),
       chain: (p, h) => {
         const maps = spec.maps(p, h)
         const d = spec.width(p)
@@ -314,12 +315,13 @@ export type MaxAbsScalerParams = { readonly maxAbs: number[]; readonly scale: nu
  * toArray(maxAbsScaler().fit({ x: [[-4], [2]] }).transform([[1]])) // => [[0.25]]
  * ```
  */
-export function maxAbsScaler(): Estimator<Record<string, never>, FittedScaler<MaxAbsScalerParams>> {
+export function maxAbsScaler(): DefinedEstimator<Record<string, never>, MaxAbsScalerParams, ScalerVerbs> {
   return defineEstimator(
     {
       name: 'max-abs-scaler',
       kind: 'transformer',
-      fit: (data) => {
+      channels: NOTHING_TO_OBSERVE,
+      fit: recordedFit('max-abs-scaler', (data) => {
         const m = matrixView(data.x, 'maxAbsScaler', { allowNaN: true })
         const maxAbs: number[] = []
         for (let j = 0; j < m.d; j++) {
@@ -327,7 +329,7 @@ export function maxAbsScaler(): Estimator<Record<string, never>, FittedScaler<Ma
           maxAbs.push(Math.max(Math.abs(a), Math.abs(b)))
         }
         return { maxAbs, scale: maxAbs.map((v) => (Number.isNaN(v) ? 1 : handleZeros(v))) }
-      },
+      }),
       methods: (p) =>
         scalerVerbs(
           'maxAbsScaler',
@@ -452,7 +454,7 @@ export function normalizer(hyper: { readonly norm?: RowNorm } = {}): ObservableD
       defaults: { norm: hyper.norm ?? 'l2' },
       hyperSpace: (): Space => dict({ norm: choice(['l1', 'l2', 'max']) }),
       channels: { fit: NO_CHANNELS, predict: NORM_PREDICT },
-      fit: (data) => ({ nFeatures: matrixView(data.x, 'normalizer').d }),
+      fit: recordedFit('normalizer', (data) => ({ nFeatures: matrixView(data.x, 'normalizer').d })),
       chain: (p, h) => (x, step) => {
         const rows = step('rows', () => matrixView(x, 'normalizer', { nFeatures: p.nFeatures }))
         const norms = step('norms', () => rowNorms(rows(), h.norm))

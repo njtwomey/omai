@@ -11,6 +11,7 @@ import {
   type ChannelTable,
   type CountSteps,
   channels,
+  type ObservationOf,
   runAlgorithm,
   type Stepped,
   stepChannel,
@@ -488,11 +489,11 @@ export function topKFuzzyAlgorithm(
       if (s.best.size > k) s.best.pop()
       return { ...s, next: i + 1, verified: s.verified + 1, last: { value, outcome: 'kept', distance: d } }
     },
-    done: (s) => (s.next >= candidates.length ? 'converged' : undefined),
+    done: (s) => (s.next >= candidates.length ? 'completed' : undefined),
     reason: () => 'every candidate has been checked',
-    observe: (s) => ({
+    observe: (s): ObservationOf<TopKFuzzyChannels> => ({
       metrics: { prunedByLength: s.prunedByLength, prunedEarly: s.prunedEarly, verified: s.verified },
-      ...(s.last === undefined ? {} : { messages: [{ kind: 'candidate', payload: { ...s.last } as Json }] }),
+      ...(s.last === undefined ? {} : { messages: [{ kind: 'candidate', payload: { ...s.last } }] }),
     }),
   }
 }

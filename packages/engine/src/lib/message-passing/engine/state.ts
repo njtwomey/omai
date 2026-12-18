@@ -6,7 +6,7 @@
 
 import type { Json } from '../../base/index.ts'
 import type { Eta } from '../core/types.ts'
-import type { Projection } from './projections.ts'
+import type { EvidenceKind, Projection } from './projections.ts'
 import type { CustomOrder, Granularity, ScheduleKind } from './schedules.ts'
 
 /** What to do when an update would make a proper belief improper (a negative precision: the usual failure of EP). */
@@ -22,9 +22,9 @@ export interface InitialMessage {
 }
 
 /** The slots of the engine. */
-export interface EngineSettings {
+export interface EngineSettings<E extends EvidenceKind = EvidenceKind> {
   /** The message rule: moment matching, expected log, sum-product. */
-  readonly projection: Projection
+  readonly projection: Projection<E>
   /** The order of a sweep. */
   readonly schedule: ScheduleKind
   /** The order of a `custom` schedule. */
@@ -86,6 +86,8 @@ export interface MpState {
   /** The largest change of a belief over the last completed sweep (Infinity before the first). */
   readonly change: number
   readonly improper: ImproperCounts
+  /** The same counts edge by edge, for the edges the improper policy has acted on; absent while it has acted on none. */
+  readonly repairs?: Readonly<Record<string, ImproperCounts>>
   /** The edges sent by the last step. */
   readonly sent: readonly number[]
   /** The residual schedule: the message each edge would send, and how far it is from the one it has. */

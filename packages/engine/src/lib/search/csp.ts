@@ -7,16 +7,22 @@
 
 import { type Json, OmaiError } from '../base/index.ts'
 import { Generator } from '../random/index.ts'
+import { arange, type Tensor, tensor, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
   type CountSteps,
   channels,
+  type Observation,
+  type ObservationOf,
+  type ObservedMessage,
+  type ObservedMetrics,
   type RealSteps,
   runAlgorithm,
   type Stepped,
   stepChannel,
   stepChannels,
+  type TensorSteps,
   type TraceSchema,
   valueTypes,
 } from '../trace/index.ts'
@@ -346,6 +352,31 @@ function domainsOut<D>(m: Model<D>, d: Domains): Record<string, D[]> {
   return out
 }
 
+/**
+ * The alive values of every variable as rows of 0 and 1, one row per variable over its values in their order, padded
+ * with 0 to the longest domain.
+ */
+function domainTensor<D>(m: Model<D>, d: Domains): { readonly value: Tensor; readonly shape: number[] } {
+  const width = m.values.reduce((w, v) => Math.max(w, v.length), 0)
+  const columns = [...toFlat(arange(width))]
+  const mask = d.alive.map((row) => columns.map((a) => row[a] ?? 0))
+  return { value: tensor(mask, { dtype: 'int32' }), shape: [m.n, width] }
+}
+
+const DOMAINS_TENSOR = {
+  domains: {
+    role: 'state',
+    description: 'the values still alive (1) of each variable, one row per variable',
+    shape: ['variables', 'values'],
+  },
+} as const
+
+const DOMAINS_CHANNEL = stepChannels.int32(
+  'the values still alive (1) of each variable, one row per variable over its values in their order',
+  'variables',
+  'values',
+)
+
 /** The result of {@link ac3}. */
 export interface ArcConsistency<D> {
   /** False when some domain was emptied (the CSP has no solution). */
@@ -412,6 +443,7 @@ export interface Ac3Channels {
   readonly revisions: RealSteps
   readonly queued: CountSteps
   readonly revise: Stepped<readonly Json[]>
+  readonly domains: TensorSteps<'int32'>
 }
 
 /**
@@ -420,13 +452,14 @@ export interface Ac3Channels {
  * @example
  * ```ts
  * import { ac3Channels } from 'omai-engine/search'
- * Object.keys(ac3Channels) // => ['revisions', 'queued', 'revise']
+ * Object.keys(ac3Channels) // => ['revisions', 'queued', 'revise', 'domains']
  * ```
  */
 export const ac3Channels: ChannelTable<Ac3Channels> = {
   revisions: stepChannels.real('arc revisions so far'),
   queued: stepChannels.integer('arcs in the queue'),
   revise: stepChannel('an arc revised', valueTypes.json()),
+  domains: DOMAINS_CHANNEL,
 }
 
 function ac3Engine<D>(problem: Csp<D>, domains?: Readonly<Record<string, readonly D[]>>): Algorithm<Ac3Internal<D>> {
@@ -445,6 +478,7 @@ function ac3Engine<D>(problem: Csp<D>, domains?: Readonly<Record<string, readonl
           payload: { variable: 'name', constraint: 'constraint index', removed: 'values removed' },
         },
       },
+      tensors: DOMAINS_TENSOR,
     }),
     init: () => {
       const model = compile(start, 'ac3')
@@ -486,9 +520,10 @@ function ac3Engine<D>(problem: Csp<D>, domains?: Readonly<Record<string, readonl
     done: (s) => (s.done ? (s.consistent ? 'converged' : 'stopped') : undefined),
     reason: (_s, _t, status) =>
       status === 'stopped' ? 'a domain is empty: the constraints cannot all be met' : undefined,
-    observe: (s) => ({
+    observe: (s): ObservationOf<Ac3Channels> => ({
       metrics: { revisions: s.revisions, queued: s.queued },
       messages: s.last === null ? [] : [{ kind: 'revise', payload: s.last }],
+      tensors: { domains: { role: 'state', ...domainTensor(s.model, s.domains) } },
     }),
   }
 }
@@ -552,6 +587,14 @@ export interface CspResult<D> {
   readonly pruned: number
 }
 
+/**
+ * What a step of backtracking did: a message of one of its channels, or a domain left empty by inference (`wipeout`),
+ * which the channel table does not list.
+ */
+export type BacktrackingEvent =
+  | ObservedMessage<BacktrackingChannels>
+  | { readonly kind: 'wipeout'; readonly payload: Json }
+
 /** The state of a traced backtracking search, as seen by observers. */
 export interface BacktrackingState {
   readonly status: 'running' | 'solved' | 'failure'
@@ -560,7 +603,7 @@ export interface BacktrackingState {
   readonly backtracks: number
   readonly solutions: number
   /** What the last step did. */
-  readonly event: { readonly kind: string; readonly payload: Json } | null
+  readonly event: BacktrackingEvent | null
 }
 
 interface Frame {
@@ -576,7 +619,7 @@ interface BtState<D> extends BacktrackingState {
   assignments: number
   backtracks: number
   solutions: number
-  event: { kind: string; payload: Json } | null
+  event: BacktrackingEvent | null
   readonly model: Model<D>
   readonly domains: Domains
   readonly assigned: Int32Array
@@ -604,7 +647,7 @@ const CSP_MESSAGES = {
 }
 
 /** The channels of backtracking without inference. */
-const CSP_SCHEMA: TraceSchema = channels({ metrics: CSP_METRICS, messages: CSP_MESSAGES })
+const CSP_SCHEMA: TraceSchema = channels({ metrics: CSP_METRICS, messages: CSP_MESSAGES, tensors: DOMAINS_TENSOR })
 
 /** The channels of backtracking with inference, which can empty a domain. */
 const INFERENCE_CSP_SCHEMA: TraceSchema = channels({
@@ -613,6 +656,7 @@ const INFERENCE_CSP_SCHEMA: TraceSchema = channels({
     ...CSP_MESSAGES,
     wipeout: { description: 'inference emptied a domain', payload: { variable: 'name', value: 'value' } },
   },
+  tensors: DOMAINS_TENSOR,
 })
 
 function backtracking<D>(problem: Csp<D>, options: BacktrackingOptions): Algorithm<BtState<D>> {
@@ -793,10 +837,19 @@ function backtracking<D>(problem: Csp<D>, options: BacktrackingOptions): Algorit
         : s.status === 'failure'
           ? 'no assignment satisfies every constraint'
           : `maximum number of value attempts (${maxAttempts}) reached`,
-    observe: (s) => ({
-      metrics: { assignments: s.assignments, backtracks: s.backtracks, depth: s.depth, solutions: s.solutions },
-      messages: s.event === null ? [] : [s.event],
-    }),
+    observe: (s): Observation => {
+      const metrics: ObservedMetrics<BacktrackingChannels> = {
+        assignments: s.assignments,
+        backtracks: s.backtracks,
+        depth: s.depth,
+        solutions: s.solutions,
+      }
+      return {
+        metrics,
+        messages: s.event === null ? [] : [s.event],
+        tensors: { domains: { role: 'state', ...domainTensor(s.model, s.domains) } },
+      }
+    },
   }
 }
 
@@ -813,6 +866,7 @@ export interface BacktrackingChannels {
   readonly conflict: Stepped<readonly Json[]>
   readonly backtrack: Stepped<readonly ExhaustedVariable[]>
   readonly solution: Stepped<readonly Json[]>
+  readonly domains: TensorSteps<'int32'>
 }
 
 /**
@@ -821,7 +875,7 @@ export interface BacktrackingChannels {
  * @example
  * ```ts
  * import { backtrackingChannels } from 'omai-engine/search'
- * Object.keys(backtrackingChannels).length // => 8
+ * Object.keys(backtrackingChannels).length // => 9
  * ```
  */
 export const backtrackingChannels: ChannelTable<BacktrackingChannels> = {
@@ -833,6 +887,7 @@ export const backtrackingChannels: ChannelTable<BacktrackingChannels> = {
   conflict: stepChannel('a value rejected by a constraint', valueTypes.json()),
   backtrack: stepChannel('a variable ran out of values', valueTypes.record({ variable: valueTypes.text() })),
   solution: stepChannel('a solution', valueTypes.json()),
+  domains: DOMAINS_CHANNEL,
 }
 
 /**
@@ -1013,7 +1068,7 @@ function minConflictsEngine<D>(problem: Csp<D>, options: { readonly initial?: As
       return s
     },
     done: (s) => (s.conflicts === 0 ? 'converged' : undefined),
-    observe: (s) => ({
+    observe: (s): ObservationOf<MinConflictsChannels> => ({
       metrics: { conflicts: s.conflicts },
       messages:
         s.changed === null

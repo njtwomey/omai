@@ -21,7 +21,6 @@ import {
   derived,
   Log,
   type ObservableMethod,
-  observableMethod,
   type RealSteps,
   stateFromJson,
   stateToJson,
@@ -143,83 +142,86 @@ export function importanceMethod(
     )
   })
   const ensure = guard(options.name ?? 'importance', model, check)
-  const method = defineInferenceMethod<ImportanceRunState, Config, ImportancePath, ModelAnalysis>({
-    name: options.name ?? 'importance',
-    family: 'smc',
-    description: 'importance sampling in batches, with the evidence and the Pareto k-hat',
-    config: importanceKnobs,
-    check,
-    posterior,
-    defaults: { 'importance/draws': Log(), 'importance/ess': Log(), 'importance/logEvidence': Log() },
-    contract: (config): Contract<ImportanceRunState, ImportancePath> =>
-      defineContract({
-        ...channelSources(importanceChannels, { 'importance/logEvidence': { quantity: 'evidence' } }),
-        'importance/snapshot': derived<ImportanceRunState>({
-          cost: 'dear',
-          description:
-            'the weighted posterior of the draws so far as JSON: means, sds, quantiles, evidence, Pareto k-hat',
-          compute: (s) => posteriorJson(posterior(s, config)),
+  const method = defineInferenceMethod<ImportanceRunState, Config, ImportanceChannels, ImportancePath, ModelAnalysis>(
+    {
+      name: options.name ?? 'importance',
+      family: 'smc',
+      description: 'importance sampling in batches, with the evidence and the Pareto k-hat',
+      config: importanceKnobs,
+      check,
+      posterior,
+      defaults: { 'importance/draws': Log(), 'importance/ess': Log(), 'importance/logEvidence': Log() },
+      contract: (config): Contract<ImportanceRunState, ImportancePath> =>
+        defineContract({
+          ...channelSources(importanceChannels, { 'importance/logEvidence': { quantity: 'evidence' } }),
+          'importance/snapshot': derived<ImportanceRunState>({
+            cost: 'dear',
+            description:
+              'the weighted posterior of the draws so far as JSON: means, sds, quantiles, evidence, Pareto k-hat',
+            compute: (s) => posteriorJson(posterior(s, config)),
+          }),
         }),
-      }),
-    make: (config, key): Algorithm<ImportanceRunState, ImportancePath> => {
-      const total = num(config, 'numSamples')
-      const batch = num(config, 'batchSize')
-      return {
-        name: 'probprog/importance-method',
-        config: { numSamples: total, batchSize: batch },
-        init: () => {
-          ensure()
-          return { n: 0, batches: [], logWeights: [] }
-        },
-        step: (s, ctx) => {
-          const b = Math.min(batch, total - s.n)
-          const drawn = Array.from({ length: b }, (_, i) =>
-            importanceDraw(
-              program,
-              undefined,
-              { key: foldIn(key, 0), ...(options.proposal === undefined ? {} : { proposal: options.proposal }) },
-              s.n + i,
-            ),
-          )
-          const traces: ProgramTrace[] = drawn.map((d) => d.trace)
-          const lw = Float64Array.from(toFlat(tensor(drawn.map((d) => d.logWeight))))
-          const first = traces[0]
-          const names =
-            first === undefined
-              ? []
-              : [...first.sites.values()]
-                  .filter((x) => (x.type === 'sample' && !x.isObserved) || x.type === 'deterministic')
-                  .map((x) => x.name)
-          const next = {
-            n: s.n + b,
-            batches: [...s.batches, stackSiteValues(traces, names)],
-            logWeights: [...s.logWeights, lw],
-          }
-          ctx.log('importance/draws', next.n)
-          const all = Float64Array.from(toFlat(concat(next.logWeights.map((x) => asTensor(x)))))
-          if (all.some((v) => Number.isFinite(v))) {
-            ctx.log('importance/logEvidence', logEvidence(all).value)
-            ctx.log('importance/ess', importanceEss(all))
-          }
-          return next
-        },
-        done: (s) => {
-          // A weight of minus infinity is a draw of zero likelihood; one that is not a number, or plus infinity, is not.
-          const last = s.logWeights[s.logWeights.length - 1]
-          if (last?.some((v) => Number.isNaN(v) || v === Number.POSITIVE_INFINITY) === true) return 'diverged'
-          if (s.n < total) return undefined
-          const none = s.logWeights.every((b) => b.every((v) => v === Number.NEGATIVE_INFINITY))
-          return none ? 'failed' : 'completed'
-        },
-        reason: (s, _t, status) => {
-          if (status === 'diverged') return 'a draw has a log weight that is not a number or is infinite'
-          if (status === 'failed') return `all ${s.n} draws have zero likelihood`
-          return `the ${s.n} draws asked for were taken`
-        },
-        serialise: (s) => stateToJson(s),
-        deserialise: (j: Json) => stateFromJson(j) as ImportanceRunState,
-      }
+      make: (config, key): Algorithm<ImportanceRunState, ImportancePath> => {
+        const total = num(config, 'numSamples')
+        const batch = num(config, 'batchSize')
+        return {
+          name: 'probprog/importance-method',
+          config: { numSamples: total, batchSize: batch },
+          init: () => {
+            ensure()
+            return { n: 0, batches: [], logWeights: [] }
+          },
+          step: (s, ctx) => {
+            const b = Math.min(batch, total - s.n)
+            const drawn = Array.from({ length: b }, (_, i) =>
+              importanceDraw(
+                program,
+                undefined,
+                { key: foldIn(key, 0), ...(options.proposal === undefined ? {} : { proposal: options.proposal }) },
+                s.n + i,
+              ),
+            )
+            const traces: ProgramTrace[] = drawn.map((d) => d.trace)
+            const lw = Float64Array.from(toFlat(tensor(drawn.map((d) => d.logWeight))))
+            const first = traces[0]
+            const names =
+              first === undefined
+                ? []
+                : [...first.sites.values()]
+                    .filter((x) => (x.type === 'sample' && !x.isObserved) || x.type === 'deterministic')
+                    .map((x) => x.name)
+            const next = {
+              n: s.n + b,
+              batches: [...s.batches, stackSiteValues(traces, names)],
+              logWeights: [...s.logWeights, lw],
+            }
+            ctx.log('importance/draws', next.n)
+            const all = Float64Array.from(toFlat(concat(next.logWeights.map((x) => asTensor(x)))))
+            if (all.some((v) => Number.isFinite(v))) {
+              ctx.log('importance/logEvidence', logEvidence(all).value)
+              ctx.log('importance/ess', importanceEss(all))
+            }
+            return next
+          },
+          done: (s) => {
+            // A weight of minus infinity is a draw of zero likelihood; one that is not a number, or plus infinity, is not.
+            const last = s.logWeights[s.logWeights.length - 1]
+            if (last?.some((v) => Number.isNaN(v) || v === Number.POSITIVE_INFINITY) === true) return 'diverged'
+            if (s.n < total) return undefined
+            const none = s.logWeights.every((b) => b.every((v) => v === Number.NEGATIVE_INFINITY))
+            return none ? 'failed' : 'completed'
+          },
+          reason: (s, _t, status) => {
+            if (status === 'diverged') return 'a draw has a log weight that is not a number or is infinite'
+            if (status === 'failed') return `all ${s.n} draws have zero likelihood`
+            return `the ${s.n} draws asked for were taken`
+          },
+          serialise: (s) => stateToJson(s),
+          deserialise: (j: Json) => stateFromJson(j) as ImportanceRunState,
+        }
+      },
     },
-  })
-  return observableMethod(method, importanceChannels)
+    importanceChannels,
+  )
+  return method
 }

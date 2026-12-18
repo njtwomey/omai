@@ -6,10 +6,17 @@
 
 import { maxOf, minOf, OmaiError } from '../../base/index.ts'
 import {
+  abs,
   add,
+  any,
+  cast,
   concreteOrThrow,
   div,
+  equal,
+  eye,
   fromStorage,
+  linspace,
+  matmul,
   mul,
   primalOf,
   promoteFloat,
@@ -22,6 +29,7 @@ import {
   toVector,
   type Value,
   where,
+  zeros,
 } from '../../tensor/index.ts'
 import { vectorOf } from '../_vector.ts'
 
@@ -32,12 +40,18 @@ export interface Barycentric {
   readonly weights: Tensor
   /** Values at query points `[q]` (or a scalar). */
   readonly evaluate: (x: TensorLike) => Value
+  /**
+   * The derivative of the given order (default 1) at query points `[q]` (or a scalar), exact for the polynomial: from the
+   * differentiation matrix at the nodes, then the same barycentric form. Zero from order n on.
+   */
+  readonly derivative: (x: TensorLike, order?: number) => Value
 }
 
 /**
  * Polynomial interpolation in the second (true) barycentric form (scipy.interpolate.BarycentricInterpolator):
  * p(x) = sum_j (w_j y_j / (x - x_j)) / sum_j (w_j / (x - x_j)), stable and O(n) per point. Differentiable in the values
- * and the query points; exact at the nodes. Takes the weights as a tensor-like (migration, D-009: were
+ * and the query points away from the nodes; exact at the nodes (where the slope in the query is not carried: use the exact
+ * `derivative`, which is also available to any order). Takes the weights as a tensor-like (migration, D-009: were
  * `readonly number[]`).
  *
  * @param x - Distinct nodes `[n]`.
@@ -64,33 +78,32 @@ export function barycentric(x: TensorLike, y: TensorLike, weights?: TensorLike):
   const wt = fromStorage(Float64Array.from(w), [n], 'float64')
   const evaluate = (query: TensorLike): Value => {
     const [q] = promoteFloat(query) as [Value]
-    const qf = reshape(q, [-1, 1])
-    const qp = toFlat(primalOf(qf))
-    // Exact hits: use the data there (and a dummy difference of 1 to keep the arithmetic finite).
-    const hit = new Float64Array(qp.length * n)
-    const hitAny = new Uint8Array(qp.length)
-    qp.forEach((v, r) => {
-      xs.forEach((node, j) => {
-        if (v === node) {
-          hit[r * n + j] = 1
-          hitAny[r] = 1
-        }
-      })
-    })
-    const hitMask = fromStorage(
-      Uint8Array.from(hit, (v) => v),
-      [qp.length, n],
-      'bool',
-    )
-    const diff = where(hitMask, 1, sub(qf, reshape(nodes, [1, n])))
-    const terms = div(reshape(wt, [1, n]), diff)
-    const yrow = reshape(yv, [1, n])
-    const smooth = div(sum(mul(terms, yrow), 1), sum(terms, 1))
-    const exact = sum(mul(fromStorage(hit, [qp.length, n], 'float64'), yrow), 1)
-    const out = where(fromStorage(hitAny, [qp.length], 'bool'), exact, smooth)
-    return reshape(out, q.shape)
+    const basis = basisMatrix(nodes, wt, q)
+    return reshape(sum(mul(basis, reshape(yv, [1, n])), 1), q.shape)
   }
-  return { nodes, weights: wt, evaluate }
+  const derivative = (query: TensorLike, order = 1): Value => {
+    if (order === 0) return evaluate(query)
+    // The derivative of a polynomial of degree n - 1 is a polynomial of degree n - 1 - order: its values at the nodes
+    // determine it, and the same barycentric form evaluates it.
+    const values = reshape(matmul(differentiationMatrix(nodes, order, wt), reshape(yv, [n, 1])), [n])
+    return barycentric(nodes, values, wt).evaluate(query)
+  }
+  return { nodes, weights: wt, evaluate, derivative }
+}
+
+/**
+ * The Lagrange basis at the query points: entry [r, j] is l_j(x_r) = (w_j / (x_r - x_j)) / sum_k (w_k / (x_r - x_k)). A query
+ * that is a node gives the unit row of that node (the fraction would be 0 / 0 there). Differentiable in the query.
+ */
+function basisMatrix(nodes: Tensor, weights: Tensor, q: Value): Value {
+  const n = nodes.shape[0] as number
+  const qf = reshape(q, [-1, 1])
+  const row = reshape(nodes, [1, n])
+  const hit = equal(primalOf(qf), row)
+  // At a node use a difference of 1 to keep the arithmetic finite; the row is replaced below.
+  const terms = div(reshape(weights, [1, n]), where(hit, 1, sub(qf, row)))
+  const smooth = div(terms, reshape(sum(terms, 1), [-1, 1]))
+  return where(reshape(any(hit, 1), [-1, 1]), cast(hit, 'float64'), smooth)
 }
 
 /**
@@ -114,6 +127,13 @@ export function barycentricWeights(nodes: TensorLike): Tensor<'float64', [number
   return vectorOf(weightsKernel(toVector(nodes, 'barycentricWeights')))
 }
 
+/** The weights divided by the largest in size, so that sums of their ratios stay in range. */
+function scaledWeights(x: readonly number[]): number[] {
+  const w = weightsKernel(x)
+  const scale = maxOf(w.map(Math.abs))
+  return w.map((v) => v / scale)
+}
+
 function weightsKernel(x: readonly number[]): number[] {
   const n = x.length
   const span = maxOf(x) - minOf(x) || 1
@@ -125,6 +145,78 @@ function weightsKernel(x: readonly number[]): number[] {
     if (p === 0) throw new OmaiError('value', 'barycentricWeights: nodes must be distinct')
     return 1 / p
   })
+}
+
+/**
+ * The differentiation matrix of the polynomial through the nodes: row i applied to the values gives the derivative of the
+ * given order at node i, `D y = p^(order)(x)`. Built from the barycentric weights by Welfert's recursion, entry
+ * (k / (x_i - x_j)) (D_ii w_j / w_i - D_ij) for i != j from the matrix of order k - 1, and each diagonal entry so that a row
+ * sums to 0 (the derivative of a constant). Order 0 is the identity; from order n on the matrix is 0.
+ *
+ * @param nodes - Distinct nodes `[n]`.
+ * @param order - The order of the derivative (default 1).
+ * @param weights - Optional precomputed barycentric weights `[n]`.
+ * @returns The matrix `[n, n]`.
+ * @throws OmaiError with code `value` for an order that is not a whole number of zero or more or for repeated nodes, and
+ *   `shape` unless the nodes and weights are vectors of the same length.
+ * @concept polynomial-interpolation
+ * @index function Differentiation matrix of the polynomial through nodes, any order
+ * @example
+ * ```ts
+ * import { differentiationMatrix } from 'omai-engine/numerics/interpolate'
+ * import { matmul, toFlat } from 'omai-engine/tensor'
+ * // Three nodes carry a parabola exactly: the derivative of x^2 at 0, 1, 2 is 0, 2, 4.
+ * const slopes = toFlat(matmul(differentiationMatrix([0, 1, 2]), [[0], [1], [4]]))
+ * Math.max(...slopes.map((v, i) => Math.abs(v - 2 * i))) < 1e-12 // => true
+ * ```
+ */
+export function differentiationMatrix(nodes: TensorLike, order = 1, weights?: TensorLike): Tensor {
+  const xs = toVector(nodes, 'differentiationMatrix')
+  const n = xs.length
+  if (!Number.isInteger(order) || order < 0)
+    throw new OmaiError('value', 'differentiationMatrix: the order must be a whole number of zero or more')
+  const w = weights === undefined ? scaledWeights(xs) : toVector(weights, 'differentiationMatrix')
+  if (w.length !== n) throw new OmaiError('shape', 'differentiationMatrix: the weights must have one entry per node')
+  if (order >= n) return concreteOrThrow(zeros([n, n]), 'differentiationMatrix')
+  const x = vectorOf(xs)
+  const id = eye(n)
+  const off = sub(1, id)
+  // x_i - x_j, with 1 on the diagonal where it is not used.
+  const gap = add(sub(reshape(x, [n, 1]), reshape(x, [1, n])), id)
+  const ratio = div(reshape(vectorOf(w), [1, n]), reshape(vectorOf(w), [n, 1]))
+  let d: Value = id
+  for (let k = 1; k <= order; k++) {
+    const own = reshape(sum(mul(d, id), 1), [n, 1])
+    const outside = mul(div(mul(sub(mul(own, ratio), d), k), gap), off)
+    d = sub(outside, mul(id, reshape(sum(outside, 1), [n, 1])))
+  }
+  return concreteOrThrow(d, 'differentiationMatrix')
+}
+
+/**
+ * The Lebesgue function of a node set at points: the sum over the nodes of |l_j(x)|, with l_j the Lagrange basis. It is 1 at
+ * every node and rises between them; its maximum is the Lebesgue constant, and interpolation error is at most that factor
+ * times the best polynomial approximation error.
+ *
+ * @param nodes - Distinct nodes `[n]`.
+ * @param at - Points `[q]` (or a scalar).
+ * @returns The values, shaped like `at`.
+ * @throws OmaiError with code `value` for repeated nodes and `shape` unless `nodes` is a vector.
+ * @concept polynomial-interpolation
+ * @index function Lebesgue function: sum of |Lagrange basis| at points
+ * @example
+ * ```ts
+ * import { lebesgueFunction } from 'omai-engine/numerics/interpolate'
+ * import { toFlat } from 'omai-engine/tensor'
+ * // On two nodes the basis is (1 - t, t) inside [0, 1], so the sum is 1 there and 2t - 1 beyond the end.
+ * toFlat(lebesgueFunction([0, 1], [0, 0.5, 1, 1.5])).map((v) => Math.round(v * 1e9) / 1e9) // => [1, 1, 1, 2]
+ * ```
+ */
+export function lebesgueFunction(nodes: TensorLike, at: TensorLike): Value {
+  const xs = toVector(nodes, 'lebesgueFunction')
+  const [q] = promoteFloat(at) as [Value]
+  const basis = basisMatrix(vectorOf(xs), vectorOf(scaledWeights(xs)), q)
+  return reshape(sum(abs(basis), 1), q.shape)
 }
 
 /**
@@ -258,27 +350,8 @@ export function chebyshevInterpolant(
  */
 export function lebesgueConstant(points: TensorLike, samples = 2000): number {
   const nodes = toVector(points, 'lebesgueConstant')
-  const w = weightsKernel(nodes)
-  const a = minOf(nodes)
-  const b = maxOf(nodes)
-  let best = 0
-  for (let s = 0; s <= samples; s++) {
-    const x = a + ((b - a) * s) / samples
-    let num = 0
-    let den = 0
-    let hit = false
-    for (let j = 0; j < nodes.length; j++) {
-      const d = x - (nodes[j] ?? 0)
-      if (d === 0) {
-        hit = true
-        break
-      }
-      num += Math.abs((w[j] ?? 0) / d)
-      den += (w[j] ?? 0) / d
-    }
-    best = Math.max(best, hit ? 1 : num / Math.abs(den))
-  }
-  return best
+  const grid = linspace(minOf(nodes), maxOf(nodes), samples + 1)
+  return maxOf(toFlat(lebesgueFunction(nodes, grid)))
 }
 
 /**

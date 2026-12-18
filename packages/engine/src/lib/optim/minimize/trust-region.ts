@@ -11,8 +11,11 @@ import {
   type ChannelTable,
   type CountSteps,
   type RealSteps,
+  type Stepped,
+  stepChannel,
   stepChannels,
   type TensorSteps,
+  valueTypes,
 } from '../../trace/index.ts'
 import {
   configOf,
@@ -120,6 +123,9 @@ export interface TrustRegionState extends VectorState {
   readonly subproblemIterations: number
 }
 
+/** One record of the `stepOutcome` channel: whether the step was accepted, and its reduction ratio. */
+export type TrustStepOutcome = { readonly accepted: boolean; readonly rho: number | null }
+
 /** What {@link trustRegionAlgorithm} and {@link trustRegionOn} write. */
 export interface TrustRegionChannels {
   readonly loss: RealSteps
@@ -131,6 +137,7 @@ export interface TrustRegionChannels {
   readonly subproblemIterations: CountSteps
   readonly x: TensorSteps<'float64'>
   readonly grad: TensorSteps<'float64'>
+  readonly stepOutcome: Stepped<readonly TrustStepOutcome[]>
 }
 
 /**
@@ -139,7 +146,7 @@ export interface TrustRegionChannels {
  * @example
  * ```ts
  * import { trustRegionChannels } from 'omai-engine/optim/minimize'
- * Object.keys(trustRegionChannels).length // => 9
+ * Object.keys(trustRegionChannels).length // => 10
  * ```
  */
 export const trustRegionChannels: ChannelTable<TrustRegionChannels> = {
@@ -152,6 +159,10 @@ export const trustRegionChannels: ChannelTable<TrustRegionChannels> = {
   subproblemIterations: stepChannels.integer('iterations of the last subproblem solve'),
   x: stepChannels.float64('current iterate', 'n'),
   grad: stepChannels.float64('gradient at the iterate', 'n'),
+  stepOutcome: stepChannel(
+    'whether the last step was accepted, and its reduction ratio',
+    valueTypes.record({ accepted: valueTypes.flag(), rho: valueTypes.nullable(valueTypes.real()) }),
+  ),
 }
 
 /**
@@ -240,7 +251,7 @@ export function trustRegionOn<H>(
         rho: { description: trustRegionChannels.rho.description },
         subproblemIterations: { description: trustRegionChannels.subproblemIterations.description },
       },
-      messages: { step: { description: 'whether the last step was accepted and hit the boundary' } },
+      messages: { stepOutcome: { description: trustRegionChannels.stepOutcome.description } },
     }),
     init: () => {
       const { value, grad } = obj.valueAndGrad(obj.x0)
@@ -354,9 +365,11 @@ export function trustRegionOn<H>(
     done: vectorDone,
     reason: vectorReason,
     observe: (s) =>
-      observeVector(s, {
+      observeVector<TrustRegionChannels>(s, {
         metrics: { radius: s.radius, rho: s.rho, subproblemIterations: s.subproblemIterations },
-        messages: [{ kind: 'step', payload: { accepted: s.accepted, rho: Number.isFinite(s.rho) ? s.rho : null } }],
+        messages: [
+          { kind: 'stepOutcome', payload: { accepted: s.accepted, rho: Number.isFinite(s.rho) ? s.rho : null } },
+        ],
       }),
   }
 }

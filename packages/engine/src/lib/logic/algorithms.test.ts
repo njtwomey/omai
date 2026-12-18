@@ -147,7 +147,7 @@ describe('version-space learners', () => {
 
   it('findSAlgorithm generalises once per positive and equals findS', () => {
     const run = runAlgorithm(findSAlgorithm(examples), { maxSteps: 10 })
-    expect([run.status, run.steps]).toEqual(['converged', 3])
+    expect([run.status, run.steps]).toEqual(['completed', 3])
     expect(run.state.hypothesis).toEqual(findS(examples))
     expect(findS(examples)).toEqual(['sunny', 'warm', '?'])
     expect(findS([{ values: ['a'], positive: false }])).toEqual([null])

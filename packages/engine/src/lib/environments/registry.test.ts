@@ -92,6 +92,18 @@ describe('the environment registry', () => {
     ).toBe(true)
   })
 
+  it('draws every environment: the reset state is a scene with something in it', () => {
+    const empty = environmentRegistry.entries.filter((e) => {
+      if (e.multiAgent === 'aec') {
+        const env = e.make()
+        return env.render(env.reset(key(0))).children.length === 0
+      }
+      const env = e.make()
+      return env.render(env.reset(key(0)).state).children.length === 0
+    })
+    expect([environmentRegistry.entries.length, empty.map((e) => e.name)]).toEqual([63, []])
+  })
+
   it('derives entries from definitions and extends into a new registry', () => {
     const entry = environmentEntry({ definition: pendulum, title: 'P', family: 'classicControl', episodic: false })
     expect(entry.name).toBe('Pendulum-v1')

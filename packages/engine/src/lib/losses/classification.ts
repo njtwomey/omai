@@ -45,7 +45,7 @@ import {
   type Value,
   where,
 } from '../tensor/index.ts'
-import { checkScalar, checkWeights, type LossOptions, reduce } from './_reduce.ts'
+import { checkMatched, checkScalar, checkWeights, type LossOptions, reduce } from './_reduce.ts'
 
 /**
  * Binary cross-entropy on logits, -[y log sigma(x) + (1 - y) log(1 - sigma(x))], computed stably from the logits
@@ -56,6 +56,7 @@ import { checkScalar, checkWeights, type LossOptions, reduce } from './_reduce.t
  * @param options - posWeight (weight of positive terms, broadcast over the last axis), labelSmoothing (targets become
  *   y (1 - eps) + eps / 2, as Keras and optax), reduction and weights.
  * @returns The loss, differentiable.
+ * @throws OmaiError with code `shape` when the predictions and targets differ in shape (either may be a single number).
  * @concept losses
  * @example
  * ```ts
@@ -71,6 +72,7 @@ export function binaryCrossEntropyWithLogits(
 ): Value {
   checkScalar('binaryCrossEntropyWithLogits', 'labelSmoothing', options.labelSmoothing, 'unit')
   const [x, t] = promoteFloat(logits, target) as [Value, Value]
+  checkMatched('binaryCrossEntropyWithLogits', x, t)
   const y = smoothBinary(t, options.labelSmoothing)
   const positive =
     options.posWeight === undefined ? logSigmoid(x) : mul(logSigmoid(x), promoteFloat(options.posWeight)[0] as Value)
@@ -91,6 +93,7 @@ const smoothBinary = (y: Value, eps: number | undefined): Value =>
  * @param target - Targets in [0, 1].
  * @param options - labelSmoothing (as {@link binaryCrossEntropyWithLogits}), reduction and weights.
  * @returns The loss, differentiable.
+ * @throws OmaiError with code `shape` when the predictions and targets differ in shape (either may be a single number).
  * @index function Binary cross-entropy on probabilities, with log clamped at -100 as torch does.
  * @example
  * ```ts
@@ -106,6 +109,7 @@ export function binaryCrossEntropy(
 ): Value {
   checkScalar('binaryCrossEntropy', 'labelSmoothing', options.labelSmoothing, 'unit')
   const [p, t] = promoteFloat(probs, target) as [Value, Value]
+  checkMatched('binaryCrossEntropy', p, t)
   const y = smoothBinary(t, options.labelSmoothing)
   // torch clamps each log at -100 so that a probability of exactly 0 or 1 gives a finite loss: the clamp is on the
   // input of the log (log(max(p, e^-100)) is the same value), so the gradient there is 0, not infinity times 0.
@@ -121,6 +125,7 @@ export function binaryCrossEntropy(
  * @param target - Targets in [0, 1].
  * @param options - alpha (default 0.25; negative disables it), gamma (default 2), reduction and weights.
  * @returns The loss, differentiable.
+ * @throws OmaiError with code `shape` when the predictions and targets differ in shape (either may be a single number).
  * @concept losses
  * @index function Sigmoid focal loss.
  * @example
@@ -136,6 +141,7 @@ export function focal(
   options: LossOptions & { readonly alpha?: number; readonly gamma?: number } = {},
 ): Value {
   const [x, y] = promoteFloat(logits, target) as [Value, Value]
+  checkMatched('focal', x, y)
   checkScalar('focal', 'gamma', options.gamma, 'nonNegative')
   const alpha = options.alpha ?? 0.25
   const gamma = options.gamma ?? 2

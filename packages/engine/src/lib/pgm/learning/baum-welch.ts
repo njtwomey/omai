@@ -61,6 +61,8 @@ export type BaumWelchState = {
   params: HmmParameters
   logLikelihood: number | null
   gain: number | null
+  /** The state probabilities of the last step's E-step, `[n][k]`; absent before the first step and in a saved state. */
+  posteriors?: number[][]
 }
 
 const normalised = (row: readonly number[]): number[] => {
@@ -293,7 +295,7 @@ function emStep(
   params: HmmParameters,
   observations: readonly (readonly HmmObservation[])[],
   options: Required<BaumWelchOptions>,
-): { params: HmmParameters; logLikelihood: number } {
+): { params: HmmParameters; logLikelihood: number; posteriors: number[][][] } {
   const K = params.start.length
   const model = hmmFromParameters(params)
   const startCounts = new Array<number>(K).fill(0)
@@ -312,7 +314,11 @@ function emStep(
   const start = normalised(startCounts)
   const transition = trans.map(normalised)
   const emission = emissionMStep(params, observations, occupancy, options)
-  return { params: { ...params, ...emission, start, transition } as HmmParameters, logLikelihood }
+  return {
+    params: { ...params, ...emission, start, transition } as HmmParameters,
+    logLikelihood,
+    posteriors: occupancy,
+  }
 }
 
 /** What {@link baumWelchAlgorithm} writes. */
@@ -322,6 +328,7 @@ export interface BaumWelchChannels {
   readonly start: TensorSteps<'float64'>
   readonly transition: TensorSteps<'float64'>
   readonly emission: TensorSteps<'float64'>
+  readonly posteriors: TensorSteps<'float64'>
 }
 
 /**
@@ -330,7 +337,7 @@ export interface BaumWelchChannels {
  * @example
  * ```ts
  * import { baumWelchChannels } from 'omai-engine/pgm/learning'
- * Object.keys(baumWelchChannels) // => ['logLikelihood', 'change', 'start', 'transition', 'emission']
+ * Object.keys(baumWelchChannels) // => ['logLikelihood', 'change', 'start', 'transition', 'emission', 'posteriors']
  * ```
  */
 export const baumWelchChannels: ChannelTable<BaumWelchChannels> = {
@@ -342,6 +349,11 @@ export const baumWelchChannels: ChannelTable<BaumWelchChannels> = {
   start: stepChannels.float64('the start distribution', 'states'),
   transition: stepChannels.float64('the transition matrix, row i the distribution after state i', 'states', 'states'),
   emission: stepChannels.float64('the emission table, row k the symbols of state k', 'states', 'outputs'),
+  posteriors: stepChannels.float64(
+    'p(state) of every observation under the parameters the step started from, sequences one after another',
+    'observations',
+    'states',
+  ),
 }
 
 /**
@@ -349,7 +361,9 @@ export const baumWelchChannels: ChannelTable<BaumWelchChannels> = {
  * log likelihood gains less than `tol`. The state keeps no past (the tape does): `observe` gives the metric
  * `logLikelihood` (of the parameters each step started from, so it is non-decreasing) and the parameter tensors
  * `start` `[k]`, `transition` `[k, k]` and `emission` (the categorical table `[k, symbols]`, or the Gaussian means
- * `[k, d]`).
+ * `[k, d]`). After a step it
+ * also gives `posteriors` `[n, k]`: the state probabilities of the step's E-step (under the parameters it started
+ * from), one row per observation, to watch the hidden states settle.
  *
  * @param sequences - The training sequences (a symbol index or a vector per step).
  * @param start - The starting parameters, see {@link initialHmmParameters}.
@@ -378,6 +392,7 @@ export function baumWelchAlgorithm(
   }
   const K = start.start.length
   const columns = start.kind === 'categorical' ? (start.emission[0]?.length ?? 0) : (start.means[0]?.length ?? 1)
+  const N = sequences.reduce((n, s) => n + s.length, 0)
   const observations = sequences.map((s) => s.map((o) => (start.kind === 'categorical' ? o : vector(o))))
   return {
     name: 'baum-welch',
@@ -406,6 +421,7 @@ export function baumWelchAlgorithm(
               : 'the Gaussian means, row k of state k',
           shape: [K, columns],
         },
+        posteriors: { role: 'output', description: baumWelchChannels.posteriors.description, shape: [N, K] },
       },
     }),
     init: () => ({ params: start, logLikelihood: null, gain: null }),
@@ -415,6 +431,7 @@ export function baumWelchAlgorithm(
         params: next.params,
         logLikelihood: next.logLikelihood,
         gain: s.logLikelihood === null ? null : next.logLikelihood - s.logLikelihood,
+        posteriors: next.posteriors.flat(),
       }
     },
     done: (s) => {
@@ -429,7 +446,7 @@ export function baumWelchAlgorithm(
       metrics: {
         ...(s.logLikelihood === null ? {} : { logLikelihood: s.logLikelihood }),
         ...(s.gain === null || !Number.isFinite(s.gain) ? {} : { change: s.gain }),
-      } as Record<string, number>,
+      },
       tensors: {
         start: { role: 'param', value: s.params.start, shape: [K] },
         transition: { role: 'param', value: s.params.transition.flat(), shape: [K, K] },
@@ -438,6 +455,9 @@ export function baumWelchAlgorithm(
           value: (s.params.kind === 'categorical' ? s.params.emission : s.params.means).flat(),
           shape: [K, columns],
         },
+        ...(s.posteriors === undefined
+          ? {}
+          : { posteriors: { role: 'output' as const, value: s.posteriors.flat(), shape: [N, K] } }),
       },
     }),
     serialise: (s) => ({ params: s.params, logLikelihood: s.logLikelihood, gain: s.gain }),

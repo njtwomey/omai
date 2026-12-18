@@ -8,8 +8,8 @@ Pattern mining: frequent itemsets (Apriori, FP-growth, Eclat, closed and maximal
 
 - function `apriori`: Frequent itemsets by Apriori; FP-growth and Eclat beside it. `src/lib/patterns/itemsets.ts:349` `omai-engine/patterns`
 
-- algorithm `aprioriSdAlgorithm`: Apriori-SD subgroup discovery. `src/lib/patterns/subgroups.ts:594` `omai-engine/patterns`
-- algorithm `cn2SdAlgorithm`: CN2-SD subgroup discovery. `src/lib/patterns/subgroups.ts:536` `omai-engine/patterns`
+- algorithm `aprioriSdAlgorithm`: Apriori-SD subgroup discovery. `src/lib/patterns/subgroups.ts:595` `omai-engine/patterns`
+- algorithm `cn2SdAlgorithm`: CN2-SD subgroup discovery. `src/lib/patterns/subgroups.ts:537` `omai-engine/patterns`
 - algorithm `eclatAlgorithm`: Eclat frequent itemsets. `src/lib/patterns/itemsets.ts:740` `omai-engine/patterns`
 - algorithm `fpGrowthAlgorithm`: FP-growth frequent itemsets. `src/lib/patterns/itemsets.ts:535` `omai-engine/patterns`
 - algorithm `gspAlgorithm`: GSP sequential patterns. `src/lib/patterns/sequences.ts:536` `omai-engine/patterns`

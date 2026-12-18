@@ -171,6 +171,16 @@ describe('linearSvc one class at a time', () => {
     }
   })
 
+  it('stops, and does not call it converged, when the intercept is left beside weights on a vast scale', () => {
+    const unit = blobs(3, 30, 9)
+    const vast = { x: unit.x.map((row) => row.map((v) => v * 1e6)), y: unit.y }
+    const s = linearSvc.with({ solver: svcSolver({ kind: 'lbfgs' }) }).session(vast, { key: key(0), logs: 'all' })
+    s.advance()
+    expect(s.status).toBe('stopped')
+    const end = s.run().events.find((e) => e.type === 'end') as EndEvent
+    expect(end.reason).toMatch(/component of the gradient not yet down/)
+  })
+
   it('does not call the weights converged when a problem left the finite numbers', () => {
     const three = blobs(3, 10, 2)
     const vast = { x: three.x.map((row) => row.map((v) => v * 1e200)), y: three.y }

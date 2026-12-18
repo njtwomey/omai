@@ -4,6 +4,7 @@
  * algorithm gains the likelihood as a metric and a serialisable state.
  */
 import { customVjp } from '../autodiff/index.ts'
+import { OmaiError } from '../base/index.ts'
 import { inv, lstsq } from '../numerics/linalg/index.ts'
 import {
   analyticObjective,
@@ -16,8 +17,26 @@ import {
 } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
-import { fromStorage, mul, primalOf, toFlat, type Value } from '../tensor/index.ts'
+import {
+  all,
+  asTensor,
+  diagonal,
+  fromStorage,
+  full,
+  isfinite,
+  item,
+  mul,
+  primalOf,
+  reshape,
+  sqrt,
+  type Tensor,
+  type TensorLike,
+  toFlat,
+  type Value,
+  zeros,
+} from '../tensor/index.ts'
 import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import type { StdErrorsUnavailable } from './arima.ts'
 
 /** A scalar function of a flat parameter vector as an `Objective` differentiated by central differences. */
 export function finiteDifferenceObjective(f: (x: Float64Array) => number, name: string, eps = 1e-6): Objective {
@@ -79,7 +98,11 @@ export function likelihoodAlgorithm(
   nobs: number,
   options: LikelihoodOptions = {},
 ): Algorithm<BfgsState> {
-  const base = bfgsAlgorithm(finiteDifferenceObjective(negLogLikPerObs, `${name}-nll`), Array.from(x0), {
+  // A model with no coefficient to search (white noise, a random walk) still has a likelihood: one coordinate that the
+  // objective does not read stands in, and its gradient of zero ends the run at the start.
+  const searched = x0.length > 0 ? negLogLikPerObs : () => negLogLikPerObs((zeros([0]) as Tensor<'float64'>).data)
+  const start = x0.length > 0 ? Array.from(x0) : [0]
+  const base = bfgsAlgorithm(finiteDifferenceObjective(searched, `${name}-nll`), start, {
     gradTol: options.gradTol ?? 1e-6,
   })
   const baseSchema = base.schema
@@ -145,13 +168,42 @@ export function numericalHessian(f: (x: Float64Array) => number, x: ArrayLike<nu
   return out
 }
 
-/** The square roots of the diagonal of the inverse of a symmetric matrix (NaN where it is not positive). */
-export function inverseDiagonalRoots(h: Float64Array, n: number): number[] {
-  // A Hessian with a non-finite entry (the likelihood was not finite near the optimum) has no inverse worth taking: `inv`
-  // rejects it (the NaN rule of numerics), and the standard errors are NaN, as for a matrix that is not positive.
-  if (!h.every((v) => Number.isFinite(v))) return new Array<number>(n).fill(Number.NaN)
-  const covariance = toFlat(inv(fromStorage(h, [n, n], 'float64')))
-  return Array.from({ length: n }, (_, i) => Math.sqrt(covariance[i * n + i] ?? Number.NaN))
+/** Standard errors from a Hessian, and why some are missing when some are. */
+export interface StdErrorsOfHessian {
+  readonly stdErrors: number[]
+  /** Present when an entry of `stdErrors` is NaN. */
+  readonly stdErrorsUnavailable?: StdErrorsUnavailable
+}
+
+/**
+ * The square roots of the diagonal of the inverse of a symmetric matrix, the standard errors of a maximum whose negative
+ * log likelihood has that Hessian: NaN where there is none, with the reason.
+ */
+export function inverseDiagonalRoots(h: TensorLike, n: number): StdErrorsOfHessian {
+  const none = (reason: StdErrorsUnavailable['reason'], message: string): StdErrorsOfHessian => ({
+    stdErrors: toFlat(full([n], Number.NaN)),
+    stdErrorsUnavailable: { reason, message },
+  })
+  const hessian = reshape(asTensor(h), [n, n])
+  // `inv` rejects a non-finite entry (the NaN rule of numerics): the likelihood was not finite beside the estimate.
+  if (!item(all(isfinite(hessian))))
+    return none(
+      'non-finite-hessian',
+      'the log likelihood is not finite beside the estimate, so it has no curvature there',
+    )
+  let covariance: Value
+  try {
+    covariance = inv(hessian)
+  } catch (error) {
+    // A parameter the data say nothing about, as in a series shorter than the model's lags: the fit stands.
+    if (error instanceof OmaiError)
+      return none('singular-hessian', 'the Hessian is singular: the data do not determine every parameter')
+    throw error
+  }
+  const stdErrors = toFlat(sqrt(diagonal(covariance)))
+  if (!stdErrors.some((v) => Number.isNaN(v))) return { stdErrors }
+  const message = 'the inverse Hessian has a negative variance: the estimate is not a maximum, or sits on a bound'
+  return { stdErrors, stdErrorsUnavailable: { reason: 'negative-variance', message } }
 }
 
 /** A scalar function of a flat parameter vector as a smooth problem, its gradient by central differences. */
@@ -207,7 +259,13 @@ export function likelihoodSlot(
   negLogLikPerObs: (x: Float64Array) => number,
   x0: ArrayLike<number>,
   nobs: number,
-  options: { readonly solver?: SpaceValue; readonly tol?: number; readonly key?: Key } = {},
+  options: {
+    readonly solver?: SpaceValue
+    readonly tol?: number
+    readonly key?: Key
+    /** The exact gradient of the objective; central differences without it. */
+    readonly gradient?: (x: Float64Array) => Float64Array
+  } = {},
 ): Algorithm<LikelihoodState> {
   const tol = options.tol ?? 1e-6
   const solver = options.solver ?? { kind: 'bfgs', gradTol: tol }
@@ -226,7 +284,13 @@ export function likelihoodSlot(
       },
       tensors: { parameters: { role: 'param', description: 'the unconstrained parameters', shape: [x0.length] } },
     },
-    problem: finiteDifferenceProblem(negLogLikPerObs, x0),
+    problem:
+      options.gradient === undefined
+        ? finiteDifferenceProblem(negLogLikPerObs, x0)
+        : {
+            objective: analyticObjective({ value: negLogLikPerObs, gradient: options.gradient }),
+            x0: Array.from(x0),
+          },
     solver,
     ...(options.key === undefined ? {} : { key: options.key }),
     tol,

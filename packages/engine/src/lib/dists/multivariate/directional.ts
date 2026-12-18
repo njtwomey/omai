@@ -132,9 +132,24 @@ function reflectFromFirstAxis(mu: Value, y: Value): Value {
   return where(ok, reflected, y)
 }
 
-/** Uniform directions on the sphere S^{m-1} (normalised normals), `[...shape, m]`. */
-function uniformDirections(key: Key, shape: readonly number[], m: number): Value {
-  const z = normalNoise(key, [...shape, m])
+/**
+ * Uniform directions on the sphere S^{d-1}: normalised standard normals (scipy.stats.uniform_direction).
+ *
+ * @param key - The random key.
+ * @param d - The dimension of the space the sphere sits in.
+ * @param shape - How many directions (default one).
+ * @returns Unit vectors `[...shape, d]`.
+ * @index function Uniform random unit vectors on a sphere.
+ * @example
+ * ```ts
+ * import { uniformDirection } from 'omai-engine/dists'
+ * import { key } from 'omai-engine/random'
+ * import { item, norm } from 'omai-engine/tensor'
+ * Math.abs(item(norm(uniformDirection(key(0), 3), 2, 0)) - 1) < 1e-12 // => true
+ * ```
+ */
+export function uniformDirection(key: Key, d: number, shape: readonly number[] = []): Value {
+  const z = normalNoise(key, [...shape, d])
   return div(z, norm(z, 2, -1, true))
 }
 
@@ -185,7 +200,7 @@ export function vonMisesFisher(meanDirection: TensorLike, concentration: TensorL
         for (let i = 0; i < size; i++) out[i] = woodDraw(foldIn(key, i), ks[i % Math.max(1, ks.length)] ?? 1, d)
         return fromStorage(out, full, 'float64')
       })
-      const v = uniformDirections(foldIn(key, -1 >>> 0), full, d - 1)
+      const v = uniformDirection(foldIn(key, -1 >>> 0), d - 1, full)
       const y = concat([expandDims(w, -1), mul(expandDims(sqrt(sub(1, square(w))), -1), v)], -1)
       return reflectFromFirstAxis(mu, y)
     },
@@ -262,7 +277,7 @@ export function powerSpherical(meanDirection: TensorLike, concentration: TensorL
       const full = [...shape, ...batchShape]
       const z = beta(broadcastBatch(alpha, batchShape), half).rsample(foldIn(key, 0), shape)
       const t = sub(mul(z, 2), 1)
-      const v = uniformDirections(foldIn(key, 1), full, d - 1)
+      const v = uniformDirection(foldIn(key, 1), d - 1, full)
       const y = concat([expandDims(t, -1), mul(expandDims(sqrt(sub(1, square(t))), -1), v)], -1)
       return reflectFromFirstAxis(mu, y)
     },

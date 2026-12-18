@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { problem, rosen } from '../../../testing/optim-problems.ts'
+import type { Key } from '../../random/index.ts'
 import { add, mul, square, sub, sum, tensor, toFlat, type Value } from '../../tensor/index.ts'
-import { messages, metricSeries, recorder, tensorSeries, tracePolicy } from '../../trace/index.ts'
+import { messages, metricSeries, recorder, runAlgorithm, tensorSeries, tracePolicy } from '../../trace/index.ts'
 import * as O from '../index.ts'
 
 const round = (xs: readonly number[], d = 6): number[] => xs.map((v) => Math.round(v * 10 ** d) / 10 ** d)
@@ -62,6 +63,34 @@ describe('BFGS', () => {
 })
 
 describe('L-BFGS and L-BFGS-B', () => {
+  it('is stopped where the reduction of f is below ftol with a component of the gradient not yet down', () => {
+    // A large constant hides the reduction of the first step from 0, which leaves a gradient of 8 out of 10.
+    const offset = (target: number) => (x: Value) => add(1e12, sum(square(sub(x, target))))
+    const far = O.lbfgs(offset(5), [0])
+    expect([far.converged, far.steps]).toEqual([false, 1])
+    expect(far.message).toMatch(/component of the gradient not yet down/)
+    // From 1.05 the same first step leaves 0.1 out of 2.1: down, and the ftol stop stands.
+    const near = O.lbfgs(offset(1.05), [0])
+    expect([near.converged, near.steps, near.message]).toEqual([true, 1, 'relative reduction of f below ftol'])
+  })
+
+  it('takes a first step shorter than the search floor when the parameters are badly scaled', () => {
+    // f = 5e9 x^2 from 1e-3: the minimum along the first direction is at a step of 1e-10, under More-Thuente's 1e-8.
+    const r = O.lbfgs((x: Value) => mul(5e9, sum(square(x))), [1e-3])
+    expect(r.converged).toBe(true)
+    expect(Math.abs(toFlat(r.x as Value)[0] ?? 1)).toBeLessThan(1e-9)
+  })
+
+  it('looks below the search floor for its first step only, not after a restart from an empty memory', () => {
+    // The same objective, in the state a failed search leaves once the run has moved: no pairs, and a step already taken.
+    const alg = O.lbfgsAlgorithm((x: Value) => mul(5e9, sum(square(x))), [1e-3])
+    const restarted = { ...alg, init: (k: Key) => ({ ...alg.init(k), step: 1 }) }
+    const { state } = runAlgorithm(restarted, { maxSteps: 5 })
+    expect(state.stop?.status).toBe('stopped')
+    expect(state.stop?.message).toMatch(/line search failed/)
+    expect(Array.from(state.x)).toEqual([1e-3])
+  })
+
   it('two-loop recursion equals the BFGS inverse built from the same pairs', () => {
     const s = [new Float64Array([1, 0.2]), new Float64Array([-0.3, 0.8])]
     const y = [new Float64Array([2, 0.1]), new Float64Array([-0.2, 1.5])]

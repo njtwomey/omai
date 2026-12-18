@@ -8,7 +8,7 @@ import { adam } from '../optim/index.ts'
 import { key } from '../random/index.ts'
 import { reshape, type Tensor, toFlat } from '../tensor/index.ts'
 import { metricSeries } from '../trace/index.ts'
-import { defineTrainer } from './bases/index.ts'
+import { defineTrainer } from './bases/_define-trainer.ts'
 import { kanRegressor } from './kan.ts'
 import { progressiveKan } from './kan-progressive.ts'
 

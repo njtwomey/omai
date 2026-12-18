@@ -2,11 +2,25 @@ import { describe, expect, it } from 'vitest'
 import { gaussianNB, logisticRegression, ridge, rows } from '../../testing/learn.ts'
 import { key } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
-import { policies, recorder, runTree, tensorSeries } from '../trace/index.ts'
+import { policies, recorder, runTree, startRun, tensorSeries } from '../trace/index.ts'
 import { parametersOf } from './_stages.ts'
-import { columnTransformer, fitCache, makePipeline, pipeline } from './compose.ts'
+import {
+  columnTransformer,
+  featureUnion,
+  fitCache,
+  makePipeline,
+  pipeline,
+  transformedTargetRegressor,
+} from './compose.ts'
+import { dummyRegressor } from './dummy.ts'
 import { requireVerb, revive, serialiseFitted } from './estimator.ts'
-import { polynomialFeatures, randomOverSampler, standardScaler } from './preprocessing/index.ts'
+import {
+  minMaxScaler,
+  polynomialFeatures,
+  randomOverSampler,
+  simpleImputer,
+  standardScaler,
+} from './preprocessing/index.ts'
 
 const x = Array.from({ length: 12 }, (_, i) => [i / 3, Math.sin(i)])
 const y = x.map(([a = 0, b = 0]) => 2 * a - b)
@@ -22,6 +36,28 @@ describe('pipelines', () => {
     expect((q.hyper.steps[1] as readonly [string, ReturnType<typeof ridge>])[1].hyper.alpha).toBe(5)
     expect((q.hyper.steps[0] as readonly [string, ReturnType<typeof standardScaler>])[1].hyper.withStd).toBe(false)
     expect(() => p.with({ 'nope.alpha': 1 })).toThrow(/no step/)
+  })
+
+  it('record missing values as gaps, on the data as it stood before the imputer', () => {
+    const gappy = x.map(([a = 0, b = 0], i) => [i === 1 ? Number.NaN : a, b])
+    const f = pipeline([
+      ['impute', simpleImputer()],
+      ['model', ridge({ alpha: 1 })],
+    ]).fit({ x: gappy, y })
+    const record = f.exposition[0]
+    if (record?.kind !== 'pipelineStages') throw new Error('no pipelineStages')
+    const [impute, model] = record.stages
+    expect(record.input?.rows[1]?.[0]).toBeNaN()
+    expect(impute?.inputSample[1]?.[0]).toBeNaN()
+    // The column's statistics are those of the values it has.
+    expect(record.input?.stats?.[0]?.mean).toBeCloseTo((66 - 1) / 3 / 11, 12)
+    expect(impute?.outputSample[1]?.[0]).toBeCloseTo((66 - 1) / 3 / 11, 12)
+    expect(model?.kind).toBe('estimator')
+    // The fit is that of the model on the filled rows.
+    const filled = x.map(([a = 0, b = 0], i) => [i === 1 ? (66 - 1) / 3 / 11 : a, b])
+    const direct = ridge({ alpha: 1 }).fit({ x: filled, y })
+    const predicted = toFlat(f.predict?.(gappy) ?? direct.predict(filled))
+    for (const [i, v] of toFlat(direct.predict(filled)).entries()) expect(predicted[i]).toBeCloseTo(v, 12)
   })
 
   it('record what each stage did', () => {
@@ -177,5 +213,49 @@ describe('pipelines', () => {
           .transform(x),
       )[0],
     ).toEqual([0])
+  })
+})
+
+describe('composites under a tracer', () => {
+  /** The root runs of a tape, and how many runs ended. */
+  const roots = (rec: ReturnType<typeof recorder>): { readonly names: string[]; readonly ends: number } => ({
+    names: rec.events.flatMap((e) => (e.type === 'run' && e.parent === undefined ? [e.name] : [])),
+    ends: rec.events.filter((e) => e.type === 'end').length,
+  })
+
+  it('write one root run for a column transformer, whatever its parts', () => {
+    const rec = recorder()
+    columnTransformer([
+      ['left', standardScaler(), [0]],
+      ['right', minMaxScaler(), [1]],
+    ]).fit({ x }, { tracer: rec })
+    expect(roots(rec)).toEqual({ names: ['column-transformer/fit'], ends: 1 })
+  })
+
+  it('write one root run for a feature union, whatever its parts', () => {
+    const rec = recorder()
+    featureUnion([
+      ['scaled', standardScaler()],
+      ['ranged', minMaxScaler()],
+    ]).fit({ x }, { tracer: rec })
+    expect(roots(rec)).toEqual({ names: ['feature-union/fit'], ends: 1 })
+  })
+
+  it('write one root run for a transformed-target regressor, whatever its parts', () => {
+    const rec = recorder()
+    transformedTargetRegressor({ regressor: dummyRegressor(), transformer: standardScaler() }).fit(
+      { x, y },
+      { tracer: rec },
+    )
+    expect(roots(rec)).toEqual({ names: ['transformed-target-regressor/fit'], ends: 1 })
+  })
+
+  it('write nothing without a tracer, and the parts under the run of a caller that gives one', () => {
+    const rec = recorder()
+    expect(() => featureUnion([['scaled', standardScaler()]]).fit({ x })).not.toThrow()
+    const parent = startRun(rec, { name: 'caller', seed: null, config: {} })
+    featureUnion([['scaled', standardScaler()]]).fit({ x }, { parent })
+    parent.end('completed', 1)
+    expect(roots(rec)).toEqual({ names: ['caller'], ends: 1 })
   })
 })

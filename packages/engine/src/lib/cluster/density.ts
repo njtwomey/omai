@@ -17,15 +17,37 @@ import {
 } from '../distances/index.ts'
 import { type ClustererAnswers, matrixView, observable } from '../learn/index.ts'
 import { choice, dict, int, real, type SpaceValue } from '../space/index.ts'
-import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import {
+  asTensor,
+  cast,
+  cumsum,
+  fromStorage,
+  full,
+  greater,
+  greaterEqual,
+  lessEqual,
+  logicalAnd,
+  logicalNot,
+  reshape,
+  scatter,
+  sub,
+  type Tensor,
+  type TensorLike,
+  take,
+  toFlat,
+  where,
+} from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
   type Contract,
   type CountSteps,
   channels,
+  channelWriter,
   defineContract,
+  derived,
   type ObservationOf,
+  onlyWhen,
   type RealSteps,
   runAlgorithm,
   scalar,
@@ -53,6 +75,7 @@ import {
 } from './channels.ts'
 import { type ClusterSelectionRule, hdbscanSelections } from './density-options.ts'
 import type { Merge } from './hierarchical.ts'
+import { opticsXi, type XiOptions } from './optics-xi.ts'
 
 /** A point's role in a density clustering. */
 export type DensityRole = 'core' | 'border' | 'noise'
@@ -149,7 +172,7 @@ export function dbscanAlgorithm(
     schema: channels({
       metrics: {
         clusters: { description: dbscanChannels.clusters.description },
-        unlabelled: { description: dbscanChannels.unlabelled.description },
+        unlabelled: { description: dbscanChannels.unlabelled.description, quantity: 'progress' },
       },
       tensors: { labels: { role: 'state', description: dbscanChannels.labels.description, shape: ['n'] } },
     }),
@@ -232,6 +255,14 @@ export const dbscan: ReferenceClusterer<DbscanHyper, DbscanState, DbscanParams, 
         minSamples: int(1, 50, { default: h.minSamples, label: 'core threshold' }),
       }),
     algorithm: (data, h) => dbscanAlgorithm(data.x, { eps: h.eps, minSamples: h.minSamples, metric: h.metric }),
+    // A reading of the state, so the algorithm's own tape is as it was.
+    contract: () =>
+      defineContract({
+        'solver/roles': derived<DbscanState>({
+          description: 'each row so far: 2 core, 1 border, 0 in no cluster and not core',
+          compute: (s) => cast(where(asTensor(s.core), 2, where(greaterEqual(asTensor(s.labels), 0), 1, 0)), 'int32'),
+        }),
+      }) as unknown as Contract<DbscanState, never>,
     maxSteps: (_, data) => matrixView(data.x, 'dbscan').n + 1,
     params: (s, data, h) => {
       const m = matrixView(data.x, 'dbscan')
@@ -277,6 +308,29 @@ export interface OpticsOptions {
   readonly maxEps?: number
   readonly metric?: MetricSlot
   readonly distanceOptions?: DistanceOptions
+  /** When given, the run also records the clusters read from the ordering as far as it has got. */
+  readonly extraction?: OpticsExtraction
+}
+
+/** How clusters are read from an ordering: at one radius, as DBSCAN would, or by steep areas. */
+export type OpticsExtraction = { readonly eps: number } | (XiOptions & { readonly xi: number })
+
+/** The clusters of an ordering as far as it has got: rows not yet emitted are noise. */
+function clustersSoFar(
+  s: OpticsState,
+  coreDistances: number[],
+  extraction: OpticsExtraction,
+): { readonly labels: number[]; readonly clusters: number[][] } {
+  // Rows not yet emitted count as unreachable and unprocessed: the extraction sees the ordering so far.
+  const found = {
+    reachability: s.reachability.map((r) => (r < 0 ? Number.POSITIVE_INFINITY : r)),
+    coreDistances,
+    ordering: [...s.ordering],
+    predecessor: [...s.predecessor],
+  }
+  const steep = 'xi' in extraction ? opticsXi(found, extraction) : undefined
+  const labels = steep?.labels ?? opticsClustersAt(found, (extraction as { readonly eps: number }).eps)
+  return { labels, clusters: steep?.clusters ?? [] }
 }
 
 /** The core distances of the rows: the distance to the `minSamples`-th nearest row (itself included), infinite past `maxEps`. */
@@ -316,8 +370,11 @@ function coreDistancesFor(
 
 /** What {@link opticsAlgorithm} writes. */
 export interface OpticsChannels {
+  readonly emittedReachability: RealSteps
   readonly reachability: TensorSteps<'float64'>
   readonly ordering: TensorSteps<'float64'>
+  readonly clusters: CountSteps
+  readonly labels: TensorSteps<'int32'>
 }
 
 /**
@@ -326,12 +383,15 @@ export interface OpticsChannels {
  * @example
  * ```ts
  * import { opticsChannels } from 'omai-engine/cluster'
- * Object.keys(opticsChannels) // => ['reachability', 'ordering']
+ * Object.keys(opticsChannels) // => ['emittedReachability', 'reachability', 'ordering', 'clusters', 'labels']
  * ```
  */
 export const opticsChannels: ChannelTable<OpticsChannels> = {
+  emittedReachability: stepChannels.real('the reachability of the point just emitted, when it has one'),
   reachability: stepChannels.float64('reachability of each row so far (-1: not reached)', 'n'),
   ordering: stepChannels.float64('the rows in the order emitted', 't'),
+  clusters: onlyWhen('an extraction is given', stepChannels.integer('clusters read from the ordering so far')),
+  labels: onlyWhen('an extraction is given', stepChannels.int32('the cluster of each row so far (-1: none)', 'n')),
 }
 
 /**
@@ -357,6 +417,7 @@ export function opticsAlgorithm(
 ): Algorithm<OpticsState, keyof OpticsChannels> {
   const minSamples = options.minSamples ?? 5
   const maxEps = options.maxEps ?? Number.POSITIVE_INFINITY
+  const extraction = options.extraction
   const { n, data } = distanceMatrix(x, options.metric ?? 'euclidean', options.distanceOptions)
   if (!(Number.isInteger(minSamples) && minSamples >= 1 && minSamples <= n))
     throw new OmaiError('value', `opticsAlgorithm: minSamples must be in 1..${n}, got ${minSamples}`)
@@ -370,10 +431,16 @@ export function opticsAlgorithm(
     name: 'optics',
     config: { minSamples, maxEps: Number.isFinite(maxEps) ? maxEps : null, n },
     schema: channels({
-      metrics: { reachability: { description: 'the reachability of the point just emitted, when it has one' } },
+      metrics: {
+        emittedReachability: { description: opticsChannels.emittedReachability.description },
+        ...(extraction === undefined ? {} : { clusters: { description: opticsChannels.clusters.description } }),
+      },
       tensors: {
         reachability: { role: 'state', description: opticsChannels.reachability.description, shape: ['n'] },
         ordering: { role: 'state', description: opticsChannels.ordering.description, shape: ['t'] },
+        ...(extraction === undefined
+          ? {}
+          : { labels: { role: 'state', description: opticsChannels.labels.description, shape: ['n'] } }),
       },
     }),
     init: () => ({
@@ -409,11 +476,16 @@ export function opticsAlgorithm(
       const last = s.ordering.at(-1)
       // The first point of each component has no reachability: -1 in the tensor, and no value in the series.
       const reached = last === undefined ? -1 : (s.reachability[last] ?? -1)
+      const labels = extraction === undefined ? undefined : clustersSoFar(s, core, extraction).labels
       return {
-        metrics: reached < 0 ? {} : { reachability: reached },
+        metrics: {
+          ...(reached < 0 ? {} : { emittedReachability: reached }),
+          ...(labels === undefined ? {} : { clusters: maxOf([-1, ...labels]) + 1 }),
+        },
         tensors: {
           reachability: { role: 'state', value: s.reachability, shape: [n] },
           ordering: { role: 'state', value: s.ordering, shape: [s.ordering.length] },
+          ...(labels === undefined ? {} : { labels: { role: 'state', value: labels, shape: [n] } }),
         },
       }
     },
@@ -474,17 +546,18 @@ export function opticsOrdering(x: TensorLike, options: OpticsOptions = {}): Opti
  * ```
  */
 export function opticsClustersAt(o: OpticsOrdering, eps: number): number[] {
-  const n = o.ordering.length
-  const labels = new Array<number>(n).fill(0)
-  let c = -1
-  for (const p of o.ordering) {
-    const far = (o.reachability[p] ?? 0) > eps
-    const near = (o.coreDistances[p] ?? 0) <= eps
-    if (far && near) c++
-    labels[p] = c
-  }
-  for (let p = 0; p < n; p++) if ((o.reachability[p] ?? 0) > eps && !((o.coreDistances[p] ?? 0) <= eps)) labels[p] = -1
-  return labels
+  // By rows, not by the ordering's length: a part of an ordering leaves the rows not yet emitted as noise.
+  const n = o.reachability.length
+  const m = o.ordering.length
+  const unlabelled = full([n], -1, { dtype: 'int32' })
+  if (m === 0) return toFlat(unlabelled)
+  const far = greater(asTensor(o.reachability, 'float64'), eps)
+  const near = lessEqual(asTensor(o.coreDistances, 'float64'), eps)
+  const order = asTensor(o.ordering, 'int32')
+  // Along the ordering, a row that is far from the last and dense itself opens the next cluster.
+  const opens = take(where(logicalAnd(far, near), 1, 0), order, 0)
+  const labels = scatter(unlabelled, reshape(order, [m, 1]), sub(cumsum(opens), 1))
+  return toFlat(where(logicalAnd(far, logicalNot(near)), -1, labels))
 }
 
 /** Hyperparameters of {@link optics}. */
@@ -495,6 +568,14 @@ export interface OpticsHyper {
   /** The radius of the DBSCAN-style extraction. */
   readonly eps: number
   readonly metric: DistanceName | DistanceAlias
+  /** How clusters are read from the ordering: at one radius, or by steep areas ({@link opticsXi}). */
+  readonly clusterMethod: 'dbscan' | 'xi'
+  /** The steepness of `clusterMethod: 'xi'`. */
+  readonly xi: number
+  /** The smallest cluster of `clusterMethod: 'xi'` (`null`: `minSamples`). */
+  readonly minClusterSize: number | null
+  /** Schubert and Gertz's correction of `clusterMethod: 'xi'`. */
+  readonly predecessorCorrection: boolean
 }
 
 /** The fitted parameters of {@link optics}. */
@@ -506,17 +587,33 @@ export type OpticsParams = {
   readonly ordering: number[]
   readonly components: number[][]
   readonly componentLabels: number[]
+  /** The radius a new row must be within (`-1` under the xi extraction, which has none). */
   readonly eps: number
   readonly metric: DistanceName | DistanceAlias
+  /** Under the xi extraction, the cluster hierarchy as `[start, end]` positions in the ordering; else empty. */
+  readonly clusters: number[][]
 }
 
 const finiteOr = (v: number): number => (Number.isFinite(v) ? v : -1)
 
+/** The extraction the hyperparameters name. */
+function extractionOf(h: OpticsHyper): OpticsExtraction {
+  if (h.clusterMethod === 'dbscan') return { eps: h.eps }
+  return {
+    xi: h.xi,
+    minSamples: h.minSamples,
+    predecessorCorrection: h.predecessorCorrection,
+    ...(h.minClusterSize === null ? {} : { minClusterSize: h.minClusterSize }),
+  }
+}
+
 /**
- * OPTICS (sklearn.cluster.OPTICS with the DBSCAN extraction) on the iterative base: one point emitted per step; the
- * fitted value extracts clusters at `eps` from the ordering so far. TODO: the xi extraction.
+ * OPTICS (sklearn.cluster.OPTICS) on the iterative base: one point emitted per step; the fitted value extracts clusters
+ * from the ordering so far, at the radius `eps` as DBSCAN would, or by the steep areas of the reachability plot
+ * (`clusterMethod: 'xi'`). A new row takes the label of its nearest core sample within `eps`, or under xi of its
+ * nearest clustered training row.
  *
- * @index estimator OPTICS density ordering with DBSCAN extraction.
+ * @index estimator OPTICS density ordering with DBSCAN or xi extraction.
  * @example
  * ```ts
  * import { optics } from 'omai-engine/cluster'
@@ -536,47 +633,84 @@ export const optics: ReferenceClusterer<OpticsHyper, OpticsState, OpticsParams, 
   >({
     name: 'cluster/optics',
     kind: 'clusterer',
-    defaults: { minSamples: 5, maxEps: null, eps: 0.5, metric: 'euclidean' },
+    defaults: {
+      minSamples: 5,
+      maxEps: null,
+      eps: 0.5,
+      metric: 'euclidean',
+      clusterMethod: 'dbscan',
+      xi: 0.05,
+      minClusterSize: null,
+      predecessorCorrection: true,
+    },
     hyperSpace: (h) =>
       dict({
         minSamples: int(2, 50, { default: h.minSamples, label: 'core threshold' }),
         eps: real(0.01, 5, { log: true, default: h.eps, label: 'extraction radius' }),
+        clusterMethod: choice(['dbscan', 'xi'] as const, { default: h.clusterMethod }),
+        xi: real(0.001, 0.999, { default: h.xi, label: 'steepness' }),
       }),
-    algorithm: (data, h) =>
-      opticsAlgorithm(data.x, {
+    algorithm: (data, h) => {
+      const algorithm = opticsAlgorithm(data.x, {
         minSamples: h.minSamples,
         metric: h.metric,
+        extraction: extractionOf(h),
         ...(h.maxEps === null ? {} : { maxEps: h.maxEps }),
-      }),
+      })
+      const maxEps = h.maxEps ?? Number.POSITIVE_INFINITY
+      const distances = () => distanceMatrix(data.x, h.metric)
+      return {
+        ...algorithm,
+        // The core distances do not change as the ordering grows: written once, as the run ends.
+        conclude: (_s, ctx) =>
+          channelWriter(ctx, OPTICS_FIT)(
+            'solver/coreDistances',
+            () =>
+              asTensor(
+                coreDistancesFor(data.x, h.metric, undefined, h.minSamples, maxEps, distances).map(finiteOr),
+              ) as Tensor<'float64'>,
+          ),
+      }
+    },
     maxSteps: (_, data) => matrixView(data.x, 'optics').n,
     params: (s, data, h) => {
       const m = matrixView(data.x, 'optics')
-      const n = m.n
       const maxEps = h.maxEps ?? Number.POSITIVE_INFINITY
       // The distances are built only when the algorithm (or an earlier read of this session) has not left the core distances.
       const coreDistances = coreDistancesFor(data.x, h.metric, undefined, h.minSamples, maxEps, () =>
         distanceMatrix(data.x, h.metric),
       )
-      // Rows not yet emitted count as unreachable and unprocessed: the extraction sees the ordering so far.
+      const extraction = extractionOf(h)
+      const found = clustersSoFar(s, coreDistances, extraction)
+      const { labels } = found
       const ordering = [...s.ordering]
-      const reachability = s.reachability.map((r) => (r < 0 ? Number.POSITIVE_INFINITY : r))
-      const labels = opticsClustersAt({ reachability, coreDistances, ordering, predecessor: [...s.predecessor] }, h.eps)
       const emitted = new Set(ordering)
-      for (let i = 0; i < n; i++) if (!emitted.has(i)) labels[i] = -1
-      const cores = coreDistances.flatMap((c, i) => (c <= h.eps && emitted.has(i) ? [i] : []))
+      const steep = 'xi' in extraction
+      // What a new row is compared with: the core samples within eps, or every clustered row under xi.
+      const cores = (steep ? labels : coreDistances).flatMap((c, i) =>
+        (steep ? c >= 0 : c <= h.eps && emitted.has(i)) ? [i] : [],
+      )
       return {
         labels,
-        reachability: reachability.map(finiteOr),
+        reachability: s.reachability.map((r) => finiteOr(r < 0 ? Number.POSITIVE_INFINITY : r)),
         coreDistances: coreDistances.map(finiteOr),
         ordering,
         components: rowsAt(m.data, m.d, cores),
         componentLabels: cores.map((i) => labels[i] ?? -1),
-        eps: h.eps,
+        eps: steep ? -1 : h.eps,
         metric: h.metric,
+        clusters: found.clusters,
       }
     },
     channels: { fit: OPTICS_FIT, predict: nearestPredict('core sample') },
-    chain: (p) => nearestChain(p.components, p.componentLabels, p.eps, p.metric, p.components[0]?.length ?? 0),
+    chain: (p) =>
+      nearestChain(
+        p.components,
+        p.componentLabels,
+        p.eps < 0 ? Number.POSITIVE_INFINITY : p.eps,
+        p.metric,
+        p.components[0]?.length ?? 0,
+      ),
     verbs: (_p, _h, chain) => predictVerbs(chain),
   })
 
@@ -996,7 +1130,10 @@ export type HdbscanPath =
 
 /** What a stepped HDBSCAN logs, by phase: the tree growing, the condensing, the selection and the labels. */
 export const hdbscanContract: Contract<unknown, HdbscanPath> = defineContract({
-  'hdbscan/phase': scalar({ description: 'the phase: 0 tree, 1 condense, 2 select, 3 label, 4 done' }),
+  'hdbscan/phase': scalar({
+    description: 'the phase: 0 tree, 1 condense, 2 select, 3 label, 4 done',
+    quantity: 'progress',
+  }),
   'tree/merge': scalar({ description: 'merges of the single-linkage tree so far' }),
   'tree/height': scalar({ description: 'the mutual reachability distance of the merge just made' }),
   'tree/size': scalar({ description: 'the size of the cluster the merge just made' }),

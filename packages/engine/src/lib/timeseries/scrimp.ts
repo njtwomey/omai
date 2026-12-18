@@ -233,7 +233,7 @@ export function scrumpAlgorithm(
       return { profile: mergeProfiles(st.profile, part), done: next, order: st.order }
     },
     done: (st) => (st.done >= st.order.length ? 'converged' : undefined),
-    observe: (st) => observeProfile(st.profile, st.done / Math.max(1, all.length)),
+    observe: (st) => observeProfile<ScrumpChannels>(st.profile, st.done / Math.max(1, all.length)),
   }
 }
 

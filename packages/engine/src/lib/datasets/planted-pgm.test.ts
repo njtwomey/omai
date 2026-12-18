@@ -1,10 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import { lookup } from '../base/index.ts'
-import { generate } from '../data/index.ts'
+import { generate, tableRows } from '../data/index.ts'
+import type { BayesNet } from '../pgm/index.ts'
 import { key } from '../random/index.ts'
 import { spearman } from '../stats/index.ts'
 import { toFlat } from '../tensor/index.ts'
-import { datasetRegistry, irtResponses, pottsSamples, shapeletPatterns, shapeletSeries } from './index.ts'
+import {
+  bayesNetSamples,
+  datasetRegistry,
+  irtResponses,
+  pottsSamples,
+  shapeletPatterns,
+  shapeletSeries,
+} from './index.ts'
 
 describe('planted generators of the graphical-model and time-series domains', () => {
   it('irtResponses: 0/1 responses whose scores follow the true abilities, with the true items in the truth', () => {
@@ -79,8 +87,21 @@ describe('planted generators of the graphical-model and time-series domains', ()
     expect(patterns.length).toBe(2)
   })
 
+  it('bayesNetSamples: rows in the frequencies of the network, with the network and its graph as truth', () => {
+    const { data, truth } = generate(bayesNetSamples, { key: key(0), knobs: { network: 'cancer', samples: 20_000 } })
+    expect(Object.keys(data.columns)).toEqual(['pollution', 'smoker', 'cancer', 'xray', 'dyspnoea'])
+    const rows = tableRows(data)
+    const share = (name: string, state: string): number => rows.filter((r) => r[name] === state).length / rows.length
+    expect(share('pollution', 'high')).toBeCloseTo(0.1, 2)
+    expect(share('smoker', 'yes')).toBeCloseTo(0.3, 2)
+    const bn = truth.extra?.['network'] as BayesNet
+    expect(bn.nodes).toHaveLength(5)
+    expect(truth.structure?.nodes).toHaveLength(5)
+    expect(truth.structure?.edges).toHaveLength(4)
+  })
+
   it('are registered with tags', () => {
-    for (const name of ['irtResponses', 'pottsSamples', 'shapeletSeries']) {
+    for (const name of ['irtResponses', 'pottsSamples', 'shapeletSeries', 'bayesNetSamples']) {
       const entry = lookup(datasetRegistry, name)
       expect(entry.name).toBe(name)
     }

@@ -62,6 +62,8 @@ export interface SmoFitChannels {
   readonly 'solver/violation': RealSteps
   readonly 'solver/support': CountSteps
   readonly 'solver/alphas': TensorSteps
+  /** The solver's bias: libsvm's rho, which the decision value takes from the kernel expansion. */
+  readonly 'solver/rho': RealSteps
   readonly 'smo/alphaChanged': RealSteps
 }
 
@@ -76,6 +78,7 @@ export const SMO_FIT: ChannelTable<SmoFitChannels> = {
   'solver/violation': real('the largest KKT violation of the working-set selection'),
   'solver/support': integer('the support vectors so far'),
   'solver/alphas': float64('the dual variables', 'variables'),
+  'solver/rho': real("libsvm's rho at this step: the decision value is the kernel expansion less rho"),
   'smo/alphaChanged': onlyWhen('with the smo solver', real('the change of the two dual variables updated in the step')),
 }
 
@@ -118,6 +121,12 @@ export interface SvrFitChannels extends SmoFitChannels {
 export const SVR_FIT: ChannelTable<SvrFitChannels> = {
   ...SMO_FIT,
   'solver/tube': real('the half-width of the tube, given or found by the nu form'),
+}
+
+/** The fit channels of `invCal`: those of the regression, the tube being the mean over the bags. */
+export const INV_CAL_FIT: ChannelTable<SvrFitChannels> = {
+  ...SMO_FIT,
+  'solver/tube': real('the mean over the bags of the half-width of their tubes, in log odds'),
 }
 
 /** What a fit of a linear support vector machine can report. */

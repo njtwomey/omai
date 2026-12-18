@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { rosen } from '../../../testing/optim-problems.ts'
 import { log, mul, square, sub, sum, toFlat, type Value } from '../../tensor/index.ts'
-import { type EndEvent, type Run, type RunEvent, recorder } from '../../trace/index.ts'
+import { type EndEvent, type Run, type RunEvent, recorder, runTree } from '../../trace/index.ts'
 import * as O from '../index.ts'
 import type { LineSearch } from '../line-search.ts'
 
@@ -58,6 +58,23 @@ describe('the vector methods say why they stopped', () => {
     O.lbfgs(bowl, [0, 0], { tracer: rec })
     expect(configOf(rec.run())).toMatchObject({ gradTol: 1e-5, ftol: 2.220446049250313e-9 })
     expect(endOf(rec.run()).reason).toMatch(/^gradient norm below tolerance/)
+  })
+})
+
+describe("Newton near a minimum, where a step's decrease is below the rounding of the objective", () => {
+  // The inner solves of the barrier method: t x^2 - log(x - 1), from the centre of the last t. At t = 100 the full
+  // step takes the gradient from 4e-7 to 7e-13 and changes the objective (106) by one unit in the last place.
+  it('takes the full step by the gradient and meets its tolerance', () => {
+    const rec = recorder()
+    const r = O.barrierMethod((x: Value) => sum(square(x)), [2], {
+      constraints: [{ type: 'ineq', fun: (x: Value) => sub(x, 1) }],
+      tracer: rec,
+    })
+    expect(r.status).toBe('converged')
+    const [root] = runTree(rec.run())
+    const third = root?.children[2]?.end
+    expect(third?.status).toBe('converged')
+    expect(third?.summary['gradNorm']).toBeLessThanOrEqual(1e-9)
   })
 })
 

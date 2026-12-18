@@ -45,7 +45,6 @@ import {
   derived,
   Log,
   type ObservableMethod,
-  observableMethod,
   onlyWhen,
   type RealSteps,
   runAlgorithm,
@@ -99,6 +98,7 @@ export interface MpSpecChannels {
   readonly 'mp/reset': CountSteps
   readonly 'mp/unresolved': CountSteps
   readonly 'mp/restarts': CountSteps
+  readonly 'mp/repairs': Stepped<readonly Json[]>
   readonly 'mp/verdict': Stepped<readonly MpStopped[]>
   readonly 'mp/message': Stepped<readonly MpMessage[]>
   /** By variable: the marginal's family and its parameters. */
@@ -129,6 +129,10 @@ const commonChannels: ChannelTable<MpSpecChannels> = {
   'mp/reset': stepChannels.integer(said('mp/reset')),
   'mp/unresolved': stepChannels.integer(said('mp/unresolved')),
   'mp/restarts': stepChannels.integer(said('mp/restarts')),
+  'mp/repairs': onlyWhen(
+    'a run whose improper policy has acted, or that ends without converging',
+    stepChannel(said('mp/repairs'), valueTypes.json()),
+  ),
   'mp/verdict': onlyWhen(
     'a run that ends without converging',
     stepChannel(said('mp/verdict'), valueTypes.record({ status: valueTypes.text(), reason: valueTypes.text() })),
@@ -384,7 +388,7 @@ function specMethod<P extends string, V>(
   const tape = knobs.contract as Contract<MpState, string>
   // The typed channels say which of the engine's paths only some runs write.
   const sometimes = Object.fromEntries(
-    (['mp/verdict', 'mp/snapshot'] as const).map((path) => [
+    (['mp/repairs', 'mp/verdict', 'mp/snapshot'] as const).map((path) => [
       path,
       { ...tape[path], declared: (channels as ChannelTable<MpSpecChannels>)[path] },
     ]),
@@ -400,26 +404,29 @@ function specMethod<P extends string, V>(
         compute: (s) => posteriorJson(posterior(s, config)),
       }),
     } as never) as Contract<MpState, P>
-  const method = defineInferenceMethod<MpState, Config, P, ModelAnalysis>({
-    name,
-    family: 'message-passing',
-    description: `${title} on the factor graph of a model spec: one sweep per step, marginals by site`,
-    config: knobs.config,
-    check,
-    posterior,
-    defaults: (rule === 'vmp'
-      ? { 'mp/change': Log(), 'mp/elbo': Log() }
-      : { 'mp/change': Log(), 'mp/evidence': Log() }) as never,
-    contract,
-    make: (config, key) => {
-      ensure()
-      const g = graphAt(config)
-      if (g === undefined) throw new OmaiError('value', `${name}: ${why()}`)
-      const m = rule === 'ep' ? epMethod(g) : rule === 'vmp' ? vmpMethod(g) : bpMethod(g)
-      return m.make(config, key) as never
+  const method = defineInferenceMethod<MpState, Config, V, P, ModelAnalysis>(
+    {
+      name,
+      family: 'message-passing',
+      description: `${title} on the factor graph of a model spec: one sweep per step, marginals by site`,
+      config: knobs.config,
+      check,
+      posterior,
+      defaults: (rule === 'vmp'
+        ? { 'mp/change': Log(), 'mp/elbo': Log() }
+        : { 'mp/change': Log(), 'mp/evidence': Log() }) as never,
+      contract,
+      make: (config, key) => {
+        ensure()
+        const g = graphAt(config)
+        if (g === undefined) throw new OmaiError('value', `${name}: ${why()}`)
+        const m = rule === 'ep' ? epMethod(g) : rule === 'vmp' ? vmpMethod(g) : bpMethod(g)
+        return m.make(config, key) as never
+      },
     },
-  })
-  return observableMethod(method, channels)
+    channels,
+  )
+  return method
 }
 
 /**

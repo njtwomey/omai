@@ -263,7 +263,7 @@ function gaussNewtonOn(res: FlatResiduals, options: GaussNewtonOptions): Algorit
     done: vectorDone,
     reason: vectorReason,
     observe: (s) =>
-      observeVector(s, {
+      observeVector<GaussNewtonChannels>(s, {
         metrics: { cost: s.value },
         ...(s.lineSearch === undefined ? {} : { messages: [lineSearchMessage(s.lineSearch)] }),
       }),

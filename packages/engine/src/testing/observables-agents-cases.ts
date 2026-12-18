@@ -19,6 +19,7 @@ import { key, normal } from '../lib/random/index.ts'
 import * as rl from '../lib/rl/index.ts'
 import { take, tensor } from '../lib/tensor/index.ts'
 import {
+  estimatorCase,
   failureFixture,
   type ObservableCase,
   onlineCase,
@@ -61,9 +62,37 @@ const huge = tabularMdp({
     [0, 0],
   ],
 })
+// The states in which the expert acted: the terminal state 2 is no part of them.
+// One request with a preferred and another reply, and one with three, told apart by two properties.
+const preferences = {
+  x: [0, 1, 2],
+  features: [
+    [
+      [1, 0],
+      [0, 1],
+      [0, 0],
+    ],
+    [
+      [0, 1],
+      [1, 1],
+      [1, 0],
+    ],
+  ],
+  reference: [
+    [0, 0, 0],
+    [0, 0, 0],
+  ],
+  reward: [
+    [1, 0, 0.5],
+    [0, 0.5, 1],
+  ],
+  winners: [0, 2, 5],
+  losers: [1, 1, 3],
+}
 const demonstrations = [
-  [0, 1, 2],
-  [0, 0, 1, 2],
+  [0, 1],
+  [0, 0, 1],
+  [0, 1, 0, 1],
 ]
 const expert = [0, 1, 0]
 
@@ -169,6 +198,12 @@ export const cases: readonly ObservableCase[] = [
     steps: 200,
     failure: failureFixture(() => agents.medianEliminationAlgorithm(unrewarded(coin()))),
   }),
+  solverCase('gittinsAlgorithm', () => agents.gittinsAlgorithm([1, 2], [1, 1]), {
+    skip: {
+      'R3.objective': 'a bisection has no objective',
+      'R7.failure': 'the parameters are checked, and a bisection of a bounded bracket cannot fail',
+    },
+  }),
   onlineCase('lucbAlgorithm', () => agents.lucbAlgorithm(coin(), { sigma: 0.25, epsilon: 0.5 }), {
     steps: 200,
     failure: failureFixture(() => agents.lucbAlgorithm(unrewarded(coin()))),
@@ -230,8 +265,38 @@ export const cases: readonly ObservableCase[] = [
     const options = { base, members: 2, hidden: [4], steps: 3, tracer, policy }
     return agents.fitDynamicsEnsemble({ states, actions, nextStates }, options)
   }),
-  pathCase('preferenceRewardModel', (tracer, policy) =>
-    agents.preferenceRewardModel({ alpha: 0.01 }).fit([[2], [1], [-1], [-2]], [1, 1, 0, 0], { tracer, policy }),
+  estimatorCase(
+    'dynamicsEnsemble',
+    () => agents.dynamicsEnsemble({ base: doubleIntegratorModel(), members: 2, hidden: [4], steps: 3 }),
+    {
+      x: [
+        [0, 0, 1],
+        [1, 0, 0],
+        [0, 1, -1],
+        [1, 1, 0.5],
+      ],
+      y: [
+        [0, 0.1],
+        [1, 0],
+        [0.1, 0.9],
+        [1.1, 1.05],
+      ],
+    },
+    {
+      plain: 'one call fits every member: no session',
+      skip: { 'R3.stop': 'each member runs a fixed number of steps' },
+    },
+  ),
+  estimatorCase('preferenceRewardModel', () => agents.preferenceRewardModel({ alpha: 0.01 }), {
+    x: [[2], [1], [-1], [-2]],
+    y: [1, 1, 0, 0],
+  }),
+  estimatorCase('preferencePolicy', () => agents.preferencePolicy({ steps: 6 }), preferences, { steps: 6 }),
+  estimatorCase(
+    'preferencePolicy:grpo',
+    () => agents.preferencePolicy({ objective: { kind: 'grpo' }, steps: 6 }),
+    preferences,
+    { steps: 6 },
   ),
   pathCase('runBandit', (tracer, policy) => agents.runBandit(coin(), ucb1(coin()), { pulls: 5, tracer, policy })),
   pathCase('runBestArm', (tracer, policy) =>

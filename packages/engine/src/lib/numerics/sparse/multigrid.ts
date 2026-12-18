@@ -402,7 +402,11 @@ export const multigridChannels: ChannelTable<MultigridChannels> = {
 const schemaOf = (n: number): TraceSchema =>
   channels({
     metrics: {
-      residualNorm: { description: multigridChannels.residualNorm.description, direction: 'lower' },
+      residualNorm: {
+        description: multigridChannels.residualNorm.description,
+        direction: 'lower',
+        quantity: 'residual',
+      },
       preSmooth: { description: multigridChannels.preSmooth.description, direction: 'lower' },
       coarseCorrection: { description: multigridChannels.coarseCorrection.description },
       postSmooth: { description: multigridChannels.postSmooth.description, direction: 'lower' },

@@ -19,6 +19,7 @@ import {
   channels,
   contractSchema,
   defineContract,
+  type ObservationOf,
   type RealSteps,
   runAlgorithm,
   scalar,
@@ -26,7 +27,6 @@ import {
   stateToJson,
   stepChannels,
   type TensorSteps,
-  type Observation as TraceObservation,
   tensor,
   withContract,
 } from '../trace/index.ts'
@@ -1158,7 +1158,7 @@ function marginalsOf(s: MlnSamplerState): Float64Array {
   return s.samples === 0 ? Float64Array.from(s.world) : s.atomCounts.map((c) => c / s.samples)
 }
 
-function observeSampler(s: MlnSamplerState): TraceObservation {
+function observeSampler(s: MlnSamplerState): ObservationOf<MlnSamplerChannels> {
   return {
     metrics: { 'mln/energy': s.energy, 'mln/samples': s.samples },
     tensors: {

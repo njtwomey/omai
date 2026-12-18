@@ -466,6 +466,13 @@ export const cases: readonly ObservableCase[] = [
       ),
     },
   ),
+  // A thin product fitted to a matrix, by Adam from LoRA's start.
+  solverCase('lowRankFitAlgorithm', () => Nn.lowRankFitAlgorithm(weight, { rank: 2, steps: 6, every: 2, alpha: 2 }), {
+    steps: 8,
+    failure: failureFixture(() =>
+      Nn.lowRankFitAlgorithm(weight, { rank: 2, steps: 4, learningRate: 1e300, optimiser: 'sgd' }),
+    ),
+  }),
   solverCase(
     'contrastiveDivergenceAlgorithm',
     () =>

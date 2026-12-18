@@ -13,6 +13,7 @@ import {
   type ChannelTable,
   type CountSteps,
   channels,
+  type ObservationOf,
   type Stepped,
   stepChannel,
   stepChannels,
@@ -346,14 +347,11 @@ export function groundedAlgorithm(f: ArgumentationFramework): Algorithm<Labellin
       return { labels, round: s.round + 1, changed: becomeIn.length + becomeOut.length > 0 }
     },
     done: (s) => (s.changed ? undefined : 'converged'),
-    observe: (s) => {
+    observe: (s): ObservationOf<GroundedChannels> => {
       const count = (l: Label): number => Object.values(s.labels).filter((x) => x === l).length
       return {
         metrics: { in: count('in'), out: count('out'), undecided: count('undecided') },
-        messages:
-          s.round === 0
-            ? []
-            : [{ kind: 'round', payload: { in: [...last.in], out: [...last.out] } as unknown as Json }],
+        messages: s.round === 0 ? [] : [{ kind: 'round', payload: { in: [...last.in], out: [...last.out] } }],
       }
     },
     serialise: (s) => s as unknown as Json,

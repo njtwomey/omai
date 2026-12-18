@@ -1,8 +1,9 @@
 /**
  * Graph datasets: the karate club and Les Misérables networks, contextual stochastic block models for node
  * classification, a graph-classification set of random graphs labelled by family (Erdős-Rényi, Barabási-Albert,
- * Watts-Strogatz, grids, trees and more), small molecules read from SMILES, and kinship knowledge-graph triples with
- * planted rules.
+ * Watts-Strogatz, grids, trees and more), sets whose classes or targets are known exactly (a motif among equal degrees,
+ * one cycle or two, two communities or three, counted graph properties), small molecules read from SMILES, and kinship
+ * knowledge-graph triples with planted rules.
  */
 
 import { OmaiError } from '../base/index.ts'
@@ -21,6 +22,21 @@ import { foldIn, type Key, normal, permutation, poisson, randint, uniform } from
 import { structure } from '../scene/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import {
+  asTensor,
+  item,
+  matmul,
+  max,
+  mul,
+  ones,
+  reshape,
+  segmentSum,
+  sum,
+  type Tensor,
+  toArray,
+  toFlat,
+  zeros,
+} from '../tensor/index.ts'
+import {
   KARATE_CLUBS,
   KARATE_EDGES,
   KARATE_WEIGHTS,
@@ -28,7 +44,14 @@ import {
   LES_MISERABLES_NAMES,
   LES_MISERABLES_WEIGHTS,
 } from './_data/graphs.data.ts'
-import { ATOMIC_WEIGHTS, formulaOf, MOLECULES, parseSmiles } from './_molecules.ts'
+import {
+  formulaOf,
+  MOLECULE_ELEMENTS,
+  MOLECULES,
+  molecularWeightOf,
+  moleculeRecord,
+  parseSmiles,
+} from './_molecules.ts'
 import { labels, matrix, stamp } from './_util.ts'
 
 function pairs(flat: readonly number[]): number[][] {
@@ -535,6 +558,278 @@ export const graphFamilies: DatasetGenerator<GraphData> = {
   },
 }
 
+/** Nodes renamed by a random permutation, so that a node's number says nothing, and the order of the edges with it. */
+function shuffled(key: Key, edges: readonly (readonly [number, number])[], n: number) {
+  const name = toFlat(permutation(key, n))
+  return {
+    name,
+    edges: edges.map(([u, v]): [number, number] => [name[u] as number, name[v] as number]),
+  }
+}
+
+/** Zeros and ones in turn, in a random order: `g` graphs, half of each of two classes. */
+const halves = (key: Key, g: number): number[] => toFlat(permutation(key, g)).map((i) => i % 2)
+
+const MOTIF_CLASSES = ['house', 'bipartite'] as const
+
+/**
+ * The two motifs of {@link motifGraphs}, on five nodes with six edges each and the degrees 3, 3, 2, 2, 2: the house (a
+ * square with a roof), where the two nodes of degree three are joined and there is a triangle, and the complete
+ * bipartite graph K(2, 3), where they are not and there is none.
+ */
+const MOTIFS: readonly (readonly (readonly [number, number])[])[] = [
+  [
+    [0, 1],
+    [1, 2],
+    [2, 3],
+    [3, 0],
+    [0, 4],
+    [1, 4],
+  ],
+  [
+    [0, 2],
+    [0, 3],
+    [0, 4],
+    [1, 2],
+    [1, 3],
+    [1, 4],
+  ],
+]
+
+/**
+ * Graphs told apart by one small motif: a random tree with a house or a K(2, 3) hung from one of its nodes by an edge.
+ * The two classes have the same number of nodes and edges and the same degrees, so no count of them separates the
+ * classes; only how the edges are arranged does. Node labels mark the five nodes of the motif, which is what a model
+ * that explains its answer should point at.
+ *
+ * @index dataset Trees with a house or bipartite motif, equal degrees.
+ * @example
+ * ```ts
+ * import { generate, stackGraphs } from 'omai-engine/data'
+ * import { motifGraphs } from 'omai-engine/datasets'
+ * const { data } = generate(motifGraphs, { knobs: { graphs: 6, nodes: 12 } })
+ * stackGraphs(data.graphs).shape // => [6, 12, 13]
+ * ```
+ */
+export const motifGraphs: DatasetGenerator<GraphData> = {
+  name: 'motifGraphs',
+  kind: 'graph',
+  description: 'Random trees carrying a house or a complete bipartite motif, with equal degrees in both classes.',
+  knobs: dict({
+    graphs: int(2, 100_000, { label: 'graphs', description: 'The number of graphs.', default: 200 }),
+    nodes: int(7, 1000, { label: 'nodes', description: 'The nodes of each graph, motif included.', default: 16 }),
+  }),
+  generate: (k, knobs) => {
+    const g = knobs['graphs'] as number
+    const n = knobs['nodes'] as number
+    const classOf = halves(foldIn(k, 0), g)
+    const graphs = classOf.map((cls, i) => {
+      const own = foldIn(foldIn(k, 1), i)
+      const tree = toArray(familyGraph(foldIn(own, 0), 'tree', n - 5).edges) as [number, number][]
+      const motif = (MOTIFS[cls] as (typeof MOTIFS)[number]).map(([u, v]): [number, number] => [u + n - 5, v + n - 5])
+      // The bridge runs from any node of the tree to the motif's node 4, which neighbours two of the three it shares
+      // the other motif's degrees with: the roof of the house, a middle node of K(2, 3). So it gets degree three in
+      // both classes.
+      const [from = 0] = toFlat(randint(foldIn(own, 1), [1], 0, n - 5))
+      const made = shuffled(foldIn(own, 2), [...tree, [from, n - 1], ...motif], n)
+      const inMotif = toFlat(zeros([n], { dtype: 'int32' }))
+      for (let v = n - 5; v < n; v++) inMotif[made.name[v] as number] = 1
+      return graphRecord(made.edges, { nNodes: n, nodeLabels: inMotif })
+    })
+    return {
+      data: graphData(graphs, {
+        graphLabels: classOf,
+        classes: MOTIF_CLASSES,
+        meta: stamp('motifGraphs', motifGraphs.description, knobs),
+      }),
+      truth: { clusters: labels(classOf) },
+    }
+  },
+}
+
+/**
+ * Graphs that are one cycle, or two cycles of half the length: every node of every graph has two neighbours, so message
+ * passing that starts from the same value at every node gives all nodes the same vector, and graphs of one size cannot
+ * be told apart (it is no stronger than the Weisfeiler-Leman test: one hexagon against two triangles). Walks can: how
+ * often a random walk comes back to where it started depends on the length of its cycle. A walk of eight steps sees a
+ * cycle longer than that much as a straight line, which is why the graphs are small unless asked for otherwise.
+ *
+ * @index dataset One cycle or two half cycles: beyond plain message passing.
+ * @example
+ * ```ts
+ * import { generate } from 'omai-engine/data'
+ * import { cycleSplitGraphs } from 'omai-engine/datasets'
+ * generate(cycleSplitGraphs, { knobs: { graphs: 4 } }).data.classes // => ['one cycle', 'two cycles']
+ * ```
+ */
+export const cycleSplitGraphs: DatasetGenerator<GraphData> = {
+  name: 'cycleSplitGraphs',
+  kind: 'graph',
+  description: 'Graphs that are one cycle or two cycles of half the length, every node of degree two.',
+  knobs: dict({
+    graphs: int(2, 100_000, { label: 'graphs', description: 'The number of graphs.', default: 100 }),
+    minNodes: int(6, 1000, { label: 'fewest nodes', description: 'The smallest graph size.', default: 6 }),
+    maxNodes: int(6, 1000, { label: 'most nodes', description: 'The largest graph size.', default: 10 }),
+  }),
+  generate: (k, knobs) => {
+    const g = knobs['graphs'] as number
+    // Even sizes, so that the two cycles of a graph are as long as each other.
+    const lo = Math.ceil((knobs['minNodes'] as number) / 2)
+    const hi = Math.max(lo, Math.floor((knobs['maxNodes'] as number) / 2))
+    const classOf = halves(foldIn(k, 0), g)
+    // Both classes draw their sizes from the same values, so the size says nothing.
+    const sizes = toFlat(randint(foldIn(k, 1), [g], lo, hi + 1)).map((half) => 2 * half)
+    const graphs = classOf.map((cls, i) => {
+      const n = sizes[i] as number
+      const length = cls === 0 ? n : n / 2
+      const edges = [...Array(n).keys()].map((v): [number, number] => [v, v - (v % length) + ((v + 1) % length)])
+      return graphRecord(shuffled(foldIn(foldIn(k, 2), i), edges, n).edges, { nNodes: n })
+    })
+    return {
+      data: graphData(graphs, {
+        graphLabels: classOf,
+        classes: ['one cycle', 'two cycles'],
+        meta: stamp('cycleSplitGraphs', cycleSplitGraphs.description, knobs),
+      }),
+      truth: { clusters: labels(classOf) },
+    }
+  },
+}
+
+/**
+ * Graphs of two or three communities with the same number of nodes and the same expected degree, so the number of edges
+ * does not give the class away. Node labels are the communities, which is what a learnt pooling such as DiffPool can be
+ * checked against.
+ *
+ * @index dataset Graphs of two or three communities, equal average degree.
+ * @example
+ * ```ts
+ * import { generate } from 'omai-engine/data'
+ * import { communityGraphs } from 'omai-engine/datasets'
+ * generate(communityGraphs, { knobs: { graphs: 4 } }).data.graphs[0]?.nNodes // => 24
+ * ```
+ */
+export const communityGraphs: DatasetGenerator<GraphData> = {
+  name: 'communityGraphs',
+  kind: 'graph',
+  description: 'Block-model graphs of two or three communities with the same expected degree.',
+  knobs: dict({
+    graphs: int(2, 100_000, { label: 'graphs', description: 'The number of graphs.', default: 100 }),
+    nodes: int(12, 600, { label: 'nodes', description: 'The nodes of each graph.', default: 24 }),
+    degree: real(0.5, 100, { label: 'average degree', description: 'The expected edges at a node.', default: 6 }),
+    homophily: real(0, 1, {
+      label: 'homophily',
+      description: 'The share of a node’s edges that stay in its community.',
+      default: 0.9,
+    }),
+  }),
+  generate: (k, knobs) => {
+    const g = knobs['graphs'] as number
+    const n = knobs['nodes'] as number
+    const degree = knobs['degree'] as number
+    const homophily = knobs['homophily'] as number
+    const classOf = halves(foldIn(k, 0), g)
+    const graphs = classOf.map((cls, i) => {
+      const communities = cls + 2
+      // Communities differ in size by at most one node; the probabilities are set for their average.
+      const size = n / communities
+      const { pIn, pOut } = blockModelProbabilities({ classes: communities, blockSize: size, degree, homophily })
+      const own = foldIn(foldIn(k, 1), i)
+      const blocks = toFlat(permutation(foldIn(own, 0), n)).map((v) => v % communities)
+      const edges = sbmEdges(foldIn(own, 1), blocks, (a, b) => (a === b ? pIn : pOut))
+      return graphRecord(edges, { nNodes: n, nodeLabels: blocks })
+    })
+    return {
+      data: graphData(graphs, {
+        graphLabels: classOf,
+        classes: ['two communities', 'three communities'],
+        meta: stamp('communityGraphs', communityGraphs.description, knobs),
+      }),
+      truth: { clusters: labels(classOf) },
+    }
+  },
+}
+
+/** The properties of a graph that {@link graphProperties} can ask for. */
+export type GraphProperty = 'edges' | 'triangles' | 'meanDegree' | 'maxDegree'
+
+/** Every property of one undirected graph without repeated edges or self-loops. */
+function propertiesOf(edges: readonly (readonly [number, number])[], n: number): Record<GraphProperty, number> {
+  const at = asTensor(
+    edges.flatMap(([u, v]) => [u * n + v, v * n + u]),
+    'int32',
+  ) as Tensor<'int32'>
+  const a = reshape(segmentSum(ones([2 * edges.length]), at, n * n), [n, n])
+  const degrees = sum(a, 1)
+  return {
+    edges: edges.length,
+    triangles: item(sum(mul(matmul(a, a), a)) as Tensor) / 6,
+    meanDegree: (2 * edges.length) / n,
+    maxDegree: item(max(degrees) as Tensor),
+  }
+}
+
+/**
+ * Graph regression with exact answers: random graphs of varied size and density, the target one of their edges,
+ * triangles, average degree or highest degree. Each asks something else of a network's pooling: a sum counts edges, a
+ * mean gives the average degree, a maximum the highest.
+ *
+ * @index dataset Random graphs whose target is a counted graph property.
+ * @example
+ * ```ts
+ * import { generate } from 'omai-engine/data'
+ * import { graphProperties } from 'omai-engine/datasets'
+ * const { data } = generate(graphProperties, { knobs: { graphs: 5, property: 'edges' } })
+ * data.graphLabels?.shape // => [5]
+ * ```
+ */
+export const graphProperties: DatasetGenerator<GraphData> = {
+  name: 'graphProperties',
+  kind: 'graph',
+  description: 'Random graphs of varied size and density with a counted property as the target.',
+  knobs: dict({
+    graphs: int(1, 100_000, { label: 'graphs', description: 'The number of graphs.', default: 200 }),
+    minNodes: int(3, 1000, { label: 'fewest nodes', description: 'The smallest graph size.', default: 8 }),
+    maxNodes: int(3, 1000, { label: 'most nodes', description: 'The largest graph size.', default: 20 }),
+    property: choice(['edges', 'triangles', 'meanDegree', 'maxDegree'], {
+      label: 'target',
+      description: 'The property of the graph to predict.',
+      default: 'triangles',
+    }),
+  }),
+  generate: (k, knobs) => {
+    const g = knobs['graphs'] as number
+    const lo = knobs['minNodes'] as number
+    const hi = Math.max(lo, knobs['maxNodes'] as number)
+    const sizes = toFlat(randint(foldIn(k, 0), [g], lo, hi + 1))
+    const densities = toFlat(uniform(foldIn(k, 1), [g]))
+    const made = sizes.map((n, i) => {
+      // An edge probability between 0.1 and 0.5.
+      const p = 0.1 + 0.4 * (densities[i] as number)
+      const edges = sbmEdges(foldIn(foldIn(k, 2), i), toFlat(zeros([n])), () => p) as [number, number][]
+      return { graph: graphRecord(edges, { nNodes: n }), properties: propertiesOf(edges, n) }
+    })
+    const all = (name: GraphProperty): number[] => made.map((m) => m.properties[name])
+    return {
+      data: graphData(
+        made.map((m) => m.graph),
+        {
+          graphLabels: all(knobs['property'] as GraphProperty),
+          meta: stamp('graphProperties', graphProperties.description, knobs),
+        },
+      ),
+      truth: {
+        extra: {
+          edges: all('edges'),
+          triangles: all('triangles'),
+          meanDegree: all('meanDegree'),
+          maxDegree: all('maxDegree'),
+        },
+      },
+    }
+  },
+}
+
 /**
  * Small molecules as heavy-atom graphs, read from SMILES: node labels are elements, edge labels bond types (single,
  * double, triple, aromatic), and each molecule is labelled aromatic or not. The truth gives every molecule's name,
@@ -550,37 +845,10 @@ export const graphFamilies: DatasetGenerator<GraphData> = {
  * ```
  */
 export function smallMolecules(): Generated<GraphData> {
-  const elements = ['C', 'N', 'O', 'S', 'P', 'F', 'Cl', 'Br', 'I', 'B']
-  const bondTypes = [1, 2, 3, 1.5]
   const parsed = MOLECULES.map((m) => parseSmiles(m.smiles))
-  const graphs = parsed.map((p) =>
-    graphRecord(
-      p.bonds.map(([a, b]) => [a, b]),
-      {
-        nNodes: p.atoms.length,
-        nodeLabels: p.atoms.map((a) => elements.indexOf(a)),
-        edgeLabels: p.bonds.map(([, , o]) => bondTypes.indexOf(o)),
-        nodeFeatures: matrix(
-          p.atoms.flatMap((a, i) => [
-            ...elements.map((e) => (e === a ? 1 : 0)),
-            p.hydrogens[i] ?? 0,
-            p.aromatic[i] === true ? 1 : 0,
-          ]),
-          p.atoms.length,
-          elements.length + 2,
-        ),
-      },
-    ),
-  )
+  const graphs = parsed.map(moleculeRecord)
   const formulas = parsed.map(formulaOf)
-  const weights = parsed.map(
-    (p) =>
-      Math.round(
-        (p.atoms.reduce((s, a) => s + (ATOMIC_WEIGHTS[a] ?? 0), 0) +
-          (ATOMIC_WEIGHTS['H'] ?? 0) * p.hydrogens.reduce((s, h) => s + h, 0)) *
-          1000,
-      ) / 1000,
-  )
+  const weights = parsed.map(molecularWeightOf)
   const ringCounts = parsed.map((p) => p.bonds.length - p.atoms.length + 1)
   const aromaticLabel = parsed.map((p) => (p.aromatic.some(Boolean) ? 1 : 0))
   return {
@@ -601,7 +869,7 @@ export function smallMolecules(): Generated<GraphData> {
         formulas,
         molecularWeights: weights,
         ringCounts,
-        elements,
+        elements: MOLECULE_ELEMENTS,
         bondTypes: ['single', 'double', 'triple', 'aromatic'],
       },
     },

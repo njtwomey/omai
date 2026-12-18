@@ -20,6 +20,11 @@ import {
   gradientPenalty,
   r1Penalty,
 } from '../../losses/index.ts'
+import {
+  modeCoverage as densityModeCoverage,
+  type ModeCoverageOptions,
+  type ModeCoverageTruth,
+} from '../../metrics/index.ts'
 import { applyUpdates, type GradientTransformation, globalNorm } from '../../optim/index.ts'
 import { foldIn, type Key, normal } from '../../random/index.ts'
 import {
@@ -42,6 +47,7 @@ import {
   sub,
   sum,
   type Tensor,
+  type TensorLike,
   treeLeaves,
   treeMap,
   type Value,
@@ -118,6 +124,33 @@ export interface AlternatingState {
 /** The paths every alternating run logs for players `N`. */
 export type AlternatingPath<N extends string> = `player/${N}/loss` | `player/${N}/gradNorm` | 'schedule/round'
 
+/** What an {@link alternatingAlgorithm} run writes for players `N`, a value per round. */
+export type AlternatingChannels<N extends string> = Readonly<Record<AlternatingPath<N>, RealSteps>>
+
+/**
+ * The channels of an {@link alternatingAlgorithm} run over players of these names, for `observedRun`. A player with
+ * nothing to train writes none of its own. Spread a table of the `extra` tracks beside it.
+ *
+ * @param players - The names of the players.
+ * @returns The table.
+ * @example
+ * ```ts
+ * import { alternatingChannels } from 'omai-engine/nn'
+ * Object.keys(alternatingChannels(['a'])) // => ['player/a/loss', 'player/a/gradNorm', 'schedule/round']
+ * ```
+ */
+export function alternatingChannels<const N extends string>(
+  players: readonly N[],
+): ChannelTable<AlternatingChannels<N>> {
+  const own = players.flatMap((n) => [
+    [`player/${n}/loss`, stepChannels.real(`the loss of player ${n} at its last update`, 'lower')] as const,
+    [`player/${n}/gradNorm`, stepChannels.real(`the norm of the gradient of player ${n}`)] as const,
+  ])
+  const round = ['schedule/round', stepChannels.real('rounds completed')] as const
+  // The names are the players', which `fromEntries` forgets.
+  return Object.fromEntries([...own, round]) as ChannelTable<AlternatingChannels<N>>
+}
+
 /** Options of {@link alternatingAlgorithm}. */
 export interface AlternatingOptions<B, N extends string, K extends string> {
   readonly name?: string
@@ -135,18 +168,21 @@ export interface AlternatingOptions<B, N extends string, K extends string> {
 export interface GanChannels {
   readonly 'player/discriminator/loss': RealSteps
   readonly 'player/discriminator/gradNorm': RealSteps
-  readonly 'discriminator.loss': RealSteps
   readonly 'player/generator/loss': RealSteps
   readonly 'player/generator/gradNorm': RealSteps
-  readonly 'generator.loss': RealSteps
   readonly 'schedule/round': RealSteps
   readonly 'gan/discriminatorAccuracy': RealSteps
   readonly 'gan/wasserstein': RealSteps
   readonly 'gan/penalty': RealSteps
   readonly 'gan/r1': RealSteps
   readonly 'gan/r2': RealSteps
+  readonly 'gan/modesHit': RealSteps
+  readonly 'gan/highQuality': RealSteps
+  readonly 'gan/modeCounts': TensorSteps<'float64'>
   readonly 'gan/samples': TensorSteps<'float64'>
 }
+
+const MODE_COUNTS = 'the high-quality generated samples at each mode'
 
 /**
  * The channels of {@link ganAlgorithm}, for `observedRun`.
@@ -154,7 +190,7 @@ export interface GanChannels {
  * @example
  * ```ts
  * import { ganChannels } from 'omai-engine/nn/training'
- * Object.keys(ganChannels).length // => 13
+ * Object.keys(ganChannels).length // => 14
  * ```
  */
 export const ganChannels: ChannelTable<GanChannels> = {
@@ -162,16 +198,17 @@ export const ganChannels: ChannelTable<GanChannels> = {
     'the discriminator’s (critic’s) loss at its last update, penalty included',
   ),
   'player/discriminator/gradNorm': stepChannels.real('the norm of the discriminator’s gradient'),
-  'discriminator.loss': stepChannels.real('the loss of player discriminator, as the run observes it', 'lower'),
   'player/generator/loss': stepChannels.real('the generator’s loss at its last update'),
   'player/generator/gradNorm': stepChannels.real('the norm of the generator’s gradient'),
-  'generator.loss': stepChannels.real('the loss of player generator, as the run observes it', 'lower'),
   'schedule/round': stepChannels.real('rounds completed'),
   'gan/discriminatorAccuracy': stepChannels.real('the discriminator’s accuracy on a fresh real and generated batch'),
   'gan/wasserstein': stepChannels.real('the critic’s estimate of the Wasserstein distance, E D(real) - E D(fake)'),
   'gan/penalty': stepChannels.real('the gradient penalty (weight included) on a fresh batch'),
   'gan/r1': stepChannels.real('the R1 penalty (gamma / 2) E |grad D(x)|^2 on a fresh batch of real samples'),
   'gan/r2': stepChannels.real('the R2 penalty (gamma / 2) E |grad D(x)|^2 on a fresh batch of generated samples'),
+  'gan/modesHit': stepChannels.real('the modes of the data that the generated samples reach', 'higher'),
+  'gan/highQuality': stepChannels.real('the share of generated samples that are likely under the data', 'higher'),
+  'gan/modeCounts': stepChannels.float64(MODE_COUNTS, 'modes'),
   'gan/samples': stepChannels.float64(
     'generated samples from a fixed noise batch (a conditional GAN: row i has class i mod classes)',
     'n',
@@ -207,7 +244,7 @@ export const ganChannels: ChannelTable<GanChannels> = {
  */
 export function alternatingAlgorithm<B, N extends string, K extends string = never>(
   options: AlternatingOptions<B, N, K>,
-): Algorithm<AlternatingState, AlternatingPath<N> | K> {
+): Algorithm<AlternatingState, keyof AlternatingChannels<N> | K> {
   const players = new Map<string, Player<B>>(options.players.map((p) => [p.name, p]))
   const schedule: readonly ScheduleEntry[] = options.schedule ?? options.players.map((p) => ({ player: p.name }))
   for (const e of schedule)
@@ -312,19 +349,13 @@ export function alternatingAlgorithm<B, N extends string, K extends string = nev
             .flatMap((n): [string, MetricChannel][] => [
               [`player/${n}/loss`, { description: `the loss of player ${n} at its last update`, direction: 'lower' }],
               [`player/${n}/gradNorm`, { description: `the norm of the gradient of player ${n}`, direction: 'lower' }],
-              [`${n}.loss`, { description: `the loss of player ${n}, as the run observes it`, direction: 'lower' }],
             ]),
         ),
-        'schedule/round': { description: ganChannels['schedule/round'].description },
+        'schedule/round': { description: ganChannels['schedule/round'].description, quantity: 'progress' },
       },
     }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as AlternatingState,
-    observe: (s) => ({
-      metrics: Object.fromEntries(
-        names.flatMap((n) => (Number.isNaN(s.losses[n]) ? [] : [[`${n}.loss`, s.losses[n] as number]])),
-      ),
-    }),
   }
 }
 
@@ -338,6 +369,9 @@ export type GanPath =
   | 'gan/penalty'
   | 'gan/r1'
   | 'gan/r2'
+  | 'gan/modesHit'
+  | 'gan/highQuality'
+  | 'gan/modeCounts'
   | 'gan/samples'
 
 /** The paths of {@link ganAlgorithm}. */
@@ -347,6 +381,13 @@ export type GanRunPath = AlternatingPath<GanPlayer> | GanPath
 const penaltyTrack = (description: string, when: string): ScalarSource =>
   scalar({ description, declared: onlyWhen(when, stepChannel(description, valueTypes.real())) })
 
+// A track that only a GAN asked for mode coverage writes.
+const coverageTrack = (path: 'gan/modesHit' | 'gan/highQuality'): ScalarSource =>
+  scalar({
+    description: ganChannels[path].description,
+    declared: onlyWhen('coverage is set', stepChannel(ganChannels[path].description, valueTypes.real())),
+  })
+
 /** What a GAN run logs. */
 export const ganContract: Contract<AlternatingState, GanRunPath> = defineContract({
   'player/generator/loss': scalar({ description: ganChannels['player/generator/loss'].description }),
@@ -355,7 +396,7 @@ export const ganContract: Contract<AlternatingState, GanRunPath> = defineContrac
     description: ganChannels['player/discriminator/loss'].description,
   }),
   'player/discriminator/gradNorm': scalar({ description: ganChannels['player/discriminator/gradNorm'].description }),
-  'schedule/round': scalar({ description: ganChannels['schedule/round'].description }),
+  'schedule/round': scalar({ description: ganChannels['schedule/round'].description, quantity: 'progress' }),
   'gan/discriminatorAccuracy': scalar({
     description: ganChannels['gan/discriminatorAccuracy'].description,
   }),
@@ -371,6 +412,14 @@ export const ganContract: Contract<AlternatingState, GanRunPath> = defineContrac
     'the R2 penalty (gamma / 2) E |grad D(x)|^2 on a fresh batch of generated samples',
     'r2 is positive',
   ),
+  'gan/modesHit': coverageTrack('gan/modesHit'),
+  'gan/highQuality': coverageTrack('gan/highQuality'),
+  'gan/modeCounts': tensorSource({
+    role: 'state',
+    description: MODE_COUNTS,
+    shape: ['modes'],
+    declared: onlyWhen('coverage is set', stepChannel(MODE_COUNTS, valueTypes.float64(['modes']))),
+  }),
   'gan/samples': tensorSource({
     role: 'state',
     description: ganChannels['gan/samples'].description,
@@ -440,6 +489,12 @@ export interface GanOptions {
   readonly sampleCount?: number
   /** Compute the tracks (accuracy, Wasserstein estimate, penalty, samples) every this many rounds (default 1). */
   readonly trackEvery?: number
+  /**
+   * Measure mode coverage of each tracked round's generated samples against the exact density of the data:
+   * `modeCoverage` of `omai-engine/metrics`, given a generated dataset's `truth` and real points as `reference` (default:
+   * not measured).
+   */
+  readonly coverage?: ModeCoverageOptions & { readonly truth: ModeCoverageTruth; readonly reference: TensorLike }
 }
 
 interface GanBatch {
@@ -468,7 +523,8 @@ const firstColumn = (out: Value): Value => reshape(sliceAxis(out, 1, 0, 1), [-1]
  * penalties (lazily if asked) when set, then the generator takes one on the discriminator's current opinion. A conditional
  * GAN (`classes`) generates from the noise and a one-hot label and shows the discriminator the label by concatenation, by
  * projection or by an auxiliary classifier head. Logs both losses and gradient norms, the discriminator's accuracy, the
- * critic's Wasserstein estimate E D(real) - E D(fake), the penalties, and generated samples from fixed noise. Wrap the
+ * critic's Wasserstein estimate E D(real) - E D(fake), the penalties, generated samples from fixed noise and, with
+ * `coverage`, how many modes of the data those samples reach (the check for mode collapse). Wrap the
  * discriminator's layers in `SpectralNorm` for the spectrally normalised alternative to the penalty.
  *
  * @param options - Modules, optimisers, data, objective, penalties, conditioning and schedule knobs.
@@ -607,22 +663,36 @@ export function ganAlgorithm(options: GanOptions): Algorithm<AlternatingState, k
       if (r1 > 0 && ctx.wants('gan/r1'))
         ctx.log('gan/r1', item(r1Penalty(criticOf(apply, real.y), real.x, { gamma: r1 })))
       if (r2 > 0 && ctx.wants('gan/r2')) ctx.log('gan/r2', item(r1Penalty(criticOf(apply, fakeY), fake, { gamma: r2 })))
-      if (ctx.wants('gan/samples')) {
+      const coverage = options.coverage
+      const measure =
+        coverage !== undefined &&
+        (ctx.wants('gan/modesHit') || ctx.wants('gan/highQuality') || ctx.wants('gan/modeCounts'))
+      if (ctx.wants('gan/samples') || measure) {
         const labels = classes === undefined ? undefined : mod(arange(0, sampleN, 1, { dtype: 'int32' }), classes)
-        ctx.log('gan/samples', generate(normal(foldIn(ctx.key, 0xfeed), [sampleN, options.noiseDim]), labels) as Tensor)
+        const samples = generate(normal(foldIn(ctx.key, 0xfeed), [sampleN, options.noiseDim]), labels) as Tensor
+        if (ctx.wants('gan/samples')) ctx.log('gan/samples', samples)
+        if (measure) {
+          const r = densityModeCoverage(samples, coverage.truth, coverage.reference, coverage)
+          ctx.log('gan/modesHit', r.hit)
+          ctx.log('gan/highQuality', r.precision)
+          ctx.log('gan/modeCounts', r.counts)
+        }
       }
     },
   })
-  // The penalties that are off are never written, so the run does not declare them.
-  const off = new Set(
-    Object.entries({ 'gan/penalty': penalty, 'gan/r1': r1, 'gan/r2': r2 }).flatMap(([path, w]) =>
+  // The penalties that are off and coverage that was not asked for are never written, so the run does not declare them.
+  const off = new Set([
+    ...Object.entries({ 'gan/penalty': penalty, 'gan/r1': r1, 'gan/r2': r2 }).flatMap(([path, w]) =>
       w > 0 ? [] : [path],
     ),
-  )
+    ...(options.coverage === undefined ? ['gan/modesHit', 'gan/highQuality', 'gan/modeCounts'] : []),
+  ])
   const schema = withContract(run.schema as TraceSchema, ganContract)
+  const declared = <T>(table: Readonly<Record<string, T>>): Record<string, T> =>
+    Object.fromEntries(Object.entries(table).filter(([p]) => !off.has(p)))
   return {
     ...run,
-    schema: { ...schema, metrics: Object.fromEntries(Object.entries(schema.metrics).filter(([p]) => !off.has(p))) },
+    schema: { ...schema, metrics: declared(schema.metrics), tensors: declared(schema.tensors) },
   }
 }
 

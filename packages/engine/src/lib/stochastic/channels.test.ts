@@ -18,6 +18,7 @@ import { eventChannels, hawkesEmChannels, renewalProcessChannels } from './point
 import { queueChannels } from './queues.ts'
 import { chineseRestaurantChannels, indianBuffetChannels, polyaUrnChannels } from './random-measures.ts'
 import { gamblersRuinChannels, selfAvoidingWalkChannels } from './random-walks.ts'
+import { scoreDistillationChannels } from './score-distillation.ts'
 
 const times = [0, 0.5, 1, 1.5, 2]
 const rates = { birth: (n: number) => 0.5 * n, death: (n: number) => n }
@@ -46,6 +47,20 @@ const predict = () => [
 const unmask = { length: 3, steps: 3, schedule: 'linear', predict } as const
 
 describeAlgorithmChannels([
+  algorithmRow(
+    () =>
+      stochastic.scoreDistillationAlgorithm(
+        still,
+        schedule,
+        [
+          [0, 0],
+          [1, 1],
+        ],
+        { steps: 5, reference: [[0, 0]] },
+      ),
+    scoreDistillationChannels,
+    10,
+  ),
   algorithmRow(() => stochastic.galtonWatsonAlgorithm([0.25, 0.25, 0.5], { paths: 3 }), galtonWatsonChannels, 30),
   algorithmRow(() => stochastic.birthDeathAlgorithm(rates, 5, 1), birthDeathChannels, 60),
   algorithmRow(() => stochastic.ctmcAlgorithm(flip, 0, 3), ctmcChannels, 60),
@@ -65,6 +80,18 @@ describeAlgorithmChannels([
       }),
     diffusionTrainerChannels,
     5,
+    [
+      () =>
+        stochastic.diffusionTrainer({
+          schedule: stochastic.linearSchedule(),
+          data: [[0], [1], [2], [3]],
+          network: stochastic.scoreNetwork({ dim: 1, hidden: [4], key: key(1) }),
+          optimizer: adam({ learningRate: 0.01 }),
+          steps: 3,
+          batchSize: 4,
+          noiseBins: 2,
+        }),
+    ],
   ),
   algorithmRow(() => stochastic.dppAlgorithm(key(0), kernel), dppChannels, 30),
   algorithmRow(

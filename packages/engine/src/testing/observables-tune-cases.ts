@@ -1,11 +1,11 @@
 /**
- * The table of the observability test of tune: the study and the two model-based loops as stepped algorithms, the
+ * The table of the observability test of tune: the study and the model-based loops (with a forest, with constraints and with two fidelities) as stepped algorithms, the
  * simulated multi-fidelity schedule, the four search estimators and the one-call `tune`. The objectives are a parabola
  * on one variable, the estimator a constant regressor, and the failures objectives that are not numbers. Not part of the
  * public API: `lib/tune/observables.test.ts` reads it, with the exemptions beside it.
  */
 
-import { defineEstimator } from '../lib/learn/index.ts'
+import { defineEstimator, NOTHING_TO_OBSERVE } from '../lib/learn/index.ts'
 import { meanSquaredError } from '../lib/metrics/index.ts'
 import { choice, real } from '../lib/space/index.ts'
 import { arange, asTensor, full, reshape, toArray, toFlat } from '../lib/tensor/index.ts'
@@ -33,9 +33,33 @@ const lostHeight = (): number => Number.NaN
 const loop = (options: tune.BayesianOptimisationOptions = {}) =>
   tune.bayesianOptimisationAlgorithm(height, box, { grid: 9, maxIterations: 5, ...options })
 
+const bothFidelities = (x: readonly number[], fidelity: 'low' | 'high'): number =>
+  (x[0] ?? 0) ** 2 + (fidelity === 'low' ? 0.1 : 0)
+const multiFidelityLoop = () =>
+  tune.multiFidelityBayesianOptimisationAlgorithm(bothFidelities, box, {
+    grid: 9,
+    maxIterations: 10,
+    init: { low: 4, high: 2 },
+  })
+
+const population = (options: tune.PbtOptions = {}) =>
+  tune.populationBasedTrainingAlgorithm(tune.pbtToyProblem(), { readyInterval: 2, ...options })
+const nothingScored: tune.PbtProblem = { ...tune.pbtToyProblem(), score: () => Number.NaN }
+
+const boundedLoss = (x: unknown, budget: number): number => square(x) + 1 / budget
+const bohb = (options: tune.BohbOptions = {}) =>
+  tune.bohbAlgorithm(boundedLoss, interval(), tune.hyperbandSchedule({ maxResource: 9 }), { minPoints: 2, ...options })
+
 const halvings = () =>
   tune.successiveHalvingSchedule({ nConfigs: 4, minResource: 1, maxResource: 4, reductionFactor: 2 })
 const curves = (config: number, budget: number): number => 1 / (budget * (config + 1))
+
+// Three candidates on three tasks: the first two are specialists, the third is even.
+const losses = [
+  [0.3, 0.9, 0.5],
+  [0.8, 0.2, 0.6],
+  [0.4, 0.4, 0.4],
+]
 
 const rows = toArray(reshape(arange(12), [12, 1])) as number[][]
 const data = { x: rows, y: toFlat(full([12], 2)) }
@@ -43,6 +67,7 @@ const constant = defineEstimator(
   {
     name: 'constant',
     kind: 'regressor',
+    channels: NOTHING_TO_OBSERVE,
     fit: () => ({}),
     methods: (_, h) => ({ predict: (x) => full([asTensor(x).shape[0] ?? 0], h.c) }),
   },
@@ -81,6 +106,44 @@ const algorithms: ObservableCase[] = [
     failure: failureFixture(() => tune.bayesianOptimisationAlgorithm(lostHeight, box, { grid: 9 })),
   }),
   solverCase('bayesianOptimisationAlgorithm:ucb', () => loop({ acquisition: 'ucb' }), { steps: 4, skip: searching }),
+  solverCase('bayesianOptimisationAlgorithm:forest', () => loop({ surrogate: 'forest' }), {
+    steps: 5,
+    skip: searching,
+  }),
+  solverCase(
+    'bayesianOptimisationAlgorithm:constraints',
+    () => loop({ constraints: [(x) => 0.5 - (x[0] ?? 0)], interleaveRandom: 2 }),
+    { steps: 4, skip: searching },
+  ),
+  solverCase('multiFidelityBayesianOptimisationAlgorithm', multiFidelityLoop, {
+    steps: 3,
+    skip: searching,
+    failure: failureFixture(() => tune.multiFidelityBayesianOptimisationAlgorithm(lostHeight, box, { grid: 9 })),
+  }),
+  solverCase('populationBasedTrainingAlgorithm', () => population(), {
+    steps: 6,
+    skip: searching,
+    failure: failureFixture(() => tune.populationBasedTrainingAlgorithm(nothingScored)),
+  }),
+  solverCase(
+    'populationBasedTrainingAlgorithm:tournament',
+    () => population({ exploit: 'tournament', explore: 'resample', population: 4 }),
+    {
+      steps: 6,
+      skip: searching,
+    },
+  ),
+  solverCase('bohbAlgorithm', () => bohb(), {
+    steps: 40,
+    skip: searching,
+    failure: failureFixture(() =>
+      tune.bohbAlgorithm(() => Number.NaN, interval(), tune.successiveHalvingSchedule({ nConfigs: 2, maxResource: 2 })),
+    ),
+  }),
+  solverCase('greedyPortfolioAlgorithm', () => tune.greedyPortfolioAlgorithm(losses, { size: 3 }), {
+    steps: 4,
+    skip: { 'R3.stop': 'it adds a fixed number of members: there is no tolerance to meet' },
+  }),
   simulationCase('simulateSchedule', () => tune.simulateSchedule(curves, halvings(), { workers: 2, maxConfigs: 4 }), {
     steps: 40,
   }),

@@ -9,9 +9,10 @@ Part of [nn](../nn.md).
 - structure `module.ts` (file): The Module base class: torch.nn-shaped layers over a pure functional core. `src/lib/nn/module/module.ts:1` `omai-engine/nn`
 
 - function `functional`: Pure init and apply form of a module with explicit parameters. `src/lib/nn/module/module.ts:478` `omai-engine/nn`
+- function `gradientByPosition`: Hidden states and the loss gradient at every position of an RNN. `src/lib/nn/module/recurrent.ts:366` `omai-engine/nn`
 - function `latentKl`: KL divergence between two diagonal Gaussian latents. `src/lib/nn/module/neural-process.ts:264` `omai-engine/nn`
 - function `lsaGradientDescent`: Linear self-attention weights that perform gradient descent. `src/lib/nn/module/linear-self-attention.ts:166` `omai-engine/nn`
-- function `mlp`: A multilayer perceptron from layer widths and an activation. `src/lib/nn/module/containers.ts:366` `omai-engine/nn`
+- function `mlp`: A multilayer perceptron from layer widths and an activation. `src/lib/nn/module/containers.ts:462` `omai-engine/nn`
 - function `qkNormalise`: Normalise each head's queries or keys over the head dimension with a learned gain. `src/lib/nn/module/qk-norm.ts:55` `omai-engine/nn`
 - function `queryReadout`: Prediction read from a prompt's query token. `src/lib/nn/module/linear-self-attention.ts:138` `omai-engine/nn`
 
@@ -22,14 +23,15 @@ Part of [nn](../nn.md).
 - module `Dropout`: Dropout, active only in training mode. `src/lib/nn/module/regularisation.ts:62` `omai-engine/nn`
 - module `Embedding`: Lookup table of embeddings from integer indices. `src/lib/nn/module/layers.ts:167` `omai-engine/nn`
 - module `HashGridEncoding`: Instant-NGP multiresolution hash grid encoding of coordinates. `src/lib/nn/module/coordinate-encodings.ts:160` `omai-engine/nn`
-- module `LSTM`: Stacked, optionally bidirectional LSTM. `src/lib/nn/module/recurrent.ts:260` `omai-engine/nn`
+- module `LSTM`: Stacked, optionally bidirectional LSTM. `src/lib/nn/module/recurrent.ts:290` `omai-engine/nn`
 - module `LayerNorm`: Layer normalisation. `src/lib/nn/module/normalisation.ts:268` `omai-engine/nn`
 - module `Linear`: Fully connected layer with PyTorch's initialisation. `src/lib/nn/module/layers.ts:41` `omai-engine/nn`
 - module `LinearSelfAttention`: Linear self-attention layer without softmax, for in-context regression. `src/lib/nn/module/linear-self-attention.ts:41` `omai-engine/nn`
 - module `LoRA`: Low-rank adapter wrapped around chosen weights, with merge and unmerge. `src/lib/nn/module/adapters.ts:130` `omai-engine/nn`
 - module `MultiHeadLatentAttention`: Multi-head latent attention with a small key-value latent and absorbed decoding. `src/lib/nn/module/latent-attention.ts:96` `omai-engine/nn`
 - module `MultiheadAttention`: Multi-head attention with torch.nn's parameter layout. `src/lib/nn/module/attention.ts:93` `omai-engine/nn`
-- module `Sequential`: Modules applied in order. `src/lib/nn/module/containers.ts:36` `omai-engine/nn`
+- module `NamedSequential`: Modules applied in order under their own names, cut anywhere. `src/lib/nn/module/containers.ts:351` `omai-engine/nn`
+- module `Sequential`: Modules applied in order. `src/lib/nn/module/containers.ts:37` `omai-engine/nn`
 - module `TransformerEncoderLayer`: Transformer encoder layer: self-attention and feed-forward with residuals. `src/lib/nn/module/transformer.ts:152` `omai-engine/nn`
 - module `linearSelfAttentionStack`: Stack of linear self-attention layers for in-context regression. `src/lib/nn/module/linear-self-attention.ts:107` `omai-engine/nn`
 - module `siren`: SIREN: a sine-activated network for coordinate inputs, from layer widths. `src/lib/nn/module/siren.ts:109` `omai-engine/nn`

@@ -144,7 +144,7 @@ export function adaptiveGraphicalLassoAlgorithm(
         gap: {
           description: adaptiveGraphicalLassoChannels.gap.description,
           direction: 'lower',
-          quantity: 'stationarity',
+          quantity: 'gap',
         },
         objective: {
           description: adaptiveGraphicalLassoChannels.objective.description,
@@ -209,11 +209,11 @@ export function adaptiveGraphicalLassoAlgorithm(
     },
     done: (st) => {
       if (divergedIfNotFinite(st.precision.flat())) return 'diverged'
-      return st.round >= rounds ? 'converged' : undefined
+      return st.round >= rounds ? 'completed' : undefined
     },
     reason: (_st, _t, status) => {
       if (status === 'diverged') return 'the precision matrix is not finite'
-      return status === 'converged' ? 'every reweighting round has been run' : undefined
+      return status === 'completed' ? 'every reweighting round has been run' : undefined
     },
     observe: (st): ObservationOf<AdaptiveGraphicalLassoChannels> => ({
       metrics: {

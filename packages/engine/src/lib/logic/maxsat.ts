@@ -4,12 +4,13 @@
  * solved exactly by branch and bound as a traced algorithm.
  */
 
-import { type Json, OmaiError } from '../base/index.ts'
+import { OmaiError } from '../base/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
   type CountSteps,
   channels,
+  type ObservationOf,
   type RealSteps,
   runAlgorithm,
   type Stepped,
@@ -18,7 +19,7 @@ import {
   type TraceSchema,
   valueTypes,
 } from '../trace/index.ts'
-import { CdclCore, code } from './_cdcl.ts'
+import { CdclCore, code, minimalUnsatisfiable } from './_cdcl.ts'
 import { type Cnf, cdcl, type Model, type SatRunOptions } from './sat.ts'
 
 // ------------------------------------------------------------------------------------------------ enumeration
@@ -183,32 +184,10 @@ export function countModels(f: Cnf): number {
  * ```
  */
 export function unsatCore(f: Cnf): number[] | null {
-  const n = f.numVars
-  const m = f.clauses.length
-  const empty = f.clauses.findIndex((c) => c.length === 0)
-  if (empty >= 0) return [empty]
-  const selector = (i: number): number => n + 1 + i
-  const relaxed: Cnf = { numVars: n + m, clauses: f.clauses.map((c, i) => [...c, -selector(i)]) }
-  // The clauses (a subset of `set`) whose selectors fail together, or null when `set` is satisfiable.
-  const failed = (set: readonly number[]): number[] | null => {
-    const r = cdcl(relaxed, { assumptions: set.map(selector) })
-    if (r.status !== 'unsat') return null
-    const inSet = new Set(set)
-    return (r.failedAssumptions ?? [])
-      .map((s) => s - n - 1)
-      .filter((i) => inSet.has(i))
-      .sort((a, b) => a - b)
-  }
-  let current = failed(Array.from({ length: m }, (_, i) => i))
-  if (current === null) return null
-  // Deletion-based minimisation: a clause stays only if removing it makes the rest satisfiable.
-  for (let k = 0; k < current.length; ) {
-    const without = current.filter((_, j) => j !== k)
-    const smaller = failed(without)
-    if (smaller === null) k++
-    else current = smaller
-  }
-  return current
+  return minimalUnsatisfiable(f.numVars, f.clauses, (formula, assumptions) => {
+    const r = cdcl(formula, { assumptions })
+    return r.status === 'unsat' ? (r.failedAssumptions ?? []) : null
+  })
 }
 
 // ------------------------------------------------------------------------------------------------ MaxSAT
@@ -244,7 +223,7 @@ export interface MaxSatState {
   readonly bestModel: Model | null
   readonly nodes: number
   readonly depth: number
-  readonly event: { readonly kind: string; readonly cost: number } | null
+  readonly event: { readonly kind: 'improve' | 'prune'; readonly cost: number } | null
 }
 
 interface MaxSatMachine extends MaxSatState {
@@ -253,7 +232,7 @@ interface MaxSatMachine extends MaxSatState {
   bestModel: Model | null
   nodes: number
   depth: number
-  event: { kind: string; cost: number } | null
+  event: { kind: 'improve' | 'prune'; cost: number } | null
   readonly value: Int8Array
   readonly stack: { var: number; tried: number; trail: number }[]
   readonly trail: number[]
@@ -381,12 +360,12 @@ function maxsatMachine(p: MaxSatProblem): Algorithm<MaxSatMachine> {
       return s
     },
     done: (s) => (s.status === 'running' ? undefined : 'converged'),
-    observe: (s) => ({
+    observe: (s): ObservationOf<MaxsatChannels> => ({
       metrics: { best: Number.isFinite(s.best) ? s.best : -1, nodes: s.nodes, depth: s.depth },
       messages:
         s.event === null
           ? []
-          : [{ kind: s.event.kind, payload: { cost: Number.isFinite(s.event.cost) ? s.event.cost : null } as Json }],
+          : [{ kind: s.event.kind, payload: { cost: Number.isFinite(s.event.cost) ? s.event.cost : null } }],
     }),
   }
 }

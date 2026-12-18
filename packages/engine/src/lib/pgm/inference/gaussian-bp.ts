@@ -247,7 +247,7 @@ export function gaussianBpAlgorithm(
       return status === 'diverged' && s.diverged ? 'a message had a precision that is not positive' : undefined
     },
     observe: (s): ObservationOf<GaussianBpChannels> => ({
-      metrics: Number.isFinite(s.change) ? { change: s.change } : ({} as Record<string, number>),
+      metrics: Number.isFinite(s.change) ? { change: s.change } : {},
       tensors: { means: { role: 'state', value: s.means } },
     }),
   }

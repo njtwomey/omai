@@ -35,6 +35,9 @@ const data = { x }
 const closed = 'a closed form: one step, nothing is minimised along it'
 const grid = 'a search over a list: it ends when every entry has been scored'
 const once = { skip: { 'R3.objective': closed, 'R3.stop': closed } }
+const fixed = {
+  skip: { 'R3.objective': 'a fixed-point iteration: no objective is computed' },
+}
 // Finite entries whose squares overflow: the input is accepted and the estimates leave the finite numbers.
 const huge = x.map((r) => r.map((v) => v * 1e200))
 const huber = { weight: (d2: number) => Math.min(1, 4 / d2) }
@@ -70,6 +73,9 @@ export const cases: readonly ObservableCase[] = [
   }),
   solverCase('fastMcdAlgorithm', () => covariance.fastMcdAlgorithm(x, { nTrials: 5 }), {
     failure: failureFixture(() => covariance.fastMcdAlgorithm(huge, { nTrials: 5 })),
+  }),
+  solverCase('multivariateStudentTAlgorithm', () => covariance.multivariateStudentTAlgorithm(x), {
+    failure: failureFixture(() => covariance.multivariateStudentTAlgorithm(huge)),
   }),
   simulationCase('shrinkageAlgorithm', () => covariance.shrinkageAlgorithm(x, { method: 'oas' }), {
     failure: failureFixture(() => covariance.shrinkageAlgorithm(huge, { method: 'oas' })),
@@ -110,6 +116,9 @@ export const cases: readonly ObservableCase[] = [
     skip: { 'R3.objective': grid, 'R3.stop': grid },
   }),
   estimatorCase('minCovDet', () => covariance.minCovDet({ nTrials: 5 }), data),
+  estimatorCase('mEstimatorScatterEstimator', () => covariance.mEstimatorScatterEstimator(huber), data, fixed),
+  estimatorCase('tylerScatterEstimator', () => covariance.tylerScatterEstimator(), data, fixed),
+  estimatorCase('multivariateStudentTEstimator', () => covariance.multivariateStudentTEstimator(), data),
   estimatorCase('nonlinearShrinkageEstimator', () => covariance.nonlinearShrinkageEstimator(), data, once),
   estimatorCase('poetEstimator', () => covariance.poetEstimator(), data, once),
   estimatorCase('spectralCleaningEstimator', () => covariance.spectralCleaningEstimator(), data, once),

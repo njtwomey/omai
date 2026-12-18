@@ -2,7 +2,7 @@
  * Discrete value-based offline RL, each method an `OfflineLearner` over a fixed dataset of transitions: offline DQN,
  * the uncorrected baseline that overestimates actions the data never took, conservative Q-learning (CQL, which pushes
  * down the values of unsupported actions) and discrete batch-constrained Q-learning (BCQ, which only considers actions
- * a learnt model of the behaviour policy finds likely).
+ * a learnt model of the behaviour policy finds likely). Each learner has typed act channels for `offlineAgent`.
  */
 
 import { argmaxOf, OmaiError } from '../base/index.ts'
@@ -12,6 +12,8 @@ import { foldIn, key as makeKey } from '../random/index.ts'
 import {
   add,
   argmax,
+  cast,
+  fromVector,
   greater,
   logsumexp,
   max,
@@ -28,7 +30,7 @@ import {
   type Value,
   where,
 } from '../tensor/index.ts'
-import type { RunOptions } from '../trace/index.ts'
+import { type ChannelTable, type RunOptions, stepChannels, type TensorSteps } from '../trace/index.ts'
 import {
   gradientNormMetric,
   gradientStepWithTerms,
@@ -40,10 +42,10 @@ import {
 import { network, type OfflineBatch, offlineBatch, offlineSpaces } from './_offline.ts'
 
 import {
-  type OfflineLearner,
+  type ObservableOfflineLearner,
+  type ObservableOfflineResult,
   type OfflineNetOptions,
   type OfflineOptions,
-  type OfflineResult,
   type TransitionDataset,
   trainOffline,
 } from './offline.ts'
@@ -67,6 +69,27 @@ export interface OfflineQOptions extends OfflineNetOptions {
 export interface CqlOptions extends OfflineQOptions {
   /** The weight `alpha` of the conservative regulariser (default 1; 0 is offline DQN). */
   readonly alpha?: number
+}
+
+/** What lies behind an action of offline DQN and CQL. */
+export interface OfflineQActChannels {
+  readonly 'act/values': TensorSteps
+}
+
+/** What lies behind an action of BCQ: the values, the model of the behaviour policy and what it leaves allowed. */
+export interface BcqActChannels extends OfflineQActChannels {
+  readonly 'act/probabilities': TensorSteps
+  readonly 'act/allowed': TensorSteps<'int32'>
+}
+
+const qActChannels: ChannelTable<OfflineQActChannels> = {
+  'act/values': stepChannels.float64('the value of each action', 'actions'),
+}
+
+const bcqActChannels: ChannelTable<BcqActChannels> = {
+  ...qActChannels,
+  'act/probabilities': stepChannels.float64("the behaviour model's probability of each action", 'actions'),
+  'act/allowed': stepChannels.int32('1 for an action likely enough under the behaviour model to be chosen', 'actions'),
 }
 
 /** The state of an offline Q-learner. */
@@ -119,7 +142,10 @@ const chosen = (q: Value, mask: Value): Value => sum(mul(q, mask), -1)
  * cqlLearner(cartPole.create(), { alpha: 4 }).config['alpha'] // => 4
  * ```
  */
-export function cqlLearner<O>(env: Spaces, options: CqlOptions = {}): OfflineLearner<OfflineQState, O, number> {
+export function cqlLearner<O>(
+  env: Spaces,
+  options: CqlOptions = {},
+): ObservableOfflineLearner<OfflineQState, O, number, OfflineQActChannels> {
   return offlineQLearner(env, options, options.alpha ?? 1, 'cql')
 }
 
@@ -128,7 +154,7 @@ function offlineQLearner<O>(
   options: OfflineQOptions,
   alpha: number,
   name: string,
-): OfflineLearner<OfflineQState, O, number> {
+): ObservableOfflineLearner<OfflineQState, O, number, OfflineQActChannels> {
   const { sp, hidden, opt, gamma, interval, tau, syncTarget } = qLearnerParts(env, options, name)
   const net = network([sp.obsSize, ...hidden, sp.actionSize], options.key ?? makeKey(0))
   const delta = options.huberDelta ?? 1
@@ -136,6 +162,8 @@ function offlineQLearner<O>(
   return {
     name,
     config: { hidden: [...hidden], gamma, targetUpdateInterval: interval, tau, ...(name === 'cql' ? { alpha } : {}) },
+    channels: qActChannels,
+    behind: (s, o, step) => ({ 'act/values': step('act/values', () => fromVector(q(s.params, o))) }),
     metrics: {
       loss: { description: 'total loss of the last minibatch', direction: 'lower', quantity: 'objective' },
       gradientNorm: gradientNormMetric,
@@ -231,7 +259,7 @@ export function cql<O>(
   env: Spaces,
   dataset: TransitionDataset<O, number>,
   options: CqlOptions & OfflineOptions & Partial<Omit<RunOptions, 'maxSteps'>> = {},
-): OfflineResult<OfflineQState, O, number> {
+): ObservableOfflineResult<OfflineQState, O, number, OfflineQActChannels> {
   return trainOffline(cqlLearner<O>(env, options), dataset, options)
 }
 
@@ -257,7 +285,7 @@ export function offlineDqn<O>(
   env: Spaces,
   dataset: TransitionDataset<O, number>,
   options: OfflineQOptions & OfflineOptions & Partial<Omit<RunOptions, 'maxSteps'>> = {},
-): OfflineResult<OfflineQState, O, number> {
+): ObservableOfflineResult<OfflineQState, O, number, OfflineQActChannels> {
   return trainOffline(offlineQLearner<O>(env, options, 0, 'offlineDqn'), dataset, options)
 }
 
@@ -287,7 +315,10 @@ export interface BcqOptions extends OfflineQOptions {
  * bcqLearner(cartPole.create()).config['threshold'] // => 0.3
  * ```
  */
-export function bcqLearner<O>(env: Spaces, options: BcqOptions = {}): OfflineLearner<OfflineQState, O, number> {
+export function bcqLearner<O>(
+  env: Spaces,
+  options: BcqOptions = {},
+): ObservableOfflineLearner<OfflineQState, O, number, BcqActChannels> {
   const { sp, hidden, opt, gamma, interval, tau, syncTarget } = qLearnerParts(env, options, 'bcq')
   const threshold = options.threshold ?? 0.3
   const key = options.key ?? makeKey(0)
@@ -302,9 +333,23 @@ export function bcqLearner<O>(env: Spaces, options: BcqOptions = {}): OfflineLea
     const ok = greater(probs, mul(max(probs, -1, true), threshold))
     return where(ok, qNet.apply((p as P).q, x), -1e8)
   }
+  const behaviour = (p: ParamTree, x: Value): Value => softmax(gNet.apply((p as P).g, x), -1)
   return {
     name: 'bcq',
     config: { hidden: [...hidden], gamma, targetUpdateInterval: interval, tau, threshold },
+    channels: bcqActChannels,
+    behind: (s, o, step) => {
+      const x = step('x', () => rowsTensor([sp.features(o)], sp.obsSize))
+      const probabilities = step('probabilities', () => behaviour(s.params, x()))
+      return {
+        'act/values': step('act/values', () => fromVector(toFlat(qNet.apply((s.params as P).q, x())))),
+        'act/probabilities': step('act/probabilities', () => fromVector(toFlat(probabilities()))),
+        'act/allowed': step('act/allowed', () => {
+          const p = probabilities()
+          return cast(greater(p, mul(max(p, -1, true), threshold)), 'int32') as Tensor<'int32'>
+        }),
+      }
+    },
     metrics: {
       loss: { description: 'total loss of the last minibatch', direction: 'lower', quantity: 'objective' },
       gradientNorm: gradientNormMetric,
@@ -384,6 +429,6 @@ export function bcq<O>(
   env: Spaces,
   dataset: TransitionDataset<O, number>,
   options: BcqOptions & OfflineOptions & Partial<Omit<RunOptions, 'maxSteps'>> = {},
-): OfflineResult<OfflineQState, O, number> {
+): ObservableOfflineResult<OfflineQState, O, number, BcqActChannels> {
   return trainOffline(bcqLearner<O>(env, options), dataset, options)
 }

@@ -55,7 +55,7 @@ export function affineChain(
   }
 }
 
-/** The chain of a linear regressor with a predictive standard deviation, computed by `std` from the rows. */
+/** The chain of a linear regressor that also gives the standard deviation of a new target, computed by `std`. */
 export function stdChain(
   coef: readonly number[],
   intercept: number,

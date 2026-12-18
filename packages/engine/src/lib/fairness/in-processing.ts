@@ -6,7 +6,7 @@
  */
 
 import { maxOf, minOf, OmaiError } from '../base/index.ts'
-import { type Estimator, type Fitted, requireVerb } from '../learn/index.ts'
+import { type Estimator, type Fitted, type Hyper, requireVerb } from '../learn/index.ts'
 import { ddot } from '../numerics/linalg/index.ts'
 import { linprog } from '../optim/index.ts'
 import { foldIn, type Key, key as makeKey } from '../random/index.ts'
@@ -149,15 +149,31 @@ function moments(constraint: ReductionConstraint, groups: readonly number[], lab
   }
 }
 
+/**
+ * The constant classifier a reduction stands in with when a relabelled target has one class. Nothing was fitted, so it
+ * has nothing to observe: `observed`, `run` and `query` are absent.
+ */
+export interface ConstantMember extends Fitted {
+  readonly observed?: never
+  readonly run?: never
+  readonly query?: never
+}
+
+/**
+ * A classifier of a reduction: the estimator's fitted model `F`, with its channels, or the constant that stands in for
+ * one. `member.observed?.['...']` reads a channel switched on, and is `undefined` for the constant.
+ */
+export type ReductionMember<F extends Fitted = Fitted> = F | ConstantMember
+
 /** The constant classifier fairlearn substitutes (a DummyClassifier) when the relabelled target has one class. */
-function constantFitted(value: number): Fitted {
+function constantFitted(value: number): ConstantMember {
   return {
     estimator: 'constant',
     predict: (x: TensorLike) => {
       const rows = matrixRows(x)
       return fromStorage(new Float64Array(rows).fill(value), [rows], 'float64')
     },
-  } as unknown as Fitted
+  } as unknown as ConstantMember
 }
 
 function matrixRows(x: TensorLike): number {
@@ -166,14 +182,14 @@ function matrixRows(x: TensorLike): number {
 }
 
 /** The cost-sensitive oracle: relabel rows by the sign of their signed weight, weight them by its size, and fit. */
-function callOracle(
-  estimator: Estimator,
+function callOracle<F extends Fitted>(
+  estimator: Estimator<Hyper, F>,
   x: TensorLike,
   labels: readonly number[],
   signed: readonly number[],
   normalise: boolean,
   key: Key,
-): Fitted {
+): ReductionMember<F> {
   const n = labels.length
   const target = signed.map((w) => (w > 0 ? 1 : 0))
   const total = signed.reduce((s, w) => s + Math.abs(w), 0)
@@ -225,9 +241,9 @@ export interface ReductionStep {
 }
 
 /** The result of {@link exponentiatedGradientReduction}. */
-export interface ExponentiatedGradientReduction {
+export interface ExponentiatedGradientReduction<F extends Fitted = Fitted> {
   /** The best responses; the randomised classifier picks member k with probability `weights[k]`. */
-  readonly members: readonly Fitted[]
+  readonly members: readonly ReductionMember<F>[]
   readonly weights: readonly number[]
   /** P(positive decision) for each row under the randomised classifier. */
   readonly decisions: readonly number[]
@@ -272,7 +288,11 @@ export const exponentiatedGradientContract: Contract<unknown, ExponentiatedGradi
     direction: 'lower',
   }),
   'eg/lambda': scalar({ description: 'the largest net price on a constraint' }),
-  'eg/gap': scalar({ description: 'the duality gap of the mixture this iteration', direction: 'lower' }),
+  'eg/gap': scalar({
+    description: 'the duality gap of the mixture this iteration',
+    direction: 'lower',
+    quantity: 'gap',
+  }),
   'eg/mixture': scalar({ description: 'classifiers kept so far (the mixture draws from these)' }),
 })
 
@@ -318,17 +338,16 @@ export interface ExponentiatedGradientState {
   readonly stopped: boolean
 }
 
-interface ExponentiatedGradientRun {
+interface ExponentiatedGradientRun<F extends Fitted> {
   readonly algorithm: Algorithm<ExponentiatedGradientState, ExponentiatedGradientPath>
   /** The classifiers fitted so far, aligned with the state's `hs` (held here because they are not JSON). */
-  readonly fits: Fitted[]
+  readonly fits: ReductionMember<F>[]
   readonly maxIter: number
-  readonly finish: (s: ExponentiatedGradientState) => ExponentiatedGradientReduction
+  readonly finish: (s: ExponentiatedGradientState) => ExponentiatedGradientReduction<F>
 }
 
 /** What {@link exponentiatedGradientAlgorithm} writes. */
 export interface ExponentiatedGradientChannels {
-  readonly gap: RealSteps
   readonly 'eg/classifier': RealSteps
   readonly 'eg/error': RealSteps
   readonly 'eg/violation': RealSteps
@@ -343,11 +362,10 @@ export interface ExponentiatedGradientChannels {
  * @example
  * ```ts
  * import { exponentiatedGradientChannels } from 'omai-engine/fairness'
- * Object.keys(exponentiatedGradientChannels).length // => 7
+ * Object.keys(exponentiatedGradientChannels).length // => 6
  * ```
  */
 export const exponentiatedGradientChannels: ChannelTable<ExponentiatedGradientChannels> = {
-  gap: stepChannels.real('the duality gap of the mixture', 'lower'),
   'eg/classifier': stepChannels.real(exponentiatedGradientContract['eg/classifier'].description),
   'eg/error': stepChannels.real(exponentiatedGradientContract['eg/error'].description, 'lower'),
   'eg/violation': stepChannels.real(exponentiatedGradientContract['eg/violation'].description, 'lower'),
@@ -356,11 +374,11 @@ export const exponentiatedGradientChannels: ChannelTable<ExponentiatedGradientCh
   'eg/mixture': stepChannels.real(exponentiatedGradientContract['eg/mixture'].description),
 }
 
-function exponentiatedGradientRun(
-  estimator: Estimator,
+function exponentiatedGradientRun<F extends Fitted>(
+  estimator: Estimator<Hyper, F>,
   data: ReductionData,
   options: ExponentiatedGradientReductionOptions,
-): ExponentiatedGradientRun {
+): ExponentiatedGradientRun<F> {
   const { x, labels, groups } = data
   const constraint = options.constraint ?? 'demographicParity'
   const epsilon = options.epsilon ?? 0.01
@@ -372,7 +390,7 @@ function exponentiatedGradientRun(
   const m = moments(constraint, groups, labels)
   const n = labels.length
   const objectiveWeights = labels.map((y) => 2 * (y === 1 ? 1 : 0) - 1)
-  const fits: Fitted[] = []
+  const fits: ReductionMember<F>[] = []
   const predict = (f: Fitted): number[] =>
     Array.from(toFlat(requireVerb(f, 'predict', 'exponentiatedGradientReduction')(x)))
   const empty: ExponentiatedGradientState = {
@@ -396,12 +414,7 @@ function exponentiatedGradientRun(
   const algorithm: Algorithm<ExponentiatedGradientState, ExponentiatedGradientPath> = {
     name: 'exponentiated-gradient-reduction',
     config: { constraint, epsilon, iterations: maxIter, rows: n },
-    schema: withContract(
-      channels({
-        metrics: { gap: { description: exponentiatedGradientChannels.gap.description, direction: 'lower' } },
-      }),
-      exponentiatedGradientContract,
-    ),
+    schema: withContract(channels({}), exponentiatedGradientContract),
     init: () => empty,
     step: (s, ctx) => {
       const t = s.t
@@ -575,11 +588,10 @@ function exponentiatedGradientRun(
       if (status === 'completed') return `${maxIter} iterations done`
       return toleranceStop('duality gap below nu', s.gaps[s.gaps.length - 1] ?? 0, s.nu ?? 0)
     },
-    observe: (s) => ({ metrics: s.gaps.length === 0 ? {} : { gap: s.gaps[s.gaps.length - 1] ?? 0 } }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as ExponentiatedGradientState,
   }
-  const finish = (s: ExponentiatedGradientState): ExponentiatedGradientReduction => {
+  const finish = (s: ExponentiatedGradientState): ExponentiatedGradientReduction<F> => {
     if (fits.length < s.hs.length || fits.slice(0, s.hs.length).some((f) => f === undefined))
       throw new OmaiError('value', 'exponentiatedGradientReduction: the classifiers of a resumed run were not kept')
     const minGap = minOf(s.gaps)
@@ -628,11 +640,11 @@ function exponentiatedGradientRun(
  * @example
  * ```ts
  * import { exponentiatedGradientAlgorithm } from 'omai-engine/fairness'
- * import { defineEstimator, matrixView } from 'omai-engine/learn'
+ * import { defineEstimator, matrixView, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { runAlgorithm } from 'omai-engine/trace'
  * import { asTensor } from 'omai-engine/tensor'
  * const stump = defineEstimator({
- *   name: 'stump', kind: 'classifier',
+ *   name: 'stump', kind: 'classifier', channels: NOTHING_TO_OBSERVE,
  *   fit: (data) => { const m = matrixView(data.x, 'stump'); let s = 0; for (let i = 0; i < m.n; i++) s += m.data[i * m.d] ?? 0; return { t: s / m.n } },
  *   methods: (p) => ({ classes: [0, 1], predict: (x) => { const m = matrixView(x, 'stump'); return asTensor(Array.from({ length: m.n }, (_, i) => ((m.data[i * m.d] ?? 0) > p.t ? 1 : 0))) } }),
  * }, {})
@@ -670,11 +682,11 @@ export function exponentiatedGradientAlgorithm(
  * @example
  * ```ts
  * import { exponentiatedGradientReduction } from 'omai-engine/fairness'
- * import { defineEstimator, matrixView } from 'omai-engine/learn'
+ * import { defineEstimator, matrixView, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { asTensor } from 'omai-engine/tensor'
  * // A stump on the first feature: the simplest classifier an estimator can be.
  * const stump = defineEstimator({
- *   name: 'stump', kind: 'classifier',
+ *   name: 'stump', kind: 'classifier', channels: NOTHING_TO_OBSERVE,
  *   fit: (data) => { const m = matrixView(data.x, 'stump'); let s = 0; for (let i = 0; i < m.n; i++) s += m.data[i * m.d] ?? 0; return { t: s / m.n } },
  *   methods: (p) => ({ classes: [0, 1], predict: (x) => { const m = matrixView(x, 'stump'); return asTensor(Array.from({ length: m.n }, (_, i) => ((m.data[i * m.d] ?? 0) > p.t ? 1 : 0))) } }),
  * }, {})
@@ -683,11 +695,11 @@ export function exponentiatedGradientAlgorithm(
  * r.steps.length // => 3
  * ```
  */
-export function exponentiatedGradientReduction(
-  estimator: Estimator,
+export function exponentiatedGradientReduction<F extends Fitted = Fitted>(
+  estimator: Estimator<Hyper, F>,
   data: ReductionData,
   options: ExponentiatedGradientReductionOptions & TraceTarget = {},
-): ExponentiatedGradientReduction {
+): ExponentiatedGradientReduction<F> {
   const { algorithm, maxIter, finish } = exponentiatedGradientRun(estimator, data, options)
   return finish(runAlgorithm(algorithm, { maxSteps: maxIter, seed: 0, ...traceTarget(options) }).state)
 }
@@ -706,14 +718,14 @@ export interface GridReductionOptions {
 }
 
 /** One classifier of {@link gridReduction}. */
-export interface GridPoint {
+export interface GridPoint<F extends Fitted = Fitted> {
   /** The signed multiplier on each basis constraint (one per event and non-final group). */
   readonly lambda: number
   readonly lambdas: readonly number[]
   readonly error: number
   /** The largest moment (fairlearn's `gamma.max()`): the worst gap of a group's mean decision over everyone's. */
   readonly violation: number
-  readonly fitted: Fitted
+  readonly fitted: ReductionMember<F>
   /** Whether it is the point fairlearn's tradeoff rule picks. */
   readonly best: boolean
 }
@@ -763,7 +775,6 @@ export interface GridReductionState {
 
 /** What {@link gridReductionAlgorithm} writes. */
 export interface GridReductionChannels {
-  readonly loss: RealSteps
   readonly 'grid/point': RealSteps
   readonly 'grid/error': RealSteps
   readonly 'grid/violation': RealSteps
@@ -777,11 +788,10 @@ export interface GridReductionChannels {
  * @example
  * ```ts
  * import { gridReductionChannels } from 'omai-engine/fairness'
- * Object.keys(gridReductionChannels).length // => 6
+ * Object.keys(gridReductionChannels).length // => 5
  * ```
  */
 export const gridReductionChannels: ChannelTable<GridReductionChannels> = {
-  loss: stepChannels.real('the trade-off loss of the point', 'lower'),
   'grid/point': stepChannels.real(gridReductionContract['grid/point'].description),
   'grid/error': stepChannels.real(gridReductionContract['grid/error'].description, 'lower'),
   'grid/violation': stepChannels.real(gridReductionContract['grid/violation'].description, 'lower'),
@@ -789,15 +799,15 @@ export const gridReductionChannels: ChannelTable<GridReductionChannels> = {
   'grid/best': stepChannels.real(gridReductionContract['grid/best'].description),
 }
 
-function gridReductionRun(
-  estimator: Estimator,
+function gridReductionRun<F extends Fitted>(
+  estimator: Estimator<Hyper, F>,
   data: ReductionData,
   options: GridReductionOptions,
 ): {
   readonly algorithm: Algorithm<GridReductionState, GridReductionPath>
-  readonly fits: Fitted[]
+  readonly fits: ReductionMember<F>[]
   readonly size: number
-  readonly finish: (s: GridReductionState) => GridPoint[]
+  readonly finish: (s: GridReductionState) => GridPoint<F>[]
 } {
   const { x, labels, groups } = data
   const m = moments(options.constraint ?? 'demographicParity', groups, labels)
@@ -806,24 +816,20 @@ function gridReductionRun(
   const w = options.constraintWeight ?? 0.5
   const key = options.key ?? makeKey(0)
   const dim = m.basis.length
+  // One group leaves no constraint to price: the grid would be a single empty vector, however far it is refined.
+  if (dim === 0)
+    throw new OmaiError('value', 'gridReduction: the data hold one group; the constraint needs two or more')
   let units = Math.max(0, Math.floor((size / 2 ** dim) ** (1 / dim) - 1))
   let grid = integerGrid(dim, units)
   while (grid.length < size) grid = integerGrid(dim, ++units)
   const vectors = grid.slice(0, size).map((v) => v.map((c) => (c * limit) / units))
   const objective = labels.map((y) => 2 * (y === 1 ? 1 : 0) - 1)
-  const fits: Fitted[] = []
+  const fits: ReductionMember<F>[] = []
   const lossOf = (p: GridPointScores): number => (1 - w) * p.error + w * p.violation
   const algorithm: Algorithm<GridReductionState, GridReductionPath> = {
     name: 'grid-reduction',
     config: { constraint: options.constraint ?? 'demographicParity', gridSize: size, bound: limit },
-    schema: withContract(
-      channels({
-        metrics: {
-          loss: { description: gridReductionChannels.loss.description, direction: 'lower', quantity: 'objective' },
-        },
-      }),
-      gridReductionContract,
-    ),
+    schema: withContract(channels({}), gridReductionContract),
     init: () => ({ points: [] }),
     step: (s, ctx) => {
       const index = s.points.length
@@ -869,19 +875,15 @@ function gridReductionRun(
     },
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'the loss of a grid point is not finite' : `every point of the grid is fitted (${size})`,
-    observe: (s) => {
-      const last = s.points[s.points.length - 1]
-      return { metrics: last === undefined ? {} : { loss: lossOf(last) } }
-    },
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as GridReductionState,
   }
-  const finish = (s: GridReductionState): GridPoint[] => {
+  const finish = (s: GridReductionState): GridPoint<F>[] => {
     if (fits.length < s.points.length)
       throw new OmaiError('value', 'gridReduction: the classifiers of a resumed run were not kept')
     const losses = s.points.map(lossOf)
     const best = losses.indexOf(minOf(losses))
-    return s.points.map((p, i) => ({ ...p, fitted: fits[i] as Fitted, best: i === best }))
+    return s.points.map((p, i) => ({ ...p, fitted: fits[i] as ReductionMember<F>, best: i === best }))
   }
   return { algorithm, fits, size, finish }
 }
@@ -895,16 +897,17 @@ function gridReductionRun(
  * @param data - Features, binary labels and group indices.
  * @param options - Constraint, grid size, bound, constraint weight and key.
  * @returns The algorithm, one step per grid point.
+ * @throws OmaiError `value` for data with a single group.
  * @concept algorithmic-fairness
  * @index algorithm Fair classification over a grid of multipliers.
  * @example
  * ```ts
  * import { gridReductionAlgorithm } from 'omai-engine/fairness'
- * import { defineEstimator, matrixView } from 'omai-engine/learn'
+ * import { defineEstimator, matrixView, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { runAlgorithm } from 'omai-engine/trace'
  * import { asTensor } from 'omai-engine/tensor'
  * const stump = defineEstimator({
- *   name: 'stump', kind: 'classifier',
+ *   name: 'stump', kind: 'classifier', channels: NOTHING_TO_OBSERVE,
  *   fit: (data) => { const m = matrixView(data.x, 'stump'); let s = 0; for (let i = 0; i < m.n; i++) s += m.data[i * m.d] ?? 0; return { t: s / m.n } },
  *   methods: (p) => ({ classes: [0, 1], predict: (x) => { const m = matrixView(x, 'stump'); return asTensor(Array.from({ length: m.n }, (_, i) => ((m.data[i * m.d] ?? 0) > p.t ? 1 : 0))) } }),
  * }, {})
@@ -933,16 +936,17 @@ export function gridReductionAlgorithm(
  * @param data - Features, binary labels and group indices.
  * @param options - Constraint, grid size, bound, constraint weight and key.
  * @returns The classifiers with their multipliers, error and violation, the best marked.
+ * @throws OmaiError `value` for data with a single group.
  * @concept algorithmic-fairness
  * @index function Fair classification by a grid of multipliers, a port of fairlearn's GridSearch.
  * @example
  * ```ts
  * import { gridReduction } from 'omai-engine/fairness'
- * import { defineEstimator, matrixView } from 'omai-engine/learn'
+ * import { defineEstimator, matrixView, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { asTensor } from 'omai-engine/tensor'
  * // A stump on the first feature: the simplest classifier an estimator can be.
  * const stump = defineEstimator({
- *   name: 'stump', kind: 'classifier',
+ *   name: 'stump', kind: 'classifier', channels: NOTHING_TO_OBSERVE,
  *   fit: (data) => { const m = matrixView(data.x, 'stump'); let s = 0; for (let i = 0; i < m.n; i++) s += m.data[i * m.d] ?? 0; return { t: s / m.n } },
  *   methods: (p) => ({ classes: [0, 1], predict: (x) => { const m = matrixView(x, 'stump'); return asTensor(Array.from({ length: m.n }, (_, i) => ((m.data[i * m.d] ?? 0) > p.t ? 1 : 0))) } }),
  * }, {})
@@ -950,11 +954,11 @@ export function gridReductionAlgorithm(
  * gridReduction(stump, { x, labels: [0, 0, 1, 1, 0, 1, 1, 1], groups: [0, 0, 0, 0, 1, 1, 1, 1] }, { gridSize: 3 }).length // => 3
  * ```
  */
-export function gridReduction(
-  estimator: Estimator,
+export function gridReduction<F extends Fitted = Fitted>(
+  estimator: Estimator<Hyper, F>,
   data: ReductionData,
   options: GridReductionOptions & TraceTarget = {},
-): GridPoint[] {
+): GridPoint<F>[] {
   const { algorithm, size, finish } = gridReductionRun(estimator, data, options)
   return finish(runAlgorithm(algorithm, { maxSteps: size, seed: 0, ...traceTarget(options) }).state)
 }

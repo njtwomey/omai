@@ -1,7 +1,7 @@
 {
   "schema": "omai.tape/1",
   "method": "decomposition/pca",
-  "seed": 0,
+  "seed": 1,
   "title": "Principal components of the iris data",
   "variants": [
     {
@@ -18,14 +18,21 @@
         "events": [
           {
             "type": "run",
-            "runId": "decomposition/pca:0",
+            "runId": "decomposition/pca:1",
             "name": "decomposition/pca",
-            "seed": 0,
+            "seed": 1,
             "version": "0.1.17",
             "config": {
               "nComponents": 4,
               "whiten": false,
               "solver": "power"
+            },
+            "data": {
+              "shape": {
+                "x": [150,4],
+                "y": [150]
+              },
+              "columns": ["sepal length (cm)","sepal width (cm)","petal length (cm)","petal width (cm)"]
             },
             "channels": {
               "metrics": {
@@ -65,7 +72,7 @@
           },
           {
             "type": "checkpoint",
-            "runId": "decomposition/pca:0",
+            "runId": "decomposition/pca:1",
             "step": 0,
             "state": {
               "mean": [5.843333333333335,3.057333333333334,3.7580000000000027,1.199333333333334],
@@ -79,7 +86,7 @@
           },
           {
             "type": "checkpoint",
-            "runId": "decomposition/pca:0",
+            "runId": "decomposition/pca:1",
             "step": 1,
             "state": {
               "mean": [5.843333333333335,3.057333333333334,3.7580000000000027,1.199333333333334],
@@ -97,7 +104,7 @@
           },
           {
             "type": "checkpoint",
-            "runId": "decomposition/pca:0",
+            "runId": "decomposition/pca:1",
             "step": 2,
             "state": {
               "mean": [5.843333333333335,3.057333333333334,3.7580000000000027,1.199333333333334],
@@ -116,7 +123,7 @@
           },
           {
             "type": "checkpoint",
-            "runId": "decomposition/pca:0",
+            "runId": "decomposition/pca:1",
             "step": 3,
             "state": {
               "mean": [5.843333333333335,3.057333333333334,3.7580000000000027,1.199333333333334],
@@ -136,7 +143,7 @@
           },
           {
             "type": "checkpoint",
-            "runId": "decomposition/pca:0",
+            "runId": "decomposition/pca:1",
             "step": 4,
             "state": {
               "mean": [5.843333333333335,3.057333333333334,3.7580000000000027,1.199333333333334],
@@ -157,7 +164,7 @@
           },
           {
             "type": "end",
-            "runId": "decomposition/pca:0",
+            "runId": "decomposition/pca:1",
             "status": "completed",
             "steps": 4,
             "summary": {},

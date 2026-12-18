@@ -6,6 +6,7 @@
  * element it is given.
  */
 
+import { nonFiniteReplacer } from 'omai-engine/trace'
 import { type ReactElement, type RefObject, useEffect, useRef, useState } from 'react'
 import { encodeGif } from '../../animation/gif.ts'
 import { canEncodeVideo, encodeWebm } from '../../animation/video.ts'
@@ -183,7 +184,7 @@ export function SessionExport(props: SessionExportProps): ReactElement {
         ...(props.title === undefined ? {} : { title: props.title }),
         ...(props.layout === undefined ? {} : { layout: props.layout as never }),
       })
-      saveBlob(JSON.stringify(file), 'application/json', `${name}.tape.json`)
+      saveBlob(JSON.stringify(file, nonFiniteReplacer), 'application/json', `${name}.tape.json`)
     } catch (e) {
       setNote(e instanceof Error ? e.message : String(e))
     } finally {

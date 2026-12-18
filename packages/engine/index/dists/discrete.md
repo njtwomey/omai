@@ -2,24 +2,33 @@
 
 # dists/discrete
 
-Discrete distributions, scipy.stats and torch.distributions style, part of `omai-engine/dists`: Bernoulli, binomial and beta-binomial successes, categorical, uniform and ordinal outcomes, and Poisson, negative binomial, hypergeometric and zero-inflated counts.
+Discrete distributions, scipy.stats and torch.distributions style, part of `omai-engine/dists`: Bernoulli, binomial and beta-binomial successes, categorical, uniform and ordinal outcomes, and Poisson, negative binomial, hypergeometric and zero-inflated counts, and the counts of particular tails: log-series, Planck, discrete Laplace, Yule-Simon, Zipf, Skellam, beta-negative binomial and Poisson binomial.
 
 Part of [dists](../dists.md).
 
 - distribution `bernoulli`: Bernoulli distribution from a probability or logit. `src/lib/dists/discrete/binary.ts:59` `omai-engine/dists`
 - distribution `betaBinomial`: Beta-binomial distribution. `src/lib/dists/discrete/binary.ts:179` `omai-engine/dists`
+- distribution `betaNegativeBinomial`: Beta-negative binomial distribution. `src/lib/dists/discrete/tails.ts:583` `omai-engine/dists`
 - distribution `binomial`: Binomial distribution. `src/lib/dists/discrete/binary.ts:117` `omai-engine/dists`
 - distribution `categorical`: Categorical distribution from probabilities or logits. `src/lib/dists/discrete/categorical.ts:99` `omai-engine/dists`
+- distribution `discreteLaplace`: Discrete (two-sided geometric) Laplace distribution. `src/lib/dists/discrete/tails.ts:270` `omai-engine/dists`
 - distribution `discreteUniform`: Discrete uniform distribution. `src/lib/dists/discrete/categorical.ts:214` `omai-engine/dists`
 - distribution `geometric`: Geometric distribution. `src/lib/dists/discrete/counts.ts:117` `omai-engine/dists`
 - distribution `hurdle`: Hurdle count distribution. `src/lib/dists/discrete/counts.ts:363` `omai-engine/dists`
 - distribution `hypergeometric`: Hypergeometric distribution. `src/lib/dists/discrete/counts.ts:238` `omai-engine/dists`
+- distribution `logSeries`: Log-series distribution of species abundance. `src/lib/dists/discrete/tails.ts:155` `omai-engine/dists`
 - distribution `negativeBinomial`: Negative binomial distribution. `src/lib/dists/discrete/counts.ts:172` `omai-engine/dists`
 - distribution `oneHotCategorical`: One-hot categorical distribution. `src/lib/dists/discrete/categorical.ts:170` `omai-engine/dists`
 - distribution `orderedCategorical`: Ordinal cumulative-link distribution. `src/lib/dists/discrete/categorical.ts:260` `omai-engine/dists`
 - distribution `orderedLogistic`: Ordered logistic distribution. `src/lib/dists/discrete/categorical.ts:293` `omai-engine/dists`
 - distribution `orderedProbit`: Ordered probit distribution. `src/lib/dists/discrete/categorical.ts:311` `omai-engine/dists`
+- distribution `planck`: Planck (discrete exponential) distribution. `src/lib/dists/discrete/tails.ts:224` `omai-engine/dists`
 - distribution `poisson`: Poisson distribution. `src/lib/dists/discrete/counts.ts:74` `omai-engine/dists`
+- distribution `poissonBinomial`: Poisson binomial: successes of trials with unequal probabilities. `src/lib/dists/discrete/tails.ts:718` `omai-engine/dists`
+- distribution `skellam`: Skellam distribution of a difference of Poisson counts. `src/lib/dists/discrete/tails.ts:500` `omai-engine/dists`
+- distribution `yuleSimon`: Yule-Simon distribution of preferential attachment. `src/lib/dists/discrete/tails.ts:333` `omai-engine/dists`
 - distribution `zeroInflated`: Zero-inflated count distribution. `src/lib/dists/discrete/counts.ts:308` `omai-engine/dists`
 - distribution `zeroInflatedNegativeBinomial`: Zero-inflated negative binomial distribution. `src/lib/dists/discrete/counts.ts:432` `omai-engine/dists`
 - distribution `zeroInflatedPoisson`: Zero-inflated Poisson distribution. `src/lib/dists/discrete/counts.ts:411` `omai-engine/dists`
+- distribution `zipf`: Zipf (zeta) power law over ranks. `src/lib/dists/discrete/tails.ts:384` `omai-engine/dists`
+- distribution `zipfian`: Zipf law over a finite number of ranks. `src/lib/dists/discrete/tails.ts:446` `omai-engine/dists`

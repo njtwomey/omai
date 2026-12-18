@@ -323,7 +323,7 @@ export function ad3Algorithm(model: DiscreteModel, options: Ad3Options = {}): Al
       metrics: {
         bound: { description: ad3Channels.bound.description, direction: 'lower' },
         primal: { description: ad3Channels.primal.description, direction: 'higher' },
-        gap: { description: ad3Channels.gap.description, direction: 'lower' },
+        gap: { description: ad3Channels.gap.description, direction: 'lower', quantity: 'gap' },
         primalResidual: { description: ad3Channels.primalResidual.description, direction: 'lower' },
         dualResidual: { description: ad3Channels.dualResidual.description, direction: 'lower' },
         rho: { description: ad3Channels.rho.description },
@@ -469,7 +469,7 @@ export function ad3Algorithm(model: DiscreteModel, options: Ad3Options = {}): Al
         ...(Number.isFinite(s.primalResidual) ? { primalResidual: s.primalResidual } : {}),
         ...(Number.isFinite(s.dualResidual) ? { dualResidual: s.dualResidual } : {}),
         rho: s.rho,
-      } as Record<string, number>,
+      },
     }),
   }
 }

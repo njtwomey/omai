@@ -34,6 +34,7 @@ import {
   stepChannels,
 } from '../trace/index.ts'
 import { accuracyOf } from './_classify.ts'
+import { BROKEN_BASE, brokenFit } from './_staged.ts'
 import { type ClassifierAnswers, type ObservableEstimator, observable } from './bases/observable.ts'
 import {
   CO_TEACHING_FIT,
@@ -41,7 +42,7 @@ import {
   type CoTeachingFitChannels,
   type CoTeachingPredictChannels,
 } from './channels.ts'
-import { type Estimator, type LearnData, requireTargets, requireVerb } from './estimator.ts'
+import { type Estimator, type Holding, holding, type LearnData, requireTargets, requireVerb } from './estimator.ts'
 import { matrixView, takeData } from './validation.ts'
 
 const oneHot = (labels: TensorLike, k: number): Tensor => {
@@ -292,7 +293,13 @@ export function coTeachingAlgorithm(
         agreement: chosenByA.filter((i) => both.has(i)).length / chosenByA.length,
       }
     },
-    done: (s) => (s.round >= hyper.maxRounds ? 'completed' : undefined),
+    done: (s) =>
+      brokenFit(hyper.base, s.modelA, data.x) || brokenFit(hyper.base, s.modelB, data.x)
+        ? 'diverged'
+        : s.round >= hyper.maxRounds
+          ? 'completed'
+          : undefined,
+    reason: (_s, _t, status) => (status === 'diverged' ? BROKEN_BASE : undefined),
     observe: (s): ObservationOf<CoTeachingChannels> => {
       const la = lossesOf(s.modelA)
       const lb = lossesOf(s.modelB)
@@ -341,60 +348,67 @@ export type CoTeachingEstimator = ObservableEstimator<
  * toFlat(f.predict([[0.2], [5.2]])) // => [0, 1]
  * ```
  */
-export function coTeaching(base: Estimator, hyper: Partial<Omit<CoTeachingHyper, 'base'>> = {}): CoTeachingEstimator {
+export function coTeaching<E extends Estimator>(
+  base: E,
+  hyper: Partial<Omit<CoTeachingHyper, 'base'>> = {},
+): Holding<CoTeachingEstimator, E, 'base'> {
   const h: CoTeachingHyper = { base, forgetRate: 0.2, rampRounds: 5, maxRounds: 15, ...hyper }
-  return observable<
-    CoTeachingHyper,
-    CoTeachingState,
-    CoTeachingParams,
-    CoTeachingVerbs,
-    never,
-    ClassifierAnswers,
-    CoTeachingFitChannels,
-    CoTeachingPredictChannels
-  >(
-    {
-      channels: { fit: CO_TEACHING_FIT, predict: CO_TEACHING_PREDICT },
-      chain: (p, c) => {
-        const a = c.base.revive(p.modelA)
-        const predict = requireVerb(a, 'predict', 'coTeaching')
-        const predictProba = requireVerb(a, 'predictProba', 'coTeaching')
-        return (x, step) => {
-          const predicted = step('predicted', () => predict(x) as Tensor<'float64'>)
-          const proba = step('proba', () => predictProba(x) as Tensor<'float64'>)
-          const peer = step('query/peer', () => ({
-            values: requireVerb(c.base.revive(p.modelB), 'predictProba', 'coTeaching')(x) as Tensor<'float64'>,
-          }))
-          return { answers: { predicted, proba }, channels: { 'query/peer': peer } }
-        }
+  return holding(
+    observable<
+      CoTeachingHyper,
+      CoTeachingState,
+      CoTeachingParams,
+      CoTeachingVerbs,
+      never,
+      ClassifierAnswers,
+      CoTeachingFitChannels,
+      CoTeachingPredictChannels
+    >(
+      {
+        channels: { fit: CO_TEACHING_FIT, predict: CO_TEACHING_PREDICT },
+        chain: (p, c) => {
+          const a = c.base.revive(p.modelA)
+          const predict = requireVerb(a, 'predict', 'coTeaching')
+          const predictProba = requireVerb(a, 'predictProba', 'coTeaching')
+          return (x, step) => {
+            const predicted = step('predicted', () => predict(x) as Tensor<'float64'>)
+            const proba = step('proba', () => predictProba(x) as Tensor<'float64'>)
+            const peer = step('query/peer', () => ({
+              values: requireVerb(c.base.revive(p.modelB), 'predictProba', 'coTeaching')(x) as Tensor<'float64'>,
+            }))
+            return { answers: { predicted, proba }, channels: { 'query/peer': peer } }
+          }
+        },
+        name: 'co-teaching',
+        kind: 'classifier',
+        defaults: h,
+        hyperSpace: (c) =>
+          dict({
+            forgetRate: real(0, 0.9, { default: c.forgetRate, label: 'forget rate (the noise rate)' }),
+            rampRounds: int(1, 50, { default: c.rampRounds, label: 'ramp rounds' }),
+          }),
+        algorithm: (data, c) => coTeachingAlgorithm(data, c),
+        maxSteps: (c) => c.maxRounds + 1,
+        params: (s, data, c) => {
+          const f = c.base.revive(s.modelA)
+          return { ...s, classes: [...(f.classes ?? [])], d: matrixView(data.x, 'coTeaching').d }
+        },
+        verbs: (p, _c, chain) => {
+          const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
+          const both = new Set(p.chosenByB)
+          return {
+            predict,
+            predictProba: (x) => chain(x).answers.proba(),
+            score: accuracyOf(predict),
+            classes: p.classes,
+            nFeaturesIn: p.d,
+            cleanRows: p.chosenByA.filter((i) => both.has(i)),
+          }
+        },
       },
-      name: 'co-teaching',
-      kind: 'classifier',
-      defaults: h,
-      hyperSpace: (c) =>
-        dict({
-          forgetRate: real(0, 0.9, { default: c.forgetRate, label: 'forget rate (the noise rate)' }),
-          rampRounds: int(1, 50, { default: c.rampRounds, label: 'ramp rounds' }),
-        }),
-      algorithm: (data, c) => coTeachingAlgorithm(data, c),
-      maxSteps: (c) => c.maxRounds + 1,
-      params: (s, data, c) => {
-        const f = c.base.revive(s.modelA)
-        return { ...s, classes: [...(f.classes ?? [])], d: matrixView(data.x, 'coTeaching').d }
-      },
-      verbs: (p, _c, chain) => {
-        const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
-        const both = new Set(p.chosenByB)
-        return {
-          predict,
-          predictProba: (x) => chain(x).answers.proba(),
-          score: accuracyOf(predict),
-          classes: p.classes,
-          nFeaturesIn: p.d,
-          cleanRows: p.chosenByA.filter((i) => both.has(i)),
-        }
-      },
-    },
-    h,
+      h,
+    ),
+    'base',
+    base,
   )
 }

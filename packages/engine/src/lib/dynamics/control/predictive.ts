@@ -13,7 +13,6 @@ import {
   type Contract,
   channels,
   defineContract,
-  type ObservationOf,
   type RealSteps,
   type RunOptions,
   runAlgorithm,
@@ -251,10 +250,7 @@ export const mpcContract: Contract<RecedingState, MpcPath> = defineContract({
 
 /** What {@link recedingHorizonAlgorithm} writes. */
 export interface RecedingHorizonChannels {
-  readonly cost: RealSteps
-  readonly u0: RealSteps
   readonly 'mpc/cost': RealSteps
-  readonly x: TensorSteps<'float64'>
   readonly 'mpc/u': TensorSteps<'float64'>
   readonly 'mpc/plan': TensorSteps<'float64'>
   readonly 'mpc/predicted': TensorSteps<'float64'>
@@ -267,14 +263,11 @@ export interface RecedingHorizonChannels {
  * @example
  * ```ts
  * import { recedingHorizonChannels } from 'omai-engine/dynamics/control'
- * Object.keys(recedingHorizonChannels).length // => 8
+ * Object.keys(recedingHorizonChannels).length // => 5
  * ```
  */
 export const recedingHorizonChannels: ChannelTable<RecedingHorizonChannels> = {
-  cost: stepChannels.real('the cost of the current plan', 'lower'),
-  u0: stepChannels.real('the first input'),
   'mpc/cost': stepChannels.real(mpcContract['mpc/cost'].description, 'lower'),
-  x: stepChannels.float64('the plant state', 'state'),
   'mpc/u': stepChannels.float64(mpcContract['mpc/u'].description, 'input'),
   'mpc/plan': stepChannels.float64(mpcContract['mpc/plan'].description, 'horizon', 'input'),
   'mpc/predicted': stepChannels.float64(mpcContract['mpc/predicted'].description, 'horizon', 'state'),
@@ -314,16 +307,7 @@ export function recedingHorizonAlgorithm(
   return {
     name: 'receding-horizon',
     config: { steps: options.steps },
-    schema: withContract(
-      channels({
-        metrics: {
-          cost: { description: recedingHorizonChannels.cost.description, direction: 'lower' },
-          u0: { description: recedingHorizonChannels.u0.description },
-        },
-        tensors: { x: { role: 'state', description: recedingHorizonChannels.x.description, shape: ['state'] } },
-      }),
-      mpcContract,
-    ),
+    schema: withContract(channels({}), mpcContract),
     init: () => ({ step: 0, x: [...x0], states: [[...x0]], inputs: [], costs: [], status: 'running', warm: [] }),
     step: (s, ctx) => {
       const plan = planner.solveWarm === undefined ? planner.solve(s.x) : planner.solveWarm(s.x, s.warm)
@@ -349,10 +333,6 @@ export function recedingHorizonAlgorithm(
     },
     done: (s) => (s.step >= options.steps ? 'completed' : undefined),
     reason: (_s, _t, status) => (status === 'completed' ? `the last of ${options.steps} steps was taken` : undefined),
-    observe: (s): ObservationOf<RecedingHorizonChannels> => ({
-      metrics: { cost: s.costs.at(-1) ?? 0, u0: s.inputs.at(-1)?.[0] ?? 0 },
-      tensors: { x: { role: 'state', value: [...s.x] } },
-    }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as RecedingState,
   }

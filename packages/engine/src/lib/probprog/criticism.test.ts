@@ -50,6 +50,15 @@ describe('pseudoBmaPlusWeights', () => {
     expect(plus.weights[better] ?? 0).toBeGreaterThan(0.5)
     expect(plus.weights[better] ?? 0).toBeLessThan(plain[better] ?? 0)
     expect(plus.se.every((s) => s > 0)).toBe(true)
+    // Each model's elpd is the sum of its pointwise values.
+    expect(plus.elpd[0]).toBeCloseTo(
+      a.reduce((p, q) => p + q, 0),
+      12,
+    )
+    expect(plus.elpd[1]).toBeCloseTo(
+      b.reduce((p, q) => p + q, 0),
+      12,
+    )
     expect(() => pseudoBmaPlusWeights([a, [1]], { key: key(0) })).toThrow(/one non-zero length/)
   })
 })

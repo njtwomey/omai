@@ -1,12 +1,14 @@
-import { type Json, OmaiError } from '../base/index.ts'
+import { OmaiError } from '../base/index.ts'
 import {
   type Algorithm,
   channels,
-  type Observation,
+  type ObservationOf,
+  type ObservedMessage,
   type RunStatus,
   runAlgorithm,
   type TraceSchema,
 } from '../trace/index.ts'
+import type { IdaStarSearchChannels } from './informed.ts'
 import {
   effectiveBranchingFactor,
   type GeneratedNode,
@@ -97,12 +99,14 @@ export const BOUNDED_PATH_SCHEMA: TraceSchema = channels({
 const finite = (x: number): number | null => (Number.isFinite(x) ? x : null)
 
 /** The observer of a path search: metrics plus expand, generate, bound and solution messages. */
-export function observer<S, A>(problem: SearchProblem<S, A>): (state: SearchState<S, A>) => Observation {
+export function observer<S, A>(
+  problem: SearchProblem<S, A>,
+): (state: SearchState<S, A>) => ObservationOf<IdaStarSearchChannels> {
   const key = stateKeyOf(problem)
   const label = (s: S): string => problem.label?.(s) ?? String(key(s))
   const h = (s: S): number => problem.heuristic?.(s) ?? 0
   return (s) => {
-    const messages: { kind: string; payload: Json }[] = []
+    const messages: ObservedMessage<IdaStarSearchChannels>[] = []
     if (s.bound !== undefined && s.current === null) messages.push({ kind: 'bound', payload: { bound: s.bound } })
     const c = s.current
     if (c !== null) {
@@ -123,7 +127,8 @@ export function observer<S, A>(problem: SearchProblem<S, A>): (state: SearchStat
         payload: {
           nodes: s.generated.map((x) => ({
             node: label(x.node.state),
-            parent: x.node.parent === null ? null : label(x.node.parent.state),
+            // A generated child always has a parent, and the channel declares it as text.
+            parent: x.node.parent === null ? '' : label(x.node.parent.state),
             g: x.node.pathCost,
             h: finite(h(x.node.state)),
             added: x.added,
@@ -189,6 +194,7 @@ export function toResult<S, A>(
     stats,
     effectiveBranchingFactor: node === null ? Number.NaN : effectiveBranchingFactor(stats.generated, depth),
     ...(tree === undefined ? {} : { tree }),
+    ...(s.tally === undefined ? {} : { tally: s.tally }),
   }
 }
 

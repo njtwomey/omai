@@ -168,6 +168,35 @@ function inOrder(vs: readonly Value[]): number[] {
 
 // The batch rule of the sparse product (autodiff review AT-9): one call for a batch of vectors (or of value sets) with
 // one structure, a shared matrix read without a copy, and the values and gradients of the per-example loop, bit for bit.
+describe('columnNeighbours', () => {
+  const cell = (i: number, j: number): number => ((i * 7 + j * 3) % 5 === 0 ? ((i + 2 * j) % 4) + 1 : 0)
+  const dense = Array.from({ length: 20 }, (_, i) => Array.from({ length: 9 }, (_, j) => cell(i, j)))
+
+  it('are the columns of the largest cosine similarity, as computed densely', () => {
+    const { indices, similarities } = S.columnNeighbours(S.csr(dense), 3)
+    const column = (j: number): number[] => dense.map((row) => row[j] ?? 0)
+    const dotOf = (a: readonly number[], b: readonly number[]): number => a.reduce((s, v, i) => s + v * (b[i] ?? 0), 0)
+    for (let j = 0; j < 9; j++) {
+      const best = Array.from({ length: 9 }, (_, i) => i)
+        .filter((i) => i !== j)
+        .map((i) => dotOf(column(i), column(j)) / Math.sqrt(dotOf(column(i), column(i)) * dotOf(column(j), column(j))))
+        .sort((a, b) => b - a)
+      const got = toFlat(similarities).slice(j * 3, j * 3 + 3)
+      for (const [r, value] of got.entries()) expect(value).toBeCloseTo(best[r] ?? 0, 12)
+    }
+    expect(indices.shape).toEqual([9, 3])
+  })
+
+  it('shrink pairs that share few rows, and leave the places without a neighbour empty', () => {
+    const x = S.csr([
+      [1, 1, 0],
+      [1, 1, 0],
+      [0, 0, 1],
+    ])
+    expect(toFlat(S.columnNeighbours(x, 2, { shrinkage: 2 }).similarities)).toEqual([0.5, 0, 0.5, 0, 0, 0])
+  })
+})
+
 describe('spmv under vmap', () => {
   const a = S.csr([
     [1.5, 0, -2, 0],

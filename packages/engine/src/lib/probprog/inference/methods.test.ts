@@ -182,8 +182,9 @@ describe('the iterative methods match closed forms', () => {
   it('tempered SMC matches the closed-form mean and evidence, with the temperatures on the tape', () => {
     const m = temperedSmcMethod(normalMean)
     const s = session(m, { config: { numParticles: 400 }, steps: 100, mode: 'eager', logs: 'all' })
-    expect(s.status).toBe('converged')
+    expect(s.status).toBe('completed')
     const post = m.posterior?.(s.state, s.config)
+    expect(post?.status).toBe('completed')
     expect(Math.abs(item(post?.mean('mu') as Tensor) - exactMean)).toBeLessThan(0.15)
     expect(Math.abs((post?.logEvidence?.value ?? 0) - (closedForm.logEvidence?.value ?? 1))).toBeLessThan(0.3)
     const temps = s.run().events.flatMap((e) => (e.type === 'metric' && e.name === 'smc/temperature' ? [e.value] : []))

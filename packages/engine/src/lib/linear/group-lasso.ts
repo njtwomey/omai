@@ -498,7 +498,7 @@ function groupLassoWith(setup: GroupLassoSetup, options: GroupLassoOptions): Alg
       (s.sweeps > 0 ? divergedIfNotFinite(s.objective) : undefined) ?? (s.kkt <= tol ? 'converged' : undefined),
     reason: (s, _t, status) =>
       status === 'converged' ? toleranceStop('optimality violation below tolerance', s.kkt, tol) : undefined,
-    observe: (s) => ({
+    observe: (s): ObservationOf<GroupLassoChannels> => ({
       metrics: { objective: s.objective, kkt: s.kkt, active: activeOf(s.coef) },
       tensors: { coefficients: { role: 'param', value: s.coef, shape: [d] } },
     }),

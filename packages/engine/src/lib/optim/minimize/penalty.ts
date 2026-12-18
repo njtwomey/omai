@@ -158,7 +158,7 @@ const OUTER_SCHEMA = vectorSchema({
 })
 
 const observeOuter = (s: OuterState) =>
-  observeVector(s, { metrics: { mu: s.mu, violation: s.violation, innerSteps: s.innerSteps } })
+  observeVector<OuterChannels>(s, { metrics: { mu: s.mu, violation: s.violation, innerSteps: s.innerSteps } })
 
 /**
  * The quadratic penalty method as a traced algorithm: each step minimises f + mu/2 (|h|^2 + |min(c, 0)|^2) by the inner

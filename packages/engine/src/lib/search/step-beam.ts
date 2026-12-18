@@ -9,16 +9,17 @@ import { OmaiError } from '../base/index.ts'
 import { foldIn, type Key } from '../random/index.ts'
 import {
   type Algorithm,
+  type CandidateTally,
   type ChannelTable,
   type Contract,
   channels,
   defineContract,
-  type ObservationOf,
   type RealSteps,
   runAlgorithm,
   scalar,
   stepChannels,
   type TraceSchema,
+  tallyOf,
   withContract,
 } from '../trace/index.ts'
 import type { SearchRunOptions } from './problem.ts'
@@ -66,6 +67,8 @@ export interface StepBeamResult<S> {
   readonly frontier: readonly S[]
   /** The steps taken. */
   readonly steps: number
+  /** The candidates scored, by whether their score was a number: a NaN one is ranked after every number, if kept. */
+  readonly tally: CandidateTally
   /** Every candidate in the order written, when recorded. */
   readonly tree?: readonly StepBeamNode<S>[]
 }
@@ -84,6 +87,7 @@ export interface StepBeamState<S> {
   readonly tree: readonly StepBeamNode<S>[]
   /** The candidates written at the last step. */
   readonly candidates: number
+  readonly tally: CandidateTally
 }
 
 /** The paths of {@link stepBeamSearchAlgorithm}. */
@@ -97,8 +101,6 @@ export const stepBeamContract: Contract<StepBeamState<unknown>, StepBeamPath> = 
 
 /** What {@link stepBeamSearchAlgorithm} writes. */
 export interface StepBeamSearchChannels {
-  readonly score: RealSteps
-  readonly candidates: RealSteps
   readonly 'stepBeam/score': RealSteps
   readonly 'stepBeam/candidates': RealSteps
 }
@@ -109,32 +111,23 @@ export interface StepBeamSearchChannels {
  * @example
  * ```ts
  * import { stepBeamSearchChannels } from 'omai-engine/search'
- * Object.keys(stepBeamSearchChannels).length // => 4
+ * Object.keys(stepBeamSearchChannels).length // => 2
  * ```
  */
 export const stepBeamSearchChannels: ChannelTable<StepBeamSearchChannels> = {
-  score: stepChannels.real('the best score on the frontier', 'higher'),
-  candidates: stepChannels.real('the candidates written at the step'),
   'stepBeam/score': stepChannels.real(stepBeamContract['stepBeam/score'].description, 'higher'),
   'stepBeam/candidates': stepChannels.real(stepBeamContract['stepBeam/candidates'].description),
 }
 
-/** The channels of a run: the observed score and count, and the same pair logged under the contract's paths. */
-const STEP_BEAM_SCHEMA: TraceSchema = withContract(
-  channels({
-    metrics: {
-      score: { description: stepBeamSearchChannels.score.description, direction: 'higher' },
-      candidates: { description: stepBeamSearchChannels.candidates.description },
-    },
-  }),
-  stepBeamContract,
-)
+/** The channels of a run: the score and count logged under the contract's paths. */
+const STEP_BEAM_SCHEMA: TraceSchema = withContract(channels({}), stepBeamContract)
 
 /**
  * Step-level beam search as an algorithm: each step writes candidates from every unfinished kept prefix (the first
  * step `width * branching` from the root, later steps `branching` from each), scores them, and keeps the `width`
  * best among them and the finished states already kept (ties in the order written). It stops after `depth` steps or
- * when every kept state is finished.
+ * when every kept state is finished. A candidate whose score is NaN is not kept, except in a search with a `done`
+ * test, where it comes after every numbered one, so that a finished state beyond it can still be reached.
  *
  * @param root - The starting state (the question).
  * @param options - The writer, the scorer, the finished test, width, branching, depth, recording and key.
@@ -178,6 +171,7 @@ export function stepBeamSearchAlgorithm<S>(
       step: 0,
       tree: [],
       candidates: 0,
+      tally: tallyOf([]),
     }),
     step: (s, ctx) => {
       const count = s.step === 0 ? width * branching : branching
@@ -202,9 +196,19 @@ export function stepBeamSearchAlgorithm<S>(
         // Nothing could be written: every kept prefix is a dead end, so the frontier is final.
         return { ...s, frontier: s.frontier.map((l) => ({ ...l, finished: true })), step: s.step + 1, candidates: 0 }
       }
+      const tally = tallyOf(
+        written.filter((w) => w.carried === undefined).map((w) => w.score),
+        s.tally,
+      )
+      const scored = (i: number): number => (written[i] as (typeof written)[number]).score
+      // A candidate whose score is not a number competes for no place. With a finished state to reach, it fills the
+      // places the numbered ones leave.
       const order = written
         .map((_, i) => i)
-        .sort((a, b) => (written[b] as { score: number }).score - (written[a] as { score: number }).score || a - b)
+        .filter((i) => options.done !== undefined || !Number.isNaN(scored(i)))
+        .sort(
+          (a, b) => Number(Number.isNaN(scored(a))) - Number(Number.isNaN(scored(b))) || scored(b) - scored(a) || a - b,
+        )
       const kept = new Set(order.slice(0, width))
       // Tree indices of the new candidates, in the order written.
       const index = new Map<number, number>()
@@ -228,27 +232,16 @@ export function stepBeamSearchAlgorithm<S>(
             finished: w.finished,
           }
         })
-      const best = (frontier[0] as Live<S>).score
-      ctx.log('stepBeam/score', best)
       ctx.log('stepBeam/candidates', fresh)
-      return { frontier, step: s.step + 1, tree, candidates: fresh }
+      // Nothing written had a score: the prefixes are kept as they were, and the writer is asked again.
+      if (frontier.length === 0) return { ...s, step: s.step + 1, tree, candidates: fresh, tally }
+      const lead = (frontier[0] as Live<S>).score
+      if (!Number.isNaN(lead)) ctx.log('stepBeam/score', lead)
+      return { frontier, step: s.step + 1, tree, candidates: fresh, tally }
     },
-    done: (s) => {
-      // A score that is not a number sorts as a tie, so one can lead the frontier while the rest are still good and go
-      // on to overtake it: the search is lost only when no kept state has a score.
-      if (s.step > 0 && s.frontier.every((l) => Number.isNaN(l.score))) return 'diverged'
-      return s.step >= depth || s.frontier.every((l) => l.finished) ? 'completed' : undefined
-    },
-    reason: (s, _t, status) => {
-      if (status === 'diverged') return 'no score on the frontier is a number'
-      return s.step >= depth ? `the depth of ${depth} steps was reached` : 'every kept state is finished'
-    },
-    observe: (s): ObservationOf<StepBeamSearchChannels> => {
-      const { score } = s.frontier[0] as Live<S>
-      // The root has no score: it holds -Infinity until a candidate takes its place.
-      const unscored = s.step === 0 || (s.candidates === 0 && score === Number.NEGATIVE_INFINITY)
-      return { metrics: { ...(unscored ? {} : { score }), candidates: s.candidates } }
-    },
+    done: (s) => (s.step >= depth || s.frontier.every((l) => l.finished) ? 'completed' : undefined),
+    tally: (s) => s.tally,
+    reason: (s) => (s.step >= depth ? `the depth of ${depth} steps was reached` : 'every kept state is finished'),
   }
 }
 
@@ -295,6 +288,7 @@ export function stepBeamSearch<S>(root: S, options: StepBeamOptions<S>): StepBea
     best: (frontier[0] as Live<S>).state,
     frontier: frontier.map((l) => l.state),
     steps: run.state.step,
+    tally: run.state.tally,
   }
   return options.record === true ? { ...result, tree: run.state.tree } : result
 }

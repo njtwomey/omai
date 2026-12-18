@@ -1,8 +1,9 @@
 import { describe, it } from 'vitest'
 import { type GoldenFn, runFixture } from '../../../testing/systems.ts'
 import { add, mul, sin, sliceAxis, stack, sum, type Tensor, tensor, toFlat, type Value } from '../../tensor/index.ts'
+import { observedRun } from '../../trace/index.ts'
 import { binarySegmentation, pelt, type SegmentCost } from './changepoint.ts'
-import { kalmanFilter, rtsSmoother } from './kalman.ts'
+import { kalmanFilter, kalmanFilterAlgorithm, kalmanFilterChannels, rtsSmoother } from './kalman.ts'
 import { extendedKalmanFilter, merweSigmaPoints, unscentedKalmanFilter } from './nonlinear.ts'
 
 const dt = 0.5
@@ -24,13 +25,34 @@ const cv = {
   ],
 }
 
+/** The channels of a filter run over `z`, read back from its tape. */
+const observed = (z: Tensor) => {
+  const { algorithm, steps } = kalmanFilterAlgorithm(cv, z)
+  return observedRun(algorithm, kalmanFilterChannels, 'all', { maxSteps: steps }).observed
+}
+
 const KALMAN: Readonly<Record<string, GoldenFn>> = {
+  innovations: ([z]) => stack([...observed(z as Tensor)['filter/innovation'].values]),
+  innovation_covariances: ([z]) => stack([...observed(z as Tensor)['filter/innovation-cov'].values]),
+  gains: ([z]) => stack([...observed(z as Tensor)['filter/gain'].values]),
+  smoothed_gains: ([z]) => rtsSmoother(cv, kalmanFilter(cv, z as Tensor)).gains as Value,
   means: ([z]) => kalmanFilter(cv, z as Tensor).means,
   covariances: ([z]) => kalmanFilter(cv, z as Tensor).covariances,
   predicted: ([z]) => kalmanFilter(cv, z as Tensor).predictedMeans,
   smoothed: ([z]) => rtsSmoother(cv, kalmanFilter(cv, z as Tensor)).means,
   smoothed_cov: ([z]) => rtsSmoother(cv, kalmanFilter(cv, z as Tensor)).covariances,
   loglik: ([z]) => kalmanFilter(cv, z as Tensor).logLikelihood,
+}
+
+// The constant-velocity model pushed by a known acceleration.
+const driven = { ...cv, B: [[dt ** 2 / 2], [dt]] }
+const filtered = (z: Tensor, u: Tensor) => kalmanFilter(driven, z, { inputs: u })
+
+const CONTROLLED: Readonly<Record<string, GoldenFn>> = {
+  controlled_means: ([z, u]) => filtered(z as Tensor, u as Tensor).means,
+  controlled_predicted: ([z, u]) => filtered(z as Tensor, u as Tensor).predictedMeans,
+  controlled_smoothed: ([z, u]) => rtsSmoother(driven, filtered(z as Tensor, u as Tensor)).means,
+  controlled_smoothed_cov: ([z, u]) => rtsSmoother(driven, filtered(z as Tensor, u as Tensor)).covariances,
 }
 
 const at = (x: Value, i: number): Value => sum(sliceAxis(x, 0, i, i + 1))
@@ -70,8 +92,8 @@ const CHANGEPOINT: Readonly<Record<string, GoldenFn>> = {
     ),
 }
 
-describe('dynamics/filtering against filterpy and ruptures', () => {
-  describe('kalman', () => runFixture('dynamics/filtering/kalman', KALMAN, it))
+describe('dynamics/filtering against filterpy, statsmodels and ruptures', () => {
+  describe('kalman', () => runFixture('dynamics/filtering/kalman', { ...KALMAN, ...CONTROLLED }, it))
   describe('nonlinear', () => runFixture('dynamics/filtering/nonlinear', NONLINEAR, it))
   describe('changepoint', () => runFixture('dynamics/filtering/changepoint', CHANGEPOINT, it))
 })

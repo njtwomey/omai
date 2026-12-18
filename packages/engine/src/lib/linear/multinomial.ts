@@ -22,7 +22,7 @@ import {
   withDefaultScore,
 } from '../learn/index.ts'
 import { dpotrf, dpotrs } from '../numerics/linalg/index.ts'
-import { analyticObjective, type SmoothProblem, smoothSolvers } from '../optim/index.ts'
+import { analyticObjective, type SmoothProblem, smoothSolvers, solverRecordChannels } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
 import { dict, real, type SpaceValue } from '../space/index.ts'
 import {
@@ -51,7 +51,7 @@ import {
   type Value,
   zeros,
 } from '../tensor/index.ts'
-import type { Algorithm } from '../trace/index.ts'
+import type { Algorithm, ObservationOf } from '../trace/index.ts'
 import { type ChannelTable, type RealSteps, stepChannels, type TensorSteps } from '../trace/index.ts'
 import { outputsChain } from './_chains.ts'
 import { infNorm, newtonAt, type SlotState, slotAlgorithm } from './_slot.ts'
@@ -94,6 +94,8 @@ export interface MultinomialOptions {
   readonly solver?: SpaceValue
   /** The run's key (for the stochastic solver's batches). */
   readonly key?: Key
+  /** Also observe the solver's own records of each step (`SlotSpec.records`), as the estimator does. */
+  readonly records?: boolean
 }
 
 /** The state of {@link multinomialAlgorithm}. */
@@ -337,6 +339,7 @@ export function multinomialAlgorithm(
     problem: multinomialSmoothProblem(problem, options),
     solver,
     ...(options.key === undefined ? {} : { key: options.key }),
+    ...(options.records === undefined ? {} : { records: options.records }),
     tol,
     view: (r, evaluations, stalled) => ({
       theta: Array.from(r.x),
@@ -345,7 +348,7 @@ export function multinomialAlgorithm(
       evaluations,
       stalled,
     }),
-    observe: (s) => ({
+    observe: (s): ObservationOf<MultinomialChannels> => ({
       metrics: { objective: s.objective, gradient: s.gradient },
       tensors: { coefficients: { role: 'param', value: s.theta, shape: [m] } },
     }),
@@ -565,13 +568,14 @@ export function multinomial(
       hyperSpace: (h) =>
         dict({ alpha: real(0, Math.max(10, h.alpha), { default: h.alpha }), solver: smoothSolvers.space }),
       algorithm: (data, h, key) =>
-        multinomialAlgorithm(multinomialProblemOf(data, 'multinomial').problem, { ...h, key }),
+        multinomialAlgorithm(multinomialProblemOf(data, 'multinomial').problem, { ...h, key, records: true }),
       maxSteps: (h) => h.maxIter,
       params: (s, data, h) => {
         const { problem, classes } = multinomialProblemOf(data, 'multinomial')
         return paramsOf(problem, classes, h, s)
       },
       channels: { fit: MULTINOMIAL_FIT, predict: CLASS_SCORE_PREDICT },
+      onRequest: Object.keys(solverRecordChannels),
       chain: (p) => multinomialChain(p),
       verbs: (p, _h, chain) => {
         const d = p.coef[0]?.length ?? 0

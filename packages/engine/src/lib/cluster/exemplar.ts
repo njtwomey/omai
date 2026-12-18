@@ -9,12 +9,15 @@ import { type ClustererAnswers, matrixView, observable } from '../learn/index.ts
 import { foldIn, type Key, normal } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import { quantile } from '../stats/index.ts'
-import type { Tensor, TensorLike } from '../tensor/index.ts'
+import { asTensor, reshape, type Tensor, type TensorLike } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
+  type Contract,
   type CountSteps,
   channels,
+  defineContract,
+  derived,
   type ObservationOf,
   type RealSteps,
   runAlgorithm,
@@ -339,6 +342,20 @@ export const affinityPropagation: ReferenceClusterer<
       ...(h.preference === null ? {} : { preference: h.preference }),
     })
     return affinityPropagationAlgorithm(s, n, { damping: h.damping, convergenceIter: h.convergenceIter })
+  },
+  // The messages are readings of the state, so the algorithm's own tape is as it was.
+  contract: (data) => {
+    const { n } = matrixView(data.x, 'affinityPropagation', { minSamples: 2 })
+    return defineContract({
+      'solver/responsibility': derived<AffinityPropagationState>({
+        description: 'the responsibility message of each row for each candidate',
+        compute: (s) => reshape(asTensor(s.r), [n, n]),
+      }),
+      'solver/availability': derived<AffinityPropagationState>({
+        description: 'the availability message of each candidate to each row',
+        compute: (s) => reshape(asTensor(s.a), [n, n]),
+      }),
+    }) as unknown as Contract<AffinityPropagationState, never>
   },
   maxSteps: (h) => h.maxIter,
   params: (st, data, h) => {

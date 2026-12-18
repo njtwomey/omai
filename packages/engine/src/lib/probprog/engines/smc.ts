@@ -350,7 +350,7 @@ export function temperedSmc<D = void>(
   })
   return temperedPosterior(problem, Float64Array.from(toFlat(r.particles)), {
     logEvidence: r.logEvidence,
-    status: r.converged ? 'converged' : 'failed',
+    status: r.converged ? 'completed' : 'failed',
     diagnostics: { method: 'tempered', stages: r.stages, temperatures: [...r.temperatures] },
   })
 }

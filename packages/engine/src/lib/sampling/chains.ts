@@ -49,6 +49,10 @@ export interface TransitionInfo {
   /** The Hamiltonian at the new state (for E-BFMI). */
   readonly energy?: number
   readonly stepSize?: number
+  /** Why a NUTS trajectory stopped doubling: it turned back, it diverged, or it reached the depth limit. */
+  readonly stop?: 'turn' | 'divergence' | 'depth'
+  /** Where a NUTS trajectory diverged: the position of the step that took its energy error past the threshold. */
+  readonly divergedAt?: readonly number[]
 }
 
 /** A kernel's next state and what the transition did. */

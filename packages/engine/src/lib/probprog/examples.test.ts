@@ -39,6 +39,7 @@ const MODULES: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
   'omai-engine/probprog/variational/guides': probprog,
   'omai-engine/kernels': kernels,
   'omai-engine/probprog/ep': probprog.ep,
+  'omai-engine/probprog/sbi': probprog.sbi,
   'omai-engine/probprog/models': probprog.models,
   'omai-engine/probprog/validation': probprog.validation,
   'omai-engine/dynamics': dynamics,

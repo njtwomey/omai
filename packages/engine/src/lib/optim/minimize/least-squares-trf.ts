@@ -593,7 +593,7 @@ function trfOn(res: FlatResiduals, options: TrfOptions): Algorithm<TrfState> {
     done: vectorDone,
     reason: vectorReason,
     observe: (s) =>
-      observeVector(s, {
+      observeVector<TrfChannels>(s, {
         metrics: { cost: s.value, delta: s.delta, ratio: s.ratio, projectedGradNorm: s.projectedGradNorm },
       }),
   }

@@ -802,7 +802,7 @@ export function structuredSvmAlgorithm<X, Y>(
             description: structuredSvmChannels.dual.description,
             direction: 'higher' as const,
           },
-          gap: { description: structuredSvmChannels.gap.description, direction: 'lower' as const },
+          gap: { description: structuredSvmChannels.gap.description, direction: 'lower' as const, quantity: 'gap' },
         }),
     ...(cuts ? { constraints: { description: structuredSvmChannels.constraints.description } } : {}),
   }

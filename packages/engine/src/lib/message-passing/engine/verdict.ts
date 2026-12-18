@@ -9,7 +9,48 @@ import { residualUnresolved } from './_cavities.ts'
 import { allFinite, largestOf, lostData, restartDiffers } from './_restart.ts'
 import { propose } from './_update.ts'
 import { beliefOf } from './cavity.ts'
-import type { EngineSettings, MpState } from './state.ts'
+import type { EngineSettings, ImproperCounts, MpState } from './state.ts'
+
+/** What the improper-message repair did to one factor's message to one variable. */
+export interface FactorRepair extends ImproperCounts {
+  /** The factor's id (as in the graph). */
+  readonly factor: string
+  /** The variable the message goes to. */
+  readonly variable: string
+  /** The factor's operator. */
+  readonly operator: string
+}
+
+/**
+ * Which factors the improper policy has acted on, so a run that stalls, or whose evidence is undefined, can be put down
+ * to a factor: for each message that was repaired or could not be computed, the counts of `state.improper` for it alone.
+ *
+ * @param g - The compiled graph.
+ * @param state - A state of a run.
+ * @returns One entry per message acted on, in the graph's edge order; empty when the policy has acted on none.
+ * @index function Which factors a message-passing run skipped, damped or reset.
+ * @example
+ * ```ts
+ * import { compileGraph, defaultOperators, epAlgorithm, gaussianPrior, repairsByFactor } from 'omai-engine/message-passing'
+ * import { runAlgorithm } from 'omai-engine/trace'
+ * // A factor that always sends a negative precision.
+ * const sharp = { name: 'sharp', description: '', ports: [{ name: 'x', accepts: ['gaussian'] }], support: { ep: 'exact' }, ep: () => ({ message: [0, -2] }) } as const
+ * const g = compileGraph(
+ *   { variables: [{ name: 'x', family: { kind: 'gaussian' } }], factors: [gaussianPrior('x', 0, 1), { operator: 'sharp', args: ['x'] }] },
+ *   { ...defaultOperators(), sharp },
+ * )
+ * const state = runAlgorithm(epAlgorithm(g, { improper: 'skip' }), { maxSteps: 50 }).state
+ * repairsByFactor(g, state).map((r) => [r.operator, r.variable, r.skipped > 0]) // => [['sharp', 'x', true]]
+ * ```
+ */
+export function repairsByFactor(g: CompiledGraph, state: MpState): readonly FactorRepair[] {
+  return Object.entries(state.repairs ?? {}).map(([e, counts]) => {
+    const edge = g.edges[Number(e)] as CompiledGraph['edges'][number]
+    const factor = g.factors[edge.factor] as CompiledGraph['factors'][number]
+    const variable = (g.variables[edge.variable] as CompiledGraph['variables'][number]).name
+    return { factor: factor.id, variable, operator: factor.operator.name, ...counts }
+  })
+}
 
 /** How a run stands: the status it has reached (undefined while it can go on) and, for one that did not converge, why. */
 export interface MpVerdict {

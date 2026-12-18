@@ -7,7 +7,7 @@
 import { type Json, meanOf, OmaiError, varianceOf } from '../../base/index.ts'
 import { crossValidationCurve, type Explained, type Exposition, searchTrials } from '../../exposition/index.ts'
 import { foldIn, permutation } from '../../random/index.ts'
-import { type Space, type SpaceValue, sample } from '../../space/index.ts'
+import { type Space, sample } from '../../space/index.ts'
 import { toFlat } from '../../tensor/index.ts'
 import {
   type Algorithm,
@@ -16,6 +16,7 @@ import {
   type CountSteps,
   channels,
   defineContract,
+  type ObservationOf,
   type RealSteps,
   runAlgorithm,
   type Stepped,
@@ -28,9 +29,10 @@ import {
   withContract,
 } from '../../trace/index.ts'
 import { innerFitOptions, keyFor, runOptionsFor } from '../_shared.ts'
-import type { Estimator, FitOptions, Fitted, LearnData } from '../estimator.ts'
+import type { Estimator, FitOptions, Fitted, Hyper, LearnData } from '../estimator.ts'
 import { type Scoring, scorersOf } from '../scoring.ts'
 import { takeData } from '../validation.ts'
+import { candidateOf, withCandidate } from './_candidate.ts'
 import { scoreRecordFromJson, scoreRecordToJson, scoresFromJson, scoresToJson } from './_state.ts'
 import { type CvOption, checkCv, crossValidate, splitInputOf } from './cross-validation.ts'
 import { type Fold, type Splitter, splitIndices } from './splitters.ts'
@@ -82,18 +84,6 @@ export function parameterGrid(grid: ParamGrid): Candidate[] {
   return out
 }
 
-/** Flatten a nested space value (`{ step: { param } }`) to `step.param` keys. */
-function flattenValue(v: SpaceValue, prefix = ''): Record<string, unknown> {
-  if (typeof v === 'object' && v !== null && !Array.isArray(v) && !ArrayBuffer.isView(v)) {
-    return Object.fromEntries(
-      Object.entries(v as Readonly<Record<string, SpaceValue>>).flatMap(([k, x]) =>
-        Object.entries(flattenValue(x, prefix === '' ? k : `${prefix}.${k}`)),
-      ),
-    )
-  }
-  return { [prefix]: v }
-}
-
 /**
  * Random candidates (sklearn's ParameterSampler): draws from a `Space` (such as an estimator's `hyperSpace`), or, from
  * lists of values, distinct grid points without replacement (with replacement once the grid is exhausted is never
@@ -102,7 +92,7 @@ function flattenValue(v: SpaceValue, prefix = ''): Record<string, unknown> {
  * @param distributions - A space, or lists of values by name.
  * @param nIter - The number of candidates.
  * @param key - The key.
- * @returns The candidates (nested space values flattened to `step.param` names).
+ * @returns The candidates: the values inside a composite's dicts named `step.param`, a value with knobs (a union) whole.
  * @example
  * ```ts
  * import { parameterSampler } from 'omai-engine/learn/model-selection'
@@ -118,7 +108,7 @@ export function parameterSampler(
   if (!(Number.isInteger(nIter) && nIter >= 1)) throw new OmaiError('value', 'parameterSampler: nIter must be >= 1')
   if (typeof (distributions as Space).kind === 'string') {
     const space = distributions as Space
-    return Array.from({ length: nIter }, (_, i) => flattenValue(sample(space, foldIn(key, i))))
+    return Array.from({ length: nIter }, (_, i) => candidateOf(space, sample(space, foldIn(key, i))))
   }
   const grid = parameterGrid(distributions as Readonly<Record<string, readonly unknown[]>>)
   const perm = toFlat(permutation(key, grid.length))
@@ -138,7 +128,7 @@ export interface SearchOptions extends FitOptions {
 }
 
 /** The results of a search (sklearn's `cv_results_` and best attributes). */
-export interface SearchResult {
+export interface SearchResult<F extends Fitted = Fitted> {
   readonly params: readonly Candidate[]
   /** Per scorer: the mean, standard deviation and rank (1 is best, ties share the smallest rank) over candidates. */
   readonly meanTestScore: Readonly<Record<string, readonly number[]>>
@@ -151,7 +141,7 @@ export interface SearchResult {
   readonly bestParams: Candidate
   readonly bestScore: number
   /** The best candidate refitted on all the data (when `refit`). */
-  readonly bestEstimator?: Fitted
+  readonly bestEstimator?: F
   readonly folds: readonly Fold[]
 }
 
@@ -265,7 +255,7 @@ function evaluateRun(
     step: (s, ctx) => {
       const index = s.rows.length
       const c = candidates[index] as Candidate
-      const r = crossValidate(estimator.with(c), data, {
+      const r = crossValidate(withCandidate(estimator, c), data, {
         ...innerFitOptions(options, foldIn(ctx.key, 0), ctx.run),
         cv,
         ...(options.scoring === undefined ? {} : { scoring: options.scoring }),
@@ -282,7 +272,7 @@ function evaluateRun(
       return { rows }
     },
     done: (s) => (s.rows.length >= candidates.length ? 'completed' : undefined),
-    observe: (s) => {
+    observe: (s): ObservationOf<EvaluateCandidatesChannels> => {
       const means = s.rows.map((r) => meanOf(r.test[refitBy] ?? []))
       return {
         metrics:
@@ -330,10 +320,10 @@ function evaluateRun(
  * @example
  * ```ts
  * import { evaluateCandidatesAlgorithm } from 'omai-engine/learn/model-selection'
- * import { defineEstimator } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { runAlgorithm } from 'omai-engine/trace'
  * import { full } from 'omai-engine/tensor'
- * const constant = defineEstimator({ name: 'c', kind: 'regressor', fit: () => ({}), methods: (_, h) => ({ predict: (x) => full([x.shape[0]], h.c) }) }, { c: 0 })
+ * const constant = defineEstimator({ name: 'c', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: (_, h) => ({ predict: (x) => full([x.shape[0]], h.c) }) }, { c: 0 })
  * const alg = evaluateCandidatesAlgorithm(constant, [{ c: 0 }, { c: 2 }], { x: [[0], [1]], y: [2, 2] }, { cv: 2, scoring: 'neg_mean_absolute_error' })
  * runAlgorithm(alg, { maxSteps: 5 }).state.rows.length // => 2
  * ```
@@ -360,19 +350,19 @@ export function evaluateCandidatesAlgorithm(
  * @example
  * ```ts
  * import { evaluateCandidates } from 'omai-engine/learn/model-selection'
- * import { defineEstimator } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { full } from 'omai-engine/tensor'
- * const constant = defineEstimator({ name: 'c', kind: 'regressor', fit: () => ({}), methods: (_, h) => ({ predict: (x) => full([x.shape[0]], h.c) }) }, { c: 0 })
+ * const constant = defineEstimator({ name: 'c', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: (_, h) => ({ predict: (x) => full([x.shape[0]], h.c) }) }, { c: 0 })
  * const r = evaluateCandidates(constant, [{ c: 0 }, { c: 2 }], { x: [[0], [1]], y: [2, 2] }, { cv: 2, scoring: 'neg_mean_absolute_error' })
  * r.bestParams // => { c: 2 }
  * ```
  */
-export function evaluateCandidates(
-  estimator: Estimator,
+export function evaluateCandidates<F extends Fitted = Fitted>(
+  estimator: Estimator<Hyper, F>,
   candidates: readonly Candidate[],
   data: LearnData,
   options: SearchOptions = {},
-): SearchResult {
+): SearchResult<F> {
   const { algorithm, folds, scorerNames, refitBy, key } = evaluateRun(estimator, candidates, data, options)
   const { state: end } = runAlgorithm(algorithm, { ...runOptionsFor(options, 'search'), maxSteps: candidates.length })
   const state = end.rows
@@ -402,9 +392,10 @@ export function evaluateCandidates(
     bestScore: meanTestScore[refitBy]?.[bestIndex] ?? Number.NaN,
     ...(refit
       ? {
-          bestEstimator: estimator
-            .with(bestParams)
-            .fit(data, innerFitOptions(options, foldIn(key, 1), options.parent, true)),
+          bestEstimator: withCandidate(estimator, bestParams).fit(
+            data,
+            innerFitOptions(options, foldIn(key, 1), options.parent, true),
+          ),
         }
       : {}),
     folds,
@@ -424,21 +415,29 @@ export function evaluateCandidates(
  * @example
  * ```ts
  * import { gridSearchCV } from 'omai-engine/learn/model-selection'
- * import { defineEstimator } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { full } from 'omai-engine/tensor'
- * const constant = defineEstimator({ name: 'c', kind: 'regressor', fit: () => ({}), methods: (_, h) => ({ predict: (x) => full([x.shape[0]], h.c) }) }, { c: 0 })
+ * const constant = defineEstimator({ name: 'c', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: (_, h) => ({ predict: (x) => full([x.shape[0]], h.c) }) }, { c: 0 })
  * const r = gridSearchCV(constant, { c: [0, 1, 2, 3] }, { x: [[0], [1], [2]], y: [1, 1, 1] }, { cv: 3, scoring: 'neg_mean_squared_error' })
  * r.rankTestScore.neg_mean_squared_error // => [2, 1, 2, 4]
  * ```
  */
-export function gridSearchCV(
-  estimator: Estimator,
+export function gridSearchCV<F extends Fitted = Fitted>(
+  estimator: Estimator<Hyper, F>,
   grid: ParamGrid,
   data: LearnData,
   options: SearchOptions = {},
-): Explained<SearchResult> {
+): Explained<SearchResult<F>> {
   const result = evaluateCandidates(estimator, parameterGrid(grid), data, options)
   return { ...result, exposition: searchExposition(result, 'grid') }
+}
+
+/** A candidate's value as columns of a table: one with knobs has a column for each (`solver.kind`). */
+function columns(v: unknown, name: string): [string, unknown][] {
+  const plainData =
+    typeof v === 'object' && v !== null && !Array.isArray(v) && Object.values(v).every((x) => typeof x !== 'function')
+  if (!plainData) return [[name, v]]
+  return Object.entries(v as object).flatMap(([k, x]) => columns(x, `${name}.${k}`))
 }
 
 /**
@@ -449,14 +448,17 @@ function searchExposition(result: SearchResult, method: string): Exposition[] {
   const scorer = Object.keys(result.meanTestScore)[0] ?? 'score'
   const means = result.meanTestScore[scorer] ?? []
   const folds = result.splitTestScores[scorer] ?? []
-  const names = [...new Set(result.params.flatMap((p) => Object.keys(p)))]
+  const rows: Record<string, unknown>[] = result.params.map((p) =>
+    Object.fromEntries(Object.entries(p).flatMap(([name, v]) => columns(v, name))),
+  )
+  const names = [...new Set(rows.flatMap((p) => Object.keys(p)))]
   const plain = (v: unknown): Json =>
     typeof v === 'number' || typeof v === 'string' || typeof v === 'boolean' || v === null ? v : String(v)
   const out: Exposition[] = [
     searchTrials({
       method,
       parameters: names,
-      trials: result.params.map((p, i) => ({
+      trials: rows.map((p, i) => ({
         params: Object.fromEntries(Object.entries(p).map(([k, v]) => [k, plain(v)])),
         value: means[i] ?? Number.NaN,
         intermediate: [...(folds[i] ?? [])],
@@ -468,22 +470,20 @@ function searchExposition(result: SearchResult, method: string): Exposition[] {
     }),
   ]
   // One varying numeric parameter: the classic validation curve, in the parameter's order.
-  const varying = names.filter((n) => new Set(result.params.map((p) => p[n])).size > 1)
+  const varying = names.filter((n) => new Set(rows.map((p) => p[n])).size > 1)
   const only = varying[0]
-  if (varying.length === 1 && only !== undefined && result.params.every((p) => typeof p[only] === 'number')) {
-    const order = result.params
-      .map((_, i) => i)
-      .sort((a, b) => (result.params[a]?.[only] as number) - (result.params[b]?.[only] as number))
+  if (varying.length === 1 && only !== undefined && rows.every((p) => typeof p[only] === 'number')) {
+    const order = rows.map((_, i) => i).sort((a, b) => (rows[a]?.[only] as number) - (rows[b]?.[only] as number))
     const se = (f: readonly number[]): number => (f.length < 2 ? 0 : Math.sqrt(varianceOf(f, 1) / f.length))
     out.push(
       crossValidationCurve({
         parameter: only,
-        values: order.map((i) => result.params[i]?.[only] as number),
+        values: order.map((i) => rows[i]?.[only] as number),
         meanScores: order.map((i) => means[i] ?? Number.NaN),
         standardErrors: order.map((i) => se(folds[i] ?? [])),
         foldScores: order.map((i) => [...(folds[i] ?? [])]),
         higherIsBetter: true,
-        best: result.bestParams[only] as number,
+        best: rows[result.bestIndex]?.[only] as number,
         scoreName: scorer,
       }),
     )
@@ -504,19 +504,19 @@ function searchExposition(result: SearchResult, method: string): Exposition[] {
  * @example
  * ```ts
  * import { randomizedSearchCV } from 'omai-engine/learn/model-selection'
- * import { defineEstimator } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { full } from 'omai-engine/tensor'
- * const constant = defineEstimator({ name: 'c', kind: 'regressor', fit: () => ({}), methods: (_, h) => ({ predict: (x) => full([x.shape[0]], h.c) }) }, { c: 0 })
+ * const constant = defineEstimator({ name: 'c', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: (_, h) => ({ predict: (x) => full([x.shape[0]], h.c) }) }, { c: 0 })
  * const r = randomizedSearchCV(constant, { c: [0, 1, 2] }, { x: [[0], [1]], y: [1, 1] }, { cv: 2, nIter: 3, scoring: 'neg_mean_absolute_error' })
  * r.bestParams // => { c: 1 }
  * ```
  */
-export function randomizedSearchCV(
-  estimator: Estimator,
+export function randomizedSearchCV<F extends Fitted = Fitted>(
+  estimator: Estimator<Hyper, F>,
   distributions: Space | Readonly<Record<string, readonly unknown[]>> | undefined,
   data: LearnData,
   options: SearchOptions & { readonly nIter?: number } = {},
-): Explained<SearchResult> {
+): Explained<SearchResult<F>> {
   const space = distributions ?? estimator.hyperSpace
   if (space === undefined) throw new OmaiError('value', `randomizedSearchCV: ${estimator.name} declares no hyperSpace`)
   const candidates = parameterSampler(space, options.nIter ?? 10, foldIn(keyFor(options, 'randomizedSearchCV'), 0))
@@ -554,7 +554,7 @@ export type NestedPath = 'nested/outer' | 'nested/score' | 'nested/mean' | 'nest
 
 /** What a stepped nested cross-validation logs, by path. */
 export const nestedContract: Contract<unknown, NestedPath> = defineContract({
-  'nested/outer': scalar({ description: 'the outer fold just done (from 0)' }),
+  'nested/outer': scalar({ description: 'the outer fold just done (from 0)', quantity: 'progress' }),
   'nested/score': scalar({
     description: 'the outer test score of the model the inner search chose',
     direction: 'higher',
@@ -654,7 +654,9 @@ function nestedRun(
       }
     },
     done: (s) => (s.scores.length >= outer.length ? 'completed' : undefined),
-    observe: (s) => ({ metrics: s.scores.length === 0 ? {} : { score: s.scores[s.scores.length - 1] ?? 0 } }),
+    observe: (s): ObservationOf<NestedCrossValidationChannels> => ({
+      metrics: s.scores.length === 0 ? {} : { score: s.scores[s.scores.length - 1] ?? 0 },
+    }),
     serialise: (s) =>
       stateToJson({
         scores: scoresToJson(s.scores),
@@ -694,10 +696,10 @@ function nestedRun(
  * @example
  * ```ts
  * import { nestedCrossValidationAlgorithm } from 'omai-engine/learn/model-selection'
- * import { defineEstimator } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { runAlgorithm } from 'omai-engine/trace'
  * import { full } from 'omai-engine/tensor'
- * const constant = defineEstimator({ name: 'c', kind: 'regressor', fit: () => ({}), methods: (_, h) => ({ predict: (x) => full([x.shape[0]], h.c) }) }, { c: 0 })
+ * const constant = defineEstimator({ name: 'c', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: (_, h) => ({ predict: (x) => full([x.shape[0]], h.c) }) }, { c: 0 })
  * const x = [[0], [1], [2], [3], [4], [5]]
  * const alg = nestedCrossValidationAlgorithm(constant, { c: [0, 1] }, { x, y: [1, 1, 1, 1, 1, 1] }, { outerCv: 2, innerCv: 3, scoring: 'neg_mean_absolute_error' })
  * runAlgorithm(alg, { maxSteps: 5 }).state.chosen // => [{ c: 1 }, { c: 1 }]
@@ -727,9 +729,9 @@ export function nestedCrossValidationAlgorithm(
  * @example
  * ```ts
  * import { nestedCrossValidation } from 'omai-engine/learn/model-selection'
- * import { defineEstimator } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { full } from 'omai-engine/tensor'
- * const constant = defineEstimator({ name: 'c', kind: 'regressor', fit: () => ({}), methods: (_, h) => ({ predict: (x) => full([x.shape[0]], h.c) }) }, { c: 0 })
+ * const constant = defineEstimator({ name: 'c', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: (_, h) => ({ predict: (x) => full([x.shape[0]], h.c) }) }, { c: 0 })
  * const x = [[0], [1], [2], [3], [4], [5]]
  * const r = nestedCrossValidation(constant, { c: [0, 1] }, { x, y: [1, 1, 1, 1, 1, 1] }, { outerCv: 2, innerCv: 3, scoring: 'neg_mean_absolute_error' })
  * r.chosen // => [{ c: 1 }, { c: 1 }]

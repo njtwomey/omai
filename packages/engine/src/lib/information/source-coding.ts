@@ -274,7 +274,8 @@ export function huffmanAlgorithm(
       next.push(id)
       return { nodes, queue: next.toArray(), last: { children, weight, node: id } }
     },
-    done: (s) => (s.queue.length <= 1 ? 'converged' : undefined),
+    done: (s) => (s.queue.length <= 1 ? 'completed' : undefined),
+    reason: (_s, _t, status) => (status === 'completed' ? `the ${m} symbols are merged into one tree` : undefined),
     observe: (s): ObservationOf<HuffmanChannels> => ({
       metrics: { roots: s.queue.length, ...(s.last === undefined ? {} : { weight: s.last.weight }) },
       ...(s.last === undefined

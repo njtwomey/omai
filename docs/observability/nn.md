@@ -116,7 +116,7 @@ Ranked by value, then cost. Cost: S under an hour a method, M a day for a family
   The harness checks the contract of such a row, so it does not see the native names (R1.undeclared); a viewer subscribed to one name set sees half of the run. `alternatingAlgorithm` and `modernHopfieldAlgorithm` declare neither a schema nor a contract (R1.schema): the second emits `recall/energy` and `recall/overlap` from `observe` (`hopfield.ts:415`), so the energy cannot be tagged.
 - **Fix.** One name set per method: the contract is the richer one, so derive the `observe` metrics from it, or drop the `observe` of a method that has a contract. Declare the two.
 - **Same as the pilot.** O-F12 and L-F04.
-- **Status.** Partly. Every method now declares what its native run emits as well as its contract (`withContract`), so both name sets are described. Which set to drop is a question for the owner.
+- **Status (2026-12-17).** Fixed (decision 10): the native names that repeated a contract path are gone, `observe` with them. `gptqAlgorithm` keeps `columns` (a count, where `quant/column` is the column just quantised) and `awqAlgorithm` keeps `error` (the least so far, where `quant/error` is the try’s): they are different values.
 
 ### N-F05. The schema of fit does not match its tape (O-F06, O-F12; R1.never-emitted 3 tensors, R1.undeclared 17 names)
 
@@ -152,7 +152,7 @@ Ranked by value, then cost. Cost: S under an hour a method, M a day for a family
 - **Evidence.** `gradNormLogger` logs `grad_norm/total` and `grad_norm/<path>` (`callbacks.ts:113-125`) and `paramNormLogger` `param_norm/...` (`:141-153`) beside the loop's `gradNorm`, `gradNorm/<path>` and `paramNorm/<path>`: one quantity, two names. `learningRateMonitor` (`:193-196`) logs `lr` at every step that `fit` already logs `lr` at (8 events over 4 steps when both are on).
 - **Fix.** Make the callbacks the only writers of these names and the loop's own the declared ones, or make the callbacks read the same names.
 - **Same as the pilot.** O-F12.
-- **Status.** Open, a question for the owner: renaming `grad_norm/<path>` and its kin changes the names a viewer reads. Both sets are declared now (`Callback.declares`), and the in-step callbacks label what they log with the same step as the loop's series.
+- **Status (2026-12-17).** Fixed (decision 10): the callbacks write `gradNorm/<path>`, `paramNorm/<path>` and `paramNorm/total`; the global gradient norm is the loop’s `gradNorm`. A callback that logs a name `fit` writes itself at that step (`gradNorm/<path>`, `paramNorm/<path>`, `lr`) adds nothing.
 
 ### N-F09. Contract paths declared and emitted only with a knob (O-F06; R1.never-emitted 2 rows; NaN by design)
 
@@ -195,7 +195,7 @@ Ranked by value, then cost. Cost: S under an hour a method, M a day for a family
 - **Evidence.** Section 4 lists them: a round (`schedule/round`, `prune/round`), a step of an attack, a column or a grid point of a quantiser, a sample count, a window of a truncated pass, a collected iterate.
 - **Fix.** The owner decides whether a `progress` quantity joins the closed set; then tag, as for the others.
 - **Same as the pilot.** O-F07 and L-F10.
-- **Status.** Open, a question for the owner (a `progress` quantity).
+- **Status.** Applied (decision 8): `progress` tags `schedule/round`, `prune/round`, `attack/step`, `quant/column`, `columns`, `sample/n`, `swag/collected`, `bptt/windowEnd` and `phase`; the names stay. `quant/alpha`, `bptt/windowStart`, `np/contextSize` and `attack/queries` are not the run's position and have none.
 
 ## 6. Layers and modules: what per-layer observables exist
 

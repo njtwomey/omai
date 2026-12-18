@@ -241,8 +241,8 @@ export function klmsAlgorithm(data: LearnData, hyper: KlmsHyper): Algorithm<Expa
       }
       return trimOldest(next, hyper.budget)
     },
-    done: (s) => divergedIfNotFinite(s.loss, s.coef) ?? (s.step >= total ? 'converged' : undefined),
-    reason: (_s, _t, status) => (status === 'converged' ? `all ${total} observations absorbed` : undefined),
+    done: (s) => divergedIfNotFinite(s.loss, s.coef) ?? (s.step >= total ? 'completed' : undefined),
+    reason: (_s, _t, status) => (status === 'completed' ? `all ${total} observations absorbed` : undefined),
     observe: (s): ObservationOf<KlmsChannels> => ({
       metrics: {
         loss: s.last * s.last,
@@ -646,9 +646,9 @@ function classifierAlgorithm(
       return weight === 0 ? base : classifierUpdate(base, point, label, weight, hyper, kernel, foldIn(ctx.key, s.step))
     },
     // An infinite margin of the right sign costs no loss, so the margin itself is watched too.
-    done: (s) => divergedIfNotFinite(s.loss, s.last, s.coef) ?? (s.step >= total ? 'converged' : undefined),
-    reason: (_s, _t, status) => (status === 'converged' ? `all ${total} observations absorbed` : undefined),
-    observe: (s) => ({
+    done: (s) => divergedIfNotFinite(s.loss, s.last, s.coef) ?? (s.step >= total ? 'completed' : undefined),
+    reason: (_s, _t, status) => (status === 'completed' ? `all ${total} observations absorbed` : undefined),
+    observe: (s): ObservationOf<ExpansionChannels> => ({
       metrics: {
         loss: s.step === 0 ? 0 : Math.max(0, 1 - s.last),
         mistakes: s.mistakes,

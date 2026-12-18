@@ -15,7 +15,6 @@ import {
   type Contract,
   channels,
   defineContract,
-  type ObservationOf,
   type RealSteps,
   runAlgorithm,
   scalar,
@@ -354,15 +353,13 @@ export type SpectralPath = 'pde/t' | 'pde/u' | 'pde/norm'
 
 /** What {@link spectralEtdrk4Algorithm} logs, by path: the time, the field in physical space and its rms norm. */
 export const spectralContract: Contract<SpectralState, SpectralPath> = defineContract({
-  'pde/t': scalar({ description: 'the time reached' }),
+  'pde/t': scalar({ description: 'the time reached', quantity: 'progress' }),
   'pde/u': tensor({ role: 'state', shape: ['point'], description: 'the field in physical space' }),
   'pde/norm': scalar({ description: 'the root-mean-square of the field' }),
 })
 
 /** What {@link spectralEtdrk4Algorithm} writes. */
 export interface SpectralEtdrk4Channels {
-  readonly t: RealSteps
-  readonly norm: RealSteps
   readonly 'pde/t': RealSteps
   readonly 'pde/norm': RealSteps
   readonly 'pde/u': TensorSteps<'float64'>
@@ -374,12 +371,10 @@ export interface SpectralEtdrk4Channels {
  * @example
  * ```ts
  * import { spectralEtdrk4Channels } from 'omai-engine/dynamics/pde'
- * Object.keys(spectralEtdrk4Channels) // => ['t', 'norm', 'pde/t', 'pde/norm', 'pde/u']
+ * Object.keys(spectralEtdrk4Channels) // => ['pde/t', 'pde/norm', 'pde/u']
  * ```
  */
 export const spectralEtdrk4Channels: ChannelTable<SpectralEtdrk4Channels> = {
-  t: stepChannels.real('time'),
-  norm: stepChannels.real('the L2 norm of u'),
   'pde/t': stepChannels.real(spectralContract['pde/t'].description),
   'pde/norm': stepChannels.real(spectralContract['pde/norm'].description),
   'pde/u': stepChannels.float64(spectralContract['pde/u'].description, 'point'),
@@ -447,15 +442,7 @@ export function spectralEtdrk4Algorithm(
   return {
     name: 'spectral-etdrk4',
     config: { dt: h, tEnd: options.tEnd, n, steps },
-    schema: withContract(
-      channels({
-        metrics: {
-          t: { description: spectralEtdrk4Channels.t.description },
-          norm: { description: spectralEtdrk4Channels.norm.description },
-        },
-      }),
-      spectralContract,
-    ),
+    schema: withContract(channels({}), spectralContract),
     init: () => ({ step: 0, v: v0, t: 0, ts: [0], us: [Float64Array.from(u0)], failed: false }),
     step: (s, ctx) => {
       const v = s.v
@@ -494,12 +481,6 @@ export function spectralEtdrk4Algorithm(
     },
     done: (s) => (s.failed ? 'diverged' : s.step >= steps ? 'completed' : undefined),
     reason: (_s, _t, status) => (status === 'completed' ? `the end time ${options.tEnd} was reached` : undefined),
-    observe: (s): ObservationOf<SpectralEtdrk4Channels> => {
-      const u = physical(s.v)
-      let q = 0
-      for (const w of u) q += w * w
-      return { metrics: { t: s.t, norm: Math.sqrt(q / n) } }
-    },
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as SpectralState,
   }

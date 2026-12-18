@@ -13,6 +13,7 @@ import {
   channels,
   defineContract,
   message,
+  type ObservationOf,
   type RealSteps,
   runAlgorithm,
   type Stepped,
@@ -316,7 +317,7 @@ function eliminationAlgorithm(
       }
     },
     done: (s) => (s.eliminated.length >= s.order.length ? 'converged' : undefined),
-    observe: (s) => ({ metrics: { largestFactor: s.largest } }),
+    observe: (s): ObservationOf<VariableEliminationChannels> => ({ metrics: { largestFactor: s.largest } }),
     serialise: (s): Json => ({
       order: [...s.order],
       factors: s.factors.map(factorToJson),

@@ -42,7 +42,8 @@ interface Trajectory {
 interface Subtree {
   readonly candidate: Candidate
   readonly trajectory: Trajectory
-  readonly diverging: boolean
+  /** The state from which the first step past the energy-error threshold was taken, or null. */
+  readonly diverged: IntegratorState | null
   readonly turning: boolean
 }
 
@@ -134,17 +135,18 @@ export function nutsKernel(target: LogDensity, options: NUTSOptions): MCMCKernel
       return {
         candidate: c,
         trajectory: { left: next, right: next, momentumSum: next.momentum, numStates: 1 },
-        diverging: -c.weight > threshold,
+        // Where the step failed from: what it lands on is flung far from the trouble and says little about it.
+        diverged: -c.weight > threshold ? start : null,
         turning: false,
       }
     }
     const first = build(start, direction, depth - 1, h0, rand)
-    if (first.diverging || first.turning) return first
+    if (first.diverged !== null || first.turning) return first
     const from = direction > 0 ? first.trajectory.right : first.trajectory.left
     const second = build(from, direction, depth - 1, h0, rand)
     const [left, right] = direction > 0 ? [first.trajectory, second.trajectory] : [second.trajectory, first.trajectory]
     const merged = merge(left, right)
-    const turning = second.turning || (!second.diverging && turnsAcross(metric, left, right, merged, scratch))
+    const turning = second.turning || (second.diverged === null && turnsAcross(metric, left, right, merged, scratch))
     // Uniform progressive sampling inside a subtree: the new half's state with probability w_new / (w_old + w_new).
     const a = first.candidate
     const b = second.candidate
@@ -158,7 +160,7 @@ export function nutsKernel(target: LogDensity, options: NUTSOptions): MCMCKernel
         sumLogAccept: logAddExp(a.sumLogAccept, b.sumLogAccept),
       },
       trajectory: merged,
-      diverging: second.diverging,
+      diverged: second.diverged,
       turning,
     }
   }
@@ -186,11 +188,12 @@ export function nutsKernel(target: LogDensity, options: NUTSOptions): MCMCKernel
         numStates: 0,
       }
       let depth = 0
-      let diverging = false
+      let diverged: IntegratorState | null = null
+      let stopped: 'turn' | 'divergence' | 'depth' = 'depth'
       while (depth < maxDepth) {
         const direction: 1 | -1 = rand() < 0.5 ? 1 : -1
         const sub = build(direction > 0 ? trajectory.right : trajectory.left, direction, depth, h0, rand)
-        if (sub.diverging || sub.turning) {
+        if (sub.diverged !== null || sub.turning) {
           proposal = { ...proposal, sumLogAccept: logAddExp(proposal.sumLogAccept, sub.candidate.sumLogAccept) }
         } else {
           // Biased progressive sampling: move to the new subtree's state with probability min(1, w_new / w_old).
@@ -206,10 +209,13 @@ export function nutsKernel(target: LogDensity, options: NUTSOptions): MCMCKernel
         const [left, right] = direction > 0 ? [trajectory, sub.trajectory] : [sub.trajectory, trajectory]
         const merged = merge(left, right)
         depth += 1
-        diverging = sub.diverging
-        const stop = sub.diverging || sub.turning || turnsAcross(metric, left, right, merged, scratch)
+        diverged = sub.diverged
+        const turned = sub.turning || (diverged === null && turnsAcross(metric, left, right, merged, scratch))
         trajectory = merged
-        if (stop) break
+        if (diverged !== null || turned) {
+          stopped = diverged === null ? 'turn' : 'divergence'
+          break
+        }
       }
       const chosen = proposal.state
       const accepted = chosen !== initial
@@ -218,11 +224,13 @@ export function nutsKernel(target: LogDensity, options: NUTSOptions): MCMCKernel
         info: {
           acceptanceRate: Math.exp(proposal.sumLogAccept) / Math.max(1, trajectory.numStates),
           accepted,
-          divergent: diverging,
+          divergent: diverged !== null,
           treeDepth: depth,
           numSteps: trajectory.numStates,
           energy: proposal.energy,
           stepSize,
+          stop: stopped,
+          ...(diverged === null ? {} : { divergedAt: Array.from(diverged.position) }),
         },
       }
     },

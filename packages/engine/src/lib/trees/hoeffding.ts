@@ -29,7 +29,7 @@ import {
   stateFromJson,
   stateToJson,
 } from '../trace/index.ts'
-import { HOEFFDING_FIT, type HoeffdingFitChannels, TREE_PREDICT, type TreePredictChannels } from './channels.ts'
+import { HOEFFDING_FIT, type HoeffdingFitChannels, type TreePredictChannels, treePredictChannels } from './channels.ts'
 import { type TreeSteps, type TreeVerbs, treeChain, treeVerbs } from './decision-tree.ts'
 import { type FittedTree, treeFeatureImportances } from './tree.ts'
 
@@ -428,7 +428,8 @@ export type HoeffdingEstimator = ObservableEstimator<
  * `model/importances`.
  *
  * Nothing is logged unless switched on with `withObservables`. A fit can report `tree/split`, `tree/leaves`,
- * `tree/depth` and the prequential `eval/accuracy`; a query `query/path` and `query/leaf`.
+ * `tree/depth` and the prequential `eval/accuracy`; a query `query/path`, `query/leaf`, `query/contributions` and
+ * `query/baseline`.
  *
  * @param hyper - Grace period (default 200), delta (1e-7), tie threshold (0.05), criterion (entropy), split points (10),
  *   depth limit, categorical features and passes.
@@ -485,7 +486,7 @@ export function hoeffdingTreeClassifier(hyper: Partial<HoeffdingOptions> = {}): 
           classes: classesOf(data),
           nFeatures: matrixView(data.x, 'hoeffdingTree', { allowNaN: true }).d,
         }),
-      channels: { fit: HOEFFDING_FIT, predict: TREE_PREDICT },
+      channels: { fit: HOEFFDING_FIT, predict: treePredictChannels(true) },
       chain: (tree) =>
         treeChain(tree) as unknown as (
           x: TensorLike,

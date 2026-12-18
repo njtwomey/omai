@@ -8,12 +8,15 @@ import {
   Log,
   messages,
   metricSeries,
+  policies,
+  type RunEvent,
   scalar,
   stateFromJson,
   stateToJson,
+  subRun,
 } from '../../trace/index.ts'
 import type { LearnData } from '../estimator.ts'
-import { iterative } from './iterative.ts'
+import { iterative } from './_iterative.ts'
 
 interface MeanState {
   readonly i: number
@@ -84,6 +87,38 @@ describe('the iterative base', () => {
     expect(metricSeries(fitted.run, 'extra/gap').values).toEqual([1, 0.5, 1.5, 0])
     // An event fired during step t is stamped t, like anything logged during that step.
     expect(messages(fitted.run, 'fit/iteration/end').map((m) => m.step)).toEqual([0, 1, 2, 3])
+  })
+
+  it('says what data it was given on the run event, and keeps inner runs when the session is asked to', () => {
+    const starts = (s: { run(): { readonly events: readonly { readonly type: string }[] } }): RunEvent[] =>
+      s.run().events.filter((e): e is RunEvent => e.type === 'run')
+    const first = starts(mean.session(data, { key: key(1), mode: 'eager' }))[0]
+    expect(first?.data).toEqual({ shape: { x: [4, 2], y: [4] } })
+    // A fit that runs a solver inside each of its steps.
+    const tiny: Algorithm<number> = { name: 'tiny', config: {}, init: () => 0, step: (s) => s + 1 }
+    const nested = iterative<{ shrink: number }, MeanState, { mean: number }, MeanVerbs>({
+      name: 'nested-mean',
+      kind: 'regressor',
+      defaults: { shrink: 0 },
+      hyperSpace: (h) => dict({ shrink: real(0, 0.5, { default: h.shrink }) }),
+      algorithm: (d, h) => {
+        const own = meanAlgorithm(d, h.shrink)
+        return {
+          ...own,
+          step: (s, ctx) => {
+            subRun(ctx, tiny, { maxSteps: 1 })
+            return own.step(s, ctx)
+          },
+        }
+      },
+      params: (s) => ({ mean: s.m }),
+      verbs: constant,
+      contract: () => ({ 'extra/gap': scalar({ description: 'how far the mean moved' }) }),
+    })
+    expect(starts(nested.session(data, { key: key(1), mode: 'eager', inner: 'off' }))).toHaveLength(1)
+    expect(starts(nested.session(data, { key: key(1), mode: 'eager', inner: policies.debug })).length).toBeGreaterThan(
+      1,
+    )
   })
 
   it('exposes the method and a live session with the kind’s probes', () => {

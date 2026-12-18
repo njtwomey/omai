@@ -1,7 +1,7 @@
 {
   "schema": "omai.tape/1",
   "method": "decision-tree-classifier",
-  "seed": 0,
+  "seed": 1,
   "title": "A decision tree and the regions it cuts",
   "variants": [
     {
@@ -14,15 +14,15 @@
         "maxDepth": 3
       },
       "head": 9,
-      "status": "converged",
+      "status": "completed",
       "run": {
         "schema": "omai.run/1",
         "events": [
           {
             "type": "run",
-            "runId": "decision-tree-classifier:0",
+            "runId": "decision-tree-classifier:1",
             "name": "decision-tree-classifier",
-            "seed": 0,
+            "seed": 1,
             "version": "0.1.17",
             "config": {
               "criterion": "gini",
@@ -30,6 +30,13 @@
               "minSamplesLeaf": 1,
               "ccpAlpha": 0,
               "maxDepth": 3
+            },
+            "data": {
+              "shape": {
+                "x": [150,2],
+                "y": [150]
+              },
+              "columns": ["petal length (cm)","petal width (cm)"]
             },
             "channels": {
               "metrics": {
@@ -43,6 +50,9 @@
                   "description": "weighted impurity of the leaves",
                   "direction": "lower"
                 },
+                "tree/refused": {
+                  "description": "the cuts the monotonic constraints refused at the node"
+                },
                 "eval/accuracy": {
                   "description": "training accuracy of the tree so far",
                   "direction": "higher"
@@ -53,6 +63,11 @@
                   "role": "output",
                   "description": "the candidate splits kept for the node (record): feature, threshold, left and right impurity, decrease",
                   "shape": ["candidates",5]
+                },
+                "tree/allowed": {
+                  "role": "output",
+                  "description": "the features the node could split on",
+                  "shape": ["allowed"]
                 }
               },
               "messages": {
@@ -88,6 +103,13 @@
                     "left": "the search below the left child, null at a leaf",
                     "right": "the search below the right child, null at a leaf"
                   }
+                },
+                "tree/bounds": {
+                  "description": "the range the node’s value had to lie in (a mean, or the second class’s probability); infinite when free",
+                  "payload": {
+                    "lower": "",
+                    "upper": ""
+                  }
                 }
               },
               "episodes": false,
@@ -96,7 +118,7 @@
           },
           {
             "type": "checkpoint",
-            "runId": "decision-tree-classifier:0",
+            "runId": "decision-tree-classifier:1",
             "step": 0,
             "state": {
               "nodes": [
@@ -133,7 +155,7 @@
           },
           {
             "type": "message",
-            "runId": "decision-tree-classifier:0",
+            "runId": "decision-tree-classifier:1",
             "step": 0,
             "kind": "tree/split",
             "payload": {
@@ -149,24 +171,24 @@
               "right": 2
             }
           },
-          {"type":"metric","runId":"decision-tree-classifier:0","step":0,"name":"tree/leaves","value":2},
+          {"type":"metric","runId":"decision-tree-classifier:1","step":0,"name":"tree/leaves","value":2},
           {
             "type": "metric",
-            "runId": "decision-tree-classifier:0",
+            "runId": "decision-tree-classifier:1",
             "step": 0,
             "name": "tree/impurity",
             "value": 0.3333333333333333
           },
           {
             "type": "metric",
-            "runId": "decision-tree-classifier:0",
+            "runId": "decision-tree-classifier:1",
             "step": 0,
             "name": "eval/accuracy",
             "value": 0.6666666666666666
           },
           {
             "type": "message",
-            "runId": "decision-tree-classifier:0",
+            "runId": "decision-tree-classifier:1",
             "step": 1,
             "kind": "tree/split",
             "payload": {
@@ -177,24 +199,24 @@
               "leaf": true
             }
           },
-          {"type":"metric","runId":"decision-tree-classifier:0","step":1,"name":"tree/leaves","value":2},
+          {"type":"metric","runId":"decision-tree-classifier:1","step":1,"name":"tree/leaves","value":2},
           {
             "type": "metric",
-            "runId": "decision-tree-classifier:0",
+            "runId": "decision-tree-classifier:1",
             "step": 1,
             "name": "tree/impurity",
             "value": 0.3333333333333333
           },
           {
             "type": "metric",
-            "runId": "decision-tree-classifier:0",
+            "runId": "decision-tree-classifier:1",
             "step": 1,
             "name": "eval/accuracy",
             "value": 0.6666666666666666
           },
           {
             "type": "message",
-            "runId": "decision-tree-classifier:0",
+            "runId": "decision-tree-classifier:1",
             "step": 2,
             "kind": "tree/split",
             "payload": {
@@ -210,18 +232,18 @@
               "right": 4
             }
           },
-          {"type":"metric","runId":"decision-tree-classifier:0","step":2,"name":"tree/leaves","value":3},
+          {"type":"metric","runId":"decision-tree-classifier:1","step":2,"name":"tree/leaves","value":3},
           {
             "type": "metric",
-            "runId": "decision-tree-classifier:0",
+            "runId": "decision-tree-classifier:1",
             "step": 2,
             "name": "tree/impurity",
             "value": 0.07353730542136341
           },
-          {"type":"metric","runId":"decision-tree-classifier:0","step":2,"name":"eval/accuracy","value":0.96},
+          {"type":"metric","runId":"decision-tree-classifier:1","step":2,"name":"eval/accuracy","value":0.96},
           {
             "type": "message",
-            "runId": "decision-tree-classifier:0",
+            "runId": "decision-tree-classifier:1",
             "step": 3,
             "kind": "tree/split",
             "payload": {
@@ -237,24 +259,24 @@
               "right": 6
             }
           },
-          {"type":"metric","runId":"decision-tree-classifier:0","step":3,"name":"tree/leaves","value":4},
+          {"type":"metric","runId":"decision-tree-classifier:1","step":3,"name":"tree/leaves","value":4},
           {
             "type": "metric",
-            "runId": "decision-tree-classifier:0",
+            "runId": "decision-tree-classifier:1",
             "step": 3,
             "name": "tree/impurity",
             "value": 0.04387681159420294
           },
           {
             "type": "metric",
-            "runId": "decision-tree-classifier:0",
+            "runId": "decision-tree-classifier:1",
             "step": 3,
             "name": "eval/accuracy",
             "value": 0.9733333333333334
           },
           {
             "type": "message",
-            "runId": "decision-tree-classifier:0",
+            "runId": "decision-tree-classifier:1",
             "step": 4,
             "kind": "tree/split",
             "payload": {
@@ -265,24 +287,24 @@
               "leaf": true
             }
           },
-          {"type":"metric","runId":"decision-tree-classifier:0","step":4,"name":"tree/leaves","value":4},
+          {"type":"metric","runId":"decision-tree-classifier:1","step":4,"name":"tree/leaves","value":4},
           {
             "type": "metric",
-            "runId": "decision-tree-classifier:0",
+            "runId": "decision-tree-classifier:1",
             "step": 4,
             "name": "tree/impurity",
             "value": 0.04387681159420294
           },
           {
             "type": "metric",
-            "runId": "decision-tree-classifier:0",
+            "runId": "decision-tree-classifier:1",
             "step": 4,
             "name": "eval/accuracy",
             "value": 0.9733333333333334
           },
           {
             "type": "message",
-            "runId": "decision-tree-classifier:0",
+            "runId": "decision-tree-classifier:1",
             "step": 5,
             "kind": "tree/split",
             "payload": {
@@ -293,24 +315,24 @@
               "leaf": true
             }
           },
-          {"type":"metric","runId":"decision-tree-classifier:0","step":5,"name":"tree/leaves","value":4},
+          {"type":"metric","runId":"decision-tree-classifier:1","step":5,"name":"tree/leaves","value":4},
           {
             "type": "metric",
-            "runId": "decision-tree-classifier:0",
+            "runId": "decision-tree-classifier:1",
             "step": 5,
             "name": "tree/impurity",
             "value": 0.04387681159420294
           },
           {
             "type": "metric",
-            "runId": "decision-tree-classifier:0",
+            "runId": "decision-tree-classifier:1",
             "step": 5,
             "name": "eval/accuracy",
             "value": 0.9733333333333334
           },
           {
             "type": "checkpoint",
-            "runId": "decision-tree-classifier:0",
+            "runId": "decision-tree-classifier:1",
             "step": 6,
             "state": {
               "nodes": [
@@ -715,7 +737,7 @@
           },
           {
             "type": "message",
-            "runId": "decision-tree-classifier:0",
+            "runId": "decision-tree-classifier:1",
             "step": 6,
             "kind": "tree/split",
             "payload": {
@@ -731,24 +753,24 @@
               "right": 8
             }
           },
-          {"type":"metric","runId":"decision-tree-classifier:0","step":6,"name":"tree/leaves","value":5},
+          {"type":"metric","runId":"decision-tree-classifier:1","step":6,"name":"tree/leaves","value":5},
           {
             "type": "metric",
-            "runId": "decision-tree-classifier:0",
+            "runId": "decision-tree-classifier:1",
             "step": 6,
             "name": "tree/impurity",
             "value": 0.03972222222222224
           },
           {
             "type": "metric",
-            "runId": "decision-tree-classifier:0",
+            "runId": "decision-tree-classifier:1",
             "step": 6,
             "name": "eval/accuracy",
             "value": 0.9733333333333334
           },
           {
             "type": "message",
-            "runId": "decision-tree-classifier:0",
+            "runId": "decision-tree-classifier:1",
             "step": 7,
             "kind": "tree/split",
             "payload": {
@@ -759,24 +781,24 @@
               "leaf": true
             }
           },
-          {"type":"metric","runId":"decision-tree-classifier:0","step":7,"name":"tree/leaves","value":5},
+          {"type":"metric","runId":"decision-tree-classifier:1","step":7,"name":"tree/leaves","value":5},
           {
             "type": "metric",
-            "runId": "decision-tree-classifier:0",
+            "runId": "decision-tree-classifier:1",
             "step": 7,
             "name": "tree/impurity",
             "value": 0.03972222222222224
           },
           {
             "type": "metric",
-            "runId": "decision-tree-classifier:0",
+            "runId": "decision-tree-classifier:1",
             "step": 7,
             "name": "eval/accuracy",
             "value": 0.9733333333333334
           },
           {
             "type": "message",
-            "runId": "decision-tree-classifier:0",
+            "runId": "decision-tree-classifier:1",
             "step": 8,
             "kind": "tree/split",
             "payload": {
@@ -787,25 +809,25 @@
               "leaf": true
             }
           },
-          {"type":"metric","runId":"decision-tree-classifier:0","step":8,"name":"tree/leaves","value":5},
+          {"type":"metric","runId":"decision-tree-classifier:1","step":8,"name":"tree/leaves","value":5},
           {
             "type": "metric",
-            "runId": "decision-tree-classifier:0",
+            "runId": "decision-tree-classifier:1",
             "step": 8,
             "name": "tree/impurity",
             "value": 0.03972222222222224
           },
           {
             "type": "metric",
-            "runId": "decision-tree-classifier:0",
+            "runId": "decision-tree-classifier:1",
             "step": 8,
             "name": "eval/accuracy",
             "value": 0.9733333333333334
           },
           {
             "type": "end",
-            "runId": "decision-tree-classifier:0",
-            "status": "converged",
+            "runId": "decision-tree-classifier:1",
+            "status": "completed",
             "steps": 9,
             "summary": {},
             "reason": "no node is left to split"
@@ -823,6 +845,9 @@
         "tree/depth": "scalar",
         "tree/impurity": "scalar",
         "tree/search": "message",
+        "tree/bounds": "message",
+        "tree/refused": "scalar",
+        "tree/allowed": "tensor",
         "eval/accuracy": "scalar",
         "model/structure": "derived",
         "model/importances": "derived"

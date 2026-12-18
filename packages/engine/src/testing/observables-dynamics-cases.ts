@@ -39,12 +39,10 @@ import {
 const { automata, celestial, control, filtering, fractals, ode, pde } = dynamics
 
 // Why a method has no objective or no stop value, by group of methods: the judgements of the audit.
-const rootFinding =
-  'it solves F(x) = 0: there is no objective, and a residual norm is not a first-order stationarity measure (README 2.8 leaves residual norms untagged)'
+const rootFinding = 'it solves F(x) = 0: there is no objective, only a residual'
 const noObjective = (why: string): Record<string, string> => ({ 'R3.objective': why })
 const neither = (why: string): Record<string, string> => ({ R3: why })
-const linearSystem =
-  'it relaxes a linear system A u = f: there is no objective, and its residual norm is untagged (README 2.8)'
+const linearSystem = 'it relaxes a linear system A u = f: there is no objective, only a residual'
 // A path an algorithm emits only on an event: another row of the table runs the case that emits it.
 const conditional = (paths: string, rows: string): Record<string, string> => ({
   'R1.never-emitted': `${paths} is emitted only when its event happens in the run, and ${rows} makes it happen`,
@@ -123,6 +121,9 @@ const jump = [0, 0, 0, 0, 5, 5, 5, 5]
 
 // A scalar plant for the controllers: a lag, and a window of pixels for the fractals.
 const lag = tf([1], [1, 1])
+const lqgPlant = { a: [[1.1]], b: [[1]], c: [[1]] }
+const lqgWeights = { q: [[1]], r: [[1]], w: [[0.1]], v: [[0.2]] }
+const lqgGains = { k: [[0.9]], l: [[0.6]] }
 const window = { centre: [0, 0] as [number, number], width: 2, pixels: [4, 4] as [number, number] }
 
 // The two-body problem on a circular orbit, and the restricted three-body problem at rest at L4.
@@ -148,7 +149,7 @@ export const cases: readonly ObservableCase[] = [
       ode.solveIvpAlgorithm(decay, [0, 3], tensor([1]), {
         events: { fn: (_t, y) => (toFlat(y)[0] ?? 0) - 0.5, terminal: true },
       }).algorithm,
-    { skip: conditional('rejected', 'solveIvpAlgorithm:rejects') },
+    { skip: conditional('rejectedAttempt', 'solveIvpAlgorithm:rejects') },
   ),
   contractCase(
     'solver',
@@ -165,7 +166,7 @@ export const cases: readonly ObservableCase[] = [
         { tol: 1e-6 },
       ),
     ode.bvpContract,
-    { skip: neither(rootFinding) },
+    { skip: noObjective(rootFinding) },
   ),
   contractCase(
     'solver',
@@ -207,6 +208,20 @@ export const cases: readonly ObservableCase[] = [
           tEnd: 0.05,
           left: pde.dirichlet(),
           right: pde.dirichlet(),
+        }),
+      ),
+    },
+  ),
+  simulationCase(
+    'meshHeatAlgorithm',
+    () => pde.meshHeatAlgorithm([0, 0.1, 0.35, 0.5, 0.8, 1], [0, 1, 1, 1, 1, 0], { diffusivity: 0.1, time: 0.05 }),
+    {
+      // A step far beyond the stability limit multiplies the values by a huge factor at each step, until they overflow.
+      failure: failureFixture(() =>
+        pde.meshHeatAlgorithm([0, 0.1, 0.35, 0.5, 0.8, 1], [0, 1, 1, 1, 1, 0], {
+          diffusivity: 0.1,
+          time: 1e301,
+          dt: 1e300,
         }),
       ),
     },
@@ -391,6 +406,17 @@ export const cases: readonly ObservableCase[] = [
     },
   ),
   contractCase(
+    'simulation',
+    'neuronAlgorithm',
+    () => dynamics.neuronAlgorithm(dynamics.leakyIntegrateAndFireNeuron({ current: 2.5 }), { dt: 1, steps: 30 }),
+    dynamics.neuronContract,
+    {
+      failure: failureFixture(() =>
+        dynamics.neuronAlgorithm({ ...dynamics.fitzHughNagumoNeuron(), start: [nan, 0] }, { dt: 1, steps: 30 }),
+      ),
+    },
+  ),
+  contractCase(
     'online',
     'rlsAlgorithm',
     () => dynamics.rlsAlgorithm({ phi: [[1], [2], [3], [4]], y: [3, 6, 9, 12] }),
@@ -449,6 +475,20 @@ export const cases: readonly ObservableCase[] = [
       ),
     },
   ),
+  simulationCase(
+    'lqgLoopAlgorithm',
+    () => control.lqgLoopAlgorithm(lqgPlant, lqgWeights, lqgGains, { x0: [1], steps: 8 }),
+    {
+      failure: failureFixture(() =>
+        control.lqgLoopAlgorithm(
+          { ...lqgPlant, a: [[1e200]] },
+          lqgWeights,
+          { k: [[0]], l: [[0]] },
+          { x0: [1], steps: 8 },
+        ),
+      ),
+    },
+  ),
   contractCase(
     'solver',
     'placeAlgorithm',
@@ -497,6 +537,16 @@ export const cases: readonly ObservableCase[] = [
   bayesianCase('kalmanFilterAlgorithm', () => filtering.kalmanFilterAlgorithm(linear, observations).algorithm, {
     skip: { 'R3.stop': passOnce },
   }),
+  bayesianCase(
+    'rtsSmootherAlgorithm',
+    () => filtering.rtsSmootherAlgorithm(linear, filtering.kalmanFilter(linear, observations)).algorithm,
+    {
+      skip: {
+        'R3.objective': 'smoothing computes the moments of a fixed model: there is no objective',
+        'R3.stop': passOnce,
+      },
+    },
+  ),
   bayesianCase('extendedKalmanAlgorithm', () => filtering.extendedKalmanAlgorithm(nonlinear, observations), {
     skip: { 'R3.stop': passOnce },
   }),
@@ -571,7 +621,7 @@ export const cases: readonly ObservableCase[] = [
         method: 'gauss-seidel',
         tol: 1e-8,
       }),
-    { skip: neither(linearSystem) },
+    { skip: noObjective(linearSystem) },
   ),
   simulationCase('heatAlgorithm', () =>
     pde.heatAlgorithm(

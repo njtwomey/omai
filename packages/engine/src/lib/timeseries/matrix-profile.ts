@@ -121,7 +121,7 @@ export function stumpAlgorithm(
       return { profile: mergeProfiles(st.profile, part), done: next, order }
     },
     done: (st) => (st.done >= order.length ? 'converged' : undefined),
-    observe: (st) => observeProfile(st.profile, order.length === 0 ? 1 : st.done / order.length),
+    observe: (st) => observeProfile<DiagonalChannels>(st.profile, order.length === 0 ? 1 : st.done / order.length),
   }
 }
 
@@ -224,7 +224,7 @@ export function stompAlgorithm(
       return { profile, done: stop, order, qt }
     },
     done: (st) => (st.done >= s.lA ? 'converged' : undefined),
-    observe: (st) => observeProfile(st.profile, st.done / s.lA),
+    observe: (st) => observeProfile<DiagonalChannels>(st.profile, st.done / s.lA),
   }
 }
 
@@ -322,7 +322,7 @@ export function stampAlgorithm(
       return { ...st, profile, done: stop }
     },
     done: (st) => (st.done >= rows ? 'converged' : undefined),
-    observe: (st) => observeProfile(st.profile, st.done / s.lA),
+    observe: (st) => observeProfile<DiagonalChannels>(st.profile, st.done / s.lA),
   }
 }
 

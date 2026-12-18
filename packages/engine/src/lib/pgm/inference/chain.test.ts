@@ -1,14 +1,19 @@
 import { describe, expect, it } from 'vitest'
 import { key, normal, uniform } from '../../random/index.ts'
-import { messages, recorder, tracePolicy } from '../../trace/index.ts'
+import { toFlat } from '../../tensor/index.ts'
+import { messages, observedRun, recorder, runAlgorithm, tracePolicy } from '../../trace/index.ts'
 import {
   backwardSample,
   type ChainConstraints,
   type ChainModel,
+  chainViterbiAlgorithm,
+  chainViterbiChannels,
   constrainChain,
   constrainedPosteriorDecode,
   constrainedViterbi,
   forwardBackward,
+  forwardBackwardAlgorithm,
+  forwardBackwardChannels,
   forwardFilter,
   posteriorDecode,
   viterbi,
@@ -410,5 +415,41 @@ describe('forwardBackward without the pairwise posteriors', () => {
       backward: [],
     })
     expect(forwardBackward(empty).pairwise).toEqual([])
+  })
+})
+
+describe('the stepped forward-backward and Viterbi end where the one-call ones do', () => {
+  for (const [name, chain] of [
+    ['one position', randomChain(1, 1, 3)],
+    ['a homogeneous chain', randomChain(2, 7, 3)],
+    ['a transition per step', randomChain(3, 6, 4, true)],
+  ] as const) {
+    it(name, () => {
+      const T = chain.logEmission.length
+      const want = forwardBackward(chain)
+      const fb = runAlgorithm(forwardBackwardAlgorithm(chain), { maxSteps: 100 })
+      expect([fb.status, fb.steps]).toEqual(['completed', 2 * T])
+      expect(fb.state.forward).toEqual(want.forward)
+      expect(fb.state.backward).toEqual(want.backward)
+      expect(fb.state.posteriors).toEqual(want.posteriors)
+      expect(fb.state.logLikelihood).toBe(want.logLikelihood)
+      const best = viterbi(chain)
+      const v = runAlgorithm(chainViterbiAlgorithm(chain), { maxSteps: 100 })
+      expect([v.status, v.steps]).toEqual(['completed', 2 * T])
+      expect(v.state.path).toEqual(best.path)
+      expect(v.state.logProbability).toBe(best.logProbability)
+    })
+  }
+
+  it('write each position as it is computed', () => {
+    const chain = randomChain(4, 5, 2)
+    const want = forwardBackward(chain)
+    const fb = observedRun(forwardBackwardAlgorithm(chain), forwardBackwardChannels, 'all', { maxSteps: 20 }).observed
+    expect(fb['forward'].values.map((v) => [...toFlat(v)])).toEqual(want.forward)
+    expect(fb['posterior'].values.map((v) => [...toFlat(v)])).toEqual([...want.posteriors].reverse())
+    const v = observedRun(chainViterbiAlgorithm(chain), chainViterbiChannels, 'all', { maxSteps: 20 }).observed
+    // The trace back chooses the path from its end.
+    expect([...toFlat(v['state'].values)]).toEqual([...viterbi(chain).path].reverse())
+    expect(v['pointer'].values).toHaveLength(4)
   })
 })

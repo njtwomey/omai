@@ -108,15 +108,15 @@ export function describeAlgorithmChannels(rows: readonly AlgorithmChannelsRow[])
     /** A written path as the table names it: a name ending in `*` stands for every path under it. */
     const named = (path: string): string =>
       names.find((n) => n.endsWith('*') && path.startsWith(n.slice(0, -1))) ?? path
-    /** The tape of a run without the table. */
-    const bare = (policy = policies.debug, of = make): Recorder => {
+    /** The tape of a run without the table, with or without what the algorithm reports once at its end (`conclude`). */
+    const bare = (policy = policies.debug, of = make, conclude = false): Recorder => {
       const tape = recorder()
-      runAlgorithm(of(), { maxSteps, tracer: tape, policy })
+      runAlgorithm(of(), { maxSteps, tracer: tape, policy, conclude })
       return tape
     }
 
     it('are what a run writes, no more and no fewer, and what its schema declares', () => {
-      const paths = [make, ...also].flatMap((of) => written(bare(policies.debug, of).run())).map(named)
+      const paths = [make, ...also].flatMap((of) => written(bare(policies.debug, of, true).run())).map(named)
       expect({
         'never written': names.filter((n) => !paths.includes(n)),
         'written and not in the table': [...new Set(paths.filter((p) => !names.includes(p)))],
@@ -135,7 +135,11 @@ export function describeAlgorithmChannels(rows: readonly AlgorithmChannelsRow[])
         const observed = out.observed as Readonly<Record<string, { readonly values: unknown } | undefined>>
         expect(Object.keys(observed).sort()).toEqual(names)
         // Reading checks every value against the declared type.
-        for (const name of names) expect(observed[name]?.values, name).toBeDefined()
+        for (const name of names)
+          expect(
+            table[name as keyof typeof table]?.written === 'once' ? observed[name] : observed[name]?.values,
+            name,
+          ).toBeDefined()
       }
     })
 
@@ -168,15 +172,16 @@ export function describeAlgorithmChannels(rows: readonly AlgorithmChannelsRow[])
       const none = recorder()
       observedRun(make(), table, {}, { maxSteps, tracer: none, policy: policies.debug })
       expect(none.events).toEqual(bare().events)
-      // Everything chosen under the caller's own policy: the same tape again, and the channels are read from the run.
+      // Everything chosen under the caller's own policy: the same tape again, with what is reported at the end, and the
+      // channels are read from the run.
       const chosen = recorder()
       observedRun(make(), table, 'all', { maxSteps, tracer: chosen, policy: policies.debug })
-      expect(chosen.events).toEqual(bare().events)
+      expect(chosen.events).toEqual(bare(policies.debug, make, true).events)
       // No policy: today's tape (the metrics), with the chosen channels beside it.
       const beside = recorder()
       observedRun(make(), table, 'all', { maxSteps, tracer: beside })
       const today = bare(policies.minimal)
-      expect(written(beside.run())).toEqual(written(bare().run()))
+      expect(written(beside.run())).toEqual(written(bare(policies.debug, make, true).run()))
       // The runs, their ends and every metric, those of nested runs included.
       const kept = (tape: Recorder) => tape.events.filter((e) => ['run', 'end', 'metric'].includes(e.type))
       expect(kept(beside)).toEqual(kept(today))

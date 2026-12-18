@@ -322,8 +322,15 @@ export function modelRunStatus(record: ModelRun, step?: number): string {
   return parts.join(' · ')
 }
 
-/** The series a record is chosen by when the run's schema tags it, in the order the panels run: what is minimised, how near it is to stopping, how much moved, how likely the data. */
-const CONVERGENCE_QUANTITIES: readonly SeriesQuantity[] = ['objective', 'stationarity', 'change', 'evidence']
+/** The series a record is chosen by when the run's schema tags it, in the order the panels run: what is minimised, how near it is to stopping (a gradient norm, a gap, a residual), how much moved, how likely the data. */
+const CONVERGENCE_QUANTITIES: readonly SeriesQuantity[] = [
+  'objective',
+  'stationarity',
+  'gap',
+  'residual',
+  'change',
+  'evidence',
+]
 
 /** The names drawn when a series carries no tag (a tape recorded before quantities, or a method that does not tag them). */
 const CONVERGENCE_NAMES: readonly string[] = ['change', 'evidence', 'elbo', 'logEvidence', 'objective', 'divergences']
@@ -333,7 +340,7 @@ const MOST_PANELS = 3
 
 /**
  * The series the convergence figure draws. A series that the run's schema tags with the quantity `objective`,
- * `stationarity`, `change` or `evidence` is drawn whatever its name (`loss`, `cost`, `deviance`, `gradNorm`): one
+ * `stationarity`, `gap`, `residual`, `change` or `evidence` is drawn whatever its name (`loss`, `cost`, `gradNorm`): one
  * under each quantity (a second name for the same quantity is the same curve, and is left out), in the order of
  * {@link CONVERGENCE_QUANTITIES}. A series with no tag is drawn when its name is one of {@link CONVERGENCE_NAMES}, after
  * the tagged ones and in the order of the record, so a record without tags draws exactly what it always did. At most
@@ -368,11 +375,11 @@ function convergenceTitle(s: ModelRunSeries): string {
 
 /**
  * The convergence series of a run as a figure, one panel each with a cursor at the viewed step: what the run's schema
- * tags as its objective (a loss, a cost, a deviance), its stationarity (a gradient norm), its change and its evidence
- * (or bound), each titled with the name the method gave it and its quantity (`loss (objective)`); a series with no tag
+ * tags as its objective (a loss, a cost, a deviance), its stationarity (a gradient norm), its gap, its residual, its
+ * change and its evidence (or bound), each titled with the name the method gave it and its quantity (`loss (objective)`); a series with no tag
  * is drawn when it is named `change`, `evidence`, `elbo`, `logEvidence`, `objective` or `divergences`, so a tape
  * recorded without tags draws as it did. The panels are stacked on one step axis and each has its own scale (a loss and a
- * gradient norm differ by orders of magnitude); the change and the stationarity are on a log axis when they span
+ * gradient norm differ by orders of magnitude); the change and the stop measures are on a log axis when they span
  * decades. At most three panels, the objective first. The counters (improper, skipped, damped, reset) are in
  * {@link modelRunStatus}, not drawn.
  *
@@ -404,7 +411,12 @@ export function modelRunConvergence(
   const at = step ?? record.steps.at(-1)?.step
   const panels: Record<string, Panel> = {}
   for (const [i, s] of charted.entries()) {
-    const decades = s.name === 'change' || s.quantity === 'change' || s.quantity === 'stationarity'
+    const decades =
+      s.name === 'change' ||
+      s.quantity === 'change' ||
+      s.quantity === 'stationarity' ||
+      s.quantity === 'gap' ||
+      s.quantity === 'residual'
     const log = decades && wantsLog(s.values.filter((v) => v > 0))
     panels[`s${i}`] = {
       layers: [

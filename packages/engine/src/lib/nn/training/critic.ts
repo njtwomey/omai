@@ -59,7 +59,7 @@ export const criticContract: Contract<AlternatingState, CriticPath> = defineCont
     direction: 'lower',
     quantity: 'stationarity',
   }),
-  'schedule/round': scalar({ description: 'updates taken' }),
+  'schedule/round': scalar({ description: 'updates taken', quantity: 'progress' }),
   'critic/estimate': scalar({ description: 'the critic’s estimate E f(real) - E f(fake) on the whole samples' }),
   'critic/slope': scalar({ description: 'the mean norm of the critic’s input gradient at the generated samples' }),
 })
@@ -92,7 +92,6 @@ const scores = (critic: Module<Value, Value>, state: AlternatingState, x: Value)
 export interface CriticChannels {
   readonly 'player/critic/loss': RealSteps
   readonly 'player/critic/gradNorm': RealSteps
-  readonly 'critic.loss': RealSteps
   readonly 'schedule/round': RealSteps
   readonly 'critic/estimate': RealSteps
   readonly 'critic/slope': RealSteps
@@ -104,13 +103,12 @@ export interface CriticChannels {
  * @example
  * ```ts
  * import { criticChannels } from 'omai-engine/nn/training'
- * Object.keys(criticChannels).length // => 6
+ * Object.keys(criticChannels).length // => 5
  * ```
  */
 export const criticChannels: ChannelTable<CriticChannels> = {
   'player/critic/loss': stepChannels.real(criticContract['player/critic/loss'].description, 'lower'),
   'player/critic/gradNorm': stepChannels.real(criticContract['player/critic/gradNorm'].description, 'lower'),
-  'critic.loss': stepChannels.real('the loss of player critic, as the run observes it', 'lower'),
   'schedule/round': stepChannels.real(criticContract['schedule/round'].description),
   'critic/estimate': stepChannels.real(criticContract['critic/estimate'].description),
   'critic/slope': stepChannels.real(criticContract['critic/slope'].description),

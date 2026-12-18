@@ -9,18 +9,38 @@
 import { argminOf, type Json, meanOf, minOf, OmaiError } from '../base/index.ts'
 import { adam, chain, clipByGlobalNorm } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
-import { type Agent, type Env, type EnvModel, lagrangeStep, type Step, type Transition } from '../rl/index.ts'
-import type { MetricChannel } from '../trace/index.ts'
-import type { Spaces } from './_common.ts'
+import {
+  type Agent,
+  type Env,
+  type EnvModel,
+  lagrangeStep,
+  type ObservableAgent,
+  observableAgent,
+  type Step,
+  type Transition,
+} from '../rl/index.ts'
+import { toFlat } from '../tensor/index.ts'
+import { type ChannelTable, type MetricChannel, type RealSteps, stepChannels } from '../trace/index.ts'
+import { rowsTensor, type Spaces } from './_common.ts'
 import {
   actorCritic,
   type ObjectiveInputs,
+  type PolicyActChannels,
   type PolicyAction,
+  policyActChannels,
+  policyBehind,
   ppoEpochs,
   prepareRollout,
+  rowMinibatches,
   standardize,
 } from './_on-policy.ts'
-import { type PolicyGradientState, type PpoOptions, ppoClipObjective } from './policy-gradient.ts'
+import { policyLearnChannels, policyReport } from './_on-policy-agent.ts'
+import {
+  type PolicyGradientLearnChannels,
+  type PolicyGradientState,
+  type PpoOptions,
+  ppoClipObjective,
+} from './policy-gradient.ts'
 
 // ------------------------------------------------------------------------------------------------ constrained MDPs
 
@@ -103,6 +123,34 @@ export interface LagrangianPpoState extends PolicyGradientState {
   readonly episodeCosts: readonly number[]
 }
 
+/** What a learning step of {@link lagrangianPpo} can report: PPO's channels, the cost and its multiplier. */
+export interface LagrangianPpoLearnChannels extends PolicyGradientLearnChannels {
+  readonly 'learn/approx-kl': RealSteps
+  readonly 'learn/clip-fraction': RealSteps
+  readonly 'learn/cost-value-loss': RealSteps
+  readonly 'learn/lagrange-multiplier': RealSteps
+  readonly 'learn/episode-cost': RealSteps
+}
+
+/** What lies behind an action of {@link lagrangianPpo}: a policy agent's channels and the cost critic's value. */
+export interface LagrangianPpoActChannels extends PolicyActChannels {
+  readonly 'act/cost-value': RealSteps
+}
+
+const learnChannels: ChannelTable<LagrangianPpoLearnChannels> = {
+  ...policyLearnChannels,
+  'learn/approx-kl': stepChannels.real('approximate KL divergence of the last update'),
+  'learn/clip-fraction': stepChannels.real('fraction of probability ratios outside the clip range'),
+  'learn/cost-value-loss': stepChannels.real('cost value regression loss of the last update', 'lower'),
+  'learn/lagrange-multiplier': stepChannels.real('the Lagrange multiplier of the cost constraint'),
+  'learn/episode-cost': stepChannels.real('average cost per episode at the last update', 'lower'),
+}
+
+const actChannels: ChannelTable<LagrangianPpoActChannels> = {
+  ...policyActChannels,
+  'act/cost-value': stepChannels.real("the cost critic's value of the observation"),
+}
+
 /**
  * Lagrangian PPO for constrained MDPs (Ray, Achiam and Amodei 2019; PPO-Lagrangian of Safety Gym): PPO with a second
  * value head for the cost, GAE cost advantages, and the penalised objective `(A_r - lambda A_c) / (1 + lambda)` in the
@@ -128,7 +176,7 @@ export interface LagrangianPpoState extends PolicyGradientState {
 export function lagrangianPpo<A extends PolicyAction = PolicyAction>(
   env: Spaces,
   options: LagrangianPpoOptions = {},
-): Agent<LagrangianPpoState, readonly number[], A> {
+): ObservableAgent<LagrangianPpoState, readonly number[], A, LagrangianPpoLearnChannels, LagrangianPpoActChannels> {
   const net = actorCritic(env, options, 'lagrangianPpo', { cost: true })
   const gamma = options.gamma ?? 0.99
   const lambda = options.gaeLambda ?? 0.95
@@ -142,9 +190,9 @@ export function lagrangianPpo<A extends PolicyAction = PolicyAction>(
     clipByGlobalNorm(options.maxGradNorm ?? 0.5),
     options.optimizer ?? adam({ learningRate: options.learningRate ?? 3e-4, eps: 1e-5 }),
   )
+  const batchSize = options.batchSize ?? 64
   const config = {
     epochs: options.nEpochs ?? 10,
-    batchSize: options.batchSize ?? 64,
     clipRange,
     ...(options.clipRangeVf === undefined ? {} : { clipRangeVf: options.clipRangeVf }),
     entCoef: options.entCoef ?? 0,
@@ -179,7 +227,7 @@ export function lagrangianPpo<A extends PolicyAction = PolicyAction>(
         { slot: 'value', returns: batch.reward.returns, oldValues: batch.reward.values },
         { slot: 'cost', returns: costs.returns, oldValues: costs.values },
       ],
-      config,
+      { ...config, minibatches: rowMinibatches(net, batch, batchSize) },
       k,
     )
     return {
@@ -202,7 +250,13 @@ export function lagrangianPpo<A extends PolicyAction = PolicyAction>(
     episodeCost: { description: 'average cost per episode since the previous update', direction: 'lower' },
     approxKl: { description: 'approximate KL of the last update' },
   }
-  return {
+  return observableAgent<
+    LagrangianPpoState,
+    readonly number[],
+    A,
+    LagrangianPpoLearnChannels,
+    LagrangianPpoActChannels
+  >({
     name: 'lagrangianPpo',
     config: { costLimit: limit, nSteps, gamma, pid: pid !== undefined } as Json,
     metrics,
@@ -223,7 +277,25 @@ export function lagrangianPpo<A extends PolicyAction = PolicyAction>(
       episodeCost: 0,
       episodeCosts: [],
     }),
-    act: (s, obs, k) => net.sample(s.params.policy, obs, k) as A,
+    channels: { learn: learnChannels, act: actChannels },
+    decide: (s, obs, k, step) => ({
+      action: step('action', () => net.sample(s.params.policy, obs, k) as A),
+      channels: {
+        ...policyBehind(net, s.params, obs, step),
+        'act/cost-value': step('act/cost-value', () => {
+          const cost = s.params.cost
+          return cost === undefined ? 0 : (toFlat(net.value(cost, rowsTensor([obs], net.observationSize)))[0] ?? 0)
+        }),
+      },
+    }),
+    report: (s) => ({
+      ...policyReport(s),
+      'learn/approx-kl': () => s.stats['approxKl'] ?? 0,
+      'learn/clip-fraction': () => s.stats['clipFraction'] ?? 0,
+      'learn/cost-value-loss': () => s.stats['costValueLoss'] ?? 0,
+      'learn/lagrange-multiplier': () => s.lagrange,
+      'learn/episode-cost': () => s.previousCost,
+    }),
     greedy: (s, obs) => net.greedy(s.params.policy, obs) as A,
     learn: (s, t, k) => {
       const tr = t as Transition<readonly number[], PolicyAction>
@@ -241,7 +313,7 @@ export function lagrangianPpo<A extends PolicyAction = PolicyAction>(
       return { ...update(next, k), pending: [], updates: next.updates + 1 }
     },
     stats: (s) => s.stats,
-  }
+  })
 }
 
 // ------------------------------------------------------------------------------------------------------ shielding
@@ -380,6 +452,16 @@ export function shieldAction<C, A>(
  * safe.act(safe.init(key(0)), 0, key(1)) // => 0
  * ```
  */
+export function shield<G, O, A, L, Q, LC, QC, C = O>(
+  agent: ObservableAgent<G, O, A, L, Q, LC, QC>,
+  shield: Shield<C, A>,
+  contextOf?: (observation: O) => C,
+): ObservableAgent<G, O, A, L, Q, LC, QC>
+export function shield<G, O, A, C = O>(
+  agent: Agent<G, O, A>,
+  shield: Shield<C, A>,
+  contextOf?: (observation: O) => C,
+): Agent<G, O, A>
 export function shield<G, O, A, C = O>(
   agent: Agent<G, O, A>,
   shield: Shield<C, A>,

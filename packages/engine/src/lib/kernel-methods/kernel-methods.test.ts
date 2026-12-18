@@ -268,7 +268,7 @@ describe('kernel recursive least squares', () => {
     const alg = krlsAlgorithm(data, h)
     const result = runAlgorithm(alg, { maxSteps: 100 })
     expect(result.steps).toBe(40)
-    expect(result.status).toBe('converged')
+    expect(result.status).toBe('completed')
     const round = alg.deserialise?.(JSON.parse(JSON.stringify(alg.serialise?.(result.state))))
     expect(round).toEqual(result.state)
     const session = krls.with({ aldThreshold: 0.05, budget: 12, gamma: 0.8 }).session(data)

@@ -14,6 +14,7 @@ export const exemptions: ObservableExemptions = {
     ['svc:probability', 4, 0, 1, 1],
     ['svc:lbfgs', 4, 0, 1, 2],
     ['nuSvc', 4, 0, 1, 1],
+    ['invCal', 4, 0, 1, 1],
     ['svr', 4, 0, 1, 1],
     ['svr:lbfgs', 4, 0, 1, 1],
     ['nuSvr', 4, 0, 1, 1],

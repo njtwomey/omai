@@ -15,6 +15,7 @@ import {
   parseRun,
   type Run,
   type RunStatus,
+  readNonFinite,
   type Session,
   type Slice,
   stateFromJson,
@@ -115,7 +116,8 @@ const keyOf = (path: string, args: Json | undefined): string => `${path}|${JSON.
  * @param method - The method's registry name.
  * @param sessions - The sessions, with their labels.
  * @param options - The probes to store and the page's title, layout and step.
- * @returns The file, ready for `JSON.stringify`.
+ * @returns The file. Write it with `JSON.stringify(file, nonFiniteReplacer)`: a run or a configuration may hold NaN or
+ *   an infinity, which JSON alone writes as `null`.
  * @index function Write a page's sessions and probes as a tape file: `await tapeOf(name, sessions, opts)`.
  */
 export async function tapeOf(
@@ -186,7 +188,7 @@ const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'obj
 export function parseTape(input: unknown): TapeFile {
   let value: unknown
   try {
-    value = typeof input === 'string' ? JSON.parse(input) : input
+    value = readNonFinite(typeof input === 'string' ? JSON.parse(input) : input)
   } catch {
     throw new OmaiError('schema', 'a tape file is JSON: this is not')
   }

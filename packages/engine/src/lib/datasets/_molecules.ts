@@ -1,6 +1,8 @@
 // A small SMILES reader (organic subset, aromatic atoms, branches, ring closures, bond symbols; no bracket atoms)
 // producing heavy-atom graphs with implicit hydrogen counts, and the molecules of `smallMolecules`.
 import { OmaiError } from '../base/index.ts'
+import { type GraphRecord, graphRecord } from '../data/index.ts'
+import { matrix } from './_util.ts'
 
 /** A parsed molecule: heavy atoms, bonds with orders (1.5 for aromatic), and implicit hydrogens per atom. */
 export interface ParsedMolecule {
@@ -155,3 +157,37 @@ export const MOLECULES: readonly { readonly name: string; readonly smiles: strin
   { name: 'caffeine', smiles: 'Cn1cnc2c1c(=O)n(C)c(=O)n2C' },
   { name: 'nicotine', smiles: 'CN1CCCC1c1cccnc1' },
 ]
+
+/** The elements the node labels of a molecule graph index (the element's position is its label). */
+export const MOLECULE_ELEMENTS: readonly string[] = ['C', 'N', 'O', 'S', 'P', 'F', 'Cl', 'Br', 'I', 'B']
+
+/** The bond orders the edge labels of a molecule graph index (single, double, triple, aromatic). */
+export const MOLECULE_BOND_ORDERS: readonly number[] = [1, 2, 3, 1.5]
+
+/** The graph of a parsed molecule: node labels are elements, edge labels bond types, node features the one-hot element, hydrogens and aromaticity. */
+export function moleculeRecord(p: ParsedMolecule): GraphRecord {
+  return graphRecord(
+    p.bonds.map(([a, b]) => [a, b]),
+    {
+      nNodes: p.atoms.length,
+      nodeLabels: p.atoms.map((a) => MOLECULE_ELEMENTS.indexOf(a)),
+      edgeLabels: p.bonds.map(([, , o]) => MOLECULE_BOND_ORDERS.indexOf(o)),
+      nodeFeatures: matrix(
+        p.atoms.flatMap((a, i) => [
+          ...MOLECULE_ELEMENTS.map((e) => (e === a ? 1 : 0)),
+          p.hydrogens[i] ?? 0,
+          p.aromatic[i] === true ? 1 : 0,
+        ]),
+        p.atoms.length,
+        MOLECULE_ELEMENTS.length + 2,
+      ),
+    },
+  )
+}
+
+/** The molecular weight of a parsed molecule, with its implicit hydrogens, to three decimals. */
+export function molecularWeightOf(p: ParsedMolecule): number {
+  const heavy = p.atoms.reduce((s, a) => s + (ATOMIC_WEIGHTS[a] ?? 0), 0)
+  const hydrogen = (ATOMIC_WEIGHTS['H'] ?? 0) * p.hydrogens.reduce((s, h) => s + h, 0)
+  return Math.round((heavy + hydrogen) * 1000) / 1000
+}

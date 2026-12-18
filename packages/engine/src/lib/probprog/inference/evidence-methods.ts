@@ -38,7 +38,6 @@ import {
   derived,
   Log,
   type ObservableMethod,
-  observableMethod,
   type RealSteps,
   stateFromJson,
   stateToJson,
@@ -150,7 +149,7 @@ function ladderMethod(
     const e = estimate(s)
     return temperedPosterior(problem(), s.smc.particles, {
       logEvidence: e.value,
-      status: s.smc.temperature >= 1 ? 'converged' : 'stopped',
+      status: s.smc.temperature >= 1 ? 'completed' : 'stopped',
       diagnostics: {
         method: spec.label,
         temperature: s.smc.temperature,
@@ -174,72 +173,75 @@ function ladderMethod(
       'higher',
     ),
   }
-  const method = defineInferenceMethod<LadderState, Config, LadderEvidencePath, ModelAnalysis>({
-    name,
-    family: 'smc',
-    description: spec.description,
-    config: dict({
-      numParticles: int(2, 1_000_000, { default: 500, label: 'particles' }),
-      mcmcSteps: int(0, 1000, { default: 5, label: 'MCMC steps per rung' }),
-      targetEss: real(0.05, 0.99, {
-        default: 0.9,
-        label: 'ladder density (target ESS)',
-        description: 'the fraction of particles the ESS is held at between temperatures: higher means more rungs',
-      }),
-      resampling: choice([...SCHEMES], { default: 'systematic', label: 'resampling' }),
-    }),
-    check: continuousCheck,
-    posterior: withError,
-    defaults: { 'evidence/estimate': Log(), 'evidence/se': Log(), 'evidence/temperature': Log() },
-    contract: (): Contract<LadderState, LadderEvidencePath> =>
-      defineContract({
-        ...channelSources(channels, { 'evidence/estimate': { quantity: 'evidence' } }),
-        'evidence/snapshot': derived<LadderState>({
-          cost: 'dear',
-          description: 'the particles at the current temperature as JSON with the evidence estimate and its error',
-          compute: (s) => posteriorJson(withError(s)),
+  const method = defineInferenceMethod<LadderState, Config, LadderEvidenceChannels, LadderEvidencePath, ModelAnalysis>(
+    {
+      name,
+      family: 'smc',
+      description: spec.description,
+      config: dict({
+        numParticles: int(2, 1_000_000, { default: 500, label: 'particles' }),
+        mcmcSteps: int(0, 1000, { default: 5, label: 'MCMC steps per rung' }),
+        targetEss: real(0.05, 0.99, {
+          default: 0.9,
+          label: 'ladder density (target ESS)',
+          description: 'the fraction of particles the ESS is held at between temperatures: higher means more rungs',
         }),
+        resampling: choice([...SCHEMES], { default: 'systematic', label: 'resampling' }),
       }),
-    make: (config): Algorithm<LadderState, LadderEvidencePath> => {
-      ensure()
-      const p = problem()
-      const inner = smcAlgorithm(p.prior, p.logLikelihood, {
-        numParticles: num(config, 'numParticles'),
-        mcmcSteps: num(config, 'mcmcSteps'),
-        targetEss: num(config, 'targetEss'),
-        resampling: pick(config, 'resampling') as (typeof SCHEMES)[number],
-      })
-      return {
-        name: `probprog/${spec.name}`,
-        config: inner.config,
-        init: (key: Key) => {
-          ensure()
-          const s = inner.init(key)
-          return { smc: s, betas: [0], logLiks: [s.logLikelihood] }
-        },
-        step: (s, ctx) => {
-          const next = inner.step(s.smc, ctx as never)
-          const state: LadderState = {
-            smc: next,
-            betas: [...s.betas, next.temperature],
-            logLiks: [...s.logLiks, next.logLikelihood],
-          }
-          const e = estimate(state)
-          ctx.log('evidence/estimate', e.value)
-          if (Number.isFinite(e.standardError)) ctx.log('evidence/se', e.standardError)
-          ctx.log('evidence/temperature', next.temperature)
-          ctx.log('evidence/ess', next.ess)
-          ctx.log('evidence/meanLogLik', next.logLikelihood.reduce((a, b) => a + b, 0) / next.logLikelihood.length)
-          return state
-        },
-        done: (s, t) => inner.done?.(s.smc, t),
-        reason: (s, t, status) => inner.reason?.(s.smc, t, status),
-        serialise: (s) => stateToJson(s),
-        deserialise: (j: Json) => stateFromJson(j) as LadderState,
-      }
+      check: continuousCheck,
+      posterior: withError,
+      defaults: { 'evidence/estimate': Log(), 'evidence/se': Log(), 'evidence/temperature': Log() },
+      contract: (): Contract<LadderState, LadderEvidencePath> =>
+        defineContract({
+          ...channelSources(channels, { 'evidence/estimate': { quantity: 'evidence' } }),
+          'evidence/snapshot': derived<LadderState>({
+            cost: 'dear',
+            description: 'the particles at the current temperature as JSON with the evidence estimate and its error',
+            compute: (s) => posteriorJson(withError(s)),
+          }),
+        }),
+      make: (config): Algorithm<LadderState, LadderEvidencePath> => {
+        ensure()
+        const p = problem()
+        const inner = smcAlgorithm(p.prior, p.logLikelihood, {
+          numParticles: num(config, 'numParticles'),
+          mcmcSteps: num(config, 'mcmcSteps'),
+          targetEss: num(config, 'targetEss'),
+          resampling: pick(config, 'resampling') as (typeof SCHEMES)[number],
+        })
+        return {
+          name: `probprog/${spec.name}`,
+          config: inner.config,
+          init: (key: Key) => {
+            ensure()
+            const s = inner.init(key)
+            return { smc: s, betas: [0], logLiks: [s.logLikelihood] }
+          },
+          step: (s, ctx) => {
+            const next = inner.step(s.smc, ctx as never)
+            const state: LadderState = {
+              smc: next,
+              betas: [...s.betas, next.temperature],
+              logLiks: [...s.logLiks, next.logLikelihood],
+            }
+            const e = estimate(state)
+            ctx.log('evidence/estimate', e.value)
+            if (Number.isFinite(e.standardError)) ctx.log('evidence/se', e.standardError)
+            ctx.log('evidence/temperature', next.temperature)
+            ctx.log('evidence/ess', next.ess)
+            ctx.log('evidence/meanLogLik', next.logLikelihood.reduce((a, b) => a + b, 0) / next.logLikelihood.length)
+            return state
+          },
+          done: (s, t) => inner.done?.(s.smc, t),
+          reason: (s, t, status) => inner.reason?.(s.smc, t, status),
+          serialise: (s) => stateToJson(s),
+          deserialise: (j: Json) => stateFromJson(j) as LadderState,
+        }
+      },
     },
-  })
-  return observableMethod(method, channels)
+    channels,
+  )
+  return method
 }
 
 /**
@@ -264,7 +266,7 @@ function ladderMethod(
  * const model = () => { const m = sample('m', normal(0, 1)); observe('y', normal(m, 1), 1) }
  * const method = steppingStoneMethod(model)
  * const s = session(method, { steps: 200, mode: 'eager', config: { numParticles: 300 } })
- * [s.status, Math.abs((method.posterior?.(s.state, s.config).logEvidence?.value ?? 0) - (-1.5155)) < 0.3] // => ['converged', true]
+ * [s.status, Math.abs((method.posterior?.(s.state, s.config).logEvidence?.value ?? 0) - (-1.5155)) < 0.3] // => ['completed', true]
  * ```
  */
 export function steppingStoneMethod(
@@ -299,7 +301,7 @@ export function steppingStoneMethod(
  * const model = () => { const m = sample('m', normal(0, 1)); observe('y', normal(m, 1), 1) }
  * const method = thermodynamicIntegrationMethod(model)
  * const s = session(method, { steps: 200, mode: 'eager', config: { numParticles: 300, targetEss: 0.8 } })
- * [s.status, Math.abs((method.posterior?.(s.state, s.config).logEvidence?.value ?? 0) - (-1.5155)) < 0.3] // => ['converged', true]
+ * [s.status, Math.abs((method.posterior?.(s.state, s.config).logEvidence?.value ?? 0) - (-1.5155)) < 0.3] // => ['completed', true]
  * ```
  */
 export function thermodynamicIntegrationMethod(
@@ -450,127 +452,130 @@ export function bridgeSamplingMethod(
     }
   }
   const ensure = guard(name, model, continuousCheck)
-  const method = defineInferenceMethod<BridgeState, Config, BridgePath, ModelAnalysis>({
-    name,
-    family: 'mcmc',
-    description: 'bridge sampling: slice-sampling posterior draws and a fitted Gaussian, one pair per step',
-    config: bridgeKnobs,
-    check: continuousCheck,
-    posterior,
-    defaults: { 'evidence/estimate': Log(), 'evidence/se': Log() },
-    contract: (config): Contract<BridgeState, BridgePath> =>
-      defineContract({
-        ...channelSources(bridgeChannels, { 'evidence/estimate': { quantity: 'evidence' } }),
-        'evidence/snapshot': derived<BridgeState>({
-          cost: 'dear',
-          description: 'the chain so far as JSON with the evidence estimate and its error',
-          compute: (s) => posteriorJson(posterior(s, config)),
+  const method = defineInferenceMethod<BridgeState, Config, BridgeSamplingChannels, BridgePath, ModelAnalysis>(
+    {
+      name,
+      family: 'mcmc',
+      description: 'bridge sampling: slice-sampling posterior draws and a fitted Gaussian, one pair per step',
+      config: bridgeKnobs,
+      check: continuousCheck,
+      posterior,
+      defaults: { 'evidence/estimate': Log(), 'evidence/se': Log() },
+      contract: (config): Contract<BridgeState, BridgePath> =>
+        defineContract({
+          ...channelSources(bridgeChannels, { 'evidence/estimate': { quantity: 'evidence' } }),
+          'evidence/snapshot': derived<BridgeState>({
+            cost: 'dear',
+            description: 'the chain so far as JSON with the evidence estimate and its error',
+            compute: (s) => posteriorJson(posterior(s, config)),
+          }),
         }),
-      }),
-    make: (config, key): Algorithm<BridgeState, BridgePath> => {
-      ensure()
-      const warm = num(config, 'numWarmup')
-      const fitN = num(config, 'fitDraws')
-      const total = warm + fitN + num(config, 'numDraws')
-      const inflate = num(config, 'inflate')
-      const kernelFor = (fit: GaussianFit | undefined): ReturnType<typeof sliceSampler> => {
-        const p = problem()
-        const target = numericTarget((x) => {
+      make: (config, key): Algorithm<BridgeState, BridgePath> => {
+        ensure()
+        const warm = num(config, 'numWarmup')
+        const fitN = num(config, 'fitDraws')
+        const total = warm + fitN + num(config, 'numDraws')
+        const inflate = num(config, 'inflate')
+        const kernelFor = (fit: GaussianFit | undefined): ReturnType<typeof sliceSampler> => {
+          const p = problem()
+          const target = numericTarget((x) => {
+            const lp = p.prior.logProb(x)
+            return lp === Number.NEGATIVE_INFINITY ? lp : lp + p.logLikelihood(x)
+          }, p.prior.dim)
+          const dim = p.prior.dim
+          const width =
+            fit === undefined
+              ? 1
+              : Float64Array.from(
+                  { length: dim },
+                  (_, a) => 2 * Math.sqrt(Math.max(1e-12, fit.covariance[a * dim + a] ?? 1)),
+                )
+          return sliceSampler(target, { width })
+        }
+        const logTarget = (x: Float64Array): number => {
+          const p = problem()
           const lp = p.prior.logProb(x)
           return lp === Number.NEGATIVE_INFINITY ? lp : lp + p.logLikelihood(x)
-        }, p.prior.dim)
-        const dim = p.prior.dim
-        const width =
-          fit === undefined
-            ? 1
-            : Float64Array.from(
-                { length: dim },
-                (_, a) => 2 * Math.sqrt(Math.max(1e-12, fit.covariance[a * dim + a] ?? 1)),
-              )
-        return sliceSampler(target, { width })
-      }
-      const logTarget = (x: Float64Array): number => {
-        const p = problem()
-        const lp = p.prior.logProb(x)
-        return lp === Number.NEGATIVE_INFINITY ? lp : lp + p.logLikelihood(x)
-      }
-      return {
-        name: 'probprog/bridge-sampling',
-        config: { numWarmup: warm, fitDraws: fitN, numDraws: num(config, 'numDraws') },
-        init: () => {
-          ensure()
-          const x = problem().prior.sample(foldIn(key, 0))
-          return {
-            t: 0,
-            position: x,
-            logDensity: logTarget(x),
-            draws: new Float64Array(0),
-            fit: undefined,
-            l1: new Float64Array(0),
-            l2: new Float64Array(0),
-          }
-        },
-        step: (s, ctx) => {
-          const dim = problem().prior.dim
-          const k = kernelFor(s.fit)
-          const r = k.step(ctx.key, { position: s.position, logDensity: s.logDensity })
-          let draws = s.draws
-          let fit = s.fit
-          let l1 = s.l1
-          let l2 = s.l2
-          const t = s.t + 1
-          if (t > warm) {
-            draws = appended(s.draws, r.state.position)
-          }
-          const kept = draws.length / dim
-          if (fit === undefined && kept >= fitN) fit = fitGaussian(draws, dim)
-          else if (s.fit !== undefined) {
-            const q = gaussianProposal(s.fit, { inflate })
-            const y = q.sample(foldIn(ctx.key, 7))
-            const ratio = (x: Float64Array): number => {
-              const v = logTarget(x) - q.logProb(x)
-              return Number.isNaN(v) ? Number.NEGATIVE_INFINITY : v
+        }
+        return {
+          name: 'probprog/bridge-sampling',
+          config: { numWarmup: warm, fitDraws: fitN, numDraws: num(config, 'numDraws') },
+          init: () => {
+            ensure()
+            const x = problem().prior.sample(foldIn(key, 0))
+            return {
+              t: 0,
+              position: x,
+              logDensity: logTarget(x),
+              draws: new Float64Array(0),
+              fit: undefined,
+              l1: new Float64Array(0),
+              l2: new Float64Array(0),
             }
-            l1 = appended(s.l1, [r.state.logDensity - q.logProb(r.state.position)])
-            l2 = appended(s.l2, [ratio(y)])
-          }
-          const next: BridgeState = {
-            t,
-            position: r.state.position,
-            logDensity: r.state.logDensity,
-            draws,
-            fit,
-            l1,
-            l2,
-          }
-          ctx.log('evidence/logPosterior', r.state.logDensity)
-          ctx.log('evidence/draws', l1.length)
-          const e = result(next)
-          if (e !== undefined) {
-            ctx.log('evidence/estimate', e.logEvidence)
-            ctx.log('evidence/se', e.standardError)
-            ctx.log('evidence/posteriorEss', e.posteriorEss)
-          }
-          return next
-        },
-        done: (s) => {
-          if (Number.isNaN(s.logDensity)) return 'diverged'
-          if (s.t < total) return undefined
-          const r = result(s)
-          return r !== undefined && !Number.isFinite(r.logEvidence) ? 'diverged' : 'completed'
-        },
-        reason: (s, _t, status) => {
-          if (status === 'completed') return `all ${total} steps were taken`
-          return Number.isNaN(s.logDensity)
-            ? 'the log posterior density of the chain is not a number'
-            : 'the estimate of the log evidence is not finite'
-        },
-        serialise: (s) => stateToJson(s),
-        deserialise: (j: Json) => stateFromJson(j) as BridgeState,
-      }
+          },
+          step: (s, ctx) => {
+            const dim = problem().prior.dim
+            const k = kernelFor(s.fit)
+            const r = k.step(ctx.key, { position: s.position, logDensity: s.logDensity })
+            let draws = s.draws
+            let fit = s.fit
+            let l1 = s.l1
+            let l2 = s.l2
+            const t = s.t + 1
+            if (t > warm) {
+              draws = appended(s.draws, r.state.position)
+            }
+            const kept = draws.length / dim
+            if (fit === undefined && kept >= fitN) fit = fitGaussian(draws, dim)
+            else if (s.fit !== undefined) {
+              const q = gaussianProposal(s.fit, { inflate })
+              const y = q.sample(foldIn(ctx.key, 7))
+              const ratio = (x: Float64Array): number => {
+                const v = logTarget(x) - q.logProb(x)
+                return Number.isNaN(v) ? Number.NEGATIVE_INFINITY : v
+              }
+              l1 = appended(s.l1, [r.state.logDensity - q.logProb(r.state.position)])
+              l2 = appended(s.l2, [ratio(y)])
+            }
+            const next: BridgeState = {
+              t,
+              position: r.state.position,
+              logDensity: r.state.logDensity,
+              draws,
+              fit,
+              l1,
+              l2,
+            }
+            ctx.log('evidence/logPosterior', r.state.logDensity)
+            ctx.log('evidence/draws', l1.length)
+            const e = result(next)
+            if (e !== undefined) {
+              ctx.log('evidence/estimate', e.logEvidence)
+              ctx.log('evidence/se', e.standardError)
+              ctx.log('evidence/posteriorEss', e.posteriorEss)
+            }
+            return next
+          },
+          done: (s) => {
+            if (Number.isNaN(s.logDensity)) return 'diverged'
+            if (s.t < total) return undefined
+            const r = result(s)
+            return r !== undefined && !Number.isFinite(r.logEvidence) ? 'diverged' : 'completed'
+          },
+          reason: (s, _t, status) => {
+            if (status === 'completed') return `all ${total} steps were taken`
+            return Number.isNaN(s.logDensity)
+              ? 'the log posterior density of the chain is not a number'
+              : 'the estimate of the log evidence is not finite'
+          },
+          serialise: (s) => stateToJson(s),
+          deserialise: (j: Json) => stateFromJson(j) as BridgeState,
+        }
+      },
     },
-  })
-  return observableMethod(method, bridgeChannels)
+    bridgeChannels,
+  )
+  return method
 }
 
 /** The paths the importance evidence method logs. */
@@ -726,97 +731,106 @@ export function importanceEvidenceMethod(
     })
   }
   const ensure = guard(name, model, continuousCheck)
-  const method = defineInferenceMethod<ImportanceEvidenceState, Config, ImportanceEvidencePath, ModelAnalysis>({
-    name,
-    family: 'smc',
-    description: 'importance-sampling evidence with a pilot-fitted Gaussian proposal, with the Pareto k-hat',
-    config: importanceEvidenceKnobs,
-    check: continuousCheck,
-    posterior,
-    defaults: { 'evidence/estimate': Log(), 'evidence/se': Log(), 'evidence/paretoK': Log() },
-    contract: (config): Contract<ImportanceEvidenceState, ImportanceEvidencePath> =>
-      defineContract({
-        ...channelSources(importanceEvidenceChannels, { 'evidence/estimate': { quantity: 'evidence' } }),
-        'evidence/snapshot': derived<ImportanceEvidenceState>({
-          cost: 'dear',
-          description: 'the weighted posterior of the draws so far as JSON with the evidence estimate and k-hat',
-          compute: (s) => posteriorJson(posterior(s, config)),
+  const method = defineInferenceMethod<
+    ImportanceEvidenceState,
+    Config,
+    ImportanceEvidenceChannels,
+    ImportanceEvidencePath,
+    ModelAnalysis
+  >(
+    {
+      name,
+      family: 'smc',
+      description: 'importance-sampling evidence with a pilot-fitted Gaussian proposal, with the Pareto k-hat',
+      config: importanceEvidenceKnobs,
+      check: continuousCheck,
+      posterior,
+      defaults: { 'evidence/estimate': Log(), 'evidence/se': Log(), 'evidence/paretoK': Log() },
+      contract: (config): Contract<ImportanceEvidenceState, ImportanceEvidencePath> =>
+        defineContract({
+          ...channelSources(importanceEvidenceChannels, { 'evidence/estimate': { quantity: 'evidence' } }),
+          'evidence/snapshot': derived<ImportanceEvidenceState>({
+            cost: 'dear',
+            description: 'the weighted posterior of the draws so far as JSON with the evidence estimate and k-hat',
+            compute: (s) => posteriorJson(posterior(s, config)),
+          }),
         }),
-      }),
-    make: (config, key): Algorithm<ImportanceEvidenceState, ImportanceEvidencePath> => {
-      ensure()
-      const batch = num(config, 'batchSize')
-      const pilot = pick(config, 'proposal') === 'prior' ? 0 : num(config, 'pilotBatches')
-      const total = pilot + num(config, 'numBatches')
-      const algorithm: Algorithm<ImportanceEvidenceState, ImportanceEvidencePath> = {
-        name: 'probprog/importance-evidence',
-        config: { batchSize: batch, pilotBatches: pilot, numBatches: num(config, 'numBatches') },
-        init: () => {
-          ensure()
-          return {
-            t: 0,
-            fit: undefined,
-            pilotDraws: new Float64Array(0),
-            pilotLogWeights: new Float64Array(0),
-            draws: new Float64Array(0),
-            logWeights: new Float64Array(0),
-          }
-        },
-        step: (s, ctx) => {
-          const p = problem()
-          const dim = p.prior.dim
-          const q = proposalOf(config, s.fit)
-          const xs = q.sampleMany(foldIn(key, s.t), batch)
-          const lq = q.logProbMany(xs)
-          const lw = new Float64Array(batch)
-          for (let i = 0; i < batch; i++) {
-            const x = xs.subarray(i * dim, (i + 1) * dim)
-            const lp = p.prior.logProb(x)
-            const v = lp === Number.NEGATIVE_INFINITY ? lp : lp + p.logLikelihood(x) - (lq[i] ?? 0)
-            lw[i] = Number.isNaN(v) ? Number.NEGATIVE_INFINITY : v
-          }
-          let next: ImportanceEvidenceState
-          if (s.t < pilot) {
-            const pilotDraws = appended(s.pilotDraws, xs)
-            const pilotLogWeights = appended(s.pilotLogWeights, lw)
-            let fit = s.fit
-            // Refit from the weighted pilot draws so far, when there are weights to fit with.
-            if (pilotLogWeights.some((v) => Number.isFinite(v)) && importanceEss(pilotLogWeights) >= 3) {
-              fit = fitGaussian(pilotDraws, dim, pilotLogWeights)
+      make: (config, key): Algorithm<ImportanceEvidenceState, ImportanceEvidencePath> => {
+        ensure()
+        const batch = num(config, 'batchSize')
+        const pilot = pick(config, 'proposal') === 'prior' ? 0 : num(config, 'pilotBatches')
+        const total = pilot + num(config, 'numBatches')
+        const algorithm: Algorithm<ImportanceEvidenceState, ImportanceEvidencePath> = {
+          name: 'probprog/importance-evidence',
+          config: { batchSize: batch, pilotBatches: pilot, numBatches: num(config, 'numBatches') },
+          init: () => {
+            ensure()
+            return {
+              t: 0,
+              fit: undefined,
+              pilotDraws: new Float64Array(0),
+              pilotLogWeights: new Float64Array(0),
+              draws: new Float64Array(0),
+              logWeights: new Float64Array(0),
             }
-            next = { ...s, t: s.t + 1, fit, pilotDraws, pilotLogWeights }
-          } else next = { ...s, t: s.t + 1, draws: appended(s.draws, xs), logWeights: appended(s.logWeights, lw) }
-          ctx.log('evidence/draws', next.logWeights.length)
-          if (next.logWeights.length >= 2 && next.logWeights.some((v) => Number.isFinite(v))) {
-            const ev = importanceLogEvidence(next.logWeights)
-            ctx.log('evidence/estimate', ev.value)
-            if (ev.standardError !== undefined && Number.isFinite(ev.standardError))
-              ctx.log('evidence/se', ev.standardError)
-            ctx.log('evidence/ess', importanceEss(next.logWeights))
-            if (next.logWeights.length >= 25) {
-              const d = weightDiagnostics(next.logWeights)
-              if (Number.isFinite(d.paretoK)) ctx.log('evidence/paretoK', d.paretoK)
+          },
+          step: (s, ctx) => {
+            const p = problem()
+            const dim = p.prior.dim
+            const q = proposalOf(config, s.fit)
+            const xs = q.sampleMany(foldIn(key, s.t), batch)
+            const lq = q.logProbMany(xs)
+            const lw = new Float64Array(batch)
+            for (let i = 0; i < batch; i++) {
+              const x = xs.subarray(i * dim, (i + 1) * dim)
+              const lp = p.prior.logProb(x)
+              const v = lp === Number.NEGATIVE_INFINITY ? lp : lp + p.logLikelihood(x) - (lq[i] ?? 0)
+              lw[i] = Number.isNaN(v) ? Number.NEGATIVE_INFINITY : v
             }
-          }
-          return next
-        },
-        done: (s) => {
-          if (s.logWeights.includes(Number.POSITIVE_INFINITY)) return 'diverged'
-          if (s.t < total) return undefined
-          return s.logWeights.every((v) => v === Number.NEGATIVE_INFINITY) ? 'failed' : 'completed'
-        },
-        reason: (s, _t, status) => {
-          if (status === 'diverged') return 'a draw has an infinite weight'
-          if (status === 'failed') return `all ${s.logWeights.length} draws have zero likelihood`
-          return `the ${s.logWeights.length} draws asked for were taken`
-        },
-        serialise: (s) => stateToJson(s),
-        deserialise: (j: Json) => stateFromJson(j) as ImportanceEvidenceState,
-      }
-      return algorithm
+            let next: ImportanceEvidenceState
+            if (s.t < pilot) {
+              const pilotDraws = appended(s.pilotDraws, xs)
+              const pilotLogWeights = appended(s.pilotLogWeights, lw)
+              let fit = s.fit
+              // Refit from the weighted pilot draws so far, when there are weights to fit with.
+              if (pilotLogWeights.some((v) => Number.isFinite(v)) && importanceEss(pilotLogWeights) >= 3) {
+                fit = fitGaussian(pilotDraws, dim, pilotLogWeights)
+              }
+              next = { ...s, t: s.t + 1, fit, pilotDraws, pilotLogWeights }
+            } else next = { ...s, t: s.t + 1, draws: appended(s.draws, xs), logWeights: appended(s.logWeights, lw) }
+            ctx.log('evidence/draws', next.logWeights.length)
+            if (next.logWeights.length >= 2 && next.logWeights.some((v) => Number.isFinite(v))) {
+              const ev = importanceLogEvidence(next.logWeights)
+              ctx.log('evidence/estimate', ev.value)
+              if (ev.standardError !== undefined && Number.isFinite(ev.standardError))
+                ctx.log('evidence/se', ev.standardError)
+              ctx.log('evidence/ess', importanceEss(next.logWeights))
+              if (next.logWeights.length >= 25) {
+                const d = weightDiagnostics(next.logWeights)
+                if (Number.isFinite(d.paretoK)) ctx.log('evidence/paretoK', d.paretoK)
+              }
+            }
+            return next
+          },
+          done: (s) => {
+            if (s.logWeights.includes(Number.POSITIVE_INFINITY)) return 'diverged'
+            if (s.t < total) return undefined
+            return s.logWeights.every((v) => v === Number.NEGATIVE_INFINITY) ? 'failed' : 'completed'
+          },
+          reason: (s, _t, status) => {
+            if (status === 'diverged') return 'a draw has an infinite weight'
+            if (status === 'failed') return `all ${s.logWeights.length} draws have zero likelihood`
+            return `the ${s.logWeights.length} draws asked for were taken`
+          },
+          serialise: (s) => stateToJson(s),
+          deserialise: (j: Json) => stateFromJson(j) as ImportanceEvidenceState,
+        }
+        return algorithm
+      },
     },
-  })
-  return observableMethod(method, importanceEvidenceChannels)
+    importanceEvidenceChannels,
+  )
+  return method
 }
 
 /** One entry of {@link evidenceEstimators}. */

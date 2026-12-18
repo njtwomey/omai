@@ -78,6 +78,47 @@ def cases() -> list[Case]:
                 C=1.0,
             )
         )
+        # Hamming and loss-based decoding of a ternary code (Allwein, Schapire and Singer): a column per pair of classes
+        # and the one-versus-rest columns, each fitted on the rows of its non-zero classes, decoded by numpy.
+        pairs = [(a, b) for a in range(k) for b in range(a + 1, k)]
+        ternary = np.array(
+            [
+                [-1.0 if c == a else 1.0 if c == b else 0.0 for a, b in pairs] + list(2.0 * np.eye(k)[c] - 1)
+                for c in range(k)
+            ]
+        )
+        margins = np.column_stack(
+            [
+                base(1.0)
+                .fit(
+                    x[ternary[y.astype(int), j] != 0], (ternary[y.astype(int), j] == 1)[ternary[y.astype(int), j] != 0]
+                )
+                .decision_function(q)
+                for j in range(ternary.shape[1])
+            ]
+        )
+        z = margins[:, None, :] * ternary[None, :, :]
+        decodings: list[tuple[str, str, FloatArray]] = [
+            ("hamming", "hinge", ((1 - np.sign(z)) / 2).sum(axis=2)),
+            ("loss", "hinge", np.maximum(0.0, 1 - z).sum(axis=2)),
+            ("loss", "exponential", np.exp(-z).sum(axis=2)),
+            ("loss", "logistic", np.logaddexp(0.0, -2 * z).sum(axis=2)),
+            ("loss", "squared", ((1 - z) ** 2).sum(axis=2)),
+        ]
+        for decoding, loss, distance in decodings:
+            out.append(
+                case(
+                    f"ternary/{name}/{decoding}-{loss}",
+                    "decode",
+                    [x, y, q, ternary],
+                    {"predict": np.argmin(distance, axis=1).astype(np.float64), "decision": -distance},
+                    rtol=1e-6,
+                    atol=1e-7,
+                    C=1.0,
+                    decoding=decoding,
+                    loss=loss,
+                )
+            )
         # A nested dichotomy: a hierarchy over the classes, the probability of a class the product on its path.
         classes = list(range(k))
         nodes: list[tuple[list[int], list[int]]] = []

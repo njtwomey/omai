@@ -1,7 +1,7 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { key } from '../random/index.ts'
-import { recorder, runAlgorithm } from '../trace/index.ts'
+import { policies, recorder, runAlgorithm, tensorSeries } from '../trace/index.ts'
 import {
   type AlphaVector,
   beliefRegions,
@@ -447,5 +447,37 @@ describe('belief regions of the tiger', () => {
     expect(regions[0]?.from).toBe(0)
     expect(regions[regions.length - 1]?.to).toBe(1)
     for (let i = 1; i < regions.length; i++) expect(regions[i]?.from).toBeCloseTo(regions[i - 1]?.to ?? -1, 12)
+  })
+})
+
+describe('the alpha vectors on the tape', () => {
+  it('are the last layer of exact value iteration, with their actions', () => {
+    const rec = recorder()
+    const { state } = runAlgorithm(pomdpValueIterationAlgorithm(tigerPomdp()), {
+      maxSteps: 3,
+      tracer: rec,
+      policy: policies.teaching,
+    })
+    const layer = state.layers.at(-1) ?? []
+    const alphas = tensorSeries(rec.run(), 'alphas').at(-1)
+    expect(alphas?.shape).toEqual([layer.length, 2])
+    expect(alphas?.values).toEqual(layer.flatMap((v) => v.values))
+    expect(tensorSeries(rec.run(), 'actions').at(-1)?.values).toEqual(layer.map((v) => v.action))
+  })
+
+  it('are the set point-based value iteration holds', () => {
+    const rec = recorder()
+    const beliefs = [
+      [0.5, 0.5],
+      [0.9, 0.1],
+      [0.1, 0.9],
+    ]
+    const { state } = runAlgorithm(pointBasedValueIterationAlgorithm(tigerPomdp(), beliefs), {
+      maxSteps: 4,
+      tracer: rec,
+      policy: policies.teaching,
+    })
+    expect(tensorSeries(rec.run(), 'alphas').at(-1)?.values).toEqual(state.alphas.flatMap((v) => v.values))
+    expect(tensorSeries(rec.run(), 'actions').at(-1)?.values).toEqual(state.alphas.map((v) => v.action))
   })
 })

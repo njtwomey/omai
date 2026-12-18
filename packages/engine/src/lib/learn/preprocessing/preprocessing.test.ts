@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { rows } from '../../../testing/learn.ts'
+import { reducedRankRegression } from '../../decomposition/index.ts'
 import { key } from '../../random/index.ts'
 import { exp, log } from '../../tensor/index.ts'
 import { functionTransformer, kBinsDiscretizer, polynomialFeatures, splineFeatures } from './features.ts'
@@ -95,6 +96,25 @@ describe('imputation edge cases', () => {
     const b = rows(est.fit({ x }, { key: key(3) }).transform(x))
     expect(a).toEqual(b)
     expect(a.flat().some(Number.isNaN)).toBe(false)
+  })
+})
+
+describe('iterative imputation with a regressor that answers a column', () => {
+  it('fits and fills the holes when predict gives [rows, 1], as reduced-rank regression does', () => {
+    // Forty rows of four related features, a hole in every sixth row, moving across the columns.
+    const full = Array.from({ length: 40 }, (_, i) => [
+      i % 7,
+      2 * (i % 7) + (i % 3),
+      5 - (i % 5),
+      (i % 4) + 0.5 * (i % 7),
+    ])
+    const x = full.map((r, i) => (i % 6 === 0 ? r.map((v, j) => (j === (i / 6) % 4 ? Number.NaN : v)) : r))
+    const fitted = iterativeImputer({ maxIter: 2, estimator: reducedRankRegression({ rank: 1 }) }).fit({ x })
+    const filled = rows(fitted.transform(x))
+    expect(filled.flat().some(Number.isNaN)).toBe(false)
+    // What was seen is kept.
+    for (const [i, r] of x.entries())
+      for (const [j, v] of r.entries()) if (!Number.isNaN(v)) expect(filled[i]?.[j]).toBe(v)
   })
 })
 

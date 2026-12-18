@@ -8,6 +8,7 @@
 import { type Json, maxOf, OmaiError } from '../../base/index.ts'
 import {
   type Algorithm,
+  type CandidateTally,
   type ChannelTable,
   channels,
   type ObservationOf,
@@ -17,6 +18,7 @@ import {
   type Stepped,
   stepChannel,
   stepChannels,
+  tallyOf,
   valueTypes,
 } from '../../trace/index.ts'
 import type { LanguageModel } from '../language-model.ts'
@@ -111,8 +113,8 @@ export interface BeamState {
    * each step); grown in place, so keep it through `snapshot`.
    */
   readonly tree?: BeamNode[]
-  /** Set when the model's log-probabilities had a NaN: every candidate it touched is lost, and the run stops. */
-  readonly lost?: boolean
+  /** The tokens scored after the live hypotheses, by whether their log-probability was a number: a NaN one is never kept. */
+  readonly tally: CandidateTally
 }
 
 const gnmt = (logprob: number, length: number, alpha: number): number =>
@@ -205,7 +207,7 @@ export function beamSearchAlgorithm(
     }),
     init: () => {
       const root: Beam = { tokens: start, generated: [], logprob: 0, score: 0, finished: false }
-      if (!recorded) return { live: [root], done: [], steps: 0 }
+      if (!recorded) return { live: [root], done: [], steps: 0, tally: tallyOf([]) }
       const token = start.at(-1) ?? -1
       const node: BeamNode = {
         id: 0,
@@ -218,16 +220,17 @@ export function beamSearchAlgorithm(
         kept: true,
         finished: false,
       }
-      return { live: [{ ...root, node: 0 }], done: [], steps: 0, tree: [node] }
+      return { live: [{ ...root, node: 0 }], done: [], steps: 0, tree: [node], tally: tallyOf([]) }
     },
     step: (s, ctx) => {
       const tree = s.tree
       const candidates: { beam: Beam; token: number; tokenLogprob: number; logprob: number }[] = []
-      let lost = false
+      let tally = s.tally
       for (const beam of s.live) {
         const logits = pre(scoreNext(lm, beam.tokens, undefined, 0).logits, beam.tokens)
         const lp = logProbs(logits)
-        lost ||= lp.some(Number.isNaN)
+        tally = tallyOf(lp, tally)
+        // A token with a log-probability of NaN, or of minus infinity, is no candidate.
         for (const [t, v] of lp.entries())
           if (v > NEG) candidates.push({ beam, token: t, tokenLogprob: v, logprob: beam.logprob + v })
       }
@@ -282,15 +285,12 @@ export function beamSearchAlgorithm(
         steps: s.steps + 1,
         ...(best === undefined ? {} : { best }),
         ...(tree === undefined ? {} : { tree }),
-        ...(lost ? { lost } : {}),
+        tally,
       }
     },
-    done: (s) => {
-      if (s.lost === true) return 'diverged'
-      return s.live.length === 0 || s.steps >= maxNew ? 'completed' : undefined
-    },
+    done: (s) => (s.live.length === 0 || s.steps >= maxNew ? 'completed' : undefined),
+    tally: (s) => s.tally,
     reason: (s, _t, status) => {
-      if (status === 'diverged') return 'the log-probabilities have a NaN'
       if (status !== 'completed') return undefined
       if (s.live.length > 0) return `the length limit of ${maxNew} new tokens was reached`
       return s.done.length > 0 ? 'every hypothesis has ended' : 'no token is allowed'

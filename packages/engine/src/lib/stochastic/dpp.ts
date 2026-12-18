@@ -302,8 +302,8 @@ function dppSteps(
       }
       return { basis: r.basis, chosen: [...s.chosen, r.pick], kept: s.kept }
     },
-    done: (s) => (s.basis.length === 0 ? 'converged' : undefined),
-    reason: (_s, _t, status) => (status === 'converged' ? 'every kept eigenvector has given an item' : undefined),
+    done: (s) => (s.basis.length === 0 ? 'completed' : undefined),
+    reason: (_s, _t, status) => (status === 'completed' ? 'every kept eigenvector has given an item' : undefined),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as DppState,
   }

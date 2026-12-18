@@ -8,15 +8,23 @@ import { OmaiError } from '../../base/index.ts'
 import { metricFunction } from '../../numerics/geometry/index.ts'
 import { Generator } from '../../random/index.ts'
 import type { Algorithm } from '../../trace/index.ts'
-import { type ChannelTable, type RealSteps, stepChannels, type TensorSteps } from '../../trace/index.ts'
+import {
+  type CandidateTally,
+  type ChannelTable,
+  type RealSteps,
+  stepChannels,
+  type TensorSteps,
+  tallyOf,
+} from '../../trace/index.ts'
 import { clipInto, finiteBounds } from './_bounds.ts'
 import {
   configOf,
+  globalDone,
+  lower,
   noParametersResult,
   observeVector,
   runVector,
   type VectorState,
-  vectorDone,
   vectorReason,
   vectorSchema,
 } from './_shared.ts'
@@ -64,6 +72,8 @@ export interface ParticleSwarmState extends VectorState {
   /** Best value recorded `patience` iterations ago, and the iteration counter. */
   readonly history: readonly number[]
   readonly iteration: number
+  /** The positions evaluated, by whether their value was a number: a NaN one is never a best. */
+  readonly tally: CandidateTally
 }
 
 /** What {@link particleSwarmAlgorithm} writes. */
@@ -141,7 +151,7 @@ export function particleSwarmAlgorithm(
 
   const bestOf = (values: Float64Array): number => {
     let b = 0
-    for (let i = 1; i < values.length; i++) if ((values[i] ?? 0) < (values[b] ?? 0)) b = i
+    for (let i = 1; i < values.length; i++) if (lower(values[i] ?? 0, values[b] ?? 0)) b = i
     return b
   }
 
@@ -199,6 +209,7 @@ export function particleSwarmAlgorithm(
         personalValues: values,
         history: [values[b] ?? Number.NaN],
         iteration: 0,
+        tally: tallyOf(values),
       }
     },
     step: (s, ctx) => {
@@ -215,7 +226,7 @@ export function particleSwarmAlgorithm(
           const left = (k + size - 1) % size
           const right = (k + 1) % size
           leader = k
-          for (const j of [left, right]) if ((s.personalValues[j] ?? 0) < (s.personalValues[leader] ?? 0)) leader = j
+          for (const j of [left, right]) if (lower(s.personalValues[j] ?? 0, s.personalValues[leader] ?? 0)) leader = j
         }
         const x = s.positions[k] as Float64Array
         const v = s.velocities[k] as Float64Array
@@ -241,12 +252,10 @@ export function particleSwarmAlgorithm(
         velocities.push(nv)
       }
       const values = Float64Array.from(positions, (p) => obj.value(p))
-      const personal = s.personal.map((p, k) =>
-        (values[k] ?? 0) < (s.personalValues[k] ?? 0) ? (positions[k] as Float64Array) : p,
-      )
-      const personalValues = Float64Array.from(s.personalValues, (pv, k) =>
-        Math.min(pv, values[k] ?? Number.POSITIVE_INFINITY),
-      )
+      // A value that is not a number replaces no personal best, and any value replaces a best that is not one.
+      const better = s.personalValues.map((pv, k) => (lower(values[k] ?? Number.NaN, pv) ? 1 : 0))
+      const personal = s.personal.map((p, k) => (better[k] ? (positions[k] as Float64Array) : p))
+      const personalValues = Float64Array.from(s.personalValues, (pv, k) => (better[k] ? (values[k] as number) : pv))
       const b = bestOf(personalValues)
       const value = personalValues[b] ?? Number.NaN
       const history = [...s.history, value].slice(-(patience + 1))
@@ -265,6 +274,7 @@ export function particleSwarmAlgorithm(
         personalValues,
         history,
         iteration: s.iteration + 1,
+        tally: tallyOf(values, s.tally),
         ...(stagnant
           ? {
               stop: {
@@ -275,20 +285,20 @@ export function particleSwarmAlgorithm(
           : {}),
       }
     },
-    done: vectorDone,
+    done: globalDone,
     reason: vectorReason,
+    tally: (s) => s.tally,
     observe: (s) => {
       const centroid = new Float64Array(n)
       for (const p of s.positions) for (let i = 0; i < n; i++) centroid[i] = (centroid[i] ?? 0) + (p[i] ?? 0) / size
       let diversity = 0
       let mean = 0
-      for (const [k, p] of s.positions.entries()) {
-        diversity += euclid(p, 0, centroid, 0) / size
-        mean += (s.personalValues[k] ?? 0) / size
-      }
+      for (const p of s.positions) diversity += euclid(p, 0, centroid, 0) / size
+      const numbered = s.personalValues.filter((v) => !Number.isNaN(v))
+      for (const v of numbered) mean += v / numbered.length
       const flat = new Float64Array(size * n)
       for (const [k, p] of s.positions.entries()) flat.set(p, k * n)
-      return observeVector(s, {
+      return observeVector<ParticleSwarmChannels>(s, {
         metrics: { meanValue: mean, diversity },
         tensors: { positions: { role: 'state', value: flat, shape: [size, n] } },
       })

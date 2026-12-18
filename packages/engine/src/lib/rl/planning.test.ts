@@ -20,7 +20,7 @@ describe('infinite rewards are verdicts, not a lost search', () => {
     const r = rolloutPlanner(corridor(), 0, { rollouts: 30, horizon: 8, policy: () => 1, tracer: rec })
     expect(r.action).toBe(1)
     expect(r.values).toEqual([Number.NEGATIVE_INFINITY, -2])
-    expect(rec.run().events.find((e) => e.type === 'end')).toMatchObject({ status: 'converged', steps: 30 })
+    expect(rec.run().events.find((e) => e.type === 'end')).toMatchObject({ status: 'completed', steps: 30 })
   })
 
   it('goes on when an action has met both infinities, so that its mean is not a number', () => {
@@ -29,7 +29,7 @@ describe('infinite rewards are verdicts, not a lost search', () => {
     expect([r.simulations, r.action]).toEqual([100, 1])
     const rec = recorder()
     rolloutPlanner(both, 2, { rollouts: 30, horizon: 8, tracer: rec })
-    expect(rec.run().events.find((e) => e.type === 'end')).toMatchObject({ status: 'converged', steps: 30 })
+    expect(rec.run().events.find((e) => e.type === 'end')).toMatchObject({ status: 'completed', steps: 30 })
   })
 
   it('refits to elites of both infinities, so that their mean is not a number', () => {
@@ -42,13 +42,67 @@ describe('infinite rewards are verdicts, not a lost search', () => {
     expect(rec.run().events.find((e) => e.type === 'end')).toMatchObject({ status: 'completed', steps: 5 })
   })
 
-  it('ends diverged on a reward that is not a number', () => {
+  it('passes over a rollout that met a reward which is not a number, and says how many', () => {
     const lost = corridor({ edge: Number.NaN })
+    const runs = [recorder(), recorder()] as const
+    const tree = mcts(lost, 0, { simulations: 50, depth: 8, tracer: runs[0] })
+    const plan = rolloutPlanner(lost, 0, { rollouts: 30, horizon: 8, tracer: runs[1] })
+    // Stepping off the left end pays NaN: that move is never backed up, and the other one is chosen.
+    expect([tree.action, tree.simulations, tree.visits[0]]).toEqual([1, 50, 0])
+    expect([tree.tally.succeeded + tree.tally.nan, plan.tally.succeeded + plan.tally.nan]).toEqual([50, 60])
+    expect([plan.action, plan.values[0], Number.isFinite(plan.values[1])]).toEqual([1, Number.NaN, true])
+    const ends = runs.map((rec) => rec.run().events.find((e) => e.type === 'end'))
+    expect(ends.map((e) => (e?.type === 'end' ? [e.status, e.reason] : []))).toEqual([
+      [
+        'completed',
+        `maximum number of iterations (50) reached; ${tree.tally.nan} of 50 candidates gave a value that is not a number`,
+      ],
+      [
+        'completed',
+        `all 30 batches of rollouts are done; ${plan.tally.nan} of 60 candidates gave a value that is not a number`,
+      ],
+    ])
+  })
+
+  it('passes over a playout of a game, and a sampled sequence, that gave no number', () => {
+    const env = takeAway(5)
+    // Leaving five or four to the next player has no value: only the move to three is backed up.
+    const search = gameMcts(env, env.reset(key(0)), {
+      simulations: 40,
+      value: (s) => (s.tokens === 3 ? -1 : Number.NaN),
+    })
+    expect([search.action, search.tally.nan > 0, search.tally.succeeded > 0]).toEqual([1, true, true])
+    const score = (plans: readonly (readonly (readonly number[])[])[]): number[] =>
+      plans.map((plan) => ((plan[0]?.[0] ?? 0) < 0 ? Number.NaN : -(((plan[0]?.[0] ?? 0) - 0.5) ** 2)))
+    const options = { horizon: 4, population: 32, iterations: 5, score }
+    for (const plan of [
+      cem(mountainCarContinuous.create(), [-0.5, 0], options),
+      mppi(mountainCarContinuous.create(), [-0.5, 0], options),
+    ]) {
+      expect(plan.action[0]).toBeGreaterThan(0)
+      expect(Number.isFinite(plan.value)).toBe(true)
+      expect(plan.tally.nan).toBeGreaterThan(0)
+      expect(plan.tally.succeeded).toBeGreaterThan(0)
+    }
+  })
+
+  it('ends diverged only when no rollout or sequence gave a number', () => {
+    const base = corridor()
+    const lost = {
+      ...base,
+      step: (...at: Parameters<typeof base.step>) => ({ ...base.step(...at), reward: Number.NaN }),
+    }
     const score = (plans: readonly unknown[]): number[] => plans.map(() => Number.NaN)
     const runs = [recorder(), recorder(), recorder()] as const
-    mcts(lost, 0, { simulations: 50, depth: 8, tracer: runs[0] })
+    const tree = mcts(lost, 0, { simulations: 50, depth: 8, tracer: runs[0] })
     rolloutPlanner(lost, 0, { rollouts: 30, horizon: 8, tracer: runs[1] })
-    cem(mountainCarContinuous.create(), [-0.5, 0], { horizon: 4, population: 8, score, tracer: runs[2] })
+    const planned = cem(mountainCarContinuous.create(), [-0.5, 0], {
+      horizon: 4,
+      population: 8,
+      score,
+      tracer: runs[2],
+    })
+    expect([tree.tally, planned.value]).toEqual([{ succeeded: 0, nan: 50 }, Number.NaN])
     for (const rec of runs) expect(rec.run().events.find((e) => e.type === 'end')).toMatchObject({ status: 'diverged' })
   })
 })

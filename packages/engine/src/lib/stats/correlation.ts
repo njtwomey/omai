@@ -12,7 +12,7 @@ import { bootstrapIndices, foldIn, type Key, key as makeKey } from '../random/in
 import { asTensor, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import { pinvSym } from './_linear.ts'
 import { rankKernel } from './_ranks.ts'
-import { betaInc, mat, normCdf, normPpf, normSf, paired, type Rows, rowsOf, tCdf, tSf } from './_util.ts'
+import { betaInc, checkCount, mat, normCdf, normPpf, normSf, paired, type Rows, rowsOf, tCdf, tSf } from './_util.ts'
 import { quantile } from './quantiles.ts'
 import { intervalEstimate, pValueFromTails, resolveTestOptions, type TestOptions, testResult } from './tests/result.ts'
 
@@ -581,6 +581,7 @@ export function distanceCorrelation(
   const level = resolveTestOptions({ level: options.level ?? 0.95 }).level
   const root = options.key ?? makeKey(options.seed ?? 0)
   const reps = options.nResamples ?? 1000
+  checkCount('distanceCorrelation', 'nResamples', reps)
   const stats = new Float64Array(reps)
   for (let r = 0; r < reps; r++) {
     const idx = bootstrapIndices(foldIn(root, r), n).data

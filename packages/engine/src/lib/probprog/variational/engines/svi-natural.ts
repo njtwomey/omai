@@ -773,7 +773,7 @@ export function gaussianNaturalGradientAlgorithm<D = void>(
         return `the moving average of the ELBO stayed within ${tol} for ${rules.patience} checks in a row`
       return s.failure ?? 'the ELBO is not finite'
     },
-    observe: (s) => ({
+    observe: (s): ObservationOf<ConjugateNaturalGradientChannels> => ({
       metrics: Number.isNaN(s.elbo) ? {} : { elbo: s.elbo, naturalGradNorm: s.naturalGradNorm, rate: s.rate },
     }),
     codec: {

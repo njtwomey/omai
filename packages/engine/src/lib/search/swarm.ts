@@ -4,11 +4,12 @@
  * particle swarm optimisation over bit strings, both as traced algorithms.
  */
 
-import { argmaxOf, meanOf, OmaiError } from '../base/index.ts'
+import { beats, meanOf, nanArgmaxOf, OmaiError } from '../base/index.ts'
 import { foldIn } from '../random/index.ts'
 import { asTensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type CandidateTally,
   type ChannelTable,
   channels,
   type ObservationOf,
@@ -16,6 +17,7 @@ import {
   runAlgorithm,
   stepChannels,
   type TensorSteps,
+  tallyOf,
 } from '../trace/index.ts'
 import { draws } from './_draw.ts'
 import type { SearchRunOptions } from './problem.ts'
@@ -311,6 +313,8 @@ export interface ParticleSwarmState {
   readonly bestFitness: number
   readonly iteration: number
   readonly evaluations: number
+  /** The fitness evaluations, by whether they gave a number: a NaN position is never a best. */
+  readonly tally: CandidateTally
 }
 
 /** The result of a particle swarm: the best bit string, its fitness and the best fitness per iteration. */
@@ -319,6 +323,8 @@ export interface ParticleSwarmResult {
   readonly fitness: number
   readonly iterations: number
   readonly evaluations: number
+  /** The fitness evaluations, by whether they gave a number (a NaN one is passed over). */
+  readonly tally: CandidateTally
   readonly history: readonly number[]
   readonly status: 'target' | 'budget'
 }
@@ -393,16 +399,17 @@ export function discreteParticleSwarmAlgorithm(
         Array.from({ length: n }, () => (2 * d.uniform() - 1) * vMax),
       )
       const f = positions.map(fitness)
-      const b = argmaxOf(f)
+      const b = nanArgmaxOf(f)
       return {
         positions,
         velocities,
         personal: positions,
         personalFitness: f,
-        best: positions[b] ?? [],
-        bestFitness: f[b] ?? Number.NEGATIVE_INFINITY,
+        best: positions[Math.max(0, b)] ?? [],
+        bestFitness: f[b] ?? Number.NaN,
         iteration: 0,
         evaluations: particles,
+        tally: tallyOf(f),
       }
     },
     step: (s, ctx) => {
@@ -416,14 +423,12 @@ export function discreteParticleSwarmAlgorithm(
       )
       const positions = velocities.map((v) => v.map((vi) => (d.uniform() < sigmoid(vi) ? 1 : 0)))
       const f = positions.map(fitness)
-      const personal = s.personal.map((p, i) => ((f[i] ?? 0) > (s.personalFitness[i] ?? 0) ? (positions[i] ?? p) : p))
-      // By the same comparison as the positions above, so that a score that is not a number replaces neither.
-      const personalFitness = s.personalFitness.map((pf, i) => {
-        const now = f[i] ?? pf
-        return now > pf || Number.isNaN(pf) ? now : pf
-      })
-      const b = argmaxOf(personalFitness)
-      const improved = (personalFitness[b] ?? Number.NEGATIVE_INFINITY) > s.bestFitness
+      // A score that is not a number replaces no personal best, and any number replaces a best that is not one.
+      const better = s.personalFitness.map((pf, i) => beats(f[i] ?? Number.NaN, pf))
+      const personal = s.personal.map((p, i) => (better[i] ? (positions[i] ?? p) : p))
+      const personalFitness = s.personalFitness.map((pf, i) => (better[i] ? (f[i] as number) : pf))
+      const b = nanArgmaxOf(personalFitness)
+      const improved = beats(personalFitness[b] ?? Number.NaN, s.bestFitness)
       return {
         positions,
         velocities,
@@ -433,19 +438,15 @@ export function discreteParticleSwarmAlgorithm(
         bestFitness: improved ? (personalFitness[b] ?? s.bestFitness) : s.bestFitness,
         iteration: s.iteration + 1,
         evaluations: s.evaluations + particles,
+        tally: tallyOf(f, s.tally),
       }
     },
-    done: (s) => {
-      if (Number.isNaN(s.bestFitness)) return 'diverged'
-      return options.target !== undefined && s.bestFitness >= options.target ? 'converged' : undefined
+    done: (s) => (options.target !== undefined && s.bestFitness >= options.target ? 'converged' : undefined),
+    tally: (s) => s.tally,
+    observe: (s): ObservationOf<DiscreteParticleSwarmChannels> => {
+      const numbers = s.personalFitness.filter((f) => !Number.isNaN(f))
+      return { metrics: { best: s.bestFitness, ...(numbers.length === 0 ? {} : { mean: meanOf(numbers) }) } }
     },
-    reason: (_s, _t, status) => (status === 'diverged' ? 'the best fitness is not a number' : undefined),
-    observe: (s): ObservationOf<DiscreteParticleSwarmChannels> => ({
-      metrics: {
-        best: s.bestFitness,
-        mean: meanOf(s.personalFitness),
-      },
-    }),
   }
 }
 
@@ -496,6 +497,7 @@ export function discreteParticleSwarm(
     fitness: state.bestFitness,
     iterations: state.iteration,
     evaluations: state.evaluations,
+    tally: state.tally,
     history,
     status: target !== undefined && state.bestFitness >= target ? 'target' : 'budget',
   }

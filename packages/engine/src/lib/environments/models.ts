@@ -12,7 +12,7 @@ import { grad, jacfwd, jvp } from '../autodiff/index.ts'
 import { OmaiError } from '../base/index.ts'
 import type { Key } from '../random/index.ts'
 import type { Env } from '../rl/index.ts'
-import { scene } from '../scene/index.ts'
+import { type Scene, scene } from '../scene/index.ts'
 import { box } from '../space/index.ts'
 import {
   add,
@@ -43,10 +43,26 @@ import {
   rk4,
 } from './_mechanics.ts'
 import {
+  type AcrobotState,
+  acrobot,
+  type CartPoleState,
+  type MountainCarState,
+  mountainCarContinuous,
+  type PendulumState,
+  pendulum,
+  renderCartPole,
+} from './classic-control.ts'
+import {
   type CartDoublePendulumOptions,
   cartDoublePendulumParameters,
   type DoubleIntegratorOptions,
+  type DoubleIntegratorState,
   doubleIntegratorParameters,
+  makeCartDoublePendulum,
+  makeDoubleIntegrator,
+  makePlanarQuadrotor,
+  makePointMass,
+  makeReacher2d,
   type PlanarQuadrotorOptions,
   type PointMassOptions,
   planarQuadrotorParameters,
@@ -74,6 +90,8 @@ export interface ControlModel {
   cost(state: Value, action: Value): Value
   /** A cost on the final state of a horizon (default none). */
   terminalCost?(state: Value): Value
+  /** The picture of a state, as the environment the model describes draws it. */
+  render?(state: readonly number[]): Scene
   /** An equilibrium: `dynamics(state, action) = state`. */
   readonly equilibrium?: { readonly state: readonly number[]; readonly action: readonly number[] }
   /** The bounds of the environment's actions, for planners (the model itself never clips). */
@@ -100,6 +118,8 @@ interface Spec {
   readonly low?: readonly number[]
   readonly high?: readonly number[]
   readonly discreteActions?: readonly (readonly number[])[]
+  /** The environment's picture of a model state. */
+  readonly render: (state: readonly number[]) => Scene
 }
 
 function model(spec: Spec): ControlModel {
@@ -110,6 +130,7 @@ function model(spec: Spec): ControlModel {
     dt: spec.dt,
     dynamics: (x, u) => join(spec.step(parts(x, spec.n), parts(u, spec.m))),
     cost: (x, u) => spec.cost(parts(x, spec.n), parts(u, spec.m)),
+    render: spec.render,
     ...(spec.equilibrium === undefined ? {} : { equilibrium: spec.equilibrium }),
     ...(spec.low === undefined ? {} : { actionLow: spec.low }),
     ...(spec.high === undefined ? {} : { actionHigh: spec.high }),
@@ -176,6 +197,7 @@ export function cartPoleModel(): ControlModel {
     low: [-10],
     high: [10],
     discreteActions: [[-10], [10]],
+    render: (s) => renderCartPole(s as CartPoleState),
   })
 }
 
@@ -214,6 +236,7 @@ export function angleNormalizeValue(x: TensorLike): Value {
 export function pendulumModel(options: { readonly g?: number } = {}): ControlModel {
   const g = options.g ?? 10
   const dt = 0.05
+  const drawn = pendulum.create({ g })
   return model({
     id: 'Pendulum-v1',
     n: 2,
@@ -233,6 +256,7 @@ export function pendulumModel(options: { readonly g?: number } = {}): ControlMod
     equilibrium: { state: [0, 0], action: [0] },
     low: [-2],
     high: [2],
+    render: (s) => drawn.render(s as PendulumState),
   })
 }
 
@@ -252,6 +276,7 @@ export function pendulumModel(options: { readonly g?: number } = {}): ControlMod
  * ```
  */
 export function mountainCarContinuousModel(): ControlModel {
+  const drawn = mountainCarContinuous.create()
   return model({
     id: 'MountainCarContinuous-v0',
     n: 2,
@@ -268,6 +293,7 @@ export function mountainCarContinuousModel(): ControlModel {
       ]),
     low: [-1],
     high: [1],
+    render: (s) => drawn.render(s as MountainCarState),
   })
 }
 
@@ -322,6 +348,7 @@ function acrobotDerivatives(s: readonly Value[], a: Value): Value[] {
  * ```
  */
 export function acrobotModel(): ControlModel {
+  const drawn = acrobot.create()
   return model({
     id: 'Acrobot-v1',
     n: 4,
@@ -334,6 +361,7 @@ export function acrobotModel(): ControlModel {
     low: [-1],
     high: [1],
     discreteActions: [[-1], [0], [1]],
+    render: (s) => drawn.render(s as AcrobotState),
   })
 }
 
@@ -357,6 +385,7 @@ export function pointMassModel(options: PointMassOptions & { readonly goal?: rea
   const p = pointMassParameters(options)
   const goal = options.goal ?? [0, 0]
   const k = dampedMassCoefficients(p.mass, p.damping, p.dt)
+  const drawn = makePointMass(options)
   const step = (s: Value[], u: Value[]): Value[] =>
     dampedMassStep(
       o,
@@ -375,6 +404,8 @@ export function pointMassModel(options: PointMassOptions & { readonly goal?: rea
     equilibrium: { state: [goal[0] ?? 0, goal[1] ?? 0, 0, 0], action: [0, 0] },
     low: [-1, -1],
     high: [1, 1],
+    // The environment's state also carries the goal, which the model holds fixed.
+    render: (s) => drawn.render([...s, goal[0] ?? 0, goal[1] ?? 0]),
   })
 }
 
@@ -396,6 +427,7 @@ export function pointMassModel(options: PointMassOptions & { readonly goal?: rea
 export function reacher2dModel(options: Reacher2DOptions & { readonly target?: readonly number[] } = {}): ControlModel {
   const p = reacher2dParameters(options)
   const target = options.target ?? [0.1, 0.1]
+  const drawn = makeReacher2d(options)
   return model({
     id: 'Reacher2D-v0',
     n: 4,
@@ -405,6 +437,7 @@ export function reacher2dModel(options: Reacher2DOptions & { readonly target?: r
     cost: (s, u) => o.neg(reacherRewardOf(o, s, u, target, p, p.controlWeight)),
     low: [-1, -1],
     high: [1, 1],
+    render: (s) => drawn.render([...s, target[0] ?? 0, target[1] ?? 0]),
   })
 }
 
@@ -425,6 +458,7 @@ export function reacher2dModel(options: Reacher2DOptions & { readonly target?: r
 export function doubleIntegratorModel(options: DoubleIntegratorOptions = {}): ControlModel {
   const p = doubleIntegratorParameters(options)
   const k = dampedMassCoefficients(p.mass, 0, p.dt)
+  const drawn = makeDoubleIntegrator(options)
   return model({
     id: 'DoubleIntegrator-v0',
     n: 2,
@@ -440,6 +474,7 @@ export function doubleIntegratorModel(options: DoubleIntegratorOptions = {}): Co
     equilibrium: { state: [0, 0], action: [0] },
     low: [-p.maxForce],
     high: [p.maxForce],
+    render: (s) => drawn.render(s as DoubleIntegratorState),
   })
 }
 
@@ -463,6 +498,7 @@ export function planarQuadrotorModel(
   const p = planarQuadrotorParameters(options)
   const goal = options.goal ?? [0, 0]
   const hover = (p.mass * p.g) / 2
+  const drawn = makePlanarQuadrotor(options)
   return model({
     id: 'PlanarQuadrotor-v0',
     n: 6,
@@ -473,6 +509,7 @@ export function planarQuadrotorModel(
     equilibrium: { state: [goal[0] ?? 0, goal[1] ?? 0, 0, 0, 0, 0], action: [hover, hover] },
     low: [0, 0],
     high: [p.maxThrust, p.maxThrust],
+    render: (s) => drawn.render([...s, goal[0] ?? 0, goal[1] ?? 0]),
   })
 }
 
@@ -493,6 +530,7 @@ export function planarQuadrotorModel(
  */
 export function cartDoublePendulumModel(options: CartDoublePendulumOptions = {}): ControlModel {
   const p = cartDoublePendulumParameters(options)
+  const drawn = makeCartDoublePendulum(options)
   const step = (s: Value[], u: Value[]): Value[] =>
     rk4(o, (y) => cartDoublePendulumDerivativesOf(o, y, u[0] as Value, p), s, p.dt, p.substeps)
   return model({
@@ -505,6 +543,7 @@ export function cartDoublePendulumModel(options: CartDoublePendulumOptions = {})
     equilibrium: { state: [0, 0, 0, 0, 0, 0], action: [0] },
     low: [-p.maxForce],
     high: [p.maxForce],
+    render: (s) => drawn.render(s),
   })
 }
 
@@ -757,7 +796,10 @@ export function controlModelEnv(
         info: {},
       }
     },
-    render: (s) => scene(240, 40, [], { title: `${model.id} model at [${s.map((v) => v.toFixed(2)).join(', ')}]` }),
+    // A model with no picture of its own is named, with its state.
+    render: (s) =>
+      model.render?.(s) ??
+      scene(240, 40, [], { title: `${model.id} model at [${s.map((v) => v.toFixed(2)).join(', ')}]` }),
     observe: (s) => s,
   }
 }

@@ -9,8 +9,10 @@ import { foldIn, type Key, key as makeKey } from '../random/index.ts'
 import type { Space, SpaceValue } from '../space/index.ts'
 import {
   type Algorithm,
+  type CandidateTally,
   type ChannelTable,
   channels,
+  noneScored,
   type ObservationOf,
   type RealSteps,
   type RunHandle,
@@ -21,6 +23,7 @@ import {
   stepChannel,
   stepChannels,
   type TraceSchema,
+  tallyOf,
   valueTypes,
 } from '../trace/index.ts'
 import type { ObjectiveResult, StudyObjective, TrialContext } from './objectives.ts'
@@ -91,6 +94,24 @@ export interface TuneResult {
   readonly message: string
   readonly steps: number
   readonly runId: string
+  /**
+   * The study's trials with a value, by whether it was a number: a complete or pruned trial (its last report), or one
+   * whose objective returned NaN, which fails and is never the best. A trial that threw is in neither count.
+   */
+  readonly tally: CandidateTally
+}
+
+const NAN_OBJECTIVE = 'the objective returned NaN'
+
+/** The candidates of a study, those of a resumed one included: see {@link TuneResult}'s `tally`. */
+function tallyOfStudy(study: Study): CandidateTally {
+  return tallyOf(
+    study.trials.flatMap((t) => {
+      if (t.state === 'complete') return [t.values[0] ?? Number.NaN]
+      if (t.state === 'pruned') return [t.intermediate.at(-1)?.value ?? Number.NaN]
+      return t.message === NAN_OBJECTIVE ? [Number.NaN] : []
+    }),
+  )
 }
 
 // With one direction a trial's value is the objective at that trial; with several, no one value is.
@@ -229,7 +250,7 @@ function evaluateTrial(
       message = `the objective returned ${values.length} values for ${study.directions.length} directions`
     } else if (values.some(Number.isNaN)) {
       state = 'failed'
-      message = 'the objective returned NaN'
+      message = NAN_OBJECTIVE
     }
   } catch (error) {
     if (options.catchErrors === false) throw error
@@ -382,9 +403,9 @@ export function studyAlgorithm(
       if (failuresInRow >= maxFailures)
         stop = { status: 'failed', message: `${failuresInRow} trials failed in a row: ${trial.message ?? ''}` }
       else if (constantRun(study, constantTrials))
-        stop = { status: 'converged', message: `the objective was constant over ${constantTrials} trials` }
+        stop = { status: 'completed', message: `the objective was constant over ${constantTrials} trials` }
       else if (options.patience !== undefined && sinceImprovement >= options.patience)
-        stop = { status: 'converged', message: `no improvement in ${options.patience} trials` }
+        stop = { status: 'completed', message: `no improvement in ${options.patience} trials` }
       else if (options.budget !== undefined && next.spent >= options.budget)
         stop = { status: 'completed', message: 'the resource budget is spent' }
       else if (sampler.exhausted?.(study) === true && options.schedule === undefined)
@@ -392,8 +413,10 @@ export function studyAlgorithm(
       if (stop !== undefined) ctx.run.message(ctx.t + 1, 'stop', stop.message)
       return stop === undefined ? next : { ...next, stop }
     },
-    done: (s) => s.stop?.status,
+    // A stop that says `converged` for want of improvement has converged on nothing when no trial had a value.
+    done: (s) => (s.stop?.status === 'converged' && noneScored(tallyOfStudy(s.study)) ? 'diverged' : s.stop?.status),
     reason: (s) => s.stop?.message,
+    tally: (s) => tallyOfStudy(s.study),
     observe: (s): ObservationOf<StudyChannels> => {
       const last = s.study.trials.at(-1)
       const counts = { complete: 0, pruned: 0, failed: 0 }
@@ -469,5 +492,6 @@ export function tune(objective: StudyObjective, space?: Space, options: TuneOpti
     message: result.state.stop?.message ?? 'the trial budget is spent',
     steps: result.steps,
     runId: result.runId,
+    tally: tallyOfStudy(study),
   }
 }

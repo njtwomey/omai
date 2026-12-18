@@ -158,7 +158,7 @@ const powerSchema = channels({
   },
 })
 
-const observePca = (s: PcaState, d: number) => ({
+const observePca = (s: PcaState, d: number): ObservationOf<PcaChannels> => ({
   metrics: {
     explained: s.explainedVarianceRatio.reduce((a, v) => a + v, 0),
     found: s.components.length,

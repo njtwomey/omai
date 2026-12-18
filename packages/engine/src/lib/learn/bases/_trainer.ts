@@ -26,7 +26,7 @@ import {
   type Value,
   zeros,
 } from '../../tensor/index.ts'
-import { Log, metricSeries, type Run, type StepContext } from '../../trace/index.ts'
+import { Log, metricSeries, type Run, type StepContext, tapContext } from '../../trace/index.ts'
 import { type EstimatorKind, type FittedFacts, type LearnData, requireTargets, type Verbs } from '../estimator.ts'
 
 /** The rows held out of `n` by a fraction (at least one when a fraction is asked for). */
@@ -61,34 +61,72 @@ export const defaultMetrics = (kind: EstimatorKind): Metrics =>
         },
       }
 
-/** The layers of a module: the children of a `Sequential`, else the module as one layer. */
+/** A layer of a network: a module of its tree with no parts, or one with parameters of its own beside its parts. */
 export interface Layer {
   readonly index: number
+  /** Its path in the tree (`layers.0.norm`); `undefined` for a network that is itself the one layer. */
   readonly name: string | undefined
   readonly module: Module
+  /** The parameters that are its own, when it also has parts. */
+  readonly own?: readonly string[]
 }
 
-export const layersOf = (model: Module): readonly Layer[] =>
-  model instanceof Sequential
-    ? model.layers.map((module, index) => ({ index, name: String(index), module }))
-    : [{ index: 0, name: undefined, module: model }]
+/**
+ * The layers of a module, in the order of its tree: every module below it that computes or holds parameters. A flat
+ * `Sequential` is numbered by its children, as it always was. Any other network (a sequence model, a KAN, an additive
+ * net, a `Sequential` with another inside it) is numbered by the parts of its whole tree, so `layer/0` is its first
+ * part and no longer the whole network (before, such a network was the one layer `layer/0`).
+ */
+export const layersOf = (model: Module): readonly Layer[] => {
+  const out: Layer[] = []
+  const visit = (module: Module, name: string | undefined): void => {
+    const parts = module.children() as readonly (readonly [string, Module])[]
+    const own = Object.keys(module.params).filter((k) => !parts.some(([n]) => n === k))
+    if (parts.length === 0 || own.length > 0)
+      out.push({ index: out.length, name, module, ...(parts.length === 0 ? {} : { own }) })
+    for (const [n, part] of parts) visit(part, name === undefined ? n : `${name}.${n}`)
+  }
+  visit(model, undefined)
+  return out
+}
 
-/** The part of a parameter or buffer tree that belongs to a layer. */
-export const under = (tree: Params, l: Layer): Params =>
-  l.name === undefined ? tree : ((tree[l.name] as Params) ?? {})
+/** The part of a parameter or buffer tree that is at a layer's path. */
+export const under = (tree: Params, l: Layer): Params => {
+  if (l.name === undefined) return tree
+  let at: Params | undefined = tree
+  for (const part of l.name.split('.')) at = at?.[part] as Params | undefined
+  return at ?? {}
+}
+
+/** A layer's own parameters. */
+export const ownParams = (tree: Params, l: Layer): Params => {
+  const at = under(tree, l)
+  return l.own === undefined ? at : Object.fromEntries(l.own.filter((k) => k in at).map((k) => [k, at[k]]))
+}
+
+/** Whether a network only passes each layer's output to the next, so that its layers can be run one after another. */
+const isChain = (model: Module): boolean =>
+  model instanceof Sequential
+    ? (model.children() as readonly (readonly [string, Module])[]).every(([, part]) => isChain(part))
+    : model.children().length === 0
+
+/** Whether a layer's output can be read: by running the chain to it, as the network's own, or from its tap. */
+export const hasOutput = (model: Module, l: Layer): boolean =>
+  l.name === undefined || isChain(model) || model.tapNames().includes(`${l.name}.output`)
 
 /** The paths of a layer on the tape. */
 export type LayerPath = `layer/${number}/${'activations' | 'weights' | 'params'}`
 
 /** The layers' parameters, flattened parameters and outputs on the probe rows, for the paths that are due. */
 export function recordLayers(
+  model: Module,
   layers: readonly Layer[],
   probe: Tensor,
   state: TrainState,
   ctx: StepContext<LayerPath>,
 ): void {
   for (const l of layers) {
-    const own = Object.entries(treePaths(under(state.params, l)))
+    const own = Object.entries(treePaths(ownParams(state.params, l)))
     if (own.length === 0) continue
     if (ctx.wants(`layer/${l.index}/weights`))
       ctx.log(`layer/${l.index}/weights`, (own.find(([n]) => n === 'weight') ?? own[0])?.[1] as Tensor)
@@ -98,10 +136,21 @@ export function recordLayers(
     }
   }
   if (!layers.some((l) => ctx.wants(`layer/${l.index}/activations`))) return
-  let h: Value = probe
+  if (isChain(model)) {
+    let h: Value = probe
+    for (const l of layers) {
+      h = l.module.apply(under(state.params, l), h, { train: false, buffers: under(state.buffers, l) })
+      ctx.log(`layer/${l.index}/activations`, h as Tensor)
+    }
+    return
+  }
+  // Layers that branch and join are not run one after another: the network is run once and each output tapped.
+  const taps = tapContext(true, { outputs: true })
+  const whole = model.apply(state.params, probe, { train: false, buffers: state.buffers, taps })
   for (const l of layers) {
-    h = l.module.apply(under(state.params, l), h, { train: false, buffers: under(state.buffers, l) })
-    ctx.log(`layer/${l.index}/activations`, h as Tensor)
+    // The network's output is its own layer's, when it has parameters of its own and so is one.
+    const value = l.name === undefined ? whole : taps.entries.get(`${l.name}.output`)?.value
+    if (value !== undefined) ctx.log(`layer/${l.index}/activations`, value as Tensor)
   }
 }
 
@@ -147,12 +196,17 @@ export function sideBySideLayers(
   }
 }
 
-/** The training curves of a tape: the losses on the left axis, the validation metrics on the right. */
+/**
+ * The training curves of a tape: the losses on the left axis, the validation metrics on the right. A curve holds the
+ * steps whose value is a number: a run that ended `diverged` shows what it did before, and its status says the rest.
+ */
 export function curvesOf(run: Run, unit: string): Exposition | undefined {
   const series: CurveSeries[] = []
   const add = (path: string, name: string, extra: Partial<CurveSeries>): void => {
     const s = metricSeries(run, path)
-    if (s.steps.length > 0) series.push({ name, x: s.steps, y: s.values, ...extra })
+    const finite = s.values.map((v) => Number.isFinite(v))
+    const y = s.values.filter((_, i) => finite[i])
+    if (y.length > 0) series.push({ name, x: s.steps.filter((_, i) => finite[i]), y, ...extra })
   }
   add('train/loss', 'train loss', { group: 'loss' })
   add('eval/loss', 'validation loss', { group: 'loss' })

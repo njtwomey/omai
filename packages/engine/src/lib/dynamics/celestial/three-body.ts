@@ -273,11 +273,18 @@ export type ThreeBodyPath = 'mass/t' | 'mass/position' | 'mass/velocity' | 'mass
 
 /** What a restricted three-body run logs. */
 export const threeBodyContract: Contract<FlowState, ThreeBodyPath> = defineContract({
-  'mass/t': scalar({ description: 'time' }),
+  'mass/t': scalar({ description: 'time', quantity: 'progress' }),
   'mass/position': tensor({ role: 'state', shape: ['dim'], description: 'the test mass in the rotating frame' }),
   'mass/velocity': tensor({ role: 'state', shape: ['dim'], description: 'its velocity in the rotating frame' }),
-  'mass/jacobi': scalar({ description: 'the Jacobi constant 2 Omega - v^2, conserved by the exact flow' }),
-  'mass/jacobiDrift': scalar({ description: 'the Jacobi constant minus its starting value', direction: 'lower' }),
+  'mass/jacobi': scalar({
+    description: 'the Jacobi constant 2 Omega - v^2, conserved by the exact flow',
+    quantity: 'invariant',
+  }),
+  'mass/jacobiDrift': scalar({
+    description: 'the Jacobi constant minus its starting value',
+    direction: 'lower',
+    quantity: 'invariant',
+  }),
 })
 
 /** Options of {@link restrictedThreeBodyAlgorithm}. */

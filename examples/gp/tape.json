@@ -1,7 +1,7 @@
 {
   "schema": "omai.tape/1",
   "method": "gp/regression",
-  "seed": 0,
+  "seed": 1,
   "title": "A Gaussian process, tuned by a gradient",
   "variants": [
     {
@@ -23,9 +23,9 @@
         "events": [
           {
             "type": "run",
-            "runId": "gp/regression:0",
+            "runId": "gp/regression:1",
             "name": "gp/regression",
-            "seed": 0,
+            "seed": 1,
             "version": "0.1.17",
             "config": {
               "alpha": 0.03,
@@ -36,6 +36,14 @@
                 "gradTol": 0.00001,
                 "kind": "lbfgsb"
               }
+            },
+            "data": {
+              "shape": {
+                "x": [14,1],
+                "y": [14]
+              },
+              "columns": ["x"],
+              "targets": ["y"]
             },
             "channels": {
               "metrics": {
@@ -74,7 +82,7 @@
           },
           {
             "type": "checkpoint",
-            "runId": "gp/regression:0",
+            "runId": "gp/regression:1",
             "step": 0,
             "state": {
               "run": 0,
@@ -110,14 +118,14 @@
           },
           {
             "type": "metric",
-            "runId": "gp/regression:0",
+            "runId": "gp/regression:1",
             "step": 0,
             "name": "gp/logMarginalLikelihood",
             "value": -5.948047621178982
           },
           {
             "type": "tensor",
-            "runId": "gp/regression:0",
+            "runId": "gp/regression:1",
             "step": 0,
             "name": "gp/hyper",
             "role": "param",
@@ -142,14 +150,14 @@
           },
           {
             "type": "metric",
-            "runId": "gp/regression:0",
+            "runId": "gp/regression:1",
             "step": 1,
             "name": "gp/logMarginalLikelihood",
             "value": -5.664744493065061
           },
           {
             "type": "tensor",
-            "runId": "gp/regression:0",
+            "runId": "gp/regression:1",
             "step": 1,
             "name": "gp/hyper",
             "role": "param",
@@ -174,14 +182,14 @@
           },
           {
             "type": "metric",
-            "runId": "gp/regression:0",
+            "runId": "gp/regression:1",
             "step": 2,
             "name": "gp/logMarginalLikelihood",
             "value": -5.303475890808618
           },
           {
             "type": "tensor",
-            "runId": "gp/regression:0",
+            "runId": "gp/regression:1",
             "step": 2,
             "name": "gp/hyper",
             "role": "param",
@@ -206,14 +214,14 @@
           },
           {
             "type": "metric",
-            "runId": "gp/regression:0",
+            "runId": "gp/regression:1",
             "step": 3,
             "name": "gp/logMarginalLikelihood",
             "value": -4.900402349460239
           },
           {
             "type": "tensor",
-            "runId": "gp/regression:0",
+            "runId": "gp/regression:1",
             "step": 3,
             "name": "gp/hyper",
             "role": "param",
@@ -238,14 +246,14 @@
           },
           {
             "type": "metric",
-            "runId": "gp/regression:0",
+            "runId": "gp/regression:1",
             "step": 4,
             "name": "gp/logMarginalLikelihood",
             "value": -4.246204412096002
           },
           {
             "type": "tensor",
-            "runId": "gp/regression:0",
+            "runId": "gp/regression:1",
             "step": 4,
             "name": "gp/hyper",
             "role": "param",
@@ -270,7 +278,7 @@
           },
           {
             "type": "checkpoint",
-            "runId": "gp/regression:0",
+            "runId": "gp/regression:1",
             "step": 5,
             "state": {
               "run": 0,
@@ -380,14 +388,14 @@
           },
           {
             "type": "metric",
-            "runId": "gp/regression:0",
+            "runId": "gp/regression:1",
             "step": 5,
             "name": "gp/logMarginalLikelihood",
             "value": -3.7376503770976157
           },
           {
             "type": "tensor",
-            "runId": "gp/regression:0",
+            "runId": "gp/regression:1",
             "step": 5,
             "name": "gp/hyper",
             "role": "param",
@@ -412,14 +420,14 @@
           },
           {
             "type": "metric",
-            "runId": "gp/regression:0",
+            "runId": "gp/regression:1",
             "step": 6,
             "name": "gp/logMarginalLikelihood",
             "value": -3.5928298470200914
           },
           {
             "type": "tensor",
-            "runId": "gp/regression:0",
+            "runId": "gp/regression:1",
             "step": 6,
             "name": "gp/hyper",
             "role": "param",
@@ -444,14 +452,14 @@
           },
           {
             "type": "metric",
-            "runId": "gp/regression:0",
+            "runId": "gp/regression:1",
             "step": 7,
             "name": "gp/logMarginalLikelihood",
             "value": -3.572318668355855
           },
           {
             "type": "tensor",
-            "runId": "gp/regression:0",
+            "runId": "gp/regression:1",
             "step": 7,
             "name": "gp/hyper",
             "role": "param",
@@ -476,14 +484,14 @@
           },
           {
             "type": "metric",
-            "runId": "gp/regression:0",
+            "runId": "gp/regression:1",
             "step": 8,
             "name": "gp/logMarginalLikelihood",
             "value": -3.5718893937628255
           },
           {
             "type": "tensor",
-            "runId": "gp/regression:0",
+            "runId": "gp/regression:1",
             "step": 8,
             "name": "gp/hyper",
             "role": "param",
@@ -508,14 +516,14 @@
           },
           {
             "type": "metric",
-            "runId": "gp/regression:0",
+            "runId": "gp/regression:1",
             "step": 9,
             "name": "gp/logMarginalLikelihood",
             "value": -3.5718722165700925
           },
           {
             "type": "tensor",
-            "runId": "gp/regression:0",
+            "runId": "gp/regression:1",
             "step": 9,
             "name": "gp/hyper",
             "role": "param",
@@ -540,7 +548,7 @@
           },
           {
             "type": "checkpoint",
-            "runId": "gp/regression:0",
+            "runId": "gp/regression:1",
             "step": 10,
             "state": {
               "run": 0,
@@ -690,14 +698,14 @@
           },
           {
             "type": "metric",
-            "runId": "gp/regression:0",
+            "runId": "gp/regression:1",
             "step": 10,
             "name": "gp/logMarginalLikelihood",
             "value": -3.5718722147918367
           },
           {
             "type": "tensor",
-            "runId": "gp/regression:0",
+            "runId": "gp/regression:1",
             "step": 10,
             "name": "gp/hyper",
             "role": "param",
@@ -722,7 +730,7 @@
           },
           {
             "type": "end",
-            "runId": "gp/regression:0",
+            "runId": "gp/regression:1",
             "status": "converged",
             "steps": 11,
             "summary": {

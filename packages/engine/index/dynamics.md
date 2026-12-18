@@ -4,7 +4,7 @@
 
 Differential equations, nonlinear dynamics, control and filtering: ODE and PDE solvers with dense output, events and adjoint gradients; vector fields, named systems (predator and prey, Lorenz, Van der Pol, a pendulum, an epidemic), maps and chaos; LQR, MPC, PID and trajectory optimisation; Kalman, particle and changepoint filters; and system identification.
 
-174 entries, too many for one page, so this one has the names by folder and file. For a line on each,
+207 entries, too many for one page, so this one has the names by folder and file. For a line on each,
 with its `path:line`, open the page linked under the folder, or search that page for the name.
 
 ## dynamics
@@ -12,12 +12,13 @@ with its `path:line`, open the page linked under the folder, or search that page
 Files in `src/lib/dynamics/`; import from `omai-engine/dynamics`. One line per name: [dynamics/top.md](dynamics/top.md).
 
 - `fields.ts`: Vector-field analysis: equilibria, Jacobians, divergence for phase portraits. Names: `classifyFixedPoint`, `fixedPoints`, `nullclines`, `streamline`
-- `maps.ts`: Iterated maps and chaos: logistic, Henon, standard map. Names: `bifurcationDiagram`, `circleMap`, `cobweb`, `henonMap`, `ikedaMap`, `logisticMap`, `lyapunovExponents`, `orbit`, `sineMap`, `standardMap`, `tentMap`, `withKernel`, `orbitAlgorithm`
+- `maps.ts`: Iterated maps and chaos: logistic, Henon, standard map. Names: `bifurcationDiagram`, `circleMap`, `cobweb`, `henonMap`, `ikedaMap`, `logisticMap`, `lyapunovCurve`, `lyapunovExponents`, `orbit`, `sineMap`, `standardMap`, `tentMap`, `withKernel`, `orbitAlgorithm`
 - `epidemics.ts`: `epidemicAlgorithm`
 - `flocking.ts`: `boidsAlgorithm`
 - `identification.ts`: `armax`, `dmd`, `edmd`, `n4sid`, `sindy`, `rlsAlgorithm`
 - `mechanics.ts`: `doublePendulumField`, `lagrangianAccelerations`, `lagrangianEnergies`
 - `named-systems.ts`: `dampedPendulumField`, `lorenzField`, `lotkaVolterraField`, `rosslerField`, `sirField`, `vanDerPolField`, `namedSystems`
+- `neurons.ts`: `fitzHughNagumoField`, `fitzHughNagumoHopf`, `fitzHughNagumoNeuron`, `hodgkinHuxleyField`, `hodgkinHuxleyGates`, `hodgkinHuxleyNeuron`, `interspikeIntervals`, `izhikevichField`, `izhikevichNeuron`, `leakyIntegrateAndFireField`, `leakyIntegrateAndFireNeuron`, `lifInterspikeInterval`, `neuronAlgorithm`, `izhikevichPresets`
 - `nonlinear.ts`: `continueEquilibria`, `correlationDimension`, `delayEmbedding`, `limitCycle`, `lyapunovSpectrum`, `poincareSection`, `continuationAlgorithm`
 - `synchronisation.ts`: `kuramotoAlgorithm`
 
@@ -60,6 +61,7 @@ Files in `src/lib/dynamics/control/`; import from `omai-engine/dynamics/control`
 
 - `adaptive.ts`: `mracAlgorithm`
 - `indirect.ts`: `pontryaginAlgorithm`
+- `lqg-loop.ts`: `lqgLoopAlgorithm`
 - `optimal.ts`: `dlqr`, `lqe`, `lqg`, `lqr`
 - `pid.ts`: `pid`, `simulatePid`, `zieglerNichols`, `pidLoopAlgorithm`, `relayAutotuneAlgorithm`
 - `placement.ts`: `acker`, `placeAlgorithm`
@@ -75,10 +77,11 @@ Files in `src/lib/dynamics/filtering/`; import from `omai-engine/dynamics/filter
 
 - `changepoint.ts`: `binarySegmentation`, `bocpd`, `mapChangepoints`, `pelt`, `binarySegmentationAlgorithm`, `bocpdAlgorithm`, `peltAlgorithm`
 - `em.ts`: `kalmanEm`, `emAlgorithm`
-- `kalman.ts`: `kalmanFilter`, `rtsSmoother`, `steadyStateKalman`, `kalmanFilterAlgorithm`
+- `kalman.ts`: `kalmanFilter`, `rtsSmoother`, `steadyStateKalman`, `kalmanFilterAlgorithm`, `rtsSmootherAlgorithm`, `kalmanFilterChannels`, `rtsSmootherChannels`
 - `nonlinear.ts`: `ensembleKalmanFilter`, `extendedKalmanFilter`, `unscentedKalmanFilter`, `ensembleKalmanAlgorithm`, `extendedKalmanAlgorithm`, `unscentedKalmanAlgorithm`
 - `particle.ts`: `bootstrapParticleFilter`, `particleSmoother`, `auxiliaryParticleAlgorithm`, `bootstrapParticleAlgorithm`
 - `pmcmc.ts`: `particleGibbs`, `pmmhKernel`
+- `tracking.ts`: `constantVelocityModel`
 
 ## dynamics/fractals
 
@@ -119,5 +122,8 @@ Files in `src/lib/dynamics/pde/`; import from `omai-engine/dynamics/pde`. One li
 - `finite-element.ts`: `solveFem`, `heatFemAlgorithm`
 - `finite-volume.ts`: `burgersRiemann`, `conservationLaw`, `conservationLawAlgorithm`
 - `fokker-planck.ts`: `fokkerPlanck`, `stationaryDensity`, `fokkerPlanckAlgorithm`
+- `mesh-heat.ts`: `meshHeatRollout`, `messageWeights`, `meshHeatAlgorithm`
+- `periodic-heat.ts`: `applyModeMultiplier`, `evaluateSeries`, `fitPhysicsInformedMultiplier`, `fourierSeries`, `heatSeriesSolution`
+- `problems.ts`: `burgersProblem`, `convectionProblem`, `heatProblem`, `layerProblem`, `poissonProblem`
 - `spectral.ts`: `allenCahn`, `chebyshevBvp`, `kdv`, `kuramotoSivashinsky`, `spectralEtdrk4Algorithm`
 - `stability.ts`: `vonNeumann`

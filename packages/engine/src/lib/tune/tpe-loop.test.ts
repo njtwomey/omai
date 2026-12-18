@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { key } from '../random/index.ts'
 import { choice, dict, int, real, type SpaceValue } from '../space/index.ts'
-import { iterate, runAlgorithm } from '../trace/index.ts'
+import { iterate, observedRun, recorder, runAlgorithm } from '../trace/index.ts'
 import {
   createStudy,
   defaultGamma,
   functionObjective,
   type TpeState,
   tpeAlgorithm,
+  tpeChannels,
   tpeProposal,
   tpeSampler,
   tune,
@@ -24,6 +25,31 @@ function trapezoid(x: readonly number[], f: readonly number[]): number {
   for (let i = 1; i < x.length; i++) s += 0.5 * ((f[i] ?? 0) + (f[i - 1] ?? 0)) * ((x[i] ?? 0) - (x[i - 1] ?? 0))
   return s
 }
+
+describe('tpeAlgorithm on a loss that is not a number', () => {
+  const half = (p: SpaceValue): number => ((p as number) > 0.6 ? Number.NaN : ((p as number) - 0.3) ** 2)
+
+  it('passes over it, counts it and keeps it out of the model', () => {
+    const { state, status } = runAlgorithm(tpeAlgorithm(half, real(0, 1)), { maxSteps: 40, seed: 0 })
+    expect(status).toBe('completed')
+    expect(state.best).toBeLessThan(0.01)
+    expect(state.incumbent).toBeLessThanOrEqual(0.6)
+    const lost = state.losses.filter(Number.isNaN).length
+    expect(lost).toBeGreaterThan(0)
+    expect(state.tally).toEqual({ succeeded: 40 - lost, nan: lost })
+    expect(state.good.every((g, i) => !g || !Number.isNaN(state.losses[i]))).toBe(true)
+    expect(Number.isNaN(state.threshold)).toBe(false)
+  })
+
+  it('ends diverged when no loss is a number', () => {
+    const { state, status } = runAlgorithm(
+      tpeAlgorithm(() => Number.NaN, real(0, 1)),
+      { maxSteps: 15, seed: 0 },
+    )
+    expect([status, state.best, state.incumbent]).toEqual(['diverged', Number.POSITIVE_INFINITY, undefined])
+    expect(state.tally).toEqual({ succeeded: 0, nan: 15 })
+  })
+})
 
 describe('tpeAlgorithm', () => {
   it('draws at random for the start-up trials, then models the good and bad groups', () => {
@@ -92,5 +118,31 @@ describe('tpeAlgorithm', () => {
     expect(state.best).toBeLessThan(0.5)
     const study = tune(functionObjective(quadratic), plane, { sampler: tpeSampler(), nTrials: 80, seed: 0 })
     expect(study.best?.values[0] ?? 9).toBeLessThan(0.5)
+  })
+})
+
+describe('the configurations tried on the tape of tpeAlgorithm', () => {
+  const space = dict({ x: real(-5, 5), y: int(-3, 3), kind: choice(['a', 'b']) })
+  const loss = (p: SpaceValue): number => {
+    const { x, y, kind } = p as { x: number; y: number; kind: string }
+    return (x - 1) ** 2 + y ** 2 + (kind === 'a' ? 0 : 1)
+  }
+
+  it('are one per step, in order, and give the losses on the tape again', () => {
+    const { observed, state } = observedRun(tpeAlgorithm(loss, space, { nStartupTrials: 3 }), tpeChannels, 'all', {
+      maxSteps: 8,
+      seed: 0,
+    })
+    expect(observed.params.values).toEqual(state.observations)
+    expect(Array.from(observed.params.steps.data)).toEqual([1, 2, 3, 4, 5, 6, 7, 8])
+    // The loss metric at step 0 is NaN: nothing has been tried yet.
+    const losses = Array.from(observed.loss.values.data).slice(1)
+    expect(observed.params.values.map((p) => loss(p as SpaceValue))).toEqual(losses)
+  })
+
+  it('stay off a tape that does not ask for them', () => {
+    const rec = recorder()
+    runAlgorithm(tpeAlgorithm(loss, space), { maxSteps: 3, seed: 0, tracer: rec })
+    expect(rec.events.filter((e) => e.type === 'message')).toEqual([])
   })
 })

@@ -33,6 +33,7 @@ import {
   channels,
   divergedIfNotFinite,
   type ObservationOf,
+  type ObservedMetrics,
   type RealSteps,
   stepChannels,
   type TensorSteps,
@@ -346,7 +347,7 @@ export function hopfieldRecallAlgorithm(
     reason: (_s, _t, status) =>
       status === 'converged' ? `no unit changed in ${n} updates and the state is stable` : undefined,
     observe: (s, t): ObservationOf<HopfieldRecallChannels> => {
-      const metrics: Record<string, number> = { 'recall/energy': s.energy, 'recall/flips': s.flips }
+      const metrics: ObservedMetrics<HopfieldRecallChannels> = { 'recall/energy': s.energy, 'recall/flips': s.flips }
       // A quiet count of zero after an update says that the update changed its unit.
       if (t > 0) metrics['recall/change'] = s.quiet === 0 ? 1 : 0
       if (stored !== undefined) metrics['recall/overlap'] = overlap(s.state)

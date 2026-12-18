@@ -148,6 +148,7 @@ export function restartOf(settings: EngineSettings, init: () => MpState, state: 
     sweeps: state.sweeps,
     updates: state.updates,
     improper: state.improper,
+    ...(state.repairs === undefined ? {} : { repairs: state.repairs }),
     restarts: k,
     damping,
     restartAt: state.sweeps,

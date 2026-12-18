@@ -26,6 +26,7 @@ import {
   type CountSteps,
   channels,
   defineContract,
+  type ObservationOf,
   type RealSteps,
   runAlgorithm,
   scalar,
@@ -156,7 +157,7 @@ function permutationImportanceRun(
       s.drops.length >= groups.length ? (s.drops.flat().some(Number.isNaN) ? 'diverged' : 'completed') : undefined,
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'a drop in score is not a number' : 'every feature has been permuted',
-    observe: (s) => ({
+    observe: (s): ObservationOf<PermutationImportanceChannels> => ({
       metrics: s.drops.length === 0 ? {} : { importance: meanOf(s.drops[s.drops.length - 1] ?? []) },
     }),
     serialise: (s) => stateToJson(s),
@@ -880,10 +881,10 @@ export interface DropColumnResult {
  * @example
  * ```ts
  * import { dropColumnImportance } from 'omai-engine/explain'
- * import { defineEstimator } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { tensor } from 'omai-engine/tensor'
  * // Predicts the first column (0 when it is dropped).
- * const firstOrZero = defineEstimator({ name: 'first', kind: 'regressor', fit: () => ({}), methods: () => ({ predict: (x) => tensor(x.map((row) => row[0] ?? 0)) }) }, {})
+ * const firstOrZero = defineEstimator({ name: 'first', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: () => ({ predict: (x) => tensor(x.map((row) => row[0] ?? 0)) }) }, {})
  * dropColumnImportance(firstOrZero, { x: [[1], [2]], y: [1, 2] }, { scoring: 'neg_mean_squared_error' }).importances // => [2.5]
  * ```
  */

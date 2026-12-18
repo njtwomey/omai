@@ -116,7 +116,7 @@ function cellValues(sites: readonly Enumerated[], index: number): Record<string,
  *   of cells and the largest cell probability.
  * @throws OmaiError with code `value` when the guide's enumerated sites have more joint states than `maxCells`.
  * @concept variational-inference
- * @index estimator ELBO with finite discrete latents summed out exactly: the model's by contraction, the guide's by cells.
+ * @index function ELBO with finite discrete latents summed out exactly: the model's by contraction, the guide's by cells.
  * @example
  * ```ts
  * import { traceEnumElbo } from 'omai-engine/probprog'

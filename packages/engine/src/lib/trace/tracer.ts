@@ -7,7 +7,7 @@
 import { type Json, VERSION } from '../base/index.ts'
 import { isTensor, type NestedArray, tensor, type Value } from '../tensor/index.ts'
 import { EventTape } from './_tape.ts'
-import type { CheckpointEvent, RunStatus, TensorRole, TraceEvent } from './events.ts'
+import type { CheckpointEvent, DataCard, RunStatus, TensorRole, TraceEvent } from './events.ts'
 import { changed, channelSelected, childPolicy, onSchedule, policies, type TracePolicy } from './policy.ts'
 import { schemaToJson, type TraceSchema } from './schema.ts'
 import { subsample, summarise } from './summaries.ts'
@@ -173,7 +173,13 @@ function copyOf(data: ArrayLike<number>): number[] {
 export interface RunInfo {
   readonly name: string
   readonly seed: number | null
+  /** The words of the root key, for a run whose draws are not a seed's. */
+  readonly key?: readonly [number, number]
+  /** The run starts from a state changed by hand (a fork with an edit). */
+  readonly edited?: boolean
   readonly config: Json
+  /** The shape and names of the data the run is given. */
+  readonly data?: DataCard
   readonly runId?: string
   readonly parent?: string
   readonly schema?: TraceSchema
@@ -243,13 +249,21 @@ export function startRun(tracer: Tracer, info: RunInfo): RunHandle {
   const lastTensor = new Map<string, Float64Array>()
   let count = 0
   let bytes = 0
+  let dropped = 0
   let children = 0
   const emit = (event: TraceEvent, always = false): void => {
     if (!enabled) return
-    if (!always && count >= policy.maxEvents) return
+    // What is over the budget is counted, for the end event to say: the tape is not whole.
+    if (!always && count >= policy.maxEvents) {
+      dropped += 1
+      return
+    }
     if (budgetBytes) {
       const size = JSON.stringify(event).length
-      if (!always && bytes + size > policy.maxBytes) return
+      if (!always && bytes + size > policy.maxBytes) {
+        dropped += 1
+        return
+      }
       bytes += size
     }
     count += 1
@@ -263,8 +277,11 @@ export function startRun(tracer: Tracer, info: RunInfo): RunHandle {
         runId,
         name: info.name,
         seed: info.seed,
+        ...(info.key === undefined ? {} : { key: info.key }),
+        ...(info.edited === true ? { edited: true } : {}),
         version: VERSION,
         config: info.config,
+        ...(info.data === undefined ? {} : { data: info.data }),
         ...(info.parent === undefined ? {} : { parent: info.parent }),
         ...(info.schema === undefined ? {} : { channels: schemaToJson(info.schema) }),
       },
@@ -341,7 +358,9 @@ export function startRun(tracer: Tracer, info: RunInfo): RunHandle {
       emit({ type: 'log', runId, step, level, text })
     },
     end: (status, steps, summary = {}, reason) => {
-      emit({ type: 'end', runId, status, steps, summary, ...(reason === undefined ? {} : { reason }) }, true)
+      const why = reason === undefined ? {} : { reason }
+      const lost = dropped === 0 ? {} : { dropped }
+      emit({ type: 'end', runId, status, steps, summary, ...why, ...lost }, true)
     },
     child: (childInfo) => {
       children += 1

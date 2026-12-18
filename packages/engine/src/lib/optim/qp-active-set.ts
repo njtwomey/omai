@@ -10,10 +10,14 @@ import {
   type Algorithm,
   type ChannelTable,
   channels,
+  type ObservationOf,
   type RealSteps,
   runStatusOf,
+  type Stepped,
+  stepChannel,
   stepChannels,
   type TensorSteps,
+  valueTypes,
 } from '../trace/index.ts'
 import { matVec, programmingReason, quadraticValue, solveDense } from './_programming.ts'
 import { linprogSimplex } from './linear-programming.ts'
@@ -53,6 +57,9 @@ function independent(rows: readonly Float64Array[], basis: Float64Array[]): bool
   })
 }
 
+/** One record of the `workingSetChange` channel: the row added and the row removed (-1: none) and the step length. */
+export type QpWorkingSetChange = { readonly added: number; readonly removed: number; readonly step: number }
+
 /** What {@link qpActiveSetAlgorithm} writes. */
 export interface QpActiveSetChannels {
   readonly objective: RealSteps
@@ -60,6 +67,7 @@ export interface QpActiveSetChannels {
   readonly direction: RealSteps
   readonly step: RealSteps
   readonly x: TensorSteps<'float64'>
+  readonly workingSetChange: Stepped<readonly QpWorkingSetChange[]>
 }
 
 /**
@@ -68,7 +76,7 @@ export interface QpActiveSetChannels {
  * @example
  * ```ts
  * import { qpActiveSetChannels } from 'omai-engine/optim'
- * Object.keys(qpActiveSetChannels) // => ['objective', 'workingSet', 'direction', 'step', 'x']
+ * Object.keys(qpActiveSetChannels) // => ['objective', 'workingSet', 'direction', 'step', 'x', 'workingSetChange']
  * ```
  */
 export const qpActiveSetChannels: ChannelTable<QpActiveSetChannels> = {
@@ -77,6 +85,10 @@ export const qpActiveSetChannels: ChannelTable<QpActiveSetChannels> = {
   direction: stepChannels.real('the largest entry of the step the working set asks for: zero at its optimum', 'lower'),
   step: stepChannels.real('step length along the subproblem direction'),
   x: stepChannels.float64('current iterate', 'n'),
+  workingSetChange: stepChannel(
+    'a row added to (blocking) or removed from the working set',
+    valueTypes.record({ added: valueTypes.integer(), removed: valueTypes.integer(), step: valueTypes.real() }),
+  ),
 }
 
 /**
@@ -200,7 +212,7 @@ export function qpActiveSetAlgorithm(
         step: { description: qpActiveSetChannels.step.description, quantity: 'step' },
       },
       tensors: { x: { role: 'param', description: qpActiveSetChannels.x.description, shape: ['n'] } },
-      messages: { workingSet: { description: 'a row added to (blocking) or removed from the working set' } },
+      messages: { workingSetChange: { description: qpActiveSetChannels.workingSetChange.description } },
     }),
     init: () => {
       let x: Float64Array
@@ -315,7 +327,7 @@ export function qpActiveSetAlgorithm(
     },
     done: (s) => (s.finished ? runStatusOf(s.solution.status) : undefined),
     reason: (s) => (s.finished ? programmingReason(s.solution.status) : undefined),
-    observe: (s) => ({
+    observe: (s): ObservationOf<QpActiveSetChannels> => ({
       metrics: {
         objective: s.solution.fun,
         workingSet: s.working.length,
@@ -323,7 +335,7 @@ export function qpActiveSetAlgorithm(
         ...(s.last === undefined ? {} : { step: s.last.step }),
       },
       tensors: { x: { role: 'param', value: s.x } },
-      ...(s.last === undefined ? {} : { messages: [{ kind: 'workingSet', payload: { ...s.last } }] }),
+      ...(s.last === undefined ? {} : { messages: [{ kind: 'workingSetChange', payload: { ...s.last } }] }),
     }),
   }
 }

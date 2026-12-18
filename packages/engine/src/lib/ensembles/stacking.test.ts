@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { gaussianNB, leastSquares, logisticRegression } from '../../testing/learn.ts'
 import { classificationSet, regressionSet } from '../../testing/supervised.ts'
 import { iris } from '../datasets/index.ts'
+import { mlpClassifier } from '../learn/mlp.ts'
 import { crossValPredict } from '../learn/model-selection/cross-validation.ts'
+import { linearModel } from '../linear/index.ts'
 import { key } from '../random/index.ts'
-import { toFlat } from '../tensor/index.ts'
-import { Log, metricSeries, tensorSeries } from '../trace/index.ts'
+import { type Tensor, toArray, toFlat } from '../tensor/index.ts'
+import { Log, metricSeries, type Run, tensorSeries } from '../trace/index.ts'
 import { decisionTreeClassifier, decisionTreeRegressor } from '../trees/decision-tree.ts'
 import { stackingClassifier, stackingRegressor, votingClassifier, votingRegressor } from './stacking.ts'
 
@@ -116,8 +118,58 @@ describe('stacking', () => {
     expect(s.fittedAt(2).params.final).toBeNull()
   })
 
+  it('ends diverged when a fit of a base breaks down, as a network over features of 1e200 does', () => {
+    const network = mlpClassifier({ hidden: [4], optimiser: 'sgd', learningRate: 1, epochs: 5 })
+    const huge = {
+      x: Array.from({ length: 24 }, (_, i) => [1e200 * (Math.sin(i * 1.3) + (i % 2)), 1e200 * Math.cos(i * 0.7)]),
+      y: Array.from({ length: 24 }, (_, i) => i % 2),
+    }
+    for (const est of [votingClassifier, stackingClassifier]) {
+      const fitted = est({ estimators: [['network', network]], cv: 2 }).fit(huge, { key: key(0) })
+      const end = (fitted.run as Run).events.find((e) => e.type === 'end')
+      expect(end).toMatchObject({
+        status: 'diverged',
+        reason: 'a fit of the base estimator gives values that are not numbers',
+      })
+    }
+  })
+
   it('rejects bad hyperparameters', () => {
     expect(() => votingClassifier({ estimators: [] }).fit(flowers)).toThrow(/at least one/)
     expect(() => votingClassifier({ estimators: bases, weights: [1] }).fit(moons)).toThrow(/weights/)
+  })
+})
+
+describe('the matrix a stack learns from', () => {
+  const [x, y] = [sine.x, toFlat(sine.y) as number[]]
+  const two = [
+    ['stump', decisionTreeRegressor({ maxDepth: 1, record: 0 })],
+    ['tree', decisionTreeRegressor({ maxDepth: 4, record: 0 })],
+  ] as const
+  const nonNegative = linearModel({ positive: true })
+
+  it('is kept in the fit, and a non-negative final estimator weighs its columns', () => {
+    const f = stackingRegressor({ estimators: two, final: nonNegative, cv: 4 }).fit({ x, y }, { key: key(5) })
+    const z = f.params.outOfFold ?? []
+    expect(z).toHaveLength(80)
+    expect(f.params.holdout).toBeNull()
+    const direct = nonNegative.fit({ x: z, y }).params
+    expect(f.params.weights).toEqual(direct.coef)
+    expect(f.params.weights.every((w) => w >= 0)).toBe(true)
+  })
+
+  it('under blending is the held-out rows, seen by bases fitted to the others', () => {
+    const f = stackingRegressor({ estimators: two, final: nonNegative, blend: 0.25 }).fit({ x, y }, { key: key(6) })
+    const holdout = f.params.holdout ?? []
+    expect(holdout).toHaveLength(20)
+    const rest = [...Array(80).keys()].filter((i) => !holdout.includes(i))
+    const all = toArray(x) as unknown as number[][]
+    const rows = (of: number[]): number[][] => of.map((i) => all[i] ?? [])
+    for (const [j, [, base]] of two.entries()) {
+      const alone = base.fit({ x: rows(rest), y: rest.map((i) => y[i] ?? 0) })
+      const want = toFlat(alone.predict?.(rows(holdout)) as Tensor) as number[]
+      expect((f.params.outOfFold ?? []).map((r) => r[j])).toEqual(want)
+    }
+    expect(() => stackingRegressor({ estimators: two, blend: 1 }).fit({ x, y })).toThrow(/blending/)
   })
 })

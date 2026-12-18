@@ -2,6 +2,32 @@
   "schema": "omai.fixtures/1",
   "fixtures": [
     {
+      "fixture": "agents/gittins.json",
+      "source": "oracle/cases/agents/gittins.py",
+      "reference": {
+        "numpy": "2.5.4"
+      },
+      "cases": 4
+    },
+    {
+      "fixture": "anomaly/deep_svdd.json",
+      "source": "oracle/cases/anomaly/deep_svdd.py",
+      "reference": {
+        "torch": "2.14.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 3
+    },
+    {
+      "fixture": "anomaly/isolation.json",
+      "source": "oracle/cases/anomaly/isolation.py",
+      "reference": {
+        "scikit-learn": "1.9.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 4
+    },
+    {
       "fixture": "anomaly/lof.json",
       "source": "oracle/cases/anomaly/lof.py",
       "reference": {
@@ -9,6 +35,32 @@
         "numpy": "2.5.4"
       },
       "cases": 11
+    },
+    {
+      "fixture": "anomaly/marginal_scores.json",
+      "source": "oracle/cases/anomaly/marginal_scores.py",
+      "reference": {
+        "numpy": "2.5.4"
+      },
+      "cases": 5
+    },
+    {
+      "fixture": "anomaly/neighbours.json",
+      "source": "oracle/cases/anomaly/neighbours.py",
+      "reference": {
+        "scikit-learn": "1.9.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 13
+    },
+    {
+      "fixture": "anomaly/pca_detector.json",
+      "source": "oracle/cases/anomaly/pca_detector.py",
+      "reference": {
+        "scikit-learn": "1.9.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 5
     },
     {
       "fixture": "causal/designs.json",
@@ -47,12 +99,32 @@
       "cases": 8
     },
     {
+      "fixture": "causal/policy.json",
+      "source": "oracle/cases/causal/policy.py",
+      "reference": {
+        "numpy": "2.5.4",
+        "scipy": "1.18.1",
+        "statsmodels": "0.15.0"
+      },
+      "cases": 10
+    },
+    {
       "fixture": "causal/sensitivity.json",
       "source": "oracle/cases/causal/sensitivity.py",
       "reference": {
         "scipy": "1.18.1"
       },
       "cases": 5
+    },
+    {
+      "fixture": "cluster/agglomerative.json",
+      "source": "oracle/cases/cluster/agglomerative.py",
+      "reference": {
+        "scikit-learn": "1.9.1",
+        "scipy": "1.18.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 20
     },
     {
       "fixture": "cluster/biclustering.json",
@@ -73,6 +145,67 @@
       "cases": 6
     },
     {
+      "fixture": "cluster/constrained.json",
+      "source": "oracle/cases/cluster/constrained.py",
+      "reference": {
+        "numpy": "2.5.4"
+      },
+      "cases": 2
+    },
+    {
+      "fixture": "cluster/deep_clustering.json",
+      "source": "oracle/cases/cluster/deep_clustering.py",
+      "reference": {
+        "scipy": "1.18.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 5
+    },
+    {
+      "fixture": "cluster/exemplar.json",
+      "source": "oracle/cases/cluster/exemplar.py",
+      "reference": {
+        "scikit-learn": "1.9.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 10
+    },
+    {
+      "fixture": "cluster/fuzzy.json",
+      "source": "oracle/cases/cluster/fuzzy.py",
+      "reference": {
+        "numpy": "2.5.4"
+      },
+      "cases": 3
+    },
+    {
+      "fixture": "cluster/hdbscan.json",
+      "source": "oracle/cases/cluster/hdbscan.py",
+      "reference": {
+        "scikit-learn": "1.9.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 6
+    },
+    {
+      "fixture": "cluster/kmeans_minibatch.json",
+      "source": "oracle/cases/cluster/kmeans_minibatch.py",
+      "reference": {
+        "scikit-learn": "1.9.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 4
+    },
+    {
+      "fixture": "cluster/kmeans_variants.json",
+      "source": "oracle/cases/cluster/kmeans_variants.py",
+      "reference": {
+        "scikit-learn": "1.9.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 11
+    },
+    {
       "fixture": "cluster/mean_shift.json",
       "source": "oracle/cases/cluster/mean_shift.py",
       "reference": {
@@ -80,6 +213,40 @@
         "numpy": "2.5.4"
       },
       "cases": 7
+    },
+    {
+      "fixture": "cluster/medoids.json",
+      "source": "oracle/cases/cluster/medoids.py",
+      "reference": {
+        "numpy": "2.5.4"
+      },
+      "cases": 15
+    },
+    {
+      "fixture": "cluster/optics_xi.json",
+      "source": "oracle/cases/cluster/optics_xi.py",
+      "reference": {
+        "scikit-learn": "1.9.1"
+      },
+      "cases": 18
+    },
+    {
+      "fixture": "cluster/spectral.json",
+      "source": "oracle/cases/cluster/spectral.py",
+      "reference": {
+        "scikit-learn": "1.9.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 5
+    },
+    {
+      "fixture": "cluster/subspace.json",
+      "source": "oracle/cases/cluster/subspace.py",
+      "reference": {
+        "scikit-learn": "1.9.1",
+        "scipy": "1.18.1"
+      },
+      "cases": 4
     },
     {
       "fixture": "covariance/graph_selection.json",
@@ -93,6 +260,15 @@
     {
       "fixture": "covariance/graphical_lasso.json",
       "source": "oracle/cases/covariance/graphical_lasso.py",
+      "reference": {
+        "scikit-learn": "1.9.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 14
+    },
+    {
+      "fixture": "covariance/model_selection.json",
+      "source": "oracle/cases/covariance/model_selection.py",
       "reference": {
         "scikit-learn": "1.9.1",
         "numpy": "2.5.4"
@@ -124,7 +300,15 @@
       "reference": {
         "numpy": "2.5.4"
       },
-      "cases": 14
+      "cases": 26
+    },
+    {
+      "fixture": "covariance/poet.json",
+      "source": "oracle/cases/covariance/poet.py",
+      "reference": {
+        "numpy": "2.5.4"
+      },
+      "cases": 6
     },
     {
       "fixture": "covariance/rank.json",
@@ -142,7 +326,26 @@
         "scikit-learn": "1.9.1",
         "numpy": "2.5.4"
       },
-      "cases": 4
+      "cases": 6
+    },
+    {
+      "fixture": "covariance/scatter.json",
+      "source": "oracle/cases/covariance/scatter.py",
+      "reference": {
+        "statsmodels": "0.15.0",
+        "scipy": "1.18.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 12
+    },
+    {
+      "fixture": "covariance/shrinkage.json",
+      "source": "oracle/cases/covariance/shrinkage.py",
+      "reference": {
+        "scikit-learn": "1.9.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 8
     },
     {
       "fixture": "covariance/shrinkage_targets.json",
@@ -152,6 +355,23 @@
         "numpy": "2.5.4"
       },
       "cases": 45
+    },
+    {
+      "fixture": "covariance/spectral.json",
+      "source": "oracle/cases/covariance/spectral.py",
+      "reference": {
+        "numpy": "2.5.4"
+      },
+      "cases": 6
+    },
+    {
+      "fixture": "covariance/student_t.json",
+      "source": "oracle/cases/covariance/student_t.py",
+      "reference": {
+        "scipy": "1.18.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 2
     },
     {
       "fixture": "data/batching.json",
@@ -249,6 +469,22 @@
       "cases": 4
     },
     {
+      "fixture": "decomposition/convolutional_method.json",
+      "source": "oracle/cases/decomposition/convolutional_method.py",
+      "reference": {
+        "scikit-learn": "1.9.1"
+      },
+      "cases": 3
+    },
+    {
+      "fixture": "decomposition/cross_decomposition.json",
+      "source": "oracle/cases/decomposition/cross_decomposition.py",
+      "reference": {
+        "scikit-learn": "1.9.1"
+      },
+      "cases": 6
+    },
+    {
       "fixture": "decomposition/dictionary_learning.json",
       "source": "oracle/cases/decomposition/dictionary_learning.py",
       "reference": {
@@ -256,6 +492,14 @@
         "numpy": "2.5.4"
       },
       "cases": 36
+    },
+    {
+      "fixture": "decomposition/ica.json",
+      "source": "oracle/cases/decomposition/ica.py",
+      "reference": {
+        "scikit-learn": "1.9.1"
+      },
+      "cases": 3
     },
     {
       "fixture": "decomposition/ica_deflation.json",
@@ -293,12 +537,63 @@
       "cases": 9
     },
     {
+      "fixture": "decomposition/oblique_rotation.json",
+      "source": "oracle/cases/decomposition/oblique_rotation.py",
+      "reference": {
+        "statsmodels": "0.15.0",
+        "numpy": "2.5.4"
+      },
+      "cases": 8
+    },
+    {
+      "fixture": "decomposition/oja.json",
+      "source": "oracle/cases/decomposition/oja.py",
+      "reference": {
+        "scikit-learn": "1.9.1"
+      },
+      "cases": 5
+    },
+    {
+      "fixture": "decomposition/pca.json",
+      "source": "oracle/cases/decomposition/pca.py",
+      "reference": {
+        "scikit-learn": "1.9.1"
+      },
+      "cases": 3
+    },
+    {
+      "fixture": "decomposition/random_projection.json",
+      "source": "oracle/cases/decomposition/random_projection.py",
+      "reference": {
+        "scikit-learn": "1.9.1"
+      },
+      "cases": 10
+    },
+    {
       "fixture": "decomposition/rank_regression.json",
       "source": "oracle/cases/decomposition/rank_regression.py",
       "reference": {
         "scikit-learn": "1.9.1"
       },
       "cases": 18
+    },
+    {
+      "fixture": "decomposition/regularised_cca.json",
+      "source": "oracle/cases/decomposition/regularised_cca.py",
+      "reference": {
+        "scipy": "1.18.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 5
+    },
+    {
+      "fixture": "decomposition/robust_pca.json",
+      "source": "oracle/cases/decomposition/robust_pca.py",
+      "reference": {
+        "cvxpy": "1.9.3",
+        "numpy": "2.5.4"
+      },
+      "cases": 2
     },
     {
       "fixture": "decomposition/truncated_svd.json",
@@ -404,6 +699,14 @@
       "cases": 134
     },
     {
+      "fixture": "dists/continuous/lifetime.json",
+      "source": "oracle/cases/dists/continuous/lifetime.py",
+      "reference": {
+        "scipy": "1.18.1"
+      },
+      "cases": 460
+    },
+    {
       "fixture": "dists/continuous/normal.json",
       "source": "oracle/cases/dists/continuous/normal.py",
       "reference": {
@@ -427,6 +730,23 @@
         "scipy": "1.18.1"
       },
       "cases": 103
+    },
+    {
+      "fixture": "dists/continuous/shapes.json",
+      "source": "oracle/cases/dists/continuous/shapes.py",
+      "reference": {
+        "scipy": "1.18.1",
+        "torch": "2.14.1"
+      },
+      "cases": 440
+    },
+    {
+      "fixture": "dists/continuous/stable.json",
+      "source": "oracle/cases/dists/continuous/stable.py",
+      "reference": {
+        "scipy": "1.18.1"
+      },
+      "cases": 18
     },
     {
       "fixture": "dists/discrete/binary.json",
@@ -453,6 +773,14 @@
         "statsmodels": "0.15.0"
       },
       "cases": 103
+    },
+    {
+      "fixture": "dists/discrete/tails.json",
+      "source": "oracle/cases/dists/discrete/tails.py",
+      "reference": {
+        "scipy": "1.18.1"
+      },
+      "cases": 164
     },
     {
       "fixture": "dists/divergences.json",
@@ -516,6 +844,15 @@
       "source": "oracle/cases/dists/multivariate/directional.py",
       "reference": {
         "scipy": "1.18.1"
+      },
+      "cases": 19
+    },
+    {
+      "fixture": "dists/multivariate/joint.json",
+      "source": "oracle/cases/dists/multivariate/joint.py",
+      "reference": {
+        "scipy": "1.18.1",
+        "numpy": "2.5.4"
       },
       "cases": 19
     },
@@ -599,9 +936,10 @@
       "fixture": "dynamics/filtering/kalman.json",
       "source": "oracle/cases/dynamics/filtering/kalman.py",
       "reference": {
-        "filterpy": "1.4.5"
+        "filterpy": "1.4.5",
+        "statsmodels": "0.15.0"
       },
-      "cases": 6
+      "cases": 14
     },
     {
       "fixture": "dynamics/filtering/nonlinear.json",
@@ -627,6 +965,15 @@
         "scipy": "1.18.1"
       },
       "cases": 6
+    },
+    {
+      "fixture": "dynamics/neurons.json",
+      "source": "oracle/cases/dynamics/neurons.py",
+      "reference": {
+        "numpy": "2.5.4",
+        "scipy": "1.18.1"
+      },
+      "cases": 22
     },
     {
       "fixture": "dynamics/nonlinear.json",
@@ -691,6 +1038,32 @@
       "cases": 4
     },
     {
+      "fixture": "dynamics/pde/mesh_heat.json",
+      "source": "oracle/cases/dynamics/pde/mesh_heat.py",
+      "reference": {
+        "numpy": "2.5.4",
+        "scipy": "1.18.1"
+      },
+      "cases": 4
+    },
+    {
+      "fixture": "dynamics/pde/periodic_heat.json",
+      "source": "oracle/cases/dynamics/pde/periodic_heat.py",
+      "reference": {
+        "numpy": "2.5.4",
+        "scipy": "1.18.1"
+      },
+      "cases": 9
+    },
+    {
+      "fixture": "dynamics/pde/problems.json",
+      "source": "oracle/cases/dynamics/pde/problems.py",
+      "reference": {
+        "scipy": "1.18.1"
+      },
+      "cases": 2
+    },
+    {
       "fixture": "dynamics/pde/spectral.json",
       "source": "oracle/cases/dynamics/pde/spectral.py",
       "reference": {
@@ -724,6 +1097,14 @@
       "cases": 2
     },
     {
+      "fixture": "ensembles/boosting_constraints.json",
+      "source": "oracle/cases/ensembles/boosting_constraints.py",
+      "reference": {
+        "scikit-learn": "1.9.1"
+      },
+      "cases": 16
+    },
+    {
       "fixture": "ensembles/gradient_boosting.json",
       "source": "oracle/cases/ensembles/gradient_boosting.py",
       "reference": {
@@ -738,6 +1119,23 @@
         "scikit-learn": "1.9.1"
       },
       "cases": 7
+    },
+    {
+      "fixture": "ensembles/refresh.json",
+      "source": "oracle/cases/ensembles/refresh.py",
+      "reference": {
+        "scikit-learn": "1.9.1"
+      },
+      "cases": 5
+    },
+    {
+      "fixture": "explain/class_activation.json",
+      "source": "oracle/cases/explain/class_activation.py",
+      "reference": {
+        "torch": "2.14.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 5
     },
     {
       "fixture": "explain/gradients.json",
@@ -993,6 +1391,25 @@
       "cases": 39
     },
     {
+      "fixture": "gam/backfitting.json",
+      "source": "oracle/cases/gam/backfitting.py",
+      "reference": {
+        "scipy": "1.18.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 3
+    },
+    {
+      "fixture": "gam/estimators.json",
+      "source": "oracle/cases/gam/estimators.py",
+      "reference": {
+        "scipy": "1.18.1",
+        "numpy": "2.5.4",
+        "scikit-learn": "1.9.1"
+      },
+      "cases": 11
+    },
+    {
       "fixture": "gam/extended.json",
       "source": "oracle/cases/gam/extended.py",
       "reference": {
@@ -1010,6 +1427,15 @@
       "cases": 8
     },
     {
+      "fixture": "gam/neural.json",
+      "source": "oracle/cases/gam/neural.py",
+      "reference": {
+        "scipy": "1.18.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 3
+    },
+    {
       "fixture": "gam/outer.json",
       "source": "oracle/cases/gam/outer.py",
       "reference": {
@@ -1019,12 +1445,30 @@
       "cases": 4
     },
     {
+      "fixture": "gam/posterior.json",
+      "source": "oracle/cases/gam/posterior.py",
+      "reference": {
+        "statsmodels": "0.15.0",
+        "scipy": "1.18.1"
+      },
+      "cases": 16
+    },
+    {
       "fixture": "gam/reml.json",
       "source": "oracle/cases/gam/reml.py",
       "reference": {
         "statsmodels": "0.15.0"
       },
       "cases": 2
+    },
+    {
+      "fixture": "gam/wavelet_basis.json",
+      "source": "oracle/cases/gam/wavelet_basis.py",
+      "reference": {
+        "numpy": "2.5.4",
+        "pywt": "1.8.0"
+      },
+      "cases": 4
     },
     {
       "fixture": "games/cooperative.json",
@@ -1133,6 +1577,23 @@
       "cases": 5
     },
     {
+      "fixture": "gp/heteroscedastic.json",
+      "source": "oracle/cases/gp/heteroscedastic.py",
+      "reference": {
+        "numpy": "2.5.4",
+        "scipy": "1.18.1"
+      },
+      "cases": 2
+    },
+    {
+      "fixture": "gp/multi_fidelity.json",
+      "source": "oracle/cases/gp/multi_fidelity.py",
+      "reference": {
+        "numpy": "2.5.4"
+      },
+      "cases": 2
+    },
+    {
       "fixture": "gp/regression.json",
       "source": "oracle/cases/gp/regression.py",
       "reference": {
@@ -1155,6 +1616,15 @@
         "scipy": "1.18.1"
       },
       "cases": 8
+    },
+    {
+      "fixture": "gp/svgp.json",
+      "source": "oracle/cases/gp/svgp.py",
+      "reference": {
+        "gpytorch": "1.15.2",
+        "torch": "2.14.1"
+      },
+      "cases": 4
     },
     {
       "fixture": "graph/centrality.json",
@@ -1407,6 +1877,16 @@
       "cases": 14
     },
     {
+      "fixture": "information/multivariate.json",
+      "source": "oracle/cases/information/multivariate.py",
+      "reference": {
+        "numpy": "2.5.4",
+        "scipy": "1.18.1",
+        "pyitlib": "0.3.1"
+      },
+      "cases": 41
+    },
+    {
       "fixture": "information/neighbour_estimators.json",
       "source": "oracle/cases/information/neighbour_estimators.py",
       "reference": {
@@ -1448,12 +1928,60 @@
       "cases": 4
     },
     {
+      "fixture": "kernel_methods/feature_ridge_estimator.json",
+      "source": "oracle/cases/kernel_methods/feature_ridge_estimator.py",
+      "reference": {
+        "scikit-learn": "1.9.1"
+      },
+      "cases": 3
+    },
+    {
+      "fixture": "kernel_methods/kernel_classifiers.json",
+      "source": "oracle/cases/kernel_methods/kernel_classifiers.py",
+      "reference": {
+        "scikit-learn": "1.9.1"
+      },
+      "cases": 3
+    },
+    {
+      "fixture": "kernel_methods/kernel_multivariate.json",
+      "source": "oracle/cases/kernel_methods/kernel_multivariate.py",
+      "reference": {
+        "scikit-learn": "1.9.1"
+      },
+      "cases": 4
+    },
+    {
+      "fixture": "kernel_methods/kernel_quantile.json",
+      "source": "oracle/cases/kernel_methods/kernel_quantile.py",
+      "reference": {
+        "scikit-learn": "1.9.1"
+      },
+      "cases": 4
+    },
+    {
       "fixture": "kernel_methods/kernel_ridge.json",
       "source": "oracle/cases/kernel_methods/kernel_ridge.py",
       "reference": {
         "scikit-learn": "1.9.1"
       },
       "cases": 9
+    },
+    {
+      "fixture": "kernel_methods/multiple_kernel.json",
+      "source": "oracle/cases/kernel_methods/multiple_kernel.py",
+      "reference": {
+        "numpy": "2.5.4"
+      },
+      "cases": 2
+    },
+    {
+      "fixture": "kernel_methods/online_learners.json",
+      "source": "oracle/cases/kernel_methods/online_learners.py",
+      "reference": {
+        "scikit-learn": "1.9.1"
+      },
+      "cases": 17
     },
     {
       "fixture": "kernel_methods/pls.json",
@@ -1551,12 +2079,39 @@
       "cases": 11
     },
     {
+      "fixture": "learn/coupling.json",
+      "source": "oracle/cases/learn/coupling.py",
+      "reference": {
+        "numpy": "2.5.4",
+        "scipy": "1.18.1"
+      },
+      "cases": 8
+    },
+    {
       "fixture": "learn/discriminant.json",
       "source": "oracle/cases/learn/discriminant.py",
       "reference": {
         "scikit-learn": "1.9.1"
       },
       "cases": 16
+    },
+    {
+      "fixture": "learn/discriminant_friedman.json",
+      "source": "oracle/cases/learn/discriminant_friedman.py",
+      "reference": {
+        "numpy": "2.5.4",
+        "scikit-learn": "1.9.1"
+      },
+      "cases": 5
+    },
+    {
+      "fixture": "learn/dual_encoder.json",
+      "source": "oracle/cases/learn/dual_encoder.py",
+      "reference": {
+        "torch": "2.14.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 5
     },
     {
       "fixture": "learn/dummy.json",
@@ -1567,12 +2122,46 @@
       "cases": 13
     },
     {
+      "fixture": "learn/entropy_minimisation.json",
+      "source": "oracle/cases/learn/entropy_minimisation.py",
+      "reference": {
+        "scipy": "1.18.1"
+      },
+      "cases": 4
+    },
+    {
       "fixture": "learn/feature_selection.json",
       "source": "oracle/cases/learn/feature_selection.py",
       "reference": {
         "scikit-learn": "1.9.1"
       },
       "cases": 23
+    },
+    {
+      "fixture": "learn/graph_autoencoder.json",
+      "source": "oracle/cases/learn/graph_autoencoder.py",
+      "reference": {
+        "torch": "2.14.1"
+      },
+      "cases": 2
+    },
+    {
+      "fixture": "learn/graph_classification.json",
+      "source": "oracle/cases/learn/graph_classification.py",
+      "reference": {
+        "torch": "2.14.1"
+      },
+      "cases": 12
+    },
+    {
+      "fixture": "learn/mean_map.json",
+      "source": "oracle/cases/learn/mean_map.py",
+      "reference": {
+        "numpy": "2.5.4",
+        "scipy": "1.18.1",
+        "sklearn": "1.9.1"
+      },
+      "cases": 5
     },
     {
       "fixture": "learn/metric_learning.json",
@@ -1629,7 +2218,7 @@
       "reference": {
         "scikit-learn": "1.9.1"
       },
-      "cases": 10
+      "cases": 20
     },
     {
       "fixture": "learn/multilabel.json",
@@ -1704,6 +2293,24 @@
       "cases": 26
     },
     {
+      "fixture": "learn/preprocessing/supervised_encoders.json",
+      "source": "oracle/cases/learn/preprocessing/supervised_encoders.py",
+      "reference": {
+        "pandas": "3.1.0",
+        "scikit-learn": "1.9.1",
+        "statsmodels": "0.15.0"
+      },
+      "cases": 8
+    },
+    {
+      "fixture": "learn/preprocessing/time_features.json",
+      "source": "oracle/cases/learn/preprocessing/time_features.py",
+      "reference": {
+        "pandas": "3.1.0"
+      },
+      "cases": 3
+    },
+    {
       "fixture": "learn/privacy.json",
       "source": "oracle/cases/learn/privacy.py",
       "reference": {
@@ -1711,6 +2318,23 @@
         "opacus": "1.6.0"
       },
       "cases": 20
+    },
+    {
+      "fixture": "learn/recommender.json",
+      "source": "oracle/cases/learn/recommender.py",
+      "reference": {
+        "scikit-learn": "1.9.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 14
+    },
+    {
+      "fixture": "learn/relevant_components.json",
+      "source": "oracle/cases/learn/relevant_components.py",
+      "reference": {
+        "scipy": "1.18.1"
+      },
+      "cases": 5
     },
     {
       "fixture": "learn/semi_supervised.json",
@@ -1767,6 +2391,14 @@
         "scipy": "1.18.1"
       },
       "cases": 13
+    },
+    {
+      "fixture": "linear/fit_influence.json",
+      "source": "oracle/cases/linear/fit_influence.py",
+      "reference": {
+        "statsmodels": "0.15.0"
+      },
+      "cases": 6
     },
     {
       "fixture": "linear/gls.json",
@@ -1832,7 +2464,7 @@
       "reference": {
         "statsmodels": "0.15.0"
       },
-      "cases": 8
+      "cases": 12
     },
     {
       "fixture": "linear/paths.json",
@@ -2121,6 +2753,16 @@
       "cases": 7
     },
     {
+      "fixture": "manifold/mds.json",
+      "source": "oracle/cases/manifold/mds.py",
+      "reference": {
+        "scikit-learn": "1.9.1",
+        "scipy": "1.18.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 15
+    },
+    {
       "fixture": "manifold/mds_nonmetric.json",
       "source": "oracle/cases/manifold/mds_nonmetric.py",
       "reference": {
@@ -2130,6 +2772,26 @@
       "cases": 2
     },
     {
+      "fixture": "manifold/som.json",
+      "source": "oracle/cases/manifold/som.py",
+      "reference": {
+        "scikit-learn": "1.9.1",
+        "scipy": "1.18.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 5
+    },
+    {
+      "fixture": "manifold/spectral.json",
+      "source": "oracle/cases/manifold/spectral.py",
+      "reference": {
+        "scikit-learn": "1.9.1",
+        "scipy": "1.18.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 4
+    },
+    {
       "fixture": "manifold/tsne.json",
       "source": "oracle/cases/manifold/tsne.py",
       "reference": {
@@ -2137,6 +2799,15 @@
         "numpy": "2.5.4"
       },
       "cases": 6
+    },
+    {
+      "fixture": "manifold/tsne_fit.json",
+      "source": "oracle/cases/manifold/tsne_fit.py",
+      "reference": {
+        "scikit-learn": "1.9.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 3
     },
     {
       "fixture": "message_passing/trueskill.json",
@@ -2597,6 +3268,14 @@
       "cases": 4
     },
     {
+      "fixture": "metrics/alignment_error.json",
+      "source": "oracle/cases/metrics/alignment_error.py",
+      "reference": {
+        "nltk": "3.10.4"
+      },
+      "cases": 3
+    },
+    {
       "fixture": "metrics/audio.json",
       "source": "oracle/cases/metrics/audio.py",
       "reference": {
@@ -2811,10 +3490,52 @@
       "cases": 84
     },
     {
+      "fixture": "mixture/bayesian_estimator.json",
+      "source": "oracle/cases/mixture/bayesian_estimator.py",
+      "reference": {
+        "scikit-learn": "1.9.1"
+      },
+      "cases": 4
+    },
+    {
+      "fixture": "mixture/cluster_then_label.json",
+      "source": "oracle/cases/mixture/cluster_then_label.py",
+      "reference": {
+        "scikit-learn": "1.9.1"
+      },
+      "cases": 8
+    },
+    {
+      "fixture": "mixture/discriminant.json",
+      "source": "oracle/cases/mixture/discriminant.py",
+      "reference": {
+        "scikit-learn": "1.9.1",
+        "scipy": "1.18.1"
+      },
+      "cases": 3
+    },
+    {
+      "fixture": "mixture/experts.json",
+      "source": "oracle/cases/mixture/experts.py",
+      "reference": {
+        "numpy": "2.5.4",
+        "scipy": "1.18.1"
+      },
+      "cases": 12
+    },
+    {
       "fixture": "mixture/gaussian_estimator.json",
       "source": "oracle/cases/mixture/gaussian_estimator.py",
       "reference": {
         "scikit-learn": "1.9.1"
+      },
+      "cases": 4
+    },
+    {
+      "fixture": "mixture/semi_supervised.json",
+      "source": "oracle/cases/mixture/semi_supervised.py",
+      "reference": {
+        "scipy": "1.18.1"
       },
       "cases": 4
     },
@@ -2833,6 +3554,22 @@
         "torch": "2.14.1"
       },
       "cases": 3
+    },
+    {
+      "fixture": "nn/blocks/hypernetwork.json",
+      "source": "oracle/cases/nn/blocks/hypernetwork.py",
+      "reference": {
+        "torch": "2.14.1"
+      },
+      "cases": 2
+    },
+    {
+      "fixture": "nn/blocks/image_networks.json",
+      "source": "oracle/cases/nn/blocks/image_networks.py",
+      "reference": {
+        "torch": "2.14.1"
+      },
+      "cases": 10
     },
     {
       "fixture": "nn/blocks/masked.json",
@@ -2875,6 +3612,14 @@
       "cases": 20
     },
     {
+      "fixture": "nn/functional/graph_pooling.json",
+      "source": "oracle/cases/nn/functional/graph_pooling.py",
+      "reference": {
+        "torch": "2.14.1"
+      },
+      "cases": 2
+    },
+    {
       "fixture": "nn/functional/linear.json",
       "source": "oracle/cases/nn/functional/linear.py",
       "reference": {
@@ -2915,6 +3660,23 @@
       "cases": 17
     },
     {
+      "fixture": "nn/linear_regions.json",
+      "source": "oracle/cases/nn/linear_regions.py",
+      "reference": {
+        "torch": "2.14.1"
+      },
+      "cases": 2
+    },
+    {
+      "fixture": "nn/low_rank_fit.json",
+      "source": "oracle/cases/nn/low_rank_fit.py",
+      "reference": {
+        "torch": "2.14.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 5
+    },
+    {
       "fixture": "nn/module/attention.json",
       "source": "oracle/cases/nn/module/attention.py",
       "reference": {
@@ -2945,6 +3707,15 @@
         "torch": "2.14.1"
       },
       "cases": 11
+    },
+    {
+      "fixture": "nn/quantise_range.json",
+      "source": "oracle/cases/nn/quantise_range.py",
+      "reference": {
+        "torch": "2.14.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 4
     },
     {
       "fixture": "nn/torch_reference.json",
@@ -3049,7 +3820,7 @@
       "reference": {
         "scipy": "1.18.1"
       },
-      "cases": 113
+      "cases": 119
     },
     {
       "fixture": "numerics/inverse/inverse.json",
@@ -3869,6 +4640,14 @@
       "cases": 24
     },
     {
+      "fixture": "pgm/models/bif.json",
+      "source": "oracle/cases/pgm/models/bif.py",
+      "reference": {
+        "pgmpy": "1.1.2"
+      },
+      "cases": 8
+    },
+    {
       "fixture": "pgm/models/dynamic.json",
       "source": "oracle/cases/pgm/models/dynamic.py",
       "reference": {
@@ -3927,6 +4706,14 @@
         "sklearn-crfsuite": "0.5.0"
       },
       "cases": 8
+    },
+    {
+      "fixture": "pgm/structured/hmm_tagger.json",
+      "source": "oracle/cases/pgm/structured/hmm_tagger.py",
+      "reference": {
+        "nltk": "3.10.4"
+      },
+      "cases": 4
     },
     {
       "fixture": "pgm/structured/neural_crf.json",
@@ -4061,6 +4848,17 @@
       "cases": 1
     },
     {
+      "fixture": "probprog/validation/model_checks.json",
+      "source": "oracle/cases/probprog/validation/model_checks.py",
+      "reference": {
+        "arviz-stats": "1.3.3",
+        "arviz-base": "1.3.1",
+        "numpy": "2.5.4",
+        "scipy": "1.18.1"
+      },
+      "cases": 14
+    },
+    {
       "fixture": "random/continuous.json",
       "source": "oracle/cases/random/continuous.py",
       "reference": {
@@ -4093,6 +4891,15 @@
         "scipy": "1.18.1"
       },
       "cases": 45
+    },
+    {
+      "fixture": "rl/gittins.json",
+      "source": "oracle/cases/rl/gittins.py",
+      "reference": {
+        "numpy": "2.5.4",
+        "scipy": "1.18.1"
+      },
+      "cases": 12
     },
     {
       "fixture": "rl/mdp.json",
@@ -4223,6 +5030,14 @@
       "cases": 17
     },
     {
+      "fixture": "search/and_or.json",
+      "source": "oracle/cases/search/and_or.py",
+      "reference": {
+        "aima-python": "port of search.py (2024)"
+      },
+      "cases": 60
+    },
+    {
       "fixture": "search/csp.json",
       "source": "oracle/cases/search/csp.py",
       "reference": {
@@ -4239,6 +5054,14 @@
         "networkx": "3.7"
       },
       "cases": 36
+    },
+    {
+      "fixture": "search/motion.json",
+      "source": "oracle/cases/search/motion.py",
+      "reference": {
+        "networkx": "3.7"
+      },
+      "cases": 11
     },
     {
       "fixture": "search/planning/heuristics.json",
@@ -4405,6 +5228,15 @@
       "cases": 7
     },
     {
+      "fixture": "signal/fourier_multiplier.json",
+      "source": "oracle/cases/signal/fourier_multiplier.py",
+      "reference": {
+        "numpy": "2.5.4",
+        "scipy": "1.18.1"
+      },
+      "cases": 7
+    },
+    {
       "fixture": "signal/image/correlate.json",
       "source": "oracle/cases/signal/image/correlate.py",
       "reference": {
@@ -4454,6 +5286,15 @@
         "scikit-image": "0.26.0"
       },
       "cases": 5
+    },
+    {
+      "fixture": "signal/image/resample.json",
+      "source": "oracle/cases/signal/image/resample.py",
+      "reference": {
+        "Pillow": "13.0.0",
+        "opencv": "5.0.0"
+      },
+      "cases": 33
     },
     {
       "fixture": "signal/image/segmentation.json",
@@ -4689,6 +5530,15 @@
       "cases": 17
     },
     {
+      "fixture": "stats/histogram_distribution.json",
+      "source": "oracle/cases/stats/histogram_distribution.py",
+      "reference": {
+        "numpy": "2.5.4",
+        "scipy": "1.18.1"
+      },
+      "cases": 4
+    },
+    {
       "fixture": "stats/histograms.json",
       "source": "oracle/cases/stats/histograms.py",
       "reference": {
@@ -4696,6 +5546,15 @@
         "scipy": "1.18.1"
       },
       "cases": 29
+    },
+    {
+      "fixture": "stats/kde_leave_one_out.json",
+      "source": "oracle/cases/stats/kde_leave_one_out.py",
+      "reference": {
+        "numpy": "2.5.4",
+        "scipy": "1.18.1"
+      },
+      "cases": 6
     },
     {
       "fixture": "stats/power.json",
@@ -4767,6 +5626,14 @@
       "cases": 11
     },
     {
+      "fixture": "stats/smoothing/loess_diagnostics.json",
+      "source": "oracle/cases/stats/smoothing/loess_diagnostics.py",
+      "reference": {
+        "numpy": "2.5.4"
+      },
+      "cases": 7
+    },
+    {
       "fixture": "stats/smoothing/penalties.json",
       "source": "oracle/cases/stats/smoothing/penalties.py",
       "reference": {
@@ -4774,6 +5641,23 @@
         "scipy": "1.18.1"
       },
       "cases": 7
+    },
+    {
+      "fixture": "stats/smoothing/pspline.json",
+      "source": "oracle/cases/stats/smoothing/pspline.py",
+      "reference": {
+        "numpy": "2.5.4",
+        "scipy": "1.18.1"
+      },
+      "cases": 7
+    },
+    {
+      "fixture": "stats/smoothing/series_bases.json",
+      "source": "oracle/cases/stats/smoothing/series_bases.py",
+      "reference": {
+        "numpy": "2.5.4"
+      },
+      "cases": 2
     },
     {
       "fixture": "stats/smoothing/smoothers.json",
@@ -4892,6 +5776,14 @@
         "scipy": "1.18.1"
       },
       "cases": 5
+    },
+    {
+      "fixture": "stats/tests/signed_rank.json",
+      "source": "oracle/cases/stats/tests/signed_rank.py",
+      "reference": {
+        "numpy": "2.5.4"
+      },
+      "cases": 3
     },
     {
       "fixture": "stats/tests/timeseries.json",
@@ -5082,12 +5974,40 @@
       "cases": 36
     },
     {
+      "fixture": "survival/random_survival_forest.json",
+      "source": "oracle/cases/survival/random_survival_forest.py",
+      "reference": {
+        "numpy": "2.5.4",
+        "scipy": "1.18.1",
+        "statsmodels": "0.15.0"
+      },
+      "cases": 4
+    },
+    {
+      "fixture": "survival/time_varying.json",
+      "source": "oracle/cases/survival/time_varying.py",
+      "reference": {
+        "scipy": "1.18.1",
+        "statsmodels": "0.15.0"
+      },
+      "cases": 17
+    },
+    {
       "fixture": "svm/classifier.json",
       "source": "oracle/cases/svm/classifier.py",
       "reference": {
         "scikit-learn": "1.9.1"
       },
       "cases": 16
+    },
+    {
+      "fixture": "svm/inv_cal.json",
+      "source": "oracle/cases/svm/inv_cal.py",
+      "reference": {
+        "scipy": "1.18.1",
+        "sklearn": "1.9.1"
+      },
+      "cases": 3
     },
     {
       "fixture": "svm/linear.json",
@@ -5616,6 +6536,14 @@
       "cases": 70
     },
     {
+      "fixture": "text/word_alignment.json",
+      "source": "oracle/cases/text/word_alignment.py",
+      "reference": {
+        "nltk": "3.10.4"
+      },
+      "cases": 8
+    },
+    {
       "fixture": "timeseries/acf.json",
       "source": "oracle/cases/timeseries/acf.py",
       "reference": {
@@ -5652,13 +6580,39 @@
       "cases": 17
     },
     {
+      "fixture": "timeseries/auto.json",
+      "source": "oracle/cases/timeseries/auto.py",
+      "reference": {
+        "statsmodels": "0.15.0",
+        "numpy": "2.5.4"
+      },
+      "cases": 8
+    },
+    {
+      "fixture": "timeseries/bocpd_detector.json",
+      "source": "oracle/cases/timeseries/bocpd_detector.py",
+      "reference": {
+        "numpy": "2.5.4"
+      },
+      "cases": 6
+    },
+    {
       "fixture": "timeseries/cointegration.json",
       "source": "oracle/cases/timeseries/cointegration.py",
       "reference": {
         "statsmodels": "0.15.0",
         "numpy": "2.5.4"
       },
-      "cases": 148
+      "cases": 166
+    },
+    {
+      "fixture": "timeseries/decomposable.json",
+      "source": "oracle/cases/timeseries/decomposable.py",
+      "reference": {
+        "scipy": "1.18.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 4
     },
     {
       "fixture": "timeseries/decomposition.json",
@@ -5670,6 +6624,51 @@
       "cases": 16
     },
     {
+      "fixture": "timeseries/dtw.json",
+      "source": "oracle/cases/timeseries/dtw.py",
+      "reference": {
+        "dtw-python": "1.9.0",
+        "scikit-learn": "1.9.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 12
+    },
+    {
+      "fixture": "timeseries/egarch.json",
+      "source": "oracle/cases/timeseries/egarch.py",
+      "reference": {
+        "scipy": "1.18.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 11
+    },
+    {
+      "fixture": "timeseries/learned_shapelets.json",
+      "source": "oracle/cases/timeseries/learned_shapelets.py",
+      "reference": {
+        "torch": "2.14.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 6
+    },
+    {
+      "fixture": "timeseries/markov_switching.json",
+      "source": "oracle/cases/timeseries/markov_switching.py",
+      "reference": {
+        "statsmodels": "0.15.0",
+        "numpy": "2.5.4"
+      },
+      "cases": 9
+    },
+    {
+      "fixture": "timeseries/online_detection.json",
+      "source": "oracle/cases/timeseries/online_detection.py",
+      "reference": {
+        "numpy": "2.5.4"
+      },
+      "cases": 9
+    },
+    {
       "fixture": "timeseries/smoothing.json",
       "source": "oracle/cases/timeseries/smoothing.py",
       "reference": {
@@ -5677,6 +6676,33 @@
         "numpy": "2.5.4"
       },
       "cases": 20
+    },
+    {
+      "fixture": "timeseries/state_filters.json",
+      "source": "oracle/cases/timeseries/state_filters.py",
+      "reference": {
+        "filterpy": "1.4.5",
+        "numpy": "2.5.4"
+      },
+      "cases": 10
+    },
+    {
+      "fixture": "timeseries/structural.json",
+      "source": "oracle/cases/timeseries/structural.py",
+      "reference": {
+        "statsmodels": "0.15.0",
+        "numpy": "2.5.4"
+      },
+      "cases": 16
+    },
+    {
+      "fixture": "timeseries/theta.json",
+      "source": "oracle/cases/timeseries/theta.py",
+      "reference": {
+        "statsmodels": "0.15.0",
+        "numpy": "2.5.4"
+      },
+      "cases": 10
     },
     {
       "fixture": "timeseries/var.json",
@@ -5688,12 +6714,28 @@
       "cases": 34
     },
     {
+      "fixture": "timeseries/volatility.json",
+      "source": "oracle/cases/timeseries/volatility.py",
+      "reference": {
+        "numpy": "2.5.4"
+      },
+      "cases": 10
+    },
+    {
       "fixture": "trace/summaries.json",
       "source": "oracle/cases/trace/summaries.py",
       "reference": {
         "numpy": "2.5.4"
       },
       "cases": 20
+    },
+    {
+      "fixture": "trees/constraints.json",
+      "source": "oracle/cases/trees/constraints.py",
+      "reference": {
+        "scikit-learn": "1.9.1"
+      },
+      "cases": 7
     },
     {
       "fixture": "trees/grow.json",
@@ -5711,7 +6753,7 @@
         "pymoo": "0.6.2",
         "numpy": "2.5.4"
       },
-      "cases": 7
+      "cases": 8
     },
     {
       "fixture": "tune/bayesian.json",
@@ -5723,6 +6765,15 @@
         "torch": "2.14.1"
       },
       "cases": 11
+    },
+    {
+      "fixture": "tune/budgets.json",
+      "source": "oracle/cases/tune/budgets.py",
+      "reference": {
+        "numpy": "2.5.4",
+        "scipy": "1.18.1"
+      },
+      "cases": 16
     },
     {
       "fixture": "tune/importance.json",
@@ -5780,6 +6831,24 @@
         "scikit-learn": "1.9.1"
       },
       "cases": 2
+    },
+    {
+      "fixture": "vision/augment.json",
+      "source": "oracle/cases/vision/augment.py",
+      "reference": {
+        "torchvision": "0.29.1",
+        "scipy": "1.18.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 18
+    },
+    {
+      "fixture": "vision/augmentation.json",
+      "source": "oracle/cases/vision/augmentation.py",
+      "reference": {
+        "torchvision": "0.29.1"
+      },
+      "cases": 33
     },
     {
       "fixture": "vision/background.json",
@@ -5919,6 +6988,15 @@
         "opencv-python-headless": "5.0.0.93"
       },
       "cases": 12
+    },
+    {
+      "fixture": "vision/letterbox.json",
+      "source": "oracle/cases/vision/letterbox.py",
+      "reference": {
+        "Pillow": "13.0.0",
+        "torchvision": "0.29.1"
+      },
+      "cases": 96
     },
     {
       "fixture": "vision/lines.json",

@@ -20,7 +20,6 @@ import {
   derived,
   Log,
   type ObservableMethod,
-  observableMethod,
   type RealSteps,
   type StepContext,
   type Stepped,
@@ -159,76 +158,79 @@ export function gibbsMethod(
     return yes(`discrete or conjugate conditionals${priorOnly(a)}`)
   })
   const ensure = guard(options.name ?? 'gibbs', model, check)
-  const method = defineInferenceMethod<GibbsRunState, Config, GibbsPath, ModelAnalysis>({
-    name: options.name ?? 'gibbs',
-    family: 'mcmc',
-    description: 'Gibbs sampling with discrete, conjugate and collapsed conditionals, one sweep per step',
-    config: gibbsKnobs,
-    check,
-    posterior,
-    defaults: { 'gibbs/logJoint': Log(), 'gibbs/kept': Log() },
-    contract: (config): Contract<GibbsRunState, GibbsPath> =>
-      defineContract({
-        ...channelSources(gibbsChannels, { 'gibbs/value/*': { role: 'state' } }),
-        'gibbs/snapshot': derived<GibbsRunState>({
-          cost: 'dear',
-          description: 'the posterior so far as JSON: means, sds, quantiles, ESS',
-          compute: (s) => posteriorJson(posterior(s, config)),
+  const method = defineInferenceMethod<GibbsRunState, Config, GibbsChannels, GibbsPath, ModelAnalysis>(
+    {
+      name: options.name ?? 'gibbs',
+      family: 'mcmc',
+      description: 'Gibbs sampling with discrete, conjugate and collapsed conditionals, one sweep per step',
+      config: gibbsKnobs,
+      check,
+      posterior,
+      defaults: { 'gibbs/logJoint': Log(), 'gibbs/kept': Log() },
+      contract: (config): Contract<GibbsRunState, GibbsPath> =>
+        defineContract({
+          ...channelSources(gibbsChannels, { 'gibbs/value/*': { role: 'state' } }),
+          'gibbs/snapshot': derived<GibbsRunState>({
+            cost: 'dear',
+            description: 'the posterior so far as JSON: means, sds, quantiles, ESS',
+            compute: (s) => posteriorJson(posterior(s, config)),
+          }),
         }),
-      }),
-    make: (config, key): Algorithm<GibbsRunState, GibbsPath> => {
-      const numWarmup = num(config, 'numWarmup')
-      const numDraws = num(config, 'numDraws')
-      const thin = num(config, 'thin')
-      const base = restorable(
-        gibbsAlgorithm(program, undefined, {
-          collapse: flag(config, 'collapse'),
-          sliceWidth: num(config, 'sliceWidth'),
-        }),
-        foldIn(key, 0),
-      )
-      return {
-        name: 'probprog/gibbs-method',
-        config: { numWarmup, numDraws, thin },
-        init: (k) => {
-          ensure()
-          return { sweep: 0, current: base.init(k), kept: [] }
-        },
-        step: (s, ctx) => {
-          const next = base.step(s.current, ctx as unknown as StepContext)
-          const sweep = s.sweep + 1
-          const keep = sweep > numWarmup && (sweep - numWarmup) % thin === 0
-          ctx.log('gibbs/sweep', sweep)
-          if (Number.isFinite(next.logJoint)) ctx.log('gibbs/logJoint', next.logJoint)
-          for (const [name, value] of Object.entries(next.values)) {
-            const path = `gibbs/value/${name}` as const
-            if (ctx.wants(path)) ctx.log(path, primalOf(value))
-          }
-          const kept = keep ? [...s.kept, next.values] : s.kept
-          ctx.log('gibbs/kept', kept.length)
-          return { sweep, current: next, kept }
-        },
-        done: (s) => base.done?.(s.current, s.sweep) ?? (s.kept.length >= numDraws ? 'completed' : undefined),
-        reason: (s, _t, status) =>
-          status === 'completed'
-            ? `the ${numDraws} draws asked for were kept`
-            : base.reason?.(s.current, s.sweep, status),
-        serialise: (s) => ({
-          sweep: s.sweep,
-          current: stateToJson(s.current),
-          kept: stateToJson(s.kept),
-        }),
-        deserialise: (j: Json) => {
-          const o = j as unknown as { sweep: number; current: Json; kept: Json }
-          if (o.sweep === undefined) throw new OmaiError('schema', 'gibbs: not a serialised state')
-          return {
-            sweep: o.sweep,
-            current: base.deserialise?.(o.current) as GibbsState,
-            kept: stateFromJson(o.kept) as GibbsRunState['kept'],
-          }
-        },
-      }
+      make: (config, key): Algorithm<GibbsRunState, GibbsPath> => {
+        const numWarmup = num(config, 'numWarmup')
+        const numDraws = num(config, 'numDraws')
+        const thin = num(config, 'thin')
+        const base = restorable(
+          gibbsAlgorithm(program, undefined, {
+            collapse: flag(config, 'collapse'),
+            sliceWidth: num(config, 'sliceWidth'),
+          }),
+          foldIn(key, 0),
+        )
+        return {
+          name: 'probprog/gibbs-method',
+          config: { numWarmup, numDraws, thin },
+          init: (k) => {
+            ensure()
+            return { sweep: 0, current: base.init(k), kept: [] }
+          },
+          step: (s, ctx) => {
+            const next = base.step(s.current, ctx as unknown as StepContext)
+            const sweep = s.sweep + 1
+            const keep = sweep > numWarmup && (sweep - numWarmup) % thin === 0
+            ctx.log('gibbs/sweep', sweep)
+            if (Number.isFinite(next.logJoint)) ctx.log('gibbs/logJoint', next.logJoint)
+            for (const [name, value] of Object.entries(next.values)) {
+              const path = `gibbs/value/${name}` as const
+              if (ctx.wants(path)) ctx.log(path, primalOf(value))
+            }
+            const kept = keep ? [...s.kept, next.values] : s.kept
+            ctx.log('gibbs/kept', kept.length)
+            return { sweep, current: next, kept }
+          },
+          done: (s) => base.done?.(s.current, s.sweep) ?? (s.kept.length >= numDraws ? 'completed' : undefined),
+          reason: (s, _t, status) =>
+            status === 'completed'
+              ? `the ${numDraws} draws asked for were kept`
+              : base.reason?.(s.current, s.sweep, status),
+          serialise: (s) => ({
+            sweep: s.sweep,
+            current: stateToJson(s.current),
+            kept: stateToJson(s.kept),
+          }),
+          deserialise: (j: Json) => {
+            const o = j as unknown as { sweep: number; current: Json; kept: Json }
+            if (o.sweep === undefined) throw new OmaiError('schema', 'gibbs: not a serialised state')
+            return {
+              sweep: o.sweep,
+              current: base.deserialise?.(o.current) as GibbsState,
+              kept: stateFromJson(o.kept) as GibbsRunState['kept'],
+            }
+          },
+        }
+      },
     },
-  })
-  return observableMethod(method, gibbsChannels)
+    gibbsChannels,
+  )
+  return method
 }

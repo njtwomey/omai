@@ -5,12 +5,13 @@
  * ways each tested program fails; both as traced algorithms.
  */
 
-import { type Json, OmaiError } from '../../base/index.ts'
+import { OmaiError } from '../../base/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
   type CountSteps,
   channels,
+  type ObservationOf,
   type RealSteps,
   type RunOptions,
   runAlgorithm,
@@ -178,7 +179,6 @@ const MIL_SCHEMA: TraceSchema = channels({
       description: 'a program proving every positive example',
       payload: { program: 'clauses', consistent: 'proves no negative' },
     },
-    bound: { description: 'the size bound was raised', payload: { bound: 'clauses' } },
   },
 })
 
@@ -392,7 +392,7 @@ function metagolMachine(task: MilTask, options: MetagolOptions): Algorithm<Metag
     done: (s) => (s.status === 'running' ? undefined : s.status === 'learned' ? 'converged' : 'stopped'),
     reason: (s) =>
       s.status === 'failed' ? `no program of at most ${maxClauses} clauses covers the examples` : undefined,
-    observe: (s) => ({
+    observe: (s): ObservationOf<MetagolChannels> => ({
       metrics: { bound: s.bound, candidates: s.candidates },
       messages:
         s.last === null
@@ -403,7 +403,7 @@ function metagolMachine(task: MilTask, options: MetagolOptions): Algorithm<Metag
                 payload: {
                   program: metagolProgram(s.last.program, metarules).map((c) => clauseToString(c)),
                   consistent: s.last.consistent,
-                } as Json,
+                },
               },
             ],
     }),
@@ -741,9 +741,9 @@ function failureMachine(task: FailureTask, options: FailureOptions): Algorithm<F
         : s.status === 'failed'
           ? 'every program of the hypothesis space fails'
           : `${maxHypotheses} hypotheses tested`,
-    observe: (s) => ({
+    observe: (s): ObservationOf<LearnFromFailuresChannels> => ({
       metrics: { tested: s.tested, pruned: s.pruned, constraints: s.constraints },
-      messages: s.last === null ? [] : [{ kind: 'test', payload: s.last as unknown as Json }],
+      messages: s.last === null ? [] : [{ kind: 'test', payload: s.last }],
     }),
   }
 }

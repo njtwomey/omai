@@ -10,7 +10,7 @@ import { type Estimate, meanOf, OmaiError, type TestResult, varianceOf } from '.
 import { foldIn, type Key, permutation } from '../random/index.ts'
 import type { Tensor, TensorLike } from '../tensor/index.ts'
 import { ols } from './_linear.ts'
-import { normCdf, normPpf, normSf, paired, rowsOf, sample, tCdf, tPpf, tSf, vec } from './_util.ts'
+import { checkCount, normCdf, normPpf, normSf, paired, rowsOf, sample, tCdf, tPpf, tSf, vec } from './_util.ts'
 import { type TtestIndOptions, ttestInd } from './tests/means.ts'
 import {
   intervalEstimate,
@@ -1165,6 +1165,7 @@ export function switchbackAnalysis(
   let permutationPValue: number | undefined
   if (options.key !== undefined) {
     const nPerm = options.nPermutations ?? 1000
+    checkCount('switchbackAnalysis', 'nPermutations', nPerm)
     const T1 = y1.length
     const T0 = y0.length
     let totalSum = 0

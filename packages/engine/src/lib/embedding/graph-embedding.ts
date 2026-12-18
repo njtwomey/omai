@@ -36,8 +36,8 @@ import {
   where,
   zeros,
 } from '../tensor/index.ts'
-import { type TraceTarget, traceTarget } from '../trace/index.ts'
-import { trainWord2vec } from './word2vec.ts'
+import { type Algorithm, runAlgorithm, type TraceTarget, traceTarget } from '../trace/index.ts'
+import { word2vecTraining } from './word2vec.ts'
 
 /** Options of {@link walkMatrix}. */
 export interface WalkMatrixOptions {
@@ -266,30 +266,51 @@ function inNodeOrder(rows: readonly Float64Array[], words: readonly string[], n:
   return take(table, fromStorage(index, [n], 'int32'), 0)
 }
 
+/** The training of node2vec set up and not yet run: the walks drawn and the skip-gram solver over them. */
+export interface Node2VecTraining {
+  /** The skip-gram solver over the walks. */
+  readonly algorithm: Algorithm<unknown>
+  /** The key the solver's steps draw from. */
+  readonly key: Key
+  /** The step budget: the steps of every epoch. */
+  readonly maxSteps: number
+  /**
+   * The embedding of a solver state.
+   *
+   * @param state - A state of the algorithm.
+   * @returns The node and context vectors, rows in node order, and the loss there.
+   */
+  embedding(state: unknown): Node2VecEmbedding
+}
+
+// The pairs of a batch of word2vec's own SGD on the walks.
+const WALK_BATCH = 256
+
 /**
- * DeepWalk and node2vec: biased second-order random walks from every node ({@link node2vecWalks}; p = q = 1 is
- * DeepWalk's uniform walk), then skip-gram with negative sampling on the walks read as sentences of node ids
- * ({@link trainWord2vec}, word2vec's own SGD with a fixed window).
+ * Set up node2vec or DeepWalk: draw the biased walks from every node and set the skip-gram trainer up over them
+ * ({@link word2vecTraining}). {@link node2vecEmbedding} runs it to the end; a session or a loop can step it.
  *
  * @param g - The graph.
  * @param options - Walk, window, dimension, negatives and epochs.
  * @param key - The key for the walks, the start and the sampling.
- * @returns The node and context vectors, rows in node order, and the final loss.
+ * @returns The training.
  * @throws OmaiError with code `value` for a non-positive p or q, or a dimension, window or walk count below 1.
  * @concept node-embeddings
- * @index estimator node2vec and DeepWalk node embeddings from biased walks and skip-gram.
+ * @index function The node2vec training as an algorithm to run or step.
  * @example
  * ```ts
- * import { node2vecEmbedding } from 'omai-engine/embedding'
+ * import { node2vecTraining } from 'omai-engine/embedding'
  * import { cycleGraph } from 'omai-engine/graph'
  * import { key } from 'omai-engine/random'
- * node2vecEmbedding(cycleGraph(5), { dimension: 3, walksPerNode: 2, length: 6, window: 2 }, key(0)).vectors.shape // => [5, 3]
+ * const t = node2vecTraining(cycleGraph(5), { dimension: 3, walksPerNode: 2, length: 6, window: 2 }, key(0))
+ * t.embedding(t.algorithm.init(t.key)).vectors.shape // => [5, 3]
  * ```
  */
-export function node2vecEmbedding(g: Graph, options: Node2VecEmbeddingOptions, key: Key): Node2VecEmbedding {
+export function node2vecTraining(g: Graph, options: Node2VecEmbeddingOptions, key: Key): Node2VecTraining {
   const d = options.dimension ?? 16
   const window = options.window ?? 5
   const walksPerNode = options.walksPerNode ?? 10
+  const epochs = options.epochs ?? 1
   if (!(Number.isInteger(d) && d >= 1)) throw new OmaiError('value', 'node2vecEmbedding: dimension must be at least 1')
   if (!(Number.isInteger(window) && window >= 1))
     throw new OmaiError('value', 'node2vecEmbedding: window must be at least 1')
@@ -302,22 +323,59 @@ export function node2vecEmbedding(g: Graph, options: Node2VecEmbeddingOptions, k
     p: options.p ?? 1,
     q: options.q ?? 1,
   })
-  const model = trainWord2vec(
+  const training = word2vecTraining(
     walks.map((w) => w.map(String)),
     {
       dimension: d,
       window,
       negatives: options.negatives ?? 5,
       dynamicWindow: false,
-      solver: { kind: 'word2vecSgd', epochs: options.epochs ?? 1, batch: 256 },
+      solver: { kind: 'word2vecSgd', epochs, batch: WALK_BATCH },
       maxSteps: 10_000_000,
     },
     foldIn(key, 1),
-    traceTarget(options),
   )
   return {
-    vectors: inNodeOrder(model.vectors.rows, model.words, g.n, d),
-    contexts: inNodeOrder(model.outputVectors, model.words, g.n, d),
-    loss: model.loss,
+    algorithm: training.algorithm,
+    key: training.key,
+    maxSteps: Math.min(training.maxSteps, epochs * Math.ceil(training.examples / WALK_BATCH)),
+    embedding: (state) => {
+      const model = training.model(state)
+      return {
+        vectors: inNodeOrder(model.vectors.rows, model.words, g.n, d),
+        contexts: inNodeOrder(model.outputVectors, model.words, g.n, d),
+        loss: model.loss,
+      }
+    },
   }
+}
+
+/**
+ * DeepWalk and node2vec: biased second-order random walks from every node ({@link node2vecWalks}; p = q = 1 is
+ * DeepWalk's uniform walk), then skip-gram with negative sampling on the walks read as sentences of node ids
+ * ({@link trainWord2vec}, word2vec's own SGD with a fixed window).
+ *
+ * @param g - The graph.
+ * @param options - Walk, window, dimension, negatives and epochs.
+ * @param key - The key for the walks, the start and the sampling.
+ * @returns The node and context vectors, rows in node order, and the final loss.
+ * @throws OmaiError with code `value` for a non-positive p or q, or a dimension, window or walk count below 1.
+ * @concept node-embeddings
+ * @index function node2vec and DeepWalk node embeddings from biased walks and skip-gram.
+ * @example
+ * ```ts
+ * import { node2vecEmbedding } from 'omai-engine/embedding'
+ * import { cycleGraph } from 'omai-engine/graph'
+ * import { key } from 'omai-engine/random'
+ * node2vecEmbedding(cycleGraph(5), { dimension: 3, walksPerNode: 2, length: 6, window: 2 }, key(0)).vectors.shape // => [5, 3]
+ * ```
+ */
+export function node2vecEmbedding(g: Graph, options: Node2VecEmbeddingOptions, key: Key): Node2VecEmbedding {
+  const training = node2vecTraining(g, options, key)
+  const { state } = runAlgorithm(training.algorithm, {
+    ...traceTarget(options),
+    key: training.key,
+    maxSteps: training.maxSteps,
+  })
+  return training.embedding(state)
 }

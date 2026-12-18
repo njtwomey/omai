@@ -10,8 +10,9 @@ import { OmaiError } from '../base/index.ts'
 import { categorical, type Key, randint } from '../random/index.ts'
 import { choice, dict, real } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
-import { keyFor } from './_shared.ts'
-import { defineEstimator, type Estimator, type Fitted, requireTargets } from './estimator.ts'
+import { keyFor, recordedFit } from './_shared.ts'
+import { type DefinedEstimator, defineEstimator, NOTHING_TO_OBSERVE } from './bases/defined.ts'
+import { requireTargets } from './estimator.ts'
 import { encodeLabels, rowsOf, sampleWeightsOf, targetVector } from './validation.ts'
 
 /** How {@link dummyClassifier} predicts: see its documentation. */
@@ -128,7 +129,7 @@ function dummyClassifierVerbs(p: DummyClassifierParams): DummyClassifierVerbs {
  */
 export function dummyClassifier(
   hyper: Partial<DummyClassifierHyper> = {},
-): Estimator<DummyClassifierHyper, Fitted<DummyClassifierParams> & DummyClassifierVerbs> {
+): DefinedEstimator<DummyClassifierHyper, DummyClassifierParams, DummyClassifierVerbs> {
   const h: DummyClassifierHyper = {
     strategy: hyper.strategy ?? 'prior',
     ...(hyper.constant === undefined ? {} : { constant: hyper.constant }),
@@ -137,13 +138,14 @@ export function dummyClassifier(
     {
       name: 'dummy/classifier',
       kind: 'classifier',
+      channels: NOTHING_TO_OBSERVE,
       hyperSpace: (current) =>
         dict({
           strategy: choice(['prior', 'most_frequent', 'stratified', 'uniform'] as const, {
             default: current.strategy === 'constant' ? 'prior' : current.strategy,
           }),
         }),
-      fit: (data, hy, options) => {
+      fit: recordedFit('dummy/classifier', (data, hy, options) => {
         const y = requireTargets(data, 'dummyClassifier')
         const { classes, codes } = encodeLabels(y, 'dummyClassifier')
         const w = sampleWeightsOf(data.weights, codes.length, 'dummyClassifier')
@@ -166,7 +168,7 @@ export function dummyClassifier(
           keyWords: [...keyFor(options, 'dummyClassifier').words],
           nFeaturesIn: matrixWidth(data.x),
         }
-      },
+      }),
       methods: (params) => dummyClassifierVerbs(params),
     },
     h,
@@ -254,7 +256,7 @@ export function weightedQuantile(y: ArrayLike<number>, w: ArrayLike<number> | un
  */
 export function dummyRegressor(
   hyper: Partial<DummyRegressorHyper> = {},
-): Estimator<DummyRegressorHyper, Fitted<DummyRegressorParams> & DummyRegressorVerbs> {
+): DefinedEstimator<DummyRegressorHyper, DummyRegressorParams, DummyRegressorVerbs> {
   const h: DummyRegressorHyper = {
     strategy: hyper.strategy ?? 'mean',
     ...(hyper.constant === undefined ? {} : { constant: hyper.constant }),
@@ -264,12 +266,13 @@ export function dummyRegressor(
     {
       name: 'dummy/regressor',
       kind: 'regressor',
+      channels: NOTHING_TO_OBSERVE,
       hyperSpace: (current) =>
         dict({
           strategy: choice(['mean', 'median'] as const, { default: current.strategy === 'median' ? 'median' : 'mean' }),
           ...(current.strategy === 'quantile' ? { quantile: real(0, 1, { default: current.quantile ?? 0.5 }) } : {}),
         }),
-      fit: (data, hy) => {
+      fit: recordedFit('dummy/regressor', (data, hy) => {
         const y = targetVector(requireTargets(data, 'dummyRegressor'), 'dummyRegressor')
         const w = data.weights === undefined ? undefined : sampleWeightsOf(data.weights, y.length, 'dummyRegressor')
         let constant: number
@@ -301,7 +304,7 @@ export function dummyRegressor(
             break
         }
         return { constant, nFeaturesIn: matrixWidth(data.x) }
-      },
+      }),
       methods: (params) => ({
         nFeaturesIn: params.nFeaturesIn,
         predict: (x) => {

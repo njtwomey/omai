@@ -217,7 +217,9 @@ export function ensembleSliceKernel(target: LogDensity, options: EnsembleSliceOp
   const dim = target.dim
   const move = options.move ?? 'differential'
   const mu0 = options.mu ?? 1
-  if (!(mu0 > 0)) throw new OmaiError('value', 'ensembleSliceKernel: the scale must be positive')
+  // An infinite scale sends every trial point off to infinity: no walker would ever move, each move reported accepted.
+  if (!(mu0 > 0 && Number.isFinite(mu0)))
+    throw new OmaiError('value', 'ensembleSliceKernel: the scale must be positive and finite')
   const tune = options.tuneMu ?? false
   const maxExpansions = options.maxExpansions ?? 1000
   const maxContractions = options.maxContractions ?? 1000

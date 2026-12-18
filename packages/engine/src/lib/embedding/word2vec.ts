@@ -14,7 +14,19 @@ import { logSigmoid } from '../numerics/special/index.ts'
 import { type BatchObjective, type SmoothProblem, smoothSolvers, type VectorParams } from '../optim/index.ts'
 import { categorical, foldIn, type Key, permutation, uniform } from '../random/index.ts'
 import { bool, dict, int, real, type SpaceValue } from '../space/index.ts'
-import { add, expandDims, fromStorage, item, mul, reshape, sliceAxis, sum, take, type Value } from '../tensor/index.ts'
+import {
+  add,
+  asTensor,
+  expandDims,
+  fromStorage,
+  item,
+  mul,
+  reshape,
+  sliceAxis,
+  sum,
+  take,
+  type Value,
+} from '../tensor/index.ts'
 import { fastTextBuckets, type WordMatrix } from '../text/index.ts'
 import {
   type Algorithm,
@@ -24,7 +36,7 @@ import {
   type ModeSpec,
   type ModeTable,
   modes,
-  type Observation,
+  type ObservationOf,
   type RealSteps,
   type RunOptions,
   runAlgorithm,
@@ -516,10 +528,12 @@ export function word2vecSgdAlgorithm(
       }
     },
     // There is no loss before the first step.
-    done: (s) => (s.t > 0 ? divergedIfNotFinite(s.value) : undefined) ?? (s.t >= total ? 'converged' : undefined),
+    done: (s) => (s.t > 0 ? divergedIfNotFinite(s.value) : undefined) ?? (s.t >= total ? 'completed' : undefined),
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'the loss of the step is not finite' : `every epoch done (${epochs})`,
-    observe: (s): Observation => ({ metrics: s.t > 0 ? { loss: s.value, lr: s.lr, change: s.step } : { lr: s.lr } }),
+    observe: (s): ObservationOf<Word2vecSgdChannels> => ({
+      metrics: s.t > 0 ? { loss: s.value, lr: s.lr, change: s.step } : { lr: s.lr },
+    }),
     serialise: (s) =>
       ({
         x: Array.from(s.x),
@@ -681,6 +695,65 @@ export interface Word2vecHyper extends Word2vecOptions {
   readonly minCount?: number
 }
 
+/** The training of word2vec set up and not yet run: what {@link trainWord2vec} runs, to run or to step. */
+export interface Word2vecTraining {
+  /** The solver of the slot over the problem of the corpus. */
+  readonly algorithm: Algorithm<unknown>
+  /** The key the solver's steps draw from. */
+  readonly key: Key
+  /** The step budget. */
+  readonly maxSteps: number
+  /** The number of training examples (word and context pairs, or words with their windows). */
+  readonly examples: number
+  /**
+   * The model of a solver state.
+   *
+   * @param state - A state of the algorithm.
+   * @param steps - The steps it took (default 0).
+   * @returns The vectors and the loss there.
+   */
+  model(state: unknown, steps?: number): Word2vecModel
+}
+
+/**
+ * Set up the training of word2vec or fastText: the problem of the corpus, the solver of the slot over it, the key of its
+ * steps and how a state reads as a model. {@link trainWord2vec} runs it to the end; a session or a loop can step it.
+ *
+ * @param sentences - Token lists.
+ * @param hyper - The model, the solver and the budget.
+ * @param key - The key for examples, start and any random solver steps.
+ * @returns The training.
+ * @concept word-embeddings
+ * @index function The word2vec training as an algorithm to run or step.
+ * @example
+ * ```ts
+ * import { word2vecTraining } from 'omai-engine/embedding'
+ * import { key } from 'omai-engine/random'
+ * const t = word2vecTraining([['a', 'b', 'c', 'a', 'b', 'c']], { dimension: 4, window: 1 }, key(0))
+ * ;[t.algorithm.name, t.model(t.algorithm.init(t.key)).words.length] // => ['word2vecSgd', 3]
+ * ```
+ */
+export function word2vecTraining(
+  sentences: readonly (readonly string[])[],
+  hyper: Word2vecHyper,
+  key: Key,
+): Word2vecTraining {
+  const problem = word2vecProblem(sentences, hyper, foldIn(key, 0), hyper.minCount ?? 1)
+  const solver = hyper.solver ?? { kind: 'word2vecSgd' }
+  const algorithm = word2vecSolvers.make(problem, solver, foldIn(key, 1))
+  return {
+    algorithm,
+    key: foldIn(key, 2),
+    maxSteps: hyper.maxSteps ?? 100_000,
+    examples: problem.examples.n,
+    model: (state, steps = 0) => {
+      const x = word2vecSolvers.params(solver, state).x
+      const loss = item(problem.objective(asTensor(x)) as Value)
+      return word2vecModel(problem, x, { loss, steps })
+    },
+  }
+}
+
 /**
  * Train word2vec or fastText: build the problem for the corpus and run the solver of the slot on it.
  *
@@ -705,13 +778,9 @@ export function trainWord2vec(
   key: Key,
   run: Partial<Omit<RunOptions, 'maxSteps' | 'seed' | 'key'>> = {},
 ): Word2vecModel {
-  const problem = word2vecProblem(sentences, hyper, foldIn(key, 0), hyper.minCount ?? 1)
-  const solver = hyper.solver ?? { kind: 'word2vecSgd' }
-  const algorithm = word2vecSolvers.make(problem, solver, foldIn(key, 1))
-  const result = runAlgorithm(algorithm, { ...run, key: foldIn(key, 2), maxSteps: hyper.maxSteps ?? 100_000 })
-  const x = word2vecSolvers.params(solver, result.state).x
-  const loss = item(problem.objective(fromStorage(Float64Array.from(x), [x.length], 'float64')) as Value)
-  return word2vecModel(problem, x, { loss, steps: result.steps })
+  const training = word2vecTraining(sentences, hyper, key)
+  const result = runAlgorithm(training.algorithm, { ...run, key: training.key, maxSteps: training.maxSteps })
+  return training.model(result.state, result.steps)
 }
 
 /**

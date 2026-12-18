@@ -488,6 +488,8 @@ export function collectMlpActivations(
       `collectMlpActivations: layer ${layer} is not one of the model's ${model.numLayers} blocks`,
     )
   if (corpus.length === 0) throw new OmaiError('value', 'collectMlpActivations: the corpus is empty')
+  if (!model.sites.includes(`layer${layer}.mlp`))
+    throw new OmaiError('value', `collectMlpActivations: block ${layer} has no feed-forward`)
   const runs = corpus.map((tokens) => model.run([tokens]))
   const gather = (site: string): Tensor => {
     const rows = runs.map((r) => {

@@ -9,7 +9,7 @@ import type { Distribution } from '../../dists/index.ts'
 import { kolmogorov, logNdtr, ndtr, smirnov } from '../../numerics/special/index.ts'
 import { exponential as expNoise, foldIn, type Key, key as makeKey, normal as normalNoise } from '../../random/index.ts'
 import { item, type TensorLike, toFlat } from '../../tensor/index.ts'
-import { chi2Sf, rootAbove, sample, sortedCopy, vec } from '../_util.ts'
+import { checkCount, chi2Sf, rootAbove, sample, sortedCopy, vec } from '../_util.ts'
 import { kurtosis, skewness } from '../descriptive.ts'
 import { cvmCdf } from './_cvm.ts'
 import { kolmogn } from './_kolmogorov.ts'
@@ -481,6 +481,7 @@ function lillieforsStatistic(x: Float64Array, dist: 'norm' | 'exp'): number {
  */
 export function lilliefors(x: TensorLike, options: LillieforsOptions = {}): TestResult {
   const dist = options.dist ?? 'norm'
+  checkCount('lilliefors', 'nResamples', options.nResamples ?? 10000)
   const a = sample('lilliefors', x, dist === 'norm' ? 4 : 3)
   const n = a.length
   const d = lillieforsStatistic(a, dist)

@@ -4,7 +4,7 @@
 
 Signal and image processing, scipy.signal and librosa style: windows, filter design and application, multirate processing, spectral and time-frequency analysis, wavelets, decompositions, detection, adaptive filters, peaks, similarity and matrix profiles, audio features and image processing. The filters, windows and wavelets folders are part of this entry point.
 
-102 entries, too many for one page, so this one has the names by folder and file. For a line on each,
+110 entries, too many for one page, so this one has the names by folder and file. For a line on each,
 with its `path:line`, open the page linked under the folder, or search that page for the name.
 
 ## signal
@@ -16,7 +16,9 @@ Files in `src/lib/signal/`; import from `omai-engine/signal`. One line per name:
 - `decompositions.ts`: `emd`, `ssa`, `vmd`, `ceemdanAlgorithm`, `eemdAlgorithm`, `emdAlgorithm`, `vmdAlgorithm`
 - `detection.ts`: `cfar`
 - `estimation.ts`: `matchedFilter`
+- `fourier-multiplier.ts`: `applyFourierMultiplier`, `fitFourierMultiplier`
 - `fourier.ts`: `envelope`, `hilbert`
+- `line-decimation.ts`: `lttb`, `minMaxDecimate`, `lttbAlgorithm`
 - `lomb-scargle.ts`: `lombScargle`
 - `multirate.ts`: `decimate`, `resample`, `resamplePoly`
 - `parametric.ts`: `burg`, `esprit`, `music`, `prony`, `yuleWalker`
@@ -61,6 +63,7 @@ Files in `src/lib/signal/image/`; import from `omai-engine/signal/image`. One li
 - `geometry.ts`: `affineTransform`, `mapCoordinates`, `resize`, `rotate`, `warpPerspective`
 - `morphology.ts`: `binaryOpening`, `distanceTransformEdt`, `label`, `skeletonize`
 - `motion.ts`: `hornSchunck`, `lucasKanade`, `matchTemplate`, `phaseCrossCorrelation`, `hornSchunckAlgorithm`
+- `resample.ts`: `resample`, `resampleWeights`, `resampleFilters`
 - `segmentation.ts`: `felzenszwalb`, `thresholdOtsu`, `watershed`, `felzenszwalbAlgorithm`, `watershedAlgorithm`
 
 ## signal/wavelets

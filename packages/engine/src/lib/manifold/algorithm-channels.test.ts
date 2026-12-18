@@ -5,6 +5,7 @@ import { add, arange, cos, greater, mul, sin, stack, toArray, where } from '../t
 import * as M from './index.ts'
 import { classicalMdsChannels, smacofChannels } from './mds.ts'
 import { pacmapChannels } from './pacmap.ts'
+import { perplexityCalibrationChannels } from './perplexity.ts'
 import { somChannels } from './som.ts'
 import { trimapChannels } from './trimap.ts'
 import { tsneChannels } from './tsne.ts'
@@ -31,6 +32,11 @@ const fuzzy = () => M.fuzzySimplicialSet(x, 5).weights
 describeAlgorithmChannels([
   algorithmRow(() => M.smacofAlgorithm(d, start), smacofChannels, 60),
   algorithmRow(() => M.classicalMdsAlgorithm(d, 24, 2), classicalMdsChannels, 1),
+  algorithmRow(
+    () => M.perplexityCalibrationAlgorithm([0, 1, 4, 9, 16], 2, { self: 0 }),
+    perplexityCalibrationChannels,
+    8,
+  ),
   algorithmRow(() => M.pacmapAlgorithm(pairs(), start, { phases: [10, 10, 20] }), pacmapChannels, 50),
   algorithmRow(() => M.somAlgorithm(x, grid, [3, 3], { epochs: 5 }), somChannels, 10),
   algorithmRow(() => trimap({ nIters: 40 }), trimapChannels, 50),

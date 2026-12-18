@@ -86,6 +86,10 @@ describe('ensembleSliceKernel', () => {
   it('validates its settings', () => {
     expect(() => ensembleSliceKernel(standardNormal(1), { numWalkers: 3 })).toThrow()
     expect(() => ensembleSliceKernel(standardNormal(1), { numWalkers: 6, mu: 0 })).toThrow()
+    // No walker would ever move, and every move would be reported accepted.
+    expect(() => ensembleSliceKernel(standardNormal(1), { numWalkers: 6, mu: Number.POSITIVE_INFINITY })).toThrow(
+      /finite/,
+    )
   })
 })
 

@@ -629,7 +629,7 @@ change. "Searched" says what was looked for before proposing, and what the fix r
   second set is undeclared; `maximiseEvidenceAlgorithm` emits `evidence/alpha`, `beta`, `gamma`, `logEvidence` (`linear/bayesian.ts:406-409`)
   beside the native `logEvidence`; `minimizer(sgd)` (O-F06).
 - **Fix.** Drop the second set, or declare it. Rule R1.
-- **Status (2026-12-16, branch `agent-o17b-gaps`).** Partly. Both sets are declared now. Dropping one of them changes the names a viewer reads: a question for the owner.
+- **Status (2026-12-17).** Fixed (decision 10): `cdl/*` and `evidence/logEvidence` are the only names. The mixed model’s `gradient` (infinity norm) and `gradNorm` (Euclidean) are different values and both stay.
 
 ### O-F13. Eager work in logging paths (C8)
 

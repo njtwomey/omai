@@ -262,7 +262,7 @@ export function swagAlgorithm(
     config: { burnIn: options.burnIn, collectEvery: every, rank },
     schema: channels({
       metrics: {
-        'swag/collected': { description: swagChannels['swag/collected'].description },
+        'swag/collected': { description: swagChannels['swag/collected'].description, quantity: 'progress' },
         'swag/rank': { description: swagChannels['swag/rank'].description },
       },
       tensors: {

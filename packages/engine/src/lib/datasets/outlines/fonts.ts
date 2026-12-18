@@ -11,7 +11,7 @@ import { OmaiError } from '../../base/index.ts'
 import { type ClassificationData, xyClasses } from '../../data/index.ts'
 import { normaliseOutline, resampleClosed, stitchStrokes } from '../../graphics/index.ts'
 import type { Point2 } from '../../numerics/geometry/index.ts'
-import { fromStorage } from '../../tensor/index.ts'
+import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat } from '../../tensor/index.ts'
 import { CAP_HEIGHT, FONTS, GLYPHS, SOURCE, VECTORS, WIDTH } from './_fonts.data.ts'
 
 /** The six design classes, in the order of a font dataset's class labels 0 to 5. */
@@ -156,16 +156,92 @@ export function fonts(options: { readonly chars?: string } = {}): Classification
 export function glyphContours(font: number, char: string): Point2[][] {
   if (!(Number.isInteger(font) && font >= 0 && font < FONTS.length))
     throw new OmaiError('value', `glyphContours: no font ${font}`)
+  return pointsAt(table(), font * WIDTH, glyphOf(char, 'glyphContours'))
+}
+
+/** The layout of a character in a font's vector. */
+function glyphOf(char: string, who: string): (typeof GLYPHS)[number] {
   const g = GLYPHS.find((x) => x.char === char)
-  if (g === undefined) throw new OmaiError('value', `glyphContours: no outlines for '${char}'`)
-  const values = table()
-  let at = font * WIDTH + g.offset
+  if (g === undefined) throw new OmaiError('value', `${who}: no outlines for '${char}'`)
+  return g
+}
+
+/** The values of a font vector from a tensor, checking its length. */
+function vectorOf(vector: TensorLike, who: string): number[] {
+  const values = toFlat(asTensor(vector))
+  if (values.length !== WIDTH)
+    throw new OmaiError('shape', `${who}: a font vector has ${WIDTH} values, got ${values.length}`)
+  return values
+}
+
+/** The contours of one glyph, read from `values` where a font's vector starts at `base`. */
+function pointsAt(values: ArrayLike<number>, base: number, g: (typeof GLYPHS)[number]): Point2[][] {
+  let at = base + g.offset
   return g.contours.map((m) => {
     const pts: Point2[] = []
     for (let j = 0; j < m; j++) pts.push([values[at + 2 * j] ?? 0, values[at + 2 * j + 1] ?? 0])
     at += 2 * m
     return pts
   })
+}
+
+/**
+ * Every font's vector as a matrix: one row per font (in the order of {@link fontInstances}), each the x and y of every
+ * sample of every contour of every glyph in font units (cap height 700) followed by one advance width per glyph. The
+ * rows are what a model of fonts is fitted to; a new row, such as the mean of two fonts or the output of a model, is
+ * read back with {@link glyphContoursOf} and {@link advance}.
+ *
+ * @returns A float64 tensor `[66, 4479]`.
+ * @example
+ * ```ts
+ * import { fontVectors } from 'omai-engine/datasets/outlines'
+ * fontVectors().shape // => [66, 4479]
+ * ```
+ */
+export function fontVectors(): Tensor {
+  return fromStorage(Float64Array.from(table()), [FONTS.length, WIDTH], 'float64')
+}
+
+/**
+ * One glyph's contours read from a font vector, in font units (y up): the outer contour first, then the counters. The
+ * vector can be a row of {@link fontVectors} or any vector of the same layout (an average of fonts, a sample of a
+ * model).
+ *
+ * @param vector - A font vector of 4479 values.
+ * @param char - The character.
+ * @returns The contours' points.
+ * @throws OmaiError with code `shape` for a vector of the wrong length and `value` for a character without outlines.
+ * @example
+ * ```ts
+ * import { fontVectors, glyphContoursOf } from 'omai-engine/datasets/outlines'
+ * import { sliceAxis } from 'omai-engine/tensor'
+ * glyphContoursOf(sliceAxis(fontVectors(), 0, 0, 1), 'O').map((c) => c.length) // => [42, 24]
+ * ```
+ */
+export function glyphContoursOf(vector: TensorLike, char: string): Point2[][] {
+  return pointsAt(vectorOf(vector, 'glyphContoursOf'), 0, glyphOf(char, 'glyphContoursOf'))
+}
+
+/**
+ * The advance width of a character in a font vector: how far the pen moves right after setting it, in font units.
+ * Monospaced fonts have the same advance for every letter.
+ *
+ * @param vector - A font vector of 4479 values.
+ * @param char - The character.
+ * @returns The advance width.
+ * @throws OmaiError with code `shape` for a vector of the wrong length and `value` for a character without outlines.
+ * @example
+ * ```ts
+ * import { advance, fontVectors } from 'omai-engine/datasets/outlines'
+ * import { sliceAxis } from 'omai-engine/tensor'
+ * const row = sliceAxis(fontVectors(), 0, 0, 1)
+ * advance(row, 'M') > advance(row, 'I') // => true
+ * ```
+ */
+export function advance(vector: TensorLike, char: string): number {
+  const values = vectorOf(vector, 'advance')
+  glyphOf(char, 'advance')
+  return values[WIDTH - GLYPHS.length + GLYPHS.findIndex((g) => g.char === char)] ?? 0
 }
 
 /**

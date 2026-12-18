@@ -11,9 +11,19 @@ import {
 } from './channels.ts'
 import { Log, resolve } from './contract.ts'
 import type { Run } from './events.ts'
-import { gated, logContext, scheduler } from './logging.ts'
+import { defaultLogContext, gated, logContext, scheduler } from './logging.ts'
+import { policies } from './policy.ts'
 import { exportRun, parseRun } from './replay.ts'
-import { type ChannelTable, onceChannel, type Stepped, stepChannel, valueProblem, valueTypes } from './shapes.ts'
+import {
+  type ChannelTable,
+  type FlagSteps,
+  onceChannel,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  valueProblem,
+  valueTypes,
+} from './shapes.ts'
 import { recorder, startRun } from './tracer.ts'
 
 interface Node {
@@ -211,6 +221,22 @@ describe('lists, maps and tensors of any shape', () => {
     expect(readChannel(tape, diagnostics, 'diag/*').values).toEqual([{ ess: 2, cells: 3 }])
   })
 
+  it('writes a map under a family one path per name, as it reads them back', () => {
+    const resolved = resolve(channelSources(table), channelLogs(table, { 'site/*': true }, 'sites'))
+    const sink = recorder()
+    const sched = scheduler(resolved)
+    const run = startRun(gated(sink, resolved, sched), { name: 'sites', seed: 0, config: {}, policy: resolved.policy })
+    const write = channelWriter(logContext(run, resolved, sched, 0, { stop: () => {} }), table)
+    write('site/*', () => ({ mu: tensor(1), z: tensor([2, 3]) }))
+    write('window/end', () => expect.fail('a channel not switched on must not be computed'))
+    run.end('completed', 1)
+    const tape: Run = { schema: 'omai.run/1', events: sink.events }
+    expect(sink.events.flatMap((e) => (e.type === 'tensor' ? [e.name] : []))).toEqual(['site/mu', 'site/z'])
+    const [sites] = readChannel(tape, table, 'site/*').values
+    expect(Object.keys(sites ?? {})).toEqual(['mu', 'z'])
+    expect(toArray(sites?.['z'] as never)).toEqual([2, 3])
+  })
+
   it('takes any plain data for a json value, and nothing that is not data', () => {
     const any = valueTypes.json()
     for (const value of [1, 'a', true, null, [1, [2]], { a: { b: 1 } }])
@@ -239,5 +265,73 @@ describe('lists, maps and tensors of any shape', () => {
       expect(toArray(sites.values[1]?.['z'] as never)).toEqual([1, 1])
       expect(readChannel(tape, table, 'window/end').values).toEqual([{ diagonal: [0, 2] }, { diagonal: [1, 2] }])
     }
+  })
+})
+
+describe('a flag written at each step', () => {
+  const flags: ChannelTable<{ 'a/ok': FlagSteps }> = { 'a/ok': stepChannels.flag('whether the step was accepted') }
+
+  it('is read back as a boolean tensor, the type its table declares', () => {
+    const resolved = resolve(channelSources(flags), channelLogs(flags, 'all', 'x'))
+    const rec = recorder()
+    const sched = scheduler(resolved)
+    const run = startRun(gated(rec, resolved, sched), { name: 'x', seed: 0, config: {}, policy: resolved.policy })
+    for (const [t, ok] of [true, false, true].entries())
+      channelWriter(logContext(run, resolved, sched, t, { stop: () => {} }), flags)('a/ok', () => ok)
+    const series = readChannel({ schema: 'omai.run/1', events: rec.events }, flags, 'a/ok')
+    expect(series.values.dtype).toBe('bool')
+    expect(series.values.shape).toEqual([3])
+    expect(toArray(series.values)).toEqual([1, 0, 1])
+    expect(toArray(series.steps)).toEqual([0, 1, 2])
+  })
+})
+
+describe('a channel read back as JSON from a run without a session', () => {
+  // Values that, seen without the declaration, look like a metric, a tensor or a frame.
+  const table: ChannelTable<{
+    'a/json': Stepped<readonly unknown[]>
+    'a/maybe': Stepped<readonly (number | null)[]>
+    'a/sizes': Stepped<readonly (readonly number[])[]>
+    'a/shape': Stepped<readonly { readonly kind: string }[]>
+  }> = {
+    'a/json': stepChannel('anything', valueTypes.json()),
+    'a/maybe': stepChannel('a number or nothing', valueTypes.nullable(valueTypes.real())),
+    'a/sizes': stepChannel('the sizes of the groups', valueTypes.list(valueTypes.integer())),
+    'a/shape': stepChannel('what was drawn', valueTypes.record({ kind: valueTypes.text() })),
+  }
+  const written: readonly (readonly [unknown, number | null, readonly number[], { kind: string }])[] = [
+    [5, 2.5, [], { kind: 'scene' }],
+    [true, null, [3, 1], { kind: 'line' }],
+  ]
+  const write = (ctx: Parameters<typeof channelWriter>[0], t: number): void => {
+    const to = channelWriter(ctx, table)
+    const [json, maybe, sizes, shape] = written[t] as (typeof written)[number]
+    to('a/json', () => json as never)
+    to('a/maybe', () => maybe)
+    to('a/sizes', () => [...sizes])
+    to('a/shape', () => shape)
+  }
+  const check = (run: Run): void => {
+    expect(run.events.filter((e) => e.type === 'metric' || e.type === 'tensor' || e.type === 'frame')).toEqual([])
+    expect(readChannel(run, table, 'a/json').values).toEqual([5, true])
+    expect(readChannel(run, table, 'a/maybe').values).toEqual([2.5, null])
+    expect(readChannel(run, table, 'a/sizes').values).toEqual([[], [3, 1]])
+    expect(readChannel(run, table, 'a/shape').values).toEqual([{ kind: 'scene' }, { kind: 'line' }])
+  }
+
+  it('records them as messages, with no contract to say so', () => {
+    const rec = recorder()
+    const run = startRun(rec, { name: 'x', seed: 0, config: {}, policy: policies.debug })
+    for (const t of [0, 1]) write(defaultLogContext(run, t), t)
+    check({ schema: 'omai.run/1', events: rec.events })
+  })
+
+  it('records them the same through a subscription to the contract', () => {
+    const resolved = resolve(channelSources(table), channelLogs(table, 'all', 'x'))
+    const rec = recorder()
+    const sched = scheduler(resolved)
+    const run = startRun(gated(rec, resolved, sched), { name: 'x', seed: 0, config: {}, policy: resolved.policy })
+    for (const t of [0, 1]) write(logContext(run, resolved, sched, t, { stop: () => {} }), t)
+    check({ schema: 'omai.run/1', events: rec.events })
   })
 })

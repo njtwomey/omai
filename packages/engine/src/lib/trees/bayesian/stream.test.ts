@@ -90,7 +90,7 @@ describe('the streaming tree', () => {
     const { x, y } = step(60, 5)
     const data = bayesData(x, y, normalGammaLeaf(regressionPrior(y)))
     const run = runAlgorithm(streamAlgorithm(data, { batch: 6, checkEvery: 12 }), { maxSteps: 100 })
-    expect(run.status).toBe('converged')
+    expect(run.status).toBe('completed')
     expect(run.state.seen).toBe(60)
   })
 })

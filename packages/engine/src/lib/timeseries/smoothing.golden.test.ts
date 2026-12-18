@@ -1,6 +1,8 @@
+import { expect } from 'vitest'
 import { decode } from '../../testing/golden.ts'
 import { goldenSuite } from '../../testing/suite.ts'
 import { fromStorage, type Tensor, toFlat } from '../tensor/index.ts'
+import { runAlgorithm } from '../trace/index.ts'
 import * as T from './index.ts'
 
 const specOf = (o: Readonly<Record<string, unknown>>): T.EtsSpec => {
@@ -36,12 +38,23 @@ function paramsOf(spec: T.EtsSpec, p: readonly number[]): T.EtsParameters {
 }
 
 goldenSuite('exponential smoothing against statsmodels ETSModel', 'timeseries/smoothing', {
-  etsSmooth: ([y, params], o) => {
+  etsSmooth: ([y, params], o, c) => {
     const spec = specOf(o)
     const steps = o['steps'] as number
     const par = paramsOf(spec, toFlat(params as Tensor))
     const history = toFlat(y)
     const f = T.etsFilter(history, spec, par)
+    // The stepped algorithm filters the same series: its log-likelihood and its last one-step forecast.
+    const alg = T.etsAlgorithm(history, spec, par)
+    const run = runAlgorithm(alg, { maxSteps: history.length + 1 }).state
+    const want = toFlat(decode(c.output) as Tensor)
+    const close = (got: number | undefined, expected: number | undefined, what: string): void => {
+      expect(Math.abs((got ?? Number.NaN) - (expected ?? Number.NaN)), `${c.name}/${what}`).toBeLessThanOrEqual(
+        c.atol + c.rtol * Math.abs(expected ?? 0),
+      )
+    }
+    close(alg.observe?.(run, run.t).metrics?.['logLikelihood'], want[0], 'algorithm log-likelihood')
+    close(run.fitted, want[history.length], 'algorithm last forecast')
     const fc = T.etsForecast(
       {
         spec,

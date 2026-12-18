@@ -8,6 +8,7 @@
  *   run resumes, seeks and forks;
  * - a `family` label, a `description`, and an optional `check` that says whether the method applies to a model and, if
  *   not, why and what is missing (the method decides; nothing selects it for the user);
+ * - typed channels: what a run can report, by name, switched on with `withObservables` and read with `observed`;
  * - an optional `posterior(state)`, so that any state (the last one, or a snapshot taken while running) reads as a
  *   {@link Posterior};
  * - **a budget the user selects and anytime results.** `budgetMs`, `budgetSteps`, `snapshotEveryMs` and
@@ -23,7 +24,16 @@
 import { OmaiError } from '../../base/index.ts'
 import { type DictSpace, dict, int, real } from '../../space/index.ts'
 import type { Tensor } from '../../tensor/index.ts'
-import { type Config, defineMethod, type Method, type RunStatus, type Session } from '../../trace/index.ts'
+import {
+  type ChannelTable,
+  type Config,
+  defineMethod,
+  type Method,
+  type ObservableMethod,
+  observableMethod,
+  type RunStatus,
+  type Session,
+} from '../../trace/index.ts'
 import type { SpecAnalysis } from '../model/analysis.ts'
 import type { Posterior } from '../posterior.ts'
 
@@ -130,29 +140,33 @@ export function withAnytime(own: DictSpace): DictSpace {
  * declares it as a trace `Method` (its contract and defaults are checked there).
  *
  * @param method - The method, whose `config` holds only its own knobs.
- * @returns The method, with the anytime knobs added to its `config`.
+ * @param channels - What a run can report, by name; every channel names a path of the contract. A method states it
+ *   even when it is empty.
+ * @returns The method, with the anytime knobs added to its `config` and the typed channels (`channels`,
+ *   `withObservables`, `observed`).
  * @throws OmaiError with code `value` for an unnamed method or a knob that clashes with the budget's.
  * @concept inference-engines
  * @index function Declare an inference method with its knobs.
  * @example
  * ```ts
  * import { defineInferenceMethod } from 'omai-engine/probprog/inference'
- * import { scalar } from 'omai-engine/trace'
+ * import { scalar, stepChannel, valueTypes } from 'omai-engine/trace'
  * import { dict } from 'omai-engine/space'
  * const m = defineInferenceMethod({
  *   name: 'count', family: 'exact', description: 'counts', config: dict({}),
  *   make: () => ({ name: 'count', config: {}, init: () => 0, step: (s: number, ctx) => { ctx.log('n', s); return s + 1 } }),
  *   contract: { n: scalar() },
- * })
+ * }, { n: stepChannel('the count', valueTypes.integer()) })
  * Object.keys(m.config.spaces).includes('budgetMs') // => true
  * ```
  */
-export function defineInferenceMethod<S, C extends Config, K extends string = string, A = SpecAnalysis>(
+export function defineInferenceMethod<S, C extends Config, V, K extends string = string, A = SpecAnalysis>(
   method: InferenceMethod<S, C, K, A>,
-): InferenceMethod<S, C, K, A> {
+  channels: ChannelTable<V>,
+): ObservableMethod<InferenceMethod<S, C, K, A>, V> {
   if (method.name === '') throw new OmaiError('value', 'defineInferenceMethod: a method needs a name')
   const declared = defineMethod({ ...method, config: withAnytime(method.config) })
-  return { ...method, ...declared }
+  return observableMethod<InferenceMethod<S, C, K, A>, V>({ ...method, ...declared }, channels)
 }
 
 /** What a snapshot hands to its callback: the state at a step, how long the run has taken, and whether it is the last. */
@@ -224,13 +238,13 @@ export function configNumber(config: Config, name: string): number {
  * @example
  * ```ts
  * import { runAnytime, defineInferenceMethod } from 'omai-engine/probprog/inference'
- * import { scalar, session } from 'omai-engine/trace'
+ * import { scalar, session, stepChannel, valueTypes } from 'omai-engine/trace'
  * import { dict } from 'omai-engine/space'
  * const m = defineInferenceMethod({
  *   name: 'count', family: 'exact', description: 'counts', config: dict({}),
  *   make: () => ({ name: 'count', config: {}, init: () => 0, step: (s: number, ctx) => { ctx.log('n', s); return s + 1 } }),
  *   contract: { n: scalar() },
- * })
+ * }, { n: stepChannel('the count', valueTypes.integer()) })
  * const seen: number[] = []
  * const r = runAnytime(session(m, { steps: 100 }), { budget: { steps: 10 }, snapshot: { everySteps: 4 }, onSnapshot: (x) => seen.push(x.t) })
  * [r.reason, r.t, seen] // => ['budget', 10, [4, 8, 10]]
@@ -311,13 +325,13 @@ export interface AnytimeAsyncOptions<S> extends AnytimeOptions<S> {
  * @example
  * ```ts
  * import { defineInferenceMethod, runAnytimeAsync } from 'omai-engine/probprog/inference'
- * import { scalar, session } from 'omai-engine/trace'
+ * import { scalar, session, stepChannel, valueTypes } from 'omai-engine/trace'
  * import { dict } from 'omai-engine/space'
  * const m = defineInferenceMethod({
  *   name: 'count', family: 'exact', description: 'counts', config: dict({}),
  *   make: () => ({ name: 'count', config: {}, init: () => 0, step: (s: number, ctx) => { ctx.log('n', s); return s + 1 } }),
  *   contract: { n: scalar() },
- * })
+ * }, { n: stepChannel('the count', valueTypes.integer()) })
  * // A page awaits it (and reads the snapshots as they come); here the promise is only made.
  * const r = runAnytimeAsync(session(m, { steps: 100 }), {
  *   budget: { steps: 10 }, snapshot: { everySteps: 4 }, yieldToPage: () => Promise.resolve(),

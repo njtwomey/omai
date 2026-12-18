@@ -237,7 +237,7 @@ function ridgeReadout(res: Reservoir, inputs: TensorLike, targets: TensorLike, o
  * @throws OmaiError with code `shape` when inputs and targets differ in length, and `value` for a washout that leaves no
  *   rows or a negative ridge.
  * @concept recurrent-networks
- * @index estimator Echo state network: a fixed random reservoir with a ridge-regression readout.
+ * @index function Echo state network: a fixed random reservoir with a ridge-regression readout.
  * @example
  * ```ts
  * import { esnFit, esnPredict, reservoir } from 'omai-engine/nn'

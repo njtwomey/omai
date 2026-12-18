@@ -35,6 +35,7 @@ import {
 } from './_ml.ts'
 import { asSeries } from './_series.ts'
 import { backcastOf, studentConstant } from './_volatility.ts'
+import type { StdErrorsUnavailable } from './arima.ts'
 
 /** The structure of a GARCH model; the names are the `arch` package's. */
 export interface GarchSpec {
@@ -362,6 +363,8 @@ export interface GarchFit {
   readonly unconditionalVariance: number
   /** Standard errors from the numerical Hessian, in the order mu, omega, alpha, gamma, beta, nu. */
   readonly stdErrors: readonly number[]
+  /** Why entries of `stdErrors` are NaN, present when any is. */
+  readonly stdErrorsUnavailable?: StdErrorsUnavailable
   readonly converged: boolean
   readonly iterations: number
 }
@@ -445,7 +448,7 @@ function prepareGarchFit(y: ArrayLike<number>, spec: GarchSpec) {
         at += r.q
         return { mu, omega, alpha, gamma, beta, ...(r.student ? { nu: v[at] ?? Number.NaN } : {}) }
       }
-      const stdErrors = inverseDiagonalRoots(
+      const uncertainty = inverseDiagonalRoots(
         numericalHessian((v) => -garchLogLikelihood(x, spec, toNatural(v)), natural, 1e-4),
         k,
       )
@@ -460,7 +463,7 @@ function prepareGarchFit(y: ArrayLike<number>, spec: GarchSpec) {
         standardisedResiduals: Array.from(eps, (e, t) => e / Math.sqrt(variance[t] ?? Number.NaN)),
         persistence,
         unconditionalVariance: params.omega / (1 - persistence),
-        stdErrors,
+        ...uncertainty,
         converged,
         iterations,
       }

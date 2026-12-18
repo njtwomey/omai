@@ -32,6 +32,37 @@ const endAfter = (algorithm: Algorithm<number>, maxSteps: number): EndEvent => {
   return endOf(rec.run())
 }
 
+describe('a search that counts its candidates', () => {
+  const search = (nan: number, succeeded: number, verdict: 'converged' | 'stopped'): Algorithm<number> => ({
+    name: 'search',
+    config: {},
+    init: () => 0,
+    step: (t) => t + 1,
+    done: (t) => (t >= 1 ? verdict : undefined),
+    reason: () => 'over',
+    tally: () => ({ nan, succeeded }),
+  })
+
+  it('adds the counts to the reason when a candidate had no value', () => {
+    expect(endAfter(search(2, 3, 'stopped'), 5)).toMatchObject({
+      status: 'stopped',
+      reason: 'over; 2 of 5 candidates gave a value that is not a number',
+    })
+    expect(endAfter(search(0, 3, 'stopped'), 5)).toMatchObject({ status: 'stopped', reason: 'over' })
+  })
+
+  it('ends diverged a run with no candidate that had a value, unless it converged', () => {
+    expect(endAfter(search(4, 0, 'stopped'), 5)).toMatchObject({
+      status: 'diverged',
+      reason: 'no candidate gave a number (4 tried)',
+    })
+    expect(endAfter(search(4, 0, 'converged'), 5)).toMatchObject({
+      status: 'converged',
+      reason: 'over; 4 of 4 candidates gave a value that is not a number',
+    })
+  })
+})
+
 describe('the end event says why the run ended', () => {
   it('carries the algorithm’s reason, and the stop test’s value and tolerance in the summary', () => {
     expect(endAfter(halving(1), 10)).toEqual({

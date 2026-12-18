@@ -87,6 +87,26 @@ export const SHRINKAGE_FIT: ChannelTable<ShrinkageFitChannels> = {
   'solver/precision': precision,
 }
 
+/** What a fit of the multivariate Student t can report, iteration by iteration. */
+export interface StudentTFitChannels {
+  readonly 'solver/logLikelihood': RealSteps
+  readonly 'solver/df': RealSteps
+  readonly 'solver/gain': RealSteps
+  readonly 'solver/location': TensorSteps
+  readonly 'solver/scatter': TensorSteps
+  readonly 'solver/weights': TensorSteps
+}
+
+/** The fit channels of `multivariateStudentTEstimator`. */
+export const STUDENT_T_FIT: ChannelTable<StudentTFitChannels> = {
+  'solver/logLikelihood': real('the log likelihood of the data', 'higher'),
+  'solver/df': real('the degrees of freedom'),
+  'solver/gain': real('what the step gained in log likelihood per observation', 'lower'),
+  'solver/location': float64('the location', 'features'),
+  'solver/scatter': float64('the scatter matrix', 'features', 'features'),
+  'solver/weights': float64('the weight of each observation', 'points'),
+}
+
 /** What a fit by the graphical lasso can report. */
 export interface GraphicalLassoFitChannels {
   readonly 'solver/gap': RealSteps
@@ -220,4 +240,21 @@ export const ENVELOPE_FIT: ChannelTable<McdFitChannels> = {
   ...MCD_FIT,
   'solver/change': onlyWhen('the minimum covariance determinant', MCD_FIT['solver/change']),
   'solver/subset': onlyWhen('the minimum covariance determinant', MCD_FIT['solver/subset']),
+}
+
+/** What a fit of a robust scatter by fixed-point iteration can report. */
+export interface ScatterFitChannels {
+  /** The largest change of the scatter, relative to its largest entry. */
+  readonly 'solver/change': RealSteps
+  /** The scatter at every iteration (for Tyler's, at trace equal to the number of features). */
+  readonly 'solver/scatter': TensorSteps
+  /** The weight of each row under that scatter: what the next iteration gives it. */
+  readonly 'solver/weights': TensorSteps
+}
+
+/** The fit channels of `tylerScatterEstimator` and `mEstimatorScatterEstimator`. */
+export const SCATTER_FIT: ChannelTable<ScatterFitChannels> = {
+  'solver/change': real('the largest change of the scatter, relative to its largest entry', 'lower'),
+  'solver/scatter': float64('the scatter matrix at the iteration', 'features', 'features'),
+  'solver/weights': float64('the weight of each row under that scatter (0 for a row at the location)', 'rows'),
 }

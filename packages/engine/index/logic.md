@@ -14,43 +14,43 @@ Logic programming, satisfiability and inductive logic programming: terms, parsin
 - function `learnSoftLogicWeights`: Learn soft-logic rule weights from observed truth values. `src/lib/logic/soft-logic.ts:370` `omai-engine/logic`
 - function `problogQueryProbability`: Differentiable ProbLog query probability with annotated disjunctions. `src/lib/logic/problog.ts:638` `omai-engine/logic`
 - function `semanticLoss`: Semantic loss, the negative log probability that outputs satisfy a constraint. `src/lib/logic/circuit.ts:366` `omai-engine/logic`
-- function `solveSat`: Satisfiability by DPLL or CDCL. `src/lib/logic/sat.ts:1073` `omai-engine/logic`
+- function `solveSat`: Satisfiability by DPLL or CDCL. `src/lib/logic/sat.ts:1128` `omai-engine/logic`
 - function `weightedModelCount`: Probability that Bernoulli variables satisfy a formula, differentiable weighted model count. `src/lib/logic/circuit.ts:340` `omai-engine/logic`
 
-- algorithm `alcTableauAlgorithm`: Description-logic (ALC) satisfiability tableau. `src/lib/logic/description.ts:266` `omai-engine/logic`
-- algorithm `cdclAlgorithm`: Conflict-driven clause learning SAT solver. `src/lib/logic/sat.ts:833` `omai-engine/logic`
-- algorithm `datalogAlgorithm`: Bottom-up Datalog evaluation. `src/lib/logic/datalog.ts:504` `omai-engine/logic`
+- algorithm `alcTableauAlgorithm`: Description-logic (ALC) satisfiability tableau. `src/lib/logic/description.ts:267` `omai-engine/logic`
+- algorithm `cdclAlgorithm`: Conflict-driven clause learning SAT solver. `src/lib/logic/sat.ts:885` `omai-engine/logic`
+- algorithm `datalogAlgorithm`: Bottom-up Datalog evaluation. `src/lib/logic/datalog.ts:507` `omai-engine/logic`
 - algorithm `diffIlpAlgorithm`: Differentiable inductive logic programming. `src/lib/logic/diff-ilp.ts:547` `omai-engine/logic`
-- algorithm `dpllAlgorithm`: DPLL SAT solver. `src/lib/logic/sat.ts:547` `omai-engine/logic`
-- algorithm `evidenceAlgorithm`: Dempster-Shafer evidence combination. `src/lib/logic/uncertain.ts:339` `omai-engine/logic`
+- algorithm `dpllAlgorithm`: DPLL SAT solver. `src/lib/logic/sat.ts:573` `omai-engine/logic`
+- algorithm `evidenceAlgorithm`: Dempster-Shafer evidence combination. `src/lib/logic/uncertain.ts:340` `omai-engine/logic`
 - algorithm `fuzzyTheoryAlgorithm`: Train a fuzzy logic theory. `src/lib/logic/fuzzy-logic.ts:764` `omai-engine/logic`
-- algorithm `groundedAlgorithm`: Grounded labelling of an argumentation framework. `src/lib/logic/argumentation.ts:323` `omai-engine/logic`
+- algorithm `groundedAlgorithm`: Grounded labelling of an argumentation framework. `src/lib/logic/argumentation.ts:324` `omai-engine/logic`
 - algorithm `hingeMrfAdmmAlgorithm`: Consensus ADMM for hinge-loss MRF MAP inference. `src/lib/logic/hinge-mrf.ts:278` `omai-engine/logic`
-- algorithm `maxsatAlgorithm`: Weighted partial MaxSAT. `src/lib/logic/maxsat.ts:455` `omai-engine/logic`
+- algorithm `maxsatAlgorithm`: Weighted partial MaxSAT. `src/lib/logic/maxsat.ts:434` `omai-engine/logic`
 - algorithm `mlnGibbsAlgorithm`: Gibbs sampling in a Markov logic network. `src/lib/logic/markov-logic.ts:1240` `omai-engine/logic`
 - algorithm `mlnMcSatAlgorithm`: MC-SAT sampling in a Markov logic network. `src/lib/logic/markov-logic.ts:1296` `omai-engine/logic`
 - algorithm `mlnPerceptronAlgorithm`: Markov logic weights by voted perceptron. `src/lib/logic/mln-learning.ts:701` `omai-engine/logic`
 - algorithm `mlnPseudoLikelihoodAlgorithm`: Markov logic weights by pseudo-likelihood. `src/lib/logic/mln-learning.ts:516` `omai-engine/logic`
 - algorithm `ntpAlgorithm`: Train a neural theorem prover. `src/lib/logic/neural-theorem-prover.ts:558` `omai-engine/logic`
 - algorithm `probLogEmAlgorithm`: Learn ProbLog fact probabilities by EM. `src/lib/logic/problog.ts:373` `omai-engine/logic`
-- algorithm `productionSystemAlgorithm`: Production rule system. `src/lib/logic/production.ts:394` `omai-engine/logic`
+- algorithm `productionSystemAlgorithm`: Production rule system. `src/lib/logic/production.ts:395` `omai-engine/logic`
 - algorithm `quineMcCluskeyAlgorithm`: Quine-McCluskey minimisation. `src/lib/logic/propositional.ts:898` `omai-engine/logic`
-- algorithm `resolutionAlgorithm`: First-order resolution theorem proving. `src/lib/logic/first-order.ts:896` `omai-engine/logic`
+- algorithm `resolutionAlgorithm`: First-order resolution theorem proving. `src/lib/logic/first-order.ts:898` `omai-engine/logic`
 - algorithm `sampleSatAlgorithm`: SampleSAT near-uniform sampling of solutions. `src/lib/logic/markov-logic.ts:904` `omai-engine/logic`
-- algorithm `sldAlgorithm`: SLD resolution (Prolog-style proof search). `src/lib/logic/resolution.ts:1076` `omai-engine/logic`
+- algorithm `sldAlgorithm`: SLD resolution (Prolog-style proof search). `src/lib/logic/resolution.ts:1091` `omai-engine/logic`
 - algorithm `softLogicWeightsAlgorithm`: Perceptron-style weight learning for soft-logic rules. `src/lib/logic/soft-logic.ts:273` `omai-engine/logic`
-- algorithm `stableModelsAlgorithm`: Stable models of a logic program. `src/lib/logic/answer-sets.ts:335` `omai-engine/logic`
+- algorithm `stableModelsAlgorithm`: Stable models of a logic program. `src/lib/logic/answer-sets.ts:336` `omai-engine/logic`
 - algorithm `unificationAlgorithm`: Martelli-Montanari unification. `src/lib/logic/unify.ts:1171` `omai-engine/logic`
 - algorithm `unifyAlgorithm`: Robinson unification, one equation per step. `src/lib/logic/unify.ts:669` `omai-engine/logic`
-- algorithm `walksatAlgorithm`: WalkSAT local search. `src/lib/logic/sat.ts:1028` `omai-engine/logic`
+- algorithm `walksatAlgorithm`: WalkSAT local search. `src/lib/logic/sat.ts:1083` `omai-engine/logic`
 
 ## logic/ilp
 
 Inductive logic programming: learning logical rules from examples and background knowledge. Here are version spaces, Plotkin's generalisation, FOIL, Progol-style inverse entailment, Metagol's meta-interpretive learning and learning from failures. Imported as the `ilp` namespace of `omai-engine/logic`.
 
-- algorithm `candidateEliminationAlgorithm`: Candidate elimination concept learning. `src/lib/logic/ilp/version-spaces.ts:256` `omai-engine/logic/ilp`
+- algorithm `candidateEliminationAlgorithm`: Candidate elimination concept learning. `src/lib/logic/ilp/version-spaces.ts:257` `omai-engine/logic/ilp`
 - algorithm `findSAlgorithm`: Find-S concept learning. `src/lib/logic/ilp/version-spaces.ts:123` `omai-engine/logic/ilp`
-- algorithm `foilAlgorithm`: FOIL rule learning. `src/lib/logic/ilp/foil.ts:499` `omai-engine/logic/ilp`
+- algorithm `foilAlgorithm`: FOIL rule learning. `src/lib/logic/ilp/foil.ts:500` `omai-engine/logic/ilp`
 - algorithm `learnFromFailuresAlgorithm`: Learning from failures (Popper). `src/lib/logic/ilp/meta-interpretive.ts:810` `omai-engine/logic/ilp`
 - algorithm `metagolAlgorithm`: Meta-interpretive learning (Metagol). `src/lib/logic/ilp/meta-interpretive.ts:460` `omai-engine/logic/ilp`
-- algorithm `progolAlgorithm`: Progol inverse entailment. `src/lib/logic/ilp/progol.ts:538` `omai-engine/logic/ilp`
+- algorithm `progolAlgorithm`: Progol inverse entailment. `src/lib/logic/ilp/progol.ts:540` `omai-engine/logic/ilp`

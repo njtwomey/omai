@@ -7,7 +7,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { foldIn, Generator, type Key, key as makeKey } from '../random/index.ts'
-import type { Env, EnvDefinition, EnvModel, Outcome } from '../rl/index.ts'
+import type { EnvDefinition, EnvModel, Outcome } from '../rl/index.ts'
 import { circle, type Paint, rect, type Scene, scene } from '../scene/index.ts'
 import { box, choice, dict, discrete, int, real, type Space } from '../space/index.ts'
 import {
@@ -20,6 +20,7 @@ import {
   deadEnds as worldDeadEnds,
   generateMaze as worldGenerateMaze,
 } from '../worlds/index.ts'
+import type { GridEnv } from './grid-env.ts'
 
 // ------------------------------------------------------------------------------------------------- Maze generation
 
@@ -374,8 +375,8 @@ export interface ProceduralState {
 /** What a procedural environment observes: a state index, or a flat grid or local view with held-key flags. */
 export type ProceduralObservation = number | readonly number[]
 
-/** A procedural environment: an {@link Env} that also builds any of its levels and reports its level range. */
-export interface ProceduralEnv extends Env<ProceduralState, ProceduralObservation, number> {
+/** A procedural environment: a {@link GridEnv} that also builds any of its levels and reports its level range. */
+export interface ProceduralEnv extends GridEnv<ProceduralState, ProceduralObservation> {
   /** Build (and cache) a level. */
   level(n: number): ProceduralLevel
   /** The levels reset draws from (`numLevels = 0` means any level). */
@@ -527,15 +528,19 @@ export function makeProcedural(options: ProceduralOptions = {}, id = 'Procedural
           transitions: (s, a) => [transition(s, a)],
         }
       : undefined
+  // The level's walls, start and goal as a world; keys and doors are floor in it and are drawn on top.
+  const worldOf = (s: ProceduralState): World =>
+    fromAscii(
+      level(s.level).map.map((row) =>
+        row
+          .split('')
+          .map((ch) => (isKeyChar(ch) || isDoorChar(ch) ? '.' : ch))
+          .join(''),
+      ),
+    )
   const render = (s: ProceduralState): Scene => {
     const L = level(s.level)
     const cell = Math.max(16, Math.floor(480 / Math.max(h, w)))
-    const drawn = L.map.map((row) =>
-      row
-        .split('')
-        .map((ch) => (isKeyChar(ch) || isDoorChar(ch) ? '.' : ch))
-        .join(''),
-    )
     const overlay = [
       ...L.keys.flatMap(([r, c], i) =>
         (s.keys & (1 << i)) !== 0
@@ -556,8 +561,7 @@ export function makeProcedural(options: ProceduralOptions = {}, id = 'Procedural
         }),
       ),
     ]
-    // The level's walls, start and goal through worlds; keys and doors (coloured by letter) on top.
-    const map = toScene(fromAscii(drawn), { agent: s.pos, cell })
+    const map = toScene(worldOf(s), { agent: s.pos, cell })
     return scene(map.width, map.height, [...map.children, ...overlay], { title: `${id} level ${s.level}` })
   }
   return {
@@ -591,6 +595,8 @@ export function makeProcedural(options: ProceduralOptions = {}, id = 'Procedural
     },
     render,
     observe,
+    worldOf,
+    cellOf: (s) => s.pos,
     ...(model === undefined ? {} : { model }),
   }
 }

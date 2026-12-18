@@ -6,11 +6,13 @@
  * is not one. Not part of the public API: `lib/pgm/observables.test.ts` reads it, with the exemptions beside it.
  */
 
+import { parallel } from '../lib/data/index.ts'
 import { adam } from '../lib/optim/index.ts'
 import * as pgm from '../lib/pgm/index.ts'
 import { key, normal } from '../lib/random/index.ts'
 import { add, arange, mul, toFlat } from '../lib/tensor/index.ts'
 import {
+  bayesianCase,
   estimatorCase,
   failureFixture,
   type ObservableCase,
@@ -86,6 +88,19 @@ const hmm = {
   ],
 }
 const symbols = [[0, 0, 1, 1, 0, 0, 1, 1]]
+const potentials = {
+  logInitial: [-0.7, -0.7],
+  logTransition: [
+    [-0.2, -1.7],
+    [-1.7, -0.2],
+  ],
+  logEmission: [
+    [-0.3, -1.3],
+    [-1.3, -0.3],
+    [-0.3, -1.3],
+  ],
+}
+const onePass = { 'R3.stop': 'one pass over the chain each way: there is no stopping test' }
 const continuousHmm = {
   kind: 'gaussian' as const,
   start: [0.5, 0.5],
@@ -278,7 +293,7 @@ export const cases: readonly ObservableCase[] = [
   }),
   // AD3 and the graph-cut moves reject a factor value that is not a number when they are built, so they have no fixture.
   solverCase('ad3Algorithm', () => pgm.ad3Algorithm(ising()), {
-    skip: { 'R3.objective': bounded, 'R3.stop': 'it stops on the gap or the ADMM residuals, which are not a quantity' },
+    skip: { 'R3.objective': bounded },
   }),
   solverCase('iteratedConditionalModes', () => pgm.iteratedConditionalModes(ising()), {
     failure: failureFixture(() => pgm.iteratedConditionalModes(lost())),
@@ -304,6 +319,8 @@ export const cases: readonly ObservableCase[] = [
   solverCase('baumWelchAlgorithm:gaussian', () => learning.baumWelchAlgorithm(readings, continuousHmm), {
     failure: failureFixture(() => learning.baumWelchAlgorithm(garbled, continuousHmm)),
   }),
+  bayesianCase('forwardBackwardAlgorithm', () => pgm.forwardBackwardAlgorithm(potentials), { skip: onePass }),
+  bayesianCase('chainViterbiAlgorithm', () => pgm.chainViterbiAlgorithm(potentials), { skip: onePass }),
   solverCase('viterbiTrainingAlgorithm', () => learning.viterbiTrainingAlgorithm(readings, continuousHmm), {
     failure: failureFixture(() => learning.viterbiTrainingAlgorithm(garbled, continuousHmm)),
   }),
@@ -319,6 +336,11 @@ export const cases: readonly ObservableCase[] = [
     skip: { 'R3.objective': search, 'R3.stop': search },
   }),
   solverCase('hillClimbAlgorithm', () => learning.hillClimbAlgorithm(counted), { skip: { 'R3.stop': search } }),
+  solverCase(
+    'hillClimbAlgorithm:truth',
+    () => learning.hillClimbAlgorithm(counted, { truth: pgm.dag([['a', 'b']], ['a', 'b', 'c']) }),
+    { skip: { 'R3.stop': search } },
+  ),
   solverCase('pcAlgorithm', () => learning.pcAlgorithm(counted), {
     skip: { 'R3.objective': search, 'R3.stop': search },
   }),
@@ -400,6 +422,34 @@ export const cases: readonly ObservableCase[] = [
       ],
     ),
     { plain: 'a direct estimator: it has fit, no method or session' },
+  ),
+
+  estimatorCase(
+    'hmmTagger',
+    () => pgm.hmmTagger(),
+    pgm.crfData(
+      words.map((w) => w.x.map((features) => Object.keys(features).join(' '))),
+      words.map((w) => w.y),
+    ),
+    {
+      plain: 'counting in one pass: it has fit, no method or session',
+      skip: {
+        'R4.end':
+          'a count in one call: the one-call base writes its channels to fitted.run, nothing to the tracer (O-F04)',
+      },
+    },
+  ),
+
+  estimatorCase(
+    'wordAligner',
+    () => pgm.wordAligner({ iterations: 6, warmup: 3 }),
+    pgm.alignmentData(
+      parallel(
+        ['the cat sleeps', 'the dog sleeps', 'the dog sees the cat', 'a cat'],
+        ['le chat dort', 'le chien dort', 'le chien voit le chat', 'un chat'],
+      ),
+    ),
+    { steps: 9 },
   ),
 
   pathCase('eliminationOrder', (tracer, policy) =>

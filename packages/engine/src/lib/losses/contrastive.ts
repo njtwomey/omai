@@ -13,6 +13,7 @@ import { logaddexp } from '../numerics/special/index.ts'
 import {
   add,
   arange,
+  argmax,
   asTensor,
   cast,
   clip,
@@ -46,6 +47,7 @@ import {
   sub,
   sum,
   type TensorLike,
+  toFlat,
   transpose,
   type Value,
   variance,
@@ -154,6 +156,10 @@ export function ntXent(
   const y = asTensor(labels)
   const same = equal(expandDims(y, 1), expandDims(y, 0))
   const positives = sub(cast(same, 'float64'), eye(n))
+  // One positive for every anchor (two views of each row, the case of SimCLR): the loss is the cross-entropy of finding
+  // the partner among all the other embeddings, the same number at about half the cost.
+  if (toFlat(sum(positives, 1)).every((count) => count === 1))
+    return crossEntropy(where(cast(eye(n), 'bool'), -1e300, sim), argmax(positives, 1))
   // For each positive pair (i, p): s_ip - log(exp(s_ip) + sum over the negatives a of i of exp(s_ia)). Non-negatives
   // enter the log-sum-exp at a huge negative value (not -inf, which a row without negatives would turn into NaN).
   const negLse = logsumexp(where(same, -1e300, sim), 1, true)

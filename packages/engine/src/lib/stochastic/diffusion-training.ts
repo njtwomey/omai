@@ -7,12 +7,15 @@
  * @index module Training a diffusion model on low-dimensional data, then sampling it end to end.
  */
 
-import { type Module, mlp, SiLU, type TrainState, trainState, trainStep } from '../nn/index.ts'
+import { OmaiError } from '../base/index.ts'
+import { concreteTree, type Module, mlp, SiLU, type TrainState, trainState, trainStep } from '../nn/index.ts'
 import type { GradientTransformation } from '../optim/index.ts'
 import { foldIn, type Key, randint } from '../random/index.ts'
 import {
   concat,
+  geomspace,
   item,
+  linspace,
   mean,
   promoteFloat,
   reshape,
@@ -30,11 +33,16 @@ import {
   divergedIfNotFinite,
   Log,
   type LogSpec,
+  onlyWhen,
   type RealSteps,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannel,
   stepChannels,
+  type TensorSteps,
+  tensor as tensorSource,
+  valueTypes,
   withContract,
 } from '../trace/index.ts'
 import {
@@ -42,6 +50,8 @@ import {
   type DiffusionPrediction,
   type DiffusionWeighting,
   diffusionBatch,
+  diffusionSampleLosses,
+  lossByNoiseLevel,
   type NoiseSchedule,
   weightedDiffusionLoss,
 } from './diffusion-models.ts'
@@ -129,7 +139,13 @@ export function networkModel(network: ScoreNetwork, params: Module['params']): D
 }
 
 /** The paths the trainer logs. */
-export type DiffusionTrainPath = 'diffusion/loss' | 'diffusion/gradNorm' | 'diffusion/noiseLevel'
+export type DiffusionTrainPath =
+  | 'diffusion/loss'
+  | 'diffusion/gradNorm'
+  | 'diffusion/noiseLevel'
+  | 'diffusion/lossByNoise'
+
+const BY_NOISE = 'the mean weighted loss of the minibatch in each bin of noise level (NaN for a bin it missed)'
 
 /** The contract of the trainer. */
 export const diffusionTrainContract: Contract<TrainState, DiffusionTrainPath> = defineContract({
@@ -144,6 +160,12 @@ export const diffusionTrainContract: Contract<TrainState, DiffusionTrainPath> = 
     direction: 'lower',
   }),
   'diffusion/noiseLevel': scalar({ description: 'the mean noise scale sigma(t) of the minibatch' }),
+  'diffusion/lossByNoise': tensorSource({
+    role: 'state',
+    description: BY_NOISE,
+    shape: ['bins'],
+    declared: onlyWhen('noiseBins is set', stepChannel(BY_NOISE, valueTypes.float64(['bins']))),
+  }),
 })
 
 /** What the trainer's paths keep by default. */
@@ -151,6 +173,7 @@ export const diffusionTrainDefaults: Readonly<Record<DiffusionTrainPath, LogSpec
   'diffusion/loss': Log(),
   'diffusion/gradNorm': Log(),
   'diffusion/noiseLevel': Log(),
+  'diffusion/lossByNoise': Log({ detail: 'full' }),
 }
 
 /** Options of {@link diffusionTrainer}. */
@@ -170,6 +193,12 @@ export interface DiffusionTrainerOptions {
   readonly weighting?: DiffusionWeighting
   /** Draw noise levels log-normally as EDM does (for a schedule whose time is sigma). */
   readonly logNormal?: boolean
+  /**
+   * Record the loss by noise level: a number of bins of time over the schedule's range (equal widths, or equal ratios
+   * with `logNormal`, whose time is sigma), or the edges of the bins in time. Each step then logs
+   * `diffusion/lossByNoise`, {@link lossByNoiseLevel} of the minibatch (default: not recorded).
+   */
+  readonly noiseBins?: number | readonly number[]
 }
 
 /** What {@link diffusionTrainer} writes. */
@@ -177,6 +206,7 @@ export interface DiffusionTrainerChannels {
   readonly 'diffusion/loss': RealSteps
   readonly 'diffusion/gradNorm': RealSteps
   readonly 'diffusion/noiseLevel': RealSteps
+  readonly 'diffusion/lossByNoise': TensorSteps<'float64'>
 }
 
 /**
@@ -185,13 +215,14 @@ export interface DiffusionTrainerChannels {
  * @example
  * ```ts
  * import { diffusionTrainerChannels } from 'omai-engine/stochastic'
- * Object.keys(diffusionTrainerChannels).length // => 3
+ * Object.keys(diffusionTrainerChannels).length // => 4
  * ```
  */
 export const diffusionTrainerChannels: ChannelTable<DiffusionTrainerChannels> = {
   'diffusion/loss': stepChannels.real(diffusionTrainContract['diffusion/loss'].description, 'lower'),
   'diffusion/gradNorm': stepChannels.real(diffusionTrainContract['diffusion/gradNorm'].description, 'lower'),
   'diffusion/noiseLevel': stepChannels.real(diffusionTrainContract['diffusion/noiseLevel'].description),
+  'diffusion/lossByNoise': stepChannels.float64(BY_NOISE, 'bins'),
 }
 
 /**
@@ -217,6 +248,14 @@ export function diffusionTrainer(options: DiffusionTrainerOptions): Algorithm<Tr
   const batchSize = options.batchSize ?? 128
   const prediction = options.prediction ?? 'epsilon'
   const weighting = options.weighting ?? 'simple'
+  const loss = { prediction, weighting }
+  const { noiseBins, schedule } = options
+  if (typeof noiseBins === 'number' && !(Number.isInteger(noiseBins) && noiseBins >= 1))
+    throw new OmaiError('value', 'diffusionTrainer: noiseBins must be a positive number of bins')
+  const spaced = options.logNormal === true ? geomspace : linspace
+  const edges = typeof noiseBins === 'number' ? spaced(schedule.tMin, schedule.tMax, noiseBins + 1) : noiseBins?.slice()
+  const declared = withContract(channels({}), diffusionTrainContract)
+  const { 'diffusion/lossByNoise': _, ...unbinned } = declared.tensors
   return {
     name: 'diffusion-train',
     config: { steps: options.steps, batchSize, prediction, weighting, schedule: options.schedule.name },
@@ -226,14 +265,21 @@ export function diffusionTrainer(options: DiffusionTrainerOptions): Algorithm<Tr
       const batch = diffusionBatch(options.schedule, take(data, indices, 0), foldIn(ctx.key, 1), {
         ...(options.logNormal === undefined ? {} : { logNormal: options.logNormal }),
       })
+      let output: Value | undefined
       const next = trainStep(
         options.network.module,
         state,
         options.network.input(batch.xt, batch.times),
-        (out) =>
-          weightedDiffusionLoss(out, batch.x0, batch.noise, batch.times, options.schedule, { prediction, weighting }),
+        (out) => {
+          if (edges !== undefined) output = concreteTree(out)
+          return weightedDiffusionLoss(out, batch.x0, batch.noise, batch.times, schedule, loss)
+        },
         options.optimizer,
       )
+      if (edges !== undefined && ctx.wants('diffusion/lossByNoise')) {
+        const each = diffusionSampleLosses(output as Value, batch.x0, batch.noise, batch.times, schedule, loss)
+        ctx.log('diffusion/lossByNoise', lossByNoiseLevel(each, tensor([...batch.times]), edges).loss)
+      }
       ctx.log('diffusion/loss', next.loss)
       ctx.log('diffusion/gradNorm', next.gradNorm)
       ctx.log(
@@ -242,7 +288,7 @@ export function diffusionTrainer(options: DiffusionTrainerOptions): Algorithm<Tr
       )
       return next
     },
-    schema: withContract(channels({}), diffusionTrainContract),
+    schema: edges === undefined ? { ...declared, tensors: unbinned } : declared,
     done: (state) =>
       (state.step > 0 ? divergedIfNotFinite(state.loss, state.gradNorm) : undefined) ??
       (state.step >= options.steps ? 'completed' : undefined),

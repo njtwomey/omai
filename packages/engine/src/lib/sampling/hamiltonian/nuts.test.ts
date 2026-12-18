@@ -95,6 +95,23 @@ describe('nutsKernel', () => {
   })
 })
 
+describe('why a tree of nutsKernel stopped', () => {
+  const target = gaussian2([1, -1], [1, 2], 0.9)
+  const step = (stepSize: number, maxTreeDepth: number) => {
+    const kernel = nutsKernel(target, { stepSize, maxTreeDepth })
+    return kernel.step(key(3), kernel.init([1, -1])).info
+  }
+
+  it('is a turn, the depth limit or a divergence, and only a divergence has a place', () => {
+    expect(step(0.4, 10)).toMatchObject({ stop: 'turn', divergent: false })
+    expect(step(1e-4, 2)).toMatchObject({ stop: 'depth', divergent: false, treeDepth: 2 })
+    expect(step(1e-4, 2).divergedAt).toBeUndefined()
+    const lost = step(50, 10)
+    expect(lost).toMatchObject({ stop: 'divergence', divergent: true })
+    expect(lost.divergedAt).toHaveLength(2)
+  })
+})
+
 describe('nuts (window adaptation and chains)', () => {
   it('samples a correlated Gaussian: moments within 4 MCSE, R-hat near 1, step size tuned', () => {
     const target = gaussian2([1, -1], [1, 2], 0.9)
@@ -183,6 +200,6 @@ describe('nuts (window adaptation and chains)', () => {
     expect(metricSeries(run, 'treeDepth', chain).values.length).toBe(20)
     expect(metricSeries(run, 'stepSize', chain).values.length).toBe(20)
     const warm = tree[0]?.children[0]?.run.runId ?? ''
-    expect(metricSeries(run, 'stepSize', warm).values.length).toBeGreaterThan(20)
+    expect(metricSeries(run, 'adapt/stepSize', warm).values.length).toBeGreaterThan(20)
   })
 })

@@ -253,7 +253,7 @@ const medoidSchema = channels({
   },
 })
 
-const observeMedoids = (s: MedoidState, n: number) => ({
+const observeMedoids = (s: MedoidState, n: number): ObservationOf<ClaraChannels> => ({
   metrics: { cost: s.cost },
   tensors: {
     medoids: { role: 'state' as const, value: s.medoids, shape: [s.medoids.length] },

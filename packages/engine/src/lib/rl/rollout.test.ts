@@ -76,6 +76,24 @@ describe('rollouts', () => {
     expect(() => compareAgents(env, {})).toThrow(/no policies/)
   })
 
+  it('start a policy with a memory afresh in every episode, and resume it mid-episode', () => {
+    // Pushes left for five steps of an episode and right after them, which only a count of the steps can do.
+    const counting = {
+      start: () => 0,
+      step: (t: number, _o: readonly number[]) => ({ action: t < 5 ? 0 : 1, memory: t + 1 }),
+    }
+    const env = make(cartPole)
+    const ev = evaluatePolicy(env, counting, { episodes: 3, seed: 0 })
+    const alg = rolloutAlgorithm(env, counting, { episodes: 3 })
+    const full = runAlgorithm(alg, { maxSteps: 1000, seed: 0 })
+    expect(full.state.returns).toEqual(ev.returns)
+    const half = runAlgorithm(alg, { maxSteps: 7, seed: 0 })
+    const rest = runAlgorithm(alg, { maxSteps: 1000, seed: 0, start: { state: half.state, step: 7 } })
+    expect(rest.state.returns).toEqual(full.state.returns)
+    const episode = runEpisode(env, counting, key(4))
+    expect(episode.actions.slice(0, 7)).toEqual([0, 0, 0, 0, 0, 1, 1])
+  })
+
   it('resume a rollout from any state and get the same trajectory', () => {
     const rec = recorder()
     const alg = rolloutAlgorithm(make(cartPole), () => 1, { episodes: 3 })

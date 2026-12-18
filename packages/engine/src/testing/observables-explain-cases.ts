@@ -6,7 +6,7 @@
  */
 
 import * as explain from '../lib/explain/index.ts'
-import { defineEstimator, rowsOf } from '../lib/learn/index.ts'
+import { defineEstimator, NOTHING_TO_OBSERVE, rowsOf } from '../lib/learn/index.ts'
 import { blocks } from '../lib/nn/index.ts'
 import { key } from '../lib/random/index.ts'
 import { full, item, matmul, mean, mul, sigmoid, type Tensor, tensor, type Value } from '../lib/tensor/index.ts'
@@ -63,6 +63,7 @@ const meanModel = defineEstimator(
   {
     name: 'mean',
     kind: 'regressor',
+    channels: NOTHING_TO_OBSERVE,
     fit: (d) => ({ m: item(mean(d.y as Tensor)) }),
     methods: (p) => ({ predict: (x) => full([rowsOf(x)], p.m) }),
   },

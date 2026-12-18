@@ -4,7 +4,7 @@
 
 Ready-made datasets: generators with exact truths, vendored real datasets (iris, wine, MovieLens samples and more) and themed collections, for regression, classification, clustering, ranking and time series. The way in is the tagged registry: `datasetRegistry`, queried with `whereDatasets` and loaded with `loadDataset`. It sits at the top of the core so a truth can come from any other domain. The two-dimensional target densities (`densities`) have exact log densities for testing samplers, flows and diffusion models.
 
-209 entries, too many for one page, so this one has the names by folder and file. For a line on each,
+247 entries, too many for one page, so this one has the names by folder and file. For a line on each,
 with its `path:line`, open the page linked under the folder, or search that page for the name.
 
 ## datasets
@@ -15,27 +15,32 @@ Files in `src/lib/datasets/`; import from `omai-engine/datasets`. One line per n
 - `densities.ts`: Two-dimensional target densities with exact log densities, for MCMC, flows and diffusion models. Names: `Density`, `bananaDensity`, `checkerboardDensity`, `densitySamples`, `funnelDensity`, `gaussianMixtureDensity`, `pinwheelDensity`, `ringDensity`
 - `precision-graphs.ts`: Gaussian graphical models with a known sparse precision matrix, optionally nonparanormal. Names: `gaussianGraph`
 - `registry.ts`: Registry machinery: entries, tags, queries, load and fetch. Names: `fetchDataset`, `findDataset`, `generatorEntry`, `loadDataset`, `registerDatasets`, `remoteEntry`, `vendoredEntry`, `whereDatasets`
+- `additive.ts`: `additiveData`
+- `ar-regimes.ts`: `arRegimes`
 - `audio.ts`: `spokenDigits`
 - `captions.ts`: `captionedShapes`
 - `catalogue.ts`: `datasetGenerators`, `datasetRegistry`
 - `causal.ts`: `discontinuityDesign`, `instrumentalVariables`, `linearScm`, `panelEffects`, `syntheticControlPanel`, `treatmentEffects`, `upliftData`
 - `changepoints.ts`: `changepointSeries`
 - `classification-real.ts`: `breastCancer`, `digitImages`, `digits`, `iris`, `penguins`, `penguinsClassification`, `titanic`, `wine`
+- `classification-tasks.ts`: `feasibilityTask`, `lineThresholdProblem`, `twoViewClasses`
 - `classification-uci.ts`: `banknoteAuthentication`, `glassIdentification`, `ionosphere`, `seeds`, `sonar`, `spambase`
 - `classification.ts`: `blobs`, `checkerboard`, `circles`, `gaussianClasses`, `gaussianQuantiles`, `gaussianRing`, `hastie10_2`, `makeBlobs`, `moons`, `pinwheel`, `spirals`, `xor`
 - `clustering.ts`: `anisotropicBlobs`, `oldFaithful`, `rings`, `unequalVarianceBlobs`
+- `cocktail-party.ts`: `cocktailParty`
 - `comparisons.ts`: `eloGames`
 - `corpus.ts`: `driftingTopics`, `taggedCorpus`, `tinyShakespeare`, `topicCorpus`
+- `ecg.ts`: `syntheticBeat`, `syntheticEcg`
 - `episodes.ts`: `episodeSampler`, `fewShotEpisode`, `fewShotEpisodes`
 - `events.ts`: `hawkesProcess`, `inhomogeneousPoisson`, `poissonProcess`
 - `experiments.ts`: `abTest`, `networkExperiment`
 - `fairness.ts`: `biasedCredit`, `germanCredit`
 - `glm-curves.ts`: `glmCurve`, `zeroInflatedCounts`
 - `gp-function-tasks.ts`: `gpFunctionTasks`
-- `graphs.ts`: `contextualSbm`, `familyGraph`, `karateClub`, `kinshipTriples`, `lesMiserables`, `makeContextualSbm`, `smallMolecules`
+- `graphs.ts`: `communityGraphs`, `contextualSbm`, `cycleSplitGraphs`, `familyGraph`, `graphProperties`, `karateClub`, `kinshipTriples`, `lesMiserables`, `makeContextualSbm`, `motifGraphs`, `smallMolecules`
 - `hidden-markov.ts`: `dishonestCasino`, `regimeSwitching`
 - `hyphenation.ts`: `hyphenationWords`
-- `images.ts`: `barsAndStripes`, `geometricScenes`, `shapes`
+- `images.ts`: `barsAndStripes`, `geometricScenes`, `shapes`, `zonePlate`
 - `in-context-regression.ts`: `promptGradientDescent`, `promptRidge`, `linearRegressionPrompts`
 - `known-covariance.ts`: `factorCovarianceData`, `spikedCovarianceData`
 - `latent-factors.ts`: `latentFactors`
@@ -43,27 +48,40 @@ Files in `src/lib/datasets/`; import from `omai-engine/datasets`. One line per n
 - `make-classification.ts`: `makeClassification`, `makeMultilabelClassification`
 - `manifolds.ts`: `sCurve`, `severedSphere`, `swissRoll`, `torus`
 - `matrices.ts`: `makeBiclusters`, `makeLowRankMatrix`
+- `molecules.ts`: `countFingerprints`, `moleculeGraph`
+- `motif-series.ts`: `motifSeries`
 - `multiview.ts`: `multiViewImages`
+- `nested-clusters.ts`: `nestedClusters`
 - `neural-fields.ts`: `fieldImage`, `signedDistance`
-- `objectives.ts`: `ackley`, `beale`, `branin`, `forrester`, `gramacyLee`, `himmelblau`, `quadraticBowl`, `rastrigin`, `rosenbrock`
+- `noisy-digits.ts`: `corruptImages`, `noisyDigits`
+- `nonstationary.ts`: `nonstationaryMixture`
+- `objectives.ts`: `learningCurveSurface`, `svmTuningSurface`, `ackley`, `beale`, `branin`, `forrester`, `gramacyLee`, `himmelblau`, `quadraticBowl`, `rastrigin`, `rosenbrock`, `tuningTable`
 - `operators.ts`: `antiderivativeOperator`, `burgersOperator`, `heatOperator`
 - `oscillator-regimes.ts`: `oscillatorRegimes`
 - `outliers.ts`: `blobsWithOutliers`, `linearOutliers`, `moonsWithOutliers`
 - `planted-embeddings.ts`: `linkageTables`
-- `planted-pgm.ts`: `irtResponses`, `pottsSamples`
+- `planted-pgm.ts`: `bayesNetSamples`, `irtResponses`, `pottsSamples`
 - `predictions.ts`: `miscalibratedPredictions`, `survivalData`
+- `quantile-outputs.ts`: `quantileModelOutputs`
 - `ranking.ts`: `clickLogs`, `implicitFeedback`, `lowRankRatings`, `movielensSmall`, `ordinalRatings`
-- `regression-curves.ts`: `additiveModel`, `curve`, `dopplerCurve`, `heteroscedastic`, `kanFunctions`, `lineData`, `piecewiseLinear`, `quantileCurves`, `sincCurve`, `sineCurve`, `stepCurve`
+- `regression-curves.ts`: `noiseDistribution`, `additiveModel`, `curve`, `dopplerCurve`, `heteroscedastic`, `kanFunctions`, `lineData`, `piecewiseLinear`, `quantileCurves`, `sincCurve`, `sineCurve`, `stepCurve`
 - `regression-real.ts`: `anscombe`, `californiaHousing`, `diabetes`, `growthChart`, `growthCurves`, `mtcars`
 - `regression-uci.ts`: `concreteStrength`
 - `regression.ts`: `friedman1`, `friedman2`, `friedman3`, `makeRegression`, `sparseUncorrelated`
+- `replies.ts`: `replyPreferences`
 - `rule-lists.ts`: `plantedRuleList`
 - `sequence-tasks.ts`: `additionTask`, `associativeRecall`, `copyTask`, `dyckTask`, `inContextRegression`, `inductionHeads`, `majorityTask`, `modularArithmetic`, `parityTask`, `permutationComposition`, `reverseTask`, `sortTask`
+- `series-gaps.ts`: `withGaps`, `delayedPair`
+- `sets-and-clouds.ts`: `numberSets`, `shapeClouds`
+- `shape-images.ts`: `renderShapes`, `pairedShapes`, `shapeTexture`
 - `shapelet-series.ts`: `shapeletSeries`
+- `stroke-glyphs.ts`: `strokeGlyphs`
 - `tables-uci.ts`: `abalone`, `adultIncome`, `autoMpg`, `bikeSharingDaily`, `heartDisease`, `mushroom`
+- `tagged-english.ts`: `taggedEnglish`
 - `task-distributions.ts`: `fewShotTasks`, `sineTasks`
 - `timeseries.ts`: `airPassengers`, `arma`, `armaProcess`, `coalMiningDisasters`, `coupledSeries`, `electrocardiogram`, `garchReturns`, `nile`, `plantedSeries`, `seasonalSeries`, `sinusoids`, `sunspots`
 - `trajectories.ts`: `loggedBandit`, `offlineMdp`
 - `transactions.ts`: `plantedTransactions`
+- `translation.ts`: `translationPairs`
 - `uci.ts`: `uciEntries`
-- `weak-labels.ts`: `clusterAssumption`, `crowdLabels`, `labelProportionBags`, `labellingFunctions`, `multipleInstanceBags`, `positiveUnlabelled`
+- `weak-labels.ts`: `clusterAssumption`, `crowdLabels`, `labelProportionBags`, `labellingFunctions`, `labellingVotes`, `multipleInstanceBags`, `positiveUnlabelled`

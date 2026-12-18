@@ -7,9 +7,30 @@
 import { OmaiError, type TestResult } from '../../base/index.ts'
 import { betaBinomial, beta as betaDist, binomial } from '../../dists/index.ts'
 import { betainc } from '../../numerics/special/index.ts'
-import { beta as betaDraws, foldIn, type Key, key as makeKey } from '../../random/index.ts'
-import { item, type TensorLike, toFlat } from '../../tensor/index.ts'
-import { integrate, logGamma, sample, sortedCopy } from '../_util.ts'
+import { beta as betaDraws, dirichlet, foldIn, type Key, key as makeKey } from '../../random/index.ts'
+import {
+  add,
+  argmax,
+  asTensor,
+  concat,
+  full,
+  greater,
+  item,
+  less,
+  matmul,
+  mul,
+  reshape,
+  stack,
+  sub,
+  sum,
+  type Tensor,
+  type TensorLike,
+  toFlat,
+  type Value,
+  where,
+  zeros,
+} from '../../tensor/index.ts'
+import { checkCount, integrate, logGamma, sample, sortedCopy } from '../_util.ts'
 import { quantile } from '../quantiles.ts'
 import { testResult } from './result.ts'
 
@@ -235,6 +256,7 @@ export function bayesianAbTest(
   const lossA = integrate((x) => dens(pdfA, x) * (meanB * (1 - I(aB + 1, bB, x)) - x * (1 - I(aB, bB, x))), 0, 1)
   const root = options.key ?? makeKey(options.seed ?? 0)
   const m = options.nDraws ?? 20000
+  checkCount('bayesianAbTest', 'nDraws', m)
   const da = toFlat(betaDraws(foldIn(root, 0), [m], aA, bA))
   const db = toFlat(betaDraws(foldIn(root, 1), [m], aB, bB))
   const diff = Float64Array.from(db, (v, i) => v - (da[i] ?? 0))
@@ -321,4 +343,73 @@ export function rope(
     estimate: { value: mean, interval: [lo, hi], level, method: 'highest-density interval' },
     assumptions: { decision },
   })
+}
+
+/** Options of {@link bayesianSignedRankTest}. */
+export interface BayesianSignedRankOptions {
+  /** Differences within `[-rope, rope]` count as practically equivalent (default 0). */
+  readonly rope?: number
+  /** The weight of the prior's pseudo-observation at 0 (default 1, as baycomp's). */
+  readonly prior?: number
+  /** Draws from the posterior (default 10000). */
+  readonly samples?: number
+  readonly key?: Key
+}
+
+/** The posterior of {@link bayesianSignedRankTest}. */
+export interface SignedRankPosterior {
+  /** The share of draws in which "lower than the rope" is the likeliest of the three. */
+  readonly left: number
+  /** The share in which "practically equivalent" is. */
+  readonly rope: number
+  /** The share in which "higher than the rope" is. */
+  readonly right: number
+  /** Each draw's probabilities of the three regions `[samples, 3]`, a point on the simplex. */
+  readonly theta: Tensor
+}
+
+/**
+ * The Bayesian signed-rank test (Benavoli et al. 2014), for comparing two methods over several datasets: a Dirichlet
+ * process over the differences gives, in each draw, the probability that the mean of two differences falls below the
+ * region of practical equivalence, inside it or above it. Unlike a p-value, the answer is how likely each of the three
+ * is.
+ *
+ * @param differences - The difference of the two methods on each dataset `[n]`.
+ * @param options - The rope, the prior, the number of draws and a key.
+ * @returns The three probabilities and the draws behind them.
+ * @throws OmaiError `value` for no differences, a negative rope or a prior that is not positive.
+ * @reference A. Benavoli, G. Corani, F. Mangili, M. Zaffalon and F. Ruggeri, A Bayesian Wilcoxon signed-rank test
+ *   based on the Dirichlet process (ICML 2014).
+ * @index function Bayesian signed-rank test with a region of practical equivalence.
+ * @example
+ * ```ts
+ * import { bayesianSignedRankTest } from 'omai-engine/stats/tests'
+ * bayesianSignedRankTest([0.3, 0.2, 0.4, 0.25, 0.35, 0.3], { rope: 0.01 }).right > 0.95 // => true
+ * ```
+ */
+export function bayesianSignedRankTest(
+  differences: TensorLike,
+  options: BayesianSignedRankOptions = {},
+): SignedRankPosterior {
+  const d = asTensor(differences, 'float64') as Tensor
+  const n = d.shape[0] ?? 0
+  const half = options.rope ?? 0
+  const prior = options.prior ?? 1
+  const samples = options.samples ?? 10000
+  if (d.shape.length !== 1 || n === 0) throw new OmaiError('value', 'bayesianSignedRankTest: needs differences [n]')
+  if (!(half >= 0 && prior > 0))
+    throw new OmaiError('value', 'bayesianSignedRankTest: the rope is at least 0 and the prior positive')
+  // The prior's pseudo-observation at 0 goes first.
+  const z = concat([zeros([1]), d], 0) as Tensor
+  const sums = add(reshape(z, [n + 1, 1]), reshape(z, [1, n + 1]))
+  const weights = dirichlet(options.key ?? makeKey(0), concat([full([1], prior), full([n], 1)], 0), samples)
+  // For draw weights w, the probability of a region is w^T M w with M the pairs whose sum falls in it.
+  const mass = (pairs: Value): Tensor => sum(mul(matmul(weights, where(pairs as Tensor, 1, 0)), weights), 1) as Tensor
+  const left = mass(less(sums, -2 * half))
+  const right = mass(greater(sums, 2 * half))
+  const inside = sub(1, add(left, right)) as Tensor
+  const theta = stack([left, inside, right], 1) as Tensor
+  const winners = toFlat(argmax(theta, 1)) as number[]
+  const share = (k: number): number => winners.filter((w) => w === k).length / samples
+  return { left: share(0), rope: share(1), right: share(2), theta }
 }

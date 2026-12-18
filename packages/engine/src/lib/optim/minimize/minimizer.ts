@@ -6,11 +6,51 @@
 
 import { valueAndGrad } from '../../autodiff/index.ts'
 import type { Json } from '../../base/index.ts'
-import { item, treePaths, type Value } from '../../tensor/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm, toleranceStop } from '../../trace/index.ts'
+import { item, type Tensor, treePaths, type Value } from '../../tensor/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  type RunOptions,
+  runAlgorithm,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  toleranceStop,
+  valueTypes,
+} from '../../trace/index.ts'
 import { applyUpdates, type GradientTransformation, globalNorm, type ParamTree } from '../transform.ts'
 import type { MinimizeMethod, MinimizeResult, Objective, Parameters } from './objective.ts'
 import { type BfgsOptions, bfgs } from './quasi-newton.ts'
+
+/** What a {@link minimizer} run writes at each step. A leaf of the parameters is named by its path (`params.w`). */
+export interface MinimizerChannels {
+  readonly loss: RealSteps
+  readonly gradNorm: RealSteps
+  readonly 'params.*': Stepped<readonly Readonly<Record<string, Tensor<'float64'>>>[]>
+  readonly 'grad.*': Stepped<readonly Readonly<Record<string, Tensor<'float64'>>>[]>
+}
+
+/**
+ * The channels of a {@link minimizer} run, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { minimizer, minimizerChannels, sgd } from 'omai-engine/optim'
+ * import { square, sum, tensor } from 'omai-engine/tensor'
+ * import { observedRun } from 'omai-engine/trace'
+ * const alg = minimizer((x) => sum(square(x as never)), tensor([3]), sgd({ learningRate: 0.25 }))
+ * observedRun(alg, minimizerChannels, { loss: true }, { maxSteps: 2 }).observed.loss.values.data[0] // => 9
+ * ```
+ */
+export const minimizerChannels: ChannelTable<MinimizerChannels> = {
+  loss: stepChannels.real('the objective value', 'lower'),
+  gradNorm: stepChannels.real('the global Euclidean norm of the gradient over all leaves', 'lower'),
+  'params.*': stepChannel('each parameter leaf, by its path', valueTypes.map(valueTypes.float64(['...']))),
+  'grad.*': stepChannel('the gradient of each leaf, by its path', valueTypes.map(valueTypes.float64(['...']))),
+}
 
 /** The state of a {@link minimizer} run. */
 export interface MinimizerState {
@@ -53,7 +93,7 @@ export function minimizer(
   params: ParamTree,
   transformation: GradientTransformation,
   options: MinimizerOptions = {},
-): Algorithm<MinimizerState> {
+): Algorithm<MinimizerState, keyof MinimizerChannels> {
   const vg = valueAndGrad(f)
   const evaluate = (p: ParamTree, optState: unknown): MinimizerState => {
     const { value, grad } = vg(p)
@@ -92,7 +132,7 @@ export function minimizer(
         : status === 'diverged'
           ? `non-finite objective (${s.value})`
           : undefined,
-    observe: (s) => {
+    observe: (s): ObservationOf<MinimizerChannels> => {
       const tensors: Record<string, { role: 'param' | 'grad'; value: Value }> = {}
       for (const [path, v] of Object.entries(treePaths(s.params)))
         tensors[`params.${path}`] = { role: 'param', value: v }

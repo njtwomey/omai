@@ -340,7 +340,7 @@ function owlqnOn(obj: FlatObjective, options: OwlqnOptions): Algorithm<OwlqnStat
     done: vectorDone,
     reason: vectorReason,
     observe: (s) =>
-      observeVector(s, {
+      observeVector<OwlqnChannels>(s, {
         metrics: { smoothLoss: s.smoothValue, nonzeros: s.nonzeros, alpha: s.alpha, evaluations: s.evaluations },
         ...(s.curvature === undefined
           ? {}

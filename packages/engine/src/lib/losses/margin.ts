@@ -1,7 +1,7 @@
 /**
  * Margin losses on a score f and a label y in {-1, +1}: the hinge (SVM) and squared hinge, logistic, exponential
  * (AdaBoost's), modified Huber and perceptron losses, plus the Crammer-Singer and Weston-Watkins multi-class hinge
- * losses.
+ * losses. Scores and binary labels have one shape, or one of them is a single number: nothing else is broadcast.
  */
 
 import type { Reduction } from '../base/index.ts'
@@ -29,11 +29,12 @@ import {
   type Value,
   where,
 } from '../tensor/index.ts'
-import { checkScalar, type LossOptions, reduce } from './_reduce.ts'
+import { checkMatched, checkScalar, type LossOptions, reduce } from './_reduce.ts'
 
-/** The margins y f of binary scores with labels in {-1, +1}. */
-const margins = (scores: TensorLike, labels: TensorLike): Value => {
+/** The margins y f of binary scores with labels in {-1, +1}, of one shape (or either a single number). */
+const margins = (who: string, scores: TensorLike, labels: TensorLike): Value => {
   const [f, y] = promoteFloat(scores, labels) as [Value, Value]
+  checkMatched(who, f, y, ['scores', 'labels'])
   return mul(y, f)
 }
 
@@ -44,6 +45,7 @@ const margins = (scores: TensorLike, labels: TensorLike): Value => {
  * @param labels - Labels in {-1, +1}.
  * @param options - margin (default 1), reduction and weights.
  * @returns The loss, differentiable away from the hinge.
+ * @throws OmaiError with code `shape` when the scores and labels differ in shape (either may be a single number).
  * @concept losses
  * @index function Hinge loss for labels in {-1, +1}.
  * @example
@@ -59,7 +61,7 @@ export function hinge(
   options: LossOptions & { readonly margin?: number } = {},
 ): Value {
   checkScalar('hinge', 'margin', options.margin, 'nonNegative')
-  return reduce(relu(sub(options.margin ?? 1, margins(scores, labels))), options)
+  return reduce(relu(sub(options.margin ?? 1, margins('hinge', scores, labels))), options)
 }
 
 /**
@@ -69,6 +71,7 @@ export function hinge(
  * @param labels - Labels in {-1, +1}.
  * @param options - margin (default 1), reduction and weights.
  * @returns The loss, differentiable.
+ * @throws OmaiError with code `shape` when the scores and labels differ in shape (either may be a single number).
  * @example
  * ```ts
  * import { squaredHinge } from 'omai-engine/losses'
@@ -82,7 +85,7 @@ export function squaredHinge(
   options: LossOptions & { readonly margin?: number } = {},
 ): Value {
   checkScalar('squaredHinge', 'margin', options.margin, 'nonNegative')
-  return reduce(square(relu(sub(options.margin ?? 1, margins(scores, labels)))), options)
+  return reduce(square(relu(sub(options.margin ?? 1, margins('squaredHinge', scores, labels)))), options)
 }
 
 /**
@@ -93,6 +96,7 @@ export function squaredHinge(
  * @param labels - Labels in {-1, +1}.
  * @param options - Reduction and weights.
  * @returns The loss, differentiable.
+ * @throws OmaiError with code `shape` when the scores and labels differ in shape (either may be a single number).
  * @index function Logistic loss for labels in {-1, +1}.
  * @example
  * ```ts
@@ -102,7 +106,7 @@ export function squaredHinge(
  * ```
  */
 export function logistic(scores: TensorLike, labels: TensorLike, options: LossOptions = {}): Value {
-  return reduce(softplus(neg(margins(scores, labels))), options)
+  return reduce(softplus(neg(margins('logistic', scores, labels))), options)
 }
 
 /**
@@ -112,6 +116,7 @@ export function logistic(scores: TensorLike, labels: TensorLike, options: LossOp
  * @param labels - Labels in {-1, +1}.
  * @param options - Reduction and weights.
  * @returns The loss, differentiable.
+ * @throws OmaiError with code `shape` when the scores and labels differ in shape (either may be a single number).
  * @example
  * ```ts
  * import { exponential } from 'omai-engine/losses'
@@ -120,7 +125,7 @@ export function logistic(scores: TensorLike, labels: TensorLike, options: LossOp
  * ```
  */
 export function exponential(scores: TensorLike, labels: TensorLike, options: LossOptions = {}): Value {
-  return reduce(exp(neg(margins(scores, labels))), options)
+  return reduce(exp(neg(margins('exponential', scores, labels))), options)
 }
 
 /**
@@ -131,6 +136,7 @@ export function exponential(scores: TensorLike, labels: TensorLike, options: Los
  * @param labels - Labels in {-1, +1}.
  * @param options - Reduction and weights.
  * @returns The loss, differentiable.
+ * @throws OmaiError with code `shape` when the scores and labels differ in shape (either may be a single number).
  * @example
  * ```ts
  * import { modifiedHuber } from 'omai-engine/losses'
@@ -139,7 +145,7 @@ export function exponential(scores: TensorLike, labels: TensorLike, options: Los
  * ```
  */
 export function modifiedHuber(scores: TensorLike, labels: TensorLike, options: LossOptions = {}): Value {
-  const z = margins(scores, labels)
+  const z = margins('modifiedHuber', scores, labels)
   return reduce(where(less(z, -1), mul(z, -4), square(relu(sub(1, z)))), options)
 }
 
@@ -150,6 +156,7 @@ export function modifiedHuber(scores: TensorLike, labels: TensorLike, options: L
  * @param labels - Labels in {-1, +1}.
  * @param options - Reduction and weights.
  * @returns The loss, differentiable away from zero.
+ * @throws OmaiError with code `shape` when the scores and labels differ in shape (either may be a single number).
  * @example
  * ```ts
  * import { perceptron } from 'omai-engine/losses'
@@ -158,7 +165,7 @@ export function modifiedHuber(scores: TensorLike, labels: TensorLike, options: L
  * ```
  */
 export function perceptron(scores: TensorLike, labels: TensorLike, options: LossOptions = {}): Value {
-  return reduce(relu(neg(margins(scores, labels))), options)
+  return reduce(relu(neg(margins('perceptron', scores, labels))), options)
 }
 
 /** Options of the multi-class margin losses. */

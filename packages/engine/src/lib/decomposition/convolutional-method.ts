@@ -155,7 +155,7 @@ function methodContract(
  * step, with `cdl/recovery`, the match of the learnt filters with the planted ones.
  *
  * @concept convolutional-sparse-coding
- * @index estimator Learn filters from a planted pulse train as a session, with the recovery.
+ * @index algorithm Learn filters from a planted pulse train as a session, with the recovery.
  * @example
  * ```ts
  * import { convolutionalDictionaryMethod } from 'omai-engine/decomposition'

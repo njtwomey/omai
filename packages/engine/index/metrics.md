@@ -7,11 +7,12 @@ Evaluation metrics, scikit-learn and torchmetrics style: classification, regress
 - structure `metric.ts` (file): The metric contract: a spec plus a function returning a MetricResult. `src/lib/metrics/metric.ts:1` `omai-engine/metrics`
 
 - function `accuracyScore`: Classification accuracy, optionally weighted. `src/lib/metrics/classification.ts:435` `omai-engine/metrics`
+- function `alignmentErrorRate`: Alignment error rate of predicted word links against sure and possible ones. `src/lib/metrics/text.ts:1107` `omai-engine/metrics`
 - function `analyseThresholds`: Every threshold of a binary classifier's scores at once. `src/lib/metrics/contingency.ts:368` `omai-engine/metrics`
 - function `auc`: The area under a curve by the trapezoidal rule. `src/lib/metrics/curves.ts:120` `omai-engine/metrics`
 - function `bCubed`: B-cubed precision, recall and F1. `src/lib/metrics/clustering.ts:555` `omai-engine/metrics`
 - function `bayesDecision`: Bayes decisions under a cost matrix. `src/lib/metrics/foundations.ts:480` `omai-engine/metrics`
-- function `blandAltman`: Bland-Altman analysis of two measurement methods. `src/lib/metrics/correlation-agreement.ts:189` `omai-engine/metrics`
+- function `blandAltman`: Bland-Altman analysis of two measurement methods. `src/lib/metrics/correlation-agreement.ts:200` `omai-engine/metrics`
 - function `boxIou`: Pairwise intersection over union of two sets of boxes. `src/lib/metrics/detection.ts:118` `omai-engine/metrics`
 - function `calibrationCurve`: The calibration curve. `src/lib/metrics/probabilistic.ts:256` `omai-engine/metrics`
 - function `classLikelihoodRatios`: Positive and negative likelihood ratios of a binary classifier together. `src/lib/metrics/classification-summary.ts:243` `omai-engine/metrics`
@@ -28,6 +29,7 @@ Evaluation metrics, scikit-learn and torchmetrics style: classification, regress
 - function `homogeneityCompletenessVMeasure`: Homogeneity, completeness and their weighted harmonic mean, the V-measure. `src/lib/metrics/clustering.ts:385` `omai-engine/metrics`
 - function `jainPropensities`: Propensities of labels from their frequencies (Jain, Prabhu and Varma). `src/lib/metrics/propensity.ts:67` `omai-engine/metrics`
 - function `mcnemarTest`: McNemar's test for two classifiers on the same samples. `src/lib/metrics/foundations.ts:273` `omai-engine/metrics`
+- function `meanCorrelationCoefficient`: Mean correlation of recovered and true sources under the best matching. `src/lib/metrics/correlation-agreement.ts:499` `omai-engine/metrics`
 - function `meanSquaredError`: Mean squared error; R2, MAE and the rest sit beside it. `src/lib/metrics/regression.ts:35` `omai-engine/metrics`
 - function `modeCoverage`: Mode coverage and high-quality share of samples against a dataset's exact density. `src/lib/metrics/generative.ts:369` `omai-engine/metrics`
 - function `multilabelConfusionMatrix`: One-vs-rest 2 by 2 confusion matrices per label. `src/lib/metrics/classification.ts:598` `omai-engine/metrics`
@@ -44,6 +46,7 @@ Evaluation metrics, scikit-learn and torchmetrics style: classification, regress
 - function `r2Score`: Coefficient of determination. `src/lib/metrics/regression.ts:145` `omai-engine/metrics`
 - function `rocAucScore`: Area under the ROC curve; rocCurve gives the curve. `src/lib/metrics/curves.ts:188` `omai-engine/metrics`
 - function `rocCurve`: The receiver operating characteristic curve. `src/lib/metrics/curves.ts:96` `omai-engine/metrics`
+- function `rowTerms`: The term of each row of an averaged metric, to rank the worst. `src/lib/metrics/rows.ts:49` `omai-engine/metrics`
 - function `sequenceAccuracyScore`: Share of label sequences predicted entirely right (sklearn-crfsuite sequence_accuracy_score). `src/lib/metrics/sequence-labelling.ts:228` `omai-engine/metrics`
 - function `silhouetteSamples`: Silhouette coefficient of each sample. `src/lib/metrics/cluster-validity.ts:89` `omai-engine/metrics`
 - function `upliftCurve`: The cumulative gain curve of a targeting rule on experimental data. `src/lib/metrics/uplift.ts:81` `omai-engine/metrics`

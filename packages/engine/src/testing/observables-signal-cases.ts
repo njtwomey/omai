@@ -56,6 +56,7 @@ export const cases: readonly ObservableCase[] = [
     skip: fixedPoint,
     failure: failureFixture(() => S.image.hornSchunckAlgorithm(flat, frame(0.3))),
   }),
+  solverCase('lttbAlgorithm', () => S.lttbAlgorithm(i, x, 12), { steps: 12, skip: counted }),
   solverCase('watershedAlgorithm', () => S.image.watershedAlgorithm(frame(0), markers, { levels: 4 }), {
     steps: 4,
     skip: counted,

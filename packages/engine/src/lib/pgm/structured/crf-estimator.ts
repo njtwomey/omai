@@ -52,6 +52,7 @@ import {
   type ChannelChoices,
   type Chosen,
   type Config,
+  type ForkOptions,
   type Method,
   type ModeTable,
   type Run,
@@ -683,7 +684,7 @@ export type CrfSession<I = CrfSequence> = Omit<
   'fittedAt' | 'fork'
 > & {
   fittedAt(t: number): CrfFitted<I>
-  fork(t: number, options?: { readonly seed?: number; readonly config?: Partial<Config> }): CrfSession<I>
+  fork(t: number, options?: ForkOptions<CrfEstimatorState, never>): CrfSession<I>
 }
 
 /**

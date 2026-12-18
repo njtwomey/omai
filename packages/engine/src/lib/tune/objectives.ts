@@ -293,11 +293,15 @@ export function agentObjective<G, S, O, A>(
         maxSteps: options.maxSteps ?? 1_000_000,
       })
       if (trial.shouldPrune()) return Number.NaN
-      return evaluatePolicy(env, greedyPolicyOf(agent, trained.state.agent), {
-        episodes: options.evalEpisodes ?? 10,
-        key: foldIn(trial.key, 1),
-        parent: trial.run,
-      }).meanReturn
+      return evaluatePolicy(
+        env,
+        agent.memoryPolicy?.(trained.state.agent) ?? greedyPolicyOf(agent, trained.state.agent),
+        {
+          episodes: options.evalEpisodes ?? 10,
+          key: foldIn(trial.key, 1),
+          parent: trial.run,
+        },
+      ).meanReturn
     },
   }
 }

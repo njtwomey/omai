@@ -43,6 +43,11 @@ const positive = toRows(toFlat(add(mod(arange(12), 5), 1)), 4, 3)
 
 describeAlgorithmChannels([
   algorithmRow(
+    () => C.deepEmbeddedClusteringAlgorithm(blobs, { nClusters: 3, encoder: [8, 2], pretrain: 5, steps: 5 }),
+    C.deepClusteringChannels,
+    11,
+  ),
+  algorithmRow(
     () => C.spectralCoclusteringAlgorithm(exBlocks(), 2, { nInit: 2 }, key(0)),
     spectralCoclusteringChannels,
     60,
@@ -55,7 +60,9 @@ describeAlgorithmChannels([
   algorithmRow(() => C.bistochasticNormalizeAlgorithm(positive), bistochasticNormalizeChannels, 30),
   algorithmRow(() => C.copKMeansAlgorithm(xblobs, exStart(), { mustLink: [[0, 3]] }), copKMeansChannels, 30),
   algorithmRow(() => C.dbscanAlgorithm(xblobs, { eps: 1.5, minSamples: 2 }), dbscanChannels, 60),
-  algorithmRow(() => C.opticsAlgorithm(xblobs, { minSamples: 2, maxEps: 2 }), opticsChannels, 60),
+  algorithmRow(() => C.opticsAlgorithm(xblobs, { minSamples: 2, maxEps: 2 }), opticsChannels, 60, [
+    () => C.opticsAlgorithm(xblobs, { minSamples: 2, maxEps: 2, extraction: { xi: 0.05 } }),
+  ]),
   algorithmRow(() => C.hdbscanAlgorithm(xblobs, { minClusterSize: 3 }), hdbscanChannels, 60),
   algorithmRow(() => C.meanShiftAlgorithm(xblobs, undefined, 3), meanShiftChannels, 60),
   algorithmRow(() => C.affinityPropagationAlgorithm(exSim(), 12), affinityPropagationChannels, 30),

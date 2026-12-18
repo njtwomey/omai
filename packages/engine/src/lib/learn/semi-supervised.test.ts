@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { adjacencyMatrix, stochasticBlockModel } from '../graph/index.ts'
 import { pairwiseKernels } from '../kernels/index.ts'
 import { linearModel } from '../linear/index.ts'
 import { solve } from '../numerics/linalg/index.ts'
@@ -330,6 +331,59 @@ describe('the transductive SVM', () => {
     // The boundary is in the gap: the decision function changes sign between the clusters.
     const d = toFlat(f.decisionFunction([[-1], [0], [1]]))
     expect((d[0] ?? 0) * (d[2] ?? 0)).toBeLessThan(0)
+  })
+})
+
+describe('label propagation and spreading on a given graph', () => {
+  // Two groups of twelve nodes, dense inside and sparse across, one node of each labelled.
+  const x = adjacencyMatrix(
+    stochasticBlockModel(
+      key(2),
+      [12, 12],
+      [
+        [0.6, 0.05],
+        [0.05, 0.6],
+      ],
+    ),
+  )
+  const y = Array.from({ length: 24 }, (_, i) => (i === 0 ? 0 : i === 12 ? 1 : -1))
+
+  it('reaches the harmonic solution and the closed form of spreading', () => {
+    const propagated = labelPropagation({ kernel: 'precomputed', tol: 1e-12, maxIter: 5000 }).fit({ x, y })
+    const exact = harmonicLabels(x, y)
+    const wanted = toArray(exact.scores) as number[][]
+    for (const [i, row] of propagated.labelDistributions.entries())
+      for (const [c, v] of row.entries()) expect(v).toBeCloseTo(wanted[i]?.[c] as number, 8)
+    expect(propagated.transduction).toEqual(exact.labels)
+    const spread = labelSpreading({ kernel: 'precomputed', alpha: 0.5, tol: 1e-12, maxIter: 5000 }).fit({ x, y })
+    const closed = toArray(spreadLabels(x, y, { alpha: 0.5 }).scores) as number[][]
+    for (const [i, row] of spread.labelDistributions.entries())
+      for (const [c, v] of row.entries()) expect(v).toBeCloseTo(closed[i]?.[c] as number, 8)
+    expect(propagated.transduction.filter((v, i) => v === (i < 12 ? 0 : 1)).length).toBeGreaterThan(20)
+  })
+
+  it('labels a new node from its own edges, and leaves a node with no edge out of it', () => {
+    const fitted = labelPropagation({ kernel: 'precomputed' }).fit({ x, y })
+    const fromSecond = Array.from({ length: 24 }, (_, i) => (i >= 12 && i < 16 ? 1 : 0))
+    expect(toFlat(fitted.predict([fromSecond]))).toEqual([1])
+    const alone = labelPropagation({ kernel: 'precomputed' }).fit({
+      x: [
+        [0, 1, 0],
+        [1, 0, 0],
+        [0, 0, 0],
+      ],
+      y: [0, -1, 1],
+    })
+    expect(alone.transduction.slice(0, 2)).toEqual([0, 0])
+    expect(() =>
+      labelPropagation({ kernel: 'precomputed' }).fit({
+        x: [
+          [0, 1],
+          [0, 0],
+        ],
+        y: [0, -1],
+      }),
+    ).toThrow(/symmetric/)
   })
 })
 

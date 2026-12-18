@@ -33,7 +33,7 @@ import { ParameterError } from '../core/errors.ts'
 import type { CompiledFactor, CompiledGraph } from '../core/graph.ts'
 import { takesPower } from '../core/types.ts'
 import { momentProjection } from '../engine/projections.ts'
-import { messagePassingAlgorithm } from '../engine/run.ts'
+import { messagePassingAlgorithm, messagePassingChannels } from '../engine/run.ts'
 import type { MpState } from '../engine/state.ts'
 import type { EdgeMessage, NonConvergence } from './alpha.ts'
 import {
@@ -107,6 +107,7 @@ export interface PowerEpChannels {
   readonly damped: CountSteps
   readonly reset: CountSteps
   readonly unresolved: CountSteps
+  readonly repairs: Stepped<readonly Json[]>
   readonly restarts: RealSteps
   readonly evidence: RealSteps
   readonly message: Stepped<readonly EdgeMessage[]>
@@ -120,7 +121,7 @@ export interface PowerEpChannels {
  * @example
  * ```ts
  * import { powerEpChannels } from 'omai-engine/message-passing/algorithms'
- * Object.keys(powerEpChannels).length // => 13
+ * Object.keys(powerEpChannels).length // => 14
  * ```
  */
 export const powerEpChannels: ChannelTable<PowerEpChannels> = {
@@ -134,6 +135,7 @@ export const powerEpChannels: ChannelTable<PowerEpChannels> = {
   unresolved: stepChannels.integer(
     'updates of the last completed sweep that could not be computed (those messages were not recomputed)',
   ),
+  repairs: messagePassingChannels.repairs,
   restarts: stepChannels.real('automatic restarts from the start messages with a stronger damping'),
   evidence: stepChannels.real('the EP (or Bethe) estimate of the log evidence', 'higher'),
   message: stepChannel(
@@ -198,7 +200,7 @@ export function powerEpAlgorithm(
   }
   const powered = withPowers(g, (f) => named[f.id] ?? (takesPower(f.operator, f.params) ? power : 1))
   const alg = messagePassingAlgorithm(powered, messagePassingSettings(momentProjection, epDefaults, options))
-  return { ...alg, name: 'power-ep' } as Algorithm<MpState, keyof PowerEpChannels>
+  return { ...alg, name: 'power-ep' }
 }
 
 /**

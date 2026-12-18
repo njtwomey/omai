@@ -9,6 +9,7 @@ import {
   type Algorithm,
   type ChannelTable,
   channels,
+  type ObservedMetrics,
   type RealSteps,
   runAlgorithm,
   stepChannels,
@@ -96,7 +97,7 @@ function schemaFor(game: NormalFormGame): TraceSchema {
   }
   return channels({
     metrics: {
-      nashConv: { description: noRegretChannels.nashConv.description, direction: 'lower' },
+      nashConv: { description: noRegretChannels.nashConv.description, direction: 'lower', quantity: 'gap' },
       externalRegret: { description: noRegretChannels.externalRegret.description, direction: 'lower' },
     },
     tensors,
@@ -133,10 +134,11 @@ function observeState(
     tensors[`regret${p}`] = { role: 'state', value: s.regrets[p] ?? [] }
   }
   const joint = s.joint.map((v) => v / (s.weight > 0 ? s.weight : 1))
-  return {
-    metrics: { nashConv: nashConv(game, avg), externalRegret: maxOf(correlatedGains(game, joint, { coarse: true })) },
-    tensors,
+  const metrics: ObservedMetrics<NoRegretChannels> = {
+    nashConv: nashConv(game, avg),
+    externalRegret: maxOf(correlatedGains(game, joint, { coarse: true })),
   }
+  return { metrics, tensors }
 }
 
 function accumulate(

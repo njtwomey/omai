@@ -24,6 +24,7 @@ import { backtracking, type LineSearch, type LineSearchResult, lineFunction } fr
 import { wolfe12 } from '../line-search-interval.ts'
 import { brent } from '../scalar.ts'
 import {
+  componentLeft,
   configOf,
   gradientStop,
   gradientThreshold,
@@ -179,7 +180,14 @@ function gradientDescentOn(obj: FlatObjective, options: GradientDescentOptions):
             nfev: s.nfev + ls.evaluations,
             ngev: s.ngev + ls.gradEvaluations,
             lineSearch: ls,
-            stop: stallStop(s, infNorm(s.grad), gtol, () => gradNormAtStart(obj), `line search failed: ${ls.message}`),
+            stop: stallStop(
+              s,
+              infNorm(s.grad),
+              gtol,
+              () => gradNormAtStart(obj),
+              `line search failed: ${ls.message}`,
+              () => componentLeft(obj, s, gtol),
+            ),
           }
         }
         const x = daxpy(ls.alpha, p, s.x)
@@ -223,7 +231,7 @@ function gradientDescentOn(obj: FlatObjective, options: GradientDescentOptions):
     done: vectorDone,
     reason: vectorReason,
     observe: (s) =>
-      observeVector(s, {
+      observeVector<GradientDescentChannels>(s, {
         metrics: { alpha: s.alpha },
         ...(s.lineSearch === undefined ? {} : { messages: [lineSearchMessage(s.lineSearch)] }),
       }),
@@ -452,6 +460,7 @@ function conjugateGradientOn(obj: FlatObjective, options: ConjugateGradientOptio
             gtol,
             () => gradNormAtStart(obj),
             'desired error not necessarily achieved due to precision loss',
+            () => componentLeft(obj, s, gtol),
           ),
         }
       }
@@ -478,7 +487,7 @@ function conjugateGradientOn(obj: FlatObjective, options: ConjugateGradientOptio
     done: vectorDone,
     reason: vectorReason,
     observe: (s) =>
-      observeVector(s, {
+      observeVector<ConjugateGradientChannels>(s, {
         metrics: { beta: s.beta },
         ...(s.lineSearch === undefined ? {} : { messages: [lineSearchMessage(s.lineSearch)] }),
       }),
@@ -694,7 +703,7 @@ function coordinateDescentOn(obj: FlatObjective, options: CoordinateDescentOptio
     },
     done: vectorDone,
     reason: vectorReason,
-    observe: (s) => observeVector(s, { metrics: { maxChange: s.maxChange } }),
+    observe: (s) => observeVector<CoordinateDescentChannels>(s, { metrics: { maxChange: s.maxChange } }),
   }
 }
 

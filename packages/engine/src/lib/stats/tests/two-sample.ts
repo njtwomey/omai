@@ -19,6 +19,66 @@ import type { KsResult } from './distribution.ts'
 import { binomTest } from './proportions.ts'
 import { resolveAlternative, type TestOptions, testResult } from './result.ts'
 
+/** The tail probability of a two-sample statistic d for sizes n1 and n2, exact or asymptotic, as scipy.stats.ks_2samp. */
+function ks2Tail(
+  d: number,
+  n1: number,
+  n2: number,
+  twoSided: boolean,
+  choice: 'auto' | 'exact' | 'asymp',
+): { readonly p: number; readonly statistic: number; readonly method: 'exact' | 'asymp' } {
+  const method = choice === 'auto' ? (Math.max(n1, n2) <= 10000 ? 'exact' : 'asymp') : choice
+  let p: number
+  let statistic = d
+  if (method === 'exact') {
+    const r = ks2Exact(n1, n2, d, twoSided)
+    p = r.p
+    statistic = r.d
+  } else {
+    const m = Math.max(n1, n2)
+    const n = Math.min(n1, n2)
+    const en = (m * n) / (m + n)
+    if (twoSided) p = kolmogn(Math.round(en), d, true)
+    else {
+      const z = Math.sqrt(en) * d
+      p = Math.exp(-2 * z * z - (2 * z * (m + 2 * n)) / Math.sqrt(m * n * (m + n)) / 3)
+    }
+  }
+  return { p: Math.min(1, Math.max(0, p)), statistic, method }
+}
+
+/**
+ * The tail probability of the two-sample Kolmogorov-Smirnov statistic: the p-value `ks2samp` reports for a statistic d
+ * between samples of sizes m and n, without the samples (the exact lattice-path null up to size 10000, the asymptotic one
+ * above). Use it to draw how the p-value falls with d, or to turn a distance between two empirical CDFs into a p-value.
+ *
+ * @param d - The statistic, between 0 and 1.
+ * @param m - Size of the first sample.
+ * @param n - Size of the second sample.
+ * @param options - `twoSided` (default true; false is the one-sided statistic D+) and the `method` (default `'auto'`).
+ * @returns P(D >= d) under the null.
+ * @throws OmaiError with code `value` for a statistic outside [0, 1] or sample sizes that are not whole numbers of 1 or more.
+ * @concept two-sample-tests
+ * @index function Tail probability of the two-sample Kolmogorov-Smirnov statistic for sizes m and n.
+ * @example
+ * ```ts
+ * import { ks2sampSf } from 'omai-engine/stats/tests'
+ * // Two samples of four, as far apart as they can be: the p-value of ks2samp([1, 2, 3, 4], [5, 6, 7, 8]).
+ * ks2sampSf(1, 4, 4) // => 0.028571
+ * ```
+ */
+export function ks2sampSf(
+  d: number,
+  m: number,
+  n: number,
+  options: { readonly twoSided?: boolean; readonly method?: 'auto' | 'exact' | 'asymp' } = {},
+): number {
+  if (!(d >= 0 && d <= 1)) throw new OmaiError('value', 'ks2sampSf: the statistic must be between 0 and 1')
+  if (!Number.isInteger(m) || !Number.isInteger(n) || m < 1 || n < 1)
+    throw new OmaiError('value', 'ks2sampSf: the sample sizes must be whole numbers of 1 or more')
+  return ks2Tail(d, m, n, options.twoSided ?? true, options.method ?? 'auto').p
+}
+
 /**
  * The two-sample Kolmogorov-Smirnov test (scipy.stats.ks_2samp): the largest distance between the two empirical CDFs,
  * with the exact null distribution (counting lattice paths) for samples up to 10000 and otherwise the asymptotic one.
@@ -68,29 +128,12 @@ export function ks2samp(
   const dMinus = Math.min(1, Math.max(0, -minS))
   const minus = alternative === 'less' || (alternative === 'two-sided' && dMinus > maxS)
   const d = minus ? dMinus : maxS
-  let method = options.method ?? 'auto'
-  if (method === 'auto') method = Math.max(n1, n2) <= 10000 ? 'exact' : 'asymp'
-  let p: number
-  let statistic = d
-  if (method === 'exact') {
-    const r = ks2Exact(n1, n2, d, alternative === 'two-sided')
-    p = r.p
-    statistic = r.d
-  } else {
-    const m = Math.max(n1, n2)
-    const n = Math.min(n1, n2)
-    const en = (m * n) / (m + n)
-    if (alternative === 'two-sided') p = kolmogn(Math.round(en), d, true)
-    else {
-      const z = Math.sqrt(en) * d
-      p = Math.exp(-2 * z * z - (2 * z * (m + 2 * n)) / Math.sqrt(m * n * (m + n)) / 3)
-    }
-  }
+  const { p, statistic, method } = ks2Tail(d, n1, n2, alternative === 'two-sided', options.method ?? 'auto')
   return {
     ...testResult({
       test: 'two-sample Kolmogorov-Smirnov test',
       statistic,
-      pValue: Math.min(1, Math.max(0, p)),
+      pValue: p,
       alternative,
       method,
     }),

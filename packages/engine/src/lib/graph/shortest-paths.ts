@@ -248,7 +248,9 @@ function pathSearch(spec: PathSearchSpec): Algorithm<PathSearchState, ShortestPa
       if (ctx.wants('sp/predecessor')) ctx.log('sp/predecessor', Int32Array.from(s.predecessor))
       return { ...s, current: u, relaxed }
     },
-    done: (s) => (s.queue.size === 0 || (target >= 0 && s.current === target) ? 'converged' : undefined),
+    // A settled target is the test that ends the search early; an empty queue has settled all it can reach.
+    done: (s) => (target >= 0 && s.current === target ? 'converged' : s.queue.size === 0 ? 'completed' : undefined),
+    reason: (_s, _t, status) => (status === 'completed' ? 'every node in reach is settled' : undefined),
     serialise: (s) => {
       const queued = frontierOf(s.queue, n)
       return {
@@ -619,8 +621,8 @@ export function floydWarshallAlgorithm(
       if (negativeCycle) ctx.emit('sp/negative-cycle', { step: ctx.t })
       return { n, distance: d, predecessor: p, pivot: k + 1, improved, negativeCycle }
     },
-    done: (s) => (s.negativeCycle ? 'diverged' : s.pivot >= n ? 'converged' : undefined),
-    reason: (s) => (s.negativeCycle ? NEGATIVE_CYCLE : undefined),
+    done: (s) => (s.negativeCycle ? 'diverged' : s.pivot >= n ? 'completed' : undefined),
+    reason: (s) => (s.negativeCycle ? NEGATIVE_CYCLE : `all ${n} pivots are done`),
     serialise: (s) => ({
       n: s.n,
       distance: floatsToJson(s.distance),

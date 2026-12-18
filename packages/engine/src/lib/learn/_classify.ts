@@ -4,7 +4,17 @@
 import { argmaxOf, logSumExpOf } from '../base/index.ts'
 import { accuracyScore, r2Score } from '../metrics/index.ts'
 import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
-import { type Algorithm, channels, type Step, type Steps, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  type Step,
+  type Steps,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+} from '../trace/index.ts'
 import type { LearnData } from './estimator.ts'
 import { type MatrixView, matrixView, rowsOf, takeData } from './validation.ts'
 
@@ -31,6 +41,11 @@ export function accuracyOf(predict: (x: TensorLike) => Tensor): (data: LearnData
 export function r2Of(predict: (x: TensorLike) => Tensor): (data: LearnData) => number {
   return (data) => r2Score(data.y ?? [], predict(data.x), optionalWeights(data)).estimate.value
 }
+
+/** Class scores `[n, k]`: a float64 tensor, or its values row by row. */
+export type ClassScores = Float64Array | Tensor
+
+const scoreValues = (s: ClassScores): Float64Array => (s instanceof Float64Array ? s : (s.data as Float64Array))
 
 /** The log posterior of each class from the scores, row-major `[n, k]`. */
 function logProbaFrom(s: Float64Array, k: number): Float64Array {
@@ -61,11 +76,11 @@ export function probaFromScores(s: Float64Array, k: number): Tensor {
 export function scoredAnswers(
   classes: readonly number[],
   step: Steps,
-  scored: Step<Float64Array>,
+  scored: Step<ClassScores>,
 ): { readonly predicted: Step<Tensor>; readonly proba: Step<Tensor> } {
   return {
-    predicted: step('predicted', () => labelsFromScores(classes, scored())),
-    proba: step('proba', () => probaFromScores(scored(), classes.length)),
+    predicted: step('predicted', () => labelsFromScores(classes, scoreValues(scored()))),
+    proba: step('proba', () => probaFromScores(scoreValues(scored()), classes.length)),
   }
 }
 
@@ -77,13 +92,13 @@ export function scoredAnswers(
 export function classifierFromScores(
   classes: readonly number[],
   d: number,
-  scores: (m: MatrixView) => Float64Array,
+  scores: (m: MatrixView) => ClassScores,
   who: string,
 ): ScoreClassifierVerbs {
   const k = classes.length
   const read = (x: TensorLike): { readonly m: MatrixView; readonly s: Float64Array } => {
     const m = matrixView(x, who, { nFeatures: d })
-    return { m, s: scores(m) }
+    return { m, s: scoreValues(scores(m)) }
   }
   const logProba = (x: TensorLike): Float64Array => logProbaFrom(read(x).s, k)
   const predict = (x: TensorLike): Tensor => labelsFromScores(classes, read(x).s)
@@ -110,6 +125,16 @@ export function classifierFromScores(
 /** The state of the algorithm that absorbs rows one per step. */
 export type RowsState = { readonly n: number }
 
+/** What {@link rowsAlgorithm} writes. An estimator built on it reports the same counter as `solver/rows`. */
+export interface RowsCounterChannels {
+  readonly rows: CountSteps
+}
+
+/** The channel table of {@link rowsAlgorithm}, for a plain run of it (`observedRun`). */
+export const rowsCounterChannels: ChannelTable<RowsCounterChannels> = {
+  rows: stepChannels.integer('training rows absorbed so far', 'higher'),
+}
+
 /**
  * An algorithm that reveals the training rows one per step, in order, the first already at step 0 (a model needs a row): a learner whose model is a function of the rows
  * it has seen (nearest neighbours, a closed-form fit) takes `params(state)` as that function of the first `n` rows, so
@@ -124,11 +149,13 @@ export function rowsAlgorithm(
   name: string,
   total: number,
   config: { readonly [key: string]: number | string } = {},
-): Algorithm<RowsState, never> {
+): Algorithm<RowsState, keyof RowsCounterChannels> {
   return {
     name,
     config: { rows: total, ...config },
-    schema: channels({ metrics: { rows: { description: 'training rows absorbed so far', direction: 'higher' } } }),
+    schema: channels({
+      metrics: { rows: { description: 'training rows absorbed so far', direction: 'higher', quantity: 'progress' } },
+    }),
     init: () => ({ n: Math.min(1, total) }),
     step: (s) => ({ n: s.n + 1 }),
     done: (s) => (s.n >= total ? 'converged' : undefined),

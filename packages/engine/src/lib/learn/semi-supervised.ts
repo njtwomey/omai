@@ -4,30 +4,42 @@
  * over any base estimator; label propagation and spreading diffuse the labels over a similarity graph
  * (`sklearn.semi_supervised`); Laplacian-regularised least squares adds a graph smoothness penalty to kernel ridge
  * regression; the transductive SVM (S3VM) switches the labels of unlabelled rows in pairs while the weight of their
- * margin violations grows, over any weighted binary base. Each is an estimator on the iterative base, one round (or one
- * diffusion step) per step, so a session shows the labels spread and `fittedAt(t)` is the model at round `t`.
+ * margin violations grows, over any weighted binary base; entropy minimisation makes a softmax-linear model sure of the
+ * unlabelled rows while it fits the labelled ones. Each is an estimator on the iterative base, one round (or one
+ * diffusion or solver step) per step, so a session shows the labels spread and `fittedAt(t)` is the model at round `t`.
  */
 
 import { argmaxOf, type Json, maxOf, minOf, OmaiError } from '../base/index.ts'
 import { type KernelChoice, kernelMatrix, kernelSpace, type ResolvedKernel, resolveKernel } from '../kernels/index.ts'
 import { dgemm, solve } from '../numerics/linalg/index.ts'
 import { kNearest } from '../numerics/spatial/index.ts'
+import { type LbfgsState, lbfgsAlgorithm } from '../optim/index.ts'
 import { foldIn, type Key, permutation, randint } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import {
+  add,
+  all,
+  arange,
   asTensor,
   cast,
   concat,
   diag,
   div,
+  equal,
+  exp,
   eye,
   fromStorage,
   greater,
+  greaterEqual,
+  item,
+  logSoftmax,
   matmul,
   max,
   maximum,
   mul,
+  neg,
   oneHot,
+  pow,
   reshape,
   sqrt,
   stack,
@@ -38,6 +50,7 @@ import {
   take as takeTensor,
   tensor,
   toFlat,
+  transpose,
   type Value,
   where,
   zeros,
@@ -48,12 +61,14 @@ import {
   channels,
   type ObservationOf,
   type RealSteps,
+  runAlgorithm,
   stateFromJson,
   stateToJson,
   stepChannels,
 } from '../trace/index.ts'
 import { accuracyOf, r2Of } from './_classify.ts'
-import { confidence, predicted } from './_staged.ts'
+import { augmented, softmaxLinearChain } from './_linear-softmax.ts'
+import { BROKEN_BASE, brokenFit, confidence, predicted } from './_staged.ts'
 import {
   type Chain,
   type ClassifierAnswers,
@@ -66,6 +81,8 @@ import {
   CO_TRAINING_PREDICT,
   type CoTrainingFitChannels,
   type CoTrainingPredictChannels,
+  ENTROPY_MINIMISATION_FIT,
+  type EntropyMinimisationFitChannels,
   GRAPH_LABEL_FIT,
   GRAPH_LABEL_PREDICT,
   type GraphLabelFitChannels,
@@ -74,6 +91,8 @@ import {
   LAPLACIAN_RLS_PREDICT,
   type LaplacianRlsFitChannels,
   type LaplacianRlsPredictChannels,
+  PROPORTION_PREDICT,
+  type ProportionPredictChannels,
   S3VM_FIT,
   S3VM_PREDICT,
   type S3vmFitChannels,
@@ -87,7 +106,15 @@ import {
   type TriTrainingFitChannels,
   type TriTrainingPredictChannels,
 } from './channels.ts'
-import { type Estimator, type Fitted, type LearnData, requireTargets, requireVerb } from './estimator.ts'
+import {
+  type Estimator,
+  type Fitted,
+  type Holding,
+  holding,
+  type LearnData,
+  requireTargets,
+  requireVerb,
+} from './estimator.ts'
 import { fromView, type MatrixView, matrixView, takeColumns, takeData, takeRows } from './validation.ts'
 
 /** The label that marks an unlabelled row of a classification target. */
@@ -410,7 +437,8 @@ export function selfTrainingAlgorithm(
         stop: stopOf(labels, round, chosen.length),
       }
     },
-    done: (s) => doneOf(s.stop),
+    done: (s) => (brokenFit(hyper.base, s.model, data.x) ? 'diverged' : doneOf(s.stop)),
+    reason: (_s, _t, status) => (status === 'diverged' ? BROKEN_BASE : undefined),
     observe: (s): ObservationOf<SelfTrainingChannels> => ({
       metrics: {
         labelled: labelledRows(s.labels).length,
@@ -461,42 +489,46 @@ export type SelfTrainingEstimator = ObservableEstimator<
  * toFlat(f.predict([[0.1], [5.1]])) // => [0, 1]
  * ```
  */
-export function selfTraining(
-  base: Estimator,
+export function selfTraining<E extends Estimator>(
+  base: E,
   hyper: Partial<Omit<SelfTrainingHyper, 'base'>> = {},
-): SelfTrainingEstimator {
+): Holding<SelfTrainingEstimator, E, 'base'> {
   const h: SelfTrainingHyper = { base, ...SELF_DEFAULTS, ...hyper }
-  return observable<
-    SelfTrainingHyper,
-    SelfTrainingState,
-    SelfTrainingParams,
-    PseudoLabelVerbs,
-    never,
-    PseudoLabelAnswers,
-    SelfTrainingFitChannels,
-    SelfTrainingPredictChannels
-  >(
-    {
-      channels: { fit: SELF_TRAINING_FIT, predict: SELF_TRAINING_PREDICT },
-      chain: (p, c) => selfTrainingChain(c.base.revive(p.model)),
-      name: 'self-training',
-      kind: 'classifier',
-      defaults: h,
-      hyperSpace: (c) =>
-        dict({
-          threshold: real(0.5, 1, { default: c.threshold, label: 'confidence threshold' }),
-          maxIter: int(1, 50, { default: c.maxIter, label: 'rounds' }),
+  return holding(
+    observable<
+      SelfTrainingHyper,
+      SelfTrainingState,
+      SelfTrainingParams,
+      PseudoLabelVerbs,
+      never,
+      PseudoLabelAnswers,
+      SelfTrainingFitChannels,
+      SelfTrainingPredictChannels
+    >(
+      {
+        channels: { fit: SELF_TRAINING_FIT, predict: SELF_TRAINING_PREDICT },
+        chain: (p, c) => selfTrainingChain(c.base.revive(p.model)),
+        name: 'self-training',
+        kind: 'classifier',
+        defaults: h,
+        hyperSpace: (c) =>
+          dict({
+            threshold: real(0.5, 1, { default: c.threshold, label: 'confidence threshold' }),
+            maxIter: int(1, 50, { default: c.maxIter, label: 'rounds' }),
+          }),
+        algorithm: (data, c) => selfTrainingAlgorithm(data, c),
+        maxSteps: (c) => c.maxIter + 2,
+        params: (s, data) => ({
+          ...s,
+          classes: readPartial(data, 'selfTraining').classes,
+          d: matrixView(data.x, 'selfTraining').d,
         }),
-      algorithm: (data, c) => selfTrainingAlgorithm(data, c),
-      maxSteps: (c) => c.maxIter + 2,
-      params: (s, data) => ({
-        ...s,
-        classes: readPartial(data, 'selfTraining').classes,
-        d: matrixView(data.x, 'selfTraining').d,
-      }),
-      verbs: (p, c, chain) => delegated(c.base.revive(p.model), chain, p.d, p.labels, p.iter),
-    },
-    h,
+        verbs: (p, c, chain) => delegated(c.base.revive(p.model), chain, p.d, p.labels, p.iter),
+      },
+      h,
+    ),
+    'base',
+    base,
   )
 }
 
@@ -704,7 +736,11 @@ export function coTrainingAlgorithm(
         stop: stopOf(labels, round, chosen.size),
       }
     },
-    done: (s) => doneOf(s.stop),
+    done: (s) =>
+      brokenFit(hyper.base, s.modelA, fromView(views[0])) || brokenFit(hyper.base, s.modelB, fromView(views[1]))
+        ? 'diverged'
+        : doneOf(s.stop),
+    reason: (_s, _t, status) => (status === 'diverged' ? BROKEN_BASE : undefined),
     observe: (s): ObservationOf<CoTrainingChannels> => ({
       metrics: { labelled: labelledRows(s.labels).length, added: s.added, disagreement: s.disagreement },
     }),
@@ -829,39 +865,46 @@ export type CoTrainingEstimator = ObservableEstimator<
  * toFlat(f.predict([[0.1, 0.1], [5.1, 5.2]])) // => [0, 1]
  * ```
  */
-export function coTraining(base: Estimator, hyper: Partial<Omit<CoTrainingHyper, 'base'>> = {}): CoTrainingEstimator {
+export function coTraining<E extends Estimator>(
+  base: E,
+  hyper: Partial<Omit<CoTrainingHyper, 'base'>> = {},
+): Holding<CoTrainingEstimator, E, 'base'> {
   const h: CoTrainingHyper = { base, ...CO_DEFAULTS, ...hyper }
-  return observable<
-    CoTrainingHyper,
-    CoTrainingState,
-    CoTrainingParams,
-    PseudoLabelVerbs,
-    never,
-    PseudoLabelAnswers,
-    CoTrainingFitChannels,
-    CoTrainingPredictChannels
-  >(
-    {
-      channels: { fit: CO_TRAINING_FIT, predict: CO_TRAINING_PREDICT },
-      chain: coChain,
-      name: 'co-training',
-      kind: 'classifier',
-      defaults: h,
-      hyperSpace: (c) =>
-        dict({
-          growth: int(1, 50, { default: c.growth, label: 'rows labelled per round' }),
-          threshold: real(0, 1, { default: c.threshold, label: 'confidence threshold' }),
-        }),
-      algorithm: (data, c) => coTrainingAlgorithm(data, c),
-      maxSteps: (c) => c.maxRounds + 2,
-      params: (s, data, c) => {
-        const mm = matrixView(data.x, 'coTraining')
-        const [va, vb] = viewsOf(mm.d, c.viewA, c.viewB)
-        return { ...s, classes: readPartial(data, 'coTraining').classes, d: mm.d, viewA: va, viewB: vb }
+  return holding(
+    observable<
+      CoTrainingHyper,
+      CoTrainingState,
+      CoTrainingParams,
+      PseudoLabelVerbs,
+      never,
+      PseudoLabelAnswers,
+      CoTrainingFitChannels,
+      CoTrainingPredictChannels
+    >(
+      {
+        channels: { fit: CO_TRAINING_FIT, predict: CO_TRAINING_PREDICT },
+        chain: coChain,
+        name: 'co-training',
+        kind: 'classifier',
+        defaults: h,
+        hyperSpace: (c) =>
+          dict({
+            growth: int(1, 50, { default: c.growth, label: 'rows labelled per round' }),
+            threshold: real(0, 1, { default: c.threshold, label: 'confidence threshold' }),
+          }),
+        algorithm: (data, c) => coTrainingAlgorithm(data, c),
+        maxSteps: (c) => c.maxRounds + 2,
+        params: (s, data, c) => {
+          const mm = matrixView(data.x, 'coTraining')
+          const [va, vb] = viewsOf(mm.d, c.viewA, c.viewB)
+          return { ...s, classes: readPartial(data, 'coTraining').classes, d: mm.d, viewA: va, viewB: vb }
+        },
+        verbs: coVerbs,
       },
-      verbs: coVerbs,
-    },
-    h,
+      h,
+    ),
+    'base',
+    base,
   )
 }
 
@@ -1055,7 +1098,8 @@ export function triTrainingAlgorithm(
         stop: updated === 0 ? 'no-change' : round >= hyper.maxRounds ? 'max-iter' : 'running',
       }
     },
-    done: (s) => doneOf(s.stop),
+    done: (s) => (s.models.some((model) => brokenFit(hyper.base, model, data.x)) ? 'diverged' : doneOf(s.stop)),
+    reason: (_s, _t, status) => (status === 'diverged' ? BROKEN_BASE : undefined),
     observe: (s): ObservationOf<TriTrainingChannels> => ({
       metrics: {
         updated: s.updated,
@@ -1185,45 +1229,49 @@ export type TriTrainingEstimator = ObservableEstimator<
  * toFlat(f.predict([[0.15], [5.15]])) // => [0, 1]
  * ```
  */
-export function triTraining(
-  base: Estimator,
+export function triTraining<E extends Estimator>(
+  base: E,
   hyper: Partial<Omit<TriTrainingHyper, 'base'>> = {},
-): TriTrainingEstimator {
+): Holding<TriTrainingEstimator, E, 'base'> {
   const h: TriTrainingHyper = { base, maxRounds: 30, ...hyper }
-  return observable<
-    TriTrainingHyper,
-    TriTrainingState,
-    TriTrainingParams,
-    PseudoLabelVerbs,
-    never,
-    PseudoLabelAnswers,
-    TriTrainingFitChannels,
-    TriTrainingPredictChannels
-  >(
-    {
-      channels: { fit: TRI_TRAINING_FIT, predict: TRI_TRAINING_PREDICT },
-      chain: triChain,
-      name: 'tri-training',
-      kind: 'classifier',
-      defaults: h,
-      algorithm: (data, c) => triTrainingAlgorithm(data, c),
-      maxSteps: (c) => c.maxRounds + 2,
-      params: (s, data, c) => {
-        const { m, y, classes } = readPartial(data, 'triTraining')
-        const voting = triVoting({ models: s.models, classes }, c)
-        const all = fromView(m)
-        const mean = voting.canProba ? voting.meanAt(all) : undefined
-        const v = toFlat(voting.majority(voting.votesAt(all), mean))
-        return {
-          ...s,
-          classes,
-          d: m.d,
-          transduction: Array.from(y, (label, i) => (isUnlabelled(label) ? (v[i] ?? label) : label)),
-        }
+  return holding(
+    observable<
+      TriTrainingHyper,
+      TriTrainingState,
+      TriTrainingParams,
+      PseudoLabelVerbs,
+      never,
+      PseudoLabelAnswers,
+      TriTrainingFitChannels,
+      TriTrainingPredictChannels
+    >(
+      {
+        channels: { fit: TRI_TRAINING_FIT, predict: TRI_TRAINING_PREDICT },
+        chain: triChain,
+        name: 'tri-training',
+        kind: 'classifier',
+        defaults: h,
+        algorithm: (data, c) => triTrainingAlgorithm(data, c),
+        maxSteps: (c) => c.maxRounds + 2,
+        params: (s, data, c) => {
+          const { m, y, classes } = readPartial(data, 'triTraining')
+          const voting = triVoting({ models: s.models, classes }, c)
+          const all = fromView(m)
+          const mean = voting.canProba ? voting.meanAt(all) : undefined
+          const v = toFlat(voting.majority(voting.votesAt(all), mean))
+          return {
+            ...s,
+            classes,
+            d: m.d,
+            transduction: Array.from(y, (label, i) => (isUnlabelled(label) ? (v[i] ?? label) : label)),
+          }
+        },
+        verbs: triVerbs,
       },
-      verbs: triVerbs,
-    },
-    h,
+      h,
+    ),
+    'base',
+    base,
   )
 }
 
@@ -1232,8 +1280,12 @@ export function triTraining(
 
 /** The hyperparameters of {@link labelPropagation} and {@link labelSpreading}. */
 export interface GraphLabelHyper {
-  /** `rbf` weights every pair by exp(-gamma |x - y|^2); `knn` connects each row to its `nNeighbors` nearest (itself included). */
-  readonly kernel: 'rbf' | 'knn'
+  /**
+   * `rbf` weights every pair by exp(-gamma |x - y|^2); `knn` connects each row to its `nNeighbors` nearest (itself
+   * included); `precomputed` takes the weights as `x` itself, the adjacency matrix `[n, n]` of a graph on the rows
+   * (symmetric and non-negative), and a query's weights to the fitted nodes `[queries, n]`.
+   */
+  readonly kernel: 'rbf' | 'knn' | 'precomputed'
   readonly gamma: number
   readonly nNeighbors: number
   /** The share of the neighbours' labels kept by spreading, in (0, 1) (ignored by propagation). */
@@ -1259,7 +1311,7 @@ export type GraphLabelParams = {
   readonly d: number
   /** The label distributions `[n, k]` row-major, each row normalised to sum to one. */
   readonly distributions: number[]
-  readonly kernel: 'rbf' | 'knn'
+  readonly kernel: 'rbf' | 'knn' | 'precomputed'
   readonly gamma: number
   readonly nNeighbors: number
   readonly iter: number
@@ -1278,8 +1330,18 @@ export interface GraphLabelVerbs {
   readonly labelDistributions: readonly (readonly number[])[]
 }
 
-/** The weights of the similarity graph `[n, n]`, row-major: the kernel, or the 0/1 neighbour graph. */
+/** The weights of the similarity graph `[n, n]`, row-major: the kernel, the 0/1 neighbour graph, or `x` itself. */
 function similarity(m: MatrixView, h: GraphLabelHyper): Float64Array {
+  if (h.kernel === 'precomputed') {
+    const given = fromView(m)
+    if (
+      m.n !== m.d ||
+      !item(all(equal(given, transpose(given))) as Tensor) ||
+      !item(all(greaterEqual(given, 0)) as Tensor)
+    )
+      throw new OmaiError('value', 'label propagation: a precomputed graph is a symmetric, non-negative [n, n] matrix')
+    return given.data
+  }
   if (h.kernel === 'rbf') {
     const resolved: ResolvedKernel = { kernel: 'rbf', gamma: h.gamma, degree: 3, coef0: 1 }
     return kernelMatrix({ kernel: 'rbf' }, resolved, fromView(m))
@@ -1310,7 +1372,8 @@ function transitionOf(
   if (variant === 'propagation') {
     for (let i = 0; i < n; i++)
       for (let j = 0; j < n; j++) {
-        const z = h.kernel === 'rbf' ? (colSum[i] ?? 1) : (colSum[j] ?? 1)
+        // A node with no edge takes nothing from anyone: its row stays zero.
+        const z = (h.kernel === 'knn' ? colSum[j] : colSum[i]) || 1
         out[i * n + j] = (w[i * n + j] ?? 0) / z
       }
     return out
@@ -1398,7 +1461,7 @@ function graphAlgorithm(
       return { f: next, change: total(next, s.f), iter: s.iter + 1 }
     },
     done: (s) => (s.change < h.tol ? 'converged' : s.iter >= h.maxIter ? 'completed' : undefined),
-    observe: (s) => ({
+    observe: (s): ObservationOf<GraphLabelChannels> => ({
       metrics: {
         change: s.change,
         clampedMass: labelledRows(y).reduce((a, i) => a + classes.reduce((b, _, c) => b + (s.f[i * k + c] ?? 0), 0), 0),
@@ -1431,6 +1494,8 @@ function graphChain(p: GraphLabelParams): Chain<ClassifierAnswers, GraphLabelPre
   return (x, step) => {
     const near = step('near', () => {
       const q = matrixView(x, 'labelPropagation', { nFeatures: p.d })
+      // A precomputed graph's queries are their own weights to the fitted nodes.
+      if (p.kernel === 'precomputed') return { m: q.n, weights: q.data, neighbours: undefined }
       if (p.kernel === 'rbf') {
         const resolved: ResolvedKernel = { kernel: 'rbf', gamma: p.gamma, degree: 3, coef0: 1 }
         return { m: q.n, weights: kernelMatrix({ kernel: 'rbf' }, resolved, fromView(q), train), neighbours: undefined }
@@ -1606,6 +1671,10 @@ export type GraphLabelEstimator = ObservableEstimator<
  * given labels clamped. Predicting a new row averages the training rows' distributions with its graph weights. The
  * defaults are scikit-learn's (`rbf`, gamma 20, 7 neighbours, 1000 iterations, tolerance 1e-3).
  *
+ * With `kernel: 'precomputed'` it classifies the nodes of a given graph: `x` is its adjacency matrix, and it converges
+ * to the harmonic solution of {@link harmonicLabels}, one step of averaging over neighbours at a time. Compare
+ * `gcnClassifier` on the same matrix.
+ *
  * @param hyper - `kernel`, `gamma`, `nNeighbors`, `maxIter`, `tol`.
  * @returns The estimator; the fitted value has `transduction` and `labelDistributions` of the training rows.
  * @index estimator Semi-supervised labelling by propagation over a neighbour graph.
@@ -1616,6 +1685,10 @@ export type GraphLabelEstimator = ObservableEstimator<
  * const f = labelPropagation({ gamma: 0.5 }).fit({ x: [[0], [1], [2], [10], [11], [12]], y: [0, -1, -1, 1, -1, -1] })
  * f.transduction // => [0, 0, 0, 1, 1, 1]
  * toFlat(f.predict([[1.5], [10.5]])) // => [0, 1]
+ *
+ * // A path 0 - 1 - 2 - 3 with its ends labelled.
+ * const path = [[0, 1, 0, 0], [1, 0, 1, 0], [0, 1, 0, 1], [0, 0, 1, 0]]
+ * labelPropagation({ kernel: 'precomputed' }).fit({ x: path, y: [0, -1, -1, 1] }).transduction // => [0, 0, 1, 1]
  * ```
  */
 export function labelPropagation(hyper: Partial<GraphLabelHyper> = {}): GraphLabelEstimator {
@@ -2343,7 +2416,15 @@ export function s3vmAlgorithm(data: LearnData, hyper: S3vmHyper): Algorithm<S3vm
       const sm = sums(slacks(model, codes))
       return { codes, weight, model, switches, slackLabelled: sm.lab, slackUnlabelled: sm.unl, stop: 'running' }
     },
-    done: (s, t) => (s.stop === 'converged' ? 'converged' : t >= hyper.maxSteps ? 'completed' : undefined),
+    done: (s, t) =>
+      brokenFit(hyper.base, s.model, data.x)
+        ? 'diverged'
+        : s.stop === 'converged'
+          ? 'converged'
+          : t >= hyper.maxSteps
+            ? 'completed'
+            : undefined,
+    reason: (_s, _t, status) => (status === 'diverged' ? BROKEN_BASE : undefined),
     observe: (s): ObservationOf<S3vmChannels> => ({
       metrics: {
         unlabelledWeight: s.weight,
@@ -2386,46 +2467,53 @@ export type S3vmEstimator = ObservableEstimator<
  * f.transduction // => [0, 0, 0, 1, 1, 1]
  * ```
  */
-export function s3vm(base: Estimator, hyper: Partial<Omit<S3vmHyper, 'base'>> = {}): S3vmEstimator {
+export function s3vm<E extends Estimator>(
+  base: E,
+  hyper: Partial<Omit<S3vmHyper, 'base'>> = {},
+): Holding<S3vmEstimator, E, 'base'> {
   const h: S3vmHyper = { base, unlabelledWeight: 1, startWeight: 0.01, positiveFraction: null, maxSteps: 200, ...hyper }
-  return observable<
-    S3vmHyper,
-    S3vmState,
-    S3vmParams,
-    S3vmVerbs,
-    never,
-    PseudoLabelAnswers,
-    S3vmFitChannels,
-    S3vmPredictChannels
-  >(
-    {
-      channels: { fit: S3VM_FIT, predict: S3VM_PREDICT },
-      chain: (p, c) => s3vmChain(c.base.revive(p.model)),
-      name: 's3vm',
-      kind: 'classifier',
-      defaults: h,
-      hyperSpace: (c) =>
-        dict({
-          unlabelledWeight: real(1e-3, 10, { log: true, default: c.unlabelledWeight, label: 'unlabelled weight' }),
-        }),
-      algorithm: (data, c) => s3vmAlgorithm(data, c),
-      maxSteps: (c) => c.maxSteps + 1,
-      params: (s, data) => ({ ...s, classes: readPartial(data, 's3vm').classes, d: matrixView(data.x, 's3vm').d }),
-      verbs: (p, c, chain) => {
-        const f = c.base.revive(p.model)
-        const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
-        return {
-          predict,
-          decisionFunction: requireVerb(f, 'decisionFunction', 's3vm'),
-          ...(f.predictProba === undefined ? {} : { predictProba: (x) => chain(x).answers.proba?.() as Tensor }),
-          score: accuracyOf(predict),
-          classes: f.classes ?? p.classes,
-          nFeaturesIn: p.d,
-          transduction: p.codes.map((code) => p.classes[code] ?? 0),
-        }
+  return holding(
+    observable<
+      S3vmHyper,
+      S3vmState,
+      S3vmParams,
+      S3vmVerbs,
+      never,
+      PseudoLabelAnswers,
+      S3vmFitChannels,
+      S3vmPredictChannels
+    >(
+      {
+        channels: { fit: S3VM_FIT, predict: S3VM_PREDICT },
+        chain: (p, c) => s3vmChain(c.base.revive(p.model)),
+        name: 's3vm',
+        kind: 'classifier',
+        defaults: h,
+        hyperSpace: (c) =>
+          dict({
+            unlabelledWeight: real(1e-3, 10, { log: true, default: c.unlabelledWeight, label: 'unlabelled weight' }),
+          }),
+        algorithm: (data, c) => s3vmAlgorithm(data, c),
+        maxSteps: (c) => c.maxSteps + 1,
+        params: (s, data) => ({ ...s, classes: readPartial(data, 's3vm').classes, d: matrixView(data.x, 's3vm').d }),
+        verbs: (p, c, chain) => {
+          const f = c.base.revive(p.model)
+          const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
+          return {
+            predict,
+            decisionFunction: requireVerb(f, 'decisionFunction', 's3vm'),
+            ...(f.predictProba === undefined ? {} : { predictProba: (x) => chain(x).answers.proba?.() as Tensor }),
+            score: accuracyOf(predict),
+            classes: f.classes ?? p.classes,
+            nFeaturesIn: p.d,
+            transduction: p.codes.map((code) => p.classes[code] ?? 0),
+          }
+        },
       },
-    },
-    h,
+      h,
+    ),
+    'base',
+    base,
   )
 }
 
@@ -2441,5 +2529,241 @@ function s3vmChain(f: Fitted): PseudoChain<S3vmPredictChannels> {
     channels: {
       'query/score': step('query/score', () => ({ values: decisionFunction(x) as Tensor<'float64'> })),
     },
+  })
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Entropy minimisation
+
+/** The hyperparameters of {@link entropyMinimisation}. */
+export interface EntropyMinimisationHyper {
+  /** The weight of the entropy of the unlabelled rows; 0 is logistic regression on the labelled rows. */
+  readonly lambda: number
+  /** The L2 penalty on the weights. */
+  readonly l2: number
+  readonly maxIter: number
+}
+
+/** The fitted parameters of {@link entropyMinimisation}: a softmax-linear model and the two parts of its objective. */
+export type EntropyMinimisationParams = {
+  readonly classes: number[]
+  /** The weights `[d + 1][k]` row-major, the last row the bias. */
+  readonly weights: number[]
+  readonly d: number
+  /** The mean cross-entropy of the labelled rows. */
+  readonly crossEntropy: number
+  /** The mean entropy of the predictions on the unlabelled rows, in nats. */
+  readonly entropy: number
+}
+
+/** What a fitted entropy-minimisation classifier offers. */
+export interface EntropyMinimisationVerbs {
+  readonly predict: (x: TensorLike) => Tensor
+  readonly predictProba: (x: TensorLike) => Tensor
+  readonly score: (data: LearnData) => number
+  readonly classes: readonly number[]
+  readonly nFeaturesIn: number
+}
+
+/** The estimator {@link entropyMinimisation}. */
+export type EntropyMinimisationEstimator = ObservableEstimator<
+  EntropyMinimisationHyper,
+  LbfgsState,
+  EntropyMinimisationParams,
+  EntropyMinimisationVerbs,
+  never,
+  ClassifierAnswers,
+  EntropyMinimisationFitChannels,
+  ProportionPredictChannels
+>
+
+/** The design, the one-hot labels of the labelled rows and each row's share of the two means. */
+function entropyProblem(data: LearnData, who: string) {
+  const { y, classes } = readPartial(data, who)
+  if (classes.length < 2) throw new OmaiError('value', `${who}: needs labelled rows of two classes or more`)
+  const { aug, n, d } = augmented(data.x, who)
+  const k = classes.length
+  const labelled = labelledRows(y).length
+  // Which class each row is labelled with, one-hot; a row without a label has none.
+  const own = equal(reshape(asTensor(y, 'float64'), [n, 1]), asTensor(classes, 'float64'))
+  const oneHotShare = where(own, 1 / labelled, 0) as Tensor
+  const unlabelledShare = where(sum(where(own, 1, 0), 1, true), 0, 1 / (n - labelled)) as Tensor
+  /** The cross-entropy of the labelled rows and the entropy of the unlabelled ones at weights `[d + 1, k]`. */
+  const parts = (w: Value): { readonly crossEntropy: Value; readonly entropy: Value } => {
+    const logp = logSoftmax(matmul(aug, w), 1)
+    return {
+      crossEntropy: neg(sum(mul(oneHotShare, logp))),
+      entropy: neg(sum(mul(unlabelledShare, mul(exp(logp), logp)))),
+    }
+  }
+  return { classes, d, k, parts }
+}
+
+/**
+ * Entropy minimisation (Grandvalet and Bengio 2005): a softmax-linear model fitted to the labelled rows (label -1: none)
+ * while being made sure of the unlabelled ones, `cross-entropy + lambda * entropy + l2 |w|^2 / 2`, by L-BFGS from zero.
+ * The entropy term pushes the boundary into the gaps between clumps of rows; the objective is not convex, so
+ * {@link entropyMinimisationPath} raises lambda gradually from the supervised fit.
+ *
+ * With the channels on, `solver/crossEntropy` and `solver/entropy` show the two terms trade against each other.
+ *
+ * @param hyper - `lambda`, `l2` and `maxIter`.
+ * @returns The estimator.
+ * @index estimator Semi-supervised logistic regression by entropy minimisation.
+ * @example
+ * ```ts
+ * import { entropyMinimisation } from 'omai-engine/learn'
+ * import { toFlat } from 'omai-engine/tensor'
+ * const x = [[-3], [-2.5], [-2], [2], [2.5], [3], [-1.9], [1.9]]
+ * const fitted = entropyMinimisation().fit({ x, y: [0, -1, -1, -1, -1, 1, -1, -1] })
+ * toFlat(fitted.predict([[-1], [1]])) // => [0, 1]
+ * ```
+ */
+export function entropyMinimisation(hyper: Partial<EntropyMinimisationHyper> = {}): EntropyMinimisationEstimator {
+  const h: EntropyMinimisationHyper = { lambda: 1, l2: 0.01, maxIter: 300, ...hyper }
+  const who = 'entropyMinimisation'
+  return observable<
+    EntropyMinimisationHyper,
+    LbfgsState,
+    EntropyMinimisationParams,
+    EntropyMinimisationVerbs,
+    never,
+    ClassifierAnswers,
+    EntropyMinimisationFitChannels,
+    ProportionPredictChannels
+  >(
+    {
+      channels: { fit: ENTROPY_MINIMISATION_FIT, predict: PROPORTION_PREDICT },
+      chain: (p) => softmaxLinearChain(p, who),
+      name: 'entropy-minimisation',
+      kind: 'classifier',
+      defaults: h,
+      hyperSpace: (c) =>
+        dict({
+          lambda: real(0, Math.max(10, c.lambda), { default: c.lambda, label: 'weight of the entropy' }),
+          l2: real(1e-6, 10, { log: true, default: c.l2, label: 'L2 penalty' }),
+        }),
+      algorithm: (data, c) => entropyAlgorithm(entropyProblem(data, who), c),
+      maxSteps: (c) => c.maxIter + 2,
+      params: (s, data) => {
+        const p = entropyProblem(data, who)
+        const at = p.parts(reshape(asTensor(s.x), [p.d + 1, p.k]))
+        return {
+          classes: p.classes,
+          weights: toFlat(asTensor(s.x)),
+          d: p.d,
+          crossEntropy: item(at.crossEntropy),
+          entropy: item(at.entropy),
+        }
+      },
+      verbs: (p, _c, chain) => {
+        const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
+        return {
+          predict,
+          predictProba: (x) => chain(x).answers.proba(),
+          score: accuracyOf(predict),
+          classes: p.classes,
+          nFeaturesIn: p.d,
+        }
+      },
+    },
+    h,
+  )
+}
+
+/** L-BFGS on the objective from `start` (zero when not given), recording its two terms at every step. */
+function entropyAlgorithm(
+  problem: ReturnType<typeof entropyProblem>,
+  h: EntropyMinimisationHyper,
+  start?: TensorLike,
+): Algorithm<LbfgsState> {
+  const { d, k, parts } = problem
+  const shape = [d + 1, k]
+  const objective = (theta: TensorLike): Value => {
+    const w = reshape(theta, shape)
+    const at = parts(w)
+    return add(add(at.crossEntropy, mul(at.entropy, h.lambda)), mul(sum(mul(w, w)), h.l2 / 2))
+  }
+  const base = lbfgsAlgorithm(objective, start ?? zeros([(d + 1) * k]), { maxIterations: h.maxIter })
+  return {
+    ...base,
+    name: 'entropy-minimisation',
+    schema: channels({
+      ...base.schema,
+      metrics: {
+        ...base.schema?.metrics,
+        crossEntropy: { description: 'the mean cross-entropy of the labelled rows', direction: 'lower' },
+        entropy: { description: 'the mean entropy of the predictions on the unlabelled rows', direction: 'lower' },
+      },
+      tensors: {
+        ...base.schema?.tensors,
+        weights: { role: 'param', description: 'the weights, the bias last', shape: ['features', 'classes'] },
+      },
+    }),
+    observe: (s, t) => {
+      const seen = base.observe?.(s, t) ?? {}
+      const at = parts(reshape(asTensor(s.x), shape))
+      return {
+        ...seen,
+        metrics: { ...seen.metrics, crossEntropy: item(at.crossEntropy), entropy: item(at.entropy) },
+        tensors: { ...seen.tensors, weights: { role: 'param', value: s.x, shape } },
+      }
+    },
+  }
+}
+
+/** One fit on the path of {@link entropyMinimisationPath}. */
+export interface EntropyMinimisationStage extends EntropyMinimisationParams {
+  readonly lambda: number
+  /** `crossEntropy + lambda * entropy + l2 |w|^2 / 2`. */
+  readonly objective: number
+  readonly steps: number
+  /** Whether L-BFGS stopped at its tolerance rather than at the step cap. */
+  readonly converged: boolean
+}
+
+/**
+ * Entropy minimisation by continuation: fit at each lambda in turn, each fit starting from the one before, so that the
+ * solution is carried from the supervised fit into the unsure region instead of being picked by one start.
+ *
+ * @param data - The rows, -1 marking the unlabelled targets.
+ * @param options - The lambdas in the order to visit them (default 0, then 0.01 doubling to about 5), `l2` and `maxIter`.
+ * @returns One stage per lambda.
+ * @index function Entropy minimisation along a path of rising entropy weights.
+ * @example
+ * ```ts
+ * import { entropyMinimisationPath } from 'omai-engine/learn'
+ * const x = [[-3], [-2.5], [-2], [2], [2.5], [3], [-1.9], [1.9]]
+ * const path = entropyMinimisationPath({ x, y: [0, -1, -1, -1, -1, 1, -1, -1] }, { lambdas: [0, 1] })
+ * path.map((s) => s.lambda) // => [0, 1]
+ * ```
+ */
+export function entropyMinimisationPath(
+  data: LearnData,
+  options: { readonly lambdas?: readonly number[]; readonly l2?: number; readonly maxIter?: number } = {},
+): EntropyMinimisationStage[] {
+  const l2 = options.l2 ?? 0.01
+  const maxIter = options.maxIter ?? 300
+  const lambdas = options.lambdas ?? [0, ...toFlat(mul(0.01, pow(2, arange(0, 10, 1))) as Tensor)]
+  const problem = entropyProblem(data, 'entropyMinimisationPath')
+  let start: Tensor | undefined
+  return lambdas.map((lambda) => {
+    const run = runAlgorithm(entropyAlgorithm(problem, { lambda, l2, maxIter }, start), { maxSteps: maxIter + 2 })
+    start = asTensor(run.state.x) as Tensor
+    const w = reshape(start, [problem.d + 1, problem.k])
+    const at = problem.parts(w)
+    const crossEntropy = item(at.crossEntropy)
+    const entropy = item(at.entropy)
+    return {
+      lambda,
+      classes: problem.classes,
+      weights: toFlat(start),
+      d: problem.d,
+      crossEntropy,
+      entropy,
+      objective: crossEntropy + lambda * entropy + (l2 / 2) * item(sum(mul(w, w))),
+      steps: run.steps,
+      converged: run.status === 'converged',
+    }
   })
 }

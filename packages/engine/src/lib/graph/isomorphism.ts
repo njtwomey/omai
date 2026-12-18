@@ -416,7 +416,7 @@ export const vf2Channels: ChannelTable<Vf2Channels> = {
  * import { cycleGraph, vf2Algorithm } from 'omai-engine/graph'
  * import { runAlgorithm } from 'omai-engine/trace'
  * const run = runAlgorithm(vf2Algorithm(cycleGraph(4), cycleGraph(4)), { maxSteps: 1000 })
- * [run.status, run.state.mappings.length] // => ['converged', 8]
+ * [run.status, run.state.mappings.length] // => ['completed', 8]
  * ```
  */
 export function vf2Algorithm(
@@ -610,7 +610,8 @@ export function vf2Algorithm(
       if (ctx.wants('vf2/tried')) ctx.log('vf2/tried', tried)
       return { ...s, tried, backtracked }
     },
-    done: (s) => (s.stack.length === 0 ? 'converged' : undefined),
+    done: (s) => (s.stack.length === 0 ? 'completed' : undefined),
+    reason: (_s, _t, status) => (status === 'completed' ? 'the search for matchings is exhausted' : undefined),
     ...codec<Vf2State>(),
   }
 }

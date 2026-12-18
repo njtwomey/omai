@@ -63,6 +63,7 @@ import {
   subsetRandomSampler,
   TableDataSchema,
   table,
+  tableRows,
   tableToXy,
   take,
   timeSeries,
@@ -556,6 +557,16 @@ group('loading', () => {
       load(ref, { fetch: async () => ({ ok: false, status: 404, arrayBuffer: async () => new ArrayBuffer(0) }) }),
     ).rejects.toThrow(/404/)
     expect(() => indexedDbCache()).toThrow(/IndexedDB/)
+  })
+})
+
+group('tableRows', () => {
+  it('gives one record per row, levels by name and missing values as null', () => {
+    const t = table({ size: [1, null], colour: ['red', null], on: [true, false] })
+    expect(tableRows(t)).toEqual([
+      { size: 1, colour: 'red', on: 1 },
+      { size: null, colour: null, on: 0 },
+    ])
   })
 })
 

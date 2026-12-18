@@ -10,6 +10,6 @@ Discrete worlds shared by search, reinforcement learning and graphics: grid, hex
 - function `policyPath`: The path a policy takes from a cell, for drawing a rollout. `src/lib/worlds/paths.ts:76` `omai-engine/worlds`
 
 - algorithm `caveAlgorithm`: Cellular-automaton cave generation. `src/lib/worlds/levels.ts:199` `omai-engine/worlds`
-- algorithm `mazeAlgorithm`: Maze generation. `src/lib/worlds/generators.ts:145` `omai-engine/worlds`
+- algorithm `mazeAlgorithm`: Maze generation. `src/lib/worlds/generators.ts:146` `omai-engine/worlds`
 
 - structure `world`: A grid, hex or graph world with walls, terrain and items. `src/lib/worlds/world.ts:211` `omai-engine/worlds`

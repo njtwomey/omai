@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import { key } from '../../random/index.ts'
+import { toFlat } from '../../tensor/index.ts'
+import { observedRun, recorder, runAlgorithm } from '../../trace/index.ts'
 import { hiddenMarkovModel, hmmSample } from '../models/state-space.ts'
-import { baumWelch, type HmmParameters, hmmDecode, hmmFromParameters, initialHmmParameters } from './baum-welch.ts'
+import {
+  baumWelch,
+  baumWelchAlgorithm,
+  baumWelchChannels,
+  type HmmParameters,
+  hmmDecode,
+  hmmFromParameters,
+  initialHmmParameters,
+} from './baum-welch.ts'
 
 const truth = hiddenMarkovModel({
   states: ['a', 'b'],
@@ -82,5 +92,30 @@ describe('Baum-Welch', () => {
     expect(p.transition[0]).toEqual([0.8, expect.closeTo(0.1, 12), expect.closeTo(0.1, 12)])
     expect(hmmFromParameters(p).states).toEqual(['s0', 's1', 's2'])
     expect(() => initialHmmParameters([[0.5]], { states: 2, emission: 'categorical' }, key(0))).toThrow(/symbols/)
+  })
+})
+
+describe('the state posteriors on the tape', () => {
+  it('are those of the parameters each step started from, one row per observation over the sequences', () => {
+    const sequences = [
+      [0, 0, 1, 2, 2],
+      [2, 1, 0],
+    ]
+    const algorithm = baumWelchAlgorithm(sequences, trueParameters, { tol: Number.NEGATIVE_INFINITY })
+    const { observed } = observedRun(algorithm, baumWelchChannels, 'all', { maxSteps: 3 })
+    const rows = observed['posteriors'].values.map((v) => [...toFlat(v)])
+    expect(observed['posteriors'].values[0]?.shape).toEqual([8, 2])
+    // Before step t the parameters are the start (t = 1) or what step t - 1 ended with.
+    let params: HmmParameters = trueParameters
+    for (const [i, row] of rows.entries()) {
+      expect(row).toEqual(sequences.flatMap((s) => hmmDecode(params, s).posteriors.flat()))
+      params = runAlgorithm(baumWelchAlgorithm(sequences, trueParameters, { tol: -1 }), { maxSteps: i + 1 }).state
+        .params
+    }
+    expect(rows).toHaveLength(3)
+    // A run that records no tensors writes none, and ends where it did.
+    const tape = recorder()
+    runAlgorithm(algorithm, { maxSteps: 3, tracer: tape })
+    expect(tape.events.filter((e) => e.type === 'tensor' && e.name === 'posteriors')).toEqual([])
   })
 })

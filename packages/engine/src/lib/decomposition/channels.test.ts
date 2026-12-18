@@ -53,6 +53,17 @@ const ROWS: readonly ChannelRow[] = [
   row('cca', () => decomposition.cca, { data: two, ...scores }),
   row('dictionaryLearning', () => decomposition.dictionaryLearning.with({ nComponents: 3, maxIter: 5 })),
   row('factorAnalysis', () => decomposition.factorAnalysis),
+  row('generalisedContrastiveLearning', () => decomposition.generalisedContrastiveLearning.with({ steps: 5 }), {
+    data: one,
+    same: { features: 'query/features' },
+  }),
+  row('permutationContrastiveLearning', () => decomposition.permutationContrastiveLearning.with({ steps: 5 }), {
+    same: { features: 'query/features' },
+  }),
+  row('timeContrastiveLearning', () => decomposition.timeContrastiveLearning.with({ steps: 5 }), {
+    data: { x, y: x.map((_, i) => Math.floor(i / 10)) },
+    same: { features: 'query/features' },
+  }),
   row('fastIca', () => decomposition.fastIca, scores),
   row('incrementalPca', () => decomposition.incrementalPca.with({ batchSize: 10 }), scores),
   row('latentDirichletAllocation', () => decomposition.latentDirichletAllocation.with({ nComponents: 3, maxIter: 3 }), {
@@ -81,6 +92,7 @@ const ROWS: readonly ChannelRow[] = [
   row('plsSvd', () => decomposition.plsSvd(), { data: two, ...scores }),
   row('probabilisticPca', () => decomposition.probabilisticPca.with({ nComponents: 2 })),
   row('randomProjection', () => decomposition.randomProjection(), scores),
+  row('regularisedCca', () => decomposition.regularisedCca(), { data: two, ...scores }),
   row('reducedRankRegression', () => decomposition.reducedRankRegression(), {
     data: two,
     ...regression((p) => p['intercept'] as number[]),

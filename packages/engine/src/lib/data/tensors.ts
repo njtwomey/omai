@@ -6,7 +6,7 @@
  */
 
 import { OmaiError, quantilesOf } from '../base/index.ts'
-import { asTensor, cast, fromStorage, isTensor, type Tensor, type TensorLike } from '../tensor/index.ts'
+import { arange, asTensor, cast, fromStorage, isTensor, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import { cardinality, concrete, concreteFloat, defaultNames, metaFor } from './schema/_coerce.ts'
 import { type Dataset, type DatasetMeta, perRowFields, rowCount } from './schema/common.ts'
 import type {
@@ -271,6 +271,32 @@ export function table(
   }
   rowCount(data)
   return data
+}
+
+/**
+ * The rows of a table as records, one per row: numbers as they are (booleans as 0 and 1), categorical codes as their
+ * level names, missing values as null. The inverse of {@link table}, and the form the structure and parameter learners
+ * of `pgm/learning` take.
+ *
+ * @param data - The table.
+ * @returns One record per row, keyed by column name.
+ * @index function The rows of a table as records.
+ * @example
+ * ```ts
+ * import { table, tableRows } from 'omai-engine/data'
+ * tableRows(table({ age: [30, null], city: ['Cork', 'Bray'] })) // => [{ age: 30, city: 'Cork' }, { age: null, city: 'Bray' }]
+ * ```
+ */
+export function tableRows(data: TableData): Record<string, string | number | null>[] {
+  const columns = Object.entries(data.columns).map(([name, column]): [string, readonly (string | number | null)[]] => {
+    if (column.kind === 'text') return [name, column.values]
+    if (column.kind === 'categorical')
+      return [name, Array.from(toFlat(column.codes), (code) => column.levels[code] ?? null)]
+    return [name, Array.from(toFlat(column.values), (v) => (Number.isNaN(v) ? null : Number(v)))]
+  })
+  return toFlat(arange(rowCount(data))).map((i) =>
+    Object.fromEntries(columns.map(([name, values]) => [name, values[i] ?? null])),
+  )
 }
 
 /** Options of {@link tableToXy}. */

@@ -8,6 +8,8 @@ import * as autodiff from '../autodiff/index.ts'
 import * as base from '../base/index.ts'
 import * as data from '../data/index.ts'
 import * as dists from '../dists/index.ts'
+import * as dynamics from '../dynamics/index.ts'
+import * as environments from '../environments/index.ts'
 import * as exposition from '../exposition/index.ts'
 import * as linear from '../linear/index.ts'
 import * as losses from '../losses/index.ts'
@@ -16,6 +18,7 @@ import * as nn from '../nn/index.ts'
 import * as optim from '../optim/index.ts'
 import * as variational from '../probprog/variational/index.ts'
 import * as random from '../random/index.ts'
+import * as rl from '../rl/index.ts'
 import * as space from '../space/index.ts'
 import * as stats from '../stats/index.ts'
 import * as svm from '../svm/index.ts'
@@ -33,6 +36,8 @@ const MODULES: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
   'omai-engine/base': base,
   'omai-engine/data': data,
   'omai-engine/dists': dists,
+  'omai-engine/dynamics/pde': dynamics.pde,
+  'omai-engine/environments': environments,
   'omai-engine/exposition': exposition,
   'omai-engine/linear': linear,
   'omai-engine/losses': losses,
@@ -41,6 +46,7 @@ const MODULES: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
   'omai-engine/optim': optim,
   'omai-engine/probprog/variational': variational,
   'omai-engine/random': random,
+  'omai-engine/rl': rl,
   'omai-engine/space': space,
   'omai-engine/stats': stats,
   'omai-engine/svm': svm,

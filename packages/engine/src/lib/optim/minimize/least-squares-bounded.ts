@@ -403,7 +403,7 @@ function dogboxOn(res: FlatResiduals, options: DogboxOptions): Algorithm<DogboxS
     done: vectorDone,
     reason: vectorReason,
     observe: (s) =>
-      observeVector(s, {
+      observeVector<DogboxChannels>(s, {
         metrics: { cost: s.value, delta: s.delta, ratio: s.ratio, projectedGradNorm: s.projectedGradNorm },
       }),
   }

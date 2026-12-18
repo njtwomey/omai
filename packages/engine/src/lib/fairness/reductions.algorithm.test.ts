@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { defineEstimator, matrixView } from '../learn/index.ts'
+import { defineEstimator, matrixView, NOTHING_TO_OBSERVE } from '../learn/index.ts'
 import { tensor } from '../tensor/index.ts'
 import { policies, recorder, runAlgorithm } from '../trace/index.ts'
 import {
@@ -26,6 +26,7 @@ const stump = defineEstimator(
   {
     name: 'stump',
     kind: 'classifier',
+    channels: NOTHING_TO_OBSERVE,
     fit: (data) => {
       const m = matrixView(data.x, 'stump')
       let s = 0
@@ -131,5 +132,15 @@ describe('reductionConstraints', () => {
       constraint: reductionConstraints.make({ kind: 'equalisedOdds' }),
     })
     expect(r).toHaveLength(3)
+  })
+})
+
+describe('gridReduction on a single group', () => {
+  it('refuses, there being no constraint to price', () => {
+    for (const group of [0, 1]) {
+      const one = { ...data, groups: data.groups.map(() => group) }
+      expect(() => gridReduction(stump, one, { gridSize: 3 })).toThrow(/one group/)
+      expect(() => gridReductionAlgorithm(stump, one)).toThrow(/one group/)
+    }
   })
 })

@@ -52,11 +52,38 @@ export function survivalSample(time: TensorLike, event?: TensorLike, name = 'sur
   return { n, time: t, event: e }
 }
 
+/**
+ * Validate and read the entry times of late-entering (left-truncated) observations: a subject is at risk only over
+ * `(entry, time]`, so every entry must be finite, non-negative and before the subject's time.
+ *
+ * @param entry - The entry time of each subject.
+ * @param sample - The sample they belong to.
+ * @param name - The caller, for error messages.
+ * @returns The entry times.
+ * @throws OmaiError with code `shape` for a length mismatch and `value` for a negative, non-finite or too late entry.
+ * @example
+ * ```ts
+ * import { entryTimes, survivalSample } from 'omai-engine/survival'
+ * Array.from(entryTimes([0, 1], survivalSample([2, 3]), 'demo')) // => [0, 1]
+ * ```
+ */
+export function entryTimes(entry: TensorLike, sample: SurvivalSample, name = 'entryTimes'): Float64Array {
+  const e = Float64Array.from(toFlat(asTensor(entry)))
+  if (e.length !== sample.n) throw new OmaiError('shape', `${name}: ${e.length} entry times for ${sample.n} times`)
+  for (let i = 0; i < e.length; i++) {
+    const v = e[i] ?? Number.NaN
+    const t = sample.time[i] ?? 0
+    if (!(Number.isFinite(v) && v >= 0 && v < t))
+      throw new OmaiError('value', `${name}: entry ${i} must be in [0, time), got ${v} with time ${t}`)
+  }
+  return e
+}
+
 /** The subjects ordered by time, and the table of distinct event times. */
 export interface EventTable {
   /** Distinct times at which at least one event was seen, ascending. */
   readonly time: Float64Array
-  /** Subjects with time at least this one (at risk just before it). */
+  /** Subjects at risk just before this time: not yet gone, and (with late entry) already entered. */
   readonly atRisk: Float64Array
   /** Events at this time. */
   readonly events: Float64Array
@@ -70,6 +97,7 @@ export interface EventTable {
  * The table of distinct event times: how many were at risk, how many events, how many censored until the next one.
  *
  * @param sample - The sample.
+ * @param entry - Entry times of late-entering subjects (from {@link entryTimes}); omitted: all at risk from the start.
  * @returns The table.
  * @index function The table of distinct event times.
  * @example
@@ -81,7 +109,8 @@ export interface EventTable {
  * Array.from(t.censored) // => [0, 1, 1]
  * ```
  */
-export function eventTable(sample: SurvivalSample): EventTable {
+export function eventTable(sample: SurvivalSample, entry?: Float64Array): EventTable {
+  const entered = entry === undefined ? undefined : Float64Array.from(entry).sort()
   const order = Array.from({ length: sample.n }, (_, i) => i).sort(
     (a, b) => (sample.time[a] ?? 0) - (sample.time[b] ?? 0),
   )
@@ -91,6 +120,8 @@ export function eventTable(sample: SurvivalSample): EventTable {
   const censored: number[] = []
   let censoredBefore = 0
   let i = 0
+  // Entries strictly before the current time (the times ascend, so this only moves forward).
+  let arrived = 0
   while (i < sample.n) {
     const t = sample.time[order[i] ?? 0] ?? 0
     let d = 0
@@ -101,9 +132,11 @@ export function eventTable(sample: SurvivalSample): EventTable {
       else c++
       j++
     }
+    while (entered !== undefined && arrived < entered.length && (entered[arrived] as number) < t) arrived++
     if (d > 0) {
       time.push(t)
-      atRisk.push(sample.n - i)
+      // Those entered before t, less those already gone (every one of which had entered).
+      atRisk.push((entered === undefined ? sample.n : arrived) - i)
       events.push(d)
       censored.push(c)
     } else if (time.length === 0) censoredBefore += c

@@ -46,7 +46,7 @@ describe('dppAlgorithm', () => {
     const stored = JSON.parse(JSON.stringify(alg.serialise?.(half)))
     const rest = runAlgorithm(alg, { maxSteps: 9, start: { state: stored, step: 1, serialised: true } })
     expect(stateToJson(rest.state)).toEqual(stateToJson(whole.state))
-    expect(whole.status).toBe('converged')
+    expect(whole.status).toBe('completed')
   })
 
   it('draws one item per kept eigenvector, shrinking the basis by one each step', () => {

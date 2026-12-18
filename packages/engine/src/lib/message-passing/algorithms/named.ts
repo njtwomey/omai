@@ -27,8 +27,14 @@ import {
 } from '../../trace/index.ts'
 import type { CompiledGraph } from '../core/graph.ts'
 import type { Mode } from '../core/types.ts'
-import { klqpProjection, momentProjection, sumProductProjection } from '../engine/projections.ts'
-import { messagePassingAlgorithm } from '../engine/run.ts'
+import {
+  type EvidenceKind,
+  klqpProjection,
+  momentProjection,
+  type Projection,
+  sumProductProjection,
+} from '../engine/projections.ts'
+import { messagePassingAlgorithm, messagePassingChannels } from '../engine/run.ts'
 import type { CustomOrder, Granularity, ScheduleKind } from '../engine/schedules.ts'
 import type { EngineSettings, ImproperPolicy, InitialMessage, MpState } from '../engine/state.ts'
 import type { EdgeMessage, NonConvergence } from './alpha.ts'
@@ -102,11 +108,11 @@ export function warmupOf(c: Config): { readonly warmup?: number | 'auto' } {
  * @param o - The options given.
  * @returns The settings.
  */
-export function messagePassingSettings(
-  projection: EngineSettings['projection'],
+export function messagePassingSettings<E extends EvidenceKind>(
+  projection: Projection<E>,
   defaults: Required<Omit<MessagePassingOptions, 'order' | 'initial'>>,
   o: MessagePassingOptions,
-): EngineSettings {
+): EngineSettings<E> {
   return {
     projection,
     schedule: o.schedule ?? defaults.schedule,
@@ -165,6 +171,7 @@ type CommonPath =
   | 'mp/reset'
   | 'mp/unresolved'
   | 'mp/restarts'
+  | 'mp/repairs'
   | 'mp/verdict'
   | 'mp/message'
   | 'mp/marginals'
@@ -197,6 +204,10 @@ const common = {
   'mp/restarts': scalar({
     from: 'restarts',
     description: 'automatic restarts from the start messages with a stronger damping',
+  }),
+  'mp/repairs': message({
+    from: 'repairs',
+    description: 'what the improper policy has done, by factor and variable (once it has acted, and with the verdict)',
   }),
   'mp/verdict': message({
     from: 'verdict',
@@ -258,6 +269,7 @@ export interface MpChannels {
   readonly damped: CountSteps
   readonly reset: CountSteps
   readonly unresolved: CountSteps
+  readonly repairs: Stepped<readonly Json[]>
   readonly restarts: RealSteps
   readonly evidence: RealSteps
   readonly message: Stepped<readonly EdgeMessage[]>
@@ -271,7 +283,7 @@ export interface MpChannels {
  * @example
  * ```ts
  * import { mpChannels } from 'omai-engine/message-passing/algorithms'
- * Object.keys(mpChannels).length // => 13
+ * Object.keys(mpChannels).length // => 14
  * ```
  */
 export const mpChannels: ChannelTable<MpChannels> = {
@@ -285,6 +297,7 @@ export const mpChannels: ChannelTable<MpChannels> = {
   unresolved: stepChannels.integer(
     'updates of the last completed sweep that could not be computed (those messages were not recomputed)',
   ),
+  repairs: messagePassingChannels.repairs,
   restarts: stepChannels.real('automatic restarts from the start messages with a stronger damping'),
   evidence: stepChannels.real('the EP (or Bethe) estimate of the log evidence', 'higher'),
   message: stepChannel(
@@ -336,7 +349,7 @@ export function epAlgorithm(g: CompiledGraph, options: EpOptions = {}): Algorith
   return messagePassingAlgorithm(g, {
     ...messagePassingSettings(momentProjection, epDefaults, common),
     ...(sweeps > 0 ? { warmup: sweeps } : {}),
-  }) as Algorithm<MpState, keyof MpChannels>
+  })
 }
 
 /** What {@link vmpAlgorithm} writes. */
@@ -349,6 +362,7 @@ export interface VmpChannels {
   readonly damped: CountSteps
   readonly reset: CountSteps
   readonly unresolved: CountSteps
+  readonly repairs: Stepped<readonly Json[]>
   readonly restarts: RealSteps
   readonly elbo: RealSteps
   readonly message: Stepped<readonly EdgeMessage[]>
@@ -362,7 +376,7 @@ export interface VmpChannels {
  * @example
  * ```ts
  * import { vmpChannels } from 'omai-engine/message-passing/algorithms'
- * Object.keys(vmpChannels).length // => 13
+ * Object.keys(vmpChannels).length // => 14
  * ```
  */
 export const vmpChannels: ChannelTable<VmpChannels> = {
@@ -376,6 +390,7 @@ export const vmpChannels: ChannelTable<VmpChannels> = {
   unresolved: stepChannels.integer(
     'updates of the last completed sweep that could not be computed (those messages were not recomputed)',
   ),
+  repairs: messagePassingChannels.repairs,
   restarts: stepChannels.real('automatic restarts from the start messages with a stronger damping'),
   elbo: stepChannels.real('the variational lower bound', 'higher'),
   message: stepChannel(
@@ -424,10 +439,7 @@ export function vmpAlgorithm(
   g: CompiledGraph,
   options: MessagePassingOptions = {},
 ): Algorithm<MpState, keyof VmpChannels> {
-  return messagePassingAlgorithm(g, messagePassingSettings(klqpProjection, vmpDefaults, options)) as Algorithm<
-    MpState,
-    keyof VmpChannels
-  >
+  return messagePassingAlgorithm(g, messagePassingSettings(klqpProjection, vmpDefaults, options))
 }
 
 /**
@@ -458,10 +470,7 @@ export function bpAlgorithm(
   g: CompiledGraph,
   options: MessagePassingOptions = {},
 ): Algorithm<MpState, keyof MpChannels> {
-  return messagePassingAlgorithm(g, messagePassingSettings(sumProductProjection, bpDefaults, options)) as Algorithm<
-    MpState,
-    keyof MpChannels
-  >
+  return messagePassingAlgorithm(g, messagePassingSettings(sumProductProjection, bpDefaults, options))
 }
 
 /**

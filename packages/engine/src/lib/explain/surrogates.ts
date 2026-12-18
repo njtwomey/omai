@@ -17,6 +17,7 @@ import {
   type CountSteps,
   channels,
   defineContract,
+  type ObservationOf,
   type RealSteps,
   runAlgorithm,
   scalar,
@@ -593,12 +594,17 @@ function anchorsRun(
       }
     },
     // Outputs are compared for equality, so an infinite score is as good a class as any.
-    done: (s) => (s.done ? (Number.isNaN(target) ? 'diverged' : 'completed') : undefined),
+    // A rule past the precision threshold is a test that passed; the longest rule allowed is a count.
+    done: (s) => {
+      if (!s.done) return undefined
+      if (Number.isNaN(target)) return 'diverged'
+      return s.best === undefined ? 'completed' : 'converged'
+    },
     reason: (s, _t, status) => {
       if (status === 'diverged') return "the model's output at the point is not a number"
       return s.best === undefined ? 'no rule reached the precision threshold' : 'a rule reached the precision threshold'
     },
-    observe: (s) => ({
+    observe: (s): ObservationOf<AnchorsChannels> => ({
       metrics: {
         length: s.length,
         precision: s.beam[0] === undefined || s.beam[0].pulls === 0 ? 0 : s.beam[0].hits / s.beam[0].pulls,

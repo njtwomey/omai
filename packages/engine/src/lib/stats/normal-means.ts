@@ -8,7 +8,29 @@
 
 import { OmaiError } from '../base/index.ts'
 import { logNdtr } from '../numerics/special/index.ts'
-import { fromStorage, item, type Tensor, type TensorLike } from '../tensor/index.ts'
+import {
+  abs,
+  add,
+  argmin,
+  asTensor,
+  concat,
+  fromStorage,
+  greater,
+  item,
+  maximum,
+  minimum,
+  mul,
+  reshape,
+  sign,
+  sub,
+  sum,
+  type Tensor,
+  type TensorLike,
+  take,
+  unique,
+  where,
+  zeros,
+} from '../tensor/index.ts'
 import { sample } from './_util.ts'
 
 /** The prior of {@link normalMeansPosterior}. */
@@ -182,4 +204,77 @@ export function normalMeansPosterior(y: TensorLike, prior: NormalMeansPrior, noi
   }
   const out = (v: Float64Array): Tensor => fromStorage(v, [m], 'float64')
   return { mean: out(mean), variance: out(variance), ...(inclusion === undefined ? {} : { inclusion: out(inclusion) }) }
+}
+
+/** What {@link sureSoftThreshold} returns. */
+export interface SureSoftThreshold {
+  /** The threshold of least estimated risk. */
+  readonly lambda: number
+  /** Stein's unbiased estimate of the risk at each threshold tried `[g]`. */
+  readonly risk: Tensor
+  /** The thresholds tried `[g]`. */
+  readonly lambdas: Tensor
+  /** The observations soft-thresholded at `lambda` `[n]`. */
+  readonly mean: Tensor
+}
+
+/**
+ * Stein's unbiased risk estimate (Stein 1981) of any estimator of a normal mean that is weakly differentiable:
+ * `-n sigma^2 + ||fit - y||^2 + 2 sigma^2 div`, whose expectation is the expected squared error of `fit`, without
+ * knowing the mean.
+ *
+ * @param y - The observations `[n]`, each normal about its mean with variance `sigma2`.
+ * @param fit - The estimate of the means `[n]`.
+ * @param divergence - The sum of `d fit_i / d y_i` (for a linear smoother, the trace of its hat matrix).
+ * @param sigma2 - The noise variance.
+ * @returns The estimated total squared error.
+ * @index function Stein's unbiased estimate of an estimator's squared error.
+ * @example
+ * ```ts
+ * import { sure } from 'omai-engine/stats'
+ * // Keeping the observations as they are has risk n sigma^2.
+ * sure([1, 2, 3], [1, 2, 3], 3, 0.5) // => 1.5
+ * ```
+ */
+export function sure(y: TensorLike, fit: TensorLike, divergence: number, sigma2: number): number {
+  const [a, b] = [asTensor(y, 'float64') as Tensor, asTensor(fit, 'float64') as Tensor]
+  const n = a.shape[0] ?? 0
+  if (b.shape[0] !== n || !(sigma2 >= 0)) throw new OmaiError('shape', 'sure: one estimate per observation')
+  const error = sub(b, a)
+  return item(sum(mul(error, error))) - n * sigma2 + 2 * sigma2 * divergence
+}
+
+/**
+ * The soft threshold that SURE prefers (the SureShrink rule of Donoho and Johnstone 1995): the risk estimate
+ * `-n sigma^2 + sum min(y_i^2, lambda^2) + 2 sigma^2 #{|y_i| > lambda}` at each threshold, and the best of them. Its
+ * minimum is at 0 or at one of the `|y_i|`, which are the thresholds tried by default.
+ *
+ * @param y - The observations `[n]`.
+ * @param sigma - The noise standard deviation (default 1).
+ * @param lambdas - The thresholds to try (default 0 and every `|y_i|`).
+ * @returns The chosen threshold, the whole risk curve and the thresholded observations.
+ * @index function The soft threshold of least unbiased risk estimate.
+ * @example
+ * ```ts
+ * import { sureSoftThreshold } from 'omai-engine/stats'
+ * // Two large signals among small noise: a threshold just above the noise.
+ * sureSoftThreshold([0.1, -0.3, 0.2, 6, -0.1, 0.3, -5, 0.2]).lambda // => 0.3
+ * ```
+ */
+export function sureSoftThreshold(y: TensorLike, sigma = 1, lambdas?: TensorLike): SureSoftThreshold {
+  const values = asTensor(y, 'float64') as Tensor
+  const n = values.shape[0] ?? 0
+  if (n === 0 || !(sigma > 0)) throw new OmaiError('value', 'sureSoftThreshold: needs observations and sigma > 0')
+  const sizes = abs(values) as Tensor
+  const tried = (
+    lambdas === undefined ? unique(concat([zeros([1]), sizes], 0) as Tensor).values : asTensor(lambdas, 'float64')
+  ) as Tensor
+  const g = tried.shape[0] ?? 0
+  const edge = reshape(tried, [g, 1])
+  const kept = minimum(mul(values, values), mul(edge, edge))
+  const above = where(greater(sizes, edge) as Tensor, 1, 0)
+  const risk = add(sum(add(kept, mul(above, 2 * sigma * sigma)), 1), -n * sigma * sigma) as Tensor
+  const lambda = item(take(tried, argmin(risk, 0) as Tensor<'int32'>, 0))
+  const mean = mul(sign(values), maximum(sub(sizes, lambda), 0)) as Tensor
+  return { lambda, risk, lambdas: tried, mean }
 }

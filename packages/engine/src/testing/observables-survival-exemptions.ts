@@ -12,7 +12,9 @@ export const exemptions: ObservableExemptions = {
   floors: [
     ['kaplanMeierAlgorithm', 0, 0, 0, 0],
     ['survivalForestAlgorithm', 0, 0, 0, 0],
-    ['randomSurvivalForest', 0, 0, 0, 0],
+    ['coxRegression', 3, 0, 2, 1],
+    ['coxRegression:late', 3, 0, 2, 1],
+    ['randomSurvivalForest', 0, 0, 0, 1],
     ['coxAlgorithm', 2, 0, 0, 0],
     ['aftAlgorithm', 2, 0, 0, 0],
     ['coxAlgorithm:gradient', 2, 0, 0, 0],

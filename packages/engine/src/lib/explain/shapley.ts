@@ -1,8 +1,9 @@
 /**
  * The Shapley family of attributions: exact Shapley and interaction values of any coalition game, the interventional
  * and conditional (Gaussian, empirical) value functions of a model, Kernel SHAP, permutation-sampling Shapley values,
- * Tree SHAP (path-dependent) with its interaction values for single trees and ensembles, linear SHAP (independent and
- * correlated), Owen values and partition SHAP over feature hierarchies, and SAGE's global importance.
+ * Tree SHAP (path-dependent; `trees/shap.ts` computes it, so that trees and forests can give it of their own queries)
+ * with its interaction values, linear SHAP (independent and correlated), Owen values and partition SHAP over feature
+ * hierarchies, and SAGE's global importance.
  */
 
 import { factorialOf, minOf, OmaiError, popcount } from '../base/index.ts'
@@ -18,6 +19,7 @@ import {
   type ChannelTable,
   type CountSteps,
   channels,
+  type ObservationOf,
   type RealSteps,
   runAlgorithm,
   stateFromJson,
@@ -26,6 +28,7 @@ import {
   type TensorSteps,
   withContract,
 } from '../trace/index.ts'
+import type { ShapExplanation } from '../trees/shap.ts'
 import type { TreeModel } from '../trees/tree.ts'
 import {
   logShapley,
@@ -158,13 +161,6 @@ export interface KernelShapOptions {
   /** Coalitions evaluated (default 2d + 2048; every coalition when that is at least 2^d - 2, which is exact). */
   readonly nSamples?: number
   readonly key?: Key
-}
-
-/** Shapley values of a set of rows, and the base value E f(background). */
-export interface ShapExplanation {
-  /** values[row][feature]. */
-  readonly values: readonly (readonly number[])[]
-  readonly baseValue: number
 }
 
 /**
@@ -380,7 +376,7 @@ function samplingShapleyRun(
     done: (s) => (s.count >= nPerm ? (s.sum.some(Number.isNaN) ? 'diverged' : 'completed') : undefined),
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'a marginal contribution is not a number' : 'every order has been sampled',
-    observe: (s) => ({ metrics: { count: s.count } }),
+    observe: (s): ObservationOf<ShapleyChannels> => ({ metrics: { count: s.count } }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as ShapleyState,
   }
@@ -449,131 +445,8 @@ export function samplingShapley(
   return shapleyEstimates(state)
 }
 
+export { ensembleTreeShap, type ShapExplanation, treeShap } from '../trees/shap.ts'
 export { type TreeModel, treePredict } from '../trees/tree.ts'
-
-interface PathElement {
-  d: number
-  z: number
-  o: number
-  w: number
-}
-
-/**
- * Tree SHAP (Lundberg, Erion and Lee 2018, algorithm 2; shap.TreeExplainer with tree_path_dependent perturbation):
- * exact Shapley values of the game v(S) = E[f(x) | x_S] where missing features follow the training data down the
- * tree (by cover), in time polynomial in the depth. The values sum to f(x) - E f.
- *
- * @param tree - The tree.
- * @param x - Rows to explain `[n, d]`.
- * @returns The values (`[n][d]`) and the base value (the cover-weighted mean leaf).
- * @index function Exact Shapley values for tree models.
- * @example
- * ```ts
- * import * as explain from 'omai-engine/explain'
- * const stump = { childrenLeft: [1, -1, -1], childrenRight: [2, -1, -1], feature: [0, -2, -2], threshold: [0.5, 0, 0], value: [0.5, 0, 1], cover: [2, 1, 1] }
- * explain.treeShap(stump, [[1, 7]]) // => { values: [[0.5, 0]], baseValue: 0.5 }
- * ```
- */
-export function treeShap(tree: TreeModel, x: TensorLike): ShapExplanation {
-  const m = matrixView(x, 'treeShap')
-  const baseValue = expectedLeaf(tree, 0)
-  const values = Array.from({ length: m.n }, (_, i) => {
-    const phi = new Array<number>(m.d).fill(0)
-    const extend = (path: PathElement[], pz: number, po: number, pi: number): PathElement[] => {
-      const l = path.length
-      const out = path.map((e) => ({ ...e }))
-      out.push({ d: pi, z: pz, o: po, w: l === 0 ? 1 : 0 })
-      for (let k = l - 1; k >= 0; k--) {
-        const ek = out[k] as PathElement
-        const ek1 = out[k + 1] as PathElement
-        ek1.w += (po * ek.w * (k + 1)) / (l + 1)
-        ek.w = (pz * ek.w * (l - k)) / (l + 1)
-      }
-      return out
-    }
-    const unwind = (path: PathElement[], idx: number): PathElement[] => {
-      const l = path.length - 1
-      const out = path.map((e) => ({ ...e }))
-      const target = out[idx] as PathElement
-      let n = (out[l] as PathElement).w
-      for (let k = l - 1; k >= 0; k--) {
-        const ek = out[k] as PathElement
-        if (target.o !== 0) {
-          const t = ek.w
-          ek.w = (n * (l + 1)) / ((k + 1) * target.o)
-          n = t - (ek.w * target.z * (l - k)) / (l + 1)
-        } else {
-          ek.w = (ek.w * (l + 1)) / (target.z * (l - k))
-        }
-      }
-      for (let k = idx; k < l; k++) {
-        const a = out[k] as PathElement
-        const b = out[k + 1] as PathElement
-        a.d = b.d
-        a.z = b.z
-        a.o = b.o
-      }
-      out.pop()
-      return out
-    }
-    const unwoundSum = (path: PathElement[], idx: number): number => {
-      const l = path.length - 1
-      const target = path[idx] as PathElement
-      let total = 0
-      if (target.o !== 0) {
-        let n = (path[l] as PathElement).w
-        for (let k = l - 1; k >= 0; k--) {
-          const tmp = (n * (l + 1)) / ((k + 1) * target.o)
-          total += tmp
-          n = (path[k] as PathElement).w - (tmp * target.z * (l - k)) / (l + 1)
-        }
-      } else {
-        for (let k = l - 1; k >= 0; k--) total += ((path[k] as PathElement).w * (l + 1)) / (target.z * (l - k))
-      }
-      return total
-    }
-    const recurse = (node: number, path0: PathElement[], pz: number, po: number, pi: number, depth: number): void => {
-      if (depth > tree.value.length) throw new OmaiError('value', 'treeShap: the tree has a cycle')
-      const path = extend(path0, pz, po, pi)
-      const left = tree.childrenLeft[node] ?? -1
-      if (left < 0) {
-        for (let k = 1; k < path.length; k++) {
-          const e = path[k] as PathElement
-          phi[e.d] = (phi[e.d] ?? 0) + unwoundSum(path, k) * (e.o - e.z) * (tree.value[node] ?? 0)
-        }
-        return
-      }
-      const right = tree.childrenRight[node] ?? -1
-      const f = tree.feature[node] ?? 0
-      const goLeft = (m.data[i * m.d + f] ?? 0) <= (tree.threshold[node] ?? 0)
-      const hot = goLeft ? left : right
-      const cold = goLeft ? right : left
-      const cover = tree.cover[node] ?? 1
-      let iz = 1
-      let io = 1
-      let p = path
-      const k = p.findIndex((e, t) => t > 0 && e.d === f)
-      if (k > 0) {
-        iz = (p[k] as PathElement).z
-        io = (p[k] as PathElement).o
-        p = unwind(p, k)
-      }
-      recurse(hot, p, (iz * (tree.cover[hot] ?? 0)) / cover, io, f, depth + 1)
-      recurse(cold, p, (iz * (tree.cover[cold] ?? 0)) / cover, 0, f, depth + 1)
-    }
-    recurse(0, [], 1, 1, -1, 0)
-    return phi
-  })
-  return { values, baseValue }
-}
-
-function expectedLeaf(tree: TreeModel, node: number): number {
-  const left = tree.childrenLeft[node] ?? -1
-  if (left < 0) return tree.value[node] ?? 0
-  const right = tree.childrenRight[node] ?? -1
-  const c = tree.cover[node] ?? 1
-  return ((tree.cover[left] ?? 0) * expectedLeaf(tree, left) + (tree.cover[right] ?? 0) * expectedLeaf(tree, right)) / c
-}
 
 /**
  * The path-dependent conditional expectation E[f(x) | x_S] of a tree (Lundberg et al. 2018, algorithm 1): follow x
@@ -626,39 +499,6 @@ export function treeShapInteractions(tree: TreeModel, x: TensorLike): number[][]
   return Array.from({ length: m.n }, (_, i) =>
     shapleyInteractionValues(treeConditionalValue(tree, Array.from(m.data.subarray(i * m.d, (i + 1) * m.d))), m.d),
   )
-}
-
-/**
- * Tree SHAP for an ensemble that averages (random forests) or sums (boosting, with a scale such as the learning rate)
- * its trees: the values of the trees combined the same way.
- *
- * @param trees - The trees.
- * @param x - Rows `[n, d]`.
- * @param options - `'mean'` (default) or `'sum'` and a scale (default 1) applied to the sum.
- * @returns The values and base value of the ensemble.
- * @index function Tree SHAP for an ensemble that averages or sums its trees.
- * @example
- * ```ts
- * import * as explain from 'omai-engine/explain'
- * const stump = { childrenLeft: [1, -1, -1], childrenRight: [2, -1, -1], feature: [0, -2, -2], threshold: [0.5, 0, 0], value: [0.5, 0, 1], cover: [2, 1, 1] }
- * explain.ensembleTreeShap([stump, stump], [[1]], { combine: 'sum' }).values // => [[1]]
- * ```
- */
-export function ensembleTreeShap(
-  trees: readonly TreeModel[],
-  x: TensorLike,
-  options: { readonly combine?: 'mean' | 'sum'; readonly scale?: number } = {},
-): ShapExplanation {
-  if (trees.length === 0) throw new OmaiError('value', 'ensembleTreeShap: no trees')
-  const parts = trees.map((t) => treeShap(t, x))
-  const factor = (options.combine === 'sum' ? 1 : 1 / trees.length) * (options.scale ?? 1)
-  const first = parts[0] as ShapExplanation
-  return {
-    values: first.values.map((row, i) =>
-      row.map((_, j) => factor * parts.reduce((s, p) => s + (p.values[i]?.[j] ?? 0), 0)),
-    ),
-    baseValue: factor * parts.reduce((s, p) => s + p.baseValue, 0),
-  }
 }
 
 /** A feature hierarchy (shap's partition tree): a feature index, or a group of sub-hierarchies. */
@@ -1173,7 +1013,7 @@ function sageRun(
     done: (st) => (st.count >= nPerm ? (st.sum.some(Number.isNaN) ? 'diverged' : 'completed') : undefined),
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'a marginal contribution is not a number' : 'every order has been sampled',
-    observe: (st) => ({ metrics: { count: st.count } }),
+    observe: (st): ObservationOf<ShapleyChannels> => ({ metrics: { count: st.count } }),
     serialise: (st) => stateToJson(st),
     deserialise: (j) => stateFromJson(j) as ShapleyState,
   }

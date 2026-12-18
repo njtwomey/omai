@@ -4,7 +4,7 @@
 
 Probabilistic graphical models, pgmpy style: factors, Bayesian and Markov networks, factor graphs, structure learning and causal graphs, and inference both exact (variable elimination, junction trees) and approximate (belief propagation, sampling). The models and inference folders are part of this entry point.
 
-96 entries, too many for one page, so this one has the names by folder and file. For a line on each,
+105 entries, too many for one page, so this one has the names by folder and file. For a line on each,
 with its `path:line`, open the page linked under the folder, or search that page for the name.
 
 ## pgm
@@ -31,7 +31,7 @@ Inference algorithms for graphical models, part of `omai-engine/pgm`: exact meth
 Files in `src/lib/pgm/inference/`; import from `omai-engine/pgm`. One line per name: [pgm/inference.md](pgm/inference.md).
 
 - `belief-propagation.ts`: `beliefPropagation`
-- `chain.ts`: `constrainedPosteriorDecode`, `constrainedViterbi`, `forwardBackward`, `viterbiKBest`
+- `chain.ts`: `constrainedPosteriorDecode`, `constrainedViterbi`, `forwardBackward`, `viterbiKBest`, `chainViterbiAlgorithm`, `forwardBackwardAlgorithm`
 - `cluster-updates.ts`: `pottsSamplerAlgorithm`
 - `elimination.ts`: `variableElimination`
 - `ep.ts`: `expectationPropagationAlgorithm`, `gaussianEpAlgorithm`
@@ -65,7 +65,9 @@ The graphical model types, part of `omai-engine/pgm`: Bayes networks, Markov net
 Files in `src/lib/pgm/models/`; import from `omai-engine/pgm`. One line per name: [pgm/models.md](pgm/models.md).
 
 - `bayes-net.ts`: `bayesNet`
+- `bif.ts`: `readBif`, `writeBif`
 - `state-space.ts`: `hiddenMarkovModel`
+- `textbook.ts`: `sachsStructure`, `textbookNetworks`
 
 ## pgm/structured
 
@@ -86,6 +88,7 @@ Files in `src/lib/pgm/structured/`; import from `omai-engine/pgm`. One line per 
 - `graph-oracle.ts`: `graphOracle`
 - `graph-pseudo-likelihood.ts`: `graphPseudoLikelihood`
 - `graph-structures.ts`: `gridCrf`, `higherOrderChainCrf`, `skipChainCrf`, `treeCrf`
+- `hmm-tagger.ts`: `hmmTagger`
 - `latent-crf.ts`: `hiddenStateOracle`, `partialLabelOracle`
 - `memm.ts`: `memmObjective`
 - `neural-crf.ts`: `neuralCrfDecode`, `neuralCrfLogLikelihood`, `NeuralCrf`
@@ -94,3 +97,5 @@ Files in `src/lib/pgm/structured/`; import from `omai-engine/pgm`. One line per 
 - `sequence-tagger.ts`: `taggerAlgorithm`, `SequenceTagger`
 - `solvers.ts`: `structuredSolversWith`, `structuredTrainAlgorithm`, `structuredSolvers`
 - `structured-svm.ts`: `structuredHingeObjective`, `trainStructuredSvm`, `structuredSvmAlgorithm`, `structuredSvmSolvers`
+- `word-aligner.ts`: `wordAligner`
+- `word-tagging.ts`: `wordExtractor`

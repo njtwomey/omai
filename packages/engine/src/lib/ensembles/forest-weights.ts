@@ -22,7 +22,7 @@ import type { LearnData } from '../learn/estimator.ts'
 import { matrixView, targetVector } from '../learn/validation.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import { traceFit } from '../trace/index.ts'
-import { applyTree, treeOutputs } from '../trees/tree.ts'
+import { applyTree, type FittedTree, treeOutputs } from '../trees/tree.ts'
 import { QUANTILE_FOREST_PREDICT, type QuantileForestPredictChannels } from './channels.ts'
 import { type ForestParams, randomForestRegressor } from './forest.ts'
 
@@ -40,6 +40,11 @@ export interface FittedForestLike {
   readonly params: ForestParams
 }
 
+/** A single fitted tree (its `params`), which is a forest of one. */
+export interface FittedTreeLike {
+  readonly params: FittedTree
+}
+
 /** Options of {@link forestWeights}. */
 export interface ForestWeightsOptions {
   /** Use only these trees (default all). */
@@ -53,7 +58,7 @@ export interface ForestWeightsOptions {
 }
 
 /** How often training row `j` was in tree `t`'s sample (1 when the forest kept no bags). */
-function bagCount(p: ForestParams, t: number, j: number): number {
+function bagCount(p: Pick<ForestParams, 'bags'>, t: number, j: number): number {
   return p.bags[t]?.[j] ?? 1
 }
 
@@ -63,7 +68,8 @@ function bagCount(p: ForestParams, t: number, j: number): number {
  * the result sum to 1, and for a regression forest `weights . y` is exactly its prediction, so the same weights give
  * conditional quantiles (Meinshausen 2006), local averages and the forest's own idea of which training rows are near.
  *
- * @param forest - A fitted random forest or extra trees (its `params` hold the trees and the bootstrap counts).
+ * @param forest - A fitted random forest or extra trees (its `params` hold the trees and the bootstrap counts), or a
+ * single fitted tree, whose weights say which training rows share the query's leaf.
  * @param xTrain - The training features the forest was fitted on, `[n, d]`.
  * @param xNew - The query features, `[m, d]`.
  * @param options - `trees` to use only some of the trees, and `weights`.
@@ -71,7 +77,7 @@ function bagCount(p: ForestParams, t: number, j: number): number {
  * @throws OmaiError `shape` when `xTrain` has a different number of rows than the bootstrap counts.
  * @reference N. Meinshausen, Quantile regression forests, JMLR 7 (2006); A. Lin and Y. Jeon, Random forests and
  * adaptive nearest neighbors, JASA 101 (2006).
- * @index function Training-row weights behind each random forest prediction.
+ * @index function Training-row weights behind each forest or tree prediction.
  * @example
  * ```ts
  * import { forestWeights, randomForestRegressor } from 'omai-engine/ensembles'
@@ -83,12 +89,13 @@ function bagCount(p: ForestParams, t: number, j: number): number {
  * ```
  */
 export function forestWeights(
-  forest: FittedForestLike,
+  forest: FittedForestLike | FittedTreeLike,
   xTrain: TensorLike,
   xNew: TensorLike,
   options: ForestWeightsOptions = {},
 ): Tensor {
-  const p = forest.params
+  const p: Pick<ForestParams, 'trees' | 'bags' | 'nFeatures'> =
+    'trees' in forest.params ? forest.params : { trees: [forest.params], bags: [], nFeatures: forest.params.nFeatures }
   const n = matrixView(xTrain, 'forestWeights', { allowNaN: true }).n
   const m = matrixView(xNew, 'forestWeights', { allowNaN: true, nFeatures: p.nFeatures }).n
   const used = options.trees ?? p.trees.map((_, t) => t)

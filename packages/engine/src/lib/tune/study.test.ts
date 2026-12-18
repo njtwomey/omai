@@ -65,7 +65,8 @@ describe('tune', () => {
       real(0, 1),
       { nTrials: 100 },
     )
-    expect(nan.status).toBe('failed')
+    // No trial had a value, so the study has diverged; a run of throws has only failed.
+    expect([nan.status, nan.tally]).toEqual(['diverged', { succeeded: 0, nan: 20 }])
     expect(nan.study.trials.length).toBe(20)
     expect(nan.study.trials[0]?.message).toMatch(/NaN/)
     const throwing = tune(
@@ -75,6 +76,7 @@ describe('tune', () => {
       real(0, 1),
       { nTrials: 100, maxFailures: 5 },
     )
+    expect([throwing.status, throwing.tally]).toEqual(['failed', { succeeded: 0, nan: 0 }])
     expect(throwing.study.trials.length).toBe(5)
     expect(throwing.study.trials[0]?.message).toBe('boom')
     const constant = tune(
@@ -82,7 +84,7 @@ describe('tune', () => {
       real(0, 1),
       { nTrials: 100, sampler: tpeSampler() },
     )
-    expect(constant.status).toBe('converged')
+    expect(constant.status).toBe('completed')
     expect(constant.study.trials.length).toBe(20)
     expect(() =>
       tune(
@@ -93,6 +95,29 @@ describe('tune', () => {
         { nTrials: 3, catchErrors: false },
       ),
     ).toThrow('rethrown')
+  })
+  it('passes over trials with a value that is not a number, counts them and says so', () => {
+    const rec = recorder()
+    const r = tune(
+      functionObjective((p) => ((p as number) > 0.6 ? Number.NaN : ((p as number) - 0.3) ** 2)),
+      real(0, 1),
+      { nTrials: 40, seed: 0, tracer: rec },
+    )
+    expect(r.status).toBe('completed')
+    expect(r.best?.values[0]).toBeLessThan(0.01)
+    expect(r.tally.nan).toBeGreaterThan(0)
+    expect(r.tally.succeeded + r.tally.nan).toBe(40)
+    const root = rec.events[0]?.runId
+    const end = rec.events.find((e) => e.type === 'end' && e.runId === root)
+    expect(end?.type === 'end' ? end.reason : '').toContain('gave a value that is not a number')
+  })
+  it('does not call a study with no value converged for want of improvement', () => {
+    const r = tune(
+      functionObjective(() => Number.NaN),
+      real(0, 1),
+      { nTrials: 40, patience: 3 },
+    )
+    expect([r.status, r.study.trials.length]).toEqual(['diverged', 3])
   })
   it('records failures for the wrong number of values', () => {
     const r = tune(

@@ -5,6 +5,7 @@ import { newtonMleChannels } from './fit.ts'
 import * as S from './index.ts'
 import { bootstrapChannels, permutationTestChannels } from './resampling.ts'
 import { ransacChannels } from './robust.ts'
+import * as M from './smoothing/index.ts'
 import * as T from './tests/index.ts'
 import { permutationNullChannels } from './tests/kernel.ts'
 import { sprtChannels } from './tests/sequential.ts'
@@ -24,12 +25,18 @@ const centre = {
 describeAlgorithmChannels([
   algorithmRow(() => S.minimizationAlgorithm(covariates), minimizationChannels, 20),
   algorithmRow(() => S.newtonMleAlgorithm(bowl, [0]), newtonMleChannels, 20),
+  algorithmRow(() => S.kdeBandwidthAlgorithm([0, 0.3, 1, 1.1, 2, 2.6, 3], { tol: 1e-2 }), S.kdeBandwidthChannels, 60),
   algorithmRow(() => S.permutationTestAlgorithm([a, b], gap, { nResamples: 199 }), permutationTestChannels, 2),
   algorithmRow(() => S.bootstrapAlgorithm([a, b], gap, { nResamples: 199 }), bootstrapChannels, 2),
   algorithmRow(
     () => S.ransacAlgorithm(rows, centre, { minSamples: 2, residualThreshold: 2, maxTrials: 10 }),
     ransacChannels,
     30,
+  ),
+  algorithmRow(
+    () => M.loessAlgorithm([0, 1, 2, 3, 4, 5, 6, 7], [0, 1, 2, 30, 4, 5, 6, 7], { family: 'symmetric', degree: 1 }),
+    M.loessChannels,
+    10,
   ),
   algorithmRow(() => T.permutationNullAlgorithm('demo', 200, 10, (p) => p[0] ?? 0), permutationNullChannels, 2, [
     () => T.permutationNullAlgorithm('demo', 200, 10, (p) => p[0] ?? 0, { observed: 1 }),

@@ -20,6 +20,7 @@ import { defaultGradTol } from '../_knobs.ts'
 import { backtracking, type LineSearch, type LineSearchResult, lineFunction } from '../line-search.ts'
 import { wolfe12 } from '../line-search-interval.ts'
 import {
+  componentLeft,
   configOf,
   gradientStop,
   gradientThreshold,
@@ -44,6 +45,9 @@ import {
   type Parameters,
   type VectorMethodOptions,
 } from './objective.ts'
+
+/** How far above the last value, relative to it, an objective may lie and still be level with it (rounding). */
+const ROUNDING = 10 * Number.EPSILON
 
 /** Result of {@link modifiedCholesky}. */
 export interface ModifiedCholesky {
@@ -234,7 +238,30 @@ function newtonOn(obj: FlatObjective, options: NewtonOptions): Algorithm<NewtonS
       }
       const slope = ddot(s.grad, dir.p)
       const ls = search(lineFunction(obj, s.x, dir.p), { value: s.value, slope, alpha: 1 })
+      // Near a minimum the decrease a step makes can be below the rounding of the objective, where a line search on
+      // objective values cannot see it: it fails, or backtracks to a step that changes nothing. The full step is then
+      // judged by the gradient, and taken when it halves its norm and the objective is level to within rounding.
+      const full = () => {
+        const x = daxpy(1, dir.p, s.x)
+        const at = obj.valueAndGrad(x)
+        const level = at.value - s.value <= ROUNDING * Math.abs(s.value)
+        if (!level || !(infNorm(at.grad) <= 0.5 * infNorm(s.grad))) return undefined
+        return {
+          x,
+          value: at.value,
+          grad: at.grad,
+          nfev: s.nfev + ls.evaluations + 1,
+          ngev: s.ngev + ls.gradEvaluations + 1,
+          nhev: s.nhev + 1,
+          step: dnrm2(dir.p),
+          tau: dir.tau,
+          lineSearch: ls,
+          ...(infNorm(at.grad) <= gtol ? { stop: gradientStop(at.grad, gtol) } : {}),
+        }
+      }
       if (!ls.success) {
+        const taken = full()
+        if (taken !== undefined) return taken
         return {
           ...s,
           nfev: s.nfev + ls.evaluations,
@@ -242,7 +269,14 @@ function newtonOn(obj: FlatObjective, options: NewtonOptions): Algorithm<NewtonS
           nhev: s.nhev + 1,
           tau: dir.tau,
           lineSearch: ls,
-          stop: stallStop(s, infNorm(s.grad), gtol, () => gradNormAtStart(obj), `line search failed: ${ls.message}`),
+          stop: stallStop(
+            s,
+            infNorm(s.grad),
+            gtol,
+            () => gradNormAtStart(obj),
+            `line search failed: ${ls.message}`,
+            () => componentLeft(obj, s, gtol),
+          ),
         }
       }
       const x = daxpy(ls.alpha, dir.p, s.x)
@@ -255,6 +289,9 @@ function newtonOn(obj: FlatObjective, options: NewtonOptions): Algorithm<NewtonS
         value = ev.value
         ngev += 1
       }
+      const idle = !(infNorm(grad) <= gtol) && value >= s.value && infNorm(grad) >= infNorm(s.grad)
+      const taken = idle ? full() : undefined
+      if (taken !== undefined) return taken
       return {
         x,
         value,
@@ -267,9 +304,9 @@ function newtonOn(obj: FlatObjective, options: NewtonOptions): Algorithm<NewtonS
         lineSearch: ls,
         ...(infNorm(grad) <= gtol
           ? { stop: gradientStop(grad, gtol) }
-          : // An accepted step that leaves the objective and the gradient no better is a step made of rounding: the
-            // tolerance is below the noise of the objective, and more steps would only walk to the cap.
-            value >= s.value && infNorm(grad) >= infNorm(s.grad)
+          : // An accepted step that leaves the objective and the gradient no better, where the full step does no better,
+            // is a step made of rounding: the tolerance is below the noise, and more steps would only walk to the cap.
+            idle
             ? {
                 stop: stallStop(
                   { value, step: ls.alpha * dnrm2(dir.p) },
@@ -277,6 +314,7 @@ function newtonOn(obj: FlatObjective, options: NewtonOptions): Algorithm<NewtonS
                   gtol,
                   () => gradNormAtStart(obj),
                   'no decrease: the step changes neither the objective nor the gradient norm (the tolerance is below the noise floor)',
+                  () => componentLeft(obj, { x, value, grad }, gtol),
                 ),
               }
             : {}),
@@ -285,7 +323,7 @@ function newtonOn(obj: FlatObjective, options: NewtonOptions): Algorithm<NewtonS
     done: vectorDone,
     reason: vectorReason,
     observe: (s) =>
-      observeVector(s, {
+      observeVector<NewtonChannels>(s, {
         metrics: { tau: s.tau },
         ...(s.lineSearch === undefined ? {} : { messages: [lineSearchMessage(s.lineSearch)] }),
       }),
@@ -524,7 +562,7 @@ function newtonCgOn(obj: FlatObjective, options: NewtonCgOptions): Algorithm<New
     done: vectorDone,
     reason: vectorReason,
     observe: (s) =>
-      observeVector(s, {
+      observeVector<NewtonCgChannels>(s, {
         metrics: { update: s.update, cgIterations: s.cgIterations },
         ...(s.lineSearch === undefined ? {} : { messages: [lineSearchMessage(s.lineSearch)] }),
       }),
