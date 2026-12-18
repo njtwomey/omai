@@ -2033,7 +2033,7 @@ of the rank tests); `_bandwidth.ts` (the fused cross-validation criteria of a Ga
   `signTest`, `brunnerMunzel`.
 - `tests/distribution.ts`: `kstest` (with scipy's statistic location and sign, `KsResult`), `andersonDarling` (norm, expon, logistic, Gumbel), `shapiro`, `jarqueBera`,
   `chisquare` and `powerDivergence`, `lilliefors` (normal and exponential), `cramervonmises`.
-- `tests/two-sample.ts`: `ks2samp` (with the statistic's location and sign), `cramervonmises2samp`, `andersonKsamp`, `energyDistance`, `wassersteinDistance`,
+- `tests/two-sample.ts`: `ks2samp` (with the statistic's location and sign) and `ks2sampSf` (its p-value from d and the sizes), `cramervonmises2samp`, `andersonKsamp`, `energyDistance`, `wassersteinDistance`,
   `energyTest`, `wassersteinTest` (permutation), `eppsSingleton`, `classifierTwoSampleTest` (any classifier passed in).
 - `tests/kernel.ts`: `mmd2`, `mmdTest` (permutation and asymptotic nulls), `hsic`, `hsicTest`; they take any kernel and
   default to `gaussianKernel` with `medianHeuristic`. The permutation null is the exported steppable Algorithm

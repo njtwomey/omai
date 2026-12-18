@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { kstwo, normal } from '../../dists/index.ts'
 import { kolmogn, kolmognp } from '../../numerics/special/index.ts'
-import { item, toFlat } from '../../tensor/index.ts'
+import { key, normal as normalDraws } from '../../random/index.ts'
+import { add, item, mul, toFlat } from '../../tensor/index.ts'
 import { kstest } from './distribution.ts'
-import { ks2samp } from './two-sample.ts'
+import { ks2samp, ks2sampSf } from './two-sample.ts'
 
 // Reference values from scipy.stats 1.x: kstwo(n).cdf, sf, pdf, ppf, isf, mean and var, and the statistic_location and
 // statistic_sign of kstest and ks_2samp.
@@ -138,5 +139,35 @@ describe('where the Kolmogorov-Smirnov statistic is attained', () => {
       expect(r.statisticSign).toBe(sign)
       expect(r.pValue).toBeCloseTo(p, 10)
     }
+  })
+})
+
+describe('ks2sampSf', () => {
+  it('is the p-value ks2samp reports for the same statistic and sizes, exact or asymptotic, both sides', () => {
+    const x = toFlat(normalDraws(key(1), [23]))
+    const y = toFlat(add(mul(normalDraws(key(2), [31]), 1.4), 0.3))
+    for (const alternative of ['two-sided', 'greater', 'less'] as const) {
+      for (const method of ['exact', 'asymp'] as const) {
+        const r = ks2samp(x, y, { alternative, method })
+        expect(
+          ks2sampSf(r.statistic, 23, 31, { twoSided: alternative === 'two-sided', method }),
+          `${alternative} ${method}`,
+        ).toBeCloseTo(r.pValue, 12)
+      }
+    }
+  })
+
+  it('is 1 at 0, falls as the statistic grows and takes the sizes in either order', () => {
+    expect(ks2sampSf(0, 10, 12)).toBe(1)
+    expect(ks2sampSf(0.3, 10, 12)).toBeGreaterThan(ks2sampSf(0.6, 10, 12))
+    expect(ks2sampSf(0.4, 10, 14)).toBeCloseTo(ks2sampSf(0.4, 14, 10), 12)
+    // Two samples of four as far apart as they can be (scipy.stats.ks_2samp([1, 2, 3, 4], [5, 6, 7, 8]).pvalue = 2 / 70).
+    expect(ks2sampSf(1, 4, 4)).toBeCloseTo(2 / 70, 12)
+  })
+
+  it('refuses a statistic outside [0, 1] and sizes that are not whole numbers', () => {
+    expect(() => ks2sampSf(1.2, 4, 4)).toThrow(expect.objectContaining({ code: 'value' }))
+    expect(() => ks2sampSf(0.5, 0, 4)).toThrow(expect.objectContaining({ code: 'value' }))
+    expect(() => ks2sampSf(0.5, 4.5, 4)).toThrow(expect.objectContaining({ code: 'value' }))
   })
 })
