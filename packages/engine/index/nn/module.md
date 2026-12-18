@@ -8,7 +8,7 @@ Part of [nn](../nn.md).
 
 - structure `module.ts` (file): The Module base class: torch.nn-shaped layers over a pure functional core. `src/lib/nn/module/module.ts:1` `omai-engine/nn`
 
-- function `functional`: Pure init and apply form of a module with explicit parameters. `src/lib/nn/module/module.ts:478` `omai-engine/nn`
+- function `functional`: Pure init and apply form of a module with explicit parameters. `src/lib/nn/module/module.ts:489` `omai-engine/nn`
 - function `gradientByPosition`: Hidden states and the loss gradient at every position of an RNN. `src/lib/nn/module/recurrent.ts:366` `omai-engine/nn`
 - function `latentKl`: KL divergence between two diagonal Gaussian latents. `src/lib/nn/module/neural-process.ts:264` `omai-engine/nn`
 - function `lsaGradientDescent`: Linear self-attention weights that perform gradient descent. `src/lib/nn/module/linear-self-attention.ts:166` `omai-engine/nn`

@@ -6,10 +6,10 @@ The validation kernel for probabilistic programs: oracles (the grid posterior, c
 
 Part of [probprog](../probprog.md).
 
-- function `agree`: Compare posterior approximations with an oracle or each other: moments, KS, Wasserstein, KL. `src/lib/probprog/validation/agree.ts:187` `omai-engine/probprog/validation`
+- function `agree`: Compare posterior approximations with an oracle or each other: moments, KS, Wasserstein, KL. `src/lib/probprog/validation/agree.ts:188` `omai-engine/probprog/validation`
 - function `bayesianR2`: Bayesian R squared of a regression, per posterior draw. `src/lib/probprog/validation/r-squared.ts:87` `omai-engine/probprog/validation`
 - function `gewekeTest`: Geweke joint-distribution test of a posterior transition operator. `src/lib/probprog/validation/geweke.ts:83` `omai-engine/probprog/validation`
-- function `gridPosterior`: Grid posterior of a small program: evidence, marginals and moments to quadrature accuracy. `src/lib/probprog/validation/grid.ts:195` `omai-engine/probprog/validation`
+- function `gridPosterior`: Grid posterior of a small program: evidence, marginals and moments to quadrature accuracy. `src/lib/probprog/validation/grid.ts:196` `omai-engine/probprog/validation`
 - function `leaveFutureOut`: Leave-future-out cross-validation of a time series model. `src/lib/probprog/validation/lfo.ts:317` `omai-engine/probprog/validation`
 - function `looPit`: Leave-one-out probability integral transform of each observation. `src/lib/probprog/validation/loo-pit.ts:83` `omai-engine/probprog/validation`
 - function `mixtureOfRegressions`: Exact mixture-of-regressions posterior by enumerating the assignments of rows to classes. `src/lib/probprog/validation/enumeration.ts:391` `omai-engine/probprog/validation`
@@ -20,7 +20,7 @@ Part of [probprog](../probprog.md).
 - function `zeroInflatedPoisson`: Exact zero-inflated Poisson regression posterior on a refined grid, structural zeros summed out. `src/lib/probprog/validation/enumeration.ts:251` `omai-engine/probprog/validation`
 
 - estimator `leaveFutureOutMethod`: Leave-future-out cross-validation of a time series, one forecast origin a step. `src/lib/probprog/validation/lfo.ts:200` `omai-engine/probprog/validation`
-- estimator `sbcMethod`: Simulation-based calibration, one replication per step, with the tests of the ranks so far. `src/lib/probprog/validation/sbc-method.ts:92` `omai-engine/probprog/validation`
+- estimator `sbcMethod`: Simulation-based calibration, one replication per step, with the tests of the ranks so far. `src/lib/probprog/validation/sbc-method.ts:89` `omai-engine/probprog/validation`
 
 ## probprog/validation/references
 

@@ -15,7 +15,7 @@ Decision trees: the fitted tree as arrays (prediction, decision paths, node regi
 - function `obliquePredict`: Predictions of an oblique tree. `src/lib/trees/oblique.ts:201` `omai-engine/trees`
 - function `obliqueProbabilities`: Class probabilities of an oblique tree per row. `src/lib/trees/oblique.ts:164` `omai-engine/trees`
 - function `refitTree`: Recompute a fitted tree's leaf values from new rows, keeping its splits. `src/lib/trees/refit.ts:58` `omai-engine/trees`
-- function `softTreeProblem`: Soft decision tree loss as a smooth problem. `src/lib/trees/soft-tree.ts:409` `omai-engine/trees`
+- function `softTreeProblem`: Soft decision tree loss as a smooth problem. `src/lib/trees/soft-tree.ts:412` `omai-engine/trees`
 - function `surrogateSplits`: CART surrogate splits: other features that mimic a split, to place missing values. `src/lib/trees/surrogate.ts:70` `omai-engine/trees`
 - function `thresholdGaps`: How far each query is from another path down a tree. `src/lib/trees/decision-tree.ts:172` `omai-engine/trees`
 - function `treeContributions`: What each feature adds to a tree's or forest's prediction. `src/lib/trees/shap.ts:338` `omai-engine/trees`
@@ -29,14 +29,14 @@ Decision trees: the fitted tree as arrays (prediction, decision paths, node regi
 - estimator `hoeffdingTreeClassifier`: Streaming decision tree with the Hoeffding bound. `src/lib/trees/hoeffding.ts:445` `omai-engine/trees`
 - estimator `obliqueTreeClassifier`: Oblique classification tree: hyperplane splits by logistic fits or OC1 hill climbing. `src/lib/trees/oblique.ts:1169` `omai-engine/trees`
 - estimator `obliqueTreeRegressor`: Oblique regression tree: hyperplane splits by least squares or OC1. `src/lib/trees/oblique.ts:1190` `omai-engine/trees`
-- estimator `softTreeClassifier`: Soft decision tree classifier: gates and leaves fitted jointly, hardens to an oblique tree. `src/lib/trees/soft-tree.ts:813` `omai-engine/trees`
-- estimator `softTreeRegressor`: Soft decision tree regressor: smooth gates over constant leaves, fitted jointly. `src/lib/trees/soft-tree.ts:833` `omai-engine/trees`
+- estimator `softTreeClassifier`: Soft decision tree classifier: gates and leaves fitted jointly, hardens to an oblique tree. `src/lib/trees/soft-tree.ts:816` `omai-engine/trees`
+- estimator `softTreeRegressor`: Soft decision tree regressor: smooth gates over constant leaves, fitted jointly. `src/lib/trees/soft-tree.ts:836` `omai-engine/trees`
 
 - algorithm `growTreeAlgorithm`: Grow a decision tree node by node. `src/lib/trees/grow.ts:231` `omai-engine/trees`
 - algorithm `hoeffdingTreeAlgorithm`: Hoeffding tree on a stream. `src/lib/trees/hoeffding.ts:255` `omai-engine/trees`
 - algorithm `obliqueGrowAlgorithm`: Grow an oblique tree. `src/lib/trees/oblique.ts:819` `omai-engine/trees`
 - algorithm `reducedErrorAlgorithm`: Reduced-error pruning. `src/lib/trees/prune.ts:523` `omai-engine/trees`
-- algorithm `softTreeAlgorithm`: Fit a soft decision tree. `src/lib/trees/soft-tree.ts:553` `omai-engine/trees`
+- algorithm `softTreeAlgorithm`: Fit a soft decision tree. `src/lib/trees/soft-tree.ts:556` `omai-engine/trees`
 - algorithm `weakestLinkAlgorithm`: Cost-complexity pruning. `src/lib/trees/prune.ts:335` `omai-engine/trees`
 
 ## trees/bayesian
@@ -48,9 +48,9 @@ Bayesian decision trees with conjugate leaves: the leaf models (Normal-Gamma, Di
 - function `growBayesTree`: Grow a Bayesian tree greedily; returns the tree, leaf posteriors and decisions. `src/lib/trees/bayesian/grow.ts:389` `omai-engine/trees`
 - function `normalGammaLeaf`: Normal-Gamma leaf model: exact evidence and predictive for a regression leaf. `src/lib/trees/bayesian/leaf.ts:125` `omai-engine/trees`
 - function `predictEnumerated`: Exact posterior-predictive average over all trees of an enumeration. `src/lib/trees/bayesian/enumerate.ts:255` `omai-engine/trees`
-- function `predictSampled`: Posterior-predictive average over drawn trees. `src/lib/trees/bayesian/sampler.ts:371` `omai-engine/trees`
+- function `predictSampled`: Posterior-predictive average over drawn trees. `src/lib/trees/bayesian/sampler.ts:372` `omai-engine/trees`
 - function `quantileRules`: Candidate split rules: midpoints of the distinct values of each feature, thinned to quantile positions. `src/lib/trees/bayesian/space.ts:54` `omai-engine/trees`
-- function `sampleTrees`: Posterior draws of whole trees by Metropolis-Hastings, with acceptance rates, R-hat and ESS. `src/lib/trees/bayesian/sampler.ts:279` `omai-engine/trees`
+- function `sampleTrees`: Posterior draws of whole trees by Metropolis-Hastings, with acceptance rates, R-hat and ESS. `src/lib/trees/bayesian/sampler.ts:280` `omai-engine/trees`
 - function `scoreTree`: Exact log prior and log evidence of a tree over a candidate rule set. `src/lib/trees/bayesian/space.ts:255` `omai-engine/trees`
 - function `searchBayesSplits`: Best split of a node over every feature and threshold at once, by exact Bayes factor. `src/lib/trees/bayesian/search.ts:75` `omai-engine/trees`
 - function `streamInit`: Streaming Bayesian tree: start empty, update leaves conjugately as rows arrive. `src/lib/trees/bayesian/stream.ts:119` `omai-engine/trees`
@@ -61,7 +61,7 @@ Bayesian decision trees with conjugate leaves: the leaf models (Normal-Gamma, Di
 
 - algorithm `bayesGrowAlgorithm`: Myopic Bayesian tree: grow one split at a time by posterior odds, stop when none pays. `src/lib/trees/bayesian/grow.ts:267` `omai-engine/trees`
 - algorithm `streamAlgorithm`: Streaming Bayesian tree: conjugate leaf updates, splits by posterior odds. `src/lib/trees/bayesian/stream.ts:352` `omai-engine/trees`
-- algorithm `treeSampler`: Metropolis-Hastings over tree structures: grow, prune and change, leaf parameters integrated out. `src/lib/trees/bayesian/sampler.ts:195` `omai-engine/trees`
+- algorithm `treeSampler`: Metropolis-Hastings over tree structures: grow, prune and change, leaf parameters integrated out. `src/lib/trees/bayesian/sampler.ts:196` `omai-engine/trees`
 
 - structure `BayesTree`: A Bayesian decision tree: nested leaves and splits, no parameters. `src/lib/trees/bayesian/tree.ts:46` `omai-engine/trees`
 - structure `LeafModel`: A conjugate leaf model: statistics, exact evidence, posterior summary. `src/lib/trees/bayesian/leaf.ts:57` `omai-engine/trees`

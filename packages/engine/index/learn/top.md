@@ -12,18 +12,18 @@ Part of [learn](../learn.md).
 - structure `estimator.ts` (file): The estimator protocol: hyperparameters, fitted values with verbs, channels, serialisation. `src/lib/learn/estimator.ts:1` `omai-engine/learn`
 - structure `stepped.ts` (file): Sessions for one-call fits that iterate: the fit's loop, stepped. `src/lib/learn/stepped.ts:1` `omai-engine/learn`
 
-- function `activeLearning`: Pool-based active learning with query strategies. `src/lib/learn/active-learning.ts:1140` `omai-engine/learn`
-- function `adaptDomains`: Adapt a network to unlabelled target inputs: source-only, importance, CORAL, MMD or DANN. `src/lib/learn/domain-adaptation.ts:409` `omai-engine/learn`
+- function `activeLearning`: Pool-based active learning with query strategies. `src/lib/learn/active-learning.ts:1133` `omai-engine/learn`
+- function `adaptDomains`: Adapt a network to unlabelled target inputs: source-only, importance, CORAL, MMD or DANN. `src/lib/learn/domain-adaptation.ts:413` `omai-engine/learn`
 - function `anisotropy`: Anisotropy: the mean cosine similarity over all pairs of rows. `src/lib/learn/representation.ts:168` `omai-engine/learn`
 - function `bayesByBackpropViFitter`: Fit Bayes by Backprop to a suite target: marginals of the network output. `src/lib/learn/bayes-by-backprop-vi-fit.ts:57` `omai-engine/learn`
 - function `calibratedStacking`: Calibrated stacking for generalised zero-shot classification. `src/lib/learn/zero-shot.ts:341` `omai-engine/learn`
 - function `canonicalCorrelations`: All canonical correlations of two representations, in closed form. `src/lib/learn/similarity.ts:132` `omai-engine/learn`
 - function `canonicalDirections`: Canonical directions of two representations, optionally ridge-regularised. `src/lib/learn/similarity.ts:180` `omai-engine/learn`
-- function `classMargin`: The lead of the best class over the second, per row. `src/lib/learn/active-learning.ts:91` `omai-engine/learn`
+- function `classMargin`: The lead of the best class over the second, per row. `src/lib/learn/active-learning.ts:84` `omai-engine/learn`
 - function `cloneEstimator`: Copy an estimator with some hyperparameters changed. `src/lib/learn/estimator.ts:261` `omai-engine/learn`
 - function `coralTransform`: CORAL: whiten the source with its covariance and re-colour with the target's. `src/lib/learn/feature-alignment.ts:78` `omai-engine/learn`
 - function `dampedOscillation`: The exact motion of a damped oscillator. `src/lib/learn/physics-informed.ts:81` `omai-engine/learn`
-- function `dannSchedule`: Gradient-reversal factor schedule of domain-adversarial training. `src/lib/learn/domain-adaptation.ts:170` `omai-engine/learn`
+- function `dannSchedule`: Gradient-reversal factor schedule of domain-adversarial training. `src/lib/learn/domain-adaptation.ts:171` `omai-engine/learn`
 - function `entropyMinimisationPath`: Entropy minimisation along a path of rising entropy weights. `src/lib/learn/semi-supervised.ts:2727` `omai-engine/learn`
 - function `evaluateRecommenders`: Compare recommenders on each user's held-out last item. `src/lib/learn/recommender.ts:593` `omai-engine/learn`
 - function `fisherDiagonal`: Diagonal Fisher information of a classifier's weights. `src/lib/learn/continual.ts:100` `omai-engine/learn`
@@ -36,7 +36,7 @@ Part of [learn](../learn.md).
 - function `labelsets`: Label subsets of a RAkEL multilabel ensemble. `src/lib/learn/multilabel-ensembles.ts:359` `omai-engine/learn`
 - function `leaveLastOut`: Hold out each user's last interaction. `src/lib/learn/recommender.ts:537` `omai-engine/learn`
 - function `lightGcnPropagate`: LightGCN propagation over the user-item graph. `src/lib/learn/recommender-graph.ts:108` `omai-engine/learn`
-- function `meanOperator`: Class means and mean operator from the label proportions of bags. `src/lib/learn/weak-supervision.ts:2158` `omai-engine/learn`
+- function `meanOperator`: Class means and mean operator from the label proportions of bags. `src/lib/learn/weak-supervision.ts:2159` `omai-engine/learn`
 - function `pairwiseCoupling`: Couple pairwise probabilities into class probabilities (Wu-Lin-Weng). `src/lib/learn/coupling.ts:67` `omai-engine/learn`
 - function `procrustesSimilarity`: Orthogonal Procrustes similarity between two representations. `src/lib/learn/similarity.ts:338` `omai-engine/learn`
 - function `pwcca`: Projection-weighted CCA similarity. `src/lib/learn/similarity.ts:296` `omai-engine/learn`
@@ -44,7 +44,7 @@ Part of [learn](../learn.md).
 - function `scoreEpisode`: Score a few-shot episode. `src/lib/learn/prototype-classifier.ts:208` `omai-engine/learn`
 - function `selfPacedWeights`: Row weights of self-paced learning from losses and a threshold. `src/lib/learn/self-paced.ts:85` `omai-engine/learn`
 - function `sequenceModelOf`: The network inside a fitted sequence-model trainer. `src/lib/learn/sequence-model.ts:255` `omai-engine/learn`
-- function `splitClients`: Deal rows to federated clients, evenly or by label skew. `src/lib/learn/federated.ts:95` `omai-engine/learn`
+- function `splitClients`: Deal rows to federated clients, evenly or by label skew. `src/lib/learn/federated.ts:96` `omai-engine/learn`
 - function `spreadLabels`: The closed form of label spreading on a given affinity. `src/lib/learn/semi-supervised.ts:1843` `omai-engine/learn`
 - function `steppedEstimator`: Give a one-call estimator that iterates a session of its loop. `src/lib/learn/stepped.ts:170` `omai-engine/learn`
 - function `svcca`: SVCCA similarity: mean CCA after keeping the top singular directions. `src/lib/learn/similarity.ts:267` `omai-engine/learn`
@@ -52,35 +52,35 @@ Part of [learn](../learn.md).
 - estimator `aode`: Averaged one-dependence Bayesian classifier. `src/lib/learn/naive-bayes.ts:1267` `omai-engine/learn`
 - estimator `attributeClassifier`: Direct attribute prediction: zero-shot class scores from per-attribute classifiers. `src/lib/learn/zero-shot.ts:145` `omai-engine/learn`
 - estimator `autoencoder`: Autoencoder and denoising autoencoder on the trainer base. `src/lib/learn/autoencoder.ts:278` `omai-engine/learn`
-- estimator `bayesByBackpropClassifier`: Bayes by Backprop classification network: mean-field weights, categorical ELBO. `src/lib/learn/bayes-by-backprop.ts:520` `omai-engine/learn`
-- estimator `bayesByBackpropRegressor`: Bayes by Backprop regression network: mean-field weights, ELBO, local reparameterisation or flipout. `src/lib/learn/bayes-by-backprop.ts:506` `omai-engine/learn`
+- estimator `bayesByBackpropClassifier`: Bayes by Backprop classification network: mean-field weights, categorical ELBO. `src/lib/learn/bayes-by-backprop.ts:521` `omai-engine/learn`
+- estimator `bayesByBackpropRegressor`: Bayes by Backprop regression network: mean-field weights, ELBO, local reparameterisation or flipout. `src/lib/learn/bayes-by-backprop.ts:507` `omai-engine/learn`
 - estimator `binaryRelevance`: Multilabel: one classifier per label. `src/lib/learn/multilabel.ts:42` `omai-engine/learn`
-- estimator `byol`: BYOL and SimSiam: an encoder learnt without labels and without negatives. `src/lib/learn/self-supervised.ts:718` `omai-engine/learn`
-- estimator `calibratedClassifierCV`: Calibrate a classifier's probabilities by cross-validation. `src/lib/learn/calibration.ts:798` `omai-engine/learn`
+- estimator `byol`: BYOL and SimSiam: an encoder learnt without labels and without negatives. `src/lib/learn/self-supervised.ts:719` `omai-engine/learn`
+- estimator `calibratedClassifierCV`: Calibrate a classifier's probabilities by cross-validation. `src/lib/learn/calibration.ts:799` `omai-engine/learn`
 - estimator `classifierChain`: Multilabel: a chain of classifiers over the labels. `src/lib/learn/multilabel.ts:67` `omai-engine/learn`
 - estimator `coTeaching`: Noisy-label training with two models that teach each other. `src/lib/learn/noisy-labels.ts:347` `omai-engine/learn`
 - estimator `coTraining`: Semi-supervised co-training over two feature views. `src/lib/learn/semi-supervised.ts:862` `omai-engine/learn`
-- estimator `columnTransformer`: Apply different transformers to different columns. `src/lib/learn/compose.ts:880` `omai-engine/learn`
-- estimator `conditionalVariationalAutoencoder`: Conditional variational autoencoder: samples that follow a class or values. `src/lib/learn/conditional-vae.ts:446` `omai-engine/learn`
+- estimator `columnTransformer`: Apply different transformers to different columns. `src/lib/learn/compose.ts:881` `omai-engine/learn`
+- estimator `conditionalVariationalAutoencoder`: Conditional variational autoencoder: samples that follow a class or values. `src/lib/learn/conditional-vae.ts:447` `omai-engine/learn`
 - estimator `continualClassifier`: Continual learning: forgetting, rehearsal and elastic weight consolidation. `src/lib/learn/continual.ts:504` `omai-engine/learn`
 - estimator `contrastiveDualEncoder`: Two-tower contrastive encoder (CLIP, SigLIP) with frozen or pretrained towers. `src/lib/learn/contrastive-dual-encoder.ts:499` `omai-engine/learn`
-- estimator `dawidSkene`: Dawid-Skene aggregation of noisy annotator votes. `src/lib/learn/weak-supervision.ts:805` `omai-engine/learn`
+- estimator `dawidSkene`: Dawid-Skene aggregation of noisy annotator votes. `src/lib/learn/weak-supervision.ts:806` `omai-engine/learn`
 - estimator `discriminantAnalysis`: Linear and quadratic discriminant analysis. `src/lib/learn/discriminant.ts:543` `omai-engine/learn`
 - estimator `dualEncoder`: Dual encoder over frozen towers: CLIP or SigLIP projection heads. `src/lib/learn/dual-encoder.ts:304` `omai-engine/learn`
-- estimator `dummyClassifier`: Baseline classifier: prior, most frequent, stratified, uniform or constant. `src/lib/learn/dummy.ts:130` `omai-engine/learn`
-- estimator `dummyRegressor`: Baseline regressor: mean, median, quantile or constant. `src/lib/learn/dummy.ts:257` `omai-engine/learn`
+- estimator `dummyClassifier`: Baseline classifier: prior, most frequent, stratified, uniform or constant. `src/lib/learn/dummy.ts:131` `omai-engine/learn`
+- estimator `dummyRegressor`: Baseline regressor: mean, median, quantile or constant. `src/lib/learn/dummy.ts:258` `omai-engine/learn`
 - estimator `easeRecommender`: EASE recommender, item weights in closed form. `src/lib/learn/recommender-linear.ts:131` `omai-engine/learn`
 - estimator `echoStateNetwork`: Echo state network with a ridge readout, teacher forced or free running. `src/lib/learn/reservoir.ts:133` `omai-engine/learn`
-- estimator `elkanNoto`: Positive-unlabelled learning by the Elkan-Noto method. `src/lib/learn/weak-supervision.ts:1812` `omai-engine/learn`
+- estimator `elkanNoto`: Positive-unlabelled learning by the Elkan-Noto method. `src/lib/learn/weak-supervision.ts:1813` `omai-engine/learn`
 - estimator `ensembleOfChains`: Ensemble of classifier chains over label orders, probabilities averaged. `src/lib/learn/multilabel-ensembles.ts:184` `omai-engine/learn`
 - estimator `entropyMinimisation`: Semi-supervised logistic regression by entropy minimisation. `src/lib/learn/semi-supervised.ts:2608` `omai-engine/learn`
-- estimator `featureUnion`: Concatenate the outputs of several transformers. `src/lib/learn/compose.ts:745` `omai-engine/learn`
-- estimator `federatedClassifier`: Federated averaging and FedProx classifier on simulated clients. `src/lib/learn/federated.ts:375` `omai-engine/learn`
-- estimator `fewShotNetwork`: Few-shot learning by episodes: prototypical and matching networks. `src/lib/learn/few-shot-network.ts:384` `omai-engine/learn`
+- estimator `featureUnion`: Concatenate the outputs of several transformers. `src/lib/learn/compose.ts:746` `omai-engine/learn`
+- estimator `federatedClassifier`: Federated averaging and FedProx classifier on simulated clients. `src/lib/learn/federated.ts:376` `omai-engine/learn`
+- estimator `fewShotNetwork`: Few-shot learning by episodes: prototypical and matching networks. `src/lib/learn/few-shot-network.ts:385` `omai-engine/learn`
 - estimator `gcnClassifier`: Graph convolutional network node classifier (semi-supervised GCN). `src/lib/learn/node-classification.ts:267` `omai-engine/learn`
 - estimator `graphAutoencoder`: Graph autoencoder: node vectors whose dot products predict edges. `src/lib/learn/graph-autoencoder.ts:567` `omai-engine/learn`
-- estimator `graphClassifier`: Graph classifier: message passing, pooling over each graph, batched. `src/lib/learn/graph-classification.ts:853` `omai-engine/learn`
-- estimator `graphRegressor`: Graph regressor: message passing, pooling over each graph, batched. `src/lib/learn/graph-classification.ts:905` `omai-engine/learn`
+- estimator `graphClassifier`: Graph classifier: message passing, pooling over each graph, batched. `src/lib/learn/graph-classification.ts:857` `omai-engine/learn`
+- estimator `graphRegressor`: Graph regressor: message passing, pooling over each graph, batched. `src/lib/learn/graph-classification.ts:909` `omai-engine/learn`
 - estimator `imageClassifier`: Classify small images with a network by name (LeNet, VGG, ResNet, ViT, gMLP). `src/lib/learn/image-classifier.ts:168` `omai-engine/learn`
 - estimator `implicitAlsRecommender`: Implicit-feedback ALS recommender. `src/lib/learn/recommender.ts:452` `omai-engine/learn`
 - estimator `independentOutputs`: One independent fit of a base estimator per output. `src/lib/learn/multioutput.ts:394` `omai-engine/learn`
@@ -90,27 +90,27 @@ Part of [learn](../learn.md).
 - estimator `kanClassifier`: Kolmogorov-Arnold network classifier. `src/lib/learn/kan.ts:443` `omai-engine/learn`
 - estimator `kanRegressor`: Kolmogorov-Arnold network regressor. `src/lib/learn/kan.ts:430` `omai-engine/learn`
 - estimator `kernelFisherDiscriminant`: Fisher discriminant in a kernel's feature space. `src/lib/learn/discriminant.ts:853` `omai-engine/learn`
-- estimator `labelModel`: Data-programming label model over labelling-function votes. `src/lib/learn/weak-supervision.ts:1129` `omai-engine/learn`
+- estimator `labelModel`: Data-programming label model over labelling-function votes. `src/lib/learn/weak-supervision.ts:1130` `omai-engine/learn`
 - estimator `labelPowerset`: Multilabel: each label combination as one class. `src/lib/learn/multilabel.ts:235` `omai-engine/learn`
 - estimator `labelPropagation`: Semi-supervised labelling by propagation over a neighbour graph. `src/lib/learn/semi-supervised.ts:1684` `omai-engine/learn`
-- estimator `labelProportionClassifier`: Learning from label proportions of bags. `src/lib/learn/weak-supervision.ts:2023` `omai-engine/learn`
+- estimator `labelProportionClassifier`: Learning from label proportions of bags. `src/lib/learn/weak-supervision.ts:2024` `omai-engine/learn`
 - estimator `labelSpreading`: Semi-supervised label spreading on a graph. `src/lib/learn/semi-supervised.ts:1707` `omai-engine/learn`
 - estimator `laplacianRlsClassifier`: Manifold-regularised least-squares classification. `src/lib/learn/semi-supervised.ts:2196` `omai-engine/learn`
 - estimator `laplacianRlsRegressor`: Manifold-regularised least-squares regression. `src/lib/learn/semi-supervised.ts:2216` `omai-engine/learn`
 - estimator `largeMarginNearestNeighbour`: Metric learning for k-nearest neighbours (LMNN). `src/lib/learn/metric-learning.ts:845` `omai-engine/learn`
 - estimator `lastLayerLaplaceEstimator`: Last-layer Laplace of a trained network with a linearised predictive. `src/lib/learn/laplace.ts:176` `omai-engine/learn`
 - estimator `lightGcnRecommender`: LightGCN recommender on the user-item graph. `src/lib/learn/recommender-graph.ts:389` `omai-engine/learn`
-- estimator `makePipeline`: Pipeline from unnamed steps. `src/lib/learn/compose.ts:686` `omai-engine/learn`
-- estimator `meanMapClassifier`: Mean map: learning from label proportions through the mean operator. `src/lib/learn/weak-supervision.ts:2264` `omai-engine/learn`
+- estimator `makePipeline`: Pipeline from unnamed steps. `src/lib/learn/compose.ts:687` `omai-engine/learn`
+- estimator `meanMapClassifier`: Mean map: learning from label proportions through the mean operator. `src/lib/learn/weak-supervision.ts:2265` `omai-engine/learn`
 - estimator `metricEncoder`: Metric learning with a network: mined triplets or proxy losses. `src/lib/learn/metric-encoder.ts:370` `omai-engine/learn`
 - estimator `mlKnn`: ML-kNN: multilabel k-nearest neighbours with Bayesian count posteriors. `src/lib/learn/ml-knn.ts:274` `omai-engine/learn`
 - estimator `mlpClassifier`: Multilayer perceptron classifier (scikit-learn's MLPClassifier) on the trainer base. `src/lib/learn/mlp.ts:184` `omai-engine/learn`
 - estimator `mlpRegressor`: Multilayer perceptron regressor (scikit-learn's MLPRegressor) on the trainer base. `src/lib/learn/mlp.ts:224` `omai-engine/learn`
 - estimator `multiOutputClassifier`: One classifier per output column. `src/lib/learn/multioutput.ts:478` `omai-engine/learn`
 - estimator `multiOutputRegressor`: One regressor per target column. `src/lib/learn/multioutput.ts:457` `omai-engine/learn`
-- estimator `multipleInstanceSvm`: Multiple-instance learning over bags. `src/lib/learn/weak-supervision.ts:2585` `omai-engine/learn`
+- estimator `multipleInstanceSvm`: Multiple-instance learning over bags. `src/lib/learn/weak-supervision.ts:2586` `omai-engine/learn`
 - estimator `naiveBayes`: Naive Bayes classifier with Gaussian, categorical or other likelihoods. `src/lib/learn/naive-bayes.ts:529` `omai-engine/learn`
-- estimator `nceEstimator`: Unnormalised density fitted by noise-contrastive estimation. `src/lib/learn/noise-contrastive.ts:253` `omai-engine/learn`
+- estimator `nceEstimator`: Unnormalised density fitted by noise-contrastive estimation. `src/lib/learn/noise-contrastive.ts:252` `omai-engine/learn`
 - estimator `nearestCentroid`: Nearest (shrunken) centroid classifier. `src/lib/learn/neighbours.ts:1128` `omai-engine/learn`
 - estimator `neighbourhoodComponentsAnalysis`: Metric learning by neighbourhood components analysis. `src/lib/learn/metric-learning.ts:453` `omai-engine/learn`
 - estimator `neighbourhoodLinkPredictor`: Link prediction from common neighbours, Adamic-Adar and other scores. `src/lib/learn/link-prediction.ts:113` `omai-engine/learn`
@@ -121,19 +121,19 @@ Part of [learn](../learn.md).
 - estimator `outputCode`: Multiclass by error-correcting output codes. `src/lib/learn/multiclass.ts:661` `omai-engine/learn`
 - estimator `physicsInformedNetwork`: Physics-informed network: solve an equation, or find its coefficients. `src/lib/learn/physics-informed-network.ts:660` `omai-engine/learn`
 - estimator `physicsInformedOscillator`: Physics-informed network (PINN) of a damped oscillator. `src/lib/learn/physics-informed.ts:270` `omai-engine/learn`
-- estimator `pipeline`: Chain of steps fitted in order, like sklearn Pipeline. `src/lib/learn/compose.ts:378` `omai-engine/learn`
+- estimator `pipeline`: Chain of steps fitted in order, like sklearn Pipeline. `src/lib/learn/compose.ts:379` `omai-engine/learn`
 - estimator `popularityRecommender`: Popularity recommender, the baseline. `src/lib/learn/recommender.ts:131` `omai-engine/learn`
-- estimator `progressiveKan`: KAN trained progressively: sparsify, prune, refine the grid. `src/lib/learn/kan-progressive.ts:434` `omai-engine/learn`
+- estimator `progressiveKan`: KAN trained progressively: sparsify, prune, refine the grid. `src/lib/learn/kan-progressive.ts:433` `omai-engine/learn`
 - estimator `prototypeClassifier`: Class-mean prototypes with a softmax over scaled distances, squared Euclidean or cosine. `src/lib/learn/prototype-classifier.ts:97` `omai-engine/learn`
-- estimator `puClassifier`: Linear classifier from positive and unlabelled data. `src/lib/learn/weak-supervision.ts:1643` `omai-engine/learn`
+- estimator `puClassifier`: Linear classifier from positive and unlabelled data. `src/lib/learn/weak-supervision.ts:1644` `omai-engine/learn`
 - estimator `radiusNeighboursClassifier`: Classify by the neighbours within a radius. `src/lib/learn/neighbours.ts:874` `omai-engine/learn`
 - estimator `radiusNeighboursRegressor`: Regress on the neighbours within a radius. `src/lib/learn/neighbours.ts:911` `omai-engine/learn`
 - estimator `rakel`: RAkEL: label powersets on random k-labelsets, voting per label. `src/lib/learn/multilabel-ensembles.ts:412` `omai-engine/learn`
-- estimator `rankingNceEstimator`: Conditional model fitted by ranking noise-contrastive estimation. `src/lib/learn/noise-contrastive.ts:308` `omai-engine/learn`
+- estimator `rankingNceEstimator`: Conditional model fitted by ranking noise-contrastive estimation. `src/lib/learn/noise-contrastive.ts:307` `omai-engine/learn`
 - estimator `regressorChain`: A chain of regressors over several targets. `src/lib/learn/multioutput.ts:502` `omai-engine/learn`
 - estimator `relevantComponentAnalysis`: Metric learning from chunklets: whitens by the within-chunklet covariance. `src/lib/learn/relevant-components.ts:148` `omai-engine/learn`
-- estimator `rfe`: Recursive feature elimination. `src/lib/learn/feature-selection-wrappers.ts:410` `omai-engine/learn`
-- estimator `rfecv`: Recursive feature elimination with the size chosen by cross-validation. `src/lib/learn/feature-selection-wrappers.ts:694` `omai-engine/learn`
+- estimator `rfe`: Recursive feature elimination. `src/lib/learn/feature-selection-wrappers.ts:411` `omai-engine/learn`
+- estimator `rfecv`: Recursive feature elimination with the size chosen by cross-validation. `src/lib/learn/feature-selection-wrappers.ts:696` `omai-engine/learn`
 - estimator `s3vm`: Transductive support vector machine. `src/lib/learn/semi-supervised.ts:2456` `omai-engine/learn`
 - estimator `selectByPValue`: Feature selection by p-values. `src/lib/learn/feature-selection.ts:454` `omai-engine/learn`
 - estimator `selectFromModel`: Keep the features a fitted model finds important. `src/lib/learn/feature-selection.ts:522` `omai-engine/learn`
@@ -143,64 +143,64 @@ Part of [learn](../learn.md).
 - estimator `selfTraining`: Semi-supervised self-training around a probabilistic classifier. `src/lib/learn/semi-supervised.ts:488` `omai-engine/learn`
 - estimator `semiSupervisedClassifier`: Semi-supervised network: mean teacher, FixMatch, pseudo-labels, VAT. `src/lib/learn/semi-supervised-network.ts:468` `omai-engine/learn`
 - estimator `sequenceModelTrainer`: Train a next-token or sequence-to-sequence model. `src/lib/learn/sequence-model.ts:149` `omai-engine/learn`
-- estimator `sequentialFeatureSelector`: Greedy forward or backward feature selection. `src/lib/learn/feature-selection-wrappers.ts:805` `omai-engine/learn`
-- estimator `simclr`: SimCLR: an encoder learnt without labels from two views of each row. `src/lib/learn/self-supervised.ts:656` `omai-engine/learn`
+- estimator `sequentialFeatureSelector`: Greedy forward or backward feature selection. `src/lib/learn/feature-selection-wrappers.ts:807` `omai-engine/learn`
+- estimator `simclr`: SimCLR: an encoder learnt without labels from two views of each row. `src/lib/learn/self-supervised.ts:657` `omai-engine/learn`
 - estimator `slimRecommender`: SLIM recommender, sparse item weights. `src/lib/learn/recommender-linear.ts:355` `omai-engine/learn`
-- estimator `stabilitySelection`: Feature selection stable across subsamples. `src/lib/learn/feature-selection-wrappers.ts:997` `omai-engine/learn`
+- estimator `stabilitySelection`: Feature selection stable across subsamples. `src/lib/learn/feature-selection-wrappers.ts:999` `omai-engine/learn`
 - estimator `svdppRecommender`: SVD++ recommender, factors with implicit feedback. `src/lib/learn/recommender-factors.ts:82` `omai-engine/learn`
 - estimator `svfm`: Stochastic vector field mixture: a neural ODE with several fields chosen by weights. `src/lib/learn/svfm.ts:826` `omai-engine/learn`
-- estimator `transformedTargetRegressor`: Regression on a transformed target. `src/lib/learn/compose.ts:1065` `omai-engine/learn`
+- estimator `transformedTargetRegressor`: Regression on a transformed target. `src/lib/learn/compose.ts:1066` `omai-engine/learn`
 - estimator `treeAugmentedNaiveBayes`: Naive Bayes with a tree of feature dependencies. `src/lib/learn/naive-bayes.ts:1026` `omai-engine/learn`
 - estimator `triTraining`: Semi-supervised tri-training. `src/lib/learn/semi-supervised.ts:1224` `omai-engine/learn`
 - estimator `userKnnRecommender`: User-based nearest-neighbour recommender. `src/lib/learn/recommender.ts:345` `omai-engine/learn`
 - estimator `varianceThreshold`: Drop low-variance features. `src/lib/learn/feature-selection.ts:324` `omai-engine/learn`
-- estimator `variationalAutoencoder`: Variational autoencoder (beta-VAE) on the trainer base. `src/lib/learn/vae.ts:211` `omai-engine/learn`
+- estimator `variationalAutoencoder`: Variational autoencoder (beta-VAE) on the trainer base. `src/lib/learn/vae.ts:212` `omai-engine/learn`
 - estimator `variationalGraphAutoencoder`: Variational graph autoencoder (VGAE) for links and node vectors. `src/lib/learn/graph-autoencoder.ts:596` `omai-engine/learn`
-- estimator `vectorQuantisedAutoencoder`: Vector-quantised autoencoder (VQ-VAE) on the trainer base. `src/lib/learn/vae.ts:496` `omai-engine/learn`
+- estimator `vectorQuantisedAutoencoder`: Vector-quantised autoencoder (VQ-VAE) on the trainer base. `src/lib/learn/vae.ts:497` `omai-engine/learn`
 
-- algorithm `adaptiveConformalAlgorithm`: Adaptive conformal inference for drifting streams. `src/lib/learn/conformal.ts:868` `omai-engine/learn`
+- algorithm `adaptiveConformalAlgorithm`: Adaptive conformal inference for drifting streams. `src/lib/learn/conformal.ts:869` `omai-engine/learn`
 - algorithm `adwinAlgorithm`: ADWIN drift detection. `src/lib/learn/drift.ts:564` `omai-engine/learn`
-- algorithm `bayesianCoresetAlgorithm`: Bayesian coreset construction. `src/lib/learn/coresets.ts:657` `omai-engine/learn`
-- algorithm `biasVarianceAlgorithm`: Monte Carlo bias-variance study. `src/lib/learn/theory.ts:1361` `omai-engine/learn`
+- algorithm `bayesianCoresetAlgorithm`: Bayesian coreset construction. `src/lib/learn/coresets.ts:658` `omai-engine/learn`
+- algorithm `biasVarianceAlgorithm`: Monte Carlo bias-variance study. `src/lib/learn/theory.ts:1362` `omai-engine/learn`
 - algorithm `continualAlgorithm`: Learn tasks in turn: plain, rehearsal or elastic weight consolidation. `src/lib/learn/continual.ts:238` `omai-engine/learn`
 - algorithm `contrastiveDualEncoderAlgorithm`: Train two towers contrastively on paired views, recording retrieval, alignment and the modality gap. `src/lib/learn/contrastive-dual-encoder.ts:277` `omai-engine/learn`
-- algorithm `crossConformalAlgorithm`: Jackknife+ and CV+ conformal folds. `src/lib/learn/conformal.ts:383` `omai-engine/learn`
+- algorithm `crossConformalAlgorithm`: Jackknife+ and CV+ conformal folds. `src/lib/learn/conformal.ts:384` `omai-engine/learn`
 - algorithm `dbnAlgorithm`: DBN click model by EM. `src/lib/learn/click-models.ts:503` `omai-engine/learn`
 - algorithm `ddmAlgorithm`: Drift detection method (DDM). `src/lib/learn/drift.ts:154` `omai-engine/learn`
 - algorithm `deepEnsembleAlgorithm`: Deep ensembles. `src/lib/learn/uncertainty.ts:325` `omai-engine/learn`
-- algorithm `degreesOfFreedomAlgorithm`: Effective degrees of freedom by simulation. `src/lib/learn/theory.ts:1472` `omai-engine/learn`
-- algorithm `domainAdaptationAlgorithm`: Unsupervised domain adaptation loop: source-only, importance, CORAL, MMD and DANN. `src/lib/learn/domain-adaptation.ts:232` `omai-engine/learn`
-- algorithm `dpSgdAlgorithm`: Differentially private SGD. `src/lib/learn/dp-sgd.ts:489` `omai-engine/learn`
+- algorithm `degreesOfFreedomAlgorithm`: Effective degrees of freedom by simulation. `src/lib/learn/theory.ts:1476` `omai-engine/learn`
+- algorithm `domainAdaptationAlgorithm`: Unsupervised domain adaptation loop: source-only, importance, CORAL, MMD and DANN. `src/lib/learn/domain-adaptation.ts:233` `omai-engine/learn`
+- algorithm `dpSgdAlgorithm`: Differentially private SGD. `src/lib/learn/dp-sgd.ts:490` `omai-engine/learn`
 - algorithm `eddmAlgorithm`: Early drift detection method (EDDM). `src/lib/learn/drift.ts:329` `omai-engine/learn`
 - algorithm `emPriorAdjustmentAlgorithm`: EM adjustment for label shift. `src/lib/learn/shift.ts:329` `omai-engine/learn`
-- algorithm `federatedAveragingAlgorithm`: Federated averaging and FedProx, one round a step. `src/lib/learn/federated.ts:197` `omai-engine/learn`
+- algorithm `federatedAveragingAlgorithm`: Federated averaging and FedProx, one round a step. `src/lib/learn/federated.ts:198` `omai-engine/learn`
 - algorithm `gradientLeakageAlgorithm`: Gradient leakage attack on training data. `src/lib/learn/privacy-attacks.ts:684` `omai-engine/learn`
-- algorithm `herdingAlgorithm`: Kernel herding. `src/lib/learn/coresets.ts:301` `omai-engine/learn`
-- algorithm `kCenterGreedyAlgorithm`: Farthest-first coreset selection. `src/lib/learn/coresets.ts:98` `omai-engine/learn`
-- algorithm `knockoffScaleAlgorithm`: Scale for model-X knockoffs. `src/lib/learn/knockoffs.ts:114` `omai-engine/learn`
+- algorithm `herdingAlgorithm`: Kernel herding. `src/lib/learn/coresets.ts:302` `omai-engine/learn`
+- algorithm `kCenterGreedyAlgorithm`: Farthest-first coreset selection. `src/lib/learn/coresets.ts:99` `omai-engine/learn`
+- algorithm `knockoffScaleAlgorithm`: Scale for model-X knockoffs. `src/lib/learn/knockoffs.ts:115` `omai-engine/learn`
 - algorithm `kswinAlgorithm`: KSWIN drift detection. `src/lib/learn/drift.ts:749` `omai-engine/learn`
-- algorithm `lassoStabilityAlgorithm`: Stability selection with the lasso. `src/lib/learn/stability-selection.ts:153` `omai-engine/learn`
+- algorithm `lassoStabilityAlgorithm`: Stability selection with the lasso. `src/lib/learn/stability-selection.ts:154` `omai-engine/learn`
 - algorithm `lightGcnAlgorithm`: LightGCN graph recommender trained by ranking. `src/lib/learn/recommender-graph.ts:247` `omai-engine/learn`
-- algorithm `mcDropoutAlgorithm`: Monte Carlo dropout predictions. `src/lib/learn/uncertainty.ts:516` `omai-engine/learn`
+- algorithm `mcDropoutAlgorithm`: Monte Carlo dropout predictions. `src/lib/learn/uncertainty.ts:515` `omai-engine/learn`
 - algorithm `modelInversionAlgorithm`: Model inversion attack. `src/lib/learn/privacy-attacks.ts:531` `omai-engine/learn`
 - algorithm `mrmrAlgorithm`: mRMR feature selection. `src/lib/learn/mrmr.ts:100` `omai-engine/learn`
 - algorithm `pavaAlgorithm`: Pool adjacent violators (isotonic regression). `src/lib/learn/pava.ts:172` `omai-engine/learn`
 - algorithm `physicsInformedAlgorithm`: Train a physics-informed network, recording losses, field and collocation points. `src/lib/learn/physics-informed-network.ts:356` `omai-engine/learn`
 - algorithm `positionBasedAlgorithm`: Position-based click model by EM. `src/lib/learn/click-models.ts:147` `omai-engine/learn`
-- algorithm `rademacherAlgorithm`: Empirical Rademacher complexity by Monte Carlo. `src/lib/learn/theory.ts:541` `omai-engine/learn`
-- algorithm `reliefAlgorithm`: Relief and ReliefF feature weighting. `src/lib/learn/relief.ts:82` `omai-engine/learn`
+- algorithm `rademacherAlgorithm`: Empirical Rademacher complexity by Monte Carlo. `src/lib/learn/theory.ts:542` `omai-engine/learn`
+- algorithm `reliefAlgorithm`: Relief and ReliefF feature weighting. `src/lib/learn/relief.ts:83` `omai-engine/learn`
 - algorithm `selfPacedAlgorithm`: Self-paced learning, easy rows first, one refit per step. `src/lib/learn/self-paced.ts:201` `omai-engine/learn`
 - algorithm `slimAlgorithm`: SLIM item weights by non-negative elastic nets. `src/lib/learn/recommender-linear.ts:236` `omai-engine/learn`
-- algorithm `streamActiveLearningAlgorithm`: Stream-based active learning. `src/lib/learn/stream-active-learning.ts:198` `omai-engine/learn`
+- algorithm `streamActiveLearningAlgorithm`: Stream-based active learning. `src/lib/learn/stream-active-learning.ts:199` `omai-engine/learn`
 - algorithm `svfmAlgorithm`: Train a stochastic vector field mixture, recording the mixing weights and component paths. `src/lib/learn/svfm.ts:496` `omai-engine/learn`
 
 - table `dualLosses`: Dual encoder losses: CLIP softmax and SigLIP sigmoid. `src/lib/learn/dual-encoder.ts:99` `omai-engine/learn`
-- table `fewShotMethods`: Few-shot methods: prototypical and matching networks. `src/lib/learn/few-shot-network.ts:117` `omai-engine/learn`
+- table `fewShotMethods`: Few-shot methods: prototypical and matching networks. `src/lib/learn/few-shot-network.ts:118` `omai-engine/learn`
 - table `graphLayers`: Message-passing layers of a graph network as one slot. `src/lib/learn/graph-classification.ts:128` `omai-engine/learn`
 - table `graphPoolings`: Graph poolings: sum, mean, max, attention, top-k and DiffPool. `src/lib/learn/graph-classification.ts:274` `omai-engine/learn`
-- table `kliepSolvers`: Solver slot for KLIEP density-ratio estimation. `src/lib/learn/density-ratio.ts:441` `omai-engine/learn`
+- table `kliepSolvers`: Solver slot for KLIEP density-ratio estimation. `src/lib/learn/density-ratio.ts:442` `omai-engine/learn`
 - table `lmnnSolvers`: Solvers for the LMNN loss. `src/lib/learn/metric-learning.ts:694` `omai-engine/learn`
 - table `metricLosses`: Metric losses: mined triplets, supervised contrastive, ProxyNCA, Proxy-Anchor. `src/lib/learn/metric-encoder.ts:157` `omai-engine/learn`
 - table `semiSupervisedMethods`: Semi-supervised loss terms: pseudo-labels, consistency, mean teacher, VAT, FixMatch. `src/lib/learn/semi-supervised-network.ts:264` `omai-engine/learn`
-- table `ulsifSolvers`: Solver slot for uLSIF density-ratio estimation. `src/lib/learn/density-ratio.ts:700` `omai-engine/learn`
+- table `ulsifSolvers`: Solver slot for uLSIF density-ratio estimation. `src/lib/learn/density-ratio.ts:701` `omai-engine/learn`
 - table `viewMakers`: Augmented views of rows for learning without labels: tabular or image. `src/lib/learn/views.ts:177` `omai-engine/learn`

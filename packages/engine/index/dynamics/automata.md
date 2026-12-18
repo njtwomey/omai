@@ -8,7 +8,7 @@ Part of [dynamics](../dynamics.md).
 
 - function `elementaryStep`: One generation of an elementary automaton. `src/lib/dynamics/automata/elementary.ts:98` `omai-engine/dynamics/automata`
 - function `lifeStep`: One generation of a life-like rule. `src/lib/dynamics/automata/life.ts:244` `omai-engine/dynamics/automata`
-- function `trafficDiagram`: Fundamental diagram of a traffic ring. `src/lib/dynamics/automata/traffic.ts:224` `omai-engine/dynamics/automata`
+- function `trafficDiagram`: Fundamental diagram of a traffic ring. `src/lib/dynamics/automata/traffic.ts:225` `omai-engine/dynamics/automata`
 
 - algorithm `elementaryAutomaton`: Elementary cellular automaton. `src/lib/dynamics/automata/elementary.ts:349` `omai-engine/dynamics/automata`
 - algorithm `forestFire`: Drossel-Schwabl forest fire model. `src/lib/dynamics/automata/forest-fire.ts:125` `omai-engine/dynamics/automata`
@@ -16,7 +16,7 @@ Part of [dynamics](../dynamics.md).
 - algorithm `latticeBoltzmann`: Lattice Boltzmann fluid simulation. `src/lib/dynamics/automata/boltzmann.ts:253` `omai-engine/dynamics/automata`
 - algorithm `latticeGas`: Lattice gas automaton. `src/lib/dynamics/automata/lattice-gas.ts:363` `omai-engine/dynamics/automata`
 - algorithm `lifeAutomaton`: Life-like cellular automaton (Conway and variants). `src/lib/dynamics/automata/life.ts:367` `omai-engine/dynamics/automata`
-- algorithm `nagelSchreckenberg`: Nagel-Schreckenberg traffic model. `src/lib/dynamics/automata/traffic.ts:157` `omai-engine/dynamics/automata`
+- algorithm `nagelSchreckenberg`: Nagel-Schreckenberg traffic model. `src/lib/dynamics/automata/traffic.ts:158` `omai-engine/dynamics/automata`
 - algorithm `sandpileAlgorithm`: Abelian sandpile. `src/lib/dynamics/automata/sandpile.ts:246` `omai-engine/dynamics/automata`
 - algorithm `schelling`: Schelling's segregation model. `src/lib/dynamics/automata/schelling.ts:195` `omai-engine/dynamics/automata`
 - algorithm `sugarscape`: Sugarscape agent economy. `src/lib/dynamics/automata/sugarscape.ts:160` `omai-engine/dynamics/automata`

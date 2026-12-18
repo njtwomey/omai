@@ -10,7 +10,7 @@ Parameter selection for anything, Optuna style: studies of trials over spaces, o
 - structure `study.ts` (file): Studies and trials: the record of a parameter search. `src/lib/tune/study.ts:1` `omai-engine/tune`
 
 - function `averageRank`: Order the candidates of a table of losses by their rank averaged over the tasks. `src/lib/tune/portfolio.ts:317` `omai-engine/tune`
-- function `estimatorFor`: The estimator with one configuration's parameters applied. `src/lib/tune/estimators.ts:50` `omai-engine/tune`
+- function `estimatorFor`: The estimator with one configuration's parameters applied. `src/lib/tune/estimators.ts:51` `omai-engine/tune`
 - function `expectedMaxOfDraws`: Expected best score of b random draws from a pool, the tuning budget curve. `src/lib/tune/budgets.ts:71` `omai-engine/tune`
 - function `fanovaTable`: Exact functional ANOVA of a table over a grid: main effects, pair interactions and shares. `src/lib/tune/fanova-table.ts:98` `omai-engine/tune`
 - function `fitForestSurrogate`: Random-forest surrogate with a mean and spread, for Bayesian optimisation. `src/lib/tune/forest-surrogate.ts:101` `omai-engine/tune`
@@ -22,10 +22,10 @@ Parameter selection for anything, Optuna style: studies of trials over spaces, o
 - function `portfolioLoss`: Loss of a portfolio on a table of losses over tasks, with the member covering each task. `src/lib/tune/portfolio.ts:229` `omai-engine/tune`
 - function `tune`: Run a study of an objective over a space with a sampler. `src/lib/tune/tuning.ts:461` `omai-engine/tune`
 
-- estimator `gridSearchCv`: Grid search over hyperparameters with cross-validation. `src/lib/tune/wrappers.ts:399` `omai-engine/tune`
-- estimator `halvingGridSearchCv`: Successive-halving grid search. `src/lib/tune/wrappers.ts:618` `omai-engine/tune`
-- estimator `halvingRandomSearchCv`: Successive-halving random search. `src/lib/tune/wrappers.ts:657` `omai-engine/tune`
-- estimator `randomizedSearchCv`: Random search with cross-validation. `src/lib/tune/wrappers.ts:449` `omai-engine/tune`
+- estimator `gridSearchCv`: Grid search over hyperparameters with cross-validation. `src/lib/tune/wrappers.ts:400` `omai-engine/tune`
+- estimator `halvingGridSearchCv`: Successive-halving grid search. `src/lib/tune/wrappers.ts:619` `omai-engine/tune`
+- estimator `halvingRandomSearchCv`: Successive-halving random search. `src/lib/tune/wrappers.ts:658` `omai-engine/tune`
+- estimator `randomizedSearchCv`: Random search with cross-validation. `src/lib/tune/wrappers.ts:450` `omai-engine/tune`
 
 - algorithm `bayesianOptimisationAlgorithm`: Bayesian optimisation over a box with the posterior and acquisition in every state. `src/lib/tune/bayesian-loop.ts:299` `omai-engine/tune`
 - algorithm `bohbAlgorithm`: BOHB: Hyperband brackets with configurations drawn from a TPE model. `src/lib/tune/bohb.ts:199` `omai-engine/tune`

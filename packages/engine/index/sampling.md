@@ -44,7 +44,7 @@ Monte Carlo, BlackJAX and ArviZ style: log-density targets, Metropolis, Barker, 
 - algorithm `svgdAlgorithm`: Stein variational gradient descent. `src/lib/sampling/langevin.ts:482` `omai-engine/sampling`
 - algorithm `varianceReductionAlgorithm`: Antithetic, control-variate and stratified Monte Carlo. `src/lib/sampling/variance-reduction.ts:711` `omai-engine/sampling`
 
-- table `rejectionSamplers`: The exact samplers as one slot. `src/lib/sampling/rejection-options.ts:89` `omai-engine/sampling`
+- table `rejectionSamplers`: The exact samplers as one slot. `src/lib/sampling/rejection-options.ts:87` `omai-engine/sampling`
 
 ## sampling/diagnostics
 

@@ -24,4 +24,4 @@ Kernel methods built on the kernels of `kernels`: closed-form kernel ridge regre
 - estimator `qklms`: Kernel LMS with a quantised dictionary. `src/lib/kernel-methods/online-learners.ts:442` `omai-engine/kernel-methods`
 
 - algorithm `kernelPlsAlgorithm`: Kernel partial least squares, stepped. `src/lib/kernel-methods/kernel-multivariate.ts:276` `omai-engine/kernel-methods`
-- algorithm `mklAlgorithm`: Multiple kernel learning. `src/lib/kernel-methods/multiple-kernel.ts:403` `omai-engine/kernel-methods`
+- algorithm `mklAlgorithm`: Multiple kernel learning. `src/lib/kernel-methods/multiple-kernel.ts:404` `omai-engine/kernel-methods`

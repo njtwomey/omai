@@ -8,7 +8,7 @@ Clustering as traced `Algorithm`s with estimators on the iterative base: k-means
 
 - function `clusterwiseStability`: Cluster-wise Jaccard stability of a clustering under bootstrap or subsampling. `src/lib/cluster/stability.ts:70` `omai-engine/cluster`
 - function `coAssociation`: Co-association matrix of clusterings of random subsamples. `src/lib/cluster/consensus.ts:283` `omai-engine/cluster`
-- function `consensusSweep`: Choose the number of clusters by consensus clustering. `src/lib/cluster/consensus.ts:453` `omai-engine/cluster`
+- function `consensusSweep`: Choose the number of clusters by consensus clustering. `src/lib/cluster/consensus.ts:456` `omai-engine/cluster`
 - function `decTarget`: The sharpened target of deep embedded clustering. `src/lib/cluster/deep.ts:119` `omai-engine/cluster`
 - function `gapStatistic`: Gap statistic for choosing the number of clusters. `src/lib/cluster/validity.ts:147` `omai-engine/cluster`
 - function `hopkinsStatistic`: Hopkins statistic of clustering tendency against uniform reference points. `src/lib/cluster/tendency.ts:74` `omai-engine/cluster`
@@ -20,7 +20,7 @@ Clustering as traced `Algorithm`s with estimators on the iterative base: k-means
 - estimator `agglomerativeClustering`: Agglomerative clustering with the linkage matrix. `src/lib/cluster/hierarchical.ts:545` `omai-engine/cluster`
 - estimator `birch`: BIRCH clustering: a tree of clustering features, one row at a time. `src/lib/cluster/hierarchical.ts:876` `omai-engine/cluster`
 - estimator `bisectingKMeans`: Bisecting k-means; Elkan and kernel k-means beside it. `src/lib/cluster/kmeans-variants.ts:457` `omai-engine/cluster`
-- estimator `consensusClustering`: Consensus clustering over random subsamples. `src/lib/cluster/consensus.ts:381` `omai-engine/cluster`
+- estimator `consensusClustering`: Consensus clustering over random subsamples. `src/lib/cluster/consensus.ts:384` `omai-engine/cluster`
 - estimator `copKMeans`: k-means under must-link and cannot-link constraints. `src/lib/cluster/constrained.ts:286` `omai-engine/cluster`
 - estimator `dbscan`: DBSCAN density clustering. `src/lib/cluster/density.ts:236` `omai-engine/cluster`
 - estimator `deepEmbeddedClustering`: Deep embedded clustering: a learned code with self-sharpening clusters. `src/lib/cluster/deep.ts:595` `omai-engine/cluster`

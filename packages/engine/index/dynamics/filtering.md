@@ -8,25 +8,25 @@ Part of [dynamics](../dynamics.md).
 
 - function `binarySegmentation`: Binary segmentation. `src/lib/dynamics/filtering/changepoint.ts:790` `omai-engine/dynamics/filtering`
 - function `bocpd`: Bayesian online changepoint detection over a whole series. `src/lib/dynamics/filtering/changepoint.ts:343` `omai-engine/dynamics/filtering`
-- function `bootstrapParticleFilter`: The bootstrap particle filter. `src/lib/dynamics/filtering/particle.ts:538` `omai-engine/dynamics/filtering`
+- function `bootstrapParticleFilter`: The bootstrap particle filter. `src/lib/dynamics/filtering/particle.ts:536` `omai-engine/dynamics/filtering`
 - function `constantVelocityModel`: Constant-velocity tracking model for the Kalman filter, positions observed. `src/lib/dynamics/filtering/tracking.ts:64` `omai-engine/dynamics/filtering`
-- function `ensembleKalmanFilter`: The ensemble Kalman filter with perturbed observations. `src/lib/dynamics/filtering/nonlinear.ts:755` `omai-engine/dynamics/filtering`
+- function `ensembleKalmanFilter`: The ensemble Kalman filter with perturbed observations. `src/lib/dynamics/filtering/nonlinear.ts:754` `omai-engine/dynamics/filtering`
 - function `extendedKalmanFilter`: The extended Kalman filter. `src/lib/dynamics/filtering/nonlinear.ts:385` `omai-engine/dynamics/filtering`
 - function `kalmanEm`: Fit a linear-Gaussian state-space model by EM (see emAlgorithm). `src/lib/dynamics/filtering/em.ts:272` `omai-engine/dynamics/filtering`
 - function `kalmanFilter`: Kalman filter over a sequence; rtsSmoother smooths it. `src/lib/dynamics/filtering/kalman.ts:417` `omai-engine/dynamics/filtering`
 - function `mapChangepoints`: Changepoints from the run-length posterior, thresholded. `src/lib/dynamics/filtering/changepoint.ts:387` `omai-engine/dynamics/filtering`
 - function `particleGibbs`: Particle Gibbs with ancestor sampling: conditional SMC path sweeps and parameter moves. `src/lib/dynamics/filtering/pmcmc.ts:381` `omai-engine/dynamics/filtering`
-- function `particleSmoother`: Particle smoothing by forward filtering, backward simulation. `src/lib/dynamics/filtering/particle.ts:605` `omai-engine/dynamics/filtering`
+- function `particleSmoother`: Particle smoothing by forward filtering, backward simulation. `src/lib/dynamics/filtering/particle.ts:603` `omai-engine/dynamics/filtering`
 - function `pelt`: PELT, pruned exact linear time optimal partitioning. `src/lib/dynamics/filtering/changepoint.ts:611` `omai-engine/dynamics/filtering`
 - function `pmmhKernel`: Particle marginal Metropolis-Hastings kernel: random walk on parameters with a particle filter's likelihood. `src/lib/dynamics/filtering/pmcmc.ts:124` `omai-engine/dynamics/filtering`
 - function `rtsSmoother`: The Rauch-Tung-Striebel smoother. `src/lib/dynamics/filtering/kalman.ts:583` `omai-engine/dynamics/filtering`
 - function `steadyStateKalman`: The steady-state Kalman filter. `src/lib/dynamics/filtering/kalman.ts:670` `omai-engine/dynamics/filtering`
 - function `unscentedKalmanFilter`: The unscented Kalman filter. `src/lib/dynamics/filtering/nonlinear.ts:616` `omai-engine/dynamics/filtering`
 
-- algorithm `auxiliaryParticleAlgorithm`: Auxiliary particle filter. `src/lib/dynamics/filtering/particle.ts:465` `omai-engine/dynamics/filtering`
+- algorithm `auxiliaryParticleAlgorithm`: Auxiliary particle filter. `src/lib/dynamics/filtering/particle.ts:464` `omai-engine/dynamics/filtering`
 - algorithm `binarySegmentationAlgorithm`: Changepoint detection by binary segmentation. `src/lib/dynamics/filtering/changepoint.ts:696` `omai-engine/dynamics/filtering`
 - algorithm `bocpdAlgorithm`: Bayesian online changepoint detection. `src/lib/dynamics/filtering/changepoint.ts:237` `omai-engine/dynamics/filtering`
-- algorithm `bootstrapParticleAlgorithm`: Bootstrap particle filter. `src/lib/dynamics/filtering/particle.ts:429` `omai-engine/dynamics/filtering`
+- algorithm `bootstrapParticleAlgorithm`: Bootstrap particle filter. `src/lib/dynamics/filtering/particle.ts:428` `omai-engine/dynamics/filtering`
 - algorithm `emAlgorithm`: EM for linear-Gaussian state-space model parameters. `src/lib/dynamics/filtering/em.ts:166` `omai-engine/dynamics/filtering`
 - algorithm `ensembleKalmanAlgorithm`: Ensemble Kalman filter. `src/lib/dynamics/filtering/nonlinear.ts:670` `omai-engine/dynamics/filtering`
 - algorithm `extendedKalmanAlgorithm`: Extended Kalman filter. `src/lib/dynamics/filtering/nonlinear.ts:329` `omai-engine/dynamics/filtering`

@@ -15,7 +15,7 @@ Part of [learn](../learn.md).
 - structure `sweep.ts` (file): Sweep and race: run an inner method over a grid of knobs. `src/lib/learn/bases/sweep.ts:1` `omai-engine/learn`
 - structure `trainer.ts` (file): Trainer base: minibatch training of an nn module as a session. `src/lib/learn/bases/trainer.ts:1` `omai-engine/learn`
 
-- function `agentSession`: A session of any agent's training run, with agentAt and fork. `src/lib/learn/bases/agent.ts:498` `omai-engine/learn`
+- function `agentSession`: A session of any agent's training run, with agentAt and fork. `src/lib/learn/bases/agent.ts:504` `omai-engine/learn`
 - function `defineEstimator`: Build an estimator with nothing to observe from a spec. `src/lib/learn/bases/defined.ts:152` `omai-engine/learn`
 - function `defineExplainedEstimator`: Build an estimator with nothing to observe whose fits carry records. `src/lib/learn/bases/defined.ts:195` `omai-engine/learn`
 - function `observable`: Build an estimator with typed, opt-in observables. `src/lib/learn/bases/observable.ts:342` `omai-engine/learn`

@@ -56,5 +56,5 @@ Part of [nn](../nn.md).
 - algorithm `pgdAlgorithm`: Projected gradient descent adversarial attack. `src/lib/nn/adversarial.ts:379` `omai-engine/nn`
 - algorithm `ringAttentionAlgorithm`: Ring attention schedule over devices with the online-softmax merge, one hop per step. `src/lib/nn/ring-attention.ts:187` `omai-engine/nn`
 - algorithm `smoothingAlgorithm`: Randomised smoothing certification. `src/lib/nn/certify.ts:348` `omai-engine/nn`
-- algorithm `squareAlgorithm`: Square black-box adversarial attack. `src/lib/nn/adversarial.ts:1089` `omai-engine/nn`
+- algorithm `squareAlgorithm`: Square black-box adversarial attack. `src/lib/nn/adversarial.ts:1090` `omai-engine/nn`
 - algorithm `swagAlgorithm`: Collect SWAG weight moments along training. `src/lib/nn/swag.ts:253` `omai-engine/nn`

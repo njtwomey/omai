@@ -17,11 +17,11 @@ Part of [linear](../linear.md).
 - function `biweightEfficiency`: Asymptotic efficiency of the biweight M-estimator. `src/lib/linear/mm.ts:132` `omai-engine/linear`
 - function `biweightEfficiencyConstant`: Biweight tuning constant for a stated efficiency. `src/lib/linear/mm.ts:158` `omai-engine/linear`
 - function `biweightRho`: Tukey biweight loss scaled from 0 to 1. `src/lib/linear/mm.ts:74` `omai-engine/linear`
-- function `cvGlmPath`: Cross-validated deviance along a GLM elastic-net path; best and one-standard-error penalties. `src/lib/linear/glm-path.ts:299` `omai-engine/linear`
+- function `cvGlmPath`: Cross-validated deviance along a GLM elastic-net path; best and one-standard-error penalties. `src/lib/linear/glm-path.ts:300` `omai-engine/linear`
 - function `forwardStagewisePath`: The coefficient path of forward stagewise regression. `src/lib/linear/stagewise.ts:219` `omai-engine/linear`
-- function `glmInfluence`: Leverage, standardised residuals and Cook's distance of a GLM. `src/lib/linear/glm-diagnostics.ts:142` `omai-engine/linear`
-- function `glmPath`: Elastic-net path for GLM families with warm starts, standardisation, offset and penalty factors. `src/lib/linear/glm-path.ts:134` `omai-engine/linear`
-- function `glmResiduals`: Residuals of a fitted generalised linear model. `src/lib/linear/glm-diagnostics.ts:77` `omai-engine/linear`
+- function `glmInfluence`: Leverage, standardised residuals and Cook's distance of a GLM. `src/lib/linear/glm-diagnostics.ts:143` `omai-engine/linear`
+- function `glmPath`: Elastic-net path for GLM families with warm starts, standardisation, offset and penalty factors. `src/lib/linear/glm-path.ts:135` `omai-engine/linear`
+- function `glmResiduals`: Residuals of a fitted generalised linear model. `src/lib/linear/glm-diagnostics.ts:78` `omai-engine/linear`
 - function `lmsScale`: Error scale implied by a least-median-of-squares fit. `src/lib/linear/lms.ts:274` `omai-engine/linear`
 - function `ltsConsistencyFactor`: Consistency factor of the least-trimmed-squares scale. `src/lib/linear/lts.ts:246` `omai-engine/linear`
 - function `mScale`: M-scale of residuals with Tukey's biweight, breakdown up to 0.5. `src/lib/linear/mm.ts:226` `omai-engine/linear`
@@ -36,7 +36,7 @@ Part of [linear](../linear.md).
 
 - estimator `adaptiveLasso`: Adaptive lasso: lasso penalised by reciprocals of a first estimate. `src/lib/linear/adaptive-lasso.ts:134` `omai-engine/linear`
 - estimator `ardRegression`: Linear regression with a learnt precision per weight; irrelevant features are pruned. `src/lib/linear/ard.ts:431` `omai-engine/linear`
-- estimator `bayesianLogistic`: Logistic regression with a Gaussian prior, Laplace posterior and moderated predictive. `src/lib/linear/bayesian-logistic.ts:173` `omai-engine/linear`
+- estimator `bayesianLogistic`: Logistic regression with a Gaussian prior, Laplace posterior and moderated predictive. `src/lib/linear/bayesian-logistic.ts:174` `omai-engine/linear`
 - estimator `bayesianOnlineLinear`: Online Bayesian linear regression. `src/lib/linear/bayesian-online.ts:269` `omai-engine/linear`
 - estimator `deming`: Deming regression with noise in both variables. `src/lib/linear/errors-in-variables.ts:152` `omai-engine/linear`
 - estimator `expectileRegressor`: Linear expectile regression. `src/lib/linear/expectile.ts:365` `omai-engine/linear`
@@ -80,7 +80,7 @@ Part of [linear](../linear.md).
 - algorithm `bayesianLinearAlgorithm`: Bayesian linear regression, one batch at a time. `src/lib/linear/bayesian.ts:301` `omai-engine/linear`
 - algorithm `countModelAlgorithm`: Zero-inflated or hurdle count regression, stepped. `src/lib/linear/zero-inflated.ts:555` `omai-engine/linear`
 - algorithm `forwardStagewiseAlgorithm`: Forward stagewise regression, one small coefficient step at a time. `src/lib/linear/stagewise.ts:115` `omai-engine/linear`
-- algorithm `irlsAlgorithm`: Iteratively reweighted least squares for GLMs. `src/lib/linear/solvers.ts:555` `omai-engine/linear`
+- algorithm `irlsAlgorithm`: Iteratively reweighted least squares for GLMs. `src/lib/linear/solvers.ts:556` `omai-engine/linear`
 - algorithm `lmsAlgorithm`: Least median of squares. `src/lib/linear/lms.ts:187` `omai-engine/linear`
 - algorithm `ltsAlgorithm`: FAST-LTS least trimmed squares. `src/lib/linear/lts.ts:150` `omai-engine/linear`
 - algorithm `maximiseEvidenceAlgorithm`: Evidence maximisation for Bayesian linear regression. `src/lib/linear/bayesian.ts:448` `omai-engine/linear`

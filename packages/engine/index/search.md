@@ -7,7 +7,7 @@ Search, AIMA style: state-space search (uninformed and informed), local, evoluti
 - structure `problem.ts` (file): The search problem contract: actions, transitions, goal test, costs. `src/lib/search/problem.ts:1` `omai-engine/search`
 
 - function `aStarSearch`: A* search; best-first and IDA* beside it. `src/lib/search/informed.ts:248` `omai-engine/search`
-- function `aecGame`: Adapter from a turn-based AecEnv to the Game contract of the game-tree searches. `src/lib/search/aec-game.ts:48` `omai-engine/search`
+- function `aecGame`: Adapter from a turn-based AecEnv to the Game contract of the game-tree searches. `src/lib/search/aec-game.ts:49` `omai-engine/search`
 - function `alphaBeta`: Minimax with alpha-beta pruning for two-player games. `src/lib/search/adversarial.ts:574` `omai-engine/search`
 - function `andOrSearch`: Plan for every outcome of nondeterministic actions. `src/lib/search/and-or.ts:333` `omai-engine/search`
 - function `backtrackingSearch`: Backtracking search for constraint satisfaction problems. `src/lib/search/csp.ts:940` `omai-engine/search`

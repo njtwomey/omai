@@ -20,7 +20,7 @@ Generalised additive models: the terms of an additive predictor on the penalised
 
 - algorithm `backfittingAlgorithm`: GAM backfitting over the terms. `src/lib/gam/backfitting.ts:84` `omai-engine/gam`
 - algorithm `expectileGamAlgorithm`: Expectile additive model by asymmetrically weighted least squares. `src/lib/gam/expectile.ts:145` `omai-engine/gam`
-- algorithm `extendedAlgorithm`: Outer iteration for extended GAM families. `src/lib/gam/extended.ts:1001` `omai-engine/gam`
-- algorithm `gamOuterAlgorithm`: Smoothing-parameter selection for a GAM. `src/lib/gam/outer.ts:582` `omai-engine/gam`
+- algorithm `extendedAlgorithm`: Outer iteration for extended GAM families. `src/lib/gam/extended.ts:1002` `omai-engine/gam`
+- algorithm `gamOuterAlgorithm`: Smoothing-parameter selection for a GAM. `src/lib/gam/outer.ts:583` `omai-engine/gam`
 - algorithm `gamlssAlgorithm`: GAMLSS fit, stepped. `src/lib/gam/gamlss.ts:265` `omai-engine/gam`
 - algorithm `posteriorSampler`: Posterior sampling of GAM coefficients. `src/lib/gam/posterior.ts:249` `omai-engine/gam`

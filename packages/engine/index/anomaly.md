@@ -23,7 +23,7 @@ Anomaly and outlier detection: the isolation forest and extended isolation fores
 - estimator `ecod`: ECOD: outlier score from per-feature empirical tail probabilities. `src/lib/anomaly/marginal-scores.ts:385` `omai-engine/anomaly`
 - estimator `extendedIsolationForest`: Extended isolation forest with random hyperplane cuts. `src/lib/anomaly/isolation.ts:657` `omai-engine/anomaly`
 - estimator `forecastResidualDetector`: Anomalies in a series from forecast or filter errors. `src/lib/anomaly/forecast-detector.ts:276` `omai-engine/anomaly`
-- estimator `halfSpaceTrees`: Half-space trees anomaly detector for streams. `src/lib/anomaly/half-space-trees.ts:484` `omai-engine/anomaly`
+- estimator `halfSpaceTrees`: Half-space trees anomaly detector for streams. `src/lib/anomaly/half-space-trees.ts:485` `omai-engine/anomaly`
 - estimator `hbos`: Histogram-based outlier score: summed log inverse heights of per-feature histograms. `src/lib/anomaly/marginal-scores.ts:199` `omai-engine/anomaly`
 - estimator `isolationForest`: Isolation forest outlier detector. `src/lib/anomaly/isolation.ts:522` `omai-engine/anomaly`
 - estimator `kernelDensityDetector`: Kernel density anomaly detector with leave-one-out thresholds. `src/lib/anomaly/density-detector.ts:93` `omai-engine/anomaly`
@@ -34,7 +34,7 @@ Anomaly and outlier detection: the isolation forest and extended isolation fores
 
 - algorithm `compareDetectorsAlgorithm`: Judge detectors on planted anomalies, one per step. `src/lib/anomaly/compare.ts:356` `omai-engine/anomaly`
 - algorithm `deepSvddAlgorithm`: Train deep SVDD: rows drawn to a centre by a network. `src/lib/anomaly/deep-svdd.ts:120` `omai-engine/anomaly`
-- algorithm `halfSpaceTreesAlgorithm`: Half-space trees: score a stream against its last window. `src/lib/anomaly/half-space-trees.ts:322` `omai-engine/anomaly`
+- algorithm `halfSpaceTreesAlgorithm`: Half-space trees: score a stream against its last window. `src/lib/anomaly/half-space-trees.ts:323` `omai-engine/anomaly`
 - algorithm `lofAlgorithm`: Local outlier factor, stepped. `src/lib/anomaly/neighbours.ts:185` `omai-engine/anomaly`
 
 - dataset `anomalyTypes`: Local, global, dependency and clustered synthetic anomalies with the oracle score. `src/lib/anomaly/types.ts:134` `omai-engine/anomaly`

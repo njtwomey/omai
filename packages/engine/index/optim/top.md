@@ -37,7 +37,7 @@ Part of [optim](../optim.md).
 - function `scaleByTree`: Scale each leaf of the updates by its own number. `src/lib/optim/transform.ts:158` `omai-engine/optim`
 - function `sgd`: SGD with momentum, Nesterov and weight decay. `src/lib/optim/first-order.ts:70` `omai-engine/optim`
 - function `sinkhorn`: Entropic optimal transport by Sinkhorn iterations. `src/lib/optim/transport.ts:574` `omai-engine/optim`
-- function `slicedWasserstein`: Sliced Wasserstein distance with explicit projections; always the p-th root. `src/lib/optim/wasserstein.ts:170` `omai-engine/optim`
+- function `slicedWasserstein`: Sliced Wasserstein distance with explicit projections; always the p-th root. `src/lib/optim/wasserstein.ts:171` `omai-engine/optim`
 - function `uncertaintyWeights`: Uncertainty weighting of task losses with learned log-variances. `src/lib/optim/multitask.ts:345` `omai-engine/optim`
 - function `warmupStableDecay`: Warmup-stable-decay learning-rate schedule with a linear, sqrt or cosine cooldown. `src/lib/optim/schedules.ts:384` `omai-engine/optim`
 
@@ -59,7 +59,7 @@ Part of [optim](../optim.md).
 - algorithm `exp4Algorithm`: Exp4 bandit with expert advice. `src/lib/optim/online-experts.ts:676` `omai-engine/optim`
 - algorithm `expertsAlgorithm`: Prediction with expert advice. `src/lib/optim/online-experts.ts:466` `omai-engine/optim`
 - algorithm `fminboundAlgorithm`: Bounded scalar minimisation. `src/lib/optim/scalar.ts:591` `omai-engine/optim`
-- algorithm `freeSupportBarycenterAlgorithm`: Free-support Wasserstein barycentre. `src/lib/optim/wasserstein.ts:440` `omai-engine/optim`
+- algorithm `freeSupportBarycenterAlgorithm`: Free-support Wasserstein barycentre. `src/lib/optim/wasserstein.ts:441` `omai-engine/optim`
 - algorithm `galeShapleyAlgorithm`: Gale-Shapley stable matching. `src/lib/optim/assignment.ts:519` `omai-engine/optim`
 - algorithm `goldenAlgorithm`: Golden-section search. `src/lib/optim/scalar.ts:524` `omai-engine/optim`
 - algorithm `gradientAlgorithm`: Minimise with a chosen optimiser and schedule (stochastic). `src/lib/optim/stochastic.ts:115` `omai-engine/optim`
@@ -68,17 +68,17 @@ Part of [optim](../optim.md).
 - algorithm `hungarianAlgorithm`: Hungarian assignment algorithm. `src/lib/optim/assignment.ts:99` `omai-engine/optim`
 - algorithm `iterativeHardThresholdingAlgorithm`: Iterative hard thresholding. `src/lib/optim/sparse.ts:515` `omai-engine/optim`
 - algorithm `knapsackAlgorithm`: Branch and bound for the knapsack. `src/lib/optim/integer.ts:718` `omai-engine/optim`
-- algorithm `ksvdAlgorithm`: K-SVD dictionary learning. `src/lib/optim/dictionary.ts:267` `omai-engine/optim`
+- algorithm `ksvdAlgorithm`: K-SVD dictionary learning. `src/lib/optim/dictionary.ts:268` `omai-engine/optim`
 - algorithm `lassoCoordinateDescentAlgorithm`: Coordinate descent for the lasso and elastic net. `src/lib/optim/sparse.ts:827` `omai-engine/optim`
-- algorithm `linearSvmDualCdAlgorithm`: Dual coordinate descent for a linear SVM. `src/lib/optim/dual-cd.ts:188` `omai-engine/optim`
-- algorithm `linearSvrDualCdAlgorithm`: Dual coordinate descent for a linear SVR. `src/lib/optim/dual-cd-svr.ts:120` `omai-engine/optim`
+- algorithm `linearSvmDualCdAlgorithm`: Dual coordinate descent for a linear SVM. `src/lib/optim/dual-cd.ts:189` `omai-engine/optim`
+- algorithm `linearSvrDualCdAlgorithm`: Dual coordinate descent for a linear SVR. `src/lib/optim/dual-cd-svr.ts:121` `omai-engine/optim`
 - algorithm `lpInteriorPointAlgorithm`: Interior-point linear programming. `src/lib/optim/lp-interior-point.ts:134` `omai-engine/optim`
 - algorithm `matchingPursuitAlgorithm`: Matching pursuit. `src/lib/optim/sparse.ts:210` `omai-engine/optim`
-- algorithm `modAlgorithm`: Method of optimal directions for dictionary learning. `src/lib/optim/dictionary.ts:408` `omai-engine/optim`
+- algorithm `modAlgorithm`: Method of optimal directions for dictionary learning. `src/lib/optim/dictionary.ts:409` `omai-engine/optim`
 - algorithm `nsga2Algorithm`: NSGA-II multi-objective optimisation. `src/lib/optim/nsga2.ts:319` `omai-engine/optim`
 - algorithm `nuSmoAlgorithm`: SMO for nu-SVM problems. `src/lib/optim/smo-nu.ts:207` `omai-engine/optim`
 - algorithm `onlineAlgorithm`: Online convex optimisation over a sequence of losses. `src/lib/optim/online.ts:429` `omai-engine/optim`
-- algorithm `onlineDictionaryLearningAlgorithm`: Online dictionary learning. `src/lib/optim/dictionary.ts:505` `omai-engine/optim`
+- algorithm `onlineDictionaryLearningAlgorithm`: Online dictionary learning. `src/lib/optim/dictionary.ts:506` `omai-engine/optim`
 - algorithm `orthogonalMatchingPursuitAlgorithm`: Orthogonal matching pursuit. `src/lib/optim/sparse.ts:285` `omai-engine/optim`
 - algorithm `proximalGradientAlgorithm`: Proximal gradient (ISTA and FISTA). `src/lib/optim/splitting.ts:126` `omai-engine/optim`
 - algorithm `qpActiveSetAlgorithm`: Active-set quadratic programming. `src/lib/optim/qp-active-set.ts:115` `omai-engine/optim`
@@ -86,15 +86,15 @@ Part of [optim](../optim.md).
 - algorithm `sagAlgorithm`: Stochastic average gradient. `src/lib/optim/variance-reduced.ts:246` `omai-engine/optim`
 - algorithm `sagaAlgorithm`: SAGA variance-reduced gradient. `src/lib/optim/variance-reduced.ts:345` `omai-engine/optim`
 - algorithm `simplexAlgorithm`: Two-phase simplex method. `src/lib/optim/lp-simplex.ts:154` `omai-engine/optim`
-- algorithm `sinkhornBarycenterAlgorithm`: Entropic Wasserstein barycentre. `src/lib/optim/wasserstein.ts:249` `omai-engine/optim`
+- algorithm `sinkhornBarycenterAlgorithm`: Entropic Wasserstein barycentre. `src/lib/optim/wasserstein.ts:250` `omai-engine/optim`
 - algorithm `sinkhornUnbalancedAlgorithm`: Unbalanced entropic optimal transport. `src/lib/optim/transport.ts:702` `omai-engine/optim`
 - algorithm `smoAlgorithm`: Sequential minimal optimisation for SVMs. `src/lib/optim/smo.ts:178` `omai-engine/optim`
 - algorithm `svrgAlgorithm`: SVRG variance-reduced gradient. `src/lib/optim/variance-reduced.ts:439` `omai-engine/optim`
 - algorithm `tv2dAlgorithm`: Two-dimensional total-variation denoising. `src/lib/optim/total-variation.ts:308` `omai-engine/optim`
 
 - table `boundedSolvers`: The solvers of a smooth objective on a box. `src/lib/optim/bounded-solvers.ts:224` `omai-engine/optim`
-- table `familySolvers`: Solver table: a model's own modes plus the smooth solvers. `src/lib/optim/slot.ts:78` `omai-engine/optim`
-- table `glmSolvers`: Solvers for a smooth penalised GLM. `src/lib/optim/glm.ts:529` `omai-engine/optim`
+- table `familySolvers`: Solver table: a model's own modes plus the smooth solvers. `src/lib/optim/slot.ts:79` `omai-engine/optim`
+- table `glmSolvers`: Solvers for a smooth penalised GLM. `src/lib/optim/glm.ts:530` `omai-engine/optim`
 - table `optimisers`: SGD, RMSprop, Adagrad, Adam and relatives as one slot. `src/lib/optim/optimiser-table.ts:58` `omai-engine/optim`
 - table `schedules`: Learning-rate schedules as one slot. `src/lib/optim/schedule-table.ts:58` `omai-engine/optim`
 - table `smoothSolvers`: Smooth-objective solvers as one slot: gradient descent to L-BFGS. `src/lib/optim/solvers.ts:340` `omai-engine/optim`

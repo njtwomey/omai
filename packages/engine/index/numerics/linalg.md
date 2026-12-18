@@ -11,10 +11,10 @@ Part of [numerics](../numerics.md).
 
 - function `choInverse`: Inverse of an SPD matrix from its Cholesky factor (LAPACK potri). `src/lib/numerics/linalg/cholesky.ts:222` `omai-engine/numerics/linalg`
 - function `cholesky`: Cholesky factor of a symmetric positive-definite matrix. `src/lib/numerics/linalg/cholesky.ts:146` `omai-engine/numerics/linalg`
-- function `eig`: Eigenvalues and eigenvectors of a general real matrix. `src/lib/numerics/linalg/eig.ts:129` `omai-engine/numerics/linalg`
+- function `eig`: Eigenvalues and eigenvectors of a general real matrix. `src/lib/numerics/linalg/eig.ts:130` `omai-engine/numerics/linalg`
 - function `eigh`: Symmetric eigendecomposition with derivatives. `src/lib/numerics/linalg/eigh.ts:161` `omai-engine/numerics/linalg`
 - function `expm`: Matrix exponential by Pade scaling and squaring. `src/lib/numerics/linalg/functions.ts:78` `omai-engine/numerics/linalg`
-- function `haarOrthogonal`: Haar-distributed random orthogonal matrix or orthonormal frame. `src/lib/numerics/linalg/randomized.ts:165` `omai-engine/numerics/linalg`
+- function `haarOrthogonal`: Haar-distributed random orthogonal matrix or orthonormal frame. `src/lib/numerics/linalg/randomized.ts:166` `omai-engine/numerics/linalg`
 - function `inv`: Matrix inverse, batched and differentiable. `src/lib/numerics/linalg/lu.ts:216` `omai-engine/numerics/linalg`
 - function `lstsq`: Least-squares solution of A x = b. `src/lib/numerics/linalg/qr.ts:181` `omai-engine/numerics/linalg`
 - function `norm`: Vector and matrix norms, like numpy.linalg.norm. `src/lib/numerics/linalg/basics.ts:289` `omai-engine/numerics/linalg`
@@ -27,10 +27,10 @@ Part of [numerics](../numerics.md).
 - algorithm `alsCompletionAlgorithm`: Matrix completion by alternating least squares. `src/lib/numerics/linalg/completion.ts:232` `omai-engine/numerics/linalg`
 - algorithm `eigenIteration`: Eigenvalue iteration as configured. `src/lib/numerics/linalg/eig-options.ts:159` `omai-engine/numerics/linalg`
 - algorithm `implicitAlsAlgorithm`: Implicit-feedback ALS recommender factorisation. `src/lib/numerics/linalg/completion.ts:656` `omai-engine/numerics/linalg`
-- algorithm `inverseIterationAlgorithm`: Inverse iteration for an eigenpair. `src/lib/numerics/linalg/eig.ts:378` `omai-engine/numerics/linalg`
+- algorithm `inverseIterationAlgorithm`: Inverse iteration for an eigenpair. `src/lib/numerics/linalg/eig.ts:379` `omai-engine/numerics/linalg`
 - algorithm `jacobiSvdAlgorithm`: One-sided Jacobi SVD. `src/lib/numerics/linalg/svd-steps.ts:145` `omai-engine/numerics/linalg`
-- algorithm `powerIterationAlgorithm`: Power iteration for the leading eigenpair. `src/lib/numerics/linalg/eig.ts:306` `omai-engine/numerics/linalg`
-- algorithm `rayleighQuotientIterationAlgorithm`: Rayleigh quotient iteration. `src/lib/numerics/linalg/eig.ts:423` `omai-engine/numerics/linalg`
+- algorithm `powerIterationAlgorithm`: Power iteration for the leading eigenpair. `src/lib/numerics/linalg/eig.ts:307` `omai-engine/numerics/linalg`
+- algorithm `rayleighQuotientIterationAlgorithm`: Rayleigh quotient iteration. `src/lib/numerics/linalg/eig.ts:424` `omai-engine/numerics/linalg`
 - algorithm `sgdCompletionAlgorithm`: Matrix factorisation by SGD. `src/lib/numerics/linalg/completion.ts:323` `omai-engine/numerics/linalg`
 - algorithm `softImputeAlgorithm`: Soft-impute matrix completion. `src/lib/numerics/linalg/completion.ts:872` `omai-engine/numerics/linalg`
 - algorithm `solveDareAlgorithm`: Discrete algebraic Riccati equation by doubling. `src/lib/numerics/linalg/equations.ts:330` `omai-engine/numerics/linalg`

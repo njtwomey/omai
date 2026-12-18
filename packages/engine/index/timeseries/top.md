@@ -42,7 +42,7 @@ Part of [timeseries](../timeseries.md).
 - function `holtWintersAdditive`: Holt-Winters with additive seasonality of the given period: ETS(A, A, A). `src/lib/timeseries/smoothing.ts:88` `omai-engine/timeseries`
 - function `holtWintersMultiplicative`: Holt-Winters with multiplicative seasonality of the given period: ETS(M, A, M). `src/lib/timeseries/smoothing.ts:104` `omai-engine/timeseries`
 - function `johansen`: Johansen's cointegration rank tests. `src/lib/timeseries/cointegration.ts:232` `omai-engine/timeseries`
-- function `learnedShapeletProblem`: The learned-shapelets objective as a smooth problem for the solver slot. `src/lib/timeseries/learned-shapelets.ts:253` `omai-engine/timeseries`
+- function `learnedShapeletProblem`: The learned-shapelets objective as a smooth problem for the solver slot. `src/lib/timeseries/learned-shapelets.ts:254` `omai-engine/timeseries`
 - function `markovSwitchingRegimes`: Regime probabilities and path of a switching autoregression. `src/lib/timeseries/markov-switching.ts:242` `omai-engine/timeseries`
 - function `matchChangepoints`: A maximum one-to-one matching of detections to true changepoints within a margin. `src/lib/timeseries/changepoint-scoring.ts:39` `omai-engine/timeseries`
 - function `motifs`: Top motifs from a matrix profile. `src/lib/timeseries/motifs.ts:153` `omai-engine/timeseries`
@@ -108,7 +108,7 @@ Part of [timeseries](../timeseries.md).
 - algorithm `garchFilterAlgorithm`: GARCH variance recursion. `src/lib/timeseries/volatility.ts:221` `omai-engine/timeseries`
 - algorithm `innovationsAlgorithm`: Innovations algorithm. `src/lib/timeseries/arma.ts:300` `omai-engine/timeseries`
 - algorithm `intermittentAlgorithm`: Croston, SBA and TSB, one period a step. `src/lib/timeseries/intermittent.ts:157` `omai-engine/timeseries`
-- algorithm `learnedShapeletsAlgorithm`: Learned shapelets. `src/lib/timeseries/learned-shapelets.ts:361` `omai-engine/timeseries`
+- algorithm `learnedShapeletsAlgorithm`: Learned shapelets. `src/lib/timeseries/learned-shapelets.ts:362` `omai-engine/timeseries`
 - algorithm `markovSwitchingAlgorithm`: Fit a Markov-switching autoregression, one iteration a step. `src/lib/timeseries/markov-switching.ts:549` `omai-engine/timeseries`
 - algorithm `modelSearchAlgorithm`: Search candidate models by a criterion, one fit a step. `src/lib/timeseries/model-search.ts:160` `omai-engine/timeseries`
 - algorithm `mstumpAlgorithm`: Multidimensional matrix profile. `src/lib/timeseries/multidimensional-profile.ts:200` `omai-engine/timeseries`

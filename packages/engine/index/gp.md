@@ -6,7 +6,7 @@ Gaussian processes: regression over any kernel with the exact log marginal likel
 
 - structure `channels.ts` (file): The typed channels of the Gaussian-process models. `src/lib/gp/channels.ts:1` `omai-engine/gp`
 
-- function `gpConjugateGradient`: GP log marginal likelihood and gradient by conjugate gradients and Lanczos quadrature. `src/lib/gp/conjugate-gradient.ts:163` `omai-engine/gp`
+- function `gpConjugateGradient`: GP log marginal likelihood and gradient by conjugate gradients and Lanczos quadrature. `src/lib/gp/conjugate-gradient.ts:164` `omai-engine/gp`
 - function `stateSpaceGp`: Exact Matern Gaussian-process regression in linear time by Kalman filter and smoother. `src/lib/gp/state-space.ts:70` `omai-engine/gp`
 - function `svgpElbo`: The evidence lower bound of a variational Gaussian process at given parameters. `src/lib/gp/svgp-bound.ts:334` `omai-engine/gp`
 - function `svgpViFitter`: Fit the variational GP to a suite target: marginals of the function values. `src/lib/gp/svgp-vi-fit.ts:38` `omai-engine/gp`
