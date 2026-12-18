@@ -230,6 +230,7 @@ describe('the sampler as an algorithm', () => {
   it('has the contract paths and logs the cloud, the clean estimate and the noise level', () => {
     expect(Object.keys(D.diffusionSamplerContract).sort()).toEqual([
       'sampler/cloud',
+      'sampler/evaluations',
       'sampler/noiseLevel',
       'sampler/step',
       'sampler/time',
@@ -248,7 +249,14 @@ describe('the sampler as an algorithm', () => {
       log: (path: string) => void logged.push(path),
     }
     algorithm.step(algorithm.init(key(0)), ctx)
-    expect(logged).toEqual(['sampler/xt', 'sampler/x0Hat', 'sampler/noiseLevel', 'sampler/time', 'sampler/step'])
+    expect(logged).toEqual([
+      'sampler/xt',
+      'sampler/x0Hat',
+      'sampler/noiseLevel',
+      'sampler/time',
+      'sampler/step',
+      'sampler/evaluations',
+    ])
     const cloud = D.diffusionSamplerContract['sampler/cloud']
     expect(cloud.kind).toBe('derived')
   })
@@ -301,5 +309,101 @@ describe('the sampler as an algorithm', () => {
     })
     const { state } = runAlgorithm(algorithm, { maxSteps: 3, seed: 0 })
     expect((toArray(state.x) as number[][]).every(([v]) => Number.isFinite(v))).toBe(true)
+  })
+})
+
+describe('the fourth-order sampler, a given start and the count of model evaluations', () => {
+  /** The exact score of N(m, s^2) data, and the probability-flow drift it gives, as plain numbers. */
+  const score = (x: number, t: number): number =>
+    -(x - schedule.alpha(t) * m) / (schedule.alpha(t) ** 2 * s * s + schedule.sigma(t) ** 2)
+  const flow = (x: number, t: number): number =>
+    schedule.drift(t) * x - 0.5 * schedule.diffusionSquared(t) * score(x, t)
+
+  it('takes the classical Runge-Kutta step on the probability flow and then an Euler step to zero noise', () => {
+    const times = [1, 0.4, 0]
+    const start = [1.5, -0.3, 0.8]
+    const algorithm = D.diffusionSampler({
+      schedule,
+      model: gaussian.model(schedule, 'epsilon'),
+      shape: [3, 1],
+      steps: 2,
+      method: 'rk4',
+      times,
+      start: tensor(start.map((v) => [v])),
+    })
+    const end = (toArray(runAlgorithm(algorithm, { maxSteps: 3, seed: 1 }).state.x) as number[][]).map((r) => r[0] ?? 0)
+    start.forEach((x0, i) => {
+      const h = 0.4 - 1
+      const k1 = flow(x0, 1)
+      const k2 = flow(x0 + 0.5 * h * k1, 0.7)
+      const k3 = flow(x0 + 0.5 * h * k2, 0.7)
+      const k4 = flow(x0 + h * k3, 0.4)
+      const mid = x0 + (h / 6) * (k1 + 2 * k2 + 2 * k3 + k4)
+      expect(end[i]).toBeCloseTo(mid + (0 - 0.4) * flow(mid, 0.4), 10)
+    })
+  })
+
+  it('is fourth order in the steps: 10 steps beat 20 of Heun at about the same evaluations, and halving the step cuts the error', () => {
+    const [e5, e10] = [5, 10].map((n) => runFrom('rk4', n, 2).error)
+    expect(e10).toBeLessThan((e5 ?? 0) / 10)
+    expect(e10).toBeLessThan(runFrom('heun', 20, 2).error / 5)
+    expect(D.samplerProperties.rk4).toEqual({ stochastic: false, order: 4, evaluationsPerStep: 4 })
+  })
+
+  it('starts from the cloud it is given in place of a draw, and refuses a cloud of another shape', () => {
+    const start = tensor([[1], [2], [3]])
+    const options = { schedule, model: gaussian.model(schedule, 'epsilon'), shape: [3, 1], steps: 4, start }
+    const algorithm = D.diffusionSampler(options)
+    expect(toArray(algorithm.init(key(0)).x)).toEqual([[1], [2], [3]])
+    expect(toArray(algorithm.init(key(9)).x)).toEqual([[1], [2], [3]])
+    // Two deterministic samplers from one start end together as the steps grow.
+    const ends = (['ddim', 'rk4'] as const).map((method) =>
+      (
+        toArray(
+          runAlgorithm(D.diffusionSampler({ ...options, method, steps: 40 }), { maxSteps: 41, seed: 1 }).state.x,
+        ) as number[][]
+      ).map((r) => r[0] ?? 0),
+    )
+    ends[0]?.forEach((v, i) => {
+      expect(Math.abs(v - (ends[1]?.[i] ?? Number.NaN))).toBeLessThan(0.2)
+    })
+    expect(() => D.diffusionSampler({ ...options, shape: [2, 1] })).toThrow(expect.objectContaining({ code: 'shape' }))
+  })
+
+  it('counts the evaluations the model is asked for, after every step, for every method and with RePaint repeats', () => {
+    for (const method of ['ddpm', 'ddim', 'euler', 'heun', 'dpm2', 'rk4'] as const) {
+      for (const resample of [1, 3]) {
+        let calls = 0
+        const exact = gaussian.model(schedule, 'epsilon')
+        const algorithm = D.diffusionSampler({
+          schedule,
+          model: (x, t) => {
+            calls++
+            return exact(x, t)
+          },
+          shape: [4, 1],
+          steps: 6,
+          method,
+          known: { mask: [0], values: [0], resample },
+        })
+        const logged: number[] = []
+        const seen: number[] = []
+        const run = startRun(nullTracer, { name: 'x', seed: 0, config: {} })
+        let state = algorithm.init(key(0))
+        for (let i = 0; i < 6; i++) {
+          const ctx = {
+            ...stepContext(i, key(i + 1), run),
+            log: (path: string, value: unknown) => {
+              if (path === 'sampler/evaluations') logged.push(value as number)
+            },
+          }
+          state = algorithm.step(state, ctx)
+          seen.push(calls)
+        }
+        expect(logged, `${method} ${resample}`).toEqual(seen)
+        const per = D.samplerProperties[method].evaluationsPerStep * resample
+        expect(calls, `${method} ${resample}`).toBe(5 * per + 1)
+      }
+    }
   })
 })

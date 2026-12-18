@@ -11,38 +11,53 @@
  * @index module Diffusion models: noise schedules, forward process, losses, guidance, exact mixture score.
  */
 
-import { maxOf, OmaiError } from '../base/index.ts'
+import { OmaiError } from '../base/index.ts'
 import { odeint, rk4 } from '../dynamics/ode/index.ts'
+import { eigh, slogdet, solve } from '../numerics/linalg/index.ts'
 import { foldIn, type Key, normal, uniform } from '../random/index.ts'
 import {
   add,
   asFloat,
   asTensor,
   cast,
+  cumsum,
   div,
+  einsum,
+  exp,
   eye,
   full,
+  greater,
+  item,
   linspace,
   log,
   logsumexp,
   matmul,
+  max,
+  maximum,
   mean,
+  min,
+  minimum,
   mul,
   neg,
+  ones,
   promoteFloat,
   reshape,
   sliceAxis,
   softmax,
+  sqrt,
   square,
   squeeze,
   sub,
   sum,
+  swapaxes,
   type Tensor,
   type TensorLike,
+  take,
   tensor,
   toArray,
   toFlat,
   type Value,
+  zeros,
   zerosLike,
 } from '../tensor/index.ts'
 import { type FlowPath, flowPathCoefficients } from './flow-paths.ts'
@@ -1003,20 +1018,29 @@ export function guidedModel(conditional: DiffusionModel, unconditional: Diffusio
 
 // --- A planted truth: a Gaussian mixture ----------------------------------------------------------------------------------
 
-/** The mixture a {@link GaussianMixtureTruth} is made of: isotropic components. */
+/**
+ * The mixture a {@link GaussianMixtureTruth} is made of: Gaussian components that are round (one spread), axis-aligned (one
+ * spread per axis) or tilted (a full covariance matrix each).
+ */
 export interface GaussianMixtureSpec {
-  /** The component means `[K][D]`. */
-  readonly means: readonly (readonly number[])[]
-  /** The component standard deviations: one for all or one each (default 0.3). */
-  readonly stds?: number | readonly number[]
-  /** The mixture weights (default equal), normalised. */
-  readonly weights?: readonly number[]
+  /** The component means `[K, D]`. */
+  readonly means: TensorLike
+  /**
+   * The component standard deviations: one for all, one each `[K]`, or one per axis for each `[K, D]` (axis-aligned
+   * components); default 0.3. Not together with `covariances`.
+   */
+  readonly stds?: number | TensorLike
+  /** Full covariance matrices `[K, D, D]` (symmetric, positive definite), for components tilted against the axes. */
+  readonly covariances?: TensorLike
+  /** The mixture weights `[K]` (default equal), normalised. */
+  readonly weights?: TensorLike
 }
 
 /**
  * A Gaussian mixture data distribution whose noised marginals are Gaussian mixtures again, so the score of every
- * noise level is exact: under x_t = alpha x0 + sigma epsilon, component k becomes N(alpha mu_k, (alpha^2 s_k^2 +
- * sigma^2) I). A sampler run with this score must reproduce the data, which verifies the sampler independently of
+ * noise level is exact: under x_t = alpha x0 + sigma epsilon, component k becomes N(alpha mu_k, alpha^2 Sigma_k +
+ * sigma^2 I), with Sigma_k = s_k^2 I for round components, a diagonal matrix for axis-aligned ones and a full matrix for
+ * tilted ones. A sampler run with this score must reproduce the data, which verifies the sampler independently of
  * any network, and a trained network can be compared with it.
  */
 export interface GaussianMixtureTruth {
@@ -1049,8 +1073,9 @@ export interface GaussianMixtureTruth {
   conditionalModel(k: number, schedule: NoiseSchedule, prediction: DiffusionPrediction): DiffusionModel
   /**
    * The law of the unknown coordinates given the known ones, p(x_unknown | x_known = values) at no noise, as a mixture
-   * over the unknown coordinates: the components keep their means there and spreads, and their weights become
-   * proportional to weight times the density of the known values under the component. The planted truth of inpainting.
+   * over the unknown coordinates: the components keep their spreads there (tilted ones take the Gaussian conditional,
+   * their mean shifting with the known values), and their weights become proportional to weight times the density of the
+   * known values under the component. The planted truth of inpainting.
    */
   conditional(known: { readonly mask: TensorLike; readonly values: TensorLike }): GaussianMixtureTruth
   /**
@@ -1075,11 +1100,14 @@ export interface FlowMapOptions {
 }
 
 /**
- * The exact noised score of an isotropic Gaussian mixture. See {@link GaussianMixtureTruth}.
+ * The exact noised score of a Gaussian mixture, with round, axis-aligned or tilted components. See
+ * {@link GaussianMixtureTruth}.
  *
- * @param spec - Means, standard deviations and weights.
+ * @param spec - Means, standard deviations (one, one each, or one per axis for each) or full covariances, and weights.
  * @returns The truth.
- * @throws OmaiError with code `value` for no components or non-positive spreads or weights.
+ * @throws OmaiError with code `value` for no components, non-positive spreads or weights, covariances that are not
+ *   positive definite, or standard deviations and covariances together.
+ * @throws OmaiError with code `shape` for spreads or weights that do not fit the components.
  * @concept diffusion-models
  * @index function Exact noised score of a Gaussian mixture, to verify samplers and networks.
  * @example
@@ -1102,57 +1130,78 @@ export interface FlowMapOptions {
  * Math.abs(item(sum(t.posteriorMean([[2]], fixed, 0.5))) - 1.2) < 1e-12 // => true
  * Math.abs(item(sum(t.posteriorCovariance([[2]], fixed, 0.5))) - 0.64) < 1e-12 // => true
  * ```
+ *
+ * A component with spreads 1 and 2 along the two axes: the score at (2, 2) divides each coordinate by its own variance
+ * alpha^2 s^2 + sigma^2, here 1 and 2.08.
+ *
+ * ```ts
+ * import { defineSchedule, gaussianMixtureTruth } from 'omai-engine/stochastic'
+ * import { toFlat } from 'omai-engine/tensor'
+ * const fixed = defineSchedule({ name: 'fixed', kind: 'vp', tMin: 0.5, tMax: 0.5, alpha: () => 0.6, sigma: () => 0.8 })
+ * const t = gaussianMixtureTruth({ means: [[0, 0]], stds: [[1, 2]] })
+ * const [a = 0, b = 0] = toFlat(t.score([[2, 2]], fixed, 0.5))
+ * Math.abs(a + 2) < 1e-12 && Math.abs(b + 2 / 2.08) < 1e-12 // => true
+ * ```
  */
 export function gaussianMixtureTruth(spec: GaussianMixtureSpec): GaussianMixtureTruth {
-  const k = spec.means.length
-  const dim = spec.means[0]?.length ?? 0
-  if (k === 0 || dim === 0) throw new OmaiError('value', 'gaussianMixtureTruth: need at least one component')
-  const stds = Array.from({ length: k }, (_, i) =>
-    typeof spec.stds === 'number' ? spec.stds : (spec.stds?.[i] ?? 0.3),
-  )
-  const raw = spec.weights ?? new Array<number>(k).fill(1)
-  if (stds.some((s) => !(s > 0)) || raw.some((w) => !(w > 0)))
-    throw new OmaiError('value', 'gaussianMixtureTruth: spreads and weights must be positive')
-  const total = raw.reduce((a, b) => a + b, 0)
-  const logWeights = raw.map((w) => Math.log(w / total))
-  const means = tensor(spec.means.map((m) => [...m]))
+  const means = asFloat(asTensor(spec.means))
+  if (means.shape.length !== 2 || (means.shape[0] ?? 0) === 0 || (means.shape[1] ?? 0) === 0)
+    throw new OmaiError('value', 'gaussianMixtureTruth: need at least one component')
+  const k = means.shape[0] as number
+  const dim = means.shape[1] as number
+  const raw = spec.weights === undefined ? ones([k]) : asFloat(asTensor(spec.weights))
+  if (raw.shape.length !== 1 || raw.shape[0] !== k)
+    throw new OmaiError('shape', `gaussianMixtureTruth: need one weight for each of the ${k} components`)
+  if (!(item(min(raw)) > 0)) throw new OmaiError('value', 'gaussianMixtureTruth: spreads and weights must be positive')
+  const { variances, deviations, bases } = mixtureSpread(spec, k, dim)
+  const total = sum(raw)
+  const logWeights = log(div(raw, total))
   const LOG_2PI = Math.log(2 * Math.PI)
 
-  /** Per-component log N(x; alpha mu_k, v_k I) `[N, K]` and the variances `[N, K]`, for alpha and sigma per row. */
+  /** Rotate the offsets of every component into the axes of its own covariance, and back (nothing for axis-aligned ones). */
+  const toBasis = (diff: Value): Value => (bases === undefined ? diff : einsum('nkd,kde->nke', diff, bases))
+  const fromBasis = (w: Value): Value => (bases === undefined ? w : einsum('nke,kde->nkd', w, bases))
+
+  /** A column `[n, 1]` of a function of the time, at one time or a time per row. */
+  const columnOf = (fn: (u: number) => number, t: number | readonly number[], n: number): Value =>
+    typeof t === 'number' ? full([n, 1], fn(t)) : reshape(tensor(t.map(fn)), [n, 1])
+
+  const variancesRow = reshape(variances, [1, k, dim])
+
+  /**
+   * Per-component log N(x; alpha mu_k, alpha^2 Sigma_k + sigma^2 I) `[N, K]` with the weights, the variances along the axes of
+   * each component `[N, K, D]` and the offsets x - alpha mu_k in those axes, for alpha and sigma per row.
+   */
   const parts = (
     x: Value,
     schedule: NoiseSchedule,
     t: number | readonly number[],
-  ): { logp: Value; v: Value; diff: Value } => {
+  ): { logp: Value; v: Value; z: Value } => {
     const n = x.shape[0] ?? 1
-    const times = typeof t === 'number' ? new Array<number>(n).fill(t) : [...t]
-    const alpha = reshape(tensor(times.map((u) => schedule.alpha(u))), [n, 1])
-    const sig2 = reshape(tensor(times.map((u) => schedule.sigma(u) ** 2)), [n, 1])
-    // v[n, k] = alpha^2 s_k^2 + sigma^2
-    const v = add(mul(square(alpha), tensor([stds.map((s) => s * s)])), sig2)
-    // diff[n, k, d] = x[n, d] - alpha mu[k, d]
-    const diff = sub(reshape(x, [n, 1, dim]), mul(reshape(alpha, [n, 1, 1]), reshape(means, [1, k, dim])))
-    const sq = sum(square(diff), -1)
-    const logp = sub(add(mul(log(v), -0.5 * dim), mul(div(sq, v), -0.5)), 0.5 * dim * LOG_2PI)
-    return { logp: add(logp, tensor([logWeights])), v, diff }
+    const alpha = columnOf(schedule.alpha, t, n)
+    const sig2 = columnOf((u) => schedule.sigma(u) ** 2, t, n)
+    // v[n, k, d] = alpha^2 lambda_kd + sigma^2
+    const v = add(mul(reshape(square(alpha), [n, 1, 1]), variancesRow), reshape(sig2, [n, 1, 1]))
+    // z[n, k, d] = the offset x[n] - alpha mu[k] in the axes of component k
+    const z = toBasis(sub(reshape(x, [n, 1, dim]), mul(reshape(alpha, [n, 1, 1]), reshape(means, [1, k, dim]))))
+    const logp = sub(mul(sum(log(v), -1), -0.5), mul(sum(div(square(z), v), -1), 0.5))
+    return { logp: add(sub(logp, 0.5 * dim * LOG_2PI), logWeights), v, z }
   }
 
   const responsibilities = (x: TensorLike, schedule: NoiseSchedule, t: number | readonly number[]): Value =>
     softmax(parts(promoteFloat(x)[0] as Value, schedule, t).logp, -1)
 
   const scoreOf = (x: TensorLike, schedule: NoiseSchedule, t: number | readonly number[]): Value => {
-    const { logp, v, diff } = parts(promoteFloat(x)[0] as Value, schedule, t)
+    const { logp, v, z } = parts(promoteFloat(x)[0] as Value, schedule, t)
     const r = softmax(logp, -1)
-    const n = diff.shape[0] ?? 1
-    // sum_k r_k * (-(x - alpha mu_k) / v_k)
-    return neg(sum(mul(reshape(div(r, v), [n, k, 1]), diff), 1))
+    const n = z.shape[0] ?? 1
+    // sum_k r_k * (-Sigma_k(t)^-1 (x - alpha mu_k))
+    return neg(sum(mul(reshape(r, [n, k, 1]), fromBasis(div(z, v))), 1))
   }
 
   const componentScore = (c: number, x: TensorLike, schedule: NoiseSchedule, t: number | readonly number[]): Value => {
-    const { v, diff } = parts(promoteFloat(x)[0] as Value, schedule, t)
-    const n = diff.shape[0] ?? 1
-    const pick = tensor(Array.from({ length: k }, (_, i) => (i === c ? 1 : 0)))
-    return neg(sum(mul(reshape(mul(div(1, v), pick), [n, k, 1]), diff), 1))
+    const { v, z } = parts(promoteFloat(x)[0] as Value, schedule, t)
+    return neg(squeeze(sliceAxis(fromBasis(div(z, v)), 1, c, c + 1), 1))
   }
 
   const asModel =
@@ -1176,34 +1225,30 @@ export function gaussianMixtureTruth(spec: GaussianMixtureSpec): GaussianMixture
       }
     }
 
-  /** A column `[n, 1]` of a function of the time, at one time or a time per row. */
-  const columnOf = (fn: (u: number) => number, t: number | readonly number[], n: number): Value =>
-    typeof t === 'number' ? full([n, 1], fn(t)) : reshape(tensor(t.map(fn)), [n, 1])
-
-  const squares = tensor([stds.map((s) => s * s)])
-
   /**
    * E[a' x_0 + b' x_1 | x_t = x] for x_t = a x_0 + b x_1, x_0 ~ N(0, I), x_1 from the mixture. Given component c,
-   * (x_0, x_1, x_t) are jointly Gaussian with x_t of variance v = b^2 s_c^2 + a^2 about b mu_c, so the conditional mean
-   * of a' x_0 + b' x_1 is b' mu_c + (a a' + b b' s_c^2) (x - b mu_c) / v: finite wherever v is, at a = 0 and at b = 0.
+   * (x_0, x_1, x_t) are jointly Gaussian with x_t of covariance V = b^2 Sigma_c + a^2 I about b mu_c, so the conditional mean
+   * of a' x_0 + b' x_1 is b' mu_c + (a a' I + b b' Sigma_c) V^-1 (x - b mu_c): finite wherever V is, at a = 0 and at b = 0.
+   * In the axes of Sigma_c everything is a division along each axis.
    */
   const velocityOf = (x: TensorLike, t: number | readonly number[], path: FlowPath = 'linear'): Value => {
     const c = flowPathCoefficients(path)
     const [xs] = promoteFloat(x) as [Value]
     const n = xs.shape[0] ?? 1
     const schedule = defineSchedule({ name: c.name, kind: 'vp', tMin: 0, tMax: 1, alpha: c.data, sigma: c.noise })
-    const { logp, v, diff } = parts(xs, schedule, t)
+    const { logp, v, z } = parts(xs, schedule, t)
     const r = softmax(logp, -1)
     const [a, b] = [columnOf(c.noise, t, n), columnOf(c.data, t, n)]
     const [da, db] = [columnOf(c.dNoise, t, n), columnOf(c.dData, t, n)]
-    const gain = div(add(mul(a, da), mul(mul(b, db), squares)), v)
-    const along = sum(mul(reshape(mul(r, gain), [n, k, 1]), diff), 1)
+    const gain = div(add(reshape(mul(a, da), [n, 1, 1]), mul(reshape(mul(b, db), [n, 1, 1]), variancesRow)), v)
+    const along = sum(mul(reshape(r, [n, k, 1]), fromBasis(mul(gain, z))), 1)
     return add(along, mul(db, matmul(r, means)))
   }
 
   /**
-   * The law of x_0 given x_t = x and each component c: Gaussian with mean mu_c + alpha s_c^2 (x - alpha mu_c) / v_c and
-   * covariance s_c^2 sigma^2 / v_c I, where v_c = alpha^2 s_c^2 + sigma^2; and the posterior weights of the components.
+   * The law of x_0 given x_t = x and each component c: Gaussian with mean mu_c + alpha Sigma_c V_c^-1 (x - alpha mu_c) and
+   * covariance sigma^2 Sigma_c V_c^-1, where V_c = alpha^2 Sigma_c + sigma^2 I (along the axes of Sigma_c: a mean gain
+   * alpha lambda / v and a variance lambda sigma^2 / v each); and the posterior weights of the components.
    */
   const posteriorOf = (
     x: TensorLike,
@@ -1212,14 +1257,14 @@ export function gaussianMixtureTruth(spec: GaussianMixtureSpec): GaussianMixture
   ): { r: Value; means: Value; variance: Value; n: number } => {
     const [xs] = promoteFloat(x) as [Value]
     const n = xs.shape[0] ?? 1
-    const { logp, v, diff } = parts(xs, schedule, t)
+    const { logp, v, z } = parts(xs, schedule, t)
     const alpha = columnOf(schedule.alpha, t, n)
     const sigma2 = columnOf((u) => schedule.sigma(u) ** 2, t, n)
-    const gain = div(mul(alpha, squares), v)
+    const gain = div(mul(reshape(alpha, [n, 1, 1]), variancesRow), v)
     return {
       r: softmax(logp, -1),
-      means: add(reshape(means, [1, k, dim]), mul(reshape(gain, [n, k, 1]), diff)),
-      variance: div(mul(squares, sigma2), v),
+      means: add(reshape(means, [1, k, dim]), fromBasis(mul(gain, z))),
+      variance: div(mul(variancesRow, reshape(sigma2, [n, 1, 1])), v),
       n,
     }
   }
@@ -1233,13 +1278,18 @@ export function gaussianMixtureTruth(spec: GaussianMixtureSpec): GaussianMixture
     const p = posteriorOf(x, schedule, t)
     const weight = reshape(p.r, [p.n, k, 1])
     const mean = sum(mul(weight, p.means), 1)
-    // E[x_0 x_0^T | x_t] = sum_c r_c (m_c m_c^T + variance_c I), then subtract the mean's outer product.
+    // E[x_0 x_0^T | x_t] = sum_c r_c (m_c m_c^T + C_c), then subtract the mean's outer product.
     const second = sum(
       mul(reshape(p.r, [p.n, k, 1, 1]), mul(reshape(p.means, [p.n, k, dim, 1]), reshape(p.means, [p.n, k, 1, dim]))),
       1,
     )
-    const within = reshape(sum(mul(p.r, p.variance), 1), [p.n, 1, 1])
-    return add(sub(second, mul(reshape(mean, [p.n, dim, 1]), reshape(mean, [p.n, 1, dim]))), mul(within, eye(dim)))
+    // sum_c r_c C_c, with C_c = Q_c diag(variance_c) Q_c^T for the axes Q_c of component c.
+    const spread = mul(weight, p.variance)
+    const within =
+      bases === undefined
+        ? mul(reshape(sum(spread, 1), [p.n, dim, 1]), eye(dim))
+        : einsum('kde,nke,kfe->ndf', bases, spread, bases)
+    return add(sub(second, mul(reshape(mean, [p.n, dim, 1]), reshape(mean, [p.n, 1, dim]))), within)
   }
 
   const flowMapOf = (x: TensorLike, r: number, t: number, options: FlowMapOptions = {}): Value => {
@@ -1253,26 +1303,68 @@ export function gaussianMixtureTruth(spec: GaussianMixtureSpec): GaussianMixture
     return sub(squeeze(sliceAxis(states, 0, steps, steps + 1), 0), xs)
   }
 
+  /** The mixture of the unknown coordinates given the known ones (see {@link GaussianMixtureTruth.conditional}). */
+  const conditionOn = (known: { readonly mask: TensorLike; readonly values: TensorLike }): GaussianMixtureTruth => {
+    const hidden = toFlat(cast(asTensor(known.mask), 'float64'))
+    const given = reshape(asFloat(asTensor(known.values)), [-1])
+    if (hidden.length !== dim || given.shape[0] !== dim)
+      throw new OmaiError(
+        'shape',
+        `conditional: mask and values need ${dim} entries, got ${hidden.length} and ${given.shape[0]}`,
+      )
+    const [fixed, free] = [
+      hidden.map((v, d) => (v !== 0 ? d : -1)).filter((d) => d >= 0),
+      hidden.map((v, d) => (v === 0 ? d : -1)).filter((d) => d >= 0),
+    ]
+    if (free.length === 0) throw new OmaiError('value', 'conditional: every coordinate is known')
+    // log w_k + log N(c; mu_k, Sigma_k) over the known coordinates, up to a constant shared by the components.
+    let logw: Value = logWeights
+    let result: GaussianMixtureSpec
+    if (fixed.length === 0) {
+      result =
+        bases === undefined ? { means, stds: deviations } : { means, covariances: covarianceOf(variances, bases) }
+    } else if (bases === undefined) {
+      const spreadKnown = take(variances, fixed, 1)
+      const offset = sub(take(given, fixed), take(means, fixed, 1))
+      logw = sub(logw, sum(add(mul(log(spreadKnown), 0.5), mul(div(square(offset), spreadKnown), 0.5)), 1))
+      result = { means: take(means, free, 1), stds: take(deviations, free, 1) }
+    } else {
+      // Full covariances: the Gaussian conditioning formulas, one solve per component.
+      const sigma = covarianceOf(variances, bases)
+      const rows = (index: readonly number[]): Value => take(sigma, index, 1)
+      const [known, hiddenBlock] = [take(rows(fixed), fixed, 2), take(rows(free), fixed, 2)]
+      const offset = reshape(sub(take(given, fixed), take(means, fixed, 1)), [k, fixed.length, 1])
+      const solved = solve(known, offset, { assume: 'spd' })
+      logw = sub(
+        logw,
+        add(
+          mul(reshape(slogdet(known, { assume: 'spd' }).logabsdet, [k]), 0.5),
+          mul(reshape(sum(mul(offset, solved), [1, 2]), [k]), 0.5),
+        ),
+      )
+      const shift = reshape(matmul(hiddenBlock, solved), [k, free.length])
+      const reduction = matmul(hiddenBlock, solve(known, swapaxes(hiddenBlock, 1, 2), { assume: 'spd' }))
+      result = {
+        means: add(take(means, free, 1), shift),
+        covariances: sub(take(rows(free), free, 2), reduction),
+      }
+    }
+    // A component the known values rule out keeps a vanishing weight: the constructor needs positive ones.
+    return gaussianMixtureTruth({ ...result, weights: maximum(exp(sub(logw, max(logw))), 1e-300) })
+  }
+
   return {
     dim,
     components: k,
     sample: (key, n) => {
-      const u = uniform(key0(key, 0), [n]).data
-      const cumulative = raw.map((_, i) => raw.slice(0, i + 1).reduce((a, b) => a + b, 0) / total)
-      const component = Array.from(u, (v) =>
-        Math.min(
-          k - 1,
-          cumulative.findIndex((c) => v <= c),
-        ),
-      )
-      const z = normal(key0(key, 1), [n, dim]).data
-      const data = Float64Array.from(z, (value, i) => {
-        const c = component[Math.floor(i / dim)] ?? 0
-        return (spec.means[c]?.[i % dim] ?? 0) + (stds[c] ?? 0) * value
-      })
+      const u = uniform(key0(key, 0), [n])
+      const edges = div(cumsum(raw), total)
+      const component = minimum(sum(cast(greater(reshape(u, [n, 1]), reshape(edges, [1, k])), 'int32'), 1), k - 1)
+      const z = mul(take(deviations, component, 0), normal(key0(key, 1), [n, dim]))
+      const offset = bases === undefined ? z : einsum('nde,ne->nd', take(bases, component, 0), z)
       return {
-        x: tensor(Array.from({ length: n }, (_, r) => Array.from(data.slice(r * dim, (r + 1) * dim)))),
-        component,
+        x: add(take(means, component, 0), offset) as Tensor,
+        component: Array.from(toFlat(component)),
       }
     },
     logDensity: (x, schedule, t) => logsumexp(parts(promoteFloat(x)[0] as Value, schedule, t).logp, -1),
@@ -1288,33 +1380,49 @@ export function gaussianMixtureTruth(spec: GaussianMixtureSpec): GaussianMixture
     flowMap: flowMapOf,
     averageVelocity: (x, r, t, options = {}) =>
       r === t ? velocityOf(x, r, options.path) : div(flowMapOf(x, r, t, options), t - r),
-    conditional: (known) => {
-      const hidden = toFlat(cast(asTensor(known.mask), 'float64'))
-      const given = toFlat(asFloat(asTensor(known.values)))
-      if (hidden.length !== dim || given.length !== dim)
-        throw new OmaiError(
-          'shape',
-          `conditional: mask and values need ${dim} entries, got ${hidden.length} and ${given.length}`,
-        )
-      const [fixed, free] = [
-        hidden.map((v, d) => (v !== 0 ? d : -1)).filter((d) => d >= 0),
-        hidden.map((v, d) => (v === 0 ? d : -1)).filter((d) => d >= 0),
-      ]
-      if (free.length === 0) throw new OmaiError('value', 'conditional: every coordinate is known')
-      // log w_k + log N(c; mu_k, s_k^2 I) over the known coordinates, up to a constant shared by the components.
-      const logw = spec.means.map(
-        (m, c) =>
-          (logWeights[c] ?? 0) -
-          fixed.length * Math.log(stds[c] ?? 1) -
-          fixed.reduce((acc, d) => acc + 0.5 * (((given[d] ?? 0) - (m[d] ?? 0)) / (stds[c] ?? 1)) ** 2, 0),
-      )
-      const top = maxOf(logw)
-      return gaussianMixtureTruth({
-        means: spec.means.map((m) => free.map((d) => m[d] ?? 0)),
-        stds,
-        // A component the known values rule out keeps a vanishing weight: the constructor needs positive ones.
-        weights: logw.map((v) => Math.max(Math.exp(v - top), 1e-300)),
-      })
-    },
+    conditional: conditionOn,
   }
+}
+
+/** The covariance matrices `[K, D, D]` of components with variances `[K, D]` along the axes `[K, D, D]`. */
+function covarianceOf(variances: Value, bases: Value): Value {
+  return einsum('kde,ke,kfe->kdf', bases, variances, bases)
+}
+
+/**
+ * The spread of the components of a spec: the variances along their axes `[K, D]`, the standard deviations `[K, D]` and the
+ * axes `[K, D, D]` (columns the eigenvectors of the covariance; undefined for axis-aligned components, whose axes are the
+ * coordinates).
+ */
+function mixtureSpread(
+  spec: GaussianMixtureSpec,
+  k: number,
+  dim: number,
+): { variances: Value; deviations: Value; bases: Value | undefined } {
+  if (spec.covariances !== undefined) {
+    if (spec.stds !== undefined)
+      throw new OmaiError('value', 'gaussianMixtureTruth: give the spreads as stds or as covariances, not both')
+    const covariances = asFloat(asTensor(spec.covariances))
+    if (
+      covariances.shape.length !== 3 ||
+      covariances.shape[0] !== k ||
+      covariances.shape[1] !== dim ||
+      covariances.shape[2] !== dim
+    )
+      throw new OmaiError('shape', `gaussianMixtureTruth: covariances need shape [${k}, ${dim}, ${dim}]`)
+    const { eigenvalues, eigenvectors } = eigh(covariances, { symmetrise: true })
+    if (!(item(min(eigenvalues)) > 0))
+      throw new OmaiError('value', 'gaussianMixtureTruth: covariances must be positive definite')
+    return { variances: eigenvalues, deviations: sqrt(eigenvalues), bases: eigenvectors }
+  }
+  const stds = asFloat(asTensor(spec.stds ?? 0.3))
+  const rows = stds.shape.length === 0 ? reshape(stds, [1, 1]) : stds.shape.length === 1 ? reshape(stds, [-1, 1]) : stds
+  if (rows.shape.length !== 2 || ![1, k].includes(rows.shape[0] ?? 0) || ![1, dim].includes(rows.shape[1] ?? 0))
+    throw new OmaiError(
+      'shape',
+      `gaussianMixtureTruth: stds need one value, one for each of the ${k} components or one for each axis`,
+    )
+  if (!(item(min(rows)) > 0)) throw new OmaiError('value', 'gaussianMixtureTruth: spreads and weights must be positive')
+  const deviations = add(zeros([k, dim]), rows)
+  return { variances: square(deviations), deviations, bases: undefined }
 }
