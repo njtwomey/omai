@@ -19,8 +19,10 @@ export type Distortion = 'calibrated' | 'overconfident' | 'underconfident' | 'sh
  * Model outputs with known miscalibration, for calibration metrics and recalibration methods: true class
  * probabilities drawn from a Dirichlet, labels drawn from them, and reported probabilities the true ones distorted in
  * log space (`overconfident`: log probabilities multiplied by `strength`, sharpening them; `underconfident`: divided by
- * it, flattening them; `shifted`: class 0's log probability raised by `log(strength)`). Features are the reported probabilities; the truth has the true probabilities, the distortion and
- * the population expected calibration error estimated on 100000 fresh draws with 15 bins.
+ * it, flattening them; `shifted`: class 0's log probability raised by `log(strength)`). Features are the reported probabilities, or with `output: 'logits'` the logits behind them
+ * (centred to sum to zero); the truth has the true probabilities, the distortion, the temperature that dividing the logits by recovers
+ * the true probabilities (`extra.temperature`; none for a shift) and the population expected calibration error estimated on
+ * 100000 fresh draws with 15 bins.
  *
  * @index dataset Predictions with known miscalibration.
  * @example
@@ -46,6 +48,12 @@ export const miscalibratedPredictions: DatasetGenerator<ClassificationData> = {
       description: 'The temperature factor (over- or underconfidence) or the size of the shift.',
       default: 2,
       label: 'temperature factor or shift size',
+    }),
+    output: choice(['probabilities', 'logits'], {
+      label: 'output',
+      description:
+        'Whether the features are the reported probabilities or the logits behind them (centred to sum to zero).',
+      default: 'probabilities',
     }),
     concentration: real(0.01, 100, {
       description: 'The Dirichlet concentration of the true probabilities: low values give confident truths.',
@@ -87,6 +95,27 @@ export const miscalibratedPredictions: DatasetGenerator<ClassificationData> = {
       return { truth, y, reported }
     }
     const sample = draw(foldIn(k, 0), n)
+    const asLogits = knobs['output'] === 'logits'
+    // The logits behind reported probabilities, each row centred to sum to zero (the softmax does not see the shift).
+    const features = (reported: readonly number[]): number[] => {
+      if (!asLogits) return [...reported]
+      const out: number[] = []
+      for (let i = 0; i < n; i++) {
+        const row = reported.slice(i * kc, (i + 1) * kc).map((v) => Math.log(Math.max(v, 1e-300)))
+        const mean = row.reduce((a, b) => a + b, 0) / kc
+        out.push(...row.map((v) => v - mean))
+      }
+      return out
+    }
+    // The temperature that dividing the logits by recovers the true probabilities (none for a shift).
+    const temperature =
+      distortion === 'overconfident'
+        ? strength
+        : distortion === 'underconfident'
+          ? 1 / strength
+          : distortion === 'calibrated'
+            ? 1
+            : undefined
     // Population ECE (top-label, 15 equal-width bins), by Monte Carlo with the exact correctness probabilities,
     // computed on first call.
     let cached: number | undefined
@@ -108,13 +137,13 @@ export const miscalibratedPredictions: DatasetGenerator<ClassificationData> = {
       return cached
     }
     return {
-      data: xyClasses(matrix(sample.reported, n, kc), labels(sample.y), {
+      data: xyClasses(matrix(features(sample.reported), n, kc), labels(sample.y), {
         ...stamp('miscalibratedPredictions', miscalibratedPredictions.description, knobs),
-        featureNames: Array.from({ length: kc }, (_, c) => `p${c}`),
+        featureNames: Array.from({ length: kc }, (_, c) => `${asLogits ? 'z' : 'p'}${c}`),
       }),
       truth: {
         latents: { trueProbabilities: matrix(sample.truth, n, kc) },
-        extra: { distortion, strength, expectedCalibrationError, distort },
+        extra: { distortion, strength, expectedCalibrationError, distort, output: knobs['output'], temperature },
       },
     }
   },

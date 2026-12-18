@@ -9190,7 +9190,8 @@ built from: `data`, `random`, `dists`, `probprog`, `stochastic`, `graph`, `text`
 - `stroke-glyphs.ts`: `strokeGlyphs`, digits drawn from jittered pen paths (wobble of the control points, slant, scale, shift,
   pen width; rasterised by distance to the path); truth: the pen path and pen width of every image, the clean images and the
   templates.
-- `predictions.ts`: model outputs with known miscalibration (`miscalibratedPredictions`, with the population ECE),
+- `predictions.ts`: model outputs with known miscalibration (`miscalibratedPredictions`, as probabilities or logits, with the
+  population ECE and the temperature that recovers the true probabilities),
   survival data with known hazards (`survivalData`: Weibull and exponential proportional hazards, log-normal AFT,
   censoring).
 
