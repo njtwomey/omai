@@ -11,7 +11,7 @@ import { populationStabilityIndex } from '../learn/index.ts'
 import { chi2Contingency, holm, ks2samp, mannWhitneyU } from '../stats/tests/index.ts'
 import { toFlat } from '../tensor/index.ts'
 import { type DataFinding, finding, percent } from './_finding.ts'
-import { columnOf, type Frame, type FrameColumn } from './_frame.ts'
+import { cellsOf, columnOf, type Frame, type FrameColumn } from './_frame.ts'
 import { levelCounts } from './_missing.ts'
 
 /** The test of one column between two splits. */
@@ -26,7 +26,7 @@ export interface ColumnTest {
 /** The smallest distance worth acting on: a large sample makes tiny differences significant. */
 const EFFECT = 0.1
 
-const present = (c: FrameColumn): number[] => Array.from(c.values).filter((v) => !Number.isNaN(v))
+const present = (c: FrameColumn): number[] => cellsOf(c).filter((v) => !Number.isNaN(v))
 
 /** The tests of one column: its values, and its share of gaps when either split has any. */
 export function columnTests(train: Frame, test: Frame, name: string): ColumnTest[] {
@@ -112,7 +112,7 @@ export function schemaFindings(train: Frame, test: Frame): DataFinding[] {
     } else if (a.type !== b.type) say(a.name, `${a.name} is ${a.type} in training and ${b.type} in the test split`)
     else if (a.type === 'categorical' && a.name !== train.target) {
       const rows: number[] = []
-      for (let i = 0; i < test.n; i++) if ((b.values[i] as number) >= a.levels.length) rows.push(i)
+      for (let i = 0; i < test.n; i++) if ((cellsOf(b)[i] as number) >= a.levels.length) rows.push(i)
       if (rows.length > 0) {
         const levels = b.levels.slice(a.levels.length).slice(0, 5).join(', ')
         findings.push(

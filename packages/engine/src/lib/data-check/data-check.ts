@@ -10,7 +10,24 @@ import { type Json, OmaiError } from '../base/index.ts'
 import { type Estimator, kNeighboursClassifier, kNeighboursRegressor } from '../learn/index.ts'
 import { foldIn, type Key, key as makeKey } from '../random/index.ts'
 import { dict } from '../space/index.ts'
-import { concat, type Tensor, tensor } from '../tensor/index.ts'
+import {
+  arange,
+  concat,
+  isnan,
+  less,
+  logicalAnd,
+  logicalNot,
+  nonzero,
+  ones,
+  reshape,
+  scatter,
+  sliceAxis,
+  type Tensor,
+  tensor,
+  toFlat,
+  unstack,
+  zeros,
+} from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -44,7 +61,7 @@ import {
 } from './_drift.ts'
 import { exactDuplicates, nearDuplicates, splitOverlap } from './_duplicates.ts'
 import type { DataCheckName, DataFinding } from './_finding.ts'
-import { alignTo, type CheckTask, columnOf, type DataCheckInput, type Frame, frameOf } from './_frame.ts'
+import { alignTo, type CheckTask, cellsOf, columnOf, type DataCheckInput, type Frame, frameOf } from './_frame.ts'
 import { imbalanceFindings } from './_imbalance.ts'
 import { type LabelFold, labelFindings, labelFolds, predictFold, targetFindings } from './_labels.ts'
 import { leakFindings, oneColumnScore, scorable, splitLeaks } from './_leaks.ts'
@@ -224,9 +241,9 @@ function jobsOf(data: DataCheckInput, options: DataCheckOptions): { train: Frame
   const given = [group, time].filter((v) => v !== undefined)
   const skipped = (state: DataCheckState): Set<string> => new Set([...state.left, ...given])
   const supervised = train.task !== 'none'
-  const y = supervised ? (columnOf(train, train.target as string)?.values ?? new Float64Array(0)) : new Float64Array(0)
-  const withTarget: number[] = []
-  for (let i = 0; i < y.length; i++) if (!Number.isNaN(y[i] as number)) withTarget.push(i)
+  const y: Tensor = supervised ? (columnOf(train, train.target as string)?.values ?? zeros([0])) : zeros([0])
+  // The rows that have a target.
+  const withTarget = toFlat(nonzero(logicalNot(isnan(y)))[0] as Tensor)
   const classes = train.task === 'classification' ? (columnOf(train, train.target as string)?.levels.length ?? 0) : 0
   const k = Math.max(1, Math.min(20, Math.max(3, Math.floor(train.n / 10)), Math.floor(train.n / 2)))
   const model =
@@ -301,9 +318,12 @@ function jobsOf(data: DataCheckInput, options: DataCheckOptions): { train: Frame
           const skip = skipped(state)
           if (featureColumns(train, skip).length === 0) return {}
           const X = designOf(train, train, skip)
-          const out = predictFold(model, X, tensor(Array.from(y)), fold, classes, foldIn(root, 2 + f))
+          const out = predictFold(model, X, y, fold, classes, foldIn(root, 2 + f))
           write('labels/fold', () => f)
-          return { predicted: [...state.predicted, ...fold.test.map((row, i) => [row, out[i] as number[]] as const)] }
+          const chances = unstack(out, 0).map((chance) => toFlat(chance))
+          return {
+            predicted: [...state.predicted, ...fold.test.map((row, i) => [row, chances[i] as number[]] as const)],
+          }
         },
       })
   }
@@ -316,9 +336,9 @@ function jobsOf(data: DataCheckInput, options: DataCheckOptions): { train: Frame
         const target = train.target as string
         const found =
           classes > 0
-            ? labelFindings(predicted, y, train.n, options.labelConfidence ?? 0.75, options.labelShare ?? 0.65, target)
+            ? labelFindings(predicted, y, options.labelConfidence ?? 0.75, options.labelShare ?? 0.65, target)
             : targetFindings(predicted, y, designOf(train, train, skipped(state)), alpha, target)
-        write('labels/suspicion', () => tensor(found.suspicion))
+        write('labels/suspicion', () => found.suspicion)
         return { findings: [...state.findings, ...found.findings] }
       },
     })
@@ -327,7 +347,7 @@ function jobsOf(data: DataCheckInput, options: DataCheckOptions): { train: Frame
       name: 'outliers: columns',
       run: (state, write) => {
         const found = columnOutliers(train, skipped(state), alpha)
-        write('outliers/score', () => tensor(found.score))
+        write('outliers/score', () => found.score)
         return { findings: [...state.findings, ...found.findings], flagged: [...found.flagged] }
       },
     })
@@ -336,7 +356,7 @@ function jobsOf(data: DataCheckInput, options: DataCheckOptions): { train: Frame
       name: 'outliers: rows',
       run: (state, write) => {
         const found = rowOutliers(train, skipped(state), new Set(state.flagged), alpha, foldIn(root, 100))
-        write('outliers/distance', () => tensor(found.distance))
+        write('outliers/distance', () => found.distance)
         return { findings: [...state.findings, ...found.findings] }
       },
     })
@@ -407,16 +427,25 @@ function addDrift(jobs: Job[], train: Frame, test: Frame, settings: DriftSetting
       ])
       if (featureColumns(train, shared).length === 0 || Math.min(train.n, test.n) < 10) return {}
       const X = concat([designOf(train, train, shared), designOf(train, test, shared)], 0) as Tensor
-      const side = Array.from({ length: train.n + test.n }, (_, i) => (i < train.n ? 0 : 1))
-      const all = side.map((_, i) => i)
+      // Which split each row came from, and how likely a model out of fold thinks it came from the test split.
+      const side = concat([zeros([train.n]), ones([test.n])], 0) as Tensor
+      const all = arange(train.n + test.n)
       const teller = kNeighboursClassifier({ nNeighbors: Math.max(5, k) })
-      const chance = side.map(() => 0)
+      let chance: Tensor = zeros([train.n + test.n])
       for (const [f, fold] of labelFolds(all, side, 'classification', 5, foldIn(root, 200)).entries()) {
-        const out = predictFold(teller, X, tensor(side), fold, 2, foldIn(root, 201 + f))
-        for (const [i, row] of fold.test.entries()) chance[row] = out[i]?.[1] ?? 0
+        const out = predictFold(teller, X, side, fold, 2, foldIn(root, 201 + f))
+        const rows = tensor(
+          fold.test.map((row) => [row]),
+          { dtype: 'int32' },
+        )
+        chance = scatter(chance, rows, reshape(sliceAxis(out, 1, 1, 2), [fold.test.length])) as Tensor
       }
+      const probabilities = toFlat(chance)
       return {
-        findings: [...state.findings, ...jointFindings(chance.slice(0, train.n), chance.slice(train.n), alpha)],
+        findings: [
+          ...state.findings,
+          ...jointFindings(probabilities.slice(0, train.n), probabilities.slice(train.n), alpha),
+        ],
       }
     },
   })
@@ -427,21 +456,26 @@ function addDrift(jobs: Job[], train: Frame, test: Frame, settings: DriftSetting
     run: (state) => {
       if (state.predicted.length === 0) return {}
       const skip = new Set([...state.left, ...given])
-      const y = columnOf(train, train.target as string)?.values ?? new Float64Array(0)
-      const rows = (values: ArrayLike<number>): number[] =>
-        Array.from(values, (_, i) => i).filter(
-          (i) => !Number.isNaN(values[i] as number) && (classes === 0 || (values[i] as number) < classes),
-        )
-      const fold = { train: rows(y), test: rows(theirs.values) }
+      const own = columnOf(train, train.target as string)
+      const y = own?.values ?? zeros([0])
+      const yCells = own === undefined ? [] : cellsOf(own)
+      // The rows with a target, and for a classifier a code the training split knows.
+      const usable = (values: Tensor): number[] => {
+        const present = logicalNot(isnan(values))
+        const known = classes === 0 ? present : logicalAnd(present, less(values, classes))
+        return toFlat(nonzero(known)[0] as Tensor)
+      }
+      const fold = { train: usable(y), test: usable(theirs.values) }
       if (fold.test.length === 0) return {}
       const X = concat([designOf(train, train, skip), designOf(train, test, skip)], 0) as Tensor
-      const both = tensor([...Array.from(y), ...Array.from(theirs.values)])
+      const both = concat([y, theirs.values], 0) as Tensor
       const shifted = { train: fold.train, test: fold.test.map((i) => train.n + i) }
       const out = predictFold(model, X, both, shifted, classes, foldIn(root, 300))
+      const chances = unstack(out, 0).map((chance) => toFlat(chance))
       const loss = (actual: number, p: readonly number[]): number =>
         classes > 0 ? 1 - (p[actual] as number) : Math.abs(actual - (p[0] as number))
-      const inside = state.predicted.map(([row, p]) => loss(y[row] as number, p))
-      const outside = fold.test.map((i, at) => loss(theirs.values[i] as number, out[at] as number[]))
+      const inside = state.predicted.map(([row, p]) => loss(yCells[row] as number, p))
+      const outside = fold.test.map((i, at) => loss(cellsOf(theirs)[i] as number, chances[at] as number[]))
       return { findings: [...state.findings, ...relationFindings(inside, outside, train.task, alpha)] }
     },
   })
@@ -573,8 +607,9 @@ export function dataCheckMethod(data: DataCheckInput, options: DataCheckOptions 
  * ```ts
  * import { dataCheck } from 'omai-engine/data-check'
  * import { readTable } from 'omai-engine/data'
- * const csv = ['size,price,sold', ...Array.from({ length: 40 }, (_, i) => `${i % 7},${(i * 13) % 11},${i < 34 ? 'no' : 'yes'}`)]
- * const report = dataCheck(readTable(csv.join('\n'), { target: 'sold' }), { checks: ['imbalance'] })
+ * import { arange, toFlat } from 'omai-engine/tensor'
+ * const rows = toFlat(arange(40)).map((i) => `${i % 7},${(i * 13) % 11},${i < 34 ? 'no' : 'yes'}`)
+ * const report = dataCheck(readTable(['size,price,sold', ...rows].join('\n'), { target: 'sold' }), { checks: ['imbalance'] })
  * report.findings.map((f) => [f.kind, f.severity]) // => [['class-imbalance', 'warning'], ['small-class', 'warning']]
  * ```
  */

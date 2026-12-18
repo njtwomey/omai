@@ -29,13 +29,13 @@ import {
   promoteFloat,
   reshape,
   sin,
-  sliceAxis,
   stack,
   sub,
   sum,
   type Tensor,
   type TensorLike,
   transpose,
+  unstack,
   type Value,
   where,
 } from '../../tensor/index.ts'
@@ -189,7 +189,7 @@ export function resample(x: TensorLike, size: readonly [number, number], options
   const image = concrete((promoteFloat(x) as [Value])[0])
   const rank = image.shape.length
   if (rank !== 2 && rank !== 3) throw new OmaiError('shape', 'resample: images are [h, w] or [h, w, c]')
-  const [h = 0, w = 0, c = 1] = image.shape
+  const [h = 0, w = 0] = image.shape
   const [oh, ow] = size
   if (!(Number.isInteger(oh) && Number.isInteger(ow) && oh > 0 && ow > 0 && h > 0 && w > 0))
     throw new OmaiError('value', `resample: sizes must be positive whole numbers, got ${h} by ${w} to ${oh} by ${ow}`)
@@ -201,10 +201,5 @@ export function resample(x: TensorLike, size: readonly [number, number], options
   const across = transpose(resampleWeights(w, ow, { method, range: [x0, x1] }))
   const plane = (p: Value): Value => matmul(matmul(down, p), across)
   if (rank === 2) return concrete(plane(image))
-  return concrete(
-    stack(
-      Array.from({ length: c }, (_, k) => plane(reshape(sliceAxis(image, 2, k, k + 1), [h, w]))),
-      2,
-    ),
-  )
+  return concrete(stack(unstack(image, 2).map(plane), 2))
 }

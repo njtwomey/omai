@@ -10,13 +10,12 @@ import { image as imageOps } from '../signal/index.ts'
 import {
   primalOf,
   promoteFloat,
-  reshape,
-  sliceAxis,
   stack,
   type Tensor,
   type TensorLike,
   tensor,
   toFlat,
+  unstack,
   type Value,
   zeros,
 } from '../tensor/index.ts'
@@ -116,7 +115,7 @@ export function warpImage(x: TensorLike, matrix: TensorLike, options: WarpOption
   const image = concrete((promoteFloat(x) as [Value])[0])
   const rank = image.shape.length
   if (rank !== 2 && rank !== 3) throw new OmaiError('shape', 'warpImage: images are [h, w] or [h, w, c]')
-  const [h = 0, w = 0, c = 1] = image.shape
+  const [h = 0, w = 0] = image.shape
   const [a, b, tx, cc, d, ty] = rowsOfMatrix(matrix, 'warpImage')
   const det = a * d - b * cc
   // The inverse, output to input, in (x, y); affineTransform works in (row, column) indices, half a pixel off.
@@ -136,8 +135,7 @@ export function warpImage(x: TensorLike, matrix: TensorLike, options: WarpOption
       cval: options.fill ?? 0,
     })
   if (rank === 2) return plane(image)
-  const planes = Array.from({ length: c }, (_, k) => plane(reshape(sliceAxis(image, 2, k, k + 1), [h, w])))
-  return concrete(stack(planes, 2))
+  return concrete(stack(unstack(image, 2).map(plane), 2))
 }
 
 /** Boxes after a warp, and which of the originals they are. */

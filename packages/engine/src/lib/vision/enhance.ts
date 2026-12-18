@@ -21,7 +21,6 @@ import {
   mul,
   primalOf,
   promoteFloat,
-  reshape,
   round,
   sliceAxis,
   stack,
@@ -29,6 +28,7 @@ import {
   type Tensor,
   type TensorLike,
   tensor,
+  unstack,
   type Value,
   where,
 } from '../tensor/index.ts'
@@ -243,18 +243,18 @@ export function solarize(x: TensorLike, threshold = 0.5): Tensor {
  * ```
  */
 export function equalizeChannels(x: TensorLike): Tensor {
-  const { image, rank, channels } = imageOf(x, 'equalizeChannels')
+  const { image, rank } = imageOf(x, 'equalizeChannels')
   if (rank === 4)
     return concrete(
       stack(
-        Array.from({ length: image.shape[0] ?? 0 }, (_, i) =>
-          equalizeChannels(reshape(sliceAxis(image, 0, i, i + 1), image.shape.slice(1))),
-        ),
+        unstack(image, 0).map((one) => equalizeChannels(one)),
         0,
       ),
     )
-  const planes = Array.from({ length: channels }, (_, c) =>
-    equalizeHist(reshape(sliceAxis(image, 2, c, c + 1), image.shape.slice(0, 2))),
+  return concrete(
+    stack(
+      unstack(image, 2).map((plane) => equalizeHist(plane)),
+      2,
+    ),
   )
-  return concrete(stack(planes, 2))
 }

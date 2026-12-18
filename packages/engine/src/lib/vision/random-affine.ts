@@ -6,9 +6,25 @@
 import { OmaiError } from '../base/index.ts'
 import { type Generated, type ImageData, imageDims, requireImages, withLatents } from '../data/index.ts'
 import { type Key, uniform } from '../random/index.ts'
-import { stack, tensor, toFlat } from '../tensor/index.ts'
-import { annotatedData, annotatedImage, warpAnnotated } from './_annotated.ts'
+import {
+  add,
+  less,
+  mul,
+  primalOf,
+  reshape,
+  round,
+  sliceAxis,
+  stack,
+  sub,
+  type Tensor,
+  toFlat,
+  type Value,
+  where,
+} from '../tensor/index.ts'
+import { annotatedData, annotatedImages, warpAnnotated } from './_annotated.ts'
 import { affineMatrix } from './affine.ts'
+
+const concrete = (x: Value): Tensor => primalOf(x) as Tensor
 
 /** Options of {@link withRandomAffine}. */
 export interface RandomAffineOptions {
@@ -66,27 +82,34 @@ export function withRandomAffine(input: Generated, options: RandomAffineOptions)
   const p = options.p ?? 1
   if (!(a0 <= a1 && h0 <= h1 && s0 > 0 && s0 <= s1 && mx >= 0 && my >= 0 && p >= 0 && p <= 1))
     throw new OmaiError('value', 'withRandomAffine: ranges are ordered, scales positive, shifts and p not negative')
-  const u = toFlat(uniform(options.key, [n, 6])) as readonly number[]
-  const drawn = Array.from({ length: n }, (_, i) => {
-    const at = (k: number): number => u[6 * i + k] as number
-    if (at(0) >= p) return { angle: 0, translate: [0, 0] as const, scale: 1, shear: 0 }
-    return {
-      angle: a0 + (a1 - a0) * at(1),
-      translate: [Math.round((2 * at(2) - 1) * mx * w), Math.round((2 * at(3) - 1) * my * h)] as const,
-      scale: s0 + (s1 - s0) * at(4),
-      shear: h0 + (h1 - h0) * at(5),
-    }
-  })
-  const matrices = drawn.map((draw) => affineMatrix([h, w], { ...draw, shear: [draw.shear, 0] }))
-  const items = matrices.map((matrix, i) => warpAnnotated(annotatedImage(data, i), matrix, options))
+  const u = concrete(uniform(options.key, [n, 6]))
+  const draw = (k: number): Tensor => concrete(reshape(sliceAxis(u, 1, k, k + 1), [n]))
+  // An image the chance leaves alone is drawn as no warp at all.
+  const warped = less(draw(0), p)
+  const angles = concrete(where(warped, add(a0, mul(draw(1), a1 - a0)), 0))
+  const across = round(mul(sub(mul(draw(2), 2), 1), mx * w))
+  const down = round(mul(sub(mul(draw(3), 2), 1), my * h))
+  const translations = concrete(where(reshape(warped, [n, 1]), stack([across, down], 1), 0))
+  const scales = concrete(where(warped, add(s0, mul(draw(4), s1 - s0)), 1))
+  const shears = concrete(where(warped, add(h0, mul(draw(5), h1 - h0)), 0))
+  const [move, grow, lean] = [toFlat(translations), toFlat(scales), toFlat(shears)]
+  const matrices = toFlat(angles).map((angle, i) =>
+    affineMatrix([h, w], {
+      angle,
+      translate: [move[2 * i] as number, move[2 * i + 1] as number],
+      scale: grow[i] as number,
+      shear: [lean[i] as number, 0],
+    }),
+  )
+  const items = annotatedImages(data).map((item, i) => warpAnnotated(item, matrices[i] as Tensor, options))
   return {
     data: annotatedData(data, items),
     truth: withLatents(input, {
       affine: stack(matrices, 0),
-      angles: tensor(drawn.map((d) => d.angle)),
-      translations: tensor(drawn.map((d) => [...d.translate])),
-      scales: tensor(drawn.map((d) => d.scale)),
-      shears: tensor(drawn.map((d) => d.shear)),
+      angles,
+      translations,
+      scales,
+      shears,
       keptBoxes: items.map((item) => item.kept),
     }),
   }

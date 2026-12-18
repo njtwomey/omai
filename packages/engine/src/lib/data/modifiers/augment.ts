@@ -10,22 +10,26 @@ import { foldIn, type Key, normal, randint, uniform } from '../../random/index.t
 import { dict, real } from '../../space/index.ts'
 import {
   add,
+  argsort,
   clip,
   div,
   equal,
+  eye,
   less,
   matmul,
   mean,
   mul,
+  outer,
   primalOf,
   reshape,
+  sliceAxis,
+  sort,
   sqrt,
   square,
   sub,
   sum,
   type Tensor,
   takeAlongAxis,
-  tensor,
   toFlat,
   transpose,
   type Value,
@@ -79,8 +83,9 @@ export interface JitterOptions {
  * ```ts
  * import { asGenerated, withJitter, xy } from 'omai-engine/data'
  * import { key } from 'omai-engine/random'
+ * import { toFlat } from 'omai-engine/tensor'
  * const d = asGenerated(xy([[1, 100], [2, 200]], [0, 1]))
- * withJitter(d, { scale: 0, key: key(0) }).data.x.data // => Float64Array [1, 100, 2, 200]
+ * toFlat(withJitter(d, { scale: 0, key: key(0) }).data.x) // => [1, 100, 2, 200]
  * ```
  */
 export function withJitter<D extends TabularData | TableData>(
@@ -134,8 +139,9 @@ export interface SwapNoiseOptions {
  * ```ts
  * import { asGenerated, withSwapNoise, xy } from 'omai-engine/data'
  * import { key } from 'omai-engine/random'
+ * import { toFlat } from 'omai-engine/tensor'
  * const d = asGenerated(xy([[1], [2], [3]], [0, 1, 0]))
- * withSwapNoise(d, { rate: 0, key: key(0) }).data.x.data // => Float64Array [1, 2, 3]
+ * toFlat(withSwapNoise(d, { rate: 0, key: key(0) }).data.x) // => [1, 2, 3]
  * ```
  */
 export function withSwapNoise<D extends TabularData | TableData>(
@@ -195,12 +201,12 @@ export interface PointAugmentationOptions {
 function planeRotation(d: number, a: number, b: number, degrees: number): Tensor {
   const t = (degrees * Math.PI) / 180
   const [c, s] = [Math.cos(t), Math.sin(t)]
-  const row = (i: number): number[] => {
-    if (i === a) return Array.from({ length: d }, (_, j) => (j === a ? c : j === b ? -s : 0))
-    if (i === b) return Array.from({ length: d }, (_, j) => (j === a ? s : j === b ? c : 0))
-    return Array.from({ length: d }, (_, j) => (j === i ? 1 : 0))
-  }
-  return tensor(Array.from({ length: d }, (_, i) => row(i)))
+  // The identity with the cosine on the two diagonal places and the sine either side of them.
+  const axes = eye(d)
+  const [ea, eb] = [sliceAxis(axes, 1, a, a + 1), sliceAxis(axes, 1, b, b + 1)]
+  const turn = sub(outer(eb, ea), outer(ea, eb))
+  const diagonal = add(outer(ea, ea), outer(eb, eb))
+  return concrete(add(axes, add(mul(diagonal, c - 1), mul(turn, s))))
 }
 
 /**
@@ -242,28 +248,22 @@ export function withPointAugmentation<D extends TabularData>(
       'value',
       'withPointAugmentation: scale is a positive ordered range, noise not negative, dropout below 1',
     )
-  const u = toFlat(uniform(foldIn(options.key, 0), [3 + d])) as readonly number[]
+  const draws = concrete(uniform(foldIn(options.key, 0), [3 + d]))
+  const u = toFlat(draws)
   const angle = (2 * (u[0] as number) - 1) * (options.rotation ?? 0)
   const scale = lo + (hi - lo) * (u[1] as number)
   const plane: readonly [number, number] =
     d === 2 || options.axis === undefined || options.axis === 'z' ? [0, 1] : options.axis === 'x' ? [1, 2] : [2, 0]
   const rotation = planeRotation(d, plane[0], plane[1], angle)
-  const shift = tensor(u.slice(3).map((v) => (2 * v - 1) * (options.shift ?? 0)))
+  const shift = concrete(mul(sub(mul(sliceAxis(draws, 0, 3, 3 + d), 2), 1), options.shift ?? 0))
   const noise = concrete(clip(mul(normal(foldIn(options.key, 1), [n, d]), sigma), -limit, limit))
   const centre = concrete(mean(x, 0, true))
   const turned = mul(matmul(sub(x, centre), transpose(rotation)), scale)
   const moved = concrete(add(add(add(turned, centre), shift), noise))
   // The share dropped is drawn, then that many points with the smallest draws leave.
   const count = Math.floor((u[2] as number) * drop * n)
-  const draws = toFlat(uniform(foldIn(options.key, 2), [n])) as readonly number[]
-  const gone = new Set(
-    draws
-      .map((v, i) => [v, i] as const)
-      .sort((a, b) => a[0] - b[0])
-      .slice(0, count)
-      .map(([, i]) => i),
-  )
-  const kept = Array.from({ length: n }, (_, i) => i).filter((i) => !gone.has(i))
+  const smallest = argsort(uniform(foldIn(options.key, 2), [n]))
+  const kept = concrete(sort(sliceAxis(smallest, 0, count, n))) as Tensor<'int32'>
   const all = { ...input.data, x: moved }
   return {
     data: count === 0 ? all : take(all, kept),
@@ -273,7 +273,7 @@ export function withPointAugmentation<D extends TabularData>(
       scale,
       shift,
       noise,
-      kept: tensor(kept, { dtype: 'int32' }),
+      kept,
     }),
   }
 }

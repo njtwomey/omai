@@ -9,6 +9,9 @@ import { OmaiError } from '../base/index.ts'
 import { type Generated, type ImageData, imageDims, requireImages, withLatents } from '../data/index.ts'
 import { foldIn, type Key, uniform } from '../random/index.ts'
 import {
+  arange,
+  concat,
+  full,
   primalOf,
   promoteFloat,
   stack,
@@ -38,7 +41,7 @@ import {
   valueTypes,
   withContract,
 } from '../trace/index.ts'
-import { type AnnotatedImage, annotatedData, annotatedImage, warpAnnotated } from './_annotated.ts'
+import { type AnnotatedImage, annotatedData, annotatedImages, warpAnnotated } from './_annotated.ts'
 import { affineMatrix } from './affine.ts'
 import {
   adjustBrightness,
@@ -275,12 +278,10 @@ export const randAugmentChannels: ChannelTable<RandAugmentChannels> = {
 
 /** Every box of every image as rows `[image, x0, y0, x1, y1]`. */
 function boxRows(items: readonly AnnotatedImage[]): Tensor<'float64'> {
-  const rows = items.flatMap((item, i) => {
-    if (item.boxes === null) return []
-    const flat = toFlat(item.boxes) as readonly number[]
-    return Array.from({ length: item.boxes.shape[0] ?? 0 }, (_, k) => [i, ...flat.slice(4 * k, 4 * k + 4)])
-  })
-  return (rows.length === 0 ? zeros([0, 5]) : tensor(rows)) as Tensor<'float64'>
+  const rows = items.flatMap((item, i) =>
+    item.boxes === null ? [] : [concat([full([item.boxes.shape[0] ?? 0, 1], i), item.boxes], 1)],
+  )
+  return (rows.length === 0 ? zeros([0, 5]) : concat(rows, 0)) as Tensor<'float64'>
 }
 
 /**
@@ -329,13 +330,13 @@ export function randAugmentAlgorithm(
     config: { operations: count, magnitude: level, bins, choices: [...choices] },
     schema: withContract(channels({}), channelSources(randAugmentChannels)),
     init: () => {
-      const items = Array.from({ length: n }, (_, i) => annotatedImage(data, i))
+      const items = annotatedImages(data)
       return {
         step: 0,
         items,
         operations: items.map(() => []),
         magnitudes: items.map(() => []),
-        kept: items.map((item) => Array.from({ length: item.boxes?.shape[0] ?? 0 }, (_, k) => k)),
+        kept: items.map((item) => toFlat(arange(item.boxes?.shape[0] ?? 0))),
       }
     },
     step: (state, ctx) => {

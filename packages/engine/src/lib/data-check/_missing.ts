@@ -6,7 +6,7 @@
 import { chi2Contingency, holm, mannWhitneyU } from '../stats/tests/index.ts'
 import { toFlat } from '../tensor/index.ts'
 import { type DataFinding, finding, percent } from './_finding.ts'
-import { distinctOf, type Frame, type FrameColumn } from './_frame.ts'
+import { cellsOf, distinctOf, type Frame, type FrameColumn } from './_frame.ts'
 
 /** Constant and identifier columns. Both are left out of the features of the later checks. */
 export function checkColumns(frame: Frame, given: readonly string[]): { findings: DataFinding[]; excluded: string[] } {
@@ -46,7 +46,7 @@ function isIdentifier(c: FrameColumn, n: number, distinct: number): boolean {
   if (c.type === 'categorical') return true
   let low = Number.POSITIVE_INFINITY
   let high = Number.NEGATIVE_INFINITY
-  for (const v of c.values) {
+  for (const v of cellsOf(c)) {
     if (!Number.isInteger(v)) return false
     low = Math.min(low, v)
     high = Math.max(high, v)
@@ -67,7 +67,7 @@ export function checkMissing(
   const gaps = frame.columns.map((c) => {
     const rows: number[] = []
     for (let i = 0; i < frame.n; i++)
-      if (c.type === 'text' ? c.text[i] === null : Number.isNaN(c.values[i] as number)) rows.push(i)
+      if (c.type === 'text' ? c.text[i] === null : Number.isNaN(cellsOf(c)[i] as number)) rows.push(i)
     return rows
   })
   const fraction = gaps.map((rows) => rows.length / frame.n)
@@ -121,8 +121,8 @@ export function checkMissing(
 function associationP(other: FrameColumn, gap: ReadonlySet<number>): number | undefined {
   const inside: number[] = []
   const outside: number[] = []
-  for (let i = 0; i < other.values.length; i++) {
-    const v = other.values[i] as number
+  for (let i = 0; i < (other.values.shape[0] ?? 0); i++) {
+    const v = cellsOf(other)[i] as number
     if (!Number.isNaN(v)) (gap.has(i) ? inside : outside).push(v)
   }
   if (inside.length < 2 || outside.length < 2) return undefined

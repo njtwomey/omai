@@ -12,9 +12,28 @@ import { minCovDet } from '../covariance/index.ts'
 import { gammainccinv, gammaincinv, ndtri } from '../numerics/special/index.ts'
 import type { Key } from '../random/index.ts'
 import { rankdata } from '../stats/index.ts'
-import { item, stack, type Tensor, tensor, toFlat } from '../tensor/index.ts'
+import {
+  full,
+  isnan,
+  item,
+  logicalAnd,
+  logicalNot,
+  maximum,
+  nonzero,
+  ones,
+  primalOf,
+  scatter,
+  stack,
+  type Tensor,
+  tensor,
+  toFlat,
+  type Value,
+  zeros,
+} from '../tensor/index.ts'
 import { type DataFinding, finding, percent } from './_finding.ts'
-import { distinctOf, type Frame, type FrameColumn, medianMad } from './_frame.ts'
+import { cellsOf, distinctOf, type Frame, type FrameColumn, medianMad } from './_frame.ts'
+
+const concrete = (x: Value): Tensor => primalOf(x) as Tensor
 
 /** The columns outliers are looked for in: numbers with enough distinct values to have a spread. */
 export function outlierColumns(frame: Frame, skip: ReadonlySet<string>): FrameColumn[] {
@@ -31,7 +50,7 @@ function quantileSkew(values: readonly number[]): number {
 }
 
 /** The values of a column on the scale on which it is most symmetric. */
-export function symmetric(values: ArrayLike<number>): { values: number[]; scale: 'value' | 'sqrt' | 'cbrt' | 'log' } {
+export function symmetric(values: readonly number[]): { values: number[]; scale: 'value' | 'sqrt' | 'cbrt' | 'log' } {
   const present = Array.from(values).filter((v) => !Number.isNaN(v))
   const low = present.reduce((m, v) => Math.min(m, v), Number.POSITIVE_INFINITY)
   const maps: { scale: 'value' | 'sqrt' | 'cbrt' | 'log'; f: (v: number) => number }[] = [
@@ -54,9 +73,9 @@ function normalScores(values: readonly number[]): number[] {
 }
 
 /** Whether one value fills so much of a column that a fit of its spread could settle on that value alone. */
-function tied(values: ArrayLike<number>): boolean {
+function tied(values: readonly number[]): boolean {
   const counts = new Map<number, number>()
-  for (const v of Array.from(values)) counts.set(v, (counts.get(v) ?? 0) + 1)
+  for (const v of values) counts.set(v, (counts.get(v) ?? 0) + 1)
   return Math.max(...counts.values()) > values.length / 5
 }
 
@@ -66,14 +85,14 @@ function withinClasses(frame: Frame, values: readonly number[]): ((i: number) =>
   if (frame.task !== 'classification' || y === undefined) return undefined
   const present = values
     .map((_, i) => i)
-    .filter((i) => !Number.isNaN(values[i] as number) && !Number.isNaN(y.values[i] as number))
+    .filter((i) => !Number.isNaN(values[i] as number) && !Number.isNaN(cellsOf(y)[i] as number))
   const centre = new Map<number, number>()
-  for (const code of new Set(present.map((i) => y.values[i] as number)))
-    centre.set(code, medianMad(present.filter((i) => y.values[i] === code).map((i) => values[i] as number)).median)
-  const apart = (i: number): number => (values[i] as number) - (centre.get(y.values[i] as number) ?? 0)
+  for (const code of new Set(present.map((i) => cellsOf(y)[i] as number)))
+    centre.set(code, medianMad(present.filter((i) => cellsOf(y)[i] === code).map((i) => values[i] as number)).median)
+  const apart = (i: number): number => (values[i] as number) - (centre.get(cellsOf(y)[i] as number) ?? 0)
   const { mad } = medianMad(present.map(apart))
   if (mad === 0) return undefined
-  return (i) => (Number.isNaN(y.values[i] as number) ? Number.POSITIVE_INFINITY : Math.abs(apart(i)) / mad)
+  return (i) => (Number.isNaN(cellsOf(y)[i] as number) ? Number.POSITIVE_INFINITY : Math.abs(apart(i)) / mad)
 }
 
 /** The findings of each column, with the robust `z` of the largest entry of each row. */
@@ -81,35 +100,35 @@ export function columnOutliers(
   frame: Frame,
   skip: ReadonlySet<string>,
   alpha: number,
-): { findings: DataFinding[]; score: number[]; flagged: Set<number> } {
+): { findings: DataFinding[]; score: Tensor<'float64'>; flagged: Set<number> } {
   const columns = outlierColumns(frame, skip)
   const findings: DataFinding[] = []
-  const score = Array.from({ length: frame.n }, () => 0)
+  let score: Tensor<'float64'> = zeros([frame.n])
   const flagged = new Set<number>()
   if (columns.length === 0) return { findings, score, flagged }
   const threshold = -(item(ndtri(alpha / (2 * frame.n * columns.length))) as number)
   for (const c of columns) {
-    const { values, scale } = symmetric(c.values)
+    const own = cellsOf(c)
+    const { values, scale } = symmetric(own)
     const on = medianMad(values)
     const raw = medianMad(c.values)
     if (on.mad === 0 || raw.mad === 0) continue
     // Counts with one value on many rows have a spread the median deviation understates.
-    const limit = tied(c.values) ? 1.5 * threshold : threshold
+    const limit = tied(own) ? 1.5 * threshold : threshold
     const within = withinClasses(frame, values)
-    const rows: { row: number; z: number }[] = []
-    for (let i = 0; i < frame.n; i++) {
-      const v = values[i] as number
-      if (Number.isNaN(v)) continue
-      // Far out however it is looked at: a transform can stretch a tail that is not there, skew can make one, and a
-      // class that sits apart from the others is not an outlier.
-      const z = Math.min(
-        Math.abs(v - on.median) / on.mad,
-        Math.abs((c.values[i] as number) - raw.median) / raw.mad,
-        within === undefined ? Number.POSITIVE_INFINITY : within(i),
-      )
-      score[i] = Math.max(score[i] as number, z)
-      if (z > limit) rows.push({ row: i, z })
-    }
+    // Far out however it is looked at: a transform can stretch a tail that is not there, skew can make one, and a
+    // class that sits apart from the others is not an outlier. A row with no value here scores nothing.
+    const z = values.map((v, i) =>
+      Number.isNaN(v)
+        ? 0
+        : Math.min(
+            Math.abs(v - on.median) / on.mad,
+            Math.abs((own[i] as number) - raw.median) / raw.mad,
+            within === undefined ? Number.POSITIVE_INFINITY : within(i),
+          ),
+    )
+    score = concrete(maximum(score, tensor(z))) as Tensor<'float64'>
+    const rows = z.map((value, row) => ({ row, z: value })).filter((r) => r.z > limit)
     if (rows.length === 0) continue
     rows.sort((a, b) => b.z - a.z || a.row - b.row)
     for (const r of rows) flagged.add(r.row)
@@ -153,23 +172,27 @@ export function rowOutliers(
   flagged: ReadonlySet<number>,
   alpha: number,
   key: Key,
-): { findings: DataFinding[]; distance: number[] } {
-  const columns = outlierColumns(frame, skip).filter((c) => !tied(c.values))
-  const distance = Array.from({ length: frame.n }, () => Number.NaN)
+): { findings: DataFinding[]; distance: Tensor<'float64'> } {
+  const columns = outlierColumns(frame, skip).filter((c) => !tied(cellsOf(c)))
+  const distance = full([frame.n], Number.NaN)
   const d = columns.length
-  const rows: number[] = []
-  for (let i = 0; i < frame.n; i++) if (columns.every((c) => !Number.isNaN(c.values[i] as number))) rows.push(i)
+  // The rows with a value in every one of the columns.
+  const complete = columns.reduce<Tensor>(
+    (all, c) => concrete(logicalAnd(all, logicalNot(isnan(c.values)))),
+    ones([frame.n], { dtype: 'bool' }),
+  )
+  const rows = toFlat(nonzero(complete)[0] as Tensor)
   // A minimum covariance determinant fit needs several rows for every column.
   if (d < 2 || rows.length < 10 * d) return { findings: [], distance }
   const y = frame.columns.find((c) => c.name === frame.target)
   const scored = columns.map((c) => {
-    const values = symmetric(c.values).values
+    const values = symmetric(cellsOf(c)).values
     return rows.map((i) => values[i] as number)
   })
   const views = [scored]
   if (frame.task === 'classification' && y !== undefined) {
     // And again with each class's median taken away: classes far apart would else stretch the fit between them.
-    const codes = rows.map((i) => y.values[i] as number)
+    const codes = rows.map((i) => cellsOf(y)[i] as number)
     views.push(
       scored.map((column) => {
         const centre = new Map<number, number>()
@@ -182,11 +205,11 @@ export function rowOutliers(
   // A row is apart only if it is apart in every view: the smaller distance counts.
   const squared = views.map((view) => robustDistances(view, key))
   const limit = 2 * (item(gammainccinv(d / 2, alpha / rows.length)) as number)
-  for (const [at, i] of rows.entries())
-    distance[i] = Math.sqrt(Math.max(0, Math.min(...squared.map((view) => view[at] as number))))
+  const apart = rows.map((_, at) => Math.sqrt(Math.max(0, Math.min(...squared.map((view) => view[at] as number)))))
+  const reach = new Map(rows.map((row, at) => [row, apart[at] as number]))
   const far = rows
-    .filter((i) => !flagged.has(i) && (distance[i] as number) ** 2 > limit)
-    .sort((a, b) => (distance[b] as number) - (distance[a] as number))
+    .filter((i) => !flagged.has(i) && (reach.get(i) as number) ** 2 > limit)
+    .sort((a, b) => (reach.get(b) as number) - (reach.get(a) as number))
   return {
     findings:
       far.length === 0
@@ -197,9 +220,18 @@ export function rowOutliers(
               'outlier-rows',
               'warning',
               `${far.length} rows (${percent(far.length / frame.n)}) are unusual in their columns taken together, though no single value is`,
-              { rows: far, value: distance[far[0] as number] as number },
+              { rows: far, value: reach.get(far[0] as number) as number },
             ),
           ],
-    distance,
+    distance: concrete(
+      scatter(
+        distance,
+        tensor(
+          rows.map((row) => [row]),
+          { dtype: 'int32' },
+        ),
+        tensor(apart),
+      ),
+    ) as Tensor<'float64'>,
   }
 }

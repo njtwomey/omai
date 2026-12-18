@@ -7,7 +7,7 @@
 
 import { meanOf } from '../base/index.ts'
 import { type DataFinding, finding, percent } from './_finding.ts'
-import { columnOf, distinctOf, type Frame, type FrameColumn } from './_frame.ts'
+import { cellsOf, columnOf, distinctOf, type Frame, type FrameColumn } from './_frame.ts'
 
 const NEIGHBOURS = 5
 const FEW = 20
@@ -26,7 +26,7 @@ function proven(score: number, frame: Frame): boolean {
   if (frame.task !== 'classification') return frame.n >= 50
   const target = columnOf(frame, frame.target as string) as FrameColumn
   const counts = new Map<number, number>()
-  for (const v of target.values) if (!Number.isNaN(v)) counts.set(v, (counts.get(v) ?? 0) + 1)
+  for (const v of cellsOf(target)) if (!Number.isNaN(v)) counts.set(v, (counts.get(v) ?? 0) + 1)
   const fewest = Math.min(...counts.values())
   const error = 1 - score
   if (error <= 1e-9) return fewest >= 30
@@ -47,21 +47,21 @@ function leaveOneOut(c: FrameColumn, rows: readonly number[], y: (i: number) => 
   const grouped = c.type === 'categorical' || distinctOf(c) <= FEW
   const gaps: number[] = []
   const present: number[] = []
-  for (const [at, i] of rows.entries()) (Number.isNaN(c.values[i] as number) ? gaps : present).push(at)
+  for (const [at, i] of rows.entries()) (Number.isNaN(cellsOf(c)[i] as number) ? gaps : present).push(at)
   const share = (members: readonly number[]): void => {
     for (const at of members) out[at] = members.filter((o) => o !== at).map((o) => y(rows[o] as number))
   }
   if (grouped) {
     const groups = new Map<number, number[]>()
     for (const at of present) {
-      const v = c.values[rows[at] as number] as number
+      const v = cellsOf(c)[rows[at] as number] as number
       const members = groups.get(v)
       if (members === undefined) groups.set(v, [at])
       else members.push(at)
     }
     for (const members of groups.values()) share(members)
   } else {
-    const value = (at: number): number => c.values[rows[at] as number] as number
+    const value = (at: number): number => cellsOf(c)[rows[at] as number] as number
     const order = [...present].sort((a, b) => value(a) - value(b))
     for (const [p, at] of order.entries()) {
       let low = p - 1
@@ -88,8 +88,8 @@ export function oneColumnScore(frame: Frame, name: string): number {
   const c = columnOf(frame, name) as FrameColumn
   const target = columnOf(frame, frame.target as string) as FrameColumn
   const rows: number[] = []
-  for (let i = 0; i < frame.n; i++) if (!Number.isNaN(target.values[i] as number)) rows.push(i)
-  const y = (i: number): number => target.values[i] as number
+  for (let i = 0; i < frame.n; i++) if (!Number.isNaN(cellsOf(target)[i] as number)) rows.push(i)
+  const y = (i: number): number => cellsOf(target)[i] as number
   const said = leaveOneOut(c, rows, y)
   const all = rows.map(y)
   if (frame.task === 'classification') {
@@ -131,8 +131,8 @@ export function isTargetEncoding(frame: Frame, name: string): boolean {
   const sums = new Map<number, { sum: number; count: number }>()
   let same = true
   for (let i = 0; i < frame.n; i++) {
-    const v = c.values[i] as number
-    const y = target.values[i] as number
+    const v = cellsOf(c)[i] as number
+    const y = cellsOf(target)[i] as number
     if (Number.isNaN(v) || Number.isNaN(y)) return false
     if (v !== y) same = false
     const at = sums.get(v)
@@ -198,7 +198,7 @@ export function splitLeaks(train: Frame, test: Frame, group?: string, time?: str
   const findings: DataFinding[] = []
   const value = (c: FrameColumn, i: number): string | null => {
     if (c.type === 'text') return c.text[i] ?? null
-    const v = c.values[i] as number
+    const v = cellsOf(c)[i] as number
     if (Number.isNaN(v)) return null
     return c.type === 'categorical' ? (c.levels[v] as string) : String(v)
   }
@@ -227,9 +227,9 @@ export function splitLeaks(train: Frame, test: Frame, group?: string, time?: str
     const a = columnOf(train, time)
     const b = columnOf(test, time)
     if (a !== undefined && b !== undefined && a.type === 'numeric' && b.type === 'numeric') {
-      const last = a.values.reduce((m, v) => (Number.isNaN(v) ? m : Math.max(m, v)), Number.NEGATIVE_INFINITY)
+      const last = cellsOf(a).reduce((m, v) => (Number.isNaN(v) ? m : Math.max(m, v)), Number.NEGATIVE_INFINITY)
       const rows: number[] = []
-      for (let i = 0; i < test.n; i++) if ((b.values[i] as number) < last) rows.push(i)
+      for (let i = 0; i < test.n; i++) if ((cellsOf(b)[i] as number) < last) rows.push(i)
       if (rows.length > 0)
         findings.push(
           finding(

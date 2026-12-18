@@ -6,7 +6,7 @@
  */
 
 import { OmaiError, roundHalfEven } from '../base/index.ts'
-import { type Generated, type ImageData, imageDims, requireImages, withLatents } from '../data/index.ts'
+import { type Generated, type ImageData, requireImages, withLatents } from '../data/index.ts'
 import { image as imageOps } from '../signal/index.ts'
 import {
   pad,
@@ -19,7 +19,7 @@ import {
   tensor,
   type Value,
 } from '../tensor/index.ts'
-import { annotatedData, annotatedImage, warpAnnotated } from './_annotated.ts'
+import { annotatedData, annotatedImages, warpAnnotated } from './_annotated.ts'
 
 const concrete = (x: Value): Tensor => primalOf(x) as Tensor
 
@@ -242,9 +242,7 @@ export function withImageShape(input: Generated, options: ImageShapeOptions): Ge
   if (mode !== 'letterbox' && mode !== 'cover' && mode !== 'crop')
     throw new OmaiError('value', `withImageShape: no mode ${String(mode)}`)
   const shape = mode === 'letterbox' ? letterbox : mode === 'cover' ? coverCrop : cropToShape
-  const { n } = imageDims(data)
-  const done = Array.from({ length: n }, (_, i) => {
-    const item = annotatedImage(data, i)
+  const done = annotatedImages(data).map((item) => {
     const out = shape(item.image, options.size, options)
     // The warp moves boxes and mask; the picture itself is the antialiased resize.
     const moved = warpAnnotated(item, out.matrix, { ...options, size: options.size, order: 0, fill: 0 })

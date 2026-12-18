@@ -1,7 +1,7 @@
 /** Classes with far more rows than others, or with too few to learn from or to measure. */
 
 import { type DataFinding, finding } from './_finding.ts'
-import { columnOf, type Frame } from './_frame.ts'
+import { cellsOf, columnOf, type Frame } from './_frame.ts'
 
 const FEW = 10
 
@@ -10,7 +10,7 @@ export function imbalanceFindings(frame: Frame, limit: number): DataFinding[] {
   const y = frame.task === 'classification' ? columnOf(frame, frame.target as string) : undefined
   if (y === undefined) return []
   const rows = y.levels.map(() => [] as number[])
-  for (let i = 0; i < frame.n; i++) rows[y.values[i] as number]?.push(i)
+  for (let i = 0; i < frame.n; i++) rows[cellsOf(y)[i] as number]?.push(i)
   const present = rows.map((r, c) => ({ name: y.levels[c] as string, rows: r })).filter((c) => c.rows.length > 0)
   if (present.length === 1)
     return [

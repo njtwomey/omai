@@ -3,19 +3,8 @@
  * together. The augmentations and the resizing to a shape share it. Private to vision.
  */
 
-import { type ImageData, imageDims } from '../data/index.ts'
-import {
-  cast,
-  primalOf,
-  reshape,
-  round,
-  sliceAxis,
-  stack,
-  type Tensor,
-  take,
-  tensor,
-  type Value,
-} from '../tensor/index.ts'
+import type { ImageData } from '../data/index.ts'
+import { cast, primalOf, round, stack, type Tensor, take, tensor, unstack, type Value } from '../tensor/index.ts'
 import { type WarpOptions, warpBoxes, warpImage } from './affine.ts'
 
 const concrete = (x: Value): Tensor => primalOf(x) as Tensor
@@ -30,18 +19,15 @@ export interface AnnotatedImage {
   readonly mask: Tensor<'int32'> | null
 }
 
-/** Image `i` of a dataset with its boxes and mask. */
-export function annotatedImage(data: ImageData, i: number): AnnotatedImage {
-  const { h, w, c } = imageDims(data)
-  return {
-    image: concrete(reshape(sliceAxis(data.images, 0, i, i + 1), [h, w, c])),
+/** Every image of a dataset with its boxes and mask. */
+export function annotatedImages(data: ImageData): AnnotatedImage[] {
+  const masks = data.masks === undefined ? [] : unstack(data.masks, 0)
+  return unstack(data.images, 0).map((image, i) => ({
+    image: concrete(image),
     boxes: data.boxes?.[i] ?? null,
     boxLabels: data.boxLabels?.[i] ?? null,
-    mask:
-      data.masks === undefined
-        ? null
-        : (concrete(reshape(sliceAxis(data.masks, 0, i, i + 1), [h, w])) as Tensor<'int32'>),
-  }
+    mask: (masks[i] as Tensor<'int32'> | undefined) ?? null,
+  }))
 }
 
 /** Images with their annotations put back into a dataset; boxes and masks stay only when every image has them. */

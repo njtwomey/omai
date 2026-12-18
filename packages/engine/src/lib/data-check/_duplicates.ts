@@ -9,9 +9,9 @@
 import { meanOf, varianceOf } from '../base/index.ts'
 import { cdist } from '../numerics/geometry/index.ts'
 import { gammaincc } from '../numerics/special/index.ts'
-import { fromStorage, item, type Tensor, toFlat } from '../tensor/index.ts'
+import { arange, div, isnan, item, sliceAxis, stack, sub, type Tensor, toFlat, where, zeros } from '../tensor/index.ts'
 import { type DataFinding, finding, percent } from './_finding.ts'
-import { distinctOf, type Frame, type FrameColumn } from './_frame.ts'
+import { cellsOf, distinctOf, type Frame, type FrameColumn } from './_frame.ts'
 
 /** Between the cells of a row's key: a control character that a CSV cell does not hold. */
 const SEPARATOR = String.fromCharCode(31)
@@ -24,7 +24,7 @@ function compared(frame: Frame, skip: ReadonlySet<string>): FrameColumn[] {
   return coded.length > 0 ? coded : kept
 }
 
-const cell = (c: FrameColumn, i: number): string => (c.type === 'text' ? String(c.text[i]) : String(c.values[i]))
+const cell = (c: FrameColumn, i: number): string => (c.type === 'text' ? String(c.text[i]) : String(cellsOf(c)[i]))
 const rowKey = (columns: readonly FrameColumn[], i: number): string => columns.map((c) => cell(c, i)).join(SEPARATOR)
 
 /** Whether some column has so many values that two rows are not expected to agree on it. */
@@ -97,8 +97,8 @@ export function exactDuplicates(frame: Frame, skip: ReadonlySet<string>, alpha: 
 /** Rows as points: numeric columns standardised by the reference, and a signature for everything else. */
 interface Points {
   readonly n: number
-  readonly d: number
-  readonly data: Float64Array
+  /** The standardised numbers `[n, d]`, a gap at 0. */
+  readonly data: Tensor
   readonly signature: readonly string[]
 }
 
@@ -108,20 +108,15 @@ function points(columns: readonly FrameColumn[], frame: Frame, scale: Scales): P
   const same = (c: FrameColumn): FrameColumn => frame.columns.find((o) => o.name === c.name) ?? c
   const own = columns.filter((c) => scale.has(c.name)).map(same)
   const rest = columns.filter((c) => !scale.has(c.name)).map(same)
-  const d = own.length
-  const data = new Float64Array(frame.n * d)
-  const signature: string[] = []
-  for (let i = 0; i < frame.n; i++) {
-    let gaps = ''
-    for (const [j, c] of own.entries()) {
-      const v = c.values[i] as number
-      const s = scale.get(c.name) as { mean: number; sd: number }
-      gaps += Number.isNaN(v) ? '1' : '0'
-      data[i * d + j] = Number.isNaN(v) ? 0 : (v - s.mean) / s.sd
-    }
-    signature.push(gaps + SEPARATOR + rowKey(rest, i))
-  }
-  return { n: frame.n, d, data, signature }
+  const standardised = own.map((c) => {
+    const s = scale.get(c.name) as { mean: number; sd: number }
+    return where(isnan(c.values), 0, div(sub(c.values, s.mean), s.sd))
+  })
+  const data = standardised.length === 0 ? zeros([frame.n, 0]) : (stack(standardised, 1) as Tensor)
+  // Which of the numbers are gaps, then the cells that are compared for equality.
+  const gaps = (i: number): string => own.map((c) => (Number.isNaN(cellsOf(c)[i] as number) ? '1' : '0')).join('')
+  const signature = toFlat(arange(frame.n)).map((i) => gaps(i) + SEPARATOR + rowKey(rest, i))
+  return { n: frame.n, data, signature }
 }
 
 /**
@@ -132,7 +127,7 @@ function scales(columns: readonly FrameColumn[], n: number): Scales {
   const out = new Map<string, { mean: number; sd: number }>()
   for (const c of columns) {
     if (c.type !== 'numeric' || distinctOf(c) <= n / 2) continue
-    const present = Array.from(c.values).filter(Number.isFinite)
+    const present = cellsOf(c).filter(Number.isFinite)
     const mean = meanOf(present)
     const sd = Math.sqrt(varianceOf(present))
     if (sd > 0) out.set(c.name, { mean, sd })
@@ -146,11 +141,10 @@ const BLOCK = 256
 
 /** For each query row, the squared distances to every row of the reference, a block of queries at a time. */
 function eachRow(queries: Points, reference: Points, visit: (row: number, distances: ArrayLike<number>) => void): void {
-  const all = fromStorage(reference.data, [reference.n, reference.d], 'float64')
   for (let start = 0; start < queries.n; start += BLOCK) {
     const n = Math.min(BLOCK, queries.n - start)
-    const rows = queries.data.subarray(start * queries.d, (start + n) * queries.d)
-    const distances = toFlat(cdist(fromStorage(rows, [n, queries.d], 'float64'), all, 'sqeuclidean') as Tensor)
+    const rows = sliceAxis(queries.data, 0, start, start + n)
+    const distances = toFlat(cdist(rows, reference.data, 'sqeuclidean') as Tensor)
     for (let i = 0; i < n; i++) visit(start + i, distances.slice(i * reference.n, (i + 1) * reference.n))
   }
 }
@@ -185,7 +179,8 @@ export function nearRows(
   alpha: number,
 ): { rows: number[]; p: number; exact: number[] } {
   const self = frame === reference
-  const features = compared(reference, skip)
+  // A column the other split lacks says nothing about its rows.
+  const features = compared(reference, skip).filter((c) => self || frame.columns.some((o) => o.name === c.name))
   // A numeric target is a coordinate too: a copy has its target copied with it. A test row need not share it.
   const target = self ? reference.columns.find((c) => c.name === reference.target) : undefined
   const columns = [...features, ...(target === undefined ? [] : [target])]
