@@ -9039,7 +9039,9 @@ built from: `data`, `random`, `dists`, `probprog`, `stochastic`, `graph`, `text`
   `rosenbrock`, `himmelblau`, `beale`, `rastrigin`, `ackley`, `branin`, `quadraticBowl` with a set condition number,
   and the one-dimensional `forrester` (high and low fidelity), `gramacyLee` and `dampedSine` for watching a surrogate model),
   hyperparameter-tuning surfaces (`TuningSurface`: `learningRateSurface` with learning curves for multi-fidelity
-  tuning, `braninSurface`).
+  tuning, `braninSurface`, `svmTuningSurface` with a diagonal valley in C and gamma and a data-fraction budget,
+  `learningCurveSurface` over training size and capacity with the best capacity known at each size) and the
+  `tuningTable` generator that evaluates any of them on a grid.
 - `changepoints.ts`: tunable changepoint series (`changepointSeries`: mean, variance and rate shifts, AR regime
   switches, trend breaks; hazard rate, minimum segment length and noise as knobs) with true changepoints, segment
   parameters and the exact BOCPD predictive (`exactBocpd` with conjugate `SegmentModel`s and constant or run-length

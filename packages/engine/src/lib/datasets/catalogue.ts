@@ -77,6 +77,7 @@ import { makeClassification, makeMultilabelClassification } from './make-classif
 import { sCurve, severedSphere, swissRoll, torus } from './manifolds.ts'
 import { multiViewImages } from './multiview.ts'
 import { fieldImage, signedDistance } from './neural-fields.ts'
+import { tuningTable } from './objectives.ts'
 import { antiderivativeOperator, burgersOperator, heatOperator } from './operators.ts'
 import { oscillatorRegimes } from './oscillator-regimes.ts'
 import { blobsWithOutliers, linearOutliers, moonsWithOutliers } from './outliers.ts'
@@ -314,6 +315,7 @@ export const datasetGenerators: Readonly<Record<string, DatasetGenerator>> = {
   torus,
   toySuperposition,
   treatmentEffects,
+  tuningTable,
   twoViews,
   typoPairs,
   unequalVarianceBlobs,
@@ -440,6 +442,7 @@ export const datasetRegistry: DatasetRegistry = registry<DatasetEntry>([
     ['swissRoll', 'Swiss roll'],
     ['torus', 'Torus'],
     ['treatmentEffects', 'Treatment effects'],
+    ['tuningTable', 'Tuning surface of hyperparameters'],
     ['unequalVarianceBlobs', 'Blobs of unequal variance'],
     ['xor', 'XOR'],
     ['panelEffects', 'Panel with staggered adoption'],
