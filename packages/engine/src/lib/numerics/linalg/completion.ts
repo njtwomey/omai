@@ -19,9 +19,12 @@ import {
   mul,
   promoteFloat,
   reshape,
+  segmentSum,
   sum,
   type Tensor,
   type TensorLike,
+  take,
+  tensor,
   toFlat,
   transpose,
   type Value,
@@ -511,21 +514,26 @@ export function svdppAlgorithm(
     const scale = 1 / Math.sqrt(set.length)
     for (let c = 0; c < r; c++) out[c] = (out[c] ?? 0) * scale
   }
+  // The pairs (row, column) of the implicit sets, and each row's scale, for the implicit factors of all rows at once.
+  const implicitRows = sets.flatMap((set, i) => set.map(() => i))
+  const implicitCols = sets.flat()
+  const implicitScale = reshape(tensor(sets.map((set) => (set.length === 0 ? 0 : 1 / Math.sqrt(set.length)))), [m, 1])
+  /** `implicitOf` for every row: `[m * r]`, row-major. */
+  const implicitAll = (y: TensorLike): number[] => {
+    if (implicitCols.length === 0) return toFlat(full([m * r], 0))
+    const sums = segmentSum(take(reshape(asTensor(y), [n, r]), implicitCols, 0), implicitRows, m)
+    return toFlat(mul(sums, implicitScale))
+  }
   const measure = (
     s: Omit<SvdppState, 'objective' | 'rmse'>,
     epoch: { rows: number[]; cols: number[]; values: number[] },
   ): { objective: number; rmse: number } => {
-    const z = new Float64Array(r)
-    const zOf: Float64Array[] = []
-    for (let i = 0; i < m; i++) {
-      implicitOf(s.y, i, z)
-      zOf.push(Float64Array.from(z))
-    }
+    const zAll = implicitAll(s.y)
     let sse = 0
     for (const [k, i] of epoch.rows.entries()) {
       const j = epoch.cols[k] ?? 0
       let p = s.mean + (s.rowBias[i] ?? 0) + (s.colBias[j] ?? 0)
-      for (let c = 0; c < r; c++) p += ((s.u[i * r + c] ?? 0) + (zOf[i]?.[c] ?? 0)) * (s.v[j * r + c] ?? 0)
+      for (let c = 0; c < r; c++) p += ((s.u[i * r + c] ?? 0) + (zAll[i * r + c] ?? 0)) * (s.v[j * r + c] ?? 0)
       sse += ((epoch.values[k] ?? 0) - p) ** 2
     }
     const size = epoch.rows.length

@@ -5,7 +5,7 @@
  * solved by coordinate descent (`slimAlgorithm`).
  */
 
-import { type Json, OmaiError } from '../base/index.ts'
+import { type Json, OmaiError, range } from '../base/index.ts'
 import { inv } from '../numerics/linalg/index.ts'
 import { type LassoCoordinateDescentGramState, lassoCoordinateDescentGramAlgorithm } from '../optim/index.ts'
 import { dict, int, real } from '../space/index.ts'
@@ -273,7 +273,7 @@ export function slimAlgorithm(taken: TensorLike, options: SlimOptions = {}): Alg
       tensors: { weights: { role: 'param', description: slimChannels.weights.description, shape: [n, n] } },
     }),
     init: (key) => {
-      const columns = Array.from({ length: n }, (_, j) => column(j).init(key))
+      const columns = range(n).map((j) => column(j).init(key))
       return { columns, solved: columns.map(() => false), objective: summary(columns), maxUpdate: 0 }
     },
     step: (s, ctx) => {

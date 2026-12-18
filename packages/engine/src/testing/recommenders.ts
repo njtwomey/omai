@@ -1,6 +1,8 @@
 // Fixtures of the recommender tests: a block-structured log with a known missing item, and implicit feedback from the
 // generator with its rows shuffled, so that the held-out item of a user is a random one and not their highest. Node only;
 // not published.
+
+import { range } from '../lib/base/index.ts'
 import { generate, type InteractionData, take } from '../lib/data/index.ts'
 import { implicitFeedback } from '../lib/datasets/index.ts'
 import { evaluateRecommenders, type Recommender } from '../lib/learn/recommender.ts'
@@ -9,12 +11,12 @@ import { toFlat } from '../lib/tensor/index.ts'
 
 /** Two groups of six users and six items: a user takes their own group's items but one, the one with their number. */
 export const blocks: { readonly x: number[][] } = {
-  x: Array.from({ length: 12 }, (_, user) => {
+  x: range(12).flatMap((user) => {
     const group = user < 6 ? 0 : 6
-    return Array.from({ length: 6 }, (_, item) => item)
+    return range(6)
       .filter((item) => item !== user % 6)
       .map((item) => [user, group + item])
-  }).flat(),
+  }),
 }
 
 /** The item each user of {@link blocks} is missing. */

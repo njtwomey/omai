@@ -96,8 +96,8 @@ function steps(horizon: number, who: string): number {
   return horizon
 }
 
-function seriesOf(data: LearnData, who: string): Float64Array {
-  const y = asSeries(data.x, who)
+function seriesOf(data: LearnData, who: string): number[] {
+  const y = Array.from(asSeries(data.x, who))
   if (!y.every((v) => Number.isFinite(v))) throw new OmaiError('value', `${who}: the series must be finite`)
   return y
 }

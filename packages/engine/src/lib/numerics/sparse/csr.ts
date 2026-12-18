@@ -25,6 +25,7 @@ import {
   reshape,
   segmentSum,
   sizeOf,
+  square,
   sumToShape,
   swapaxes,
   type Tensor,
@@ -368,11 +369,8 @@ export function columnNeighbours(a: CsrMatrix, k: number, options: { shrinkage?:
   const byColumn = transposeCsr({ ...a, values: primalOf(a.values) })
   const rowValues = toFlat(primalOf(a.values))
   const columnValues = toFlat(primalOf(byColumn.values))
-  const norms = new Float64Array(n)
-  for (let e = 0; e < a.indices.length; e++) {
-    const c = a.indices[e] ?? 0
-    norms[c] = (norms[c] ?? 0) + (rowValues[e] ?? 0) ** 2
-  }
+  // The squared length of each column.
+  const norms = toFlat(segmentSum(square(rowValues), a.indices, n))
   const indices = new Int32Array(n * k)
   const similarities = new Float64Array(n * k)
   // The dot products and shared rows of one column with those it meets, cleared after each column.

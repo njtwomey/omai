@@ -8,7 +8,7 @@
  */
 
 import { grad, vmap } from '../autodiff/index.ts'
-import { type Json, OmaiError } from '../base/index.ts'
+import { type Json, OmaiError, range } from '../base/index.ts'
 import { type TabularData, xy } from '../data/index.ts'
 import { crossEntropy } from '../losses/index.ts'
 import { fit, type Module, mlp, type Params } from '../nn/index.ts'
@@ -48,6 +48,7 @@ import {
   toFlat,
   treeMap,
   unique,
+  unstack,
   type Value,
   where,
 } from '../tensor/index.ts'
@@ -455,7 +456,7 @@ function tasksOf(data: LearnData, h: ContinualHyper, key: Key): ContinualTask[] 
   const train = part(aside, n)
   const test = part(0, aside)
   if (h.shift === 'permuted') {
-    return Array.from({ length: t }, (_, i) => {
+    return range(t).map((i) => {
       // The first task is the features as they are.
       const to = i === 0 ? asTensor(arange(d), 'int32') : permutation(foldIn(key, i), d)
       const moved = (rows: { x: Tensor; y: Tensor }) => xy(take(rows.x, to, 1) as Tensor, rows.y)
@@ -479,7 +480,7 @@ function tasksOf(data: LearnData, h: ContinualHyper, key: Key): ContinualTask[] 
   }
   const trainOf = ofTask(train)
   const testOf = ofTask(test)
-  return Array.from({ length: t }, (_, i) => ({ train: trainOf(i), test: testOf(i) }))
+  return range(t).map((i) => ({ train: trainOf(i), test: testOf(i) }))
 }
 
 /**
@@ -591,7 +592,7 @@ export function continualClassifier(hyper: Partial<ContinualHyper> = {}): Contin
           classes: p.classes,
           nFeaturesIn: p.d,
           taskAccuracy: table,
-          forgetting: forgetting(Array.from({ length: table.shape[0] ?? 0 }, (_, i) => take(table, i, 0) as Tensor)),
+          forgetting: forgetting(unstack(table, 0) as Tensor[]),
           predictProba: (x: TensorLike): Tensor => chain(x).answers.proba(),
           predict: (x: TensorLike): Tensor => chain(x).answers.predicted(),
         }

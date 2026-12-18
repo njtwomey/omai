@@ -1,17 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  add,
-  div,
-  fromStorage,
-  item,
-  mul,
-  reshape,
-  sum,
-  tensor,
-  toFlat,
-  transpose,
-  type Value,
-} from '../tensor/index.ts'
+import { add, div, item, mul, reshape, sum, tensor, toFlat, transpose, type Value } from '../tensor/index.ts'
 import { observedRun, runAlgorithm } from '../trace/index.ts'
 import * as I from './index.ts'
 import { brojaChannels } from './partial-information.ts'
@@ -190,7 +178,7 @@ describe('brojaAlgorithm', () => {
     // The start of the algorithm: the sources independent given the target. Mixtures of it with the optimum have the
     // data marginals too, and the objective is convex along them, so none of them can be below the optimum.
     const independent = div(mul(sum(norm, 1, true), sum(norm, 0, true)), sum(norm, [0, 1], true))
-    const optimal = fromStorage(run.state.q, [3, 2, 3], 'float64')
+    const optimal = run.state.q
     const objective = (q: Value): number => item(I.conditionalMutualInformation(transpose(q, [0, 2, 1])))
     expect(objective(independent)).toBeGreaterThan(run.state.unique)
     for (const weight of [0.01, 0.1, 0.5, 0.9]) {

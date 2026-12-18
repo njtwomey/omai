@@ -18,6 +18,7 @@ import {
   asTensor,
   div,
   eye,
+  full,
   greaterEqual,
   item,
   maximum,
@@ -222,11 +223,7 @@ function read(data: LearnData) {
   return { graph, y, known, classes, targets: searchsorted(classes, given) }
 }
 
-const widthsOf = (n: number, k: number, h: GcnHyper): number[] => [
-  n,
-  ...Array.from({ length: h.layers - 1 }, () => h.hidden),
-  k,
-]
+const widthsOf = (n: number, k: number, h: GcnHyper): number[] => [n, ...toFlat(full([h.layers - 1], h.hidden)), k]
 
 /**
  * A graph convolutional network that classifies the nodes of a graph from a few labelled ones. `fit` takes the graph as

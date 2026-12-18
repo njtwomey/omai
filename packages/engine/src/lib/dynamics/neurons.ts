@@ -26,6 +26,7 @@ import {
   sum,
   type Tensor,
   type TensorLike,
+  tensor,
   toFlat,
   type Value,
   where,
@@ -564,7 +565,7 @@ export interface NeuronState {
   /** Steps taken. */
   readonly step: number
   /** The state of the neuron. */
-  readonly y: Float64Array
+  readonly y: readonly number[]
   /** The times of the spikes so far, ms. */
   readonly spikes: readonly number[]
   /** The time until which the state is held at its reset. */
@@ -725,10 +726,10 @@ export function neuronAlgorithm(model: NeuronModel, options: NeuronOptions): Alg
     name: 'dynamics/neuron',
     config: { model: model.name, parameters: model.parameters, dt, steps, substeps, method: method.name } as Json,
     schema: withContract(channels({}), neuronContract),
-    init: () => ({ t: 0, step: 0, y: Float64Array.from(start), spikes: [], held: 0 }),
+    init: () => ({ t: 0, step: 0, y: [...start], spikes: [], held: 0 }),
     step: (s, ctx) => {
       const step = s.step + 1
-      let y: readonly number[] = Array.from(s.y)
+      let y: readonly number[] = s.y
       let held = s.held
       let t = s.t
       const found: number[] = []
@@ -749,10 +750,10 @@ export function neuronAlgorithm(model: NeuronModel, options: NeuronOptions): Alg
       ctx.log('neuron/t', t)
       ctx.log('neuron/voltage', y[0] ?? 0)
       ctx.log('neuron/current', model.current(t))
-      ctx.log('neuron/state', Float64Array.from(y))
+      ctx.log('neuron/state', tensor([...y]))
       ctx.log('neuron/spikes', spikes.length)
       ctx.log('neuron/rate', (1000 * spikes.length) / t)
-      return { t, step, y: Float64Array.from(y), spikes, held }
+      return { t, step, y, spikes, held }
     },
     done: (s) => divergedIfNotFinite(s.t, s.y) ?? (s.step >= steps ? 'completed' : undefined),
     reason: (_s, _t, status) => (status === 'completed' ? `the last of ${steps} steps was taken` : undefined),

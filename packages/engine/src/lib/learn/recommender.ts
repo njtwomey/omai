@@ -23,6 +23,9 @@ import {
   asTensor,
   bincount,
   broadcastTo,
+  cast,
+  concat,
+  equal,
   full,
   matmul,
   reshape,
@@ -31,7 +34,9 @@ import {
   sub,
   type Tensor,
   take as takeValues,
+  tensor,
   toFlat,
+  zeros,
 } from '../tensor/index.ts'
 import { type ChannelTable, onceChannel, type Run, valueTypes } from '../trace/index.ts'
 import { indices, logOf, noRows, pairsTaken, takenMatrix, userOf, verbsOf } from './_recommender.ts'
@@ -602,7 +607,12 @@ export function evaluateRecommenders(
   const scores = Object.entries(recommenders).map(([name, recommender]) => {
     const fitted = recommender.fit(rows, options.key === undefined ? {} : { key: options.key })
     const lists = Array.from(users, (user) => fitted.recommend(user, k).items)
-    const hits = lists.map((list, u) => Array.from({ length: k }, (_, place) => (list[place] === held[u] ? 1 : 0)))
+    // A 1 where the place of the list holds the item the user kept back, padded with zeros to the length asked for.
+    const hits = lists.map((list, u) => {
+      const shown = list.slice(0, k)
+      const found = cast(equal(tensor([...shown]), held[u] ?? Number.NaN), 'float64')
+      return toFlat(concat([found, zeros([k - shown.length])]))
+    })
     return {
       name,
       recall: recallAtK(hits, places, { k }).estimate.value,

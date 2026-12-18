@@ -6,7 +6,7 @@
  */
 
 import { valueAndGrad } from '../autodiff/index.ts'
-import { type Json, OmaiError } from '../base/index.ts'
+import { type Json, OmaiError, range } from '../base/index.ts'
 import { bpr } from '../losses/index.ts'
 import { gcnNorm } from '../nn/index.ts'
 import { fromCoo, spmm } from '../numerics/sparse/index.ts'
@@ -259,7 +259,7 @@ export function lightGcnAlgorithm(
   const tx: GradientTransformation = optimisers.make(option)(options.learningRate ?? 0.01)
   const smooth = smoothing(pairs)
   // The items each user has no pair with, from which the other item of a triple is drawn.
-  const have = Array.from({ length: pairs.users }, () => new Set<number>())
+  const have = range(pairs.users).map(() => new Set<number>())
   for (const [k, u] of pairs.rows.entries()) have[u]?.add(pairs.cols[k] ?? 0)
   const everyItem = Array.from(toFlat(arange(0, pairs.items)))
   const unseen = have.map((set) => everyItem.filter((j) => !set.has(j)))

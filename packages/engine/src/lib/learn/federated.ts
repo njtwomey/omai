@@ -6,7 +6,7 @@
  * `fed/drift` shows how far apart they are round by round.
  */
 
-import { type Json, OmaiError } from '../base/index.ts'
+import { type Json, OmaiError, range } from '../base/index.ts'
 import { type TabularData, xy } from '../data/index.ts'
 import { crossEntropy } from '../losses/index.ts'
 import { fit, type Module, mergeModels, mlp, type Params } from '../nn/index.ts'
@@ -348,7 +348,7 @@ function problemOf(data: LearnData, h: FederatedHyper, key: Key) {
   // The rows in the order of their clients, cut at each client's count.
   const order = argsort(of) as Tensor
   const ends = cumsum(sizes, 0) as Tensor
-  const clients = Array.from({ length: h.clients }, (_, c) => {
+  const clients = range(h.clients).map((c) => {
     const end = item(take(ends, c, 0) as Tensor)
     const rows = sliceAxis(order, 0, end - item(take(sizes, c, 0) as Tensor), end) as Tensor
     return xy(take(x, rows, 0) as Tensor, take(y, rows, 0) as Tensor)

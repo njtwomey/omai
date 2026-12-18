@@ -13,16 +13,17 @@ import { OmaiError } from '../base/index.ts'
 import {
   abs,
   div,
-  fromStorage,
   greater,
   item,
   log,
   max,
   minimum,
   mul,
+  primalOf,
   reshape,
   sub,
   sum,
+  type Tensor,
   type TensorLike,
   toFlat,
   transpose,
@@ -188,8 +189,8 @@ export interface BrojaOptions {
 
 /** State of {@link brojaAlgorithm}. */
 export interface BrojaState {
-  /** The distribution Q over (source 1, source 2, target), row-major. */
-  readonly q: Float64Array
+  /** The distribution Q over (source 1, source 2, target). */
+  readonly q: Tensor<'float64'>
   /** The unique information of the first source, I_Q(T; S1 | S2), in nats. */
   readonly unique: number
   /** The decrease of it in the last step, in nats. */
@@ -337,12 +338,11 @@ export function brojaAlgorithm(joint: TensorLike, options: BrojaOptions = {}): A
   const p23 = sum(p, 0, true)
   const pt = sum(p, [0, 1], true)
   const info = informations(p)
-  const asValue = (q: Float64Array): Value => fromStorage(q, shape, 'float64')
   const uniqueOf = (q: Value): number => item(conditionalMutualInformation(transpose(q, [0, 2, 1])))
   const violationOf = (q: Value): number =>
     Math.max(item(max(abs(sub(sum(q, 1, true), p13)))), item(max(abs(sub(sum(q, 0, true), p23)))))
   const state = (q: Value, change: number, iteration: number): BrojaState => ({
-    q: Float64Array.from(toFlat(q)),
+    q: primalOf(q) as Tensor<'float64'>,
     unique: uniqueOf(q),
     change,
     violation: violationOf(q),
@@ -354,7 +354,7 @@ export function brojaAlgorithm(joint: TensorLike, options: BrojaOptions = {}): A
     schema: contractSchema(brojaContract),
     init: () => state(quotient(mul(p13, p23), pt), Number.POSITIVE_INFINITY, 0),
     step: (s, ctx) => {
-      let fitted = mul(sum(asValue(s.q), 2, true), pt)
+      let fitted = mul(sum(s.q, 2, true), pt)
       for (let sweep = 0; sweep < sweeps; sweep++) {
         fitted = mul(fitted, quotient(p13, sum(fitted, 1, true)))
         const q23 = sum(fitted, 0, true)

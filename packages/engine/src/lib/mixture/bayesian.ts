@@ -5,7 +5,7 @@
  * times the Student t predictive of its rows, or a new one in proportion to `alpha` times that of the prior.
  */
 
-import { OmaiError } from '../base/index.ts'
+import { OmaiError, range } from '../base/index.ts'
 import { type Chain, type ObservableEstimator, observable } from '../learn/bases/observable.ts'
 import type { LearnData } from '../learn/estimator.ts'
 import { cholesky, solveTriangular } from '../numerics/linalg/index.ts'
@@ -38,6 +38,7 @@ import {
   take,
   toFlat,
   transpose,
+  unstack,
   variance,
   zeros,
 } from '../tensor/index.ts'
@@ -179,7 +180,7 @@ function underOne(rows: Tensor, p: Predictive): Tensor {
 /** The clusters of a partition of the rows (measured from the prior mean), in the order of the labels. */
 function clustersOf(rows: Tensor, labels: readonly number[], prior: NormalInverseWishart): Cluster[] {
   const k = labels.reduce((a, b) => Math.max(a, b), -1) + 1
-  return Array.from({ length: k }, (_, j) => {
+  return range(k).map((j) => {
     const members = labels.flatMap((l, i) => (l === j ? [i] : []))
     if (members.length === 0) throw new OmaiError('value', 'dpMixture: labels must run from 0 with no gap')
     const own = take(rows, asTensor(members, 'int32'), 0) as Tensor
@@ -303,7 +304,7 @@ export function dpMixtureAlgorithm(
   if (!(alpha > 0)) throw new OmaiError('value', `dpMixtureAlgorithm: alpha must be positive, got ${alpha}`)
   const prior = options.prior ?? dpMixturePrior(data)
   const centred = sub(data, prior.mean) as Tensor
-  const rows = Array.from({ length: n }, (_, i) => take(centred, i, 0) as Tensor)
+  const rows = unstack(centred, 0) as Tensor[]
   const fresh = empty(prior)
   /** The partition with its clusters numbered in the order their first rows come. */
   const numbered = (labels: readonly number[]): number[] => {
@@ -429,8 +430,7 @@ export interface DpMixtureVerbs {
   readonly clusterShares: readonly number[]
 }
 
-const nested = (t: Tensor): number[][] =>
-  Array.from({ length: t.shape[0] ?? 0 }, (_, i) => Array.from(toFlat(take(t, i, 0) as Tensor)))
+const nested = (t: Tensor): number[][] => unstack(t, 0).map((row) => toFlat(row))
 
 /** The prior and the clusters of fitted parameters. */
 function restore(p: DpMixtureParams): { prior: NormalInverseWishart; clusters: Cluster[] } {
@@ -556,7 +556,7 @@ export const dirichletProcessMixture: DpMixtureEstimator = observable<
       sums: clusters.map((c) => Array.from(toFlat(c.sum))),
       outers: clusters.map((c) => nested(c.outer)),
       labels: [...s.best.labels],
-      clusterShares: Array.from({ length: most + 1 }, (_, k) => later.filter((v) => v === k).length / later.length),
+      clusterShares: range(most + 1).map((k) => later.filter((v) => v === k).length / later.length),
     }
   },
   chain: (p) => chainOf(p),

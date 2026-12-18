@@ -6,8 +6,23 @@
  * information between two variables, a metric on their partitions.
  */
 
-import { OmaiError } from '../base/index.ts'
-import { add, div, fromStorage, greater, mul, sub, sum, type TensorLike, type Value, where } from '../tensor/index.ts'
+import { OmaiError, range } from '../base/index.ts'
+import {
+  add,
+  asTensor,
+  bincount,
+  cast,
+  div,
+  greater,
+  mul,
+  reshape,
+  sub,
+  sum,
+  type TensorLike,
+  type Value,
+  where,
+  zeros,
+} from '../tensor/index.ts'
 import { float, inBase, type Labels, labelCodes } from './_shared.ts'
 import { jointEntropy, type TableOptions } from './discrete.ts'
 
@@ -37,7 +52,7 @@ function without(p: Value, axes: readonly number[]): Value {
 
 /** The axes other than the one. */
 function others(rank: number, axis: number): number[] {
-  return Array.from({ length: rank }, (_, i) => i).filter((i) => i !== axis)
+  return range(rank).filter((i) => i !== axis)
 }
 
 /** The sum of the marginal entropies less the joint entropy, in nats. */
@@ -80,13 +95,18 @@ export function countTable(...columns: readonly Labels[]): Value {
   if (coded.some((c) => c.codes.length !== n))
     throw new OmaiError('shape', 'countTable: the variables differ in length')
   const shape = coded.map((c) => c.m)
-  const counts = new Float64Array(shape.reduce((a, b) => a * b, 1))
-  for (let i = 0; i < n; i++) {
-    let cell = 0
-    for (const c of coded) cell = cell * c.m + (c.codes[i] ?? 0)
-    counts[cell] = (counts[cell] ?? 0) + 1
-  }
-  return fromStorage(counts, shape, 'float64')
+  // The row-major cell of each sample, then how many samples fall in each cell.
+  const cell = coded.reduce<Value>((so, c) => add(mul(so, c.m), asTensor(c.codes)), zeros([n]))
+  return reshape(
+    cast(
+      bincount(
+        cast(cell, 'int32'),
+        shape.reduce((a, b) => a * b, 1),
+      ),
+      'float64',
+    ),
+    shape,
+  )
 }
 
 /**
