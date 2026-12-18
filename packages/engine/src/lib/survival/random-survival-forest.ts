@@ -31,7 +31,7 @@ import {
   type Algorithm,
   type ChannelChoices,
   type ChannelTable,
-  channels,
+  channelSchema,
   type ObservationOf,
   type RealSteps,
   runAlgorithm,
@@ -384,12 +384,7 @@ export function survivalForestAlgorithm(
   return {
     name: 'random-survival-forest',
     config: { trees: h.trees, minLeaf: h.minLeaf, nsplit: h.nsplit, splitRule: h.splitRule },
-    schema: channels({
-      metrics: {
-        trees: { description: survivalForestChannels.trees.description },
-        leaves: { description: survivalForestChannels.leaves.description },
-      },
-    }),
+    schema: channelSchema(survivalForestChannels),
     init: () => ({ trees: [], inBag: [] }),
     step: (s, ctx) => {
       const drawn = bootstrapIndices(foldIn(ctx.key, 0), prep.n)

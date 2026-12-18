@@ -1714,8 +1714,8 @@
   "survival": {
     "kaplanMeierAlgorithm": "3f3cc26557e51505",
     "survivalForestAlgorithm": "38a6f258222c1c35",
-    "coxRegression": "ccba17ddaaa09249",
-    "coxRegression:late": "ccba17ddaaa09249",
+    "coxRegression": "77ec917b67a3d395",
+    "coxRegression:late": "77ec917b67a3d395",
     "randomSurvivalForest": "38fd32a4ccdf8a95",
     "coxAlgorithm": "d2de0452d26fb401",
     "aftAlgorithm": "d2de0452d26fb401",

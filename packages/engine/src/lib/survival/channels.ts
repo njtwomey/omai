@@ -9,43 +9,75 @@
  * @index structure The typed channels of the survival estimators.
  */
 
+import { type SolverStepChannels, solverStepChannels } from '../optim/index.ts'
 import type { Tensor } from '../tensor/index.ts'
 import {
   type ChannelTable,
   type CountSteps,
   onceChannel,
-  onlyWhen,
+  type PrefixedChannels,
+  prefixChannels,
   type RealSteps,
   stepChannels,
   type TensorSteps,
   valueTypes,
+  withRole,
 } from '../trace/index.ts'
 
 const { integer, real, float64: floats } = stepChannels
 
-/** What a fit of the Cox model can report, one value per step of the solver. */
-export interface CoxFitChannels {
-  readonly 'solver/objective': RealSteps
-  readonly 'solver/logLikelihood': RealSteps
-  readonly 'solver/gradNorm': RealSteps
-  readonly 'solver/step': RealSteps
-  readonly 'solver/lr': RealSteps
-  readonly 'solver/coefficients': TensorSteps
-  readonly 'solver/score': TensorSteps
+/** What the Cox model's own iteration writes, beside what its smooth solver writes. */
+export interface CoxSolverChannels {
+  readonly objective: RealSteps
+  readonly logLikelihood: RealSteps
+  readonly coefficients: TensorSteps
+  readonly score: TensorSteps
+}
+
+/**
+ * The channels of the Cox model's iteration; its schema is derived from them.
+ *
+ * @example
+ * ```ts
+ * import { coxSolverChannels } from 'omai-engine/survival'
+ * Object.keys(coxSolverChannels) // => ['objective', 'logLikelihood', 'coefficients', 'score']
+ * ```
+ */
+export const coxSolverChannels: ChannelTable<CoxSolverChannels> = {
+  objective: real('the negative partial log-likelihood per row, plus the ridge penalty', 'lower', 'objective'),
+  logLikelihood: real('the partial log-likelihood', 'higher'),
+  coefficients: withRole('param', floats('the coefficients (log hazard ratios)', 'features')),
+  score: withRole(
+    'grad',
+    floats('the gradient of the partial log-likelihood: observed less expected covariates', 'features'),
+  ),
+}
+
+/** What the Cox model computes from the coefficients, only when asked. */
+export interface CoxDerivedChannels {
   readonly 'solver/riskMeans': TensorSteps
   readonly 'solver/baseline': TensorSteps
   readonly 'solver/martingale': TensorSteps
 }
 
-/** The fit channels of `coxRegression`. */
+/** What a fit of the Cox model can report, one value per step of the solver. */
+export interface CoxFitChannels
+  extends PrefixedChannels<'solver', CoxSolverChannels>,
+    SolverStepChannels,
+    CoxDerivedChannels {}
+
+const {
+  'solver/objective': objective,
+  'solver/logLikelihood': logLikelihood,
+  ...tensors
+} = prefixChannels('solver', coxSolverChannels)
+
+/** The fit channels of `coxRegression`: its iteration's, its solver's, and what is derived from the coefficients. */
 export const COX_FIT: ChannelTable<CoxFitChannels> = {
-  'solver/objective': real('the negative partial log-likelihood per row, plus the ridge penalty', 'lower'),
-  'solver/logLikelihood': real('the partial log-likelihood', 'higher'),
-  'solver/gradNorm': real('the Euclidean norm of the gradient of the objective', 'lower'),
-  'solver/step': real('the length of the last step'),
-  'solver/lr': onlyWhen('the gradient solver', real('the learning rate of the last step')),
-  'solver/coefficients': floats('the coefficients (log hazard ratios)', 'features'),
-  'solver/score': floats('the gradient of the partial log-likelihood: observed less expected covariates', 'features'),
+  'solver/objective': objective,
+  'solver/logLikelihood': logLikelihood,
+  ...solverStepChannels,
+  ...tensors,
   'solver/riskMeans': floats(
     'the mean covariates of each risk set weighted by the risk scores, per distinct event time',
     'events',
