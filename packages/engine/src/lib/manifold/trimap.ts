@@ -14,16 +14,7 @@ import { analyticObjective, type OptimiserShape, optimisers, type SmoothProblem 
 import { foldIn, type Key, normal } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import { asTensor, primalOf, type TensorLike, toArray, toFlat, type Value } from '../tensor/index.ts'
-import {
-  type Algorithm,
-  type ChannelTable,
-  channels,
-  divergedIfNotFinite,
-  type ObservationOf,
-  type RealSteps,
-  stepChannels,
-  type TensorSteps,
-} from '../trace/index.ts'
+import { type Algorithm, channelSchema, divergedIfNotFinite, type ObservationOf } from '../trace/index.ts'
 import { embeddingChain, embeddingVerbs } from './_chains.ts'
 import {
   drawIndices,
@@ -38,7 +29,9 @@ import {
   type EmbeddingPredictChannels,
   type EmbeddingSolver,
   TRIMAP_FIT,
+  type TrimapChannels,
   type TrimapFitChannels,
+  trimapChannels,
 } from './channels.ts'
 
 /** A triplet (i, j, k): row i should be nearer to row j than to row k. */
@@ -264,32 +257,6 @@ export interface TrimapOptions {
   readonly switchIter?: number
 }
 
-/** What {@link trimapAlgorithm} writes. */
-export interface TrimapChannels {
-  readonly loss: RealSteps
-  readonly violations: RealSteps
-  readonly gradNorm: RealSteps
-  readonly lr: RealSteps
-  readonly embedding: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link trimapAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { trimapChannels } from 'omai-engine/manifold'
- * Object.keys(trimapChannels) // => ['loss', 'violations', 'gradNorm', 'lr', 'embedding']
- * ```
- */
-export const trimapChannels: ChannelTable<TrimapChannels> = {
-  loss: stepChannels.real('the weighted triplet loss', 'lower'),
-  violations: stepChannels.real('triplets whose embedded order is wrong', 'lower'),
-  gradNorm: stepChannels.real('the norm of the gradient', 'lower'),
-  lr: stepChannels.real('the step size'),
-  embedding: stepChannels.float64('the embedding', 'n', 'k'),
-}
-
 /**
  * TriMap's descent as a traced {@link Algorithm}, one iteration per step. The default is the reference's: momentum 0.5
  * (0.8 after `switchIter`) with Jacobs' delta-bar-delta gains (a coordinate's gain grows by 0.2 while its gradient and
@@ -343,15 +310,7 @@ export function trimapAlgorithm(
       switchIter,
       triplets: triplets.length,
     },
-    schema: channels({
-      metrics: {
-        loss: { description: trimapChannels.loss.description, direction: 'lower', quantity: 'objective' },
-        violations: { description: trimapChannels.violations.description, direction: 'lower' },
-        gradNorm: { description: trimapChannels.gradNorm.description, direction: 'lower', quantity: 'stationarity' },
-        lr: { description: trimapChannels.lr.description },
-      },
-      tensors: { embedding: { role: 'state', description: trimapChannels.embedding.description, shape: ['n', 'k'] } },
-    }),
+    schema: channelSchema(trimapChannels),
     init: () => {
       const y = init.map((r) => [...r])
       return {

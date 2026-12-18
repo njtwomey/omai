@@ -11,19 +11,16 @@ import { geometry } from '../numerics/index.ts'
 import { permutation, subsample } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import { type Algorithm, channelSchema, divergedIfNotFinite, type ObservationOf } from '../trace/index.ts'
 import {
-  type Algorithm,
-  type ChannelTable,
-  channels,
-  divergedIfNotFinite,
-  type ObservationOf,
-  type RealSteps,
-  stepChannel,
-  stepChannels,
-  type TensorSteps,
-  valueTypes,
-} from '../trace/index.ts'
-import { SOM_FIT, SOM_PREDICT, type SomAnswers, type SomFitChannels, type SomPredictChannels } from './channels.ts'
+  SOM_FIT,
+  SOM_PREDICT,
+  type SomAnswers,
+  type SomChannels,
+  type SomFitChannels,
+  type SomPredictChannels,
+  somChannels,
+} from './channels.ts'
 
 /** The state of a self-organising map: the node weights in row-major grid order, and the quantisation error. */
 export interface SomState {
@@ -49,28 +46,6 @@ function bestUnits(
     error += d[i * k + best] ?? 0
   }
   return { units, error: error / n, distances: d }
-}
-
-/** What {@link somAlgorithm} writes. */
-export interface SomChannels {
-  readonly quantisationError: RealSteps
-  readonly weights: TensorSteps<'float64'>
-  readonly embedding: TensorSteps<'int32'>
-}
-
-/**
- * The channels of {@link somAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { somChannels } from 'omai-engine/manifold'
- * Object.keys(somChannels) // => ['quantisationError', 'weights', 'embedding']
- * ```
- */
-export const somChannels: ChannelTable<SomChannels> = {
-  quantisationError: stepChannels.real('the mean distance of the rows to their best-matching units', 'lower'),
-  weights: stepChannels.float64('the prototype vectors in grid order', 'units', 'd'),
-  embedding: stepChannel('the grid position of each row’s best-matching unit', valueTypes.int32(['n', 2])),
 }
 
 /**
@@ -111,23 +86,7 @@ export function somAlgorithm(
   return {
     name: 'som',
     config: { rows, cols, learningRate: lr0, sigma: s0 },
-    schema: channels({
-      metrics: {
-        quantisationError: {
-          description: somChannels.quantisationError.description,
-          direction: 'lower',
-          quantity: 'objective',
-        },
-      },
-      tensors: {
-        weights: { role: 'state', description: somChannels.weights.description, shape: ['units', 'd'] },
-        embedding: {
-          role: 'state',
-          description: somChannels.embedding.description,
-          shape: ['n', 2],
-        },
-      },
-    }),
+    schema: channelSchema(somChannels),
     init: () => {
       const weights = init.map((r) => [...r])
       return { weights, error: bestUnits(x, weights).error }

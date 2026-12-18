@@ -2,14 +2,10 @@ import { algorithmRow, describeAlgorithmChannels } from '../../testing/algorithm
 import { distanceMatrix } from '../distances/index.ts'
 import { key } from '../random/index.ts'
 import { add, arange, cos, greater, mul, sin, stack, toArray, where } from '../tensor/index.ts'
+import { pacmapChannels, smacofChannels, somChannels, trimapChannels, tsneChannels, umapChannels } from './channels.ts'
 import * as M from './index.ts'
-import { classicalMdsChannels, smacofChannels } from './mds.ts'
-import { pacmapChannels } from './pacmap.ts'
+import { classicalMdsChannels } from './mds.ts'
 import { perplexityCalibrationChannels } from './perplexity.ts'
-import { somChannels } from './som.ts'
-import { trimapChannels } from './trimap.ts'
-import { tsneChannels } from './tsne.ts'
-import { umapChannels } from './umap.ts'
 
 const i = arange(24)
 const group = where(greater(i, 11), 1, 0)

@@ -13,14 +13,10 @@ import { choice, dict, int, real } from '../space/index.ts'
 import { asTensor, type Tensor, type TensorLike, toArray } from '../tensor/index.ts'
 import {
   type Algorithm,
-  type ChannelTable,
-  channels,
+  channelSchema,
   channelWriter,
   divergedIfNotFinite,
   type ObservationOf,
-  type RealSteps,
-  stepChannels,
-  type TensorSteps,
 } from '../trace/index.ts'
 import { embeddingChain, embeddingVerbs } from './_chains.ts'
 import { type EmbeddingParams, type EmbeddingVerbs, pcaStart, trainingRows } from './_support.ts'
@@ -29,7 +25,9 @@ import {
   type EmbeddingPredictChannels,
   type EmbeddingSolver,
   TSNE_FIT,
+  type TsneChannels,
   type TsneFitChannels,
+  tsneChannels,
 } from './channels.ts'
 
 const MACHINE_EPSILON = Number.EPSILON
@@ -473,28 +471,6 @@ export interface TsneOptions {
   readonly minGradNorm?: number
 }
 
-/** What {@link tsneAlgorithm} writes. */
-export interface TsneChannels {
-  readonly kl: RealSteps
-  readonly gradNorm: RealSteps
-  readonly embedding: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link tsneAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { tsneChannels } from 'omai-engine/manifold'
- * Object.keys(tsneChannels) // => ['kl', 'gradNorm', 'embedding']
- * ```
- */
-export const tsneChannels: ChannelTable<TsneChannels> = {
-  kl: stepChannels.real('the KL divergence between the data and embedding affinities', 'lower'),
-  gradNorm: stepChannels.real('the norm of the gain-scaled gradient', 'lower'),
-  embedding: stepChannels.float64('the embedding', 'n', 'k'),
-}
-
 /**
  * t-SNE's gradient descent with momentum and per-coordinate gains (sklearn's `_gradient_descent`) as a traced
  * {@link Algorithm}: early exaggeration of P with momentum 0.5 for the first `exaggerationIter` steps, then, with the
@@ -559,21 +535,7 @@ export function tsneAlgorithm(
   return {
     name: sparse ? 'tsne-barnes-hut' : 'tsne',
     config: { learningRate: lr, earlyExaggeration: ex, exaggerationIter: exIter, dof, theta: sparse ? theta : null },
-    schema: channels({
-      metrics: {
-        kl: {
-          description: tsneChannels.kl.description,
-          direction: 'lower',
-          quantity: 'objective',
-        },
-        gradNorm: {
-          description: tsneChannels.gradNorm.description,
-          direction: 'lower',
-          quantity: 'stationarity',
-        },
-      },
-      tensors: { embedding: { role: 'state', description: tsneChannels.embedding.description, shape: ['n', 'k'] } },
-    }),
+    schema: channelSchema(tsneChannels),
     init: () => {
       load(init)
       return {

@@ -29,14 +29,10 @@ import {
 } from '../tensor/index.ts'
 import {
   type Algorithm,
-  type ChannelTable,
-  channels,
+  channelSchema,
   channelWriter,
   divergedIfNotFinite,
   type ObservationOf,
-  type RealSteps,
-  stepChannels,
-  type TensorSteps,
 } from '../trace/index.ts'
 import { embeddingChain, embeddingVerbs } from './_chains.ts'
 import { type EmbeddingParams, type EmbeddingVerbs, trainingRows } from './_support.ts'
@@ -45,7 +41,9 @@ import {
   type EmbeddingPredictChannels,
   type EmbeddingSolver,
   UMAP_FIT,
+  type UmapChannels,
   type UmapFitChannels,
+  umapChannels,
 } from './channels.ts'
 import { neighbourEdges } from './isomap.ts'
 
@@ -200,26 +198,6 @@ export interface UmapOptions {
   readonly learningRate?: number
 }
 
-/** What {@link umapAlgorithm} writes. */
-export interface UmapChannels {
-  readonly crossEntropy: RealSteps
-  readonly embedding: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link umapAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { umapChannels } from 'omai-engine/manifold'
- * Object.keys(umapChannels) // => ['crossEntropy', 'embedding']
- * ```
- */
-export const umapChannels: ChannelTable<UmapChannels> = {
-  crossEntropy: stepChannels.real('the fuzzy cross-entropy between the graph and the embedding', 'lower'),
-  embedding: stepChannels.float64('the embedding', 'n', 'k'),
-}
-
 /**
  * UMAP's layout by stochastic gradient descent (umap-learn's `optimize_layout_euclidean`) as a traced {@link Algorithm},
  * one epoch per step: each epoch samples every edge in proportion to its membership, pulls its ends together, and pushes
@@ -265,16 +243,7 @@ export function umapAlgorithm(
   return {
     name: 'umap',
     config: { nEpochs, a, b, negativeSampleRate: rate },
-    schema: channels({
-      metrics: {
-        crossEntropy: {
-          description: umapChannels.crossEntropy.description,
-          direction: 'lower',
-          quantity: 'objective',
-        },
-      },
-      tensors: { embedding: { role: 'state', description: umapChannels.embedding.description, shape: ['n', 'k'] } },
-    }),
+    schema: channelSchema(umapChannels),
     init: () => ({
       y: init.map((r) => [...r]),
       nextSample: [...perSample],
