@@ -43,6 +43,7 @@ import {
   type EventSource,
   Log,
   type LogSpec,
+  logObservation,
   type Method,
   message,
   metricSeries,
@@ -797,7 +798,11 @@ export function race<S, C extends Config, K extends string = string>(
     config: method.config,
     make: (config, k) => {
       const algorithms: Record<string, Algorithm<S, K>> = {}
-      for (const v of names) algorithms[v] = method.make(configOf(config, v), k)
+      const contracts: Record<string, Contract<S>> = {}
+      for (const v of names) {
+        algorithms[v] = method.make(configOf(config, v), k)
+        contracts[v] = contractOf(method, configOf(config, v), k) as Contract<S>
+      }
       const each = <T>(f: (v: string, a: Algorithm<S, K>) => T): Record<string, T> =>
         Object.fromEntries(names.map((v) => [v, f(v, algorithms[v] as Algorithm<S, K>)]))
       const serialisable = names.every(
@@ -817,7 +822,10 @@ export function race<S, C extends Config, K extends string = string>(
           for (const v of names) {
             if (finished[v] !== null) continue
             const a = algorithms[v] as Algorithm<S, K>
-            const next = a.step(s.states[v] as S, mountContext<`race/${string}`, K>(ctx, `race/${v}`))
+            const mounted = mountContext<`race/${string}`, K>(ctx, `race/${v}`)
+            const next = a.step(s.states[v] as S, mounted)
+            // What the variant reports through `observe` is kept under its prefix, as its own session would keep it.
+            logObservation(mounted, contracts[v] as Contract<S>, a.observe?.(next, ctx.t + 1) ?? {})
             states[v] = next
             finished[v] = status(a, next, ctx.t + 1)
           }

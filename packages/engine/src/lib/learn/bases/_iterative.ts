@@ -13,6 +13,7 @@ import {
   type Algorithm,
   type Config,
   type Contract,
+  dataCard,
   defineMethod,
   derived,
   type EventSource,
@@ -161,6 +162,7 @@ export function iterative<
     defineMethod<S, Config, IterativePath<K>>({
       name: p.name,
       config: space,
+      data: dataCard(data),
       make: (c, key) => {
         const alg = algorithmOf(data, hyperOf(c), key)
         return {
@@ -210,6 +212,7 @@ export function iterative<
         mode: options.mode ?? 'live',
         steps: options.steps ?? steps,
         ...(options.past === undefined ? {} : { past: options.past }),
+        ...(options.inner === undefined ? {} : { inner: options.inner }),
         ...(p.timing === undefined ? {} : { timing: p.timing }),
         checkpointEvery: Math.max(1, Math.floor(steps / 100)),
       }),

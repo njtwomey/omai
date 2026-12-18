@@ -24,6 +24,7 @@ import type {
   Session,
   Subscription,
   TimingChoice,
+  TracePolicy,
 } from '../../trace/index.ts'
 import type { Estimator, EstimatorKind, FitOptions, Fitted, FittedFacts, LearnData, Verbs } from '../estimator.ts'
 import { extendSession } from './_session.ts'
@@ -126,6 +127,8 @@ export interface IterativeSessionOptions<K extends string = string> extends Omit
    * an earlier step is the run replayed from its start.
    */
   readonly past?: boolean
+  /** What the runs inside the steps keep (a fold, an inner solve): a policy, or `'off'` (see `SessionOptions.inner`). */
+  readonly inner?: TracePolicy | 'off'
 }
 
 /**

@@ -17,6 +17,7 @@ import {
   type Algorithm,
   type Config,
   type Contract,
+  dataCard,
   defineMethod,
   derived,
   event,
@@ -355,6 +356,7 @@ export function defineTrainer<H extends object, K extends string = string>(
     defineMethod<TrainState, Config, TrainerPath<K>>({
       name: p.name,
       config: space,
+      data: dataCard(data),
       make: (c, key) => builtOf(data, hyperOf(c), key).algorithm,
       contract: (c, key) => contractOf(data, hyperOf(c), key),
       defaults: p.logs ?? defaultLogs,
@@ -390,6 +392,7 @@ export function defineTrainer<H extends object, K extends string = string>(
         mode: options.mode ?? 'live',
         steps,
         ...(options.past === undefined ? {} : { past: options.past }),
+        ...(options.inner === undefined ? {} : { inner: options.inner }),
         checkpointEvery: Math.max(1, Math.floor(steps / 100)),
         ...(p.timing === undefined ? {} : { timing: p.timing }),
       }),

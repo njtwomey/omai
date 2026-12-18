@@ -56,6 +56,7 @@ import {
   scalar,
   session,
   stateToJson,
+  type TracePolicy,
 } from '../../trace/index.ts'
 import { episodeRecordOf, type GridLayout, type GridMaps, gridMaps } from './_agent.ts'
 import { extendSession, type SessionWith } from './_session.ts'
@@ -174,6 +175,8 @@ export interface AgentSessionOptions<K extends string = string> {
   readonly mode?: 'live' | 'eager'
   /** Override the budget in session steps. */
   readonly steps?: number
+  /** What the runs inside the steps keep (an inner fit): a policy, or `'off'` (see `SessionOptions.inner`). */
+  readonly inner?: TracePolicy | 'off'
 }
 
 const metricNames = (agent: Agent<unknown, never, never>): string[] => Object.keys(agent.metrics ?? {})
@@ -414,6 +417,7 @@ export function defineAgentMethod<H extends object, G, O, A, K extends string = 
       logs: options.logs ?? 'defaults',
       mode: options.mode ?? 'live',
       steps,
+      ...(options.inner === undefined ? {} : { inner: options.inner }),
       checkpointEvery: Math.max(1, Math.floor(steps / 100)),
     })
     const agentOf = (inner: Session<TrainState<G, unknown, O>, Config, AgentPath<K>>, t: number): G =>
