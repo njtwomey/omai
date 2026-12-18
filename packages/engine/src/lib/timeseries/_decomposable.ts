@@ -18,13 +18,17 @@ import {
   mean,
   mul,
   reshape,
+  scatterAdd,
   sin,
   slice,
   square,
+  stack,
   sub,
   sum,
   tensor,
+  toFlat,
   type Value,
+  zeros,
 } from '../tensor/index.ts'
 
 /** A season: its length in steps and the number of Fourier pairs that describe it. */
@@ -107,12 +111,18 @@ export function columnsOf(design: Design, steps: number): Columns {
     return concat([cos(angles), sin(angles)], 1)
   })
   if (design.holidays.length === 0) return { line, seasons }
-  const rows = toRows(design.holidays, steps)
-  return { line, seasons, holidays: tensor(rows) }
+  return { line, seasons, holidays: holidayColumns(design.holidays, steps) }
 }
 
-const toRows = (holidays: readonly HolidayColumn[], steps: number): number[][] =>
-  Array.from({ length: steps }, (_, i) => holidays.map((h) => (h.at.has(i) ? 1 : 0)))
+/** The `[steps, holidays]` zeros and ones: a holiday is on at the steps it falls on. */
+const holidayColumns = (holidays: readonly HolidayColumn[], steps: number): Value =>
+  stack(
+    holidays.map((h) => {
+      const days = [...h.at].filter((d) => d >= 0 && d < steps)
+      return scatterAdd([steps], days, full([days.length], 1), 0)
+    }),
+    1,
+  )
 
 /** The parts of the scaled series at the steps of the columns. */
 export interface Parts {
@@ -177,23 +187,22 @@ export function noiseLogOf(squares: number, n: number): number {
 }
 
 /** The precision of the normal prior of each parameter but the noise; 0 for the changes of slope. */
-export function ridgeOf(design: Design, priors: Priors): number[] {
+export function ridgeOf(design: Design, priors: Priors): Value {
   const { changes, seasons, holidays } = layoutOf(design)
   const precision = (scale: number): number => 1 / (scale * scale)
-  return [
-    precision(LINE_SCALE),
-    precision(LINE_SCALE),
-    ...Array.from({ length: changes }, () => 0),
-    ...Array.from({ length: seasons }, () => precision(priors.season)),
-    ...Array.from({ length: holidays }, () => precision(priors.holiday)),
-  ]
+  return concat([
+    full([2], precision(LINE_SCALE)),
+    zeros([changes]),
+    full([seasons], precision(priors.season)),
+    full([holidays], precision(priors.holiday)),
+  ])
 }
 
 /** The L1 weight of each parameter in the per-observation objective: the Laplace prior of the slope changes. */
-export function weightsOf(design: Design, priors: Priors): number[] {
+export function weightsOf(design: Design, priors: Priors): Value {
   const layout = layoutOf(design)
   const weight = 1 / (priors.change * design.nobs)
-  return Array.from({ length: layout.length }, (_, i) => (i >= 2 && i < 2 + layout.changes ? weight : 0))
+  return concat([zeros([2]), full([layout.changes], weight), zeros([layout.length - 2 - layout.changes])])
 }
 
 /** A start: the least-squares line, no changes, seasons or holidays, and the noise about the line. */
@@ -203,11 +212,9 @@ export function startOf(design: Design, y: Value): number[] {
   const slope = item(sum(mul(centred, y))) / Math.max(1e-12, item(sum(square(centred))))
   const offset = item(mean(y)) - slope * item(mean(t))
   const noise = Math.sqrt(item(mean(square(sub(y, add(offset, mul(slope, t)))))))
-  const theta = Array.from({ length: layoutOf(design).length }, () => 0)
-  theta[0] = offset
-  theta[1] = slope
-  theta[theta.length - 1] = Math.log(Math.max(0.01, noise))
-  return theta
+  return toFlat(
+    concat([tensor([offset, slope]), zeros([layoutOf(design).length - 3]), tensor([Math.log(Math.max(0.01, noise))])]),
+  )
 }
 
 /** The slope may change at `count` places evenly spaced over the first `range` of the history. */

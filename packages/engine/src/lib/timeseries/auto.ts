@@ -16,6 +16,7 @@ import {
 } from '../learn/index.ts'
 import { bool, choice, dict, int } from '../space/index.ts'
 import { kpss } from '../stats/tests/index.ts'
+import type { TensorLike } from '../tensor/index.ts'
 import { type Algorithm, runAlgorithm, type TraceTarget, traceTarget } from '../trace/index.ts'
 import { arimaAhead, etsAhead, noRows, seriesOf } from './_forecaster.ts'
 import { asSeries } from './_series.ts'
@@ -86,8 +87,8 @@ function variance(x: ArrayLike<number>): number {
  * arimaDifferences([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]).d // => 1
  * ```
  */
-export function arimaDifferences(y: ArrayLike<number>, options: DifferencesOptions = {}): ArimaDifferences {
-  const x = asSeries(Float64Array.from(y), 'arimaDifferences')
+export function arimaDifferences(y: TensorLike, options: DifferencesOptions = {}): ArimaDifferences {
+  const x = asSeries(y, 'arimaDifferences')
   const period = options.period ?? 1
   let z = Array.from(x)
   let D = 0
@@ -294,10 +295,10 @@ export type AutoEtsState = ModelSearchState<EtsSpec, EtsFit>
  * ```
  */
 export function autoArimaAlgorithm(
-  y: ArrayLike<number>,
+  y: TensorLike,
   options: AutoArimaOptions = {},
 ): Algorithm<AutoArimaState, ModelSearchPath> {
-  return arimaProblem(asSeries(Float64Array.from(y), 'autoArima'), options).algorithm
+  return arimaProblem(asSeries(y, 'autoArima'), options).algorithm
 }
 
 /**
@@ -330,8 +331,8 @@ function winner<S, F>(
  * autoArima(y, { maxP: 1, maxQ: 1 }).spec.order.length // => 3
  * ```
  */
-export function autoArima(y: ArrayLike<number>, options: AutoArimaOptions & TraceTarget = {}): AutoArimaResult {
-  const { algorithm, differences } = arimaProblem(asSeries(Float64Array.from(y), 'autoArima'), options)
+export function autoArima(y: TensorLike, options: AutoArimaOptions & TraceTarget = {}): AutoArimaResult {
+  const { algorithm, differences } = arimaProblem(asSeries(y, 'autoArima'), options)
   const { state } = runAlgorithm(algorithm, { maxSteps: options.maxModels ?? 94, ...traceTarget(options) })
   const model = state.tried[state.best]
   if (model === undefined || state.fit === null)
@@ -426,10 +427,10 @@ function etsProblem(x: Float64Array, options: AutoEtsOptions) {
  * ```
  */
 export function autoEtsAlgorithm(
-  y: ArrayLike<number>,
+  y: TensorLike,
   options: AutoEtsOptions = {},
 ): Algorithm<AutoEtsState, ModelSearchPath> {
-  return etsProblem(asSeries(Float64Array.from(y), 'autoEts'), options).algorithm
+  return etsProblem(asSeries(y, 'autoEts'), options).algorithm
 }
 
 /** What {@link autoEts} returns. */
@@ -456,8 +457,8 @@ export interface AutoEtsResult {
  * autoEts(y).models.length // => 6
  * ```
  */
-export function autoEts(y: ArrayLike<number>, options: AutoEtsOptions & TraceTarget = {}): AutoEtsResult {
-  const { algorithm, candidates } = etsProblem(asSeries(Float64Array.from(y), 'autoEts'), options)
+export function autoEts(y: TensorLike, options: AutoEtsOptions & TraceTarget = {}): AutoEtsResult {
+  const { algorithm, candidates } = etsProblem(asSeries(y, 'autoEts'), options)
   const { state } = runAlgorithm(algorithm, { maxSteps: candidates, ...traceTarget(options) })
   const model = state.tried[state.best]
   if (model === undefined || state.fit === null)
@@ -544,7 +545,7 @@ export function autoArimaForecaster(hyper: Partial<AutoArimaForecasterHyper> = {
     maxModels: 94,
   }
   const problem = (data: LearnData, h: AutoArimaForecasterHyper) =>
-    arimaProblem(Float64Array.from(seriesOf(data, 'autoArimaForecaster')), h)
+    arimaProblem(seriesOf(data, 'autoArimaForecaster'), h)
   return observable<
     AutoArimaForecasterHyper,
     AutoArimaState,
@@ -645,8 +646,7 @@ export function autoEtsForecaster(hyper: Partial<AutoEtsForecasterHyper> = {}): 
     multiplicative: true,
     multiplicativeTrend: false,
   }
-  const problem = (data: LearnData, h: AutoEtsForecasterHyper) =>
-    etsProblem(Float64Array.from(seriesOf(data, 'autoEtsForecaster')), h)
+  const problem = (data: LearnData, h: AutoEtsForecasterHyper) => etsProblem(seriesOf(data, 'autoEtsForecaster'), h)
   return observable<
     AutoEtsForecasterHyper,
     AutoEtsState,

@@ -17,7 +17,7 @@ import {
 } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
-import { fromStorage, mul, primalOf, toFlat, type Value } from '../tensor/index.ts'
+import { fromStorage, mul, primalOf, type Tensor, toFlat, type Value, zeros } from '../tensor/index.ts'
 import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
 import type { StdErrorsUnavailable } from './arima.ts'
 
@@ -83,7 +83,7 @@ export function likelihoodAlgorithm(
 ): Algorithm<BfgsState> {
   // A model with no coefficient to search (white noise, a random walk) still has a likelihood: one coordinate that the
   // objective does not read stands in, and its gradient of zero ends the run at the start.
-  const searched = x0.length > 0 ? negLogLikPerObs : () => negLogLikPerObs(new Float64Array(0))
+  const searched = x0.length > 0 ? negLogLikPerObs : () => negLogLikPerObs((zeros([0]) as Tensor<'float64'>).data)
   const start = x0.length > 0 ? Array.from(x0) : [0]
   const base = bfgsAlgorithm(finiteDifferenceObjective(searched, `${name}-nll`), start, {
     gradTol: options.gradTol ?? 1e-6,

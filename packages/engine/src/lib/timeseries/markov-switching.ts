@@ -26,7 +26,7 @@ import {
 } from '../optim/index.ts'
 import { type ChainModel, viterbi } from '../pgm/index.ts'
 import { bool, choice, dict, int, type SpaceValue } from '../space/index.ts'
-import { asTensor, type Tensor } from '../tensor/index.ts'
+import { arange, asTensor, sizeOf, type Tensor, type TensorLike, toFlat, zeros } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -154,14 +154,14 @@ function specOf(spec: MarkovSwitchingSpec): Spec {
   return out
 }
 
-function series(y: ArrayLike<number>, who: string): Float64Array {
-  const x = asSeries(Float64Array.from(y), who)
+function series(y: TensorLike, who: string): Float64Array {
+  const x = asSeries(y, who)
   if (!x.every((v) => Number.isFinite(v))) throw new OmaiError('value', `${who}: the series must be finite`)
   return x
 }
 
-function layoutFor(y: Float64Array, spec: Spec): Layout {
-  if (y.length <= spec.order)
+function layoutFor(y: TensorLike, spec: Spec): Layout {
+  if (sizeOf(asTensor(y).shape) <= spec.order)
     throw new OmaiError('value', `markovSwitching: more values than the order ${spec.order} are needed`)
   return layoutOf(y, spec.regimes, spec.order, spec.form === 'mean', {
     mean: spec.switchingMean,
@@ -205,7 +205,7 @@ function checked(parameters: MarkovSwitchingParameters, spec: Spec): MarkovSwitc
  * ```
  */
 export function markovSwitchingChain(
-  y: ArrayLike<number>,
+  y: TensorLike,
   parameters: MarkovSwitchingParameters,
   spec: MarkovSwitchingSpec = {},
 ): { readonly chain: ChainModel; readonly regimeOf: number[] } {
@@ -215,7 +215,7 @@ export function markovSwitchingChain(
 }
 
 function regimesOf(layout: Layout, parameters: MarkovSwitchingParameters): MarkovSwitchingRegimes {
-  const order = Array.from({ length: layout.K }, (_, k) => k)
+  const order = toFlat(arange(layout.K))
   const e = evaluate(layout, parameters)
   return {
     logLikelihood: e.logLikelihood,
@@ -242,7 +242,7 @@ function regimesOf(layout: Layout, parameters: MarkovSwitchingParameters): Marko
  * ```
  */
 export function markovSwitchingRegimes(
-  y: ArrayLike<number>,
+  y: TensorLike,
   parameters: MarkovSwitchingParameters,
   spec: MarkovSwitchingSpec = {},
 ): MarkovSwitchingRegimes {
@@ -271,7 +271,7 @@ export function markovSwitchingRegimes(
  * ```
  */
 export function markovSwitchingForecast(
-  y: ArrayLike<number>,
+  y: TensorLike,
   parameters: MarkovSwitchingParameters,
   spec: MarkovSwitchingSpec,
   horizon: number,
@@ -326,7 +326,9 @@ function objectiveOf(layout: Layout): Objective {
       found = {
         evaluation,
         value: usable ? -(evaluation as Evaluation).logLikelihood / layout.T : 1e10,
-        gradient: usable ? gradientOf(layout, evaluation as Evaluation).map((g) => -g / layout.T) : at.map(() => 0),
+        gradient: usable
+          ? gradientOf(layout, evaluation as Evaluation).map((g) => -g / layout.T)
+          : toFlat(zeros([at.length])),
       }
     }
     return found
@@ -350,9 +352,11 @@ const emMode: ModeSpec<MarkovSwitchingProblem, EmState, VectorParams> = {
   space: dict({}),
   make: ({ layout, x0 }): Algorithm<EmState> => {
     const objective = objectiveOf(layout)
-    const state = (x: ArrayLike<number>, step: number, gain: number, nfev: number): EmState => {
+    // The state keeps the iterate and its gradient as the typed storage that every smooth solver's state holds.
+    const stored = (v: readonly number[]): Float64Array => (asTensor(v, 'float64') as Tensor<'float64'>).data
+    const state = (x: readonly number[], step: number, gain: number, nfev: number): EmState => {
       const at = objective(x)
-      return { x: Float64Array.from(x), value: at.value, grad: Float64Array.from(at.gradient), step, gain, nfev }
+      return { x: stored(x), value: at.value, grad: stored(at.gradient), step, gain, nfev }
     }
     return {
       name: 'markov-switching-em',
@@ -475,7 +479,7 @@ export const MARKOV_SWITCHING_STEPS: ChannelTable<MarkovSwitchingStepChannels> =
 }
 
 /** The parameters and regimes at a point, the regimes in their naming order. */
-function reading(layout: Layout, u: ArrayLike<number>) {
+function reading(layout: Layout, u: readonly number[]) {
   const raw = decode(layout, u)
   const order = orderOf(layout, raw)
   const evaluation = objectiveOf(layout)(u).evaluation ?? evaluate(layout, raw)
@@ -522,7 +526,7 @@ function prepare(y: Float64Array, options: MarkovSwitchingOptions): Prepared {
   // A fit needs more observations than parameters.
   if (layout.T <= free)
     throw new OmaiError('value', `markovSwitching: ${y.length} values are too few for ${free} parameters`)
-  const start = options.start === undefined ? startOf(layout, y) : checked(options.start, spec)
+  const start = options.start === undefined ? startOf(layout) : checked(options.start, spec)
   return {
     layout,
     x0: encode(layout, start),
@@ -547,7 +551,7 @@ function prepare(y: Float64Array, options: MarkovSwitchingOptions): Prepared {
  * ```
  */
 export function markovSwitchingAlgorithm(
-  y: ArrayLike<number>,
+  y: TensorLike,
   options: MarkovSwitchingOptions = {},
 ): Algorithm<MarkovSwitchingState, keyof MarkovSwitchingStepChannels> {
   const x = series(y, 'markovSwitchingAlgorithm')
@@ -771,7 +775,7 @@ export function markovSwitchingForecaster(
       },
       verbs: (p) => ({
         forecast: (horizon, options = {}) => markovSwitchingForecast(p.series, p, p.spec, horizon, options),
-        regimes: () => regimesOf(layoutFor(Float64Array.from(p.series), p.spec), p),
+        regimes: () => regimesOf(layoutFor(p.series, p.spec), p),
       }),
       contract: (data, h) => {
         const spec = specOf(h)

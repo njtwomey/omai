@@ -33,7 +33,7 @@ const configurations = [
 describe('the likelihood of a switching autoregression', () => {
   test.each(configurations)('has the exact gradient (centred %s, order %s)', (centred, p, switching) => {
     const layout = layoutOf(short, 2, p, centred, switching)
-    const x = encode(layout, startOf(layout, short)).map((v, i) => v + 0.1 * Math.sin(i + 1))
+    const x = encode(layout, startOf(layout)).map((v, i) => v + 0.1 * Math.sin(i + 1))
     const loglik = (at: number[]): number => evaluate(layout, decode(layout, at)).logLikelihood
     const exact = gradientOf(layout, evaluate(layout, decode(layout, x)))
     exact.forEach((g, i) => {
@@ -44,7 +44,7 @@ describe('the likelihood of a switching autoregression', () => {
 
   test.each(configurations)('never falls under EM, which ends where the gradient vanishes (%s, %s)', (c, p, s) => {
     const layout = layoutOf(short, 2, p, c, s)
-    let parameters = startOf(layout, short)
+    let parameters = startOf(layout)
     let last = Number.NEGATIVE_INFINITY
     let slope = Number.POSITIVE_INFINITY
     // EM crawls where the model is wrong for the series (a level that moves, fitted by the variance alone).

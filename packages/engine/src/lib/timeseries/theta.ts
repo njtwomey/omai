@@ -16,7 +16,7 @@ import {
 } from '../learn/index.ts'
 import { type SolverStepChannels, smoothSolverConfig, smoothSolvers, solverStepChannels } from '../optim/index.ts'
 import { choice, dict, int, real, type SpaceValue } from '../space/index.ts'
-import { add, asTensor, mul, sqrt, type Tensor, take } from '../tensor/index.ts'
+import { add, arange, asTensor, full, mod, mul, sqrt, type Tensor, take } from '../tensor/index.ts'
 import {
   type ChannelTable,
   derived,
@@ -237,7 +237,7 @@ function thetaProblem(data: LearnData, h: ThetaForecasterHyper) {
       const alpha = logistic(Math.min(30, Math.max(-30, u[0] ?? 0)))
       return { alpha, ...smoothingOf(season.adjusted, alpha) }
     },
-    objective: (u: Float64Array): number => {
+    objective: (u: ArrayLike<number>): number => {
       const { sse } = smoothingOf(season.adjusted, logistic(Math.min(30, Math.max(-30, u[0] ?? 0))))
       const value = 0.5 * (Math.log((2 * Math.PI * sse) / n) + 1)
       return Number.isFinite(value) ? value : NO_LIKELIHOOD
@@ -246,21 +246,22 @@ function thetaProblem(data: LearnData, h: ThetaForecasterHyper) {
 }
 
 /** The season of the steps after a series of `n` values, repeated. */
-const seasonAt = (p: ThetaForecasterParams, horizon: number): number[] =>
-  p.season.seasonal.length === 0
-    ? []
-    : Array.from({ length: horizon }, (_, k) => p.season.seasonal[(p.nobs + k) % p.season.seasonal.length] ?? 0)
+const seasonAt = (p: ThetaForecasterParams, horizon: number): Tensor<'float64'> => {
+  const seasonal = column(p.season.seasonal)
+  const length = seasonal.shape[0] ?? 0
+  return length === 0 ? seasonal : take(seasonal, mod(add(arange(horizon), p.nobs), length))
+}
 
 function thetaAhead(p: ThetaForecasterParams, horizon: number, options: ForecastOptions): ThetaForecast {
   const h = horizonOf(horizon, 'thetaForecaster')
   // The slope acts from where the smoothing's memory of its start ends.
   const lag = -Math.expm1(p.nobs * Math.log1p(-p.alpha)) / p.alpha
   const weight = (p.theta - 1) / p.theta
-  const ahead = Array.from({ length: h }, (_, k) => k)
-  const trend = column(ahead.map((k) => weight * p.slope * (k + lag)))
-  const level = column(ahead.map(() => p.level))
-  const spread = sqrt(column(ahead.map((k) => p.sigma2 * (1 + k * p.alpha ** 2)))) as Tensor
-  const seasonal = column(seasonAt(p, h))
+  const ahead = arange(h)
+  const trend = column(mul(add(ahead, lag), weight * p.slope))
+  const level = full([h], p.level)
+  const spread = sqrt(mul(add(1, mul(ahead, p.alpha ** 2)), p.sigma2)) as Tensor
+  const seasonal = seasonAt(p, h)
   const base = add(level, trend) as Tensor<'float64'>
   const interval = normalInterval(base, spread, options.level ?? 0.95)
   if (p.season.seasonal.length === 0) return { mean: base, interval, components: { level, trend, seasonal } }
@@ -345,7 +346,7 @@ export function thetaForecaster(hyper: Partial<ThetaForecasterHyper> = {}): Thet
           sigma2: sse / (problem.n - 1),
           season: problem.season,
           nobs: problem.n,
-          logLikelihood: -problem.objective(Float64Array.from(s.u)) * problem.n,
+          logLikelihood: -problem.objective(s.u) * problem.n,
           converged: s.gradient <= 1e-4,
         }
       },

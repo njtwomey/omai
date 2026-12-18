@@ -16,7 +16,34 @@ import {
 } from '../learn/index.ts'
 import { foldIn, type Key, normal, uniform } from '../random/index.ts'
 import { bool, dict, int } from '../space/index.ts'
-import { asTensor, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import {
+  add,
+  arange,
+  argmax,
+  asTensor,
+  cast,
+  concat,
+  div,
+  expandDims,
+  greater,
+  item,
+  matmul,
+  max,
+  mean,
+  mul,
+  reshape,
+  sizeOf,
+  sqrt,
+  square,
+  stack,
+  sub,
+  type Tensor,
+  type TensorLike,
+  take,
+  toFlat,
+  type Value,
+  zeros,
+} from '../tensor/index.ts'
 import { type ChannelTable, onceChannel, valueTypes } from '../trace/index.ts'
 import { seriesList } from './_series-list.ts'
 
@@ -58,7 +85,7 @@ export function rocketKernels(
   if (!(Number.isInteger(length) && length >= 1)) throw new OmaiError('value', 'rocketKernels: an empty series')
   if (!(Number.isInteger(count) && count >= 1))
     throw new OmaiError('value', 'rocketKernels: the kernels must be a positive whole number')
-  return Array.from({ length: count }, (_, i) => {
+  return toFlat(arange(count)).map((i) => {
     const own = foldIn(options.key, i)
     const [a = 0, b = 0, c = 0, d = 0] = toFlat(uniform(foldIn(own, 0), [4]))
     const size = LENGTHS[Math.floor(a * LENGTHS.length)] ?? 7
@@ -73,24 +100,22 @@ export function rocketKernels(
 }
 
 /** A series to mean 0 and variance 1 (a constant one to 0). */
-function standardised(series: readonly number[]): number[] {
-  const n = series.length
-  const mean = series.reduce((a, v) => a + v, 0) / n
-  const sd = Math.sqrt(series.reduce((a, v) => a + (v - mean) ** 2, 0) / n)
-  return series.map((v) => (v - mean) / (sd > 0 ? sd : 1))
+function standardised(series: Value): Value {
+  const sd = item(sqrt(mean(square(sub(series, mean(series))))))
+  return div(sub(series, mean(series)), sd > 0 ? sd : 1)
 }
 
 /** The output of a kernel along a series, from the first window to the last. */
-function convolve(series: readonly number[], kernel: RocketKernel): number[] {
+function convolve(series: Value, kernel: RocketKernel): Value {
   const { weights, bias, dilation, padding } = kernel
-  const n = Math.max(1, series.length + 2 * padding - (weights.length - 1) * dilation)
-  const out = Array.from({ length: n }, () => bias)
-  for (let i = 0; i < n; i++) {
-    let sum = bias
-    for (let j = 0; j < weights.length; j++) sum += (weights[j] as number) * (series[i - padding + j * dilation] ?? 0)
-    out[i] = sum
-  }
-  return out
+  const length = sizeOf(series.shape)
+  const size = weights.length
+  const n = Math.max(1, length + 2 * padding - (size - 1) * dilation)
+  // The series with the zeros of the padding before it and as many after as the last window reaches.
+  const after = Math.max(0, n - 1 + (size - 1) * dilation - padding - length + 1)
+  const extended = concat([zeros([padding]), series, zeros([after])])
+  const windows = take(extended, add(expandDims(arange(n), 1), mul(arange(size), dilation)))
+  return add(matmul(windows, asTensor(weights, 'float64')), bias)
 }
 
 /** The options of {@link rocketTransform}. */
@@ -135,31 +160,34 @@ export function rocketTransform(
   kernels: readonly RocketKernel[],
   options: RocketTransformOptions = {},
 ): RocketFeatures {
-  const series = seriesList(x, 'rocketTransform').map((s) => ((options.normalise ?? true) ? standardised(s) : [...s]))
-  const ppv = series.map(() => Array.from({ length: kernels.length }, () => 0))
-  const max = series.map(() => Array.from({ length: kernels.length }, () => 0))
-  const maxAt = series.map(() => Array.from({ length: kernels.length }, () => 0))
-  series.forEach((s, i) => {
-    kernels.forEach((kernel, k) => {
-      const out = convolve(s, kernel)
-      let positive = 0
-      let best = 0
-      for (let t = 0; t < out.length; t++) {
-        const v = out[t] as number
-        if (v > 0) positive++
-        if (v > (out[best] as number)) best = t
-      }
-      ;(ppv[i] as number[])[k] = positive / out.length
-      ;(max[i] as number[])[k] = out[best] as number
-      ;(maxAt[i] as number[])[k] = best - kernel.padding + ((kernel.weights.length - 1) * kernel.dilation) / 2
-    })
+  const series = seriesList(x, 'rocketTransform').map((s) => {
+    const values = asTensor(s, 'float64')
+    return (options.normalise ?? true) ? standardised(values) : values
   })
-  const matrix = (rows: number[][]): Tensor<'float64'> => asTensor(rows, 'float64') as Tensor<'float64'>
+  // For each series and kernel: the share of positive outputs, the largest, and the time at the middle of its window.
+  const found = series.map((s) =>
+    kernels.map((kernel) => {
+      const out = convolve(s, kernel)
+      const best = item(argmax(out))
+      return {
+        ppv: item(mean(cast(greater(out, 0), 'float64'))),
+        max: item(max(out)),
+        maxAt: best - kernel.padding + ((kernel.weights.length - 1) * kernel.dilation) / 2,
+      }
+    }),
+  )
+  const matrix = (pick: (f: { ppv: number; max: number; maxAt: number }) => number): Tensor<'float64'> =>
+    asTensor(
+      found.map((row) => row.map(pick)),
+      'float64',
+    ) as Tensor<'float64'>
+  const ppv = matrix((f) => f.ppv)
+  const peak = matrix((f) => f.max)
   return {
-    features: matrix(ppv.map((row, i) => row.flatMap((p, k) => [p, (max[i] as number[])[k] as number]))),
-    ppv: matrix(ppv),
-    max: matrix(max),
-    maxAt: matrix(maxAt),
+    features: reshape(stack([ppv, peak], 2), [series.length, 2 * kernels.length]) as Tensor<'float64'>,
+    ppv,
+    max: peak,
+    maxAt: matrix((f) => f.maxAt),
   }
 }
 
@@ -316,7 +344,10 @@ export function rocket(hyper: Partial<RocketHyper> = {}): Rocket {
         activations: (x, kernel) => {
           const k = p.kernels[kernel]
           if (k === undefined) throw new OmaiError('value', `rocket: there is no kernel ${kernel}`)
-          return seriesList(x, who).map((s) => convolve(h.normalise ? standardised(s) : s, k))
+          return seriesList(x, who).map((s) => {
+            const values = asTensor(s, 'float64')
+            return toFlat(convolve(h.normalise ? standardised(values) : values, k))
+          })
         },
         kernels: p.kernels,
         featureNamesOut: () => p.kernels.flatMap((_, k) => [`kernel${k}_ppv`, `kernel${k}_max`]),

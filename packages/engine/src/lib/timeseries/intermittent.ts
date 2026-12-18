@@ -8,7 +8,7 @@
 import { OmaiError } from '../base/index.ts'
 import { NO_CHANNELS, type NoAnswers, type NoChannels, type ObservableEstimator, observable } from '../learn/index.ts'
 import { choice, dict, real } from '../space/index.ts'
-import { full } from '../tensor/index.ts'
+import { asTensor, full, sizeOf, type TensorLike } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -113,8 +113,8 @@ function settingsOf(options: IntermittentOptions): Required<IntermittentOptions>
   return { method, alpha, beta }
 }
 
-function demandSeries(y: ArrayLike<number>, who: string): Float64Array {
-  const x = asSeries(Float64Array.from(y), who)
+function demandSeries(y: TensorLike, who: string): Float64Array {
+  const x = asSeries(y, who)
   if (!x.every((v) => Number.isFinite(v) && v >= 0))
     throw new OmaiError('value', `${who}: demands must be finite and not negative`)
   return x
@@ -157,7 +157,7 @@ function update(s: IntermittentState, y: number, o: Required<IntermittentOptions
  * ```
  */
 export function intermittentAlgorithm(
-  y: ArrayLike<number>,
+  y: TensorLike,
   options: IntermittentOptions = {},
 ): Algorithm<IntermittentState, IntermittentPath> {
   const x = demandSeries(y, 'intermittentAlgorithm')
@@ -308,6 +308,6 @@ export function crostonForecaster(hyper: Partial<CrostonForecasterHyper> = {}): 
  * intermittentDemand([0, 4, 0, 4, 0, 4], { method: 'sba', alpha: 0.2 }).forecast // => 1.8
  * ```
  */
-export function intermittentDemand(y: ArrayLike<number>, options: IntermittentOptions = {}): IntermittentState {
-  return runAlgorithm(intermittentAlgorithm(y, options), { maxSteps: y.length }).state
+export function intermittentDemand(y: TensorLike, options: IntermittentOptions = {}): IntermittentState {
+  return runAlgorithm(intermittentAlgorithm(y, options), { maxSteps: sizeOf(asTensor(y).shape) }).state
 }

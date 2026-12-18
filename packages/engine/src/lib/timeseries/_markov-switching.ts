@@ -1,30 +1,55 @@
 // The mathematics of a Markov-switching autoregression as a hidden Markov model: the states of the chain, the chain
 // itself, the likelihood with its gradient by forward-backward, the M-step, the start of a fit and the exact moments of
-// the forecasts.
+// the forecasts. Everything between the series and the numbers a solver reads is written with tensor operations, one row
+// for each state of the chain.
 
 import { lstsq, solve } from '../numerics/linalg/index.ts'
 import { type ChainModel, forwardBackward } from '../pgm/index.ts'
 import { quantile } from '../stats/index.ts'
 import { stationaryDistribution } from '../stochastic/index.ts'
 import {
+  abs,
   add,
+  arange,
+  argsort,
   asTensor,
+  broadcastTo,
+  cast,
   concat,
   div,
+  equal,
+  exp,
   expandDims,
-  fromStorage,
+  eye,
+  floor,
+  full,
+  item,
   log,
   matmul,
+  max,
+  maximum,
+  mean,
+  mod,
   mul,
+  oneHot,
   ones,
+  pow,
+  reshape,
+  scatterAdd,
+  sizeOf,
+  sliceAxis,
   square,
   sub,
   sum,
+  swapaxes,
   type Tensor,
+  type TensorLike,
+  take,
   toArray,
   toFlat,
   transpose,
   type Value,
+  where,
   zeros,
 } from '../tensor/index.ts'
 
@@ -52,6 +77,9 @@ export interface Layout {
   readonly switching: SwitchingFlags
   /** The states of the chain: `history[h][i]` is the regime i steps back in state h. */
   readonly history: number[][]
+  /** The same as a tensor `[H, depth + 1]`, and its first column `[H]`: the regime each state is in now. */
+  readonly regimes: Tensor
+  readonly now: Tensor
   /** The observations the likelihood is of (all but the first p), their lags and the products of the lags. */
   readonly T: number
   readonly y: Tensor
@@ -64,14 +92,13 @@ export interface Layout {
 /** The most states the chain may have. */
 export const MAX_STATES = 128
 
-const f64 = (values: ArrayLike<number>, shape: readonly number[]): Tensor<'float64'> =>
-  fromStorage(Float64Array.from(values), [...shape], 'float64')
-
-const sumOf = (values: readonly number[]): number => values.reduce((a, b) => a + b, 0)
+/** The sum of the values of `x` over the states that are in each regime, `[K]`: `x` is `[H]` and `regime` too. */
+const perRegime = (x: Value, regime: Value, K: number): Value =>
+  scatterAdd([K], reshape(regime, [-1]), reshape(x, [-1]), 0)
 
 /** Lay a series out: the chain holds the last p + 1 regimes when the lags are taken about the means. */
 export function layoutOf(
-  series: ArrayLike<number>,
+  series: TensorLike,
   K: number,
   p: number,
   centred: boolean,
@@ -79,121 +106,117 @@ export function layoutOf(
 ): Layout {
   const depth = centred ? p : 0
   const H = K ** (depth + 1)
-  const history = Array.from({ length: H }, (_, h) =>
-    Array.from({ length: depth + 1 }, (_, i) => Math.floor(h / K ** i) % K),
-  )
-  const T = series.length - p
+  // The regime i steps back in state h is the digit i of h written in base K.
+  const regimes = mod(floor(div(expandDims(arange(H), 1), pow(K, arange(depth + 1)))), K) as Tensor
+  const now = reshape(sliceAxis(regimes, 1, 0, 1), [H]) as Tensor
+  const s = asTensor(series, 'float64') as Tensor<'float64'>
+  const n = sizeOf(s.shape)
+  const T = n - p
   const d = Math.max(p, 1)
-  const y = f64(Array.from(series).slice(p), [T])
-  const lagValues = Array.from({ length: T }, (_, t) =>
-    Array.from({ length: d }, (_, i) => (p === 0 ? 0 : (series[t + p - 1 - i] ?? 0))),
-  )
-  const lags = f64(lagValues.flat(), [T, d])
-  const outer = f64(
-    lagValues.flatMap((row) => row.flatMap((a) => row.map((b) => a * b))),
-    [T, d * d],
-  )
-  const all = Array.from(series)
-  const centre = sumOf(all) / all.length
-  const spread = sumOf(all.map((v) => (v - centre) ** 2)) / all.length
-  return { K, p, centred, switching, history, T, y, lags, outer, floor: 1e-4 * (spread || 1) }
+  const y = sliceAxis(s, 0, p, n) as Tensor<'float64'>
+  // Row t of the lags is the p values before y[t], the newest first.
+  const lags = (
+    p === 0 ? zeros([T, 1]) : take(s, sub(add(expandDims(arange(T), 1), p - 1), arange(p)))
+  ) as Tensor<'float64'>
+  const outer = reshape(mul(expandDims(lags, 2), expandDims(lags, 1)), [T, d * d]) as Tensor<'float64'>
+  const spread = item(mean(square(sub(s, mean(s)))))
+  return {
+    K,
+    p,
+    centred,
+    switching,
+    history: toArray(regimes) as number[][],
+    regimes,
+    now,
+    T,
+    y,
+    lags,
+    outer,
+    floor: 1e-4 * (spread || 1),
+  }
 }
 
-/** The part of each state's prediction that does not depend on the lags. */
-function offsets(layout: Layout, params: Switching): number[] {
-  return layout.history.map((h) => {
-    const k = h[0] ?? 0
-    let c = params.means[k] ?? 0
-    if (layout.centred)
-      for (let i = 0; i < layout.p; i++) c -= (params.coefficients[k]?.[i] ?? 0) * (params.means[h[i + 1] ?? 0] ?? 0)
-    return c
-  })
+/** The part of each state's prediction that does not depend on the lags `[H]`. */
+function offsets(layout: Layout, params: Switching): Value {
+  const means = asTensor(params.means, 'float64')
+  const base = take(means, layout.now)
+  if (!layout.centred || layout.p === 0) return base
+  const phi = take(asTensor(params.coefficients, 'float64'), layout.now)
+  const lagged = take(means, sliceAxis(layout.regimes, 1, 1, layout.p + 1))
+  return sub(base, sum(mul(phi, lagged), 1))
 }
 
 /** The error of each observation under each state `[T, H]`. */
 function residuals(layout: Layout, params: Switching): Tensor {
-  const d = Math.max(layout.p, 1)
-  const phi = f64(
-    layout.history.flatMap((h) => Array.from({ length: d }, (_, i) => params.coefficients[h[0] ?? 0]?.[i] ?? 0)),
-    [layout.history.length, d],
-  )
-  const c = f64(offsets(layout, params), [1, layout.history.length])
-  const fitted = add(matmul(layout.lags, transpose(phi)), c)
+  const H = layout.history.length
+  const phi = layout.p === 0 ? zeros([H, 1]) : take(asTensor(params.coefficients, 'float64'), layout.now)
+  const fitted = add(matmul(layout.lags, transpose(phi)), reshape(offsets(layout, params), [1, H]))
   return sub(expandDims(layout.y, 1), fitted) as Tensor
 }
 
 /** The encoding of parameters as one unconstrained vector: transition logits, means, coefficients, log variances. */
 export function encode(layout: Layout, params: Switching): number[] {
-  const { K, switching } = layout
-  const logits = params.transition.flatMap((row) => {
-    const last = Math.log(Math.max(row[K - 1] ?? 0, 1e-12))
-    return row.slice(0, K - 1).map((v) => Math.log(Math.max(v, 1e-12)) - last)
-  })
-  const means = switching.mean ? params.means : params.means.slice(0, 1)
-  const coefficients = (switching.coefficients ? params.coefficients : params.coefficients.slice(0, 1)).flat()
-  const variances = switching.variance ? params.variances : params.variances.slice(0, 1)
-  return [...logits, ...means, ...coefficients, ...variances.map(Math.log)]
+  const { K, p, switching } = layout
+  const logP = log(maximum(asTensor(params.transition, 'float64'), 1e-12))
+  const logits = reshape(sub(sliceAxis(logP, 1, 0, K - 1), sliceAxis(logP, 1, K - 1, K)), [K * (K - 1)])
+  const means = asTensor(switching.mean ? params.means : params.means.slice(0, 1), 'float64')
+  const groups = switching.coefficients ? K : 1
+  const coefficients =
+    p === 0 ? zeros([0]) : reshape(asTensor(params.coefficients.slice(0, groups), 'float64'), [groups * p])
+  const variances = log(asTensor(switching.variance ? params.variances : params.variances.slice(0, 1), 'float64'))
+  return toFlat(concat([logits, means, coefficients, variances]))
 }
 
 /** The parameters a vector stands for. */
-export function decode(layout: Layout, x: ArrayLike<number>): Switching {
+export function decode(layout: Layout, x: TensorLike): Switching {
   const { K, p, switching } = layout
+  const z = asTensor(x, 'float64')
   let at = 0
-  const next = (n: number): number[] => {
-    const out = Array.from({ length: n }, (_, i) => x[at + i] ?? 0)
+  const next = (n: number): Tensor => {
+    const out = sliceAxis(z, 0, at, at + n) as Tensor
     at += n
     return out
   }
-  const transition = Array.from({ length: K }, () => {
-    const z = [...next(K - 1), 0]
-    const top = Math.max(...z)
-    const e = z.map((v) => Math.exp(v - top))
-    const total = sumOf(e)
-    return e.map((v) => v / total)
-  })
-  const means = next(switching.mean ? K : 1)
+  const logits = concat([reshape(next(K * (K - 1)), [K, K - 1]), zeros([K, 1])], 1)
+  const e = exp(sub(logits, max(logits, 1, true)))
+  const transition = div(e, sum(e, 1, true))
+  const means = broadcastTo(next(switching.mean ? K : 1), [K])
   const groups = switching.coefficients ? K : 1
-  const coefficients = Array.from({ length: groups }, () => next(p))
-  const variances = next(switching.variance ? K : 1).map((v) => Math.max(Math.exp(v), layout.floor))
-  const spread = <V>(values: V[]): V[] => Array.from({ length: K }, (_, k) => (values[k] ?? values[0]) as V)
+  const coefficients = broadcastTo(reshape(next(groups * p), [groups, p]), [K, p])
+  const variances = broadcastTo(maximum(exp(next(switching.variance ? K : 1)), layout.floor), [K])
   return {
-    transition,
-    means: spread(means),
-    coefficients: spread(coefficients).map((row) => [...row]),
-    variances: spread(variances),
+    transition: toArray(transition) as number[][],
+    means: toFlat(means),
+    coefficients: toArray(coefficients) as number[][],
+    variances: toFlat(variances),
   }
 }
 
 /** The stationary distribution of a transition matrix. */
-export const stationaryOf = (transition: number[][]): number[] => Array.from(toFlat(stationaryDistribution(transition)))
+export const stationaryOf = (transition: number[][]): number[] => toFlat(stationaryDistribution(transition))
 
 /** The hidden Markov model of a series under given parameters, starting from the stationary distribution. */
 export function chainOf(layout: Layout, params: Switching): ChainModel {
-  const { history, K } = layout
-  const H = history.length
-  const depth = (history[0]?.length ?? 1) - 1
-  const P = params.transition
-  const pi = stationaryOf(P)
-  const R = residuals(layout, params)
-  const v = f64(
-    history.map((h) => params.variances[h[0] ?? 0] ?? 1),
-    [1, H],
-  )
-  const logEmission = mul(-0.5, add(log(mul(2 * Math.PI, v)), div(square(R), v)))
-  const logInitial = history.map((h) => {
-    let out = Math.log(pi[h[depth] ?? 0] ?? 0)
-    for (let i = depth - 1; i >= 0; i--) out += Math.log(P[h[i + 1] ?? 0]?.[h[i] ?? 0] ?? 0)
-    return out
-  })
+  const { K, regimes } = layout
+  const H = layout.history.length
+  const depth = (regimes.shape[1] ?? 1) - 1
+  const logP = reshape(log(asTensor(params.transition, 'float64')), [K * K])
+  const v = reshape(take(asTensor(params.variances, 'float64'), layout.now), [1, H])
+  const logEmission = mul(-0.5, add(log(mul(2 * Math.PI, v)), div(square(residuals(layout, params)), v)))
+  // The chain starts in the stationary distribution of its oldest regime and moves on through the newer ones.
+  const regime = (i: number): Value => reshape(sliceAxis(regimes, 1, i, i + 1), [H])
+  let logInitial = take(log(asTensor(stationaryOf(params.transition), 'float64')), regime(depth))
+  for (let i = depth - 1; i >= 0; i--) logInitial = add(logInitial, take(logP, add(mul(regime(i + 1), K), regime(i))))
   // State h moves to the state that pushes a new regime onto h and forgets the oldest.
-  const reach = K ** depth
-  const logTransition = history.map((h, from) =>
-    Array.from({ length: H }, (_, to) => {
-      if (depth > 0 && Math.floor(to / K) !== from % reach) return Number.NEGATIVE_INFINITY
-      return Math.log(P[h[0] ?? 0]?.[history[to]?.[0] ?? 0] ?? 0)
-    }),
-  )
-  return { logInitial, logTransition, logEmission: toArray(logEmission) as number[][] }
+  const from = expandDims(arange(H), 1)
+  const to = arange(H)
+  const moves = take(logP, add(mul(mod(from, K), K), mod(to, K)))
+  const allowed = equal(floor(div(to, K)), mod(from, K ** depth))
+  return {
+    logInitial: toFlat(logInitial),
+    logTransition: toArray(where(allowed, moves, Number.NEGATIVE_INFINITY)) as number[][],
+    logEmission: toArray(logEmission) as number[][],
+  }
 }
 
 /** The likelihood of a series under given parameters and what forward-backward says about its regimes. */
@@ -210,37 +233,38 @@ export interface Evaluation {
 
 /** Run forward-backward and collect the expected counts of the moves. */
 export function evaluate(layout: Layout, params: Switching): Evaluation {
-  const { history, K } = layout
-  const depth = (history[0]?.length ?? 1) - 1
+  const { history, K, regimes } = layout
+  const H = history.length
+  const depth = (regimes.shape[1] ?? 1) - 1
   const chain = chainOf(layout, params)
-  const moves = Array.from({ length: K }, () => Array.from({ length: K }, () => 0))
-  const first = Array.from({ length: K }, () => 0)
-  const count = (from: number, to: number, weight: number): void => {
-    const row = moves[from] as number[]
-    row[to] = (row[to] ?? 0) + weight
-  }
+  const regime = (i: number): Value => reshape(sliceAxis(regimes, 1, i, i + 1), [H])
+  // The expected number of moves from the regime back to the regime ahead, with a weight on each state.
+  const movesOf = (weight: Value, back: number, ahead: number): Value =>
+    matmul(transpose(oneHot(regime(back), K)), mul(expandDims(weight, 1), oneHot(regime(ahead), K)))
   let fb: { logLikelihood: number; posteriors: number[][]; forward: number[][] }
+  let moves: Value
   if (depth === 0) {
-    const full = forwardBackward(chain)
-    for (const step of full.pairwise)
-      for (let i = 0; i < K; i++) for (let j = 0; j < K; j++) count(i, j, step[i]?.[j] ?? 0)
-    fb = full
+    const both = forwardBackward(chain)
+    moves = both.pairwise.length === 0 ? zeros([K, K]) : sum(asTensor(both.pairwise, 'float64'), 0)
+    fb = both
   } else {
     // The move into step t is part of its state, so the marginals carry the counts.
     fb = forwardBackward(chain, { pairwise: false })
-    for (let t = 1; t < fb.posteriors.length; t++)
-      history.forEach((h, s) => {
-        count(h[1] ?? 0, h[0] ?? 0, fb.posteriors[t]?.[s] ?? 0)
-      })
+    const later = sliceAxis(asTensor(fb.posteriors, 'float64'), 0, 1, fb.posteriors.length)
+    moves = movesOf(sum(later, 0), 1, 0)
   }
   // The state at the first step holds the moves before it.
-  history.forEach((h, s) => {
-    const weight = fb.posteriors[0]?.[s] ?? 0
-    for (let i = 0; i < depth; i++) count(h[i + 1] ?? 0, h[i] ?? 0, weight)
-    const oldest = h[depth] ?? 0
-    first[oldest] = (first[oldest] ?? 0) + weight
-  })
-  return { params, logLikelihood: fb.logLikelihood, smoothed: fb.posteriors, filtered: fb.forward, moves, first }
+  const start = asTensor(fb.posteriors[0] ?? [], 'float64')
+  for (let i = 0; i < depth; i++) moves = add(moves, movesOf(start, i + 1, i))
+  const first = matmul(start, oneHot(regime(depth), K))
+  return {
+    params,
+    logLikelihood: fb.logLikelihood,
+    smoothed: fb.posteriors,
+    filtered: fb.forward,
+    moves: toArray(moves) as number[][],
+    first: toFlat(first),
+  }
 }
 
 /** The gradient of the log prior of the first regime through the stationary distribution: `P[i][j] pi[i] (v[j] - (P v)[i])`. */
@@ -248,12 +272,10 @@ function startPull(transition: number[][], first: number[]): number[][] {
   const pi = stationaryOf(transition)
   // d pi = pi dP (I - P + 1)^-1, so the pull of each move is pi times the solution of this system.
   const system = transition.map((row, i) => row.map((v, j) => (i === j ? 1 : 0) - v + 1))
-  const v = Array.from(
-    toFlat(
-      solve(
-        system,
-        first.map((g, k) => g / Math.max(pi[k] ?? 0, 1e-300)),
-      ),
+  const v = toFlat(
+    solve(
+      system,
+      first.map((g, k) => g / Math.max(pi[k] ?? 0, 1e-300)),
     ),
   )
   return transition.map((row, i) => {
@@ -266,71 +288,68 @@ function startPull(transition: number[][], first: number[]): number[][] {
 function weighted(layout: Layout, evaluation: Evaluation) {
   const gamma = asTensor(evaluation.smoothed, 'float64')
   const lagsT = transpose(layout.lags)
-  const rows = (x: Value): number[][] => toArray(x) as number[][]
-  const column = (x: Value): number[] => Array.from(toFlat(sum(x, 0)))
   const yColumn = expandDims(layout.y, 1)
   const R = residuals(layout, evaluation.params)
   const gR = mul(gamma, R)
+  const gY = mul(gamma, yColumn)
   return {
     gamma,
-    /** The expected number of steps in each state. */
-    count: column(gamma),
-    /** Sums of the errors and of their squares. */
-    errors: column(gR),
-    squares: column(mul(gR, R)),
-    /** Lags times errors `[d][H]`. */
-    lagErrors: rows(matmul(lagsT, gR)),
-    /** Sums of y, of the lags, of lags times y and of the products of the lags. */
-    y: column(mul(gamma, yColumn)),
-    lags: rows(matmul(lagsT, gamma)),
-    lagY: rows(matmul(lagsT, mul(gamma, yColumn))),
-    products: rows(matmul(transpose(layout.outer), gamma)),
+    /** The expected number of steps in each state `[H]`. */
+    count: sum(gamma, 0),
+    /** Sums of the errors and of their squares `[H]`. */
+    errors: sum(gR, 0),
+    squares: sum(mul(gR, R), 0),
+    /** Lags times errors `[d, H]`. */
+    lagErrors: matmul(lagsT, gR),
+    /** Sums of y `[H]`, of the lags `[d, H]`, of lags times y `[d, H]` and of the products of the lags `[d d, H]`. */
+    y: sum(gY, 0),
+    lags: matmul(lagsT, gamma),
+    lagY: matmul(lagsT, gY),
+    products: matmul(transpose(layout.outer), gamma),
   }
 }
 
 /** The gradient of the log likelihood with respect to the vector of {@link encode}, by Fisher's identity. */
 export function gradientOf(layout: Layout, evaluation: Evaluation): number[] {
-  const { K, p, centred, switching, history } = layout
+  const { K, p, centred, switching, regimes, now } = layout
   const { params, moves, first } = evaluation
+  const H = layout.history.length
   const sums = weighted(layout, evaluation)
-  const pull = startPull(params.transition, first)
-  const logits = params.transition.flatMap((row, i) => {
-    const total = sumOf(moves[i] ?? [])
-    return row.slice(0, K - 1).map((q, j) => (moves[i]?.[j] ?? 0) - q * total + (pull[i]?.[j] ?? 0))
-  })
-  const means = Array.from({ length: K }, () => 0)
+  const transition = asTensor(params.transition, 'float64')
+  const pull = asTensor(startPull(params.transition, first), 'float64')
+  const flow = add(sub(asTensor(moves, 'float64'), mul(transition, sum(asTensor(moves, 'float64'), 1, true))), pull)
+  const logits = reshape(sliceAxis(flow, 1, 0, K - 1), [K * (K - 1)])
+  const variance = take(asTensor(params.variances, 'float64'), now)
+  const error = div(sums.errors, variance)
   const groups = switching.coefficients ? K : 1
-  const coefficients = Array.from({ length: groups * p }, () => 0)
-  const variances = Array.from({ length: K }, () => 0)
-  history.forEach((h, s) => {
-    const k = h[0] ?? 0
-    const v = params.variances[k] ?? 1
-    const error = (sums.errors[s] ?? 0) / v
-    means[k] = (means[k] ?? 0) + error
-    const g = switching.coefficients ? k : 0
-    for (let i = 0; i < p; i++) {
-      const lagged = centred ? (params.means[h[i + 1] ?? 0] ?? 0) : 0
-      const at = g * p + i
-      coefficients[at] = (coefficients[at] ?? 0) + (sums.lagErrors[i]?.[s] ?? 0) / v - lagged * error
-      if (centred) {
-        const m = h[i + 1] ?? 0
-        means[m] = (means[m] ?? 0) - (params.coefficients[k]?.[i] ?? 0) * error
-      }
+  let means = perRegime(error, now, K)
+  let coefficients: Value = zeros([groups, p])
+  if (p > 0) {
+    const lagRegime = sliceAxis(regimes, 1, 1, p + 1)
+    const lagged = centred ? take(asTensor(params.means, 'float64'), lagRegime) : zeros([H, p])
+    const place = oneHot(switching.coefficients ? now : zeros([H]), groups)
+    const lagError = div(transpose(sums.lagErrors), expandDims(variance, 1))
+    coefficients = matmul(transpose(place), sub(lagError, mul(lagged, expandDims(error, 1))))
+    if (centred) {
+      const phi = take(asTensor(params.coefficients, 'float64'), now)
+      means = sub(means, scatterAdd([K], reshape(lagRegime, [-1]), reshape(mul(phi, expandDims(error, 1)), [-1]), 0))
     }
-    variances[k] = (variances[k] ?? 0) + 0.5 * ((sums.squares[s] ?? 0) / v - (sums.count[s] ?? 0))
-  })
-  return [
-    ...logits,
-    ...(switching.mean ? means : [sumOf(means)]),
-    ...coefficients,
-    ...(switching.variance ? variances : [sumOf(variances)]),
-  ]
+  }
+  const variances = perRegime(mul(0.5, sub(div(sums.squares, variance), sums.count)), now, K)
+  return toFlat(
+    concat([
+      logits,
+      switching.mean ? means : reshape(sum(means), [1]),
+      reshape(coefficients, [groups * p]),
+      switching.variance ? variances : reshape(sum(variances), [1]),
+    ]),
+  )
 }
 
 /** The transition matrix that maximises the expected log likelihood of the moves and of the stationary start. */
 function transitionStep(moves: number[][], first: number[]): number[][] {
   const normalise = (row: number[]): number[] => {
-    const total = sumOf(row)
+    const total = row.reduce((a, b) => a + b, 0)
     return row.map((v) => v / total)
   }
   let next = moves.map((row) => normalise(row.map((v) => v + 1e-10)))
@@ -346,30 +365,21 @@ function transitionStep(moves: number[][], first: number[]): number[][] {
   return next
 }
 
-/** The least-squares solution of normal equations held as rows, with a ridge too small to matter. */
-function normal(xx: number[][], xy: number[]): number[] {
-  const n = xy.length
-  if (n === 0) return []
-  const scale = Math.max(...xx.map((row, i) => Math.abs(row[i] ?? 0)), 1)
-  const ridged = xx.map((row, i) => row.map((v, j) => (i === j ? v + 1e-12 * scale : v)))
-  return Array.from(toFlat(solve(ridged, xy)))
+/** The least-squares solution of normal equations, with a ridge too small to matter. */
+function normal(xx: Value, xy: Value): Value {
+  const n = sizeOf(xy.shape)
+  if (n === 0) return zeros([0])
+  const scale = Math.max(item(max(abs(sum(mul(xx, eye(n)), 1)))), 1)
+  return solve(add(xx, mul(eye(n), 1e-12 * scale)), xy)
 }
 
-/** Normal equations being built up. */
-function equations(n: number) {
-  const xx = Array.from({ length: n }, () => Array.from({ length: n }, () => 0))
-  const xy = Array.from({ length: n }, () => 0)
-  return {
-    xx,
-    xy,
-    add(i: number, j: number, v: number): void {
-      const row = xx[i] as number[]
-      row[j] = (row[j] ?? 0) + v
-    },
-    to(i: number, v: number): void {
-      xy[i] = (xy[i] ?? 0) + v
-    },
-  }
+/** The matrix with the blocks `[G, p, p]` along its diagonal. */
+const blockDiagonal = (blocks: Value): Value => {
+  const [groups = 1, p = 0] = blocks.shape
+  return reshape(mul(reshape(blocks, [groups, p, 1, p]), reshape(eye(groups), [groups, 1, groups, 1])), [
+    groups * p,
+    groups * p,
+  ])
 }
 
 /**
@@ -377,150 +387,125 @@ function equations(n: number) {
  * for a regression, one after the other when the lags are taken about the means); the variances from the errors left.
  */
 export function mstep(layout: Layout, evaluation: Evaluation): Switching {
-  const { K, p, centred, switching, history } = layout
+  const { K, p, centred, switching, regimes, now } = layout
+  const H = layout.history.length
   const before = evaluation.params
   const sums = weighted(layout, evaluation)
   const transition = transitionStep(evaluation.moves, evaluation.first)
   const groups = switching.coefficients ? K : 1
   const na = switching.mean ? K : 1
-  const d = Math.max(p, 1)
-  let means: number[]
-  let coefficients: number[][]
-  const spread = (values: number[]): number[] => Array.from({ length: K }, (_, k) => values[k] ?? values[0] ?? 0)
-  const lagsOf = (flat: number[], offset: number): number[][] =>
-    Array.from({ length: K }, (_, k) =>
-      Array.from({ length: p }, (_, i) => flat[offset + (switching.coefficients ? k : 0) * p + i] ?? 0),
-    )
+  const variance = take(asTensor(before.variances, 'float64'), now)
+  const weight = div(sums.count, variance)
+  const slotOf = (regime: Value): Value => (switching.mean ? regime : zeros(regime.shape))
+  const place = oneHot(switching.coefficients ? now : zeros([H]), groups)
+  const spread = (x: Value): Value => broadcastTo(x, [K])
+  let means: Value
+  let coefficients: Value
   if (centred && p > 0) {
-    // The means, given the coefficients.
-    const mean = equations(na)
-    history.forEach((h, s) => {
-      const k = h[0] ?? 0
-      const v = before.variances[k] ?? 1
-      const a = Array.from({ length: na }, () => 0)
-      const at = (regime: number): number => (switching.mean ? regime : 0)
-      a[at(k)] = (a[at(k)] ?? 0) + 1
-      let target = sums.y[s] ?? 0
-      for (let i = 0; i < p; i++) {
-        const phi = before.coefficients[k]?.[i] ?? 0
-        const m = at(h[i + 1] ?? 0)
-        a[m] = (a[m] ?? 0) - phi
-        target -= phi * (sums.lags[i]?.[s] ?? 0)
-      }
-      a.forEach((ai, i) => {
-        mean.to(i, (ai * target) / v)
-        for (let j = 0; j < na; j++) mean.add(i, j, (ai * (a[j] ?? 0) * (sums.count[s] ?? 0)) / v)
-      })
-    })
-    means = spread(normal(mean.xx, mean.xy))
+    // The means, given the coefficients: a state predicts mean[now] less the coefficients times the means of its lags.
+    const lagRegime = sliceAxis(regimes, 1, 1, p + 1)
+    const phi = take(asTensor(before.coefficients, 'float64'), now)
+    const lags = transpose(sums.lags)
+    const A = sub(oneHot(slotOf(now), na), sum(mul(expandDims(phi, 2), oneHot(slotOf(lagRegime), na)), 1))
+    const target = sub(sums.y, sum(mul(phi, lags), 1))
+    const xx = matmul(transpose(A), mul(expandDims(weight, 1), A))
+    means = spread(normal(xx, matmul(transpose(A), div(target, variance))))
     // The coefficients, given the means.
-    const lag = equations(groups * p)
-    history.forEach((h, s) => {
-      const k = h[0] ?? 0
-      const v = before.variances[k] ?? 1
-      const base = (switching.coefficients ? k : 0) * p
-      const mu = means[k] ?? 0
-      const count = sums.count[s] ?? 0
-      const M = Array.from({ length: p }, (_, i) => means[h[i + 1] ?? 0] ?? 0)
-      for (let i = 0; i < p; i++) {
-        const mi = M[i] ?? 0
-        const li = sums.lags[i]?.[s] ?? 0
-        const rhs = (sums.lagY[i]?.[s] ?? 0) - mu * li - mi * ((sums.y[s] ?? 0) - mu * count)
-        lag.to(base + i, rhs / v)
-        for (let j = 0; j < p; j++) {
-          const mj = M[j] ?? 0
-          const lj = sums.lags[j]?.[s] ?? 0
-          const product = (sums.products[i * d + j]?.[s] ?? 0) - li * mj - mi * lj + mi * mj * count
-          lag.add(base + i, base + j, product / v)
-        }
-      }
-    })
-    coefficients = lagsOf(normal(lag.xx, lag.xy), 0)
+    const mu = take(means, now)
+    const M = take(means, lagRegime)
+    const rhs = sub(
+      sub(transpose(sums.lagY), mul(expandDims(mu, 1), lags)),
+      mul(M, expandDims(sub(sums.y, mul(mu, sums.count)), 1)),
+    )
+    const lagTimesMean = mul(expandDims(lags, 2), expandDims(M, 1))
+    const meanTimesMean = mul(mul(expandDims(M, 2), expandDims(M, 1)), reshape(sums.count, [H, 1, 1]))
+    const product = add(
+      sub(sub(reshape(transpose(sums.products), [H, p, p]), lagTimesMean), swapaxes(lagTimesMean, 1, 2)),
+      meanTimesMean,
+    )
+    const blocks = reshape(matmul(transpose(place), reshape(div(product, reshape(variance, [H, 1, 1])), [H, p * p])), [
+      groups,
+      p,
+      p,
+    ])
+    const xy = reshape(matmul(transpose(place), div(rhs, expandDims(variance, 1))), [groups * p])
+    coefficients = broadcastTo(reshape(normal(blockDiagonal(blocks), xy), [groups, p]), [K, p])
   } else {
-    const joint = equations(na + groups * p)
-    history.forEach((h, s) => {
-      const k = h[0] ?? 0
-      const v = before.variances[k] ?? 1
-      const a = switching.mean ? k : 0
-      const base = na + (switching.coefficients ? k : 0) * p
-      joint.add(a, a, (sums.count[s] ?? 0) / v)
-      joint.to(a, (sums.y[s] ?? 0) / v)
-      for (let i = 0; i < p; i++) {
-        const li = (sums.lags[i]?.[s] ?? 0) / v
-        joint.add(a, base + i, li)
-        joint.add(base + i, a, li)
-        joint.to(base + i, (sums.lagY[i]?.[s] ?? 0) / v)
-        for (let j = 0; j < p; j++) joint.add(base + i, base + j, (sums.products[i * d + j]?.[s] ?? 0) / v)
-      }
-    })
-    const solved = normal(joint.xx, joint.xy)
-    means = spread(solved.slice(0, na))
-    coefficients = lagsOf(solved, na)
+    // Means and coefficients together: a regression on the slot of the mean and the lags placed in the slot of the group.
+    const A = oneHot(slotOf(now), na)
+    const AtA = matmul(transpose(A), mul(expandDims(weight, 1), A))
+    const AtY = matmul(transpose(A), div(sums.y, variance))
+    if (p === 0) {
+      means = spread(normal(AtA, AtY))
+      coefficients = zeros([K, 0])
+    } else {
+      const placed = (x: Value): Value => reshape(mul(expandDims(place, 2), expandDims(x, 1)), [H, groups * p])
+      const across = matmul(transpose(A), placed(div(transpose(sums.lags), expandDims(variance, 1))))
+      const productsOver = div(reshape(transpose(sums.products), [H, p, p]), reshape(variance, [H, 1, 1]))
+      const blocks = reshape(matmul(transpose(place), reshape(productsOver, [H, p * p])), [groups, p, p])
+      const xx = concat([concat([AtA, across], 1), concat([transpose(across), blockDiagonal(blocks)], 1)], 0)
+      const xy = concat([AtY, sum(placed(div(transpose(sums.lagY), expandDims(variance, 1))), 0)], 0)
+      const solved = normal(xx, xy)
+      means = spread(sliceAxis(solved, 0, 0, na))
+      coefficients = broadcastTo(reshape(sliceAxis(solved, 0, na, na + groups * p), [groups, p]), [K, p])
+    }
   }
-  const after = { transition, means, coefficients, variances: before.variances }
-  const R = residuals(layout, after)
-  const squares = Array.from(toFlat(sum(mul(sums.gamma, square(R)), 0)))
-  const bySt = Array.from({ length: K }, () => 0)
-  const nByK = Array.from({ length: K }, () => 0)
-  history.forEach((h, s) => {
-    const k = h[0] ?? 0
-    bySt[k] = (bySt[k] ?? 0) + (squares[s] ?? 0)
-    nByK[k] = (nByK[k] ?? 0) + (sums.count[s] ?? 0)
-  })
-  const variances = spread(switching.variance ? bySt.map((v, k) => v / (nByK[k] || 1)) : [sumOf(bySt) / layout.T]).map(
-    (v) => Math.max(v, layout.floor),
-  )
-  return { ...after, variances }
+  const after = {
+    transition,
+    means: toFlat(means),
+    coefficients: toArray(coefficients) as number[][],
+    variances: before.variances,
+  }
+  const squares = sum(mul(sums.gamma, square(residuals(layout, after))), 0)
+  const byRegime = perRegime(squares, now, K)
+  const steps = perRegime(sums.count, now, K)
+  const spreadOver = switching.variance
+    ? div(byRegime, where(equal(steps, 0), 1, steps))
+    : reshape(div(sum(byRegime), layout.T), [1])
+  return { ...after, variances: toFlat(maximum(spread(spreadOver), layout.floor)) }
 }
 
 /**
  * Where a fit starts: one autoregression fitted to everything, the regimes' means spread over the quantiles of what it
  * leaves (or their variances spread about its error variance), each regime likely to go on.
  */
-export function startOf(layout: Layout, series: ArrayLike<number>): Switching {
-  const { K, p, centred, switching, T } = layout
-  const y = Array.from(series).slice(p)
-  let intercept = sumOf(y) / T
-  let phi: number[] = []
-  let errors = y.map((v) => v - intercept)
+export function startOf(layout: Layout): Switching {
+  const { K, p, centred, switching, T, y } = layout
+  let intercept = item(mean(y))
+  let phi: Value = zeros([p])
+  let errors: Value = sub(y, intercept)
   if (p > 0) {
     const X = concat([ones([T, 1]), layout.lags], 1)
-    const solved = Array.from(toFlat(lstsq(X, layout.y)))
-    intercept = solved[0] ?? 0
-    phi = solved.slice(1)
-    errors = Array.from(toFlat(sub(layout.y, matmul(X, f64(solved, [solved.length])))))
+    const solved = lstsq(X, y)
+    intercept = item(sliceAxis(solved, 0, 0, 1))
+    phi = sliceAxis(solved, 0, 1, p + 1)
+    errors = sub(y, matmul(X, solved))
   }
-  const variance = Math.max(sumOf(errors.map((e) => e * e)) / T, layout.floor)
-  const spreadOver = centred ? y : errors
-  const centre = centred ? sumOf(y) / T : intercept
-  const means = Array.from({ length: K }, (_, k) => {
-    if (!switching.mean) return centre
-    const q = quantile(f64(spreadOver, [spreadOver.length]), (k + 0.5) / K)
-    return centred ? q : intercept + q
-  })
+  const variance = Math.max(item(mean(square(errors))), layout.floor)
+  const centre = centred ? item(mean(y)) : intercept
+  const levels = div(add(arange(K), 0.5), K)
+  const quantiles = switching.mean ? quantile(centred ? y : errors, toFlat(levels)) : full([K], 0)
+  const means = switching.mean ? (centred ? quantiles : add(quantiles, intercept)) : full([K], centre)
   const factor = switching.mean ? 2 : 5
+  const stay = 0.9 - 0.1 / (K - 1)
+  const variances = switching.variance ? mul(pow(factor, sub(arange(K), (K - 1) / 2)), variance) : full([K], variance)
   return {
-    transition: Array.from({ length: K }, (_, i) =>
-      Array.from({ length: K }, (_, j) => (i === j ? 0.9 : 0.1 / (K - 1))),
-    ),
-    means,
-    coefficients: Array.from({ length: K }, () => [...phi]),
-    variances: Array.from({ length: K }, (_, k) =>
-      switching.variance ? variance * factor ** (k - (K - 1) / 2) : variance,
-    ),
+    transition: toArray(add(mul(eye(K), stay), 0.1 / (K - 1))) as number[][],
+    means: toFlat(means),
+    coefficients: toArray(broadcastTo(reshape(phi, [1, p]), [K, p])) as number[][],
+    variances: toFlat(variances),
   }
 }
 
 /** The order the regimes are named in: by mean, or by variance or first coefficient where the means are shared. */
 export function orderOf(layout: Layout, params: Switching): number[] {
   const { switching } = layout
-  const of = (k: number): number =>
-    switching.mean
-      ? (params.means[k] ?? 0)
-      : switching.variance
-        ? (params.variances[k] ?? 0)
-        : (params.coefficients[k]?.[0] ?? 0)
-  return Array.from({ length: layout.K }, (_, k) => k).sort((a, b) => of(a) - of(b))
+  const key = switching.mean
+    ? params.means
+    : switching.variance
+      ? params.variances
+      : params.coefficients.map((row) => row[0] ?? 0)
+  return toFlat(argsort(asTensor(key, 'float64')))
 }
 
 /** Parameters with the regimes in a given order. */
@@ -536,100 +521,71 @@ export function relabel(params: Switching, order: readonly number[]): Switching 
 
 /** The probabilities of the regimes from those of the states `[T, K]`, the regimes in a given order. */
 export function byRegime(layout: Layout, states: number[][], order: readonly number[]): number[][] {
-  return states.map((row) => {
-    const out = Array.from({ length: layout.K }, () => 0)
-    layout.history.forEach((h, s) => {
-      out[h[0] ?? 0] = (out[h[0] ?? 0] ?? 0) + (row[s] ?? 0)
-    })
-    return order.map((k) => out[k] ?? 0)
-  })
+  const regimes = matmul(asTensor(states, 'float64'), oneHot(layout.now, layout.K))
+  return toArray(take(regimes, order, 1)) as number[][]
 }
 
 /**
  * The exact mean and variance of each of the next `horizon` values, and the probabilities of the regimes there: the
- * first two moments of a jump linear system, carried one step at a time for each regime.
+ * first two moments of a jump linear system, carried one step at a time for every regime together.
  */
 export function ahead(
   layout: Layout,
   params: Switching,
-  series: ArrayLike<number>,
-  last: number[],
+  series: TensorLike,
+  last: TensorLike,
   horizon: number,
 ): { readonly mean: number[]; readonly variance: number[]; readonly probabilities: number[][] } {
-  const { K, p, centred, history } = layout
-  const n = series.length
+  const { K, p, centred, regimes, now } = layout
+  const H = layout.history.length
+  const s = asTensor(series, 'float64')
   const d = Math.max(p, 1)
-  const offset = (k: number): number => (centred ? (params.means[k] ?? 0) : 0)
-  const constant = (k: number): number => (centred ? 0 : (params.means[k] ?? 0))
-  let weight = Array.from({ length: K }, () => 0)
-  let first = Array.from({ length: K }, () => zeros([d, 1]) as Value)
-  let second = Array.from({ length: K }, () => zeros([d, d]) as Value)
-  history.forEach((h, s) => {
-    const k = h[0] ?? 0
-    const f = last[s] ?? 0
-    const z = f64(
-      Array.from({ length: d }, (_, i) => (p === 0 ? 0 : (series[n - 1 - i] ?? 0) - offset(h[i] ?? 0))),
-      [d, 1],
-    )
-    weight[k] = (weight[k] ?? 0) + f
-    first[k] = add(first[k] as Value, mul(f, z))
-    second[k] = add(second[k] as Value, mul(f, matmul(z, transpose(z))))
-  })
+  const means = asTensor(params.means, 'float64')
+  const P = asTensor(params.transition, 'float64')
+  const variance = asTensor(params.variances, 'float64')
+  // The lags are taken about the means, or the means are constants added to every step.
+  const offset = centred ? means : zeros([K])
+  const constant = centred ? zeros([K]) : means
+  const f = asTensor(last, 'float64')
+  const inRegime = oneHot(now, K)
+  // The newest d values, newest first, less the mean of the regime each was in, for every state `[H, d]`.
+  const back = centred ? take(means, sliceAxis(regimes, 1, 0, d)) : zeros([H, d])
+  const recent = p === 0 ? zeros([H, d]) : sub(expandDims(take(s, sub(sizeOf(s.shape) - 1, arange(d))), 0), back)
+  const z = reshape(recent, [H, d, 1])
+  let weight = matmul(f, inRegime)
+  let first = reshape(matmul(transpose(inRegime), mul(expandDims(f, 1), recent)), [K, d, 1])
+  const zz = reshape(mul(reshape(f, [H, 1, 1]), matmul(z, transpose(z, [0, 2, 1]))), [H, d * d])
+  let second = reshape(matmul(transpose(inRegime), zz), [K, d, d])
   // The companion matrix of each regime and the unit vector of the newest value.
-  const companion = Array.from({ length: K }, (_, k) =>
-    f64(
-      Array.from({ length: d * d }, (_, at) => {
-        const [i, j] = [Math.floor(at / d), at % d]
-        return i === 0 ? (params.coefficients[k]?.[j] ?? 0) : i === j + 1 ? 1 : 0
-      }),
-      [d, d],
-    ),
-  )
-  const e = f64(
-    Array.from({ length: d }, (_, i) => (i === 0 ? 1 : 0)),
-    [d, 1],
-  )
+  const e = sliceAxis(eye(d), 1, 0, 1)
+  const shift = cast(equal(expandDims(arange(d), 1), add(arange(d), 1)), 'float64')
+  const phi = p === 0 ? zeros([K, d]) : asTensor(params.coefficients, 'float64')
+  const companion = add(shift, matmul(e, reshape(phi, [K, 1, d])))
+  const companionT = swapaxes(companion, 1, 2)
   const ee = matmul(e, transpose(e))
-  const mean: number[] = []
-  const variance: number[] = []
+  const into = (x: Value, shape: number[]): Value => reshape(matmul(transpose(P), reshape(x, [K, -1])), shape)
+  const meanOut: number[] = []
+  const varianceOut: number[] = []
   const probabilities: number[][] = []
   for (let step = 0; step < horizon; step++) {
-    const into = (j: number, values: readonly Value[], shape: number[]): Value =>
-      values.reduce((a, v, i) => add(a, mul(params.transition[i]?.[j] ?? 0, v)), zeros(shape) as Value)
-    const nextWeight = weight.map((_, j) => weight.reduce((a, w, i) => a + w * (params.transition[i]?.[j] ?? 0), 0))
-    const nextFirst: Value[] = []
-    const nextSecond: Value[] = []
-    for (let k = 0; k < K; k++) {
-      const F = companion[k] as Tensor
-      const moved = matmul(F, into(k, first, [d, 1]))
-      const c = constant(k)
-      const v = params.variances[k] ?? 0
-      const w = nextWeight[k] ?? 0
-      nextFirst.push(add(moved, mul(c * w, e)))
-      const cross = mul(c, matmul(moved, transpose(e)))
-      nextSecond.push(
-        add(
-          add(matmul(matmul(F, into(k, second, [d, d])), transpose(F)), add(cross, transpose(cross))),
-          mul(w * (c * c + v), ee),
-        ),
-      )
-    }
-    weight = nextWeight
-    first = nextFirst
+    const nextWeight = matmul(weight, P)
+    const moved = matmul(companion, into(first, [K, d, 1]))
+    const cross = mul(reshape(constant, [K, 1, 1]), matmul(moved, transpose(e)))
+    const noise = reshape(mul(nextWeight, add(square(constant), variance)), [K, 1, 1])
+    const nextSecond = add(
+      add(matmul(matmul(companion, into(second, [K, d, d])), companionT), add(cross, swapaxes(cross, 1, 2))),
+      mul(noise, ee),
+    )
+    first = add(moved, mul(reshape(mul(constant, nextWeight), [K, 1, 1]), e))
     second = nextSecond
-    let m1 = 0
-    let m2 = 0
-    for (let k = 0; k < K; k++) {
-      const a = toFlat(first[k] as Value)[0] ?? 0
-      const b = toFlat(second[k] as Value)[0] ?? 0
-      const mu = offset(k)
-      const w = weight[k] ?? 0
-      m1 += a + mu * w
-      m2 += b + 2 * mu * a + mu * mu * w
-    }
-    mean.push(m1)
-    variance.push(Math.max(m2 - m1 * m1, 0))
-    probabilities.push([...weight])
+    weight = nextWeight
+    const a = reshape(sliceAxis(reshape(first, [K, d]), 1, 0, 1), [K])
+    const b = reshape(sliceAxis(reshape(second, [K, d * d]), 1, 0, 1), [K])
+    const m1 = item(sum(add(a, mul(offset, weight))))
+    const m2 = item(sum(add(add(b, mul(mul(2, offset), a)), mul(square(offset), weight))))
+    meanOut.push(m1)
+    varianceOut.push(Math.max(m2 - m1 * m1, 0))
+    probabilities.push(toFlat(weight))
   }
-  return { mean, variance, probabilities }
+  return { mean: meanOut, variance: varianceOut, probabilities }
 }

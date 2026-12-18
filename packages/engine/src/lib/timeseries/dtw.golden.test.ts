@@ -10,7 +10,7 @@ goldenSuite('dynamic time warping methods against references', 'timeseries/dtw',
   // The value and the expected alignment, against every alignment enumerated.
   softDtw: ([x, y], o) => {
     const found = T.softDtwAlignment(x as Tensor, y as Tensor, { gamma: o['gamma'] as number })
-    return vector([found.value, ...found.expected.flat()])
+    return vector([found.value, ...toFlat(found.expected)])
   },
   dtwDistances: ([a, b], o) => T.dtwDistances(a, b, o['window'] === undefined ? {} : { window: o['window'] as number }),
   // The average after a number of realignments and its cost, against dtw-python's paths.

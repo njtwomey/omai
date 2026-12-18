@@ -17,7 +17,7 @@ import {
   observable,
   type Verbs,
 } from '../learn/index.ts'
-import { dnrm2, solve } from '../numerics/linalg/index.ts'
+import { solve } from '../numerics/linalg/index.ts'
 import {
   familySolvers,
   lassoCoordinateDescentGramAlgorithm,
@@ -30,24 +30,36 @@ import {
 } from '../optim/index.ts'
 import { choice, dict, int, real, type SpaceValue } from '../space/index.ts'
 import {
+  abs,
   add,
+  arange,
   asTensor,
   concat,
   diag,
+  div,
+  equal,
   item,
   matmul,
+  max,
+  maximum,
   mul,
   reshape,
+  sign,
+  sizeOf,
   slice,
+  sliceAxis,
   sqrt,
   square,
   sub,
   sum,
   type Tensor,
+  type TensorLike,
   take,
+  tensor,
   toFlat,
   transpose,
   type Value,
+  where,
 } from '../tensor/index.ts'
 import {
   type Algorithm,
@@ -142,8 +154,7 @@ function specOf(options: DecomposableSpec): Spec {
   return spec
 }
 
-const offsetsOf = ([first, last]: readonly [number, number]): number[] =>
-  Array.from({ length: last - first + 1 }, (_, i) => first + i)
+const offsetsOf = ([first, last]: readonly [number, number]): number[] => toFlat(arange(first, last + 1))
 
 function designOf(spec: Spec, nobs: number): Design {
   const holidays: HolidayColumn[] = Object.entries(spec.holidays).flatMap(([name, days]) =>
@@ -175,18 +186,15 @@ interface Problem {
   readonly x0: number[]
 }
 
-function problemOf(series: ArrayLike<number>, spec: Spec): Problem {
-  const nobs = series.length
+function problemOf(series: TensorLike, spec: Spec): Problem {
+  const values = asTensor(series, 'float64')
+  const nobs = sizeOf(values.shape)
   if (nobs < 3) throw new OmaiError('value', 'decomposableForecaster: the series needs at least 3 values')
-  let scale = 0
-  for (let i = 0; i < nobs; i++) scale = Math.max(scale, Math.abs(series[i] ?? 0))
+  let scale = item(max(abs(values)))
   if (!Number.isFinite(scale)) throw new OmaiError('value', 'decomposableForecaster: the series must be finite')
   if (scale === 0) scale = 1
   const design = designOf(spec, nobs)
-  const y = asTensor(
-    Array.from(series, (v) => v / scale),
-    'float64',
-  )
+  const y = div(values, scale)
   return { design, priors: priorsOf(spec), columns: columnsOf(design, nobs), y, scale, x0: startOf(design, y) }
 }
 
@@ -196,7 +204,7 @@ const ROUNDING = 1e-4
 /** The whole objective with the Laplace prior rounded, for a solver that needs a gradient everywhere. */
 function rounded(problem: Problem): SmoothProblem {
   const smooth = smoothObjective(problem.design, problem.priors, problem.columns, problem.y)
-  const weights = asTensor(weightsOf(problem.design, problem.priors), 'float64')
+  const weights = weightsOf(problem.design, problem.priors)
   return {
     objective: (p) => {
       const x = p as Value
@@ -232,25 +240,32 @@ function lassoAlgorithm(problem: Problem, knobs: Readonly<Record<string, unknown
   const weights = weightsOf(design, priors)
   const tol = knobs['tol'] as number
   const coefficients = length - 1
-  const changeAt = Array.from({ length: changes }, (_, j) => 2 + j)
-  const restAt = Array.from({ length: coefficients }, (_, i) => i).filter((i) => i < 2 || i >= 2 + changes)
+  const changeAt = toFlat(arange(2, 2 + changes))
+  const restAt = toFlat(arange(coefficients)).filter((i) => i < 2 || i >= 2 + changes)
   // The prior precision of each parameter but the changes, whose prior is the absolute value.
   const ridge = ridgeOf(design, priors)
-  const absolute = (theta: ArrayLike<number>): number =>
-    changeAt.reduce((a, i) => a + (weights[i] ?? 0) * Math.abs(theta[i] ?? 0), 0)
+  const absolute = (theta: Value): number => item(sum(mul(weights, abs(theta))))
 
-  const at = (theta: Float64Array, step: number, nfev: number, previous: number): LassoState => {
-    const found = gradientOf(asTensor(theta, 'float64'))
-    const grad = Float64Array.from(toFlat(found.grad as Value))
-    for (const i of changeAt) {
-      const g = grad[i] as number
-      const d = theta[i] as number
-      const w = weights[i] ?? 0
-      grad[i] = d === 0 ? Math.sign(g) * Math.max(0, Math.abs(g) - w) : g + Math.sign(d) * w
-    }
+  const at = (theta: Tensor<'float64'>, step: number, nfev: number, previous: number): LassoState => {
+    const found = gradientOf(theta)
+    const g = found.grad as Value
+    // The smallest subgradient: a change at zero stays there unless the pull on it passes the weight of the prior. The
+    // weights are zero for the other parameters, which leave the gradient as it is.
+    const grad = where(
+      equal(theta, 0),
+      mul(sign(g), maximum(sub(abs(g), weights), 0)),
+      add(g, mul(sign(theta), weights)),
+    ) as Tensor<'float64'>
     const value = item(found.value) + absolute(theta)
     const settled = previous - value <= tol * Math.max(1, Math.abs(value))
-    return { x: theta, value, grad, step, nfev, ...(settled ? { stop: { status: 'converged' as const } } : {}) }
+    return {
+      x: theta.data,
+      value,
+      grad: grad.data,
+      step,
+      nfev,
+      ...(settled ? { stop: { status: 'converged' as const } } : {}),
+    }
   }
 
   /** The columns of the model linearised at the parameters: for an additive model, the design. */
@@ -266,24 +281,18 @@ function lassoAlgorithm(problem: Problem, knobs: Readonly<Record<string, unknown
   }
 
   /** The coefficients that solve the linearised problem at the noise `sigma`. */
-  const solveAt = (theta: Float64Array, sigma: number): Float64Array => {
-    const parts = partsOf(design, columns, asTensor(theta, 'float64'))
+  const solveAt = (theta: Tensor<'float64'>, sigma: number): Value => {
+    const parts = partsOf(design, columns, theta)
     const X = jacobian(parts)
-    const current = asTensor(theta.slice(0, coefficients), 'float64')
+    const current = sliceAxis(theta, 0, 0, coefficients)
     const z = add(sub(y, parts.fitted), matmul(X, current))
     const variance = sigma * sigma
     const Q = add(matmul(transpose(X), X), diag(mul(ridge, variance)))
     const b = matmul(transpose(X), z)
-    const out = new Float64Array(coefficients)
     const rest = take(Q, restAt, 0)
     const Qoo = take(rest, restAt, 1)
     const bo = take(b, restAt, 0)
-    if (changes === 0) {
-      toFlat(solve(Qoo, bo)).forEach((v, k) => {
-        out[restAt[k] as number] = v
-      })
-      return out
-    }
+    if (changes === 0) return solve(Qoo, bo)
     const Qod = take(rest, changeAt, 1)
     // Qoo^-1 [Qod | bo]: what the other parameters are, given the changes.
     const given = solve(Qoo, concat([Qod, reshape(bo, [restAt.length, 1])], 1))
@@ -297,44 +306,41 @@ function lassoAlgorithm(problem: Problem, knobs: Readonly<Record<string, unknown
     const run = runAlgorithm(
       lassoCoordinateDescentGramAlgorithm(reduced, target, size, variance / priors.change, {
         tol: 1e-12,
-        x0: Array.from(theta.slice(2, 2 + changes)),
+        x0: toFlat(sliceAxis(theta, 0, 2, 2 + changes)),
       }),
       { maxSteps: 2000 },
     )
     const delta = asTensor(run.state.x, 'float64')
-    changeAt.forEach((i, j) => {
-      out[i] = run.state.x[j] as number
-    })
-    toFlat(sub(c, matmul(A, delta))).forEach((v, k) => {
-      out[restAt[k] as number] = v
-    })
-    return out
+    const others = sub(c, matmul(A, delta))
+    // The line comes first, then the changes, then the seasons and holidays.
+    return concat([sliceAxis(others, 0, 0, 2), delta, sliceAxis(others, 0, 2, restAt.length)])
   }
 
-  const objectiveAt = (theta: Float64Array): number => item(smooth(asTensor(theta, 'float64'))) + absolute(theta)
+  const objectiveAt = (theta: Value): number => item(smooth(theta)) + absolute(theta)
 
   return {
     name: 'alternating-lasso',
     config: { tol },
-    init: () => at(Float64Array.from(x0), 0, 1, Number.POSITIVE_INFINITY),
+    init: () => at(asTensor(x0, 'float64') as Tensor<'float64'>, 0, 1, Number.POSITIVE_INFINITY),
     step: (s) => {
-      const solved = solveAt(s.x, noiseOf(s.x))
-      const next = Float64Array.from(s.x)
+      const x = asTensor(s.x, 'float64') as Tensor<'float64'>
+      const solved = solveAt(x, noiseOf(s.x))
+      const old = sliceAxis(x, 0, 0, coefficients)
       let nfev = s.nfev
       let fraction = 1
+      let next: Value
       for (;;) {
-        for (let i = 0; i < coefficients; i++) {
-          const from = s.x[i] as number
-          next[i] = fraction === 1 ? (solved[i] as number) : from + fraction * ((solved[i] as number) - from)
-        }
+        const move = fraction === 1 ? solved : add(old, mul(fraction, sub(solved, old)))
+        next = concat([move, sliceAxis(x, 0, coefficients, length)])
         nfev++
         // The additive problem is solved exactly; a linearised step may overshoot.
         if (!design.multiplicative || objectiveAt(next) <= s.value || fraction < 1e-4) break
         fraction /= 2
       }
-      const fitted = partsOf(design, columns, asTensor(next, 'float64')).fitted
-      next[length - 1] = noiseLogOf(item(sum(square(sub(y, fitted)))), n)
-      return at(next, dnrm2(Float64Array.from(next, (v, i) => v - (s.x[i] as number))), nfev + 1, s.value)
+      const fitted = partsOf(design, columns, next).fitted
+      const noise = noiseLogOf(item(sum(square(sub(y, fitted)))), n)
+      const refit = concat([sliceAxis(next, 0, 0, coefficients), tensor([noise])]) as Tensor<'float64'>
+      return at(refit, item(sqrt(sum(square(sub(refit, x))))), nfev + 1, s.value)
     },
     done: (s, t) => (t > 0 ? s.stop?.status : undefined),
     serialise: (s) => stateToJson(s),
@@ -395,10 +401,9 @@ const changesOf = (design: Design, theta: ArrayLike<number>, scale: number): num
 
 function logLikelihoodOf(problem: Problem, theta: ArrayLike<number>, fitted: readonly number[]): number {
   const sigma = noiseOf(theta) * problem.scale
-  const y = toFlat(problem.y)
-  let squares = 0
-  for (let i = 0; i < y.length; i++) squares += ((y[i] as number) * problem.scale - (fitted[i] as number)) ** 2
-  return -y.length * Math.log(Math.sqrt(2 * Math.PI) * sigma) - squares / (2 * sigma * sigma)
+  const squares = item(sum(square(sub(mul(problem.y, problem.scale), asTensor(fitted, 'float64')))))
+  const count = sizeOf(problem.y.shape)
+  return -count * Math.log(Math.sqrt(2 * Math.PI) * sigma) - squares / (2 * sigma * sigma)
 }
 
 /** The state of {@link decomposableAlgorithm}: the parameters on the scaled series and the solver's own. */
@@ -479,12 +484,14 @@ export interface DecomposableOptions extends DecomposableSpec {
  * ```ts
  * import { decomposableAlgorithm } from 'omai-engine/timeseries'
  * import { runAlgorithm } from 'omai-engine/trace'
- * const y = Array.from({ length: 40 }, (_, t) => (t < 20 ? t : 40 - t))
+ * import { arange, less, sub, where } from 'omai-engine/tensor'
+ * const t = arange(40)
+ * const y = where(less(t, 20), t, sub(40, t))
  * runAlgorithm(decomposableAlgorithm(y, { changepoints: 5 }), { maxSteps: 300 }).status // => 'converged'
  * ```
  */
 export function decomposableAlgorithm(
-  series: ArrayLike<number>,
+  series: TensorLike,
   options: DecomposableOptions = {},
 ): Algorithm<DecomposableState, keyof DecomposableStepChannels> {
   const spec = specOf(options)
@@ -644,14 +651,13 @@ function forecastOf(p: DecomposableForecasterParams, horizon: number, options: F
   const changes = p.slopeChanges.length
   const rate = changes / Math.max(1, nobs - 1)
   const size = changes === 0 ? 0 : p.slopeChanges.reduce((a, d) => a + Math.abs(d), 0) / changes
-  const spread = Array.from({ length: h }, (_, i) => {
-    const steps = i + 1
-    // A change a steps ahead has moved the trend by (steps - a) changes by then: the variances of these add.
-    const trend = Math.min(1, rate) * 2 * size * size * (((steps - 1) * steps * (2 * steps - 1)) / 6)
-    const ratio = design.multiplicative ? (at.fitted[nobs + i] ?? 0) / (at.trend[nobs + i] || 1) : 1
-    return Math.sqrt(p.sigma ** 2 + trend * ratio * ratio)
-  })
+  const steps = add(arange(h), 1)
+  // A change a steps ahead has moved the trend by (steps - a) changes by then: the variances of these add.
+  const trend = mul(div(mul(mul(sub(steps, 1), steps), sub(mul(2, steps), 1)), 6), Math.min(1, rate) * 2 * size * size)
+  const level = asTensor(at.trend.slice(nobs), 'float64')
   const mean = column(at.fitted.slice(nobs))
+  const ratio = design.multiplicative ? div(mean, where(equal(level, 0), 1, level)) : 1
+  const spread = sqrt(add(p.sigma ** 2, mul(trend, square(ratio))))
   return { mean, interval: normalInterval(mean, column(spread), options.level ?? 0.95) }
 }
 
@@ -665,9 +671,10 @@ function forecastOf(p: DecomposableForecasterParams, horizon: number, options: F
  * @example
  * ```ts
  * import { decomposableForecaster } from 'omai-engine/timeseries'
- * import { toFlat } from 'omai-engine/tensor'
+ * import { add, arange, minimum, mod, take, toFlat } from 'omai-engine/tensor'
  * // Up one a step, then flat from step 20, with a season of 4.
- * const x = Array.from({ length: 40 }, (_, t) => 10 + Math.min(t, 20) + [3, 0, -3, 0][t % 4])
+ * const t = arange(40)
+ * const x = add(add(10, minimum(t, 20)), take([3, 0, -3, 0], mod(t, 4)))
  * const fitted = decomposableForecaster({ seasonalities: [{ period: 4, order: 2 }] }).fit({ x })
  * toFlat(fitted.forecast(4).mean).map((v) => Math.round(v)) // => [33, 30, 27, 30]
  * ```
@@ -734,7 +741,9 @@ export function decomposableForecaster(hyper: Partial<DecomposableForecasterHype
           holidayEffects: Object.fromEntries(
             Object.keys(spec.holidays).map((name, k) => [
               name,
-              Array.from({ length: offsets }, (_, o) => (s.theta[first + k * offsets + o] ?? 0) * other),
+              toFlat(
+                mul(sliceAxis(asTensor(s.theta, 'float64'), 0, first + k * offsets, first + (k + 1) * offsets), other),
+              ),
             ]),
           ),
           sigma: noiseOf(s.theta) * scale,

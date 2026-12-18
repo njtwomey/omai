@@ -9,6 +9,7 @@ import { type Json, OmaiError } from '../base/index.ts'
 import { analyticObjective, slotAlgorithm, smoothSolverConfig } from '../optim/index.ts'
 import { dtw } from '../signal/index.ts'
 import type { SpaceValue } from '../space/index.ts'
+import { asTensor, mean, ones, scatterAdd, stack, sum, take, toFlat, type Value } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -62,17 +63,19 @@ export function alignAll(
   series: readonly (readonly number[])[],
   window: number | undefined,
 ): Alignments {
-  const sums = Array.from({ length: average.length }, () => 0)
-  const counts = Array.from({ length: average.length }, () => 0)
-  const squared = series.map((s) => {
-    const path = dtw([...average], [...s], { stepPattern: 'symmetric1', cost: 'squared', ...bandOf(window) })
-    path.index1.forEach((i, k) => {
-      sums[i] = (sums[i] ?? 0) + (s[path.index2[k] ?? 0] ?? 0)
-      counts[i] = (counts[i] ?? 0) + 1
-    })
-    return path.distance ** 2
-  })
-  return { sums, counts, squared }
+  const aligned = series.map((s) => ({
+    s,
+    path: dtw([...average], [...s], { stepPattern: 'symmetric1', cost: 'squared', ...bandOf(window) }),
+  }))
+  // Each step of a path matches a sample of the series with a point of the average.
+  const matched = (at: readonly number[], samples: Value): Value => scatterAdd([average.length], at, samples, 0)
+  const sums = aligned.map(({ s, path }) => matched(path.index1, take(asTensor(s, 'float64'), path.index2)))
+  const counts = aligned.map(({ path }) => matched(path.index1, ones([path.index1.length])))
+  return {
+    sums: toFlat(sum(stack(sums), 0)),
+    counts: toFlat(sum(stack(counts), 0)),
+    squared: aligned.map(({ path }) => path.distance ** 2),
+  }
 }
 
 /** The average an alignment gives: each point the mean of the samples matched with it. */
@@ -89,7 +92,7 @@ export function startingAverage(
   if (from === 'mean') {
     const length = commonLength(series)
     if (length === undefined) throw new OmaiError('shape', "dtwBarycentre: init 'mean' needs series of one length")
-    return Array.from({ length }, (_, t) => series.reduce((a, s) => a + (s[t] ?? 0), 0) / series.length)
+    return toFlat(mean(asTensor(series, 'float64'), 0))
   }
   if (from === 'medoid') {
     const totals = series.map((a) => alignAll(a, series, window).squared.reduce((total, v) => total + Math.sqrt(v), 0))
@@ -199,8 +202,8 @@ export function dtwBarycentreAlgorithm(
       const next = at(averageOf(s), s.cost, s.steps + 1)
       ctx.log('barycentre/cost', next.cost)
       ctx.log('barycentre/change', s.cost - next.cost)
-      if (ctx.wants('barycentre/centre')) ctx.log('barycentre/centre', Float64Array.from(next.centre))
-      if (ctx.wants('barycentre/matched')) ctx.log('barycentre/matched', Float64Array.from(next.counts))
+      if (ctx.wants('barycentre/centre')) ctx.log('barycentre/centre', asTensor(next.centre, 'float64'))
+      if (ctx.wants('barycentre/matched')) ctx.log('barycentre/matched', asTensor(next.counts, 'float64'))
       return next
     },
     done: (s) => (settled(s) ? 'converged' : undefined),
@@ -314,16 +317,12 @@ export function softDtwBarycentreAlgorithm(
   const solver = smoothSolverConfig(options.solver ?? { kind: 'lbfgs' })
   const x0 = startingAverage(series, options.init, undefined)
   const evaluate = (centre: ArrayLike<number>): { value: number; gradient: number[] } => {
-    const gradient = Array.from({ length: centre.length }, () => 0)
-    let value = 0
-    for (const s of series) {
-      const found = softAlign(centre, s, gamma)
-      value += found.value / series.length
-      softDtwGradients(centre, s, found.expected).x.forEach((g, i) => {
-        gradient[i] = (gradient[i] ?? 0) + g / series.length
-      })
+    const at = asTensor(Array.from(centre), 'float64')
+    const found = series.map((s) => ({ s, ...softAlign(at, s, gamma) }))
+    return {
+      value: found.reduce((total, f) => total + f.value / series.length, 0),
+      gradient: toFlat(mean(stack(found.map((f) => softDtwGradients(at, f.s, f.expected).x)), 0)),
     }
-    return { value, gradient }
   }
   return slotAlgorithm<SoftDtwBarycentreState>({
     name: 'soft-dtw-barycentre',

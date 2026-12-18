@@ -30,8 +30,10 @@ import {
   reshape,
   sliceAxis,
   sqrt,
+  sub,
   sum,
   type Tensor,
+  type TensorLike,
   toFlat,
   type Value,
   zeros,
@@ -177,11 +179,18 @@ function layoutOf(spec: StructuralSpec): Layout {
 }
 
 /** The fast filter of a structural model over a series. */
-function filterOf(layout: Layout, v: StructuralVariances, y: ArrayLike<number>): ScalarFilterResult {
-  const x0 = new Float64Array(layout.n)
-  const p0 = toFlat(mul(eye(layout.n), DIFFUSE) as Tensor)
-  const q = toFlat(diag(noiseDiagonal(layout, v)) as Tensor)
-  return scalarKalmanFilter(toFlat(layout.F as Tensor), layout.h, q, v.irregular, x0, p0, y, layout.n)
+function filterOf(layout: Layout, v: StructuralVariances, y: TensorLike): ScalarFilterResult {
+  const p0 = mul(eye(layout.n), DIFFUSE)
+  return scalarKalmanFilter(
+    layout.F,
+    layout.h,
+    diag(noiseDiagonal(layout, v)),
+    v.irregular,
+    zeros([layout.n]),
+    p0,
+    y,
+    layout.n,
+  )
 }
 
 /** The variances the fit is free to choose, as indices into {@link PARTS}. */
@@ -307,11 +316,7 @@ export function structuralComponents(
  * structuralLogLikelihood({ trend: 'level', seasonal: 'none' }, v, [1, 2, 3]) < 0 // => true
  * ```
  */
-export function structuralLogLikelihood(
-  spec: StructuralSpec,
-  variances: StructuralVariances,
-  y: ArrayLike<number>,
-): number {
+export function structuralLogLikelihood(spec: StructuralSpec, variances: StructuralVariances, y: TensorLike): number {
   return filterOf(layoutOf(spec), variances, y).logLikelihood
 }
 
@@ -346,7 +351,7 @@ export interface StructuralAhead {
 export function structuralForecast(
   spec: StructuralSpec,
   variances: StructuralVariances,
-  y: ArrayLike<number>,
+  y: TensorLike,
   horizon: number,
 ): StructuralAhead {
   const h = horizonOf(horizon, 'structuralForecast')
@@ -354,8 +359,8 @@ export function structuralForecast(
   const end = filterOf(layout, variances, y)
   const q = diag(noiseDiagonal(layout, variances))
   const h_ = reshape(layout.H, [-1, 1])
-  let state: Value = asTensor(end.state, 'float64')
-  let cov: Value = reshape(asTensor(end.covariance, 'float64'), [layout.n, layout.n])
+  let state: Value = end.state
+  let cov: Value = end.covariance
   const states: number[][] = []
   const variance: number[] = []
   for (let k = 0; k < h; k++) {
@@ -537,11 +542,10 @@ function problemOf(y: Float64Array, spec: StructuralSpec) {
     return variancesOf(v)
   }
   // The matrices that do not move with the variances are read once: the objective is called hundreds of times.
-  const F = toFlat(layout.F as Tensor)
-  const p0 = toFlat(mul(eye(layout.n), DIFFUSE) as Tensor)
-  const x0 = new Float64Array(layout.n)
+  const p0 = mul(eye(layout.n), DIFFUSE)
+  const x0 = zeros([layout.n])
   const filterAt = (v: StructuralVariances) =>
-    scalarKalmanFilter(F, layout.h, toFlat(diag(noiseDiagonal(layout, v)) as Tensor), v.irregular, x0, p0, y, layout.n)
+    scalarKalmanFilter(layout.F, layout.h, diag(noiseDiagonal(layout, v)), v.irregular, x0, p0, y, layout.n)
   const nobs = Math.max(1, observedCount - layout.n)
   return {
     layout,
@@ -563,8 +567,7 @@ const specOf = (h: StructuralForecasterHyper): StructuralSpec => ({
   ...(h.seasonal === 'none' ? {} : { period: h.period, harmonics: h.harmonics }),
 })
 
-const seriesOfParams = (p: StructuralForecasterParams): Float64Array =>
-  Float64Array.from(p.series, (v) => v ?? Number.NaN)
+const seriesOfParams = (p: StructuralForecasterParams): number[] => p.series.map((v) => v ?? Number.NaN)
 
 function structuralVerb(p: StructuralForecasterParams, horizon: number, options: ForecastOptions): StructuralForecast {
   const f = structuralForecast(p.spec, p.variances, seriesOfParams(p), horizon)
@@ -675,8 +678,8 @@ export function structuralForecaster(hyper: Partial<StructuralForecasterHyper> =
         }
         const part = (description: string, pick: (c: StructuralComponents) => Tensor<'float64'>) =>
           derived<LikelihoodState>({ description, cost: 'dear', compute: (s) => pick(components(s)) })
-        const errors = (description: string, pick: (s: LikelihoodState) => Float64Array) =>
-          derived<LikelihoodState>({ description, compute: (s) => column(Array.from(pick(s))) })
+        const errors = (description: string, pick: (s: LikelihoodState) => Tensor<'float64'>) =>
+          derived<LikelihoodState>({ description, compute: pick })
         return {
           'solver/logLikelihood': derived<LikelihoodState>({
             description: 'the log-likelihood of the series at the iterate',
@@ -691,8 +694,7 @@ export function structuralForecaster(hyper: Partial<StructuralForecasterHyper> =
           'structural/seasonal': part('the season at each step', (c) => c.seasonal),
           'structural/irregular': part('the series less the level and the season', (c) => c.irregular),
           'structural/predicted': errors('each value forecast from the ones before it', (s) => {
-            const run = prepared.filterAt(at(s))
-            return Float64Array.from(run.innovations, (v, t) => (y[t] ?? Number.NaN) - v)
+            return sub(asTensor(y, 'float64'), prepared.filterAt(at(s)).innovations) as Tensor<'float64'>
           }),
           'structural/innovations': errors('the error of each forecast', (s) => prepared.filterAt(at(s)).innovations),
           'structural/innovationVariances': errors(

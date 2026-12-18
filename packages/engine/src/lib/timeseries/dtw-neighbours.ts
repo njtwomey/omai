@@ -24,7 +24,7 @@ import {
 import { accuracyScore } from '../metrics/index.ts'
 import { type DtwOptions, type DtwResult, dtw, dtwDistance, lbKeogh, lbKim } from '../signal/index.ts'
 import { bool, choice, dict, int } from '../space/index.ts'
-import { asTensor, type Tensor, type TensorLike } from '../tensor/index.ts'
+import { argmax, asTensor, div, scatterAdd, stack, sum, type Tensor, type TensorLike, take } from '../tensor/index.ts'
 import { type ChannelTable, onceChannel, valueTypes } from '../trace/index.ts'
 import { seriesList } from './_series-list.ts'
 
@@ -259,36 +259,22 @@ export function dtwNeighboursClassifier(hyper: Partial<DtwNeighboursHyper> = {})
       chain: (p, h) => (x, step) => {
         const k = p.classes.length
         const hits = step('search', () => seriesList(x, who).map((q) => search(q, p.series, optionsOf(h))))
-        const votes = step('query/votes', () => {
-          const rows = hits().map((hit) => {
-            const w = neighbourWeights(hit.distances, h.weights)
-            const out = Array.from({ length: k }, () => 0)
-            hit.indices.forEach((j, r) => {
-              const c = p.codes[j] ?? 0
-              out[c] = (out[c] ?? 0) + (w[r] ?? 0)
-            })
-            return out
-          })
-          return asTensor(rows, 'float64') as Tensor<'float64'>
-        })
+        const codes = asTensor(p.codes, 'float64')
+        // The weight of each neighbour goes to the class it belongs to.
+        const votes = step(
+          'query/votes',
+          () =>
+            stack(
+              hits().map((hit) =>
+                scatterAdd([k], take(codes, hit.indices), neighbourWeights(hit.distances, h.weights), 0),
+              ),
+            ) as Tensor<'float64'>,
+        )
         const proba = step('proba', () => {
           const cast = votes()
-          const rows = Array.from({ length: hits().length }, (_, i) => {
-            const row = Array.from({ length: k }, (_, c) => cast.data[i * k + c] as number)
-            const total = row.reduce((a, b) => a + b, 0)
-            return row.map((v) => v / total)
-          })
-          return asTensor(rows, 'float64') as Tensor<'float64'>
+          return div(cast, sum(cast, 1, true)) as Tensor<'float64'>
         })
-        const predicted = step('predicted', (): Tensor => {
-          const pr = proba()
-          const labels = hits().map((_, i) => {
-            let best = 0
-            for (let c = 1; c < k; c++) if ((pr.data[i * k + c] as number) > (pr.data[i * k + best] as number)) best = c
-            return p.classes[best] ?? Number.NaN
-          })
-          return asTensor(labels, 'float64') as Tensor
-        })
+        const predicted = step('predicted', () => take(asTensor(p.classes, 'float64'), argmax(proba(), 1)) as Tensor)
         return {
           answers: { predicted, proba },
           channels: {
