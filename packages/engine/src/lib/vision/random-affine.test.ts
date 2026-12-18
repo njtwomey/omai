@@ -167,7 +167,7 @@ describe('RandAugment', () => {
 
   it('steps one operation at a time, writes the pictures and resumes from a saved state', () => {
     const options = { operations: 3, key: key(8) }
-    const algorithm = randAugmentAlgorithm(data, options)
+    const algorithm = randAugmentAlgorithm(data, { operations: 3 })
     const states = Array.from(iterate(algorithm, { seed: 0, maxSteps: 3 }))
     expect(states.map((s) => s.state.step)).toEqual([0, 1, 2, 3])
     const saved = JSON.parse(JSON.stringify(encodeState(algorithm, states[1]?.state as never)))
@@ -177,7 +177,7 @@ describe('RandAugment', () => {
       start: { step: 1, state: saved, serialised: true },
     })
     expect(toFlat(resumed.state.items[0]?.image as Tensor)).toEqual(toFlat(states[3]?.state.items[0]?.image as Tensor))
-    const seen = observedRun(algorithm, randAugmentChannels, 'all', { maxSteps: 3 }).observed
+    const seen = observedRun(algorithm, randAugmentChannels, 'all', { maxSteps: 3, key: key(8) }).observed
     expect(seen['augment/operation'].values).toHaveLength(3)
     expect(seen['augment/images'].values.map((t) => t.shape)).toEqual([
       [6, H, W, 1],
@@ -190,7 +190,7 @@ describe('RandAugment', () => {
   })
 
   it('refuses a level outside the bins and an unknown operation', () => {
-    expect(() => randAugmentAlgorithm(data, { magnitude: 31, key: key(0) })).toThrow(/levels/)
-    expect(() => randAugmentAlgorithm(data, { choices: ['blur' as never], key: key(0) })).toThrow(/no operation blur/)
+    expect(() => randAugmentAlgorithm(data, { magnitude: 31 })).toThrow(/levels/)
+    expect(() => randAugmentAlgorithm(data, { choices: ['blur' as never] })).toThrow(/no operation blur/)
   })
 })

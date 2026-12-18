@@ -1,6 +1,5 @@
 import { expect, it } from 'vitest'
 import { algorithmRow, describeAlgorithmChannels } from '../../testing/algorithm-channels.ts'
-import { key } from '../random/index.ts'
 import { observedRun } from '../trace/index.ts'
 import { betweennessChannels } from './centrality.ts'
 import { bronKerboschChannels, greedyColouringChannels, maximalIndependentSetChannels } from './colouring-algorithms.ts'
@@ -73,7 +72,7 @@ describeAlgorithmChannels([
     folkloreWeisfeilerLehmanChannels,
     40,
   ),
-  algorithmRow(() => graph.walkVisitAlgorithm(club(), 0, { walks: 10, key: key(0) }), walkVisitChannels, 10),
+  algorithmRow(() => graph.walkVisitAlgorithm(club(), 0, { walks: 10 }), walkVisitChannels, 10),
   algorithmRow(() => graph.eigenvectorCentralityAlgorithm(club()), graph.powerChannels, 200),
   algorithmRow(() => graph.katzCentralityAlgorithm(club()), graph.powerChannels, 200),
   algorithmRow(() => graph.pagerankAlgorithm(club()), graph.powerChannels, 200),

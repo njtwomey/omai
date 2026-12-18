@@ -9,6 +9,7 @@ import {
 import { key } from '../random/index.ts'
 import { make, trainAgent } from '../rl/index.ts'
 import { box, discrete } from '../space/index.ts'
+import { arange, toFlat } from '../tensor/index.ts'
 import { recorder, tracePolicy } from '../trace/index.ts'
 import {
   epsilonGreedyBandit,
@@ -100,10 +101,12 @@ describe('adversarial, contextual and drifting bandits', () => {
 
   it('a constant step size tracks a non-stationary bandit better than sample averages (Exercise 2.5)', () => {
     const env = nonStationaryBandit.create()
+    const seeds = Array.from(toFlat(arange(32)))
     const lateReward = (agent: Parameters<typeof runBandit>[1]): number =>
-      mean([0, 1, 2, 3].map((seed) => mean(runBandit(env, agent, { pulls: 5000, seed }).rewards.slice(2500))))
+      mean(seeds.map((seed) => mean(runBandit(env, agent, { pulls: 5000, seed }).rewards.slice(2500))))
+    // One run's gap is mostly noise (from -0.07 to 0.64 over seeds 0 to 31); the mean of 32 is about 0.12.
     expect(lateReward(epsilonGreedyBandit(env, { alpha: 0.1 }))).toBeGreaterThan(
-      lateReward(epsilonGreedyBandit(env)) + 0.1,
+      lateReward(epsilonGreedyBandit(env)) + 0.05,
     )
   })
 })

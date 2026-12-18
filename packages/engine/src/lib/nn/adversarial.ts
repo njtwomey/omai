@@ -1067,12 +1067,13 @@ export const squareChannels: ChannelTable<SquareChannels> = {
  * model's logits are read. The input starts at a random corner of the ball (every coordinate moved by +-epsilon); each
  * step re-draws the perturbation on a random subset of coordinates (a share that shrinks as the budget is spent) and
  * keeps the change if the margin loss grows. For images the paper changes a square of pixels, here the subset is of
- * coordinates, which is the same move for any input. The state serialises; the randomness comes from `options.key`.
+ * coordinates, which is the same move for any input. The state serialises; the start draws from the run's init key and
+ * each step from its step key.
  *
  * @param model - Inputs to logits (queried, never differentiated).
  * @param x - The inputs `[N, ...]`.
  * @param labels - True labels.
- * @param options - Radius, query budget, range and key.
+ * @param options - Radius, query budget and range.
  * @returns The algorithm; it is done when every input is fooled or the budget is spent.
  * @concept adversarial-examples
  * @index algorithm Square black-box adversarial attack.
@@ -1083,14 +1084,14 @@ export const squareChannels: ChannelTable<SquareChannels> = {
  * import { matmul } from 'omai-engine/tensor'
  * import { runAlgorithm } from 'omai-engine/trace'
  * const model = (x) => matmul(x, [[1, -1], [0, 0], [0, 0]])
- * runAlgorithm(squareAlgorithm(model, [[0.3, 0, 0]], [0], { epsilon: 0.5, key: key(0) }), { maxSteps: 200 }).state.done // => [true]
+ * runAlgorithm(squareAlgorithm(model, [[0.3, 0, 0]], [0], { epsilon: 0.5 }), { key: key(0), maxSteps: 200 }).state.done // => [true]
  * ```
  */
 export function squareAlgorithm(
   model: LogitsFunction,
   x: TensorLike,
   labels: TensorLike,
-  options: SquareOptions,
+  options: Omit<SquareOptions, 'key'>,
 ): Algorithm<SquareState, keyof SquareChannels> {
   const x0 = asTensor(x)
   const y = asTensor(labels)
@@ -1128,9 +1129,9 @@ export function squareAlgorithm(
   return {
     name: 'square-attack',
     config: { epsilon: eps, queries: budget, pInit: options.pInit ?? 0.1 },
-    init: () => {
+    init: (key) => {
       const current = Float64Array.from(flat0)
-      const signs = toFlat(uniform(foldIn(options.key, 0), [n, d]))
+      const signs = toFlat(uniform(key, [n, d]))
       for (let i = 0; i < n * d; i++) current[i] = clipTo((flat0[i] ?? 0) + ((signs[i] ?? 0) < 0.5 ? -eps : eps))
       const margins = toFlat(marginLoss(model(asBatch(current)), y))
       return measure(
@@ -1145,8 +1146,8 @@ export function squareAlgorithm(
       const q = s.step + 1
       const share = Math.max(1 / d, (options.pInit ?? 0.1) * 0.5 ** Math.floor((4 * q) / budget))
       const m = Math.max(1, Math.round(share * d))
-      const rank = toFlat(uniform(foldIn(options.key, 2 * q), [n, d]))
-      const sgn = toFlat(uniform(foldIn(options.key, 2 * q + 1), [n, d]))
+      const rank = toFlat(uniform(foldIn(ctx.key, 0), [n, d]))
+      const sgn = toFlat(uniform(foldIn(ctx.key, 1), [n, d]))
       const candidate = Float64Array.from(s.current)
       for (let i = 0; i < n; i++) {
         if (s.done[i]) continue
@@ -1222,7 +1223,10 @@ export function squareAttack(
   const x0 = asTensor(x)
   const n = x0.shape[0] ?? 0
   const d = n === 0 ? 0 : toFlat(x0).length / n
-  const s = runAlgorithm(squareAlgorithm(model, x0, labels, options), { maxSteps: options.queries ?? 200 }).state
+  const s = runAlgorithm(squareAlgorithm(model, x0, labels, options), {
+    key: options.key,
+    maxSteps: options.queries ?? 200,
+  }).state
   const flat0 = toFlat(x0)
   const distance = Array.from({ length: n }, (_, i) => {
     let m = 0

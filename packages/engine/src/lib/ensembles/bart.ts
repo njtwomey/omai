@@ -485,7 +485,7 @@ export function bartAlgorithm(data: LearnData, options: BartOptions = {}): Algor
       }
     },
     step: (s, ctx) => {
-      const sweep = options.key === undefined ? ctx.key : foldIn(options.key, s.iteration)
+      const sweep = ctx.key
       const variance = s.sigma ** 2
       const fits = [...(unstack(s.fits, 0) as F[])]
       let total = s.total

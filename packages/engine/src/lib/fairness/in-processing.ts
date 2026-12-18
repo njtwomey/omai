@@ -428,7 +428,7 @@ function exponentiatedGradientRun<F extends Fitted>(
           labels,
           objectiveWeights.map((w, i) => w + (sw[i] ?? 0)),
           true,
-          foldIn(key, ++calls),
+          foldIn(ctx.key, ++calls),
         )
         const decisions = predict(fitted)
         const error = errorOf(labels, decisions)
@@ -697,7 +697,8 @@ export function exponentiatedGradientReduction<F extends Fitted = Fitted>(
   options: ExponentiatedGradientReductionOptions & TraceTarget = {},
 ): ExponentiatedGradientReduction<F> {
   const { algorithm, maxIter, finish } = exponentiatedGradientRun(estimator, data, options)
-  return finish(runAlgorithm(algorithm, { maxSteps: maxIter, seed: 0, ...traceTarget(options) }).state)
+  const run = { maxSteps: maxIter, ...(options.key === undefined ? {} : { key: options.key }), ...traceTarget(options) }
+  return finish(runAlgorithm(algorithm, run).state)
 }
 
 /** Options of {@link gridReduction}. */
@@ -810,7 +811,6 @@ function gridReductionRun<F extends Fitted>(
   const size = options.gridSize ?? 10
   const limit = options.bound ?? 2
   const w = options.constraintWeight ?? 0.5
-  const key = options.key ?? makeKey(0)
   const dim = m.basis.length
   // One group leaves no constraint to price: the grid would be a single empty vector, however far it is refined.
   if (dim === 0)
@@ -843,7 +843,7 @@ function gridReductionRun<F extends Fitted>(
         labels,
         objective.map((o, i) => o + (sw[i] ?? 0)),
         false,
-        foldIn(key, index),
+        ctx.key,
       )
       const decisions = Array.from(toFlat(requireVerb(fitted, 'predict', 'gridReduction')(x)))
       const point: GridPointScores = {
@@ -954,5 +954,6 @@ export function gridReduction<F extends Fitted = Fitted>(
   options: GridReductionOptions & TraceTarget = {},
 ): GridPoint<F>[] {
   const { algorithm, size, finish } = gridReductionRun(estimator, data, options)
-  return finish(runAlgorithm(algorithm, { maxSteps: size, seed: 0, ...traceTarget(options) }).state)
+  const run = { maxSteps: size, ...(options.key === undefined ? {} : { key: options.key }), ...traceTarget(options) }
+  return finish(runAlgorithm(algorithm, run).state)
 }

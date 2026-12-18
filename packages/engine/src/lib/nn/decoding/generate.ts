@@ -6,7 +6,7 @@
  */
 
 import { argmaxOf, type Json, maxOf } from '../../base/index.ts'
-import { categorical, foldIn, type Key, key as makeKey } from '../../random/index.ts'
+import { categorical, type Key } from '../../random/index.ts'
 import { exp, fromStorage, isfinite, type Tensor } from '../../tensor/index.ts'
 import {
   type Algorithm,
@@ -194,7 +194,7 @@ export function decodingAlgorithm(
       const processed = post(pre(scored.logits, s.tokens), s.tokens)
       if (maxOf(processed) === NEG) return { ...s, cache: scored.cache, fed: scored.fed, finished: 'constraint' }
       const token = sampling
-        ? (categorical(options.key === undefined ? ctx.key : foldIn(options.key, ctx.t), processed, [1], {
+        ? (categorical(ctx.key, processed, [1], {
             logits: true,
           }).data[0] ?? 0)
         : argmaxOf(processed)
@@ -297,7 +297,7 @@ export function generate(
   const { tracer, policy, parent, runId } = options
   const r = runAlgorithm(alg, {
     maxSteps: options.maxNewTokens ?? 16,
-    key: options.key ?? makeKey(0),
+    ...(options.key === undefined ? {} : { key: options.key }),
     ...(tracer === undefined ? {} : { tracer }),
     ...(policy === undefined ? {} : { policy }),
     ...(parent === undefined ? {} : { parent }),

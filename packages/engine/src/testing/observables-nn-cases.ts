@@ -388,14 +388,12 @@ export const cases: readonly ObservableCase[] = [
   contractCase(
     'solver',
     'squareAlgorithm',
-    () => Nn.squareAlgorithm(logits, points, labels, { epsilon: 0.5, queries: 12, key: key(14) }),
+    () => Nn.squareAlgorithm(logits, points, labels, { epsilon: 0.5, queries: 12 }),
     Nn.squareContract,
     {
       steps: 14,
       skip: { 'R3.stop': fixedBudget },
-      failure: failureFixture(() =>
-        Nn.squareAlgorithm(brokenLogits, points, labels, { epsilon: 0.5, queries: 12, key: key(14) }),
-      ),
+      failure: failureFixture(() => Nn.squareAlgorithm(brokenLogits, points, labels, { epsilon: 0.5, queries: 12 })),
     },
   ),
   // Compression: a layer quantised column by column or over a grid of scales, and a lottery-ticket search.

@@ -95,7 +95,7 @@ export interface ConsensusOptions {
   readonly fraction?: number
   /** The distance, for `'average'` and `'pam'` (default euclidean). */
   readonly metric?: DistanceName | DistanceAlias
-  /** The key of the draws (default the run's). */
+  /** The key of the run (`consensusClustering`); each resampling draws from its step key. */
   readonly key?: Key
 }
 
@@ -231,7 +231,7 @@ export function consensusAlgorithm(
       ambiguity: 0,
     }),
     step: (s, ctx) => {
-      const draws = foldIn(options.key ?? ctx.key, s.run)
+      const draws = ctx.key
       const rows = subsample(foldIn(draws, 0), n, size)
       const found = cluster(take(data, rows, 0) as Tensor, base, k, metric, foldIn(draws, 1))
       const at = reshape(rows, [-1, 1])
@@ -282,7 +282,10 @@ export function consensusAlgorithm(
  */
 export function coAssociation(x: TensorLike, options: ConsensusOptions): number[][] {
   const runs = options.runs ?? 100
-  const state = runAlgorithm(consensusAlgorithm(x, options), { maxSteps: runs }).state
+  const state = runAlgorithm(consensusAlgorithm(x, options), {
+    ...(options.key === undefined ? {} : { key: options.key }),
+    maxSteps: runs,
+  }).state
   const n = state.labels.length
   return toArray(consensusOf(state, n)) as number[][]
 }
@@ -404,7 +407,7 @@ export const consensusClustering: ObservableClusterer<
       runs: int(1, 10_000, { default: h.runs, label: 'subsamples' }),
       fraction: real(0.1, 1, { default: h.fraction, label: 'share drawn' }),
     }),
-  algorithm: (data, h, key) => consensusAlgorithm(data.x, { ...h, key }),
+  algorithm: (data, h) => consensusAlgorithm(data.x, h),
   maxSteps: (h) => h.runs,
   params: (s, data, h) => {
     const m = matrixView(data.x, 'consensusClustering')
@@ -461,8 +464,8 @@ export function consensusSweep(
   const runs = options.runs ?? 100
   const compute = (): ConsensusSweep => {
     const points = ks.map((k) => {
-      const alg = consensusAlgorithm(rowsTensor(m), { ...options, nClusters: k, key })
-      const fit = partition(consensusOf(runAlgorithm(alg, { maxSteps: runs }).state, m.n), m, k)
+      const alg = consensusAlgorithm(rowsTensor(m), { ...options, nClusters: k })
+      const fit = partition(consensusOf(runAlgorithm(alg, { key, maxSteps: runs }).state, m.n), m, k)
       const matrix = asTensor(fit.consensus)
       const upper = nonzero(triu(ones([m.n, m.n]), 1)) as [Tensor, Tensor]
       const values = sort(take(reshape(matrix, [-1]), add(mul(upper[0], m.n), upper[1]))) as Tensor

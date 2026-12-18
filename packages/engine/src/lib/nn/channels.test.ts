@@ -93,11 +93,7 @@ describeAlgorithmChannels([
   algorithmRow(() => Nn.pgdAlgorithm(logits, points, labels, { epsilon: 0.4, steps: 5 }), pgdChannels, 7),
   algorithmRow(() => Nn.carliniWagnerAlgorithm(logits, points, labels, { steps: 6, c: 10 }), carliniWagnerChannels, 8),
   algorithmRow(() => Nn.deepFoolAlgorithm(cubed, points), deepFoolChannels, 9),
-  algorithmRow(
-    () => Nn.squareAlgorithm(logits, points, labels, { epsilon: 0.5, queries: 12, key: key(14) }),
-    squareChannels,
-    14,
-  ),
+  algorithmRow(() => Nn.squareAlgorithm(logits, points, labels, { epsilon: 0.5, queries: 12 }), squareChannels, 14),
   algorithmRow(
     () =>
       Nn.smoothingAlgorithm((x) => matmul(x, tensor([[1, -1]])), tensor([3]), {

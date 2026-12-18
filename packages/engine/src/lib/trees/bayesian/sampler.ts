@@ -297,14 +297,14 @@ export function sampleTrees(space: TreeSpace, options: SampleTreesOptions & Trac
     const chainKey = foldIn(base, c)
     const lp: number[] = []
     const lv: number[] = []
-    // The sampler, with each move drawn from the chain's own key and the thinned draws kept aside.
+    // The sampler, run on the chain's own key (each move draws from its step key), with the thinned draws kept aside.
     const chain: Algorithm<TreeChainState, TreeSamplerPath> = {
       ...sampler,
       // Every chain makes all its moves, so that the draws are complete; one that is not finite says so at its end.
       done: (s, t) => (t >= warmup + iterations && !Number.isFinite(s.logPosterior) ? 'diverged' : undefined),
       step: (s, ctx) => {
         const t = ctx.t
-        const next = sampler.step(s, { ...ctx, key: foldIn(chainKey, t) })
+        const next = sampler.step(s, ctx)
         if (t >= warmup && (t - warmup) % thin === 0) {
           draws.push(next.tree)
           chainOf.push(c)
@@ -314,7 +314,7 @@ export function sampleTrees(space: TreeSpace, options: SampleTreesOptions & Trac
         return next
       },
     }
-    const { state } = runAlgorithm(chain, { maxSteps: warmup + iterations, seed: c, ...traceTarget(options) })
+    const { state } = runAlgorithm(chain, { maxSteps: warmup + iterations, key: chainKey, ...traceTarget(options) })
     logs.push(lp)
     sizes.push(lv)
     for (const kind of ['grow', 'prune', 'change'] as const) {

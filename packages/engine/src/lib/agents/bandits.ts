@@ -9,7 +9,7 @@
 
 import { argmaxOf, type Json, maxOf, OmaiError } from '../base/index.ts'
 import { cholesky, choSolve, ddot, dnrm2, solveTriangular } from '../numerics/linalg/index.ts'
-import { categorical, foldIn, gammaVariates, type Key, key as makeKey, normal } from '../random/index.ts'
+import { categorical, foldIn, gammaVariates, type Key, normal } from '../random/index.ts'
 import {
   type Agent,
   type AgentObserved,
@@ -1357,11 +1357,6 @@ export interface BanditAlgorithmState<G, S, O> {
 export interface BanditAlgorithmOptions {
   /** Stop after this many pulls (default: run until the step budget). */
   readonly pulls?: number
-  /**
-   * A root key from which every key of the run derives (agent `fold(root, 0)`, reset `fold(root, 1)`, pull `t`
-   * `fold(fold(root, 2), t)`); without it the keys derive from the run's own.
-   */
-  readonly key?: Key
 }
 
 /** What {@link banditAlgorithm} writes. */
@@ -1398,7 +1393,8 @@ export const banditChannels: ChannelTable<BanditChannels> = {
  *
  * @param env - The bandit (with an oracle and discrete arms).
  * @param agent - The agent (see {@link banditStrategies} for a table of them).
- * @param options - The number of pulls and a root key.
+ * @param options - The number of pulls; the run gives the keys (the agent and the reset draw from the init key, each
+ *   pull from its step key).
  * @returns The algorithm.
  * @throws OmaiError with code `value` when the environment has no oracle.
  * @concept regret
@@ -1419,16 +1415,15 @@ export function banditAlgorithm<G, S, O>(
 ): Algorithm<BanditAlgorithmState<G, S, O>, BanditPath> {
   if (!isBandit(env)) throw new OmaiError('value', `runBandit: ${env.spec.id} has no oracle or discrete arms`)
   const oracle = env.oracle
-  const root = options.key
   const schema = withContract(channels({}), banditContract)
   return {
     name: `bandit:${agent.name}`,
     config: { env: env.spec.id, agent: agent.config, pulls: options.pulls ?? null } as Json,
     schema: agent.recording === undefined ? schema : withContract(schema, agent.recording.sources),
     init: (k) => {
-      const r = env.reset(foldIn(root ?? k, 1))
+      const r = env.reset(foldIn(k, 1))
       return {
-        agent: agent.init(foldIn(root ?? k, 0)),
+        agent: agent.init(foldIn(k, 0)),
         envState: r.state,
         observation: r.observation,
         t: 0,
@@ -1438,7 +1433,7 @@ export function banditAlgorithm<G, S, O>(
       }
     },
     step: (s, ctx) => {
-      const k = root === undefined ? ctx.key : foldIn(foldIn(root, 2), ctx.t)
+      const k = ctx.key
       const action = actAndRecord(agent, s.agent, s.observation, foldIn(k, 0), ctx)
       const step = env.step(s.envState, action, foldIn(k, 1))
       const regret =
@@ -1620,11 +1615,12 @@ export function runBandit<G, S, O>(
   options: { readonly pulls?: number; readonly seed?: number; readonly key?: Key } & TraceTarget = {},
 ): BanditRun<G> & { readonly observed?: Readonly<Record<string, unknown>> } {
   const pulls = options.pulls ?? env.spec.maxEpisodeSteps ?? 1000
-  const root = options.key ?? makeKey(options.seed ?? 0)
   const { tracer, policy, parent } = options
-  const algorithm = banditAlgorithm(env, agent, { pulls, key: root })
+  const algorithm = banditAlgorithm(env, agent, { pulls })
+  // The run resolves a missing key (key(seed), seed 0 by default).
   const settings = {
-    key: root,
+    ...(options.key === undefined ? {} : { key: options.key }),
+    ...(options.seed === undefined ? {} : { seed: options.seed }),
     maxSteps: pulls,
     ...(tracer === undefined ? {} : { tracer }),
     ...(policy === undefined ? {} : { policy }),

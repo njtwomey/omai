@@ -368,7 +368,7 @@ export function deepEmbeddedClusteringAlgorithm(
         const { grad } = valueAndGrad<typeof params>((p) => rebuild(p))(params)
         const move = optimiser.update(grad, s.optimiser as unknown[], params)
         const next = applyUpdates(params, move.updates) as typeof params
-        if (iter >= pretrain) return startClustering(next.encoder, next.decoder, iter, options.key ?? ctx.key)
+        if (iter >= pretrain) return startClustering(next.encoder, next.decoder, iter, ctx.key)
         return {
           ...s,
           iter,
