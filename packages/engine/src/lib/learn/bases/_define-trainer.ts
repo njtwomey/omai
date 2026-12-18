@@ -203,7 +203,6 @@ export function defineTrainer<H extends object, K extends string = string>(
         ? { optimizer: p.optimiser(lr, h), epochs: Math.ceil(plan.total / plan.perEpoch) }
         : { phases }),
       batchSize: plan.batch,
-      key: foldIn(key, 1),
       ...(p.penalty === undefined ? {} : { penalty: p.penalty(h, data, model) }),
       ...(settings.clipNorm === undefined ? {} : { clipNorm: settings.clipNorm }),
       ...(settings.accumulateGradients === undefined ? {} : { accumulateGradients: settings.accumulateGradients }),

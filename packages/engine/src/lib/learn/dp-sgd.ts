@@ -269,9 +269,10 @@ export interface DpStepReport {
  * import { Linear, trainState } from 'omai-engine/nn'
  * import { sgd } from 'omai-engine/optim'
  * import { sum } from 'omai-engine/tensor'
+ * import { key } from 'omai-engine/random'
  * const m = new Linear(2, 1)
  * const opt = sgd({ learningRate: 0.1 })
- * dpSgdStep(m, trainState(m, opt), [[1, 2], [3, 4]], [[0], [0]], (o) => sum(o), opt, { clipNorm: 1, noiseMultiplier: 1 }).state.step // => 1
+ * dpSgdStep(m, trainState(m, opt, key(0)), [[1, 2], [3, 4]], [[0], [0]], (o) => sum(o), opt, { clipNorm: 1, noiseMultiplier: 1 }).state.step // => 1
  * ```
  */
 export function dpSgdStep(

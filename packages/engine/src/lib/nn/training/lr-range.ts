@@ -31,12 +31,12 @@ import type { Callback } from './callbacks.ts'
 import { type FitOptions, fitAlgorithm } from './fit.ts'
 
 /**
- * Options of {@link learningRateRangeTest}: the loss or objective, batch size, key, penalty and clipping of the training
- * it stands in for, the range of rates, and the run's tracer and policy.
+ * Options of {@link learningRateRangeTest}: the loss or objective, batch size, penalty and clipping of the training it
+ * stands in for, the range of rates, and the run's key, tracer and policy.
  */
 export interface LearningRateRangeOptions
-  extends Pick<FitOptions, 'loss' | 'objective' | 'batchSize' | 'key' | 'penalty' | 'clipNorm'>,
-    Pick<RunOptions, 'tracer' | 'policy'> {
+  extends Pick<FitOptions, 'loss' | 'objective' | 'batchSize' | 'penalty' | 'clipNorm'>,
+    Pick<RunOptions, 'key' | 'tracer' | 'policy'> {
   /** The first rate (default 1e-6). */
   readonly from?: number
   /** The last rate (default 1). */
@@ -133,7 +133,6 @@ export function learningRateRangeTest(
     ...(options.loss === undefined ? {} : { loss: options.loss }),
     ...(options.objective === undefined ? {} : { objective: options.objective }),
     ...(options.batchSize === undefined ? {} : { batchSize: options.batchSize }),
-    ...(options.key === undefined ? {} : { key: options.key }),
     ...(options.penalty === undefined ? {} : { penalty: options.penalty }),
     ...(options.clipNorm === undefined ? {} : { clipNorm: options.clipNorm }),
     phases: [{ name: 'range test', optimizer: optimizer(schedule), learningRate: schedule, steps }],
@@ -141,6 +140,7 @@ export function learningRateRangeTest(
   })
   const run = runAlgorithm(algorithm, {
     maxSteps: steps,
+    ...(options.key === undefined ? {} : { key: options.key }),
     ...(options.tracer === undefined ? {} : { tracer: options.tracer }),
     ...(options.policy === undefined ? {} : { policy: options.policy }),
   })

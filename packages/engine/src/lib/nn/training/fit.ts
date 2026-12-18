@@ -23,7 +23,7 @@ import {
   type LearningRate,
   lbfgsFlatAlgorithm,
 } from '../../optim/index.ts'
-import { foldIn, type Key, key as makeKey } from '../../random/index.ts'
+import { foldIn, type Key } from '../../random/index.ts'
 import { add, div, item, norm, type Tensor, treeMap, treePaths, type Value } from '../../tensor/index.ts'
 import {
   type Algorithm,
@@ -253,8 +253,6 @@ export interface FitOptions {
   readonly phases?: readonly FitPhase[]
   /** Minibatch size (default: the whole dataset). */
   readonly batchSize?: number
-  /** Shuffling and dropout keys derive from this (default key(0)). */
-  readonly key?: Key
   /**
    * A regulariser of the parameters added to the minibatch loss (and so to the gradients), for penalties that belong to
    * the model rather than to the predictions: weight decay as a loss term, a smoothness penalty on spline coefficients.
@@ -552,7 +550,10 @@ function objectiveAndGrads(
  * Minibatch training of a module as an {@link Algorithm}: each step evaluates the loss on one minibatch (in training
  * mode, with the step's dropout key and the current buffers), differentiates it with respect to the parameters, and
  * applies the optimiser (after `accumulateGradients` minibatches, with frozen parameters masked and the update scaled
- * by the plateau factor); epochs reshuffle with their own keys and buffers (batch statistics) are carried along.
+ * by the plateau factor); epochs reshuffle with their own keys and buffers (batch statistics) are carried along. It
+ * takes no key: every draw comes from the run's keys, the first state from the init key and each step's minibatch
+ * order (at an epoch's first step), dropout, noise, validation and readouts from that step's key, so a fork on another
+ * seed trains on from there with draws of its own.
  * Records loss, gradient norm, learning rate, epoch loss and validation metrics; with the policy's tensor roles,
  * per-layer gradient and parameter norms and values (`grad`, `param`) and tapped activations (`activation`). Calls the
  * callbacks' hooks in Lightning's order: train start, epoch start, batch start, after backward, before optimiser step,
@@ -570,7 +571,7 @@ function objectiveAndGrads(
  *
  * @param model - The module (its current parameters and buffers are the starting point; it is not modified).
  * @param data - The training data.
- * @param options - Loss or objective, optimiser and epochs or phases, batch size, key, clipping, accumulation, learning
+ * @param options - Loss or objective, optimiser and epochs or phases, batch size, clipping, accumulation, learning
  *   rate, callbacks, validation and readouts.
  * @returns The algorithm. Its type names what it writes: the run's channels, `val_<name>` for each validation metric and
  *   what each callback with a table writes (see {@link fitChannels}).
@@ -597,8 +598,6 @@ export function fitAlgorithm<M = unknown, C = unknown>(
   const plan = planOf(options, n)
   const last = plan.length - 1
   const several = plan.length > 1
-  const base = options.key ?? makeKey(0)
-  const shuffleKey = foldIn(base, 0)
   const callbacks = options.callbacks ?? []
   const window = Math.max(1, options.accumulateGradients ?? 1)
   const mask = model.trainableMask()
@@ -620,14 +619,17 @@ export function fitAlgorithm<M = unknown, C = unknown>(
         train,
         apply: (q, input, k) => model.apply(q, input, { train, buffers, key: k ?? key }),
       })
-  let cached: { epoch: number; batches: TabularData[] } | undefined
-  const batchAt = (epoch: number, index: number): TabularData => {
-    if (cached?.epoch !== epoch) {
+  // An epoch's minibatch order comes from the key its first step drew (kept in the state), so a fork on another seed
+  // reshuffles from the next epoch on and the rest of the epoch it starts in stays as it was.
+  let cached: { epoch: number; key: Key; batches: TabularData[] } | undefined
+  const batchAt = (epoch: number, index: number, key: Key): TabularData => {
+    if (cached?.epoch !== epoch || cached.key !== key) {
       cached = {
         epoch,
+        key,
         batches: epochBatches(data, epoch, {
           batchSize,
-          ...(options.batchSize === undefined ? {} : { key: shuffleKey }),
+          ...(options.batchSize === undefined ? {} : { key }),
         }),
       }
     }
@@ -635,19 +637,19 @@ export function fitAlgorithm<M = unknown, C = unknown>(
   }
   // The run's data loss at any parameters, the model in evaluation mode: what validation records and callbacks ask for.
   const lossOf =
-    (buffers: Params, step: number) =>
+    (buffers: Params, step: number, key: Key) =>
     (params: Params, rows: TabularData): Value => {
       if (options.objective !== undefined)
-        return objectiveOf(options.objective, rows, false, foldIn(base, 5), buffers, step)(params)
+        return objectiveOf(options.objective, rows, false, key, buffers, step)(params)
       const prediction = model.apply(params, rows.x, { train: false, buffers })
       return (options.loss as (p: Value, t: Value) => Value)(prediction, rows.y)
     }
-  const dataLoss = (params: Params, buffers: Params, rows: TabularData, step: number): number =>
-    item(lossOf(buffers, step)(params, rows))
-  const validate = (params: Params, buffers: Params, step: number): Record<string, number> => {
+  const dataLoss = (params: Params, buffers: Params, rows: TabularData, step: number, key: Key): number =>
+    item(lossOf(buffers, step, key)(params, rows))
+  const validate = (params: Params, buffers: Params, step: number, key: Key): Record<string, number> => {
     const v = options.validation
     if (v === undefined) return {}
-    const metrics: Record<string, number> = { valLoss: dataLoss(params, buffers, v.data, step) }
+    const metrics: Record<string, number> = { valLoss: dataLoss(params, buffers, v.data, step, key) }
     const extra = Object.entries(v.metrics ?? {})
     if (extra.length > 0) {
       const prediction = model.apply(params, v.data.x, { train: false, buffers })
@@ -656,11 +658,11 @@ export function fitAlgorithm<M = unknown, C = unknown>(
     return metrics
   }
   // The L-BFGS algorithm of a phase over the full batch, built at the phase's first step (its start point is the
-  // parameters there) and again after a resume, with the unravelling of its flat point into a parameter tree.
+  // parameters there) and again after a resume, with the unravelling of its flat point into a parameter tree. Its
+  // objective is a fixed function: its key is drawn at the phase's first step and kept in the state.
   let lbfgsOf: LbfgsPhaseRun | undefined
-  const lbfgsFor = (s: TrainState, phase: TrainPhase, planned: Planned): LbfgsPhaseRun => {
+  const lbfgsFor = (s: TrainState, phase: TrainPhase, planned: Planned, key: Key): LbfgsPhaseRun => {
     if (lbfgsOf?.start === phase.start && s.step !== phase.start) return lbfgsOf
-    const key = foldIn(foldIn(base, 4), phase.start)
     const buffers = s.buffers
     const f =
       options.objective !== undefined
@@ -705,6 +707,7 @@ export function fitAlgorithm<M = unknown, C = unknown>(
     phase: string,
     ending: boolean,
     run: RunHandle,
+    key: Key,
   ): readonly ReadoutRecord[] => {
     const out: ReadoutRecord[] = []
     for (const r of readouts) {
@@ -714,7 +717,7 @@ export function fitAlgorithm<M = unknown, C = unknown>(
         step,
         phase,
         buffers: s.buffers,
-        key: foldIn(foldIn(base, 3), step),
+        key,
         apply: (x) => model.apply(s.params, x, { train: false, buffers: s.buffers }),
       })
       const value = typeof raw === 'number' ? raw : (concreteTree(raw) as Tensor)
@@ -746,8 +749,8 @@ export function fitAlgorithm<M = unknown, C = unknown>(
       if (options.epochs !== undefined) return `all ${options.epochs} epochs done`
       return several ? `all ${plan.length} phases done` : `all ${stepsOf(plan)} steps done`
     },
-    init: () => {
-      const s = trainState(model, first.optimizer ?? identity(), base)
+    init: (key) => {
+      const s = trainState(model, first.optimizer ?? identity(), key)
       return several ? { ...s, phase: FIRST } : s
     },
     step: (s, ctx) => {
@@ -760,6 +763,13 @@ export function fitAlgorithm<M = unknown, C = unknown>(
       const lastOfPhase = local + 1 >= planned.steps
       // The step the run is at after this one: the label of what this step records, as `observe` labels its state.
       const step = s.step + 1
+      // Every draw of the step comes from its own key: dropout, an objective's noise, validation and readouts; and the
+      // key of an epoch's minibatch order (or of an L-BFGS phase's objective) at its first step, kept in the state.
+      // (A trainer that takes a whole epoch in one step of its own calls this with one key: the step count tells apart
+      // the minibatches it takes.)
+      const own = (tag: number): Key => foldIn(foldIn(ctx.key, tag), s.step)
+      const drawn = local === 0 || (planned.lbfgs === undefined && batchIndex === 0) ? own(0) : s.key
+      const evaluation = own(5)
       let stopped: string | undefined
       let lrScale = s.lrScale
       // What the loop writes itself at a step: a callback that logs one of these is not a second writer of it.
@@ -778,7 +788,7 @@ export function fitAlgorithm<M = unknown, C = unknown>(
         batch: batchIndex,
         params,
         data,
-        lossAt: lossOf(buffers, step),
+        lossAt: lossOf(buffers, step, evaluation),
         lrScale,
         run: ctx.run,
         log: (name, value) => {
@@ -808,7 +818,7 @@ export function fitAlgorithm<M = unknown, C = unknown>(
       }
       if (s.step === 0) call('onTrainStart', {}, s.params)
       if (local === 0 && several) ctx.run.log(s.step, 'info', `phase ${phase.index}: ${planned.name}`)
-      const early = s.step === 0 ? readAt(s, 0, planned.name, false, ctx.run) : []
+      const early = s.step === 0 ? readAt(s, 0, planned.name, false, ctx.run, own(6)) : []
       if (batchIndex === 0) call('onEpochStart', {}, s.params, s.step, step)
       call('onBatchStart', {}, s.params, s.step, step)
       let state: TrainState
@@ -817,7 +827,7 @@ export function fitAlgorithm<M = unknown, C = unknown>(
       let activations = new Map<string, Value>()
       let lbfgsEnded = false
       if (planned.lbfgs !== undefined) {
-        const lb = lbfgsFor(s, phase, planned)
+        const lb = lbfgsFor(s, phase, planned, drawn)
         const before = local === 0 ? lb.algorithm.init(ctx.key) : (s.optState as LbfgsState)
         const after = before.stop === undefined ? lb.algorithm.step(before, ctx) : before
         lbfgsEnded = after.stop !== undefined
@@ -825,6 +835,7 @@ export function fitAlgorithm<M = unknown, C = unknown>(
         gradNorm = dnrm2(after.grad)
         state = {
           ...s,
+          key: drawn,
           params: concreteTree(lb.unravel(after.x) as Params),
           optState: after,
           updates: s.updates + 1,
@@ -833,17 +844,17 @@ export function fitAlgorithm<M = unknown, C = unknown>(
         recordLayers(ctx.run, step, state.params, undefined)
       } else {
         const optimizer = planned.optimizer as GradientTransformation
-        const batch = batchAt(epoch, batchIndex)
+        const batch = batchAt(epoch, batchIndex, drawn)
         const taps =
           wantsActivations || (ctx.run.policy.roles.includes('activation') && ctx.run.due(step))
             ? tapContext(true, { outputs: true })
             : undefined
-        const dropout = foldIn(foldIn(base, 1), s.step)
+        const dropout = own(1)
         const r =
           options.objective !== undefined
             ? objectiveAndGrads(model, s.params, s.buffers, batch, options.objective, {
                 key: dropout,
-                noise: foldIn(foldIn(base, 2), s.step),
+                noise: own(2),
                 step: s.step,
                 ...(taps === undefined ? {} : { taps }),
                 ...(options.penalty === undefined ? {} : { penalty: options.penalty }),
@@ -864,7 +875,7 @@ export function fitAlgorithm<M = unknown, C = unknown>(
         call('onAfterBackward', { loss: r.loss, grads: r.grads }, s.params, s.step, step)
         const acc = accumulate(s.accumulated, r.grads)
         const lastOfEpoch = batchIndex === perEpoch - 1
-        state = { ...s, buffers: r.buffers, lrScale }
+        state = { ...s, key: drawn, buffers: r.buffers, lrScale }
         if (acc.count >= window || lastOfEpoch || lastOfPhase) {
           const grads = acc.count === 1 ? acc.grads : treeMap((g) => div(g, acc.count), acc.grads)
           const applied = applyGradients(state, grads, optimizer, { ...(frozen ? { mask } : {}), scale: lrScale })
@@ -896,7 +907,7 @@ export function fitAlgorithm<M = unknown, C = unknown>(
         ctx.run.metric(step, 'epochLoss', meanLoss)
         call('onEpochEnd', { meanLoss }, state.params, step, step, state.buffers)
         if (options.validation !== undefined && (epoch + 1) % (options.validation.every ?? 1) === 0) {
-          const metrics = validate(state.params, state.buffers, step)
+          const metrics = validate(state.params, state.buffers, step, evaluation)
           for (const [k, v] of Object.entries(metrics)) ctx.run.metric(step, k, v)
           call('onValidationEnd', { metrics }, state.params, step, step, state.buffers)
         }
@@ -926,7 +937,7 @@ export function fitAlgorithm<M = unknown, C = unknown>(
       }
       const status = doneOf(next)
       const ending = status !== undefined
-      const read = readAt(next, step, planned.name, ending, ctx.run)
+      const read = readAt(next, step, planned.name, ending, ctx.run, own(3))
       const kept = [...early, ...read]
       const { readouts: _, ...withoutReadouts } = next
       next = kept.length === 0 ? withoutReadouts : { ...withoutReadouts, readouts: kept }
@@ -996,8 +1007,9 @@ export interface FitResult {
 }
 
 /** The run options among `fit`'s options, for `runAlgorithm`. */
-function runOptionsOf(options: Partial<Omit<RunOptions, 'maxSteps'>>): Omit<RunOptions, 'maxSteps' | 'key'> {
+function runOptionsOf(options: Partial<Omit<RunOptions, 'maxSteps'>>): Omit<RunOptions, 'maxSteps'> {
   return {
+    ...(options.key === undefined ? {} : { key: options.key }),
     ...(options.seed === undefined ? {} : { seed: options.seed }),
     ...(options.tracer === undefined ? {} : { tracer: options.tracer }),
     ...(options.policy === undefined ? {} : { policy: options.policy }),
@@ -1012,7 +1024,7 @@ function runOptionsOf(options: Partial<Omit<RunOptions, 'maxSteps'>>): Omit<RunO
  *
  * @param model - The module (updated in place with the trained parameters and buffers).
  * @param data - The training data.
- * @param options - Loss or objective, optimiser and epochs or phases, batch size, key, clipping, accumulation,
+ * @param options - Loss or objective, optimiser and epochs or phases, batch size, the run's key or seed, clipping, accumulation,
  *   callbacks, validation, readouts, and the run's tracer and policy.
  * @returns The trained parameters and buffers, per-step losses, the readouts, the phases and the run status.
  * @concept training

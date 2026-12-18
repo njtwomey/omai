@@ -131,8 +131,10 @@ describe('a fit that records at sites', () => {
       expect(toFlat(byStep.observed[family].steps)).toHaveLength(12)
       const logged = byEpoch.run.events.filter((e) => e.type === 'metric' && e.name.startsWith(family.slice(0, -1)))
       expect(logged).toHaveLength(3 * Object.keys(byEpoch.observed[family].values[0] as object).length)
-      for (const [site, value] of Object.entries(byEpoch.observed[family].values[1] as Record<string, number>)) {
-        const minibatches = byStep.observed[family].values.slice(4, 8).map((at) => (at as Record<string, number>)[site])
+      // The first epoch: its minibatch order is drawn from the first step's key in both runs (a later epoch's comes from
+      // the key of the step that begins it, which is another step in a run by minibatch).
+      for (const [site, value] of Object.entries(byEpoch.observed[family].values[0] as Record<string, number>)) {
+        const minibatches = byStep.observed[family].values.slice(0, 4).map((at) => (at as Record<string, number>)[site])
         expect(value).toBeCloseTo((minibatches as number[]).reduce((a, b) => a + b, 0) / 4, 12)
       }
     }

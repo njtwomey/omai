@@ -1325,9 +1325,10 @@ export interface AdversarialStep {
  * ```ts
  * import { adversarialTrainStep, trainState, mlp } from 'omai-engine/nn'
  * import { sgd } from 'omai-engine/optim'
+ * import { key } from 'omai-engine/random'
  * const m = mlp([2, 4, 2])
  * const opt = sgd({ learningRate: 0.1 })
- * adversarialTrainStep(m, trainState(m, opt), [[0.5, -0.5], [-1, 1]], [0, 1], opt, { attack: { epsilon: 0.1, steps: 3 } }).state.step // => 1
+ * adversarialTrainStep(m, trainState(m, opt, key(0)), [[0.5, -0.5], [-1, 1]], [0, 1], opt, { attack: { epsilon: 0.1, steps: 3 } }).state.step // => 1
  * ```
  */
 export function adversarialTrainStep(

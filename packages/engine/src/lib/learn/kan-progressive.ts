@@ -230,7 +230,6 @@ function progressiveAlgorithm(
       epochs: Math.max(1, trainPhases) * 4,
       ...(h.batchSize === undefined ? {} : { batchSize: h.batchSize }),
       ...(h.clipNorm === undefined ? {} : { clipNorm: h.clipNorm }),
-      key: makeKey(1),
       ...(regularise
         ? { penalty: (params: Params) => kanPenalties(model, params, reference, weights, holder.held).total }
         : {}),
