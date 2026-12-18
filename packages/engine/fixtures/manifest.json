@@ -1142,6 +1142,14 @@
       "cases": 5
     },
     {
+      "fixture": "gp/multi_fidelity.json",
+      "source": "oracle/cases/gp/multi_fidelity.py",
+      "reference": {
+        "numpy": "2.5.4"
+      },
+      "cases": 2
+    },
+    {
       "fixture": "gp/regression.json",
       "source": "oracle/cases/gp/regression.py",
       "reference": {
