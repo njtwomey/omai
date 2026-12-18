@@ -26,19 +26,18 @@ import { choice, dict, int, real } from '../space/index.ts'
 import { fromStorage, item, type Tensor, type TensorLike, toArray } from '../tensor/index.ts'
 import {
   type Algorithm,
-  type ChannelTable,
+  channelSchema,
   channels,
   divergedIfNotFinite,
   type ObservationOf,
-  type RealSteps,
   type RunStatus,
   runAlgorithm,
-  stepChannels,
-  type TensorSteps,
 } from '../trace/index.ts'
 import { covarianceChain, mahalanobisSteps } from './_chains.ts'
 import {
   type CovarianceModel,
+  type CStepChannels,
+  cStepChannels,
   ENVELOPE_FIT,
   type EnvelopeAnswers,
   MAHALANOBIS_PREDICT,
@@ -134,30 +133,6 @@ function oneCStep(m: MatrixView, s: CStepState, h: number): CStepState {
   return { support: rows, location, covariance, logdet: logdetOf(covariance), previous: s.logdet }
 }
 
-/** What {@link cStepAlgorithm} and {@link fastMcdAlgorithm} write. */
-export interface CStepChannels {
-  readonly logdet: RealSteps
-  readonly determinant: RealSteps
-  readonly change: RealSteps
-  readonly subset: TensorSteps<'int32'>
-}
-
-/**
- * The channels of {@link cStepAlgorithm} and {@link fastMcdAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { cStepChannels } from 'omai-engine/covariance'
- * Object.keys(cStepChannels) // => ['logdet', 'determinant', 'change', 'subset']
- * ```
- */
-export const cStepChannels: ChannelTable<CStepChannels> = {
-  logdet: stepChannels.real('log-determinant of the current h-subset covariance', 'lower'),
-  determinant: stepChannels.real('determinant of the current h-subset covariance', 'lower'),
-  change: stepChannels.real('the fall of the log-determinant in the step'),
-  subset: stepChannels.int32('row indices in the current h-subset', 'h'),
-}
-
 /**
  * The concentration steps of FastMCD (Rousseeuw and Van Driessen 1999; sklearn's `_c_step`) as a traced
  * {@link Algorithm}: each step keeps the `h` rows nearest (in Mahalanobis distance) to the current mean and
@@ -184,20 +159,7 @@ export function cStepAlgorithm(
   return {
     name: 'mcd-c-step',
     config: { h },
-    schema: channels({
-      metrics: {
-        logdet: {
-          description: cStepChannels.logdet.description,
-          direction: 'lower',
-          quantity: 'objective',
-        },
-        determinant: { description: cStepChannels.determinant.description, direction: 'lower' },
-        change: { description: cStepChannels.change.description, quantity: 'change' },
-      },
-      tensors: {
-        subset: { role: 'state', description: cStepChannels.subset.description, shape: ['h'] },
-      },
-    }),
+    schema: channelSchema(cStepChannels),
     init: () => {
       const rows = [...support]
       const { location, covariance } = meanAndCovariance(m, rows)

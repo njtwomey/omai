@@ -12,7 +12,7 @@ import { asTensor, type TensorLike, toArray } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
-  channels,
+  channelSchema,
   divergedIfNotFinite,
   type ObservationOf,
   type RealSteps,
@@ -21,6 +21,7 @@ import {
   type TensorSteps,
   type TraceTarget,
   traceTarget,
+  withRole,
 } from '../trace/index.ts'
 import { graphicalLasso, graphicalLassoObjective } from './graphical-lasso.ts'
 
@@ -84,12 +85,12 @@ export interface AdaptiveGraphicalLassoChannels {
  * ```
  */
 export const adaptiveGraphicalLassoChannels: ChannelTable<AdaptiveGraphicalLassoChannels> = {
-  gap: stepChannels.real('the primal-dual gap of the round', 'lower'),
-  objective: stepChannels.real('the weighted L1-penalised negative log-likelihood of the round', 'lower'),
+  gap: stepChannels.real('the primal-dual gap of the round', 'lower', 'gap'),
+  objective: stepChannels.real('the weighted L1-penalised negative log-likelihood of the round', 'lower', 'objective'),
   edges: stepChannels.real('the number of active off-diagonal edges in the precision matrix'),
-  change: stepChannels.real('the largest change of a precision entry since the previous round'),
-  precision: stepChannels.float64('the sparse precision matrix', 'p', 'p'),
-  weights: stepChannels.float64('the penalty weights of the round', 'p', 'p'),
+  change: stepChannels.real('the largest change of a precision entry since the previous round', undefined, 'change'),
+  precision: withRole('param', stepChannels.float64('the sparse precision matrix', 'p', 'p')),
+  weights: withRole('state', stepChannels.float64('the penalty weights of the round', 'p', 'p')),
 }
 
 /**
@@ -137,30 +138,7 @@ export function adaptiveGraphicalLassoAlgorithm(
   return {
     name: 'adaptive-graphical-lasso',
     config: { alpha, gamma, epsilon, rounds },
-    schema: channels({
-      metrics: {
-        gap: {
-          description: adaptiveGraphicalLassoChannels.gap.description,
-          direction: 'lower',
-          quantity: 'gap',
-        },
-        objective: {
-          description: adaptiveGraphicalLassoChannels.objective.description,
-          direction: 'lower',
-          quantity: 'objective',
-        },
-        edges: { description: adaptiveGraphicalLassoChannels.edges.description },
-        change: { description: adaptiveGraphicalLassoChannels.change.description, quantity: 'change' },
-      },
-      tensors: {
-        precision: {
-          role: 'param',
-          description: adaptiveGraphicalLassoChannels.precision.description,
-          shape: ['p', 'p'],
-        },
-        weights: { role: 'state', description: adaptiveGraphicalLassoChannels.weights.description, shape: ['p', 'p'] },
-      },
-    }),
+    schema: channelSchema(adaptiveGraphicalLassoChannels),
     init: () => {
       const initial = options.initial ?? 'glasso'
       if (initial === 'inverse' || typeof initial !== 'string') {

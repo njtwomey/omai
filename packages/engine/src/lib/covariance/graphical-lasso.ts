@@ -23,13 +23,9 @@ import { empiricalCovariance } from '../stats/index.ts'
 import { asTensor, item, type TensorLike, toArray, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
-  type ChannelTable,
-  channels,
+  channelSchema,
   type ObservationOf,
-  type RealSteps,
   runAlgorithm,
-  stepChannels,
-  type TensorSteps,
   type TraceTarget,
   toleranceStop,
   traceTarget,
@@ -38,7 +34,9 @@ import { covarianceChain } from './_chains.ts'
 import {
   type CovarianceModel,
   GRAPHICAL_LASSO_FIT,
+  type GraphicalLassoChannels,
   type GraphicalLassoFitChannels,
+  graphicalLassoChannels,
   MAHALANOBIS_PREDICT,
   type MahalanobisAnswers,
   type MahalanobisPredictChannels,
@@ -150,32 +148,6 @@ export interface GraphicalLassoAlgorithmOptions {
   readonly start?: { readonly covariance: readonly (readonly number[])[] }
 }
 
-/** What {@link graphicalLassoAlgorithm} writes. */
-export interface GraphicalLassoChannels {
-  readonly gap: RealSteps
-  readonly objective: RealSteps
-  readonly edges: RealSteps
-  readonly precision: TensorSteps<'float64'>
-  readonly covariance: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link graphicalLassoAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { graphicalLassoChannels } from 'omai-engine/covariance'
- * Object.keys(graphicalLassoChannels) // => ['gap', 'objective', 'edges', 'precision', 'covariance']
- * ```
- */
-export const graphicalLassoChannels: ChannelTable<GraphicalLassoChannels> = {
-  gap: stepChannels.real('the primal-dual gap', 'lower'),
-  objective: stepChannels.real('the L1-penalised negative log-likelihood objective', 'lower'),
-  edges: stepChannels.real('the number of active off-diagonal edges in the precision matrix'),
-  precision: stepChannels.float64('the sparse precision matrix', 'p', 'p'),
-  covariance: stepChannels.float64('the estimated covariance matrix', 'p', 'p'),
-}
-
 /**
  * The graphical lasso (Friedman, Hastie and Tibshirani 2008; sklearn's `graphical_lasso` with coordinate descent) as a
  * traced {@link Algorithm}: each step sweeps the columns, solving each column's lasso in the Gram form through
@@ -212,21 +184,7 @@ export function graphicalLassoAlgorithm(
   return {
     name: 'graphical-lasso',
     config: { alpha: typeof alpha === 'number' ? alpha : 'matrix', tol },
-    schema: channels({
-      metrics: {
-        gap: { description: graphicalLassoChannels.gap.description, direction: 'lower', quantity: 'gap' },
-        objective: {
-          description: graphicalLassoChannels.objective.description,
-          direction: 'lower',
-          quantity: 'objective',
-        },
-        edges: { description: graphicalLassoChannels.edges.description },
-      },
-      tensors: {
-        precision: { role: 'param', description: graphicalLassoChannels.precision.description, shape: ['p', 'p'] },
-        covariance: { role: 'state', description: graphicalLassoChannels.covariance.description, shape: ['p', 'p'] },
-      },
-    }),
+    schema: channelSchema(graphicalLassoChannels),
     init: () => {
       if (unpenalised) {
         const precision = toArray(linalg.inv(s as number[][])) as number[][]

@@ -40,7 +40,16 @@ import {
   transpose,
   type Value,
 } from '../tensor/index.ts'
-import { channels, openRun, type RunHandle, type Span, type TraceTarget, traceTarget, untimed } from '../trace/index.ts'
+import {
+  channelSchema,
+  channels,
+  openRun,
+  type RunHandle,
+  type Span,
+  type TraceTarget,
+  traceTarget,
+  untimed,
+} from '../trace/index.ts'
 import { covarianceChain } from './_chains.ts'
 import { invert } from './_invert.ts'
 import {
@@ -49,6 +58,7 @@ import {
   type MahalanobisPredictChannels,
   SCATTER_FIT,
   type ScatterFitChannels,
+  scatterChannels,
 } from './channels.ts'
 import { type CovarianceParams, type CovarianceVerbs, covarianceVerbs } from './shrinkage.ts'
 
@@ -140,16 +150,7 @@ function scatterRun(o: Loop): RunHandle | undefined {
     name: o.who,
     seed: null,
     config: { tol: o.tol, maxIter: o.maxIter },
-    schema: channels({
-      metrics: {
-        change: {
-          description: 'the largest change of the scatter, relative to its largest entry',
-          direction: 'lower',
-          quantity: 'change',
-        },
-      },
-      tensors: { scatter: { role: 'param', description: 'the scatter matrix', shape: ['p', 'p'] } },
-    }),
+    schema: channelSchema(scatterChannels, { omit: ['weights'] }),
   }
   return openRun(o.trace, info)
 }

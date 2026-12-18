@@ -29,15 +29,7 @@ import {
   transpose,
   type Value,
 } from '../tensor/index.ts'
-import {
-  type Algorithm,
-  type ChannelTable,
-  channels,
-  type ObservationOf,
-  type RealSteps,
-  stepChannels,
-  type TensorSteps,
-} from '../trace/index.ts'
+import { type Algorithm, channelSchema, type ObservationOf } from '../trace/index.ts'
 import { covarianceChain } from './_chains.ts'
 import { invert } from './_invert.ts'
 import {
@@ -46,6 +38,8 @@ import {
   type MahalanobisPredictChannels,
   STUDENT_T_FIT,
   type StudentTFitChannels,
+  type StudentTSeries,
+  studentTSeries,
 } from './channels.ts'
 import { type CovarianceParams, type CovarianceVerbs, covarianceVerbs } from './shrinkage.ts'
 
@@ -73,34 +67,6 @@ export interface StudentTFitState {
   /** The weight of each observation under the state: small for the far ones. */
   readonly weights: number[]
   readonly iterations: number
-}
-
-/** What {@link multivariateStudentTAlgorithm} writes. */
-export interface StudentTSeries {
-  readonly logLikelihood: RealSteps
-  readonly df: RealSteps
-  readonly gain: RealSteps
-  readonly location: TensorSteps<'float64'>
-  readonly scatter: TensorSteps<'float64'>
-  readonly weights: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link multivariateStudentTAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { studentTSeries } from 'omai-engine/covariance'
- * Object.keys(studentTSeries) // => ['logLikelihood', 'df', 'gain', 'location', 'scatter', 'weights']
- * ```
- */
-export const studentTSeries: ChannelTable<StudentTSeries> = {
-  logLikelihood: stepChannels.real('the log likelihood of the data', 'higher'),
-  df: stepChannels.real('the degrees of freedom'),
-  gain: stepChannels.real('what the step gained in log likelihood per observation', 'lower'),
-  location: stepChannels.float64('the location', 'p'),
-  scatter: stepChannels.float64('the scatter matrix', 'p', 'p'),
-  weights: stepChannels.float64('the weight of each observation', 'n'),
 }
 
 // The squared Mahalanobis distance of every row and the log determinant of the scatter.
@@ -194,22 +160,7 @@ export function multivariateStudentTAlgorithm(
   return {
     name: 'multivariate-student-t',
     config: { df: fixed ?? 'estimated', tol },
-    schema: channels({
-      metrics: {
-        logLikelihood: {
-          description: studentTSeries.logLikelihood.description,
-          direction: 'higher',
-          quantity: 'objective',
-        },
-        df: { description: studentTSeries.df.description },
-        gain: { description: studentTSeries.gain.description, direction: 'lower', quantity: 'change' },
-      },
-      tensors: {
-        location: { role: 'param', description: studentTSeries.location.description, shape: ['p'] },
-        scatter: { role: 'param', description: studentTSeries.scatter.description, shape: ['p', 'p'] },
-        weights: { role: 'state', description: studentTSeries.weights.description, shape: ['n'] },
-      },
-    }),
+    schema: channelSchema(studentTSeries),
     init: () => {
       // The sample moments, and the given df or a middling one.
       const location = mean(rows, 0)

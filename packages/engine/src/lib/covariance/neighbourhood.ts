@@ -16,7 +16,7 @@ import {
   type Algorithm,
   type ChannelTable,
   type CountSteps,
-  channels,
+  channelSchema,
   divergedIfNotFinite,
   type ObservationOf,
   type RealSteps,
@@ -25,6 +25,7 @@ import {
   type TensorSteps,
   type TraceTarget,
   traceTarget,
+  withRole,
 } from '../trace/index.ts'
 import { precisionGraph } from './evaluation.ts'
 
@@ -115,7 +116,7 @@ export interface NeighbourhoodSelectionChannels {
  */
 export const neighbourhoodSelectionChannels: ChannelTable<NeighbourhoodSelectionChannels> = {
   neighbours: stepChannels.integer('the number of non-zero coefficients over the nodes regressed so far'),
-  coefficients: stepChannels.float64('the lasso coefficients of each node on the others', 'p', 'p'),
+  coefficients: withRole('param', stepChannels.float64('the lasso coefficients of each node on the others', 'p', 'p')),
 }
 
 /**
@@ -144,18 +145,7 @@ export function neighbourhoodSelectionAlgorithm(
   return {
     name: 'neighbourhood-selection',
     config: { penalty, standardise: options.standardise ?? true },
-    schema: channels({
-      metrics: {
-        neighbours: { description: neighbourhoodSelectionChannels.neighbours.description },
-      },
-      tensors: {
-        coefficients: {
-          role: 'param',
-          description: neighbourhoodSelectionChannels.coefficients.description,
-          shape: ['p', 'p'],
-        },
-      },
-    }),
+    schema: channelSchema(neighbourhoodSelectionChannels),
     init: () => ({ node: 0, coefficients: Array.from({ length: p }, () => new Array<number>(p).fill(0)) }),
     step: (st) => {
       const a = st.node
@@ -250,7 +240,7 @@ export interface ClimeChannels {
 export const climeChannels: ChannelTable<ClimeChannels> = {
   nonzeros: stepChannels.integer('the number of non-zero entries over the columns solved so far'),
   objective: stepChannels.real('the l1 norm of the column just solved', 'lower'),
-  columns: stepChannels.float64('the columns of the CLIME estimate', 'p', 'p'),
+  columns: withRole('param', stepChannels.float64('the columns of the CLIME estimate', 'p', 'p')),
 }
 
 /**
@@ -279,13 +269,7 @@ export function climeAlgorithm(
   return {
     name: 'clime',
     config: { lambda },
-    schema: channels({
-      metrics: {
-        nonzeros: { description: climeChannels.nonzeros.description },
-        objective: { description: climeChannels.objective.description, direction: 'lower' },
-      },
-      tensors: { columns: { role: 'param', description: climeChannels.columns.description, shape: ['p', 'p'] } },
-    }),
+    schema: channelSchema(climeChannels),
     init: () => ({ column: 0, columns: Array.from({ length: p }, () => new Array<number>(p).fill(0)) }),
     step: (st) => {
       const j = st.column

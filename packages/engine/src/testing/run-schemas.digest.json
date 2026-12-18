@@ -139,12 +139,12 @@
     "covarianceEstimator": "95abca86763424ca",
     "covarianceSelectionEstimator": "ae6f4af48f931420",
     "ellipticEnvelope": "4936025b85ad6c87",
-    "ellipticEnvelope:ledoit-wolf": "17a68a25b5c6fddc",
+    "ellipticEnvelope:ledoit-wolf": "05c231c20b57aa9e",
     "graphicalLassoEstimator": "e5763c19366de76c",
     "graphicalLassoSelectionEstimator": "eb19cb1c891bef0d",
     "minCovDet": "6ea61d9f9a823c63",
-    "mEstimatorScatterEstimator": "e9ceb3fb1b6411c8",
-    "tylerScatterEstimator": "8f18985a9c0ba53a",
+    "mEstimatorScatterEstimator": "a0ccd759ef249a3d",
+    "tylerScatterEstimator": "5b0e2725eb66ded3",
     "multivariateStudentTEstimator": "e2c3213271dec6bd",
     "nonlinearShrinkageEstimator": "4194b27aaa157fff",
     "poetEstimator": "3f8c432acff57bc3",
@@ -160,8 +160,8 @@
     "selectGraphicalLassoPenalty": "da120f1a8a135998",
     "shrinkagePath": "fd5c25bea6be5f3e",
     "selectCovariance": "fe8b7a8acb5302a9",
-    "tylerScatter": "27ac2e8324aeac89",
-    "mEstimatorScatter": "8329d7046e2c6394"
+    "tylerScatter": "c6f1b41714385d6f",
+    "mEstimatorScatter": "676184ceed46bf82"
   },
   "data": {
     "streamAlgorithm": "c77810dd4a230283",
