@@ -1129,6 +1129,25 @@
       "cases": 39
     },
     {
+      "fixture": "gam/backfitting.json",
+      "source": "oracle/cases/gam/backfitting.py",
+      "reference": {
+        "scipy": "1.18.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 3
+    },
+    {
+      "fixture": "gam/estimators.json",
+      "source": "oracle/cases/gam/estimators.py",
+      "reference": {
+        "scipy": "1.18.1",
+        "numpy": "2.5.4",
+        "scikit-learn": "1.9.1"
+      },
+      "cases": 11
+    },
+    {
       "fixture": "gam/extended.json",
       "source": "oracle/cases/gam/extended.py",
       "reference": {
@@ -1146,6 +1165,15 @@
       "cases": 8
     },
     {
+      "fixture": "gam/neural.json",
+      "source": "oracle/cases/gam/neural.py",
+      "reference": {
+        "scipy": "1.18.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 3
+    },
+    {
       "fixture": "gam/outer.json",
       "source": "oracle/cases/gam/outer.py",
       "reference": {
@@ -1153,6 +1181,15 @@
         "scipy": "1.18.1"
       },
       "cases": 4
+    },
+    {
+      "fixture": "gam/posterior.json",
+      "source": "oracle/cases/gam/posterior.py",
+      "reference": {
+        "statsmodels": "0.15.0",
+        "scipy": "1.18.1"
+      },
+      "cases": 16
     },
     {
       "fixture": "gam/reml.json",
