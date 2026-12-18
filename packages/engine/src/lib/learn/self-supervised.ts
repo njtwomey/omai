@@ -10,7 +10,7 @@
  */
 
 import { stopGradient } from '../autodiff/index.ts'
-import { OmaiError } from '../base/index.ts'
+import { OmaiError, range } from '../base/index.ts'
 import { cosineEmbedding, ntXent } from '../losses/index.ts'
 import {
   type ApplyContext,
@@ -593,7 +593,7 @@ function verbsOf(model: JointEmbedding, state: State, h: SelfSupervisedHyper) {
       const key = options.key ?? makeKey(0)
       return [view(x, foldIn(key, 0)), view(x, foldIn(key, 1))]
     },
-    featureNamesOut: () => Array.from({ length: h.code }, (_, i) => `code${i}`),
+    featureNamesOut: () => range(h.code).map((i) => `code${i}`),
   }
 }
 

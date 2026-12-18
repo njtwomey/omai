@@ -11,6 +11,7 @@
  */
 
 import { grad } from '../../autodiff/index.ts'
+import { range } from '../../base/index.ts'
 import { rowCount, type TabularData, take } from '../../data/index.ts'
 import { globalNorm, sharpness } from '../../optim/index.ts'
 import { add, item, stack, type Tensor, treeMap, type Value } from '../../tensor/index.ts'
@@ -51,7 +52,7 @@ export interface GradientNoise {
  * ```
  */
 export function rowLosses(loss: RowsLoss, params: Params, data: TabularData): Tensor<'float64'> {
-  const each = Array.from({ length: rowCount(data) }, (_, i) => loss(params, take(data, [i])))
+  const each = range(rowCount(data)).map((i) => loss(params, take(data, [i])))
   return stack(each) as Tensor<'float64'>
 }
 

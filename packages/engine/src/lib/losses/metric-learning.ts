@@ -5,7 +5,7 @@
  * without which a batch may hold no pair at all.
  */
 
-import { OmaiError } from '../base/index.ts'
+import { OmaiError, range } from '../base/index.ts'
 import { foldIn, type Key, permutation } from '../random/index.ts'
 import {
   add,
@@ -314,7 +314,7 @@ export function classBalancedBatch(labels: TensorLike, options: BalancedBatchOpt
   if (!(wanted >= 1 && options.perClass >= 1))
     throw new OmaiError('value', 'classBalancedBatch: needs rows, at least one class and one row of each')
   const order = sliceAxis(permutation(foldIn(options.key, 0), count), 0, 0, wanted)
-  const chosen = Array.from({ length: wanted }, (_, i) => {
+  const chosen = range(wanted).map((i) => {
     const which = take(present, take(order, i, 0) as Tensor, 0) as Tensor
     const [rows] = nonzero(equal(y, which)) as [Tensor]
     const size = rows.shape[0] ?? 0

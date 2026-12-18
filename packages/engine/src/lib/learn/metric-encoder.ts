@@ -9,7 +9,7 @@
  */
 
 import { valueAndGrad } from '../autodiff/index.ts'
-import { type Json, OmaiError } from '../base/index.ts'
+import { type Json, OmaiError, range } from '../base/index.ts'
 import {
   classBalancedBatch,
   type MiningStrategy,
@@ -504,7 +504,7 @@ export function metricEncoder(hyper: Partial<MetricEncoderHyper> = {}): MetricEn
           nFeaturesIn: p.widths[0] as number,
           transform,
           predict: transform,
-          featureNamesOut: () => Array.from({ length: width }, (_, i) => `code${i}`),
+          featureNamesOut: () => range(width).map((i) => `code${i}`),
           retrieve: (queries: TensorLike, gallery: TensorLike, k = 1): Tensor =>
             topk(mul(cdist(transform(queries), transform(gallery)), -1), k).indices as Tensor,
           recall,

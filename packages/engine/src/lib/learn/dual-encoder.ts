@@ -10,7 +10,7 @@
  */
 
 import { valueAndGrad } from '../autodiff/index.ts'
-import { type Json, OmaiError } from '../base/index.ts'
+import { type Json, OmaiError, range } from '../base/index.ts'
 import { clipLoss, sigmoidContrastive } from '../losses/index.ts'
 import { hitRate } from '../metrics/index.ts'
 import { mlp, type Params, ReLU, Tanh } from '../nn/index.ts'
@@ -443,7 +443,7 @@ export function dualEncoder(hyper: Partial<DualEncoderHyper> = {}): DualEncoder 
           nFeaturesIn: p.leftWidths[0] as number,
           transform,
           predict: transform,
-          featureNamesOut: () => Array.from({ length: width }, (_, i) => `code${i}`),
+          featureNamesOut: () => range(width).map((i) => `code${i}`),
           encodeRight,
           similarity,
           retrieve: (x: TensorLike, gallery: TensorLike, k = 1): Tensor =>

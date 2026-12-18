@@ -9,7 +9,7 @@
  */
 
 import { valueAndGrad } from '../autodiff/index.ts'
-import { type Json, OmaiError } from '../base/index.ts'
+import { type Json, OmaiError, range } from '../base/index.ts'
 import {
   classBalancedBatch,
   crossEntropy,
@@ -516,7 +516,7 @@ export function fewShotNetwork(hyper: Partial<FewShotNetworkHyper> = {}): FewSho
           // The codes of all rows once; an episode then only picks rows of them.
           const codes = transform(given.x)
           checkRows(given.labels, given.count, shots, queries)
-          const each = Array.from({ length: episodes }, (_, i) => {
+          const each = range(episodes).map((i) => {
             const e = episodeRows(given.labels, ways, shots, queries, foldIn(root, i))
             const support = take(codes, e.support, 0) as Tensor
             const asked = take(codes, e.query, 0) as Tensor
@@ -532,7 +532,7 @@ export function fewShotNetwork(hyper: Partial<FewShotNetworkHyper> = {}): FewSho
           nFeaturesIn: p.widths[0] as number,
           transform,
           predict: transform,
-          featureNamesOut: () => Array.from({ length: width }, (_, i) => `code${i}`),
+          featureNamesOut: () => range(width).map((i) => `code${i}`),
           classify,
           classProbabilities: (support: LearnData, x: TensorLike): Tensor =>
             exp(against(support, x).logProbabilities) as Tensor,
