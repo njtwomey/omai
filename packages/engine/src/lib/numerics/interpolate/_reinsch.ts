@@ -31,7 +31,7 @@ export interface ReinschSystem {
 }
 
 /**
- * The system of knots `xs` (strictly increasing, n >= 5) and weights `w` (positive, one per point).
+ * The system of knots `xs` (strictly increasing, n >= 3) and weights `w` (positive, one per point).
  */
 export function reinschSystem(xs: ArrayLike<number>, w: ArrayLike<number>): ReinschSystem {
   const n = xs.length
@@ -146,6 +146,13 @@ export function reinschScore(system: ReinschSystem, lam: number, qty: Float64Arr
   return { rss, trace: n - lam * spread, deficit: lam * spread }
 }
 
+/** The values moved `by` places towards the end, zeros entering at the start. */
+function shifted(values: Float64Array, by: number): Float64Array {
+  const out = new Float64Array(values.length)
+  for (let i = by; i < values.length; i++) out[i] = values[i - by] ?? 0
+  return out
+}
+
 /** A Float64Array as a float64 vector tensor. */
 const vector = (values: Float64Array): Value => fromStorage(values, [values.length], 'float64')
 
@@ -161,12 +168,13 @@ export function reinschFitted(system: ReinschSystem, lam: number, y: Value): Val
   const qty = add(add(mul(sliceAxis(y, 0, 0, p), a), mul(sliceAxis(y, 0, 1, p + 1), b)), mul(sliceAxis(y, 0, 2, n), c))
   // The pentadiagonal matrix in LAPACK band storage with two sub- and two super-diagonals: ab[2 + i - j, j] = M[i, j].
   const diagonal = add(vector(system.r0), mul(vector(system.e0), lam))
-  const first = sliceAxis(add(vector(system.r1), mul(vector(system.e1), lam)), 0, 0, p - 1)
-  const second = sliceAxis(mul(vector(system.e2), lam), 0, 0, p - 2)
-  const ab = stack(
-    [pad(second, [[2, 0]]), pad(first, [[1, 0]]), diagonal, pad(first, [[0, 1]]), pad(second, [[0, 2]])],
-    0,
-  )
+  // The sub-diagonals are stored with their unused ends 0, so the super-diagonals are the same bands moved right by 1 and 2 (a
+  // shift of the stored values, which also holds for the three and four points where there is no room to slice).
+  const first = add(vector(system.r1), mul(vector(system.e1), lam))
+  const second = mul(vector(system.e2), lam)
+  const firstUp = add(vector(shifted(system.r1, 1)), mul(vector(shifted(system.e1, 1)), lam))
+  const secondUp = mul(vector(shifted(system.e2, 2)), lam)
+  const ab = stack([secondUp, firstUp, diagonal, first, second], 0)
   const gamma = solveBanded([2, 2], ab, qty)
   const q = add(add(pad(mul(gamma, a), [[0, 2]]), pad(mul(gamma, b), [[1, 1]])), pad(mul(gamma, c), [[2, 0]]))
   return sub(y, div(mul(q, lam), w))

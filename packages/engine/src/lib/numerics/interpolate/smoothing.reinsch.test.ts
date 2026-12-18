@@ -240,7 +240,8 @@ describe('the Reinsch smoothing spline against the dense route', () => {
     expect(code(() => I.makeSmoothingSpline(p.x, p.y, { w: p.w.slice(1) }))).toBe('shape')
     expect(code(() => I.makeSmoothingSpline(p.x, p.y, { lam: -1 }))).toBe('value')
     expect(code(() => I.makeSmoothingSpline(p.x, p.y, { lam: Number.NaN }))).toBe('value')
-    expect(code(() => I.makeSmoothingSpline(p.x.slice(0, 4), p.y.slice(0, 4)))).toBe('value')
+    // Fewer than three points cannot bend at all (four used to be refused too: the request NF-11 lifted that).
+    expect(code(() => I.makeSmoothingSpline(p.x.slice(0, 2), p.y.slice(0, 2), { lam: 1 }))).toBe('value')
     expect(code(() => I.makeSmoothingSpline([...p.x.slice(0, 5), 0], p.y.slice(0, 6)))).toBe('value')
     expect(code(() => I.makeSmoothingSpline(p.x, p.y.slice(1)))).toBe('shape')
   })
@@ -261,5 +262,64 @@ describe('the weights of the observations at a point', () => {
       }
       expect(weights.reduce((t, v, j) => t + v * (y[j] ?? 0), 0)).toBeCloseTo(item(fit.spline.evaluate(at)), 12)
     }
+  })
+})
+
+describe('the smoothing spline on three and four points', () => {
+  const small = (n: number): Problem => ({
+    x: [0, 0.5, 1.5, 2, 3].slice(0, n),
+    y: [1, 3, 2, 4, 1].slice(0, n),
+    w: [1, 2, 0.5, 1, 1].slice(0, n),
+  })
+
+  for (const n of [3, 4]) {
+    it(`agrees with the dense route at n = ${n}`, () => {
+      const p = small(n)
+      for (const lam of [1e-3, 0.1, 10, 1e3]) {
+        const dense = denseFit(p, lam)
+        const fit = I.makeSmoothingSpline(p.x, p.y, { w: p.w, lam })
+        const fitted = toFlat(fit.spline.evaluate(p.x) as Value)
+        expect(
+          maxOf(fitted.map((v, i) => Math.abs(v - (dense.fitted[i] as number)))),
+          `fit at lam ${lam}`,
+        ).toBeLessThan(1e-9)
+        expect(fit.degreesOfFreedom, `df at lam ${lam}`).toBeCloseTo(dense.df, 9)
+      }
+    })
+
+    it(`interpolates as the penalty goes to 0 and is the weighted least-squares line as it grows, at n = ${n}`, () => {
+      const p = small(n)
+      const tight = toFlat(I.makeSmoothingSpline(p.x, p.y, { w: p.w, lam: 1e-12 }).spline.evaluate(p.x) as Value)
+      expect(maxOf(tight.map((v, i) => Math.abs(v - (p.y[i] as number))))).toBeLessThan(1e-6)
+      // The weighted least-squares line: slope Sxy / Sxx about the weighted means.
+      const sw = p.w.reduce((a, b) => a + b, 0)
+      const mx = p.x.reduce((a, v, i) => a + (p.w[i] as number) * v, 0) / sw
+      const my = p.y.reduce((a, v, i) => a + (p.w[i] as number) * v, 0) / sw
+      const sxy = p.x.reduce((a, v, i) => a + (p.w[i] as number) * (v - mx) * ((p.y[i] as number) - my), 0)
+      const sxx = p.x.reduce((a, v, i) => a + (p.w[i] as number) * (v - mx) ** 2, 0)
+      const loose = I.makeSmoothingSpline(p.x, p.y, { w: p.w, lam: 1e12 })
+      const fitted = toFlat(loose.spline.evaluate(p.x) as Value)
+      expect(maxOf(fitted.map((v, i) => Math.abs(v - (my + (sxy / sxx) * ((p.x[i] as number) - mx)))))).toBeLessThan(
+        1e-6,
+      )
+      expect(loose.degreesOfFreedom).toBeCloseTo(2, 6)
+    })
+  }
+
+  it('chooses the penalty by GCV at four points but asks for one at three, where the score does not depend on it', () => {
+    const p = small(4)
+    const dense = denseFit(p, I.makeSmoothingSpline(p.x, p.y, { w: p.w }).lam)
+    expect(dense.gcv).toBeGreaterThan(0)
+    const three = small(3)
+    expect(() => I.makeSmoothingSpline(three.x, three.y)).toThrow(/give lam/)
+    expect(() => I.makeSmoothingSpline([0, 1], [1, 2], { lam: 1 })).toThrow(expect.objectContaining({ code: 'value' }))
+  })
+
+  it('is differentiable in the data at three points', () => {
+    const p = small(3)
+    const slope = grad((v: Value) => sum(I.makeSmoothingSpline(p.x, v, { lam: 0.3 }).spline.evaluate(1)))(
+      tensor(p.y),
+    ) as Tensor
+    expect(toFlat(slope).reduce((a, b) => a + b, 0)).toBeCloseTo(1, 9)
   })
 })

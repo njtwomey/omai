@@ -1329,12 +1329,14 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
 - `splines.ts`: `cubicSpline` (natural, clamped, not-a-knot, periodic, explicit), `cubicHermiteSpline`, `bspline`,
   `bsplineBasisElement`, `makeInterpSpline`, `makeLsqSpline`, `notAKnot`.
 - `shape-preserving.ts`: `pchip`, `akima` (and makima).
-- `smoothing.ts`: `makeSmoothingSpline` (Reinsch's method: one penalty is an O(n) pentadiagonal solve, GCV by golden section),
+- `smoothing.ts`: `makeSmoothingSpline` (Reinsch's method: one penalty is an O(n) pentadiagonal solve, GCV by golden section; three
+  points and up, the penalty given at three),
   `univariateSpline` and `univariateSplineAlgorithm` (one knot insertion per step; `spline/` paths).
 - `_reinsch.ts`: the system of Reinsch's method on bands (Q, R, Q^T W^-1 Q), the residuals and trace of the smoother for one
   penalty from the banded kernels of `linalg/_banded.ts`, and the fitted values as tensor operations (differentiable in y).
-- `polynomial.ts`: `barycentric`, `barycentricWeights`, `lagrange`, `chebyshevNodes`, `equispacedNodes`,
-  `chebyshevInterpolant`, `lebesgueConstant`, `runge`.
+- `polynomial.ts`: `barycentric` (with the exact `derivative` of any order), `barycentricWeights`, `differentiationMatrix`
+  (Welfert's recursion), `lagrange`, `chebyshevNodes`, `equispacedNodes`, `chebyshevInterpolant`, `lebesgueFunction` (the sum
+  of |l_j(x)| on points) and `lebesgueConstant` (its maximum on a grid), `runge`.
 - `grid.ts`: `interp`, `interp1d`, `regularGridInterpolator`, `griddata` (nearest, linear, natural).
 - `scattered.ts`: `rbfInterpolator`, `naturalNeighbourWeights` and `naturalNeighbour` (Sibson),
   `inverseDistanceWeighting`.
