@@ -7,7 +7,6 @@
  * matrix are the truth.
  */
 
-import { OmaiError } from '../base/index.ts'
 import { type DatasetGenerator, type RegressionData, xy } from '../data/index.ts'
 import { pinv } from '../numerics/linalg/index.ts'
 import { foldIn, type Key, normal, randint, uniform } from '../random/index.ts'
@@ -128,8 +127,8 @@ export function cocktailPartySources(
 }
 
 /**
- * Sources heard in a room by microphones: speakers at random places in the unit square, the first `sources` microphones
- * each near one of them and the others anywhere, and the gain from a source to a microphone `1 / (distance + 0.1)`. The
+ * Sources heard in a room by microphones: speakers at random places in the unit square, a microphone near each of them and
+ * `extraMicrophones` more anywhere, and the gain from a source to a microphone `1 / (distance + 0.1)`. The
  * data are the microphone signals `[n, microphones]` (the sources mixed, plus Gaussian noise if asked) and the targets the
  * sources `[n, sources]` ({@link cocktailPartySources}). The truth has the sources, the mixing matrix `[microphones,
  * sources]`, its pseudo-inverse, the places, the kind of each source and the sampling rate; with no noise the unmixing
@@ -140,7 +139,7 @@ export function cocktailPartySources(
  * ```ts
  * import { generate } from 'omai-engine/data'
  * import { cocktailParty } from 'omai-engine/datasets'
- * generate(cocktailParty, { knobs: { n: 50, sources: 3, microphones: 4 } }).data.x.shape // => [50, 4]
+ * generate(cocktailParty, { knobs: { n: 50, sources: 3, extraMicrophones: 1 } }).data.x.shape // => [50, 4]
  * ```
  */
 export const cocktailParty: DatasetGenerator<RegressionData> = {
@@ -150,10 +149,10 @@ export const cocktailParty: DatasetGenerator<RegressionData> = {
   knobs: dict({
     n: int(2, 1_000_000, { label: 'samples', description: 'The number of samples per microphone.', default: 4000 }),
     sources: int(2, 12, { label: 'sources', description: 'The number of sources in the room.', default: 3 }),
-    microphones: int(2, 16, {
-      label: 'microphones',
-      description: 'The number of microphones; at least as many as the sources.',
-      default: 3,
+    extraMicrophones: int(0, 8, {
+      label: 'extra microphones',
+      description: 'Microphones beyond one per source (each source has one near it, the extra ones stand anywhere).',
+      default: 0,
     }),
     rate: real(1000, 48_000, { label: 'sampling rate', description: 'Samples per second.', default: 8000 }),
     noise: real(0, 5, {
@@ -165,10 +164,8 @@ export const cocktailParty: DatasetGenerator<RegressionData> = {
   generate: (k, knobs) => {
     const n = knobs['n'] as number
     const count = knobs['sources'] as number
-    const mics = knobs['microphones'] as number
+    const mics = count + (knobs['extraMicrophones'] as number)
     const rate = knobs['rate'] as number
-    if (mics < count)
-      throw new OmaiError('value', `cocktailParty: ${mics} microphones cannot separate ${count} sources`)
     const { sources, kinds } = cocktailPartySources(foldIn(k, 0), n, count, rate)
     const speakers = uniform(foldIn(k, 1), [count, 2])
     const near = add(speakers, mul(normal(foldIn(k, 2), [count, 2]), 0.1))

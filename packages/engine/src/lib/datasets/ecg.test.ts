@@ -5,7 +5,7 @@ import { findPeaks } from '../signal/index.ts'
 import { argmax, item, toFlat } from '../tensor/index.ts'
 import { syntheticBeat, syntheticEcg } from './ecg.ts'
 
-const make = (knobs: Record<string, number>, seed = 7): ReturnType<typeof generate<never>> =>
+const make = (knobs: Record<string, number | string>, seed = 7): ReturnType<typeof generate<never>> =>
   generate(syntheticEcg as never, { knobs, key: key(seed) })
 
 const latent = (g: { truth: { latents?: Readonly<Record<string, unknown>> } }, name: string): number[] =>
@@ -104,6 +104,28 @@ describe('syntheticEcg', () => {
     }
     const data = g.data as never as { events: { label: string }[] }
     expect(data.events.filter((e) => e.label === 'V')).toHaveLength(flags.reduce((t, v) => t + v, 0))
+  })
+
+  it('has the fixed ectopic rhythms: bigeminy alternates and trigeminy puts one in three, with the pauses after', () => {
+    for (const [pattern, every] of [
+      ['bigeminy', 2],
+      ['trigeminy', 3],
+    ] as const) {
+      const g = make({ duration: 60, rate: 100, ectopicPattern: pattern })
+      const flags = latent(g, 'ectopic')
+      flags.forEach((f, i) => {
+        expect(f).toBe(i % every === every - 1 ? 1 : 0)
+      })
+      expect(flags.length).toBeGreaterThan(40)
+      const labels = (g.data as { events: { label: string }[] }).events.map((e) => e.label)
+      expect(labels.filter((l) => l === 'V').length).toBe(flags.filter((f) => f === 1).length)
+      // An early beat comes at 0.7 of the interval and the next one after it at 1.3.
+      const rr = latent(g, 'beatIntervals')
+      const early = rr.filter((_, i) => flags[i + 1] === 1)
+      const pause = rr.filter((_, i) => flags[i] === 1)
+      expect(early.reduce((s, v) => s + v, 0) / early.length).toBeLessThan(0.8 * (60 / 70))
+      expect(pause.reduce((s, v) => s + v, 0) / pause.length).toBeGreaterThan(1.2 * (60 / 70))
+    }
   })
 
   it('is the clean signal when noise and drift are off, and the same for the same key', () => {

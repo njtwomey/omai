@@ -7,7 +7,7 @@
 
 import { type DatasetGenerator, type TimeSeriesData, timeSeries } from '../data/index.ts'
 import { foldIn, normal, uniform } from '../random/index.ts'
-import { dict, int, real } from '../space/index.ts'
+import { choice, dict, int, real } from '../space/index.ts'
 import {
   add,
   arange,
@@ -90,7 +90,9 @@ export function syntheticBeat(rate = 250): Tensor {
  * template of {@link syntheticBeat}. Some beats (`ectopicRate`) come early (at 0.7 of the interval) and
  * look different (no P wave, a taller and wider R, an inverted T), annotated `V` where the others are `N`, as in the
  * MIT-BIH arrhythmia annotations; an early beat is followed by the compensatory pause, and two never follow each other
- * (`ectopicRate` is the chance that a beat after a normal one is ectopic). A baseline drifts slowly (0.3 Hz, amplitude `wander`) and white noise of standard
+ * (`ectopicRate` is the chance that a beat after a normal one is ectopic; `ectopicPattern` can fix the rhythm instead:
+ * bigeminy is a normal beat and an ectopic one in turn, trigeminy two normal beats and an ectopic one, in the runs
+ * the MIT-BIH record 208 is known for). A baseline drifts slowly (0.3 Hz, amplitude `wander`) and white noise of standard
  * deviation `noise` is added. The annotations are the series' events; the truth has the R-peak sample indices and times,
  * the intervals, the ectopic flags, the clean signal and the drift.
  *
@@ -121,6 +123,12 @@ export const syntheticEcg: DatasetGenerator<TimeSeriesData> = {
       label: 'ectopic beats',
       description: 'The chance that a beat after a normal one comes early and looks different (annotated V).',
     }),
+    ectopicPattern: choice(['random', 'bigeminy', 'trigeminy'], {
+      default: 'random',
+      label: 'ectopic rhythm',
+      description:
+        'Random ectopic beats at the ectopic rate, or one in every second (bigeminy) or third (trigeminy) beat, whatever the rate.',
+    }),
     noise: real(0, 0.5, { default: 0.02, label: 'noise', description: 'The standard deviation of white noise (mV).' }),
     wander: real(0, 1, {
       default: 0.1,
@@ -134,6 +142,7 @@ export const syntheticEcg: DatasetGenerator<TimeSeriesData> = {
     const meanRR = 60 / (knobs['heartRate'] as number)
     const variability = knobs['variability'] as number
     const ectopicRate = knobs['ectopicRate'] as number
+    const pattern = knobs['ectopicPattern'] as 'random' | 'bigeminy' | 'trigeminy'
     const noise = knobs['noise'] as number
     const wander = knobs['wander'] as number
     const n = Math.round(duration * rate)
@@ -148,10 +157,15 @@ export const syntheticEcg: DatasetGenerator<TimeSeriesData> = {
     const isEctopic: number[] = []
     let at = 0.3 + start * meanRR
     let early: boolean = false
+    // The normal beats since the last ectopic one, for the fixed rhythms.
+    let normals = 0
     for (let i = 0; i < room && at < duration; i++) {
       times.push(at)
       isEctopic.push(early ? 1 : 0)
-      const nextEarly: boolean = !early && (flip[i] ?? 1) < ectopicRate
+      normals = early ? 0 : normals + 1
+      const comes: boolean =
+        pattern === 'random' ? (flip[i] ?? 1) < ectopicRate : normals >= (pattern === 'bigeminy' ? 1 : 2)
+      const nextEarly: boolean = !early && comes
       const breath = 1 + variability * Math.sin(2 * Math.PI * 0.25 * at + 2 * Math.PI * phase)
       const interval = Math.max(0.25, meanRR * (breath + 0.02 * (jitter[i] ?? 0)))
       at += interval * (nextEarly ? 0.7 : early ? 1.3 : 1)

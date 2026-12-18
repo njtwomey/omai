@@ -5,7 +5,7 @@ import { matmul, mean, square, sub, type Tensor, toArray, toFlat, transpose } fr
 import { cocktailParty, cocktailPartySources } from './cocktail-party.ts'
 
 const made = (seed: number, knobs: Record<string, number> = {}) =>
-  generate(cocktailParty, { key: key(seed), knobs: { n: 8000, sources: 3, microphones: 3, ...knobs } })
+  generate(cocktailParty, { key: key(seed), knobs: { n: 8000, sources: 3, ...knobs } })
 
 const extraOf = (truth: { extra?: Readonly<Record<string, unknown>> }, name: string): Tensor =>
   (truth.extra ?? {})[name] as Tensor
@@ -41,7 +41,7 @@ describe('cocktailParty', () => {
   })
 
   it('mixes the sources by the distance gains and the unmixing recovers them exactly', () => {
-    const { data, truth } = made(2, { sources: 3, microphones: 5 })
+    const { data, truth } = made(2, { sources: 3, extraMicrophones: 2 })
     expect(data.x.shape).toEqual([8000, 5])
     expect(data.y.shape).toEqual([8000, 3])
     const mixing = extraOf(truth, 'mixing')
@@ -55,7 +55,7 @@ describe('cocktailParty', () => {
   })
 
   it('the gain is one over the distance plus a tenth, and a microphone near a source hears it most', () => {
-    const { truth } = made(3, { sources: 3, microphones: 3 })
+    const { truth } = made(3, { sources: 3 })
     const mixing = toArray(extraOf(truth, 'mixing')) as number[][]
     const speakers = toArray(extraOf(truth, 'speakers')) as number[][]
     const mics = toArray(extraOf(truth, 'microphones')) as number[][]
@@ -82,10 +82,6 @@ describe('cocktailParty', () => {
     const slow = made(4, { rate: 16000 })
     expect((slow.truth.extra ?? {})['samplingRate']).toBe(16000)
     expect(toFlat(slow.data.y)).not.toEqual(toFlat(made(4).data.y))
-  })
-
-  it('refuses fewer microphones than sources', () => {
-    expect(() => made(5, { sources: 4, microphones: 3 })).toThrow(/cannot separate/)
   })
 
   it('is the same for the same key', () => {

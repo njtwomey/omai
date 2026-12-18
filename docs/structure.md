@@ -9046,7 +9046,8 @@ built from: `data`, `random`, `dists`, `probprog`, `stochastic`, `graph`, `text`
   `learningCurveSurface` over training size and capacity with the best capacity known at each size) and the
   `tuningTable` generator that evaluates any of them on a grid.
 - `changepoints.ts`: tunable changepoint series (`changepointSeries`: mean, variance and rate shifts, AR regime
-  switches, trend breaks; hazard rate, minimum segment length and noise as knobs) with true changepoints, segment
+  switches, trend breaks; hazard rate or the mean gap between changes, minimum segment length, the smallest jump or ratio
+  between neighbouring segments and noise as knobs) with true changepoints, segment
   parameters and the exact BOCPD predictive (`exactBocpd` with conjugate `SegmentModel`s and constant or run-length
   hazards: run-length posteriors, one-step predictives, evidence; all five kinds run `dynamics`' `filtering.bocpd`, the
   one implementation, checked against the oracle's brute-force enumeration; `conjugateModelOf` maps a generator's model
@@ -9113,8 +9114,14 @@ built from: `data`, `random`, `dists`, `probprog`, `stochastic`, `graph`, `text`
   delayed by a known lag; truth: the lag, the gain and the cross-correlation at every lag).
 - `ecg.ts`: a synthetic electrocardiogram with its annotations (`syntheticEcg`: P, Q, R, S and T waves at known R peaks,
   breathing variability in the intervals, baseline drift, noise, and ectopic beats that come early with a compensatory pause,
-  annotated `V` as in MIT-BIH; truth: R-peak indices and times, intervals, ectopic flags, the clean signal) and the one-beat
+  annotated `V` as in MIT-BIH, at random or in fixed bigeminy or trigeminy; truth: R-peak indices and times, intervals, ectopic
+  flags, the clean signal) and the one-beat
   template `syntheticBeat`.
+- `ar-regimes.ts`: `arRegimes`, a series that switches between autoregressive regimes (stationary coefficients by the step-up from
+  partial autocorrelations, levels at least `minJump` noises apart, scales at least a factor `minRatio` apart, geometric stays of mean
+  `meanGap`); truth: the regime of every step, the innovations, the changepoints, coefficients, levels, scales and transition matrix.
+- `motif-series.ts`: `motifSeries`, several motifs planted at known places with a scale and offset of their own per copy, in noise
+  on a random walk; truth: every copy, the starts of each motif, the shapes, the planted signal and a label per sample.
 - `cocktail-party.ts`: `cocktailParty`, voices, a melody and percussion heard by microphones with gains `1 / (distance + 0.1)`
   (truth: sources, mixing, its pseudo-inverse, the places, the kinds, the sampling rate), and `cocktailPartySources`, the sources alone.
 - `nested-clusters.ts`: `nestedClusters`, groups of points whose centres are the leaves of a random binary tree (a coalescent),

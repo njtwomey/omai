@@ -5,17 +5,17 @@ import { type Tensor, toArray, toFlat } from '../tensor/index.ts'
 import { nestedClusters } from './nested-clusters.ts'
 
 const made = (seed: number, knobs: Record<string, number> = {}) =>
-  generate(nestedClusters, { key: key(seed), knobs: { n: 240, groups: 8, dim: 5, ...knobs } })
+  generate(nestedClusters, { key: key(seed), knobs: { perGroup: 30, groups: 8, dim: 5, ...knobs } })
 
 const extraOf = (truth: { extra?: Readonly<Record<string, unknown>> }, name: string): unknown =>
   (truth.extra ?? {})[name]
 
 describe('nestedClusters', () => {
-  it('has the shapes asked and groups of near-equal size', () => {
+  it('has the shapes asked and groups of equal size', () => {
     const { data, truth } = made(1)
     expect(data.x.shape).toEqual([240, 5])
     const counts = Array.from({ length: 8 }, (_, g) => toFlat(data.y).filter((v) => v === g).length)
-    expect(Math.max(...counts) - Math.min(...counts)).toBeLessThanOrEqual(1)
+    expect(counts).toEqual(Array.from({ length: 8 }, () => 30))
     expect(toFlat(truth.clusters as Tensor)).toEqual(toFlat(data.y))
   })
 
@@ -95,9 +95,5 @@ describe('nestedClusters', () => {
     const a = made(5).truth.extra?.['merges'] as Tensor
     expect(toFlat(made(5).truth.extra?.['merges'] as Tensor)).toEqual(toFlat(a))
     expect(toFlat(made(6).truth.extra?.['merges'] as Tensor)).not.toEqual(toFlat(a))
-  })
-
-  it('refuses fewer points than groups', () => {
-    expect(() => made(7, { n: 4, groups: 8 })).toThrow(/cannot fill/)
   })
 })

@@ -5,7 +5,6 @@
  * and the cut of the tree at any height are the truth a hierarchical clustering and its dendrogram are judged by.
  */
 
-import { OmaiError } from '../base/index.ts'
 import { type ClassificationData, type DatasetGenerator, xyClasses } from '../data/index.ts'
 import { foldIn, type Key, normal, permutation, uniform } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
@@ -67,9 +66,8 @@ function coalescent(key: Key, leaves: number, height: number): MergeRow[] {
 /**
  * Groups of points on a random tree: `groups` leaves of a coalescent tree whose root is at `height`, each leaf a centre
  * reached from the root by a Gaussian random walk of variance one per unit of height along every branch (in `dim`
- * dimensions), and `n` points around the centres with standard deviation `spread`, as even across the groups as they
- * can be and in random order. Two centres whose branches meet at height `h` are at squared distance `2 dim h` on
- * average. The labels are the groups. The truth has the tree as a linkage matrix (`merges`, rows left, right, height,
+ * dimensions), and `perGroup` points around each centre with standard deviation `spread`, in random order. Two centres
+ * whose branches meet at height `h` are at squared distance `2 dim h` on average. The labels are the groups. The truth has the tree as a linkage matrix (`merges`, rows left, right, height,
  * size, with the leaves `0..groups-1` and the merge `i` the node `groups + i`), the `cophenetic` heights between
  * groups, the `centres`, and `labelsAt(h)`: the labels of the points when the tree is cut at height `h` (groups that
  * have merged by then share a label).
@@ -79,7 +77,7 @@ function coalescent(key: Key, leaves: number, height: number): MergeRow[] {
  * ```ts
  * import { generate } from 'omai-engine/data'
  * import { nestedClusters } from 'omai-engine/datasets'
- * generate(nestedClusters, { knobs: { n: 40, groups: 4 } }).data.x.shape // => [40, 5]
+ * generate(nestedClusters, { knobs: { perGroup: 10, groups: 4 } }).data.x.shape // => [40, 5]
  * ```
  */
 export const nestedClusters: DatasetGenerator<ClassificationData> = {
@@ -87,7 +85,11 @@ export const nestedClusters: DatasetGenerator<ClassificationData> = {
   kind: 'classification',
   description: 'Groups of points whose centres sit on a random binary tree, the merge heights and cuts as truth.',
   knobs: dict({
-    n: int(2, 100_000, { label: 'points', description: 'The number of points.', default: 300 }),
+    perGroup: int(1, 10_000, {
+      label: 'points per group',
+      description: 'The number of points around each centre.',
+      default: 40,
+    }),
     groups: int(2, 64, { label: 'groups', description: 'The number of leaves of the tree.', default: 8 }),
     dim: int(1, 50, { label: 'dimensions', description: 'The number of features.', default: 5 }),
     height: real(0.01, 1000, {
@@ -103,12 +105,11 @@ export const nestedClusters: DatasetGenerator<ClassificationData> = {
     }),
   }),
   generate: (k, knobs) => {
-    const n = knobs['n'] as number
     const g = knobs['groups'] as number
+    const n = g * (knobs['perGroup'] as number)
     const d = knobs['dim'] as number
     const root = knobs['height'] as number
     const spread = knobs['spread'] as number
-    if (n < g) throw new OmaiError('value', `nestedClusters: ${n} points cannot fill ${g} groups`)
     const merges = coalescent(foldIn(k, 0), g, root)
     // Which leaves lie under each node (a column of ones), and the height of each node.
     const members = new Map<number, Value>(
@@ -138,7 +139,7 @@ export const nestedClusters: DatasetGenerator<ClassificationData> = {
       [...toFlat(arange(g))].map((j) => position.get(j) as Value),
       0,
     ) as Tensor
-    const group = cast(floor(div(mul(arange(n), g), n)), 'int32')
+    const group = cast(floor(div(arange(n), knobs['perGroup'] as number)), 'int32')
     const order = permutation(foldIn(k, 2), n)
     const assigned = take(group, order) as Tensor<'int32'>
     const x = add(take(centres, assigned), mul(normal(foldIn(k, 3), [n, d]), spread)) as Tensor

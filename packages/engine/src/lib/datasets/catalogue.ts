@@ -7,6 +7,7 @@
 
 import { OmaiError, registry } from '../base/index.ts'
 import type { DatasetGenerator, DatasetRef } from '../data/index.ts'
+import { arRegimes } from './ar-regimes.ts'
 import { spokenDigits } from './audio.ts'
 import { captionedShapes } from './captions.ts'
 import {
@@ -78,6 +79,7 @@ import { mixedSources, sparseCodedSignal, sparseDictionary, toySuperposition, tw
 import { latentFactors } from './latent-factors.ts'
 import { makeClassification, makeMultilabelClassification } from './make-classification.ts'
 import { sCurve, severedSphere, swissRoll, torus } from './manifolds.ts'
+import { motifSeries } from './motif-series.ts'
 import { multiViewImages } from './multiview.ts'
 import { nestedClusters } from './nested-clusters.ts'
 import { fieldImage, signedDistance } from './neural-fields.ts'
@@ -321,6 +323,8 @@ export const datasetGenerators: Readonly<Record<string, DatasetGenerator>> = {
   spokenDigits,
   stepCurve,
   strokeGlyphs,
+  motifSeries,
+  arRegimes,
   noisyDigits,
   pairedShapes,
   shapeTexture,
@@ -517,6 +521,8 @@ export const datasetRegistry: DatasetRegistry = registry<DatasetEntry>([
     ['coupledSeries', 'Coupled series'],
     ['delayedPair', 'A series and its delayed copy'],
     ['syntheticEcg', 'Electrocardiogram with R peaks and ectopic beats'],
+    ['arRegimes', 'Switching autoregressive regimes'],
+    ['motifSeries', 'Several planted motifs with scale and offset varying'],
   ]),
   ...g('text', [
     ['analogyCorpus', 'Planted analogies and clusters'],
