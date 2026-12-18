@@ -2852,6 +2852,22 @@
       "cases": 3
     },
     {
+      "fixture": "nn/blocks/hypernetwork.json",
+      "source": "oracle/cases/nn/blocks/hypernetwork.py",
+      "reference": {
+        "torch": "2.14.1"
+      },
+      "cases": 2
+    },
+    {
+      "fixture": "nn/blocks/image_networks.json",
+      "source": "oracle/cases/nn/blocks/image_networks.py",
+      "reference": {
+        "torch": "2.14.1"
+      },
+      "cases": 10
+    },
+    {
       "fixture": "nn/blocks/masked.json",
       "source": "oracle/cases/nn/blocks/masked.py",
       "reference": {
@@ -2938,6 +2954,14 @@
         "torch": "2.14.1"
       },
       "cases": 17
+    },
+    {
+      "fixture": "nn/linear_regions.json",
+      "source": "oracle/cases/nn/linear_regions.py",
+      "reference": {
+        "torch": "2.14.1"
+      },
+      "cases": 2
     },
     {
       "fixture": "nn/module/attention.json",

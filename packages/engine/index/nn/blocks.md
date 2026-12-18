@@ -6,9 +6,11 @@ Ready-made blocks assembled from the layers, the `nn.blocks` namespace: transfor
 
 Part of [nn](../nn.md).
 
+- function `gMlp`: gMLP image classifier: gated MLP blocks over patches. `src/lib/nn/blocks/image-networks.ts:463` `omai-engine/nn/blocks`
 - function `gatedPixelCnnKernels`: Masks of Gated PixelCNN's vertical and horizontal stacks. `src/lib/nn/blocks/masked.ts:278` `omai-engine/nn/blocks`
 - function `hashRouting`: Hash routing: a fixed table sends each token id to one expert, no router. `src/lib/nn/blocks/experts.ts:335` `omai-engine/nn/blocks`
 - function `hashTable`: Hash table for hash routing: random, or balanced by token frequency. `src/lib/nn/blocks/experts.ts:383` `omai-engine/nn/blocks`
+- function `leNet`: LeNet-5 convolutional classifier for small images, by name. `src/lib/nn/blocks/image-networks.ts:116` `omai-engine/nn/blocks`
 - function `ntmAddress`: Neural Turing machine addressing: content, gate, shift and sharpen into a weighting. `src/lib/nn/blocks/memory.ts:183` `omai-engine/nn/blocks`
 - function `ntmContentWeights`: Neural Turing machine content addressing. `src/lib/nn/blocks/memory.ts:64` `omai-engine/nn/blocks`
 - function `ntmInterpolate`: Neural Turing machine interpolation with the previous weighting. `src/lib/nn/blocks/memory.ts:89` `omai-engine/nn/blocks`
@@ -16,18 +18,25 @@ Part of [nn](../nn.md).
 - function `ntmSharpen`: Neural Turing machine sharpening of a weighting. `src/lib/nn/blocks/memory.ts:142` `omai-engine/nn/blocks`
 - function `ntmShift`: Neural Turing machine circular shift of a weighting. `src/lib/nn/blocks/memory.ts:114` `omai-engine/nn/blocks`
 - function `ntmWrite`: Neural Turing machine memory write. `src/lib/nn/blocks/memory.ts:229` `omai-engine/nn/blocks`
+- function `resNet`: Small ResNet classifier: stages of residual blocks, by name. `src/lib/nn/blocks/image-networks.ts:248` `omai-engine/nn/blocks`
 - function `softMixtureRouting`: Soft mixture-of-experts routing: dispatch and combine weights over tokens and slots. `src/lib/nn/blocks/experts.ts:298` `omai-engine/nn/blocks`
+- function `vgg`: VGG-style classifier of small images: stacked 3x3 convolutions. `src/lib/nn/blocks/image-networks.ts:187` `omai-engine/nn/blocks`
+- function `visionTransformer`: Small vision transformer (ViT) classifier, by name. `src/lib/nn/blocks/image-networks.ts:413` `omai-engine/nn/blocks`
 
 - algorithm `contrastiveDivergenceAlgorithm`: Train an RBM by contrastive divergence. `src/lib/nn/blocks/rbm.ts:471` `omai-engine/nn/blocks`
 - algorithm `generationAlgorithm`: Text generation, one token per step. `src/lib/nn/blocks/sequence-generation.ts:121` `omai-engine/nn/blocks`
 - algorithm `hopfieldRecallAlgorithm`: Hopfield network recall. `src/lib/nn/blocks/hopfield.ts:291` `omai-engine/nn/blocks`
 - algorithm `modernHopfieldAlgorithm`: Modern Hopfield retrieval. `src/lib/nn/blocks/hopfield.ts:463` `omai-engine/nn/blocks`
 
+- table `imageNetworks`: Image classifiers by name (LeNet, VGG, ResNet, ViT, gMLP) with knobs. `src/lib/nn/blocks/image-networks.ts:669` `omai-engine/nn/blocks`
 - table `sequenceMixers`: Every sequence mixer (Mamba, RetNet, RWKV, attention) as one slot. `src/lib/nn/blocks/mixers.ts:117` `omai-engine/nn/blocks`
 
 - module `AdaptiveDepth`: Adaptive depth: apply a block until a halting unit stops each position, with ponder cost. `src/lib/nn/blocks/adaptive-depth.ts:88` `omai-engine/nn/blocks`
+- module `HyperNetwork`: A network that writes the weights of another from a condition. `src/lib/nn/blocks/hypernetwork.ts:65` `omai-engine/nn/blocks`
 - module `MechanicalLagrangian`: Lagrangian network with mechanical kinetic-minus-potential structure. `src/lib/nn/blocks/mechanics.ts:142` `omai-engine/nn/blocks`
 - module `PerceiverCrossAttention`: Perceiver cross-attention block. `src/lib/nn/blocks/perceiver.ts:45` `omai-engine/nn/blocks`
 - module `PerceiverDecoder`: Perceiver IO decoder: output queries cross-attend to the latents. `src/lib/nn/blocks/perceiver.ts:301` `omai-engine/nn/blocks`
 - module `PerceiverEncoder`: Perceiver encoder: learned latents cross-attend to an input of any length. `src/lib/nn/blocks/perceiver.ts:141` `omai-engine/nn/blocks`
+- module `SpatialGatingUnit`: gMLP's spatial gating unit: channels gate a mix across positions. `src/lib/nn/blocks/gmlp.ts:33` `omai-engine/nn/blocks`
 - module `TensorFieldLayer`: Tensor-field interaction layer: irrep features, spherical-harmonic messages, radial weights. `src/lib/nn/blocks/tensor-field.ts:113` `omai-engine/nn/blocks`
+- module `UNet`: U-Net: image to image through a bottleneck with skip connections. `src/lib/nn/blocks/image-networks.ts:512` `omai-engine/nn/blocks`

@@ -28,6 +28,14 @@ const queries = toArray(normal(key(2), [5, 2])) as number[][]
 const classes: learn.LearnData = { x, y: x.map(([a = 0, b = 0]) => (a + b > 0.5 ? 2 : a > 0 ? 1 : 0)) }
 const values: learn.LearnData = { x, y: x.map(([a = 0, b = 0]) => a - 2 * b) }
 
+/** 4 by 4 pictures whose brightness is their class, for the image networks. */
+const pictureRows = toArray(normal(key(9), [24, 16])) as number[][]
+const pictures: learn.LearnData = {
+  x: pictureRows.map((r, i) => r.map((v) => (i % 2) + 0.1 * v)),
+  y: pictureRows.map((_, i) => i % 2),
+}
+const pictureQueries = (pictures.x as number[][]).slice(0, 5)
+
 /** Three features, for the wrappers that drop one or more. */
 const wide = toArray(normal(key(3), [40, 3])) as number[][]
 const wideQueries = toArray(normal(key(4), [5, 3])) as number[][]
@@ -352,6 +360,10 @@ const ROWS: readonly ChannelRow[] = [
     values,
     { defaults: ['train/loss'] },
   ),
+  row('imageClassifier', () => learn.imageClassifier({ epochs: 1, batchSize: 8 }), pictures, {
+    queries: pictureQueries,
+    defaults: ['train/loss'],
+  }),
   row('sequenceModelTrainer', () => learn.sequenceModelTrainer({ steps: 3, batchSize: 4, dim: 8 }), tokens, {
     queries: tokenQueries,
     defaults: ['train/loss'],

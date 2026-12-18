@@ -24,7 +24,7 @@ import { interpolate } from '../functional/vision.ts'
 import { Composite, ModuleList, Sequential } from '../module/containers.ts'
 import { Conv2d, ConvTranspose2d } from '../module/conv.ts'
 import { Linear } from '../module/layers.ts'
-import { type ApplyContext, initKey, type Module, type Params } from '../module/module.ts'
+import { type ApplyContext, initKey, type Module, type Params, tapOutput } from '../module/module.ts'
 import { BatchNorm2d, LayerNorm } from '../module/normalisation.ts'
 import { MaxPool2d } from '../module/pooling.ts'
 import { DropPath } from '../module/regularisation.ts'
@@ -83,7 +83,11 @@ export class BasicBlock extends Composite {
     const h = r('bn2', r('conv2', relu(r('bn1', r('conv1', x)))))
     const y = relu(add(h, this.has('downsample') ? r('downsample', x) : x))
     p.done()
-    return y
+    return tapOutput(ctx, y)
+  }
+
+  protected override ownTaps(): readonly string[] {
+    return ['output']
   }
 
   outputShape(s: readonly number[]): number[] {
@@ -140,7 +144,11 @@ export class Bottleneck extends Composite {
     const h = r('bn3', r('conv3', relu(r('bn2', r('conv2', relu(r('bn1', r('conv1', x))))))))
     const y = relu(add(h, this.has('downsample') ? r('downsample', x) : x))
     p.done()
-    return y
+    return tapOutput(ctx, y)
+  }
+
+  protected override ownTaps(): readonly string[] {
+    return ['output']
   }
 
   outputShape(s: readonly number[]): number[] {
@@ -349,7 +357,11 @@ export class DoubleConv extends Composite {
     const r = (name: string, v: Value): Value => p.run<Value, Value>(name, v)
     const y = relu(r('bn2', r('conv2', relu(r('bn1', r('conv1', x))))))
     p.done()
-    return y
+    return tapOutput(ctx, y)
+  }
+
+  protected override ownTaps(): readonly string[] {
+    return ['output']
   }
 
   outputShape(s: readonly number[]): number[] {
@@ -380,7 +392,11 @@ export class UNetDown extends Composite {
     const p = this.parts(params, ctx)
     const y = p.run<Value, Value>('conv', p.run<Value, Value>('pool', x))
     p.done()
-    return y
+    return tapOutput(ctx, y)
+  }
+
+  protected override ownTaps(): readonly string[] {
+    return ['output']
   }
 
   outputShape(s: readonly number[]): number[] {
@@ -436,7 +452,11 @@ export class UNetUp extends Composite<readonly [Value, Value]> {
       throw new OmaiError('shape', 'UNetUp: the upsampled input and the skip connection differ in size')
     const y = p.run<Value, Value>('conv', concat([skip, up], 1))
     p.done()
-    return y
+    return tapOutput(ctx, y)
+  }
+
+  protected override ownTaps(): readonly string[] {
+    return ['output']
   }
 
   outputShape(s: readonly number[]): number[] {

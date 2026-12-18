@@ -675,6 +675,13 @@ export const cases: readonly ObservableCase[] = [
       steps: 6,
     },
   ),
+  // Six 4 by 4 pictures: the digits of the class shift every pixel, so the classes separate.
+  estimatorCase(
+    'imageClassifier',
+    () => Learn.imageClassifier({ epochs: 3, batchSize: 8 }),
+    { x: add(reshape(yBin, [N, 1]), mul(normal(key(21), [N, 16]), 0.1)), y: yBin },
+    { steps: 9 },
+  ),
   estimatorCase(
     'sequenceModelTrainer',
     () => Learn.sequenceModelTrainer({ dim: 8, steps: 4, batchSize: 4 }),

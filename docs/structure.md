@@ -4857,6 +4857,11 @@ modAL for active learning, diffprivlib and opacus for privacy
 - `sequence-model.ts`: `sequenceModelTrainer`, token-sequence models on the trainer base: the layer is the `mixer` slot
   (`sequenceMixers` of `nn/blocks`), the optimiser the `optimiser` slot (`optimisers`); derived paths `mixer/spectrum`
   (eigenvalues of the state transitions), `mixer/step` (learned Delta) and `mixer/state-norm`; `tokenAccuracy`.
+- `image-classifier.ts`: `imageClassifier`, a network asked for by name (`imageNetworks` of `nn/blocks`: LeNet, VGG,
+  ResNet, vision transformer, gMLP) on the trainer base, over rows of pixels (`image` gives the shape unless the rows
+  are square one-channel images); derived paths `layers/norm`, `layers/zeros` and `layers/grad-norm` (per layer, on
+  the first 32 rows), predict channel `query/layers` (what every layer gave for the queries, by name), and
+  `imageNetworkOf`, the fitted network with its weights, to cut for attribution.
 - `mlp.ts`: `mlpClassifier` and `mlpRegressor`, scikit-learn's `MLPClassifier` and `MLPRegressor` on the trainer base,
   sharing `MlpHyper` and `MLP_DEFAULTS`: hidden widths, activation (`relu`, `tanh`, `logistic`, `identity`), the
   `gradient` solver (an `optimisers` slot over minibatches, Adam by default, with a schedule) or `lbfgs` (an L-BFGS phase
@@ -5192,7 +5197,8 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
   buffers in and updated buffers out, taps, path), `childScope` and `assemble` for composites, `tap`, `functional`
   (conversion to the functional form: `init`, `apply`, `applyWithState`), `Parameter`.
 - `module/containers.ts`: `Sequential`, `ModuleList`, `ModuleDict`, `Residual`, `Parallel`, `Lambda`, `Composite` (named
-  parts with routed contexts, the base of the blocks), `mlp`.
+  parts with routed contexts, the base of the blocks), `NamedSequential` (parts in order under their names, every part's
+  output tapped, `split` into head and tail), `mlp`.
 - `module/layers.ts`: `Linear`, `Bilinear`, `Embedding` (with `fromPretrained`), `EmbeddingBag`, `Flatten`,
   `Unflatten`, `Identity`.
 - `module/activations.ts`: a module per activation (`ReLU` to `Threshold`, `Softmax`, `LogSoftmax`, `Softmin`, `GLU`,
@@ -5262,6 +5268,12 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
     inversions of the coordinates, invariant to translations).
   - `vision.ts`: `BasicBlock` and `Bottleneck` (torchvision's names), `SqueezeExcitation`, `ConvNeXtBlock`, `MBConv`,
     `DoubleConv`, U-Net stages `UNetDown` and `UNetUp`, `FeaturePyramid`, `toTokens`.
+  - `image-networks.ts`: classifiers by name for small images, each a `NamedSequential`: `leNet`, `vgg`, `resNet`,
+    `visionTransformer`, `gMlp`, and their table `imageNetworks`; `uNet` (`UNet`); the pieces `PositionedTokens` and
+    `TokenPooling`.
+  - `gmlp.ts`: `SpatialGatingUnit` and `GatedMlpBlock`.
+  - `hypernetwork.ts`: `HyperNetwork`, a generator that writes every weight of a target network from a condition
+    (`weights`, `applyTarget`, and `[x, z]` with weights per task for rows of conditions).
   - `sequence.ts`: `causalPad`, `TemporalBlock` and `TCN` (dilated causal, weight-normalised), `WaveNetBlock` and
     `WaveNet` (gated, residual and skip, conditioning), `StackedRecurrent` (residual LSTM or GRU layers).
   - `experts.ts`: routing (`softmaxRouting`, `topKRouting` with an optional `capacity` and `priority` (token order or router
@@ -5392,6 +5404,11 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
     `fixSymbolic`, `evaluateSymbolic` and `symbolicFormula` (the closed form of a fixed network as a `symbolic` expression).
   - `curves.ts`: `kanCurves` (every edge on a grid over its input range with its magnitude and whether it is on) and `kanGrids`
     (each layer's input ranges and interior knots, as trained), the plain data a view of the edges plays.
+- `linear-regions.ts`: `activationPatterns` (which ReLU and LeakyReLU units are on at each input, by layer name) and
+  `linearRegions` (the region of each input, their number, and the affine map of each), for networks of affine layers
+  and rectifiers.
+- `named-layers.ts`: layers by name, `namedModules` (every module with its path) and `layerActivations` (what each layer
+  gives at an input).
 - `receptive-field.ts`: `receptiveField` (size, jump and start per level from kernels, strides, dilations and paddings),
   `receptiveFieldSize`, `layerSpecs` and `receptiveFieldOf` (read from convolution and pooling modules, through
   containers), `effectiveReceptiveField` (the normalised absolute gradient of one output unit).

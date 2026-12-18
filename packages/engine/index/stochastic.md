@@ -4,14 +4,14 @@
 
 Stochastic processes and stochastic calculus: Brownian motion and Ito calculus, SDE solvers, diffusions, Markov chains, random walks, branching processes, queues, point processes, determinantal point processes, random measures, Gaussian processes, and fractional and Levy processes. Diffusion generative models are here too: noise schedules, the forward process, losses and guidance (`diffusion-models`), the reverse samplers (`diffusion-samplers`) and the score network with its trainer (`diffusion-training`).
 
-108 entries, too many for one page, so this one has the names by folder and file. For a line on each,
+110 entries, too many for one page, so this one has the names by folder and file. For a line on each,
 with its `path:line`, open the page linked under the folder, or search that page for the name.
 
 ## stochastic
 
 Files in `src/lib/stochastic/`; import from `omai-engine/stochastic`. One line per name: [stochastic/top.md](stochastic/top.md).
 
-- `diffusion-models.ts`: Diffusion models: noise schedules, forward process, losses, guidance, exact mixture score. Names: `classifierFreeGuidance`, `cosineSchedule`, `defineSchedule`, `diffusionBatch`, `discreteSchedule`, `edmPreconditioning`, `edmSchedule`, `forwardMarginal`, `forwardSample`, `fromX0AndNoise`, `gaussianMixtureTruth`, `guidedModel`, `linearSchedule`, `samplerTimes`, `sigmoidSchedule`, `snr`, `toX0AndNoise`, `veSchedule`, `veSde`, `vpSde`, `weightedDiffusionLoss`, `DiffusionModel`, `DiffusionSde`, `NoiseSchedule`
+- `diffusion-models.ts`: Diffusion models: noise schedules, forward process, losses, guidance, exact mixture score. Names: `classifierFreeGuidance`, `cosineSchedule`, `defineSchedule`, `diffusionBatch`, `diffusionSampleLosses`, `discreteSchedule`, `edmPreconditioning`, `edmSchedule`, `forwardMarginal`, `forwardSample`, `fromX0AndNoise`, `gaussianMixtureTruth`, `guidedModel`, `linearSchedule`, `lossByNoiseLevel`, `samplerTimes`, `sigmoidSchedule`, `snr`, `toX0AndNoise`, `veSchedule`, `veSde`, `vpSde`, `weightedDiffusionLoss`, `DiffusionModel`, `DiffusionSde`, `NoiseSchedule`
 - `diffusion-samplers.ts`: Reverse diffusion samplers as stepped algorithms: DDPM, DDIM, Euler, Heun, DPM-Solver-2. Names: `sampleDiffusion`, `ddimSampler`, `ddpmSampler`, `diffusionSampler`, `samplerProperties`
 - `diffusion-training.ts`: Training a diffusion model on low-dimensional data, then sampling it end to end. Names: `networkModel`, `diffusionTrainer`, `ScoreNetwork`, `scoreNetwork`
 - `few-step-training.ts`: Training consistency models and progressively distilled students on low-dimensional data. Names: `denoiserNetwork`, `distilProgressive`, `networkDenoiser`, `consistencyTrainer`, `progressiveDistillation`, `DenoiserNetwork`
