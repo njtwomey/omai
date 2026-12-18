@@ -8,7 +8,7 @@
 
 import { argmaxOf, logSumExpOf, maxOf, OmaiError } from '../../base/index.ts'
 import { foldIn, type Key, uniform } from '../../random/index.ts'
-import { tensor } from '../../tensor/index.ts'
+import { ones, tensor, toFlat } from '../../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -871,7 +871,7 @@ export function forwardBackwardAlgorithm(
     const t = T - 1 - s.backward.length
     const b =
       t === T - 1
-        ? new Array<number>(K).fill(1)
+        ? toFlat(ones([K]))
         : receded(
             s.backward[0] ?? [],
             exponentiatedTransition(transitionAt(t)).values,

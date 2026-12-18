@@ -10,7 +10,7 @@
  * built from typed channel tables. Internal to the folder.
  */
 
-import type { Json } from '../../base/index.ts'
+import { type Json, range } from '../../base/index.ts'
 import { foldIn, type Key } from '../../random/index.ts'
 import {
   type Chains,
@@ -127,7 +127,7 @@ const STATS: readonly SamplerStat[] = [
 
 /** The columns of `mcmc/position`: the chains one after another, each with its coordinates in order. */
 export const positionColumns = (names: readonly string[], chains: number): McmcColumn[] =>
-  Array.from({ length: chains }, (_, chain) => names.map((site) => ({ chain, site }))).flat()
+  range(chains).flatMap((chain) => names.map((site) => ({ chain, site })))
 
 /** What a family's warm-up gives the driver: a stepped algorithm over some state, and how to read the tuned parameters. */
 export interface Warmer<T> {
