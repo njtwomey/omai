@@ -444,7 +444,10 @@ export interface SmootherResult {
   readonly gains: Value | undefined
 }
 
-/** The state of {@link rtsSmootherAlgorithm}: the smoothed moments from the last observation back to `t`. */
+/**
+ * The state of {@link rtsSmootherAlgorithm}: the smoothed moments at the earliest observation reached. What came
+ * before is on the tape (`smoother/mean` and the others), so a step never copies the pass.
+ */
 export interface RtsSmootherState {
   /** The earliest observation smoothed so far; 0 when the pass is done. */
   readonly t: number
@@ -453,11 +456,6 @@ export interface RtsSmootherState {
   readonly P: Value
   /** The gain J_t of the last step; absent at the start, where the smoothed estimate is the filtered one. */
   readonly gain?: Value
-  /** Smoothed means and covariances in time order, from `t` to the last observation. */
-  readonly means: readonly Value[]
-  readonly covs: readonly Value[]
-  /** Gains in time order, from `t`. */
-  readonly gains: readonly Value[]
 }
 
 /**
@@ -535,7 +533,7 @@ export function rtsSmootherAlgorithm(
     init: () => {
       const x = rowAt(filtered.means, T - 1)
       const P = rowAt(filtered.covariances, T - 1)
-      return { t: T - 1, x, P, means: [x], covs: [P], gains: [] }
+      return { t: T - 1, x, P }
     },
     step: (s) => {
       const t = s.t - 1
@@ -544,15 +542,7 @@ export function rtsSmootherAlgorithm(
       // The filter's own prediction of t + 1, which holds the control term B u that F x alone would leave out.
       const predicted = { x: rowAt(filtered.predictedMeans, t + 1), P: rowAt(filtered.predictedCovariances, t + 1) }
       const back = rtsStep({ x, P }, predicted, { x: s.x, P: s.P }, m.F)
-      return {
-        t,
-        x: back.x,
-        P: back.P,
-        gain: back.J,
-        means: [back.x, ...s.means],
-        covs: [back.P, ...s.covs],
-        gains: [back.J, ...s.gains],
-      }
+      return { t, x: back.x, P: back.P, gain: back.J }
     },
     // Judged only at the end: the pass always fills every time step, finite or not.
     done: (s) => (s.t > 0 ? undefined : (divergedIfNotFinite(numbersOf(s.x), numbersOf(s.P)) ?? 'completed')),
@@ -596,11 +586,26 @@ export function rtsSmoother(
   options: Partial<Omit<RunOptions, 'maxSteps' | 'start'>> = {},
 ): SmootherResult {
   const { algorithm, steps } = rtsSmootherAlgorithm(model, filtered)
-  const s = runAlgorithm(algorithm, { maxSteps: steps, ...options }).state
+  // The moments are gathered as the pass goes, the last observation first, so that no step copies what came before.
+  const means: Value[] = []
+  const covariances: Value[] = []
+  const gains: Value[] = []
+  const gather = (s: RtsSmootherState): RtsSmootherState => {
+    means.push(s.x)
+    covariances.push(s.P)
+    if (s.gain !== undefined) gains.push(s.gain)
+    return s
+  }
+  const gathering: typeof algorithm = {
+    ...algorithm,
+    init: (k, watching) => gather(algorithm.init(k, watching)),
+    step: (s, ctx) => gather(algorithm.step(s, ctx)),
+  }
+  runAlgorithm(gathering, { maxSteps: steps, ...options })
   return {
-    means: stack([...s.means]),
-    covariances: stack([...s.covs]),
-    gains: s.gains.length === 0 ? undefined : stack([...s.gains]),
+    means: stack(means.reverse()),
+    covariances: stack(covariances.reverse()),
+    gains: gains.length === 0 ? undefined : stack(gains.reverse()),
   }
 }
 

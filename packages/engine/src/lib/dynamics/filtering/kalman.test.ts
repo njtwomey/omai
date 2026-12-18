@@ -2,8 +2,8 @@ import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { grad } from '../../autodiff/index.ts'
 import { key, normal } from '../../random/index.ts'
-import { item, reshape, tensor, toFlat, type Value } from '../../tensor/index.ts'
-import { observedRun, policies, recorder, runAlgorithm } from '../../trace/index.ts'
+import { arange, item, reshape, sin, tensor, toFlat, type Value } from '../../tensor/index.ts'
+import { observedRun, policies, recorder, runAlgorithm, stateToJson } from '../../trace/index.ts'
 import {
   kalmanFilter,
   kalmanFilterAlgorithm,
@@ -217,6 +217,18 @@ describe('what the filter and the smoother put on the tape', () => {
     const means = rec.events.flatMap((e) => (e.type === 'tensor' && e.name === 'smoother/mean' ? [e.values] : []))
     expect(means).toHaveLength(z.length)
     expect(rec.events.at(-1)).toMatchObject({ type: 'end', status: 'completed', reason: 'all 4 estimates smoothed' })
+  })
+
+  it('the state of the smoother holds the step it is at, not the pass so far', () => {
+    const walk = { F: [[1]], H: [[1]], Q: [[0.1]], R: [[1]], x0: [0], P0: [[1]] }
+    const f = kalmanFilter(walk, reshape(sin(arange(300)), [300, 1]))
+    const { algorithm } = rtsSmootherAlgorithm(walk, f)
+    const size = (steps: number): number =>
+      JSON.stringify(stateToJson(runAlgorithm(algorithm, { maxSteps: steps }).state)).length
+    // Keeping the pass in the state would copy it at every step, and make the later states larger.
+    expect(size(250) / size(10)).toBeLessThan(2)
+    const s = rtsSmoother(walk, f)
+    expect([...toFlat(s.means)]).toHaveLength(300)
   })
 
   it('the smoother keeps the control inputs the filter predicted with', () => {
