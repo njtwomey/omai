@@ -80,8 +80,10 @@ export interface TrainerSettings {
 
 /**
  * The paths of a session of the trainer base: the particular's own (`K`), the base's (`train/...`, `eval/<metric>`
- * for the validation metrics, `layer/<i>/...` for the layers, `model/params`) and the kind's probes. With `K` left at
- * `string` every path is allowed.
+ * for the validation metrics, `layer/<i>/...` for the layers, `model/params`) and the kind's probes. The layers are the
+ * parts of the network's whole tree, in tree order: a flat `Sequential` numbers its children, any other network its
+ * leaf modules (and the parameters of a module that also has parts), so `layer/0` is its first part, not the whole.
+ * With `K` left at `string` every path is allowed.
  *
  * @example
  * ```ts
@@ -142,6 +144,17 @@ export interface TrainerParticular<H extends object, K extends string = string> 
     data: LearnData,
     hyper: H,
   ): Verbs & FittedFacts & Readonly<Record<string, unknown>>
+  /**
+   * Callbacks that only record, made for the network that was built, beside those of the settings, and the families of
+   * paths (`updateRatio/*`) they write: what they write there is logged at the session's own step, as the base's paths
+   * are. How the observable base writes what is switched on.
+   */
+  observers?(model: Module): {
+    readonly callbacks: readonly Callback[]
+    readonly families: readonly string[]
+    /** Which of the names under those families are written (default all). */
+    readonly keep?: (name: string) => boolean
+  }
   /** What the state can tell beyond the standard paths. */
   contract?(data: LearnData, hyper: H): Contract<TrainState, K>
   records?(state: TrainState, data: LearnData, hyper: H): readonly Exposition[]

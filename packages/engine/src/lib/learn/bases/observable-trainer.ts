@@ -10,15 +10,25 @@
  * @index structure Observable trainer base: network training with typed, opt-in channels.
  */
 
-import type { Json } from '../../base/index.ts'
-import type { Module, Params, TrainState } from '../../nn/index.ts'
-import { asTensor, type Tensor, type TensorLike, toFlat } from '../../tensor/index.ts'
+import { type Json, OmaiError } from '../../base/index.ts'
+import {
+  activationLogger,
+  type Callback,
+  gradNormLogger,
+  type Module,
+  type NormSteps,
+  type Params,
+  type TrainState,
+  updateLogger,
+} from '../../nn/index.ts'
+import { asTensor, type Tensor, type TensorLike, toFlat, treePaths } from '../../tensor/index.ts'
 import {
   type ChannelChoices,
   type ChannelTable,
   type Contract,
   channelLogs,
   channelSources,
+  matchesPath,
   observedOn,
   onlyWhen,
   type RealSteps,
@@ -26,32 +36,56 @@ import {
   type Step,
   type Steps,
   type Subscription,
+  stepChannel,
   stepChannels,
+  valueTypes,
 } from '../../trace/index.ts'
 import type { FitOptions, FittedFacts, LearnData, Verbs } from '../estimator.ts'
 import { defineTrainer } from './_define-trainer.ts'
-import { answering, cached, EMPTY_RUN, fitChoice, listing, queries, withStandard } from './_observed.ts'
+import {
+  answering,
+  answeringSession,
+  cached,
+  EMPTY_RUN,
+  fitChoice,
+  listing,
+  queries,
+  withStandard,
+} from './_observed.ts'
 import { curveLogs, networkVerbs } from './_trainer.ts'
-import type { IterativeSession, IterativeSessionOptions } from './iterative.ts'
+import type { IterativeSessionOptions } from './iterative.ts'
 import type {
   ChannelListing,
   ModelChannels,
   NoChannels,
+  ObservableSession,
   ObservableValue,
   PredictChain,
   WrittenChoices,
 } from './observable.ts'
 import type { TrainerEstimator, TrainerFitted, TrainerParams, TrainerParticular, TrainerPath } from './trainer.ts'
 
-/** What every training on the trainer base can report. */
+/**
+ * What every training on the trainer base can report. The names ending in `*` are read as one number per parameter, or
+ * per layer's output, at each step (per minibatch). A trainer whose step is an epoch (`unit: 'epoch'`) has the mean
+ * of those numbers over the epoch's minibatches, as its training loss is.
+ */
 export interface TrainerFitChannels {
   readonly 'train/loss': RealSteps
   readonly 'train/gradNorm': RealSteps
   readonly 'train/lr': RealSteps
   readonly 'eval/loss': RealSteps
+  readonly 'gradNorm/*': NormSteps
+  readonly 'updateNorm/*': NormSteps
+  readonly 'updateRatio/*': NormSteps
+  readonly 'activation_zeros/*': NormSteps
 }
 
 const VALIDATED = 'with validation rows'
+const BY_GRADIENT = 'for the minibatch steps of a gradient optimiser'
+
+const byName = (description: string) =>
+  onlyWhen(BY_GRADIENT, stepChannel(description, valueTypes.map(valueTypes.real())))
 
 /**
  * The fit channels of a training on the trainer base.
@@ -59,7 +93,8 @@ const VALIDATED = 'with validation rows'
  * @example
  * ```ts
  * import { TRAINER_FIT } from 'omai-engine/learn'
- * Object.keys(TRAINER_FIT) // => ['train/loss', 'train/gradNorm', 'train/lr', 'eval/loss']
+ * Object.keys(TRAINER_FIT).slice(0, 4) // => ['train/loss', 'train/gradNorm', 'train/lr', 'eval/loss']
+ * Object.keys(TRAINER_FIT).slice(4) // => ['gradNorm/*', 'updateNorm/*', 'updateRatio/*', 'activation_zeros/*']
  * ```
  */
 export const TRAINER_FIT: ChannelTable<TrainerFitChannels> = {
@@ -67,6 +102,114 @@ export const TRAINER_FIT: ChannelTable<TrainerFitChannels> = {
   'train/gradNorm': stepChannels.real('global gradient norm'),
   'train/lr': stepChannels.real('learning rate (times the plateau scale)'),
   'eval/loss': onlyWhen(VALIDATED, stepChannels.real('the objective on the validation rows', 'lower')),
+  'gradNorm/*': byName('the gradient norm of each parameter'),
+  'updateNorm/*': byName('the norm of the update of each parameter, and of all'),
+  'updateRatio/*': byName('the norm of each update over the norm of the parameter it changes'),
+  'activation_zeros/*': byName('the share of exact zeros in each layer’s output on the minibatch'),
+}
+
+/** The channels the training loop's own callbacks write, only where switched on. */
+const BY_CALLBACK: readonly string[] = ['gradNorm/*', 'updateNorm/*', 'updateRatio/*', 'activation_zeros/*']
+
+/** The name each layer output's tap is recorded under: the layer's path and kind (`1.relu`, `blocks.0.norm.rmsnorm`). */
+const outputSites = (model: Module): ReadonlyMap<string, string> => {
+  const out = new Map<string, string>()
+  const visit = (module: Module, path: string): void => {
+    const kind = module.kind.toLowerCase()
+    out.set(path === '' ? 'output' : `${path}.output`, path === '' ? kind : `${path}.${kind}`)
+    for (const [n, part] of module.children() as readonly (readonly [string, Module])[])
+      visit(part, path === '' ? n : `${path}.${n}`)
+  }
+  visit(model, '')
+  return out
+}
+
+/**
+ * What a fit can measure at a site: the norm of a parameter's gradient, the norm of its update, that norm over the
+ * parameter's, or the share of exact zeros in a layer's output (the dead units of a ReLU).
+ */
+export type SiteMeasure = 'gradNorm' | 'updateNorm' | 'updateRatio' | 'zeros'
+
+/**
+ * Which sites of a network a fit records, by name pattern, for `fit(data, { sites })`. A parameter's site is its path
+ * (`0.weight`, `layers.0.ffn_norm.weight`), a layer output's its path and kind (`1.relu`). `*` stands for one part of
+ * a name and `**` for any number, and a part ending in `*` for any that begins so.
+ *
+ * @index structure Which network sites a fit records, chosen by name pattern.
+ * @example
+ * ```ts
+ * import { mlpClassifier, type SiteRequest } from 'omai-engine/learn'
+ * const sites: SiteRequest = { '*.weight': ['gradNorm', 'updateRatio'], '*.relu': ['zeros'] }
+ * const data = { x: [[0, 0], [1, 1], [0, 1], [1, 0]], y: [0, 1, 0, 1] }
+ * const fitted = mlpClassifier({ hidden: [3], epochs: 2 }).fit(data, { sites })
+ * Object.keys(fitted.observed) // => ['gradNorm/*', 'updateRatio/*', 'activation_zeros/*']
+ * ```
+ */
+export type SiteRequest = Readonly<Record<string, readonly SiteMeasure[]>>
+
+/** The fit channel each measure is read from. */
+interface SiteChannel {
+  readonly gradNorm: 'gradNorm/*'
+  readonly updateNorm: 'updateNorm/*'
+  readonly updateRatio: 'updateRatio/*'
+  readonly zeros: 'activation_zeros/*'
+}
+
+const SITE_CHANNELS: SiteChannel = {
+  gradNorm: 'gradNorm/*',
+  updateNorm: 'updateNorm/*',
+  updateRatio: 'updateRatio/*',
+  zeros: 'activation_zeros/*',
+}
+
+/**
+ * The fit channels switched on when the sites `R` are asked for too. A request typed only as {@link SiteRequest} may
+ * switch any of them on, so each of those is possibly `undefined`.
+ */
+export type WithSites<FC, R extends SiteRequest> = [FC] extends ['all']
+  ? FC
+  : FC & {
+      readonly [M in string extends keyof R ? SiteMeasure : R[keyof R][number] as SiteChannel[M]]: //
+      string extends keyof R ? boolean : true
+    }
+
+/** The names a request lets through, as `<family>/<site>`; a measure whose pattern matches no site of it is refused. */
+function siteNames(model: Module, request: SiteRequest, who: string): ReadonlySet<string> {
+  const parameters = Object.keys(treePaths(model.params))
+  const sites = outputSites(model)
+  const outputs = model.tapNames().flatMap((tapped) => sites.get(tapped) ?? [])
+  const out = new Set<string>()
+  for (const [pattern, measures] of Object.entries(request))
+    for (const measure of measures) {
+      const known = measure === 'zeros' ? outputs : parameters
+      const matched = known.filter((s) => matchesPath(pattern.replaceAll('.', '/'), s.replaceAll('.', '/')))
+      if (matched.length === 0)
+        throw new OmaiError(
+          'value',
+          `${who}: no site for '${measure}' matches '${pattern}' (its sites are ${known.join(', ')})`,
+        )
+      for (const site of matched) out.add(`${SITE_CHANNELS[measure].slice(0, -1)}${site}`)
+    }
+  return out
+}
+
+/** The callbacks of `nn` that write the channels switched on. */
+function loopCallbacks(model: Module, on: readonly string[]): readonly Callback[] {
+  const out: Callback[] = []
+  if (on.includes('gradNorm/*')) out.push(gradNormLogger())
+  if (on.includes('updateNorm/*') || on.includes('updateRatio/*')) out.push(updateLogger())
+  if (on.includes('activation_zeros/*')) {
+    const sites = outputSites(model)
+    out.push(
+      activationLogger({
+        zeros: true,
+        tensors: false,
+        filter: (tapped) => sites.has(tapped),
+        label: (tapped) => sites.get(tapped) as string,
+      }),
+    )
+  }
+  return out
 }
 
 /** {@link TrainerFitChannels} of a regressor, with the error on the validation rows. */
@@ -151,11 +294,11 @@ export interface ObservableTrainerEstimator<
   FC = NoChannels,
   C = NoChannels,
 > extends Omit<TrainerEstimator<H, K>, 'fit' | 'revive' | 'with' | 'session'> {
-  /** The training as a session, whose fitted values have the particular's verbs. */
+  /** The training as a session, whose model at a step has the particular's verbs and answers as the fitted one does. */
   session(
     data: LearnData,
     options?: IterativeSessionOptions<TrainerPath<K>>,
-  ): IterativeSession<TrainState, TrainerParams, Verbs & FittedFacts & B, TrainerPath<K>>
+  ): ObservableSession<TrainState, TrainerParams, Verbs & FittedFacts & B, A, F, Q, FC, C, never, TrainerPath<K>>
   /** What this model can report: name, phase, how often, description and type of each channel, by phase and name. */
   readonly channels: ChannelListing<F & StandardChannels, Q & StandardChannels>
   /** The same estimator with these channels switched on and every other off: a new model. */
@@ -166,6 +309,15 @@ export interface ObservableTrainerEstimator<
     readonly fit?: WrittenChoices<U, F & StandardChannels>
     readonly predict?: WrittenChoices<W, Q & StandardChannels>
   }): ObservableTrainerEstimator<H, K, B, A, F, Q, U, W>
+  /**
+   * Fit, recording at the sites asked for by name too: the channel of each measure asked for is in `observed`, with
+   * the sites its patterns match and no others, unless `withObservables` already switched all of it on. A pattern that
+   * matches no site is an error that lists them.
+   */
+  fit<const R extends SiteRequest>(
+    data: LearnData,
+    options: FitOptions & { readonly sites: R },
+  ): ObservableTrainerFitted<B, A, F, Q, WithSites<FC, R>, C>
   fit(data: LearnData, options?: FitOptions): ObservableTrainerFitted<B, A, F, Q, FC, C>
   revive(params: Json): ObservableTrainerFitted<B, A, F, Q, FC, C>
   // Said again with this model's fitted value, so a wrapper infers the fitted type with its channels.
@@ -223,11 +375,40 @@ export function observableTrainer<H extends object, K extends string, B, A, F, Q
   hyper: H = p.defaults,
   choices: { readonly fit?: ChannelChoices<F>; readonly predict?: ChannelChoices<Q> } = {},
 ): ObservableTrainerEstimator<H, K, B, A, F, Q, FC, C> {
+  return trainerWith<H, K, B, A, F, Q, FC, C>(p, hyper, choices)
+}
+
+/** {@link observableTrainer}, recording too at the sites one fit asks for. */
+function trainerWith<H extends object, K extends string, B, A, F, Q, FC, C>(
+  p: ObservableTrainerParticular<H, K, F, Q>,
+  hyper: H,
+  choices: { readonly fit?: ChannelChoices<F>; readonly predict?: ChannelChoices<Q> },
+  sites?: SiteRequest,
+): ObservableTrainerEstimator<H, K, B, A, F, Q, FC, C> {
   const tables = withStandard(p.channels)
   type FitChoices = ChannelChoices<F & StandardChannels> | undefined
   type PredictChoices = ChannelChoices<Q & StandardChannels> | undefined
   const predictChosen = choices.predict as unknown as PredictChoices
-  const chosen = fitChoice(tables.fit, choices.fit as unknown as FitChoices, p.name)
+  const asked = choices.fit as unknown as FitChoices
+  // What `withObservables` switched on is recorded at every site; what only the sites ask for, at those they match.
+  const switched = fitChoice(tables.fit, asked, p.name)
+  const added = [...new Set(Object.values(sites ?? {}).flat())].map((measure) => {
+    const family = SITE_CHANNELS[measure]
+    if (family === undefined) throw new OmaiError('value', `${p.name}: there is no site measure '${measure}'`)
+    return family
+  })
+  const chosen = added.every((family) => switched.names.includes(family as keyof F & string))
+    ? switched
+    : fitChoice(
+        tables.fit,
+        { ...(asked as object), ...Object.fromEntries(added.map((family) => [family, true])) } as FitChoices,
+        p.name,
+      )
+  const kept = (model: Module): ((name: string) => boolean) => {
+    const whole = switched.names.filter((n) => BY_CALLBACK.includes(n)).map((n) => n.slice(0, -1))
+    const matched = siteNames(model, sites as SiteRequest, p.name)
+    return (name) => matched.has(name) || whole.some((family) => name.startsWith(family))
+  }
   // A wrong predict choice is refused here, when the model is made, not at its first query.
   channelLogs(tables.predict, predictChosen, p.name)
   type Chained = (x: TensorLike, step: Steps) => PredictChain<A, Q>
@@ -258,13 +439,21 @@ export function observableTrainer<H extends object, K extends string, B, A, F, Q
       // With nothing switched on a fit still records its training curves; what is switched on is recorded beside them.
       logs: (known) => ({ ...curveLogs(known), ...(chosen.logs as object) }) as unknown as Subscription<TrainerPath<K>>,
       ...(chosen.timing === undefined ? {} : { timing: chosen.timing }),
+      observers: (model) => ({
+        callbacks: loopCallbacks(model, chosen.names),
+        families: BY_CALLBACK.filter((family) => chosen.names.includes(family as keyof F & string)),
+        ...(sites === undefined ? {} : { keep: kept(model) }),
+      }),
       // The base declares the `eval/` paths itself when there are validation rows, so a run without them declares one
-      // only when its channel is switched on: the run's header stays what it was before the channel existed.
+      // only when its channel is switched on, as for what the loop's callbacks write: the run's header stays what it
+      // was before the channel existed.
       contract: (data, h) =>
         ({
           ...Object.fromEntries(
             Object.entries(channelSources(p.channels.fit)).filter(
-              ([path]) => !path.startsWith('eval/') || chosen.names.includes(path as keyof F & string),
+              ([path]) =>
+                (!path.startsWith('eval/') && !BY_CALLBACK.includes(path)) ||
+                chosen.names.includes(path as keyof F & string),
             ),
           ),
           ...p.contract?.(data, h),
@@ -293,7 +482,11 @@ export function observableTrainer<H extends object, K extends string, B, A, F, Q
     channels: listing(tables),
     withObservables: (next: { readonly fit?: ChannelChoices<F>; readonly predict?: ChannelChoices<Q> }) =>
       observableTrainer(p, hyper, next),
-    fit: (data: LearnData, options: FitOptions = {}) => {
+    fit: (data: LearnData, options: FitOptions & { readonly sites?: SiteRequest } = {}): unknown => {
+      if (options.sites !== undefined) {
+        const { sites: at, ...rest } = options
+        return trainerWith<H, K, B, A, F, Q, FC, C>(p, hyper, choices, at).fit(data, rest)
+      }
       const given: FitOptions = withLogs(options)
       const fitted = base.fit(data, given)
       const logs = chosen.readUnder(given.logs ?? 'defaults')
@@ -302,7 +495,12 @@ export function observableTrainer<H extends object, K extends string, B, A, F, Q
     revive: (params: Json) => finish(base.revive(params), observedOn(EMPTY_RUN, tables.fit, chosen.names, 'off')),
     with: (changes: Partial<H>) =>
       observableTrainer(p, p.update?.(hyper, changes) ?? { ...hyper, ...changes }, choices),
-    session: (data: LearnData, options: IterativeSessionOptions<TrainerPath<K>> = {}) =>
-      base.session(data, withLogs(options)),
+    session: (data: LearnData, options: IterativeSessionOptions<TrainerPath<K>> = {}) => {
+      const given = withLogs(options)
+      const logs = chosen.readUnder((given.logs ?? 'defaults') as Subscription)
+      return answeringSession(base.session(data, given), (fitted, tape) =>
+        finish(fitted as TrainerFitted, observedOn(tape, tables.fit, chosen.names, logs)),
+      )
+    },
   } as unknown as ObservableTrainerEstimator<H, K, B, A, F, Q, FC, C>
 }

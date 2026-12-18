@@ -33,6 +33,7 @@ import {
   familyOf,
   fitLinear,
   glmChain,
+  glmStepWriter,
   type LinearFit,
   type LinearModelHyper,
   type LinearModelParams,
@@ -137,7 +138,7 @@ export function negativeBinomialRegression(hyper: Partial<NegativeBinomialHyper>
     hyperSpace: (h) => dict({ fitIntercept: bool({ default: h.fitIntercept }) }),
     fit: (data, h, options, report) =>
       traceFit('negative-binomial-regression', options, () => {
-        const f = fitNegativeBinomial(data, h)
+        const f = fitNegativeBinomial(data, h, glmStepWriter(report))
         f.history.forEach((value, t) => {
           report.at(t)('solver/objective', () => value)
         })
@@ -152,6 +153,7 @@ export function negativeBinomialRegression(hyper: Partial<NegativeBinomialHyper>
 function fitNegativeBinomial(
   data: LearnData,
   h: NegativeBinomialHyper,
+  onStep: ReturnType<typeof glmStepWriter>,
 ): {
   readonly params: NegativeBinomialParams
   readonly table: LinearFit['table']
@@ -172,9 +174,11 @@ function fitNegativeBinomial(
     ...(h.tol === undefined ? {} : { tol: h.tol }),
   } as const
   let warm: { readonly coef: number[]; readonly intercept: number } | undefined
-  const fitAt = (alpha: number): LinearFit => {
+  // `watched` is the last fit alone, at the dispersion reported: the search over alpha records nothing.
+  const fitAt = (alpha: number, watched?: typeof onStep): LinearFit => {
     const hyper = linearModelDefaults({ ...shared, family: 'negative-binomial', nbAlpha: alpha })
-    const fit = fitLinear(data, hyper, warm === undefined ? {} : { start: warm }, who)
+    const options = { ...(warm === undefined ? {} : { start: warm }), ...(watched ? { onStep: watched } : {}) }
+    const fit = fitLinear(data, hyper, options, who)
     warm = { coef: fit.params.coef, intercept: fit.params.intercept }
     return fit
   }
@@ -202,7 +206,7 @@ function fitNegativeBinomial(
       if (curvature < 0) alphaSe = alpha / Math.sqrt(-curvature)
     }
   } else alpha = h.alpha
-  const fit = fitAt(alpha)
+  const fit = fitAt(alpha, onStep)
   const logLik = logLikOf(fit, alpha)
   const poisson = fitLinear(
     data,

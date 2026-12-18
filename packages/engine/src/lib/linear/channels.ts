@@ -20,7 +20,14 @@ import {
   type RegressorAnswers,
   type Verbs,
 } from '../learn/index.ts'
-import { type SolverChannels, type SolverStepChannels, solverChannels, solverStepChannels } from '../optim/index.ts'
+import {
+  type SolverChannels,
+  type SolverRecordChannels,
+  type SolverStepChannels,
+  solverChannels,
+  solverRecordChannels,
+  solverStepChannels,
+} from '../optim/index.ts'
 import type { Tensor } from '../tensor/index.ts'
 import {
   type ChannelTable,
@@ -157,13 +164,14 @@ export const ORDINAL_FIT: ChannelTable<ParameterFitChannels> = parameters('the s
 export const MULTI_TASK_RIDGE_FIT: ChannelTable<SlotFitChannels> = SLOT
 
 /** What a fit of a multinomial model can report. */
-export interface MultinomialFitChannels extends SlotFitChannels {
+export interface MultinomialFitChannels extends SlotFitChannels, SolverRecordChannels {
   readonly 'solver/coefficients': TensorSteps
 }
 
 /** The fit channels of `multinomial`. */
 export const MULTINOMIAL_FIT: ChannelTable<MultinomialFitChannels> = {
   ...SLOT,
+  ...solverRecordChannels,
   'solver/coefficients': floats('the free coefficients, class by class', 'parameters'),
 }
 
@@ -514,15 +522,30 @@ export const BAYESIAN_ONLINE_FIT: ChannelTable<BayesianOnlineFitChannels> = {
   'blr/observation': floats('the basis functions of the new point followed by its target', 'observation'),
 }
 
-/** What a generalised linear model fitted in one call can report. */
-export interface GlmFitChannels {
+/**
+ * What a generalised linear model fitted in one call can report, one step per iteration of its solver: the objective,
+ * the gradient and step of the iterative solvers, and the solver's own records.
+ */
+export interface GlmFitChannels extends SolverStepChannels, SolverRecordChannels {
   /** The solver's objective after each iteration (one value from a direct solve). */
   readonly 'solver/objective': RealSteps
+  /** The coefficients after each iteration, one per feature: the last are the fitted ones. */
+  readonly 'solver/coefficients': TensorSteps
+  /** The intercept after each iteration (0 in a model without one). */
+  readonly 'solver/intercept': RealSteps
 }
 
-/** The fit channels of `linearModel`. */
+const SMOOTH = 'an iterative solver of a smooth objective'
+
+/** The fit channels of `linearModel` and `negativeBinomialRegression`. */
 export const GLM_FIT: ChannelTable<GlmFitChannels> = {
   'solver/objective': real('the objective after each iteration of the solver', 'lower'),
+  'solver/coefficients': floats('the coefficients after each iteration', 'features'),
+  'solver/intercept': real('the intercept after each iteration'),
+  'solver/gradNorm': onlyWhen(SMOOTH, solverStepChannels['solver/gradNorm']),
+  'solver/step': onlyWhen('an iterative solver', solverStepChannels['solver/step']),
+  'solver/lr': solverStepChannels['solver/lr'],
+  ...solverRecordChannels,
 }
 
 /** A fit with nothing to report: one direct computation, or a search that keeps no history. */

@@ -16,6 +16,7 @@ import {
   ExplainedEstimatorClass,
   type ExplainedValue,
   type FitOptions,
+  type FitReport,
   type Fitted,
   featureNamesOf,
   type LearnData,
@@ -25,7 +26,7 @@ import {
   type PredictChain,
   takeColumns,
 } from '../learn/index.ts'
-import { glmSolvers, nnls } from '../optim/index.ts'
+import { glmSolvers, nnls, writeSolverRecord } from '../optim/index.ts'
 import { bool, choice, dict, real, type Space, type SpaceValue } from '../space/index.ts'
 import {
   fromStorage,
@@ -58,7 +59,14 @@ import {
 } from './design.ts'
 import { glmCovariance, waldTable } from './inference.ts'
 import { penaltyFactorsOf } from './penalty-factor.ts'
-import { chooseSolver, type GlmDesignProblem, type GlmSolution, type LinearSolver, solveGlm } from './solvers.ts'
+import {
+  chooseSolver,
+  type GlmDesignProblem,
+  type GlmSolution,
+  type GlmStepRecord,
+  type LinearSolver,
+  solveGlm,
+} from './solvers.ts'
 
 /** The response families of the GLM core. */
 export type FamilyName =
@@ -203,7 +211,11 @@ export interface LinearFit {
 export function fitLinear(
   data: LearnData,
   h: LinearModelHyper,
-  options: FitOptions & { readonly start?: { readonly coef: ArrayLike<number>; readonly intercept: number } },
+  options: FitOptions & {
+    readonly start?: { readonly coef: ArrayLike<number>; readonly intercept: number }
+    /** As `SolveOptions.onStep`, with a coefficient for every feature. */
+    readonly onStep?: (t: number, step: GlmStepRecord) => void
+  },
   who: string,
 ): LinearFit {
   const raw = designOf(data, who, { offset: true })
@@ -244,10 +256,20 @@ export function fitLinear(
           coef: Array.from(options.start.coef, (v, j) => v - (shift[kept?.[j] ?? j] ?? 0)),
           intercept: options.start.intercept,
         }
+  // The solver works on the kept features, about the centre: a step is put back among all the features as the fit is.
+  const { onStep } = options
+  let watched = false
+  const stepped = (t: number, step: GlmStepRecord): void => {
+    watched = true
+    const all = expand(Array.from(step.coef), kept, raw.x.d)
+    const coef = shift === undefined ? all : all.map((v, j) => v + (shift[j] ?? 0))
+    onStep?.(t, { ...step, coef })
+  }
   const solution =
     h.positive === true
       ? nonNegativeFit(problem, who)
       : solveGlm(problem, {
+          ...(onStep === undefined ? {} : { onStep: stepped }),
           solver: typeof h.solver === 'string' ? chosen.solver : h.solver,
           maxIter: h.maxIter,
           ...(h.tol === undefined ? {} : { tol: h.tol }),
@@ -257,6 +279,8 @@ export function fitLinear(
           ...(options.policy === undefined ? {} : { policy: options.policy }),
           ...(options.parent === undefined ? {} : { parent: options.parent }),
         })
+  // A solve that takes no steps (the non-negative one, or a start already at the solution) is watched at its end.
+  if (onStep !== undefined && !watched) stepped(Math.max(0, solution.history.length - 1), solution)
   const fitted = expand(Array.from(solution.coef), kept, raw.x.d)
   const coef = shift === undefined ? fitted : fitted.map((v, j) => v + (shift[j] ?? 0))
   const eta = designPredictor(raw, coef, solution.intercept)
@@ -455,6 +479,47 @@ export function linearModelDefaults(hyper: Partial<LinearModelHyper>): LinearMod
   }
 }
 
+/**
+ * What writes each step of a GLM solve to a fit's channels, or `undefined` when none of them is switched on, so that the
+ * solver is then not watched at all.
+ *
+ * @param report - The fit's report.
+ * @returns The `onStep` to give {@link fitLinear}, or `undefined` when only `solver/objective` (or nothing) is on.
+ * @example
+ * ```ts
+ * import { glmStepWriter } from 'omai-engine/linear'
+ * import { untimed } from 'omai-engine/trace'
+ * const written: string[] = []
+ * const report = {
+ *   wants: (name: string) => name === 'solver/coefficients' || name === 'solver/step',
+ *   at: () => (name: string) => {
+ *     written.push(name)
+ *   },
+ *   span: untimed,
+ * }
+ * // With none of the solver's own channels on, the solve is not watched at all.
+ * glmStepWriter({ ...report, wants: (name: string) => name === 'solver/objective' }) // => undefined
+ * glmStepWriter(report)?.(0, { coef: [1, 2], intercept: 0.5, length: 0.1 })
+ * written // => ['solver/coefficients', 'solver/intercept', 'solver/step']
+ * ```
+ */
+export function glmStepWriter(
+  report: FitReport<GlmFitChannels>,
+): ((t: number, step: GlmStepRecord) => void) | undefined {
+  const names = Object.keys(GLM_FIT) as (keyof GlmFitChannels & string)[]
+  if (!names.some((name) => name !== 'solver/objective' && report.wants(name))) return undefined
+  return (t, step) => {
+    const write = report.at(t)
+    const { coef, intercept, length, lr, gradNorm, record } = step
+    write('solver/coefficients', () => vectorTensor(Float64Array.from(coef)) as Tensor<'float64'>)
+    write('solver/intercept', () => intercept)
+    if (gradNorm !== undefined) write('solver/gradNorm', () => gradNorm())
+    if (length !== undefined) write('solver/step', () => length)
+    if (lr !== undefined) write('solver/lr', () => lr)
+    if (record !== undefined) writeSolverRecord(write, record())
+  }
+}
+
 /** The tunable penalty of a linear model. */
 export function penaltySpace(defaults: { readonly alpha: number; readonly l1Ratio?: number }): Space {
   return dict({
@@ -524,7 +589,8 @@ export function linearModel(hyper: Partial<LinearModelHyper> = {}): LinearModelE
         }),
       fit: (data, h, options, report) =>
         traceFit('linear-model', options, (options) => {
-          const f = fitLinear(data, h, options, 'linearModel')
+          const onStep = glmStepWriter(report)
+          const f = fitLinear(data, h, onStep === undefined ? options : { ...options, onStep }, 'linearModel')
           f.solution.history.forEach((value, t) => {
             report.at(t)('solver/objective', () => value)
           })

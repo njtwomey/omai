@@ -4667,8 +4667,10 @@ variable is its name, a factor its `id` (`factor:<site>` from the spec compiler)
   `source` (rows, or a `LearnStream` drawn into the rows the budget needs), `validation` and `metrics`; the base logs
   `train/loss`, `train/gradNorm`, `train/lr`, `eval/loss` and `eval/<metric>` (on validation rows, at the schedule the
   subscription gives, by default at each `train/epoch/end`), `layer/<i>/weights`, `layer/<i>/params` and
-  `layer/<i>/activations` (layers are the children of a `Sequential`, activations are computed on probe rows only when
-  due), the events `train/step/end` and `train/epoch/end`, `model/params` and the kind's probes; the state serialises
+  `layer/<i>/activations` (layers are the parts of the network's whole module tree, in tree order: a flat `Sequential`
+  numbers its children, any other network (a sequence model, a KAN, an additive net) its leaf modules, so `layer/0` is its
+  first part and no longer the whole network, which it was while only a `Sequential`'s children were walked; a layer has
+  activations when its output can be read, and they are computed on probe rows only when due), the events `train/step/end` and `train/epoch/end`, `model/params` and the kind's probes; the state serialises
   with the optimiser's moments, so `session.fittedAt(t)`, `probe` and `fork` work at any reached step, and `fit`
   returns the verbs of the kind over the trained network, the training `curves` record and the tape); `agent.ts`: the
   agent base (`defineAgentMethod(particular)`: an environment from the registry or a definition, an `Agent` from

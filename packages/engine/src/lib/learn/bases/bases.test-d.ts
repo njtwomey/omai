@@ -19,6 +19,7 @@ import {
 } from '../../trace/index.ts'
 import { decisionTreeClassifier } from '../../trees/index.ts'
 import type { LearnData } from '../estimator.ts'
+import { mlpClassifier } from '../mlp.ts'
 import { type BareTrainerEstimator, defineTrainer } from './_define-trainer.ts'
 import { type BareIterativeEstimator, iterative } from './_iterative.ts'
 import { type AgentMethod, type AgentPath, defineAgentMethod } from './agent.ts'
@@ -107,6 +108,23 @@ describe('the iterative base', () => {
     expectTypeOf<'extra/gapp'>().not.toExtend<IterativePath<MeanPath>>()
     // `with` keeps the paths.
     expectTypeOf(typed.with({})).toEqualTypeOf<typeof typed>()
+  })
+
+  it('a fork takes what a trace session`s fork takes, in every session of the bases', () => {
+    const s = typed.session(data)
+    s.fork(0, { seed: 3, config: {}, inner: 'off' })
+    s.fork(0, { logs: { 'extra/gap': Log() }, edit: (state) => ({ ...state, i: 0 }) })
+    // @ts-expect-error a typo in the paths a fork records is a type error, as in a session's own logs
+    s.fork(0, { logs: { 'extra/gapp': Log() } })
+    // The forks of a fork, of an estimator on a base that wraps the session, and of a trainer take them too.
+    s.fork(0).fork(1, { inner: 'off' })
+    decisionTreeClassifier()
+      .session(data)
+      .fork(0, { inner: 'off', edit: (state) => state })
+    decisionTreeClassifier().withObservables({ fit: 'all' }).session(data).fork(0, { inner: 'off' })
+    mlpClassifier()
+      .session(data)
+      .fork(0, { inner: 'off', edit: (state) => state })
   })
 
   it('a typo in the logs or the probe of a typed estimator`s session is a type error', () => {

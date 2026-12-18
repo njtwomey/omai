@@ -31,7 +31,7 @@ import {
   zeros,
 } from '../../tensor/index.ts'
 import { silu } from '../functional/activations.ts'
-import { type ApplyContext, assemble, childScope, initKey, Module, type Params } from '../module/module.ts'
+import { type ApplyContext, assemble, childScope, initKey, Module, type Params, tapOutput } from '../module/module.ts'
 import { type EdgeFunctions, kanBases } from './edge-bases.ts'
 
 /** The residual base function `b` of an edge: a tensor function and the same function on numbers. */
@@ -202,6 +202,10 @@ export class KanLayer extends Module {
     return [['edge', this.edge]]
   }
 
+  protected override ownTaps(): readonly string[] {
+    return ['output']
+  }
+
   override initParams(key: Key): Params {
     const shape = [this.outFeatures, this.inFeatures]
     const root = Math.sqrt(this.inFeatures)
@@ -265,7 +269,7 @@ export class KanLayer extends Module {
     const edgeContext = scope.child('edge', 0)
     const b = ctx.buffers ?? this.buffers
     const y = sum(this.activations(params, x, { ...b, edge: edgeContext.buffers ?? (b['edge'] as Params) }), 1)
-    return this.hasBias ? add(y, params['bias'] as Value) : y
+    return tapOutput(ctx, this.hasBias ? add(y, params['bias'] as Value) : y)
   }
 
   /**

@@ -153,6 +153,7 @@ export function iterative<
           ? ({ ...own, declared: source.declared } as Source<S>)
           : (source as Source<S> | EventSource)
     }
+    for (const path of p.undeclared ?? []) delete out[path]
     // The base's paths are computed from the algorithm's schema, so `out` is a plain record; its keys are `IterativePath<K>`.
     return out as Contract<S, IterativePath<K>>
   }

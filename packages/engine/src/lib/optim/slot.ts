@@ -38,6 +38,8 @@ import {
   type SolverReached,
   smoothSolverConfig,
   smoothSolvers,
+  solverRecordOf,
+  solverRecordSchema,
   type VectorParams,
 } from './solvers.ts'
 
@@ -165,6 +167,11 @@ export interface SlotSpec<S extends SlotState, Problem = SmoothProblem, V = unkn
   readonly key?: Key
   /** Stop with `converged` once the largest gradient entry is at most this, whichever the solver. */
   readonly tol: number
+  /**
+   * Also declare and observe the minimiser's own records of each step (`stepFraction`, `lineSearch`, `pairs` and the
+   * rest of `SolverRecord`), for a model whose fit channels have `solverRecordChannels`. Off by default.
+   */
+  readonly records?: boolean
   /** The model's state fields from the solver's channels; `evaluations` counts the solver's function evaluations. */
   view(r: SolverReached, evaluations: number, stalled: boolean): Omit<S, 'solver'>
   /** The model's observation of its state. */
@@ -204,6 +211,22 @@ export function slotAlgorithm<S extends SlotState, Problem = SmoothProblem, V = 
   const reached = (s: SlotState): SolverReached => s.solver as SolverReached
   // The stochastic mode steps at a learning rate, which no other solver has: only its runs declare and report one.
   const rate = table.modeOf(spec.solver).name === 'gradient'
+  const records = spec.records === true ? solverRecordSchema(inner.name) : undefined
+  /** The minimiser's records of a state, split as an observation splits them. */
+  const recorded = (solver: unknown, t: number): { readonly metrics: object; readonly messages: object[] } => {
+    const record = solverRecordOf(inner.name, inner.observe?.(solver, t)) as Readonly<Record<string, unknown>>
+    const has = (name: string): boolean => record[name] !== undefined
+    return {
+      metrics: Object.fromEntries(
+        Object.keys(records?.metrics ?? {})
+          .filter(has)
+          .map((name) => [name, record[name]]),
+      ),
+      messages: Object.keys(records?.messages ?? {})
+        .filter(has)
+        .map((kind) => ({ kind, payload: record[kind] as Json })),
+    }
+  }
   const wrap = (solver: unknown): S => {
     const r = solver as SolverReached & {
       readonly nfev?: number
@@ -225,8 +248,10 @@ export function slotAlgorithm<S extends SlotState, Problem = SmoothProblem, V = 
         },
         step: { description: 'the length of the last step', quantity: 'step' },
         ...(rate ? { lr: { description: 'the learning rate of the last step' } } : {}),
+        ...records?.metrics,
       },
       tensors: own.tensors,
+      ...(records === undefined ? {} : { messages: records.messages }),
     }),
     init: (k) => wrap(inner.init(k)),
     step: (s, ctx) => wrap(inner.step(s.solver, ctx)),
@@ -244,11 +269,18 @@ export function slotAlgorithm<S extends SlotState, Problem = SmoothProblem, V = 
         ? toleranceStop('gradient norm below tolerance', gradNorm, spec.tol)
         : undefined
     },
-    observe: (s) => {
+    observe: (s, t) => {
       const seen = spec.observe(s) as Observation
       const r = reached(s)
       const lr = rate && r.lr !== undefined ? { lr: r.lr } : {}
-      return { ...seen, metrics: { ...seen.metrics, gradNorm: dnrm2(r.grad), step: r.step, ...lr } }
+      const metrics = { ...seen.metrics, gradNorm: dnrm2(r.grad), step: r.step, ...lr }
+      if (records === undefined) return { ...seen, metrics }
+      const own = recorded(s.solver, t)
+      return {
+        ...seen,
+        metrics: { ...metrics, ...own.metrics },
+        messages: [...(seen.messages ?? []), ...(own.messages as NonNullable<Observation['messages']>)],
+      }
     },
     serialise: (s) => stateToJson(s) as Json,
     deserialise: (j) => stateFromJson(j) as S,
@@ -302,6 +334,8 @@ export interface SlottedSpec<S extends { readonly solver: unknown }, V = unknown
   readonly direct?: (x: ArrayLike<number>) => ArrayLike<number>
   readonly key?: Key
   readonly tol: number
+  /** As {@link SlotSpec.records}, for the solver modes; a direct step has no minimiser to record. */
+  readonly records?: boolean
   view(r: SolverReached, evaluations: number, stalled: boolean): Omit<S, 'solver'>
   observe(s: S): unknown extends V ? Observation : ObservationOf<V>
 }
@@ -346,7 +380,8 @@ export function slotted<S extends { readonly solver: unknown }, V = unknown>(
     observe: spec.observe,
   }
   if (spec.solver !== 'closed-form' && spec.solver !== 'irls') {
-    return slotAlgorithm<S, SmoothProblem, V>({ ...common, solver: spec.solver })
+    const records = spec.records === undefined ? {} : { records: spec.records }
+    return slotAlgorithm<S, SmoothProblem, V>({ ...common, ...records, solver: spec.solver })
   }
   const mode = spec.solver
   if (spec.direct === undefined) throw new Error(`${spec.name}: no ${mode} mode for this configuration`)
