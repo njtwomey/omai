@@ -2,6 +2,14 @@
   "schema": "omai.fixtures/1",
   "fixtures": [
     {
+      "fixture": "agents/gittins.json",
+      "source": "oracle/cases/agents/gittins.py",
+      "reference": {
+        "numpy": "2.5.4"
+      },
+      "cases": 4
+    },
+    {
       "fixture": "anomaly/lof.json",
       "source": "oracle/cases/anomaly/lof.py",
       "reference": {

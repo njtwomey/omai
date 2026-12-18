@@ -8686,6 +8686,9 @@ scenes is `runEpisode(env, policy, key, { frames: true }).frames`)
 - `value-based.ts`: Q networks and DQN with double, dueling, prioritised-replay, n-step and noisy-network variants.
 - `distributional.ts`: distributional C51 (categorical projection), QR-DQN (quantile Huber loss) and IQN (risk
   distortions); Rainbow.
+- `gittins.ts`: the Gittins index of Beta posteriors by calibration (`gittinsAlgorithm`: bisection on the sure reward,
+  a dynamic programme over all posteriors at once; `gittinsIndex`); the index policy is `gittinsBernoulli` in
+  `bandits.ts`. Checked against the restart formulation (Katehakis and Veinott) in the oracle and Gittins' table.
 - `policy-gradient.ts`: REINFORCE (with baselines), A2C, TRPO (its backtracking line search is `trpoLineSearch`), PPO
   (clipped and KL-penalised), `maskablePpo` (forbidden actions have probability zero) and `recurrentPpo` (an LSTM or
   GRU before each head; the update replays whole episodes).
