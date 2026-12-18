@@ -1,7 +1,7 @@
 /**
  * Multi-armed bandit agents: learners that repeatedly pick one of several arms with unknown reward distributions and
  * must balance trying arms against exploiting the best so far. Epsilon-greedy, UCB1, KL-UCB, Thompson sampling for
- * Bernoulli and Gaussian arms, EXP3 for adversarial rewards and the gradient bandit, the contextual linear bandits
+ * Bernoulli and Gaussian arms, the Gittins index policy, EXP3 for adversarial rewards and the gradient bandit, the contextual linear bandits
  * `linUcb` and `linearThompson`, and `runBandit`, which runs an agent and measures its cumulative regret against the
  * environment's oracle. Every agent has typed, opt-in channels (`observableAgent`): the statistics, estimates and
  * posteriors each pull leaves, and the values, bounds, samples or probabilities behind each choice.
@@ -27,7 +27,7 @@ import {
   ucb1Index,
 } from '../rl/index.ts'
 import { dict, flatDim, type OptionTable, optionTable, real, type Space } from '../space/index.ts'
-import { add, cast, div, fromStorage, fromVector, stack, type Tensor, toFlat } from '../tensor/index.ts'
+import { add, cast, div, fromStorage, fromVector, full, stack, type Tensor, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -48,6 +48,7 @@ import {
   withContract,
 } from '../trace/index.ts'
 import { argmaxRandom, type Rate, randomIndex, rateAt, unit } from './_tabular.ts'
+import { type GittinsOptions, gittinsIndex } from './gittins.ts'
 
 // ------------------------------------------------------------------------------------------------ shared machinery
 
@@ -409,6 +410,12 @@ export function klUcb(
 
 // ---------------------------------------------------------------------------------------------- Thompson sampling
 
+/** A reward in [0, 1] as a success or a failure: itself when 0 or 1, else drawn with that probability. */
+function bernoulliTrial(reward: number, key: Key): boolean {
+  const r = Math.min(Math.max(reward, 0), 1)
+  return r === 0 || r === 1 ? r === 1 : unit(key) < r
+}
+
 /** Options of {@link thompsonBernoulli}. */
 export interface ThompsonBernoulliOptions {
   /** The Beta prior `[a, b]` of every arm (default `[1, 1]`, uniform). */
@@ -484,11 +491,9 @@ export function thompsonBernoulli(
     greedy: (s) =>
       argmaxOf(Array.from({ length: k }, (_, a) => (s.alpha[a] ?? 0) / ((s.alpha[a] ?? 0) + (s.beta[a] ?? 0)))),
     update: (s, arm, reward, _, key) => {
-      const r = Math.min(Math.max(reward, 0), 1)
-      const success = r === 0 || r === 1 ? r === 1 : unit(key) < r
       const alpha = s.alpha.slice()
       const beta = s.beta.slice()
-      if (success) alpha[arm] = (alpha[arm] ?? 0) + 1
+      if (bernoulliTrial(reward, key)) alpha[arm] = (alpha[arm] ?? 0) + 1
       else beta[arm] = (beta[arm] ?? 0) + 1
       return { ...s, alpha, beta }
     },
@@ -522,6 +527,149 @@ export function thompsonBernoulli(
       ...banditReport(s),
       'learn/alpha': () => fromVector(s.alpha),
       'learn/beta': () => fromVector(s.beta),
+    }),
+  })
+}
+
+// ---------------------------------------------------------------------------------------------------- Gittins index
+
+/** Options of {@link gittinsBernoulli}. */
+export interface GittinsBernoulliOptions extends GittinsOptions {
+  /** The Beta prior `[a, b]` of every arm (default `[1, 1]`, uniform). */
+  readonly prior?: readonly [number, number]
+}
+
+/** The state of {@link gittinsBernoulli}: each arm's Beta posterior and its Gittins index. */
+export interface GittinsBernoulliState extends ThompsonBernoulliState {
+  readonly index: readonly number[]
+}
+
+/** What a learning step of {@link gittinsBernoulli} can report: the posterior and the index of each arm. */
+export interface GittinsBernoulliLearnChannels extends ThompsonBernoulliLearnChannels {
+  readonly 'learn/index': TensorSteps<'float64'>
+}
+
+/** What lies behind a pull of {@link gittinsBernoulli}. */
+export interface GittinsBernoulliActChannels {
+  readonly 'act/values': TensorSteps<'float64'>
+  readonly 'act/index': TensorSteps<'float64'>
+}
+
+/**
+ * The Gittins index policy for Bernoulli arms (Gittins and Jones 1974): pull the arm whose Beta posterior has the
+ * largest index. For rewards discounted by `discount` per pull and arms believed independent this is the optimal policy,
+ * which explores exactly as much as it pays to; an arm's index depends on its own posterior alone. Each pull changes one
+ * posterior, whose index is computed once ({@link gittinsIndex}, a few hundredths of a second) and kept. Rewards in [0, 1] that are not 0 or 1 are
+ * turned into Bernoulli trials, as for {@link thompsonBernoulli}. The discount is the policy's: `runBandit`'s regret
+ * counts every pull alike, under which a discount near 1 explores more and does better over a long run.
+ *
+ * @param env - The bandit.
+ * @param options - The discount, horizon and tolerance of the index, and the Beta prior.
+ * @returns The agent; behind each pull it reports every arm's posterior mean and index.
+ * @throws OmaiError as {@link gittinsIndex}.
+ * @concept bandit-algorithms
+ * @index agent The Gittins index policy for Bernoulli arms.
+ * @example
+ * ```ts
+ * import { gittinsBernoulli } from 'omai-engine/agents'
+ * import { bernoulliBandit } from 'omai-engine/environments'
+ * import { key } from 'omai-engine/random'
+ * const agent = gittinsBernoulli(bernoulliBandit.create())
+ * const t = { observation: 0, action: 2, reward: 1, nextObservation: 0, terminated: false, truncated: false }
+ * const next = agent.learn(agent.init(key(0)), t, key(1))
+ * ;[agent.greedy(next, 0), Number(next.index[2]?.toFixed(4))] // => [2, 0.8001]
+ * ```
+ */
+export function gittinsBernoulli(
+  env: BanditSpaces,
+  options: GittinsBernoulliOptions = {},
+): ObservableAgent<GittinsBernoulliState, unknown, number, GittinsBernoulliLearnChannels, GittinsBernoulliActChannels> {
+  const k = arms(env, 'gittinsBernoulli')
+  const [a0, b0] = options.prior ?? [1, 1]
+  const { prior: _prior, ...indexOptions } = options
+  // An index is a function of the posterior alone, so each posterior is calibrated once however often it recurs. A new
+  // one is calibrated together with those that up to three more pulls can reach: one dynamic programme over a few rows
+  // costs little more than over one, and the next pulls of the arm find theirs done.
+  const known = new Map<string, number>()
+  const indices = (alpha: ArrayLike<number>, beta: ArrayLike<number>): number[] => {
+    const wanted = new Map<string, readonly [number, number]>()
+    for (const [arm, a] of Array.from(alpha).entries()) {
+      const b = beta[arm] ?? 0
+      if (known.has(`${a},${b}`)) continue
+      for (let i = 0; i <= 3; i++) {
+        for (let j = 0; i + j <= 3; j++) {
+          if (!known.has(`${a + i},${b + j}`)) wanted.set(`${a + i},${b + j}`, [a + i, b + j])
+        }
+      }
+    }
+    if (wanted.size > 0) {
+      const states = [...wanted.values()]
+      const found = toFlat(
+        gittinsIndex(
+          states.map(([a]) => a),
+          states.map(([, b]) => b),
+          indexOptions,
+        ),
+      )
+      for (const [i, name] of [...wanted.keys()].entries()) known.set(name, found[i] ?? 0)
+    }
+    return Array.from(alpha, (a, arm) => known.get(`${a},${beta[arm]}`) ?? 0)
+  }
+  const meanOfPosterior = (s: GittinsBernoulliState): Tensor<'float64'> => {
+    const alpha = fromVector(s.alpha)
+    return div(alpha, add(alpha, fromVector(s.beta))) as Tensor<'float64'>
+  }
+  const base = banditBase<GittinsBernoulliState, unknown>(k, {
+    name: 'gittinsBernoulli',
+    config: {
+      arms: k,
+      prior: [a0, b0],
+      discount: options.discount ?? 0.9,
+    },
+    init: (b) => {
+      const alpha = full([k], a0).data
+      const beta = full([k], b0).data
+      return { ...b, alpha, beta, index: indices(alpha, beta) }
+    },
+    greedy: (s) => argmaxOf(toFlat(meanOfPosterior(s))),
+    update: (s, arm, reward, _, key) => {
+      const alpha = s.alpha.slice()
+      const beta = s.beta.slice()
+      if (bernoulliTrial(reward, key)) alpha[arm] = (alpha[arm] ?? 0) + 1
+      else beta[arm] = (beta[arm] ?? 0) + 1
+      return { ...s, alpha, beta, index: indices(alpha, beta) }
+    },
+  })
+  return observableAgent<
+    GittinsBernoulliState,
+    unknown,
+    number,
+    GittinsBernoulliLearnChannels,
+    GittinsBernoulliActChannels
+  >({
+    ...base,
+    channels: {
+      learn: {
+        ...thompsonBernoulliLearnChannels,
+        'learn/index': stepChannels.float64('the Gittins index of each arm', 'arms'),
+      },
+      act: {
+        'act/values': valuesDecl,
+        'act/index': stepChannels.float64('the Gittins index of each arm', 'arms'),
+      },
+    },
+    decide: (s, _observation, _key, step) => ({
+      action: step('action', () => argmaxOf(s.index)),
+      channels: {
+        'act/values': step('act/values', () => meanOfPosterior(s)),
+        'act/index': step('act/index', () => fromVector(s.index)),
+      },
+    }),
+    report: (s) => ({
+      ...banditReport(s),
+      'learn/alpha': () => fromVector(s.alpha),
+      'learn/beta': () => fromVector(s.beta),
+      'learn/index': () => fromVector(s.index),
     }),
   })
 }
@@ -1395,14 +1543,21 @@ export type BanditStrategyBuilder = (
 /** What a bandit strategy can do, for validity rules and selectors. */
 export interface BanditStrategyProperties {
   /** How it balances exploring and exploiting. */
-  readonly principle: 'random-exploration' | 'optimism' | 'posterior-sampling' | 'adversarial' | 'preference'
+  readonly principle:
+    | 'random-exploration'
+    | 'optimism'
+    | 'posterior-sampling'
+    | 'discounted-optimal'
+    | 'adversarial'
+    | 'preference'
   /** Whether its regret grows only logarithmically in the stochastic setting. */
   readonly logarithmicRegret: boolean
 }
 
 /**
  * The bandit strategies as one slot, each with its own knobs: `epsilon-greedy`, `ucb1` (optimism), `kl-ucb`,
- * `thompson-bernoulli` (posterior sampling), `exp3` (adversarial) and the `gradient` bandit.
+ * `thompson-bernoulli` (posterior sampling), `gittins` (optimal for discounted rewards), `exp3` (adversarial) and the
+ * `gradient` bandit.
  *
  * @concept multi-armed-bandits
  * @index table Bandit strategies as one slot.
@@ -1440,6 +1595,12 @@ export const banditStrategies: OptionTable<BanditStrategyBuilder, BanditStrategy
       properties: { principle: 'posterior-sampling', logarithmicRegret: true },
       space: dict({}),
       make: () => (env) => thompsonBernoulli(env),
+    },
+    gittins: {
+      description: 'the arm with the largest Gittins index (Bernoulli)',
+      properties: { principle: 'discounted-optimal', logarithmicRegret: false },
+      space: dict({ discount: real(0.5, 0.999, { default: 0.9, label: 'discount per pull' }) }),
+      make: (config) => (env) => gittinsBernoulli(env, { discount: Number(config['discount'] ?? 0.9) }),
     },
     exp3: {
       description: 'exponential weights with uniform exploration, for adversarial rewards',

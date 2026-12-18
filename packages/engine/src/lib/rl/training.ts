@@ -261,7 +261,7 @@ function trainStep<G, S, O, A>(
     let evaluations = heads.evaluations
     if (options.evalEvery !== undefined && episode % options.evalEvery === 0) {
       const evalEnv = (options.evalEnv ?? env) as Env<unknown, O, A>
-      const ev = evaluatePolicy(evalEnv, greedyPolicyOf(agent, g), {
+      const ev = evaluatePolicy(evalEnv, agent.memoryPolicy?.(g) ?? greedyPolicyOf(agent, g), {
         episodes: options.evalEpisodes ?? 5,
         key: foldIn(ctx.key, 9),
         parent: ctx.run,

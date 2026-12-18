@@ -10,6 +10,7 @@ import {
   successiveEliminationChannels,
   trackAndStopChannels,
 } from './best-arm.ts'
+import { gittinsChannels } from './gittins.ts'
 import { grpoChannels } from './group-relative.ts'
 import { daggerChannels, maxEntIrlChannels } from './imitation.ts'
 import * as agents from './index.ts'
@@ -142,4 +143,5 @@ describeAlgorithmChannels([
     () => offline(agents.td3bcLearner(pendulum.create(), small), swings(1)),
   ]),
   algorithmRow(() => agents.alphaZeroAlgorithm(piles(), moves), alphaZeroChannels, 2),
+  algorithmRow(() => agents.gittinsAlgorithm([1, 2], [1, 3], { horizon: 30 }), gittinsChannels, 8),
 ])

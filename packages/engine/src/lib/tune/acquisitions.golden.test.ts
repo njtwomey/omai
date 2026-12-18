@@ -4,6 +4,7 @@ import { key, uniform } from '../random/index.ts'
 import { log, neg, type Tensor, toArray, toFlat } from '../tensor/index.ts'
 import {
   expectedHypervolumeImprovement,
+  expectedImprovementLogNormal,
   maxValueEntropySearch,
   maxValueSamples,
   multiPointExpectedImprovement,
@@ -36,6 +37,12 @@ describe('acquisitions against scipy and pymoo', () => {
             const g = got[i] as number
             expect(Math.abs(g - w) <= c.atol + c.rtol * Math.abs(w), `${c.name}[${i}]: ${g} vs ${w}`).toBe(true)
           }
+          return
+        }
+        case 'logNormalEi': {
+          const [m, s] = c.inputs.map(vector)
+          const got = expectedImprovementLogNormal(m as number[], s as number[], Number(c.params['best']))
+          expectMatches(got, c.output, c.rtol, c.atol, c.name)
           return
         }
         case 'qeiDraws': {

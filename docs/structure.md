@@ -2735,7 +2735,8 @@ jellyfish, Biopython, pyphen
 oracle: aima-python (typed ports of its search, game and AC-3 code in `oracle/omai_oracle/aima_*.py`, since it is
 not packaged; expansion, goal-test, generation and node counts match exactly under its tie-break by state order) and
 hand-checked textbook fixtures; python-constraint (CSP solution sets); pyperplan (grounding, optimal plan lengths,
-h-add and h-max); pysubgroup (exhaustive WRAcc subgroup discovery); NetworkX (path costs)
+h-add and h-max); pysubgroup (exhaustive WRAcc subgroup discovery); NetworkX (path costs, and the visibility graph
+that gives the exact shortest path among rectangles for the motion planners)
 
 One `SearchProblem` contract (initial state, actions, result, goal test, step cost, heuristic) and traced search
 algorithms that record the frontier and explored set, so every search can be animated. Every search is an `Algorithm`
@@ -2750,6 +2751,16 @@ frontiers reuse `graph`'s `BinaryHeap`.
 - `informed.ts`: best-first on any `f`, greedy best-first, A*, weighted A*, IDA*, RBFS, beam search; heuristic
   admissibility and consistency checks (`isAdmissible`, `isConsistent`, via `graph`'s `dijkstra` on the reversed
   reachable space).
+- `any-angle.ts`: Theta* (`thetaStarSearch`), A* whose parents are any vertex in line of sight (`AnyAngleProblem`).
+- `replanning.ts`: search while acting: D* Lite (`dStarLite`), which repairs its plan as the robot discovers obstacles,
+  and LRTA* (`lrtaStar`), which learns its heuristic by walking; both one expansion or move per step.
+- `and-or.ts`: AND-OR graph search (`andOrSearch`) for a conditional plan when actions have several outcomes
+  (`AndOrProblem`; the vacuum world of `problems/vacuum.ts`).
+- `motion.ts`: motion planning in continuous space: the `MotionProblem` contract, planar obstacle maps (`obstacleMap`,
+  `motionMaps`), the 8-connected lattice of a map (`motionGrid`, which every grid search above runs on) and
+  `motionScene`, the drawing of a map with a tree, roadmap, path or robot.
+- `rrt.ts`, `prm.ts`: the sampling planners: RRT (`rrt`), RRT* (`rrtStar`) and probabilistic roadmaps (`prm`), each an
+  `Algorithm` with one sample per step.
 - `step-beam.ts`: `stepBeamSearch` and `stepBeamSearchAlgorithm`: beam search over abstract states with a writer (children of a
   state from a key) and a scorer, the search reasoning models run over solution steps; with `recordTree` the whole tree and
   what was kept. Paths `stepBeam/score` and `stepBeam/candidates` of `stepBeamContract`.
@@ -3890,7 +3901,9 @@ oracle: gymnasium step-for-step dynamics, stable-baselines3 for returns and adva
 - `vector.ts`: vectorised environments with independent keys and auto-reset (same-step and next-step), `GymVectorEnv`.
 - `agent.ts`: `Agent<G, O, A>` (`init`, `act`, `learn`, `greedy`, `stats`), `Policy`, `Transition`,
   `behaviourPolicy`, `greedyPolicyOf`, `policyAgent`, and `actAndRecord` and `learnAndRecord`, through which a loop runs
-  an agent so that its switched-on channels are written.
+  an agent so that its switched-on channels are written. `MemoryPolicy` is a policy that remembers the episode so far
+  (`Agent.memoryPolicy` of a recurrent agent); the rollouts, `evaluatePolicy` and the training loop's evaluations take
+  it in place of a `Policy`.
 - `observable-agent.ts`: `observableAgent`: typed, opt-in channels on an agent, what a learning step reports and what
   lies behind an action (`withObservables`, `query`, `observed`). `docs/observability/channels.md`, section 8.
 - `wrapped-agent.ts`: `wrappedAgent` (an agent around another one that keeps its channels and may add learn channels of
@@ -5753,8 +5766,18 @@ resumed at trial t draws exactly what an uninterrupted run would.
   candidates with their scores and the next configuration; the configuration tried at each step goes on the tape.
 - `simulation.ts`: `simulateSchedule`, successive halving, Hyperband and ASHA run over learning curves (a table or a
   function) by one or several workers in simulated time, one finished evaluation per step, recording every evaluation
-  (configuration, bracket, rung, budget, loss, worker, start, end), the promotions and the incumbent. BOHB and
-  population-based training are not there yet.
+  (configuration, bracket, rung, budget, loss, worker, start, end), the promotions and the incumbent.
+- `bohb.ts`: `bohbAlgorithm`, BOHB (Falkner et al. 2018) over a synchronous schedule (Hyperband or successive halving) with
+  the workers and simulated time of `simulation.ts`: the new configurations of a bracket come from `parzen.ts`'s
+  estimators (no prior kernel, no bandwidth floor) fitted to the good and the bad group of the results at the largest
+  budget with enough of them, candidates drawn from the good density with widened bandwidths and taken by the log
+  ratio, a random fraction `rho` from the prior (`rho: 1` is Hyperband). Every state holds the points, how each was
+  drawn, the model's groups and threshold, the evaluations, promotions and incumbent.
+- `population.ts`: `populationBasedTrainingAlgorithm` (Jaderberg et al. 2017): members trained side by side, and when
+  ready the weaker copy a stronger one (truncation or tournament, the weights or all) and explore (perturb or resample
+  the hyperparameters); the state holds every member's parameters, hyperparameters and score, the ranking, the lineage
+  and the exploit and explore events, with a NaN score ranked last and never copied. `pbtToyProblem` is the paper's
+  Figure 2 (trained apart each member stalls at 0.39, with exploit they reach 1.2).
 - `surrogate.ts`: the Gaussian-process surrogate of Bayesian optimisation (Matern 5/2 with ARD and Hamming distance
   for options, MAP hyperparameters with Optuna's priors, the noise fitted or held fixed; from `kernels`, `stochastic`
   and `optim`), its posterior covariance for joint draws, `gpSurrogate` (fixed hyperparameters) and `gpPosterior`.
@@ -5762,8 +5785,16 @@ resumed at trial t draws exactly what an uninterrupted run would.
   refined by L-BFGS-B) and `gpSampler`. TODO(tune): multi-objective acquisition (log expected hypervolume improvement).
 - `acquisitions.ts`: `ucbBeta` (the GP-UCB schedule of Srinivas et al.), max-value entropy search with Gumbel samples of
   the minimum (`maxValueSamples`, `maxValueEntropySearch`), multi-point expected improvement by Monte Carlo with common
-  random numbers, and the exact two-objective `expectedHypervolumeImprovement` (Emmerich et al.). Oracle: scipy
-  (closed forms, quartiles by brentq, numerical integration of q-EI) and pymoo's hypervolume integrated by scipy.
+  random numbers, `batchExpectedImprovement` (the q-EI of a batch with each further candidate, for every candidate at
+  once, which fills a batch greedily), `expectedImprovementLogNormal` (SMAC's criterion for a positive objective
+  predicted on the log scale) and the exact two-objective `expectedHypervolumeImprovement` (Emmerich et al.). Oracle:
+  scipy (closed forms, quartiles by brentq, numerical integration of q-EI and of the log-normal improvement) and
+  pymoo's hypervolume integrated by scipy.
+- `forest-surrogate.ts`: `fitForestSurrogate`, a random forest as the surrogate of Bayesian optimisation (SMAC: the trees'
+  mean, their spread plus the variance in the leaves), and `treePredictions`, what every tree says at every row; from
+  `ensembles` (`randomForestRegressor`) and `trees`.
+- `_grid.ts`: the candidate grid of the optimisation loops over a box (a regular grid, scrambled Sobol' points where none
+  of a size fits) and the check of the box; shared by `bayesian-loop.ts` and `multi-fidelity-loop.ts`.
 - `bayesian-loop.ts`: `bayesianOptimisationAlgorithm`, Bayesian optimisation over a box as an `Algorithm` whose every state
   holds the observations, the posterior mean and standard deviation on a grid, the acquisition (EI, PI, the confidence
   bound with a fixed or Srinivas beta, Thompson sampling, max-value entropy search), the next point and the best so far;
@@ -5771,8 +5802,18 @@ resumed at trial t draws exactly what an uninterrupted run would.
   refined by L-BFGS-B; batches filled by the kriging believer, constant liars or independent Thompson draws, with the
   fantasies and the acquisition before each pick in the state; Thompson draws of one surrogate share one factor of its
   covariance. The default grid fits the acquisition's limit (the largest side within it, scrambled Sobol' points where
-  not even 3 a side fit). The points tried at each step go on the tape. Constraints and forest surrogates are not there
-  yet.
+  not even 3 a side fit). The points tried at each step go on the tape. The surrogate may be a forest
+  (`forest-surrogate.ts`; its Thompson draw is one tree, ties of its flat acquisition broken at random, no L-BFGS-B or
+  q-EI); `constraints` (each at most 0) are modelled like the objective and the acquisition is multiplied by the
+  probability that all hold, or is that probability until a point holds them all (`probabilityFeasible` in the state);
+  `logCost` fits the logarithm of a positive objective and takes the log-normal EI; `interleaveRandom` draws every k-th
+  proposal at random (SMAC; every 4th for a forest); the batch strategy `qei` adds the grid point that gives the batch
+  the largest multi-point expected improvement.
+- `multi-fidelity-loop.ts`: `multiFidelityBayesianOptimisationAlgorithm`, Bayesian optimisation with a cheap and an
+  expensive objective: a nested design, the two-fidelity process of `gp/multi-fidelity.ts` refitted at each step (the
+  multiplier warm-started), the expected improvement of the expensive function on a grid for where, and for which
+  fidelity the one whose evaluation removes more of the expensive function's variance per unit cost; a budget in cost
+  ends the run `completed`; both posteriors, the gains and the cost spent are in every state.
 - `pruners.ts`: median, percentile, threshold, patient, successive-halving (ASHA) and Hyperband pruners, and the no-op
   pruner, decision for decision as Optuna's.
 - `schedules.ts`: multi-fidelity schedules as data (successive halving, Hyperband brackets, ASHA rungs),
@@ -7914,7 +7955,9 @@ no value function, an optional KL penalty to the starting policy; `grpoContract`
 Added for the reinforcement-learning requests of December 2026. `environments/`: `maximisationBias` (Sutton and Barto's
 Example 6.7, in `prediction.ts`; `legalActions` on the environment, and `legalActions` on the tabular agents' options keeps
 every act, greedy choice and bootstrap inside the legal set), `shortCorridor` (`short-corridor.ts`: Example 13.1 as a
-`TabularMdp`, `shortCorridorReturn` in closed form and an environment whose three cells look alike), `bitFlipping`
+`TabularMdp`, `shortCorridorReturn` in closed form and an environment whose three cells look alike), `tMaze`
+(`t-maze.ts`: a corridor whose start says which way to turn at the end, so only a policy with memory solves it),
+`bitFlipping`
 (`goal-reaching.ts`: the hindsight-replay benchmark, with `bitFlippingFeatures` in `agents/goal-conditioned.ts`) and the
 `observation: 'none'` option of `matrixGame` (one constant observation). `agents/`: `twoLevelAgent` and `timeLimitedOption`
 (`two-level.ts`, `hierarchical.ts`), `rmaxAgent`, `ucbviAgent` and `psrlAgent` (`episodic-exploration.ts`: optimism and
@@ -7930,7 +7973,8 @@ In `problems/`, `classic-puzzles.ts` has the sliding-tile puzzles (`slidingPuzzl
 tours (`circleTour`, `gridTour`, `randomTour` with the exact optimum from `heldKarp`) and Hamiltonian-cycle puzzles
 (`plantedHamiltonian`, `findHamiltonianCycle`); `sat-instances.ts` has `randomKSat`, `plantedKSat` (with the witness),
 `pigeonhole` and `SAT_THRESHOLDS`; `registry.ts` is `problemRegistry`, tagging every family (also queens and Sudoku) by
-kind and solvability, whose `make` builds an instance with its truth (`whereProblems`, `findProblem`). In
+kind and solvability, whose `make` builds an instance with its truth (`whereProblems`, `findProblem`); `vacuum.ts` is
+`vacuumWorld`, the erratic and slippery vacuum worlds of AIMA for AND-OR search. In
 `search/evolutionary/`, `neat.ts` is `neatAlgorithm`: innovation numbers, speciation by the compatibility distance,
 aligned crossover and structural mutation, with XOR (`xorFitness`, `solvesXor`) as its truth and `neatNetwork` to run a
 genome. Where this differs from `LIB.md`: the continuous particle swarm was already `optim/minimize/particle-swarm.ts`
@@ -8476,6 +8520,7 @@ built from: `kernels`, `numerics/linalg` (differentiable Cholesky), `optim`, `di
 - `multi-output.ts`: intrinsic and linear coregionalisation models.
 - `latent.ts`: GPLVM and Bayesian GPLVM.
 - `relevance-vector.ts`: relevance vector machines.
+- `multi-fidelity.ts`: Kennedy and O'Hagan's two-fidelity Gaussian process (`multiFidelityGp`).
 
 `multiclass/` (sklearn.multiclass, sklearn.multioutput)
 built from: `learn`
@@ -9007,8 +9052,12 @@ scenes is `runEpisode(env, policy, key, { frames: true }).frames`)
 - `value-based.ts`: Q networks and DQN with double, dueling, prioritised-replay, n-step and noisy-network variants.
 - `distributional.ts`: distributional C51 (categorical projection), QR-DQN (quantile Huber loss) and IQN (risk
   distortions); Rainbow.
+- `gittins.ts`: the Gittins index of Beta posteriors by calibration (`gittinsAlgorithm`: bisection on the sure reward,
+  a dynamic programme over all posteriors at once; `gittinsIndex`); the index policy is `gittinsBernoulli` in
+  `bandits.ts`. Checked against the restart formulation (Katehakis and Veinott) in the oracle and Gittins' table.
 - `policy-gradient.ts`: REINFORCE (with baselines), A2C, TRPO (its backtracking line search is `trpoLineSearch`), PPO
-  (clipped and KL-penalised).
+  (clipped and KL-penalised), `maskablePpo` (forbidden actions have probability zero) and `recurrentPpo` (an LSTM or
+  GRU before each head; the update replays whole episodes).
 - `actor-critic.ts`: DDPG, TD3, SAC (continuous and discrete).
 - `model-based.ts`: PETS (probabilistic ensembles with CEM), MBPO-style short rollouts, a small latent world model in
   the Dreamer style (an MLP in place of the GRU), MuZero-style planning with learned models. The Dreamer- and

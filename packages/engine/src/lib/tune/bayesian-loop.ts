@@ -3,28 +3,27 @@
  * design, a Gaussian-process surrogate (the Matern-5/2 surrogate of `surrogate.ts`, fitted with the noise fitted or
  * fixed, or a kernel given by hand), and an acquisition (expected improvement, probability of improvement, the lower
  * confidence bound on Srinivas et al.'s schedule, Thompson sampling, max-value entropy search) maximised on a grid or
- * from it by L-BFGS-B, one point per step or a batch (the kriging believer, constant liars, Thompson draws). Each
- * state holds the observations, the posterior mean and standard deviation on the grid, the acquisition there, the
- * next point (or batch) and the best so far, so a player can step through a run and show why each point was chosen.
+ * from it by L-BFGS-B, one point per step or a batch (the kriging believer, constant liars, Thompson draws, greedy
+ * q-EI). The surrogate may be a random forest; there may be constraints, modelled like the objective; a positive
+ * objective may be modelled on the log scale; and random points may be mixed in. Each state holds the observations,
+ * the posterior mean and standard deviation on the grid, the acquisition there, the next point (or batch) and the best
+ * so far, so a player can step through a run and show why each point was chosen.
  */
 
 import { argmaxOf, argminOf, argTopKOf, meanOf, OmaiError, varianceOf } from '../base/index.ts'
 import { choleskyJitter } from '../numerics/linalg/index.ts'
-import { foldIn, type Key, key as makeKey, normal, scrambledSobol, uniform } from '../random/index.ts'
+import { foldIn, type Key, normal, scrambledSobol, uniform } from '../random/index.ts'
 import {
   add,
   asTensor,
   concat,
   diagonal,
   div,
-  linspace,
   matmul,
-  meshgrid,
   mul,
   neg,
   ones,
   reshape,
-  stack,
   sub,
   toArray,
   toFlat,
@@ -45,7 +44,14 @@ import {
   type TensorSteps,
   tallyOf,
 } from '../trace/index.ts'
-import { maxValueEntropySearch, maxValueSamples, ucbBeta } from './acquisitions.ts'
+import { checkBox, DEFAULT_POINTS, defaultSide, regularGrid, type SearchBox, sobolCandidates } from './_grid.ts'
+import {
+  batchExpectedImprovement,
+  expectedImprovementLogNormal,
+  maxValueEntropySearch,
+  maxValueSamples,
+  ucbBeta,
+} from './acquisitions.ts'
 import {
   type Acquisition,
   expectedImprovement,
@@ -53,13 +59,10 @@ import {
   maximizeAcquisition,
   probabilityOfImprovement,
 } from './bayesian.ts'
+import { type ForestSurrogateOptions, fitForestSurrogate, treePredictions } from './forest-surrogate.ts'
 import { fitGpSurrogate, type GpHyperparameters, type GpSurrogate, gpSurrogate } from './surrogate.ts'
 
-/** A box: the lower and upper bound of every coordinate. */
-export interface SearchBox {
-  readonly lo: readonly number[]
-  readonly hi: readonly number[]
-}
+export type { SearchBox } from './_grid.ts'
 
 /** The acquisitions of {@link bayesianOptimisationAlgorithm}. */
 export type LoopAcquisition = 'ei' | 'pi' | 'ucb' | 'thompson' | 'mes'
@@ -107,13 +110,38 @@ export interface BayesianOptimisationOptions {
    * {@link BatchStrategy}; default the kriging believer, or independent draws for Thompson sampling).
    */
   readonly batch?: { readonly size: number; readonly strategy?: BatchStrategy }
+  /**
+   * The surrogate: a Gaussian process (default), or a random forest ({@link fitForestSurrogate}) with its settings. A
+   * forest has no gradient (so no L-BFGS-B), no kernel and no joint covariance (so no q-EI); its Thompson draw is one
+   * of its trees, and ties of its piecewise constant acquisition are broken at random.
+   */
+  readonly surrogate?: 'gp' | 'forest' | ForestSurrogateOptions
+  /**
+   * Constraints, each satisfied where its value is at most 0. They are evaluated with the objective and each is modelled
+   * like it; the acquisition (expected or probability of improvement over the best point that satisfies them all) is
+   * multiplied by the probability that they are all satisfied, and until such a point is known that probability is the
+   * acquisition (Gardner et al. 2014). Proposals are on the grid.
+   */
+  readonly constraints?: readonly ((x: readonly number[], key: Key) => number)[]
+  /**
+   * The objective is positive and spans orders of magnitude, like a run time: the surrogate models its logarithm and
+   * the acquisition is the expected improvement of the log-normal prediction ({@link expectedImprovementLogNormal}).
+   * The posterior mean and standard deviation of a state are then those of the logarithm.
+   */
+  readonly logCost?: boolean
+  /**
+   * Every `interleaveRandom`-th proposal is drawn at random from the grid points not yet tried, as SMAC does, so that
+   * no region is left out for good (0: never). Default 0, and 4 for a forest.
+   */
+  readonly interleaveRandom?: number
 }
 
 /**
  * How a batch is filled after its first point. The kriging believer and the constant liars pretend the points chosen so
  * far were observed (at the posterior mean, or at the smallest, mean or largest value observed), condition the
  * surrogate on those fantasies with its hyperparameters kept, and maximise the acquisition again (Ginsbourger et al.
- * 2010); `'thompson'` takes the minimisers of independent posterior draws.
+ * 2010); `'thompson'` takes the minimisers of independent posterior draws; `'qei'` adds the grid point that gives the
+ * batch the largest multi-point expected improvement, estimated over common draws ({@link batchExpectedImprovement}).
  */
 export type BatchStrategy =
   | 'kriging-believer'
@@ -121,6 +149,7 @@ export type BatchStrategy =
   | 'constant-liar-mean'
   | 'constant-liar-max'
   | 'thompson'
+  | 'qei'
 
 /** A state of {@link bayesianOptimisationAlgorithm}: what has been seen and what the surrogate makes of it. */
 export interface BayesianOptimisationState {
@@ -168,59 +197,22 @@ export interface BayesianOptimisationState {
   readonly batchIndices?: readonly number[]
   readonly batchAcquisition?: readonly (readonly number[])[]
   readonly fantasies?: readonly number[]
+  /** With constraints: their values at each evaluated point, `[n, constraints]`. */
+  readonly constraintValues?: readonly (readonly number[])[]
+  /** With constraints: the probability that all are satisfied, at the grid points. */
+  readonly probabilityFeasible?: readonly number[]
+  /** With constraints: how many evaluated points satisfy them all; `best` is over these. */
+  readonly feasible?: number
+  /** With `interleaveRandom`: whether this proposal was drawn at random. */
+  readonly random?: boolean
 }
 
 /** The largest grid Thompson sampling draws on jointly (its covariance is [m, m]: 2048 points are 33 MB). */
 const MAX_THOMPSON_GRID = 2048
+/** The draws of a q-EI batch. */
+const QEI_SAMPLES = 512
 /** The largest grid of any acquisition (its predictions are [observations, m]). */
 const MAX_GRID = 100_000
-/** About how many points the default grid has above two dimensions, and the Sobol' points where no grid fits. */
-const DEFAULT_POINTS = 4096
-
-/** side^d by integer multiplication, or Infinity as soon as it passes `limit`. */
-function gridSize(side: number, d: number, limit: number): number {
-  let points = 1
-  for (let j = 0; j < d; j++) {
-    points *= side
-    if (points > limit) return Number.POSITIVE_INFINITY
-  }
-  return points
-}
-
-/**
- * The default points per side: 201 in one dimension, 41 in two, about 4096 points above (at least 3 a side); when that
- * grid has more points than `limit`, the largest side whose grid is within it; undefined when not even 3 a side fit.
- */
-function defaultSide(d: number, limit: number): number | undefined {
-  const side = d === 1 ? 201 : d === 2 ? 41 : Math.max(3, Math.floor(DEFAULT_POINTS ** (1 / d)))
-  for (let s = side; s >= 3; s--) if (gridSize(s, d, limit) <= limit) return s
-  return undefined
-}
-
-/** `count` scrambled Sobol' points over the box, from a fixed key: the default candidates where no regular grid fits. */
-function sobolCandidates(box: SearchBox, count: number): number[][] {
-  const lo = asTensor(box.lo)
-  const width = sub(asTensor(box.hi), lo)
-  return toArray(add(lo, mul(scrambledSobol(makeKey(0), count, box.lo.length), width))) as number[][]
-}
-
-/** A regular grid over the box with `side` points per coordinate, the first coordinate varying slowest. */
-function regularGrid(box: SearchBox, side: number): number[][] {
-  const axes = box.lo.map((lo, j) => linspace(lo, box.hi[j] as number, side))
-  const mesh = meshgrid(axes, 'ij').map((g) => reshape(g, [-1]))
-  return toArray(stack(mesh, 1)) as number[][]
-}
-
-function checkBox(box: SearchBox): void {
-  if (box.lo.length === 0 || box.lo.length !== box.hi.length)
-    throw new OmaiError('shape', 'bayesianOptimisationAlgorithm: lo and hi need one bound per coordinate')
-  for (const [j, lo] of box.lo.entries()) {
-    const hi = box.hi[j] as number
-    if (!(Number.isFinite(lo) && Number.isFinite(hi) && hi > lo))
-      throw new OmaiError('value', `bayesianOptimisationAlgorithm: coordinate ${j} needs finite lo < hi`)
-  }
-}
-
 /** What {@link bayesianOptimisationAlgorithm} writes. */
 export interface BayesianOptimisationChannels {
   readonly best: RealSteps
@@ -231,6 +223,9 @@ export interface BayesianOptimisationChannels {
   readonly acquisition: TensorSteps<'float64'>
   readonly beta: RealSteps
   readonly point: TensorSteps<'float64'>
+  readonly probabilityFeasible: TensorSteps<'float64'>
+  readonly feasible: RealSteps
+  readonly random: RealSteps
 }
 
 /**
@@ -239,7 +234,7 @@ export interface BayesianOptimisationChannels {
  * @example
  * ```ts
  * import { bayesianOptimisationChannels } from 'omai-engine/tune'
- * Object.keys(bayesianOptimisationChannels).length // => 8
+ * Object.keys(bayesianOptimisationChannels).length // => 11
  * ```
  */
 export const bayesianOptimisationChannels: ChannelTable<BayesianOptimisationChannels> = {
@@ -255,6 +250,9 @@ export const bayesianOptimisationChannels: ChannelTable<BayesianOptimisationChan
     'points',
     'dimensions',
   ),
+  probabilityFeasible: stepChannels.float64('the probability on the grid that every constraint is satisfied', 'grid'),
+  feasible: stepChannels.real('evaluated points that satisfy every constraint'),
+  random: stepChannels.real('1 when the proposal was drawn at random, else 0'),
 }
 
 /**
@@ -272,15 +270,21 @@ export const bayesianOptimisationChannels: ChannelTable<BayesianOptimisationChan
  * believes its posterior mean there, so the search does not come back to it. Until some value is a number the next
  * point is drawn from the grid points not yet tried. It runs until its step budget is spent.
  *
+ * With a forest, constraints, a log-scale objective or random interleaving (see {@link BayesianOptimisationOptions})
+ * the loop is the same and only the model and the score on the grid change.
+ *
  * @param objective - The objective, minimised: the point and a key (for a noisy objective).
  * @param box - The bounds of the search.
  * @param options - Initial design, grid, search, acquisition and its parameters, noise or a fixed kernel.
  * @returns The algorithm.
  * @throws OmaiError with code `shape` or `value` for a malformed box, design or grid, a grid given that is too large
- *   (over 100,000 points, or 2048 for Thompson sampling), Thompson sampling with L-BFGS-B, or an objective that returns
- *   an infinite value.
+ *   (over 100,000 points, or 2048 for Thompson sampling and q-EI), Thompson sampling with L-BFGS-B, options that do
+ *   not go together (a forest with a kernel, L-BFGS-B or q-EI; constraints or a log-scale objective with an
+ *   acquisition they do not have), or an objective that returns an infinite value, or one that is not positive when
+ *   `logCost` is set.
  * @concept bayesian-optimisation
- * @reference Jones, Schonlau and Welch (1998); Srinivas et al. (2010); Wang and Jegelka (2017); Shahriari et al.
+ * @reference Jones, Schonlau and Welch (1998); Srinivas et al. (2010); Wang and Jegelka (2017); Hutter, Hoos and
+ *   Leyton-Brown (2011); Gardner et al. (2014), Bayesian optimization with inequality constraints; Shahriari et al.
  *   (2016), Taking the human out of the loop: a review of Bayesian optimization.
  * @index algorithm Bayesian optimisation over a box with the posterior and acquisition in every state.
  * @example
@@ -299,7 +303,7 @@ export function bayesianOptimisationAlgorithm(
   box: SearchBox,
   options: BayesianOptimisationOptions = {},
 ): Algorithm<BayesianOptimisationState, keyof BayesianOptimisationChannels> {
-  checkBox(box)
+  checkBox(box, 'bayesianOptimisationAlgorithm')
   const d = box.lo.length
   const lo = asTensor(box.lo)
   const width = sub(asTensor(box.hi), lo)
@@ -314,7 +318,33 @@ export function bayesianOptimisationAlgorithm(
     throw new OmaiError('value', 'bayesianOptimisationAlgorithm: a batch needs a positive integer size')
   if (strategy === 'thompson' && kind !== 'thompson')
     throw new OmaiError('value', 'bayesianOptimisationAlgorithm: the thompson batch strategy needs Thompson sampling')
-  const limit = kind === 'thompson' ? MAX_THOMPSON_GRID : MAX_GRID
+  const forest =
+    options.surrogate === undefined || options.surrogate === 'gp'
+      ? undefined
+      : options.surrogate === 'forest'
+        ? {}
+        : options.surrogate
+  const constraints = options.constraints ?? []
+  const logCost = options.logCost === true
+  const interleave = options.interleaveRandom ?? (forest === undefined ? 0 : 4)
+  const refuse = (when: boolean, why: string): void => {
+    if (when) throw new OmaiError('value', `bayesianOptimisationAlgorithm: ${why}`)
+  }
+  refuse(!(Number.isInteger(interleave) && interleave >= 0), 'interleaveRandom is a whole number, 0 or more')
+  refuse(forest !== undefined && options.kernel !== undefined, 'a forest has no kernel')
+  refuse(forest !== undefined && search === 'lbfgsb', 'a forest has no gradient: it proposes on the grid')
+  refuse(forest !== undefined && strategy === 'qei', 'a forest has no joint covariance for q-EI')
+  refuse(
+    constraints.length > 0 && kind !== 'ei' && kind !== 'pi',
+    'constraints go with expected or probability of improvement',
+  )
+  refuse(constraints.length > 0 && search === 'lbfgsb', 'with constraints the proposals are on the grid')
+  refuse(logCost && kind !== 'ei', 'a log-scale objective goes with expected improvement')
+  refuse(
+    strategy === 'qei' && (kind !== 'ei' || search !== 'grid' || logCost || constraints.length > 0),
+    'q-EI batches are of expected improvement on the grid, without constraints or a log scale',
+  )
+  const limit = kind === 'thompson' || (q > 1 && strategy === 'qei') ? MAX_THOMPSON_GRID : MAX_GRID
   const given = options.grid
   const side = typeof given === 'object' ? undefined : (given ?? defaultSide(d, limit))
   const grid =
@@ -353,8 +383,13 @@ export function bayesianOptimisationAlgorithm(
         'value',
         `bayesianOptimisationAlgorithm: the objective returned ${v} at [${point.join(', ')}]`,
       )
+    refuse(logCost && v <= 0, `with logCost the objective is positive: it returned ${v} at [${point.join(', ')}]`)
     return v
   }
+
+  /** The constraints' values at each of several points, each evaluation with a key of its own. */
+  const constrain = (points: readonly (readonly number[])[], key: Key): number[][] =>
+    points.map((p, i) => constraints.map((g, j) => g(p, foldIn(foldIn(key, i), j))))
 
   /**
    * Joint draws of the posterior on the grid, one for each key: mean + L z with L the Cholesky factor of the posterior
@@ -398,34 +433,95 @@ export function bayesianOptimisationAlgorithm(
     }
   }
 
+  /** A surrogate of either kind, in unit coordinates and the units of the values it was fitted to. */
+  interface LoopModel {
+    readonly predict: (unit: readonly (readonly number[])[]) => { readonly mean: number[]; readonly std: number[] }
+    /** Posterior draws on the grid, one for each key. */
+    readonly draws: (mean: readonly number[], keys: readonly Key[]) => number[][]
+    /** The model with more points (given whole), its hyperparameters kept where it has any. */
+    readonly conditionedOn: (x: readonly (readonly number[])[], y: readonly number[]) => LoopModel
+    /** The Gaussian process behind it, with what its mean is offset by; none for a forest. */
+    readonly gp?: { readonly surrogate: GpSurrogate; readonly offset: number }
+    readonly hyper: GpHyperparameters
+  }
+
+  const gpModel = (
+    fitted: GpSurrogate,
+    y0: readonly number[],
+    model: { readonly surrogate: GpSurrogate; readonly offset: number },
+  ): LoopModel => ({
+    predict: (unit) => {
+      const p = model.surrogate.predict(unit)
+      return { mean: model.offset === 0 ? p.mean : p.mean.map((v) => v + model.offset), std: p.std }
+    },
+    draws: (mean, keys) => drawsOn(model.surrogate, mean, keys),
+    conditionedOn: (x, y) => gpModel(fitted, y0, conditioned(fitted, y0, x, y)),
+    gp: model,
+    hyper: {
+      ...fitted.hyper,
+      lengthScales: fitted.hyper.lengthScales.map((l, j) => l * (widths[j] ?? 1)),
+    },
+  })
+
+  const forestModel = (x: readonly (readonly number[])[], y: readonly number[], key: Key): LoopModel => {
+    const fitted = fitForestSurrogate(toUnit(x), y, key, forest ?? {})
+    let onGrid: number[][] | undefined
+    return {
+      predict: (unit) => fitted.predict(unit),
+      // A draw from a forest is one of its trees.
+      draws: (_, keys) => {
+        onGrid ??= toArray(treePredictions(fitted.trees, gridUnit)) as number[][]
+        const trees = onGrid
+        return keys.map((k) => trees[Math.floor((toFlat(uniform(k, [1]))[0] ?? 0) * trees.length)] as number[])
+      },
+      conditionedOn: (more, values) => forestModel(more, values, key),
+      // A forest has no kernel: the widths of the box stand in its place.
+      hyper: { lengthScales: widths, kernelScale: 1, noise: 0 },
+    }
+  }
+
+  const modelOf = (x: readonly (readonly number[])[], y: readonly number[], key: Key): LoopModel => {
+    if (forest !== undefined) return forestModel(x, y, key)
+    const fitted = surrogateOf(x, y)
+    return gpModel(fitted, y, { surrogate: fitted, offset: 0 })
+  }
+
   /** Whether a point is one of those already tried that gave no value. */
   const among = (lost: readonly (readonly number[])[], point: readonly number[]): boolean =>
     lost.some((p) => p.every((v, j) => Math.abs(v - (point[j] as number)) <= 1e-9 * (widths[j] ?? 1)))
+
+  /** Grid points drawn at random without repeats from those not tried (from all of them once none is left). */
+  const drawUntried = (tried: readonly (readonly number[])[], count: number, key: Key): number[] => {
+    let open = [...grid.keys()].filter((i) => !among(tried, grid[i] as number[]))
+    return toFlat(uniform(key, [count])).map((u) => {
+      if (open.length === 0) open = [...grid.keys()]
+      const index = open[Math.floor(u * open.length)] as number
+      open = open.filter((i) => i !== index)
+      return index
+    })
+  }
 
   /** The state while no value is a number: there is nothing to fit, so untried grid points are drawn. */
   const blind = (
     t: number,
     x: readonly (readonly number[])[],
     y: readonly number[],
+    c: readonly (readonly number[])[],
     key: Key,
   ): BayesianOptimisationState => {
-    let open = [...grid.keys()].filter((i) => !among(x, grid[i] as number[]))
-    const picks = toFlat(uniform(key, [q])).map((u) => {
-      if (open.length === 0) open = [...grid.keys()]
-      const index = open[Math.floor(u * open.length)] as number
-      open = open.filter((i) => i !== index)
-      return index
-    })
+    const picks = drawUntried(x, q, key)
     const batch = picks.map((i) => grid[i] as number[])
     const none = toFlat(zeros([grid.length]))
     return {
       ...(q > 1 ? { batch, batchIndices: picks, batchAcquisition: picks.map(() => none), fantasies: [] } : {}),
+      ...(constraints.length === 0 ? {} : { constraintValues: c, probabilityFeasible: none, feasible: 0 }),
+      ...(interleave === 0 ? {} : { random: true }),
       t,
       x,
       y,
       grid,
       mean: none,
-      sd: toFlat(ones([grid.length])),
+      sd: none,
       acquisition: none,
       next: batch[0] as number[],
       nextIndex: picks[0] as number,
@@ -437,33 +533,65 @@ export function bayesianOptimisationAlgorithm(
     }
   }
 
+  /** The probability on the grid that every constraint is satisfied, one model for each. */
+  const feasibility = (x: readonly (readonly number[])[], c: readonly (readonly number[])[], key: Key) => {
+    const models = constraints.map((_, j) => {
+      const has = [...c.keys()].filter((i) => !Number.isNaN(c[i]?.[j] ?? Number.NaN))
+      if (has.length === 0) return undefined
+      const model = modelOf(
+        has.map((i) => x[i] as number[]),
+        has.map((i) => c[i]?.[j] as number),
+        foldIn(key, j),
+      )
+      return { model, x: has.map((i) => x[i] as number[]), values: has.map((i) => c[i]?.[j] as number) }
+    })
+    const on = (ofModels: readonly (LoopModel | undefined)[]): number[] => {
+      let p: Value = ones([grid.length])
+      for (const model of ofModels) {
+        if (model === undefined) continue
+        const { mean, std } = model.predict(gridUnit)
+        p = mul(p, probabilityOfImprovement(mean, std, 0))
+      }
+      return toFlat(p)
+    }
+    return { models, on }
+  }
+
   /** The posterior given the observations, the acquisition and the next point (or batch). */
   const propose = (
     t: number,
     x: readonly (readonly number[])[],
     y: readonly number[],
+    c: readonly (readonly number[])[],
     key: Key,
   ): BayesianOptimisationState => {
     // The surrogate is fitted to the points with a value; the others are only remembered, so as not to be tried again.
     const known = [...y.keys()].filter((i) => !Number.isNaN(y[i]))
-    if (known.length === 0) return blind(t, x, y, key)
+    if (known.length === 0) return blind(t, x, y, c, key)
     const seenX = known.map((i) => x[i] as number[])
     const seenY = known.map((i) => y[i] as number)
+    // What the model is fitted to, and the way back to the objective's own units.
+    const modelY = logCost ? seenY.map(Math.log) : seenY
+    const natural = (v: number): number => (logCost ? Math.exp(v) : v)
     const lost = x.filter((_, i) => Number.isNaN(y[i]))
-    const surrogate = surrogateOf(seenX, seenY)
+    const surrogate = modelOf(seenX, modelY, foldIn(key, 3))
     // A point with no value is believed to have the posterior mean there (the kriging believer's fantasy).
     const baseX = lost.length === 0 ? seenX : [...seenX, ...lost]
-    const baseY = lost.length === 0 ? seenY : [...seenY, ...surrogate.predict(toUnit(lost)).mean]
-    const model = lost.length === 0 ? { surrogate, offset: 0 } : conditioned(surrogate, seenY, baseX, baseY)
-    const predicted = model.surrogate.predict(gridUnit)
-    const mean = model.offset === 0 ? predicted.mean : predicted.mean.map((v) => v + model.offset)
-    const std = predicted.std
+    const baseY = lost.length === 0 ? modelY : [...modelY, ...surrogate.predict(toUnit(lost)).mean]
+    const model = lost.length === 0 ? surrogate : surrogate.conditionedOn(baseX, baseY)
+    const { mean, std } = model.predict(gridUnit)
     const spent = new Set(lost.length === 0 ? [] : [...grid.keys()].filter((i) => among(lost, grid[i] as number[])))
     /** The scores with those of the grid points that gave no value out of the running. */
     const open = (scores: number[]): number[] =>
       spent.size === 0 ? scores : scores.map((v, i) => (spent.has(i) ? Number.NEGATIVE_INFINITY : v))
-    const bestIndex = argminOf(seenY)
-    const best = seenY[bestIndex] as number
+    // The best is over the points that satisfy the constraints.
+    const satisfies = (i: number): boolean => constraints.length === 0 || (c[i]?.every((v) => v <= 0) ?? false)
+    const feasible = known.filter(satisfies)
+    const bestAt =
+      feasible.length === 0 ? undefined : (feasible[argminOf(feasible.map((i) => y[i] as number))] as number)
+    const best = bestAt === undefined ? Number.POSITIVE_INFINITY : (y[bestAt] as number)
+    const limits = constraints.length === 0 ? undefined : feasibility(x, c, foldIn(key, 6))
+    const probability = limits?.on(limits.models.map((m) => m?.model))
     let beta: number | undefined
     let draw: number[] | undefined
     let minima: number[] | undefined
@@ -475,7 +603,7 @@ export function bayesianOptimisationAlgorithm(
     if (kind === 'thompson') {
       const memberKeys =
         strategy === 'thompson' ? Array.from({ length: q - 1 }, (_, i) => foldIn(foldIn(key, 2), i + 1)) : []
-      batchDraws = drawsOn(model.surrogate, mean, [foldIn(key, 0), ...memberKeys])
+      batchDraws = model.draws(mean, [foldIn(key, 0), ...memberKeys])
       draw = batchDraws[0] as number[]
       acquisition = toFlat(neg(asTensor(draw)))
     } else {
@@ -489,16 +617,35 @@ export function bayesianOptimisationAlgorithm(
         const samples = minima
         acquire = (m, s) => maxValueEntropySearch(m, s, { samples })
       } else if (kind === 'pi') acquire = (m, s, f) => probabilityOfImprovement(m, s, f, xi)
+      else if (logCost) acquire = (m, s, f) => expectedImprovementLogNormal(m, s, f)
       else acquire = (m, s, f) => expectedImprovement(m, s, f, xi)
-      acquisition = toFlat(acquire(asTensor(mean), asTensor(std), best))
+      // With no point yet that satisfies the constraints there is nothing to improve on: find one.
+      if (bestAt === undefined && probability !== undefined) acquisition = probability
+      else {
+        const score = acquire(asTensor(mean), asTensor(std), best)
+        acquisition = toFlat(probability === undefined ? score : mul(score, asTensor(probability)))
+      }
     }
-    let nextIndex = argmaxOf(open(acquisition))
+    const scores = open(acquisition)
+    let nextIndex = argmaxOf(scores)
+    // A forest's acquisition is flat between its splits: take one of the equal maximisers, not always the first.
+    if (forest !== undefined) {
+      const top = scores[nextIndex] as number
+      const equal = [...scores.keys()].filter((i) => (scores[i] as number) >= top - 1e-12 * Math.abs(top))
+      const u = toFlat(uniform(foldIn(key, 4), [1]))[0] ?? 0
+      nextIndex = equal[Math.floor(u * equal.length)] ?? nextIndex
+    }
     let next = grid[nextIndex] as number[]
-    if (search === 'lbfgsb' && acquire !== undefined) {
+    const random = interleave > 0 && (t + 1) % interleave === 0
+    if (random) {
+      nextIndex = drawUntried(x, 1, foldIn(key, 4))[0] as number
+      next = grid[nextIndex] as number[]
+    } else if (search === 'lbfgsb' && acquire !== undefined && model.gp !== undefined) {
       const seeds = argTopKOf(open(acquisition), 3).map((i) => gridUnit[i] as number[])
       const plain = acquire
-      const shifted: Acquisition = model.offset === 0 ? plain : (m, s, f) => plain(add(m as Value, model.offset), s, f)
-      const found = maximizeAcquisition(model.surrogate, shifted, best, foldIn(key, 1), { seeds, nCandidates: 64 })
+      const { surrogate: gp, offset } = model.gp
+      const shifted: Acquisition = offset === 0 ? plain : (m, s, f) => plain(add(m as Value, offset), s, f)
+      const found = maximizeAcquisition(gp, shifted, best, foldIn(key, 1), { seeds, nCandidates: 64 })
       if (found.value > (acquisition[nextIndex] ?? Number.NEGATIVE_INFINITY)) {
         const point = toFlat(add(lo, mul(asTensor(found.point), width)))
         if (!among(lost, point)) {
@@ -516,31 +663,52 @@ export function bayesianOptimisationAlgorithm(
       const xs = [...baseX]
       const ys = [...baseY]
       let current = model
+      let constraintModels = limits?.models
+      const joint = strategy === 'qei' ? (model.gp?.surrogate.covariance(gridUnit) as Value) : undefined
       for (let j = 1; j < q; j++) {
         let scores: number[]
         if (strategy === 'thompson') {
           scores = toFlat(neg(asTensor(batchDraws[j] as number[])))
+        } else if (joint !== undefined) {
+          const draws = normal(foldIn(foldIn(key, 5), j), [QEI_SAMPLES, j + 1])
+          scores = toFlat(batchExpectedImprovement(mean, joint, batchIndices, best, draws))
+          // A point twice in a batch adds nothing.
+          for (const i of batchIndices) scores[i] = Number.NEGATIVE_INFINITY
         } else {
           const last = batch.at(-1) as number[]
-          const believed = (current.surrogate.predict(toUnit([last])).mean[0] ?? 0) + current.offset
+          const believed = current.predict(toUnit([last])).mean[0] ?? 0
           const lie =
             strategy === 'kriging-believer'
               ? believed
               : strategy === 'constant-liar-min'
-                ? Math.min(...seenY)
+                ? Math.min(...modelY)
                 : strategy === 'constant-liar-max'
-                  ? Math.max(...seenY)
-                  : meanOf(seenY)
+                  ? Math.max(...modelY)
+                  : meanOf(modelY)
           xs.push(last)
           ys.push(lie)
-          fantasies.push(lie)
-          current = conditioned(surrogate, seenY, xs, ys)
-          const p = current.surrogate.predict(gridUnit)
-          const m = p.mean.map((v) => v + current.offset)
-          scores =
-            kind === 'thompson'
-              ? toFlat(neg(asTensor(drawsOn(current.surrogate, m, [foldIn(foldIn(key, 2), j)])[0] as number[])))
-              : toFlat((acquire as Acquisition)(asTensor(m), asTensor(p.std), Math.min(...seenY, ...fantasies)))
+          fantasies.push(natural(lie))
+          current = surrogate.conditionedOn(xs, ys)
+          const p = current.predict(gridUnit)
+          if (kind === 'thompson') {
+            scores = toFlat(neg(asTensor(current.draws(p.mean, [foldIn(foldIn(key, 2), j)])[0] as number[])))
+          } else {
+            const improved = Math.min(best, ...(constraints.length === 0 ? fantasies : []))
+            // The constraint models believe their own means at the points already picked.
+            constraintModels = constraintModels?.map((m) => {
+              if (m === undefined) return m
+              const at = m.model.predict(toUnit([last])).mean[0] ?? 0
+              const more = { x: [...m.x, last], values: [...m.values, at] }
+              return { model: m.model.conditionedOn(more.x, more.values), ...more }
+            })
+            const chance =
+              constraintModels === undefined ? undefined : limits?.on(constraintModels.map((m) => m?.model))
+            if (bestAt === undefined && chance !== undefined) scores = chance
+            else {
+              const score = (acquire as Acquisition)(asTensor(p.mean), asTensor(p.std), improved)
+              scores = toFlat(chance === undefined ? score : mul(score, asTensor(chance)))
+            }
+          }
         }
         const index = argmaxOf(open(scores))
         batch.push(grid[index] as number[])
@@ -549,9 +717,12 @@ export function bayesianOptimisationAlgorithm(
       }
       extra = { batch, batchIndices, batchAcquisition, fantasies }
     }
-    const h = surrogate.hyper
     return {
       ...extra,
+      ...(probability === undefined
+        ? {}
+        : { constraintValues: c, probabilityFeasible: probability, feasible: feasible.length }),
+      ...(interleave === 0 ? {} : { random }),
       t,
       x,
       y,
@@ -562,8 +733,8 @@ export function bayesianOptimisationAlgorithm(
       next,
       nextIndex,
       best,
-      bestX: seenX[bestIndex] as number[],
-      hyper: { ...h, lengthScales: h.lengthScales.map((l, j) => l * (widths[j] ?? 1)) },
+      bestX: bestAt === undefined ? [] : (x[bestAt] as number[]),
+      hyper: surrogate.hyper,
       evaluations: y.length,
       tally: tallyOf(y),
       ...(beta === undefined ? {} : { beta }),
@@ -596,6 +767,10 @@ export function bayesianOptimisationAlgorithm(
       beta: options.beta ?? 4,
       batch: q,
       batchStrategy: q > 1 ? strategy : null,
+      surrogate: forest === undefined ? 'gp' : 'forest',
+      constraints: constraints.length,
+      logCost,
+      interleaveRandom: interleave,
     },
     schema: channels({
       metrics: {
@@ -607,6 +782,10 @@ export function bayesianOptimisationAlgorithm(
         },
         evaluations: { description: bayesianOptimisationChannels.evaluations.description, quantity: 'evaluations' },
         ...(kind === 'ucb' ? { beta: { description: bayesianOptimisationChannels.beta.description } } : {}),
+        ...(constraints.length === 0
+          ? {}
+          : { feasible: { description: bayesianOptimisationChannels.feasible.description } }),
+        ...(interleave === 0 ? {} : { random: { description: bayesianOptimisationChannels.random.description } }),
       },
       tensors: {
         mean: { role: 'state', description: bayesianOptimisationChannels.mean.description, shape: [grid.length] },
@@ -617,17 +796,28 @@ export function bayesianOptimisationAlgorithm(
           shape: [grid.length],
         },
         point: { role: 'state', description: bayesianOptimisationChannels.point.description, shape: ['points', d] },
+        ...(constraints.length === 0
+          ? {}
+          : {
+              probabilityFeasible: {
+                role: 'state',
+                description: bayesianOptimisationChannels.probabilityFeasible.description,
+                shape: [grid.length],
+              },
+            }),
       },
     }),
     init: (key) => {
       const x = design(foldIn(key, 0))
       const y = x.map((p, i) => evaluate(p, foldIn(foldIn(key, 1), i)))
-      return propose(0, x, y, foldIn(key, 2))
+      return propose(0, x, y, constraints.length === 0 ? [] : constrain(x, foldIn(key, 3)), foldIn(key, 2))
     },
     step: (s, ctx) => {
       const points = s.batch ?? [s.next]
       const values = points.map((p, j) => evaluate(p, j === 0 ? foldIn(ctx.key, 0) : foldIn(foldIn(ctx.key, 0), j)))
-      return propose(s.t + 1, [...s.x, ...points], [...s.y, ...values], foldIn(ctx.key, 1))
+      const c =
+        constraints.length === 0 ? [] : [...(s.constraintValues ?? []), ...constrain(points, foldIn(ctx.key, 2))]
+      return propose(s.t + 1, [...s.x, ...points], [...s.y, ...values], c, foldIn(ctx.key, 1))
     },
     tally: (s) => s.tally,
     observe: (s): ObservationOf<BayesianOptimisationChannels> => ({
@@ -636,6 +826,8 @@ export function bayesianOptimisationAlgorithm(
         value: s.y.at(-1) ?? Number.NaN,
         evaluations: s.evaluations,
         ...(s.beta === undefined ? {} : { beta: s.beta }),
+        ...(s.feasible === undefined ? {} : { feasible: s.feasible }),
+        ...(s.random === undefined ? {} : { random: s.random ? 1 : 0 }),
       },
       tensors: {
         mean: { role: 'state', value: s.mean },
@@ -643,6 +835,9 @@ export function bayesianOptimisationAlgorithm(
         acquisition: { role: 'state', value: s.acquisition },
         // Every step after the first adds a batch of q points to those seen.
         point: { role: 'state', value: asTensor((s.t === 0 ? s.x : s.x.slice(-q)) as number[][]) },
+        ...(s.probabilityFeasible === undefined
+          ? {}
+          : { probabilityFeasible: { role: 'state' as const, value: s.probabilityFeasible } }),
       },
     }),
     serialise: (s) => stateToJson(s),

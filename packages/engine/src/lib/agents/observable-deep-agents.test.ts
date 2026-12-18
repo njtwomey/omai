@@ -14,6 +14,8 @@ import {
   pendulum,
   pendulumModel,
   randomWalk,
+  tMaze,
+  tMazeActionMask,
 } from '../environments/index.ts'
 import { foldIn, key } from '../random/index.ts'
 import { type Agent, make, type ObservableAgent, type PerStep, type Transition, trainAgent } from '../rl/index.ts'
@@ -33,7 +35,7 @@ import {
   sweepingPlannerAgent,
   valueIterationAgent,
 } from './planning.ts'
-import { a2c, ppo, reinforce, trpo } from './policy-gradient.ts'
+import { a2c, maskablePpo, ppo, recurrentPpo, reinforce, trpo } from './policy-gradient.ts'
 import { lagrangianPpo } from './safe.ts'
 import { dqn } from './value-based.ts'
 
@@ -228,6 +230,41 @@ describe('the policy-gradient agents with their channels on', () => {
     const priced = unchanged(cart, safe, 40)
     expect(toFlat(priced.observed['learn/lagrange-multiplier'].values).at(-1)).toBe(priced.agent.lagrange)
     agrees(safe.withObservables({ act: 'all' }), priced.agent, still)
+  })
+
+  it('maskable ppo: the actions that were allowed, beside the distribution over them', () => {
+    const corridor = () => make(tMaze, { length: 2 })
+    const agent = maskablePpo(tMaze.create(), { ...rollout, nEpochs: 2, actionMask: tMazeActionMask })
+    const run = unchanged(corridor, agent, 40)
+    expect(run.observed['act/mask'].values).toHaveLength(40)
+    const junction = [0, 0, 0, 1]
+    const on = agent.withObservables({ act: 'all' })
+    agrees(on, run.agent, junction)
+    const o = on.query(run.agent, junction, key(2)).observed
+    expect(toFlat(o['act/mask'])).toEqual([1, 0, 1, 1])
+    const policy = o['act/policy']
+    if (!policy.discrete) throw new Error('the T-maze actions are discrete')
+    expect(toFlat(policy.probabilities)[1]).toBe(0)
+  })
+
+  it('recurrent ppo: the memory behind the action, and what was done from it', () => {
+    const corridor = () => make(tMaze, { length: 2 })
+    const agent = recurrentPpo(tMaze.create(), { nSteps: 16, batchSize: 8, nEpochs: 2, hidden: [], hiddenSize: 6 })
+    const run = unchanged(corridor, agent, 40)
+    expect(run.agent.updates).toBe(2)
+    expect(toFlat(run.observed['learn/approx-kl'].values).at(-1)).toBe(run.agent.stats['approxKl'])
+    for (const h of run.observed['act/memory'].values) expect(h.shape).toEqual([6])
+    const sign = [1, 0, 0, 0]
+    const on = agent.withObservables({ act: 'all' })
+    agrees(on, run.agent, sign)
+    // The query reads the observation on from the memory the state holds, as a memory policy does from its own.
+    const memory = agent.memoryPolicy?.(run.agent)
+    if (memory === undefined) throw new Error('no memory policy')
+    const first = memory.step(memory.start(), sign, key(2))
+    const fresh = on.query({ ...run.agent, memory: agent.init(key(0)).memory }, sign, key(2)).observed
+    expect(toFlat(fresh['act/memory'])).toEqual(toFlat((first.memory as { h: (typeof fresh)['act/memory'] }).h))
+    // withObservables keeps the memory policy.
+    expect(on.memoryPolicy).toBeDefined()
   })
 })
 

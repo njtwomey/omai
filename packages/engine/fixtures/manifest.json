@@ -2,6 +2,14 @@
   "schema": "omai.fixtures/1",
   "fixtures": [
     {
+      "fixture": "agents/gittins.json",
+      "source": "oracle/cases/agents/gittins.py",
+      "reference": {
+        "numpy": "2.5.4"
+      },
+      "cases": 4
+    },
+    {
       "fixture": "anomaly/deep_svdd.json",
       "source": "oracle/cases/anomaly/deep_svdd.py",
       "reference": {
@@ -1210,6 +1218,14 @@
         "scikit-learn": "1.9.1"
       },
       "cases": 5
+    },
+    {
+      "fixture": "gp/multi_fidelity.json",
+      "source": "oracle/cases/gp/multi_fidelity.py",
+      "reference": {
+        "numpy": "2.5.4"
+      },
+      "cases": 2
     },
     {
       "fixture": "gp/regression.json",
@@ -4411,6 +4427,22 @@
       "cases": 17
     },
     {
+      "fixture": "search/and_or.json",
+      "source": "oracle/cases/search/and_or.py",
+      "reference": {
+        "aima-python": "port of search.py (2024)"
+      },
+      "cases": 60
+    },
+    {
+      "fixture": "search/conditional.json",
+      "source": "oracle/cases/search/conditional.py",
+      "reference": {
+        "aima-python": "port of search.py (2024)"
+      },
+      "cases": 60
+    },
+    {
       "fixture": "search/csp.json",
       "source": "oracle/cases/search/csp.py",
       "reference": {
@@ -4427,6 +4459,14 @@
         "networkx": "3.7"
       },
       "cases": 36
+    },
+    {
+      "fixture": "search/motion.json",
+      "source": "oracle/cases/search/motion.py",
+      "reference": {
+        "networkx": "3.7"
+      },
+      "cases": 11
     },
     {
       "fixture": "search/planning/heuristics.json",
@@ -5997,7 +6037,7 @@
         "pymoo": "0.6.2",
         "numpy": "2.5.4"
       },
-      "cases": 7
+      "cases": 8
     },
     {
       "fixture": "tune/bayesian.json",

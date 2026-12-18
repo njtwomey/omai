@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { hypervolume } from '../optim/index.ts'
-import { key } from '../random/index.ts'
-import { toFlat } from '../tensor/index.ts'
+import { key, normal } from '../random/index.ts'
+import { sliceAxis, toFlat } from '../tensor/index.ts'
 import {
+  batchExpectedImprovement,
   expectedHypervolumeImprovement,
   expectedImprovement,
   maxValueEntropySearch,
@@ -95,5 +96,38 @@ describe('expected hypervolume improvement', () => {
     const narrow = toFlat(expectedHypervolumeImprovement([[1.5, 1.5]], [[0.1, 0.1]], front, reference))[0] ?? 0
     const wide = toFlat(expectedHypervolumeImprovement([[1.5, 1.5]], [[0.8, 0.8]], front, reference))[0] ?? 0
     expect(wide).toBeGreaterThan(narrow)
+  })
+})
+
+describe('batchExpectedImprovement', () => {
+  // Four candidates with a squared-exponential covariance over 0, 0.1, 0.5 and 1.
+  const at = [0, 0.1, 0.5, 1]
+  const mean = [0.2, 0.1, -0.1, 0.4]
+  const cov = at.map((a, i) => at.map((b, j) => Math.exp(-((a - b) ** 2) / 0.1) + (i === j ? 1e-9 : 0)))
+
+  it('is multiPointExpectedImprovement of the chosen points with each candidate, over the same draws', () => {
+    const draws = normal(key(5), [2000, 3])
+    const all = toFlat(batchExpectedImprovement(mean, cov, [2, 0], 0, draws))
+    for (const c of [1, 3]) {
+      const batch = [2, 0, c]
+      const want = multiPointExpectedImprovement(
+        batch.map((i) => mean[i] ?? 0),
+        batch.map((i) => batch.map((j) => cov[i]?.[j] ?? 0)),
+        0,
+        { samples: draws },
+      )
+      expect(all[c]).toBeCloseTo(want.value, 8)
+    }
+  })
+
+  it('with nothing chosen is the expected improvement of each candidate', () => {
+    const draws = sliceAxis(normal(key(6), [20000, 1]), 1, 0, 1)
+    const all = toFlat(batchExpectedImprovement(mean, cov, [], 0, draws))
+    const closed = toFlat(expectedImprovement(mean, [1, 1, 1, 1], 0))
+    for (const [i, v] of all.entries()) expect(v).toBeCloseTo(closed[i] ?? 0, 1)
+  })
+
+  it('refuses draws that do not have a column for each point of the batch', () => {
+    expect(() => batchExpectedImprovement(mean, cov, [1], 0, normal(key(0), [4, 1]))).toThrow(/\[S, 2\]/)
   })
 })

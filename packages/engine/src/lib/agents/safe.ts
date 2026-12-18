@@ -31,6 +31,7 @@ import {
   policyBehind,
   ppoEpochs,
   prepareRollout,
+  rowMinibatches,
   standardize,
 } from './_on-policy.ts'
 import { policyLearnChannels, policyReport } from './_on-policy-agent.ts'
@@ -189,9 +190,9 @@ export function lagrangianPpo<A extends PolicyAction = PolicyAction>(
     clipByGlobalNorm(options.maxGradNorm ?? 0.5),
     options.optimizer ?? adam({ learningRate: options.learningRate ?? 3e-4, eps: 1e-5 }),
   )
+  const batchSize = options.batchSize ?? 64
   const config = {
     epochs: options.nEpochs ?? 10,
-    batchSize: options.batchSize ?? 64,
     clipRange,
     ...(options.clipRangeVf === undefined ? {} : { clipRangeVf: options.clipRangeVf }),
     entCoef: options.entCoef ?? 0,
@@ -226,7 +227,7 @@ export function lagrangianPpo<A extends PolicyAction = PolicyAction>(
         { slot: 'value', returns: batch.reward.returns, oldValues: batch.reward.values },
         { slot: 'cost', returns: costs.returns, oldValues: costs.values },
       ],
-      config,
+      { ...config, minibatches: rowMinibatches(net, batch, batchSize) },
       k,
     )
     return {

@@ -107,6 +107,7 @@ describe('banditAlgorithm', () => {
       'ucb1',
       'kl-ucb',
       'thompson-bernoulli',
+      'gittins',
       'exp3',
       'gradient',
     ])

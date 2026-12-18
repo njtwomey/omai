@@ -52,6 +52,7 @@ import { cooperativeNavigation, matrixGame, type ParallelDefinition, pursuitEvas
 import { bairdCounterexample, infiniteVariance, maximisationBias, randomWalk } from './prediction.ts'
 import { keyDoor, proceduralMaze } from './procedural.ts'
 import { shortCorridorEnv } from './short-corridor.ts'
+import { tMaze } from './t-maze.ts'
 import { blackjack, nChain, riverSwim, taxi } from './toy-text.ts'
 
 /** The families environments are grouped by (a hand-written tag). */
@@ -313,7 +314,7 @@ const model = (id: string, make: () => ControlModel): SingleAgentDefinition => (
  * ```ts
  * import { lookup } from 'omai-engine/base'
  * import { environmentRegistry } from 'omai-engine/environments'
- * environmentRegistry.entries.length // => 62
+ * environmentRegistry.entries.length // => 63
  * lookup(environmentRegistry, 'frozenLake').observations // => 'discrete'
  * ```
  */
@@ -335,6 +336,7 @@ export const environmentRegistry: EnvironmentRegistry = registry<EnvironmentEntr
     ['infiniteVariance', infiniteVariance, 'Infinite-variance process', true],
     ['maximisationBias', maximisationBias, 'Maximisation bias', true],
     ['shortCorridorEnv', shortCorridorEnv, 'Short corridor', true],
+    ['tMaze', tMaze, 'T-maze (needs memory)', true],
     ['bitFlipping', bitFlipping, 'Bit flipping (goal-conditioned)', true],
   ]),
   ...family('gridWorld', [

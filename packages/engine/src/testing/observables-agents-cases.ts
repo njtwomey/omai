@@ -210,6 +210,10 @@ export const cases: readonly ObservableCase[] = [
     skip: { 'R3.stop': fixedRounds },
     failure: failureFixture(() => agents.tabularAdversarialImitation(huge, expert, { rounds: 10 })),
   }),
+  solverCase('gittinsAlgorithm', () => agents.gittinsAlgorithm([1, 2], [1, 3], { horizon: 30 }), {
+    steps: 40,
+    skip: { 'R3.objective': 'a root is bracketed: nothing is minimised' },
+  }),
   solverCase('maxEntIrlAlgorithm', () => agents.maxEntIrlAlgorithm(mdp, demonstrations), {
     skip: { 'R3.objective': 'the likelihood of the demonstrations, which it ascends, is never computed' },
     failure: failureFixture(() => agents.maxEntIrlAlgorithm(mdp, demonstrations, { features: [[1e308], [0], [0]] })),
@@ -292,6 +296,7 @@ export const cases: readonly ObservableCase[] = [
     preferences,
     { steps: 6 },
   ),
+  pathCase('gittinsIndex', (tracer, policy) => agents.gittinsIndex([1, 2], [1, 3], { horizon: 30, tracer, policy })),
   pathCase('runBandit', (tracer, policy) => agents.runBandit(coin(), ucb1(coin()), { pulls: 5, tracer, policy })),
   pathCase('runBestArm', (tracer, policy) =>
     agents.runBestArm(coin(), agents.lucbAlgorithm(coin(), { sigma: 0.25, epsilon: 0.5 }), { tracer, policy }),

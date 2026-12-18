@@ -12,6 +12,19 @@ import type { ChannelSources, ChannelTable, LogContext, LogSpec, MetricChannel }
 /** A policy: an action for an observation (and a key, for stochastic policies). */
 export type Policy<O, A> = (observation: O, key: Key) => A
 
+/**
+ * A policy that remembers the episode so far, as pure functions over its memory: what a recurrent agent acts with, since
+ * its action depends on more than the last observation.
+ *
+ * @concept agents
+ */
+export interface MemoryPolicy<O, A, M = unknown> {
+  /** The memory before the first observation of an episode. */
+  start(): M
+  /** The action for an observation, and the memory after seeing it. */
+  step(memory: M, observation: O, key: Key): { readonly action: A; readonly memory: M }
+}
+
 /** One step of experience, as agents learn from it. */
 export interface Transition<O, A> {
   readonly observation: O
@@ -42,6 +55,11 @@ export interface Agent<G, O, A> {
   act(state: G, observation: O, key: Key): A
   learn(state: G, transition: Transition<O, A>, key: Key): G
   greedy(state: G, observation: O): A
+  /**
+   * The greedy policy of an agent with a memory, which a loop evaluates it with in place of `greedy`: `greedy` sees only
+   * the memory of the episode the agent is in.
+   */
+  memoryPolicy?(state: G): MemoryPolicy<O, A>
   stats?(state: G): Readonly<Record<string, number>>
   /** What a loop writes of this agent: there only while some of its typed channels are switched on. */
   readonly recording?: AgentRecording<G, O, A>

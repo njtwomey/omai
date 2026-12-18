@@ -8,9 +8,16 @@ import type { Json } from '../base/index.ts'
 import type { Params } from '../nn/index.ts'
 import { chain, clipByGlobalNorm, type GradientTransformation, type ParamTree } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
-import { type LearnReport, type ObservableAgent, observableAgent, type PerStep, type Transition } from '../rl/index.ts'
+import {
+  type Decision,
+  type LearnReport,
+  type ObservableAgent,
+  observableAgent,
+  type PerStep,
+  type Transition,
+} from '../rl/index.ts'
 import { mean, square, sub, type Value } from '../tensor/index.ts'
-import { type ChannelTable, type MetricChannel, type RealSteps, stepChannels } from '../trace/index.ts'
+import { type ChannelTable, type MetricChannel, type RealSteps, type Steps, stepChannels } from '../trace/index.ts'
 import {
   type ActorCritic,
   type ActorCriticOptions,
@@ -133,10 +140,11 @@ export function withClip(opt: GradientTransformation, maxGradNorm: number | unde
 
 /**
  * An agent that collects transitions and calls `update` when `ready` says so (after appending the transition). Its learn
- * channels are those given; behind each action it reports the policy's distribution and the critic's value.
+ * channels are those given; behind each action it reports the policy's distribution and the critic's value, and what
+ * `more` adds to them.
  *
  */
-export function onPolicyAgent<A, L extends PerStep<L>>(
+export function onPolicyAgent<A, L extends PerStep<L>, E extends PerStep<E> = Record<never, never>>(
   name: string,
   config: Json,
   metrics: Readonly<Record<string, MetricChannel>>,
@@ -146,17 +154,27 @@ export function onPolicyAgent<A, L extends PerStep<L>>(
   update: (s: PolicyGradientState, key: Key) => PolicyGradientState,
   learnChannels: ChannelTable<L>,
   report: (s: PolicyGradientState) => LearnReport<L>,
-): ObservableAgent<PolicyGradientState, readonly number[], A, L, PolicyActChannels> {
-  return observableAgent<PolicyGradientState, readonly number[], A, L, PolicyActChannels>({
+  more?: {
+    readonly table: ChannelTable<E>
+    behind(observation: readonly number[], step: Steps): Decision<A, E>['channels']
+  },
+): ObservableAgent<PolicyGradientState, readonly number[], A, L, PolicyActChannels & E> {
+  return observableAgent<PolicyGradientState, readonly number[], A, L, PolicyActChannels & E>({
     name,
     config,
     metrics,
     init,
-    channels: { learn: learnChannels, act: policyActChannels },
+    channels: {
+      learn: learnChannels,
+      act: { ...policyActChannels, ...more?.table } as ChannelTable<PolicyActChannels & E>,
+    },
     report,
     decide: (s, obs, k, step) => ({
       action: step('action', () => net.sample(s.params.policy, obs, k) as A),
-      channels: policyBehind(net, s.params, obs, step),
+      channels: {
+        ...policyBehind(net, s.params, obs, step),
+        ...more?.behind(obs, step),
+      } as Decision<A, PolicyActChannels & E>['channels'],
     }),
     greedy: (s, obs) => net.greedy(s.params.policy, obs) as A,
     learn: (s, t, k) => {
