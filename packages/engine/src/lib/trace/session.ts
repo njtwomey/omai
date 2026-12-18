@@ -299,8 +299,9 @@ export interface Session<S, C extends Config = Config, K extends string = string
   readonly method: Method<S, C, K>
   readonly config: C
   /**
-   * The seed the run draws from, also when it was given as `key(n)`. A key that is no seed's leaves the seed given (0
-   * when none), and the run records the key.
+   * The seed the run draws from, also when it was given as `key(n)`: the run id ends in it (`name:seed`, and
+   * `name:seed@t` for a fork from step t). A key that is no seed's leaves the seed given (0 when none), and the run event
+   * records no seed but the key's words.
    */
   readonly seed: number
   readonly algorithm: Algorithm<S, K>
@@ -457,7 +458,7 @@ function openSession<S, C extends Config, K extends string>(
       ...(drawn === undefined ? { key: root.words } : {}),
       config: config as Json,
       ...(card === undefined ? {} : { data: card }),
-      runId: startAt === 0 ? `${method.name}:${given}` : `${method.name}:${given}@${startAt}`,
+      runId: startAt === 0 ? `${method.name}:${seed}` : `${method.name}:${seed}@${startAt}`,
       ...(forked.edited ? { edited: true } : {}),
       schema: contractSchema(contract),
       policy,

@@ -711,3 +711,26 @@ describe('a saved run that describes itself', () => {
     expect(dataCard({ x: [[1], [1, 2], [3]] }).shape).toEqual({ x: [3] })
   })
 })
+
+describe('the seed a session draws from', () => {
+  const idOf = (s: { run(): Run }): string => (s.run().events.find((e) => e.type === 'run') as RunEvent).runId
+
+  it('ends the run id, whichever way the session was asked for it', () => {
+    const open = (options: Partial<SessionOptions<number, { readonly by: number }>>) =>
+      session(counter, { mode: 'eager', steps: 6, ...options })
+    expect(idOf(open({ seed: 3 }))).toBe('counter:3')
+    expect(idOf(open({ key: key(5) }))).toBe('counter:5')
+    expect(idOf(open({ seed: 3, key: key(5) }))).toBe('counter:5')
+    expect(open({ key: key(5) }).seed).toBe(5)
+    const derivedKey = open({ seed: 2, key: foldIn(key(9), 1) })
+    expect([derivedKey.seed, idOf(derivedKey)]).toEqual([2, 'counter:2'])
+  })
+
+  it('is the one a fork names, with its start step', () => {
+    const s = session(counter, { mode: 'eager', steps: 6, key: key(5) })
+    expect(idOf(s)).toBe('counter:5')
+    expect(idOf(s.fork(2))).toBe('counter:5@2')
+    expect(idOf(s.fork(2, { seed: 8 }))).toBe('counter:8@2')
+    expect(idOf(s.fork(2, { seed: 5 }))).toBe('counter:5@2')
+  })
+})

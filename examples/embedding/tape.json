@@ -20,7 +20,7 @@
         "events": [
           {
             "type": "run",
-            "runId": "manifold/tsne:0",
+            "runId": "manifold/tsne:1",
             "name": "manifold/tsne",
             "seed": 1,
             "version": "0.1.17",
@@ -65,7 +65,7 @@
           },
           {
             "type": "checkpoint",
-            "runId": "manifold/tsne:0",
+            "runId": "manifold/tsne:1",
             "step": 0,
             "state": {
               "y": [
@@ -1880,7 +1880,7 @@
           },
           {
             "type": "checkpoint",
-            "runId": "manifold/tsne:0",
+            "runId": "manifold/tsne:1",
             "step": 100,
             "state": {
               "y": [
@@ -3695,7 +3695,7 @@
           },
           {
             "type": "checkpoint",
-            "runId": "manifold/tsne:0",
+            "runId": "manifold/tsne:1",
             "step": 200,
             "state": {
               "y": [
@@ -5510,7 +5510,7 @@
           },
           {
             "type": "checkpoint",
-            "runId": "manifold/tsne:0",
+            "runId": "manifold/tsne:1",
             "step": 300,
             "state": {
               "y": [
@@ -7325,7 +7325,7 @@
           },
           {
             "type": "end",
-            "runId": "manifold/tsne:0",
+            "runId": "manifold/tsne:1",
             "status": "completed",
             "steps": 300,
             "summary": {},
