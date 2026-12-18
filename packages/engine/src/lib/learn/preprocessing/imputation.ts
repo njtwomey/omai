@@ -72,7 +72,10 @@ function isMissing(v: number, marker: number): boolean {
   return Number.isNaN(marker) ? Number.isNaN(v) : v === marker
 }
 
-/** The view with its `rows` of feature `j` replaced by the predictions `values`, kept within `[lo, hi]`. */
+/**
+ * The view with its `rows` of feature `j` replaced by the predictions `values`, kept within `[lo, hi]`. A regressor of a
+ * single target may answer `[rows]` or a column `[rows, 1]` (reduced-rank regression does), so the answer is flattened.
+ */
 function withFeature(
   view: MatrixView,
   rows: readonly number[],
@@ -82,7 +85,7 @@ function withFeature(
   hi: number,
 ): MatrixView {
   const places = stack([tensor([...rows], { dtype: 'int32' }), full([rows.length], j, { dtype: 'int32' })], 1)
-  const clipped = minimum(maximum(values, lo), hi)
+  const clipped = minimum(maximum(reshape(values, [rows.length]), lo), hi)
   return matrixView(primalOf(scatter(fromView(view), places, clipped)) as Tensor, 'iterativeImputer', {
     allowNaN: true,
   })
