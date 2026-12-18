@@ -866,7 +866,7 @@ discrepancy and fill counts for the randomised ones); scipy.stats quantiles for 
   `fast_forward`, equal to `scipy.stats.qmc.Sobol(d, scramble=False)`), `scrambledSobol` (keyed linear matrix
   scramble plus digital shift, scipy's LMS+shift), `SobolOptions`, `halton` (skips the origin by default; `skip: 0`
   equals scipy's unscrambled Halton), `scrambledHalton` (random digit permutations, scipy's `Halton(scramble=True)`),
-  `starDiscrepancy` (exact, by enumerating the critical boxes of a small design), `latinHypercube` (jittered or centred), `poissonDisk` (blue noise by Bridson's
+  `starDiscrepancy` (exact, by enumerating the critical boxes of a small design), `randomShift` (Cranley-Patterson), `maxGap`, `latinHypercube` (jittered or centred), `poissonDisk` (blue noise by Bridson's
   algorithm in d dimensions), `PoissonDiskOptions`. TODO: Sobol' beyond 1111 dimensions (scipy has 21201; the full
   table is about 300 KB).
 - `generator.ts`: `Generator` (numpy-style wrapper that splits on each call), `defaultRng`.
