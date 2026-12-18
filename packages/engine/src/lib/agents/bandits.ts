@@ -27,7 +27,7 @@ import {
   ucb1Index,
 } from '../rl/index.ts'
 import { dict, flatDim, type OptionTable, optionTable, real, type Space } from '../space/index.ts'
-import { add, cast, div, fromStorage, fromVector, stack, type Tensor, toFlat } from '../tensor/index.ts'
+import { add, cast, div, fromStorage, fromVector, full, stack, type Tensor, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -541,7 +541,7 @@ export interface GittinsBernoulliOptions extends GittinsOptions {
 
 /** The state of {@link gittinsBernoulli}: each arm's Beta posterior and its Gittins index. */
 export interface GittinsBernoulliState extends ThompsonBernoulliState {
-  readonly index: Float64Array
+  readonly index: readonly number[]
 }
 
 /** What a learning step of {@link gittinsBernoulli} can report: the posterior and the index of each arm. */
@@ -591,9 +591,9 @@ export function gittinsBernoulli(
   // one is calibrated together with those that up to three more pulls can reach: one dynamic programme over a few rows
   // costs little more than over one, and the next pulls of the arm find theirs done.
   const known = new Map<string, number>()
-  const indices = (alpha: Float64Array, beta: Float64Array): Float64Array => {
+  const indices = (alpha: ArrayLike<number>, beta: ArrayLike<number>): number[] => {
     const wanted = new Map<string, readonly [number, number]>()
-    for (const [arm, a] of alpha.entries()) {
+    for (const [arm, a] of Array.from(alpha).entries()) {
       const b = beta[arm] ?? 0
       if (known.has(`${a},${b}`)) continue
       for (let i = 0; i <= 3; i++) {
@@ -613,7 +613,7 @@ export function gittinsBernoulli(
       )
       for (const [i, name] of [...wanted.keys()].entries()) known.set(name, found[i] ?? 0)
     }
-    return Float64Array.from(alpha, (a, arm) => known.get(`${a},${beta[arm]}`) ?? 0)
+    return Array.from(alpha, (a, arm) => known.get(`${a},${beta[arm]}`) ?? 0)
   }
   const meanOfPosterior = (s: GittinsBernoulliState): Tensor<'float64'> => {
     const alpha = fromVector(s.alpha)
@@ -627,8 +627,8 @@ export function gittinsBernoulli(
       discount: options.discount ?? 0.9,
     },
     init: (b) => {
-      const alpha = new Float64Array(k).fill(a0)
-      const beta = new Float64Array(k).fill(b0)
+      const alpha = full([k], a0).data
+      const beta = full([k], b0).data
       return { ...b, alpha, beta, index: indices(alpha, beta) }
     },
     greedy: (s) => argmaxOf(toFlat(meanOfPosterior(s))),

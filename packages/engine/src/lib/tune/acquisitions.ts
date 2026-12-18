@@ -321,7 +321,7 @@ export function batchExpectedImprovement(
   let lowest: Value = full([z.shape[0] ?? 0, 1], best)
   let shared: Value = zeros([z.shape[0] ?? 0, m])
   if (j > 0) {
-    const at = Int32Array.from(chosen)
+    const at = asTensor(chosen, 'int32')
     const rows = take(k, at, 0)
     const l = choleskyJitter(take(rows, at, 1)).l
     loading = solveTriangular(l, rows, { lower: true })

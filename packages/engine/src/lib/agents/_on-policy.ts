@@ -5,7 +5,7 @@
  */
 
 import { valueAndGrad } from '../autodiff/index.ts'
-import { meanOf, OmaiError, varianceOf } from '../base/index.ts'
+import { meanOf, OmaiError, range, varianceOf } from '../base/index.ts'
 import { explainedVarianceScore } from '../metrics/index.ts'
 import type { ActivationName, Params } from '../nn/index.ts'
 import type { GradientTransformation, ParamTree } from '../optim/index.ts'
@@ -104,12 +104,12 @@ export function actionMasks(
   const [rows = 0, d = 0] = observations.shape
   const flat = toFlat(primalOf(observations))
   return rowsTensor(
-    Array.from({ length: rows }, (_, i) => {
+    range(rows).map((i) => {
       const allowed = mask(flat.slice(i * d, (i + 1) * d))
       if (allowed.length !== k) {
         throw new OmaiError('shape', `actionMask: ${allowed.length} entries for ${k} actions`)
       }
-      const row = Array.from({ length: k }, (_, a) => (allowed[a] ? 1 : 0))
+      const row = range(k).map((a) => (allowed[a] ? 1 : 0))
       if (!row.includes(1)) throw new OmaiError('value', 'actionMask: an observation allows no action')
       return row
     }),

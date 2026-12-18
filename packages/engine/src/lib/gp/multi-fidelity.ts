@@ -50,6 +50,7 @@ import {
   toArray,
   toFlat,
   transpose,
+  type Value,
   zeros,
 } from '../tensor/index.ts'
 import {
@@ -197,7 +198,7 @@ const loadings = (low: number, high: number, rho: number): { a: F; b: F } => ({
  * The log marginal likelihood of both datasets and its gradient in (theta_low, theta_delta, rho): the covariance is
  * `aa' * K_low + bb' * K_delta + alpha I` over all rows.
  */
-function likelihood(p: Prepared, m: Model, alpha: number): { value: number; gradient: Float64Array } {
+function likelihood(p: Prepared, m: Model, alpha: number): { value: number; gradient: Value } {
   const n = p.low + p.high
   const { a, b } = loadings(p.low, p.high, m.rho)
   const low = gramGradient(m.kernel, p.x)
@@ -210,7 +211,7 @@ function likelihood(p: Prepared, m: Model, alpha: number): { value: number; grad
   try {
     l = primalOf(choleskyJitter(K, 1e-10).l) as F
   } catch {
-    return { value: -Infinity, gradient: new Float64Array(count) }
+    return { value: -Infinity, gradient: zeros([count]) }
   }
   const weights = choSolve(l, p.y)
   const value = -0.5 * item(sum(mul(p.y, weights))) - item(sum(log(diagonal(l)))) - (n / 2) * Math.log(2 * Math.PI)
@@ -231,7 +232,7 @@ function likelihood(p: Prepared, m: Model, alpha: number): { value: number; grad
     ],
     0,
   )
-  return { value, gradient: Float64Array.from(toFlat(gradient)) }
+  return { value, gradient }
 }
 
 /** The model a parameter vector stands for. */

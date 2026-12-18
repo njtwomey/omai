@@ -8,7 +8,7 @@
  */
 
 import { grad, jvp, valueAndGrad } from '../autodiff/index.ts'
-import { type Json, meanOf, OmaiError } from '../base/index.ts'
+import { type Json, meanOf, OmaiError, range } from '../base/index.ts'
 import { GRU, LSTM, type Params } from '../nn/index.ts'
 import { daxpy, dnrm2 } from '../numerics/linalg/index.ts'
 import { cg } from '../numerics/sparse/index.ts'
@@ -26,10 +26,10 @@ import {
 import { box } from '../space/index.ts'
 import {
   add,
+  asTensor,
   clip,
   concat,
   exp,
-  fromStorage,
   item,
   mean,
   minimum,
@@ -1101,10 +1101,8 @@ function recurrentLayer(mode: RecurrentCell, inputSize: number, hiddenSize: numb
       const t = Math.max(...lengths)
       // The padded batch is one gather from the observations and a row of zeros after them.
       const source = concat([rowsTensor(observations, inputSize), zeros([1, inputSize])], 0)
-      const gather = Array.from({ length: t * b }, (_, i) => {
-        return sequences[i % b]?.rows[Math.floor(i / b)] ?? observations.length
-      })
-      const input = reshape(take(source, fromStorage(Int32Array.from(gather), [t * b], 'int32'), 0), [t, b, inputSize])
+      const gather = range(t * b).map((i) => sequences[i % b]?.rows[Math.floor(i / b)] ?? observations.length)
+      const input = reshape(take(source, asTensor(gather, 'int32'), 0), [t, b, inputSize])
       const startOf = (pick: (m: CellMemory) => Tensor): Value =>
         reshape(
           stack(
@@ -1121,10 +1119,10 @@ function recurrentLayer(mode: RecurrentCell, inputSize: number, hiddenSize: numb
       })
       const kept = sequences.flatMap((q, j) => {
         const [from, to] = positions(q)
-        return Array.from({ length: to - from }, (_, s) => (from + s) * b + j)
+        return range(to - from).map((s) => (from + s) * b + j)
       })
       const flat = reshape(out.output as Value, [t * b, hiddenSize])
-      return take(flat, fromStorage(Int32Array.from(kept), [kept.length], 'int32'), 0)
+      return take(flat, asTensor(kept, 'int32'), 0)
     },
   }
 }
