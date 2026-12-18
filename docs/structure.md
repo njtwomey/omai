@@ -5414,6 +5414,10 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
   diagonal), `swagAlgorithm` (collection along any constant-step optimiser, as a stepped algorithm with the mean and
   deviation matrix on the tape), `swagUnravel`, `swagPredictive`. Lives here, not in `training/callbacks.ts`, so it
   works with any trajectory.
+- `low-rank-fit.ts`: the fit behind LoRA's rank and scale: `lowRankFit` (the loss at every step, the singular values of the
+  product at checkpoints, the Eckart-Young floor and the scale s) and `lowRankFitAlgorithm` (one update a step), from LoRA's
+  start (B zero) or PiSSA's (the best rank-r approximation), under gradient descent or Adam, with scale alpha / r or
+  alpha / sqrt(r).
 - `merging.ts`: merging fine-tuned models by arithmetic on their weights: `mergeModels` (average, task arithmetic, TIES with its trace,
   DARE with a key, slerp per weight tensor, diagonal Fisher-weighted; on tensors or parameter trees of one shape), `taskVector`
   and `slerp` (mergekit's formula, linear when the vectors are nearly parallel).

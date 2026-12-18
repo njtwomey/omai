@@ -3064,6 +3064,15 @@
       "cases": 17
     },
     {
+      "fixture": "nn/low_rank_fit.json",
+      "source": "oracle/cases/nn/low_rank_fit.py",
+      "reference": {
+        "torch": "2.14.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 5
+    },
+    {
       "fixture": "nn/module/attention.json",
       "source": "oracle/cases/nn/module/attention.py",
       "reference": {

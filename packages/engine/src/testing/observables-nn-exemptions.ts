@@ -37,6 +37,7 @@ export const exemptions: ObservableExemptions = {
     ['smoothingAlgorithm', 2, 0, 1, 0],
     ['ringAttentionAlgorithm', 0, 0, 1, 0],
     ['swagAlgorithm', 0, 0, 2, 0],
+    ['lowRankFitAlgorithm', 3, 0, 1, 0],
     ['contrastiveDivergenceAlgorithm', 2, 0, 2, 0],
     ['hopfieldRecallAlgorithm', 3, 0, 1, 0],
     ['modernHopfieldAlgorithm', 3, 0, 1, 0],
