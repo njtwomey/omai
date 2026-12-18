@@ -25,10 +25,12 @@ Part of [graph](../graph.md).
 - function `erdosRenyiGraph`: Erdős-Rényi random graph. `src/lib/graph/generators.ts:388` `omai-engine/graph`
 - function `estimateSpread`: The expected spread of a seed set. `src/lib/graph/influence.ts:184` `omai-engine/graph`
 - function `fiedlerVector`: The Fiedler vector. `src/lib/graph/spectral.ts:529` `omai-engine/graph`
+- function `folkloreWeisfeilerLehman2`: Folklore 2-WL test of several graphs, round by round. `src/lib/graph/wl-higher.ts:249` `omai-engine/graph`
 - function `graph`: Build a graph from an edge list. `src/lib/graph/graph.ts:112` `omai-engine/graph`
 - function `graphFourierTransform`: The graph Fourier transform. `src/lib/graph/spectral.ts:119` `omai-engine/graph`
 - function `gridGraph`: The m-by-n grid. `src/lib/graph/generators.ts:133` `omai-engine/graph`
 - function `heatDiffusion`: Diffuse a signal by the heat kernel: exp(-t L) x. `src/lib/graph/spectral.ts:220` `omai-engine/graph`
+- function `importanceNeighbourhood`: PinSage's importance neighbourhood from random-walk visit counts. `src/lib/graph/visit-counts.ts:196` `omai-engine/graph`
 - function `johnson`: All-pairs shortest paths by Johnson's algorithm. `src/lib/graph/paths.ts:202` `omai-engine/graph`
 - function `kNearestNeighbourGraph`: The k-nearest-neighbour graph of points. `src/lib/graph/generators.ts:746` `omai-engine/graph`
 - function `kShortestPaths`: k shortest loopless paths. `src/lib/graph/k-shortest-paths.ts:251` `omai-engine/graph`
@@ -36,7 +38,9 @@ Part of [graph](../graph.md).
 - function `labelPropagation`: Communities by asynchronous label propagation. `src/lib/graph/community.ts:576` `omai-engine/graph`
 - function `laplacian`: The combinatorial Laplacian L = D - A. `src/lib/graph/matrices.ts:233` `omai-engine/graph`
 - function `leiden`: Communities by the Leiden algorithm. `src/lib/graph/community.ts:454` `omai-engine/graph`
-- function `linkPredictionScores`: Link prediction scores: common neighbours, Jaccard, Adamic-Adar and more. `src/lib/graph/link-prediction.ts:44` `omai-engine/graph`
+- function `linkExamples`: Held-out edges and non-edges as pairs and 0/1 targets. `src/lib/graph/link-prediction.ts:244` `omai-engine/graph`
+- function `linkPredictionScores`: Link prediction scores: common neighbours, Jaccard, Adamic-Adar and more. `src/lib/graph/link-prediction.ts:45` `omai-engine/graph`
+- function `linkScoreTerms`: What each node adds to a neighbourhood link score. `src/lib/graph/link-prediction.ts:109` `omai-engine/graph`
 - function `louvain`: Louvain community detection. `src/lib/graph/community.ts:328` `omai-engine/graph`
 - function `maxFlow`: Maximum flow and minimum cut. `src/lib/graph/flows.ts:57` `omai-engine/graph`
 - function `maximalCliques`: All maximal cliques by the Bron-Kerbosch algorithm with Tomita's pivoting. `src/lib/graph/colouring.ts:107` `omai-engine/graph`
@@ -44,21 +48,25 @@ Part of [graph](../graph.md).
 - function `minimumSpanningTree`: Minimum spanning tree by Kruskal or Prim. `src/lib/graph/trees.ts:42` `omai-engine/graph`
 - function `modularity`: Newman's modularity of a partition. `src/lib/graph/community.ts:108` `omai-engine/graph`
 - function `neighbourSample`: GraphSAGE's neighbour sampling. `src/lib/graph/sampling.ts:85` `omai-engine/graph`
-- function `node2vecWalks`: node2vec's biased second-order random walks. `src/lib/graph/sampling.ts:297` `omai-engine/graph`
+- function `node2vecWalks`: node2vec's biased second-order random walks. `src/lib/graph/sampling.ts:314` `omai-engine/graph`
 - function `normalisedLaplacian`: Symmetric normalised graph Laplacian. `src/lib/graph/matrices.ts:274` `omai-engine/graph`
 - function `pagerank`: PageRank centrality. `src/lib/graph/centrality.ts:849` `omai-engine/graph`
 - function `percolationSweep`: One whole percolation run as curves. `src/lib/graph/percolation.ts:535` `omai-engine/graph`
 - function `propagate`: Message passing with a normalised adjacency. `src/lib/graph/spectral.ts:375` `omai-engine/graph`
 - function `randomGeometricGraph`: The random geometric graph. `src/lib/graph/generators.ts:709` `omai-engine/graph`
-- function `randomWalks`: Uniform random walks. `src/lib/graph/sampling.ts:220` `omai-engine/graph`
+- function `randomWalks`: Uniform random walks. `src/lib/graph/sampling.ts:226` `omai-engine/graph`
 - function `shortestPath`: The shortest path between two nodes. `src/lib/graph/paths.ts:310` `omai-engine/graph`
 - function `spectralBisection`: Spectral bisection. `src/lib/graph/community.ts:741` `omai-engine/graph`
 - function `spectralFilter`: Filter a signal in the graph spectral domain. `src/lib/graph/spectral.ts:168` `omai-engine/graph`
+- function `splitEdges`: Leak-free edge split for link prediction, with sampled negatives. `src/lib/graph/link-prediction.ts:175` `omai-engine/graph`
 - function `stochasticBlockModel`: The stochastic block model. `src/lib/graph/generators.ts:601` `omai-engine/graph`
 - function `stronglyConnectedComponents`: Strongly connected components by Tarjan's single-pass lowlink algorithm or Kosaraju's two passes. `src/lib/graph/components.ts:101` `omai-engine/graph`
+- function `subgraphBag`: Bags of subgraphs: node- or edge-deleted, node-marked or ego. `src/lib/graph/wl-higher.ts:301` `omai-engine/graph`
 - function `subgraphIsomorphisms`: All embeddings of a pattern in a host graph. `src/lib/graph/isomorphism.ts:742` `omai-engine/graph`
+- function `subgraphWeisfeilerLehman`: Subgraph Weisfeiler-Lehman over bags of subgraphs. `src/lib/graph/wl-higher.ts:363` `omai-engine/graph`
 - function `topologicalSort`: A topological order of a directed acyclic graph. `src/lib/graph/traversal.ts:689` `omai-engine/graph`
 - function `vf2`: All matchings of a pattern graph into a host graph. `src/lib/graph/isomorphism.ts:694` `omai-engine/graph`
+- function `walkVisitCounts`: Random-walk visit counts from a node (personalised PageRank with restarts). `src/lib/graph/visit-counts.ts:165` `omai-engine/graph`
 - function `wattsStrogatzGraph`: The Watts-Strogatz small-world graph. `src/lib/graph/generators.ts:501` `omai-engine/graph`
 - function `weisfeilerLehman`: The stable Weisfeiler-Lehman colouring: run refinement until the colour classes stop splitting. `src/lib/graph/isomorphism.ts:162` `omai-engine/graph`
 - function `weisfeilerLehmanJoint`: Joint Weisfeiler-Leman refinement across graphs with canonical colours. `src/lib/graph/isomorphism.ts:251` `omai-engine/graph`
@@ -80,6 +88,7 @@ Part of [graph](../graph.md).
 - algorithm `edgeByEdgeAlgorithm`: Grow an Erdős-Rényi graph edge by edge. `src/lib/graph/growth.ts:202` `omai-engine/graph`
 - algorithm `eigenvectorCentralityAlgorithm`: Eigenvector centrality by power iteration. `src/lib/graph/centrality.ts:609` `omai-engine/graph`
 - algorithm `floydWarshallAlgorithm`: Floyd-Warshall all-pairs shortest paths. `src/lib/graph/shortest-paths.ts:561` `omai-engine/graph`
+- algorithm `folkloreWeisfeilerLehmanAlgorithm`: Folklore 2-dimensional Weisfeiler-Lehman refinement of node pairs. `src/lib/graph/wl-higher.ts:181` `omai-engine/graph`
 - algorithm `girvanNewmanAlgorithm`: Girvan-Newman community detection. `src/lib/graph/community.ts:640` `omai-engine/graph`
 - algorithm `greedyColouringAlgorithm`: Greedy graph colouring. `src/lib/graph/colouring-algorithms.ts:349` `omai-engine/graph`
 - algorithm `hitsAlgorithm`: HITS hubs and authorities. `src/lib/graph/centrality.ts:883` `omai-engine/graph`
@@ -107,5 +116,6 @@ Part of [graph](../graph.md).
 - algorithm `topologicalSortAlgorithm`: Topological sort (Kahn). `src/lib/graph/traversal.ts:608` `omai-engine/graph`
 - algorithm `vf2Algorithm`: Subgraph matching (VF2), stepped. `src/lib/graph/isomorphism.ts:422` `omai-engine/graph`
 - algorithm `voterModelAlgorithm`: Voter model opinion dynamics. `src/lib/graph/opinion.ts:128` `omai-engine/graph`
+- algorithm `walkVisitAlgorithm`: Random-walk visit counts from a node, one walk a step. `src/lib/graph/visit-counts.ts:105` `omai-engine/graph`
 - algorithm `weisfeilerLehmanAlgorithm`: Weisfeiler-Lehman colour refinement. `src/lib/graph/isomorphism.ts:99` `omai-engine/graph`
 - algorithm `yenAlgorithm`: Yen's k shortest paths. `src/lib/graph/k-shortest-paths.ts:119` `omai-engine/graph`

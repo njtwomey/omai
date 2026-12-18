@@ -27,6 +27,36 @@
             "role": "state",
             "description": "the filtered mean",
             "shape": ["state"]
+          },
+          "filter/cov": {
+            "role": "state",
+            "description": "the filtered covariance P",
+            "shape": ["state","state"]
+          },
+          "filter/predicted-mean": {
+            "role": "state",
+            "description": "the mean predicted before z",
+            "shape": ["state"]
+          },
+          "filter/predicted-cov": {
+            "role": "state",
+            "description": "the covariance predicted before z",
+            "shape": ["state","state"]
+          },
+          "filter/innovation": {
+            "role": "output",
+            "description": "the innovation y = z - H x",
+            "shape": ["observation"]
+          },
+          "filter/innovation-cov": {
+            "role": "output",
+            "description": "the innovation covariance S = H P H^T + R",
+            "shape": ["observation","observation"]
+          },
+          "filter/gain": {
+            "role": "output",
+            "description": "the Kalman gain K",
+            "shape": ["state","observation"]
           }
         },
         "messages": {},

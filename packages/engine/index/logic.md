@@ -14,19 +14,19 @@ Logic programming, satisfiability and inductive logic programming: terms, parsin
 - function `learnSoftLogicWeights`: Learn soft-logic rule weights from observed truth values. `src/lib/logic/soft-logic.ts:370` `omai-engine/logic`
 - function `problogQueryProbability`: Differentiable ProbLog query probability with annotated disjunctions. `src/lib/logic/problog.ts:638` `omai-engine/logic`
 - function `semanticLoss`: Semantic loss, the negative log probability that outputs satisfy a constraint. `src/lib/logic/circuit.ts:366` `omai-engine/logic`
-- function `solveSat`: Satisfiability by DPLL or CDCL. `src/lib/logic/sat.ts:1081` `omai-engine/logic`
+- function `solveSat`: Satisfiability by DPLL or CDCL. `src/lib/logic/sat.ts:1128` `omai-engine/logic`
 - function `weightedModelCount`: Probability that Bernoulli variables satisfy a formula, differentiable weighted model count. `src/lib/logic/circuit.ts:340` `omai-engine/logic`
 
 - algorithm `alcTableauAlgorithm`: Description-logic (ALC) satisfiability tableau. `src/lib/logic/description.ts:267` `omai-engine/logic`
-- algorithm `cdclAlgorithm`: Conflict-driven clause learning SAT solver. `src/lib/logic/sat.ts:838` `omai-engine/logic`
+- algorithm `cdclAlgorithm`: Conflict-driven clause learning SAT solver. `src/lib/logic/sat.ts:885` `omai-engine/logic`
 - algorithm `datalogAlgorithm`: Bottom-up Datalog evaluation. `src/lib/logic/datalog.ts:507` `omai-engine/logic`
 - algorithm `diffIlpAlgorithm`: Differentiable inductive logic programming. `src/lib/logic/diff-ilp.ts:547` `omai-engine/logic`
-- algorithm `dpllAlgorithm`: DPLL SAT solver. `src/lib/logic/sat.ts:552` `omai-engine/logic`
+- algorithm `dpllAlgorithm`: DPLL SAT solver. `src/lib/logic/sat.ts:573` `omai-engine/logic`
 - algorithm `evidenceAlgorithm`: Dempster-Shafer evidence combination. `src/lib/logic/uncertain.ts:340` `omai-engine/logic`
 - algorithm `fuzzyTheoryAlgorithm`: Train a fuzzy logic theory. `src/lib/logic/fuzzy-logic.ts:764` `omai-engine/logic`
 - algorithm `groundedAlgorithm`: Grounded labelling of an argumentation framework. `src/lib/logic/argumentation.ts:324` `omai-engine/logic`
 - algorithm `hingeMrfAdmmAlgorithm`: Consensus ADMM for hinge-loss MRF MAP inference. `src/lib/logic/hinge-mrf.ts:278` `omai-engine/logic`
-- algorithm `maxsatAlgorithm`: Weighted partial MaxSAT. `src/lib/logic/maxsat.ts:456` `omai-engine/logic`
+- algorithm `maxsatAlgorithm`: Weighted partial MaxSAT. `src/lib/logic/maxsat.ts:434` `omai-engine/logic`
 - algorithm `mlnGibbsAlgorithm`: Gibbs sampling in a Markov logic network. `src/lib/logic/markov-logic.ts:1240` `omai-engine/logic`
 - algorithm `mlnMcSatAlgorithm`: MC-SAT sampling in a Markov logic network. `src/lib/logic/markov-logic.ts:1296` `omai-engine/logic`
 - algorithm `mlnPerceptronAlgorithm`: Markov logic weights by voted perceptron. `src/lib/logic/mln-learning.ts:701` `omai-engine/logic`
@@ -42,7 +42,7 @@ Logic programming, satisfiability and inductive logic programming: terms, parsin
 - algorithm `stableModelsAlgorithm`: Stable models of a logic program. `src/lib/logic/answer-sets.ts:336` `omai-engine/logic`
 - algorithm `unificationAlgorithm`: Martelli-Montanari unification. `src/lib/logic/unify.ts:1171` `omai-engine/logic`
 - algorithm `unifyAlgorithm`: Robinson unification, one equation per step. `src/lib/logic/unify.ts:669` `omai-engine/logic`
-- algorithm `walksatAlgorithm`: WalkSAT local search. `src/lib/logic/sat.ts:1036` `omai-engine/logic`
+- algorithm `walksatAlgorithm`: WalkSAT local search. `src/lib/logic/sat.ts:1083` `omai-engine/logic`
 
 ## logic/ilp
 

@@ -9,6 +9,6 @@ A small computer algebra system, SymPy style: immutable expressions (`Expr`, bui
 - function `diff`: Symbolic derivative. `src/lib/symbolic/differentiate.ts:232` `omai-engine/symbolic`
 - function `integrate`: Symbolic antiderivative by a bounded heuristic integrator. `src/lib/symbolic/integrate.ts:292` `omai-engine/symbolic`
 - function `parse`: Parse text into an expression. `src/lib/symbolic/parse.ts:405` `omai-engine/symbolic`
-- function `simplify`: Simplify and rewrite an expression, like SymPy simplify. `src/lib/symbolic/simplify.ts:366` `omai-engine/symbolic`
+- function `simplify`: Simplify and rewrite an expression, like SymPy simplify. `src/lib/symbolic/simplify.ts:368` `omai-engine/symbolic`
 - function `solve`: Solve equations symbolically. `src/lib/symbolic/solve.ts:298` `omai-engine/symbolic`
 - function `toLatex`: Render an expression as LaTeX. `src/lib/symbolic/latex.ts:623` `omai-engine/symbolic`

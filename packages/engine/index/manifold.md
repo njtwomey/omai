@@ -4,6 +4,8 @@
 
 Manifold learning and embeddings: classical and metric or non-metric MDS (SMACOF, a Guttman transform per step), Isomap, locally linear embedding, Laplacian eigenmaps and diffusion maps, t-SNE, UMAP, self-organising maps, and the measures of embedding quality (trustworthiness, continuity, the co-ranking matrix). The algorithms that produce an embedding observe it at every step as the `embedding` tensor.
 
+- algorithm `perplexity.ts` (file): Bisection of a t-SNE row precision to a target perplexity. `src/lib/manifold/perplexity.ts:1` `omai-engine/manifold`
+
 - structure `channels.ts` (file): The typed channels of the embeddings. `src/lib/manifold/channels.ts:1` `omai-engine/manifold`
 
 - function `coRankingCurves`: Trustworthiness, continuity and R_NX at every K from one co-ranking matrix. `src/lib/manifold/quality.ts:206` `omai-engine/manifold`
@@ -18,8 +20,9 @@ Manifold learning and embeddings: classical and metric or non-metric MDS (SMACOF
 - estimator `spectralEmbedding`: Laplacian eigenmaps. `src/lib/manifold/spectral.ts:54` `omai-engine/manifold`
 - estimator `trimap`: TriMap embedding from triplets. `src/lib/manifold/trimap.ts:435` `omai-engine/manifold`
 - estimator `tsne`: t-SNE embedding, one gradient step at a time. `src/lib/manifold/tsne.ts:706` `omai-engine/manifold`
-- estimator `umap`: UMAP embedding. `src/lib/manifold/umap.ts:391` `omai-engine/manifold`
+- estimator `umap`: UMAP embedding. `src/lib/manifold/umap.ts:402` `omai-engine/manifold`
 
 - algorithm `classicalMdsAlgorithm`: Classical multidimensional scaling. `src/lib/manifold/mds.ts:295` `omai-engine/manifold`
+- algorithm `perplexityCalibrationAlgorithm`: Bisection of a t-SNE row precision to a target perplexity. `src/lib/manifold/perplexity.ts:91` `omai-engine/manifold`
 - algorithm `smacofAlgorithm`: Metric MDS by SMACOF. `src/lib/manifold/mds.ts:183` `omai-engine/manifold`
 - algorithm `somAlgorithm`: Self-organising map. `src/lib/manifold/som.ts:100` `omai-engine/manifold`

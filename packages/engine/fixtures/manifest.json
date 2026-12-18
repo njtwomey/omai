@@ -5038,14 +5038,6 @@
       "cases": 60
     },
     {
-      "fixture": "search/conditional.json",
-      "source": "oracle/cases/search/conditional.py",
-      "reference": {
-        "aima-python": "port of search.py (2024)"
-      },
-      "cases": 60
-    },
-    {
       "fixture": "search/csp.json",
       "source": "oracle/cases/search/csp.py",
       "reference": {

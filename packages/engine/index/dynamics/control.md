@@ -23,6 +23,7 @@ Part of [dynamics](../dynamics.md).
 
 - algorithm `hinfBisectionAlgorithm`: H-infinity control level by bisection. `src/lib/dynamics/control/robust.ts:363` `omai-engine/dynamics/control`
 - algorithm `ilqrAlgorithm`: Iterative LQR trajectory optimisation. `src/lib/dynamics/control/trajectory.ts:313` `omai-engine/dynamics/control`
+- algorithm `lqgLoopAlgorithm`: Simulated LQG loop: noisy plant, estimator and feedback, one sample per step. `src/lib/dynamics/control/lqg-loop.ts:207` `omai-engine/dynamics/control`
 - algorithm `mracAlgorithm`: Model-reference adaptive control loop. `src/lib/dynamics/control/adaptive.ts:172` `omai-engine/dynamics/control`
 - algorithm `pidLoopAlgorithm`: PID control loop on a plant. `src/lib/dynamics/control/pid.ts:230` `omai-engine/dynamics/control`
 - algorithm `placeAlgorithm`: Pole placement. `src/lib/dynamics/control/placement.ts:513` `omai-engine/dynamics/control`

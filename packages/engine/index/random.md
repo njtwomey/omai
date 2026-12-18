@@ -19,17 +19,19 @@ Explicit randomness: immutable counter-based keys (`key`, `split`, `foldIn`) and
 - function `foldIn`: Derive a key from a parent key and an integer (a step). `src/lib/random/key.ts:89` `omai-engine/random`
 - function `gamma`: Gamma samples. `src/lib/random/continuous.ts:337` `omai-engine/random`
 - function `key`: Create a random key from an integer seed. `src/lib/random/key.ts:44` `omai-engine/random`
-- function `latinHypercube`: Latin hypercube sample. `src/lib/random/sequences.ts:285` `omai-engine/random`
+- function `latinHypercube`: Latin hypercube sample. `src/lib/random/sequences.ts:355` `omai-engine/random`
+- function `maxGap`: Largest gap of values on the unit interval, ends included. `src/lib/random/sequences.ts:325` `omai-engine/random`
 - function `multinomial`: Multinomial counts. `src/lib/random/discrete.ts:155` `omai-engine/random`
 - function `multivariateNormal`: Multivariate normal samples. `src/lib/random/continuous.ts:495` `omai-engine/random`
 - function `normal`: Normal samples from a key and a shape, like jax.random.normal. `src/lib/random/continuous.ts:136` `omai-engine/random`
 - function `permutation`: A uniformly random permutation of 0..n-1. `src/lib/random/permutation.ts:27` `omai-engine/random`
 - function `poisson`: Poisson samples. `src/lib/random/discrete.ts:195` `omai-engine/random`
-- function `poissonDisk`: Blue-noise (Poisson disk) sample. `src/lib/random/sequences.ts:348` `omai-engine/random`
+- function `poissonDisk`: Blue-noise (Poisson disk) sample. `src/lib/random/sequences.ts:418` `omai-engine/random`
 - function `randint`: Uniform random integers. `src/lib/random/discrete.ts:43` `omai-engine/random`
+- function `randomShift`: Random shift of a point set modulo 1 (Cranley-Patterson). `src/lib/random/sequences.ts:301` `omai-engine/random`
 - function `randomSplit`: Random disjoint index splits. `src/lib/random/permutation.ts:264` `omai-engine/random`
 - function `shuffle`: Shuffle rows. `src/lib/random/permutation.ts:56` `omai-engine/random`
-- function `sobol`: Sobol' low-discrepancy points. `src/lib/random/sequences.ts:46` `omai-engine/random`
+- function `sobol`: Sobol' low-discrepancy points. `src/lib/random/sequences.ts:60` `omai-engine/random`
 - function `split`: Derive n independent keys from one key. `src/lib/random/key.ts:65` `omai-engine/random`
 - function `studentT`: Student-t samples. `src/lib/random/continuous.ts:429` `omai-engine/random`
 - function `uniform`: Uniform samples from a key and a shape. `src/lib/random/continuous.ts:50` `omai-engine/random`

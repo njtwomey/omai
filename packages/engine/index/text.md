@@ -6,6 +6,7 @@ Text processing: normalisation, tokenisation, stemming, vocabularies, subword mo
 
 - function `similarity.ts` (file): String similarity: Levenshtein, Jaro-Winkler, Jaccard. `src/lib/text/similarity.ts:1` `omai-engine/text`
 - function `tokenizer.ts` (file): Tokenizer pipelines with encode and decode. `src/lib/text/tokenizer.ts:1` `omai-engine/text`
+- function `word-alignment.ts` (file): IBM word alignment Models 1 and 2 by EM, alignments at every step. `src/lib/text/word-alignment.ts:1` `omai-engine/text`
 
 - function `analogy`: Word analogies by vector arithmetic. `src/lib/text/representations.ts:322` `omai-engine/text`
 - function `bkTree`: Build a BK-tree. `src/lib/text/approximate-search.ts:163` `omai-engine/text`
@@ -72,6 +73,7 @@ Text processing: normalisation, tokenisation, stemming, vocabularies, subword mo
 - function `trie`: A trie of words (by code point). `src/lib/text/approximate-search.ts:249` `omai-engine/text`
 - function `tweetTokenize`: nltk's TweetTokenizer. `src/lib/text/tweet.ts:168` `omai-engine/text`
 - function `viterbiParse`: The most probable parse of a sentence under a PCFG. `src/lib/text/pcfg.ts:147` `omai-engine/text`
+- function `wordAttributes`: Word, ending, shape and neighbour attributes of a word in its sentence. `src/lib/text/word-shape.ts:69` `omai-engine/text`
 - function `wordTokenize`: Word tokens as scikit-learn's vectorisers find them. `src/lib/text/tokenise.ts:121` `omai-engine/text`
 - function `zipfFit`: Fit Zipf's law to a text. `src/lib/text/statistics.ts:49` `omai-engine/text`
 

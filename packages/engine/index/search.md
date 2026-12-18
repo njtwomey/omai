@@ -2,57 +2,77 @@
 
 # search
 
-Search, AIMA style: state-space search (uninformed and informed), local, evolutionary and swarm search, adversarial search, constraint satisfaction, planning and refinement search, each an algorithm that records its frontier and explored set so it can be animated. The planning and evolutionary folders are part of this entry point.
+Search, AIMA style: state-space search (uninformed and informed), local, evolutionary and swarm search, adversarial search, constraint satisfaction, planning and refinement search, each an algorithm that records its frontier and explored set so it can be animated. Beyond the textbook graph: any-angle search, replanning as a robot discovers its map (D* Lite, LRTA*), conditional plans for uncertain actions (AND-OR search) and motion planning in continuous space (RRT, RRT*, probabilistic roadmaps). The planning and evolutionary folders are part of this entry point.
 
 - structure `problem.ts` (file): The search problem contract: actions, transitions, goal test, costs. `src/lib/search/problem.ts:1` `omai-engine/search`
 
 - function `aStarSearch`: A* search; best-first and IDA* beside it. `src/lib/search/informed.ts:248` `omai-engine/search`
 - function `aecGame`: Adapter from a turn-based AecEnv to the Game contract of the game-tree searches. `src/lib/search/aec-game.ts:48` `omai-engine/search`
-- function `alphaBeta`: Minimax with alpha-beta pruning for two-player games. `src/lib/search/adversarial.ts:572` `omai-engine/search`
-- function `backtrackingSearch`: Backtracking search for constraint satisfaction problems. `src/lib/search/csp.ts:902` `omai-engine/search`
-- function `mcts`: Monte Carlo tree search for games. `src/lib/search/adversarial.ts:966` `omai-engine/search`
+- function `alphaBeta`: Minimax with alpha-beta pruning for two-player games. `src/lib/search/adversarial.ts:574` `omai-engine/search`
+- function `andOrSearch`: Plan for every outcome of nondeterministic actions. `src/lib/search/and-or.ts:333` `omai-engine/search`
+- function `backtrackingSearch`: Backtracking search for constraint satisfaction problems. `src/lib/search/csp.ts:940` `omai-engine/search`
+- function `dStarLite`: Walk to a goal past unknown obstacles, replanning with D* Lite. `src/lib/search/replanning.ts:540` `omai-engine/search`
+- function `lrtaStar`: Learn a shortest path by repeated walks with LRTA*. `src/lib/search/replanning.ts:838` `omai-engine/search`
+- function `mcts`: Monte Carlo tree search for games. `src/lib/search/adversarial.ts:989` `omai-engine/search`
+- function `motionGrid`: Lattice graph of an obstacle map, for A*, Theta*, D* Lite and LRTA*. `src/lib/search/motion.ts:353` `omai-engine/search`
+- function `motionScene`: Draw an obstacle map with a planner's tree, roadmap and path. `src/lib/search/motion.ts:488` `omai-engine/search`
+- function `prm`: Plan a path in continuous space over a probabilistic roadmap. `src/lib/search/prm.ts:337` `omai-engine/search`
+- function `rrt`: Plan a path in continuous space with RRT. `src/lib/search/rrt.ts:525` `omai-engine/search`
+- function `rrtStar`: Plan a near-shortest path with RRT*. `src/lib/search/rrt.ts:545` `omai-engine/search`
 - function `simulatedAnnealing`: Simulated annealing local search. `src/lib/search/local.ts:680` `omai-engine/search`
 - function `stepBeamSearch`: Step-level beam search: write, score and keep the best prefixes. `src/lib/search/step-beam.ts:274` `omai-engine/search`
+- function `thetaStarSearch`: Any-angle shortest path on a grid with Theta*. `src/lib/search/any-angle.ts:76` `omai-engine/search`
 - function `uniformCostSearch`: Uniform-cost search; BFS, DFS and iterative deepening beside it. `src/lib/search/uninformed.ts:613` `omai-engine/search`
 
 - algorithm `aStarSearchAlgorithm`: A* recording its frontier and explored set each step. `src/lib/search/informed.ts:225` `omai-engine/search`
-- algorithm `ac3Algorithm`: AC-3 arc consistency. `src/lib/search/csp.ts:515` `omai-engine/search`
+- algorithm `ac3Algorithm`: AC-3 arc consistency. `src/lib/search/csp.ts:546` `omai-engine/search`
+- algorithm `andOrSearchAlgorithm`: AND-OR search for a conditional plan. `src/lib/search/and-or.ts:173` `omai-engine/search`
 - algorithm `antColonyAlgorithm`: Ant colony optimisation for the travelling salesman. `src/lib/search/swarm.ts:132` `omai-engine/search`
-- algorithm `backtrackingAlgorithm`: Backtracking search for constraint problems. `src/lib/search/csp.ts:875` `omai-engine/search`
+- algorithm `backtrackingAlgorithm`: Backtracking search for constraint problems. `src/lib/search/csp.ts:913` `omai-engine/search`
 - algorithm `bestFirstSearchAlgorithm`: Best-first search. `src/lib/search/informed.ts:151` `omai-engine/search`
 - algorithm `bidirectionalSearchAlgorithm`: Bidirectional search. `src/lib/search/uninformed.ts:772` `omai-engine/search`
 - algorithm `breadthFirstSearchAlgorithm`: Breadth-first search. `src/lib/search/uninformed.ts:217` `omai-engine/search`
+- algorithm `dStarLiteAlgorithm`: D* Lite, replanning as a robot discovers obstacles. `src/lib/search/replanning.ts:232` `omai-engine/search`
 - algorithm `depthFirstSearchAlgorithm`: Depth-first search. `src/lib/search/uninformed.ts:263` `omai-engine/search`
 - algorithm `depthLimitedSearchAlgorithm`: Depth-limited search. `src/lib/search/uninformed.ts:492` `omai-engine/search`
 - algorithm `discreteParticleSwarmAlgorithm`: Binary particle swarm optimisation. `src/lib/search/swarm.ts:370` `omai-engine/search`
-- algorithm `expectimaxAlgorithm`: Expectimax search. `src/lib/search/adversarial.ts:651` `omai-engine/search`
+- algorithm `expectimaxAlgorithm`: Expectimax search. `src/lib/search/adversarial.ts:653` `omai-engine/search`
 - algorithm `hillClimbingAlgorithm`: Hill climbing. `src/lib/search/local.ts:319` `omai-engine/search`
 - algorithm `idaStarSearchAlgorithm`: IDA* search. `src/lib/search/informed.ts:471` `omai-engine/search`
 - algorithm `iterativeDeepeningSearchAlgorithm`: Iterative deepening search. `src/lib/search/uninformed.ts:544` `omai-engine/search`
 - algorithm `lateAcceptanceAlgorithm`: Late acceptance hill climbing. `src/lib/search/local.ts:987` `omai-engine/search`
 - algorithm `localBeamSearchAlgorithm`: Local beam search. `src/lib/search/local.ts:817` `omai-engine/search`
-- algorithm `minConflictsAlgorithm`: Min-conflicts local search. `src/lib/search/csp.ts:1060` `omai-engine/search`
-- algorithm `minimaxAlgorithm`: Minimax game search. `src/lib/search/adversarial.ts:452` `omai-engine/search`
-- algorithm `negamaxAlgorithm`: Negamax game search. `src/lib/search/adversarial.ts:598` `omai-engine/search`
+- algorithm `lrtaStarAlgorithm`: LRTA*, real-time search that learns its heuristic. `src/lib/search/replanning.ts:687` `omai-engine/search`
+- algorithm `minConflictsAlgorithm`: Min-conflicts local search. `src/lib/search/csp.ts:1098` `omai-engine/search`
+- algorithm `minimaxAlgorithm`: Minimax game search. `src/lib/search/adversarial.ts:454` `omai-engine/search`
+- algorithm `negamaxAlgorithm`: Negamax game search. `src/lib/search/adversarial.ts:600` `omai-engine/search`
+- algorithm `prmAlgorithm`: Probabilistic roadmap, one sample per step. `src/lib/search/prm.ts:196` `omai-engine/search`
 - algorithm `randomRestartHillClimbingAlgorithm`: Hill climbing with random restarts. `src/lib/search/local.ts:439` `omai-engine/search`
 - algorithm `recursiveBestFirstSearchAlgorithm`: Recursive best-first search. `src/lib/search/informed.ts:605` `omai-engine/search`
 - algorithm `refinementBeamSearchAlgorithm`: Beam search over refinements (rule spaces). `src/lib/search/refinement.ts:595` `omai-engine/search`
 - algorithm `refinementBestFirstAlgorithm`: Best-first refinement search. `src/lib/search/refinement.ts:544` `omai-engine/search`
 - algorithm `refinementExhaustiveAlgorithm`: Exhaustive refinement search. `src/lib/search/refinement.ts:494` `omai-engine/search`
+- algorithm `rrtAlgorithm`: Rapidly exploring random tree, one sample per step. `src/lib/search/rrt.ts:482` `omai-engine/search`
+- algorithm `rrtStarAlgorithm`: RRT*: rewiring shortens the path towards the optimum. `src/lib/search/rrt.ts:503` `omai-engine/search`
 - algorithm `stepBeamSearchAlgorithm`: Step-level beam search over abstract states with a scorer and a writer. `src/lib/search/step-beam.ts:152` `omai-engine/search`
 - algorithm `tabuSearchAlgorithm`: Tabu search. `src/lib/search/local.ts:705` `omai-engine/search`
+- algorithm `thetaStarSearchAlgorithm`: Theta*, any-angle A* over a grid. `src/lib/search/any-angle.ts:38` `omai-engine/search`
+
+- structure `obstacleMap`: Planar map with obstacles as a motion planning problem. `src/lib/search/motion.ts:144` `omai-engine/search`
+
+- table `motionMaps`: Named obstacle maps for motion planning. `src/lib/search/motion.ts:215` `omai-engine/search`
 
 ## search/evolutionary
 
 Evolutionary computation: genetic algorithms, evolution strategies and genetic programming with their selection, crossover and mutation operators, quality-diversity search (MAP-Elites, novelty search) and neuroevolution (NEAT, with innovation numbers, speciation and structural mutation). Part of `omai-engine/search`.
 
-- function `geneticAlgorithm`: Genetic algorithm over chosen representations. `src/lib/search/evolutionary/genetic.ts:450` `omai-engine/search`
+- function `geneticAlgorithm`: Genetic algorithm over chosen representations. `src/lib/search/evolutionary/genetic.ts:495` `omai-engine/search`
 
-- algorithm `evolutionStrategyAlgorithm`: Self-adaptive evolution strategy. `src/lib/search/evolutionary/genetic.ts:506` `omai-engine/search`
-- algorithm `geneticProgrammingAlgorithm`: Genetic programming. `src/lib/search/evolutionary/programming.ts:470` `omai-engine/search`
-- algorithm `mapElitesAlgorithm`: MAP-Elites quality-diversity search. `src/lib/search/evolutionary/quality-diversity.ts:146` `omai-engine/search`
+- algorithm `evolutionStrategyAlgorithm`: Self-adaptive evolution strategy. `src/lib/search/evolutionary/genetic.ts:551` `omai-engine/search`
+- algorithm `geneticProgrammingAlgorithm`: Genetic programming. `src/lib/search/evolutionary/programming.ts:473` `omai-engine/search`
+- algorithm `mapElitesAlgorithm`: MAP-Elites quality-diversity search. `src/lib/search/evolutionary/quality-diversity.ts:151` `omai-engine/search`
 - algorithm `neatAlgorithm`: NEAT neuroevolution. `src/lib/search/evolutionary/neat.ts:284` `omai-engine/search`
-- algorithm `noveltySearchAlgorithm`: Novelty search. `src/lib/search/evolutionary/quality-diversity.ts:360` `omai-engine/search`
+- algorithm `noveltySearchAlgorithm`: Novelty search. `src/lib/search/evolutionary/quality-diversity.ts:377` `omai-engine/search`
 
 ## search/planning
 

@@ -18,10 +18,11 @@ Part of [nn](../nn.md).
 - function `divergenceLocator`: Callback that names where training went NaN or infinite. `src/lib/nn/training/divergence.ts:188` `omai-engine/nn`
 - function `emaUpdate`: Exponential moving average step for a parameter tree, the target of BYOL-style methods. `src/lib/nn/training/ema.ts:27` `omai-engine/nn`
 - function `fillMask`: Fill-in: the most probable tokens at hidden positions of a masked language model. `src/lib/nn/training/masked-lm.ts:121` `omai-engine/nn`
-- function `fit`: Train a module on a dataset and load the trained parameters back. `src/lib/nn/training/fit.ts:1019` `omai-engine/nn`
+- function `fit`: Train a module on a dataset and load the trained parameters back. `src/lib/nn/training/fit.ts:1035` `omai-engine/nn`
 - function `fitCritic`: Fit a critic alone to real and generated samples; returns critic and estimate trace. `src/lib/nn/training/critic.ts:230` `omai-engine/nn`
 - function `graceLoss`: GRACE loss: two corrupted views, positives across views, negatives within and across. `src/lib/nn/training/graph-self-supervised.ts:106` `omai-engine/nn`
 - function `gradientByLag`: Norm of the gradient from each loss to each earlier state of a recurrent cell. `src/lib/nn/training/truncated-bptt.ts:128` `omai-engine/nn`
+- function `gradientNoise`: Noise of the per-row gradients against their mean. `src/lib/nn/training/probes.ts:84` `omai-engine/nn`
 - function `graphMaeLoss`: GraphMAE loss: scaled cosine error of masked node features. `src/lib/nn/training/graph-self-supervised.ts:172` `omai-engine/nn`
 - function `lagProfile`: Gradient signal per lag under full and truncated backpropagation. `src/lib/nn/training/truncated-bptt.ts:191` `omai-engine/nn`
 - function `learningRateRangeTest`: Learning-rate range test: loss against a rising rate, and a step size. `src/lib/nn/training/lr-range.ts:102` `omai-engine/nn`
@@ -30,10 +31,11 @@ Part of [nn](../nn.md).
 - function `metaLearn`: Meta-learn a model's starting point: MAML, first-order MAML, ANIL or Reptile. `src/lib/nn/training/meta-learning.ts:443` `omai-engine/nn`
 - function `mupScales`: Per-parameter init std and learning-rate multipliers for SP or muP, relative to a base width. `src/lib/nn/training/mup.ts:117` `omai-engine/nn`
 - function `neuralProcessLoss`: Neural-process loss: Gaussian negative log-likelihood given a context prefix, or the negative ELBO. `src/lib/nn/training/neural-process.ts:81` `omai-engine/nn`
+- function `rowLosses`: Loss of each row by itself. `src/lib/nn/training/probes.ts:54` `omai-engine/nn`
 - function `trainNeuralProcess`: Train a neural process over functions from a task sampler. `src/lib/nn/training/neural-process.ts:305` `omai-engine/nn`
 - function `truncatedBptt`: Train a recurrent model on a sequence by truncated backpropagation through time. `src/lib/nn/training/truncated-bptt.ts:553` `omai-engine/nn`
 - function `truncatedBpttGradients`: The parameter gradients of every update of truncated BPTT along a sequence. `src/lib/nn/training/truncated-bptt.ts:343` `omai-engine/nn`
-- function `updateLogger`: A training callback logging update norms, update ratios and clipping. `src/lib/nn/training/callbacks.ts:294` `omai-engine/nn`
+- function `updateLogger`: A training callback logging update norms, update ratios and clipping. `src/lib/nn/training/callbacks.ts:307` `omai-engine/nn`
 - function `updateReplayPool`: CycleGAN replay pool of past generated samples. `src/lib/nn/training/cycle-gan.ts:187` `omai-engine/nn`
 
 - algorithm `alternatingAlgorithm`: Train modules in an alternating schedule. `src/lib/nn/training/alternating.ts:245` `omai-engine/nn`

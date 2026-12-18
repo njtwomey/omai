@@ -4,7 +4,7 @@
 
 Time-series models and mining, statsmodels and stumpy style: differencing and sample correlation functions, ARMA and ARIMA with their theory, estimators and forecasts, ETS exponential smoothing, classical, STL and MSTL decomposition, state-space forms for filtering, and the matrix-profile family (STUMP, STOMP, STAMP, SCRIMP++, STUMPI, motifs, discords, chains, FLUSS and FLOSS, MPdist, snippets, pan and multidimensional profiles) over the kernels of `signal`. Online detectors (CUSUM, Page-Hinkley), GARCH volatility, vector autoregression and hierarchical forecast reconciliation complete it. Iterative routines are traced algorithms whose state serialises; fitted models are plain data.
 
-81 entries, too many for one page, so this one has the names by folder and file. For a line on each,
+117 entries, too many for one page, so this one has the names by folder and file. For a line on each,
 with its `path:line`, open the page linked under the folder, or search that page for the name.
 
 ## timeseries
@@ -18,31 +18,43 @@ Files in `src/lib/timeseries/`; import from `omai-engine/timeseries`. One line p
 - `arima.ts`: `arimaFit`, `arimaForecast`
 - `arma.ts`: `innovationsAlgorithm`
 - `asymmetric-volatility.ts`: `asymmetricFit`
-- `backtest.ts`: `backtest`
+- `auto.ts`: `arimaDifferences`, `autoArima`, `autoEts`, `autoArimaForecaster`, `autoEtsForecaster`, `autoArimaAlgorithm`, `autoEtsAlgorithm`
+- `backtest.ts`: `backtest`, `backtestAlgorithm`
+- `barycentre.ts`: `dtwBarycentre`, `dtwBarycentreAlgorithm`, `softDtwBarycentreAlgorithm`
 - `bocpd-detector.ts`: `bocpdDetector`
 - `changepoint-detectors.ts`: `changepointDetectors`
 - `changepoint-scoring.ts`: `matchChangepoints`
 - `cointegration.ts`: `engleGranger`, `johansen`, `cointegrationRankAlgorithm`
+- `decomposable.ts`: `decomposableForecaster`, `decomposableAlgorithm`, `decomposableSolvers`
 - `decomposition.ts`: `seasonalDecompose`
 - `differencing.ts`: `difference`
+- `dtw-kmeans.ts`: `dtwKMeans`, `dtwKMeansAlgorithm`
+- `dtw-neighbours.ts`: `dtwDistances`, `dtwSearch`, `dtwNeighboursClassifier`
 - `features.ts`: `permutationEntropy`, `timeSeriesFeatures`
 - `forecasters.ts`: `arimaForecaster`, `etsForecaster`, `seasonalNaive`
 - `hierarchy.ts`: `reconcile`
+- `intermittent.ts`: `crostonForecaster`, `intermittentAlgorithm`
 - `lag-forecaster.ts`: `lagForecaster`
 - `learned-shapelets.ts`: `learnedShapeletProblem`, `learnedShapeletsAlgorithm`
+- `markov-switching.ts`: `markovSwitchingRegimes`, `markovSwitchingForecaster`, `markovSwitchingAlgorithm`, `markovSwitchingSolvers`
+- `model-search.ts`: `modelSearchAlgorithm`
 - `motifs.ts`: `discords`, `motifs`
 - `multidimensional-profile.ts`: `mstump`, `mstumpAlgorithm`
 - `online-detection.ts`: `cusum`, `pageHinkley`, `cusumAlgorithm`, `pageHinkleyAlgorithm`
 - `pan-profile.ts`: `stimp`, `stimpAlgorithm`
+- `rocket.ts`: `rocketKernels`, `rocketTransform`, `rocket`
 - `scrimp.ts`: `scrump`, `scrumpAlgorithm`
 - `segmentation.ts`: `fluss`, `flossAlgorithm`
 - `shapelets.ts`: `findShapelets`, `shapeletTransform`
 - `smoothing.ts`: `etsFit`, `etsForecast`, `etsSimulate`, `holtWintersAdditive`, `holtWintersMultiplicative`, `etsAlgorithm`
 - `snippets.ts`: `mpdist`
+- `soft-dtw.ts`: `softDtw`
 - `state-filters.ts`: `nonlinearFilter`, `particleFilter`
-- `state-space.ts`: `armaFilter`, `forecastStateSpace`
+- `state-space.ts`: `armaFilter`, `forecastStateSpace`, `scalarKalmanFilter`
 - `stl.ts`: `mstl`, `stl`, `stlAlgorithm`
+- `structural.ts`: `structuralComponents`, `structuralLogLikelihood`, `structuralForecaster`
 - `stumpi.ts`: `stumpiAlgorithm`
+- `theta.ts`: `thetaSeason`, `thetaForecaster`
 - `var.ts`: `grangerCausality`, `varFit`, `varForecast`
 - `vecm.ts`: `vecmFit`, `vecmForecast`, `vecmAlgorithm`
 - `volatility.ts`: `garchFit`, `garchForecast`, `garchSimulate`, `garchFilterAlgorithm`

@@ -37,6 +37,13 @@
               "degree": 3,
               "coef0": 0
             },
+            "data": {
+              "shape": {
+                "x": [100,2],
+                "y": [100]
+              },
+              "columns": ["x0","x1"]
+            },
             "channels": {
               "metrics": {
                 "solver/dual": {
@@ -509,6 +516,7 @@
         "model/decision-surface": "derived",
         "model/predictions": "derived",
         "solver/objective": "scalar",
+        "solver/rho": "derived",
         "smo/alphaChanged": "scalar",
         "model/support-vectors": "derived"
       },

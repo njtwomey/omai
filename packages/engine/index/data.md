@@ -12,20 +12,22 @@ Datasets as data: schemas for columns and targets (`xy`, `xyClasses`, `table`), 
 - structure `truth.ts` (file): The known truth of a generated dataset: function, boundary, Bayes rate. `src/lib/data/truth.ts:1` `omai-engine/data`
 
 - function `balancedWeights`: Inverse-frequency weights per row, n /, for class-balanced sampling or weighting. `src/lib/data/samplers.ts:150` `omai-engine/data`
+- function `batchGraphs`: Batch graphs as their disjoint union, with the graph of every node. `src/lib/data/graph-batch.ts:142` `omai-engine/data`
 - function `batches`: Minibatches of a dataset, in order or shuffled by a key. `src/lib/data/batching.ts:45` `omai-engine/data`
-- function `bayesErrorEstimate`: A Monte Carlo estimate of the Bayes error rate. `src/lib/data/truth.ts:157` `omai-engine/data`
+- function `bayesErrorEstimate`: A Monte Carlo estimate of the Bayes error rate. `src/lib/data/truth.ts:159` `omai-engine/data`
 - function `bootstrap`: A bootstrap resample. `src/lib/data/rows.ts:317` `omai-engine/data`
 - function `dataLoader`: A reusable loader over a dataset. `src/lib/data/batching.ts:111` `omai-engine/data`
 - function `epochsPerSource`: Expected epochs over each source under mixture sampling weights. `src/lib/data/samplers.ts:234` `omai-engine/data`
-- function `excessRisk`: Excess risk of a function against the true regression. `src/lib/data/truth.ts:267` `omai-engine/data`
+- function `excessRisk`: Excess risk of a function against the true regression. `src/lib/data/truth.ts:269` `omai-engine/data`
 - function `generate`: Run a generator with a key and knob values. `src/lib/data/generator.ts:67` `omai-engine/data`
-- function `makeFromRecipe`: Remake a dataset exactly from its recipe. `src/lib/data/recipes.ts:133` `omai-engine/data`
+- function `makeFromRecipe`: Remake a dataset exactly from its recipe. `src/lib/data/recipes.ts:140` `omai-engine/data`
 - function `maskTokens`: BERT-style token masking with the 80/10/10 replacement rule. `src/lib/data/masking.ts:254` `omai-engine/data`
 - function `mixupBatch`: Mixup of a feature matrix: mixed rows, soft targets, lambda and partners. `src/lib/data/mixup.ts:62` `omai-engine/data`
 - function `parseCsv`: Parse delimited text. `src/lib/data/archives.ts:141` `omai-engine/data`
-- function `parseRecipe`: Parse a recipe from its encoded form or from JSON, validating it. `src/lib/data/recipes.ts:239` `omai-engine/data`
+- function `parseRecipe`: Parse a recipe from its encoded form or from JSON, validating it. `src/lib/data/recipes.ts:246` `omai-engine/data`
 - function `patchMask`: Patch masks for masked image modelling: random, block-wise, grid-wise. `src/lib/data/masking.ts:109` `omai-engine/data`
 - function `spanMask`: Span masks for sequences: fixed spans from random starts or geometric runs. `src/lib/data/masking.ts:346` `omai-engine/data`
+- function `stackGraphs`: Stack graphs of different sizes into one tensor, a row a graph. `src/lib/data/graph-batch.ts:60` `omai-engine/data`
 - function `stratifiedSplit`: A stratified train-test split: each class keeps its proportion in both parts. `src/lib/data/rows.ts:288` `omai-engine/data`
 - function `table`: A data frame of named mixed-type columns. `src/lib/data/tensors.ts:251` `omai-engine/data`
 - function `tableRows`: The rows of a table as records. `src/lib/data/tensors.ts:290` `omai-engine/data`
@@ -42,22 +44,31 @@ Datasets as data: schemas for columns and targets (`xy`, `xyClasses`, `table`), 
 
 ## data/modifiers
 
-Modifiers: keyed changes applied to generated or real data with their knobs as a `Space`, covering feature corruption (missingness, outliers, transforms, correlation), label corruption and class balance, distribution shift (covariate, concept, subpopulation, shortcut), planted leaks and duplicates, and image augmentations (crops, flips, cutout, mixup, cutmix). Part of `omai-engine/data`.
+Modifiers: keyed changes applied to generated or real data with their knobs as a `Space`, covering feature corruption (missingness, outliers, transforms, correlation), label corruption and class balance, distribution shift (covariate, concept, subpopulation, shortcut), planted leaks and duplicates, image augmentations (crops, flips, cutout, mixup, cutmix) and augmentations of point clouds and tables (rotation and jitter of points, column-scaled jitter, swap noise, and per-row rotation and scaling). Part of `omai-engine/data`.
 
 - function `features.ts` (file): Missingness, outlier and feature-noise modifiers. `src/lib/data/modifiers/features.ts:1` `omai-engine/data`
 - function `labels.ts` (file): Label noise and class-imbalance modifiers. `src/lib/data/modifiers/labels.ts:1` `omai-engine/data`
+- function `perturbations.ts` (file): Linear-map, input-jitter and feature-dropout modifiers. `src/lib/data/modifiers/perturbations.ts:1` `omai-engine/data`
 - function `shift.ts` (file): Covariate shift, concept drift and partial labels. `src/lib/data/modifiers/shift.ts:1` `omai-engine/data`
 
 - function `semiSupervisedSplit`: Hide most labels for semi-supervised learning. `src/lib/data/modifiers/shift.ts:289` `omai-engine/data`
 - function `withClassImbalance`: Make classes imbalanced by subsampling, the class order deciding which classes shrink. `src/lib/data/modifiers/labels.ts:317` `omai-engine/data`
 - function `withConceptDrift`: Concept drift. `src/lib/data/modifiers/shift.ts:148` `omai-engine/data`
 - function `withCovariateShift`: Covariate shift by biased selection. `src/lib/data/modifiers/shift.ts:87` `omai-engine/data`
+- function `withFeatureDropout`: Set feature values to zero at random, as dropout, keeping the mask in the truth. `src/lib/data/modifiers/perturbations.ts:181` `omai-engine/data`
+- function `withInputJitter`: Add Gaussian noise to the input features, keeping the clean ones in the truth. `src/lib/data/modifiers/perturbations.ts:131` `omai-engine/data`
+- function `withJitter`: Jitter numeric features by a share of each column's spread. `src/lib/data/modifiers/augment.ts:117` `omai-engine/data`
 - function `withLabelNoise`: Corrupt class labels with known noise. `src/lib/data/modifiers/labels.ts:97` `omai-engine/data`
 - function `withLeak`: Append a feature that leaks the target. `src/lib/data/modifiers/leaks.ts:52` `omai-engine/data`
-- function `withMissing`: Remove feature values (set them to NaN) under a known missingness mechanism. `src/lib/data/modifiers/features.ts:91` `omai-engine/data`
-- function `withOutliers`: Add outliers to a dataset. `src/lib/data/modifiers/features.ts:185` `omai-engine/data`
+- function `withLinearTransform`: Map the features by an invertible linear map, keeping the truth exact. `src/lib/data/modifiers/perturbations.ts:70` `omai-engine/data`
+- function `withMissing`: Remove feature values (set them to NaN) under a known missingness mechanism. `src/lib/data/modifiers/features.ts:92` `omai-engine/data`
+- function `withOutliers`: Add outliers to a dataset. `src/lib/data/modifiers/features.ts:186` `omai-engine/data`
+- function `withPointAugmentation`: Rotate, scale, shift, jitter and drop the points of a cloud. `src/lib/data/modifiers/augment.ts:262` `omai-engine/data`
+- function `withPointRotation`: Random rotation augmentation of rows. `src/lib/data/modifiers/points.ts:79` `omai-engine/data`
+- function `withRandomScaling`: Random scaling augmentation of rows. `src/lib/data/modifiers/points.ts:124` `omai-engine/data`
 - function `withShortcut`: Plant a shortcut. `src/lib/data/modifiers/shift.ts:430` `omai-engine/data`
 - function `withSubpopulationShift`: Subpopulation shift. `src/lib/data/modifiers/shift.ts:355` `omai-engine/data`
+- function `withSwapNoise`: Swap noise: replace cells with other rows' values of the column. `src/lib/data/modifiers/augment.ts:175` `omai-engine/data`
 
 ## data/schema
 

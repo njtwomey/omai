@@ -4,7 +4,7 @@
 
 Explaining models and data: Shapley values (exact, kernel, sampling, tree), LIME, anchors and surrogates, gradient attributions, counterfactuals and recourse, model inspection (permutation importance, PDP, ICE, ALE, interactions), data valuation, and the mechanistic view of a transformer (logit and tuned lens, activation, causal and path patching, attribution patching, direct logit attribution) with probes, sparse autoencoders and feature visualisation, and disentanglement metrics of a learned code. Each explainer works on any predict function and returns plain data that can be drawn.
 
-92 entries, too many for one page, so this one has the names by folder and file. For a line on each,
+93 entries, too many for one page, so this one has the names by folder and file. For a line on each,
 with its `path:line`, open the page linked under the folder, or search that page for the name.
 
 ## explain
@@ -18,7 +18,7 @@ Files in `src/lib/explain/`; import from `omai-engine/explain`. One line per nam
 - `evaluation.ts`: `deletionCurve`, `faithfulnessCorrelation`
 - `examples.ts`: `mmdCritic`
 - `glassbox.ts`: `scorecard`
-- `gradients.ts`: `deepLift`, `expectedGradients`, `gradCam`, `gradientShap`, `inputXGradient`, `integratedGradients`, `lrp`, `saliency`, `smoothGrad`
+- `gradients.ts`: `classActivationMap`, `deepLift`, `expectedGradients`, `gradCam`, `gradientShap`, `inputXGradient`, `integratedGradients`, `lrp`, `saliency`, `smoothGrad`
 - `head-readouts.ts`: `headReadouts`
 - `inspection.ts`: `accumulatedLocalEffects`, `conditionalPermutationImportance`, `functionalAnova`, `hStatistic`, `partialDependence`, `permutationImportance`, `permutationImportanceAlgorithm`
 - `internal.ts`: `attentionRollout`

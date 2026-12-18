@@ -8,14 +8,21 @@ Part of [dynamics](../dynamics.md).
 
 - function `advection1d`: Linear advection u_t + a u_x = 0 by first-order upwind. `src/lib/dynamics/pde/finite-difference.ts:553` `omai-engine/dynamics/pde`
 - function `allenCahn`: Allen-Cahn equation (phase separation). `src/lib/dynamics/pde/spectral.ts:653` `omai-engine/dynamics/pde`
+- function `applyModeMultiplier`: Apply a per-mode multiplier to Fourier series. `src/lib/dynamics/pde/periodic-heat.ts:283` `omai-engine/dynamics/pde`
 - function `burgersRiemann`: The exact solution of the Riemann problem for Burgers' equation. `src/lib/dynamics/pde/finite-volume.ts:382` `omai-engine/dynamics/pde`
 - function `chebyshevBvp`: Solve a boundary-value problem by Chebyshev collocation. `src/lib/dynamics/pde/spectral.ts:173` `omai-engine/dynamics/pde`
 - function `conservationLaw`: Finite-volume solution of a scalar conservation law. `src/lib/dynamics/pde/finite-volume.ts:337` `omai-engine/dynamics/pde`
+- function `evaluateSeries`: Evaluate Fourier series on a periodic grid or at points. `src/lib/dynamics/pde/periodic-heat.ts:133` `omai-engine/dynamics/pde`
+- function `fitPhysicsInformedMultiplier`: Physics-informed least-squares multiplier per Fourier mode for the periodic heat equation. `src/lib/dynamics/pde/periodic-heat.ts:208` `omai-engine/dynamics/pde`
 - function `fokkerPlanck`: Evolve a density under the Fokker-Planck equation. `src/lib/dynamics/pde/fokker-planck.ts:322` `omai-engine/dynamics/pde`
+- function `fourierSeries`: A batch of periodic functions as Fourier series: mean, cosine and sine coefficients. `src/lib/dynamics/pde/periodic-heat.ts:67` `omai-engine/dynamics/pde`
 - function `heat`: Heat equation on a 1-D or 2-D grid with boundary conditions. `src/lib/dynamics/pde/finite-difference.ts:315` `omai-engine/dynamics/pde`
 - function `heat1d`: Solve the one-dimensional heat equation. `src/lib/dynamics/pde/finite-difference.ts:373` `omai-engine/dynamics/pde`
+- function `heatSeriesSolution`: Exact solution of the periodic heat equation for a Fourier series. `src/lib/dynamics/pde/periodic-heat.ts:105` `omai-engine/dynamics/pde`
 - function `kdv`: Korteweg-de Vries equation (solitons). `src/lib/dynamics/pde/spectral.ts:618` `omai-engine/dynamics/pde`
 - function `kuramotoSivashinsky`: Kuramoto-Sivashinsky equation (spatiotemporal chaos). `src/lib/dynamics/pde/spectral.ts:577` `omai-engine/dynamics/pde`
+- function `meshHeatRollout`: Heat equation on an irregular mesh as explicit message passing. `src/lib/dynamics/pde/mesh-heat.ts:174` `omai-engine/dynamics/pde`
+- function `messageWeights`: Message weights of the heat equation on an irregular 1-D mesh. `src/lib/dynamics/pde/mesh-heat.ts:92` `omai-engine/dynamics/pde`
 - function `poisson`: Solve a Poisson problem on a grid. `src/lib/dynamics/pde/finite-difference.ts:795` `omai-engine/dynamics/pde`
 - function `solveFem`: Solve an assembled finite-element problem. `src/lib/dynamics/pde/finite-element.ts:338` `omai-engine/dynamics/pde`
 - function `stationaryDensity`: The stationary density of a 1-D diffusion with reflecting walls. `src/lib/dynamics/pde/fokker-planck.ts:365` `omai-engine/dynamics/pde`
@@ -28,6 +35,13 @@ Part of [dynamics](../dynamics.md).
 - algorithm `heat1dAlgorithm`: One-dimensional heat equation. `src/lib/dynamics/pde/finite-difference.ts:345` `omai-engine/dynamics/pde`
 - algorithm `heatAlgorithm`: Heat equation by finite differences in time. `src/lib/dynamics/pde/finite-difference.ts:246` `omai-engine/dynamics/pde`
 - algorithm `heatFemAlgorithm`: Finite-element heat equation. `src/lib/dynamics/pde/finite-element.ts:417` `omai-engine/dynamics/pde`
+- algorithm `meshHeatAlgorithm`: Explicit message-passing heat equation on an irregular 1-D mesh, one Euler step a step. `src/lib/dynamics/pde/mesh-heat.ts:287` `omai-engine/dynamics/pde`
 - algorithm `poissonAlgorithm`: Poisson equation by iterative sweeps. `src/lib/dynamics/pde/finite-difference.ts:708` `omai-engine/dynamics/pde`
 - algorithm `spectralEtdrk4Algorithm`: Spectral ETDRK4 solver for periodic PDEs. `src/lib/dynamics/pde/spectral.ts:405` `omai-engine/dynamics/pde`
 - algorithm `wave1dAlgorithm`: One-dimensional wave equation. `src/lib/dynamics/pde/finite-difference.ts:407` `omai-engine/dynamics/pde`
+
+- dataset `burgersProblem`: Burgers' equation problem with its Cole-Hopf solution. `src/lib/dynamics/pde/problems.ts:232` `omai-engine/dynamics/pde`
+- dataset `convectionProblem`: Periodic convection problem with its travelling-wave solution. `src/lib/dynamics/pde/problems.ts:316` `omai-engine/dynamics/pde`
+- dataset `heatProblem`: Heat equation problem with its decaying sine solution. `src/lib/dynamics/pde/problems.ts:157` `omai-engine/dynamics/pde`
+- dataset `layerProblem`: Boundary-layer problem: a singularly perturbed equation with its solution. `src/lib/dynamics/pde/problems.ts:280` `omai-engine/dynamics/pde`
+- dataset `poissonProblem`: Poisson problem with a sine solution of chosen frequency. `src/lib/dynamics/pde/problems.ts:105` `omai-engine/dynamics/pde`

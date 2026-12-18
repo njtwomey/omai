@@ -10,10 +10,12 @@ Part of [nn](../nn.md).
 - function `attention.ts` (file): Scaled dot-product attention with masks, causal and sliding-window forms. `src/lib/nn/functional/attention.ts:1` `omai-engine/nn`
 
 - function `attentionMask`: Causal attention mask with document boundaries and bidirectional spans. `src/lib/nn/functional/attention-masks.ts:62` `omai-engine/nn`
+- function `attentionPool`: Attention pooling of node vectors, with each node's weight. `src/lib/nn/functional/graph.ts:653` `omai-engine/nn`
 - function `attentionScore`: Dot, scaled dot, general and additive attention scores on tensors. `src/lib/nn/functional/attention-scores.ts:78` `omai-engine/nn`
 - function `attentionWeights`: Attention weights from scores: softmax, masked, or Luong's local window. `src/lib/nn/functional/attention-scores.ts:148` `omai-engine/nn`
+- function `diffPool`: DiffPool: a learnt soft clustering of a graph into a smaller graph. `src/lib/nn/functional/graph.ts:718` `omai-engine/nn`
 - function `extendedVocabulary`: Vocabulary extended with a source's out-of-vocabulary words. `src/lib/nn/functional/pointer-generator.ts:51` `omai-engine/nn`
-- function `maskFeatures`: Mask node features by columns (GRACE) or by nodes with a token (GraphMAE). `src/lib/nn/functional/graph.ts:759` `omai-engine/nn`
+- function `maskFeatures`: Mask node features by columns (GRACE) or by nodes with a token (GraphMAE). `src/lib/nn/functional/graph.ts:917` `omai-engine/nn`
 - function `onlineSoftmaxInit`: Initial state of online softmax attention. `src/lib/nn/functional/online-softmax.ts:57` `omai-engine/nn`
 - function `onlineSoftmaxMerge`: Fold a block of keys into an online softmax state (FlashAttention's merge). `src/lib/nn/functional/online-softmax.ts:94` `omai-engine/nn`
 - function `onlineSoftmaxOutput`: Attention output of an online softmax state. `src/lib/nn/functional/online-softmax.ts:134` `omai-engine/nn`

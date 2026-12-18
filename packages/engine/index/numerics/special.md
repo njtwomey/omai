@@ -2,7 +2,7 @@
 
 # numerics/special
 
-Special functions as differentiable elementwise operations, scipy.special style: gamma and beta, incomplete gamma and beta, the error function, normal and other distribution functions, logistic and log-domain helpers, Bessel functions, elliptic integrals, and zeta and exponential integrals.
+Special functions as differentiable elementwise operations, scipy.special style: gamma and beta, incomplete gamma and beta, the error function, normal and other distribution functions, logistic and log-domain helpers, Bessel functions, elliptic integrals, zeta and exponential integrals, and the density and distribution function of the stable laws.
 
 Part of [numerics](../numerics.md).
 

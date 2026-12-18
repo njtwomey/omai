@@ -4,7 +4,7 @@
 
 Neural networks: functional layers (`nn.functional`), PyTorch-shaped modules (`new nn.Linear(4, 8)`), blocks (attention, transformers, convolutional and recurrent cells), training loops, architecture description as structures, receptive-field analysis, the cost of a network from its description (parameters, multiply-adds, shapes), SWAG posteriors over weights, frame averaging for symmetry, and decoding for sequence models. The functional, module, training and decoding folders are part of this entry point.
 
-174 entries, too many for one page, so this one has the names by folder and file. For a line on each,
+181 entries, too many for one page, so this one has the names by folder and file. For a line on each,
 with its `path:line`, open the page linked under the folder, or search that page for the name.
 
 ## nn
@@ -22,13 +22,14 @@ Files in `src/lib/nn/`; import from `omai-engine/nn`. One line per name: [nn/top
 - `kv-cache.ts`: `decodeAttentionIntensity`, `kvCacheBytes`, `kvCacheValuesPerToken`
 - `language-model.ts`: `sequenceLogProbs`
 - `linear-regions.ts`: `activationPatterns`, `linearRegions`
+- `low-rank-fit.ts`: `lowRankFit`, `lowRankFitAlgorithm`
 - `named-layers.ts`: `layerActivations`, `namedModules`
 - `ngram-language-model.ts`: `ngramLanguageModel`
 - `packing.ts`: `documentAttentionMask`, `packSequences`, `packingCosts`
 - `paged-kv-cache.ts`: `contiguousKvCache`, `pagedKvCache`
 - `pruning-iterative.ts`: `iterativeMagnitudePruningAlgorithm`
 - `pruning.ts`: `randomMasks`
-- `quantise.ts`: `awqAlgorithm`, `gptqAlgorithm`
+- `quantise.ts`: `mseRange`, `awqAlgorithm`, `gptqAlgorithm`
 - `reservoir.ts`: `esnFit`, `esnGenerate`, `esnPredict`, `reservoir`, `reservoirStates`
 - `ring-attention.ts`: `ringAttention`, `ringOwners`, `ringAttentionAlgorithm`
 - `swag.ts`: `swagAlgorithm`
@@ -76,7 +77,7 @@ Files in `src/lib/nn/functional/`; import from `omai-engine/nn`. One line per na
 - `attention.ts`: Scaled dot-product attention with masks, causal and sliding-window forms.
 - `attention-masks.ts`: `attentionMask`
 - `attention-scores.ts`: `attentionScore`, `attentionWeights`
-- `graph.ts`: `maskFeatures`
+- `graph.ts`: `attentionPool`, `diffPool`, `maskFeatures`
 - `online-softmax.ts`: `onlineSoftmaxInit`, `onlineSoftmaxMerge`, `onlineSoftmaxOutput`
 - `pointer-generator.ts`: `extendedVocabulary`, `pointerGeneratorMixture`
 - `positional.ts`: `rotaryFrequencies`, `yarnAttentionScale`
@@ -133,6 +134,7 @@ Files in `src/lib/nn/training/`; import from `omai-engine/nn`. One line per name
 - `meta-learning.ts`: `adapt`, `metaLearn`, `metaLearnAlgorithm`
 - `mup.ts`: `coordinateCheck`, `mupScales`
 - `neural-process.ts`: `neuralProcessLoss`, `trainNeuralProcess`, `neuralProcessAlgorithm`
+- `probes.ts`: `gradientNoise`, `rowLosses`
 - `truncated-bptt.ts`: `gradientByLag`, `lagProfile`, `truncatedBptt`, `truncatedBpttGradients`, `truncatedBpttAlgorithm`
 
 ## nn/variational

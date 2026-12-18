@@ -21,9 +21,9 @@ Game theory: normal-form games and their equilibria (Nash, correlated, evolution
 
 Extensive-form games: sequential games with chance and hidden information, represented as trees with information sets in OpenSpiel's style. Here are the tree and policy contracts, backward induction, best responses and exploitability, counterfactual regret minimisation (full and Monte Carlo), the sequence form, and Kuhn and Leduc poker. Part of `omai-engine/games`.
 
-- function `cfr`: Counterfactual regret minimisation for imperfect-information games. `src/lib/games/extensive-form/cfr.ts:237` `omai-engine/games`
+- function `cfr`: Counterfactual regret minimisation for imperfect-information games. `src/lib/games/extensive-form/cfr.ts:239` `omai-engine/games`
 
-- algorithm `mccfrAlgorithm`: Monte Carlo counterfactual regret minimisation. `src/lib/games/extensive-form/mccfr.ts:114` `omai-engine/games`
+- algorithm `mccfrAlgorithm`: Monte Carlo counterfactual regret minimisation. `src/lib/games/extensive-form/mccfr.ts:116` `omai-engine/games`
 
 ## games/normal-form
 

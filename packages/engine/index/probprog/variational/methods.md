@@ -6,8 +6,8 @@ The variational inference methods, on the common convention of the inference met
 
 Part of [probprog](../../probprog.md).
 
-- function `diagnoseFit`: Importance checks of a variational method's posterior: k-hat, ESS, evidence, gap and a verdict. `src/lib/probprog/variational/methods/variational-posterior.ts:287` `omai-engine/probprog/methods`
-- function `variationalMethod`: Build a variational method from a spec: guides and estimators read from the registry tables. `src/lib/probprog/variational/methods/variational-method.ts:324` `omai-engine/probprog/methods`
+- function `diagnoseFit`: Importance checks of a variational method's posterior: k-hat, ESS, evidence, gap and a verdict. `src/lib/probprog/variational/methods/variational-posterior.ts:289` `omai-engine/probprog/methods`
+- function `variationalMethod`: Build a variational method from a spec: guides and estimators read from the registry tables. `src/lib/probprog/variational/methods/variational-method.ts:325` `omai-engine/probprog/methods`
 
 - estimator `amortisedSviMethod`: Variational inference with a neural encoder for the local latents (amortised inference). `src/lib/probprog/variational/methods/svi-guide-methods.ts:167` `omai-engine/probprog/methods`
 - estimator `boostedSviMethod`: Boosted variational inference: a mixture of Gaussians grown one fitted component at a time. `src/lib/probprog/variational/methods/svi-boosted-method.ts:85` `omai-engine/probprog/methods`

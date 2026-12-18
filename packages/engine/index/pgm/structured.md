@@ -34,9 +34,12 @@ Part of [pgm](../pgm.md).
 - function `structuredSolversWith`: Structured solver table with a family's extra modes. `src/lib/pgm/structured/solvers.ts:297` `omai-engine/pgm`
 - function `trainStructuredSvm`: Train a structured SVM by subgradient, Frank-Wolfe or cutting planes, with duality gap. `src/lib/pgm/structured/structured-svm.ts:881` `omai-engine/pgm`
 - function `wapitiExtractor`: Wapiti patterns (with regular-expression tests) as a feature extractor. `src/lib/pgm/structured/features.ts:171` `omai-engine/pgm`
+- function `wordExtractor`: Word attributes as a CRF feature extractor, for tagging sentences. `src/lib/pgm/structured/word-tagging.ts:30` `omai-engine/pgm`
 
-- estimator `crf`: Linear-chain CRF estimator over feature dictionaries or templates, sklearn-crfsuite shape. `src/lib/pgm/structured/crf-estimator.ts:943` `omai-engine/pgm`
+- estimator `crf`: Linear-chain CRF estimator over feature dictionaries or templates, sklearn-crfsuite shape. `src/lib/pgm/structured/crf-estimator.ts:944` `omai-engine/pgm`
 - estimator `graphCrfEstimator`: Graph CRF estimator: trees, grids and any graph, trained through the structured solver slot. `src/lib/pgm/structured/graph-crf-estimator.ts:359` `omai-engine/pgm`
+- estimator `hmmTagger`: Counting HMM tagger, with the most-frequent-tag baseline as a setting. `src/lib/pgm/structured/hmm-tagger.ts:527` `omai-engine/pgm`
+- estimator `wordAligner`: Word alignment of parallel sentences by IBM Models 1 and 2. `src/lib/pgm/structured/word-aligner.ts:383` `omai-engine/pgm`
 
 - algorithm `crfTrainAlgorithm`: Linear-chain CRF training. `src/lib/pgm/structured/crf-training.ts:213` `omai-engine/pgm`
 - algorithm `crfTrainingAlgorithm`: Linear-chain CRF training, stepped by solver. `src/lib/pgm/structured/crf.ts:657` `omai-engine/pgm`
@@ -53,7 +56,7 @@ Part of [pgm](../pgm.md).
 - structure `skipChainCrf`: Skip-chain CRF: a chain plus edges between repeated tokens. `src/lib/pgm/structured/graph-structures.ts:256` `omai-engine/pgm`
 - structure `treeCrf`: Tree and forest CRF, exact by sum-product on the tree. `src/lib/pgm/structured/graph-structures.ts:91` `omai-engine/pgm`
 
-- table `crfEstimatorSolvers`: CRF estimator solvers: L-BFGS, OWL-QN, SGD, perceptron family and structured SVMs over free features. `src/lib/pgm/structured/crf-estimator.ts:357` `omai-engine/pgm`
+- table `crfEstimatorSolvers`: CRF estimator solvers: L-BFGS, OWL-QN, SGD, perceptron family and structured SVMs over free features. `src/lib/pgm/structured/crf-estimator.ts:358` `omai-engine/pgm`
 - table `crfSolvers`: CRF training solvers: L-BFGS, OWL-QN for L1, SGD, perceptron, passive-aggressive, AROW. `src/lib/pgm/structured/crf-training.ts:115` `omai-engine/pgm`
 - table `structuredSolvers`: Structured-model solvers: L-BFGS, OWL-QN for L1, SGD, perceptron, passive-aggressive, AROW. `src/lib/pgm/structured/solvers.ts:320` `omai-engine/pgm`
 - table `structuredSvmSolvers`: Structured-SVM solvers: subgradient, block-coordinate Frank-Wolfe, one-slack and n-slack cutting planes. `src/lib/pgm/structured/structured-svm.ts:683` `omai-engine/pgm`

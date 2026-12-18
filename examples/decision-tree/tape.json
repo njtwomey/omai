@@ -31,6 +31,13 @@
               "ccpAlpha": 0,
               "maxDepth": 3
             },
+            "data": {
+              "shape": {
+                "x": [150,2],
+                "y": [150]
+              },
+              "columns": ["petal length (cm)","petal width (cm)"]
+            },
             "channels": {
               "metrics": {
                 "tree/leaves": {
@@ -43,6 +50,9 @@
                   "description": "weighted impurity of the leaves",
                   "direction": "lower"
                 },
+                "tree/refused": {
+                  "description": "the cuts the monotonic constraints refused at the node"
+                },
                 "eval/accuracy": {
                   "description": "training accuracy of the tree so far",
                   "direction": "higher"
@@ -53,6 +63,11 @@
                   "role": "output",
                   "description": "the candidate splits kept for the node (record): feature, threshold, left and right impurity, decrease",
                   "shape": ["candidates",5]
+                },
+                "tree/allowed": {
+                  "role": "output",
+                  "description": "the features the node could split on",
+                  "shape": ["allowed"]
                 }
               },
               "messages": {
@@ -87,6 +102,13 @@
                     "chosen": "the split taken, null at a leaf",
                     "left": "the search below the left child, null at a leaf",
                     "right": "the search below the right child, null at a leaf"
+                  }
+                },
+                "tree/bounds": {
+                  "description": "the range the node’s value had to lie in (a mean, or the second class’s probability); infinite when free",
+                  "payload": {
+                    "lower": "",
+                    "upper": ""
                   }
                 }
               },
@@ -823,6 +845,9 @@
         "tree/depth": "scalar",
         "tree/impurity": "scalar",
         "tree/search": "message",
+        "tree/bounds": "message",
+        "tree/refused": "scalar",
+        "tree/allowed": "tensor",
         "eval/accuracy": "scalar",
         "model/structure": "derived",
         "model/importances": "derived"

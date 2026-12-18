@@ -34,7 +34,13 @@
             "description": "variables assigned"
           }
         },
-        "tensors": {},
+        "tensors": {
+          "core": {
+            "role": "output",
+            "description": "a minimal unsatisfiable set of the clauses, by index; empty when the formula is satisfiable; not written when the run stopped without an answer",
+            "shape": ["clauses"]
+          }
+        },
         "messages": {
           "decide": {
             "description": "a branching decision",
@@ -46,7 +52,8 @@
           "propagate": {
             "description": "unit propagation",
             "payload": {
-              "literals": "literals implied"
+              "literals": "literals implied",
+              "because": "the clause that forced each literal"
             }
           },
           "conflict": {

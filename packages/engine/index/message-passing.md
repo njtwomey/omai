@@ -4,7 +4,7 @@
 
 Message passing on factor graphs of exponential families, the Infer.NET way: a message is the natural parameters of a Gaussian, gamma, beta, Bernoulli, discrete, Dirichlet or normal-gamma, a factor is a registry operator that says what it tells each of its arguments, and one engine with slots (projection, schedule, damping, improper handling) runs expectation propagation and variational message passing as settings of itself, and the sum-product rule for the four operators that have one (`prior`, `equal`, `table`, `mvn-normal-wishart`: belief propagation on discrete trees and regions is `regions.ts` and `pgm/`). Runs are steppable, resumable and can be cancelled, and report their current marginals at any time.
 
-158 entries, too many for one page, so this one has the names by folder and file. For a line on each,
+160 entries, too many for one page, so this one has the names by folder and file. For a line on each,
 with its `path:line`, open the page linked under the folder, or search that page for the name.
 
 ## message-passing/algorithms
@@ -50,7 +50,9 @@ The engine: arguments and cavities, the dispatch to an operator, the repair of i
 Files in `src/lib/message-passing/engine/`; import from `omai-engine/message-passing`. One line per name: [message-passing/engine.md](message-passing/engine.md).
 
 - `run.ts`: The message-passing engine: one algorithm, slots for projection, schedule, damping, improper handling. Names: `messagePassingAlgorithm`
+- `evidence.ts`: `evidenceByFactor`
 - `projections.ts`: `Projection`, `projections`
+- `verdict.ts`: `repairsByFactor`
 
 ## message-passing/numerics
 

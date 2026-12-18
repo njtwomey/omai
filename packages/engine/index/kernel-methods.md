@@ -6,7 +6,9 @@ Kernel methods built on the kernels of `kernels`: closed-form kernel ridge regre
 
 - structure `channels.ts` (file): The typed channels of the kernel estimators. `src/lib/kernel-methods/channels.ts:1` `omai-engine/kernel-methods`
 
-- estimator `approximateKernelRidge`: Kernel ridge through a Nyström or random feature map. `src/lib/kernel-methods/feature-ridge.ts:527` `omai-engine/kernel-methods`
+- function `ridgeMap`: Closed-form ridge map between vectors as a matrix. `src/lib/kernel-methods/feature-ridge.ts:137` `omai-engine/kernel-methods`
+
+- estimator `approximateKernelRidge`: Kernel ridge through a Nyström or random feature map. `src/lib/kernel-methods/feature-ridge.ts:562` `omai-engine/kernel-methods`
 - estimator `importVectorMachine`: Sparse greedy kernel logistic regression. `src/lib/kernel-methods/kernel-classifiers.ts:471` `omai-engine/kernel-methods`
 - estimator `kernelExpectileRegression`: Kernel expectile regression. `src/lib/kernel-methods/kernel-quantile.ts:186` `omai-engine/kernel-methods`
 - estimator `kernelLogisticRegression`: Kernel logistic regression. `src/lib/kernel-methods/kernel-classifiers.ts:288` `omai-engine/kernel-methods`

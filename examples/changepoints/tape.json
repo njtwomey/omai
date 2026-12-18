@@ -45,6 +45,11 @@
               "threshold": -40,
               "changeThreshold": 0.5
             },
+            "data": {
+              "shape": {
+                "x": [150]
+              }
+            },
             "channels": {
               "metrics": {
                 "bocpd/change-probability": {

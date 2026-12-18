@@ -4,7 +4,7 @@
 
 The reinforcement-learning agents, constructables over the contracts of `rl`: tabular and deep value-based learners, policy gradients and actor-critics, distributional, model-based and planning agents, offline, imitation, hierarchical, safe and exploration methods, multi-agent learners and bandit agents. All follow the agent contract of `lib/rl`, so any of them can be trained and evaluated on any environment whose spaces it supports.
 
-119 entries, too many for one page, so this one has the names by folder and file. For a line on each,
+126 entries, too many for one page, so this one has the names by folder and file. For a line on each,
 with its `path:line`, open the page linked under the folder, or search that page for the name.
 
 ## agents
@@ -15,7 +15,7 @@ Files in `src/lib/agents/`; import from `omai-engine/agents`. One line per name:
 - `actor-critic.ts`: `ddpg`, `sac`, `sacDiscrete`, `td3`
 - `adversarial-imitation.ts`: `mirrorDescentPolicyStep`, `tabularAdversarialImitation`
 - `approximation.ts`: `emphaticTd`, `gradientTd`, `semiGradientSarsa`, `semiGradientTd`
-- `bandits.ts`: `banditAlgorithm`, `banditStrategies`, `epsilonGreedyBandit`, `exp3`, `gradientBandit`, `klUcb`, `linUcb`, `linearThompson`, `thompsonBernoulli`, `thompsonGaussian`, `ucb1`
+- `bandits.ts`: `banditAlgorithm`, `banditStrategies`, `epsilonGreedyBandit`, `exp3`, `gittinsBernoulli`, `gradientBandit`, `klUcb`, `linUcb`, `linearThompson`, `thompsonBernoulli`, `thompsonGaussian`, `ucb1`
 - `best-arm.ts`: `lucbAlgorithm`, `medianEliminationAlgorithm`, `successiveEliminationAlgorithm`, `trackAndStopAlgorithm`
 - `control.ts`: `cemAgent`, `lqrAgent`, `mpcAgent`, `swingUpAgent`
 - `cooperative.ts`: `maddpg`, `qmix`, `vdn`
@@ -24,6 +24,7 @@ Files in `src/lib/agents/`; import from `omai-engine/agents`. One line per name:
 - `distributional.ts`: `c51`, `iqn`, `qrDqn`, `rainbow`
 - `episodic-exploration.ts`: `psrlAgent`, `rmaxAgent`, `ucbviAgent`
 - `exploration.ts`: `intrinsicReward`
+- `gittins.ts`: `gittinsIndex`, `gittinsAlgorithm`
 - `goal-conditioned.ts`: `bitFlippingFeatures`, `goalConditionedQ`
 - `group-relative.ts`: `groupAdvantages`, `grpoAlgorithm`
 - `hierarchical.ts`: `timeLimitedOption`, `intraOptionQLearning`, `optionCritic`, `smdpQLearning`
@@ -36,7 +37,8 @@ Files in `src/lib/agents/`; import from `omai-engine/agents`. One line per name:
 - `offline-tabular.ts`: `empiricalMdp`, `tabularBehaviourCloning`, `tabularIql`, `tabularIqlAlgorithm`
 - `offline.ts`: `offlineAlgorithm`, `offlineAgent`
 - `planning.ts`: `alphaZeroAlgorithm`, `alphaZeroAgent`, `gameMctsAgent`, `mctsAgent`, `minimaxAgent`, `policyIterationAgent`, `sweepingPlannerAgent`, `valueIterationAgent`
-- `policy-gradient.ts`: `trpoLineSearch`, `a2c`, `ppo`, `reinforce`, `trpo`
+- `policy-gradient.ts`: `trpoLineSearch`, `a2c`, `maskablePpo`, `ppo`, `recurrentPpo`, `reinforce`, `trpo`
+- `preference-policy.ts`: `preferencePolicy`, `preferenceObjectives`
 - `preference-reward.ts`: `selectQuery`, `preferenceRewardModel`
 - `random.ts`: `constantAgent`, `randomAgent`
 - `safe.ts`: `lagrangianPpo`, `shield`

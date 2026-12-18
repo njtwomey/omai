@@ -8,7 +8,7 @@ Part of [pgm](../pgm.md).
 
 - function `pc`: PC algorithm for structure learning. `src/lib/pgm/learning/structure.ts:577` `omai-engine/pgm/learning`
 
-- algorithm `baumWelchAlgorithm`: Baum-Welch (HMM EM). `src/lib/pgm/learning/baum-welch.ts:369` `omai-engine/pgm/learning`
+- algorithm `baumWelchAlgorithm`: Baum-Welch (HMM EM). `src/lib/pgm/learning/baum-welch.ts:383` `omai-engine/pgm/learning`
 - algorithm `chowLiuAlgorithm`: Chow-Liu tree structure learning. `src/lib/pgm/learning/structure.ts:223` `omai-engine/pgm/learning`
 - algorithm `cpdagAlgorithm`: Completed partially directed graph of a DAG. `src/lib/pgm/learning/equivalence.ts:491` `omai-engine/pgm/learning`
 - algorithm `emAlgorithm`: EM for Bayesian-network parameters with missing data. `src/lib/pgm/learning/parameters.ts:296` `omai-engine/pgm/learning`

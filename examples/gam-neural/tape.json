@@ -25,6 +25,14 @@
               "learningRate": 0.05,
               "lambda": 0
             },
+            "data": {
+              "shape": {
+                "x": [100,1],
+                "y": [100]
+              },
+              "columns": ["x"],
+              "targets": ["y"]
+            },
             "channels": {
               "metrics": {
                 "train/loss": {
@@ -52,6 +60,14 @@
                 "layer/0/params": {
                   "role": "param",
                   "description": "all of the layer’s parameters, flattened"
+                },
+                "layer/1/weights": {
+                  "role": "param",
+                  "description": "the layer t0’s weight (summarised unless asked in full)"
+                },
+                "layer/1/params": {
+                  "role": "param",
+                  "description": "all of the layer t0’s parameters, flattened"
                 }
               },
               "messages": {
@@ -1800,6 +1816,8 @@
         "layer/0/activations": "tensor",
         "layer/0/weights": "tensor",
         "layer/0/params": "tensor",
+        "layer/1/weights": "tensor",
+        "layer/1/params": "tensor",
         "model/params": "derived",
         "model/decision-surface": "derived",
         "model/predictions": "derived",

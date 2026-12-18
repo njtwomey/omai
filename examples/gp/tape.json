@@ -37,6 +37,14 @@
                 "kind": "lbfgsb"
               }
             },
+            "data": {
+              "shape": {
+                "x": [14,1],
+                "y": [14]
+              },
+              "columns": ["x"],
+              "targets": ["y"]
+            },
             "channels": {
               "metrics": {
                 "solver/gradNorm": {

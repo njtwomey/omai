@@ -26,6 +26,7 @@ Anomaly and outlier detection: the isolation forest and extended isolation fores
 - estimator `halfSpaceTrees`: Half-space trees anomaly detector for streams. `src/lib/anomaly/half-space-trees.ts:486` `omai-engine/anomaly`
 - estimator `hbos`: Histogram-based outlier score: summed log inverse heights of per-feature histograms. `src/lib/anomaly/marginal-scores.ts:199` `omai-engine/anomaly`
 - estimator `isolationForest`: Isolation forest outlier detector. `src/lib/anomaly/isolation.ts:526` `omai-engine/anomaly`
+- estimator `kernelDensityDetector`: Kernel density anomaly detector with leave-one-out thresholds. `src/lib/anomaly/density-detector.ts:93` `omai-engine/anomaly`
 - estimator `knnDetector`: Outlier score from the distance to the k nearest neighbours. `src/lib/anomaly/neighbours.ts:1060` `omai-engine/anomaly`
 - estimator `localOutlierFactor`: Local outlier factor. `src/lib/anomaly/neighbours.ts:365` `omai-engine/anomaly`
 - estimator `matrixProfileDetector`: Matrix profile discords as an anomaly detector. `src/lib/anomaly/series-detectors.ts:189` `omai-engine/anomaly`
@@ -35,3 +36,5 @@ Anomaly and outlier detection: the isolation forest and extended isolation fores
 - algorithm `deepSvddAlgorithm`: Train deep SVDD: rows drawn to a centre by a network. `src/lib/anomaly/deep-svdd.ts:112` `omai-engine/anomaly`
 - algorithm `halfSpaceTreesAlgorithm`: Half-space trees: score a stream against its last window. `src/lib/anomaly/half-space-trees.ts:322` `omai-engine/anomaly`
 - algorithm `lofAlgorithm`: Local outlier factor, stepped. `src/lib/anomaly/neighbours.ts:187` `omai-engine/anomaly`
+
+- dataset `anomalyTypes`: Local, global, dependency and clustered synthetic anomalies with the oracle score. `src/lib/anomaly/types.ts:134` `omai-engine/anomaly`

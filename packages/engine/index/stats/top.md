@@ -34,7 +34,7 @@ Part of [stats](../stats.md).
 - function `fitScalingLaw`: Fit the Chinchilla loss law E + A/N^a + B/D^b to training runs. `src/lib/stats/scaling-laws.ts:123` `omai-engine/stats`
 - function `fractionalFactorial`: Fractional factorial experimental design. `src/lib/stats/design.ts:1122` `omai-engine/stats`
 - function `fullFactorial`: Full factorial experimental design. `src/lib/stats/design.ts:874` `omai-engine/stats`
-- function `gaussianKde`: Gaussian kernel density estimate with bandwidth rules. `src/lib/stats/density.ts:205` `omai-engine/stats`
+- function `gaussianKde`: Gaussian kernel density estimate with bandwidth rules. `src/lib/stats/density.ts:229` `omai-engine/stats`
 - function `histogram`: A histogram. `src/lib/stats/histograms.ts:316` `omai-engine/stats`
 - function `histogramCvScore`: Least-squares cross-validation score of a histogram's width and origin. `src/lib/stats/histograms.ts:278` `omai-engine/stats`
 - function `hoeffdingBound`: Hoeffding's concentration bound. `src/lib/stats/concentration.ts:193` `omai-engine/stats`
@@ -53,7 +53,7 @@ Part of [stats](../stats.md).
 - function `newtonMleTraining`: The maximum-likelihood fit as an algorithm to run or step. `src/lib/stats/fit.ts:337` `omai-engine/stats`
 - function `noiseContrastiveEstimation`: Noise-contrastive estimation of an unnormalised density by logistic regression against noise. `src/lib/stats/noise-contrastive.ts:159` `omai-engine/stats`
 - function `noiseContrastiveProblem`: The objective of noise-contrastive estimation, for any solver. `src/lib/stats/noise-contrastive.ts:100` `omai-engine/stats`
-- function `normalMeansPosterior`: Posterior of a vector of normal means under a prior. `src/lib/stats/normal-means.ts:121` `omai-engine/stats`
+- function `normalMeansPosterior`: Posterior of a vector of normal means under a prior. `src/lib/stats/normal-means.ts:143` `omai-engine/stats`
 - function `oas`: The oracle approximating shrinkage covariance. `src/lib/stats/covariance.ts:164` `omai-engine/stats`
 - function `oneWayAnova`: One-way analysis of variance. `src/lib/stats/design.ts:1219` `omai-engine/stats`
 - function `pearson`: Pearson's correlation coefficient with its test. `src/lib/stats/correlation.ts:67` `omai-engine/stats`
@@ -72,6 +72,8 @@ Part of [stats](../stats.md).
 - function `scalingLawLoss`: Loss a scaling law predicts for a model and data size. `src/lib/stats/scaling-laws.ts:96` `omai-engine/stats`
 - function `siegelslopes`: Siegel repeated-medians line, tolerating up to half outliers. `src/lib/stats/slopes.ts:158` `omai-engine/stats`
 - function `spearman`: Spearman's rank correlation with its test. `src/lib/stats/correlation.ts:106` `omai-engine/stats`
+- function `sure`: Stein's unbiased estimate of an estimator's squared error. `src/lib/stats/normal-means.ts:239` `omai-engine/stats`
+- function `sureSoftThreshold`: The soft threshold of least unbiased risk estimate. `src/lib/stats/normal-means.ts:264` `omai-engine/stats`
 - function `theilslopes`: Theil-Sen line: median of pairwise slopes with Sen's interval. `src/lib/stats/slopes.ts:106` `omai-engine/stats`
 - function `threeCopiesBound`: Relative error bound of the three-copy wrapped density. `src/lib/stats/periodic.ts:118` `omai-engine/stats`
 - function `tokensForLoss`: Training tokens a model needs to reach a loss. `src/lib/stats/scaling-laws.ts:224` `omai-engine/stats`
@@ -84,9 +86,12 @@ Part of [stats](../stats.md).
 - function `zscore`: Standard scores (x - mean) / std (scipy.stats.zscore). `src/lib/stats/descriptive.ts:282` `omai-engine/stats`
 
 - algorithm `bootstrapAlgorithm`: The bootstrap as a traced algorithm. `src/lib/stats/resampling.ts:478` `omai-engine/stats`
+- algorithm `kdeBandwidthAlgorithm`: Kernel bandwidth by leave-one-out likelihood, in any dimension. `src/lib/stats/kde-bandwidth.ts:240` `omai-engine/stats`
 - algorithm `minimizationAlgorithm`: Minimisation randomisation for trials. `src/lib/stats/design.ts:432` `omai-engine/stats`
 - algorithm `newtonMleAlgorithm`: Maximum likelihood by Newton's method. `src/lib/stats/fit.ts:133` `omai-engine/stats`
 - algorithm `permutationTestAlgorithm`: A permutation test as a traced algorithm. `src/lib/stats/resampling.ts:261` `omai-engine/stats`
 - algorithm `ransacAlgorithm`: RANSAC robust fitting. `src/lib/stats/robust.ts:358` `omai-engine/stats`
 
 - table `mleSolvers`: Solvers of the maximum-likelihood slot. `src/lib/stats/fit.ts:285` `omai-engine/stats`
+
+- distribution `histogramDistribution`: A histogram as a piecewise-constant density, one or two dimensions. `src/lib/stats/histogram-distribution.ts:85` `omai-engine/stats`

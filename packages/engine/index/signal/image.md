@@ -24,6 +24,8 @@ Part of [signal](../signal.md).
 - function `matchTemplate`: Template matching by normalised cross-correlation. `src/lib/signal/image/motion.ts:48` `omai-engine/signal/image`
 - function `medianFilter`: The median in a box around every element (scipy.ndimage.median_filter). `src/lib/signal/image/filters.ts:411` `omai-engine/signal/image`
 - function `phaseCrossCorrelation`: Translation between two images by phase correlation. `src/lib/signal/image/motion.ts:110` `omai-engine/signal/image`
+- function `resample`: Resize an image with an antialiasing filter or by area. `src/lib/signal/image/resample.ts:188` `omai-engine/signal/image`
+- function `resampleWeights`: The weight matrix of a resize along one axis. `src/lib/signal/image/resample.ts:123` `omai-engine/signal/image`
 - function `resize`: Resize an image. `src/lib/signal/image/geometry.ts:424` `omai-engine/signal/image`
 - function `rotate`: Rotate an image by an angle. `src/lib/signal/image/geometry.ts:320` `omai-engine/signal/image`
 - function `skeletonize`: The skeleton of a binary image by Zhang and Suen's parallel thinning. `src/lib/signal/image/morphology.ts:686` `omai-engine/signal/image`
@@ -35,3 +37,5 @@ Part of [signal](../signal.md).
 - algorithm `felzenszwalbAlgorithm`: Felzenszwalb graph-based image segmentation. `src/lib/signal/image/segmentation.ts:576` `omai-engine/signal/image`
 - algorithm `hornSchunckAlgorithm`: Horn-Schunck optical flow. `src/lib/signal/image/motion.ts:333` `omai-engine/signal/image`
 - algorithm `watershedAlgorithm`: Marker-based watershed. `src/lib/signal/image/segmentation.ts:383` `omai-engine/signal/image`
+
+- table `resampleFilters`: The resampling kernels of an image resize. `src/lib/signal/image/resample.ts:78` `omai-engine/signal/image`

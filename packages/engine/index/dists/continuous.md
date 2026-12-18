@@ -2,24 +2,35 @@
 
 # dists/continuous
 
-Univariate continuous distributions, scipy.stats and torch.distributions style, part of `omai-engine/dists`: the normal family, the gamma family, bounded, heavy-tailed and extreme-value distributions, the sampling distributions of test statistics and the Marchenko-Pastur law of random-matrix theory, each with densities, CDFs, quantiles, moments and sampling.
+Univariate continuous distributions, scipy.stats and torch.distributions style, part of `omai-engine/dists`: the normal family, the gamma family, bounded, heavy-tailed and extreme-value distributions, the sampling distributions of test statistics and the Marchenko-Pastur law of random-matrix theory, the lifetime and amplitude laws (Rayleigh, Rice, Burr, generalised gamma, Lomax and others), laws of particular shapes (arcsine, semicircle, generalised normal, Lévy, normal-inverse Gaussian, Tukey lambda, wrapped Cauchy, continuous Bernoulli) and the Lévy alpha-stable laws, each with densities, CDFs, quantiles, moments and sampling.
 
 Part of [dists](../dists.md).
 
 - function `marchenkoPasturEdges`: Edges of the Marchenko-Pastur support from the aspect ratio. `src/lib/dists/continuous/random-matrix.ts:51` `omai-engine/dists`
 
+- distribution `arcsine`: Arcsine distribution on an interval. `src/lib/dists/continuous/shapes.ts:96` `omai-engine/dists`
 - distribution `asymmetricLaplace`: The asymmetric Laplace distribution of quantile regression. `src/lib/dists/continuous/heavy-tailed.ts:294` `omai-engine/dists`
 - distribution `beta`: Beta distribution. `src/lib/dists/continuous/bounded.ts:109` `omai-engine/dists`
 - distribution `boxCoxColeGreen`: Box-Cox Cole-Green (LMS) distribution of gamlss.dist. `src/lib/dists/continuous/box-cox.ts:72` `omai-engine/dists`
+- distribution `burr`: Burr III (Dagum) distribution. `src/lib/dists/continuous/lifetime.ts:454` `omai-engine/dists`
+- distribution `burr12`: Burr XII (Singh-Maddala) distribution. `src/lib/dists/continuous/lifetime.ts:517` `omai-engine/dists`
 - distribution `cauchy`: Cauchy distribution. `src/lib/dists/continuous/heavy-tailed.ts:133` `omai-engine/dists`
+- distribution `chi`: Chi distribution. `src/lib/dists/continuous/lifetime.ts:189` `omai-engine/dists`
 - distribution `chi2`: Chi-square distribution. `src/lib/dists/continuous/gamma.ts:233` `omai-engine/dists`
+- distribution `continuousBernoulli`: Continuous Bernoulli on the unit interval. `src/lib/dists/continuous/shapes.ts:698` `omai-engine/dists`
+- distribution `doubleWeibull`: Double Weibull distribution. `src/lib/dists/continuous/shapes.ts:177` `omai-engine/dists`
 - distribution `erlang`: Erlang distribution. `src/lib/dists/continuous/gamma.ts:120` `omai-engine/dists`
 - distribution `exponential`: Exponential distribution. `src/lib/dists/continuous/gamma.ts:139` `omai-engine/dists`
+- distribution `exponentiallyModifiedNormal`: Exponentially modified normal (ex-Gaussian). `src/lib/dists/continuous/shapes.ts:316` `omai-engine/dists`
 - distribution `fDistribution`: F distribution. `src/lib/dists/continuous/sampling-distributions.ts:107` `omai-engine/dists`
 - distribution `frechet`: Fréchet distribution. `src/lib/dists/continuous/extreme.ts:273` `omai-engine/dists`
 - distribution `gamma`: Gamma distribution with shape and rate. `src/lib/dists/continuous/gamma.ts:72` `omai-engine/dists`
 - distribution `generalisedExtremeValue`: Generalised extreme value distribution. `src/lib/dists/continuous/extreme.ts:127` `omai-engine/dists`
+- distribution `generalisedGamma`: Generalised gamma distribution. `src/lib/dists/continuous/lifetime.ts:329` `omai-engine/dists`
+- distribution `generalisedLogistic`: Generalised logistic distribution, skewed by one shape. `src/lib/dists/continuous/shapes.ts:274` `omai-engine/dists`
+- distribution `generalisedNormal`: Generalised normal (exponential power) distribution. `src/lib/dists/continuous/shapes.ts:224` `omai-engine/dists`
 - distribution `generalisedPareto`: Generalised Pareto distribution. `src/lib/dists/continuous/extreme.ts:211` `omai-engine/dists`
+- distribution `gompertz`: Gompertz lifetime distribution. `src/lib/dists/continuous/lifetime.ts:389` `omai-engine/dists`
 - distribution `gumbel`: Gumbel distribution of maxima. `src/lib/dists/continuous/extreme.ts:79` `omai-engine/dists`
 - distribution `halfCauchy`: Half-Cauchy distribution. `src/lib/dists/continuous/heavy-tailed.ts:188` `omai-engine/dists`
 - distribution `halfNormal`: Half-normal distribution. `src/lib/dists/continuous/normal.ts:109` `omai-engine/dists`
@@ -29,20 +40,34 @@ Part of [dists](../dists.md).
 - distribution `kstwo`: The exact law of the one-sample Kolmogorov-Smirnov statistic (kstwo). `src/lib/dists/continuous/sampling-distributions.ts:501` `omai-engine/dists`
 - distribution `kumaraswamy`: Kumaraswamy distribution on (0, 1). `src/lib/dists/continuous/bounded.ts:165` `omai-engine/dists`
 - distribution `laplace`: Laplace distribution. `src/lib/dists/continuous/heavy-tailed.ts:232` `omai-engine/dists`
+- distribution `leftLevy`: Left-skewed Lévy distribution. `src/lib/dists/continuous/shapes.ts:418` `omai-engine/dists`
+- distribution `levy`: Lévy first-passage-time distribution. `src/lib/dists/continuous/shapes.ts:381` `omai-engine/dists`
+- distribution `levyStable`: Lévy alpha-stable laws with heavy tails and skew. `src/lib/dists/continuous/stable.ts:54` `omai-engine/dists`
+- distribution `logLogistic`: Log-logistic (Fisk) distribution. `src/lib/dists/continuous/lifetime.ts:591` `omai-engine/dists`
 - distribution `logNormal`: Log-normal distribution. `src/lib/dists/continuous/normal.ts:149` `omai-engine/dists`
 - distribution `logistic`: Logistic distribution. `src/lib/dists/continuous/heavy-tailed.ts:356` `omai-engine/dists`
 - distribution `logitNormal`: Logit-normal distribution. `src/lib/dists/continuous/bounded.ts:291` `omai-engine/dists`
+- distribution `lomax`: Lomax (Pareto type II) distribution. `src/lib/dists/continuous/lifetime.ts:615` `omai-engine/dists`
 - distribution `marchenkoPastur`: Marchenko-Pastur law of sample covariance eigenvalues, by aspect ratio. `src/lib/dists/continuous/random-matrix.ts:83` `omai-engine/dists`
+- distribution `maxwell`: Maxwell-Boltzmann speed distribution. `src/lib/dists/continuous/lifetime.ts:156` `omai-engine/dists`
+- distribution `nakagami`: Nakagami distribution of amplitudes. `src/lib/dists/continuous/lifetime.ts:225` `omai-engine/dists`
 - distribution `noncentralChi2`: Noncentral chi-square distribution. `src/lib/dists/continuous/sampling-distributions.ts:186` `omai-engine/dists`
 - distribution `noncentralF`: Noncentral F distribution. `src/lib/dists/continuous/sampling-distributions.ts:277` `omai-engine/dists`
 - distribution `noncentralT`: Noncentral t distribution. `src/lib/dists/continuous/sampling-distributions.ts:387` `omai-engine/dists`
 - distribution `normal`: Normal distribution, scipy.stats.norm and torch Normal in one. `src/lib/dists/continuous/normal.ts:69` `omai-engine/dists`
+- distribution `normalInverseGaussian`: Normal-inverse Gaussian distribution. `src/lib/dists/continuous/shapes.ts:459` `omai-engine/dists`
 - distribution `pareto`: Pareto distribution. `src/lib/dists/continuous/heavy-tailed.ts:401` `omai-engine/dists`
+- distribution `powerLaw`: Power-function distribution on an interval. `src/lib/dists/continuous/lifetime.ts:658` `omai-engine/dists`
+- distribution `rayleigh`: Rayleigh distribution. `src/lib/dists/continuous/lifetime.ts:82` `omai-engine/dists`
+- distribution `rice`: Rice distribution of a signal's amplitude in noise. `src/lib/dists/continuous/lifetime.ts:261` `omai-engine/dists`
+- distribution `semicircular`: Wigner semicircle distribution. `src/lib/dists/continuous/shapes.ts:136` `omai-engine/dists`
 - distribution `sinhArcsinh`: Sinh-arcsinh distribution with adjustable skew and tails. `src/lib/dists/continuous/heavy-tailed.ts:517` `omai-engine/dists`
 - distribution `skewNormal`: Skew-normal distribution. `src/lib/dists/continuous/normal.ts:256` `omai-engine/dists`
 - distribution `studentT`: Student's t distribution. `src/lib/dists/continuous/heavy-tailed.ts:77` `omai-engine/dists`
 - distribution `studentisedRange`: Studentised range distribution. `src/lib/dists/continuous/studentised-range.ts:72` `omai-engine/dists`
 - distribution `triangular`: Triangular distribution. `src/lib/dists/continuous/bounded.ts:227` `omai-engine/dists`
 - distribution `truncatedNormal`: Truncated normal distribution. `src/lib/dists/continuous/normal.ts:191` `omai-engine/dists`
+- distribution `tukeyLambda`: Tukey lambda distribution, defined by its quantiles. `src/lib/dists/continuous/shapes.ts:560` `omai-engine/dists`
 - distribution `uniform`: Continuous uniform distribution on an interval. `src/lib/dists/continuous/bounded.ts:68` `omai-engine/dists`
 - distribution `weibull`: Weibull distribution. `src/lib/dists/continuous/gamma.ts:254` `omai-engine/dists`
+- distribution `wrappedCauchy`: Wrapped Cauchy distribution on the circle. `src/lib/dists/continuous/shapes.ts:635` `omai-engine/dists`

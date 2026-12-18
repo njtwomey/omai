@@ -2,6 +2,8 @@
 
 # problems
 
-Search problems as constructables: grid worlds as path problems (`gridProblem`) with the named maps and mazes of `worlds`, constraint-satisfaction puzzles (queens, Sudoku, map colouring), classical planning domains (blocks world, towers), the sliding-tile puzzles and Towers of Hanoi with their known depths, travelling-salesman instances with optimal tours, Hamiltonian-cycle puzzles and satisfiability instances (random and planted k-SAT, pigeonhole), each a `SearchProblem`, `Csp` or `Cnf` the algorithms of `search` and `logic` run on, and a tagged registry that builds an instance of each family with the truth known about it.
+Search problems as constructables: grid worlds as path problems (`gridProblem`) with the named maps and mazes of `worlds`, constraint-satisfaction puzzles (queens, Sudoku, map colouring), classical planning domains (blocks world, towers), the sliding-tile puzzles and Towers of Hanoi with their known depths, travelling-salesman instances with optimal tours, Hamiltonian-cycle puzzles, satisfiability instances (random and planted k-SAT, pigeonhole) and the vacuum world with uncertain actions, each a `SearchProblem`, `Csp`, `Cnf` or `AndOrProblem` the algorithms of `search` and `logic` run on, and a tagged registry that builds an instance of the puzzle, tour and satisfiability families with the truth known about it.
+
+- function `vacuumWorld`: The erratic or slippery vacuum world for AND-OR search. `src/lib/problems/vacuum.ts:47` `omai-engine/problems`
 
 - table `problemRegistry`: Tagged registry of search puzzles, tours and SAT families. `src/lib/problems/registry.ts:75` `omai-engine/problems`

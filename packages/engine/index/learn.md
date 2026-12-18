@@ -4,7 +4,7 @@
 
 The toolkit around models, scikit-learn style: the estimator protocol, preprocessing (scalers, encoders, imputers), composition (pipelines, column transformers), model selection (cross-validation, searches), calibration, conformal prediction, active learning and privacy. Explanation lives in `explain`, fairness in `fairness`.
 
-207 entries, too many for one page, so this one has the names by folder and file. For a line on each,
+268 entries, too many for one page, so this one has the names by folder and file. For a line on each,
 with its `path:line`, open the page linked under the folder, or search that page for the name.
 
 ## learn
@@ -16,28 +16,40 @@ Files in `src/lib/learn/`; import from `omai-engine/learn`. One line per name: [
 - `drift.ts`: Concept-drift detectors: DDM, EDDM, ADWIN, KSWIN. Names: `adwinAlgorithm`, `ddmAlgorithm`, `eddmAlgorithm`, `kswinAlgorithm`
 - `estimator.ts`: The estimator protocol: hyperparameters, fitted values with verbs, channels, serialisation. Names: `cloneEstimator`
 - `feature-selection-wrappers.ts`: RFE, sequential selection and stability selection around any estimator. Names: `rfe`, `rfecv`, `sequentialFeatureSelector`, `stabilitySelection`
-- `active-learning.ts`: `activeLearning`
+- `physics-informed-network.ts`: Physics-informed neural network for differential equations, forward and inverse. Names: `physicsInformedNetwork`, `physicsInformedAlgorithm`
+- `stepped.ts`: Sessions for one-call fits that iterate: the fit's loop, stepped. Names: `steppedEstimator`
+- `active-learning.ts`: `activeLearning`, `classMargin`
 - `autoencoder.ts`: `autoencoder`
 - `bayes-by-backprop-vi-fit.ts`: `bayesByBackpropViFitter`
 - `bayes-by-backprop.ts`: `bayesByBackpropClassifier`, `bayesByBackpropRegressor`
 - `calibration.ts`: `calibratedClassifierCV`
 - `click-models.ts`: `dbnAlgorithm`, `positionBasedAlgorithm`
 - `compose.ts`: `columnTransformer`, `featureUnion`, `makePipeline`, `pipeline`, `transformedTargetRegressor`
+- `conditional-vae.ts`: `conditionalVariationalAutoencoder`
 - `continual.ts`: `fisherDiagonal`, `forgetting`, `continualClassifier`, `continualAlgorithm`
+- `contrastive-dual-encoder.ts`: `contrastiveDualEncoder`, `contrastiveDualEncoderAlgorithm`
 - `coresets.ts`: `bayesianCoresetAlgorithm`, `herdingAlgorithm`, `kCenterGreedyAlgorithm`
+- `coupling.ts`: `hastieTibshiraniCoupling`, `pairwiseCoupling`
 - `density-ratio.ts`: `kliepSolvers`, `ulsifSolvers`
 - `discriminant.ts`: `discriminantAnalysis`, `kernelFisherDiscriminant`
 - `domain-adaptation.ts`: `adaptDomains`, `dannSchedule`, `domainAdaptationAlgorithm`
 - `dp-sgd.ts`: `dpSgdAlgorithm`
+- `dual-encoder.ts`: `dualEncoder`, `dualLosses`
 - `dummy.ts`: `dummyClassifier`, `dummyRegressor`
 - `feature-alignment.ts`: `coralTransform`
 - `feature-selection.ts`: `selectByPValue`, `selectFromModel`, `selectKBest`, `selectPercentile`, `varianceThreshold`
 - `federated.ts`: `splitClients`, `federatedClassifier`, `federatedAveragingAlgorithm`
+- `few-shot-network.ts`: `fewShotNetwork`, `fewShotMethods`
+- `graph-autoencoder.ts`: `graphAutoencoder`, `variationalGraphAutoencoder`
+- `graph-classification.ts`: `graphClassifier`, `graphRegressor`, `graphLayers`, `graphPoolings`
+- `image-classifier.ts`: `imageNetworkOf`, `imageClassifier`
 - `isotonic-2d.ts`: `isotonicRegression2d`
 - `kan-progressive.ts`: `progressiveKan`
 - `kan.ts`: `kanClassifier`, `kanRegressor`
 - `knockoffs.ts`: `knockoffScaleAlgorithm`
 - `laplace.ts`: `lastLayerLaplaceEstimator`
+- `link-prediction.ts`: `neighbourhoodLinkPredictor`
+- `metric-encoder.ts`: `retrievalRecall`, `metricEncoder`, `metricLosses`
 - `metric-learning.ts`: `largeMarginNearestNeighbour`, `neighbourhoodComponentsAnalysis`, `lmnnSolvers`
 - `ml-knn.ts`: `mlKnn`
 - `mlp.ts`: `mlpClassifier`, `mlpRegressor`
@@ -48,6 +60,7 @@ Files in `src/lib/learn/`; import from `omai-engine/learn`. One line per name: [
 - `multioutput.ts`: `independentOutputs`, `multiOutputClassifier`, `multiOutputRegressor`, `regressorChain`
 - `naive-bayes.ts`: `aode`, `naiveBayes`, `treeAugmentedNaiveBayes`
 - `neighbours.ts`: `kNeighboursClassifier`, `kNeighboursRegressor`, `nearestCentroid`, `radiusNeighboursClassifier`, `radiusNeighboursRegressor`
+- `neural-ode.ts`: `neuralOdeClassifier`
 - `node-classification.ts`: `gcnClassifier`
 - `noise-contrastive.ts`: `nceEstimator`, `rankingNceEstimator`
 - `noisy-labels.ts`: `coTeaching`
@@ -55,20 +68,29 @@ Files in `src/lib/learn/`; import from `omai-engine/learn`. One line per name: [
 - `physics-informed.ts`: `dampedOscillation`, `physicsInformedOscillator`
 - `privacy-attacks.ts`: `gradientLeakageAlgorithm`, `modelInversionAlgorithm`
 - `prototype-classifier.ts`: `scoreEpisode`, `prototypeClassifier`
-- `recommender.ts`: `evaluateRecommenders`, `leaveLastOut`, `implicitAlsRecommender`, `itemKnnRecommender`, `popularityRecommender`
+- `recommender-factors.ts`: `svdppRecommender`
+- `recommender-graph.ts`: `lightGcnPropagate`, `lightGcnRecommender`, `lightGcnAlgorithm`
+- `recommender-linear.ts`: `easeRecommender`, `slimRecommender`, `slimAlgorithm`
+- `recommender.ts`: `evaluateRecommenders`, `leaveLastOut`, `implicitAlsRecommender`, `itemKnnRecommender`, `popularityRecommender`, `userKnnRecommender`
+- `relevant-components.ts`: `relevantComponentAnalysis`
 - `relief.ts`: `reliefAlgorithm`
 - `representation.ts`: `anisotropy`
 - `reservoir.ts`: `echoStateNetwork`
-- `semi-supervised.ts`: `harmonicLabels`, `spreadLabels`, `coTraining`, `labelPropagation`, `labelSpreading`, `laplacianRlsClassifier`, `laplacianRlsRegressor`, `s3vm`, `selfTraining`, `triTraining`
-- `sequence-model.ts`: `sequenceModelTrainer`
+- `self-paced.ts`: `selfPacedWeights`, `selfPacedLearning`, `selfPacedAlgorithm`
+- `self-supervised.ts`: `byol`, `simclr`
+- `semi-supervised-network.ts`: `semiSupervisedClassifier`, `semiSupervisedMethods`
+- `semi-supervised.ts`: `entropyMinimisationPath`, `harmonicLabels`, `spreadLabels`, `coTraining`, `entropyMinimisation`, `labelPropagation`, `labelSpreading`, `laplacianRlsClassifier`, `laplacianRlsRegressor`, `s3vm`, `selfTraining`, `triTraining`
+- `sequence-model.ts`: `sequenceModelOf`, `sequenceModelTrainer`
 - `shift.ts`: `emPriorAdjustmentAlgorithm`
-- `similarity.ts`: `canonicalCorrelations`, `procrustesSimilarity`, `pwcca`, `svcca`
+- `similarity.ts`: `canonicalCorrelations`, `canonicalDirections`, `procrustesSimilarity`, `pwcca`, `svcca`
 - `stability-selection.ts`: `lassoStabilityAlgorithm`
 - `stream-active-learning.ts`: `streamActiveLearningAlgorithm`
+- `svfm.ts`: `svfm`, `svfmAlgorithm`
 - `theory.ts`: `biasVarianceAlgorithm`, `degreesOfFreedomAlgorithm`, `rademacherAlgorithm`
 - `uncertainty.ts`: `deepEnsembleAlgorithm`, `mcDropoutAlgorithm`
 - `vae.ts`: `variationalAutoencoder`, `vectorQuantisedAutoencoder`
-- `weak-supervision.ts`: `dawidSkene`, `elkanNoto`, `labelModel`, `labelProportionClassifier`, `multipleInstanceSvm`, `puClassifier`
+- `views.ts`: `viewMakers`
+- `weak-supervision.ts`: `meanOperator`, `dawidSkene`, `elkanNoto`, `labelModel`, `labelProportionClassifier`, `meanMapClassifier`, `multipleInstanceSvm`, `puClassifier`
 - `zero-shot.ts`: `calibratedStacking`, `generalisedZeroShot`, `attributeClassifier`
 
 ## learn/bases
@@ -77,11 +99,11 @@ The bases methods are built on (`docs/methods_port/bases.md`): one per way of ru
 
 Files in `src/lib/learn/bases/`; import from `omai-engine/learn`. One line per name: [learn/bases.md](learn/bases.md).
 
-- `agent.ts`: Agent base: an RL agent learning in an environment, as a session.
+- `agent.ts`: Agent base: an RL agent learning in an environment, as a session. Names: `agentSession`
 - `defined.ts`: Bases for estimators with nothing to observe: a declared, empty channel table. Names: `defineEstimator`, `defineExplainedEstimator`
 - `iterative.ts`: Iterative base: an estimator whose fit is an Algorithm run live.
 - `observable-direct.ts`: Observable surface for one-call estimators: typed, opt-in channels. Names: `observableComposite`, `observableEstimator`, `observableExplained`
-- `observable-trainer.ts`: Observable trainer base: network training with typed, opt-in channels. Names: `observableTrainer`
+- `observable-trainer.ts`: Observable trainer base: network training with typed, opt-in channels. Names: `observableTrainer`, `SiteRequest`
 - `observable.ts`: Observable base: an estimator with typed, opt-in channels. Names: `observable`
 - `sweep.ts`: Sweep and race: run an inner method over a grid of knobs. Names: `sweep`
 - `trainer.ts`: Trainer base: minibatch training of an nn module as a session.
@@ -115,5 +137,7 @@ Files in `src/lib/learn/preprocessing/`; import from `omai-engine/learn/preproce
 - `ordered-target.ts`: `orderedTargetStatistics`
 - `oversampling.ts`: `kMeansSmote`, `smoten`, `smotenc`, `svmSmote`
 - `scalers.ts`: `maxAbsScaler`, `minMaxScaler`, `normalizer`, `powerTransformer`, `quantileTransformer`, `robustScaler`, `standardScaler`
+- `supervised-encoders.ts`: `leaveOneOutEncoder`, `quantileEncoder`, `weightOfEvidenceEncoder`
+- `time-features.ts`: `epochDays`, `cyclicalEncoder`, `datePartsEncoder`
 - `undersampling.ts`: `editedNearestNeighbours`
 - `whitening.ts`: `whitening`
