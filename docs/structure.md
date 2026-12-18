@@ -2963,7 +2963,9 @@ gradients, infinite step sizes) end in rejections or divergences, never hangs.
 - `pmcmc.ts`: `pseudoMarginalMetropolis` (Andrieu and Roberts 2009), a random-walk Metropolis chain on parameters whose
   likelihood is an unbiased noisy estimate (a particle filter, an importance sampler, a simulator): the estimate at the
   current point is kept with the state and never redrawn, so the chain's marginal is exactly the posterior. The kernel under
-  particle marginal Metropolis-Hastings (`dynamics/filtering/pmcmc.ts`).
+  particle marginal Metropolis-Hastings (`dynamics/filtering/pmcmc.ts`). `pmcmc.test.ts` checks it against the closed-form posterior of a
+  normal mean with an exact and with a noisy unbiased estimate, against a grid for a prior that cuts the support and for an estimate
+  that is not unbiased (whose chain has the distorted target), and in two dimensions with a full proposal covariance.
 - `nested.ts`: static nested sampling (Skilling 2006) as `nestedAlgorithm` (one live-point replacement per step, by slice or
   random-walk chains from another live point; `nestedContract`, `nestedPosterior`, `nestedEvidence` with an error bar from the
   information gained, `nestedLogZDraws`) and `nestedSampler`.
@@ -4412,6 +4414,12 @@ end, never what a run computes.
   per step), `nested-method.ts` (`nestedMethod`, one live-point replacement per step) and `evidence-methods.ts`
   (`steppingStoneMethod`, `thermodynamicIntegrationMethod`, `bridgeSamplingMethod`, `importanceEvidenceMethod`, and
   `evidenceEstimators`, a lookup of what exists with the harmonic mean listed as refused and why).
+- `exact-answers.test.ts`: the ledger of method kinds. Every kind of `methodKinds` runs by name on the normal-mean model against its
+  closed form (the exact engines to rounding, the samplers and the variational methods to a stated tolerance on a fixed seed); the
+  discrete and sequential kinds meet references written in the test (the forward-backward recursion, the Kalman filter, the
+  stationarity of a mixture's likelihood); a kind checked in another file is listed with that file and the title of the test, which
+  the ledger looks up, and a kind with none of these fails the ledger, so a new kind cannot join the registry without an exact
+  answer. `svi-cubo` is listed as a gap, by the id of the gap in the variational suite.
 - `kernel.ts`: `defineKernel`, writing a sampler of your own in a few lines on the handlers and trace operations (a `step`
   that moves a program's trace), run as a chain of draws or as an `MCMCKernel` of `sampling` (so `sampleChain`, the
   diagnostics and the invariance tests apply); two worked kernels, `resimulationKernel` (lightweight Metropolis-Hastings)
