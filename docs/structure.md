@@ -5568,8 +5568,18 @@ resumed at trial t draws exactly what an uninterrupted run would.
   candidates with their scores and the next configuration; the configuration tried at each step goes on the tape.
 - `simulation.ts`: `simulateSchedule`, successive halving, Hyperband and ASHA run over learning curves (a table or a
   function) by one or several workers in simulated time, one finished evaluation per step, recording every evaluation
-  (configuration, bracket, rung, budget, loss, worker, start, end), the promotions and the incumbent. BOHB and
-  population-based training are not there yet.
+  (configuration, bracket, rung, budget, loss, worker, start, end), the promotions and the incumbent.
+- `bohb.ts`: `bohbAlgorithm`, BOHB (Falkner et al. 2018) over a synchronous schedule (Hyperband or successive halving) with
+  the workers and simulated time of `simulation.ts`: the new configurations of a bracket come from `parzen.ts`'s
+  estimators (no prior kernel, no bandwidth floor) fitted to the good and the bad group of the results at the largest
+  budget with enough of them, candidates drawn from the good density with widened bandwidths and taken by the log
+  ratio, a random fraction `rho` from the prior (`rho: 1` is Hyperband). Every state holds the points, how each was
+  drawn, the model's groups and threshold, the evaluations, promotions and incumbent.
+- `population.ts`: `populationBasedTrainingAlgorithm` (Jaderberg et al. 2017): members trained side by side, and when
+  ready the weaker copy a stronger one (truncation or tournament, the weights or all) and explore (perturb or resample
+  the hyperparameters); the state holds every member's parameters, hyperparameters and score, the ranking, the lineage
+  and the exploit and explore events, with a NaN score ranked last and never copied. `pbtToyProblem` is the paper's
+  Figure 2 (trained apart each member stalls at 0.39, with exploit they reach 1.2).
 - `surrogate.ts`: the Gaussian-process surrogate of Bayesian optimisation (Matern 5/2 with ARD and Hamming distance
   for options, MAP hyperparameters with Optuna's priors, the noise fitted or held fixed; from `kernels`, `stochastic`
   and `optim`), its posterior covariance for joint draws, `gpSurrogate` (fixed hyperparameters) and `gpPosterior`.

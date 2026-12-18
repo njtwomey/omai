@@ -42,6 +42,14 @@ const multiFidelityLoop = () =>
     init: { low: 4, high: 2 },
   })
 
+const population = (options: tune.PbtOptions = {}) =>
+  tune.populationBasedTrainingAlgorithm(tune.pbtToyProblem(), { readyInterval: 2, ...options })
+const nothingScored: tune.PbtProblem = { ...tune.pbtToyProblem(), score: () => Number.NaN }
+
+const boundedLoss = (x: unknown, budget: number): number => square(x) + 1 / budget
+const bohb = (options: tune.BohbOptions = {}) =>
+  tune.bohbAlgorithm(boundedLoss, interval(), tune.hyperbandSchedule({ maxResource: 9 }), { minPoints: 2, ...options })
+
 const halvings = () =>
   tune.successiveHalvingSchedule({ nConfigs: 4, minResource: 1, maxResource: 4, reductionFactor: 2 })
 const curves = (config: number, budget: number): number => 1 / (budget * (config + 1))
@@ -104,6 +112,26 @@ const algorithms: ObservableCase[] = [
     steps: 3,
     skip: searching,
     failure: failureFixture(() => tune.multiFidelityBayesianOptimisationAlgorithm(lostHeight, box, { grid: 9 })),
+  }),
+  solverCase('populationBasedTrainingAlgorithm', () => population(), {
+    steps: 6,
+    skip: searching,
+    failure: failureFixture(() => tune.populationBasedTrainingAlgorithm(nothingScored)),
+  }),
+  solverCase(
+    'populationBasedTrainingAlgorithm:tournament',
+    () => population({ exploit: 'tournament', explore: 'resample', population: 4 }),
+    {
+      steps: 6,
+      skip: searching,
+    },
+  ),
+  solverCase('bohbAlgorithm', () => bohb(), {
+    steps: 40,
+    skip: searching,
+    failure: failureFixture(() =>
+      tune.bohbAlgorithm(() => Number.NaN, interval(), tune.successiveHalvingSchedule({ nConfigs: 2, maxResource: 2 })),
+    ),
   }),
   simulationCase('simulateSchedule', () => tune.simulateSchedule(curves, halvings(), { workers: 2, maxConfigs: 4 }), {
     steps: 40,
