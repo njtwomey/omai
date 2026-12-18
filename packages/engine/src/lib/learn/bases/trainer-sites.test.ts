@@ -48,6 +48,20 @@ const dead = observableTrainer({
   query: () => (_x, _step, forward) => ({ 'query/logits': forward }),
 })
 
+/** The same small network for 3 epochs of 4 minibatches, a session step being a minibatch or an epoch. */
+const epochs = (unit: 'step' | 'epoch') =>
+  observableTrainer({
+    name: 'by-epoch',
+    kind: 'classifier',
+    defaults: {},
+    channels: { fit: TRAINER_FIT, predict },
+    model: (_d, _h, k): Module => mlp([3, 4, 2], { key: k }),
+    objective: () => (p, t) => crossEntropy(p, t),
+    optimiser: (lr) => adam({ learningRate: lr }),
+    settings: () => ({ learningRate: 0.05, epochs: 3, batchSize: 10, unit }),
+    query: () => (_x, _step, forward) => ({ 'query/logits': forward }),
+  })
+
 describe('a fit that records at sites', () => {
   it('has the channel of each measure asked for, at the sites its patterns match, step by step', () => {
     const fitted = net.fit(data, { key: key(2), sites })
@@ -106,6 +120,22 @@ describe('a fit that records at sites', () => {
     const { observed } = net.fit(data, { key: key(2), sites: asked })
     expect(names(observed['updateNorm/*'] ?? { values: [] })).toEqual(['4.bias', '4.weight'])
     expect(observed['gradNorm/*']).toBeUndefined()
+  })
+
+  it('has one value per site at a step of an epoch, the mean over its minibatches', () => {
+    const asked = { '*.weight': ['gradNorm', 'updateRatio'], '*.relu': ['zeros'] } as const
+    const byEpoch = epochs('epoch').fit(data, { key: key(2), sites: asked })
+    const byStep = epochs('step').fit(data, { key: key(2), sites: asked })
+    for (const family of ['gradNorm/*', 'updateRatio/*', 'activation_zeros/*'] as const) {
+      expect(toFlat(byEpoch.observed[family].steps)).toEqual([0, 1, 2])
+      expect(toFlat(byStep.observed[family].steps)).toHaveLength(12)
+      const logged = byEpoch.run.events.filter((e) => e.type === 'metric' && e.name.startsWith(family.slice(0, -1)))
+      expect(logged).toHaveLength(3 * Object.keys(byEpoch.observed[family].values[0] as object).length)
+      for (const [site, value] of Object.entries(byEpoch.observed[family].values[1] as Record<string, number>)) {
+        const minibatches = byStep.observed[family].values.slice(4, 8).map((at) => (at as Record<string, number>)[site])
+        expect(value).toBeCloseTo((minibatches as number[]).reduce((a, b) => a + b, 0) / 4, 12)
+      }
+    }
   })
 
   it('refuses a pattern that matches no site of its measure, and lists them', () => {

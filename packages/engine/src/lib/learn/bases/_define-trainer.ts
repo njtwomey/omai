@@ -97,20 +97,32 @@ interface Plan {
  * The step context the training loop is given when observers watch it: what it writes under their families goes through
  * the session's log, so that it is checked, scheduled and numbered as the base's own paths are. The loop numbers what
  * its callbacks write by the step it is at after the update; the session numbers a step's record by the step itself.
+ * A session step of several minibatches (an epoch) takes what was written at each: `flush` logs, once under each name,
+ * the mean over the minibatches, as the loss of such a step is.
  */
 function observing(
   ctx: StepContext<TrainerPath>,
   families: readonly string[],
   keep: (name: string) => boolean,
-): StepContext<TrainerPath> {
+): { readonly ctx: StepContext<TrainerPath>; readonly flush: () => void } {
+  const seen = new Map<string, { sum: number; count: number }>()
   const run: RunHandle = {
     ...ctx.run,
     metric: (step, name, value) => {
       if (!families.some((family) => name.startsWith(family))) ctx.run.metric(step, name, value)
-      else if (keep(name) && ctx.wants(name as TrainerPath)) ctx.log(name as TrainerPath, value)
+      else if (keep(name) && ctx.wants(name as TrainerPath)) {
+        const so = seen.get(name) ?? { sum: 0, count: 0 }
+        seen.set(name, { sum: so.sum + value, count: so.count + 1 })
+      }
     },
   }
-  return { ...ctx, run }
+  return {
+    ctx: { ...ctx, run },
+    flush: () => {
+      for (const [name, { sum, count }] of seen) ctx.log(name as TrainerPath, sum / count)
+      seen.clear()
+    },
+  }
 }
 
 /**
@@ -223,11 +235,13 @@ export function defineTrainer<H extends object, K extends string = string>(
         let st = s
         let sum = 0
         let used = rateAt(s)
+        const watched = families.length === 0 ? undefined : observing(ctx, families, keep)
         for (let i = 0; i < todo && (i === 0 || inner.done?.(st, ctx.t) === undefined); i++) {
           used = rateAt(st)
-          st = inner.step(st, families.length === 0 ? ctx : observing(ctx, families, keep))
+          st = inner.step(st, watched?.ctx ?? ctx)
           sum += st.loss
         }
+        watched?.flush()
         ctx.log('train/loss', todo > 1 ? sum / todo : st.loss)
         ctx.log('train/gradNorm', st.gradNorm)
         if (used !== undefined) ctx.log('train/lr', used)

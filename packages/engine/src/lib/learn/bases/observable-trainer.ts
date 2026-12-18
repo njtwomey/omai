@@ -67,7 +67,8 @@ import type { TrainerEstimator, TrainerFitted, TrainerParams, TrainerParticular,
 
 /**
  * What every training on the trainer base can report. The names ending in `*` are read as one number per parameter, or
- * per layer's output, at each step (per minibatch).
+ * per layer's output, at each step (per minibatch). A trainer whose step is an epoch (`unit: 'epoch'`) has the mean
+ * of those numbers over the epoch's minibatches, as its training loss is.
  */
 export interface TrainerFitChannels {
   readonly 'train/loss': RealSteps
