@@ -6642,7 +6642,13 @@ throughout (as `signal/parametric.ts` and `datasets/timeseries.ts`).
 - `state-space.ts`: `armaForm` (the Harvey state-space form with the stationary initial covariance by doubling),
   `armaStateSpace` (as a `LinearGaussianModel`, so `kalmanLogLikelihood` applies), the O(r^2)-per-step scalar filter
   `armaFilter` and `armaLogLikelihood` (exact Gaussian likelihood, variance concentrated out, missing values skipped),
-  and `forecastStateSpace` (h-step means and variances of any single-noise linear Gaussian form).
+  `forecastStateSpace` (h-step means and variances of any single-noise linear Gaussian form) and
+  `scalarKalmanFilter` (one observation a step on plain numbers, any noise covariance: the inner loop of a likelihood).
+- `structural.ts`: structural time series as statsmodels' `UnobservedComponents`: `structuralModel(spec, variances)`
+  (level, local linear or smooth trend, dummy or trigonometric season, as a `LinearGaussianModel` that the filters and
+  smoothers of `dynamics` step through), `structuralComponents`, `structuralLogLikelihood`, `structuralForecast` and
+  `structuralForecaster` (the variances by maximum likelihood with any solver of `smoothSolvers`; channels
+  `structural/variances`, the smoothed components and the one-step errors at every iterate).
 - `arima.ts`: `arimaFit(y, spec, options)` for ARIMA(p, d, q)(P, D, Q)_s with trend (`n`, `c`, `t`, `ct`) and exogenous
   regressors (regression with ARIMA errors, as statsmodels' `ARIMA`), by `mle`, `css` or `css-mle`; the fit is
   `arimaFitAlgorithm` (BFGS on the unconstrained partial autocorrelations, so the polynomials stay stationary and
@@ -6659,15 +6665,44 @@ throughout (as `signal/parametric.ts` and `datasets/timeseries.ts`).
   observation per step: forecast, residual, states and the running likelihood as metrics; serialisable), `etsFitAlgorithm`
   and `etsFit` (BFGS on logistic-bounded smoothing parameters and the initial states), `etsForecast` (point forecasts,
   analytic standard errors and intervals for additive models). Recursions and likelihood follow statsmodels' `ETSModel`.
+- `model-search.ts`: `modelSearchAlgorithm` (candidate models compared by an information criterion, one fitted a step
+  as a child run; with a rule for neighbours the search is stepwise), `MODEL_SEARCH_CHANNELS`.
+- `auto.ts`: the automatic choice of a model: `arimaDifferences` (seasonal strength of an STL, then KPSS, as R's
+  `auto.arima`), `autoArima` (stepwise as Hyndman and Khandakar, or a grid; AIC, AICc, BIC), `autoEts` (every
+  admissible error, trend and season), their algorithms and the forecasters `autoArimaForecaster` and
+  `autoEtsForecaster`.
+- `theta.ts`: the Theta method as statsmodels' `ThetaModel` (`thetaSeason` tests for a season and takes it out;
+  `thetaForecaster` fits the smoothing weight with any solver of `smoothSolvers` and forecasts level, trend and season
+  apart).
+- `intermittent.ts`: intermittent demand: `intermittentAlgorithm` (Croston, the Syntetos-Boylan approximation and
+  Teunter-Syntetos-Babai, a period a step), `intermittentDemand` and `crostonForecaster`.
+- `markov-switching.ts`: Markov-switching autoregressions on the hidden Markov chain of `pgm` (Hamilton's about the
+  regime means, or a regression with an intercept per regime; mean, coefficients and variance switch or not):
+  `markovSwitchingForecaster`, `markovSwitchingAlgorithm`, `markovSwitchingRegimes`, `markovSwitchingForecast` (exact
+  mean and variance over every regime path), `markovSwitchingChain`; fitted by EM or any solver of `smoothSolvers`
+  (`markovSwitchingSolvers`). `_markov-switching.ts` holds the mathematics.
+- `decomposable.ts`: forecasting by parts, the model Prophet made popular: a piecewise linear trend whose changes of
+  slope have a Laplace prior, Fourier seasons, holiday effects, additive or multiplicative
+  (`decomposableForecaster`, `decomposableAlgorithm`; `decomposableSolvers` holds its alternating lasso, exact zeros,
+  beside the smooth solvers). `_decomposable.ts` holds the columns and the objective.
+- series compared by dynamic time warping and by random kernels (`x` a matrix with one series a row, or a list of any
+  lengths, read by `_series-list.ts`): `soft-dtw.ts` (`softDtw`, differentiable through a custom derivative;
+  `softDtwAlignment`, `softDtwDivergence`), `barycentre.ts` (DTW barycentre averaging, `dtwBarycentreAlgorithm`/
+  `dtwBarycentre`, and the soft-DTW barycentre by any solver of `smoothSolvers`), `dtw-neighbours.ts` (`dtwSearch`
+  with LB_Kim and LB_Keogh pruning, `dtwDistances`, `dtwNeighboursClassifier`), `dtw-kmeans.ts` (`dtwKMeansAlgorithm`,
+  `dtwKMeans`) and `rocket.ts` (`rocketKernels`, `rocketTransform` and the `rocket` transformer). DTW itself is
+  `signal/similarity.ts`.
 - `forecasters.ts`: forecasters as estimators (`fit` takes a series, `forecast(horizon, { level, key })` gives the
   means and a prediction interval): `seasonalNaive` (channel `solver/residuals`), `etsForecaster` and
   `arimaForecaster` over `etsFitAlgorithm` and `arimaFitAlgorithm` on the iterative base (`session` steps through the fit,
   channel `solver/logLikelihood`).
+- `_forecaster.ts`: what the forecasters share (the checks of horizon and series, the normal interval).
 - `lag-forecaster.ts`: `lagForecaster`, forecasting with any regression estimator on the lags of the series, one step
   at a time, optionally on differences; conformal intervals from the errors at each step ahead on a part held back.
 - `backtest.ts`: `backtest(forecasters, series, splitter)`, each forecaster fitted to the training rows of each fold of a
   time-ordered splitter and scored on the test rows (MAE, RMSE, MASE); a fold that would train on the rows it is scored
-  on is refused.
+  on is refused. It is `backtestAlgorithm` run to the end (one forecaster on one fold per step, channels of
+  `backtestChannels`), read by `backtestResult`.
 - `decomposition.ts`: `seasonalDecompose` (classical, moving averages, additive or multiplicative, one- or two-sided,
   trend extrapolation) and the shared `DecompositionResult`.
 - `stl.ts`: `stlAlgorithm(y, options)` (STL by loess, a port of the netlib routine as statsmodels has it; one inner
@@ -6775,7 +6810,9 @@ oracle: statsmodels (`acf`, `acovf`, `pacf`, `ccf`; `arma_acovf`, `arma_acf`, `a
 `innovations_algo`; `ARIMA` fits and forecasts with exogenous regressors and seasonal terms; `hannan_rissanen`,
 `innovations`, `AutoReg`; `ETSModel` smoothing, likelihood and prediction intervals; `seasonal_decompose`, `STL`, `MSTL`;
 `VAR` fits, order selection, forecasts, impulse responses, variance decompositions and Granger tests; `coint`,
-`coint_johansen` and `VECM` fits with forecasts) in `fixtures/timeseries/`; CUSUM, Page-Hinkley, GARCH and the reconciliation have no available reference and are tested by
+`coint_johansen` and `VECM` fits with forecasts), dtw-python and scikit-learn (DTW distances, barycentre steps and
+nearest neighbours) and enumeration of every alignment (soft-DTW), and SciPy SLSQP on the same posterior (the decomposable model) in
+`fixtures/timeseries/`; CUSUM, Page-Hinkley, GARCH and the reconciliation have no available reference and are tested by
 recursion identities, recovery of simulated parameters and the algebra of the solutions; properties: the likelihood by the fast filter equals the library's
 Kalman filter and the innovations form, psi and pi weights multiply to one, integrate inverts difference.
 built from: `signal`, `dynamics/filtering`, `optim`, `autodiff` (the custom derivative), `numerics`, `trace`.

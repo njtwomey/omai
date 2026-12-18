@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { airPassengers } from '../datasets/index.ts'
 import { kFold, timeSeriesSplit } from '../learn/model-selection/index.ts'
 import { add, arange, type Tensor, toFlat } from '../tensor/index.ts'
-import { backtest, type Forecaster } from './backtest.ts'
+import { observedRun, recorder, runAlgorithm, runTree } from '../trace/index.ts'
+import { backtest, backtestAlgorithm, backtestChannels, backtestResult, type Forecaster } from './backtest.ts'
 import { arimaForecaster, etsForecaster, seasonalNaive } from './forecasters.ts'
+import { etsFit, smoothingModels } from './smoothing.ts'
 
 /** A forecaster that keeps what it was fitted to and forecasts h for h steps ahead. */
 function spy(seen: number[][]): Forecaster {
@@ -41,6 +43,41 @@ describe('backtest', () => {
     ])
     // The values are 14, 15, 16 and the forecasts 3, 4, 5.
     expect(folds[0]?.mae).toBe(11)
+  })
+
+  it('steps one fit at a time, and every channel is what the result says', () => {
+    const forecasters = { last: seasonalNaive(), pair: seasonalNaive({ period: 2 }) }
+    const algorithm = () => backtestAlgorithm(forecasters, x, timeSeriesSplit(3))
+    const first = runAlgorithm(algorithm(), { maxSteps: 1 })
+    expect([first.steps, first.state.records.map((r) => [r.name, r.fold])]).toEqual([1, [['last', 0]]])
+    expect(backtestResult(first.state).scores[1]?.mae).toBeNaN()
+    const { observed, state } = observedRun(algorithm(), backtestChannels, 'all', { maxSteps: 100 })
+    const whole = backtest(forecasters, x, timeSeriesSplit(3))
+    expect(backtestResult(state).scores).toEqual(whole.scores)
+    expect(observed['backtest/forecaster'].values).toEqual(whole.folds.map((f) => f.name))
+    expect(toFlat(observed['backtest/mae'].values)).toEqual(whole.folds.map((f) => f.mae))
+    expect(observed['backtest/forecast'].values.map((v) => toFlat(v))).toEqual(
+      whole.folds.map((f) => [...toFlat(f.forecast)]),
+    )
+    expect(toFlat(observed['backtest/actual'].values.at(-1) as Tensor)).toEqual([...(whole.folds.at(-1)?.test ?? [])])
+    // The running mean after the last fit of a forecaster is its score.
+    expect(observed['backtest/meanAbsoluteError/*'].values.at(-1)).toEqual({ pair: whole.scores[1]?.mae })
+  })
+
+  it('hands each fit the run of the backtest to record under', () => {
+    const tape = recorder()
+    const solving: Forecaster = {
+      fit: (data, options) => {
+        etsFit(toFlat(data.x as Tensor), smoothingModels['simple'] as never, {
+          ...(options?.parent === undefined ? {} : { parent: options.parent }),
+        })
+        return seasonalNaive().fit(data)
+      },
+    }
+    backtest({ solving }, x, timeSeriesSplit(2), { tracer: tape })
+    const [root] = runTree(tape.run())
+    expect(root?.run.name).toBe('timeseries/backtest')
+    expect(root?.children.map((c) => c.run.name)).toEqual(['ets-fit', 'ets-fit'])
   })
 
   it('refuses a splitter that trains on the future', () => {

@@ -46,7 +46,25 @@ const smoothing = {
 const garch = { mu: 5, omega: 0.1, alpha: [0.1], gamma: [], beta: [0.8] }
 
 describeAlgorithmChannels([
+  algorithmRow(() => ts.backtestAlgorithm({ naive: ts.seasonalNaive() }, series), ts.backtestChannels, 30),
   algorithmRow(() => ts.arOrderAlgorithm(series, 4), arOrderChannels, 30),
+  algorithmRow(() => ts.autoArimaAlgorithm(series, { maxP: 1, maxQ: 1 }), ts.MODEL_SEARCH_CHANNELS, 30),
+  algorithmRow(() => ts.autoEtsAlgorithm(series), ts.MODEL_SEARCH_CHANNELS, 30),
+  algorithmRow(() => ts.intermittentAlgorithm([0, 2, 0, 0, 3, 1, 0, 4]), ts.INTERMITTENT_CHANNELS, 30, [
+    () => ts.intermittentAlgorithm([0, 2, 0, 0, 3, 1, 0, 4], { method: 'tsb' }),
+  ]),
+  algorithmRow(() => ts.markovSwitchingAlgorithm(series, { order: 1 }), ts.MARKOV_SWITCHING_STEPS, 30, [
+    () => ts.markovSwitchingAlgorithm(series, { order: 1, solver: { kind: 'gradient' } }),
+  ]),
+  algorithmRow(() => ts.decomposableAlgorithm(series, { changepoints: 4 }), ts.DECOMPOSABLE_STEPS, 30, [
+    () => ts.decomposableAlgorithm(series, { seasonalities: [{ period: 12, order: 2 }], holidays: { fair: [3, 30] } }),
+    () => ts.decomposableAlgorithm(series, { changepoints: 3, solver: { kind: 'gradient' } }),
+  ]),
+  algorithmRow(() => ts.dtwBarycentreAlgorithm(bumps), ts.DTW_BARYCENTRE_CHANNELS, 30),
+  algorithmRow(() => ts.softDtwBarycentreAlgorithm(bumps), ts.SOFT_DTW_BARYCENTRE_CHANNELS, 30, [
+    () => ts.softDtwBarycentreAlgorithm(bumps, { solver: { kind: 'gradient' } }),
+  ]),
+  algorithmRow(() => ts.dtwKMeansAlgorithm(bumps, { nClusters: 2 }), ts.DTW_KMEANS_CHANNELS, 30),
   algorithmRow(() => ts.innovationsAlgorithm([1, 0.5, 0.25, 0.1]), innovationsChannels, 30),
   algorithmRow(() => ts.cointegrationRankAlgorithm(pairs), cointegrationRankChannels, 30),
   algorithmRow(

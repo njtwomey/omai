@@ -5701,6 +5701,15 @@
       "cases": 17
     },
     {
+      "fixture": "timeseries/auto.json",
+      "source": "oracle/cases/timeseries/auto.py",
+      "reference": {
+        "statsmodels": "0.15.0",
+        "numpy": "2.5.4"
+      },
+      "cases": 8
+    },
+    {
       "fixture": "timeseries/cointegration.json",
       "source": "oracle/cases/timeseries/cointegration.py",
       "reference": {
@@ -5708,6 +5717,15 @@
         "numpy": "2.5.4"
       },
       "cases": 148
+    },
+    {
+      "fixture": "timeseries/decomposable.json",
+      "source": "oracle/cases/timeseries/decomposable.py",
+      "reference": {
+        "scipy": "1.18.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 4
     },
     {
       "fixture": "timeseries/decomposition.json",
@@ -5719,6 +5737,16 @@
       "cases": 16
     },
     {
+      "fixture": "timeseries/dtw.json",
+      "source": "oracle/cases/timeseries/dtw.py",
+      "reference": {
+        "dtw-python": "1.9.0",
+        "scikit-learn": "1.9.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 12
+    },
+    {
       "fixture": "timeseries/egarch.json",
       "source": "oracle/cases/timeseries/egarch.py",
       "reference": {
@@ -5728,6 +5756,15 @@
       "cases": 11
     },
     {
+      "fixture": "timeseries/markov_switching.json",
+      "source": "oracle/cases/timeseries/markov_switching.py",
+      "reference": {
+        "statsmodels": "0.15.0",
+        "numpy": "2.5.4"
+      },
+      "cases": 9
+    },
+    {
       "fixture": "timeseries/smoothing.json",
       "source": "oracle/cases/timeseries/smoothing.py",
       "reference": {
@@ -5735,6 +5772,24 @@
         "numpy": "2.5.4"
       },
       "cases": 20
+    },
+    {
+      "fixture": "timeseries/structural.json",
+      "source": "oracle/cases/timeseries/structural.py",
+      "reference": {
+        "statsmodels": "0.15.0",
+        "numpy": "2.5.4"
+      },
+      "cases": 16
+    },
+    {
+      "fixture": "timeseries/theta.json",
+      "source": "oracle/cases/timeseries/theta.py",
+      "reference": {
+        "statsmodels": "0.15.0",
+        "numpy": "2.5.4"
+      },
+      "cases": 10
     },
     {
       "fixture": "timeseries/var.json",

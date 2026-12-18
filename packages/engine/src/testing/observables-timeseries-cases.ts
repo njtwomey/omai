@@ -67,6 +67,9 @@ const smoothing = {
 const garch = { mu: 5, omega: 0.1, alpha: [0.1], gamma: [], beta: [0.8] }
 const egarch = { kind: 'egarch' } as const
 
+// The first fold of the default splitter has ten values: the season is shorter.
+const rivals = { last: ts.seasonalNaive(), season: ts.seasonalNaive({ period: 4 }) }
+
 const once = 'it reads each observation once: there is no distance to its end'
 const passes = 'it makes a fixed number of smoothing passes: it has no objective and no distance to its end'
 const scan = 'it scores every candidate once: it has no objective and no distance to its end'
@@ -123,7 +126,106 @@ export const cases: readonly ObservableCase[] = [
   ),
   estimatorCase('etsForecaster', () => ts.etsForecaster(), { x: wave }),
   estimatorCase('arimaForecaster', () => ts.arimaForecaster({ order: [1, 0, 0] }), { x: wave }),
+  estimatorCase(
+    'autoArimaForecaster',
+    () => ts.autoArimaForecaster({ maxP: 1, maxQ: 1 }),
+    { x: wave },
+    {
+      skip: {
+        'R3.stop': 'it fits candidate models until none next to the best is better: there is no distance to its end',
+      },
+    },
+  ),
+  estimatorCase(
+    'autoEtsForecaster',
+    () => ts.autoEtsForecaster(),
+    { x: wave },
+    {
+      skip: { 'R3.stop': 'it fits every candidate once: there is no distance to its end' },
+    },
+  ),
+  solverCase('autoArimaAlgorithm', () => ts.autoArimaAlgorithm(series, { maxP: 1, maxQ: 1 }), {
+    skip: {
+      'R3.stop': 'it fits candidate models until none next to the best is better: there is no distance to its end',
+    },
+  }),
+  solverCase('autoEtsAlgorithm', () => ts.autoEtsAlgorithm(series), {
+    skip: { 'R3.stop': 'it fits every candidate once: there is no distance to its end' },
+  }),
+  solverCase(
+    'modelSearchAlgorithm',
+    () =>
+      ts.modelSearchAlgorithm<number, number>({
+        name: 'walk',
+        config: {},
+        start: [0],
+        label: String,
+        fit: (k) => ({ fit: k, criterion: (k - 3) ** 2, logLikelihood: 0 }),
+        neighbours: (k) => [k - 1, k + 1],
+        maxModels: 20,
+      }),
+    { skip: { 'R3.stop': 'it walks until no neighbour is better: there is no distance to its end' } },
+  ),
+  estimatorCase('thetaForecaster', () => ts.thetaForecaster(), { x: wave }),
+  estimatorCase('decomposableForecaster', () => ts.decomposableForecaster({ changepoints: 4 }), { x: wave }),
+  solverCase('decomposableAlgorithm', () => ts.decomposableAlgorithm(series, { changepoints: 4 })),
+  estimatorCase(
+    'dtwNeighboursClassifier',
+    () => ts.dtwNeighboursClassifier(),
+    { x: bumps, y: classes },
+    {
+      plain: 'nothing to step through: it keeps the training series',
+      skip: {
+        'R3.objective': 'it keeps the training series: there is no objective',
+        'R3.stop': 'it keeps the training series: there is no distance to its end',
+        'R4.end': 'the one-call base writes its channels to fitted.run and nothing to the tracer (O-F04)',
+      },
+    },
+  ),
+  estimatorCase('dtwKMeans', () => ts.dtwKMeans({ nClusters: 2 }), { x: bumps }),
+  estimatorCase(
+    'rocket',
+    () => ts.rocket({ nKernels: 5 }),
+    { x: bumps },
+    {
+      plain: 'nothing to step through: the kernels are drawn once',
+      skip: {
+        'R3.objective': 'it draws random kernels: there is no objective',
+        'R3.stop': 'it draws random kernels: there is no distance to its end',
+        'R4.end': 'the one-call base writes its channels to fitted.run and nothing to the tracer (O-F04)',
+      },
+    },
+  ),
+  solverCase('dtwKMeansAlgorithm', () => ts.dtwKMeansAlgorithm(bumps, { nClusters: 2 })),
+  solverCase('dtwBarycentreAlgorithm', () => ts.dtwBarycentreAlgorithm(bumps)),
+  solverCase('softDtwBarycentreAlgorithm', () => ts.softDtwBarycentreAlgorithm(bumps)),
+  estimatorCase(
+    'crostonForecaster',
+    () => ts.crostonForecaster(),
+    { x: [0, 2, 0, 0, 3, 1, 0, 4, 0, 0, 2, 0] },
+    {
+      skip: {
+        'R3.objective': 'it smooths the series once: it has no objective',
+        'R3.stop': 'it reads each period once: there is no distance to its end',
+      },
+    },
+  ),
+  solverCase('intermittentAlgorithm', () => ts.intermittentAlgorithm([0, 2, 0, 0, 3, 1, 0, 4, 0, 0, 2, 0]), {
+    skip: {
+      'R3.objective': 'it smooths the series once: it has no objective',
+      'R3.stop': 'it reads each period once: there is no distance to its end',
+    },
+  }),
+  estimatorCase('markovSwitchingForecaster', () => ts.markovSwitchingForecaster({ order: 1 }), { x: wave }),
+  solverCase('markovSwitchingAlgorithm', () => ts.markovSwitchingAlgorithm(series, { order: 1 })),
+  estimatorCase('structuralForecaster', () => ts.structuralForecaster({ seasonal: 'dummy', period: 4 }), { x: wave }),
 
+  solverCase('backtestAlgorithm', () => ts.backtestAlgorithm(rivals, series), {
+    skip: {
+      'R3.objective': 'it scores forecasters in turn: it has no objective',
+      'R3.stop': 'it scores every fold: there is no distance to its end',
+    },
+  }),
   solverCase('arOrderAlgorithm', () => ts.arOrderAlgorithm(series, 4), {
     skip: { 'R3.stop': 'it tries every order: there is no distance to its end' },
     failure: failureFixture(() => ts.arOrderAlgorithm(huge, 4)),
@@ -188,6 +290,7 @@ export const cases: readonly ObservableCase[] = [
   }),
 
   pathCase('arimaFit', (tracer, policy) => ts.arimaFit(series, ar1, { maxIterations: 5, tracer, policy })),
+  pathCase('backtest', (tracer, policy) => ts.backtest(rivals, series, undefined, { tracer, policy })),
   pathCase('asymmetricFit', (tracer, policy) => ts.asymmetricFit(series, egarch, { maxIterations: 5, tracer, policy })),
   pathCase('cusum', (tracer, policy) => ts.cusum(series, { tracer, policy })),
   pathCase('pageHinkley', (tracer, policy) => ts.pageHinkley(series, { tracer, policy })),

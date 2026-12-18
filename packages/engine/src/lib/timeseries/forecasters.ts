@@ -7,7 +7,6 @@
 
 import { OmaiError } from '../base/index.ts'
 import {
-  type Chain,
   type Fitted,
   type FittedFacts,
   type LearnData,
@@ -20,7 +19,6 @@ import {
   observableEstimator,
   type Verbs,
 } from '../learn/index.ts'
-import { ndtri } from '../numerics/special/index.ts'
 import type { BfgsState } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
 import { choice, dict, int } from '../space/index.ts'
@@ -51,11 +49,10 @@ import {
   valueTypes,
 } from '../trace/index.ts'
 import { resolveSpec } from './_arima-model.ts'
+import { arimaAhead, column, etsAhead, horizonOf, noRows, normalInterval, seriesOf } from './_forecaster.ts'
 import { NO_LIKELIHOOD } from './_ml.ts'
-import { asSeries } from './_series.ts'
-import { type ArimaFit, type ArimaSpec, arimaFitAlgorithm, arimaForecast, type Trend } from './arima.ts'
-import { etsPredictionIntervals, etsPredictionVariance } from './ets-intervals.ts'
-import { type EtsFit, type EtsParameters, type EtsSpec, etsFitAlgorithm, etsForecast } from './smoothing.ts'
+import { type ArimaFit, type ArimaSpec, arimaFitAlgorithm, type Trend } from './arima.ts'
+import { type EtsFit, type EtsParameters, type EtsSpec, etsFitAlgorithm } from './smoothing.ts'
 
 /** A central prediction interval, one end per step ahead. */
 export interface ForecastInterval {
@@ -90,28 +87,11 @@ export interface ForecastVerbs extends Verbs, FittedFacts {
 /** The parameters of an interface as JSON holds them. */
 type Plain<T> = { readonly [K in keyof T]: T[K] }
 
-function steps(horizon: number, who: string): number {
-  if (!(Number.isInteger(horizon) && horizon >= 1))
-    throw new OmaiError('value', `${who}: the horizon must be a positive whole number, got ${horizon}`)
-  return horizon
-}
-
-function seriesOf(data: LearnData, who: string): Float64Array {
-  const y = asSeries(data.x, who)
-  if (!y.every((v) => Number.isFinite(v))) throw new OmaiError('value', `${who}: the series must be finite`)
-  return y
-}
-
-const column = (values: readonly number[]): Tensor<'float64'> => asTensor(values, 'float64') as Tensor<'float64'>
-
 /** The hyperparameters of {@link seasonalNaive}. */
 export interface SeasonalNaiveHyper {
   /** The length of a season (default 1: the last value is repeated). */
   readonly period: number
 }
-
-/** A forecaster answers nothing about new rows: what it says is of the steps after the series it was fitted to. */
-const noRows: Chain<NoAnswers, NoChannels> = () => ({ answers: {}, channels: {} })
 
 /** The fitted parameters of {@link seasonalNaive}. */
 export type SeasonalNaiveParams = {
@@ -151,16 +131,11 @@ export type SeasonalNaive = ObservableDirectEstimator<
 >
 
 function seasonAhead(p: SeasonalNaiveParams, horizon: number, options: ForecastOptions): Forecast {
-  const ahead = arange(0, steps(horizon, 'seasonalNaive'))
+  const ahead = arange(0, horizonOf(horizon, 'seasonalNaive'))
   const mean = take(column(p.season), asTensor(mod(ahead, p.period), 'int32')) as Tensor<'float64'>
   // The variance grows by sigma^2 for each whole season ahead.
-  const spread = mul(sqrt(add(floor(div(ahead, p.period)), 1)), p.sigma)
-  const level = options.level ?? 0.95
-  const half = mul(spread, item(ndtri((1 + level) / 2)))
-  return {
-    mean,
-    interval: { level, lower: sub(mean, half) as Tensor<'float64'>, upper: add(mean, half) as Tensor<'float64'> },
-  }
+  const spread = mul(sqrt(add(floor(div(ahead, p.period)), 1)), p.sigma) as Tensor
+  return { mean, interval: normalInterval(mean, spread, options.level ?? 0.95) }
 }
 
 /**
@@ -287,19 +262,6 @@ const etsSpecOf = (h: EtsForecasterHyper): EtsSpec => ({
   ...(h.seasonal === 'none' ? {} : { period: h.period }),
 })
 
-function etsAhead(p: EtsForecasterParams, horizon: number, options: ForecastOptions): Forecast {
-  const h = steps(horizon, 'etsForecaster')
-  // The forecasts read no count of iterations.
-  const fit: EtsFit = { ...p, iterations: 0 }
-  const mean = column(etsForecast(fit, h).mean)
-  if (etsPredictionVariance(fit, h) === undefined && options.key === undefined) return { mean }
-  const level = options.level ?? 0.95
-  const given = options.key === undefined ? {} : { key: options.key }
-  const [first] = etsPredictionIntervals(fit, h, { levels: [level], ...given }).intervals
-  if (first === undefined) return { mean }
-  return { mean, interval: { level, lower: column(first.lower), upper: column(first.upper) } }
-}
-
 /**
  * Exponential smoothing (ETS) as a forecaster: the structure is the hyperparameters, the smoothing parameters and initial
  * states are fitted by maximum likelihood as `etsFit` does it (statsmodels' `ETSModel`). `session` steps through the
@@ -407,17 +369,6 @@ function arimaSpecOf(h: ArimaForecasterHyper): ArimaSpec {
     ...(h.period > 1 ? { seasonal: { order: h.seasonalOrder, period: h.period } } : {}),
     ...(h.trend === undefined ? {} : { trend: h.trend }),
   }
-}
-
-function arimaAhead(p: ArimaForecasterParams, horizon: number, options: ForecastOptions): Forecast {
-  const level = options.level ?? 0.95
-  // The forecasts read no count of iterations.
-  const fit: ArimaFit = { ...p.fit, iterations: 0 }
-  const f = arimaForecast(fit, p.series, steps(horizon, 'arimaForecaster'), { levels: [level] })
-  const mean = column(f.mean)
-  const [first] = f.intervals
-  if (first === undefined) return { mean }
-  return { mean, interval: { level, lower: column(first.lower), upper: column(first.upper) } }
 }
 
 /**
