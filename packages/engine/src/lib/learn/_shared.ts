@@ -3,7 +3,7 @@ import { OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
 import { dgemm } from '../numerics/linalg/index.ts'
 import type { Key } from '../random/index.ts'
-import { type RunOptions, traceFit } from '../trace/index.ts'
+import { type RunOptions, traceCall, traceFit } from '../trace/index.ts'
 import type { FitOptions, LearnData } from './estimator.ts'
 import { fitRunOptions } from './explained.ts'
 import type { MatrixView } from './validation.ts'
@@ -120,6 +120,26 @@ export function rbfGram(a: MatrixView, b: MatrixView, gamma: number): Float64Arr
   const sq = squaredDistances(a, b)
   for (let i = 0; i < sq.length; i++) sq[i] = Math.exp(-gamma * (sq[i] ?? 0))
   return sq
+}
+
+/**
+ * The fit of a composite (a column transformer, a feature union, a transformed-target regressor) under the caller's
+ * tracer: the composite is one run, `<name>/fit`, and the fits of its parts are made as children of it, so that the tape
+ * has one root run whatever the parts write. `fit` gets the run to pass on as `parent` to the parts' fits. With no
+ * tracer, or as a child of a parent run, nothing is added and `fit` gets the caller's parent, if any.
+ *
+ * @param name - The composite.
+ * @param options - The options of the fit.
+ * @param fit - The fit, given the run the parts are fitted under.
+ * @returns What the fit returned.
+ */
+export function nestedFit<P>(name: string, options: FitOptions, fit: (parent: RunOptions['parent']) => P): P {
+  const { tracer } = options
+  if (tracer === undefined || !tracer.enabled || options.parent !== undefined) return fit(options.parent)
+  return traceCall(`${name}/fit`, (run) => fit(run), {
+    tracer,
+    ...(options.policy === undefined ? {} : { policy: options.policy }),
+  })
 }
 
 /**
