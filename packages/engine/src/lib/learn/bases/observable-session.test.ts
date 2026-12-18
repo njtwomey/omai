@@ -4,13 +4,58 @@ import { describe, expect, it } from 'vitest'
 import { multinomial } from '../../linear/index.ts'
 import { key, normal } from '../../random/index.ts'
 import { toArray, toFlat } from '../../tensor/index.ts'
+import type { Run } from '../../trace/index.ts'
 import { decisionTreeClassifier } from '../../trees/index.ts'
 import { mlpClassifier } from '../mlp.ts'
+import { upTo } from './_observed.ts'
 
 const x = toArray(normal(key(1), [40, 3])) as number[][]
 const y = x.map(([a = 0, b = 0]) => (a + b > 0 ? 1 : 0))
 const data = { x, y }
 const rows = x.slice(0, 3)
+
+describe('the tape up to a step', () => {
+  const run = (events: readonly object[]): Run => ({ schema: 'omai.run/1', events: events as Run['events'] })
+  const metric = (step: number): object => ({ type: 'metric', runId: 'r', step, name: 'm', value: step })
+  const episode = (n: number): object => ({
+    type: 'episode',
+    runId: 'r',
+    episode: n,
+    return: 0,
+    length: 1,
+    terminated: true,
+  })
+  const tape = run([
+    { type: 'run', runId: 'r', name: 'x', seed: 0, version: '0', config: {} },
+    metric(0),
+    metric(1),
+    episode(0),
+    metric(2),
+    episode(1),
+    { type: 'end', runId: 'r', status: 'completed', steps: 3, summary: {} },
+  ])
+  const shown = (t: number): string[] =>
+    upTo(tape, t).events.map((e) =>
+      e.type === 'metric' ? `metric ${e.step}` : e.type === 'episode' ? `episode ${e.episode}` : e.type,
+    )
+
+  it('drops the episodes and the end of a later step, and keeps the header', () => {
+    expect(shown(1)).toEqual(['run', 'metric 0', 'metric 1', 'episode 0'])
+    expect(shown(2)).toEqual(['run', 'metric 0', 'metric 1', 'episode 0', 'metric 2', 'episode 1'])
+  })
+
+  it('keeps the end of a run that had ended by then', () => {
+    expect(shown(3)).toEqual(['run', 'metric 0', 'metric 1', 'episode 0', 'metric 2', 'episode 1', 'end'])
+  })
+
+  it('has no end in the tape of a session at an earlier step', () => {
+    const s = multinomial({ alpha: 0.1 }).session(data, { key: key(2), mode: 'eager' })
+    expect(s.run().events.at(-1)?.type).toBe('end')
+    const before = upTo(s.run(), 1).events
+    expect(before.some((e) => e.type === 'end')).toBe(false)
+    expect(before.every((e) => !('step' in e) || e.step <= 1)).toBe(true)
+  })
+})
 
 describe('the model at step t', () => {
   const model = multinomial({ alpha: 0.1 }).withObservables({

@@ -198,13 +198,24 @@ export function fitTape<F>(
   return { schema: 'omai.run/1', events: rec.events }
 }
 
-/** The tape as it stood at step `t`: the records of the steps up to it, gathered when first read. */
+/**
+ * The tape as it stood at step `t`: the records of the steps up to it, gathered when first read. The header stays. The
+ * end of the run is there only if the run had ended by `t` (it ran no more steps than that), and an event with no step
+ * of its own, an episode, only if it was written before the first record of a later step.
+ */
 export function upTo(run: Run, t: number): Run {
   let events: Run['events'] | undefined
   return {
     schema: run.schema,
     get events() {
-      events ??= run.events.filter((e) => !('step' in e) || e.step <= t)
+      if (events === undefined) {
+        const cut = run.events.findIndex((e) => 'step' in e && e.step > t)
+        events = run.events.filter((e, i) => {
+          if ('step' in e) return e.step <= t
+          if (e.type === 'end') return e.steps <= t
+          return e.type === 'run' || cut < 0 || i < cut
+        })
+      }
       return events
     },
   }
