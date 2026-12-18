@@ -24,7 +24,17 @@ import { weightedPercentile } from '../metrics/index.ts'
 import { foldIn, type Key, permutation } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import { aftPredictSurvival, baselineHazardAt, concordanceIndex } from '../survival/index.ts'
-import { asTensor, fromStorage, stack, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import {
+  add,
+  asTensor,
+  concat,
+  fromStorage,
+  stack,
+  type Tensor,
+  type TensorLike,
+  toFlat,
+  zeros,
+} from '../tensor/index.ts'
 import {
   type Algorithm,
   type Contract,
@@ -38,6 +48,7 @@ import {
   steps,
 } from '../trace/index.ts'
 import { type GrowOptions, growTree, type MaxFeatures, type TreeData } from '../trees/grow.ts'
+import { type TreeAccount, treeContributions } from '../trees/shap.ts'
 import { applyTree, type FittedTree, treeFeatureImportances } from '../trees/tree.ts'
 import { stagesFromRun, stagesOf } from './_stages.ts'
 import {
@@ -229,6 +240,34 @@ function scoreOf(x: Chained): Tensor<'float64'> {
 
 type Chained = PredictChain<EnsembleAnswers, BoostingPredictChannels>
 
+/**
+ * The account of the raw predictions: the trees of each output summed over the stages (Tree SHAP), the initial constant
+ * in the baseline.
+ */
+function accountOfRaw(p: GradientBoostingParams, x: TensorLike): TreeAccount {
+  if (p.stages.length === 0) {
+    const m = matrixView(x, 'gradientBoosting', { nFeatures: p.nFeatures, allowNaN: true })
+    return {
+      contributions: zeros([m.n, m.d, p.init.length]) as Tensor<'float64'>,
+      baseline: asTensor(p.init, 'float64') as Tensor<'float64'>,
+    }
+  }
+  const columns = p.init.map((_, c) =>
+    treeContributions(
+      p.stages.map((s) => s[c] as FittedTree),
+      x,
+      { combine: 'sum', scale: p.learningRate },
+    ),
+  )
+  return {
+    contributions: stack(
+      columns.map((column) => column.contributions),
+      2,
+    ) as Tensor<'float64'>,
+    baseline: add(asTensor(p.init, 'float64'), concat(columns.map((column) => column.baseline))) as Tensor<'float64'>,
+  }
+}
+
 /** Prediction of a fitted model: the raw score (and its value after each stage), and the answer read from it. */
 function boostingChain(p: GradientBoostingParams): Chain<EnsembleAnswers, BoostingPredictChannels> {
   const k = p.init.length
@@ -249,7 +288,13 @@ function boostingChain(p: GradientBoostingParams): Chain<EnsembleAnswers, Boosti
           1,
         ) as Tensor<'float64'>,
     )
-    const channels = { 'query/score': score, 'query/stages': stages }
+    const account = step('account', () => accountOfRaw(p, x))
+    const channels = {
+      'query/score': score,
+      'query/stages': stages,
+      'query/contributions': step('query/contributions', () => account().contributions),
+      'query/baseline': step('query/baseline', () => account().baseline),
+    }
     const predicted = step('predicted', () => answersOf(raw().f, raw().m))
     if (kc === 0) return { answers: { predicted }, channels }
     const proba = step('proba', () => probaOf(p, raw().f, raw().m))

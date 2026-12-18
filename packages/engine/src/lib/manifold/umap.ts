@@ -13,11 +13,13 @@ import { foldIn, type Key, uniform } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import {
   add,
+  asTensor,
   div,
   fromStorage,
   mul,
   pow,
   sliceAxis,
+  type Tensor,
   type TensorLike,
   toArray,
   toFlat,
@@ -27,6 +29,7 @@ import {
   type Algorithm,
   type ChannelTable,
   channels,
+  channelWriter,
   divergedIfNotFinite,
   type ObservationOf,
   type RealSteps,
@@ -346,13 +349,14 @@ export function umapSetup(
 ): {
   readonly weights: number[][]
   readonly sigmas: number[]
+  readonly rhos: number[]
   readonly start: number[][]
   readonly a: number
   readonly b: number
 } {
   const m = matrixView(x, 'umap', { minSamples: 4 })
   const k = h.nComponents
-  const { weights, sigmas } = fuzzySimplicialSet(x, Math.min(h.nNeighbors, m.n))
+  const { weights, sigmas, rhos } = fuzzySimplicialSet(x, Math.min(h.nNeighbors, m.n))
   let start: number[][]
   if (h.init === 'spectral')
     start = toArray(
@@ -368,7 +372,7 @@ export function umapSetup(
     r.map((v, c) => (10 * (v - (lo[c] ?? 0))) / Math.max((hi[c] ?? 1) - (lo[c] ?? 0), 1e-12) + (noise[i * k + c] ?? 0)),
   )
   const { a, b } = findAbParams(h.spread, h.minDist)
-  return { weights, sigmas, start, a, b }
+  return { weights, sigmas, rhos, start, a, b }
 }
 
 /**
@@ -415,14 +419,23 @@ export const umap: EmbeddingSolver<UmapHyper, UmapState, UmapFitChannels> = obse
       init: choice(['spectral', 'random'] as const, { default: h.init, label: 'initialisation' }),
     }),
   algorithm: (data, h, key) => {
-    const { weights, start, a, b } = umapSetup(data.x, h, foldIn(key, 7))
-    return umapAlgorithm(weights, start, {
+    const { weights, sigmas, rhos, start, a, b } = umapSetup(data.x, h, foldIn(key, 7))
+    const algorithm = umapAlgorithm(weights, start, {
       nEpochs: h.nEpochs,
       a,
       b,
       negativeSampleRate: h.negativeSampleRate,
       learningRate: h.learningRate,
     })
+    // The scales of the graph are found before the first epoch and never change: written once, as the run ends.
+    return {
+      ...algorithm,
+      conclude: (_s, ctx) => {
+        const write = channelWriter(ctx, UMAP_FIT)
+        write('solver/sigma', () => asTensor(sigmas) as Tensor<'float64'>)
+        write('solver/rho', () => asTensor(rhos) as Tensor<'float64'>)
+      },
+    }
   },
   maxSteps: (h) => h.nEpochs,
   params: (s, data, h) => {

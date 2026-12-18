@@ -361,6 +361,10 @@ function noveltyEstimator<H extends Hyper>(
         'smo/alphaChanged': scalar({
           description: 'the change of the two dual variables updated in the step, |da_i| + |da_j|',
         }),
+        'solver/rho': derived<NoveltyState>({
+          description: "libsvm's rho",
+          compute: (s) => s.live.rho,
+        }),
         'model/support-vectors': derived<NoveltyState>({
           description: 'the support vectors so far, their coefficients, the offset and the score of every training row',
           compute: (s) => {

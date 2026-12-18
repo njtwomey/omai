@@ -22,16 +22,35 @@ import { classNamesOf, featureNamesOf } from '../learn/explained.ts'
 import { matrixView, rowsOf } from '../learn/validation.ts'
 import type { Structure } from '../scene/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
-import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
+import {
+  abs,
+  add,
+  arange,
+  cast,
+  expandDims,
+  fromStorage,
+  full,
+  isnan,
+  mul,
+  repeat,
+  reshape,
+  scatter,
+  sub,
+  type Tensor,
+  type TensorLike,
+  take,
+  toFlat,
+  where,
+} from '../tensor/index.ts'
 import { type ChannelTable, type Contract, derived, type Steps, steps } from '../trace/index.ts'
 import {
   TREE_CLASSIFIER_FIT,
-  TREE_PREDICT,
   TREE_REGRESSOR_FIT,
   type TreeClassifierFitChannels,
   type TreePathTests,
   type TreePredictChannels,
   type TreeRegressorFitChannels,
+  treePredictChannels,
 } from './channels.ts'
 import type { ClassificationCriterion, Criterion, RegressionCriterion } from './criteria.ts'
 import {
@@ -47,6 +66,7 @@ import {
   treeRecordOf,
 } from './grow.ts'
 import { costComplexityPath, pruneTree } from './prune.ts'
+import { treeContributions } from './shap.ts'
 import {
   applyTree,
   exportText,
@@ -133,6 +153,36 @@ function testsOf(
 }
 
 /**
+ * How close each query came to going another way: for every feature, the smallest distance between its value and a
+ * threshold it was tested against on its path (`query/path`). A change to one feature by less than that leaves the query
+ * on the same path, and so with the same answer.
+ *
+ * @param path - The tests each query passed.
+ * @param nFeatures - The number of features of the tree.
+ * @returns `[queries, features]`, `Infinity` where the path compares the feature's value with no threshold.
+ * @index function How far each query is from another path down a tree.
+ * @example
+ * ```ts
+ * import { stumpTree, thresholdGaps, treeChain } from 'omai-engine/trees'
+ * import { toArray } from 'omai-engine/tensor'
+ * const steps = treeChain(stumpTree({ feature: 1, threshold: 0.5, left: 0, right: 1 }))([[7, 0.75]])
+ * toArray(thresholdGaps(steps.channels['query/path'](), 2)) // => [[Infinity, 0.25]]
+ * ```
+ */
+export function thresholdGaps(path: TreePathTests, nFeatures: number): Tensor<'float64'> {
+  const queries = (path.offsets.shape[0] ?? 1) - 1
+  const counts = toFlat(sub(take(path.offsets, arange(1, queries + 1), 0), take(path.offsets, arange(queries), 0)))
+  const query = repeat(arange(queries), counts)
+  const gap = abs(sub(path.value, path.threshold))
+  // A missing value, and a test of category codes, has no distance to a threshold.
+  const known = where(isnan(gap), Number.POSITIVE_INFINITY, gap)
+  const at = cast(add(mul(query, nFeatures), path.feature), 'int32')
+  const none = full([queries * nFeatures], Number.POSITIVE_INFINITY)
+  const smallest = scatter(none, expandDims(at, 1), known, 'min')
+  return reshape(smallest, [queries, nFeatures]) as Tensor<'float64'>
+}
+
+/**
  * How a tree answers a query, once: walk, path, leaf, probabilities, label. The verbs of a fitted tree and its `query`
  * read these steps.
  *
@@ -168,6 +218,7 @@ export function treeChain(tree: FittedTree): (x: TensorLike, step?: Steps) => Tr
     })
     const label = step('predicted', () => leafLabels(tree, leaves()))
     const proba = step('proba', () => leafOutputs(tree, leaves()))
+    const account = step('account', () => treeContributions([tree], input()))
     return {
       answers: classifier ? { predicted: label, proba } : ({ predicted: label } as TreeSteps['answers']),
       channels: {
@@ -176,6 +227,8 @@ export function treeChain(tree: FittedTree): (x: TensorLike, step?: Steps) => Tr
           const found = leaves()
           return fromStorage(found.slice(), [found.length], 'int32')
         }),
+        'query/contributions': step('query/contributions', () => account().contributions),
+        'query/baseline': step('query/baseline', () => account().baseline),
       },
       paths: step('paths', () => {
         const { offsets, nodes } = walk()
@@ -280,7 +333,7 @@ function treeEstimator<A, F>(
     name,
     kind: classifier ? 'classifier' : 'regressor',
     defaults,
-    channels: { fit: fitChannels, predict: TREE_PREDICT },
+    channels: { fit: fitChannels, predict: treePredictChannels(classifier) },
     hyperSpace: (h) =>
       dict({
         criterion: choice(criteria, {
@@ -392,7 +445,8 @@ function growDefaults(hyper: Partial<DecisionTreeHyper>, criterion: Criterion): 
  * Nothing is logged unless switched on with `withObservables`. A fit can report `tree/split`, `tree/candidates` (the
  * node's candidate splits: the best five per feature, or every one with `record: 'all'`), `tree/leaves`,
  * `tree/depth`, `tree/impurity`, `eval/accuracy` and `tree/search` (every cut scored at every node, following the
- * tree as grown, before pruning). A query can report `query/path` and `query/leaf`. `catalogue` lists them with their
+ * tree as grown, before pruning). A query can report `query/path`, `query/leaf`, and what each feature adds to its answer
+ * (`query/contributions` with `query/baseline`, Tree SHAP). `catalogue` lists them with their
  * types.
  *
  * @param hyper - Criterion (default gini), splitter, growth order, depth and leaf limits, feature subsampling,

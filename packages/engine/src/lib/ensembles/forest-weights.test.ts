@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { key } from '../random/index.ts'
-import { toFlat } from '../tensor/index.ts'
+import { toArray, toFlat } from '../tensor/index.ts'
+import { decisionTreeRegressor } from '../trees/index.ts'
 import { randomForestClassifier, randomForestRegressor } from './forest.ts'
 import { forestProximity, forestWeights, oobCurve, quantileForest } from './forest-weights.ts'
 
@@ -159,5 +160,17 @@ describe('quantileForest', () => {
     expect((d[5] ?? 0) - (d[3] ?? 0)).toBeGreaterThan(3 * ((d[2] ?? 0) - (d[0] ?? 0)))
     expect(toFlat(f.predict([[0.2]]))[0]).toBeCloseTo(0.2, 0)
     expect(f.predictWeights([[0.2]]).shape).toEqual([1, 80])
+  })
+})
+
+describe('the leaf neighbours of a single tree', () => {
+  it('shares the weight among the training rows in the query leaf', () => {
+    const rows = [[0], [1], [2], [3], [4]]
+    const tree = decisionTreeRegressor({ maxDepth: 1 }).fit({ x: rows, y: [0, 0, 5, 5, 5] })
+    const third = 1 / 3
+    expect(toArray(forestWeights(tree, rows, [[0.4], [9]]))).toEqual([
+      [0.5, 0.5, 0, 0, 0],
+      [0, 0, third, third, third],
+    ])
   })
 })

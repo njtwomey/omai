@@ -10,11 +10,12 @@ import { type DistanceAlias, type DistanceName, distanceMatrix } from '../distan
 import { matrixView, observable, type TransformerAnswers } from '../learn/index.ts'
 import { normal } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
-import { type TensorLike, toArray } from '../tensor/index.ts'
+import { asTensor, type Tensor, type TensorLike, toArray } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
   channels,
+  channelWriter,
   divergedIfNotFinite,
   type ObservationOf,
   type RealSteps,
@@ -736,14 +737,20 @@ export const tsne: EmbeddingSolver<TsneHyper, TsneState, TsneFitChannels> = obse
       method: choice(['exact', 'barnes-hut'] as const, { default: h.method }),
     }),
   algorithm: (data, h, key) => {
-    const { p, start, learningRate } = tsneSetup(data.x, h, key)
-    return tsneAlgorithm(p, start, {
+    const { p, sigmas, start, learningRate } = tsneSetup(data.x, h, key)
+    const algorithm = tsneAlgorithm(p, start, {
       learningRate,
       earlyExaggeration: h.earlyExaggeration,
       exaggerationIter: h.exaggerationIter,
       theta: h.theta,
       dof: Math.max(h.nComponents - 1, 1),
     })
+    // The bandwidths are found before the first step and never change: written once, as the run ends.
+    return {
+      ...algorithm,
+      conclude: (_s, ctx) =>
+        channelWriter(ctx, TSNE_FIT)('solver/bandwidth', () => asTensor(sigmas) as Tensor<'float64'>),
+    }
   },
   maxSteps: (h) => h.maxIter,
   params: (s, data) => ({ embedding: s.y, data: trainingRows(data.x, 'tsne'), objective: s.kl }),

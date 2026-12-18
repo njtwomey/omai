@@ -362,6 +362,10 @@ export const svr: SvmEstimator<
       'smo/alphaChanged': scalar({
         description: 'the change of the two dual variables updated in the step, |da_i| + |da_j|',
       }),
+      'solver/rho': derived<SvrState>({
+        description: "libsvm's rho",
+        compute: (s) => s.live.rho,
+      }),
       'model/support-vectors': derived<SvrState>({
         description:
           'the support vectors of the tube so far: coefficients, intercept and the residual of every training row',

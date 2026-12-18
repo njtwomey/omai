@@ -525,7 +525,11 @@ export const BAYES_FIT: ChannelTable<BayesFitChannels> = {
 export interface BayesPredictChannels {
   /** The output of the network with each weight at its mean `[queries, outputs]`. */
   readonly 'query/score': Tensor<'float64'>
-  /** The mean, standard deviation and epistemic variance over draws from the posterior, each `[queries, outputs]`. */
+  /**
+   * Over draws of the weights from the posterior, each `[queries, outputs]`: the mean, the standard deviation of a new
+   * observation (`sd`, the spread of the weights and the noise together) and the variance the weights alone give
+   * (`epistemic`).
+   */
   readonly 'query/predictive': {
     readonly mean: Tensor<'float64'>
     readonly sd: Tensor<'float64'>
@@ -539,7 +543,7 @@ const perOutput = valueTypes.float64(['queries', 'outputs'])
 export const BAYES_PREDICT: ChannelTable<BayesPredictChannels> = {
   'query/score': onceChannel('the output of the network with each weight at its mean', perOutput),
   'query/predictive': onceChannel(
-    'the mean and spread over draws from the posterior',
+    'over posterior draws: the mean, the standard deviation of a new observation and the variance from the weights',
     valueTypes.record({ mean: perOutput, sd: perOutput, epistemic: perOutput }),
   ),
 }

@@ -21,6 +21,7 @@ import {
   type TensorSteps,
   valueTypes,
 } from '../trace/index.ts'
+import { type TreeAccountChannels, treeAccountChannels } from '../trees/channels.ts'
 
 const LEFT_OUT = 'members are fitted on samples that leave rows out'
 
@@ -108,11 +109,14 @@ export function baggingPredictChannels(classifier: boolean): ChannelTable<Member
 }
 
 /** The predict channels of a forest. */
-export interface ForestPredictChannels extends MemberChannels, LeavesChannels {}
+export interface ForestPredictChannels extends MemberChannels, LeavesChannels, TreeAccountChannels {}
 
 /** The predict channels of a forest, by task. */
 export function forestPredictChannels(classifier: boolean): ChannelTable<ForestPredictChannels> {
-  return { ...members(classifier), ...leaves }
+  const account = classifier
+    ? treeAccountChannels('the probability of each class', 'classes')
+    : treeAccountChannels('the prediction')
+  return { ...members(classifier), ...leaves, ...account }
 }
 
 /** The fit channels of the random trees embedding. */
@@ -231,7 +235,7 @@ export const BOOSTING_FIT: ChannelTable<BoostingFitChannels> = {
 }
 
 /** The predict channels of gradient boosting. */
-export interface BoostingPredictChannels {
+export interface BoostingPredictChannels extends TreeAccountChannels {
   /** The raw prediction `[queries, outputs]`: one output, or one per class beyond two. */
   readonly 'query/score': Tensor<'float64'>
   /** The raw prediction after each stage `[queries, stages, outputs]`. */
@@ -240,6 +244,7 @@ export interface BoostingPredictChannels {
 
 /** The predict channels of gradient boosting. */
 export const BOOSTING_PREDICT: ChannelTable<BoostingPredictChannels> = {
+  ...treeAccountChannels('the raw prediction', 'outputs'),
   'query/score': onceChannel('the raw prediction of each query', valueTypes.float64(['queries', 'outputs'])),
   'query/stages': onceChannel(
     'the raw prediction after each stage',

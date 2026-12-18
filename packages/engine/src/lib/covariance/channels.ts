@@ -228,10 +228,13 @@ export interface ScatterFitChannels {
   readonly 'solver/change': RealSteps
   /** The scatter at every iteration (for Tyler's, at trace equal to the number of features). */
   readonly 'solver/scatter': TensorSteps
+  /** The weight of each row under that scatter: what the next iteration gives it. */
+  readonly 'solver/weights': TensorSteps
 }
 
 /** The fit channels of `tylerScatterEstimator` and `mEstimatorScatterEstimator`. */
 export const SCATTER_FIT: ChannelTable<ScatterFitChannels> = {
   'solver/change': real('the largest change of the scatter, relative to its largest entry', 'lower'),
   'solver/scatter': float64('the scatter matrix at the iteration', 'features', 'features'),
+  'solver/weights': float64('the weight of each row under that scatter (0 for a row at the location)', 'rows'),
 }

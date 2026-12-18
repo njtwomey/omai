@@ -39,7 +39,9 @@ const regressors = [
 ] as const
 
 const few = { nEstimators: 4 }
-const leaves = { same: { apply: 'query/leaves' } }
+// The contributions of trees add up from a baseline that is a channel, not a fitted parameter: `trees/shap.test.ts`.
+const leaves = { same: { apply: 'query/leaves' }, sums: [] }
+const boosted = { same: { decisionFunction: 'query/score' }, sums: [] }
 // The terms of a glass box add up to its score from the model's intercept.
 const terms: readonly Sum[] = [
   {
@@ -66,17 +68,11 @@ const ROWS: readonly ChannelRow[] = [
   }),
   row('extraTreesClassifier', () => ensembles.extraTreesClassifier(few), two, leaves),
   row('extraTreesRegressor', () => ensembles.extraTreesRegressor(few), one, leaves),
-  row('gradientBoostingClassifier', () => ensembles.gradientBoostingClassifier(few), two, {
-    same: { decisionFunction: 'query/score' },
-  }),
-  row('gradientBoostingRegressor', () => ensembles.gradientBoostingRegressor(few), one, {
-    same: { decisionFunction: 'query/score' },
-  }),
-  row('gradientBoostingSurvival', () => ensembles.gradientBoostingSurvival(few), lifetimes, {
-    same: { decisionFunction: 'query/score' },
-  }),
-  row('histGradientBoostingClassifier', () => ensembles.histGradientBoostingClassifier(few), two),
-  row('histGradientBoostingRegressor', () => ensembles.histGradientBoostingRegressor(few), one),
+  row('gradientBoostingClassifier', () => ensembles.gradientBoostingClassifier(few), two, boosted),
+  row('gradientBoostingRegressor', () => ensembles.gradientBoostingRegressor(few), one, boosted),
+  row('gradientBoostingSurvival', () => ensembles.gradientBoostingSurvival(few), lifetimes, boosted),
+  row('histGradientBoostingClassifier', () => ensembles.histGradientBoostingClassifier(few), two, { sums: [] }),
+  row('histGradientBoostingRegressor', () => ensembles.histGradientBoostingRegressor(few), one, { sums: [] }),
   row('ngboost', () => ensembles.ngboost(few), one, { same: { parameters: 'query/parameters' } }),
   row('quantileForest', () => ensembles.quantileForest(few), one, { same: { predictWeights: 'query/weights' } }),
   row('randomForestClassifier', () => ensembles.randomForestClassifier(few), two, leaves),

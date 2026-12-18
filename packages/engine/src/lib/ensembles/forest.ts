@@ -38,6 +38,7 @@ import {
 } from '../trace/index.ts'
 import type { Criterion, RegressionCriterion } from '../trees/criteria.ts'
 import { type GrowOptions, growTree, type MaxFeatures, type TreeData, treeData } from '../trees/grow.ts'
+import { treeContributions } from '../trees/shap.ts'
 import { applyTree, type FittedTree, leafCount, treeFeatureImportances, treeOutputs } from '../trees/tree.ts'
 import { stagesFromRun } from './_stages.ts'
 import {
@@ -181,7 +182,13 @@ function forestChain(p: ForestParams): Chain<EnsembleAnswers, ForestPredictChann
           1,
         ) as Tensor<'int32'>,
     )
-    const channels = { 'query/members': members, 'query/leaves': leaves }
+    const account = step('account', () => treeContributions(p.trees, x))
+    const channels = {
+      'query/members': members,
+      'query/leaves': leaves,
+      'query/contributions': step('query/contributions', () => account().contributions),
+      'query/baseline': step('query/baseline', () => account().baseline),
+    }
     if (!classifier) {
       const predicted = step('predicted', () => {
         const { mean } = average()

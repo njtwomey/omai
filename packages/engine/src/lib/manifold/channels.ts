@@ -107,6 +107,8 @@ export interface TsneFitChannels {
   readonly 'solver/kl': RealSteps
   readonly 'solver/gradNorm': RealSteps
   readonly 'solver/embedding': TensorSteps
+  /** The calibrated bandwidth of each row's Gaussian, written once as the run ends. */
+  readonly 'solver/bandwidth': Tensor<'float64'>
 }
 
 /** The fit channels of `tsne`. */
@@ -114,18 +116,31 @@ export const TSNE_FIT: ChannelTable<TsneFitChannels> = {
   'solver/kl': real('the KL divergence between the data and embedding affinities', 'lower'),
   'solver/gradNorm': real('the norm of the gain-scaled gradient', 'lower'),
   'solver/embedding': embedding,
+  'solver/bandwidth': onceChannel(
+    "each row's bandwidth sigma, found so that its neighbours have the perplexity asked for",
+    valueTypes.float64(['rows']),
+  ),
 }
 
 /** What a fit by UMAP can report. */
 export interface UmapFitChannels {
   readonly 'solver/crossEntropy': RealSteps
   readonly 'solver/embedding': TensorSteps
+  /** The scale of each row's memberships, written once as the run ends. */
+  readonly 'solver/sigma': Tensor<'float64'>
+  /** The distance to each row's nearest neighbour, taken off before the scale, written once as the run ends. */
+  readonly 'solver/rho': Tensor<'float64'>
 }
 
 /** The fit channels of `umap`. */
 export const UMAP_FIT: ChannelTable<UmapFitChannels> = {
   'solver/crossEntropy': real('the fuzzy cross-entropy between the graph and the embedding', 'lower'),
   'solver/embedding': embedding,
+  'solver/sigma': onceChannel(
+    "each row's sigma, found so that its memberships sum to log2 of the neighbours",
+    valueTypes.float64(['rows']),
+  ),
+  'solver/rho': onceChannel("the distance to each row's nearest neighbour", valueTypes.float64(['rows'])),
 }
 
 /** What a fit of a self-organising map can report. */

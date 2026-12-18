@@ -29,7 +29,7 @@ import {
   transpose,
   type Value,
 } from '../../tensor/index.ts'
-import { inputNames } from '../_shared.ts'
+import { inputNames, recordedFit } from '../_shared.ts'
 import { NO_CHANNELS, type NoChannels, type TransformerAnswers } from '../bases/observable.ts'
 import { observableEstimator } from '../bases/observable-direct.ts'
 import { fromView, matrixView } from '../validation.ts'
@@ -100,7 +100,7 @@ export function whitening(
           method: choice(['zca', 'pca', 'cholesky']),
           epsilon: real(0, 1, { label: 'added to the eigenvalues' }),
         }),
-      fit: (data, h) => {
+      fit: recordedFit('whitening', (data, h) => {
         const x = fromView(matrixView(data.x, 'whitening', { minSamples: 2 }))
         const n = x.shape[0] ?? 0
         const d = x.shape[1] ?? 0
@@ -141,7 +141,7 @@ export function whitening(
           inverse: toArray(inverse) as number[][],
           eigenvalues: toFlat(values),
         }
-      },
+      }),
       chain: (p) => {
         const d = p.mean.length
         const mu = tensor(p.mean)

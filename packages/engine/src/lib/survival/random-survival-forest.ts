@@ -13,11 +13,14 @@ import { OmaiError } from '../base/index.ts'
 import {
   type Chain,
   type DirectValue,
+  type FitOptions,
+  type IterativeSessionOptions,
   type LearnData,
   type NoChannels,
-  type ObservableDirectEstimator,
   type ObservableFitOptions,
-  observableEstimator,
+  type SteppedEstimator,
+  steppedEstimator,
+  timedSteps,
   type Verbs,
   type WrittenChoices,
 } from '../learn/index.ts'
@@ -597,9 +600,10 @@ export interface SurvivalForestAnswers {
 /** A fitted forest as the estimator returns it: the forest's verbs, its parameters and the tape of its fit. */
 export type SurvivalForestValue = DirectValue<SurvivalForestParams, FittedSurvivalForest & Verbs>
 
-type Direct<FC, C> = ObservableDirectEstimator<
+type Direct<FC, C> = SteppedEstimator<
   SurvivalForestHyper,
-  SurvivalForestValue,
+  SurvivalForestParams,
+  FittedSurvivalForest & Verbs,
   SurvivalForestAnswers,
   SurvivalForestFitChannels,
   SurvivalForestPredictChannels,
@@ -609,10 +613,14 @@ type Direct<FC, C> = ObservableDirectEstimator<
 
 /** The random survival forest estimator: `fit` grows the trees and returns the fitted forest. */
 export interface SurvivalForestEstimator<FC = NoChannels, C = NoChannels>
-  extends Omit<Direct<FC, C>, 'fit' | 'with' | 'withObservables'> {
+  extends Omit<Direct<FC, C>, 'fit' | 'with' | 'withObservables' | 'method' | 'session'> {
   readonly hyper: SurvivalForestHyper
   /** The forest as an algorithm, for a traced or stepped run. */
   algorithm(data: SurvivalForestData): Algorithm<SurvivalForestState>
+  /** The method of the fit on a dataset. */
+  method(data: SurvivalForestData): ReturnType<Direct<FC, C>['method']>
+  /** A session of the fit, one tree a step, with the forest so far at any reached step. */
+  session(data: SurvivalForestData, options?: IterativeSessionOptions): ReturnType<Direct<FC, C>['session']>
   /** Grow the forest. */
   fit(
     data: SurvivalForestData,
@@ -676,6 +684,9 @@ function forestEstimator(inner: Direct<NoChannels, NoChannels>): SurvivalForestE
     ...inner,
     hyper: inner.hyper,
     algorithm: (data: SurvivalForestData) => survivalForestAlgorithm(data, inner.hyper),
+    method: (data: SurvivalForestData) => inner.method(data as unknown as LearnData),
+    session: (data: SurvivalForestData, options?: IterativeSessionOptions) =>
+      inner.session(data as unknown as LearnData, options),
     fit: (data: SurvivalForestData, run?: ObservableFitOptions<SurvivalForestFitChannels, never>) =>
       inner.fit(data as unknown as LearnData, run),
     withObservables: (choices: object) =>
@@ -706,13 +717,14 @@ function forestEstimator(inner: Direct<NoChannels, NoChannels>): SurvivalForestE
  */
 export function randomSurvivalForest(hyper: Partial<SurvivalForestHyper> = {}): SurvivalForestEstimator {
   const defaults = survivalForestDefaults(hyper)
-  const inner = observableEstimator<
+  const inner = steppedEstimator<
     SurvivalForestHyper,
     SurvivalForestParams,
     FittedSurvivalForest & Verbs,
     SurvivalForestAnswers,
     SurvivalForestFitChannels,
-    SurvivalForestPredictChannels
+    SurvivalForestPredictChannels,
+    SurvivalForestState
   >(
     {
       name: 'random-survival-forest',
@@ -724,8 +736,8 @@ export function randomSurvivalForest(hyper: Partial<SurvivalForestHyper> = {}): 
         const data = given as unknown as SurvivalForestData
         const prep = prepare(data, 'randomSurvivalForest')
         const { tracer, policy, parent } = options
-        const { state } = runAlgorithm(survivalForestAlgorithm(data, h), {
-          key: options.key ?? makeKey(0),
+        const { state } = runAlgorithm(timedSteps(survivalForestAlgorithm(data, h), report.span), {
+          key: forestKey(options),
           ...(tracer === undefined ? {} : { tracer }),
           ...(policy === undefined ? {} : { policy }),
           ...(parent === undefined ? {} : { parent }),
@@ -734,21 +746,44 @@ export function randomSurvivalForest(hyper: Partial<SurvivalForestHyper> = {}): 
         for (const [i, tree] of state.trees.entries()) {
           const at = report.at(i)
           at('forest/trees', () => i + 1)
-          at('forest/leaves', () => tree.feature.filter((f) => f < 0).length)
+          at('forest/leaves', () => leavesOf(tree))
         }
-        return {
-          x: Array.from(prep.x),
-          features: prep.p,
-          time: Array.from(prep.time),
-          event: Array.from(prep.event),
-          trees: state.trees,
-          inBag: state.inBag,
-        }
+        return paramsOfForest(prep, state)
       },
       chain: (params) => forestChain(params),
       verbs: (params) => forestOf(params).forest,
+    },
+    {
+      open: (given, h, options) => {
+        const data = given as unknown as SurvivalForestData
+        const prep = prepare(data, 'randomSurvivalForest')
+        return {
+          algorithm: survivalForestAlgorithm(data, h),
+          params: (state) => paramsOfForest(prep, state),
+          observe: (state) => {
+            const last = state.trees.at(-1)
+            return last === undefined ? {} : { 'forest/trees': state.trees.length, 'forest/leaves': leavesOf(last) }
+          },
+          key: forestKey(options),
+          maxSteps: h.trees,
+        }
+      },
     },
     defaults,
   )
   return forestEstimator(inner)
 }
+
+// The key a forest is grown under when a fit is given none.
+const forestKey = (options: FitOptions): Key => options.key ?? makeKey(0)
+
+const leavesOf = (tree: SurvivalTree): number => tree.feature.filter((f) => f < 0).length
+
+const paramsOfForest = (prep: Prepared, state: SurvivalForestState): SurvivalForestParams => ({
+  x: Array.from(prep.x),
+  features: prep.p,
+  time: Array.from(prep.time),
+  event: Array.from(prep.event),
+  trees: state.trees,
+  inBag: state.inBag,
+})

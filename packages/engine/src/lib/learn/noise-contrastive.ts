@@ -5,28 +5,33 @@
  * the model's and the noise's log densities, whose difference is what the discrimination reads.
  */
 
-import { OmaiError } from '../base/index.ts'
+import { type Json, OmaiError } from '../base/index.ts'
 import { key as makeKey } from '../random/index.ts'
 import {
   type NceFit,
   type NceOptions,
-  noiseContrastiveEstimation,
+  type NceProblem,
+  newtonMleTraining,
+  noiseContrastiveProblem,
   type RankingNceOptions,
-  rankingNce,
+  rankingNceProblem,
 } from '../stats/index.ts'
 import { add, asTensor, mean, sub, type Tensor, type TensorLike, toFlat, type Value } from '../tensor/index.ts'
 import {
   type ChannelTable,
   onceChannel,
   type RealSteps,
+  runAlgorithm,
+  stateFromJson,
+  stateToJson,
   stepChannels,
   type Tracer,
   tee,
   valueTypes,
 } from '../trace/index.ts'
 import type { Chain, FitReport } from './bases/observable.ts'
-import { type DirectValue, type ObservableDirectEstimator, observableEstimator } from './bases/observable-direct.ts'
 import type { FitOptions, LearnData, Verbs } from './estimator.ts'
+import { type SteppedEstimator, type SteppedLoop, steppedEstimator, timedSteps } from './stepped.ts'
 
 /** What a noise-contrastive fit records at every solver step. */
 export interface NceFitChannels {
@@ -107,18 +112,20 @@ export interface RankingNceVerbs extends Verbs {
 }
 
 /** A density estimator fitted by noise contrast. */
-export type NceEstimator = ObservableDirectEstimator<
+export type NceEstimator = SteppedEstimator<
   NceHyper,
-  DirectValue<NceParams, NceVerbs>,
+  NceParams,
+  NceVerbs,
   NceAnswers,
   NceFitChannels,
   NcePredictChannels
 >
 
 /** A conditional model fitted by ranking, with observables. */
-export type RankingNceEstimator = ObservableDirectEstimator<
+export type RankingNceEstimator = SteppedEstimator<
   RankingNceHyper,
-  DirectValue<NceParams, RankingNceVerbs>,
+  NceParams,
+  RankingNceVerbs,
   RankingNceAnswers,
   NceFitChannels,
   NcePredictChannels,
@@ -126,6 +133,60 @@ export type RankingNceEstimator = ObservableDirectEstimator<
   Record<never, never>,
   { readonly context?: TensorLike }
 >
+
+// A state of the solver with the count of its steps, which a generic solver does not keep.
+type NceState = { readonly solver: unknown; readonly taken: number }
+
+// The loop of a noise-contrastive fit: the solver of the slot on the problem, as `newtonMle` runs it.
+function nceLoop(problem: NceProblem, h: Pick<NceHyper, 'solver' | 'maxIterations'>): SteppedLoop<NceState, NceParams> {
+  const training = newtonMleTraining(problem.logLikelihood, problem.eta0, {
+    ...(h.solver === undefined ? {} : { solver: h.solver }),
+    ...(h.maxIterations === undefined ? {} : { maxIterations: h.maxIterations }),
+  })
+  const solver = training.algorithm
+  return {
+    algorithm: {
+      name: solver.name,
+      config: solver.config,
+      init: (key, watching) => ({ solver: solver.init(key, watching), taken: 0 }),
+      step: (s, ctx) => ({ solver: solver.step(s.solver, ctx), taken: s.taken + 1 }),
+      done: (s, t) => solver.done?.(s.solver, t),
+      reason: (s, t, status) => solver.reason?.(s.solver, t, status),
+      serialise: (s) => ({ solver: (solver.serialise ?? stateToJson)(s.solver), taken: s.taken }),
+      deserialise: (json) => {
+        const { solver: inner, taken } = json as unknown as { readonly solver: Json; readonly taken: number }
+        return { solver: (solver.deserialise ?? stateFromJson)(inner), taken }
+      },
+    },
+    params: (s) => paramsOf(problem.fit(training.result(s.solver, s.taken))),
+    observe: (s) => {
+      const metrics = solver.observe?.(s.solver, s.taken).metrics ?? {}
+      const loss = metrics['loss']
+      return {
+        'solver/logLikelihood': metrics['logLikelihood'] ?? (loss === undefined ? undefined : -loss),
+        'solver/gradientNorm': metrics['gradientNorm'] ?? metrics['gradNorm'],
+      }
+    },
+    // The key `runAlgorithm` uses when a fit gives it none.
+    key: makeKey(0),
+    maxSteps: training.maxSteps,
+  }
+}
+
+const NCE_QUANTITIES = { 'solver/logLikelihood': 'objective', 'solver/gradientNorm': 'stationarity' } as const
+
+// The problems of the two fits, from the data and the hyperparameters.
+function densityProblem(data: LearnData, h: NceHyper, options: FitOptions): NceOptions {
+  const { seed, ...spec } = h
+  return { ...spec, data: data.x, key: keyFor(options, seed) }
+}
+
+function rankingProblem(data: LearnData, h: RankingNceHyper, options: FitOptions): RankingNceOptions {
+  if (data.x === undefined) throw new OmaiError('value', 'rankingNceEstimator: x is required')
+  const { seed, ...spec } = h
+  const conditional = data.y === undefined ? { data: data.x } : { data: data.y, context: data.x }
+  return { ...spec, ...conditional, key: keyFor(options, seed) }
+}
 
 // The solver's steps, heard from its tape: Newton's names, or a generic solver's loss (the negative log likelihood).
 function solverEvents(report: FitReport<NceFitChannels>, tracer: Tracer | undefined): Tracer {
@@ -150,6 +211,24 @@ const paramsOf = (fit: NceFit): NceParams => ({
   iterations: fit.iterations,
 })
 
+// The fit of a problem: the solver of the slot run as `newtonMle` runs it, its steps heard and timed.
+function solve(
+  problem: NceProblem,
+  h: Pick<NceHyper, 'solver' | 'maxIterations'>,
+  options: FitOptions,
+  report: FitReport<NceFitChannels>,
+): NceParams {
+  const training = newtonMleTraining(problem.logLikelihood, problem.eta0, {
+    ...(h.solver === undefined ? {} : { solver: h.solver }),
+    ...(h.maxIterations === undefined ? {} : { maxIterations: h.maxIterations }),
+  })
+  const { state, steps } = runAlgorithm(timedSteps(training.algorithm, report.span), {
+    tracer: solverEvents(report, options.tracer),
+    maxSteps: training.maxSteps,
+  })
+  return paramsOf(problem.fit(training.result(state, steps)))
+}
+
 const keyFor = (options: FitOptions, seed: number | undefined) => options.key ?? makeKey(seed ?? 0)
 
 /**
@@ -172,28 +251,23 @@ const keyFor = (options: FitOptions, seed: number | undefined) => options.key ??
  * ```
  */
 export function nceEstimator(hyper: NceHyper): NceEstimator {
-  return observableEstimator<NceHyper, NceParams, NceVerbs, NceAnswers, NceFitChannels, NcePredictChannels>(
+  return steppedEstimator<NceHyper, NceParams, NceVerbs, NceAnswers, NceFitChannels, NcePredictChannels, NceState>(
     {
       name: 'noise-contrastive',
       kind: 'density',
       defaults: hyper,
       channels: { fit: NCE_FIT, predict: NCE_PREDICT },
-      fit: (data, h, options, report) => {
-        const { seed, ...spec } = h
-        return paramsOf(
-          noiseContrastiveEstimation({
-            ...spec,
-            data: data.x,
-            key: keyFor(options, seed),
-            tracer: solverEvents(report, options.tracer),
-          }),
-        )
-      },
+      fit: (data, h, options, report) =>
+        solve(noiseContrastiveProblem(densityProblem(data, h, options)), h, options, report),
       chain: (p, h) => densityChain(p, h),
       verbs: (_p, _h, chain) => {
         const logDensity = (x: TensorLike): Tensor => chain(x).answers.logDensity()
         return { logDensity, score: (data) => Number(toFlat(mean(logDensity(data.x)))[0]) }
       },
+    },
+    {
+      quantities: NCE_QUANTITIES,
+      open: (data, h, options) => nceLoop(noiseContrastiveProblem(densityProblem(data, h, options)), h),
     },
     hyper,
   )
@@ -232,13 +306,14 @@ const densityChain =
  * ```
  */
 export function rankingNceEstimator(hyper: RankingNceHyper): RankingNceEstimator {
-  return observableEstimator<
+  return steppedEstimator<
     RankingNceHyper,
     NceParams,
     RankingNceVerbs,
     RankingNceAnswers,
     NceFitChannels,
     NcePredictChannels,
+    NceState,
     { readonly context?: TensorLike }
   >(
     {
@@ -246,19 +321,7 @@ export function rankingNceEstimator(hyper: RankingNceHyper): RankingNceEstimator
       kind: 'other',
       defaults: hyper,
       channels: { fit: NCE_FIT, predict: NCE_PREDICT },
-      fit: (data, h, options, report) => {
-        if (data.x === undefined) throw new OmaiError('value', 'rankingNceEstimator: x is required')
-        const { seed, ...spec } = h
-        const conditional = data.y === undefined ? { data: data.x } : { data: data.y, context: data.x }
-        return paramsOf(
-          rankingNce({
-            ...spec,
-            ...conditional,
-            key: keyFor(options, seed),
-            tracer: solverEvents(report, options.tracer),
-          }),
-        )
-      },
+      fit: (data, h, options, report) => solve(rankingNceProblem(rankingProblem(data, h, options)), h, options, report),
       chain: (p, h) => (x, step, options) => {
         const logModel = step(
           'query/logModel',
@@ -274,6 +337,10 @@ export function rankingNceEstimator(hyper: RankingNceHyper): RankingNceEstimator
         scores: (observations, context) =>
           chain(observations, context === undefined ? {} : { context }).answers.scores(),
       }),
+    },
+    {
+      quantities: NCE_QUANTITIES,
+      open: (data, h, options) => nceLoop(rankingNceProblem(rankingProblem(data, h, options)), h),
     },
     hyper,
   )

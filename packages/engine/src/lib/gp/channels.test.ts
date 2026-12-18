@@ -86,3 +86,23 @@ describe('what lies behind a Gaussian-process prediction', () => {
     expect(model.fit({ x, y }).run.events.map((e) => e.type)).toEqual(['run', 'end'])
   })
 })
+
+describe('which quantity each spread is', () => {
+  // Far from every training row the kernel says nothing: what is left of a spread is the prior and the noise.
+  const far = [[1e3, 1e3]]
+  const spread = (value: unknown): number => toFlat(value as Tensor)[0] as number
+
+  it('is of the latent function for Gaussian-process regression: the noise is not in it', () => {
+    const fitted = gp.gpRegression
+      .with({ alpha: 0.5, optimise: false })
+      .withObservables({ predict: { 'query/std': true } })
+      .fit({ x, y })
+    // The default kernel has unit variance, so this is 1: with the noise of 0.5 it would be sqrt(1.5).
+    expect(spread(fitted.query(far).observed['query/std'])).toBeCloseTo(1, 12)
+  })
+
+  it('is of a new observation for the relevance vector machine: the noise is in it', () => {
+    const fitted = gp.relevanceVectorMachine.withObservables({ predict: { 'query/std': true } }).fit({ x, y })
+    expect(spread(fitted.query(far).observed['query/std'])).toBeGreaterThanOrEqual(1 / Math.sqrt(fitted.params.noise))
+  })
+})

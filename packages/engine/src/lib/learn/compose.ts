@@ -19,7 +19,7 @@ import {
   type Run,
   runAlgorithm,
 } from '../trace/index.ts'
-import { innerFitOptions, inputNames, keyFor, runOptionsFor } from './_shared.ts'
+import { innerFitOptions, inputNames, keyFor, nestedFit, runOptionsFor } from './_shared.ts'
 import { parametersOf, rowTargetsOf, STAGE_ROWS, stageDataOf, surfaceAndLossOf } from './_stages.ts'
 import { verbChain } from './bases/defined.ts'
 import { type Chain, NO_CHANNELS, type NoChannels, type PredictChain } from './bases/observable.ts'
@@ -816,16 +816,17 @@ function featureUnionParts(
     channels: { fit: NO_CHANNELS, predict: NO_CHANNELS },
     chain: (fitted) => verbChain({ transform: fitted.transform }),
     verbs: () => ({}),
-    fit: (data, fitOptions) => {
-      const d = matrixView(data.x, 'featureUnion', { allowNaN: true }).d
-      const key = keyFor(fitOptions, 'featureUnion')
-      return build(
-        transformers.map(([, t], i) =>
-          t === 'drop' ? undefined : t.fit(data, innerFitOptions(fitOptions, foldIn(key, i), fitOptions.parent)),
-        ),
-        d,
-      )
-    },
+    fit: (data, fitOptions) =>
+      nestedFit('feature-union', fitOptions, (parent) => {
+        const d = matrixView(data.x, 'featureUnion', { allowNaN: true }).d
+        const key = keyFor(fitOptions, 'featureUnion')
+        return build(
+          transformers.map(([, t], i) =>
+            t === 'drop' ? undefined : t.fit(data, innerFitOptions(fitOptions, foldIn(key, i), parent)),
+          ),
+          d,
+        )
+      }),
     revive: (params) => {
       const p = params as FittedComposite['params']
       const fitted = transformers.map(([, t], i) => {
@@ -969,21 +970,22 @@ function columnTransformerParts(
     channels: { fit: NO_CHANNELS, predict: NO_CHANNELS },
     chain: (fitted) => verbChain({ transform: fitted.transform }),
     verbs: () => ({}),
-    fit: (data, fitOptions) => {
-      const m = matrixView(data.x, 'columnTransformer', { allowNaN: true })
-      const key = keyFor(fitOptions, 'columnTransformer')
-      return build(
-        plan(m.d).map(([, t, cols], i) =>
-          t === 'drop' || t === 'passthrough'
-            ? undefined
-            : t.fit(
-                { ...data, x: fromView(takeColumns(m, cols)) },
-                innerFitOptions(fitOptions, foldIn(key, i), fitOptions.parent),
-              ),
-        ),
-        m.d,
-      )
-    },
+    fit: (data, fitOptions) =>
+      nestedFit('column-transformer', fitOptions, (parent) => {
+        const m = matrixView(data.x, 'columnTransformer', { allowNaN: true })
+        const key = keyFor(fitOptions, 'columnTransformer')
+        return build(
+          plan(m.d).map(([, t, cols], i) =>
+            t === 'drop' || t === 'passthrough'
+              ? undefined
+              : t.fit(
+                  { ...data, x: fromView(takeColumns(m, cols)) },
+                  innerFitOptions(fitOptions, foldIn(key, i), parent),
+                ),
+          ),
+          m.d,
+        )
+      }),
     revive: (params) => {
       const p = params as FittedComposite['params']
       return build(
@@ -1147,26 +1149,24 @@ function transformedTargetParts(
     channels: { fit: NO_CHANNELS, predict: TARGET_PREDICT },
     chain: (built) => chains.get(built) as Chain<{ readonly predicted: Tensor }, TargetPredictChannels>,
     verbs: () => ({}),
-    fit: (data, fitOptions) => {
-      const y = targetVector(requireTargets(data, 'transformedTargetRegressor'), 'transformedTargetRegressor')
-      const key = keyFor(fitOptions, 'transformedTargetRegressor')
-      const transformer = hyper.transformer?.fit(
-        { x: columnOf(y) },
-        innerFitOptions(fitOptions, foldIn(key, 0), fitOptions.parent),
-      )
-      const yt = forwardOf(transformer)(y)
-      const back = inverseOf(transformer)(yt)
-      for (let i = 0; i < y.length; i++) {
-        if (Math.abs((back[i] ?? 0) - (y[i] ?? 0)) > 1e-7 * (1 + Math.abs(y[i] ?? 0))) {
-          throw new OmaiError('value', 'transformedTargetRegressor: the inverse does not invert the transform on y')
+    fit: (data, fitOptions) =>
+      nestedFit('transformed-target-regressor', fitOptions, (parent) => {
+        const y = targetVector(requireTargets(data, 'transformedTargetRegressor'), 'transformedTargetRegressor')
+        const key = keyFor(fitOptions, 'transformedTargetRegressor')
+        const transformer = hyper.transformer?.fit(
+          { x: columnOf(y) },
+          innerFitOptions(fitOptions, foldIn(key, 0), parent),
+        )
+        const yt = forwardOf(transformer)(y)
+        const back = inverseOf(transformer)(yt)
+        for (let i = 0; i < y.length; i++) {
+          if (Math.abs((back[i] ?? 0) - (y[i] ?? 0)) > 1e-7 * (1 + Math.abs(y[i] ?? 0))) {
+            throw new OmaiError('value', 'transformedTargetRegressor: the inverse does not invert the transform on y')
+          }
         }
-      }
-      const regressor = hyper.regressor.fit(
-        { ...data, y: yt },
-        innerFitOptions(fitOptions, foldIn(key, 1), fitOptions.parent),
-      )
-      return build(regressor, transformer)
-    },
+        const regressor = hyper.regressor.fit({ ...data, y: yt }, innerFitOptions(fitOptions, foldIn(key, 1), parent))
+        return build(regressor, transformer)
+      }),
     revive: (params) => {
       const p = params as { readonly regressor: Json; readonly transformer: Json }
       return build(
