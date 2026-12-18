@@ -44,6 +44,7 @@ import {
 import { feasibilityTask, lineThresholdProblem, twoViewClasses } from './classification-tasks.ts'
 import { dbnClickLogs } from './click-sessions.ts'
 import { anisotropicBlobs, oldFaithful, rings, unequalVarianceBlobs } from './clustering.ts'
+import { cocktailParty } from './cocktail-party.ts'
 import { eloGames, roundRobin } from './comparisons.ts'
 import {
   driftingTopics,
@@ -78,6 +79,7 @@ import { latentFactors } from './latent-factors.ts'
 import { makeClassification, makeMultilabelClassification } from './make-classification.ts'
 import { sCurve, severedSphere, swissRoll, torus } from './manifolds.ts'
 import { multiViewImages } from './multiview.ts'
+import { nestedClusters } from './nested-clusters.ts'
 import { fieldImage, signedDistance } from './neural-fields.ts'
 import { tuningTable } from './objectives.ts'
 import { antiderivativeOperator, burgersOperator, heatOperator } from './operators.ts'
@@ -317,6 +319,8 @@ export const datasetGenerators: Readonly<Record<string, DatasetGenerator>> = {
   spokenDigits,
   stepCurve,
   strokeGlyphs,
+  nestedClusters,
+  cocktailParty,
   survivalData,
   swissRoll,
   syntheticControlPanel,
@@ -479,6 +483,7 @@ export const datasetRegistry: DatasetRegistry = registry<DatasetEntry>([
     ['toySuperposition', 'Toy model of superposition'],
     ['sparseDictionary', 'Sparse codes through a dictionary'],
     ['sparseCodedSignal', 'Signals of a few atoms over a dictionary'],
+    ['nestedClusters', 'Groups on a random tree with merge heights'],
   ]),
   ...g('image', [
     ['barsAndStripes', 'Bars and stripes'],
@@ -559,7 +564,10 @@ export const datasetRegistry: DatasetRegistry = registry<DatasetEntry>([
     ['loggedBandit', 'Logged bandit'],
     ['offlineMdp', 'Offline MDP episodes'],
   ]),
-  ...g('audio', [['spokenDigits', 'Spoken digits (synthetic)']]),
+  ...g('audio', [
+    ['spokenDigits', 'Spoken digits (synthetic)'],
+    ['cocktailParty', 'Voices, a melody and percussion heard at microphones'],
+  ]),
   // Vendored real datasets, with the provenance their metadata records.
   vendoredEntry('iris', iris, {
     title: 'Iris',

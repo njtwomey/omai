@@ -17,13 +17,35 @@ import {
   unzip,
 } from '../data/index.ts'
 import { foldIn, type Key, normal, studentT, uniform } from '../random/index.ts'
+import { lfilter } from '../signal/index.ts'
 import { bool, choice, dict, int, real } from '../space/index.ts'
-import { fromStorage, type Tensor, toFlat, type Value } from '../tensor/index.ts'
+import {
+  abs,
+  add,
+  arange,
+  arctan2,
+  cos,
+  div,
+  fromStorage,
+  item,
+  max,
+  mod,
+  mul,
+  reshape,
+  sin,
+  sqrt,
+  square,
+  sub,
+  sum,
+  type Tensor,
+  toFlat,
+  type Value,
+} from '../tensor/index.ts'
 import { AIR_PASSENGERS_COLUMNS, AIR_PASSENGERS_SHA256 } from './_data/air-passengers.data.ts'
 import { COAL_COLUMNS, COAL_SHA256 } from './_data/coal.data.ts'
 import { NILE_COLUMNS, NILE_SHA256 } from './_data/nile.data.ts'
 import { SUNSPOT_SHA256, SUNSPOT_VALUES, SUNSPOT_YEARS } from './_data/sunspots.data.ts'
-import { stamp, vector } from './_util.ts'
+import { column, stamp, vector } from './_util.ts'
 
 /** The psi weights of the MA(infinity) form of an ARMA process: `x_t = sum_j psi_j e_{t-j}`. */
 function psiWeights(ar: readonly number[], ma: readonly number[], count: number): number[] {
@@ -256,8 +278,11 @@ export const sinusoids: DatasetGenerator<TimeSeriesData> = {
 
 /**
  * A seasonal series with known components for decomposition methods (STL, classical decomposition, seasonal ARIMA):
- * a linear trend, a seasonal pattern of `harmonics` sinusoids with period `period`, and AR(1) noise. The components
- * are `truth.latents.trend`, `seasonal` and `remainder`.
+ * a linear trend from `level`, a seasonal pattern of `harmonics` sinusoids with period `period` (the largest swing
+ * over a period is `amplitude`), and AR(1) noise. The components are `truth.latents.trend`, `seasonal` and
+ * `remainder`. `truth.extra` has the `level`, the `period`, and the `amplitudes` and `phases` of the harmonics, so
+ * the additive seasonal part is `sum_j amplitudes[j] cos(2 pi (j + 1) t / period - phases[j])` (a multiplicative swing
+ * is that, times the trend over ten).
  *
  * @index dataset Seasonal series with known components.
  * @example
@@ -279,7 +304,13 @@ export const seasonalSeries: DatasetGenerator<TimeSeriesData> = {
       description: 'Fourier harmonics making up the seasonal pattern.',
       default: 2,
     }),
+    level: real(-1000, 1000, { description: 'The level the trend starts from.', default: 10, label: 'starting level' }),
     trend: real(-10, 10, { description: 'The linear trend added per step.', default: 0.05, label: 'trend per step' }),
+    phase: real(0, 2 * Math.PI, {
+      description: 'The turn of the seasonal pattern in radians of the fundamental, in addition to its random shape.',
+      default: 0,
+      label: 'seasonal phase',
+    }),
     amplitude: real(0, 100, {
       description: 'The amplitude of the seasonal pattern.',
       default: 2,
@@ -306,31 +337,33 @@ export const seasonalSeries: DatasetGenerator<TimeSeriesData> = {
     const p = knobs['period'] as number
     const h = knobs['harmonics'] as number
     const slope = knobs['trend'] as number
+    const level = knobs['level'] as number
     const amp = knobs['amplitude'] as number
     const noise = knobs['noise'] as number
     const phi = knobs['phi'] as number
-    const coef = Array.from(normal(foldIn(k, 0), [h, 2]).data)
-    const shape = (t: number) => {
-      let s = 0
-      for (let j = 0; j < h; j++)
-        s +=
-          ((coef[2 * j] ?? 0) * Math.cos((2 * Math.PI * (j + 1) * t) / p) +
-            (coef[2 * j + 1] ?? 0) * Math.sin((2 * Math.PI * (j + 1) * t) / p)) /
-          (j + 1)
-      return s
+    const phase = knobs['phase'] as number
+    const orders = arange(1, h + 1)
+    const coef = normal(foldIn(k, 0), [h, 2])
+    const cosCoef = column(coef, 0)
+    const sinCoef = column(coef, 1)
+    // The seasonal pattern before scaling: harmonic j has weight 1 / j, and `phase` turns the fundamental.
+    const pattern = (t: Value): Value => {
+      const theta = mul(add(mul(reshape(t, [-1, 1]), (2 * Math.PI) / p), phase), reshape(orders, [1, -1]))
+      return sum(div(add(mul(cos(theta), cosCoef), mul(sin(theta), sinCoef)), orders), 1)
     }
-    let scale = 0
-    for (let t = 0; t < p; t++) scale = Math.max(scale, Math.abs(shape(t)))
-    const e = normal(foldIn(k, 1), [n]).data
-    const trend = Float64Array.from({ length: n }, (_, t) => 10 + slope * t)
-    const seasonal = Float64Array.from({ length: n }, (_, t) => {
-      const s = (amp * shape(t)) / (scale || 1)
-      return knobs['multiplicative'] === true ? (s * (trend[t] ?? 0)) / 10 : s
-    })
-    const remainder = new Float64Array(n)
-    for (let t = 0; t < n; t++)
-      remainder[t] = phi * (t > 0 ? (remainder[t - 1] ?? 0) : 0) + noise * Math.sqrt(1 - phi * phi) * (e[t] ?? 0)
-    const y = Float64Array.from({ length: n }, (_, t) => (trend[t] ?? 0) + (seasonal[t] ?? 0) + (remainder[t] ?? 0))
+    // The largest swing over one period is `amp`.
+    const scale = item(max(abs(pattern(arange(p))))) || 1
+    const steps = arange(n)
+    const trend = add(mul(steps, slope), level)
+    const swing = div(mul(pattern(steps), amp), scale)
+    // A multiplicative swing is proportional to the trend and equals `amp` where the trend is 10.
+    const seasonal = knobs['multiplicative'] === true ? div(mul(swing, trend), 10) : swing
+    const innovations = mul(normal(foldIn(k, 1), [n]), noise * Math.sqrt(1 - phi * phi))
+    const remainder = lfilter([1], [1, -phi], innovations)
+    const y = add(add(trend, seasonal), remainder)
+    // Harmonic j is amplitudes[j] cos(2 pi (j + 1) t / period - phases[j]).
+    const amplitudes = div(mul(div(sqrt(add(square(cosCoef), square(sinCoef))), orders), amp), scale)
+    const phases = mod(sub(arctan2(sinCoef, cosCoef), mul(orders, phase)), 2 * Math.PI)
     return {
       data: timeSeries(y, {
         samplingRate: 1,
@@ -338,9 +371,18 @@ export const seasonalSeries: DatasetGenerator<TimeSeriesData> = {
         meta: stamp('seasonalSeries', seasonalSeries.description, knobs),
       }),
       truth: {
-        latents: { trend: vector(trend), seasonal: vector(seasonal), remainder: vector(remainder) },
+        latents: { trend: trend as Tensor, seasonal: seasonal as Tensor, remainder: remainder as Tensor },
         noiseScale: noise,
-        extra: { period: p, slope, phi },
+        extra: {
+          period: p,
+          slope,
+          phi,
+          level,
+          harmonics: h,
+          amplitudes: amplitudes as Tensor,
+          phases: phases as Tensor,
+          multiplicative: knobs['multiplicative'] === true,
+        },
       },
     }
   },

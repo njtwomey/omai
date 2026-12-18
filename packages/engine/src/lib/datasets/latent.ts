@@ -20,8 +20,9 @@ export type SourceKind = 'laplace' | 'uniform' | 'sawtooth' | 'sine'
 /**
  * Independent sources mixed linearly: `x = A s (+ noise)`, with unit-variance non-Gaussian sources (Laplace, uniform,
  * sawtooth or sine waves of different frequencies) and a random mixing matrix. Features are the mixtures and the
- * targets the sources, so a recovery can be scored; the truth has the sources, the mixing matrix and its inverse, and
- * the sources' kind (non-Gaussian sources are what make the mixing identifiable, up to order, sign and scale).
+ * targets the sources, so a recovery can be scored; the truth has the sources, the mixing matrix and its inverse
+ * (`mixing` and `unmixing`), and the sources' kind (non-Gaussian sources are what make the mixing identifiable, up to
+ * order, sign and scale).
  *
  * @index dataset Linearly mixed independent sources.
  * @example
@@ -90,7 +91,7 @@ export const mixedSources: DatasetGenerator<RegressionData> = {
       truth: {
         noiseScale: sd,
         latents: { sources: matrix(s, n, m) },
-        extra: { mixing: a, kind },
+        extra: { mixing: a, unmixing: inv(a), kind },
       },
     }
   },

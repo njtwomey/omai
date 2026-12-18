@@ -3682,7 +3682,7 @@ none of those weights. Each file builds its specs with `specOf(category, inputs,
   rescaling); perplexity; distinct-n. The edit alignment, LCS and n-gram counts come from `text/similarity.ts` and
   `text/shingles.ts`; private `_ter.ts`.
 - `latent.ts`: latent-factor data with the factors as truth: `mixedSources` (non-Gaussian sources and their mixing
-  matrix, for ICA), `twoViews` (shared latent signals in two views, plus private factors with loading directions of their own and a
+  matrix and its inverse, for ICA), `twoViews` (shared latent signals in two views, plus private factors with loading directions of their own and a
   scale, `mixing: 'linear' | 'mlp'`; truth: shared and private factors, loadings, and for linear mixing the population
   canonical correlations, for CCA, PLS, deep CCA and multi-view contrastive learning), `toySuperposition` (sparse features with importances), `sparseDictionary` (sparse non-negative codes through a dictionary of unit directions, the plant a sparse autoencoder must recover; truth: codes, dictionary, coherence). `sparseCodedSignal` (exactly k signed atoms per signal over a unit-norm dictionary, the plant of dictionary learning and sparse coding; truth: codes, dictionary, supports, coherence).
 - `known-covariance.ts`: Gaussian data with a known population covariance, the test bed of the covariance estimators:
@@ -9053,7 +9053,8 @@ built from: `data`, `random`, `dists`, `probprog`, `stochastic`, `graph`, `text`
   to the detector's).
 - `timeseries.ts`: AR and ARMA processes (`armaProcess`, `arma`, with autocovariances and spectral densities),
   sinusoids in noise (`sinusoids`), uneven sampling (`sinusoids` with uneven times, `subsampleSeries`), seasonal
-  series with known components (`seasonalSeries`), airline passengers (`airPassengers`), `sunspots`, coal-mining
+  series with known components (`seasonalSeries`; truth: trend, seasonal and remainder, the level and the amplitude and phase
+  of every harmonic), airline passengers (`airPassengers`), `sunspots`, coal-mining
   disasters (`coalMiningDisasters` as events, `coalMiningCounts`), the annual flow of the Nile (`nile`, with its apparent
   level shift near 1898), an ECG record (`electrocardiogram`, remote).
 - `events.ts`: Poisson and Hawkes event data with true intensities: `poissonProcess`, `inhomogeneousPoisson`
@@ -9114,6 +9115,11 @@ built from: `data`, `random`, `dists`, `probprog`, `stochastic`, `graph`, `text`
   breathing variability in the intervals, baseline drift, noise, and ectopic beats that come early with a compensatory pause,
   annotated `V` as in MIT-BIH; truth: R-peak indices and times, intervals, ectopic flags, the clean signal) and the one-beat
   template `syntheticBeat`.
+- `cocktail-party.ts`: `cocktailParty`, voices, a melody and percussion heard by microphones with gains `1 / (distance + 0.1)`
+  (truth: sources, mixing, its pseudo-inverse, the places, the kinds, the sampling rate), and `cocktailPartySources`, the sources alone.
+- `nested-clusters.ts`: `nestedClusters`, groups of points whose centres are the leaves of a random binary tree (a coalescent),
+  moved apart by a random walk along its branches; truth: the tree as a linkage matrix with merge heights, the cophenetic
+  heights, the centres and `labelsAt(h)`, the labels when the tree is cut at height `h`.
 - `hyphenation.ts`: English hyphenation as sequence labelling: `hyphenationWords`, a deterministic sample (3984 words, every
   32nd eligible entry) of the public-domain Moby Hyphenator list (Project Gutenberg 3204), one tag per letter (`B` a hyphen
   follows), vendored by `oracle/datasets/hyphenation_words.py`; `hyphenationTables` (letter and vowel/consonant token
