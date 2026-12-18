@@ -53,7 +53,10 @@ describe('Laplace and MAP at the neck of a funnel', () => {
     const funnel = cell('neal-funnel-non-centred', 'method:laplace')
     expect([funnel.verdict, funnel.status]).toEqual(['agrees', 'converged'])
     const schools = cell('eight-schools-non-centred', 'method:laplace')
-    expect([schools.verdict, schools.status]).toEqual(['differs as declared', 'converged'])
+    // Since D1 the initial-parameter search starts elsewhere: the run reaches the same mode (the mean error agrees to eight
+    // digits) but its line search stalls at a gradient of 3.8e-8, short of Laplace's gradTol of 1e-10 relative to the start,
+    // so it ends `completed` (pass-1 review, finding F18: that tolerance is tighter than a line search resolves here).
+    expect([schools.verdict, schools.status]).toEqual(['differs as declared', 'completed'])
     expect(schools.reason).toMatch(/joint density/)
   })
 

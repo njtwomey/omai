@@ -19,7 +19,7 @@ const draw = (n: number, seed: number): LearnData => {
 }
 const train = draw(120, 1)
 // A fit keeps the network it built for a dataset object: a new object makes each fit build its own.
-const fresh = (): LearnData => ({ x: train.x, y: train.y })
+const fresh = (): LearnData => ({ ...train })
 
 interface Hyper {
   readonly p: number
