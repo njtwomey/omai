@@ -3,7 +3,9 @@
 of the published QIS.m of Ledoit and Wolf (2022, "Quadratic shrinkage for large covariance matrices", Bernoulli 28),
 with numpy `eigh` and broadcasting where the TypeScript loops: it guards the implementation against transcription
 errors, not the published formula against itself. The statistical behaviour (a lower Frobenius loss than the sample
-covariance and the Ledoit-Wolf shrinkage on spiked data) is tested in TypeScript."""
+covariance and the Ledoit-Wolf shrinkage on spiked data) is tested in TypeScript. The estimator and the stepped
+algorithm are checked against the same covariance and eigenvalues, and the estimator against the location,
+pseudo-inverse and squared Mahalanobis distances computed here with numpy."""
 
 import numpy as np
 import numpy.typing as npt
@@ -59,6 +61,18 @@ def sample_data(seed: int, n: int, p: int) -> Matrix:
     )
 
 
+def estimator_cases(name: str, x: Matrix, cov: Matrix) -> list[Case]:
+    """What the estimator adds to the covariance: the location, the pseudo-inverse and the distances of the rows."""
+    loc = np.asarray(x.mean(axis=0))
+    precision = np.linalg.pinv(cov, hermitian=True)
+    distances = np.einsum("ij,jk,ik->i", x - loc, precision, x - loc)
+    return [
+        case(f"{name}/estimatorLocation", "estimatorLocation", [x], loc, **TOL),
+        case(f"{name}/estimatorPrecision", "estimatorPrecision", [x], precision, rtol=1e-8, atol=1e-10),
+        case(f"{name}/estimatorMahalanobis", "estimatorMahalanobis", [x], distances, rtol=1e-8, atol=1e-10),
+    ]
+
+
 def cases() -> list[Case]:
     out: list[Case] = []
     # A square regime, a wide-sample one, one with more variables than observations, and a near-square one.
@@ -73,6 +87,7 @@ def cases() -> list[Case]:
         out.append(case(f"{name}/covariance", "covariance", [x], cov, **TOL))
         out.append(case(f"{name}/sampleEigenvalues", "sampleEigenvalues", [x], lam, **TOL))
         out.append(case(f"{name}/shrunkEigenvalues", "shrunkEigenvalues", [x], delta, **TOL))
+        out += estimator_cases(name, x, cov)
     centred = sample_data(7, 60, 20)
     centred = centred - centred.mean(axis=0)
     cov, _, delta = qis(centred, demean=False)

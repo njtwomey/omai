@@ -19,6 +19,15 @@
       "cases": 3
     },
     {
+      "fixture": "anomaly/isolation.json",
+      "source": "oracle/cases/anomaly/isolation.py",
+      "reference": {
+        "scikit-learn": "1.9.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 4
+    },
+    {
       "fixture": "anomaly/lof.json",
       "source": "oracle/cases/anomaly/lof.py",
       "reference": {
@@ -26,6 +35,32 @@
         "numpy": "2.5.4"
       },
       "cases": 11
+    },
+    {
+      "fixture": "anomaly/marginal_scores.json",
+      "source": "oracle/cases/anomaly/marginal_scores.py",
+      "reference": {
+        "numpy": "2.5.4"
+      },
+      "cases": 5
+    },
+    {
+      "fixture": "anomaly/neighbours.json",
+      "source": "oracle/cases/anomaly/neighbours.py",
+      "reference": {
+        "scikit-learn": "1.9.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 13
+    },
+    {
+      "fixture": "anomaly/pca_detector.json",
+      "source": "oracle/cases/anomaly/pca_detector.py",
+      "reference": {
+        "scikit-learn": "1.9.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 5
     },
     {
       "fixture": "causal/designs.json",
@@ -229,6 +264,15 @@
         "scikit-learn": "1.9.1",
         "numpy": "2.5.4"
       },
+      "cases": 14
+    },
+    {
+      "fixture": "covariance/model_selection.json",
+      "source": "oracle/cases/covariance/model_selection.py",
+      "reference": {
+        "scikit-learn": "1.9.1",
+        "numpy": "2.5.4"
+      },
       "cases": 4
     },
     {
@@ -256,7 +300,15 @@
       "reference": {
         "numpy": "2.5.4"
       },
-      "cases": 14
+      "cases": 26
+    },
+    {
+      "fixture": "covariance/poet.json",
+      "source": "oracle/cases/covariance/poet.py",
+      "reference": {
+        "numpy": "2.5.4"
+      },
+      "cases": 6
     },
     {
       "fixture": "covariance/rank.json",
@@ -274,7 +326,26 @@
         "scikit-learn": "1.9.1",
         "numpy": "2.5.4"
       },
-      "cases": 4
+      "cases": 6
+    },
+    {
+      "fixture": "covariance/scatter.json",
+      "source": "oracle/cases/covariance/scatter.py",
+      "reference": {
+        "statsmodels": "0.15.0",
+        "scipy": "1.18.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 12
+    },
+    {
+      "fixture": "covariance/shrinkage.json",
+      "source": "oracle/cases/covariance/shrinkage.py",
+      "reference": {
+        "scikit-learn": "1.9.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 8
     },
     {
       "fixture": "covariance/shrinkage_targets.json",
@@ -284,6 +355,14 @@
         "numpy": "2.5.4"
       },
       "cases": 45
+    },
+    {
+      "fixture": "covariance/spectral.json",
+      "source": "oracle/cases/covariance/spectral.py",
+      "reference": {
+        "numpy": "2.5.4"
+      },
+      "cases": 6
     },
     {
       "fixture": "covariance/student_t.json",
@@ -1537,6 +1616,15 @@
         "scipy": "1.18.1"
       },
       "cases": 8
+    },
+    {
+      "fixture": "gp/svgp.json",
+      "source": "oracle/cases/gp/svgp.py",
+      "reference": {
+        "gpytorch": "1.15.2",
+        "torch": "2.14.1"
+      },
+      "cases": 4
     },
     {
       "fixture": "graph/centrality.json",
@@ -3402,6 +3490,14 @@
       "cases": 84
     },
     {
+      "fixture": "mixture/bayesian_estimator.json",
+      "source": "oracle/cases/mixture/bayesian_estimator.py",
+      "reference": {
+        "scikit-learn": "1.9.1"
+      },
+      "cases": 4
+    },
+    {
       "fixture": "mixture/cluster_then_label.json",
       "source": "oracle/cases/mixture/cluster_then_label.py",
       "reference": {
@@ -3417,6 +3513,15 @@
         "scipy": "1.18.1"
       },
       "cases": 3
+    },
+    {
+      "fixture": "mixture/experts.json",
+      "source": "oracle/cases/mixture/experts.py",
+      "reference": {
+        "numpy": "2.5.4",
+        "scipy": "1.18.1"
+      },
+      "cases": 12
     },
     {
       "fixture": "mixture/gaussian_estimator.json",
@@ -5877,6 +5982,16 @@
       "cases": 36
     },
     {
+      "fixture": "survival/random_survival_forest.json",
+      "source": "oracle/cases/survival/random_survival_forest.py",
+      "reference": {
+        "numpy": "2.5.4",
+        "scipy": "1.18.1",
+        "statsmodels": "0.15.0"
+      },
+      "cases": 4
+    },
+    {
       "fixture": "survival/time_varying.json",
       "source": "oracle/cases/survival/time_varying.py",
       "reference": {
@@ -6482,13 +6597,21 @@
       "cases": 8
     },
     {
+      "fixture": "timeseries/bocpd_detector.json",
+      "source": "oracle/cases/timeseries/bocpd_detector.py",
+      "reference": {
+        "numpy": "2.5.4"
+      },
+      "cases": 6
+    },
+    {
       "fixture": "timeseries/cointegration.json",
       "source": "oracle/cases/timeseries/cointegration.py",
       "reference": {
         "statsmodels": "0.15.0",
         "numpy": "2.5.4"
       },
-      "cases": 148
+      "cases": 166
     },
     {
       "fixture": "timeseries/decomposable.json",
@@ -6528,10 +6651,27 @@
       "cases": 11
     },
     {
+      "fixture": "timeseries/learned_shapelets.json",
+      "source": "oracle/cases/timeseries/learned_shapelets.py",
+      "reference": {
+        "torch": "2.14.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 6
+    },
+    {
       "fixture": "timeseries/markov_switching.json",
       "source": "oracle/cases/timeseries/markov_switching.py",
       "reference": {
         "statsmodels": "0.15.0",
+        "numpy": "2.5.4"
+      },
+      "cases": 9
+    },
+    {
+      "fixture": "timeseries/online_detection.json",
+      "source": "oracle/cases/timeseries/online_detection.py",
+      "reference": {
         "numpy": "2.5.4"
       },
       "cases": 9
@@ -6544,6 +6684,15 @@
         "numpy": "2.5.4"
       },
       "cases": 20
+    },
+    {
+      "fixture": "timeseries/state_filters.json",
+      "source": "oracle/cases/timeseries/state_filters.py",
+      "reference": {
+        "filterpy": "1.4.5",
+        "numpy": "2.5.4"
+      },
+      "cases": 10
     },
     {
       "fixture": "timeseries/structural.json",
@@ -6571,6 +6720,14 @@
         "numpy": "2.5.4"
       },
       "cases": 34
+    },
+    {
+      "fixture": "timeseries/volatility.json",
+      "source": "oracle/cases/timeseries/volatility.py",
+      "reference": {
+        "numpy": "2.5.4"
+      },
+      "cases": 10
     },
     {
       "fixture": "trace/summaries.json",

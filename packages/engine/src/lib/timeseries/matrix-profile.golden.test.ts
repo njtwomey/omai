@@ -1,6 +1,8 @@
+import { expectMatches } from '../../testing/golden.ts'
 import { goldenSuite, type Params } from '../../testing/suite.ts'
 import { key } from '../random/index.ts'
 import { tensor } from '../tensor/index.ts'
+import { runAlgorithm } from '../trace/index.ts'
 import * as T from './index.ts'
 
 const num = (v: unknown, d: number): number => (typeof v === 'number' ? v : d)
@@ -29,9 +31,16 @@ goldenSuite('matrix-profile algorithms against STUMPY', 'methods/timeseries/matr
   },
   scrump: ([t], o) =>
     flat(T.scrump(t, num(o['m'], 8), { ...common(o), percentage: num(o['percentage'], 1), key: key(5) })),
-  stumpi: ([t, stream], o) => {
+  stumpi: ([t, stream], o, c) => {
     let s = T.stumpiInit(t, num(o['m'], 8), { egress: o['egress'] === true })
     for (const v of stream?.data ?? []) s = T.stumpiUpdate(s, Number(v))
-    return tensor([...Array.from(s.profile.P), ...Array.from(s.profile.I), ...Array.from(s.profile.IL)])
+    // The stepped algorithm appends the same values one per step.
+    const values = Array.from(stream?.data ?? [], Number)
+    const run = runAlgorithm(T.stumpiAlgorithm(t, num(o['m'], 8), values, { egress: o['egress'] === true }), {
+      maxSteps: values.length + 1,
+    }).state.profile
+    const flatten = (p: T.MatrixProfile) => tensor([...Array.from(p.P), ...Array.from(p.I), ...Array.from(p.IL)])
+    expectMatches(flatten(run), c.output, c.rtol, c.atol, `${c.name} (algorithm)`)
+    return flatten(s.profile)
   },
 })

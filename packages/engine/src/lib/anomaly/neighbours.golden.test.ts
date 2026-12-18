@@ -1,17 +1,20 @@
+import { expectMatches } from '../../testing/golden.ts'
 import { learnGolden, num, str } from '../../testing/learn.ts'
 import type { DistanceName } from '../distances/index.ts'
-import { type Tensor, toFlat } from '../tensor/index.ts'
-import { localOutlierFactor } from './neighbours.ts'
+import { type Tensor, tensor, toFlat } from '../tensor/index.ts'
+import { runAlgorithm } from '../trace/index.ts'
+import { localOutlierFactor, lofAlgorithm } from './neighbours.ts'
 
 const metric = (p: Readonly<Record<string, unknown>>): DistanceName => str(p, 'metric', 'euclidean') as DistanceName
 
 learnGolden('the local outlier factor against scikit-learn', 'anomaly/lof', {
-  train: (inputs, p) => {
+  train: (inputs, p, c) => {
     const [x] = inputs as [Tensor]
-    return {
-      scores: localOutlierFactor({ nNeighbors: num(p, 'k'), metric: metric(p), algorithm: 'brute' }).fit({ x }).params
-        .scores,
-    }
+    // The stepped algorithm gives the same factors as the estimator that wraps it.
+    const options = { nNeighbors: num(p, 'k'), metric: metric(p), algorithm: 'brute' } as const
+    const stepped = runAlgorithm(lofAlgorithm(x, options), { maxSteps: 3 }).state.lof
+    expectMatches(tensor(stepped), (c.output as { scores: unknown }).scores, c.rtol, c.atol, `${c.name} (algorithm)`)
+    return { scores: localOutlierFactor(options).fit({ x }).params.scores }
   },
   novel: (inputs, p) => {
     const [x, q] = inputs as [Tensor, Tensor]

@@ -1,6 +1,7 @@
 """Cointegration against statsmodels: the Engle-Granger test (`coint`) with its MacKinnon p-values and critical values
 for two and three series, Johansen's trace and maximum-eigenvalue tests (`coint_johansen`) over the deterministic orders
-and lag counts, and the vector error-correction model (`VECM`) by maximum likelihood with its forecasts."""
+and lag counts, the choice of the cointegration rank by the sequence of Johansen tests (`select_coint_rank`) and the
+vector error-correction model (`VECM`) by maximum likelihood with its forecasts."""
 
 import warnings
 from importlib.metadata import version
@@ -11,7 +12,7 @@ import numpy.typing as npt
 from omai_oracle.fixture import Case, case
 from omai_oracle.helpers import rng
 from statsmodels.tsa.stattools import coint
-from statsmodels.tsa.vector_ar.vecm import VECM, coint_johansen
+from statsmodels.tsa.vector_ar.vecm import VECM, coint_johansen, select_coint_rank
 
 REFERENCE: dict[str, str] = {"statsmodels": version("statsmodels"), "numpy": np.__version__}
 
@@ -88,6 +89,25 @@ def cases() -> list[Case]:
                     f"johansen/{det}/{kd}/evec", "johansenEvec", [y], np.abs(np.asarray(j.evec)), **TOL, det=det, kd=kd
                 )
             )
+    # The rank chosen by the sequence of Johansen tests (statsmodels' select_coint_rank): the first rank not rejected.
+    for det in (-1, 0, 1):
+        for method in ("trace", "maxeig"):
+            for signif in (0.01, 0.05, 0.1):
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore")
+                    sel: Any = select_coint_rank(y, det, 2, method=method, signif=signif)
+                out.append(
+                    case(
+                        f"rank/{det}/{method}/{signif}",
+                        "rank",
+                        [y],
+                        np.asarray(float(sel.rank)),
+                        det=det,
+                        kd=2,
+                        method=method,
+                        signif=signif,
+                    )
+                )
     two = y[:, :2]
     for det in ("n", "co", "ci", "lo", "li", "colo", "cili"):
         for kd, rank in ((1, 1), (2, 1)):
