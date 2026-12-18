@@ -1,8 +1,9 @@
 import { describe, it } from 'vitest'
 import { decode, expectMatches, loadFixture } from '../../testing/golden.ts'
-import { constantKernel, maternKernel, productKernel, rbfKernel, theta } from '../kernels/index.ts'
+import { constantKernel, gram, maternKernel, productKernel, rbfKernel, theta } from '../kernels/index.ts'
 import { type Tensor, tensor, toFlat } from '../tensor/index.ts'
-import { laplaceMarginal } from './approximations.ts'
+import { runAlgorithm } from '../trace/index.ts'
+import { epAlgorithm, laplaceAlgorithm, laplaceMarginal } from './approximations.ts'
 import { gpClassifier } from './classification.ts'
 
 describe('gpClassifier against scikit-learn (Laplace) and a GPML reference (EP)', () => {
@@ -29,6 +30,20 @@ describe('gpClassifier against scikit-learn (Laplace) and a GPML reference (EP)'
       const fitted = est.fit({ x, y }, { explain: false })
       expectMatches(fitted.params.logMarginalLikelihood, out['lml'], c.rtol, c.atol, `${c.name} lml`)
       expectMatches(fitted.predictProba(xt), out['proba'], c.rtol, c.atol, `${c.name} proba`)
+      // The stepped algorithms behind the estimator, run on the kernel matrix, reach the reference's marginal likelihood.
+      if (c.name.startsWith('laplace/fixed/') || ep) {
+        const K = gram(kernel, x)
+        const labels = Array.from(toFlat(y), (v) => (v === toFlat(y)[0] ? 0 : 1))
+        if (ep) {
+          const s = runAlgorithm(epAlgorithm(K, labels, { tol: 1e-8 }), { maxSteps: 100 * labels.length }).state
+          expectMatches(s.logMarginalLikelihood, out['lml'], c.rtol, c.atol, `${c.name} lml (epAlgorithm)`)
+          expectMatches(tensor(Array.from(s.tau)), out['tau'], c.rtol, c.atol, `${c.name} tau (epAlgorithm)`)
+          expectMatches(tensor(Array.from(s.nu)), out['nu'], c.rtol, c.atol, `${c.name} nu (epAlgorithm)`)
+        } else {
+          const s = runAlgorithm(laplaceAlgorithm(K, labels, { tol: 1e-10 }), { maxSteps: 100 }).state
+          expectMatches(s.logMarginalLikelihood, out['lml'], c.rtol, c.atol, `${c.name} lml (laplaceAlgorithm)`)
+        }
+      }
       if (out['gradient'] !== undefined) {
         const t = Array.from(toFlat(theta(kernel)))
         const labels = Array.from(toFlat(y), (v) => (v === toFlat(y)[0] ? 0 : 1))

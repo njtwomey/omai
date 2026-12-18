@@ -1236,6 +1236,15 @@
       "cases": 8
     },
     {
+      "fixture": "gp/svgp.json",
+      "source": "oracle/cases/gp/svgp.py",
+      "reference": {
+        "gpytorch": "1.15.2",
+        "torch": "2.14.1"
+      },
+      "cases": 4
+    },
+    {
       "fixture": "graph/centrality.json",
       "source": "oracle/cases/graph/centrality.py",
       "reference": {
