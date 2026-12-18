@@ -9,13 +9,13 @@ Part of [probprog](../../probprog.md).
 - function `dadvi`: Deterministic ADVI: L-BFGS on a fixed-draw ELBO of a Gaussian guide. `src/lib/probprog/variational/engines/dadvi.ts:448` `omai-engine/probprog`
 - function `guideSpecOf`: The typed spec of a guide's parameters on a model, from its initial values. `src/lib/probprog/variational/engines/svi.ts:291` `omai-engine/probprog`
 - function `linearResponseCovariance`: Linear-response covariance correction of a Gaussian variational fit, exact for a Gaussian target. `src/lib/probprog/variational/engines/linear-response.ts:88` `omai-engine/probprog`
-- function `mixtureBounds`: The mean-field, weights-collapsed and fully collapsed lower bounds of label probabilities of a Dirichlet mixture. `src/lib/probprog/variational/engines/collapsed.ts:436` `omai-engine/probprog`
+- function `mixtureBounds`: The mean-field, weights-collapsed and fully collapsed lower bounds of label probabilities of a Dirichlet mixture. `src/lib/probprog/variational/engines/collapsed.ts:434` `omai-engine/probprog`
 - function `svi`: Stochastic variational inference for a model and a guide. `src/lib/probprog/variational/engines/svi.ts:772` `omai-engine/probprog`
 
 - algorithm `boostedAlgorithm`: Boosted variational inference. `src/lib/probprog/variational/engines/boosted.ts:180` `omai-engine/probprog`
-- algorithm `collapsedMixtureAlgorithm`: Collapsed variational inference (CVB0) for a Dirichlet mixture or topic model. `src/lib/probprog/variational/engines/collapsed.ts:701` `omai-engine/probprog`
+- algorithm `collapsedMixtureAlgorithm`: Collapsed variational inference (CVB0) for a Dirichlet mixture or topic model. `src/lib/probprog/variational/engines/collapsed.ts:697` `omai-engine/probprog`
 - algorithm `conjugateNaturalGradientAlgorithm`: Natural-gradient SVI on conjugate models: minibatch conjugate updates with a Robbins-Monro rate. `src/lib/probprog/variational/engines/svi-natural.ts:168` `omai-engine/probprog`
 - algorithm `gaussianNaturalGradientAlgorithm`: Natural-gradient SVI with a mean-field or full-rank Gaussian guide: the step in the mean parameters. `src/lib/probprog/variational/engines/svi-natural.ts:562` `omai-engine/probprog`
-- algorithm `meanFieldMixtureAlgorithm`: Coordinate-ascent mean-field VB for a Dirichlet mixture or topic model, the uncollapsed reference. `src/lib/probprog/variational/engines/collapsed.ts:619` `omai-engine/probprog`
+- algorithm `meanFieldMixtureAlgorithm`: Coordinate-ascent mean-field VB for a Dirichlet mixture or topic model, the uncollapsed reference. `src/lib/probprog/variational/engines/collapsed.ts:615` `omai-engine/probprog`
 - algorithm `pathfinderAlgorithm`: Pathfinder: normal approximations along an L-BFGS path, best ELBO, PSIS importance draws, multi-path. `src/lib/probprog/variational/engines/pathfinder.ts:216` `omai-engine/probprog`
 - algorithm `svgdProgramAlgorithm`: Stein variational gradient descent on a program's unconstrained latent space: particles, kernel, median heuristic. `src/lib/probprog/variational/engines/svgd.ts:176` `omai-engine/probprog`

@@ -8,7 +8,7 @@ Part of [dynamics](../dynamics.md).
 
 - function `elementaryStep`: One generation of an elementary automaton. `src/lib/dynamics/automata/elementary.ts:98` `omai-engine/dynamics/automata`
 - function `lifeStep`: One generation of a life-like rule. `src/lib/dynamics/automata/life.ts:244` `omai-engine/dynamics/automata`
-- function `trafficDiagram`: Fundamental diagram of a traffic ring. `src/lib/dynamics/automata/traffic.ts:225` `omai-engine/dynamics/automata`
+- function `trafficDiagram`: Fundamental diagram of a traffic ring. `src/lib/dynamics/automata/traffic.ts:224` `omai-engine/dynamics/automata`
 
 - algorithm `elementaryAutomaton`: Elementary cellular automaton. `src/lib/dynamics/automata/elementary.ts:349` `omai-engine/dynamics/automata`
 - algorithm `forestFire`: Drossel-Schwabl forest fire model. `src/lib/dynamics/automata/forest-fire.ts:125` `omai-engine/dynamics/automata`

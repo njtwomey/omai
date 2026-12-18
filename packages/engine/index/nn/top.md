@@ -25,9 +25,9 @@ Part of [nn](../nn.md).
 - function `layerActivations`: What every layer of a network gives at an input, by name. `src/lib/nn/named-layers.ts:65` `omai-engine/nn`
 - function `layerLinearCost`: Multiply-adds of a transformer block's projections and feed-forward layer. `src/lib/nn/cost-transformer.ts:219` `omai-engine/nn`
 - function `linearRegions`: The linear regions of a ReLU network and the affine map on each. `src/lib/nn/linear-regions.ts:153` `omai-engine/nn`
-- function `lowRankFit`: Fit a scaled low-rank product to a matrix, with the loss history, floor and spectra. `src/lib/nn/low-rank-fit.ts:339` `omai-engine/nn`
+- function `lowRankFit`: Fit a scaled low-rank product to a matrix, with the loss history, floor and spectra. `src/lib/nn/low-rank-fit.ts:335` `omai-engine/nn`
 - function `mergeModels`: Merge fine-tuned models: average, task arithmetic, TIES, DARE, slerp, Fisher. `src/lib/nn/merging.ts:250` `omai-engine/nn`
-- function `mseRange`: Clipping range of a quantiser by least squared error. `src/lib/nn/quantise.ts:199` `omai-engine/nn`
+- function `mseRange`: Clipping range of a quantiser by least squared error. `src/lib/nn/quantise.ts:197` `omai-engine/nn`
 - function `namedModules`: Every layer of a network with its path in the tree. `src/lib/nn/named-layers.ts:28` `omai-engine/nn`
 - function `ngramLanguageModel`: Wrap a fitted n-gram model as a language model for decoding and scoring. `src/lib/nn/ngram-language-model.ts:53` `omai-engine/nn`
 - function `packSequences`: Pack documents into fixed-length sequences: concatenate, best-fit or pad. `src/lib/nn/packing.ts:62` `omai-engine/nn`
@@ -37,8 +37,8 @@ Part of [nn](../nn.md).
 - function `randomMasks`: Random pruning masks, per layer or over the whole network. `src/lib/nn/pruning.ts:147` `omai-engine/nn`
 - function `reservoir`: A random recurrent reservoir at a chosen spectral radius, for an echo state network. `src/lib/nn/reservoir.ts:94` `omai-engine/nn`
 - function `reservoirStates`: The leaky tanh state trajectory of a reservoir driven by an input sequence. `src/lib/nn/reservoir.ts:163` `omai-engine/nn`
-- function `ringAttention`: Simulated ring attention across devices. `src/lib/nn/ring-attention.ts:288` `omai-engine/nn`
-- function `ringOwners`: Which device owns each token in ring attention. `src/lib/nn/ring-attention.ts:128` `omai-engine/nn`
+- function `ringAttention`: Simulated ring attention across devices. `src/lib/nn/ring-attention.ts:284` `omai-engine/nn`
+- function `ringOwners`: Which device owns each token in ring attention. `src/lib/nn/ring-attention.ts:126` `omai-engine/nn`
 - function `roofline`: Roofline time and bound of work from its FLOPs and bytes and a device's peak rates. `src/lib/nn/cost-transformer.ts:424` `omai-engine/nn`
 - function `sequenceLogProbs`: Per-position log-probability of each next token of a sequence, from one logits call. `src/lib/nn/language-model.ts:235` `omai-engine/nn`
 - function `summary`: A torchinfo-style text summary of a module. `src/lib/nn/describe.ts:475` `omai-engine/nn`
@@ -47,14 +47,14 @@ Part of [nn](../nn.md).
 - function `transformerCost`: Parameter counts of a decoder-only transformer by component, from its sizes alone. `src/lib/nn/cost-transformer.ts:326` `omai-engine/nn`
 - function `transformerFlops`: Forward FLOPs per token of a decoder-only transformer by component. `src/lib/nn/cost-transformer.ts:366` `omai-engine/nn`
 
-- algorithm `awqAlgorithm`: AWQ activation-aware weight quantisation. `src/lib/nn/quantise.ts:857` `omai-engine/nn`
-- algorithm `carliniWagnerAlgorithm`: Carlini-Wagner adversarial attack. `src/lib/nn/adversarial.ts:562` `omai-engine/nn`
-- algorithm `deepFoolAlgorithm`: DeepFool adversarial attack. `src/lib/nn/adversarial.ts:797` `omai-engine/nn`
-- algorithm `gptqAlgorithm`: GPTQ quantisation. `src/lib/nn/quantise.ts:672` `omai-engine/nn`
-- algorithm `iterativeMagnitudePruningAlgorithm`: Iterative magnitude pruning (lottery ticket). `src/lib/nn/pruning-iterative.ts:141` `omai-engine/nn`
-- algorithm `lowRankFitAlgorithm`: Fit a scaled low-rank product to a matrix from LoRA or PiSSA, recording the loss and the spectrum. `src/lib/nn/low-rank-fit.ts:228` `omai-engine/nn`
-- algorithm `pgdAlgorithm`: Projected gradient descent adversarial attack. `src/lib/nn/adversarial.ts:381` `omai-engine/nn`
-- algorithm `ringAttentionAlgorithm`: Ring attention schedule over devices with the online-softmax merge, one hop per step. `src/lib/nn/ring-attention.ts:189` `omai-engine/nn`
-- algorithm `smoothingAlgorithm`: Randomised smoothing certification. `src/lib/nn/certify.ts:350` `omai-engine/nn`
-- algorithm `squareAlgorithm`: Square black-box adversarial attack. `src/lib/nn/adversarial.ts:1097` `omai-engine/nn`
+- algorithm `awqAlgorithm`: AWQ activation-aware weight quantisation. `src/lib/nn/quantise.ts:851` `omai-engine/nn`
+- algorithm `carliniWagnerAlgorithm`: Carlini-Wagner adversarial attack. `src/lib/nn/adversarial.ts:558` `omai-engine/nn`
+- algorithm `deepFoolAlgorithm`: DeepFool adversarial attack. `src/lib/nn/adversarial.ts:791` `omai-engine/nn`
+- algorithm `gptqAlgorithm`: GPTQ quantisation. `src/lib/nn/quantise.ts:668` `omai-engine/nn`
+- algorithm `iterativeMagnitudePruningAlgorithm`: Iterative magnitude pruning (lottery ticket). `src/lib/nn/pruning-iterative.ts:139` `omai-engine/nn`
+- algorithm `lowRankFitAlgorithm`: Fit a scaled low-rank product to a matrix from LoRA or PiSSA, recording the loss and the spectrum. `src/lib/nn/low-rank-fit.ts:226` `omai-engine/nn`
+- algorithm `pgdAlgorithm`: Projected gradient descent adversarial attack. `src/lib/nn/adversarial.ts:379` `omai-engine/nn`
+- algorithm `ringAttentionAlgorithm`: Ring attention schedule over devices with the online-softmax merge, one hop per step. `src/lib/nn/ring-attention.ts:187` `omai-engine/nn`
+- algorithm `smoothingAlgorithm`: Randomised smoothing certification. `src/lib/nn/certify.ts:348` `omai-engine/nn`
+- algorithm `squareAlgorithm`: Square black-box adversarial attack. `src/lib/nn/adversarial.ts:1089` `omai-engine/nn`
 - algorithm `swagAlgorithm`: Collect SWAG weight moments along training. `src/lib/nn/swag.ts:253` `omai-engine/nn`

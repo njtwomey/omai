@@ -38,9 +38,9 @@ Datasets as data: schemas for columns and targets (`xy`, `xyClasses`, `table`), 
 - function `xy`: Build a regression dataset from features and targets. `src/lib/data/tensors.ts:57` `omai-engine/data`
 - function `xyClasses`: Build a classification dataset from features and class labels. `src/lib/data/tensors.ts:94` `omai-engine/data`
 
-- algorithm `streamAlgorithm`: A stream as an Algorithm. `src/lib/data/streams.ts:537` `omai-engine/data`
+- algorithm `streamAlgorithm`: A stream as an Algorithm. `src/lib/data/streams.ts:535` `omai-engine/data`
 
-- dataset `stream`: A data stream with planted drift, reproducible step by step. `src/lib/data/streams.ts:216` `omai-engine/data`
+- dataset `stream`: A data stream with planted drift, reproducible step by step. `src/lib/data/streams.ts:214` `omai-engine/data`
 
 ## data/modifiers
 

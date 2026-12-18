@@ -17,17 +17,17 @@ Text processing: normalisation, tokenisation, stemming, vocabularies, subword mo
 - function `chunkTokens`: Tokens of each text chunk. `src/lib/text/chunking.ts:73` `omai-engine/text`
 - function `countVectorize`: Fit a bag-of-words count vectoriser. `src/lib/text/features.ts:176` `omai-engine/text`
 - function `crfppFeatures`: Expand a CRF++ template over a sequence, as CRF++'s buildFeatures. `src/lib/text/templates.ts:157` `omai-engine/text`
-- function `cyk`: CYK parsing of a grammar in Chomsky normal form. `src/lib/text/parsing.ts:376` `omai-engine/text`
+- function `cyk`: CYK parsing of a grammar in Chomsky normal form. `src/lib/text/parsing.ts:372` `omai-engine/text`
 - function `damerauLevenshtein`: The Damerau-Levenshtein distance. `src/lib/text/similarity.ts:163` `omai-engine/text`
 - function `decode`: Decode ids back to text: ids to tokens, then the decoder. `src/lib/text/tokenizer.ts:651` `omai-engine/text`
 - function `dictVectorize`: Vectorise records of numbers and categories: numbers as columns, strings one-hot. `src/lib/text/feature-dicts.ts:91` `omai-engine/text`
-- function `earley`: Earley parsing of any context-free grammar. `src/lib/text/parsing.ts:628` `omai-engine/text`
+- function `earley`: Earley parsing of any context-free grammar. `src/lib/text/parsing.ts:622` `omai-engine/text`
 - function `editOperations`: The alignment of two sequences as hits, substitutions, deletions, insertions. `src/lib/text/similarity.ts:120` `omai-engine/text`
 - function `encode`: Encode a text with a tokenizer pipeline, as HF tokenizers' Tokenizer.encode. `src/lib/text/tokenizer.ts:549` `omai-engine/text`
 - function `featureHash`: Hash records of features into a fixed-width sparse matrix. `src/lib/text/feature-dicts.ts:234` `omai-engine/text`
 - function `fellegiSunter`: Fit the Fellegi-Sunter model by EM on the comparison vectors. `src/lib/text/linkage.ts:387` `omai-engine/text`
 - function `goodTuring`: The Good-Turing adjustment of observed counts. `src/lib/text/language-models.ts:140` `omai-engine/text`
-- function `grammar`: Parse a grammar in nltk's notation. `src/lib/text/parsing.ts:65` `omai-engine/text`
+- function `grammar`: Parse a grammar in nltk's notation. `src/lib/text/parsing.ts:63` `omai-engine/text`
 - function `hashingVectorize`: The hashing trick. `src/lib/text/features.ts:403` `omai-engine/text`
 - function `invertedIndex`: An empty inverted index. `src/lib/text/retrieval.ts:55` `omai-engine/text`
 - function `jaccard`: Jaccard similarity of two sets. `src/lib/text/similarity.ts:489` `omai-engine/text`
@@ -59,7 +59,7 @@ Text processing: normalisation, tokenisation, stemming, vocabularies, subword mo
 - function `snowballStem`: The Snowball English stemmer exactly as nltk's SnowballStemmer('english'). `src/lib/text/stem.ts:460` `omai-engine/text`
 - function `soundex`: American Soundex as jellyfish computes it. `src/lib/text/phonetic.ts:41` `omai-engine/text`
 - function `spellingCorrector`: A noisy-channel spelling corrector over a dictionary with word counts. `src/lib/text/spelling.ts:250` `omai-engine/text`
-- function `splitSentences`: Split text into sentences. `src/lib/text/sentences.ts:604` `omai-engine/text`
+- function `splitSentences`: Split text into sentences. `src/lib/text/sentences.ts:600` `omai-engine/text`
 - function `svdWordVectors`: Word vectors from an SVD of the PPMI matrix. `src/lib/text/representations.ts:182` `omai-engine/text`
 - function `textRank`: TextRank keywords. `src/lib/text/keywords.ts:150` `omai-engine/text`
 - function `tfidfTransform`: Tf-idf weights of new documents with a fitted vectoriser (TfidfVectorizer.transform). `src/lib/text/features.ts:369` `omai-engine/text`
@@ -77,28 +77,28 @@ Text processing: normalisation, tokenisation, stemming, vocabularies, subword mo
 - function `wordTokenize`: Word tokens as scikit-learn's vectorisers find them. `src/lib/text/tokenise.ts:121` `omai-engine/text`
 - function `zipfFit`: Fit Zipf's law to a text. `src/lib/text/statistics.ts:49` `omai-engine/text`
 
-- algorithm `cykAlgorithm`: CYK parsing. `src/lib/text/parsing.ts:251` `omai-engine/text`
-- algorithm `dpAlgorithm`: Edit-distance table, stepped. `src/lib/text/dp-tables.ts:151` `omai-engine/text`
-- algorithm `earleyAlgorithm`: Earley parsing. `src/lib/text/parsing.ts:450` `omai-engine/text`
+- algorithm `cykAlgorithm`: CYK parsing. `src/lib/text/parsing.ts:249` `omai-engine/text`
+- algorithm `dpAlgorithm`: Edit-distance table, stepped. `src/lib/text/dp-tables.ts:149` `omai-engine/text`
+- algorithm `earleyAlgorithm`: Earley parsing. `src/lib/text/parsing.ts:446` `omai-engine/text`
 - algorithm `fellegiSunterAlgorithm`: Fellegi-Sunter record linkage by EM. `src/lib/text/linkage.ts:275` `omai-engine/text`
 - algorithm `indexingAlgorithm`: Build a search index. `src/lib/text/retrieval.ts:147` `omai-engine/text`
 - algorithm `ngramTrainingAlgorithm`: Count n-grams. `src/lib/text/language-models.ts:520` `omai-engine/text`
 - algorithm `pcfgEmAlgorithm`: PCFG estimation by inside-outside EM. `src/lib/text/pcfg.ts:329` `omai-engine/text`
 - algorithm `topKFuzzyAlgorithm`: Top-k fuzzy string matching. `src/lib/text/approximate-search.ts:435` `omai-engine/text`
-- algorithm `trainPunktAlgorithm`: Train the Punkt sentence splitter. `src/lib/text/sentences.ts:296` `omai-engine/text`
+- algorithm `trainPunktAlgorithm`: Train the Punkt sentence splitter. `src/lib/text/sentences.ts:294` `omai-engine/text`
 
 ## text/subword
 
 Subword tokenisation models, which split words into pieces from a learnt vocabulary so that any word can be encoded: byte-pair encoding, the Unigram language model and WordPiece, each with training and encoding matching HF tokenizers. Imported as the `subword` namespace of `omai-engine/text`.
 
-- function `bpeTokenize`: Encode one pre-tokenised word with a BPE model. `src/lib/text/subword/bpe.ts:843` `omai-engine/text/subword`
-- function `trainBpe`: Train a byte-pair-encoding tokeniser. `src/lib/text/subword/bpe.ts:485` `omai-engine/text/subword`
+- function `bpeTokenize`: Encode one pre-tokenised word with a BPE model. `src/lib/text/subword/bpe.ts:839` `omai-engine/text/subword`
+- function `trainBpe`: Train a byte-pair-encoding tokeniser. `src/lib/text/subword/bpe.ts:483` `omai-engine/text/subword`
 - function `trainUnigram`: Train a Unigram model (unigramTrainingAlgorithm). `src/lib/text/subword/unigram.ts:738` `omai-engine/text/subword`
-- function `trainWordPiece`: Train a WordPiece vocabulary on word counts. `src/lib/text/subword/wordpiece.ts:220` `omai-engine/text/subword`
+- function `trainWordPiece`: Train a WordPiece vocabulary on word counts. `src/lib/text/subword/wordpiece.ts:216` `omai-engine/text/subword`
 - function `unigramTokenize`: The most probable segmentation of a pre-tokenised word. `src/lib/text/subword/unigram.ts:194` `omai-engine/text/subword`
-- function `wordPieceTokenize`: Greedy longest-match-first WordPiece encoding of one word. `src/lib/text/subword/wordpiece.ts:182` `omai-engine/text/subword`
+- function `wordPieceTokenize`: Greedy longest-match-first WordPiece encoding of one word. `src/lib/text/subword/wordpiece.ts:178` `omai-engine/text/subword`
 
-- algorithm `bpeTokenizeAlgorithm`: BPE encoding of a word, merge by merge. `src/lib/text/subword/bpe.ts:675` `omai-engine/text/subword`
-- algorithm `bpeTrainingAlgorithm`: Train a BPE tokenizer. `src/lib/text/subword/bpe.ts:272` `omai-engine/text/subword`
+- algorithm `bpeTokenizeAlgorithm`: BPE encoding of a word, merge by merge. `src/lib/text/subword/bpe.ts:673` `omai-engine/text/subword`
+- algorithm `bpeTrainingAlgorithm`: Train a BPE tokenizer. `src/lib/text/subword/bpe.ts:270` `omai-engine/text/subword`
 - algorithm `unigramTrainingAlgorithm`: Train a unigram language model. `src/lib/text/subword/unigram.ts:631` `omai-engine/text/subword`
-- algorithm `wordPieceAlgorithm`: WordPiece encoding of a word. `src/lib/text/subword/wordpiece.ts:121` `omai-engine/text/subword`
+- algorithm `wordPieceAlgorithm`: WordPiece encoding of a word. `src/lib/text/subword/wordpiece.ts:119` `omai-engine/text/subword`

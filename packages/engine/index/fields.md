@@ -4,9 +4,9 @@
 
 Neural fields: signals represented as functions fitted to samples, and scenes represented for novel view synthesis. An implicit neural representation is a coordinate encoding slot and a backbone slot (`neuralField`) fitted to samples of an image or a signed distance field (`fitField`, the optimiser a slot); a radiance field (NeRF) adds ray sampling, differentiable volume rendering and a fit to posed images (`fitNerf`); 3-D Gaussian splatting fits an explicit set of Gaussians to the same views through a differentiable projection and compositing (`fitSplats`, with adaptive density control). Each fit is an `Algorithm` with a typed contract and probes that render, and each has a method for sessions. The coordinate encodings and SIREN layers themselves are in `nn`.
 
-- function `fitField`: Fit a coordinate network to samples of a signal. `src/lib/fields/fit-field.ts:331` `omai-engine/fields`
-- function `fitNerf`: Fit a NeRF to posed images for a number of steps. `src/lib/fields/fit-nerf.ts:507` `omai-engine/fields`
-- function `fitSplats`: Fit 3-D Gaussians to posed images, with adaptive density control. `src/lib/fields/fit-splats.ts:716` `omai-engine/fields`
+- function `fitField`: Fit a coordinate network to samples of a signal. `src/lib/fields/fit-field.ts:327` `omai-engine/fields`
+- function `fitNerf`: Fit a NeRF to posed images for a number of steps. `src/lib/fields/fit-nerf.ts:503` `omai-engine/fields`
+- function `fitSplats`: Fit 3-D Gaussians to posed images, with adaptive density control. `src/lib/fields/fit-splats.ts:712` `omai-engine/fields`
 - function `volumeRender`: Differentiable volume rendering: composite densities and colours along rays. `src/lib/fields/volume.ts:75` `omai-engine/fields`
 
 - algorithm `fitFieldMethod`: Fit an image or SDF with a neural field as a session. `src/lib/fields/field-method.ts:119` `omai-engine/fields`

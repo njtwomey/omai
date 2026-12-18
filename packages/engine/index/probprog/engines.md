@@ -6,12 +6,12 @@ The inference engines, part of `omai-engine/probprog`: exact ones (enumeration, 
 
 Part of [probprog](../probprog.md).
 
-- function `mcmc`: Run MCMC on a program and return a posterior. `src/lib/probprog/engines/nuts.ts:567` `omai-engine/probprog`
+- function `mcmc`: Run MCMC on a program and return a posterior. `src/lib/probprog/engines/nuts.ts:561` `omai-engine/probprog`
 
 - algorithm `abcSmcAlgorithm`: ABC sequential Monte Carlo. `src/lib/probprog/engines/abc.ts:382` `omai-engine/probprog`
 - algorithm `emAlgorithm`: Expectation maximisation for probabilistic programs. `src/lib/probprog/engines/em.ts:637` `omai-engine/probprog`
 - algorithm `gibbsAlgorithm`: Gibbs sampling on a probabilistic program. `src/lib/probprog/engines/gibbs.ts:460` `omai-engine/probprog`
-- algorithm `inferDiscreteAlgorithm`: Recover enumerated discrete sites. `src/lib/probprog/engines/nuts.ts:155` `omai-engine/probprog`
+- algorithm `inferDiscreteAlgorithm`: Recover enumerated discrete sites. `src/lib/probprog/engines/nuts.ts:153` `omai-engine/probprog`
 - algorithm `particleFilterAlgorithm`: Particle filter over a program's Markov loop. `src/lib/probprog/engines/smc.ts:150` `omai-engine/probprog`
 
 - table `mcmcKernels`: The MCMC kernels as one slot. `src/lib/probprog/engines/mcmc-options.ts:40` `omai-engine/probprog`

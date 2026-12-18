@@ -9,17 +9,17 @@ Parameter selection for anything, Optuna style: studies of trials over spaces, o
 - structure `channels.ts` (file): The typed channels of the search estimators. `src/lib/tune/channels.ts:1` `omai-engine/tune`
 - structure `study.ts` (file): Studies and trials: the record of a parameter search. `src/lib/tune/study.ts:1` `omai-engine/tune`
 
-- function `averageRank`: Order the candidates of a table of losses by their rank averaged over the tasks. `src/lib/tune/portfolio.ts:319` `omai-engine/tune`
+- function `averageRank`: Order the candidates of a table of losses by their rank averaged over the tasks. `src/lib/tune/portfolio.ts:317` `omai-engine/tune`
 - function `estimatorFor`: The estimator with one configuration's parameters applied. `src/lib/tune/estimators.ts:50` `omai-engine/tune`
 - function `expectedMaxOfDraws`: Expected best score of b random draws from a pool, the tuning budget curve. `src/lib/tune/budgets.ts:71` `omai-engine/tune`
 - function `fanovaTable`: Exact functional ANOVA of a table over a grid: main effects, pair interactions and shares. `src/lib/tune/fanova-table.ts:98` `omai-engine/tune`
 - function `fitForestSurrogate`: Random-forest surrogate with a mean and spread, for Bayesian optimisation. `src/lib/tune/forest-surrogate.ts:101` `omai-engine/tune`
 - function `fitPowerLaw`: Least-squares power law a + b t^(-c) through a learning curve, for extrapolation. `src/lib/tune/budgets.ts:155` `omai-engine/tune`
-- function `greedyPortfolio`: Greedy or exhaustive portfolio of configurations for a table of losses over tasks. `src/lib/tune/portfolio.ts:187` `omai-engine/tune`
-- function `leaveOneTaskOut`: Leave-one-task-out loss of portfolios built greedily on the other tasks. `src/lib/tune/portfolio.ts:272` `omai-engine/tune`
+- function `greedyPortfolio`: Greedy or exhaustive portfolio of configurations for a table of losses over tasks. `src/lib/tune/portfolio.ts:185` `omai-engine/tune`
+- function `leaveOneTaskOut`: Leave-one-task-out loss of portfolios built greedily on the other tasks. `src/lib/tune/portfolio.ts:270` `omai-engine/tune`
 - function `parzenEstimator`: Parzen (TPE) density over leaves of a parameter space. `src/lib/tune/parzen.ts:199` `omai-engine/tune`
-- function `pbtToyProblem`: The toy problem of the PBT paper's Figure 2. `src/lib/tune/population.ts:110` `omai-engine/tune`
-- function `portfolioLoss`: Loss of a portfolio on a table of losses over tasks, with the member covering each task. `src/lib/tune/portfolio.ts:231` `omai-engine/tune`
+- function `pbtToyProblem`: The toy problem of the PBT paper's Figure 2. `src/lib/tune/population.ts:109` `omai-engine/tune`
+- function `portfolioLoss`: Loss of a portfolio on a table of losses over tasks, with the member covering each task. `src/lib/tune/portfolio.ts:229` `omai-engine/tune`
 - function `tune`: Run a study of an objective over a space with a sampler. `src/lib/tune/tuning.ts:461` `omai-engine/tune`
 
 - estimator `gridSearchCv`: Grid search over hyperparameters with cross-validation. `src/lib/tune/wrappers.ts:399` `omai-engine/tune`
@@ -27,14 +27,14 @@ Parameter selection for anything, Optuna style: studies of trials over spaces, o
 - estimator `halvingRandomSearchCv`: Successive-halving random search. `src/lib/tune/wrappers.ts:657` `omai-engine/tune`
 - estimator `randomizedSearchCv`: Random search with cross-validation. `src/lib/tune/wrappers.ts:449` `omai-engine/tune`
 
-- algorithm `bayesianOptimisationAlgorithm`: Bayesian optimisation over a box with the posterior and acquisition in every state. `src/lib/tune/bayesian-loop.ts:301` `omai-engine/tune`
-- algorithm `bohbAlgorithm`: BOHB: Hyperband brackets with configurations drawn from a TPE model. `src/lib/tune/bohb.ts:200` `omai-engine/tune`
-- algorithm `greedyPortfolioAlgorithm`: Greedy portfolio of configurations for several tasks, one member added a step. `src/lib/tune/portfolio.ts:435` `omai-engine/tune`
-- algorithm `multiFidelityBayesianOptimisationAlgorithm`: Bayesian optimisation with a cheap and an expensive objective, the fidelity chosen by cost. `src/lib/tune/multi-fidelity-loop.ts:192` `omai-engine/tune`
-- algorithm `populationBasedTrainingAlgorithm`: Population-based training: members copy stronger ones, then perturb their hyperparameters. `src/lib/tune/population.ts:276` `omai-engine/tune`
-- algorithm `simulateSchedule`: Simulate successive halving, Hyperband or ASHA over learning curves with workers. `src/lib/tune/simulation.ts:161` `omai-engine/tune`
+- algorithm `bayesianOptimisationAlgorithm`: Bayesian optimisation over a box with the posterior and acquisition in every state. `src/lib/tune/bayesian-loop.ts:299` `omai-engine/tune`
+- algorithm `bohbAlgorithm`: BOHB: Hyperband brackets with configurations drawn from a TPE model. `src/lib/tune/bohb.ts:199` `omai-engine/tune`
+- algorithm `greedyPortfolioAlgorithm`: Greedy portfolio of configurations for several tasks, one member added a step. `src/lib/tune/portfolio.ts:433` `omai-engine/tune`
+- algorithm `multiFidelityBayesianOptimisationAlgorithm`: Bayesian optimisation with a cheap and an expensive objective, the fidelity chosen by cost. `src/lib/tune/multi-fidelity-loop.ts:190` `omai-engine/tune`
+- algorithm `populationBasedTrainingAlgorithm`: Population-based training: members copy stronger ones, then perturb their hyperparameters. `src/lib/tune/population.ts:275` `omai-engine/tune`
+- algorithm `simulateSchedule`: Simulate successive halving, Hyperband or ASHA over learning curves with workers. `src/lib/tune/simulation.ts:159` `omai-engine/tune`
 - algorithm `studyAlgorithm`: A parameter search where each step is one trial. `src/lib/tune/tuning.ts:338` `omai-engine/tune`
-- algorithm `tpeAlgorithm`: TPE minimisation with the good and bad densities in every state. `src/lib/tune/tpe-loop.ts:160` `omai-engine/tune`
+- algorithm `tpeAlgorithm`: TPE minimisation with the good and bad densities in every state. `src/lib/tune/tpe-loop.ts:158` `omai-engine/tune`
 
-- structure `PbtEvent`: A population-based training event: a member copied another or changed its hyperparameters. `src/lib/tune/population.ts:162` `omai-engine/tune`
-- structure `PbtProblem`: A problem for population-based training: parameters, a training step, a score, hyperparameters. `src/lib/tune/population.ts:57` `omai-engine/tune`
+- structure `PbtEvent`: A population-based training event: a member copied another or changed its hyperparameters. `src/lib/tune/population.ts:161` `omai-engine/tune`
+- structure `PbtProblem`: A problem for population-based training: parameters, a training step, a score, hyperparameters. `src/lib/tune/population.ts:56` `omai-engine/tune`

@@ -14,7 +14,7 @@ Part of [signal](../signal.md).
 - function `convolveNd`: Multidimensional convolution. `src/lib/signal/image/correlate.ts:310` `omai-engine/signal/image`
 - function `cornerHarris`: The Harris corner response. `src/lib/signal/image/features.ts:93` `omai-engine/signal/image`
 - function `distanceTransformEdt`: The exact Euclidean distance transform. `src/lib/signal/image/morphology.ts:580` `omai-engine/signal/image`
-- function `felzenszwalb`: Felzenszwalb and Huttenlocher's graph-based segmentation. `src/lib/signal/image/segmentation.ts:736` `omai-engine/signal/image`
+- function `felzenszwalb`: Felzenszwalb and Huttenlocher's graph-based segmentation. `src/lib/signal/image/segmentation.ts:730` `omai-engine/signal/image`
 - function `gaussianFilter`: Multidimensional Gaussian filter. `src/lib/signal/image/filters.ts:127` `omai-engine/signal/image`
 - function `hornSchunck`: Horn-Schunck optical flow, run to convergence (or maxIter iterations). `src/lib/signal/image/motion.ts:424` `omai-engine/signal/image`
 - function `houghLine`: The straight-line Hough transform. `src/lib/signal/image/features.ts:584` `omai-engine/signal/image`
@@ -30,12 +30,12 @@ Part of [signal](../signal.md).
 - function `rotate`: Rotate an image by an angle. `src/lib/signal/image/geometry.ts:320` `omai-engine/signal/image`
 - function `skeletonize`: The skeleton of a binary image by Zhang and Suen's parallel thinning. `src/lib/signal/image/morphology.ts:686` `omai-engine/signal/image`
 - function `sobel`: The Sobel edge filter. `src/lib/signal/image/filters.ts:526` `omai-engine/signal/image`
-- function `thresholdOtsu`: Otsu's threshold. `src/lib/signal/image/segmentation.ts:79` `omai-engine/signal/image`
+- function `thresholdOtsu`: Otsu's threshold. `src/lib/signal/image/segmentation.ts:77` `omai-engine/signal/image`
 - function `warpPerspective`: A projective warp. `src/lib/signal/image/geometry.ts:631` `omai-engine/signal/image`
-- function `watershed`: Marker-based watershed. `src/lib/signal/image/segmentation.ts:257` `omai-engine/signal/image`
+- function `watershed`: Marker-based watershed. `src/lib/signal/image/segmentation.ts:255` `omai-engine/signal/image`
 
-- algorithm `felzenszwalbAlgorithm`: Felzenszwalb graph-based image segmentation. `src/lib/signal/image/segmentation.ts:576` `omai-engine/signal/image`
+- algorithm `felzenszwalbAlgorithm`: Felzenszwalb graph-based image segmentation. `src/lib/signal/image/segmentation.ts:572` `omai-engine/signal/image`
 - algorithm `hornSchunckAlgorithm`: Horn-Schunck optical flow. `src/lib/signal/image/motion.ts:333` `omai-engine/signal/image`
-- algorithm `watershedAlgorithm`: Marker-based watershed. `src/lib/signal/image/segmentation.ts:383` `omai-engine/signal/image`
+- algorithm `watershedAlgorithm`: Marker-based watershed. `src/lib/signal/image/segmentation.ts:381` `omai-engine/signal/image`
 
 - table `resampleFilters`: The resampling kernels of an image resize. `src/lib/signal/image/resample.ts:78` `omai-engine/signal/image`

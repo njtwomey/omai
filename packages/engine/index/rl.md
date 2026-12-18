@@ -19,7 +19,7 @@ Reinforcement learning infrastructure, gymnasium style: environment and agent co
 - function `finiteHorizonValueIteration`: Backward induction over a finite horizon, step-dependent policy and values. `src/lib/rl/finite-horizon.ts:64` `omai-engine/rl`
 - function `fittedQIteration`: Fitted Q iteration: a greedy policy from logged transitions, any regressor. `src/lib/rl/off-policy.ts:788` `omai-engine/rl`
 - function `gae`: Generalised advantage estimation. `src/lib/rl/returns.ts:215` `omai-engine/rl`
-- function `gittinsIndex`: The Gittins index of a Beta-Bernoulli bandit arm. `src/lib/rl/gittins.ts:221` `omai-engine/rl`
+- function `gittinsIndex`: The Gittins index of a Beta-Bernoulli bandit arm. `src/lib/rl/gittins.ts:217` `omai-engine/rl`
 - function `gpi`: Generalised policy improvement over successor features of several policies. `src/lib/rl/successor.ts:201` `omai-engine/rl`
 - function `lagrangeStep`: One Lagrange multiplier update from a measured cost. `src/lib/rl/constrained.ts:195` `omai-engine/rl`
 - function `make`: Make an environment by name with wrappers, like gymnasium.make. `src/lib/rl/gym.ts:74` `omai-engine/rl`
@@ -49,7 +49,7 @@ Reinforcement learning infrastructure, gymnasium style: environment and agent co
 
 - algorithm `cemPlannerAlgorithm`: Cross-entropy method planning over action sequences. `src/lib/rl/planning.ts:778` `omai-engine/rl`
 - algorithm `fittedQEvaluationAlgorithm`: Fitted Q off-policy evaluation. `src/lib/rl/off-policy.ts:593` `omai-engine/rl`
-- algorithm `gittinsAlgorithm`: Bisection for the Gittins index of a Bernoulli arm. `src/lib/rl/gittins.ts:146` `omai-engine/rl`
+- algorithm `gittinsAlgorithm`: Bisection for the Gittins index of a Bernoulli arm. `src/lib/rl/gittins.ts:144` `omai-engine/rl`
 - algorithm `modifiedPolicyIterationAlgorithm`: Modified policy iteration: greedy improvement then m warm-started sweeps. `src/lib/rl/mdp.ts:813` `omai-engine/rl`
 - algorithm `pointBasedValueIterationAlgorithm`: Point-based POMDP value iteration over a fixed set of beliefs. `src/lib/rl/pomdp.ts:699` `omai-engine/rl`
 - algorithm `policyEvaluationAlgorithm`: Iterative policy evaluation. `src/lib/rl/mdp.ts:499` `omai-engine/rl`
