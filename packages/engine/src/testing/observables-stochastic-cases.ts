@@ -96,6 +96,37 @@ const sde = {
 const jumps = { name: 'jumps', sde, rate: 2, jumpSize: normal(1, 0.1) }
 
 const algorithms: ObservableCase[] = [
+  solverCase(
+    'scoreDistillationAlgorithm',
+    () =>
+      stochastic.scoreDistillationAlgorithm(
+        still,
+        schedule,
+        [
+          [0, 0],
+          [1, 1],
+        ],
+        { steps: 5, reference: [[0, 0]] },
+      ),
+    {
+      steps: 6,
+      skip: {
+        'R3.objective':
+          'the update is not the gradient of any objective: the Jacobian of the model is left out on purpose, so there is no value that falls',
+      },
+      failure: failureFixture(() =>
+        stochastic.scoreDistillationAlgorithm(
+          lostModel,
+          schedule,
+          [
+            [0, 0],
+            [1, 1],
+          ],
+          { steps: 3 },
+        ),
+      ),
+    },
+  ),
   simulationCase('pathAlgorithm', () => stochastic.pathAlgorithm(drift), {
     failure: failureFixture(() => stochastic.pathAlgorithm(lostPath)),
   }),

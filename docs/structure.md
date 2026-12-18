@@ -2837,6 +2837,9 @@ reparameterisations, which finite differences cannot see, by the unbiasedness of
   network of flow matching), `networkModel`,
   `diffusionTrainer` (the training loop as an `Algorithm` over `nn`'s `TrainState`), so a toy mixture is trained and
   sampled end to end.
+- `score-distillation.ts`: score distillation through a renderer (`scoreDistillationGradient`, one estimate;
+  `scoreDistillationAlgorithm`, a particle cloud by gradient descent, plain or variational with
+  `gaussianNoiseModel` as the model of the particles), against the exact mixture model.
 - `markov-chains.ts`: discrete-time Markov chains: stationary distributions, classification, absorption, hitting
   times, mixing times, spectral gaps, reversibility, simulation.
 - `ctmc.ts`: continuous-time Markov chains (split from `markov-chains.ts` for size): transition matrices exp(tQ)
