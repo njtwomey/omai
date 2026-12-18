@@ -35,6 +35,7 @@ import {
   searchsorted,
   sliceAxis,
   softmax,
+  split,
   sqrt,
   square,
   stack,
@@ -347,12 +348,8 @@ function problemOf(data: LearnData, h: FederatedHyper, key: Key) {
     throw new OmaiError('value', 'federatedClassifier: a client has no rows; use fewer clients')
   // The rows in the order of their clients, cut at each client's count.
   const order = argsort(of) as Tensor
-  const ends = cumsum(sizes, 0) as Tensor
-  const clients = Array.from({ length: h.clients }, (_, c) => {
-    const end = item(take(ends, c, 0) as Tensor)
-    const rows = sliceAxis(order, 0, end - item(take(sizes, c, 0) as Tensor), end) as Tensor
-    return xy(take(x, rows, 0) as Tensor, take(y, rows, 0) as Tensor)
-  })
+  const cuts = toArray(sliceAxis(cumsum(sizes, 0), 0, 0, h.clients - 1)) as number[]
+  const clients = split(order, cuts).map((rows) => xy(take(x, rows, 0) as Tensor, take(y, rows, 0) as Tensor))
   const model = mlp([d, ...h.hidden, k], { key: foldIn(key, 0) })
   return { x, y, k, clients, model }
 }

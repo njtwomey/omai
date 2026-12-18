@@ -8,7 +8,7 @@
  * a `pipeline` when they are on different scales.
  */
 
-import { OmaiError } from '../base/index.ts'
+import { OmaiError, range } from '../base/index.ts'
 import { mse } from '../losses/index.ts'
 import {
   Dropout,
@@ -325,7 +325,7 @@ export function autoencoder(hyper: Partial<AutoencoderHyper> = {}): AutoencoderE
           transform,
           inverseTransform,
           score: (d: LearnData) => -errorOf(d.x, inverseTransform(transform(d.x))),
-          featureNamesOut: () => Array.from({ length: h.code }, (_, i) => `code${i}`),
+          featureNamesOut: () => range(h.code).map((i) => `code${i}`),
         }
       },
       contract: (data, h): Contract<TrainState, AutoencoderPath> => {

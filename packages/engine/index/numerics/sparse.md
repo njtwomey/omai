@@ -10,6 +10,7 @@ Part of [numerics](../numerics.md).
 
 - function `batchedCg`: Block conjugate gradients returning each column's Lanczos tridiagonal. `src/lib/numerics/sparse/batched-cg.ts:252` `omai-engine/numerics/sparse`
 - function `cg`: Conjugate gradients for symmetric positive-definite systems. `src/lib/numerics/sparse/iterative.ts:288` `omai-engine/numerics/sparse`
+- function `columnNeighbours`: Nearest columns of a sparse matrix by cosine similarity. `src/lib/numerics/sparse/csr.ts:366` `omai-engine/numerics/sparse`
 - function `eigsh`: Extreme eigenpairs of a symmetric operator by Lanczos. `src/lib/numerics/sparse/eigen.ts:609` `omai-engine/numerics/sparse`
 - function `slqLogdet`: Log-determinant by stochastic Lanczos quadrature. `src/lib/numerics/sparse/batched-cg.ts:311` `omai-engine/numerics/sparse`
 
@@ -22,4 +23,4 @@ Part of [numerics](../numerics.md).
 - algorithm `stationaryAlgorithm`: Jacobi, Gauss-Seidel and SOR iteration. `src/lib/numerics/sparse/stationary.ts:108` `omai-engine/numerics/sparse`
 - algorithm `svdsAlgorithm`: Largest singular triplets. `src/lib/numerics/sparse/eigen.ts:679` `omai-engine/numerics/sparse`
 
-- structure `csr`: Compressed sparse row matrix from a dense matrix or its arrays. `src/lib/numerics/sparse/csr.ts:72` `omai-engine/numerics/sparse`
+- structure `csr`: Compressed sparse row matrix from a dense matrix or its arrays. `src/lib/numerics/sparse/csr.ts:74` `omai-engine/numerics/sparse`

@@ -8,7 +8,7 @@
  * common scale first.
  */
 
-import { OmaiError } from '../base/index.ts'
+import { OmaiError, range } from '../base/index.ts'
 import { normal as gaussian } from '../dists/index.ts'
 import { gaussianKl, gaussianLogLikelihood, negativeElbo, vectorQuantise } from '../losses/index.ts'
 import {
@@ -396,7 +396,7 @@ export function variationalAutoencoder(hyper: Partial<VaeHyper> = {}): VaeEstima
           sample: (n: number, options: { readonly key?: Key } = {}) =>
             decode(normal(options.key ?? makeKey(0), [n, h.latent])),
           score: (rows: LearnData) => -errorOf(rows.x, predict(rows.x)),
-          featureNamesOut: () => Array.from({ length: h.latent }, (_, i) => `latent${i}`),
+          featureNamesOut: () => range(h.latent).map((i) => `latent${i}`),
         }
       },
       contract: (data, h): Contract<TrainState, VaePath> => {
@@ -681,7 +681,7 @@ export function vectorQuantisedAutoencoder(hyper: Partial<VqVaeHyper> = {}): VqV
           codes,
           anomalyScore: (x: TensorLike) => rowErrors(x, predict(x)),
           score: (rows: LearnData) => -errorOf(rows.x, predict(rows.x)),
-          featureNamesOut: () => Array.from({ length: h.slots * h.codeWidth }, (_, i) => `code${i}`),
+          featureNamesOut: () => range(h.slots * h.codeWidth).map((i) => `code${i}`),
         }
       },
       contract: (data, h): Contract<TrainState, VqVaePath> => {

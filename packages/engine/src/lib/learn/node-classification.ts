@@ -18,6 +18,7 @@ import {
   asTensor,
   div,
   eye,
+  full,
   greaterEqual,
   item,
   maximum,
@@ -224,7 +225,7 @@ function read(data: LearnData) {
 
 const widthsOf = (n: number, k: number, h: GcnHyper): number[] => [
   n,
-  ...Array.from({ length: h.layers - 1 }, () => h.hidden),
+  ...toFlat(full([Math.max(h.layers - 1, 0)], h.hidden)),
   k,
 ]
 

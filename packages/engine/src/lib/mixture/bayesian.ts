@@ -15,7 +15,10 @@ import { dict, int, real } from '../space/index.ts'
 import {
   add,
   argmax,
+  argsort,
   asTensor,
+  bincount,
+  cumsum,
   diag,
   diagonal,
   div,
@@ -24,11 +27,14 @@ import {
   log1p,
   logsumexp,
   matmul,
+  max,
   mean,
+  min,
   mul,
   reshape,
   sliceAxis,
   softmax,
+  split,
   square,
   stack,
   sub,
@@ -36,8 +42,10 @@ import {
   type Tensor,
   type TensorLike,
   take,
+  toArray,
   toFlat,
   transpose,
+  unstack,
   variance,
   zeros,
 } from '../tensor/index.ts'
@@ -178,13 +186,24 @@ function underOne(rows: Tensor, p: Predictive): Tensor {
 
 /** The clusters of a partition of the rows (measured from the prior mean), in the order of the labels. */
 function clustersOf(rows: Tensor, labels: readonly number[], prior: NormalInverseWishart): Cluster[] {
-  const k = labels.reduce((a, b) => Math.max(a, b), -1) + 1
-  return Array.from({ length: k }, (_, j) => {
-    const members = labels.flatMap((l, i) => (l === j ? [i] : []))
-    if (members.length === 0) throw new OmaiError('value', 'dpMixture: labels must run from 0 with no gap')
-    const own = take(rows, asTensor(members, 'int32'), 0) as Tensor
-    return cluster(members.length, sum(own, 0) as Tensor, matmul(transpose(own), own) as Tensor, prior)
-  })
+  if (labels.length === 0) return []
+  const named = asTensor(labels, 'int32')
+  const k = item(max(named) as Tensor) + 1
+  const counts = bincount(named, k)
+  const sizes = toArray(counts) as number[]
+  if (item(min(named) as Tensor) < 0 || sizes.some((size) => size === 0))
+    throw new OmaiError('value', 'dpMixture: labels must run from 0 with no gap')
+  // The rows of each cluster side by side, each in the order it came.
+  const sorted = take(rows, argsort(named), 0) as Tensor
+  const cuts = toArray(sliceAxis(cumsum(counts), 0, 0, k - 1)) as number[]
+  return split(sorted, cuts).map((own, j) =>
+    cluster(
+      sizes[j] as number,
+      sum(own, 0) as Tensor,
+      matmul(transpose(own as Tensor), own as Tensor) as Tensor,
+      prior,
+    ),
+  )
 }
 
 /** The log determinant of a symmetric positive-definite matrix. */
@@ -303,7 +322,7 @@ export function dpMixtureAlgorithm(
   if (!(alpha > 0)) throw new OmaiError('value', `dpMixtureAlgorithm: alpha must be positive, got ${alpha}`)
   const prior = options.prior ?? dpMixturePrior(data)
   const centred = sub(data, prior.mean) as Tensor
-  const rows = Array.from({ length: n }, (_, i) => take(centred, i, 0) as Tensor)
+  const rows = unstack(centred, 0) as Tensor[]
   const fresh = empty(prior)
   /** The partition with its clusters numbered in the order their first rows come. */
   const numbered = (labels: readonly number[]): number[] => {
@@ -429,8 +448,7 @@ export interface DpMixtureVerbs {
   readonly clusterShares: readonly number[]
 }
 
-const nested = (t: Tensor): number[][] =>
-  Array.from({ length: t.shape[0] ?? 0 }, (_, i) => Array.from(toFlat(take(t, i, 0) as Tensor)))
+const nested = (t: Tensor): number[][] => toArray(t) as number[][]
 
 /** The prior and the clusters of fitted parameters. */
 function restore(p: DpMixtureParams): { prior: NormalInverseWishart; clusters: Cluster[] } {
@@ -556,7 +574,7 @@ export const dirichletProcessMixture: DpMixtureEstimator = observable<
       sums: clusters.map((c) => Array.from(toFlat(c.sum))),
       outers: clusters.map((c) => nested(c.outer)),
       labels: [...s.best.labels],
-      clusterShares: Array.from({ length: most + 1 }, (_, k) => later.filter((v) => v === k).length / later.length),
+      clusterShares: toArray(div(bincount(asTensor(later, 'int32'), most + 1), later.length)) as number[],
     }
   },
   chain: (p) => chainOf(p),

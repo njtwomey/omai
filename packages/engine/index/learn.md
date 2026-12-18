@@ -4,7 +4,7 @@
 
 The toolkit around models, scikit-learn style: the estimator protocol, preprocessing (scalers, encoders, imputers), composition (pipelines, column transformers), model selection (cross-validation, searches), calibration, conformal prediction, active learning and privacy. Explanation lives in `explain`, fairness in `fairness`.
 
-189 entries, too many for one page, so this one has the names by folder and file. For a line on each,
+207 entries, too many for one page, so this one has the names by folder and file. For a line on each,
 with its `path:line`, open the page linked under the folder, or search that page for the name.
 
 ## learn
@@ -17,11 +17,13 @@ Files in `src/lib/learn/`; import from `omai-engine/learn`. One line per name: [
 - `estimator.ts`: The estimator protocol: hyperparameters, fitted values with verbs, channels, serialisation. Names: `cloneEstimator`
 - `feature-selection-wrappers.ts`: RFE, sequential selection and stability selection around any estimator. Names: `rfe`, `rfecv`, `sequentialFeatureSelector`, `stabilitySelection`
 - `active-learning.ts`: `activeLearning`
+- `autoencoder.ts`: `autoencoder`
 - `bayes-by-backprop-vi-fit.ts`: `bayesByBackpropViFitter`
 - `bayes-by-backprop.ts`: `bayesByBackpropClassifier`, `bayesByBackpropRegressor`
 - `calibration.ts`: `calibratedClassifierCV`
 - `click-models.ts`: `dbnAlgorithm`, `positionBasedAlgorithm`
 - `compose.ts`: `columnTransformer`, `featureUnion`, `makePipeline`, `pipeline`, `transformedTargetRegressor`
+- `continual.ts`: `fisherDiagonal`, `forgetting`, `continualClassifier`, `continualAlgorithm`
 - `coresets.ts`: `bayesianCoresetAlgorithm`, `herdingAlgorithm`, `kCenterGreedyAlgorithm`
 - `density-ratio.ts`: `kliepSolvers`, `ulsifSolvers`
 - `discriminant.ts`: `discriminantAnalysis`, `kernelFisherDiscriminant`
@@ -30,6 +32,7 @@ Files in `src/lib/learn/`; import from `omai-engine/learn`. One line per name: [
 - `dummy.ts`: `dummyClassifier`, `dummyRegressor`
 - `feature-alignment.ts`: `coralTransform`
 - `feature-selection.ts`: `selectByPValue`, `selectFromModel`, `selectKBest`, `selectPercentile`, `varianceThreshold`
+- `federated.ts`: `splitClients`, `federatedClassifier`, `federatedAveragingAlgorithm`
 - `isotonic-2d.ts`: `isotonicRegression2d`
 - `kan-progressive.ts`: `progressiveKan`
 - `kan.ts`: `kanClassifier`, `kanRegressor`
@@ -45,11 +48,14 @@ Files in `src/lib/learn/`; import from `omai-engine/learn`. One line per name: [
 - `multioutput.ts`: `independentOutputs`, `multiOutputClassifier`, `multiOutputRegressor`, `regressorChain`
 - `naive-bayes.ts`: `aode`, `naiveBayes`, `treeAugmentedNaiveBayes`
 - `neighbours.ts`: `kNeighboursClassifier`, `kNeighboursRegressor`, `nearestCentroid`, `radiusNeighboursClassifier`, `radiusNeighboursRegressor`
+- `node-classification.ts`: `gcnClassifier`
 - `noise-contrastive.ts`: `nceEstimator`, `rankingNceEstimator`
 - `noisy-labels.ts`: `coTeaching`
 - `pava.ts`: `pavaAlgorithm`
+- `physics-informed.ts`: `dampedOscillation`, `physicsInformedOscillator`
 - `privacy-attacks.ts`: `gradientLeakageAlgorithm`, `modelInversionAlgorithm`
 - `prototype-classifier.ts`: `scoreEpisode`, `prototypeClassifier`
+- `recommender.ts`: `evaluateRecommenders`, `leaveLastOut`, `implicitAlsRecommender`, `itemKnnRecommender`, `popularityRecommender`
 - `relief.ts`: `reliefAlgorithm`
 - `representation.ts`: `anisotropy`
 - `reservoir.ts`: `echoStateNetwork`
@@ -61,6 +67,7 @@ Files in `src/lib/learn/`; import from `omai-engine/learn`. One line per name: [
 - `stream-active-learning.ts`: `streamActiveLearningAlgorithm`
 - `theory.ts`: `biasVarianceAlgorithm`, `degreesOfFreedomAlgorithm`, `rademacherAlgorithm`
 - `uncertainty.ts`: `deepEnsembleAlgorithm`, `mcDropoutAlgorithm`
+- `vae.ts`: `variationalAutoencoder`, `vectorQuantisedAutoencoder`
 - `weak-supervision.ts`: `dawidSkene`, `elkanNoto`, `labelModel`, `labelProportionClassifier`, `multipleInstanceSvm`, `puClassifier`
 - `zero-shot.ts`: `calibratedStacking`, `generalisedZeroShot`, `attributeClassifier`
 

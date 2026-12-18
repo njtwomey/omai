@@ -24,14 +24,18 @@ import {
   asTensor,
   bincount,
   broadcastTo,
+  cast,
+  equal,
   full,
   matmul,
+  pad,
   reshape,
   scatterAdd,
   stack,
   sub,
   type Tensor,
   take as takeValues,
+  tensor,
   toFlat,
   topk,
 } from '../tensor/index.ts'
@@ -559,7 +563,6 @@ export function evaluateRecommenders(
   const k = options.k ?? 10
   const { train, test } = leaveLastOut(data)
   const users = toFlat(test.users)
-  const held = toFlat(test.items)
   if (users.length === 0) throw new OmaiError('value', 'evaluateRecommenders: no user has two interactions')
   const rows = interactionRows(train)
   // The lists are ranked already: a falling score by place keeps their order in the metrics.
@@ -567,7 +570,9 @@ export function evaluateRecommenders(
   const scores = Object.entries(recommenders).map(([name, recommender]) => {
     const fitted = recommender.fit(rows, options.key === undefined ? {} : { key: options.key })
     const lists = Array.from(users, (user) => fitted.recommend(user, k).items)
-    const hits = lists.map((list, u) => Array.from({ length: k }, (_, place) => (list[place] === held[u] ? 1 : 0)))
+    // A list shorter than k is padded with a place no item has.
+    const shown = stack(lists.map((list) => pad(tensor(list), [[0, k - list.length]], -1)))
+    const hits = cast(equal(shown, reshape(test.items, [-1, 1])), 'float64')
     return {
       name,
       recall: recallAtK(hits, places, { k }).estimate.value,
