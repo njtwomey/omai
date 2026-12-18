@@ -8,8 +8,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { resolveKey } from '../context/index.ts'
-import { foldIn, permutation } from '../random/index.ts'
+import { permutation } from '../random/index.ts'
 import { ks2samp } from '../stats/tests/two-sample.ts'
 import { type TensorLike, toFlat } from '../tensor/index.ts'
 import {
@@ -749,7 +748,7 @@ export interface KswinState {
  */
 export function kswinAlgorithm(
   stream: TensorLike,
-  options: KswinOptions = {},
+  options: Omit<KswinOptions, 'key' | 'ctx'> = {},
 ): Algorithm<KswinState, keyof DdmChannels> {
   const vec = targetVector(stream, 'kswin')
   const alpha = fractionOption(options.alpha ?? 0.005, 'alpha', 'kswin')
@@ -757,7 +756,6 @@ export function kswinAlgorithm(
   const statSize = integerOption(options.statSize ?? Math.min(30, Math.floor(windowSize / 2)), 'statSize', 'kswin', 2)
   if (statSize >= windowSize) throw new OmaiError('value', 'kswin: statSize must be < windowSize')
   const subsample = options.subsample ?? true
-  const baseKey = resolveKey(options, 'kswin')
 
   return {
     name: 'kswin',
@@ -777,7 +775,7 @@ export function kswinAlgorithm(
       drifts: [],
       windowSizes: [],
     }),
-    step: (st) => {
+    step: (st, ctx) => {
       const x = vec[st.t] ?? 0
       let win = [...st.window, x]
       if (win.length > windowSize) win = win.slice(win.length - windowSize)
@@ -794,7 +792,7 @@ export function kswinAlgorithm(
         const recent = win.slice(win.length - statSize)
         const ref =
           subsample && older.length > statSize
-            ? toFlat(permutation(foldIn(baseKey, st.t), older.length))
+            ? toFlat(permutation(ctx.key, older.length))
                 .slice(0, statSize)
                 .map((idx) => older[idx] ?? 0)
             : older

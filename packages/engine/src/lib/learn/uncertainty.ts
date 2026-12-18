@@ -5,7 +5,6 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { resolveKey } from '../context/index.ts'
 import { bootstrapIndices, foldIn, type Key } from '../random/index.ts'
 import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
@@ -326,11 +325,10 @@ export const deepEnsembleChannels: ChannelTable<DeepEnsembleChannels> = {
 export function deepEnsembleAlgorithm(
   estimator: Estimator,
   data: LearnData,
-  options: DeepEnsembleOptions = {},
+  options: Omit<DeepEnsembleOptions, 'key' | 'ctx'> = {},
 ): Algorithm<DeepEnsembleState, keyof DeepEnsembleChannels> {
   const who = 'deepEnsemble'
   const count = integerOption(options.members ?? 5, 'members', who, 1)
-  const baseKey = resolveKey(options, who)
   const rows = matrixView(data.x, who).n
   const evaluation = options.evaluation
   return {
@@ -343,8 +341,8 @@ export function deepEnsembleAlgorithm(
       },
     }),
     init: () => ({ members: [], disagreement: 0 }),
-    step: (s) => {
-      const memberKey = foldIn(baseKey, s.members.length)
+    step: (s, ctx) => {
+      const memberKey = ctx.key
       const sample =
         options.bootstrap === true ? takeData(data, toFlat(bootstrapIndices(foldIn(memberKey, 1), rows))) : data
       const fitted = estimator.fit(sample, innerFitOptions(options, memberKey, options.parent))
@@ -510,16 +508,15 @@ export const mcDropoutChannels: ChannelTable<McDropoutChannels> = {
  * import { mcDropoutAlgorithm } from 'omai-engine/learn'
  * import { key, normal } from 'omai-engine/random'
  * import { runAlgorithm } from 'omai-engine/trace'
- * const alg = mcDropoutAlgorithm((k) => normal(k, [2]), { passes: 4, key: key(0) })
+ * const alg = mcDropoutAlgorithm((k) => normal(k, [2]), { passes: 4 })
  * runAlgorithm(alg, { maxSteps: 4, key: key(0) }).state.samples.length // => 4
  * ```
  */
 export function mcDropoutAlgorithm(
   forward: (key: Key) => StochasticPassOutput,
-  options: McDropoutOptions = {},
+  options: Omit<McDropoutOptions, 'key' | 'ctx'> = {},
 ): Algorithm<McDropoutState, keyof McDropoutChannels> {
   const passes = integerOption(options.passes ?? 20, 'passes', 'mcDropoutPredict', 1)
-  const baseKey = resolveKey(options, 'mcDropoutPredict')
   return {
     name: 'mc-dropout',
     config: { passes, kind: options.kind ?? 'auto' },
@@ -548,8 +545,8 @@ export function mcDropoutAlgorithm(
       varSum: new Float64Array(0),
       deltaMean: 0,
     }),
-    step: (s) => {
-      const passKey = foldIn(baseKey, s.t)
+    step: (s, ctx) => {
+      const passKey = ctx.key
       const { mean, variance } = unpackPass(forward(passKey))
       const flat = Float64Array.from(toFlat(mean))
       const n = flat.length

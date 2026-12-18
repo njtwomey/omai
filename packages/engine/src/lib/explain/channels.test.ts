@@ -121,7 +121,7 @@ describeAlgorithmChannels([
   ),
   algorithmRow(() => explain.tunedLensAlgorithm(transformer, corpus, { steps: 4 }), tunedLensChannels, 30),
   algorithmRow(() => explain.saeAlgorithm(sparse, { features: 2, steps: 5 }), saeChannels, 30),
-  algorithmRow(() => explain.randomisationTestAlgorithm(maps, layers, { key: key(0) }), randomisationTestChannels, 30),
+  algorithmRow(() => explain.randomisationTestAlgorithm(maps, layers, {}), randomisationTestChannels, 30),
   algorithmRow(
     () => explain.samplingShapleyAlgorithm(linear, [1, 1], [[0, 0]], { nPermutations: 10 }),
     shapleyChannels,

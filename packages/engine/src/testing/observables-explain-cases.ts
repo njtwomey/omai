@@ -177,13 +177,9 @@ export const cases: readonly ObservableCase[] = [
   simulationCase('trepanAlgorithm', () => explain.trepanAlgorithm(half, unit, { sMin: 20 }), {
     failure: failureFixture(() => explain.trepanAlgorithm(lost, unit, { sMin: 20 })),
   }),
-  simulationCase(
-    'randomisationTestAlgorithm',
-    () => explain.randomisationTestAlgorithm(maps, layers, { key: key(0) }),
-    {
-      failure: failureFixture(() => explain.randomisationTestAlgorithm(lostMaps, layers, { key: key(0) })),
-    },
-  ),
+  simulationCase('randomisationTestAlgorithm', () => explain.randomisationTestAlgorithm(maps, layers, {}), {
+    failure: failureFixture(() => explain.randomisationTestAlgorithm(lostMaps, layers, {})),
+  }),
   trainerCase('superpositionAlgorithm', () => explain.superpositionAlgorithm(amounts, { hidden: 1, steps: 5 }), {
     failure: failureFixture(() => explain.superpositionAlgorithm(amounts, { hidden: 1, steps: 5, learningRate: wild })),
   }),

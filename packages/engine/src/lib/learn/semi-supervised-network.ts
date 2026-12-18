@@ -539,7 +539,7 @@ export function semiSupervisedClassifier(hyper: Partial<SemiSupervisedHyper> = {
           config: { method: h.method as Json, labelled, unlabelled: free },
           init: () => ({ params: net.params, teacher: net.params, memory: tx.init(net.params), step: 0 }),
           step: (s, ctx) => {
-            const at = foldIn(foldIn(key, 1), s.step)
+            const at = foldIn(ctx.key, 1)
             const pick =
               labelled <= h.labelledBatchSize
                 ? undefined

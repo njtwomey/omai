@@ -1005,11 +1005,11 @@ export const cases: readonly ObservableCase[] = [
     steps: 6,
     skip: { R3: study },
   }),
-  solverCase('mcDropoutAlgorithm', () => Learn.mcDropoutAlgorithm((k) => normal(k, [2]), { passes: 6, key: key(0) }), {
+  solverCase('mcDropoutAlgorithm', () => Learn.mcDropoutAlgorithm((k) => normal(k, [2]), { passes: 6 }), {
     steps: 6,
     skip: { R3: study },
     // A model whose output is not a number: the running mean turns NaN and the run ends diverged (L-B5).
-    failure: failureFixture(() => Learn.mcDropoutAlgorithm(() => tensor([Number.NaN, 1]), { passes: 4, key: key(0) })),
+    failure: failureFixture(() => Learn.mcDropoutAlgorithm(() => tensor([Number.NaN, 1]), { passes: 4 })),
   }),
   // The first observation is of the initial state, before any fit (L-B3).
   solverCase(

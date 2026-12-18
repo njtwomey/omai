@@ -432,7 +432,7 @@ export function fewShotNetwork(hyper: Partial<FewShotNetworkHyper> = {}): FewSho
           config: { method: h.method as Json, rows: x.shape[0] ?? 0, ways, shots: h.shots },
           init: () => ({ params: net.params, memory: tx.init(net.params), step: 0 }),
           step: (s, ctx) => {
-            const episode = episodeRows(labels, ways, h.shots, h.queries, foldIn(foldIn(key, 1), s.step))
+            const episode = episodeRows(labels, ways, h.shots, h.queries, foldIn(ctx.key, 1))
             const supportX = take(x, episode.support, 0) as Tensor
             const queryX = take(x, episode.query, 0) as Tensor
             const read = (p: Params) => {

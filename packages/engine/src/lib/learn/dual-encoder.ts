@@ -363,7 +363,7 @@ export function dualEncoder(hyper: Partial<DualEncoderHyper> = {}): DualEncoder 
             return { params, memory: tx.init(params), step: 0 }
           },
           step: (s, ctx) => {
-            const order = permutation(foldIn(foldIn(key, 2), s.step), n)
+            const order = permutation(foldIn(ctx.key, 2), n)
             const batch = sliceAxis(order, 0, 0, Math.min(h.batchSize, n)) as Tensor
             const left = take(x, batch, 0) as Tensor
             const right = take(y, batch, 0) as Tensor

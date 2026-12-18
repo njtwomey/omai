@@ -446,7 +446,7 @@ function autoencoder<H extends GraphAutoencoderHyper, F>(
             return { params, memory: tx.init(params), steps: 0, loss: 0, held, validation }
           },
           step: (s, ctx) => {
-            const at = foldIn(foldIn(key, 1), s.steps)
+            const at = foldIn(ctx.key, 1)
             let parts: ReturnType<typeof lossOf> | undefined
             const g = valueAndGrad((params: Params): Value => {
               parts = lossOf(layers, params, p, h, at)

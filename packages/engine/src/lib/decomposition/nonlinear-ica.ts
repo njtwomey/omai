@@ -112,6 +112,8 @@ export interface ContrastiveIcaState {
   /** The norm of the loss's gradient on the last batch. */
   readonly gradNorm: number
   readonly iteration: number
+  /** The key of the linear ICA that unmixes the learned features at the end, drawn from the init key. */
+  readonly unmix: Key
 }
 
 /** What every step of {@link contrastiveIcaAlgorithm} can report. */
@@ -293,6 +295,7 @@ export function contrastiveIcaAlgorithm(
       ...seen,
       gradNorm: Math.sqrt(parts.reduce((total, g) => total + item(sum(square(g))), 0)),
       iteration: s.iteration + 1,
+      unmix: s.unmix,
     }
   }
 
@@ -316,7 +319,7 @@ export function contrastiveIcaAlgorithm(
     init: (key) => {
       const net = initial(foldIn(key, 0))
       const unseen = { loss: Number.NaN, accuracy: Number.NaN, gradNorm: Number.NaN }
-      return { net, optimiser: optimiser.init(net), ...unseen, iteration: 0 }
+      return { net, optimiser: optimiser.init(net), ...unseen, iteration: 0, unmix: foldIn(key, 1) }
     },
     step: (s, ctx) => stepWith(s, foldIn(ctx.key, s.iteration)),
     done: (s) =>
@@ -447,7 +450,7 @@ const contrastive = (task: ContrastiveTask, name: string, unmix: boolean): Contr
         task,
       }
       if (!h.unmix) return { ...base, mean: [], components: [] }
-      const ica = fastIca.fit({ x: features(s.net, view.x, task) }).params
+      const ica = fastIca.fit({ x: features(s.net, view.x, task) }, { key: s.unmix }).params
       return { ...base, mean: ica.mean, components: ica.components }
     },
     channels: { fit: FIT, predict: PREDICT },

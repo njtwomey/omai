@@ -299,8 +299,8 @@ describe('permutation-sampling estimators', () => {
       [3, 2],
     ]
     const data = { x, y: [0, 2, 1, 3] }
-    const alg = sageAlgorithm(first as never, data, x, { nPermutations: 40, key: key(1) })
-    const run = runAlgorithm(alg, { maxSteps: 40 })
+    const alg = sageAlgorithm(first as never, data, x, { nPermutations: 40 })
+    const run = runAlgorithm(alg, { maxSteps: 40, key: key(1) })
     const est = shapleyEstimates(run.state)
     expect(est.values[1]).toBeCloseTo(0, 12)
     expect(est.values[0]).toBeGreaterThan(0)

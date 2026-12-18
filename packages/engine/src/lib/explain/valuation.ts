@@ -259,7 +259,7 @@ function dataShapleyRun(
     ),
     init: () => shapleyStart(n),
     step: (s, ctx) => {
-      const order = toFlat(permutation(foldIn(key, 1 + s.count), n))
+      const order = toFlat(permutation(foldIn(ctx.key, 0), n))
       const marginal = new Float64Array(n)
       let prev = empty
       let truncated = false
@@ -267,7 +267,7 @@ function dataShapleyRun(
         const i = order[t] ?? 0
         let contribution = 0
         if (!truncated) {
-          const v = utility(order.slice(0, t + 1), innerFitOptions(options, foldIn(ctx.key, t), ctx.run))
+          const v = utility(order.slice(0, t + 1), innerFitOptions(options, foldIn(foldIn(ctx.key, 1), t), ctx.run))
           contribution = v - prev
           prev = v
           if (Math.abs(fullUtility - v) <= tol * Math.abs(fullUtility)) truncated = true

@@ -721,7 +721,7 @@ function learningCurveRun(
       const { fold, f, size } = jobs[s.done] as (typeof jobs)[number]
       const order =
         options.shuffle === true
-          ? toFlat(permutation(foldIn(key, 1 + f), fold.train.length)).map((r) => fold.train[r] ?? 0)
+          ? toFlat(permutation(ctx.key, fold.train.length)).map((r) => fold.train[r] ?? 0)
           : Array.from(fold.train)
       const train = takeData(data, order.slice(0, size))
       const fitted = estimator.fit(train, innerFitOptions(options, foldIn(ctx.key, 0), ctx.run))
@@ -1004,7 +1004,7 @@ function permutationTestRun(
         ctx.log('perm/realScore', real)
         return { real, scores: [] }
       }
-      const score = meanScore({ ...data, y: permuteWithinGroups(foldIn(key, 1 + s.scores.length)) }, ctx.run)
+      const score = meanScore({ ...data, y: permuteWithinGroups(ctx.key) }, ctx.run)
       const scores = [...s.scores, score]
       ctx.log('perm/index', s.scores.length)
       ctx.log('perm/score', score)

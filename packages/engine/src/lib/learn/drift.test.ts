@@ -69,8 +69,8 @@ describe('drift', () => {
     expect(res.drifts.length).toBeGreaterThan(0)
     expect(res.drifts[0]).toBeGreaterThanOrEqual(45)
 
-    const alg = kswinAlgorithm(stream, { windowSize: 40, statSize: 15, alpha: 0.01, key: key(4) })
-    const run = runAlgorithm(alg, { maxSteps: 50 })
+    const alg = kswinAlgorithm(stream, { windowSize: 40, statSize: 15, alpha: 0.01 })
+    const run = runAlgorithm(alg, { maxSteps: 50, key: key(4) })
     const json = encodeState(alg, run.state)
     expect(json).toBeDefined()
     expect(decodeState(alg, json as NonNullable<typeof json>)?.t).toBe(50)

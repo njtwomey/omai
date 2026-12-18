@@ -438,7 +438,7 @@ export function metricEncoder(hyper: Partial<MetricEncoderHyper> = {}): MetricEn
             const batch = classBalancedBatch(labels, {
               classes: h.classesPerBatch,
               perClass: h.perClass,
-              key: foldIn(foldIn(key, 2), s.step),
+              key: foldIn(ctx.key, 2),
             })
             const rows = take(x, batch, 0) as Tensor
             const truth = take(labels, batch, 0) as Tensor

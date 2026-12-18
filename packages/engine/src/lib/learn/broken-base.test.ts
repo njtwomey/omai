@@ -61,7 +61,7 @@ describe('a base estimator whose fit breaks down', () => {
 
   it('a deep ensemble of such members ends diverged too', () => {
     const rec = recorder()
-    const algorithm = deepEnsembleAlgorithm(network, { x, y }, { members: 2, key: key(0) })
+    const algorithm = deepEnsembleAlgorithm(network, { x, y }, { members: 2 })
     expect(runAlgorithm(algorithm, { maxSteps: 2, seed: 0, tracer: rec }).status).toBe('diverged')
     expect(rec.run().events.find((e) => e.type === 'end')).toMatchObject(broken)
   })

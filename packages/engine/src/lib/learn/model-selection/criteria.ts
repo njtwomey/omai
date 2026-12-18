@@ -340,7 +340,7 @@ function bootstrapRun(estimator: Estimator, data: LearnData, options: Bootstrap6
     ),
     init: () => ({ done: 0, sum: new Array<number>(n).fill(0), count: new Array<number>(n).fill(0) }),
     step: (s, ctx) => {
-      const rows = toFlat(bootstrapIndices(foldIn(key, 1 + s.done), n))
+      const rows = toFlat(bootstrapIndices(ctx.key, n))
       const inBag = new Uint8Array(n)
       for (const r of rows) inBag[r] = 1
       const oob = Array.from({ length: n }, (_, i) => i).filter((i) => inBag[i] === 0)

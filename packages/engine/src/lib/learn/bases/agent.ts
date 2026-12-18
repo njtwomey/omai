@@ -15,6 +15,7 @@
  */
 
 import { lookup, OmaiError } from '../../base/index.ts'
+import { resolveKey } from '../../context/index.ts'
 import { environmentRegistry } from '../../environments/index.ts'
 import { type Exposition, valueGrids } from '../../exposition/index.ts'
 import { foldIn, type Key, key as makeKey } from '../../random/index.ts'
@@ -170,7 +171,9 @@ export interface AgentMethod<H extends object, G, O, A, K extends string = strin
 
 /** Options of {@link AgentMethod.session}; the parameter is the type of the session's paths (`logs` keys are checked). */
 export interface AgentSessionOptions<K extends string = string> {
+  /** The seed of the run, `key(seed)`; with neither this nor `key`, the default context's key for the agent's name. */
   readonly seed?: number
+  /** The run's root key, in place of the seed. */
   readonly key?: Key
   readonly logs?: Subscription<NoInfer<K>>
   readonly mode?: 'live' | 'eager'
@@ -406,7 +409,8 @@ export function defineAgentMethod<H extends object, G, O, A, K extends string = 
           }),
     })
   const sessionOf = (options: AgentSessionOptions<AgentPath<K>>): AgentSession<G, O, A, AgentPath<K>> => {
-    const root = options.key ?? makeKey(options.seed ?? 0)
+    // The one rule for a missing key (the key, else key(seed), else the context's key for the name).
+    const root = resolveKey(options, p.name)
     // The environment and agent the session will run, built here so that what the particular rejects is its own error,
     // before the session's checks of the configuration; the session reads these same ones, and the environment that
     // sizes the run is the one the run uses.
@@ -414,7 +418,6 @@ export function defineAgentMethod<H extends object, G, O, A, K extends string = 
     const steps = options.steps ?? budget(hyper, env)
     const s = session(method(), {
       key: root,
-      ...(options.seed === undefined ? {} : { seed: options.seed }),
       config: configOf(hyper),
       logs: options.logs ?? 'defaults',
       mode: options.mode ?? 'live',

@@ -543,7 +543,7 @@ describeAlgorithmChannels([
     6,
   ),
   algorithmRow(() => Learn.deepEnsembleAlgorithm(ols, regression, { members: 3 }), deepEnsembleChannels, 10),
-  algorithmRow(() => Learn.mcDropoutAlgorithm((k) => normal(k, [2]), { passes: 6, key: key(0) }), mcDropoutChannels, 6),
+  algorithmRow(() => Learn.mcDropoutAlgorithm((k) => normal(k, [2]), { passes: 6 }), mcDropoutChannels, 6),
   algorithmRow(
     () =>
       Learn.dawidSkeneAlgorithm(exVotes, {

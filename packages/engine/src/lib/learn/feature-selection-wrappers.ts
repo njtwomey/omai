@@ -618,7 +618,7 @@ export function rfecvAlgorithm(
       const fold = folds[s.done]
       if (fold === undefined) {
         const { n } = choose(s)
-        const final = eliminate(estimator, data, settings(n), innerFitOptions({}, foldIn(key, 0), ctx.run), 'rfecv')
+        const final = eliminate(estimator, data, settings(n), innerFitOptions({}, foldIn(ctx.key, 0), ctx.run), 'rfecv')
         ctx.log('rfecv/best', n)
         ctx.log('rfecv/remaining', final.support.filter(Boolean).length)
         return { ...s, done: s.done + 1, final }
@@ -631,7 +631,7 @@ export function rfecvAlgorithm(
           evaluation: takeData(data, fold.test),
           ...(options.scoring === undefined ? {} : { scoring: options.scoring }),
         },
-        innerFitOptions({}, foldIn(key, 1 + s.done), ctx.run),
+        innerFitOptions({}, ctx.key, ctx.run),
         'rfecv',
       )
       ctx.log('rfecv/fold', s.done)
@@ -1118,7 +1118,7 @@ function stabilityLoop(
     config: { selector: h.selector.name, nSubsamples: b },
     init: () => ({ done: 0, counts: toFlat(zeros([m.d])), rows: null, selected: [] }),
     step: (s, ctx) => {
-      const drawn = subsample(foldIn(key, 1 + s.done), m.n, half)
+      const drawn = subsample(foldIn(ctx.key, 1), m.n, half)
       const rows = toFlat(drawn)
       const fitted = h.selector.fit(takeData(data, rows), innerFitOptions(fitOptions, foldIn(ctx.key, 0), ctx.run))
       const support = (fitted as Partial<SelectorVerbs>).support

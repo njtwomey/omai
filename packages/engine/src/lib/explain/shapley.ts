@@ -341,7 +341,6 @@ function samplingShapleyRun(
   const nPerm = options.nPermutations ?? 200
   if (!(Number.isInteger(nPerm) && nPerm >= 1))
     throw new OmaiError('value', 'samplingShapley: nPermutations must be >= 1')
-  const key = resolveKey(options, 'samplingShapley')
   const algorithm: Algorithm<ShapleyState, ShapleyPath> = {
     name: 'sampling-shapley',
     config: { features: d, nPermutations: nPerm },
@@ -351,7 +350,7 @@ function samplingShapleyRun(
     ),
     init: () => shapleyStart(d),
     step: (s, ctx) => {
-      const k = foldIn(key, s.count)
+      const k = ctx.key
       const order = toFlat(permutation(foldIn(k, 0), d))
       const b = toFlat(randint(foldIn(k, 1), [1], 0, bg.n))[0] ?? 0
       // Evaluate the d + 1 points along the order in one batch.
@@ -408,7 +407,7 @@ export function samplingShapleyAlgorithm(
   predict: PredictFunction,
   x: TensorLike,
   background: TensorLike,
-  options: SamplingShapleyOptions = {},
+  options: Omit<SamplingShapleyOptions, 'key' | 'ctx'> = {},
 ): Algorithm<ShapleyState, ShapleyPath> {
   return samplingShapleyRun(predict, x, background, options).algorithm
 }
@@ -981,7 +980,6 @@ function sageRun(
     }
   }
   const nPerm = options.nPermutations ?? 256
-  const key = resolveKey(options, 'sage')
   const algorithm: Algorithm<ShapleyState, ShapleyPath> = {
     name: 'sage',
     config: { features: d, nPermutations: nPerm },
@@ -991,7 +989,7 @@ function sageRun(
     ),
     init: () => shapleyStart(d),
     step: (st, ctx) => {
-      const k = foldIn(key, st.count)
+      const k = ctx.key
       const i = toFlat(randint(foldIn(k, 0), [1], 0, m.n))[0] ?? 0
       const order = toFlat(permutation(foldIn(k, 1), d))
       const s = new Array<boolean>(d).fill(false)
@@ -1043,7 +1041,7 @@ export function sageAlgorithm(
   predict: PredictFunction,
   data: LearnData,
   background: TensorLike,
-  options: SageOptions = {},
+  options: Omit<SageOptions, 'key' | 'ctx'> = {},
 ): Algorithm<ShapleyState, ShapleyPath> {
   if (options.exact === true)
     throw new OmaiError('value', 'sageAlgorithm: exact SAGE is not a stepped algorithm; use sage')
