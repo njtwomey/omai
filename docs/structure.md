@@ -3169,6 +3169,16 @@ by the adjoint method in `ode/adjoint.ts`. Neural ODEs and PINNs in `methods/sci
   `orderParameter`, `kuramotoFrequencies` quantile or sampled populations, `kuramotoCriticalCoupling` and
   `kuramotoTheoreticalOrder` as the closed-form truth, `kuramotoAlgorithm` logging the order parameter and the locked
   share) and the consensus flow (`consensusField`, whose rate is the algebraic connectivity).
+- `neurons.ts`: spiking neuron models (oracle: scipy.integrate with threshold events, and the closed form of the leaky
+  integrate-and-fire neuron). Fields as tensor ops, so the phase-plane tools of `fields.ts` apply to the two-variable
+  ones: `hodgkinHuxleyField` and `hodgkinHuxleyGates` (the squid axon, four variables, steps of 0.05 ms or less),
+  `izhikevichField` with `izhikevichPresets` (seven firing patterns, reset after the spike), `fitzHughNagumoField` with
+  `fitzHughNagumoHopf` (the two currents at which the rest changes stability) and `leakyIntegrateAndFireField` with
+  `lifInterspikeInterval` (closed form), each with a `NeuronModel` constructor (`hodgkinHuxleyNeuron`, `izhikevichNeuron`,
+  `fitzHughNagumoNeuron`, `leakyIntegrateAndFireNeuron`) taking a constant or time-varying current. `neuronAlgorithm` steps any
+  model (Runge-Kutta, the threshold crossing located by Hermite interpolation, reset and refractory hold) and logs the
+  time, potential, current, state, spike count and rate, with an event per spike (`neuronContract`, `neuronChannels`);
+  `interspikeIntervals` reads the intervals.
 - `celestial/` (the celestial-mechanics namespace, `omai-engine/dynamics/celestial`; the chapter tables call it
   `dynamics/celestial.ts`, it is a folder because it holds five concerns; oracle: scipy.optimize and scipy.integrate):
   - `kepler.ts`: the anomalies (mean, eccentric, hyperbolic, parabolic, true) and their conversions; Kepler's equation

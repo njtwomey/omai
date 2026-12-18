@@ -39,6 +39,7 @@ export const exemptions: ObservableExemptions = {
     ['boidsAlgorithm', 0, 0, 0, 0],
     ['epidemicAlgorithm', 0, 0, 0, 0],
     ['kuramotoAlgorithm', 0, 0, 1, 0],
+    ['neuronAlgorithm', 0, 3, 1, 1],
     ['rlsAlgorithm', 2, 0, 2, 0],
     ['elementaryAutomaton', 0, 1, 1, 0],
     ['forestFire', 0, 0, 1, 0],
