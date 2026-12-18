@@ -5285,13 +5285,18 @@ modAL for active learning, diffprivlib and opacus for privacy
 - `neural-ode.ts`: `neuralOdeClassifier` on the trainer base: a neural ODE, an augmented one or a ResNet (untied residual
   blocks), the solver and its gradient (through the steps or by the adjoint) as options, and the path of every row through
   the flow, frame by frame, with the evaluations of the field, in a query and as the `paths` verb.
-- `physics-informed.ts`: physics-informed networks as a traced algorithm (`physicsInformedAlgorithm`: Adam then L-BFGS,
+- `physics-informed-network.ts`: physics-informed networks as a traced algorithm (`physicsInformedAlgorithm`: Adam then L-BFGS,
   soft or hard conditions, Fourier features, gradient and tangent-kernel loss weights, residual-adaptive points, causal
   weights, learned coefficients) and the `physicsInformedNetwork` estimator, on the problems of `dynamics/pde/problems.ts`.
-- `dual-encoder.ts`: two-tower contrastive training on paired views (`contrastiveDualEncoderAlgorithm` and the
+- `contrastive-dual-encoder.ts`: two-tower contrastive training on paired views (`contrastiveDualEncoderAlgorithm` and the
   `contrastiveDualEncoder` estimator): CLIP's softmax or SigLIP's sigmoid loss over the in-batch pairs, a fixed or learned
   temperature, a tower started from given parameters and frozen (locked-image tuning, binding a new view to a trained
   space), recording the retrieval of each row's partner, the alignment, the gap between the views and the embeddings.
+- `stepped.ts`: sessions for one-call fits that iterate: `steppedEstimator` gives a fit that runs as one call a `method` and
+  a `session` on the observable base (`SteppedLoop`, `Stepping`, `SteppedEstimator`), so its state can be read, sought,
+  probed and forked at every iteration, and `timedSteps` records the time of each step.
+- `_parameters.ts` (private): `parameterVector`, a parameter tree as one vector, for the penalties and distances taken
+  between sets of weights.
 - `svfm.ts`: stochastic vector field mixtures (the paper's units are not built, the vector-field ones are): `svfmAlgorithm`
   (Adam on minibatches through the RK4 steps; mixture density loss with the transport and variance regularisers; pick and
   stick or forward filtering over learnt emissions and transitions, the component states moment-matched) and the `svfm`
@@ -5733,6 +5738,9 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
   tape and in `fit`'s result); `phases` (`FitPhase`: `GradientPhase` with its own optimiser and steps, or
   `LbfgsPhase`, L-BFGS from `optim` over the whole dataset, ending early when it converges), each with a fresh
   optimiser state, the metric `phase` and a log line where it begins.
+- `training/lr-range.ts`: `learningRateRangeTest`, Smith's learning-rate range test: a short `fitAlgorithm` run while the rate
+  rises geometrically, the loss against the rate (`LearningRateRange`) and a step size read from where the loss falls
+  fastest; the model is left as it was.
 - `training/callbacks.ts`: Lightning-style hooks without Lightning's machinery: a `Callback` implements any of
   `onTrainStart`, `onEpochStart`, `onBatchStart`, `onAfterBackward` (with gradients), `onBeforeOptimizerStep` (with
   gradients and updates), `onBatchEnd`, `onEpochEnd`, `onValidationEnd` (with validation metrics) and `onTrainEnd`; each
@@ -7279,7 +7287,9 @@ gradient, so any `optim` minimiser could use it).
 A fitted tree is plain arrays in the layout of scikit-learn's `tree_` (`FittedTree`), with categorical subset splits and a
 missing-value direction per split; `tree.ts` holds prediction, `applyTree`, `decisionPath`, `nodeRegions`, impurity
 importances, `treeToStructure`, `exportText`, and `TreeModel` and `treePredict` (the scalar-valued view tree SHAP and rule
-extraction read; moved from `explain/shapley.ts`, which re-exports them). `criteria.ts` holds Gini, entropy (bits; the same
+extraction read; moved from `explain/shapley.ts`, which re-exports them). `shap.ts` holds tree SHAP (`treeShap`,
+`ensembleTreeShap`, `ShapExplanation`) and the account a fitted tree, forest or boosted ensemble gives of each query
+(`TreeAccount`, `treeContributions`); moved from `explain/shapley.ts`, which re-exports it. `criteria.ts` holds Gini, entropy (bits; the same
 as log loss), squared error, Friedman's improvement, absolute error, Poisson deviance and C4.5's gain ratio, and
 `searchSplits`: every threshold between consecutive values (or one random threshold, for extra trees), the best subset of
 the codes of a categorical feature, missing values sent to the better side (or, with `missing: 'surrogate'`, CART's rule: a
@@ -7841,7 +7851,8 @@ partial likelihood (Breslow or Efron ties, strata, a ridge) as a `SmoothProblem`
 (one reverse cumulative sum gives every risk set), `coxAlgorithm`/`coxPh` fit it with `solver` a hyperparameter from
 `smoothSolvers` (default Newton to a gradient tolerance of 1e-10, which reproduces the references; every other smooth
 solver reaches the same optimum), and the fit carries the covariance from the observed information, Wald,
-likelihood-ratio and score tests, the concordance, Breslow's baseline cumulative hazard per stratum and
+likelihood-ratio and score tests, the concordance, Breslow's baseline cumulative hazard per stratum (`_cox-summary.ts`, private,
+holds what `coxPh` and `coxRegression` share of these) and
 `coxPredictSurvival`. Covariates that change over time are start-stop rows: `coxData` takes `entry` and the subject's
 `id`, `start-stop.ts` builds the rows from follow-up times and changes (`startStopRows`) and gives the survival curve of
 a subject whose covariates change (`coxPredictSurvivalChanging`), and `cox-regression.ts` is the same model as an
@@ -10641,6 +10652,13 @@ implicit, optuna).
   records nothing when nothing is chosen, leaves a caller's tape as it was).
 - `packages/engine/src/testing/editor.ts` (not published): `completionsAt`, the names the TypeScript language server offers at
   marked places of a snippet, for tests of what an editor lists.
+- `packages/engine/src/testing/signs.ts` (not published): `signFixedColumns`, each column flipped so its largest entry is
+  positive (the oracle's `sign_fixed`), for the golden tests of eigenvectors and principal axes.
+- `packages/engine/src/testing/recommenders.ts` (not published): the fixtures of the recommender tests: `blocks` (two groups of
+  users and items with one item missing per user, `missing`), `shuffledFeedback` (implicit feedback with its rows shuffled)
+  and `meanRecall` (a recommender's recall over seeds).
+- `packages/engine/src/testing/observables-data-check-cases.ts` and `observables-data-check-exemptions.ts` (not published): the
+  observability cases of `data-check` and its generated gaps, as for every domain.
 - `packages/engine/src/testing/checkpoints.ts` (not published): `expectCheckpointsEqual`, an algorithm's checkpoints compared
   encoded at once (`OMAI_EAGER_CHECKPOINTS=1`), captured as a copy and encoded on first read, and (for a `persistent` algorithm)
   captured by reference: the same tape and the same seeks. An algorithm declares `persistent` only where this holds.
