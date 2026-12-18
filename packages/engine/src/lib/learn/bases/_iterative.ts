@@ -152,6 +152,13 @@ export function iterative<
         continue
       }
       const own = out[path]
+      if (own === undefined && schema !== undefined && path.startsWith('solver/') && source.kind === 'scalar') {
+        // A solver channel this configuration does not write (another solver's stop measure) keeps its type and its
+        // description, not the quantity it is where it is written.
+        const { quantity: _quantity, ...unwritten } = source
+        out[path] = unwritten
+        continue
+      }
       out[path] =
         own !== undefined && 'declared' in source && source.declared !== undefined
           ? ({ ...own, declared: source.declared } as Source<S>)

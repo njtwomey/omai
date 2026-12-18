@@ -13,6 +13,8 @@
 
 import type { Json, MetricDirection } from '../base/index.ts'
 import { type DType, isTensor, type Tensor } from '../tensor/index.ts'
+import type { TensorRole } from './events.ts'
+import type { MetricQuantity } from './schema.ts'
 
 /** A tensor of one dtype, with a name (or a fixed size) for every axis. */
 export interface TensorType<D extends DType = DType> {
@@ -304,6 +306,12 @@ export interface ChannelDecl<T = unknown> {
   readonly direction?: MetricDirection
   /** When only some configurations write it: which. Otherwise every run that switches it on has it. */
   readonly when?: string
+  /** For a number per step: what it is, where it is exactly one of the {@link MetricQuantity} set. */
+  readonly quantity?: MetricQuantity
+  /** For a number per step: its unit. */
+  readonly unit?: string
+  /** For a tensor: its role on the tape (default `output`). */
+  readonly role?: TensorRole
   /** Never set: it carries the type the channel is read as. */
   readonly [declares]?: T
 }
@@ -342,24 +350,34 @@ export function onceChannel<W extends ValueType>(
  * @param description - What one value holds.
  * @param type - The type of one value.
  * @param direction - For a number: whether lower or higher is better.
+ * @param quantity - For a number: what it is, where it is exactly one of the {@link MetricQuantity} set.
  * @returns The declaration.
  * @example
  * ```ts
  * import { stepChannel, valueTypes } from 'omai-engine/trace'
  * stepChannel('leaves so far', valueTypes.integer()).written // => 'perStep'
+ * stepChannel('the loss', valueTypes.real(), 'lower', 'objective').quantity // => 'objective'
  * ```
  */
 export function stepChannel<W extends ValueType>(
   description: string,
   type: W,
   direction?: MetricDirection,
+  quantity?: MetricQuantity,
 ): {
   readonly written: 'perStep'
   readonly description: string
   readonly type: W
   readonly direction?: MetricDirection
+  readonly quantity?: MetricQuantity
 } {
-  return { written: 'perStep', description, type, ...(direction === undefined ? {} : { direction }) }
+  return {
+    written: 'perStep',
+    description,
+    type,
+    ...(direction === undefined ? {} : { direction }),
+    ...(quantity === undefined ? {} : { quantity }),
+  }
 }
 
 /**
@@ -379,6 +397,38 @@ export function onlyWhen<C extends ChannelDecl>(when: string, channel: C): C & {
   return { ...channel, when }
 }
 
+/**
+ * A tensor channel with its role on the tape: a parameter, a gradient, a state, an activation (the default is an output).
+ *
+ * @param role - The role.
+ * @param channel - The channel.
+ * @returns The declaration with its role.
+ * @example
+ * ```ts
+ * import { stepChannels, withRole } from 'omai-engine/trace'
+ * withRole('param', stepChannels.float64('the weights', 'features')).role // => 'param'
+ * ```
+ */
+export function withRole<C extends ChannelDecl>(role: TensorRole, channel: C): C & { readonly role: TensorRole } {
+  return { ...channel, role }
+}
+
+/**
+ * A number channel with its unit.
+ *
+ * @param unit - The unit.
+ * @param channel - The channel.
+ * @returns The declaration with its unit.
+ * @example
+ * ```ts
+ * import { stepChannels, withUnit } from 'omai-engine/trace'
+ * withUnit('s', stepChannels.real('the time')).unit // => 's'
+ * ```
+ */
+export function withUnit<C extends ChannelDecl>(unit: string, channel: C): C & { readonly unit: string } {
+  return { ...channel, unit }
+}
+
 /** A real number written at each step. */
 export type RealSteps = Stepped<Tensor<'float64'>>
 
@@ -396,10 +446,10 @@ export type StepDecl<W extends ValueType> = ReturnType<typeof stepChannel<W>>
 
 /** The builders of {@link stepChannels}. */
 export interface StepChannelBuilders {
-  /** A real number at each step ({@link RealSteps}). */
-  real(description: string, direction?: MetricDirection): StepDecl<NumberType<'float64'>>
-  /** A whole number at each step ({@link CountSteps}). */
-  integer(description: string, direction?: MetricDirection): StepDecl<NumberType<'int32'>>
+  /** A real number at each step ({@link RealSteps}); the quantity it is, where it is exactly one. */
+  real(description: string, direction?: MetricDirection, quantity?: MetricQuantity): StepDecl<NumberType<'float64'>>
+  /** A whole number at each step ({@link CountSteps}); the quantity it is, where it is exactly one. */
+  integer(description: string, direction?: MetricDirection, quantity?: MetricQuantity): StepDecl<NumberType<'int32'>>
   /** A yes or no at each step ({@link FlagSteps}). */
   flag(description: string): StepDecl<BooleanType>
   /** A float64 tensor with the named axes at each step ({@link TensorSteps}). */
@@ -422,8 +472,8 @@ export interface StepChannelBuilders {
  * ```
  */
 export const stepChannels: StepChannelBuilders = {
-  real: (description, direction) => stepChannel(description, valueTypes.real(), direction),
-  integer: (description, direction) => stepChannel(description, valueTypes.integer(), direction),
+  real: (description, direction, quantity) => stepChannel(description, valueTypes.real(), direction, quantity),
+  integer: (description, direction, quantity) => stepChannel(description, valueTypes.integer(), direction, quantity),
   flag: (description) => stepChannel(description, valueTypes.flag()),
   float64: (description, ...axes) => stepChannel(description, valueTypes.float64(axes)),
   int32: (description, ...axes) => stepChannel(description, valueTypes.int32(axes)),

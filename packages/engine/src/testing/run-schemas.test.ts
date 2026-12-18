@@ -24,10 +24,13 @@ const here = fileURLToPath(new URL('.', import.meta.url))
 const digestFile = new URL('./run-schemas.digest.json', import.meta.url)
 const mode = process.env['OMAI_RUN_SCHEMAS']
 const dump = process.env['OMAI_RUN_SCHEMAS_DUMP']
+// A comma-separated list of domains to run alone, while working on them.
+const only = process.env['OMAI_RUN_SCHEMAS_ONLY']?.split(',')
 
 const domains = readdirSync(here)
   .filter((f) => f.startsWith('observables-') && f.endsWith('-cases.ts'))
   .map((f) => f.slice('observables-'.length, -'-cases.ts'.length))
+  .filter((d) => only === undefined || only.includes(d))
   .sort()
 
 interface Session {
