@@ -11,8 +11,8 @@ Part of [linear](../linear.md).
 
 - structure `channels.ts` (file): The typed channels of the linear estimators. `src/lib/linear/channels.ts:1` `omai-engine/linear`
 
-- function `adaptiveLassoPath`: Whole regularisation path of the adaptive lasso. `src/lib/linear/adaptive-lasso.ts:219` `omai-engine/linear`
-- function `adaptiveWeights`: Penalty factors of the adaptive lasso. `src/lib/linear/adaptive-lasso.ts:66` `omai-engine/linear`
+- function `adaptiveLassoPath`: Whole regularisation path of the adaptive lasso. `src/lib/linear/adaptive-lasso.ts:217` `omai-engine/linear`
+- function `adaptiveWeights`: Penalty factors of the adaptive lasso. `src/lib/linear/adaptive-lasso.ts:65` `omai-engine/linear`
 - function `biweightConstant`: Biweight cut-off matching an M-scale breakdown point. `src/lib/linear/mm.ts:96` `omai-engine/linear`
 - function `biweightEfficiency`: Asymptotic efficiency of the biweight M-estimator. `src/lib/linear/mm.ts:132` `omai-engine/linear`
 - function `biweightEfficiencyConstant`: Biweight tuning constant for a stated efficiency. `src/lib/linear/mm.ts:158` `omai-engine/linear`
@@ -27,53 +27,53 @@ Part of [linear](../linear.md).
 - function `mScale`: M-scale of residuals with Tukey's biweight, breakdown up to 0.5. `src/lib/linear/mm.ts:226` `omai-engine/linear`
 - function `multiTaskRidgePath`: Multi-task ridge coefficients along a path of task penalties. `src/lib/linear/multi-task-ridge.ts:530` `omai-engine/linear`
 - function `multiTaskRidgeProblem`: Soft-sharing multi-task ridge as a smooth problem. `src/lib/linear/multi-task-ridge.ts:293` `omai-engine/linear`
-- function `overdispersionTest`: Cameron-Trivedi test for overdispersion of a count fit. `src/lib/linear/negative-binomial.ts:280` `omai-engine/linear`
+- function `overdispersionTest`: Cameron-Trivedi test for overdispersion of a count fit. `src/lib/linear/negative-binomial.ts:278` `omai-engine/linear`
 - function `ridgeLoo`: Ridge leave-one-out and GCV over a penalty grid from one SVD. `src/lib/linear/paths.ts:279` `omai-engine/linear`
 - function `robustWeight`: IRLS weight of a robust norm at a scaled residual. `src/lib/linear/robust-m.ts:74` `omai-engine/linear`
 - function `sgdLearningRate`: Learning rate of an SGD schedule after t examples. `src/lib/linear/sgd.ts:111` `omai-engine/linear`
 - function `shortestHalf`: Shortest window holding h of the values, and its midpoint. `src/lib/linear/lms.ts:66` `omai-engine/linear`
 - function `taskData`: Data of several tasks in one table. `src/lib/linear/multi-task-ridge.ts:86` `omai-engine/linear`
 
-- estimator `adaptiveLasso`: Adaptive lasso: lasso penalised by reciprocals of a first estimate. `src/lib/linear/adaptive-lasso.ts:134` `omai-engine/linear`
+- estimator `adaptiveLasso`: Adaptive lasso: lasso penalised by reciprocals of a first estimate. `src/lib/linear/adaptive-lasso.ts:133` `omai-engine/linear`
 - estimator `ardRegression`: Linear regression with a learnt precision per weight; irrelevant features are pruned. `src/lib/linear/ard.ts:431` `omai-engine/linear`
-- estimator `bayesianLogistic`: Logistic regression with a Gaussian prior, Laplace posterior and moderated predictive. `src/lib/linear/bayesian-logistic.ts:174` `omai-engine/linear`
+- estimator `bayesianLogistic`: Logistic regression with a Gaussian prior, Laplace posterior and moderated predictive. `src/lib/linear/bayesian-logistic.ts:173` `omai-engine/linear`
 - estimator `bayesianOnlineLinear`: Online Bayesian linear regression. `src/lib/linear/bayesian-online.ts:269` `omai-engine/linear`
-- estimator `deming`: Deming regression with noise in both variables. `src/lib/linear/errors-in-variables.ts:152` `omai-engine/linear`
+- estimator `deming`: Deming regression with noise in both variables. `src/lib/linear/errors-in-variables.ts:150` `omai-engine/linear`
 - estimator `expectileRegressor`: Linear expectile regression. `src/lib/linear/expectile.ts:365` `omai-engine/linear`
 - estimator `forwardStagewise`: Forward stagewise regression, stopped early as regularisation. `src/lib/linear/stagewise.ts:293` `omai-engine/linear`
-- estimator `gls`: Generalised least squares with a known error covariance. `src/lib/linear/gls.ts:248` `omai-engine/linear`
-- estimator `glsar`: Regression with autoregressive errors. `src/lib/linear/gls.ts:510` `omai-engine/linear`
+- estimator `gls`: Generalised least squares with a known error covariance. `src/lib/linear/gls.ts:247` `omai-engine/linear`
+- estimator `glsar`: Regression with autoregressive errors. `src/lib/linear/gls.ts:508` `omai-engine/linear`
 - estimator `groupLasso`: Group lasso over blocks of coefficients. `src/lib/linear/group-lasso.ts:570` `omai-engine/linear`
-- estimator `heteroscedasticRegressor`: Regression that also models the noise variance. `src/lib/linear/gls.ts:864` `omai-engine/linear`
-- estimator `huber`: Huber regression, robust to outliers. `src/lib/linear/robust.ts:583` `omai-engine/linear`
+- estimator `heteroscedasticRegressor`: Regression that also models the noise variance. `src/lib/linear/gls.ts:862` `omai-engine/linear`
+- estimator `huber`: Huber regression, robust to outliers. `src/lib/linear/robust.ts:582` `omai-engine/linear`
 - estimator `hurdle`: Hurdle regression for counts with excess zeros. `src/lib/linear/zero-inflated.ts:942` `omai-engine/linear`
 - estimator `kernelPerceptron`: Perceptron with a kernel boundary, over a smooth solver. `src/lib/linear/online.ts:672` `omai-engine/linear`
 - estimator `lars`: Least angle regression: the lasso path one knot per step. `src/lib/linear/lars.ts:566` `omai-engine/linear`
 - estimator `lassoLarsIC`: The lasso with its penalty chosen by AIC or BIC along the LARS path. `src/lib/linear/lars.ts:661` `omai-engine/linear`
 - estimator `leastMedianOfSquares`: Least median of squares regression, high-breakdown, by elemental search. `src/lib/linear/lms.ts:330` `omai-engine/linear`
 - estimator `leastTrimmedSquares`: Least trimmed squares regression, high-breakdown, by FAST-LTS. `src/lib/linear/lts.ts:307` `omai-engine/linear`
-- estimator `linearModel`: One penalised GLM estimator; logistic, ridge and lasso are configurations of it. `src/lib/linear/model.ts:645` `omai-engine/linear`
+- estimator `linearModel`: One penalised GLM estimator; logistic, ridge and lasso are configurations of it. `src/lib/linear/model.ts:643` `omai-engine/linear`
 - estimator `mixedModel`: Linear mixed-effects model for grouped data. `src/lib/linear/mixed.ts:728` `omai-engine/linear`
 - estimator `mmEstimator`: MM estimator of regression: S start, 95% efficient biweight M-step, breakdown 0.5. `src/lib/linear/mm.ts:747` `omai-engine/linear`
 - estimator `multiTaskLasso`: Multi-task lasso across several responses. `src/lib/linear/group-lasso.ts:1021` `omai-engine/linear`
 - estimator `multiTaskRidge`: Soft-sharing multi-task ridge: shared coefficients plus penalised per-task deviations. `src/lib/linear/multi-task-ridge.ts:389` `omai-engine/linear`
 - estimator `multinomial`: Multinomial logistic (softmax) regression. `src/lib/linear/multinomial.ts:544` `omai-engine/linear`
-- estimator `negativeBinomialRegression`: Negative binomial regression with estimated dispersion, offset and a Poisson likelihood-ratio test. `src/lib/linear/negative-binomial.ts:114` `omai-engine/linear`
+- estimator `negativeBinomialRegression`: Negative binomial regression with estimated dispersion, offset and a Poisson likelihood-ratio test. `src/lib/linear/negative-binomial.ts:113` `omai-engine/linear`
 - estimator `ordinal`: Ordinal regression with cumulative-link families. `src/lib/linear/ordinal.ts:713` `omai-engine/linear`
 - estimator `passiveAggressive`: Online passive-aggressive linear classifier. `src/lib/linear/online.ts:933` `omai-engine/linear`
 - estimator `passiveAggressiveRegressor`: Online passive-aggressive regression. `src/lib/linear/online.ts:1010` `omai-engine/linear`
 - estimator `perceptron`: Perceptron family of online linear classifiers. `src/lib/linear/online.ts:412` `omai-engine/linear`
-- estimator `quantileRegressor`: Linear quantile regression. `src/lib/linear/robust.ts:750` `omai-engine/linear`
+- estimator `quantileRegressor`: Linear quantile regression. `src/lib/linear/robust.ts:749` `omai-engine/linear`
 - estimator `ransacRegressor`: RANSAC regression of a base estimator on random minimal samples. `src/lib/linear/ransac.ts:136` `omai-engine/linear`
-- estimator `relaxedLasso`: Relaxed lasso: lasso selection, refit on the support with a smaller penalty. `src/lib/linear/adaptive-lasso.ts:276` `omai-engine/linear`
+- estimator `relaxedLasso`: Relaxed lasso: lasso selection, refit on the support with a smaller penalty. `src/lib/linear/adaptive-lasso.ts:274` `omai-engine/linear`
 - estimator `robustLinearModel`: Robust linear model by M-estimation with Huber, Tukey and other norms. `src/lib/linear/robust-m.ts:449` `omai-engine/linear`
 - estimator `sEstimator`: S estimator of regression: minimum M-scale, breakdown up to 0.5, fast-S search. `src/lib/linear/mm.ts:467` `omai-engine/linear`
 - estimator `sgdRegressor`: Linear regression by stochastic gradient descent, epoch per step. `src/lib/linear/sgd.ts:405` `omai-engine/linear`
 - estimator `subsetRegression`: Best-subset regression by an information criterion. `src/lib/linear/subset.ts:384` `omai-engine/linear`
 - estimator `sur`: Seemingly unrelated regressions. `src/lib/linear/sur.ts:333` `omai-engine/linear`
-- estimator `theilSen`: Theil-Sen robust regression. `src/lib/linear/robust.ts:305` `omai-engine/linear`
+- estimator `theilSen`: Theil-Sen robust regression. `src/lib/linear/robust.ts:304` `omai-engine/linear`
 - estimator `tobit`: Censored (Tobit) regression. `src/lib/linear/tobit.ts:480` `omai-engine/linear`
-- estimator `totalLeastSquares`: Total least squares (errors in variables). `src/lib/linear/errors-in-variables.ts:67` `omai-engine/linear`
+- estimator `totalLeastSquares`: Total least squares (errors in variables). `src/lib/linear/errors-in-variables.ts:66` `omai-engine/linear`
 - estimator `zeroInflated`: Zero-inflated count regression. `src/lib/linear/zero-inflated.ts:920` `omai-engine/linear`
 
 - algorithm `ardAlgorithm`: Automatic relevance determination by evidence maximisation, one iteration per step. `src/lib/linear/ard.ts:215` `omai-engine/linear`

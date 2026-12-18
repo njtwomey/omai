@@ -37,7 +37,7 @@ Part of [pgm](../pgm.md).
 - function `wordExtractor`: Word attributes as a CRF feature extractor, for tagging sentences. `src/lib/pgm/structured/word-tagging.ts:30` `omai-engine/pgm`
 
 - estimator `crf`: Linear-chain CRF estimator over feature dictionaries or templates, sklearn-crfsuite shape. `src/lib/pgm/structured/crf-estimator.ts:945` `omai-engine/pgm`
-- estimator `graphCrfEstimator`: Graph CRF estimator: trees, grids and any graph, trained through the structured solver slot. `src/lib/pgm/structured/graph-crf-estimator.ts:359` `omai-engine/pgm`
+- estimator `graphCrfEstimator`: Graph CRF estimator: trees, grids and any graph, trained through the structured solver slot. `src/lib/pgm/structured/graph-crf-estimator.ts:368` `omai-engine/pgm`
 - estimator `hmmTagger`: Counting HMM tagger, with the most-frequent-tag baseline as a setting. `src/lib/pgm/structured/hmm-tagger.ts:527` `omai-engine/pgm`
 - estimator `wordAligner`: Word alignment of parallel sentences by IBM Models 1 and 2. `src/lib/pgm/structured/word-aligner.ts:383` `omai-engine/pgm`
 

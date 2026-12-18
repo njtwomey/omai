@@ -10,18 +10,18 @@ Part of [pgm](../pgm.md).
 - function `alphaBetaSwap`: MAP of a multi-label pairwise model by alpha-beta swap graph cuts. `src/lib/pgm/inference/graph-cut-map.ts:544` `omai-engine/pgm`
 - function `alphaExpansion`: MAP of a multi-label pairwise model by alpha-expansion graph cuts. `src/lib/pgm/inference/graph-cut-map.ts:523` `omai-engine/pgm`
 - function `beliefPropagation`: Loopy and tree belief propagation. `src/lib/pgm/inference/belief-propagation.ts:512` `omai-engine/pgm`
-- function `constrainedPosteriorDecode`: Maximum-expected-accuracy decoding of a chain under constraints; never an invalid path. `src/lib/pgm/inference/chain.ts:708` `omai-engine/pgm`
-- function `constrainedViterbi`: Viterbi under constraints: forbidden transitions, allowed start, end and per-position states. `src/lib/pgm/inference/chain.ts:681` `omai-engine/pgm`
-- function `forwardBackward`: Forward-backward smoothing on chains; viterbi finds the best path. `src/lib/pgm/inference/chain.ts:140` `omai-engine/pgm`
+- function `constrainedPosteriorDecode`: Maximum-expected-accuracy decoding of a chain under constraints; never an invalid path. `src/lib/pgm/inference/chain.ts:702` `omai-engine/pgm`
+- function `constrainedViterbi`: Viterbi under constraints: forbidden transitions, allowed start, end and per-position states. `src/lib/pgm/inference/chain.ts:675` `omai-engine/pgm`
+- function `forwardBackward`: Forward-backward smoothing on chains; viterbi finds the best path. `src/lib/pgm/inference/chain.ts:134` `omai-engine/pgm`
 - function `graphCutMap`: Exact MAP of a binary submodular pairwise model by a minimum cut; QPBO fallback. `src/lib/pgm/inference/graph-cut-map.ts:91` `omai-engine/pgm`
 - function `lpRelaxationMap`: MAP by the local-polytope LP relaxation, solved with the linear-programming solvers. `src/lib/pgm/inference/lp-relaxation-map.ts:104` `omai-engine/pgm`
 - function `variableElimination`: Exact inference by variable elimination. `src/lib/pgm/inference/elimination.ts:391` `omai-engine/pgm`
-- function `viterbiKBest`: List Viterbi: the k best state paths of a chain, exactly. `src/lib/pgm/inference/chain.ts:553` `omai-engine/pgm`
+- function `viterbiKBest`: List Viterbi: the k best state paths of a chain, exactly. `src/lib/pgm/inference/chain.ts:547` `omai-engine/pgm`
 
 - algorithm `ad3Algorithm`: AD3 MAP inference by dual decomposition. `src/lib/pgm/inference/lp-relaxation-map.ts:264` `omai-engine/pgm`
-- algorithm `chainViterbiAlgorithm`: Viterbi decoding of a chain, one position per step. `src/lib/pgm/inference/chain.ts:981` `omai-engine/pgm`
+- algorithm `chainViterbiAlgorithm`: Viterbi decoding of a chain, one position per step. `src/lib/pgm/inference/chain.ts:975` `omai-engine/pgm`
 - algorithm `expectationPropagationAlgorithm`: Expectation propagation on a discrete factor graph. `src/lib/pgm/inference/ep.ts:129` `omai-engine/pgm`
-- algorithm `forwardBackwardAlgorithm`: Forward-backward on a chain, one position per step. `src/lib/pgm/inference/chain.ts:853` `omai-engine/pgm`
+- algorithm `forwardBackwardAlgorithm`: Forward-backward on a chain, one position per step. `src/lib/pgm/inference/chain.ts:847` `omai-engine/pgm`
 - algorithm `gaussianBpAlgorithm`: Gaussian belief propagation. `src/lib/pgm/inference/gaussian-bp.ts:192` `omai-engine/pgm`
 - algorithm `gaussianEpAlgorithm`: Expectation propagation for latent Gaussian models. `src/lib/pgm/inference/ep.ts:459` `omai-engine/pgm`
 - algorithm `gibbsSamplingAlgorithm`: Gibbs sampling on a discrete factor graph. `src/lib/pgm/inference/sampling.ts:505` `omai-engine/pgm`

@@ -5,7 +5,7 @@
 Part of [explain](../explain.md).
 
 - function `ablateDirection`: Hook removing a direction from activations (directional ablation). `src/lib/explain/steering.ts:165` `omai-engine/explain`
-- function `accumulatedLocalEffects`: First-order accumulated local effects. `src/lib/explain/inspection.ts:437` `omai-engine/explain`
+- function `accumulatedLocalEffects`: First-order accumulated local effects. `src/lib/explain/inspection.ts:444` `omai-engine/explain`
 - function `activationPatching`: Activation patching. `src/lib/explain/patching.ts:190` `omai-engine/explain`
 - function `anchors`: Anchor rule explaining one prediction. `src/lib/explain/surrogates.ts:686` `omai-engine/explain`
 - function `attentionRollout`: Attention rollout. `src/lib/explain/internal.ts:293` `omai-engine/explain`
@@ -16,7 +16,7 @@ Part of [explain](../explain.md).
 - function `collectMlpActivations`: Feed-forward layer inputs and outputs over a corpus. `src/lib/explain/transcoder.ts:476` `omai-engine/explain`
 - function `composeHooks`: Several activation hooks combined into one. `src/lib/explain/steering.ts:197` `omai-engine/explain`
 - function `conceptActivationVector`: A concept activation vector. `src/lib/explain/concepts.ts:97` `omai-engine/explain`
-- function `conditionalPermutationImportance`: Conditional permutation importance. `src/lib/explain/inspection.ts:974` `omai-engine/explain`
+- function `conditionalPermutationImportance`: Conditional permutation importance. `src/lib/explain/inspection.ts:981` `omai-engine/explain`
 - function `crossLayerTranscoderDecode`: Every layer's outputs predicted by a cross-layer transcoder. `src/lib/explain/transcoder.ts:616` `omai-engine/explain`
 - function `dataBanzhaf`: Data Banzhaf by the maximum sample reuse estimator. `src/lib/explain/valuation.ts:613` `omai-engine/explain`
 - function `dciScores`: DCI disentanglement, completeness and informativeness of a code. `src/lib/explain/disentanglement.ts:271` `omai-engine/explain`
@@ -31,12 +31,12 @@ Part of [explain](../explain.md).
 - function `faithfulnessCorrelation`: Faithfulness correlation. `src/lib/explain/evaluation.ts:161` `omai-engine/explain`
 - function `featureAblation`: Feature ablation. `src/lib/explain/perturbation.ts:61` `omai-engine/explain`
 - function `featureDimensionality`: Share of a dimension each feature has in superposition. `src/lib/explain/superposition.ts:260` `omai-engine/explain`
-- function `functionalAnova`: Functional ANOVA decomposition of a model. `src/lib/explain/inspection.ts:606` `omai-engine/explain`
+- function `functionalAnova`: Functional ANOVA decomposition of a model. `src/lib/explain/inspection.ts:613` `omai-engine/explain`
 - function `globalSurrogate`: A global surrogate of a model in one call. `src/lib/explain/surrogates.ts:793` `omai-engine/explain`
 - function `gradCam`: Grad-CAM and Grad-CAM++ class activation maps. `src/lib/explain/gradients.ts:666` `omai-engine/explain`
 - function `gradientShap`: GradientSHAP: expected gradients with noise on the inputs. `src/lib/explain/gradients.ts:458` `omai-engine/explain`
 - function `growingSpheres`: Growing spheres (Laugel et al. 2018): a model-agnostic counterfactual search. `src/lib/explain/counterfactuals.ts:1429` `omai-engine/explain`
-- function `hStatistic`: Friedman and Popescu's H-statistic of interaction strength. `src/lib/explain/inspection.ts:538` `omai-engine/explain`
+- function `hStatistic`: Friedman and Popescu's H-statistic of interaction strength. `src/lib/explain/inspection.ts:545` `omai-engine/explain`
 - function `headReadouts`: Per-head attention weights and value norms, read inside the forward pass. `src/lib/explain/head-readouts.ts:47` `omai-engine/explain`
 - function `influenceFunctions`: Influence functions. `src/lib/explain/valuation.ts:93` `omai-engine/explain`
 - function `inputXGradient`: Input times gradient. `src/lib/explain/gradients.ts:122` `omai-engine/explain`
@@ -55,10 +55,10 @@ Part of [explain](../explain.md).
 - function `mutualInformationGap`: Mutual information gap of a code against known factors. `src/lib/explain/disentanglement.ts:157` `omai-engine/explain`
 - function `occlusion`: Attribution by occluding windows of the input. `src/lib/explain/perturbation.ts:113` `omai-engine/explain`
 - function `onlineCodelength`: Online codelength of labels with probes trained on the past (MDL probing). `src/lib/explain/probing.ts:334` `omai-engine/explain`
-- function `partialDependence`: Partial dependence of a model on chosen features. `src/lib/explain/inspection.ts:329` `omai-engine/explain`
+- function `partialDependence`: Partial dependence of a model on chosen features. `src/lib/explain/inspection.ts:336` `omai-engine/explain`
 - function `partitionShap`: Partition SHAP. `src/lib/explain/shapley.ts:697` `omai-engine/explain`
 - function `pathPatching`: Path patching. `src/lib/explain/patching.ts:443` `omai-engine/explain`
-- function `permutationImportance`: Permutation feature importance; PDP, ICE and ALE sit beside it. `src/lib/explain/inspection.ts:218` `omai-engine/explain`
+- function `permutationImportance`: Permutation feature importance; PDP, ICE and ALE sit beside it. `src/lib/explain/inspection.ts:225` `omai-engine/explain`
 - function `plantedInductionCircuit`: Hand-built two-layer transformer with a previous-token head and an induction head. `src/lib/explain/planted-induction.ts:93` `omai-engine/explain`
 - function `pruneAttributionGraph`: Prune an attribution graph to what matters for the outputs. `src/lib/explain/attribution-graph.ts:374` `omai-engine/explain`
 - function `rise`: RISE (Petsiuk, Das and Saenko 2018): randomised input sampling for explanation. `src/lib/explain/perturbation.ts:218` `omai-engine/explain`
@@ -87,7 +87,7 @@ Part of [explain](../explain.md).
 - algorithm `faceCounterfactualAlgorithm`: FACE feasible counterfactual paths. `src/lib/explain/counterfactuals.ts:940` `omai-engine/explain`
 - algorithm `featureVisualisation`: Feature visualisation by activation maximisation. `src/lib/explain/visualisation.ts:245` `omai-engine/explain`
 - algorithm `growingSpheresAlgorithm`: Counterfactuals by growing spheres. `src/lib/explain/counterfactuals.ts:1400` `omai-engine/explain`
-- algorithm `permutationImportanceAlgorithm`: Permutation feature importance as a stepped algorithm. `src/lib/explain/inspection.ts:188` `omai-engine/explain`
+- algorithm `permutationImportanceAlgorithm`: Permutation feature importance as a stepped algorithm. `src/lib/explain/inspection.ts:195` `omai-engine/explain`
 - algorithm `prototypeCounterfactualAlgorithm`: Prototype-guided counterfactual search. `src/lib/explain/counterfactuals.ts:1930` `omai-engine/explain`
 - algorithm `randomisationTestAlgorithm`: Model randomisation sanity check for saliency. `src/lib/explain/sanity.ts:128` `omai-engine/explain`
 - algorithm `saeAlgorithm`: Train a sparse autoencoder on activations. `src/lib/explain/sae.ts:266` `omai-engine/explain`

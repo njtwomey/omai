@@ -10,9 +10,9 @@ Linear and factor decompositions as transformers: PCA (exact, randomised or by p
 - function `dictLearningOnline`: Online dictionary learning from minibatches, with the lasso codes, as a function. `src/lib/decomposition/dictionary-learning-online.ts:495` `omai-engine/decomposition`
 - function `obliqueRotation`: Oblique rotation of factor loadings, factors allowed to correlate. `src/lib/decomposition/oblique-rotation.ts:396` `omai-engine/decomposition`
 - function `rotationCriterion`: Criterion an orthogonal rotation of factor loadings maximises. `src/lib/decomposition/rotation.ts:46` `omai-engine/decomposition`
-- function `sparseCode`: Sparse codes of signals over a dictionary by OMP, LARS, lasso or thresholding. `src/lib/decomposition/sparse-coding.ts:83` `omai-engine/decomposition`
+- function `sparseCode`: Sparse codes of signals over a dictionary by OMP, LARS, lasso or thresholding. `src/lib/decomposition/sparse-coding.ts:82` `omai-engine/decomposition`
 
-- estimator `cca`: Canonical correlation analysis between two views. `src/lib/decomposition/cross-decomposition.ts:542` `omai-engine/decomposition`
+- estimator `cca`: Canonical correlation analysis between two views. `src/lib/decomposition/cross-decomposition.ts:541` `omai-engine/decomposition`
 - estimator `dictionaryLearning`: Dictionary learning by alternating sparse coding and a cd, MOD or K-SVD atom update. `src/lib/decomposition/dictionary-learning.ts:401` `omai-engine/decomposition`
 - estimator `factorAnalysis`: Factor analysis by EM. `src/lib/decomposition/probabilistic.ts:418` `omai-engine/decomposition`
 - estimator `fastIca`: FastICA independent component analysis. `src/lib/decomposition/ica.ts:384` `omai-engine/decomposition`
@@ -24,17 +24,17 @@ Linear and factor decompositions as transformers: PCA (exact, randomised or by p
 - estimator `nmf`: Non-negative matrix factorisation by multiplicative or HALS updates. `src/lib/decomposition/nmf.ts:423` `omai-engine/decomposition`
 - estimator `ojaPca`: Streaming PCA by Oja's rule or Sanger's rule, one batch per step. `src/lib/decomposition/oja.ts:342` `omai-engine/decomposition`
 - estimator `pca`: PCA, exact or by power iteration, with whitening and inverse transform. `src/lib/decomposition/pca.ts:504` `omai-engine/decomposition`
-- estimator `pcr`: Principal-component regression. `src/lib/decomposition/rank-regression.ts:136` `omai-engine/decomposition`
+- estimator `pcr`: Principal-component regression. `src/lib/decomposition/rank-regression.ts:135` `omai-engine/decomposition`
 - estimator `permutationContrastiveLearning`: Nonlinear ICA of autocorrelated sources by permutation-contrastive learning. `src/lib/decomposition/nonlinear-ica.ts:513` `omai-engine/decomposition`
-- estimator `plsCanonical`: Canonical partial least squares between two blocks. `src/lib/decomposition/cross-decomposition.ts:514` `omai-engine/decomposition`
-- estimator `plsRegression`: Partial least squares regression; CCA beside it. `src/lib/decomposition/cross-decomposition.ts:486` `omai-engine/decomposition`
-- estimator `plsSvd`: PLS by the SVD of the cross-covariance. `src/lib/decomposition/cross-decomposition.ts:565` `omai-engine/decomposition`
+- estimator `plsCanonical`: Canonical partial least squares between two blocks. `src/lib/decomposition/cross-decomposition.ts:513` `omai-engine/decomposition`
+- estimator `plsRegression`: Partial least squares regression; CCA beside it. `src/lib/decomposition/cross-decomposition.ts:485` `omai-engine/decomposition`
+- estimator `plsSvd`: PLS by the SVD of the cross-covariance. `src/lib/decomposition/cross-decomposition.ts:564` `omai-engine/decomposition`
 - estimator `probabilisticPca`: Probabilistic PCA with a noise variance. `src/lib/decomposition/probabilistic.ts:220` `omai-engine/decomposition`
-- estimator `randomProjection`: Gaussian or sparse random projection. `src/lib/decomposition/random-projection.ts:66` `omai-engine/decomposition`
-- estimator `reducedRankRegression`: Multi-output regression with a low-rank coefficient matrix. `src/lib/decomposition/rank-regression.ts:343` `omai-engine/decomposition`
-- estimator `regularisedCca`: Canonical correlation analysis with a ridge on each block. `src/lib/decomposition/cross-decomposition.ts:678` `omai-engine/decomposition`
+- estimator `randomProjection`: Gaussian or sparse random projection. `src/lib/decomposition/random-projection.ts:65` `omai-engine/decomposition`
+- estimator `reducedRankRegression`: Multi-output regression with a low-rank coefficient matrix. `src/lib/decomposition/rank-regression.ts:341` `omai-engine/decomposition`
+- estimator `regularisedCca`: Canonical correlation analysis with a ridge on each block. `src/lib/decomposition/cross-decomposition.ts:676` `omai-engine/decomposition`
 - estimator `robustPca`: Robust PCA: low-rank plus sparse split of a matrix by principal component pursuit. `src/lib/decomposition/robust-pca.ts:351` `omai-engine/decomposition`
-- estimator `sparseCoder`: Transformer coding signals sparsely over a fixed dictionary. `src/lib/decomposition/sparse-coding.ts:254` `omai-engine/decomposition`
+- estimator `sparseCoder`: Transformer coding signals sparsely over a fixed dictionary. `src/lib/decomposition/sparse-coding.ts:253` `omai-engine/decomposition`
 - estimator `sparsePca`: PCA with sparse loadings, one component per step. `src/lib/decomposition/pca.ts:969` `omai-engine/decomposition`
 - estimator `timeContrastiveLearning`: Nonlinear ICA of nonstationary sources by time-contrastive learning. `src/lib/decomposition/nonlinear-ica.ts:497` `omai-engine/decomposition`
 - estimator `truncatedSvd`: Truncated SVD of uncentred data (LSA); exact or randomised. `src/lib/decomposition/truncated-svd.ts:212` `omai-engine/decomposition`
@@ -46,6 +46,6 @@ Linear and factor decompositions as transformers: PCA (exact, randomised or by p
 - algorithm `miniBatchNmfAlgorithm`: Online NMF, one mini-batch of rows per step, with forgetting. `src/lib/decomposition/minibatch-nmf.ts:418` `omai-engine/decomposition`
 - algorithm `obliqueRotationAlgorithm`: Oblique factor rotation: promax, oblimin, geomin. `src/lib/decomposition/oblique-rotation.ts:187` `omai-engine/decomposition`
 - algorithm `pcaSvdAlgorithm`: PCA by SVD. `src/lib/decomposition/pca.ts:304` `omai-engine/decomposition`
-- algorithm `plsAlgorithm`: NIPALS for PLS and CCA. `src/lib/decomposition/cross-decomposition.ts:223` `omai-engine/decomposition`
+- algorithm `plsAlgorithm`: NIPALS for PLS and CCA. `src/lib/decomposition/cross-decomposition.ts:222` `omai-engine/decomposition`
 - algorithm `powerPcaAlgorithm`: PCA by power iteration. `src/lib/decomposition/pca.ts:389` `omai-engine/decomposition`
 - algorithm `truncatedSvdAlgorithm`: Truncated SVD of the uncentred data, exact or randomised. `src/lib/decomposition/truncated-svd.ts:110` `omai-engine/decomposition`

@@ -11,13 +11,13 @@ Manifold learning and embeddings: classical and metric or non-metric MDS (SMACOF
 - function `coRankingCurves`: Trustworthiness, continuity and R_NX at every K from one co-ranking matrix. `src/lib/manifold/quality.ts:206` `omai-engine/manifold`
 - function `intrinsicDimension`: Intrinsic dimension by TwoNN, maximum likelihood or correlation dimension. `src/lib/manifold/intrinsic-dimension.ts:201` `omai-engine/manifold`
 
-- estimator `diffusionMap`: Diffusion map embedding. `src/lib/manifold/spectral.ts:165` `omai-engine/manifold`
-- estimator `isomap`: Isomap embedding from geodesic distances. `src/lib/manifold/isomap.ts:105` `omai-engine/manifold`
-- estimator `locallyLinearEmbedding`: Locally linear embedding. `src/lib/manifold/lle.ts:82` `omai-engine/manifold`
+- estimator `diffusionMap`: Diffusion map embedding. `src/lib/manifold/spectral.ts:164` `omai-engine/manifold`
+- estimator `isomap`: Isomap embedding from geodesic distances. `src/lib/manifold/isomap.ts:104` `omai-engine/manifold`
+- estimator `locallyLinearEmbedding`: Locally linear embedding. `src/lib/manifold/lle.ts:81` `omai-engine/manifold`
 - estimator `mds`: Metric and non-metric multidimensional scaling (SMACOF). `src/lib/manifold/mds.ts:351` `omai-engine/manifold`
 - estimator `pacmap`: PaCMAP two-dimensional embedding. `src/lib/manifold/pacmap.ts:425` `omai-engine/manifold`
 - estimator `selfOrganisingMap`: Self-organising map. `src/lib/manifold/som.ts:280` `omai-engine/manifold`
-- estimator `spectralEmbedding`: Laplacian eigenmaps. `src/lib/manifold/spectral.ts:54` `omai-engine/manifold`
+- estimator `spectralEmbedding`: Laplacian eigenmaps. `src/lib/manifold/spectral.ts:53` `omai-engine/manifold`
 - estimator `trimap`: TriMap embedding from triplets. `src/lib/manifold/trimap.ts:431` `omai-engine/manifold`
 - estimator `tsne`: t-SNE embedding, one gradient step at a time. `src/lib/manifold/tsne.ts:702` `omai-engine/manifold`
 - estimator `umap`: UMAP embedding. `src/lib/manifold/umap.ts:398` `omai-engine/manifold`

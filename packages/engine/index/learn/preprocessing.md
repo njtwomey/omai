@@ -12,7 +12,7 @@ Part of [learn](../learn.md).
 - function `defineResampler`: Build a resampler with nothing to observe from a spec. `src/lib/learn/preprocessing/resampler.ts:177` `omai-engine/learn/preprocessing`
 - function `epochDays`: Parse ISO dates into days since 1970. `src/lib/learn/preprocessing/time-features.ts:153` `omai-engine/learn/preprocessing`
 - function `hartCondensing`: Hart's condensed nearest neighbour: a consistent store and the walk that built it. `src/lib/learn/preprocessing/hart-condensing.ts:222` `omai-engine/learn/preprocessing`
-- function `observableResampler`: Build a resampler with typed, opt-in observables. `src/lib/learn/preprocessing/resampler.ts:125` `omai-engine/learn/preprocessing`
+- function `observableResampler`: Build a resampler with typed, opt-in observables. `src/lib/learn/preprocessing/resampler.ts:124` `omai-engine/learn/preprocessing`
 - function `orderedTargetStatistics`: CatBoost's ordered target statistics: encode a category from the earlier rows only. `src/lib/learn/preprocessing/ordered-target.ts:80` `omai-engine/learn/preprocessing`
 
 - estimator `binarizer`: Threshold features to 0 or 1. `src/lib/learn/preprocessing/features.ts:655` `omai-engine/learn/preprocessing`
