@@ -18,6 +18,7 @@ export const exemptions: ObservableExemptions = {
     ['ceemdanAlgorithm', 1, 0, 2, 0],
     ['vmdAlgorithm', 1, 0, 1, 0],
     ['hornSchunckAlgorithm', 1, 0, 0, 0],
+    ['lttbAlgorithm', 1, 0, 2, 0],
     ['watershedAlgorithm', 0, 0, 2, 0],
     ['felzenszwalbAlgorithm', 0, 0, 1, 0],
     ['adaptiveFilter', 0, 0, 1, 0],

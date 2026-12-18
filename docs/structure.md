@@ -2503,6 +2503,8 @@ representations are in `optim/sparse.ts`.
   - `response.ts`: `sosfreqz`, `freqzZpk`, group delay, phase delay, frequency responses, specification checks.
 - `multirate.ts`: `upfirdn` (every extension mode), `resamplePoly`, `resample`, `decimate`, interpolation, down- and
   upsampling, polyphase decomposition and recombination, filter expansion (noble identities).
+- `line-decimation.ts`: decimation of a long line for drawing: `lttb` (largest-triangle-three-buckets) and `lttbAlgorithm` (one
+  bucket per step, the triangle recorded), `minMaxDecimate`; the kept indices and the buckets come back with the points.
 - `filter-banks.ts`: DFT analysis and synthesis banks, quadrature-mirror and perfect-reconstruction checks, power
   complementarity, wavelet filter banks, wavelet packets.
 - `spectral.ts`: detrending, periodogram, Welch, Bartlett, Blackman-Tukey, cross-spectral density, coherence, adaptive
