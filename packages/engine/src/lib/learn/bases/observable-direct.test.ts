@@ -66,7 +66,9 @@ describe('observableEstimator', () => {
     work.query = 0
     const fitted = model.fit(data)
     fitted.query([[5]])
-    expect([fitted.observed, fitted.run.events, work.fit, work.query]).toEqual([{}, [], 0, 0])
+    // The tape has the run and its end, and nothing computed for a channel.
+    const types = fitted.run.events.map((e) => e.type)
+    expect([fitted.observed, types, work.fit, work.query]).toEqual([{}, ['run', 'end'], 0, 0])
   })
 
   it('records what is on, keeps the choice through `with`, and reads it after revival without a tape', () => {

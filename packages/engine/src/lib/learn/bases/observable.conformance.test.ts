@@ -17,7 +17,7 @@ import { reservoir } from '../../nn/reservoir.ts'
 import { gaussianLikelihood } from '../../nn/variational/elbo.ts'
 import { key, normal } from '../../random/index.ts'
 import { mul, square, sum, type Tensor, toArray, toFlat } from '../../tensor/index.ts'
-import { recorder, type Stepped } from '../../trace/index.ts'
+import { policies, recorder, runTree, type Stepped, startRun } from '../../trace/index.ts'
 import { decisionTreeClassifier, decisionTreeRegressor } from '../../trees/index.ts'
 import * as learn from '../index.ts'
 import { predefinedSplit } from '../model-selection/splitters.ts'
@@ -605,14 +605,16 @@ describe('the feature selection wrappers', () => {
     expect(toFlat(dropped.values).reduce((a, b) => a + b, 0)).toBe(1)
   })
 
-  it('report the score of each step of a sequential search, as a tracer is told', () => {
+  it('report the score of each step of a sequential search, as its run inside the fit says', () => {
     const model = learn.sequentialFeatureSelector({ estimator: leastSquares(), nFeaturesToSelect: 2, cv: 3 })
     const fitted = model.withObservables({ fit: 'all' }).fit(wideValues)
-    const tracer = recorder()
-    model.fit(wideValues, { tracer })
-    // The folds' own runs are traced too, each under its run.
-    const traced = tracer.events.flatMap((e) =>
-      e.type === 'metric' && e.name === 'score' && !e.runId.includes('/') ? [e.value] : [],
+    const rec = recorder()
+    const caller = startRun(rec, { name: 'caller', seed: 0, config: {}, policy: policies.debug })
+    model.fit(wideValues, { parent: caller, inner: policies.debug })
+    // The search is the run inside the fit's; the folds' own runs are under it.
+    const search = runTree(rec.run())[0]?.children[0]?.children[0]
+    const traced = rec.events.flatMap((e) =>
+      e.type === 'metric' && e.name === 'score' && e.runId === search?.run.runId ? [e.value] : [],
     )
     expect(toFlat((fitted.observed['score'] as Stepped<Tensor>).values)).toEqual(traced)
     expect(fitted.query(wideQueries).transformed.shape).toEqual([5, 2])

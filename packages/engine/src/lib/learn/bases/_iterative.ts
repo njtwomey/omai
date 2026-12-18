@@ -32,6 +32,7 @@ import {
 } from '../../trace/index.ts'
 import type { FitOptions, Fitted, FittedFacts, LearnData, Verbs } from '../estimator.ts'
 import { withInputRows } from '../explained.ts'
+import { fitLogs } from './_observed.ts'
 import {
   fittedSession,
   type IterativeEstimator,
@@ -215,6 +216,7 @@ export function iterative<
         steps: options.steps ?? steps,
         ...(options.past === undefined ? {} : { past: options.past }),
         ...(options.inner === undefined ? {} : { inner: options.inner }),
+        ...(options.parent === undefined ? {} : { parent: options.parent }),
         ...(p.timing === undefined ? {} : { timing: p.timing }),
         checkpointEvery: Math.max(1, Math.floor(steps / 100)),
       }),
@@ -228,7 +230,7 @@ export function iterative<
     for (let r = 0; r < n; r++) {
       const s = sessionOf(
         data,
-        { ...options, mode: 'eager', past: false } as IterativeSessionOptions<IterativePath<K>>,
+        { ...options, logs: fitLogs(options), mode: 'eager', past: false } as IterativeSessionOptions<IterativePath<K>>,
         n === 1 ? key : foldIn(key, r),
       )
       if (best === undefined || p.restarts?.better(s.state, best.state) === true) best = s

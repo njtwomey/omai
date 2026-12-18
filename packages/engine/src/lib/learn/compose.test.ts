@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { gaussianNB, logisticRegression, ridge, rows } from '../../testing/learn.ts'
 import { key } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
-import { policies, recorder, runTree, startRun, tensorSeries } from '../trace/index.ts'
+import { policies, recorder, runTree, startRun, type TraceEvent, tensorSeries } from '../trace/index.ts'
 import { parametersOf } from './_stages.ts'
 import {
   columnTransformer,
@@ -172,7 +172,13 @@ describe('pipelines', () => {
       ['poly', polynomialFeatures()],
       ['scale', standardScaler()],
       ['model', ridge()],
-    ]).fit({ x, y }, { tracer: rec, policy: { ...policies.debug, tensors: true, roles: ['activation'] } })
+    ]).fit(
+      { x, y },
+      {
+        parent: startRun(rec, { name: 'caller', seed: null, config: {} }),
+        inner: { ...policies.debug, tensors: true, roles: ['activation'] },
+      },
+    )
     const run = rec.run()
     expect(tensorSeries(run, 'output').length).toBeGreaterThanOrEqual(2)
     expect(runTree(run).length).toBe(1)
@@ -216,46 +222,44 @@ describe('pipelines', () => {
   })
 })
 
-describe('composites under a tracer', () => {
+describe('composites and their tapes', () => {
   /** The root runs of a tape, and how many runs ended. */
-  const roots = (rec: ReturnType<typeof recorder>): { readonly names: string[]; readonly ends: number } => ({
-    names: rec.events.flatMap((e) => (e.type === 'run' && e.parent === undefined ? [e.name] : [])),
-    ends: rec.events.filter((e) => e.type === 'end').length,
+  const roots = (tape: {
+    readonly events: readonly TraceEvent[]
+  }): { readonly names: string[]; readonly ends: number } => ({
+    names: tape.events.flatMap((e) => (e.type === 'run' && e.parent === undefined ? [e.name] : [])),
+    ends: tape.events.filter((e) => e.type === 'end' && e.runId === tape.events[0]?.runId).length,
   })
 
   it('write one root run for a column transformer, whatever its parts', () => {
-    const rec = recorder()
-    columnTransformer([
+    const fitted = columnTransformer([
       ['left', standardScaler(), [0]],
       ['right', minMaxScaler(), [1]],
-    ]).fit({ x }, { tracer: rec })
-    expect(roots(rec)).toEqual({ names: ['column-transformer/fit'], ends: 1 })
+    ]).fit({ x })
+    expect(roots(fitted.run)).toEqual({ names: ['column-transformer/fit'], ends: 1 })
   })
 
   it('write one root run for a feature union, whatever its parts', () => {
-    const rec = recorder()
-    featureUnion([
+    const fitted = featureUnion([
       ['scaled', standardScaler()],
       ['ranged', minMaxScaler()],
-    ]).fit({ x }, { tracer: rec })
-    expect(roots(rec)).toEqual({ names: ['feature-union/fit'], ends: 1 })
+    ]).fit({ x })
+    expect(roots(fitted.run)).toEqual({ names: ['feature-union/fit'], ends: 1 })
   })
 
   it('write one root run for a transformed-target regressor, whatever its parts', () => {
-    const rec = recorder()
-    transformedTargetRegressor({ regressor: dummyRegressor(), transformer: standardScaler() }).fit(
-      { x, y },
-      { tracer: rec },
-    )
-    expect(roots(rec)).toEqual({ names: ['transformed-target-regressor/fit'], ends: 1 })
+    const fitted = transformedTargetRegressor({ regressor: dummyRegressor(), transformer: standardScaler() }).fit({
+      x,
+      y,
+    })
+    expect(roots(fitted.run)).toEqual({ names: ['transformed-target-regressor/fit'], ends: 1 })
   })
 
-  it('write nothing without a tracer, and the parts under the run of a caller that gives one', () => {
+  it('put the parts under the run of a caller that gives one', () => {
     const rec = recorder()
-    expect(() => featureUnion([['scaled', standardScaler()]]).fit({ x })).not.toThrow()
     const parent = startRun(rec, { name: 'caller', seed: null, config: {} })
     featureUnion([['scaled', standardScaler()]]).fit({ x }, { parent })
     parent.end('completed', 1)
-    expect(roots(rec)).toEqual({ names: ['caller'], ends: 1 })
+    expect(roots(rec.run())).toEqual({ names: ['caller'], ends: 1 })
   })
 })

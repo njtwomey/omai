@@ -317,7 +317,8 @@ export const observableRules: Readonly<Record<RuleId, ObservableRule>> = {
 
 /** What an estimator offers the check: `fit`, and for those on the log contract a `method` and a `session`. */
 export interface EstimatorLike<D> {
-  fit(data: D, options?: { readonly tracer?: Tracer; readonly policy?: TracePolicy; readonly key?: Key }): unknown
+  /** Fits, recording to the fitted model's own tape (`run`) the channels `logs` subscribes, with inner runs under `inner`. */
+  fit(data: D, options?: { readonly logs?: Subscription; readonly inner?: TracePolicy; readonly key?: Key }): unknown
   /** The estimator's method on a dataset; absent for a plain estimator that has only `fit`. */
   method?(data: D): unknown
   /** A session of the fit on a dataset, under the estimator's own configuration; absent for a plain estimator. */
@@ -773,6 +774,8 @@ interface Tape {
   readonly declared: TraceSchema | undefined
   /** The session, for a method or an estimator that has one. */
   readonly session: SessionLike | undefined
+  /** For a plain estimator, what every run on its tape declares (its own and its solvers' under it). */
+  readonly whole?: TraceSchema
 }
 
 function tapeOf(all: readonly TraceEvent[], declared: TraceSchema | undefined, s?: SessionLike): Tape {
@@ -785,6 +788,19 @@ function tapeOf(all: readonly TraceEvent[], declared: TraceSchema | undefined, s
     declared: declared ?? recorded,
     session: s,
   }
+}
+
+// What every run of a tape declares, together: a plain fit's own channels and its solvers'.
+function wholeSchema(all: readonly TraceEvent[]): TraceSchema | undefined {
+  const declared = all.flatMap((e) =>
+    e.type === 'run' && e.channels !== undefined ? [e.channels as unknown as TraceSchema] : [],
+  )
+  if (declared.length === 0) return undefined
+  return channels({
+    metrics: Object.assign({}, ...declared.map((s) => s.metrics)),
+    tensors: Object.assign({}, ...declared.map((s) => s.tensors)),
+    messages: Object.assign({}, ...declared.map((s) => s.messages)),
+  })
 }
 
 // A method's session, run to its budget, as the check reads it (a session is typed by its state and paths).
@@ -825,9 +841,11 @@ function runSubject(subject: ObservableSubject, steps: number): Tape {
         const s = estimator.session(subject.data, options) as SessionLike
         return tapeOf(s.run().events, contractSchema(s.contract), s)
       }
-      const rec = recorder()
-      estimator.fit(subject.data, { tracer: rec, policy: observablePolicy, key: makeKey(0) })
-      return tapeOf(rec.run().events, undefined)
+      // A plain estimator's tape is the fitted model's own run.
+      const fitted = estimator.fit(subject.data, { logs: 'all', inner: observablePolicy, key: makeKey(0) })
+      const all = (fitted as { readonly run?: Run }).run?.events ?? []
+      const whole = wholeSchema(all)
+      return { ...tapeOf(all, undefined), ...(whole === undefined ? {} : { whole }) }
     }
     case 'call': {
       const rec = recorder()
@@ -841,7 +859,7 @@ function runSubject(subject: ObservableSubject, steps: number): Tape {
 // The rules.
 
 // R1: declared equals emitted. A pattern of the contract (taps) and a derived path are not names the tape holds inline.
-function declaredAgainstEmitted(tape: Tape): string[] {
+function declaredAgainstEmitted(tape: Tape, everyDeclared: boolean): string[] {
   const { declared, events } = tape
   const emitted = { metric: new Set<string>(), tensor: new Set<string>(), message: new Set<string>() }
   for (const e of events) {
@@ -870,9 +888,11 @@ function declaredAgainstEmitted(tape: Tape): string[] {
       if (!emitted[kind].has(name) && !isPattern(name) && !sometimes(name))
         problems.push(`R1.never-emitted: ${kind} ${name} is declared and never emitted`)
   }
-  missing('metric', Object.keys(declared.metrics))
-  missing('tensor', Object.keys(declared.tensors))
-  missing('message', Object.keys(declared.messages))
+  if (everyDeclared) {
+    missing('metric', Object.keys(declared.metrics))
+    missing('tensor', Object.keys(declared.tensors))
+    missing('message', Object.keys(declared.messages))
+  }
   for (const problem of validateAgainstSchema(events, declared)) {
     if (!problem.startsWith('undeclared ')) problems.push(`R1.schema: ${problem}`)
     else if (!inContract(problem.split(' ')[2] ?? '')) problems.push(`R1.undeclared: ${problem}`)
@@ -1352,13 +1372,17 @@ export function inspectObservables(c: ObservableCase, floor?: MetadataCounts): O
   const declared = t.declared
   const hasSession = t.session !== undefined
   const runnable = subject.type === 'algorithm' || subject.type === 'method' || hasSession
-  guard('R1', () => (runs('R1', declared !== undefined) ? declaredAgainstEmitted(t) : []))
-  guard('R2', () => (declared !== undefined && runs('R2') ? metadataProblems(declared, floor) : []))
+  // A plain estimator's tape is its fit's own run: one call, which declares every channel the estimator has (some
+  // only for some configurations, and the solvers' under their own runs) and has no steps, so no objective or stop
+  // of its own. Its channels are checked by its channel tests; here, that it writes only what it declares and ends.
+  const plainFit = subject.type === 'estimator' && !hasSession
+  guard('R1', () => (runs('R1', declared !== undefined) ? declaredAgainstEmitted(t, !plainFit) : []))
+  const described = plainFit ? (t.whole ?? declared) : declared
+  guard('R2', () => (described !== undefined && runs('R2') ? metadataProblems(described, floor) : []))
   // A method that declares nothing declares no objective either, unless it has no tape at all (a plain estimator or a
   // path function: rule R4 reports that).
-  const bare = subject.type === 'call' || (subject.type === 'estimator' && !hasSession)
   guard('R3', () => {
-    if (!runs('R3') || (declared === undefined && bare)) return []
+    if (!runs('R3') || plainFit || (declared === undefined && subject.type === 'call')) return []
     return quantityProblems(c.kind, declared ?? channels({}))
   })
   guard('R4', () => (runs('R4') ? endProblems('R4', t.end) : []))
@@ -1384,7 +1408,7 @@ export function inspectObservables(c: ObservableCase, floor?: MetadataCounts): O
   )
   return {
     problems: problems.filter((p) => !skipped(ruleOf(p))),
-    metadata: declared === undefined ? undefined : metadataOf(declared),
+    metadata: described === undefined ? undefined : metadataOf(described),
   }
 }
 

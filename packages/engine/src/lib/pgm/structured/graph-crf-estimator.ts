@@ -29,7 +29,14 @@ import {
 } from '../../learn/index.ts'
 import type { SpaceValue } from '../../space/index.ts'
 import { asTensor, fromStorage, type Tensor, type TensorLike } from '../../tensor/index.ts'
-import { type ChannelChoices, type Chosen, type StandardChannels, steps, traceTarget } from '../../trace/index.ts'
+import {
+  type ChannelChoices,
+  type Chosen,
+  type Run,
+  type StandardChannels,
+  steps,
+  traceTarget,
+} from '../../trace/index.ts'
 import { type CrfAnswers, GRAPH_CRF_PREDICT, type GraphCrfPredictChannels } from './channels.ts'
 import { type GraphCrf, type GraphInput, graphCrf, graphParameterNames } from './graph-crf.ts'
 import { type GraphOracleOptions, graphOracle } from './graph-oracle.ts'
@@ -115,6 +122,8 @@ export interface GraphCrfFitted<FC = NoChannels, C = NoChannels> {
   readonly estimator: string
   readonly kind: 'other'
   readonly params: GraphCrfParams
+  /** The tape of the fit. */
+  readonly run: Run
   /** The class labels, in the order of the weights. */
   readonly classes: readonly string[]
   /** The fitted model, for `graphOracle`, `graphDecode` and the rest of `graph-oracle.ts`. */
@@ -231,7 +240,7 @@ function graphQueryChain(
 function fittedOf(
   params: GraphCrfParams,
   oracleOptions: GraphOracleOptions | undefined,
-): Omit<GraphCrfFitted, 'observed' | 'query' | 'withObservables'> {
+): Omit<GraphCrfFitted, 'observed' | 'query' | 'withObservables' | 'run'> {
   const model = modelOf(params)
   const names = graphParameterNames(model)
   const chain = graphQueryChain(params, oracleOptions)
@@ -390,6 +399,7 @@ function baseOf(h: GraphCrfHyper): GraphCrfBase {
 /** What the base's fitted value gives the graph CRF's: its parameters, channels and queries. */
 interface ObservedGraphCrf<C> {
   readonly params: GraphCrfParams
+  readonly run?: Run
   readonly observed: unknown
   query(x: TensorLike): Query<CrfAnswers, GraphCrfPredictChannels & StandardChannels, C>
   withObservables(choices: unknown): unknown
@@ -399,6 +409,7 @@ interface ObservedGraphCrf<C> {
 function estimatorOf<FC, C>(base: GraphCrfBase<FC, C>, h: GraphCrfHyper): GraphCrfEstimator<FC, C> {
   const wrap = <D>(fitted: ObservedGraphCrf<D>): GraphCrfFitted<FC, D> => ({
     ...fittedOf(fitted.params, h.oracle),
+    run: fitted.run ?? { schema: 'omai.run/1', events: [] },
     observed: fitted.observed as GraphCrfFitted<FC, D>['observed'],
     query: (graphs) => fitted.query(graphs as unknown as TensorLike),
     withObservables: (next) => wrap(fitted.withObservables(next) as never),

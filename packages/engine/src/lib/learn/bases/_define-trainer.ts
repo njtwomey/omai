@@ -37,6 +37,7 @@ import {
 } from '../../trace/index.ts'
 import type { FitOptions, Fitted, FittedFacts, LearnData, Verbs } from '../estimator.ts'
 import { withInputRows } from '../explained.ts'
+import { fitLogs } from './_observed.ts'
 import {
   curveLogs,
   curvesOf,
@@ -394,6 +395,7 @@ export function defineTrainer<H extends object, K extends string = string>(
         steps,
         ...(options.past === undefined ? {} : { past: options.past }),
         ...(options.inner === undefined ? {} : { inner: options.inner }),
+        ...(options.parent === undefined ? {} : { parent: options.parent }),
         checkpointEvery: Math.max(1, Math.floor(steps / 100)),
         ...(p.timing === undefined ? {} : { timing: p.timing }),
       }),
@@ -402,7 +404,7 @@ export function defineTrainer<H extends object, K extends string = string>(
   const fit = (data: LearnData, options: FitOptions = {}): TrainerFitted => {
     const s = sessionOf(
       data,
-      { ...options, mode: 'eager', past: false } as IterativeSessionOptions<TrainerPath<K>>,
+      { ...options, logs: fitLogs(options), mode: 'eager', past: false } as IterativeSessionOptions<TrainerPath<K>>,
       resolveKey(options, p.name),
     )
     const run = s.run()

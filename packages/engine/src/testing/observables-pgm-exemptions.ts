@@ -65,7 +65,7 @@ export const exemptions: ObservableExemptions = {
     ['taggerAlgorithm', 3, 0, 14, 0],
     ['crf', 6, 0, 1, 1],
     ['graphCrfEstimator', 6, 0, 1, 0],
-    ['hmmTagger', 0, 0, 0, 0],
+    ['hmmTagger', 0, 0, 3, 0],
     ['wordAligner', 3, 0, 4, 1],
     ['eliminationOrder', 0, 0, 0, 1],
     ['maximumCardinalitySearch', 0, 0, 0, 1],

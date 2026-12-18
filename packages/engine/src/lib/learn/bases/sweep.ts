@@ -54,6 +54,7 @@ import {
   type Prefixed,
   type RealSteps,
   type Run,
+  type RunHandle,
   type RunStatus,
   type SessionOptions,
   type Source,
@@ -522,6 +523,7 @@ function runTrial<S, C extends Config, K extends string>(
   config: number,
   repeat: number,
   keep: boolean,
+  parent: RunHandle,
 ): { readonly record: TrialRecord; readonly tape: Run | undefined } {
   const logs: Record<string, LogSpec> = {}
   for (const m of spec.metrics) logs[m as string] = Log()
@@ -534,6 +536,8 @@ function runTrial<S, C extends Config, K extends string>(
     steps: spec.steps ?? 1000,
     logs: (Object.keys(logs).length === 0 ? 'off' : logs) as NonNullable<SessionOptions<S, C, K>['logs']>,
     past: false,
+    // The trial is a run inside the sweep's: one tree of runs.
+    parent,
   })
   const run = s.run()
   const metrics: Record<string, number> = {}
@@ -636,7 +640,7 @@ function studyOf<S, C extends Config, K extends string>(
       const r = t % repeats
       const values = s.configs[c] as SpaceValue
       const k = spec.paired === false ? foldIn(s.key, t) : foldIn(s.key, r)
-      const { record, tape } = runTrial(spec, values, k, r, t, c, r, keep !== 'none')
+      const { record, tape } = runTrial(spec, values, k, r, t, c, r, keep !== 'none', ctx.run)
       const trials = [...s.trials, record]
       const value = record.metrics[objective.metric] as number
       const best =

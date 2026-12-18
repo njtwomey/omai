@@ -7,6 +7,7 @@ import { defaults } from '../lib/space/index.ts'
 import {
   channels,
   observablePolicy,
+  type Run,
   recorder,
   runAlgorithm,
   type TraceSchema,
@@ -85,8 +86,11 @@ describe('the run event of an algorithm lists what the run writes', () => {
     const steps = { maxSteps: Math.min(c.steps, 40), seed: 0, tracer: tape, policy: observablePolicy }
     if (subject.type === 'algorithm') runAlgorithm(subject.make(), steps)
     else if (subject.type === 'call') subject.call(tape, observablePolicy)
-    else if (subject.type === 'estimator') subject.make().fit(subject.data, { tracer: tape, key: key(0) })
-    else {
+    else if (subject.type === 'estimator') {
+      // An estimator's fit writes to its own tape, which holds its inner runs too.
+      const fitted = subject.make().fit(subject.data, { logs: 'all', inner: observablePolicy, key: key(0) })
+      for (const e of (fitted as { readonly run?: Run }).run?.events ?? []) tape.emit(e)
+    } else {
       const method = subject.make()
       runAlgorithm(
         method.make((subject.config ?? defaults(method.config)) as Parameters<typeof method.make>[0], key(0)),

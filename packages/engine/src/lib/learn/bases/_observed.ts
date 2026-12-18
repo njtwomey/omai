@@ -8,18 +8,20 @@ import {
   type ChannelChoices,
   type ChannelDecl,
   type ChannelTable,
+  type ChannelWriter,
   type Config,
   type Contract,
   channelInfo,
   channelLogs,
+  channelRun,
   channelSources,
-  channelWriter,
   contractSchema,
   gated,
   Log,
   logContext,
   logged,
   type Run,
+  type RunHandle,
   readChannel,
   recorder,
   resolve,
@@ -37,6 +39,7 @@ import {
   timingOf,
   untimed,
 } from '../../trace/index.ts'
+import type { FitOptions } from '../estimator.ts'
 import { extendSession } from './_session.ts'
 import type { ChannelListing, FitReport, ModelChannels, PredictChain, Query } from './observable.ts'
 
@@ -154,48 +157,55 @@ export function queries<A, Q, C, O>(
   }
 }
 
-/** The tape of one fit: what to report through, and the run once the fit is done. */
+/**
+ * What a fit keeps: what it was asked to (`logs`, else the default, `off` when `explain` is false), and whatever
+ * that is, its run and how it ended: `off` keeps no channel, but a tape.
+ */
+export function fitLogs(options: FitOptions, defaults: Subscription = 'defaults'): Subscription {
+  const asked = options.logs ?? (options.explain === false ? 'off' : defaults)
+  return asked === 'off' ? {} : asked
+}
+
+/** The options a fit hands its parts: the fit's own run as their parent; what the fit keeps is its own, not theirs. */
+export function partOptions(options: FitOptions, parent: RunHandle): FitOptions {
+  const { logs: _logs, inner: _inner, ...rest } = options
+  return { ...rest, parent }
+}
+
+/**
+ * The tape of one fit: what to report through, and the run once the fit is done. The run is recorded whatever is
+ * subscribed (its `run` and `end` at least), under the caller's run when the options name one, and the fit is handed
+ * options whose parent is this run, so that what it fits or runs inside nests under it.
+ */
 export function fitTape<F>(
   name: string,
   table: ChannelTable<F & StandardChannels>,
   logs: Subscription,
   chosen: FitChoice,
-  fit: (report: FitReport<F>) => void,
+  options: FitOptions,
+  fit: (report: FitReport<F>, options: FitOptions) => void,
 ): Run {
-  const { timing } = chosen
-  const asked: Subscription = typeof logs === 'string' ? (logs === 'all' ? 'all' : {}) : logs
-  if (timing === undefined && asked !== 'all' && Object.keys(asked).length === 0) {
-    fit({ at: () => () => {}, wants: () => false, span: untimed })
-    return EMPTY_RUN
-  }
-  const contract = channelSources(table)
-  let subscription: Subscription = asked
-  if (timing !== undefined) {
-    const { clock: _clock, ...thinned } = timing
-    const rest = asked === 'all' ? Object.fromEntries(Object.keys(contract).map((path) => [path, Log()])) : asked
-    subscription = { ...(rest as object), timing: Log({ ...thinned, detail: 'full' }) } as Subscription
-  }
-  const resolved = resolve(contract, subscription as never)
-  const sched = scheduler(resolved)
-  const rec = recorder()
-  const handle = startRun(gated(rec, resolved, sched), {
-    name: `${name}/fit`,
-    seed: null,
-    config: {},
-    schema: contractSchema(contract),
-    policy: resolved.policy,
+  const tape = channelRun(`${name}/fit`, table, logs, {
+    ...(options.parent === undefined ? {} : { parent: options.parent }),
+    ...(options.inner === undefined ? {} : { inner: options.inner }),
+    ...(chosen.timing === undefined ? {} : { timing: chosen.timing }),
   })
-  const control = { stop: () => {}, ...(timing === undefined ? {} : { clock: timing.clock }) }
-  const context = (t: number) => logContext(handle, resolved, sched, t, control)
-  context(0).span('fit', () =>
-    fit({
-      at: (t) => channelWriter(context(t), table as unknown as ChannelTable<F>),
-      wants: (name) => sched.entry(name) !== undefined,
-      span: context(0).span,
-    }),
-  )
-  handle.end('completed', 1)
-  return { schema: 'omai.run/1', events: rec.events }
+  try {
+    tape.span('fit', () =>
+      fit(
+        {
+          at: (t) => tape.at(t) as unknown as ChannelWriter<F>,
+          wants: (path) => tape.wants(path),
+          span: tape.span,
+        },
+        partOptions(options, tape.handle),
+      ),
+    )
+  } catch (error) {
+    tape.fail(error)
+    throw error
+  }
+  return tape.end('completed', 1, 'the fit is one call: it has no iterations to record')
 }
 
 /**

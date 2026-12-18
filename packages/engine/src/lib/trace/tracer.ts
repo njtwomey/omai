@@ -221,6 +221,13 @@ export interface RunHandle {
   end(status: RunStatus, steps: number, summary?: Readonly<Record<string, number>>, reason?: string): void
   /** Start a child run (an inner algorithm), linked to this one. */
   child(info: Omit<RunInfo, 'parent' | 'policy'> & { readonly policy?: TracePolicy }): RunHandle
+  /**
+   * Take in a run that keeps a tape of its own (a fit given this run as its parent): the tracer returned passes what that
+   * run records on to this run's tracer as a child of this one, under the id `<this run>/<name>#<n>`, its own inner runs
+   * under that. The run's own tape is left as it is (a root run, read as one); checkpoints stay there. When this run
+   * records nothing, or keeps none of the runs inside it (its policy's `inner` is `off`), nothing is passed on.
+   */
+  adopt(name: string): Tracer
 }
 
 /**
@@ -361,6 +368,32 @@ export function startRun(tracer: Tracer, info: RunInfo): RunHandle {
       const why = reason === undefined ? {} : { reason }
       const lost = dropped === 0 ? {} : { dropped }
       emit({ type: 'end', runId, status, steps, summary, ...why, ...lost }, true)
+    },
+    adopt: (name) => {
+      if (!enabled || childPolicy(policy) === undefined) return nullTracer
+      children += 1
+      const nested = `${runId}/${name}#${children}`
+      // The adopted run's own id is the first run event it sends; its inner runs are named under it.
+      let own: string | undefined
+      const rename = (id: string): string =>
+        own === undefined || (id !== own && !id.startsWith(`${own}/`)) ? id : nested + id.slice(own.length)
+      return {
+        enabled: true,
+        emit: (event) => {
+          if (event.type === 'checkpoint') return
+          if (event.type === 'run') {
+            own ??= event.runId
+            const top = event.runId === own
+            tracer.emit({
+              ...event,
+              runId: rename(event.runId),
+              ...(top ? { parent: runId } : event.parent === undefined ? {} : { parent: rename(event.parent) }),
+            })
+            return
+          }
+          tracer.emit({ ...event, runId: rename(event.runId) })
+        },
+      }
     },
     child: (childInfo) => {
       children += 1

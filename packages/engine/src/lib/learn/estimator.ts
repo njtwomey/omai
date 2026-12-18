@@ -46,7 +46,11 @@ export interface FitOptions {
   readonly ctx?: Context
   readonly tracer?: Tracer
   readonly policy?: TracePolicy
-  /** Fit as a child of this run (cross-validation folds, pipeline steps). */
+  /**
+   * The caller's run: the fit's run is recorded under it as well, as a child of it, so a composite (a pipeline, a
+   * search, a cross-validation, an ensemble) and its parts make one tree of runs. The fit's own tape (`fitted.run`)
+   * stays as it is.
+   */
   readonly parent?: RunHandle
   /**
    * Whether to record how training went in the exposition (a decision surface at each step, say): default true. Fits
@@ -58,6 +62,11 @@ export interface FitOptions {
    * `defaults`, or `off` when `explain` is false).
    */
   readonly logs?: Subscription
+  /**
+   * What the runs inside the fit keep (an inner solve, the fit of a part): a policy, or `off`. Without it they share the
+   * fit's subscription: their `run` and `end` are on the fit's tape, and what they report under its own paths.
+   */
+  readonly inner?: TracePolicy | 'off'
 }
 
 /** What an estimator learns to do. */

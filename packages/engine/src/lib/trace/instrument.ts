@@ -9,6 +9,7 @@ import { isTensor } from '../tensor/index.ts'
 import { failRun } from './_end.ts'
 import type { RunStatus, TensorRole } from './events.ts'
 import { policies, type TracePolicy } from './policy.ts'
+import { openRun, type TraceTarget } from './record.ts'
 import { channels, type MetricChannel, type TraceSchema } from './schema.ts'
 import { nullTracer, type RunHandle, startRun, type Tracer } from './tracer.ts'
 
@@ -151,13 +152,6 @@ export function traceCall<T>(
   }
 }
 
-/** Where a fit or a grid of fits writes its tape: the run options that name a tracer or a parent run. */
-export interface TraceTarget {
-  readonly tracer?: Tracer
-  readonly policy?: TracePolicy
-  readonly parent?: RunHandle
-}
-
 /**
  * The tracer, policy and parent run of a call's options and nothing else, leaving out what was not given: what a
  * one-call function spreads into the run options of its algorithm.
@@ -254,14 +248,7 @@ export function traceGrid<T>(
   end?: (result: T) => { readonly status: RunStatus; readonly reason: string },
 ): T {
   if (options.tracer === undefined && options.parent === undefined) return compute()
-  const info = {
-    name,
-    seed: null,
-    config: {},
-    schema: channels({ metrics }),
-    ...(options.policy === undefined ? {} : { policy: options.policy }),
-  }
-  const run = options.parent !== undefined ? options.parent.child(info) : startRun(options.tracer ?? nullTracer, info)
+  const run = openRun(options, { name, seed: null, config: {}, schema: channels({ metrics }) })
   try {
     const result = compute()
     const values = Object.entries(series(result))

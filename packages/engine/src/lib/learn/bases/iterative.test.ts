@@ -82,7 +82,8 @@ describe('the iterative base', () => {
   })
 
   it('keeps nothing when explain is off, and everything asked for otherwise', () => {
-    expect(mean.fit(data, { explain: false }).run.events).toEqual([])
+    // A fit keeps a tape whatever it is asked to keep: with nothing on, its run and how it ended.
+    expect(mean.fit(data, { explain: false }).run.events.map((e) => e.type)).toEqual(['run', 'end'])
     const fitted = mean.fit(data, { logs: { 'extra/gap': Log(), 'fit/iteration/end': Log() } })
     expect(metricSeries(fitted.run, 'extra/gap').values).toEqual([1, 0.5, 1.5, 0])
     // An event fired during step t is stamped t, like anything logged during that step.

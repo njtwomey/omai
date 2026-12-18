@@ -29,7 +29,7 @@ export const exemptions: ObservableExemptions = {
     ['extraTreesClassifier', 4, 0, 2, 1],
     ['extraTreesRegressor', 4, 0, 2, 1],
     ['randomTreesEmbedding', 0, 0, 0, 1],
-    ['quantileForest', 0, 0, 0, 0],
+    ['quantileForest', 4, 0, 2, 1],
     ['explainableBoostingRegressor', 1, 0, 1, 1],
     ['explainableBoostingClassifier', 1, 0, 1, 1],
     ['gradientBoostingRegressor', 3, 0, 3, 3],

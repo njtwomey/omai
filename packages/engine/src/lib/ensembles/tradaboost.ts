@@ -297,7 +297,10 @@ export function trAdaBoostClassifier<E extends Estimator = Estimator>(
         let total = 0
         for (const v of s.weights) total += v
         const p = Float64Array.from(s.weights, (v) => v / total)
-        const fitted = h.estimator.fit({ x: data.x, y, weights: p }, { key: foldIn(ctx.key, 0), explain: false })
+        const fitted = h.estimator.fit(
+          { x: data.x, y, weights: p },
+          { key: foldIn(ctx.key, 0), explain: false, parent: ctx.run },
+        )
         const predicted = toFlat((fitted.predict as NonNullable<Verbs['predict']>)(data.x))
         let targetWeight = 0
         let targetMiss = 0

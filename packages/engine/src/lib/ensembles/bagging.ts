@@ -237,7 +237,7 @@ export function baggingEstimator(name: string, classifier: boolean, defaults: Ba
     const classes = classesOf(data)
     const nf = h.maxFeatures <= 1 ? Math.max(1, Math.round(h.maxFeatures * d)) : Math.min(d, Math.round(h.maxFeatures))
     return {
-      fit: (counts, key: Key) => {
+      fit: (counts, key: Key, parent) => {
         const rows: number[] = []
         counts.forEach((c, i) => {
           for (let r = 0; r < c; r++) rows.push(i)
@@ -247,6 +247,7 @@ export function baggingEstimator(name: string, classifier: boolean, defaults: Ba
         const fitted = h.estimator.fit(columnsOf(takeData(data, rows), features), {
           key: foldIn(key, 3),
           explain: false,
+          ...(parent === undefined ? {} : { parent }),
         })
         return { features, params: fitted.params }
       },

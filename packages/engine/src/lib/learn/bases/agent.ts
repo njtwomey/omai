@@ -52,6 +52,7 @@ import {
   type LogValue,
   type Method,
   type Run,
+  type RunHandle,
   type RunStatus,
   type Session,
   type Subscription,
@@ -182,6 +183,8 @@ export interface AgentSessionOptions<K extends string = string> {
   readonly steps?: number
   /** What the runs inside the steps keep (an inner fit): a policy, or `'off'` (see `SessionOptions.inner`). */
   readonly inner?: TracePolicy | 'off'
+  /** The caller's run, to record the training under as well, as a child of it (see `SessionOptions.parent`). */
+  readonly parent?: RunHandle
 }
 
 const metricNames = (agent: Agent<unknown, never, never>): string[] => Object.keys(agent.metrics ?? {})
@@ -424,6 +427,7 @@ export function defineAgentMethod<H extends object, G, O, A, K extends string = 
       mode: options.mode ?? 'live',
       steps,
       ...(options.inner === undefined ? {} : { inner: options.inner }),
+      ...(options.parent === undefined ? {} : { parent: options.parent }),
       checkpointEvery: Math.max(1, Math.floor(steps / 100)),
     })
     const agentOf = (inner: Session<TrainState<G, unknown, O>, Config, AgentPath<K>>, t: number): G =>

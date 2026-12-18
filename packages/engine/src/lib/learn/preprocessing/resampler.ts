@@ -17,7 +17,6 @@ import {
   type Run,
   type StandardChannels,
   standardChannels,
-  traceFit,
 } from '../../trace/index.ts'
 import { fitChoice, fitTape } from '../bases/_observed.ts'
 import type { NothingToObserve } from '../bases/defined.ts'
@@ -136,8 +135,8 @@ export function observableResampler<F, FC = NoChannels>(
     fitResample: (data: LearnData, options: FitOptions = {}) => {
       const logs = options.logs ?? chosen.logs
       let made: Resampled | undefined
-      const run = fitTape<F>(p.name, table, logs, chosen, (report) => {
-        made = traceFit(p.name, options, (heard) => p.fitResample(data, heard, report))
+      const run = fitTape<F>(p.name, table, logs, chosen, options, (report, given) => {
+        made = p.fitResample(data, given, report)
       })
       const observed = observedOn(run, table, chosen.names, chosen.readUnder(logs))
       return { ...(made as Resampled), observed, run }

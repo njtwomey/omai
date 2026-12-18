@@ -14,6 +14,7 @@ import { asTensor, type TensorLike } from '../tensor/index.ts'
 import { captureState, detachedState, encodeChecked, expectCheckpointable } from './_capture.ts'
 import { closeRun, failRun } from './_end.ts'
 import { rootKey, rootLabel, seedOf } from './_keys.ts'
+import { relay } from './_relay.ts'
 import { type Algorithm, initialSlice, runAlgorithm, runFor, type Slice, type SliceBudget } from './algorithm.ts'
 import { buildKeyOf, withBuildKey } from './build-keys.ts'
 import { channelSources, standardChannels } from './channels.ts'
@@ -35,7 +36,7 @@ import type { CheckpointEvent, DataCard, Run, RunStatus } from './events.ts'
 import { gated, logContext, type Scheduler, scheduler } from './logging.ts'
 import { policies, type TracePolicy } from './policy.ts'
 import type { TimingChoice, TimingSpan } from './timing.ts'
-import { nullTracer, type Recorder, type RunHandle, recorder, startRun } from './tracer.ts'
+import { type Recorder, type RunHandle, recorder, startRun } from './tracer.ts'
 
 /** A method's configuration: its knobs' values. */
 export type Config = Readonly<Record<string, SpaceValue>>
@@ -226,6 +227,11 @@ export interface SessionOptions<S, C extends Config, K extends string = string> 
    * paths is kept.
    */
   readonly inner?: TracePolicy | 'off'
+  /**
+   * The caller's run: the session's run is recorded under it as well, as a child of it (a fold of a cross-validation, a
+   * part of a pipeline), while its own tape stays a root run. Forks are not nested.
+   */
+  readonly parent?: RunHandle
   /** Start from a state at a step instead of `init` (forks). */
   readonly start?: { readonly state: S; readonly t: number }
   /**
@@ -271,6 +277,12 @@ function withTiming<S>(
         ? {}
         : chosen
   return { ...rest, timing: Log({ ...thinned, detail: 'full' }) } as Subscription
+}
+
+/** The options of a fork: those of its session, not nested under the session's caller. */
+function withoutParent<O extends { readonly parent?: RunHandle }>(options: O): Omit<O, 'parent'> {
+  const { parent: _parent, ...rest } = options
+  return rest
 }
 
 /** What a {@link Session.fork} changes. */
@@ -455,8 +467,10 @@ function openSession<S, C extends Config, K extends string>(
   const policy = inner === undefined ? own : { ...own, inner }
   const startAt = options.start?.t ?? 0
   const card = options.data ?? method.data
+  // Nested under the caller's run, what the tape keeps goes there too.
+  const dest = relay(rec, options.parent?.adopt(method.name))
   const run: RunHandle = startRun(
-    rec === undefined ? nullTracer : resolved.off ? rec : gated(rec, resolved, sched, { inner: keepsInner }),
+    resolved.off || !dest.enabled ? dest : gated(dest, resolved, sched, { inner: keepsInner }),
     {
       name: method.name,
       seed: seed ?? null,
@@ -636,7 +650,7 @@ function openSession<S, C extends Config, K extends string>(
       return openSession(
         method,
         {
-          ...options,
+          ...withoutParent(options),
           mode: 'live',
           config: { ...config, ...forkOptions.config } as Partial<C>,
           ...(branch === undefined ? {} : { seed: branch }),

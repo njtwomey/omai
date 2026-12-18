@@ -564,7 +564,7 @@ export function adaBoostEstimator(name: string, classifier: boolean, defaults: A
         let stopNow = false
         if (classifier) {
           const fitData = h.balance === undefined ? { ...data, weights: sw } : balancedData(sw, foldIn(ctx.key, 1))
-          fitted = h.estimator.fit(fitData, { key: foldIn(ctx.key, 0), explain: false }).params
+          fitted = h.estimator.fit(fitData, { key: foldIn(ctx.key, 0), explain: false, parent: ctx.run }).params
           const out = outputsOf(fitted)
           const samme = h.algorithm === 'SAMME'
           // The member's labels, for its weighted error.
@@ -601,7 +601,11 @@ export function adaBoostEstimator(name: string, classifier: boolean, defaults: A
           const rows = Array.from(
             toFlat(drawRows(foldIn(ctx.key, 0), n, n, { replace: true, weights: Array.from(sw) })),
           )
-          fitted = h.estimator.fit(takeData(data, rows), { key: foldIn(ctx.key, 1), explain: false }).params
+          fitted = h.estimator.fit(takeData(data, rows), {
+            key: foldIn(ctx.key, 1),
+            explain: false,
+            parent: ctx.run,
+          }).params
           const pred = cachedOutputsOf(fitted)
           contribution = pred
           const abs = Array.from(pred, (p, i) => Math.abs(p - (y[i] ?? 0)))
