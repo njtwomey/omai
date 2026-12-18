@@ -52,6 +52,7 @@ import {
   type ChannelChoices,
   type Chosen,
   type Config,
+  channelSchema,
   decodeState,
   type ForkOptions,
   type Method,
@@ -63,7 +64,14 @@ import {
 } from '../../trace/index.ts'
 import { forwardBackward } from '../inference/chain.ts'
 import type { ChainInput, ChainLabels } from './chain-oracle.ts'
-import { CRF_FIT, CRF_PREDICT, type CrfAnswers, type CrfFitChannels, type CrfPredictChannels } from './channels.ts'
+import {
+  CRF_FIT,
+  CRF_PREDICT,
+  type CrfAnswers,
+  type CrfFitChannels,
+  type CrfPredictChannels,
+  crfTrainChannels,
+} from './channels.ts'
 import {
   type CrfInput,
   type CrfObservation,
@@ -88,7 +96,7 @@ import {
 } from './features.ts'
 import { structuredSmoothProblem } from './objective.ts'
 import type { StructuredOracle, StructuredProblem } from './oracle.ts'
-import { overStructuredProblem, structuredModes, structuredTrainMetrics, structuredTrainView } from './solvers.ts'
+import { overStructuredProblem, structuredModes, structuredTrainView } from './solvers.ts'
 import { structuredSvmModes } from './structured-svm.ts'
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -569,13 +577,7 @@ function estimatorAlgorithm<I>(data: LearnData, h: CrfHyper<I>, key: Key): Algor
       c2: h.c2,
       nonMasked: prep.problem.mask === undefined,
     } as Json,
-    schema: {
-      metrics: structuredTrainMetrics({
-        name: 'sequenceError',
-        description: 'the fraction of training sequences not decoded exactly right',
-      }),
-      tensors: { weights: { role: 'param', description: 'the CRF weights: state, transition, bigram', shape: [P] } },
-    },
+    schema: channelSchema(crfTrainChannels, { omit: ['gradNorm', 'step'] }),
     problem: prep.problem,
     table: crfEstimatorSolvers,
     solver,

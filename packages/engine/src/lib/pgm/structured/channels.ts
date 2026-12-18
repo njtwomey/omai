@@ -11,35 +11,86 @@ import {
   type ChannelTable,
   type CountSteps,
   onceChannel,
+  type PrefixedChannels,
+  prefixChannels,
   type RealSteps,
   stepChannels,
   type TensorSteps,
   valueTypes,
+  withRole,
 } from '../../trace/index.ts'
 
 const { real, integer, float64 } = stepChannels
 
-/** What a fit of a linear-chain CRF can report; a solver writes the ones it has. */
-export interface CrfFitChannels {
-  readonly 'solver/objective': RealSteps
-  readonly 'solver/gradient': RealSteps
-  readonly 'solver/loss': RealSteps
-  readonly 'solver/sequenceError': RealSteps
-  readonly 'solver/nonzeros': CountSteps
-  readonly 'solver/mistakes': CountSteps
-  readonly 'solver/weights': TensorSteps
+/** What `structuredTrainAlgorithm` writes. */
+export interface StructuredTrainChannels {
+  readonly objective: RealSteps
+  readonly gradient: RealSteps
+  readonly loss: RealSteps
+  readonly error: RealSteps
+  readonly nonzeros: CountSteps
+  readonly mistakes: CountSteps
+  readonly gradNorm: RealSteps
+  readonly step: RealSteps
+  readonly weights: TensorSteps<'float64'>
 }
 
-/** The fit channels of `crf`. */
-export const CRF_FIT: ChannelTable<CrfFitChannels> = {
-  'solver/objective': real('the penalised objective at the weights', 'lower'),
-  'solver/gradient': real('the largest entry of the gradient', 'lower'),
-  'solver/loss': real('the data term of the objective', 'lower'),
-  'solver/sequenceError': real('the fraction of training sequences not decoded exactly right', 'lower'),
-  'solver/nonzeros': integer('the weights away from zero'),
-  'solver/mistakes': integer('updates made in the last epoch of an online solver (-1 before the first, -2 otherwise)'),
-  'solver/weights': float64('the CRF weights: state, transition, bigram', 'parameters'),
+/**
+ * The channels of `structuredTrainAlgorithm`, for `observedRun`; its schema is derived from them. `gradNorm` and
+ * `step` are the smooth solvers' own.
+ *
+ * @example
+ * ```ts
+ * import { structuredTrainChannels } from 'omai-engine/pgm/structured'
+ * Object.keys(structuredTrainChannels).length // => 9
+ * ```
+ */
+export const structuredTrainChannels: ChannelTable<StructuredTrainChannels> = {
+  objective: real('the penalised negative conditional log-likelihood', 'lower', 'objective'),
+  gradient: real('the largest gradient entry (pseudo-gradient for OWL-QN)', 'lower', 'stationarity'),
+  loss: real('the mean task loss of decoding the training examples', 'lower'),
+  error: real('the fraction of training examples not decoded exactly right', 'lower'),
+  nonzeros: integer('the weights away from zero', 'lower'),
+  mistakes: integer('updates made in the last epoch of an online solver (-1 before the first, -2 otherwise)'),
+  gradNorm: real(
+    'the Euclidean norm of the gradient at the iterate (the stop is on its infinity norm, `tol`)',
+    'lower',
+    'stationarity',
+  ),
+  step: real('the length of the last step', undefined, 'step'),
+  weights: withRole('param', float64('the model weights, in the oracle layout', 'weights')),
 }
+
+/** What `crfTrainAlgorithm` writes: the structured training's channels, with the error counted over sequences. */
+export interface CrfTrainChannels extends Omit<StructuredTrainChannels, 'error'> {
+  readonly sequenceError: RealSteps
+}
+
+const { objective, gradient, loss, error: _error, ...counts } = structuredTrainChannels
+
+/**
+ * The channels of `crfTrainAlgorithm`, for `observedRun`; its schema is derived from them.
+ *
+ * @example
+ * ```ts
+ * import { crfTrainChannels } from 'omai-engine/pgm/structured'
+ * Object.keys(crfTrainChannels).length // => 9
+ * ```
+ */
+export const crfTrainChannels: ChannelTable<CrfTrainChannels> = {
+  objective,
+  gradient,
+  loss,
+  sequenceError: real('the fraction of training sequences not decoded exactly right', 'lower'),
+  ...counts,
+  weights: withRole('param', float64('the CRF weights: state, transition, bigram', 'weights')),
+}
+
+/** What a fit of a linear-chain CRF can report: its training's channels; a solver writes the ones it has. */
+export interface CrfFitChannels extends PrefixedChannels<'solver', CrfTrainChannels> {}
+
+/** The fit channels of `crf`. */
+export const CRF_FIT: ChannelTable<CrfFitChannels> = prefixChannels('solver', crfTrainChannels)
 
 /** What the two queries of a CRF share: where each input's rows start, and the marginals of the labels. */
 export interface MarginalPredictChannels {

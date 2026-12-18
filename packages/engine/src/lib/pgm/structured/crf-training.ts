@@ -22,6 +22,7 @@ import {
   type Algorithm,
   type ChannelTable,
   type CountSteps,
+  channelSchema,
   type ModeTable,
   type RealSteps,
   runAlgorithm,
@@ -31,17 +32,12 @@ import {
   traceTarget,
 } from '../../trace/index.ts'
 import { type ChainInput, type ChainLabels, chainOracle } from './chain-oracle.ts'
+import { type CrfTrainChannels, crfTrainChannels } from './channels.ts'
 import { compileChainData } from './compiled.ts'
 import { type CrfPenalty, crfParameters, type LabelledSequence, type LinearChainCrf, withCrfParameters } from './crf.ts'
 import { structuredSmoothProblem } from './objective.ts'
 import type { StructuredProblem } from './oracle.ts'
-import {
-  overStructuredProblem,
-  type StructuredOnlineState,
-  structuredModes,
-  structuredTrainMetrics,
-  structuredTrainView,
-} from './solvers.ts'
+import { overStructuredProblem, type StructuredOnlineState, structuredModes, structuredTrainView } from './solvers.ts'
 
 /** What a CRF is trained on: the starting model (labels and vocabularies), the labelled sequences and the penalties. */
 export interface CrfTrainingProblem {
@@ -153,45 +149,6 @@ export type CrfTrainState = {
   readonly stalled: boolean
 }
 
-/** What {@link crfTrainAlgorithm} writes. */
-export interface CrfTrainChannels {
-  readonly objective: RealSteps
-  readonly gradient: RealSteps
-  readonly loss: RealSteps
-  readonly sequenceError: RealSteps
-  readonly nonzeros: RealSteps
-  readonly mistakes: CountSteps
-  readonly gradNorm: RealSteps
-  readonly step: RealSteps
-  readonly weights: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link crfTrainAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { crfTrainChannels } from 'omai-engine/pgm/structured'
- * Object.keys(crfTrainChannels).length // => 9
- * ```
- */
-export const crfTrainChannels: ChannelTable<CrfTrainChannels> = {
-  objective: stepChannels.real('the penalised negative conditional log-likelihood', 'lower'),
-  gradient: stepChannels.real('the largest gradient entry (pseudo-gradient for OWL-QN)', 'lower'),
-  loss: stepChannels.real('the mean task loss of decoding the training examples', 'lower'),
-  sequenceError: stepChannels.real('the fraction of training sequences not decoded exactly right', 'lower'),
-  nonzeros: stepChannels.real('the weights away from zero', 'lower'),
-  mistakes: stepChannels.integer(
-    'updates made in the last epoch of an online solver (-1 before the first, -2 otherwise)',
-  ),
-  gradNorm: stepChannels.real(
-    'the Euclidean norm of the gradient at the iterate (the stop is on its infinity norm, `tol`)',
-    'lower',
-  ),
-  step: stepChannels.real('the length of the last step'),
-  weights: stepChannels.float64('the CRF weights: state, transition, bigram', 'weights'),
-}
-
 /**
  * CRF training as a traced {@link Algorithm} over the slot `crfSolvers`: whichever solver is chosen, each step puts the
  * penalised objective, the largest gradient entry and the sequence error on the tape, with the `solver/gradNorm` and
@@ -220,17 +177,10 @@ export function crfTrainAlgorithm(
   const solver = options.solver ?? { kind: c1 > 0 ? 'owlqn' : 'lbfgs' }
   const tol = options.tol ?? 1e-6
   const P = crfStructuredProblem(problem).oracle.size
-  const metrics = structuredTrainMetrics({
-    name: 'sequenceError',
-    description: 'the fraction of training sequences not decoded exactly right',
-  })
   return slotAlgorithm<CrfTrainState, CrfTrainingProblem>({
     name: 'crf-training',
     config: { solver, sequences: problem.data.length, c2: problem.penalty?.c2 ?? 0, c1 } as never,
-    schema: {
-      metrics,
-      tensors: { weights: { role: 'param', description: crfTrainChannels.weights.description, shape: [P] } },
-    },
+    schema: channelSchema(crfTrainChannels, { omit: ['gradNorm', 'step'] }),
     problem,
     table: crfSolvers,
     solver,
