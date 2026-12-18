@@ -98,6 +98,23 @@ function pathOf(paths: Map<string, Path>, name: string, columns: boolean): Path 
 const inRun = (e: { readonly runId: string }, runId: string | undefined): boolean =>
   runId === undefined || e.runId === runId
 
+/** The ids of the runs of a trace that run inside another: those whose `run` event names a parent. */
+export function innerRunIds(events: readonly TraceEvent[]): Set<string> {
+  const out = new Set<string>()
+  for (const e of events) if (e.type === 'run' && e.parent !== undefined) out.add(e.runId)
+  return out
+}
+
+/**
+ * What a read that names no run takes: the events of the outer runs when they have any, else all of them (a trace whose
+ * outer run only holds its children, as the chains of a sampler). The readers of `query.ts` and the tape's index share it.
+ */
+export function outerFirst<E extends { readonly runId: string }>(events: E[], inner: ReadonlySet<string>): E[] {
+  if (inner.size === 0) return events
+  const outer = events.filter((e) => !inner.has(e.runId))
+  return outer.length > 0 ? outer : events
+}
+
 /** The recorder's tape: see `tape.ts`. */
 export class EventTape implements Tape {
   // The log: events in the order they arrived, `undefined` where one was forgotten.
@@ -126,6 +143,9 @@ export class EventTape implements Tape {
   private byStep: Map<number, number[]> | undefined
   private byStepTo = 0
   private compacted = 0
+  // The inner runs among the run events the last read saw, and how many times they were worked out.
+  private innerKept: { readonly head: number; readonly end: number; readonly ids: ReadonlySet<string> } | undefined
+  private scans = 0
   private readonly floor: number
 
   /** @param floor - Below this many dead events the log is not compacted (the tests lower it to compact often). */
@@ -173,6 +193,11 @@ export class EventTape implements Tape {
   /** How many times the log has been compacted. */
   get compactions(): number {
     return this.compacted
+  }
+
+  /** How many times the runs inside others were worked out for a read (a read of a tape that has not changed reuses them). */
+  get innerScans(): number {
+    return this.scans
   }
 
   view(): RunView {
@@ -240,6 +265,7 @@ export class EventTape implements Tape {
     this.frameList = new Path(false)
     this.episodeList = new Path(false)
     this.runList = new Path(false)
+    this.innerKept = undefined
     this.endList = new Path(false)
     this.checkpointList = new Path(false)
     this.checkpointsSorted = true
@@ -271,6 +297,7 @@ export class EventTape implements Tape {
         return
       case 'run':
         this.runList.drop(i)
+        this.innerKept = undefined
         return
       case 'end':
         this.endList.drop(i)
@@ -354,38 +381,41 @@ export class EventTape implements Tape {
     const path = this.metrics.get(name)
     if (path === undefined) return { steps: [], values: [] }
     const end = path.end(this.limit(upto))
-    if (runId === undefined)
-      return { steps: path.steps.slice(path.head, end), values: path.values.slice(path.head, end) }
+    const inner = runId === undefined ? this.innerAt(upto) : undefined
+    const whole = (): Series => ({ steps: path.steps.slice(path.head, end), values: path.values.slice(path.head, end) })
+    if (inner?.size === 0) return whole()
     const steps: number[] = []
     const values: number[] = []
     for (let k = path.head; k < end; k++) {
-      if ((this.log[path.pos[k] as number] as MetricEvent).runId !== runId) continue
+      const id = (this.log[path.pos[k] as number] as MetricEvent).runId
+      if (inner === undefined ? id !== runId : inner.has(id)) continue
       steps.push(path.steps[k] as number)
       values.push(path.values[k] as number)
     }
-    return { steps, values }
+    // No outer run records the path: the read takes what there is.
+    return inner !== undefined && steps.length === 0 ? whole() : { steps, values }
   }
 
   tensorSeries(upto: number, name: string, runId: string | undefined): TensorEvent[] {
     this.catchUp()
     const path = this.tensors.get(name)
-    return path === undefined ? [] : this.collect<TensorEvent>(path, upto, runId)
+    return path === undefined ? [] : this.read<TensorEvent>(path, upto, runId)
   }
 
-  messages(upto: number, kind: string | undefined): MessageEvent[] {
+  messages(upto: number, kind: string | undefined, runId: string | undefined): MessageEvent[] {
     this.catchUp()
     const path = kind === undefined ? this.allMessages : this.kinds.get(kind)
-    return path === undefined ? [] : this.collect<MessageEvent>(path, upto, undefined)
+    return path === undefined ? [] : this.read<MessageEvent>(path, upto, runId)
   }
 
   frames(upto: number, runId: string | undefined): { readonly step: number; readonly frame: FrameEvent['frame'] }[] {
     this.catchUp()
-    return this.collect<FrameEvent>(this.frameList, upto, runId).map((e) => ({ step: e.step, frame: e.frame }))
+    return this.read<FrameEvent>(this.frameList, upto, runId).map((e) => ({ step: e.step, frame: e.frame }))
   }
 
   episodes(upto: number, runId: string | undefined): EpisodeEvent[] {
     this.catchUp()
-    return this.collect<EpisodeEvent>(this.episodeList, upto, runId)
+    return this.read<EpisodeEvent>(this.episodeList, upto, runId)
   }
 
   runEvents(upto: number): RunEvent[] {
@@ -396,6 +426,16 @@ export class EventTape implements Tape {
   endEvents(upto: number): EndEvent[] {
     this.catchUp()
     return this.collect<EndEvent>(this.endList, upto, undefined)
+  }
+
+  /** The events of a path for a read: those of the run it names, or of the outer runs. */
+  private read<E extends TraceEvent & { readonly runId: string }>(
+    path: Path,
+    upto: number,
+    runId: string | undefined,
+  ): E[] {
+    const found = this.collect<E>(path, upto, runId)
+    return runId === undefined ? outerFirst(found, this.innerAt(upto)) : found
   }
 
   /** The events of a path below the view's bound, from the log, those of one run when asked. */
@@ -425,13 +465,14 @@ export class EventTape implements Tape {
       options.kind === undefined ? undefined : typeof options.kind === 'string' ? [options.kind] : options.kind
     const out: SubStep<E>[] = []
     const seen = new Map<string, number>()
+    const takes = this.takenBy(limit, upto, kinds, options.runId)
     if (options.step !== undefined) {
       if (Number.isNaN(options.step)) return out
       // The messages of one step, in order: the index of an event counts those of its run before it, whatever the filters.
       for (const p of this.messagesAtStep(options.step)) {
         if (p >= limit) break
         const e = log[p] as MessageEvent | undefined
-        if (e === undefined || !inRun(e, options.runId)) continue
+        if (e === undefined || !takes(e)) continue
         const index = seen.get(e.runId) ?? 0
         seen.set(e.runId, index + 1)
         if (kinds !== undefined && !kinds.includes(e.kind)) continue
@@ -443,7 +484,7 @@ export class EventTape implements Tape {
     const end = all.end(limit)
     for (let k = all.head; k < end; k++) {
       const e = log[all.pos[k] as number] as MessageEvent
-      if (!inRun(e, options.runId)) continue
+      if (!takes(e)) continue
       // The index counts every message of the step and run, so it does not change with the filters.
       const slot = `${e.runId}:${e.step}`
       const index = seen.get(slot) ?? 0
@@ -452,6 +493,27 @@ export class EventTape implements Tape {
       out.push({ step: e.step, index, kind: e.kind, event: e.payload as E })
     }
     return out
+  }
+
+  /**
+   * Which messages `subSteps` reads: those of the run named; else those of the outer runs, at whatever step, when any of
+   * them records one of these kinds; else all.
+   */
+  private takenBy(
+    limit: number,
+    upto: number,
+    kinds: readonly string[] | undefined,
+    runId: string | undefined,
+  ): (e: MessageEvent) => boolean {
+    if (runId !== undefined) return (e) => e.runId === runId
+    const inner = this.innerAt(upto)
+    if (inner.size === 0) return () => true
+    const all = this.allMessages
+    for (let k = all.head; k < all.end(limit); k++) {
+      const e = this.log[all.pos[k] as number] as MessageEvent
+      if (!inner.has(e.runId) && (kinds === undefined || kinds.includes(e.kind))) return (m) => !inner.has(m.runId)
+    }
+    return () => true
   }
 
   /** The log positions of the messages of one step (every run), built on first use and caught up after. */
@@ -483,7 +545,8 @@ export class EventTape implements Tape {
     const end = list.end(this.limit(upto))
     const stepAt = (k: number): number => (log[pos[k] as number] as CheckpointEvent).step
     if (end === list.head) return undefined
-    if (this.checkpointsSorted) {
+    const inner = this.innerAt(upto)
+    if (this.checkpointsSorted && inner.size === 0) {
       let lo = list.head
       let hi = end
       while (lo < hi) {
@@ -502,13 +565,46 @@ export class EventTape implements Tape {
       }
       return log[pos[a] as number] as CheckpointEvent
     }
-    let best: CheckpointEvent | undefined
-    for (let k = list.head; k < end; k++) {
-      const e = log[pos[k] as number] as CheckpointEvent
-      if (e.step <= step && (best === undefined || e.step > best.step)) best = e
-    }
-    return best
+    const all: CheckpointEvent[] = []
+    for (let k = list.head; k < end; k++) all.push(log[pos[k] as number] as CheckpointEvent)
+    return latestCheckpoint(all, inner, step)
   }
+
+  /**
+   * The inner runs a view knows of: from the run events it holds, so one made before a child began does not. Worked out
+   * once for the run events a view sees (a read asks every time), and again when a run begins or one is forgotten.
+   */
+  private innerAt(upto: number): ReadonlySet<string> {
+    const list = this.runList
+    const end = list.end(this.limit(upto))
+    const kept = this.innerKept
+    if (kept !== undefined && kept.head === list.head && kept.end === end) return kept.ids
+    const ids = innerRunIds(this.collect<RunEvent>(list, upto, undefined))
+    this.scans += 1
+    this.innerKept = { head: list.head, end, ids }
+    return ids
+  }
+}
+
+/**
+ * The checkpoint with the greatest step at or before `step` (the first on a tie), among the checkpoints of the outer runs:
+ * a child's states are not the states of the run it is inside, so a trace whose outer run holds checkpoints, none of them
+ * early enough, has none to start from. Only a trace whose outer runs hold no checkpoint at all is sought from those of
+ * its inner runs.
+ *
+ * @param checkpoints - Every checkpoint of the trace, whatever its step.
+ * @param inner - The ids of the runs inside others.
+ * @param step - The step to start at or before.
+ */
+export function latestCheckpoint(
+  checkpoints: CheckpointEvent[],
+  inner: ReadonlySet<string>,
+  step: number,
+): CheckpointEvent | undefined {
+  let best: CheckpointEvent | undefined
+  for (const e of outerFirst(checkpoints, inner))
+    if (e.step <= step && (best === undefined || e.step > best.step)) best = e
+  return best
 }
 
 /**
@@ -550,8 +646,8 @@ export class TapeRunView implements RunView {
     return this.#tape.tensorSeries(this.#upto, name, runId)
   }
 
-  messages(kind: string | undefined): MessageEvent[] {
-    return this.#tape.messages(this.#upto, kind)
+  messages(kind: string | undefined, runId: string | undefined): MessageEvent[] {
+    return this.#tape.messages(this.#upto, kind, runId)
   }
 
   subSteps<E extends Json>(options: {

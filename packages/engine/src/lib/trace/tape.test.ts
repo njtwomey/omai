@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { dict } from '../space/index.ts'
 import { EventTape } from './_tape.ts'
 import { Log, scalar } from './contract.ts'
-import type { MetricEvent, Run, TraceEvent } from './events.ts'
+import type { MetricEvent, Run, RunEvent, TraceEvent } from './events.ts'
 import { messages, metricSeries } from './query.ts'
 import { exportRun, isRun, mergeRuns, parseRun } from './replay.ts'
 import { defineMethod, session } from './session.ts'
@@ -51,6 +51,39 @@ describe('the tape of a recorder', () => {
     expect([tape.size, tape.forgotten, tape.compactions]).toEqual([29, 11, 1])
     expect(tape.events).toEqual(all.slice(11))
     expect(metricSeries(tape.view(), 'a').steps).toEqual(all.slice(11).map((e) => e.step))
+  })
+
+  it('works out which runs are inside others once, and again when a run begins or is forgotten', () => {
+    const opened = (runId: string, parent?: string): RunEvent => ({
+      type: 'run',
+      runId,
+      name: 'n',
+      seed: 0,
+      version: 'v',
+      config: {},
+      ...(parent === undefined ? {} : { parent }),
+    })
+    const tape = new EventTape()
+    tape.append(opened('outer'))
+    tape.append(opened('inner', 'outer'))
+    tape.append(metric(0, 'a', 'outer'))
+    tape.append(metric(0, 'a', 'inner'))
+    for (let i = 0; i < 20; i++) expect(metricSeries(tape.view(), 'a').steps).toEqual([0])
+    expect(tape.innerScans).toBe(1)
+    // More events of the runs known: nothing to work out again.
+    tape.append(metric(1, 'a', 'outer'))
+    expect(metricSeries(tape.view(), 'a').steps).toEqual([0, 1])
+    expect(tape.innerScans).toBe(1)
+    // A run begins inside another: its events are not the outer run's.
+    const later = opened('later', 'outer')
+    tape.append(later)
+    tape.append(metric(2, 'a', 'later'))
+    expect(metricSeries(tape.view(), 'a').steps).toEqual([0, 1])
+    expect(tape.innerScans).toBe(2)
+    // A run event forgotten: the run is no longer known to be inside, and what was worked out is not kept.
+    tape.forget(later)
+    expect(metricSeries(tape.view(), 'a').steps).toEqual([0, 1, 2])
+    expect(tape.innerScans).toBe(3)
   })
 
   it('a view made before a compaction still reads what it held, less what was forgotten', () => {

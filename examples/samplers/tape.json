@@ -20,6 +20,7 @@
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "name": "sampling/window-adaptation",
       "seed": null,
+      "key": [740722978,133767948],
       "version": "0.1.17",
       "config": {
         "dim": 2,
@@ -74,6 +75,426 @@
       }
     },
     {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 0,
+      "name": "adapt/logDensity",
+      "value": -4.981489355077455
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 5,
+      "name": "adapt/logDensity",
+      "value": -3.10519398416526
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 10,
+      "name": "adapt/logDensity",
+      "value": -4.3230990750051035
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 15,
+      "name": "adapt/logDensity",
+      "value": -4.7360429236105315
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 20,
+      "name": "adapt/logDensity",
+      "value": -3.447054145551304
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 25,
+      "name": "adapt/logDensity",
+      "value": -2.943229915214774
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 30,
+      "name": "adapt/logDensity",
+      "value": -2.9762721858164327
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 35,
+      "name": "adapt/logDensity",
+      "value": -3.940280759231781
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 40,
+      "name": "adapt/logDensity",
+      "value": -2.9868440838675636
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 45,
+      "name": "adapt/logDensity",
+      "value": -3.9530233279768057
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 50,
+      "name": "adapt/logDensity",
+      "value": -3.9970336696534754
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 55,
+      "name": "adapt/logDensity",
+      "value": -3.0496324003859137
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 60,
+      "name": "adapt/logDensity",
+      "value": -3.3455947254337413
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 65,
+      "name": "adapt/logDensity",
+      "value": -3.3313307143790643
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 70,
+      "name": "adapt/logDensity",
+      "value": -3.2773847172030566
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 75,
+      "name": "adapt/logDensity",
+      "value": -5.2755515148124354
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 80,
+      "name": "adapt/logDensity",
+      "value": -3.2909999647308434
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 85,
+      "name": "adapt/logDensity",
+      "value": -5.837459089977407
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 90,
+      "name": "adapt/logDensity",
+      "value": -3.007375622518594
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 95,
+      "name": "adapt/logDensity",
+      "value": -3.088106720676272
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 100,
+      "name": "adapt/logDensity",
+      "value": -3.873679554295209
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 105,
+      "name": "adapt/logDensity",
+      "value": -3.9542356766625524
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 110,
+      "name": "adapt/logDensity",
+      "value": -3.475204530422106
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 115,
+      "name": "adapt/logDensity",
+      "value": -5.593785467849107
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 120,
+      "name": "adapt/logDensity",
+      "value": -3.5157250326844984
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 125,
+      "name": "adapt/logDensity",
+      "value": -3.8545642535386397
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 130,
+      "name": "adapt/logDensity",
+      "value": -3.3140333826385686
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 135,
+      "name": "adapt/logDensity",
+      "value": -2.9729213251986524
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 140,
+      "name": "adapt/logDensity",
+      "value": -3.1738353345361188
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 145,
+      "name": "adapt/logDensity",
+      "value": -3.4227270416100075
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 150,
+      "name": "adapt/logDensity",
+      "value": -3.4507607167053846
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 155,
+      "name": "adapt/logDensity",
+      "value": -7.102180303679081
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 160,
+      "name": "adapt/logDensity",
+      "value": -5.636437793925584
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 165,
+      "name": "adapt/logDensity",
+      "value": -8.562696306405414
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 170,
+      "name": "adapt/logDensity",
+      "value": -3.2640067502412564
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 175,
+      "name": "adapt/logDensity",
+      "value": -8.162425643866781
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 180,
+      "name": "adapt/logDensity",
+      "value": -4.04649336454685
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 185,
+      "name": "adapt/logDensity",
+      "value": -3.198304200137511
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 190,
+      "name": "adapt/logDensity",
+      "value": -2.9966966428642454
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 195,
+      "name": "adapt/logDensity",
+      "value": -3.3119247414350124
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 200,
+      "name": "adapt/logDensity",
+      "value": -3.4622559974390037
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 205,
+      "name": "adapt/logDensity",
+      "value": -4.278243240091743
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 210,
+      "name": "adapt/logDensity",
+      "value": -3.2169901041592475
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 215,
+      "name": "adapt/logDensity",
+      "value": -3.0128224952252243
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 220,
+      "name": "adapt/logDensity",
+      "value": -5.078530386940353
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 225,
+      "name": "adapt/logDensity",
+      "value": -3.9240742807248923
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 230,
+      "name": "adapt/logDensity",
+      "value": -3.05552992102107
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 235,
+      "name": "adapt/logDensity",
+      "value": -3.0725507960289975
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 240,
+      "name": "adapt/logDensity",
+      "value": -3.6836334408870397
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 245,
+      "name": "adapt/logDensity",
+      "value": -3.017734954262093
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 250,
+      "name": "adapt/logDensity",
+      "value": -2.9646440365093802
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 255,
+      "name": "adapt/logDensity",
+      "value": -4.119835104056703
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 260,
+      "name": "adapt/logDensity",
+      "value": -5.279138230677067
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 265,
+      "name": "adapt/logDensity",
+      "value": -3.4529243103636427
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 270,
+      "name": "adapt/logDensity",
+      "value": -3.285542226466629
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 275,
+      "name": "adapt/logDensity",
+      "value": -6.098600102553383
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 280,
+      "name": "adapt/logDensity",
+      "value": -3.1608041709873533
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 285,
+      "name": "adapt/logDensity",
+      "value": -3.011970267982924
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 290,
+      "name": "adapt/logDensity",
+      "value": -3.3376962708446847
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 295,
+      "name": "adapt/logDensity",
+      "value": -3.451981330890219
+    },
+    {
       "type": "end",
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "status": "completed",
@@ -86,6 +507,7 @@
       "runId": "sampleChains:none/chain-0",
       "name": "hmc",
       "seed": null,
+      "key": [447234626,1449284415],
       "version": "0.1.17",
       "config": {
         "dim": 2,

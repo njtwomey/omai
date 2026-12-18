@@ -1,21 +1,26 @@
 /**
  * Reading recorded traces: metric and tensor series over steps for plotting, messages, episodes and animation frames,
  * the tree of runs by parent link, per-run summaries, `diffRuns` to compare the configuration, seeds and results of
- * two runs, and `metricsOfQuantity` to find the metric that is "the objective" of a run whatever its method calls it.
+ * two runs, `firstDifference` to find the step and path where two runs first part, and `metricsOfQuantity` to find the metric that is "the objective" of a run whatever its method calls it.
+ * A read that names no run takes the outer runs' events, so an inner run that records the same path does not mix into
+ * them; when no outer run has any (a sampler's chains, under a run that only holds them), it takes every run's.
  */
 
 import type { Json } from '../base/index.ts'
-import { readerOf } from './_tape.ts'
+import { isTensor } from '../tensor/index.ts'
+import { innerRunIds, outerFirst, readerOf } from './_tape.ts'
 import type {
   EndEvent,
   EpisodeEvent,
   FrameEvent,
   MessageEvent,
+  MetricEvent,
   Run,
   RunEvent,
   TensorEvent,
   TraceEvent,
 } from './events.ts'
+import { changed } from './policy.ts'
 import type { MetricQuantity, TraceSchema } from './schema.ts'
 
 /** A time series of one metric. */
@@ -26,6 +31,12 @@ export interface Series {
 
 function inRun(e: TraceEvent, runId: string | undefined): boolean {
   return runId === undefined || e.runId === runId
+}
+
+/** A plain run's events for a read that keeps those `wanted`: of the run named, or else of the outer runs. */
+function reading<E extends TraceEvent>(run: Run, wanted: (e: TraceEvent) => e is E, runId: string | undefined): E[] {
+  const found = run.events.filter((e): e is E => wanted(e) && inRun(e, runId))
+  return runId === undefined ? outerFirst(found, innerRunIds(run.events)) : found
 }
 
 /** The `run` events of a trace, in order: from the index when the run is a view of a tape, else by a scan. */
@@ -41,9 +52,13 @@ function endEventsOf(run: Run): readonly EndEvent[] {
 /**
  * The values of one metric over steps, for plotting.
  *
+ * With runs nested inside it (the trials of a study, the folds of a validation, an inner solve, a sampler's chains), a
+ * read that names no `runId` returns what the outer run recorded and not what the runs inside did: name an inner run's
+ * `runId` to read it.
+ *
  * @param run - The trace.
  * @param name - The metric.
- * @param runId - Restrict to one run when the trace holds several.
+ * @param runId - Restrict to one run (default: the outer runs, or every run when none of them has the metric).
  * @returns Parallel arrays of steps and values.
  * @index function The values of one metric over steps, for plotting.
  * @example
@@ -59,15 +74,8 @@ function endEventsOf(run: Run): readonly EndEvent[] {
 export function metricSeries(run: Run, name: string, runId?: string): Series {
   const view = readerOf(run)
   if (view !== undefined) return view.metricSeries(name, runId)
-  const steps: number[] = []
-  const values: number[] = []
-  for (const e of run.events) {
-    if (e.type === 'metric' && e.name === name && inRun(e, runId)) {
-      steps.push(e.step)
-      values.push(e.value)
-    }
-  }
-  return { steps, values }
+  const events = reading(run, (e): e is MetricEvent => e.type === 'metric' && e.name === name, runId)
+  return { steps: events.map((e) => e.step), values: events.map((e) => e.value) }
 }
 
 function isRecord(value: Json | undefined): value is { readonly [key: string]: Json } {
@@ -136,9 +144,13 @@ export function metricsOfQuantity(
 /**
  * The recorded values of one tensor channel over steps.
  *
+ * With runs nested inside it (the trials of a study, the folds of a validation, an inner solve, a sampler's chains), a
+ * read that names no `runId` returns what the outer run recorded and not what the runs inside did: name an inner run's
+ * `runId` to read it.
+ *
  * @param run - The trace.
  * @param name - The tensor channel.
- * @param runId - Restrict to one run.
+ * @param runId - Restrict to one run (default: the outer runs, or every run when none of them has the tensor).
  * @returns The tensor events in order.
  * @index function The recorded values of one tensor channel over steps.
  * @example
@@ -150,14 +162,19 @@ export function metricsOfQuantity(
 export function tensorSeries(run: Run, name: string, runId?: string): TensorEvent[] {
   const view = readerOf(run)
   if (view !== undefined) return view.tensorSeries(name, runId)
-  return run.events.filter((e): e is TensorEvent => e.type === 'tensor' && e.name === name && inRun(e, runId))
+  return reading(run, (e): e is TensorEvent => e.type === 'tensor' && e.name === name, runId)
 }
 
 /**
  * The messages of a trace, optionally of one kind.
  *
+ * With runs nested inside it (the trials of a study, the folds of a validation, an inner solve, a sampler's chains), a
+ * read that names no `runId` returns what the outer run recorded and not what the runs inside did: name an inner run's
+ * `runId` to read it.
+ *
  * @param run - The trace.
  * @param kind - The message kind.
+ * @param runId - Restrict to one run (default: the outer runs, or every run when none of them has such a message).
  * @returns The message events in order.
  * @index function The messages of a trace, optionally of one kind.
  * @example
@@ -166,10 +183,11 @@ export function tensorSeries(run: Run, name: string, runId?: string): TensorEven
  * messages({ schema: 'omai.run/1', events: [] }) // => []
  * ```
  */
-export function messages(run: Run, kind?: string): MessageEvent[] {
+export function messages(run: Run, kind?: string, runId?: string): MessageEvent[] {
   const view = readerOf(run)
-  if (view !== undefined) return view.messages(kind)
-  return run.events.filter((e): e is MessageEvent => e.type === 'message' && (kind === undefined || e.kind === kind))
+  if (view !== undefined) return view.messages(kind, runId)
+  const wanted = (e: TraceEvent): e is MessageEvent => e.type === 'message' && (kind === undefined || e.kind === kind)
+  return reading(run, wanted, runId)
 }
 
 /** One event of what happened inside a step: its step, its position within the step, its path and its payload. */
@@ -186,6 +204,10 @@ export interface SubStep<E extends Json = Json> {
  * (`ctx.emit(path, payload)`), in the order they were emitted, numbered within each step. The payload type is the
  * algorithm's own event type (see `docs/design/sub-step-events.md`); the run must have been recorded with messages
  * kept (`tracePolicy({ messages: true })` or a session subscribing to the paths).
+ *
+ * With runs nested inside it (the trials of a study, the folds of a validation, an inner solve, a sampler's chains), a
+ * read that names no `runId` returns what the outer run recorded and not what the runs inside did: name an inner run's
+ * `runId` to read it.
  *
  * @param run - The trace.
  * @param options - Only the events of one step, of some paths (kinds) or of one run.
@@ -212,8 +234,13 @@ export function subSteps<E extends Json = Json>(
     options.kind === undefined ? undefined : typeof options.kind === 'string' ? [options.kind] : options.kind
   const seen = new Map<string, number>()
   const out: SubStep<E>[] = []
+  const wanted = (e: TraceEvent): e is MessageEvent =>
+    e.type === 'message' && (kinds === undefined || kinds.includes(e.kind))
+  // Whether the outer runs record these kinds is asked over every step, so a step they are silent at stays empty.
+  const inner = options.runId === undefined ? innerRunIds(run.events) : new Set<string>()
+  const outerOnly = inner.size > 0 && run.events.some((e) => wanted(e) && !inner.has(e.runId))
   for (const e of run.events) {
-    if (e.type !== 'message' || !inRun(e, options.runId)) continue
+    if (e.type !== 'message' || !inRun(e, options.runId) || (outerOnly && inner.has(e.runId))) continue
     // The index counts every message of the step and run, so it does not change with the filters.
     const slot = `${e.runId}:${e.step}`
     const index = seen.get(slot) ?? 0
@@ -228,8 +255,12 @@ export function subSteps<E extends Json = Json>(
 /**
  * The episodes of a trace.
  *
+ * With runs nested inside it (the trials of a study, the folds of a validation, an inner solve, a sampler's chains), a
+ * read that names no `runId` returns what the outer run recorded and not what the runs inside did: name an inner run's
+ * `runId` to read it.
+ *
  * @param run - The trace.
- * @param runId - Restrict to one run.
+ * @param runId - Restrict to one run (default: the outer runs, or every run when none of them has an episode).
  * @returns The episode events in order.
  * @index function The episodes of a trace.
  * @example
@@ -241,14 +272,18 @@ export function subSteps<E extends Json = Json>(
 export function episodes(run: Run, runId?: string): EpisodeEvent[] {
   const view = readerOf(run)
   if (view !== undefined) return view.episodes(runId)
-  return run.events.filter((e): e is EpisodeEvent => e.type === 'episode' && inRun(e, runId))
+  return reading(run, (e): e is EpisodeEvent => e.type === 'episode', runId)
 }
 
 /**
  * The frames of a trace, as `{ step, frame }` pairs for building animations.
  *
+ * With runs nested inside it (the trials of a study, the folds of a validation, an inner solve, a sampler's chains), a
+ * read that names no `runId` returns what the outer run recorded and not what the runs inside did: name an inner run's
+ * `runId` to read it.
+ *
  * @param run - The trace.
- * @param runId - Restrict to one run.
+ * @param runId - Restrict to one run (default: the outer runs, or every run when none of them has a frame).
  * @returns The frames in order.
  * @example
  * ```ts
@@ -259,9 +294,7 @@ export function episodes(run: Run, runId?: string): EpisodeEvent[] {
 export function frames(run: Run, runId?: string): { readonly step: number; readonly frame: Json }[] {
   const view = readerOf(run)
   if (view !== undefined) return view.frames(runId)
-  return run.events
-    .filter((e): e is FrameEvent => e.type === 'frame' && inRun(e, runId))
-    .map((e) => ({ step: e.step, frame: e.frame }))
+  return reading(run, (e): e is FrameEvent => e.type === 'frame', runId).map((e) => ({ step: e.step, frame: e.frame }))
 }
 
 /** A node of a run tree. */
@@ -359,4 +392,190 @@ export function diffRuns(
       : { status: [ea?.status, eb?.status] as [string | undefined, string | undefined] }),
     metrics,
   }
+}
+
+/** Where two traces first part: the step and path, the run, and what each trace holds there. */
+export interface Difference {
+  /** The step, in the count of the run it is in. */
+  readonly step: number
+  /** A metric or tensor name, a message kind, or `frame`, `episode`, `checkpoint` (the state) or `end`. */
+  readonly path: string
+  /** The run's id, as `a` has it (as `b` has it when only `b` holds the record). */
+  readonly runId: string
+  /** What each trace holds there: `undefined` where it holds nothing. */
+  readonly a: Json | undefined
+  readonly b: Json | undefined
+}
+
+// The step a trace's run starts at: 0, or the step a fork was taken at, which its run id ends with.
+function startOf(run: Run): number {
+  const at = /@(\d+)$/.exec(run.events.find((e) => e.type === 'run')?.runId ?? '')
+  return Number(at?.[1] ?? 0)
+}
+
+/** One record of a trace, with what pairs it to the other trace's: the run, the path, the step and how many before. */
+interface Placed {
+  readonly slot: string
+  readonly step: number
+  readonly path: string
+  readonly runId: string
+  /** Whether the run is inside no other. */
+  readonly outer: boolean
+  /** Whether it is a checkpointed state. */
+  readonly state: boolean
+  readonly value: unknown
+}
+
+// What an event records: its path, its step, its value and what tells it from others of its path (the step, but for an
+// episode its number and for the end nothing). `undefined` for events that say nothing about what a run did.
+function recordOf(e: TraceEvent, last: number): readonly [string, number, unknown, number] | undefined {
+  switch (e.type) {
+    case 'metric':
+      return [e.name, e.step, e.value, e.step]
+    case 'tensor': {
+      const { type: _type, runId: _runId, step, name, ...held } = e
+      return [name, step, held, step]
+    }
+    case 'message': {
+      const { kind, step, from, to, payload } = e
+      // A measured time differs between any two runs.
+      if (kind === 'timing') return undefined
+      return [kind, step, from === undefined && to === undefined ? payload : { from, to, payload }, step]
+    }
+    case 'frame':
+      return ['frame', e.step, e.frame, e.step]
+    case 'episode': {
+      const { type: _type, runId: _runId, ...held } = e
+      return ['episode', last, held, e.episode]
+    }
+    case 'checkpoint':
+      return ['checkpoint', e.step, e.state, e.step]
+    case 'end':
+      return ['end', e.steps, { status: e.status, steps: e.steps, summary: e.summary }, 0]
+    default:
+      return undefined
+  }
+}
+
+// The records of a trace in the order they were written. Runs are told apart by their place in the tree, not by their
+// ids, which carry the seed: an outer run by its order, an inner one by its parent, name and order.
+function placed(run: Run): Placed[] {
+  const runs = new Map<string, string>()
+  const counts = new Map<string, number>()
+  const last = new Map<string, number>()
+  const out: Placed[] = []
+  const next = (of: string): number => {
+    const n = counts.get(of) ?? 0
+    counts.set(of, n + 1)
+    return n
+  }
+  for (const e of run.events) {
+    if (e.type === 'run') {
+      const group = e.parent === undefined ? '' : `${runs.get(e.parent) ?? e.parent}/${e.name}`
+      runs.set(e.runId, `${group}#${next(group)}`)
+      continue
+    }
+    const record = recordOf(e, last.get(e.runId) ?? 0)
+    if (record === undefined) continue
+    const [path, step, value, at] = record
+    last.set(e.runId, step)
+    const id = runs.get(e.runId) ?? e.runId
+    const slot = `${id} ${e.type} ${path} ${at}`
+    out.push({
+      slot: `${slot} ${next(slot)}`,
+      step,
+      path,
+      runId: e.runId,
+      outer: !id.includes('/'),
+      state: e.type === 'checkpoint',
+      value,
+    })
+  }
+  return out
+}
+
+// Whether two recorded values differ: numbers by more than the tolerance, anything else in its shape or in any part.
+function differs(a: unknown, b: unknown, tolerance: number): boolean {
+  if (typeof a === 'number' && typeof b === 'number') return changed(a, b, tolerance)
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return a !== b
+  if (isTensor(a) || isTensor(b))
+    return !isTensor(a) || !isTensor(b) || differs(a.shape, b.shape, 0) || changed(a.data, b.data, tolerance)
+  const x = a as Readonly<Record<string, unknown>>
+  const y = b as Readonly<Record<string, unknown>>
+  // A field left undefined is a field a saved trace does not have.
+  const keys = Object.keys(x).filter((k) => x[k] !== undefined)
+  return (
+    keys.length !== Object.keys(y).filter((k) => y[k] !== undefined).length ||
+    keys.some((k) => differs(x[k], y[k], tolerance))
+  )
+}
+
+/**
+ * The first place two traces part, in the order they were recorded: the step and path where a value differs by more than
+ * the tolerance, or where one trace holds a record and the other none. It compares what the runs did (metrics, tensors,
+ * messages, frames, episodes, how each ended, and the states where both checkpointed one), not what they were given:
+ * `diffRuns` compares the configurations and seeds. Compare traces recorded under the same subscription, or a path one
+ * of them left out is reported as the difference. A fork is compared from the step it starts at.
+ *
+ * @param a - One trace.
+ * @param b - The other.
+ * @param options - `tolerance`: the largest difference between two numbers that still counts as the same (default 0).
+ * @returns Where they part, or `undefined` when they do not.
+ * @index function The first step and path where two traces differ, within a tolerance.
+ * @example
+ * ```ts
+ * import { firstDifference, recorder, startRun } from 'omai-engine/trace'
+ * const of = (values: readonly number[]) => {
+ *   const rec = recorder()
+ *   const run = startRun(rec, { name: 'x', seed: 0, config: {} })
+ *   values.forEach((v, t) => run.metric(t, 'loss', v))
+ *   return rec.run()
+ * }
+ * firstDifference(of([3, 2, 1]), of([3, 2.5, 1])) // => { step: 1, path: 'loss', runId: 'x:0', a: 2, b: 2.5 }
+ * firstDifference(of([3, 2, 1]), of([3, 2, 1 + 1e-12]), { tolerance: 1e-9 }) // => undefined
+ * ```
+ */
+export function firstDifference(a: Run, b: Run, options: { readonly tolerance?: number } = {}): Difference | undefined {
+  const tolerance = options.tolerance ?? 0
+  const both = [placed(a), placed(b)] as const
+  // A fork records from the step it starts at: what the other trace recorded before has nothing to pair with.
+  const from = Math.max(startOf(a), startOf(b))
+  const [left, right] = both.map((records) => records.filter((r) => !r.outer || r.step >= from)) as [Placed[], Placed[]]
+  // Nor, at that step, has what was made of the state the fork was given: a fork does not record it again.
+  const unpaired = (r: Placed): boolean => !(from > 0 && r.outer && r.step === from)
+  const inLeft = new Map(left.map((r) => [r.slot, r]))
+  const inRight = new Map(right.map((r) => [r.slot, r]))
+  const found = (r: Placed, x: unknown, y: unknown): Difference => ({
+    step: r.step,
+    path: r.path,
+    runId: r.runId,
+    a: x as Json | undefined,
+    b: y as Json | undefined,
+  })
+  // What was logged: the earlier of the first record of `a` that `b` does not match and of `b` that `a` lacks.
+  const i = left.findIndex((r) => {
+    const other = inRight.get(r.slot)
+    return !r.state && (other === undefined ? unpaired(r) : differs(r.value, other.value, tolerance))
+  })
+  const j = right.findIndex((r) => !r.state && !inLeft.has(r.slot) && unpaired(r))
+  const l = left[i]
+  const r = right[j]
+  const logged =
+    l !== undefined && (r === undefined || i <= j)
+      ? { at: i, difference: found(l, l.value, inRight.get(l.slot)?.value) }
+      : r === undefined
+        ? undefined
+        : { at: j, difference: found(r, undefined, r.value) }
+  // A state that only one trace checkpointed says nothing: they may have kept them at other intervals.
+  const k = left.findIndex((s) => {
+    const other = inRight.get(s.slot)
+    return s.state && other !== undefined && differs(s.value, other.value, tolerance)
+  })
+  const s = left[k]
+  if (s === undefined) return logged?.difference
+  const state = found(s, s.value, inRight.get(s.slot)?.value)
+  if (logged === undefined) return state
+  // The state answers only when it parted before anything logged did, at an earlier step: a path says more.
+  const { at, difference } = logged
+  return k < at && !(state.runId === difference.runId && state.step >= difference.step) ? state : difference
 }

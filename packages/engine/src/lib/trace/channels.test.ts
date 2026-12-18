@@ -11,7 +11,8 @@ import {
 } from './channels.ts'
 import { Log, resolve } from './contract.ts'
 import type { Run } from './events.ts'
-import { gated, logContext, scheduler } from './logging.ts'
+import { defaultLogContext, gated, logContext, scheduler } from './logging.ts'
+import { policies } from './policy.ts'
 import { exportRun, parseRun } from './replay.ts'
 import {
   type ChannelTable,
@@ -282,5 +283,55 @@ describe('a flag written at each step', () => {
     expect(series.values.shape).toEqual([3])
     expect(toArray(series.values)).toEqual([1, 0, 1])
     expect(toArray(series.steps)).toEqual([0, 1, 2])
+  })
+})
+
+describe('a channel read back as JSON from a run without a session', () => {
+  // Values that, seen without the declaration, look like a metric, a tensor or a frame.
+  const table: ChannelTable<{
+    'a/json': Stepped<readonly unknown[]>
+    'a/maybe': Stepped<readonly (number | null)[]>
+    'a/sizes': Stepped<readonly (readonly number[])[]>
+    'a/shape': Stepped<readonly { readonly kind: string }[]>
+  }> = {
+    'a/json': stepChannel('anything', valueTypes.json()),
+    'a/maybe': stepChannel('a number or nothing', valueTypes.nullable(valueTypes.real())),
+    'a/sizes': stepChannel('the sizes of the groups', valueTypes.list(valueTypes.integer())),
+    'a/shape': stepChannel('what was drawn', valueTypes.record({ kind: valueTypes.text() })),
+  }
+  const written: readonly (readonly [unknown, number | null, readonly number[], { kind: string }])[] = [
+    [5, 2.5, [], { kind: 'scene' }],
+    [true, null, [3, 1], { kind: 'line' }],
+  ]
+  const write = (ctx: Parameters<typeof channelWriter>[0], t: number): void => {
+    const to = channelWriter(ctx, table)
+    const [json, maybe, sizes, shape] = written[t] as (typeof written)[number]
+    to('a/json', () => json as never)
+    to('a/maybe', () => maybe)
+    to('a/sizes', () => [...sizes])
+    to('a/shape', () => shape)
+  }
+  const check = (run: Run): void => {
+    expect(run.events.filter((e) => e.type === 'metric' || e.type === 'tensor' || e.type === 'frame')).toEqual([])
+    expect(readChannel(run, table, 'a/json').values).toEqual([5, true])
+    expect(readChannel(run, table, 'a/maybe').values).toEqual([2.5, null])
+    expect(readChannel(run, table, 'a/sizes').values).toEqual([[], [3, 1]])
+    expect(readChannel(run, table, 'a/shape').values).toEqual([{ kind: 'scene' }, { kind: 'line' }])
+  }
+
+  it('records them as messages, with no contract to say so', () => {
+    const rec = recorder()
+    const run = startRun(rec, { name: 'x', seed: 0, config: {}, policy: policies.debug })
+    for (const t of [0, 1]) write(defaultLogContext(run, t), t)
+    check({ schema: 'omai.run/1', events: rec.events })
+  })
+
+  it('records them the same through a subscription to the contract', () => {
+    const resolved = resolve(channelSources(table), channelLogs(table, 'all', 'x'))
+    const rec = recorder()
+    const sched = scheduler(resolved)
+    const run = startRun(gated(rec, resolved, sched), { name: 'x', seed: 0, config: {}, policy: resolved.policy })
+    for (const t of [0, 1]) write(logContext(run, resolved, sched, t, { stop: () => {} }), t)
+    check({ schema: 'omai.run/1', events: rec.events })
   })
 })

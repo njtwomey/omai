@@ -46,7 +46,10 @@ export interface TracePolicy {
   readonly maxTensorSize: number
   /** When a tensor is summarised at full detail, also keep this many evenly spaced values with their indices. */
   readonly subsample: number
-  /** Stop recording (except the run and end events) after this many events. */
+  /**
+   * Stop recording (except the run and end events) after this many events. The number dropped is `dropped` on the run's
+   * end event.
+   */
   readonly maxEvents: number
   /** Stop recording (except the run and end events) once the JSON size of the events passes this many bytes. */
   readonly maxBytes: number

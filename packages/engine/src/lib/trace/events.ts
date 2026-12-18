@@ -22,7 +22,7 @@
  */
 
 import { z } from 'zod'
-import { type Json, JsonSchema } from '../base/index.ts'
+import type { Json } from '../base/index.ts'
 
 /** How a run ended. */
 export type RunStatus = 'completed' | 'converged' | 'diverged' | 'stopped' | 'failed'
@@ -105,14 +105,31 @@ export interface TensorSummary {
   readonly histogram: { readonly edges: readonly number[]; readonly counts: readonly number[] }
 }
 
-/** The first event of every run: what ran, with which seed, version and configuration. */
+/** What a run was fed, so that a saved run can be read without the code that made it. */
+export interface DataCard {
+  /** The shape of each array by its name: `{ x: [150, 4], y: [150] }`. */
+  readonly shape: Readonly<Record<string, readonly number[]>>
+  /** The names of the columns of `x`. */
+  readonly columns?: readonly string[]
+  /** The names of the targets in `y`. */
+  readonly targets?: readonly string[]
+}
+
+/** The first event of every run: what ran, with which seed, version, configuration and data. */
 export interface RunEvent {
   readonly type: 'run'
   readonly runId: string
   readonly name: string
+  /** The seed the run draws from; null when it has none (no seed was given, or its draws come from `key`). */
   readonly seed: number | null
+  /** The words of the run's root key, when the run was given a key that is no seed's (`seek` reads it). */
+  readonly key?: readonly [number, number]
+  /** The state the run (or a run it was forked from) started from was changed by hand: its draws alone do not give it. */
+  readonly edited?: boolean
   readonly version: string
   readonly config: Json
+  /** The shape and names of the data the run was given, when it said them. */
+  readonly data?: DataCard
   readonly parent?: string
   /**
    * The channels the algorithm declared (its `TraceSchema` as JSON): each metric with its description, and where it has
@@ -199,7 +216,9 @@ export interface LogEvent {
  * The last event of every run. `reason` says in words why the run ended (the test that fired and its value, the budget
  * that ran out, a non-finite value, what a hook stopped it for): it is optional, and tapes recorded before it existed
  * have none. `summary` holds numbers only; where a method has a stop test, its value and tolerance are in it as
- * `stopValue` and `stopTolerance`.
+ * `stopValue` and `stopTolerance`. `dropped` is how many events the run did not record because it reached its recording
+ * budget (the policy's `maxEvents` or `maxBytes`), so the tape is not whole; it is absent when none were, and it says
+ * nothing about `status`, which is how the algorithm ended.
  */
 export interface EndEvent {
   readonly type: 'end'
@@ -208,6 +227,7 @@ export interface EndEvent {
   readonly steps: number
   readonly summary: Readonly<Record<string, number>>
   readonly reason?: string
+  readonly dropped?: number
 }
 
 /** Any trace event. */
@@ -233,19 +253,27 @@ export interface Run {
   readonly events: readonly TraceEvent[]
 }
 
-const SummarySchema = z.object({
-  n: z.number(),
-  mean: z.number(),
-  std: z.number(),
-  min: z.number(),
-  max: z.number(),
-  norm: z.number(),
-  zeros: z.number(),
-  histogram: z.object({ edges: z.array(z.number()), counts: z.array(z.number()) }),
-})
-
 const step = z.number().int()
 const id = z.string()
+
+// A number as a run holds it: a diverged run has NaN and the infinities, which `z.number()` refuses.
+const number = z.unknown().refine((x): x is number => typeof x === 'number', { error: 'expected a number' })
+
+// Any JSON of a run (configuration, payload, frame, state), with those numbers.
+const json: z.ZodType<Json> = z.lazy(() =>
+  z.union([z.null(), z.boolean(), number, z.string(), z.array(json), z.record(z.string(), json)]),
+)
+
+const SummarySchema = z.object({
+  n: number,
+  mean: number,
+  std: number,
+  min: number,
+  max: number,
+  norm: number,
+  zeros: number,
+  histogram: z.object({ edges: z.array(number), counts: z.array(number) }),
+})
 
 /**
  * Schema for one trace event, used to validate runs that cross a boundary (files, workers, network).
@@ -264,12 +292,21 @@ export const TraceEventSchema: z.ZodType<TraceEvent> = z.discriminatedUnion('typ
     runId: id,
     name: z.string(),
     seed: z.number().int().nullable(),
+    key: z.tuple([z.number().int(), z.number().int()]).optional(),
+    edited: z.boolean().optional(),
     version: z.string(),
-    config: JsonSchema,
+    config: json,
+    data: z
+      .object({
+        shape: z.record(z.string(), z.array(z.number().int())),
+        columns: z.array(z.string()).optional(),
+        targets: z.array(z.string()).optional(),
+      })
+      .optional(),
     parent: id.optional(),
-    channels: JsonSchema.optional(),
+    channels: json.optional(),
   }),
-  z.object({ type: z.literal('metric'), runId: id, step, name: z.string(), value: z.number() }),
+  z.object({ type: z.literal('metric'), runId: id, step, name: z.string(), value: number }),
   z.object({
     type: z.literal('tensor'),
     runId: id,
@@ -277,7 +314,7 @@ export const TraceEventSchema: z.ZodType<TraceEvent> = z.discriminatedUnion('typ
     name: z.string(),
     role: z.enum(TENSOR_ROLES),
     shape: z.array(z.number().int()),
-    values: z.array(z.number()).optional(),
+    values: z.array(number).optional(),
     indices: z.array(z.number().int()).optional(),
     summary: SummarySchema.optional(),
   }),
@@ -288,26 +325,27 @@ export const TraceEventSchema: z.ZodType<TraceEvent> = z.discriminatedUnion('typ
     kind: z.string(),
     from: z.string().optional(),
     to: z.string().optional(),
-    payload: JsonSchema,
+    payload: json,
   }),
   z.object({
     type: z.literal('episode'),
     runId: id,
     episode: z.number().int(),
-    return: z.number(),
+    return: number,
     length: z.number().int(),
     terminated: z.boolean(),
   }),
-  z.object({ type: z.literal('frame'), runId: id, step, frame: JsonSchema }),
-  z.object({ type: z.literal('checkpoint'), runId: id, step, state: JsonSchema }),
+  z.object({ type: z.literal('frame'), runId: id, step, frame: json }),
+  z.object({ type: z.literal('checkpoint'), runId: id, step, state: json }),
   z.object({ type: z.literal('log'), runId: id, step, level: z.enum(['debug', 'info', 'warn']), text: z.string() }),
   z.object({
     type: z.literal('end'),
     runId: id,
     status: z.enum(RUN_STATUSES),
     steps: z.number().int(),
-    summary: z.record(z.string(), z.number()),
+    summary: z.record(z.string(), number),
     reason: z.string().optional(),
+    dropped: z.number().int().optional(),
   }),
   // The cast is for `exactOptionalPropertyTypes` (zod reads `parent?: string | undefined`); `events.test.ts` is what
   // checks that this schema and the interfaces above name the same fields, kinds, statuses and roles.

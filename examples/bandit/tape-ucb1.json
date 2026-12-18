@@ -6,6 +6,7 @@
       "runId": "bandit:ucb1:none",
       "name": "bandit:ucb1",
       "seed": null,
+      "key": [2,0],
       "version": "0.1.17",
       "config": {
         "env": "BernoulliBandit-v0",

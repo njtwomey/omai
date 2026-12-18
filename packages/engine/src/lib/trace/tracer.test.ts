@@ -5,6 +5,7 @@ import type { TensorEvent } from './events.ts'
 import { subRun } from './nesting.ts'
 import { childPolicy, policies, tracePolicy } from './policy.ts'
 import { runTree } from './query.ts'
+import { exportRun, parseRun } from './replay.ts'
 import { channels, validateAgainstSchema } from './schema.ts'
 import { subsample, summarise } from './summaries.ts'
 import { recorder, startRun } from './tracer.ts'
@@ -121,6 +122,47 @@ describe('run handles apply the policy', () => {
     expect(runAlgorithm(outer, { maxSteps: 2, tracer: none, policy: tracePolicy({ inner: 'off' }) }).state).toBe(8)
     expect(runTree(none.run())[0]?.children).toEqual([])
     expect(childPolicy(policies.standard)).toBe(policies.standard)
+  })
+})
+
+describe('a run that reaches its recording budget', () => {
+  const count: Algorithm<number> = {
+    name: 'count',
+    config: {},
+    init: () => 0,
+    step: (s, ctx) => {
+      ctx.log('x', s)
+      return s + 1
+    },
+  }
+  const ran = (policy: Parameters<typeof tracePolicy>[0], maxSteps = 30) => {
+    const rec = recorder()
+    const out = runAlgorithm(count, { maxSteps, tracer: rec, policy: tracePolicy(policy) })
+    const end = rec.events.at(-1)
+    if (end?.type !== 'end') throw new Error('no end event')
+    return { rec, out, end }
+  }
+
+  it('says how many events it lost, on its end event and in its export', () => {
+    const { rec, out, end } = ran({ maxEvents: 10 })
+    // The run event, nine metrics and the end; the other 21 metrics are counted.
+    expect(rec.events).toHaveLength(11)
+    expect(end.dropped).toBe(21)
+    // The status says how the algorithm ended, which the budget does not change.
+    expect([out.status, end.status, end.steps]).toEqual(['completed', 'completed', 30])
+    expect(parseRun(exportRun(rec.run())).events.at(-1)).toEqual(end)
+  })
+
+  it('counts what the byte budget refuses', () => {
+    const { rec, end } = ran({ maxBytes: 600 })
+    const kept = rec.events.filter((e) => e.type === 'metric').length
+    expect(kept).toBeGreaterThan(0)
+    expect(end.dropped).toBe(30 - kept)
+  })
+
+  it('marks nothing in a run within its budget', () => {
+    const { end } = ran({ maxEvents: 31 })
+    expect('dropped' in end).toBe(false)
   })
 })
 
