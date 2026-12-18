@@ -92,7 +92,7 @@ answers two questions: what is wrong (defects with evidence), and which design d
 (ownership of randomness, state, the tape and validation; the abstractions and where two do the same job; coupling and
 how many places a new estimator touches; consistency across domains; whether observability and repeatability hold by
 construction or by exception lists). Each design issue comes with options and a recommendation with a case for and
-against. Pass 1b, a design review of the core and of the engine as a whole, is running; the passes on area 2 follow
+against. Pass 1b, a design review of the core and of the engine as a whole, is done ([findings/periodic-2026-12-design.md](findings/periodic-2026-12-design.md): nine design issues, decisions D1 to D9); the passes on area 2 follow
 in the same form.
 
 ## How it runs
