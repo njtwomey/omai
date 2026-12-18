@@ -2,6 +2,15 @@
   "schema": "omai.fixtures/1",
   "fixtures": [
     {
+      "fixture": "anomaly/deep_svdd.json",
+      "source": "oracle/cases/anomaly/deep_svdd.py",
+      "reference": {
+        "torch": "2.14.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 3
+    },
+    {
       "fixture": "anomaly/lof.json",
       "source": "oracle/cases/anomaly/lof.py",
       "reference": {

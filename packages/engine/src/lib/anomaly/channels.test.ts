@@ -8,6 +8,7 @@ import { type ChannelRow, describeChannels, type Sum } from '../../testing/chann
 import { indexedMethods } from '../../testing/observables.ts'
 import { key, normal } from '../random/index.ts'
 import { type Tensor, toArray, toFlat } from '../tensor/index.ts'
+import { arimaForecaster } from '../timeseries/index.ts'
 import * as anomaly from './index.ts'
 
 const x = toArray(normal(key(1), [24, 3])) as number[][]
@@ -25,11 +26,28 @@ const row = (name: string, make: () => unknown, sums: readonly Sum[] = []): Chan
   sums,
 })
 
+// The detectors over a series take and are asked about one column.
+const wave = Array.from(toFlat(normal(key(3), [36])), (e, t) => [Math.sin(t / 2) + 0.2 * e])
+const series = (name: string, make: () => unknown): ChannelRow => ({
+  name,
+  make,
+  data: { x: wave },
+  queries: wave.slice(0, 12),
+  answers,
+  sums: [],
+})
+
 const ROWS: readonly ChannelRow[] = [
+  series('changePointDetector', () => anomaly.changePointDetector({ delay: 3 })),
+  series('forecastResidualDetector', () => anomaly.forecastResidualDetector(arimaForecaster({ order: [1, 0, 0] }))),
+  series('matrixProfileDetector', () => anomaly.matrixProfileDetector({ window: 6 })),
+  row('autoencoderDetector', () => anomaly.autoencoderDetector({ code: 2, epochs: 3 }), sum('scores')),
   row('connectivityOutlierFactor', () => anomaly.connectivityOutlierFactor({ nNeighbors: 4 })),
   row('copod', () => anomaly.copod(), sum('scores')),
+  row('deepSvdd', () => anomaly.deepSvdd({ epochs: 3, batchSize: 12 })),
   row('ecod', () => anomaly.ecod(), sum('scores')),
   row('extendedIsolationForest', () => anomaly.extendedIsolationForest({ nEstimators: 8 })),
+  row('halfSpaceTrees', () => anomaly.halfSpaceTrees({ trees: 5, height: 4, window: 12 })),
   row('hbos', () => anomaly.hbos(), sum('scores')),
   row('isolationForest', () => anomaly.isolationForest({ nEstimators: 8 })),
   row('knnDetector', () => anomaly.knnDetector({ nNeighbors: 3 })),

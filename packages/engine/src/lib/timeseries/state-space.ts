@@ -280,6 +280,8 @@ export interface ScalarFilterResult {
   readonly logLikelihood: number
   /** How many values it sums over. */
   readonly nobs: number
+  /** The one-step forecasts H a_t, made whether or not the observation is there, `[T]`. */
+  readonly predictions: Tensor<'float64'>
   /** The one-step prediction errors y_t - H a_t (NaN where the observation is missing), `[T]`. */
   readonly innovations: Tensor<'float64'>
   /** Their variances H P_t H' + R, `[T]`. */
@@ -354,6 +356,7 @@ export function scalarKalmanFilter(
   const ph = new Float64Array(n)
   const aNext = new Float64Array(n)
   const fp = new Float64Array(n * n)
+  const predictions = new Float64Array(steps)
   const innovations = new Float64Array(steps)
   const variances = new Float64Array(steps)
   let logLikelihood = 0
@@ -370,6 +373,7 @@ export function scalarKalmanFilter(
       mu += (loading[i] ?? 0) * (a[i] ?? 0)
     }
     variances[t] = f
+    predictions[t] = mu
     if (Number.isFinite(yt)) {
       const v = yt - mu
       innovations[t] = v
@@ -408,6 +412,7 @@ export function scalarKalmanFilter(
   return {
     logLikelihood,
     nobs,
+    predictions: fromStorage(predictions, [steps], 'float64'),
     innovations: fromStorage(innovations, [steps], 'float64'),
     variances: fromStorage(variances, [steps], 'float64'),
     state: fromStorage(a, [n], 'float64'),
