@@ -5696,13 +5696,21 @@
       "cases": 17
     },
     {
+      "fixture": "timeseries/bocpd_detector.json",
+      "source": "oracle/cases/timeseries/bocpd_detector.py",
+      "reference": {
+        "numpy": "2.5.4"
+      },
+      "cases": 6
+    },
+    {
       "fixture": "timeseries/cointegration.json",
       "source": "oracle/cases/timeseries/cointegration.py",
       "reference": {
         "statsmodels": "0.15.0",
         "numpy": "2.5.4"
       },
-      "cases": 148
+      "cases": 166
     },
     {
       "fixture": "timeseries/decomposition.json",
@@ -5723,6 +5731,23 @@
       "cases": 11
     },
     {
+      "fixture": "timeseries/learned_shapelets.json",
+      "source": "oracle/cases/timeseries/learned_shapelets.py",
+      "reference": {
+        "torch": "2.14.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 6
+    },
+    {
+      "fixture": "timeseries/online_detection.json",
+      "source": "oracle/cases/timeseries/online_detection.py",
+      "reference": {
+        "numpy": "2.5.4"
+      },
+      "cases": 9
+    },
+    {
       "fixture": "timeseries/smoothing.json",
       "source": "oracle/cases/timeseries/smoothing.py",
       "reference": {
@@ -5732,6 +5757,15 @@
       "cases": 20
     },
     {
+      "fixture": "timeseries/state_filters.json",
+      "source": "oracle/cases/timeseries/state_filters.py",
+      "reference": {
+        "filterpy": "1.4.5",
+        "numpy": "2.5.4"
+      },
+      "cases": 10
+    },
+    {
       "fixture": "timeseries/var.json",
       "source": "oracle/cases/timeseries/var.py",
       "reference": {
@@ -5739,6 +5773,14 @@
         "numpy": "2.5.4"
       },
       "cases": 34
+    },
+    {
+      "fixture": "timeseries/volatility.json",
+      "source": "oracle/cases/timeseries/volatility.py",
+      "reference": {
+        "numpy": "2.5.4"
+      },
+      "cases": 10
     },
     {
       "fixture": "trace/summaries.json",
