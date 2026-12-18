@@ -147,6 +147,7 @@ import {
 import { delayedPair } from './series-gaps.ts'
 import { numberSets, shapeClouds } from './sets-and-clouds.ts'
 import { shapeletSeries } from './shapelet-series.ts'
+import { strokeGlyphs } from './stroke-glyphs.ts'
 import {
   airPassengers,
   arma,
@@ -315,6 +316,7 @@ export const datasetGenerators: Readonly<Record<string, DatasetGenerator>> = {
   spirals,
   spokenDigits,
   stepCurve,
+  strokeGlyphs,
   survivalData,
   swissRoll,
   syntheticControlPanel,
@@ -481,6 +483,7 @@ export const datasetRegistry: DatasetRegistry = registry<DatasetEntry>([
   ...g('image', [
     ['barsAndStripes', 'Bars and stripes'],
     ['digitGlyphs', 'Digit glyphs'],
+    ['strokeGlyphs', 'Digits drawn from jittered pen paths'],
     ['geometricScenes', 'Geometric scenes'],
     ['shapes', 'Shapes'],
     ['captionedShapes', 'Captioned shapes'],

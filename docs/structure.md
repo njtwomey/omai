@@ -9187,6 +9187,9 @@ built from: `data`, `random`, `dists`, `probprog`, `stochastic`, `graph`, `text`
 - `molecules.ts`: molecules from SMILES as data: `moleculeGraph` (one molecule as a graph with formula, weight and ring
   count in the truth, the graph `smallMolecules` has for each of its own) and `countFingerprints` (Morgan-style count
   fingerprints, independent of the order of atoms; the shared graph builder is in `_molecules.ts`).
+- `stroke-glyphs.ts`: `strokeGlyphs`, digits drawn from jittered pen paths (wobble of the control points, slant, scale, shift,
+  pen width; rasterised by distance to the path); truth: the pen path and pen width of every image, the clean images and the
+  templates.
 - `predictions.ts`: model outputs with known miscalibration (`miscalibratedPredictions`, with the population ECE),
   survival data with known hazards (`survivalData`: Weibull and exponential proportional hazards, log-normal AFT,
   censoring).
