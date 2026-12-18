@@ -18,6 +18,7 @@ import {
   type TestResult,
   varianceOf,
 } from '../../base/index.ts'
+import type { Distribution } from '../../dists/index.ts'
 import { asTensor, type TensorLike, toFlat } from '../../tensor/index.ts'
 import { rankKernel } from '../_ranks.ts'
 import { chi2Sf, fSf, groupsOf, normPpf } from '../_util.ts'
@@ -70,6 +71,17 @@ export function pValueFromTails(alternative: Alternative, cdf: number, sf: numbe
   if (alternative === 'less') return Math.min(1, Math.max(0, cdf))
   if (alternative === 'greater') return Math.min(1, Math.max(0, sf))
   return Math.min(1, Math.max(0, 2 * Math.min(cdf, sf)))
+}
+
+/**
+ * The result of an exact test: a {@link TestResult} with the law of the count the test is made of under the null hypothesis,
+ * for a figure to draw it and read its tails: the binomial law of the successes of `binomTest`, of the positive differences of
+ * `signTest` and of the discordant pairs of one kind in `mcnemar`, and the hypergeometric law of the first cell of the
+ * 2 x 2 table of `fisherExact`. Absent where the test has no such law (a table with an empty margin, a table larger than 2 x 2).
+ */
+export interface ExactTestResult extends TestResult {
+  /** The null distribution of the count (not of the statistic, which may be a proportion or an odds ratio). */
+  readonly null?: Distribution
 }
 
 /** The fields of a test result before cleaning (undefined optional fields are dropped). */

@@ -10,7 +10,14 @@ import { betaincinv } from '../../numerics/special/index.ts'
 import { arange, item, type TensorLike, toFlat, toVector } from '../../tensor/index.ts'
 import { normCdf, normPpf, normSf } from '../_util.ts'
 import { cohensH } from '../effect-size.ts'
-import { intervalEstimate, pValueFromTails, resolveTestOptions, type TestOptions, testResult } from './result.ts'
+import {
+  type ExactTestResult,
+  intervalEstimate,
+  pValueFromTails,
+  resolveTestOptions,
+  type TestOptions,
+  testResult,
+} from './result.ts'
 
 /** A method for the confidence interval of one proportion (statsmodels.stats.proportion.proportion_confint names). */
 export type ProportionInterval = 'wald' | 'wilson' | 'agresti-coull' | 'clopper-pearson' | 'jeffreys'
@@ -120,13 +127,16 @@ export function proportionConfint(
  * @param n - Trials.
  * @param p - Hypothesised success probability (default 0.5).
  * @param options - alternative, level and the interval method.
- * @returns The proportion k / n as the statistic, the exact p-value, the interval and Cohen's h against p.
+ * @returns The proportion k / n as the statistic, the exact p-value, the interval and Cohen's h against p, and the null
+ *   law of the count k, Binomial(n, p), in `null` (its tails are the p-values).
  * @index function The exact binomial test.
  * @example
  * ```ts
  * import { binomTest } from 'omai-engine/stats/tests'
  * binomTest(7, 10).pValue // => 0.34375
  * binomTest(7, 10, 0.5, { alternative: 'greater' }).pValue // => 0.171875
+ * // The null law of the count: Binomial(10, 0.5), whose upper tail from 7 is that p-value.
+ * binomTest(7, 10).null?.name // => 'binomial'
  * ```
  */
 export function binomTest(
@@ -134,11 +144,12 @@ export function binomTest(
   n: number,
   p = 0.5,
   options: TestOptions & { readonly method?: ProportionInterval } = {},
-): TestResult {
+): ExactTestResult {
   counts('binomTest', k, n)
   if (!(p >= 0 && p <= 1)) throw new OmaiError('value', 'binomTest: p must lie in [0, 1]')
   const { alternative, level } = resolveTestOptions(options)
-  const pmf = toFlat(binomial(n, p).prob(arange(0, n + 1)))
+  const law = binomial(n, p)
+  const pmf = toFlat(law.prob(arange(0, n + 1)))
   let pValue: number
   if (alternative === 'less') pValue = pmf.slice(0, k + 1).reduce((s, v) => s + v, 0)
   else if (alternative === 'greater') pValue = pmf.slice(k).reduce((s, v) => s + v, 0)
@@ -149,15 +160,18 @@ export function binomTest(
     for (const v of pmf) if (v <= d) pValue += v
   }
   pValue = Math.min(1, pValue)
-  return testResult({
-    test: 'exact binomial test',
-    statistic: k / n,
-    pValue,
-    alternative,
-    estimate: proportionConfint(k, n, { alternative, level, method: options.method ?? 'clopper-pearson' }),
-    effectSize: cohensH(k / n, p),
-    assumptions: { n },
-  })
+  return {
+    ...testResult({
+      test: 'exact binomial test',
+      statistic: k / n,
+      pValue,
+      alternative,
+      estimate: proportionConfint(k, n, { alternative, level, method: options.method ?? 'clopper-pearson' }),
+      effectSize: cohensH(k / n, p),
+      assumptions: { n },
+    }),
+    null: law,
+  }
 }
 
 /**

@@ -2022,7 +2022,9 @@ of the rank tests); `_bandwidth.ts` (the fused cross-validation criteria of a Ga
   likelihoods), inverses, `standardise`.
 - `tests/result.ts`: `TestResult` helpers (`testResult`, `resolveAlternative`, `pValueFromTails`, `intervalEstimate`,
   `waldInterval`), `formatTest`, `rejects`, assumption checks shared by tests (`levene`, `bartlett`, `fligner`,
-  `checkNormality`, `checkEqualVariances`, `checkExpectedCounts`).
+  `checkNormality`, `checkEqualVariances`, `checkExpectedCounts`); `ExactTestResult`, a `TestResult` with the null law of the
+  count the exact test is made of (`null`, a `Distribution`): `binomTest` and `signTest` the binomial law, `mcnemar` (exact)
+  the binomial law of the discordant pairs, `fisherExact` (2 x 2) the hypergeometric law of the first cell.
 - `tests/outliers.ts`: `grubbsTest` (one outlier, two-sided or one-sided, with the suspect's index and the critical value) and
   `generalisedEsd` (Rosner's test for up to r outliers: statistics, criticals, removal order, outliers).
 - `tests/means.ts`: `ttest1samp`, `ttestInd` (pooled and Welch), `ttestRel`, `ztest`, `fOneway`, `welchAnova`,
