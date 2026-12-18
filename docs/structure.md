@@ -1520,6 +1520,9 @@ are inlined into `omai-engine/data`. Each modifier also comes as a recipe `Modif
   geometric runs with a rate and mean length).
 - `mixup.ts`: `mixupBatch`, mixup of a feature matrix or any batch (rows blended with permuted partners by Beta weights,
   soft targets, the weights and partners returned); `withMixup` of the modifiers is the image form.
+- `graph-batch.ts`: several graphs at once. `stackGraphs` (graphs padded into one tensor `[g, n, n + 1 + f]`, a row a
+  graph, what graph-level estimators take as `x`) and `batchGraphs` (their disjoint union with the graph of every node,
+  PyTorch Geometric's `Batch`).
 - `batching.ts`: `batches` (batch size, shuffle by key or sampler, drop last), `epochBatches`, `epochs`, `dataLoader`,
   `collate`, `padSequences`, `sequenceLengths`, `bucketBy`.
 - `recipes.ts`: `Recipe` (a generator plus modifiers with their keys, as data), `Modifier`, `builtinModifiers`,
@@ -1711,8 +1714,9 @@ in it (`checkPrimitive`).
   `vf2Contract`, the slot `matchModes`), `isIsomorphic`,
   `subgraphIsomorphisms`, `isSubgraphIsomorphic`.
 - `link-prediction.ts`: `linkPredictionScores` (common neighbours, Jaccard, Adamic-Adar, resource allocation,
-  preferential attachment; NetworkX's `link_prediction`) and `splitEdges` (held-out positive edges and as many
-  sampled non-edges, PyTorch Geometric's `RandomLinkSplit`).
+  preferential attachment; NetworkX's `link_prediction`), `linkScoreTerms` (what each node adds to a score), `splitEdges` (held-out positive edges and as many sampled
+  non-edges, for testing and optionally for validation, PyTorch Geometric's `RandomLinkSplit`) and `linkExamples` (a
+  split's pairs with 0/1 targets).
 - `colouring.ts`: `greedyColouring` (largest-first, smallest-last, random-sequential, independent-set,
   connected-sequential BFS/DFS, DSATUR), `isProperColouring`, `maximalIndependentSet`, `maximalCliques`
   (Bron-Kerbosch with Tomita pivoting), `maximumClique`, `cliqueNumber`.
@@ -4876,9 +4880,17 @@ modAL for active learning, diffprivlib and opacus for privacy
   `anomalyScore` is the error of rebuilding a row. Collapse is watched through `vae/klPerUnit`, `vae/activeUnits`,
   `vq/usage` and `vq/perplexity`. What they share with `autoencoder.ts` is in `_autoencoding.ts`; the trainer paths they and `physics-informed.ts`
   describe are in `_trainer-paths.ts`.
-- `node-classification.ts`: `gcnClassifier`, a graph convolutional network over an adjacency matrix with a few nodes
-  labelled (`-1` unlabelled); `gnn/distance` (how far apart the nodes stay, layer by layer) shows over-smoothing, and
-  `harmonicLabels` is the label-propagation baseline.
+- `graph-classification.ts`: `graphClassifier` and `graphRegressor`, message passing over the disjoint union of a batch
+  of graphs, a pooling over each graph and a two-layer head, with the slots `graphLayers` (GIN, GCN, GraphSAGE, GATv2)
+  and `graphPoolings` (sum, mean, max, attention, top-k and DiffPool) and the node inputs (features, constant, degree,
+  random-walk return probabilities).
+- `graph-autoencoder.ts`: `graphAutoencoder` and `variationalGraphAutoencoder` (Kipf and Welling 2016): a GCN encoder of
+  one graph and an inner-product decoder, for link prediction and node vectors.
+- `node-classification.ts`: `gcnClassifier`, a graph convolutional network over an adjacency matrix (node features may
+  follow it) with a few nodes labelled (`-1` unlabelled); `gnn/distance` (how far apart the nodes stay, layer by layer)
+  shows over-smoothing, and `labelPropagation` with a precomputed graph is the baseline.
+- `link-prediction.ts`: `neighbourhoodLinkPredictor`, the neighbourhood scores of `graph/link-prediction.ts` as an
+  estimator of pairs, with the terms each common neighbour adds (`linkScoreTerms`).
 - `physics-informed.ts`: `physicsInformedOscillator`, a network of time fitted to measured rows, the initial
   conditions and the residual of the damped oscillator's equation (`losses/physics.ts`), Adam then L-BFGS;
   `dampedOscillation` is the exact solution and the `pinn/` channels follow the residual, the conditions and the error.
@@ -5070,7 +5082,8 @@ modAL for active learning, diffprivlib and opacus for privacy
   over any probabilistic base `Estimator` (self-training by threshold, k best or k best per class, its state keeping
   each round's confidence of the rows it scored (the unlabelled ones, every row with `fullConfidence`), proposed rows
   and counts per class); `labelPropagation` and `labelSpreading`
-  (`sklearn.semi_supervised`, rbf and neighbour graphs, with the algorithms of both) and their exact forms on a given
+  (`sklearn.semi_supervised`, rbf and neighbour graphs, or a given graph as `precomputed`, with the algorithms of both)
+  and their exact forms on a given
   affinity, `harmonicLabels` (Zhu, Ghahramani and Lafferty 2003) and `spreadLabels` (the closed form of Zhou et al. 2004); `laplacianRlsClassifier` and `laplacianRlsRegressor` (manifold
   regularisation, closed form); `s3vm` (Joachims' transductive SVM, one pair switch or weight doubling per step) over any
   weighted binary base (e.g. `svc` of `lib/svm`, which `learn` cannot import). Iterative base, one round per step.
@@ -5163,7 +5176,8 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
 - `functional/graph.ts`: `edgeList`, `aggregate` and `messagePassing` (sum, mean, max), edge softmax, `addSelfLoops`,
   `gcnNorm`, GCN, GAT (and GATv2, `variant: 'v2'`), GraphSAGE and GIN convolutions, `pairNorm` (PN and PN-SI, per graph
   of a batch), `dropEdge` (directed or undirected pairs) and `maskFeatures` (whole columns, GRACE, or nodes behind a token,
-  GraphMAE), graph pooling (`globalPool` by batch, `topKPool`).
+  GraphMAE), graph pooling (`globalPool` by batch, `topKPool`, `attentionPool`, `diffPool`) and `toDenseBatch` (node
+  values laid out a row a graph).
 - `functional/vision.ts`: `interpolate` (nearest, nearest-exact, linear, bilinear, bicubic, trilinear, area; size or
   scale factor, aligned corners), pixel shuffle and unshuffle, `pad` (PyTorch's F.pad modes), patch embedding.
 - `functional/sampling.ts`: spatial transformers (`affineGrid` 2-D and 3-D, `gridSample` bilinear, nearest and
@@ -9171,7 +9185,10 @@ built from: `data`, `random`, `dists`, `probprog`, `stochastic`, `graph`, `text`
   probabilities, `blockModelProbabilities` from a degree and a homophily), graph families (`familyGraph`, `graphFamilies`: Erdos-Renyi, Barabasi-Albert, Watts-Strogatz,
   grids, cycles, paths, stars, complete graphs, trees, geometric graphs), small molecules (`smallMolecules`, read from
   SMILES, with formulas, weights and ring counts), knowledge-graph triples (`kinshipTriples`, family trees with
-  planted rules).
+  planted rules), and graph tasks with exact answers: `motifGraphs` (a house or K(2, 3) hung from a tree, the classes
+  equal in every count and degree), `cycleSplitGraphs` (one cycle or two of half the length, which plain message passing
+  cannot tell apart), `communityGraphs` (two or three communities at one average degree) and `graphProperties` (the
+  edges, triangles, average or highest degree of a random graph, for regression).
 - `images.ts`: `shapes` (with boxes and masks), `digitGlyphs` (its 5 by 7 font as `digitFont`), `barsAndStripes`, geometric scenes with true edges and
   corners (`geometricScenes`), a small Fashion-MNIST (`fashionMnistTest`, remote, parsed by `parseIdxImages`). The shapes of `shapes`,
   `geometricScenes` and `captionedShapes` (`captions.ts`) are drawn over their bounding boxes, and a scene's polygons by scanlines

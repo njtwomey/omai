@@ -7,6 +7,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { foldIn, type Key, permutation, randint } from '../random/index.ts'
+import { asTensor, concat, ones, reshape, segmentSum, type Tensor, zeros } from '../tensor/index.ts'
 import { neighbourSets } from './_neighbours.ts'
 import { type Graph, graph, hasEdge, type NodeId, nodeIndex } from './graph.ts'
 
@@ -69,9 +70,9 @@ export function linkPredictionScores(
         return union === 0 ? 0 : common.length / union
       }
       case 'adamic-adar':
-        return common.reduce((s, w) => s + 1 / Math.log(nb[w]?.size ?? 1), 0)
+        return common.reduce((s, w) => s + degreeWeight(kind, nb[w]?.size ?? 1), 0)
       case 'resource-allocation':
-        return common.reduce((s, w) => s + 1 / (nb[w]?.size ?? 1), 0)
+        return common.reduce((s, w) => s + degreeWeight(kind, nb[w]?.size ?? 1), 0)
       case 'preferential-attachment':
         return a.size * b.size
       default:
@@ -79,6 +80,57 @@ export function linkPredictionScores(
     }
   })
   return { scores, pairs: which }
+}
+
+/** The term a common neighbour `w` adds to the two scores that weigh a neighbour by its degree. */
+const degreeWeight = (kind: 'adamic-adar' | 'resource-allocation', degree: number): number =>
+  kind === 'adamic-adar' ? 1 / Math.log(degree) : 1 / degree
+
+/**
+ * What each node contributes to the score of a pair: for the four scores of common neighbours, the term of every common
+ * neighbour (1, `1 / |N(u) ∪ N(v)|`, `1 / log |N(w)|` or `1 / |N(w)|`), so that a row sums to the score of
+ * {@link linkPredictionScores} and shows which neighbours it rests on. Preferential attachment is the product of the two
+ * degrees and has no such terms: its rows are zero.
+ *
+ * @param g - An undirected graph.
+ * @param pairs - The node pairs.
+ * @param options - The score (default common neighbours).
+ * @returns The terms `[pairs, nodes]`.
+ * @throws OmaiError with code `value` for a directed graph or an unknown node.
+ * @concept link-prediction
+ * @index function What each node adds to a neighbourhood link score.
+ * @example
+ * ```ts
+ * import { graph, linkScoreTerms } from 'omai-engine/graph'
+ * const square = graph([[0, 1], [1, 2], [2, 3], [3, 0]])
+ * linkScoreTerms(square, [[0, 2]]) // => [[0, 1, 0, 1]]
+ * ```
+ */
+export function linkScoreTerms(
+  g: Graph,
+  pairs: readonly (readonly [NodeId, NodeId])[],
+  options: { readonly kind?: LinkScore } = {},
+): Tensor<'float64'> {
+  if (g.directed) throw new OmaiError('value', 'linkScoreTerms: the graph must be undirected')
+  const kind = options.kind ?? 'common-neighbours'
+  const nb = neighbourSets(g)
+  const at: number[] = []
+  const terms: number[] = []
+  for (const [row, [from, to]] of pairs.entries()) {
+    if (kind === 'preferential-attachment') break
+    const a = nb[nodeIndex(g, from)] ?? new Set<number>()
+    const b = nb[nodeIndex(g, to)] ?? new Set<number>()
+    const union = kind === 'jaccard' ? new Set([...a, ...b]).size : 0
+    for (const w of a) {
+      if (!b.has(w)) continue
+      at.push(row * g.n + w)
+      terms.push(
+        kind === 'common-neighbours' ? 1 : kind === 'jaccard' ? 1 / union : degreeWeight(kind, nb[w]?.size ?? 1),
+      )
+    }
+  }
+  const sums = segmentSum(asTensor(terms, 'float64'), asTensor(at, 'int32'), pairs.length * g.n)
+  return reshape(sums, [pairs.length, g.n]) as Tensor<'float64'>
 }
 
 /** The split of {@link splitEdges}. */
@@ -89,57 +141,113 @@ export interface EdgeSplit {
   readonly testPositive: [number, number][]
   /** As many node pairs that are not edges of the whole graph, drawn uniformly. */
   readonly testNegative: [number, number][]
+  /** A second held-out part, to choose settings on (empty unless asked for). */
+  readonly validationPositive: [number, number][]
+  /** As many non-edges for it, none of them among the test negatives. */
+  readonly validationNegative: [number, number][]
 }
 
 /**
- * Split the edges of an undirected graph for link prediction (as PyTorch Geometric's `RandomLinkSplit` with one test
- * part): a share of the edges is held out as positives and removed from the training graph, and as many negatives are
- * drawn uniformly from the pairs that are not edges of the whole graph (without repeats). Weights and nodes are kept.
+ * Split the edges of an undirected graph for link prediction (as PyTorch Geometric's `RandomLinkSplit`): shares of the
+ * edges are held out as positives and removed from the training graph, and as many negatives are drawn uniformly from
+ * the pairs that are not edges of the whole graph (without repeats, and none shared between the validation and test
+ * parts). A predictor is fitted or scored on `train` alone, so nothing it is judged on was seen. Weights and nodes are
+ * kept. The test part is the same whether or not a validation part is asked for.
  *
  * @param key - The random key.
  * @param g - An undirected graph.
- * @param testFraction - The share of edges held out (rounded down; default 0.1).
+ * @param testFraction - The share of edges held out for testing (rounded down; default 0.1).
+ * @param validationFraction - The share held out for validation (rounded down; default 0).
  * @returns The training graph and the held-out positive and negative pairs.
- * @throws OmaiError with code `value` for a directed graph, a fraction outside [0, 1), or too few non-edges.
+ * @throws OmaiError with code `value` for a directed graph, fractions outside [0, 1) or summing to 1 or more, or too
+ *   few non-edges.
  * @concept link-prediction
+ * @index function Leak-free edge split for link prediction, with sampled negatives.
  * @example
  * ```ts
  * import { cycleGraph, splitEdges } from 'omai-engine/graph'
  * import { key } from 'omai-engine/random'
  * const split = splitEdges(key(0), cycleGraph(10), 0.2)
  * [split.train.edges.length, split.testPositive.length, split.testNegative.length] // => [8, 2, 2]
+ * splitEdges(key(0), cycleGraph(10), 0.2, 0.1).train.edges.length // => 7
  * ```
  */
-export function splitEdges(key: Key, g: Graph, testFraction = 0.1): EdgeSplit {
+export function splitEdges(key: Key, g: Graph, testFraction = 0.1, validationFraction = 0): EdgeSplit {
   if (g.directed) throw new OmaiError('value', 'splitEdges: the graph must be undirected')
-  if (!(testFraction >= 0 && testFraction < 1))
-    throw new OmaiError('value', 'splitEdges: testFraction must be in [0, 1)')
+  if (!(testFraction >= 0 && validationFraction >= 0 && testFraction + validationFraction < 1))
+    throw new OmaiError('value', 'splitEdges: the fractions must be in [0, 1) and sum to less than 1')
   const m = g.edges.length
   const nTest = Math.floor(testFraction * m)
+  const nValidation = Math.floor(validationFraction * m)
   const order = permutation(foldIn(key, 0), m).data
-  const held = new Set(Array.from(order.subarray(0, nTest)))
-  const testPositive = Array.from(held, (e): [number, number] => {
-    const edge = g.edges[e] as { readonly source: number; readonly target: number }
-    return [Math.min(edge.source, edge.target), Math.max(edge.source, edge.target)]
-  }).sort((p, q) => p[0] - q[0] || p[1] - q[1])
+  const pairsOf = (ids: Iterable<number>): [number, number][] =>
+    Array.from(ids, (e): [number, number] => {
+      const edge = g.edges[e] as { readonly source: number; readonly target: number }
+      return [Math.min(edge.source, edge.target), Math.max(edge.source, edge.target)]
+    }).sort((p, q) => p[0] - q[0] || p[1] - q[1])
+  const tested = order.subarray(0, nTest)
+  const validated = order.subarray(nTest, nTest + nValidation)
+  const held = new Set([...tested, ...validated])
   const kept = g.edges.flatMap((e, i): [number, number, number][] =>
     held.has(i) ? [] : [[e.source, e.target, e.weight]],
   )
   const train = graph(kept, { nodes: [...g.labels] })
+  const nNegative = nTest + nValidation
   const free = (g.n * (g.n - 1)) / 2 - g.edges.filter((e) => e.source !== e.target).length
-  if (free < nTest) throw new OmaiError('value', `splitEdges: ${nTest} negatives asked for, ${free} non-edges exist`)
+  if (free < nNegative)
+    throw new OmaiError('value', `splitEdges: ${nNegative} negatives asked for, ${free} non-edges exist`)
   const seen = new Set<number>()
-  const testNegative: [number, number][] = []
-  for (let round = 0; testNegative.length < nTest; round++) {
+  const negatives: [number, number][] = []
+  // The size of a round comes from the test part alone, so that asking for a validation part does not change it.
+  for (let round = 0; negatives.length < nNegative; round++) {
     const draws = randint(foldIn(foldIn(key, 1), round), [2 * nTest + 8], 0, g.n).data
-    for (let t = 0; t + 1 < draws.length && testNegative.length < nTest; t += 2) {
+    for (let t = 0; t + 1 < draws.length && negatives.length < nNegative; t += 2) {
       const u = Math.min(draws[t] ?? 0, draws[t + 1] ?? 0)
       const v = Math.max(draws[t] ?? 0, draws[t + 1] ?? 0)
       const code = u * g.n + v
       if (u === v || seen.has(code) || hasEdge(g, u, v)) continue
       seen.add(code)
-      testNegative.push([u, v])
+      negatives.push([u, v])
     }
   }
-  return { train, testPositive, testNegative }
+  return {
+    train,
+    testPositive: pairsOf(tested),
+    testNegative: negatives.slice(0, nTest),
+    validationPositive: pairsOf(validated),
+    validationNegative: negatives.slice(nTest),
+  }
+}
+
+/** Node pairs with whether each is an edge: what a link predictor's `score` takes. */
+export interface LinkExamples {
+  /** The pairs `[m, 2]`, the edges first. */
+  readonly x: Tensor<'int32'>
+  /** 1 for an edge, 0 for a pair that is not `[m]`. */
+  readonly y: Tensor<'float64'>
+}
+
+/**
+ * The pairs of a split as one dataset: the positive pairs with target 1, then the negative pairs with target 0.
+ *
+ * @param positive - Node index pairs that are edges.
+ * @param negative - Node index pairs that are not.
+ * @returns `x` `[m, 2]` and `y` `[m]`.
+ * @concept link-prediction
+ * @index function Held-out edges and non-edges as pairs and 0/1 targets.
+ * @example
+ * ```ts
+ * import { linkExamples } from 'omai-engine/graph'
+ * linkExamples([[0, 1]], [[0, 2], [1, 3]]).y // => [1, 0, 0]
+ * ```
+ */
+export function linkExamples(
+  positive: readonly (readonly [number, number])[],
+  negative: readonly (readonly [number, number])[],
+): LinkExamples {
+  const pairs = [...positive, ...negative]
+  return {
+    x: reshape(asTensor(pairs.flat(), 'int32') as Tensor, [pairs.length, 2]) as Tensor<'int32'>,
+    y: concat([ones([positive.length]), zeros([negative.length])], 0) as Tensor<'float64'>,
+  }
 }

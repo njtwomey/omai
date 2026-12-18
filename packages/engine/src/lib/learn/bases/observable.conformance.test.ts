@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { type ChannelRow, describeChannels, type Sum } from '../../../testing/channels.ts'
 import { leastSquares, logisticRegression } from '../../../testing/learn.ts'
+import { graphRecord, stackGraphs } from '../../data/index.ts'
 import { multivariateNormal } from '../../dists/multivariate/normal.ts'
 import { adjacencyMatrix, barbellGraph } from '../../graph/index.ts'
 import { mlp } from '../../nn/module/containers.ts'
@@ -33,6 +34,21 @@ const wideQueries = toArray(normal(key(4), [5, 3])) as number[][]
 const wideClasses: learn.LearnData = { x: wide, y: wide.map(([a = 0, b = 0]) => (a + b > 0 ? 1 : 0)) }
 const wideValues: learn.LearnData = { x: wide, y: wide.map(([a = 0, b = 0]) => 1 + 2 * a - b) }
 const tree = decisionTreeClassifier({ maxDepth: 3 })
+
+/** Six paths of two to seven nodes, stacked. */
+const smallGraphs = stackGraphs(
+  [2, 3, 4, 5, 6, 7].map((n) => graphRecord(Array.from({ length: n - 1 }, (_, v) => [v, v + 1]))),
+)
+
+// The rows of a query are whole graphs, so the queries are three-dimensional.
+const queryGraphs = smallGraphs as unknown as number[][]
+
+// A query of a link predictor is pairs of node indices.
+const somePairs = [
+  [0, 1],
+  [3, 4],
+  [0, 7],
+]
 
 /** Two cliques of four nodes joined by one edge, as an adjacency matrix. */
 const joined = toArray(adjacencyMatrix(barbellGraph(4, 0), { weighted: false })) as number[][]
@@ -271,6 +287,41 @@ const ROWS: readonly ChannelRow[] = [
     () => learn.physicsInformedOscillator({ hidden: [3], steps: 3, polish: 2, collocation: 8 }),
     { x: [[0], [0.5], [1]], y: [1, 0, -0.5] },
     { queries: [[0.3], [1.1], [2.5]], defaults: ['train/loss'], answers: { predicted: 'predict' } },
+  ),
+  row(
+    'graphClassifier',
+    () => learn.graphClassifier({ hidden: 3, layers: 2, epochs: 2, batchSize: 3 }),
+    { x: smallGraphs, y: [0, 1, 0, 1, 0, 1] },
+    { queries: queryGraphs, answers: { predicted: 'predict', proba: 'predictProba' } },
+  ),
+  row(
+    'graphRegressor',
+    () => learn.graphRegressor({ hidden: 3, layers: 2, epochs: 2, batchSize: 3 }),
+    { x: smallGraphs, y: [1, 2, 3, 4, 5, 6] },
+    { queries: queryGraphs, answers: { predicted: 'predict' } },
+  ),
+  row(
+    'graphAutoencoder',
+    () => learn.graphAutoencoder({ hidden: 3, latent: 2, steps: 3, validationFraction: 0.25 }),
+    { x: joined },
+    { queries: somePairs, answers: { predicted: 'predict', decision: 'decisionFunction' } },
+  ),
+  row(
+    'variationalGraphAutoencoder',
+    () => learn.variationalGraphAutoencoder({ hidden: 3, latent: 2, steps: 3, validationFraction: 0.25 }),
+    { x: joined },
+    { queries: somePairs, answers: { predicted: 'predict', decision: 'decisionFunction' } },
+  ),
+  row(
+    'neighbourhoodLinkPredictor',
+    () => learn.neighbourhoodLinkPredictor(),
+    { x: joined },
+    {
+      queries: somePairs,
+      answers: { predicted: 'predict' },
+      // Each row of the terms adds up to its pair's score.
+      sums: [{ contributions: 'query/contributions', score: 'predicted', intercept: () => 0 }],
+    },
   ),
   row(
     'federatedClassifier',

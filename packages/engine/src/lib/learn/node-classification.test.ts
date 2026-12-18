@@ -1,8 +1,20 @@
 import { describe, expect, it } from 'vitest'
 import { pairwiseDistances } from '../distances/index.ts'
 import { adjacencyMatrix, karateClubGraph, normalisedAdjacency } from '../graph/index.ts'
-import { key, permutation } from '../random/index.ts'
-import { add, item, matmul, relu, sum, swapaxes, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import { key, normal, permutation } from '../random/index.ts'
+import {
+  add,
+  concat,
+  item,
+  matmul,
+  relu,
+  sum,
+  swapaxes,
+  type Tensor,
+  type TensorLike,
+  toFlat,
+  zeros,
+} from '../tensor/index.ts'
 import { stateFromJson } from '../trace/index.ts'
 import { gcnClassifier } from './node-classification.ts'
 import { harmonicLabels } from './semi-supervised.ts'
@@ -94,6 +106,40 @@ describe('gcnClassifier', () => {
     expect(Array.from(toFlat(again.predict(x)))).toEqual(Array.from(toFlat(plain.predict(x))))
     expect(plain.predictProba(x).shape).toEqual([34, 2])
     expect(plain.score({ x, y: truth })).toBeGreaterThan(0.9)
+  })
+
+  it('reads node features after the adjacency matrix, and learns from them what the edges do not say', () => {
+    // Forty nodes and no edges at all, so nothing but its own features speaks for a node; the class is the sign of
+    // the first one.
+    const n = 40
+    const graph = zeros([n, n])
+    const features = normal(key(8), [n, 2])
+    const cls = Array.from(toFlat(features))
+      .filter((_, i) => i % 2 === 0)
+      .map((v) => (v > 0 ? 1 : 0))
+    const y = cls.map((c, i) => (i < 20 ? c : -1))
+    const withThem = concat([graph, features], 1) as Tensor
+    const settings = { steps: 60 }
+    const share = (found: readonly number[]) => cls.filter((c, i) => i >= 20 && found[i] === c).length / 20
+    const read = gcnClassifier(settings).fit({ x: withThem, y }, { key: key(1) })
+    const blind = gcnClassifier(settings).fit({ x: graph, y }, { key: key(1) })
+    expect(share(read.transduction)).toBeGreaterThan(0.85)
+    expect(share(blind.transduction)).toBeLessThan(0.75)
+    expect(read.nFeaturesIn).toBe(n + 2)
+    expect(Array.from(toFlat(gcnClassifier().revive(read.params).predict(withThem)))).toEqual(
+      Array.from(toFlat(read.predict(withThem))),
+    )
+    expect(() => read.predict(graph)).toThrow(/feature columns/)
+  })
+
+  it('seeks back to any step and goes on as the straight run does', () => {
+    const model = gcnClassifier({ steps: 10 })
+    const session = model.session({ x, y: leaders }, { key: key(3) })
+    session.advance({ steps: 8 })
+    const early = Array.from(toFlat(session.fittedAt(4).predictProba?.(x) as Tensor))
+    const straight = model.session({ x, y: leaders }, { key: key(3) })
+    straight.advance({ steps: 4 })
+    expect(early).toEqual(Array.from(toFlat(straight.fittedAt(4).predictProba?.(x) as Tensor)))
   })
 
   it('refuses a graph that is not square, targets of another length and labels of one class', () => {

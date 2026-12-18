@@ -15,14 +15,18 @@ import { kNearest } from '../numerics/spatial/index.ts'
 import { foldIn, type Key, permutation, randint } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import {
+  all,
   asTensor,
   cast,
   concat,
   diag,
   div,
+  equal,
   eye,
   fromStorage,
   greater,
+  greaterEqual,
+  item,
   matmul,
   max,
   maximum,
@@ -38,6 +42,7 @@ import {
   take as takeTensor,
   tensor,
   toFlat,
+  transpose,
   type Value,
   where,
   zeros,
@@ -1261,8 +1266,12 @@ export function triTraining<E extends Estimator>(
 
 /** The hyperparameters of {@link labelPropagation} and {@link labelSpreading}. */
 export interface GraphLabelHyper {
-  /** `rbf` weights every pair by exp(-gamma |x - y|^2); `knn` connects each row to its `nNeighbors` nearest (itself included). */
-  readonly kernel: 'rbf' | 'knn'
+  /**
+   * `rbf` weights every pair by exp(-gamma |x - y|^2); `knn` connects each row to its `nNeighbors` nearest (itself
+   * included); `precomputed` takes the weights as `x` itself, the adjacency matrix `[n, n]` of a graph on the rows
+   * (symmetric and non-negative), and a query's weights to the fitted nodes `[queries, n]`.
+   */
+  readonly kernel: 'rbf' | 'knn' | 'precomputed'
   readonly gamma: number
   readonly nNeighbors: number
   /** The share of the neighbours' labels kept by spreading, in (0, 1) (ignored by propagation). */
@@ -1288,7 +1297,7 @@ export type GraphLabelParams = {
   readonly d: number
   /** The label distributions `[n, k]` row-major, each row normalised to sum to one. */
   readonly distributions: number[]
-  readonly kernel: 'rbf' | 'knn'
+  readonly kernel: 'rbf' | 'knn' | 'precomputed'
   readonly gamma: number
   readonly nNeighbors: number
   readonly iter: number
@@ -1307,8 +1316,18 @@ export interface GraphLabelVerbs {
   readonly labelDistributions: readonly (readonly number[])[]
 }
 
-/** The weights of the similarity graph `[n, n]`, row-major: the kernel, or the 0/1 neighbour graph. */
+/** The weights of the similarity graph `[n, n]`, row-major: the kernel, the 0/1 neighbour graph, or `x` itself. */
 function similarity(m: MatrixView, h: GraphLabelHyper): Float64Array {
+  if (h.kernel === 'precomputed') {
+    const given = fromView(m)
+    if (
+      m.n !== m.d ||
+      !item(all(equal(given, transpose(given))) as Tensor) ||
+      !item(all(greaterEqual(given, 0)) as Tensor)
+    )
+      throw new OmaiError('value', 'label propagation: a precomputed graph is a symmetric, non-negative [n, n] matrix')
+    return given.data
+  }
   if (h.kernel === 'rbf') {
     const resolved: ResolvedKernel = { kernel: 'rbf', gamma: h.gamma, degree: 3, coef0: 1 }
     return kernelMatrix({ kernel: 'rbf' }, resolved, fromView(m))
@@ -1339,7 +1358,8 @@ function transitionOf(
   if (variant === 'propagation') {
     for (let i = 0; i < n; i++)
       for (let j = 0; j < n; j++) {
-        const z = h.kernel === 'rbf' ? (colSum[i] ?? 1) : (colSum[j] ?? 1)
+        // A node with no edge takes nothing from anyone: its row stays zero.
+        const z = (h.kernel === 'knn' ? colSum[j] : colSum[i]) || 1
         out[i * n + j] = (w[i * n + j] ?? 0) / z
       }
     return out
@@ -1460,6 +1480,8 @@ function graphChain(p: GraphLabelParams): Chain<ClassifierAnswers, GraphLabelPre
   return (x, step) => {
     const near = step('near', () => {
       const q = matrixView(x, 'labelPropagation', { nFeatures: p.d })
+      // A precomputed graph's queries are their own weights to the fitted nodes.
+      if (p.kernel === 'precomputed') return { m: q.n, weights: q.data, neighbours: undefined }
       if (p.kernel === 'rbf') {
         const resolved: ResolvedKernel = { kernel: 'rbf', gamma: p.gamma, degree: 3, coef0: 1 }
         return { m: q.n, weights: kernelMatrix({ kernel: 'rbf' }, resolved, fromView(q), train), neighbours: undefined }
@@ -1635,6 +1657,10 @@ export type GraphLabelEstimator = ObservableEstimator<
  * given labels clamped. Predicting a new row averages the training rows' distributions with its graph weights. The
  * defaults are scikit-learn's (`rbf`, gamma 20, 7 neighbours, 1000 iterations, tolerance 1e-3).
  *
+ * With `kernel: 'precomputed'` it classifies the nodes of a given graph: `x` is its adjacency matrix, and it converges
+ * to the harmonic solution of {@link harmonicLabels}, one step of averaging over neighbours at a time. Compare
+ * `gcnClassifier` on the same matrix.
+ *
  * @param hyper - `kernel`, `gamma`, `nNeighbors`, `maxIter`, `tol`.
  * @returns The estimator; the fitted value has `transduction` and `labelDistributions` of the training rows.
  * @index estimator Semi-supervised labelling by propagation over a neighbour graph.
@@ -1645,6 +1671,10 @@ export type GraphLabelEstimator = ObservableEstimator<
  * const f = labelPropagation({ gamma: 0.5 }).fit({ x: [[0], [1], [2], [10], [11], [12]], y: [0, -1, -1, 1, -1, -1] })
  * f.transduction // => [0, 0, 0, 1, 1, 1]
  * toFlat(f.predict([[1.5], [10.5]])) // => [0, 1]
+ *
+ * // A path 0 - 1 - 2 - 3 with its ends labelled.
+ * const path = [[0, 1, 0, 0], [1, 0, 1, 0], [0, 1, 0, 1], [0, 0, 1, 0]]
+ * labelPropagation({ kernel: 'precomputed' }).fit({ x: path, y: [0, -1, -1, 1] }).transduction // => [0, 0, 1, 1]
  * ```
  */
 export function labelPropagation(hyper: Partial<GraphLabelHyper> = {}): GraphLabelEstimator {

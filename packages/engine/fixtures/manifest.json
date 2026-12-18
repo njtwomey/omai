@@ -1576,6 +1576,22 @@
       "cases": 23
     },
     {
+      "fixture": "learn/graph_autoencoder.json",
+      "source": "oracle/cases/learn/graph_autoencoder.py",
+      "reference": {
+        "torch": "2.14.1"
+      },
+      "cases": 2
+    },
+    {
+      "fixture": "learn/graph_classification.json",
+      "source": "oracle/cases/learn/graph_classification.py",
+      "reference": {
+        "torch": "2.14.1"
+      },
+      "cases": 12
+    },
+    {
       "fixture": "learn/metric_learning.json",
       "source": "oracle/cases/learn/metric_learning.py",
       "reference": {
@@ -2874,6 +2890,14 @@
         "torch": "2.14.1"
       },
       "cases": 20
+    },
+    {
+      "fixture": "nn/functional/graph_pooling.json",
+      "source": "oracle/cases/nn/functional/graph_pooling.py",
+      "reference": {
+        "torch": "2.14.1"
+      },
+      "cases": 2
     },
     {
       "fixture": "nn/functional/linear.json",

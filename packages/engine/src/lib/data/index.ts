@@ -13,6 +13,7 @@
 export * from './archives.ts'
 export * from './batching.ts'
 export * from './generator.ts'
+export * from './graph-batch.ts'
 export * from './loader.ts'
 export * from './masking.ts'
 export * from './mixup.ts'

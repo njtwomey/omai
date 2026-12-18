@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { key } from '../random/index.ts'
+import { toArray } from '../tensor/index.ts'
 import { completeGraph, cycleGraph, karateClubGraph } from './generators.ts'
 import { digraph, hasEdge } from './graph.ts'
-import { linkPredictionScores, splitEdges } from './link-prediction.ts'
+import { linkExamples, linkPredictionScores, splitEdges } from './link-prediction.ts'
 
 describe('linkPredictionScores', () => {
   // NetworkX 3.x on karate_club_graph(): common_neighbors, jaccard_coefficient, adamic_adar_index,
@@ -33,6 +34,38 @@ describe('linkPredictionScores', () => {
     // By default every non-edge is scored (NetworkX's non_edges: 483 pairs).
     expect(linkPredictionScores(g).pairs.length).toBe(483)
     expect(() => linkPredictionScores(digraph([[0, 1]]))).toThrow(/undirected/)
+  })
+})
+
+describe('splitEdges with a validation part', () => {
+  const g = karateClubGraph()
+
+  it('keeps the test part, and holds validation edges and non-edges apart from it', () => {
+    const without = splitEdges(key(5), g, 0.2)
+    const split = splitEdges(key(5), g, 0.2, 0.2)
+    expect(split.testPositive).toEqual(without.testPositive)
+    expect(split.testNegative).toEqual(without.testNegative)
+    expect(without.validationPositive).toEqual([])
+    const codes = (pairs: readonly (readonly [number, number])[]) => pairs.map(([u, v]) => `${u}-${v}`)
+    const trained = codes(split.train.edges.map((e) => [e.source, e.target] as [number, number]))
+    const held = [...codes(split.testPositive), ...codes(split.validationPositive)]
+    const negatives = [...codes(split.testNegative), ...codes(split.validationNegative)]
+    // Every edge is in exactly one part, and no negative is an edge or repeats.
+    expect(new Set([...trained, ...held]).size).toBe(g.edges.length)
+    expect(trained.length + held.length).toBe(g.edges.length)
+    expect(new Set(negatives).size).toBe(negatives.length)
+    for (const [u, v] of [...split.testNegative, ...split.validationNegative]) expect(hasEdge(g, u, v)).toBe(false)
+    expect(split.validationPositive.length).toBe(split.validationNegative.length)
+    expect(() => splitEdges(key(0), g, 0.6, 0.4)).toThrow(/fractions/)
+  })
+
+  it('lays the pairs out as a dataset, edges first', () => {
+    const data = linkExamples([[0, 1]], [[0, 2]])
+    expect(toArray(data.x)).toEqual([
+      [0, 1],
+      [0, 2],
+    ])
+    expect(toArray(data.y)).toEqual([1, 0])
   })
 })
 

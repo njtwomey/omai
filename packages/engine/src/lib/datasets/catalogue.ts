@@ -60,7 +60,18 @@ import { hawkesProcess, inhomogeneousPoisson, poissonProcess, spatialPoisson } f
 import { abTest, carryoverExperiment, networkExperiment } from './experiments.ts'
 import { biasedCredit, germanCredit, titanicSurvival } from './fairness.ts'
 import { glmCurve, zeroInflatedCounts } from './glm-curves.ts'
-import { contextualSbm, graphFamilies, karateClub, kinshipTriples, lesMiserables, smallMolecules } from './graphs.ts'
+import {
+  communityGraphs,
+  contextualSbm,
+  cycleSplitGraphs,
+  graphFamilies,
+  graphProperties,
+  karateClub,
+  kinshipTriples,
+  lesMiserables,
+  motifGraphs,
+  smallMolecules,
+} from './graphs.ts'
 import { dishonestCasino, regimeSwitching } from './hidden-markov.ts'
 import { hyphenationWords } from './hyphenation.ts'
 import { barsAndStripes, digitGlyphs, fashionMnistTest, geometricScenes, shapes } from './images.ts'
@@ -229,6 +240,10 @@ export const datasetGenerators: Readonly<Record<string, DatasetGenerator>> = {
   glmCurve,
   zeroInflatedCounts,
   graphFamilies,
+  motifGraphs,
+  cycleSplitGraphs,
+  communityGraphs,
+  graphProperties,
   gaussianGraph,
   growthCurves,
   hastie10_2,
@@ -515,8 +530,12 @@ export const datasetRegistry: DatasetRegistry = registry<DatasetEntry>([
     ['spatialPoisson', 'Spatial Poisson process'],
   ]),
   ...g('graph', [
+    ['communityGraphs', 'Two or three communities'],
     ['contextualSbm', 'Contextual stochastic block model'],
+    ['cycleSplitGraphs', 'One cycle or two'],
     ['graphFamilies', 'Random graph families'],
+    ['graphProperties', 'Counted graph properties'],
+    ['motifGraphs', 'Motifs with equal degrees'],
     ['kinshipTriples', 'Kinship triples'],
     ['plantedRelations', 'Planted relation patterns'],
   ]),

@@ -6,7 +6,7 @@
  * `lib/learn/observables.test.ts` reads it, with the exemptions beside it.
  */
 
-import { xy } from '../lib/data/index.ts'
+import { graphRecord, stackGraphs, xy } from '../lib/data/index.ts'
 import { normal as gaussian } from '../lib/dists/index.ts'
 import { adjacencyMatrix, barbellGraph } from '../lib/graph/index.ts'
 import * as Learn from '../lib/learn/index.ts'
@@ -107,6 +107,8 @@ const halves = [0, 1].map((h) =>
   xy(take(xBin, arange(h * 12, h * 12 + 12), 0) as Tensor, take(yBin, arange(h * 12, h * 12 + 12), 0) as Tensor),
 )
 const linear = () => new Linear(3, 2, { key: key(0) })
+/** Six paths of two to seven nodes, stacked. */
+const smallGraphs = stackGraphs([2, 3, 4, 5, 6, 7].map((n) => graphRecord(stack([arange(n - 1), arange(1, n)], 1))))
 const federatedProblem = () => ({
   model: linear(),
   start: linear().params,
@@ -579,6 +581,36 @@ export const cases: readonly ObservableCase[] = [
     () => Learn.gcnClassifier({ hidden: 3, steps: 4 }),
     { x: joined, y: [0, -1, -1, -1, -1, -1, -1, 1] },
     { steps: 4, skip: noStop('a fixed number of steps: nothing is tested') },
+  ),
+  estimatorCase(
+    'graphClassifier',
+    () => Learn.graphClassifier({ hidden: 3, layers: 2, epochs: 2, batchSize: 3 }),
+    { x: smallGraphs, y: [0, 1, 0, 1, 0, 1] },
+    { steps: 4, skip: noStop('a fixed number of epochs: nothing is tested') },
+  ),
+  estimatorCase(
+    'graphRegressor',
+    () => Learn.graphRegressor({ hidden: 3, layers: 2, epochs: 2, batchSize: 3 }),
+    { x: smallGraphs, y: [1, 2, 3, 4, 5, 6] },
+    { steps: 4, skip: noStop('a fixed number of epochs: nothing is tested') },
+  ),
+  estimatorCase(
+    'graphAutoencoder',
+    () => Learn.graphAutoencoder({ hidden: 3, latent: 2, steps: 4, validationFraction: 0.25 }),
+    { x: joined },
+    { steps: 4, skip: noStop('a fixed number of steps: nothing is tested') },
+  ),
+  estimatorCase(
+    'variationalGraphAutoencoder',
+    () => Learn.variationalGraphAutoencoder({ hidden: 3, latent: 2, steps: 4, validationFraction: 0.25 }),
+    { x: joined },
+    { steps: 4, skip: noStop('a fixed number of steps: nothing is tested') },
+  ),
+  estimatorCase(
+    'neighbourhoodLinkPredictor',
+    () => Learn.neighbourhoodLinkPredictor(),
+    { x: joined },
+    { plain: plainFit, skip: { 'R4.end': countedOnce } },
   ),
   solverCase('federatedAveragingAlgorithm', () => Learn.federatedAveragingAlgorithm(federatedProblem()), {
     steps: 3,
