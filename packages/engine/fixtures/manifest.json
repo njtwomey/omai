@@ -2977,6 +2977,14 @@
       "cases": 84
     },
     {
+      "fixture": "mixture/cluster_then_label.json",
+      "source": "oracle/cases/mixture/cluster_then_label.py",
+      "reference": {
+        "scikit-learn": "1.9.1"
+      },
+      "cases": 8
+    },
+    {
       "fixture": "mixture/discriminant.json",
       "source": "oracle/cases/mixture/discriminant.py",
       "reference": {

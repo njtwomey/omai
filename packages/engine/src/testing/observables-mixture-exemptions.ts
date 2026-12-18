@@ -15,6 +15,8 @@ export const exemptions: ObservableExemptions = {
     ['mixtureOfExpertsAlgorithm', 2, 0, 4, 0],
     ['mixtureDiscriminantAlgorithm', 2, 0, 4, 0],
     ['mixtureDiscriminant', 2, 0, 4, 1],
+    ['clusterThenLabelAlgorithm', 4, 0, 6, 0],
+    ['clusterThenLabelClassifier', 4, 0, 6, 1],
     ['semiSupervisedEmAlgorithm', 2, 0, 4, 0],
     ['semiSupervisedMixture', 2, 0, 4, 1],
     ['gaussianMixture', 2, 0, 4, 1],

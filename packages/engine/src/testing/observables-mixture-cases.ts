@@ -40,6 +40,17 @@ const start = {
 const responsibilities = Array.from({ length: 24 }, (_, n) => (n > 11 ? [0.2, 0.8] : [0.8, 0.2]))
 const variational = (data = x) => M.variationalMixtureAlgorithm(data, responsibilities, M.variationalPriors(data, 2))
 
+// Cluster-then-label: the clusters from the given start, so that no k-means is run, and the labels of `partly`.
+const named = {
+  covarianceType: 'full',
+  tol: 1e-3,
+  regCovar: 1e-6,
+  minMass: 1e-6,
+  maxIter: 100,
+  nInit: 1,
+  init: start,
+} as const
+
 /** The cases of mixture. */
 export const cases: readonly ObservableCase[] = [
   solverCase('gaussianEmAlgorithm', () => M.gaussianEmAlgorithm(x, start), {
@@ -66,6 +77,16 @@ export const cases: readonly ObservableCase[] = [
       steps: 100,
       failure: failureFixture(() => M.mixtureDiscriminantAlgorithm(huge, group, { subclasses: 2 })),
     },
+  ),
+  solverCase('clusterThenLabelAlgorithm', () => M.clusterThenLabelAlgorithm({ x, y: partly }, named, key(0)), {
+    steps: 50,
+    failure: failureFixture(() => M.clusterThenLabelAlgorithm({ x: huge, y: partly }, named, key(0))),
+  }),
+  estimatorCase(
+    'clusterThenLabelClassifier',
+    () => M.clusterThenLabelClassifier.with({ nComponents: 2 }),
+    { x, y: partly },
+    { steps: 100, failure: failureFixture(() => M.clusterThenLabelAlgorithm({ x: huge, y: partly }, named, key(0))) },
   ),
   solverCase('semiSupervisedEmAlgorithm', () => M.semiSupervisedEmAlgorithm(x, partly), {
     steps: 100,
