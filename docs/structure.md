@@ -4835,6 +4835,11 @@ modAL for active learning, diffprivlib and opacus for privacy
   `anomalyScore` is the error of rebuilding a row. Collapse is watched through `vae/klPerUnit`, `vae/activeUnits`,
   `vq/usage` and `vq/perplexity`. What they share with `autoencoder.ts` is in `_autoencoding.ts`; the trainer paths they and `physics-informed.ts`
   describe are in `_trainer-paths.ts`.
+- `conditional-vae.ts`: `conditionalVariationalAutoencoder`, a variational autoencoder whose encoder and decoder are both
+  told a condition (class labels, one-hot, or a matrix of values); `sample(n, { condition })` draws rows that follow it,
+  `sampleAccuracy(classify)` says how often a classifier of the real rows agrees, `withCondition` makes the rows a `query`
+  takes. Channels `cvae/classAccuracy` (a nearest-class-mean classifier of the real rows on decoded prior draws, per class),
+  `cvae/conditionEffect` (does the decoder use the condition), `cvae/latent`, `cvae/klPerUnit` and the loss parts.
 - `node-classification.ts`: `gcnClassifier`, a graph convolutional network over an adjacency matrix with a few nodes
   labelled (`-1` unlabelled); `gnn/distance` (how far apart the nodes stay, layer by layer) shows over-smoothing, and
   `harmonicLabels` is the label-propagation baseline.

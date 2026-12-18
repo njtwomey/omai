@@ -9,32 +9,19 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { normal as gaussian } from '../dists/index.ts'
-import { gaussianKl, gaussianLogLikelihood, negativeElbo, vectorQuantise } from '../losses/index.ts'
-import {
-  type ApplyContext,
-  Module,
-  mlp,
-  type Params,
-  ReLU,
-  Sequential,
-  Sigmoid,
-  Tanh,
-  type TrainState,
-} from '../nn/index.ts'
+import { gaussianKl, vectorQuantise } from '../losses/index.ts'
+import { type ApplyContext, Module, type Params, type Sequential, type TrainState } from '../nn/index.ts'
 import { optimisers } from '../optim/index.ts'
 import { foldIn, type Key, key as makeKey, normal, permutation, uniform } from '../random/index.ts'
-import { choice, completeOption, dict, int, real, type SpaceValue } from '../space/index.ts'
+import { choice, completeOption, dict, int, real } from '../space/index.ts'
 import {
   add,
   asTensor,
   broadcastTo,
   concat,
-  exp,
   greater,
   item,
   mean,
-  mul,
   reshape,
   sliceAxis,
   square,
@@ -56,9 +43,25 @@ import {
   tensor as tensorPath,
   valueTypes,
 } from '../trace/index.ts'
-import { errorOf, rowErrors } from './_autoencoding.ts'
+import {
+  ACTIVE,
+  type AutoencodingTraining,
+  decoded,
+  elbo,
+  errorOf,
+  metrics,
+  mirrored,
+  Narrowed,
+  Posterior,
+  positive,
+  posteriorOf,
+  rowErrors,
+  type State,
+  settingsOf,
+  TRAINING,
+  widthOf,
+} from './_autoencoding.ts'
 import { described } from './_trainer-paths.ts'
-import { heldOut } from './bases/_trainer.ts'
 import type { RegressorAnswers } from './bases/observable.ts'
 import {
   type ObservableTrainerEstimator,
@@ -69,107 +72,7 @@ import {
 import type { LearnData } from './estimator.ts'
 import { referenceRows } from './kan.ts'
 
-/** The settings of the training the two share. */
-export interface AutoencodingTraining {
-  /** The hidden widths of the encoder, mirrored in the decoder (default `[64]`). */
-  readonly hidden: readonly number[]
-  /** The activation of the hidden layers: `relu` (default), `tanh` or `logistic`. */
-  readonly activation: 'relu' | 'tanh' | 'logistic'
-  /** The `optimisers` option (default Adam). */
-  readonly optimiser: SpaceValue
-  /** The learning rate (default 0.003). */
-  readonly learningRate: number
-  /** A `schedules` option shaping the learning rate (default constant). */
-  readonly schedule?: SpaceValue
-  /** Passes over the rows (default 100). */
-  readonly epochs: number
-  /** Minibatches in all, instead of epochs. */
-  readonly steps?: number
-  /** The minibatch size (default `min(100, n)`). */
-  readonly batchSize?: number
-  /** Hold out this share of the rows to log `eval/loss` (default none). */
-  readonly validationFraction?: number
-  readonly clipNorm?: number
-}
-
-const TRAINING: AutoencodingTraining = {
-  hidden: [64],
-  activation: 'relu',
-  optimiser: { kind: 'adam' },
-  learningRate: 0.003,
-  epochs: 100,
-}
-
-const activations = { relu: ReLU, tanh: Tanh, logistic: Sigmoid }
-
-const widthOf = (data: LearnData): number => asTensor(data.x).shape[1] ?? 1
-
-const positive = (v: number, name: string, who: string): number => {
-  if (!(Number.isInteger(v) && v >= 1)) throw new OmaiError('value', `${who}: ${name} must be a positive whole number`)
-  return v
-}
-
-/** The encoder to `out` numbers a row and the decoder back from `code` numbers. */
-function mirrored(d: number, h: AutoencodingTraining, code: number, out: number, key: Key): [Sequential, Sequential] {
-  const Activation = activations[h.activation]
-  const activation = (): Module => new Activation()
-  return [
-    mlp([d, ...h.hidden, out], { activation, key: foldIn(key, 0) }),
-    mlp([code, ...[...h.hidden].reverse(), d], { activation, key: foldIn(key, 1) }),
-  ]
-}
-
-type State = Pick<TrainState, 'params' | 'buffers'>
-
-/**
- * The encoder's layers, a middle layer and the decoder's layers as one `Sequential`, so that each is a layer on the
- * tape. The output of a row is its reconstruction followed by what the objective needs of the middle.
- */
-abstract class Narrowed extends Sequential {
-  /** The index of the middle layer. */
-  readonly middle: number
-  readonly d: number
-
-  constructor(d: number, encoder: Sequential, middle: Module, decoder: Sequential) {
-    super(...encoder.layers, middle, ...decoder.layers)
-    this.middle = encoder.layers.length
-    this.d = d
-  }
-
-  /** Layers `from` up to `to` applied to `x`; none of them (dense layers and activations) differs in training. */
-  run(params: Params, x: Value, from: number, to: number): Value {
-    return this.layers
-      .slice(from, to)
-      .reduce((h, layer, i) => layer.apply((params[String(from + i)] ?? {}) as Params, h, { train: false }), x)
-  }
-
-  /** What the decoder is given for the encoder's output, and what is appended to the rebuilt row. */
-  protected abstract narrow(params: Params, encoded: Value, ctx: ApplyContext): { code: Value; extra: Value }
-
-  override apply(params: Params, x: Value, ctx: ApplyContext = {}): Value {
-    const encoded = this.run(params, x, 0, this.middle)
-    const { code, extra } = this.narrow((params[String(this.middle)] ?? {}) as Params, encoded, ctx)
-    return concat([this.run(params, code, this.middle + 1, this.layers.length), extra], 1)
-  }
-}
-
-const settingsOf = (h: AutoencodingTraining, data: LearnData) => {
-  const n = asTensor(data.x).shape[0] ?? 0
-  return {
-    learningRate: h.learningRate,
-    epochs: h.epochs,
-    batchSize: Math.min(h.batchSize ?? 100, n - heldOut(n, h.validationFraction)),
-    ...(h.schedule === undefined ? {} : { schedule: h.schedule }),
-    ...(h.steps === undefined ? {} : { steps: h.steps }),
-    ...(h.clipNorm === undefined ? {} : { clipNorm: h.clipNorm }),
-    ...(h.validationFraction === undefined ? {} : { validationFraction: h.validationFraction }),
-  }
-}
-
-/** `eval/rmse` of the rebuilt rows, the output of a network being wider than the rows. */
-const metrics = () => ({
-  rmse: (p: Value, t: Value): number => Math.sqrt(errorOf(t, sliceAxis(p, 1, 0, t.shape[1] ?? 1))),
-})
+export type { AutoencodingTraining } from './_autoencoding.ts'
 
 // ----------------------------------------------------------------------------------------------------- variational
 
@@ -185,31 +88,6 @@ export interface VaeHyper extends AutoencodingTraining {
 
 /** The defaults of {@link variationalAutoencoder}. */
 export const VAE_DEFAULTS: VaeHyper = { ...TRAINING, latent: 8, beta: 1, outputNoise: 0.25 }
-
-/** The KL in nats above which a unit counts as carrying something. */
-const ACTIVE = 0.01
-
-/** A draw of the Gaussian that the encoder's output describes (means, then log variances) in training, else its mean. */
-class Posterior extends Module {
-  readonly kind = 'Posterior'
-  readonly latent: number
-
-  constructor(latent: number) {
-    super()
-    this.latent = latent
-  }
-
-  apply(_params: Params, stats: Value, ctx: ApplyContext = {}): Value {
-    const at = sliceAxis(stats, 1, 0, this.latent)
-    if (ctx.train === false || ctx.key === undefined) return at
-    const logVariance = sliceAxis(stats, 1, this.latent, 2 * this.latent)
-    return gaussian(at, exp(mul(logVariance, 0.5))).rsample(ctx.key)
-  }
-
-  outputShape(inputShape: readonly number[]): number[] {
-    return [...inputShape.slice(0, -1), this.latent]
-  }
-}
 
 /** Encoder, posterior and decoder. The posterior's means and log variances are appended to the rebuilt row. */
 class VaeNetwork extends Narrowed {
@@ -236,19 +114,6 @@ function vaeNetwork(d: number, h: VaeHyper, key: Key): VaeNetwork {
   if (!(h.beta >= 0 && h.outputNoise > 0)) throw new OmaiError('value', `${who}: beta must be >= 0 and outputNoise > 0`)
   return new VaeNetwork(d, k, ...mirrored(d, h, k, 2 * k, key))
 }
-
-/** The posterior of each row. */
-function posteriorOf(model: VaeNetwork, state: State, x: TensorLike): { mean: Tensor; logVariance: Tensor } {
-  const stats = model.run(state.params, asTensor(x), 0, model.middle)
-  return {
-    mean: sliceAxis(stats, 1, 0, model.latent) as Tensor,
-    logVariance: sliceAxis(stats, 1, model.latent, 2 * model.latent) as Tensor,
-  }
-}
-
-/** The rows that codes decode to. */
-const decoded = (model: Narrowed, state: State, z: TensorLike): Tensor =>
-  model.run(state.params, asTensor(z), model.middle + 1, model.layers.length) as Tensor
 
 /** What a training of a variational autoencoder can report beside its training curves. */
 export interface VaeFitChannels extends RegressorTrainerFitChannels {
@@ -367,19 +232,7 @@ export function variationalAutoencoder(hyper: Partial<VaeHyper> = {}): VaeEstima
         }),
       model: (data, h, key) => vaeNetwork(widthOf(data), h, key),
       source: (data) => ({ x: data.x }),
-      objective: (h, data) => {
-        const d = widthOf(data)
-        const logVariance = 2 * Math.log(h.outputNoise)
-        return (p, t) => {
-          const at = sliceAxis(p, 1, d, d + h.latent)
-          const spread = sliceAxis(p, 1, d + h.latent, d + 2 * h.latent)
-          return negativeElbo(
-            gaussianLogLikelihood(sliceAxis(p, 1, 0, d), t, { logVariance }),
-            gaussianKl(at, spread, { reduction: 'none' }),
-            { beta: h.beta },
-          )
-        }
-      },
+      objective: (h, data) => elbo(widthOf(data), h),
       metrics,
       optimiser: (lr, h) => optimisers.make(h.optimiser)(lr),
       settings: (h, data) => settingsOf(h, data),

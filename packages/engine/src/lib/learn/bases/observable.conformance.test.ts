@@ -253,6 +253,18 @@ const ROWS: readonly ChannelRow[] = [
     { defaults: ['train/loss'], answers: { predicted: 'predict' }, same: { codes: 'query/codes' } },
   ),
   row(
+    'conditionalVariationalAutoencoder',
+    () => learn.conditionalVariationalAutoencoder({ latent: 2, hidden: [3], epochs: 2, batchSize: 10 }),
+    classes,
+    {
+      // A query of this model is a row followed by its condition: the class of each, as a one-hot row.
+      queries: queries.map((q, i) => [...q, ...[0, 1, 2].map((c) => (c === i % 3 ? 1 : 0))]),
+      defaults: ['train/loss'],
+      answers: { predicted: 'predict' },
+      same: { transform: 'query/mean' },
+    },
+  ),
+  row(
     'continualClassifier',
     () => learn.continualClassifier({ tasks: 2, hidden: [3], steps: 3, batchSize: 8 }),
     classes,
