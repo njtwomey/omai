@@ -2342,6 +2342,16 @@
       "cases": 7
     },
     {
+      "fixture": "manifold/mds.json",
+      "source": "oracle/cases/manifold/mds.py",
+      "reference": {
+        "scikit-learn": "1.9.1",
+        "scipy": "1.18.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 15
+    },
+    {
       "fixture": "manifold/mds_nonmetric.json",
       "source": "oracle/cases/manifold/mds_nonmetric.py",
       "reference": {
@@ -2351,6 +2361,26 @@
       "cases": 2
     },
     {
+      "fixture": "manifold/som.json",
+      "source": "oracle/cases/manifold/som.py",
+      "reference": {
+        "scikit-learn": "1.9.1",
+        "scipy": "1.18.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 5
+    },
+    {
+      "fixture": "manifold/spectral.json",
+      "source": "oracle/cases/manifold/spectral.py",
+      "reference": {
+        "scikit-learn": "1.9.1",
+        "scipy": "1.18.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 4
+    },
+    {
       "fixture": "manifold/tsne.json",
       "source": "oracle/cases/manifold/tsne.py",
       "reference": {
@@ -2358,6 +2388,15 @@
         "numpy": "2.5.4"
       },
       "cases": 6
+    },
+    {
+      "fixture": "manifold/tsne_fit.json",
+      "source": "oracle/cases/manifold/tsne_fit.py",
+      "reference": {
+        "scikit-learn": "1.9.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 3
     },
     {
       "fixture": "message_passing/trueskill.json",
