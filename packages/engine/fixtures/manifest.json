@@ -55,6 +55,16 @@
       "cases": 5
     },
     {
+      "fixture": "cluster/agglomerative.json",
+      "source": "oracle/cases/cluster/agglomerative.py",
+      "reference": {
+        "scikit-learn": "1.9.1",
+        "scipy": "1.18.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 20
+    },
+    {
       "fixture": "cluster/biclustering.json",
       "source": "oracle/cases/cluster/biclustering.py",
       "reference": {
@@ -73,6 +83,58 @@
       "cases": 6
     },
     {
+      "fixture": "cluster/constrained.json",
+      "source": "oracle/cases/cluster/constrained.py",
+      "reference": {
+        "numpy": "2.5.4"
+      },
+      "cases": 2
+    },
+    {
+      "fixture": "cluster/exemplar.json",
+      "source": "oracle/cases/cluster/exemplar.py",
+      "reference": {
+        "scikit-learn": "1.9.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 10
+    },
+    {
+      "fixture": "cluster/fuzzy.json",
+      "source": "oracle/cases/cluster/fuzzy.py",
+      "reference": {
+        "numpy": "2.5.4"
+      },
+      "cases": 3
+    },
+    {
+      "fixture": "cluster/hdbscan.json",
+      "source": "oracle/cases/cluster/hdbscan.py",
+      "reference": {
+        "scikit-learn": "1.9.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 6
+    },
+    {
+      "fixture": "cluster/kmeans_minibatch.json",
+      "source": "oracle/cases/cluster/kmeans_minibatch.py",
+      "reference": {
+        "scikit-learn": "1.9.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 4
+    },
+    {
+      "fixture": "cluster/kmeans_variants.json",
+      "source": "oracle/cases/cluster/kmeans_variants.py",
+      "reference": {
+        "scikit-learn": "1.9.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 11
+    },
+    {
       "fixture": "cluster/mean_shift.json",
       "source": "oracle/cases/cluster/mean_shift.py",
       "reference": {
@@ -80,6 +142,23 @@
         "numpy": "2.5.4"
       },
       "cases": 7
+    },
+    {
+      "fixture": "cluster/medoids.json",
+      "source": "oracle/cases/cluster/medoids.py",
+      "reference": {
+        "numpy": "2.5.4"
+      },
+      "cases": 15
+    },
+    {
+      "fixture": "cluster/spectral.json",
+      "source": "oracle/cases/cluster/spectral.py",
+      "reference": {
+        "scikit-learn": "1.9.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 5
     },
     {
       "fixture": "covariance/graph_selection.json",
