@@ -222,7 +222,7 @@ const sessions = [...toFlat(arange(12))].map((s) => ({
 // Differentially private SGD on a line, with the step length of the optimiser as the knob.
 const dpSgd = (learningRate: number): ReturnType<typeof Learn.dpSgdAlgorithm> =>
   Learn.dpSgdAlgorithm(
-    new Linear(1, 1),
+    new Linear(1, 1, { key: key(0) }),
     { x: xReg1, y: reshape(yReg, [N, 1]) },
     {
       loss: (o, t) => sum(square(sub(o, t))),
@@ -1083,8 +1083,8 @@ export const cases: readonly ObservableCase[] = [
     'domainAdaptationAlgorithm',
     () =>
       Learn.domainAdaptationAlgorithm({
-        extractor: new Linear(3, 4),
-        head: new Linear(4, 2),
+        extractor: new Linear(3, 4, { key: key(0) }),
+        head: new Linear(4, 2, { key: key(1) }),
         source: { x: xBin, y: yBin },
         target: { x: xCls3 },
         method: 'coral',
@@ -1124,7 +1124,7 @@ export const cases: readonly ObservableCase[] = [
     'solver',
     'gradientLeakageAlgorithm',
     () => {
-      const layer = new Linear(2, 2)
+      const layer = new Linear(2, 2, { key: key(0) })
       return Learn.gradientLeakageAlgorithm((p, x) => layer.apply(p, x), layer.params, layer.params, 0, [2], {
         steps: 6,
       })

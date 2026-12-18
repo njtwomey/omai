@@ -483,8 +483,9 @@ every reader of the encyclopedia sees the same numbers.
   step draws only from its own key (minibatch order, dropout, proposals, particles, exploration), never from a key
   captured when the model or the algorithm was built; a construction key only builds. So a fork on another seed draws
   anew from the fork on, and two runs on one seed agree whatever ran before them in the process.
-- A module built without a key inside a fit takes its key from the fit (`moduleKeys`, `lib/nn/module`), never from
-  the default context's counter, which serves only a module built at top level.
+- A module built without a key inside a run takes its key from the run (`withBuildKey`, `lib/trace/build-keys.ts`: a
+  session builds its method under its build key, a run draws its first state under its init key), never from the
+  default context's counter, which serves only a module built at top level.
 
 The conformance rules R11 to R14 (`lib/trace/observables.ts`) check this for every case: two runs on one seed record
 the same tape, and a case whose steps draw (`randomSteps`) must leave the run when forked on another seed.

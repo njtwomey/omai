@@ -60,9 +60,14 @@ const lostPredict = () => [
 const unmask = { length: 3, steps: 3, schedule: 'linear', predict } as const
 const rows = [[0], [1], [2], [3]]
 const lostRows = [[nan], [nan], [nan], [nan]]
-const scores = () => stochastic.scoreNetwork({ dim: 1, hidden: [4] })
+const scores = () => stochastic.scoreNetwork({ dim: 1, hidden: [4], key: key(0) })
 const denoiser = (parameterisation?: 'consistency') =>
-  stochastic.denoiserNetwork({ dim: 1, hidden: [4], ...(parameterisation === undefined ? {} : { parameterisation }) })
+  stochastic.denoiserNetwork({
+    dim: 1,
+    hidden: [4],
+    key: key(0),
+    ...(parameterisation === undefined ? {} : { parameterisation }),
+  })
 const optimizer = () => adam({ learningRate: 0.01 })
 const diffusion = (data: number[][]) =>
   stochastic.diffusionTrainer({ schedule, data, network: scores(), optimizer: optimizer(), steps: 3, batchSize: 4 })

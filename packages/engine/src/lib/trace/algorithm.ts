@@ -19,6 +19,7 @@ import type { Value } from '../tensor/index.ts'
 import { captureState } from './_capture.ts'
 import { closeRun, failRun } from './_end.ts'
 import { keyTags, rootKey, rootLabel, seedOf } from './_keys.ts'
+import { withBuildKey } from './build-keys.ts'
 import type { RunStatus, TensorRole } from './events.ts'
 import { defaultLogContext, type LogContext } from './logging.ts'
 import { type ChannelSelection, shouldRecord, type TracePolicy } from './policy.ts'
@@ -419,7 +420,11 @@ function stepper<S>(
     }
   }
   return {
-    init: () => algorithm.init(foldIn(root, keyTags.init)),
+    init: () => {
+      // What the first state builds without a key of its own (an nn module) takes one from the init key.
+      const key = foldIn(root, keyTags.init)
+      return withBuildKey(key, () => algorithm.init(key))
+    },
     verdict: (state, t) => {
       const own = algorithm.done?.(state, t) ?? (t >= limit ? 'completed' : undefined)
       if (own === undefined || own === 'converged' || algorithm.tally === undefined) return own

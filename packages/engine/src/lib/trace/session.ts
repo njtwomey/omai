@@ -15,6 +15,7 @@ import { captureState, detachedState, encodeChecked, expectCheckpointable } from
 import { closeRun, failRun } from './_end.ts'
 import { keyTags, rootKey, rootLabel, seedOf } from './_keys.ts'
 import { type Algorithm, initialSlice, runAlgorithm, runFor, type Slice, type SliceBudget } from './algorithm.ts'
+import { withBuildKey } from './build-keys.ts'
 import { channelSources, standardChannels } from './channels.ts'
 import { seek } from './checkpoint.ts'
 import {
@@ -419,7 +420,8 @@ function openSession<S, C extends Config, K extends string>(
   const total = options.steps ?? 1000
   const checkpointEvery = options.checkpointEvery ?? Math.max(1, Math.floor(total / 100))
   const timing = options.timing
-  const declared = contractOf(method, config, built)
+  // What the method builds without a key of its own (an nn module) takes one from the build key.
+  const declared = withBuildKey(built, () => contractOf(method, config, built))
   // The `timing` path is in the contract only of a timed run: one without a clock has nothing to say on it.
   const contract =
     timing === undefined
@@ -467,7 +469,7 @@ function openSession<S, C extends Config, K extends string>(
       policy,
     },
   )
-  const raw = method.make(config, built)
+  const raw = withBuildKey(built, () => method.make(config, built))
   let stopped: RunStatus | undefined
   let stoppedFor: string | undefined
   // A hook's `stop(reason)`: the first one ends the run after the step, and its reason is the end event's.

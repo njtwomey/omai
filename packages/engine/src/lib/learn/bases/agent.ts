@@ -57,6 +57,7 @@ import {
   session,
   stateToJson,
   type TracePolicy,
+  withBuildKey,
 } from '../../trace/index.ts'
 import { episodeRecordOf, type GridLayout, type GridMaps, gridMaps } from './_agent.ts'
 import { extendSession, type SessionWith } from './_session.ts'
@@ -231,7 +232,8 @@ export function defineAgentMethod<H extends object, G, O, A, K extends string = 
   const partsOf = (h: H, key: Key): { env: Env<unknown, O, A>; agent: Agent<G, O, A> } => {
     const id = `${JSON.stringify(h)}|${key.words.join(',')}`
     const env = cache.get(id)?.env ?? envOf(h)
-    const parts = cache.get(id) ?? { env, agent: p.agent(env, h, foldIn(key, 2)) }
+    // What the agent builds without a key of its own (its networks' modules) takes one from the build key.
+    const parts = cache.get(id) ?? { env, agent: withBuildKey(key, () => p.agent(env, h, foldIn(key, 2))) }
     cache.set(id, parts)
     return parts
   }

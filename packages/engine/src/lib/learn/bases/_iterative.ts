@@ -28,6 +28,7 @@ import {
   scalar,
   session,
   tensor,
+  withBuildKey,
 } from '../../trace/index.ts'
 import type { FitOptions, Fitted, FittedFacts, LearnData, Verbs } from '../estimator.ts'
 import { withInputRows } from '../explained.ts'
@@ -91,7 +92,8 @@ export function iterative<
     }
     let alg = forData.get(id)
     if (alg === undefined) {
-      alg = p.algorithm(data, h, key)
+      // What the particular builds without a key of its own (an nn module) takes one from the build key.
+      alg = withBuildKey(key, () => p.algorithm(data, h, key))
       forData.set(id, alg)
     }
     return alg

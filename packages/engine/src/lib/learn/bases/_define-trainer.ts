@@ -33,6 +33,7 @@ import {
   stateFromJson,
   stateToJson,
   tensor,
+  withBuildKey,
 } from '../../trace/index.ts'
 import type { FitOptions, Fitted, FittedFacts, LearnData, Verbs } from '../estimator.ts'
 import { withInputRows } from '../explained.ts'
@@ -167,7 +168,8 @@ export function defineTrainer<H extends object, K extends string = string>(
     const id = `${JSON.stringify(h)}|${key.words.join(',')}`
     const forData = cache.get(data) ?? new Map<string, Built>()
     cache.set(data, forData)
-    const made = forData.get(id) ?? build(data, h, key)
+    // What the particular builds without a key of its own (an nn module) takes one from the build key.
+    const made = forData.get(id) ?? withBuildKey(key, () => build(data, h, key))
     forData.set(id, made)
     return made
   }

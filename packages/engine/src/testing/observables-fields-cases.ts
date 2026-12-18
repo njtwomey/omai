@@ -26,7 +26,8 @@ const lostViews = () => {
   const data = views()
   return { ...data, images: full(data.images.shape, Number.NaN) }
 }
-const nerf = () => fields.nerfModel({ width: 4, depth: 1, positionEncoding: { kind: 'frequency', octaves: 2 } })
+const nerf = () =>
+  fields.nerfModel({ width: 4, depth: 1, positionEncoding: { kind: 'frequency', octaves: 2 }, key: key(0) })
 const nerfOptions = () => ({ optimizer: optimizer(), batchRays: 8, samples: 4 })
 const gaussians = () => fields.randomGaussians(key(0), 8)
 const densify = { from: 1, until: 8, every: 2, gradientThreshold: 1e-12, maxGaussians: 16 }

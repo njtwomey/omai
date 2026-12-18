@@ -8,18 +8,7 @@ import type { ObservableExemptions } from '../lib/trace/index.ts'
 
 /** A case is listed under a rule while it fails it; the test says to remove it once it passes. */
 export const exemptions: ObservableExemptions = {
-  rules: [
-    {
-      rule: 'R11',
-      why: 'D1 (F8): a module built without a key takes its weights from the process-wide counter, so two runs on one seed start from different weights',
-      cases: ['fitNerfAlgorithm', 'fitNerf'],
-    },
-    {
-      rule: 'R12',
-      why: 'D1 (F8): a module built without a key takes its weights from the process-wide counter, so two runs on one seed start from different weights',
-      cases: ['fitNerfAlgorithm'],
-    },
-  ],
+  rules: [],
   floors: [
     ['fitFieldAlgorithm', 4, 0, 0, 0],
     ['fitNerfAlgorithm', 4, 0, 0, 0],
