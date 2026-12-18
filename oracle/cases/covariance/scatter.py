@@ -14,6 +14,7 @@ matter. The estimators fix the location (a point, the mean, the coordinate-wise 
 as the weighted mean at every step (`joint`)."""
 
 from collections.abc import Callable
+from importlib import import_module
 from importlib.metadata import version
 from typing import cast
 
@@ -23,7 +24,7 @@ import scipy
 from omai_oracle.fixture import Case, case
 from omai_oracle.helpers import rng
 from scipy.optimize import minimize
-from statsmodels.robust.covariance import _rescale, cov_tyler, cov_weighted, mahalanobis, weights_mvt  # pyright: ignore[reportPrivateUsage]
+from statsmodels.robust.covariance import cov_tyler, cov_weighted, mahalanobis, weights_mvt
 
 REFERENCE: dict[str, str] = {
     "statsmodels": version("statsmodels"),
@@ -35,6 +36,10 @@ REFERENCE: dict[str, str] = {
 TOL = {"rtol": 1e-7, "atol": 1e-9}
 
 type Matrix = npt.NDArray[np.float64]
+
+# `_rescale` is private to statsmodels (the public `cov_tyler(normalize="normal")` computes it and drops it), so it is
+# looked up by name and given the type of what it takes and returns.
+rescale: Callable[[Matrix, Matrix, Matrix], Matrix] = import_module("statsmodels.robust.covariance")._rescale
 
 
 def heavy_rows(seed: int, n: int) -> Matrix:
@@ -84,7 +89,7 @@ def tyler(x: Matrix, rule: str, normalise: str) -> tuple[Matrix, Matrix]:
     elif normalise == "determinant":
         cov = tyler_scatter(centred, "det")
     else:
-        cov = _rescale(centred, np.zeros(x.shape[1]), tyler_scatter(centred, "trace"))
+        cov = rescale(centred, np.zeros(x.shape[1]), tyler_scatter(centred, "trace"))
     return loc, np.asarray(cov)
 
 

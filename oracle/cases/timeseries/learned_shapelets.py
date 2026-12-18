@@ -9,6 +9,8 @@ one. The fits are fixed-length full-batch runs of torch's optimisers (SGD, SGD w
 shapelets, compared with the library's gradient solver on its whole set. The parameters are packed as the library packs
 them: the shapelets row by row, then for each class its bias followed by its weight on each shapelet."""
 
+from collections.abc import Callable
+
 import numpy as np
 import numpy.typing as npt
 import torch
@@ -47,6 +49,18 @@ def value_and_gradient(series: Matrix, labels: Vector, theta: Vector) -> tuple[f
     value.backward()
     assert t.grad is not None
     return float(value.item()), t.grad.numpy().astype(np.float64)
+
+
+def sgd(theta: torch.Tensor) -> torch.optim.Optimizer:
+    return torch.optim.SGD([theta], lr=0.1)
+
+
+def sgd_momentum(theta: torch.Tensor) -> torch.optim.Optimizer:
+    return torch.optim.SGD([theta], lr=0.05, momentum=0.9)
+
+
+def adam(theta: torch.Tensor) -> torch.optim.Optimizer:
+    return torch.optim.Adam([theta], lr=0.05)
 
 
 def dataset(g: np.random.Generator) -> tuple[Matrix, Vector]:
@@ -91,14 +105,14 @@ def cases() -> list[Case]:
     theta0 = np.concatenate([start_shapelets.ravel(), np.zeros(C * (K + 1))])
     x_all, y_all = torch.tensor(series), torch.tensor(labels, dtype=torch.long)
     steps = 100
-    runs: list[tuple[str, dict[str, float], type[torch.optim.Optimizer], dict[str, float]]] = [
-        ("sgd", {"learningRate": 0.1}, torch.optim.SGD, {"lr": 0.1}),
-        ("sgd-momentum", {"learningRate": 0.05, "momentum": 0.9}, torch.optim.SGD, {"lr": 0.05, "momentum": 0.9}),
-        ("adam", {"learningRate": 0.05}, torch.optim.Adam, {"lr": 0.05}),
+    runs: list[tuple[str, str, dict[str, float], Callable[[torch.Tensor], torch.optim.Optimizer]]] = [
+        ("sgd", "sgd", {"learningRate": 0.1}, sgd),
+        ("sgd-momentum", "sgd", {"learningRate": 0.05, "momentum": 0.9}, sgd_momentum),
+        ("adam", "adam", {"learningRate": 0.05}, adam),
     ]
-    for name, library, optimiser_class, settings in runs:
+    for name, family, library, make in runs:
         theta = torch.tensor(theta0, requires_grad=True)
-        optimiser = optimiser_class([theta], **settings)  # pyright: ignore[reportArgumentType]
+        optimiser = make(theta)
         for _ in range(steps):
             optimiser.zero_grad()
             objective_of(x_all, y_all, theta).backward()
@@ -118,7 +132,7 @@ def cases() -> list[Case]:
                 },
                 rtol=1e-8,
                 atol=1e-10,
-                optimiser=optimiser_class.__name__.lower(),
+                optimiser=family,
                 steps=steps,
                 **library,
                 **knobs,

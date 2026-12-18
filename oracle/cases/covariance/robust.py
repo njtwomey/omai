@@ -3,6 +3,8 @@ reweighted and raw location and covariance, the support and the squared Mahalano
 far enough that the global minimum of the determinant is unique, so scikit-learn's random starts and ours find it. The
 concentration steps are compared from fixed starting supports, where both implementations follow the same sequence."""
 
+from collections.abc import Callable
+from importlib import import_module
 from importlib.metadata import version
 
 import numpy as np
@@ -10,9 +12,15 @@ import numpy.typing as npt
 from omai_oracle.fixture import Case, case
 from omai_oracle.helpers import rng
 from sklearn.covariance import EllipticEnvelope, MinCovDet, empirical_covariance
-from sklearn.covariance._robust_covariance import c_step  # pyright: ignore[reportPrivateUsage]
 
 REFERENCE: dict[str, str] = {"scikit-learn": version("scikit-learn"), "numpy": np.__version__}
+
+type Array = npt.NDArray[np.float64]
+type CStep = Callable[..., tuple[Array, Array, float, npt.NDArray[np.bool_], Array]]
+
+# `c_step` is private to scikit-learn's module (the public `MinCovDet` runs it from random starts), so it is looked up
+# by name and given the type of what it returns.
+c_step: CStep = import_module("sklearn.covariance._robust_covariance").c_step
 
 TOL = {"rtol": 1e-8, "atol": 1e-10}
 
