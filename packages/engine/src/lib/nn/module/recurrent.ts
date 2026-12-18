@@ -5,7 +5,7 @@
  */
 
 import { valueAndGrad } from '../../autodiff/index.ts'
-import { OmaiError } from '../../base/index.ts'
+import { OmaiError, range } from '../../base/index.ts'
 import { foldIn, type Key } from '../../random/index.ts'
 import {
   add,
@@ -183,7 +183,7 @@ export class RNNBase extends Module<RecurrentInput, RecurrentOutput> {
   }
 
   protected override ownTaps(): readonly string[] {
-    return [...Array.from({ length: this.numLayers - 1 }, (_, l) => `hidden_l${l}`), 'output']
+    return [...range(this.numLayers - 1).map((l) => `hidden_l${l}`), 'output']
   }
 
   apply(params: Params, x: RecurrentInput, ctx: ApplyContext = {}): RecurrentOutput {

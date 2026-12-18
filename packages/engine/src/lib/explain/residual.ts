@@ -7,7 +7,7 @@
  * activation and path patching, attribution patching and direct logit attribution are all functions of this one
  * object. Hooks are ordinary tensor code, so a run can be differentiated with `grad`.
  */
-import { OmaiError } from '../base/index.ts'
+import { OmaiError, range } from '../base/index.ts'
 import {
   blocks,
   type GroupedQueryAttention,
@@ -296,7 +296,7 @@ export function residualModel(
   const sites: string[] = ['embed']
   const components: string[] = ['embed']
   layers.forEach((block, i) => {
-    const heads = Array.from({ length: block.attention === undefined ? 0 : numHeads }, (_, h) => headSite(i, h))
+    const heads = range(block.attention === undefined ? 0 : numHeads).map((h) => headSite(i, h))
     const mlp = block.ffn === undefined ? [] : [`layer${i}.mlpin`, `layer${i}.mlp`]
     sites.push(...heads, `layer${i}.attn`, `layer${i}.mid`, ...mlp, `layer${i}.out`)
     components.push(...(heads.length === 0 ? [`layer${i}.attn`] : heads), ...mlp.slice(1))
