@@ -308,8 +308,8 @@ export const cases: readonly ObservableCase[] = [
   simulationCase('pottsSamplerAlgorithm', () => pgm.pottsSamplerAlgorithm('swendsen-wang', { L: 6, beta: 0.4 }), {
     randomSteps: true,
   }),
-  simulationCase('rejectionSampleAlgorithm', () => pgm.rejectionSampleAlgorithm(net(), key(0), 20, { b: '1' })),
-  simulationCase('likelihoodWeightingAlgorithm', () => pgm.likelihoodWeightingAlgorithm(net(), key(0), 20, { b: '1' })),
+  simulationCase('rejectionSampleAlgorithm', () => pgm.rejectionSampleAlgorithm(net(), 20, { b: '1' })),
+  simulationCase('likelihoodWeightingAlgorithm', () => pgm.likelihoodWeightingAlgorithm(net(), 20, { b: '1' })),
 
   solverCase('irtAlgorithm', () => pgm.irtAlgorithm(answers)),
   solverCase('choiceAlgorithm', () => pgm.choiceAlgorithm(comparisons())),

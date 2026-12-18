@@ -5,7 +5,7 @@
  */
 
 import { type Json, logSumExpOf, OmaiError } from '../../base/index.ts'
-import { foldIn, type Key, uniform } from '../../random/index.ts'
+import { type Key, uniform } from '../../random/index.ts'
 import { dict, type OptionTable, optionTable } from '../../space/index.ts'
 import {
   type Algorithm,
@@ -133,8 +133,7 @@ export const importanceChannels: ChannelTable<ImportanceChannels> = {
  * the probability of the evidence.
  *
  * @param bn - The network.
- * @param key - The random key.
- * @param n - Number of forward samples to draw.
+ * @param n - Number of forward samples to draw (each step draws one from its step key).
  * @param evidence - Observed states (names or indices).
  * @returns The algorithm; it is done after `n` draws.
  * @concept sampling
@@ -145,12 +144,11 @@ export const importanceChannels: ChannelTable<ImportanceChannels> = {
  * import { key } from 'omai-engine/random'
  * import { runAlgorithm } from 'omai-engine/trace'
  * const bn = bayesNet([{ name: 'a', states: ['0', '1'], parents: [], cpt: [0.5, 0.5] }, { name: 'b', states: ['0', '1'], parents: ['a'], cpt: [1, 0, 0, 1] }])
- * runAlgorithm(rejectionSampleAlgorithm(bn, key(0), 20, { b: '1' }), { maxSteps: 20 }).state.drawn // => 20
+ * runAlgorithm(rejectionSampleAlgorithm(bn, 20, { b: '1' }), { key: key(0), maxSteps: 20 }).state.drawn // => 20
  * ```
  */
 export function rejectionSampleAlgorithm(
   bn: BayesNet,
-  key: Key,
   n: number,
   evidence: Readonly<Record<string, string | number>> = {},
 ): Algorithm<ImportanceState, ImportancePath> {
@@ -161,7 +159,7 @@ export function rejectionSampleAlgorithm(
     init: () => ({ samples: [], logWeights: [], drawn: 0, last: {} }),
     step: (s, ctx) => {
       if (s.drawn >= n) return s
-      const sample = forwardSample(bn, foldIn(key, s.drawn))
+      const sample = forwardSample(bn, ctx.key)
       const accepted = Object.entries(ev).every(([k, v]) => sample[k] === v)
       if (accepted) {
         ;(s.samples as Sample[]).push(sample)
@@ -203,8 +201,8 @@ export function rejectionSample(
   evidence: Readonly<Record<string, string | number>> = {},
   trace: TraceTarget = {},
 ): { readonly samples: Sample[]; readonly acceptance: number } {
-  const alg = rejectionSampleAlgorithm(bn, key, n, evidence)
-  const { samples } = runAlgorithm(alg, { maxSteps: n, ...traceTarget(trace) }).state
+  const alg = rejectionSampleAlgorithm(bn, n, evidence)
+  const { samples } = runAlgorithm(alg, { key, maxSteps: n, ...traceTarget(trace) }).state
   return { samples: [...samples], acceptance: n === 0 ? 0 : samples.length / n }
 }
 
@@ -214,8 +212,7 @@ export function rejectionSample(
  * the prior as proposal). The mean weight estimates the probability of the evidence.
  *
  * @param bn - The network.
- * @param key - The random key.
- * @param n - Number of samples.
+ * @param n - Number of samples (each step draws one from its step key).
  * @param evidence - Observed states (names or indices).
  * @returns The algorithm; it is done after `n` samples.
  * @concept sampling
@@ -226,12 +223,11 @@ export function rejectionSample(
  * import { key } from 'omai-engine/random'
  * import { runAlgorithm } from 'omai-engine/trace'
  * const bn = bayesNet([{ name: 'a', states: ['0', '1'], parents: [], cpt: [0.5, 0.5] }, { name: 'b', states: ['0', '1'], parents: ['a'], cpt: [0.9, 0.1, 0.2, 0.8] }])
- * runAlgorithm(likelihoodWeightingAlgorithm(bn, key(0), 5, { b: '1' }), { maxSteps: 5 }).state.samples.length // => 5
+ * runAlgorithm(likelihoodWeightingAlgorithm(bn, 5, { b: '1' }), { key: key(0), maxSteps: 5 }).state.samples.length // => 5
  * ```
  */
 export function likelihoodWeightingAlgorithm(
   bn: BayesNet,
-  key: Key,
   n: number,
   evidence: Readonly<Record<string, string | number>> = {},
 ): Algorithm<ImportanceState, ImportancePath> {
@@ -242,7 +238,7 @@ export function likelihoodWeightingAlgorithm(
     init: () => ({ samples: [], logWeights: [], drawn: 0, last: {} }),
     step: (st, ctx) => {
       if (st.drawn >= n) return st
-      const u = uniform(foldIn(key, st.drawn), [bn.nodes.length]).data
+      const u = uniform(ctx.key, [bn.nodes.length]).data
       const s: Sample = {}
       let lw = 0
       for (const [j, node] of bn.nodes.entries()) {
@@ -283,10 +279,9 @@ export function likelihoodWeightingAlgorithm(
   }
 }
 
-/** What builds an importance sampler: the network, the key, the sample count and the evidence. */
+/** What builds an importance sampler: the network, the sample count and the evidence (the run gives the key). */
 export type ImportanceBuilder = (
   bn: BayesNet,
-  key: Key,
   n: number,
   evidence?: Readonly<Record<string, string | number>>,
 ) => Algorithm<ImportanceState, ImportancePath>
@@ -316,13 +311,13 @@ export const importanceSamplers: OptionTable<ImportanceBuilder, ImportanceProper
       description: 'forward samples, discarding those that disagree with the evidence',
       properties: { discards: true, exact: true },
       space: dict({}),
-      make: () => (bn, key, n, evidence) => rejectionSampleAlgorithm(bn, key, n, evidence),
+      make: () => (bn, n, evidence) => rejectionSampleAlgorithm(bn, n, evidence),
     },
     'likelihood-weighting': {
       description: 'sample with the evidence clamped and weight by its likelihood',
       properties: { discards: false, exact: false },
       space: dict({}),
-      make: () => (bn, key, n, evidence) => likelihoodWeightingAlgorithm(bn, key, n, evidence),
+      make: () => (bn, n, evidence) => likelihoodWeightingAlgorithm(bn, n, evidence),
     },
   },
   {
@@ -358,7 +353,8 @@ export function likelihoodWeighting(
   evidence: Readonly<Record<string, string | number>> = {},
   trace: TraceTarget = {},
 ): { readonly samples: Sample[]; readonly logWeights: number[]; readonly effectiveSampleSize: number } {
-  const { samples, logWeights } = runAlgorithm(likelihoodWeightingAlgorithm(bn, key, n, evidence), {
+  const { samples, logWeights } = runAlgorithm(likelihoodWeightingAlgorithm(bn, n, evidence), {
+    key,
     maxSteps: n,
     ...traceTarget(trace),
   }).state

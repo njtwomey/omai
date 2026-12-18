@@ -374,7 +374,7 @@ export function pmmhMethod(
             }
           },
           step: (s, ctx) => {
-            const k = kernelOf(config, foldIn(key, 1), s.moments, s.t)
+            const k = kernelOf(config, foldIn(ctx.key, 1), s.moments, s.t)
             const from: PseudoMarginalState = {
               position: s.position,
               logLikelihood: s.logLikelihood,

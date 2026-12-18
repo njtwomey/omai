@@ -136,7 +136,6 @@ export const inferDiscreteChannels: ChannelTable<InferDiscreteChannels> = {
  * @param model - The program.
  * @param data - Its data.
  * @param values - The continuous sites' values at the draw.
- * @param key - The key of the draws.
  * @returns The algorithm; the values are the final state's `fixed`.
  * @concept nuts
  * @index algorithm Recover enumerated discrete sites.
@@ -147,14 +146,13 @@ export const inferDiscreteChannels: ChannelTable<InferDiscreteChannels> = {
  * import { key } from 'omai-engine/random'
  * import { runAlgorithm } from 'omai-engine/trace'
  * const model = () => { const c = sample('c', bernoulli({ probs: 0.5 })); observe('y', normal(c, 1), 1) }
- * Object.keys(runAlgorithm(inferDiscreteAlgorithm(model, undefined, {}, key(0)), { maxSteps: 10 }).state.fixed) // => ['c']
+ * Object.keys(runAlgorithm(inferDiscreteAlgorithm(model, undefined, {}), { key: key(0), maxSteps: 10 }).state.fixed) // => ['c']
  * ```
  */
 export function inferDiscreteAlgorithm<D = void>(
   model: Model<D>,
   data: D,
   values: Readonly<Record<string, TensorLike>>,
-  key: Key,
 ): Algorithm<InferDiscreteState, keyof InferDiscreteChannels> {
   const m = enumerate(model)
   return {
@@ -188,7 +186,7 @@ export function inferDiscreteAlgorithm<D = void>(
           ? zeros([0])
           : concat(
               Array.from({ length: count }, (_, i) =>
-                drawCategorical(foldIn(foldIn(key, step), i), reshape(sliceAxis(weights, 0, i, i + 1), [k]), [1]),
+                drawCategorical(foldIn(ctx.key, i), reshape(sliceAxis(weights, 0, i, i + 1), [k]), [1]),
               ),
             )
       const out = add(cast(drawn, 'float64'), low)
@@ -237,7 +235,7 @@ export function inferDiscrete<D = void>(
   key: Key,
   record: Partial<Pick<RunOptions, 'tracer' | 'policy' | 'parent'>> = {},
 ): Record<string, TensorLike> {
-  const run = runAlgorithm(inferDiscreteAlgorithm(model, data, values, key), { ...record, maxSteps: 10001 })
+  const run = runAlgorithm(inferDiscreteAlgorithm(model, data, values), { ...record, key, maxSteps: 10001 })
   if (run.status === 'failed') throw new OmaiError('value', 'inferDiscrete: too many enumerated sites')
   return run.state.fixed
 }
@@ -400,7 +398,7 @@ export function mcmcAlgorithm<D = void>(
       if (s.stage === 'init') {
         const c = s.starts.length
         const init = findInitialParams(um(), model, data, {
-          key: foldIn(foldIn(options.key, 1), c),
+          key: foldIn(ctx.key, 1),
           strategy: options.init ?? initToUniform(),
         })
         ctx.log('mcmc/chain', c)
@@ -422,7 +420,7 @@ export function mcmcAlgorithm<D = void>(
       }
       if (s.stage === 'sample') {
         const common = {
-          key: foldIn(options.key, 2),
+          key: foldIn(ctx.key, 2),
           numChains,
           numDraws,
           numWarmup,
@@ -456,7 +454,7 @@ export function mcmcAlgorithm<D = void>(
         const d = draws[l.name]
         if (d !== undefined) values[l.name] = rowOf(d, i)
       }
-      const r = inferDiscrete(model, data, values, foldIn(foldIn(options.key, 3), i))
+      const r = inferDiscrete(model, data, values, foldIn(ctx.key, 3))
       const discrete: Record<string, number[]> = { ...s.discrete }
       const shapes: Record<string, number[]> = { ...s.shapes }
       for (const name of um().enumerated) {
@@ -559,7 +557,7 @@ export function mcmcPosterior<D = void>(
  * ```
  */
 export function mcmc<D = void>(model: Model<D>, data: D, options: McmcOptions & EngineRunOptions): Posterior {
-  const run = runAlgorithm(mcmcAlgorithm(model, data, options), { maxSteps: Number.MAX_SAFE_INTEGER })
+  const run = runAlgorithm(mcmcAlgorithm(model, data, options), { key: options.key, maxSteps: Number.MAX_SAFE_INTEGER })
   return mcmcPosterior(model, data, options, run.state)
 }
 

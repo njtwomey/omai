@@ -360,7 +360,6 @@ export function factorialHmmAlgorithm(
   sequences: readonly FactorialSequence[],
   start: FactorialHmmParameters,
   options: FactorialHmmOptions = {},
-  key?: Key,
 ): Algorithm<FactorialHmmState, keyof FactorialHmmChannels> {
   const K = sizes(start)
   const M = K.length
@@ -399,7 +398,7 @@ export function factorialHmmAlgorithm(
           ? factorialHmmVariational(s.params, x, {
               maxSweeps: sweeps,
               tol: 0,
-              ...(s.posterior[i] === undefined ? { key: foldIn(key ?? ctx.key, i) } : { start: s.posterior[i] }),
+              ...(s.posterior[i] === undefined ? { key: foldIn(ctx.key, i) } : { start: s.posterior[i] }),
             })
           : factorialHmmExact(s.params, x),
       )

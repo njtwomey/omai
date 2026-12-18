@@ -7,7 +7,6 @@
  */
 
 import type { Json } from '../../base/index.ts'
-import { type Key, key as makeKey } from '../../random/index.ts'
 import { dict } from '../../space/index.ts'
 import {
   type ChannelTable,
@@ -38,8 +37,6 @@ export interface SbcMethodOptions<D>
   readonly name?: string
   /** The replications the run ends after (default 1000: the budget usually ends it first). */
   readonly replications?: number
-  /** The key the replications are drawn from (default `key(0)`). */
-  readonly key?: Key
 }
 
 /** The paths an SBC run logs. */
@@ -91,7 +88,6 @@ export type SbcMethod = ObservableMethod<
  */
 export function sbcMethod<D>(options: SbcMethodOptions<D>): SbcMethod {
   const total = options.replications ?? 1000
-  const root = options.key ?? makeKey(0)
   const name = options.name ?? 'sbc'
   const result = (state: SbcState): SbcResult | undefined =>
     state.done < 10
@@ -123,7 +119,7 @@ export function sbcMethod<D>(options: SbcMethodOptions<D>): SbcMethod {
           return draws
         }
         for (const [q, rank] of Object.entries(
-          sbcReplication({ simulate, fit, numRanks: options.numRanks, key: root }, state.done),
+          sbcReplication({ simulate, fit, numRanks: options.numRanks, key: ctx.key }, 0),
         ))
           ranks[q] = [...(ranks[q] ?? []), rank]
         ctx.log('sbc/replications', state.done + 1)

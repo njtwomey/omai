@@ -7,7 +7,7 @@
  */
 
 import * as dynamics from '../lib/dynamics/index.ts'
-import { type Key, key, normal } from '../lib/random/index.ts'
+import { type Key, normal } from '../lib/random/index.ts'
 import { tf } from '../lib/systems/index.ts'
 import {
   add,
@@ -563,27 +563,23 @@ export const cases: readonly ObservableCase[] = [
   }),
   bayesianCase(
     'ensembleKalmanAlgorithm',
-    () => filtering.ensembleKalmanAlgorithm(nonlinear, observations, { size: 8, key: key(0) }),
+    () => filtering.ensembleKalmanAlgorithm(nonlinear, observations, { size: 8 }),
     { skip: { 'R3.stop': passOnce } },
   ),
   bayesianCase(
     'bootstrapParticleAlgorithm',
-    () => filtering.bootstrapParticleAlgorithm(walk, observations, { particles: 20, key: key(1) }),
+    () => filtering.bootstrapParticleAlgorithm(walk, observations, { particles: 20 }),
     {
       skip: { 'R3.stop': passOnce },
-      failure: failureFixture(() =>
-        filtering.bootstrapParticleAlgorithm(impossible, observations, { particles: 20, key: key(1) }),
-      ),
+      failure: failureFixture(() => filtering.bootstrapParticleAlgorithm(impossible, observations, { particles: 20 })),
     },
   ),
   bayesianCase(
     'auxiliaryParticleAlgorithm',
-    () => filtering.auxiliaryParticleAlgorithm(walk, observations, { particles: 20, key: key(2) }),
+    () => filtering.auxiliaryParticleAlgorithm(walk, observations, { particles: 20 }),
     {
       skip: { 'R3.stop': passOnce },
-      failure: failureFixture(() =>
-        filtering.auxiliaryParticleAlgorithm(impossible, observations, { particles: 20, key: key(2) }),
-      ),
+      failure: failureFixture(() => filtering.auxiliaryParticleAlgorithm(impossible, observations, { particles: 20 })),
     },
   ),
   contractCase(

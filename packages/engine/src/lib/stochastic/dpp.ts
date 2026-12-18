@@ -278,20 +278,19 @@ function projectionStep(
 function dppSteps(
   name: string,
   config: Record<string, number>,
-  key: Key,
   n: number,
-  initialBasis: () => number[][],
+  initialBasis: (key: Key) => number[][],
 ): Algorithm<DppState, DppPath> {
   return {
     name,
     config: { ...config, n },
     schema: withContract(channels({}), dppContract),
-    init: () => {
-      const basis = initialBasis()
+    init: (key) => {
+      const basis = initialBasis(key)
       return { basis, chosen: [], kept: basis.length }
     },
     step: (s, ctx) => {
-      const r = projectionStep(foldIn(key, 1), s.basis, s.chosen, n)
+      const r = projectionStep(ctx.key, s.basis, s.chosen, n)
       if (ctx.wants('dpp/kept')) ctx.log('dpp/kept', s.kept)
       if (ctx.wants('dpp/item')) ctx.log('dpp/item', r.pick)
       if (ctx.wants('dpp/probability')) ctx.log('dpp/probability', r.probability)
@@ -336,8 +335,7 @@ export const dppChannels: ChannelTable<DppChannels> = {
  * step is the second phase: draw one item from the projection DPP the basis spans and project it out of the basis. The
  * sample is the chosen items sorted; the state keeps them in the order drawn.
  *
- * @param key - The key (the first phase uses `foldIn(key, 0)`, step t the key `foldIn(foldIn(key, 1), t)`).
- * @param l - The likelihood kernel.
+ * @param l - The likelihood kernel (the first phase draws from the run's init key, each step from its step key).
  * @param k - The sample size for the k-DPP (omit it for the DPP).
  * @returns The algorithm; its state is a {@link DppState}.
  * @throws OmaiError with code `shape` for a kernel that is not square, and `value` when k is not in [1, n] or exceeds the rank of L.
@@ -348,15 +346,15 @@ export const dppChannels: ChannelTable<DppChannels> = {
  * import { key } from 'omai-engine/random'
  * import { dppAlgorithm } from 'omai-engine/stochastic'
  * import { runAlgorithm } from 'omai-engine/trace'
- * runAlgorithm(dppAlgorithm(key(0), [[1e9, 0], [0, 1e9]]), { maxSteps: 10 }).state.chosen.length // => 2
+ * runAlgorithm(dppAlgorithm([[1e9, 0], [0, 1e9]]), { key: key(0), maxSteps: 10 }).state.chosen.length // => 2
  * ```
  */
-export function dppAlgorithm(key: Key, l: TensorLike, k?: number): Algorithm<DppState, DppPath> {
+export function dppAlgorithm(l: TensorLike, k?: number): Algorithm<DppState, DppPath> {
   const where = k === undefined ? 'sampleDpp' : 'sampleKDpp'
   const { l: m, n } = kernelOf(l, where)
   if (k !== undefined && !(Number.isInteger(k) && k >= 1 && k <= n))
     throw new OmaiError('value', 'sampleKDpp: k must be in [1, n]')
-  return dppSteps(k === undefined ? 'dpp' : 'k-dpp', k === undefined ? {} : { k }, key, n, () => {
+  return dppSteps(k === undefined ? 'dpp' : 'k-dpp', k === undefined ? {} : { k }, n, (key) => {
     const { values, vectors } = spectral(m)
     if (k === undefined) {
       const u = uniform(foldIn(key, 0), [n]).data
@@ -381,7 +379,7 @@ export function dppAlgorithm(key: Key, l: TensorLike, k?: number): Algorithm<Dpp
 
 function runDpp(key: Key, l: TensorLike, k: number | undefined, options: TraceOptions): number[] {
   const { n } = kernelOf(l, k === undefined ? 'sampleDpp' : 'sampleKDpp')
-  const s = runAlgorithm(dppAlgorithm(key, l, k), { ...traceOf(options), maxSteps: n + 1 }).state
+  const s = runAlgorithm(dppAlgorithm(l, k), { ...traceOf(options), key, maxSteps: n + 1 }).state
   return [...s.chosen].sort((a, b) => a - b)
 }
 

@@ -198,7 +198,7 @@ export const nonlinearFilter: ObservableEstimator<
   chain: () => noRows,
   defaults: { model: completeOption(stateSpaceModels, { kind: 'random-walk' }), filter: { kind: 'extended' } },
   hyperSpace: () => dict({ model: stateSpaceModels.space, filter: nonlinearFilters.space }),
-  algorithm: (data, h, key) => nonlinearFilters.make(h.filter)(modelOf(data, h.model), data.x, key),
+  algorithm: (data, h) => nonlinearFilters.make(h.filter)(modelOf(data, h.model), data.x),
   maxSteps: (_, data) => asTensor(data.x).shape[0] ?? 0,
   params: (s, _data, h) => {
     const n = s.x.shape.reduce((a, b) => a * b, 1)

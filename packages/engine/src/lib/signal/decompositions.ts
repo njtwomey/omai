@@ -485,7 +485,7 @@ export const eemdChannels: ChannelTable<EemdChannels> = {
  * state at step t. The IMF count is fixed by the first member (or `maxImfs`).
  *
  * @param x - Signal.
- * @param options - Key, ensemble size, noise width and the EMD options.
+ * @param options - Ensemble size, noise width and the EMD options; each trial draws its noise from its step key.
  * @returns The algorithm; its state is an {@link EemdState}.
  * @concept empirical-mode-decomposition
  * @index algorithm Ensemble empirical mode decomposition.
@@ -495,10 +495,13 @@ export const eemdChannels: ChannelTable<EemdChannels> = {
  * import { key } from 'omai-engine/random'
  * import { runAlgorithm } from 'omai-engine/trace'
  * const x = Array.from({ length: 128 }, (_, i) => Math.sin(i / 2) + Math.sin(i / 15))
- * runAlgorithm(eemdAlgorithm(x, { key: key(1), trials: 4, maxImfs: 3 }), { maxSteps: 10 }).state.trial // => 4
+ * runAlgorithm(eemdAlgorithm(x, { trials: 4, maxImfs: 3 }), { key: key(1), maxSteps: 10 }).state.trial // => 4
  * ```
  */
-export function eemdAlgorithm(x: TensorLike, options: EnsembleEmdOptions): Algorithm<EemdState, keyof EemdChannels> {
+export function eemdAlgorithm(
+  x: TensorLike,
+  options: Omit<EnsembleEmdOptions, 'key'>,
+): Algorithm<EemdState, keyof EemdChannels> {
   const s = samples(x, 'eemd')
   const n = s.length
   const trials = options.trials ?? 50
@@ -513,7 +516,7 @@ export function eemdAlgorithm(x: TensorLike, options: EnsembleEmdOptions): Algor
     }),
     init: () => ({ trial: 0, count: options.maxImfs ?? -1, sum: [] }),
     step: (st, ctx) => {
-      const w = toFlat(normal(foldIn(options.key, st.trial), [n]))
+      const w = toFlat(normal(ctx.key, [n]))
       const noisy = Float64Array.from(s, (v, i) => v + width * (w[i] ?? 0))
       const imfs = emdNumbers(noisy, st.count < 0 ? options : { ...options, maxImfs: st.count })
       const count = st.count < 0 ? imfs.length : st.count
@@ -556,7 +559,7 @@ export function eemdAlgorithm(x: TensorLike, options: EnsembleEmdOptions): Algor
  */
 export function eemd(x: TensorLike, options: EnsembleEmdOptions): ModeDecomposition {
   const s = samples(x, 'eemd')
-  const st = runAlgorithm(eemdAlgorithm(x, options), { maxSteps: options.trials ?? 50 }).state
+  const st = runAlgorithm(eemdAlgorithm(x, options), { key: options.key, maxSteps: options.trials ?? 50 }).state
   return pack(
     st.sum.map((r) => Float64Array.from(r)),
     s,

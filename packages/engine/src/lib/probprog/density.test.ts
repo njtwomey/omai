@@ -165,7 +165,7 @@ describe('potentialEnergy', () => {
     }
     const pe = potentialEnergy(model, undefined)
     const rec = recorder()
-    runAlgorithm(initialParamsAlgorithm(pe, model, undefined, { key: key(1) }), {
+    runAlgorithm(initialParamsAlgorithm(pe, model, undefined, {}), {
       maxSteps: 10,
       tracer: rec,
       policy: observablePolicy,

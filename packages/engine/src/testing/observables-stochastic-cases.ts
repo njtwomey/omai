@@ -184,7 +184,7 @@ const algorithms: ObservableCase[] = [
     steps: 500,
   }),
   solverCase('hawkesEmAlgorithm', () => stochastic.hawkesEmAlgorithm(events, 7, start)),
-  simulationCase('dppAlgorithm', () => stochastic.dppAlgorithm(key(0), kernel)),
+  simulationCase('dppAlgorithm', () => stochastic.dppAlgorithm(kernel)),
   simulationCase('diffusionSampler', () => stochastic.diffusionSampler({ ...image, model: still }), {
     failure: failureFixture(() => stochastic.diffusionSampler({ ...image, model: lostModel })),
   }),

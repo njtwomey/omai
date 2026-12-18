@@ -59,7 +59,6 @@ const walk = (first: number) => () =>
   )
 const search = (first: number) =>
   pp.initialParamsAlgorithm(pp.potentialEnergy(mean(first), undefined), mean(first), undefined, {
-    key: key(0),
     maxTries: 3,
   })
 // A mean and a switch: the continuous site is sampled and the discrete one summed out and then recovered.
@@ -687,8 +686,8 @@ export const cases: readonly ObservableCase[] = [
     steps: 5,
     failure: failureFixture(() => pp.gibbsAlgorithm(mean(Number.NaN), undefined)),
   }),
-  simulationCase('inferDiscreteAlgorithm', () => pp.inferDiscreteAlgorithm(coin(2), undefined, {}, key(0)), {
-    failure: failureFixture(() => pp.inferDiscreteAlgorithm(coin(Number.NaN), undefined, {}, key(0))),
+  simulationCase('inferDiscreteAlgorithm', () => pp.inferDiscreteAlgorithm(coin(2), undefined, {}), {
+    failure: failureFixture(() => pp.inferDiscreteAlgorithm(coin(Number.NaN), undefined, {})),
   }),
   bayesianCase('particleFilterAlgorithm', () => pp.particleFilterAlgorithm(walk(0), undefined, { numParticles: 20 }), {
     randomSteps: true,

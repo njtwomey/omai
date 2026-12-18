@@ -5,7 +5,6 @@
  * far with the evidence estimate, the effective sample size and the Pareto k-hat, which improve while the run goes on.
  */
 
-import { foldIn } from '../../random/index.ts'
 import { importanceEss, logEvidence } from '../../sampling/index.ts'
 import { bool, type DictSpace, dict, int } from '../../space/index.ts'
 import { asTensor, concat, type Tensor, tensor, toFlat } from '../../tensor/index.ts'
@@ -158,7 +157,7 @@ export function importanceMethod(
             compute: (s) => posteriorJson(posterior(s, config)),
           }),
         }),
-      make: (config, key): Algorithm<ImportanceRunState, ImportancePath> => {
+      make: (config): Algorithm<ImportanceRunState, ImportancePath> => {
         const total = num(config, 'numSamples')
         const batch = num(config, 'batchSize')
         return {
@@ -174,8 +173,8 @@ export function importanceMethod(
               importanceDraw(
                 program,
                 undefined,
-                { key: foldIn(key, 0), ...(options.proposal === undefined ? {} : { proposal: options.proposal }) },
-                s.n + i,
+                { key: ctx.key, ...(options.proposal === undefined ? {} : { proposal: options.proposal }) },
+                i,
               ),
             )
             const traces: ProgramTrace[] = drawn.map((d) => d.trace)

@@ -5,7 +5,7 @@ import { foldIn, key, normal } from '../../random/index.ts'
 import { full, item } from '../../tensor/index.ts'
 import { decodeState, encodeState, session } from '../../trace/index.ts'
 import { runAnytimeAsync } from '../inference/index.ts'
-import { sbc } from './sbc.ts'
+import { type SbcOptions, sbcReplication, sbcSummary } from './sbc.ts'
 import { sbcMethod } from './sbc-method.ts'
 
 // m ~ N(0, 1), y ~ N(m, 1): the posterior is N(y / 2, 1 / 2). `narrow` scales the posterior's width.
@@ -22,15 +22,20 @@ const problem = (narrow: number) => ({
 
 const lostDraws = () => ({ m: Array.from(full([19], Number.NaN).data) })
 
+// A session on seed 0 gives step t the key foldIn(foldIn(key(0), 1), t), and a step is one replication at that key.
+const ranksOf = (p: Pick<SbcOptions<number>, 'simulate' | 'fit' | 'numRanks'>, n: number): number[] =>
+  Array.from({ length: n }, (_, t) => sbcReplication({ ...p, key: foldIn(foldIn(key(0), 1), t) }, 0)['m'] as number)
+
 describe('sbcMethod', () => {
-  it('takes a replication a step and ranks the truth exactly as sbc does', () => {
+  it('takes a replication a step and ranks the truth as sbcReplication does at the key of the step', () => {
     const p = problem(1)
-    const method = sbcMethod({ ...p, key: key(3), replications: 30 })
+    const method = sbcMethod({ ...p, replications: 30 })
     const s = session(method, { steps: 30, mode: 'eager' })
-    const whole = sbc({ ...p, key: key(3), replications: 30 })
+    const ranks = ranksOf(p, 30)
+    const whole = sbcSummary({ m: ranks }, { numRanks: 19, nullSimulations: 400 })
     expect(s.t).toBe(30)
     expect(s.status).toBe('completed')
-    expect(s.state.ranks['m']).toEqual(whole.quantities[0]?.ranks)
+    expect(s.state.ranks['m']).toEqual(ranks)
     expect(method.result(s.state)?.quantities[0]?.histogram).toEqual(whole.quantities[0]?.histogram)
   })
 
@@ -38,17 +43,17 @@ describe('sbcMethod', () => {
     const p = problem(1)
     // No draw is a number for a dataset above 1.
     const patchy = { ...p, fit: (y: number, k: ReturnType<typeof key>) => (y > 1 ? lostDraws() : p.fit(y, k)) }
-    const method = sbcMethod({ ...patchy, key: key(3), replications: 30 })
+    const method = sbcMethod({ ...patchy, replications: 30 })
     const s = session(method, { steps: 30, mode: 'eager' })
     expect(s.state.lost).toBeGreaterThan(0)
     expect(s.state.lost).toBeLessThan(30)
     expect([s.t, s.status]).toEqual([30, 'diverged'])
-    expect(s.state.ranks['m']).toEqual(sbc({ ...patchy, key: key(3), replications: 30 }).quantities[0]?.ranks)
+    expect(s.state.ranks['m']).toEqual(ranksOf(patchy, 30))
   })
 
   it('stops at the tenth replication when the fit never gives a number', () => {
     const p = problem(1)
-    const method = sbcMethod({ ...p, fit: lostDraws, key: key(3), replications: 30 })
+    const method = sbcMethod({ ...p, fit: lostDraws, replications: 30 })
     const s = session(method, { steps: 30, mode: 'eager' })
     expect([s.t, s.status]).toEqual([10, 'diverged'])
   })

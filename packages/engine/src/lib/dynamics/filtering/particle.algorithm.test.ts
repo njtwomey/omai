@@ -25,37 +25,38 @@ const model = {
 } as unknown as ParticleModel
 const zs = [[0.3], [0.9], [0.5], [1.4], [1.1], [1.8]]
 
-// What the functions returned before they became runs of the algorithms (20 particles, 13 significant digits).
+// What the functions returned before they became runs of the algorithms (20 particles, 13 significant digits), pinned
+// again when the steps came to draw from their step keys (D1).
 const OLD: Record<string, { means: number[]; logEvidence: number; ess: number[]; resampled: boolean[] }> = {
   multinomial: {
-    means: [0.1530116710346, 0.5580007875811, 0.4944481574307, 1.038383244274, 1.086141441923, 1.636893642921],
-    logEvidence: -6.686652153037,
-    ess: [20, 13.23980124407, 14.67085657711, 11.7998406578, 13.52204806913, 17.51977500132],
-    resampled: [false, true, false, true, true, false],
+    means: [0.0689496897545, 0.5408204935783, 0.5218137880037, 1.002190255945, 1.04707078794, 1.338425160884],
+    logEvidence: -6.405747494902,
+    ess: [20, 12.49521692891, 14.79415814208, 11.60439391002, 16.61631936104, 15.22721808664],
+    resampled: [false, true, false, true, false, false],
   },
   systematic: {
-    means: [0.1530116710346, 0.651391282326, 0.5708582458872, 1.015447493945, 1.041083049429, 1.420064836476],
-    logEvidence: -6.549725028908,
-    ess: [20, 13.23980124407, 13.98375725696, 16.30167124685, 11.37231584154, 19.33731288642],
+    means: [0.0689496897545, 0.4947835966172, 0.476902958517, 0.8493047303656, 0.9626621343514, 1.539565379678],
+    logEvidence: -7.341732753758,
+    ess: [20, 12.49521692891, 13.3599769774, 16.85123340474, 12.12745419815, 17.33704101522],
     resampled: [false, true, true, false, true, false],
   },
   stratified: {
-    means: [0.1530116710346, 0.5692551147119, 0.5638859515891, 0.951949505556, 1.129644098744, 1.550194045076],
-    logEvidence: -6.727535189837,
-    ess: [20, 13.23980124407, 13.82073654674, 16.68368176887, 10.89558923965, 16.27748618931],
-    resampled: [false, true, true, false, true, false],
+    means: [0.0689496897545, 0.5562738318696, 0.410382161896, 0.8439179244667, 0.9808085996171, 1.480319316],
+    logEvidence: -6.978494708109,
+    ess: [20, 12.49521692891, 14.55701278081, 12.10655302121, 13.36562036204, 18.00236304885],
+    resampled: [false, true, false, true, true, false],
   },
   residual: {
-    means: [0.1530116710346, 0.6026303146558, 0.500642508035, 0.7180572936244, 0.9943684253932, 1.297788280265],
-    logEvidence: -7.318437200023,
-    ess: [20, 13.23980124407, 14.07981948781, 11.20354157266, 15.17996623332, 12.89993878178],
-    resampled: [false, true, false, true, false, true],
+    means: [0.0689496897545, 0.663675881495, 0.5389063749519, 0.9940894026243, 1.024407089673, 1.519013815751],
+    logEvidence: -6.966134568327,
+    ess: [20, 12.49521692891, 13.80235318654, 16.31373953426, 11.84207982049, 19.07589603974],
+    resampled: [false, true, true, false, true, false],
   },
 }
 const OLD_APF = {
-  means: [0.07864041265183, 0.6050397061491, 0.5574855687913, 1.162489826567, 1.083672858062, 1.325600281476],
-  logEvidence: -7.044495786179,
-  ess: [18.41517095258, 11.77303127798, 18.60735250074, 17.07623649845, 18.63353350567, 18.01884325002],
+  means: [0.1004867524188, 0.603474473458, 0.5073696866503, 0.9558060324657, 1.077939356624, 1.343163658644],
+  logEvidence: -7.441900489982,
+  ess: [17.88667705278, 14.76076973113, 18.20658478156, 15.85151901357, 17.41266627417, 14.14589917478],
 }
 
 const near = (a: ArrayLike<number>, b: readonly number[]): void => {
@@ -69,7 +70,7 @@ describe('particle filter algorithms', () => {
   it('are the filters: the algorithm run to the end gives the numbers the functions gave before', () => {
     for (const [scheme, old] of Object.entries(OLD)) {
       const options = { particles: 20, key: key(1), resampling: scheme as Resampling, essThreshold: 0.7 }
-      const s = runAlgorithm(bootstrapParticleAlgorithm(model, zs, options), { maxSteps: zs.length }).state
+      const s = runAlgorithm(bootstrapParticleAlgorithm(model, zs, options), { maxSteps: zs.length, key: key(1) }).state
       near(Float64Array.from(s.means.flatMap((m) => Array.from(m))), old.means)
       near(s.ess, old.ess)
       expect(s.resampled).toEqual(old.resampled)
@@ -78,8 +79,9 @@ describe('particle filter algorithms', () => {
       expect(fn.logEvidence).toBe(s.logEvidence)
       expect(fn.ess).toEqual(s.ess)
     }
-    const a = runAlgorithm(auxiliaryParticleAlgorithm(model, zs, { particles: 20, key: key(2) }), {
+    const a = runAlgorithm(auxiliaryParticleAlgorithm(model, zs, { particles: 20 }), {
       maxSteps: zs.length,
+      key: key(2),
     }).state
     near(Float64Array.from(a.means.flatMap((m) => Array.from(m))), OLD_APF.means)
     near(a.ess, OLD_APF.ess)
@@ -89,8 +91,8 @@ describe('particle filter algorithms', () => {
 
   it('have a state that is JSON, and a run resumes from a checkpoint to the same end', () => {
     for (const alg of [
-      bootstrapParticleAlgorithm(model, zs, { particles: 30, key: key(4), essThreshold: 0.9 }),
-      auxiliaryParticleAlgorithm(model, zs, { particles: 30, key: key(5) }),
+      bootstrapParticleAlgorithm(model, zs, { particles: 30, essThreshold: 0.9 }),
+      auxiliaryParticleAlgorithm(model, zs, { particles: 30 }),
     ]) {
       const whole = runAlgorithm(alg, { maxSteps: zs.length }).state
       const half = runAlgorithm(alg, { maxSteps: 3 }).state
@@ -103,7 +105,7 @@ describe('particle filter algorithms', () => {
 
   it('logs its contract by path with the right shapes', () => {
     const rec = recorder()
-    runAlgorithm(bootstrapParticleAlgorithm(model, zs, { particles: 16, key: key(1) }), {
+    runAlgorithm(bootstrapParticleAlgorithm(model, zs, { particles: 16 }), {
       maxSteps: 4,
       tracer: rec,
       policy: { ...policies.minimal, metrics: true, tensors: true, roles: ['output'], detail: 'full' },
@@ -123,7 +125,7 @@ describe('particle filter algorithms', () => {
 
   it('keeps its weights a distribution, its ESS within (0, N] and its ancestors indices of the cloud', () => {
     const N = 25
-    const s = runAlgorithm(bootstrapParticleAlgorithm(model, zs, { particles: N, key: key(9), essThreshold: 1 }), {
+    const s = runAlgorithm(bootstrapParticleAlgorithm(model, zs, { particles: N, essThreshold: 1 }), {
       maxSteps: zs.length,
     }).state
     for (const w of s.weights) expect(Math.abs(Array.from(w).reduce((a, b) => a + b, 0) - 1)).toBeLessThan(1e-12)
@@ -136,12 +138,9 @@ describe('particle filter algorithms', () => {
   it('with a Gaussian model the evidence tracks the Kalman filter, through the bridge from the nonlinear form', () => {
     const lin = { f: (x: Value) => x, h: (x: Value) => x, Q: [[q]], R: [[r]], x0: [0], P0: [[1]] }
     const exact = kalmanFilter({ F: [[1]], H: [[1]], Q: [[q]], R: [[r]], x0: [0], P0: [[1]] }, zs)
-    const s = runAlgorithm(
-      bootstrapParticleAlgorithm(gaussianParticleModel(lin), zs, { particles: 3000, key: key(1) }),
-      {
-        maxSteps: zs.length,
-      },
-    ).state
+    const s = runAlgorithm(bootstrapParticleAlgorithm(gaussianParticleModel(lin), zs, { particles: 3000 }), {
+      maxSteps: zs.length,
+    }).state
     const truth = toFlat(exact.means)
     s.means.forEach((m, i) => {
       expect(Math.abs((m[0] ?? 0) - (truth[i] ?? 0))).toBeLessThan(0.06)
@@ -153,7 +152,6 @@ describe('particle filter algorithms', () => {
       const s = runAlgorithm(
         bootstrapParticleAlgorithm(model, zs, {
           particles: 20,
-          key: key(1),
           resampling: resamplers.make({ kind: name }),
         }),
         { maxSteps: zs.length },

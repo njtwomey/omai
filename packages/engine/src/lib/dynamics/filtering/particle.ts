@@ -260,7 +260,6 @@ export interface ParticleAlgorithmOptions {
   readonly resampling?: Resampling
   /** Resample when ESS / N falls below this (default 0.5; 1 resamples every step). */
   readonly essThreshold?: number
-  readonly key?: Key
 }
 
 /** What {@link bootstrapParticleAlgorithm} and {@link auxiliaryParticleAlgorithm} write. */
@@ -305,7 +304,6 @@ function pfAlgorithm(
   const N = options.particles ?? 500
   const scheme = options.resampling ?? 'systematic'
   const threshold = options.essThreshold ?? 0.5
-  const root = options.key ?? makeKey(0)
   if (auxiliary && model.predict === undefined)
     throw new OmaiError('value', 'auxiliaryParticleFilter: the model needs predict')
   const zAt = (t: number): Value => reshape(sliceAxis(Z, 0, t, t + 1), Z.shape.slice(1))
@@ -314,9 +312,9 @@ function pfAlgorithm(
     name,
     config: { particles: N, resampling: scheme, threshold, steps: T },
     schema: withContract(channels({}), pfContract),
-    init: () => ({
+    init: (key) => ({
       t: 0,
-      particles: model.initial(foldIn(root, 0), N),
+      particles: model.initial(key, N),
       logW: new Float64Array(N).fill(-Math.log(N)),
       logEvidence: 0,
       ancestors: identity,
@@ -328,7 +326,7 @@ function pfAlgorithm(
     }),
     step: (s, ctx) => {
       const t = ctx.t
-      const kt = foldIn(root, t + 1)
+      const kt = ctx.key
       let particles = s.particles
       let logW = s.logW
       let firstStage = new Float64Array(N)
@@ -407,7 +405,7 @@ function pfAlgorithm(
  *
  * @param model - Initial distribution, transition and likelihood.
  * @param observations - `[T, ...]`.
- * @param options - Particle count, resampling scheme, ESS threshold and key.
+ * @param options - Particle count, resampling scheme and ESS threshold (the run gives the keys).
  * @returns The algorithm; it is done after the last observation.
  * @concept particle-filter
  * @index algorithm Bootstrap particle filter.
@@ -422,8 +420,8 @@ function pfAlgorithm(
  *   transition: (k, x) => add(x, mul(normal(k, x.shape), 0.1)),
  *   logLikelihood: (z, x) => mul(sum(square(sub(x, z)), -1), -0.5),
  * }
- * const alg = filtering.bootstrapParticleAlgorithm(model, [[0.5], [0.4]], { particles: 50, key: key(1) })
- * runAlgorithm(alg, { maxSteps: 2 }).state.ess.length // => 2
+ * const alg = filtering.bootstrapParticleAlgorithm(model, [[0.5], [0.4]], { particles: 50 })
+ * runAlgorithm(alg, { key: key(1), maxSteps: 2 }).state.ess.length // => 2
  * ```
  */
 export function bootstrapParticleAlgorithm(
@@ -441,7 +439,7 @@ export function bootstrapParticleAlgorithm(
  *
  * @param model - The model, with `predict`.
  * @param observations - `[T, ...]`.
- * @param options - Particle count, resampling scheme and key.
+ * @param options - Particle count and resampling scheme (the run gives the keys).
  * @returns The algorithm; it is done after the last observation.
  * @throws OmaiError with code `value` when the model has no `predict`.
  * @concept particle-filter
@@ -458,8 +456,8 @@ export function bootstrapParticleAlgorithm(
  *   predict: (x) => x,
  *   logLikelihood: (z, x) => mul(sum(square(sub(x, z)), -1), -0.5),
  * }
- * const alg = filtering.auxiliaryParticleAlgorithm(model, [[0.5]], { particles: 50, key: key(2) })
- * runAlgorithm(alg, { maxSteps: 1 }).state.resampled // => [true]
+ * const alg = filtering.auxiliaryParticleAlgorithm(model, [[0.5]], { particles: 50 })
+ * runAlgorithm(alg, { key: key(2), maxSteps: 1 }).state.resampled // => [true]
  * ```
  */
 export function auxiliaryParticleAlgorithm(
@@ -477,7 +475,7 @@ function runPf(
   options: ParticleOptions,
   auxiliary: boolean,
 ): ParticleFilterResult {
-  const { particles, resampling, essThreshold, key, ...run } = options
+  const { particles, resampling, essThreshold, ...run } = options
   const algorithm = pfAlgorithm(
     name,
     model,
@@ -486,7 +484,6 @@ function runPf(
       ...(particles === undefined ? {} : { particles }),
       ...(resampling === undefined ? {} : { resampling }),
       ...(essThreshold === undefined ? {} : { essThreshold }),
-      ...(key === undefined ? {} : { key }),
     },
     auxiliary,
   )

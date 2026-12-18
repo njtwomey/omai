@@ -20,7 +20,7 @@ describeAlgorithmChannels([
   algorithmRow(() => S.lttbAlgorithm(i, x, 12), lttbChannels, 12),
   algorithmRow(() => S.adaptiveFilterAlgorithm('lms', x, d, { taps: 4 }), adaptiveFilterChannels, 60),
   algorithmRow(() => S.emdAlgorithm(x, { maxImfs: 2 }), emdChannels, 60),
-  algorithmRow(() => S.eemdAlgorithm(x, { key: key(1), trials: 3, maxImfs: 2 }), eemdChannels, 3),
+  algorithmRow(() => S.eemdAlgorithm(x, { trials: 3, maxImfs: 2 }), eemdChannels, 3),
   algorithmRow(() => S.ceemdanAlgorithm(x, { key: key(1), trials: 3, maxImfs: 2 }), ceemdanChannels, 3),
   algorithmRow(() => S.vmdAlgorithm(x, { k: 2 }), vmdChannels, 60),
   algorithmRow(() => S.dtwAlgorithm(x, d), dtwChannels, 60, [() => S.dtwAlgorithm([1, 2, 3, 2], [1, 3, 3])]),

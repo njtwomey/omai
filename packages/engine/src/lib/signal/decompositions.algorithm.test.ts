@@ -22,7 +22,8 @@ const energy = (a: ArrayLike<number>): number => Array.from(a).reduce((p, q) => 
 const total = (a: ArrayLike<number>): number => Array.from(a).reduce((p, q) => p + q, 0)
 
 describe('emd, eemd and ceemdan give what they gave before, exactly', () => {
-  // Taken from the previous implementation: squared sums, residue sums and samples of the results.
+  // Taken from the previous implementation: squared sums, residue sums and samples of the results (EEMD's pinned again
+  // when its trials came to draw their noise from the step keys, D1).
   it('emd', () => {
     const d = emd(x)
     expect(d.imfs.shape).toEqual([3, n])
@@ -38,11 +39,11 @@ describe('emd, eemd and ceemdan give what they gave before, exactly', () => {
     const e = eemd(x, { key: key(1), trials: 6, maxImfs: 3 })
     expect([e.imfs.shape, energy(toFlat(e.imfs)), total(toFlat(e.residue))]).toEqual([
       [3, n],
-      expect.closeTo(487.3300803722296, 6),
-      expect.closeTo(81.61295402567936, 6),
+      expect.closeTo(350.55133676080453, 6),
+      expect.closeTo(127.85267842907953, 6),
     ])
     const auto = eemd(x, { key: key(1), trials: 4 })
-    expect([auto.imfs.shape, energy(toFlat(auto.imfs))]).toEqual([[4, n], expect.closeTo(605.3293728220918, 6)])
+    expect([auto.imfs.shape, energy(toFlat(auto.imfs))]).toEqual([[5, n], expect.closeTo(937.0938543902565, 6)])
     const c = ceemdan(x, { key: key(2), trials: 5, maxImfs: 3 })
     expect([c.imfs.shape, energy(toFlat(c.imfs)), total(toFlat(c.residue))]).toEqual([
       [3, n],
@@ -93,7 +94,7 @@ describe('the EMD algorithms: state, paths, invariants', () => {
   })
 
   it('eemd: a state that is JSON resumes, and the average is built one member at a time', () => {
-    const alg = eemdAlgorithm(x, { key: key(1), trials: 6, maxImfs: 3 })
+    const alg = eemdAlgorithm(x, { trials: 6, maxImfs: 3 })
     const whole = runAlgorithm(alg, { maxSteps: 10 })
     const half = runAlgorithm(alg, { maxSteps: 2 }).state
     expect(half.trial).toBe(2)

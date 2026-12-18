@@ -1,19 +1,17 @@
 /**
  * The slot of the streaming quantile sketches that varies as an option table: Greenwald-Khanna (a deterministic rank
- * error epsilon), KLL (a size parameter k and a key for its coins) and P-squared (five markers for one quantile), each
+ * error epsilon), KLL (a size parameter k; its coins come from the run's keys) and P-squared (five markers for one quantile), each
  * with its own knob. The table is one `union` space for controls and grids, and builds the stepped algorithm for a stream.
  */
 
-import type { Key } from '../random/index.ts'
 import { dict, int, knobOption, type Option, type OptionTable, optionTable, real } from '../space/index.ts'
 import type { Algorithm } from '../trace/index.ts'
 import { gkSummaryAlgorithm, kllSketchAlgorithm, p2Algorithm, type QuantileSketchPath } from './quantiles.ts'
 
-/** The stream a sketch reads, the quantiles it reports, and the key of the randomised sketches. */
+/** The stream a sketch reads and the quantiles it reports (a randomised sketch draws its coins from the run's keys). */
 export interface SketchInput {
   readonly items: readonly number[]
   readonly quantiles?: readonly number[]
-  readonly key: Key
 }
 
 /** Builds the stepped algorithm of a sketch for a stream. */
@@ -47,8 +45,7 @@ function sketch(
  * @example
  * ```ts
  * import { quantileSketches } from 'omai-engine/sketches'
- * import { key } from 'omai-engine/random'
- * quantileSketches.make({ kind: 'kll', k: 16 })({ items: [1, 2, 3], key: key(0) }).name // => 'sketches/kll'
+ * quantileSketches.make({ kind: 'kll', k: 16 })({ items: [1, 2, 3] }).name // => 'sketches/kll'
  * ```
  */
 export const quantileSketches: OptionTable<QuantileSketchBuilder, QuantileSketchProperties> = optionTable(
@@ -71,7 +68,6 @@ export const quantileSketches: OptionTable<QuantileSketchBuilder, QuantileSketch
       (k) => (input) =>
         kllSketchAlgorithm({
           k: k('k'),
-          key: input.key,
           items: input.items,
           ...(input.quantiles === undefined ? {} : { quantiles: input.quantiles }),
         }) as unknown as Algorithm<unknown, QuantileSketchPath>,

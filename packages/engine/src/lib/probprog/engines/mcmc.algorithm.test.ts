@@ -19,7 +19,7 @@ const options = { key: key(4), numChains: 2, numWarmup: 60, numDraws: 30 }
 
 describe('mcmcAlgorithm', () => {
   it('finds a start per chain, then samples, and gives the posterior of mcmc', () => {
-    const run = runAlgorithm(mcmcAlgorithm(model, undefined, options), { maxSteps: 20 })
+    const run = runAlgorithm(mcmcAlgorithm(model, undefined, options), { maxSteps: 20, key: options.key })
     expect([run.status, run.steps]).toEqual(['converged', 3])
     expect(run.state.starts).toHaveLength(2)
     expect(run.state.chains?.numDraws).toBe(30)
@@ -97,8 +97,8 @@ describe('mcmcAlgorithm', () => {
 describe('initialParamsAlgorithm and inferDiscreteAlgorithm', () => {
   it('tries starting points one per step and equals findInitialParams', () => {
     const um = potentialEnergy(model, undefined)
-    const alg = initialParamsAlgorithm(um, model, undefined, { key: key(3) })
-    const run = runAlgorithm(alg, { maxSteps: 10 })
+    const alg = initialParamsAlgorithm(um, model, undefined, {})
+    const run = runAlgorithm(alg, { maxSteps: 10, key: key(3) })
     expect(run.status).toBe('converged')
     const direct = findInitialParams(um, model, undefined, { key: key(3) })
     expect(Array.from(run.state.last?.unconstrained ?? [])).toEqual(Array.from(direct.unconstrained))
@@ -116,7 +116,7 @@ describe('initialParamsAlgorithm and inferDiscreteAlgorithm', () => {
       observe('y', normal(add(mu, mul(c, 2)), 1), 1.4)
     }
     const values = { mu: tensor(0.3) }
-    const run = runAlgorithm(inferDiscreteAlgorithm(m, undefined, values, key(1)), { maxSteps: 10 })
+    const run = runAlgorithm(inferDiscreteAlgorithm(m, undefined, values), { maxSteps: 10 })
     expect([run.status, run.steps]).toEqual(['converged', 2])
     expect(Object.keys(run.state.fixed).sort()).toEqual(['c', 'mu'])
     expect(toFlat(asTensor(run.state.fixed['c'] as never))).toEqual(

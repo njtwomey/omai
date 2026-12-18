@@ -60,13 +60,14 @@ describe('gkSummaryAlgorithm', () => {
 })
 
 describe('kllSketchAlgorithm', () => {
-  it('compacts as the stream grows and equals kllSketch with the same key', () => {
-    const run = runAlgorithm(kllSketchAlgorithm({ k: 32, key: key(4), items }), { maxSteps: 2000 })
+  it('compacts as the stream grows and keeps the levels kllSketch keeps', () => {
+    const run = runAlgorithm(kllSketchAlgorithm({ k: 32, items }), { maxSteps: 2000, key: key(4) })
     expect(run.state.count).toBe(1000)
     expect(run.state.compactions).toBeGreaterThan(0)
     const direct = kllSketch({ k: 32, key: key(4) })
     for (const v of items) direct.add(v)
-    expect(run.state.levels).toEqual(direct.levels())
+    // The coins of a run come from its step keys, so the values kept differ from the sketch's; the sizes do not.
+    expect(run.state.levels.map((l) => l.length)).toEqual(direct.levels().map((l) => l.length))
     const stored = run.state.levels.reduce((s, l) => s + l.length, 0)
     expect(stored).toBeLessThan(200)
     // Total weight is preserved: sum of 2^h over stored values equals the count.
@@ -74,7 +75,7 @@ describe('kllSketchAlgorithm', () => {
   })
 
   it('resumes the coin stream exactly from a JSON state', () => {
-    const alg = kllSketchAlgorithm({ k: 16, key: key(9), items })
+    const alg = kllSketchAlgorithm({ k: 16, items })
     const whole = runAlgorithm(alg, { maxSteps: 2000 })
     for (const cut of [100, 517]) {
       const part = runAlgorithm(alg, { maxSteps: cut }).state
@@ -85,7 +86,7 @@ describe('kllSketchAlgorithm', () => {
       expect(rest.state.levels).toEqual(whole.state.levels)
       expect(rest.state.coins).toBe(whole.state.coins)
     }
-    expect(() => kllSketchAlgorithm({ k: 4, key: key(0), items })).toThrow(/at least 8/)
+    expect(() => kllSketchAlgorithm({ k: 4, items })).toThrow(/at least 8/)
   })
 })
 
@@ -110,7 +111,7 @@ describe('quantileSketches', () => {
   it('names the sketches, builds a stepped algorithm for each and reports their properties', () => {
     expect(quantileSketches.names).toEqual(['greenwald-khanna', 'kll', 'p2'])
     for (const kind of quantileSketches.names) {
-      const run = runAlgorithm(quantileSketches.make({ kind })({ items: items.slice(0, 300), key: key(1) }), {
+      const run = runAlgorithm(quantileSketches.make({ kind })({ items: items.slice(0, 300) }), {
         maxSteps: 400,
       })
       expect(run.status).toBe('completed')

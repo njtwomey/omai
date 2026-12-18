@@ -690,7 +690,8 @@ export const initialParamsChannels: ChannelTable<InitialParamsChannels> = {
  * @param um - The unconstrained model.
  * @param model - The program.
  * @param data - Its data.
- * @param options - Key, strategy (default {@link initToUniform}) and the number of tries (default 100).
+ * @param options - Strategy (default {@link initToUniform}) and the number of tries (default 100); each try draws from
+ *   its step key.
  * @returns The algorithm; the point is the final state's `last`.
  * @throws OmaiError (while stepping) when the program fails on the last try.
  * @concept log-density
@@ -702,14 +703,14 @@ export const initialParamsChannels: ChannelTable<InitialParamsChannels> = {
  * import { key } from 'omai-engine/random'
  * import { runAlgorithm } from 'omai-engine/trace'
  * const model = () => { sample('x', normal(0, 1)) }
- * runAlgorithm(initialParamsAlgorithm(potentialEnergy(model, undefined), model, undefined, { key: key(0) }), { maxSteps: 5 }).status // => 'converged'
+ * runAlgorithm(initialParamsAlgorithm(potentialEnergy(model, undefined), model, undefined, {}), { key: key(0), maxSteps: 5 }).status // => 'converged'
  * ```
  */
 export function initialParamsAlgorithm<D = void>(
   um: UnconstrainedModel,
   model: Model<D>,
   data: D,
-  options: { readonly key: Key; readonly strategy?: InitStrategy; readonly maxTries?: number },
+  options: { readonly strategy?: InitStrategy; readonly maxTries?: number },
 ): Algorithm<InitialParamsState, InitPath> {
   const strategy = options.strategy ?? initToUniform()
   const maxTries = options.maxTries ?? 100
@@ -721,7 +722,7 @@ export function initialParamsAlgorithm<D = void>(
     init: () => ({ tries: 0, last: null }),
     step: (st, ctx) => {
       const i = st.tries
-      const k = foldIn(options.key, i)
+      const k = ctx.key
       let count = 0
       const values: Record<string, Value> = {}
       const placed = handle(seed(enumerate(model), foldIn(k, 1 << 20)), () => ({
@@ -837,7 +838,10 @@ export function findInitialParams<D = void>(
   options: { readonly key: Key; readonly strategy?: InitStrategy; readonly maxTries?: number },
 ): InitialParams {
   const maxTries = options.maxTries ?? 100
-  const { last } = runAlgorithm(initialParamsAlgorithm(um, model, data, options), { maxSteps: maxTries }).state
+  const { last } = runAlgorithm(initialParamsAlgorithm(um, model, data, options), {
+    key: options.key,
+    maxSteps: maxTries,
+  }).state
   return (
     last ?? {
       unconstrained: Float64Array.from(toFlat(zeros([um.dim]))),

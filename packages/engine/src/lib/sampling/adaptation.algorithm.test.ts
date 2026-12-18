@@ -25,7 +25,7 @@ const hmcFor = (p: { stepSize: number; inverseMassMatrix: Float64Array }) =>
 
 describe('findReasonableStepSizeAlgorithm', () => {
   it('tries one step size per step, flips direction once and agrees with the function', () => {
-    const alg = findReasonableStepSizeAlgorithm(kernelFor, kernelFor(1).init([0.05]), { key: key(0) })
+    const alg = findReasonableStepSizeAlgorithm(kernelFor, kernelFor(1).init([0.05]), {})
     const run = runAlgorithm(alg, { maxSteps: 100 })
     expect(run.status).toBe('converged')
     expect(run.steps).toBe(run.state.tries)
@@ -38,7 +38,7 @@ describe('findReasonableStepSizeAlgorithm', () => {
     for (const value of [0, Number.NaN]) {
       const target = numericTarget(() => value, 1, { grad: () => [value] })
       const f = (stepSize: number) => hmcKernel(target, { stepSize, numIntegrationSteps: 1 })
-      const alg = findReasonableStepSizeAlgorithm(f, f(1).init([0]), { key: key(1), maxIter: 2000 })
+      const alg = findReasonableStepSizeAlgorithm(f, f(1).init([0]), { maxIter: 2000 })
       const run = runAlgorithm(alg, { maxSteps: 2000 })
       expect(run.status).toBe('failed')
       expect(alg.reason?.(run.state, run.steps, run.status)).toContain('limit of the floating-point numbers')
@@ -46,7 +46,7 @@ describe('findReasonableStepSizeAlgorithm', () => {
   })
 
   it('serialises, resumes, and logs the size, acceptance and direction', () => {
-    const alg = findReasonableStepSizeAlgorithm(kernelFor, kernelFor(1).init([0.05]), { key: key(0) })
+    const alg = findReasonableStepSizeAlgorithm(kernelFor, kernelFor(1).init([0.05]), {})
     const whole = runAlgorithm(alg, { maxSteps: 100 })
     const part = runAlgorithm(alg, { maxSteps: 2 }).state
     const rest = runAlgorithm(alg, {
@@ -148,9 +148,9 @@ describe('the target acceptance of the adapters', () => {
   // Out of (0, 1) the search and the warm-up used to finish with a step size of 1e-130 or 1e130, as a success.
   it('is refused outside (0, 1)', () => {
     for (const targetAcceptance of [0, 1, 80, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, Number.NaN]) {
-      expect(() =>
-        findReasonableStepSizeAlgorithm(kernelFor, kernelFor(1).init([0.05]), { key: key(0), targetAcceptance }),
-      ).toThrow(/targetAcceptance/)
+      expect(() => findReasonableStepSizeAlgorithm(kernelFor, kernelFor(1).init([0.05]), { targetAcceptance })).toThrow(
+        /targetAcceptance/,
+      )
       expect(() =>
         windowAdaptationAlgorithm(1, hmcFor, Float64Array.of(0), { numWarmup: 20, targetAcceptance }),
       ).toThrow(/targetAcceptance/)

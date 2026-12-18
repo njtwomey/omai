@@ -5,7 +5,6 @@
  * public API: `lib/sketches/observables.test.ts` reads it, with the exemptions beside it.
  */
 
-import { key } from '../lib/random/index.ts'
 import * as sketches from '../lib/sketches/index.ts'
 import { arange, full, mod, mul, toFlat } from '../lib/tensor/index.ts'
 import { failureFixture, type ObservableCase, simulationCase } from '../lib/trace/index.ts'
@@ -34,9 +33,9 @@ const table: ObservableCase[] = [
   simulationCase('hyperLogLogAlgorithm', () => sketches.hyperLogLogAlgorithm({ items: stream, precision: 4 }), {
     steps,
   }),
-  simulationCase('kllSketchAlgorithm', () => sketches.kllSketchAlgorithm({ k: 8, key: key(0), items: stream }), {
+  simulationCase('kllSketchAlgorithm', () => sketches.kllSketchAlgorithm({ k: 8, items: stream }), {
     steps,
-    failure: failureFixture(() => sketches.kllSketchAlgorithm({ k: 8, key: key(0), items: lost })),
+    failure: failureFixture(() => sketches.kllSketchAlgorithm({ k: 8, items: lost })),
   }),
   simulationCase('p2Algorithm', () => sketches.p2Algorithm({ p: 0.5, items: stream }), {
     steps,

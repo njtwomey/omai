@@ -6,7 +6,6 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import type { Key } from '../random/index.ts'
 import {
   type DictSpace,
   dict,
@@ -30,9 +29,8 @@ import {
 } from './rejection.ts'
 import type { ChainProposal, LogDensity } from './target.ts'
 
-/** What an exact sampler is given: the key and number of draws, and the target in the form the method needs. */
+/** What an exact sampler is given: the number of draws and the target in the form the method needs (the run gives the keys). */
 export interface RejectionProblem {
-  readonly key: Key
   readonly n: number
   /** The target as a log density (rejection sampling; adaptive rejection also needs its gradient). */
   readonly target?: LogDensity
@@ -99,7 +97,6 @@ export const rejectionSamplers: OptionTable<RejectionSampler, RejectionSamplerPr
         needs('a target', p.target !== undefined, 'rejection')
         needs('a proposal', p.proposal !== undefined, 'rejection')
         return rejectionAlgorithm(p.target as LogDensity, p.proposal as ChainProposal, {
-          key: p.key,
           n: p.n,
           logEnvelope: k('logEnvelope'),
           maxProposals: k('maxProposals'),
@@ -117,7 +114,6 @@ export const rejectionSamplers: OptionTable<RejectionSampler, RejectionSamplerPr
       (k) => (p) => {
         needs('a target with a gradient', p.target?.hasGradient === true, 'adaptive')
         return adaptiveRejectionAlgorithm(p.target as LogDensity, {
-          key: p.key,
           n: p.n,
           initialPoints: [-k('spread'), k('spread')],
           maxPoints: k('maxPoints'),
@@ -140,7 +136,6 @@ export const rejectionSamplers: OptionTable<RejectionSampler, RejectionSamplerPr
       (k) => (p) => {
         needs('a density', p.density !== undefined, 'ratio-of-uniforms')
         return ratioOfUniformsAlgorithm(p.density as (x: number) => number, {
-          key: p.key,
           n: p.n,
           range: [-k('range'), k('range')],
           maxProposals: k('maxProposals'),
@@ -193,7 +188,7 @@ export const rejectionSamplerChannels: ChannelTable<RejectionSamplerChannels> = 
  * The steppable algorithm a configuration of the `rejectionSamplers` slot builds for a problem.
  *
  * @param config - The option and its knobs, such as `{ kind: 'adaptive', maxPoints: 20 }`.
- * @param problem - The key, the number of draws, and the target in the form the method needs.
+ * @param problem - The number of draws and the target in the form the method needs.
  * @returns The algorithm; one step is one proposal.
  * @throws OmaiError with code `value` when the problem lacks what the method needs.
  * @concept rejection-sampling
@@ -202,7 +197,7 @@ export const rejectionSamplerChannels: ChannelTable<RejectionSamplerChannels> = 
  * import { numericTarget, rejectionSampler } from 'omai-engine/sampling'
  * import { key } from 'omai-engine/random'
  * const t = numericTarget((x) => -0.5 * (x[0] ?? 0) ** 2, 1, { grad: (x) => [-(x[0] ?? 0)] })
- * rejectionSampler({ kind: 'adaptive' }, { key: key(0), n: 5, target: t }).name // => 'adaptive-rejection'
+ * rejectionSampler({ kind: 'adaptive' }, { n: 5, target: t }).name // => 'adaptive-rejection'
  * ```
  */
 export function rejectionSampler(

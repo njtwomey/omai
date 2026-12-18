@@ -36,7 +36,8 @@ const pendulum: NonlinearModel = {
 }
 const zs = [[0.5], [0.52], [0.4], [0.3], [0.1], [-0.1]]
 
-// The numbers the functions returned before they became runs of the algorithms (13 significant digits).
+// The numbers the functions returned before they became runs of the algorithms (13 significant digits); the ensemble's
+// pinned again when its steps came to draw from their step keys (D1).
 const OLD = {
   ekf: {
     means: [
@@ -61,10 +62,10 @@ const OLD = {
   },
   enkf: {
     means: [
-      0.4931286063986, -0.4726851699349, 0.478879107765, -0.9996339413934, 0.3757691447566, -1.446393434643,
-      0.2345573397919, -1.818242375882, 0.06642609675907, -1.994979630342, -0.1339474157143, -2.048306437593,
+      0.5693415501624, -0.5876895622865, 0.5006894360431, -1.078418366305, 0.4034516627957, -1.568682162364,
+      0.2446533031289, -1.945646400191, 0.0536568746109, -2.165068180288, -0.1164690174257, -2.077227453102,
     ],
-    logLikelihood: 2.088158643844,
+    logLikelihood: 2.273480862214,
   },
 }
 
@@ -87,12 +88,12 @@ describe('nonlinear Kalman algorithms', () => {
       ],
       [
         'enkf',
-        ensembleKalmanAlgorithm(pendulum, zs, { size: 30, key: key(3) }),
+        ensembleKalmanAlgorithm(pendulum, zs, { size: 30 }),
         ensembleKalmanFilter(pendulum, zs, { size: 30, key: key(3) }),
       ],
     ] as const
     for (const [name, alg, fn] of cases) {
-      const s = runAlgorithm(alg, { maxSteps: zs.length }).state
+      const s = runAlgorithm(alg, { maxSteps: zs.length, key: key(3) }).state
       expect(s.t).toBe(zs.length)
       close(toFlat(stack([...s.means])), OLD[name].means)
       close(toFlat(fn.means), OLD[name].means)
@@ -105,7 +106,7 @@ describe('nonlinear Kalman algorithms', () => {
     const algs = [
       extendedKalmanAlgorithm(pendulum, zs),
       unscentedKalmanAlgorithm(pendulum, zs),
-      ensembleKalmanAlgorithm(pendulum, zs, { size: 20, key: key(5) }),
+      ensembleKalmanAlgorithm(pendulum, zs, { size: 20 }),
     ]
     for (const alg of algs) {
       const whole = runAlgorithm(alg, { maxSteps: zs.length }).state
@@ -122,7 +123,7 @@ describe('nonlinear Kalman algorithms', () => {
     const cases = [
       [extendedKalmanAlgorithm(pendulum, zs), nonlinearFilterContract],
       [unscentedKalmanAlgorithm(pendulum, zs), unscentedFilterContract],
-      [ensembleKalmanAlgorithm(pendulum, zs, { size: 12, key: key(1) }), ensembleFilterContract],
+      [ensembleKalmanAlgorithm(pendulum, zs, { size: 12 }), ensembleFilterContract],
     ] as const
     for (const [alg, contract] of cases) {
       const rec = recorder()
@@ -175,7 +176,6 @@ describe('nonlinear Kalman algorithms', () => {
       runAlgorithm(
         ensembleKalmanAlgorithm(pendulum, zs, {
           size: 40,
-          key: key(2),
           ...(inflation === undefined ? {} : { inflation }),
         }),
         { maxSteps: 1 },
@@ -192,7 +192,7 @@ describe('nonlinear Kalman algorithms', () => {
     const model = stateSpaceModels.make({ kind: 'pendulum' })
     const { observations } = simulateStateSpace(model, 5, key(7))
     for (const name of nonlinearFilters.names) {
-      const alg = nonlinearFilters.make({ kind: name })(model, observations, key(1))
+      const alg = nonlinearFilters.make({ kind: name })(model, observations)
       const s = runAlgorithm(alg, { maxSteps: 5 }).state
       expect(s.t).toBe(5)
       expect(Number.isFinite(item(s.logLik))).toBe(true)

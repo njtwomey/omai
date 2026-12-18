@@ -662,7 +662,7 @@ export const aisContract: Contract<AISState, AISPath> = defineContract({
   'ais/particles': tensor({ role: 'state', shape: ['particles', 'dim'], description: 'the particles after the move' }),
 })
 
-function aisLadder(options: AISOptions): readonly number[] {
+function aisLadder(options: Omit<AISOptions, 'key'>): readonly number[] {
   const ladder = options.temperatures ?? Array.from({ length: 51 }, (_, i) => (i / 50) ** 4)
   if (
     ladder[0] !== 0 ||
@@ -727,14 +727,14 @@ export const aisChannels: ChannelTable<AisChannels> = {
  * import { normal } from 'omai-engine/dists'
  * import { key } from 'omai-engine/random'
  * import { runAlgorithm } from 'omai-engine/trace'
- * const alg = aisAlgorithm(proposalFromDistribution(normal(0, 3)), (x) => -0.5 * (x[0] ?? 0) ** 2, { key: key(0), numParticles: 20, temperatures: [0, 0.5, 1] })
- * runAlgorithm(alg, { maxSteps: 10 }).state.rung // => 2
+ * const alg = aisAlgorithm(proposalFromDistribution(normal(0, 3)), (x) => -0.5 * (x[0] ?? 0) ** 2, { numParticles: 20, temperatures: [0, 0.5, 1] })
+ * runAlgorithm(alg, { key: key(0), maxSteps: 10 }).state.rung // => 2
  * ```
  */
 export function aisAlgorithm(
   prior: ChainProposal,
   logLikelihood: (x: Float64Array) => number,
-  options: AISOptions,
+  options: Omit<AISOptions, 'key'>,
 ): Algorithm<AISState, AISPath> {
   const n = options.numParticles ?? 500
   const steps = options.mcmcSteps ?? 2
@@ -750,9 +750,9 @@ export function aisAlgorithm(
     name: 'annealed-importance-sampling',
     schema: withContract(channels({}), aisContract),
     config: { particles: n, mcmcSteps: steps, rungs: ladder.length - 1, dim },
-    init: () => ({
+    init: (key) => ({
       rung: 0,
-      particles: Array.from(prior.sampleMany(foldIn(options.key, 0), n)),
+      particles: Array.from(prior.sampleMany(key, n)),
       logWeights: new Array<number>(n).fill(0),
     }),
     step: (s, ctx) => {
@@ -762,7 +762,7 @@ export function aisAlgorithm(
       const logW = s.logWeights.map((w, i) => w + delta * ll(x.subarray(i * dim, (i + 1) * dim)))
       const temperature = ladder[t] ?? 1
       const kernel = move(temperedTarget(prior, ll, temperature), x, temperature)
-      const moved = moveParticles(kernel, x, dim, steps, foldIn(options.key, t)).particles
+      const moved = moveParticles(kernel, x, dim, steps, ctx.key).particles
       if (ctx.wants('ais/beta')) ctx.log('ais/beta', temperature)
       if (ctx.wants('ais/ess')) ctx.log('ais/ess', effectiveSize(logW))
       if (ctx.wants('ais/log-weight')) ctx.log('ais/log-weight', logW.reduce((a, b) => a + b, 0) / n)
@@ -815,7 +815,7 @@ export function annealedImportanceSampling(
   const dim = prior.dim
   const algorithm = aisAlgorithm(prior, logLikelihood, options)
   const rungs = aisLadder(options).length - 1
-  const s = runAlgorithm(algorithm, { ...run, maxSteps: rungs }).state
+  const s = runAlgorithm(algorithm, { ...run, key, maxSteps: rungs }).state
   const logW = Float64Array.from(s.logWeights)
   const value = logSumExpOf(logW) - Math.log(n)
   let sq = 0

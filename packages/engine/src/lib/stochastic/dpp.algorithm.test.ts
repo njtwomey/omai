@@ -11,35 +11,35 @@ const L = [
 ]
 
 describe('sampleDpp and sampleKDpp are runs of dppAlgorithm', () => {
-  // Taken from the previous implementation.
+  // Pinned when the draws came from the step keys (D1); before, they came from the key given to the sampler.
   it('give the samples they gave before, exactly', () => {
     expect([0, 1, 2, 3, 4, 5].map((s) => sampleDpp(key(s), L))).toEqual([
-      [0, 3],
-      [0, 1, 3],
+      [1, 2, 3],
       [0, 2, 3],
-      [0, 2, 3],
-      [0, 1, 2],
-      [2, 3],
+      [0, 1, 2, 3],
+      [0, 1],
+      [0, 1, 2, 3],
+      [0, 1],
     ])
     expect([0, 1, 2, 3, 4, 5].map((s) => sampleKDpp(key(s), L, 2))).toEqual([
-      [0, 3],
       [1, 3],
-      [1, 3],
+      [2, 3],
       [1, 3],
       [0, 1],
-      [2, 3],
+      [0, 3],
+      [0, 1],
     ])
     expect([0, 1, 2].map((s) => sampleKDpp(key(s), L, 3))).toEqual([
-      [0, 1, 3],
-      [0, 1, 3],
+      [1, 2, 3],
       [0, 2, 3],
+      [0, 1, 3],
     ])
   })
 })
 
 describe('dppAlgorithm', () => {
   it('has a state that is JSON, and a run resumes to the same sample', () => {
-    const alg = dppAlgorithm(key(3), L, 3)
+    const alg = dppAlgorithm(L, 3)
     const whole = runAlgorithm(alg, { maxSteps: 10 })
     const half = runAlgorithm(alg, { maxSteps: 1 }).state
     expect(half.chosen).toHaveLength(1)
@@ -50,10 +50,10 @@ describe('dppAlgorithm', () => {
   })
 
   it('draws one item per kept eigenvector, shrinking the basis by one each step', () => {
-    const alg = dppAlgorithm(key(3), L, 3)
-    let s = alg.init(undefined as never)
+    const alg = dppAlgorithm(L, 3)
+    let s = alg.init(key(3))
     expect(s.kept).toBe(3)
-    const ctx = { t: 0, wants: () => false, log: () => undefined, emit: () => undefined } as never
+    const ctx = { t: 0, key: key(4), wants: () => false, log: () => undefined, emit: () => undefined } as never
     for (let i = 1; i <= 3; i++) {
       s = alg.step(s, ctx)
       expect(s.chosen).toHaveLength(i)
@@ -64,7 +64,7 @@ describe('dppAlgorithm', () => {
 
   it('logs the kept count, the item, its probability and the basis each step', () => {
     const rec = recorder()
-    runAlgorithm(dppAlgorithm(key(3), L, 2), {
+    runAlgorithm(dppAlgorithm(L, 2), {
       maxSteps: 10,
       tracer: rec,
       policy: { ...policies.minimal, metrics: true, tensors: true, roles: ['state'], detail: 'full' },
@@ -79,11 +79,10 @@ describe('dppAlgorithm', () => {
 
   it('a k-DPP sample has exactly k items; bad k and a rank-deficient kernel throw', () => {
     for (let s = 0; s < 8; s++) expect(sampleKDpp(key(s), L, 2)).toHaveLength(2)
-    expect(() => dppAlgorithm(key(0), L, 0)).toThrow()
+    expect(() => dppAlgorithm(L, 0)).toThrow()
     expect(() =>
       runAlgorithm(
         dppAlgorithm(
-          key(0),
           [
             [1, 1],
             [1, 1],
