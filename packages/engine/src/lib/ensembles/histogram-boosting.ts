@@ -11,8 +11,8 @@
  */
 
 import { maxOf, OmaiError, quantileOf } from '../base/index.ts'
-import type { MatrixView } from '../learn/validation.ts'
-import { arange, toFlat } from '../tensor/index.ts'
+import { fromView, type MatrixView } from '../learn/validation.ts'
+import { any, arange, div, isnan, mul, toFlat } from '../tensor/index.ts'
 import {
   allowedFeatures,
   type Bounds,
@@ -109,7 +109,7 @@ export function binFeatures(m: MatrixView, maxBins = 255, categorical: readonly 
       })
     } else {
       // numpy's linspace of percentiles: the step first, then the multiple of it.
-      const levels = Array.from({ length: maxBins - 1 }, (_, i) => ((i + 1) * (100 / maxBins)) / 100)
+      const levels = toFlat(div(mul(arange(1, maxBins), 100 / maxBins), 100))
       cuts = [...new Set(levels.map((q) => invertedCdfQuantile(column, q)))].sort((a, b) => a - b)
     }
     edges.push(cuts)
@@ -214,8 +214,7 @@ function histogramGrower({ m, w, y, loss, h, monotonic, groups }: BoostEnv): Sta
   const level = h.loss === 'absolute_error' ? 0.5 : h.loss === 'quantile' ? h.alpha : undefined
   // Whether any training row lacks a feature's value: such a feature is scanned from both ends, and may split the rows
   // that have it from the rows that lack it (scikit-learn's rule).
-  const lacks = new Uint8Array(d)
-  for (let r = 0; r < m.n; r++) for (let j = 0; j < d; j++) if (codes[r * d + j] === missingBin(j)) lacks[j] = 1
+  const lacks = toFlat(any(isnan(fromView(m)), 0))
   // Feature j's bins (its values' bins and the missing bin) start at bin offset[j] of a histogram; each bin holds three
   // sums, so its gradient sum is at 3 (offset[j] + b), its hessian sum next and its count after that.
   const offset = new Int32Array(d + 1)

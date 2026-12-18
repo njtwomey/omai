@@ -1,8 +1,23 @@
 // How a fitted categorical encoder finds a value among a feature's categories, and the codes it reports: shared by the
 // encoders of encoders.ts and supervised-encoders.ts.
 
-import { fromStorage, type Tensor } from '../../tensor/index.ts'
-import type { MatrixView } from '../validation.ts'
+import {
+  cast,
+  equal,
+  fromStorage,
+  isnan,
+  less,
+  logicalAnd,
+  minimum,
+  searchsorted,
+  stack,
+  type Tensor,
+  take,
+  tensor,
+  unstack,
+  where,
+} from '../../tensor/index.ts'
+import { fromView, type MatrixView } from '../validation.ts'
 import type { FeatureCategories } from './encoders.ts'
 
 function sameCategory(a: number | null, v: number): boolean {
@@ -23,14 +38,33 @@ export function categoryIndex(f: FeatureCategories, v: number): number {
   return lo < cats.length && sameCategory(cats[lo] ?? null, v) ? lo : -1
 }
 
+/** The category of each value of one column among those of its feature, -1 for one not seen `[rows]`. */
+function categoryColumn(f: FeatureCategories, column: Tensor<'float64'>): Tensor<'int32'> {
+  const cats = f.categories
+  const missing = cats[cats.length - 1] === null
+  const values = tensor(cats.filter((c): c is number => c !== null))
+  const size = values.shape[0] ?? 0
+  const absent = isnan(column)
+  // A missing value is the last category when there is one. A value is found when the first category not below it is it.
+  const nan = missing ? size : -1
+  if (size === 0) return cast(where(absent, nan, -1), 'int32') as Tensor<'int32'>
+  const at = searchsorted(values, column)
+  const found = logicalAnd(less(at, size), equal(take(values, minimum(at, size - 1)), column))
+  return cast(where(absent, nan, where(found, at, -1)), 'int32') as Tensor<'int32'>
+}
+
 /** The category of each value of the rows among those of its feature, -1 for one not seen `[rows, features]`. */
+export function categoryCodeTensor(features: readonly FeatureCategories[], m: MatrixView): Tensor<'int32'> {
+  const columns = unstack(fromView(m), 1) as Tensor<'float64'>[]
+  return stack(
+    features.map((f, j) => categoryColumn(f, columns[j] as Tensor<'float64'>)),
+    1,
+  ) as Tensor<'int32'>
+}
+
+/** {@link categoryCodeTensor} as the storage of its tensor, row by row, for the encoders that read it in place. */
 export function categoryCodes(features: readonly FeatureCategories[], m: MatrixView): Int32Array {
-  const d = features.length
-  const out = new Int32Array(m.n * d)
-  for (let i = 0; i < m.n; i++) {
-    for (let j = 0; j < d; j++) out[i * d + j] = categoryIndex(features[j] as FeatureCategories, m.data[i * d + j] ?? 0)
-  }
-  return out
+  return categoryCodeTensor(features, m).data as Int32Array
 }
 
 /** The codes as a tensor `[rows, features]`. */

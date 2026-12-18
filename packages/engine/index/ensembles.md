@@ -32,8 +32,8 @@ Ensembles of learners: bagging with out-of-bag bookkeeping, random forests and e
 - estimator `gradientBoostingClassifier`: Gradient boosting over trees; regressor twin beside it. `src/lib/ensembles/gradient-boosting.ts:128` `omai-engine/ensembles`
 - estimator `gradientBoostingRegressor`: Gradient boosted trees for regression. `src/lib/ensembles/gradient-boosting.ts:104` `omai-engine/ensembles`
 - estimator `gradientBoostingSurvival`: Gradient boosting of Cox or accelerated-failure-time survival losses. `src/lib/ensembles/gradient-boosting.ts:164` `omai-engine/ensembles`
-- estimator `histGradientBoostingClassifier`: Histogram gradient boosting with leaf-wise growth. `src/lib/ensembles/histogram-boosting.ts:621` `omai-engine/ensembles`
-- estimator `histGradientBoostingRegressor`: Histogram gradient boosting for regression. `src/lib/ensembles/histogram-boosting.ts:593` `omai-engine/ensembles`
+- estimator `histGradientBoostingClassifier`: Histogram gradient boosting with leaf-wise growth. `src/lib/ensembles/histogram-boosting.ts:620` `omai-engine/ensembles`
+- estimator `histGradientBoostingRegressor`: Histogram gradient boosting for regression. `src/lib/ensembles/histogram-boosting.ts:592` `omai-engine/ensembles`
 - estimator `ngboost`: Natural gradient boosting of a predictive distribution (normal, Laplace, log-normal, Poisson). `src/lib/ensembles/ngboost.ts:619` `omai-engine/ensembles`
 - estimator `quantileForest`: Quantile regression forest: conditional quantiles from forest weights. `src/lib/ensembles/forest-weights.ts:378` `omai-engine/ensembles`
 - estimator `randomForestClassifier`: Random forest; regressor and extra-trees twins beside it. `src/lib/ensembles/forest.ts:499` `omai-engine/ensembles`

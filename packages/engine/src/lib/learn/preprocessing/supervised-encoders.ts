@@ -8,13 +8,45 @@
 
 import { OmaiError, quantileOf } from '../../base/index.ts'
 import { dict, real, type Space } from '../../space/index.ts'
-import { fromStorage, type Tensor } from '../../tensor/index.ts'
+import {
+  add,
+  argsort,
+  bincount,
+  cast,
+  clip,
+  cumsum,
+  div,
+  equal,
+  floor,
+  fromVector,
+  full,
+  greater,
+  greaterEqual,
+  item,
+  log,
+  maximum,
+  minimum,
+  mul,
+  reshape,
+  scatter,
+  stack,
+  sub,
+  sum,
+  type Tensor,
+  take,
+  tensor,
+  toArray,
+  toFlat,
+  unstack,
+  where,
+  zeros,
+} from '../../tensor/index.ts'
 import { inputNames, keyFor } from '../_shared.ts'
 import { NO_CHANNELS, type NoChannels, type TransformerAnswers } from '../bases/observable.ts'
 import { observableEstimator } from '../bases/observable-direct.ts'
 import { kFold, type Splitter, splitIndices, stratifiedKFold } from '../model-selection/splitters.ts'
-import { columnOf, encodeLabels, fromView, matrixView, targetVector } from '../validation.ts'
-import { categoryCodes, categoryIndex, codesTensor } from './_categories.ts'
+import { encodeLabels, fromView, matrixView, targetVector } from '../validation.ts'
+import { categoryCodeTensor } from './_categories.ts'
 import { CATEGORY_CODE_PREDICT, type CategoryCodePredictChannels } from './channels.ts'
 import { type EncoderEstimator, type EncoderVerbs, type FeatureCategories, fitCategories } from './encoders.ts'
 
@@ -77,58 +109,68 @@ export type WeightOfEvidenceParams = CategoryStatisticParams & {
   readonly informationValue: number[]
 }
 
-/** One feature's statistic over some rows: a number per category, and the number for a category with no rows. */
-type Statistic = (codes: Int32Array, rows: readonly number[], categories: number) => [number[], number]
+/** A number per row or per category. */
+type Vector = Tensor<'float64'>
+
+/** The category codes of a feature's rows, or row numbers. */
+type Column = Tensor<'int32'>
+
+/**
+ * The statistic of a set of rows (all of them without `rows`), which then gives each feature's: a number per category,
+ * and the number for a category the rows do not have.
+ */
+type Statistic = (
+  rows: Column | undefined,
+) => (codes: Column, categories: number) => { values: Vector; fallback: number }
 
 /** The categories of each feature and each row's code among them. */
-function categorised(x: unknown, name: string): { features: FeatureCategories[]; codes: Int32Array[]; n: number } {
+type Categorised = { features: FeatureCategories[]; codes: Column[]; n: number }
+
+/** The categories of each feature and each row's code among them. */
+function categorised(x: unknown, name: string): Categorised {
   const m = matrixView(x as Tensor, name, { allowNaN: true })
   const features = fitCategories(fromView(m))
-  const codes = features.map((f, j) => Int32Array.from(columnOf(m, j), (v) => categoryIndex(f, v)))
-  return { features, codes, n: m.n }
+  return { features, codes: unstack(categoryCodeTensor(features, m), 1) as Column[], n: m.n }
 }
 
-/** The training rows encoded out of fold, or (`greedy`) by the statistics of all the rows. */
+/** The entries of a vector at some rows, or all of them. */
+const at = <T extends Tensor>(values: T, rows: Column | undefined): T =>
+  rows === undefined ? values : (take(values, rows) as T)
+
+/** The rows in each of `size` categories. */
+const countsOf = (codes: Column, size: number): Vector => cast(bincount(codes, size), 'float64') as Vector
+
+/**
+ * The training rows encoded out of fold, or (`greedy`) by the statistics of all the rows `[rows, features]`. A category
+ * the other folds do not have gets the statistic's fallback.
+ */
 function trainingEncoding(
   statistic: Statistic,
-  found: { features: readonly FeatureCategories[]; codes: readonly Int32Array[]; n: number },
-  encodings: readonly (readonly number[])[],
+  found: Categorised,
+  encodings: readonly Vector[],
   h: EncodingSchemeHyper,
   folds: () => readonly { readonly train: ArrayLike<number>; readonly test: ArrayLike<number> }[],
-): number[][] {
-  const d = found.features.length
-  const out = Array.from({ length: found.n }, () => Array.from({ length: d }, () => 0))
-  if (h.scheme === 'greedy') {
-    for (let j = 0; j < d; j++)
-      for (let i = 0; i < found.n; i++) (out[i] as number[])[j] = encodings[j]?.[found.codes[j]?.[i] ?? 0] ?? 0
-    return out
-  }
+): Tensor<'float64'> {
+  if (h.scheme === 'greedy')
+    return stack(
+      found.codes.map((codes, j) => take(encodings[j] as Vector, codes)),
+      1,
+    ) as Vector
+  const columns: Vector[] = found.codes.map(() => zeros([found.n]) as Vector)
   for (const fold of folds()) {
-    const train = Array.from(fold.train)
-    for (let j = 0; j < d; j++) {
-      const codes = found.codes[j] as Int32Array
-      const [values, fallback] = statistic(codes, train, found.features[j]?.categories.length ?? 0)
-      const seen = new Set(train.map((i) => codes[i]))
-      for (const i of Array.from(fold.test)) {
-        const c = codes[i] as number
-        ;(out[i] as number[])[j] = seen.has(c) ? (values[c] as number) : fallback
-      }
-    }
+    const train = cast(fromVector(fold.train), 'int32') as Column
+    const test = cast(fromVector(fold.test), 'int32') as Column
+    const statisticOf = statistic(train)
+    found.codes.forEach((codes, j) => {
+      const size = found.features[j]?.categories.length ?? 0
+      const { values, fallback } = statisticOf(codes, size)
+      const seen = greater(countsOf(take(codes, train), size), 0)
+      const coded = take(codes, test)
+      const encoded = where(take(seen, coded), take(values, coded), fallback)
+      columns[j] = scatter(columns[j] as Vector, reshape(test, [-1, 1]), encoded) as Vector
+    })
   }
-  return out
-}
-
-/** The rows in each category of each feature, of the rows that pass `counted`. */
-function countsBy(
-  found: { features: readonly FeatureCategories[]; codes: readonly Int32Array[] },
-  counted: (row: number) => boolean = () => true,
-): number[][] {
-  return found.features.map((f, j) => {
-    const out = f.categories.map(() => 0)
-    const codes = found.codes[j] as Int32Array
-    for (let i = 0; i < codes.length; i++) if (counted(i)) out[codes[i] as number] = (out[codes[i] as number] ?? 0) + 1
-    return out
-  })
+  return stack(columns, 1) as Vector
 }
 
 /** The estimator of an encoder that holds one number per category, given how it is fitted. */
@@ -152,18 +194,21 @@ function statisticEncoder<H extends object, P extends CategoryStatisticParams>(
         return fit(data.x, targetVector(data.y ?? [], label, n), h, options)
       },
       chain: (p) => {
-        const d = p.features.length
         return (x, step) => {
-          const rows = step('rows', () => matrixView(x, label, { allowNaN: true, nFeatures: d }))
-          const codes = step('codes', () => categoryCodes(p.features, rows()))
+          const rows = step('rows', () => matrixView(x, label, { allowNaN: true, nFeatures: p.features.length }))
+          const codes = step('codes', () => categoryCodeTensor(p.features, rows()))
           const transformed = step('transformed', () => {
-            const n = rows().n
-            const out = Float64Array.from(codes(), (c, at) => (c >= 0 ? (p.encodings[at % d]?.[c] ?? 0) : p.fallback))
-            return fromStorage(out, [n, d], 'float64') as Tensor
+            const columns = unstack(codes(), 1) as Column[]
+            return stack(
+              columns.map((column, j) =>
+                where(greaterEqual(column, 0), take(fromVector(p.encodings[j] ?? []), maximum(column, 0)), p.fallback),
+              ),
+              1,
+            ) as Tensor
           })
           return {
             answers: { transformed },
-            channels: { 'query/codes': step('query/codes', () => codesTensor(codes(), rows().n, d)) },
+            channels: { 'query/codes': step('query/codes', () => codes()) },
           }
         }
       },
@@ -175,13 +220,41 @@ function statisticEncoder<H extends object, P extends CategoryStatisticParams>(
         },
         featureNamesOut: (input) => inputNames(p.features.length, input, label),
       }),
-      fitTransform: (fitted) => {
-        const rows = fitted.params.trainEncoded
-        return fromStorage(Float64Array.from(rows.flat()), [rows.length, rows[0]?.length ?? 0], 'float64')
-      },
+      fitTransform: (fitted) => tensor(fitted.params.trainEncoded),
     },
     chosen as Hyper,
   ) as EncoderEstimator<H, P, CategoryCodePredictChannels>
+}
+
+/**
+ * The `level` quantile of the values of each of `size` groups (linear interpolation between order statistics, as
+ * numpy), and the size of each group: one sort of the rows by group and rank of value, then the two order statistics
+ * each quantile reads. A group without rows has a quantile of no meaning. `ranks` are distinct numbers below `span`
+ * that order the values.
+ */
+function groupQuantiles(
+  codes: Column,
+  values: Vector,
+  ranks: Vector,
+  span: number,
+  size: number,
+  level: number,
+): { counts: Vector; quantiles: Vector } {
+  const rows = values.shape[0] ?? 0
+  const counts = countsOf(codes, size)
+  const order = argsort(add(mul(cast(codes, 'float64'), span), ranks)) as Column
+  const sorted = take(values, order) as Vector
+  const first = sub(cumsum(counts), counts)
+  const last = maximum(sub(counts, 1), 0)
+  const position = mul(last, level)
+  const low = floor(position)
+  const high = minimum(add(low, 1), last)
+  const valueAt = (offset: Vector): Vector =>
+    take(sorted, cast(clip(add(first, offset), 0, rows - 1), 'int32')) as Vector
+  const a = valueAt(low as Vector)
+  const b = valueAt(high as Vector)
+  const t = sub(position, low)
+  return { counts, quantiles: where(equal(t, 0), a, add(a, mul(t, sub(b, a)))) as Vector }
 }
 
 /**
@@ -228,57 +301,53 @@ export function weightOfEvidenceEncoder(
       const labels = encodeLabels(y, label)
       if (labels.classes.length !== 2)
         throw new OmaiError('value', `${label}: needs a target of two classes, not ${labels.classes.length}`)
-      const second = labels.codes
+      const second = fromVector(labels.codes)
       const s = h.smooth
-      // The shares of the two classes' rows in each category, over the given rows.
-      const shares = (codes: Int32Array, rows: readonly number[], size: number) => {
-        const positive = Array.from({ length: size }, () => 0)
-        const negative = Array.from({ length: size }, () => 0)
-        for (const i of rows) {
-          const into = second[i] === 1 ? positive : negative
-          into[codes[i] as number] = (into[codes[i] as number] ?? 0) + 1
+      const sizeOf = (j: number): number => found.features[j]?.categories.length ?? 0
+      // The shares of the two classes' rows in each category, over the given rows (the second class's rows weigh 1).
+      const shares = (codes: Column, rows: Column | undefined, size: number) => {
+        const here = at(codes, rows)
+        const rowsIn = countsOf(here, size)
+        const positive = bincount(here, size, at(second, rows)) as Vector
+        const negative = sub(rowsIn, positive)
+        return {
+          present: greater(rowsIn, 0),
+          positive: div(add(positive, s), add(sum(positive), 2 * s)) as Vector,
+          negative: div(add(negative, s), add(sum(negative), 2 * s)) as Vector,
         }
-        const allPositive = positive.reduce((a, b) => a + b, 0)
-        const allNegative = negative.reduce((a, b) => a + b, 0)
-        return positive.map((p, c) => {
-          const q = negative[c] as number
-          return p + q === 0 ? undefined : [(p + s) / (allPositive + 2 * s), (q + s) / (allNegative + 2 * s)]
-        })
       }
-      const evidence: Statistic = (codes, rows, size) => [
-        shares(codes, rows, size).map((share) =>
-          share === undefined ? 0 : Math.log((share[0] as number) / (share[1] as number)),
-        ),
-        0,
-      ]
-      const all = Array.from({ length: found.n }, (_, i) => i)
-      const encodings = found.features.map(
-        (f, j) => evidence(found.codes[j] as Int32Array, all, f.categories.length)[0],
-      )
-      const informationValue = found.features.map((f, j) =>
-        shares(found.codes[j] as Int32Array, all, f.categories.length).reduce((a, share, c) => {
-          if (share === undefined) return a
-          return a + ((share[0] as number) - (share[1] as number)) * (encodings[j]?.[c] as number)
-        }, 0),
-      )
-      const positives = countsBy(found, (i) => second[i] === 1)
-      const total = second.reduce((a: number, b: number) => a + b, 0)
+      const evidenceOf = (share: ReturnType<typeof shares>): Vector =>
+        where(share.present, log(div(share.positive, share.negative)), 0) as Vector
+      const evidence: Statistic = (rows) => (codes, size) => ({
+        values: evidenceOf(shares(codes, rows, size)),
+        fallback: 0,
+      })
+      const evidenceOfAll = evidence(undefined)
+      const encodings = found.codes.map((codes, j) => evidenceOfAll(codes, sizeOf(j)).values)
+      const informationValue = found.codes.map((codes, j) => {
+        const share = shares(codes, undefined, sizeOf(j))
+        const parts = mul(sub(share.positive, share.negative), encodings[j] as Vector)
+        return item(sum(where(share.present, parts, 0)))
+      })
+      const total = item(sum(second))
       return {
         features: found.features,
-        encodings,
+        encodings: encodings.map((values) => toFlat(values)),
         fallback: 0,
-        counts: countsBy(found),
+        counts: found.codes.map((codes, j) => toFlat(countsOf(codes, sizeOf(j)))),
         classes: [...labels.classes],
-        positives,
+        positives: found.codes.map((codes, j) => toFlat(bincount(codes, sizeOf(j), second))),
         priorLogOdds: Math.log(total / (found.n - total)),
         informationValue,
-        trainEncoded: trainingEncoding(evidence, found, encodings, h, () =>
-          splitIndices(
-            h.cv ?? stratifiedKFold(h.nSplits, { shuffle: true }),
-            { n: found.n, y: second },
-            keyFor(options, label),
+        trainEncoded: toArray(
+          trainingEncoding(evidence, found, encodings, h, () =>
+            splitIndices(
+              h.cv ?? stratifiedKFold(h.nSplits, { shuffle: true }),
+              { n: found.n, y: labels.codes },
+              keyFor(options, label),
+            ),
           ),
-        ),
+        ) as number[][],
       }
     },
   )
@@ -315,31 +384,25 @@ export function leaveOneOutEncoder(
     (x, y, h) => {
       const found = categorised(x, label)
       const s = h.smooth
-      const total = y.reduce((a, v) => a + v, 0)
+      const target = fromVector(y)
+      const total = item(sum(target))
       const mean = total / found.n
-      const counts = countsBy(found)
-      const sums = found.features.map((f, j) => {
-        const out = f.categories.map(() => 0)
-        const codes = found.codes[j] as Int32Array
-        for (let i = 0; i < found.n; i++) out[codes[i] as number] = (out[codes[i] as number] ?? 0) + (y[i] ?? 0)
-        return out
-      })
-      const trainEncoded = Array.from({ length: found.n }, (_, i) => {
-        // The mean of the other rows: what stands in for a category's missing rows without the row's own target.
-        const own = y[i] as number
-        const rest = found.n > 1 ? (total - own) / (found.n - 1) : mean
-        return found.features.map((_f, j) => {
-          const c = found.codes[j]?.[i] as number
-          const others = (counts[j]?.[c] as number) - 1 + s
-          return others === 0 ? rest : ((sums[j]?.[c] as number) - own + s * rest) / others
-        })
+      // The mean of the other rows: what stands in for a category's missing rows without the row's own target.
+      const rest = found.n > 1 ? div(sub(total, target), found.n - 1) : (full([found.n], mean) as Vector)
+      const sizeOf = (j: number): number => found.features[j]?.categories.length ?? 0
+      const counts = found.codes.map((codes, j) => countsOf(codes, sizeOf(j)))
+      const sums = found.codes.map((codes, j) => bincount(codes, sizeOf(j), target) as Vector)
+      const trainEncoded = found.codes.map((codes, j) => {
+        const others = add(sub(take(counts[j] as Vector, codes), 1), s)
+        const sumWithout = add(sub(take(sums[j] as Vector, codes), target), mul(rest, s))
+        return where(equal(others, 0), rest, div(sumWithout, others)) as Vector
       })
       return {
         features: found.features,
-        encodings: sums.map((of, j) => of.map((sum, c) => (sum + s * mean) / ((counts[j]?.[c] as number) + s))),
+        encodings: sums.map((sumOf, j) => toFlat(div(add(sumOf, s * mean), add(counts[j] as Vector, s)))),
         fallback: mean,
-        counts,
-        trainEncoded,
+        counts: counts.map((count) => toFlat(count)),
+        trainEncoded: toArray(stack(trainEncoded, 1)) as number[][],
       }
     },
   )
@@ -385,31 +448,32 @@ export function quantileEncoder(
         throw new OmaiError('value', `${label}: quantile must be within [0, 1], not ${h.quantile}`)
       const found = categorised(x, label)
       const s = h.smooth
-      const statistic: Statistic = (codes, rows, size) => {
-        const groups: number[][] = Array.from({ length: size }, () => [])
-        for (const i of rows) groups[codes[i] as number]?.push(y[i] as number)
-        const overall = quantileOf(
-          rows.map((i) => y[i] as number),
-          h.quantile,
-        )
-        const values = groups.map((group) =>
-          group.length === 0
-            ? overall
-            : (group.length * quantileOf(group, h.quantile) + s * overall) / (group.length + s),
-        )
-        return [values, overall]
+      const target = fromVector(y)
+      // The ranks of the targets are all different: the same order of the rows by target, whichever rows are taken.
+      const rank = cast(argsort(argsort(target)), 'float64') as Vector
+      const statistic: Statistic = (rows) => {
+        const ranks = at(rank, rows)
+        const values = at(target, rows)
+        const overall = quantileOf(toFlat(values), h.quantile)
+        return (codes, size) => {
+          const group = groupQuantiles(at(codes, rows), values, ranks, found.n, size, h.quantile)
+          const shrunk = div(add(mul(group.counts, group.quantiles), s * overall), add(group.counts, s))
+          return { values: where(equal(group.counts, 0), overall, shrunk) as Vector, fallback: overall }
+        }
       }
-      const all = Array.from({ length: found.n }, (_, i) => i)
-      const fitted = found.features.map((f, j) => statistic(found.codes[j] as Int32Array, all, f.categories.length))
-      const encodings = fitted.map(([values]) => values)
+      const statisticOfAll = statistic(undefined)
+      const fitted = found.codes.map((codes, j) => statisticOfAll(codes, found.features[j]?.categories.length ?? 0))
+      const encodings = fitted.map(({ values }) => values)
       return {
         features: found.features,
-        encodings,
-        fallback: fitted[0]?.[1] ?? 0,
-        counts: countsBy(found),
-        trainEncoded: trainingEncoding(statistic, found, encodings, h, () =>
-          splitIndices(h.cv ?? kFold(h.nSplits, { shuffle: true }), { n: found.n }, keyFor(options, label)),
-        ),
+        encodings: encodings.map((values) => toFlat(values)),
+        fallback: fitted[0]?.fallback ?? 0,
+        counts: found.codes.map((codes, j) => toFlat(countsOf(codes, found.features[j]?.categories.length ?? 0))),
+        trainEncoded: toArray(
+          trainingEncoding(statistic, found, encodings, h, () =>
+            splitIndices(h.cv ?? kFold(h.nSplits, { shuffle: true }), { n: found.n }, keyFor(options, label)),
+          ),
+        ) as number[][],
       }
     },
   )

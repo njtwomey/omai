@@ -13,6 +13,7 @@ import {
 import { type FittedFacts, type LearnData, type Verbs, withDefaultScore } from '../learn/estimator.ts'
 import {
   encodeLabels,
+  fromView,
   type MatrixView,
   matrixView,
   rowsOf,
@@ -24,7 +25,23 @@ import { weightedPercentile } from '../metrics/index.ts'
 import { foldIn, type Key, permutation } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import { aftPredictSurvival, baselineHazardAt, concordanceIndex } from '../survival/index.ts'
-import { asTensor, fromStorage, stack, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import {
+  any,
+  asTensor,
+  concat,
+  cumsum,
+  equal,
+  fromStorage,
+  reshape,
+  stack,
+  type Tensor,
+  type TensorLike,
+  tensor,
+  toFlat,
+  unstack,
+  where,
+  zeros,
+} from '../tensor/index.ts'
 import {
   type Algorithm,
   type Contract,
@@ -225,12 +242,13 @@ function accumulateRaw(
 
 /** The rows with every category code that training did not have made a missing value. */
 function unseenAsMissing(m: MatrixView, categories: readonly CategoryCodes[]): Tensor<'float64'> {
-  const data = Float64Array.from(m.data)
+  const columns = unstack(fromView(m), 1) as Tensor<'float64'>[]
   for (const { feature, codes } of categories) {
-    const known = new Set(codes)
-    for (let at = feature; at < data.length; at += m.d) if (!known.has(data[at] as number)) data[at] = Number.NaN
+    const column = columns[feature] as Tensor<'float64'>
+    const known = any(equal(reshape(column, [m.n, 1]), reshape(tensor(codes), [1, codes.length])), 1)
+    columns[feature] = where(known, column, Number.NaN) as Tensor<'float64'>
   }
-  return fromStorage(data, [m.n, m.d], 'float64')
+  return stack(columns, 1) as Tensor<'float64'>
 }
 
 /** The codes of each categorical feature among the training rows, ascending. */
@@ -765,17 +783,17 @@ function categorySplits(stage: readonly FittedTree[]): CategorySplits {
       codes.length === 0 ? [] : [{ feature: tree.feature[node] as number, codes }],
     ),
   )
-  const offsets = new Int32Array(found.length + 1)
-  for (const [i, split] of found.entries()) offsets[i + 1] = (offsets[i] as number) + split.codes.length
-  const codes = found.flatMap((split) => split.codes)
+  const sizes = tensor(
+    found.map((split) => split.codes.length),
+    { dtype: 'int32' },
+  )
   return {
-    feature: fromStorage(
-      Int32Array.from(found, (split) => split.feature),
-      [found.length],
-      'int32',
+    feature: tensor(
+      found.map((split) => split.feature),
+      { dtype: 'int32' },
     ),
-    offsets: fromStorage(offsets, [offsets.length], 'int32'),
-    codes: fromStorage(Float64Array.from(codes), [codes.length], 'float64'),
+    offsets: concat([zeros([1], { dtype: 'int32' }), cumsum(sizes)]) as Tensor<'int32'>,
+    codes: tensor(found.flatMap((split) => split.codes)),
   }
 }
 
@@ -911,7 +929,7 @@ export function boostingAlgorithm(
       }
       write('boost/splitFeatures', () => {
         const features = stage.flatMap((tree) => tree.feature.filter((_, node) => tree.left[node] !== -1))
-        return fromStorage(Int32Array.from(features), [features.length], 'int32')
+        return tensor(features, { dtype: 'int32' })
       })
       if (categorical.length > 0) write('boost/categorySplits', () => categorySplits(stage))
       if (monotonic !== undefined) {

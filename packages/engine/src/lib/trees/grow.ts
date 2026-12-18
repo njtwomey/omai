@@ -15,7 +15,7 @@ import { type SplitCandidate, type TreeNode, type TreeRecord, treeRecord } from 
 import type { FitOptions, LearnData } from '../learn/estimator.ts'
 import { encodeLabels, type MatrixView, matrixView, sampleWeightsOf, targetVector } from '../learn/validation.ts'
 import { foldIn, type Key, permutation } from '../random/index.ts'
-import { fromStorage, tensor, toFlat } from '../tensor/index.ts'
+import { tensor, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
   channelSources,
@@ -477,8 +477,7 @@ export function growTreeAlgorithm(
       if (bounds !== undefined) write('tree/bounds', () => reported(bounds))
       if (constrained) write('tree/refused', () => refused ?? 0)
       const allowed = allowedAt(node)
-      if (allowed !== undefined)
-        write('tree/allowed', () => fromStorage(Int32Array.from(allowed), [allowed.length], 'int32'))
+      if (allowed !== undefined) write('tree/allowed', () => tensor(allowed, { dtype: 'int32' }))
       write('tree/leaves', () => (nodes.length + 1) / 2)
       write('tree/depth', () => deepest(s.nodes, nodes))
       write('tree/impurity', () => impurityLog.total(s.nodes, nodes, id))

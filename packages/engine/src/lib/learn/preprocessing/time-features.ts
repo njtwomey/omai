@@ -7,7 +7,39 @@
 
 import { OmaiError } from '../../base/index.ts'
 import { dict } from '../../space/index.ts'
-import { fromStorage, type Tensor, type TensorLike } from '../../tensor/index.ts'
+import {
+  add,
+  arctan2,
+  concat,
+  cos,
+  div,
+  equal,
+  floor,
+  full,
+  fullLike,
+  greater,
+  isnan,
+  less,
+  lessEqual,
+  logicalAnd,
+  logicalNot,
+  logicalOr,
+  mod,
+  mul,
+  notEqual,
+  reshape,
+  sin,
+  stack,
+  sub,
+  type Tensor,
+  type TensorLike,
+  take,
+  tensor,
+  toFlat,
+  unstack,
+  type Value,
+  where,
+} from '../../tensor/index.ts'
 import { inputNames } from '../_shared.ts'
 import { NO_CHANNELS, type NoChannels, type TransformerAnswers } from '../bases/observable.ts'
 import { observableEstimator } from '../bases/observable-direct.ts'
@@ -23,62 +55,81 @@ export type TimeUnit = 'day' | 's' | 'ms'
 
 const MS: Readonly<Record<TimeUnit, number>> = { day: 86_400_000, s: 1000, ms: 1 }
 
-/** The days from 1970-01-01 to a calendar date (Hinnant's `days_from_civil`). */
-function daysFromCivil(year: number, month: number, day: number): number {
-  const y = month <= 2 ? year - 1 : year
-  const era = Math.floor(y / 400)
-  const yoe = y - era * 400
-  const doy = Math.floor((153 * (month > 2 ? month - 3 : month + 9) + 2) / 5) + day - 1
-  const doe = yoe * 365 + Math.floor(yoe / 4) - Math.floor(yoe / 100) + doy
-  return era * 146_097 + doe - 719_468
+/** Times, or parts of them: one number per time, any shape. */
+type Times = Tensor<'float64'>
+
+/** The days from 1970-01-01 to calendar dates (Hinnant's `days_from_civil`), each of the three a value per date. */
+function daysFromCivil(year: Times, month: Times, day: Times): Times {
+  const y = where(lessEqual(month, 2), sub(year, 1), year)
+  const era = floor(div(y, 400))
+  const yoe = sub(y, mul(era, 400))
+  const shifted = where(greater(month, 2), sub(month, 3), add(month, 9))
+  const doy = add(floor(div(add(mul(shifted, 153), 2), 5)), sub(day, 1))
+  const doe = add(add(mul(yoe, 365), sub(floor(div(yoe, 4)), floor(div(yoe, 100)))), doy)
+  return sub(add(mul(era, 146_097), doe), 719_468) as Times
 }
 
-/** The calendar date of a day counted from 1970-01-01 (Hinnant's `civil_from_days`). */
-function civilFromDays(days: number): { year: number; month: number; day: number } {
-  const z = days + 719_468
-  const era = Math.floor(z / 146_097)
-  const doe = z - era * 146_097
-  const yoe = Math.floor((doe - Math.floor(doe / 1460) + Math.floor(doe / 36_524) - Math.floor(doe / 146_096)) / 365)
-  const doy = doe - (365 * yoe + Math.floor(yoe / 4) - Math.floor(yoe / 100))
-  const mp = Math.floor((5 * doy + 2) / 153)
-  const month = mp < 10 ? mp + 3 : mp - 9
-  return { year: yoe + era * 400 + (month <= 2 ? 1 : 0), month, day: doy - Math.floor((153 * mp + 2) / 5) + 1 }
+/** The calendar dates of days counted from 1970-01-01 (Hinnant's `civil_from_days`). */
+function civilFromDays(days: Times): { year: Times; month: Times; day: Times } {
+  const z = add(days, 719_468)
+  const era = floor(div(z, 146_097))
+  const doe = sub(z, mul(era, 146_097))
+  const cycle = add(sub(doe, floor(div(doe, 1460))), sub(floor(div(doe, 36_524)), floor(div(doe, 146_096))))
+  const yoe = floor(div(cycle, 365))
+  const doy = sub(doe, add(mul(yoe, 365), sub(floor(div(yoe, 4)), floor(div(yoe, 100)))))
+  const mp = floor(div(add(mul(doy, 5), 2), 153))
+  const month = where(less(mp, 10), add(mp, 3), sub(mp, 9)) as Times
+  const day = add(sub(doy, floor(div(add(mul(mp, 153), 2), 5))), 1) as Times
+  const year = add(add(yoe, mul(era, 400)), where(lessEqual(month, 2), 1, 0)) as Times
+  return { year, month, day }
 }
 
-const isLeap = (year: number): boolean => year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0)
+const isLeap = (year: Times): Value =>
+  logicalAnd(equal(mod(year, 4), 0), logicalOr(notEqual(mod(year, 100), 0), equal(mod(year, 400), 0)))
 
-const daysInMonth = (year: number, month: number): number =>
-  month === 2 ? (isLeap(year) ? 29 : 28) : [4, 6, 9, 11].includes(month) ? 30 : 31
+const daysInMonth = (year: Times, month: Times): Times => {
+  const thirty = logicalOr(logicalOr(equal(month, 4), equal(month, 6)), logicalOr(equal(month, 9), equal(month, 11)))
+  return where(equal(month, 2), where(isLeap(year), 29, 28), where(thirty, 30, 31)) as Times
+}
 
-/** A date part of a time and, for a periodic part, where in its cycle it lies, in [0, 1). */
-function partOf(part: DatePart, ms: number): [number, number | undefined] {
-  const seconds = Math.floor(ms / 1000)
-  const days = Math.floor(seconds / 86_400)
-  const inDay = seconds - days * 86_400
-  if (part === 'hour') {
-    const hour = Math.floor(inDay / 3600)
-    return [hour, hour / 24]
+/**
+ * The parts of times in milliseconds and, for a periodic part, where in its cycle each lies, in [0, 1); the year has no
+ * cycle (NaN). A missing time (NaN) has NaN parts. What the parts share (the day, the calendar date) is worked out once.
+ */
+function partsOf(parts: readonly DatePart[], ms: Times): { value: Times; phase: Times }[] {
+  const seconds = floor(div(ms, 1000))
+  const days = floor(div(seconds, 86_400)) as Times
+  const inDay = sub(seconds, mul(days, 86_400))
+  let date: ReturnType<typeof civilFromDays> | undefined
+  const calendar = (): ReturnType<typeof civilFromDays> => {
+    date ??= civilFromDays(days)
+    return date
   }
-  if (part === 'minute') {
-    const minute = Math.floor(inDay / 60) % 60
-    return [minute, minute / 60]
-  }
-  if (part === 'second') return [inDay % 60, (inDay % 60) / 60]
-  if (part === 'dayOfWeek') {
+  const cycle = (value: Value, length: number): { value: Times; phase: Times } => ({
+    value: value as Times,
+    phase: div(value, length) as Times,
+  })
+  return parts.map((part) => {
+    if (part === 'hour') return cycle(floor(div(inDay, 3600)), 24)
+    if (part === 'minute') return cycle(mod(floor(div(inDay, 60)), 60), 60)
+    if (part === 'second') return cycle(mod(inDay, 60), 60)
     // 1970-01-01 was a Thursday; Monday is 0.
-    const weekday = (((days + 3) % 7) + 7) % 7
-    return [weekday, weekday / 7]
-  }
-  const { year, month, day } = civilFromDays(days)
-  if (part === 'year') return [year, undefined]
-  if (part === 'month') return [month, (month - 1) / 12]
-  if (part === 'quarter') {
-    const quarter = Math.floor((month - 1) / 3) + 1
-    return [quarter, (quarter - 1) / 4]
-  }
-  if (part === 'day') return [day, (day - 1) / daysInMonth(year, month)]
-  const dayOfYear = days - daysFromCivil(year, 1, 1) + 1
-  return [dayOfYear, (dayOfYear - 1) / (isLeap(year) ? 366 : 365)]
+    if (part === 'dayOfWeek') return cycle(mod(add(days, 3), 7), 7)
+    const { year, month, day } = calendar()
+    if (part === 'year') return { value: year, phase: fullLike(year, Number.NaN) as Times }
+    if (part === 'month') return { value: month, phase: div(sub(month, 1), 12) as Times }
+    if (part === 'quarter') {
+      const quarter = add(floor(div(sub(month, 1), 3)), 1)
+      return { value: quarter as Times, phase: div(sub(quarter, 1), 4) as Times }
+    }
+    if (part === 'day') return { value: day, phase: div(sub(day, 1), daysInMonth(year, month)) as Times }
+    const january = fullLike(year, 1) as Times
+    const dayOfYear = add(sub(days, daysFromCivil(year, january, january)), 1)
+    return {
+      value: dayOfYear as Times,
+      phase: div(sub(dayOfYear, 1), where(isLeap(year), 366, 365)) as Times,
+    }
+  })
 }
 
 const ISO = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}(?:\.\d+)?))?)?(?:Z|([+-])(\d{2}):?(\d{2}))?$/
@@ -100,18 +151,30 @@ const ISO = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}(?:\.\d+)?)
  * ```
  */
 export function epochDays(dates: readonly (string | null)[]): Tensor<'float64'> {
-  const out = Float64Array.from(dates, (text, row) => {
-    if (text === null || text === '') return Number.NaN
+  // Each text as its year, month, day and seconds into the day (the offset taken off); a missing one as NaNs.
+  const fields = dates.map((text, row): number[] => {
+    if (text === null || text === '') return [Number.NaN, Number.NaN, Number.NaN, Number.NaN]
     const found = ISO.exec(text)
-    const [year, month, day, hour, minute, second, sign, offsetHours, offsetMinutes] = (found ?? []).slice(1)
-    const [y, m, d] = [Number(year), Number(month), Number(day)]
-    const [hh, mm, ss] = [Number(hour ?? 0), Number(minute ?? 0), Number(second ?? 0)]
-    if (found === null || m < 1 || m > 12 || d < 1 || d > daysInMonth(y, m) || hh > 23 || mm > 59 || ss >= 61)
-      throw new OmaiError('value', `epochDays: row ${row} is not an ISO date: ${text}`)
+    if (found === null) throw new OmaiError('value', `epochDays: row ${row} is not an ISO date: ${text}`)
+    const [year, month, day, hour, minute, second, sign, offsetHours, offsetMinutes] = found.slice(1)
     const offset = (sign === '-' ? -1 : 1) * (Number(offsetHours ?? 0) * 60 + Number(offsetMinutes ?? 0))
-    return daysFromCivil(y, m, d) + ((hh * 60 + mm - offset) * 60 + ss) / 86_400
+    const [hh, mm, ss] = [Number(hour ?? 0), Number(minute ?? 0), Number(second ?? 0)]
+    const clock = hh > 23 || mm > 59 || ss >= 61 ? Number.NaN : (hh * 60 + mm - offset) * 60 + ss
+    return [Number(year), Number(month), Number(day), clock]
   })
-  return fromStorage(out, [dates.length], 'float64') as Tensor<'float64'>
+  const [year, month, day, clock] = unstack(reshape(tensor(fields), [dates.length, 4]), 1) as Times[]
+  // A date that is not a date: a month or a day the calendar does not have, or a time of day it does not have.
+  const invalid = logicalAnd(
+    logicalOr(
+      logicalOr(less(month as Times, 1), greater(month as Times, 12)),
+      logicalOr(less(day as Times, 1), greater(day as Times, daysInMonth(year as Times, month as Times))),
+    ),
+    logicalNot(isnan(year as Times)),
+  )
+  const bad = toFlat(logicalOr(invalid, logicalAnd(isnan(clock as Times), logicalNot(isnan(year as Times))))).indexOf(1)
+  if (bad >= 0) throw new OmaiError('value', `epochDays: row ${bad} is not an ISO date: ${dates[bad]}`)
+  const start = daysFromCivil(year as Times, month as Times, day as Times)
+  return add(start, div(clock as Times, 86_400)) as Tensor<'float64'>
 }
 
 /** Hyperparameters of {@link datePartsEncoder}. */
@@ -193,51 +256,35 @@ export function datePartsEncoder(
       },
       chain: (p) => {
         const widths = p.parts.map((part) => (p.cyclical && part !== 'year' ? 2 : 1))
-        const width = widths.reduce((a, b) => a + b, 0)
         return (x, step) => {
           const rows = step('rows', () => matrixView(x, label, { allowNaN: true, nFeatures: p.nFeatures }))
-          // Every part of every time, [rows, columns x parts], with its place in the cycle beside it.
+          // Every part of every time, as `[rows, columns]` for each part, with its place in the cycle beside it.
           const found = step('found', () => {
-            const { n, data } = rows()
-            const k = p.nFeatures * p.parts.length
-            const values = new Float64Array(n * k).fill(Number.NaN)
-            const phases = new Float64Array(n * k).fill(Number.NaN)
-            for (let i = 0; i < n; i++)
-              for (let j = 0; j < p.nFeatures; j++) {
-                const ms = Math.round((data[i * p.nFeatures + j] as number) * MS[p.unit])
-                if (Number.isNaN(ms)) continue
-                for (const [t, part] of p.parts.entries()) {
-                  const [value, phase] = partOf(part, ms)
-                  values[i * k + j * p.parts.length + t] = value
-                  phases[i * k + j * p.parts.length + t] = phase ?? Number.NaN
-                }
-              }
-            return { values, phases, k }
+            const ms = floor(add(mul(fromView(rows()), MS[p.unit]), 0.5)) as Times
+            return partsOf(p.parts, ms)
+          })
+          // The parts of each column together, `[rows, columns x parts]`.
+          const values = step('values', () => {
+            const stacked = stack(
+              found().map((part) => part.value),
+              2,
+            )
+            return reshape(stacked, [rows().n, p.nFeatures * p.parts.length]) as Tensor<'float64'>
           })
           const transformed = step('transformed', () => {
-            const n = rows().n
-            const { values, phases, k } = found()
-            if (!p.cyclical) return fromStorage(values.slice(), [n, k], 'float64') as Tensor
-            const out = new Float64Array(n * p.nFeatures * width)
-            let at = 0
-            for (let i = 0; i < n; i++)
-              for (let c = 0; c < k; c++) {
-                const cell = i * k + c
-                if (widths[c % p.parts.length] === 1) out[at++] = values[cell] as number
-                else {
-                  out[at++] = Math.sin(2 * Math.PI * (phases[cell] as number))
-                  out[at++] = Math.cos(2 * Math.PI * (phases[cell] as number))
-                }
-              }
-            return fromStorage(out, [n, p.nFeatures * width], 'float64') as Tensor
+            if (!p.cyclical) return values() as Tensor
+            // A periodic part is the sine and cosine of its turn; a number stays one.
+            const columns = found().map((part, t) => {
+              if (widths[t] === 1) return stack([part.value], 2)
+              const angle = mul(part.phase, 2 * Math.PI)
+              return stack([sin(angle), cos(angle)], 2)
+            })
+            const width = widths.reduce((a, b) => a + b, 0)
+            return reshape(concat(columns, 2), [rows().n, p.nFeatures * width]) as Tensor
           })
           return {
             answers: { transformed },
-            channels: {
-              'query/parts': step('query/parts', () => ({
-                values: fromStorage(found().values.slice(), [rows().n, found().k], 'float64') as Tensor<'float64'>,
-              })),
-            },
+            channels: { 'query/parts': step('query/parts', () => ({ values: values() })) },
           }
         }
       },
@@ -319,7 +366,7 @@ export function cyclicalEncoder(
       hyperSpace: () => dict({}),
       fit: (data, h) => {
         const d = matrixView(data.x, label, { allowNaN: true }).d
-        const periods = typeof h.periods === 'number' ? Array.from({ length: d }, () => h.periods as number) : h.periods
+        const periods = typeof h.periods === 'number' ? toFlat(full([d], h.periods)) : h.periods
         if (periods.length !== d) throw new OmaiError('shape', `${label}: ${periods.length} periods for ${d} columns`)
         const bad = periods.find((period) => period !== null && !(period > 0 && Number.isFinite(period)))
         if (bad !== undefined) throw new OmaiError('value', `${label}: a period must be positive, not ${bad}`)
@@ -328,43 +375,26 @@ export function cyclicalEncoder(
       chain: (p) => {
         const d = p.periods.length
         const periodic = p.periods.flatMap((period, j) => (period === null ? [] : [j]))
-        const width = d + periodic.length
+        const order = p.periods.flatMap((period, j) => {
+          const t = periodic.indexOf(j)
+          return period === null ? [j] : [d + 2 * t, d + 2 * t + 1]
+        })
         return (x, step) => {
           const rows = step('rows', () => matrixView(x, label, { allowNaN: true, nFeatures: d }))
+          // The fraction of its cycle each periodic value has passed, `[rows, periodic columns]`.
           const phase = step('phase', () => {
-            const { n, data } = rows()
-            const out = new Float64Array(n * periodic.length)
-            for (let i = 0; i < n; i++)
-              for (const [t, j] of periodic.entries()) {
-                const turns = (data[i * d + j] as number) / (p.periods[j] as number)
-                out[i * periodic.length + t] = turns - Math.floor(turns)
-              }
-            return out
+            const turns = div(take(fromView(rows()), periodic, 1), tensor(periodic.map((j) => p.periods[j] as number)))
+            return sub(turns, floor(turns)) as Tensor<'float64'>
           })
           const transformed = step('transformed', () => {
-            const { n, data } = rows()
-            const out = new Float64Array(n * width)
-            let at = 0
-            for (let i = 0; i < n; i++) {
-              let t = 0
-              for (let j = 0; j < d; j++) {
-                if (p.periods[j] === null) out[at++] = data[i * d + j] as number
-                else {
-                  const angle = 2 * Math.PI * (phase()[i * periodic.length + t++] as number)
-                  out[at++] = Math.sin(angle)
-                  out[at++] = Math.cos(angle)
-                }
-              }
-            }
-            return fromStorage(out, [n, width], 'float64') as Tensor
+            const angle = mul(phase(), 2 * Math.PI)
+            const pairs = reshape(stack([sin(angle), cos(angle)], 2), [rows().n, 2 * periodic.length])
+            // The numbers as they came, then the pairs; `order` is where each output column is among them.
+            return take(concat([fromView(rows()), pairs], 1), order, 1) as Tensor
           })
           return {
             answers: { transformed },
-            channels: {
-              'query/phase': step('query/phase', () => ({
-                values: fromStorage(phase().slice(), [rows().n, periodic.length], 'float64') as Tensor<'float64'>,
-              })),
-            },
+            channels: { 'query/phase': step('query/phase', () => ({ values: phase() })) },
           }
         }
       },
@@ -375,21 +405,16 @@ export function cyclicalEncoder(
           nFeaturesIn: d,
           transform: (x) => chain(x).answers.transformed(),
           inverseTransform: (x) => {
-            const m = matrixView(x, label, { allowNaN: true, nFeatures: width })
-            const out = new Float64Array(m.n * d)
-            for (let i = 0; i < m.n; i++) {
-              let at = i * width
-              for (let j = 0; j < d; j++) {
-                const period = p.periods[j]
-                if (period === null || period === undefined) out[i * d + j] = m.data[at++] as number
-                else {
-                  const turns = Math.atan2(m.data[at] as number, m.data[at + 1] as number) / (2 * Math.PI)
-                  at += 2
-                  out[i * d + j] = (turns - Math.floor(turns)) * period
-                }
-              }
-            }
-            return fromView({ data: out, n: m.n, d })
+            const values = fromView(matrixView(x, label, { allowNaN: true, nFeatures: width }))
+            // Each column is read back from its place: one number, or the sine and cosine that follow it.
+            let at = 0
+            const columns = p.periods.map((period) => {
+              if (period === null || period === undefined) return take(values, [at++], 1)
+              const turns = div(arctan2(take(values, [at], 1), take(values, [at + 1], 1)), 2 * Math.PI)
+              at += 2
+              return mul(sub(turns, floor(turns)), period)
+            })
+            return concat(columns, 1) as Tensor
           },
           featureNamesOut: (input) =>
             inputNames(d, input, label).flatMap((name, j) =>
