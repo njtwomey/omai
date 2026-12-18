@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { generate } from '../data/index.ts'
 import { key, uniform } from '../random/index.ts'
 import { findPeaks } from '../signal/index.ts'
-import { argmax, item, toFlat } from '../tensor/index.ts'
+import { argmax, floor, item, toFlat } from '../tensor/index.ts'
 import { syntheticBeat, syntheticEcg } from './ecg.ts'
 
 const make = (knobs: Record<string, number | string>, seed = 7): ReturnType<typeof generate<never>> =>
@@ -79,7 +79,7 @@ describe('syntheticEcg', () => {
     const recall = hits(truth, found) / truth.length
     expect(precision).toBeGreaterThan(0.98)
     expect(recall).toBeGreaterThan(0.98)
-    const random = Array.from(uniform(key(1), [truth.length], { low: 0, high: y.length }).data, Math.floor)
+    const random = toFlat(floor(uniform(key(1), [truth.length], { low: 0, high: y.length })))
     expect(hits(random, truth) / random.length).toBeLessThan(0.3)
   })
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { generate } from '../data/index.ts'
 import { key } from '../random/index.ts'
+import { toFlat } from '../tensor/index.ts'
 import { changepointSeries } from './changepoints.ts'
 
 type Segment = { start: number; end: number; parameters: Record<string, number> }
@@ -74,6 +75,6 @@ describe('changepointSeries jumps and gaps', () => {
   it('is unchanged at the defaults, by the same key', () => {
     const a = generate(changepointSeries, { key: key(3), knobs: { n: 200 } })
     const b = generate(changepointSeries, { key: key(3), knobs: { n: 200, meanGap: 0, minJump: 0, minRatio: 1 } })
-    expect(Array.from(a.data.values.data)).toEqual(Array.from(b.data.values.data))
+    expect(toFlat(a.data.values)).toEqual(toFlat(b.data.values))
   })
 })

@@ -33,7 +33,7 @@ import {
   type Value,
   where,
 } from '../tensor/index.ts'
-import { labels, stamp } from './_util.ts'
+import { labels, numbered, stamp } from './_util.ts'
 
 /** The posterior of a two-class problem from the probability of class 1 at each row, as `[n, 2]`. */
 function twoClass(p1: Value): Value {
@@ -180,7 +180,7 @@ export const feasibilityTask: DatasetGenerator<ClassificationData> = {
     return {
       data: xyClasses(x, y, {
         ...stamp('feasibilityTask', feasibilityTask.description, knobs),
-        featureNames: Array.from({ length: d }, (_, j) => `x${j}`),
+        featureNames: numbered('x', d),
       }),
       truth: {
         posterior: (v) => twoClass(feasible(v)),
@@ -256,10 +256,7 @@ export const twoViewClasses: DatasetGenerator<ClassificationData> = {
     return {
       data: xyClasses(sample.x, sample.y, {
         ...stamp('twoViewClasses', twoViewClasses.description, knobs),
-        featureNames: [
-          ...Array.from({ length: dims[0] ?? 0 }, (_, j) => `a${j}`),
-          ...Array.from({ length: dims[1] ?? 0 }, (_, j) => `b${j}`),
-        ],
+        featureNames: [...numbered('a', dims[0] ?? 0), ...numbered('b', dims[1] ?? 0)],
       }),
       truth: {
         posterior,

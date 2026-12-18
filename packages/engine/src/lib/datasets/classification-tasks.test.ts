@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { type ClassificationData, type Generated, generate } from '../data/index.ts'
 import { key } from '../random/index.ts'
-import { toArray, toFlat } from '../tensor/index.ts'
+import { arange, toArray, toFlat } from '../tensor/index.ts'
 import { feasibilityTask, lineThresholdProblem, twoViewClasses } from './classification-tasks.ts'
 
 type Rule = (x: never) => never
@@ -172,7 +172,7 @@ describe('twoViewClasses', () => {
       }
       return ab / Math.sqrt(aa * bb)
     }
-    const all = Array.from({ length: x.length }, (_, i) => i)
+    const all = toFlat(arange(x.length))
     const zero = all.filter((i) => y[i] === 0)
     const pairs: [number, number][] = [
       [0, 2],

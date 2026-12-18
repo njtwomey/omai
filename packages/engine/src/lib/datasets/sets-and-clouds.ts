@@ -13,11 +13,13 @@ import { bool, choice, dict, int, real } from '../space/index.ts'
 import {
   add,
   arange,
+  cast,
   concat,
   cos,
   floor,
   less,
   mul,
+  repeat,
   reshape,
   sin,
   sliceAxis,
@@ -26,11 +28,12 @@ import {
   take,
   tensor,
   toArray,
+  toFlat,
   type Value,
   where,
   zeros,
 } from '../tensor/index.ts'
-import { evenSplit, labels, stamp, vector } from './_util.ts'
+import { evenSplit, numbered, stamp, vector } from './_util.ts'
 
 /** The functions of a set that `numberSets` can ask for. */
 export type SetTarget = 'sum' | 'mean' | 'max' | 'range' | 'size' | 'median' | 'distinct'
@@ -123,7 +126,7 @@ export const numberSets: DatasetGenerator<RegressionData> = {
     return {
       data: xy(x, y, {
         ...stamp('numberSets', numberSets.description, knobs),
-        featureNames: Array.from({ length: hi }, (_, j) => `e${j}`),
+        featureNames: numbered('e', hi),
       }),
       truth: {
         regressionFunction: f,
@@ -224,7 +227,7 @@ export const shapeClouds: DatasetGenerator<ClassificationData> = {
       reshape(outlinePoints(CLOUD_SHAPES[j] as string, uniform(foldIn(foldIn(k, 0), j), [m * p]) as Tensor), [m, p, 2]),
     )
     const canonical = concat(blocks as Tensor[], 0)
-    const sorted = labels(counts.flatMap((m, j) => Array.from({ length: m }, () => j)))
+    const sorted = cast(repeat(arange(c), counts), 'int32') as Tensor<'int32'>
     const angle = knobs['rotate'] === true ? mul(uniform(foldIn(k, 1), [n]), 2 * Math.PI) : zeros([n])
     const scale = uniform(foldIn(k, 2), [n], { low: 0.7, high: 1.3 })
     const shift = uniform(foldIn(k, 3), [n, 2], { low: -0.3, high: 0.3 })
@@ -244,7 +247,7 @@ export const shapeClouds: DatasetGenerator<ClassificationData> = {
     return {
       data: xyClasses(x, take(sorted, rows) as Tensor<'int32'>, {
         ...stamp('shapeClouds', shapeClouds.description, knobs),
-        featureNames: Array.from({ length: p }, (_, i) => [`x${i}`, `y${i}`]).flat(),
+        featureNames: toFlat(arange(p)).flatMap((i) => [`x${i}`, `y${i}`]),
         classes: CLOUD_SHAPES.slice(0, c),
       }),
       truth: {

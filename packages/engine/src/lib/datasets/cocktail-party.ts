@@ -36,7 +36,7 @@ import {
   transpose,
   type Value,
 } from '../tensor/index.ts'
-import { stamp } from './_util.ts'
+import { numbered, stamp } from './_util.ts'
 
 /** The kinds of source in a party, in the order they are dealt out to the sources. */
 export const PARTY_SOURCE_KINDS: readonly ['voice', 'melody', 'percussion'] = ['voice', 'melody', 'percussion']
@@ -109,10 +109,7 @@ export function cocktailPartySources(
   rate = 8000,
 ): { readonly sources: Tensor; readonly kinds: PartySourceKind[] } {
   const t = div(arange(n), rate)
-  const kinds = Array.from(
-    { length: count },
-    (_, j) => PARTY_SOURCE_KINDS[j % PARTY_SOURCE_KINDS.length] as PartySourceKind,
-  )
+  const kinds = toFlat(arange(count)).map((j) => PARTY_SOURCE_KINDS[j % PARTY_SOURCE_KINDS.length] as PartySourceKind)
   const columns = kinds.map((kind, j) => {
     const kj = foldIn(key, j)
     return kind === 'voice' ? voice(kj, t) : kind === 'melody' ? melody(kj, t, n / rate) : percussion(kj, t)
@@ -180,7 +177,7 @@ export const cocktailParty: DatasetGenerator<RegressionData> = {
     return {
       data: xy(x, sources, {
         ...stamp('cocktailParty', cocktailParty.description, knobs),
-        featureNames: Array.from({ length: mics }, (_, i) => `microphone${i}`),
+        featureNames: numbered('microphone', mics),
         targetNames: kinds.map((kind, j) => `${kind}${j}`),
       }),
       truth: {

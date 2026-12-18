@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { generate } from '../data/index.ts'
 import { key } from '../random/index.ts'
-import { type Tensor, toFlat } from '../tensor/index.ts'
+import { arange, type Tensor, toFlat } from '../tensor/index.ts'
 import { seasonalSeries } from './timeseries.ts'
 
 const made = (seed: number, knobs: Record<string, number | boolean> = {}) =>
@@ -17,7 +17,7 @@ const extra = (truth: { extra?: Readonly<Record<string, unknown>> }, name: strin
 const rebuilt = (truth: Parameters<typeof extra>[0], n: number, period: number): number[] => {
   const amplitudes = extra(truth, 'amplitudes')
   const phases = extra(truth, 'phases')
-  return Array.from({ length: n }, (_, t) =>
+  return toFlat(arange(n)).map((t) =>
     amplitudes.reduce((s, a, j) => s + a * Math.cos((2 * Math.PI * (j + 1) * t) / period - (phases[j] as number)), 0),
   )
 }

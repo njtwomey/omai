@@ -7,9 +7,24 @@
 import { OmaiError } from '../base/index.ts'
 import { type DatasetGenerator, type Generated, type TimeSeriesData, timeSeries } from '../data/index.ts'
 import { foldIn, type Key, normal, uniform } from '../random/index.ts'
+import { lfilter } from '../signal/index.ts'
 import { dict, int, real } from '../space/index.ts'
-import { add, equal, fromStorage, mul, reshape, sliceAxis, stack, type Tensor, take, where } from '../tensor/index.ts'
-import { labels, stamp, vector } from './_util.ts'
+import {
+  add,
+  concat,
+  equal,
+  item,
+  mul,
+  reshape,
+  sliceAxis,
+  stack,
+  sum,
+  type Tensor,
+  take,
+  tensor,
+  where,
+} from '../tensor/index.ts'
+import { labels, stamp } from './_util.ts'
 
 /** Options of {@link withGaps}. */
 export interface GapOptions {
@@ -79,12 +94,18 @@ export function withGaps(data: TimeSeriesData, options: GapOptions): Generated<T
           values: take(data.values, kept, 0),
           ...(data.segments === undefined ? {} : { segments: take(data.segments, kept) }),
         }
-  const removed = missing.reduce((a, b) => a + b, 0)
+  const removed = item(sum(mask))
   return {
     data: rate !== undefined && options.as === 'nan' ? { ...out, samplingRate: rate } : out,
     truth: {
       latents: {
-        gaps: fromStorage(Int32Array.from(gaps.flatMap((g) => [g.start, g.length])), [gaps.length, 2], 'int32'),
+        gaps: reshape(
+          tensor(
+            gaps.flatMap((g) => [g.start, g.length]),
+            { dtype: 'int32' },
+          ),
+          [gaps.length, 2],
+        ) as Tensor<'int32'>,
         kept,
         missing: mask,
         complete: data.values,
@@ -139,11 +160,10 @@ export const delayedPair: DatasetGenerator<TimeSeriesData> = {
     const gain = knobs['gain'] as number
     const phi = knobs['phi'] as number
     const noise = knobs['noise'] as number
-    const z = normal(foldIn(k, 0), [n + lag]).data
-    const s = new Float64Array(n + lag)
-    for (let t = 0; t < n + lag; t++)
-      s[t] = t === 0 ? (z[0] ?? 0) : phi * (s[t - 1] ?? 0) + Math.sqrt(1 - phi * phi) * (z[t] ?? 0)
-    const path = vector(s)
+    const z = normal(foldIn(k, 0), [n + lag])
+    // A stationary AR(1) path: the first value is a draw, each next one is phi times the last plus fresh noise.
+    const innovations = concat([sliceAxis(z, 0, 0, 1), mul(sliceAxis(z, 0, 1, n + lag), Math.sqrt(1 - phi * phi))])
+    const path = lfilter([1], [1, -phi], innovations) as Tensor
     const x = sliceAxis(path, 0, lag, n + lag) as Tensor
     const y = add(mul(sliceAxis(path, 0, 0, n), gain), mul(normal(foldIn(k, 1), [n]), noise)) as Tensor
     const scale = Math.sqrt(gain * gain + noise * noise)

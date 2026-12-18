@@ -10,6 +10,8 @@ import { foldIn, normal, permutation, uniform } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import {
   add,
+  arange,
+  cast,
   clip,
   concat,
   div,
@@ -30,9 +32,10 @@ import {
   type Tensor,
   take,
   tensor,
+  toFlat,
   type Value,
 } from '../tensor/index.ts'
-import { labels, stamp } from './_util.ts'
+import { stamp } from './_util.ts'
 
 /** The pen path of each digit, as points in the unit square (y down). */
 const PATHS: readonly (readonly (readonly [number, number])[])[] = [
@@ -200,7 +203,7 @@ export const strokeGlyphs: DatasetGenerator<ImageData> = {
       return padded(add(base, wobble) as Tensor)
     })
     const drawn = concat(blocks, 0) as Tensor
-    const classOf = labels(PATHS.slice(0, c).flatMap((_, d) => Array.from({ length: per }, () => d)))
+    const classOf = cast(repeat(arange(c), per), 'int32') as Tensor<'int32'>
     const u = uniform(foldIn(k, 1), [n, 5], { low: -1, high: 1 })
     const param = (i: number, scale: number): Value => reshape(mul(sliceAxis(u, 1, i, i + 1), scale * j), [n, 1, 1])
     const px = sliceAxis(drawn, 2, 0, 1)
@@ -221,7 +224,7 @@ export const strokeGlyphs: DatasetGenerator<ImageData> = {
     return {
       data: images(noisy, {
         labels: take(classOf, order) as Tensor<'int32'>,
-        classes: Array.from({ length: c }, (_, d) => String(d)),
+        classes: toFlat(arange(c)).map(String),
         meta: stamp('strokeGlyphs', strokeGlyphs.description, knobs),
       }),
       truth: {

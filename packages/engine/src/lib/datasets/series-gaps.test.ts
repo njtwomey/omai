@@ -101,7 +101,7 @@ describe('delayedPair', () => {
       const { data, truth } = generate(delayedPair, { knobs: { n: 20_000, lag, noise: 0.5 }, key: key(lag + 1) })
       const [x, y] = columns(data as never)
       const f = (truth.extra as { crossCorrelation: (h: number) => number }).crossCorrelation
-      const hs = Array.from({ length: 41 }, (_, i) => i - 20)
+      const hs = toFlat(arange(-20, 21))
       const empirical = hs.map((h) => crossCorrelation(x, y, h))
       expect(hs[empirical.indexOf(Math.max(...empirical))], String(lag)).toBe(lag)
       for (const h of [lag - 2, lag, lag + 3]) expect(crossCorrelation(x, y, h)).toBeCloseTo(f(h), 1)

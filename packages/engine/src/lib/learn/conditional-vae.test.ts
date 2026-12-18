@@ -6,10 +6,10 @@ import { add, asTensor, concat, mod, mul, sliceAxis, type Tensor, toArray, toFla
 import { conditionalVariationalAutoencoder } from './conditional-vae.ts'
 import { kNeighboursClassifier } from './neighbours.ts'
 
-const last = (values: { readonly values: unknown }): number => Array.from(toFlat(values.values as Tensor)).at(-1) ?? NaN
+const last = (values: { readonly values: unknown }): number => toFlat(values.values as Tensor).at(-1) ?? NaN
 /** The shape of the tensor recorded at each step of a channel. */
 const shapeOf = (steps: { readonly values: unknown }): readonly number[] => (steps.values as Tensor[])[0]?.shape ?? []
-const first = (values: { readonly values: unknown }): number => Array.from(toFlat(values.values as Tensor))[0] ?? NaN
+const first = (values: { readonly values: unknown }): number => toFlat(values.values as Tensor)[0] ?? NaN
 
 /** Three Gaussian classes of unit spread at known centres on a regular polygon, six spreads apart. */
 const classes = generate(blobs, {
@@ -20,10 +20,10 @@ const centres = classes.truth.latents?.['centers'] as number[][]
 const { x, y } = classes.data
 const spread = { latent: 2, hidden: [32], epochs: 60, batchSize: 50, learningRate: 0.01, outputNoise: 0.5 }
 /** The same labels moved to other rows: what a model that is told nothing true about the rows has to make do with. */
-const shuffled = Array.from(toFlat(y)).map((_, i, all) => all[(i * 7 + 3) % all.length] as number)
+const shuffled = toFlat(y).map((_, i, all) => all[(i * 7 + 3) % all.length] as number)
 
 const meanOf = (rows: Tensor): number[] => {
-  const f = Array.from(toFlat(rows))
+  const f = toFlat(rows)
   const m = rows.shape[0] ?? 1
   return [0, 1].map((j) => f.filter((_, i) => i % 2 === j).reduce((a, b) => a + b, 0) / m)
 }
@@ -47,7 +47,7 @@ describe('conditionalVariationalAutoencoder on classes with known centres', () =
     const real = model.sampleAccuracy((rows) => judge.predict(rows), { perCondition: 100 })
     const noise = blind.sampleAccuracy((rows) => judge.predict(rows), { perCondition: 100 })
     expect(real.accuracy).toBeGreaterThan(0.97)
-    expect(Array.from(toFlat(real.perCondition)).every((a) => a > 0.9)).toBe(true)
+    expect(toFlat(real.perCondition).every((a) => a > 0.9)).toBe(true)
     // With labels moved to other rows the condition says nothing: samples land in the three classes about equally.
     expect(noise.accuracy).toBeLessThan(0.5)
   })
@@ -73,7 +73,7 @@ describe('conditionalVariationalAutoencoder on digits', () => {
   const model = conditionalVariationalAutoencoder(settings).fit({ x: images, y: labels })
   const blind = conditionalVariationalAutoencoder(settings).fit({
     x: images,
-    y: Array.from(toFlat(labels)).map((_, i, all) => all[(i * 7 + 3) % all.length] as number),
+    y: toFlat(labels).map((_, i, all) => all[(i * 7 + 3) % all.length] as number),
   })
 
   it('writes digits of the class it is asked for, which a classifier of real digits reads as that class', () => {

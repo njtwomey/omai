@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { generate } from '../data/index.ts'
 import { key } from '../random/index.ts'
-import { type Tensor, toArray, toFlat } from '../tensor/index.ts'
+import { arange, full, type Tensor, toArray, toFlat } from '../tensor/index.ts'
 import { nestedClusters } from './nested-clusters.ts'
 
 const made = (seed: number, knobs: Record<string, number> = {}) =>
@@ -14,8 +14,8 @@ describe('nestedClusters', () => {
   it('has the shapes asked and groups of equal size', () => {
     const { data, truth } = made(1)
     expect(data.x.shape).toEqual([240, 5])
-    const counts = Array.from({ length: 8 }, (_, g) => toFlat(data.y).filter((v) => v === g).length)
-    expect(counts).toEqual(Array.from({ length: 8 }, () => 30))
+    const counts = toFlat(arange(8)).map((g) => toFlat(data.y).filter((v) => v === g).length)
+    expect(counts).toEqual(toFlat(full([8], 30)))
     expect(toFlat(truth.clusters as Tensor)).toEqual(toFlat(data.y))
   })
 
@@ -29,14 +29,14 @@ describe('nestedClusters', () => {
     expect(rows[6]?.[3]).toBe(8)
     // Every node but the last is merged exactly once.
     const children = rows.flatMap((r) => [r[0] as number, r[1] as number]).sort((a, b) => a - b)
-    expect(children).toEqual(Array.from({ length: 14 }, (_, i) => i))
+    expect(children).toEqual(toFlat(arange(14)))
   })
 
   it('the cophenetic heights are the heights of the merges that first join two groups, and ultrametric', () => {
     const { truth } = made(3)
     const rows = toArray(extraOf(truth, 'merges') as Tensor) as number[][]
     const coph = toArray(extraOf(truth, 'cophenetic') as Tensor) as number[][]
-    const leaves = new Map<number, number[]>(Array.from({ length: 8 }, (_, i) => [i, [i]]))
+    const leaves = new Map<number, number[]>(toFlat(arange(8)).map((i) => [i, [i]]))
     rows.forEach(([a, b, h], i) => {
       for (const p of leaves.get(a as number) ?? [])
         for (const q of leaves.get(b as number) ?? []) {

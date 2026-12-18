@@ -9,8 +9,8 @@ import { type ClassificationData, type DatasetGenerator, type RegressionData, xy
 import { ndtr } from '../numerics/special/index.ts'
 import { dirichlet, exponential, foldIn, type Key, normal, uniform } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
-import { item } from '../tensor/index.ts'
-import { labels, matrix, stamp, vector } from './_util.ts'
+import { item, log, maximum, mean, sub, type Tensor } from '../tensor/index.ts'
+import { labels, matrix, numbered, stamp, vector } from './_util.ts'
 
 /** The calibration distortions of {@link miscalibratedPredictions}. */
 export type Distortion = 'calibrated' | 'overconfident' | 'underconfident' | 'shifted'
@@ -97,15 +97,11 @@ export const miscalibratedPredictions: DatasetGenerator<ClassificationData> = {
     const sample = draw(foldIn(k, 0), n)
     const asLogits = knobs['output'] === 'logits'
     // The logits behind reported probabilities, each row centred to sum to zero (the softmax does not see the shift).
-    const features = (reported: readonly number[]): number[] => {
-      if (!asLogits) return [...reported]
-      const out: number[] = []
-      for (let i = 0; i < n; i++) {
-        const row = reported.slice(i * kc, (i + 1) * kc).map((v) => Math.log(Math.max(v, 1e-300)))
-        const mean = row.reduce((a, b) => a + b, 0) / kc
-        out.push(...row.map((v) => v - mean))
-      }
-      return out
+    const features = (reported: readonly number[]): Tensor => {
+      const probabilities = matrix(reported, n, kc)
+      if (!asLogits) return probabilities
+      const logs = log(maximum(probabilities, 1e-300))
+      return sub(logs, mean(logs, 1, true)) as Tensor
     }
     // The temperature that dividing the logits by recovers the true probabilities (none for a shift).
     const temperature =
@@ -137,9 +133,9 @@ export const miscalibratedPredictions: DatasetGenerator<ClassificationData> = {
       return cached
     }
     return {
-      data: xyClasses(matrix(features(sample.reported), n, kc), labels(sample.y), {
+      data: xyClasses(features(sample.reported), labels(sample.y), {
         ...stamp('miscalibratedPredictions', miscalibratedPredictions.description, knobs),
-        featureNames: Array.from({ length: kc }, (_, c) => `${asLogits ? 'z' : 'p'}${c}`),
+        featureNames: numbered(asLogits ? 'z' : 'p', kc),
       }),
       truth: {
         latents: { trueProbabilities: matrix(sample.truth, n, kc) },

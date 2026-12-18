@@ -18,14 +18,19 @@ import {
   item,
   less,
   matmul,
+  minimum,
   mul,
+  oneHot,
+  reshape,
   sub,
+  sum,
   type Tensor,
   type TensorLike,
   tensor,
   transpose,
   type Value,
   where,
+  zeros,
 } from '../../tensor/index.ts'
 import type { Generated } from '../generator.ts'
 import type { Modifier } from '../recipes.ts'
@@ -37,7 +42,7 @@ export interface LinearTransformOptions {
   /** The invertible matrix `M`, square with a side of the number of columns it acts on. */
   readonly matrix: TensorLike
   /** A shift `b` added after the map, one value per column it acts on (default none). */
-  readonly offset?: readonly number[]
+  readonly offset?: TensorLike
   /** The columns to map (default all). */
   readonly columns?: readonly number[]
 }
@@ -57,8 +62,9 @@ export interface LinearTransformOptions {
  * ```ts
  * import { asGenerated, xy } from 'omai-engine/data'
  * import { withLinearTransform } from 'omai-engine/data'
+ * import { toFlat } from 'omai-engine/tensor'
  * const g = withLinearTransform(asGenerated(xy([[1, 2]], [0])), { matrix: [[2, 0], [1, 1]] })
- * Array.from(g.data.x.data) // => [2, 3]
+ * toFlat(g.data.x) // => [2, 3]
  * ```
  */
 export function withLinearTransform<D extends TabularData>(
@@ -78,9 +84,9 @@ export function withLinearTransform<D extends TabularData>(
   const sign = item(slogdet(m).sign)
   if (sign === 0) throw new OmaiError('value', 'withLinearTransform: the matrix is singular')
   const logAbsDet = item(slogdet(m).logabsdet)
-  const shift = options.offset ?? new Array<number>(k).fill(0)
-  if (shift.length !== k) throw new OmaiError('shape', `withLinearTransform: the offset needs ${k} values`)
-  const b = tensor(shift as number[])
+  const b = options.offset === undefined ? zeros([k]) : asTensor(options.offset)
+  if (b.shape.length !== 1 || b.shape[0] !== k)
+    throw new OmaiError('shape', `withLinearTransform: the offset needs ${k} values`)
   const mInverseT = transpose(inv(m))
   const x2 = mapColumns(data.x, cols, (block) => add(matmul(block, transpose(m)), b)) as Tensor
   const inverseX = (v: Value): Value => mapColumns(v, cols, (block) => matmul(sub(block, b), mInverseT))
@@ -88,7 +94,7 @@ export function withLinearTransform<D extends TabularData>(
   return {
     data: { ...data, x: x2 },
     truth: reparameterised(truth, inverseX, logDet, data.x, {
-      linearTransform: { matrix: m, offset: [...shift], columns: cols },
+      linearTransform: { matrix: m, offset: b, columns: cols },
     }),
   }
 }
@@ -117,8 +123,9 @@ export interface InputJitterOptions {
  * ```ts
  * import { asGenerated, withInputJitter, xy } from 'omai-engine/data'
  * import { key } from 'omai-engine/random'
+ * import { toFlat } from 'omai-engine/tensor'
  * const g = withInputJitter(asGenerated(xy([[1, 2]], [0])), { scale: 0, key: key(0) })
- * Array.from(g.data.x.data) // => [1, 2]
+ * toFlat(g.data.x) // => [1, 2]
  * ```
  */
 export function withInputJitter<D extends TabularData>(input: Generated<D>, options: InputJitterOptions): Generated<D> {
@@ -166,8 +173,9 @@ export interface FeatureDropoutOptions {
  * ```ts
  * import { asGenerated, withFeatureDropout, xy } from 'omai-engine/data'
  * import { key } from 'omai-engine/random'
+ * import { toFlat } from 'omai-engine/tensor'
  * const g = withFeatureDropout(asGenerated(xy([[1, 2]], [0])), { rate: 1, key: key(0) })
- * Array.from(g.data.x.data) // => [0, 0]
+ * toFlat(g.data.x) // => [0, 0]
  * ```
  */
 export function withFeatureDropout<D extends TabularData>(
@@ -181,7 +189,7 @@ export function withFeatureDropout<D extends TabularData>(
     throw new OmaiError('value', 'withFeatureDropout: cannot rescale at rate 1')
   const [n = 0, d = 1] = data.x.shape
   const cols = columnsOf(options.columns, d, 'withFeatureDropout')
-  const selected = tensor([Array.from({ length: d }, (_, j) => (cols.includes(j) ? 1 : 0))])
+  const selected = reshape(minimum(sum(oneHot(tensor(cols as number[], { dtype: 'int32' }), d), 0), 1), [1, d])
   const dropped = mul(where(less(uniform(options.key, [n, d]), rate), 1, 0), selected) as Tensor
   const keepScale = options.rescale === true ? add(1, mul(selected, 1 / (1 - rate) - 1)) : 1
   const x2 = mul(mul(data.x, sub(1, dropped)), keepScale) as Tensor

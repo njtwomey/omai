@@ -7,7 +7,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { type Generated, type GraphData, graphData } from '../data/index.ts'
-import { fromStorage, type Tensor } from '../tensor/index.ts'
+import { oneHot, stack, sum, type Tensor, tensor, zeros } from '../tensor/index.ts'
 import { formulaOf, MOLECULE_ELEMENTS, molecularWeightOf, moleculeRecord, parseSmiles } from './_molecules.ts'
 
 /**
@@ -93,11 +93,10 @@ export function countFingerprints(smiles: readonly string[], options: Fingerprin
     throw new OmaiError('value', 'countFingerprints: radius must be a whole number')
   if (!(bits >= 1 && Number.isInteger(bits)))
     throw new OmaiError('value', 'countFingerprints: bits must be a positive whole number')
-  const out = new Float64Array(smiles.length * bits)
-  for (const [row, s] of smiles.entries()) {
+  const rows: Tensor[] = []
+  for (const s of smiles) {
     const p = parseSmiles(s)
-    const n = p.atoms.length
-    const neighbours: [number, number][][] = Array.from({ length: n }, () => [])
+    const neighbours = p.atoms.map((): [number, number][] => [])
     for (const [a, b, order] of p.bonds) {
       neighbours[a]?.push([b, Math.round(order * 2)])
       neighbours[b]?.push([a, Math.round(order * 2)])
@@ -113,9 +112,10 @@ export function countFingerprints(smiles: readonly string[], options: Fingerprin
         h = mix(h, v + 1)
       return h
     })
+    // The place of every identifier at every radius in the vector, counted by one-hot rows.
+    const places: number[] = []
     for (let r = 0; r <= radius; r++) {
-      for (const id of ids)
-        out[row * bits + ((mix(id, r + 1) >>> 0) % bits)] = (out[row * bits + ((mix(id, r + 1) >>> 0) % bits)] ?? 0) + 1
+      for (const id of ids) places.push((mix(id, r + 1) >>> 0) % bits)
       if (r === radius) break
       ids = ids.map((id, i) => {
         const around = (neighbours[i] ?? [])
@@ -124,6 +124,7 @@ export function countFingerprints(smiles: readonly string[], options: Fingerprin
         return around.reduce((h, v) => mix(h, v), mix(2166136261, id))
       })
     }
+    rows.push(sum(oneHot(tensor(places, { dtype: 'int32' }), bits), 0) as Tensor)
   }
-  return fromStorage(out, [smiles.length, bits], 'float64')
+  return rows.length === 0 ? zeros([0, bits]) : (stack(rows) as Tensor)
 }

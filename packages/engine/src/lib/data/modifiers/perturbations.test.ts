@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { blobs } from '../../datasets/index.ts'
 import { key } from '../../random/index.ts'
-import { tensor, toArray, toFlat, type Value } from '../../tensor/index.ts'
+import { mul, ones, tensor, toArray, toFlat, type Value, zeros } from '../../tensor/index.ts'
 import { asGenerated, type Generated, generate } from '../generator.ts'
 import { builtinModifiers } from '../recipes.ts'
 import type { ClassificationData } from '../schema/tabular.ts'
@@ -96,9 +96,7 @@ describe('withLinearTransform', () => {
 
 describe('withInputJitter', () => {
   it('adds noise of the scale asked for with mean zero, only to the columns asked for', () => {
-    const base = asGenerated(
-      xy(tensor(Array.from({ length: 20_000 }, () => [1, 2, 3])), new Array<number>(20_000).fill(0)),
-    )
+    const base = asGenerated(xy(mul(ones([20_000, 1]), tensor([[1, 2, 3]])), zeros([20_000])))
     const g = withInputJitter(base, { scale: 0.5, columns: [0, 2], key: key(1) })
     const rows = toArray(g.data.x) as number[][]
     const resid = (j: number, mean: number): number[] => rows.map((r) => (r[j] as number) - mean)
@@ -142,11 +140,10 @@ describe('withInputJitter', () => {
 })
 
 describe('withFeatureDropout', () => {
-  const ones = (n: number): ReturnType<typeof asGenerated> =>
-    asGenerated(xy(tensor(Array.from({ length: n }, () => [1, 1, 1])), new Array<number>(n).fill(0)))
+  const allOnes = (n: number): ReturnType<typeof asGenerated> => asGenerated(xy(ones([n, 3]), zeros([n])))
 
   it('zeroes about the rate of the values, exactly those the mask in the truth marks, in the columns asked for only', () => {
-    const g = withFeatureDropout(ones(20_000) as never, { rate: 0.3, columns: [0, 1], key: key(1) })
+    const g = withFeatureDropout(allOnes(20_000) as never, { rate: 0.3, columns: [0, 1], key: key(1) })
     const rows = toArray(g.data.x) as number[][]
     const mask = toArray((g.truth.latents ?? {})['dropped'] as never) as number[][]
     for (const j of [0, 1]) {
@@ -158,18 +155,18 @@ describe('withFeatureDropout', () => {
   })
 
   it('keeps the mean when rescaling, and is the identity at rate 0 and all zero at rate 1', () => {
-    const g = withFeatureDropout(ones(20_000) as never, { rate: 0.4, rescale: true, key: key(2) })
+    const g = withFeatureDropout(allOnes(20_000) as never, { rate: 0.4, rescale: true, key: key(2) })
     const flat = toFlat(g.data.x)
     expect(flat.reduce((a, b) => a + b, 0) / flat.length).toBeCloseTo(1, 1)
     expect(new Set(flat)).toEqual(new Set([0, 1 / 0.6]))
-    expect(toFlat(withFeatureDropout(ones(5) as never, { rate: 0, key: key(3) }).data.x).every((v) => v === 1)).toBe(
+    expect(toFlat(withFeatureDropout(allOnes(5) as never, { rate: 0, key: key(3) }).data.x).every((v) => v === 1)).toBe(
       true,
     )
-    expect(toFlat(withFeatureDropout(ones(5) as never, { rate: 1, key: key(3) }).data.x).every((v) => v === 0)).toBe(
+    expect(toFlat(withFeatureDropout(allOnes(5) as never, { rate: 1, key: key(3) }).data.x).every((v) => v === 0)).toBe(
       true,
     )
-    expect(() => withFeatureDropout(ones(5) as never, { rate: 1, rescale: true, key: key(3) })).toThrow()
-    expect(() => withFeatureDropout(ones(5) as never, { rate: 1.5, key: key(3) })).toThrow()
+    expect(() => withFeatureDropout(allOnes(5) as never, { rate: 1, rescale: true, key: key(3) })).toThrow()
+    expect(() => withFeatureDropout(allOnes(5) as never, { rate: 1.5, key: key(3) })).toThrow()
   })
 
   it('is a recipe modifier, registered with the others', () => {

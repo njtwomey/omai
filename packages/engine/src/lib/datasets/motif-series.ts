@@ -105,12 +105,15 @@ export const motifSeries: DatasetGenerator<TimeSeriesData> = {
     // Copy p is of motif p mod motifs, in the cell the random order gives it.
     const cell = toFlat(permutation(foldIn(k, 2), cells))
     const jitter = toFlat(normal(foldIn(k, 3), [planted, 2]))
-    const placed: MotifOccurrence[] = Array.from(cell.slice(0, planted), (c, p) => ({
-      motif: p % motifs,
-      start: c * 2 * length + Math.floor(length / 2),
-      scale: 1 + (knobs['scaleJitter'] as number) * (jitter[2 * p] ?? 0),
-      offset: (knobs['offsetJitter'] as number) * (jitter[2 * p + 1] ?? 0),
-    })).sort((a, b) => a.start - b.start)
+    const placed: MotifOccurrence[] = cell
+      .slice(0, planted)
+      .map((c, p) => ({
+        motif: p % motifs,
+        start: c * 2 * length + Math.floor(length / 2),
+        scale: 1 + (knobs['scaleJitter'] as number) * (jitter[2 * p] ?? 0),
+        offset: (knobs['offsetJitter'] as number) * (jitter[2 * p + 1] ?? 0),
+      }))
+      .sort((a, b) => a.start - b.start)
     const pieces: Tensor[] = []
     const marks: Tensor[] = []
     let at = 0

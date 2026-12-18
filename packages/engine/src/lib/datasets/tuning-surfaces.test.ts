@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { generate } from '../data/index.ts'
 import { key } from '../random/index.ts'
-import { toArray, toFlat } from '../tensor/index.ts'
+import { arange, linspace, toArray, toFlat } from '../tensor/index.ts'
 import { learningCurveSurface, learningRateSurface, svmTuningSurface, tuningTable } from './objectives.ts'
 
-const grid = (low: number, high: number, n: number): number[] =>
-  Array.from({ length: n }, (_, i) => low + ((high - low) * i) / (n - 1))
+const grid = (low: number, high: number, n: number): number[] => toFlat(linspace(low, high, n))
 
 describe('svmTuningSurface', () => {
   const s = svmTuningSurface()
@@ -40,7 +39,7 @@ describe('svmTuningSurface', () => {
 
   it('evaluates with noise of the stated size around the mean, and the same key gives the same value', () => {
     const p = { C: 1, gamma: 0.1 }
-    const draws = Array.from({ length: 400 }, (_, i) => s.evaluate(p, key(i)))
+    const draws = toFlat(arange(400)).map((i) => s.evaluate(p, key(i)))
     const m = draws.reduce((t, v) => t + v, 0) / draws.length
     const sd = Math.sqrt(draws.reduce((t, v) => t + (v - m) ** 2, 0) / (draws.length - 1))
     expect(m).toBeCloseTo(s.mean(p), 2)

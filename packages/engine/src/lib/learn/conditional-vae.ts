@@ -162,8 +162,8 @@ function groupsOf(conditions: Tensor): { readonly rows: Tensor; readonly index: 
   const flat = toFlat(conditions)
   const seen = new Map<string, number>()
   const firsts: number[] = []
-  const index = new Int32Array(n)
-  for (let r = 0; r < n; r++) {
+  // The number of the group each row's condition falls in, in the order the groups first appear.
+  const index = toFlat(arange(n)).map((r) => {
     const key = flat.slice(r * k, (r + 1) * k).join(',')
     let g = seen.get(key)
     if (g === undefined) {
@@ -171,12 +171,12 @@ function groupsOf(conditions: Tensor): { readonly rows: Tensor; readonly index: 
       seen.set(key, g)
       firsts.push(r)
     }
-    index[r] = g
-  }
+    return g
+  })
   if (seen.size > MOST_GROUPS) return undefined
   return {
     rows: take(conditions, tensor(firsts, { dtype: 'int32' }), 0) as Tensor,
-    index: tensor(Array.from(index), { dtype: 'int32' }) as Tensor<'int32'>,
+    index: tensor(index, { dtype: 'int32' }) as Tensor<'int32'>,
   }
 }
 
@@ -534,7 +534,7 @@ export function conditionalVariationalAutoencoder(hyper: Partial<CvaeHyper> = {}
           sample,
           score: (rows: LearnData) => -errorOf(rows.x, predict(rows.x, rows.y as TensorLike)),
           sampleAccuracy,
-          featureNamesOut: () => Array.from({ length: h.latent }, (_, i) => `latent${i}`),
+          featureNamesOut: () => toFlat(arange(h.latent)).map((i) => `latent${i}`),
         }
       },
       contract: (data, h): Contract<TrainState, CvaePath> => {

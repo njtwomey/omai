@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { generate } from '../data/index.ts'
 import { key } from '../random/index.ts'
-import { toArray, toFlat } from '../tensor/index.ts'
+import { arange, toArray, toFlat } from '../tensor/index.ts'
 import { strokeGlyphs } from './stroke-glyphs.ts'
 
 const make = (knobs: Record<string, number>, seed = 1): ReturnType<typeof generate<never>> =>
@@ -109,7 +109,7 @@ describe('strokeGlyphs', () => {
     const accuracy = (labels: readonly number[]): number => {
       const train = x.map((_, i) => i).filter((i) => i % 3 !== 0)
       const test = x.map((_, i) => i).filter((i) => i % 3 === 0)
-      const centroids = Array.from({ length: 10 }, (_, c) => {
+      const centroids = toFlat(arange(10)).map((c) => {
         const members = train.filter((i) => labels[i] === c)
         return (x[0] as number[]).map(
           (_, j) => members.reduce((t, i) => t + ((x[i] as number[])[j] as number), 0) / members.length,

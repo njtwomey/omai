@@ -11,12 +11,18 @@ import { choice, dict, int, real } from '../space/index.ts'
 import {
   add,
   arange,
+  cast,
   div,
+  equal,
   exp,
-  fromStorage,
+  item,
+  less,
+  maskedSelect,
   mul,
   reshape,
+  round,
   sin,
+  sliceAxis,
   square,
   sub,
   sum,
@@ -171,15 +177,18 @@ export const syntheticEcg: DatasetGenerator<TimeSeriesData> = {
       at += interval * (nextEarly ? 0.7 : early ? 1.3 : 1)
       early = nextEarly
     }
-    const normalTimes = vector(times.filter((_, i) => isEctopic[i] === 0))
-    const ectopicTimes = vector(times.filter((_, i) => isEctopic[i] === 1))
+    const beatTimes = vector(times)
+    const ectopicFlags = tensor(isEctopic, { dtype: 'int32' })
+    const normalTimes = maskedSelect(beatTimes, equal(ectopicFlags, 0)) as Tensor
+    const ectopicTimes = maskedSelect(beatTimes, equal(ectopicFlags, 1)) as Tensor
     const t = div(arange(n), rate) as Tensor
     const clean = add(wavesAt(t, normalTimes, NORMAL), wavesAt(t, ectopicTimes, ECTOPIC)) as Tensor
     const drifting = mul(sin(add(mul(t, 2 * Math.PI * 0.3), drift)), wander) as Tensor
     const z = normal(foldIn(k, 3), [n])
     const y = add(add(clean, drifting), mul(z, noise)) as Tensor
-    const rPeaks = times.map((s) => Math.round(s * rate)).filter((i) => i < n)
-    const kept = rPeaks.length
+    // The beats whose peak falls inside the record (the times increase, so these are the first ones).
+    const peaks = cast(round(mul(beatTimes, rate)), 'int32') as Tensor<'int32'>
+    const kept = item(sum(less(peaks, n)))
     return {
       data: timeSeries(y, {
         samplingRate: rate,
@@ -192,10 +201,10 @@ export const syntheticEcg: DatasetGenerator<TimeSeriesData> = {
         latents: {
           clean,
           wander: drifting,
-          rPeaks: fromStorage(Int32Array.from(rPeaks), [kept], 'int32'),
-          rPeakTimes: vector(times.slice(0, kept)),
-          beatIntervals: vector(times.slice(1, kept).map((s, i) => s - (times[i] ?? 0))),
-          ectopic: fromStorage(Int32Array.from(isEctopic.slice(0, kept)), [kept], 'int32'),
+          rPeaks: sliceAxis(peaks, 0, 0, kept) as Tensor<'int32'>,
+          rPeakTimes: sliceAxis(beatTimes, 0, 0, kept),
+          beatIntervals: sub(sliceAxis(beatTimes, 0, 1, kept), sliceAxis(beatTimes, 0, 0, Math.max(0, kept - 1))),
+          ectopic: sliceAxis(ectopicFlags, 0, 0, kept) as Tensor<'int32'>,
         },
         extra: { heartRate: knobs['heartRate'], rate, beat: syntheticBeat(rate), meanInterval: meanRR },
       },
