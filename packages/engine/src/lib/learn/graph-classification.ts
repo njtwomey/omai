@@ -12,7 +12,7 @@
  */
 
 import { valueAndGrad } from '../autodiff/index.ts'
-import { type Json, OmaiError } from '../base/index.ts'
+import { type Json, OmaiError, range } from '../base/index.ts'
 import { batchGraphs, type GraphBatch } from '../data/index.ts'
 import { randomWalkPositionalEncoding } from '../graph/index.ts'
 import { crossEntropy } from '../losses/index.ts'
@@ -574,7 +574,7 @@ interface Shape {
 function networkOf(shape: Shape, outputs: number, key?: Key): Network {
   const make = graphLayers.make(shape.layer)
   return {
-    convs: Array.from({ length: shape.layers }, (_, i) =>
+    convs: range(shape.layers).map((i) =>
       make(i === 0 ? shape.inWidth : shape.hidden, shape.hidden, key ? foldIn(key, i) : undefined),
     ),
     pooling: graphPoolings.make(shape.pooling),
@@ -896,8 +896,9 @@ export function graphClassifier(hyper: Partial<GraphLevelHyper> = {}): GraphClas
  * ```ts
  * import { graphRecord, stackGraphs } from 'omai-engine/data'
  * import { graphRegressor } from 'omai-engine/learn'
+ * import { arange, stack } from 'omai-engine/tensor'
  * // The number of edges of paths of two to five nodes.
- * const paths = [2, 3, 4, 5].map((n) => graphRecord(Array.from({ length: n - 1 }, (_, i) => [i, i + 1])))
+ * const paths = [2, 3, 4, 5].map((n) => graphRecord(stack([arange(n - 1), arange(1, n)], 1)))
  * const x = stackGraphs(paths)
  * const fitted = graphRegressor({ hidden: 8, epochs: 150 }).fit({ x, y: [1, 2, 3, 4] })
  * fitted.score({ x, y: [1, 2, 3, 4] }) > 0.99 // => true

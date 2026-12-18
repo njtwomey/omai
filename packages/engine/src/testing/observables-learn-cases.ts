@@ -108,9 +108,7 @@ const halves = [0, 1].map((h) =>
 )
 const linear = () => new Linear(3, 2, { key: key(0) })
 /** Six paths of two to seven nodes, stacked. */
-const smallGraphs = stackGraphs(
-  [2, 3, 4, 5, 6, 7].map((n) => graphRecord(Array.from({ length: n - 1 }, (_, v) => [v, v + 1]))),
-)
+const smallGraphs = stackGraphs([2, 3, 4, 5, 6, 7].map((n) => graphRecord(stack([arange(n - 1), arange(1, n)], 1))))
 const federatedProblem = () => ({
   model: linear(),
   start: linear().params,

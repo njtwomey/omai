@@ -799,7 +799,7 @@ export const graphProperties: DatasetGenerator<GraphData> = {
     const made = sizes.map((n, i) => {
       // An edge probability between 0.1 and 0.5.
       const p = 0.1 + 0.4 * (densities[i] as number)
-      const edges = sbmEdges(foldIn(foldIn(k, 2), i), [...Array(n).keys()].fill(0), () => p) as [number, number][]
+      const edges = sbmEdges(foldIn(foldIn(k, 2), i), toFlat(zeros([n])), () => p) as [number, number][]
       return { graph: graphRecord(edges, { nNodes: n }), properties: propertiesOf(edges, n) }
     })
     const all = (name: GraphProperty): number[] => made.map((m) => m.properties[name])

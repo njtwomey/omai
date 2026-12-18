@@ -1326,7 +1326,7 @@ function similarity(m: MatrixView, h: GraphLabelHyper): Float64Array {
       !item(all(greaterEqual(given, 0)) as Tensor)
     )
       throw new OmaiError('value', 'label propagation: a precomputed graph is a symmetric, non-negative [n, n] matrix')
-    return Float64Array.from(toFlat(given))
+    return given.data
   }
   if (h.kernel === 'rbf') {
     const resolved: ResolvedKernel = { kernel: 'rbf', gamma: h.gamma, degree: 3, coef0: 1 }
