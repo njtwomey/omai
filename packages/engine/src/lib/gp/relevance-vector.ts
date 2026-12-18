@@ -39,13 +39,13 @@ import {
 import {
   type Algorithm,
   type Contract,
-  channels,
+  channelSchema,
   defineContract,
   derived,
   divergedIfNotFinite,
   toleranceStop,
 } from '../trace/index.ts'
-import { RVM_FIT, RVM_PREDICT, type RvmFitChannels, type RvmPredictChannels } from './channels.ts'
+import { RVM_FIT, RVM_PREDICT, type RvmFitChannels, type RvmPredictChannels, rvmChannels } from './channels.ts'
 
 /** The hyperparameters of {@link relevanceVectorMachine}. */
 export interface RvmHyper {
@@ -416,25 +416,7 @@ export const relevanceVectorMachine: ObservableEstimator<
     return {
       name: 'rvm',
       config: { fitIntercept: h.fitIntercept, threshold: h.threshold, tol: h.tol },
-      schema: channels({
-        metrics: {
-          logEvidence: {
-            description: 'the log evidence of the targets under the current precisions',
-            direction: 'higher',
-            quantity: 'evidence',
-          },
-          relevant: { description: 'the relevance vectors left' },
-          noise: { description: 'the noise precision' },
-          change: {
-            description: 'the L1 change of the weights in the last step',
-            direction: 'lower',
-            quantity: 'change',
-          },
-        },
-        tensors: {
-          precisions: { role: 'param', description: 'the precision of every weight (large: pruned)', shape: ['n'] },
-        },
-      }),
+      schema: channelSchema(rvmChannels),
       init: () => ({
         lambda: new Float64Array(p.n).fill(1),
         noise: 1 / (variance + Number.EPSILON),

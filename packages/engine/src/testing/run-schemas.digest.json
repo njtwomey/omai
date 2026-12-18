@@ -464,7 +464,7 @@
     "gpClassifier:ep": "516edff1c08a5253",
     "sparseGp": "ffef3db5ebf33dde",
     "svgp": "e134394eaa909c82",
-    "relevanceVectorMachine": "802854de1eb58fb9"
+    "relevanceVectorMachine": "608f4e5fefae825c"
   },
   "graph": {
     "aStarAlgorithm": "cb10dab194c47d1f",

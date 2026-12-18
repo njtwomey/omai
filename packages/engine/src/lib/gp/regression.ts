@@ -52,7 +52,7 @@ import {
 import {
   type Algorithm,
   type Contract,
-  channels,
+  channelSchema,
   defineContract,
   derived,
   scalar,
@@ -74,6 +74,7 @@ import {
   GP_REGRESSION_PREDICT,
   type GpRegressionFitChannels,
   type GpRegressionPredictChannels,
+  searchChannels,
 } from './channels.ts'
 import { logMarginalLikelihood, negativeLogMarginalLikelihood } from './likelihood.ts'
 
@@ -449,16 +450,9 @@ export const gpRegression: ObservableEstimator<
     return {
       name: 'gp-regression',
       config: { alpha: h.alpha, normalizeY: h.normalizeY, restarts: h.restarts, optimise: h.optimise },
-      schema: channels({
-        metrics: {
-          gradNorm: {
-            description: 'the infinity norm of the projected gradient of the likelihood in theta',
-            direction: 'lower',
-            quantity: 'stationarity',
-          },
-          run: { description: 'the optimiser run in progress (0 is the kernel’s own start)' },
-        },
-      }),
+      schema: channelSchema(
+        searchChannels('the likelihood in theta', 'the optimiser run in progress (0 is the kernel’s own start)'),
+      ),
       init: (k) => search.init(k),
       step: (s, ctx) => {
         const next = search.step(s, ctx)

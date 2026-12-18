@@ -62,7 +62,7 @@ import {
 import {
   type Algorithm,
   type Contract,
-  channels,
+  channelSchema,
   defineContract,
   derived,
   scalar,
@@ -78,7 +78,13 @@ import {
   searchReason,
   searchStatus,
 } from './_search.ts'
-import { SPARSE_GP_FIT, SPARSE_GP_PREDICT, type SparseGpFitChannels, type SparseGpPredictChannels } from './channels.ts'
+import {
+  SPARSE_GP_FIT,
+  SPARSE_GP_PREDICT,
+  type SparseGpFitChannels,
+  type SparseGpPredictChannels,
+  searchChannels,
+} from './channels.ts'
 
 /** The approximations: they differ in the diagonal correction of the training covariance and in the predictive variance. */
 export type SparseApproximation = 'sor' | 'dtc' | 'fitc' | 'vfe'
@@ -530,16 +536,7 @@ export const sparseGp: ObservableEstimator<
         optimise: h.optimise,
         optimiseInducing: h.optimiseInducing,
       },
-      schema: channels({
-        metrics: {
-          gradNorm: {
-            description: 'the infinity norm of the projected gradient of the bound',
-            direction: 'lower',
-            quantity: 'stationarity',
-          },
-          run: { description: 'the optimiser run in progress' },
-        },
-      }),
+      schema: channelSchema(searchChannels('the bound')),
       init: (k) => search.init(k),
       step: (s, ctx) => {
         const next = search.step(s, ctx)

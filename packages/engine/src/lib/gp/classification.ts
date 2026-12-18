@@ -48,7 +48,7 @@ import {
 import {
   type Algorithm,
   type Contract,
-  channels,
+  channelSchema,
   defineContract,
   derived,
   type RunStatus,
@@ -82,6 +82,7 @@ import {
   GP_CLASSIFIER_PREDICT,
   type GpClassifierFitChannels,
   type GpClassifierPredictChannels,
+  searchChannels,
 } from './channels.ts'
 
 /** The hyperparameters of {@link gpClassifier}. */
@@ -503,16 +504,7 @@ export const gpClassifier: ObservableEstimator<
     return {
       name: 'gp-classifier',
       config: { method: h.method, likelihood: h.likelihood, optimise: h.optimise, restarts: h.restarts },
-      schema: channels({
-        metrics: {
-          gradNorm: {
-            description: 'the infinity norm of the projected gradient of the approximate likelihood in theta',
-            direction: 'lower',
-            quantity: 'stationarity',
-          },
-          run: { description: 'the optimiser run in progress' },
-        },
-      }),
+      schema: channelSchema(searchChannels('the approximate likelihood in theta')),
       init: (key) => {
         const s = search.init(key)
         return s.inner === null ? begin(s, key as never) : { phase: 'hyper', search: s, laplace: null, ep: null }

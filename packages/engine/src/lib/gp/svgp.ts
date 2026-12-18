@@ -58,22 +58,28 @@ import {
   type Algorithm,
   type ChannelTable,
   type Contract,
-  channels,
+  channelSchema,
   defineContract,
   derived,
   type ObservationOf,
-  type RealSteps,
   scalar,
-  stepChannels,
   steps,
-  type TensorSteps,
   type TraceSchema,
   tensor as tensorSource,
   toleranceStop,
   withContract,
 } from '../trace/index.ts'
 import { posteriorOverFirstFeature } from './_grid.ts'
-import { SVGP_FIT, SVGP_PREDICT, type SvgpFitChannels, type SvgpPredictChannels } from './channels.ts'
+import {
+  SVGP_FIT,
+  SVGP_PREDICT,
+  type SvgpBoundChannels,
+  type SvgpFitChannels,
+  type SvgpPredictChannels,
+  type SvgpSolverChannels,
+  svgpBoundChannels,
+  svgpSolverChannels,
+} from './channels.ts'
 import {
   type SvgpProblem,
   type SvgpTerms,
@@ -272,17 +278,7 @@ const naturalHyper = (kernel: Kernel, theta: Tensor, p0: number): number[] =>
   hyperparameters(p0 === 0 ? kernel : withTheta(kernel, theta)).flatMap((hp) => [...hp.value])
 
 /** What {@link svgpAlgorithm} writes. */
-export interface SvgpChannels {
-  readonly gradNorm: RealSteps
-  readonly lengthScale: RealSteps
-  readonly noiseVariance: RealSteps
-  readonly 'svgp/elbo': RealSteps
-  readonly 'svgp/expectedLogLik': RealSteps
-  readonly 'svgp/kl': RealSteps
-  readonly 'svgp/hyper': TensorSteps<'float64'>
-  readonly 'svgp/likelihood': TensorSteps<'float64'>
-  readonly 'svgp/inducing': TensorSteps<'float64'>
-}
+export interface SvgpChannels extends SvgpSolverChannels, SvgpBoundChannels {}
 
 /**
  * The channels of {@link svgpAlgorithm}, for `observedRun`.
@@ -293,20 +289,7 @@ export interface SvgpChannels {
  * Object.keys(svgpChannels).length // => 9
  * ```
  */
-export const svgpChannels: ChannelTable<SvgpChannels> = {
-  gradNorm: stepChannels.real(
-    'the norm of the gradient of the minibatch bound in the parameters the optimiser moves',
-    'lower',
-  ),
-  lengthScale: stepChannels.real('the first length scale of the kernel, in natural units'),
-  noiseVariance: stepChannels.real('the noise variance of the Gaussian likelihood'),
-  'svgp/elbo': stepChannels.real("the bound on the step's batch (scaled to all the points)", 'higher'),
-  'svgp/expectedLogLik': stepChannels.real('the expected log likelihood part of the bound (scaled to all the points)'),
-  'svgp/kl': stepChannels.real('KL(q(u) || p(u))', 'lower'),
-  'svgp/hyper': stepChannels.float64('the kernel hyperparameters in natural units', 'hyperparameters'),
-  'svgp/likelihood': stepChannels.float64("the likelihood's parameters in natural units", 'parameters'),
-  'svgp/inducing': stepChannels.float64('the inducing inputs [m, d]', 'inducing', 'features'),
-}
+export const svgpChannels: ChannelTable<SvgpChannels> = { ...svgpSolverChannels, ...svgpBoundChannels }
 
 /** What a step of the variational GP logs: the bound of its batch and the two parts, and what is being fitted. */
 const SVGP_LOGS = {
@@ -418,20 +401,11 @@ function svgpSteps(data: LearnData, h: SvgpHyper): Algorithm<SvgpState, SvgpPath
       natural: h.natural,
       naturalRate: h.natural ? h.naturalRate : null,
     } as Json,
-    schema: channels({
-      metrics: {
-        gradNorm: {
-          description: svgpChannels.gradNorm.description,
-          direction: 'lower',
-          quantity: 'stationarity',
-        },
-        ...(hyperparameters(h.kernel).some((hp) => hp.name.endsWith('lengthScale'))
-          ? { lengthScale: { description: svgpChannels.lengthScale.description } }
-          : {}),
-        ...(likelihood.natural(likelihood.initial())['variance'] === undefined
-          ? {}
-          : { noiseVariance: { description: svgpChannels.noiseVariance.description } }),
-      },
+    schema: channelSchema(svgpSolverChannels, {
+      omit: [
+        ...(hyperparameters(h.kernel).some((hp) => hp.name.endsWith('lengthScale')) ? [] : (['lengthScale'] as const)),
+        ...(likelihood.natural(likelihood.initial())['variance'] === undefined ? (['noiseVariance'] as const) : []),
+      ],
     }),
     init: (key) => {
       const m = typeof h.inducing === 'number' ? Math.min(Math.max(1, Math.round(h.inducing)), p.n) : h.inducing.length

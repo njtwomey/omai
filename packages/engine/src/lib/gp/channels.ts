@@ -13,10 +13,13 @@ import {
   type CountSteps,
   onceChannel,
   onlyWhen,
+  type PrefixedChannels,
+  prefixChannels,
   type RealSteps,
   stepChannels,
   type TensorSteps,
   valueTypes,
+  withRole,
 } from '../trace/index.ts'
 
 const { real, integer, float64 } = stepChannels
@@ -26,16 +29,40 @@ const { real, integer, float64 } = stepChannels
 
 const OPTIMISED = 'with optimise, when the model has something to optimise'
 
-/** What a hyperparameter search records: the optimiser's run and how far it is from flat. */
-interface SearchFitChannels {
-  readonly 'solver/run': CountSteps
-  readonly 'solver/gradNorm': RealSteps
+/** What a hyperparameter search records: how far the optimiser is from flat, and its run. */
+export interface SearchChannels {
+  readonly gradNorm: RealSteps
+  readonly run: CountSteps
 }
 
-const search = (of: string): ChannelTable<SearchFitChannels> => ({
-  'solver/run': integer('the optimiser run in progress (0 is the kernel’s own start)'),
-  'solver/gradNorm': onlyWhen(OPTIMISED, real(`the infinity norm of the projected gradient of ${of}`, 'lower')),
-})
+/**
+ * The channels of a hyperparameter search over the gradient of `of`; the schemas of the searches of
+ * `gpRegression`, `gpClassifier` and `sparseGp` are derived from them.
+ *
+ * @param of - What the gradient is of.
+ * @param run - What the run channel says.
+ * @returns The table.
+ * @example
+ * ```ts
+ * import { searchChannels } from 'omai-engine/gp'
+ * Object.keys(searchChannels('the bound')) // => ['gradNorm', 'run']
+ * ```
+ */
+export function searchChannels(of: string, run = 'the optimiser run in progress'): ChannelTable<SearchChannels> {
+  return {
+    gradNorm: onlyWhen(
+      OPTIMISED,
+      real(`the infinity norm of the projected gradient of ${of}`, 'lower', 'stationarity'),
+    ),
+    run: integer(run),
+  }
+}
+
+/** What a hyperparameter search reports in a fit: its channels under `solver/`. */
+interface SearchFitChannels extends PrefixedChannels<'solver', SearchChannels> {}
+
+const search = (of: string): ChannelTable<SearchFitChannels> =>
+  prefixChannels('solver', searchChannels(of, 'the optimiser run in progress (0 is the kernel’s own start)'))
 
 /** What a fit of Gaussian-process regression can report. */
 export interface GpRegressionFitChannels extends SearchFitChannels {
@@ -68,23 +95,37 @@ export const GP_CLASSIFIER_FIT: ChannelTable<GpClassifierFitChannels> = {
   ...search('the approximate likelihood in theta'),
 }
 
-/** What a fit of the relevance vector machine can report. */
-export interface RvmFitChannels {
-  readonly 'solver/logEvidence': RealSteps
-  readonly 'solver/relevant': CountSteps
-  readonly 'solver/noise': RealSteps
-  readonly 'solver/change': RealSteps
-  readonly 'solver/precisions': TensorSteps
+/** What the relevance vector machine's iteration writes. */
+export interface RvmChannels {
+  readonly logEvidence: RealSteps
+  readonly relevant: CountSteps
+  readonly noise: RealSteps
+  readonly change: RealSteps
+  readonly precisions: TensorSteps
 }
 
-/** The fit channels of `relevanceVectorMachine`. */
-export const RVM_FIT: ChannelTable<RvmFitChannels> = {
-  'solver/logEvidence': real('the log evidence of the targets under the current precisions', 'higher'),
-  'solver/relevant': integer('the relevance vectors left'),
-  'solver/noise': real('the noise precision'),
-  'solver/change': real('the L1 change of the weights in the step', 'lower'),
-  'solver/precisions': float64('the precision of every weight (large: pruned)', 'rows'),
+/**
+ * The channels of the relevance vector machine's iteration; its schema is derived from them.
+ *
+ * @example
+ * ```ts
+ * import { rvmChannels } from 'omai-engine/gp'
+ * Object.keys(rvmChannels) // => ['logEvidence', 'relevant', 'noise', 'change', 'precisions']
+ * ```
+ */
+export const rvmChannels: ChannelTable<RvmChannels> = {
+  logEvidence: real('the log evidence of the targets under the current precisions', 'higher', 'evidence'),
+  relevant: integer('the relevance vectors left'),
+  noise: real('the noise precision'),
+  change: real('the L1 change of the weights in the last step', 'lower', 'change'),
+  precisions: withRole('param', float64('the precision of every weight (large: pruned)', 'rows')),
 }
+
+/** What a fit of the relevance vector machine can report: its iteration's channels. */
+export interface RvmFitChannels extends PrefixedChannels<'solver', RvmChannels> {}
+
+/** The fit channels of `relevanceVectorMachine`. */
+export const RVM_FIT: ChannelTable<RvmFitChannels> = prefixChannels('solver', rvmChannels)
 
 /** What a fit of the sparse Gaussian process can report. */
 export interface SparseGpFitChannels extends SearchFitChannels {
@@ -104,30 +145,67 @@ export const SPARSE_GP_FIT: ChannelTable<SparseGpFitChannels> = {
   ...search('the bound'),
 }
 
-/** What a fit of the stochastic variational Gaussian process can report. */
-export interface SvgpFitChannels {
+/** What the stochastic variational Gaussian process's optimiser reports of its parameters. */
+export interface SvgpSolverChannels {
+  readonly gradNorm: RealSteps
+  readonly lengthScale: RealSteps
+  readonly noiseVariance: RealSteps
+}
+
+/**
+ * The metrics of `svgpAlgorithm`; its schema is derived from them.
+ *
+ * @example
+ * ```ts
+ * import { svgpSolverChannels } from 'omai-engine/gp'
+ * Object.keys(svgpSolverChannels) // => ['gradNorm', 'lengthScale', 'noiseVariance']
+ * ```
+ */
+export const svgpSolverChannels: ChannelTable<SvgpSolverChannels> = {
+  gradNorm: real(
+    'the norm of the gradient of the minibatch bound in the parameters the optimiser moves',
+    'lower',
+    'stationarity',
+  ),
+  lengthScale: onlyWhen('a kernel with a length scale', real('the first length scale of the kernel, in natural units')),
+  noiseVariance: onlyWhen('a Gaussian likelihood', real('the noise variance of the Gaussian likelihood')),
+}
+
+/** What `svgpAlgorithm` logs of the bound and the parameters at each step. */
+export interface SvgpBoundChannels {
   readonly 'svgp/elbo': RealSteps
   readonly 'svgp/expectedLogLik': RealSteps
   readonly 'svgp/kl': RealSteps
-  readonly 'svgp/hyper': TensorSteps
-  readonly 'svgp/likelihood': TensorSteps
-  readonly 'svgp/inducing': TensorSteps
-  readonly 'solver/gradNorm': RealSteps
-  readonly 'solver/lengthScale': RealSteps
-  readonly 'solver/noiseVariance': RealSteps
+  readonly 'svgp/hyper': TensorSteps<'float64'>
+  readonly 'svgp/likelihood': TensorSteps<'float64'>
+  readonly 'svgp/inducing': TensorSteps<'float64'>
 }
 
-/** The fit channels of `svgp`. */
-export const SVGP_FIT: ChannelTable<SvgpFitChannels> = {
-  'svgp/elbo': real('the bound on the step’s batch (scaled to all the points)', 'higher'),
+/**
+ * The bound and the parameters `svgpAlgorithm` logs at each step.
+ *
+ * @example
+ * ```ts
+ * import { svgpBoundChannels } from 'omai-engine/gp'
+ * Object.keys(svgpBoundChannels).length // => 6
+ * ```
+ */
+export const svgpBoundChannels: ChannelTable<SvgpBoundChannels> = {
+  'svgp/elbo': real("the bound on the step's batch (scaled to all the points)", 'higher'),
   'svgp/expectedLogLik': real('the expected log likelihood part of the bound (scaled to all the points)'),
   'svgp/kl': real('KL(q(u) || p(u))', 'lower'),
   'svgp/hyper': float64('the kernel hyperparameters in natural units', 'hyperparameters'),
-  'svgp/likelihood': float64('the likelihood’s parameters in natural units', 'parameters'),
-  'svgp/inducing': float64('the inducing inputs', 'inducing', 'features'),
-  'solver/gradNorm': real('the norm of the gradient of the step', 'lower'),
-  'solver/lengthScale': onlyWhen('a kernel with a length scale', real('the first length scale of the kernel')),
-  'solver/noiseVariance': onlyWhen('a Gaussian likelihood', real('the noise variance of the likelihood')),
+  'svgp/likelihood': float64("the likelihood's parameters in natural units", 'parameters'),
+  'svgp/inducing': float64('the inducing inputs [m, d]', 'inducing', 'features'),
+}
+
+/** What a fit of the stochastic variational Gaussian process can report. */
+export interface SvgpFitChannels extends SvgpBoundChannels, PrefixedChannels<'solver', SvgpSolverChannels> {}
+
+/** The fit channels of `svgp`: the bound and parameters it logs, and its optimiser's metrics under `solver/`. */
+export const SVGP_FIT: ChannelTable<SvgpFitChannels> = {
+  ...svgpBoundChannels,
+  ...prefixChannels('solver', svgpSolverChannels),
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
