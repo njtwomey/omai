@@ -9,8 +9,7 @@ import { OmaiError } from '../base/index.ts'
 import { erf, logNdtr } from '../numerics/special/index.ts'
 import { bernoulli, categorical, type Key, laplace, normal } from '../random/index.ts'
 import { add, asTensor, mul, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm } from '../trace/index.ts'
-import type { FitOptions } from './estimator.ts'
+import { type Algorithm, channels, runAlgorithm, type TraceTarget } from '../trace/index.ts'
 
 function positive(v: number, name: string, who: string): number {
   if (!(v > 0 && Number.isFinite(v)))
@@ -499,10 +498,7 @@ export interface RdpAccount {
  */
 export function rdpAccountant(
   events: readonly GaussianEvent[],
-  options: { readonly delta: number; readonly orders?: readonly number[] } & Pick<
-    FitOptions,
-    'tracer' | 'policy' | 'parent'
-  >,
+  options: { readonly delta: number; readonly orders?: readonly number[] } & TraceTarget,
 ): RdpAccount {
   const orders = options.orders ?? DEFAULT_RDP_ORDERS
   type State = { readonly i: number; readonly rdp: readonly number[] }

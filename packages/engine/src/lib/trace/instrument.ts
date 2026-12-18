@@ -176,12 +176,14 @@ export function traceTarget({ tracer, policy, parent }: TraceTarget): TraceTarge
 }
 
 /**
- * A one-call fit under the caller's tracer. Such a fit has no algorithm to record it, so when it writes nothing itself
- * the tape gets a run of its own, `<name>/fit`, with its end: a tape then says that the fit ran and how it ended. A fit
- * that does record (its solver runs under the tracer) is left as it is. With no tracer, and as a child of a parent run,
- * nothing is added.
+ * A one-call procedure under the caller's tracer: a learn call (a Laplace approximation, a reservoir's readout, a
+ * targeted estimate) that returns a result rather than a fitted model. An estimator's fit does not use it: a fit records
+ * to its own tape and nests under the caller's run (`FitOptions.parent`). Such a call has no algorithm to record it, so
+ * when it writes nothing itself the tape gets a run of its own, `<name>/fit`, with its end: a tape then says that the
+ * call ran and how it ended. A call that does record (its solver runs under the tracer) is left as it is. With no
+ * tracer, and as a child of a parent run, nothing is added.
  *
- * @param name - The estimator.
+ * @param name - The procedure.
  * @param options - The options of the fit; `fit` receives them with a tracer that notes whether anything is written.
  * @param fit - The fit.
  * @returns What the fit returned.

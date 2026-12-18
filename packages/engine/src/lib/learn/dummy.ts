@@ -11,7 +11,6 @@ import { resolveKey } from '../context/index.ts'
 import { categorical, type Key, randint } from '../random/index.ts'
 import { choice, dict, real } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
-import { recordedFit } from './_shared.ts'
 import { type DefinedEstimator, defineEstimator, NOTHING_TO_OBSERVE } from './bases/defined.ts'
 import { requireTargets } from './estimator.ts'
 import { encodeLabels, rowsOf, sampleWeightsOf, targetVector } from './validation.ts'
@@ -146,7 +145,7 @@ export function dummyClassifier(
             default: current.strategy === 'constant' ? 'prior' : current.strategy,
           }),
         }),
-      fit: recordedFit('dummy/classifier', (data, hy, options) => {
+      fit: (data, hy, options) => {
         const y = requireTargets(data, 'dummyClassifier')
         const { classes, codes } = encodeLabels(y, 'dummyClassifier')
         const w = sampleWeightsOf(data.weights, codes.length, 'dummyClassifier')
@@ -169,7 +168,7 @@ export function dummyClassifier(
           keyWords: [...resolveKey(options, 'dummyClassifier').words],
           nFeaturesIn: matrixWidth(data.x),
         }
-      }),
+      },
       methods: (params) => dummyClassifierVerbs(params),
     },
     h,
@@ -273,7 +272,7 @@ export function dummyRegressor(
           strategy: choice(['mean', 'median'] as const, { default: current.strategy === 'median' ? 'median' : 'mean' }),
           ...(current.strategy === 'quantile' ? { quantile: real(0, 1, { default: current.quantile ?? 0.5 }) } : {}),
         }),
-      fit: recordedFit('dummy/regressor', (data, hy) => {
+      fit: (data, hy) => {
         const y = targetVector(requireTargets(data, 'dummyRegressor'), 'dummyRegressor')
         const w = data.weights === undefined ? undefined : sampleWeightsOf(data.weights, y.length, 'dummyRegressor')
         let constant: number
@@ -305,7 +304,7 @@ export function dummyRegressor(
             break
         }
         return { constant, nFeaturesIn: matrixWidth(data.x) }
-      }),
+      },
       methods: (params) => ({
         nFeaturesIn: params.nFeaturesIn,
         predict: (x) => {

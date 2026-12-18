@@ -25,7 +25,15 @@ import {
 } from '../trace/index.ts'
 import { innerFitOptions, rbfGram, runOptionsFor } from './_shared.ts'
 import { kCenterGreedy } from './coresets.ts'
-import { type Estimator, type FitOptions, type Fitted, type Hyper, type LearnData, requireVerb } from './estimator.ts'
+import {
+  type CallOptions,
+  type Estimator,
+  type FitOptions,
+  type Fitted,
+  type Hyper,
+  type LearnData,
+  requireVerb,
+} from './estimator.ts'
 import { type Scorer, type Scoring, scorersOf } from './scoring.ts'
 import {
   encodeLabels,
@@ -930,7 +938,7 @@ export function badgeSampling(): QueryStrategy {
 }
 
 /** Options of {@link activeLearning} and {@link activeLearningAlgorithm}. */
-export interface ActiveLearningOptions extends FitOptions {
+export interface ActiveLearningOptions extends CallOptions {
   /** The initial labelled data. */
   readonly labeled: LearnData
   /** The unlabelled pool `[m, d]`. */

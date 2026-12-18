@@ -12,7 +12,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { type SplitCandidate, type TreeNode, type TreeRecord, treeRecord } from '../exposition/index.ts'
-import type { FitOptions, LearnData } from '../learn/estimator.ts'
+import type { CallOptions, LearnData } from '../learn/estimator.ts'
 import { encodeLabels, type MatrixView, matrixView, sampleWeightsOf, targetVector } from '../learn/validation.ts'
 import { foldIn, type Key, permutation } from '../random/index.ts'
 import { tensor, toFlat } from '../tensor/index.ts'
@@ -706,7 +706,7 @@ export interface GrownTree {
 export function growTree(
   data: TreeData,
   options: GrowOptions,
-  run: FitOptions & { readonly categorical?: readonly number[] } = {},
+  run: CallOptions & { readonly categorical?: readonly number[] } = {},
 ): GrownTree {
   const problem = splitProblem(data, options, run.categorical)
   const info: TreeInfo = {

@@ -19,7 +19,7 @@ import {
   type TensorSteps,
 } from '../trace/index.ts'
 import { runOptionsFor } from './_shared.ts'
-import type { FitOptions } from './estimator.ts'
+import type { CallOptions } from './estimator.ts'
 import { encodeLabels, integerOption, matrixView, targetVector } from './validation.ts'
 
 /**
@@ -232,7 +232,7 @@ function solveBbse(
 }
 
 /** Options of {@link emPriorAdjustmentAlgorithm} and {@link emPriorAdjustment}. */
-export interface EmPriorAdjustmentOptions extends FitOptions {
+export interface EmPriorAdjustmentOptions extends CallOptions {
   /** Maximum EM iterations (default 100). */
   readonly maxIterations?: number
   /** Stopping tolerance on `max_c |pi^{(t+1)}_c - pi^{(t)}_c|` (default 1e-8). */

@@ -245,16 +245,8 @@ export function steppedEstimator<H extends Hyper, P extends Json, V extends Verb
       steppedEstimator(p, stepping, p.update?.(hyper, changes) ?? ({ ...hyper, ...changes } as H), choices),
     method: (data: LearnData) => live(stepping.open(data, hyper, {})).method(data),
     session: (data: LearnData, options: IterativeSessionOptions = {}) => {
-      // The fits inside a session's steps are the session's business: they record nothing on the caller's tracer.
-      const {
-        logs: _logs,
-        tracer: _tracer,
-        policy: _policy,
-        mode: _mode,
-        steps: _steps,
-        past: _past,
-        ...rest
-      } = options
+      // The fits inside a session's steps are the session's business: they are not put under the caller's run.
+      const { logs: _logs, mode: _mode, steps: _steps, past: _past, parent: _parent, ...rest } = options
       const loop = stepping.open(data, hyper, rest)
       return live(loop).session(data, { ...options, key: loop.key ?? resolveKey(options, p.name) })
     },

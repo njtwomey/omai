@@ -54,7 +54,6 @@ import {
   type Steps,
   stepChannels,
   type TensorSteps,
-  traceFit,
 } from '../trace/index.ts'
 import { contributionsOf, matrixTensor } from './_chains.ts'
 import { mm, pinvRows, thinSvd, tr } from './_linear.ts'
@@ -572,44 +571,43 @@ export function plsSvd(
       defaults: { nComponents: 2, scale: true },
       channels: { fit: NO_CHANNELS, predict: PLS_PREDICT },
       hyperSpace: (h) => dict({ nComponents: int(1, 20, { default: h.nComponents, label: 'components' }) }),
-      fit: (data, h, options) =>
-        traceFit('decomposition/pls-svd', options, () => {
-          const b = blocksOf(data, h.scale)
-          const p = b.x.z[0]?.length ?? 0
-          const q = b.y.z[0]?.length ?? 1
-          const limit = Math.min(b.x.z.length, p, q)
-          if (!(Number.isInteger(h.nComponents) && h.nComponents >= 1 && h.nComponents <= limit))
-            throw new OmaiError('value', `plsSvd: nComponents must be in 1..${limit}`)
-          const c = mm(tr(b.x.z), b.y.z)
-          const { u, vt } = thinSvd(Float64Array.from(c.flat()), p, q)
-          const xWeights: number[][] = []
-          const yWeights: number[][] = []
-          for (let j = 0; j < h.nComponents; j++) {
-            let xw = column(u, j)
-            let yw = vt[j] ?? []
-            const big = xw.reduce((bi, v, i) => (Math.abs(v) > Math.abs(xw[bi] ?? 0) ? i : bi), 0)
-            const sign = Math.sign(xw[big] ?? 1) || 1
-            xw = xw.map((v) => v * sign)
-            yw = yw.map((v) => v * sign)
-            xWeights.push(xw)
-            yWeights.push(yw)
-          }
-          return {
-            variant: 'svd',
-            xMean: b.x.mean,
-            yMean: b.y.mean,
-            xStd: b.x.std,
-            yStd: b.y.std,
-            xWeights: tr(xWeights),
-            yWeights: tr(yWeights),
-            xLoadings: [],
-            yLoadings: [],
-            xRotations: tr(xWeights),
-            yRotations: tr(yWeights),
-            correlations: [],
-            coef: [],
-          }
-        }),
+      fit: (data, h) => {
+        const b = blocksOf(data, h.scale)
+        const p = b.x.z[0]?.length ?? 0
+        const q = b.y.z[0]?.length ?? 1
+        const limit = Math.min(b.x.z.length, p, q)
+        if (!(Number.isInteger(h.nComponents) && h.nComponents >= 1 && h.nComponents <= limit))
+          throw new OmaiError('value', `plsSvd: nComponents must be in 1..${limit}`)
+        const c = mm(tr(b.x.z), b.y.z)
+        const { u, vt } = thinSvd(Float64Array.from(c.flat()), p, q)
+        const xWeights: number[][] = []
+        const yWeights: number[][] = []
+        for (let j = 0; j < h.nComponents; j++) {
+          let xw = column(u, j)
+          let yw = vt[j] ?? []
+          const big = xw.reduce((bi, v, i) => (Math.abs(v) > Math.abs(xw[bi] ?? 0) ? i : bi), 0)
+          const sign = Math.sign(xw[big] ?? 1) || 1
+          xw = xw.map((v) => v * sign)
+          yw = yw.map((v) => v * sign)
+          xWeights.push(xw)
+          yWeights.push(yw)
+        }
+        return {
+          variant: 'svd',
+          xMean: b.x.mean,
+          yMean: b.y.mean,
+          xStd: b.x.std,
+          yStd: b.y.std,
+          xWeights: tr(xWeights),
+          yWeights: tr(yWeights),
+          xLoadings: [],
+          yLoadings: [],
+          xRotations: tr(xWeights),
+          yRotations: tr(yWeights),
+          correlations: [],
+          coef: [],
+        }
+      },
       chain: plsChain,
       verbs: (p, _h, chain) => plsVerbs(p, chain),
     },
@@ -696,38 +694,37 @@ export function regularisedCca(hyper: Partial<RegularisedCcaHyper> = {}): Regula
           nComponents: int(1, 20, { default: h.nComponents, label: 'components' }),
           reg: real(0, Math.max(10, h.reg), { default: h.reg, label: 'ridge' }),
         }),
-      fit: (data, h, options, report) =>
-        traceFit(name, options, () => {
-          const x = columnsOf(data.x, h.scale)
-          const y = columnsOf(requireTargets(data, 'regularisedCca'), h.scale)
-          const found = canonicalDirections(x.z, y.z, { reg: h.reg, nComponents: h.nComponents })
-          found.sampleCorrelations.forEach((r, k) => {
-            const at = report.at(k + 1)
-            at('solver/correlation', () => r)
-            at(
-              'solver/xWeights',
-              () => swapaxes(slice(found.a, [0, 0], [x.mean.length, k + 1]), 0, 1) as Tensor<'float64'>,
-            )
-          })
-          const a = toArray(found.a) as number[][]
-          const b = toArray(found.b) as number[][]
-          return {
-            variant: 'cca',
-            xMean: x.mean,
-            yMean: y.mean,
-            xStd: x.std,
-            yStd: y.std,
-            xWeights: a,
-            yWeights: b,
-            xLoadings: [],
-            yLoadings: [],
-            xRotations: a,
-            yRotations: b,
-            correlations: found.sampleCorrelations,
-            coef: [],
-            regularised: found.correlations,
-          }
-        }),
+      fit: (data, h, _options, report) => {
+        const x = columnsOf(data.x, h.scale)
+        const y = columnsOf(requireTargets(data, 'regularisedCca'), h.scale)
+        const found = canonicalDirections(x.z, y.z, { reg: h.reg, nComponents: h.nComponents })
+        found.sampleCorrelations.forEach((r, k) => {
+          const at = report.at(k + 1)
+          at('solver/correlation', () => r)
+          at(
+            'solver/xWeights',
+            () => swapaxes(slice(found.a, [0, 0], [x.mean.length, k + 1]), 0, 1) as Tensor<'float64'>,
+          )
+        })
+        const a = toArray(found.a) as number[][]
+        const b = toArray(found.b) as number[][]
+        return {
+          variant: 'cca',
+          xMean: x.mean,
+          yMean: y.mean,
+          xStd: x.std,
+          yStd: y.std,
+          xWeights: a,
+          yWeights: b,
+          xLoadings: [],
+          yLoadings: [],
+          xRotations: a,
+          yRotations: b,
+          correlations: found.sampleCorrelations,
+          coef: [],
+          regularised: found.correlations,
+        }
+      },
       chain: plsChain,
       verbs: (p, _h, chain) => plsVerbs(p, chain),
     },

@@ -11,7 +11,7 @@ import { argmaxOf, type Json, OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
 import { dijkstraAlgorithm, graph, type PathSearchState, type ShortestPathPath } from '../graph/index.ts'
 import { runOptionsFor } from '../learn/_shared.ts'
-import type { FitOptions } from '../learn/estimator.ts'
+import type { CallOptions } from '../learn/estimator.ts'
 import { columnOf, matrixView } from '../learn/validation.ts'
 import { foldIn, type Key, normal, uniform } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
@@ -122,7 +122,7 @@ export interface WachterSettings {
 }
 
 /** Options of {@link wachterCounterfactual}. */
-export interface WachterOptions extends FitOptions, WachterSettings {}
+export interface WachterOptions extends CallOptions, WachterSettings {}
 
 /** A counterfactual explanation. */
 export interface Counterfactual {
@@ -421,7 +421,7 @@ export function wachterCounterfactual(
 }
 
 /** Options of {@link diverseCounterfactuals}. */
-export interface DiverseOptions extends FitOptions {
+export interface DiverseOptions extends CallOptions {
   /** The number of counterfactuals (default 4). */
   readonly count?: number
   /** The desired class: outputs above 0.5 (1) or below (0) for a probability model (default 1). */

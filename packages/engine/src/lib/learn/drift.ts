@@ -25,7 +25,7 @@ import {
   valueTypes,
 } from '../trace/index.ts'
 import { runOptionsFor } from './_shared.ts'
-import type { FitOptions } from './estimator.ts'
+import type { CallOptions } from './estimator.ts'
 import { fractionOption, integerOption, targetVector } from './validation.ts'
 
 /** State of a stream drift detector at a single step. */
@@ -102,7 +102,7 @@ const detectorSchema = channels({
 })
 
 /** Options of {@link ddmAlgorithm} and {@link ddm}. */
-export interface DdmOptions extends FitOptions {
+export interface DdmOptions extends CallOptions {
   /** Minimum observations in the current concept before testing for drift (default 30). */
   readonly minInstances?: number
   /** Warning multiplier `w_alpha` on `s_min` (default 2.0). */
@@ -276,7 +276,7 @@ export function ddm(errors: TensorLike, options: DdmOptions = {}): DriftResult {
 }
 
 /** Options of {@link eddmAlgorithm} and {@link eddm}. */
-export interface EddmOptions extends FitOptions {
+export interface EddmOptions extends CallOptions {
   /** Minimum number of errors before testing for warning or drift (default 30). */
   readonly minErrors?: number
   /** Warning ratio threshold `alpha` in `(0, 1)` (default 0.95). */
@@ -463,7 +463,7 @@ export interface AdwinBucket {
 }
 
 /** Options of {@link adwinAlgorithm} and {@link adwin}. */
-export interface AdwinOptions extends FitOptions {
+export interface AdwinOptions extends CallOptions {
   /** Confidence parameter `delta` in `(0, 1)` for the Hoeffding/Bernstein cut test (default 0.002). */
   readonly delta?: number
   /** Minimum sub-window size on each side of a candidate cut (default 5). */
@@ -699,7 +699,7 @@ export function adwin(stream: TensorLike, options: AdwinOptions = {}): DriftResu
 }
 
 /** Options of {@link kswinAlgorithm} and {@link kswin}. */
-export interface KswinOptions extends FitOptions {
+export interface KswinOptions extends CallOptions {
   /** Significance level `alpha` in `(0, 1)` for the two-sample Kolmogorov-Smirnov test (default 0.005). */
   readonly alpha?: number
   /** Full sliding window capacity `windowSize` (default 100). */

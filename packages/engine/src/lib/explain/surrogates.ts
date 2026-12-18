@@ -6,7 +6,7 @@
 import { OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
 import { runOptionsFor } from '../learn/_shared.ts'
-import type { FitOptions } from '../learn/estimator.ts'
+import type { CallOptions } from '../learn/estimator.ts'
 import { columnOf, type MatrixView, matrixView, takeColumns, targetVector } from '../learn/validation.ts'
 import { pinv } from '../numerics/linalg/index.ts'
 import { foldIn, type Key, normal, permutation, randint } from '../random/index.ts'
@@ -317,7 +317,7 @@ export function limeMasked(
 }
 
 /** Options of {@link anchors}. */
-export interface AnchorOptions extends FitOptions {
+export interface AnchorOptions extends CallOptions {
   /** The precision an anchor must reach (default 0.95). */
   readonly threshold?: number
   /** Candidates kept per rule length (default 2). */

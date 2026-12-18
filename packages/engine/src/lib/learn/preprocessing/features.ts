@@ -10,7 +10,7 @@ import { kmeansCodebook } from '../../numerics/spatial/index.ts'
 import { bool, choice, dict, int, type Space } from '../../space/index.ts'
 import { quantile } from '../../stats/index.ts'
 import { fromStorage, linspace, type Tensor, type TensorLike, toFlat } from '../../tensor/index.ts'
-import { inputNames, present, recordedFit } from '../_shared.ts'
+import { inputNames, present } from '../_shared.ts'
 import { type DefinedEstimator, defineEstimator, NOTHING_TO_OBSERVE } from '../bases/defined.ts'
 import { NO_CHANNELS, type NoChannels, type TransformerAnswers } from '../bases/observable.ts'
 import { type DirectValue, type ObservableDirectEstimator, observableEstimator } from '../bases/observable-direct.ts'
@@ -98,7 +98,7 @@ export function polynomialFeatures(
       kind: 'transformer',
       channels: NOTHING_TO_OBSERVE,
       hyperSpace: (): Space => dict({ degree: int(1, 4), interactionOnly: bool(), includeBias: bool() }),
-      fit: recordedFit('polynomial-features', (data, h) => {
+      fit: (data, h) => {
         const d = matrixView(data.x, 'polynomialFeatures').d
         const [lo, hi] = typeof h.degree === 'number' ? [0, h.degree] : h.degree
         if (!(Number.isInteger(lo) && Number.isInteger(hi) && lo >= 0 && hi >= lo)) {
@@ -117,7 +117,7 @@ export function polynomialFeatures(
           }
         }
         return { powers }
-      }),
+      },
       methods: (p) => {
         const d = p.powers[0]?.length ?? 0
         return {
@@ -179,7 +179,7 @@ export function interactionFeatures(
       name: 'interaction-features',
       kind: 'transformer',
       channels: NOTHING_TO_OBSERVE,
-      fit: recordedFit('interaction-features', (data, h) => {
+      fit: (data, h) => {
         const d = matrixView(data.x, 'interactionFeatures').d
         const pairs = h.pairs?.map(([a, b]) => [a, b]) ?? combos(d, 2, false)
         for (const [a = -1, b = -1] of pairs) {
@@ -187,7 +187,7 @@ export function interactionFeatures(
             throw new OmaiError('value', `interactionFeatures: pair ${a}, ${b} out of range`)
         }
         return { pairs, d }
-      }),
+      },
       methods: (p) => ({
         nFeaturesIn: p.d,
         transform: (x) => {
@@ -272,7 +272,7 @@ export function splineFeatures(
       channels: { fit: NO_CHANNELS, predict: SPLINE_PREDICT },
       hyperSpace: (): Space =>
         dict({ nKnots: int(3, 20), degree: int(0, 5), knots: choice(['uniform', 'quantile']), includeBias: bool() }),
-      fit: recordedFit('spline-features', (data, h) => {
+      fit: (data, h) => {
         const m = matrixView(data.x, 'splineFeatures', { minSamples: 2 })
         if (h.nKnots < 2) throw new OmaiError('value', 'splineFeatures: nKnots must be at least 2')
         if (h.extrapolation === 'periodic' && h.nKnots <= h.degree) {
@@ -313,7 +313,7 @@ export function splineFeatures(
           }
         }
         return { knots, nSplines: h.extrapolation === 'periodic' ? h.nKnots - 1 : h.nKnots + h.degree - 1 }
-      }),
+      },
       chain: (p, h) => {
         const d = p.knots.length
         const k = h.degree
@@ -505,7 +505,7 @@ export function kBinsDiscretizer(
       defaults: chosen,
       channels: { fit: NO_CHANNELS, predict: BIN_PREDICT },
       hyperSpace: (): Space => dict({ nBins: int(2, 20), strategy: choice(['uniform', 'quantile', 'kmeans']) }),
-      fit: recordedFit('k-bins-discretizer', (data, h) => {
+      fit: (data, h) => {
         const m = matrixView(data.x, 'kBinsDiscretizer')
         const edges: number[][] = []
         for (let j = 0; j < m.d; j++) {
@@ -555,7 +555,7 @@ export function kBinsDiscretizer(
           edges.push(e)
         }
         return { edges }
-      }),
+      },
       chain: (p, h) => {
         const d = p.edges.length
         const nBins = p.edges.map((e) => e.length - 1)
@@ -660,7 +660,7 @@ export function binarizer(
       name: 'binarizer',
       kind: 'transformer',
       channels: NOTHING_TO_OBSERVE,
-      fit: recordedFit('binarizer', (data) => ({ d: matrixView(data.x, 'binarizer').d })),
+      fit: (data) => ({ d: matrixView(data.x, 'binarizer').d }),
       methods: (p, h) => ({
         nFeaturesIn: p.d,
         transform: (x) => {
@@ -743,7 +743,7 @@ export function functionTransformer(
       name: 'function-transformer',
       kind: 'transformer',
       channels: NOTHING_TO_OBSERVE,
-      fit: recordedFit('function-transformer', (data, h) => {
+      fit: (data, h) => {
         const m = matrixView(data.x, 'functionTransformer', { allowNaN: true, allowInfinite: true })
         if (h.func !== undefined && h.inverseFunc !== undefined && h.checkInverse !== false) {
           const back = matrixView(
@@ -760,7 +760,7 @@ export function functionTransformer(
           }
         }
         return { d: m.d }
-      }),
+      },
       methods: (p, h) => ({
         nFeaturesIn: p.d,
         transform: (x) => apply(h.func, x, 'functionTransformer'),

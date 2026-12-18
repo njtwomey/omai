@@ -32,7 +32,7 @@ import {
   withContract,
 } from '../../trace/index.ts'
 import { innerFitOptions, runOptionsFor } from '../_shared.ts'
-import { type Estimator, type FitOptions, type Fitted, type Hyper, type LearnData, requireVerb } from '../estimator.ts'
+import { type CallOptions, type Estimator, type Fitted, type Hyper, type LearnData, requireVerb } from '../estimator.ts'
 import { type Scorer, type Scoring, scorersOf } from '../scoring.ts'
 import { encodeLabels, rowsOf, takeData, targetVector } from '../validation.ts'
 import { withCandidate } from './_candidate.ts'
@@ -92,7 +92,7 @@ function isLabelVector(y: LearnData['y'], n: number): boolean {
 }
 
 /** Options of {@link crossValidate}. */
-export interface CrossValidateOptions extends FitOptions {
+export interface CrossValidateOptions extends CallOptions {
   /** The splitter or number of folds (default 5). */
   readonly cv?: CvOption
   /** One or several scorers (default the estimator's `score`). */
@@ -444,7 +444,7 @@ export function crossValScore(estimator: Estimator, data: LearnData, options: Cr
 }
 
 /** Options of {@link crossValPredict}. */
-export interface CrossValPredictOptions extends FitOptions {
+export interface CrossValPredictOptions extends CallOptions {
   readonly cv?: CvOption
   /** The verb whose out-of-fold output is collected (default `'predict'`). */
   readonly method?: 'predict' | 'predictProba' | 'decisionFunction' | 'transform'
@@ -607,7 +607,7 @@ export function crossValPredict(estimator: Estimator, data: LearnData, options: 
 }
 
 /** Options of {@link learningCurve}. */
-export interface LearningCurveOptions extends FitOptions {
+export interface LearningCurveOptions extends CallOptions {
   /** Training sizes: fractions in (0, 1] of the largest training set, or counts (default 0.1 to 1 in 5 steps). */
   readonly trainSizes?: readonly number[]
   readonly cv?: CvOption
@@ -836,7 +836,7 @@ export function learningCurve(
 }
 
 /** Options of {@link validationCurve}. */
-export interface ValidationCurveOptions extends FitOptions {
+export interface ValidationCurveOptions extends CallOptions {
   readonly cv?: CvOption
   readonly scoring?: Scoring
   readonly groups?: ArrayLike<number>
@@ -888,7 +888,7 @@ export function validationCurve(
 }
 
 /** Options of {@link permutationTestScore}. */
-export interface PermutationTestOptions extends FitOptions {
+export interface PermutationTestOptions extends CallOptions {
   readonly cv?: CvOption
   readonly scoring?: Scoring
   /** Permutations of the targets (default 100). */

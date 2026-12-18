@@ -11,7 +11,7 @@ import { chdtrc, fdtrc } from '../numerics/special/index.ts'
 import { dict, int, real, type Space } from '../space/index.ts'
 import { fOneway } from '../stats/tests/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { inputNames, recordedFit } from './_shared.ts'
+import { inputNames } from './_shared.ts'
 import { type DefinedEstimator, defineEstimator, NOTHING_TO_OBSERVE } from './bases/defined.ts'
 import { type Estimator, type FitOptions, type Fitted, type Holding, holding, type LearnData } from './estimator.ts'
 import { columnOf, encodeLabels, fromView, matrixView, takeColumns, targetVector } from './validation.ts'
@@ -301,7 +301,7 @@ function selector<H extends object = Record<string, never>>(
       kind: 'transformer',
       channels: NOTHING_TO_OBSERVE,
       ...(hyperSpace === undefined ? {} : { hyperSpace }),
-      fit: recordedFit(name, (data, h: H, options) => select(data, options, h)),
+      fit: (data, h: H, options) => select(data, options, h),
       methods: (p) => selectorVerbs(p.support, name),
     },
     hyper,
@@ -528,7 +528,7 @@ export function selectFromModel<E extends Estimator>(
         name: 'select-from-model',
         kind: 'transformer',
         channels: NOTHING_TO_OBSERVE,
-        fit: recordedFit('select-from-model', (data, h, fitOptions) => {
+        fit: (data, h, fitOptions) => {
           const fitted = h.estimator.fit(data, fitOptions)
           const imp = fitted.featureImportances
           if (imp === undefined)
@@ -546,7 +546,7 @@ export function selectFromModel<E extends Estimator>(
             support = support.map((s, j) => s && top.has(j))
           }
           return { support, scores: [...imp], pValues: null, threshold, estimator: fitted.params }
-        }),
+        },
         methods: (p) => selectorVerbs(p.support, 'selectFromModel'),
       },
       options,

@@ -161,7 +161,8 @@ export function node2vec(
             else if (event.name === 'change') at('solver/change', () => event.value)
           },
         }
-        const tracer = options.tracer === undefined ? heard : tee(heard, options.tracer)
+        // The run is heard for the report and kept under the fit's own run.
+        const tracer = options.parent === undefined ? heard : tee(heard, options.parent.adopt('node2vec'))
         // As `node2vecEmbedding` runs it, with the steps timed.
         const training = node2vecTraining(
           graph,
@@ -272,11 +273,10 @@ export function hyperbolicEmbedding(
       channels: { fit: HYPERBOLIC_FIT, predict: NO_CHANNELS },
       fit: (data, h, options, report) => {
         const { pairs, nodes } = relation(data, h)
-        const { tracer, policy } = options
         const fitted = poincareEmbedding(
           pairs,
           nodes,
-          { ...h, ...(tracer === undefined ? {} : { tracer }), ...(policy === undefined ? {} : { policy }) },
+          { ...h, ...(options.parent === undefined ? {} : { parent: options.parent }) },
           resolveKey({ key: options.key, seed: h.seed, ctx: options.ctx }, 'hyperbolicEmbedding'),
           (epoch, points, loss) => {
             if (epoch === 0) return

@@ -478,14 +478,12 @@ export function dynamicsEnsemble(options: FitDynamicsOptions): DynamicsEnsembleE
       fit: (data, h, fitOptions, report) => {
         if (data.y === undefined) throw new OmaiError('value', 'dynamicsEnsemble: y must hold the next states')
         const { states, actions } = splitRows(data.x, h.base)
-        const { tracer, policy, parent, key } = fitOptions
+        const { parent, key } = fitOptions
         const fitted = fitMembers(
           { states, actions, nextStates: data.y },
           {
             ...h,
             ...(key === undefined ? {} : { key }),
-            ...(tracer === undefined ? {} : { tracer }),
-            ...(policy === undefined ? {} : { policy }),
             ...(parent === undefined ? {} : { parent }),
           },
           (member, loss) => report.at(member)('solver/memberLoss', () => loss),

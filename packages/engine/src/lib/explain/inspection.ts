@@ -7,7 +7,14 @@
 import { meanOf, OmaiError, quantilesOf, varianceOf } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
 import { runOptionsFor } from '../learn/_shared.ts'
-import { type Estimator, type FitOptions, type Fitted, type LearnData, requireTargets } from '../learn/estimator.ts'
+import {
+  type CallOptions,
+  type Estimator,
+  type FitOptions,
+  type Fitted,
+  type LearnData,
+  requireTargets,
+} from '../learn/estimator.ts'
 import { type Scoring, scorersOf } from '../learn/scoring.ts'
 import {
   columnOf,
@@ -36,7 +43,7 @@ import {
 } from '../trace/index.ts'
 
 /** Options of {@link permutationImportance}. */
-export interface PermutationImportanceOptions extends FitOptions {
+export interface PermutationImportanceOptions extends CallOptions {
   /** The scorer (default the estimator's `score`). */
   readonly scoring?: Scoring
   /** Repetitions per feature (default 5). */
@@ -847,7 +854,7 @@ export function accumulatedLocalEffects2D(
 }
 
 /** Options of {@link dropColumnImportance}. */
-export interface DropColumnOptions extends FitOptions {
+export interface DropColumnOptions extends CallOptions {
   /** The scorer (default the estimator's `score`). */
   readonly scoring?: Scoring
   /** Data to score on (default the training data). */
@@ -916,7 +923,7 @@ function rowsMatrix(m: MatrixView): number[][] {
 }
 
 /** Options of {@link conditionalPermutationImportance}. */
-export interface ConditionalPermutationOptions extends FitOptions {
+export interface ConditionalPermutationOptions extends CallOptions {
   readonly scoring?: Scoring
   /** Repetitions per feature (default 5). */
   readonly nRepeats?: number

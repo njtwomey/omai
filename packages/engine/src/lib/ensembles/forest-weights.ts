@@ -21,7 +21,6 @@ import {
 import type { LearnData } from '../learn/estimator.ts'
 import { matrixView, targetVector } from '../learn/validation.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { traceFit } from '../trace/index.ts'
 import { applyTree, type FittedTree, treeOutputs } from '../trees/tree.ts'
 import { QUANTILE_FOREST_PREDICT, type QuantileForestPredictChannels } from './channels.ts'
 import { type ForestParams, randomForestRegressor } from './forest.ts'
@@ -396,15 +395,15 @@ export function quantileForest(hyper: QuantileForestHyper = {}): QuantileForestE
       kind: 'regressor',
       defaults: {},
       channels: { fit: NO_CHANNELS, predict: QUANTILE_FOREST_PREDICT },
-      fit: (data, h, options) =>
-        // The forest keeps its own record, not the caller's tracer, so the tape gets the run of this fit and its end.
-        traceFit('quantileForest', options ?? {}, () => {
-          const x = matrixView(data.x, 'quantileForest')
-          const y = targetVector(data.y ?? [], 'quantileForest', x.n)
-          const { weights = 'bootstrap', ...grow } = h
-          const forest = randomForestRegressor({ minSamplesLeaf: 5, ...grow }).fit(data, options)
-          return { forest: forest.params, x: Array.from(x.data), n: x.n, d: x.d, y: Array.from(y), weights }
-        }),
+      fit: (data, h, options) => {
+        // The forest is fitted under this fit's own run.
+
+        const x = matrixView(data.x, 'quantileForest')
+        const y = targetVector(data.y ?? [], 'quantileForest', x.n)
+        const { weights = 'bootstrap', ...grow } = h
+        const forest = randomForestRegressor({ minSamplesLeaf: 5, ...grow }).fit(data, options)
+        return { forest: forest.params, x: Array.from(x.data), n: x.n, d: x.d, y: Array.from(y), weights }
+      },
       chain: (p) => quantileForestChain(p),
       verbs: (p, _h, chain) => quantileForestVerbs(p, chain),
     },

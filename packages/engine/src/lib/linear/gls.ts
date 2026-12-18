@@ -26,7 +26,6 @@ import {
   stepChannels,
   type TensorSteps,
   toleranceStop,
-  traceFit,
 } from '../trace/index.ts'
 import { affineChain } from './_chains.ts'
 import { inverseOf, nested } from './_cov.ts'
@@ -252,11 +251,10 @@ export function gls(hyper: Partial<GlsHyper> = {}): ExplainedLinearEstimator<Gls
       kind: 'regressor',
       defaults: { sigma: 1, fitIntercept: true },
       channels: { fit: NO_FIT, predict: LINEAR_PREDICT },
-      fit: (data, h, options) =>
-        traceFit('gls', options, () => {
-          const params = glsFit(data, h)
-          return { params, exposition: [tableOf(params, h.fitIntercept)] }
-        }),
+      fit: (data, h) => {
+        const params = glsFit(data, h)
+        return { params, exposition: [tableOf(params, h.fitIntercept)] }
+      },
       chain: (p) => affineChain(p.coef, p.intercept, 'gls'),
       verbs: (p, _h, chain) => affineVerbs(p.coef, chain),
     },

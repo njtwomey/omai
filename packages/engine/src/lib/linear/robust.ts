@@ -28,7 +28,6 @@ import {
   type TensorSteps,
   type TraceTarget,
   toleranceStop,
-  traceFit,
   traceTarget,
 } from '../trace/index.ts'
 import { affineChain } from './_chains.ts'
@@ -768,7 +767,7 @@ export function quantileRegressor(
           quantile: real(0.01, 0.99, { default: h.quantile }),
           alpha: real(0, Math.max(10, h.alpha), { default: h.alpha }),
         }),
-      fit: (data, h, options) => traceFit('quantile-regressor', options, () => quantileRegression(data, h)),
+      fit: (data, h) => quantileRegression(data, h),
       chain: (p) => affineChain(p.coef, p.intercept, 'quantileRegressor'),
       verbs: (p, _h, chain) => affineVerbs(p.coef, chain),
     },

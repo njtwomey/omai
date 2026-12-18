@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { linearModel } from '../linear/index.ts'
 import { toArray, toFlat, type Value } from '../tensor/index.ts'
-import { recorder } from '../trace/index.ts'
+import { policies } from '../trace/index.ts'
 import { attributeClassifier, calibratedStacking, generalisedZeroShot } from './zero-shot.ts'
 
 const flat = (v: unknown): number[] => Array.from(toFlat(v as Value))
@@ -33,13 +33,14 @@ describe('attributeClassifier', () => {
   const fitted = attributeClassifier({ attributes, estimator }).fit({ x, y })
 
   it('records each attribute classifier as a run of its own', () => {
-    const rec = recorder()
-    attributeClassifier({ attributes, estimator }).fit({ x, y }, { tracer: rec })
+    const rec = attributeClassifier({ attributes, estimator }).fit({ x, y }, { inner: policies.debug }).run
     const runs = rec.events.flatMap((e) => (e.type === 'run' ? [e.runId] : []))
     expect(runs).toEqual([
-      'attribute-classifier:none',
-      'attribute-classifier:none/irls#1',
-      'attribute-classifier:none/irls#2',
+      'attribute-classifier/fit:none',
+      'attribute-classifier/fit:none/linear-model/fit#1',
+      'attribute-classifier/fit:none/linear-model/fit#1/irls#1',
+      'attribute-classifier/fit:none/linear-model/fit#2',
+      'attribute-classifier/fit:none/linear-model/fit#2/irls#1',
     ])
     const metrics = rec.events.flatMap((e) => (e.type === 'metric' ? [`${e.runId} ${e.name} ${e.step}`] : []))
     expect(new Set(metrics).size).toBe(metrics.length)

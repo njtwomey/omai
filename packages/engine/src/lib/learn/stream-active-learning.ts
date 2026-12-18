@@ -26,7 +26,14 @@ import {
 import { innerFitOptions, runOptionsFor } from './_shared.ts'
 import { appendRows } from './active-learning.ts'
 import { streamUncertainties } from './active-learning-options.ts'
-import { type Estimator, type FitOptions, type Fitted, type LearnData, requireVerb } from './estimator.ts'
+import {
+  type CallOptions,
+  type Estimator,
+  type FitOptions,
+  type Fitted,
+  type LearnData,
+  requireVerb,
+} from './estimator.ts'
 import { type Scoring, scorersOf } from './scoring.ts'
 import { fromView, type MatrixView, matrixView, takeRows, targetVector } from './validation.ts'
 
@@ -34,7 +41,7 @@ const stackRows = (a: MatrixView, b: MatrixView): MatrixView =>
   matrixView(appendRows(fromView(a), fromView(b)), 'streamActiveLearning')
 
 /** Options of {@link streamActiveLearning}. */
-export interface StreamOptions extends FitOptions {
+export interface StreamOptions extends CallOptions {
   readonly labeled: LearnData
   /** Rows arriving in order `[T, d]`. */
   readonly stream: TensorLike

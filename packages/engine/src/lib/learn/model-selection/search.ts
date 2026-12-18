@@ -30,7 +30,7 @@ import {
   withContract,
 } from '../../trace/index.ts'
 import { innerFitOptions, runOptionsFor } from '../_shared.ts'
-import type { Estimator, FitOptions, Fitted, Hyper, LearnData } from '../estimator.ts'
+import type { CallOptions, Estimator, Fitted, Hyper, LearnData } from '../estimator.ts'
 import { type Scoring, scorersOf } from '../scoring.ts'
 import { takeData } from '../validation.ts'
 import { candidateOf, withCandidate } from './_candidate.ts'
@@ -117,7 +117,7 @@ export function parameterSampler(
 }
 
 /** Options of the searches. */
-export interface SearchOptions extends FitOptions {
+export interface SearchOptions extends CallOptions {
   readonly cv?: CvOption
   /** One or several scorers (default the estimator's `score`). */
   readonly scoring?: Scoring
@@ -526,7 +526,7 @@ export function randomizedSearchCV<F extends Fitted = Fitted>(
 }
 
 /** Options of {@link nestedCrossValidation}. */
-export interface NestedOptions extends FitOptions {
+export interface NestedOptions extends CallOptions {
   /** The outer splitter (default 5 folds). */
   readonly outerCv?: CvOption
   /** The inner splitter used by the search on each outer training set (default 3 folds). */

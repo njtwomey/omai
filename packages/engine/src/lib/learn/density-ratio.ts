@@ -44,7 +44,7 @@ import {
 } from '../trace/index.ts'
 import { innerFitOptions, rbfGram, runOptionsFor, squaredDistances } from './_shared.ts'
 import { linearDiscriminant } from './discriminant.ts'
-import { type Estimator, type FitOptions, requireVerb } from './estimator.ts'
+import { type CallOptions, type Estimator, requireVerb } from './estimator.ts'
 import { fractionOption, fromView, integerOption, type MatrixView, matrixView } from './validation.ts'
 
 /** What every density-ratio estimator returns: the weights at the data and the fitted ratio as a function. */
@@ -73,7 +73,7 @@ function vectorOf(x: Float64Array): Tensor<'float64'> {
 // ---------------------------------------------------------------------------------------------------------------------
 
 /** Options of {@link classifierDensityRatio}. */
-export interface ClassifierDensityRatioOptions extends FitOptions {
+export interface ClassifierDensityRatioOptions extends CallOptions {
   /** The domain classifier, any estimator with `predictProba` (default linear discriminant analysis). */
   readonly estimator?: Estimator
   /** Clip the domain probabilities to `[clipProba, 1 - clipProba]` before forming odds (default 1e-3). */
@@ -277,7 +277,7 @@ export function kliepProblem(xTrain: TensorLike, xTest: TensorLike, options: Kli
 }
 
 /** Options of {@link kliepAlgorithm} and {@link kliep}. */
-export interface KliepOptions extends KliepProblemOptions, FitOptions {
+export interface KliepOptions extends KliepProblemOptions, CallOptions {
   /** A `kliepSolvers` configuration (default `{ kind: 'projectedGradient' }`, Sugiyama's own). */
   readonly solver?: SpaceValue
   /** Iteration cap of the run (default 300). */
@@ -780,7 +780,7 @@ function identity(b: number): Float64Array {
 }
 
 /** Options of {@link ulsif}. */
-export interface UlsifOptions extends UlsifProblemOptions, FitOptions {
+export interface UlsifOptions extends UlsifProblemOptions, CallOptions {
   /** Candidate kernel widths, chosen between by the leave-pair-out score (default the median heuristic times 1/4 to 4). */
   readonly sigmas?: readonly number[]
   /** Candidate ridge penalties, chosen between by the leave-pair-out score (default 0.001 to 10). */

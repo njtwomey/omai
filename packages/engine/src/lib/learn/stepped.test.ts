@@ -7,7 +7,7 @@ import { linearModel } from '../linear/index.ts'
 import { key } from '../random/index.ts'
 import { randomSurvivalForest } from '../survival/index.ts'
 import { add, arange, cos, div, equal, mod, mul, neg, sin, square, stack, type Value, where } from '../tensor/index.ts'
-import { recorder, runAlgorithm, tracePolicy } from '../trace/index.ts'
+import { recorder, runAlgorithm, startRun, tracePolicy } from '../trace/index.ts'
 import { fRegression, selectKBest } from './feature-selection.ts'
 import { sequentialFeatureSelector, stabilitySelection } from './feature-selection-wrappers.ts'
 import { nceEstimator, rankingNceEstimator } from './noise-contrastive.ts'
@@ -194,7 +194,9 @@ describe('steppedEstimator', () => {
       },
     )
     const rec = recorder()
-    const session = outer.session({ x: [[0]] } as never, { tracer: rec })
+    const session = outer.session({ x: [[0]] } as never, {
+      parent: startRun(rec, { name: 'caller', seed: null, config: {} }),
+    })
     session.advance()
     expect(session.stateAt(2)).toBe(2)
     const fork = session.fork(1)

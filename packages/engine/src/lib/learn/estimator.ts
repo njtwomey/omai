@@ -16,7 +16,7 @@ import { accuracyScore, r2Score } from '../metrics/index.ts'
 import type { Key } from '../random/index.ts'
 import type { Space } from '../space/index.ts'
 import type { Tensor, TensorLike } from '../tensor/index.ts'
-import type { ChannelInfo, RunHandle, Subscription, TracePolicy, Tracer } from '../trace/index.ts'
+import type { ChannelInfo, RunHandle, Subscription, TracePolicy, TraceTarget } from '../trace/index.ts'
 
 /** Hyperparameters: an object of plain values, nested estimators or functions, by name. */
 export type Hyper = object
@@ -40,12 +40,14 @@ export interface LearnData {
   readonly offset?: TensorLike
 }
 
-/** The options every `fit` accepts: randomness (section 3.2) and tracing, or a parent run to nest under. */
+/**
+ * The options every `fit` accepts: randomness (section 3.2), what the fit's own tape keeps (`logs`, `inner`) and the
+ * caller's run to nest under (`parent`). A fit records to its own tape (`fitted.run`, or its session's); there is no
+ * tracer to pass.
+ */
 export interface FitOptions {
   readonly key?: Key
   readonly ctx?: Context
-  readonly tracer?: Tracer
-  readonly policy?: TracePolicy
   /**
    * The caller's run: the fit's run is recorded under it as well, as a child of it, so a composite (a pipeline, a
    * search, a cross-validation, an ensemble) and its parts make one tree of runs. The fit's own tape (`fitted.run`)
@@ -68,6 +70,13 @@ export interface FitOptions {
    */
   readonly inner?: TracePolicy | 'off'
 }
+
+/**
+ * The options of a learn call that is not a fit (a search, a cross-validation, an explainer, a drift detector, a
+ * coreset): a fit's options, and where the call's own run goes, as for `runAlgorithm`: on a tracer under its policy, or
+ * under the caller's run (`parent`). A call returns a result, not a fitted model with a tape of its own.
+ */
+export interface CallOptions extends FitOptions, TraceTarget {}
 
 /** What an estimator learns to do. */
 export type EstimatorKind = 'regressor' | 'classifier' | 'transformer' | 'clusterer' | 'density' | 'outlier' | 'other'

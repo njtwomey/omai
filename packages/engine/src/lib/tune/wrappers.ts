@@ -29,7 +29,7 @@ import {
 import { foldIn, type Key, key as makeKey, permutation } from '../random/index.ts'
 import { choice, dict, grid, type Space, type SpaceValue, sample } from '../space/index.ts'
 import { asTensor, type Tensor } from '../tensor/index.ts'
-import { nullTracer, type RunHandle, startRun } from '../trace/index.ts'
+import { openRun, type RunHandle } from '../trace/index.ts'
 import { SEARCH_FIT, SEARCH_PREDICT, type SearchFitChannels, type SearchPredictChannels } from './channels.ts'
 import { type EstimatorSource, estimatorFor, estimatorObjective, type ScoringChoice } from './estimators.ts'
 import { randomSampler } from './samplers.ts'
@@ -150,9 +150,8 @@ function ranks(losses: readonly number[]): number[] {
   return losses.map((v) => 1 + losses.filter((w) => w < v || (Number.isNaN(v) && !Number.isNaN(w))).length)
 }
 
-function openRun(name: string, options: FitOptions, config: Json): RunHandle {
-  const info = { name, seed: null, config, ...(options.policy === undefined ? {} : { policy: options.policy }) }
-  return options.parent !== undefined ? options.parent.child(info) : startRun(options.tracer ?? nullTracer, info)
+function searchRun(name: string, options: FitOptions, config: Json): RunHandle {
+  return openRun(options, { name, seed: null, config })
 }
 
 /** The search's objective direction: higher-is-better scores are maximised. */
@@ -243,7 +242,7 @@ function searchEstimator<F extends Fitted>(
     channels: { fit: SEARCH_FIT, predict: SEARCH_PREDICT },
     fit: (data, _hyper, fit, report): Json => {
       const key = resolveKey(fit, 'searchEstimator')
-      const handle = openRun(name, fit, { kind })
+      const handle = searchRun(name, fit, { kind })
       try {
         const outcome = report.span('search', () => run(data, fit, handle, key))
         const { cv, bestIndex, trials } = results(outcome)

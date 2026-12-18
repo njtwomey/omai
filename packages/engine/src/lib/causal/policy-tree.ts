@@ -781,7 +781,7 @@ export function causalPolicyTree(hyper: Partial<PolicyHyper> = {}): PolicyEstima
             if (value !== undefined) channel(name as keyof PolicyFitChannels, () => value as never)
           return state
         }
-        const { tracer, policy, parent } = options
+        const { parent } = options
         const { state } = runAlgorithm(
           timedSteps(
             {
@@ -793,8 +793,6 @@ export function causalPolicyTree(hyper: Partial<PolicyHyper> = {}): PolicyEstima
           ),
           {
             key: keyOf(options),
-            ...(tracer === undefined ? {} : { tracer }),
-            ...(policy === undefined ? {} : { policy }),
             ...(parent === undefined ? {} : { parent }),
             maxSteps: p + 1,
           },

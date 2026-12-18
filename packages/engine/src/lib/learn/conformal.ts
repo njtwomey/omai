@@ -27,13 +27,14 @@ import {
   stateFromJson,
   stateToJson,
   stepChannels,
+  type TraceTarget,
   withContract,
 } from '../trace/index.ts'
 import { innerFitOptions, runOptionsFor } from './_shared.ts'
 import { scoreMemories } from './conformal-options.ts'
 import {
+  type CallOptions,
   type Estimator,
-  type FitOptions,
   type Fitted,
   type LearnData,
   requireTargets,
@@ -246,7 +247,7 @@ export function conformalizedQuantileRegressor(
 }
 
 /** Options of {@link crossConformalRegressor}. */
-export interface CrossConformalOptions extends FitOptions {
+export interface CrossConformalOptions extends CallOptions {
   readonly alpha?: number
   /** The splitter (leave-one-out gives the jackknife+; default 5 folds gives CV+). */
   readonly cv?: CvOption
@@ -760,9 +761,9 @@ export interface AciOptions {
   readonly memory?: SpaceValue
   /** Scores available before the stream starts (warm start; default none). */
   readonly initialScores?: ArrayLike<number>
-  readonly tracer?: FitOptions['tracer']
-  readonly policy?: FitOptions['policy']
-  readonly parent?: FitOptions['parent']
+  readonly tracer?: TraceTarget['tracer']
+  readonly policy?: TraceTarget['policy']
+  readonly parent?: TraceTarget['parent']
 }
 
 /** The trajectory of {@link adaptiveConformalInference}. */

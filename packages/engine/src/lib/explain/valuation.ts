@@ -8,7 +8,7 @@ import { grad, hessian } from '../autodiff/index.ts'
 import { meanOf, OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
 import { innerFitOptions, runOptionsFor } from '../learn/_shared.ts'
-import type { Estimator, FitOptions, LearnData } from '../learn/estimator.ts'
+import type { CallOptions, Estimator, FitOptions, LearnData } from '../learn/estimator.ts'
 import { type Scorer, type Scoring, scorersOf } from '../learn/scoring.ts'
 import { matrixView, rowsOf, takeData, targetVector } from '../learn/validation.ts'
 import { solve } from '../numerics/linalg/index.ts'
@@ -173,7 +173,7 @@ export function tracIn(
 }
 
 /** Options of {@link dataShapley}. */
-export interface DataShapleyOptions extends FitOptions {
+export interface DataShapleyOptions extends CallOptions {
   /** The utility: a scorer on the test data (default the estimator's score). */
   readonly scoring?: Scoring
   /** Permutations (default 100). */
@@ -522,7 +522,7 @@ export function subsetUtility(
 }
 
 /** Options of {@link betaShapley}. */
-export interface BetaShapleyOptions extends FitOptions {
+export interface BetaShapleyOptions extends CallOptions {
   /** The Beta(alpha, beta) weights on subset sizes (default 16 and 1, Kwon and Zou's choice; 1 and 1 is Shapley). */
   readonly alpha?: number
   readonly beta?: number

@@ -224,7 +224,7 @@ function solve(
     ...(h.maxIterations === undefined ? {} : { maxIterations: h.maxIterations }),
   })
   const { state, steps } = runAlgorithm(timedSteps(training.algorithm, report.span), {
-    tracer: solverEvents(report, options.tracer),
+    tracer: solverEvents(report, options.parent?.adopt('solver')),
     maxSteps: training.maxSteps,
   })
   return paramsOf(problem.fit(training.result(state, steps)))

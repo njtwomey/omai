@@ -39,7 +39,6 @@ import {
   transpose,
   type Value,
 } from '../tensor/index.ts'
-import { startRun } from '../trace/index.ts'
 import { type ClassifierAnswers, NO_CHANNELS, type NoChannels } from './bases/observable.ts'
 import { ATTRIBUTE_PREDICT, type AttributePredictChannels } from './channels.ts'
 import {
@@ -168,25 +167,7 @@ export function attributeClassifier<E extends Estimator>(
         fit: (data: LearnData, h, options, report): AttributeClassifierParams => {
           const problem = report.span('init', () => attributeProblem(data, h))
           // Each attribute's classifier is a run of its own under this fit, so that their steps do not mix into one series.
-          const { tracer, policy, ...rest } = options
-          const own =
-            options.parent === undefined && tracer?.enabled === true
-              ? startRun(tracer, {
-                  name: 'attribute-classifier',
-                  seed: null,
-                  config: {},
-                  ...(policy === undefined ? {} : { policy }),
-                })
-              : undefined
-          const parent = options.parent ?? own
-          const inner: FitOptions = parent === undefined ? options : { ...rest, parent }
-          const fitted = range(problem.width).map((k) => report.span('step', () => problem.fit(k, inner)))
-          own?.end(
-            'completed',
-            problem.width,
-            {},
-            'one classifier for each attribute that varies over the seen classes',
-          )
+          const fitted = range(problem.width).map((k) => report.span('step', () => problem.fit(k, options)))
           return problem.params(fitted)
         },
         chain: (p, h) => {

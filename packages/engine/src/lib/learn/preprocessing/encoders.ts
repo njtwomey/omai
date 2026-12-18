@@ -9,7 +9,7 @@ import { resolveKey } from '../../context/index.ts'
 import { foldIn } from '../../random/index.ts'
 import { choice, dict, real, type Space } from '../../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../../tensor/index.ts'
-import { inputNames, recordedFit } from '../_shared.ts'
+import { inputNames } from '../_shared.ts'
 import { type DefinedEstimator, defineEstimator, NOTHING_TO_OBSERVE } from '../bases/defined.ts'
 import { NO_CHANNELS, type NoChannels, type TransformerAnswers } from '../bases/observable.ts'
 import { type DirectValue, type ObservableDirectEstimator, observableEstimator } from '../bases/observable-direct.ts'
@@ -201,7 +201,7 @@ export function oneHotEncoder(
       defaults: chosen,
       channels: { fit: NO_CHANNELS, predict: CATEGORY_CODE_PREDICT },
       hyperSpace: (): Space => dict({ drop: choice(['none', 'first', 'if_binary']) }),
-      fit: recordedFit('one-hot-encoder', (data, h) => {
+      fit: (data, h) => {
         const features = fitCategories(data.x, h)
         const drop = features.map((f) => {
           if (h.drop === 'first') return 0
@@ -209,7 +209,7 @@ export function oneHotEncoder(
           return null
         })
         return { features, drop }
-      }),
+      },
       chain: (p, h) => {
         const blocks = p.features.map((f, j) => f.nGrouped - (p.drop[j] === null ? 0 : 1))
         const width = blocks.reduce((a, b) => a + b, 0)
@@ -354,7 +354,7 @@ export function ordinalEncoder(
       kind: 'transformer',
       defaults: chosen,
       channels: { fit: NO_CHANNELS, predict: CATEGORY_CODE_PREDICT },
-      fit: recordedFit('ordinal-encoder', (data, h) => ({ features: fitCategories(data.x, h) })),
+      fit: (data, h) => ({ features: fitCategories(data.x, h) }),
       chain: (p, h) => {
         const d = p.features.length
         return (x, step) => {
@@ -443,9 +443,9 @@ export function labelEncoder(): DefinedEstimator<Record<string, never>, LabelPar
       name: 'label-encoder',
       kind: 'transformer',
       channels: NOTHING_TO_OBSERVE,
-      fit: recordedFit('label-encoder', (data) => ({
+      fit: (data) => ({
         classes: [...encodeLabels(data.y ?? data.x, 'labelEncoder').classes],
-      })),
+      }),
       methods: (p) => {
         const index = new Map(p.classes.map((c, i) => [c, i]))
         return {
@@ -523,9 +523,9 @@ export function labelBinarizer(
       kind: 'transformer',
       defaults: h,
       channels: { fit: NO_CHANNELS, predict: LABEL_CODE_PREDICT },
-      fit: recordedFit('label-binarizer', (data) => ({
+      fit: (data) => ({
         classes: [...encodeLabels(data.y ?? data.x, 'labelBinarizer').classes],
-      })),
+      }),
       chain: (p, hp) => {
         const k = p.classes.length
         const cols = k === 2 ? 1 : k
@@ -771,7 +771,7 @@ export function targetEncoder(
       channels: { fit: NO_CHANNELS, predict: CATEGORY_CODE_PREDICT },
       // 'auto' is each category's own weight, which no number of the space gives: there is no knob while it is chosen.
       hyperSpace: (h): Space => dict(h.smooth === 'auto' ? {} : { smooth: real(0, 100, { default: h.smooth }) }),
-      fit: recordedFit('target-encoder', (data, h, options) => {
+      fit: (data, h, options) => {
         const m = matrixView(data.x, 'targetEncoder', { allowNaN: true })
         const yRaw = targetVector(data.y ?? [], 'targetEncoder', m.n)
         const targetType = h.targetType === 'auto' ? inferTargetType(yRaw) : h.targetType
@@ -861,7 +861,7 @@ export function targetEncoder(
           crossFitted,
           ...(trainEncoded === undefined ? {} : { trainEncoded }),
         }
-      }),
+      },
       chain: (p) => {
         const d = p.features.length
         const k = p.encodings[0]?.length ?? 1

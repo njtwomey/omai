@@ -45,7 +45,7 @@ import {
   toVector,
   zeros,
 } from '../tensor/index.ts'
-import { steps, traceFit } from '../trace/index.ts'
+import { steps } from '../trace/index.ts'
 import { affineSteps } from './_chains.ts'
 import {
   GLM_FIT,
@@ -293,8 +293,6 @@ export function fitLinear(
           ...(h.tol === undefined ? {} : { tol: h.tol }),
           ...(start === undefined ? {} : { start }),
           ...(options.key === undefined ? {} : { key: options.key }),
-          ...(options.tracer === undefined ? {} : { tracer: options.tracer }),
-          ...(options.policy === undefined ? {} : { policy: options.policy }),
           ...(options.parent === undefined ? {} : { parent: options.parent }),
         })
   // A solve that takes no steps (the non-negative one, or a start already at the solution) is watched at its end.
@@ -674,17 +672,16 @@ export function linearModel(hyper: Partial<LinearModelHyper> = {}): LinearModelE
             ? { l1Ratio: real(0, 1, { default: h.l1Ratio, label: 'L1 share' }) }
             : { solver: { ...glmSolvers.space, default: glmSolvers.modeOf(h.solver).name } }),
         }),
-      fit: (data, h, options, report) =>
-        traceFit('linear-model', options, (options) => {
-          const onStep = glmStepWriter(report)
-          const f = fitLinear(data, h, onStep === undefined ? options : { ...options, onStep }, 'linearModel')
-          f.solution.history.forEach((value, t) => {
-            report.at(t)('solver/objective', () => value)
-          })
-          writeFitDiagnostics(report, f, h)
-          const exposition: Exposition[] = [f.table]
-          return { params: f.params, exposition }
-        }),
+      fit: (data, h, options, report) => {
+        const onStep = glmStepWriter(report)
+        const f = fitLinear(data, h, onStep === undefined ? options : { ...options, onStep }, 'linearModel')
+        f.solution.history.forEach((value, t) => {
+          report.at(t)('solver/objective', () => value)
+        })
+        writeFitDiagnostics(report, f, h)
+        const exposition: Exposition[] = [f.table]
+        return { params: f.params, exposition }
+      },
       chain: (p, h) => glmChain(p, h, 'linearModel'),
       verbs: (p, h, chain) => linearVerbs(p, h, 'linearModel', chain),
     },

@@ -20,7 +20,6 @@ import {
 } from '../learn/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import { asTensor, fromStorage, mul, type Tensor, type TensorLike, tensor, toFlat } from '../tensor/index.ts'
-import { traceFit } from '../trace/index.ts'
 import { contributionsOf, matrixTensor, rowsTensor } from './_chains.ts'
 import { centred, columnMeans, mm, pinvRows, projectCentred, thinSvd, tr } from './_linear.ts'
 import {
@@ -150,54 +149,53 @@ export function pcr(
       defaults: { nComponents: 1, fitIntercept: true, scale: false },
       channels: { fit: NO_CHANNELS, predict: PCR_PREDICT },
       hyperSpace: (h) => dict({ nComponents: int(1, 50, { default: h.nComponents }) }),
-      fit: (data, h, options) =>
-        traceFit('pcr', options, () => {
-          if (data.weights !== undefined) throw new OmaiError('value', 'pcr: sample weights are not supported')
-          const m = matrixView(data.x, 'pcr')
-          const y = targetVector(data.y ?? [], 'pcr', m.n)
-          const k = h.nComponents
-          if (!Number.isInteger(k) || k < 1 || k > Math.min(m.n, m.d))
-            throw new OmaiError('value', `pcr: nComponents must be an integer in [1, ${Math.min(m.n, m.d)}], got ${k}`)
-          const mean = h.fitIntercept ? columnMeans(m) : new Array<number>(m.d).fill(0)
-          const xc = centred(m, mean)
-          const std = new Array<number>(m.d).fill(1)
-          if (h.scale)
-            for (let j = 0; j < m.d; j++) {
-              let s = 0
-              for (let i = 0; i < m.n; i++) s += (xc[i * m.d + j] ?? 0) ** 2
-              const sd = Math.sqrt(s / m.n)
-              std[j] = sd === 0 ? 1 : sd
-              for (let i = 0; i < m.n; i++) xc[i * m.d + j] = (xc[i * m.d + j] ?? 0) / (std[j] ?? 1)
-            }
-          const yMean = h.fitIntercept ? y.reduce((a, v) => a + v, 0) / m.n : 0
-          const { u, s, vt } = thinSvd(xc, m.n, m.d)
-          const components = vt.slice(0, k)
-          // Least squares on orthogonal scores: coefficient_c = u_c . y / s_c.
-          const scoreCoef = components.map((_, c) => {
-            const sc = s[c] ?? 0
-            if (!(sc > 1e-12 * (s[0] ?? 1))) return 0
-            let dot = 0
-            for (let i = 0; i < m.n; i++) dot += (u[i]?.[c] ?? 0) * ((y[i] ?? 0) - yMean)
-            return dot / sc
-          })
-          const scaled = new Array<number>(m.d).fill(0)
-          components.forEach((v, c) => {
-            for (let j = 0; j < m.d; j++) scaled[j] = (scaled[j] ?? 0) + (scoreCoef[c] ?? 0) * (v[j] ?? 0)
-          })
-          const coef = scaled.map((v, j) => v / (std[j] ?? 1))
-          const intercept = h.fitIntercept ? yMean - coef.reduce((a, c, j) => a + c * (mean[j] ?? 0), 0) : 0
-          const total = s.reduce((a, v) => a + v * v, 0)
-          return {
-            coef,
-            intercept,
-            scoreCoef,
-            components,
-            explainedVariance: s.slice(0, k).map((v) => (v * v) / Math.max(m.n - 1, 1)),
-            explainedVarianceRatio: s.slice(0, k).map((v) => (total === 0 ? 0 : (v * v) / total)),
-            mean,
-            std,
+      fit: (data, h) => {
+        if (data.weights !== undefined) throw new OmaiError('value', 'pcr: sample weights are not supported')
+        const m = matrixView(data.x, 'pcr')
+        const y = targetVector(data.y ?? [], 'pcr', m.n)
+        const k = h.nComponents
+        if (!Number.isInteger(k) || k < 1 || k > Math.min(m.n, m.d))
+          throw new OmaiError('value', `pcr: nComponents must be an integer in [1, ${Math.min(m.n, m.d)}], got ${k}`)
+        const mean = h.fitIntercept ? columnMeans(m) : new Array<number>(m.d).fill(0)
+        const xc = centred(m, mean)
+        const std = new Array<number>(m.d).fill(1)
+        if (h.scale)
+          for (let j = 0; j < m.d; j++) {
+            let s = 0
+            for (let i = 0; i < m.n; i++) s += (xc[i * m.d + j] ?? 0) ** 2
+            const sd = Math.sqrt(s / m.n)
+            std[j] = sd === 0 ? 1 : sd
+            for (let i = 0; i < m.n; i++) xc[i * m.d + j] = (xc[i * m.d + j] ?? 0) / (std[j] ?? 1)
           }
-        }),
+        const yMean = h.fitIntercept ? y.reduce((a, v) => a + v, 0) / m.n : 0
+        const { u, s, vt } = thinSvd(xc, m.n, m.d)
+        const components = vt.slice(0, k)
+        // Least squares on orthogonal scores: coefficient_c = u_c . y / s_c.
+        const scoreCoef = components.map((_, c) => {
+          const sc = s[c] ?? 0
+          if (!(sc > 1e-12 * (s[0] ?? 1))) return 0
+          let dot = 0
+          for (let i = 0; i < m.n; i++) dot += (u[i]?.[c] ?? 0) * ((y[i] ?? 0) - yMean)
+          return dot / sc
+        })
+        const scaled = new Array<number>(m.d).fill(0)
+        components.forEach((v, c) => {
+          for (let j = 0; j < m.d; j++) scaled[j] = (scaled[j] ?? 0) + (scoreCoef[c] ?? 0) * (v[j] ?? 0)
+        })
+        const coef = scaled.map((v, j) => v / (std[j] ?? 1))
+        const intercept = h.fitIntercept ? yMean - coef.reduce((a, c, j) => a + c * (mean[j] ?? 0), 0) : 0
+        const total = s.reduce((a, v) => a + v * v, 0)
+        return {
+          coef,
+          intercept,
+          scoreCoef,
+          components,
+          explainedVariance: s.slice(0, k).map((v) => (v * v) / Math.max(m.n - 1, 1)),
+          explainedVarianceRatio: s.slice(0, k).map((v) => (total === 0 ? 0 : (v * v) / total)),
+          mean,
+          std,
+        }
+      },
       chain: pcrChain,
       verbs: (p, _h, chain) => {
         const base = {
@@ -357,61 +355,60 @@ export function reducedRankRegression(
       defaults: { rank: 1, weighting: 'identity', alpha: 0, fitIntercept: true },
       channels: { fit: NO_CHANNELS, predict: REDUCED_RANK_PREDICT },
       hyperSpace: (h) => dict({ rank: int(1, 20, { default: h.rank }), alpha: real(0, 10, { default: h.alpha }) }),
-      fit: (data, h, options) =>
-        traceFit('reduced-rank-regression', options, () => {
-          if (data.weights !== undefined)
-            throw new OmaiError('value', 'reducedRankRegression: sample weights are not supported')
-          const m = matrixView(data.x, 'reducedRankRegression')
-          const yt = asTensor(requireTargets(data, 'reducedRankRegression'))
-          const k = yt.shape.length === 1 ? 1 : (yt.shape[1] ?? 1)
-          if ((yt.shape[0] ?? 0) !== m.n)
-            throw new OmaiError('shape', `reducedRankRegression: ${yt.shape[0]} targets for ${m.n} rows`)
-          if (!Number.isInteger(h.rank) || h.rank < 1 || h.rank > Math.min(m.d, k))
-            throw new OmaiError(
-              'value',
-              `reducedRankRegression: the rank must be an integer in [1, ${Math.min(m.d, k)}], got ${h.rank}`,
-            )
-          if (!(h.alpha >= 0))
-            throw new OmaiError('value', `reducedRankRegression: alpha must be non-negative, got ${h.alpha}`)
-          const yFlat = toFlat(yt)
-          const xMean = h.fitIntercept ? columnMeans(m) : new Array<number>(m.d).fill(0)
-          const yMean = Array.from({ length: k }, (_, c) => {
-            if (!h.fitIntercept) return 0
-            let s = 0
-            for (let i = 0; i < m.n; i++) s += yFlat[i * k + c] ?? 0
-            return s / m.n
-          })
-          const xc = centred(m, xMean)
-          const yc = Float64Array.from(yFlat, (v, idx) => v - (yMean[idx % k] ?? 0))
-          const X = toRows(xc, m.n, m.d)
-          const Y = toRows(yc, m.n, k)
-          // The ridge least-squares fit: B = (X'X + alpha I)^+ X'Y.
-          const xt = tr(X)
-          const gram = mm(xt, X)
-          for (let j = 0; j < m.d; j++) (gram[j] as number[])[j] = (gram[j]?.[j] ?? 0) + h.alpha
-          const full = mm(pinvRows(gram), mm(xt, Y))
-          const fitted = mm(X, full)
-          // The output weight Gamma^{1/2} (the inverse square root of the output covariance, or the identity) and its inverse.
-          const roots = h.weighting === 'covariance' ? covarianceRoots(yc, m.n, k) : undefined
-          const weighted = roots === undefined ? fitted : mm(fitted, roots.inverse)
-          const { s, vt } = thinSvd(Float64Array.from(weighted.flat()), m.n, k)
-          const vr = vt.slice(0, h.rank) // [rank][k]
-          // B_rr = B_full Gamma^{1/2} V_r V_r^T Gamma^{-1/2} = left outMap.
-          const outMap = roots === undefined ? vr : mm(vr, roots.root) // [rank][k]
-          const left = mm(full, roots === undefined ? tr(vr) : mm(roots.inverse, tr(vr))) // [d][rank]
-          const coef = mm(left, outMap) // [d][k]
-          const intercept = yMean.map((v, c) => v - xMean.reduce((a, xm, j) => a + xm * (coef[j]?.[c] ?? 0), 0))
-          return {
-            coef,
-            intercept,
-            fullCoef: full,
-            rank: h.rank,
-            singularValues: s,
-            inputLoadings: left,
-            outputLoadings: tr(outMap),
-            mean: xMean,
-          }
-        }),
+      fit: (data, h) => {
+        if (data.weights !== undefined)
+          throw new OmaiError('value', 'reducedRankRegression: sample weights are not supported')
+        const m = matrixView(data.x, 'reducedRankRegression')
+        const yt = asTensor(requireTargets(data, 'reducedRankRegression'))
+        const k = yt.shape.length === 1 ? 1 : (yt.shape[1] ?? 1)
+        if ((yt.shape[0] ?? 0) !== m.n)
+          throw new OmaiError('shape', `reducedRankRegression: ${yt.shape[0]} targets for ${m.n} rows`)
+        if (!Number.isInteger(h.rank) || h.rank < 1 || h.rank > Math.min(m.d, k))
+          throw new OmaiError(
+            'value',
+            `reducedRankRegression: the rank must be an integer in [1, ${Math.min(m.d, k)}], got ${h.rank}`,
+          )
+        if (!(h.alpha >= 0))
+          throw new OmaiError('value', `reducedRankRegression: alpha must be non-negative, got ${h.alpha}`)
+        const yFlat = toFlat(yt)
+        const xMean = h.fitIntercept ? columnMeans(m) : new Array<number>(m.d).fill(0)
+        const yMean = Array.from({ length: k }, (_, c) => {
+          if (!h.fitIntercept) return 0
+          let s = 0
+          for (let i = 0; i < m.n; i++) s += yFlat[i * k + c] ?? 0
+          return s / m.n
+        })
+        const xc = centred(m, xMean)
+        const yc = Float64Array.from(yFlat, (v, idx) => v - (yMean[idx % k] ?? 0))
+        const X = toRows(xc, m.n, m.d)
+        const Y = toRows(yc, m.n, k)
+        // The ridge least-squares fit: B = (X'X + alpha I)^+ X'Y.
+        const xt = tr(X)
+        const gram = mm(xt, X)
+        for (let j = 0; j < m.d; j++) (gram[j] as number[])[j] = (gram[j]?.[j] ?? 0) + h.alpha
+        const full = mm(pinvRows(gram), mm(xt, Y))
+        const fitted = mm(X, full)
+        // The output weight Gamma^{1/2} (the inverse square root of the output covariance, or the identity) and its inverse.
+        const roots = h.weighting === 'covariance' ? covarianceRoots(yc, m.n, k) : undefined
+        const weighted = roots === undefined ? fitted : mm(fitted, roots.inverse)
+        const { s, vt } = thinSvd(Float64Array.from(weighted.flat()), m.n, k)
+        const vr = vt.slice(0, h.rank) // [rank][k]
+        // B_rr = B_full Gamma^{1/2} V_r V_r^T Gamma^{-1/2} = left outMap.
+        const outMap = roots === undefined ? vr : mm(vr, roots.root) // [rank][k]
+        const left = mm(full, roots === undefined ? tr(vr) : mm(roots.inverse, tr(vr))) // [d][rank]
+        const coef = mm(left, outMap) // [d][k]
+        const intercept = yMean.map((v, c) => v - xMean.reduce((a, xm, j) => a + xm * (coef[j]?.[c] ?? 0), 0))
+        return {
+          coef,
+          intercept,
+          fullCoef: full,
+          rank: h.rank,
+          singularValues: s,
+          inputLoadings: left,
+          outputLoadings: tr(outMap),
+          mean: xMean,
+        }
+      },
       chain: rrrChain,
       verbs: (p, _h, chain) => {
         const k = p.intercept.length

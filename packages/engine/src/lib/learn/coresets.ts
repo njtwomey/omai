@@ -22,11 +22,11 @@ import {
   type TensorSteps,
 } from '../trace/index.ts'
 import { rbfGram, runOptionsFor, squaredDistances } from './_shared.ts'
-import type { FitOptions } from './estimator.ts'
+import type { CallOptions } from './estimator.ts'
 import { fromView, integerOption, matrixView, takeRows } from './validation.ts'
 
 /** Options of {@link kCenterGreedyAlgorithm} and {@link kCenterGreedy}. */
-export interface KCenterOptions extends FitOptions {
+export interface KCenterOptions extends CallOptions {
   /** Initial row index when `initialIndices` is empty (default 0). */
   readonly seedIndex?: number
   /** Pre-selected row indices already in the centre set. */
@@ -232,7 +232,7 @@ export function kCenterGreedy(x: TensorLike, size: number, options: KCenterOptio
 }
 
 /** Options of {@link herdingAlgorithm} and {@link kernelHerding}. */
-export interface KernelHerdingOptions extends FitOptions {
+export interface KernelHerdingOptions extends CallOptions {
   /** RBF kernel bandwidth `gamma` in `k(a, b) = exp(-gamma ||a - b||^2)` (default `1 / d`). */
   readonly gamma?: number
   /** Allow selecting the same point multiple times as a super-sample sequence (default false). */
@@ -586,7 +586,7 @@ export function sensitivitySampling(
 }
 
 /** Options of {@link bayesianCoresetAlgorithm} and {@link bayesianCoreset}. */
-export interface BayesianCoresetOptions extends FitOptions {
+export interface BayesianCoresetOptions extends CallOptions {
   /** Centre each log-likelihood draw column before projecting (default false). */
   readonly centre?: boolean
 }

@@ -27,7 +27,7 @@ import {
   withContract,
 } from '../../trace/index.ts'
 import { innerFitOptions, runOptionsFor } from '../_shared.ts'
-import { type Estimator, type FitOptions, type LearnData, requireVerb } from '../estimator.ts'
+import { type CallOptions, type Estimator, type LearnData, requireVerb } from '../estimator.ts'
 import { rowsOf, takeData, targetVector } from '../validation.ts'
 import { scoresFromJson, scoresToJson } from './_state.ts'
 
@@ -231,7 +231,7 @@ export function oneStandardErrorRule(
 }
 
 /** Options of {@link bootstrap632}. */
-export interface Bootstrap632Options extends FitOptions {
+export interface Bootstrap632Options extends CallOptions {
   /** Bootstrap replicates (default 200). */
   readonly nBootstraps?: number
   /** The pointwise loss (default squared error for regressors, 0-1 for classifiers). */

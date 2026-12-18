@@ -732,11 +732,9 @@ export function randomSurvivalForest(hyper: Partial<SurvivalForestHyper> = {}): 
       fit: (given, h, options, report) => {
         const data = given as unknown as SurvivalForestData
         const prep = prepare(data, 'randomSurvivalForest')
-        const { tracer, policy, parent } = options
+        const { parent } = options
         const { state } = runAlgorithm(timedSteps(survivalForestAlgorithm(data, h), report.span), {
           key: forestKey(options),
-          ...(tracer === undefined ? {} : { tracer }),
-          ...(policy === undefined ? {} : { policy }),
           ...(parent === undefined ? {} : { parent }),
           maxSteps: h.trees,
         })

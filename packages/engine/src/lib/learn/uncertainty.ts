@@ -23,8 +23,8 @@ import { innerFitOptions, runOptionsFor } from './_shared.ts'
 import { BROKEN_BASE, brokenFit } from './_staged.ts'
 import { baldAcquisition, predictiveEntropy } from './active-learning.ts'
 import {
+  type CallOptions,
   type Estimator,
-  type FitOptions,
   type Fitted,
   type Hyper,
   type LearnData,
@@ -261,7 +261,7 @@ export function ensembleUncertainty(
 }
 
 /** Options of {@link deepEnsembleAlgorithm} and {@link deepEnsemble}. */
-export interface DeepEnsembleOptions extends FitOptions {
+export interface DeepEnsembleOptions extends CallOptions {
   /** The number of members (default 5). */
   readonly members?: number
   /** Fit each member on a bootstrap resample of the rows instead of all of them (default false: only the key differs). */
@@ -429,7 +429,7 @@ export function disagreement(members: readonly TensorLike[]): number[] {
 export type StochasticPassOutput = TensorLike | { readonly mean: TensorLike; readonly variance?: TensorLike }
 
 /** Options of {@link mcDropoutPredict} and {@link mcDropoutAlgorithm}. */
-export interface McDropoutOptions extends FitOptions {
+export interface McDropoutOptions extends CallOptions {
   /** Number of stochastic forward passes T (default 20). */
   readonly passes?: number
   /** Task kind: `'auto'`, `'regression'` or `'classification'`. */

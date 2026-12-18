@@ -10,7 +10,7 @@ import { factorialOf, minOf, OmaiError, popcount } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
 import { type CoalitionalGame, coalitionalGame, shapleyInteractionIndex, shapleyValue } from '../games/index.ts'
 import { runOptionsFor } from '../learn/_shared.ts'
-import { type FitOptions, type LearnData, requireTargets } from '../learn/estimator.ts'
+import { type CallOptions, type LearnData, requireTargets } from '../learn/estimator.ts'
 import { type MatrixView, matrixView } from '../learn/validation.ts'
 import { choleskyJitter, pinv, solve } from '../numerics/linalg/index.ts'
 import { foldIn, type Key, normal, permutation, randint } from '../random/index.ts'
@@ -295,7 +295,7 @@ function coalitionsFor(M: number, budget: number, key: Key): { readonly mask: bo
 }
 
 /** Options of {@link samplingShapley}. */
-export interface SamplingShapleyOptions extends FitOptions {
+export interface SamplingShapleyOptions extends CallOptions {
   /** Random feature orders per row (default 200). */
   readonly nPermutations?: number
 }
@@ -903,7 +903,7 @@ export function conditionalValue(
 }
 
 /** Options of {@link sage}. */
-export interface SageOptions extends FitOptions {
+export interface SageOptions extends CallOptions {
   /** The loss (default `mse`; `cross-entropy` reads the output as P(y = 1), or class probabilities `[m, k]`). */
   readonly loss?: 'mse' | 'cross-entropy'
   /** Permutations sampled (default 256); ignored when `exact`. */

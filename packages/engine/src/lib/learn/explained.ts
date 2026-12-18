@@ -20,10 +20,10 @@ import {
 import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import type { Algorithm, RunOptions } from '../trace/index.ts'
 import {
+  type CallOptions,
   type Estimator,
   EstimatorClass,
   type EstimatorKind,
-  type FitOptions,
   type Fitted,
   type Hyper,
   type LearnData,
@@ -662,9 +662,11 @@ export function classNamesOf(data: LearnData, classes: readonly number[]): strin
 }
 
 /**
- * Run options for a traced fit (section 3.2's rules): the caller's parent run, or the resolved key, tracer and policy.
+ * Run options for the algorithm a learn call or fit runs (section 3.2's rules): the resolved key, and the caller's
+ * parent run, or for a call that is given none, its tracer and policy (or its context's). A fit is always given its own
+ * run as the parent.
  *
- * @param options - The fit options.
+ * @param options - The options of the call or fit.
  * @param name - The name the key is derived under when none is given.
  * @returns Options to spread into `runAlgorithm`.
  * @example
@@ -675,7 +677,7 @@ export function classNamesOf(data: LearnData, classes: readonly number[]): strin
  * ```
  */
 export function fitRunOptions(
-  options: FitOptions,
+  options: CallOptions,
   name: string,
 ): Pick<RunOptions, 'key' | 'tracer' | 'policy' | 'parent'> {
   const key = resolveKey(options, name)
