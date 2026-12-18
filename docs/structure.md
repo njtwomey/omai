@@ -4778,6 +4778,11 @@ modAL for active learning, diffprivlib and opacus for privacy
   transformers.
 - `preprocessing/encoders.ts`: one-hot, ordinal, label, target (cross-fitted; `scheme: 'greedy' | 'ordered'` for the training
   rows), label and multi-label binarisers.
+- `preprocessing/supervised-encoders.ts`: `weightOfEvidenceEncoder`, `leaveOneOutEncoder` and `quantileEncoder`, whose
+  `fitTransform` encodes each training row without its own target. `preprocessing/_categories.ts` (private) finds a
+  value among a feature's categories.
+- `preprocessing/time-features.ts`: `epochDays` (ISO dates to days since 1970), `datePartsEncoder` (year, month,
+  weekday, hour and the rest, optionally on the circle) and `cyclicalEncoder` (sine and cosine of periodic columns).
 - `preprocessing/ordered-target.ts`: `orderedTargetStatistics`, CatBoost's ordered target statistic (a category encoded from
   the earlier rows of a random order only), which the target encoder's `ordered` scheme uses.
 - `preprocessing/features.ts`: polynomial features, spline features, binning (`kBinsDiscretizer` with a `range` of fixed
@@ -8248,6 +8253,8 @@ built from: `learn`, `metrics`, `scene` (tree structures)
   histogram split search; the `missing: 'surrogate'` mode of the search (a feature scored on the rows that have it).
 - `surrogate.ts`: CART's surrogate splits (`surrogateSplits`: the other features' thresholds that agree most with a primary
   split, ranked by association) that place the rows missing the split's feature.
+- `constraints.ts`: monotonic and feature interaction constraints (the checks, the bounds a child inherits, the features
+  a node may split on, `monotoneValues`), shared by the tree grower, the forests and both boosters.
 - `grow.ts`: depth-first, breadth-first and best-first growth (one node per step, traced), classifiers and regressors.
 - `classic.ts`: ID3, C4.5 (gain ratio, multiway splits, pruning) and CHAID, for comparison with CART.
 - `prune.ts`: cost-complexity paths and pruning, reduced-error pruning, impurity importances.
@@ -8262,8 +8269,9 @@ built from: `trees`, `learn`, `losses`
   Al-Stouhi and Reddy correction; the per-round weights, target errors and source shares are in the fitted parameters,
   `stagedPredict` gives the vote of every shorter run) and `transferData`.
 - `gradient-boosting.ts`: gradient boosting (squared, absolute, Huber, quantile and log losses; Newton leaves;
-  subsampling), staged predictions.
-- `histogram-boosting.ts`: histogram gradient boosting (binning, leaf-wise growth, missing values, early stopping).
+  subsampling), staged predictions, monotonic and interaction constraints, categorical features split on as they are.
+- `histogram-boosting.ts`: histogram gradient boosting (binning, leaf-wise growth, missing values, early stopping, the
+  same constraints and categorical splits by the gradient-sorted order).
 - `ngboost.ts`: natural gradient boosting of a predictive distribution (`ngboost`: normal, Laplace, log-normal and Poisson;
   log score, or CRPS for the normal and Laplace; one tree per parameter per round; line search scalings; staged parameters;
   `predictDistribution`) and `ngboostDerivatives` (a row's score, gradient, metric and natural gradient).

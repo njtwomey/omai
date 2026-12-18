@@ -101,9 +101,37 @@ export interface CategoryCodePredictChannels {
   readonly 'query/codes': Tensor<'int32'>
 }
 
-/** The predict channels of `oneHotEncoder`, `ordinalEncoder` and `targetEncoder`. */
+/** The predict channels of `oneHotEncoder`, `ordinalEncoder` and the encoders by the target. */
 export const CATEGORY_CODE_PREDICT: ChannelTable<CategoryCodePredictChannels> = {
   'query/codes': onceChannel('the category of each value, -1 if unseen', valueTypes.int32(['queries', 'features'])),
+}
+
+/** What lies behind the parts of a date. */
+export interface PartsPredictChannels {
+  /** Every part of every time, before a periodic one is put on the circle `[queries, columns x parts]`. */
+  readonly 'query/parts': { readonly values: Tensor<'float64'> }
+}
+
+/** The predict channels of `datePartsEncoder`. */
+export const PARTS_PREDICT: ChannelTable<PartsPredictChannels> = {
+  'query/parts': onceChannel(
+    'the parts of each time',
+    valueTypes.record({ values: valueTypes.float64(['queries', 'parts']) }),
+  ),
+}
+
+/** What lies behind a value put on a circle. */
+export interface PhasePredictChannels {
+  /** The fraction of its cycle each value of a periodic column has passed `[queries, periodic]`. */
+  readonly 'query/phase': { readonly values: Tensor<'float64'> }
+}
+
+/** The predict channels of `cyclicalEncoder`. */
+export const PHASE_PREDICT: ChannelTable<PhasePredictChannels> = {
+  'query/phase': onceChannel(
+    'the fraction of its cycle each periodic value has passed',
+    valueTypes.record({ values: valueTypes.float64(['queries', 'periodic']) }),
+  ),
 }
 
 /** What lies behind a binarised label. */

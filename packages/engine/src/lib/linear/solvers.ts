@@ -17,11 +17,15 @@ import {
   type GlmState,
   type GlmStep,
   glmGradient,
+  glmSmoothProblem,
   glmSolvers,
   lassoCoordinateDescentAlgorithm,
   lbfgs,
   owlqn,
+  type SolverReached,
   type SolverRecord,
+  smoothSolvers,
+  solverRecordOf,
 } from '../optim/index.ts'
 import { key } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
@@ -58,6 +62,26 @@ import { penaltyFactorsOf, projectOutUnpenalised } from './penalty-factor.ts'
 
 /** The solvers of the penalised GLM core. */
 export type LinearSolver = 'auto' | 'cholesky' | 'qr' | 'svd' | 'irls' | 'coordinate-descent' | 'lbfgs' | 'owlqn'
+
+const NAMED: readonly string[] = ['auto', 'cholesky', 'qr', 'svd', 'irls', 'coordinate-descent', 'lbfgs', 'owlqn']
+
+/** The mode a solver configuration names. */
+const kindOf = (config: SpaceValue): string => String((config as Readonly<Record<string, unknown>>)['kind'])
+
+/**
+ * Refuse a solver that is none of those there are: the table of `glmSolvers` reads a kind it does not know as its
+ * default, so IRLS would run in its place without a word.
+ */
+function checkSolver(solver: LinearSolver | SpaceValue): void {
+  const name = typeof solver === 'string' ? solver : kindOf(solver)
+  if (typeof solver === 'string' && NAMED.includes(name)) return
+  const kinds = [...glmSolvers.names, 'coordinateDescent']
+  if (!kinds.includes(name))
+    throw new OmaiError(
+      'value',
+      `solveGlm: unknown solver '${name}': one of the names ${NAMED.join(', ')}, or of the kinds ${kinds.join(', ')}`,
+    )
+}
 
 /**
  * A penalised GLM problem: minimise sum_i w_i d(y_i, mu_i) / (2 sum_i w_i) + alpha l1Ratio |beta|_1 +
@@ -107,7 +131,10 @@ export interface GlmIterate {
 export interface SolveOptions extends Partial<Pick<RunOptions, 'key' | 'tracer' | 'policy' | 'parent'>> {
   /**
    * A named solver, or a configuration of `glmSolvers.space` (`{ kind: 'bfgs', gradTol: 1e-9 }`, a stochastic
-   * `{ kind: 'gradient', optimiser: { kind: 'adam' } }`, and so on) for a smooth (unpenalised or ridge) problem.
+   * `{ kind: 'gradient', optimiser: { kind: 'adam' } }`, and so on) for a smooth (unpenalised or ridge) problem. A
+   * penalty with an L1 part is solved by `'lbfgs'` (which is OWL-QN then), `'owlqn'` or coordinate descent; any other mode
+   * of `glmSolvers` (`newton`, `bfgs`, `conjugateGradient`, `gradientDescent`, ...), by name or as a configuration, is
+   * refused for it.
    */
   readonly solver?: LinearSolver | SpaceValue
   readonly maxIter?: number
@@ -209,11 +236,15 @@ const isConfig = (solver: SolveOptions['solver']): solver is Exclude<SolveOption
  * @param problem - The problem.
  * @param start - Coefficients and intercept to start from.
  * @returns The factory problem, to be solved by any mode of `glmSolvers`.
- * @throws OmaiError `value` when the penalty has an L1 part.
+ * @throws OmaiError `value` when the penalty has an L1 part: the message names the solvers that handle one, `'lbfgs'`
+ *   (OWL-QN) and `'coordinateDescent'`.
  */
 export function factoryProblem(problem: GlmDesignProblem, start?: SolveOptions['start']): FactoryProblem {
   if (problem.alpha * problem.l1Ratio > 0)
-    throw new OmaiError('value', 'a penalty with an L1 part is non-smooth: use the elastic-net solvers, not glmSolvers')
+    throw new OmaiError(
+      'value',
+      "a penalty with an L1 part is non-smooth, and no mode of glmSolvers (newton, bfgs, conjugateGradient, gradientDescent, ...) minimises it: use solver 'lbfgs' (OWL-QN) or 'coordinateDescent'",
+    )
   const { x, y, w } = problem.design
   return {
     x: fromStorage(x.data, [x.n, x.d], 'float64'),
@@ -249,6 +280,8 @@ function ridgeMatrix(problem: GlmDesignProblem): Tensor {
  * @returns The solution, with the objective after each step and the iterates (the start first).
  */
 export function solveGlmWith(problem: GlmDesignProblem, config: SpaceValue, options: SolveOptions = {}): GlmSolution {
+  // `coordinateDescent` is not a mode of the table, and a kind that is none of them is refused.
+  if (!glmSolvers.names.includes(kindOf(config))) return solveGlm(problem, { ...options, solver: config })
   const factory = factoryProblem(problem, options.start)
   const d = problem.design.x.d
   const { onStep } = options
@@ -751,16 +784,47 @@ export function quasiNewtonSolve(problem: GlmDesignProblem, options: SolveOption
  * Solve a penalised GLM with the chosen (or automatically chosen) solver: a name, or a configuration of `glmSolvers`
  * (any of its modes, with its knobs) for a problem without an L1 weight.
  *
+ * Coordinate descent goes by either of its names, `'coordinate-descent'` or `{ kind: 'coordinateDescent' }`. A penalty
+ * with an L1 part is solved by the elastic-net descent of this folder (inside IRLS for families other than least
+ * squares, as glmnet). Without one the objective is smooth and is minimised by the `coordinateDescent` mode of
+ * `smoothSolvers`, whose knobs (`order`, `update`, `gradTol`) the configuration may set; `tol` is its gradient
+ * tolerance (default 1e-8).
+ *
+ * A mode's name alone is that mode (`'newton'` is `{ kind: 'newton' }`), and a solver that is neither a name nor a kind
+ * is refused.
+ *
+ * A penalty with an L1 part is not smooth, so a mode of `glmSolvers` (`newton`, `bfgs`, `conjugateGradient`,
+ * `gradientDescent`, ... by name or as `{ kind }`) cannot minimise it and is refused, with a message that names the
+ * solvers that can: `'lbfgs'`, which is OWL-QN for an L1 penalty, and `'coordinateDescent'`.
+ *
  * @param problem - The problem.
  * @param options - Solver, iterations, tolerance, warm start and run options.
  * @returns The solution.
- * @throws OmaiError `value` when a direct least-squares solver is asked for a problem it cannot solve.
+ * @throws OmaiError `value` for an unknown solver, when a direct least-squares solver is asked for a problem it cannot
+ *   solve, when coordinate descent is given knobs with an L1 penalty, or when a mode of `glmSolvers` other than
+ *   `lbfgs` is asked for a penalty with an L1 part.
  */
 export function solveGlm(problem: GlmDesignProblem, options: SolveOptions = {}): GlmSolution {
-  if (isConfig(options.solver)) return solveGlmWith(problem, options.solver, options)
+  const l1 = problem.alpha * problem.l1Ratio > 0
+  if (options.solver !== undefined) checkSolver(options.solver)
+  // A mode named by a string alone is that mode: `'newton'` is `{ kind: 'newton' }`.
+  if (typeof options.solver === 'string' && !NAMED.includes(options.solver)) {
+    const knobs = options.solver === 'coordinateDescent' ? {} : { gradTol: options.tol ?? 1e-10 }
+    return solveGlm(problem, { ...options, solver: { kind: options.solver, ...knobs } })
+  }
+  if (isConfig(options.solver)) {
+    if (kindOf(options.solver) !== 'coordinateDescent') return solveGlmWith(problem, options.solver, options)
+    if (!l1) return smoothDescentSolve(problem, options.solver, options)
+    const knobs = Object.keys(options.solver).filter((k) => k !== 'kind')
+    if (knobs.length > 0)
+      throw new OmaiError(
+        'value',
+        `solveGlm: coordinate descent takes no knobs with an L1 penalty (${knobs.join(', ')})`,
+      )
+    return solveGlm(problem, { ...options, solver: 'coordinate-descent' })
+  }
   const solver =
     options.solver === undefined || options.solver === 'auto' ? chooseSolver(problem).solver : options.solver
-  const l1 = problem.alpha * problem.l1Ratio > 0
   const s = sumOf(problem.design.w)
   if (solver === 'cholesky' || solver === 'qr' || solver === 'svd') {
     if (!isLeastSquares(problem) || l1)
@@ -771,6 +835,8 @@ export function solveGlm(problem: GlmDesignProblem, options: SolveOptions = {}):
     return { ...r, solver, iterations: 1, converged: true, objective, history: [objective] }
   }
   if (solver === 'coordinate-descent') {
+    // Without an L1 part the objective is smooth, and the duality gap the elastic-net descent stops on never closes.
+    if (!l1) return smoothDescentSolve(problem, { kind: 'coordinateDescent' }, options)
     if (!isLeastSquares(problem)) return irls(problem, options)
     return coordinateDescentSolve(problem.design, problem.alpha, problem.l1Ratio, problem.fitIntercept, {
       ...options,
@@ -782,6 +848,42 @@ export function solveGlm(problem: GlmDesignProblem, options: SolveOptions = {}):
       ? quasiNewtonSolve(problem, options)
       : solveGlmWith(problem, { kind: 'lbfgs', gradTol: options.tol ?? 1e-10, ftol: 1e-15 }, options)
   return irls(problem, options)
+}
+
+/** A penalised GLM without an L1 part by `smoothSolvers`' coordinate descent, which the GLM table does not list. */
+function smoothDescentSolve(problem: GlmDesignProblem, config: SpaceValue, options: SolveOptions): GlmSolution {
+  const d = problem.design.x.d
+  const runKey = options.key ?? key(0)
+  const inner = smoothSolvers.make(
+    glmSmoothProblem(factoryProblem(problem, options.start)),
+    { gradTol: options.tol ?? 1e-8, ...(config as Record<string, SpaceValue>) },
+    runKey,
+  ) as Algorithm<SolverReached>
+  const coefOf = (state: SolverReached): Float64Array => state.x.slice(0, d)
+  const interceptOf = (state: SolverReached): number => (problem.fitIntercept ? (state.x[d] ?? 0) : 0)
+  const { onStep } = options
+  const tracked = collecting(inner, (state, t): GlmIterate => {
+    if (onStep !== undefined && t > 0)
+      onStep(t - 1, {
+        coef: coefOf(state),
+        intercept: interceptOf(state),
+        length: state.step,
+        gradNorm: () => dnrm2(state.grad),
+        record: () => solverRecordOf(inner.name, inner.observe?.(state, t)),
+      })
+    return { coef: Array.from(coefOf(state)), intercept: interceptOf(state), objective: state.value }
+  })
+  const r = runAlgorithm(tracked.algorithm, { ...runOf(options), key: runKey, maxSteps: options.maxIter ?? 1000 })
+  return {
+    coef: coefOf(r.state),
+    intercept: interceptOf(r.state),
+    solver: 'coordinateDescent',
+    iterations: r.steps,
+    converged: r.status === 'converged',
+    objective: r.state.value,
+    history: tracked.history.slice(1).map((h) => h.objective),
+    path: [...tracked.history],
+  }
 }
 
 function irls(problem: GlmDesignProblem, options: SolveOptions): GlmSolution {

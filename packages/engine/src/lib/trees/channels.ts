@@ -47,6 +47,12 @@ export type TreeSplit =
       readonly right: number
     }
 
+/** The range a node's value had to lie in: a mean, or the probability of a classifier's second class. */
+export interface NodeBounds {
+  readonly lower: number
+  readonly upper: number
+}
+
 /** The fit channels of every tree but its training score. */
 export interface TreeGrowChannels {
   readonly 'tree/split': Stepped<readonly TreeSplit[]>
@@ -57,6 +63,12 @@ export interface TreeGrowChannels {
   readonly 'tree/impurity': Stepped<Tensor<'float64'>>
   /** The whole split search, following the tree, before pruning. */
   readonly 'tree/search': SplitSearchNode
+  /** The range the node's value had to lie in (infinite where nothing bounds it). */
+  readonly 'tree/bounds': Stepped<readonly NodeBounds[]>
+  /** The cuts the monotonic constraints refused at the node. */
+  readonly 'tree/refused': Stepped<Tensor<'int32'>>
+  /** The features the node could split on `[allowed]`. */
+  readonly 'tree/allowed': Stepped<readonly Tensor<'int32'>[]>
 }
 
 /** What the fit of a classification tree can report. */
@@ -188,6 +200,21 @@ const GROW: ChannelTable<TreeGrowChannels> = {
   'tree/search': onceChannel(
     'every cut scored at every node, following the tree as grown, before cost-complexity pruning',
     SEARCH,
+  ),
+  'tree/bounds': onlyWhen(
+    'monotonic constraints',
+    stepChannel(
+      'the range the node’s value had to lie in (a mean, or the second class’s probability); infinite when free',
+      valueTypes.record({ lower: valueTypes.real(), upper: valueTypes.real() }),
+    ),
+  ),
+  'tree/refused': onlyWhen(
+    'monotonic constraints',
+    stepChannel('the cuts the monotonic constraints refused at the node', valueTypes.integer()),
+  ),
+  'tree/allowed': onlyWhen(
+    'interaction constraints',
+    stepChannel('the features the node could split on', valueTypes.int32(['allowed'])),
   ),
 }
 

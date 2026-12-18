@@ -518,15 +518,56 @@ export const BAYESIAN_ONLINE_FIT: ChannelTable<BayesianOnlineFitChannels> = {
   'blr/covariance': floats('the posterior covariance of the weights', 'weights', 'weights'),
   'blr/log-evidence': real('the log evidence of the targets so far', 'higher'),
   'blr/surprise': real('minus the log density of the new target under the belief before it', 'lower'),
-  'blr/predictive-std': real('the standard deviation of the prediction of the new target, before seeing it'),
+  'blr/predictive-std': real('the standard deviation of the new target, noise included, before seeing it'),
   'blr/observation': floats('the basis functions of the new point followed by its target', 'observation'),
+}
+
+/** What each training row did to a linear fit, beyond its residual. */
+export interface FitInfluence {
+  /** The scaled Pearson residual of each row over `sqrt(1 - h)`, not finite where the leverage is 1 `[rows]`. */
+  readonly studentised: Tensor<'float64'>
+  /** Cook's distance of each row, not finite where the leverage is 1 `[rows]`. */
+  readonly cooksDistance: Tensor<'float64'>
+}
+
+/**
+ * The residuals of a linear fit and what each row did to it: written once, when the fit is done. Leverage and influence
+ * belong to an unpenalised fit (no `alpha`, no sign constraint, no feature left out) with more rows than coefficients,
+ * and are `null` for any other.
+ */
+export interface FitDiagnosticChannels {
+  /** The response residual `y - mu` of each training row `[rows]`. */
+  readonly 'fit/residuals': Tensor<'float64'>
+  /** The leverage of each row: the diagonal of the hat matrix of the design under the fit's weights `[rows]`. */
+  readonly 'fit/leverage': Tensor<'float64'> | null
+  /** The studentised residuals and Cook's distances. */
+  readonly 'fit/influence': FitInfluence | null
+}
+
+/** The table of {@link FitDiagnosticChannels}. */
+const DIAGNOSTICS: ChannelTable<FitDiagnosticChannels> = {
+  'fit/residuals': onceChannel('the response residual of each training row', valueTypes.float64(['rows'])),
+  'fit/leverage': onceChannel(
+    'the leverage of each training row, null for a penalised or constrained fit',
+    valueTypes.nullable(valueTypes.float64(['rows'])),
+  ),
+  'fit/influence': onceChannel(
+    'the studentised residual and Cook’s distance of each training row, null for a penalised or constrained fit',
+    valueTypes.nullable(
+      valueTypes.record({
+        studentised: valueTypes.float64(['rows']),
+        cooksDistance: valueTypes.float64(['rows']),
+      }),
+    ),
+  ),
 }
 
 /**
  * What a generalised linear model fitted in one call can report, one step per iteration of its solver: the objective,
- * the gradient and step of the iterative solvers, and the solver's own records.
+ * the gradient and step of the iterative solvers, and the solver's own records; and, once it is done, its residuals,
+ * leverage and influence ({@link FitDiagnosticChannels}).
  */
-export interface GlmFitChannels extends SolverStepChannels, SolverRecordChannels {
+export interface GlmFitChannels extends SolverStepChannels, SolverRecordChannels, FitDiagnosticChannels {
   /** The solver's objective after each iteration (one value from a direct solve). */
   readonly 'solver/objective': RealSteps
   /** The coefficients after each iteration, one per feature: the last are the fitted ones. */
@@ -546,6 +587,7 @@ export const GLM_FIT: ChannelTable<GlmFitChannels> = {
   'solver/step': onlyWhen('an iterative solver', solverStepChannels['solver/step']),
   'solver/lr': solverStepChannels['solver/lr'],
   ...solverRecordChannels,
+  ...DIAGNOSTICS,
 }
 
 /** A fit with nothing to report: one direct computation, or a search that keeps no history. */
@@ -593,16 +635,19 @@ export const LINEAR_PREDICT: ChannelTable<LinearPredictChannels> = {
   'query/contributions': onceChannel(CONTRIBUTIONS, valueTypes.float64(['queries', 'features'])),
 }
 
-/** {@link LinearPredictChannels} with the spread of the prediction. */
+/** {@link LinearPredictChannels} with the spread of a new target. */
 export interface StdPredictChannels extends LinearPredictChannels {
-  /** The predictive standard deviation of each query `[queries]`, what `predictStd` returns. */
+  /**
+   * The standard deviation of a new target at each query `[queries]`, what `predictStd` returns: the noise of a new row
+   * and the uncertainty of the weights, so never below the noise. It is not the standard error of the mean alone.
+   */
   readonly 'query/std': Tensor<'float64'>
 }
 
 /** The predict channels of the Bayesian regressions. */
 export const STD_PREDICT: ChannelTable<StdPredictChannels> = {
   ...LINEAR_PREDICT,
-  'query/std': onceChannel('the predictive standard deviation', valueTypes.float64(['queries'])),
+  'query/std': onceChannel('the standard deviation of a new target, noise included', valueTypes.float64(['queries'])),
 }
 
 /** {@link LinearPredictChannels} of a censored regression. */

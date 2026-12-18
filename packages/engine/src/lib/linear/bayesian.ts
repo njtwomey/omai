@@ -264,7 +264,10 @@ export interface BayesianLinearChannels {
  */
 export const bayesianLinearChannels: ChannelTable<BayesianLinearChannels> = {
   logEvidence: stepChannels.real('the log marginal likelihood of the targets seen so far', 'higher'),
-  meanPredictiveStd: stepChannels.real('the mean predictive standard deviation over the training rows', 'lower'),
+  meanPredictiveStd: stepChannels.real(
+    'mean over the training rows of the sd of a new target, noise included',
+    'lower',
+  ),
   mean: stepChannels.float64('the posterior mean of the weights', 'coefficients'),
   covariance: stepChannels.float64(
     'the posterior covariance of the weights, row-major',
@@ -277,8 +280,9 @@ export const bayesianLinearChannels: ChannelTable<BayesianLinearChannels> = {
  * Bayesian linear regression as a traced algorithm that takes one observation per step, in the given order: each step
  * adds a rank-one term to the precision and the information vector, re-solves for the mean and covariance, and adds
  * the predictive log density of the new target to the log evidence. After `t` steps the state is the batch posterior of
- * the first `t` rows of `order`. The tape records the log evidence, the mean predictive standard deviation over the
- * design's rows (falling as data arrive), and the mean and covariance.
+ * the first `t` rows of `order`. The tape records the log evidence, the standard deviation of a new target at each of the
+ * design's rows averaged over them (the noise included, so it falls towards the noise level as data arrive), and the
+ * mean and covariance.
  *
  * @param design - Features `[n, p]` (basis functions) and targets.
  * @param prior - The prior and noise precisions.

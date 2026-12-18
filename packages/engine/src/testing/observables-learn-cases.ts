@@ -745,6 +745,18 @@ export const cases: readonly ObservableCase[] = [
       plain: plainFit,
     },
   ),
+  estimatorCase(
+    'weightOfEvidenceEncoder',
+    () => Pre.weightOfEvidenceEncoder(),
+    { x: xDiscrete, y: yBin },
+    {
+      plain: plainFit,
+    },
+  ),
+  estimatorCase('leaveOneOutEncoder', () => Pre.leaveOneOutEncoder(), { x: xDiscrete, y: yReg }, { plain: plainFit }),
+  estimatorCase('quantileEncoder', () => Pre.quantileEncoder(), { x: xDiscrete, y: yReg }, { plain: plainFit }),
+  estimatorCase('datePartsEncoder', () => Pre.datePartsEncoder(), { x: xReg }, { plain: plainFit }),
+  estimatorCase('cyclicalEncoder', () => Pre.cyclicalEncoder(), { x: xReg }, { plain: plainFit }),
   estimatorCase('polynomialFeatures', () => Pre.polynomialFeatures({ degree: 2 }), { x: xReg }, { plain: plainFit }),
   estimatorCase('interactionFeatures', () => Pre.interactionFeatures(), { x: xReg }, { plain: plainFit }),
   estimatorCase('splineFeatures', () => Pre.splineFeatures({ nKnots: 4 }), { x: xReg1 }, { plain: plainFit }),

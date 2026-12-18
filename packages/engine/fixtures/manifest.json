@@ -725,6 +725,14 @@
       "cases": 2
     },
     {
+      "fixture": "ensembles/boosting_constraints.json",
+      "source": "oracle/cases/ensembles/boosting_constraints.py",
+      "reference": {
+        "scikit-learn": "1.9.1"
+      },
+      "cases": 16
+    },
+    {
       "fixture": "ensembles/gradient_boosting.json",
       "source": "oracle/cases/ensembles/gradient_boosting.py",
       "reference": {
@@ -1721,6 +1729,24 @@
       "cases": 26
     },
     {
+      "fixture": "learn/preprocessing/supervised_encoders.json",
+      "source": "oracle/cases/learn/preprocessing/supervised_encoders.py",
+      "reference": {
+        "pandas": "3.1.0",
+        "scikit-learn": "1.9.1",
+        "statsmodels": "0.15.0"
+      },
+      "cases": 8
+    },
+    {
+      "fixture": "learn/preprocessing/time_features.json",
+      "source": "oracle/cases/learn/preprocessing/time_features.py",
+      "reference": {
+        "pandas": "3.1.0"
+      },
+      "cases": 3
+    },
+    {
       "fixture": "learn/privacy.json",
       "source": "oracle/cases/learn/privacy.py",
       "reference": {
@@ -1784,6 +1810,14 @@
         "scipy": "1.18.1"
       },
       "cases": 13
+    },
+    {
+      "fixture": "linear/fit_influence.json",
+      "source": "oracle/cases/linear/fit_influence.py",
+      "reference": {
+        "statsmodels": "0.15.0"
+      },
+      "cases": 6
     },
     {
       "fixture": "linear/gls.json",
@@ -5807,6 +5841,14 @@
         "numpy": "2.5.4"
       },
       "cases": 20
+    },
+    {
+      "fixture": "trees/constraints.json",
+      "source": "oracle/cases/trees/constraints.py",
+      "reference": {
+        "scikit-learn": "1.9.1"
+      },
+      "cases": 7
     },
     {
       "fixture": "trees/grow.json",

@@ -13,6 +13,7 @@ import {
 import { type FittedFacts, type LearnData, type Verbs, withDefaultScore } from '../learn/estimator.ts'
 import {
   encodeLabels,
+  fromView,
   type MatrixView,
   matrixView,
   rowsOf,
@@ -26,13 +27,20 @@ import { choice, dict, int, real } from '../space/index.ts'
 import { aftPredictSurvival, baselineHazardAt, concordanceIndex } from '../survival/index.ts'
 import {
   add,
+  any,
   asTensor,
   concat,
+  cumsum,
+  equal,
   fromStorage,
+  reshape,
   stack,
   type Tensor,
   type TensorLike,
+  tensor,
   toFlat,
+  unstack,
+  where,
   zeros,
 } from '../tensor/index.ts'
 import {
@@ -47,6 +55,7 @@ import {
   stateToJson,
   steps,
 } from '../trace/index.ts'
+import { interactionGroups, monotoneValues, monotonicOf } from '../trees/constraints.ts'
 import { type GrowOptions, growTree, type MaxFeatures, type TreeData } from '../trees/grow.ts'
 import { type TreeAccount, treeContributions } from '../trees/shap.ts'
 import { applyTree, type FittedTree, treeFeatureImportances } from '../trees/tree.ts'
@@ -66,6 +75,7 @@ import {
   BOOSTING_PREDICT,
   type BoostingFitChannels,
   type BoostingPredictChannels,
+  type CategorySplits,
   type EnsembleAnswers,
 } from './channels.ts'
 
@@ -105,6 +115,27 @@ export interface GradientBoostingHyper {
   /** Histogram boosting: the most bins per feature (default 255) and the smallest hessian sum in a leaf. */
   readonly maxBins?: number
   readonly minHessian?: number
+  /**
+   * Monotonic constraints, one entry per feature (scikit-learn's `monotonic_cst`): 1 and the raw score may not fall as
+   * the feature rises, -1 and it may not rise, 0 free. Regression, survival and two classes (the second's probability).
+   */
+  readonly monotonic?: readonly number[]
+  /**
+   * Interaction constraints, groups of feature indices (scikit-learn's `interaction_cst`): the features split on along
+   * one path of one tree all belong to one group. Features in no group form a group of their own.
+   */
+  readonly interactions?: readonly (readonly number[])[]
+  /**
+   * Indices of the features whose values are category codes. A split sends a set of them left; nothing is one-hot or
+   * target encoded. A code not seen in training is read as missing.
+   */
+  readonly categorical?: readonly number[]
+}
+
+/** The category codes a categorical feature had in training. */
+export type CategoryCodes = {
+  readonly feature: number
+  readonly codes: number[]
 }
 
 /** Parameters of a fitted gradient-boosting model: the initial raw predictions and the trees of each stage. */
@@ -119,6 +150,8 @@ export type GradientBoostingParams = {
   readonly nFeatures: number
   /** A survival loss: the baseline hazard of the Cox model or the scale of the AFT error. */
   readonly survival?: SurvivalFit
+  /** The codes each categorical feature had in training: any other code is read as missing. */
+  readonly categories?: CategoryCodes[]
 }
 
 /** Verbs and facts of a fitted gradient-boosting model. */
@@ -192,19 +225,42 @@ function accumulateRaw(
   stages: number,
   visit?: (f: Float64Array, m: number) => void,
 ): { readonly m: number; readonly f: Float64Array } {
-  const m = matrixView(x, 'gradientBoosting', { nFeatures: p.nFeatures, allowNaN: true }).n
+  const view = matrixView(x, 'gradientBoosting', { nFeatures: p.nFeatures, allowNaN: true })
+  const m = view.n
+  const input = p.categories === undefined ? x : unseenAsMissing(view, p.categories)
   const k = p.init.length
   const f = new Float64Array(m * k)
   for (let i = 0; i < m; i++) for (let c = 0; c < k; c++) f[i * k + c] = p.init[c] ?? 0
   for (const stage of p.stages.slice(0, stages)) {
     for (const [c, tree] of stage.entries()) {
-      const leaves = applyTree(tree, x)
+      const leaves = applyTree(tree, input)
       for (let i = 0; i < m; i++)
         f[i * k + c] = (f[i * k + c] ?? 0) + p.learningRate * (tree.value[leaves[i] ?? 0]?.[0] ?? 0)
     }
     visit?.(f, m)
   }
   return { m, f }
+}
+
+/** The rows with every category code that training did not have made a missing value. */
+function unseenAsMissing(m: MatrixView, categories: readonly CategoryCodes[]): Tensor<'float64'> {
+  const columns = unstack(fromView(m), 1) as Tensor<'float64'>[]
+  for (const { feature, codes } of categories) {
+    const column = columns[feature] as Tensor<'float64'>
+    const known = any(equal(reshape(column, [m.n, 1]), reshape(tensor(codes), [1, codes.length])), 1)
+    columns[feature] = where(known, column, Number.NaN) as Tensor<'float64'>
+  }
+  return stack(columns, 1) as Tensor<'float64'>
+}
+
+/** The codes of each categorical feature among the training rows, ascending. */
+function categoryCodes(m: MatrixView, categorical: readonly number[]): CategoryCodes[] {
+  return categorical.map((feature) => {
+    const seen = new Set<number>()
+    for (let at = feature; at < m.n * m.d; at += m.d)
+      if (!Number.isNaN(m.data[at] as number)) seen.add(m.data[at] as number)
+    return { feature, codes: [...seen].sort((a, b) => a - b) }
+  })
 }
 
 /** The raw predictions of the first `stages` stages on rows of x. */
@@ -644,6 +700,9 @@ export interface StageTree {
   readonly leaves: Int32Array
   /** Histogram growers: the bins per feature, for the log `boost/bins`. */
   readonly bins?: number
+  /** Under monotonic constraints: the cuts refused while growing, and the leaves whose value the constraints moved. */
+  readonly refused?: number
+  readonly clipped?: number
 }
 
 /** Grows one stage's tree. */
@@ -656,13 +715,17 @@ export interface BoostEnv {
   readonly y: ArrayLike<number>
   readonly loss: LossSpec
   readonly h: GradientBoostingHyper
+  /** The monotonic constraints, when any feature has one. */
+  readonly monotonic?: readonly number[]
+  /** The interaction groups in full, when constrained. */
+  readonly groups?: readonly (readonly number[])[]
 }
 
 /** Builds the grower of a run. */
 export type GrowerFactory = (env: BoostEnv) => StageGrower
 
 /** The exact grower: the library's tree grower on the gradient, then the loss's own leaf values (or Newton's). */
-const exactGrower: GrowerFactory = ({ m, w, loss, h }) => {
+const exactGrower: GrowerFactory = ({ m, w, loss, h, monotonic }) => {
   const n = m.n
   const xs = fromStorage(m.data, [n, m.d], 'float64')
   const grow: GrowOptions = {
@@ -676,8 +739,11 @@ const exactGrower: GrowerFactory = ({ m, w, loss, h }) => {
     maxFeatures: h.maxFeatures,
     ...(h.maxLeafNodes === undefined ? {} : { maxLeafNodes: h.maxLeafNodes }),
     minImpurityDecrease: h.minImpurityDecrease,
+    ...(monotonic === undefined ? {} : { monotonic }),
+    ...(h.interactions === undefined ? {} : { interactions: h.interactions }),
     record: 0,
   }
+  const run = { categorical: h.categorical ?? [] }
   return ({ c, bag, residual, column, key }) => {
     const hess = h.leaves === 'newton' ? (loss.hessian as NonNullable<LossSpec['hessian']>)(column, c) : undefined
     const target = hess === undefined ? residual : residual.map((g, i) => g / Math.max(hess[i] ?? 0, 1e-12))
@@ -691,7 +757,8 @@ const exactGrower: GrowerFactory = ({ m, w, loss, h }) => {
             w: Float64Array.from(bag, (r) => weight[r] ?? 0),
             classes: [],
           }
-    const grown = growTree(sub, grow, { key }).tree
+    const fitted = growTree(sub, grow, { ...run, key })
+    const grown = fitted.tree
     const leaves = applyTree(grown, xs)
     const byLeaf = new Map<number, number[]>()
     for (const r of bag) {
@@ -700,9 +767,8 @@ const exactGrower: GrowerFactory = ({ m, w, loss, h }) => {
       if (list === undefined) byLeaf.set(l, [r])
       else list.push(r)
     }
-    const value = grown.value.map((v, node) => {
-      const rows = byLeaf.get(node)
-      if (rows === undefined) return v
+    // The leaf value of a set of rows, by the loss's own rule.
+    const leafValue = (rows: readonly number[]): number[] => {
       if (h.leaves === 'mean') {
         let g = 0
         let total = 0
@@ -722,8 +788,48 @@ const exactGrower: GrowerFactory = ({ m, w, loss, h }) => {
         return [g / (hh + h.l2 || 1e-12)]
       }
       return [loss.leaf(rows, residual, column, c)]
+    }
+    const value = grown.value.map((v, node) => {
+      const rows = byLeaf.get(node)
+      return rows === undefined ? v : leafValue(rows)
     })
-    return { tree: { ...grown, value }, leaves }
+    if (monotonic === undefined) return { tree: { ...grown, value }, leaves }
+    // The loss's leaf values are not the values the splits were checked on, so the order is restored on them: every
+    // node's value is estimated from the rows under it, and brought within the bounds its ancestors set.
+    const rowsUnder: number[][] = grown.value.map((_, node) => [...(byLeaf.get(node) ?? [])])
+    for (let node = grown.value.length - 1; node >= 0; node--) {
+      const l = grown.left[node] ?? -1
+      if (l >= 0) rowsUnder[node] = [...(rowsUnder[l] ?? []), ...(rowsUnder[grown.right[node] ?? -1] ?? [])]
+    }
+    const estimates = rowsUnder.map((rows) => leafValue(rows)[0] ?? 0)
+    const bounded = monotoneValues(grown, estimates, monotonic)
+    return {
+      tree: { ...grown, value: bounded.map((v) => [v]) },
+      leaves,
+      refused: fitted.state.nodes.reduce((a, node) => a + (node.refused ?? 0), 0),
+      clipped: bounded.filter((v, node) => grown.left[node] === -1 && v !== estimates[node]).length,
+    }
+  }
+}
+
+/** The splits of a stage's trees that are by categories: the feature of each and the codes it sends left. */
+function categorySplits(stage: readonly FittedTree[]): CategorySplits {
+  const found = stage.flatMap((tree) =>
+    tree.categories.flatMap((codes, node) =>
+      codes.length === 0 ? [] : [{ feature: tree.feature[node] as number, codes }],
+    ),
+  )
+  const sizes = tensor(
+    found.map((split) => split.codes.length),
+    { dtype: 'int32' },
+  )
+  return {
+    feature: tensor(
+      found.map((split) => split.feature),
+      { dtype: 'int32' },
+    ),
+    offsets: concat([zeros([1], { dtype: 'int32' }), cumsum(sizes)]) as Tensor<'int32'>,
+    codes: tensor(found.flatMap((split) => split.codes)),
   }
 }
 
@@ -757,7 +863,21 @@ export function boostingAlgorithm(
     throw new OmaiError('value', `${name}: Newton leaves need a smooth loss, not ${h.loss}`)
   const k = loss.k
   const init = loss.init()
-  const grower = makeGrower({ m, w, y, loss, h })
+  const categorical = h.categorical ?? []
+  for (const j of categorical)
+    if (!Number.isInteger(j) || j < 0 || j >= m.d)
+      throw new OmaiError('value', `${name}: categorical names feature ${j} of ${m.d}`)
+  const monotonic = monotonicOf(h.monotonic, { features: m.d, classes, categorical, who: name })
+  const groups = interactionGroups(h.interactions, m.d, name)
+  const grower = makeGrower({
+    m,
+    w,
+    y,
+    loss,
+    h,
+    ...(monotonic === undefined ? {} : { monotonic }),
+    ...(groups === undefined ? {} : { groups }),
+  })
   const early = h.nIterNoChange !== undefined && h.validationFraction > 0
   return {
     name,
@@ -799,12 +919,17 @@ export function boostingAlgorithm(
       let firstResidual: Float64Array | undefined
       let leafValues: number[] = []
       let bins: number | undefined
+      let refused = 0
+      let clipped = 0
       for (let c = 0; c < k; c++) {
         const column = s.f
         const residual = loss.gradient(column, c)
         if (c === 0) firstResidual = residual
-        const { tree, leaves, bins: binsUsed } = grower({ c, bag, residual, column, key: foldIn(ctx.key, c + 1) })
+        const grown = grower({ c, bag, residual, column, key: foldIn(ctx.key, c + 1) })
+        const { tree, leaves, bins: binsUsed } = grown
         if (binsUsed !== undefined) bins = binsUsed
+        refused += grown.refused ?? 0
+        clipped += grown.clipped ?? 0
         const value = tree.value
         stage.push(tree)
         if (c === 0) leafValues = value.filter((_, node) => tree.left[node] === -1).map((v) => v[0] ?? 0)
@@ -838,6 +963,15 @@ export function boostingAlgorithm(
         const binsUsed = bins
         write('boost/bins', () => binsUsed)
       }
+      write('boost/splitFeatures', () => {
+        const features = stage.flatMap((tree) => tree.feature.filter((_, node) => tree.left[node] !== -1))
+        return tensor(features, { dtype: 'int32' })
+      })
+      if (categorical.length > 0) write('boost/categorySplits', () => categorySplits(stage))
+      if (monotonic !== undefined) {
+        write('boost/refused', () => refused)
+        write('boost/clipped', () => clipped)
+      }
       if (stopped) ctx.emit('boost/stopped', { round, validLoss: valid, bestValid: Math.min(s.bestValid, valid) })
       return {
         f,
@@ -866,8 +1000,9 @@ export function boostingAlgorithm(
 }
 
 /**
- * The paths of gradient boosting (all the variants): the stage's loss, residuals, leaf values and bins, early stopping
- * (`boost/stopped`) and the derived `model/stagedPrediction`.
+ * The paths of gradient boosting (all the variants): the stage's loss, residuals, leaf values, split features and bins,
+ * its splits by categories, what monotonic constraints refused and moved, early stopping (`boost/stopped`) and the
+ * derived `model/stagedPrediction`.
  *
  * @example
  * ```ts
@@ -886,6 +1021,10 @@ export type BoostingPath =
   | 'boost/bins'
   | 'boost/leafValues'
   | 'boost/stopped'
+  | 'boost/splitFeatures'
+  | 'boost/categorySplits'
+  | 'boost/refused'
+  | 'boost/clipped'
   | 'model/stagedPrediction'
 
 /** A gradient-boosting estimator of either task (or of survival). */
@@ -920,6 +1059,15 @@ export function boostingEstimator(
   survivalTarget = false,
 ): GradientBoostingEstimator {
   const classesOf = (data: LearnData): readonly number[] => (classifier ? encodeLabels(data.y ?? [], name).classes : [])
+  // What a fit says of its features: how many there are and the codes each categorical one had.
+  const featuresOf = (
+    data: LearnData,
+    h: GradientBoostingHyper,
+  ): Pick<GradientBoostingParams, 'nFeatures' | 'categories'> => {
+    const m = matrixView(data.x, name, { allowNaN: true })
+    const categorical = h.categorical ?? []
+    return { nFeatures: m.d, ...(categorical.length === 0 ? {} : { categories: categoryCodes(m, categorical) }) }
+  }
   // The targets of a fit: the vector the losses read, and the times and events of a survival loss.
   const targetsOf = (
     data: LearnData,
@@ -984,7 +1132,7 @@ export function boostingEstimator(
           learningRate: h.learningRate,
           loss: h.loss,
           classes: [...classesOf(data)],
-          nFeatures: matrixView(data.x, name, { allowNaN: true }).d,
+          ...featuresOf(data, h),
           ...(survival === undefined ? {} : { survival: survivalFit(h, survival, state.f) }),
         }
       },
@@ -1018,7 +1166,7 @@ export function boostingEstimator(
                 learningRate: h.learningRate,
                 loss: h.loss,
                 classes: [...classesOf(data)],
-                nFeatures: matrixView(data.x, name, { allowNaN: true }).d,
+                ...featuresOf(data, h),
               }
               return Array.from(rawOf(p, a.x ?? data.x).f)
             },
@@ -1045,7 +1193,7 @@ export function boostingEstimator(
             learningRate: h.learningRate,
             loss: h.loss,
             classes: [...classesOf(data)],
-            nFeatures: matrixView(data.x, name, { allowNaN: true }).d,
+            ...featuresOf(data, h),
           }
           // Stage t was fitted to the negative gradient at the raw predictions of the stages before it, which the trees
           // give again, so the state need not keep the residuals of every stage.

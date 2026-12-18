@@ -41,6 +41,7 @@ import {
   linearModelDefaults,
   linearVerbs,
   type PredictOptions,
+  writeFitDiagnostics,
 } from './model.ts'
 import type { LinearSolver } from './solvers.ts'
 
@@ -142,6 +143,7 @@ export function negativeBinomialRegression(hyper: Partial<NegativeBinomialHyper>
         f.history.forEach((value, t) => {
           report.at(t)('solver/objective', () => value)
         })
+        writeFitDiagnostics(report, f.fit, f.fitted)
         return { params: f.params, exposition: [f.table] }
       }),
     chain: (p, h) => glmChain(p, glm(h, p.alpha), who),
@@ -159,6 +161,9 @@ function fitNegativeBinomial(
   readonly table: LinearFit['table']
   /** The objective of the fit at the final dispersion, per iteration of its solver. */
   readonly history: readonly number[]
+  /** The fit at the final dispersion, and its configuration, for its diagnostics. */
+  readonly fit: LinearFit
+  readonly fitted: LinearModelHyper
 } {
   const who = 'negativeBinomialRegression'
   const [lo, hi] = h.alphaBounds
@@ -232,6 +237,8 @@ function fitNegativeBinomial(
     },
     table: fit.table,
     history: fit.solution.history,
+    fit,
+    fitted: linearModelDefaults({ ...shared, family: 'negative-binomial', nbAlpha: alpha }),
   }
 }
 

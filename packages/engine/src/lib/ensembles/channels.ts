@@ -210,6 +210,24 @@ export interface BoostingFitChannels {
   /** The leaf values of the stage's tree `[leaves]`. */
   readonly 'boost/leafValues': TensorSteps
   readonly 'boost/stopped': Stepped<readonly BoostingStop[]>
+  /** The feature each split of the stage's trees tests `[splits]`. */
+  readonly 'boost/splitFeatures': Stepped<readonly Tensor<'int32'>[]>
+  /** The stage's splits by categories. */
+  readonly 'boost/categorySplits': Stepped<readonly CategorySplits[]>
+  /** The cuts monotonic constraints refused while the stage's trees were grown. */
+  readonly 'boost/refused': CountSteps
+  /** The leaves of the stage whose value monotonic constraints moved. */
+  readonly 'boost/clipped': CountSteps
+}
+
+/** The splits of a stage that are by categories: split `s` sends left the codes from `offsets[s]` to `offsets[s + 1]`. */
+export interface CategorySplits {
+  /** The feature of each split `[splits]`. */
+  readonly feature: Tensor<'int32'>
+  /** Where each split's codes start, and the total `[splits + 1]`. */
+  readonly offsets: Tensor<'int32'>
+  /** The codes sent left, split after split `[codes]`. */
+  readonly codes: Tensor<'float64'>
 }
 
 /** The fit channels of gradient boosting, exact trees and histograms alike. */
@@ -231,6 +249,26 @@ export const BOOSTING_FIT: ChannelTable<BoostingFitChannels> = {
       'early stopping: the held-out loss stopped improving',
       valueTypes.record({ round: valueTypes.integer(), validLoss: valueTypes.real(), bestValid: valueTypes.real() }),
     ),
+  ),
+  'boost/splitFeatures': stepChannel('the feature each split of the stage’s trees tests', valueTypes.int32(['splits'])),
+  'boost/categorySplits': onlyWhen(
+    'categorical features',
+    stepChannel(
+      'the stage’s splits by categories: the feature and the codes sent left',
+      valueTypes.record({
+        feature: valueTypes.int32(['splits']),
+        offsets: valueTypes.int32(['splits + 1']),
+        codes: valueTypes.float64(['codes']),
+      }),
+    ),
+  ),
+  'boost/refused': onlyWhen(
+    'monotonic constraints',
+    stepChannels.integer('cuts the monotonic constraints refused while the stage’s trees were grown'),
+  ),
+  'boost/clipped': onlyWhen(
+    'monotonic constraints',
+    stepChannels.integer('leaves of the stage whose value the monotonic constraints moved'),
   ),
 }
 
