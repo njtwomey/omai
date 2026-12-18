@@ -11,6 +11,7 @@ import { lz77Channels } from './dictionary-coding.ts'
 import * as information from './index.ts'
 import { beliefPropagationChannels } from './ldpc.ts'
 import { mdlSelectionChannels } from './mdl.ts'
+import { brojaChannels } from './partial-information.ts'
 import { rateDistortionChannels } from './rate-distortion.ts'
 import { rsDecodeChannels } from './reed-solomon.ts'
 import { huffmanChannels, prefixEncoderChannels } from './source-coding.ts'
@@ -20,6 +21,16 @@ const joint = [
   [0.3, 0.05],
   [0.25, 0.05],
   [0.05, 0.3],
+]
+const sources = [
+  [
+    [0.3, 0.05],
+    [0.1, 0.2],
+  ],
+  [
+    [0.05, 0.1],
+    [0.1, 0.1],
+  ],
 ]
 const hamming = [
   [0, 1],
@@ -48,6 +59,7 @@ const damaged = (positions: readonly number[]) => {
 }
 
 describeAlgorithmChannels([
+  algorithmRow(() => information.brojaAlgorithm(sources), brojaChannels, 200),
   algorithmRow(
     () => information.informationBottleneckAlgorithm(joint, { beta: 5, clusters: 2 }),
     informationBottleneckChannels,

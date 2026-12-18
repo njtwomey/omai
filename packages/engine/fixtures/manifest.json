@@ -1416,6 +1416,16 @@
       "cases": 14
     },
     {
+      "fixture": "information/multivariate.json",
+      "source": "oracle/cases/information/multivariate.py",
+      "reference": {
+        "numpy": "2.5.4",
+        "scipy": "1.18.1",
+        "pyitlib": "0.3.1"
+      },
+      "cases": 41
+    },
+    {
       "fixture": "information/neighbour_estimators.json",
       "source": "oracle/cases/information/neighbour_estimators.py",
       "reference": {

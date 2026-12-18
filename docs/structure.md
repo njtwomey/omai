@@ -1875,6 +1875,19 @@ reedsolo (Reed-Solomon), scikit-commpy (convolutional encoding), antropy (Lempel
 - `neighbour-estimators.ts`: k-nearest-neighbour estimators on `numerics/spatial` KD trees: Kozachenko-Leonenko
   entropy, KSG mutual information (algorithms 1 and 2) and conditional mutual information, k-NN KL divergence, Ross's
   mixed continuous-discrete estimator.
+- `multivariate.ts`: information among several variables from a joint table with one axis per variable (oracle: pyitlib):
+  `totalCorrelation` (multi-information), `dualTotalCorrelation` (binding information), `oInformation` (their difference,
+  redundancy against synergy), `variationOfInformation` (Meila's metric on partitions, also normalised by the joint
+  entropy) and `countTable` (paired samples counted into a table, which every function of the file and of
+  `partial-information.ts` takes).
+- `partial-information.ts`: partial information decomposition of two sources about a target (tables with axes source 1,
+  source 2, target; oracle: a numpy restatement for Williams-Beer and the minimum mutual information, scipy.optimize
+  SLSQP for BROJA): `partialInformation` (redundancy, the two unique parts and synergy under the measure `williamsBeer`
+  (I_min), `mmi` or `broja`), `specificInformation` (the pointwise terms of I_min), `brojaAlgorithm` (Csiszar-Tusnady
+  alternating minimisation of I_Q(T; S1 | S2) over the distributions with the data pairwise marginals, by iterative
+  proportional fitting; the unique information, the four parts, the marginal deviation and Q on the tape, an event at
+  convergence; accurate to about 1e-5 bits where the optimum has zero cells, as for the AND gate; `brojaContract`,
+  `brojaChannels`) and `pidGate` (AND, XOR, copy, unique and redundant gates with their known decompositions).
 - `divergences.ts`: the f-divergence family (named generators or any convex f), Renyi divergence and entropy, alpha
   and beta divergences, Bregman divergences (named or any convex function, gradients by autodiff), on discrete
   distributions and on grids (trapezoidal rule); all differentiable.
