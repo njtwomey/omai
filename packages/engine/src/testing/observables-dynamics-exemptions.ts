@@ -62,6 +62,7 @@ export const exemptions: ObservableExemptions = {
     ['ilqrAlgorithm', 2, 0, 0, 0],
     ['mracAlgorithm', 2, 0, 0, 0],
     ['pidLoopAlgorithm', 0, 0, 1, 0],
+    ['lqgLoopAlgorithm', 3, 0, 4, 0],
     ['placeAlgorithm', 2, 0, 1, 0],
     ['pontryaginAlgorithm', 1, 0, 4, 1],
     ['recedingHorizonAlgorithm', 1, 0, 4, 0],

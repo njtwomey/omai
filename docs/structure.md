@@ -3230,6 +3230,9 @@ by the adjoint method in `ode/adjoint.ts`. Neural ODEs and PINNs in `methods/sci
 - `nonlinear.ts`: Poincare sections, limit cycles by shooting, Floquet multipliers, Lyapunov spectra of flows,
   correlation dimension, recurrence quantification, bifurcation continuation (fold and Hopf detection).
 - `control/optimal.ts`: LQR, discrete LQR, LQE, LQG, finite-horizon Riccati recursions.
+- `control/lqg-loop.ts`: `lqgLoopAlgorithm`, the LQG controller in closed loop with noise as a steppable algorithm (the
+  plant, the predictor-form estimator and the feedback on the estimate or on the state; one sample per step on the tape:
+  state, estimate, measurement, input, stage and summed cost, estimation error).
 - `control/placement.ts`: pole placement (Kautsky-Nichols-Van Dooren, Ackermann; `placeAlgorithm`, one eigenvector sweep per
   step, `place/` paths, `placementOf` reads the gain; `placement-options.ts`: `placementSchemes`).
 - `control/compensators.ts`: lead and lag compensators from their defining numbers (`leadCompensator`: phase and centre
@@ -3261,6 +3264,8 @@ by the adjoint method in `ode/adjoint.ts`. Neural ODEs and PINNs in `methods/sci
 - `control/trajectory.ts`: trajectory optimisation: single and multiple shooting, direct collocation, iLQR and DDP.
 - `filtering/kalman.ts`: Kalman filter (Joseph form, missing data), RTS smoother, steady-state filter, log-likelihood,
   consistency checks.
+- `filtering/tracking.ts`: `constantVelocityModel`, the white-noise-acceleration model of a point in any dimension
+  (positions then velocities, positions observed) as a `LinearGaussianModel`.
 - `filtering/nonlinear.ts`: extended, unscented and ensemble Kalman filters as steppable algorithms
   (`extendedKalmanAlgorithm`, `unscentedKalmanAlgorithm`, `ensembleKalmanAlgorithm`: tensor states that serialise and
   resume, one observation per step, logging `filter/mean`, `cov`, `predicted-mean`, `innovation`, `log-likelihood` and
