@@ -12,13 +12,13 @@ import type { Key } from '../random/index.ts'
 import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
-  channels,
+  channelSchema,
   divergedIfNotFinite,
-  type MetricChannel,
   type RunStatus,
   type StopReason,
   toleranceStop,
 } from '../trace/index.ts'
+import { svrSolverChannels } from './channels.ts'
 
 /** What a state of a dual stands for: a kernel expansion `sum_i coef_i K(x_i, x) - rho` over the dual's samples. */
 export interface Expansion {
@@ -322,17 +322,7 @@ export function regressionAlgorithm<K extends string>(
   return {
     name,
     config,
-    schema: channels({
-      metrics: {
-        ...dualMetrics(smooth),
-        support: { description: 'the support vectors (variables of the 2n with alpha > 0)' },
-        tube: { description: 'the half-width of the tube (given, found by the nu form, or the mean of those per row)' },
-      },
-      tensors: { alphas: { role: 'param', description: 'the dual variables (alpha, alpha*)', shape: ['variables'] } },
-      ...(smooth
-        ? {}
-        : { messages: { pair: { description: 'the working pair (i, j) of the step, as variables of the 2n' } } }),
-    }),
+    schema: channelSchema(svrSolverChannels(smooth), { omit: smooth ? ['pair'] : ['objective'] }),
     init: (key) => snapshot(dualOf(key), dualOf(key).algorithm.init(key)),
     step: (s, ctx) => {
       const dual = dualOf(ctx.key)
@@ -511,36 +501,4 @@ export function dualReason(s: SmoState, status: RunStatus, tol: number): string 
   return status === 'converged'
     ? toleranceStop('largest violation of the optimality conditions below tolerance', s.violation, tol)
     : undefined
-}
-
-/**
- * The metrics of a fit of a dual, `of` naming the problem in the descriptions. What is optimised depends on the solver:
- * SMO raises the dual, so the dual is the objective; a smooth solver lowers the primal, and the dual is only implied by
- * its iterate.
- */
-export function dualMetrics(smooth: boolean, of = ''): Record<'dual' | 'gap' | 'violation', MetricChannel> {
-  return {
-    ...(smooth
-      ? {
-          objective: {
-            description: `the primal objective${of} at the iterate, which the smooth solver lowers`,
-            direction: 'lower',
-            quantity: 'objective',
-          } satisfies MetricChannel,
-        }
-      : {}),
-    dual: {
-      description: `the dual objective${of} (to be maximised)`,
-      direction: 'higher',
-      ...(smooth ? {} : { quantity: 'objective' }),
-    },
-    gap: { description: `the primal-dual gap${of} (zero at the optimum)`, direction: 'lower', quantity: 'gap' },
-    violation: {
-      description: smooth
-        ? 'the largest entry of the gradient of the primal'
-        : 'the largest KKT violation m(alpha) - M(alpha) of the working-set selection',
-      direction: 'lower',
-      quantity: 'stationarity',
-    },
-  }
 }

@@ -36,7 +36,7 @@ import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat } from '../
 import {
   type Algorithm,
   type Contract,
-  channels,
+  channelSchema,
   defineContract,
   derived,
   type RunStatus,
@@ -46,7 +46,6 @@ import {
 import {
   cSvcDual,
   type Dual,
-  dualMetrics,
   dualReason,
   dualStatus,
   type EndedState,
@@ -70,6 +69,7 @@ import {
   type SvcFitChannels,
   type SvcPredictChannels,
   type SvmEstimator,
+  svcSolverChannels,
 } from './channels.ts'
 import { pairwiseCoupling } from './probability.ts'
 
@@ -628,24 +628,7 @@ export const svc: SvmEstimator<
         loss: h.loss,
         solver: h.solver,
       },
-      schema: channels({
-        metrics: {
-          ...dualMetrics(smooth, ' of the pair being solved'),
-          support: { description: 'the support vectors of the pair being solved' },
-        },
-        tensors: {
-          alphas: { role: 'param', description: 'the dual variables of the pair being solved', shape: ['variables'] },
-        },
-        ...(smooth
-          ? {}
-          : {
-              messages: {
-                pair: {
-                  description: 'the working pair (i, j) of the step, as training rows, and the classes being separated',
-                },
-              },
-            }),
-      }),
+      schema: channelSchema(svcSolverChannels(smooth), { omit: smooth ? ['pair'] : ['objective'] }),
       init: (key) => ({
         phase: 'fit',
         current: 0,

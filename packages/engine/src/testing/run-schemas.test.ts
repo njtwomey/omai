@@ -136,6 +136,13 @@ describe('the schemas a run writes', () => {
       expect(digests).toEqual(before[domain] ?? {})
     }, 600_000)
   it.runIf(mode === 'write')('writes the digests', () => {
-    writeFileSync(digestFile, `${JSON.stringify(found, null, 2)}\n`)
+    // Domains not run this time keep their digests.
+    const all = { ...before, ...found }
+    const sorted = Object.fromEntries(
+      Object.keys(all)
+        .sort()
+        .map((d) => [d, all[d]]),
+    )
+    writeFileSync(digestFile, `${JSON.stringify(sorted, null, 2)}\n`)
   })
 })

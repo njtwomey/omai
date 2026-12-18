@@ -26,7 +26,7 @@ import { choice, dict, real, type SpaceValue } from '../space/index.ts'
 import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
-  channels,
+  channelSchema,
   divergedIfNotFinite,
   type ModeTable,
   metricsOfQuantity,
@@ -51,6 +51,7 @@ import {
 import {
   LINEAR_SVC_PREDICT,
   LINEAR_SVM_FIT,
+  LINEAR_SVM_SOLVER,
   type LinearSvcPredictChannels,
   type LinearSvmFitChannels,
   type SvmEstimator,
@@ -131,31 +132,7 @@ function inTurn<P>(spec: InTurn<P>): Algorithm<LinearSvmState> {
   return {
     name: spec.name,
     config: { problems: problems.length, solver: solver as never, maxIter: spec.maxIter },
-    schema: channels({
-      metrics: {
-        objective: {
-          description: 'the primal objective of the problem being solved, at its weights',
-          direction: 'lower',
-          quantity: 'objective',
-        },
-        [measure]: {
-          description:
-            measure === 'violation'
-              ? 'the spread of the projected gradient over the sweep, which its stop test reads'
-              : 'the size of the gradient of the problem being solved, which the stop test reads',
-          direction: 'lower',
-          quantity: 'stationarity',
-        },
-        problem: { description: 'the index of the problem being solved' },
-      },
-      tensors: {
-        weights: {
-          role: 'param',
-          description: 'the weights and the scaled intercept of each problem',
-          shape: ['problems', 'width'],
-        },
-      },
-    }),
+    schema: channelSchema(LINEAR_SVM_SOLVER, { omit: [measure === 'violation' ? 'gradNorm' : 'violation'] }),
     init: (key) => ({
       problem: 0,
       steps: 0,

@@ -10,10 +10,10 @@ import type { ObservableExemptions } from '../lib/trace/index.ts'
 export const exemptions: ObservableExemptions = {
   rules: [],
   floors: [
-    ['svc', 4, 0, 1, 1],
-    ['svc:probability', 4, 0, 1, 1],
+    ['svc', 4, 0, 1, 2],
+    ['svc:probability', 4, 0, 1, 2],
     ['svc:lbfgs', 4, 0, 1, 2],
-    ['nuSvc', 4, 0, 1, 1],
+    ['nuSvc', 4, 0, 1, 2],
     ['invCal', 4, 0, 1, 1],
     ['svr', 4, 0, 1, 1],
     ['svr:lbfgs', 4, 0, 1, 1],

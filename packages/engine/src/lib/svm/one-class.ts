@@ -35,10 +35,9 @@ import type { Key } from '../random/index.ts'
 import { key as makeKey } from '../random/index.ts'
 import { choice, dict, real, type SpaceValue } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
-import { type Algorithm, type Contract, channels, defineContract, derived, scalar } from '../trace/index.ts'
+import { type Algorithm, type Contract, channelSchema, defineContract, derived, scalar } from '../trace/index.ts'
 import {
   type Dual,
-  dualMetrics,
   dualReason,
   dualStatus,
   type EndedState,
@@ -57,6 +56,7 @@ import {
 import {
   NOVELTY_PREDICT,
   type NoveltyPredictChannels,
+  noveltySolverChannels,
   SMO_FIT,
   type SmoFitChannels,
   type SvmEstimator,
@@ -272,16 +272,7 @@ function noveltyEstimator<H extends Hyper>(
           gamma: kernel.gamma,
           tol: h.tol,
         },
-        schema: channels({
-          metrics: {
-            ...dualMetrics(smooth),
-            support: { description: 'the support vectors (alpha > 0)' },
-          },
-          tensors: { alphas: { role: 'param', description: 'the dual variables', shape: ['variables'] } },
-          ...(smooth
-            ? {}
-            : { messages: { pair: { description: 'the working pair (i, j) of the step, as training rows' } } }),
-        }),
+        schema: channelSchema(noveltySolverChannels(smooth), { omit: smooth ? ['pair'] : ['objective'] }),
         init: (key) => snapshot(dualOf(key), dualOf(key).algorithm.init(key)),
         step: (s, ctx) => {
           const dual = dualOf(ctx.key)
