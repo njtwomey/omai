@@ -4951,6 +4951,15 @@
       "cases": 7
     },
     {
+      "fixture": "stats/smoothing/pspline.json",
+      "source": "oracle/cases/stats/smoothing/pspline.py",
+      "reference": {
+        "numpy": "2.5.4",
+        "scipy": "1.18.1"
+      },
+      "cases": 7
+    },
+    {
       "fixture": "stats/smoothing/series_bases.json",
       "source": "oracle/cases/stats/smoothing/series_bases.py",
       "reference": {
