@@ -484,7 +484,24 @@ export function linearModelDefaults(hyper: Partial<LinearModelHyper>): LinearMod
  * solver is then not watched at all.
  *
  * @param report - The fit's report.
- * @returns The `onStep` to give {@link fitLinear}.
+ * @returns The `onStep` to give {@link fitLinear}, or `undefined` when only `solver/objective` (or nothing) is on.
+ * @example
+ * ```ts
+ * import { glmStepWriter } from 'omai-engine/linear'
+ * import { untimed } from 'omai-engine/trace'
+ * const written: string[] = []
+ * const report = {
+ *   wants: (name: string) => name === 'solver/coefficients' || name === 'solver/step',
+ *   at: () => (name: string) => {
+ *     written.push(name)
+ *   },
+ *   span: untimed,
+ * }
+ * // With none of the solver's own channels on, the solve is not watched at all.
+ * glmStepWriter({ ...report, wants: (name: string) => name === 'solver/objective' }) // => undefined
+ * glmStepWriter(report)?.(0, { coef: [1, 2], intercept: 0.5, length: 0.1 })
+ * written // => ['solver/coefficients', 'solver/intercept', 'solver/step']
+ * ```
  */
 export function glmStepWriter(
   report: FitReport<GlmFitChannels>,
