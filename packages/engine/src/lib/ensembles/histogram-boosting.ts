@@ -7,7 +7,8 @@
  * leaf values are second-order, gain G_L^2 / (H_L + l2) + G_R^2 / (H_R + l2) - G^2 / (H + l2) and -G / (H + l2).
  * Categorical features are split on as they are, by ordering their categories' gradients over hessians, and monotonic
  * and interaction constraints bound the splits. The boosting loop, losses and logs are those of gradient boosting; only
- * the tree grower is different.
+ * the tree grower is different. The bin edges and the rule for missing values are scikit-learn's: predictions on a feature
+ * with more than `maxBins` distinct values, or with missing values among the training rows, differ from earlier versions.
  */
 
 import { maxOf, OmaiError, quantileOf } from '../base/index.ts'
@@ -65,7 +66,9 @@ function invertedCdfQuantile(sorted: ArrayLike<number>, q: number): number {
 /**
  * Bin the features as scikit-learn's `_BinMapper`: a feature with at most `maxBins` distinct values gets a bin per value
  * (thresholds at the midpoints), otherwise thresholds at `maxBins - 1` evenly spaced percentiles (numpy's `averaged_inverted_cdf`); a value belongs to the first bin whose threshold it does not exceed, and a missing value to a last,
- * extra bin. A categorical feature gets one bin per code, in ascending order of the codes.
+ * extra bin. A categorical feature gets one bin per code, in ascending order of the codes. The edges of a feature with more
+ * than `maxBins` distinct values follow scikit-learn's, rounding included, so predictions on such features differ from
+ * those of earlier versions.
  *
  * @param m - The features, NaN for missing.
  * @param maxBins - The most bins per feature, missing excluded (default 255).
@@ -574,6 +577,13 @@ const histDefaults = (
  * codes. A pinball or absolute loss under monotonic constraints re-orders the leaf values it re-estimates, where
  * scikit-learn leaves them out of order.
  *
+ * The bin edges follow scikit-learn's `_BinMapper`: a feature with more than `maxBins` distinct values is cut at `maxBins - 1`
+ * percentiles by numpy's `averaged_inverted_cdf`, with numpy's own arithmetic, so predictions on such features differ from
+ * those of earlier versions. Two other rules follow scikit-learn too: a feature that has missing values among the training
+ * rows is scanned for a split with them on either side at every node (earlier versions did so only at nodes that held
+ * missing values), and, with unweighted rows, an absolute or quantile loss sets each leaf to the interpolated percentile of
+ * its residuals (earlier versions took an observed value).
+ *
  * @param hyper - Iterations (default 100), learning rate (0.1), leaf limit (31), minimum leaf size (20), L2
  *   penalty, bins (255), loss, early stopping, and `monotonic`, `interactions` and `categorical`.
  * @returns The estimator.
@@ -603,6 +613,10 @@ export function histGradientBoostingRegressor(
 /**
  * Histogram gradient boosting for classification (sklearn.ensemble.HistGradientBoostingClassifier): the logistic loss,
  * one tree per class per iteration for several classes.
+ *
+ * The bin edges and the rule for missing values are scikit-learn's, as in {@link histGradientBoostingRegressor}: predictions
+ * on a feature with more than `maxBins` distinct values, or with missing values among the training rows, differ from those
+ * of earlier versions.
  *
  * @param hyper - As {@link histGradientBoostingRegressor}.
  * @returns The estimator.

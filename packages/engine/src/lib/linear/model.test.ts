@@ -53,6 +53,21 @@ describe('linearModel', () => {
       linearModel({ family: 'binomial', alpha: 0.1, l1Ratio: 1, solver: { kind: 'newton' } }).fit(data),
     ).toThrow(/non-smooth/)
   })
+
+  it('refuses a smooth solver, by name or kind, for an elastic net, and the message names the ones that run it', () => {
+    const data = { x: [[0], [1], [2], [3], [4], [5]], y: [0, 0, 1, 0, 1, 1] }
+    const base = { family: 'binomial', alpha: 0.05, l1Ratio: 0.5 } as const
+    for (const solver of ['newton', 'bfgs', 'conjugateGradient', 'gradientDescent', { kind: 'bfgs' }])
+      expect(() => linearModel({ ...base, solver }).fit(data), JSON.stringify(solver)).toThrow(
+        /non-smooth.*use solver 'lbfgs' \(OWL-QN\) or 'coordinateDescent'/,
+      )
+    // The two it names fit the same elastic net.
+    const owlqn = linearModel({ ...base, solver: 'lbfgs' }).fit(data).params
+    const descent = linearModel({ ...base, solver: 'coordinateDescent' }).fit(data).params
+    expect(owlqn.solver).toBe('owlqn')
+    expect(descent.coef[0]).toBeCloseTo(owlqn.coef[0] ?? 0, 3)
+    expect(descent.intercept).toBeCloseTo(owlqn.intercept, 3)
+  })
 })
 
 describe('the binomial family as a classifier', () => {

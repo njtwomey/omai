@@ -103,7 +103,9 @@ export interface LinearModelHyper {
    * A named solver, or a configuration of `glmSolvers.space` for a model without an L1 part: `{ kind: 'lbfgs' }`,
    * `{ kind: 'newton' }`, a stochastic `{ kind: 'gradient', optimiser: { kind: 'adam' }, batch: 32 }`, and so on; or
    * coordinate descent, `{ kind: 'coordinateDescent' }` (see `solveGlm`). A mode's name alone is that mode, and any
-   * other solver is refused.
+   * other solver is refused. With an L1 part (`alpha * l1Ratio > 0`) only `'lbfgs'` (OWL-QN then), `'owlqn'` and coordinate
+   * descent run; `newton`, `bfgs`, `conjugateGradient`, `gradientDescent` and the rest of `glmSolvers` throw, as they
+   * cannot minimise a non-smooth penalty.
    */
   readonly solver: LinearSolver | SpaceValue
   readonly maxIter: number
@@ -588,8 +590,14 @@ export function penaltySpace(defaults: { readonly alpha: number; readonly l1Rati
  * `fit/leverage` and `fit/influence` (studentised residuals and Cook's distance), as statsmodels' `OLSInfluence` and
  * `GLMInfluence`. {@link olsInfluence} and {@link glmInfluence} give the same from data and a fit, with more measures.
  *
+ * A penalty with an L1 part is non-smooth, so a smooth solver of `glmSolvers` (`newton`, `bfgs`, `conjugateGradient`,
+ * `gradientDescent`, by name or as `{ kind }`) is refused for it, and the message names `'lbfgs'` (OWL-QN) and
+ * `'coordinateDescent'`.
+ *
  * @param hyper - Family, link, penalty, intercept, solver and iteration limits.
  * @returns The estimator.
+ * @throws OmaiError `value` at `fit` when the solver is unknown or cannot solve the problem: a mode of `glmSolvers` other
+ *   than `lbfgs` with an L1 penalty, or coordinate descent given knobs with one.
  * @index estimator One penalised GLM estimator; logistic, ridge and lasso are configurations of it.
  * @example
  * ```ts

@@ -131,7 +131,10 @@ export interface GlmIterate {
 export interface SolveOptions extends Partial<Pick<RunOptions, 'key' | 'tracer' | 'policy' | 'parent'>> {
   /**
    * A named solver, or a configuration of `glmSolvers.space` (`{ kind: 'bfgs', gradTol: 1e-9 }`, a stochastic
-   * `{ kind: 'gradient', optimiser: { kind: 'adam' } }`, and so on) for a smooth (unpenalised or ridge) problem.
+   * `{ kind: 'gradient', optimiser: { kind: 'adam' } }`, and so on) for a smooth (unpenalised or ridge) problem. A
+   * penalty with an L1 part is solved by `'lbfgs'` (which is OWL-QN then), `'owlqn'` or coordinate descent; any other mode
+   * of `glmSolvers` (`newton`, `bfgs`, `conjugateGradient`, `gradientDescent`, ...), by name or as a configuration, is
+   * refused for it.
    */
   readonly solver?: LinearSolver | SpaceValue
   readonly maxIter?: number
@@ -233,11 +236,15 @@ const isConfig = (solver: SolveOptions['solver']): solver is Exclude<SolveOption
  * @param problem - The problem.
  * @param start - Coefficients and intercept to start from.
  * @returns The factory problem, to be solved by any mode of `glmSolvers`.
- * @throws OmaiError `value` when the penalty has an L1 part.
+ * @throws OmaiError `value` when the penalty has an L1 part: the message names the solvers that handle one, `'lbfgs'`
+ *   (OWL-QN) and `'coordinateDescent'`.
  */
 export function factoryProblem(problem: GlmDesignProblem, start?: SolveOptions['start']): FactoryProblem {
   if (problem.alpha * problem.l1Ratio > 0)
-    throw new OmaiError('value', 'a penalty with an L1 part is non-smooth: use the elastic-net solvers, not glmSolvers')
+    throw new OmaiError(
+      'value',
+      "a penalty with an L1 part is non-smooth, and no mode of glmSolvers (newton, bfgs, conjugateGradient, gradientDescent, ...) minimises it: use solver 'lbfgs' (OWL-QN) or 'coordinateDescent'",
+    )
   const { x, y, w } = problem.design
   return {
     x: fromStorage(x.data, [x.n, x.d], 'float64'),
@@ -786,11 +793,16 @@ export function quasiNewtonSolve(problem: GlmDesignProblem, options: SolveOption
  * A mode's name alone is that mode (`'newton'` is `{ kind: 'newton' }`), and a solver that is neither a name nor a kind
  * is refused.
  *
+ * A penalty with an L1 part is not smooth, so a mode of `glmSolvers` (`newton`, `bfgs`, `conjugateGradient`,
+ * `gradientDescent`, ... by name or as `{ kind }`) cannot minimise it and is refused, with a message that names the
+ * solvers that can: `'lbfgs'`, which is OWL-QN for an L1 penalty, and `'coordinateDescent'`.
+ *
  * @param problem - The problem.
  * @param options - Solver, iterations, tolerance, warm start and run options.
  * @returns The solution.
  * @throws OmaiError `value` for an unknown solver, when a direct least-squares solver is asked for a problem it cannot
- *   solve, or when coordinate descent is given knobs with an L1 penalty.
+ *   solve, when coordinate descent is given knobs with an L1 penalty, or when a mode of `glmSolvers` other than
+ *   `lbfgs` is asked for a penalty with an L1 part.
  */
 export function solveGlm(problem: GlmDesignProblem, options: SolveOptions = {}): GlmSolution {
   const l1 = problem.alpha * problem.l1Ratio > 0
