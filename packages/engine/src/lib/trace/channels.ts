@@ -245,16 +245,18 @@ export function channelSources<V>(
  * Object.keys(channelSchema(table, { omit: ['alphas'] }).tensors) // => []
  * ```
  */
-export function channelSchema<V>(
-  table: ChannelTable<V>,
+export function channelSchema<T extends object>(
+  table: T,
   options: {
-    readonly omit?: readonly (keyof V & string)[]
+    readonly omit?: readonly (keyof T & string)[]
     readonly episodes?: boolean
     readonly frames?: boolean
   } = {},
 ): TraceSchema {
   const omit = options.omit ?? []
-  const kept = Object.fromEntries(entries(table).filter(([name]) => !omit.includes(name as keyof V & string)))
+  const kept = Object.fromEntries(
+    entries(table as ChannelTable<unknown>).filter(([name]) => !omit.includes(name as keyof T & string)),
+  )
   const schema = contractSchema(channelSources(kept as ChannelTable<Readonly<Record<string, unknown>>>))
   return channels({
     metrics: schema.metrics,
@@ -264,6 +266,9 @@ export function channelSchema<V>(
     frames: options.frames ?? false,
   })
 }
+
+/** A table of channels under a prefix: what {@link prefixChannels} returns. */
+export type PrefixedTable<P extends string, T> = { readonly [N in keyof T & string as `${P}/${N}`]: T[N] }
 
 /** The channels of `V` under a prefix: `PrefixedChannels<'solver', { gap: RealSteps }>` is `{ 'solver/gap': RealSteps }`. */
 export type PrefixedChannels<P extends string, V> = { readonly [N in keyof V & string as `${P}/${N}`]: V[N] }
@@ -281,13 +286,10 @@ export type PrefixedChannels<P extends string, V> = { readonly [N in keyof V & s
  * Object.keys(prefixChannels('solver', { gap: stepChannels.real('the duality gap') })) // => ['solver/gap']
  * ```
  */
-export function prefixChannels<P extends string, V>(
-  prefix: P,
-  table: ChannelTable<V>,
-): ChannelTable<PrefixedChannels<P, V>> {
-  return Object.fromEntries(entries(table).map(([name, d]) => [`${prefix}/${name}`, d])) as unknown as ChannelTable<
-    PrefixedChannels<P, V>
-  >
+export function prefixChannels<P extends string, T extends object>(prefix: P, table: T): PrefixedTable<P, T> {
+  return Object.fromEntries(
+    entries(table as ChannelTable<unknown>).map(([name, d]) => [`${prefix}/${name}`, d]),
+  ) as PrefixedTable<P, T>
 }
 
 /**

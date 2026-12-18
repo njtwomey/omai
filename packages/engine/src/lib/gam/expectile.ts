@@ -41,12 +41,15 @@ import {
 import {
   type Algorithm,
   type ChannelTable,
-  channels,
+  channelSchema,
   onceChannel,
+  type PrefixedChannels,
+  prefixChannels,
   type RealSteps,
   stepChannels,
   type TensorSteps,
   valueTypes,
+  withRole,
 } from '../trace/index.ts'
 import { assemblePenalty, gram, penaltyStructure, selectLogLambda, solvePenalised } from './penalised.ts'
 import { buildDesign, evaluateDesign, type GamDesign, type GamTerm } from './terms.ts'
@@ -102,11 +105,11 @@ export interface ExpectileGamChannels {
  * ```
  */
 export const expectileGamChannels: ChannelTable<ExpectileGamChannels> = {
-  loss: stepChannels.real('mean asymmetric squared loss', 'lower'),
-  flipped: stepChannels.real('rows whose residual changed sign against their weight', 'lower'),
+  loss: stepChannels.real('mean asymmetric squared loss', 'lower', 'objective'),
+  flipped: stepChannels.real('rows whose residual changed sign against their weight', 'lower', 'change'),
   edf: stepChannels.real('effective degrees of freedom'),
-  fitted: stepChannels.float64('fitted expectile at the training rows', 'rows'),
-  weights: stepChannels.float64('weight of each row in this solve', 'rows'),
+  fitted: withRole('state', stepChannels.float64('fitted expectile at the training rows', 'rows')),
+  weights: withRole('state', stepChannels.float64('weight of each row in this solve', 'rows')),
 }
 
 const weightsAt = (y: F, fitted: F, tau: number): F =>
@@ -189,17 +192,7 @@ export function expectileGamAlgorithm(
   return {
     name: 'expectile-gam',
     config: { tau, lambda: fixed === undefined ? 'gcv' : [...fixed] },
-    schema: channels({
-      metrics: {
-        loss: { description: expectileGamChannels.loss.description, direction: 'lower', quantity: 'objective' },
-        flipped: { description: expectileGamChannels.flipped.description, direction: 'lower', quantity: 'change' },
-        edf: { description: expectileGamChannels.edf.description },
-      },
-      tensors: {
-        fitted: { role: 'state', description: expectileGamChannels.fitted.description, shape: ['n'] },
-        weights: { role: 'state', description: expectileGamChannels.weights.description, shape: ['n'] },
-      },
-    }),
+    schema: channelSchema(expectileGamChannels),
     init: () => solve(full([m.n], 1) as F, toFlat(full([count], 0)), 0),
     step: (s) => solve(weightsAt(y, s.fitted, tau), toFlat(s.logLambda), s.iteration + 1),
     done: (s) => (!Number.isFinite(s.loss) ? 'diverged' : s.flipped === 0 ? 'converged' : undefined),
@@ -249,27 +242,15 @@ export interface ExpectileGamVerbs {
   readonly edf: number
 }
 
-/** The fit channels of {@link expectileGam}. */
-export interface ExpectileGamFitChannels {
-  readonly 'solver/loss': RealSteps
-  readonly 'solver/flipped': RealSteps
-  readonly 'solver/edf': RealSteps
-  readonly 'solver/fitted': TensorSteps
-  readonly 'solver/weights': TensorSteps
-}
+/** The fit channels of {@link expectileGam}: its algorithm's, under `solver/`. */
+export interface ExpectileGamFitChannels extends PrefixedChannels<'solver', ExpectileGamChannels> {}
 
 /** The predict channels of {@link expectileGam}. */
 export interface ExpectileGamPredictChannels {
   readonly 'query/design': F
 }
 
-const FIT: ChannelTable<ExpectileGamFitChannels> = {
-  'solver/loss': expectileGamChannels.loss,
-  'solver/flipped': expectileGamChannels.flipped,
-  'solver/edf': expectileGamChannels.edf,
-  'solver/fitted': expectileGamChannels.fitted,
-  'solver/weights': expectileGamChannels.weights,
-}
+const FIT: ChannelTable<ExpectileGamFitChannels> = prefixChannels('solver', expectileGamChannels)
 
 const PREDICT: ChannelTable<ExpectileGamPredictChannels> = {
   'query/design': onceChannel('the basis functions at each query', valueTypes.float64(['queries', 'p'])),

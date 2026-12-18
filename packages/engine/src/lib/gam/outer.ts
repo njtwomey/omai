@@ -20,15 +20,17 @@ import { asTensor, fromStorage, item, primalOf, type Tensor, toFlat, type Value 
 import {
   type Algorithm,
   type ChannelTable,
-  channels,
+  channelSchema,
   divergedIfNotFinite,
   type ObservationOf,
+  onlyWhen,
   type RealSteps,
   runAlgorithm,
   stepChannels,
   type TensorSteps,
   type TraceTarget,
   traceTarget,
+  withRole,
 } from '../trace/index.ts'
 import {
   assemblePenalty,
@@ -543,11 +545,20 @@ export const gamOuterChannels: ChannelTable<GamOuterChannels> = {
   deviance: stepChannels.real('the deviance of the model', 'lower'),
   penalisedDeviance: stepChannels.real('the deviance plus the wiggliness penalty', 'lower'),
   edf: stepChannels.real('the total effective degrees of freedom'),
-  criterion: stepChannels.real('the smoothing-parameter criterion of the converged fit', 'lower'),
-  gradNorm: stepChannels.real('the largest absolute gradient of the criterion in log lambda', 'lower'),
+  criterion: onlyWhen(
+    'with smoothing selection',
+    stepChannels.real('the smoothing-parameter criterion of the converged fit', 'lower', 'objective'),
+  ),
+  gradNorm: onlyWhen(
+    'the outer iteration',
+    stepChannels.real('the largest absolute gradient of the criterion in log lambda', 'lower', 'stationarity'),
+  ),
   scale: stepChannels.real('the scale (dispersion) estimate'),
-  coef: stepChannels.float64('the coefficients', 'coefficients'),
-  logLambda: stepChannels.float64('the log smoothing parameters', 'penalties'),
+  coef: withRole('param', stepChannels.float64('the coefficients', 'coefficients')),
+  logLambda: onlyWhen(
+    'with penalised terms',
+    withRole('param', stepChannels.float64('the log smoothing parameters', 'penalties')),
+  ),
 }
 
 /**
@@ -619,34 +630,8 @@ export function gamOuterAlgorithm(
   return {
     name: 'gam-outer',
     config: { method: hyper.method, family: problem.family.name, link: problem.link.name, gamma: hyper.gamma },
-    schema: channels({
-      metrics: {
-        deviance: { description: gamOuterChannels.deviance.description, direction: 'lower' },
-        penalisedDeviance: { description: gamOuterChannels.penalisedDeviance.description, direction: 'lower' },
-        edf: { description: gamOuterChannels.edf.description },
-        criterion: {
-          description: gamOuterChannels.criterion.description,
-          direction: 'lower',
-          quantity: 'objective',
-        },
-        // The simplex search of GCV and UBRE has no gradient.
-        ...(derivative
-          ? {
-              gradNorm: {
-                description: gamOuterChannels.gradNorm.description,
-                direction: 'lower' as const,
-                quantity: 'stationarity' as const,
-              },
-            }
-          : {}),
-        scale: { description: gamOuterChannels.scale.description },
-      },
-      tensors: {
-        coef: { role: 'param', description: gamOuterChannels.coef.description, shape: [design.p] },
-        ...(m > 0
-          ? { logLambda: { role: 'param' as const, description: gamOuterChannels.logLambda.description, shape: [m] } }
-          : {}),
-      },
+    schema: channelSchema(gamOuterChannels, {
+      omit: [...(derivative ? [] : (['gradNorm'] as const)), ...(m > 0 ? [] : (['logLambda'] as const))],
     }),
     init: () => {
       const start = clamp(startingLogLambda(problem, hyper.sp))

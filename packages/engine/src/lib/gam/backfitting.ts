@@ -10,12 +10,13 @@ import { OmaiError } from '../base/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
-  channels,
+  channelSchema,
   divergedIfNotFinite,
   type ObservationOf,
   type RealSteps,
   stepChannels,
   type TensorSteps,
+  withRole,
 } from '../trace/index.ts'
 import { assemblePenalty, gram, solvePenalised } from './penalised.ts'
 import type { GamHyper, GamProblem } from './pirls.ts'
@@ -53,9 +54,9 @@ export interface BackfittingChannels {
  * ```
  */
 export const backfittingChannels: ChannelTable<BackfittingChannels> = {
-  change: stepChannels.real('the largest change of the linear predictor in the cycle', 'lower'),
-  penalisedDeviance: stepChannels.real('the deviance plus the wiggliness penalty', 'lower'),
-  coef: stepChannels.float64('the coefficients', 'coefficients'),
+  change: stepChannels.real('the largest change of the linear predictor in the cycle', 'lower', 'change'),
+  penalisedDeviance: stepChannels.real('the deviance plus the wiggliness penalty', 'lower', 'objective'),
+  coef: withRole('param', stepChannels.float64('the coefficients', 'coefficients')),
 }
 
 /**
@@ -111,21 +112,7 @@ export function backfittingAlgorithm(
   return {
     name: 'gam-backfitting',
     config: { family: problem.family.name, link: problem.link.name },
-    schema: channels({
-      metrics: {
-        change: {
-          description: backfittingChannels.change.description,
-          direction: 'lower',
-          quantity: 'change',
-        },
-        penalisedDeviance: {
-          description: backfittingChannels.penalisedDeviance.description,
-          direction: 'lower',
-          quantity: 'objective',
-        },
-      },
-      tensors: { coef: { role: 'param', description: backfittingChannels.coef.description, shape: [p] } },
-    }),
+    schema: channelSchema(backfittingChannels),
     init: () => ({
       cycle: 0,
       beta: new Array<number>(p).fill(0),

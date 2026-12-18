@@ -12,50 +12,36 @@ import {
   type ChannelTable,
   onceChannel,
   onlyWhen,
+  type PrefixedChannels,
+  prefixChannels,
   type RealSteps,
   stepChannels,
   type TensorSteps,
   valueTypes,
 } from '../trace/index.ts'
+import { type GamOuterChannels, gamOuterChannels } from './outer.ts'
+import { type GamChannels, gamChannels } from './pirls.ts'
 
 const { real, float64 } = stepChannels
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Fit channels.
 
-/** What a fit of a penalised additive model can report. */
-export interface GamFitChannels {
-  readonly 'solver/deviance': RealSteps
-  readonly 'solver/penalisedDeviance': RealSteps
-  readonly 'solver/edf': RealSteps
-  readonly 'solver/criterion': RealSteps
-  readonly 'solver/scale': RealSteps
-  readonly 'solver/gradNorm': RealSteps
-  readonly 'solver/change': RealSteps
-  readonly 'solver/coef': TensorSteps
-  readonly 'solver/logLambda': TensorSteps
-}
+/** What a fit of a penalised additive model can report: its algorithm's channels, PIRLS's or the outer iteration's. */
+export interface GamFitChannels extends PrefixedChannels<'solver', GamChannels & Pick<GamOuterChannels, 'gradNorm'>> {}
 
-const PENALISED = 'with penalised terms'
+const { deviance, penalisedDeviance, edf, criterion, scale, ...pirls } = gamChannels
 
-/** The fit channels of `gam` and `gamClassifier`. */
-export const GAM_FIT: ChannelTable<GamFitChannels> = {
-  'solver/deviance': real('the deviance of the model', 'lower'),
-  'solver/penalisedDeviance': real('the deviance plus the wiggliness penalty', 'lower'),
-  'solver/edf': real('the total effective degrees of freedom'),
-  'solver/criterion': onlyWhen('with smoothing selection', real('the smoothing-parameter criterion')),
-  'solver/scale': real('the scale (dispersion) estimate'),
-  'solver/gradNorm': onlyWhen(
-    'the outer iteration',
-    real('the largest absolute gradient of the criterion in log lambda', 'lower'),
-  ),
-  'solver/change': onlyWhen(
-    'the performance iteration',
-    real('the relative change of the penalised deviance in the iteration', 'lower'),
-  ),
-  'solver/coef': float64('the coefficients', 'coefficients'),
-  'solver/logLambda': onlyWhen(PENALISED, float64('the log smoothing parameters', 'penalties')),
-}
+/** The fit channels of `gam` and `gamClassifier`: PIRLS's, with the outer iteration's gradient. */
+export const GAM_FIT: ChannelTable<GamFitChannels> = prefixChannels('solver', {
+  deviance,
+  penalisedDeviance,
+  edf,
+  criterion,
+  scale,
+  gradNorm: gamOuterChannels.gradNorm,
+  ...pirls,
+})
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Predict channels.

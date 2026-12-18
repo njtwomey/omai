@@ -11,7 +11,7 @@ import {
   prefixChannels,
   readChannel,
 } from './channels.ts'
-import { contractSchema, Log, resolve } from './contract.ts'
+import { Log, resolve } from './contract.ts'
 import type { Run } from './events.ts'
 import { defaultLogContext, gated, logContext, scheduler } from './logging.ts'
 import { policies } from './policy.ts'
@@ -349,9 +349,8 @@ describe('channelSchema: the schema of a run, derived from its table', () => {
     pair: stepChannel('the pair', valueTypes.record({ i: valueTypes.integer('the row') })),
   }
 
-  it('is the schema of the contract the table gives, in the order of the table', () => {
+  it('says what the table says of each channel, in the order of the table', () => {
     const schema = channelSchema(solver)
-    expect(schema).toEqual({ ...contractSchema(channelSources(solver)), episodes: false, frames: false })
     expect(Object.keys(schema.metrics)).toEqual(['objective', 'evaluations', 'time'])
     expect(schema.metrics['objective']).toEqual({ description: 'the loss', direction: 'lower', quantity: 'objective' })
     expect(schema.metrics['time']).toEqual({ description: 'the time', unit: 's' })

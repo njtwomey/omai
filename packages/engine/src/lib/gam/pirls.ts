@@ -17,15 +17,17 @@ import { fromStorage, item, primalOf, type Tensor, type TensorLike, toFlat } fro
 import {
   type Algorithm,
   type ChannelTable,
-  channels,
+  channelSchema,
   divergedIfNotFinite,
   type ObservationOf,
+  onlyWhen,
   type RealSteps,
   runAlgorithm,
   stepChannels,
   type TensorSteps,
   type TraceTarget,
   traceTarget,
+  withRole,
 } from '../trace/index.ts'
 import {
   assemblePenalty,
@@ -378,13 +380,22 @@ export interface GamChannels {
  */
 export const gamChannels: ChannelTable<GamChannels> = {
   deviance: stepChannels.real('the deviance of the model', 'lower'),
-  penalisedDeviance: stepChannels.real('the deviance plus the wiggliness penalty', 'lower'),
+  penalisedDeviance: stepChannels.real('the deviance plus the wiggliness penalty', 'lower', 'objective'),
   edf: stepChannels.real('the total effective degrees of freedom'),
-  criterion: stepChannels.real('the smoothing-parameter criterion at the chosen smoothing parameters'),
+  criterion: onlyWhen(
+    'with smoothing selection',
+    stepChannels.real('the smoothing-parameter criterion at the chosen smoothing parameters'),
+  ),
   scale: stepChannels.real('the scale (dispersion) estimate'),
-  change: stepChannels.real('the relative change of the penalised deviance in the iteration', 'lower'),
-  coef: stepChannels.float64('the coefficients', 'coefficients'),
-  logLambda: stepChannels.float64('the log smoothing parameters', 'penalties'),
+  change: onlyWhen(
+    'the performance iteration',
+    stepChannels.real('the relative change of the penalised deviance in the iteration', 'lower', 'change'),
+  ),
+  coef: withRole('param', stepChannels.float64('the coefficients', 'coefficients')),
+  logLambda: onlyWhen(
+    'with penalised terms',
+    withRole('param', stepChannels.float64('the log smoothing parameters', 'penalties')),
+  ),
 }
 
 /**
@@ -468,30 +479,7 @@ export function gamAlgorithm(
       gamma: hyper.gamma,
       solver: hyper.solver,
     },
-    schema: channels({
-      metrics: {
-        deviance: { description: gamChannels.deviance.description, direction: 'lower' },
-        penalisedDeviance: {
-          description: gamChannels.penalisedDeviance.description,
-          direction: 'lower',
-          quantity: 'objective',
-        },
-        edf: { description: gamChannels.edf.description },
-        criterion: { description: gamChannels.criterion.description },
-        scale: { description: gamChannels.scale.description },
-        change: {
-          description: gamChannels.change.description,
-          direction: 'lower',
-          quantity: 'change',
-        },
-      },
-      tensors: {
-        coef: { role: 'param', description: gamChannels.coef.description, shape: [design.p] },
-        ...(nPen > 0
-          ? { logLambda: { role: 'param' as const, description: gamChannels.logLambda.description, shape: [nPen] } }
-          : {}),
-      },
-    }),
+    schema: channelSchema(gamChannels, { omit: nPen > 0 ? [] : ['logLambda'] }),
     init: () => {
       const eta0 = Array.from(startingPredictor(problem))
       return {
