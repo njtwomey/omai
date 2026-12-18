@@ -125,7 +125,7 @@ export function noiseContrastiveProblem(options: NceOptions): NceProblem {
     fit: (result) => {
       const eta = Array.from(toFlat(result.eta))
       return {
-        theta: vec(Float64Array.from(eta.slice(0, p))),
+        theta: vec(eta.slice(0, p)),
         c: free ? (eta[p] ?? 0) : 0,
         logLikelihood: result.logLikelihood,
         converged: result.converged,

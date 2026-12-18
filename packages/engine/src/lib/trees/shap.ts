@@ -4,7 +4,7 @@
  * of categories and missing values.
  */
 
-import { OmaiError } from '../base/index.ts'
+import { OmaiError, range } from '../base/index.ts'
 import { type MatrixView, matrixView } from '../learn/validation.ts'
 import {
   add,
@@ -17,6 +17,8 @@ import {
   type Tensor,
   type TensorLike,
   take,
+  tensor,
+  toFlat,
   zeros,
 } from '../tensor/index.ts'
 import { type FittedTree, leafOutputs, routesLeft, type TreeModel } from './tree.ts'
@@ -172,17 +174,20 @@ export function treeShap(tree: TreeModel, x: TensorLike): ShapExplanation {
     cover: tree.cover,
     total: (node) => tree.cover[node] ?? 1,
   }
-  const values = Array.from({ length: m.n }, (_, i) => {
-    const phi = new Array<number>(m.d).fill(0)
+  const values = range(m.n).map((i) => {
+    // What the walk gives each feature, added up by feature.
+    const features: number[] = []
+    const amounts: number[] = []
     walkShap(
       walked,
       (node) => (m.data[i * m.d + (tree.feature[node] ?? 0)] ?? 0) <= (tree.threshold[node] ?? 0),
       (d, weight, leaf) => {
-        phi[d] = (phi[d] ?? 0) + weight * (tree.value[leaf] ?? 0)
+        features.push(d)
+        amounts.push(weight * (tree.value[leaf] ?? 0))
       },
       'treeShap',
     )
-    return phi
+    return toFlat(segmentSum(tensor(amounts), tensor(features, { dtype: 'int32' }), m.d))
   })
   return { values, baseValue }
 }

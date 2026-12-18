@@ -7,7 +7,7 @@
  */
 
 import type { Json } from '../base/index.ts'
-import { OmaiError } from '../base/index.ts'
+import { OmaiError, range } from '../base/index.ts'
 import {
   argmax,
   asTensor,
@@ -180,9 +180,7 @@ export function attributeClassifier<E extends Estimator>(
               : undefined
           const parent = options.parent ?? own
           const inner: FitOptions = parent === undefined ? options : { ...rest, parent }
-          const fitted = Array.from({ length: problem.width }, (_, k) =>
-            report.span('step', () => problem.fit(k, inner)),
-          )
+          const fitted = range(problem.width).map((k) => report.span('step', () => problem.fit(k, inner)))
           own?.end(
             'completed',
             problem.width,
@@ -298,8 +296,8 @@ function attributeProblem(
     params: (fitted) => ({
       seen,
       features: matrixView(data.x, 'attributeClassifier').d,
-      models: Array.from({ length: width }, (_, k) => fitted[k]?.model ?? null),
-      constants: Array.from({ length: width }, (_, k) => fitted[k]?.constant ?? null),
+      models: range(width).map((k) => fitted[k]?.model ?? null),
+      constants: range(width).map((k) => fitted[k]?.constant ?? null),
     }),
   }
 }
@@ -397,9 +395,7 @@ export function generalisedZeroShot(
   const accuracy = toFlat(perClass)
   const isSeen = new Set(seen)
   const mean = (wanted: boolean): number => {
-    const classesOf = Array.from({ length: C }, (_, c) => c).filter(
-      (c) => isSeen.has(c) === wanted && (present[c] ?? 0) > 0,
-    )
+    const classesOf = range(C).filter((c) => isSeen.has(c) === wanted && (present[c] ?? 0) > 0)
     return classesOf.length === 0
       ? Number.NaN
       : classesOf.reduce((s, c) => s + (accuracy[c] ?? 0), 0) / classesOf.length

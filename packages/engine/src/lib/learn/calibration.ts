@@ -15,7 +15,10 @@ import { foldIn } from '../random/index.ts'
 import {
   add,
   asTensor,
+  cast,
+  equal,
   fromStorage,
+  full,
   logSoftmax,
   mul,
   neg,
@@ -24,6 +27,7 @@ import {
   sum,
   type Tensor,
   type TensorLike,
+  take,
   toFlat,
   type Value,
 } from '../tensor/index.ts'
@@ -141,12 +145,7 @@ function isotonicPredict(p: IsotonicParams): (scores: TensorLike) => Tensor {
   const hi = p.x[p.x.length - 1] ?? 0
   return (scores) => {
     const s = vector(scores, 'isotonic').map((v) => Math.min(Math.max(v, lo), hi))
-    if (p.x.length === 1)
-      return fromStorage(
-        Float64Array.from(s, () => p.y[0] ?? 0),
-        [s.length],
-        'float64',
-      )
+    if (p.x.length === 1) return full([s.length], p.y[0] ?? 0)
     return interp(s, p.x, p.y) as Tensor
   }
 }
@@ -611,7 +610,7 @@ const BINARY: Readonly<
 function responseOf(
   fitted: Fitted,
   x: TensorLike,
-): { readonly values: Float64Array; readonly n: number; readonly k: number; readonly kind: 'decision' | 'proba' } {
+): { readonly values: readonly number[]; readonly n: number; readonly k: number; readonly kind: 'decision' | 'proba' } {
   const f = fitted.decisionFunction ?? fitted.predictProba
   if (f === undefined)
     throw new OmaiError('value', `calibration: ${fitted.estimator} has neither decisionFunction nor predictProba`)
@@ -619,7 +618,7 @@ function responseOf(
   const n = out.shape[0] ?? 0
   const k = out.shape.length === 2 ? (out.shape[1] ?? 1) : 1
   return {
-    values: Float64Array.from(toFlat(out)),
+    values: toFlat(out),
     n,
     k,
     kind: fitted.decisionFunction !== undefined ? 'decision' : 'proba',
@@ -635,17 +634,17 @@ interface Member {
 function calibrateMember(
   fitted: Fitted,
   scores: ReturnType<typeof responseOf>,
-  y: Int32Array,
+  y: TensorLike,
   classes: readonly number[],
   method: CalibrationMethod,
-  w: Float64Array | undefined,
+  w: TensorLike | undefined,
 ): Member {
   const k = classes.length
   if (method === 'temperature' || method === 'vector') {
     const input =
       scores.k === 1 && scores.kind === 'proba'
         ? Array.from(scores.values, (p) => [1 - p, p])
-        : fromStorage(scores.values, scores.k === 1 ? [scores.n] : [scores.n, scores.k], 'float64')
+        : reshape(asTensor(scores.values), scores.k === 1 ? [scores.n] : [scores.n, scores.k])
     const cal =
       method === 'temperature'
         ? temperatureScaling(input, y, w === undefined ? {} : { weights: w })
@@ -661,11 +660,7 @@ function calibrateMember(
       { length: scores.n },
       (_, i) => scores.values[i * scores.k + (scores.k === 1 ? 0 : col)] ?? 0,
     )
-    return fit(
-      s,
-      Float64Array.from(y, (v) => (v === cls ? 1 : 0)),
-      w === undefined ? {} : { weights: w },
-    )
+    return fit(s, toFlat(cast(equal(asTensor(y), cls), 'float64')), w === undefined ? {} : { weights: w })
   })
   return { fitted, calibrators }
 }
@@ -681,7 +676,7 @@ function memberProba(
     const input =
       s.k === 1 && s.kind === 'proba'
         ? Array.from(s.values, (p) => [1 - p, p])
-        : fromStorage(s.values, s.k === 1 ? [s.n] : [s.n, s.k], 'float64')
+        : reshape(asTensor(s.values), s.k === 1 ? [s.n] : [s.n, s.k])
     return Float64Array.from(toFlat((m.calibrators[0] as Calibrator).predict(input)))
   }
   const out = new Float64Array(s.n * k)
@@ -913,10 +908,10 @@ function calibratedParts(
             return calibrateMember(
               fitted,
               responseOf(fitted, test.x),
-              Int32Array.from(fold.test, (i) => codes[i] ?? 0),
+              toFlat(take(asTensor(codes), fold.test)),
               classes,
               h.method,
-              w === undefined ? undefined : Float64Array.from(fold.test, (i) => w[i] ?? 1),
+              w === undefined ? undefined : toFlat(take(asTensor(w), fold.test)),
             )
           })
           return build(classes, members)
@@ -932,7 +927,7 @@ function calibratedParts(
         const n = oof.shape[0] ?? 0
         const kk = oof.shape.length === 2 ? (oof.shape[1] ?? 1) : 1
         const scores = {
-          values: Float64Array.from(toFlat(oof)),
+          values: toFlat(oof),
           n,
           k: kk,
           kind: method === 'decisionFunction' ? ('decision' as const) : ('proba' as const),

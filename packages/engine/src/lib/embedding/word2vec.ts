@@ -14,7 +14,19 @@ import { logSigmoid } from '../numerics/special/index.ts'
 import { type BatchObjective, type SmoothProblem, smoothSolvers, type VectorParams } from '../optim/index.ts'
 import { categorical, foldIn, type Key, permutation, uniform } from '../random/index.ts'
 import { bool, dict, int, real, type SpaceValue } from '../space/index.ts'
-import { add, expandDims, fromStorage, item, mul, reshape, sliceAxis, sum, take, type Value } from '../tensor/index.ts'
+import {
+  add,
+  asTensor,
+  expandDims,
+  fromStorage,
+  item,
+  mul,
+  reshape,
+  sliceAxis,
+  sum,
+  take,
+  type Value,
+} from '../tensor/index.ts'
 import { fastTextBuckets, type WordMatrix } from '../text/index.ts'
 import {
   type Algorithm,
@@ -736,7 +748,7 @@ export function word2vecTraining(
     examples: problem.examples.n,
     model: (state, steps = 0) => {
       const x = word2vecSolvers.params(solver, state).x
-      const loss = item(problem.objective(fromStorage(Float64Array.from(x), [x.length], 'float64')) as Value)
+      const loss = item(problem.objective(asTensor(x)) as Value)
       return word2vecModel(problem, x, { loss, steps })
     },
   }

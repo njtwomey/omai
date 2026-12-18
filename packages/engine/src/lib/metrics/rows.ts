@@ -3,7 +3,7 @@
  * whether a label was right, the NDCG of a query), so the worst rows can be ranked.
  */
 
-import { OmaiError } from '../base/index.ts'
+import { OmaiError, range } from '../base/index.ts'
 import { asTensor, item, mul, stack, sum, type Tensor, type TensorLike, take } from '../tensor/index.ts'
 import { labelValues, sortLabels } from './_labels.ts'
 import type { Metric, MetricInput, MetricOptions } from './metric.ts'
@@ -59,9 +59,7 @@ export function rowTerms<O extends MetricOptions, I>(
   const { sampleWeight, ...each } = options
   const one = (metric.spec.inputs === 'probabilities' ? classesOf(yTrue, each as O) : each) as O
   const terms = stack(
-    Array.from({ length: n }, (_, i) =>
-      asTensor(metric(rowOf(yTrue, i), rowOf(yPred, i), one).estimate.value, 'float64'),
-    ),
+    range(n).map((i) => asTensor(metric(rowOf(yTrue, i), rowOf(yPred, i), one).estimate.value, 'float64')),
   ) as Tensor<'float64'>
   const weights = sampleWeight === undefined ? undefined : asTensor(sampleWeight)
   const mean = weights === undefined ? item(sum(terms)) / n : item(sum(mul(terms, weights))) / item(sum(weights))

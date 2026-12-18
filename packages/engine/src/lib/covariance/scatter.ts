@@ -36,6 +36,7 @@ import {
   type Tensor,
   type TensorLike,
   take,
+  tensor,
   toArray,
   toFlat,
   transpose,
@@ -247,7 +248,7 @@ function startScatter(x: Value, n: number, p: number, o: Loop): ScatterState {
 // The weight of every row under the scatter of a state (0 for a row left out at the location).
 function rowWeights(s: ScatterState, n: number, o: Loop): Value {
   const d2 = toFlat(sum(mul(matmul(s.z, s.inverse), s.z), 1))
-  return segmentSum(fromStorage(Float64Array.from(d2, o.weight), [s.kept.length], 'float64'), [...s.kept], n)
+  return segmentSum(tensor(d2.map((v) => o.weight(v))), [...s.kept], n)
 }
 
 // One iteration of the fixed point.
@@ -256,7 +257,7 @@ function advanceScatter(s: ScatterState, p: number, o: Loop): ScatterState {
   let { mu, z } = s
   const m = rows.shape[0] ?? 0
   const d2 = toFlat(sum(mul(matmul(z, s.inverse), z), 1))
-  const u = fromStorage(Float64Array.from(d2, o.weight), [m], 'float64')
+  const u = tensor(d2.map((v) => o.weight(v)))
   const column = reshape(u, [m, 1])
   let next = div(matmul(transpose(mul(z, column)), z), m)
   if (o.tracePinned) next = mul(next, p / item(sum(diagonal(next))))

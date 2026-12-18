@@ -9,7 +9,16 @@
 import { type Json, meanOf, OmaiError, varianceOf } from '../base/index.ts'
 import { foldIn, type Key, subsample } from '../random/index.ts'
 import { dict, int, type SpaceValue } from '../space/index.ts'
-import { fromStorage, type Tensor, type TensorLike, tensor as tensorOf, toFlat } from '../tensor/index.ts'
+import {
+  div,
+  ones,
+  primalOf,
+  type Tensor,
+  type TensorLike,
+  tensor as tensorOf,
+  toFlat,
+  zeros,
+} from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -311,13 +320,13 @@ export function rfeAlgorithm(
         : rfeContract,
     ),
     init: () => ({
-      support: new Array<boolean>(d).fill(true),
-      ranking: new Array<number>(d).fill(1),
+      support: toFlat(ones([d])).map(Boolean),
+      ranking: toFlat(ones([d])),
       counts: [],
       scores: [],
       finished: false,
       estimator: null,
-      fittedOn: new Array<boolean>(d).fill(true),
+      fittedOn: toFlat(ones([d])).map(Boolean),
     }),
     step: (s, ctx) => {
       const fitted = estimator.fit(columns(data, s.support), innerFitOptions({}, foldIn(ctx.key, 0), ctx.run))
@@ -731,10 +740,10 @@ export function rfecv<E extends Estimator>(
         const splitScores = s.foldScores.map((row) => [...row].reverse())
         const final = s.final
         return {
-          support: final === null ? new Array<boolean>(d).fill(true) : [...final.support],
-          ranking: final === null ? new Array<number>(d).fill(1) : [...final.ranking],
+          support: final === null ? toFlat(ones([d])).map(Boolean) : [...final.support],
+          ranking: final === null ? toFlat(ones([d])) : [...final.ranking],
           estimator: final === null ? h.estimator.fit(data).params : final.estimator,
-          estimatorSupport: final === null ? new Array<boolean>(d).fill(true) : [...final.fittedOn],
+          estimatorSupport: final === null ? toFlat(ones([d])).map(Boolean) : [...final.fittedOn],
           nFeatures: counts.length === 0 ? [minFeatures] : counts,
           meanTestScore: counts.map((_, c) => meanOf(splitScores.map((r) => r[c] ?? 0))),
           stdTestScore: counts.map((_, c) =>
@@ -913,7 +922,7 @@ function sequentialLoop(
     schema: channels({
       metrics: { score: { description: 'the best mean CV score of the step', direction: 'higher' } },
     }),
-    init: () => ({ mask: new Array<boolean>(d).fill(false), order: [], scores: [], stop: false }),
+    init: () => ({ mask: toFlat(zeros([d])).map(Boolean), order: [], scores: [], stop: false }),
     step: (s, ctx) => {
       let bestJ = -1
       let bestScore = Number.NEGATIVE_INFINITY
@@ -1077,18 +1086,14 @@ export function stabilitySelection<E extends Estimator>(
 /** The subsamples run so far, how often each feature was selected, and the last one. */
 type StabilityState = {
   readonly done: number
-  readonly counts: Float64Array
+  readonly counts: readonly number[]
   readonly rows: Tensor | null
   readonly selected: readonly boolean[]
 }
 
 // The share of the subsamples so far that selected each feature.
 const frequencyTensor = (s: StabilityState): Tensor<'float64'> =>
-  fromStorage(
-    s.counts.map((c) => c / Math.max(1, s.done)),
-    [s.counts.length],
-    'float64',
-  )
+  primalOf(div(tensorOf([...s.counts]), Math.max(1, s.done))) as Tensor<'float64'>
 
 // Stability selection set up over the data: the fit runs it and a session steps it.
 function stabilityLoop(
@@ -1110,7 +1115,7 @@ function stabilityLoop(
   const algorithm: Algorithm<StabilityState> = {
     name: 'stability-selection',
     config: { selector: h.selector.name, nSubsamples: b },
-    init: () => ({ done: 0, counts: new Float64Array(m.d), rows: null, selected: [] }),
+    init: () => ({ done: 0, counts: toFlat(zeros([m.d])), rows: null, selected: [] }),
     step: (s, ctx) => {
       const drawn = subsample(foldIn(key, 1 + s.done), m.n, half)
       const rows = toFlat(drawn)
