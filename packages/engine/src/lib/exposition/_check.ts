@@ -88,6 +88,8 @@ export function seal<T extends { readonly kind: string }>(record: T): T {
  */
 export const SEAL_OPTIONS: Readonly<Record<string, SealOptions>> = {
   coefficientTable: { gaps: ['standardErrors', 'intervals', 'pValues'] },
+  // A stage's data as it stood: a value is missing until a step fills it, and a column with none has no statistics.
+  pipelineStages: { gaps: ['rows', 'inputSample', 'outputSample', 'mean', 'std', 'min', 'max'] },
   decisionSurface: { gaps: ['decision', 'values'], unbounded: ['decision'] },
   sceneSteps: { opaque: ['scene'] },
   structureSteps: { opaque: ['structure'] },

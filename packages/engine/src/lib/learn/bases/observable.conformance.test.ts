@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest'
 import { type ChannelRow, describeChannels, type Sum } from '../../../testing/channels.ts'
 import { leastSquares, logisticRegression } from '../../../testing/learn.ts'
 import { multivariateNormal } from '../../dists/multivariate/normal.ts'
+import { adjacencyMatrix, barbellGraph } from '../../graph/index.ts'
 import { mlp } from '../../nn/module/containers.ts'
 import { reservoir } from '../../nn/reservoir.ts'
 import { gaussianLikelihood } from '../../nn/variational/elbo.ts'
@@ -33,6 +34,9 @@ const wideClasses: learn.LearnData = { x: wide, y: wide.map(([a = 0, b = 0]) => 
 const wideValues: learn.LearnData = { x: wide, y: wide.map(([a = 0, b = 0]) => 1 + 2 * a - b) }
 const tree = decisionTreeClassifier({ maxDepth: 3 })
 
+/** Two cliques of four nodes joined by one edge, as an adjacency matrix. */
+const joined = toArray(adjacencyMatrix(barbellGraph(4, 0), { weighted: false })) as number[][]
+
 const row = (name: string, make: () => unknown, data: learn.LearnData, rest: Partial<ChannelRow> = {}): ChannelRow => ({
   name,
   make,
@@ -40,6 +44,9 @@ const row = (name: string, make: () => unknown, data: learn.LearnData, rest: Par
   queries,
   ...rest,
 })
+
+/** Who took what: eight users and five items. */
+const taken: learn.LearnData = { x: Array.from({ length: 24 }, (_, i) => [i % 8, (i * 3) % 5]) }
 
 /** A label matrix of two labels, and two targets. */
 const labelled: learn.LearnData = { x, y: x.map(([a = 0, b = 0]) => [a > 0 ? 1 : 0, b > 0 ? 1 : 0]) }
@@ -222,6 +229,57 @@ const ROWS: readonly ChannelRow[] = [
   row('mlpRegressor', () => learn.mlpRegressor({ hidden: [4], epochs: 2, batchSize: 10 }), values, {
     defaults: ['train/loss'],
   }),
+  // The trainer base answers `predicted` and `proba` alone, so a query has no `transformed`: the code is a channel, held
+  // to what `transform` returns.
+  row('autoencoder', () => learn.autoencoder({ code: 1, hidden: [3], epochs: 2, batchSize: 10 }), values, {
+    defaults: ['train/loss'],
+    answers: { predicted: 'predict' },
+    same: { transform: 'query/code' },
+  }),
+  row(
+    'variationalAutoencoder',
+    () => learn.variationalAutoencoder({ latent: 2, hidden: [3], epochs: 2, batchSize: 10 }),
+    values,
+    {
+      defaults: ['train/loss'],
+      answers: { predicted: 'predict' },
+      same: { transform: 'query/mean' },
+    },
+  ),
+  row(
+    'vectorQuantisedAutoencoder',
+    () => learn.vectorQuantisedAutoencoder({ codes: 4, slots: 2, codeWidth: 2, hidden: [3], epochs: 2, batchSize: 10 }),
+    values,
+    { defaults: ['train/loss'], answers: { predicted: 'predict' }, same: { codes: 'query/codes' } },
+  ),
+  row(
+    'continualClassifier',
+    () => learn.continualClassifier({ tasks: 2, hidden: [3], steps: 3, batchSize: 8 }),
+    classes,
+    {
+      answers: { predicted: 'predict', proba: 'predictProba' },
+    },
+  ),
+  row(
+    'gcnClassifier',
+    () => learn.gcnClassifier({ hidden: 3, steps: 3 }),
+    { x: joined, y: [0, -1, -1, -1, -1, -1, -1, 1] },
+    { queries: joined, answers: { predicted: 'predict', proba: 'predictProba' } },
+  ),
+  row(
+    'physicsInformedOscillator',
+    () => learn.physicsInformedOscillator({ hidden: [3], steps: 3, polish: 2, collocation: 8 }),
+    { x: [[0], [0.5], [1]], y: [1, 0, -0.5] },
+    { queries: [[0.3], [1.1], [2.5]], defaults: ['train/loss'], answers: { predicted: 'predict' } },
+  ),
+  row(
+    'federatedClassifier',
+    () => learn.federatedClassifier({ clients: 3, split: 'uniform', rounds: 2, localSteps: 2 }),
+    classes,
+    {
+      answers: { predicted: 'predict', proba: 'predictProba' },
+    },
+  ),
   row('kanClassifier', () => learn.kanClassifier.with({ hidden: [2], epochs: 2, batchSize: 10 }), classes, {
     defaults: ['train/loss'],
   }),
@@ -269,6 +327,10 @@ const ROWS: readonly ChannelRow[] = [
     sums: [scoreSum((p) => (p['weights'] as number[]).slice((p['d'] as number) * 2))],
   }),
   row('multipleInstanceSvm', () => learn.multipleInstanceSvm(learn.gaussianNaiveBayes()), instances),
+  // A recommender answers about a user of its fit, so nothing lies behind a query of rows.
+  row('popularityRecommender', () => learn.popularityRecommender(), taken),
+  row('itemKnnRecommender', () => learn.itemKnnRecommender({ neighbours: 2 }), taken),
+  row('implicitAlsRecommender', () => learn.implicitAlsRecommender({ rank: 2, sweeps: 2 }), taken),
   // A selector's query only keeps columns, so it has an answer and no channel behind it.
   row(
     'sequentialFeatureSelector',

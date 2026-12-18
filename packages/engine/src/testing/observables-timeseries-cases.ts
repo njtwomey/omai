@@ -99,6 +99,31 @@ export const cases: readonly ObservableCase[] = [
     { kind: 'bayesian', skip: { 'R3.stop': once } },
   ),
 
+  estimatorCase(
+    'seasonalNaive',
+    () => ts.seasonalNaive({ period: 12 }),
+    { x: wave },
+    {
+      plain: 'the fit is one call that has no session: the tape is what the tracer it is given receives',
+      skip: {
+        'R4.end': 'a closed form: the one-call base writes its channel to fitted.run and nothing to the tracer (O-F04)',
+      },
+    },
+  ),
+  estimatorCase(
+    'lagForecaster',
+    () => ts.lagForecaster({ lags: [1, 12] }),
+    { x: wave },
+    {
+      plain: 'the fit is one call that has no session: the tape is what the tracer it is given receives',
+      skip: {
+        'R4.end': 'a closed form: the one-call base writes its channel to fitted.run and nothing to the tracer (O-F04)',
+      },
+    },
+  ),
+  estimatorCase('etsForecaster', () => ts.etsForecaster(), { x: wave }),
+  estimatorCase('arimaForecaster', () => ts.arimaForecaster({ order: [1, 0, 0] }), { x: wave }),
+
   solverCase('arOrderAlgorithm', () => ts.arOrderAlgorithm(series, 4), {
     skip: { 'R3.stop': 'it tries every order: there is no distance to its end' },
     failure: failureFixture(() => ts.arOrderAlgorithm(huge, 4)),

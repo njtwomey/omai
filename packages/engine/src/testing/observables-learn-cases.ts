@@ -6,7 +6,9 @@
  * `lib/learn/observables.test.ts` reads it, with the exemptions beside it.
  */
 
+import { xy } from '../lib/data/index.ts'
 import { normal as gaussian } from '../lib/dists/index.ts'
+import { adjacencyMatrix, barbellGraph } from '../lib/graph/index.ts'
 import * as Learn from '../lib/learn/index.ts'
 import * as Sel from '../lib/learn/model-selection/index.ts'
 import * as Pre from '../lib/learn/preprocessing/index.ts'
@@ -36,7 +38,9 @@ import {
   stack,
   sub,
   sum,
+  type Tensor,
   type TensorLike,
+  take,
   tensor,
   toFlat,
   type Value,
@@ -97,6 +101,41 @@ const bagLabels = mod(floor(div(i, 6)), 2)
 const binary = { x: xBin, y: yBin }
 const threeClasses = { x: xCls3, y: yCls3 }
 const regression = { x: xReg, y: yReg }
+
+/** Two halves of the binary rows, as two clients or two tasks. */
+const halves = [0, 1].map((h) =>
+  xy(take(xBin, arange(h * 12, h * 12 + 12), 0) as Tensor, take(yBin, arange(h * 12, h * 12 + 12), 0) as Tensor),
+)
+const linear = () => new Linear(3, 2, { key: key(0) })
+const federatedProblem = () => ({
+  model: linear(),
+  start: linear().params,
+  clients: halves,
+  classes: 2,
+  optimiser: () => sgd({ learningRate: 0.1 }),
+  localSteps: 2,
+  mu: 0,
+})
+const continualProblem = () => ({
+  model: linear(),
+  start: linear().params,
+  tasks: halves.map((h) => ({ train: h, test: h })),
+  strategy: 'plain' as const,
+  optimiser: () => sgd({ learningRate: 0.1 }),
+  steps: 4,
+  batchSize: 8,
+  memory: 4,
+  lambda: 1,
+  fisherRows: 8,
+  every: 2,
+})
+/** The runs of these two have a set length: neither tests for a stop, nor minimises one quantity over the run. */
+const byRounds = {
+  'R3.stop': 'a set number of rounds or tasks: nothing is tested',
+  'R3.objective': 'each round or task trains on its own loss: nothing is minimised over the run as a whole',
+}
+/** Two cliques of four nodes joined by one edge, as an adjacency matrix. */
+const joined = adjacencyMatrix(barbellGraph(4, 0), { weighted: false })
 const regressionOne = { x: xReg1, y: yReg }
 const multiLabel = { x: xBin, y: yLabels }
 const multiLabel3 = { x: xBin, y: yLabels3 }
@@ -112,12 +151,16 @@ const voteData = { x: votes }
 const positiveUnlabelled = { x: xBin, y: yPositiveUnlabelled }
 const tokens = reshape(add(mod(arange(48), 5), 1), [8, 6])
 const sequences = { x: tokens, y: tokens }
+// Who took what: eight users and five items, as rows [user, item].
+const taken = { x: stack([mod(i, 8), mod(mul(i, 3), 5)], 1) }
 
 // Why a method has no stop-test or objective metric: the judgement of the audit, by group of methods.
 const lazyLearner =
   'a learner whose model is a function of the rows seen: the rows arrive one per step, no objective is minimised and nothing converges'
 const noStop = (why: string): Record<string, string> => ({ 'R3.stop': why })
 const plainFit = 'the fit is one call that has no session: the tape is what the tracer it is given receives'
+const countedOnce =
+  'a count in one call: the one-call base writes its channel to fitted.run, nothing to the tracer (O-F04)'
 
 const gnb = Learn.gaussianNaiveBayes()
 const ols = Lin.linearModel({ family: 'gaussian' })
@@ -517,6 +560,67 @@ export const cases: readonly ObservableCase[] = [
   }),
   estimatorCase('mlpRegressor', () => Learn.mlpRegressor({ hidden: [4], solver: 'gradient', epochs: 6 }), regression, {
     steps: 6,
+  }),
+  estimatorCase('autoencoder', () => Learn.autoencoder({ code: 1, hidden: [4], epochs: 6 }), regression, { steps: 6 }),
+  estimatorCase(
+    'variationalAutoencoder',
+    () => Learn.variationalAutoencoder({ latent: 2, hidden: [4], epochs: 6 }),
+    regression,
+    { steps: 6 },
+  ),
+  estimatorCase(
+    'vectorQuantisedAutoencoder',
+    () => Learn.vectorQuantisedAutoencoder({ codes: 4, slots: 2, codeWidth: 2, hidden: [4], epochs: 6 }),
+    regression,
+    { steps: 6 },
+  ),
+  estimatorCase(
+    'gcnClassifier',
+    () => Learn.gcnClassifier({ hidden: 3, steps: 4 }),
+    { x: joined, y: [0, -1, -1, -1, -1, -1, -1, 1] },
+    { steps: 4, skip: noStop('a fixed number of steps: nothing is tested') },
+  ),
+  solverCase('federatedAveragingAlgorithm', () => Learn.federatedAveragingAlgorithm(federatedProblem()), {
+    steps: 3,
+    skip: byRounds,
+  }),
+  solverCase('continualAlgorithm', () => Learn.continualAlgorithm(continualProblem()), { steps: 2, skip: byRounds }),
+  estimatorCase(
+    'physicsInformedOscillator',
+    () => Learn.physicsInformedOscillator({ hidden: [3], steps: 4, polish: 2, collocation: 8 }),
+    { x: [[0], [0.5], [1]], y: [1, 0, -0.5] },
+    { steps: 6 },
+  ),
+  estimatorCase(
+    'federatedClassifier',
+    () => Learn.federatedClassifier({ clients: 2, split: 'uniform', rounds: 4, localSteps: 2 }),
+    binary,
+    { steps: 4, skip: noStop('a fixed number of rounds: nothing is tested') },
+  ),
+  estimatorCase(
+    'continualClassifier',
+    () => Learn.continualClassifier({ tasks: 2, hidden: [3], steps: 4, batchSize: 8 }),
+    binary,
+    {
+      steps: 2,
+      skip: {
+        ...noStop('one step a task: the run ends when the tasks do'),
+        'R3.objective': 'each task is trained on its own loss: nothing is minimised over the run as a whole',
+      },
+    },
+  ),
+  // recommenders: the two that count are one call
+  estimatorCase('popularityRecommender', () => Learn.popularityRecommender(), taken, {
+    plain: plainFit,
+    skip: { 'R4.end': countedOnce },
+  }),
+  estimatorCase('itemKnnRecommender', () => Learn.itemKnnRecommender({ neighbours: 2 }), taken, {
+    plain: plainFit,
+    skip: { 'R4.end': countedOnce },
+  }),
+  estimatorCase('implicitAlsRecommender', () => Learn.implicitAlsRecommender({ rank: 2, sweeps: 2 }), taken, {
+    steps: 4,
+    skip: noStop('the sweeps are a knob: alternating least squares here has no stop test'),
   }),
   estimatorCase('kanClassifier', () => Learn.kanClassifier.with({ hidden: [], epochs: 6 }), binary, { steps: 6 }),
   estimatorCase('kanRegressor', () => Learn.kanRegressor.with({ hidden: [], epochs: 6 }), regressionOne, { steps: 6 }),

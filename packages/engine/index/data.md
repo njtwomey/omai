@@ -5,6 +5,7 @@
 Datasets as data: schemas for columns and targets (`xy`, `xyClasses`, `table`), generators that come with their exact truth (the function, the decision boundary, the Bayes rate) and run through `generate`, recipes (`makeFromRecipe`) and modifiers (label noise, missingness, shift), mask samplers for masked prediction (patches, tokens, spans), splitting (`trainTestSplit`), batching and loading. The schema and modifier folders are part of this entry point.
 
 - function `masking.ts` (file): Mask samplers: image patches, BERT tokens and spans of a sequence. `src/lib/data/masking.ts:1` `omai-engine/data`
+- function `read-table.ts` (file): Read a CSV into a table of typed columns. `src/lib/data/read-table.ts:1` `omai-engine/data`
 
 - structure `generator.ts` (file): Dataset generator contract: knobs as a Space, key to data with truth. `src/lib/data/generator.ts:1` `omai-engine/data`
 - structure `recipes.ts` (file): Recipes: a generator, knobs, modifiers and seed as plain data. `src/lib/data/recipes.ts:1` `omai-engine/data`

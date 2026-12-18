@@ -11,6 +11,7 @@ import {
   allocate,
   arg,
   batchRows,
+  bincount,
   bind1,
   concat,
   concreteOrThrow,
@@ -25,6 +26,7 @@ import {
   reshape,
   segmentSum,
   sizeOf,
+  square,
   sumToShape,
   swapaxes,
   type Tensor,
@@ -327,6 +329,89 @@ export function spmm(a: CsrMatrix, b: TensorLike): Value {
 export function transposeCsr(a: CsrMatrix): CsrMatrix {
   const [m, n] = a.shape
   return fromCoo(a.indices, a.rows, a.values, [n, m])
+}
+
+/** Whether similarity `s` of column `i` goes before the entry kept at `r` (ties: the lower column first). */
+function ranksAbove(s: number, i: number, similarities: Float64Array, columns: Int32Array, r: number): boolean {
+  const other = similarities[r] ?? 0
+  return s > other || (s === other && i < (columns[r] ?? 0))
+}
+
+/** The nearest columns of every column, `[columns, k]`, the most similar first. */
+export interface ColumnNeighbours {
+  /** The column indices; 0 beside a similarity of 0, where fewer than k columns share a row. */
+  readonly indices: Tensor<'int32'>
+  /** Their similarities; 0 where there is no neighbour. */
+  readonly similarities: Tensor<'float64'>
+}
+
+/**
+ * The k most similar columns of every column of a sparse matrix, by cosine similarity
+ * `(a_i . a_j) / (|a_i| |a_j|)`, shrunk towards 0 by `c / (c + shrinkage)` with c the number of rows that hold both.
+ * Only columns that share a row are compared, so the cost is the sum of the squared row lengths, not columns squared.
+ *
+ * @param a - The matrix `[rows, columns]` (a primal: the result is not differentiable).
+ * @param k - How many neighbours to keep.
+ * @param options - The shrinkage (default 0).
+ * @returns The neighbours.
+ * @index function Nearest columns of a sparse matrix by cosine similarity.
+ * @example
+ * ```ts
+ * import { columnNeighbours, csr } from 'omai-engine/numerics/sparse'
+ * import { toArray } from 'omai-engine/tensor'
+ * const x = csr([[1, 1, 0], [1, 1, 0], [0, 1, 1]])
+ * toArray(columnNeighbours(x, 1).indices) // => [[1], [0], [1]]
+ * ```
+ */
+export function columnNeighbours(a: CsrMatrix, k: number, options: { shrinkage?: number } = {}): ColumnNeighbours {
+  if (!(Number.isInteger(k) && k >= 1)) throw new OmaiError('value', 'columnNeighbours: k must be a positive integer')
+  const shrinkage = options.shrinkage ?? 0
+  const n = a.shape[1]
+  const byColumn = transposeCsr({ ...a, values: primalOf(a.values) })
+  const rowValues = toFlat(primalOf(a.values))
+  const columnValues = toFlat(primalOf(byColumn.values))
+  const norms = toFlat(bincount(fromStorage(a.indices, [a.indices.length], 'int32'), n, square(primalOf(a.values))))
+  const indices = new Int32Array(n * k)
+  const similarities = new Float64Array(n * k)
+  // The dot products and shared rows of one column with those it meets, cleared after each column.
+  const dot = new Float64Array(n)
+  const shared = new Int32Array(n)
+  const met: number[] = []
+  for (let j = 0; j < n; j++) {
+    for (let p = byColumn.indptr[j] ?? 0; p < (byColumn.indptr[j + 1] ?? 0); p++) {
+      const row = byColumn.indices[p] ?? 0
+      const value = columnValues[p] ?? 0
+      for (let q = a.indptr[row] ?? 0; q < (a.indptr[row + 1] ?? 0); q++) {
+        const i = a.indices[q] ?? 0
+        if (i === j) continue
+        if (shared[i] === 0) met.push(i)
+        shared[i] = (shared[i] ?? 0) + 1
+        dot[i] = (dot[i] ?? 0) + value * (rowValues[q] ?? 0)
+      }
+    }
+    // The k best so far stay sorted in the output, so a column met by thousands is not sorted whole.
+    const first = j * k
+    let kept = 0
+    for (const i of met) {
+      const c = shared[i] ?? 0
+      const s = ((dot[i] ?? 0) / Math.sqrt((norms[i] ?? 0) * (norms[j] ?? 0))) * (c / (c + shrinkage))
+      dot[i] = 0
+      shared[i] = 0
+      if (kept === k && !ranksAbove(s, i, similarities, indices, first + k - 1)) continue
+      let r = first + (kept < k ? kept++ : k - 1)
+      for (; r > first && ranksAbove(s, i, similarities, indices, r - 1); r--) {
+        similarities[r] = similarities[r - 1] ?? 0
+        indices[r] = indices[r - 1] ?? 0
+      }
+      similarities[r] = s
+      indices[r] = i
+    }
+    met.length = 0
+  }
+  return {
+    indices: fromStorage(indices, [n, k], 'int32') as Tensor<'int32'>,
+    similarities: fromStorage(similarities, [n, k], 'float64') as Tensor<'float64'>,
+  }
 }
 
 /**

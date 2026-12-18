@@ -38,6 +38,8 @@ const start = {
 const responsibilities = Array.from({ length: 24 }, (_, n) => (n > 11 ? [0.2, 0.8] : [0.8, 0.2]))
 const variational = (data = x) => M.variationalMixtureAlgorithm(data, responsibilities, M.variationalPriors(data, 2))
 
+const noStop = { 'R3.stop': 'a sampler: it runs for its sweeps and tests nothing' }
+
 /** The cases of mixture. */
 export const cases: readonly ObservableCase[] = [
   solverCase('gaussianEmAlgorithm', () => M.gaussianEmAlgorithm(x, start), {
@@ -52,6 +54,18 @@ export const cases: readonly ObservableCase[] = [
     steps: 100,
     failure: failureFixture(() => M.mixtureOfExpertsAlgorithm(x, mul(y, 1e200), { nExperts: 2 }, key(0))),
   }),
+  bayesianCase('dpMixtureAlgorithm', () => M.dpMixtureAlgorithm(x), {
+    steps: 20,
+    // Rows far beyond the prior's scale: their squares overflow and no cluster's scale matrix can be factored.
+    failure: failureFixture(() => M.dpMixtureAlgorithm(huge, { prior: M.dpMixturePrior(x) })),
+    skip: noStop,
+  }),
+  estimatorCase(
+    'dirichletProcessMixture',
+    () => M.dirichletProcessMixture.with({ sweeps: 20 }),
+    { x },
+    { steps: 20, kind: 'bayesian', skip: noStop },
+  ),
   estimatorCase('gaussianMixture', () => M.gaussianMixture.with({ nComponents: 2 }), { x }, { steps: 100 }),
   estimatorCase(
     'gaussianMixture:diag',

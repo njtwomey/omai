@@ -47,6 +47,18 @@ export interface ArimaOptions extends Partial<Pick<RunOptions, 'key' | 'tracer' 
   readonly gradTol?: number
 }
 
+/** Why some or all standard errors of a fit are not available: the entries concerned are NaN. */
+export type StdErrorsUnavailable = {
+  /**
+   * `non-finite-hessian`: the log likelihood is not finite beside the estimate. `singular-hessian`: some parameter, or
+   * combination of parameters, does not change the likelihood. `negative-variance`: the inverse Hessian has a negative
+   * variance, so the estimate is not a maximum or sits on a bound.
+   */
+  readonly reason: 'non-finite-hessian' | 'singular-hessian' | 'negative-variance'
+  /** The same in words. */
+  readonly message: string
+}
+
 /** A fitted ARIMA(p, d, q)(P, D, Q)_s model with regression terms: plain data, so it serialises as JSON. */
 export interface ArimaFit {
   readonly order: readonly [number, number, number]
@@ -73,6 +85,8 @@ export interface ArimaFit {
   readonly nobs: number
   /** Standard errors of regression, ar, ma, seasonalAr, seasonalMa, sigma2 from the numerical Hessian (in that order). */
   readonly stdErrors: readonly number[]
+  /** Why entries of `stdErrors` are NaN, present when any is. */
+  readonly stdErrorsUnavailable?: StdErrorsUnavailable
   readonly method: ArimaMethod
   readonly converged: boolean
   readonly iterations: number
@@ -167,7 +181,7 @@ function assemble(
       return Number.NaN
     }
   }
-  const stdErrors = inverseDiagonalRoots(numericalHessian(objective, flat), k)
+  const uncertainty = inverseDiagonalRoots(numericalHessian(objective, flat), k)
   return {
     order: [rs.p, rs.d, rs.q],
     seasonalOrder: [rs.P, rs.D, rs.Q],
@@ -184,7 +198,7 @@ function assemble(
     aic: -2 * logLikelihood + 2 * k,
     bic: -2 * logLikelihood + k * Math.log(n),
     nobs: n,
-    stdErrors,
+    ...uncertainty,
     method,
     converged,
     iterations,

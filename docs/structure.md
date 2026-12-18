@@ -1287,8 +1287,8 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
   soft-thresholded SVD), `softImputeLambdaMax`, `predictEntry`, `factorsToMatrix`.
 
 `sparse/` (scipy.sparse)
-- `csr.ts`: `CsrMatrix`, `csr`, `fromCoo`, `toDense`, `spmv`, `spmm`, `transposeCsr`, `diagCsr`, `csrAdd`,
-  `csrDiagonal` (differentiable in the values), `LinearOperator` and `asOperator` (CSR and dense operators carry their products on
+- `csr.ts`: `CsrMatrix`, `csr`, `fromCoo`, `toDense`, `spmv`, `spmm`, `transposeCsr`, `columnNeighbours` (the k most similar columns by cosine),
+  `diagCsr`, `csrAdd`, `csrDiagonal` (differentiable in the values), `LinearOperator` and `asOperator` (CSR and dense operators carry their products on
   plain arrays, `matvecKernel`, which the Krylov solvers and eigensolvers iterate on without a trip through tensors).
 - `iterative.ts`: `cg`, `bicgstab`, `gmres` (restarted), `minres`, each also an `Algorithm` (`cgAlgorithm`, ...) with
   traced residuals (the history of a state is a list that shares its past, read out once at the end); preconditioners (`jacobiPreconditioner`, `incompleteCholesky`); `sparseSolve` (custom rules by
@@ -1509,6 +1509,8 @@ are inlined into `omai-engine/data`. Each modifier also comes as a recipe `Modif
 - `loader.ts`: `DatasetRef`, `load` (embedded, remote or several remote files; sha256 verification with Web Crypto),
   `AssetCache` (`memoryCache`, `indexedDbCache`), `sha256Hex`.
 - `archives.ts`: `gunzip`, `untar`, `unzip`, `parseCsv`, `parseNpy`, for parsing remote assets in the browser.
+- `read-table.ts`: `readTable`, a CSV into a table of typed columns (pandas `read_csv`): numbers, `true`/`false` or
+  categories per column, blanks (and `NA` among numbers) missing, built on `parseCsv` and `table`.
 - `samplers.ts`: `RowOrder`, `sequentialSampler`, `randomSampler`, `weightedRandomSampler`, `subsetRandomSampler`,
   `batchSampler`, `balancedWeights` (torch.utils.data samplers, reshuffled per epoch by derived keys).
 - `masking.ts`: mask samplers for masked prediction, each from an explicit key and returning bool tensors (true = hidden):
@@ -4859,6 +4861,31 @@ modAL for active learning, diffprivlib and opacus for privacy
   over one linear output per target; the verbs of the kind, session and tape of the base. Without hidden layers the
   classifier is multinomial logistic regression (tested against `linear/multinomial`) and the regressor ridge
   regression (tested against the closed form).
+- `autoencoder.ts`: `autoencoder`, an encoder and a mirrored decoder (`mlp`, linear code and output) on the trainer
+  base, trained on the mean squared error of rebuilding each row; `hidden: []` is the linear autoencoder, held to PCA's
+  reconstruction error; `noise` (Gaussian) and `masking` make it a denoising autoencoder; `transform` and
+  `inverseTransform`; derived paths `ae/error` and `ae/code` on up to 256 rows, channels `query/code` and `query/error`.
+- `federated.ts`: `federatedClassifier` over clients simulated in the tab (`splitClients`: uniform, label shards or
+  Dirichlet), each round a few local steps and a size-weighted average (`mergeModels`); `mu > 0` is FedProx. The
+  algorithm is `federatedAveragingAlgorithm`; `fed/drift` and `fed/localAccuracy` show client drift.
+- `continual.ts`: `continualClassifier` learns a sequence of tasks made from one dataset (features permuted, or a
+  few new classes at a time) with plain training, rehearsal or elastic weight consolidation (`fisherDiagonal`);
+  `forgetting` and the `cl/` channels measure what the earlier tasks lose.
+- `vae.ts`: `variationalAutoencoder` (Gaussian encoder, `beta`-weighted negative ELBO) and
+  `vectorQuantisedAutoencoder` (a codebook among the parameters, straight-through quantiser) on the trainer base;
+  `anomalyScore` is the error of rebuilding a row. Collapse is watched through `vae/klPerUnit`, `vae/activeUnits`,
+  `vq/usage` and `vq/perplexity`. What they share with `autoencoder.ts` is in `_autoencoding.ts`; the trainer paths they and `physics-informed.ts`
+  describe are in `_trainer-paths.ts`.
+- `node-classification.ts`: `gcnClassifier`, a graph convolutional network over an adjacency matrix with a few nodes
+  labelled (`-1` unlabelled); `gnn/distance` (how far apart the nodes stay, layer by layer) shows over-smoothing, and
+  `harmonicLabels` is the label-propagation baseline.
+- `physics-informed.ts`: `physicsInformedOscillator`, a network of time fitted to measured rows, the initial
+  conditions and the residual of the damped oscillator's equation (`losses/physics.ts`), Adam then L-BFGS;
+  `dampedOscillation` is the exact solution and the `pinn/` channels follow the residual, the conditions and the error.
+- `recommender.ts`: recommenders over rows `[user, item]` (`interactionRows`) behind `fit` and `recommend(user, k)`:
+  `popularityRecommender`, `itemKnnRecommender` (cosine neighbours, `columnNeighbours`) and `implicitAlsRecommender`
+  (`implicitAlsAlgorithm` on the iterative base, the channels of `factorChannels`), with `leaveLastOut` and
+  `evaluateRecommenders` (recall, NDCG and catalogue coverage at k on each user's held-out last item).
 - `kan.ts`: `kanRegressor` and `kanClassifier`, Kolmogorov-Arnold networks (`nn/kan`) on the trainer base: widths, grid,
   degree, the edge family (`kanBases`), the base function (`kanBaseFunctions`), the knots (`splineKnots`), the optimiser
   and schedule as slots, and the paper's sparsification penalties (`lambdaL1`, `lambdaEntropy`, `lambdaCoef`) through the
@@ -6601,6 +6628,15 @@ throughout (as `signal/parametric.ts` and `datasets/timeseries.ts`).
   observation per step: forecast, residual, states and the running likelihood as metrics; serialisable), `etsFitAlgorithm`
   and `etsFit` (BFGS on logistic-bounded smoothing parameters and the initial states), `etsForecast` (point forecasts,
   analytic standard errors and intervals for additive models). Recursions and likelihood follow statsmodels' `ETSModel`.
+- `forecasters.ts`: forecasters as estimators (`fit` takes a series, `forecast(horizon, { level, key })` gives the
+  means and a prediction interval): `seasonalNaive` (channel `solver/residuals`), `etsForecaster` and
+  `arimaForecaster` over `etsFitAlgorithm` and `arimaFitAlgorithm` on the iterative base (`session` steps through the fit,
+  channel `solver/logLikelihood`).
+- `lag-forecaster.ts`: `lagForecaster`, forecasting with any regression estimator on the lags of the series, one step
+  at a time, optionally on differences; conformal intervals from the errors at each step ahead on a part held back.
+- `backtest.ts`: `backtest(forecasters, series, splitter)`, each forecaster fitted to the training rows of each fold of a
+  time-ordered splitter and scored on the test rows (MAE, RMSE, MASE); a fold that would train on the rows it is scored
+  on is refused.
 - `decomposition.ts`: `seasonalDecompose` (classical, moving averages, additive or multiplicative, one- or two-sided,
   trend extrapolation) and the shared `DecompositionResult`.
 - `stl.ts`: `stlAlgorithm(y, options)` (STL by loess, a port of the netlib routine as statsmodels has it; one inner
@@ -8211,7 +8247,9 @@ built from: `probprog` (programs and engines), `dists`, `learn`
 - `gaussian.ts`: `gaussianMixture` (the familiar estimator; traced EM with closed-form M-steps for full, tied, diagonal
   and spherical covariances, densities from `dists.multivariateNormal`; the route through `probprog/engines/em.ts`
   with VI, Gibbs or NUTS by option is a TODO with `programs.ts`), BIC and AIC.
-- `bayesian.ts`: Bayesian and Dirichlet-process mixtures (variational and collapsed Gibbs).
+- `bayesian.ts`: `dirichletProcessMixture`, the Dirichlet-process Gaussian mixture by collapsed Gibbs
+  (`dpMixtureAlgorithm`, `dpMixtureLogJoint`, a normal inverse-Wishart prior); the number of clusters is inferred.
+  The variational Dirichlet-process mixture is in `variational.ts`.
 - `selection.ts`: choosing the number of components (BIC, ICL, held-out likelihood, stability).
 - `density.ts`: density estimation: the Gaussian KDE of `stats/density.ts` as an estimator with cross-validated
   bandwidth factors, and histogram densities for one or two features (from `stats/histograms.ts`).
@@ -8302,12 +8340,14 @@ built from: `learn`, `nn`, `losses`, `kernels`
 - `domain-adaptation.ts`: MMD alignment, CORAL, DANN (gradient reversal), importance-weighted training (built as
   `learn/domain-adaptation.ts`, with `learn/feature-alignment.ts` and `ensembles/tradaboost.ts`).
 - `label-shift.ts`: black-box shift estimation, EM prior adjustment, posterior reweighting (built as `learn/shift.ts`).
-- `continual.ts`: fine-tuning, elastic weight consolidation, experience replay, forgetting metrics.
+- `continual.ts`: fine-tuning, elastic weight consolidation, experience replay, forgetting metrics (built as
+  `learn/continual.ts`).
 - `meta-learning.ts`: MAML (second order through autodiff), Reptile, prototypical networks, few-shot episodes.
 
 `federated/` (Flower, FedML ideas)
 built from: `nn`, `optim`, `learn/privacy.ts`
-- `algorithms.ts`: FedAvg, FedProx, SCAFFOLD, FedAdam, personalised federated learning.
+- `algorithms.ts`: SCAFFOLD, FedAdam, personalised federated learning (FedAvg and FedProx are built as
+  `learn/federated.ts`).
 - `simulation.ts`: client heterogeneity (non-IID partitions), stragglers, secure aggregation simulation, differentially
   private federated training.
 
@@ -8743,8 +8783,8 @@ of any intermediate state, and `onEpisode` reports progress for live pages.
 
 oracle: PyTorch (losses and single steps with fixed weights), diffusers schedules
 built from: `nn`, `losses/generative.ts`, `dists`, `stochastic` (SDEs and score dynamics), `sampling`, `probprog`
-- `autoencoders.ts`: autoencoders, VAEs (beta-VAE; Gaussian and Bernoulli likelihoods), conditional VAEs, ELBO terms
-  traced separately.
+- `autoencoders.ts`: conditional VAEs, Bernoulli likelihoods and ELBO terms traced separately (the plain
+  autoencoder, the Gaussian beta-VAE and the VQ-VAE are estimators of `learn/autoencoder.ts` and `learn/vae.ts`).
 - `vector-quantised.ts`: VQ-VAE (straight-through estimators, codebook and commitment losses, EMA codebooks), residual
   quantisation, codebook usage.
 - `gan.ts`: GANs (minimax and non-saturating), WGAN-GP, hinge GANs, conditional GANs, mode-coverage diagnostics.

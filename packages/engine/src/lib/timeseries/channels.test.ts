@@ -17,9 +17,27 @@ const unscented = completeOption(filtering.nonlinearFilters, { kind: 'unscented'
 
 const ROWS: readonly ChannelRow[] = [
   {
+    name: 'arimaForecaster',
+    make: () => timeseries.arimaForecaster({ order: [1, 0, 0] }),
+    data: { x: series },
+    queries: [],
+  },
+  {
     name: 'bocpdDetector',
     make: () => timeseries.bocpdDetector,
     data: timeseries.changepointData(series),
+    queries: [],
+  },
+  {
+    name: 'etsForecaster',
+    make: () => timeseries.etsForecaster(),
+    data: { x: series },
+    queries: [],
+  },
+  {
+    name: 'lagForecaster',
+    make: () => timeseries.lagForecaster({ lags: [1, 2] }),
+    data: { x: series },
     queries: [],
   },
   {
@@ -32,6 +50,12 @@ const ROWS: readonly ChannelRow[] = [
     name: 'particleFilter',
     make: () => timeseries.particleFilter.with({ particles: 20 }),
     data: observations,
+    queries: [],
+  },
+  {
+    name: 'seasonalNaive',
+    make: () => timeseries.seasonalNaive({ period: 2 }),
+    data: { x: series },
     queries: [],
   },
 ]
