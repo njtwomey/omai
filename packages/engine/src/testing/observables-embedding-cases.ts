@@ -45,6 +45,7 @@ const fitted = {
 /** The cases of embedding. */
 export const cases: readonly ObservableCase[] = [
   solverCase('gloveAdaGradAlgorithm', () => E.gloveAdaGradAlgorithm(glove(), { epochs: 2, batch: 8 }), {
+    randomSteps: true,
     steps: 20,
     failure: failureFixture(() => E.gloveAdaGradAlgorithm(glove(), { epochs: 5, learningRate: 1e300 })),
   }),

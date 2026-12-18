@@ -390,9 +390,13 @@ export const cases: readonly ObservableCase[] = [
     },
   ),
   // maps, flocking, epidemics, synchronisation, identification
-  simulationCase('boidsAlgorithm', () => dynamics.boidsAlgorithm({ count: 8, width: 20, height: 20, radius: 6 })),
-  simulationCase('epidemicAlgorithm', () =>
-    dynamics.epidemicAlgorithm({ people: 20, width: 20, height: 20, infected: 3 }),
+  simulationCase('boidsAlgorithm', () => dynamics.boidsAlgorithm({ count: 8, width: 20, height: 20, radius: 6 }), {
+    randomSteps: true,
+  }),
+  simulationCase(
+    'epidemicAlgorithm',
+    () => dynamics.epidemicAlgorithm({ people: 20, width: 20, height: 20, infected: 3 }),
+    { randomSteps: true },
   ),
   contractCase(
     'simulation',
@@ -427,21 +431,24 @@ export const cases: readonly ObservableCase[] = [
   ),
   // automata
   simulationCase('elementaryAutomaton', () => automata.elementaryAutomaton({ rule: 90, width: 9 })),
-  simulationCase('forestFire', () => automata.forestFire({ width: 6, height: 6 })),
+  simulationCase('forestFire', () => automata.forestFire({ width: 6, height: 6 }), { randomSteps: true }),
   simulationCase('langtonsAnt', () => automata.langtonsAnt({ width: 9, height: 9 })),
   simulationCase('latticeBoltzmann', () => automata.latticeBoltzmann({ width: 6, height: 6 })),
   simulationCase('latticeGas', () => automata.latticeGas({ width: 8, height: 8, block: 4 })),
   simulationCase('lifeAutomaton', () => automata.lifeAutomaton({ start: 'blinker', width: 8, height: 8 })),
-  simulationCase('nagelSchreckenberg', () => automata.nagelSchreckenberg({ length: 20, cars: 5 })),
+  simulationCase('nagelSchreckenberg', () => automata.nagelSchreckenberg({ length: 20, cars: 5 }), {
+    randomSteps: true,
+  }),
   simulationCase('sandpileAlgorithm', () => automata.sandpileAlgorithm({ width: 3, height: 3 })),
-  simulationCase('schelling', () => automata.schelling({ width: 6, height: 6 })),
-  simulationCase('sugarscape', () => automata.sugarscape({ size: 10, agents: 10 })),
+  simulationCase('schelling', () => automata.schelling({ width: 6, height: 6 }), { randomSteps: true }),
+  simulationCase('sugarscape', () => automata.sugarscape({ size: 10, agents: 10 }), { randomSteps: true }),
   simulationCase('waTor', () => automata.waTor({ width: 8, height: 8 }), {
+    randomSteps: true,
     skip: conditional('world/extinct', 'waTor:extinct'),
   }),
   simulationCase('waTor:extinct', () => automata.waTor({ width: 8, height: 8, fish: 0, sharks: 0.2 })),
   // fractals
-  simulationCase('chaosGame', () => fractals.chaosGame({ batch: 20 })),
+  simulationCase('chaosGame', () => fractals.chaosGame({ batch: 20 }), { randomSteps: true }),
   simulationCase('escapeTimeAlgorithm', () => fractals.escapeTimeAlgorithm({ viewport: window })),
   simulationCase('ifsDeterministic', () => fractals.ifsDeterministic({ resolution: 8 })),
   // With its defaults the L-system throws at generation 11 (more than 4 million characters), so the healthy row stops at 4;
@@ -479,6 +486,7 @@ export const cases: readonly ObservableCase[] = [
     'lqgLoopAlgorithm',
     () => control.lqgLoopAlgorithm(lqgPlant, lqgWeights, lqgGains, { x0: [1], steps: 8 }),
     {
+      randomSteps: true,
       failure: failureFixture(() =>
         control.lqgLoopAlgorithm(
           { ...lqgPlant, a: [[1e200]] },

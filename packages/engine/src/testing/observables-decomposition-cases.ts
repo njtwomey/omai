@@ -125,6 +125,7 @@ export const cases: readonly ObservableCase[] = [
     failure: failureFixture(() => D.pcaSvdAlgorithm(flat, 2)),
   }),
   solverCase('powerPcaAlgorithm', () => D.powerPcaAlgorithm(x3, 2), {
+    randomSteps: true,
     steps: 4,
     skip: { R3: perComponent },
     failure: failureFixture(() => D.powerPcaAlgorithm(flat, 2)),
@@ -144,7 +145,7 @@ export const cases: readonly ObservableCase[] = [
     steps: 20,
     failure: failureFixture(() => D.miniBatchNmfAlgorithm(hugePositiveRows, w0, h0, { batchSize: 4 })),
   }),
-  bayesianCase('ldaAlgorithm', () => D.ldaAlgorithm(countRows, topics0), { steps: 10 }),
+  bayesianCase('ldaAlgorithm', () => D.ldaAlgorithm(countRows, topics0), { randomSteps: true, steps: 10 }),
   solverCase('obliqueRotationAlgorithm', () => D.obliqueRotationAlgorithm(pattern, 'oblimin'), {
     steps: 200,
     failure: failureFixture(() => D.obliqueRotationAlgorithm(hugePattern, 'oblimin')),
@@ -185,7 +186,7 @@ export const cases: readonly ObservableCase[] = [
   estimatorCase('robustPca', () => D.robustPca.with({ maxIter: 30 }), { x: spiked }, { steps: 30 }),
   estimatorCase('randomProjection', () => D.randomProjection({ nComponents: 4 }), { x: wide }, { plain: plainFit }),
   // estimators: independent components, non-negative factors and topics
-  estimatorCase('fastIca', () => D.fastIca.with({ nComponents: 2 }), { x: mixed }, { steps: 40 }),
+  estimatorCase('fastIca', () => D.fastIca.with({ nComponents: 2 }), { x: mixed }, { randomSteps: true, steps: 40 }),
   estimatorCase(
     'nmf',
     () => D.nmf.with({ nComponents: 2, maxIter: 30 }),
@@ -208,10 +209,7 @@ export const cases: readonly ObservableCase[] = [
     'latentDirichletAllocation',
     () => D.latentDirichletAllocation.with({ nComponents: 2, maxIter: 6 }),
     { x: counts },
-    {
-      kind: 'bayesian',
-      steps: 10,
-    },
+    { randomSteps: true, kind: 'bayesian', steps: 10 },
   ),
   // estimators: dictionaries
   estimatorCase('dictionaryLearning', () => D.dictionaryLearning.with({ nComponents: 3, maxIter: 8 }), designOnly, {
@@ -239,28 +237,25 @@ export const cases: readonly ObservableCase[] = [
   solverCase(
     'contrastiveIcaAlgorithm',
     () => D.contrastiveIcaAlgorithm({ x: x3, u: floor(div(i, 4)) }, { steps: 4, hidden: [4] }),
-    { steps: 6, skip: { 'R7.failure': standardised } },
+    { randomSteps: true, steps: 6, skip: { 'R7.failure': standardised } },
   ),
   estimatorCase(
     'timeContrastiveLearning',
     () => D.timeContrastiveLearning.with({ steps: 4, hidden: [4] }),
     { x: x3, y: floor(div(i, 4)) },
-    { steps: 6, skip: { 'R7.failure': standardised } },
+    { randomSteps: true, steps: 6, skip: { 'R7.failure': standardised } },
   ),
   estimatorCase(
     'permutationContrastiveLearning',
     () => D.permutationContrastiveLearning.with({ steps: 4 }),
     { x: x3 },
-    {
-      steps: 6,
-      skip: { 'R7.failure': standardised },
-    },
+    { randomSteps: true, steps: 6, skip: { 'R7.failure': standardised } },
   ),
   estimatorCase(
     'generalisedContrastiveLearning',
     () => D.generalisedContrastiveLearning.with({ steps: 4 }),
     { x: x3, y: c3 },
-    { steps: 6, skip: { 'R7.failure': standardised } },
+    { randomSteps: true, steps: 6, skip: { 'R7.failure': standardised } },
   ),
   // estimators: cross-decomposition and the regressions on components
   estimatorCase('plsRegression', () => D.plsRegression.with({ nComponents: 2 }), twoResponses, {

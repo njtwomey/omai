@@ -37,17 +37,19 @@ const algorithms: ObservableCase[] = [
     failure: failureFixture(() => fields.fitFieldAlgorithm(field(), lostSignal, { optimizer: optimizer() })),
   }),
   trainerCase('fitNerfAlgorithm', () => fields.fitNerfAlgorithm(nerf(), views(), nerfOptions()), {
+    randomSteps: true,
     steps: 3,
     failure: failureFixture(() => fields.fitNerfAlgorithm(nerf(), lostViews(), nerfOptions())),
   }),
   trainerCase('fitSplatsAlgorithm', () => fields.fitSplatsAlgorithm(gaussians(), views(), { optimiser: shape }), {
+    randomSteps: true,
     steps: 4,
     failure: failureFixture(() => fields.fitSplatsAlgorithm(gaussians(), lostViews(), { optimiser: shape })),
   }),
   trainerCase(
     'fitSplatsAlgorithm:densify',
     () => fields.fitSplatsAlgorithm(gaussians(), views(), { optimiser: shape, densify }),
-    { steps: 4 },
+    { randomSteps: true, steps: 4 },
   ),
 ]
 
@@ -57,10 +59,12 @@ const methods: ObservableCase[] = [
     config: { resolution: 8, width: 8, depth: 1, probeResolution: 8 },
   }),
   methodCase('trainer', 'fitNerfMethod', () => fields.fitNerfMethod, {
+    randomSteps: true,
     steps: 3,
     config: { views: 2, heldOut: 1, resolution: 4, objects: 1, width: 4, depth: 1, samples: 4, batchRays: 8 },
   }),
   methodCase('trainer', 'fitSplatsMethod', () => fields.fitSplatsMethod, {
+    randomSteps: true,
     steps: 4,
     config: {
       views: 2,

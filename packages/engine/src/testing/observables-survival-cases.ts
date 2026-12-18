@@ -27,6 +27,7 @@ const counted = { R3: 'it takes one subject, or grows one tree, per step: nothin
 export const cases: readonly ObservableCase[] = [
   solverCase('kaplanMeierAlgorithm', () => S.kaplanMeierAlgorithm(time, event), { steps: 24, skip: counted }),
   solverCase('survivalForestAlgorithm', () => S.survivalForestAlgorithm({ x, time, event }, { trees: 5 }), {
+    randomSteps: true,
     steps: 5,
     skip: counted,
   }),
@@ -35,7 +36,10 @@ export const cases: readonly ObservableCase[] = [
     ...data,
     entry: where(greater(mod(i, 3), 0), 0, mul(time, 0.5)),
   }),
-  estimatorCase('randomSurvivalForest', () => S.randomSurvivalForest({ trees: 5 }), data, { skip: counted }),
+  estimatorCase('randomSurvivalForest', () => S.randomSurvivalForest({ trees: 5 }), data, {
+    randomSteps: true,
+    skip: counted,
+  }),
   solverCase('coxAlgorithm', () => S.coxAlgorithm(S.coxData(time, event, x)), {
     steps: 40,
     failure: failureFixture(() => S.coxAlgorithm(S.coxData(time, event, lost))),

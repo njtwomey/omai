@@ -71,6 +71,7 @@ export const cases: readonly ObservableCase[] = [
     },
   ),
   solverCase('umapAlgorithm', () => M.umapAlgorithm(fuzzy(), start, { a: 1.6, b: 0.9, nEpochs: 30 }), {
+    randomSteps: true,
     steps: 40,
     skip: { 'R3.stop': epochs },
   }),
@@ -83,6 +84,7 @@ export const cases: readonly ObservableCase[] = [
     failure: failureFixture(() => trimap({ nIters: 40, learningRate: 1e300 })),
   }),
   solverCase('somAlgorithm', () => M.somAlgorithm(x, grid, [3, 3], { epochs: 5 }), {
+    randomSteps: true,
     steps: 10,
     skip: { 'R3.stop': epochs },
     failure: failureFixture(() => M.somAlgorithm(huge.x, grid, [3, 3], { epochs: 5 })),
@@ -90,6 +92,7 @@ export const cases: readonly ObservableCase[] = [
   estimatorCase('tsne', () => M.tsne.with(tsneHyper), data, { steps: 100 }),
   estimatorCase('tsne:barnes-hut', () => M.tsne.with({ ...tsneHyper, method: 'barnes-hut' }), data, { steps: 100 }),
   estimatorCase('umap', () => M.umap.with({ nNeighbors: 5, nEpochs: 30 }), data, {
+    randomSteps: true,
     steps: 40,
     skip: { 'R3.stop': epochs },
   }),
@@ -103,6 +106,7 @@ export const cases: readonly ObservableCase[] = [
     skip: { R3: 'a closed form: one eigendecomposition, nothing to lower and no stop test' },
   }),
   estimatorCase('selfOrganisingMap', () => M.selfOrganisingMap.with({ rows: 3, cols: 3, epochs: 5 }), data, {
+    randomSteps: true,
     steps: 10,
     skip: { 'R3.stop': epochs },
   }),

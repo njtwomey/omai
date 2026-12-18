@@ -14,6 +14,7 @@ import { defaults } from '../lib/space/index.ts'
 import { add, exp, item, linspace, mul, sin, take, tensor, toFlat, type Value } from '../lib/tensor/index.ts'
 import {
   bayesianCase,
+  type CaseOptions,
   type Config,
   contractCase,
   failureFixture,
@@ -84,7 +85,7 @@ const methodRow = <M, S, C extends Config, K extends string>(
   model: M,
   broken: M | undefined,
   config: Partial<C> = {},
-  options: { readonly steps?: number; readonly skip?: Readonly<Record<string, string>> } = {},
+  options: Pick<CaseOptions, 'steps' | 'skip' | 'randomSteps'> = {},
 ): ObservableCase =>
   methodCase(kind, id, () => make(model), {
     ...options,
@@ -181,28 +182,64 @@ const stiff = () => {
 }
 const unstable = { ...short, numWarmup: 30, numDraws: 10, stepSize: 10 }
 // A row of a gradient method: it diverges when its step is far too large for the model.
-const gradientRow = (id: string, make: (model: pp.Model) => Method<unknown, Config, string>): ObservableCase =>
-  methodCase('simulation', id, () => make(sound), { config: short, failure: made(() => make(stiff), unstable) })
+const gradientRow = (
+  id: string,
+  make: (model: pp.Model) => Method<unknown, Config, string>,
+  options: Pick<CaseOptions, 'randomSteps'> = {},
+): ObservableCase =>
+  methodCase('simulation', id, () => make(sound), {
+    ...options,
+    config: short,
+    failure: made(() => make(stiff), unstable),
+  })
 
 const samplers: readonly ObservableCase[] = [
-  methodRow('simulation', 'rwmMethod', inference.rwmMethod, sound, nowhere, short),
-  methodRow('simulation', 'malaMethod', inference.malaMethod, sound, nowhere, short),
-  methodRow('simulation', 'barkerMethod', inference.barkerMethod, sound, nowhere, short),
-  methodRow('simulation', 'hmcMethod', inference.hmcMethod, sound, nowhere, short),
-  methodRow('simulation', 'sliceMethod', inference.sliceMethod, sound, nowhere, short),
-  methodRow('simulation', 'ellipticalSliceMethod', inference.ellipticalSliceMethod, sound, nowhere, short),
-  gradientRow('sgldMethod', inference.sgldMethod as never),
-  gradientRow('sghmcMethod', inference.sghmcMethod as never),
-  methodRow('simulation', 'mclmcMethod', inference.mclmcMethod, two(0.7), nowhereTwo, short),
-  methodRow('simulation', 'nutsMethod', inference.nutsMethod, sound, nowhere, short),
-  methodRow('simulation', 'cheesMethod', inference.cheesMethod, sound, nowhere, { ...short, numWalkers: 4 }),
-  methodRow('simulation', 'aiesMethod', inference.aiesMethod, sound, nowhere, walkers),
-  methodRow('simulation', 'ensembleSliceMethod', inference.ensembleSliceMethod, sound, nowhere, walkers),
-  methodRow('simulation', 'temperingMethod', inference.temperingMethod, sound, nowhere, {
-    ...short,
-    numTemperatures: 3,
+  methodRow('simulation', 'rwmMethod', inference.rwmMethod, sound, nowhere, short, { randomSteps: true }),
+  methodRow('simulation', 'malaMethod', inference.malaMethod, sound, nowhere, short, { randomSteps: true }),
+  methodRow('simulation', 'barkerMethod', inference.barkerMethod, sound, nowhere, short, { randomSteps: true }),
+  methodRow('simulation', 'hmcMethod', inference.hmcMethod, sound, nowhere, short, { randomSteps: true }),
+  methodRow('simulation', 'sliceMethod', inference.sliceMethod, sound, nowhere, short, { randomSteps: true }),
+  methodRow('simulation', 'ellipticalSliceMethod', inference.ellipticalSliceMethod, sound, nowhere, short, {
+    randomSteps: true,
   }),
-  methodRow('simulation', 'gibbsMethod', inference.gibbsMethod, sound, broken, { numDraws: 5, numWarmup: 3 }),
+  gradientRow('sgldMethod', inference.sgldMethod as never, { randomSteps: true }),
+  gradientRow('sghmcMethod', inference.sghmcMethod as never, { randomSteps: true }),
+  methodRow('simulation', 'mclmcMethod', inference.mclmcMethod, two(0.7), nowhereTwo, short, { randomSteps: true }),
+  methodRow('simulation', 'nutsMethod', inference.nutsMethod, sound, nowhere, short, { randomSteps: true }),
+  methodRow(
+    'simulation',
+    'cheesMethod',
+    inference.cheesMethod,
+    sound,
+    nowhere,
+    { ...short, numWalkers: 4 },
+    { randomSteps: true },
+  ),
+  methodRow('simulation', 'aiesMethod', inference.aiesMethod, sound, nowhere, walkers, { randomSteps: true }),
+  methodRow('simulation', 'ensembleSliceMethod', inference.ensembleSliceMethod, sound, nowhere, walkers, {
+    randomSteps: true,
+  }),
+  methodRow(
+    'simulation',
+    'temperingMethod',
+    inference.temperingMethod,
+    sound,
+    nowhere,
+    {
+      ...short,
+      numTemperatures: 3,
+    },
+    { randomSteps: true },
+  ),
+  methodRow(
+    'simulation',
+    'gibbsMethod',
+    inference.gibbsMethod,
+    sound,
+    broken,
+    { numDraws: 5, numWarmup: 3 },
+    { randomSteps: true },
+  ),
   methodRow(
     'simulation',
     'hybridMethod',
@@ -210,12 +247,21 @@ const samplers: readonly ObservableCase[] = [
     two(0.7),
     two(Number.NaN),
     short,
+    { randomSteps: true },
   ),
 ]
 
 const likelihoodFree: readonly ObservableCase[] = [
   methodRow('simulation', 'abcRejectionMethod', inference.abcRejectionMethod, sound, broken, { numSamples: 40 }),
-  methodRow('simulation', 'abcSmcMethod', inference.abcSmcMethod, sound, broken, { numParticles: 30 }, { steps: 3 }),
+  methodRow(
+    'simulation',
+    'abcSmcMethod',
+    inference.abcSmcMethod,
+    sound,
+    broken,
+    { numParticles: 30 },
+    { randomSteps: true, steps: 3 },
+  ),
 ]
 
 const evidences: readonly ObservableCase[] = [
@@ -235,7 +281,7 @@ const evidences: readonly ObservableCase[] = [
     sound,
     broken,
     { numParticles: 30 },
-    { skip: atCount('it ends at the last temperature of its ladder') },
+    { randomSteps: true, skip: atCount('it ends at the last temperature of its ladder') },
   ),
   methodRow(
     'bayesian',
@@ -244,7 +290,7 @@ const evidences: readonly ObservableCase[] = [
     walk(0),
     walk(Number.NaN),
     { numParticles: 20 },
-    { skip: atCount('it runs over the steps of the loop') },
+    { randomSteps: true, skip: atCount('it runs over the steps of the loop') },
   ),
   // Data of zero likelihood everywhere is open decision 14 of docs/observability/decisions.md: no failure here.
   methodRow(
@@ -255,6 +301,7 @@ const evidences: readonly ObservableCase[] = [
     undefined,
     { numLive: 20, innerSteps: 2 },
     {
+      randomSteps: true,
       steps: 200,
       skip: {
         'R3.stop':
@@ -269,7 +316,7 @@ const evidences: readonly ObservableCase[] = [
     sound,
     broken,
     { numParticles: 30 },
-    { skip: atCount('it ends at the last temperature of its ladder') },
+    { randomSteps: true, skip: atCount('it ends at the last temperature of its ladder') },
   ),
   methodRow(
     'bayesian',
@@ -278,7 +325,7 @@ const evidences: readonly ObservableCase[] = [
     sound,
     broken,
     { numParticles: 30 },
-    { skip: atCount('it ends at the last temperature of its ladder') },
+    { randomSteps: true, skip: atCount('it ends at the last temperature of its ladder') },
   ),
   methodRow(
     'bayesian',
@@ -287,7 +334,7 @@ const evidences: readonly ObservableCase[] = [
     sound,
     broken,
     { numWarmup: 5, fitDraws: 10, numDraws: 20 },
-    { steps: 40, skip: atCount('it takes the draws asked for') },
+    { randomSteps: true, steps: 40, skip: atCount('it takes the draws asked for') },
   ),
   methodRow(
     'bayesian',
@@ -314,6 +361,7 @@ const evidences: readonly ObservableCase[] = [
     seen,
     [Number.NaN, ...seen.slice(1)],
     { numIterations: 5, particles: 8 },
+    { randomSteps: true },
   ),
   methodRow(
     'simulation',
@@ -322,6 +370,7 @@ const evidences: readonly ObservableCase[] = [
     seen,
     [Number.NaN, ...seen.slice(1)],
     { numIterations: 4, particles: 8 },
+    { randomSteps: true },
   ),
   methodRow('bayesian', 'conjugateMethod', inference.conjugateMethod, sound, broken, {}, { skip: exact }),
   methodRow('bayesian', 'gaussianMethod', inference.gaussianMethod, sound, broken, {}, { skip: exact }),
@@ -404,7 +453,7 @@ const wrapped: readonly ObservableCase[] = [
     simulated(1),
     simulated(Number.NaN),
     { simulations: 100, width: 8, checkEvery: 2 },
-    { steps: 6 },
+    { randomSteps: true, steps: 6 },
   ),
   // The record of a GAM method is the record of the method it wraps (HMC here) and the fit; its failures are that method's.
   methodRow(
@@ -414,7 +463,7 @@ const wrapped: readonly ObservableCase[] = [
     gam(1),
     undefined,
     short,
-    { steps: 60 },
+    { randomSteps: true, steps: 60 },
   ),
   methodRow(
     'simulation',
@@ -454,24 +503,31 @@ const vi = <M, S, C extends Config, K extends string>(
   model: M,
   broken: M | undefined,
   config: Partial<C> = {},
-  options: { readonly steps?: number; readonly skip?: Readonly<Record<string, string>> } = {},
+  options: Pick<CaseOptions, 'steps' | 'skip' | 'randomSteps'> = {},
 ): ObservableCase => methodRow('bayesian', id, make, model, broken, config, { steps: 5, ...options })
 
 const variational: readonly ObservableCase[] = [
-  vi('sviMethod', inference.sviMethod, sound, broken),
-  vi('structuredSviMethod', inference.structuredSviMethod, sound, broken),
-  vi('mixtureSviMethod', inference.mixtureSviMethod, sound, broken),
-  vi('semiImplicitSviMethod', inference.semiImplicitSviMethod, sound, broken),
-  vi('stickingTheLandingMethod', inference.stickingTheLandingMethod, sound, broken),
-  vi('renyiSviMethod', inference.renyiSviMethod, sound, broken),
-  vi('forwardKlSviMethod', inference.forwardKlSviMethod, sound, broken),
-  vi('cuboSviMethod', inference.cuboSviMethod, sound, broken),
-  vi('fDivergenceSviMethod', inference.fDivergenceSviMethod, sound, broken),
-  vi('tailAdaptiveSviMethod', inference.tailAdaptiveSviMethod, sound, broken),
+  vi('sviMethod', inference.sviMethod, sound, broken, {}, { randomSteps: true }),
+  vi('structuredSviMethod', inference.structuredSviMethod, sound, broken, {}, { randomSteps: true }),
+  vi('mixtureSviMethod', inference.mixtureSviMethod, sound, broken, {}, { randomSteps: true }),
+  vi('semiImplicitSviMethod', inference.semiImplicitSviMethod, sound, broken, {}, { randomSteps: true }),
+  vi('stickingTheLandingMethod', inference.stickingTheLandingMethod, sound, broken, {}, { randomSteps: true }),
+  vi('renyiSviMethod', inference.renyiSviMethod, sound, broken, {}, { randomSteps: true }),
+  vi('forwardKlSviMethod', inference.forwardKlSviMethod, sound, broken, {}, { randomSteps: true }),
+  vi('cuboSviMethod', inference.cuboSviMethod, sound, broken, {}, { randomSteps: true }),
+  vi('fDivergenceSviMethod', inference.fDivergenceSviMethod, sound, broken, {}, { randomSteps: true }),
+  vi('tailAdaptiveSviMethod', inference.tailAdaptiveSviMethod, sound, broken, {}, { randomSteps: true }),
   vi('discreteSviMethod', inference.discreteSviMethod, coin(2.5), coin(Number.NaN)),
-  vi('vimcoSviMethod', inference.vimcoSviMethod, coin(2.5), coin(Number.NaN)),
-  vi('relaxedSviMethod', inference.relaxedSviMethod, coin(2.5), coin(Number.NaN)),
-  vi('straightThroughSviMethod', inference.straightThroughSviMethod, coin(2.5), coin(Number.NaN)),
+  vi('vimcoSviMethod', inference.vimcoSviMethod, coin(2.5), coin(Number.NaN), {}, { randomSteps: true }),
+  vi('relaxedSviMethod', inference.relaxedSviMethod, coin(2.5), coin(Number.NaN), {}, { randomSteps: true }),
+  vi(
+    'straightThroughSviMethod',
+    inference.straightThroughSviMethod,
+    coin(2.5),
+    coin(Number.NaN),
+    {},
+    { randomSteps: true },
+  ),
   vi(
     'traceGraphSviMethod',
     (m: pp.Model) => inference.traceGraphSviMethod(m, { guide: switchedGuide }),
@@ -489,13 +545,22 @@ const variational: readonly ObservableCase[] = [
     (m: pp.Model) => inference.amortisedSviMethod(m, { sites: ['z'], input: () => locals }),
     perRow,
     undefined,
+    {},
+    { randomSteps: true },
   ),
 ]
 
 const fits: readonly ObservableCase[] = [
-  vi('naturalGradientSviMethod', inference.naturalGradientSviMethod, sound, broken),
-  vi('conjugateNaturalSviMethod', inference.conjugateNaturalSviMethod, sound, broken),
-  vi('graphSviMethod', inference.graphSviMethod, hierarchy, undefined, { batch: 2, localSweeps: 1 }),
+  vi('naturalGradientSviMethod', inference.naturalGradientSviMethod, sound, broken, {}, { randomSteps: true }),
+  vi('conjugateNaturalSviMethod', inference.conjugateNaturalSviMethod, sound, broken, {}, { randomSteps: true }),
+  vi(
+    'graphSviMethod',
+    inference.graphSviMethod,
+    hierarchy,
+    undefined,
+    { batch: 2, localSweeps: 1 },
+    { randomSteps: true },
+  ),
   vi('collapsedSviMethod', inference.collapsedSviMethod, models.ldaLite.bound(), undefined),
   vi(
     'boostedSviMethod',
@@ -503,14 +568,18 @@ const fits: readonly ObservableCase[] = [
     sound,
     broken,
     { inner: 5, components: 2 },
-    {
-      steps: 3,
-      skip: atCount('it fits the components asked for'),
-    },
+    { randomSteps: true, steps: 3, skip: atCount('it fits the components asked for') },
   ),
   vi('deterministicSviMethod', inference.deterministicSviMethod, sound, nowhere, { draws: 10 }, { steps: 60 }),
   vi('laplaceMethod', inference.laplaceMethod, sound, nowhere, {}, { steps: 60 }),
-  vi('pathfinderMethod', inference.pathfinderMethod, sound, broken, { numDraws: 30, elboDraws: 5 }, { steps: 60 }),
+  vi(
+    'pathfinderMethod',
+    inference.pathfinderMethod,
+    sound,
+    broken,
+    { numDraws: 30, elboDraws: 5 },
+    { randomSteps: true, steps: 60 },
+  ),
   vi(
     'svgdMethod',
     inference.svgdMethod,
@@ -534,10 +603,12 @@ const engines: readonly ObservableCase[] = [
     failure: failureFixture(() => pp.svgdProgramAlgorithm(broken, { particles: 4 })),
   }),
   bayesianCase('pathfinderAlgorithm', () => pp.pathfinderAlgorithm(sound, undefined, { elboDraws: 5, numDraws: 30 }), {
+    randomSteps: true,
     steps: 60,
     failure: failureFixture(() => pp.pathfinderAlgorithm(broken, undefined, {})),
   }),
   bayesianCase('boostedAlgorithm', () => pp.boostedAlgorithm(sound, { components: 2, inner: 5, elboDraws: 20 }), {
+    randomSteps: true,
     steps: 3,
     skip: atCount('it fits the components asked for'),
     failure: failureFixture(() => pp.boostedAlgorithm(broken, { components: 2, inner: 5 })),
@@ -549,10 +620,12 @@ const engines: readonly ObservableCase[] = [
     failure: failureFixture(() => pp.collapsedMixtureAlgorithm(mixtureModel, points(Number.NaN))),
   }),
   bayesianCase('conjugateNaturalGradientAlgorithm', () => pp.conjugateNaturalGradientAlgorithm(sound, undefined), {
+    randomSteps: true,
     steps: 4,
     failure: failureFixture(() => pp.conjugateNaturalGradientAlgorithm(broken, undefined)),
   }),
   bayesianCase('gaussianNaturalGradientAlgorithm', () => pp.gaussianNaturalGradientAlgorithm(sound, undefined), {
+    randomSteps: true,
     steps: 4,
     failure: failureFixture(() => pp.gaussianNaturalGradientAlgorithm(broken, undefined)),
   }),
@@ -602,6 +675,7 @@ export const cases: readonly ObservableCase[] = [
     failure: failureFixture(() => search(Number.NaN)),
   }),
   simulationCase('abcSmcAlgorithm', () => pp.abcSmcAlgorithm(mean(0.3), undefined, { numParticles: 30 }), {
+    randomSteps: true,
     steps: 4,
     failure: failureFixture(() => pp.abcSmcAlgorithm(mean(Number.NaN), undefined, { numParticles: 10 })),
   }),
@@ -609,6 +683,7 @@ export const cases: readonly ObservableCase[] = [
     failure: failureFixture(() => pp.emAlgorithm(groups(Number.NaN), undefined)),
   }),
   simulationCase('gibbsAlgorithm', () => pp.gibbsAlgorithm(mean(0.3), undefined), {
+    randomSteps: true,
     steps: 5,
     failure: failureFixture(() => pp.gibbsAlgorithm(mean(Number.NaN), undefined)),
   }),
@@ -616,6 +691,7 @@ export const cases: readonly ObservableCase[] = [
     failure: failureFixture(() => pp.inferDiscreteAlgorithm(coin(Number.NaN), undefined, {}, key(0))),
   }),
   bayesianCase('particleFilterAlgorithm', () => pp.particleFilterAlgorithm(walk(0), undefined, { numParticles: 20 }), {
+    randomSteps: true,
     skip: { 'R3.stop': 'it runs over the steps of the loop: a count, neither a change nor a stationarity measure' },
     failure: failureFixture(() => pp.particleFilterAlgorithm(walk(Number.NaN), undefined, { numParticles: 20 })),
   }),

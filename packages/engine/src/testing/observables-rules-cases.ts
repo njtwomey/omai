@@ -33,6 +33,7 @@ export const cases: readonly ObservableCase[] = [
     skip: combinatorial,
   }),
   solverCase('bayesianRuleListAlgorithm', () => R.bayesianRuleListAlgorithm(data, { minSupport: 0.2 }), {
+    randomSteps: true,
     steps: 50,
     skip: combinatorial,
   }),
@@ -52,6 +53,7 @@ export const cases: readonly ObservableCase[] = [
     skip: combinatorial,
   }),
   estimatorCase('bayesianRuleListClassifier', () => R.bayesianRuleListClassifier({ steps: 50 }), data, {
+    randomSteps: true,
     steps: 50,
     skip: combinatorial,
   }),

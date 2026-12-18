@@ -58,21 +58,25 @@ const counted = { R3: 'it draws or reads a set number of things: nothing is opti
 /** The cases of stats. */
 export const cases: readonly ObservableCase[] = [
   solverCase('ransacAlgorithm', ransac(0.2), {
+    randomSteps: true,
     steps: 30,
     skip: { 'R3.stop': 'the trials needed for the stop probability are a count: there is no first-order test' },
     failure: failureFixture(ransac(-1)),
   }),
   solverCase('permutationTestAlgorithm', () => S.permutationTestAlgorithm([a, b], gap, { nResamples: 199 }), {
+    randomSteps: true,
     steps: 2,
     skip: counted,
     failure: failureFixture(() => S.permutationTestAlgorithm([a, b], lostGap, { nResamples: 199 })),
   }),
   solverCase('bootstrapAlgorithm', () => S.bootstrapAlgorithm([a, b], gap, { nResamples: 199 }), {
+    randomSteps: true,
     steps: 2,
     skip: counted,
     failure: failureFixture(() => S.bootstrapAlgorithm([a, b], lostGap, { nResamples: 199 })),
   }),
   solverCase('permutationNullAlgorithm', () => T.permutationNullAlgorithm('demo', 200, 10, (p) => p[0] ?? 0), {
+    randomSteps: true,
     steps: 2,
     skip: counted,
     failure: failureFixture(() => T.permutationNullAlgorithm('demo', 200, 10, lostGap)),
@@ -82,7 +86,11 @@ export const cases: readonly ObservableCase[] = [
     skip: counted,
     failure: failureFixture(() => T.sprtAlgorithm(a, { logLikelihoodRatio: () => Number.NaN })),
   }),
-  onlineCase('minimizationAlgorithm', () => S.minimizationAlgorithm(covariates), { steps: 20, skip: counted }),
+  onlineCase('minimizationAlgorithm', () => S.minimizationAlgorithm(covariates), {
+    randomSteps: true,
+    steps: 20,
+    skip: counted,
+  }),
   solverCase('kdeBandwidthAlgorithm', () => S.kdeBandwidthAlgorithm(covariates, { tol: 1e-2 }), {
     steps: 30,
     skip: { 'R7.failure': 'the rows are checked to have a covariance before it starts' },

@@ -42,8 +42,11 @@ const table: ObservableCase[] = [
     steps,
     failure: failureFixture(() => sketches.p2Algorithm({ p: 0.5, items: lost })),
   }),
-  simulationCase('reservoirAlgorithm', () => sketches.reservoirAlgorithm({ length: 60, k: 5 }), { steps }),
-  simulationCase('skipListAlgorithm', () => sketches.skipListAlgorithm({ keys: stream }), { steps }),
+  simulationCase('reservoirAlgorithm', () => sketches.reservoirAlgorithm({ length: 60, k: 5 }), {
+    randomSteps: true,
+    steps,
+  }),
+  simulationCase('skipListAlgorithm', () => sketches.skipListAlgorithm({ keys: stream }), { randomSteps: true, steps }),
   simulationCase('spaceSavingAlgorithm', () => sketches.spaceSavingAlgorithm({ items: stream, k: 4 }), { steps }),
 ]
 

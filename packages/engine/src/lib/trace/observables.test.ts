@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { uniform } from '../random/index.ts'
 import { dict } from '../space/index.ts'
 import type { Algorithm } from './algorithm.ts'
 import { derived, scalar } from './contract.ts'
@@ -299,6 +300,46 @@ describe('the observability check', () => {
     )
     expect(r10(later)).toEqual([])
     expect(r10(solverCase('halving', () => halving()))).toEqual([])
+  })
+
+  it('R11 finds two runs on one seed that record different tapes', () => {
+    let calls = 0
+    const c = solverCase('halving', () => halving({ step: (x) => x / 2 + (calls++ % 3) * 1e-3 }))
+    expect(failing(c)).toContain('R11')
+  })
+
+  it('R12 to R14 pass a random walk that draws from the step key, which a fork on another seed leaves', () => {
+    const walk = halving({ step: (x, ctx) => x / 2 + (uniform(ctx.key, [1]).data[0] ?? 0) * 1e-3 })
+    expect(checkObservables(solverCase('halving', () => walk, { randomSteps: true }))).toEqual([])
+  })
+
+  it('R13 finds a step that leans on what init left behind, which a run resumed from a checkpoint never ran', () => {
+    const c = solverCase('halving', () => {
+      let factor = 1
+      return halving({
+        init: () => {
+          factor = 0.5
+          return 8
+        },
+        step: (x) => x * factor,
+      })
+    })
+    expect(failing(c)).toEqual(['R13'])
+  })
+
+  it('R14 finds steps said to be random that a fork on another seed repeats, and is not asked otherwise', () => {
+    expect(failing(solverCase('halving', () => halving(), { randomSteps: true }))).toEqual(['R14'])
+    expect(failing(solverCase('halving', () => halving()))).toEqual([])
+  })
+
+  it('R12 to R14 seek and fork a method as a session', () => {
+    const method = defineMethod({
+      name: 'walk',
+      config: dict({}),
+      make: () => halving({ step: (x, ctx) => x / 2 + (uniform(ctx.key, [1]).data[0] ?? 0) * 1e-3 }),
+      contract: {},
+    })
+    expect(failing(methodCase('simulation', 'walk', () => method, { randomSteps: true }))).toEqual([])
   })
 
   it('reports a case that throws as R0 and runs nothing else', () => {

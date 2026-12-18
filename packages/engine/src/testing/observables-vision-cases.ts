@@ -170,6 +170,7 @@ export const cases: readonly ObservableCase[] = [
     },
   ),
   simulationCase('essentialRansacAlgorithm', () => vision.essentialRansacAlgorithm(left, right, K), {
+    randomSteps: true,
     steps: 30,
   }),
   solverCase('bundleAdjustmentAlgorithm', () => vision.bundleAdjustmentAlgorithm(scene, K), {

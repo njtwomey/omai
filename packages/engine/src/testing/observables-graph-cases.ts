@@ -80,7 +80,10 @@ const algorithms: ObservableCase[] = [
     steps: 100,
     skip: finite,
   }),
-  simulationCase('blockGrowthAlgorithm', () => graph.blockGrowthAlgorithm(8, [1], [[0.5]]), { steps: 100 }),
+  simulationCase('blockGrowthAlgorithm', () => graph.blockGrowthAlgorithm(8, [1], [[0.5]]), {
+    randomSteps: true,
+    steps: 100,
+  }),
   simulationCase('bondPercolationAlgorithm', () => graph.bondPercolationAlgorithm(4), { steps: 100 }),
   solverCase('boruvkaAlgorithm', () => graph.boruvkaAlgorithm(roads()), { skip: finite }),
   simulationCase('boundedConfidenceAlgorithm', () => graph.boundedConfidenceAlgorithm(grid(), initial, 1), {
@@ -113,7 +116,9 @@ const algorithms: ObservableCase[] = [
     failure: failureFixture(() => graph.hitsAlgorithm(pipes(), { start: [1, Number.NaN, 1, 1] })),
   }),
   solverCase('hopcroftKarpAlgorithm', () => graph.hopcroftKarpAlgorithm(pairs()), { skip: finite }),
-  simulationCase('independentCascadeAlgorithm', () => graph.independentCascadeAlgorithm(path(), [0], 0.9)),
+  simulationCase('independentCascadeAlgorithm', () => graph.independentCascadeAlgorithm(path(), [0], 0.9), {
+    randomSteps: true,
+  }),
   solverCase('influenceMaximisationAlgorithm', () => graph.influenceMaximisationAlgorithm(grid(), 2, { samples: 5 }), {
     skip: { 'R3.stop': 'it ends when it has chosen k seeds' },
   }),
@@ -125,6 +130,7 @@ const algorithms: ObservableCase[] = [
   solverCase('kosarajuAlgorithm', () => graph.kosarajuAlgorithm(cycles()), { steps: 60, skip: finite }),
   solverCase('kruskalAlgorithm', () => graph.kruskalAlgorithm(roads()), { skip: finite }),
   solverCase('leidenAlgorithm', () => graph.leidenAlgorithm(club()), {
+    randomSteps: true,
     skip: { 'R3.stop': 'it stops when no node moves' },
   }),
   simulationCase('linearThresholdAlgorithm', () => graph.linearThresholdAlgorithm(path(), [0], { threshold: 0.5 })),
@@ -138,6 +144,7 @@ const algorithms: ObservableCase[] = [
   }),
   solverCase('minCostFlowAlgorithm', () => graph.minCostFlowAlgorithm(pipes(), supply), { skip: finite }),
   simulationCase('networkEpidemicAlgorithm', () => graph.networkEpidemicAlgorithm(grid(), { beta: 1, gamma: 0.5 }), {
+    randomSteps: true,
     steps: 100,
   }),
   solverCase('pagerankAlgorithm', () => graph.pagerankAlgorithm(club()), {
@@ -151,9 +158,12 @@ const algorithms: ObservableCase[] = [
     { steps: 100 },
   ),
   simulationCase('percolationAlgorithm', () => graph.percolationAlgorithm(grid(), { mode: 'bond' }), { steps: 100 }),
-  simulationCase('preferentialAttachmentAlgorithm', () => graph.preferentialAttachmentAlgorithm(12, 2), { steps: 100 }),
+  simulationCase('preferentialAttachmentAlgorithm', () => graph.preferentialAttachmentAlgorithm(12, 2), {
+    randomSteps: true,
+    steps: 100,
+  }),
   solverCase('primAlgorithm', () => graph.primAlgorithm(roads()), { skip: finite }),
-  simulationCase('rewiringAlgorithm', () => graph.rewiringAlgorithm(10, 4, 0.3), { steps: 100 }),
+  simulationCase('rewiringAlgorithm', () => graph.rewiringAlgorithm(10, 4, 0.3), { randomSteps: true, steps: 100 }),
   simulationCase('sitePercolationAlgorithm', () => graph.sitePercolationAlgorithm(4), { steps: 100 }),
   solverCase('spectralEmbeddingAlgorithm', () => graph.spectralEmbeddingAlgorithm(club(), 2), {
     steps: 300,
@@ -169,6 +179,7 @@ const algorithms: ObservableCase[] = [
     skip: finite,
   }),
   simulationCase('voterModelAlgorithm', () => graph.voterModelAlgorithm(graph.completeGraph(6), { initial: 0.5 }), {
+    randomSteps: true,
     steps: 1000,
   }),
   solverCase(

@@ -109,6 +109,7 @@ const algorithms: ObservableCase[] = [
         { steps: 5, reference: [[0, 0]] },
       ),
     {
+      randomSteps: true,
       steps: 6,
       skip: {
         'R3.objective':
@@ -131,36 +132,59 @@ const algorithms: ObservableCase[] = [
     failure: failureFixture(() => stochastic.pathAlgorithm(lostPath)),
   }),
   simulationCase('birthDeathAlgorithm', () => stochastic.birthDeathAlgorithm(rates, 5, 1), {
+    randomSteps: true,
     steps: 100,
     failure: failureFixture(() => stochastic.birthDeathAlgorithm({ birth: () => nan, death: () => nan }, 5, 1)),
   }),
-  simulationCase('ctmcAlgorithm', () => stochastic.ctmcAlgorithm(flip, 0, 3), { steps: 100 }),
-  simulationCase('galtonWatsonAlgorithm', () => stochastic.galtonWatsonAlgorithm([0.25, 0.25, 0.5], { paths: 3 })),
-  simulationCase('gamblersRuinAlgorithm', () => stochastic.gamblersRuinAlgorithm(2, 4, 0.5, 10), { steps: 100 }),
-  simulationCase('selfAvoidingWalkAlgorithm', () => stochastic.selfAvoidingWalkAlgorithm(2, 10), { steps: 8 }),
-  simulationCase('chineseRestaurantAlgorithm', () => stochastic.chineseRestaurantAlgorithm(1)),
-  simulationCase('polyaUrnAlgorithm', () => stochastic.polyaUrnAlgorithm(1, normal(0, 1))),
-  simulationCase('indianBuffetAlgorithm', () => stochastic.indianBuffetAlgorithm(2)),
-  simulationCase('queueAlgorithm', () => stochastic.queueAlgorithm(queue)),
-  simulationCase('poissonProcessAlgorithm', () => stochastic.poissonProcessAlgorithm(3, 2), { steps: 100 }),
+  simulationCase('ctmcAlgorithm', () => stochastic.ctmcAlgorithm(flip, 0, 3), { randomSteps: true, steps: 100 }),
+  simulationCase('galtonWatsonAlgorithm', () => stochastic.galtonWatsonAlgorithm([0.25, 0.25, 0.5], { paths: 3 }), {
+    randomSteps: true,
+  }),
+  simulationCase('gamblersRuinAlgorithm', () => stochastic.gamblersRuinAlgorithm(2, 4, 0.5, 10), {
+    randomSteps: true,
+    steps: 100,
+  }),
+  simulationCase('selfAvoidingWalkAlgorithm', () => stochastic.selfAvoidingWalkAlgorithm(2, 10), {
+    randomSteps: true,
+    steps: 8,
+  }),
+  simulationCase('chineseRestaurantAlgorithm', () => stochastic.chineseRestaurantAlgorithm(1), { randomSteps: true }),
+  simulationCase('polyaUrnAlgorithm', () => stochastic.polyaUrnAlgorithm(1, normal(0, 1)), { randomSteps: true }),
+  simulationCase('indianBuffetAlgorithm', () => stochastic.indianBuffetAlgorithm(2), { randomSteps: true }),
+  simulationCase('queueAlgorithm', () => stochastic.queueAlgorithm(queue), { randomSteps: true }),
+  simulationCase('poissonProcessAlgorithm', () => stochastic.poissonProcessAlgorithm(3, 2), {
+    randomSteps: true,
+    steps: 100,
+  }),
   simulationCase('thinningAlgorithm', () => stochastic.thinningAlgorithm(() => 1, 3, 2), {
+    randomSteps: true,
     steps: 100,
     failure: failureFixture(() => stochastic.thinningAlgorithm(() => nan, 3, 2)),
   }),
-  simulationCase('renewalProcessAlgorithm', () => stochastic.renewalProcessAlgorithm(gamma(2, 2), 5), { steps: 100 }),
-  simulationCase('hawkesProcessAlgorithm', () => stochastic.hawkesProcessAlgorithm(hawkes, 5), { steps: 200 }),
+  simulationCase('renewalProcessAlgorithm', () => stochastic.renewalProcessAlgorithm(gamma(2, 2), 5), {
+    randomSteps: true,
+    steps: 100,
+  }),
+  simulationCase('hawkesProcessAlgorithm', () => stochastic.hawkesProcessAlgorithm(hawkes, 5), {
+    randomSteps: true,
+    steps: 200,
+  }),
   simulationCase(
     'coxProcessAlgorithm',
     () => stochastic.coxProcessAlgorithm(key(0), () => ({ intensity: () => 2, max: 2 }), 4).algorithm,
-    { steps: 100 },
+    { randomSteps: true, steps: 100 },
   ),
-  simulationCase('pointProcess', () => stochastic.pointProcess({ kind: 'hawkes' }, 10), { steps: 500 }),
+  simulationCase('pointProcess', () => stochastic.pointProcess({ kind: 'hawkes' }, 10), {
+    randomSteps: true,
+    steps: 500,
+  }),
   solverCase('hawkesEmAlgorithm', () => stochastic.hawkesEmAlgorithm(events, 7, start)),
   simulationCase('dppAlgorithm', () => stochastic.dppAlgorithm(key(0), kernel)),
   simulationCase('diffusionSampler', () => stochastic.diffusionSampler({ ...image, model: still }), {
     failure: failureFixture(() => stochastic.diffusionSampler({ ...image, model: lostModel })),
   }),
   simulationCase('ddpmSampler', () => stochastic.ddpmSampler({ ...image, model: still }), {
+    randomSteps: true,
     failure: failureFixture(() => stochastic.ddpmSampler({ ...image, model: lostModel })),
   }),
   simulationCase('ddimSampler', () => stochastic.ddimSampler({ ...image, model: still }), {
@@ -169,12 +193,20 @@ const algorithms: ObservableCase[] = [
   simulationCase('unmaskSampler', () => stochastic.unmaskSampler(unmask), {
     failure: failureFixture(() => stochastic.unmaskSampler({ ...unmask, predict: lostPredict })),
   }),
-  trainerCase('diffusionTrainer', () => diffusion(rows), { failure: failureFixture(() => diffusion(lostRows)) }),
-  trainerCase('flowMatchingTrainer', () => flow(rows), { failure: failureFixture(() => flow(lostRows)) }),
+  trainerCase('diffusionTrainer', () => diffusion(rows), {
+    randomSteps: true,
+    failure: failureFixture(() => diffusion(lostRows)),
+  }),
+  trainerCase('flowMatchingTrainer', () => flow(rows), {
+    randomSteps: true,
+    failure: failureFixture(() => flow(lostRows)),
+  }),
   trainerCase('consistencyTrainer', () => consistency(rows), {
+    randomSteps: true,
     failure: failureFixture(() => consistency(lostRows)),
   }),
   trainerCase('progressiveDistillation', () => progressive(rows), {
+    randomSteps: true,
     failure: failureFixture(() => progressive(lostRows)),
   }),
 ]

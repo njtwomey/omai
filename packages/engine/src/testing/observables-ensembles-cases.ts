@@ -84,6 +84,7 @@ export const cases: readonly ObservableCase[] = [
     'averagingAlgorithm',
     () => E.averagingAlgorithm('mean', { y: new Float64Array(24), k: 0 }, { nEstimators: 3, bootstrap: true }, member),
     {
+      randomSteps: true,
       skip: independent,
       failure: failureFixture(() =>
         E.averagingAlgorithm(
@@ -98,7 +99,7 @@ export const cases: readonly ObservableCase[] = [
   solverCase(
     'randomTreesEmbeddingAlgorithm',
     () => E.randomTreesEmbeddingAlgorithm(unlabelled, { nEstimators: 3, maxDepth: 2, minSamplesSplit: 2 }),
-    { skip: { R3: 'random splits fit nothing: there is no objective and no stop test' } },
+    { randomSteps: true, skip: { R3: 'random splits fit nothing: there is no objective and no stop test' } },
   ),
   // A pass over fitted trees: each is refilled from the new rows, and the error is read after each.
   solverCase(
@@ -137,6 +138,7 @@ export const cases: readonly ObservableCase[] = [
   ),
   // A posterior sampler optimises nothing and runs its sweeps to the count.
   solverCase('bartAlgorithm', () => E.bartAlgorithm(regression, { trees: 4, burn: 2, draws: 4 }), {
+    randomSteps: true,
     skip: {
       'R3.objective': 'a sampler of a posterior: nothing is optimised',
       'R3.stop': 'it runs its burn-in and its draws: there is nothing to test for',
@@ -151,36 +153,48 @@ export const cases: readonly ObservableCase[] = [
   }),
   estimatorCase('adaBoostClassifier', () => E.adaBoostClassifier({ nEstimators: 5 }), binary, { skip: reweighting }),
   estimatorCase('adaBoostRegressor', () => E.adaBoostRegressor({ nEstimators: 5 }), regression, {
+    randomSteps: true,
     skip: reweighting,
   }),
   estimatorCase('rusBoostClassifier', () => E.rusBoostClassifier({ nEstimators: 5 }), binary, { skip: reweighting }),
-  estimatorCase('baggingClassifier', () => E.baggingClassifier({ nEstimators: 5 }), binary, { skip: independent }),
+  estimatorCase('baggingClassifier', () => E.baggingClassifier({ nEstimators: 5 }), binary, {
+    randomSteps: true,
+    skip: independent,
+  }),
   estimatorCase('baggingRegressor', () => E.baggingRegressor({ nEstimators: 5 }), regression, {
+    randomSteps: true,
     skip: independent,
   }),
   estimatorCase('balancedBaggingClassifier', () => E.balancedBaggingClassifier({ nEstimators: 5 }), binary, {
+    randomSteps: true,
     skip: independent,
   }),
   estimatorCase('easyEnsembleClassifier', () => E.easyEnsembleClassifier({ nEstimators: 3 }), binary, {
     skip: reweighting,
   }),
   estimatorCase('balancedRandomForestClassifier', () => E.balancedRandomForestClassifier({ nEstimators: 5 }), binary, {
+    randomSteps: true,
     skip: independent,
   }),
   estimatorCase('randomForestClassifier', () => E.randomForestClassifier({ nEstimators: 5 }), binary, {
+    randomSteps: true,
     skip: independent,
   }),
   estimatorCase('randomForestRegressor', () => E.randomForestRegressor({ nEstimators: 5 }), regression, {
+    randomSteps: true,
     skip: independent,
     failure: failureFixture(() => algorithmOf(E.randomForestRegressor({ nEstimators: 5 }), hugeRegression)),
   }),
   estimatorCase('extraTreesClassifier', () => E.extraTreesClassifier({ nEstimators: 5 }), binary, {
+    randomSteps: true,
     skip: independent,
   }),
   estimatorCase('extraTreesRegressor', () => E.extraTreesRegressor({ nEstimators: 5 }), regression, {
+    randomSteps: true,
     skip: independent,
   }),
   estimatorCase('randomTreesEmbedding', () => E.randomTreesEmbedding({ nEstimators: 5 }), unlabelled, {
+    randomSteps: true,
     skip: { R3: 'random splits fit nothing: there is no objective and no stop test' },
   }),
   estimatorCase('quantileForest', () => E.quantileForest({ nEstimators: 5 }), regression, {

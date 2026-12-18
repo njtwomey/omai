@@ -284,6 +284,7 @@ export const cases: readonly ObservableCase[] = [
     failure: failureFixture(() => alsCompletionAlgorithm(observedNan, { rank: 1 })),
   }),
   solverCase('sgdCompletionAlgorithm', () => sgdCompletionAlgorithm(observed, { rank: 1, learningRate: 0.05 }), {
+    randomSteps: true,
     steps: 5,
     skip: skip.sweeps,
     failure: failureFixture(() => sgdCompletionAlgorithm(observedNan, { rank: 1, learningRate: 0.05 })),
@@ -294,6 +295,7 @@ export const cases: readonly ObservableCase[] = [
     failure: failureFixture(() => implicitAlsAlgorithm(observed, { rank: 1, alpha: 1e308 })),
   }),
   solverCase('svdppAlgorithm', () => svdppAlgorithm(observed, { rank: 1, learningRate: 0.05 }), {
+    randomSteps: true,
     steps: 5,
     skip: skip.sweeps,
     failure: failureFixture(() => svdppAlgorithm(observedNan, { rank: 1, learningRate: 0.05 })),
@@ -378,6 +380,7 @@ export const cases: readonly ObservableCase[] = [
     failure: failureFixture(() => stationaryAlgorithm(spd, rhsNan, { method: 'jacobi' })),
   }),
   solverCase('residualQuantiserAlgorithm', () => residualQuantiserAlgorithm(points, { levels: 3, codewords: 2 }), {
+    randomSteps: true,
     steps: 5,
     failure: failureFixture(() => residualQuantiserAlgorithm(pointsNan, { levels: 3, codewords: 2 })),
   }),

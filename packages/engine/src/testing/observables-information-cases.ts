@@ -109,8 +109,10 @@ const procedures: ObservableCase[] = [
   simulationCase('arithmeticEncoderAlgorithm', () => information.arithmeticEncoderAlgorithm(message, spec), {
     steps: 10,
   }),
-  simulationCase('bottleneckCurveAlgorithm', () =>
-    information.bottleneckCurveAlgorithm(joint, [0.5, 2, 8], { clusters: 2, iterations: 50 }),
+  simulationCase(
+    'bottleneckCurveAlgorithm',
+    () => information.bottleneckCurveAlgorithm(joint, [0.5, 2, 8], { clusters: 2, iterations: 50 }),
+    { randomSteps: true },
   ),
   simulationCase('huffmanAlgorithm', () => information.huffmanAlgorithm([0.5, 0.25, 0.25])),
   simulationCase('lempelZivComplexityAlgorithm', () => information.lempelZivComplexityAlgorithm('1001111011000010'), {

@@ -17,13 +17,16 @@ const mazes: readonly MazeAlgorithmName[] = [
   'division',
 ]
 
+// The generators whose later steps still draw on the case's small grid: a fork on another seed carves another maze.
+const randomMazes: readonly MazeAlgorithmName[] = ['prim', 'wilson', 'aldousBroder', 'eller', 'sidewinder', 'division']
+
 export const cases: readonly ObservableCase[] = [
   simulationCase('caveAlgorithm', () => caveAlgorithm({ rows: 10, cols: 12 }), { steps: 8 }),
   ...mazes.map((algorithm) =>
     simulationCase(
       algorithm === 'backtracker' ? 'mazeAlgorithm' : `mazeAlgorithm:${algorithm}`,
       () => mazeAlgorithm({ rows: 4, cols: 4, algorithm }),
-      { steps: 2000 },
+      { steps: 2000, ...(randomMazes.includes(algorithm) ? { randomSteps: true } : {}) },
     ),
   ),
   pathCase('cave', (tracer, policy) => cave(key(2), { rows: 10, cols: 12, tracer, policy })),

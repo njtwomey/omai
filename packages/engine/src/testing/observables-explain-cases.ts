@@ -171,6 +171,7 @@ export const cases: readonly ObservableCase[] = [
     { failure: failureFixture(() => explain.permutationImportanceAlgorithm(fitted(lost), importanceData, importance)) },
   ),
   simulationCase('anchorsAlgorithm', () => explain.anchorsAlgorithm(positive, [8, 1], train), {
+    randomSteps: true,
     failure: failureFixture(() => explain.anchorsAlgorithm(lost, [8, 1], train)),
   }),
   simulationCase('trepanAlgorithm', () => explain.trepanAlgorithm(half, unit, { sMin: 20 }), {

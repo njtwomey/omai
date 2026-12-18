@@ -70,6 +70,7 @@ export const cases: readonly ObservableCase[] = [
     failure: failureFixture(() => C.lloydAlgorithm(hugeBlobs, hugeStart)),
   }),
   solverCase('miniBatchKMeansAlgorithm', () => C.miniBatchKMeansAlgorithm(blobs, start, 6), {
+    randomSteps: true,
     steps: 10,
     failure: failureFixture(() => C.miniBatchKMeansAlgorithm(hugeBlobs, hugeStart, 6)),
   }),
@@ -78,6 +79,7 @@ export const cases: readonly ObservableCase[] = [
     failure: failureFixture(() => C.pamAlgorithm(hugeBlobs, { nClusters: 3 })),
   }),
   solverCase('claraAlgorithm', () => C.claraAlgorithm(blobs, { nClusters: 3, sampleSize: 6 }), {
+    randomSteps: true,
     steps: 5,
     skip: { 'R3.stop': fixedSamples },
     failure: failureFixture(() => C.claraAlgorithm(hugeBlobs, { nClusters: 3, sampleSize: 6 })),
@@ -101,6 +103,7 @@ export const cases: readonly ObservableCase[] = [
     },
   ),
   solverCase('consensusAlgorithm', () => C.consensusAlgorithm(blobs, { nClusters: 3, runs: 6 }), {
+    randomSteps: true,
     steps: 8,
     skip: {
       R3: 'resampling minimises nothing: it counts how often two rows share a cluster',
@@ -130,6 +133,7 @@ export const cases: readonly ObservableCase[] = [
     () => C.miniBatchKMeans.with({ nClusters: 3, init: start, batchSize: 6, maxIter: 8 }),
     points,
     {
+      randomSteps: true,
       steps: 10,
       failure: failureFixture(() => C.miniBatchKMeansAlgorithm(hugeBlobs, hugeStart, 6)),
     },
@@ -139,20 +143,19 @@ export const cases: readonly ObservableCase[] = [
     failure: failureFixture(() => C.elkanAlgorithm(hugeBlobs, hugeStart)),
   }),
   estimatorCase('bisectingKMeans', () => C.bisectingKMeans.with({ nClusters: 3 }), points, {
+    randomSteps: true,
     steps: 10,
     skip: { 'R3.stop': splitsToK },
   }),
   estimatorCase('kernelKMeans', () => C.kernelKMeans.with({ nClusters: 3, gamma: 0.1, nInit: 1 }), points, {
+    randomSteps: true,
     steps: 30,
   }),
   estimatorCase(
     'copKMeans',
     () => C.copKMeans.with({ nClusters: 3, mustLink: [[0, 3]], cannotLink: [[0, 1]] }),
     points,
-    {
-      steps: 30,
-      failure: failureFixture(() => C.copKMeansAlgorithm(hugeBlobs, hugeStart, {})),
-    },
+    { randomSteps: true, steps: 30, failure: failureFixture(() => C.copKMeansAlgorithm(hugeBlobs, hugeStart, {})) },
   ),
   estimatorCase('fuzzyCMeans', () => C.fuzzyCMeans.with({ nClusters: 3 }), points, {
     steps: 30,
@@ -258,6 +261,7 @@ export const cases: readonly ObservableCase[] = [
     steps: 40,
   }),
   estimatorCase('spectralClustering', () => C.spectralClustering.with({ nClusters: 3, gamma: 0.2 }), points, {
+    randomSteps: true,
     steps: 30,
   }),
   estimatorCase('spectralCoclustering', () => C.spectralCoclustering.with({ nClusters: 2, nInit: 2 }), blocks, {

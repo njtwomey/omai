@@ -7,6 +7,7 @@ import {
   completenessProblems,
   inspectObservables,
   type MetadataCounts,
+  type ObservableBaseExemption,
   type ObservableCase,
   type ObservableExemption,
   type ObservableExemptions,
@@ -68,6 +69,10 @@ const DAY_ONE: Readonly<Record<string, string>> = {
   'R8.method': 'day one: a plain estimator with no method and no session (O-F04)',
   'R8.described': 'day one: a derived or frame path has no description (O-F09)',
   'R8.probe': 'day one: a cheap probe does not answer',
+  R11: 'day one: two runs on the same seed record different tapes',
+  R12: 'day one: a state sought at a past step differs from a fresh run stopped there',
+  R13: 'day one: a fork on the same options does not continue like the run',
+  R14: 'day one: a fork on another seed continues like the run, though the steps are random',
 }
 
 const why = (rule: string): string => DAY_ONE[rule] ?? DAY_ONE[rule.split('.')[0] ?? rule] ?? 'day one'
@@ -100,13 +105,27 @@ export function exemptionsSource(domain: string, exemptions: ObservableExemption
     '',
     '/** A case is listed under a rule while it fails it; the test says to remove it once it passes. */',
     'export const exemptions: ObservableExemptions = {',
-    '  rules: [',
   ]
+  // An empty list is printed on one line, as biome prints it.
+  out.push(exemptions.rules.length === 0 ? '  rules: [],' : '  rules: [')
   for (const group of exemptions.rules) {
     out.push('    {', `      rule: ${quote(group.rule)},`, `      why: ${quote(group.why)},`)
     out.push(...list('      ', 'cases: ', group.cases.map(quote)), '    },')
   }
-  out.push('  ],', '  floors: [')
+  if (exemptions.rules.length > 0) out.push('  ],')
+  if ((exemptions.bases ?? []).length > 0) {
+    out.push('  bases: [')
+    for (const group of exemptions.bases ?? [])
+      out.push(
+        '    {',
+        `      rule: ${quote(group.rule)},`,
+        `      base: ${quote(group.base)},`,
+        `      why: ${quote(group.why)},`,
+        '    },',
+      )
+    out.push('  ],')
+  }
+  out.push('  floors: [')
   for (const [id, ...counts] of exemptions.floors) out.push(`    [${quote(id)}, ${counts.join(', ')}],`)
   out.push('  ],', '}', '')
   return out.join('\n')
@@ -127,16 +146,30 @@ function rewritten(
     for (const rule of new Set((inspected.get(c.id)?.problems ?? []).map(ruleOf))) {
       failing.set(rule, [...(failing.get(rule) ?? []), c.id])
     }
+  const baseOf = new Map(cases.map((c) => [c.id, c.base]))
+  // A base with two or more cases failing a rule is exempt as one entry, and its cases are not listed under the rule.
+  const collapsed = (ids: readonly string[]): string[] =>
+    [...new Set(ids.map((id) => baseOf.get(id)))].filter(
+      (base): base is string => base !== undefined && ids.filter((id) => baseOf.get(id) === base).length > 1,
+    )
+  const bases: ObservableBaseExemption[] =
+    mode === 'day-one'
+      ? [...failing.entries()]
+          .sort(([a], [b]) => a.localeCompare(b))
+          .flatMap(([rule, ids]) => collapsed(ids).map((base) => ({ rule, base, why: why(rule) })))
+      : (before.bases ?? []).filter((g) => (failing.get(g.rule) ?? []).some((id) => baseOf.get(id) === g.base))
+  const covered = (rule: string, id: string): boolean => bases.some((g) => g.rule === rule && g.base === baseOf.get(id))
   const rules: ObservableExemption[] =
     mode === 'day-one'
       ? [...failing.entries()]
           .sort(([a], [b]) => a.localeCompare(b))
-          .map(([rule, ids]) => ({ rule, why: why(rule), cases: ids }))
+          .map(([rule, ids]) => ({ rule, why: why(rule), cases: ids.filter((id) => !covered(rule, id)) }))
+          .filter((g) => g.cases.length > 0)
       : before.rules
           .map((g) => ({ ...g, cases: g.cases.filter((id) => failing.get(g.rule)?.includes(id) === true) }))
           .filter((g) => g.cases.length > 0)
   const floors = cases.map((c) => [c.id, ...countsOf(inspected.get(c.id)?.metadata)] as const)
-  return { rules, floors }
+  return bases.length > 0 ? { rules, bases, floors } : { rules, floors }
 }
 
 /**
@@ -175,8 +208,11 @@ export function observableSuite(suite: ObservableSuite): void {
       it(c.id, () => {
         const found = inspected.get(c.id) as ObservableInspection
         const exempt = new Set(active.rules.filter((g) => g.cases.includes(c.id)).map((g) => g.rule))
+        // A base's exemption covers its cases that fail the rule; one of them passing is no news (the base test below
+        // says when none fails any more).
+        const byBase = new Set((active.bases ?? []).filter((g) => g.base === c.base).map((g) => g.rule))
         const failing = new Set(found.problems.map(ruleOf))
-        const unexpected = found.problems.filter((p) => !exempt.has(ruleOf(p)))
+        const unexpected = found.problems.filter((p) => !exempt.has(ruleOf(p)) && !byBase.has(ruleOf(p)))
         const stale = [...exempt].filter((rule) => !failing.has(rule))
         const floor = active.floors.find(([id]) => id === c.id)
         const now = countsOf(found.metadata)
@@ -201,8 +237,13 @@ export function observableSuite(suite: ObservableSuite): void {
 
     it('the exemptions name cases and rules that exist', () => {
       const ids = new Set(cases.map((c) => c.id))
-      const rules = new Set(['R1', 'R2', 'R3', 'R4', 'R5', 'R6', 'R7', 'R8', 'R10'])
+      const rules = new Set(['R1', 'R2', 'R3', 'R4', 'R5', 'R6', 'R7', 'R8', 'R10', 'R11', 'R12', 'R13', 'R14'])
+      const bases = new Set(cases.flatMap((c) => (c.base === undefined ? [] : [c.base])))
       const problems = [
+        ...(active.bases ?? []).flatMap((g) => [
+          ...(rules.has(g.rule.split('.')[0] ?? '') ? [] : [`unknown rule ${g.rule}`]),
+          ...(bases.has(g.base) ? [] : [`${g.rule} exempts the base ${g.base}, which no case is built on`]),
+        ]),
         ...active.rules.flatMap((g) => [
           ...(rules.has(g.rule.split('.')[0] ?? '') ? [] : [`unknown rule ${g.rule}`]),
           ...g.cases.filter((id) => !ids.has(id)).map((id) => `${g.rule} exempts ${id}, which is not a case`),
@@ -210,6 +251,16 @@ export function observableSuite(suite: ObservableSuite): void {
         ...active.floors.filter(([id]) => !ids.has(id)).map(([id]) => `a floor for ${id}, which is not a case`),
       ]
       expect(problems).toEqual([])
+    })
+
+    it('every exemption of a base still explains a case of it that fails the rule', () => {
+      const stale = (active.bases ?? []).filter(
+        (g) =>
+          !cases.some(
+            (c) => c.base === g.base && (inspected.get(c.id)?.problems ?? []).some((p) => ruleOf(p) === g.rule),
+          ),
+      )
+      expect(stale.map((g) => `${g.rule} of ${g.base} (remove the exemption)`)).toEqual([])
     })
   })
 }

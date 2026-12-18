@@ -92,10 +92,12 @@ const algorithms: ObservableCase[] = [
     failure: failureFixture(() => tune.studyAlgorithm(nothing(), interval(), { maxFailures: 2 })),
   }),
   solverCase('studyAlgorithm:patience', () => study({ sampler: tune.randomSampler(), patience: 2 }), {
+    randomSteps: true,
     steps: 40,
     skip: searching,
   }),
   solverCase('tpeAlgorithm', () => tune.tpeAlgorithm(square, interval(), { nStartupTrials: 3, resolution: 11 }), {
+    randomSteps: true,
     steps: 6,
     skip: searching,
     failure: failureFixture(() => tune.tpeAlgorithm(() => Number.NaN, interval(), { resolution: 11 })),
@@ -107,13 +109,14 @@ const algorithms: ObservableCase[] = [
   }),
   solverCase('bayesianOptimisationAlgorithm:ucb', () => loop({ acquisition: 'ucb' }), { steps: 4, skip: searching }),
   solverCase('bayesianOptimisationAlgorithm:forest', () => loop({ surrogate: 'forest' }), {
+    randomSteps: true,
     steps: 5,
     skip: searching,
   }),
   solverCase(
     'bayesianOptimisationAlgorithm:constraints',
     () => loop({ constraints: [(x) => 0.5 - (x[0] ?? 0)], interleaveRandom: 2 }),
-    { steps: 4, skip: searching },
+    { randomSteps: true, steps: 4, skip: searching },
   ),
   solverCase('multiFidelityBayesianOptimisationAlgorithm', multiFidelityLoop, {
     steps: 3,
@@ -121,6 +124,7 @@ const algorithms: ObservableCase[] = [
     failure: failureFixture(() => tune.multiFidelityBayesianOptimisationAlgorithm(lostHeight, box, { grid: 9 })),
   }),
   solverCase('populationBasedTrainingAlgorithm', () => population(), {
+    randomSteps: true,
     steps: 6,
     skip: searching,
     failure: failureFixture(() => tune.populationBasedTrainingAlgorithm(nothingScored)),
@@ -128,12 +132,10 @@ const algorithms: ObservableCase[] = [
   solverCase(
     'populationBasedTrainingAlgorithm:tournament',
     () => population({ exploit: 'tournament', explore: 'resample', population: 4 }),
-    {
-      steps: 6,
-      skip: searching,
-    },
+    { randomSteps: true, steps: 6, skip: searching },
   ),
   solverCase('bohbAlgorithm', () => bohb(), {
+    randomSteps: true,
     steps: 40,
     skip: searching,
     failure: failureFixture(() =>

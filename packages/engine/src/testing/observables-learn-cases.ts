@@ -611,62 +611,76 @@ export const cases: readonly ObservableCase[] = [
     () =>
       Learn.stabilitySelection({ selector: Learn.selectKBest({ scoreFunc: Learn.fRegression, k: 1 }), nSubsamples: 6 }),
     regression,
-    { skip: { R3: resampling } },
+    { randomSteps: true, skip: { R3: resampling } },
   ),
   // networks on the trainer base
   estimatorCase('mlpClassifier', () => Learn.mlpClassifier({ hidden: [4], solver: 'gradient', epochs: 6 }), binary, {
+    base: 'observableTrainer',
+    randomSteps: true,
     steps: 6,
   }),
   estimatorCase('mlpRegressor', () => Learn.mlpRegressor({ hidden: [4], solver: 'gradient', epochs: 6 }), regression, {
+    base: 'observableTrainer',
+    randomSteps: true,
     steps: 6,
   }),
-  estimatorCase('autoencoder', () => Learn.autoencoder({ code: 1, hidden: [4], epochs: 6 }), regression, { steps: 6 }),
+  estimatorCase('autoencoder', () => Learn.autoencoder({ code: 1, hidden: [4], epochs: 6 }), regression, {
+    base: 'observableTrainer',
+    randomSteps: true,
+    steps: 6,
+  }),
   estimatorCase(
     'variationalAutoencoder',
     () => Learn.variationalAutoencoder({ latent: 2, hidden: [4], epochs: 6 }),
     regression,
-    { steps: 6 },
+    { base: 'observableTrainer', randomSteps: true, steps: 6 },
   ),
   estimatorCase(
     'vectorQuantisedAutoencoder',
     () => Learn.vectorQuantisedAutoencoder({ codes: 4, slots: 2, codeWidth: 2, hidden: [4], epochs: 6 }),
     regression,
-    { steps: 6 },
+    { base: 'observableTrainer', randomSteps: true, steps: 6 },
   ),
   estimatorCase('simclr', () => Learn.simclr({ code: 3, hidden: [4], projection: 2, epochs: 6 }), binary, {
+    base: 'observableTrainer',
+    randomSteps: true,
     steps: 6,
   }),
-  estimatorCase('byol', () => Learn.byol({ code: 3, hidden: [4], projection: 2, epochs: 6 }), binary, { steps: 6 }),
+  estimatorCase('byol', () => Learn.byol({ code: 3, hidden: [4], projection: 2, epochs: 6 }), binary, {
+    base: 'observableTrainer',
+    randomSteps: true,
+    steps: 6,
+  }),
   estimatorCase(
     'metricEncoder',
     () => Learn.metricEncoder({ code: 3, hidden: [4], steps: 6, perClass: 4 }),
     { x: xCls3, y: yCls3 },
-    { steps: 6, skip: noStop('a fixed number of steps: nothing is tested') },
+    { randomSteps: true, steps: 6, skip: noStop('a fixed number of steps: nothing is tested') },
   ),
   estimatorCase(
     'fewShotNetwork',
     () => Learn.fewShotNetwork({ code: 3, hidden: [4], steps: 6, shots: 2, queries: 2 }),
     { x: xCls3, y: yCls3 },
-    { steps: 6, skip: noStop('a fixed number of episodes: nothing is tested') },
+    { randomSteps: true, steps: 6, skip: noStop('a fixed number of episodes: nothing is tested') },
   ),
   estimatorCase(
     'dualEncoder',
     () => Learn.dualEncoder({ code: 3, steps: 6, batchSize: 8 }),
     { x: xReg, y: yMulti },
-    { steps: 6, skip: noStop('a fixed number of steps: nothing is tested') },
+    { randomSteps: true, steps: 6, skip: noStop('a fixed number of steps: nothing is tested') },
   ),
   estimatorCase(
     'semiSupervisedClassifier',
     () => Learn.semiSupervisedClassifier({ hidden: [4], steps: 6, batchSize: 8 }),
     // Four labelled rows of each class, the rest without.
     { x: xBin, y: where(greater(arange(N), 7), -1, yBin) },
-    { steps: 6, skip: noStop('a fixed number of steps: nothing is tested') },
+    { randomSteps: true, steps: 6, skip: noStop('a fixed number of steps: nothing is tested') },
   ),
   estimatorCase(
     'conditionalVariationalAutoencoder',
     () => Learn.conditionalVariationalAutoencoder({ latent: 2, hidden: [4], epochs: 6 }),
     threeClasses,
-    { steps: 6 },
+    { base: 'observableTrainer', randomSteps: true, steps: 6 },
   ),
   estimatorCase(
     'gcnClassifier',
@@ -678,25 +692,25 @@ export const cases: readonly ObservableCase[] = [
     'graphClassifier',
     () => Learn.graphClassifier({ hidden: 3, layers: 2, epochs: 2, batchSize: 3 }),
     { x: smallGraphs, y: [0, 1, 0, 1, 0, 1] },
-    { steps: 4, skip: noStop('a fixed number of epochs: nothing is tested') },
+    { randomSteps: true, steps: 4, skip: noStop('a fixed number of epochs: nothing is tested') },
   ),
   estimatorCase(
     'graphRegressor',
     () => Learn.graphRegressor({ hidden: 3, layers: 2, epochs: 2, batchSize: 3 }),
     { x: smallGraphs, y: [1, 2, 3, 4, 5, 6] },
-    { steps: 4, skip: noStop('a fixed number of epochs: nothing is tested') },
+    { randomSteps: true, steps: 4, skip: noStop('a fixed number of epochs: nothing is tested') },
   ),
   estimatorCase(
     'graphAutoencoder',
     () => Learn.graphAutoencoder({ hidden: 3, latent: 2, steps: 4, validationFraction: 0.25 }),
     { x: joined },
-    { steps: 4, skip: noStop('a fixed number of steps: nothing is tested') },
+    { randomSteps: true, steps: 4, skip: noStop('a fixed number of steps: nothing is tested') },
   ),
   estimatorCase(
     'variationalGraphAutoencoder',
     () => Learn.variationalGraphAutoencoder({ hidden: 3, latent: 2, steps: 4, validationFraction: 0.25 }),
     { x: joined },
-    { steps: 4, skip: noStop('a fixed number of steps: nothing is tested') },
+    { randomSteps: true, steps: 4, skip: noStop('a fixed number of steps: nothing is tested') },
   ),
   estimatorCase(
     'neighbourhoodLinkPredictor',
@@ -708,9 +722,14 @@ export const cases: readonly ObservableCase[] = [
     steps: 3,
     skip: byRounds,
   }),
-  solverCase('continualAlgorithm', () => Learn.continualAlgorithm(continualProblem()), { steps: 2, skip: byRounds }),
+  solverCase('continualAlgorithm', () => Learn.continualAlgorithm(continualProblem()), {
+    randomSteps: true,
+    steps: 2,
+    skip: byRounds,
+  }),
   solverCase('slimAlgorithm', () => Learn.slimAlgorithm(takenMatrix, { l1: 0.1, l2: 1 }), { steps: 6 }),
   solverCase('lightGcnAlgorithm', () => Learn.lightGcnAlgorithm(takenPairs, { rank: 4 }), {
+    randomSteps: true,
     steps: 6,
     skip: noStop('the steps are a knob: Adam on a ranking loss here has no stop test'),
   }),
@@ -718,7 +737,7 @@ export const cases: readonly ObservableCase[] = [
     'physicsInformedOscillator',
     () => Learn.physicsInformedOscillator({ hidden: [3], steps: 4, polish: 2, collocation: 8 }),
     { x: [[0], [0.5], [1]], y: [1, 0, -0.5] },
-    { steps: 6 },
+    { base: 'observableTrainer', randomSteps: true, steps: 6 },
   ),
   estimatorCase(
     'federatedClassifier',
@@ -731,6 +750,7 @@ export const cases: readonly ObservableCase[] = [
     () => Learn.continualClassifier({ tasks: 2, hidden: [3], steps: 4, batchSize: 8 }),
     binary,
     {
+      randomSteps: true,
       steps: 2,
       skip: {
         ...noStop('one step a task: the run ends when the tasks do'),
@@ -755,9 +775,7 @@ export const cases: readonly ObservableCase[] = [
     'neuralOdeClassifier',
     () => Learn.neuralOdeClassifier({ hidden: [4], epochs: 6, batchSize: 12 }),
     binary,
-    {
-      steps: 6,
-    },
+    { base: 'observableTrainer', randomSteps: true, steps: 6 },
   ),
   estimatorCase('userKnnRecommender', () => Learn.userKnnRecommender({ neighbours: 2 }), taken, {
     plain: plainFit,
@@ -771,48 +789,53 @@ export const cases: readonly ObservableCase[] = [
     steps: 6,
   }),
   estimatorCase('svdppRecommender', () => Learn.svdppRecommender({ rank: 2, epochs: 4 }), taken, {
+    randomSteps: true,
     steps: 4,
     skip: noStop('the epochs are a knob: stochastic gradient descent here has no stop test'),
   }),
   estimatorCase('lightGcnRecommender', () => Learn.lightGcnRecommender({ rank: 4, epochs: 6 }), taken, {
+    randomSteps: true,
     steps: 6,
     skip: noStop('the steps are a knob: Adam on a ranking loss here has no stop test'),
   }),
-  estimatorCase('kanClassifier', () => Learn.kanClassifier.with({ hidden: [], epochs: 6 }), binary, { steps: 6 }),
-  estimatorCase('kanRegressor', () => Learn.kanRegressor.with({ hidden: [], epochs: 6 }), regressionOne, { steps: 6 }),
-  estimatorCase('progressiveKan', () => Learn.progressiveKan.with({ stepsPerStage: 3 }), regressionOne, { steps: 12 }),
+  estimatorCase('kanClassifier', () => Learn.kanClassifier.with({ hidden: [], epochs: 6 }), binary, {
+    base: 'observableTrainer',
+    randomSteps: true,
+    steps: 6,
+  }),
+  estimatorCase('kanRegressor', () => Learn.kanRegressor.with({ hidden: [], epochs: 6 }), regressionOne, {
+    base: 'observableTrainer',
+    randomSteps: true,
+    steps: 6,
+  }),
+  estimatorCase('progressiveKan', () => Learn.progressiveKan.with({ stepsPerStage: 3 }), regressionOne, {
+    randomSteps: true,
+    steps: 12,
+  }),
   estimatorCase(
     'bayesByBackpropClassifier',
     () => Learn.bayesByBackpropClassifier.with({ hidden: [], epochs: 6 }),
     binary,
-    {
-      kind: 'bayesian',
-      steps: 6,
-    },
+    { base: 'observableTrainer', randomSteps: true, kind: 'bayesian', steps: 6 },
   ),
   estimatorCase(
     'bayesByBackpropRegressor',
     () => Learn.bayesByBackpropRegressor.with({ hidden: [], noise: 0.1, epochs: 6 }),
     regression,
-    {
-      kind: 'bayesian',
-      steps: 6,
-    },
+    { base: 'observableTrainer', randomSteps: true, kind: 'bayesian', steps: 6 },
   ),
   // Six 4 by 4 pictures: the digits of the class shift every pixel, so the classes separate.
   estimatorCase(
     'imageClassifier',
     () => Learn.imageClassifier({ epochs: 3, batchSize: 8 }),
     { x: add(reshape(yBin, [N, 1]), mul(normal(key(21), [N, 16]), 0.1)), y: yBin },
-    { steps: 9 },
+    { base: 'observableTrainer', randomSteps: true, steps: 9 },
   ),
   estimatorCase(
     'sequenceModelTrainer',
     () => Learn.sequenceModelTrainer({ dim: 8, steps: 4, batchSize: 4 }),
     sequences,
-    {
-      steps: 4,
-    },
+    { base: 'observableTrainer', randomSteps: true, steps: 4 },
   ),
   // preprocessing: scalers, encoders, features, imputers
   estimatorCase('standardScaler', () => Pre.standardScaler(), { x: xReg }, { plain: plainFit }),
@@ -975,12 +998,10 @@ export const cases: readonly ObservableCase[] = [
   solverCase(
     'degreesOfFreedomAlgorithm',
     () => Learn.degreesOfFreedomAlgorithm((y) => y, toFlat(zeros([6])), 1, { draws: 6 }),
-    {
-      steps: 6,
-      skip: { R3: study },
-    },
+    { randomSteps: true, steps: 6, skip: { R3: study } },
   ),
   solverCase('rademacherAlgorithm', () => Learn.rademacherAlgorithm(rademacherInput, { draws: 6 }), {
+    randomSteps: true,
     steps: 6,
     skip: { R3: study },
   }),
@@ -1005,7 +1026,7 @@ export const cases: readonly ObservableCase[] = [
         repeats: 6,
         key: key(0),
       }),
-    { steps: 6, skip: { R3: study } },
+    { randomSteps: true, steps: 6, skip: { R3: study } },
   ),
   solverCase('bootstrap632Algorithm', () => Sel.bootstrap632Algorithm(ols, regression, { nBootstraps: 6 }), {
     steps: 10,
@@ -1070,9 +1091,10 @@ export const cases: readonly ObservableCase[] = [
         steps: 6,
       }),
     Learn.domainAdaptationContract,
-    { steps: 6, skip: noStop(fixedSteps) },
+    { randomSteps: true, steps: 6, skip: noStop(fixedSteps) },
   ),
   contractCase('solver', 'dpSgdAlgorithm', () => dpSgd(0.01), Learn.dpSgdContract, {
+    randomSteps: true,
     steps: 6,
     skip: noStop('a fixed number of noisy steps: the privacy budget, not convergence, bounds the run'),
     // A step so long that the loss overflows: the run ends diverged (L-B4).
@@ -1108,7 +1130,7 @@ export const cases: readonly ObservableCase[] = [
       })
     },
     Learn.leakageContract,
-    { steps: 6, skip: noStop(fixedSteps) },
+    { randomSteps: true, steps: 6, skip: noStop(fixedSteps) },
   ),
   // physics-informed networks: a differential equation as the objective, the conditions as the data
   solverCase(
@@ -1143,6 +1165,7 @@ export const cases: readonly ObservableCase[] = [
         { hidden: [4], dim: 2, batchSize: 8, steps: 6, loss: 'sigmoid', temperature: 0.2 },
       ),
     {
+      randomSteps: true,
       steps: 8,
       failure: failureFixture(() =>
         Learn.contrastiveDualEncoderAlgorithm(
@@ -1156,7 +1179,7 @@ export const cases: readonly ObservableCase[] = [
     'contrastiveDualEncoder',
     () => Learn.contrastiveDualEncoder({ hidden: [4], dim: 2, batchSize: 8, steps: 6 }),
     multiOutput,
-    { steps: 8 },
+    { randomSteps: true, steps: 8 },
   ),
   // stochastic vector field mixtures: the weights over the fields and where each field takes each row
   solverCase(
@@ -1171,13 +1194,17 @@ export const cases: readonly ObservableCase[] = [
         losses: { transport: 0.1, variance: 0.1 },
       }),
     {
+      randomSteps: true,
       steps: 8,
       failure: failureFixture(() =>
         Learn.svfmAlgorithm(regressionOne, { hidden: 4, grid: 2, steps: 4, learningRate: 1e300 }),
       ),
     },
   ),
-  estimatorCase('svfm', () => Learn.svfm({ hidden: 4, grid: 2, batchSize: 12, steps: 6 }), regressionOne, { steps: 8 }),
+  estimatorCase('svfm', () => Learn.svfm({ hidden: 4, grid: 2, batchSize: 12, steps: 6 }), regressionOne, {
+    randomSteps: true,
+    steps: 8,
+  }),
   estimatorCase(
     'physicsInformedNetwork',
     () => Learn.physicsInformedNetwork.with({ problem: poisson, hidden: [4], points: 8, steps: 6 }),

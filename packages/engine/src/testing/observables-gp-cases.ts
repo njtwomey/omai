@@ -54,6 +54,7 @@ export const cases: readonly ObservableCase[] = [
   bayesianCase('laplaceAlgorithm', () => G.laplaceAlgorithm(gram(), labels)),
   bayesianCase('epAlgorithm', () => G.epAlgorithm(gram(), labels), { steps: 36 }),
   bayesianCase('svgpAlgorithm', () => G.svgpAlgorithm(regression, { inducing: 4, batch: 6, learningRate: 0.05 }), {
+    randomSteps: true,
     failure: failureFixture(() => G.svgpAlgorithm(hugeRegression, { inducing: 4, batch: 6 })),
   }),
   bayesianCase('svgpAlgorithm:natural', () =>
@@ -102,6 +103,7 @@ export const cases: readonly ObservableCase[] = [
     failure: failureFixture(() => algorithmOf(G.sparseGp.with({ inducing: 4 }), hugeRegression)),
   }),
   estimatorCase('svgp', () => G.svgp.with({ inducing: 4, batch: 6, learningRate: 0.05, maxIter: 60 }), regression, {
+    randomSteps: true,
     kind: 'bayesian',
   }),
   estimatorCase('relevanceVectorMachine', () => G.relevanceVectorMachine, regression, {

@@ -102,6 +102,7 @@ export const cases: readonly ObservableCase[] = [
 
   // the estimators solved through the solver slot
   estimatorCase('approximateKernelRidge', () => K.approximateKernelRidge({ nComponents: 6 }), regression, {
+    randomSteps: true,
     skip: { 'R3.stop': directSolve },
   }),
   estimatorCase(

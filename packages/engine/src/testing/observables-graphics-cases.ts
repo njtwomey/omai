@@ -35,6 +35,7 @@ const pose = { x: 1.5, y: 1.5, heading: 0 }
 
 export const cases: readonly ObservableCase[] = [
   simulationCase('pathTracerAlgorithm', () => pathTracerAlgorithm(scene, camera, 4, 4, { samples: 3 }), {
+    randomSteps: true,
     steps: 3,
     failure: failureFixture(() => pathTracerAlgorithm(broken, camera, 4, 4, { samples: 3 })),
   }),

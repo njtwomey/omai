@@ -71,6 +71,7 @@ export const cases: readonly ObservableCase[] = [
     failure: failureFixture(() => games.fictitiousPlayAlgorithm(unpriced())),
   }),
   onlineCase('stochasticFictitiousPlayAlgorithm', () => games.stochasticFictitiousPlayAlgorithm(rps()), {
+    randomSteps: true,
     failure: failureFixture(() => games.stochasticFictitiousPlayAlgorithm(unpriced())),
   }),
   onlineCase('bestResponseDynamicsAlgorithm', () => games.bestResponseDynamicsAlgorithm(dilemma()), {
@@ -87,6 +88,7 @@ export const cases: readonly ObservableCase[] = [
     failure: failureFixture(() => games.psroAlgorithm(unpriced(), { metaSolver: 'uniform' })),
   }),
   onlineCase('mccfrAlgorithm', () => games.mccfrAlgorithm(kuhn()), {
+    randomSteps: true,
     failure: failureFixture(() => games.mccfrAlgorithm(unpaid())),
   }),
   onlineCase('cfrAlgorithm', () => games.cfrAlgorithm(kuhn()), {
