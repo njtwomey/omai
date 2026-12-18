@@ -51,25 +51,28 @@ import {
   type Algorithm,
   type ChannelTable,
   type CountSteps,
-  channels,
+  channelSchema,
   type ObservationOf,
+  type PrefixedChannels,
+  prefixChannels,
   type RealSteps,
   stepChannels,
   type TensorSteps,
+  withRole,
 } from '../trace/index.ts'
 import {
   GAUSSIAN_MIXTURE_FIT,
+  type GaussianEmChannels,
   type GaussianMixtureFitChannels,
+  gaussianEmChannels,
   MIXTURE_PREDICT,
   type MixturePredictChannels,
 } from './channels.ts'
 import {
   type CovarianceType,
   componentLogDensities,
-  type GaussianEmChannels,
   type GaussianEmState,
   gaussianEmAlgorithm,
-  gaussianEmChannels,
   initialMixture,
   type MixtureInit,
   mixturePosterior,
@@ -209,9 +212,12 @@ const NAMING = {
     'the share of the labelled rows given their own class by the clusters they are shared among',
     'higher',
   ),
-  unnamed: stepChannels.integer('clusters no labelled row has any mass on, named for no class'),
-  clusterClass: stepChannels.float64('the class each cluster is named for, -1 for none', 'k'),
-  mass: stepChannels.float64('the responsibility of the labelled rows on each cluster, by class', 'k', 'classes'),
+  unnamed: stepChannels.integer('clusters no labelled row has any mass on, named for no class', 'lower'),
+  clusterClass: withRole('state', stepChannels.float64('the class each cluster is named for, -1 for none', 'k')),
+  mass: withRole(
+    'state',
+    stepChannels.float64('the responsibility of the labelled rows on each cluster, by class', 'k', 'classes'),
+  ),
 }
 
 /**
@@ -307,30 +313,7 @@ export function clusterThenLabelAlgorithm(
   return {
     name: 'cluster-then-label',
     config: { ...(inner.config as object), classes: c, k },
-    schema: channels({
-      metrics: {
-        logLikelihood: {
-          description: gaussianEmChannels.logLikelihood.description,
-          direction: 'higher',
-          quantity: 'objective',
-        },
-        change: { description: gaussianEmChannels.change.description, direction: 'lower', quantity: 'change' },
-        labelledAccuracy: { description: NAMING.labelledAccuracy.description, direction: 'higher' },
-        unnamed: { description: NAMING.unnamed.description, direction: 'lower' },
-      },
-      tensors: {
-        responsibilities: {
-          role: 'state',
-          description: gaussianEmChannels.responsibilities.description,
-          shape: ['n', 'k'],
-        },
-        means: { role: 'param', description: gaussianEmChannels.means.description, shape: ['k', 'd'] },
-        weights: { role: 'param', description: gaussianEmChannels.weights.description, shape: ['k'] },
-        covariances: { role: 'param', description: gaussianEmChannels.covariances.description, shape: ['k', 'd', 'd'] },
-        clusterClass: { role: 'state', description: NAMING.clusterClass.description, shape: ['k'] },
-        mass: { role: 'state', description: NAMING.mass.description, shape: ['k', 'classes'] },
-      },
-    }),
+    schema: channelSchema(clusterThenLabelChannels),
     init: (key0, watching) => named(inner.init(key0, watching)),
     step: (s, ctx) => named(inner.step(s, ctx as never)),
     observe: (s, t): ObservationOf<ClusterThenLabelChannels> => {
@@ -360,21 +343,13 @@ export function clusterThenLabelAlgorithm(
 }
 
 /** What a fit of {@link clusterThenLabelClassifier} can report, one value per EM step. */
-export interface ClusterThenLabelFitChannels extends GaussianMixtureFitChannels {
-  readonly 'solver/labelledAccuracy': RealSteps
-  readonly 'solver/unnamed': CountSteps
-  readonly 'solver/clusterClass': TensorSteps<'float64'>
-  readonly 'solver/mass': TensorSteps<'float64'>
-}
+export interface ClusterThenLabelFitChannels extends PrefixedChannels<'solver', ClusterThenLabelChannels> {}
 
 /** The fit channels of {@link clusterThenLabelClassifier}: those of the Gaussian mixture, and the naming. */
-export const CLUSTER_THEN_LABEL_FIT: ChannelTable<ClusterThenLabelFitChannels> = {
-  ...GAUSSIAN_MIXTURE_FIT,
-  'solver/labelledAccuracy': NAMING.labelledAccuracy,
-  'solver/unnamed': NAMING.unnamed,
-  'solver/clusterClass': NAMING.clusterClass,
-  'solver/mass': NAMING.mass,
-}
+export const CLUSTER_THEN_LABEL_FIT: ChannelTable<ClusterThenLabelFitChannels> = prefixChannels(
+  'solver',
+  clusterThenLabelChannels,
+)
 
 /** The fitted parameters of {@link clusterThenLabelClassifier}. */
 export type ClusterThenLabelParams = {

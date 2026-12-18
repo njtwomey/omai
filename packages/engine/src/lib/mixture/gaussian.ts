@@ -36,17 +36,8 @@ import {
   type Value,
   where,
 } from '../tensor/index.ts'
-import {
-  type Algorithm,
-  type ChannelTable,
-  channels,
-  divergedIfNotFinite,
-  type ObservationOf,
-  type RealSteps,
-  runAlgorithm,
-  stepChannels,
-  type TensorSteps,
-} from '../trace/index.ts'
+import { type Algorithm, channelSchema, divergedIfNotFinite, type ObservationOf, runAlgorithm } from '../trace/index.ts'
+import { type GaussianEmChannels, gaussianEmChannels } from './channels.ts'
 
 /** How component covariances are shared and shaped (sklearn's `covariance_type`). */
 export type CovarianceType = 'full' | 'tied' | 'diag' | 'spherical'
@@ -198,54 +189,7 @@ export interface GaussianEmState extends MixtureParameters {
   readonly resp: number[][]
 }
 
-/** What {@link gaussianEmAlgorithm} writes. */
-export interface GaussianEmChannels {
-  readonly logLikelihood: RealSteps
-  readonly change: RealSteps
-  readonly responsibilities: TensorSteps<'float64'>
-  readonly means: TensorSteps<'float64'>
-  readonly weights: TensorSteps<'float64'>
-  readonly covariances: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link gaussianEmAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { gaussianEmChannels } from 'omai-engine/mixture'
- * Object.keys(gaussianEmChannels).length // => 6
- * ```
- */
-export const gaussianEmChannels: ChannelTable<GaussianEmChannels> = {
-  logLikelihood: stepChannels.real('mean log likelihood per row under the parameters before this step', 'higher'),
-  change: stepChannels.real('how much the mean log likelihood moved this step', 'lower'),
-  responsibilities: stepChannels.float64('the posterior of each component for each row', 'n', 'k'),
-  means: stepChannels.float64('the component means', 'k', 'd'),
-  weights: stepChannels.float64('the mixing weights', 'k'),
-  covariances: stepChannels.float64('the component covariances, row-major', 'k', 'd', 'd'),
-}
-
-const emSchema = channels({
-  metrics: {
-    logLikelihood: {
-      description: gaussianEmChannels.logLikelihood.description,
-      direction: 'higher',
-      quantity: 'objective',
-    },
-    change: { description: gaussianEmChannels.change.description, direction: 'lower', quantity: 'change' },
-  },
-  tensors: {
-    responsibilities: {
-      role: 'state',
-      description: gaussianEmChannels.responsibilities.description,
-      shape: ['n', 'k'],
-    },
-    means: { role: 'param', description: gaussianEmChannels.means.description, shape: ['k', 'd'] },
-    weights: { role: 'param', description: gaussianEmChannels.weights.description, shape: ['k'] },
-    covariances: { role: 'param', description: gaussianEmChannels.covariances.description, shape: ['k', 'd', 'd'] },
-  },
-})
+const emSchema = channelSchema(gaussianEmChannels)
 
 /**
  * EM for a Gaussian mixture as a traced algorithm (sklearn's loop): each step computes responsibilities and the mean

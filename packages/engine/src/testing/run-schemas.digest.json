@@ -994,7 +994,7 @@
   },
   "mixture": {
     "gaussianEmAlgorithm": "22588213ed3506e2",
-    "variationalMixtureAlgorithm": "bd4c9ba519d77079",
+    "variationalMixtureAlgorithm": "234bdcece2161f68",
     "mixtureOfExpertsAlgorithm": "f1f6bfbc332a8fe9",
     "dpMixtureAlgorithm": "d2ca57fec0e8ffdf",
     "dirichletProcessMixture": "7035cc64b4664b2f",
@@ -1006,7 +1006,7 @@
     "semiSupervisedMixture": "db25818a1873ef69",
     "gaussianMixture": "2bb45e63f3bcc0c8",
     "gaussianMixture:diag": "2bb45e63f3bcc0c8",
-    "bayesianGaussianMixture": "887ad2e4a3b48f0a"
+    "bayesianGaussianMixture": "dfa16be31682fe5f"
   },
   "nn": {
     "fitAlgorithm": "4886635426d86ee6",

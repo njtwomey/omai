@@ -41,21 +41,14 @@ import {
   where,
   zeros,
 } from '../tensor/index.ts'
-import {
-  type Algorithm,
-  type ChannelTable,
-  channels,
-  divergedIfNotFinite,
-  type ObservationOf,
-  type RealSteps,
-  stepChannels,
-  type TensorSteps,
-} from '../trace/index.ts'
+import { type Algorithm, channelSchema, divergedIfNotFinite, type ObservationOf } from '../trace/index.ts'
 import {
   MIXTURE_DISCRIMINANT_FIT,
   MIXTURE_DISCRIMINANT_PREDICT,
+  type MixtureDiscriminantChannels,
   type MixtureDiscriminantFitChannels,
   type MixtureDiscriminantPredictChannels,
+  mixtureDiscriminantChannels,
 } from './channels.ts'
 import { componentLogDensities, gaussianMStep, initialResponsibilities, type MixtureParameters } from './gaussian.ts'
 
@@ -96,34 +89,6 @@ export interface MixtureDiscriminantState {
   /** The mean log density per row of the row and its class together. */
   readonly logLikelihood: number
   readonly change: number
-}
-
-/** What {@link mixtureDiscriminantAlgorithm} writes. */
-export interface MixtureDiscriminantChannels {
-  readonly logLikelihood: RealSteps
-  readonly change: RealSteps
-  readonly responsibilities: TensorSteps<'float64'>
-  readonly means: TensorSteps<'float64'>
-  readonly weights: TensorSteps<'float64'>
-  readonly covariances: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link mixtureDiscriminantAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { mixtureDiscriminantChannels } from 'omai-engine/mixture'
- * Object.keys(mixtureDiscriminantChannels).slice(0, 2) // => ['logLikelihood', 'change']
- * ```
- */
-export const mixtureDiscriminantChannels: ChannelTable<MixtureDiscriminantChannels> = {
-  logLikelihood: stepChannels.real('mean log density per row of the row and its class together', 'higher'),
-  change: stepChannels.real('how much the log likelihood moved this step', 'lower'),
-  responsibilities: stepChannels.float64('the share of each row taken by each subclass', 'n', 'c'),
-  means: stepChannels.float64('the subclass means, class by class', 'c', 'd'),
-  weights: stepChannels.float64('the share of all rows in each subclass', 'c'),
-  covariances: stepChannels.float64('the covariance of each subclass', 'c', 'd', 'd'),
 }
 
 /** The components of every class, class by class: `[K R]`, `[K R, d]` and `[K R, d, d]`. */
@@ -239,30 +204,7 @@ export function mixtureDiscriminantAlgorithm(
   return {
     name: 'mixture-discriminant',
     config: { classes: K, subclasses: R, covariance, regCovar: reg, tol, n: m.n, d: m.d },
-    schema: channels({
-      metrics: {
-        logLikelihood: {
-          description: mixtureDiscriminantChannels.logLikelihood.description,
-          direction: 'higher',
-          quantity: 'objective',
-        },
-        change: { description: mixtureDiscriminantChannels.change.description, direction: 'lower', quantity: 'change' },
-      },
-      tensors: {
-        responsibilities: {
-          role: 'state',
-          description: mixtureDiscriminantChannels.responsibilities.description,
-          shape: ['n', 'c'],
-        },
-        means: { role: 'param', description: mixtureDiscriminantChannels.means.description, shape: ['c', 'd'] },
-        weights: { role: 'param', description: mixtureDiscriminantChannels.weights.description, shape: ['c'] },
-        covariances: {
-          role: 'param',
-          description: mixtureDiscriminantChannels.covariances.description,
-          shape: ['c', 'd', 'd'],
-        },
-      },
-    }),
+    schema: channelSchema(mixtureDiscriminantChannels),
     init: (draws) => {
       const p = maximise(starting(options.key ?? draws))
       return { ...p, ...expect(p), change: Number.POSITIVE_INFINITY }

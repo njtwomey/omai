@@ -11,16 +11,8 @@ import { type MatrixView, matrixView } from '../learn/index.ts'
 import { slogdet } from '../numerics/linalg/index.ts'
 import { digamma, lgamma } from '../numerics/special/index.ts'
 import { item, type TensorLike, toFlat } from '../tensor/index.ts'
-import {
-  type Algorithm,
-  type ChannelTable,
-  channels,
-  divergedIfNotFinite,
-  type ObservationOf,
-  type RealSteps,
-  stepChannels,
-  type TensorSteps,
-} from '../trace/index.ts'
+import { type Algorithm, channelSchema, channels, divergedIfNotFinite, type ObservationOf } from '../trace/index.ts'
+import { type VariationalMixtureChannels, variationalMixtureChannels } from './channels.ts'
 import { type CovarianceType, componentLogDensities, gaussianMStep, normaliseLogDensities } from './gaussian.ts'
 
 /** The prior on the mixing weights: a finite Dirichlet, or the stick-breaking Dirichlet process. */
@@ -318,56 +310,6 @@ export interface VariationalOptions {
   readonly tol?: number
 }
 
-/** What {@link variationalMixtureAlgorithm} writes. */
-export interface VariationalMixtureChannels {
-  readonly lowerBound: RealSteps
-  readonly change: RealSteps
-  readonly responsibilities: TensorSteps<'float64'>
-  readonly means: TensorSteps<'float64'>
-  readonly weights: TensorSteps<'float64'>
-  readonly covariances: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link variationalMixtureAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { variationalMixtureChannels } from 'omai-engine/mixture'
- * Object.keys(variationalMixtureChannels).length // => 6
- * ```
- */
-export const variationalMixtureChannels: ChannelTable<VariationalMixtureChannels> = {
-  lowerBound: stepChannels.real('the variational lower bound (up to a constant)', 'higher'),
-  change: stepChannels.real('how much the lower bound moved this step', 'lower'),
-  responsibilities: stepChannels.float64('the posterior of each component for each row', 'n', 'k'),
-  means: stepChannels.float64('the posterior means of the components', 'components', 'dims'),
-  weights: stepChannels.float64('the expected mixing weights', 'components'),
-  covariances: stepChannels.float64('the component covariances, row-major', 'k', 'd', 'd'),
-}
-
-const variationalSchema = (k: number, d: number, n: number): ReturnType<typeof channels> =>
-  channels({
-    metrics: {
-      lowerBound: {
-        description: variationalMixtureChannels.lowerBound.description,
-        direction: 'higher',
-        quantity: 'evidence',
-      },
-      change: { description: variationalMixtureChannels.change.description, direction: 'lower', quantity: 'change' },
-    },
-    tensors: {
-      responsibilities: {
-        role: 'state',
-        description: variationalMixtureChannels.responsibilities.description,
-        shape: [n, k],
-      },
-      means: { role: 'param', description: variationalMixtureChannels.means.description, shape: [k, d] },
-      weights: { role: 'param', description: variationalMixtureChannels.weights.description, shape: [k] },
-      covariances: { role: 'param', description: variationalMixtureChannels.covariances.description, shape: [k, d, d] },
-    },
-  })
-
 /**
  * Coordinate-ascent variational inference for a Bayesian Gaussian mixture as a traced algorithm: each step computes the
  * responsibilities under the current posterior (E), then the weight and Normal-Wishart factors (M), and records the
@@ -406,7 +348,7 @@ export function variationalMixtureAlgorithm(
   const k = start[0]?.length ?? 0
   return {
     name: 'bayesian-gaussian-mixture',
-    schema: variationalSchema(k, m.d, m.n),
+    schema: channelSchema(variationalMixtureChannels),
     config: { weightPrior: prior, covarianceType: type, regCovar: reg, tol, k },
     init: () => ({
       posterior: variationalMStep(m, start, priors, prior, type, reg),

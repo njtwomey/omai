@@ -39,8 +39,10 @@ import {
   unique,
   where,
 } from '../tensor/index.ts'
-import { type Algorithm, channels, divergedIfNotFinite, type ObservationOf } from '../trace/index.ts'
+import { type Algorithm, channelSchema, divergedIfNotFinite, type ObservationOf } from '../trace/index.ts'
 import {
+  type GaussianEmChannels,
+  gaussianEmChannels,
   MIXTURE_PREDICT,
   type MixturePredictChannels,
   SEMI_SUPERVISED_FIT,
@@ -49,9 +51,7 @@ import {
 import {
   type CovarianceType,
   componentLogDensities,
-  type GaussianEmChannels,
   type GaussianEmState,
-  gaussianEmChannels,
   gaussianMStep,
   type MixtureParameters,
 } from './gaussian.ts'
@@ -136,26 +136,7 @@ export function semiSupervisedEmAlgorithm(
   return {
     name: 'semi-supervised-em',
     config: { covarianceType: type, regCovar: reg, unlabelledWeight: alpha, tol, k: K },
-    schema: channels({
-      metrics: {
-        logLikelihood: {
-          description: gaussianEmChannels.logLikelihood.description,
-          direction: 'higher',
-          quantity: 'objective',
-        },
-        change: { description: gaussianEmChannels.change.description, direction: 'lower', quantity: 'change' },
-      },
-      tensors: {
-        responsibilities: {
-          role: 'state',
-          description: gaussianEmChannels.responsibilities.description,
-          shape: ['n', 'k'],
-        },
-        means: { role: 'param', description: gaussianEmChannels.means.description, shape: ['k', 'd'] },
-        weights: { role: 'param', description: gaussianEmChannels.weights.description, shape: ['k'] },
-        covariances: { role: 'param', description: gaussianEmChannels.covariances.description, shape: ['k', 'd', 'd'] },
-      },
-    }),
+    schema: channelSchema(gaussianEmChannels),
     init: () => {
       // The fit of the labelled rows alone: unlabelled rows have no responsibility yet.
       const start = mStep(hot, 0)
