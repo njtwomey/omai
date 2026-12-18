@@ -122,13 +122,13 @@ Each pass ends with a section "looked at, nothing found", so the coverage is cle
 
 ## Status
 
-| Pass | Areas                                                | State                              |
-| ---- | ---------------------------------------------------- | ---------------------------------- |
-| 1    | area 1 (observability core) and area 3 (rules sweep) | running since 2026-12-18 18:40 UTC |
-| 2    | area 2, `learn`                                      | after pass 1 is read               |
-| 3    | area 2, `trees` and `ensembles`, `timeseries`        | later                              |
-| 4    | area 2, `agents`, `search`, `rl`, `anomaly`          | later                              |
-| 5    | the new parts of `probprog`                          | later                              |
+| Pass | Areas                                                | State                                                                                                                                      |
+| ---- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1    | area 1 (observability core) and area 3 (rules sweep) | done 2026-12-18 18:55 UTC: 17 findings (7 bugs, 8 risks, 2 nits), [findings/periodic-2026-12-pass1.md](findings/periodic-2026-12-pass1.md) |
+| 2    | area 2, `learn`                                      | after pass 1 is read                                                                                                                       |
+| 3    | area 2, `trees` and `ensembles`, `timeseries`        | later                                                                                                                                      |
+| 4    | area 2, `agents`, `search`, `rl`, `anomaly`          | later                                                                                                                                      |
+| 5    | the new parts of `probprog`                          | later                                                                                                                                      |
 
 ## Decisions
 
