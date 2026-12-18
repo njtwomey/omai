@@ -1713,6 +1713,15 @@
       "cases": 20
     },
     {
+      "fixture": "learn/recommender.json",
+      "source": "oracle/cases/learn/recommender.py",
+      "reference": {
+        "scikit-learn": "1.9.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 14
+    },
+    {
       "fixture": "learn/semi_supervised.json",
       "source": "oracle/cases/learn/semi_supervised.py",
       "reference": {

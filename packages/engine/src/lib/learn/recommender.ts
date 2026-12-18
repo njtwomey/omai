@@ -1,9 +1,9 @@
 /**
  * Recommenders from a log of who took what, behind `fit` and `recommend(user, k)`: popularity (the baseline to beat),
- * item-based nearest neighbours and implicit-feedback ALS. A fit takes rows `x = [user, item]` with the value of each
- * in `y`, which `interactionRows` makes from interaction data. `leaveLastOut` holds out each user's last item, and
- * `evaluateRecommenders` reports how often each recommender has it among its k best, how high, and how much of the
- * catalogue it ever shows.
+ * item-based and user-based nearest neighbours and implicit-feedback ALS. A fit takes rows `x = [user, item]` with the
+ * value of each in `y`, which `interactionRows` makes from interaction data. `leaveLastOut` holds out each user's last
+ * item, and `evaluateRecommenders` reports how often each recommender has it among its k best, how high, and how much
+ * of the catalogue it ever shows. The linear, factor and graph recommenders are in the files beside this one.
  */
 
 import { OmaiError } from '../base/index.ts'
@@ -19,7 +19,6 @@ import { columnNeighbours, fromCoo } from '../numerics/sparse/index.ts'
 import type { Key } from '../random/index.ts'
 import { bool, dict, int, real } from '../space/index.ts'
 import {
-  add,
   arange,
   asTensor,
   bincount,
@@ -33,11 +32,10 @@ import {
   type Tensor,
   take as takeValues,
   toFlat,
-  topk,
 } from '../tensor/index.ts'
 import { type ChannelTable, onceChannel, type Run, valueTypes } from '../trace/index.ts'
+import { indices, logOf, noRows, pairsTaken, takenMatrix, userOf, verbsOf } from './_recommender.ts'
 import {
-  type Chain,
   NO_CHANNELS,
   type NoAnswers,
   type NoChannels,
@@ -76,72 +74,6 @@ export interface RecommenderVerbs extends Verbs, FittedFacts {
 export function interactionRows(data: InteractionData): { readonly x: Tensor; readonly y: Tensor } {
   return { x: stack([data.users, data.items], 1) as Tensor, y: data.values }
 }
-
-/** The fitted history every recommender keeps: whose items are left out of what it recommends. */
-type History = {
-  readonly nItems: number
-  /** The items each user had. */
-  readonly history: number[][]
-}
-
-interface Log extends History {
-  readonly users: number[]
-  readonly items: number[]
-  readonly values: number[]
-}
-
-function logOf(data: LearnData, who: string): Log {
-  const x = asTensor(data.x)
-  if (x.shape.length !== 2 || x.shape[1] !== 2 || x.shape[0] === 0)
-    throw new OmaiError('shape', `${who}: x must be rows of [user, item], see interactionRows`)
-  const flat = toFlat(x)
-  const n = x.shape[0] ?? 0
-  const values = data.y === undefined ? toFlat(full([n], 1)) : toFlat(asTensor(data.y))
-  if (values.length !== n) throw new OmaiError('shape', `${who}: y needs one value per row`)
-  const users: number[] = []
-  const items: number[] = []
-  const history: number[][] = []
-  let nItems = 0
-  for (let row = 0; row < n; row++) {
-    const user = flat[2 * row] ?? -1
-    const item = flat[2 * row + 1] ?? -1
-    if (!(Number.isInteger(user) && user >= 0 && Number.isInteger(item) && item >= 0))
-      throw new OmaiError('value', `${who}: row ${row} is not a user and an item index`)
-    users.push(user)
-    items.push(item)
-    while (history.length <= user) history.push([])
-    history[user]?.push(item)
-    nItems = Math.max(nItems, item + 1)
-  }
-  return { users, items, values: Array.from(values), history, nItems }
-}
-
-const indices = (values: readonly number[]): Tensor<'int32'> => asTensor(values as number[], 'int32') as Tensor<'int32'>
-
-function userOf(h: History, user: number, who: string): number[] {
-  const mine = h.history[user]
-  if (mine === undefined)
-    throw new OmaiError('value', `${who}: user ${user} is not one of the ${h.history.length} users of the fit`)
-  return mine
-}
-
-/** The verbs every recommender has, from the scores it gives every item for a user. */
-function verbsOf(h: History, who: string, scores: (user: number) => Tensor<'float64'>): RecommenderVerbs {
-  return {
-    scoresFor: scores,
-    recommend: (user, k = 10) => {
-      const mine = [...new Set(userOf(h, user, who))]
-      if (!(Number.isInteger(k) && k >= 1)) throw new OmaiError('value', `${who}: k must be a positive integer`)
-      // What the user has already is put out of reach.
-      const hidden = scatterAdd([h.nItems], indices(mine), full([mine.length], Number.NEGATIVE_INFINITY), 0)
-      const best = topk(add(scores(user), hidden), Math.min(k, h.nItems - mine.length))
-      return { items: Array.from(toFlat(best.indices)), scores: Array.from(toFlat(best.values)) }
-    },
-  }
-}
-
-/** A recommender answers nothing about new rows: what it says is which items a user of the fit would take. */
-const noRows: Chain<NoAnswers, NoChannels> = () => ({ answers: {}, channels: {} })
 
 /** The fitted parameters of {@link popularityRecommender}. */
 export type PopularityParams = {
@@ -339,22 +271,123 @@ function itemKnnVerbs(p: ItemKnnParams): RecommenderVerbs {
   })
 }
 
-/** Each (user, item) pair of a log once, with the sum of its values. */
-function pairsTaken(log: Log): { users: number[]; items: number[]; values: number[] } {
-  const at = new Map<number, number>()
-  const out = { users: [] as number[], items: [] as number[], values: [] as number[] }
-  for (const [row, user] of log.users.entries()) {
-    const item = log.items[row] ?? 0
-    const cell = user * log.nItems + item
-    const seen = at.get(cell)
-    if (seen === undefined) {
-      at.set(cell, out.users.length)
-      out.users.push(user)
-      out.items.push(item)
-      out.values.push(log.values[row] ?? 0)
-    } else out.values[seen] = (out.values[seen] ?? 0) + (log.values[row] ?? 0)
-  }
-  return out
+/** The hyperparameters of {@link userKnnRecommender}. */
+export interface UserKnnHyper {
+  /** How many of the most similar users each user keeps (default 20). */
+  readonly neighbours: number
+  /** Similarities of users that share few items are shrunk by `c / (c + shrinkage)` (default 10). */
+  readonly shrinkage: number
+}
+
+/** The fitted parameters of {@link userKnnRecommender}. */
+export type UserKnnParams = {
+  readonly nItems: number
+  readonly history: number[][]
+  readonly neighbours: number
+  /** The kept neighbours of every user, `neighbours` per user, flat. */
+  readonly indices: number[]
+  readonly similarities: number[]
+}
+
+/** What the fit of {@link userKnnRecommender} can report. */
+export interface UserKnnFitChannels {
+  /** The users most like each user, the most similar first. */
+  readonly 'solver/neighbours': Tensor<'int32'>
+  /** Their similarities; 0 where there is no neighbour. */
+  readonly 'solver/similarities': Tensor<'float64'>
+}
+
+/**
+ * The fit channels of {@link userKnnRecommender}.
+ *
+ * @example
+ * ```ts
+ * import { USER_KNN_FIT } from 'omai-engine/learn'
+ * Object.keys(USER_KNN_FIT) // => ['solver/neighbours', 'solver/similarities']
+ * ```
+ */
+export const USER_KNN_FIT: ChannelTable<UserKnnFitChannels> = {
+  'solver/neighbours': onceChannel('the users most like each user', valueTypes.int32(['users', 'neighbours'])),
+  'solver/similarities': onceChannel(
+    'the similarities of the neighbours kept for each user',
+    valueTypes.float64(['users', 'neighbours']),
+  ),
+}
+
+/** The type of {@link userKnnRecommender}. */
+export type UserKnnRecommender = ObservableDirectEstimator<
+  UserKnnHyper,
+  Fitted<UserKnnParams> & RecommenderVerbs & { readonly run: Run },
+  NoAnswers,
+  UserKnnFitChannels,
+  NoChannels
+>
+
+/**
+ * User-based nearest neighbours: two users are alike when they took the same items (cosine similarity of the rows of
+ * the user by item matrix), and a user is offered what the users most like them have, each neighbour voting for every
+ * item of theirs with their similarity.
+ *
+ * @param hyper - The neighbourhood and the shrinkage.
+ * @returns The estimator: `fit(interactionRows(data))` gives `recommend(user, k)`.
+ * @index estimator User-based nearest-neighbour recommender.
+ * @example
+ * ```ts
+ * import { userKnnRecommender } from 'omai-engine/learn'
+ * const fitted = userKnnRecommender({ shrinkage: 0 }).fit({ x: [[0, 0], [0, 1], [1, 0], [2, 2], [2, 3]] })
+ * fitted.recommend(1, 1).items // => [1]
+ * ```
+ */
+export function userKnnRecommender(hyper: Partial<UserKnnHyper> = {}): UserKnnRecommender {
+  const defaults: UserKnnHyper = { neighbours: 20, shrinkage: 10 }
+  return observableEstimator<UserKnnHyper, UserKnnParams, RecommenderVerbs, NoAnswers, UserKnnFitChannels, NoChannels>(
+    {
+      name: 'learn/user-knn-recommender',
+      kind: 'other',
+      defaults,
+      hyperSpace: (h) =>
+        dict({
+          neighbours: int(1, 1000, { default: h.neighbours, label: 'neighbours' }),
+          shrinkage: real(0, 1000, { default: h.shrinkage, label: 'shrinkage' }),
+        }),
+      channels: { fit: USER_KNN_FIT, predict: NO_CHANNELS },
+      fit: (data, { neighbours, shrinkage }, _options, report) => {
+        const log = logOf(data, 'userKnnRecommender')
+        const taken = pairsTaken(log)
+        // Items down, users across: the nearest columns are then the nearest users.
+        const matrix = fromCoo(taken.items, taken.users, full([taken.users.length], 1), [
+          log.nItems,
+          log.history.length,
+        ])
+        const near = columnNeighbours(matrix, neighbours, { shrinkage })
+        report.at(0)('solver/neighbours', () => near.indices)
+        report.at(0)('solver/similarities', () => near.similarities)
+        return {
+          nItems: log.nItems,
+          history: log.history,
+          neighbours,
+          indices: Array.from(toFlat(near.indices)),
+          similarities: Array.from(toFlat(near.similarities)),
+        }
+      },
+      chain: () => noRows,
+      verbs: userKnnVerbs,
+    },
+    { ...defaults, ...hyper },
+  )
+}
+
+function userKnnVerbs(p: UserKnnParams): RecommenderVerbs {
+  const shape = [p.history.length, p.neighbours]
+  const near = reshape(indices(p.indices), shape)
+  const alike = reshape(asTensor(p.similarities, 'float64'), shape)
+  const taken = takenMatrix(p)
+  return verbsOf(p, 'userKnnRecommender', (user) => {
+    userOf(p, user, 'userKnnRecommender')
+    const mine = indices([user])
+    const theirs = takeValues(taken, reshape(takeValues(near, mine, 0), [-1]), 0)
+    return reshape(matmul(takeValues(alike, mine, 0), theirs), [p.nItems]) as Tensor<'float64'>
+  })
 }
 
 /** The hyperparameters of {@link implicitAlsRecommender}. */
@@ -481,7 +514,9 @@ export interface Recommender {
 
 /**
  * Hold out the last item of each user: the latest in time, or the last row where there are no times. A user with one
- * interaction keeps it and has nothing held out.
+ * interaction keeps it and has nothing held out. Where there are no times the order of the rows decides, so rows sorted
+ * by item (as those of `implicitFeedback` are) hold out each user's highest item, and the top items never reach the fit:
+ * shuffle the rows first (`take` with a `permutation`) to hold out an item at random.
  *
  * @param data - The interactions.
  * @returns The interactions to fit, and the one held out per user.

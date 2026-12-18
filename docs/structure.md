@@ -1262,8 +1262,9 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
   the largest column cosine), `jacobiSvd`, `jacobiSingularValues`.
 - `completion.ts`: matrix completion from observed entries (`ObservedEntries`): `alsCompletionAlgorithm` (one
   half-sweep of ridge solves per step), `sgdCompletionAlgorithm` (biased factorisation, one epoch per step),
-  `implicitAlsAlgorithm` (confidence-weighted implicit feedback), `softImputeAlgorithm` and `softImpute` (iterated
-  soft-thresholded SVD), `softImputeLambdaMax`, `predictEntry`, `factorsToMatrix`.
+  `svdppAlgorithm` (SVD++: the biased factorisation with an implicit factor per item a row has, optional sampled
+  zeros, one epoch per step), `implicitAlsAlgorithm` (confidence-weighted implicit feedback), `softImputeAlgorithm` and
+  `softImpute` (iterated soft-thresholded SVD), `softImputeLambdaMax`, `predictEntry`, `factorsToMatrix`.
 
 `sparse/` (scipy.sparse)
 - `csr.ts`: `CsrMatrix`, `csr`, `fromCoo`, `toDense`, `spmv`, `spmm`, `transposeCsr`, `columnNeighbours` (the k most similar columns by cosine),
@@ -4842,9 +4843,19 @@ modAL for active learning, diffprivlib and opacus for privacy
   conditions and the residual of the damped oscillator's equation (`losses/physics.ts`), Adam then L-BFGS;
   `dampedOscillation` is the exact solution and the `pinn/` channels follow the residual, the conditions and the error.
 - `recommender.ts`: recommenders over rows `[user, item]` (`interactionRows`) behind `fit` and `recommend(user, k)`:
-  `popularityRecommender`, `itemKnnRecommender` (cosine neighbours, `columnNeighbours`) and `implicitAlsRecommender`
-  (`implicitAlsAlgorithm` on the iterative base, the channels of `factorChannels`), with `leaveLastOut` and
-  `evaluateRecommenders` (recall, NDCG and catalogue coverage at k on each user's held-out last item).
+  `popularityRecommender`, `itemKnnRecommender` and `userKnnRecommender` (cosine neighbours, `columnNeighbours`) and
+  `implicitAlsRecommender` (`implicitAlsAlgorithm` on the iterative base, the channels of `factorChannels`), with
+  `leaveLastOut` and `evaluateRecommenders` (recall, NDCG and catalogue coverage at k on each user's held-out last
+  item; with no times the last row decides, so shuffle rows that are sorted by item). `_recommender.ts` holds what the
+  recommender files share (the log of who took what, the `recommend` and `scoresFor` verbs, the taken matrix).
+- `recommender-linear.ts`: `easeRecommender` (EASE, the ridge item to item weights in closed form) and
+  `slimRecommender` on `slimAlgorithm` (SLIM: a non-negative elastic net per item by the library's Gram coordinate
+  descent, one sweep of every unsolved item per step; the weights, objective and non-zeros are channels).
+- `recommender-factors.ts`: `svdppRecommender`, SVD++ with the items taken fitted to 1 and sampled items to 0 (or the
+  ratings, with `useValues`), on `svdppAlgorithm` of `numerics/linalg/completion.ts`; one epoch per step.
+- `recommender-graph.ts`: `lightGcnRecommender` on `lightGcnAlgorithm` (LightGCN: layer-0 vectors only, propagation
+  through the normalised user-item graph with `spmm`, the layer mean, ranked by Bayesian personalised ranking and Adam);
+  `lightGcnPropagate` and `lightGcnLoss` are the differentiable pieces and the channels show every layer.
 - `kan.ts`: `kanRegressor` and `kanClassifier`, Kolmogorov-Arnold networks (`nn/kan`) on the trainer base: widths, grid,
   degree, the edge family (`kanBases`), the base function (`kanBaseFunctions`), the knots (`splineKnots`), the optimiser
   and schedule as slots, and the paper's sparsification penalties (`lambdaL1`, `lambdaEntropy`, `lambdaCoef`) through the

@@ -1,17 +1,19 @@
 /**
  * Matrix completion from observed entries as traced algorithms with serialisable state: biased factorisation by
- * stochastic gradient descent (one epoch per step), alternating least squares (one half-sweep of ridge solves per
- * step), implicit-feedback ALS with confidence weights (Hu, Koren and Volinsky), and soft-impute (iterated
+ * stochastic gradient descent (one epoch per step), SVD++ (the same with implicit factors), alternating least squares
+ * (one half-sweep of ridge solves per step), implicit-feedback ALS with confidence weights (Hu, Koren and Volinsky), and soft-impute (iterated
  * soft-thresholded SVD, Mazumder, Hastie and Tibshirani). Each reports its objective and the RMSE on the observed
  * entries; predictions and the completed matrix come from the state.
  */
 
 import { type Json, OmaiError } from '../../base/index.ts'
-import { type Key, normal, permutation } from '../../random/index.ts'
+import { foldIn, type Key, normal, permutation, uniform } from '../../random/index.ts'
 import {
+  arange,
   asTensor,
   concreteOrThrow,
   fromStorage,
+  full,
   item,
   matmul,
   mul,
@@ -20,6 +22,7 @@ import {
   sum,
   type Tensor,
   type TensorLike,
+  toFlat,
   transpose,
   type Value,
 } from '../../tensor/index.ts'
@@ -392,6 +395,230 @@ export function sgdCompletionAlgorithm(
     observe: observeFactors(m, n, r),
     serialise: serialiseFactors,
     deserialise: deserialiseFactors,
+  }
+}
+
+/** Options of SVD++: those of the biased SGD factorisation, and how many unobserved cells are fitted to 0. */
+export interface SvdppOptions extends SgdCompletionOptions {
+  /**
+   * For each observed cell, this many unobserved cells of the same row are drawn afresh every epoch and fitted to 0
+   * (default 0, for ratings). With ones in the observed cells it is how implicit feedback is learnt.
+   */
+  readonly negatives?: number
+  /** Starting implicit factors `[n, rank]` (default: Gaussian scaled by `initScale`). */
+  readonly initImplicit?: TensorLike
+}
+
+/** The state of {@link svdppAlgorithm}. */
+export interface SvdppState extends FactorState {
+  /** The implicit factors `n x rank`: what having an item at all adds to a row's vector. */
+  readonly y: readonly number[]
+}
+
+/** What {@link svdppAlgorithm} writes. */
+export interface SvdppChannels extends FactorChannels {
+  readonly implicitFactors: TensorSteps<'float64'>
+  readonly userBias: TensorSteps<'float64'>
+  readonly itemBias: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link svdppAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { svdppChannels } from 'omai-engine/numerics/linalg'
+ * Object.keys(svdppChannels).length // => 7
+ * ```
+ */
+export const svdppChannels: ChannelTable<SvdppChannels> = {
+  ...factorChannels,
+  implicitFactors: stepChannels.float64('the implicit item factors, n by rank', 'items', 'rank'),
+  userBias: stepChannels.float64('the row biases', 'users'),
+  itemBias: stepChannels.float64('the column biases', 'items'),
+}
+
+/**
+ * SVD++ (Koren 2008) by stochastic gradient descent: biased matrix factorisation in which a row's vector is its own
+ * factor plus `|N|^-1/2` times the sum of an implicit factor of every column it has an entry in, so which items a user
+ * rated says something even before how they rated them. The model is `mu + b_i + c_j + v_j . (u_i + z_i)`, the updates
+ * those of Surprise's `SVDpp`, and one step is one epoch.
+ *
+ * @param obs - The observed entries.
+ * @param options - As {@link sgdCompletionAlgorithm}, with the negatives drawn per entry (defaults: penalty 0.02,
+ * step size 0.007).
+ * @returns The algorithm.
+ * @index algorithm SVD++ matrix factorisation with implicit factors.
+ * @example
+ * ```ts
+ * import { svdppAlgorithm } from 'omai-engine/numerics/linalg'
+ * svdppAlgorithm({ shape: [2, 2], rows: [0, 1], cols: [0, 1], values: [5, 3] }, { rank: 1 }).name // => 'svd++'
+ * ```
+ */
+export function svdppAlgorithm(
+  obs: ObservedEntries,
+  options: SvdppOptions,
+): Algorithm<SvdppState, keyof SvdppChannels> {
+  checkRank(options.rank)
+  const { m, n, count } = validate(obs)
+  const r = options.rank
+  const lambda = options.lambda ?? 0.02
+  const lr0 = options.learningRate ?? 0.007
+  const decay = options.decay ?? 1
+  const order = options.order ?? 'shuffled'
+  const useBiases = options.biases ?? true
+  const negatives = options.negatives ?? 0
+  if (!(Number.isInteger(negatives) && negatives >= 0))
+    throw new OmaiError('value', 'svdpp: negatives must be a whole number, zero or more')
+  const sets = byRow(obs, m).map((entries) => [...new Set(entries.map((k) => obs.cols[k] ?? 0))])
+  // The columns each row has no entry in, from which its negatives are drawn.
+  const unseen =
+    negatives === 0
+      ? []
+      : sets.map((set) => {
+          const have = new Set(set)
+          return Array.from(toFlat(arange(0, n))).filter((j) => !have.has(j))
+        })
+  let total = 0
+  for (let k = 0; k < count; k++) total += obs.values[k] ?? 0
+  const mean = useBiases && count > 0 ? total / (count * (1 + negatives)) : 0
+
+  /** The entries of one epoch: the observed ones, then the zeros drawn for them. */
+  const draw = (key: Key): { rows: number[]; cols: number[]; values: number[] } => {
+    const rows = Array.from(obs.rows)
+    const cols = Array.from(obs.cols)
+    const values = Array.from(obs.values)
+    if (negatives === 0) return { rows, cols, values }
+    const u = uniform(foldIn(key, 1), [count * negatives]).data
+    for (let k = 0; k < count; k++) {
+      const i = obs.rows[k] ?? 0
+      const pool = unseen[i] ?? []
+      if (pool.length === 0) continue
+      for (let c = 0; c < negatives; c++) {
+        rows.push(i)
+        cols.push(pool[Math.floor((u[k * negatives + c] ?? 0) * pool.length)] ?? 0)
+        values.push(0)
+      }
+    }
+    return { rows, cols, values }
+  }
+  /** `|N_i|^-1/2 sum_{j in N_i} y_j` into `out`. */
+  const implicitOf = (y: ArrayLike<number>, i: number, out: Float64Array): void => {
+    const set = sets[i] ?? []
+    out.fill(0)
+    if (set.length === 0) return
+    for (const j of set) for (let c = 0; c < r; c++) out[c] = (out[c] ?? 0) + (y[j * r + c] ?? 0)
+    const scale = 1 / Math.sqrt(set.length)
+    for (let c = 0; c < r; c++) out[c] = (out[c] ?? 0) * scale
+  }
+  const measure = (
+    s: Omit<SvdppState, 'objective' | 'rmse'>,
+    epoch: { rows: number[]; cols: number[]; values: number[] },
+  ): { objective: number; rmse: number } => {
+    const z = new Float64Array(r)
+    const zOf: Float64Array[] = []
+    for (let i = 0; i < m; i++) {
+      implicitOf(s.y, i, z)
+      zOf.push(Float64Array.from(z))
+    }
+    let sse = 0
+    for (const [k, i] of epoch.rows.entries()) {
+      const j = epoch.cols[k] ?? 0
+      let p = s.mean + (s.rowBias[i] ?? 0) + (s.colBias[j] ?? 0)
+      for (let c = 0; c < r; c++) p += ((s.u[i * r + c] ?? 0) + (zOf[i]?.[c] ?? 0)) * (s.v[j * r + c] ?? 0)
+      sse += ((epoch.values[k] ?? 0) - p) ** 2
+    }
+    const size = epoch.rows.length
+    const penalty = squares(s.u) + squares(s.v) + squares(s.y) + squares(s.rowBias) + squares(s.colBias)
+    return { objective: sse + lambda * penalty, rmse: size === 0 ? 0 : Math.sqrt(sse / size) }
+  }
+  return {
+    name: 'svd++',
+    config: { rank: r, lambda, learningRate: lr0, decay, order, biases: useBiases, negatives, shape: [m, n] } as Json,
+    schema: channels({
+      metrics: {
+        objective: { description: factorChannels.objective.description, quantity: 'objective', direction: 'lower' },
+        rmse: { description: factorChannels.rmse.description, direction: 'lower' },
+      },
+      tensors: {
+        userFactors: { role: 'state', description: factorChannels.userFactors.description, shape: [m, r] },
+        itemFactors: { role: 'state', description: factorChannels.itemFactors.description, shape: [n, r] },
+        implicitFactors: { role: 'state', description: svdppChannels.implicitFactors.description, shape: [n, r] },
+        userBias: { role: 'state', description: svdppChannels.userBias.description, shape: [m] },
+        itemBias: { role: 'state', description: svdppChannels.itemBias.description, shape: [n] },
+      },
+    }),
+    init: (key) => {
+      const { u, v } = startFactors(options, m, n, key)
+      const y =
+        options.initImplicit === undefined
+          ? Array.from(normal(foldIn(key, 2), [n * r]).data, (x) => x * (options.initScale ?? 0.1))
+          : Array.from(concreteOrThrow(promoteFloat(options.initImplicit)[0] as Tensor, 'svdpp').data)
+      if (y.length !== n * r) throw new OmaiError('shape', `svdpp: initImplicit must be [${n}, ${r}]`)
+      const base = {
+        u,
+        v,
+        y,
+        rowBias: Array.from(toFlat(full([m], 0))),
+        colBias: Array.from(toFlat(full([n], 0))),
+        mean,
+        iteration: 0,
+        next: 'rows' as const,
+      }
+      return { ...base, ...measure(base, draw(key)) }
+    },
+    step: (s, ctx) => {
+      const u = Array.from(s.u)
+      const v = Array.from(s.v)
+      const y = Array.from(s.y)
+      const bi = Array.from(s.rowBias)
+      const bj = Array.from(s.colBias)
+      const lr = lr0 * decay ** s.iteration
+      const epoch = draw(ctx.key)
+      const size = epoch.rows.length
+      const visit =
+        order === 'shuffled' ? Array.from(permutation(ctx.key, size).data) : Array.from(toFlat(arange(0, size)))
+      const z = new Float64Array(r)
+      for (const k of visit) {
+        const i = epoch.rows[k] ?? 0
+        const j = epoch.cols[k] ?? 0
+        const set = sets[i] ?? []
+        implicitOf(y, i, z)
+        let p = mean + (bi[i] ?? 0) + (bj[j] ?? 0)
+        for (let c = 0; c < r; c++) p += ((u[i * r + c] ?? 0) + (z[c] ?? 0)) * (v[j * r + c] ?? 0)
+        const e = (epoch.values[k] ?? 0) - p
+        if (useBiases) {
+          bi[i] = (bi[i] ?? 0) + lr * (e - lambda * (bi[i] ?? 0))
+          bj[j] = (bj[j] ?? 0) + lr * (e - lambda * (bj[j] ?? 0))
+        }
+        const scale = set.length === 0 ? 0 : 1 / Math.sqrt(set.length)
+        for (let c = 0; c < r; c++) {
+          const uic = u[i * r + c] ?? 0
+          const vjc = v[j * r + c] ?? 0
+          u[i * r + c] = uic + lr * (e * vjc - lambda * uic)
+          v[j * r + c] = vjc + lr * (e * (uic + (z[c] ?? 0)) - lambda * vjc)
+          for (const l of set)
+            y[l * r + c] = (y[l * r + c] ?? 0) + lr * (e * scale * vjc - lambda * (y[l * r + c] ?? 0))
+        }
+      }
+      const base = { u, v, y, rowBias: bi, colBias: bj, mean, iteration: s.iteration + 1, next: 'rows' as const }
+      return { ...base, ...measure(base, epoch) }
+    },
+    done: factorStatus,
+    reason: lostReason,
+    observe: (s): ObservationOf<SvdppChannels> => ({
+      metrics: { objective: s.objective, rmse: s.rmse },
+      tensors: {
+        userFactors: { role: 'state' as const, value: s.u, shape: [m, r] },
+        itemFactors: { role: 'state' as const, value: s.v, shape: [n, r] },
+        implicitFactors: { role: 'state' as const, value: s.y, shape: [n, r] },
+        userBias: { role: 'state' as const, value: s.rowBias, shape: [m] },
+        itemBias: { role: 'state' as const, value: s.colBias, shape: [n] },
+      },
+    }),
+    serialise: (s) =>
+      ({ ...s, u: [...s.u], v: [...s.v], y: [...s.y], rowBias: [...s.rowBias], colBias: [...s.colBias] }) as Json,
+    deserialise: (j) => j as unknown as SvdppState,
   }
 }
 

@@ -622,6 +622,25 @@ export const cases: readonly ObservableCase[] = [
     steps: 4,
     skip: noStop('the sweeps are a knob: alternating least squares here has no stop test'),
   }),
+  estimatorCase('userKnnRecommender', () => Learn.userKnnRecommender({ neighbours: 2 }), taken, {
+    plain: plainFit,
+    skip: { 'R4.end': countedOnce },
+  }),
+  estimatorCase('easeRecommender', () => Learn.easeRecommender({ lambda: 1 }), taken, {
+    plain: plainFit,
+    skip: { 'R4.end': countedOnce },
+  }),
+  estimatorCase('slimRecommender', () => Learn.slimRecommender({ l1: 0.1, l2: 1, maxSweeps: 6 }), taken, {
+    steps: 6,
+  }),
+  estimatorCase('svdppRecommender', () => Learn.svdppRecommender({ rank: 2, epochs: 4 }), taken, {
+    steps: 4,
+    skip: noStop('the epochs are a knob: stochastic gradient descent here has no stop test'),
+  }),
+  estimatorCase('lightGcnRecommender', () => Learn.lightGcnRecommender({ rank: 4, epochs: 6 }), taken, {
+    steps: 6,
+    skip: noStop('the steps are a knob: Adam on a ranking loss here has no stop test'),
+  }),
   estimatorCase('kanClassifier', () => Learn.kanClassifier.with({ hidden: [], epochs: 6 }), binary, { steps: 6 }),
   estimatorCase('kanRegressor', () => Learn.kanRegressor.with({ hidden: [], epochs: 6 }), regressionOne, { steps: 6 }),
   estimatorCase('progressiveKan', () => Learn.progressiveKan.with({ stepsPerStage: 3 }), regressionOne, { steps: 12 }),

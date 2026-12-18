@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { blocks, meanRecall, missing } from '../../testing/recommenders.ts'
 import { generate, interactions } from '../data/index.ts'
 import { implicitFeedback } from '../datasets/index.ts'
 import { key } from '../random/index.ts'
@@ -10,20 +11,8 @@ import {
   itemKnnRecommender,
   leaveLastOut,
   popularityRecommender,
+  userKnnRecommender,
 } from './recommender.ts'
-
-/** Two groups of six users and six items: a user takes their own group's items but one, the one with their number. */
-const blocks = {
-  x: Array.from({ length: 12 }, (_, user) => {
-    const group = user < 6 ? 0 : 6
-    return Array.from({ length: 6 }, (_, item) => item)
-      .filter((item) => item !== user % 6)
-      .map((item) => [user, group + item])
-  }).flat(),
-}
-
-/** The item each user of `blocks` is missing. */
-const missing = (user: number): number => (user < 6 ? user : 6 + (user % 6))
 
 describe('recommenders', () => {
   it('offer the items a user does not have, popularity by their counts', () => {
@@ -62,15 +51,46 @@ describe('recommenders', () => {
     expect(toFlat(shrunk.scoresFor(2))[1]).toBeCloseTo((2 / Math.sqrt(3 * 2)) * 0.5, 12)
   })
 
+  it('score a neighbour user by the cosine of their items, and offer what the neighbours took', () => {
+    // Users 0 and 1 took items 0 and 1, user 2 took items 0 and 2: the cosines are 1 and 1/2.
+    const x = [
+      [0, 0],
+      [0, 1],
+      [1, 0],
+      [1, 1],
+      [2, 0],
+      [2, 2],
+    ]
+    const nearest = userKnnRecommender({ neighbours: 1, shrinkage: 0 }).fit({ x })
+    // The two neighbours of user 2 tie, and the lower index wins.
+    expect(nearest.params.indices).toEqual([1, 0, 0])
+    expect(nearest.params.similarities).toEqual([1, 1, 0.5])
+    expect(Array.from(toFlat(nearest.scoresFor(2)))).toEqual([0.5, 0.5, 0])
+    expect(nearest.recommend(2, 5)).toEqual({ items: [1], scores: [0.5] })
+    // Two items shared out of two: the shrinkage factor is 2 / (2 + 2).
+    const shrunk = userKnnRecommender({ neighbours: 2, shrinkage: 2 }).fit({ x })
+    expect(shrunk.params.similarities[0]).toBeCloseTo(0.5, 12)
+    expect(() => userKnnRecommender({ neighbours: 0 }).fit({ x })).toThrow()
+  })
+
   it('by neighbours and by factors find the item of the group that a user is missing', () => {
-    for (const recommender of [itemKnnRecommender(), implicitAlsRecommender({ rank: 2, lambda: 0.1 })]) {
+    for (const recommender of [
+      itemKnnRecommender(),
+      userKnnRecommender({ neighbours: 5 }),
+      implicitAlsRecommender({ rank: 2, lambda: 0.1 }),
+    ]) {
       const fitted = recommender.fit(blocks)
       for (let user = 0; user < 12; user++) expect(fitted.recommend(user, 1).items).toEqual([missing(user)])
     }
   })
 
   it('come back from their parameters alone', () => {
-    for (const recommender of [popularityRecommender(), itemKnnRecommender(), implicitAlsRecommender({ rank: 2 })]) {
+    for (const recommender of [
+      popularityRecommender(),
+      itemKnnRecommender(),
+      userKnnRecommender(),
+      implicitAlsRecommender({ rank: 2 }),
+    ]) {
       const fitted = recommender.fit(blocks)
       const revived = recommender.revive(JSON.parse(JSON.stringify(fitted.params)))
       expect(revived.recommend(3, 4)).toEqual(fitted.recommend(3, 4))
@@ -105,6 +125,13 @@ describe('recommenders', () => {
     expect(toFlat(train.items)).toEqual([0, 1, 2, 4])
     expect(train.nItems).toBe(6)
     expect(interactionRows(train).x.shape).toEqual([4, 2])
+  })
+
+  it('beat popularity by the neighbours of users, held out at random, on average over datasets', () => {
+    const seeds = [11, 12, 13, 14]
+    expect(meanRecall(userKnnRecommender(), seeds, 80, 50)).toBeGreaterThan(
+      meanRecall(popularityRecommender(), seeds, 80, 50),
+    )
   })
 
   it('beat popularity on data made from factors', () => {
