@@ -75,6 +75,9 @@ export const cases: readonly ObservableCase[] = [
   solverCase('fastMcdAlgorithm', () => covariance.fastMcdAlgorithm(x, { nTrials: 5 }), {
     failure: failureFixture(() => covariance.fastMcdAlgorithm(huge, { nTrials: 5 })),
   }),
+  solverCase('multivariateStudentTAlgorithm', () => covariance.multivariateStudentTAlgorithm(x), {
+    failure: failureFixture(() => covariance.multivariateStudentTAlgorithm(huge)),
+  }),
   simulationCase('shrinkageAlgorithm', () => covariance.shrinkageAlgorithm(x, { method: 'oas' }), {
     failure: failureFixture(() => covariance.shrinkageAlgorithm(huge, { method: 'oas' })),
   }),
@@ -116,6 +119,7 @@ export const cases: readonly ObservableCase[] = [
   estimatorCase('minCovDet', () => covariance.minCovDet({ nTrials: 5 }), data),
   estimatorCase('mEstimatorScatterEstimator', () => covariance.mEstimatorScatterEstimator(huber), data, fixed),
   estimatorCase('tylerScatterEstimator', () => covariance.tylerScatterEstimator(), data, fixed),
+  estimatorCase('multivariateStudentTEstimator', () => covariance.multivariateStudentTEstimator(), data),
   estimatorCase('nonlinearShrinkageEstimator', () => covariance.nonlinearShrinkageEstimator(), data, once),
   estimatorCase('poetEstimator', () => covariance.poetEstimator(), data, once),
   estimatorCase('spectralCleaningEstimator', () => covariance.spectralCleaningEstimator(), data, once),

@@ -646,7 +646,7 @@ the import graph between them has no cycles (section 2). Each domain's own summa
 | `ensembles`       | bagging, random forests and extra trees, AdaBoost, gradient and histogram boosting, the cyclic booster of explainable boosting, voting and stacking, the balanced ensembles                                                                                                                                                                                                                                                                                                             |
 | `kernel-methods`  | kernel ridge regression with exact leave-one-out, online kernel recursive least squares (ALD, coherence, sliding window) and NORMA                                                                                                                                                                                                                                                                                                                                                      |
 | `gam`             | generalised additive models: smooth, tensor-product and parametric terms on the penalised bases of `stats/smoothing`, penalised IRLS with REML, GCV and UBRE smoothing selection, backfitting, effective degrees of freedom                                                                                                                                                                                                                                                             |
-| `covariance`      | covariance and precision estimation: shrunk, Ledoit-Wolf and OAS estimators, shrinkage to other targets with a traced path, nonlinear shrinkage, Marchenko-Pastur denoising and detoning, nearest correlation matrix, selection by held-out likelihood, FastMCD, the graphical lasso                                                                                                                                                                                                    |
+| `covariance`      | covariance and precision estimation: shrunk, Ledoit-Wolf and OAS estimators, shrinkage to other targets with a traced path, nonlinear shrinkage, Marchenko-Pastur denoising and detoning, nearest correlation matrix, the multivariate Student t by ECME, selection by held-out likelihood, FastMCD, the graphical lasso                                                                                                                                                                                                    |
 | `anomaly`         | outlier detection: isolation forest and its extended variant, local and connectivity-based outlier factors, k-nearest-neighbour distances, score normalisation and combination, threshold rules                                                                                                                                                                                                                                                                                         |
 | `sketches`        | probabilistic data structures for streams: Bloom, counting Bloom and cuckoo filters, HyperLogLog, Count-Min and Count sketches, Misra-Gries and Space-Saving, MinHash and LSH, reservoir samplers, GK, t-digest and KLL quantile sketches, the skip list                                                                                                                                                                                                                                |
 | `survival`        | survival analysis of right-censored data: Kaplan-Meier and Nelson-Aalen, weighted log-rank tests, Cox proportional hazards with Breslow and Efron ties, accelerated-failure-time models, concordance, censoring-weighted Brier scores and time-dependent AUC                                                                                                                                                                                                                            |
@@ -1191,6 +1191,8 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
 - `elliptic.ts`: complete and incomplete elliptic integrals (`ellipk`, `ellipe`, `ellipkinc`), Jacobi elliptic functions
   (the exact pendulum period and motion).
 - `zeta.ts`: `zeta`, `hurwitzZeta`, `lambertW`, `expn`, `expi`, `sici`, `fresnel`.
+- `stable.ts`: `stablePdf` and `stableCdf`, the standard stable laws by Nolan's integrals over an angle (S1, tanh-sinh on each
+  side of the peak; kernels in `_stable.ts`).
 - `cdf.ts`: CDFs and inverses for test statistics (`stdtr`, `stdtrit`, `chdtr`, `chdtrc`, `fdtr`, `kolmogorov`,
   `smirnov`, and the exact law of the one-sample Kolmogorov-Smirnov statistic `kolmogn` with its density `kolmognp`,
   from `_kolmogn.ts`). TODO: the studentised range distribution (deferred: a nested-quadrature CDF too slow to test).
@@ -1773,6 +1775,17 @@ Reparameterisation comes in three forms:
 - `continuous/studentised-range.ts`: `studentisedRange` (double integrals by a product double-exponential rule).
 - `continuous/box-cox.ts`: `boxCoxColeGreen` (BCCG of gamlss.dist, the LMS method of growth charts: closed-form density, cdf
   and quantiles with the normal truncation exact in the tails, the log-normal at `nu = 0`).
+- `continuous/lifetime.ts`: scipy's lifetime and amplitude laws with `(shape..., loc, scale)`: `rayleigh`, `maxwell`, `chi`,
+  `nakagami`, `rice`, `generalisedGamma`, `gompertz`, `burr`, `burr12`, `logLogistic` (fisk), `lomax`, `powerLaw`. Closed
+  forms; entropies and the harder modes by quadrature. oracle: scipy.stats.
+- `continuous/shapes.ts`: `arcsine`, `semicircular`, `doubleWeibull`, `generalisedNormal`, `generalisedLogistic`,
+  `exponentiallyModifiedNormal`, `levy`, `leftLevy`, `normalInverseGaussian`, `tukeyLambda` (the CDF inverts the quantile
+  function), `wrappedCauchy` and `continuousBernoulli` (torch's, with its series near one half). oracle: scipy.stats, torch.
+- `continuous/stable.ts`: `levyStable` (S1 parameterisation, including the location shift at alpha 1; density and CDF by
+  Nolan's integrals from `numerics/special/stable.ts`, quantiles by inversion, Chambers-Mallows-Stuck sampling). oracle:
+  scipy.stats.levy_stable (a few points: scipy integrates for every one).
+- `_location-scale.ts`: `locationScale(law, loc, scale)`, the shared wrapper that gives a standard law its location, scale,
+  support guards and sampling.
 - `continuous/random-matrix.ts`: `marchenkoPastur` (the limiting eigenvalue law of a sample covariance of aspect ratio
   `p / n` and noise variance: density, closed-form cdf, quantiles with the atom `1 - 1 / ratio` at zero above ratio 1,
   sampling by the quantile, mean, variance, mode, entropy by quadrature) and `marchenkoPasturEdges`. oracle: scipy has no
@@ -1782,12 +1795,20 @@ Reparameterisation comes in three forms:
 - `discrete/categorical.ts`: `categorical`, `oneHotCategorical`, `discreteUniform`, `orderedLogistic`, `orderedProbit`,
   `orderedCategorical` (any cumulative link).
 - `relaxed.ts`: `relaxedBernoulli`, `relaxedOneHotCategorical` (Concrete / Gumbel-softmax) and `straightThrough`.
+- `discrete/tails.ts`: `logSeries`, `planck`, `discreteLaplace`, `yuleSimon`, `zipf`, `zipfian`, `skellam`,
+  `betaNegativeBinomial` (its CDF averages the negative binomial's over the beta, whatever the count) and `poissonBinomial`.
+  Each tail is computed as itself (the survival function is not 1 minus the CDF). oracle: scipy.stats, entropies of the
+  power laws by direct sum plus an integral.
 - `discrete/counts.ts`: `poisson`, `negativeBinomial`, `geometric`, `hypergeometric`, `zeroInflated` (any count
   base), `zeroInflatedPoisson`, `zeroInflatedNegativeBinomial` and `hurdle` (any count base: every zero from the
   gate, the base conditioned to be positive above it). `truncated` on a count base rounds a bound between integers
   inward (low up, high down).
 - `multivariate/normal.ts`: `multivariateNormal` (covariance, precision or Cholesky, batched), `condition`,
   `marginal`, `lowRankMultivariateNormal`, `matrixNormal`.
+- `multivariate/student-t.ts`: `multivariateStudentT` (marginal, condition, covariance, entropy) and `matrixStudentT`.
+  `multivariate/joint.ts`: `multivariateHypergeometric` and `normalInverseGamma`. `multivariate/random-matrices.ts`:
+  `randomOrthogonal`, `randomRotation`, `randomUnitary`, `randomCorrelation` (a given spectrum) and `randomTable` (given margins).
+  oracle: scipy.stats.
 - `multivariate/simplex.ts`: `dirichlet`, `multinomial`, `dirichletMultinomial`, `logisticNormal`.
 - `multivariate/matrix.ts`: `wishart`, `inverseWishart` (Bartlett reparameterised draws), `lkjCholesky`, `lkj`,
   `multigammaln`.
@@ -7184,7 +7205,12 @@ splitting (`selectThreshold`). `poet.ts` is POET (`poetCovariance`: K principal 
 K given or by eigenvalue ratio or the Bai-Ng criterion; `poetAlgorithm`, `poetEstimator` on the iterative base).
 `scatter.ts` is Tyler's M-estimator (`tylerScatter`) and Maronna's general one (`mEstimatorScatter`, with
 `studentTWeight` and `huberWeight`), about a median, the mean, a point or a jointly estimated location;
-`tylerScatterEstimator` and `mEstimatorScatterEstimator` record the change and the scatter at every iteration. `portfolio.ts`
+`tylerScatterEstimator` and `mEstimatorScatterEstimator` record the change and the scatter at every iteration.
+`student-t.ts` is the multivariate Student t by expectation-conditional maximisation with the parameter-expanded scatter update
+(`multivariateStudentTAlgorithm` and `multivariateStudentTEstimator`; the degrees of freedom estimated by a search on the
+profile slope or fixed; metrics `logLikelihood`, `df` and `gain`, tensors `location`, `scatter` and the E-step `weights`,
+channel table `studentTSeries`; oracle: a direct BFGS maximisation of the same likelihood; `_invert.ts` is the checked inverse
+`scatter.ts` shares). `portfolio.ts`
 has `minimumVarianceWeights` and `portfolioRisk`, the downstream check of a covariance estimate.
 `graphical-lasso.ts` is the graphical lasso by block coordinate descent as scikit-learn does it (each column's lasso
 through `optim`'s `lassoCoordinateDescent` in the Gram form, factored by Cholesky; the duality gap as the stopping rule),

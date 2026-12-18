@@ -10,7 +10,6 @@
 import { OmaiError } from '../base/index.ts'
 import { chi2 } from '../dists/index.ts'
 import { type DirectValue, type ObservableDirectEstimator, observableEstimator } from '../learn/index.ts'
-import { dpotrf, dpotrs } from '../numerics/linalg/index.ts'
 import { quantile } from '../stats/index.ts'
 import {
   abs,
@@ -42,6 +41,7 @@ import {
 } from '../tensor/index.ts'
 import { channels, nullTracer, type RunHandle, startRun, type TraceTarget, traceTarget } from '../trace/index.ts'
 import { covarianceChain } from './_chains.ts'
+import { invert } from './_invert.ts'
 import {
   MAHALANOBIS_PREDICT,
   type MahalanobisAnswers,
@@ -110,19 +110,6 @@ function locationOf(who: string, x: Value, n: number, p: number, rule: ScatterLo
   if (point.shape.length !== 1 || point.shape[0] !== p)
     throw new OmaiError('shape', `${who}: the location must have ${p} entries`)
   return point
-}
-
-/** The inverse of a symmetric positive definite matrix by its Cholesky factor, with the log of its determinant. */
-function invert(who: string, v: Value, p: number): { inverse: Value; logDet: number } {
-  const { factor, info } = dpotrf(toFlat(v), p)
-  if (info !== 0)
-    throw new OmaiError(
-      'singular',
-      `${who}: the scatter matrix became singular (too few observations for ${p} variables?)`,
-    )
-  let logDet = 0
-  for (let i = 0; i < p; i++) logDet += 2 * Math.log(factor[i * p + i] ?? 1)
-  return { inverse: fromStorage(dpotrs(factor, toFlat(eye(p)), p, p), [p, p], 'float64'), logDet }
 }
 
 interface Loop {
