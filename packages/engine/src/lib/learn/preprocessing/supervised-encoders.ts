@@ -41,7 +41,7 @@ import {
   where,
   zeros,
 } from '../../tensor/index.ts'
-import { inputNames, keyFor } from '../_shared.ts'
+import { inputNames, keyFor, recordedFit } from '../_shared.ts'
 import { NO_CHANNELS, type NoChannels, type TransformerAnswers } from '../bases/observable.ts'
 import { observableEstimator } from '../bases/observable-direct.ts'
 import { kFold, type Splitter, splitIndices, stratifiedKFold } from '../model-selection/splitters.ts'
@@ -189,10 +189,10 @@ function statisticEncoder<H extends object, P extends CategoryStatisticParams>(
       defaults: chosen as Hyper,
       channels: { fit: NO_CHANNELS, predict: CATEGORY_CODE_PREDICT },
       hyperSpace,
-      fit: (data, h, options) => {
+      fit: recordedFit(name, (data, h, options) => {
         const n = matrixView(data.x, label, { allowNaN: true }).n
         return fit(data.x, targetVector(data.y ?? [], label, n), h, options)
-      },
+      }),
       chain: (p) => {
         return (x, step) => {
           const rows = step('rows', () => matrixView(x, label, { allowNaN: true, nFeatures: p.features.length }))

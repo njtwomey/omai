@@ -11,6 +11,7 @@ export const exemptions: ObservableExemptions = {
   rules: [],
   floors: [
     ['smacofAlgorithm', 2, 0, 1, 0],
+    ['perplexityCalibrationAlgorithm', 1, 0, 1, 0],
     ['smacofAlgorithm:nonmetric', 2, 0, 1, 0],
     ['classicalMdsAlgorithm', 0, 0, 1, 0],
     ['tsneAlgorithm', 2, 0, 1, 0],

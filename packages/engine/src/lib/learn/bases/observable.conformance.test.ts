@@ -10,6 +10,7 @@ import { type ChannelRow, describeChannels, type Sum } from '../../../testing/ch
 import { leastSquares, logisticRegression } from '../../../testing/learn.ts'
 import { graphRecord, stackGraphs } from '../../data/index.ts'
 import { multivariateNormal } from '../../dists/multivariate/normal.ts'
+import { poissonProblem } from '../../dynamics/pde/index.ts'
 import { adjacencyMatrix, barbellGraph } from '../../graph/index.ts'
 import { mlp } from '../../nn/module/containers.ts'
 import { reservoir } from '../../nn/reservoir.ts'
@@ -93,6 +94,16 @@ const ATTRIBUTES = [
 const tokenRows = x.map((_, i) => [1 + (i % 3), 1 + ((i + 1) % 3), 1 + ((i + 2) % 3), 1 + (i % 2)])
 const tokens: learn.LearnData = { x: tokenRows, y: tokenRows.map((t) => [...t.slice(1), 0]) }
 const tokenQueries = tokenRows.slice(0, 3)
+
+/** Two classes of the rows of `x`, for the estimators that need exactly two. */
+const twoClasses: learn.LearnData = { x, y: x.map(([a = 0, b = 0]) => (a + b > 0 ? 1 : 0)) }
+
+/** One feature and a value that splits into two branches, for the vector-field mixture. */
+const oneFeature: learn.LearnData = { x: x.map(([a = 0]) => [a]), y: x.map(([a = 0, b = 0]) => Math.sign(a) + 0.1 * b) }
+const oneFeatureQueries = queries.map(([a = 0]) => [a])
+
+/** The equation of the physics-informed network: Poisson in one dimension, with its conditions as the data. */
+const poisson = poissonProblem()
 
 /** The same rows with most labels hidden (-1, or NaN for a real target), for the semi-supervised estimators. */
 const hidden = (y: readonly number[], mark: number): number[] => y.map((v, i) => (i % 3 === 0 ? v : mark))
@@ -298,6 +309,12 @@ const ROWS: readonly ChannelRow[] = [
     { answers: { predicted: 'predict' }, same: { transform: 'query/code' } },
   ),
   row(
+    'contrastiveDualEncoder',
+    () => learn.contrastiveDualEncoder({ dim: 3, steps: 3, batchSize: 10 }),
+    { x, y: x.map((r) => [r[1] as number, r[0] as number]) },
+    { same: { transform: 'query/embedding' } },
+  ),
+  row(
     'vectorQuantisedAutoencoder',
     () => learn.vectorQuantisedAutoencoder({ codes: 4, slots: 2, codeWidth: 2, hidden: [3], epochs: 2, batchSize: 10 }),
     values,
@@ -344,6 +361,12 @@ const ROWS: readonly ChannelRow[] = [
     () => learn.physicsInformedOscillator({ hidden: [3], steps: 3, polish: 2, collocation: 8 }),
     { x: [[0], [0.5], [1]], y: [1, 0, -0.5] },
     { queries: [[0.3], [1.1], [2.5]], defaults: ['train/loss'], answers: { predicted: 'predict' } },
+  ),
+  row(
+    'physicsInformedNetwork',
+    () => learn.physicsInformedNetwork.with({ problem: poisson, hidden: [4], points: 16, steps: 3 }),
+    poisson.conditions(),
+    { queries: [[0.25], [0.5], [0.8]], answers: { predicted: 'predict' } },
   ),
   row(
     'graphClassifier',
@@ -413,6 +436,12 @@ const ROWS: readonly ChannelRow[] = [
     queries: pictureQueries,
     defaults: ['train/loss'],
   }),
+  row('neuralOdeClassifier', () => learn.neuralOdeClassifier({ epochs: 1, batchSize: 10, frames: 2 }), twoClasses, {
+    defaults: ['train/loss'],
+  }),
+  row('svfm', () => learn.svfm({ components: 2, steps: 3, hidden: 6, grid: 4 }), oneFeature, {
+    queries: oneFeatureQueries,
+  }),
   row('sequenceModelTrainer', () => learn.sequenceModelTrainer({ steps: 3, batchSize: 4, dim: 8 }), tokens, {
     queries: tokenQueries,
     defaults: ['train/loss'],
@@ -427,6 +456,11 @@ const ROWS: readonly ChannelRow[] = [
   row('laplacianRlsClassifier', () => learn.laplacianRlsClassifier({ nNeighbors: 3 }), partly),
   row('laplacianRlsRegressor', () => learn.laplacianRlsRegressor({ nNeighbors: 3 }), partlyValued),
   row('s3vm', () => learn.s3vm(logisticRegression({ C: 1 }), { maxSteps: 6 }), partlyTwo),
+  row('entropyMinimisation', () => learn.entropyMinimisation({ maxIter: 5 }), partlyTwo, {
+    // The last row of the weights is the bias of each class.
+    sums: [scoreSum((p) => (p['weights'] as number[]).slice((p['d'] as number) * 2))],
+  }),
+  row('selfPacedLearning', () => learn.selfPacedLearning(learn.gaussianNaiveBayes(), { rounds: 2 }), classes),
   // The estimators of weak labels.
   row('dawidSkene', () => learn.dawidSkene(), votes, { queries: voteQueries, sums: [scoreSum(logPriors)] }),
   row('labelModel', () => learn.labelModel(), votes, { queries: voteQueries, sums: [scoreSum(logPriors)] }),
@@ -439,6 +473,9 @@ const ROWS: readonly ChannelRow[] = [
     sums: [scoreSum((p) => (p['weights'] as number[]).slice((p['d'] as number) * 2))],
   }),
   row('multipleInstanceSvm', () => learn.multipleInstanceSvm(learn.gaussianNaiveBayes()), instances),
+  row('meanMapClassifier', () => learn.meanMapClassifier({ maxIter: 20 }), proportioned, {
+    sums: [scoreSum((p) => (p['weights'] as number[]).slice((p['d'] as number) * 2))],
+  }),
   // A recommender answers about a user of its fit, so nothing lies behind a query of rows.
   row('popularityRecommender', () => learn.popularityRecommender(), taken),
   row('itemKnnRecommender', () => learn.itemKnnRecommender({ neighbours: 2 }), taken),

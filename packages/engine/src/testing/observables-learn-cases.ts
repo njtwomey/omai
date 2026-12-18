@@ -160,6 +160,9 @@ const tokens = reshape(add(mod(arange(48), 5), 1), [8, 6])
 const sequences = { x: tokens, y: tokens }
 // Who took what: eight users and five items, as rows [user, item].
 const taken = { x: stack([mod(i, 8), mod(mul(i, 3), 5)], 1) }
+// The same, as the user by item matrix and as the pairs of users and items the algorithms under the recommenders take.
+const takenMatrix = where(equal(mod(add(reshape(arange(8), [8, 1]), reshape(arange(5), [1, 5])), 3), 0), 1, 0)
+const takenPairs = { users: 8, items: 5, rows: toFlat(mod(i, 8)), cols: toFlat(mod(mul(i, 3), 5)) }
 
 // Why a method has no stop-test or objective metric: the judgement of the audit, by group of methods.
 const lazyLearner =
@@ -706,6 +709,11 @@ export const cases: readonly ObservableCase[] = [
     skip: byRounds,
   }),
   solverCase('continualAlgorithm', () => Learn.continualAlgorithm(continualProblem()), { steps: 2, skip: byRounds }),
+  solverCase('slimAlgorithm', () => Learn.slimAlgorithm(takenMatrix, { l1: 0.1, l2: 1 }), { steps: 6 }),
+  solverCase('lightGcnAlgorithm', () => Learn.lightGcnAlgorithm(takenPairs, { rank: 4 }), {
+    steps: 6,
+    skip: noStop('the steps are a knob: Adam on a ranking loss here has no stop test'),
+  }),
   estimatorCase(
     'physicsInformedOscillator',
     () => Learn.physicsInformedOscillator({ hidden: [3], steps: 4, polish: 2, collocation: 8 }),

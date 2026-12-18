@@ -45,5 +45,6 @@ export const exemptions: ObservableExemptions = {
     ['plsSvd', 0, 0, 0, 0],
     ['pcr', 0, 0, 0, 0],
     ['reducedRankRegression', 0, 0, 0, 0],
+    ['regularisedCca', 0, 0, 0, 0],
   ],
 }

@@ -40,6 +40,7 @@ export const exemptions: ObservableExemptions = {
     ['alsCompletionAlgorithm', 2, 0, 2, 0],
     ['sgdCompletionAlgorithm', 2, 0, 2, 0],
     ['implicitAlsAlgorithm', 2, 0, 2, 0],
+    ['svdppAlgorithm', 2, 0, 5, 0],
     ['softImputeAlgorithm', 3, 0, 1, 0],
     ['remezAlgorithm', 1, 0, 1, 0],
     ['chebfunAlgorithm', 1, 0, 1, 0],

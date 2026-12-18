@@ -138,6 +138,7 @@ export function nestedFit<P>(name: string, options: FitOptions, fit: (parent: Ru
   if (tracer === undefined || !tracer.enabled || options.parent !== undefined) return fit(options.parent)
   return traceCall(`${name}/fit`, (run) => fit(run), {
     tracer,
+    reason: 'the fit is one call of its parts, each fitted under this run: it has no iterations of its own',
     ...(options.policy === undefined ? {} : { policy: options.policy }),
   })
 }

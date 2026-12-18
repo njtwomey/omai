@@ -129,6 +129,8 @@ export function traceCall<T>(
     readonly tracer?: Tracer
     readonly policy?: TracePolicy
     readonly schema?: TraceSchema
+    /** Why the run ended `completed`, where it has no iterations to say it (a run of one call). */
+    readonly reason?: string
   } = {},
 ): T {
   const run = startRun(options.tracer ?? nullTracer, {
@@ -140,7 +142,8 @@ export function traceCall<T>(
   })
   try {
     const result = fn(run)
-    run.end('completed', 1)
+    if (options.reason === undefined) run.end('completed', 1)
+    else run.end('completed', 1, {}, options.reason)
     return result
   } catch (error) {
     failRun(run, 0, error)

@@ -25,6 +25,7 @@ import {
   sqrtm,
   subspaceIteration,
   subspaceIterationAlgorithm,
+  svdppAlgorithm,
 } from '../lib/numerics/linalg/index.ts'
 import { adaptiveSimpson, quad, quadAlgorithm, romberg, tanhSinh } from '../lib/numerics/quadrature/index.ts'
 import {
@@ -291,6 +292,11 @@ export const cases: readonly ObservableCase[] = [
     steps: 5,
     skip: skip.sweeps,
     failure: failureFixture(() => implicitAlsAlgorithm(observed, { rank: 1, alpha: 1e308 })),
+  }),
+  solverCase('svdppAlgorithm', () => svdppAlgorithm(observed, { rank: 1, learningRate: 0.05 }), {
+    steps: 5,
+    skip: skip.sweeps,
+    failure: failureFixture(() => svdppAlgorithm(observedNan, { rank: 1, learningRate: 0.05 })),
   }),
   solverCase('softImputeAlgorithm', () => softImputeAlgorithm(observed, { lambda: 0.1 }), {
     steps: 10,

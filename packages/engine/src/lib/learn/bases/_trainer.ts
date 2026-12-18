@@ -112,7 +112,7 @@ const isChain = (model: Module): boolean =>
 
 /** Whether a layer's output can be read: by running the chain to it, as the network's own, or from its tap. */
 export const hasOutput = (model: Module, l: Layer): boolean =>
-  l.name === undefined || isChain(model) || l.module.tapNames().includes('output')
+  l.name === undefined || isChain(model) || model.tapNames().includes(`${l.name}.output`)
 
 /** The paths of a layer on the tape. */
 export type LayerPath = `layer/${number}/${'activations' | 'weights' | 'params'}`

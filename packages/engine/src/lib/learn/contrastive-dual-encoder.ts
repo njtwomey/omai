@@ -549,7 +549,7 @@ export function contrastiveDualEncoder(
         }
         const params = { a: stateFromJson(p.a) as TowerParams, b: stateFromJson(p.b) as TowerParams }
         const chain: Chain<TransformerAnswers, PredictChannels> = (x, step) => {
-          const z = step('embedding', () => unit(nets.a.apply(params.a, rowsOf(x, WHO))) as Tensor)
+          const z = step('transformed', () => unit(nets.a.apply(params.a, rowsOf(x, WHO))) as Tensor)
           return { answers: { transformed: z }, channels: { 'query/embedding': z } }
         }
         return chain

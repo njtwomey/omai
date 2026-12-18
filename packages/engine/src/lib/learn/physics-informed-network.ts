@@ -5,8 +5,6 @@
  * known values are the conditions) and an inverse one (they are observations, and coefficients of the equation are
  * learned). The remedies for its known difficulties are choices: exact conditions, Fourier features, balancing the two
  * losses, resampling where the residual is large, causal weighting in time, and an L-BFGS finish.
- *
- * @index estimator Physics-informed neural network for differential equations, forward and inverse.
  */
 
 import { jvp, valueAndGrad } from '../autodiff/index.ts'

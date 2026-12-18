@@ -297,6 +297,10 @@ export const invCal: SvmEstimator<
       'smo/alphaChanged': scalar({
         description: 'the change of the two dual variables updated in the step, |da_i| + |da_j|',
       }),
+      'solver/rho': derived<RegressionRun>({
+        description: "libsvm's rho",
+        compute: (s) => s.live.rho,
+      }),
       'model/support-vectors': derived<RegressionRun>({
         description: 'the support bags of the tube so far: coefficients, intercept and the residual of every bag',
         compute: (s) => {

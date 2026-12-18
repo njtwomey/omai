@@ -162,8 +162,7 @@ describe('RandAugment', () => {
 
   it('leaves boxes where they are when only colours change', () => {
     const out = withRandAugment(data, { choices: ['brightness', 'contrast', 'solarize'], key: key(6) })
-    for (let i = 0; i < 6; i++)
-      expect(boxOf(out.data.boxes, i)).toEqual(boxOf(data.data.boxes, i))
+    for (let i = 0; i < 6; i++) expect(boxOf(out.data.boxes, i)).toEqual(boxOf(data.data.boxes, i))
   })
 
   it('steps one operation at a time, writes the pictures and resumes from a saved state', () => {

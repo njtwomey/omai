@@ -25,18 +25,18 @@ const ROWS: readonly ChannelRow[] = [
     queries,
   },
   {
+    name: 'clusterThenLabelClassifier',
+    make: () => mixture.clusterThenLabelClassifier,
+    data: { x, y: x.map((_, i) => (i < 30 ? i % 2 : -1)) },
+    queries,
+  },
+  {
     name: 'dirichletProcessMixture',
     make: () => mixture.dirichletProcessMixture.with({ sweeps: 5 }),
     data: { x },
     queries,
   },
   { name: 'gaussianMixture', make: () => mixture.gaussianMixture.with({ nComponents: 2 }), data: { x }, queries },
-  {
-    name: 'clusterThenLabelClassifier',
-    make: () => mixture.clusterThenLabelClassifier,
-    data: { x, y: x.map((_, i) => (i < 30 ? i % 2 : -1)) },
-    queries,
-  },
   {
     name: 'mixtureDiscriminant',
     make: () => mixture.mixtureDiscriminant.with({ subclasses: 2 }),

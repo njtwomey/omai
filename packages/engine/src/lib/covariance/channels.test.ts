@@ -34,6 +34,7 @@ const ROWS: readonly ChannelRow[] = [
   row('graphicalLassoEstimator', () => covariance.graphicalLassoEstimator({ alpha: 0.05 })),
   row('graphicalLassoSelectionEstimator', () => covariance.graphicalLassoSelectionEstimator()),
   row('minCovDet', () => covariance.minCovDet({ nTrials: 5 })),
+  row('multivariateStudentTEstimator', () => covariance.multivariateStudentTEstimator({ maxIter: 50 })),
   row('nonlinearShrinkageEstimator', () => covariance.nonlinearShrinkageEstimator()),
   row('poetEstimator', () => covariance.poetEstimator()),
   row('spectralCleaningEstimator', () => covariance.spectralCleaningEstimator()),

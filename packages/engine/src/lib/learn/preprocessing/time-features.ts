@@ -40,7 +40,7 @@ import {
   type Value,
   where,
 } from '../../tensor/index.ts'
-import { inputNames } from '../_shared.ts'
+import { inputNames, recordedFit } from '../_shared.ts'
 import { NO_CHANNELS, type NoChannels, type TransformerAnswers } from '../bases/observable.ts'
 import { observableEstimator } from '../bases/observable-direct.ts'
 import { fromView, matrixView } from '../validation.ts'
@@ -246,14 +246,14 @@ export function datePartsEncoder(
       defaults: chosen,
       channels: { fit: NO_CHANNELS, predict: PARTS_PREDICT },
       hyperSpace: () => dict({}),
-      fit: (data, h) => {
+      fit: recordedFit('date-parts-encoder', (data, h) => {
         const unknown = h.parts.find((part) => !PARTS.includes(part))
         if (unknown !== undefined || h.parts.length === 0)
           throw new OmaiError('value', `${label}: parts are ${PARTS.join(', ')}; not ${unknown ?? 'none'}`)
         if (MS[h.unit] === undefined) throw new OmaiError('value', `${label}: unit is day, s or ms, not ${h.unit}`)
         const m = matrixView(data.x, label, { allowNaN: true })
         return { nFeatures: m.d, parts: [...h.parts], unit: h.unit, cyclical: h.cyclical }
-      },
+      }),
       chain: (p) => {
         const widths = p.parts.map((part) => (p.cyclical && part !== 'year' ? 2 : 1))
         return (x, step) => {
@@ -364,14 +364,14 @@ export function cyclicalEncoder(
       defaults: chosen,
       channels: { fit: NO_CHANNELS, predict: PHASE_PREDICT },
       hyperSpace: () => dict({}),
-      fit: (data, h) => {
+      fit: recordedFit('cyclical-encoder', (data, h) => {
         const d = matrixView(data.x, label, { allowNaN: true }).d
         const periods = typeof h.periods === 'number' ? toFlat(full([d], h.periods)) : h.periods
         if (periods.length !== d) throw new OmaiError('shape', `${label}: ${periods.length} periods for ${d} columns`)
         const bad = periods.find((period) => period !== null && !(period > 0 && Number.isFinite(period)))
         if (bad !== undefined) throw new OmaiError('value', `${label}: a period must be positive, not ${bad}`)
         return { periods: [...periods] }
-      },
+      }),
       chain: (p) => {
         const d = p.periods.length
         const periodic = p.periods.flatMap((period, j) => (period === null ? [] : [j]))

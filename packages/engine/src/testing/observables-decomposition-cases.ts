@@ -276,6 +276,7 @@ export const cases: readonly ObservableCase[] = [
   estimatorCase('plsSvd', () => D.plsSvd({ nComponents: 2 }), twoResponses, { plain: plainFit }),
   estimatorCase('pcr', () => D.pcr({ nComponents: 2 }), regression, { plain: plainFit }),
   estimatorCase('reducedRankRegression', () => D.reducedRankRegression({ rank: 1 }), twoResponses, { plain: plainFit }),
+  estimatorCase('regularisedCca', () => D.regularisedCca({ nComponents: 2 }), twoResponses, { plain: plainFit }),
 ]
 
 /** The indexed algorithms and estimators with no case, each with why. */

@@ -116,7 +116,11 @@ export function perplexityCalibrationAlgorithm(
       metrics: {
         beta: { description: perplexityCalibrationChannels.beta.description },
         entropy: { description: perplexityCalibrationChannels.entropy.description },
-        error: { description: perplexityCalibrationChannels.error.description, direction: 'lower' },
+        error: {
+          description: perplexityCalibrationChannels.error.description,
+          direction: 'lower',
+          quantity: 'residual',
+        },
       },
       tensors: {
         probabilities: {
