@@ -28,12 +28,13 @@ import { r2Score } from '../metrics/index.ts'
 import { ddot } from '../numerics/linalg/index.ts'
 import { dict, real } from '../space/index.ts'
 import { asTensor, fromStorage, primalOf, type Tensor, type TensorLike, toFlat, zeros } from '../tensor/index.ts'
-import { type Algorithm, channels, divergedIfNotFinite } from '../trace/index.ts'
+import { type Algorithm, channelSchema, channels, divergedIfNotFinite } from '../trace/index.ts'
 import { invRidged } from './_ridged.ts'
 import {
   KERNEL_RIDGE_FIT,
   type KernelEstimator,
   type KernelRidgeFitChannels,
+  kernelRidgeChannels,
   OUTPUTS_PREDICT,
   type OutputsPredictChannels,
 } from './channels.ts'
@@ -416,17 +417,7 @@ export const kernelRidge: KernelEstimator<
     return {
       name: 'kernel-ridge',
       config: { alpha: h.alpha, kernel: p.kernel.kernel, gamma: p.kernel.gamma },
-      schema: channels({
-        metrics: {
-          objective: {
-            description: "the penalised sum of squares ||y - K c||^2 + alpha c' K c, summed over the outputs",
-            direction: 'lower',
-            quantity: 'objective',
-          },
-          looMse: { description: 'the exact leave-one-out mean squared error', direction: 'lower' },
-          effectiveDf: { description: 'the effective degrees of freedom tr(K (K + alpha I)^(-1))' },
-        },
-      }),
+      schema: channelSchema(kernelRidgeChannels),
       init: () => ({ solved: false, dual: [], inverseDiagonal: [], rss: 0 }),
       step: () => solve(),
       done: (s) => divergedIfNotFinite(s.rss) ?? (s.solved ? 'converged' : undefined),

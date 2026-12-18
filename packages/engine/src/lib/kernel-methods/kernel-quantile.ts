@@ -15,7 +15,7 @@ import { solve } from '../numerics/linalg/index.ts'
 import { type SmoothProblem, smoothSolvers } from '../optim/index.ts'
 import { dict, real } from '../space/index.ts'
 import { asTensor, fromStorage, primalOf, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type TraceTarget, traceTarget } from '../trace/index.ts'
+import { channelSchema, type TraceTarget, traceTarget } from '../trace/index.ts'
 import { KERNEL_DEFAULTS, type KernelOptions, queryView } from './_classifier.ts'
 import { infNorm, problemOf, type SlotState, type Smooth, type SolverChoice, slotted } from './_slot.ts'
 import {
@@ -24,6 +24,7 @@ import {
   KERNEL_SLOT_FIT,
   type KernelEstimator,
   type KernelSlotFitChannels,
+  kernelSlotChannels,
 } from './channels.ts'
 import { type ExpansionParams, type OnlineRegressorVerbs, regressorChain, regressorVerbs } from './online-learners.ts'
 
@@ -232,17 +233,7 @@ export function kernelExpectileRegression(
         return slotted<KernelExpectileState>({
           name: 'kernel-expectile-regression',
           config: { tau: h.tau, alpha: h.alpha, kernel: resolved.kernel },
-          schema: {
-            metrics: {
-              objective: {
-                description: 'the asymmetric squared loss plus the penalty',
-                direction: 'lower',
-                quantity: 'objective',
-              },
-              gradient: { description: 'the largest gradient entry', direction: 'lower', quantity: 'stationarity' },
-            },
-            tensors: {},
-          },
+          schema: channelSchema(kernelSlotChannels('the asymmetric squared loss plus the penalty')),
           problem: problemOf(smooth, new Array<number>(m.n).fill(0)),
           smooth,
           solver: h.solver,

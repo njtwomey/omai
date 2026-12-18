@@ -36,23 +36,17 @@ import {
   toFlat,
   type Value,
 } from '../tensor/index.ts'
-import {
-  type Algorithm,
-  type ChannelTable,
-  channels,
-  divergedIfNotFinite,
-  type ObservationOf,
-  type RealSteps,
-  stepChannels,
-} from '../trace/index.ts'
+import { type Algorithm, channelSchema, divergedIfNotFinite, type ObservationOf } from '../trace/index.ts'
 import { KERNEL_DEFAULTS, type KernelOptions, queryView } from './_classifier.ts'
 import { invRidged } from './_ridged.ts'
 import {
   KERNEL_PLS_FIT,
   KERNEL_PLS_PREDICT,
   type KernelEstimator,
+  type KernelPlsChannels,
   type KernelPlsFitChannels,
   type KernelPlsPredictChannels,
+  kernelPlsChannels,
 } from './channels.ts'
 
 /** Options of {@link kernelCca}. */
@@ -231,26 +225,6 @@ function plsSetup(
   return { n, d: m.d, q, multi: yt.shape.length === 2, k, gram, y, yMean, gramMeans, gramMean, resolved }
 }
 
-/** What {@link kernelPlsAlgorithm} writes. */
-export interface KernelPlsChannels {
-  readonly residual: RealSteps
-  readonly iterations: RealSteps
-}
-
-/**
- * The channels of {@link kernelPlsAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { kernelPlsChannels } from 'omai-engine/kernel-methods'
- * Object.keys(kernelPlsChannels) // => ['residual', 'iterations']
- * ```
- */
-export const kernelPlsChannels: ChannelTable<KernelPlsChannels> = {
-  residual: stepChannels.real('the squared norm of the targets left after the components so far', 'lower'),
-  iterations: stepChannels.real('NIPALS iterations the last component took'),
-}
-
 /**
  * Kernel partial least squares (Rosipal and Trejo) as an algorithm, one latent component per step: NIPALS on the centred
  * Gram matrix `K` and targets `Y`: iterate `t = K u / |K u|`, `c = Y' t`, `u = Y c / |Y c|` to convergence, then deflate
@@ -285,15 +259,7 @@ export function kernelPlsAlgorithm(
   return {
     name: 'kernel-pls',
     config: { nComponents: hyper.nComponents, kernel: s.resolved.kernel },
-    schema: channels({
-      metrics: {
-        residual: {
-          description: kernelPlsChannels.residual.description,
-          direction: 'lower',
-        },
-        iterations: { description: kernelPlsChannels.iterations.description },
-      },
-    }),
+    schema: channelSchema(kernelPlsChannels),
     init: () => ({
       found: 0,
       n,

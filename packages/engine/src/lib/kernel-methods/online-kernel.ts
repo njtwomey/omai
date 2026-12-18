@@ -36,24 +36,24 @@ import {
   type ChannelTable,
   type Contract,
   type CountSteps,
-  channels,
+  channelSchema,
   defineContract,
   derived,
   divergedIfNotFinite,
   type ObservationOf,
   type RealSteps,
-  type Stepped,
-  stepChannel,
   stepChannels,
   type TensorSteps,
-  valueTypes,
+  withRole,
 } from '../trace/index.ts'
 import {
   EXPANSION_PREDICT,
   type ExpansionPredictChannels,
   type KernelEstimator,
   KRLS_FIT,
+  type KrlsChannels,
   type KrlsFitChannels,
+  krlsChannels,
   ONLINE_REGRESSION_FIT,
   type OnlineRegressionFitChannels,
 } from './channels.ts'
@@ -413,37 +413,6 @@ export function krlsPredict(
   )
 }
 
-/** What {@link krlsAlgorithm} writes. */
-export interface KrlsChannels {
-  readonly dictionarySize: CountSteps
-  readonly novelty: RealSteps
-  readonly loss: RealSteps
-  readonly runningMse: RealSteps
-  readonly alpha: TensorSteps<'float64'>
-  readonly dictionaryAdd: Stepped<readonly (readonly number[])[]>
-}
-
-/**
- * The channels of {@link krlsAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { krlsChannels } from 'omai-engine/kernel-methods'
- * Object.keys(krlsChannels).length // => 6
- * ```
- */
-export const krlsChannels: ChannelTable<KrlsChannels> = {
-  dictionarySize: stepChannels.integer('the number of centres in the dictionary'),
-  novelty: stepChannels.real('the novelty score of the observation (ALD residual, or one minus the coherence)'),
-  loss: stepChannels.real('the squared one-step-ahead error of the observation', 'lower'),
-  runningMse: stepChannels.real('the mean squared one-step-ahead error so far', 'lower'),
-  alpha: stepChannels.float64('the coefficients over the dictionary', 'centres'),
-  dictionaryAdd: stepChannel(
-    'an observation entered the dictionary: [row, size]',
-    valueTypes.list(valueTypes.integer()),
-  ),
-}
-
 /**
  * Kernel recursive least squares as an algorithm over the rows of `data` in order, one per step. It logs the
  * dictionary size, the novelty score, the one-step-ahead squared error and its running mean, and the coefficients,
@@ -471,16 +440,7 @@ export function krlsAlgorithm(data: LearnData, hyper: OnlineKernelHyper): Algori
   return {
     name: 'krls',
     config: { criterion: hyper.criterion, budget: hyper.budget, kernel: kernel.kernel, gamma: kernel.gamma },
-    schema: channels({
-      metrics: {
-        dictionarySize: { description: krlsChannels.dictionarySize.description },
-        novelty: { description: krlsChannels.novelty.description },
-        loss: { description: krlsChannels.loss.description, direction: 'lower' },
-        runningMse: { description: krlsChannels.runningMse.description, direction: 'lower' },
-      },
-      tensors: { alpha: { role: 'param', description: krlsChannels.alpha.description, shape: ['centres'] } },
-      messages: { dictionaryAdd: { description: krlsChannels.dictionaryAdd.description } },
-    }),
+    schema: channelSchema(krlsChannels),
     init: () => createKrlsState(m.d),
     step: (s) => krlsStep(s, row(s.step), y[s.step] ?? 0, hyper, kernel),
     done: (s) => divergedIfNotFinite(s.sse, s.alpha) ?? (s.step >= m.n ? 'completed' : undefined),
@@ -710,7 +670,7 @@ export const normaChannels: ChannelTable<NormaChannels> = {
   loss: stepChannels.real('the loss of the observation before the update', 'lower'),
   meanLoss: stepChannels.real('the mean online loss so far', 'lower'),
   centres: stepChannels.integer('the number of centres in the expansion'),
-  coef: stepChannels.float64('the coefficients of the expansion', 'centres'),
+  coef: withRole('param', stepChannels.float64('the coefficients of the expansion', 'centres')),
 }
 
 /**
@@ -748,14 +708,7 @@ export function normaAlgorithm(data: LearnData, hyper: NormaHyper): Algorithm<No
   return {
     name: 'norma',
     config: { loss: hyper.loss, eta: hyper.eta, lambda: hyper.lambda, budget: hyper.budget, kernel: kernel.kernel },
-    schema: channels({
-      metrics: {
-        loss: { description: normaChannels.loss.description, direction: 'lower' },
-        meanLoss: { description: normaChannels.meanLoss.description, direction: 'lower' },
-        centres: { description: normaChannels.centres.description },
-      },
-      tensors: { coef: { role: 'param', description: normaChannels.coef.description, shape: ['centres'] } },
-    }),
+    schema: channelSchema(normaChannels),
     init: () => ({ step: 0, centres: [], coef: [], error: 0, cumulativeLoss: 0 }),
     step: (s) => {
       const i = s.step % m.n
