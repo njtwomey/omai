@@ -60,6 +60,7 @@ const ROWS: readonly ChannelRow[] = [
   row('adaBoostRegressor', () => ensembles.adaBoostRegressor(few), one),
   row('baggingClassifier', () => ensembles.baggingClassifier(few), two),
   row('baggingRegressor', () => ensembles.baggingRegressor(few), one),
+  row('bart', () => ensembles.bart.with({ trees: 4, burn: 2, draws: 4 }), one),
   row('balancedBaggingClassifier', () => ensembles.balancedBaggingClassifier(few), two),
   row('balancedRandomForestClassifier', () => ensembles.balancedRandomForestClassifier(few), two, leaves),
   row('easyEnsembleClassifier', () => ensembles.easyEnsembleClassifier({ nEstimators: 2 }), two),

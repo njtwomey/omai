@@ -34,6 +34,13 @@ const ROWS: readonly ChannelRow[] = [
     queries,
     sums: fromMean,
   },
+  { name: 'heteroscedasticGp', make: () => gp.heteroscedasticGp.with({ maxIter: 4 }), data: { x, y }, queries },
+  {
+    name: 'multiFidelityGp',
+    make: () => gp.multiFidelityGp.with({ low: { x, y }, restarts: 0, maxIter: 4 }),
+    data: { x, y },
+    queries,
+  },
   {
     name: 'relevanceVectorMachine',
     make: () => gp.relevanceVectorMachine,

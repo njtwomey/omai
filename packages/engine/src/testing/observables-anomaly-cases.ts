@@ -70,6 +70,7 @@ export const cases: readonly ObservableCase[] = [
     steps: 5,
     skip: scored,
   }),
+  estimatorCase('kernelDensityDetector', () => A.kernelDensityDetector(), data, { steps: 3, skip: scored }),
   estimatorCase('pcaDetector', () => A.pcaDetector({ nComponents: 1 }), data, closed('one eigendecomposition')),
   estimatorCase('hbos', () => A.hbos(), data, closed('a histogram per feature')),
   estimatorCase('ecod', () => A.ecod(), data, closed('the empirical tail probabilities of each feature')),

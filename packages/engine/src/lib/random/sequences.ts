@@ -8,10 +8,24 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import {
+  add,
+  asTensor,
+  concat,
+  floor,
+  fromStorage,
+  item,
+  max,
+  sliceAxis,
+  sort,
+  sub,
+  type Tensor,
+  type TensorLike,
+  toFlat,
+} from '../tensor/index.ts'
 import { checkSobol, directions, drawSobol, scrambleDirections } from './_sobol.ts'
 import { normalFrom, unitDoubles } from './_unit.ts'
-import { uniformStream } from './continuous.ts'
+import { uniform, uniformStream } from './continuous.ts'
 import { foldIn, type Key, randomBits } from './key.ts'
 import { permutation } from './permutation.ts'
 
@@ -261,6 +275,62 @@ export function starDiscrepancy(points: TensorLike): number {
     worst = Math.max(worst, volume - open / n, closed / n - volume)
   }
   return worst
+}
+
+/**
+ * A random shift of a point set (Cranley-Patterson): one uniform vector is added to every point, modulo 1, so each point
+ * stays in the unit cube and the set keeps its spacing (up to the wrap-around) while its position is random. Averages over
+ * shifted copies of a quasi-random set are unbiased, which gives error estimates that the plain set cannot.
+ *
+ * @param k - The random key (one shift vector).
+ * @param points - The points `[n, d]` in the unit cube.
+ * @returns The shifted points `[n, d]`.
+ * @throws OmaiError with code `shape` unless the points are a matrix.
+ * @concept quasi-random
+ * @reference Cranley and Patterson (1976), Randomization of number theoretic methods for multiple integration.
+ * @index function Random shift of a point set modulo 1 (Cranley-Patterson).
+ * @example
+ * ```ts
+ * import { key, randomShift } from 'omai-engine/random'
+ * import { toFlat } from 'omai-engine/tensor'
+ * // The gaps between the points of a shifted set are those of the set, wrapped round the unit interval.
+ * const x = toFlat(randomShift(key(0), [[0], [0.25], [0.5], [0.75]]))
+ * x.every((v) => v >= 0 && v < 1) // => true
+ * ```
+ */
+export function randomShift(k: Key, points: TensorLike): Tensor<'float64'> {
+  const t = asTensor(points)
+  if (t.shape.length !== 2) throw new OmaiError('shape', 'randomShift: the points must be [n, d]')
+  const moved = add(t, uniform(k, [t.shape[1] as number]))
+  return sub(moved, floor(moved)) as Tensor<'float64'>
+}
+
+/**
+ * The largest gap between neighbouring values on the unit interval, counting the ends: the gap from 0 to the smallest value
+ * and from the largest to 1 as well as those between the values. It is the dispersion of a one-dimensional point set, the
+ * radius of the largest hole; the equispaced midpoints of n values give 1 / n, the minimum.
+ *
+ * @param values - Values in [0, 1].
+ * @returns The largest gap.
+ * @throws OmaiError with code `value` for values outside [0, 1] or none at all.
+ * @concept quasi-random
+ * @index function Largest gap of values on the unit interval, ends included.
+ * @example
+ * ```ts
+ * import { maxGap } from 'omai-engine/random'
+ * maxGap([0.125, 0.375, 0.625, 0.875]) // => 0.25
+ * maxGap([0.5]) // => 0.5
+ * ```
+ */
+export function maxGap(values: TensorLike): number {
+  const v = asTensor(values)
+  const flat = toFlat(v)
+  if (flat.length === 0) throw new OmaiError('value', 'maxGap: needs at least one value')
+  if (flat.some((x) => !(x >= 0 && x <= 1))) throw new OmaiError('value', 'maxGap: values must lie in [0, 1]')
+  const edges = concat([asTensor([0]), sort(v), asTensor([1])], 0)
+  const n = edges.shape[0] as number
+  const gaps = sub(sliceAxis(edges, 0, 1, n), sliceAxis(edges, 0, 0, n - 1))
+  return item(max(gaps)) as number
 }
 
 /**

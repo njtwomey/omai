@@ -237,8 +237,14 @@ export interface LinearMapVerbs {
   readonly components: number[][]
 }
 
-/** The verbs of a fitted linear map, and its queries as steps: the map of each row, and what each feature added. */
-function mapReading(p: LinearMapParams): {
+/**
+ * The verbs of a fitted linear map, and its queries as steps: the map of each row, and what each feature added to each
+ * component. The metric learners that learn a map share it.
+ *
+ * @param p - The learnt map: its `components` `[nComponents][nFeatures]`.
+ * @returns The verbs (`transform`, `components`, `nFeaturesIn`) and the chain a query runs.
+ */
+export function mapReading(p: Pick<LinearMapParams, 'components'>): {
   readonly verbs: LinearMapVerbs
   readonly chain: Chain<TransformerAnswers, LinearMapPredictChannels>
 } {

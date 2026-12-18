@@ -10,6 +10,7 @@ import type { ObservableExemptions } from '../lib/trace/index.ts'
 export const exemptions: ObservableExemptions = {
   rules: [],
   floors: [
+    ['scoreDistillationAlgorithm', 3, 0, 2, 0],
     ['pathAlgorithm', 0, 0, 1, 0],
     ['birthDeathAlgorithm', 0, 0, 0, 0],
     ['ctmcAlgorithm', 0, 0, 0, 0],

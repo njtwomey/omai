@@ -21,6 +21,8 @@ import {
   sliceAxis,
   type Tensor,
   type TensorLike,
+  takeAlongAxis,
+  tensor,
   toArray,
   toFlat,
   type Value,
@@ -77,7 +79,8 @@ export function findAbParams(spread = 1, minDist = 0.1): { readonly a: number; r
 /**
  * The fuzzy simplicial set of UMAP (McInnes, Healy and Melville 2018): per row, rho = the distance to its nearest
  * neighbour and sigma found by bisection so that sum_j exp(-(d_ij - rho) / sigma) = log2(k); memberships
- * exp(-(d_ij - rho) / sigma) symmetrised by the fuzzy union a + b - ab.
+ * exp(-(d_ij - rho) / sigma) symmetrised by the fuzzy union a + b - ab. `directed` keeps each row's memberships of its
+ * neighbours from before the union, which sum to log2(k).
  *
  * @param x - Points `[n, d]`.
  * @param k - Neighbours (itself included, as umap-learn).
@@ -91,7 +94,13 @@ export function findAbParams(spread = 1, minDist = 0.1): { readonly a: number; r
 export function fuzzySimplicialSet(
   x: TensorLike,
   k: number,
-): { readonly weights: number[][]; readonly sigmas: number[]; readonly rhos: number[] } {
+): {
+  readonly weights: number[][]
+  readonly sigmas: number[]
+  readonly rhos: number[]
+  /** The memberships before the union: the neighbours of each row and `w(j | i)` for each, `[n, k - 1]`, nearest first. */
+  readonly directed: { readonly indices: Tensor; readonly weights: Tensor }
+} {
   const n = matrixView(x, 'fuzzySimplicialSet').n
   if (!(Number.isInteger(k) && k >= 2 && k <= n)) throw new OmaiError('value', `umap: nNeighbors must be in 2..${n}`)
   const { edges } = neighbourEdges(x, k - 1)
@@ -132,10 +141,12 @@ export function fuzzySimplicialSet(
       ;(w[i] as number[])[j] = d - rho <= 0 || sigma === 0 ? 1 : Math.exp(-(d - rho) / sigma)
     }
   }
+  const indices = tensor(nbr, { dtype: 'int32' })
   return {
     weights: w.map((r, i) => r.map((v, j) => v + (w[j]?.[i] ?? 0) - v * (w[j]?.[i] ?? 0))),
     sigmas,
     rhos,
+    directed: { indices, weights: takeAlongAxis(tensor(w), indices, 1) as Tensor },
   }
 }
 

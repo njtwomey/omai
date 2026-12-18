@@ -65,6 +65,10 @@ export const cases: readonly ObservableCase[] = [
     steps: 50,
     failure: failureFixture(() => G.gamAlgorithm(hugeProblem(), hyper)),
   }),
+  solverCase('expectileGamAlgorithm', () => G.expectileGamAlgorithm(regression, { ...terms, tau: 0.8 }), {
+    steps: 50,
+    failure: failureFixture(() => G.expectileGamAlgorithm(hugeRegression, terms)),
+  }),
   solverCase('gamOuterAlgorithm', () => G.gamOuterAlgorithm(problem(), outerHyper), {
     steps: 50,
     failure: failureFixture(() => G.gamOuterAlgorithm(hugeProblem(), outerHyper)),
@@ -89,6 +93,7 @@ export const cases: readonly ObservableCase[] = [
     steps: 20,
     skip: { 'R1.never-emitted': 'one schema serves every kernel: the tree depth is a statistic of NUTS' },
   }),
+  estimatorCase('expectileGam', () => G.expectileGam.with({ ...terms, tau: 0.8 }), regression, { steps: 50 }),
   estimatorCase('gam', () => G.gam.with(terms), regression, {
     steps: 50,
     failure: failureFixture(() => algorithmOf(G.gam.with(terms), hugeRegression)),

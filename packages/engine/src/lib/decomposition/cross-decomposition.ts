@@ -2,16 +2,19 @@
  * Cross-decomposition of two blocks of variables (scikit-learn's `cross_decomposition`): PLS regression (latent
  * directions of the inputs that best predict the outputs), PLS canonical, canonical correlation analysis (directions of
  * maximal correlation between the blocks), all by NIPALS with one component per step, and PLS-SVD (the singular vectors
- * of the cross-covariance).
+ * of the cross-covariance), with ridge-regularised CCA in closed form.
  */
 
 import { OmaiError } from '../base/index.ts'
 import {
   type Chain,
+  canonicalDirections,
+  type DirectValue,
   type LearnData,
   matrixView,
   NO_CHANNELS,
   type NoChannels,
+  type ObservableDirectEstimator,
   observable,
   observableEstimator,
   type PredictChain,
@@ -20,8 +23,28 @@ import {
 } from '../learn/index.ts'
 import { r2Score } from '../metrics/index.ts'
 import { ddot } from '../numerics/linalg/index.ts'
-import { dict, int } from '../space/index.ts'
-import { asTensor, fromStorage, type Tensor, type TensorLike, toArray, toFlat, zeros } from '../tensor/index.ts'
+import { dict, int, real } from '../space/index.ts'
+import {
+  asTensor,
+  div,
+  equal,
+  fromStorage,
+  mean,
+  ones,
+  reshape,
+  slice,
+  sqrt,
+  square,
+  sub,
+  sum,
+  swapaxes,
+  type Tensor,
+  type TensorLike,
+  toArray,
+  toFlat,
+  where,
+  zeros,
+} from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -595,5 +618,123 @@ export function plsSvd(
       verbs: (p, _h, chain) => plsVerbs(p, chain),
     },
     { nComponents: 2, scale: true, ...hyper },
+  )
+}
+
+/** Hyperparameters of {@link regularisedCca}. */
+export interface RegularisedCcaHyper {
+  readonly nComponents: number
+  /** The ridge added to each block's covariance (of the standardised columns, when `scale` is on). */
+  readonly reg: number
+  /** Standardise X and Y. */
+  readonly scale: boolean
+}
+
+/** The fitted parameters of {@link regularisedCca}: the shape of the other cross-decompositions, and the penalised values. */
+export type RegularisedCcaParams = PlsParams & {
+  /** The correlations of the regularised problem; `correlations` holds those the variates reach on the data. */
+  readonly regularised: number[]
+}
+
+/** The estimator {@link regularisedCca}. */
+export type RegularisedCcaEstimator = ObservableDirectEstimator<
+  RegularisedCcaHyper,
+  DirectValue<RegularisedCcaParams, PlsVerbs>,
+  TransformerAnswers,
+  PlsFitChannels,
+  PlsPredictChannels
+>
+
+/** A block's columns centred and, when `scale` is on, divided by their standard deviations (zeros become one). */
+function columnsOf(values: TensorLike, scale: boolean) {
+  const t = asTensor(values, 'float64')
+  const [n = 0, d = 1] = t.shape
+  const block = reshape(t, [n, d])
+  const centre = mean(block, 0, true)
+  const gap = sub(block, centre)
+  const spread = scale ? sqrt(div(sum(square(gap), 0, true), n - 1)) : ones([1, d])
+  const std = where(equal(spread, 0), 1, spread)
+  return { z: div(gap, std) as Tensor, mean: toFlat(centre as Tensor), std: toFlat(std as Tensor) }
+}
+
+/**
+ * Ridge-regularised canonical correlation analysis (Vinod 1976): pairs of directions of two blocks whose variates are
+ * most correlated, with a ridge on each block's covariance so that many or nearly dependent columns cannot manufacture a
+ * correlation. Solved in closed form ({@link canonicalDirections}); `reg: 0` is classical CCA, where `cca` reaches the
+ * same first pair by NIPALS. `transform` gives the x variates.
+ *
+ * Each pair found is recorded as `solver/correlation` (on the data) with the x directions so far in `solver/xWeights`.
+ *
+ * @param hyper - Components, the ridge and scaling.
+ * @returns The estimator.
+ * @index estimator Canonical correlation analysis with a ridge on each block.
+ * @example
+ * ```ts
+ * import { regularisedCca } from 'omai-engine/decomposition'
+ * const x = [[3, 1], [1, 2], [4, 3], [1, 4], [5, 5]]
+ * const y = [[1], [2], [3], [4], [5]]
+ * const plain = regularisedCca({ nComponents: 1, reg: 0 }).fit({ x, y }).params
+ * const ridged = regularisedCca({ nComponents: 1, reg: 1 }).fit({ x, y }).params
+ * plain.correlations.map((r) => Math.round(r * 1e4) / 1e4) // => [1]
+ * ridged.regularised.map((r) => Math.round(r * 1e4) / 1e4) // => [0.5]
+ * ```
+ */
+export function regularisedCca(hyper: Partial<RegularisedCcaHyper> = {}): RegularisedCcaEstimator {
+  const name = 'decomposition/regularised-cca'
+  const defaults: RegularisedCcaHyper = { nComponents: 2, reg: 0.1, scale: true }
+  return observableEstimator<
+    RegularisedCcaHyper,
+    RegularisedCcaParams,
+    PlsVerbs,
+    TransformerAnswers,
+    PlsFitChannels,
+    PlsPredictChannels
+  >(
+    {
+      name,
+      kind: 'transformer',
+      defaults,
+      channels: { fit: PLS_FIT, predict: PLS_PREDICT },
+      hyperSpace: (h) =>
+        dict({
+          nComponents: int(1, 20, { default: h.nComponents, label: 'components' }),
+          reg: real(0, Math.max(10, h.reg), { default: h.reg, label: 'ridge' }),
+        }),
+      fit: (data, h, options, report) =>
+        traceFit(name, options, () => {
+          const x = columnsOf(data.x, h.scale)
+          const y = columnsOf(requireTargets(data, 'regularisedCca'), h.scale)
+          const found = canonicalDirections(x.z, y.z, { reg: h.reg, nComponents: h.nComponents })
+          found.sampleCorrelations.forEach((r, k) => {
+            const at = report.at(k + 1)
+            at('solver/correlation', () => r)
+            at(
+              'solver/xWeights',
+              () => swapaxes(slice(found.a, [0, 0], [x.mean.length, k + 1]), 0, 1) as Tensor<'float64'>,
+            )
+          })
+          const a = toArray(found.a) as number[][]
+          const b = toArray(found.b) as number[][]
+          return {
+            variant: 'cca',
+            xMean: x.mean,
+            yMean: y.mean,
+            xStd: x.std,
+            yStd: y.std,
+            xWeights: a,
+            yWeights: b,
+            xLoadings: [],
+            yLoadings: [],
+            xRotations: a,
+            yRotations: b,
+            correlations: found.sampleCorrelations,
+            coef: [],
+            regularised: found.correlations,
+          }
+        }),
+      chain: plsChain,
+      verbs: (p, _h, chain) => plsVerbs(p, chain),
+    },
+    { ...defaults, ...hyper },
   )
 }

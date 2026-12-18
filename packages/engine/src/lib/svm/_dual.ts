@@ -8,13 +8,17 @@ import { selectInPlace } from '../base/index.ts'
 import { nuSmoCore, smoCore } from '../optim/_smo-core.ts'
 import { nuSvcSource, nuSvrSource, oneClassSource, svcSource, svddSource, svrSource } from '../optim/_smo-problems.ts'
 import { nuRho, nuSvcStart, nuSvrStart, type SmoState, smoRho } from '../optim/index.ts'
-import { fromStorage, toFlat } from '../tensor/index.ts'
+import type { Key } from '../random/index.ts'
+import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
+  channels,
   divergedIfNotFinite,
   type MetricChannel,
   type RunStatus,
   type StopReason,
+  stateFromJson,
+  stateToJson,
   toleranceStop,
 } from '../trace/index.ts'
 
@@ -23,6 +27,10 @@ export interface Expansion {
   readonly coef: Float64Array
   readonly rho: number
 }
+
+/** The values of a float64 tensor, row by row, without a copy. */
+const flatValues = (x: TensorLike): Float64Array =>
+  x instanceof Float64Array ? x : ((asTensor(x, 'float64') as Tensor).data as Float64Array)
 
 /** The entries of a float64 array as the plain numbers a state stores (one loop: `Array.from` walks the iterator). */
 export function plainNumbers(v: Float64Array): number[] {
@@ -214,16 +222,23 @@ export function nuSvcDual(
   }
 }
 
-/** The epsilon-SVR dual over 2n variables (alpha, alpha*), with a penalty per sample. */
+/** The epsilon-SVR dual over 2n variables (alpha, alpha*), with a penalty and, if wanted, a tube width per sample. */
 export function svrDual(
-  K: Float64Array,
-  t: Float64Array,
-  C: Float64Array,
-  epsilon: number,
+  gram: TensorLike,
+  targets: TensorLike,
+  penalties: TensorLike,
+  tubes: number | TensorLike,
   options: DualOptions,
 ): Dual {
+  // The solver's loops read flat storage, which a float64 tensor already is.
+  const K = flatValues(gram)
+  const t = flatValues(targets)
+  const C = flatValues(penalties)
+  const epsilon = typeof tubes === 'number' ? tubes : flatValues(tubes)
   const n = t.length
   const m = 2 * n
+  const half = (i: number): number => (typeof epsilon === 'number' ? epsilon : (epsilon[i] ?? 0))
+  const meanHalf = typeof epsilon === 'number' ? epsilon : sumOf(epsilon) / n
   const y = Float64Array.from({ length: m }, (_, i) => (i < n ? 1 : -1))
   const bounds = Float64Array.from({ length: m }, (_, i) => C[i % n] ?? 0)
   const algorithm = smoCore(svrSource(K, t, C, epsilon), {
@@ -232,24 +247,27 @@ export function svrDual(
     shrinking: false,
   })
   const rho = lastOf((s: SmoState): number => smoRho(s.alpha, s.grad, y, bounds))
-  // (K beta)_i from the gradient of the first block: G_i = (K beta)_i + epsilon - t_i.
+  // (K beta)_i from the gradient of the first block: G_i = (K beta)_i + epsilon_i - t_i.
   const residual = (s: SmoState, r: number, i: number): number =>
-    (t[i] ?? 0) - ((s.grad[i] ?? 0) - epsilon + (t[i] ?? 0) - r)
+    (t[i] ?? 0) - ((s.grad[i] ?? 0) - half(i) + (t[i] ?? 0) - r)
   const residuals = (s: SmoState): Float64Array => {
     const r = rho(s)
     const out = new Float64Array(n)
     for (let i = 0; i < n; i++) out[i] = residual(s, r, i)
     return out
   }
-  const quadOf = (s: SmoState): { quad: number; ty: number; total: number } => {
+  /** beta' K beta, beta' t and what the tube costs the dual, sum_i epsilon_i (alpha_i + alpha*_i). */
+  const quadOf = (s: SmoState): { quad: number; ty: number; tube: number } => {
     let quad = 0
     let ty = 0
+    let tube = 0
     for (let i = 0; i < n; i++) {
       const beta = (s.alpha[i] ?? 0) - (s.alpha[i + n] ?? 0)
-      quad += beta * ((s.grad[i] ?? 0) - epsilon + (t[i] ?? 0))
+      quad += beta * ((s.grad[i] ?? 0) - half(i) + (t[i] ?? 0))
       ty += beta * (t[i] ?? 0)
+      tube += half(i) * ((s.alpha[i] ?? 0) + (s.alpha[i + n] ?? 0))
     }
-    return { quad, ty, total: sumOf(s.alpha) }
+    return { quad, ty, tube }
   }
   return {
     n,
@@ -260,18 +278,92 @@ export function svrDual(
       return { coef, rho: rho(s) }
     },
     dual: (s) => {
-      const { quad, ty, total } = quadOf(s)
-      return -0.5 * quad - epsilon * total + ty
+      const { quad, ty, tube } = quadOf(s)
+      return -0.5 * quad - tube + ty
     },
     gap: (s) => {
-      const { quad, ty, total } = quadOf(s)
+      const { quad, ty, tube } = quadOf(s)
       const r = rho(s)
       let loss = 0
-      for (let i = 0; i < n; i++) loss += (C[i] ?? 0) * Math.max(0, Math.abs(residual(s, r, i)) - epsilon)
-      return quad + loss + epsilon * total - ty
+      for (let i = 0; i < n; i++) loss += (C[i] ?? 0) * Math.max(0, Math.abs(residual(s, r, i)) - half(i))
+      return quad + loss + tube - ty
     },
     margins: residuals,
-    tube: () => epsilon,
+    tube: () => meanHalf,
+  }
+}
+
+/** A regression dual at one step of its run: the solver's state and what it says of the samples. */
+export interface RegressionRun {
+  readonly smo: SmoState
+  /** alpha - alpha* over the training rows, and rho, at `smo`. */
+  readonly live: { readonly coef: number[]; readonly rho: number }
+  /** The residuals `t_i - f(x_i)` at `smo`. */
+  readonly residuals: number[]
+  readonly tube: number
+}
+
+const snapshot = (dual: Dual, smo: SmoState): RegressionRun => ({
+  smo,
+  live: toLive(dual.expansion(smo)),
+  residuals: plainNumbers(dual.margins(smo)),
+  tube: dual.tube?.(smo) ?? 0,
+})
+
+/**
+ * The run of a regression dual as an algorithm: one working pair (or one step of a smooth solver) per step, recording the
+ * dual, the gap, the violation, the support, the tube and the dual variables. `dualOf` makes the dual when first asked.
+ */
+export function regressionAlgorithm<K extends string>(
+  name: string,
+  config: Algorithm<RegressionRun>['config'],
+  dualOf: (key?: Key) => Dual,
+  smooth: boolean,
+  tol: number,
+): Algorithm<RegressionRun, K | 'smo/alphaChanged'> {
+  return {
+    name,
+    config,
+    schema: channels({
+      metrics: {
+        ...dualMetrics(smooth),
+        support: { description: 'the support vectors (variables of the 2n with alpha > 0)' },
+        tube: { description: 'the half-width of the tube (given, found by the nu form, or the mean of those per row)' },
+      },
+      tensors: { alphas: { role: 'param', description: 'the dual variables (alpha, alpha*)', shape: ['variables'] } },
+      ...(smooth
+        ? {}
+        : { messages: { pair: { description: 'the working pair (i, j) of the step, as variables of the 2n' } } }),
+    }),
+    init: (key) => snapshot(dualOf(key), dualOf(key).algorithm.init(key)),
+    step: (s, ctx) => {
+      const dual = dualOf(ctx.key)
+      const smo = dual.algorithm.step(s.smo, ctx)
+      if (smo.pair !== undefined) {
+        const [i, j] = smo.pair
+        ctx.log(
+          'smo/alphaChanged',
+          Math.abs((smo.alpha[i] ?? 0) - (s.smo.alpha[i] ?? 0)) + Math.abs((smo.alpha[j] ?? 0) - (s.smo.alpha[j] ?? 0)),
+        )
+      }
+      return snapshot(dual, smo)
+    },
+    done: (s) => dualStatus(s.smo),
+    reason: (s, _t, status) => dualReason(s.smo, status, tol),
+    observe: (s) => ({
+      metrics: {
+        ...(smooth ? { objective: (s.smo as EndedState).objective ?? 0 } : {}),
+        dual: dualOf().dual(s.smo),
+        gap: dualOf().gap(s.smo),
+        ...(Number.isFinite(s.smo.violation) ? { violation: s.smo.violation } : {}),
+        support: s.live.coef.reduce((c, v) => c + (v !== 0 ? 1 : 0), 0),
+        tube: s.tube,
+      },
+      tensors: { alphas: { role: 'param', value: s.smo.alpha } },
+      ...(s.smo.pair === undefined ? {} : { messages: [{ kind: 'pair', payload: [s.smo.pair[0], s.smo.pair[1]] }] }),
+    }),
+    serialise: (s) => stateToJson(s),
+    deserialise: (j) => stateFromJson(j) as RegressionRun,
   }
 }
 

@@ -145,6 +145,11 @@ const algorithms: ObservableCase[] = [
     skip: power,
     failure: failureFixture(() => graph.pagerankAlgorithm(path(), { start: [1, Number.NaN, 1, 1, 1] })),
   }),
+  simulationCase(
+    'walkVisitAlgorithm',
+    () => graph.walkVisitAlgorithm(club(), 0, { walks: 100, restart: 0.2, key: key(0) }),
+    { steps: 100 },
+  ),
   simulationCase('percolationAlgorithm', () => graph.percolationAlgorithm(grid(), { mode: 'bond' }), { steps: 100 }),
   simulationCase('preferentialAttachmentAlgorithm', () => graph.preferentialAttachmentAlgorithm(12, 2), { steps: 100 }),
   solverCase('primAlgorithm', () => graph.primAlgorithm(roads()), { skip: finite }),
@@ -166,6 +171,11 @@ const algorithms: ObservableCase[] = [
   simulationCase('voterModelAlgorithm', () => graph.voterModelAlgorithm(graph.completeGraph(6), { initial: 0.5 }), {
     steps: 1000,
   }),
+  solverCase(
+    'folkloreWeisfeilerLehmanAlgorithm',
+    () => graph.folkloreWeisfeilerLehmanAlgorithm([graph.cycleGraph(6), graph.pathGraph(6)]),
+    { steps: 40, skip: finite },
+  ),
   solverCase('weisfeilerLehmanAlgorithm', () => graph.weisfeilerLehmanAlgorithm(club()), {
     steps: 40,
     skip: finite,

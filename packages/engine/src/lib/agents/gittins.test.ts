@@ -1,26 +1,24 @@
-// The Gittins index against Gittins' published table, its defining properties, and what it is for: on two arms it earns
+// The Gittins index against Gittins' published tables, its defining properties, and what it is for: on two arms it earns
 // what the optimal policy, computed exactly over both posteriors, earns.
 
 import { describe, expect, it } from 'vitest'
 import { bernoulliBandit } from '../environments/index.ts'
-import { key } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
-import { iterate } from '../trace/index.ts'
-import { banditStrategies, gittinsBernoulli, runBandit } from './bandits.ts'
-import { gittinsAlgorithm, gittinsIndex } from './gittins.ts'
+import { banditStrategies, gittinsBernoulli, runBandit, ucb1 } from './bandits.ts'
+import { gittinsIndex } from './gittins.ts'
+
+// The published indices for a uniform prior (Gittins, Glazebrook and Weber, Multi-armed Bandit Allocation Indices).
+const table = [
+  { discount: 0.9, alpha: [1, 2, 1], beta: [1, 1, 2], index: [0.7029, 0.8001, 0.5001] },
+  { discount: 0.95, alpha: [1], beta: [1], index: [0.7614] },
+  { discount: 0.99, alpha: [1], beta: [1], index: [0.8699] },
+]
 
 describe('gittinsIndex', () => {
-  it('brackets each index ever more closely, keeping the advantage of playing on the right side', () => {
-    let previous = { lower: [0.5, 0.25], upper: [1, 1] }
-    for (const { state } of iterate(gittinsAlgorithm([1, 1], [1, 3]), { maxSteps: 12 })) {
-      const [lower, upper, lambda, advantage] = [state.lower, state.upper, state.lambda, state.advantage].map(toFlat)
-      for (const i of [0, 1]) {
-        expect(lower?.[i]).toBeGreaterThanOrEqual(previous.lower[i] ?? 0)
-        expect(upper?.[i]).toBeLessThanOrEqual(previous.upper[i] ?? 0)
-        if (state.iteration > 0) expect(lambda?.[i]).toBe((advantage?.[i] ?? 0) > 0 ? lower?.[i] : upper?.[i])
-      }
-      previous = { lower: [...(lower ?? [])], upper: [...(upper ?? [])] }
-    }
+  it('gives the published indices', () => {
+    for (const { discount, alpha, beta, index } of table)
+      for (const [i, v] of (toFlat(gittinsIndex(alpha, beta, { discount })) as number[]).entries())
+        expect(v).toBeCloseTo(index[i] ?? 0, 3)
   })
 
   it('gives the published table for a uniform prior at discount 0.9', () => {
@@ -41,6 +39,17 @@ describe('gittinsIndex', () => {
       // In ten-thousandths, as printed.
       for (const [j, x] of found.entries()) expect(Math.abs(x * 1e4 - (row[j] ?? 0))).toBeLessThan(0.6)
     }
+  })
+
+  it('is the posterior mean without a future, and falls to it as the arm becomes known', () => {
+    expect(toFlat(gittinsIndex([3, 1], [1, 4], { discount: 0 }))).toEqual([
+      expect.closeTo(0.75, 4),
+      expect.closeTo(0.2, 4),
+    ])
+    const [a = 0, b = 0, c = 0] = toFlat(gittinsIndex([1, 10, 100], [1, 10, 100])) as number[]
+    expect(a).toBeGreaterThan(b)
+    expect(b).toBeGreaterThan(c)
+    expect(c).toBeGreaterThan(0.5)
   })
 
   it('is at least the posterior mean, and grows with the discount towards 1', () => {
@@ -96,10 +105,11 @@ describe('the index policy', () => {
       gittinsIndex(
         states.map(([a]) => a),
         states.map(([, b]) => b),
+        { discount: 0.9 },
       ),
     )
-    const table = new Map(states.map(([a, b], i) => [a * 64 + b, found[i] ?? 0]))
-    const index = (a: number, b: number): number => table.get(a * 64 + b) ?? 0
+    const indexTable = new Map(states.map(([a, b], i) => [a * 64 + b, found[i] ?? 0]))
+    const index = (a: number, b: number): number => indexTable.get(a * 64 + b) ?? 0
     const best = value(plays)
     const gittins = value(plays, (a, b, c, d) => (index(a, b) >= index(c, d) ? 0 : 1))
     const greedy = value(plays, (a, b, c, d) => (a / (a + b) >= c / (c + d) ? 0 : 1))
@@ -111,34 +121,30 @@ describe('the index policy', () => {
 })
 
 describe('gittinsBernoulli', () => {
-  const env = () => bernoulliBandit.create({ probs: [0.2, 0.5, 0.8] })
+  const coin = () => bernoulliBandit.create({ probs: [0.2, 0.5, 0.8] })
 
-  it('keeps the index of each arm at its posterior and finds the best arm', () => {
-    const agent = gittinsBernoulli(env())
-    const state = runBandit(env(), agent, { pulls: 100, seed: 1 }).agent
-    expect(toFlat(gittinsIndex(Array.from(state.alpha), Array.from(state.beta)))).toEqual(Array.from(state.index))
-    expect(state.counts[2]).toBeGreaterThan(60)
+  it('pulls the arm of the largest index, and loses little on a clear bandit', () => {
+    const agent = gittinsBernoulli(coin(), { discount: 0.9 }).withObservables({ act: 'all' })
+    const run = runBandit(coin(), agent, { pulls: 80, seed: 1 })
+    const chosen = run.observed['act/indices'].values.map((v) => {
+      const flat = toFlat(v) as number[]
+      return flat.indexOf(Math.max(...flat))
+    })
+    expect(chosen).toEqual(run.actions)
+    const other = runBandit(coin(), ucb1(coin()), { pulls: 80, seed: 1 })
+    expect(run.regret.at(-1)).toBeLessThan(other.regret.at(-1) ?? 0)
   })
 
   it('loses less than pulling at random, and no more than twice what Thompson sampling loses', () => {
-    const regret = (kind: string): number => {
+    const regret = (agent: ReturnType<ReturnType<typeof banditStrategies.make>>): number => {
       // One agent for every run: it keeps the indices it has computed.
-      const agent = banditStrategies.make({ kind })(env())
       let total = 0
-      for (const seed of [1, 2, 3, 4, 5])
-        total += (runBandit(env(), agent, { pulls: 100, seed }).regret.at(-1) ?? 0) / 5
+      for (const seed of [1, 2, 3]) total += (runBandit(coin(), agent, { pulls: 60, seed }).regret.at(-1) ?? 0) / 3
       return total
     }
-    const index = regret('gittins')
-    // At random: 100 pulls losing 0.3 each on average.
-    expect(index).toBeLessThan(15)
-    expect(index).toBeLessThan(2 * regret('thompson-bernoulli'))
-  })
-
-  it('starts the arms level and takes the first', () => {
-    const agent = gittinsBernoulli(env())
-    const state = agent.init(key(0))
-    expect(Array.from(state.index)).toEqual(Array(3).fill(state.index[0]))
-    expect(agent.act(state, 0, key(1))).toBe(0)
+    const index = regret(gittinsBernoulli(coin(), { discount: 0.9 }))
+    // At random: 60 pulls losing 0.3 each on average.
+    expect(index).toBeLessThan(5)
+    expect(index).toBeLessThan(2 * regret(banditStrategies.make({ kind: 'thompson-bernoulli' })(coin())))
   })
 })

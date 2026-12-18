@@ -6,8 +6,19 @@
 
 import { type MetricResult, type MetricSpec, OmaiError, toRows } from '../base/index.ts'
 import { ndtri } from '../numerics/special/index.ts'
-import { cov, kendallTau as kendallTest, spearman } from '../stats/index.ts'
-import { item, type TensorLike, toFlat } from '../tensor/index.ts'
+import { linearSumAssignment } from '../optim/index.ts'
+import { corrcoef, cov, kendallTau as kendallTest, spearman } from '../stats/index.ts'
+import {
+  abs,
+  asTensor,
+  item,
+  sliceAxis,
+  type Tensor,
+  type TensorLike,
+  tensor,
+  toFlat,
+  transpose,
+} from '../tensor/index.ts'
 import { rejectSampleWeight, sortLabels } from './_labels.ts'
 import { specOf } from './_spec.ts'
 import { cohenKappaScore, type KappaOptions } from './classification-summary.ts'
@@ -456,3 +467,45 @@ export const krippendorffAlpha: MetricFunction<[TensorLike, { readonly level?: M
     return metricResult('krippendorffAlpha', value, units)
   },
 )
+
+/** What {@link meanCorrelationCoefficient} returns. */
+export interface MeanCorrelation {
+  /** The mean absolute correlation of the matched pairs, in [0, 1]. */
+  readonly value: number
+  /** For each true variable, the column of the estimate matched to it `[k]`. */
+  readonly match: Tensor
+  /** The absolute correlations of every estimated column (rows) with every true one `[k', k]`. */
+  readonly correlations: Tensor
+}
+
+/**
+ * The mean correlation coefficient (MCC) by which representation learning is scored against known sources: each true
+ * variable is matched to a different estimated column, so as to make the mean absolute correlation largest. It does not
+ * see the order, sign and scale of the columns, which independent component analysis cannot determine.
+ *
+ * @param estimated - The recovered variables `[n, k']` with `k' >= k`.
+ * @param truth - The true ones `[n, k]`.
+ * @returns The score, the matching and the correlation matrix.
+ * @throws OmaiError `shape` when the rows differ or there are fewer estimated columns than true ones.
+ * @index function Mean correlation of recovered and true sources under the best matching.
+ * @example
+ * ```ts
+ * import { meanCorrelationCoefficient } from 'omai-engine/metrics'
+ * const truth = [[0, 1], [1, 0], [2, 2]]
+ * // The columns swapped, one negated.
+ * Math.round(meanCorrelationCoefficient([[-1, 0], [0, 1], [-2, 2]], truth).value * 1000) / 1000 // => 1
+ * ```
+ */
+export function meanCorrelationCoefficient(estimated: TensorLike, truth: TensorLike): MeanCorrelation {
+  const a = asTensor(estimated, 'float64') as Tensor
+  const b = asTensor(truth, 'float64') as Tensor
+  const [n = 0, found = 0] = a.shape
+  const [m = 0, k = 0] = b.shape
+  if (a.shape.length !== 2 || b.shape.length !== 2 || n !== m || k === 0 || found < k)
+    throw new OmaiError('shape', "meanCorrelationCoefficient: needs [n, k'] estimates and [n, k] truth with k' >= k")
+  const joint = corrcoef(transpose(a), transpose(b))
+  const correlations = abs(sliceAxis(sliceAxis(joint, 0, 0, found), 1, found, found + k)) as Tensor
+  // Rows of the cost are the true variables, so every one of them gets a column.
+  const { colInd, cost } = linearSumAssignment(transpose(correlations), { maximize: true })
+  return { value: cost / k, match: tensor([...colInd]), correlations }
+}

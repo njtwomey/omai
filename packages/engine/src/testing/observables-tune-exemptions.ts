@@ -21,6 +21,7 @@ export const exemptions: ObservableExemptions = {
     ['populationBasedTrainingAlgorithm', 1, 0, 4, 0],
     ['populationBasedTrainingAlgorithm:tournament', 1, 0, 4, 0],
     ['bohbAlgorithm', 2, 0, 0, 0],
+    ['greedyPortfolioAlgorithm', 2, 0, 3, 0],
     ['simulateSchedule', 1, 0, 0, 0],
     ['gridSearchCv', 0, 0, 0, 0],
     ['randomizedSearchCv', 0, 0, 0, 0],

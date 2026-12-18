@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { generate } from '../data/index.ts'
 import { blobs, swissRoll } from '../datasets/index.ts'
 import { key } from '../random/index.ts'
-import { toArray, toFlat, zeros } from '../tensor/index.ts'
+import { sum, toArray, toFlat, zeros } from '../tensor/index.ts'
 import { metricSeries, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
 import { isomap } from './isomap.ts'
 import { classicalMds, mds } from './mds.ts'
@@ -164,5 +164,19 @@ describe('curves of the co-ranking matrix', () => {
       expect(curves.trustworthiness[k - 1]).toBeCloseTo(trustworthiness(x, y, k), 14)
       expect(curves.continuity[k - 1]).toBeCloseTo(continuity(x, y, k), 14)
     }
+  })
+})
+
+describe('the directed memberships of UMAP', () => {
+  it('keeps each neighbour once per row, summing to log2 of the neighbourhood', () => {
+    const { x } = generate(blobs, { key: key(3), knobs: { n: 40, centers: 3, nFeatures: 3 } }).data
+    const k = 8
+    const { directed, weights } = fuzzySimplicialSet(x, k)
+    expect(directed.indices.shape).toEqual([40, k - 1])
+    for (const total of toFlat(sum(directed.weights, 1))) expect(total).toBeCloseTo(Math.log2(k), 4)
+    const w = toArray(directed.weights) as number[][]
+    const near = toArray(directed.indices) as number[][]
+    for (const [i, row] of near.entries())
+      for (const [a, j] of row.entries()) expect(weights[i]?.[j] ?? 0).toBeGreaterThanOrEqual((w[i]?.[a] ?? 0) - 1e-12)
   })
 })

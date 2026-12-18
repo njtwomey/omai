@@ -6,17 +6,39 @@
  * semi-supervised learning, or break it.
  */
 
-import { softmaxOf } from '../base/index.ts'
+import { OmaiError, softmaxOf } from '../base/index.ts'
 import {
+  asGenerated,
   type ClassificationData,
   type DatasetGenerator,
+  type Generated,
   type InteractionData,
   interactions,
   xyClasses,
 } from '../data/index.ts'
 import { categorical, dirichlet, foldIn, type Key, normal, permutation, uniform } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
-import { toFlat, type Value } from '../tensor/index.ts'
+import {
+  add,
+  cast,
+  div,
+  equal,
+  expandDims,
+  floor,
+  greaterEqual,
+  less,
+  mean,
+  mul,
+  ones,
+  reshape,
+  sliceAxis,
+  stack,
+  sum,
+  type Tensor,
+  toFlat,
+  type Value,
+  where,
+} from '../tensor/index.ts'
 import { labels, matrix, stamp } from './_util.ts'
 
 /** Binary or multiclass features: class `c` centred at `separation × e_c` in `d` dimensions, unit noise. */
@@ -91,52 +113,144 @@ export const labellingFunctions: DatasetGenerator<ClassificationData> = {
     const kc = knobs['classes'] as number
     const m = knobs['functions'] as number
     const dup = knobs['duplicates'] as number
-    const ua = uniform(foldIn(k, 0), [m]).data
-    const uc = uniform(foldIn(k, 1), [m]).data
-    const lerp = (lo: number, hi: number, t: number) => lo + (hi - lo) * t
-    const accuracy = Array.from(ua, (t) => lerp(knobs['minAccuracy'] as number, knobs['maxAccuracy'] as number, t))
-    const coverage = Array.from(uc, (t) => lerp(knobs['minCoverage'] as number, knobs['maxCoverage'] as number, t))
-    const y = Array.from(categorical(foldIn(k, 2), new Array<number>(kc).fill(1), [n]).data)
-    const width = m + dup
-    const votes = new Float64Array(n * width)
-    for (let j = 0; j < m; j++) {
-      const u = uniform(foldIn(foldIn(k, 3), j), [n, 3]).data
-      for (let i = 0; i < n; i++) {
-        let v = -1
-        if ((u[3 * i] ?? 1) < (coverage[j] ?? 0)) {
-          const truth = y[i] ?? 0
-          if ((u[3 * i + 1] ?? 1) < (accuracy[j] ?? 0)) v = truth
-          else {
-            const other = Math.floor((u[3 * i + 2] ?? 0) * (kc - 1))
-            v = other >= truth ? other + 1 : other
-          }
-        }
-        votes[i * width + j] = v
-      }
+    const between = (low: string, high: string, u: Value): number[] => {
+      const [a, b] = [knobs[low] as number, knobs[high] as number]
+      return toFlat(add(a, mul(b - a, u as Tensor))) as number[]
     }
-    for (let c = 0; c < dup; c++) for (let i = 0; i < n; i++) votes[i * width + m + c] = votes[i * width] ?? -1
-    const posterior = (row: readonly number[]): number[] => {
-      const lp = Array.from({ length: kc }, (_, c) => {
-        let s = Math.log(1 / kc)
-        for (let j = 0; j < m; j++) {
-          const v = row[j] ?? -1
-          if (v < 0) continue
-          s += Math.log(v === c ? (accuracy[j] ?? 0) : (1 - (accuracy[j] ?? 0)) / (kc - 1))
-        }
-        return s
-      })
-      return softmaxOf(lp)
-    }
+    const accuracy = between('minAccuracy', 'maxAccuracy', uniform(foldIn(k, 0), [m]))
+    const coverage = between('minCoverage', 'maxCoverage', uniform(foldIn(k, 1), [m]))
+    const { y, votes } = drawVotes(k, n, kc, accuracy, coverage)
+    const columns = [...votes, ...Array.from({ length: dup }, () => votes[0] as Tensor)]
     return {
-      data: xyClasses(matrix(votes, n, width), labels(y), {
+      data: xyClasses(stack(columns, 1), y, {
         ...stamp('labellingFunctions', labellingFunctions.description, knobs),
-        featureNames: Array.from({ length: width }, (_, j) => `lf${j}`),
+        featureNames: columns.map((_, j) => `lf${j}`),
       }),
       truth: {
-        extra: { accuracy, coverage, posterior, abstain: -1, duplicateOf: Array.from({ length: dup }, () => 0) },
+        extra: {
+          accuracy,
+          coverage,
+          posterior: votePosterior(kc, accuracy),
+          abstain: -1,
+          duplicateOf: Array.from({ length: dup }, () => 0),
+          ...realised(columns, y),
+        },
       },
     }
   },
+}
+
+/** The hidden classes and each function's column of votes, -1 where it abstains. */
+function drawVotes(
+  k: Key,
+  n: number,
+  classes: number,
+  accuracy: readonly number[],
+  coverage: readonly number[],
+): { y: Tensor<'int32'>; votes: Tensor[] } {
+  const y = categorical(foldIn(k, 2), ones([classes]), [n]) as Tensor<'int32'>
+  const truth = cast(y, 'float64') as Tensor
+  const votes = accuracy.map((a, j) => {
+    const u = uniform(foldIn(foldIn(k, 3), j), [n, 3]) as Tensor
+    const draw = (c: number): Tensor => reshape(sliceAxis(u, 1, c, c + 1), [n]) as Tensor
+    const other = floor(mul(draw(2), classes - 1)) as Tensor
+    const wrong = where(greaterEqual(other, truth), add(other, 1), other)
+    const vote = where(less(draw(1), a), truth, wrong)
+    return where(less(draw(0), coverage[j] ?? 0), vote, -1) as Tensor
+  })
+  return { y, votes }
+}
+
+/** The posterior of the class given one row of votes, under conditionally independent functions. */
+function votePosterior(classes: number, accuracy: readonly number[]): (row: readonly number[]) => number[] {
+  return (row) =>
+    softmaxOf(
+      Array.from({ length: classes }, (_, c) =>
+        accuracy.reduce(
+          (s, a, j) => {
+            const v = row[j] ?? -1
+            return v < 0 ? s : s + Math.log(v === c ? a : (1 - a) / (classes - 1))
+          },
+          Math.log(1 / classes),
+        ),
+      ),
+    )
+}
+
+/** What the drawn votes actually did: each function's share of rows voted on, and of those how many are right. */
+function realised(
+  columns: readonly Tensor[],
+  y: Tensor<'int32'>,
+): { realisedCoverage: Tensor; realisedAccuracy: Tensor } {
+  const votes = stack(columns, 1) as Tensor
+  const cast1 = (mask: Value): Tensor => where(mask as Tensor, 1, 0) as Tensor
+  const voted = cast1(greaterEqual(votes, 0))
+  const right = cast1(equal(votes, expandDims(cast(y, 'float64') as Tensor, 1)))
+  return {
+    realisedCoverage: mean(voted, 0) as Tensor,
+    realisedAccuracy: div(sum(right, 0), sum(voted, 0)) as Tensor,
+  }
+}
+
+/** Options of {@link labellingVotes}. */
+export interface LabellingVotesOptions {
+  readonly n: number
+  /** The number of classes (default 2), all equally likely. */
+  readonly classes?: number
+  /** Each function's chance of being right when it votes. */
+  readonly accuracies: readonly number[]
+  /** Each function's chance of voting. */
+  readonly coverages: readonly number[]
+  /** Function `to` repeats the vote of function `from`, abstention too, with this probability. */
+  readonly copies?: readonly { readonly from: number; readonly to: number; readonly probability: number }[]
+  readonly key: Key
+}
+
+/**
+ * Votes of labelling functions with chosen accuracies and coverages, some copying others: `labellingFunctions` with
+ * every parameter in hand. Copies break the conditional independence that label models assume, on the pairs recorded in
+ * the truth.
+ *
+ * @param options - The number of rows and classes, the functions' parameters, the copies and a key.
+ * @returns The votes `[n, m]` (-1 for an abstention) and the hidden classes. `truth.extra` holds `accuracy`,
+ *   `coverage`, `realisedAccuracy`, `realisedCoverage`, `dependencies` (the copying pairs) and `posterior`, the class
+ *   probabilities of a row of votes if the functions were independent.
+ * @throws OmaiError `value` for parameters of different lengths or outside [0, 1], or a copy between absent functions.
+ * @index dataset Labelling-function votes with chosen accuracies, coverages and copies.
+ * @example
+ * ```ts
+ * import { labellingVotes } from 'omai-engine/datasets'
+ * import { key } from 'omai-engine/random'
+ * const { data } = labellingVotes({ n: 5, accuracies: [1, 0.7], coverages: [1, 0], key: key(0) })
+ * data.x.shape // => [5, 2]
+ * ```
+ */
+export function labellingVotes(options: LabellingVotesOptions): Generated<ClassificationData> {
+  const { n, accuracies, coverages, key } = options
+  const classes = options.classes ?? 2
+  const copies = options.copies ?? []
+  const m = accuracies.length
+  const share = (v: number): boolean => v >= 0 && v <= 1
+  if (m === 0 || coverages.length !== m || !accuracies.every(share) || !coverages.every(share))
+    throw new OmaiError('value', 'labellingVotes: one accuracy and one coverage in [0, 1] per function')
+  const present = (j: number): boolean => Number.isInteger(j) && j >= 0 && j < m
+  if (!copies.every((c) => present(c.from) && present(c.to) && c.from !== c.to && share(c.probability)))
+    throw new OmaiError('value', `labellingVotes: a copy joins two of the ${m} functions with a probability`)
+  const { y, votes } = drawVotes(key, n, classes, accuracies, coverages)
+  for (const [c, { from, to, probability }] of copies.entries()) {
+    const u = uniform(foldIn(foldIn(key, 4), c), [n]) as Tensor
+    votes[to] = where(less(u, probability), votes[from] as Tensor, votes[to] as Tensor) as Tensor
+  }
+  return asGenerated(xyClasses(stack(votes, 1), y, { featureNames: votes.map((_, j) => `lf${j}`) }), {
+    extra: {
+      accuracy: [...accuracies],
+      coverage: [...coverages],
+      dependencies: copies.map((c) => ({ ...c })),
+      posterior: votePosterior(classes, accuracies),
+      abstain: -1,
+      ...realised(votes, y),
+    },
+  })
 }
 
 /**

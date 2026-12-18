@@ -4,7 +4,8 @@
  * mean, SVCCA (Raghu et al. 2017, which first keeps the directions that hold most of each representation's variance),
  * projection-weighted CCA (Morcos et al. 2018, which weights each canonical correlation by how much of the first
  * representation its variate accounts for) and the orthogonal Procrustes similarity (Ding et al. 2021). Each index is
- * invariant to rotations of either representation; the CCA ones to any invertible linear map.
+ * invariant to rotations of either representation; the CCA ones to any invertible linear map. Ridge-regularised CCA
+ * (Vinod 1976) and the directions of each side are here too.
  */
 
 import { OmaiError } from '../base/index.ts'
@@ -12,19 +13,29 @@ import { orthogonalProcrustes } from '../numerics/geometry/index.ts'
 import { svd } from '../numerics/linalg/index.ts'
 import {
   abs,
+  add,
+  argmax,
   asTensor,
   div,
+  less,
   matmul,
   mean,
   minimum,
+  mul,
   norm,
+  reshape,
   sliceAxis,
+  sqrt,
+  square,
   sub,
   sum,
+  type Tensor,
   type TensorLike,
+  takeAlongAxis,
   toFlat,
   transpose,
   type Value,
+  where,
 } from '../tensor/index.ts'
 import { matrixView } from './validation.ts'
 
@@ -32,6 +43,12 @@ import { matrixView } from './validation.ts'
 export interface CanonicalCorrelationOptions {
   /** A direction of the column space counts when its singular value exceeds this share of the largest (default 1e-8). */
   readonly tolerance?: number
+}
+
+/** Options of the ridge-regularised canonical correlations. */
+export interface RegularisedCorrelationOptions extends CanonicalCorrelationOptions {
+  /** A ridge added to each side's covariance (divisor n - 1), which shrinks the correlations (default 0: none). */
+  readonly reg?: number
 }
 
 /** The matrix with its column means removed. */
@@ -42,12 +59,16 @@ function centred(x: TensorLike, who: string): Value {
 }
 
 /**
- * An orthonormal basis `[n, k]` of the column space of the centred matrix, with its singular values: the left singular
- * vectors whose singular values exceed `tolerance` of the largest, or, given `energy`, the fewest that hold that share of
- * the squared singular values (the SVD step of SVCCA).
+ * The thin SVD of the centred matrix, cut to the directions that count: those whose singular values exceed `tolerance`
+ * of the largest, or, given `energy`, the fewest that hold that share of the squared singular values (the SVD step of
+ * SVCCA). `u` is then an orthonormal basis `[n, k]` of the column space.
  */
-function basisOf(x: Value, tolerance: number, energy?: number): Value {
-  const { u, s } = svd(x)
+function basisOf(
+  x: Value,
+  tolerance: number,
+  energy?: number,
+): { readonly u: Value; readonly s: Value; readonly vh: Value } {
+  const { u, s, vh } = svd(x)
   const values = toFlat(s)
   const top = values[0] ?? 0
   if (!(top > 0)) throw new OmaiError('value', 'the representation has no variance')
@@ -59,19 +80,31 @@ function basisOf(x: Value, tolerance: number, energy?: number): Value {
     let kept = 0
     while (k < values.length && kept < energy * total) kept += (values[k++] ?? 0) ** 2
   }
-  return sliceAxis(u, 1, 0, Math.max(1, k))
+  const kept = Math.max(1, k)
+  return { u: sliceAxis(u, 1, 0, kept), s: sliceAxis(s, 0, 0, kept), vh: sliceAxis(vh, 0, 0, kept) }
 }
 
-/** The canonical correlations of two orthonormal bases, with the rotations of each side: Qx^T Qy = A diag(rho) B^T. */
-function correlate(qx: Value, qy: Value): { readonly rho: Value; readonly a: Value } {
-  const { u, s } = svd(matmul(transpose(qx), qy))
-  return { rho: minimum(s, 1), a: u }
+/** The canonical correlations of two bases, with the rotations of each side: Qx^T Qy = A diag(rho) B^T. */
+function correlate(qx: Value, qy: Value): { readonly rho: Value; readonly a: Value; readonly b: Value } {
+  const { u, s, vh } = svd(matmul(transpose(qx), qy))
+  return { rho: minimum(s, 1), a: u, b: transpose(vh) }
 }
 
-function checkPair(who: string, x: TensorLike, y: TensorLike): void {
+/**
+ * What a ridge of `reg` on the covariance leaves of each direction of a basis, `s / sqrt(s^2 + (n - 1) reg)` (1 without
+ * one): with their columns scaled by it, the bases' correlations are those of the regularised problem.
+ */
+function damping(s: Value, n: number, reg: number): Value {
+  if (!(reg >= 0 && Number.isFinite(reg))) throw new OmaiError('value', 'canonical correlations: reg must be 0 or more')
+  return div(s, sqrt(add(square(s), (n - 1) * reg)))
+}
+
+/** Both are matrices over the same examples; returns how many. */
+function checkPair(who: string, x: TensorLike, y: TensorLike): number {
   const a = matrixView(x, who, { minSamples: 2 })
   const b = matrixView(y, who, { minSamples: 2 })
   if (a.n !== b.n) throw new OmaiError('shape', `${who}: the representations must describe the same examples`)
+  return a.n
 }
 
 /**
@@ -81,8 +114,9 @@ function checkPair(who: string, x: TensorLike, y: TensorLike): void {
  *
  * @param x - The first representation `[n, d1]`.
  * @param y - The second representation of the same examples `[n, d2]`.
- * @param options - The rank tolerance.
- * @returns The correlations (at most min(rank x, rank y) of them), in [0, 1], descending.
+ * @param options - The rank tolerance and `reg`, a ridge on each covariance that shrinks the correlations.
+ * @returns The correlations (at most min(rank x, rank y) of them), in [0, 1], descending; with `reg` above 0, those of the
+ * regularised problem (the largest `a' Cxy b` with `a' (Cxx + reg I) a = b' (Cyy + reg I) b = 1`).
  * @throws OmaiError with code `shape` when the numbers of examples differ.
  * @concept representation-learning
  * @index function All canonical correlations of two representations, in closed form.
@@ -98,13 +132,88 @@ function checkPair(who: string, x: TensorLike, y: TensorLike): void {
 export function canonicalCorrelations(
   x: TensorLike,
   y: TensorLike,
-  options: CanonicalCorrelationOptions = {},
+  options: RegularisedCorrelationOptions = {},
 ): number[] {
-  checkPair('canonicalCorrelations', x, y)
+  const n = checkPair('canonicalCorrelations', x, y)
   const tolerance = options.tolerance ?? 1e-8
-  const qx = basisOf(centred(x, 'canonicalCorrelations'), tolerance)
-  const qy = basisOf(centred(y, 'canonicalCorrelations'), tolerance)
-  return toFlat(correlate(qx, qy).rho)
+  const reg = options.reg ?? 0
+  const first = basisOf(centred(x, 'canonicalCorrelations'), tolerance)
+  const second = basisOf(centred(y, 'canonicalCorrelations'), tolerance)
+  return toFlat(correlate(mul(first.u, damping(first.s, n, reg)), mul(second.u, damping(second.s, n, reg))).rho)
+}
+
+/** The canonical directions of two representations and how correlated their variates are. */
+export interface CanonicalDirections {
+  /** The directions of the first representation `[d1, k]`, one column per pair. */
+  readonly a: Tensor
+  /** The directions of the second `[d2, k]`. */
+  readonly b: Tensor
+  /** The canonical correlations, descending (of the regularised problem when `reg` is above 0). */
+  readonly correlations: number[]
+  /** The correlation of each pair of variates `x a` and `y b` over the examples; equal to `correlations` at `reg` 0. */
+  readonly sampleCorrelations: number[]
+}
+
+/**
+ * The canonical directions of two representations of the same examples (CCA, ridge-regularised with `reg` above 0): the
+ * pairs of linear combinations of their columns that are most correlated, each pair uncorrelated with the ones before.
+ * A direction is scaled so that `a' (Cxx + reg I) a = 1` (unit-variance variates at `reg` 0), and its sign makes the
+ * largest entry of `a` positive. A ridge keeps the directions from fitting noise when columns are many or nearly
+ * dependent.
+ *
+ * @param x - The first representation `[n, d1]`.
+ * @param y - The second representation of the same examples `[n, d2]`.
+ * @param options - `reg`, the rank tolerance and `nComponents` (default: all).
+ * @returns The directions of each side and the correlations.
+ * @index function Canonical directions of two representations, optionally ridge-regularised.
+ * @example
+ * ```ts
+ * import { canonicalDirections } from 'omai-engine/learn'
+ * import { toFlat } from 'omai-engine/tensor'
+ * // The second column of x is y; the first is noise.
+ * const x = [[3, 1], [1, 2], [4, 3], [1, 4], [5, 5]]
+ * const d = canonicalDirections(x, [[1], [2], [3], [4], [5]])
+ * toFlat(d.a).map((v) => Math.round(v * 1e4) / 1e4) // => [0, 0.6325]
+ * d.correlations.map((r) => Math.round(r * 1e4) / 1e4) // => [1]
+ * ```
+ */
+export function canonicalDirections(
+  x: TensorLike,
+  y: TensorLike,
+  options: RegularisedCorrelationOptions & { readonly nComponents?: number } = {},
+): CanonicalDirections {
+  const n = checkPair('canonicalDirections', x, y)
+  const tolerance = options.tolerance ?? 1e-8
+  const reg = options.reg ?? 0
+  const first = basisOf(centred(x, 'canonicalDirections'), tolerance)
+  const second = basisOf(centred(y, 'canonicalDirections'), tolerance)
+  const dampA = damping(first.s, n, reg)
+  const dampB = damping(second.s, n, reg)
+  const pairs = correlate(mul(first.u, dampA), mul(second.u, dampB))
+  const limit = toFlat(pairs.rho).length
+  const k = options.nComponents ?? limit
+  if (!(Number.isInteger(k) && k >= 1 && k <= limit))
+    throw new OmaiError('value', `canonicalDirections: nComponents must be in 1..${limit}`)
+  const rotationA = sliceAxis(pairs.a, 1, 0, k)
+  const rotationB = sliceAxis(pairs.b, 1, 0, k)
+  // Back from the rotations of the bases to weights of the columns: V diag(sqrt(n - 1) / sqrt(s^2 + (n - 1) reg)).
+  const weights = (side: typeof first, rotation: Value): Value => {
+    const scale = div(Math.sqrt(n - 1), sqrt(add(square(side.s), (n - 1) * reg)))
+    return matmul(transpose(side.vh), mul(reshape(scale, [-1, 1]), rotation))
+  }
+  const rawA = weights(first, rotationA)
+  const largest = reshape(argmax(abs(rawA), 0), [1, k])
+  const flip = where(less(takeAlongAxis(rawA, largest, 0), 0), -1, 1)
+  // The variates' own lengths are what the ridge has left of each rotation.
+  const length = (damp: Value, rotation: Value): Value => sqrt(sum(square(mul(reshape(damp, [-1, 1]), rotation)), 0))
+  const rho = sliceAxis(pairs.rho, 0, 0, k)
+  const achieved = div(rho, mul(length(dampA, rotationA), length(dampB, rotationB)))
+  return {
+    a: mul(rawA, flip) as Tensor,
+    b: mul(weights(second, rotationB), flip) as Tensor,
+    correlations: toFlat(rho),
+    sampleCorrelations: toFlat(minimum(achieved, 1)),
+  }
 }
 
 /**
@@ -112,7 +221,7 @@ export function canonicalCorrelations(
  *
  * @param x - The first representation `[n, d1]`.
  * @param y - The second representation of the same examples `[n, d2]`.
- * @param options - The rank tolerance.
+ * @param options - The rank tolerance and `reg`.
  * @returns The mean of {@link canonicalCorrelations}, in [0, 1].
  * @concept representation-learning
  * @example
@@ -124,7 +233,7 @@ export function canonicalCorrelations(
  * Math.round(meanCca(x, y) * 1e9) / 1e9 // => 1
  * ```
  */
-export function meanCca(x: TensorLike, y: TensorLike, options: CanonicalCorrelationOptions = {}): number {
+export function meanCca(x: TensorLike, y: TensorLike, options: RegularisedCorrelationOptions = {}): number {
   const rho = canonicalCorrelations(x, y, options)
   return rho.reduce((a, v) => a + v, 0) / rho.length
 }
@@ -159,8 +268,8 @@ export function svcca(x: TensorLike, y: TensorLike, options: SvccaOptions = {}):
   checkPair('svcca', x, y)
   const energy = options.energy ?? 0.99
   if (!(energy > 0 && energy <= 1)) throw new OmaiError('value', 'svcca: energy must be in (0, 1]')
-  const qx = basisOf(centred(x, 'svcca'), 1e-8, energy)
-  const qy = basisOf(centred(y, 'svcca'), 1e-8, energy)
+  const qx = basisOf(centred(x, 'svcca'), 1e-8, energy).u
+  const qy = basisOf(centred(y, 'svcca'), 1e-8, energy).u
   const rho = toFlat(correlate(qx, qy).rho)
   return rho.reduce((a, v) => a + v, 0) / rho.length
 }
@@ -188,8 +297,8 @@ export function pwcca(x: TensorLike, y: TensorLike, options: CanonicalCorrelatio
   checkPair('pwcca', x, y)
   const tolerance = options.tolerance ?? 1e-8
   const cx = centred(x, 'pwcca')
-  const qx = basisOf(cx, tolerance)
-  const qy = basisOf(centred(y, 'pwcca'), tolerance)
+  const qx = basisOf(cx, tolerance).u
+  const qy = basisOf(centred(y, 'pwcca'), tolerance).u
   const { rho, a } = correlate(qx, qy)
   const k = (rho.shape[0] as number) ?? 0
   // The variates of x's side, one per canonical correlation: the columns of Qx A.

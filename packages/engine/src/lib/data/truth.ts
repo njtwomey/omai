@@ -72,6 +72,8 @@ export interface Truth {
   readonly regressionFunction?: (x: Value) => Value
   /** The conditional quantile of y given x at level `q`. */
   readonly quantile?: (x: Value, q: number) => Value
+  /** `log p(x | positive) - log p(x | negative)` of two-class data: the Neyman-Pearson score. */
+  readonly logRatio?: (x: Value) => Value
   /** The standard deviation of additive Gaussian noise on y. */
   readonly noiseScale?: number
   /** The error of the best possible predictor: the noise variance (regression) or the Bayes error rate. */

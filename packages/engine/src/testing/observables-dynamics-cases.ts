@@ -121,6 +121,9 @@ const jump = [0, 0, 0, 0, 5, 5, 5, 5]
 
 // A scalar plant for the controllers: a lag, and a window of pixels for the fractals.
 const lag = tf([1], [1, 1])
+const lqgPlant = { a: [[1.1]], b: [[1]], c: [[1]] }
+const lqgWeights = { q: [[1]], r: [[1]], w: [[0.1]], v: [[0.2]] }
+const lqgGains = { k: [[0.9]], l: [[0.6]] }
 const window = { centre: [0, 0] as [number, number], width: 2, pixels: [4, 4] as [number, number] }
 
 // The two-body problem on a circular orbit, and the restricted three-body problem at rest at L4.
@@ -205,6 +208,20 @@ export const cases: readonly ObservableCase[] = [
           tEnd: 0.05,
           left: pde.dirichlet(),
           right: pde.dirichlet(),
+        }),
+      ),
+    },
+  ),
+  simulationCase(
+    'meshHeatAlgorithm',
+    () => pde.meshHeatAlgorithm([0, 0.1, 0.35, 0.5, 0.8, 1], [0, 1, 1, 1, 1, 0], { diffusivity: 0.1, time: 0.05 }),
+    {
+      // A step far beyond the stability limit multiplies the values by a huge factor at each step, until they overflow.
+      failure: failureFixture(() =>
+        pde.meshHeatAlgorithm([0, 0.1, 0.35, 0.5, 0.8, 1], [0, 1, 1, 1, 1, 0], {
+          diffusivity: 0.1,
+          time: 1e301,
+          dt: 1e300,
         }),
       ),
     },
@@ -444,6 +461,20 @@ export const cases: readonly ObservableCase[] = [
     {
       failure: failureFixture(() =>
         control.pidLoopAlgorithm(tf([1], [1, -1]), control.pid({ kp: 1e300, ki: 0, dt: 0.5 }), { duration: 5 }),
+      ),
+    },
+  ),
+  simulationCase(
+    'lqgLoopAlgorithm',
+    () => control.lqgLoopAlgorithm(lqgPlant, lqgWeights, lqgGains, { x0: [1], steps: 8 }),
+    {
+      failure: failureFixture(() =>
+        control.lqgLoopAlgorithm(
+          { ...lqgPlant, a: [[1e200]] },
+          lqgWeights,
+          { k: [[0]], l: [[0]] },
+          { x0: [1], steps: 8 },
+        ),
       ),
     },
   ),

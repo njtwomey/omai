@@ -19,6 +19,7 @@ import {
   floor,
   fromStorage,
   greaterEqual,
+  item,
   lessEqual,
   logicalAnd,
   logicalNot,
@@ -32,6 +33,7 @@ import {
   swapaxes,
   type Tensor,
   type TensorLike,
+  tensor,
   toFlat,
   treeFlatten,
   treePaths,
@@ -80,6 +82,13 @@ export interface QuantOptions {
   readonly symmetric?: boolean
   /** Per-channel parameters along this axis (default: per tensor). */
   readonly axis?: number
+  /**
+   * The range to quantise to, in place of the tensor's own: `[lo, hi]`, or a number c for `[-c, c]`. {@link quantise}
+   * clips the values outside it; {@link mseRange} chooses one.
+   */
+  readonly range?: number | readonly [number, number]
+  /** Symmetric only: the signed range without its extra negative code, `[-(2^(b-1) - 1), 2^(b-1) - 1]`. */
+  readonly restricted?: boolean
 }
 
 const normAxis = (axis: number, rank: number): number => (axis < 0 ? axis + rank : axis)
@@ -99,10 +108,11 @@ function channels(x: Tensor, axis: number | undefined): number[][] {
 /**
  * Quantisation parameters from a tensor's range (PyTorch's MinMax observer): symmetric scale max|x| / qmax with the
  * signed range [-2^(b-1), 2^(b-1) - 1], or affine scale (max - min) / (2^b - 1) with the range widened to include 0 and
- * a zero point, per tensor or per channel.
+ * a zero point, per tensor or per channel. A given `range` replaces the tensor's own.
  *
  * @param x - The tensor (traced values use their primal).
- * @param options - Bits (8), symmetric (true), per-channel axis.
+ * @param options - Bits (8), symmetric (true), per-channel axis, range and the restricted code range.
+ * @throws OmaiError `value` for bits outside 2 to 16, an empty range, or a restricted affine quantiser.
  * @returns The parameters.
  * @concept quantisation
  * @example
@@ -116,11 +126,17 @@ export function quantParams(x: TensorLike, options: QuantOptions = {}): QuantPar
   const bits = options.bits ?? 8
   if (!(bits >= 2 && bits <= 16)) throw new OmaiError('value', `quantParams: bits must be in [2, 16], got ${bits}`)
   const symmetric = options.symmetric ?? true
-  const qmin = symmetric ? -(2 ** (bits - 1)) : 0
+  if (options.restricted && !symmetric)
+    throw new OmaiError('value', 'quantParams: only a symmetric quantiser has a restricted range')
+  const given = typeof options.range === 'number' ? ([-options.range, options.range] as const) : options.range
+  if (given !== undefined && !(given[0] < given[1]))
+    throw new OmaiError('value', 'quantParams: the range must have its low end below its high end')
+  const qmin = symmetric ? -(2 ** (bits - 1)) + (options.restricted ? 1 : 0) : 0
   const qmax = symmetric ? 2 ** (bits - 1) - 1 : 2 ** bits - 1
   const scale: number[] = []
   const zeroPoint: number[] = []
-  for (const g of channels(t, options.axis)) {
+  for (const own of channels(t, options.axis)) {
+    const g = given ?? own
     if (symmetric) {
       const m = maxOf(g.map(Math.abs))
       scale.push(m > 0 ? m / qmax : 1)
@@ -141,6 +157,70 @@ export function quantParams(x: TensorLike, options: QuantOptions = {}): QuantPar
     scale,
     zeroPoint,
     ...(options.axis === undefined ? {} : { axis: options.axis }),
+  }
+}
+
+/** Options of {@link mseRange}. */
+export interface MseRangeOptions extends Omit<QuantOptions, 'range' | 'axis'> {
+  /** How many ranges to try, evenly spaced up to the tensor's own (default 100), or the values of c to try. */
+  readonly grid?: number | readonly number[]
+}
+
+/** What {@link mseRange} found. */
+export interface MseRange {
+  /** The range with the least error: `[-c, c]`, or the ends of an affine range. */
+  readonly range: readonly [number, number]
+  /** The parameters that quantise to it. */
+  readonly params: QuantParams
+  /** The mean squared error there. */
+  readonly mse: number
+  /** The candidates tried `[g, 2]` and the mean squared error of each `[g]`: the curve that was minimised. */
+  readonly ranges: Tensor
+  readonly errors: Tensor
+}
+
+/**
+ * The clipping range that minimises the mean squared error of quantising and dequantising, by search over a grid: a
+ * narrow range rounds finely and clips the tails, a wide one clips nothing and rounds coarsely. A symmetric quantiser
+ * tries `[-c, c]`; an affine one shrinks both ends of the data's range together.
+ *
+ * @param x - The tensor.
+ * @param options - Bits, symmetric, restricted and the grid.
+ * @returns The best range, its parameters and error, and the whole curve.
+ * @index function Clipping range of a quantiser by least squared error.
+ * @example
+ * ```ts
+ * import { mseRange } from 'omai-engine/nn'
+ * // One outlier among small values: clipping it costs less than rounding everything coarsely.
+ * const x = [...Array(2000).keys()].map((i) => (i % 21) / 10 - 1).concat(20)
+ * mseRange(x, { bits: 3 }).range[1] < 10 // => true
+ * ```
+ */
+export function mseRange(x: TensorLike, options: MseRangeOptions = {}): MseRange {
+  const t = primalOf(asTensor(x)) as Tensor
+  const { grid = 100, ...quant } = options
+  const data = toFlat(t)
+  const symmetric = quant.symmetric ?? true
+  const [lo, hi] = [Math.min(minOf(data), 0), Math.max(maxOf(data), 0)]
+  const top = maxOf(data.map(Math.abs))
+  const candidates: (readonly [number, number])[] =
+    typeof grid !== 'number'
+      ? grid.map((c) => [-c, c] as const)
+      : Array.from({ length: grid }, (_, i) => {
+          const share = (i + 1) / grid
+          return symmetric ? ([-top * share, top * share] as const) : ([lo * share, hi * share] as const)
+        })
+  if (candidates.length === 0) throw new OmaiError('value', 'mseRange: the grid is empty')
+  const tried = candidates.map((range) => {
+    const params = quantParams(t, { ...quant, range })
+    const error = sub(dequantise(quantise(t, params), params), t)
+    return { range, params, mse: item(mean(mul(error, error))) }
+  })
+  const best = tried.reduce((a, b) => (b.mse < a.mse ? b : a))
+  return {
+    ...best,
+    ranges: tensor(tried.map((c) => [c.range[0], c.range[1]])),
+    errors: tensor(tried.map((c) => c.mse)),
   }
 }
 

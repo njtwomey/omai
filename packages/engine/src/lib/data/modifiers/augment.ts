@@ -5,7 +5,7 @@
  * Each takes a key and keeps the draws it made in `truth.latents`, so the change can be undone or checked.
  */
 
-import { OmaiError } from '../../base/index.ts'
+import { OmaiError, range } from '../../base/index.ts'
 import { foldIn, type Key, normal, randint, uniform } from '../../random/index.ts'
 import { dict, real } from '../../space/index.ts'
 import {
@@ -15,10 +15,12 @@ import {
   div,
   equal,
   eye,
+  full,
   less,
   matmul,
   mean,
   mul,
+  oneHot,
   outer,
   primalOf,
   reshape,
@@ -30,6 +32,7 @@ import {
   sum,
   type Tensor,
   takeAlongAxis,
+  tensor,
   toFlat,
   transpose,
   type Value,
@@ -62,9 +65,32 @@ function featureNames(data: TableData, numericOnly: boolean): string[] {
 
 /** Options of {@link withJitter}. */
 export interface JitterOptions {
-  /** The noise's standard deviation as a share of each column's (default 0.1). */
+  /** The noise's standard deviation as a share of each column's (default 0.1). Not read when `sd` is given. */
   readonly scale?: number
+  /**
+   * Feature data only: an absolute standard deviation, one value or one for each of `columns`, in place of the share
+   * of each column's own.
+   */
+  readonly sd?: number | readonly number[]
+  /** Feature data only: the columns jittered (default all). */
+  readonly columns?: readonly number[]
   readonly key: Key
+}
+
+/** The standard deviation of the noise of each column of feature data, 0 for a column that is left alone. */
+function jitterSpread(x: Tensor, options: JitterOptions, share: number): Tensor {
+  if (options.sd === undefined && options.columns === undefined) return mul(columnSd(x), share) as Tensor
+  const d = x.shape[1] ?? 0
+  const columns = options.columns ?? range(d)
+  if (columns.some((j) => !(Number.isInteger(j) && j >= 0 && j < d)))
+    throw new OmaiError('value', `withJitter: columns must lie in 0..${d - 1}`)
+  // [columns, d]: which column each deviation belongs to; summed down, [d], 0 for the columns left alone.
+  const picks = oneHot(tensor([...columns], { dtype: 'int32' }), d)
+  if (options.sd === undefined) return mul(mul(columnSd(x), share), sum(picks, 0)) as Tensor
+  const sds = typeof options.sd === 'number' ? full([columns.length], options.sd) : tensor([...options.sd])
+  if (sds.shape[0] !== columns.length || toFlat(sds).some((s) => !(s >= 0)))
+    throw new OmaiError('value', 'withJitter: one non-negative deviation per column')
+  return sum(mul(picks, reshape(sds, [-1, 1])), 0) as Tensor
 }
 
 /**
@@ -95,9 +121,11 @@ export function withJitter<D extends TabularData | TableData>(
   const share = options.scale ?? 0.1
   if (!(share >= 0)) throw new OmaiError('value', `withJitter: scale must not be negative, got ${share}`)
   const data = input.data
+  if (data.kind === 'table' && (options.sd !== undefined || options.columns !== undefined))
+    throw new OmaiError('value', 'withJitter: sd and columns are for feature data; a table is jittered by scale')
   if (data.kind !== 'table') {
     const x = data.x
-    const noise = concrete(mul(normal(options.key, x.shape), mul(columnSd(x), share)))
+    const noise = concrete(mul(normal(options.key, x.shape), jitterSpread(x, options, share)))
     return {
       data: { ...data, x: concrete(add(x, noise)) },
       truth: withLatents(input, { jitterNoise: noise }),

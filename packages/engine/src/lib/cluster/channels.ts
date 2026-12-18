@@ -179,6 +179,79 @@ export const MEDOID_FIT: ChannelTable<MedoidFitChannels> = {
   'solver/labels': int32('the nearest medoid of each row', 'rows'),
 }
 
+/** What k-prototypes and k-modes record. */
+export interface PrototypeFitChannels {
+  readonly 'solver/cost': RealSteps
+  readonly 'solver/moved': CountSteps
+  readonly 'solver/prototypes': TensorSteps
+  readonly 'solver/labels': TensorSteps<'int32'>
+}
+
+/** The fit channels of `kPrototypes` and `kModes`. */
+export const PROTOTYPE_FIT: ChannelTable<PrototypeFitChannels> = {
+  'solver/cost': real('the total dissimilarity of the rows to their prototypes', 'lower'),
+  'solver/moved': integer('rows that changed cluster at the last assignment'),
+  'solver/prototypes': float64('the mean or modal level of each column, per cluster', 'clusters', 'features'),
+  'solver/labels': int32('the prototype of each row', 'rows'),
+}
+
+/** What a query of k-prototypes reports: the dissimilarities and the two parts they are made of. */
+export interface PrototypePredictChannels {
+  readonly 'query/distances': Tensor<'float64'>
+  readonly 'query/numeric': Tensor<'float64'>
+  readonly 'query/mismatches': Tensor<'float64'>
+}
+
+/** The predict channels of `kPrototypes` and `kModes`. */
+export const PROTOTYPE_PREDICT: ChannelTable<PrototypePredictChannels> = {
+  'query/distances': onceChannel(
+    'the dissimilarity to every prototype: the numeric part plus gamma times the mismatches',
+    valueTypes.float64(['queries', 'clusters']),
+  ),
+  'query/numeric': onceChannel(
+    'the squared distance over the numeric columns to every prototype',
+    valueTypes.float64(['queries', 'clusters']),
+  ),
+  'query/mismatches': onceChannel(
+    'the categorical columns that differ from every prototype',
+    valueTypes.float64(['queries', 'clusters']),
+  ),
+}
+
+/** What consensus clustering records at each subsample. */
+export interface ConsensusFitChannels {
+  readonly 'solver/ambiguity': RealSteps
+  readonly 'solver/change': RealSteps
+  readonly 'solver/labels': TensorSteps<'int32'>
+  readonly 'solver/consensus': TensorSteps
+}
+
+/** The fit channels of `consensusClustering`. */
+export const CONSENSUS_FIT: ChannelTable<ConsensusFitChannels> = {
+  'solver/ambiguity': real('the share of pairs whose consensus lies between 0.1 and 0.9', 'lower'),
+  'solver/change': real('the mean absolute change of the consensus matrix in this run', 'lower'),
+  'solver/labels': int32('the cluster of each row in this run (-1: not drawn)', 'rows'),
+  'solver/consensus': float64('the share of the runs drawing two rows that put them together', 'rows', 'rows'),
+}
+
+/** What sparse subspace clustering records at each ADMM iteration. */
+export interface SubspaceFitChannels {
+  readonly 'solver/objective': RealSteps
+  readonly 'solver/primalResidual': RealSteps
+  readonly 'solver/dualResidual': RealSteps
+  readonly 'solver/nonzeros': CountSteps
+  readonly 'solver/coefficients': TensorSteps
+}
+
+/** The fit channels of `sparseSubspaceClustering`. */
+export const SUBSPACE_FIT: ChannelTable<SubspaceFitChannels> = {
+  'solver/objective': real('the l1 norm of the coefficients plus the weighted squared reconstruction error', 'lower'),
+  'solver/primalResidual': real('how far the two copies of the coefficients are apart', 'lower'),
+  'solver/dualResidual': real('the largest change of a coefficient in this step', 'lower'),
+  'solver/nonzeros': integer('coefficients that are not zero', 'lower'),
+  'solver/coefficients': float64('the weight of each row (row) in representing each row (column)', 'rows', 'rows'),
+}
+
 /** What DBSCAN records. */
 export interface DbscanFitChannels {
   readonly 'solver/clusters': CountSteps
@@ -203,6 +276,8 @@ export interface OpticsFitChannels {
   readonly 'solver/ordering': TensorSteps<'int32'>
   /** The core distance of each row, written once as the run ends (-1: not a core point within maxEps). */
   readonly 'solver/coreDistances': Tensor<'float64'>
+  readonly 'solver/clusters': CountSteps
+  readonly 'solver/labels': TensorSteps<'int32'>
 }
 
 /** The fit channels of `optics`. */
@@ -214,6 +289,8 @@ export const OPTICS_FIT: ChannelTable<OpticsFitChannels> = {
     'the distance from each row to its minSamples-th nearest row, itself included (-1: none within maxEps)',
     valueTypes.float64(['rows']),
   ),
+  'solver/clusters': integer('clusters read from the ordering so far'),
+  'solver/labels': int32('the cluster of each row so far (-1: none)', 'rows'),
 }
 
 /** What HDBSCAN records, by phase: the tree growing, the condensing, the selection and the labels. */

@@ -10,7 +10,7 @@ import { maxOf, OmaiError } from '../base/index.ts'
 import { dgemm, dgemv, dpotrf, dpotrs, dsyev } from '../numerics/linalg/index.ts'
 import { nelderMead, qpActiveSet, qpArrays, qpInteriorPoint } from '../optim/index.ts'
 import { constraintNullSpace } from '../stats/smoothing/index.ts'
-import { asTensor, fromStorage, toFlat, type Value } from '../tensor/index.ts'
+import { asTensor, fromStorage, type Tensor, toFlat, type Value } from '../tensor/index.ts'
 import type { ConstraintBlock } from './shape.ts'
 import type { GamDesign } from './terms.ts'
 
@@ -168,8 +168,8 @@ function weightedGram(X: Float64Array, n: number, p: number, w: Float64Array): F
  * @param X - The design `[n, p]`, row-major.
  * @param n - Rows.
  * @param p - Columns.
- * @param w - Working weights `[n]` (zero weights drop the row).
- * @param z - Working response `[n]`.
+ * @param w - Working weights `[n]` (zero weights drop the row), numbers or a tensor.
+ * @param z - Working response `[n]`, numbers or a tensor.
  * @param constraints - Inequality constraints on the coefficients, if any.
  * @returns The gram.
  * @concept generalized-additive-models
@@ -183,10 +183,12 @@ export function gram(
   X: Float64Array,
   n: number,
   p: number,
-  w: Float64Array,
-  z: Float64Array,
+  weights: Float64Array | Tensor,
+  response: Float64Array | Tensor,
   constraints?: ConstraintBlock,
 ): Gram {
+  const w = weights instanceof Float64Array ? weights : Float64Array.from(toFlat(weights))
+  const z = response instanceof Float64Array ? response : Float64Array.from(toFlat(response))
   const xtwx = weightedGram(X, n, p, w)
   const xtwz = new Float64Array(p)
   for (let i = 0; i < n; i++) {

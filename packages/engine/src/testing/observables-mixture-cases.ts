@@ -7,7 +7,7 @@
 
 import * as M from '../lib/mixture/index.ts'
 import { key } from '../lib/random/index.ts'
-import { add, arange, cos, greater, mul, sin, stack, where } from '../lib/tensor/index.ts'
+import { add, arange, cos, equal, greater, mod, mul, sin, stack, where } from '../lib/tensor/index.ts'
 import { bayesianCase, estimatorCase, failureFixture, type ObservableCase, solverCase } from '../lib/trace/index.ts'
 
 const i = arange(24)
@@ -16,6 +16,8 @@ const group = where(greater(i, 11), 1, 0)
 const x = stack([add(mul(group, 5), sin(mul(i, 1.3))), add(mul(group, 5), cos(mul(i, 0.7)))], 1)
 const y = add(mul(sin(mul(i, 1.3)), 2), mul(group, 3))
 const huge = mul(x, 1e200)
+// Every fourth row labelled, the rest not.
+const partly = where(equal(mod(i, 4), 0), group, -1)
 
 // The first component takes the first group and the second the other.
 const start = {
@@ -39,6 +41,16 @@ const responsibilities = Array.from({ length: 24 }, (_, n) => (n > 11 ? [0.2, 0.
 const variational = (data = x) => M.variationalMixtureAlgorithm(data, responsibilities, M.variationalPriors(data, 2))
 
 const noStop = { 'R3.stop': 'a sampler: it runs for its sweeps and tests nothing' }
+// Cluster-then-label: the clusters from the given start, so that no k-means is run, and the labels of `partly`.
+const named = {
+  covarianceType: 'full',
+  tol: 1e-3,
+  regCovar: 1e-6,
+  minMass: 1e-6,
+  maxIter: 100,
+  nInit: 1,
+  init: start,
+} as const
 
 /** The cases of mixture. */
 export const cases: readonly ObservableCase[] = [
@@ -65,6 +77,39 @@ export const cases: readonly ObservableCase[] = [
     () => M.dirichletProcessMixture.with({ sweeps: 20 }),
     { x },
     { steps: 20, kind: 'bayesian', skip: noStop },
+  ),
+  solverCase('mixtureDiscriminantAlgorithm', () => M.mixtureDiscriminantAlgorithm(x, group, { subclasses: 2 }), {
+    steps: 100,
+    failure: failureFixture(() => M.mixtureDiscriminantAlgorithm(huge, group, { subclasses: 2 })),
+  }),
+  estimatorCase(
+    'mixtureDiscriminant',
+    () => M.mixtureDiscriminant.with({ subclasses: 2 }),
+    { x, y: group },
+    {
+      steps: 100,
+      failure: failureFixture(() => M.mixtureDiscriminantAlgorithm(huge, group, { subclasses: 2 })),
+    },
+  ),
+  solverCase('clusterThenLabelAlgorithm', () => M.clusterThenLabelAlgorithm({ x, y: partly }, named, key(0)), {
+    steps: 50,
+    failure: failureFixture(() => M.clusterThenLabelAlgorithm({ x: huge, y: partly }, named, key(0))),
+  }),
+  estimatorCase(
+    'clusterThenLabelClassifier',
+    () => M.clusterThenLabelClassifier.with({ nComponents: 2 }),
+    { x, y: partly },
+    { steps: 100, failure: failureFixture(() => M.clusterThenLabelAlgorithm({ x: huge, y: partly }, named, key(0))) },
+  ),
+  solverCase('semiSupervisedEmAlgorithm', () => M.semiSupervisedEmAlgorithm(x, partly), {
+    steps: 100,
+    failure: failureFixture(() => M.semiSupervisedEmAlgorithm(huge, partly)),
+  }),
+  estimatorCase(
+    'semiSupervisedMixture',
+    () => M.semiSupervisedMixture,
+    { x, y: partly },
+    { steps: 100, failure: failureFixture(() => M.semiSupervisedEmAlgorithm(huge, partly)) },
   ),
   estimatorCase('gaussianMixture', () => M.gaussianMixture.with({ nComponents: 2 }), { x }, { steps: 100 }),
   estimatorCase(

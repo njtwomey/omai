@@ -34,27 +34,8 @@ import type { Key } from '../random/index.ts'
 import { key as makeKey } from '../random/index.ts'
 import { choice, dict, real, type SpaceValue } from '../space/index.ts'
 import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import {
-  type Algorithm,
-  type Contract,
-  channels,
-  defineContract,
-  derived,
-  scalar,
-  stateFromJson,
-  stateToJson,
-} from '../trace/index.ts'
-import {
-  type Dual,
-  dualMetrics,
-  dualReason,
-  dualStatus,
-  type EndedState,
-  nuSvrDual,
-  plainNumbers,
-  svrDual,
-  toLive,
-} from './_dual.ts'
+import { type Algorithm, type Contract, defineContract, derived, scalar } from '../trace/index.ts'
+import { type Dual, nuSvrDual, regressionAlgorithm, svrDual } from './_dual.ts'
 import { checkSmoothSolver, type SvrLoss, squaredSvrDualFor, squaredSvrPrimal, svrSolvers } from './_squared-slack.ts'
 import { SVR_FIT, SVR_PREDICT, type SvmEstimator, type SvrFitChannels } from './channels.ts'
 import type { SvmPath } from './classifier.ts'
@@ -167,13 +148,6 @@ function prepare(
   return { n: m.n, kernel, t, dualOf }
 }
 
-const snapshot = (dual: Dual, smo: SmoState): Pick<SvrState, 'smo' | 'live' | 'residuals' | 'tube'> => ({
-  smo,
-  live: toLive(dual.expansion(smo)),
-  residuals: plainNumbers(dual.margins(smo)),
-  tube: dual.tube?.(smo) ?? 0,
-})
-
 /** The query chain of a support vector regression: the kernel values with the support vectors, what each adds and their sum. */
 function svrChain(p: SvrParams, h: SvrHyper): Chain<RegressorAnswers, ExpansionPredictChannels> {
   const expansion = {
@@ -267,60 +241,17 @@ export const svr: SvmEstimator<
   algorithm: (data, h): Algorithm<SvrState, SvmPath | 'solver/pair'> => {
     const { kernel, dualOf } = prepare(data, h)
     const smooth = svrSolvers.modeOf(h.solver).name !== 'smo'
-    return {
-      name: 'svr',
-      config: {
-        form: h.form,
-        C: h.C,
-        epsilon: h.epsilon,
-        nu: h.nu,
-        kernel: kernel.kernel,
-        gamma: kernel.gamma,
-        loss: h.loss,
-        solver: h.solver,
-      },
-      schema: channels({
-        metrics: {
-          ...dualMetrics(smooth),
-          support: { description: 'the support vectors (variables of the 2n with alpha > 0)' },
-          tube: { description: 'the half-width of the tube (given, or found by the nu form)' },
-        },
-        tensors: { alphas: { role: 'param', description: 'the dual variables (alpha, alpha*)', shape: ['variables'] } },
-        ...(smooth
-          ? {}
-          : { messages: { pair: { description: 'the working pair (i, j) of the step, as variables of the 2n' } } }),
-      }),
-      init: (key) => snapshot(dualOf(key), dualOf(key).algorithm.init(key)),
-      step: (s, ctx) => {
-        const dual = dualOf(ctx.key)
-        const smo = dual.algorithm.step(s.smo, ctx)
-        if (smo.pair !== undefined) {
-          const [i, j] = smo.pair
-          ctx.log(
-            'smo/alphaChanged',
-            Math.abs((smo.alpha[i] ?? 0) - (s.smo.alpha[i] ?? 0)) +
-              Math.abs((smo.alpha[j] ?? 0) - (s.smo.alpha[j] ?? 0)),
-          )
-        }
-        return snapshot(dual, smo)
-      },
-      done: (s) => dualStatus(s.smo),
-      reason: (s, _t, status) => dualReason(s.smo, status, h.tol),
-      observe: (s) => ({
-        metrics: {
-          ...(smooth ? { objective: (s.smo as EndedState).objective ?? 0 } : {}),
-          dual: dualOf().dual(s.smo),
-          gap: dualOf().gap(s.smo),
-          ...(Number.isFinite(s.smo.violation) ? { violation: s.smo.violation } : {}),
-          support: s.live.coef.reduce((c, v) => c + (v !== 0 ? 1 : 0), 0),
-          tube: s.tube,
-        },
-        tensors: { alphas: { role: 'param', value: s.smo.alpha } },
-        ...(s.smo.pair === undefined ? {} : { messages: [{ kind: 'pair', payload: [s.smo.pair[0], s.smo.pair[1]] }] }),
-      }),
-      serialise: (s) => stateToJson(s),
-      deserialise: (j) => stateFromJson(j) as SvrState,
+    const config = {
+      form: h.form,
+      C: h.C,
+      epsilon: h.epsilon,
+      nu: h.nu,
+      kernel: kernel.kernel,
+      gamma: kernel.gamma,
+      loss: h.loss,
+      solver: h.solver,
     }
+    return regressionAlgorithm<SvmPath | 'solver/pair'>('svr', config, dualOf, smooth, h.tol)
   },
   maxSteps: (h) => h.maxIter,
   params: (s, data, h) => {

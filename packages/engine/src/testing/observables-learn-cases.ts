@@ -8,6 +8,7 @@
 
 import { graphRecord, stackGraphs, xy } from '../lib/data/index.ts'
 import { normal as gaussian } from '../lib/dists/index.ts'
+import { heatProblem, poissonProblem } from '../lib/dynamics/pde/index.ts'
 import { adjacencyMatrix, barbellGraph } from '../lib/graph/index.ts'
 import * as Learn from '../lib/learn/index.ts'
 import * as Sel from '../lib/learn/model-selection/index.ts'
@@ -58,6 +59,10 @@ import {
   scalar,
   solverCase,
 } from '../lib/trace/index.ts'
+
+// A differential equation with the points where its solution is known.
+const poisson = poissonProblem()
+const heat = heatProblem()
 
 // The data. Row i has the columns sin(i), cos(2i), sin(5i + 1) and (i mod 7) - 3.
 const N = 24
@@ -170,6 +175,8 @@ const greedy = 'a greedy selection, one choice per step: it has no objective of 
 const resampling = 'a sampled estimate, one draw per step: it has no objective and no stop test'
 const study = 'a study that fits again and again, one fit or one fold per step: it has no objective and no stop test'
 const selfLabelling = 'a wrapper that labels or fits in rounds on a base estimator: no objective of its own'
+const selfPacing =
+  'the rows the objective is taken over change from round to round, and a fixed number of rounds is run'
 const composition = 'a composition of fits: its tape has one step per stage and no objective of its own'
 const fixedSteps = 'a fixed number of steps by design: there is no stop test'
 const wrapperSearch = 'a search over feature subsets by a base estimator: no objective of its own'
@@ -309,6 +316,7 @@ export const cases: readonly ObservableCase[] = [
       steps: 20,
     },
   ),
+  estimatorCase('relevantComponentAnalysis', () => Learn.relevantComponentAnalysis(), noisyBinary, { plain: plainFit }),
   estimatorCase(
     'largeMarginNearestNeighbour',
     () => Learn.largeMarginNearestNeighbour({ nNeighbors: 1 }),
@@ -320,6 +328,15 @@ export const cases: readonly ObservableCase[] = [
   // reductions to binary problems: one problem per step
   estimatorCase('oneVsRest', () => Learn.oneVsRest(Learn.linearDiscriminant()), threeClasses, { skip: { R3: staged } }),
   estimatorCase('oneVsOne', () => Learn.oneVsOne(Learn.linearDiscriminant()), threeClasses, { skip: { R3: staged } }),
+  estimatorCase('oneVsOne:dag', () => Learn.oneVsOne(Learn.linearDiscriminant(), { combine: 'dag' }), threeClasses, {
+    skip: { R3: staged },
+  }),
+  estimatorCase(
+    'oneVsOne:coupling',
+    () => Learn.oneVsOne(Learn.linearDiscriminant(), { combine: 'coupling' }),
+    threeClasses,
+    { skip: { R3: staged } },
+  ),
   estimatorCase('outputCode', () => Learn.outputCode(Learn.linearDiscriminant(), { codeSize: 2 }), threeClasses, {
     skip: { R3: staged },
   }),
@@ -372,6 +389,24 @@ export const cases: readonly ObservableCase[] = [
   }),
 
   // semi-supervised: rows that carry a label alternate with rows that do not, and the method labels them in rounds
+  // rows weighted by their loss, easy ones first
+  estimatorCase(
+    'selfPacedLearning',
+    () => Learn.selfPacedLearning(gnb, { rounds: 4 }),
+    { x: xBin, y: yBin },
+    {
+      skip: { R3: selfPacing },
+    },
+  ),
+  solverCase(
+    'selfPacedAlgorithm',
+    () =>
+      Learn.selfPacedAlgorithm(
+        { x: xBin, y: yBin },
+        { base: gnb, lambda0: null, startFraction: 0.5, growth: 1.3, rounds: 4, weighting: 'hard', loss: null },
+      ),
+    { skip: { R3: selfPacing } },
+  ),
   estimatorCase('selfTraining', () => Learn.selfTraining(gnb, { threshold: 0.6 }), semi, {
     skip: { R3: selfLabelling },
   }),
@@ -409,6 +444,25 @@ export const cases: readonly ObservableCase[] = [
   estimatorCase(
     'labelProportionClassifier',
     () => Learn.labelProportionClassifier({ l2: 0.01 }),
+    Learn.bagData(xBin, bags, {
+      proportions: [
+        [0.2, 0.8],
+        [0.8, 0.2],
+        [0.4, 0.6],
+        [0.6, 0.4],
+      ],
+    }),
+    { steps: 50 },
+  ),
+  estimatorCase(
+    'entropyMinimisation',
+    () => Learn.entropyMinimisation(),
+    { x: xBin, y: where(greater(arange(bags.length), 3), -1, mod(arange(bags.length), 2)) },
+    { steps: 50 },
+  ),
+  estimatorCase(
+    'meanMapClassifier',
+    () => Learn.meanMapClassifier({ l2: 0.01 }),
     Learn.bagData(xBin, bags, {
       proportions: [
         [0.2, 0.8],
@@ -683,6 +737,14 @@ export const cases: readonly ObservableCase[] = [
     steps: 4,
     skip: noStop('the sweeps are a knob: alternating least squares here has no stop test'),
   }),
+  estimatorCase(
+    'neuralOdeClassifier',
+    () => Learn.neuralOdeClassifier({ hidden: [4], epochs: 6, batchSize: 12 }),
+    binary,
+    {
+      steps: 6,
+    },
+  ),
   estimatorCase('kanClassifier', () => Learn.kanClassifier.with({ hidden: [], epochs: 6 }), binary, { steps: 6 }),
   estimatorCase('kanRegressor', () => Learn.kanRegressor.with({ hidden: [], epochs: 6 }), regressionOne, { steps: 6 }),
   estimatorCase('progressiveKan', () => Learn.progressiveKan.with({ stepsPerStage: 3 }), regressionOne, { steps: 12 }),
@@ -1014,6 +1076,80 @@ export const cases: readonly ObservableCase[] = [
     },
     Learn.leakageContract,
     { steps: 6, skip: noStop(fixedSteps) },
+  ),
+  // physics-informed networks: a differential equation as the objective, the conditions as the data
+  solverCase(
+    'physicsInformedAlgorithm',
+    () =>
+      Learn.physicsInformedAlgorithm(heat, heat.conditions(), {
+        hidden: [4],
+        points: 8,
+        steps: 6,
+        polish: 2,
+        learn: ['nu'],
+        causal: 1,
+      }),
+    {
+      steps: 8,
+      failure: failureFixture(() =>
+        Learn.physicsInformedAlgorithm(heat, heat.conditions(), {
+          hidden: [4],
+          points: 8,
+          steps: 4,
+          learningRate: 1e300,
+        }),
+      ),
+    },
+  ),
+  // a two-tower contrastive encoder on two views of the same rows: retrieval, alignment and the gap between the views
+  solverCase(
+    'contrastiveDualEncoderAlgorithm',
+    () =>
+      Learn.contrastiveDualEncoderAlgorithm(
+        { a: xReg, b: yMulti },
+        { hidden: [4], dim: 2, batchSize: 8, steps: 6, loss: 'sigmoid', temperature: 0.2 },
+      ),
+    {
+      steps: 8,
+      failure: failureFixture(() =>
+        Learn.contrastiveDualEncoderAlgorithm(
+          { a: xReg, b: yMulti },
+          { hidden: [4], dim: 2, batchSize: 8, steps: 4, learningRate: 1e300 },
+        ),
+      ),
+    },
+  ),
+  estimatorCase(
+    'contrastiveDualEncoder',
+    () => Learn.contrastiveDualEncoder({ hidden: [4], dim: 2, batchSize: 8, steps: 6 }),
+    multiOutput,
+    { steps: 8 },
+  ),
+  // stochastic vector field mixtures: the weights over the fields and where each field takes each row
+  solverCase(
+    'svfmAlgorithm',
+    () =>
+      Learn.svfmAlgorithm(regressionOne, {
+        hidden: 4,
+        grid: 2,
+        batchSize: 12,
+        steps: 6,
+        selection: 'forward-filtering',
+        losses: { transport: 0.1, variance: 0.1 },
+      }),
+    {
+      steps: 8,
+      failure: failureFixture(() =>
+        Learn.svfmAlgorithm(regressionOne, { hidden: 4, grid: 2, steps: 4, learningRate: 1e300 }),
+      ),
+    },
+  ),
+  estimatorCase('svfm', () => Learn.svfm({ hidden: 4, grid: 2, batchSize: 12, steps: 6 }), regressionOne, { steps: 8 }),
+  estimatorCase(
+    'physicsInformedNetwork',
+    () => Learn.physicsInformedNetwork.with({ problem: poisson, hidden: [4], points: 8, steps: 6 }),
+    poisson.conditions(),
+    { steps: 8 },
   ),
 ]
 

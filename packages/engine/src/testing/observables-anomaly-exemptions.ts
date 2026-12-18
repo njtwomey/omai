@@ -20,6 +20,7 @@ export const exemptions: ObservableExemptions = {
     ['knnDetector', 0, 0, 1, 1],
     ['isolationForest', 2, 0, 2, 1],
     ['extendedIsolationForest', 2, 0, 2, 1],
+    ['kernelDensityDetector', 2, 0, 1, 1],
     ['pcaDetector', 0, 0, 0, 0],
     ['hbos', 0, 0, 0, 0],
     ['ecod', 0, 0, 0, 0],

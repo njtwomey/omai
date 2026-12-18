@@ -198,6 +198,12 @@ export const cases: readonly ObservableCase[] = [
     steps: 200,
     failure: failureFixture(() => agents.medianEliminationAlgorithm(unrewarded(coin()))),
   }),
+  solverCase('gittinsAlgorithm', () => agents.gittinsAlgorithm([1, 2], [1, 1]), {
+    skip: {
+      'R3.objective': 'a bisection has no objective',
+      'R7.failure': 'the parameters are checked, and a bisection of a bounded bracket cannot fail',
+    },
+  }),
   onlineCase('lucbAlgorithm', () => agents.lucbAlgorithm(coin(), { sigma: 0.25, epsilon: 0.5 }), {
     steps: 200,
     failure: failureFixture(() => agents.lucbAlgorithm(unrewarded(coin()))),
@@ -209,10 +215,6 @@ export const cases: readonly ObservableCase[] = [
   solverCase('tabularAdversarialImitation', () => agents.tabularAdversarialImitation(mdp, expert, { rounds: 10 }), {
     skip: { 'R3.stop': fixedRounds },
     failure: failureFixture(() => agents.tabularAdversarialImitation(huge, expert, { rounds: 10 })),
-  }),
-  solverCase('gittinsAlgorithm', () => agents.gittinsAlgorithm([1, 2], [1, 3], { horizon: 30 }), {
-    steps: 40,
-    skip: { 'R3.objective': 'a root is bracketed: nothing is minimised' },
   }),
   solverCase('maxEntIrlAlgorithm', () => agents.maxEntIrlAlgorithm(mdp, demonstrations), {
     skip: { 'R3.objective': 'the likelihood of the demonstrations, which it ascends, is never computed' },
@@ -296,7 +298,6 @@ export const cases: readonly ObservableCase[] = [
     preferences,
     { steps: 6 },
   ),
-  pathCase('gittinsIndex', (tracer, policy) => agents.gittinsIndex([1, 2], [1, 3], { horizon: 30, tracer, policy })),
   pathCase('runBandit', (tracer, policy) => agents.runBandit(coin(), ucb1(coin()), { pulls: 5, tracer, policy })),
   pathCase('runBestArm', (tracer, policy) =>
     agents.runBestArm(coin(), agents.lucbAlgorithm(coin(), { sigma: 0.25, epsilon: 0.5 }), { tracer, policy }),

@@ -6,6 +6,7 @@ import { ceemdanChannels, eemdChannels, emdChannels, vmdChannels } from './decom
 import { hornSchunckChannels } from './image/motion.ts'
 import { felzenszwalbChannels, watershedChannels } from './image/segmentation.ts'
 import * as S from './index.ts'
+import { lttbChannels } from './line-decimation.ts'
 import { dtwChannels } from './similarity.ts'
 
 const i = arange(64)
@@ -16,6 +17,7 @@ const corners = arange(64)
 const markers = reshape(add(where(equal(corners, 0), 1, 0), where(equal(corners, 63), 2, 0)), [8, 8])
 
 describeAlgorithmChannels([
+  algorithmRow(() => S.lttbAlgorithm(i, x, 12), lttbChannels, 12),
   algorithmRow(() => S.adaptiveFilterAlgorithm('lms', x, d, { taps: 4 }), adaptiveFilterChannels, 60),
   algorithmRow(() => S.emdAlgorithm(x, { maxImfs: 2 }), emdChannels, 60),
   algorithmRow(() => S.eemdAlgorithm(x, { key: key(1), trials: 3, maxImfs: 2 }), eemdChannels, 3),

@@ -30,6 +30,9 @@ const hugeRegression = { x, y: mul(y, 1e200) }
 
 const gram = () => rbfKernel().k(x)
 
+// The cheap fidelity is half the expensive one.
+const fidelities = { low: { x, y: mul(y, 0.5) }, high: regression }
+
 /** The algorithm of an estimator's method on a dataset, at the method's own defaults: what a failure fixture runs. */
 const algorithmOf = <Data, St, C extends Record<string, unknown>, P extends string>(
   estimator: {
@@ -61,6 +64,26 @@ export const cases: readonly ObservableCase[] = [
       likelihood: G.svgpLikelihoodConfig({ kind: 'bernoulli' }),
     }),
   ),
+  bayesianCase('heteroscedasticGpAlgorithm', () => G.heteroscedasticGpAlgorithm(regression, { optimise: false }), {
+    failure: failureFixture(() => G.heteroscedasticGpAlgorithm(hugeRegression, { optimise: false })),
+  }),
+  estimatorCase('heteroscedasticGp', () => G.heteroscedasticGp.with({ optimise: false }), regression, {
+    kind: 'bayesian',
+    failure: failureFixture(() => algorithmOf(G.heteroscedasticGp.with({ optimise: false }), hugeRegression)),
+  }),
+  bayesianCase('multiFidelityGpAlgorithm', () => G.multiFidelityGpAlgorithm(fidelities, { restarts: 1 }), {
+    steps: 60,
+    skip: {
+      'R7.failure': 'the values are divided by their own scale before the fit, so large ones cannot overflow it',
+    },
+  }),
+  estimatorCase('multiFidelityGp', () => G.multiFidelityGp.with({ low: fidelities.low, restarts: 1 }), regression, {
+    kind: 'bayesian',
+    steps: 60,
+    skip: {
+      'R7.failure': 'the values are divided by their own scale before the fit, so large ones cannot overflow it',
+    },
+  }),
   estimatorCase('gpRegression', () => G.gpRegression, regression, {
     kind: 'bayesian',
     failure: failureFixture(() => algorithmOf(G.gpRegression, hugeRegression)),

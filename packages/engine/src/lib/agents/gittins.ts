@@ -1,31 +1,28 @@
 /**
- * The Gittins index of a Bernoulli arm (Gittins and Jones, 1974). The arm's success probability has a Beta posterior and
- * rewards are discounted; the index is the reward per step of a sure arm that is exactly as good to stop at as the arm
- * is to go on with. Playing the arm of largest index is optimal for a discounted bandit with independent arms. It is
- * found by calibration: for a trial value of the sure arm, dynamic programming over the posteriors the arm can reach says
- * whether one more play and then the better of the two beats taking the sure arm, and bisection finds where they tie.
- * Many posteriors are calibrated at once, as rows of one table.
+ * The Gittins index of a Bernoulli arm: the retirement reward per step that makes one indifferent between retiring on
+ * it and going on playing the arm, under geometric discounting (Gittins 1979). Playing the arm of the largest index is
+ * optimal for discounted bandits. The index is found by calibration: a bisection on the retirement reward, each step a
+ * backward recursion over the arm's future posteriors.
  */
 
 import { OmaiError } from '../base/index.ts'
 import {
+  abs,
   add,
   arange,
   asTensor,
   div,
   greater,
-  logicalAnd,
-  logicalNot,
+  item,
   max,
   maximum,
   mul,
   reshape,
   sliceAxis,
   sub,
+  sum,
   type Tensor,
   type TensorLike,
-  toFlat,
-  type Value,
   where,
   zeros,
 } from '../tensor/index.ts'
@@ -36,163 +33,89 @@ import {
   type ObservationOf,
   type RealSteps,
   runAlgorithm,
+  stateFromJson,
+  stateToJson,
   stepChannels,
   type TensorSteps,
-  type TraceSchema,
-  type TraceTarget,
 } from '../trace/index.ts'
 
-/** Options of {@link gittinsAlgorithm} and {@link gittinsIndex}. */
+/** Options of the Gittins calibration. */
 export interface GittinsOptions {
-  /** The discount of a reward per step of delay, in (0, 1) (default 0.9). */
+  /** The discount per step, in [0, 1) (default 0.9). */
   readonly discount?: number
-  /**
-   * The plays ahead that the dynamic programme looks, after which the arm is played or left for good on what is then
-   * believed (default `ln(0.001) / ln(discount)`, at least 50 and at most 2000).
-   */
+  /** How many further pulls the recursion looks ahead (default: until `discount^h < 1e-5`, at most 2000). */
   readonly horizon?: number
-  /** Stop when every index is bracketed this closely (default 1e-5). */
+  /** The bracket width the bisection stops at (default 1e-5). */
   readonly tolerance?: number
 }
 
-/** The state of {@link gittinsAlgorithm}: the brackets of the indices, one per posterior. */
+/** Where the calibration of one or more states stands. */
 export interface GittinsState {
-  readonly lower: Tensor<'float64'>
-  readonly upper: Tensor<'float64'>
-  /** The sure values tried in the last step. */
-  readonly lambda: Tensor<'float64'>
-  /** How much more going on with each arm is worth than taking the sure value tried, in discounted reward. */
-  readonly advantage: Tensor<'float64'>
-  readonly iteration: number
+  /** The bracket on each state's index `[m]`. */
+  readonly lower: Tensor
+  readonly upper: Tensor
+  /** What going on is worth over retiring on the middle of the last bracket `[m]`. */
+  readonly advantage: Tensor
 }
 
 /** What {@link gittinsAlgorithm} writes. */
-export interface GittinsChannels {
-  readonly width: RealSteps
-  readonly lambda: TensorSteps<'float64'>
-  readonly advantage: TensorSteps<'float64'>
-  readonly lower: TensorSteps<'float64'>
-  readonly upper: TensorSteps<'float64'>
+export type GittinsChannels = {
+  width: RealSteps
+  lower: TensorSteps
+  upper: TensorSteps
+  advantage: TensorSteps
 }
 
-/**
- * The channels of {@link gittinsAlgorithm}, for `observedRun`: one entry per posterior.
- *
- * @example
- * ```ts
- * import { gittinsChannels } from 'omai-engine/agents'
- * Object.keys(gittinsChannels) // => ['width', 'lambda', 'advantage', 'lower', 'upper']
- * ```
- */
+/** The channels of {@link gittinsAlgorithm}, for `observedRun`. */
 export const gittinsChannels: ChannelTable<GittinsChannels> = {
-  width: stepChannels.real('the widest bracket of an index', 'lower'),
-  lambda: stepChannels.float64('the sure reward per step tried for each arm', 'states'),
-  advantage: stepChannels.float64('how much more playing each arm is worth than taking that sure reward', 'states'),
-  lower: stepChannels.float64('the lower end of each bracket', 'states'),
-  upper: stepChannels.float64('the upper end of each bracket', 'states'),
+  width: stepChannels.real('the widest bracket left', 'lower'),
+  lower: stepChannels.float64('the lower end of each state’s bracket', 'm'),
+  upper: stepChannels.float64('the upper end of each state’s bracket', 'm'),
+  advantage: stepChannels.float64('what going on is worth over retiring on the middle of the bracket', 'm'),
 }
 
-/** The schema for `k` posteriors. */
-function schemaOf(k: number): TraceSchema {
-  const vector = (name: 'lambda' | 'advantage' | 'lower' | 'upper') => ({
-    role: 'state' as const,
-    description: gittinsChannels[name].description,
-    shape: [k],
-  })
-  return channels({
-    metrics: { width: { description: gittinsChannels.width.description, direction: 'lower', quantity: 'gap' } },
-    tensors: {
-      lambda: vector('lambda'),
-      advantage: vector('advantage'),
-      lower: vector('lower'),
-      upper: vector('upper'),
-    },
-  })
-}
-
-/** The options with their defaults, checked. */
-function settings(options: GittinsOptions, name: string): Required<GittinsOptions> {
-  const discount = options.discount ?? 0.9
-  if (!(discount > 0 && discount < 1)) throw new OmaiError('value', `${name}: discount ${discount} is not in (0, 1)`)
-  const horizon = options.horizon ?? Math.min(2000, Math.max(50, Math.ceil(Math.log(1e-3) / Math.log(discount))))
-  if (!(Number.isInteger(horizon) && horizon >= 1)) {
-    throw new OmaiError('value', `${name}: horizon ${horizon} must be a positive integer`)
-  }
-  const tolerance = options.tolerance ?? 1e-5
-  if (!(tolerance > 0)) throw new OmaiError('value', `${name}: tolerance ${tolerance} must be positive`)
-  return { discount, horizon, tolerance }
-}
+const horizonFor = (discount: number): number =>
+  discount === 0 ? 1 : Math.min(2000, Math.ceil(Math.log(1e-5) / Math.log(discount)))
 
 /**
- * The advantage of playing each arm once, and then doing best, over taking a sure reward of `lambda` for ever. `alpha`,
- * `beta` and `lambda` are `[K]`; the dynamic programme holds, `n` plays ahead, the values `[K, n + 1]` of the
- * posteriors with `s` successes among them.
+ * What playing the arm once and then choosing best is worth, less what retiring on `lambda` a step is worth, for each
+ * state `(alpha, beta)` `[m]` at its own `lambda`: a backward recursion over the posteriors reachable in `horizon`
+ * pulls, all states at once.
  */
-function advantageOf(alpha: Tensor, beta: Tensor, lambda: Value, discount: number, horizon: number): Value {
-  const k = alpha.shape[0] ?? 0
-  const a = reshape(alpha, [k, 1])
-  const total = reshape(add(alpha, beta), [k, 1])
-  const sure = reshape(lambda, [k, 1])
-  const retire = div(sure, 1 - discount)
-  const successes = reshape(arange(0, horizon + 1, 1, { dtype: 'float64' }), [1, horizon + 1])
-  // At the horizon the arm is played for ever or left for ever, on the mean then believed.
-  let values: Value = div(maximum(sure, div(add(a, successes), add(total, horizon))), 1 - discount)
-  let play: Value = values
-  for (let n = horizon - 1; n >= 0; n--) {
-    const p = div(add(a, sliceAxis(successes, 1, 0, n + 1)), add(total, n))
-    const won = add(1, mul(discount, sliceAxis(values, 1, 1, n + 2)))
-    const lost = mul(discount, sliceAxis(values, 1, 0, n + 1))
-    play = add(mul(p, won), mul(sub(1, p), lost))
-    values = maximum(retire, play)
+function continuationAdvantage(alpha: Tensor, beta: Tensor, lambda: Tensor, discount: number, horizon: number): Tensor {
+  const m = alpha.shape[0] ?? 0
+  const column = (x: Tensor): Tensor => reshape(x, [m, 1]) as Tensor
+  const [a, total] = [column(alpha), column(add(alpha, beta) as Tensor)]
+  const retire = column(div(lambda, 1 - discount) as Tensor)
+  // After n more pulls, i of them successes, the mean is (alpha + i) / (alpha + beta + n).
+  const means = (n: number): Tensor => div(add(a, arange(0, n + 1)), add(total, n)) as Tensor
+  const ahead = (p: Tensor, value: Tensor, n: number): Tensor => {
+    const up = sliceAxis(value, 1, 1, n + 2)
+    const down = sliceAxis(value, 1, 0, n + 1)
+    return add(p, mul(discount, add(down, mul(p, sub(up, down))))) as Tensor
   }
-  return sub(reshape(play, [k]), reshape(retire, [k]))
-}
-
-/** The parameters of the posteriors as two vectors of one length. */
-function posteriors(alpha: TensorLike, beta: TensorLike, name: string): readonly [Tensor, Tensor] {
-  const a = asTensor(alpha, 'float64') as Tensor
-  const b = asTensor(beta, 'float64') as Tensor
-  if (a.shape.length !== 1 || b.shape.length !== 1 || a.shape[0] !== b.shape[0] || a.shape[0] === 0) {
-    throw new OmaiError('shape', `${name}: alpha and beta must be vectors of one length`)
-  }
-  if ([...toFlat(a), ...toFlat(b)].some((x) => !(x > 0 && x < Number.POSITIVE_INFINITY))) {
-    throw new OmaiError('value', `${name}: the Beta parameters must be positive`)
-  }
-  return [a, b]
-}
-
-function observe(s: GittinsState): ObservationOf<GittinsChannels> {
-  const k = s.lower.shape[0] ?? 0
-  const vector = (value: Tensor<'float64'>) => ({ role: 'state' as const, value, shape: [k] })
-  return {
-    metrics: { width: toFlat(max(sub(s.upper, s.lower)))[0] ?? 0 },
-    tensors: {
-      lambda: vector(s.lambda),
-      advantage: vector(s.advantage),
-      lower: vector(s.lower),
-      upper: vector(s.upper),
-    },
-  }
+  let value = div(maximum(column(lambda), means(horizon)), 1 - discount) as Tensor
+  for (let n = horizon - 1; n >= 1; n--) value = maximum(retire, ahead(means(n), value, n)) as Tensor
+  return reshape(sub(ahead(means(0), value, 0), retire), [m]) as Tensor
 }
 
 /**
- * The Gittins indices of Beta posteriors as a traced algorithm: each step halves every bracket, by one dynamic programme
- * over all of them. An index is at least the posterior mean and at most 1, where the brackets start.
+ * The calibration of Gittins indices, one bisection step per step, for one or many states at once: at the middle of
+ * each bracket, is it better to go on playing or to retire? The bracket moves accordingly.
  *
- * @param alpha - The first Beta parameter of each arm `[K]` (the prior's plus the successes).
- * @param beta - The second `[K]` (the prior's plus the failures).
- * @param options - The discount, horizon and tolerance.
- * @returns The algorithm; the index of each arm is the middle of its final bracket.
- * @throws OmaiError with code `value` for options or parameters out of range, `shape` for vectors of unlike length.
- * @concept bandit-algorithms
- * @index algorithm Gittins indices of Beta posteriors by bisection and dynamic programming.
- * @reference Gittins and Jones (1974), A dynamic allocation index for the sequential design of experiments.
+ * @param alpha - The successes of each state's Beta posterior (positive) `[m]`.
+ * @param beta - Its failures `[m]`.
+ * @param options - Discount, look-ahead and tolerance.
+ * @returns The algorithm; each state's index lies in `[lower, upper]`.
+ * @throws OmaiError `value` for a discount outside [0, 1) or a parameter that is not positive.
+ * @index algorithm Gittins index of Bernoulli arms by bisection calibration.
  * @example
  * ```ts
  * import { gittinsAlgorithm } from 'omai-engine/agents'
  * import { runAlgorithm } from 'omai-engine/trace'
- * const { state, status } = runAlgorithm(gittinsAlgorithm([1], [1]), { maxSteps: 40 })
- * ;[status, state.iteration] // => ['converged', 16]
+ * import { item } from 'omai-engine/tensor'
+ * const { state } = runAlgorithm(gittinsAlgorithm([1], [1], { discount: 0.9 }), { maxSteps: 40 })
+ * Math.round(item(state.lower) * 1000) / 1000 // => 0.703
  * ```
  */
 export function gittinsAlgorithm(
@@ -200,72 +123,78 @@ export function gittinsAlgorithm(
   beta: TensorLike,
   options: GittinsOptions = {},
 ): Algorithm<GittinsState, keyof GittinsChannels> {
-  const [a, b] = posteriors(alpha, beta, 'gittinsAlgorithm')
-  const { discount, horizon, tolerance } = settings(options, 'gittinsAlgorithm')
-  const k = a.shape[0] ?? 0
-  const widest = (s: GittinsState): number => toFlat(max(sub(s.upper, s.lower)))[0] ?? 0
-  const algorithm: Algorithm<GittinsState, keyof GittinsChannels> = {
-    name: 'gittins',
-    config: { states: k, discount, horizon, tolerance },
-    schema: schemaOf(k),
-    init: () => ({
-      lower: div(a, add(a, b)) as Tensor<'float64'>,
-      upper: add(zeros([k]), 1) as Tensor<'float64'>,
-      lambda: zeros([k]) as Tensor<'float64'>,
-      advantage: zeros([k]) as Tensor<'float64'>,
-      iteration: 0,
+  const a = asTensor(alpha, 'float64') as Tensor
+  const b = asTensor(beta, 'float64') as Tensor
+  const discount = options.discount ?? 0.9
+  const tolerance = options.tolerance ?? 1e-5
+  const horizon = options.horizon ?? horizonFor(discount)
+  if (!(discount >= 0 && discount < 1)) throw new OmaiError('value', 'gittinsAlgorithm: the discount is in [0, 1)')
+  if (!(Number.isInteger(horizon) && horizon >= 1))
+    throw new OmaiError('value', `gittinsAlgorithm: the horizon ${horizon} must be a positive integer`)
+  if (!(tolerance > 0)) throw new OmaiError('value', `gittinsAlgorithm: the tolerance ${tolerance} must be positive`)
+  if (a.shape.length !== 1 || a.shape[0] !== b.shape[0])
+    throw new OmaiError('shape', 'gittinsAlgorithm: alpha and beta must be vectors of one length')
+  const m = a.shape[0] ?? 0
+  if (m === 0 || item(sum(where(greater(a, 0), 0, 1))) + item(sum(where(greater(b, 0), 0, 1))) > 0)
+    throw new OmaiError('value', 'gittinsAlgorithm: alpha and beta must be positive')
+  const width = (s: GittinsState): number => item(max(abs(sub(s.upper, s.lower))))
+  return {
+    name: 'gittins-calibration',
+    config: { discount, horizon, tolerance },
+    schema: channels({
+      metrics: { width: { description: gittinsChannels.width.description, direction: 'lower', quantity: 'gap' } },
+      tensors: {
+        lower: { role: 'state', description: gittinsChannels.lower.description, shape: ['m'] },
+        upper: { role: 'state', description: gittinsChannels.upper.description, shape: ['m'] },
+        advantage: { role: 'state', description: gittinsChannels.advantage.description, shape: ['m'] },
+      },
     }),
+    // The index of a Bernoulli arm lies between 0 and 1: nobody retires on less than nothing or refuses more than 1.
+    init: () => ({ lower: zeros([m]) as Tensor, upper: add(zeros([m]), 1) as Tensor, advantage: zeros([m]) as Tensor }),
     step: (s) => {
-      const lambda = mul(0.5, add(s.lower, s.upper)) as Tensor<'float64'>
-      const advantage = advantageOf(a, b, lambda, discount, horizon) as Tensor<'float64'>
-      // A closed bracket stays as it is, so an index does not depend on which others are calibrated with it.
-      const open = greater(sub(s.upper, s.lower), tolerance)
-      const better = greater(advantage, 0)
+      const middle = mul(add(s.lower, s.upper), 0.5) as Tensor
+      const advantage = continuationAdvantage(a, b, middle, discount, horizon)
+      const up = greater(advantage, 0)
       return {
-        lower: where(logicalAnd(open, better), lambda, s.lower) as Tensor<'float64'>,
-        upper: where(logicalAnd(open, logicalNot(better)), lambda, s.upper) as Tensor<'float64'>,
-        lambda,
+        lower: where(up, middle, s.lower) as Tensor,
+        upper: where(up, s.upper, middle) as Tensor,
         advantage,
-        iteration: s.iteration + 1,
       }
     },
-    done: (s) => (widest(s) <= tolerance ? 'converged' : undefined),
-    observe,
+    done: (s) => (width(s) <= tolerance ? 'converged' : undefined),
+    reason: () => `every index is bracketed to within ${tolerance}`,
+    observe: (s): ObservationOf<GittinsChannels> => ({
+      metrics: { width: width(s) },
+      tensors: {
+        lower: { role: 'state', value: s.lower },
+        upper: { role: 'state', value: s.upper },
+        advantage: { role: 'state', value: s.advantage },
+      },
+    }),
+    serialise: stateToJson,
+    deserialise: (j) => stateFromJson(j) as GittinsState,
   }
-  return algorithm
 }
 
 /**
- * The Gittins index of each of a number of Beta posteriors. For a Bernoulli arm with a uniform prior and discount 0.9
- * the index is 0.7029 before any play, 0.8001 after one success and 0.5001 after one failure (Gittins' tables).
+ * The Gittins indices of Bernoulli arms with Beta posteriors: the middle of the bracket {@link gittinsAlgorithm} ends
+ * with.
  *
- * @param alpha - The first Beta parameter of each arm `[K]`.
- * @param beta - The second `[K]`.
- * @param options - The discount, horizon and tolerance, and where to trace the bisection.
- * @returns The indices `[K]`, each within half the tolerance of where the finite dynamic programme ties.
- * @throws OmaiError as {@link gittinsAlgorithm}.
- * @concept bandit-algorithms
- * @index function The Gittins index of Bernoulli arms with Beta posteriors.
+ * @param alpha - Successes, prior included `[m]`.
+ * @param beta - Failures, prior included `[m]`.
+ * @param options - Discount, look-ahead and tolerance.
+ * @returns The index of each state `[m]`: at least the posterior mean, the more so the less is known.
+ * @index function Gittins indices of Beta-Bernoulli arms.
  * @example
  * ```ts
  * import { gittinsIndex } from 'omai-engine/agents'
- * import { toArray } from 'omai-engine/tensor'
- * const index = gittinsIndex([1, 2, 1], [1, 1, 2])
- * ;(toArray(index) as number[]).map((x) => Number(x.toFixed(4))) // => [0.7029, 0.8001, 0.5001]
+ * import { toFlat } from 'omai-engine/tensor'
+ * // Both arms have mean a half; the less explored one has the larger index.
+ * const [fresh = 0, known = 0] = toFlat(gittinsIndex([1, 20], [1, 20]))
+ * fresh > known && known > 0.5 // => true
  * ```
  */
-export function gittinsIndex(
-  alpha: TensorLike,
-  beta: TensorLike,
-  options: GittinsOptions & TraceTarget = {},
-): Tensor<'float64'> {
-  const { tracer, policy, parent, ...chosen } = options
-  // Every step halves a bracket of at most 1, so 1100 steps reach any tolerance a double can hold.
-  const { state } = runAlgorithm(gittinsAlgorithm(alpha, beta, chosen), {
-    maxSteps: 1100,
-    ...(tracer === undefined ? {} : { tracer }),
-    ...(policy === undefined ? {} : { policy }),
-    ...(parent === undefined ? {} : { parent }),
-  })
-  return mul(0.5, add(state.lower, state.upper)) as Tensor<'float64'>
+export function gittinsIndex(alpha: TensorLike, beta: TensorLike, options: GittinsOptions = {}): Tensor {
+  const run = runAlgorithm(gittinsAlgorithm(alpha, beta, options), { maxSteps: 60 })
+  return mul(add(run.state.lower, run.state.upper), 0.5) as Tensor
 }

@@ -192,6 +192,10 @@ export interface OneVsOnePredictChannels extends ProblemPredictChannels {
   readonly 'query/votes': { readonly values: Tensor<'float64'> }
   /** The votes with the confidences as tie-break, which the label is read from, `values` `[queries, classes]`. */
   readonly 'query/score': { readonly values: Tensor<'float64'> }
+  /** The problems the decision DAG asked, in order, `[queries, classes - 1]`; null for the other rules. */
+  readonly 'query/path': Tensor<'int32'> | null
+  /** `[queries, classes, classes]`: the probability of the row class against the column class; null without them. */
+  readonly 'query/pairwise': Tensor<'float64'> | null
 }
 
 const perClass = (description: string) =>
@@ -202,11 +206,19 @@ export const ONE_VS_ONE_PREDICT: ChannelTable<OneVsOnePredictChannels> = {
   'query/problems': problems,
   'query/votes': perClass('the votes each class got'),
   'query/score': perClass('the votes with the confidences as tie-break, which the label is read from'),
+  'query/path': onceChannel(
+    'the problems the decision DAG asked, in the order it asked them',
+    valueTypes.nullable(valueTypes.int32(['queries', 'steps'])),
+  ),
+  'query/pairwise': onceChannel(
+    'the probability of each class against each other, from the binary models',
+    valueTypes.nullable(valueTypes.float64(['queries', 'classes', 'classes'])),
+  ),
 }
 
 /** What lies behind the answer of `outputCode`. */
 export interface OutputCodePredictChannels extends ProblemPredictChannels {
-  /** The distance of the confidences from each class's code word, `values` `[queries, classes]`. */
+  /** The distance of the models' answers from each class's code word, by the decoding, `values` `[queries, classes]`. */
   readonly 'query/distances': { readonly values: Tensor<'float64'> }
 }
 
@@ -879,6 +891,36 @@ export interface LinearLossFitChannels {
 export const LINEAR_LOSS_FIT: ChannelTable<LinearLossFitChannels> = {
   'solver/loss': real('the loss being minimised, with its penalty', 'lower'),
   'solver/gradNorm': real('the norm of the gradient', 'lower'),
+}
+
+/** What a fit of `meanMapClassifier` can report. */
+export interface MeanMapFitChannels extends LinearLossFitChannels {
+  readonly 'solver/weights': TensorSteps
+  readonly 'solver/classMeans': TensorSteps
+  readonly 'solver/operator': TensorSteps
+}
+
+/** The fit channels of `meanMapClassifier`. */
+export const MEAN_MAP_FIT: ChannelTable<MeanMapFitChannels> = {
+  ...LINEAR_LOSS_FIT,
+  'solver/weights': float64('the weights, the bias last', 'features', 'classes'),
+  'solver/classMeans': float64('the mean row of each class as the bags give it, once', 'classes', 'features'),
+  'solver/operator': float64('the mean operator, once', 'features', 'classes'),
+}
+
+/** What a fit of `entropyMinimisation` can report. */
+export interface EntropyMinimisationFitChannels extends LinearLossFitChannels {
+  readonly 'solver/crossEntropy': RealSteps
+  readonly 'solver/entropy': RealSteps
+  readonly 'solver/weights': TensorSteps
+}
+
+/** The fit channels of `entropyMinimisation`. */
+export const ENTROPY_MINIMISATION_FIT: ChannelTable<EntropyMinimisationFitChannels> = {
+  ...LINEAR_LOSS_FIT,
+  'solver/crossEntropy': real('the mean cross-entropy of the labelled rows', 'lower'),
+  'solver/entropy': real('the mean entropy of the predictions on the unlabelled rows', 'lower'),
+  'solver/weights': float64('the weights, the bias last', 'features', 'classes'),
 }
 
 /** What lies behind the score of `puClassifier`, whose sign is the answer. */

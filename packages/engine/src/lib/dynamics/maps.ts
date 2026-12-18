@@ -12,6 +12,7 @@ import { qr } from '../numerics/linalg/index.ts'
 import {
   abs,
   add,
+  asTensor,
   cos,
   div,
   matmul,
@@ -26,6 +27,7 @@ import {
   type Tensor,
   type TensorLike,
   tensor,
+  toFlat,
   type Value,
 } from '../tensor/index.ts'
 import { type Algorithm, channels, type RunOptions, runAlgorithm } from '../trace/index.ts'
@@ -556,6 +558,41 @@ export function bifurcationDiagram(
     }
   }
   return { parameter, x }
+}
+
+/**
+ * The largest Lyapunov exponent of a family of maps along its parameter, the curve drawn under a bifurcation diagram:
+ * negative where the orbit settles on a cycle, zero at a doubling and positive where it is chaotic.
+ *
+ * @param family - The map at a parameter value.
+ * @param parameters - The parameter values `[g]`.
+ * @param options - The initial state (default 0.5), iterations per value (default 2000) and transient (default 500).
+ * @returns The parameters and the exponent at each `[g]`.
+ * @concept lyapunov-exponent
+ * @index function Lyapunov exponent of a map family along its parameter.
+ * @example
+ * ```ts
+ * import { logisticMap, lyapunovCurve } from 'omai-engine/dynamics'
+ * import { toFlat } from 'omai-engine/tensor'
+ * const { exponent } = lyapunovCurve(logisticMap, [2.5, 3.2, 3.9], { n: 500 })
+ * toFlat(exponent).map(Math.sign) // => [-1, -1, 1]
+ * ```
+ */
+export function lyapunovCurve(
+  family: (parameter: number) => IteratedMap,
+  parameters: TensorLike,
+  options: { readonly x0?: TensorLike; readonly n?: number; readonly transient?: number } = {},
+): { readonly parameter: Tensor; readonly exponent: Tensor } {
+  const parameter = asTensor(parameters, 'float64') as Tensor
+  const exponents = (toFlat(parameter) as number[]).map(
+    (p) =>
+      lyapunovExponents(family(p), options.x0 ?? [0.5], {
+        n: options.n ?? 2000,
+        transient: options.transient ?? 500,
+        count: 1,
+      })[0] ?? Number.NaN,
+  )
+  return { parameter, exponent: tensor(exponents) }
 }
 
 /**

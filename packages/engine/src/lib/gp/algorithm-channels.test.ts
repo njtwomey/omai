@@ -16,4 +16,10 @@ describeAlgorithmChannels([
   algorithmRow(() => G.laplaceAlgorithm(gram(), labels), laplaceChannels, 30),
   algorithmRow(() => G.epAlgorithm(gram(), labels), epChannels, 36),
   algorithmRow(() => G.svgpAlgorithm(regression, { inducing: 4, batch: 6, learningRate: 0.05 }), svgpChannels, 30),
+  algorithmRow(() => G.heteroscedasticGpAlgorithm(regression, { optimise: false }), G.heteroscedasticGpChannels, 40),
+  algorithmRow(
+    () => G.multiFidelityGpAlgorithm({ low: regression, high: regression }, { restarts: 1 }),
+    G.multiFidelityGpChannels,
+    60,
+  ),
 ])

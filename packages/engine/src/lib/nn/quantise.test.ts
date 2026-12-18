@@ -9,6 +9,7 @@ import {
   dequantise,
   fakeQuantise,
   gptq,
+  mseRange,
   outputError,
   quantisationError,
   quantise,
@@ -194,5 +195,32 @@ describe('quantisation', () => {
       toFlat((net.params['0'] as Record<string, Value>)['bias'] as Value),
     )
     expect(q.report['0.weight']?.sqnr ?? 0).toBeGreaterThan(10)
+  })
+})
+
+describe('mseRange', () => {
+  const x = toFlat(n(5, [400])).concat([12, -9]) as number[]
+  const error = (c: number): number => {
+    const qp = quantParams(x, { bits: 4, range: c, restricted: true })
+    return quantisationError(x, dequantise(quantise(x, qp), qp)).mse
+  }
+
+  it('returns the least error on its grid, inside the outliers', () => {
+    const grid = [1, 1.5, 2, 2.5, 3, 4, 6, 12]
+    const found = mseRange(x, { bits: 4, restricted: true, grid })
+    const errors = grid.map(error)
+    expect(toFlat(found.errors)).toEqual(errors.map((e) => expect.closeTo(e, 12)))
+    expect(found.mse).toBeCloseTo(Math.min(...errors), 12)
+    expect(found.range[1]).toBe(grid[errors.indexOf(Math.min(...errors))])
+    expect(found.range[1]).toBeLessThan(12)
+    expect(found.params.qmin).toBe(-7)
+  })
+
+  it('shrinks both ends of an affine range together, and refuses a restricted one', () => {
+    const found = mseRange(x, { bits: 4, symmetric: false, grid: 20 })
+    const [lo, hi] = found.range
+    expect(hi / lo).toBeCloseTo(Math.max(...x) / Math.min(...x), 8)
+    expect(() => mseRange(x, { symmetric: false, restricted: true })).toThrow(/symmetric/)
+    expect(() => quantParams(x, { range: [1, 1] })).toThrow(/range/)
   })
 })

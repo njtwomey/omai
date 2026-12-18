@@ -24,10 +24,10 @@ import {
   withDefaultScore,
 } from '../learn/estimator.ts'
 import { crossValPredict } from '../learn/model-selection/cross-validation.ts'
-import { encodeLabels, matrixView, rowsOf, targetVector } from '../learn/validation.ts'
-import { foldIn } from '../random/index.ts'
+import { encodeLabels, matrixView, rowsOf, takeData, targetVector } from '../learn/validation.ts'
+import { foldIn, type Key, permutation } from '../random/index.ts'
 import { dict, int } from '../space/index.ts'
-import { asTensor, fromStorage, stack, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import { asTensor, fromStorage, stack, type Tensor, type TensorLike, toArray, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
   type Contract,
@@ -63,6 +63,11 @@ export interface StackingHyper {
   readonly final: Estimator
   /** Folds for the out-of-fold predictions of a stack (default 5). */
   readonly cv: number
+  /**
+   * Blending in place of folds: this share of the rows is held out, the bases are fitted to the rest and the final
+   * estimator to their predictions on the held-out rows (the bases are not refitted on all rows).
+   */
+  readonly blend?: number
   /** Give the final estimator the original features beside the predictions. */
   readonly passthrough: boolean
 }
@@ -84,6 +89,8 @@ export interface StackingState {
   readonly scores: readonly number[]
   /** The final estimator of a stack, once fitted. */
   readonly final: Json | null
+  /** The rows held out for blending, in order; null otherwise. */
+  readonly holdout: readonly number[] | null
 }
 
 /** Parameters of a fitted voting or stacking ensemble. */
@@ -95,6 +102,13 @@ export type StackingParams = {
   readonly mode: 'voting' | 'stacking'
   /** The coefficients of the final estimator if it has any, else the voting weights. */
   readonly weights: number[]
+  /**
+   * The matrix Z a stack's final estimator was fitted to, `[rows, columns]`: each row's predictions from bases that did
+   * not see it (and the features, under passthrough). Null for a vote.
+   */
+  readonly outOfFold: number[][] | null
+  /** The rows of Z when blending; null when they are all the training rows. */
+  readonly holdout: number[] | null
 }
 
 /** Verbs and facts of a fitted voting or stacking ensemble. */
@@ -122,6 +136,7 @@ export type StackingPath =
   | 'ensemble/diversity'
   | 'ensemble/weight'
   | 'ensemble/trainScore'
+  | 'ensemble/outOfFold'
   | 'eval/accuracy'
   | 'eval/r2'
   | 'model/diversity'
@@ -179,6 +194,28 @@ function metaMatrix(parts: readonly (readonly [Float64Array, number])[], m: numb
     if (extra !== undefined) for (let c = 0; c < extra.d; c++) out[i * total + col++] = extra.data[i * extra.d + c] ?? 0
   }
   return fromStorage(out, [m, total], 'float64')
+}
+
+/** The matrix Z of a stack: the bases' predictions on the rows the final estimator learns from. */
+function levelOne(state: StackingState, rows: LearnData, passthrough: boolean): Tensor {
+  const n = rowsOf(rows.x)
+  return metaMatrix(
+    state.meta.map((v) => [v, v.length / n] as const),
+    n,
+    passthrough ? rows.x : undefined,
+  )
+}
+
+/** The rows held out for blending: a share of them at random, in order. */
+function heldOut(share: number, n: number, key: Key): number[] {
+  const count = Math.min(n - 1, Math.max(1, Math.round(share * n)))
+  return (toFlat(permutation(key, n)) as number[]).slice(0, count).sort((a, b) => a - b)
+}
+
+/** The rows not held out. */
+function kept(holdout: readonly number[], n: number): number[] {
+  const out = new Set(holdout)
+  return Array.from({ length: n }, (_, i) => i).filter((i) => !out.has(i))
 }
 
 const vectorOf = (values: readonly number[]): Tensor<'float64'> =>
@@ -260,6 +297,9 @@ function stackingEstimator(name: string, classifier: boolean, defaults: Stacking
     const y = classifier ? Float64Array.from(encodeLabels(data.y ?? [], name).codes) : targetVector(data.y ?? [], name)
     const stack = h.mode === 'stacking'
     const nBases = h.estimators.length
+    const blend = stack ? h.blend : undefined
+    if (blend !== undefined && !(blend > 0 && blend < 1))
+      throw new OmaiError('value', `${name}: the share held out for blending must lie in (0, 1)`)
     /** The ensemble's training score from the bases' outputs so far (a vote, or the stacked model). */
     const scoreOfVote = (state: readonly Fitted[], weights: readonly number[]): number => {
       const pred = voteOf(state, weights, data.x, h, classes)
@@ -279,24 +319,28 @@ function stackingEstimator(name: string, classifier: boolean, defaults: Stacking
     return {
       name,
       config: { mode: h.mode, bases: h.estimators.map(([id]) => id), voting: h.voting },
-      init: () => ({ bases: [], meta: [], labels: [], baseScores: [], scores: [], final: null }),
+      init: () => ({ bases: [], meta: [], labels: [], baseScores: [], scores: [], final: null, holdout: null }),
       step: (s, ctx) => {
         const b = s.bases.length
         if (b < nBases) {
           const [, est] = h.estimators[b] as NamedEstimator
-          const fitted = est.fit(data, { key: foldIn(ctx.key, 1), explain: false })
+          const holdout = blend === undefined ? null : (s.holdout ?? heldOut(blend, n, foldIn(ctx.key, 0)))
+          const fitted = est.fit(holdout === null ? data : takeData(data, kept(holdout, n)), {
+            key: foldIn(ctx.key, 1),
+            explain: false,
+          })
           const method = methodOf(fitted, classifier)
-          const insample = outputsOf(fitted, method, data.x, k)
-          // A stack trains on out-of-fold predictions; a vote shows the bases as fitted.
+          // A stack trains on out-of-fold (or held-out) predictions; a vote shows the bases as fitted.
           const meta = stack
             ? (() => {
+                if (holdout !== null) return outputsOf(fitted, method, takeData(data, holdout).x, k).values
                 const folded = crossValPredict(est, data, { cv: h.cv, method, key: foldIn(ctx.key, 0) })
                 const flat = Float64Array.from(toFlat(folded))
                 if (method === 'predictProba' && k === 2)
                   return Float64Array.from({ length: n }, (_, i) => flat[i * 2 + 1] ?? 0)
                 return flat
               })()
-            : insample.values
+            : outputsOf(fitted, method, data.x, k).values
           const labels = Float64Array.from(toFlat(fitted.predict?.(data.x) as Tensor))
           const baseScore = fitted.score?.(data) ?? Number.NaN
           const bases = [...s.bases, fitted.params]
@@ -320,16 +364,13 @@ function stackingEstimator(name: string, classifier: boolean, defaults: Stacking
             baseScores: [...s.baseScores, baseScore],
             scores: [...s.scores, score],
             final: null,
+            holdout,
           }
         }
-        // The final estimator of a stack, on the out-of-fold predictions.
-        const widths = s.meta.map((v) => v.length / n)
-        const features = metaMatrix(
-          s.meta.map((v, i) => [v, widths[i] ?? 1] as const),
-          n,
-          h.passthrough ? data.x : undefined,
-        )
-        const final = h.final.fit({ ...data, x: features }, { key: foldIn(ctx.key, 2), explain: false })
+        // The final estimator of a stack, on the out-of-fold (or held-out) predictions.
+        const rows = s.holdout === null ? data : takeData(data, s.holdout)
+        const features = levelOne(s, rows, h.passthrough)
+        const final = h.final.fit({ ...rows, x: features }, { key: foldIn(ctx.key, 2), explain: false })
         const fits = s.bases.map((p, i) => (h.estimators[i] as NamedEstimator)[1].revive(p))
         const methods = fits.map((f) => methodOf(f, classifier))
         const parts = fits.map((f, i) => {
@@ -355,6 +396,7 @@ function stackingEstimator(name: string, classifier: boolean, defaults: Stacking
         write(classifier ? 'eval/accuracy' : 'eval/r2', () => score)
         write('ensemble/trainScore', () => score)
         write('ensemble/weights', () => vectorOf(weightsOf(final.params, final.featureImportances, s.bases.length)))
+        write('ensemble/outOfFold', () => features as Tensor<'float64'>)
         return { ...s, scores: [...s.scores, score], final: final.params }
       },
       done: (s) => {
@@ -391,6 +433,13 @@ function stackingEstimator(name: string, classifier: boolean, defaults: Stacking
         bases: [...state.bases],
         final: state.final,
         classes: [...classesOf(data)],
+        outOfFold:
+          state.final === null
+            ? null
+            : (toArray(
+                levelOne(state, state.holdout === null ? data : takeData(data, state.holdout), h.passthrough),
+              ) as number[][]),
+        holdout: state.holdout === null ? null : [...state.holdout],
         nFeatures: matrixView(data.x, name, { allowNaN: true }).d,
         mode: h.mode,
         weights:
@@ -524,6 +573,7 @@ const stackingDefaults = (
   final: hyper.final ?? final,
   cv: hyper.cv ?? 5,
   passthrough: hyper.passthrough ?? false,
+  ...(hyper.blend === undefined ? {} : { blend: hyper.blend }),
 })
 
 /**

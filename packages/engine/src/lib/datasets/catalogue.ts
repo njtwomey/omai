@@ -7,6 +7,7 @@
 
 import { OmaiError, registry } from '../base/index.ts'
 import type { DatasetGenerator, DatasetRef } from '../data/index.ts'
+import { additiveData } from './additive.ts'
 import { spokenDigits } from './audio.ts'
 import { captionedShapes } from './captions.ts'
 import {
@@ -88,6 +89,7 @@ import { makeClassification, makeMultilabelClassification } from './make-classif
 import { sCurve, severedSphere, swissRoll, torus } from './manifolds.ts'
 import { multiViewImages } from './multiview.ts'
 import { fieldImage, signedDistance } from './neural-fields.ts'
+import { nonstationaryMixture } from './nonstationary.ts'
 import { antiderivativeOperator, burgersOperator, heatOperator } from './operators.ts'
 import { oscillatorRegimes } from './oscillator-regimes.ts'
 import { blobsWithOutliers, linearOutliers, moonsWithOutliers } from './outliers.ts'
@@ -233,6 +235,8 @@ export const datasetGenerators: Readonly<Record<string, DatasetGenerator>> = {
   driftingTopics,
   dyckTask,
   eloGames,
+  additiveData,
+  nonstationaryMixture,
   friedman1,
   friedman2,
   friedman3,
@@ -405,7 +409,9 @@ export const datasetRegistry: DatasetRegistry = registry<DatasetEntry>([
     ['additiveInteraction', 'Additive model with an interaction (GA2M)'],
     ['additiveModel', 'Additive model (GAM)'],
     ['anisotropicBlobs', 'Anisotropic blobs'],
+    ['additiveData', 'Additive effects (known components)'],
     ['antiderivativeOperator', 'Antiderivative operator'],
+    ['nonstationaryMixture', 'Nonstationary sources, nonlinearly mixed'],
     ['biasedCredit', 'Credit with a protected group'],
     ['blobs', 'Blobs'],
     ['kanFunctions', 'The functions of the Kolmogorov-Arnold paper'],

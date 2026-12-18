@@ -125,6 +125,7 @@ describeAlgorithmChannels([
     30,
   ),
   algorithmRow(() => agents.banditAlgorithm(coin(), ucb1(coin()), { pulls: 20 }), banditChannels, 30),
+  algorithmRow(() => agents.gittinsAlgorithm([1, 2], [1, 1]), gittinsChannels, 30),
   algorithmRow(() => agents.successiveEliminationAlgorithm(coin(), { sigma: 0.25 }), successiveEliminationChannels, 60),
   algorithmRow(() => agents.medianEliminationAlgorithm(coin(), { epsilon: 4 }), medianEliminationChannels, 60),
   algorithmRow(() => agents.lucbAlgorithm(coin(), { sigma: 0.25, epsilon: 0.5 }), lucbChannels, 60),
@@ -143,5 +144,4 @@ describeAlgorithmChannels([
     () => offline(agents.td3bcLearner(pendulum.create(), small), swings(1)),
   ]),
   algorithmRow(() => agents.alphaZeroAlgorithm(piles(), moves), alphaZeroChannels, 2),
-  algorithmRow(() => agents.gittinsAlgorithm([1, 2], [1, 3], { horizon: 30 }), gittinsChannels, 8),
 ])

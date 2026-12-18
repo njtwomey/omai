@@ -22,19 +22,36 @@ const block = x.slice(0, 12).map((_, i) => [0, 1, 2, 3, 4, 5].map((j) => (i % 2 
 
 const row = (name: string, make: () => unknown, data: LearnData = points): ChannelRow => ({ name, make, data, queries })
 
+// The same blobs with a column of levels, for the clusterers of mixed rows.
+const mixed: LearnData = { x: x.map((v, i) => [...v, i % 3]) }
+const levels: LearnData = { x: x.map((_, i) => [i % 3, (i % 3) + (i % 2), i % 2]) }
+const mixedQueries = queries.map((v, i) => [...v, i % 3])
+const levelQueries = queries.map((_, i) => [i % 3, i % 3, 0])
+
 const ROWS: readonly ChannelRow[] = [
   row('affinityPropagation', () => cluster.affinityPropagation),
   row('agglomerativeClustering', () => cluster.agglomerativeClustering.with({ nClusters: 3 })),
   row('birch', () => cluster.birch.with({ threshold: 0.5, nClusters: 3 })),
   row('bisectingKMeans', () => cluster.bisectingKMeans.with({ nClusters: 3 })),
+  row('consensusClustering', () => cluster.consensusClustering.with({ nClusters: 3, runs: 10 })),
   row('copKMeans', () => cluster.copKMeans.with({ nClusters: 3 })),
   row('dbscan', () => cluster.dbscan.with({ eps: 1.5, minSamples: 3 })),
+  row('deepEmbeddedClustering', () =>
+    cluster.deepEmbeddedClustering.with({ nClusters: 3, encoder: [8, 2], pretrain: 20, steps: 10 }),
+  ),
   row('elkanKMeans', () => cluster.elkanKMeans.with({ nClusters: 3 })),
   row('fuzzyCMeans', () => cluster.fuzzyCMeans.with({ nClusters: 3 })),
   row('hdbscanClustering', () => cluster.hdbscanClustering({ minClusterSize: 4 })),
   row('hdbscanEstimator', () => cluster.hdbscanEstimator.with({ minClusterSize: 4 })),
   row('kMeans', () => cluster.kMeans.with({ nClusters: 3 })),
   row('kMedoids', () => cluster.kMedoids.with({ nClusters: 3 })),
+  { name: 'kModes', make: () => cluster.kModes.with({ nClusters: 3 }), data: levels, queries: levelQueries },
+  {
+    name: 'kPrototypes',
+    make: () => cluster.kPrototypes.with({ nClusters: 3, categorical: [2] }),
+    data: mixed,
+    queries: mixedQueries,
+  },
   row('kernelKMeans', () => cluster.kernelKMeans.with({ nClusters: 3 })),
   row('meanShift', () => cluster.meanShift.with({ bandwidth: 2 })),
   row('miniBatchKMeans', () => cluster.miniBatchKMeans.with({ nClusters: 3, batchSize: 8 })),
@@ -43,6 +60,7 @@ const ROWS: readonly ChannelRow[] = [
     x: block,
   }),
   row('spectralClustering', () => cluster.spectralClustering.with({ nClusters: 3 })),
+  row('sparseSubspaceClustering', () => cluster.sparseSubspaceClustering.with({ nClusters: 3 })),
   row('spectralCoclustering', () => cluster.spectralCoclustering.with({ nClusters: 2 }), { x: block }),
 ]
 

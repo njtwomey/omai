@@ -116,6 +116,13 @@ const ownPolicy =
   'its option `policy` is its own policy, so a caller cannot set the trace policy and tensors are not recorded'
 
 export const cases: readonly ObservableCase[] = [
+  solverCase('gittinsAlgorithm', () => rl.gittinsAlgorithm(1, 1, { tol: 1e-3 }), {
+    skip: {
+      'R3.objective': 'a bisection for a root has no objective',
+      'R7.failure': 'its inputs are checked before it starts',
+    },
+    steps: 20,
+  }),
   solverCase('valueIterationAlgorithm', () => rl.valueIterationAlgorithm(mdp), {
     skip: { 'R3.objective': fixedPoint },
     failure: failureFixture(() => rl.valueIterationAlgorithm(huge)),

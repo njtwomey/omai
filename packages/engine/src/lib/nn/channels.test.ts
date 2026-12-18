@@ -32,6 +32,7 @@ import { beamSearchChannels } from './decoding/beam.ts'
 import { decodingChannels } from './decoding/generate.ts'
 import { speculativeChannels } from './decoding/speculative.ts'
 import * as Nn from './index.ts'
+import { lowRankFitChannels } from './low-rank-fit.ts'
 import { iterativeMagnitudePruningChannels } from './pruning-iterative.ts'
 import { awqChannels, gptqChannels } from './quantise.ts'
 import { ringAttentionChannels } from './ring-attention.ts'
@@ -123,6 +124,7 @@ describeAlgorithmChannels([
     5,
   ),
   algorithmRow(() => Nn.gptqAlgorithm(weight, calibration, { bits: 4 }), gptqChannels, 6),
+  algorithmRow(() => Nn.lowRankFitAlgorithm(weight, { rank: 2, steps: 6, every: 2, alpha: 2 }), lowRankFitChannels, 8),
   algorithmRow(() => Nn.awqAlgorithm(weight, calibration, { bits: 3, gridSize: 4 }), awqChannels, 8),
   algorithmRow(
     () => Nn.ringAttentionAlgorithm(queries, keys, values, { devices: 4, causal: true }),

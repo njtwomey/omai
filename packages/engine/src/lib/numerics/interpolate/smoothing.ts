@@ -69,11 +69,12 @@ export interface SmoothingSpline {
  * (the penalty chosen by GCV is held fixed under differentiation). Takes the weights as a tensor-like (migration,
  * D-009: `w` was `readonly number[]`, here and in {@link UnivariateSplineOptions}).
  *
- * @param x - Points `[n]`, strictly increasing (n >= 5).
+ * @param x - Points `[n]`, strictly increasing (n >= 3; scipy asks for five, the method does not).
  * @param y - Values `[n]`.
- * @param options - Weights `[n]` (finite and positive) and the penalty (zero or more).
+ * @param options - Weights `[n]` (finite and positive) and the penalty (zero or more; required for three points, where the GCV
+ *   score does not depend on it). With a penalty near 0 the spline interpolates, with a large one it is the least-squares line.
  * @returns The spline, the penalty, its GCV score and degrees of freedom.
- * @throws OmaiError with code `value` for fewer than five points, x not strictly increasing, a weight that is not finite and
+ * @throws OmaiError with code `value` for fewer than three points, three points without a penalty, x not strictly increasing, a weight that is not finite and
  *   positive, or a penalty that is negative or not a number.
  * @throws OmaiError with code `shape` when y or the weights are not `[n]`.
  * @concept smoothing-splines
@@ -93,7 +94,7 @@ export function makeSmoothingSpline(
   const xs = toFlat(concreteOrThrow(promoteFloat(x)[0] as Tensor, 'makeSmoothingSpline'))
   const [yv] = promoteFloat(y) as [Value]
   const n = xs.length
-  if (n < 5) throw new OmaiError('value', 'makeSmoothingSpline: at least five points are needed')
+  if (n < 3) throw new OmaiError('value', 'makeSmoothingSpline: at least three points are needed')
   if (yv.shape.length !== 1 || yv.shape[0] !== n) throw new OmaiError('shape', 'makeSmoothingSpline: y must be [n]')
   const w = options.w === undefined ? toFlat(ones([n])) : toVector(options.w, 'makeSmoothingSpline')
   if (w.length !== n) throw new OmaiError('shape', 'makeSmoothingSpline: the weights must be [n]')
@@ -102,6 +103,11 @@ export function makeSmoothingSpline(
   assertPositiveWeights(w, 'makeSmoothingSpline')
   if (options.lam !== undefined && !(options.lam >= 0))
     throw new OmaiError('value', 'makeSmoothingSpline: lam must be zero or more')
+  if (n === 3 && options.lam === undefined)
+    throw new OmaiError(
+      'value',
+      'makeSmoothingSpline: with three points the GCV score is the same for every penalty, so give lam',
+    )
   const system = reinschSystem(xs, w)
   const qty = reinschQt(system, toFlat(primalOf(yv)))
   const score = (lam: number): { gcv: number; df: number } => {

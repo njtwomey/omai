@@ -56,6 +56,7 @@ export const exemptions: ObservableExemptions = {
     ['batchedCgAlgorithm', 1, 0, 1, 0],
     ['multigridAlgorithm', 3, 0, 1, 0],
     ['stationaryAlgorithm', 1, 0, 1, 0],
+    ['residualQuantiserAlgorithm', 1, 0, 3, 0],
     ['hnswAlgorithm', 0, 0, 1, 0],
     ['nnDescentAlgorithm', 1, 0, 0, 0],
     ['regularise', 1, 0, 1, 0],

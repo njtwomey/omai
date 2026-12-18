@@ -57,6 +57,51 @@ export const BAYESIAN_MIXTURE_FIT: ChannelTable<BayesianMixtureFitChannels> = {
   ...components,
 }
 
+/** What a fit of `mixtureDiscriminant` can report, one value per EM step. */
+export interface MixtureDiscriminantFitChannels extends ComponentFitChannels {
+  readonly 'solver/logLikelihood': RealSteps
+}
+
+/** The fit channels of `mixtureDiscriminant`: the subclasses of the first class come first. */
+export const MIXTURE_DISCRIMINANT_FIT: ChannelTable<MixtureDiscriminantFitChannels> = {
+  'solver/logLikelihood': real('mean log density per row of the row and its class together', 'higher'),
+  ...components,
+}
+
+/** What a fit of `semiSupervisedMixture` can report, one value per EM step. */
+export interface SemiSupervisedFitChannels extends ComponentFitChannels {
+  readonly 'solver/logLikelihood': RealSteps
+}
+
+/** The fit channels of `semiSupervisedMixture`: one component per class. */
+export const SEMI_SUPERVISED_FIT: ChannelTable<SemiSupervisedFitChannels> = {
+  'solver/logLikelihood': real('the log likelihood per unit of row weight, labelled and unlabelled together', 'higher'),
+  ...components,
+}
+
+/** What lies behind an answer of `mixtureDiscriminant`. */
+export interface MixtureDiscriminantPredictChannels {
+  readonly 'query/logJoint': Tensor<'float64'>
+  readonly 'query/score': Tensor<'float64'>
+  readonly 'query/subclassProba': Tensor<'float64'>
+}
+
+/** The predict channels of `mixtureDiscriminant`. */
+export const MIXTURE_DISCRIMINANT_PREDICT: ChannelTable<MixtureDiscriminantPredictChannels> = {
+  'query/logJoint': onceChannel(
+    'the log of the class prior, the subclass weight and its density, per query and subclass',
+    valueTypes.float64(['queries', 'components']),
+  ),
+  'query/score': onceChannel(
+    'the log joint of each query and class: the subclasses of the class summed',
+    valueTypes.float64(['queries', 'classes']),
+  ),
+  'query/subclassProba': onceChannel(
+    'the posterior of every subclass of every class for each query',
+    valueTypes.float64(['queries', 'components']),
+  ),
+}
+
 /** What lies behind an answer of a mixture. */
 export interface MixturePredictChannels {
   /**

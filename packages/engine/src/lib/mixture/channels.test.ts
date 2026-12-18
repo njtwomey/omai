@@ -31,6 +31,24 @@ const ROWS: readonly ChannelRow[] = [
     queries,
   },
   { name: 'gaussianMixture', make: () => mixture.gaussianMixture.with({ nComponents: 2 }), data: { x }, queries },
+  {
+    name: 'clusterThenLabelClassifier',
+    make: () => mixture.clusterThenLabelClassifier,
+    data: { x, y: x.map((_, i) => (i < 30 ? i % 2 : -1)) },
+    queries,
+  },
+  {
+    name: 'mixtureDiscriminant',
+    make: () => mixture.mixtureDiscriminant.with({ subclasses: 2 }),
+    data: { x, y: x.map((_, i) => i % 2) },
+    queries,
+  },
+  {
+    name: 'semiSupervisedMixture',
+    make: () => mixture.semiSupervisedMixture,
+    data: { x, y: x.map((_, i) => (i < 30 ? i % 2 : -1)) },
+    queries,
+  },
 ]
 
 describeChannels(ROWS)

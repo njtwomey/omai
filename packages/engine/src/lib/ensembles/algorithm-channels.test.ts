@@ -1,4 +1,5 @@
 import { algorithmRow, describeAlgorithmChannels } from '../../testing/algorithm-channels.ts'
+import { key } from '../random/index.ts'
 import { arange, cos, mul, sin, stack, toFlat } from '../tensor/index.ts'
 import { type ChannelTable, type CountSteps, stepChannels } from '../trace/index.ts'
 import { type AveragingFitChannels, EMBEDDING_FIT } from './channels.ts'
@@ -13,7 +14,13 @@ const own: ChannelTable<AveragingFitChannels & { readonly 'own/members': CountSt
   'own/members': stepChannels.integer('members'),
 }
 
+const forest = E.extraTreesRegressor({ nEstimators: 3, maxDepth: 2 }).fit({ x, y: target }, { key: key(0) })
+const boosted = E.gradientBoostingRegressor({ nEstimators: 4, maxDepth: 2 }).fit({ x, y: target }, { key: key(0) })
+
 describeAlgorithmChannels([
+  algorithmRow(() => E.refitForestAlgorithm(forest, { x, y: target }), E.refitForestChannels, 4),
+  algorithmRow(() => E.refreshBoostingAlgorithm(boosted, { x, y: target }), E.refreshBoostingChannels, 5),
+  algorithmRow(() => E.bartAlgorithm({ x, y: target }, { trees: 4, burn: 2, draws: 4 }), E.bartChannels, 6),
   algorithmRow(
     () => E.randomTreesEmbeddingAlgorithm(unlabelled, { nEstimators: 3, maxDepth: 2, minSamplesSplit: 2 }),
     EMBEDDING_FIT,

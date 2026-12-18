@@ -5,7 +5,7 @@
  */
 
 import { type Estimate, logSumExpOf, OmaiError, type TestResult } from '../../base/index.ts'
-import { hypergeometric } from '../../dists/index.ts'
+import { binomial, hypergeometric } from '../../dists/index.ts'
 import { lgamma } from '../../numerics/special/index.ts'
 import { arange, type Tensor, type TensorLike, toFlat } from '../../tensor/index.ts'
 import { chi2Sf, logGamma, mat, normPpf, rootAbove, rowsOf } from '../_util.ts'
@@ -15,6 +15,7 @@ import { type DivergenceLambda, powerDivergenceStatistic } from './distribution.
 import { binomTest } from './proportions.ts'
 import {
   checkExpectedCounts,
+  type ExactTestResult,
   intervalEstimate,
   resolveAlternative,
   resolveTestOptions,
@@ -169,7 +170,8 @@ export interface FisherOptions extends ResamplingRunOptions {
  *
  * @param x - A table of counts.
  * @param options - alternative (2 x 2 only), nResamples, key or seed.
- * @returns The odds ratio (2 x 2) or the table probability, and the p-value.
+ * @returns The odds ratio (2 x 2) or the table probability, and the p-value; for a 2 x 2 table in `null` the null law of
+ *   its first cell given the margins, the hypergeometric distribution whose tails are the p-values.
  * @index function Fisher's exact test (scipy.stats.fisher_exact).
  * @example
  * ```ts
@@ -177,7 +179,7 @@ export interface FisherOptions extends ResamplingRunOptions {
  * fisherExact([[8, 2], [1, 5]]).pValue // => 0.034965
  * ```
  */
-export function fisherExact(x: TensorLike, options: FisherOptions = {}): TestResult {
+export function fisherExact(x: TensorLike, options: FisherOptions = {}): ExactTestResult {
   const { r, c, data } = table('fisherExact', x)
   if (r === 2 && c === 2) {
     const alternative = resolveAlternative(options.alternative)
@@ -190,7 +192,8 @@ export function fisherExact(x: TensorLike, options: FisherOptions = {}): TestRes
       return testResult({ test: "Fisher's exact test", statistic: Number.NaN, pValue: 1, alternative })
     const lo = Math.max(0, n - n2)
     const hi = Math.min(n1, n)
-    const pmf = toFlat(hypergeometric(n1 + n2, n1, n).prob(arange(lo, hi + 1)))
+    const law = hypergeometric(n1 + n2, n1, n)
+    const pmf = toFlat(law.prob(arange(lo, hi + 1)))
     const at = (k: number): number => pmf[k - lo] ?? 0
     let p = 0
     if (alternative === 'less') for (let k = lo; k <= a; k++) p += at(k)
@@ -199,13 +202,16 @@ export function fisherExact(x: TensorLike, options: FisherOptions = {}): TestRes
       const threshold = at(a) * (1 + 1e-14)
       for (let k = lo; k <= hi; k++) if (at(k) <= threshold) p += at(k)
     }
-    return testResult({
-      test: "Fisher's exact test",
-      statistic: or,
-      pValue: Math.min(1, p),
-      alternative,
-      estimate: oddsRatio(x, { kind: 'conditional' }),
-    })
+    return {
+      ...testResult({
+        test: "Fisher's exact test",
+        statistic: or,
+        pValue: Math.min(1, p),
+        alternative,
+        estimate: oddsRatio(x, { kind: 'conditional' }),
+      }),
+      null: law,
+    }
   }
   // r x c: untabulate and permute the column labels against the row labels.
   const rowsLabel: number[] = []
@@ -262,7 +268,8 @@ export function fisherExact(x: TensorLike, options: FisherOptions = {}): TestRes
  *
  * @param x - The 2 x 2 table of paired outcomes.
  * @param options - exact (default true) and correction (default true).
- * @returns The statistic and p-value.
+ * @returns The statistic and p-value; for the exact test, in `null` the law of the discordant pairs of one kind under the
+ *   null, Binomial(b + c, 1/2) (absent when there are none).
  * @index function McNemar's test of marginal homogeneity for a paired 2 x 2 table.
  * @example
  * ```ts
@@ -273,7 +280,7 @@ export function fisherExact(x: TensorLike, options: FisherOptions = {}): TestRes
 export function mcnemar(
   x: TensorLike,
   options: { readonly exact?: boolean; readonly correction?: boolean } = {},
-): TestResult {
+): ExactTestResult {
   const { r, c, data } = table('mcnemar', x)
   if (r !== 2 || c !== 2) throw new OmaiError('shape', 'mcnemar: needs a 2 x 2 table')
   const n1 = data[1] ?? 0
@@ -282,7 +289,8 @@ export function mcnemar(
     const statistic = Math.min(n1, n2)
     const n = n1 + n2
     const p = n === 0 ? 1 : Math.min(1, 2 * binomTest(statistic, n, 0.5, { alternative: 'less' }).pValue)
-    return testResult({ test: "McNemar's test", statistic, pValue: p, method: 'exact binomial' })
+    const result = testResult({ test: "McNemar's test", statistic, pValue: p, method: 'exact binomial' })
+    return n === 0 ? result : { ...result, null: binomial(n, 0.5) }
   }
   const corr = options.correction === false ? 0 : 1
   const statistic = (Math.abs(n1 - n2) - corr) ** 2 / (n1 + n2)

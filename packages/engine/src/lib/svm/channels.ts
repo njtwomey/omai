@@ -123,6 +123,12 @@ export const SVR_FIT: ChannelTable<SvrFitChannels> = {
   'solver/tube': real('the half-width of the tube, given or found by the nu form'),
 }
 
+/** The fit channels of `invCal`: those of the regression, the tube being the mean over the bags. */
+export const INV_CAL_FIT: ChannelTable<SvrFitChannels> = {
+  ...SMO_FIT,
+  'solver/tube': real('the mean over the bags of the half-width of their tubes, in log odds'),
+}
+
 /** What a fit of a linear support vector machine can report. */
 export interface LinearSvmFitChannels {
   readonly 'solver/objective': RealSteps

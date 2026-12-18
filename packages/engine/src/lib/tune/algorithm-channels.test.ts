@@ -5,6 +5,7 @@ import { bohbChannels } from './bohb.ts'
 import * as tune from './index.ts'
 import { multiFidelityBayesianOptimisationChannels } from './multi-fidelity-loop.ts'
 import { pbtChannels } from './population.ts'
+import { greedyPortfolioChannels } from './portfolio.ts'
 import { simulateScheduleChannels } from './simulation.ts'
 import { tpeChannels } from './tpe-loop.ts'
 import { studyChannels } from './tuning.ts'
@@ -34,6 +35,11 @@ const bohb = (options: tune.BohbOptions = {}) =>
 const halvings = () =>
   tune.successiveHalvingSchedule({ nConfigs: 4, minResource: 1, maxResource: 4, reductionFactor: 2 })
 const curves = (config: number, budget: number): number => 1 / (budget * (config + 1))
+const losses = [
+  [0.3, 0.9, 0.5],
+  [0.8, 0.2, 0.6],
+  [0.4, 0.4, 0.4],
+]
 
 const population = (options: tune.PbtOptions = {}) =>
   tune.populationBasedTrainingAlgorithm(tune.pbtToyProblem(), { readyInterval: 2, ...options })
@@ -51,6 +57,7 @@ describeAlgorithmChannels([
     simulateScheduleChannels,
     40,
   ),
+  algorithmRow(() => tune.greedyPortfolioAlgorithm(losses, { size: 3 }), greedyPortfolioChannels, 4),
   algorithmRow(() => tune.tpeAlgorithm(square, interval(), { nStartupTrials: 3, resolution: 11 }), tpeChannels, 6),
   algorithmRow(() => study(), studyChannels, 8),
 ])

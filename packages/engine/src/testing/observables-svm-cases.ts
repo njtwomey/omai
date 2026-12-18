@@ -5,6 +5,7 @@
  * with the exemptions beside it.
  */
 
+import { bagData } from '../lib/learn/index.ts'
 import { smoothSolverConfig } from '../lib/optim/index.ts'
 import { key } from '../lib/random/index.ts'
 import { defaults } from '../lib/space/index.ts'
@@ -46,6 +47,16 @@ const algorithmOf = <Data, St, C extends Record<string, unknown>, P extends stri
   return method.make({ ...(defaults(method.config) as C), ...over }, key(0))
 }
 
+// Three bags of four rows, with the share of class 1 in each.
+const bagsOf = (data: { readonly x: typeof x }) =>
+  bagData(data.x, [0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2], {
+    proportions: [
+      [0.75, 0.25],
+      [0.5, 0.5],
+      [0.25, 0.75],
+    ],
+  })
+
 /** The cases of svm. */
 export const cases: readonly ObservableCase[] = [
   estimatorCase('svc', () => S.svc, binary, {
@@ -58,6 +69,9 @@ export const cases: readonly ObservableCase[] = [
     ),
   }),
   estimatorCase('nuSvc', () => S.nuSvc, binary),
+  estimatorCase('invCal', () => S.invCal, bagsOf({ x }), {
+    failure: failureFixture(() => algorithmOf(S.invCal.with(linear), bagsOf({ x: hugeX }))),
+  }),
   estimatorCase('svr', () => S.svr, regression, {
     failure: failureFixture(() => algorithmOf(S.svr.with(linear), hugeRegression)),
   }),

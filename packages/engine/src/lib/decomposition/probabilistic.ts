@@ -11,21 +11,16 @@ import { linalg } from '../numerics/index.ts'
 import { choice, dict, int } from '../space/index.ts'
 import {
   add,
+  asTensor,
   eye,
   fromStorage,
-  item,
-  mean,
+  matmul,
   mul,
-  square,
-  stack,
-  sub,
-  sum,
+  swapaxes,
   type Tensor,
   type TensorLike,
-  tensor,
   toArray,
   toFlat,
-  unstack,
 } from '../tensor/index.ts'
 import {
   type Algorithm,
@@ -52,7 +47,9 @@ import {
   PCA_FIT,
   type PcaFitChannels,
 } from './channels.ts'
+import { type ObliqueMethod, obliqueRotation } from './oblique-rotation.ts'
 import { type PcaState, pcaSvdAlgorithm } from './pca.ts'
+import { rotateLoadings } from './rotation.ts'
 
 /** A linear-Gaussian latent model x = W^T z + mean + noise, z ~ N(0, I), noise ~ N(0, diag(psi)). */
 export type LatentGaussianParams = {
@@ -61,6 +58,8 @@ export type LatentGaussianParams = {
   readonly components: number[][]
   /** Per-feature noise variances psi. */
   readonly noiseVariance: number[]
+  /** The correlations between the factors, after an oblique rotation (absent: uncorrelated, z ~ N(0, I)). */
+  readonly factorCorrelation?: number[][]
 }
 
 /** The verbs of a latent-Gaussian model: posterior means of the factors and the mean log likelihood. */
@@ -72,7 +71,7 @@ export interface LatentVerbs {
 }
 
 /**
- * The model covariance W^T W + diag(psi).
+ * The model covariance W^T W + diag(psi), or W^T Phi W + diag(psi) with correlated factors.
  *
  * @param p - The parameters.
  * @returns The covariance `[d, d]`.
@@ -83,14 +82,12 @@ export interface LatentVerbs {
  * ```
  */
 export function latentCovariance(p: LatentGaussianParams): number[][] {
-  const d = p.mean.length
-  return Array.from({ length: d }, (_, a) =>
-    Array.from({ length: d }, (_, b) => {
-      let v = a === b ? (p.noiseVariance[a] ?? 0) : 0
-      for (const w of p.components) v += (w[a] ?? 0) * (w[b] ?? 0)
-      return v
-    }),
-  )
+  const noise = mul(eye(p.mean.length), p.noiseVariance)
+  if (p.components.length === 0) return toArray(noise) as number[][]
+  const loadings = asTensor(p.components)
+  // With correlated factors, the loadings Phi W on one side.
+  const other = p.factorCorrelation === undefined ? loadings : matmul(p.factorCorrelation, loadings)
+  return toArray(add(noise, matmul(swapaxes(loadings, 0, 1), other))) as number[][]
 }
 
 /** The steps behind a latent variable model's posterior mean and log density. */
@@ -98,15 +95,13 @@ function latentChain(p: LatentGaussianParams): Chain<LatentAnswers, LatentPredic
   const d = p.mean.length
   const k = p.components.length
   const wpsi = p.components.map((w) => w.map((v, j) => v / (p.noiseVariance[j] ?? 1)))
-  const inner = Array.from({ length: k }, (_, a) =>
-    Array.from({ length: k }, (_, b) => {
-      let v = a === b ? 1 : 0
-      for (let j = 0; j < d; j++) v += (wpsi[a]?.[j] ?? 0) * (p.components[b]?.[j] ?? 0)
-      return v
-    }),
-  )
-  const invert = (m: number[][]): number[] => namingData('latent linear model', () => toFlat(linalg.inv(m)))
-  const covZ = k === 0 ? [] : invert(inner)
+  const invert = (m: TensorLike): number[] => namingData('latent linear model', () => toFlat(linalg.inv(m)))
+  // The prior precision of the factors (the identity, or the inverse of their correlations) plus W Psi^-1 W'.
+  const precisionZ = (): TensorLike => {
+    const prior = p.factorCorrelation === undefined ? eye(k) : linalg.inv(p.factorCorrelation)
+    return add(prior, matmul(wpsi, swapaxes(asTensor(p.components), 0, 1)))
+  }
+  const covZ = k === 0 ? [] : invert(precisionZ())
   const density = (): { precision: number[]; logdet: number } => {
     const cov = latentCovariance(p)
     return { precision: invert(cov), logdet: toFlat(linalg.slogdet(cov).logabsdet)[0] ?? 0 }
@@ -269,199 +264,6 @@ export const probabilisticPca: ObservableTransformer<
 })
 
 // ---------------------------------------------------------------------------------------------------------------
-// Rotations
-
-/**
- * The criterion an orthogonal rotation of loadings maximises: for varimax the variance of the squared loadings within
- * each factor, summed over factors; for quartimax the variance within each feature, summed over features.
- *
- * @param loadings - Loadings `[d, k]` (features by factors).
- * @param method - 'varimax' or 'quartimax'.
- * @returns The criterion (larger is simpler structure).
- * @index function Criterion an orthogonal rotation of factor loadings maximises.
- * @example
- * ```ts
- * import { rotationCriterion } from 'omai-engine/decomposition'
- * rotationCriterion([[0.8, 0], [0.8, 0], [0, 0.8], [0, 0.8]]) // => 0.2048
- * ```
- */
-export function rotationCriterion(
-  loadings: readonly (readonly number[])[],
-  method: 'varimax' | 'quartimax' = 'varimax',
-): number {
-  const squares = square(tensor(loadings.map((r) => [...r])))
-  const axis = method === 'varimax' ? 0 : 1
-  return item(sum(mean(square(sub(squares, mean(squares, axis, true))), axis)))
-}
-
-// Kaiser's sweeps: each pair of factors is turned by the angle that maximises the criterion, found in closed form, so
-// the criterion never falls and a minimum is left at once.
-function pairwiseRotation(
-  loadings: readonly (readonly number[])[],
-  method: 'varimax' | 'quartimax',
-  tol: number,
-  maxIter: number,
-): RotationRun {
-  const d = loadings.length
-  const k = loadings[0]?.length ?? 0
-  const columns = unstack(tensor(loadings.map((r) => [...r])), 1) as Tensor[]
-  // The identity turned by the same angles is the rotation matrix.
-  const turns = unstack(eye(k), 1) as Tensor[]
-  const centre = method === 'varimax' ? 1 / d : 0
-  let iterations = 0
-  const turn = (set: Tensor[], j: number, l: number, angle: number): void => {
-    const x = set[j] as Tensor
-    const y = set[l] as Tensor
-    set[j] = add(mul(Math.cos(angle), x), mul(Math.sin(angle), y)) as Tensor
-    set[l] = sub(mul(Math.cos(angle), y), mul(Math.sin(angle), x)) as Tensor
-  }
-  for (let sweep = 0; sweep < maxIter; sweep++) {
-    iterations++
-    let widest = 0
-    for (let j = 0; j < columns.length; j++)
-      for (let l = j + 1; l < columns.length; l++) {
-        const x = columns[j] as Tensor
-        const y = columns[l] as Tensor
-        const u = sub(square(x), square(y))
-        const v = mul(2, mul(x, y))
-        const a = item(sum(u))
-        const b = item(sum(v))
-        const top = 2 * item(sum(mul(u, v))) - 2 * a * b * centre
-        const bottom = item(sum(sub(square(u), square(v)))) - (a * a - b * b) * centre
-        const angle = Math.atan2(top, bottom) / 4
-        widest = Math.max(widest, Math.abs(angle))
-        turn(columns, j, l, angle)
-        turn(turns, j, l, angle)
-      }
-    if (widest < tol) break
-  }
-  return {
-    loadings: toArray(stack(columns, 1)) as number[][],
-    rotation: toArray(stack(turns, 1)) as number[][],
-    iterations,
-  }
-}
-
-interface RotationRun {
-  readonly loadings: number[][]
-  readonly rotation: number[][]
-  readonly iterations: number
-}
-
-/** How {@link rotateLoadings} rotates. */
-export interface RotateOptions {
-  /** `'svd'` (default, sklearn's) or `'pairwise'` (Kaiser's sweeps). */
-  readonly algorithm?: 'svd' | 'pairwise'
-  /** The stopping tolerance (1e-6, or 1e-10 radians for `'pairwise'`). */
-  readonly tol?: number
-  /** The iteration or sweep cap (default 100). */
-  readonly maxIter?: number
-  /**
-   * Kaiser normalisation: rotate the rows scaled to unit length (their communalities removed), then scale them back,
-   * as R's `varimax(normalize = TRUE)` (default false).
-   */
-  readonly normalise?: boolean
-}
-
-/** A rotation with what produced it. */
-export interface RotationDetails {
-  /** The rotated loadings `[d, k]`: the input times `rotation`. */
-  readonly loadings: number[][]
-  /** The orthogonal matrix `[k, k]`. */
-  readonly rotation: number[][]
-  /** {@link rotationCriterion} of the rotated loadings. */
-  readonly criterion: number
-  /** Iterations (`'svd'`) or sweeps (`'pairwise'`) run. */
-  readonly iterations: number
-}
-
-/**
- * An orthogonal rotation of loadings: varimax (Kaiser 1958) maximises the variance of the squared loadings per factor,
- * quartimax per feature. `'svd'` (default) is sklearn's `_ortho_rotation` from the identity, which leaves loadings at
- * a stationary point of the criterion (a two-block structure turned by exactly 45°) unchanged; `'pairwise'` is Kaiser's
- * sweeps over pairs of factors, which does not.
- *
- * @param loadings - Loadings `[d, k]` (features by factors).
- * @param method - 'varimax' or 'quartimax'.
- * @param options - The algorithm, tolerance, iteration cap, Kaiser normalisation, and `returnDetails` for the
- *   rotation matrix, criterion and iteration count as well.
- * @returns The rotated loadings `[d, k]`, or {@link RotationDetails} with `returnDetails: true`.
- * @example
- * ```ts
- * import { rotateLoadings, rotationCriterion } from 'omai-engine/decomposition'
- * const turned = [[0.6, -0.6], [0.6, -0.6], [0.6, 0.6], [0.6, 0.6]]
- * rotationCriterion(rotateLoadings(turned, 'varimax', { algorithm: 'pairwise' })) // => 0.2592
- * rotateLoadings(turned, 'varimax', { algorithm: 'pairwise', returnDetails: true }).rotation.length // => 2
- * ```
- */
-export function rotateLoadings(
-  loadings: readonly (readonly number[])[],
-  method: 'varimax' | 'quartimax' | undefined,
-  options: RotateOptions & { readonly returnDetails: true },
-): RotationDetails
-export function rotateLoadings(
-  loadings: readonly (readonly number[])[],
-  method?: 'varimax' | 'quartimax',
-  options?: RotateOptions & { readonly returnDetails?: false },
-): number[][]
-export function rotateLoadings(
-  loadings: readonly (readonly number[])[],
-  method: 'varimax' | 'quartimax' = 'varimax',
-  options: RotateOptions & { readonly returnDetails?: boolean } = {},
-): number[][] | RotationDetails {
-  const lengths = loadings.map((r) => (options.normalise === true ? Math.hypot(...r) || 1 : 1))
-  const scaled = loadings.map((r, i) => r.map((v) => v / (lengths[i] ?? 1)))
-  const run =
-    options.algorithm === 'pairwise'
-      ? pairwiseRotation(scaled, method, options.tol ?? 1e-10, options.maxIter ?? 100)
-      : svdRotation(scaled, method, options.tol ?? 1e-6, options.maxIter ?? 100)
-  const rotated = run.loadings.map((r, i) => r.map((v) => v * (lengths[i] ?? 1)))
-  if (options.returnDetails !== true) return rotated
-  const { rotation, iterations } = run
-  return { loadings: rotated, rotation, criterion: rotationCriterion(rotated, method), iterations }
-}
-
-// sklearn's `_ortho_rotation`: the rotation is the orthogonal factor of the criterion's gradient, from the identity.
-function svdRotation(
-  loadings: readonly (readonly number[])[],
-  method: 'varimax' | 'quartimax',
-  tol: number,
-  maxIter: number,
-): RotationRun {
-  const d = loadings.length
-  const k = loadings[0]?.length ?? 0
-  const a = loadings.map((r) => [...r])
-  let r: number[][] = Array.from({ length: k }, (_, i) => Array.from({ length: k }, (_, j) => (i === j ? 1 : 0)))
-  const mul = (x: number[][], y: number[][]): number[][] =>
-    x.map((row) => (y[0] ?? []).map((_, j) => row.reduce((s, v, l) => s + v * (y[l]?.[j] ?? 0), 0)))
-  let variance = 0
-  let iterations = 0
-  for (let it = 0; it < maxIter; it++) {
-    iterations++
-    const rot = mul(a, r)
-    const colSq = Array.from({ length: k }, (_, j) => rot.reduce((s, row) => s + (row[j] ?? 0) ** 2, 0) / d)
-    const target = rot.map((row) => row.map((v, j) => v ** 3 - (method === 'varimax' ? v * (colSq[j] ?? 0) : 0)))
-    const g = Array.from({ length: k }, (_, i) =>
-      Array.from({ length: k }, (_, j) => a.reduce((s, row, l) => s + (row[i] ?? 0) * (target[l]?.[j] ?? 0), 0)),
-    )
-    const svd = linalg.svd(g)
-    const u = toFlat(svd.u)
-    const vh = toFlat(svd.vh)
-    r = Array.from({ length: k }, (_, i) =>
-      Array.from({ length: k }, (_, j) => {
-        let s = 0
-        for (let l = 0; l < k; l++) s += (u[i * k + l] ?? 0) * (vh[l * k + j] ?? 0)
-        return s
-      }),
-    )
-    const next = toFlat(svd.s).reduce((s, v) => s + v, 0)
-    if (variance !== 0 && next < variance * (1 + tol)) break
-    variance = next
-  }
-  return { loadings: mul(a, r), rotation: r, iterations }
-}
-
-// ---------------------------------------------------------------------------------------------------------------
 // Factor analysis
 
 /** The state of factor analysis's iterations. */
@@ -596,13 +398,18 @@ export interface FactorAnalysisHyper {
   readonly nComponents: number
   readonly tol: number
   readonly maxIter: number
-  /** Rotate the loadings for interpretability: none, varimax or quartimax. */
-  readonly rotation: 'none' | 'varimax' | 'quartimax'
+  /**
+   * Rotate the loadings for interpretability: none, the orthogonal varimax or quartimax, or the oblique promax, oblimin
+   * or geomin, after which the factors correlate (`params.factorCorrelation`).
+   */
+  readonly rotation: 'none' | 'varimax' | 'quartimax' | ObliqueMethod
 }
 
 /**
  * Factor analysis (sklearn.decomposition.FactorAnalysis) on the iterative base: a linear-Gaussian latent model with
- * per-feature noise, one maximum-likelihood iteration per step, optionally rotated by varimax or quartimax.
+ * per-feature noise, one maximum-likelihood iteration per step, optionally rotated: by varimax or quartimax, or
+ * obliquely by promax, oblimin or geomin (factors that correlate; watch the rotation itself with
+ * {@link obliqueRotationAlgorithm}).
  *
  * @index estimator Factor analysis by EM.
  * @example
@@ -636,19 +443,29 @@ export const factorAnalysis: ObservableTransformer<
   hyperSpace: (h) =>
     dict({
       nComponents: int(1, 50, { default: h.nComponents, label: 'factors' }),
-      rotation: choice(['none', 'varimax', 'quartimax'] as const, { default: h.rotation, label: 'rotation' }),
+      rotation: choice(['none', 'varimax', 'quartimax', 'promax', 'oblimin', 'geomin'] as const, {
+        default: h.rotation,
+        label: 'rotation',
+      }),
     }),
   algorithm: (data, h) => factorAnalysisAlgorithm(data.x, h.nComponents, h.tol),
   maxSteps: (h) => h.maxIter,
   params: (s, data, h) => {
     const m = matrixView(data.x, 'factorAnalysis', { minSamples: 2 })
-    let components = s.components
-    if (h.rotation !== 'none' && components.length > 0) {
-      const t = components[0]?.map((_, j) => components.map((w) => w[j] ?? 0)) ?? []
-      const rotated = rotateLoadings(t, h.rotation)
-      components = Array.from({ length: components.length }, (_, c) => rotated.map((row) => row[c] ?? 0))
+    const k = s.components.length
+    // A rotation of one factor turns nothing.
+    if (h.rotation === 'none' || k < 2) return { mean: columnMeans(m), components: s.components, noiseVariance: s.psi }
+    const loadings = swapaxes(asTensor(s.components), 0, 1)
+    const oblique =
+      h.rotation === 'varimax' || h.rotation === 'quartimax' ? undefined : obliqueRotation(loadings, h.rotation)
+    const rotated = oblique?.pattern ?? rotateLoadings(loadings, h.rotation as 'varimax' | 'quartimax')
+    const components = toArray(swapaxes(asTensor(rotated), 0, 1)) as number[][]
+    return {
+      mean: columnMeans(m),
+      components,
+      noiseVariance: s.psi,
+      ...(oblique === undefined ? {} : { factorCorrelation: oblique.factorCorrelation }),
     }
-    return { mean: columnMeans(m), components, noiseVariance: s.psi }
   },
   channels: { fit: FACTOR_ANALYSIS_FIT, predict: LATENT_PREDICT },
   chain: latentChain,

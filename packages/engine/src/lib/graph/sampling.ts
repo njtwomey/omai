@@ -173,6 +173,12 @@ export interface WalkSampleOptions {
   readonly weighted?: boolean
   /** Walks started from each start node (default 1). */
   readonly walksPerNode?: number
+  /**
+   * The probability, at each step, of jumping back to the walk's start instead of moving on (default 0). A walk at a node
+   * without out-edges then jumps back too. With it, the share of time at each node tends to personalised PageRank with
+   * damping `1 - restart`.
+   */
+  readonly restart?: number
 }
 
 function pickByWeight(weights: readonly number[], u: number): number {
@@ -239,17 +245,28 @@ function walk(
     throw new OmaiError('value', 'walk: length must be a non-negative integer')
   const weighted = options.weighted ?? false
   const per = options.walksPerNode ?? 1
+  const restart = options.restart ?? 0
+  if (!(restart >= 0 && restart <= 1)) throw new OmaiError('value', 'walk: restart must lie in [0, 1]')
   const out: number[][] = []
   let index = 0
   for (const s of starts) {
     for (let w = 0; w < per; w++) {
       const next = uniformStream(foldIn(key, index++), 32)
-      const path = [nodeIndex(g, s)]
+      const home = nodeIndex(g, s)
+      const path = [home]
+      // Whether the last step was a jump home, after which there is no previous node to bias by.
+      let jumped = false
       for (let t = 0; t < length; t++) {
         const here = path[path.length - 1] as number
         const { nodes, weights } = steps(g, here, weighted)
+        if (restart > 0 && (next() < restart || nodes.length === 0)) {
+          path.push(home)
+          jumped = true
+          continue
+        }
         if (nodes.length === 0) break
-        const previous = path.length >= 2 ? (path[path.length - 2] as number) : -1
+        const previous = !jumped && path.length >= 2 ? (path[path.length - 2] as number) : -1
+        jumped = false
         const biased = previous < 0 ? weights : weights.map((x, i) => x * bias(previous, nodes[i] as number))
         path.push(nodes[pickByWeight(biased, next())] as number)
       }

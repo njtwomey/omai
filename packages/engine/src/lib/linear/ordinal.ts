@@ -1,7 +1,9 @@
 /**
  * Ordinal regression for ordered categories: the cumulative-link family (proportional odds with the logit link, the
  * ordered probit, and the complementary log-log and log-log links), where `P(Y <= k | x) = F(theta_k - x beta)` with
- * increasing thresholds, and the sequential (continuation-ratio) model `P(Y = k | Y >= k, x) = F(theta_k - x beta)`.
+ * increasing thresholds, the sequential (continuation-ratio) model `P(Y = k | Y >= k, x) = F(theta_k - x beta)` and the
+ * adjacent-category model `P(Y = k + 1 | Y in {k, k + 1}, x) = F(x beta - theta_k)` (with the logit link,
+ * `log P(Y = k + 1) / P(Y = k) = x beta - theta_k`), whose thresholds are free.
  * `ordinalLogLikelihood` is the likelihood with its gradient; `ordinalAlgorithm` maximises it with any solver of the slot (Newton by default;
  * the thresholds parameterised as a first cutpoint and log increments, as statsmodels' `OrderedModel`); `ordinal` is
  * the classifier on the iterative base with class probabilities, the latent score and a Wald table.
@@ -15,6 +17,7 @@ import {
   type ClassifierAnswers,
   encodeLabels,
   featureNamesOf,
+  fromView,
   type LearnData,
   type MatrixView,
   matrixView,
@@ -27,7 +30,40 @@ import { ndtr, ndtri } from '../numerics/special/index.ts'
 import { analyticObjective, type SmoothProblem, smoothSolvers } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
 import { dict, real, type SpaceValue } from '../space/index.ts'
-import { fromStorage, item, type Tensor, type TensorLike } from '../tensor/index.ts'
+import {
+  add,
+  arange,
+  asTensor,
+  concat,
+  cumsum,
+  div,
+  exp,
+  expm1,
+  flip,
+  fromStorage,
+  greater,
+  item,
+  log,
+  matmul,
+  maximum,
+  mul,
+  neg,
+  ones,
+  reshape,
+  slice,
+  softmax,
+  square,
+  sub,
+  sum,
+  swapaxes,
+  type Tensor,
+  type TensorLike,
+  takeAlongAxis,
+  toFlat,
+  type Value,
+  where,
+  zeros,
+} from '../tensor/index.ts'
 import type { Algorithm, ObservationOf } from '../trace/index.ts'
 import { type ChannelTable, type RealSteps, stepChannels, type TensorSteps } from '../trace/index.ts'
 import { affineSteps } from './_chains.ts'
@@ -44,8 +80,11 @@ import { waldTable } from './inference.ts'
 /** The link F of an ordinal model. */
 export type OrdinalLink = 'logit' | 'probit' | 'cloglog' | 'loglog'
 
-/** The structure of the category probabilities: cumulative (proportional odds) or sequential (continuation ratio). */
-export type OrdinalMode = 'cumulative' | 'sequential'
+/**
+ * The structure of the category probabilities: cumulative (proportional odds), sequential (continuation ratio) or
+ * adjacent (adjacent categories).
+ */
+export type OrdinalMode = 'cumulative' | 'sequential' | 'adjacent'
 
 interface LinkFunctions {
   readonly cdf: (z: number) => number
@@ -102,15 +141,73 @@ export interface OrdinalLikelihood {
 }
 
 /**
+ * The adjacent-category log odds `r = log F(z) / (1 - F(z))` and their derivatives in `z`, a whole array at once. With the
+ * logit link `r = z`.
+ */
+function adjacentOdds(link: OrdinalLink, z: Tensor): { readonly odds: Tensor; readonly slope: Tensor } {
+  if (link === 'logit') return { odds: z, slope: ones([...z.shape]) as Tensor }
+  const [cdf, sf, pdf] =
+    link === 'probit'
+      ? [ndtr(z), ndtr(neg(z)), div(exp(mul(-0.5, square(z))), Math.sqrt(2 * Math.PI))]
+      : link === 'cloglog'
+        ? [neg(expm1(neg(exp(z)))), exp(neg(exp(z))), exp(sub(z, exp(z)))]
+        : [exp(neg(exp(neg(z)))), neg(expm1(neg(exp(neg(z))))), exp(sub(neg(z), exp(neg(z))))]
+  const p = maximum(cdf as Value, TINY)
+  const q = maximum(sf as Value, TINY)
+  return { odds: sub(log(p), log(q)) as Tensor, slope: div(pdf as Value, mul(p, q)) as Tensor }
+}
+
+/** The category probabilities `[n, K]` of the scores `[n]`: the softmax of the running sums of the log odds. */
+function adjacentTable(
+  link: OrdinalLink,
+  eta: Tensor,
+  thresholds: ArrayLike<number>,
+): { readonly probabilities: Tensor; readonly slope: Tensor } {
+  const n = eta.shape[0] as number
+  const z = sub(reshape(eta, [n, 1]), asTensor(thresholds as Float64Array, 'float64')) as Tensor
+  const { odds, slope } = adjacentOdds(link, z)
+  const scores = concat([zeros([n, 1]), cumsum(odds, 1)], 1)
+  return { probabilities: softmax(scores, 1) as Tensor, slope }
+}
+
+/** {@link ordinalLogLikelihood} of the adjacent-category model. */
+function adjacentLogLikelihood(
+  problem: OrdinalProblem,
+  coef: ArrayLike<number>,
+  thresholds: ArrayLike<number>,
+  link: OrdinalLink,
+): OrdinalLikelihood {
+  const { x, nClasses: K } = problem
+  const n = x.n
+  const design = fromView(x)
+  const y = reshape(asTensor(problem.codes as Int32Array, 'int32'), [n, 1])
+  const weights = asTensor(problem.w as Float64Array, 'float64')
+  const eta = matmul(design, asTensor(coef as Float64Array, 'float64')) as Tensor
+  const { probabilities, slope } = adjacentTable(link, eta, thresholds)
+  const own = reshape(takeAlongAxis(probabilities, y, 1), [n])
+  // d ll / d r_j = [y > j] - P(Y > j), and d r_j / d theta_j = -slope.
+  const above = flip(cumsum(flip(slice(probabilities, [0, 1], [n, K]), 1), 1), 1)
+  const passed = where(greater(y, arange(0, K - 1, 1, { dtype: 'int32' })), 1, 0)
+  const dTheta = mul(mul(reshape(neg(weights), [n, 1]), sub(passed, above)), slope)
+  return {
+    logLikelihood: item(sum(mul(weights, log(maximum(own, TINY))))),
+    // The score enters every threshold with the opposite sign.
+    gradCoef: (neg(matmul(swapaxes(design, 0, 1), sum(dTheta, 1))) as Tensor).data as Float64Array,
+    gradThresholds: (sum(dTheta, 0) as Tensor).data as Float64Array,
+  }
+}
+
+/**
  * The weighted log-likelihood of an ordinal model and its gradient. Cumulative: `P(Y = k) = F(theta_k - eta) -
  * F(theta_{k-1} - eta)` with `eta = x beta` (the outer thresholds are infinite); sequential: `P(Y = k) = F(a_k)
- * prod_{j<k} (1 - F(a_j))` with `a_j = theta_j - eta` (the last category has no `F` factor).
+ * prod_{j<k} (1 - F(a_j))` with `a_j = theta_j - eta` (the last category has no `F` factor); adjacent:
+ * `log P(Y = k + 1) / P(Y = k) = logit F(eta - theta_k)`.
  *
  * @param problem - Features, class indices and weights.
  * @param coef - The slopes `beta`.
  * @param thresholds - The K - 1 thresholds `theta` (increasing for the cumulative model).
  * @param link - The link F (default logit).
- * @param mode - Cumulative or sequential (default cumulative).
+ * @param mode - Cumulative, sequential or adjacent (default cumulative).
  * @returns The log-likelihood and its gradient.
  * @example
  * ```ts
@@ -127,6 +224,7 @@ export function ordinalLogLikelihood(
   link: OrdinalLink = 'logit',
   mode: OrdinalMode = 'cumulative',
 ): OrdinalLikelihood {
+  if (mode === 'adjacent') return adjacentLogLikelihood(problem, coef, thresholds, link)
   const { x, codes, w, nClasses: K } = problem
   const F = LINKS[link]
   const eta = dgemv(x.data, x.n, x.d, coef)
@@ -181,7 +279,7 @@ export function ordinalLogLikelihood(
  * @param eta - The scores.
  * @param thresholds - The thresholds.
  * @param link - The link (default logit).
- * @param mode - Cumulative or sequential (default cumulative).
+ * @param mode - Cumulative, sequential or adjacent (default cumulative).
  * @returns Row-major probabilities, `n * K` entries.
  * @example
  * ```ts
@@ -196,6 +294,9 @@ export function ordinalProbabilities(
   mode: OrdinalMode = 'cumulative',
 ): Float64Array {
   const K = thresholds.length + 1
+  if (mode === 'adjacent')
+    return adjacentTable(link, asTensor(eta as Float64Array, 'float64') as Tensor, thresholds).probabilities
+      .data as Float64Array
   const F = LINKS[link]
   const out = new Float64Array(eta.length * K)
   for (let i = 0; i < eta.length; i++) {
@@ -246,7 +347,7 @@ export type OrdinalState = SlotState & {
 }
 
 function thresholdsOf(delta: ArrayLike<number>, mode: OrdinalMode): number[] {
-  if (mode === 'sequential') return Array.from(delta)
+  if (mode !== 'cumulative') return Array.from(delta)
   const theta: number[] = []
   let acc = 0
   for (let k = 0; k < delta.length; k++) {
@@ -256,7 +357,10 @@ function thresholdsOf(delta: ArrayLike<number>, mode: OrdinalMode): number[] {
   return theta
 }
 
-/** The start: slopes zero, thresholds at the inverse link of the marginal (cumulative or hazard) proportions. */
+/**
+ * The start: slopes zero, thresholds at the inverse link of the marginal (cumulative, hazard or adjacent)
+ * proportions.
+ */
 function startOf(problem: OrdinalProblem, link: OrdinalLink, mode: OrdinalMode): number[] {
   const { codes, w, nClasses: K } = problem
   const count = new Float64Array(K)
@@ -265,13 +369,21 @@ function startOf(problem: OrdinalProblem, link: OrdinalLink, mode: OrdinalMode):
   const clamp = (p: number): number => Math.min(1 - 1e-6, Math.max(1e-6, p))
   const theta: number[] = []
   let below = 0
+  if (mode === 'adjacent') {
+    // At slopes zero, F(-theta_k) is the share of category k + 1 among categories k and k + 1.
+    const counts = asTensor(count, 'float64')
+    const upper = slice(counts, [1])
+    const pair = add(upper, slice(counts, [0], [-1]))
+    const share = toFlat(where(greater(pair, 0), div(upper, pair), 0.5))
+    return [...toFlat(zeros([problem.x.d])), ...share.map((p) => -LINKS[link].inverse(clamp(p)))]
+  }
   for (let k = 0; k < K - 1; k++) {
     const p = mode === 'cumulative' ? (below + (count[k] ?? 0)) / total : (count[k] ?? 0) / (total - below)
     theta.push(LINKS[link].inverse(clamp(p)))
     below += count[k] ?? 0
   }
   const delta =
-    mode === 'sequential'
+    mode !== 'cumulative'
       ? theta
       : theta.map((t, k) => (k === 0 ? t : Math.log(Math.max(t - (theta[k - 1] ?? 0), 1e-3))))
   return [...new Array<number>(problem.x.d).fill(0), ...delta]
@@ -320,7 +432,7 @@ export function ordinalSmoothProblem(problem: OrdinalProblem, options: OrdinalOp
     const e = ordinalLogLikelihood(problem, beta, theta, link, mode)
     const grad = new Float64Array(m)
     for (let j = 0; j < d; j++) grad[j] = -(e.gradCoef[j] ?? 0) / total + alpha * (beta[j] ?? 0)
-    if (mode === 'sequential') for (let k = 0; k < K - 1; k++) grad[d + k] = -(e.gradThresholds[k] ?? 0) / total
+    if (mode !== 'cumulative') for (let k = 0; k < K - 1; k++) grad[d + k] = -(e.gradThresholds[k] ?? 0) / total
     else {
       // theta_k = delta_0 + sum_{1<=j<=k} exp(delta_j).
       let tail = 0
@@ -575,8 +687,9 @@ function ordinalChain(p: OrdinalParams): Chain<ClassifierAnswers, LinearPredictC
 
 /**
  * Ordinal regression (R's `polr` and `ordinal::clm`, statsmodels' `OrderedModel`): a classifier for categories with a
- * natural order, `P(Y <= k | x) = F(theta_k - x beta)` for the cumulative mode (proportional odds with the logit link)
- * or the continuation-ratio form for the sequential mode. There is no intercept: the thresholds play that part. The
+ * natural order, `P(Y <= k | x) = F(theta_k - x beta)` for the cumulative mode (proportional odds with the logit link),
+ * the continuation-ratio form for the sequential mode, or `log P(Y = k + 1) / P(Y = k) = x beta - theta_k` for the
+ * adjacent mode (with the logit link; R's `VGAM::acat`). There is no intercept: the thresholds play that part. The
  * fit is by Newton steps (session: `solver/objective`, `solver/gradient`, `solver/parameters`), `predictProba` gives
  * the category probabilities, `decisionFunction` the latent score, and the exposition holds the Wald table of slopes
  * and thresholds.
@@ -593,6 +706,8 @@ function ordinalChain(p: OrdinalParams): Chain<ClassifierAnswers, LinearPredictC
  * const f = ordinal().fit({ x, y })
  * f.params.thresholds.length // => 2
  * toFlat(f.predict([[0], [5]])) // => [0, 2]
+ * // Adjacent categories: one slope for every step to the next category.
+ * ordinal({ mode: 'adjacent' }).fit({ x, y }).params.coef[0]! > 0 // => true
  * ```
  */
 export function ordinal(

@@ -11,7 +11,7 @@ import { type ClustererAnswers, matrixView, observable } from '../learn/index.ts
 import { kNearest } from '../numerics/spatial/index.ts'
 import type { Key } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
-import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import { asTensor, fromStorage, reshape, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import type { Algorithm } from '../trace/index.ts'
 import { type ChannelTable, type RealSteps, stepChannels, type TensorSteps } from '../trace/index.ts'
 import { nearestChain, predictVerbs } from './_chains.ts'
@@ -28,11 +28,22 @@ import { initialCentres, type LloydState, lloydAlgorithm } from './kmeans.ts'
 /** How the affinity graph is built: symmetrised k-nearest-neighbour connectivity, an RBF kernel, or given. */
 export type Affinity = 'nearest_neighbors' | 'rbf' | 'precomputed'
 
+/** A given affinity as a square matrix: flat `n * n` values (as {@link affinityMatrix} returns them) are reshaped. */
+function squareAffinity(x: TensorLike): TensorLike {
+  const t = asTensor(x)
+  if (t.shape.length !== 1) return t
+  const size = t.shape[0] as number
+  const n = Math.round(Math.sqrt(size))
+  if (n * n !== size)
+    throw new OmaiError('shape', `a precomputed affinity given flat must hold n * n values, got ${size}`)
+  return reshape(t, [n, n])
+}
+
 /**
  * The affinity matrix of scikit-learn's spectral methods: 0.5 (A + A^T) for k-nearest-neighbour connectivity A (each
  * row connected to itself and its k - 1 nearest others), or exp(-gamma |x - y|^2).
  *
- * @param x - Points `[n, d]` (the affinity itself with `'precomputed'`).
+ * @param x - Points `[n, d]` (with `'precomputed'`, the affinity itself, `[n, n]` or flat).
  * @param affinity - The construction (default nearest_neighbors).
  * @param options - Neighbours (default max(n / 10, 1)) and gamma (default 1 / d).
  * @returns The symmetric affinity `[n, n]`, flat.
@@ -47,7 +58,7 @@ export function affinityMatrix(
   affinity: Affinity = 'nearest_neighbors',
   options: { readonly nNeighbors?: number; readonly gamma?: number } = {},
 ): number[] {
-  const m = matrixView(x, 'affinityMatrix', { minSamples: 2 })
+  const m = matrixView(affinity === 'precomputed' ? squareAffinity(x) : x, 'affinityMatrix', { minSamples: 2 })
   if (affinity === 'precomputed') return Array.from(m.data)
   if (affinity === 'rbf') return toFlat(pairwiseKernels(x, undefined, 'rbf', { gamma: options.gamma ?? 1 / m.d }))
   const k = options.nNeighbors ?? Math.max(Math.floor(m.n / 10), 1)
@@ -84,7 +95,7 @@ const embeddings = matrixMemo<{ readonly n: number; readonly data: number[] }>(4
  *
  * @param x - Points `[n, d]`.
  * @param options - Clusters (the embedding dimension) and the affinity.
- * @returns The embedding `[n, k]`, flat, and `n`.
+ * @returns The embedding, as `rows` `[n, k]` and flat as `data`, and `n`.
  * @example
  * ```ts
  * import { spectralClusteringEmbedding } from 'omai-engine/cluster'
@@ -94,14 +105,19 @@ const embeddings = matrixMemo<{ readonly n: number; readonly data: number[] }>(4
 export function spectralClusteringEmbedding(
   x: TensorLike,
   options: SpectralOptions,
-): { readonly n: number; readonly data: number[] } {
-  const m = matrixView(x, 'spectralClustering', { minSamples: 3 })
+): { readonly n: number; readonly data: number[]; readonly rows: number[][] } {
   const affinity = options.affinity ?? 'rbf'
+  const given = affinity === 'precomputed' ? squareAffinity(x) : x
+  const m = matrixView(given, 'spectralClustering', { minSamples: 3 })
   // A given affinity is a matrix of n^2 values: it is not kept.
   const settings = [m.n, m.d, options.nClusters, affinity, options.nNeighbors, options.gamma].map(String).join('|')
   const known = affinity === 'precomputed' ? undefined : embeddings.get(m.data, settings)
-  if (known !== undefined) return known
-  const a = affinityMatrix(x, affinity, {
+  const withRows = (e: { readonly n: number; readonly data: number[] }) => ({
+    ...e,
+    rows: toRows(e.data, e.n, options.nClusters),
+  })
+  if (known !== undefined) return withRows(known)
+  const a = affinityMatrix(given, affinity, {
     ...(options.nNeighbors === undefined ? {} : { nNeighbors: options.nNeighbors }),
     ...(options.gamma === undefined ? {} : { gamma: options.gamma }),
   })
@@ -111,7 +127,7 @@ export function spectralClusteringEmbedding(
   })
   const embedding = { n: m.n, data: toFlat(y) }
   if (affinity !== 'precomputed') embeddings.set(m.data, settings, embedding)
-  return embedding
+  return withRows(embedding)
 }
 
 /** What {@link spectralClusteringAlgorithm} writes. */

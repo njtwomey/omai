@@ -86,6 +86,7 @@ import {
   nnDescent,
   nnDescentAlgorithm,
   productQuantiser,
+  residualQuantiserAlgorithm,
 } from '../lib/numerics/spatial/index.ts'
 import { key } from '../lib/random/index.ts'
 import { arange, cos, div, exp, mul, ones, sin, sqrt, square, sub, tensor, type Value } from '../lib/tensor/index.ts'
@@ -369,6 +370,10 @@ export const cases: readonly ObservableCase[] = [
     steps: 40,
     skip: skip.linear,
     failure: failureFixture(() => stationaryAlgorithm(spd, rhsNan, { method: 'jacobi' })),
+  }),
+  solverCase('residualQuantiserAlgorithm', () => residualQuantiserAlgorithm(points, { levels: 3, codewords: 2 }), {
+    steps: 5,
+    failure: failureFixture(() => residualQuantiserAlgorithm(pointsNan, { levels: 3, codewords: 2 })),
   }),
   simulationCase('hnswAlgorithm', () => hnswAlgorithm(points, { m: 2, key: key(0) }), {
     steps: 10,

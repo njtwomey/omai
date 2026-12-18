@@ -50,6 +50,7 @@ const ROWS: readonly ChannelRow[] = [
   row('halfSpaceTrees', () => anomaly.halfSpaceTrees({ trees: 5, height: 4, window: 12 })),
   row('hbos', () => anomaly.hbos(), sum('scores')),
   row('isolationForest', () => anomaly.isolationForest({ nEstimators: 8 })),
+  row('kernelDensityDetector', () => anomaly.kernelDensityDetector()),
   row('knnDetector', () => anomaly.knnDetector({ nNeighbors: 3 })),
   row('localOutlierFactor', () => anomaly.localOutlierFactor({ nNeighbors: 4 })),
   row('pcaDetector', () => anomaly.pcaDetector({ nComponents: 2 }), sum('query/q')),

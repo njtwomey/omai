@@ -1,6 +1,7 @@
 import { algorithmRow, describeAlgorithmChannels } from '../../testing/algorithm-channels.ts'
 import { key } from '../random/index.ts'
-import { add, arange, cos, greater, mul, sin, stack, where } from '../tensor/index.ts'
+import { add, arange, cos, equal, greater, mod, mul, sin, stack, where } from '../tensor/index.ts'
+import { clusterThenLabelChannels } from './cluster-then-label.ts'
 import { mixtureOfExpertsChannels } from './experts.ts'
 import { gaussianEmChannels } from './gaussian.ts'
 import * as M from './index.ts'
@@ -33,5 +34,16 @@ const variational = (data = x) => M.variationalMixtureAlgorithm(data, responsibi
 describeAlgorithmChannels([
   algorithmRow(() => M.mixtureOfExpertsAlgorithm(x, y, { nExperts: 2 }, key(0)), mixtureOfExpertsChannels, 60),
   algorithmRow(() => M.gaussianEmAlgorithm(x, start), gaussianEmChannels, 50),
+  algorithmRow(() => M.semiSupervisedEmAlgorithm(x, where(greater(i, 11), 1, 0)), gaussianEmChannels, 50),
   algorithmRow(() => variational(), variationalMixtureChannels, 60),
+  algorithmRow(
+    () =>
+      M.clusterThenLabelAlgorithm(
+        { x, y: where(equal(mod(i, 4), 0), group, -1) },
+        { covarianceType: 'full', tol: 1e-3, regCovar: 1e-6, minMass: 1e-6, maxIter: 100, nInit: 1, init: start },
+        key(0),
+      ),
+    clusterThenLabelChannels,
+    50,
+  ),
 ])

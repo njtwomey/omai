@@ -4,34 +4,42 @@
  * over any base estimator; label propagation and spreading diffuse the labels over a similarity graph
  * (`sklearn.semi_supervised`); Laplacian-regularised least squares adds a graph smoothness penalty to kernel ridge
  * regression; the transductive SVM (S3VM) switches the labels of unlabelled rows in pairs while the weight of their
- * margin violations grows, over any weighted binary base. Each is an estimator on the iterative base, one round (or one
- * diffusion step) per step, so a session shows the labels spread and `fittedAt(t)` is the model at round `t`.
+ * margin violations grows, over any weighted binary base; entropy minimisation makes a softmax-linear model sure of the
+ * unlabelled rows while it fits the labelled ones. Each is an estimator on the iterative base, one round (or one
+ * diffusion or solver step) per step, so a session shows the labels spread and `fittedAt(t)` is the model at round `t`.
  */
 
 import { argmaxOf, type Json, maxOf, minOf, OmaiError } from '../base/index.ts'
 import { type KernelChoice, kernelMatrix, kernelSpace, type ResolvedKernel, resolveKernel } from '../kernels/index.ts'
 import { dgemm, solve } from '../numerics/linalg/index.ts'
 import { kNearest } from '../numerics/spatial/index.ts'
+import { type LbfgsState, lbfgsAlgorithm } from '../optim/index.ts'
 import { foldIn, type Key, permutation, randint } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import {
+  add,
   all,
+  arange,
   asTensor,
   cast,
   concat,
   diag,
   div,
   equal,
+  exp,
   eye,
   fromStorage,
   greater,
   greaterEqual,
   item,
+  logSoftmax,
   matmul,
   max,
   maximum,
   mul,
+  neg,
   oneHot,
+  pow,
   reshape,
   sqrt,
   stack,
@@ -53,11 +61,13 @@ import {
   channels,
   type ObservationOf,
   type RealSteps,
+  runAlgorithm,
   stateFromJson,
   stateToJson,
   stepChannels,
 } from '../trace/index.ts'
 import { accuracyOf, r2Of } from './_classify.ts'
+import { augmented, softmaxLinearChain } from './_linear-softmax.ts'
 import { BROKEN_BASE, brokenFit, confidence, predicted } from './_staged.ts'
 import {
   type Chain,
@@ -71,6 +81,8 @@ import {
   CO_TRAINING_PREDICT,
   type CoTrainingFitChannels,
   type CoTrainingPredictChannels,
+  ENTROPY_MINIMISATION_FIT,
+  type EntropyMinimisationFitChannels,
   GRAPH_LABEL_FIT,
   GRAPH_LABEL_PREDICT,
   type GraphLabelFitChannels,
@@ -79,6 +91,8 @@ import {
   LAPLACIAN_RLS_PREDICT,
   type LaplacianRlsFitChannels,
   type LaplacianRlsPredictChannels,
+  PROPORTION_PREDICT,
+  type ProportionPredictChannels,
   S3VM_FIT,
   S3VM_PREDICT,
   type S3vmFitChannels,
@@ -2515,5 +2529,241 @@ function s3vmChain(f: Fitted): PseudoChain<S3vmPredictChannels> {
     channels: {
       'query/score': step('query/score', () => ({ values: decisionFunction(x) as Tensor<'float64'> })),
     },
+  })
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Entropy minimisation
+
+/** The hyperparameters of {@link entropyMinimisation}. */
+export interface EntropyMinimisationHyper {
+  /** The weight of the entropy of the unlabelled rows; 0 is logistic regression on the labelled rows. */
+  readonly lambda: number
+  /** The L2 penalty on the weights. */
+  readonly l2: number
+  readonly maxIter: number
+}
+
+/** The fitted parameters of {@link entropyMinimisation}: a softmax-linear model and the two parts of its objective. */
+export type EntropyMinimisationParams = {
+  readonly classes: number[]
+  /** The weights `[d + 1][k]` row-major, the last row the bias. */
+  readonly weights: number[]
+  readonly d: number
+  /** The mean cross-entropy of the labelled rows. */
+  readonly crossEntropy: number
+  /** The mean entropy of the predictions on the unlabelled rows, in nats. */
+  readonly entropy: number
+}
+
+/** What a fitted entropy-minimisation classifier offers. */
+export interface EntropyMinimisationVerbs {
+  readonly predict: (x: TensorLike) => Tensor
+  readonly predictProba: (x: TensorLike) => Tensor
+  readonly score: (data: LearnData) => number
+  readonly classes: readonly number[]
+  readonly nFeaturesIn: number
+}
+
+/** The estimator {@link entropyMinimisation}. */
+export type EntropyMinimisationEstimator = ObservableEstimator<
+  EntropyMinimisationHyper,
+  LbfgsState,
+  EntropyMinimisationParams,
+  EntropyMinimisationVerbs,
+  never,
+  ClassifierAnswers,
+  EntropyMinimisationFitChannels,
+  ProportionPredictChannels
+>
+
+/** The design, the one-hot labels of the labelled rows and each row's share of the two means. */
+function entropyProblem(data: LearnData, who: string) {
+  const { y, classes } = readPartial(data, who)
+  if (classes.length < 2) throw new OmaiError('value', `${who}: needs labelled rows of two classes or more`)
+  const { aug, n, d } = augmented(data.x, who)
+  const k = classes.length
+  const labelled = labelledRows(y).length
+  // Which class each row is labelled with, one-hot; a row without a label has none.
+  const own = equal(reshape(asTensor(y, 'float64'), [n, 1]), asTensor(classes, 'float64'))
+  const oneHotShare = where(own, 1 / labelled, 0) as Tensor
+  const unlabelledShare = where(sum(where(own, 1, 0), 1, true), 0, 1 / (n - labelled)) as Tensor
+  /** The cross-entropy of the labelled rows and the entropy of the unlabelled ones at weights `[d + 1, k]`. */
+  const parts = (w: Value): { readonly crossEntropy: Value; readonly entropy: Value } => {
+    const logp = logSoftmax(matmul(aug, w), 1)
+    return {
+      crossEntropy: neg(sum(mul(oneHotShare, logp))),
+      entropy: neg(sum(mul(unlabelledShare, mul(exp(logp), logp)))),
+    }
+  }
+  return { classes, d, k, parts }
+}
+
+/**
+ * Entropy minimisation (Grandvalet and Bengio 2005): a softmax-linear model fitted to the labelled rows (label -1: none)
+ * while being made sure of the unlabelled ones, `cross-entropy + lambda * entropy + l2 |w|^2 / 2`, by L-BFGS from zero.
+ * The entropy term pushes the boundary into the gaps between clumps of rows; the objective is not convex, so
+ * {@link entropyMinimisationPath} raises lambda gradually from the supervised fit.
+ *
+ * With the channels on, `solver/crossEntropy` and `solver/entropy` show the two terms trade against each other.
+ *
+ * @param hyper - `lambda`, `l2` and `maxIter`.
+ * @returns The estimator.
+ * @index estimator Semi-supervised logistic regression by entropy minimisation.
+ * @example
+ * ```ts
+ * import { entropyMinimisation } from 'omai-engine/learn'
+ * import { toFlat } from 'omai-engine/tensor'
+ * const x = [[-3], [-2.5], [-2], [2], [2.5], [3], [-1.9], [1.9]]
+ * const fitted = entropyMinimisation().fit({ x, y: [0, -1, -1, -1, -1, 1, -1, -1] })
+ * toFlat(fitted.predict([[-1], [1]])) // => [0, 1]
+ * ```
+ */
+export function entropyMinimisation(hyper: Partial<EntropyMinimisationHyper> = {}): EntropyMinimisationEstimator {
+  const h: EntropyMinimisationHyper = { lambda: 1, l2: 0.01, maxIter: 300, ...hyper }
+  const who = 'entropyMinimisation'
+  return observable<
+    EntropyMinimisationHyper,
+    LbfgsState,
+    EntropyMinimisationParams,
+    EntropyMinimisationVerbs,
+    never,
+    ClassifierAnswers,
+    EntropyMinimisationFitChannels,
+    ProportionPredictChannels
+  >(
+    {
+      channels: { fit: ENTROPY_MINIMISATION_FIT, predict: PROPORTION_PREDICT },
+      chain: (p) => softmaxLinearChain(p, who),
+      name: 'entropy-minimisation',
+      kind: 'classifier',
+      defaults: h,
+      hyperSpace: (c) =>
+        dict({
+          lambda: real(0, Math.max(10, c.lambda), { default: c.lambda, label: 'weight of the entropy' }),
+          l2: real(1e-6, 10, { log: true, default: c.l2, label: 'L2 penalty' }),
+        }),
+      algorithm: (data, c) => entropyAlgorithm(entropyProblem(data, who), c),
+      maxSteps: (c) => c.maxIter + 2,
+      params: (s, data) => {
+        const p = entropyProblem(data, who)
+        const at = p.parts(reshape(asTensor(s.x), [p.d + 1, p.k]))
+        return {
+          classes: p.classes,
+          weights: toFlat(asTensor(s.x)),
+          d: p.d,
+          crossEntropy: item(at.crossEntropy),
+          entropy: item(at.entropy),
+        }
+      },
+      verbs: (p, _c, chain) => {
+        const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
+        return {
+          predict,
+          predictProba: (x) => chain(x).answers.proba(),
+          score: accuracyOf(predict),
+          classes: p.classes,
+          nFeaturesIn: p.d,
+        }
+      },
+    },
+    h,
+  )
+}
+
+/** L-BFGS on the objective from `start` (zero when not given), recording its two terms at every step. */
+function entropyAlgorithm(
+  problem: ReturnType<typeof entropyProblem>,
+  h: EntropyMinimisationHyper,
+  start?: TensorLike,
+): Algorithm<LbfgsState> {
+  const { d, k, parts } = problem
+  const shape = [d + 1, k]
+  const objective = (theta: TensorLike): Value => {
+    const w = reshape(theta, shape)
+    const at = parts(w)
+    return add(add(at.crossEntropy, mul(at.entropy, h.lambda)), mul(sum(mul(w, w)), h.l2 / 2))
+  }
+  const base = lbfgsAlgorithm(objective, start ?? zeros([(d + 1) * k]), { maxIterations: h.maxIter })
+  return {
+    ...base,
+    name: 'entropy-minimisation',
+    schema: channels({
+      ...base.schema,
+      metrics: {
+        ...base.schema?.metrics,
+        crossEntropy: { description: 'the mean cross-entropy of the labelled rows', direction: 'lower' },
+        entropy: { description: 'the mean entropy of the predictions on the unlabelled rows', direction: 'lower' },
+      },
+      tensors: {
+        ...base.schema?.tensors,
+        weights: { role: 'param', description: 'the weights, the bias last', shape: ['features', 'classes'] },
+      },
+    }),
+    observe: (s, t) => {
+      const seen = base.observe?.(s, t) ?? {}
+      const at = parts(reshape(asTensor(s.x), shape))
+      return {
+        ...seen,
+        metrics: { ...seen.metrics, crossEntropy: item(at.crossEntropy), entropy: item(at.entropy) },
+        tensors: { ...seen.tensors, weights: { role: 'param', value: s.x, shape } },
+      }
+    },
+  }
+}
+
+/** One fit on the path of {@link entropyMinimisationPath}. */
+export interface EntropyMinimisationStage extends EntropyMinimisationParams {
+  readonly lambda: number
+  /** `crossEntropy + lambda * entropy + l2 |w|^2 / 2`. */
+  readonly objective: number
+  readonly steps: number
+  /** Whether L-BFGS stopped at its tolerance rather than at the step cap. */
+  readonly converged: boolean
+}
+
+/**
+ * Entropy minimisation by continuation: fit at each lambda in turn, each fit starting from the one before, so that the
+ * solution is carried from the supervised fit into the unsure region instead of being picked by one start.
+ *
+ * @param data - The rows, -1 marking the unlabelled targets.
+ * @param options - The lambdas in the order to visit them (default 0, then 0.01 doubling to about 5), `l2` and `maxIter`.
+ * @returns One stage per lambda.
+ * @index function Entropy minimisation along a path of rising entropy weights.
+ * @example
+ * ```ts
+ * import { entropyMinimisationPath } from 'omai-engine/learn'
+ * const x = [[-3], [-2.5], [-2], [2], [2.5], [3], [-1.9], [1.9]]
+ * const path = entropyMinimisationPath({ x, y: [0, -1, -1, -1, -1, 1, -1, -1] }, { lambdas: [0, 1] })
+ * path.map((s) => s.lambda) // => [0, 1]
+ * ```
+ */
+export function entropyMinimisationPath(
+  data: LearnData,
+  options: { readonly lambdas?: readonly number[]; readonly l2?: number; readonly maxIter?: number } = {},
+): EntropyMinimisationStage[] {
+  const l2 = options.l2 ?? 0.01
+  const maxIter = options.maxIter ?? 300
+  const lambdas = options.lambdas ?? [0, ...toFlat(mul(0.01, pow(2, arange(0, 10, 1))) as Tensor)]
+  const problem = entropyProblem(data, 'entropyMinimisationPath')
+  let start: Tensor | undefined
+  return lambdas.map((lambda) => {
+    const run = runAlgorithm(entropyAlgorithm(problem, { lambda, l2, maxIter }, start), { maxSteps: maxIter + 2 })
+    start = asTensor(run.state.x) as Tensor
+    const w = reshape(start, [problem.d + 1, problem.k])
+    const at = problem.parts(w)
+    const crossEntropy = item(at.crossEntropy)
+    const entropy = item(at.entropy)
+    return {
+      lambda,
+      classes: problem.classes,
+      weights: toFlat(start),
+      d: problem.d,
+      crossEntropy,
+      entropy,
+      objective: crossEntropy + lambda * entropy + (l2 / 2) * item(sum(mul(w, w))),
+      steps: run.steps,
+      converged: run.status === 'converged',
+    }
   })
 }

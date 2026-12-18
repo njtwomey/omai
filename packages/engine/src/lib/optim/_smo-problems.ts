@@ -5,7 +5,7 @@
 // copy: the C-SVC of a pair of classes reads the rows of its classes of the full Gram matrix, and the regression duals
 // read the one n x n matrix as the four blocks `[K, -K; -K, K]`. Not exported from the barrel.
 
-import type { TensorLike } from '../tensor/index.ts'
+import { add, asTensor, concat, sub, type Tensor, type TensorLike } from '../tensor/index.ts'
 import { finiteVectorFrom, vectorFrom } from './_programming.ts'
 import { checkLabels, type SmoNuSource, type SmoSource } from './_smo-core.ts'
 import { denseMatrix, gramView, type SmoMatrix } from './_smo-matrix.ts'
@@ -101,15 +101,24 @@ export function svcSource(
  * @param K - The flat n x n Gram matrix.
  * @param t - The regression targets.
  * @param C - The penalty: one, or one per sample.
- * @param epsilon - Half-width of the insensitive tube.
+ * @param epsilon - Half-width of the insensitive tube: one, or one per sample.
  * @returns The source for {@link smoCore}.
  */
-export function svrSource(K: Float64Array, t: Float64Array, C: number | Float64Array, epsilon: number): SmoSource {
+export function svrSource(
+  K: Float64Array,
+  t: Float64Array,
+  C: number | Float64Array,
+  epsilon: number | Float64Array,
+): SmoSource {
   const n = t.length
   const y = regressionLabels(n)
+  const targets = asTensor(t)
+  const tube = asTensor(epsilon)
+  // The linear term: eps - t for alpha, eps + t for alpha*.
+  const linear = concat([sub(tube, targets), add(tube, targets)], 0) as Tensor
   return sourceOf(
     regressionGram(K, n, y),
-    Float64Array.from({ length: 2 * n }, (_, i) => (i < n ? epsilon - (t[i] ?? 0) : epsilon + (t[i - n] ?? 0))),
+    linear.data as Float64Array,
     y,
     Float64Array.from({ length: 2 * n }, (_, i) => (typeof C === 'number' ? C : (C[i % n] ?? 0))),
   )
