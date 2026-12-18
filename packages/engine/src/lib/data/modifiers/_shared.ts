@@ -1,5 +1,6 @@
 import { OmaiError, sigmoidOf } from '../../base/index.ts'
 import {
+  add,
   asTensor,
   concat,
   div,
@@ -185,4 +186,24 @@ export function calibrateIntercept(z: ArrayLike<number>, slope: number, rate: nu
     else hi = mid
   }
   return (lo + hi) / 2
+}
+
+/** Push a truth through a change of the feature columns `x' = forward(x)` with inverse and log-Jacobian. */
+export function reparameterised(
+  truth: Truth,
+  inverseX: (x: Value) => Value,
+  logDetInverse: (x: Value) => Value,
+  original: Tensor,
+  record: Readonly<Record<string, unknown>>,
+): Truth {
+  const logProb = truth.logProb
+  return {
+    ...withoutProgram(truth),
+    ...composedFunctions(truth, inverseX),
+    ...(logProb === undefined
+      ? {}
+      : { logProb: (v: Value, y?: Value) => add(logProb(inverseX(v), y), logDetInverse(v)) }),
+    latents: { ...(truth.latents ?? {}), untransformed: original },
+    extra: { ...(truth.extra ?? {}), ...record },
+  }
 }

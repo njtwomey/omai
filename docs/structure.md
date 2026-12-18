@@ -1507,6 +1507,9 @@ are inlined into `omai-engine/data`. Each modifier also comes as a recipe `Modif
   generated or a plain dataset, the flipped rows recorded), `withPrevalence`, `withLabelShift`, `withClassImbalance` (exponential and step profiles); posteriors adjusted.
 - `modifiers/features.ts`: `withMissing` (MCAR, MAR, MNAR), `withOutliers`, `withNuisanceFeatures`, `withTransform`
   (keeping the density truth consistent; `featureTransform`), `withCorrelatedFeatures` (Toeplitz and equicorrelated).
+- `modifiers/perturbations.ts`: `withLinearTransform` (a fixed invertible map `M x + b` of the features, the truth pushed through
+  the inverse and the density given `-log |det M|`), `withInputJitter` (Gaussian noise on the inputs) and `withFeatureDropout`
+  (values set to zero at random, optionally rescaled); the last two keep the clean features and the mask in the truth.
 - `modifiers/shift.ts`: `withCovariateShift` (with the density ratio), `withConceptDrift` (sudden, gradual,
   recurring), `shiftedSplit`, `semiSupervisedSplit`.
 - `modifiers/shift.ts` also has `withSubpopulationShift` (a group under-represented in the source, with the density ratio) and
