@@ -332,7 +332,10 @@ function startOf(p: Prepared, classifier: boolean, h: SoftTreeHyper, key: Key): 
       maxDepth: h.depth,
       splitter: 'logistic',
       criterion: classifier ? 'gini' : 'squared_error',
-    }).fit({ x: p.x, y: fromStorage(labels, [p.n], 'float64'), weights: fromStorage(p.data.w, [p.n], 'float64') })
+    }).fit(
+      { x: p.x, y: fromStorage(labels, [p.n], 'float64'), weights: fromStorage(p.data.w, [p.n], 'float64') },
+      { key: foldIn(key, 12) },
+    )
     ;({ direction, threshold } = gatesFromOblique(grown.params, p, h.depth))
   } else {
     const draws = normal(foldIn(key, 11), [m, p.d])

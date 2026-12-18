@@ -370,8 +370,9 @@ export function decisionTransformerLearner<O, A>(
   const layers = options.layers ?? 1
   const opt = optimiserOf(options, 1e-3)
   const statesOnly = options.lastBlockAtStatesOnly ?? true
-  const modelFor = (maxT: number): Model =>
-    buildModel(sp, K, h, heads, layers, maxT, resolveKey(options, 'decisionTransformerLearner'), statesOnly)
+  // Resolved here, where the learner is made: the model is built later, inside the run, once the horizon is known.
+  const buildKey = resolveKey(options, 'decisionTransformerLearner')
+  const modelFor = (maxT: number): Model => buildModel(sp, K, h, heads, layers, maxT, buildKey, statesOnly)
   let cached: { readonly maxT: number; readonly model: Model } | undefined
   const model = (maxT: number): Model => {
     if (cached === undefined || cached.maxT !== maxT) cached = { maxT, model: modelFor(maxT) }

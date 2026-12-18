@@ -8,7 +8,7 @@
 import { maxOf, OmaiError } from '../base/index.ts'
 import { type DistanceAlias, type DistanceName, distanceMatrix } from '../distances/index.ts'
 import { matrixView, observable, type TransformerAnswers } from '../learn/index.ts'
-import { normal } from '../random/index.ts'
+import { foldIn, normal } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import { asTensor, type Tensor, type TensorLike, toArray } from '../tensor/index.ts'
 import {
@@ -673,7 +673,7 @@ export function tsneSetup(
   let start: number[][]
   if (h.init === 'random')
     start = (toArray(normal(key, [m.n, h.nComponents])) as number[][]).map((r) => r.map((v) => v * 1e-4))
-  else start = pcaStart(x, h.nComponents, 1e-4)
+  else start = pcaStart(x, h.nComponents, 1e-4, foldIn(key, 10))
   const affinities =
     h.method === 'barnes-hut'
       ? sparseJointProbabilities(x, h.perplexity, h.metric)

@@ -127,7 +127,7 @@ describe('TriMap loss', () => {
 describe('TriMap algorithm', () => {
   const p = sphereClusters(key(2), 12)
   const { triplets, weights } = trimapTriplets(p.x, key(0), { nInliers: 5, nOutliers: 3, nRandom: 2 })
-  const start = pcaStart(p.x, 2, 0.01)
+  const start = pcaStart(p.x, 2, 0.01, key(0))
 
   it('lowers the loss and the violations, keeps the embedding on the tape, and completes after nIters', () => {
     const f = trimap.with({ nInliers: 5, nOutliers: 3, nIters: 120 }).fit(p, { key: key(0), logs: 'all' })

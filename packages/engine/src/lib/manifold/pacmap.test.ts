@@ -121,7 +121,7 @@ describe('PaCMAP loss and schedule', () => {
 describe('PaCMAP algorithm', () => {
   const p = sphereClusters(key(2), 12)
   const pairs = pacmapPairs(p.x, key(0), { nNeighbors: 6 })
-  const start = pcaStart(p.x, 2, 0.01)
+  const start = pcaStart(p.x, 2, 0.01, key(0))
 
   it('runs the three phases (the tape records the phase), lowers the final-phase loss and keeps the embedding on the tape', () => {
     const f = pacmap.with({ nNeighbors: 6, phases: [12, 12, 30] }).fit(p, { key: key(0), logs: 'all' })
@@ -188,7 +188,7 @@ describe('PaCMAP on planted manifolds', () => {
     const t = trustworthiness(roll.x, f.params.embedding, 10)
     // measured 0.995 (PCA to the plane 0.944); the bar leaves room for the roll's sampling
     expect(t).toBeGreaterThan(0.97)
-    expect(t).toBeGreaterThan(trustworthiness(roll.x, pcaStart(roll.x, 2, 1), 10))
+    expect(t).toBeGreaterThan(trustworthiness(roll.x, pcaStart(roll.x, 2, 1, key(0)), 10))
   })
 
   it('keeps four clusters on a sphere apart (trustworthiness and 10-NN label purity of the embedding)', () => {

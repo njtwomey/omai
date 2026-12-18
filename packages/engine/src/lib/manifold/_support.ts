@@ -46,14 +46,15 @@ export function trainingRows(x: TensorLike, who: string, minSamples = 1): number
  * @param x - The rows `[n, d]`.
  * @param nComponents - The embedding dimension.
  * @param scale - The standard deviation of the first column.
+ * @param key - The key the PCA fit is given (from the embedding's own key; PCA draws nothing today).
  * @returns The start `[n, nComponents]`.
  */
-export function pcaStart(x: TensorLike, nComponents: number, scale: number): number[][] {
+export function pcaStart(x: TensorLike, nComponents: number, scale: number, key: Key): number[][] {
   const m = matrixView(x, 'pcaStart')
   const z = toArray(
     pca
       .with({ nComponents: Math.min(nComponents, m.d) })
-      .fit({ x })
+      .fit({ x }, { key })
       .transform(x),
   ) as number[][]
   const col = z.map((r) => r[0] ?? 0)

@@ -568,7 +568,9 @@ export function conditionalVariationalAutoencoder(hyper: Partial<CvaeHyper> = {}
         const groups = groupsOf(conditions)
         // A classifier of the real rows by condition, and one fixed set of prior draws decoded under each condition.
         const classify =
-          groups === undefined ? undefined : nearestCentroid().fit({ x: data.x, y: groups.index }, { explain: false })
+          groups === undefined
+            ? undefined
+            : nearestCentroid().fit({ x: data.x, y: groups.index }, { explain: false, key: makeKey(2) })
         const groupCount = groups?.rows.shape[0] ?? 0
         const per = h.probeDraws
         const drawn = normal(makeKey(1), [groupCount * per, h.latent])

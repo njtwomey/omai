@@ -459,7 +459,7 @@ export const pacmap: EmbeddingSolver<PacmapHyper, PacmapState, PacmapFitChannels
     const m = matrixView(data.x, 'pacmap', { minSamples: 8 })
     const start =
       h.init === 'pca'
-        ? pcaStart(data.x, h.nComponents, 0.01)
+        ? pcaStart(data.x, h.nComponents, 0.01, foldIn(key, 10))
         : (toArray(normal(foldIn(key, 9), [m.n, h.nComponents])) as number[][]).map((r) => r.map((v) => v * 0.01))
     return pacmapAlgorithm(
       pacmapPairs(data.x, key, { nNeighbors: h.nNeighbors, mnRatio: h.mnRatio, fpRatio: h.fpRatio }),

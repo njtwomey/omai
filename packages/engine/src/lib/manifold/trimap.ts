@@ -468,7 +468,7 @@ export const trimap: EmbeddingSolver<TrimapHyper, TrimapState, TrimapFitChannels
     const m = matrixView(data.x, 'trimap', { minSamples: 8 })
     const start =
       h.init === 'pca'
-        ? pcaStart(data.x, h.nComponents, 0.01)
+        ? pcaStart(data.x, h.nComponents, 0.01, foldIn(key, 10))
         : (toArray(normal(foldIn(key, 9), [m.n, h.nComponents])) as number[][]).map((r) => r.map((v) => v * 0.01))
     const { triplets, weights } = trimapTriplets(data.x, key, {
       nInliers: h.nInliers,
