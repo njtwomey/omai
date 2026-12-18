@@ -19,8 +19,6 @@ import {
   type ObservationOf,
   type RealSteps,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   toleranceStop,
@@ -270,8 +268,6 @@ export function elkanAlgorithm(
         upper: { role: 'state', value: s.upper, shape: [m.n] },
       },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as ElkanState,
   }
 }
 
@@ -429,8 +425,6 @@ export function bisectingKMeansAlgorithm(
         labels: { role: 'state', value: s.labels, shape: [m.n] },
       },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as BisectingState,
   }
 }
 
@@ -680,8 +674,6 @@ export function kernelKMeansAlgorithm(
       },
       tensors: { labels: { role: 'state', value: s.labels, shape: [n] } },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as KernelKMeansState,
   }
 }
 

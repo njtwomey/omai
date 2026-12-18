@@ -15,8 +15,6 @@ import {
   type RealSteps,
   runAlgorithm,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
 } from '../trace/index.ts'
 
@@ -154,8 +152,6 @@ export function lz77Algorithm(input: SymbolInput, options: Lz77Options = {}): Al
     },
     done: (s) => (s.position >= xs.length ? 'completed' : undefined),
     reason: (_s, _t, status) => (status === 'completed' ? `all ${xs.length} symbols are parsed` : undefined),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as Lz77State,
   }
 }
 

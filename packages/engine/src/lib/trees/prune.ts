@@ -18,8 +18,6 @@ import {
   type RealSteps,
   runAlgorithm,
   type Stepped,
-  stateFromJson,
-  stateToJson,
   stepChannel,
   stepChannels,
   type TraceTarget,
@@ -383,8 +381,6 @@ export function weakestLinkAlgorithm(
     // The alpha asked for is a test; a tree cut back to its root has nothing left to prune.
     done: (s) => (!s.candidate[0] ? 'completed' : weakest(p, s).alpha > stopAlpha ? 'converged' : undefined),
     reason: (s) => (s.candidate[0] ? 'the weakest link costs more than the alpha asked for' : 'only the root is left'),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as PruneState,
   }
 }
 
@@ -603,8 +599,6 @@ export function reducedErrorAlgorithm(
     },
     done: (s) => (s.at >= order.length ? 'completed' : undefined),
     reason: () => 'every node is decided',
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as ReducedErrorState,
   }
 }
 

@@ -54,8 +54,6 @@ import {
   runAlgorithm,
   type Stepped,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannel,
   stepChannels,
   type TensorSteps,
@@ -431,8 +429,6 @@ export function pgdAlgorithm(
     done: (s) => verdictOf(s.lost, s.everFooled.length, s.step >= steps),
     reason: (_s, _t, status) => (status === 'completed' ? `all ${steps} steps of the attack taken` : undefined),
     schema: withContract(channels({}), pgdContract),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as PgdState,
   }
 }
 
@@ -647,8 +643,6 @@ export function carliniWagnerAlgorithm(
     done: (s) => verdictOf(s.lost, n, s.step >= steps),
     reason: (_s, _t, status) => (status === 'completed' ? `all ${steps} steps of the attack taken` : undefined),
     schema: withContract(channels({}), carliniWagnerContract),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as CarliniWagnerState,
   }
 }
 
@@ -892,8 +886,6 @@ export function deepFoolAlgorithm(
       return s.active.every((a) => !a) ? 'every input has left its class' : `all ${steps} linearisation steps taken`
     },
     schema: withContract(channels({}), deepFoolContract),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as DeepFoolState,
   }
 }
 
@@ -1196,8 +1188,6 @@ export function squareAlgorithm(
       return s.done.every(Boolean) ? 'every input is fooled' : `the budget of ${budget} queries is spent`
     },
     schema: withContract(channels({}), squareContract),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as SquareState,
   }
 }
 

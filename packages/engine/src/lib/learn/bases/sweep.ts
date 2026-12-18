@@ -60,8 +60,6 @@ import {
   type Stepped,
   scalar,
   session,
-  stateFromJson,
-  stateToJson,
   stepChannel,
   stepChannels,
   valueTypes,
@@ -669,8 +667,6 @@ function studyOf<S, C extends Config, K extends string>(
       return next
     },
     done: (s) => (s.trials.length >= total ? 'completed' : undefined),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as SweepState,
   }
 }
 

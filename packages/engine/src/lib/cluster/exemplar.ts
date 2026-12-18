@@ -21,8 +21,6 @@ import {
   type ObservationOf,
   type RealSteps,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
 } from '../trace/index.ts'
@@ -246,8 +244,6 @@ export function affinityPropagationAlgorithm(
       },
       tensors: { labels: { role: 'state', value: st.labels, shape: [n] } },
     }),
-    serialise: (st) => stateToJson(st),
-    deserialise: (j) => stateFromJson(j) as AffinityPropagationState,
   }
 }
 

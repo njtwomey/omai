@@ -22,8 +22,6 @@ import {
   type ObservationOf,
   type RealSteps,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   type TraceTarget,
@@ -581,8 +579,6 @@ export function gamAlgorithm(
         ...(nPen > 0 ? { logLambda: { role: 'param' as const, value: s.logLambda, shape: [nPen] } } : {}),
       },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as GamState,
   }
 }
 

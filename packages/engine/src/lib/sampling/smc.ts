@@ -19,8 +19,6 @@ import {
   type RunOptions,
   runAlgorithm,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   type TraceTarget,
@@ -782,8 +780,6 @@ export function aisAlgorithm(
       if (status === 'diverged') return 'a log weight is not finite'
       return `the ladder of ${ladder.length - 1} temperatures is done (rung ${s.rung})`
     },
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as AISState,
   }
 }
 

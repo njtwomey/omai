@@ -15,8 +15,6 @@ import {
   type RealSteps,
   runAlgorithm,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TraceTarget,
   traceTarget,
@@ -297,8 +295,6 @@ export function cykAlgorithm(g: Grammar, tokens: readonly string[]): Algorithm<C
     },
     done: (s) => (s.span > n ? 'converged' : undefined),
     reason: () => 'every span length is filled',
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as CykState,
   }
 }
 
@@ -526,8 +522,6 @@ export function earleyAlgorithm(g: Grammar, tokens: readonly string[]): Algorith
     },
     done: (s) => (s.k >= n && s.q >= (s.chart[n]?.length ?? 0) ? 'converged' : undefined),
     reason: () => 'no item is left to process',
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as EarleyState,
   }
 }
 

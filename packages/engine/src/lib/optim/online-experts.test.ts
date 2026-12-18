@@ -3,7 +3,7 @@ import { grad } from '../autodiff/index.ts'
 import { hedgeRegretBound, ogdRegretBound } from '../learn/theory.ts'
 import { foldIn, key, normal, uniform } from '../random/index.ts'
 import { square, sub, sum, type TensorLike, tensor, toFlat, type Value } from '../tensor/index.ts'
-import { recorder, runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, recorder, runAlgorithm } from '../trace/index.ts'
 import { linearLosses, onlineGradientDescent, runOnline } from './online.ts'
 import {
   adagradRegretBound,
@@ -185,7 +185,7 @@ describe('tracking: fixed share and variable share', () => {
     const alg = expertsAlgorithm(fixedShare({ eta: 1, alpha: 0.01 }), { losses: losses.slice(0, 50) }, { switches: 1 })
     const rec = recorder()
     const r = runAlgorithm(alg, { maxSteps: 50, tracer: rec })
-    expect(alg.deserialise?.(JSON.parse(JSON.stringify(alg.serialise?.(r.state))))?.cumulativeLoss).toBe(
+    expect(decodeState(alg, JSON.parse(JSON.stringify(encodeState(alg, r.state))))?.cumulativeLoss).toBe(
       r.state.cumulativeLoss,
     )
     expect(JSON.stringify(rec.run())).toContain('switchingRegret')

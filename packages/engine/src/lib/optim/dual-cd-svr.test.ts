@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { key, normal } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, runAlgorithm } from '../trace/index.ts'
 import { type DualCdSvrLoss, linearSvrDualCd, linearSvrDualCdAlgorithm } from './dual-cd-svr.ts'
 
 const data = (seed: number, n: number): { x: number[][]; y: number[] } => {
@@ -71,7 +71,7 @@ describe('linearSvrDualCd', () => {
     const alg = linearSvrDualCdAlgorithm(x, y, 2, { tol: 1e-8 })
     const full = runAlgorithm(alg, { maxSteps: 30, key: key(7) })
     const half = runAlgorithm(alg, { maxSteps: 4, key: key(7) })
-    const restored = alg.deserialise?.(JSON.parse(JSON.stringify(alg.serialise?.(half.state))))
+    const restored = decodeState(alg, JSON.parse(JSON.stringify(encodeState(alg, half.state))))
     const rest = runAlgorithm(alg, { maxSteps: 26, key: key(7), start: { state: restored, step: 4 } })
     expect(Array.from(rest.state.w)).toEqual(Array.from(full.state.w))
   })

@@ -23,8 +23,6 @@ import {
   type RunOptions,
   runAlgorithm,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   type TraceTarget,
@@ -429,8 +427,6 @@ export function regionGrowingAlgorithm(
       status === 'diverged'
         ? 'a pixel of the image is not finite'
         : 'no pixel next to a region is within the threshold',
-    serialise: (st) => stateToJson(st),
-    deserialise: (j) => stateFromJson(j) as RegionGrowingState,
   }
 }
 
@@ -762,8 +758,6 @@ export function meanShiftSegmentationAlgorithm(
       metrics: { moving: s.moving, regions: s.regions },
       tensors: { labels: { role: 'output', value: s.labels, shape: [h, w] } },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as MeanShiftSegmentationState,
   }
 }
 

@@ -32,8 +32,6 @@ import {
   type RealSteps,
   runAlgorithm,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   type TraceTarget,
@@ -1126,8 +1124,6 @@ export function extendedAlgorithm(
         ? 'the criterion is flat in the log smoothing parameters'
         : 'the penalised fit at the given parameters'
     },
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as ExtendedState,
   }
 }
 

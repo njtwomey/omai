@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { key } from '../random/index.ts'
-import { policies, recorder, runAlgorithm } from '../trace/index.ts'
+import { encodeState, policies, recorder, runAlgorithm } from '../trace/index.ts'
 import {
   barabasiAlbertGraph,
   completeGraph,
@@ -148,7 +148,7 @@ describe('network epidemic: Gillespie on a graph', () => {
     const resumed = runAlgorithm(alg, {
       seed: 9,
       maxSteps: 60 - early.steps,
-      start: { state: alg.serialise?.(early.state) ?? null, step: early.steps, serialised: true },
+      start: { state: encodeState(alg, early.state) ?? null, step: early.steps, serialised: true },
     })
     expect(Array.from(resumed.state.status)).toEqual(Array.from(straight.state.status))
     expect(resumed.state.t).toBe(straight.state.t)
@@ -277,7 +277,7 @@ describe('independent cascade', () => {
     const resumed = runAlgorithm(alg, {
       seed: 5,
       maxSteps: 8 - early.steps,
-      start: { state: alg.serialise?.(early.state) ?? null, step: early.steps, serialised: true },
+      start: { state: encodeState(alg, early.state) ?? null, step: early.steps, serialised: true },
     })
     expect(Array.from(resumed.state.status)).toEqual(Array.from(straight.state.status))
   })

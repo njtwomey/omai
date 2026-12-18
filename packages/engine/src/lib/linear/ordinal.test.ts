@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { matrixView } from '../learn/index.ts'
 import { key } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { encodeState, runAlgorithm } from '../trace/index.ts'
 import { linearModel } from './model.ts'
 import {
   type OrdinalLink,
@@ -127,7 +127,7 @@ describe('ordinal regression', () => {
     const rest = runAlgorithm(alg, {
       maxSteps: 2,
       key: key(0),
-      start: { state: alg.serialise?.(first.state), step: first.steps, serialised: true },
+      start: { state: encodeState(alg, first.state), step: first.steps, serialised: true },
     })
     expect(rest.state.u).toEqual(full.state.u)
   })

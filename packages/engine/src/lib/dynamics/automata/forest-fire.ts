@@ -20,7 +20,7 @@ import {
   type TensorSteps,
   tensor,
 } from '../../trace/index.ts'
-import { codec, draws, mod, positiveInt, unit } from './_core.ts'
+import { draws, mod, positiveInt, unit } from './_core.ts'
 
 /** Options of {@link forestFire}. */
 export interface ForestFireOptions {
@@ -201,6 +201,5 @@ export function forestFire(options: ForestFireOptions = {}): Algorithm<ForestFir
         tensors: { 'forest/board': { role: 'state', value: s.cells, shape: [height, width] } },
       }
     },
-    ...codec<ForestFireState>(),
   }
 }

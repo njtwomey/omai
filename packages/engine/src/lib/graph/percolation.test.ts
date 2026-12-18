@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { key } from '../random/index.ts'
-import { iterate, runAlgorithm } from '../trace/index.ts'
+import { encodeState, iterate, runAlgorithm } from '../trace/index.ts'
 import {
   bondPercolationAlgorithm,
   completeGraph,
@@ -90,7 +90,7 @@ describe('percolation: the union-find against recomputed components', () => {
     const resumed = runAlgorithm(alg, {
       seed: 4,
       maxSteps: 35,
-      start: { state: alg.serialise?.(early.state) ?? null, step: early.steps, serialised: true },
+      start: { state: encodeState(alg, early.state) ?? null, step: early.steps, serialised: true },
     })
     expect(Array.from(resumed.state.occupied)).toEqual(Array.from(straight.state.occupied))
     expect(resumed.state.largest).toBe(straight.state.largest)

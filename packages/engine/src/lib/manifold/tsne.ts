@@ -19,8 +19,6 @@ import {
   divergedIfNotFinite,
   type ObservationOf,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
 } from '../trace/index.ts'
@@ -630,8 +628,6 @@ export function tsneAlgorithm(
       metrics: { kl: s.kl, ...(s.gradNorm === Number.MAX_VALUE ? {} : { gradNorm: s.gradNorm }) },
       tensors: { embedding: { role: 'state', value: s.y.flat(), shape: [n, k] } },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as TsneState,
   }
 }
 

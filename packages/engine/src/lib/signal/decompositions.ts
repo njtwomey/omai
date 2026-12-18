@@ -25,8 +25,6 @@ import {
   runAlgorithm,
   type StepContext,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannel,
   stepChannels,
   type TensorSteps,
@@ -389,8 +387,6 @@ export function emdAlgorithm(x: TensorLike, options: EmdOptions = {}): Algorithm
     // A monotone residue is the test that ends the decomposition; the asked number of modes is a count.
     done: (s) => (s.finished ? endOf(s.residue) : undefined),
     reason: (s) => `${s.imfs.length} modes extracted: the asked number, or a monotone residue is left`,
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as EmdState,
   }
 }
 
@@ -538,8 +534,6 @@ export function eemdAlgorithm(x: TensorLike, options: EnsembleEmdOptions): Algor
     },
     done: (st) => (st.trial >= trials ? 'completed' : undefined),
     reason: () => `all ${trials} noisy members decomposed`,
-    serialise: (st) => stateToJson(st),
-    deserialise: (j) => stateFromJson(j) as EemdState,
   }
 }
 
@@ -677,8 +671,6 @@ export function ceemdanAlgorithm(
     },
     done: (st) => (st.finished ? endOf(st.residue) : undefined),
     reason: (st) => `${st.imfs.length} modes extracted: the asked number, or a monotone residue is left`,
-    serialise: (st) => stateToJson(st),
-    deserialise: (j) => stateFromJson(j) as CeemdanState,
   }
 }
 
@@ -938,8 +930,6 @@ export function vmdAlgorithm(x: TensorLike, options: VmdOptions): Algorithm<VmdS
       tensors: { omega: { role: 'state', value: st.omega } },
     }),
     snapshot: (st) => copyVmdState(st),
-    serialise: (st) => stateToJson(st),
-    deserialise: (j) => stateFromJson(j) as VmdState,
   }
 }
 

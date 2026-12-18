@@ -32,8 +32,6 @@ import {
   channels,
   type ObservationOf,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
 } from '../trace/index.ts'
@@ -259,8 +257,6 @@ export function opticsXiAlgorithm(o: OpticsOrdering, options: XiOptions = {}): A
       metrics: { position: s.position, open: s.open.length, clusters: s.clusters.length },
       tensors: { labels: { role: 'state', value: labelsOf(o, s.clusters), shape: [n] } },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as XiState,
   }
 }
 

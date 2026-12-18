@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { key } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
-import { policies, recorder, runAlgorithm, snapshotOf, stateToJson } from '../trace/index.ts'
+import { encodeState, policies, recorder, runAlgorithm, snapshotOf, stateToJson } from '../trace/index.ts'
 import {
   ceemdan,
   ceemdanAlgorithm,
@@ -59,7 +59,7 @@ describe('the EMD algorithms: state, paths, invariants', () => {
     const alg = emdAlgorithm(x)
     const whole = runAlgorithm(alg, { maxSteps: 1000 })
     const half = runAlgorithm(alg, { maxSteps: 6 }).state
-    const stored = JSON.parse(JSON.stringify(alg.serialise?.(half)))
+    const stored = JSON.parse(JSON.stringify(encodeState(alg, half)))
     const rest = runAlgorithm(alg, { maxSteps: 994, start: { state: stored, step: 6, serialised: true } })
     expect(stateToJson(rest.state)).toEqual(stateToJson(whole.state))
     expect(whole.status).toBe('converged')
@@ -97,7 +97,7 @@ describe('the EMD algorithms: state, paths, invariants', () => {
     const whole = runAlgorithm(alg, { maxSteps: 10 })
     const half = runAlgorithm(alg, { maxSteps: 2 }).state
     expect(half.trial).toBe(2)
-    const stored = JSON.parse(JSON.stringify(alg.serialise?.(half)))
+    const stored = JSON.parse(JSON.stringify(encodeState(alg, half)))
     const rest = runAlgorithm(alg, { maxSteps: 8, start: { state: stored, step: 2, serialised: true } })
     expect(stateToJson(rest.state)).toEqual(stateToJson(whole.state))
     expect(whole.state.trial).toBe(6)
@@ -109,7 +109,7 @@ describe('the EMD algorithms: state, paths, invariants', () => {
     const whole = runAlgorithm(alg, { maxSteps: 10 })
     const half = runAlgorithm(alg, { maxSteps: 1 }).state
     expect(half.imfs).toHaveLength(1)
-    const stored = JSON.parse(JSON.stringify(alg.serialise?.(half)))
+    const stored = JSON.parse(JSON.stringify(encodeState(alg, half)))
     const rest = runAlgorithm(make(), { maxSteps: 9, start: { state: stored, step: 1, serialised: true } })
     expect(stateToJson(rest.state)).toEqual(stateToJson(whole.state))
     expect(whole.state.imfs).toHaveLength(3)
@@ -145,7 +145,7 @@ describe('the VMD algorithm grows nothing per step and keeps the Algorithm contr
   it('resumes from a serialised state to the same iterate, and leaves the stored state as it was', () => {
     const alg = vmdAlgorithm(signal, { k: 2 })
     const whole = runAlgorithm(alg, { maxSteps: 40 })
-    const stored = JSON.parse(JSON.stringify(alg.serialise?.(runAlgorithm(alg, { maxSteps: 15 }).state)))
+    const stored = JSON.parse(JSON.stringify(encodeState(alg, runAlgorithm(alg, { maxSteps: 15 }).state)))
     const copy = JSON.stringify(stored)
     const rest = runAlgorithm(alg, { maxSteps: 25, start: { state: stored, step: 15, serialised: true } })
     expect(stateToJson(rest.state)).toEqual(stateToJson(whole.state))

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { key, normal } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, runAlgorithm } from '../trace/index.ts'
 import { fClassif } from './feature-selection.ts'
 import { relief, reliefAlgorithm } from './relief.ts'
 
@@ -61,7 +61,7 @@ describe('Relief', () => {
     const alg = reliefAlgorithm(x, y, { k: 2 })
     const full = runAlgorithm(alg, { maxSteps: 30, key: key(9) })
     const half = runAlgorithm(alg, { maxSteps: 12, key: key(9) })
-    const restored = alg.deserialise?.(JSON.parse(JSON.stringify(alg.serialise?.(half.state))))
+    const restored = decodeState(alg, JSON.parse(JSON.stringify(encodeState(alg, half.state))))
     const rest = runAlgorithm(alg, { maxSteps: 30, key: key(9), start: { state: restored, step: 12 } })
     expect(rest.state.weights).toEqual(full.state.weights)
   })

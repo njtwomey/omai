@@ -5,7 +5,7 @@ import { linalg } from '../numerics/index.ts'
 import { key, normal } from '../random/index.ts'
 import { empiricalCovariance, ledoitWolf, oas } from '../stats/index.ts'
 import { toArray, toFlat } from '../tensor/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, runAlgorithm } from '../trace/index.ts'
 import {
   GraphicalLasso,
   graphicalLasso,
@@ -59,7 +59,7 @@ describe('covariance estimators', () => {
     const alg = fastMcdAlgorithm(dirty, { nTrials: 10 })
     const run = runAlgorithm(alg, { key: key(1), maxSteps: 20 })
     expect(run.steps).toBeGreaterThanOrEqual(1)
-    expect(alg.deserialise?.(alg.serialise?.(run.state) ?? null)).toEqual(run.state)
+    expect(decodeState(alg, encodeState(alg, run.state) ?? null)).toEqual(run.state)
 
     const env = new EllipticEnvelope({ contamination: 8 / 60 }).fit(dirty, undefined, { key: key(1) })
     const preds = toFlat(env.predict(dirty))
@@ -84,7 +84,7 @@ describe('covariance estimators', () => {
       0.1,
     )
     const out = runAlgorithm(alg, { maxSteps: 10 })
-    expect(alg.deserialise?.(alg.serialise?.(out.state) ?? null)).toEqual(out.state)
+    expect(decodeState(alg, encodeState(alg, out.state) ?? null)).toEqual(out.state)
     expect(graphicalLassoEstimator({ alpha: 0.05 }).session({ x: clean }, { mode: 'eager' }).t).toBeGreaterThanOrEqual(
       1,
     )
@@ -216,7 +216,7 @@ describe('the graphical lasso', () => {
     }
     expect(Math.abs(state.gap)).toBeLessThan(1e-6)
     expect(graphicalLassoObjective(s, state.precision, 0.1)).toBeCloseTo(state.objective, 12)
-    expect(alg.deserialise?.(alg.serialise?.(state) ?? null)).toEqual(state)
+    expect(decodeState(alg, encodeState(alg, state) ?? null)).toEqual(state)
   })
 
   it('has more edges as the penalty falls, and the estimator agrees with the function', () => {

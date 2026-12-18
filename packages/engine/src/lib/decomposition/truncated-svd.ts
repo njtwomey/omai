@@ -17,8 +17,6 @@ import {
   divergedIfNotFinite,
   type ObservationOf,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
 } from '../trace/index.ts'
@@ -175,8 +173,6 @@ export function truncatedSvdAlgorithm(
       metrics: { explained: s.explainedVarianceRatio.reduce((a, v) => a + v, 0) },
       tensors: { components: { role: 'state', value: s.components.flat(), shape: [s.components.length, m.d] } },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as TruncatedSvdState,
   }
 }
 

@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { key as runKey } from '../../random/index.ts'
 import {
   type Algorithm,
+  decodeState,
+  encodeState,
   nullTracer,
   policies,
   recorder,
@@ -88,7 +90,7 @@ describe('elementary automata', () => {
     const names = new Set(rec.run().events.flatMap((e) => (e.type === 'metric' || e.type === 'tensor' ? [e.name] : [])))
     expect([...names].sort()).toEqual(['automaton/density', 'automaton/entropy', 'automaton/row'])
     const s = run(alg, 5)
-    expect(alg.deserialise?.(alg.serialise?.(s) ?? null)).toEqual(s)
+    expect(decodeState(alg, encodeState(alg, s) ?? null)).toEqual(s)
     expect(a.bitEntropy(0.5)).toBe(1)
   })
 })
@@ -171,7 +173,7 @@ describe('Life', () => {
     const resumed = runAlgorithm(alg, {
       seed: 3,
       maxSteps: 5,
-      start: { state: alg.serialise?.(mid), step: 10, serialised: true },
+      start: { state: encodeState(alg, mid), step: 10, serialised: true },
     }).state
     expect(Array.from(resumed.cells)).toEqual(Array.from(run(alg, 15, 3).cells))
   })

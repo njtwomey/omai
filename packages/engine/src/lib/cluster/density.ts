@@ -202,8 +202,6 @@ export function dbscanAlgorithm(
       metrics: { clusters: s.clusters, unlabelled: s.labels.filter((l) => l < 0).length },
       tensors: { labels: { role: 'state', value: s.labels, shape: [n] } },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as DbscanState,
   }
 }
 
@@ -489,8 +487,6 @@ export function opticsAlgorithm(
         },
       }
     },
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as OpticsState,
   }
 }
 
@@ -1655,8 +1651,6 @@ export function meanShiftAlgorithm(
       metrics: { moving: s.moving.filter((v) => v).length, ...(s.shift === undefined ? {} : { shift: s.shift }) },
       tensors: { seeds: { role: 'state', value: s.seeds.flat(), shape: [s.seeds.length, m.d] } },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as MeanShiftState,
   }
 }
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { key, normal, split } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, runAlgorithm } from '../trace/index.ts'
 import * as T from './index.ts'
 
 const BUMP = [0, 1.5, 3, 1.5, 0]
@@ -88,6 +88,6 @@ describe('shapelet discovery', () => {
     expect(run.steps).toBe(candidates)
     expect(run.state.skipped / run.state.work).toBeGreaterThan(0.1)
     const half = runAlgorithm(algorithm, { maxSteps: 7 })
-    expect(algorithm.deserialise?.(algorithm.serialise?.(half.state) as never)).toEqual(half.state)
+    expect(decodeState(algorithm, encodeState(algorithm, half.state) as never)).toEqual(half.state)
   })
 })

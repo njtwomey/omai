@@ -15,8 +15,6 @@ import {
   type ObservationOf,
   type RealSteps,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   tensor,
@@ -216,7 +214,5 @@ export function newtonFractal(options: NewtonOptions = {}): Algorithm<NewtonStat
         'basin/steps': { role: 'state', value: s.steps, shape: [grid.rows, grid.columns] },
       },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as NewtonState,
   }
 }

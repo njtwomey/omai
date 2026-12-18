@@ -22,8 +22,6 @@ import {
   type ObservationOf,
   type RealSteps,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannel,
   stepChannels,
   type TensorSteps,
@@ -315,8 +313,6 @@ export function agglomerativeAlgorithm(
         merges: { role: 'state', value: s.merges.flat(), shape: [s.merges.length, 4] },
       },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as AgglomerationState,
   }
 }
 
@@ -821,8 +817,6 @@ export function birchAlgorithm(
         tensors: { centres: { role: 'state', value: leaves.flatMap(centroidOf), shape: [leaves.length, m.d] } },
       }
     },
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as BirchState,
   }
 }
 

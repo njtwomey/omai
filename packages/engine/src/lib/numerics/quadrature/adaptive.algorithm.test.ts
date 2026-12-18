@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { grad } from '../../autodiff/index.ts'
 import { abs, exp, item, mul, neg, pow, sin, sqrt, square, sub, tensor } from '../../tensor/index.ts'
-import { policies, recorder, runAlgorithm, stateToJson } from '../../trace/index.ts'
+import { encodeState, policies, recorder, runAlgorithm, stateToJson } from '../../trace/index.ts'
 import { quad, quadAlgorithm, quadContract } from './adaptive.ts'
 
 describe('quad is a run of quadAlgorithm', () => {
@@ -78,7 +78,7 @@ describe('quadAlgorithm', () => {
     const alg = make()
     const whole = runAlgorithm(alg, { maxSteps: 50 })
     const half = runAlgorithm(alg, { maxSteps: 4 }).state
-    const stored = JSON.parse(JSON.stringify(alg.serialise?.(half)))
+    const stored = JSON.parse(JSON.stringify(encodeState(alg, half)))
     const rest = runAlgorithm(make(), { maxSteps: 46, start: { state: stored, step: 4, serialised: true } })
     expect(stateToJson(rest.state)).toEqual(stateToJson(whole.state))
     expect(whole.status).toBe('converged')

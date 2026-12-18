@@ -408,8 +408,6 @@ export function sAlgorithm(
         },
       }
     },
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as SState,
   }
 }
 

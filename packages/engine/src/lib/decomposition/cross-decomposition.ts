@@ -52,8 +52,6 @@ import {
   type ObservationOf,
   type RealSteps,
   type Steps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   traceFit,
@@ -293,8 +291,6 @@ export function plsAlgorithm(
       metrics: s.correlations.length === 0 ? {} : { correlation: s.correlations.at(-1) ?? 0 },
       tensors: { xWeights: { role: 'state', value: s.xWeights.flat(), shape: [s.xWeights.length, p] } },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as PlsState,
   }
 }
 

@@ -28,7 +28,7 @@ import {
   tensor,
   valueTypes,
 } from '../trace/index.ts'
-import { checkNumber, codec, resolveSeeds } from './_run.ts'
+import { checkNumber, resolveSeeds } from './_run.ts'
 import { type Graph, type NodeId, nodeIndex } from './graph.ts'
 import { adjacencyCsr } from './matrices.ts'
 
@@ -289,7 +289,6 @@ export function networkEpidemicAlgorithm(
         'epidemic/states': { role: 'state', value: s.status, shape: [n] },
       },
     }),
-    ...codec<NetworkEpidemicState>(),
   }
 }
 
@@ -687,7 +686,6 @@ export function independentCascadeAlgorithm(
     done: (s) => (s.wave > 0 && s.fresh === 0 ? 'completed' : undefined),
     reason: (s) => (s.wave > 0 && s.fresh === 0 ? `wave ${s.wave} activated no node` : undefined),
     observe: cascadeObserve,
-    ...codec<CascadeState>(),
   }
 }
 
@@ -779,7 +777,6 @@ export function linearThresholdAlgorithm(
     done: (s) => (s.wave > 0 && s.fresh === 0 ? 'completed' : undefined),
     reason: (s) => (s.wave > 0 && s.fresh === 0 ? `wave ${s.wave} activated no node` : undefined),
     observe: cascadeObserve,
-    ...codec<CascadeState>(),
   }
 }
 

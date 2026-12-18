@@ -19,8 +19,6 @@ import {
   type ObservationOf,
   type RealSteps,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannels,
 } from '../../trace/index.ts'
 import type { LearnData } from '../estimator.ts'
@@ -189,8 +187,6 @@ export function hartCondensingAlgorithm(
         },
       }
     },
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as HartState,
   }
 }
 

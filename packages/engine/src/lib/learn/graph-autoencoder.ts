@@ -474,8 +474,6 @@ function autoencoder<H extends GraphAutoencoderHyper, F>(
           },
           done: (s) => divergedIfNotFinite(s.loss),
           // With these a session keeps checkpoints: it seeks back to any step and resumes or forks from there.
-          serialise: (s) => stateToJson(s),
-          deserialise: (j) => stateFromJson(j) as GraphAutoencoderState,
         }
       },
       maxSteps: (h) => h.steps,

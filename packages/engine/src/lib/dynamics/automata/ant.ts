@@ -25,7 +25,7 @@ import {
   tensor,
   valueTypes,
 } from '../../trace/index.ts'
-import { codec, draws, mod, positiveInt } from './_core.ts'
+import { draws, mod, positiveInt } from './_core.ts'
 
 /** Options of {@link langtonsAnt}. */
 export interface AntOptions {
@@ -241,6 +241,5 @@ export function langtonsAnt(options: AntOptions = {}): Algorithm<AntState, AntPa
         },
       }
     },
-    ...codec<AntState>(),
   }
 }

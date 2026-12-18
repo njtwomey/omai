@@ -35,8 +35,6 @@ import {
   modes,
   type RealSteps,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   type TraceTarget,
@@ -339,8 +337,6 @@ const subgradientMode: ModeSpec<AnyStructuredProblem, StructuredSubgradientState
         }
         return state(w, avg, t, st.radius, st.x)
       },
-      serialise: (st) => stateToJson(st) as Json,
-      deserialise: (j) => stateFromJson(j) as StructuredSubgradientState,
     }
   },
   params: (st) => ({ x: Array.from(st.x) }),
@@ -441,8 +437,6 @@ const bcfwMode: ModeSpec<AnyStructuredProblem, StructuredBcfwState, VectorParams
         return state(w, avg, blocks, losses, loss, k, st.x)
       },
       done: (st) => (st.gap <= gapTol * Math.max(1, Math.abs(st.value)) ? 'converged' : undefined),
-      serialise: (st) => stateToJson(st) as Json,
-      deserialise: (j) => stateFromJson(j) as StructuredBcfwState,
     }
   },
   params: (st) => ({ x: Array.from(st.x) }),
@@ -637,8 +631,6 @@ function cuttingPlaneMode(
           return state({ ...working, alpha: solved.alpha }, solved.w, solved.dual, st.iterations + 1, st.x)
         },
         done: (st) => (st.pendingLosses.length === 0 ? 'converged' : undefined),
-        serialise: (st) => stateToJson(st) as Json,
-        deserialise: (j) => stateFromJson(j) as StructuredCuttingPlaneState,
       }
     },
     params: (st) => ({ x: Array.from(st.x) }),

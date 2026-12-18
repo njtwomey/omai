@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { standardNormal } from '../../testing/sampling.ts'
 import { key } from '../random/index.ts'
-import { policies, recorder, runAlgorithm } from '../trace/index.ts'
+import { encodeState, policies, recorder, runAlgorithm } from '../trace/index.ts'
 import { adaptContract } from './adaptation-contract.ts'
 import { randomWalkAdaptations, windowAdaptationForms } from './adaptation-options.ts'
 import { sampleChains } from './chains.ts'
@@ -51,7 +51,7 @@ describe('findReasonableStepSizeAlgorithm', () => {
     const part = runAlgorithm(alg, { maxSteps: 2 }).state
     const rest = runAlgorithm(alg, {
       maxSteps: 100,
-      start: { state: viaJson(alg.serialise?.(part) ?? null), step: 2, serialised: true },
+      start: { state: viaJson(encodeState(alg, part) ?? null), step: 2, serialised: true },
     })
     expect(rest.state).toEqual(whole.state)
     const rec = recorder()
@@ -85,7 +85,7 @@ describe('windowAdaptationAlgorithm', () => {
   it('serialises and resumes to the same end', () => {
     const whole = runAlgorithm(alg, { key: key(2), maxSteps: 120 })
     const part = runAlgorithm(alg, { key: key(2), maxSteps: 60 }).state
-    const stored = viaJson(alg.serialise?.(part) ?? null)
+    const stored = viaJson(encodeState(alg, part) ?? null)
     const rest = runAlgorithm(alg, { key: key(2), maxSteps: 120, start: { state: stored, step: 60, serialised: true } })
     expect(rest.state.windows).toBe(whole.state.windows)
     expect(rest.state.stepSize).toBeCloseTo(whole.state.stepSize, 9)
@@ -124,7 +124,7 @@ describe('randomWalkAdaptationAlgorithm', () => {
   it('serialises and resumes to the same end', () => {
     const whole = runAlgorithm(alg, { key: key(3), maxSteps: 200 })
     const part = runAlgorithm(alg, { key: key(3), maxSteps: 90 }).state
-    const stored = viaJson(alg.serialise?.(part) ?? null)
+    const stored = viaJson(encodeState(alg, part) ?? null)
     const rest = runAlgorithm(alg, { key: key(3), maxSteps: 200, start: { state: stored, step: 90, serialised: true } })
     expect(rest.state.logScale).toBeCloseTo(whole.state.logScale, 9)
     expect(Array.from(rest.state.shape ?? [])).toEqual(Array.from(whole.state.shape ?? []))

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { policies, recorder, runAlgorithm, stateToJson } from '../../trace/index.ts'
+import { encodeState, policies, recorder, runAlgorithm, stateToJson } from '../../trace/index.ts'
 import { poisson, poissonAlgorithm, poissonContract } from './finite-difference.ts'
 import { poissonMethods } from './finite-difference-options.ts'
 import { dirichlet, grid1d, grid2d } from './grids.ts'
@@ -41,7 +41,7 @@ describe('poissonAlgorithm', () => {
       const whole = runAlgorithm(alg, { maxSteps: 2000 })
       const half = runAlgorithm(alg, { maxSteps: 5 })
       expect(half.steps).toBe(5)
-      const stored = JSON.parse(JSON.stringify(alg.serialise?.(half.state)))
+      const stored = JSON.parse(JSON.stringify(encodeState(alg, half.state)))
       const rest = runAlgorithm(alg, { maxSteps: 2000, start: { state: stored, step: 5, serialised: true } })
       expect(stateToJson(rest.state)).toEqual(stateToJson(whole.state))
       expect(rest.steps).toBe(whole.steps)

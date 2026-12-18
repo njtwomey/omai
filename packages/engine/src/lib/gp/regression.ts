@@ -56,8 +56,6 @@ import {
   defineContract,
   derived,
   scalar,
-  stateFromJson,
-  stateToJson,
   steps,
   tensor,
 } from '../trace/index.ts'
@@ -479,8 +477,6 @@ export const gpRegression: ObservableEstimator<
           ...(s.inner === null ? {} : { gradNorm: gradNormOf(s.inner) }),
         },
       }),
-      serialise: (s) => stateToJson(s),
-      deserialise: (j) => stateFromJson(j) as GpState,
     }
   },
   maxSteps: (h) => (h.restarts + 1) * h.maxIter + 1,

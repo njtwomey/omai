@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { policies, recorder, runAlgorithm } from '../trace/index.ts'
+import { encodeState, policies, recorder, runAlgorithm } from '../trace/index.ts'
 import { lempelZivComplexity, lempelZivComplexityAlgorithm } from './complexity.ts'
 import { lz77Algorithm, lz77Decode, lz77Encode, lzContract } from './dictionary-coding.ts'
 import { lz77Windows, reedSolomonFields } from './dictionary-coding-options.ts'
@@ -27,7 +27,7 @@ describe('lz77Algorithm', () => {
     const part = runAlgorithm(alg, { maxSteps: 6 }).state
     const rest = runAlgorithm(alg, {
       maxSteps: 100,
-      start: { state: viaJson(alg.serialise?.(part) ?? null), step: 6, serialised: true },
+      start: { state: viaJson(encodeState(alg, part) ?? null), step: 6, serialised: true },
     })
     expect(rest.state).toEqual(whole.state)
     const rec = recorder()
@@ -61,7 +61,7 @@ describe('lempelZivComplexityAlgorithm', () => {
     const part = runAlgorithm(alg, { maxSteps: 5 }).state
     const rest = runAlgorithm(alg, {
       maxSteps: 400,
-      start: { state: viaJson(alg.serialise?.(part) ?? null), step: 5, serialised: true },
+      start: { state: viaJson(encodeState(alg, part) ?? null), step: 5, serialised: true },
     })
     expect(rest.state).toEqual(whole.state)
   })
@@ -118,7 +118,7 @@ describe('rsDecodeAlgorithm', () => {
     const part = runAlgorithm(alg, { maxSteps: 2 }).state
     const rest = runAlgorithm(alg, {
       maxSteps: 20,
-      start: { state: viaJson(alg.serialise?.(part) ?? null), step: 2, serialised: true },
+      start: { state: viaJson(encodeState(alg, part) ?? null), step: 2, serialised: true },
     })
     expect(rest.state).toEqual(whole.state)
     const rec = recorder()

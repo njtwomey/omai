@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { defineEstimator, matrixView, NOTHING_TO_OBSERVE } from '../learn/index.ts'
 import { tensor } from '../tensor/index.ts'
-import { policies, recorder, runAlgorithm } from '../trace/index.ts'
+import { encodeState, policies, recorder, runAlgorithm } from '../trace/index.ts'
 import {
   exponentiatedGradientAlgorithm,
   exponentiatedGradientReduction,
@@ -73,7 +73,7 @@ describe('exponentiatedGradientAlgorithm', () => {
     const alg = exponentiatedGradientAlgorithm(stump, data, options)
     const whole = runAlgorithm(alg, { maxSteps: 8 })
     const half = runAlgorithm(alg, { maxSteps: 3 }).state
-    const stored = viaJson(alg.serialise?.(half) ?? null)
+    const stored = viaJson(encodeState(alg, half) ?? null)
     const rest = runAlgorithm(exponentiatedGradientAlgorithm(stump, data, options), {
       maxSteps: 5,
       start: { state: stored, step: 3, serialised: true },
@@ -111,7 +111,7 @@ describe('gridReductionAlgorithm', () => {
     const alg = gridReductionAlgorithm(stump, data, { gridSize: 5 })
     const whole = runAlgorithm(alg, { maxSteps: 10 }).state
     const half = runAlgorithm(alg, { maxSteps: 2 }).state
-    const stored = viaJson(alg.serialise?.(half) ?? null)
+    const stored = viaJson(encodeState(alg, half) ?? null)
     const rest = runAlgorithm(alg, { maxSteps: 8, start: { state: stored, step: 2, serialised: true } }).state
     expect(rest).toEqual(whole)
   })

@@ -20,8 +20,6 @@ import {
   divergedIfNotFinite,
   type ObservationOf,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
 } from '../trace/index.ts'
@@ -284,8 +282,6 @@ export function nonlinearShrinkageAlgorithm(
         shrunkEigenvalues: { role: 'state', value: s.shrunkEigenvalues, shape: [p] },
       },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as NonlinearShrinkageState,
   }
 }
 

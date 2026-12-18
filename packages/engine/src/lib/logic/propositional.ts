@@ -15,8 +15,6 @@ import {
   type RealSteps,
   runAlgorithm,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
 } from '../trace/index.ts'
 import { type Cnf, cdcl } from './sat.ts'
@@ -1018,8 +1016,6 @@ export function quineMcCluskeyAlgorithm(
       return { ...s, phase: 'done', chosen: [...chosen].sort((a, b) => a - b) }
     },
     done: (s) => (s.phase === 'done' ? 'converged' : undefined),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as QuineMcCluskeyState,
   }
 }
 

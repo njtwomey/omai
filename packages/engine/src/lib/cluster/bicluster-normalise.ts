@@ -14,8 +14,6 @@ import {
   type ObservationOf,
   type RealSteps,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   toleranceStop,
@@ -169,8 +167,6 @@ export function bistochasticNormalizeAlgorithm(
       metrics: Number.isFinite(s.distance) ? { distance: s.distance } : {},
       tensors: { matrix: { role: 'state', value: s.matrix.flat(), shape: [n, d] } },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as BistochasticState,
   }
 }
 

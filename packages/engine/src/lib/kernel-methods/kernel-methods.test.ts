@@ -9,7 +9,7 @@ import { gpRegression } from '../gp/regression.ts'
 import { effectiveDimension, linearKernel, maternKernel, pairwiseKernels, rbfKernel } from '../kernels/index.ts'
 import { inv, solve } from '../numerics/linalg/index.ts'
 import { add, eye, item, mul, tensor, toFlat } from '../tensor/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, runAlgorithm } from '../trace/index.ts'
 import {
   createKrlsState,
   hatDiagonal,
@@ -269,7 +269,7 @@ describe('kernel recursive least squares', () => {
     const result = runAlgorithm(alg, { maxSteps: 100 })
     expect(result.steps).toBe(40)
     expect(result.status).toBe('completed')
-    const round = alg.deserialise?.(JSON.parse(JSON.stringify(alg.serialise?.(result.state))))
+    const round = decodeState(alg, JSON.parse(JSON.stringify(encodeState(alg, result.state))))
     expect(round).toEqual(result.state)
     const session = krls.with({ aldThreshold: 0.05, budget: 12, gamma: 0.8 }).session(data)
     session.advance({ steps: 10 })

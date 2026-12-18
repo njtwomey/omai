@@ -19,8 +19,6 @@ import {
   runAlgorithm,
   type Stepped,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannel,
   stepChannels,
   type TraceTarget,
@@ -278,8 +276,6 @@ export function eliminationOrderAlgorithm(
       }
     },
     done: (s) => (s.remaining.length === 0 ? 'converged' : undefined),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as EliminationState,
   }
 }
 
@@ -450,8 +446,6 @@ export function maximumCardinalitySearchAlgorithm(
       return { weight, order: [...s.order, best] }
     },
     done: (s) => (Object.keys(s.weight).length === 0 ? 'converged' : undefined),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as CardinalitySearchState,
   }
 }
 

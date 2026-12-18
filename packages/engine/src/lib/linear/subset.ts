@@ -17,8 +17,6 @@ import {
   channels,
   type ObservationOf,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
 } from '../trace/index.ts'
@@ -346,8 +344,6 @@ export function subsetAlgorithm(
         },
       },
     }),
-    serialise: (s) => stateToJson(s) as Json,
-    deserialise: (j) => stateFromJson(j) as SubsetState,
   }
 }
 

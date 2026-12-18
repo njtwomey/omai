@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { plantedRules } from '../../testing/rules.ts'
 import { key } from '../random/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, runAlgorithm } from '../trace/index.ts'
 import { fitCovering, fitRipper, ripperAlgorithm, ripperClassifier, ruleSetDescriptionLength } from './index.ts'
 
 describe('description length', () => {
@@ -64,7 +64,7 @@ describe('RIPPER', () => {
     const { state, steps } = runAlgorithm(alg, { maxSteps: 300, seed: 1 })
     expect(state.phase).toBe('done')
     expect(steps).toBeGreaterThan(state.rules.length)
-    const back = alg.deserialise?.(JSON.parse(JSON.stringify(alg.serialise?.(state))))
+    const back = decodeState(alg, JSON.parse(JSON.stringify(encodeState(alg, state))))
     expect(back).toEqual(state)
   })
 

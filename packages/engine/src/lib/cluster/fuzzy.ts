@@ -15,8 +15,6 @@ import {
   divergedIfNotFinite,
   type ObservationOf,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   toleranceStop,
@@ -192,8 +190,6 @@ export function fuzzyCMeansAlgorithm(
         memberships: { role: 'state', value: s.memberships, shape: [v.n, c] },
       },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as FuzzyState,
   }
 }
 

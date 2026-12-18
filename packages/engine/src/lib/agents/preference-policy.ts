@@ -83,8 +83,6 @@ import {
   type Run,
   type Session,
   type StandardChannels,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   valueTypes,
@@ -472,8 +470,6 @@ export function preferencePolicyAlgorithm(
         probabilities: { role: 'state', value: s.probabilities },
       },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as PreferencePolicyState,
   }
 }
 

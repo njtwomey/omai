@@ -770,8 +770,6 @@ export function convolutionalDictionaryLearningAlgorithm(
         codes: { role: 'state', value: s.codes, shape: [K, M] },
       },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as ConvolutionalDictionaryState,
   }
 }
 

@@ -21,8 +21,6 @@ import {
   type RealSteps,
   runAlgorithm,
   type Stepped,
-  stateFromJson,
-  stateToJson,
   stepChannel,
   stepChannels,
   type TensorSteps,
@@ -331,8 +329,6 @@ export function larsAlgorithm(design: Design, options: LarsOptions = {}): Algori
       tensors: { coefficients: { role: 'param', value: s.coef, shape: [d] } },
       messages: s.lastEvents.map((e) => ({ kind: 'event', payload: { kind: e.kind, feature: e.feature } })),
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as LarsState,
   }
 }
 

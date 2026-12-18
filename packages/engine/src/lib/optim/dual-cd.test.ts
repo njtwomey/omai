@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { key, normal } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
-import { recorder, runAlgorithm, untimed } from '../trace/index.ts'
+import { decodeState, encodeState, recorder, runAlgorithm, untimed } from '../trace/index.ts'
 import { type DualCdLoss, linearSvmDualCd, linearSvmDualCdAlgorithm } from './dual-cd.ts'
 import { svcDual } from './smo.ts'
 
@@ -124,7 +124,7 @@ describe('linear SVM by dual coordinate descent', () => {
     const alg = linearSvmDualCdAlgorithm(x, y, 1, { tol: 1e-8 })
     const full = runAlgorithm(alg, { maxSteps: 40, key: key(7) })
     const half = runAlgorithm(alg, { maxSteps: 5, key: key(7) })
-    const restored = alg.deserialise?.(JSON.parse(JSON.stringify(alg.serialise?.(half.state))))
+    const restored = decodeState(alg, JSON.parse(JSON.stringify(encodeState(alg, half.state))))
     const rest = runAlgorithm(alg, { maxSteps: 35, key: key(7), start: { state: restored, step: 5 } })
     expect(Array.from(rest.state.w)).toEqual(Array.from(full.state.w))
   })

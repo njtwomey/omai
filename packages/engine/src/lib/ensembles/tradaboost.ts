@@ -26,7 +26,7 @@ import { encodeLabels, matrixView, rowsOf } from '../learn/validation.ts'
 import { foldIn } from '../random/index.ts'
 import { bool, dict, int, real } from '../space/index.ts'
 import { asTensor, fromStorage, stack, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channelWriter, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channelWriter } from '../trace/index.ts'
 import { decisionTreeClassifier } from '../trees/decision-tree.ts'
 import {
   TRADABOOST_FIT,
@@ -333,8 +333,6 @@ export function trAdaBoostClassifier<E extends Estimator = Estimator>(
       },
       done: (s) => (s.members.length >= h.rounds ? 'completed' : undefined),
       reason: () => `all ${h.rounds} rounds done`,
-      serialise: (s) => stateToJson(s),
-      deserialise: (j) => stateFromJson(j) as TrAdaBoostState,
     }
   }
   return holding(

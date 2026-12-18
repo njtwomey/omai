@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { key } from '../../random/index.ts'
 import { add, item, mul, sin, sliceAxis, stack, sum, toFlat, type Value } from '../../tensor/index.ts'
-import { policies, recorder, runAlgorithm, stateToJson } from '../../trace/index.ts'
+import { encodeState, policies, recorder, runAlgorithm, stateToJson } from '../../trace/index.ts'
 import { kalmanFilter } from './kalman.ts'
 import {
   ensembleFilterContract,
@@ -111,7 +111,7 @@ describe('nonlinear Kalman algorithms', () => {
       const whole = runAlgorithm(alg, { maxSteps: zs.length }).state
       const half = runAlgorithm(alg, { maxSteps: 3 }).state
       expect(half.t).toBe(3)
-      const stored = JSON.parse(JSON.stringify(alg.serialise?.(half)))
+      const stored = JSON.parse(JSON.stringify(encodeState(alg, half)))
       const rest = runAlgorithm(alg, { maxSteps: 3, start: { state: stored, step: 3, serialised: true } })
       expect(rest.steps).toBe(zs.length)
       expect(stateToJson(rest.state)).toEqual(stateToJson(whole))

@@ -36,8 +36,6 @@ import {
   runAlgorithm,
   type StepContext,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   tensor,
@@ -318,8 +316,6 @@ export function fsolveAlgorithm(
     },
     done: (s) => statusOfSystem(s, max),
     reason: (_s, _t, status) => systemReason(status, max),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as SystemState,
   }
 }
 
@@ -434,8 +430,6 @@ export function broydenAlgorithm(
     },
     done: (s) => statusOfSystem(s, max),
     reason: (_s, _t, status) => systemReason(status, max),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as SystemState,
   }
 }
 
@@ -641,8 +635,6 @@ export function fixedPointAlgorithm(
     },
     done: (s): RunStatus | undefined => statusOfSystem(s, max),
     reason: (_s, _t, status) => systemReason(status, max),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as FixedPointState,
   }
 }
 

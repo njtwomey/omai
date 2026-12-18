@@ -1,6 +1,6 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
-import { runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, runAlgorithm } from '../trace/index.ts'
 import {
   alcTableauAlgorithm,
   type Concept,
@@ -60,7 +60,7 @@ describe('satisfiability', () => {
     const { state, steps } = runAlgorithm(alg, { maxSteps: 100, seed: 0 })
     expect(state.status).toBe('unsatisfiable')
     expect(steps).toBeGreaterThan(3)
-    expect(alg.deserialise?.(JSON.parse(JSON.stringify(alg.serialise?.(state))))).toEqual(state)
+    expect(decodeState(alg, JSON.parse(JSON.stringify(encodeState(alg, state))))).toEqual(state)
   })
 })
 

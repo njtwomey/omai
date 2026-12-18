@@ -44,8 +44,6 @@ import {
   channels,
   type ObservationOf,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
 } from '../trace/index.ts'
@@ -281,8 +279,6 @@ export function ojaPcaAlgorithm(x: TensorLike, options: OjaOptions): Algorithm<O
       metrics: { captured: s.captured, rate: rate / (1 + decay * Math.max(0, s.batch - 1)), seen: s.seen },
       tensors: { components: { role: 'state', value: s.components } },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as OjaState,
   }
 }
 

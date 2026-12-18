@@ -7,7 +7,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import type { TensorLike } from '../tensor/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson, toleranceStop } from '../trace/index.ts'
+import { type Algorithm, channels, toleranceStop } from '../trace/index.ts'
 import { finiteVectorFrom, matrixFrom, vectorFrom } from './_programming.ts'
 import { denseMatrix, type SmoMatrix } from './_smo-matrix.ts'
 import { TAU, updatePair } from './_smo-update.ts'
@@ -293,8 +293,6 @@ export function smoCore(source: SmoSource, options: SmoOptions): Algorithm<SmoSt
       status === 'converged'
         ? toleranceStop('largest violation of the optimality conditions below tolerance', s.violation, eps)
         : undefined,
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as SmoState,
     observe: (s) => ({
       metrics: {
         objective: objectiveOf(s.alpha, s.grad, p),
@@ -441,8 +439,6 @@ export function nuSmoCore(source: SmoNuSource, options: Pick<SmoOptions, 'tol'>)
       status === 'converged'
         ? toleranceStop('largest violation of the optimality conditions below tolerance', s.violation, eps)
         : undefined,
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as SmoState,
     observe: (s) => ({
       metrics: {
         objective: objectiveOf(s.alpha, s.grad, p),

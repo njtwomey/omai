@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { key, normal, permutation } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
-import { recorder, runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, recorder, runAlgorithm } from '../trace/index.ts'
 import {
   bayesianCoreset,
   bayesianCoresetAlgorithm,
@@ -26,7 +26,7 @@ describe('coresets', () => {
 
     const alg = kCenterGreedyAlgorithm(pts, 3, { seedIndex: 0 })
     const res = runAlgorithm(alg, { maxSteps: 2 })
-    const restored = alg.deserialise?.(JSON.parse(JSON.stringify(alg.serialise?.(res.state))))
+    const restored = decodeState(alg, JSON.parse(JSON.stringify(encodeState(alg, res.state))))
     expect(restored?.selected).toEqual([0, 3])
   })
 
@@ -60,8 +60,8 @@ describe('coresets', () => {
 
     const alg = herdingAlgorithm(pts, 3, { gamma })
     const res = runAlgorithm(alg, { maxSteps: 2 })
-    const json = JSON.parse(JSON.stringify(alg.serialise?.(res.state)))
-    expect(alg.deserialise?.(json)?.selected).toEqual(res.state.selected)
+    const json = JSON.parse(JSON.stringify(encodeState(alg, res.state)))
+    expect(decodeState(alg, json)?.selected).toEqual(res.state.selected)
   })
 
   it('kCenterGreedy is a 2-approximation of the best covering radius, and covers around fixed centres', () => {
@@ -158,7 +158,7 @@ describe('coresets', () => {
 
     const alg = bayesianCoresetAlgorithm(L, 2, { centre: true })
     const res = runAlgorithm(alg, { maxSteps: 1 })
-    const json = JSON.parse(JSON.stringify(alg.serialise?.(res.state)))
-    expect(alg.deserialise?.(json)?.step).toBe(1)
+    const json = JSON.parse(JSON.stringify(encodeState(alg, res.state)))
+    expect(decodeState(alg, json)?.step).toBe(1)
   })
 })

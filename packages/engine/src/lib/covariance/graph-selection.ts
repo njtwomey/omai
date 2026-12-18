@@ -37,8 +37,6 @@ import {
   type ObservationOf,
   type RealSteps,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   type TraceTarget,
@@ -596,8 +594,6 @@ export function graphicalLassoSelectionAlgorithm(
             : { precision: { role: 'param', value: st.precision.flat(), shape: [p, p] } },
       }
     },
-    serialise: (st) => stateToJson(st),
-    deserialise: (j) => stateFromJson(j) as PenaltySelectionState,
   }
 }
 

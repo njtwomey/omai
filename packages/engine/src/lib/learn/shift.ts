@@ -15,8 +15,6 @@ import {
   type ObservationOf,
   type RealSteps,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
 } from '../trace/index.ts'
@@ -422,8 +420,6 @@ export function emPriorAdjustmentAlgorithm(
         'estimate/priors': { role: 'state', value: s.priors, shape: [k] },
       },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as EmPriorAdjustmentState,
   }
 }
 

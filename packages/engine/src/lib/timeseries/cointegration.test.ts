@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { key, normal, split } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, runAlgorithm } from '../trace/index.ts'
 import * as T from './index.ts'
 
 /** Two cointegrated walks (y = 1.5 x + AR(1) spread) and a free walk, from a key. */
@@ -76,7 +76,7 @@ describe('VECM', () => {
   it('serialises the state of the traced fit and resumes it', () => {
     const alg = T.vecmAlgorithm(T.vecmProblem(rows, { rank: 1 }), { solver: { kind: 'bfgs', gradTol: 1e-9 } })
     const run = runAlgorithm(alg, { maxSteps: 3 })
-    const back = alg.deserialise?.(alg.serialise?.(run.state) as never)
+    const back = decodeState(alg, encodeState(alg, run.state) as never)
     expect(back?.u).toEqual(run.state.u)
   })
   it('forecasts by iterating the VAR form: the spread forecast reverts towards its mean', () => {

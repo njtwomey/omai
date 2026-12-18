@@ -21,8 +21,6 @@ import {
   type ObservationOf,
   type RealSteps,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TraceTarget,
   traceFit,
@@ -929,8 +927,6 @@ export function doubleMachineLearningAlgorithm(
     observe: (s): ObservationOf<DoubleMachineLearningChannels> => ({
       metrics: { fold: s.fold, ...(s.fold > 0 ? { estimate: s.estimate, standardError: s.standardError } : {}) },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as DmlState,
   }
 }
 

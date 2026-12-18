@@ -45,8 +45,6 @@ import {
   type ObservationOf,
   type RealSteps,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   tensor as tensorSource,
@@ -315,7 +313,5 @@ export function grpoAlgorithm(task: GrpoTask, options: GrpoOptions = {}): Algori
     },
     // The numbers of a step are the contract's paths, labelled with the step that drew the batch.
     observe: (s): ObservationOf<GrpoChannels> => ({ tensors: { logits: { role: 'param', value: s.logits } } }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as GrpoState,
   }
 }

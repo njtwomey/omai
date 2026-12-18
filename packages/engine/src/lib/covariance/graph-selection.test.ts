@@ -6,7 +6,7 @@ import { kFold } from '../learn/model-selection/index.ts'
 import { key } from '../random/index.ts'
 import { empiricalCovariance } from '../stats/index.ts'
 import { toArray } from '../tensor/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, runAlgorithm } from '../trace/index.ts'
 import { adaptiveGraphicalLasso } from './adaptive-graphical-lasso.ts'
 import { edgeRecovery, precisionGraph } from './evaluation.ts'
 import {
@@ -215,7 +215,7 @@ describe('the selection as a traced run', () => {
     expect(run.status).toBe('completed')
     expect(run.state.stage).toBe('done')
     expect(run.state.entries.map((e) => e.alpha)).toEqual([0.4, 0.2, 0.1])
-    const restored = algorithm.deserialise?.(algorithm.serialise?.(run.state) ?? null)
+    const restored = decodeState(algorithm, encodeState(algorithm, run.state) ?? null)
     expect(restored?.chosen).toBe(run.state.chosen)
   })
 

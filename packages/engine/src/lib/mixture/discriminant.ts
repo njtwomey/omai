@@ -48,8 +48,6 @@ import {
   divergedIfNotFinite,
   type ObservationOf,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
 } from '../trace/index.ts'
@@ -289,8 +287,6 @@ export function mixtureDiscriminantAlgorithm(
         covariances: { role: 'param', value: s.covariances, shape: [K * R, m.d, m.d] },
       },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as MixtureDiscriminantState,
   }
 }
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { gamma } from '../dists/index.ts'
 import { foldIn, key, uniform } from '../random/index.ts'
-import { policies, recorder, runAlgorithm, stateToJson } from '../trace/index.ts'
+import { encodeState, policies, recorder, runAlgorithm, stateToJson } from '../trace/index.ts'
 import { historyArray } from './paths.ts'
 import { pointProcess, pointProcesses } from './point-process-options.ts'
 import {
@@ -78,7 +78,7 @@ describe('the point-process algorithms: state, paths, invariants', () => {
       const alg = build()
       const whole = runAlgorithm(alg, { key: key(4), maxSteps: 10_000 })
       const half = runAlgorithm(alg, { key: key(4), maxSteps: 5 }).state
-      const stored = JSON.parse(JSON.stringify(alg.serialise?.(half)))
+      const stored = JSON.parse(JSON.stringify(encodeState(alg, half)))
       const rest = runAlgorithm(alg, {
         key: key(4),
         maxSteps: 9_995,

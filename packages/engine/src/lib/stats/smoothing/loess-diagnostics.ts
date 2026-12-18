@@ -44,8 +44,6 @@ import {
   type ObservationOf,
   type RealSteps,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
 } from '../../trace/index.ts'
@@ -239,8 +237,6 @@ export function loessAlgorithm(
               robustness: { role: 'state', value: s.robustness, shape: [rows] },
             },
           },
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as LoessState,
   }
 }
 

@@ -16,8 +16,6 @@ import {
   type RealSteps,
   type RunStatus,
   type StepContext,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   type TraceSchema,
@@ -147,7 +145,5 @@ export function flowAlgorithm<K extends string = string>(
       return s.y.some(Number.isNaN) ? lost : (options.stop?.(s.t, s.y) ?? lost)
     },
     reason: (_s, _t, status) => (status === 'completed' ? `the last of ${steps} steps was taken` : undefined),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j: Json) => stateFromJson(j) as FlowState,
   }
 }

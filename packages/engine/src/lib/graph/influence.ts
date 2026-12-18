@@ -24,7 +24,7 @@ import {
   stepChannels,
   valueTypes,
 } from '../trace/index.ts'
-import { checkNumber, codec } from './_run.ts'
+import { checkNumber } from './_run.ts'
 import { type Graph, type NodeId, nodeIndex } from './graph.ts'
 
 /** The two diffusion models whose spread is a reachability in a random graph: independent cascade and linear threshold. */
@@ -433,6 +433,5 @@ export function influenceMaximisationAlgorithm(
           : { messages: [{ kind: 'seeding/seed', payload: { node, gain: s.gains[s.gains.length - 1] ?? 0 } }] }),
       }
     },
-    ...codec<InfluenceState>(),
   }
 }

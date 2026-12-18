@@ -67,8 +67,6 @@ import {
   type Run,
   type RunStatus,
   session,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
 } from '../../trace/index.ts'
@@ -580,8 +578,6 @@ export function neuralPosteriorMethod(
         },
         reason: (_s, _t, status: RunStatus) =>
           status === 'converged' ? `the held-out loss has not improved in ${patience} checks` : undefined,
-        serialise: (s) => stateToJson(s),
-        deserialise: (j) => stateFromJson(j) as NpeState,
       }
     },
   })

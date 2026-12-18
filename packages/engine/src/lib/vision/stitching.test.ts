@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { key, uniform } from '../random/index.ts'
 import { add, stack, type Tensor, tensor, toArray, toFlat } from '../tensor/index.ts'
-import { observedRun, runAlgorithm } from '../trace/index.ts'
+import { encodeState, observedRun, runAlgorithm } from '../trace/index.ts'
 import { reconstructFromPatches2d } from './patches.ts'
 import { cutTiles, stitchAlgorithm, stitchChannels, stitchTiles, type TileBlend, tileWindow } from './stitching.ts'
 
@@ -87,7 +87,7 @@ describe('cutting and stitching tiles', () => {
     const half = runAlgorithm(algorithm, { maxSteps: 2 })
     const rest = runAlgorithm(algorithm, {
       maxSteps: 20,
-      start: { step: 2, state: algorithm.serialise?.(half.state), serialised: true },
+      start: { step: 2, state: encodeState(algorithm, half.state), serialised: true },
     })
     expect(rest.state.step).toBe(cut.offsets.length)
     expect(toArray(rest.state.total)).toEqual(toArray(whole.state.total))

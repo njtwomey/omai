@@ -3,7 +3,7 @@ import { gaussianNB, logisticRegression } from '../../testing/learn.ts'
 import { solve } from '../numerics/linalg/index.ts'
 import { foldIn, key, normal } from '../random/index.ts'
 import { fromStorage, toFlat } from '../tensor/index.ts'
-import { recorder, runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, recorder, runAlgorithm } from '../trace/index.ts'
 import {
   classifierDensityRatio,
   kliep,
@@ -136,7 +136,7 @@ describe('KLIEP', () => {
     const alg = kliepAlgorithm(train, test, { sigma: 0.8, nCentres: 20 })
     const run = runAlgorithm(alg, { maxSteps: 3, tracer: rec })
     expect(run.steps).toBe(3)
-    const revived = alg.deserialise?.(JSON.parse(JSON.stringify(alg.serialise?.(run.state))))
+    const revived = decodeState(alg, JSON.parse(JSON.stringify(encodeState(alg, run.state))))
     expect((revived as { iteration: number }).iteration).toBe(3)
     const lb = kliepAlgorithm(train, test, { sigma: 0.8, nCentres: 20, solver: { kind: 'lbfgs' } })
     expect(lb.name).toBeDefined()

@@ -28,15 +28,7 @@ import { encodeLabels, matrixView, rowsOf, takeData, targetVector } from '../lea
 import { foldIn, type Key, permutation } from '../random/index.ts'
 import { dict, int } from '../space/index.ts'
 import { asTensor, fromStorage, stack, type Tensor, type TensorLike, toArray, toFlat } from '../tensor/index.ts'
-import {
-  type Algorithm,
-  type Contract,
-  channelWriter,
-  defineContract,
-  derived,
-  stateFromJson,
-  stateToJson,
-} from '../trace/index.ts'
+import { type Algorithm, type Contract, channelWriter, defineContract, derived } from '../trace/index.ts'
 import { decisionTreeClassifier, decisionTreeRegressor } from '../trees/decision-tree.ts'
 import { memberProba, stagesFromRun, stagesOf } from './_stages.ts'
 import {
@@ -408,8 +400,6 @@ function stackingEstimator(name: string, classifier: boolean, defaults: Stacking
         if (status === 'diverged') return BROKEN_BASE
         return stack ? `all ${nBases} base estimators and the final one fitted` : `all ${nBases} base estimators fitted`
       },
-      serialise: (s) => stateToJson(s),
-      deserialise: (j) => stateFromJson(j) as StackingState,
     }
   }
   return observable<

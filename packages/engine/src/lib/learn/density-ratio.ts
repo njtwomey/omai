@@ -38,8 +38,6 @@ import {
   type ObservationOf,
   type RealSteps,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
 } from '../trace/index.ts'
@@ -415,8 +413,6 @@ const projectedGradient: ModeSpec<KliepProblem, KliepState, KliepParams> = {
           tensors: { 'ratio/estimate': { role: 'state', value: wTr, shape: [wTr.length] } },
         }
       },
-      serialise: (s) => stateToJson(s),
-      deserialise: (j) => stateFromJson(j) as KliepState,
     }
   },
   params: (s) => ({ x: Array.from(s.alpha), scale: 'alpha' }),
@@ -692,8 +688,6 @@ const closedForm: ModeSpec<UlsifProblem, { readonly theta: Float64Array; readonl
       return { theta: Float64Array.from(theta), solved: true }
     },
     done: (s) => (s.solved ? 'converged' : undefined),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as { readonly theta: Float64Array; readonly solved: boolean },
   }),
   params: (s) => ({ x: Array.from(s.theta) }),
 }

@@ -39,8 +39,6 @@ import {
   divergedIfNotFinite,
   onlyWhen,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
 } from '../trace/index.ts'
@@ -374,7 +372,5 @@ export function scoreDistillationAlgorithm(
         ...(s.iteration === 0 ? {} : { gradient: { role: 'grad' as const, value: s.gradient } }),
       },
     }),
-    serialise: stateToJson,
-    deserialise: (j) => stateFromJson(j) as ScoreDistillationState,
   }
 }

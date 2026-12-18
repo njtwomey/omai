@@ -7,7 +7,7 @@
  * by side on the same integrand, one batch of draws per step. Importance sampling is in `importance.ts`.
  */
 
-import { type Estimate, type Json, meanOf, OmaiError, varianceOf } from '../base/index.ts'
+import { type Estimate, meanOf, OmaiError, varianceOf } from '../base/index.ts'
 import { solve } from '../numerics/linalg/index.ts'
 import { foldIn, halton, type Key, normal, scrambledSobol, uniform } from '../random/index.ts'
 import { tensor, toFlat } from '../tensor/index.ts'
@@ -18,8 +18,6 @@ import {
   divergedIfNotFinite,
   type ObservationOf,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
 } from '../trace/index.ts'
 
@@ -806,7 +804,5 @@ export function varianceReductionAlgorithm(
         },
       }
     },
-    serialise: (s) => stateToJson(s),
-    deserialise: (j: Json) => stateFromJson(j) as VarianceReductionState,
   }
 }

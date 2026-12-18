@@ -39,8 +39,6 @@ import {
   Log,
   type ObservableMethod,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
 } from '../../trace/index.ts'
 import { constrainDraws } from '../density.ts'
@@ -234,8 +232,6 @@ function ladderMethod(
           },
           done: (s, t) => inner.done?.(s.smc, t),
           reason: (s, t, status) => inner.reason?.(s.smc, t, status),
-          serialise: (s) => stateToJson(s),
-          deserialise: (j: Json) => stateFromJson(j) as LadderState,
         }
       },
     },
@@ -568,8 +564,6 @@ export function bridgeSamplingMethod(
               ? 'the log posterior density of the chain is not a number'
               : 'the estimate of the log evidence is not finite'
           },
-          serialise: (s) => stateToJson(s),
-          deserialise: (j: Json) => stateFromJson(j) as BridgeState,
         }
       },
     },
@@ -822,8 +816,6 @@ export function importanceEvidenceMethod(
             if (status === 'failed') return `all ${s.logWeights.length} draws have zero likelihood`
             return `the ${s.logWeights.length} draws asked for were taken`
           },
-          serialise: (s) => stateToJson(s),
-          deserialise: (j: Json) => stateFromJson(j) as ImportanceEvidenceState,
         }
         return algorithm
       },

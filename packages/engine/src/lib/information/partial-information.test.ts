@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { add, div, item, mul, reshape, sum, tensor, toFlat, transpose, type Value } from '../tensor/index.ts'
-import { observedRun, runAlgorithm } from '../trace/index.ts'
+import { encodeState, observedRun, runAlgorithm } from '../trace/index.ts'
 import * as I from './index.ts'
 import { brojaChannels } from './partial-information.ts'
 
@@ -192,7 +192,7 @@ describe('brojaAlgorithm', () => {
     const whole = runAlgorithm(algorithm, { maxSteps: 3000 })
     expect(whole.status).toBe('converged')
     const first = runAlgorithm(algorithm, { maxSteps: 40 })
-    const stored = JSON.parse(JSON.stringify(algorithm.serialise?.(first.state)))
+    const stored = JSON.parse(JSON.stringify(encodeState(algorithm, first.state)))
     const resumed = runAlgorithm(algorithm, {
       maxSteps: 3000,
       start: { state: stored, step: first.state.iteration, serialised: true },

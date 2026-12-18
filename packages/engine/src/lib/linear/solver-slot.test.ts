@@ -3,7 +3,7 @@ import { matrixView } from '../learn/index.ts'
 import { smoothSolverConfig } from '../optim/index.ts'
 import { key } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
-import { type Algorithm, runAlgorithm } from '../trace/index.ts'
+import { type Algorithm, encodeState, runAlgorithm } from '../trace/index.ts'
 import { mixedAlgorithm, mixedModel, mixedProblemOf } from './mixed.ts'
 import { multinomial, multinomialAlgorithm, multinomialProblemOf } from './multinomial.ts'
 import { ordinal, ordinalAlgorithm, ordinalProblemOf } from './ordinal.ts'
@@ -27,7 +27,7 @@ const near = (a: ArrayLike<number>, b: ArrayLike<number>, digits: number, what: 
 function resumes<S>(algorithm: Algorithm<S>, read: (state: S) => ArrayLike<number>, steps = 8): void {
   const straight = runAlgorithm(algorithm, { key: key(0), maxSteps: steps })
   const head = runAlgorithm(algorithm, { key: key(0), maxSteps: Math.floor(steps / 2) })
-  const json = algorithm.serialise?.(head.state)
+  const json = encodeState(algorithm, head.state)
   expect(json).toBeDefined()
   const resumed = runAlgorithm(algorithm, {
     key: key(0),

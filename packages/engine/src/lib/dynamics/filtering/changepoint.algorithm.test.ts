@@ -1,6 +1,6 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
-import { policies, recorder, runAlgorithm, stateToJson } from '../../trace/index.ts'
+import { encodeState, policies, recorder, runAlgorithm, stateToJson } from '../../trace/index.ts'
 import { bocpd, bocpdAlgorithm, bocpdContract, constantHazard, mapChangepoints } from './changepoint.ts'
 import type { ConjugateModel } from './segment-models.ts'
 
@@ -37,7 +37,7 @@ describe('bocpdAlgorithm', () => {
       const whole = runAlgorithm(alg, { maxSteps: series.length }).state
       const half = runAlgorithm(alg, { maxSteps: 5 }).state
       expect(half.t).toBe(5)
-      const stored = JSON.parse(JSON.stringify(alg.serialise?.(half)))
+      const stored = JSON.parse(JSON.stringify(encodeState(alg, half)))
       const rest = runAlgorithm(alg, {
         maxSteps: series.length - 5,
         start: { state: stored, step: 5, serialised: true },

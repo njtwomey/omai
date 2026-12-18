@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { key, uniform } from '../random/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, runAlgorithm } from '../trace/index.ts'
 import {
   antitheticEstimate,
   controlVariateEstimate,
@@ -251,7 +251,7 @@ describe('varianceReductionAlgorithm', () => {
     const sigma = Math.sqrt((Math.E ** 2 - 1) / 2 - TRUTH ** 2)
     expect(e.plain.se / (sigma / Math.sqrt(3000))).toBeGreaterThan(0.9)
     expect(e.plain.se / (sigma / Math.sqrt(3000))).toBeLessThan(1.1)
-    const again = alg.deserialise?.(alg.serialise?.(run.state) ?? null)
+    const again = decodeState(alg, encodeState(alg, run.state) ?? null)
     expect(again?.strata).toEqual(run.state.strata)
   })
 

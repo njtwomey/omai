@@ -69,8 +69,6 @@ import {
   type ModeTable,
   type ObservationOf,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
 } from '../trace/index.ts'
@@ -467,8 +465,6 @@ const emMode: ModeSpec<CountModelProblem, EmState, VectorParams> = {
         const next = emUpdate(data, family, s.x, s.structuralProbability)
         return at(next, dnrm2(next.map((v, i) => v - (s.x[i] ?? 0))), s.nfev + 1)
       },
-      serialise: (s) => stateToJson(s),
-      deserialise: (j) => stateFromJson(j) as EmState,
     }
   },
   params: (s) => ({ x: Array.from(s.x) }),

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { key } from '../../random/index.ts'
 import { toFlat } from '../../tensor/index.ts'
-import { runAlgorithm } from '../../trace/index.ts'
+import { encodeState, runAlgorithm } from '../../trace/index.ts'
 import * as L from './index.ts'
 
 const diag = (d: number[]): number[][] => d.map((v, i) => d.map((_, j) => (i === j ? v : 0)))
@@ -44,7 +44,7 @@ describe('subspace iteration', () => {
     const b = runAlgorithm(alg, { maxSteps: 10, key: key(5) })
     expect(a.state.ritzValues).toEqual(b.state.ritzValues)
     const half = runAlgorithm(alg, { maxSteps: 4, key: key(5) })
-    const stored = JSON.parse(JSON.stringify(alg.serialise?.(half.state)))
+    const stored = JSON.parse(JSON.stringify(encodeState(alg, half.state)))
     const resumed = runAlgorithm(alg, { maxSteps: 6, key: key(5), start: { state: stored, step: 4, serialised: true } })
     expect(resumed.state.ritzValues).toEqual(a.state.ritzValues)
   })
@@ -127,7 +127,7 @@ describe('one-sided Jacobi SVD', () => {
     ])
     const straight = runAlgorithm(alg, { maxSteps: 3, seed: 0 })
     const first = runAlgorithm(alg, { maxSteps: 1, seed: 0 })
-    const stored = JSON.parse(JSON.stringify(alg.serialise?.(first.state)))
+    const stored = JSON.parse(JSON.stringify(encodeState(alg, first.state)))
     const resumed = runAlgorithm(alg, { maxSteps: 2, seed: 0, start: { state: stored, step: 1, serialised: true } })
     expect(resumed.state.u).toEqual(straight.state.u)
     expect(() => L.jacobiSvdAlgorithm([[1, 2, 3]])).toThrow(/rows/)

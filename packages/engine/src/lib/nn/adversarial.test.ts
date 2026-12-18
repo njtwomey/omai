@@ -4,7 +4,7 @@ import { crossEntropy } from '../losses/index.ts'
 import { adam } from '../optim/index.ts'
 import { key, normal } from '../random/index.ts'
 import { argmax, item, matmul, sum, type Tensor, tensor, toFlat, type Value } from '../tensor/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, runAlgorithm } from '../trace/index.ts'
 import * as NN from './index.ts'
 
 const flat = (v: unknown): number[] => toFlat(v as Value)
@@ -155,7 +155,7 @@ describe('attack primitives', () => {
     })
     expect(r.state.distance).toBeLessThanOrEqual(0.4 + 1e-12)
     // The state survives serialisation.
-    expect(alg.deserialise?.(alg.serialise?.(r.state) ?? null)?.step).toBe(6)
+    expect(decodeState(alg, encodeState(alg, r.state) ?? null)?.step).toBe(6)
   })
 })
 

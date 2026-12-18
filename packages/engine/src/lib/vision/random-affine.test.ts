@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { asGenerated, images } from '../data/index.ts'
 import { key } from '../random/index.ts'
 import { type Tensor, toArray, toFlat } from '../tensor/index.ts'
-import { iterate, observedRun, runAlgorithm } from '../trace/index.ts'
+import { encodeState, iterate, observedRun, runAlgorithm } from '../trace/index.ts'
 import {
   affineMatrix,
   augmentOperations,
@@ -170,7 +170,7 @@ describe('RandAugment', () => {
     const algorithm = randAugmentAlgorithm(data, options)
     const states = Array.from(iterate(algorithm, { seed: 0, maxSteps: 3 }))
     expect(states.map((s) => s.state.step)).toEqual([0, 1, 2, 3])
-    const saved = JSON.parse(JSON.stringify(algorithm.serialise?.(states[1]?.state as never)))
+    const saved = JSON.parse(JSON.stringify(encodeState(algorithm, states[1]?.state as never)))
     const resumed = runAlgorithm(algorithm, {
       seed: 0,
       maxSteps: 3,

@@ -49,8 +49,6 @@ import {
   type RealSteps,
   runAlgorithm,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   tensor as tensorSource,
@@ -629,8 +627,6 @@ function gptqRun(
       gptqContract,
     ),
     observe: (s): ObservationOf<GptqChannels> => ({ metrics: { columns: s.j } }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as GptqState,
   }
   const finish = (s: GptqState): QuantisedWeight => ({
     weight: fromStorage(
@@ -828,8 +824,6 @@ function awqRun(
       awqContract,
     ),
     observe: (s): ObservationOf<AwqChannels> => (s.bestAlpha < 0 ? {} : { metrics: { error: s.bestError } }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as AwqState,
   }
   return { algorithm, finish: (s) => at(s.bestAlpha), points: grid + 1 }
 }

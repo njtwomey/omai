@@ -19,8 +19,6 @@ import {
   divergedIfNotFinite,
   type ObservationOf,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   toleranceStop,
@@ -281,8 +279,6 @@ export function surAlgorithm(
         sigma: { role: 'state', value: s.sigma.flat(), shape: [k, k] },
       },
     }),
-    serialise: (s) => stateToJson(s) as Json,
-    deserialise: (j) => stateFromJson(j) as SurState,
   }
 }
 

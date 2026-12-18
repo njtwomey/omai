@@ -6,7 +6,6 @@
  * times likelihood, plus the live points), and cancels or resumes within one replacement.
  */
 
-import type { Json } from '../../base/index.ts'
 import { type Key, key as makeKey } from '../../random/index.ts'
 import {
   type NestedPath,
@@ -28,8 +27,6 @@ import {
   Log,
   type ObservableMethod,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
 } from '../../trace/index.ts'
@@ -209,8 +206,6 @@ export function nestedMethod(
           step: (s, ctx) => inner.step(s, ctx as never),
           done: (s, t) => inner.done?.(s, t),
           reason: (s, t, status) => inner.reason?.(s, t, status),
-          serialise: (s) => stateToJson(s),
-          deserialise: (j: Json) => stateFromJson(j) as NestedState,
         }
       },
     },

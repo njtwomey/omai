@@ -20,8 +20,6 @@ import {
   type RealSteps,
   runAlgorithm,
   type Stepped,
-  stateFromJson,
-  stateToJson,
   stepChannel,
   stepChannels,
   type TensorSteps,
@@ -264,8 +262,6 @@ export function laplaceAlgorithm(
       },
       tensors: { latent: { role: 'param', value: s.f } },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as LaplaceState,
   }
 }
 
@@ -610,8 +606,6 @@ export function epAlgorithm(
       },
       ...(s.last === null ? {} : { messages: [{ kind: 'site', payload: s.last }] }),
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as EpState,
   }
 }
 

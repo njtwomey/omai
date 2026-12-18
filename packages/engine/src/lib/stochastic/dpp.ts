@@ -31,8 +31,6 @@ import {
   type RealSteps,
   runAlgorithm,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   tensor,
@@ -304,8 +302,6 @@ function dppSteps(
     },
     done: (s) => (s.basis.length === 0 ? 'completed' : undefined),
     reason: (_s, _t, status) => (status === 'completed' ? 'every kept eigenvector has given an item' : undefined),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as DppState,
   }
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { key } from '../random/index.ts'
-import { policies, recorder, runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, policies, recorder, runAlgorithm } from '../trace/index.ts'
 import { quantileSketches } from './quantile-options.ts'
 import {
   gkSummary,
@@ -31,13 +31,13 @@ describe('gkSummaryAlgorithm', () => {
 
   it('serialises, with NaN extremes before the first item, and resumes', () => {
     const alg = gkSummaryAlgorithm({ epsilon: 0.05, items })
-    const start = viaJson(alg.serialise?.(alg.init(key(0))) ?? null)
-    expect(alg.deserialise?.(start)?.min).toBeNaN()
+    const start = viaJson(encodeState(alg, alg.init(key(0))) ?? null)
+    expect(decodeState(alg, start)?.min).toBeNaN()
     const whole = runAlgorithm(alg, { maxSteps: 2000 })
     const part = runAlgorithm(alg, { maxSteps: 333 }).state
     const rest = runAlgorithm(alg, {
       maxSteps: 2000,
-      start: { state: viaJson(alg.serialise?.(part) ?? null), step: 333, serialised: true },
+      start: { state: viaJson(encodeState(alg, part) ?? null), step: 333, serialised: true },
     })
     expect(rest.state).toEqual(whole.state)
   })
@@ -80,7 +80,7 @@ describe('kllSketchAlgorithm', () => {
       const part = runAlgorithm(alg, { maxSteps: cut }).state
       const rest = runAlgorithm(alg, {
         maxSteps: 2000,
-        start: { state: viaJson(alg.serialise?.(part) ?? null), step: cut, serialised: true },
+        start: { state: viaJson(encodeState(alg, part) ?? null), step: cut, serialised: true },
       })
       expect(rest.state.levels).toEqual(whole.state.levels)
       expect(rest.state.coins).toBe(whole.state.coins)
@@ -99,7 +99,7 @@ describe('p2Algorithm', () => {
     const part = runAlgorithm(alg, { maxSteps: 40 }).state
     const rest = runAlgorithm(alg, {
       maxSteps: 2000,
-      start: { state: viaJson(alg.serialise?.(part) ?? null), step: 40, serialised: true },
+      start: { state: viaJson(encodeState(alg, part) ?? null), step: 40, serialised: true },
     })
     expect(rest.state).toEqual(run.state)
     expect(() => p2Algorithm({ p: 1, items })).toThrow(/p must/)

@@ -13,8 +13,6 @@ import {
   type RealSteps,
   runAlgorithm,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   type TracePolicy,
@@ -604,8 +602,6 @@ export function fciAlgorithm(
       }
     },
     done: (s) => (s.phase === 4 ? 'converged' : undefined),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as FciState,
   }
 }
 

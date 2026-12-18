@@ -26,8 +26,6 @@ import {
   type RealSteps,
   runAlgorithm,
   type Stepped,
-  stateFromJson,
-  stateToJson,
   stepChannel,
   stepChannels,
   valueTypes,
@@ -1112,8 +1110,6 @@ export function activeLearningAlgorithm(
       metrics: { labeled: s.x.n, ...(s.scores.length === 0 ? {} : { score: s.scores[s.scores.length - 1] ?? 0 }) },
       messages: s.queried.length === 0 ? [] : [{ kind: 'query', payload: { indices: [...s.queried] } }],
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as ActiveLearningState,
   }
 }
 

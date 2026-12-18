@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { foldIn, key } from '../../random/index.ts'
 import { add, matmul, neg, sub, tensor, toArray, toFlat, type Value } from '../../tensor/index.ts'
-import { nullTracer, runAlgorithm, startRun, stepContext } from '../../trace/index.ts'
+import { encodeState, nullTracer, runAlgorithm, startRun, stepContext } from '../../trace/index.ts'
 import { type LqgLoopState, lqgLoopAlgorithm, lqgLoopChannels } from './lqg-loop.ts'
 import { dlqe, dlqr } from './optimal.ts'
 
@@ -228,7 +228,7 @@ describe('lqgLoopAlgorithm', () => {
     const loop = lqgLoopAlgorithm(scalar, weights, { k, l: estimator.L }, { x0: [1], steps: 12 })
     const full = runAlgorithm(loop, { maxSteps: 13, seed: 4 }).state
     const half = runAlgorithm(loop, { maxSteps: 5, seed: 4 })
-    const stored = loop.serialise?.(half.state)
+    const stored = encodeState(loop, half.state)
     expect(stored).toBeDefined()
     const resumed = runAlgorithm(loop, {
       maxSteps: 13,

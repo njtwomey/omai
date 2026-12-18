@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { fromStorage, toArray, toFlat } from '../tensor/index.ts'
-import { policies, recorder, runAlgorithm } from '../trace/index.ts'
+import { encodeState, policies, recorder, runAlgorithm } from '../trace/index.ts'
 import {
   floodFillModes,
   meanShiftCriteria,
@@ -109,7 +109,7 @@ describe('seamCarveAlgorithm', () => {
     const part = runAlgorithm(alg, { maxSteps: 2 }).state
     const rest = runAlgorithm(alg, {
       maxSteps: 20,
-      start: { state: viaJson(alg.serialise?.(part) ?? null), step: 2, serialised: true },
+      start: { state: viaJson(encodeState(alg, part) ?? null), step: 2, serialised: true },
     })
     expect(toArray(seamCarveImage(rest.state))).toEqual(toArray(seamCarveImage(whole.state)))
     const rec = recorder()
@@ -152,7 +152,7 @@ describe('meanShiftAlgorithm and camShiftAlgorithm', () => {
     const part = runAlgorithm(alg, { maxSteps: 1 }).state
     const rest = runAlgorithm(alg, {
       maxSteps: 100,
-      start: { state: viaJson(alg.serialise?.(part) ?? null), step: 1, serialised: true },
+      start: { state: viaJson(encodeState(alg, part) ?? null), step: 1, serialised: true },
     })
     expect(rest.state).toEqual(whole.state)
   })
@@ -188,7 +188,7 @@ describe('softNmsAlgorithm', () => {
     const part = runAlgorithm(alg, { maxSteps: 1 }).state
     const rest = runAlgorithm(alg, {
       maxSteps: 20,
-      start: { state: viaJson(alg.serialise?.(part) ?? null), step: 1, serialised: true },
+      start: { state: viaJson(encodeState(alg, part) ?? null), step: 1, serialised: true },
     })
     expect(rest.state.indices).toEqual(whole.state.indices)
     const rec = recorder()
@@ -243,7 +243,7 @@ describe('regionGrowingAlgorithm', () => {
     const part = runAlgorithm(alg, { maxSteps: 3 }).state
     const rest = runAlgorithm(alg, {
       maxSteps: 100,
-      start: { state: viaJson(alg.serialise?.(part) ?? null), step: 3, serialised: true },
+      start: { state: viaJson(encodeState(alg, part) ?? null), step: 3, serialised: true },
     })
     expect(Array.from(rest.state.labels)).toEqual(Array.from(run.state.labels))
     expect(() => regionGrowingAlgorithm(img, [[9, 9]]).init(undefined as never)).toThrow(/outside/)
@@ -280,7 +280,7 @@ describe('floodFillAlgorithm', () => {
     const part = runAlgorithm(alg, { maxSteps: 1 }).state
     const rest = runAlgorithm(alg, {
       maxSteps: 20,
-      start: { state: viaJson(alg.serialise?.(part) ?? null), step: 1, serialised: true },
+      start: { state: viaJson(encodeState(alg, part) ?? null), step: 1, serialised: true },
     })
     expect(Array.from(rest.state.filled)).toEqual(Array.from(whole.state.filled))
     expect(Array.from(rest.state.data)).toEqual(Array.from(whole.state.data))
@@ -321,7 +321,7 @@ describe('minEnclosingCircleAlgorithm', () => {
     const part = runAlgorithm(alg, { maxSteps: 1 }).state
     const rest = runAlgorithm(alg, {
       maxSteps: 20,
-      start: { state: viaJson(alg.serialise?.(part) ?? null), step: 1, serialised: true },
+      start: { state: viaJson(encodeState(alg, part) ?? null), step: 1, serialised: true },
     })
     expect(rest.state).toEqual(whole.state)
   })
@@ -375,7 +375,7 @@ describe('approxPolyDPAlgorithm', () => {
     const part = runAlgorithm(alg, { maxSteps: 1 }).state
     const rest = runAlgorithm(alg, {
       maxSteps: 100,
-      start: { state: viaJson(alg.serialise?.(part) ?? null), step: 1, serialised: true },
+      start: { state: viaJson(encodeState(alg, part) ?? null), step: 1, serialised: true },
     })
     expect(rest.state.result).toEqual(whole.state.result)
     const rec = recorder()

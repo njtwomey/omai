@@ -37,7 +37,6 @@ import {
   type ObservationOf,
   type RealSteps,
   type Stepped,
-  stateFromJson,
   stateToJson,
   stepChannel,
   stepChannels,
@@ -459,8 +458,6 @@ export function populationBasedTrainingAlgorithm(
         ...(s.events.length === 0 ? {} : { messages: [{ kind: 'events', payload: stateToJson(s.events) as Json }] }),
       }
     },
-    serialise: (s) => stateToJson(s),
-    deserialise: (json) => stateFromJson(json) as PbtState,
   }
 
   function rankOf(scores: readonly number[]): number[] {

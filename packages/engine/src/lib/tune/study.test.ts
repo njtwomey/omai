@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { isOmaiError } from '../base/index.ts'
 import { key } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
-import { messages, metricSeries, recorder, runTree, tracePolicy } from '../trace/index.ts'
+import { decodeState, encodeState, messages, metricSeries, recorder, runTree, tracePolicy } from '../trace/index.ts'
 import {
   bestTrial,
   createStudy,
@@ -191,7 +191,7 @@ describe('tune', () => {
   it('serialises its state for checkpoints', () => {
     const alg = studyAlgorithm(objective, space, { sampler: gridSampler({ points: 2 }) })
     const state = alg.init(key(0))
-    const back = alg.deserialise?.(alg.serialise?.(state) ?? null)
+    const back = decodeState(alg, encodeState(alg, state) ?? null)
     expect(back).toEqual(state)
   })
 })

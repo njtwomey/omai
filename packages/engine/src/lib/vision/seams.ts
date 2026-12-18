@@ -16,8 +16,6 @@ import {
   type RealSteps,
   runAlgorithm,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   type TraceTarget,
@@ -298,8 +296,6 @@ export function seamCarveAlgorithm(
     },
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'a pixel of the image is not finite' : 'the image has the size asked for',
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as SeamCarveState,
   }
 }
 

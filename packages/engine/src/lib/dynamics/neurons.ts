@@ -42,8 +42,6 @@ import {
   type RealSteps,
   type Stepped,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannel,
   stepChannels,
   type TensorSteps,
@@ -759,7 +757,5 @@ export function neuronAlgorithm(model: NeuronModel, options: NeuronOptions): Alg
     },
     done: (s) => divergedIfNotFinite(s.t, s.y) ?? (s.step >= steps ? 'completed' : undefined),
     reason: (_s, _t, status) => (status === 'completed' ? `the last of ${steps} steps was taken` : undefined),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j: Json) => stateFromJson(j) as NeuronState,
   }
 }

@@ -64,8 +64,6 @@ import {
   type ObservationOf,
   type RealSteps,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   steps,
   type TensorSteps,
@@ -571,8 +569,6 @@ function svgpSteps(data: LearnData, h: SvgpHyper): Algorithm<SvgpState, SvgpPath
         },
       }
     },
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as SvgpState,
   }
 }
 

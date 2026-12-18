@@ -43,8 +43,6 @@ import {
   defineContract,
   derived,
   divergedIfNotFinite,
-  stateFromJson,
-  stateToJson,
   toleranceStop,
 } from '../trace/index.ts'
 import { RVM_FIT, RVM_PREDICT, type RvmFitChannels, type RvmPredictChannels } from './channels.ts'
@@ -502,8 +500,6 @@ export const relevanceVectorMachine: ObservableEstimator<
         },
         tensors: { precisions: { role: 'param', value: s.lambda } },
       }),
-      serialise: (s) => stateToJson(s),
-      deserialise: (j) => stateFromJson(j) as RvmState,
     }
   },
   maxSteps: (h) => h.maxIter,

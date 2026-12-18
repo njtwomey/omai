@@ -12,8 +12,6 @@ import {
   channels,
   type RealSteps,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TraceTarget,
   traceTarget,
@@ -431,8 +429,6 @@ export function trainPunktAlgorithm(
     },
     done: (st) => (st.result === null ? undefined : 'converged'),
     reason: () => 'the candidates are scored and the parameters collected',
-    serialise: (st) => stateToJson(st),
-    deserialise: (j) => stateFromJson(j) as PunktTrainingState,
   }
 }
 

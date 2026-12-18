@@ -14,15 +14,7 @@ import {
   subsequenceStats,
 } from '../signal/index.ts'
 import type { TensorLike } from '../tensor/index.ts'
-import {
-  type Algorithm,
-  type ChannelTable,
-  type RealSteps,
-  stateFromJson,
-  stateToJson,
-  stepChannels,
-  type TensorSteps,
-} from '../trace/index.ts'
+import { type Algorithm, type ChannelTable, type RealSteps, stepChannels, type TensorSteps } from '../trace/index.ts'
 import { observeProfile, PROFILE_SCHEMA } from './_matrix-profile.ts'
 import { insertRight, type MatrixProfile } from './_profile.ts'
 import { stump } from './matrix-profile.ts'
@@ -271,8 +263,6 @@ export function stumpiAlgorithm(
   const init = stumpiInit(t, m, options)
   return {
     name: 'stumpi',
-    serialise: (st) => stateToJson(st),
-    deserialise: (j) => stateFromJson(j) as StumpiState & { readonly consumed: number },
     config: { m, k: init.k, egress: init.egress, stream: stream.length } as Json,
     schema: PROFILE_SCHEMA,
     reason: (_s, _t, status) =>

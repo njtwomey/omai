@@ -39,8 +39,6 @@ import {
   type RunOptions,
   runAlgorithm,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   tensor,
@@ -207,8 +205,6 @@ export function inferDiscreteAlgorithm<D = void>(
       status === 'failed'
         ? 'enumerated sites were left after 10000 of them'
         : `all ${st.step} enumerated sites were recovered`,
-    serialise: (st) => stateToJson(st),
-    deserialise: (j) => stateFromJson(j) as InferDiscreteState,
   }
 }
 
@@ -473,8 +469,6 @@ export function mcmcAlgorithm<D = void>(
     },
     done: (s) => (s.stage !== 'done' ? undefined : s.failure === null ? 'converged' : 'failed'),
     reason: (s) => s.failure?.reason ?? `${numChains} chains of ${numDraws} draws were sampled`,
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as McmcState,
   }
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { toFlat } from '../../tensor/index.ts'
-import { policies, recorder, runAlgorithm, stateToJson } from '../../trace/index.ts'
+import { encodeState, policies, recorder, runAlgorithm, stateToJson } from '../../trace/index.ts'
 import * as L from './eig.ts'
 import { eigenIteration, eigenIterations } from './eig-options.ts'
 import { eigh } from './eigh.ts'
@@ -65,7 +65,7 @@ describe('the eigenvalue algorithms: state, paths, invariants', () => {
       const alg = make()
       const whole = runAlgorithm(alg, { maxSteps: 100 })
       const half = runAlgorithm(alg, { maxSteps: 3 }).state
-      const stored = JSON.parse(JSON.stringify(alg.serialise?.(half)))
+      const stored = JSON.parse(JSON.stringify(encodeState(alg, half)))
       const rest = runAlgorithm(alg, { maxSteps: 97, start: { state: stored, step: 3, serialised: true } })
       expect(stateToJson(rest.state)).toEqual(stateToJson(whole.state))
       expect(whole.status).toBe('converged')

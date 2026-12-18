@@ -1,8 +1,8 @@
-// Small helpers shared by the stepped processes of the graph domain (spreading, opinion, percolation, growth): a state
-// codec for checkpoints, the nodes a process starts from, and argument checks. Not re-exported.
+// Small helpers shared by the stepped processes of the graph domain (spreading, opinion, percolation, growth): the nodes a
+// process starts from, and argument checks. Not re-exported.
 import { type Json, OmaiError } from '../base/index.ts'
 import { type Key, subsample } from '../random/index.ts'
-import { type Contract, channels, stateFromJson, stateToJson, type TraceSchema, withContract } from '../trace/index.ts'
+import { type Contract, channels, type TraceSchema, withContract } from '../trace/index.ts'
 import { type Graph, type GraphRunOptions, type NodeId, nodeIndex } from './graph.ts'
 
 /** The entries of a contract that one algorithm writes, so that its schema declares no path it never logs. */
@@ -32,11 +32,6 @@ export function runFields(options: GraphRunOptions): GraphRunOptions {
     ...(seed === undefined ? {} : { seed }),
     ...(key === undefined ? {} : { key }),
   }
-}
-
-/** The `serialise` and `deserialise` of an algorithm whose state is plain objects, arrays and typed arrays. */
-export function codec<S>(): { serialise: (s: S) => Json; deserialise: (j: Json) => S } {
-  return { serialise: (s) => stateToJson(s), deserialise: (j) => stateFromJson(j) as S }
 }
 
 /** Resolve seed nodes: the given labels or indices, or `count` nodes drawn without replacement from the eligible ones. */

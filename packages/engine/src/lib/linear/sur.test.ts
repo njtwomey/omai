@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { key, normal } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { encodeState, runAlgorithm } from '../trace/index.ts'
 import { olsSummary } from './inference.ts'
 import { sur, surAlgorithm } from './sur.ts'
 
@@ -52,7 +52,7 @@ describe('sur', () => {
     const run = runAlgorithm(algorithm, { key: key(0), maxSteps: 60 })
     expect(run.status).toBe('converged')
     const head = runAlgorithm(algorithm, { key: key(0), maxSteps: 2 })
-    const json = algorithm.serialise?.(head.state)
+    const json = encodeState(algorithm, head.state)
     const resumed = runAlgorithm(algorithm, {
       key: key(0),
       maxSteps: 58,

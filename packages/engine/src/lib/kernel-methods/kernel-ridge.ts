@@ -28,7 +28,7 @@ import { r2Score } from '../metrics/index.ts'
 import { ddot } from '../numerics/linalg/index.ts'
 import { dict, real } from '../space/index.ts'
 import { asTensor, fromStorage, primalOf, type Tensor, type TensorLike, toFlat, zeros } from '../tensor/index.ts'
-import { type Algorithm, channels, divergedIfNotFinite, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, divergedIfNotFinite } from '../trace/index.ts'
 import { invRidged } from './_ridged.ts'
 import {
   KERNEL_RIDGE_FIT,
@@ -444,8 +444,6 @@ export const kernelRidge: KernelEstimator<
         const objective = s.rss + h.alpha * ddot(c, matmulRows(p.gram, c, p.n, p.k))
         return { metrics: { objective, looMse: press / (p.n * p.k), effectiveDf: edf } }
       },
-      serialise: (s) => stateToJson(s),
-      deserialise: (j) => stateFromJson(j) as KernelRidgeState,
     }
   },
   maxSteps: () => 1,

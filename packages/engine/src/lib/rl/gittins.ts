@@ -32,8 +32,6 @@ import {
   type ObservationOf,
   type RealSteps,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
 } from '../trace/index.ts'
@@ -197,8 +195,6 @@ export function gittinsAlgorithm(
             metrics: { rate: s.rate, advantage: s.advantage, width: s.upper - s.lower },
             tensors: { playing: { role: 'state', value: s.playing, shape: [shown, shown] } },
           },
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as GittinsState,
   }
 }
 

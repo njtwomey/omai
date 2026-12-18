@@ -51,8 +51,6 @@ import {
   derived,
   divergedIfNotFinite,
   scalar,
-  stateFromJson,
-  stateToJson,
   steps,
 } from '../trace/index.ts'
 import { interactionGroups, monotoneValues, monotonicOf } from '../trees/constraints.ts'
@@ -994,8 +992,6 @@ export function boostingAlgorithm(
         ? `the held-out loss did not improve in ${h.nIterNoChange} rounds`
         : `all ${h.nEstimators} rounds done`
     },
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as BoostingState,
   }
 }
 

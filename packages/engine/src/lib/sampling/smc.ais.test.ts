@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { normal } from '../dists/index.ts'
 import { key } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
-import { policies, recorder, runAlgorithm, stateToJson } from '../trace/index.ts'
+import { encodeState, policies, recorder, runAlgorithm, stateToJson } from '../trace/index.ts'
 import { annealingLadders } from './ais-options.ts'
 import { aisAlgorithm, aisContract, annealedImportanceSampling } from './smc.ts'
 import { proposalFromDistribution } from './target.ts'
@@ -49,7 +49,7 @@ describe('aisAlgorithm', () => {
     const alg = make()
     const whole = runAlgorithm(alg, { maxSteps: 10 })
     const half = runAlgorithm(alg, { maxSteps: 1 }).state
-    const stored = JSON.parse(JSON.stringify(alg.serialise?.(half)))
+    const stored = JSON.parse(JSON.stringify(encodeState(alg, half)))
     const rest = runAlgorithm(alg, { maxSteps: 9, start: { state: stored, step: 1, serialised: true } })
     expect(stateToJson(rest.state)).toEqual(stateToJson(whole.state))
     expect(whole.state.rung).toBe(3)

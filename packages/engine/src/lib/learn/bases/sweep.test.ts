@@ -5,6 +5,7 @@ import { choice, dict, int, real } from '../../space/index.ts'
 import { add, matmul, mean, mul, square, sub, sum, tensor, toFlat, type Value } from '../../tensor/index.ts'
 import {
   defineMethod,
+  encodeState,
   Log,
   metricSeries,
   recorder,
@@ -219,7 +220,7 @@ describe('the sweep base: designs, pairing, serialisation', () => {
     const study = sweep({ ...base, configs: [{ n: 5 }, { n: 20 }], repeats: 4 })
     const straight = runAlgorithm(study, { seed: 9, maxSteps: 8 })
     const half = runAlgorithm(study, { seed: 9, maxSteps: 5 })
-    const json = JSON.parse(JSON.stringify(study.serialise?.(half.state)))
+    const json = JSON.parse(JSON.stringify(encodeState(study, half.state)))
     const resumed = runAlgorithm(study, { seed: 9, maxSteps: 3, start: { state: json, step: 5, serialised: true } })
     expect(resumed.state.trials).toEqual(straight.state.trials)
     expect(resumed.status).toBe('completed')

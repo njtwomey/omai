@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { key } from '../../random/index.ts'
 import { toFlat } from '../../tensor/index.ts'
-import { runAlgorithm } from '../../trace/index.ts'
+import { encodeState, runAlgorithm } from '../../trace/index.ts'
 import * as S from './index.ts'
 
 /** A diagonal matrix with a well separated top and a cluster inside, as a CSR matrix. */
@@ -61,7 +61,7 @@ describe('stepped Lanczos', () => {
     const again = runAlgorithm(alg, { maxSteps: 8, key: key(3) })
     expect(again.state.alpha).toEqual(straight.state.alpha)
     const first = runAlgorithm(alg, { maxSteps: 3, key: key(3) })
-    const stored = JSON.parse(JSON.stringify(alg.serialise?.(first.state)))
+    const stored = JSON.parse(JSON.stringify(encodeState(alg, first.state)))
     const resumed = runAlgorithm(alg, { maxSteps: 5, key: key(3), start: { state: stored, step: 3, serialised: true } })
     expect(resumed.state.alpha).toEqual(straight.state.alpha)
     expect(resumed.state.ritzValues).toEqual(straight.state.ritzValues)

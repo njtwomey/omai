@@ -42,8 +42,6 @@ import {
   type RunStatus,
   type StopReason,
   scalar,
-  stateFromJson,
-  stateToJson,
 } from '../trace/index.ts'
 import {
   cSvcDual,
@@ -737,8 +735,6 @@ export const svc: SvmEstimator<
               }),
         }
       },
-      serialise: (s) => stateToJson(s),
-      deserialise: (j) => stateFromJson(j) as SvcState,
     }
   },
   maxSteps: (h) => h.maxIter,

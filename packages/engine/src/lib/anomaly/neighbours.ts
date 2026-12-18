@@ -37,8 +37,6 @@ import {
   type RealSteps,
   type Step,
   type Steps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
 } from '../trace/index.ts'
@@ -237,8 +235,6 @@ export function lofAlgorithm(x: TensorLike, options: LofAlgorithmOptions = {}): 
         ...(s.stage >= 3 ? { lof: { role: 'state' as const, value: s.lof, shape: [m.n] } } : {}),
       },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as LofState,
   }
 }
 
@@ -684,8 +680,6 @@ export function cofAlgorithm(x: TensorLike, options: CofAlgorithmOptions = {}): 
         ...(s.stage >= 3 ? { cof: { role: 'state' as const, value: s.cof, shape: [m.n] } } : {}),
       },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as CofState,
   }
 }
 
@@ -994,8 +988,6 @@ export function knnAlgorithm(x: TensorLike, options: KnnAlgorithmOptions = {}): 
       metrics: { stage: s.stage, ...(s.stage >= 2 ? { maxScore: maxOf(s.scores) } : {}) },
       tensors: s.stage >= 2 ? { scores: { role: 'state' as const, value: s.scores, shape: [m.n] } } : {},
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as KnnState,
   }
 }
 

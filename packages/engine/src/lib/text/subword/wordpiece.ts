@@ -11,8 +11,6 @@ import {
   type CountSteps,
   channels,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TracePolicy,
   type Tracer,
@@ -156,8 +154,6 @@ export function wordPieceAlgorithm(
     },
     done: (s) => (s.start >= word.length ? 'converged' : undefined),
     reason: (s) => (s.unknown ? 'the word has no split into pieces: it is unknown' : 'the word is split into pieces'),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as WordPieceState,
   }
 }
 

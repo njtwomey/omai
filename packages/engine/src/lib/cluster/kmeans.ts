@@ -27,8 +27,6 @@ import {
   divergedIfNotFinite,
   type ObservationOf,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   toleranceStop,
@@ -256,8 +254,6 @@ export function lloydAlgorithm(
         labels: { role: 'state', value: s.labels, shape: [m.n] },
       },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as LloydState,
   }
 }
 

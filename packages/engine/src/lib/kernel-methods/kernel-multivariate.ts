@@ -43,8 +43,6 @@ import {
   divergedIfNotFinite,
   type ObservationOf,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
 } from '../trace/index.ts'
 import { KERNEL_DEFAULTS, type KernelOptions, queryView } from './_classifier.ts'
@@ -351,8 +349,6 @@ export function kernelPlsAlgorithm(
     observe: (st): ObservationOf<KernelPlsChannels> => ({
       metrics: { residual: st.targets.reduce((a, v) => a + v * v, 0), iterations: st.iterations },
     }),
-    serialise: (st) => stateToJson(st),
-    deserialise: (j) => stateFromJson(j) as KernelPlsState,
   }
 }
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { key, normal, split } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
-import { policies, recorder, runAlgorithm, stateToJson } from '../trace/index.ts'
+import { encodeState, policies, recorder, runAlgorithm, stateToJson } from '../trace/index.ts'
 import { arOrderAlgorithm, arOrderContract, criterionPenalty, selectArOrder } from './arma-fit.ts'
 import { cointegrationRankAlgorithm, rankContract, selectCointegrationRank } from './cointegration.ts'
 
@@ -50,7 +50,7 @@ describe('arOrderAlgorithm', () => {
     const alg = arOrderAlgorithm(y, 4)
     const whole = runAlgorithm(alg, { maxSteps: 5 })
     const half = runAlgorithm(alg, { maxSteps: 2 })
-    const stored = JSON.parse(JSON.stringify(alg.serialise?.(half.state)))
+    const stored = JSON.parse(JSON.stringify(encodeState(alg, half.state)))
     const rest = runAlgorithm(alg, { maxSteps: 3, start: { state: stored, step: 2, serialised: true } })
     expect(stateToJson(rest.state)).toEqual(stateToJson(whole.state))
   })
@@ -100,7 +100,7 @@ describe('cointegrationRankAlgorithm', () => {
     expect(run.state.rank).toBe(1)
     const half = runAlgorithm(alg, { maxSteps: 1 })
     expect(half.state.rank).toBeNull()
-    const stored = JSON.parse(JSON.stringify(alg.serialise?.(half.state)))
+    const stored = JSON.parse(JSON.stringify(encodeState(alg, half.state)))
     const rest = runAlgorithm(alg, { maxSteps: 10, start: { state: stored, step: 1, serialised: true } })
     expect(stateToJson(rest.state)).toEqual(stateToJson(run.state))
     const rec = recorder()

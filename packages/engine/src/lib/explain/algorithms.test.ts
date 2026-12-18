@@ -14,7 +14,7 @@ import {
   toFlat,
   type Value,
 } from '../tensor/index.ts'
-import { type Algorithm, policies, recorder, runAlgorithm } from '../trace/index.ts'
+import { type Algorithm, encodeState, policies, recorder, runAlgorithm } from '../trace/index.ts'
 import {
   anchors,
   anchorsAlgorithm,
@@ -52,7 +52,7 @@ const metricsOf = (rec: ReturnType<typeof recorder>, name: string): number[] =>
 function resumed<S>(alg: Algorithm<S>, cut: number, maxSteps = 5000): { whole: S; rest: S; steps: [number, number] } {
   const whole = runAlgorithm(alg, { maxSteps })
   const half = runAlgorithm(alg, { maxSteps: cut }).state
-  const stored = viaJson(alg.serialise?.(half) ?? null)
+  const stored = viaJson(encodeState(alg, half) ?? null)
   const rest = runAlgorithm(alg, { maxSteps: maxSteps - cut, start: { state: stored, step: cut, serialised: true } })
   return { whole: whole.state, rest: rest.state, steps: [whole.steps, rest.steps] }
 }
@@ -193,7 +193,7 @@ describe('faceCounterfactualAlgorithm', () => {
     const alg = faceCounterfactualAlgorithm(sign as never, [0.1], data, options)
     const whole = runAlgorithm(alg, { maxSteps: 20 })
     const half = runAlgorithm(alg, { maxSteps: 2 }).state
-    const stored = viaJson(alg.serialise?.(half) ?? null)
+    const stored = viaJson(encodeState(alg, half) ?? null)
     const rest = runAlgorithm(alg, { maxSteps: 20, start: { state: stored, step: 2, serialised: true } })
     expect(rest.state.best).toBe(whole.state.best)
     expect(rest.steps).toBe(whole.steps)

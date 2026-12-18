@@ -21,8 +21,6 @@ import {
   type RealSteps,
   runAlgorithm,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TraceTarget,
   toleranceStop,
@@ -588,8 +586,6 @@ function exponentiatedGradientRun<F extends Fitted>(
       if (status === 'completed') return `${maxIter} iterations done`
       return toleranceStop('duality gap below nu', s.gaps[s.gaps.length - 1] ?? 0, s.nu ?? 0)
     },
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as ExponentiatedGradientState,
   }
   const finish = (s: ExponentiatedGradientState): ExponentiatedGradientReduction<F> => {
     if (fits.length < s.hs.length || fits.slice(0, s.hs.length).some((f) => f === undefined))
@@ -875,8 +871,6 @@ function gridReductionRun<F extends Fitted>(
     },
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'the loss of a grid point is not finite' : `every point of the grid is fitted (${size})`,
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as GridReductionState,
   }
   const finish = (s: GridReductionState): GridPoint<F>[] => {
     if (fits.length < s.points.length)

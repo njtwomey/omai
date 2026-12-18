@@ -6,7 +6,7 @@ import { normal } from '../../../dists/index.ts'
 import { key } from '../../../random/index.ts'
 import { defaults } from '../../../space/index.ts'
 import { toFlat } from '../../../tensor/index.ts'
-import { type Config, recorder, runAlgorithm, session } from '../../../trace/index.ts'
+import { type Config, decodeState, encodeState, recorder, runAlgorithm, session } from '../../../trace/index.ts'
 import { potentialEnergy } from '../../density.ts'
 import { funnelCentred, funnelNonCentred } from '../../models/geometry.ts'
 import { eightSchoolsCentred, eightSchoolsNonCentred } from '../../models/schools.ts'
@@ -86,7 +86,7 @@ describe('the Laplace method at a degenerate mode', () => {
   it('serialises the verdict: a degenerate state read back is still degenerate', () => {
     const { method, s } = run(eightSchoolsCentred.methodModel())
     const algorithm = method.make(s.config, key(0))
-    const back = algorithm.deserialise?.(algorithm.serialise?.(s.state) as never)
+    const back = decodeState(algorithm, encodeState(algorithm, s.state) as never)
     expect(back?.degenerate).toBe(true)
     expect(algorithm.done?.(back as never, 0)).toBe('diverged')
   })

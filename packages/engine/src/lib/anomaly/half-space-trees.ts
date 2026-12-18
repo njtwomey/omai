@@ -45,7 +45,7 @@ import {
   where,
   zeros,
 } from '../tensor/index.ts'
-import { type Algorithm, channels, derived, type Steps, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, derived, type Steps } from '../trace/index.ts'
 import { type DetectorFit, fittedDetector } from './_fitted-detector.ts'
 import {
   HALF_SPACE_FIT,
@@ -363,8 +363,6 @@ export function halfSpaceTreesAlgorithm(x: TensorLike, options: HalfSpaceTreesOp
     },
     done: (s) => (s.t >= n ? 'completed' : undefined),
     reason: () => 'the whole stream was consumed',
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as HalfSpaceState,
   }
 }
 

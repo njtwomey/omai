@@ -19,8 +19,6 @@ import {
   type RealSteps,
   runAlgorithm,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   tensor,
@@ -233,8 +231,6 @@ function integration(
       if (status === 'diverged') return 'the population state is not finite'
       return status === 'completed' ? `all ${times.length} time points are integrated` : undefined
     },
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as ReplicatorState,
   }
 }
 

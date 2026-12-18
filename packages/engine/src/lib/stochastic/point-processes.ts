@@ -45,8 +45,6 @@ import {
   type RealSteps,
   runAlgorithm,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   toleranceStop,
   withContract,
@@ -211,8 +209,6 @@ function eventAlgorithm(
     done: (s) => (s.finished ? 'completed' : undefined),
     reason: () => 'the horizon was reached',
     observe: (s): ObservationOf<EventChannels> => ({ metrics: { t: s.t, count: s.count } }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as EventState,
   }
 }
 

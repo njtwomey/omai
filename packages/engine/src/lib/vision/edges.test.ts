@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { canny, cannyStages, houghLine } from '../signal/image/index.ts'
 import { fromStorage, toFlat } from '../tensor/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, runAlgorithm } from '../trace/index.ts'
 import { CANNY_STAGES, cannyAlgorithm, houghLineAlgorithm, houghLinePeaks } from './index.ts'
 
 // A bright square and a bright disc on a dark ground.
@@ -58,7 +58,7 @@ describe('cannyAlgorithm', () => {
   it('serialises its state', () => {
     const alg = cannyAlgorithm(scene)
     const r = runAlgorithm(alg, { maxSteps: 3 })
-    const back = alg.deserialise?.(alg.serialise?.(r.state) as never)
+    const back = decodeState(alg, encodeState(alg, r.state) as never)
     expect(back?.stage).toBe(r.state.stage)
     expect(toFlat(back?.image as never)).toEqual(toFlat(r.state.image))
   })

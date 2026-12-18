@@ -17,8 +17,6 @@ import {
   type ObservationOf,
   type RealSteps,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   tensor as tensorSource,
@@ -143,8 +141,6 @@ export function mapCloud(map: IteratedMap, options: MapCloudOptions = {}): Algor
       metrics: { 'points/count': s.generated },
       tensors: { 'points/cloud': { role: 'state', value: s.cloud, shape: [s.cloud.length / d, d] } },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as MapCloudState,
   }
 }
 

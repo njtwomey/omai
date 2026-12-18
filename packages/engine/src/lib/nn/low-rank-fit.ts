@@ -40,8 +40,6 @@ import {
   channels,
   divergedIfNotFinite,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
 } from '../trace/index.ts'
@@ -294,8 +292,6 @@ export function lowRankFitAlgorithm(
       tensors:
         state.recorded === state.iteration ? { spectrum: { role: 'output' as const, value: state.spectrum } } : {},
     }),
-    serialise: stateToJson,
-    deserialise: (j) => stateFromJson(j) as LowRankFitState,
   }
 }
 

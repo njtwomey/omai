@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { toFlat } from '../tensor/index.ts'
-import { policies, recorder, runAlgorithm } from '../trace/index.ts'
+import { encodeState, policies, recorder, runAlgorithm } from '../trace/index.ts'
 import {
   boostingBinnings,
   boostingLosses,
@@ -47,7 +47,7 @@ describe('cyclicBoosting', () => {
     const { algorithm, model } = cyclicBoosting({ x, y }, { ...options, interactions: 1, pairRounds: 5 })
     const whole = runAlgorithm(algorithm, { maxSteps: 25, seed: 0 }).state
     const half = runAlgorithm(algorithm, { maxSteps: 22, seed: 0 }).state
-    const stored = viaJson(algorithm.serialise?.(half) ?? null)
+    const stored = viaJson(encodeState(algorithm, half) ?? null)
     const rest = runAlgorithm(algorithm, {
       maxSteps: 3,
       seed: 0,

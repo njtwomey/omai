@@ -1,6 +1,6 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
-import { policies, recorder, runAlgorithm } from '../trace/index.ts'
+import { encodeState, policies, recorder, runAlgorithm } from '../trace/index.ts'
 import { sellers } from './approximate-search.ts'
 import { dpKinds } from './dp-options.ts'
 import { dpAlgorithm, dpContract, dpTable } from './dp-tables.ts'
@@ -65,7 +65,7 @@ describe('dpAlgorithm', () => {
     const part = runAlgorithm(alg, { maxSteps: 4 }).state
     const rest = runAlgorithm(alg, {
       maxSteps: 30,
-      start: { state: viaJson(alg.serialise?.(part) ?? null), step: 4, serialised: true },
+      start: { state: viaJson(encodeState(alg, part) ?? null), step: 4, serialised: true },
     })
     expect(rest.state.counts).toEqual(whole.state.counts)
     expect(Array.from(rest.state.table)).toEqual(Array.from(whole.state.table))

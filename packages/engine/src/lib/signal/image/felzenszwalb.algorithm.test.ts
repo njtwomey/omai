@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { toFlat } from '../../tensor/index.ts'
-import { policies, recorder, runAlgorithm } from '../../trace/index.ts'
+import { encodeState, policies, recorder, runAlgorithm } from '../../trace/index.ts'
 import { felzenszwalb, felzenszwalbAlgorithm, felzenszwalbContract, felzenszwalbLabels } from './segmentation.ts'
 import { felzenszwalbCoarseness } from './segmentation-options.ts'
 
@@ -44,7 +44,7 @@ describe('felzenszwalbAlgorithm', () => {
     const part = runAlgorithm(alg, { maxSteps: 300 }).state
     const rest = runAlgorithm(alg, {
       maxSteps: 2000,
-      start: { state: viaJson(alg.serialise?.(part) ?? null), step: 300, serialised: true },
+      start: { state: viaJson(encodeState(alg, part) ?? null), step: 300, serialised: true },
     })
     expect(toFlat(felzenszwalbLabels(rest.state))).toEqual(toFlat(felzenszwalbLabels(whole.state)))
     expect(rest.state.components).toBe(whole.state.components)

@@ -37,8 +37,6 @@ import {
   type RunOptions,
   type RunStatus,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannel,
   stepChannels,
   type TapContext,
@@ -949,8 +947,6 @@ export function fitAlgorithm<M = unknown, C = unknown>(
       return next
     },
     done: (s) => doneOf(s),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as TrainState,
     observe: (s) => {
       const tensors: Record<string, { role: 'param'; value: Value }> = {}
       for (const [path, v] of Object.entries(treePaths(s.params)))

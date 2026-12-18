@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { key, randint } from '../../random/index.ts'
 import { toFlat } from '../../tensor/index.ts'
-import { recorder, runAlgorithm } from '../../trace/index.ts'
+import { decodeState, encodeState, recorder, runAlgorithm } from '../../trace/index.ts'
 import {
   adaptiveOverfittingDemo,
   type HoldoutQuery,
@@ -64,7 +64,7 @@ describe('thresholdout', () => {
     const r2 = runAlgorithm(alg, { key: key(5), maxSteps: 2 })
     expect(r1.state.answers).toEqual(r2.state.answers)
     expect(r1.steps).toBe(2)
-    const back = alg.deserialise?.(JSON.parse(JSON.stringify(alg.serialise?.(r1.state))))
+    const back = decodeState(alg, JSON.parse(JSON.stringify(encodeState(alg, r1.state))))
     expect(back?.answers).toEqual(r1.state.answers)
     expect(rec.run()).toBeDefined()
   })
@@ -113,7 +113,7 @@ describe('the ladder', () => {
     const rep = r.state.reported
     expect(rep.slice(0, 4).map((v) => Math.round(v * 100) / 100)).toEqual([0.5, 0.5, 0.4, 0.4])
     expect(Math.round((rep[4] ?? 0) * 100) / 100).toBe(0.3)
-    const back = alg.deserialise?.(JSON.parse(JSON.stringify(alg.serialise?.(r.state))))
+    const back = decodeState(alg, JSON.parse(JSON.stringify(encodeState(alg, r.state))))
     expect(back?.reported).toEqual(rep)
   })
 

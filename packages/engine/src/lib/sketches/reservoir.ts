@@ -5,7 +5,7 @@
  * one at a time and the algorithm runs the same rules one item per step with a state that serialises.
  */
 
-import { type Json, OmaiError } from '../base/index.ts'
+import { OmaiError } from '../base/index.ts'
 import { type Key, uniform, uniformStream } from '../random/index.ts'
 import {
   type Algorithm,
@@ -13,8 +13,6 @@ import {
   type CountSteps,
   channels,
   type ObservationOf,
-  stateFromJson,
-  stateToJson,
   stepChannels,
 } from '../trace/index.ts'
 
@@ -324,7 +322,5 @@ export function reservoirAlgorithm(
     observe: (s): ObservationOf<ReservoirChannels> => ({
       metrics: { replacements: s.replacements, entered: s.entered ? 1 : 0 },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j: Json) => stateFromJson(j) as ReservoirState,
   }
 }

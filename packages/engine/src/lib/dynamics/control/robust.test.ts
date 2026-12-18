@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { brentq } from '../../numerics/roots/index.ts'
 import { hinfNorm, isStable, ss } from '../../systems/index.ts'
 import { item, toFlat } from '../../tensor/index.ts'
-import { metricSeries, recorder, runAlgorithm } from '../../trace/index.ts'
+import { decodeState, encodeState, metricSeries, recorder, runAlgorithm } from '../../trace/index.ts'
 import { lqr } from './optimal.ts'
 import {
   closedLoopFromDisturbance,
@@ -148,7 +148,7 @@ describe('the search for the smallest gamma', () => {
     const alg = hinfBisectionAlgorithm(plant)
     const straight = runAlgorithm(alg, { maxSteps: 100 }).state
     const half = runAlgorithm(alg, { maxSteps: 7 }).state
-    let s = alg.deserialise?.(alg.serialise?.(half) as never) as typeof half
+    let s = decodeState(alg, encodeState(alg, half) as never) as typeof half
     const ctx = { log: () => undefined, emit: () => undefined, wants: () => false } as never
     while (alg.done?.(s, s.iteration) === undefined) s = alg.step(s, ctx)
     expect(s.feasible).toBe(straight.feasible)

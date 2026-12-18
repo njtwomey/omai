@@ -18,8 +18,6 @@ import {
   numberToJson,
   type RealSteps,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   tensor,
@@ -796,7 +794,5 @@ export function p2Algorithm(options: {
     },
     done: (s) => (s.n >= items.length ? 'completed' : undefined),
     reason: () => `every value of the stream has been added (${items.length})`,
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as P2State,
   }
 }

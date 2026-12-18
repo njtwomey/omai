@@ -22,8 +22,6 @@ import {
   type ObservationOf,
   type RealSteps,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   type TraceTarget,
@@ -318,8 +316,6 @@ export function selectCovarianceAlgorithm(
             : { covariance: { role: 'param', value: s.covariance.flat(), shape: [m.d, m.d] } },
       }
     },
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as SelectionState,
   }
 }
 

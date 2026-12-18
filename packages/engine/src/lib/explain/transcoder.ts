@@ -53,8 +53,6 @@ import {
   type ObservationOf,
   type RealSteps,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   tensor as tensorSource,
@@ -451,8 +449,6 @@ export function transcoderAlgorithm(
       metrics: { loss: s.loss, reconstruction: s.reconstruction, l0: s.l0, dead: s.dead },
       tensors: { dictionary: { role: 'param', value: s.params.decoder } },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as TranscoderState,
   }
 }
 
@@ -759,8 +755,6 @@ export function crossLayerTranscoderAlgorithm(
     observe: (s): ObservationOf<CrossLayerTranscoderChannels> => ({
       metrics: { loss: s.loss, reconstruction: s.reconstruction, l0: s.l0, dead: s.dead },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as CrossLayerTranscoderState,
   }
 }
 

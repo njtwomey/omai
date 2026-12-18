@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { image } from '../signal/index.ts'
 import { toFlat } from '../tensor/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, runAlgorithm } from '../trace/index.ts'
 import { meanShiftSegmentation, meanShiftSegmentationAlgorithm } from './index.ts'
 
 const noCtx = { t: 0, key: {} as never, log: () => undefined, wants: () => false, emit: () => undefined } as never
@@ -51,7 +51,7 @@ describe('watershedAlgorithm', () => {
     }
     const alg = image.watershedAlgorithm(basins, seeds, { levels: 6 })
     const mid = runAlgorithm(alg, { maxSteps: 2 })
-    const back = alg.deserialise?.(alg.serialise?.(mid.state) as never)
+    const back = decodeState(alg, encodeState(alg, mid.state) as never)
     const finish = runAlgorithm(alg, { maxSteps: 50, start: { state: back, step: 2 } })
     expect(Array.from(finish.state.labels)).toEqual(toFlat(image.watershed(basins, seeds)))
   })

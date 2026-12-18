@@ -11,8 +11,6 @@ import {
   channels,
   type Step,
   type Steps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
 } from '../trace/index.ts'
 import type { LearnData } from './estimator.ts'
@@ -160,8 +158,6 @@ export function rowsAlgorithm(
     step: (s) => ({ n: s.n + 1 }),
     done: (s) => (s.n >= total ? 'converged' : undefined),
     observe: (s) => ({ metrics: { rows: s.n } }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as RowsState,
   }
 }
 

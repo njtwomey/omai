@@ -4,7 +4,7 @@ import { sineCurve } from '../datasets/index.ts'
 import { multivariateNormal } from '../dists/index.ts'
 import { key, permutation } from '../random/index.ts'
 import { item, toFlat } from '../tensor/index.ts'
-import { runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import { decodeState, encodeState, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
 import {
   type BayesianPosterior,
   bayesianLinearAlgorithm,
@@ -115,7 +115,7 @@ describe('Bayesian linear regression', () => {
     const alg = bayesianLinearAlgorithm(design, prior, order)
     const s = alg.step(alg.init(key(0)), undefined as never)
     expect(stateFromJson(JSON.parse(JSON.stringify(stateToJson(s))))).toEqual(s)
-    expect(alg.deserialise?.(alg.serialise?.(s) as never)).toEqual(s)
+    expect(decodeState(alg, encodeState(alg, s) as never)).toEqual(s)
   })
 
   it('maximises the evidence over alpha and beta, and finds the noise level', () => {

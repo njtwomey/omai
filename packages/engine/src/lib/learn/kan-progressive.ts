@@ -360,8 +360,6 @@ function progressiveAlgorithm(
         stage: s.stage,
       },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as ProgressiveKanState,
   }
 }
 

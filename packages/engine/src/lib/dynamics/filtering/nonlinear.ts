@@ -39,8 +39,6 @@ import {
   runAlgorithm,
   type StepContext,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   tensor,
@@ -362,8 +360,6 @@ export function extendedKalmanAlgorithm(
     },
     done: (s) => (s.t >= T ? 'completed' : undefined),
     reason: (_s, _t, status) => (status === 'completed' ? `the last of ${T} observations was filtered` : undefined),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as NonlinearFilterState,
   }
 }
 
@@ -592,8 +588,6 @@ export function unscentedKalmanAlgorithm(
     },
     done: (s) => (s.t >= T ? 'completed' : undefined),
     reason: (_s, _t, status) => (status === 'completed' ? `the last of ${T} observations was filtered` : undefined),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as UnscentedFilterState,
   }
 }
 
@@ -735,8 +729,6 @@ export function ensembleKalmanAlgorithm(
     },
     done: (s) => (s.t >= T ? 'completed' : undefined),
     reason: (_s, _t, status) => (status === 'completed' ? `the last of ${T} observations was filtered` : undefined),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as EnsembleFilterState,
   }
 }
 

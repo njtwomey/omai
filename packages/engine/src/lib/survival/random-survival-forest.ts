@@ -35,8 +35,6 @@ import {
   type RealSteps,
   runAlgorithm,
   type StandardChannels,
-  stateFromJson,
-  stateToJson,
   stepChannels,
 } from '../trace/index.ts'
 import {
@@ -407,8 +405,6 @@ export function survivalForestAlgorithm(
         leaves: s.trees.at(-1)?.feature.filter((f) => f < 0).length ?? 0,
       },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as SurvivalForestState,
   }
 }
 

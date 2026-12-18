@@ -8,15 +8,7 @@
  */
 
 import { maxOf, minOf, OmaiError } from '../base/index.ts'
-import {
-  type Algorithm,
-  channels,
-  runAlgorithm,
-  stateFromJson,
-  stateToJson,
-  type TraceTarget,
-  traceTarget,
-} from '../trace/index.ts'
+import { type Algorithm, channels, runAlgorithm, type TraceTarget, traceTarget } from '../trace/index.ts'
 
 /** The distance from a series to a shapelet, and where it is attained. */
 export interface ShapeletMatch {
@@ -279,8 +271,6 @@ export function shapeletDiscoveryAlgorithm(
               skippedShare: s.work === 0 ? 0 : s.skipped / s.work,
             },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as ShapeletDiscoveryState,
   }
   return { algorithm, candidates: list.length }
 }

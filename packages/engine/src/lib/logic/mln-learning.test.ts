@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { flatObjective, smoothSolverConfig } from '../optim/index.ts'
 import { key } from '../random/index.ts'
-import { recorder, runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, recorder, runAlgorithm } from '../trace/index.ts'
 import {
   fitMlnProblem,
   groundMln,
@@ -193,7 +193,7 @@ describe('discriminative learning', () => {
     expect(voted[1]).toBeGreaterThan(0)
     const text = JSON.stringify(rec.run())
     for (const p of ['mln/weights', 'mln/voted', 'mln/error', 'mln/update']) expect(text).toContain(p)
-    const back = alg.deserialise?.(alg.serialise?.(run.state) as never)
+    const back = decodeState(alg, encodeState(alg, run.state) as never)
     expect(back?.weights).toEqual(run.state.weights)
   })
 })

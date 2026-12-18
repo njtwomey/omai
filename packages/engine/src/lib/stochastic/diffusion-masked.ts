@@ -49,8 +49,6 @@ import {
   type LogSpec,
   type RealSteps,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   tensor as tensorSource,
@@ -481,7 +479,5 @@ export function unmaskSampler(options: UnmaskSamplerOptions): Algorithm<UnmaskSt
     },
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'the model gave a probability that is not finite' : 'every round has been made',
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as UnmaskState,
   }
 }

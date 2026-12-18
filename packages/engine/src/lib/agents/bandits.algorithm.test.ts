@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { bernoulliBandit, gaussianBandit } from '../environments/index.ts'
 import { foldIn, key } from '../random/index.ts'
 import { cumulativeRegret } from '../rl/index.ts'
-import { policies, recorder, runAlgorithm } from '../trace/index.ts'
+import { encodeState, policies, recorder, runAlgorithm } from '../trace/index.ts'
 import { banditAlgorithm, banditContract, banditStrategies, epsilonGreedyBandit, runBandit, ucb1 } from './bandits.ts'
 
 const viaJson = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T
@@ -81,7 +81,7 @@ describe('banditAlgorithm', () => {
     const alg = banditAlgorithm(env, epsilonGreedyBandit(env), { pulls: 50, key: key(2) })
     const whole = runAlgorithm(alg, { maxSteps: 100, key: key(2) })
     const half = runAlgorithm(alg, { maxSteps: 20, key: key(2) })
-    const stored = viaJson(alg.serialise?.(half.state) ?? null)
+    const stored = viaJson(encodeState(alg, half.state) ?? null)
     const rest = runAlgorithm(alg, { maxSteps: 100, key: key(2), start: { state: stored, step: 20, serialised: true } })
     expect(rest.state.actions).toEqual(whole.state.actions)
     expect(rest.state.rewards).toEqual(whole.state.rewards)

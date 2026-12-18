@@ -9,7 +9,7 @@
 import { OmaiError } from '../base/index.ts'
 import { dict, real } from '../space/index.ts'
 import { add, asTensor, exp, mul, sigmoid, type TensorLike, toFlat, toVector, type Value } from '../tensor/index.ts'
-import { type Algorithm, type ModeSpec, type ModeTable, modes, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, type ModeSpec, type ModeTable, modes } from '../trace/index.ts'
 import { ftolKnob, given, gradTolKnob, numberKnob } from './_knobs.ts'
 import { lbfgsbAlgorithm } from './minimize/lbfgsb.ts'
 import type { Parameters } from './minimize/objective.ts'
@@ -189,8 +189,6 @@ function mapped(inner: Algorithm<unknown>, map: BoxMap): Algorithm<MappedState> 
     step: (s, ctx) => wrap(inner.step(s.inner, ctx)),
     ...(inner.done === undefined ? {} : { done: (s, t) => inner.done?.(s.inner, t) }),
     ...(inner.reason === undefined ? {} : { reason: (s, t, status) => inner.reason?.(s.inner, t, status) }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as MappedState,
   }
 }
 

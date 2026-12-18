@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { gaussianNB } from '../../testing/learn.ts'
 import { key, uniform } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
-import { recorder, runAlgorithm, runTree } from '../trace/index.ts'
+import { decodeState, encodeState, recorder, runAlgorithm, runTree } from '../trace/index.ts'
 import {
   activeLearning,
   activeLearningAlgorithm,
@@ -219,9 +219,9 @@ describe('active learning', () => {
       budget: 2,
     })
     const res = runAlgorithm(alg, { maxSteps: 2, key: key(7) })
-    const json = alg.serialise?.(res.state)
+    const json = encodeState(alg, res.state)
     expect(json).toBeDefined()
-    const restored = alg.deserialise?.(json as NonNullable<typeof json>)
+    const restored = decodeState(alg, json as NonNullable<typeof json>)
     expect(restored?.queried).toEqual(res.state.queried)
   })
 

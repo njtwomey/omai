@@ -23,7 +23,7 @@ import {
   type TensorSteps,
   tensor,
 } from '../trace/index.ts'
-import { codec, loggedSchema, runFields } from './_run.ts'
+import { loggedSchema, runFields } from './_run.ts'
 import { degree, type Graph, type GraphRunOptions } from './graph.ts'
 
 /** A 64-bit FNV-1a hash of a string as 16 hex digits (two 32-bit lanes with different offsets). */
@@ -612,7 +612,6 @@ export function vf2Algorithm(
     },
     done: (s) => (s.stack.length === 0 ? 'completed' : undefined),
     reason: (_s, _t, status) => (status === 'completed' ? 'the search for matchings is exhausted' : undefined),
-    ...codec<Vf2State>(),
   }
 }
 

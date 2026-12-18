@@ -27,8 +27,6 @@ import {
   type RunOptions,
   runAlgorithm,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
 } from '../trace/index.ts'
 import { type NerfModel, type NerfParams, nerfParams, renderRays } from './nerf.ts'
@@ -471,8 +469,6 @@ export function fitNerfAlgorithm(
       }
     },
     done: (s) => divergedIfNotFinite(s.loss, s.gradNorm),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as NerfState,
   }
 }
 

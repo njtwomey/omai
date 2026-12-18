@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { foldIn, key as seedKey } from '../../random/index.ts'
-import { type Algorithm, runAlgorithm, type StepContext, stateFromJson, stateToJson } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  decodeState,
+  encodeState,
+  runAlgorithm,
+  type StepContext,
+  stateFromJson,
+  stateToJson,
+} from '../../trace/index.ts'
 import { draws } from '../automata/_core.ts'
 import * as f from './index.ts'
 
@@ -75,7 +83,7 @@ describe('escape-time sets', () => {
       prev = s.escaped
     }
     const s = runAlgorithm(alg, { seed: 0, maxSteps: 10 }).state
-    expect(alg.deserialise?.(alg.serialise?.(s) ?? null)).toEqual(s)
+    expect(decodeState(alg, encodeState(alg, s) ?? null)).toEqual(s)
   })
   it('a multibrot of power 3 is symmetric under negation of c (z -> -z)', () => {
     for (const c of [
@@ -282,7 +290,7 @@ describe('L-systems', () => {
     const alg = f.lSystemAlgorithm({ system: f.L_SYSTEMS.koch })
     const s = runAlgorithm(alg, { seed: 0, maxSteps: 4 }).state
     expect(s.text).toBe(f.rewrite(f.L_SYSTEMS.koch, 4))
-    expect(alg.deserialise?.(alg.serialise?.(s) ?? null)).toEqual(s)
+    expect(decodeState(alg, encodeState(alg, s) ?? null)).toEqual(s)
     expect(() => runAlgorithm(f.lSystemAlgorithm({ maxLength: 100 }), { seed: 0, maxSteps: 4 })).toThrow(
       /more than 100/,
     )

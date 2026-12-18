@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { asTensor, matmul, sub, type Tensor, toArray, toFlat } from '../../tensor/index.ts'
-import { runAlgorithm } from '../../trace/index.ts'
+import { decodeState, encodeState, runAlgorithm } from '../../trace/index.ts'
 import { eigh, inv } from '../linalg/index.ts'
 import { batchedCg, batchedCgAlgorithm, type LanczosTridiagonal, slqLogdet } from './batched-cg.ts'
 
@@ -80,7 +80,7 @@ describe('batchedCg', () => {
     const run = runAlgorithm(algorithm, { maxSteps: 20 })
     expect(run.state.iteration).toBeLessThanOrEqual(5)
     expect(run.state.residual).toBeLessThanOrEqual(1)
-    const restored = algorithm.deserialise?.(algorithm.serialise?.(run.state) as never)
+    const restored = decodeState(algorithm, encodeState(algorithm, run.state) as never)
     expect(restored?.alphaLog).toEqual(run.state.alphaLog)
     expect(toFlat(restored?.x as Tensor)).toEqual(toFlat(run.state.x))
     const capped = batchedCg(A, B, { rtol: 1e-12, maxIterations: 2 })

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { ndtri } from '../numerics/special/index.ts'
 import { key, normal } from '../random/index.ts'
 import { toArray, toFlat } from '../tensor/index.ts'
-import { metricSeries, runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, metricSeries, runAlgorithm } from '../trace/index.ts'
 import {
   biweightConstant,
   biweightEfficiency,
@@ -231,9 +231,9 @@ describe('the MM estimator', () => {
     const finished = runAlgorithm(alg, { maxSteps: 300, key: key(0) })
     expect(finished.status).toBe('converged')
     expect(finished.state.m).toBeDefined()
-    const restored = alg.deserialise?.(alg.serialise?.(finished.state) as never)
+    const restored = decodeState(alg, encodeState(alg, finished.state) as never)
     expect(restored?.m?.coef).toEqual(finished.state.m?.coef)
-    const restoredEarly = alg.deserialise?.(alg.serialise?.(early.state) as never)
+    const restoredEarly = decodeState(alg, encodeState(alg, early.state) as never)
     expect(restoredEarly?.s.candidates).toHaveLength(early.state.s.candidates.length)
   })
 

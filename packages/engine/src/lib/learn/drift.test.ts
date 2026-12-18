@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { key } from '../random/index.ts'
-import { recorder, runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, recorder, runAlgorithm } from '../trace/index.ts'
 import {
   adwin,
   adwinAlgorithm,
@@ -26,9 +26,9 @@ describe('drift', () => {
 
     const alg = ddmAlgorithm(drifting)
     const run = runAlgorithm(alg, { maxSteps: 50 })
-    const json = alg.serialise?.(run.state)
+    const json = encodeState(alg, run.state)
     expect(json).toBeDefined()
-    expect(alg.deserialise?.(json as NonNullable<typeof json>)?.t).toBe(50)
+    expect(decodeState(alg, json as NonNullable<typeof json>)?.t).toBe(50)
   })
 
   it('eddm detects shrinking inter-error distances and serialises state', () => {
@@ -41,9 +41,9 @@ describe('drift', () => {
 
     const alg = eddmAlgorithm(stream, { minErrors: 10 })
     const run = runAlgorithm(alg, { maxSteps: 60 })
-    const json = alg.serialise?.(run.state)
+    const json = encodeState(alg, run.state)
     expect(json).toBeDefined()
-    expect(alg.deserialise?.(json as NonNullable<typeof json>)?.t).toBe(60)
+    expect(decodeState(alg, json as NonNullable<typeof json>)?.t).toBe(60)
   })
 
   it('adwin detects a shift in mean, shrinks its window, and serialises state', () => {
@@ -56,9 +56,9 @@ describe('drift', () => {
 
     const alg = adwinAlgorithm(stream, { delta: 0.01 })
     const run = runAlgorithm(alg, { maxSteps: 55 })
-    const json = alg.serialise?.(run.state)
+    const json = encodeState(alg, run.state)
     expect(json).toBeDefined()
-    expect(alg.deserialise?.(json as NonNullable<typeof json>)?.t).toBe(55)
+    expect(decodeState(alg, json as NonNullable<typeof json>)?.t).toBe(55)
   })
 
   it('kswin detects distribution shift via two-sample KS and serialises state', () => {
@@ -71,9 +71,9 @@ describe('drift', () => {
 
     const alg = kswinAlgorithm(stream, { windowSize: 40, statSize: 15, alpha: 0.01, key: key(4) })
     const run = runAlgorithm(alg, { maxSteps: 50 })
-    const json = alg.serialise?.(run.state)
+    const json = encodeState(alg, run.state)
     expect(json).toBeDefined()
-    expect(alg.deserialise?.(json as NonNullable<typeof json>)?.t).toBe(50)
+    expect(decodeState(alg, json as NonNullable<typeof json>)?.t).toBe(50)
   })
 
   it('populationStabilityIndex is the published sum (q - p) ln(q / p) over reference-quantile bins', () => {

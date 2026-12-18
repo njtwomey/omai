@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { solve } from '../numerics/linalg/index.ts'
 import { key } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { encodeState, runAlgorithm } from '../trace/index.ts'
 import {
   arithmeticEncode,
   bestMdl,
@@ -240,7 +240,7 @@ describe('model selection as an algorithm', () => {
     const resumed = runAlgorithm(alg, {
       seed: 0,
       maxSteps: 5,
-      start: { state: alg.serialise?.(early.state) ?? null, step: early.steps, serialised: true },
+      start: { state: encodeState(alg, early.state) ?? null, step: early.steps, serialised: true },
     })
     expect(resumed.state.table).toEqual(runAlgorithm(alg, { seed: 0, maxSteps: 10 }).state.table)
     expect(() => mdlSelectionAlgorithm([])).toThrow(/no candidates/)

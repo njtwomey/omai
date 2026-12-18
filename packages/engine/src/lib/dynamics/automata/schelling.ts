@@ -26,7 +26,7 @@ import {
   tensor,
   valueTypes,
 } from '../../trace/index.ts'
-import { codec, draws, mod, positiveInt, unit } from './_core.ts'
+import { draws, mod, positiveInt, unit } from './_core.ts'
 
 /** Where a discontented agent goes: to a random vacant site, or to a random vacant site where it would be content. */
 export type SchellingDestination = 'random' | 'satisfying'
@@ -274,6 +274,5 @@ export function schelling(options: SchellingOptions = {}): Algorithm<SchellingSt
       },
       tensors: { 'city/board': { role: 'state', value: s.cells, shape: [height, width] } },
     }),
-    ...codec<SchellingState>(),
   }
 }

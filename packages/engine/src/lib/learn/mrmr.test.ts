@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { plugInMutualInformation } from '../information/index.ts'
 import { key, normal } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, runAlgorithm } from '../trace/index.ts'
 import { mrmr, mrmrAlgorithm } from './mrmr.ts'
 
 /** x0 and x2 are near copies; y depends on x0 and x1; six pure-noise columns. */
@@ -78,6 +78,6 @@ describe('mRMR', () => {
     expect(() => mrmr(x, y, 10)).toThrow()
     const alg = mrmrAlgorithm(x, y, 2)
     const r = runAlgorithm(alg, { maxSteps: 2 })
-    expect(alg.deserialise?.(JSON.parse(JSON.stringify(alg.serialise?.(r.state))))?.selected).toEqual(r.state.selected)
+    expect(decodeState(alg, JSON.parse(JSON.stringify(encodeState(alg, r.state))))?.selected).toEqual(r.state.selected)
   })
 })

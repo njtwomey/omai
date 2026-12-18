@@ -41,8 +41,6 @@ import {
   type RunOptions,
   runAlgorithm,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
 } from '../trace/index.ts'
 import { type DecodeOptions, decodeField, psnrFromMse } from './quality.ts'
@@ -288,8 +286,6 @@ export function fitFieldAlgorithm(
       }
     },
     done: (s) => divergedIfNotFinite(s.loss, s.gradNorm),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as FieldState,
   }
 }
 

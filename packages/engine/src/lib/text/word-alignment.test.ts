@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { key } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
-import { recorder, runAlgorithm, tracePolicy } from '../trace/index.ts'
+import { decodeState, encodeState, recorder, runAlgorithm, tracePolicy } from '../trace/index.ts'
 import {
   alignmentLayout,
   alignWords,
@@ -113,7 +113,7 @@ describe('IBM word alignment', () => {
     }
     step()
     step()
-    const again = algorithm.deserialise?.(JSON.parse(JSON.stringify(algorithm.serialise?.(state))))
+    const again = decodeState(algorithm, JSON.parse(JSON.stringify(encodeState(algorithm, state))))
     step()
     const resumed = algorithm.step(again as never, { t: 0, key: key(0) } as never)
     expect(toFlat(resumed.translation)).toEqual(toFlat(state.translation))

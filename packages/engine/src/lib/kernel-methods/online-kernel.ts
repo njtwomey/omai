@@ -43,8 +43,6 @@ import {
   type ObservationOf,
   type RealSteps,
   type Stepped,
-  stateFromJson,
-  stateToJson,
   stepChannel,
   stepChannels,
   type TensorSteps,
@@ -497,8 +495,6 @@ export function krlsAlgorithm(data: LearnData, hyper: OnlineKernelHyper): Algori
       tensors: { alpha: { role: 'param', value: s.alpha } },
       ...(s.added ? { messages: [{ kind: 'dictionaryAdd', payload: [s.step - 1, s.dictionary.length] }] } : {}),
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as KrlsState,
   }
 }
 
@@ -796,8 +792,6 @@ export function normaAlgorithm(data: LearnData, hyper: NormaHyper): Algorithm<No
       },
       tensors: { coef: { role: 'param', value: s.coef } },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as NormaState,
   }
 }
 

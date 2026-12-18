@@ -37,8 +37,6 @@ import {
   onlyWhen,
   type RealSteps,
   session,
-  stateFromJson,
-  stateToJson,
   stepChannels,
 } from '../../trace/index.ts'
 import type { ElpdEstimate } from '../criticism.ts'
@@ -295,8 +293,6 @@ export function leaveFutureOutMethod(
           status === 'diverged'
             ? `the observations after ${minObservations + s.position - 1} have no finite density`
             : `all ${origins} origins scored`,
-        serialise: (s) => stateToJson(s),
-        deserialise: (j) => stateFromJson(j) as LfoState,
       }
     },
   })

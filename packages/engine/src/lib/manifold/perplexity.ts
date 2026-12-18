@@ -27,8 +27,6 @@ import {
   channels,
   type ObservationOf,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
 } from '../trace/index.ts'
@@ -142,7 +140,5 @@ export function perplexityCalibrationAlgorithm(
       metrics: { beta: s.beta, entropy: s.entropy, error: error(s) },
       tensors: { probabilities: { role: 'state', value: s.p } },
     }),
-    serialise: stateToJson,
-    deserialise: (j) => stateFromJson(j) as PerplexityState,
   }
 }

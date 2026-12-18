@@ -18,8 +18,6 @@ import {
   type ObservationOf,
   type RealSteps,
   type Stepped,
-  stateFromJson,
-  stateToJson,
   stepChannel,
   stepChannels,
   tallyOf,
@@ -278,7 +276,5 @@ export function tpeAlgorithm(
       // Nothing has been tried at step 0.
       ...(s.t === 0 ? {} : { messages: [{ kind: 'params', payload: s.observations.at(-1) as Json }] }),
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (json) => stateFromJson(json) as TpeState,
   }
 }

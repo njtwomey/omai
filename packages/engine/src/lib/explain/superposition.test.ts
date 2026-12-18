@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { key } from '../random/index.ts'
 import { tensor, toFlat } from '../tensor/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, runAlgorithm } from '../trace/index.ts'
 import { featureDimensionality, superpositionAlgorithm, superpositionToy } from './superposition.ts'
 
 const close = (a: ArrayLike<number>, b: readonly number[], tol: number): void => {
@@ -63,7 +63,7 @@ describe('superpositionAlgorithm', () => {
     const later = runAlgorithm(alg, { maxSteps: 200, seed: 3 }).state
     expect(later.loss).toBeLessThan(first.loss)
     expect(later.loss).toBeLessThan(0.01)
-    const back = alg.deserialise?.(alg.serialise?.(later) as never)
+    const back = decodeState(alg, encodeState(alg, later) as never)
     expect(back?.step).toBe(200)
   })
   it('refuses no hidden dimension and a wrong importance length', () => {

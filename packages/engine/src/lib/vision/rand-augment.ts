@@ -31,8 +31,6 @@ import {
   onlyWhen,
   runAlgorithm,
   type Stepped,
-  stateFromJson,
-  stateToJson,
   stepChannel,
   stepChannels,
   type TensorSteps,
@@ -382,8 +380,6 @@ export function randAugmentAlgorithm(
     done: (state) => (state.step < count ? undefined : lost ? 'diverged' : 'completed'),
     reason: (state, _trace, status) =>
       status === 'diverged' ? 'a pixel of the input is not finite' : `all ${state.step} operations were applied`,
-    serialise: (state) => stateToJson(state),
-    deserialise: (json) => stateFromJson(json) as RandAugmentState,
   }
 }
 

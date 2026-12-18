@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { inv } from '../../numerics/linalg/index.ts'
 import { fromStorage, toFlat } from '../../tensor/index.ts'
-import { runAlgorithm, stateFromJson, stateToJson } from '../../trace/index.ts'
+import { decodeState, runAlgorithm, stateFromJson, stateToJson } from '../../trace/index.ts'
 import { compileGraph, type FactorGraphSpec, type FactorSpec } from '../core/index.ts'
 import { marginalsOf } from '../engine/index.ts'
 import { defaultOperators } from '../operators/index.ts'
@@ -215,7 +215,7 @@ describe('structured variational message passing: other operators and refusals',
     const g = compileGraph(bivariate(0.8, [1, 1]), ops)
     const alg = structuredVmpAlgorithm(g, { tol: 1e-12 })
     const one = runAlgorithm(alg, { maxSteps: 1 })
-    const restored = alg.deserialise?.(stateToJson(one.state) as never)
+    const restored = decodeState(alg, stateToJson(one.state) as never)
     const resumed = runAlgorithm(alg, { maxSteps: 10, from: { state: restored as never, t: 1 } } as never)
     const whole = runAlgorithm(alg, { maxSteps: 10 })
     expect(structuredMarginals(resumed.state as never)).toEqual(structuredMarginals(whole.state))

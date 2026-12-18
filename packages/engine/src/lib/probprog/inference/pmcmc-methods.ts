@@ -49,8 +49,6 @@ import {
   type ObservableMethod,
   type RealSteps,
   type RunStatus,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
 } from '../../trace/index.ts'
@@ -403,8 +401,6 @@ export function pmmhMethod(
           },
           done: (s) => chainEnd(s.logDensity, s.t >= total),
           reason: (s, _t, status) => chainReason(status, s.logDensity, s.t),
-          serialise: (s) => stateToJson(s),
-          deserialise: (j: Json) => stateFromJson(j) as PmmhState,
         }
       },
     },
@@ -596,8 +592,6 @@ export function particleGibbsMethod(
           },
           done: (s) => chainEnd(s.logDensity, s.t >= total),
           reason: (s, _t, status) => chainReason(status, s.logDensity, s.t),
-          serialise: (s) => stateToJson(s),
-          deserialise: (j: Json) => stateFromJson(j) as PgState,
         }
       },
     },

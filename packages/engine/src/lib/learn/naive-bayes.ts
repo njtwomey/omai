@@ -20,8 +20,6 @@ import {
   type ObservationOf,
   type RealSteps,
   type Stepped,
-  stateFromJson,
-  stateToJson,
   stepChannel,
   stepChannels,
   valueTypes,
@@ -482,8 +480,6 @@ export function naiveBayesAlgorithm(
         ...(s.rows > 1 ? { accuracy: s.correct / (s.rows - 1), logLoss: s.logLoss / (s.rows - 1) } : {}),
       },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as NaiveBayesState,
   }
 }
 
@@ -989,8 +985,6 @@ export function tanAlgorithm(
         ...(last === undefined ? {} : { messages: [{ kind: 'edge', payload: { ...last } }] }),
       }
     },
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as TanState,
   }
 }
 
@@ -1231,8 +1225,6 @@ function aodeAlgorithm(data: LearnData, h: DiscreteBayesHyper): Algorithm<AodeSt
         ...(s.rows > 1 ? { accuracy: s.correct / (s.rows - 1), logLoss: s.logLoss / (s.rows - 1) } : {}),
       },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as AodeState,
   }
 }
 

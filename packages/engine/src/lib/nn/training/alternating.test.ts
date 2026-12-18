@@ -5,7 +5,7 @@ import { gaussianMixtureDensity } from '../../datasets/index.ts'
 import { adam, linearSumAssignment, sgd } from '../../optim/index.ts'
 import { key, normal } from '../../random/index.ts'
 import { add, square, sub, type Tensor, tensor, toFlat, type Value } from '../../tensor/index.ts'
-import { metricSeries, recorder, runAlgorithm } from '../../trace/index.ts'
+import { decodeState, encodeState, metricSeries, recorder, runAlgorithm } from '../../trace/index.ts'
 import { ReLU } from '../module/activations.ts'
 import { mlp, Sequential } from '../module/containers.ts'
 import { Linear } from '../module/layers.ts'
@@ -90,10 +90,7 @@ describe('alternatingAlgorithm', () => {
     expect(flat((run().params['x'] as Params)['weight'])).toEqual(flat((run().params['x'] as Params)['weight']))
     const { alg } = make(1, 1)
     const s = run()
-    const serialise = alg.serialise
-    const deserialise = alg.deserialise
-    if (serialise === undefined || deserialise === undefined) throw new Error('the algorithm should serialise')
-    expect(deserialise(serialise(s)).round).toBe(5)
+    expect(decodeState(alg, encodeState(alg, s)).round).toBe(5)
     expect(() =>
       alternatingAlgorithm({ players: [], schedule: [{ player: 'nobody' }], batch: () => 0, rounds: 1 }),
     ).toThrow(/no player/)

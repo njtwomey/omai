@@ -51,8 +51,6 @@ import {
   defineContract,
   divergedIfNotFinite,
   scalar,
-  stateFromJson,
-  stateToJson,
 } from '../trace/index.ts'
 import { type GrowOptions, growTree, type TreeData } from '../trees/grow.ts'
 import { type FittedTree, treeOutputs } from '../trees/tree.ts'
@@ -512,8 +510,6 @@ function ngboostAlgorithm(data: LearnData, h: NgboostHyper, name: string): Algor
         ? `all ${h.nEstimators} rounds done`
         : `all ${h.nEstimators} rounds done, ${left} left out for want of a step that lowers the loss`
     },
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as NgboostState,
   }
 }
 

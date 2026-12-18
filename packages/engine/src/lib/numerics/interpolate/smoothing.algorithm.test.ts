@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { toFlat } from '../../tensor/index.ts'
-import { policies, recorder, runAlgorithm } from '../../trace/index.ts'
+import { encodeState, policies, recorder, runAlgorithm } from '../../trace/index.ts'
 import { splineContract, univariateSpline, univariateSplineAlgorithm } from './smoothing.ts'
 
 const viaJson = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T
@@ -47,7 +47,7 @@ describe('univariateSplineAlgorithm', () => {
     const part = runAlgorithm(alg, { maxSteps: 3 }).state
     const rest = runAlgorithm(alg, {
       maxSteps: 60,
-      start: { state: viaJson(alg.serialise?.(part) ?? null), step: 3, serialised: true },
+      start: { state: viaJson(encodeState(alg, part) ?? null), step: 3, serialised: true },
     })
     expect(rest.state.interior).toEqual(whole.state.interior)
     expect(rest.state.total).toBeCloseTo(whole.state.total, 12)

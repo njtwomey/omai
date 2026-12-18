@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { runAlgorithm } from '../trace/index.ts'
+import { encodeState, runAlgorithm } from '../trace/index.ts'
 import {
   boundedConfidenceAlgorithm,
   completeGraph,
@@ -108,7 +108,7 @@ describe('DeGroot and Friedkin-Johnsen', () => {
     const resumed = runAlgorithm(alg, {
       seed: 0,
       maxSteps: 7,
-      start: { state: alg.serialise?.(early.state) ?? null, step: early.steps, serialised: true },
+      start: { state: encodeState(alg, early.state) ?? null, step: early.steps, serialised: true },
     })
     expect(Array.from(resumed.state.x)).toEqual(Array.from(straight.state.x))
   })

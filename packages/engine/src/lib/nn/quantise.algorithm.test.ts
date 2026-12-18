@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { toFlat } from '../tensor/index.ts'
-import { policies, recorder, runAlgorithm } from '../trace/index.ts'
+import { encodeState, policies, recorder, runAlgorithm } from '../trace/index.ts'
 import { awq, awqAlgorithm, gptq, gptqAlgorithm, outputError } from './quantise.ts'
 import { gptqOrders } from './quantise-options.ts'
 
@@ -46,7 +46,7 @@ describe('gptqAlgorithm', () => {
     const alg = gptqAlgorithm(weight, inputs, { bits: 3 })
     const whole = runAlgorithm(alg, { maxSteps: 10 })
     const half = runAlgorithm(alg, { maxSteps: 2 }).state
-    const stored = viaJson(alg.serialise?.(half) ?? null)
+    const stored = viaJson(encodeState(alg, half) ?? null)
     const rest = runAlgorithm(alg, { maxSteps: 8, start: { state: stored, step: 2, serialised: true } })
     expect(Array.from(rest.state.codes)).toEqual(Array.from(whole.state.codes))
     for (const [i, v] of whole.state.quantised.entries()) expect(rest.state.quantised[i]).toBeCloseTo(v, 12)
@@ -93,7 +93,7 @@ describe('awqAlgorithm', () => {
     const alg = awqAlgorithm(weight, inputs, { bits: 3, gridSize: 8 })
     const whole = runAlgorithm(alg, { maxSteps: 20 }).state
     const half = runAlgorithm(alg, { maxSteps: 4 }).state
-    const stored = viaJson(alg.serialise?.(half) ?? null)
+    const stored = viaJson(encodeState(alg, half) ?? null)
     const rest = runAlgorithm(alg, { maxSteps: 16, start: { state: stored, step: 4, serialised: true } }).state
     expect(rest.bestAlpha).toBe(whole.bestAlpha)
     expect(rest.bestError).toBeCloseTo(whole.bestError, 12)

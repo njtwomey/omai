@@ -22,8 +22,6 @@ import {
   divergedIfNotFinite,
   type ObservationOf,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
 } from '../trace/index.ts'
@@ -392,8 +390,6 @@ export function pacmapAlgorithm(
       metrics: { loss: s.loss, gradNorm: s.gradNorm, phase: phaseOf(t) },
       tensors: { embedding: { role: 'state', value: s.y.flat(), shape: [n, k] } },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as PacmapState,
   }
 }
 

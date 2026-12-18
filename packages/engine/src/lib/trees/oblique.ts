@@ -36,8 +36,6 @@ import {
   channels,
   type ObservationOf,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   steps,
 } from '../trace/index.ts'
@@ -895,8 +893,6 @@ export function obliqueGrowAlgorithm(
     done: (s) => (s.decided >= s.nodes.length ? 'completed' : undefined),
     reason: () => 'every node is decided',
     observe: (s): ObservationOf<ObliqueGrowChannels> => ({ metrics: { ...summary(s.nodes), decrease: s.decrease } }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as ObliqueGrowState,
   }
 }
 

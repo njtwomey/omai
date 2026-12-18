@@ -35,16 +35,7 @@ import type { Key } from '../random/index.ts'
 import { key as makeKey } from '../random/index.ts'
 import { choice, dict, real, type SpaceValue } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
-import {
-  type Algorithm,
-  type Contract,
-  channels,
-  defineContract,
-  derived,
-  scalar,
-  stateFromJson,
-  stateToJson,
-} from '../trace/index.ts'
+import { type Algorithm, type Contract, channels, defineContract, derived, scalar } from '../trace/index.ts'
 import {
   type Dual,
   dualMetrics,
@@ -320,8 +311,6 @@ function noveltyEstimator<H extends Hyper>(
             ? {}
             : { messages: [{ kind: 'pair', payload: [s.smo.pair[0], s.smo.pair[1]] }] }),
         }),
-        serialise: (s) => stateToJson(s),
-        deserialise: (j) => stateFromJson(j) as NoveltyState,
       }
     },
     maxSteps: (h) => h.maxIter,

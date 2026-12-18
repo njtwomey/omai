@@ -36,8 +36,6 @@ import {
   divergedIfNotFinite,
   type ObservationOf,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
 } from '../trace/index.ts'
@@ -355,7 +353,5 @@ export function kdeBandwidthAlgorithm(
             metrics: { tried: s.tried, factor: s.factor, criterion: s.criterion, change: s.upper - s.lower },
             tensors: { logDensity: { role: 'state', value: s.logDensity, shape: [rows.n] } },
           },
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as KdeBandwidthState,
   }
 }

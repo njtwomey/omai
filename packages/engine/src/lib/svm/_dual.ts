@@ -17,8 +17,6 @@ import {
   type MetricChannel,
   type RunStatus,
   type StopReason,
-  stateFromJson,
-  stateToJson,
   toleranceStop,
 } from '../trace/index.ts'
 
@@ -362,8 +360,6 @@ export function regressionAlgorithm<K extends string>(
       tensors: { alphas: { role: 'param', value: s.smo.alpha } },
       ...(s.smo.pair === undefined ? {} : { messages: [{ kind: 'pair', payload: [s.smo.pair[0], s.smo.pair[1]] }] }),
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as RegressionRun,
   }
 }
 

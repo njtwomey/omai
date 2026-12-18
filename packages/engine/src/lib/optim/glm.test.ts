@@ -4,7 +4,7 @@ import { families } from '../dists/index.ts'
 import { key } from '../random/index.ts'
 import { defaults } from '../space/index.ts'
 import { fromStorage, mul, sum, type TensorLike, tensor, toFlat, type Value } from '../tensor/index.ts'
-import { runAlgorithm, type StepContext } from '../trace/index.ts'
+import { encodeState, runAlgorithm, type StepContext } from '../trace/index.ts'
 import { fitGlm, type GlmProblem, glmGradient, glmSolvers, glmValue } from './glm.ts'
 import { loggedSolverOf } from './solvers.ts'
 
@@ -157,7 +157,7 @@ describe('glmSolvers', () => {
       const algorithm = loggedSolverOf(glmSolvers, problem, config, key(3))
       const straight = runAlgorithm(algorithm, { key: key(3), maxSteps: 6 })
       const head = runAlgorithm(algorithm, { key: key(3), maxSteps: 3 })
-      const json = algorithm.serialise?.(head.state)
+      const json = encodeState(algorithm, head.state)
       expect(json, config.kind).toBeDefined()
       const resumed = runAlgorithm(algorithm, {
         key: key(3),

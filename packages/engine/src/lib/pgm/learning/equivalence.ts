@@ -16,8 +16,6 @@ import {
   type RealSteps,
   runAlgorithm,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   type TraceTarget,
@@ -429,8 +427,6 @@ export function meekRulesAlgorithm(
       }
     },
     done: (s) => (s.finished ? 'converged' : undefined),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as MeekState,
   }
 }
 
@@ -618,8 +614,6 @@ export function pdagToDagAlgorithm(p: Pdag): Algorithm<DagExtensionState, keyof 
       }
     },
     done: (s) => (s.remaining.length === 0 ? 'converged' : undefined),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as DagExtensionState,
   }
 }
 

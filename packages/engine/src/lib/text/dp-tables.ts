@@ -6,7 +6,7 @@
  * table and serialises.
  */
 
-import { type Json, OmaiError } from '../base/index.ts'
+import { OmaiError } from '../base/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -16,8 +16,6 @@ import {
   type RealSteps,
   runAlgorithm,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   type TraceTarget,
@@ -300,8 +298,6 @@ export function dpAlgorithm<T>(a: Sequence<T>, b: Sequence<T>, options: DpOption
     },
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'the cost of the table is not a number' : 'the table is filled and read',
-    serialise: (s) => stateToJson(s),
-    deserialise: (j: Json) => stateFromJson(j) as DpState,
   }
 }
 

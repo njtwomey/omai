@@ -72,8 +72,6 @@ import {
   type RealSteps,
   runAlgorithm,
   type StandardChannels,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   type TraceTarget,
@@ -506,8 +504,6 @@ export function policyTreeAlgorithm(
         profile: { role: 'state', value: floats(state.profile) },
       },
     }),
-    serialise: (state) => stateToJson(state),
-    deserialise: (json) => stateFromJson(json) as PolicyTreeState,
   }
 }
 

@@ -18,7 +18,7 @@ import { subRun } from './nesting.ts'
 import { policies } from './policy.ts'
 import { episodes, frames, messages, metricSeries, runTree, subSteps, summary, tensorSeries } from './query.ts'
 import { exportRun, mergeRuns, parseRun } from './replay.ts'
-import { stateFromJson, stateToJson } from './serialise.ts'
+import { encodeState, stateFromJson, stateToJson } from './serialise.ts'
 import { defineMethod, session } from './session.ts'
 import { recorder } from './tracer.ts'
 
@@ -329,11 +329,11 @@ describe('states outside the generic copy, and states changed in place', () => {
     const rec = recorder()
     runAlgorithm(mapped, { maxSteps: 9, tracer: rec, policy: checkpointEvery(2), seed: 1 })
     for (let t = 0; t <= 9; t++) {
-      const got = mapped.serialise?.(seek(mapped, rec.run(), t, { seed: 1 }))
-      expect(h(got), `seek ${t}`).toBe(h(mapped.serialise?.(straight(mapped, t, 1))))
+      const got = encodeState(mapped, seek(mapped, rec.run(), t, { seed: 1 }))
+      expect(h(got), `seek ${t}`).toBe(h(encodeState(mapped, straight(mapped, t, 1))))
     }
     // The state at step t holds the squares of the steps before it.
-    expect(h(mapped.serialise?.(seek(mapped, rec.run(), 4, { seed: 1 })))).toBe(
+    expect(h(encodeState(mapped, seek(mapped, rec.run(), 4, { seed: 1 })))).toBe(
       h({
         seen: [
           [0, 0],
@@ -370,7 +370,7 @@ describe('states outside the generic copy, and states changed in place', () => {
     const rec = recorder()
     runAlgorithm(search, { maxSteps: 9, tracer: rec, policy: checkpointEvery(2), seed: 1 })
     for (let t = 0; t <= 9; t++) {
-      const got = h(search.serialise?.(seek(search, rec.run(), t, { seed: 1 })))
+      const got = h(encodeState(search, seek(search, rec.run(), t, { seed: 1 })))
       // After t steps: the open list is 0..t-1 and the sums of the steps in each residue class mod 3.
       const open = Array.from({ length: t }, (_, i) => i)
       const sums = [0, 1, 2].map((r) => open.filter((i) => i % 3 === r).reduce((a, b) => a + b, 0))

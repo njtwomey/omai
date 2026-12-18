@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { key, uniformStream } from '../random/index.ts'
 import {
   channels,
+  encodeState,
   observablePolicy,
   policies,
   recorder,
@@ -78,7 +79,7 @@ describe('quineMcCluskeyAlgorithm', () => {
     const part = runAlgorithm(alg, { maxSteps: 1 }).state
     const rest = runAlgorithm(alg, {
       maxSteps: 20,
-      start: { state: viaJson(alg.serialise?.(part) ?? null), step: 1, serialised: true },
+      start: { state: viaJson(encodeState(alg, part) ?? null), step: 1, serialised: true },
     })
     expect(rest.state).toEqual(whole.state)
     const many = Array.from({ length: 17 }, (_, i) => `x${i}`).join(' & ')
@@ -117,7 +118,7 @@ describe('sampleSatAlgorithm', () => {
       const part = runAlgorithm(alg, { maxSteps: cut }).state
       const rest = runAlgorithm(alg, {
         maxSteps: 5000,
-        start: { state: viaJson(alg.serialise?.(part) ?? null), step: cut, serialised: true },
+        start: { state: viaJson(encodeState(alg, part) ?? null), step: cut, serialised: true },
       })
       expect(Array.from(rest.state.value)).toEqual(Array.from(whole.state.value))
       expect(rest.state.flips).toBe(whole.state.flips)
@@ -155,7 +156,7 @@ describe('version-space learners', () => {
     const part = runAlgorithm(alg, { maxSteps: 1 }).state
     const rest = runAlgorithm(alg, {
       maxSteps: 10,
-      start: { state: viaJson(alg.serialise?.(part) ?? null), step: 1, serialised: true },
+      start: { state: viaJson(encodeState(alg, part) ?? null), step: 1, serialised: true },
     })
     expect(rest.state).toEqual(run.state)
   })
@@ -176,7 +177,7 @@ describe('version-space learners', () => {
     const part = runAlgorithm(alg, { maxSteps: 2 }).state
     const rest = runAlgorithm(alg, {
       maxSteps: 10,
-      start: { state: viaJson(alg.serialise?.(part) ?? null), step: 2, serialised: true },
+      start: { state: viaJson(encodeState(alg, part) ?? null), step: 2, serialised: true },
     })
     expect(rest.state).toEqual(whole.state)
     const vs = candidateElimination(examples, domains)
@@ -230,7 +231,7 @@ describe('unifyAlgorithm', () => {
     const part = runAlgorithm(alg, { maxSteps: 2 }).state
     const rest = runAlgorithm(alg, {
       maxSteps: 100,
-      start: { state: viaJson(alg.serialise?.(part) ?? null), step: 2, serialised: true },
+      start: { state: viaJson(encodeState(alg, part) ?? null), step: 2, serialised: true },
     })
     expect(rest.state.bindings).toEqual(whole.state.bindings)
     const cyc = runAlgorithm(unifyAlgorithm(parseTerm('X'), parseTerm('f(X)'), { occursCheck: true }), { maxSteps: 10 })

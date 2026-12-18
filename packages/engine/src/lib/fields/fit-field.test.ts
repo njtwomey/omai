@@ -5,7 +5,7 @@ import { adam } from '../optim/index.ts'
 import { key } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
 import { toFlat, treeLeaves } from '../tensor/index.ts'
-import { metricSeries, recorder, runAlgorithm } from '../trace/index.ts'
+import { encodeState, metricSeries, recorder, runAlgorithm } from '../trace/index.ts'
 import { type FieldState, fieldContract, fitField, fitFieldAlgorithm, neuralField } from './index.ts'
 
 const fullMse = (f: ReturnType<typeof neuralField>, g: Generated<RegressionData>): number => {
@@ -107,7 +107,7 @@ describe('fitField', () => {
     const alg = fitFieldAlgorithm(f, g.data, { optimizer: adam({ learningRate: 0.01 }), batchSize: 16 })
     const straight = runAlgorithm(alg, { maxSteps: 12, key: key(4) })
     const half = runAlgorithm(alg, { maxSteps: 5, key: key(4) })
-    const json = JSON.parse(JSON.stringify(alg.serialise?.(half.state))) as never
+    const json = JSON.parse(JSON.stringify(encodeState(alg, half.state))) as never
     const resumed = runAlgorithm(alg, { maxSteps: 7, key: key(4), start: { state: json, step: 5, serialised: true } })
     expect(resumed.steps).toBe(12)
     expect(resumed.state.loss).toBe(straight.state.loss)

@@ -18,8 +18,6 @@ import {
   type ObservationOf,
   type RealSteps,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   tensor,
@@ -381,7 +379,5 @@ export function escapeTimeAlgorithm(options: EscapeTimeOptions = {}): Algorithm<
         'image/smooth': { role: 'state', value: s.smooth, shape: [grid.rows, grid.columns] },
       },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as EscapeTimeState,
   }
 }

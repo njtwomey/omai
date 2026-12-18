@@ -11,8 +11,6 @@ import {
   channels,
   divergedIfNotFinite,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   type TraceTarget,
   traceTarget,
 } from '../trace/index.ts'
@@ -385,8 +383,6 @@ function algorithmOf(
       metrics: { residualVariance: residualVariance(x, s) },
       tensors: { season: { role: 'state', value: s.season }, trend: { role: 'state', value: s.trend } },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as StlState,
   }
   return { algorithm, steps: total }
 }
@@ -550,8 +546,6 @@ export function mstlAlgorithm(
         tensors: { trend: { role: 'state', value: s.trend } },
       }
     },
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as MstlState,
   }
   return { algorithm, steps: total, periods }
 }

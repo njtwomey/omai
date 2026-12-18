@@ -329,8 +329,6 @@ export function gcnClassifier(hyper: Partial<GcnHyper> = {}): GcnClassifier {
             return { params, memory: u.state }
           },
           // With these a session keeps checkpoints: it seeks back to any step and resumes or forks from there.
-          serialise: (s) => stateToJson(s),
-          deserialise: (j) => stateFromJson(j) as GcnState,
         }
       },
       maxSteps: (h) => h.steps,

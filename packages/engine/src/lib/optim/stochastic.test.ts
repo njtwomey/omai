@@ -16,7 +16,7 @@ import {
   toArray,
   type Value,
 } from '../tensor/index.ts'
-import { defineMethod, Log, metricSeries, runAlgorithm, session } from '../trace/index.ts'
+import { defineMethod, encodeState, Log, metricSeries, runAlgorithm, session } from '../trace/index.ts'
 import { optimisers } from './optimiser-table.ts'
 import { schedules } from './schedule-table.ts'
 import { gradientContract, loggedSolver, type SmoothProblem, smoothSolvers, solverContract } from './solvers.ts'
@@ -148,7 +148,7 @@ describe('the gradient mode', () => {
     })
     const straight = runAlgorithm(alg, { seed: 5, maxSteps: 30 })
     const half = runAlgorithm(alg, { seed: 5, maxSteps: 12 })
-    const json = alg.serialise?.(half.state)
+    const json = encodeState(alg, half.state)
     expect(JSON.parse(JSON.stringify(json))).toEqual(json)
     const resumed = runAlgorithm(alg, {
       seed: 5,

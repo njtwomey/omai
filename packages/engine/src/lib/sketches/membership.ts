@@ -5,15 +5,13 @@
  * with its own stepped algorithm. All hashing is seeded (a number or a `Key`), so a filter is reproducible.
  */
 
-import { type Json, OmaiError, popcount } from '../base/index.ts'
+import { OmaiError, popcount } from '../base/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
   channels,
   type ObservationOf,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
 } from '../trace/index.ts'
 import { doubleHashIndex, fmix32, hashPair, itemKey, type SketchItem, type SketchSeed, seedOf } from './hashing.ts'
@@ -333,8 +331,6 @@ export function bloomFilterAlgorithm(
     observe: (s): ObservationOf<BloomFilterChannels> => ({
       metrics: { fillRatio: s.fillRatio, theoreticalFpr: s.theoreticalFpr, empiricalFpr: s.empiricalFpr },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j: Json) => stateFromJson(j) as BloomFilterStepState,
   }
 }
 
@@ -728,7 +724,5 @@ export function cuckooFilterAlgorithm(
     observe: (s): ObservationOf<CuckooFilterChannels> => ({
       metrics: { loadFactor: s.size / total, kicks: s.kicks, failures: s.failures },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j: Json) => stateFromJson(j) as CuckooStepState,
   }
 }

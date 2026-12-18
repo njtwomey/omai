@@ -20,8 +20,6 @@ import {
   type RunOptions,
   runAlgorithm,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   tensor,
@@ -464,8 +462,6 @@ export function nestedAlgorithm(
       const left = logAddExp(s.logZDead, top + logVolumeAt(s.iteration, n)) - s.logZDead
       return toleranceStop('the live points could add less than the tolerance to log Z', left, tolerance)
     },
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as NestedState,
   }
 }
 

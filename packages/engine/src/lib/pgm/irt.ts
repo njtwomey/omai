@@ -29,8 +29,6 @@ import {
   type ObservationOf,
   type RealSteps,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   type TraceTarget,
@@ -351,8 +349,6 @@ const em: ModeSpec<IrtProblem, EmState, VectorParams> = {
         })
         return at(next, Math.hypot(...Array.from(next, (v, i) => v - (s.x[i] ?? 0))))
       },
-      serialise: (s) => stateToJson(s),
-      deserialise: (j) => stateFromJson(j) as EmState,
     }
   },
   params: (s) => ({ x: Array.from(s.x) }),

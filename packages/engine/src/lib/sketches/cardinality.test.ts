@@ -8,7 +8,7 @@ import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { RUNS } from '../../testing/arbitrary.ts'
 import { key } from '../random/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, runAlgorithm } from '../trace/index.ts'
 import { hllMerge, hyperLogLog, hyperLogLogAlgorithm, hyperLogLogEstimate } from './index.ts'
 
 const filled = (n: number, seed: number, precision = 10, from = 0): ReturnType<typeof hyperLogLog> => {
@@ -112,7 +112,7 @@ describe('hyperLogLogAlgorithm', () => {
     expect(run.steps).toBe(3000)
     expect(run.state.trueCardinality).toBe(1200)
     expect(run.state.relativeError).toBeLessThan(0.13)
-    const again = alg.deserialise?.(alg.serialise?.(run.state) ?? null)
+    const again = decodeState(alg, encodeState(alg, run.state) ?? null)
     expect(Array.from(again?.registers ?? [])).toEqual(Array.from(run.state.registers))
   })
 })

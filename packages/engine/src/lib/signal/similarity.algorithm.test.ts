@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { policies, recorder, runAlgorithm } from '../trace/index.ts'
+import { encodeState, policies, recorder, runAlgorithm } from '../trace/index.ts'
 import { dtw, dtwAlgorithm, dtwAlignment, dtwContract } from './similarity.ts'
 import { dtwStepPatterns } from './similarity-options.ts'
 
@@ -54,7 +54,7 @@ describe('dtwAlgorithm', () => {
     const part = runAlgorithm(alg, { maxSteps: 4 }).state
     const rest = runAlgorithm(alg, {
       maxSteps: 50,
-      start: { state: viaJson(alg.serialise?.(part) ?? null), step: 4, serialised: true },
+      start: { state: viaJson(encodeState(alg, part) ?? null), step: 4, serialised: true },
     })
     expect(Array.from(rest.state.g)).toEqual(Array.from(whole.state.g))
     expect(Array.from(rest.state.dir)).toEqual(Array.from(whole.state.dir))

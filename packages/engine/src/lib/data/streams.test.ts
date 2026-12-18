@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { key } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
-import { metricSeries, recorder, runAlgorithm } from '../trace/index.ts'
+import { encodeState, metricSeries, recorder, runAlgorithm } from '../trace/index.ts'
 import { type DataStream, type StreamOptions, stream, streamAlgorithm } from './streams.ts'
 
 /** The points of steps [from, to) as rows: features, target, the concept each came from, and the step. */
@@ -291,7 +291,7 @@ describe('streams as an algorithm', () => {
   it('serialises, so a run resumes from a checkpoint exactly', () => {
     const straight = runAlgorithm(alg, { seed: 6, maxSteps: 30 })
     const half = runAlgorithm(alg, { seed: 6, maxSteps: 14 })
-    const json = JSON.parse(JSON.stringify(alg.serialise?.(half.state)))
+    const json = JSON.parse(JSON.stringify(encodeState(alg, half.state)))
     const resumed = runAlgorithm(alg, { seed: 6, maxSteps: 16, start: { state: json, step: 14, serialised: true } })
     expect(resumed.state.t).toBe(30)
     expect(toFlat(resumed.state.batch?.x as never)).toEqual(toFlat(straight.state.batch?.x as never))

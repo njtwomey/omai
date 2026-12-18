@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { policies, recorder, runAlgorithm } from '../trace/index.ts'
+import { encodeState, policies, recorder, runAlgorithm } from '../trace/index.ts'
 import { backtracking } from './line-search.ts'
 import { backtrackingAlgorithm, hagerZhangAlgorithm, lineSearchContract } from './line-search-algorithms.ts'
 import { hagerZhang } from './line-search-interval.ts'
@@ -52,7 +52,7 @@ describe('backtrackingAlgorithm', () => {
     const alg = backtrackingAlgorithm(quartic, hardStart)
     const whole = runAlgorithm(alg, { maxSteps: 200 })
     const half = runAlgorithm(alg, { maxSteps: 2 }).state
-    const stored = viaJson(alg.serialise?.(half) ?? null)
+    const stored = viaJson(encodeState(alg, half) ?? null)
     const rest = runAlgorithm(alg, { maxSteps: 200, start: { state: stored, step: 2, serialised: true } })
     expect(rest.state.trials).toEqual(whole.state.trials)
     expect(rest.state.outcome).toEqual(whole.state.outcome)
@@ -93,7 +93,7 @@ describe('hagerZhangAlgorithm', () => {
     const whole = runAlgorithm(alg, { maxSteps: 100 })
     for (let cut = 1; cut < whole.steps; cut++) {
       const part = runAlgorithm(alg, { maxSteps: cut }).state
-      const stored = viaJson(alg.serialise?.(part) ?? null)
+      const stored = viaJson(encodeState(alg, part) ?? null)
       const rest = runAlgorithm(alg, { maxSteps: 100, start: { state: stored, step: cut, serialised: true } })
       expect(rest.state.trials).toEqual(whole.state.trials)
       expect(rest.state.outcome?.alpha).toBe(whole.state.outcome?.alpha)
@@ -139,7 +139,7 @@ describe('bracketAlgorithm', () => {
     const part = runAlgorithm(alg, { maxSteps: 2 }).state
     const rest = runAlgorithm(alg, {
       maxSteps: 200,
-      start: { state: viaJson(alg.serialise?.(part) ?? null), step: 2, serialised: true },
+      start: { state: viaJson(encodeState(alg, part) ?? null), step: 2, serialised: true },
     })
     expect(rest.state).toEqual(whole.state)
     expect(() => bracket((x) => -x, { maxIterations: 5 })).toThrow(/bracket/)

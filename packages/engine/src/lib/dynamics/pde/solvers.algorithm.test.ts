@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { toFlat } from '../../tensor/index.ts'
-import { policies, recorder, runAlgorithm, stateToJson } from '../../trace/index.ts'
+import { encodeState, policies, recorder, runAlgorithm, stateToJson } from '../../trace/index.ts'
 import { assemble1d, heatFem, heatFemAlgorithm, heatFemContract } from './finite-element.ts'
 import {
   BURGERS,
@@ -85,7 +85,7 @@ describe('finite-element, finite-volume, Fokker-Planck and spectral time stepper
     ] as const) {
       const whole = runAlgorithm(alg as never, { maxSteps: steps }).state
       const half = runAlgorithm(alg as never, { maxSteps: split }).state
-      const stored = JSON.parse(JSON.stringify((alg as { serialise: (s: unknown) => unknown }).serialise(half)))
+      const stored = JSON.parse(JSON.stringify(encodeState(alg as never, half)))
       const rest = runAlgorithm(alg as never, {
         maxSteps: steps - split,
         start: { state: stored, step: split, serialised: true },
@@ -97,7 +97,7 @@ describe('finite-element, finite-volume, Fokker-Planck and spectral time stepper
     const alg = fvAlg()
     const whole = runAlgorithm(alg, { maxSteps: 1000 })
     const half = runAlgorithm(alg, { maxSteps: 12 })
-    const stored = JSON.parse(JSON.stringify(alg.serialise?.(half.state)))
+    const stored = JSON.parse(JSON.stringify(encodeState(alg, half.state)))
     const rest = runAlgorithm(alg, { maxSteps: 1000, start: { state: stored, step: 12, serialised: true } })
     expect(stateToJson(rest.state)).toEqual(stateToJson(whole.state))
   })

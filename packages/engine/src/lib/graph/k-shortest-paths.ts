@@ -19,7 +19,7 @@ import {
   type TensorSteps,
   tensor,
 } from '../trace/index.ts'
-import { codec, loggedSchema, runFields, weightFunction } from './_run.ts'
+import { loggedSchema, runFields, weightFunction } from './_run.ts'
 import { type Graph, type GraphRunOptions, type NodeId, nodeIndex } from './graph.ts'
 import { type PathOptions, reconstructPath, type WeightedPath } from './paths.ts'
 import { dijkstraAlgorithm } from './shortest-paths.ts'
@@ -223,7 +223,6 @@ export function yenAlgorithm(
           ? `the ${k} shortest paths are found`
           : `there are only ${st.found.length} paths`
         : undefined,
-    ...codec<YenState>(),
   }
 }
 

@@ -16,7 +16,7 @@ import {
   type Value,
   zeros,
 } from '../../tensor/index.ts'
-import { metricSeries, recorder, runAlgorithm } from '../../trace/index.ts'
+import { encodeState, metricSeries, recorder, runAlgorithm } from '../../trace/index.ts'
 import type { Params } from '../module/module.ts'
 import {
   contrastiveDivergenceAlgorithm,
@@ -180,7 +180,7 @@ describe('training by contrastive divergence', () => {
     const gap = metricSeries(rec.run(), 'train/freeEnergyGap').values
     expect(gap.at(-1) as number).toBeGreaterThan(0)
     const half = runAlgorithm(a, { maxSteps: 75, seed: 1 })
-    const json = JSON.parse(JSON.stringify(a.serialise?.(half.state)))
+    const json = JSON.parse(JSON.stringify(encodeState(a, half.state)))
     const resumed = runAlgorithm(a, { maxSteps: 75, seed: 1, start: { state: json, step: 75, serialised: true } })
     expect(toFlat(resumed.state.weight)).toEqual(toFlat(full.state.weight))
   })

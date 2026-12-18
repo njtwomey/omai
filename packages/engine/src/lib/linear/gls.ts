@@ -23,8 +23,6 @@ import {
   divergedIfNotFinite,
   type ObservationOf,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   toleranceStop,
@@ -463,8 +461,6 @@ export function glsarAlgorithm(
         parameters: { role: 'param', value: s.coef.length === p ? s.coef : new Array<number>(p).fill(0), shape: [p] },
       },
     }),
-    serialise: (s) => stateToJson(s) as Json,
-    deserialise: (j) => stateFromJson(j) as GlsarState,
   }
 }
 
@@ -699,8 +695,6 @@ function fglsAlgorithm(problem: HeteroProblem, tol: number): Algorithm<FglsState
         gamma: { role: 'param', value: s.gamma, shape: [q] },
       },
     }),
-    serialise: (s) => stateToJson(s) as Json,
-    deserialise: (j) => stateFromJson(j) as FglsState,
   }
 }
 

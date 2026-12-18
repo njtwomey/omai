@@ -35,8 +35,6 @@ import {
   divergedIfNotFinite,
   type ObservationOf,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
 } from '../trace/index.ts'
@@ -326,8 +324,6 @@ export function umapAlgorithm(
       metrics: { crossEntropy: fuzzyCrossEntropy(weights, s.y, a, b) },
       tensors: { embedding: { role: 'state', value: s.y.flat(), shape: [n, k] } },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as UmapState,
   }
 }
 

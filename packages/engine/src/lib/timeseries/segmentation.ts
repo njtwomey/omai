@@ -14,8 +14,6 @@ import {
   channels,
   type ObservationOf,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
 } from '../trace/index.ts'
@@ -361,8 +359,6 @@ export function flossAlgorithm(
   const init = flossInit(mp, t, L, options)
   return {
     name: 'floss',
-    serialise: (st) => stateToJson(st),
-    deserialise: (j) => stateFromJson(j) as FlossState & { readonly consumed: number },
     config: { m: mp.m, L, stream: stream.length, exclusionFactor: init.exclusionFactor } as Json,
     schema: channels({
       metrics: {

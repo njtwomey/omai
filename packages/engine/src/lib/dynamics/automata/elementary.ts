@@ -22,7 +22,7 @@ import {
   type TensorSteps,
   tensor,
 } from '../../trace/index.ts'
-import { codec, draws, mod, positiveInt, unit } from './_core.ts'
+import { draws, mod, positiveInt, unit } from './_core.ts'
 
 /** What lies beyond the ends of the row: the ring (`periodic`) or a wall of dead cells (`zero`). */
 export type ElementaryBoundary = 'periodic' | 'zero'
@@ -375,6 +375,5 @@ export function elementaryAutomaton(options: ElementaryOptions = {}): Algorithm<
       metrics: { 'automaton/density': density(s.row), 'automaton/entropy': bitEntropy(density(s.row)) },
       tensors: { 'automaton/row': { role: 'state', value: s.row, shape: [width] } },
     }),
-    ...codec<ElementaryState>(),
   }
 }

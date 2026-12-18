@@ -32,8 +32,6 @@ import {
   channelWriter,
   defineContract,
   derived,
-  stateFromJson,
-  stateToJson,
   withContract,
 } from '../trace/index.ts'
 import type { Criterion, RegressionCriterion } from '../trees/criteria.ts'
@@ -690,8 +688,6 @@ export function randomTreesEmbeddingAlgorithm(
     },
     done: (s) => (s.trees.length >= options.nEstimators ? 'completed' : undefined),
     reason: () => `all ${options.nEstimators} trees grown`,
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as EmbeddingState,
   }
 }
 

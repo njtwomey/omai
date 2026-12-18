@@ -26,8 +26,6 @@ import {
   contractSchema,
   derived,
   type Steps,
-  stateFromJson,
-  stateToJson,
 } from '../trace/index.ts'
 import { HOEFFDING_FIT, type HoeffdingFitChannels, type TreePredictChannels, treePredictChannels } from './channels.ts'
 import { type TreeSteps, type TreeVerbs, treeChain, treeVerbs } from './decision-tree.ts'
@@ -368,8 +366,6 @@ export function hoeffdingTreeAlgorithm(
     },
     done: (s) => (s.seen >= options.passes * m.n ? 'completed' : undefined),
     reason: () => 'every pass over the data is made',
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as HoeffdingState,
   }
 }
 

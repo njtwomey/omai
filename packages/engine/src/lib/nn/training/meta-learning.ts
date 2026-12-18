@@ -46,8 +46,6 @@ import {
   type RealSteps,
   runAlgorithm,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannel,
   stepChannels,
   type TraceSchema,
@@ -402,8 +400,6 @@ export function metaLearnAlgorithm(options: MetaLearnOptions): Algorithm<MetaSta
     },
     reason: (_s, _t, status) => (status === 'completed' ? `all ${options.iterations} meta-iterations done` : undefined),
     schema: metaSchema(method),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as MetaState,
   }
 }
 

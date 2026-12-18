@@ -8,7 +8,7 @@ import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { RUNS } from '../../testing/arbitrary.ts'
 import { key, uniform } from '../random/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, runAlgorithm } from '../trace/index.ts'
 import {
   countMinAlgorithm,
   countMinSketch,
@@ -119,7 +119,7 @@ describe('countMinSketch', () => {
     expect(run.state.seen).toBe(2000)
     expect(run.state.maxOverestimate).toBeLessThanOrEqual(run.state.bound)
     expect(run.state.truth['s:w0']).toBe(items.filter((x) => x === 'w0').length)
-    const again = alg.deserialise?.(alg.serialise?.(run.state) ?? null)
+    const again = decodeState(alg, encodeState(alg, run.state) ?? null)
     expect(again?.maxOverestimate).toBe(run.state.maxOverestimate)
   })
 })

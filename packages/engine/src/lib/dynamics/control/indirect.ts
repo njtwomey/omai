@@ -20,8 +20,6 @@ import {
   type RealSteps,
   type Stepped,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannel,
   stepChannels,
   type TensorSteps,
@@ -395,8 +393,6 @@ export function pontryaginAlgorithm(
     done: (s) => (s.missNorm <= tol ? 'converged' : undefined),
     reason: (s, _t, status) =>
       status === 'converged' ? toleranceStop('the miss of the end conditions fell to tol', s.missNorm, tol) : undefined,
-    serialise: (s) => stateToJson(s),
-    deserialise: (j: Json) => stateFromJson(j) as ShotState,
   }
 }
 

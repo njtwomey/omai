@@ -16,8 +16,6 @@ import {
   contractSchema,
   type RealSteps,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannels,
 } from '../trace/index.ts'
 import { countsOf, entropyOfCounts, float, type Labels, labelCodes, logOfBase } from './_shared.ts'
@@ -225,8 +223,6 @@ export function lempelZivComplexityAlgorithm(sequence: string | Labels): Algorit
     },
     done: (s) => (s.finished ? 'completed' : undefined),
     reason: (_s, _t, status) => (status === 'completed' ? `all ${n} symbols are parsed` : undefined),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as LzComplexityState,
   }
 }
 

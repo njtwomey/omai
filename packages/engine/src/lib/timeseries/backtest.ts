@@ -24,8 +24,6 @@ import {
   runAlgorithm,
   type Stepped,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannel,
   stepChannels,
   type TensorSteps,
@@ -295,8 +293,6 @@ export function backtestAlgorithm(
     done: (s) => (s.records.length >= total ? 'completed' : undefined),
     reason: (_s, _t, status) =>
       status === 'completed' ? `each of ${names.length} forecasters scored on ${folds.length} folds` : undefined,
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as BacktestState,
   }
 }
 

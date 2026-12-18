@@ -34,8 +34,6 @@ import {
   divergedIfNotFinite,
   type ObservationOf,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
 } from '../trace/index.ts'
@@ -330,8 +328,6 @@ export function shrinkageAlgorithm(
         precision: { role: 'param', value: s.precision.flat(), shape: [m.d, m.d] },
       },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as CovarianceState,
   }
 }
 

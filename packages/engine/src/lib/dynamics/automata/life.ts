@@ -25,7 +25,7 @@ import {
   tensor,
   valueTypes,
 } from '../../trace/index.ts'
-import { codec, draws, hashBoard, mod, positiveInt, unit } from './_core.ts'
+import { draws, hashBoard, mod, positiveInt, unit } from './_core.ts'
 
 /** A life-like rule: a dead cell with a neighbour count in `birth` comes alive, a live one in `survive` stays. */
 export interface LifeRule {
@@ -431,6 +431,5 @@ export function lifeAutomaton(options: LifeOptions = {}): Algorithm<LifeState, L
       },
       tensors: { 'life/board': { role: 'state', value: s.cells, shape: [height, width] } },
     }),
-    ...codec<LifeState>(),
   }
 }

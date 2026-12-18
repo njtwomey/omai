@@ -16,8 +16,6 @@ import {
   type RealSteps,
   runAlgorithm,
   type Stepped,
-  stateFromJson,
-  stateToJson,
   stepChannel,
   stepChannels,
   type TensorSteps,
@@ -734,8 +732,6 @@ export function bpeTokenizeAlgorithm(
     },
     done: (s) => (s.finished ? 'converged' : undefined),
     reason: () => 'no merge applies to the symbols left',
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as BpeTokenizeState,
   }
 }
 

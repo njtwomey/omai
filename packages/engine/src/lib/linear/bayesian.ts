@@ -349,8 +349,6 @@ export function bayesianLinearAlgorithm(
         },
       }
     },
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as BayesianPosterior,
   }
 }
 

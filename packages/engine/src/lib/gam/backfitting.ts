@@ -14,8 +14,6 @@ import {
   divergedIfNotFinite,
   type ObservationOf,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
 } from '../trace/index.ts'
@@ -182,7 +180,5 @@ export function backfittingAlgorithm(
       metrics: { change: s.change, penalisedDeviance: s.penalisedDeviance },
       tensors: { coef: { role: 'param', value: s.beta, shape: [p] } },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as BackfitState,
   }
 }

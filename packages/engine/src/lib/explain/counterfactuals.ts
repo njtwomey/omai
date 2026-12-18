@@ -54,8 +54,6 @@ import {
   runAlgorithm,
   type StepContext,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   type TraceTarget,
@@ -372,8 +370,6 @@ export function wachterAlgorithm(
         return toleranceStop('output within tolerance of the target', Math.abs(s.value - settings.target), tol)
       return 'every round of the prediction weight has been run'
     },
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as WachterState,
     observe: (s): ObservationOf<WachterChannels> => ({
       metrics: { lambda: s.lambda, gap: Math.abs(s.value - settings.target) },
     }),
@@ -619,8 +615,6 @@ function diceRun(model: DifferentiableModel, x: TensorLike, options: DiverseOpti
     observe: (s): ObservationOf<DiverseCounterfactualsChannels> => ({
       metrics: { loss: toFlat(loss(asTensorK(s.c)))[0] ?? 0 },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as DiceState,
   }
   const finish = (state: DiceState): DiverseCounterfactuals => {
     const predictions = predictionsOf(state.c)
@@ -1373,8 +1367,6 @@ function growingSpheresRun(
       return 'an accepted point was found and its features moved back'
     },
     observe: (s): ObservationOf<GrowingSpheresChannels> => ({ metrics: { radius: s.radius } }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as GrowingSpheresState,
   }
   const finish = (s: GrowingSpheresState): Counterfactual | undefined => {
     if (s.found === null) return undefined
@@ -1639,8 +1631,6 @@ function elasticSearchAlgorithm(
     observe: (s): ObservationOf<PrototypeCounterfactualChannels> => ({
       metrics: { distance: Math.sqrt(s.delta.reduce((a, v) => a + v * v, 0)) },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as ElasticSearchState,
   }
 }
 

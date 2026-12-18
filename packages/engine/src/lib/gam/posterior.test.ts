@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest'
 import { families } from '../dists/index.ts'
 import { key } from '../random/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { encodeState, runAlgorithm } from '../trace/index.ts'
 import {
   extendedModel,
   extendedPosteriorTarget,
@@ -96,7 +96,7 @@ describe('the posterior chains on a Poisson additive model', () => {
     const algorithm = posteriorSampler(target, beta, { covariance })
     const straight = runAlgorithm(algorithm, { key: key(4), maxSteps: 12 })
     const head = runAlgorithm(algorithm, { key: key(4), maxSteps: 5 })
-    const json = algorithm.serialise?.(head.state)
+    const json = encodeState(algorithm, head.state)
     const resumed = runAlgorithm(algorithm, {
       key: key(4),
       maxSteps: 12 - head.steps,

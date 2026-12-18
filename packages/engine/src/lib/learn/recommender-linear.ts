@@ -38,8 +38,6 @@ import {
   onceChannel,
   type RealSteps,
   type Run,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   toleranceStop,
@@ -311,8 +309,6 @@ export function slimAlgorithm(taken: TensorLike, options: SlimOptions = {}): Alg
         tensors: { weights: { role: 'param' as const, value: toFlat(weights), shape: [n, n] } },
       }
     },
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as SlimState,
   }
 }
 

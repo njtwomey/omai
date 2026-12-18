@@ -18,8 +18,6 @@ import {
   type RealSteps,
   runAlgorithm,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   tensor,
@@ -354,8 +352,6 @@ export function solveBvpAlgorithm(
       s.status === null ? undefined : s.status === 0 ? 'converged' : s.status === 2 ? 'diverged' : 'failed',
     reason: (_s, _t, status) =>
       status === 'converged' ? 'the residuals and the boundary conditions are within their tolerances' : undefined,
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as BvpState,
   }
 }
 

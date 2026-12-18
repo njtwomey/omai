@@ -17,8 +17,6 @@ import {
   type ObservationOf,
   type RealSteps,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   type TraceTarget,
@@ -340,8 +338,6 @@ export function innovationsAlgorithm(gamma: ArrayLike<number>): Algorithm<Innova
       metrics: { v: s.v[s.v.length - 1] ?? 0 },
       tensors: { theta: { role: 'state', value: s.theta[s.theta.length - 1] ?? [], shape: [s.theta.length - 1] } },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as InnovationsState,
   }
 }
 

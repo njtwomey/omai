@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { key } from '../../random/index.ts'
 import { sliceAxis, toFlat, type Value } from '../../tensor/index.ts'
-import { runAlgorithm } from '../../trace/index.ts'
+import { decodeState, encodeState, runAlgorithm } from '../../trace/index.ts'
 import { mambaModel } from './mamba.ts'
 import { sequenceMixers } from './mixers.ts'
 import { generationAlgorithm, sequenceLanguageModel } from './sequence-generation.ts'
@@ -52,7 +52,7 @@ describe('generation as an algorithm', () => {
     for (const [i, v] of whole.entries()) expect(joined[i]).toBeCloseTo(v, 9)
     const alg = generationAlgorithm(model, undefined, [1, 2], { maxNewTokens: 3, eosId: null })
     const run = runAlgorithm(alg, { maxSteps: 2, key: key(4) })
-    const back = alg.deserialise?.(alg.serialise?.(run.state) as never)
+    const back = decodeState(alg, encodeState(alg, run.state) as never)
     const resumed = runAlgorithm(alg, { maxSteps: 1, key: key(4), start: { state: back, step: 2 } })
     const straight = runAlgorithm(alg, { maxSteps: 3, key: key(4) })
     expect(resumed.state.generated).toEqual(straight.state.generated)

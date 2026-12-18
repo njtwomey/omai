@@ -21,7 +21,7 @@ import {
   type TensorSteps,
   tensor,
 } from '../../trace/index.ts'
-import { codec, draws, positiveInt, unit } from './_core.ts'
+import { draws, positiveInt, unit } from './_core.ts'
 
 /** Options of {@link nagelSchreckenberg}. */
 export interface TrafficOptions {
@@ -194,7 +194,6 @@ export function nagelSchreckenberg(options: TrafficOptions = {}): Algorithm<Traf
       metrics: { 'road/flow': s.flow, 'road/meanSpeed': s.meanSpeed, 'road/jammed': s.jammed },
       tensors: { 'road/cells': { role: 'state', value: s.cells, shape: [length] } },
     }),
-    ...codec<TrafficState>(),
   }
 }
 

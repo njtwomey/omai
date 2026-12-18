@@ -43,8 +43,6 @@ import {
   divergedIfNotFinite,
   type RealSteps,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   tensor,
@@ -315,7 +313,5 @@ export function meshHeatAlgorithm(
     },
     done: (s) => divergedIfNotFinite(toFlat(s.u)) ?? (s.step >= steps ? 'completed' : undefined),
     reason: (_s, _t, status) => (status === 'completed' ? `all ${steps} steps were taken` : undefined),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as MeshHeatState,
   }
 }

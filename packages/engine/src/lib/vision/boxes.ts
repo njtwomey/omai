@@ -18,8 +18,6 @@ import {
   channels,
   type RealSteps,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TraceTarget,
   traceTarget,
@@ -403,8 +401,6 @@ export function softNmsAlgorithm(
         ? 'every box is kept or has fallen below the score threshold'
         : 'the top boxes are kept'
     },
-    serialise: (st) => stateToJson(st),
-    deserialise: (j) => stateFromJson(j) as SoftNmsState,
   }
 }
 

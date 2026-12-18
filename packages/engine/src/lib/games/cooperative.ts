@@ -17,8 +17,6 @@ import {
   channels,
   defineContract,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   type TraceTarget,
@@ -500,8 +498,6 @@ export function sampledShapleyAlgorithm(
       if (status === 'diverged') return 'a Shapley estimate is not a number'
       return status === 'completed' ? `all ${samples} orders are sampled` : undefined
     },
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as SampledShapleyState,
   }
 }
 

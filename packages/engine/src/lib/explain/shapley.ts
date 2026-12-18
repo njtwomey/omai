@@ -22,8 +22,6 @@ import {
   type ObservationOf,
   type RealSteps,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   withContract,
@@ -377,8 +375,6 @@ function samplingShapleyRun(
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'a marginal contribution is not a number' : 'every order has been sampled',
     observe: (s): ObservationOf<ShapleyChannels> => ({ metrics: { count: s.count } }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as ShapleyState,
   }
   return { algorithm, nPerm }
 }
@@ -1014,8 +1010,6 @@ function sageRun(
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'a marginal contribution is not a number' : 'every order has been sampled',
     observe: (st): ObservationOf<ShapleyChannels> => ({ metrics: { count: st.count } }),
-    serialise: (st) => stateToJson(st),
-    deserialise: (j) => stateFromJson(j) as ShapleyState,
   }
   return { algorithm, nPerm, lossEmpty, lossFull }
 }

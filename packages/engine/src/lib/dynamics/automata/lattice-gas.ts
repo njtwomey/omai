@@ -25,7 +25,7 @@ import {
   tensor,
   valueTypes,
 } from '../../trace/index.ts'
-import { codec, draws, mod, positiveInt, unit } from './_core.ts'
+import { draws, mod, positiveInt, unit } from './_core.ts'
 
 /** The lattice: `hpp` has 4 directions (east, north, west, south), `fhp` 6 (every 60 degrees from east). */
 export type LatticeGasModel = 'hpp' | 'fhp'
@@ -453,6 +453,5 @@ export function latticeGas(options: LatticeGasOptions = {}): Algorithm<LatticeGa
         },
       }
     },
-    ...codec<LatticeGasState>(),
   }
 }

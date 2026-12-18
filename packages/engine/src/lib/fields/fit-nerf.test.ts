@@ -5,7 +5,7 @@ import { pinholeCamera } from '../graphics/index.ts'
 import { adam } from '../optim/index.ts'
 import { key } from '../random/index.ts'
 import { type Tensor, toFlat, treeLeaves } from '../tensor/index.ts'
-import { Log, metricSeries, recorder, runAlgorithm, session } from '../trace/index.ts'
+import { encodeState, Log, metricSeries, recorder, runAlgorithm, session } from '../trace/index.ts'
 import {
   type FitNerfOptions,
   fitNerf,
@@ -77,7 +77,7 @@ describe('fitNerf', () => {
     const alg = fitNerfAlgorithm(model, data, options)
     const straight = runAlgorithm(alg, { maxSteps: 6, key: key(4) })
     const half = runAlgorithm(alg, { maxSteps: 3, key: key(4) })
-    const json = JSON.parse(JSON.stringify(alg.serialise?.(half.state))) as never
+    const json = JSON.parse(JSON.stringify(encodeState(alg, half.state))) as never
     const resumed = runAlgorithm(alg, { maxSteps: 3, key: key(4), start: { state: json, step: 3, serialised: true } })
     expect(resumed.state.loss).toBe(straight.state.loss)
     const leaves = (s: NerfState): number[][] => treeLeaves(s.params).map((v) => Array.from(toFlat(v)))

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { qpArrays, qpInteriorPoint } from '../../optim/index.ts'
 import { bernoulli, key, normal, randint } from '../../random/index.ts'
 import { toFlat } from '../../tensor/index.ts'
-import { iterate } from '../../trace/index.ts'
+import { decodeState, encodeState, iterate } from '../../trace/index.ts'
 import { chainOracle } from './chain-oracle.ts'
 import { compileChainData } from './compiled.ts'
 import { crfDecode, type LabelledSequence, linearChainCrf, withCrfParameters } from './crf.ts'
@@ -400,7 +400,7 @@ describe('the solver tables', () => {
       )
       const ctx = { key: key(0) } as never
       const s1 = algorithm.step(algorithm.init(key(0)) as never, ctx)
-      const back = algorithm.deserialise?.(algorithm.serialise?.(s1) as never)
+      const back = decodeState(algorithm, encodeState(algorithm, s1) as never)
       const a = algorithm.step(s1 as never, ctx) as { x: Float64Array }
       const b = algorithm.step(back as never, ctx) as { x: Float64Array }
       expect(Array.from(b.x), kind).toEqual(Array.from(a.x))

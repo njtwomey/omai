@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { mul, neg, stack, sum, tensor, toFlat, type Value } from '../../tensor/index.ts'
-import { metricSeries, recorder, runAlgorithm } from '../../trace/index.ts'
+import { decodeState, encodeState, metricSeries, recorder, runAlgorithm } from '../../trace/index.ts'
 import { MIDPOINT, RK4 } from './explicit.ts'
 import { flowAlgorithm } from './flow.ts'
 import { separableField, separableHamiltonian } from './symplectic.ts'
@@ -64,7 +64,7 @@ describe('flowAlgorithm', () => {
     const alg = flowAlgorithm(field, [1, 0.3], { dt: 0.05, steps: 40 })
     const straight = runAlgorithm(alg, { maxSteps: 100 }).state
     const half = runAlgorithm(alg, { maxSteps: 13 }).state
-    let s = alg.deserialise?.(alg.serialise?.(half) as never) as typeof half
+    let s = decodeState(alg, encodeState(alg, half) as never) as typeof half
     const ctx = { log: () => undefined, emit: () => undefined, wants: () => false } as never
     while (alg.done?.(s, s.step) === undefined) s = alg.step(s, ctx)
     expect(Array.from(s.y)).toEqual(Array.from(straight.y))

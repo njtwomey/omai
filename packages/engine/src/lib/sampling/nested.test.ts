@@ -5,7 +5,7 @@
 // seeds); and the run is steppable (a serialised state resumes to the same run).
 import { describe, expect, it } from 'vitest'
 import { key, normal, uniform } from '../random/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, runAlgorithm } from '../trace/index.ts'
 import { nestedAlgorithm, nestedEvidence, nestedLogZDraws, nestedPosterior, nestedSampler } from './nested.ts'
 import { proposal } from './target.ts'
 
@@ -126,7 +126,7 @@ describe('nested sampling as an algorithm', () => {
     const whole = runAlgorithm(alg, { seed: 7, maxSteps: 200 })
     const first = runAlgorithm(alg, { seed: 7, maxSteps: 60 })
     expect(first.status).not.toBe('converged')
-    const restored = alg.deserialise?.(JSON.parse(JSON.stringify(alg.serialise?.(first.state))))
+    const restored = decodeState(alg, JSON.parse(JSON.stringify(encodeState(alg, first.state))))
     const resumed = runAlgorithm(alg, { seed: 7, maxSteps: 200, start: { state: restored, step: first.steps } })
     expect(resumed.steps).toBe(whole.steps)
     expect(resumed.state.logZDead).toBe(whole.state.logZDead)

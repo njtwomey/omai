@@ -5,7 +5,6 @@
  * far with the evidence estimate, the effective sample size and the Pareto k-hat, which improve while the run goes on.
  */
 
-import type { Json } from '../../base/index.ts'
 import { foldIn } from '../../random/index.ts'
 import { importanceEss, logEvidence } from '../../sampling/index.ts'
 import { bool, type DictSpace, dict, int } from '../../space/index.ts'
@@ -22,8 +21,6 @@ import {
   Log,
   type ObservableMethod,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
 } from '../../trace/index.ts'
 import { importanceDraw, importanceEngine, importancePosterior, stackSiteValues } from '../engines/importance.ts'
@@ -216,8 +213,6 @@ export function importanceMethod(
             if (status === 'failed') return `all ${s.n} draws have zero likelihood`
             return `the ${s.n} draws asked for were taken`
           },
-          serialise: (s) => stateToJson(s),
-          deserialise: (j: Json) => stateFromJson(j) as ImportanceRunState,
         }
       },
     },

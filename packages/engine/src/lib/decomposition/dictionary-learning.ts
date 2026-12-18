@@ -24,8 +24,6 @@ import {
   type ObservationOf,
   type RealSteps,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   toleranceStop,
@@ -319,8 +317,6 @@ export function dictionaryLearningAlgorithm(
         codes: { role: 'state', value: s.code.flat(), shape: [n, k] },
       },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as DictionaryLearningState,
   }
 }
 

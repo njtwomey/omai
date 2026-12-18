@@ -29,8 +29,6 @@ import {
   type ObservationOf,
   type RealSteps,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   toleranceStop,
@@ -502,8 +500,6 @@ function groupLassoWith(setup: GroupLassoSetup, options: GroupLassoOptions): Alg
       metrics: { objective: s.objective, kkt: s.kkt, active: activeOf(s.coef) },
       tensors: { coefficients: { role: 'param', value: s.coef, shape: [d] } },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as GroupLassoState,
   }
 }
 
@@ -964,8 +960,6 @@ export function multiTaskLassoAlgorithm(
       metrics: { objective: s.objective, kkt: s.kkt, active: evaluate(s.coef, s.residual).active },
       tensors: { coefficients: { role: 'param', value: s.coef, shape: [d, k] } },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as MultiTaskState,
   }
 }
 

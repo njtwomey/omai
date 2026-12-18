@@ -36,8 +36,6 @@ import {
   type RunStatus,
   type Stepped,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannel,
   stepChannels,
   toleranceStop,
@@ -501,8 +499,6 @@ export function ampAlgorithm(problem: AmpProblem, options: AmpOptions): Algorith
         frame: { marginals: { x: marginals } as Json },
       }
     },
-    serialise: (state) => stateToJson(state),
-    deserialise: (json) => stateFromJson(json) as AmpState,
   }
 }
 

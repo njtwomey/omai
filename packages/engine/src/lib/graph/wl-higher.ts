@@ -34,8 +34,6 @@ import {
   type CountSteps,
   channels,
   type ObservationOf,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
 } from '../trace/index.ts'
@@ -211,8 +209,6 @@ export function folkloreWeisfeilerLehmanAlgorithm(
       },
       tensors: { colours: { role: 'state', value: flat(s.colours), shape: [pairs] } },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as PairColourState,
   }
 }
 

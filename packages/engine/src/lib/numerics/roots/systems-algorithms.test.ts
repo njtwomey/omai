@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { add, concat, cos, exp, mul, pow, sliceAxis, square, sub, toFlat, type Value } from '../../tensor/index.ts'
-import { policies, recorder, runAlgorithm, stateToJson } from '../../trace/index.ts'
+import { encodeState, policies, recorder, runAlgorithm, stateToJson } from '../../trace/index.ts'
 import * as R from './index.ts'
 
 const system = (v: Value): Value => {
@@ -91,7 +91,7 @@ describe('the system algorithms: state, paths, invariants', () => {
       const alg = make()
       const whole = runAlgorithm(alg, { maxSteps: 50 })
       const half = runAlgorithm(alg, { maxSteps: 2 }).state
-      const stored = JSON.parse(JSON.stringify(alg.serialise?.(half)))
+      const stored = JSON.parse(JSON.stringify(encodeState(alg, half)))
       const rest = runAlgorithm(alg, { maxSteps: 48, start: { state: stored, step: 2, serialised: true } })
       expect(stateToJson(rest.state)).toEqual(stateToJson(whole.state))
       expect(whole.status).toBe('converged')
@@ -125,7 +125,7 @@ describe('the system algorithms: state, paths, invariants', () => {
       const alg = R.fixedPointAlgorithm((x) => cos(x), [1], { method, xtol: 1e-10 })
       const whole = runAlgorithm(alg, { maxSteps: 200 })
       const half = runAlgorithm(alg, { maxSteps: 3 }).state
-      const stored = JSON.parse(JSON.stringify(alg.serialise?.(half)))
+      const stored = JSON.parse(JSON.stringify(encodeState(alg, half)))
       const rest = runAlgorithm(alg, { maxSteps: 197, start: { state: stored, step: 3, serialised: true } })
       expect(stateToJson(rest.state)).toEqual(stateToJson(whole.state))
       expect(whole.status).toBe('converged')

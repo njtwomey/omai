@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { bernoulli, gamma, normal, poisson } from '../../dists/index.ts'
 import { key } from '../../random/index.ts'
 import { add, asTensor, mul, tensor, toFlat } from '../../tensor/index.ts'
-import { policies, recorder, runAlgorithm, stateToJson } from '../../trace/index.ts'
+import { decodeState, encodeState, policies, recorder, runAlgorithm, stateToJson } from '../../trace/index.ts'
 import { findInitialParams, initContract, initialParamsAlgorithm, potentialEnergy } from '../density.ts'
 import { factor, observe, plate, sample } from '../primitives.ts'
 import { gibbsAlgorithm } from './gibbs.ts'
@@ -37,14 +37,14 @@ describe('mcmcAlgorithm', () => {
     expect(part.stage).toBe('sample')
     const rest = runAlgorithm(alg, {
       maxSteps: 20,
-      start: { state: viaJson(alg.serialise?.(part) ?? null), step: 2, serialised: true },
+      start: { state: viaJson(encodeState(alg, part) ?? null), step: 2, serialised: true },
     })
     expect(Array.from(toFlat(rest.state.chains?.draws as never))).toEqual(
       Array.from(toFlat(whole.state.chains?.draws as never)),
     )
     // The finished state, chains included, survives a JSON round trip too.
-    const stored = viaJson(alg.serialise?.(whole.state) ?? null)
-    const back = alg.deserialise?.(stored)
+    const stored = viaJson(encodeState(alg, whole.state) ?? null)
+    const back = decodeState(alg, stored)
     expect(back?.chains?.numChains).toBe(2)
     expect(Array.from(toFlat(back?.chains?.draws as never))).toEqual(
       Array.from(toFlat(whole.state.chains?.draws as never)),
@@ -103,7 +103,7 @@ describe('initialParamsAlgorithm and inferDiscreteAlgorithm', () => {
     const direct = findInitialParams(um, model, undefined, { key: key(3) })
     expect(Array.from(run.state.last?.unconstrained ?? [])).toEqual(Array.from(direct.unconstrained))
     expect(direct.tries).toBe(run.state.tries)
-    const back = alg.deserialise?.(viaJson(alg.serialise?.(run.state) ?? null))
+    const back = decodeState(alg, viaJson(encodeState(alg, run.state) ?? null))
     expect(back?.last?.potential).toBeCloseTo(direct.potential, 12)
     expect(Object.keys(initContract)).toHaveLength(3)
     expect(initStrategies.names).toEqual(['uniform', 'prior'])

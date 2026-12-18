@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { key } from '../../random/index.ts'
 import { full, item, mean, toFlat } from '../../tensor/index.ts'
-import { type Algorithm, policies, recorder, runAlgorithm } from '../../trace/index.ts'
+import { type Algorithm, encodeState, policies, recorder, runAlgorithm } from '../../trace/index.ts'
 import { defineEstimator, NOTHING_TO_OBSERVE } from '../bases/defined.ts'
 import type { LearnData } from '../estimator.ts'
 import { pavaAlgorithm } from '../pava.ts'
@@ -62,7 +62,7 @@ const flat: LearnData = { x: [[0], [1], [2], [3], [4], [5]], y: [1, 1, 1, 1, 1, 
 function resumed<S>(alg: Algorithm<S>, cut: number): { whole: S; rest: S; steps: [number, number] } {
   const whole = runAlgorithm(alg, { maxSteps: 200 })
   const half = runAlgorithm(alg, { maxSteps: cut }).state
-  const stored = viaJson(alg.serialise?.(half) ?? null)
+  const stored = viaJson(encodeState(alg, half) ?? null)
   const rest = runAlgorithm(alg, { maxSteps: 200, start: { state: stored, step: cut, serialised: true } })
   return { whole: whole.state, rest: rest.state, steps: [whole.steps, rest.steps] }
 }

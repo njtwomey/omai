@@ -1,6 +1,6 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
-import { policies, recorder, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import { encodeState, policies, recorder, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
 import { undirectedGraph } from './graphs.ts'
 import {
   cardinalitySearchContract,
@@ -118,7 +118,7 @@ describe('eliminationOrderAlgorithm', () => {
     const alg = eliminationOrderAlgorithm(grid, vs)
     const whole = runAlgorithm(alg, { maxSteps: vs.length })
     const half = runAlgorithm(alg, { maxSteps: 4 })
-    const stored = JSON.parse(JSON.stringify(alg.serialise?.(half.state)))
+    const stored = JSON.parse(JSON.stringify(encodeState(alg, half.state)))
     expect(stateFromJson(stored)).toEqual(half.state)
     const rest = runAlgorithm(alg, { maxSteps: vs.length - 4, start: { state: stored, step: 4, serialised: true } })
     expect(rest.steps).toBe(vs.length)
@@ -181,7 +181,7 @@ describe('maximumCardinalitySearchAlgorithm', () => {
     const whole = runAlgorithm(alg, { maxSteps: 9 }).state
     expect(whole.order).toEqual(maximumCardinalitySearch(grid))
     const half = runAlgorithm(alg, { maxSteps: 3 })
-    const stored = JSON.parse(JSON.stringify(alg.serialise?.(half.state)))
+    const stored = JSON.parse(JSON.stringify(encodeState(alg, half.state)))
     const rest = runAlgorithm(alg, { maxSteps: 6, start: { state: stored, step: 3, serialised: true } })
     expect(stateToJson(rest.state)).toEqual(stateToJson(whole))
     const rec = recorder()

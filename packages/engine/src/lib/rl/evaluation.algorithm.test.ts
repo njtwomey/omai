@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { cartPole } from '../environments/index.ts'
 import { key } from '../random/index.ts'
-import { policies, recorder, runAlgorithm } from '../trace/index.ts'
+import { encodeState, policies, recorder, runAlgorithm } from '../trace/index.ts'
 import {
   policyEvaluation,
   policyEvaluationAlgorithm,
@@ -127,12 +127,12 @@ describe('policyEvaluationAlgorithm', () => {
     const vi = valueIteration(stochastic)
     for (const [i, v] of vi.V.entries()) expect(whole.state.V[i]).toBeCloseTo(v, 8)
     const half = runAlgorithm(alg, { maxSteps: 3 })
-    const stored = viaJson(alg.serialise?.(half.state) ?? null)
+    const stored = viaJson(encodeState(alg, half.state) ?? null)
     const rest = runAlgorithm(alg, { maxSteps: 1000, start: { state: stored, step: 3, serialised: true } })
     expect(Array.from(rest.state.V)).toEqual(Array.from(whole.state.V))
     expect(rest.steps).toBe(whole.steps)
     // The first sweep has an infinite residual before it: JSON must carry it.
-    expect(viaJson(alg.serialise?.(alg.init(key(0))) ?? null)).toMatchObject({ delta: 'Infinity' })
+    expect(viaJson(encodeState(alg, alg.init(key(0))) ?? null)).toMatchObject({ delta: 'Infinity' })
   })
 })
 
@@ -172,7 +172,7 @@ describe('rolloutPlannerAlgorithm', () => {
     const alg = rolloutPlannerAlgorithm(env, state, options)
     const whole = runAlgorithm(alg, { maxSteps: 20 })
     const half = runAlgorithm(alg, { maxSteps: 2 })
-    const stored = viaJson(alg.serialise?.(half.state) ?? null)
+    const stored = viaJson(encodeState(alg, half.state) ?? null)
     const rest = runAlgorithm(alg, { maxSteps: 20, start: { state: stored, step: 2, serialised: true } })
     expect(rest.state.totals).toEqual(whole.state.totals)
     expect(rest.state.batches).toBe(6)

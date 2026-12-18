@@ -59,8 +59,6 @@ import {
   channels,
   onceChannel,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   valueTypes,
@@ -340,8 +338,6 @@ export function multiFidelityGpAlgorithm(
         tensors: { theta: { role: 'param', value: tensor(now.x) as F } },
       }
     },
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as MultiFidelityGpState,
   }
 }
 

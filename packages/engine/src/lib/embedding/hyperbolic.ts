@@ -42,17 +42,7 @@ import {
   where,
   zeros,
 } from '../tensor/index.ts'
-import {
-  type Algorithm,
-  channels,
-  nullTracer,
-  type Span,
-  startRun,
-  stateFromJson,
-  stateToJson,
-  type TraceTarget,
-  untimed,
-} from '../trace/index.ts'
+import { type Algorithm, channels, nullTracer, type Span, startRun, type TraceTarget, untimed } from '../trace/index.ts'
 import { lorentzSgd } from './_lorentz-sgd.ts'
 import { poincareSgd } from './_poincare-sgd.ts'
 
@@ -481,8 +471,6 @@ export function poincareAlgorithm(
     done: (s) => (s.epoch >= options.epochs ? ending(s.loss).status : undefined),
     reason: (s) => ending(s.loss).reason,
     observe: (s) => ({ metrics: s.epoch === 0 ? {} : { loss: s.loss[s.epoch - 1] as number } }),
-    serialise: stateToJson,
-    deserialise: (json) => stateFromJson(json) as PoincareState,
   }
 }
 

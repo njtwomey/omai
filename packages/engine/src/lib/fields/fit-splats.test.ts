@@ -5,7 +5,7 @@ import { adam } from '../optim/index.ts'
 import { key } from '../random/index.ts'
 import { defaults } from '../space/index.ts'
 import { fromStorage, toFlat, treeLeaves } from '../tensor/index.ts'
-import { iterate, Log, metricSeries, recorder, runAlgorithm, session } from '../trace/index.ts'
+import { encodeState, iterate, Log, metricSeries, recorder, runAlgorithm, session } from '../trace/index.ts'
 import {
   type FitSplatsOptions,
   fitSplats,
@@ -135,7 +135,7 @@ describe('fitSplats', () => {
     })
     const straight = runAlgorithm(alg, { maxSteps: 12, key: key(5) })
     const half = runAlgorithm(alg, { maxSteps: 6, key: key(5) })
-    const json = JSON.parse(JSON.stringify(alg.serialise?.(half.state))) as never
+    const json = JSON.parse(JSON.stringify(encodeState(alg, half.state))) as never
     const resumed = runAlgorithm(alg, { maxSteps: 6, key: key(5), start: { state: json, step: 6, serialised: true } })
     expect(gaussianCount(resumed.state.params)).toBe(gaussianCount(straight.state.params))
     expect(leaves(resumed.state)).toEqual(leaves(straight.state))

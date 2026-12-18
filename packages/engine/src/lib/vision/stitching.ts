@@ -38,8 +38,6 @@ import {
   channels,
   channelWriter,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannel,
   stepChannels,
   type TensorSteps,
@@ -288,8 +286,6 @@ export function stitchAlgorithm(options: StitchOptions): Algorithm<StitchState, 
       const bare = uncovered(state.weight)
       return bare === 0 ? `all ${state.step} tiles were added` : `${state.step} tiles leave ${bare} pixels uncovered`
     },
-    serialise: (state) => stateToJson(state),
-    deserialise: (json) => stateFromJson(json) as StitchState,
   }
 }
 

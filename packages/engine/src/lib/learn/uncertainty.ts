@@ -16,8 +16,6 @@ import {
   type ObservationOf,
   type RealSteps,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
 } from '../trace/index.ts'
@@ -365,8 +363,6 @@ export function deepEnsembleAlgorithm(
     observe: (s): ObservationOf<DeepEnsembleChannels> => ({
       metrics: { 'member/index': s.members.length, 'ensemble/disagreement': s.disagreement },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as DeepEnsembleState,
   }
 }
 
@@ -601,8 +597,6 @@ export function mcDropoutAlgorithm(
         },
       }
     },
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as McDropoutState,
   }
 }
 

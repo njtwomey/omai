@@ -26,8 +26,6 @@ import {
   type RunOptions,
   runAlgorithm,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannel,
   stepChannels,
   type TensorSteps,
@@ -424,8 +422,6 @@ export function meanShiftAlgorithm(
       if (status === 'diverged') return 'a value of the probability image is not finite'
       return status === 'converged' ? 'the window has stopped moving' : `every window update has been made (${niters})`
     },
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as MeanShiftState,
   }
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { gini } from '../../stats/index.ts'
-import { policies, recorder, runAlgorithm } from '../../trace/index.ts'
+import { decodeState, encodeState, policies, recorder, runAlgorithm } from '../../trace/index.ts'
 import * as a from './index.ts'
 
 const run = <S>(alg: Parameters<typeof runAlgorithm<S>>[0], steps: number, seed = 0): S =>
@@ -87,7 +87,7 @@ describe('Nagel-Schreckenberg traffic', () => {
     const alg = a.nagelSchreckenberg({ length: 100, cars: 25 })
     const s = run(alg, 40, 3)
     expect(s.flow).toBeCloseTo(0.25 * s.meanSpeed, 12)
-    expect(alg.deserialise?.(alg.serialise?.(s) ?? null)).toEqual(s)
+    expect(decodeState(alg, encodeState(alg, s) ?? null)).toEqual(s)
     expect(() => a.nagelSchreckenberg({ length: 10, cars: 11 })).toThrow(/cars/)
   })
 })

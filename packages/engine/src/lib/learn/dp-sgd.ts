@@ -42,8 +42,6 @@ import {
   type ObservationOf,
   type RealSteps,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   tensor as tensorSource,
@@ -568,8 +566,6 @@ export function dpSgdAlgorithm(
     done: (s) =>
       (s.step > 0 ? divergedIfNotFinite(s.gradNorm, s.batchSize > 0 ? s.loss : 0) : undefined) ??
       (s.step >= options.steps ? 'completed' : undefined),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as DpSgdState,
     observe: (s): ObservationOf<DpSgdChannels> => ({
       metrics: { epsilon: s.epsilon, clippedShare: s.clippedShare, noiseNorm: s.noiseNorm },
     }),

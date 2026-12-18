@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { grad } from '../../autodiff/index.ts'
 import { item, sum, tensor, toFlat, type Value } from '../../tensor/index.ts'
-import { policies, recorder, runAlgorithm } from '../../trace/index.ts'
+import { encodeState, policies, recorder, runAlgorithm } from '../../trace/index.ts'
 import { dareContract, solveDare, solveDareAlgorithm } from './equations.ts'
 
 const viaJson = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T
@@ -52,7 +52,7 @@ describe('solveDareAlgorithm', () => {
     const part = runAlgorithm(alg, { maxSteps: 2 }).state
     const rest = runAlgorithm(alg, {
       maxSteps: 100,
-      start: { state: viaJson(alg.serialise?.(part) ?? null), step: 2, serialised: true },
+      start: { state: viaJson(encodeState(alg, part) ?? null), step: 2, serialised: true },
     })
     expect(rest.state.iterations).toBe(whole.state.iterations)
     for (const [i, v] of toFlat(rest.state.hk).entries()) expect(v).toBeCloseTo(toFlat(whole.state.hk)[i] ?? 0, 10)

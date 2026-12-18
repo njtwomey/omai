@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { arbitraryGraph } from '../../testing/graphs.ts'
 import { key as makeKey } from '../random/index.ts'
 import { defaults } from '../space/index.ts'
-import { type Algorithm, iterate, policies, recorder, runAlgorithm, snapshotOf } from '../trace/index.ts'
+import { type Algorithm, encodeState, iterate, policies, recorder, runAlgorithm, snapshotOf } from '../trace/index.ts'
 import {
   betweennessAlgorithm,
   betweennessCentrality,
@@ -62,7 +62,7 @@ const viaJson = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T
 function expectResumes<S>(alg: Algorithm<S>, cut: number, project: (s: S) => unknown): S {
   const whole = runAlgorithm(alg, { maxSteps: 10_000 })
   const half = runAlgorithm(alg, { maxSteps: cut })
-  const stored = viaJson(alg.serialise?.(half.state) ?? null)
+  const stored = viaJson(encodeState(alg, half.state) ?? null)
   const rest = runAlgorithm(alg, { maxSteps: 10_000, start: { state: stored, step: half.steps, serialised: true } })
   expect(project(rest.state)).toEqual(project(whole.state))
   expect(rest.status).toBe(whole.status)
@@ -640,7 +640,7 @@ describe('maximalIndependentSetAlgorithm, which changes its state in place', () 
     const alg = maximalIndependentSetAlgorithm(petersenGraph(), { key: makeKey(3) })
     const whole = runAlgorithm(alg, { maxSteps: 100 })
     const cut = runAlgorithm(alg, { maxSteps: 2 })
-    const stored = viaJson(alg.serialise?.(cut.state) ?? null)
+    const stored = viaJson(encodeState(alg, cut.state) ?? null)
     const rest = runAlgorithm(alg, { maxSteps: 100, start: { state: stored, step: 2, serialised: true } })
     expect(rest.state.chosen).toEqual(whole.state.chosen)
     expect(cut.state.chosen.length).toBe(2)

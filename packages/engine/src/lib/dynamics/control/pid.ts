@@ -19,8 +19,6 @@ import {
   type RunOptions,
   runAlgorithm,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   tensor,
@@ -275,8 +273,6 @@ export function pidLoopAlgorithm(
     done: (s) =>
       divergedIfNotFinite(s.x, s.ctrl.integral, s.ctrl.derivative) ?? (s.step >= steps ? 'completed' : undefined),
     reason: (_s, _t, status) => (status === 'completed' ? `the end time ${options.duration} was reached` : undefined),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as PidLoopState,
   }
 }
 

@@ -19,8 +19,6 @@ import {
   type RealSteps,
   type Stepped,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannel,
   stepChannels,
   type TensorSteps,
@@ -448,7 +446,5 @@ export function nBodyAlgorithm(
     },
     done: (s) => divergedIfNotFinite(s.q, s.p) ?? (s.step >= steps ? 'completed' : undefined),
     reason: (_s, _t, status) => (status === 'completed' ? `the last of ${steps} steps was taken` : undefined),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j: Json) => stateFromJson(j) as NBodyState,
   }
 }

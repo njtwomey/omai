@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { key } from '../random/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, runAlgorithm } from '../trace/index.ts'
 import {
   aliasStructure,
   blockedDesign,
@@ -85,9 +85,9 @@ describe('minimization', () => {
     expect(full.status).toBe('completed')
     expect(full.steps).toBe(10)
     const part = runAlgorithm(algo, { seed: 4, maxSteps: 4 })
-    const json = algo.serialise?.(part.state)
+    const json = encodeState(algo, part.state)
     expect(json).toBeDefined()
-    const restored = algo.deserialise?.(json ?? null)
+    const restored = decodeState(algo, json ?? null)
     const resumed = runAlgorithm(algo, { seed: 4, maxSteps: 6, start: { state: restored, step: 4 } })
     expect(Array.from(resumed.state.assignments)).toEqual(Array.from(full.state.assignments))
   })

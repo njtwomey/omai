@@ -19,8 +19,6 @@ import {
   type RealSteps,
   runAlgorithm,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   withContract,
 } from '../trace/index.ts'
@@ -185,8 +183,6 @@ export function intermittentAlgorithm(
     },
     done: (s) => (s.t >= x.length ? 'completed' : undefined),
     reason: (_s, _t, status) => (status === 'completed' ? 'every period is read' : undefined),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as IntermittentState,
   }
 }
 

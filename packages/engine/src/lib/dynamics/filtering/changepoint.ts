@@ -16,8 +16,6 @@ import {
   type RunOptions,
   runAlgorithm,
   scalar,
-  stateFromJson,
-  stateToJson,
   tensor,
   withContract,
 } from '../../trace/index.ts'
@@ -321,8 +319,6 @@ export function bocpdAlgorithm(
     done: (s) => divergedIfNotFinite(s.logEvidence) ?? (s.t >= y.length ? 'completed' : undefined),
     reason: (_s, _t, status) =>
       status === 'completed' ? `the last of ${y.length} observations was filtered` : undefined,
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as BocpdState,
   }
 }
 
@@ -566,8 +562,6 @@ export function peltAlgorithm(
     done: (s) => divergedIfNotFinite(s.F[s.end] ?? 0) ?? (s.k >= ends.length ? 'completed' : undefined),
     reason: (_s, _t, status) =>
       status === 'completed' ? `the last of ${ends.length} candidate ends was solved` : undefined,
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as PeltState,
   }
 }
 
@@ -773,8 +767,6 @@ export function binarySegmentationAlgorithm(
         ? `the number of changepoints asked for (${found}) was reached`
         : `no segment can be split further: ${found} of the ${stop.changepoints} changepoints asked for were found`
     },
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as BinsegState,
   }
 }
 

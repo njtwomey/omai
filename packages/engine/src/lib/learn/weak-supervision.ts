@@ -1893,8 +1893,6 @@ export function elkanNoto<E extends Estimator>(
             },
             reason: (_s, _t, status) => (status === 'diverged' ? BROKEN_BASE : undefined),
             observe: (s) => ({ metrics: { labelFrequency: s.labelFrequency, prior: s.prior } }),
-            serialise: (s) => stateToJson(s),
-            deserialise: (j) => stateFromJson(j) as ElkanNotoState,
           }
         },
         maxSteps: () => 3,
@@ -2526,8 +2524,6 @@ export function multipleInstanceAlgorithm(
     observe: (s): ObservationOf<MultipleInstanceChannels> => ({
       metrics: { changes: s.changes, positives: s.selected.reduce((a, b) => a + b, 0) },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as MultipleInstanceState,
   }
 }
 

@@ -47,8 +47,6 @@ import {
   type ObservationOf,
   onceChannel,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   valueTypes,
@@ -452,8 +450,6 @@ export function deepEmbeddedClusteringAlgorithm(
         },
       }
     },
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as DeepClusteringState,
   }
 }
 

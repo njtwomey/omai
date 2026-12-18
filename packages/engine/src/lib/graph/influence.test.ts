@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { key } from '../random/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { encodeState, runAlgorithm } from '../trace/index.ts'
 import {
   barbellGraph,
   completeGraph,
@@ -125,7 +125,7 @@ describe('influence maximisation', () => {
     const resumed = runAlgorithm(alg, {
       seed: 2,
       maxSteps: 2,
-      start: { state: alg.serialise?.(early.state) ?? null, step: early.steps, serialised: true },
+      start: { state: encodeState(alg, early.state) ?? null, step: early.steps, serialised: true },
     })
     expect(resumed.state.seeds).toEqual(straight.state.seeds)
     expect(resumed.state.evaluations).toBe(straight.state.evaluations)

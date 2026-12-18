@@ -16,8 +16,6 @@ import {
   channels,
   divergedIfNotFinite,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TraceTarget,
   traceTarget,
@@ -594,8 +592,6 @@ export function approxPolyDPAlgorithm(
     },
     reason: (_st, _t, status) =>
       status === 'diverged' ? 'a point of the curve is not finite' : 'every segment is within epsilon of its points',
-    serialise: (st) => stateToJson(st),
-    deserialise: (j) => stateFromJson(j) as PolyDpState,
   }
 }
 

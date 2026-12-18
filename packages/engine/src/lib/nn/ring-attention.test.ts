@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { key, normal } from '../random/index.ts'
 import { arange, full, tensor, toArray, toFlat, zeros } from '../tensor/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, runAlgorithm } from '../trace/index.ts'
 import { attention } from './functional/attention.ts'
 import { type RingLayout, type RingState, ringAttention, ringAttentionAlgorithm, ringOwners } from './ring-attention.ts'
 
@@ -145,7 +145,7 @@ describe('ringAttention', () => {
     expect(() => ringAttentionAlgorithm(q, k, v, { devices: 3 })).toThrow(/do not split/)
     const alg = ringAttentionAlgorithm(q, k, v, { devices: 2, causal: true })
     const mid = runAlgorithm(alg, { maxSteps: 1, seed: 0 }).state
-    const back = (alg.deserialise as (j: unknown) => RingState)(alg.serialise?.(mid))
+    const back = decodeState(alg, encodeState(alg, mid))
     expect(back.t).toBe(1)
     expect(back.work).toEqual(mid.work)
     expect(toFlat(back.folded)).toEqual(toFlat(mid.folded).map((x) => x))

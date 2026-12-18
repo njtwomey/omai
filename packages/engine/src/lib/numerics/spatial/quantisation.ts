@@ -37,8 +37,6 @@ import {
   type ObservationOf,
   type RealSteps,
   runAlgorithm,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
   type TraceTarget,
@@ -609,8 +607,6 @@ export function residualQuantiserAlgorithm(
               residuals: { role: 'state', value: s.residuals, shape: [n, d] },
             },
           },
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as ResidualQuantiserState,
   }
 }
 

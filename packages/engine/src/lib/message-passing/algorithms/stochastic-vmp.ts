@@ -23,8 +23,6 @@ import {
   type ObservationOf,
   type RealSteps,
   type Stepped,
-  stateFromJson,
-  stateToJson,
   stepChannel,
   stepChannels,
   toleranceStop,
@@ -576,8 +574,6 @@ export function stochasticVmpAlgorithm(
       },
       messages: [{ kind: 'marginals', payload: marginalsOf(g, s) as Json }],
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (json) => stateFromJson(json) as unknown as StochasticVmpState,
   }
 }
 

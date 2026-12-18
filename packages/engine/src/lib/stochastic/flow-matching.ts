@@ -49,8 +49,6 @@ import {
   type RealSteps,
   runAlgorithm,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   withContract,
 } from '../trace/index.ts'
@@ -359,8 +357,6 @@ export function flowMatchingTrainer(options: FlowTrainerOptions): Algorithm<Trai
       (state.step >= steps ? 'completed' : undefined),
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'the loss or its gradient is not finite' : 'every training step has been taken',
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as TrainState,
   }
 }
 

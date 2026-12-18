@@ -3,7 +3,7 @@ import { klDivergence, normal as normalDist } from '../dists/index.ts'
 import { hedge, linearLosses, onlineGradientDescent, runOnline } from '../optim/index.ts'
 import { foldIn, key, normal, randint, uniform } from '../random/index.ts'
 import { item, toFlat } from '../tensor/index.ts'
-import { metricSeries, recorder, runAlgorithm, snapshotOf } from '../trace/index.ts'
+import { encodeState, metricSeries, recorder, runAlgorithm, snapshotOf } from '../trace/index.ts'
 import {
   biasVariance,
   biasVarianceAlgorithm,
@@ -191,7 +191,7 @@ describe('Rademacher complexity', () => {
     ]
     const alg = rademacherAlgorithm(preds, { draws: 30 })
     const whole = runAlgorithm(alg, { maxSteps: 30, key: key(5) })
-    const stored = JSON.parse(JSON.stringify(alg.serialise?.(runAlgorithm(alg, { maxSteps: 12, key: key(5) }).state)))
+    const stored = JSON.parse(JSON.stringify(encodeState(alg, runAlgorithm(alg, { maxSteps: 12, key: key(5) }).state)))
     const rest = runAlgorithm(alg, { maxSteps: 18, key: key(5), start: { state: stored, step: 12, serialised: true } })
     expect(rest.state).toEqual(whole.state)
     expect(stored.values).toHaveLength(12)

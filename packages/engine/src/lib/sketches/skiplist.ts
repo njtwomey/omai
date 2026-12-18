@@ -5,7 +5,7 @@
  * comparisons a search would take.
  */
 
-import { type Json, OmaiError } from '../base/index.ts'
+import { OmaiError } from '../base/index.ts'
 import { type Key, uniformStream } from '../random/index.ts'
 import {
   type Algorithm,
@@ -14,8 +14,6 @@ import {
   channels,
   type ObservationOf,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
 } from '../trace/index.ts'
 
@@ -372,7 +370,5 @@ export function skipListAlgorithm(options: SkipListAlgorithmOptions): Algorithm<
         comparisons: s.comparisons,
       },
     }),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j: Json) => stateFromJson(j) as SkipListState,
   }
 }

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { cartPole } from '../environments/index.ts'
 import { defineAgentMethod } from '../learn/index.ts'
 import { key } from '../random/index.ts'
-import { nullTracer, startRun, stepContext } from '../trace/index.ts'
+import { decodeState, encodeState, nullTracer, startRun, stepContext } from '../trace/index.ts'
 import { emptyHead, Journal, journalStats, pushHead, withHeads } from './_history.ts'
 import { policyAgent } from './agent.ts'
 import { make } from './gym.ts'
@@ -91,7 +91,7 @@ describe('the cost of a run of many short episodes', () => {
     }
     const straight = advance(alg.init(root), 0, 40)
     const half = advance(alg.init(root), 0, 20)
-    const restored = alg.deserialise?.(alg.serialise?.(half) ?? null)
+    const restored = decodeState(alg, encodeState(alg, half) ?? null)
     if (restored === undefined) throw new Error('the algorithm serialises')
     const resumed = advance(restored, 20, 40)
     expect(resumed.returns).toEqual(straight.returns)

@@ -51,8 +51,6 @@ import {
   type RunStatus,
   type Stepped,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannel,
   stepChannels,
   toleranceStop,
@@ -776,8 +774,6 @@ export function regionBpAlgorithm(
         frame: { marginals: marginals as Json },
       }
     },
-    serialise: (state) => stateToJson(state),
-    deserialise: (json) => stateFromJson(json) as RegionState,
   }
 }
 

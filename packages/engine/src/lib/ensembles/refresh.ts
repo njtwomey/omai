@@ -35,8 +35,6 @@ import {
   channels,
   divergedIfNotFinite,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
 } from '../trace/index.ts'
@@ -260,8 +258,6 @@ export function refitForestAlgorithm(
             },
             tensors: { leafValues: { role: 'output' as const, value: state.leafValues } },
           },
-    serialise: stateToJson,
-    deserialise: (j) => stateFromJson(j) as RefitForestState,
   }
 }
 
@@ -538,8 +534,6 @@ export function refreshBoostingAlgorithm(
       },
       tensors: state.iteration > 0 ? { leafValues: { role: 'output' as const, value: state.leafValues } } : {},
     }),
-    serialise: stateToJson,
-    deserialise: (j) => stateFromJson(j) as RefreshBoostingState,
   }
 }
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { key, normal } from '../random/index.ts'
 import { add, arange, cumsum, mul, sin, toFlat } from '../tensor/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { decodeState, encodeState, runAlgorithm } from '../trace/index.ts'
 import { lttb, lttbAlgorithm, minMaxDecimate } from './line-decimation.ts'
 
 /** A random walk with a sine, on a slightly irregular grid: no ties in the triangle areas. */
@@ -152,9 +152,7 @@ describe('lttbAlgorithm', () => {
     const { x, y } = line(200, 11)
     const algorithm = lttbAlgorithm(x, y, 20)
     const part = runAlgorithm(algorithm, { maxSteps: 7 }).state
-    const revived = (algorithm.deserialise as NonNullable<typeof algorithm.deserialise>)(
-      (algorithm.serialise as NonNullable<typeof algorithm.serialise>)(part),
-    )
+    const revived = decodeState(algorithm, encodeState(algorithm, part))
     expect(toFlat(revived.kept)).toEqual(toFlat(part.kept))
     expect(revived.bucket).toBe(7)
   })

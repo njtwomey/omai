@@ -34,8 +34,6 @@ import {
   defineContract,
   type RealSteps,
   scalar,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   toleranceStop,
   withContract,
@@ -412,7 +410,5 @@ export function hinfBisectionAlgorithm(
       status === 'converged'
         ? toleranceStop('the bracket of gamma closed', (s.feasible - s.infeasible) / s.feasible, 1e-6)
         : undefined,
-    serialise: (s) => stateToJson(s),
-    deserialise: (j: Json) => stateFromJson(j) as HinfSearchState,
   }
 }

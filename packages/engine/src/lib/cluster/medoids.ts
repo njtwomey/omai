@@ -25,8 +25,6 @@ import {
   divergedIfNotFinite,
   type ObservationOf,
   type RealSteps,
-  stateFromJson,
-  stateToJson,
   stepChannels,
   type TensorSteps,
 } from '../trace/index.ts'
@@ -323,8 +321,6 @@ export function pamAlgorithm(x: TensorLike, options: MedoidOptions): Algorithm<M
       const seen = observeMedoids(s, n)
       return s.improvement === undefined ? seen : { ...seen, metrics: { ...seen.metrics, improvement: s.improvement } }
     },
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as MedoidState,
   }
 }
 
@@ -387,8 +383,6 @@ export function claraAlgorithm(
     done: (s) =>
       s.cost === Number.POSITIVE_INFINITY && s.round < (options.samples ?? 5) ? undefined : divergedIfNotFinite(s.cost),
     observe: (s): ObservationOf<ClaraChannels> => observeMedoids(s, n),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as MedoidState,
   }
 }
 
