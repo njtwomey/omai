@@ -3,7 +3,7 @@
 import { expect } from 'vitest'
 import type { Json } from '../lib/base/index.ts'
 import { type InferenceMethod, runAnytime, type Snapshot } from '../lib/probprog/inference/index.ts'
-import { type Config, session } from '../lib/trace/index.ts'
+import { type Config, decodeState, encodeState, session } from '../lib/trace/index.ts'
 
 /** A clock that advances `by` milliseconds every time it is read (as the page's `performance.now` would, between steps). */
 export function tickingClock(by: number): () => number {
@@ -41,9 +41,9 @@ export function expectResumeEqual<S, K extends string, A>(
   const first = session(method, { ...open, mode: 'live' })
   first.advance({ steps: at })
   expect(first.t).toBe(at)
-  const json = JSON.parse(JSON.stringify(first.algorithm.serialise?.(first.state) ?? null)) as Json
+  const json = JSON.parse(JSON.stringify(encodeState(first.algorithm, first.state))) as Json
   const probe = session(method, { ...open, mode: 'live' })
-  const restored = probe.algorithm.deserialise?.(json) as S
+  const restored = decodeState(probe.algorithm, json)
   const resumed = session(method, { ...open, mode: 'live', start: { state: restored, t: at } })
   resumed.advance()
   expect(resumed.t).toBe(whole.t)

@@ -52,6 +52,7 @@ import {
   type ChannelChoices,
   type Chosen,
   type Config,
+  decodeState,
   type ForkOptions,
   type Method,
   type ModeTable,
@@ -541,7 +542,7 @@ function withStopping(alg: Algorithm<CrfTrainState>, delta: number, period: numb
   const { deserialise: _deserialise, snapshot: _snapshot, ...rest } = alg
   return {
     ...rest,
-    deserialise: (json) => alg.deserialise?.(json) as CrfEstimatorState,
+    deserialise: (json) => decodeState(alg, json) as CrfEstimatorState,
     init: (k) => remember([], alg.init(k)),
     step: (s, ctx) => remember(s.recent, alg.step(s, ctx)),
     done: (s, t) => {

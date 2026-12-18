@@ -19,6 +19,7 @@ import {
   type ChannelTable,
   type CountSteps,
   channels,
+  decodeState,
   type Observation,
   type RealSteps,
   type Stepped,
@@ -475,7 +476,7 @@ export function structuredVmpAlgorithm(
     },
     serialise: (s) => stateToJson(s),
     deserialise: (json) => ({
-      ...(base.deserialise?.(json) as MpState),
+      ...(decodeState(base, json) as MpState),
       joint: (stateFromJson(json) as unknown as StructuredState).joint,
     }),
   }

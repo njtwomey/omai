@@ -45,8 +45,10 @@ import {
   type Contract,
   type CountSteps,
   channels,
+  decodeState,
   defineContract,
   divergedIfNotFinite,
+  encodeState,
   type ObservationOf,
   type RealSteps,
   runAlgorithm,
@@ -902,10 +904,10 @@ function faceRun(
       return 'the cheapest qualifying point is found'
     },
     observe: (s): ObservationOf<FaceCounterfactualChannels> => ({ metrics: { best: s.best } }),
-    serialise: (s) => ({ search: inner.serialise?.(s.search) ?? null, best: s.best }),
+    serialise: (s) => ({ search: encodeState(inner, s.search), best: s.best }),
     deserialise: (j) => {
       const o = j as unknown as { readonly search: Json; readonly best: number }
-      return { search: inner.deserialise?.(o.search) as PathSearchState, best: o.best }
+      return { search: decodeState(inner, o.search), best: o.best }
     },
   }
   const finish = (s: FaceState): FacePath | undefined => {

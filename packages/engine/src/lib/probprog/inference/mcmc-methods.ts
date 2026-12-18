@@ -54,6 +54,7 @@ import {
   zeros,
 } from '../../tensor/index.ts'
 import type { Config, ObservableMethod } from '../../trace/index.ts'
+import { decodeState, encodeState } from '../../trace/index.ts'
 import { analyse, type ProgramAnalysis } from '../analysis.ts'
 import { potentialEnergy } from '../density.ts'
 import { substitute } from '../handlers.ts'
@@ -146,8 +147,8 @@ export function rwmMethod(model: MethodModel, options: { readonly name?: string 
                   scale: Math.exp((w as RwmWarmupState).logScale),
                   shape: (w as RwmWarmupState).shape ?? new Float64Array(0),
                 }),
-                toJson: (w) => shared.serialise?.(w as RwmWarmupState) ?? null,
-                fromJson: (j) => shared.deserialise?.(j),
+                toJson: (w) => encodeState(shared, w as RwmWarmupState),
+                fromJson: (j) => decodeState(shared, j),
               }
             : undefined
         return {
@@ -680,8 +681,8 @@ export function mclmcMethod(model: MethodModel, options: { readonly name?: strin
                 chain: (w) => (w as MclmcWarmupState).chain,
                 info: (w) => ({ acceptanceRate: 1, accepted: true, stepSize: (w as MclmcWarmupState).stepSize }),
                 result: (w) => mclmcAdaptationResult(w as MclmcWarmupState),
-                toJson: (w) => shared.serialise?.(w as MclmcWarmupState) ?? null,
-                fromJson: (j) => shared.deserialise?.(j),
+                toJson: (w) => encodeState(shared, w as MclmcWarmupState),
+                fromJson: (j) => decodeState(shared, j),
               }
             : undefined
         const tuned0: MclmcParameters = {

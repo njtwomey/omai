@@ -3,7 +3,7 @@
 // reaches the same state), and the Gaussian-latent probit regression slice they are compared on. Node only; not
 // published.
 import { expect } from 'vitest'
-import { type Algorithm, runAlgorithm, runFor } from '../lib/trace/index.ts'
+import { type Algorithm, decodeState, encodeState, runAlgorithm, runFor } from '../lib/trace/index.ts'
 
 /**
  * A run stopped after `first` steps, serialised through JSON and resumed ends in exactly the state of the run that was
@@ -12,10 +12,10 @@ import { type Algorithm, runAlgorithm, runFor } from '../lib/trace/index.ts'
 export function expectResumable<S>(alg: Algorithm<S>, first = 3, maxSteps = 5000): void {
   const whole = runAlgorithm(alg, { maxSteps })
   const part = runFor(alg, { steps: first }, { maxSteps })
-  const json = JSON.parse(JSON.stringify(alg.serialise?.(part.state))) as never
-  const restored = alg.deserialise?.(json) as S
+  const json = JSON.parse(JSON.stringify(encodeState(alg, part.state))) as never
+  const restored = decodeState(alg, json)
   const rest = runFor(alg, { steps: maxSteps }, { maxSteps, from: { state: restored, t: part.t } })
-  expect(JSON.stringify(alg.serialise?.(rest.state))).toBe(JSON.stringify(alg.serialise?.(whole.state)))
+  expect(JSON.stringify(encodeState(alg, rest.state))).toBe(JSON.stringify(encodeState(alg, whole.state)))
 }
 
 /** The rows and labels of a small probit regression: an intercept and two covariates, labels from fixed weights. */

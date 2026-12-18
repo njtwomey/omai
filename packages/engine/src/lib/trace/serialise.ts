@@ -1,8 +1,9 @@
 /**
  * Generic state serialisation for checkpoints: `stateToJson` turns an algorithm state made of plain objects, arrays,
- * numbers, strings, keys, tensors and typed arrays into JSON, and `stateFromJson` turns it back, so an algorithm's
- * `serialise` and `deserialise` are one line each. Maps, sets, functions and class instances are refused. The codec is
- * the engine's one, `toJson` and `fromJson` of `base/json.ts` (non-finite numbers and -0 survive a trip through JSON
+ * numbers, strings, keys, tensors and typed arrays into JSON, and `stateFromJson` turns it back. It is the default codec
+ * of every algorithm: `encodeState` and `decodeState` use it for an algorithm that gives no `serialise` and
+ * `deserialise` of its own, so an algorithm whose state it accepts needs neither. Maps, sets, functions and class
+ * instances are refused. The codec is the engine's one, `toJson` and `fromJson` of `base/json.ts` (non-finite numbers and -0 survive a trip through JSON
  * text, typed arrays are `{ $typed, values }`); the only thing added here is the tensor, which `base` does not know.
  */
 
@@ -153,6 +154,58 @@ export function copyState<T>(x: T): T {
 export function stateFromJson(json: Json): unknown {
   const state = fromJson(hasLegacy(json) ? fromLegacy(json) : json)
   return holds(state, isTag) ? tagsToTensors(state) : state
+}
+
+/** The part of an algorithm that encodes its states, for {@link encodeState} and {@link decodeState}. */
+export interface StateCodec<S> {
+  readonly name: string
+  serialise?(state: S): Json
+  deserialise?(json: Json): S
+}
+
+/**
+ * A state as a checkpoint holds it: the algorithm's own `serialise` when it gives one, else the generic codec
+ * ({@link stateToJson}), which is the default of every algorithm. Code that reads a state's JSON goes through this rather
+ * than `algorithm.serialise`, which is absent on most algorithms.
+ *
+ * @param algorithm - The algorithm the state belongs to.
+ * @param state - The state.
+ * @returns Its JSON.
+ * @throws OmaiError with code `value` when the algorithm has no codec of its own and its state holds what the generic one
+ *   refuses (a map, a set, a function, a class instance).
+ * @concept algorithm-protocol
+ * @example
+ * ```ts
+ * import { encodeState } from 'omai-engine/trace'
+ * const count = { name: 'count', config: {}, init: () => ({ n: 0 }), step: (s: { n: number }) => ({ n: s.n + 1 }) }
+ * encodeState(count, { n: 3 }) // => { n: 3 }
+ * ```
+ */
+export function encodeState<S>(algorithm: StateCodec<S>, state: S): Json {
+  return algorithm.serialise === undefined ? stateToJson(state) : algorithm.serialise(state)
+}
+
+/**
+ * The inverse of {@link encodeState}: the algorithm's own `deserialise` when it gives one, else the generic codec
+ * ({@link stateFromJson}).
+ *
+ * @param algorithm - The algorithm the state belongs to.
+ * @param json - What {@link encodeState} made.
+ * @returns The state.
+ * @throws OmaiError with code `value` when the algorithm serialises its states its own way and gives no `deserialise`.
+ * @concept algorithm-protocol
+ * @example
+ * ```ts
+ * import { decodeState, encodeState } from 'omai-engine/trace'
+ * const walk = { name: 'walk', config: {}, init: () => ({ x: Float64Array.of(0) }), step: (s: { x: Float64Array }) => s }
+ * decodeState(walk, encodeState(walk, { x: Float64Array.of(2) })).x // => Float64Array.of(2)
+ * ```
+ */
+export function decodeState<S>(algorithm: StateCodec<S>, json: Json): S {
+  if (algorithm.deserialise !== undefined) return algorithm.deserialise(json)
+  if (algorithm.serialise !== undefined)
+    throw new OmaiError('value', `${algorithm.name} serialises its states its own way and does not deserialise them`)
+  return stateFromJson(json) as S
 }
 
 type JsonObject = { readonly [key: string]: Json }

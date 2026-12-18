@@ -23,6 +23,7 @@ import type { RunStatus, TensorRole } from './events.ts'
 import { defaultLogContext, type LogContext } from './logging.ts'
 import { type ChannelSelection, shouldRecord, type TracePolicy } from './policy.ts'
 import type { TraceSchema } from './schema.ts'
+import { decodeState } from './serialise.ts'
 import { type CandidateTally, noneScored } from './tally.ts'
 import { nullTracer, type RunHandle, startRun, type Tracer } from './tracer.ts'
 
@@ -166,7 +167,8 @@ function finiteThroughout(v: ArrayLike<number> | readonly ArrayLike<number>[]): 
  * recorded when the step happened: `observe` (metrics, tensors, frame, messages) or `ctx.log` and `ctx.emit` at emit
  * time, which are copied onto the tape then. `session.state` (and the `state` of `iterate` and `runFor`) is the live
  * object, the one the next step goes on to change, so a drawing that holds on to it shows the latest state at every
- * frame. `session.stateAt(t)` is exact through checkpoints, for an algorithm that `serialise`s. A consumer that keeps
+ * frame. `session.stateAt(t)` is exact through checkpoints, which every algorithm has (its own `serialise`, or the
+ * generic codec, which a session checks on its first state). A consumer that keeps
  * states of its own across steps (a history for stepping back, as `useLiveRun` does) calls `snapshot` on each, and an
  * algorithm that mutates its state in place gives it, so each kept frame is the state of its own step.
  *
@@ -224,11 +226,14 @@ export interface Algorithm<S, K extends string = string> {
   tally?(state: S): CandidateTally
   observe?(state: S, t: number): Observation
   /**
-   * Serialise a state for checkpoints (and restore it), enabling resume and seek. A checkpoint is taken when the step is
-   * taken, as a copy of the state ({@link snapshot} when the algorithm has one, else a generic copy of what
-   * `stateToJson` accepts), and `serialise` runs on that copy the first time the checkpoint's `state` is read (an export, a
-   * worker transfer, a seek): so `serialise` must be a function of the state alone, not of anything else that changes
-   * after the step. A state the generic copy refuses (a map, a set, a class instance) is serialised at once.
+   * Serialise a state for checkpoints (and restore it), enabling resume and seek. Omitted, the generic codec
+   * (`stateToJson` and `stateFromJson`) is used, which takes plain objects, arrays, numbers, strings, keys, typed arrays
+   * and tensors: give the pair only for a state it refuses (a map, a set, a class instance, a function) or to encode
+   * something else than the state as it is. Read a state's JSON with `encodeState` and `decodeState`, never through these
+   * members. A checkpoint is taken when the step is taken, as a copy of the state ({@link snapshot} when the algorithm has
+   * one, else a generic copy), and `serialise` runs on that copy the first time the checkpoint's `state` is read (an
+   * export, a worker transfer, a seek): so `serialise` must be a function of the state alone, not of anything else that
+   * changes after the step. A state the generic copy refuses is serialised at once.
    */
   serialise?(state: S): Json
   deserialise?(json: Json): S
@@ -238,14 +243,6 @@ export interface Algorithm<S, K extends string = string> {
    * {@link snapshotOf}); the stepping itself never calls it. Omitted, a state is kept as it is.
    */
   snapshot?(state: S): S
-  /**
-   * The states are never changed after `step` returns, and nothing they hold is (a copy-on-write or persistent
-   * structure): a checkpoint then keeps the state itself, with no copy, and `serialise` runs on it when the checkpoint's
-   * `state` is first read. Declared only where a test proves it (`expectCheckpointsEqual` of `testing/checkpoints.ts` runs
-   * the algorithm with the state kept by reference, by copy and encoded at once, and compares the checkpoints); a state
-   * that a later step changes in place makes a wrong checkpoint without a word. Default `false`.
-   */
-  readonly persistent?: boolean
 }
 
 /**
@@ -405,7 +402,7 @@ function stepper<S>(
     seen = t
   }
   const mark = (state: S, t: number): void => {
-    if (run.enabled && algorithm.serialise !== undefined && shouldRecord(run.policy, { kind: 'checkpoint' }, t)) {
+    if (run.enabled && shouldRecord(run.policy, { kind: 'checkpoint' }, t)) {
       run.checkpoint(t, captureState(algorithm, state))
     }
   }
@@ -465,8 +462,8 @@ function concludeRun<S>(
  * Step keys are `foldIn(stepsKey, t)`, so step `t` draws the same numbers however the run was paused, resumed or
  * replayed. The state is observed on the policy's schedule and always at the last step (and only there when the policy
  * records nothing an observation reports, such as a policy of checkpoints alone); when the policy records checkpoints
- * with an interval (see `checkpointEvery`) and the algorithm serialises, a checkpoint is stored at every multiple of the
- * interval.
+ * with an interval (see `checkpointEvery`), a checkpoint is stored at every multiple of the interval, encoded by the
+ * algorithm's own `serialise` or by the generic codec.
  *
  * When `init`, a step, an observation or `done` throws, a traced run ends with an `end` event of status `failed` and the
  * error's message as its reason, and the error is thrown on unchanged: a tape never stops short with no end. With no
@@ -521,8 +518,8 @@ export function runAlgorithm<S>(algorithm: Algorithm<S>, options: RunOptions): R
     state =
       restore === undefined
         ? steps.init()
-        : restore.serialised === true && algorithm.deserialise !== undefined
-          ? algorithm.deserialise(restore.state as Json)
+        : restore.serialised === true
+          ? decodeState(algorithm, restore.state as Json)
           : (restore.state as S)
     steps.open(state, t)
     if (restore === undefined) steps.mark(state, t)

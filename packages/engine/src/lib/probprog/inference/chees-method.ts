@@ -21,6 +21,8 @@ import {
   type ChannelTable,
   type Config,
   type CountSteps,
+  decodeState,
+  encodeState,
   type ObservableMethod,
   stateFromJson,
   stateToJson,
@@ -129,8 +131,8 @@ export function cheesMethod(model: MethodModel, options: { readonly name?: strin
                   numSteps: (w as CheesWarmupState).chain.numSteps,
                 }),
                 result: (w) => cheesAdaptationResult(w as CheesWarmupState),
-                toJson: (w) => shared.serialise?.(w as CheesWarmupState) ?? null,
-                fromJson: (j) => shared.deserialise?.(j),
+                toJson: (w) => encodeState(shared, w as CheesWarmupState),
+                fromJson: (j) => decodeState(shared, j),
               }
             : undefined
         return {

@@ -14,8 +14,10 @@ import {
   type Contract,
   type CountSteps,
   channelSources,
+  decodeState,
   defineContract,
   derived,
+  encodeState,
   Log,
   type ObservableMethod,
   type RealSteps,
@@ -228,10 +230,10 @@ export function emMethod(
           },
           done: (s, t) => base.done?.(s.em, t),
           reason: (s, t, status) => base.reason?.(s.em, t, status),
-          serialise: (s) => ({ iteration: s.iteration, em: base.serialise?.(s.em) ?? null }),
+          serialise: (s) => ({ iteration: s.iteration, em: encodeState(base, s.em) }),
           deserialise: (j) => {
             const o = j as unknown as { iteration: number; em: never }
-            return { iteration: o.iteration, em: base.deserialise?.(o.em) as EmState }
+            return { iteration: o.iteration, em: decodeState(base, o.em) as EmState }
           },
         }
       },

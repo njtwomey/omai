@@ -16,8 +16,10 @@ import {
   type Contract,
   type CountSteps,
   channelSources,
+  decodeState,
   defineContract,
   derived,
+  encodeState,
   Log,
   type ObservableMethod,
   type RealSteps,
@@ -215,7 +217,7 @@ export function gibbsMethod(
               : base.reason?.(s.current, s.sweep, status),
           serialise: (s) => ({
             sweep: s.sweep,
-            current: stateToJson(s.current),
+            current: encodeState(base, s.current),
             kept: stateToJson(s.kept),
           }),
           deserialise: (j: Json) => {
@@ -223,7 +225,7 @@ export function gibbsMethod(
             if (o.sweep === undefined) throw new OmaiError('schema', 'gibbs: not a serialised state')
             return {
               sweep: o.sweep,
-              current: base.deserialise?.(o.current) as GibbsState,
+              current: decodeState(base, o.current) as GibbsState,
               kept: stateFromJson(o.kept) as GibbsRunState['kept'],
             }
           },

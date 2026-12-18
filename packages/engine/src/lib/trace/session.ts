@@ -11,7 +11,7 @@ import { type Json, OmaiError } from '../base/index.ts'
 import { foldIn, type Key, key as makeKey } from '../random/index.ts'
 import { contains, type DictSpace, defaults, type SpaceValue } from '../space/index.ts'
 import { asTensor, type TensorLike } from '../tensor/index.ts'
-import { captureState } from './_capture.ts'
+import { captureState, detachedState, encodeChecked, expectCheckpointable } from './_capture.ts'
 import { closeRun, failRun } from './_end.ts'
 import { keyTags } from './_keys.ts'
 import { type Algorithm, initialSlice, runAlgorithm, runFor, type Slice, type SliceBudget } from './algorithm.ts'
@@ -33,7 +33,6 @@ import {
 import type { CheckpointEvent, DataCard, Run, RunStatus } from './events.ts'
 import { gated, logContext, type Scheduler, scheduler } from './logging.ts'
 import { policies, type TracePolicy } from './policy.ts'
-import { copyState } from './serialise.ts'
 import type { TimingChoice, TimingSpan } from './timing.ts'
 import { nullTracer, type Recorder, type RunHandle, recorder, startRun } from './tracer.ts'
 
@@ -333,9 +332,9 @@ export interface Session<S, C extends Config = Config, K extends string = string
   /**
    * The state at any recorded step: the nearest earlier checkpoint re-run forward with the original keys. It is exact
    * (the same state an uninterrupted run had at `t`) and a state of its own, whatever the algorithm mutates in place
-   * later, because a checkpoint is the serialised state; for the step reached it is the live `state`, and without
-   * `serialise` there are no checkpoints to go back to. A session with `past: false` keeps none: it replays the run from
-   * its start (`init`, or a fork's first state) with the same keys.
+   * later, because a checkpoint is the serialised state (by the algorithm's own `serialise`, or the generic codec, which
+   * the session checks on its first state); for the step reached it is the live `state`. A session with `past: false`
+   * keeps none: it replays the run from its start (`init`, or a fork's first state) with the same keys.
    */
   stateAt(t: number): S
   /**
@@ -372,7 +371,8 @@ function configOf<C extends Config>(space: DictSpace, given: Partial<C> | undefi
  * @param options - Configuration, seed, subscription, mode and budgets.
  * @returns The session.
  * @throws OmaiError with code `value` for a configuration outside the method's space or a subscription the contract
- *   cannot satisfy.
+ *   cannot satisfy; and, when the first state is made, for a session with a past (the default) whose algorithm gives no
+ *   codec of its own and whose state the generic codec cannot carry (seek, fork and probe of a past step need it).
  * @concept log-contract
  * @index function Open a session on a method to step, seek and fork.
  * @example
@@ -383,7 +383,6 @@ function configOf<C extends Config>(space: DictSpace, given: Partial<C> | undefi
  *   name: 'count', config: dict({}),
  *   make: () => ({
  *     name: 'count', config: {}, init: () => 0, step: (s: number, ctx) => { ctx.log('n', s); return s + 1 },
- *     serialise: (s: number) => s, deserialise: (j) => j as number,   // checkpoints make stateAt and fork possible
  *   }),
  *   contract: { n: scalar() },
  * })
@@ -503,6 +502,8 @@ function openSession<S, C extends Config, K extends string>(
     init: (k) => {
       began = timing?.clock()
       const s = raw.init(k, (path) => sched.entry(path) !== undefined)
+      // A past is kept in checkpoints: a state the codec cannot carry fails here, not at a later seek or fork.
+      if (past) expectCheckpointable(raw, s)
       if (began !== undefined) kept(0, 'init', began)
       derive(s, 0)
       return s
@@ -530,12 +531,11 @@ function openSession<S, C extends Config, K extends string>(
   )
   const due = (t: number): boolean => run.enabled && (everyStep || observed.some((l) => sched.due(l.path, t)))
   let slice: Slice<S> | undefined = options.start === undefined ? undefined : { ...options.start }
-  if (slice !== undefined && raw.serialise !== undefined && run.wants('checkpoint'))
-    run.checkpoint(slice.t, captureState(raw, slice.state))
+  if (slice !== undefined && run.wants('checkpoint')) run.checkpoint(slice.t, captureState(raw, slice.state))
   // Without a past, a fork keeps its first state to replay from (off the tape, which holds no checkpoints).
   const origin: CheckpointEvent | undefined =
-    slice !== undefined && !past && raw.serialise !== undefined
-      ? { type: 'checkpoint', runId: run.runId, step: slice.t, state: raw.serialise(slice.state) }
+    slice !== undefined && !past
+      ? { type: 'checkpoint', runId: run.runId, step: slice.t, state: encodeChecked(raw, slice.state) }
       : undefined
   const current = (): Slice<S> => {
     if (slice === undefined) slice = initialSlice(algorithm, { key: root, run, due })
@@ -600,10 +600,7 @@ function openSession<S, C extends Config, K extends string>(
     return seek(raw, { schema: 'omai.run/1', events: [origin] }, t, { key: root })
   }
   // A state of the fork's own, as a checkpoint would give it back: what an edit changes in place stays in the fork.
-  const detached = (state: S): S =>
-    raw.serialise === undefined || raw.deserialise === undefined
-      ? copyState(state)
-      : raw.deserialise(copyState(raw.serialise(state)))
+  const detached = (state: S): S => detachedState(raw, state)
   const self: Session<S, C, K> = {
     method,
     config,
@@ -700,8 +697,8 @@ function wholly<S>(contract: Contract<S>): Subscription {
  * draws the same numbers, records everything, and runs to `to`. Its state there is the one the run had. The session
  * it was taken from is left as it is, and its hooks are not run.
  *
- * The state at `from` is rebuilt as {@link Session.stateAt} does, so the algorithm must serialise (or the session be
- * one with `past: false`, which replays from its start). Derived paths are computed at every step of the window: name
+ * The state at `from` is rebuilt as {@link Session.stateAt} does, from a checkpoint (or, for a session with
+ * `past: false`, by a replay from its start). Derived paths are computed at every step of the window: name
  * the ones wanted in `logs` where that is dear.
  *
  * @param s - A session that has run at least to `to`.
@@ -720,7 +717,6 @@ function wholly<S>(contract: Contract<S>): Subscription {
  *   name: 'count', config: dict({}),
  *   make: () => ({
  *     name: 'count', config: {}, init: () => 0, step: (s: number, ctx) => { ctx.log('n', s); return s + 1 },
- *     serialise: (s: number) => s, deserialise: (j) => j as number,
  *   }),
  *   contract: { n: scalar() },
  * })
