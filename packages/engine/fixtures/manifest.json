@@ -249,6 +249,22 @@
       "cases": 4
     },
     {
+      "fixture": "decomposition/convolutional_method.json",
+      "source": "oracle/cases/decomposition/convolutional_method.py",
+      "reference": {
+        "scikit-learn": "1.9.1"
+      },
+      "cases": 3
+    },
+    {
+      "fixture": "decomposition/cross_decomposition.json",
+      "source": "oracle/cases/decomposition/cross_decomposition.py",
+      "reference": {
+        "scikit-learn": "1.9.1"
+      },
+      "cases": 6
+    },
+    {
       "fixture": "decomposition/dictionary_learning.json",
       "source": "oracle/cases/decomposition/dictionary_learning.py",
       "reference": {
@@ -256,6 +272,14 @@
         "numpy": "2.5.4"
       },
       "cases": 36
+    },
+    {
+      "fixture": "decomposition/ica.json",
+      "source": "oracle/cases/decomposition/ica.py",
+      "reference": {
+        "scikit-learn": "1.9.1"
+      },
+      "cases": 3
     },
     {
       "fixture": "decomposition/ica_deflation.json",
@@ -293,12 +317,45 @@
       "cases": 9
     },
     {
+      "fixture": "decomposition/oja.json",
+      "source": "oracle/cases/decomposition/oja.py",
+      "reference": {
+        "scikit-learn": "1.9.1"
+      },
+      "cases": 5
+    },
+    {
+      "fixture": "decomposition/pca.json",
+      "source": "oracle/cases/decomposition/pca.py",
+      "reference": {
+        "scikit-learn": "1.9.1"
+      },
+      "cases": 3
+    },
+    {
+      "fixture": "decomposition/random_projection.json",
+      "source": "oracle/cases/decomposition/random_projection.py",
+      "reference": {
+        "scikit-learn": "1.9.1"
+      },
+      "cases": 10
+    },
+    {
       "fixture": "decomposition/rank_regression.json",
       "source": "oracle/cases/decomposition/rank_regression.py",
       "reference": {
         "scikit-learn": "1.9.1"
       },
       "cases": 18
+    },
+    {
+      "fixture": "decomposition/robust_pca.json",
+      "source": "oracle/cases/decomposition/robust_pca.py",
+      "reference": {
+        "cvxpy": "1.9.3",
+        "numpy": "2.5.4"
+      },
+      "cases": 2
     },
     {
       "fixture": "decomposition/truncated_svd.json",
