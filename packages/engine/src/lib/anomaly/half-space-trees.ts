@@ -12,7 +12,7 @@ import { resolveKey } from '../context/index.ts'
 import { type LearnData, matrixView } from '../estimator/index.ts'
 import { checkOptions } from '../estimator/options.ts'
 import { foldIn, type Key, uniform } from '../random/index.ts'
-import { dict, int, real } from '../space/index.ts'
+import { dict, int } from '../space/index.ts'
 import {
   add,
   arange,
@@ -55,7 +55,7 @@ import {
   type HalfSpaceFitChannels,
   type HalfSpacePredictChannels,
 } from './channels.ts'
-import { contaminationThreshold, type DetectorParams, type FittedDetector } from './combine.ts'
+import { contaminationSpace, contaminationThreshold, type DetectorParams, type FittedDetector } from './combine.ts'
 
 /** The splits of a forest, which are chosen before any data: per tree, the internal nodes in heap order. */
 export type HalfSpaceForest = {
@@ -508,7 +508,7 @@ export function halfSpaceTrees(hyper: Partial<HalfSpaceTreesHyper> = {}): HalfSp
           trees: int(1, 100, { default: h.trees }),
           height: int(1, 12, { default: h.height }),
           window: int(2, 10000, { default: h.window }),
-          contamination: real(0.01, 0.5, { default: h.contamination }),
+          contamination: contaminationSpace(h.contamination),
         }),
       channels: { fit: HALF_SPACE_FIT, predict: HALF_SPACE_PREDICT },
       fit: fitOf,

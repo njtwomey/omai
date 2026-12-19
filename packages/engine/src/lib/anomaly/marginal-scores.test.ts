@@ -49,7 +49,7 @@ describe('hbos', () => {
     const got = rows(fitted.featureScores(queries))
     for (const [r, row] of expected.entries())
       for (const [j, v] of row.entries()) expect(got[r]?.[j]).toBeCloseTo(v, 12)
-    const totals = flat(fitted.scoreSamples(queries))
+    const totals = flat(fitted.anomalyScores(queries))
     for (const [r, row] of expected.entries())
       expect(totals[r]).toBeCloseTo(
         row.reduce((a, b) => a + b, 0),
@@ -73,7 +73,7 @@ describe('hbos', () => {
   it('flags the rows above its threshold, those in the rare bins of a tailed sample, and labels new rows -1 and 1', () => {
     const tailed = stack([exp(mul(i40, 0.15))], 1)
     const fitted = hbos({ bins: 8, contamination: 0.1 }).fit({ x: tailed })
-    const training = flat(fitted.scoreSamples(tailed))
+    const training = flat(fitted.anomalyScores(tailed))
     const flagged = flat(fitted.predict(tailed)).filter((v) => v === -1).length
     expect(flagged).toBe(training.filter((s) => s > fitted.params.threshold).length)
     expect(flagged).toBeGreaterThanOrEqual(1)
@@ -106,10 +106,10 @@ describe('hbos', () => {
     const estimator = hbos({ bins: 4 })
     const fitted = estimator.fit({ x: grid })
     const revived = estimator.revive(JSON.parse(JSON.stringify(fitted.params)))
-    expect(flat(revived.scoreSamples(queries))).toEqual(flat(fitted.scoreSamples(queries)))
+    expect(flat(revived.anomalyScores(queries))).toEqual(flat(fitted.anomalyScores(queries)))
     expect(() => hbos({ floor: 0 })).toThrow(/floor/)
     expect(() => hbos({ contamination: 0.9 }).fit({ x: grid })).toThrow(/contamination/)
-    expect(() => fitted.scoreSamples([[1, 2, 3]])).toThrow()
+    expect(() => fitted.anomalyScores([[1, 2, 3]])).toThrow()
   })
 })
 
@@ -146,7 +146,7 @@ describe('ecod', () => {
 
   it('has the stated score on a small sample, counting the query as one more observation', () => {
     const fitted = ecod().fit({ x: [[0], [1], [2], [3], [4]] })
-    const scores = flat(fitted.scoreSamples([[2], [10], [-10]]))
+    const scores = flat(fitted.anomalyScores([[2], [10], [-10]]))
     expect(scores[0]).toBeCloseTo(-Math.log(4 / 6), 12)
     expect(scores[1]).toBeCloseTo(Math.log(6), 12)
     expect(scores[2]).toBeCloseTo(Math.log(6), 12)
@@ -164,7 +164,7 @@ describe('ecod', () => {
         expect(skewed[r]?.[j]).toBeCloseTo(triple[2] as number, 12)
       }
     }
-    const got = flat(fitted.scoreSamples(queries))
+    const got = flat(fitted.anomalyScores(queries))
     for (const [r, v] of scores.entries()) expect(got[r]).toBeCloseTo(v, 12)
   })
 
@@ -179,7 +179,7 @@ describe('ecod', () => {
   it('scores a far row above a central one, flags it, and copod is the same estimator', () => {
     const fitted = ecod({ contamination: 0.1 }).fit({ x: mixed })
     const [centre, far] = flat(
-      fitted.scoreSamples([
+      fitted.anomalyScores([
         [2, -3, 0],
         [1000, -1000, 9],
       ]),
@@ -196,19 +196,19 @@ describe('ecod', () => {
     expect(copod).toBe(ecod)
     // A training row is in the sample already: the lowest of five has a left tail of 1/5, not (1 + 1)/6.
     const column = ecod().fit({ x: [[0], [1], [2], [3], [4]] })
-    expect(flat(column.scoreSamples([[0]], { inSample: true }))[0]).toBeCloseTo(Math.log(5), 12)
-    expect(flat(column.scoreSamples([[0]]))[0]).toBeCloseTo(Math.log(3), 12)
+    expect(flat(column.anomalyScores([[0]], { inSample: true }))[0]).toBeCloseTo(Math.log(5), 12)
+    expect(flat(column.anomalyScores([[0]]))[0]).toBeCloseTo(Math.log(3), 12)
     // A row outside the sample has an empty tail, which counts as one observation.
-    expect(flat(column.scoreSamples([[-9]], { inSample: true }))[0]).toBeCloseTo(Math.log(5), 12)
-    expect(flat(copod().fit({ x: mixed }).scoreSamples(queries))).toEqual(flat(fitted.scoreSamples(queries)))
+    expect(flat(column.anomalyScores([[-9]], { inSample: true }))[0]).toBeCloseTo(Math.log(5), 12)
+    expect(flat(copod().fit({ x: mixed }).anomalyScores(queries))).toEqual(flat(fitted.anomalyScores(queries)))
   })
 
   it('round-trips through its parameters and refuses a wrong feature count', () => {
     const estimator = ecod()
     const fitted = estimator.fit({ x: mixed })
     const revived = estimator.revive(JSON.parse(JSON.stringify(fitted.params)))
-    expect(flat(revived.scoreSamples(queries))).toEqual(flat(fitted.scoreSamples(queries)))
-    expect(() => fitted.scoreSamples([[1, 2]])).toThrow()
+    expect(flat(revived.anomalyScores(queries))).toEqual(flat(fitted.anomalyScores(queries)))
+    expect(() => fitted.anomalyScores([[1, 2]])).toThrow()
     expect(() => ecod({ contamination: 0.9 }).fit({ x: mixed })).toThrow(/contamination/)
   })
 })

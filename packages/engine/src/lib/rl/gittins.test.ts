@@ -1,7 +1,23 @@
 import { describe, expect, it } from 'vitest'
 import { toFlat } from '../tensor/index.ts'
-import { observedRun } from '../trace/index.ts'
-import { gittinsAlgorithm, gittinsChannels, gittinsIndex } from './gittins.ts'
+import { observedRun, recorder, runAlgorithm } from '../trace/index.ts'
+import { gittinsAlgorithm, gittinsChannels, gittinsIndex, gittinsIndicesAlgorithm } from './gittins.ts'
+
+describe('the end of a Gittins bisection', () => {
+  const endOf = (rec: ReturnType<typeof recorder>) => rec.run().events.find((e) => e.type === 'end')
+
+  it('says the bracket is narrow only when it is; a budget that ends it is named as the budget', () => {
+    const narrow = recorder()
+    runAlgorithm(gittinsAlgorithm(1, 1, { discount: 0.9 }), { maxSteps: 64, tracer: narrow })
+    expect(endOf(narrow)).toMatchObject({ status: 'converged', reason: expect.stringMatching(/at most/) })
+    const cut = recorder()
+    runAlgorithm(gittinsAlgorithm(1, 1, { discount: 0.9 }), { maxSteps: 3, tracer: cut })
+    expect(endOf(cut)).toMatchObject({ status: 'completed', reason: expect.not.stringMatching(/at most/) })
+    const many = recorder()
+    runAlgorithm(gittinsIndicesAlgorithm([1, 2], [1, 1], { discount: 0.9 }), { maxSteps: 3, tracer: many })
+    expect(endOf(many)).toMatchObject({ status: 'completed', reason: expect.not.stringMatching(/at most/) })
+  })
+})
 
 describe('Gittins index', () => {
   it('matches the published table at discount 0.9', () => {

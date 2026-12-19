@@ -7,6 +7,7 @@
 
 import { argmaxOf, type Json, maxOf, OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { mse } from '../losses/index.ts'
 import { elu, mlp } from '../nn/index.ts'
 import { adam, incrementalUpdate, linearSchedule, type ParamTree } from '../optim/index.ts'
@@ -329,6 +330,22 @@ function valueDecomposition(
  * ```
  */
 export function vdn(env: MultiAgentSpaces, options: ValueDecompositionOptions = {}): ValueDecompositionAgent {
+  checkOptions('vdn', options, {
+    hidden: 'any',
+    embed: 'number',
+    learningRate: 'number',
+    gamma: 'number',
+    bufferSize: 'number',
+    batchSize: 'number',
+    learningStarts: 'number',
+    trainFrequency: 'number',
+    targetUpdateInterval: 'number',
+    epsilonStart: 'number',
+    epsilonEnd: 'number',
+    explorationSteps: 'number',
+    state: 'any',
+    key: 'any',
+  })
   return valueDecomposition('vdn', env, options)
 }
 
@@ -352,6 +369,22 @@ export function vdn(env: MultiAgentSpaces, options: ValueDecompositionOptions = 
  * ```
  */
 export function qmix(env: MultiAgentSpaces, options: ValueDecompositionOptions = {}): ValueDecompositionAgent {
+  checkOptions('qmix', options, {
+    hidden: 'any',
+    embed: 'number',
+    learningRate: 'number',
+    gamma: 'number',
+    bufferSize: 'number',
+    batchSize: 'number',
+    learningStarts: 'number',
+    trainFrequency: 'number',
+    targetUpdateInterval: 'number',
+    epsilonStart: 'number',
+    epsilonEnd: 'number',
+    explorationSteps: 'number',
+    state: 'any',
+    key: 'any',
+  })
   return valueDecomposition('qmix', env, options)
 }
 
@@ -460,6 +493,20 @@ export function maddpg(
   MaddpgLearnChannels,
   MaddpgActChannels
 > {
+  checkOptions('maddpg', options, {
+    hidden: 'any',
+    actorLearningRate: 'number',
+    criticLearningRate: 'number',
+    gamma: 'number',
+    tau: 'number',
+    bufferSize: 'number',
+    batchSize: 'number',
+    learningStarts: 'number',
+    trainFrequency: 'number',
+    noise: 'number',
+    actionPenalty: 'number',
+    key: 'any',
+  })
   const agents = env.possibleAgents
   const n = agents.length
   const sizes = agents.map((a) => encodedSize(env.observationSpaces[a]))

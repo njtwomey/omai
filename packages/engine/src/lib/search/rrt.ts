@@ -422,12 +422,13 @@ function treeAlgorithm(problem: MotionProblem, set: Settings, star: boolean): Al
     done: (s) => {
       if (!star && s.goalNode >= 0) return 'converged'
       if (s.samples < set.maxSamples) return undefined
-      return s.goalNode >= 0 ? 'completed' : 'stopped'
+      // All the samples drawn is a budget spent, with a path or not: the reason says which.
+      return 'completed'
     },
     reason: (s, _t, status) => {
       if (status === 'converged') return 'the tree reached the goal'
-      if (status === 'completed') return `all ${set.maxSamples} samples drawn`
-      return s.goalNode < 0 && status === 'stopped' ? `no path within ${set.maxSamples} samples` : undefined
+      if (status !== 'completed' || s.samples < set.maxSamples) return undefined
+      return s.goalNode >= 0 ? `all ${set.maxSamples} samples drawn` : `no path within ${set.maxSamples} samples`
     },
     observe,
     snapshot: (s) => ({

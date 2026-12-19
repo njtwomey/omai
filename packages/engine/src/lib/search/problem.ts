@@ -300,13 +300,15 @@ export function effectiveBranchingFactor(generated: number, depth: number): numb
 /**
  * A search problem over an explicit graph (AIMA's `GraphProblem`): states are node indices, the actions in a state are
  * its successors in adjacency order, step costs are edge weights (the smallest of parallel edges), and the goal is
- * the target node.
+ * the target node. It carries the goal and the predecessors of a node (its in-edges), so bidirectional search runs
+ * on it too.
  *
  * @param g - The graph (from `omai-engine/graph`).
  * @param source - The start node.
  * @param target - The goal node.
  * @param options - A heuristic on node indices (default 0).
  * @returns The problem; states are labelled by the graph's node labels.
+ * @throws OmaiError with code `value` for a negative or missing edge weight.
  * @example
  * ```ts
  * import { graph } from 'omai-engine/graph'
@@ -320,10 +322,22 @@ export function graphProblem(
   source: NodeId,
   target: NodeId,
   options: { readonly heuristic?: (node: number) => number } = {},
-): SearchProblem<number, number> {
+): SearchProblem<number, number> & {
+  readonly goal: number
+  predecessors(node: number): readonly { readonly state: number; readonly action: number; readonly cost: number }[]
+} {
   const s = nodeIndex(g, source)
   const t = nodeIndex(g, target)
   const a = g.out
+  // A path search adds step costs and stops at the first goal it pops, so a negative weight anywhere can hide a cheaper
+  // path behind a goal already found: refuse it here, where every weight is known (networkx's Dijkstra refuses too).
+  for (const [k, w] of a.weights.entries()) {
+    if (!(w >= 0))
+      throw new OmaiError(
+        'value',
+        `graphProblem: the edge weight ${w} (edge ${k}) is negative; path search needs non-negative step costs (use bellmanFord from omai-engine/graph)`,
+      )
+  }
   const weight = (u: number, v: number): number => {
     let best = Number.POSITIVE_INFINITY
     for (let k = a.indptr[u] ?? 0; k < (a.indptr[u + 1] ?? 0); k++) {
@@ -337,6 +351,13 @@ export function graphProblem(
     actions: (u) => [...new Set(Array.from(a.indices.subarray(a.indptr[u] ?? 0, a.indptr[u + 1] ?? 0)))],
     result: (_u, v) => v,
     isGoal: (u) => u === t,
+    goal: t,
+    predecessors: (v) =>
+      [...new Set(Array.from(g.in.indices.subarray(g.in.indptr[v] ?? 0, g.in.indptr[v + 1] ?? 0)))].map((u) => ({
+        state: u,
+        action: v,
+        cost: weight(u, v),
+      })),
     stepCost: (u, _a, v) => weight(u, v),
     ...(heuristic === undefined ? {} : { heuristic }),
     key: (u) => u,

@@ -8,6 +8,7 @@
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { foldIn, type Key } from '../random/index.ts'
 import {
   addTransition,
@@ -300,6 +301,14 @@ export function rmaxAgent<O>(
   env: TabularEnvLike<O>,
   options: RmaxAgentOptions<O>,
 ): ObservableAgent<EpisodicExplorationState, O, number, EpisodicLearnChannels, PlannedActChannels> {
+  checkOptions('rmaxAgent', options, {
+    visitThreshold: 'number',
+    rMax: 'number',
+    horizon: 'number',
+    encode: 'any',
+    nStates: 'number',
+    nActions: 'number',
+  })
   if (!(options.visitThreshold >= 1)) throw new OmaiError('value', 'rmaxAgent: visitThreshold must be at least 1')
   return plannedAgent(
     episodicAgent(env, options, 'rmaxAgent', (_S, _A, horizon) => ({
@@ -352,6 +361,15 @@ export function ucbviAgent<O>(
   env: TabularEnvLike<O>,
   options: UcbviAgentOptions<O>,
 ): ObservableAgent<EpisodicExplorationState, O, number, EpisodicLearnChannels, EpisodicActChannels> {
+  checkOptions('ucbviAgent', options, {
+    bonusScale: 'number',
+    rMax: 'number',
+    bonus: ['hoeffding', 'bernstein'],
+    horizon: 'number',
+    encode: 'any',
+    nStates: 'number',
+    nActions: 'number',
+  })
   if (!(options.bonusScale >= 0)) throw new OmaiError('value', 'ucbviAgent: bonusScale must not be negative')
   const kind = options.bonus ?? 'hoeffding'
   const { decide, ...parts } = episodicAgent(env, options, 'ucbviAgent', (nS, nA, horizon) => {
@@ -429,6 +447,15 @@ export function psrlAgent<O>(
   env: TabularEnvLike<O>,
   options: PsrlAgentOptions<O>,
 ): ObservableAgent<EpisodicExplorationState, O, number, EpisodicLearnChannels, PlannedActChannels> {
+  checkOptions('psrlAgent', options, {
+    transitionPrior: 'number',
+    rewardPrior: 'any',
+    noiseSd: 'number',
+    horizon: 'number',
+    encode: 'any',
+    nStates: 'number',
+    nActions: 'number',
+  })
   const transitionPrior = options.transitionPrior ?? 1
   const rewardPrior = options.rewardPrior ?? { mean: 0, sd: 1 }
   const noiseSd = options.noiseSd ?? 1

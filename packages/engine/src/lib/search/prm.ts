@@ -297,12 +297,15 @@ export function prmAlgorithm(problem: MotionProblem, options: PrmOptions = {}): 
     done: (s) => {
       if (stopWhenConnected && s.connected) return 'converged'
       if (s.samples < maxSamples) return undefined
-      return s.connected ? 'completed' : 'stopped'
+      // All the samples drawn is a budget spent, connected or not: the reason says which.
+      return 'completed'
     },
-    reason: (_s, _t, status) => {
+    reason: (s, _t, status) => {
       if (status === 'converged') return 'the start and the goal are connected'
-      if (status === 'completed') return `all ${maxSamples} samples drawn`
-      return status === 'stopped' ? `the start and the goal are not connected after ${maxSamples} samples` : undefined
+      if (status !== 'completed' || s.samples < maxSamples) return undefined
+      return s.connected
+        ? `all ${maxSamples} samples drawn`
+        : `the start and the goal are not connected after ${maxSamples} samples`
     },
     observe,
     snapshot: (s) => ({

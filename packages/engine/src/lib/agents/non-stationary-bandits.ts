@@ -8,6 +8,7 @@
  */
 
 import { argmaxOf, OmaiError } from '../base/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { type ObservableAgent, observableAgent } from '../rl/index.ts'
 import { cast, div, fromVector, greater, type Tensor, where } from '../tensor/index.ts'
 import { type ChannelTable, stepChannels, type TensorSteps } from '../trace/index.ts'
@@ -109,6 +110,7 @@ export function slidingWindowUcb(
   env: BanditSpaces,
   options: SlidingWindowUcbOptions = {},
 ): ObservableAgent<SlidingWindowState, unknown, number, SlidingWindowLearnChannels, ForgettingUcbActChannels> {
+  checkOptions('slidingWindowUcb', options, { window: 'number', xi: 'number', range: 'number' })
   const k = armCount(env, 'slidingWindowUcb')
   const tau = options.window ?? 200
   const xi = options.xi ?? 0.6
@@ -216,6 +218,7 @@ export function discountedUcb(
   env: BanditSpaces,
   options: DiscountedUcbOptions = {},
 ): ObservableAgent<DiscountedState, unknown, number, DiscountedLearnChannels, ForgettingUcbActChannels> {
+  checkOptions('discountedUcb', options, { discount: 'number', xi: 'number', range: 'number' })
   const k = armCount(env, 'discountedUcb')
   const gamma = options.discount ?? 0.99
   const xi = options.xi ?? 0.6

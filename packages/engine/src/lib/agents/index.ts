@@ -9,6 +9,7 @@
 export * from './actor-critic.ts'
 export * from './adversarial-imitation.ts'
 export * from './agent-base.ts'
+export * from './agent-tables.ts'
 export * from './approximation.ts'
 export * from './bandits.ts'
 export * from './best-arm.ts'

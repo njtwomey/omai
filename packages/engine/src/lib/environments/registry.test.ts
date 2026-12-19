@@ -17,6 +17,23 @@ import {
   whereEnvironments,
 } from './registry.ts'
 
+describe('the tags of what an environment knows of itself', () => {
+  it('says which environments have a model and which an oracle, and selects by them', () => {
+    const tags = (name: string): [boolean, boolean] => {
+      const e = lookup(environmentRegistry, name)
+      return [e.model, e.oracle]
+    }
+    expect(tags('frozenLake')).toEqual([true, false])
+    expect(tags('taxi')).toEqual([true, false])
+    expect(tags('bernoulliBandit')).toEqual([false, true])
+    expect(tags('cartPole')).toEqual([false, false])
+    const planned = whereEnvironments(environmentRegistry, { model: true }).map((e) => e.name)
+    expect(planned).toContain('cliffWalking')
+    expect(planned).not.toContain('pendulum')
+    expect(whereEnvironments(environmentRegistry, { oracle: true }).every((e) => e.family === 'bandit')).toBe(true)
+  })
+})
+
 describe('the environment registry', () => {
   it('registers every definition the module exports, single- and multi-agent, under its export name', () => {
     const registered = new Set(environmentRegistry.entries.map((e) => e.definition))

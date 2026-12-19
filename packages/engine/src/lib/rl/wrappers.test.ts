@@ -106,9 +106,10 @@ describe('reward and action wrappers', () => {
     const named = transformAction(base, (a: 'left' | 'right') => (a === 'right' ? 1 : 0))
     expect(named.step(s, 'right', key(1)).state).toEqual(base.step(s, 1, key(1)).state)
     expect(() => clipReward(base, 1, 0)).toThrow(/max/)
-    // Models pass through observation wrappers but not reward or action wrappers.
+    // Models pass through observation and reward wrappers (the rewards mapped) but not action wrappers.
     expect(transformObservation(frozenLake.create(), (o) => o).model).toBeDefined()
-    expect(transformReward(frozenLake.create(), (r) => r).model).toBeUndefined()
+    expect(transformReward(frozenLake.create(), (r) => r).model).toBeDefined()
+    expect(transformAction(frozenLake.create(), (a: number) => a).model).toBeUndefined()
   })
 
   it('clips and rescales box actions', () => {

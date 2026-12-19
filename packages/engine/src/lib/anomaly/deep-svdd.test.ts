@@ -31,8 +31,8 @@ describe('deep SVDD', () => {
     const trained = deepSvdd({ ...knobs, epochs: 100 }).fit({ x }, { key: key(0) })
     const barely = deepSvdd({ ...knobs, epochs: 1 }).fit({ x }, { key: key(0) })
     expect(auc(y, fromMean(x))).toBeLessThan(0.7)
-    expect(auc(y, barely.scoreSamples(x))).toBeLessThan(0.8)
-    expect(auc(y, trained.scoreSamples(x))).toBeGreaterThan(0.97)
+    expect(auc(y, barely.anomalyScores(x))).toBeLessThan(0.8)
+    expect(auc(y, trained.anomalyScores(x))).toBeGreaterThan(0.97)
     // The centre is kept off the origin in every coordinate.
     expect(Math.min(...trained.params.model.centre.map(Math.abs))).toBeGreaterThanOrEqual(0.1)
   })
@@ -45,7 +45,7 @@ describe('deep SVDD', () => {
     expect(fitted.params.threshold).toBe(0)
     const flagged = toFlat(fitted.predict(x)).filter((v) => v === -1).length
     expect(flagged / x.length).toBeCloseTo(0.2, 1)
-    expect(toFlat(fitted.scoreSamples(x)).filter((v) => v > 0).length).toBe(flagged)
+    expect(toFlat(fitted.anomalyScores(x)).filter((v) => v > 0).length).toBe(flagged)
   })
 
   it('refuses a radius without a soft boundary, and a share outside (0, 1]', () => {
@@ -60,7 +60,7 @@ describe('deep SVDD', () => {
     session.advance()
     const fitted = estimator.fit({ x }, { key: key(0) })
     const last = session.fittedAt(16)
-    expect(toFlat(last.scoreSamples(x))).toEqual(toFlat(fitted.scoreSamples(x)))
+    expect(toFlat(last.anomalyScores(x))).toEqual(toFlat(fitted.anomalyScores(x)))
     expect(session.fittedAt(1).params.threshold).not.toBe(fitted.params.threshold)
     const revived = estimator.revive(JSON.parse(JSON.stringify(fitted.params)))
     expect(toFlat(revived.predict(x))).toEqual(toFlat(fitted.predict(x)))

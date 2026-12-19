@@ -8,6 +8,7 @@
  */
 
 import { argmaxOf, heap, type Json, maxOf, OmaiError } from '../base/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { foldIn, type Key, key as makeKey, uniform } from '../random/index.ts'
 import {
   type Agent,
@@ -22,6 +23,7 @@ import {
 } from '../rl/index.ts'
 import { fromVector, full } from '../tensor/index.ts'
 import { type ChannelTable, type CountSteps, type RealSteps, stepChannels, type TensorSteps } from '../trace/index.ts'
+import { checkRanges } from './_options.ts'
 import {
   countTensor,
   epsilonGreedyRow,
@@ -187,6 +189,7 @@ function controlAgent<O, G extends TabularState, L extends PerStep<L>>(
   const coding: TabularCoding<O> = tabularCoding(spec.env, spec.options, spec.name)
   const { nStates: nS, nActions: nA } = coding
   const o = spec.options
+  checkRanges(spec.name, o, { gamma: 'discount', alpha: 'step', epsilon: 'probability' })
   const gamma = o.gamma ?? 0.99
   const alpha = o.alpha ?? spec.defaults?.alpha ?? 0.1
   const epsilon = o.epsilon ?? spec.defaults?.epsilon ?? 0.1
@@ -324,6 +327,17 @@ export function qLearning<O>(
   env: TabularEnvLike<O>,
   options: TabularOptions<O> = {},
 ): ObservableAgent<TabularState, O, number, TabularLearnChannels, TabularActChannels> {
+  checkOptions('qLearning', options, {
+    alpha: 'any',
+    gamma: 'number',
+    epsilon: 'any',
+    epsilonUnit: ['steps', 'episodes'],
+    initialValue: 'number',
+    legalActions: 'any',
+    encode: 'any',
+    nStates: 'number',
+    nActions: 'number',
+  })
   return controlAgent<O, TabularState, TabularLearnChannels>({
     name: 'qLearning',
     env,
@@ -371,6 +385,17 @@ export function sarsa<O>(
   env: TabularEnvLike<O>,
   options: TabularOptions<O> = {},
 ): ObservableAgent<SarsaState, O, number, TabularLearnChannels, TabularActChannels> {
+  checkOptions('sarsa', options, {
+    alpha: 'any',
+    gamma: 'number',
+    epsilon: 'any',
+    epsilonUnit: ['steps', 'episodes'],
+    initialValue: 'number',
+    legalActions: 'any',
+    encode: 'any',
+    nStates: 'number',
+    nActions: 'number',
+  })
   return controlAgent<O, SarsaState, TabularLearnChannels>({
     name: 'sarsa',
     env,
@@ -427,6 +452,18 @@ export function expectedSarsa<O>(
   env: TabularEnvLike<O>,
   options: ExpectedSarsaOptions<O> = {},
 ): ObservableAgent<TabularState, O, number, TabularLearnChannels, TabularActChannels> {
+  checkOptions('expectedSarsa', options, {
+    targetEpsilon: 'number',
+    alpha: 'any',
+    gamma: 'number',
+    epsilon: 'any',
+    epsilonUnit: ['steps', 'episodes'],
+    initialValue: 'number',
+    legalActions: 'any',
+    encode: 'any',
+    nStates: 'number',
+    nActions: 'number',
+  })
   return controlAgent<O, TabularState, TabularLearnChannels>({
     name: 'expectedSarsa',
     env,
@@ -495,6 +532,19 @@ export function nStepSarsa<O>(
   env: TabularEnvLike<O>,
   options: NStepSarsaOptions<O> = {},
 ): ObservableAgent<NStepSarsaState, O, number, TabularLearnChannels, TabularActChannels> {
+  checkOptions('nStepSarsa', options, {
+    n: 'number',
+    expected: 'boolean',
+    alpha: 'any',
+    gamma: 'number',
+    epsilon: 'any',
+    epsilonUnit: ['steps', 'episodes'],
+    initialValue: 'number',
+    legalActions: 'any',
+    encode: 'any',
+    nStates: 'number',
+    nActions: 'number',
+  })
   const n = options.n ?? 4
   if (!(Number.isInteger(n) && n >= 1)) throw new OmaiError('value', 'nStepSarsa: n must be a positive integer')
   const expected = options.expected ?? false
@@ -603,6 +653,19 @@ export function monteCarloControl<O>(
   env: TabularEnvLike<O>,
   options: MonteCarloOptions<O> = {},
 ): ObservableAgent<MonteCarloState, O, number, TabularLearnChannels, TabularActChannels> {
+  checkOptions('monteCarloControl', options, {
+    everyVisit: 'boolean',
+    exploringStarts: 'boolean',
+    alpha: 'any',
+    gamma: 'number',
+    epsilon: 'any',
+    epsilonUnit: ['steps', 'episodes'],
+    initialValue: 'number',
+    legalActions: 'any',
+    encode: 'any',
+    nStates: 'number',
+    nActions: 'number',
+  })
   const everyVisit = options.everyVisit ?? false
   const es = options.exploringStarts ?? false
   return controlAgent<O, MonteCarloState, TabularLearnChannels>({
@@ -688,6 +751,19 @@ export function sarsaLambda<O>(
   env: TabularEnvLike<O>,
   options: SarsaLambdaOptions<O> = {},
 ): ObservableAgent<SarsaLambdaState, O, number, SarsaLambdaLearnChannels, TabularActChannels> {
+  checkOptions('sarsaLambda', options, {
+    lambda: 'number',
+    trace: ['accumulating', 'replacing'],
+    alpha: 'any',
+    gamma: 'number',
+    epsilon: 'any',
+    epsilonUnit: ['steps', 'episodes'],
+    initialValue: 'number',
+    legalActions: 'any',
+    encode: 'any',
+    nStates: 'number',
+    nActions: 'number',
+  })
   const lambda = options.lambda ?? 0.9
   const kind = options.trace ?? 'accumulating'
   const process = (
@@ -786,6 +862,17 @@ export function doubleQLearning<O>(
   env: TabularEnvLike<O>,
   options: TabularOptions<O> = {},
 ): ObservableAgent<DoubleQState, O, number, DoubleQLearnChannels, TabularActChannels> {
+  checkOptions('doubleQLearning', options, {
+    alpha: 'any',
+    gamma: 'number',
+    epsilon: 'any',
+    epsilonUnit: ['steps', 'episodes'],
+    initialValue: 'number',
+    legalActions: 'any',
+    encode: 'any',
+    nStates: 'number',
+    nActions: 'number',
+  })
   return controlAgent<O, DoubleQState, DoubleQLearnChannels>({
     name: 'doubleQLearning',
     env,
@@ -912,6 +999,19 @@ export function dynaQ<O>(
   env: TabularEnvLike<O>,
   options: DynaQOptions<O> = {},
 ): ObservableAgent<DynaQState, O, number, DynaQLearnChannels, TabularActChannels> {
+  checkOptions('dynaQ', options, {
+    planningSteps: 'number',
+    kappa: 'number',
+    alpha: 'any',
+    gamma: 'number',
+    epsilon: 'any',
+    epsilonUnit: ['steps', 'episodes'],
+    initialValue: 'number',
+    legalActions: 'any',
+    encode: 'any',
+    nStates: 'number',
+    nActions: 'number',
+  })
   const planning = options.planningSteps ?? 10
   const kappa = options.kappa ?? 0
   return controlAgent<O, DynaQState, DynaQLearnChannels>({
@@ -1026,6 +1126,19 @@ export function prioritizedSweeping<O>(
   env: TabularEnvLike<O>,
   options: PrioritizedSweepingOptions<O> = {},
 ): ObservableAgent<PrioritizedSweepingState, O, number, PrioritizedSweepingLearnChannels, TabularActChannels> {
+  checkOptions('prioritizedSweeping', options, {
+    planningSteps: 'number',
+    theta: 'number',
+    alpha: 'any',
+    gamma: 'number',
+    epsilon: 'any',
+    epsilonUnit: ['steps', 'episodes'],
+    initialValue: 'number',
+    legalActions: 'any',
+    encode: 'any',
+    nStates: 'number',
+    nActions: 'number',
+  })
   const planning = options.planningSteps ?? 10
   const theta = options.theta ?? 1e-4
   return controlAgent<O, PrioritizedSweepingState, PrioritizedSweepingLearnChannels>({
@@ -1179,6 +1292,7 @@ function predictionAgent<O, L extends PerStep<L>>(
 ): ObservableAgent<TdState, O, number, L, TdActChannels> {
   const coding = tabularCoding(env, options, name)
   const { nStates: nS, nActions: nA } = coding
+  checkRanges('predictionAgent', options, { gamma: 'discount' })
   const gamma = options.gamma ?? 0.99
   const alpha = options.alpha ?? 0.1
   const policy = options.policy
@@ -1273,6 +1387,15 @@ export function td0<O>(
   env: TabularEnvLike<O>,
   options: TdOptions<O> = {},
 ): ObservableAgent<TdState, O, number, TdLearnChannels, TdActChannels> {
+  checkOptions('td0', options, {
+    policy: 'any',
+    alpha: 'any',
+    gamma: 'number',
+    initialValue: 'number',
+    encode: 'any',
+    nStates: 'number',
+    nActions: 'number',
+  })
   const update = (s: TdState, t: Coded, alpha: number, gamma: number): TdState => {
     const delta = t.r + (t.terminated ? 0 : gamma * (s.V[t.s2] ?? 0)) - (s.V[t.s] ?? 0)
     return { ...s, V: withEntry(s.V, t.s, (s.V[t.s] ?? 0) + alpha * delta), tdError: delta }
@@ -1319,6 +1442,17 @@ export function tdLambda<O>(
   env: TabularEnvLike<O>,
   options: TdLambdaOptions<O> = {},
 ): ObservableAgent<TdState, O, number, TdLambdaLearnChannels, TdActChannels> {
+  checkOptions('tdLambda', options, {
+    lambda: 'number',
+    trace: ['accumulating', 'replacing', 'dutch'],
+    policy: 'any',
+    alpha: 'any',
+    gamma: 'number',
+    initialValue: 'number',
+    encode: 'any',
+    nStates: 'number',
+    nActions: 'number',
+  })
   const lambda = options.lambda ?? 0.9
   const kind = options.trace ?? 'accumulating'
   const channels: ChannelTable<TdLambdaLearnChannels> = {
@@ -1391,6 +1525,16 @@ export function nStepTd<O>(
   env: TabularEnvLike<O>,
   options: NStepTdOptions<O>,
 ): ObservableAgent<TdState, O, number, TdLearnChannels, TdActChannels> {
+  checkOptions('nStepTd', options, {
+    n: 'number',
+    policy: 'any',
+    alpha: 'any',
+    gamma: 'number',
+    initialValue: 'number',
+    encode: 'any',
+    nStates: 'number',
+    nActions: 'number',
+  })
   const n = options.n
   if (!((Number.isInteger(n) && n >= 1) || n === Number.POSITIVE_INFINITY))
     throw new OmaiError('value', 'nStepTd: n must be a positive integer or Infinity')

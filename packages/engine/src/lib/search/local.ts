@@ -15,6 +15,7 @@ import {
   type ChannelTable,
   type CountSteps,
   channels,
+  noneScored,
   type ObservationOf,
   type RealSteps,
   runAlgorithm,
@@ -220,13 +221,17 @@ function localAlgorithm<S, X>(
     done: (s) => {
       if (s.status === 'goal') return 'converged'
       // A schedule that has run out is a count that was reached. A temperature that is not a number is not one.
-      if (s.status === 'frozen' && !Number.isNaN(s.temperature)) return 'completed'
-      return s.status === 'running' ? undefined : 'stopped'
+      if (s.status === 'frozen') return Number.isNaN(s.temperature) ? 'diverged' : 'completed'
+      // A local optimum is the search's own stop test holding, unless no state it tried had a value.
+      if (s.status !== 'local-optimum') return undefined
+      return noneScored(s.tally) ? 'diverged' : 'converged'
     },
     tally: (s) => s.tally,
     reason: (s, _t, status) => {
-      if (status !== 'stopped' && status !== 'completed') return undefined
-      return s.status === 'frozen' ? 'the temperature reached zero' : STUCK[name]
+      if (s.status === 'goal') return 'a goal state was reached'
+      if (s.status === 'frozen')
+        return status === 'diverged' ? 'the temperature is not a number' : 'the temperature reached zero'
+      return s.status === 'local-optimum' ? STUCK[name] : undefined
     },
     observe: observeLocal,
   }
@@ -915,11 +920,16 @@ export function localBeamSearchAlgorithm<S>(
     },
     done: (s) => {
       if (s.status === 'goal') return 'converged'
-      return s.status === 'running' ? undefined : 'stopped'
+      if (s.status !== 'local-optimum') return undefined
+      return noneScored(s.tally) ? 'diverged' : 'converged'
     },
     tally: (s) => s.tally,
-    reason: (_s, _t, status) =>
-      status === 'stopped' ? 'no neighbour of the beam is better than the best state found' : undefined,
+    reason: (s) =>
+      s.status === 'goal'
+        ? 'a goal state was reached'
+        : s.status === 'local-optimum'
+          ? 'no neighbour of the beam is better than the best state found'
+          : undefined,
     observe: (s): ObservationOf<LocalBeamSearchChannels> => ({
       metrics: { best: s.bestValue, evaluations: s.evaluations },
     }),

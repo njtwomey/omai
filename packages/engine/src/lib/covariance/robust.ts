@@ -6,6 +6,7 @@
  */
 
 import {
+  contaminationSpace,
   contaminationThreshold,
   type OutlierVerbs,
   outlierExposition,
@@ -29,7 +30,7 @@ import {
 import { checkOptions } from '../estimator/options.ts'
 import { linalg } from '../numerics/index.ts'
 import { foldIn, type Key, keys, permutation } from '../random/index.ts'
-import { choice, dict, int, real } from '../space/index.ts'
+import { choice, dict, int } from '../space/index.ts'
 import { fromStorage, item, type Tensor, type TensorLike, toArray, toVector } from '../tensor/index.ts'
 import {
   type Algorithm,
@@ -551,11 +552,10 @@ export function ellipticEnvelope(
     },
     hyperSpace: (h) =>
       dict({
-        contamination: real(0.01, 0.5, {
-          label: 'contamination',
-          description: 'The expected fraction of outliers: sets the threshold on the scores.',
-          default: h.contamination,
-        }),
+        contamination: contaminationSpace(
+          h.contamination,
+          'The expected fraction of outliers: sets the threshold on the scores.',
+        ),
         method: choice(['mcd', 'empirical', 'shrunk', 'ledoit-wolf', 'oas'] as const, {
           label: 'covariance',
           description: 'Which covariance estimator defines the Mahalanobis ellipse.',

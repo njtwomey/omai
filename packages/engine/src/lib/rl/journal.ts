@@ -4,7 +4,9 @@
  * time quadratic in the episode count. A {@link Journal} is one growable buffer shared by all the states of a run: a
  * state holds the journal and how many entries are its own, so appending to the newest state writes in place and the
  * older states, which only read their own prefix, are unchanged. Appending to an older state copies its prefix first.
- * The plain arrays a state exposes are made from its prefix when they are read, once per state.
+ * The plain arrays a state exposes are made from its prefix when they are read, once per state. Any algorithm whose state
+ * keeps a growing list (bandit pulls, episode returns) builds it here, so that its states stay immutable and a fork of a
+ * session never shares a list with its parent.
  */
 
 /** Counts of the work the journals did, for tests of the cost of a run. */
@@ -21,12 +23,28 @@ const stats: JournalStats = { forked: 0, materialised: 0 }
  * The work done by journals so far, a live record: take a copy before a run and subtract.
  *
  * @returns The counters.
+ * @example
+ * ```ts
+ * import { journalStats } from 'omai-engine/rl'
+ * typeof journalStats().forked // => 'number'
+ * ```
  */
 export function journalStats(): Readonly<JournalStats> {
   return stats
 }
 
-/** A growable buffer shared by the states of a run; each state reads only the prefix it owns. */
+/**
+ * A growable buffer shared by the states of a run; each state reads only the prefix it owns.
+ *
+ * @example
+ * ```ts
+ * import { Journal } from 'omai-engine/rl'
+ * const j = new Journal<number>([1, 2])
+ * const longer = j.append(2, 3)
+ * const branch = longer.append(1, 9)
+ * ;[longer.prefix(3), branch.prefix(2), j === longer] // => [[1, 2, 3], [1, 9], true]
+ * ```
+ */
 export class Journal<T> {
   readonly #values: T[]
 
@@ -79,12 +97,34 @@ export interface Head<T> {
   readonly count: number
 }
 
-/** A head of nothing. */
+/**
+ * A head of nothing.
+ *
+ * @returns An empty head over a new journal.
+ * @example
+ * ```ts
+ * import { emptyHead } from 'omai-engine/rl'
+ * emptyHead<number>().count // => 0
+ * ```
+ */
 export function emptyHead<T>(): Head<T> {
   return { journal: new Journal<T>(), count: 0 }
 }
 
-/** The head after one more entry. */
+/**
+ * The head after one more entry.
+ *
+ * @param head - The head to extend (left as it was).
+ * @param x - The entry.
+ * @returns The head that owns one more entry.
+ * @example
+ * ```ts
+ * import { emptyHead, pushHead } from 'omai-engine/rl'
+ * const one = pushHead(emptyHead<number>(), 4)
+ * const two = pushHead(one, 5)
+ * ;[one.count, two.journal.prefix(two.count)] // => [1, [4, 5]]
+ * ```
+ */
 export function pushHead<T>(head: Head<T>, x: T): Head<T> {
   return { journal: head.journal.append(head.count, x), count: head.count + 1 }
 }
@@ -96,6 +136,16 @@ type Heads = Readonly<Record<string, Head<unknown>>>
 /**
  * Build a state from its plain fields and its histories: each history is read as a plain array under its name, made
  * from the journal the first time it is read.
+ *
+ * @param fields - The state's other fields.
+ * @param heads - The histories, by name.
+ * @returns The state.
+ * @example
+ * ```ts
+ * import { emptyHead, pushHead, withHeads } from 'omai-engine/rl'
+ * const s = withHeads<{ t: number; seen: number[] }>({ t: 1 }, { seen: pushHead(emptyHead<number>(), 7) })
+ * s.seen // => [7]
+ * ```
  */
 export function withHeads<S extends object>(fields: object, heads: Heads): S {
   const out = { ...fields }
@@ -116,6 +166,15 @@ export function withHeads<S extends object>(fields: object, heads: Heads): S {
 /**
  * The head of a state's history: the one it was built with, or, for a state that came from elsewhere (read back from
  * a checkpoint, or copied with a spread), one made from its plain array.
+ *
+ * @param state - The state.
+ * @param name - The history's name.
+ * @returns Its head.
+ * @example
+ * ```ts
+ * import { headOf } from 'omai-engine/rl'
+ * headOf<number>({ seen: [1, 2] }, 'seen').count // => 2
+ * ```
  */
 export function headOf<T>(state: object, name: string): Head<T> {
   const heads = (state as { [HEADS]?: Heads })[HEADS]
@@ -128,6 +187,14 @@ export function headOf<T>(state: object, name: string): Head<T> {
 /**
  * `diverged` when the return of the episode under way, or of the last one finished, is not a number. An infinite return
  * is a reward the task gave (a forbidden move as -Infinity), not a lost run.
+ *
+ * @param state - A state with an episode return and a `returns` history.
+ * @returns `diverged` or undefined.
+ * @example
+ * ```ts
+ * import { divergedReturn } from 'omai-engine/rl'
+ * divergedReturn({ episodeReturn: Number.NaN, returns: [] }) // => 'diverged'
+ * ```
  */
 export function divergedReturn(state: { readonly episodeReturn: number }): 'diverged' | undefined {
   const { journal, count } = headOf<number>(state, 'returns')

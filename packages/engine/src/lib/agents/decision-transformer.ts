@@ -8,6 +8,7 @@
 
 import { argmaxOf, type Json } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { crossEntropy } from '../losses/index.ts'
 import { embedding, gelu } from '../nn/index.ts'
 import type { GradientTransformation, ParamTree } from '../optim/index.ts'
@@ -56,6 +57,7 @@ import { gradientNormMetric, gradientStepWithTerms, optimiserOf, type Spaces, ve
 import { type Net, network, type OfflineSpaces, offlineSpaces, squashToBox } from './_offline.ts'
 import {
   datasetEpisodes,
+  learnerOptionsOf,
   type ObservableOfflineLearner,
   type OfflineOptions,
   type TransitionDataset,
@@ -363,6 +365,20 @@ export function decisionTransformerLearner<O, A>(
   env: Spaces,
   options: DecisionTransformerOptions = {},
 ): ObservableOfflineLearner<DecisionTransformerState, O, A, DecisionTransformerLearnerActChannels> {
+  checkOptions('decisionTransformerLearner', options, {
+    context: 'number',
+    embedding: 'number',
+    heads: 'number',
+    layers: 'number',
+    learningRate: 'number',
+    optimizer: 'any',
+    maxGradNorm: 'number',
+    targetReturn: 'number',
+    returnScale: 'number',
+    maxTimestep: 'number',
+    lastBlockAtStatesOnly: 'boolean',
+    key: 'any',
+  })
   const sp = offlineSpaces(env)
   const K = options.context ?? 8
   const h = options.embedding ?? 32
@@ -578,6 +594,21 @@ export function decisionTransformerAgent<O, A>(
   DecisionTransformerLearnChannels,
   DecisionTransformerActChannels
 > {
+  checkOptions('decisionTransformerAgent', options, {
+    context: 'number',
+    embedding: 'number',
+    heads: 'number',
+    layers: 'number',
+    learningRate: 'number',
+    optimizer: 'any',
+    maxGradNorm: 'number',
+    targetReturn: 'number',
+    returnScale: 'number',
+    maxTimestep: 'number',
+    lastBlockAtStatesOnly: 'boolean',
+    key: 'any',
+    sample: 'boolean',
+  })
   const sp = offlineSpaces(env)
   const K = options.context ?? 8
   const model = buildModel(
@@ -669,8 +700,9 @@ export function decisionTransformer<O, A>(
   dataset: TransitionDataset<O, A>,
   options: DecisionTransformerOptions & OfflineOptions & Partial<Omit<RunOptions, 'maxSteps'>> = {},
 ): DecisionTransformerResult<O, A> {
-  const r = trainOffline(decisionTransformerLearner<O, A>(env, options), dataset, options)
-  return { state: r.state, agent: decisionTransformerAgent<O, A>(env, r.state, options), steps: r.steps }
+  const model = learnerOptionsOf(options)
+  const r = trainOffline(decisionTransformerLearner<O, A>(env, model), dataset, options)
+  return { state: r.state, agent: decisionTransformerAgent<O, A>(env, r.state, model), steps: r.steps }
 }
 
 /**

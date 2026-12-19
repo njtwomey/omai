@@ -9,6 +9,7 @@
 import { argminOf, clamp, type Json, maxOf, OmaiError } from '../base/index.ts'
 import { dlqr, type IlqrOptions, ilqr } from '../dynamics/control/index.ts'
 import { type ControlModel, controlModelEnv, linearize, pendulumModel, sequenceCosts } from '../environments/models.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { type Key, key as makeKey } from '../random/index.ts'
 import {
   cem,
@@ -161,6 +162,7 @@ export function lqrAgent<A = readonly number[]>(
   model: ControlModel,
   options: LqrAgentOptions = {},
 ): ObservableAgent<LqrAgentState, readonly number[], A, NoAgentChannels, LqrActChannels> {
+  checkOptions('lqrAgent', options, { Q: 'any', R: 'any', state: 'any', action: 'any', toState: 'any' })
   const x0 = options.state ?? model.equilibrium?.state
   const u0 = options.action ?? model.equilibrium?.action
   if (x0 === undefined || u0 === undefined) throw new OmaiError('value', 'lqrAgent: give an operating point')
@@ -248,6 +250,14 @@ export interface SwingUpState {
 export function swingUpAgent(
   options: SwingUpOptions = {},
 ): ObservableAgent<SwingUpState, readonly number[], readonly number[], NoAgentChannels, SwingUpActChannels> {
+  checkOptions('swingUpAgent', options, {
+    g: 'number',
+    energyGain: 'number',
+    switchAngle: 'number',
+    Q: 'any',
+    R: 'any',
+    maxTorque: 'number',
+  })
   const g = options.g ?? 10
   const k = options.energyGain ?? 1
   const switchAngle = options.switchAngle ?? 0.35
@@ -424,6 +434,17 @@ export function mpcAgent<A = readonly number[]>(
   model: ControlModel,
   options: MpcAgentOptions = {},
 ): ObservableAgent<PlanState, readonly number[], A, NoAgentChannels, PlanActChannels> {
+  checkOptions('mpcAgent', options, {
+    planner: ['ilqr', 'cem', 'mppi'],
+    horizon: 'number',
+    iterations: 'number',
+    population: 'number',
+    elites: 'number',
+    sigma: 'number',
+    lambda: 'number',
+    ilqr: 'any',
+    toState: 'any',
+  })
   const planner = options.planner ?? 'ilqr'
   const horizon = options.horizon ?? 20
   const iterations = options.iterations ?? (planner === 'mppi' ? 1 : 3)
@@ -509,6 +530,16 @@ export function cemAgent<S, O>(
   env: Env<S, O, readonly number[]>,
   options: CemAgentOptions<S, O> = {},
 ): ObservableAgent<PlanState, O, readonly number[], NoAgentChannels, PlanActChannels> {
+  checkOptions('cemAgent', options, {
+    toState: 'any',
+    horizon: 'number',
+    population: 'number',
+    elites: 'number',
+    iterations: 'number',
+    sigma: 'number',
+    alpha: 'number',
+    gamma: 'number',
+  })
   const toState = options.toState ?? ((o: O) => o as unknown as S)
   const horizon = options.horizon ?? 15
   const iterations = options.iterations ?? 3

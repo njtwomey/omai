@@ -39,8 +39,8 @@ describe('the isolation forests against scikit-learn', () => {
         ...(p['extensionLevel'] === undefined ? {} : { extensionLevel: p['extensionLevel'] as number }),
       })
       const fitted = model.fit({ x }, { key: key(11) })
-      const scores = Array.from(toFlat(fitted.scoreSamples(x)))
-      const novel = Array.from(toFlat(fitted.scoreSamples(q)))
+      const scores = Array.from(toFlat(fitted.anomalyScores(x)))
+      const novel = Array.from(toFlat(fitted.anomalyScores(q)))
       const want = c.output as { scores: unknown; novel: unknown }
       if (p['strict'] === true) {
         expectMatches(tensor(scores), want.scores, c.rtol, c.atol, `${c.name}/scores`)

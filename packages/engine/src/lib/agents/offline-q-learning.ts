@@ -7,6 +7,7 @@
 
 import { argmaxOf, OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { crossEntropy, huber } from '../losses/index.ts'
 import { incrementalUpdate, type ParamTree } from '../optim/index.ts'
 import { foldIn } from '../random/index.ts'
@@ -43,6 +44,7 @@ import {
 import { network, type OfflineBatch, offlineBatch, offlineSpaces } from './_offline.ts'
 
 import {
+  learnerOptionsOf,
   type ObservableOfflineLearner,
   type ObservableOfflineResult,
   type OfflineNetOptions,
@@ -147,6 +149,18 @@ export function cqlLearner<O>(
   env: Spaces,
   options: CqlOptions = {},
 ): ObservableOfflineLearner<OfflineQState, O, number, OfflineQActChannels> {
+  checkOptions('cqlLearner', options, {
+    alpha: 'number',
+    gamma: 'number',
+    targetUpdateInterval: 'number',
+    tau: 'number',
+    huberDelta: 'number',
+    double: 'boolean',
+    hidden: 'any',
+    learningRate: 'number',
+    maxGradNorm: 'number',
+    key: 'any',
+  })
   return offlineQLearner(env, options, options.alpha ?? 1, 'cql')
 }
 
@@ -261,7 +275,7 @@ export function cql<O>(
   dataset: TransitionDataset<O, number>,
   options: CqlOptions & OfflineOptions & Partial<Omit<RunOptions, 'maxSteps'>> = {},
 ): ObservableOfflineResult<OfflineQState, O, number, OfflineQActChannels> {
-  return trainOffline(cqlLearner<O>(env, options), dataset, options)
+  return trainOffline(cqlLearner<O>(env, learnerOptionsOf(options)), dataset, options)
 }
 
 /**
@@ -287,7 +301,7 @@ export function offlineDqn<O>(
   dataset: TransitionDataset<O, number>,
   options: OfflineQOptions & OfflineOptions & Partial<Omit<RunOptions, 'maxSteps'>> = {},
 ): ObservableOfflineResult<OfflineQState, O, number, OfflineQActChannels> {
-  return trainOffline(offlineQLearner<O>(env, options, 0, 'offlineDqn'), dataset, options)
+  return trainOffline(offlineQLearner<O>(env, learnerOptionsOf(options), 0, 'offlineDqn'), dataset, options)
 }
 
 // --------------------------------------------------------------------------------------------- discrete BCQ
@@ -320,6 +334,18 @@ export function bcqLearner<O>(
   env: Spaces,
   options: BcqOptions = {},
 ): ObservableOfflineLearner<OfflineQState, O, number, BcqActChannels> {
+  checkOptions('bcqLearner', options, {
+    threshold: 'number',
+    gamma: 'number',
+    targetUpdateInterval: 'number',
+    tau: 'number',
+    huberDelta: 'number',
+    double: 'boolean',
+    hidden: 'any',
+    learningRate: 'number',
+    maxGradNorm: 'number',
+    key: 'any',
+  })
   const { sp, hidden, opt, gamma, interval, tau, syncTarget } = qLearnerParts(env, options, 'bcq')
   const threshold = options.threshold ?? 0.3
   const key = resolveKey(options, 'bcqLearner')
@@ -431,5 +457,5 @@ export function bcq<O>(
   dataset: TransitionDataset<O, number>,
   options: BcqOptions & OfflineOptions & Partial<Omit<RunOptions, 'maxSteps'>> = {},
 ): ObservableOfflineResult<OfflineQState, O, number, BcqActChannels> {
-  return trainOffline(bcqLearner<O>(env, options), dataset, options)
+  return trainOffline(bcqLearner<O>(env, learnerOptionsOf(options)), dataset, options)
 }

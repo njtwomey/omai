@@ -343,6 +343,23 @@ describe('infinite payoffs and worths do not end a run', () => {
     ])
     const br = runAlgorithm(bestResponseDynamicsAlgorithm(game, { start: [1, 1] }), { maxSteps: 30 })
     expect([br.status, br.state.profile]).toEqual(['converged', [0, 0]])
+    // Matching pennies has no pure equilibrium: the best responses cycle, an outcome of the dynamics, so completed.
+    const pennies = normalFormGame([
+      [
+        [1, -1],
+        [-1, 1],
+      ],
+      [
+        [-1, 1],
+        [1, -1],
+      ],
+    ])
+    const rec = recorder()
+    runAlgorithm(bestResponseDynamicsAlgorithm(pennies), { maxSteps: 30, tracer: rec })
+    expect(rec.run().events.findLast((e) => e.type === 'end')).toMatchObject({
+      status: 'completed',
+      reason: 'the best responses cycle: a profile is visited twice',
+    })
     const broken = normalFormGame([[[Number.NaN, 1]], [[1, 1]]])
     expect(runAlgorithm(fictitiousPlayAlgorithm(broken), { maxSteps: 5 }).status).toBe('diverged')
     expect(runAlgorithm(bestResponseDynamicsAlgorithm(broken), { maxSteps: 5 }).status).toBe('diverged')

@@ -1,6 +1,30 @@
 import { describe, expect, it } from 'vitest'
+import { graph } from '../graph/index.ts'
 import { recorder } from '../trace/index.ts'
-import { beamSearch } from './index.ts'
+import { aStarSearch, beamSearch, graphProblem, recursiveBestFirstSearch, uniformCostSearch } from './index.ts'
+
+describe('path search over a graph with cycles or negative weights', () => {
+  it('recursive best-first search skips states on its own path, so a dense cycle does not spend its budget', () => {
+    // Six nodes joined both ways at cost 1, and the goal behind one edge of cost 8 from the start.
+    const edges: [number, number, number][] = [[0, 6, 8]]
+    for (let u = 0; u < 6; u++) for (let v = 0; v < 6; v++) if (u !== v) edges.push([u, v, 1])
+    const r = recursiveBestFirstSearch(graphProblem(graph(edges, { directed: true }), 0, 6), { maxExpansions: 5000 })
+    expect([r.status, r.cost]).toEqual(['solved', 8])
+  })
+
+  it('refuses a negative edge weight before searching, where the first goal found would hide a cheaper path', () => {
+    const g = graph(
+      [
+        [0, 1, 1],
+        [1, 2, -5],
+        [0, 2, 0],
+      ],
+      { directed: true },
+    )
+    expect(() => uniformCostSearch(graphProblem(g, 0, 2))).toThrow(/non-negative step costs/)
+    expect(() => aStarSearch(graphProblem(g, 0, 2))).toThrow(/bellmanFord/)
+  })
+})
 
 describe('beam search with a heuristic that is not a number', () => {
   const count = {

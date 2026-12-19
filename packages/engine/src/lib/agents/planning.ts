@@ -8,6 +8,7 @@
 
 import { argmaxOf, type Json, OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { crossEntropy, mse } from '../losses/index.ts'
 import { mlp } from '../nn/index.ts'
 import { adamw, type ParamTree } from '../optim/index.ts'
@@ -23,6 +24,7 @@ import {
   type MctsResult,
   mcts,
   mdpFromEnv,
+  modelStateOf,
   type NoAgentChannels,
   type ObservableAgent,
   observableAgent,
@@ -60,19 +62,16 @@ import {
   type CountSteps,
   channels,
   divergedIfNotFinite,
+  innerRunOptions,
   type ObservationOf,
-  openRun,
   type RealSteps,
   type RunOptions,
   runAlgorithm,
-  type StepContext,
   stepChannels,
-  stepContext,
   type TensorSteps,
 } from '../trace/index.ts'
 import { gradientNormMetric, gradientStep, rowsTensor } from './_common.ts'
 
-const identity = <O, S>(o: O): S => o as unknown as S
 const GREEDY_KEY = makeKey(0x6d637473)
 
 function discreteCount(space: Space | undefined, name: string): number {
@@ -197,7 +196,7 @@ function tabularPlanner<S, O, A>(
   const model = env.model
   if (model === undefined) throw new OmaiError('value', `${name}Agent: ${env.spec.id} has no model`)
   const gamma = options.gamma ?? 0.99
-  const toState = options.toState ?? identity<O, S>
+  const toState = options.toState ?? modelStateOf(env)
   const act = (s: TabularPlanState, o: O): A => model.actions[s.policy[model.stateIndex(toState(o))] ?? 0] as A
   let built: TabularMdp | undefined
   const q = actionValues(() => {
@@ -210,13 +209,12 @@ function tabularPlanner<S, O, A>(
     metrics: { startValue: { description: 'optimal value of the initial-state distribution', direction: 'higher' } },
     init: () => {
       const mdp = mdpFromEnv(env, gamma)
+      // The solve is a run of its own, under the run that draws the first state when there is one (a session's).
+      const cap = options.maxIterations === undefined ? {} : { maxIterations: options.maxIterations }
       const solution =
         name === 'valueIteration'
-          ? valueIteration(mdp, {
-              tol: options.tol ?? 1e-10,
-              ...(options.maxIterations === undefined ? {} : { maxIterations: options.maxIterations }),
-            })
-          : policyIteration(mdp, options.maxIterations === undefined ? {} : { maxIterations: options.maxIterations })
+          ? valueIteration(mdp, { tol: options.tol ?? 1e-10, ...cap, ...innerRunOptions() })
+          : policyIteration(mdp, { ...cap, ...innerRunOptions() })
       return { V: solution.V, policy: solution.policy, iterations: solution.iterations }
     },
     channels: { learn: {}, act: plannerActChannels },
@@ -261,6 +259,12 @@ export function valueIterationAgent<S, O, A>(
   env: Env<S, O, A>,
   options: DynamicProgrammingOptions<O, S> = {},
 ): ObservableAgent<TabularPlanState, O, A, NoAgentChannels, PlannerActChannels> {
+  checkOptions('valueIterationAgent', options, {
+    gamma: 'number',
+    toState: 'any',
+    tol: 'number',
+    maxIterations: 'number',
+  })
   return tabularPlanner('valueIteration', env, options)
 }
 
@@ -287,6 +291,12 @@ export function policyIterationAgent<S, O, A>(
   env: Env<S, O, A>,
   options: DynamicProgrammingOptions<O, S> = {},
 ): ObservableAgent<TabularPlanState, O, A, NoAgentChannels, PlannerActChannels> {
+  checkOptions('policyIterationAgent', options, {
+    gamma: 'number',
+    toState: 'any',
+    tol: 'number',
+    maxIterations: 'number',
+  })
   return tabularPlanner('policyIteration', env, options)
 }
 
@@ -341,28 +351,38 @@ export function sweepingPlannerAgent<S, O, A>(
   env: Env<S, O, A>,
   options: SweepingPlannerOptions<O, S> = {},
 ): ObservableAgent<SweepingPlanState, O, A, SweepingLearnChannels, PlannerActChannels> {
+  checkOptions('sweepingPlannerAgent', options, {
+    planner: ['valueIteration', 'policyIteration'],
+    gamma: 'number',
+    sweeps: 'number',
+    every: 'number',
+    toState: 'any',
+  })
   const model = env.model
   if (model === undefined) throw new OmaiError('value', `sweepingPlannerAgent: ${env.spec.id} has no model`)
   const planner = options.planner ?? 'valueIteration'
   const gamma = options.gamma ?? 0.99
   const sweeps = options.sweeps ?? 1
   const every = options.every ?? 1
-  const toState = options.toState ?? identity<O, S>
+  const toState = options.toState ?? modelStateOf(env)
   const mdp = mdpFromEnv(env, gamma)
-  const run = openRun({}, { name: 'sweep', seed: null, config: {} })
-  const ctx = (t: number): StepContext => stepContext(t, SWEEP_KEY, run)
   const greedyOf = (V: readonly number[]): number[] => greedyPolicy(qFromV(mdp, V, gamma))
-  const vi = valueIterationAlgorithm(mdp, { gamma })
-  const pi = policyIterationAlgorithm(mdp, { gamma })
+  // The planners run their `sweeps` iterations whatever their own stop test says (a converged plan is a fixed point),
+  // as a run under the step that ends the block of episodes.
+  const { done: _viDone, reason: _viReason, ...vi } = valueIterationAlgorithm(mdp, { gamma })
+  const { done: _piDone, reason: _piReason, ...pi } = policyIterationAlgorithm(mdp, { gamma })
+  const sweep = <T>(alg: Algorithm<T, string>, state: T, iteration: number): T =>
+    runAlgorithm(alg, { key: SWEEP_KEY, start: { state, step: iteration }, maxSteps: sweeps, ...innerRunOptions() })
+      .state
   const advance = (s: SweepingPlanState): SweepingPlanState => {
     if (planner === 'valueIteration') {
-      let state: ValueIterationState = { V: Float64Array.from(s.V), delta: s.residual, iteration: s.iterations }
-      for (let i = 0; i < sweeps; i++) state = vi.step(state, ctx(state.iteration))
+      const start: ValueIterationState = { V: Float64Array.from(s.V), delta: s.residual, iteration: s.iterations }
+      const state = sweep(vi, start, s.iterations)
       const V = Array.from(state.V)
       return { ...s, V, policy: greedyOf(V), iterations: state.iteration, residual: state.delta }
     }
-    let state: PolicyIterationState = { policy: s.policy, V: s.V, changed: s.residual, iteration: s.iterations }
-    for (let i = 0; i < sweeps; i++) state = pi.step(state, ctx(state.iteration))
+    const start: PolicyIterationState = { policy: s.policy, V: s.V, changed: s.residual, iteration: s.iterations }
+    const state = sweep(pi, start, s.iterations)
     return { ...s, V: state.V, policy: state.policy, iterations: state.iteration, residual: state.changed }
   }
   const act = (s: SweepingPlanState, o: O): A => model.actions[s.policy[model.stateIndex(toState(o))] ?? 0] as A
@@ -440,8 +460,20 @@ export function mctsAgent<S, O, A>(
   env: Env<S, O, A>,
   options: MctsAgentOptions<S, O, A> = {},
 ): ObservableAgent<null, O, A, NoAgentChannels, SearchActChannels> {
+  checkOptions('mctsAgent', options, {
+    simulations: 'number',
+    toState: 'any',
+    actions: 'any',
+    c: 'number',
+    gamma: 'number',
+    depth: 'number',
+    rolloutPolicy: 'any',
+    value: 'any',
+    prior: 'any',
+    stateKey: 'any',
+  })
   const { toState, simulations, ...search } = options
-  const state = toState ?? identity<O, S>
+  const state = toState ?? modelStateOf(env)
   const plan = (o: O, k: Key): MctsResult<A> =>
     mcts(env, state(o), { ...search, simulations: simulations ?? 100, key: k })
   return observableAgent<null, O, A, NoAgentChannels, SearchActChannels>({
@@ -498,6 +530,14 @@ export function gameMctsAgent<S, O>(
   env: AecEnv<S, O, number>,
   options: GameMctsAgentOptions<S, O> = {},
 ): ObservableAgent<null, O | S, number, NoAgentChannels, GameSearchActChannels> {
+  checkOptions('gameMctsAgent', options, {
+    simulations: 'number',
+    c: 'number',
+    prior: 'any',
+    value: 'any',
+    maxTurns: 'number',
+    toState: 'any',
+  })
   const { toState, ...search } = options
   const state = (o: O | S): S => (toState === undefined ? (o as S) : toState(o as O))
   const plan = (o: O | S, k: Key): MctsResult<number> => gameMcts(env, state(o), { ...search, key: k })
@@ -664,6 +704,13 @@ export function minimaxAgent<S, O>(
   env: AecEnv<S, O, number>,
   options: MinimaxAgentOptions<S, O> = {},
 ): ObservableAgent<null, O | S, number, NoAgentChannels, MinimaxActChannels> {
+  checkOptions('minimaxAgent', options, {
+    toState: 'any',
+    depth: 'number',
+    evaluate: 'any',
+    order: 'any',
+    stateKey: 'any',
+  })
   const { toState, ...search } = options
   const state = (o: O | S): S => (toState === undefined ? (o as S) : toState(o as O))
   const root = (o: O | S): AlphaBetaResult => alphaBeta(env, state(o), search)
@@ -1144,7 +1191,8 @@ export function alphaZero<S, O>(
  *
  * @param env - The game (as trained).
  * @param params - The trained parameters (from {@link alphaZero}).
- * @param options - The training options (network shape, encoding) plus `simulations`, `c` and `toState`.
+ * @param options - The options of the network and the search as trained (shape, encoding; not `iterations`, which is
+ *   the training's alone) plus `simulations`, `c` and `toState`.
  * @returns The agent (its state is the parameters).
  * @concept alphazero
  * @index agent Game agent from trained AlphaZero networks.
@@ -1154,8 +1202,8 @@ export function alphaZero<S, O>(
  * import { nim } from 'omai-engine/environments'
  * import { key } from 'omai-engine/random'
  * const env = nim.create({ heaps: [2] })
- * const opts = { hidden: [8], iterations: 1, gamesPerIteration: 1, simulations: 4, trainSteps: 1 }
- * const agent = alphaZeroAgent(env, alphaZero(env, opts).params, { ...opts, simulations: 50 })
+ * const opts = { hidden: [8], gamesPerIteration: 1, simulations: 4, trainSteps: 1 }
+ * const agent = alphaZeroAgent(env, alphaZero(env, { ...opts, iterations: 1 }).params, { ...opts, simulations: 50 })
  * agent.greedy(agent.init(key(0)), env.reset(key(0))) // => 1
  * ```
  */
@@ -1164,6 +1212,25 @@ export function alphaZeroAgent<S, O>(
   params: ParamTree,
   options: AlphaZeroOptions<S> & { readonly toState?: (observation: O) => S } = {},
 ): ObservableAgent<ParamTree, O | S, number, NoAgentChannels, AlphaZeroActChannels> {
+  checkOptions('alphaZeroAgent', options, {
+    hidden: 'any',
+    simulations: 'number',
+    c: 'number',
+    dirichletAlpha: 'number',
+    noiseFraction: 'number',
+    temperature: 'number',
+    temperatureMoves: 'number',
+    gamesPerIteration: 'number',
+    trainSteps: 'number',
+    batchSize: 'number',
+    bufferSize: 'number',
+    learningRate: 'number',
+    weightDecay: 'number',
+    valueWeight: 'number',
+    encode: 'any',
+    key: 'any',
+    toState: 'any',
+  })
   const r = resolve(env, options)
   const toState = (o: O | S): S => (options.toState === undefined ? (o as S) : options.toState(o as O))
   /** The position an observation shows, its player to move and the network's evaluations of it. */

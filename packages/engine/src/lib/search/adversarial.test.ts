@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { boardGame } from '../../testing/search.ts'
-import { messages, policies, recorder, runAlgorithm, tensorSeries, validateAgainstSchema } from '../trace/index.ts'
+import { dict } from '../space/index.ts'
+import {
+  defineMethod,
+  messages,
+  policies,
+  recorder,
+  runAlgorithm,
+  session,
+  tensorSeries,
+  validateAgainstSchema,
+} from '../trace/index.ts'
 import {
   alphaBeta,
   alphaBetaAlgorithm,
@@ -12,6 +22,33 @@ import {
   negamax,
   type StochasticGame,
 } from './index.ts'
+
+describe('mctsAlgorithm in a session', () => {
+  // Add 1, 2 or 3 to a running total; reaching 7 exactly wins.
+  const game: Game<number, number> = {
+    initial: 0,
+    player: () => 'A',
+    actions: () => [1, 2, 3],
+    result: (s, a) => s + a,
+    isTerminal: (s) => s >= 7,
+    utility: (s) => (s === 7 ? 1 : 0),
+  }
+  const method = defineMethod({ name: 'mcts', config: dict({}), make: () => mctsAlgorithm(game, 0, {}), contract: {} })
+
+  it('a fork where the session stands grows its own tree and leaves the parent as it was', () => {
+    const parent = session(method, { seed: 1, steps: 80 })
+    parent.advance({ steps: 40 })
+    const visits = (s: typeof parent.state): number[] => [...s.root.n]
+    const before = visits(parent.state)
+    const fork = parent.fork(40)
+    fork.advance({ steps: 20 })
+    expect(visits(parent.state)).toEqual(before)
+    expect(before.reduce((a, b) => a + b, 0)).toBe(40)
+    parent.advance()
+    fork.advance()
+    expect(visits(fork.state)).toEqual(visits(parent.state))
+  })
+})
 
 describe('expectimax', () => {
   it('averages chance outcomes (AIMA figure 5.11 style)', () => {

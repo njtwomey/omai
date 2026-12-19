@@ -1,5 +1,6 @@
 // Shared plumbing of the neural agents (private to methods/rl/agents): spaces to sizes, batches to tensors, and one
 // optimiser step on a loss of a parameter tree.
+
 import { valueAndGrad } from '../autodiff/index.ts'
 import { OmaiError } from '../base/index.ts'
 import {
@@ -14,6 +15,7 @@ import {
 import { flatDim, flatten, type Space, type SpaceValue } from '../space/index.ts'
 import { fromStorage, item, mul, primalOf, type Tensor, toFlat, treeMap, type Value } from '../tensor/index.ts'
 import type { MetricChannel } from '../trace/index.ts'
+import { checkRanges } from './_options.ts'
 
 /** What an agent factory needs from an environment: its spaces. */
 export interface Spaces {
@@ -124,6 +126,7 @@ export function optimiserOf(
   },
   learningRate = 1e-3,
 ): GradientTransformation {
+  checkRanges('the agent', options, { learningRate: 'nonnegative', maxGradNorm: 'positive' })
   const base = options.optimizer ?? adam({ learningRate: options.learningRate ?? learningRate })
   return options.maxGradNorm === undefined ? base : chain(clipByGlobalNorm(options.maxGradNorm), base)
 }

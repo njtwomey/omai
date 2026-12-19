@@ -8,6 +8,7 @@
  */
 
 import { argmaxOf, type Json, OmaiError } from '../base/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { expit } from '../numerics/special/index.ts'
 import { foldIn, type Key, uniform } from '../random/index.ts'
 import {
@@ -571,6 +572,16 @@ export function smdpQLearning<O>(
   env: TabularEnvLike<O>,
   options: OptionAgentOptions<O>,
 ): ObservableAgent<OptionAgentState, O, number, OptionLearnChannels, OptionActChannels> {
+  checkOptions('smdpQLearning', options, {
+    options: 'any',
+    alpha: 'any',
+    gamma: 'number',
+    epsilon: 'any',
+    initialValue: 'number',
+    encode: 'any',
+    nStates: 'number',
+    nActions: 'number',
+  })
   return optionAgent('smdpQLearning', env, options, false)
 }
 
@@ -597,6 +608,16 @@ export function intraOptionQLearning<O>(
   env: TabularEnvLike<O>,
   options: OptionAgentOptions<O>,
 ): ObservableAgent<OptionAgentState, O, number, OptionLearnChannels, OptionActChannels> {
+  checkOptions('intraOptionQLearning', options, {
+    options: 'any',
+    alpha: 'any',
+    gamma: 'number',
+    epsilon: 'any',
+    initialValue: 'number',
+    encode: 'any',
+    nStates: 'number',
+    nActions: 'number',
+  })
   return optionAgent('intraOptionQLearning', env, options, true)
 }
 
@@ -727,6 +748,20 @@ export function optionCritic<O>(
   env: TabularEnvLike<O>,
   options: OptionCriticOptions<O> = {},
 ): ObservableAgent<OptionCriticState, O, number, OptionCriticLearnChannels, OptionActChannels> {
+  checkOptions('optionCritic', options, {
+    nOptions: 'number',
+    alphaCritic: 'number',
+    alphaTheta: 'number',
+    alphaBeta: 'number',
+    gamma: 'number',
+    epsilon: 'number',
+    temperature: 'number',
+    baseline: 'boolean',
+    deliberationCost: 'number',
+    encode: 'any',
+    nStates: 'number',
+    nActions: 'number',
+  })
   const coding = tabularCoding(env, options, 'optionCritic')
   const { nStates: nS, nActions: nA } = coding
   const nO = options.nOptions ?? 4

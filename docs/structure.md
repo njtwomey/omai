@@ -487,6 +487,9 @@ every reader of the encyclopedia sees the same numbers.
 - A module built without a key inside a run takes its key from the run (`withBuildKey`, `lib/trace/build-keys.ts`: a
   session builds its method under its build key, a run draws its first state under its init key), never from the
   default context's counter, which serves only a module built at top level.
+- A loop that runs inside a step but is handed no step context (an agent's update epochs in `learn`, its solve in
+  `init`) takes its parent from the run that took the step (`withParentRun` and `innerRunOptions`,
+  `lib/trace/inner-runs.ts`), so it is on the tape under the step, kept by the session's `inner` policy.
 
 The conformance rules R11 to R14 (`lib/trace/observables.ts`) check this for every case: two runs on one seed record
 the same tape, a case whose steps draw (`randomSteps`) must leave the run when forked on another seed, and a case whose
@@ -2860,9 +2863,9 @@ frontiers reuse `graph`'s `BinaryHeap`.
     search (`numerics`' `kNearest`).
 - `swarm.ts`: ant colony optimisation for the travelling salesman (Ant System, elitist, MAX-MIN), discrete (binary)
   particle swarm (continuous swarms are `optim`'s).
-- `adversarial.ts`: minimax, alpha-beta with move ordering, negamax (with or without pruning), expectimax, Monte Carlo
-  tree search (UCT and PUCT with priors and value estimates), traced node by node with visit, value and prune events;
-  tree search also writes the visits and mean return of each root move.
+- `adversarial.ts`: minimax, alpha-beta with move ordering, negamax (with or without pruning), expectimax, traced node by
+  node with visit, value and prune events, and Monte Carlo tree search (UCT and PUCT with priors and value estimates:
+  `rl`'s `treeSearch` over `gameSimulator(game)`), which writes the visits and mean return of each root move.
 - `aec-game.ts`: `aecGame`, the adapter from a turn-based `AecEnv` (tic-tac-toe, connect four, nim, any environment with
   `currentAgent` and legal actions) to the `Game` contract of minimax, alpha-beta and MCTS; the utilities are the
   cumulative rewards of the player to move.
@@ -4022,8 +4025,8 @@ oracle: gymnasium step-for-step dynamics, stable-baselines3 for returns and adva
   its own) and `withAllChannels` (every channel on, for a run whose subscription chooses).
 - `rollout.ts`: rollouts as traced algorithms (episode events, optional frames), `runEpisode`, `evaluatePolicy`,
   `compareAgents` (common random numbers).
-- `_history.ts`: the append-only journals that the states of a training or rollout run share for their episode lists, so
-  a run of many short episodes costs time linear in the episodes (private).
+- `journal.ts`: the append-only journals that the states of a run share for their growing lists (episode returns,
+  bandit pulls), so a run of many short episodes costs time linear in the episodes and every state stays immutable.
 - `buffers.ts`: replay buffers (persistent, chunked), prioritised replay (sum trees), n-step buffers, on-policy rollout
   buffers, episode storage for sequence models.
 - `returns.ts`: discounted returns, GAE, TD targets, lambda returns, n-step returns, V-trace, Retrace.
@@ -4032,11 +4035,15 @@ oracle: gymnasium step-for-step dynamics, stable-baselines3 for returns and adva
 - `mdp.ts`: tabular MDPs (from arrays or environment models), value iteration, policy iteration, policy evaluation (exact
   and iterative: `policyEvaluationAlgorithm`, one sweep per step, `policyEvaluationContract`, the slot `sweepOrders`), Q from V, greedy policies, occupancy measures, `tabularEnv` (environments from `P` tables). modified policy iteration (`modifiedPolicyIterationAlgorithm`: a greedy improvement, keeping the current action on ties, then `m` warm-started expectation sweeps, so `m = 1` is value iteration and a large `m` is policy iteration). TODO:
   linear-programming solutions, once `optim/linear-programming.ts` provides `linprog`.
-- `planning.ts`: planning with models (MCTS over environment models, UCT and PUCT with priors and values, and two-player
-  game search with negamax backups; rollout planners (`rolloutPlannerAlgorithm`, one batch per step, `rolloutContract`), CEM over action sequences, MPPI). `gameMcts` stays separate from
-  `search.mcts`: it searches environments with rewards on any move, and its PUCT counts a node's visits as AlphaZero
-  does (the sum of its children's), where `search.mcts` also counts the expansion visit, which changes AlphaZero's
-  training; `search.mcts` also labels every path for its trace.
+- `mcts.ts`: the one Monte Carlo tree search, `treeSearch` over a `Simulator` (the player to move, the legal actions, a
+  step paying each player, an optional state key so stochastic steps branch): UCT or PUCT, a rollout or a value at the
+  leaves, each mover's discounted return backed up for that mover (negamax in a zero-sum game), a node's visits the sum
+  of its actions' tries as AlphaZero counts them, a persistent tree, one simulation a step and one channel table
+  (`treeSearchChannels`). `treeSearchSummary` reads the root.
+- `planning.ts`: planning with models: MCTS over environments (`mctsAlgorithm`, `mcts`, through `envSimulator`) and over
+  turn-based games (`gameMctsAlgorithm`, `gameMcts`, through `aecSimulator`), all `treeSearch` of `mcts.ts`, as
+  `search.mcts` is through `gameSimulator`; rollout planners (`rolloutPlannerAlgorithm`, one batch per step,
+  `rolloutContract`), CEM over action sequences, MPPI.
 - `models.ts`: learned-dynamics interfaces (deterministic and probabilistic ensembles) for model-based agents; `ensembleSample` runs each member only on the rows it was drawn for.
 - `exploration.ts`: count-based bonuses, pseudo-counts, random network distillation and curiosity interfaces.
 - `off-policy.ts`: IPS, SNIPS, clipped IPS, direct method, doubly robust and its switch form, fitted Q evaluation and
@@ -7838,11 +7845,11 @@ outlier factor (`averageChainingDistance` of the set-based nearest path, `cofAlg
 and the k-nearest-neighbour distance (`knnAlgorithm`, `knnDetector`, aggregation `largest`, `mean` or `median`), all over
 `neighbourIndex` of `learn` (any metric of `distances`, brute force or tree); a training row is left out of its own
 neighbourhood as `kneighbors()` does, the verbs score new rows (novelty mode). `combine.ts` is what every detector ends
-in: `outlierVerbs` (`scoreSamples` higher is more anomalous, `decisionFunction` as `threshold - score`, `predict` -1 or
+in: `outlierVerbs` (`anomalyScores` higher is more anomalous, `decisionFunction` as `threshold - score`, `predict` -1 or
 1), `outlierExposition`, the thresholds (`contaminationThreshold`, `quantileThreshold`, `potThreshold` peaks over
 threshold with a generalised Pareto tail, `iqrThreshold`, `madThreshold`), the normalisations (`zscoreNormalise`,
 `minmaxNormalise`, `rankNormalise`, `unifyScores`) and the combinations (`averageScores`, `maximizationScores`,
-`aomScores`, `moaScores`, `combineScores`). Scores here are the positive anomaly scores, so `scoreSamples` is the negative
+`aomScores`, `moaScores`, `combineScores`). Scores here are the positive anomaly scores, so `anomalyScores` is the negative
 of scikit-learn's. `marginal-scores.ts` holds the detectors that look at one feature at a time and add up: `hbos` (a histogram per
 feature, equal-width or equal-count bins, heights over the tallest bin, a floor of half an observation for empty bins and
 values outside the range; `featureScores` gives the terms of the score) and `ecod` with its alias `copod` (the left,
@@ -8260,6 +8267,17 @@ tabular agents, `agent/value-map` and `agent/action-map` as `valueGrids`; `sessi
 `policyAt(t)`, `train()` runs it to completion; `logs` may name `rl/observation` and `rl/action`, what each step's
 transition held. `agentSession(env, agent, options)` is that session for any agent and environment already made, with
 nothing to declare, running as `trainAgent` does under the same key. `_agent-base.ts` (private) lays the value and action maps out on a grid and makes an episode a record.
+The base's tape also holds `reward` and `return` per step, and the loops inside an agent (PPO's epochs, TRPO's line
+search, a planner's solve and sweeps) run under the step as runs of their own (`trace/inner-runs.ts`).
+
+`agent-tables.ts` holds the agents as option tables by family, like `banditStrategies`: `tabularAgents`,
+`valueBasedAgents`, `policyGradientAgents`, `actorCriticAgents` and `plannerAgents`, each entry a space of its knobs
+(step size, discount and exploration; the width and depth of the networks, the learning rate and an on-policy agent's
+rollout; a planner's discount and budget), properties of what it needs (actions, discrete observations, a model) and a
+builder over an environment made; `agentTable` holds them all under one tag. `agentMethod({ environment, agent, ... })`
+runs any of them on any registry environment as a method of the agent base, its options checked and `with` rebuilding
+it. The observables table of agents runs every entry through it. `_options.ts` (private) checks the ranges of the
+numbers agents take.
 
 In `problems/`, `classic-puzzles.ts` has the sliding-tile puzzles (`slidingPuzzle`, `isSolvable` by permutation parity,
 `scrambledBoard`, `optimalMoves`) and `towersOfHanoi`; `tours.ts` has travelling-salesman instances with known optimal

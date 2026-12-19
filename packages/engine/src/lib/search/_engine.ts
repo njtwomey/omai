@@ -154,12 +154,15 @@ export function observer<S, A>(
   }
 }
 
-/** Stop rule shared by the path searches: finished, or out of expansions. */
-export function stopper<S, A>(maxExpansions: number): (s: SearchState<S, A>) => 'converged' | 'stopped' | undefined {
+/**
+ * Stop rule shared by the path searches: a goal found is converged; a space exhausted, a depth cutoff or the expansion
+ * budget is completed, with the reason ('stopped' is only for a run stopped from outside).
+ */
+export function stopper<S, A>(maxExpansions: number): (s: SearchState<S, A>) => 'converged' | 'completed' | undefined {
   return (s) => {
     if (s.status === 'solved') return 'converged'
-    if (s.status !== 'running') return 'stopped'
-    return s.stats.expanded >= maxExpansions ? 'stopped' : undefined
+    if (s.status !== 'running') return 'completed'
+    return s.stats.expanded >= maxExpansions ? 'completed' : undefined
   }
 }
 
@@ -168,10 +171,13 @@ export function pathReason<S, A>(
   maxExpansions: number,
 ): (s: SearchState<S, A>, t: number, status: RunStatus) => string | undefined {
   return (s, _t, status) => {
-    if (status !== 'stopped') return undefined
+    if (status !== 'completed') return undefined
     if (s.status === 'failure') return 'the search space is exhausted and no goal was found'
     if (s.status === 'cutoff') return 'no goal within the depth limit'
-    return `maximum number of node expansions (${maxExpansions}) reached`
+    // A run cut by the runner's own step budget keeps the runner's reason.
+    return s.stats.expanded >= maxExpansions
+      ? `maximum number of node expansions (${maxExpansions}) reached`
+      : undefined
   }
 }
 

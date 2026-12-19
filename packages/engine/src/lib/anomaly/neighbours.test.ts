@@ -76,7 +76,7 @@ describe('the local outlier factor', () => {
     const { x } = twoDensities()
     const f = localOutlierFactor({ nNeighbors: 10, contamination: 0.05 }).fit({ x })
     // A training row scored as a new row has itself as nearest neighbour, so it differs from its training factor.
-    expect(toFlat(f.scoreSamples([x[3] ?? []]))[0]).not.toBeCloseTo(f.params.scores[3] ?? 0, 3)
+    expect(toFlat(f.anomalyScores([x[3] ?? []]))[0]).not.toBeCloseTo(f.params.scores[3] ?? 0, 3)
     expect(
       toFlat(
         f.predict([
