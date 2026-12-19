@@ -10,10 +10,13 @@ import { foldIn, type Key, uniform } from '../../random/index.ts'
 import {
   add,
   argmin,
+  argsort,
   asTensor,
   concreteOrThrow,
+  equal,
   fromStorage,
   item,
+  nonzero,
   promoteFloat,
   reshape,
   slice,
@@ -89,6 +92,11 @@ export function kmeansCodebook(
     readonly init?: TensorLike
     readonly maxIterations?: number
     readonly tol?: number
+    /**
+     * What a centroid that no point chose does: `'keep'` (the default) leaves it where it was; `'relocate'` moves it to
+     * the point farthest from its centroid, as scikit-learn's KMeans does.
+     */
+    readonly empty?: 'keep' | 'relocate'
   } & TraceTarget = {},
 ): Codebook {
   // Lloyd's iteration stops when the inertia falls by no more than the tolerance.
@@ -127,6 +135,7 @@ function lloyd(
     readonly init?: TensorLike
     readonly maxIterations?: number
     readonly tol?: number
+    readonly empty?: 'keep' | 'relocate'
   },
 ): Codebook {
   const t = concreteOrThrow(promoteFloat(data)[0] as Tensor, 'kmeansCodebook')
@@ -164,6 +173,8 @@ function lloyd(
     }
   }
   const assignments = new Int32Array(n)
+  // Each point's squared distance to the centroid it chose, for relocating empty clusters.
+  const reach = new Float64Array(n)
   const history: number[] = []
   let iterations = 0
   for (let it = 0; it < (options.maxIterations ?? 100); it++) {
@@ -180,6 +191,7 @@ function lloyd(
         }
       }
       assignments[i] = best
+      reach[i] = bestD
       inertia += bestD
     }
     history.push(inertia)
@@ -190,8 +202,9 @@ function lloyd(
       counts[j] = (counts[j] ?? 0) + 1
       for (let q = 0; q < d; q++) sums[j * d + q] = (sums[j * d + q] ?? 0) + (x[i * d + q] ?? 0)
     }
+    if (options.empty === 'relocate') relocateEmpty(x, d, assignments, reach, sums, counts)
     for (let j = 0; j < k; j++) {
-      // Empty clusters keep their centroid.
+      // Empty clusters keep their centroid (unless relocated above).
       if ((counts[j] ?? 0) > 0) for (let q = 0; q < d; q++) c[j * d + q] = (sums[j * d + q] ?? 0) / (counts[j] ?? 1)
     }
     const prev = history[history.length - 2]
@@ -214,6 +227,34 @@ function lloyd(
     inertia += best
   }
   return { centroids: fromStorage(c, [k, d], 'float64'), assignments, inertia, history, iterations }
+}
+
+/**
+ * scikit-learn's `_relocate_empty_clusters_dense`: each empty cluster takes one of the points farthest from their
+ * centroids (the farthest for the first empty cluster, and so on), which leaves the cluster it came from.
+ */
+function relocateEmpty(
+  x: ArrayLike<number>,
+  d: number,
+  assignments: Int32Array,
+  reach: Float64Array,
+  sums: Float64Array,
+  counts: Int32Array,
+): void {
+  const empty = toFlat(nonzero(equal(asTensor(counts, 'int32'), 0))[0] as Tensor)
+  if (empty.length === 0) return
+  const far = toFlat(argsort(asTensor(reach, 'float64'), -1, true) as Tensor)
+  empty.forEach((j, e) => {
+    const i = far[e] ?? 0
+    const from = assignments[i] ?? 0
+    counts[from] = (counts[from] ?? 0) - 1
+    counts[j] = 1
+    for (let q = 0; q < d; q++) {
+      const v = x[i * d + q] ?? 0
+      sums[from * d + q] = (sums[from * d + q] ?? 0) - v
+      sums[j * d + q] = v
+    }
+  })
 }
 
 /** A product quantiser. */

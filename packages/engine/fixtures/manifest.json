@@ -2266,7 +2266,7 @@
       "reference": {
         "scikit-learn": "1.9.1"
       },
-      "cases": 36
+      "cases": 37
     },
     {
       "fixture": "learn/preprocessing/imputation.json",

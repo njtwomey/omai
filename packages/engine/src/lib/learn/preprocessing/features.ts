@@ -569,6 +569,7 @@ export function kBinsDiscretizer(
               init,
               tol: 0,
               maxIterations: 300,
+              empty: 'relocate',
             })
             const centres = toFlat(cb.centroids).sort((a, b) => a - b)
             e = [lo, ...centres.slice(1).map((c, i) => (c + (centres[i] ?? 0)) * 0.5), hi]
