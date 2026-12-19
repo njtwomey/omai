@@ -13,6 +13,7 @@ import { type AxisSpec, chartFrame, type Layer, layer, panelParts } from '../cha
 import { SYMBOLS } from '../charts/symbols.ts'
 import { chartToSvg, svgDataUrl } from '../svg/export.ts'
 import { sceneToSvg } from '../svg/svg.ts'
+import { builtIn } from '../theme/_built.ts'
 import { formatNumber } from '../theme/format.ts'
 import { tokens } from '../theme/tokens.ts'
 import {
@@ -250,7 +251,9 @@ function layerOf(mark: ResolvedMark, panel: ResolvedPanel, fig: ResolvedFigure):
             // Named by its key, so the legend's entry toggles it (several rules of one key share the entry).
             name: mark.key ?? '__rule',
             data: [],
-            ...(mark.key === undefined ? {} : { color: mark.colour, lineStyle: { color: mark.colour, type: mark.dash } }),
+            ...(mark.key === undefined
+              ? {}
+              : { color: mark.colour, lineStyle: { color: mark.colour, type: mark.dash } }),
             markLine: {
               silent: true,
               symbol: 'none',
@@ -726,7 +729,7 @@ export function specToECharts(spec: FigureSpec | ResolvedFigure, options: EChart
         }
       : {}),
   }
-  return option as EChartsOption
+  return builtIn(option, mode) as EChartsOption
 }
 
 /**
