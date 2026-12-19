@@ -174,7 +174,8 @@ describe('best-arm identification', () => {
   it('stops after the budget when asked to, naming the empirical leader', () => {
     const r = runBestArm(env, lucbAlgorithm(env, { delta: 0.0001, maxPulls: 50 }), { seed: 1 })
     expect(r.stopped).toBe(false)
-    expect(r.status).toBe('stopped')
+    // The budget is the run's own end, with the reason: completed (P4-D6).
+    expect(r.status).toBe('completed')
     expect(r.stoppingTime).toBe(50)
     expect(() => successiveEliminationAlgorithm(env, { delta: 0 })).toThrow()
     expect(() => lucbAlgorithm(bernoulliBandit.create({ probs: [0.5] }))).toThrow()

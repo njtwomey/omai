@@ -187,8 +187,8 @@ function htnEngine(domain: HtnDomain, initial: readonly string[], tasks: readonl
       s.tree = node.tree
       return s
     },
-    done: (s) => (s.status === 'solved' ? 'converged' : s.status === 'failure' ? 'stopped' : undefined),
-    reason: (_s, _t, status) => (status === 'stopped' ? 'no decomposition accomplishes the tasks' : undefined),
+    done: (s) => (s.status === 'solved' ? 'converged' : s.status === 'failure' ? 'completed' : undefined),
+    reason: (s) => (s.status === 'failure' ? 'no decomposition accomplishes the tasks' : undefined),
     observe: (s): ObservationOf<HtnPlanChannels> => {
       const last = s.tree[s.tree.length - 1]
       return {

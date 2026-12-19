@@ -115,8 +115,8 @@ const sampling = {
   'R3.objective': 'it looks for a path by sampling: it descends no objective',
   'R3.stop': 'it stops on reaching the goal or when its samples are drawn',
 }
-// No path exists, so these end stopped, with the reason said.
-const stuck = (make: Parameters<typeof failureFixture>[0]) => failureFixture(make, ['stopped'])
+// No path exists, so these end completed (the search's own outcome, not an interruption), with the reason said.
+const stuck = (make: Parameters<typeof failureFixture>[0]) => failureFixture(make, ['completed'])
 
 const algorithms: ObservableCase[] = [
   solverCase('breadthFirstSearchAlgorithm', () => search.breadthFirstSearchAlgorithm(walk), { skip: finite }),

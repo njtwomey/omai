@@ -350,12 +350,12 @@ function gameEngine<S, A>(
       const over = s.status === 'solved' || s.nodes >= maxNodes
       if (!over) return undefined
       if (s.undefinedLeaf === true || (s.status === 'solved' && Number.isNaN(s.value))) return 'diverged'
-      return s.status === 'solved' ? 'converged' : 'stopped'
+      return s.status === 'solved' ? 'converged' : 'completed'
     },
-    reason: (_s, _t, status) =>
+    reason: (s, _t, status) =>
       status === 'diverged'
         ? 'a utility, evaluation or probability was not a number'
-        : status === 'stopped'
+        : status === 'completed' && s.status !== 'solved' && s.nodes >= maxNodes
           ? `maximum number of nodes (${maxNodes}) reached`
           : undefined,
     observe: (s): Observation => {

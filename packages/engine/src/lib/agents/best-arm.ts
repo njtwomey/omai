@@ -226,15 +226,17 @@ const doneOf =
   (s: BestArmState): RunStatus | undefined =>
     // An arm that pays -Infinity is the first to be ruled out; only a sum that is not a number loses the comparison.
     (s.sums.some(Number.isNaN) ? 'diverged' : undefined) ??
-    (s.recommendation >= 0 ? stopRule : s.pulls >= budget ? 'stopped' : undefined)
+    (s.recommendation >= 0 ? stopRule : s.pulls >= budget ? 'completed' : undefined)
 
 const reasonOf =
   (budget: number) =>
   (s: BestArmState, _t: number, status: RunStatus): string | undefined => {
     if (status === 'diverged') return "an arm's rewards have no sum: one is not a number, or both infinities were paid"
-    if (status === 'completed' || status === 'converged')
+    if ((status === 'completed' || status === 'converged') && s.recommendation >= 0)
       return `arm ${s.recommendation} is recommended after ${s.pulls} pulls`
-    return status === 'stopped' ? `the budget of ${budget} pulls is spent with no arm recommended` : undefined
+    return status === 'completed' && s.pulls >= budget
+      ? `the budget of ${budget} pulls is spent with no arm recommended`
+      : undefined
   }
 
 // Each strategy declares the paths of the shared contract that it writes.

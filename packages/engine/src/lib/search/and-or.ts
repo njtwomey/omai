@@ -285,8 +285,8 @@ export function andOrSearchAlgorithm<S, A>(
     },
     done: (s) => {
       if (s.status === 'solved') return 'converged'
-      if (s.status === 'failure') return 'stopped'
-      return s.visited >= maxVisits ? 'stopped' : undefined
+      if (s.status === 'failure') return 'completed'
+      return s.visited >= maxVisits ? 'completed' : undefined
     },
     reason: (s) => {
       if (s.status === 'solved') return 'a plan covers every outcome'
