@@ -6,17 +6,12 @@
  */
 
 import type { Json } from 'omai-engine/base'
-import { maxOf } from 'omai-engine/base'
-import { covarianceEllipse } from 'omai-engine/numerics/geometry'
-import { type Tensor, toFlat } from 'omai-engine/tensor'
+import type { Exposition } from 'omai-engine/exposition'
+import type { Tensor } from 'omai-engine/tensor'
 import type { Derived, Run } from 'omai-engine/trace'
 import { createContext, type ReactElement, type ReactNode, useContext, useMemo } from 'react'
-import { band, lines } from '../../charts/lines.ts'
-import { cartesian, type Layer } from '../../charts/plot.ts'
-import { points } from '../../charts/points.ts'
 import { type Figure, figure } from '../../figure/index.ts'
 import { canProbeAsync } from '../../producer/remote.ts'
-import { categoricalColour } from '../../theme/index.ts'
 import { useByContent } from '../_content.ts'
 import { Chart } from '../Chart.tsx'
 import { FigureChromeProvider, FigureFrame } from '../FigureFrame.tsx'
@@ -24,15 +19,8 @@ import { useColourMode } from '../theme.tsx'
 import { ExpositionView } from '../views/ExpositionView.tsx'
 import { remembered } from './_probe.ts'
 import type { Panel, RowSource } from './layout.ts'
-import {
-  channelFocus,
-  channelLayers,
-  channelMarks,
-  channelNumbers,
-  channelRegions,
-  isProbed,
-  readChannel,
-} from './overlays.ts'
+import { isProbed, readChannel } from './overlays.ts'
+import { type RowChannelSpecs, type RowsProbes, rowsFigure } from './rows.ts'
 import type { LiveSession } from './useSession.ts'
 
 /** The figure every session panel is drawn at unless a {@link PanelFigureProvider} says another: 440 by 320 pixels. */
@@ -163,7 +151,6 @@ export function useRun(live: LiveSession<any, any>): Run {
 }
 
 /** The channels of the rows panel (see the layout's `rows` panel): each read from a path at the viewed step. */
-export type RowChannelSpecs = Pick<Extract<Panel, { kind: 'rows' }>, 'values' | 'size' | 'marks' | 'regions' | 'focus'>
 
 /**
  * One channel of the rows panel at a step, never throwing: a derived path is probed (once per step), a tensor path is
@@ -197,18 +184,6 @@ export function useChannel(
       return { error: e instanceof Error ? e.message : String(e) }
     }
   }, [live.session, t, source?.path, argsKey, version])
-}
-
-// Whether a column looks like class labels: a few distinct whole numbers.
-function looksLikeClasses(ys: ArrayLike<number>): boolean {
-  const seen = new Set<number>()
-  for (let i = 0; i < ys.length; i++) {
-    const v = ys[i] as number
-    if (!Number.isInteger(v)) return false
-    seen.add(v)
-    if (seen.size > 12) return false
-  }
-  return true
 }
 
 /** The one-line note a panel shows in its frame when its probe failed. */
@@ -261,32 +236,20 @@ export function RowsPanel(props: {
   const marksIn = useChannel(live, t, channels.marks)
   const regionsIn = useChannel(live, t, channels.regions)
   const focusIn = useChannel(live, t, channels.focus)
-  const hasChannels = Object.values(channels).some((c) => c !== undefined)
-  const xs = useMemo(() => toFlat(x), [x])
-  const ys = useMemo(() => (y === undefined ? undefined : toFlat(y)), [y])
-  const d = x.shape[1] ?? 1
-  const n = x.shape[0] ?? 0
-  const rowX = useMemo(() => Array.from({ length: n }, (_, i) => xs[i * d] ?? 0), [xs, n, d])
-  const rowY = useMemo(
-    () => Array.from({ length: n }, (_, i) => (d > 1 ? (xs[i * d + 1] ?? 0) : (ys?.[i] ?? 0))),
-    [xs, ys, n, d],
-  )
-  const labels = assignments.value as number[] | undefined
-  const classes = useMemo(
-    () =>
-      ys !== undefined && ((overlay === 'surface' && d > 1) || (hasChannels && d > 1 && looksLikeClasses(ys)))
-        ? Array.from(ys)
-        : undefined,
-    [ys, overlay, d, hasChannels],
-  )
-  const groups = labels ?? classes
-  const centreRows = centres.value as number[][] | undefined
-  const covs = (params.value as { readonly covariances?: number[][][] } | undefined)?.covariances
-  const interval = predictive.value as
-    | { readonly mean: number[]; readonly lower: number[]; readonly upper: number[] }
-    | undefined
-  const fitted = (fit.value as number[] | undefined) ?? interval?.mean
-  const expertRows = (expertLines.value as { readonly lines?: number[][] } | undefined)?.lines
+  const probes: RowsProbes = {
+    assignments: assignments.value,
+    centres: centres.value,
+    params: params.value,
+    fit: fit.value,
+    experts: expertLines.value,
+    predictive: predictive.value,
+    surface: surface.value,
+    values: valuesIn.value,
+    size: sizeIn.value,
+    marks: marksIn.value,
+    regions: regionsIn.value,
+    focus: focusIn.value,
+  }
   const error = [
     assignments,
     centres,
@@ -301,193 +264,22 @@ export function RowsPanel(props: {
     regionsIn,
     focusIn,
   ].find((p) => p.error !== undefined)?.error
-  // The channels' layers: regions beneath, the rows coloured and sized, the focus and the marks over them.
-  const extra = useMemo(() => {
-    if (!hasChannels || d < 2 || byExpert) return undefined
-    const numbers = channelNumbers(valuesIn.value)
-    const sizes = channelNumbers(sizeIn.value)
-    const categories = channelMarks(marksIn.value, n)
-    const focus = channelFocus(focusIn.value)
-    return channelLayers({
-      mode,
-      x: rowX,
-      y: rowY,
-      ...(groups === undefined ? {} : { groups }),
-      ...(numbers === undefined
-        ? {}
-        : {
-            values: {
-              numbers,
-              diverging: channels.values?.diverging === true,
-              ...(channels.values?.range === undefined ? {} : { range: channels.values.range }),
-              ...(channels.values?.label === undefined ? {} : { label: channels.values.label }),
-            },
-          }),
-      ...(sizes === undefined
-        ? {}
-        : { sizes: { numbers: sizes, ...(channels.size?.range === undefined ? {} : { range: channels.size.range }) } }),
-      ...(categories === undefined
-        ? {}
-        : { marks: { categories, ...(channels.marks?.names === undefined ? {} : { names: channels.marks.names }) } }),
-      regions: channelRegions(regionsIn.value),
-      ...(focus === undefined ? {} : { focus }),
-    })
-  }, [
-    hasChannels,
-    d,
-    byExpert,
-    n,
-    mode,
-    rowX,
-    rowY,
-    groups,
-    valuesIn.value,
-    sizeIn.value,
-    marksIn.value,
-    regionsIn.value,
-    focusIn.value,
-    channels.values,
-    channels.size,
-    channels.marks,
-  ])
-  const option = useMemo(() => {
-    const layers: Layer[] =
-      byExpert && labels !== undefined
-        ? // One set per expert so that an expert keeps its colour whichever experts own rows.
-          Array.from(
-            { length: Math.max(expertRows?.length ?? 0, Math.max(-1, maxOf(labels)) + 1) },
-            (_, k) => k,
-          ).flatMap((k) => {
-            const own = labels.flatMap((l, i) => (l === k ? [i] : []))
-            return own.length === 0
-              ? []
-              : [
-                  points(
-                    [
-                      {
-                        x: own.map((i) => rowX[i] ?? 0),
-                        y: own.map((i) => rowY[i] ?? 0),
-                        name: `expert ${k}`,
-                        colour: categoricalColour(k),
-                        opacity: 0.7,
-                      },
-                    ],
-                    { mode },
-                  ),
-                ]
-          })
-        : [points([{ x: rowX, y: rowY, ...(groups === undefined ? {} : { groups }), opacity: 0.7 }], { mode })]
-    if (extra !== undefined) {
-      if (extra.rows !== undefined) layers.splice(0, 1, extra.rows)
-      layers.unshift(...extra.under)
-      layers.push(...extra.over)
-    }
-    if (centreRows !== undefined)
-      layers.push(
-        points(
-          [
-            {
-              x: centreRows.map((c) => c[0] ?? 0),
-              y: centreRows.map((c) => c[1] ?? 0),
-              name: 'centres',
-              size: 16,
-              symbol: 'diamond',
-            },
-          ],
-          { mode, colourOffset: 9 },
-        ),
-      )
-    if (centreRows !== undefined && covs !== undefined && d >= 2) {
-      centreRows.forEach((m, k) => {
-        const c = covs[k]
-        if (c === undefined) return
-        const sigma = [
-          [c[0]?.[0] ?? 0, c[0]?.[1] ?? 0],
-          [c[1]?.[0] ?? 0, c[1]?.[1] ?? 0],
-        ]
-        for (const nStd of [1, 2]) {
-          const flat = toFlat(covarianceEllipse([m[0] ?? 0, m[1] ?? 0], sigma, { nStd, points: 72 }).points)
-          const ex = Array.from({ length: 73 }, (_, i) => flat[(2 * i) % flat.length] ?? 0)
-          const ey = Array.from({ length: 73 }, (_, i) => flat[(2 * i + 1) % flat.length] ?? 0)
-          layers.push(
-            lines(
-              [
-                {
-                  x: ex,
-                  y: ey,
-                  name: `__ring${k}-${nStd}`,
-                  colour: categoricalColour(k),
-                  width: nStd === 1 ? 2 : 1,
-                  dash: nStd === 1 ? 'solid' : 'dashed',
-                },
-              ],
-              { mode },
-            ),
-          )
-        }
-      })
-    }
-    if (d === 1) {
-      const order = rowX.map((_, i) => i).sort((a, b) => (rowX[a] ?? 0) - (rowX[b] ?? 0))
-      const xs = order.map((i) => rowX[i] ?? 0)
-      expertRows?.forEach((line, k) => {
-        layers.push(
-          lines(
-            [
-              {
-                x: xs,
-                y: order.map((i) => line[i] ?? 0),
-                name: `__expert${k}`,
-                colour: categoricalColour(k),
-                width: 1.5,
-              },
-            ],
-            { mode },
-          ),
-        )
-      })
-      if (interval !== undefined)
-        layers.push(
-          band(
-            [
-              {
-                x: xs,
-                lower: order.map((i) => interval.lower[i] ?? 0),
-                upper: order.map((i) => interval.upper[i] ?? 0),
-                name: 'band',
-              },
-            ],
-            { mode, colourOffset: 1 },
-          ),
-        )
-      if (fitted !== undefined)
-        layers.push(
-          lines(
-            [
-              {
-                x: xs,
-                y: order.map((i) => fitted[i] ?? 0),
-                name: byExpert ? 'mixture' : 'fit',
-                ...(byExpert ? { colour: 'fg', width: 3.5 } : {}),
-              },
-            ],
-            { mode, colourOffset: 1 },
-          ),
-        )
-    }
-    return { ...cartesian(layers, { mode, figure: base }), animation: false }
-  }, [rowX, rowY, groups, labels, byExpert, expertRows, centreRows, covs, fitted, interval, d, mode, extra, base])
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the probes change with their values
+  const drawn = useMemo(
+    () => rowsFigure({ overlay, x, ...(y === undefined ? {} : { y }), channels, probes, mode, figure: base }),
+    [overlay, x, y, channels, mode, base, ...Object.values(probes)],
+  )
   // The decision surface is an exposition view (its own frame); the rest is one chart in this panel's frame.
-  if (surface.value !== undefined)
+  if ('surface' in drawn)
     return (
       <FigureChromeProvider chrome={props.chrome}>
         <ExpositionView
-          record={surface.value as never}
+          record={drawn.surface.record as Exposition}
           figure={base}
           title={props.title}
           filename={props.filename}
-          points={rowsOf(xs, d)}
-          {...(groups === undefined ? {} : { labels: groups })}
+          points={drawn.surface.points}
+          {...(drawn.surface.labels === undefined ? {} : { labels: drawn.surface.labels })}
         />
       </FigureChromeProvider>
     )
@@ -499,15 +291,8 @@ export function RowsPanel(props: {
         filename={props.filename}
         {...(error === undefined ? {} : { caption: <Note>unavailable: {error}</Note> })}
       >
-        <Chart figure={base} option={option} />
+        <Chart figure={base} option={drawn.option} />
       </FigureFrame>
     </FigureChromeProvider>
   )
-}
-
-function rowsOf(flat: ArrayLike<number>, width: number): number[][] {
-  const out: number[][] = []
-  for (let i = 0; i + width <= flat.length; i += width)
-    out.push(Array.from({ length: width }, (_, j) => flat[i + j] ?? 0))
-  return out
 }
