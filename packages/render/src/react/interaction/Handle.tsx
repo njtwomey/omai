@@ -42,10 +42,11 @@ export type HandleFill = 'solid' | 'bg' | (string & {})
  * @returns A CSS colour.
  * @example
  * ```ts
- * handleFillOf('solid', 'red') // 'red'
- * handleFillOf(undefined, 'red') // 'var(--wb-bg)'
- * handleFillOf('bg', 'red', true) // 'red'
- * handleFillOf('#fc0', 'red', true) // '#fc0'
+ * import { handleFillOf } from 'omai-render/react'
+ * handleFillOf('solid', 'red') // => 'red'
+ * handleFillOf(undefined, 'red') // => 'var(--wb-bg)'
+ * handleFillOf('bg', 'red', true) // => 'red'
+ * handleFillOf('#fc0', 'red', true) // => '#fc0'
  * ```
  */
 export function handleFillOf(fill: HandleFill | undefined, colour: string, activeSolid = false): string {

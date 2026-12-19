@@ -1,5 +1,5 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": { "rootDir": "src", "noEmit": true, "types": ["node"], "jsx": "react-jsx" },
-  "include": ["src"]
+  "include": ["src", "../render/src/react/css.d.ts"]
 }

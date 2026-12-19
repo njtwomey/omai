@@ -21,7 +21,7 @@ Part of [react](../react.md).
 - function `RowsPanel`: React component: training rows with the model overlay. `src/react/session/RowsPanel.tsx:205` `omai-render/react`
 - function `SamplesPanel`: React component: generated samples over training. `src/react/session/RecordPanels.tsx:426` `omai-render/react`
 - function `ScenePanel`: React component: scene at the viewed step. `src/react/session/RecordPanels.tsx:249` `omai-render/react`
-- function `SessionExport`: React component: page export menu: PNG, SVG, GIF, WebM, tape JSON: `<SessionExport live={live} ... />` `src/react/session/SessionExport.tsx:88` `omai-render/react`
+- function `SessionExport`: React component: page export menu: PNG, SVG, GIF, WebM, tape JSON: `<SessionExport live={live} ... />` `src/react/session/SessionExport.tsx:91` `omai-render/react`
 - function `SessionFigurePanel`: React component: a figure clock played on the page's step and store. `src/react/session/SessionFigurePanel.tsx:30` `omai-render/react`
 - function `SessionPanels`: React component: panels of a layout over a session: `<SessionPanels id="p" live={live} at={at} layout={l} />` `src/react/session/SessionPanels.tsx:116` `omai-render/react`
 - function `SessionPlayer`: React component: play a session with controls: `<SessionPlayer live={live} at={at} onScrub={setAt} />` `src/react/session/SessionPlayer.tsx:52` `omai-render/react`
@@ -30,7 +30,7 @@ Part of [react](../react.md).
 - function `StabilityPanel`: React component: stability region at the viewed step. `src/react/session/RecordPanels.tsx:310` `omai-render/react`
 - function `StripPanel`: React component: token strip at the viewed step. `src/react/session/RecordPanels.tsx:78` `omai-render/react`
 - function `TablePanel`: React component: marked table at the viewed step. `src/react/session/RecordPanels.tsx:110` `omai-render/react`
-- function `TapeView`: React component: draw whatever a session logged: `<TapeView live={live} at={at} onScrub={setAt} />` `src/react/session/TapeView.tsx:68` `omai-render/react`
+- function `TapeView`: React component: draw whatever a session logged: `<TapeView live={live} at={at} onScrub={setAt} />` `src/react/session/TapeView.tsx:58` `omai-render/react`
 - function `TranscriptPanel`: React component: transcript tokens at the viewed step. `src/react/session/RecordPanels.tsx:399` `omai-render/react`
 - function `ZoomPanel`: React component: zoomable grid with minimap and pixel inspector. `src/react/session/ZoomPanel.tsx:76` `omai-render/react`
 - function `panelFigureClock`: The clock of a session layout's generic figure panel: `panelFigureClock(builder, { session, figure })`. `src/react/session/figures.ts:76` `omai-render/react`

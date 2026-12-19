@@ -12,7 +12,7 @@ import { vectorFieldAt, vectorFieldLayers, vectorFieldView } from './fields.ts'
 import { imageGridView, imageStepIndex } from './images.ts'
 import { markedTableModel, markedTableScene } from './marked-tables.ts'
 import { stillOf, viewFor } from './registry.ts'
-import { stripView } from './strips.ts'
+import { stripSpec, stripView } from './strips.ts'
 import { structureStepsScene, structureValueRange } from './structure-steps.ts'
 
 const dataOf = (s: { data?: unknown } | undefined): unknown[] => (s?.data as unknown[] | undefined) ?? []
@@ -93,22 +93,27 @@ describe('the strip view', () => {
   })
 
   it('draws the cells, the tag labels, the path through its cells and the outlined marks', () => {
+    const spec = stripSpec(strip)
+    const marks = spec.panels[0]?.marks ?? []
+    // The tag row's surface, the cells, the tags, the path, the marked column.
+    expect(marks.map((m) => m.kind)).toEqual(['rects', 'rects', 'text', 'line', 'line'])
+    const tags = marks[2] as unknown as { text: string[]; y: number[] }
+    expect([tags.text, tags.y]).toEqual([
+      ['DET', 'N', 'V'],
+      [2, 2, 2],
+    ])
+    // The path is in rows from the top: position 2 is on the verb track, row 1.
+    expect((marks[3] as unknown as { y: number[] }).y).toEqual([0, 0, 1])
+    // Position 2 is outlined over every row, in the danger colour.
+    expect(marks[4]).toMatchObject({ x: [1.5, 2.5, 2.5, 1.5, 1.5], y: [-0.5, -0.5, 2.5, 2.5, -0.5], colour: 'danger' })
     const option = stripView(strip) as { xAxis: { data?: string[] }[]; yAxis: { data?: string[] }[] }
-    const names = seriesOf(option).map((s) => s.name)
-    expect(names).toEqual(['__matrix', '__tags', '__path', '__cellShapes'])
     expect(option.xAxis[0]?.data).toEqual(['the', 'cat', 'sat'])
-    // Rows are listed bottom-up: the tag row first, then the tracks reversed.
-    expect(option.yAxis[0]?.data).toEqual(['tag', 'verb', 'noun'])
-    const path = seriesOf(option).find((s) => s.name === '__path')
-    // Position 2's path is the verb track, the second row from the top, at category index 1.
-    expect((dataOf(path) as [number, number][]).map((p) => p[1])).toEqual([2, 2, 1])
-    const tags = seriesOf(option).find((s) => s.name === '__tags')
-    expect(tags?.data).toHaveLength(3)
+    expect(option.yAxis[0]?.data).toEqual(['noun', 'verb', 'tag'])
   })
 
   it('draws a strip of nothing but tracks without tags, path or marks as the cells alone', () => {
     const plain = stripRecord({ tokens: ['a'], tracks: [{ name: 'p', values: [1] }] })
-    expect(seriesOf(stripView(plain)).map((s) => s.name)).toEqual(['__matrix'])
+    expect(stripSpec(plain).panels[0]?.marks.map((m) => m.kind)).toEqual(['rects'])
   })
 })
 

@@ -7,7 +7,7 @@ import type { EChartsOption } from 'echarts'
 import { maxOf, minOf } from 'omai-engine/base'
 import { type Figure, figure as makeFigure } from '../figure/figure.ts'
 import { sequentialRamp } from '../theme/palettes.ts'
-import { type ColourMode, tokens } from '../theme/tokens.ts'
+import { type ColourMode, defaultMode, tokens } from '../theme/tokens.ts'
 import { chartFrame } from './plot.ts'
 
 /**
@@ -33,7 +33,7 @@ export function calendarHeatmap(
     readonly label?: string
   } = {},
 ): EChartsOption {
-  const fig = options.figure ?? makeFigure({ mode: options.mode ?? 'light' })
+  const fig = options.figure ?? makeFigure({ mode: options.mode ?? defaultMode })
   const mode = options.mode ?? fig.mode
   const t = tokens(mode)
   const year = options.year ?? Number((days[0]?.date ?? '2026').slice(0, 4))
@@ -103,7 +103,7 @@ export function candlestickChart(
     readonly average?: number
   } = {},
 ): EChartsOption {
-  const fig = options.figure ?? makeFigure({ mode: options.mode ?? 'light' })
+  const fig = options.figure ?? makeFigure({ mode: options.mode ?? defaultMode })
   const mode = options.mode ?? fig.mode
   const t = tokens(mode)
   const up = '#3fa66b'

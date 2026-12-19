@@ -8,7 +8,7 @@ import { type Paint, projectLayers, type Scene, type SceneNode, type Style } fro
 import { type MathMacros, mathTspans } from '../maths/inline.ts'
 import { macros as sharedMacros } from '../maths/macros.ts'
 import { texToHtml } from '../maths/tex.ts'
-import { type ColourMode, resolvePaint } from '../theme/tokens.ts'
+import { type ColourMode, defaultMode, resolvePaint } from '../theme/tokens.ts'
 import { arrowHeadPoints, roundedPathData, smoothPathData, straightPathData } from './paths.ts'
 import { pngDataUrl } from './png.ts'
 
@@ -154,7 +154,7 @@ export interface SceneSvgOptions {
  * ```
  */
 export function sceneToSvg(scene: Scene, options: SceneSvgOptions = {}): string {
-  const mode = options.mode ?? 'light'
+  const mode = options.mode ?? defaultMode
   const s = projectLayers(scene)
   const width = options.width ?? s.width
   const height = options.height ?? (options.width === undefined ? s.height : (s.height * width) / s.width)

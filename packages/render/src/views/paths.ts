@@ -13,7 +13,8 @@ import { band, lines } from '../charts/lines.ts'
 import { type AxisSpec, cartesian, type Layer, layer } from '../charts/plot.ts'
 import { points } from '../charts/points.ts'
 import { gridSpec } from '../figure/grid.ts'
-import { limitsOf, nearestIndex, short, type ViewOptions, viewFigure, viewMode, wantsLog } from './_view.ts'
+import { nearestIndex, wantsLog } from '../figure/limits.ts'
+import { limitsOf, short, type ViewOptions, viewFigure, viewMode } from './_view.ts'
 
 /** Options of {@link regularisationPathView}. */
 export interface PathViewOptions extends ViewOptions {

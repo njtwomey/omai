@@ -35,7 +35,7 @@ describe('layoutParts', () => {
     },
   }
 
-  it('draws every panel it can at the step, headless, and leaves the tape out', () => {
+  it('draws every panel it can at the step, headless, the tape as what it holds', () => {
     const parts = layoutParts(
       [
         { kind: 'curves', paths: ['loss'] },
@@ -47,9 +47,28 @@ describe('layoutParts', () => {
       ctx as never,
       2,
     )
-    // The weight is logged as a summary: its series are drawn, the tensor panel (element by element) has nothing yet.
-    expect(parts.map((p) => p.title)).toEqual(['loss', 'w', 'marker'])
+    // The weight is logged as a summary: its series are drawn, the tensor panel (element by element) has nothing yet;
+    // the tape panel draws the metrics and the weight's norm.
+    expect(parts.map((p) => p.title)).toEqual(['loss', 'w', 'marker', 'metrics', '‖w‖'])
     expect(parts.every((p) => p.svg.startsWith('<svg') && p.width === 200)).toBe(true)
+  })
+
+  it('draws an inner session as its own layout over the inner run made for the step', () => {
+    const inner = {
+      count: { method: count, options: ({ t }: { t: number }) => ({ steps: t + 2, logs: 'all' as const }) },
+    }
+    const panel = {
+      kind: 'inner' as const,
+      name: 'count',
+      title: 'inner',
+      layout: [{ kind: 'curves' as const, paths: ['loss'] }],
+    }
+    const own = layoutParts([panel], { ...ctx, inner } as never, 2)
+    expect(own.map((p) => p.title)).toEqual(['inner · loss'])
+    // Following the outer cursor: one inner run made at the outer head, viewed at the outer step.
+    const outer = layoutParts([{ ...panel, follow: 'outer' as const }], { ...ctx, inner } as never, 1)
+    expect(outer).toHaveLength(1)
+    expect(layoutParts([panel], ctx as never, 2)).toEqual([])
   })
 
   it('sets the parts in a page under their titles, framed by pageSvg', () => {

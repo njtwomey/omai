@@ -13,7 +13,7 @@ import { textWidth } from '../charts/_header.ts'
 import type { Rect } from '../figure/figure.ts'
 import { formatNumber } from '../theme/format.ts'
 import { interpolateColours } from '../theme/palettes.ts'
-import { tokens } from '../theme/tokens.ts'
+import { type ColourMode, resolvePaint, tokens } from '../theme/tokens.ts'
 import { fraction } from './_scales.ts'
 import { fitPolygons, pathPolygons } from './_symbol.ts'
 import {
@@ -685,6 +685,47 @@ function textCellNodes(fig: ResolvedFigure): SceneNode[] {
   })
 }
 
+// A paint of a scene cell as the figure's colour mode makes it, so the cell keeps the figure's mode whatever mode the
+// whole scene is later written in (a light figure in a dark export stays light, R6).
+const inMode = (p: Paint | undefined, mode: ColourMode): Paint | undefined =>
+  p === undefined ? undefined : (resolvePaint(p, mode) as Paint)
+
+// A scene node with its theme tokens resolved for a mode, the renderers' defaults (`fg` for an unpainted shape, line or
+// text) made explicit; 3-D layers are left to the renderer.
+function nodeInMode(n: SceneNode, mode: ColourMode): SceneNode {
+  switch (n.kind) {
+    case 'group':
+      return { ...n, children: n.children.map((c) => nodeInMode(c, mode)) }
+    case 'text':
+    case 'tex':
+      return { ...n, fill: inMode(n.fill ?? 'fg', mode) as Paint }
+    case 'image':
+    case 'layer3d':
+      return n
+    case 'line':
+      return {
+        ...n,
+        stroke: inMode(n.stroke ?? 'fg', mode) as Paint,
+        ...(n.fill === undefined ? {} : { fill: inMode(n.fill, mode) as Paint }),
+      }
+    case 'path':
+      if (n.closed !== true)
+        return {
+          ...n,
+          stroke: inMode(n.stroke ?? 'fg', mode) as Paint,
+          ...(n.fill === undefined ? {} : { fill: inMode(n.fill, mode) as Paint }),
+        }
+      break
+  }
+  const bare = n.fill === undefined && n.stroke === undefined
+  return {
+    ...n,
+    ...(bare ? { fill: inMode('fg', mode) as Paint } : {}),
+    ...(n.fill === undefined ? {} : { fill: inMode(n.fill, mode) as Paint }),
+    ...(n.stroke === undefined ? {} : { stroke: inMode(n.stroke, mode) as Paint }),
+  }
+}
+
 // Each scene cell: the scene's nodes, scaled into its box (its background first), and its title above it.
 function sceneCellNodes(fig: ResolvedFigure): SceneNode[] {
   const t = tokens(fig.mode)
@@ -694,9 +735,8 @@ function sceneCellNodes(fig: ResolvedFigure): SceneNode[] {
       s.background === undefined || s.background === 'none'
         ? []
         : [{ kind: 'rect', x: 0, y: 0, width: s.width, height: s.height, fill: s.background }]
-    const nodes: SceneNode[] = [
-      { kind: 'group', translate: [c.box.x, c.box.y], scale: c.scale, children: [...back, ...s.children] },
-    ]
+    const children = [...back, ...s.children].map((n) => nodeInMode(n, fig.mode))
+    const nodes: SceneNode[] = [{ kind: 'group', translate: [c.box.x, c.box.y], scale: c.scale, children }]
     if (c.title !== undefined)
       nodes.push({
         kind: 'text',

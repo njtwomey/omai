@@ -60,7 +60,7 @@ describe('colours owned by the figure', () => {
     )
     const marks = r.panels[0]?.marks ?? []
     const colours = marks.map((m) => ('colour' in m ? m.colour : undefined))
-    expect(colours).toEqual(['#123456', '#1f77b4', '#ff7f0e', '#2ca02c', '#737373'])
+    expect(colours).toEqual(['#123456', '#1f77b4', '#ff7f0e', '#2ca02c', '#a3a3a3'])
     expect(r.legend.entries.map((e) => [e.label, e.icon])).toEqual([
       ['own', 'line'],
       ['x', 'points'],
@@ -400,5 +400,43 @@ describe('stage 2 axis and mark options', () => {
     const dimmed = at([0, 1])
     expect(dimmed).not.toEqual(full)
     expect(at([0, 3])).toEqual(full)
+  })
+})
+
+describe('a line on a log scale', () => {
+  it('skips the points the scale cannot show and joins their neighbours, and still breaks at a value that is no number', () => {
+    const r = resolveFigure(
+      figureSpec({
+        figure: fig,
+        scales: { y: { kind: 'log' } },
+        panels: [{ id: 'p', marks: [lineMark({ x: [1, 2, 3, 4, 5], y: [10, 0, 1, Number.NaN, -1] })] }],
+      }),
+    )
+    const m = r.panels[0]?.marks[0]
+    if (m?.kind !== 'line') throw new Error('no line')
+    expect([m.x, m.y]).toEqual([
+      [1, 3, 4],
+      [10, 1, Number.NaN],
+    ])
+  })
+})
+
+describe('room for the names of a band y axis', () => {
+  const spec = (names: readonly string[]): FigureSpec =>
+    figureSpec({
+      figure: fig,
+      scales: { y: { kind: 'band', domain: names } },
+      panels: [{ id: 'p', marks: [pointMark({ x: names.map((_, i) => i), y: names })] }],
+    })
+
+  it('moves the panel right when the names are wider than the padding, so they stay on the figure', () => {
+    const short = resolveFigure(spec(['a', 'b']))
+    const long = resolveFigure(spec(['Aberdeen (n = 24)', 'Bristol (n = 35)']))
+    const s = short.panels[0]?.rect
+    const l = long.panels[0]?.rect
+    expect(s?.x).toBe(fig.padding.left)
+    expect(l?.x ?? 0).toBeGreaterThan(fig.padding.left + 40)
+    // The right edge stays where it was.
+    expect((l?.x ?? 0) + (l?.width ?? 0)).toBe((s?.x ?? 0) + (s?.width ?? 0))
   })
 })

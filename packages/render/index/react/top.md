@@ -40,7 +40,7 @@ Part of [react](../react.md).
 - function `useTicker`: React hook: frame ticks from the animation clock while playing. `src/react/ticker.ts:21` `omai-render/react`
 - function `useTimelinePlayback`: React hook: play a Timeline, giving the frame to draw: `useTimelinePlayback(timeline)` `src/react/usePlayback.ts:53` `omai-render/react`
 - function `useTokens`: React hook: design tokens of the current colour mode. `src/react/theme.tsx:251` `omai-render/react`
-- function `waitForSettled`: Wait until every `data-omai-state` figure under an element is ready, idle or failed: `await waitForSettled(root)` `src/react/settled.ts:202` `omai-render/react`
+- function `waitForSettled`: Wait until every `data-omai-state` figure under an element is ready, idle or failed: `await waitForSettled(root)` `src/react/settled.ts:203` `omai-render/react`
 
 - structure `OmaiState`: Where a live figure is: 'preparing', 'idle', 'ready' or 'failed' (`data-omai-state`) `src/react/settled.ts:38` `omai-render/react`
 - structure `PlayStatus`: Where a session is: 'preparing', 'ready' or 'running' (`live.status`) `src/react/start.ts:31` `omai-render/react`

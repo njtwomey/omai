@@ -48,6 +48,52 @@ export function extentOf(values: Iterable<number>): Range | undefined {
 }
 
 /**
+ * Whether values are best shown on a log scale: all positive and finite, and spanning more than a decade and a half
+ * (the largest over thirty times the smallest).
+ *
+ * @param values - The values.
+ * @returns True when a log scale suits them.
+ * @example
+ * ```ts
+ * import { wantsLog } from 'omai-render/figure'
+ * [wantsLog([0.001, 0.01, 1]), wantsLog([1, 2, 3]), wantsLog([0, 10, 1000])] // => [true, false, false]
+ * ```
+ */
+export function wantsLog(values: readonly number[]): boolean {
+  if (values.length < 2 || !values.every((v) => v > 0 && Number.isFinite(v))) return false
+  const [lo, hi] = extentOf(values) ?? [1, 1]
+  return hi / lo > 30
+}
+
+/**
+ * The index of the value nearest a target, measured on a log scale when `log` (so 1 is nearer 10 than 0.01 is only
+ * when it is, in decades); the first of equally near ones.
+ *
+ * @param values - The values (any order).
+ * @param target - The target.
+ * @param log - Measure in logarithms (default false); values at or below zero count as 1e-300.
+ * @returns The index (0 when there are no values).
+ * @example
+ * ```ts
+ * import { nearestIndex } from 'omai-render/figure'
+ * [nearestIndex([1, 10, 100], 40), nearestIndex([1, 10, 100], 40, true)] // => [1, 2]
+ * ```
+ */
+export function nearestIndex(values: readonly number[], target: number, log = false): number {
+  const f = (v: number): number => (log ? Math.log(Math.max(v, 1e-300)) : v)
+  let best = 0
+  let gap = Number.POSITIVE_INFINITY
+  for (const [i, v] of values.entries()) {
+    const d = Math.abs(f(v) - f(target))
+    if (d < gap) {
+      gap = d
+      best = i
+    }
+  }
+  return best
+}
+
+/**
  * The smallest range containing every given range (skipping missing ones).
  *
  * @param ranges - Ranges or `undefined`.
@@ -130,7 +176,7 @@ export interface FitRangeOptions {
  * ```ts
  * import { fitRange } from 'omai-render/figure'
  * fitRange([0.13, 0.92, Number.NaN]) // => [0, 1]
- * fitRange([]) // => [-1.2, 1.2]
+ * fitRange([]) // => [-2, 2]
  * fitRange([3, 7], [0, 1], 0.05, { includeZero: true }) // => [0, 8]
  * fitRange([2, 2], [0, 1], 0.05, { nice: false }) // => [1, 3]
  * ```

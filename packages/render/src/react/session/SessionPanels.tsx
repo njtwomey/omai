@@ -7,16 +7,15 @@
  */
 
 import { isExposition } from 'omai-engine/exposition'
-import { arange, type Tensor, toFlat } from 'omai-engine/tensor'
+import type { Tensor } from 'omai-engine/tensor'
 import type { Run } from 'omai-engine/trace'
 import { type ReactNode, useMemo } from 'react'
 import type { Figure } from '../../figure/index.ts'
 import type { LinkStore } from '../../figure/linking.ts'
 import type { FigureClock } from '../../spec/clock.ts'
 import { type FigureSpec, figureSpec } from '../../spec/spec.ts'
-import { type MatrixMark, matrixMarksView } from '../../views/matrix-marks.ts'
+import type { MatrixMark } from '../../views/matrix-marks.ts'
 import { saveBlob } from '../_download.ts'
-import { Chart } from '../Chart.tsx'
 import { FigureFrame } from '../FigureFrame.tsx'
 import { STATE_ATTRIBUTE, settledStateOf } from '../settled.ts'
 import { useColourMode } from '../theme.tsx'
@@ -31,6 +30,7 @@ import {
   seriesSpec,
   sweepSeek,
   sweepSpec,
+  tensorMarked,
   tensorSpec,
   trajectorySpec,
 } from './channels.ts'
@@ -527,8 +527,8 @@ function TrajectoryView(props: {
   return <PlayedFigure clock={clock} figure={figure} title={props.title} filename={props.filename} />
 }
 
-// A tensor path at the viewed step: as cells (a vector one row, a matrix as is, a deeper tensor by its last axis); with
-// labels or marks (fixed, or probed at the viewed step), labelled cells with the marks over them.
+// A tensor path at the viewed step, played on the clock: as cells (a vector one row, a matrix as is, a deeper tensor by
+// its last axis); with labels or marks (fixed, or probed at the viewed step), labelled cells with the marks over them.
 function TensorView(props: {
   // biome-ignore lint/suspicious/noExplicitAny: the host is generic over methods
   readonly live: LiveSession<any, any>
@@ -540,30 +540,14 @@ function TensorView(props: {
 }): ReactNode {
   const base = usePanelFigure()
   const { live, panel, t } = props
-  const mode = useColourMode()
   const run = useRun(live)
   const at = useMemo(() => tensorAt(run, panel.path, t), [run, panel.path, t])
-  const marked =
-    panel.rowLabels !== undefined ||
-    panel.colLabels !== undefined ||
-    panel.marks !== undefined ||
-    panel.marksPath !== undefined
-  const played = useChannelClock(props.head, (view) => tensorSpec(run, panel, view), [run, panel])
-  const probedMarks = useProbe(live, t, marked ? panel.marksPath : undefined, panel.marksArgs)
-  const option = useMemo(() => {
-    if (!marked || at?.values === undefined) return undefined
-    const width = at.shape.length >= 2 ? (at.shape[at.shape.length - 1] ?? 1) : at.values.length
-    const values = at.values
-    const z = toFlat(arange(Math.ceil(values.length / width))).map((r) => [...values.slice(r * width, (r + 1) * width)])
-    const probed = Array.isArray(probedMarks.value) ? (probedMarks.value as MatrixMark[]) : []
-    return matrixMarksView(z, {
-      mode,
-      figure: base,
-      marks: [...(panel.marks ?? []), ...probed],
-      ...(panel.rowLabels === undefined ? {} : { rowLabels: panel.rowLabels }),
-      ...(panel.colLabels === undefined ? {} : { colLabels: panel.colLabels }),
-    })
-  }, [at, mode, marked, panel, probedMarks.value, base])
+  const probedMarks = useProbe(live, t, tensorMarked(panel) ? panel.marksPath : undefined, panel.marksArgs)
+  const probed = useMemo(
+    () => (Array.isArray(probedMarks.value) ? (probedMarks.value as MatrixMark[]) : []),
+    [probedMarks.value],
+  )
+  const played = useChannelClock(props.head, (view) => tensorSpec(run, panel, view, probed), [run, panel, probed])
   const title = `${props.title} at step ${at?.step ?? t}${at === undefined ? '' : ` (${at.shape.join('×')})`}`
   if (at?.values === undefined)
     return (
@@ -571,17 +555,14 @@ function TensorView(props: {
         <div className="h-full" />
       </FigureFrame>
     )
-  if (!marked)
-    return <PlayedFigure clock={played.clock} figure={played.figure} title={title} filename={props.filename} />
   return (
-    <FigureFrame
-      figure={base}
+    <PlayedFigure
+      clock={played.clock}
+      figure={played.figure}
       title={title}
       filename={props.filename}
       {...(probedMarks.error === undefined ? {} : { caption: <Note>marks unavailable: {probedMarks.error}</Note> })}
-    >
-      <Chart figure={base} option={option ?? {}} />
-    </FigureFrame>
+    />
   )
 }
 

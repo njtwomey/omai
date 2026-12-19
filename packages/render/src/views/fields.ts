@@ -10,6 +10,7 @@ import { vectorField as arrows, fieldArrows, streamlines } from '../charts/field
 import { lines } from '../charts/lines.ts'
 import { cartesian, type Layer } from '../charts/plot.ts'
 import { points } from '../charts/points.ts'
+import { defaultMode } from '../theme/tokens.ts'
 import { ariaOf, type ViewOptions, viewFigure } from './_view.ts'
 
 /** Options of {@link vectorFieldView} and {@link vectorFieldLayers}. */
@@ -128,7 +129,7 @@ function trace(
  * ```
  */
 export function vectorFieldLayers(record: VectorField, options: VectorFieldViewOptions = {}): Layer[] {
-  const mode = options.mode ?? options.figure?.mode ?? 'light'
+  const mode = options.mode ?? options.figure?.mode ?? defaultMode
   const f = vectorFieldAt(record)
   const x: [number, number] = [record.x[0] ?? 0, record.x[record.x.length - 1] ?? 1]
   const y: [number, number] = [record.y[0] ?? 0, record.y[record.y.length - 1] ?? 1]

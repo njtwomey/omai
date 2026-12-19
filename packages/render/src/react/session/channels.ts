@@ -1,7 +1,8 @@
 /**
  * The tape panels as figure specs at a step: curves (with their families: many runs and their mean, bands, a truth line,
  * reference slopes, event marks), the trials of a sweep and its interval strip, the elements of a tensor path as
- * series, trajectories in the plane over a probed surface, and an unmarked tensor as cells. Each builder is pure: the
+ * series, trajectories in the plane over a probed surface, and a tensor as cells (labelled, with marks over it, when the
+ * panel asks). Each builder is pure: the
  * tape (or the tapes of a comparison), the panel and the viewed step in, a `FigureSpec` out, so a panel plays them as a
  * figure clock on the page's step and exports them headless like any other figure. Each also says which recorded step a
  * click on its x axis seeks.
@@ -27,6 +28,7 @@ import {
 } from '../../spec/spec.ts'
 import type { ColourMode } from '../../theme/tokens.ts'
 import { parameterCurves, stepPositions } from '../../trace/tensors.ts'
+import { type MatrixMark, matrixMarksSpec } from '../../views/matrix-marks.ts'
 import { leaf, sweepTrials } from './compare.ts'
 import { type FamilyOptions, hasFamily, type LabelledRun, logAxes } from './families.ts'
 import type { Panel, ReferenceSlope } from './layout.ts'
@@ -552,22 +554,37 @@ export function trajectorySpec(
 type TensorPanel = Extract<Panel, { kind: 'tensor' }>
 
 /**
- * The figure of an unmarked tensor panel at a step: the tensor's values as cells (a vector one row, a matrix as it is,
- * a deeper tensor by its last axis), row 0 at the top, written in when there are 36 cells or fewer; undefined while
- * nothing is recorded.
+ * The figure of a tensor panel at a step: the tensor's values as cells (a vector one row, a matrix as it is, a deeper
+ * tensor by its last axis), row 0 at the top. Unmarked, the cells are written in when there are 36 or fewer; with
+ * labels or marks (the panel's own, and `probed`, those its marks probe gave at the step), labelled cells with the
+ * marks over them. Undefined while nothing is recorded.
  *
  * @param run - The tape.
  * @param panel - The tensor panel.
  * @param view - The viewed step, the colour mode and the figure.
+ * @param probed - The marks probed at the step (default none).
  * @returns The figure spec, or undefined.
  */
-export function tensorSpec(run: Run, panel: TensorPanel, view: ChannelView): FigureSpec | undefined {
+export function tensorSpec(
+  run: Run,
+  panel: TensorPanel,
+  view: ChannelView,
+  probed: readonly MatrixMark[] = [],
+): FigureSpec | undefined {
   const at = tensorAt(run, panel.path, view.t)
   if (at?.values === undefined) return undefined
   const values = at.values
   const width = at.shape.length >= 2 ? (at.shape[at.shape.length - 1] ?? 1) : values.length
   const rows = Math.max(1, Math.ceil(values.length / width))
   const z = toFlat(arange(rows)).map((r) => values.slice(r * width, (r + 1) * width))
+  if (tensorMarked(panel))
+    return matrixMarksSpec(z, {
+      mode: view.mode,
+      figure: view.figure,
+      marks: [...(panel.marks ?? []), ...probed],
+      ...(panel.rowLabels === undefined ? {} : { rowLabels: panel.rowLabels }),
+      ...(panel.colLabels === undefined ? {} : { colLabels: panel.colLabels }),
+    })
   const names = (n: number): string[] => toFlat(arange(n)).map(String)
   return plotSpec(
     [cellMark(z, { labels: values.length <= 36 })],
@@ -577,5 +594,20 @@ export function tensorSpec(run: Run, panel: TensorPanel, view: ChannelView): Fig
       y: { ...axisScale({ scale: 'category', inverse: true }), domain: names(rows) } as PositionScale,
       colour: { kind: 'sequential' },
     },
+  )
+}
+
+/**
+ * Whether a tensor panel draws labelled cells with marks: it names its rows or columns, or gives or probes marks.
+ *
+ * @param panel - The tensor panel.
+ * @returns Whether it is marked.
+ */
+export function tensorMarked(panel: TensorPanel): boolean {
+  return (
+    panel.rowLabels !== undefined ||
+    panel.colLabels !== undefined ||
+    panel.marks !== undefined ||
+    panel.marksPath !== undefined
   )
 }

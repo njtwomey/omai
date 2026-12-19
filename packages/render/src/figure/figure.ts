@@ -6,6 +6,7 @@
 
 import { OmaiError } from 'omai-engine/base'
 import type { ColourMode } from '../theme/tokens.ts'
+import { defaultMode } from '../theme/tokens.ts'
 
 /** Where a figure will be shown; each medium has a default width, aspect and type size. */
 export type Medium = 'page' | 'blog' | 'slide' | 'thumbnail'
@@ -128,7 +129,7 @@ export function figure(options: FigureOptions = {}): Figure {
     aspect,
     padding,
     fontSize: options.fontSize ?? d.fontSize,
-    mode: options.mode ?? 'light',
+    mode: options.mode ?? defaultMode,
     ...(options.title === undefined ? {} : { title: options.title }),
   }
 }

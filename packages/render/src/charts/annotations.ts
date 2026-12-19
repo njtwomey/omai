@@ -6,7 +6,7 @@
 
 import type { SeriesOption } from 'echarts'
 import { maxOf, minOf } from 'omai-engine/base'
-import { type ColourMode, tokens } from '../theme/tokens.ts'
+import { type ColourMode, defaultMode, tokens } from '../theme/tokens.ts'
 import { colourFor } from './_data.ts'
 import { deferMode, isModeless } from './_mode.ts'
 import { type Layer, layer } from './plot.ts'
@@ -56,7 +56,7 @@ export function annotations(
   options: { readonly mode?: ColourMode; readonly colour?: string; readonly fontSize?: number } = {},
 ): Layer {
   if (isModeless(options)) return deferMode((mode) => annotations(notes, { ...options, mode }))
-  const mode = options.mode ?? 'light'
+  const mode = options.mode ?? defaultMode
   const t = tokens(mode)
   const colour = options.colour === undefined ? t.fg : colourFor(options.colour, mode, 0)
   const arrows = notes.arrows ?? []

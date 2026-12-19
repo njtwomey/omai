@@ -27,7 +27,7 @@ import { type PointSet, points } from '../charts/points.ts'
 import { gridSpec } from '../figure/grid.ts'
 import { formatNumber, formatPercent } from '../theme/format.ts'
 import type { ColourMode } from '../theme/tokens.ts'
-import { outlined, short, type ViewFrames, type ViewOptions, viewFigure } from './_view.ts'
+import { short, type ViewFrames, type ViewOptions, viewFigure } from './_view.ts'
 import {
   classIndices,
   classPointSets,
@@ -379,7 +379,10 @@ function stepPoints(data: StageData, classes: readonly string[] | undefined, mod
       ],
       { mode },
     )
-  return outlined(points(classPointSets(data.rows, [0, 1], data.labels, classes), { mode }), mode, 0.6)
+  return points(classPointSets(data.rows, [0, 1], data.labels, classes), {
+    mode,
+    outline: { colour: 'fg', width: 0.6 },
+  })
 }
 
 /** An axis label for a column, with its share of the variance when it is a projection's component. */
@@ -540,12 +543,10 @@ export function pipelineSurfaceView(step: PipelineStep, options: PipelineSurface
     const rows = surface.rows
     if (rows !== undefined)
       layers.push(
-        outlined(
-          points(classPointSets(rows.points, [0, 1], rows.labels, surface.classes ?? rows.classes, {}, loss.values), {
-            mode,
-          }),
+        points(classPointSets(rows.points, [0, 1], rows.labels, surface.classes ?? rows.classes, {}, loss.values), {
           mode,
-        ),
+          outline: { colour: 'fg', width: 0.9 },
+        }),
       )
     title = `expected ${loss.name}; rows sized by their own`
   } else {

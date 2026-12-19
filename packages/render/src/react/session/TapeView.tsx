@@ -13,7 +13,7 @@ import { lines } from '../../charts/lines.ts'
 import { cartesian } from '../../charts/plot.ts'
 import { figure } from '../../figure/index.ts'
 import { episodeCurves } from '../../trace/episodes.ts'
-import { metricCurves, metricNames } from '../../trace/metrics.ts'
+import { metricCurves, metricGroups, metricNames } from '../../trace/metrics.ts'
 import { Chart } from '../Chart.tsx'
 import { FigureChromeProvider, FigureFrame } from '../FigureFrame.tsx'
 import { SceneView } from '../SceneView.tsx'
@@ -45,16 +45,6 @@ export interface TapeViewProps<S, C extends Config> {
   readonly children?: ReactNode
   /** Draw the figures' frames without their buttons (default true; a `PanelFigureProvider` above may say). */
   readonly chrome?: boolean
-}
-
-function groupByPrefix(names: readonly string[]): Map<string, string[]> {
-  const out = new Map<string, string[]>()
-  for (const n of names) {
-    const i = n.lastIndexOf('/')
-    const prefix = i < 0 ? '' : n.slice(0, i)
-    out.set(prefix, [...(out.get(prefix) ?? []), n])
-  }
-  return out
 }
 
 /**
@@ -92,7 +82,7 @@ export function TapeChannels<S, C extends Config>(
   const run = useMemo(() => s.run(), [s, live.version])
   const head = s.t
   const viewed = at === null ? head : Math.min(at, head)
-  const groups = useMemo(() => groupByPrefix(metricNames(run)), [run])
+  const groups = useMemo(() => metricGroups(metricNames(run)), [run])
   const tensorNames = useMemo(
     () => [...new Set(run.events.flatMap((e) => (e.type === 'tensor' ? [e.name] : [])))],
     [run],

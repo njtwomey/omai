@@ -28,6 +28,11 @@ const ROOT_EXCLUDE: Record<string, readonly string[]> = {
   render: ['react'],
   meta: ['react', 'extract', 'modules', 'node'],
 }
+// Parts left out of the package root that still get a loader in the module map, so the example runner resolves their
+// imports (`omai-render/react`: its examples run in Node with scripts/css-hook.mjs, which empties stylesheet imports).
+const LOADER_ONLY: Record<string, readonly string[]> = {
+  render: ['react'],
+}
 
 const check = process.argv.includes('--check')
 const outputs = new Map<string, string>()
@@ -145,7 +150,7 @@ function flat(
           : `export * from './${part}/index.ts'`,
       )
       entries.push(`${name}/${part}`)
-    }
+    } else if ((LOADER_ONLY[pkg] ?? []).includes(part)) entries.push(`${name}/${part}`)
   }
   outputs.set(join(src, 'index.ts'), barrel(src, rootLines))
   entries.push(name)
