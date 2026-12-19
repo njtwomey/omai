@@ -48,12 +48,10 @@ import {
 import {
   type Algorithm,
   type ChannelTable,
+  channelSchema,
   channels,
   type ObservationOf,
-  type RealSteps,
   type Steps,
-  stepChannels,
-  type TensorSteps,
 } from '../trace/index.ts'
 import { contributionsOf, matrixTensor } from './_chains.ts'
 import { mm, pinvRows, thinSvd, tr } from './_linear.ts'
@@ -63,8 +61,10 @@ import {
   PLS_FIT,
   PLS_PREDICT,
   PLS_REGRESSION_PREDICT,
+  type PlsChannels,
   type PlsFitChannels,
   type PlsPredictChannels,
+  plsChannels,
   type ScoreRegressorAnswers,
   type StandardisedRegressorPredictChannels,
 } from './channels.ts'
@@ -177,26 +177,6 @@ export interface PlsOptions {
   readonly tol?: number
 }
 
-/** What {@link plsAlgorithm} writes. */
-export interface PlsChannels {
-  readonly correlation: RealSteps
-  readonly xWeights: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link plsAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { plsChannels } from 'omai-engine/decomposition'
- * Object.keys(plsChannels) // => ['correlation', 'xWeights']
- * ```
- */
-export const plsChannels: ChannelTable<PlsChannels> = {
-  correlation: stepChannels.real('the correlation between the x and y scores of the component just found'),
-  xWeights: stepChannels.float64('the x weights found so far', 'k', 'p'),
-}
-
 /**
  * NIPALS for PLS regression, PLS canonical and CCA (scikit-learn's `_PLS`) as a traced {@link Algorithm}, one component
  * per step: the first pair of singular vectors of the residual cross-covariance by the power method, the scores, the
@@ -236,12 +216,7 @@ export function plsAlgorithm(
   return {
     name: `pls-${variant}`,
     config: { variant, k },
-    schema: channels({
-      metrics: {
-        correlation: { description: plsChannels.correlation.description },
-      },
-      tensors: { xWeights: { role: 'state', description: plsChannels.xWeights.description, shape: ['k', 'p'] } },
-    }),
+    schema: channelSchema(plsChannels),
     init: () => ({
       xResidual: x.map((r) => [...r]),
       yResidual: y.map((r) => [...r]),

@@ -16,13 +16,10 @@ import { type Key, permutation } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import {
   type Algorithm,
-  type ChannelTable,
+  channelSchema,
   channels,
   type ObservationOf,
-  type RealSteps,
   runAlgorithm,
-  stepChannels,
-  type TensorSteps,
   toleranceStop,
 } from '../trace/index.ts'
 import {
@@ -50,6 +47,8 @@ import {
   type DictionaryPath,
   MINI_BATCH_DICTIONARY_FIT,
   type MiniBatchDictionaryFitChannels,
+  type MiniBatchDictionaryLearningChannels,
+  miniBatchDictionaryLearningChannels,
   type ObservableTransformer,
 } from './channels.ts'
 import type { DictionaryInit } from './dictionary-learning.ts'
@@ -107,60 +106,7 @@ export interface MiniBatchOptions {
   readonly monitor?: 'batch' | 'full'
 }
 
-/** What {@link miniBatchDictionaryLearningAlgorithm} writes. */
-export interface MiniBatchDictionaryLearningChannels {
-  readonly objective: RealSteps
-  readonly batchCost: RealSteps
-  readonly sparsity: RealSteps
-  readonly coherence: RealSteps
-  readonly change: RealSteps
-  readonly unused: RealSteps
-  readonly dictionary: TensorSteps<'float64'>
-  readonly codes: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link miniBatchDictionaryLearningAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { miniBatchDictionaryLearningChannels } from 'omai-engine/decomposition'
- * Object.keys(miniBatchDictionaryLearningChannels).length // => 8
- * ```
- */
-export const miniBatchDictionaryLearningChannels: ChannelTable<MiniBatchDictionaryLearningChannels> = {
-  objective: stepChannels.real('cost per signal: half the squared residual plus the penalty on the codes', 'lower'),
-  batchCost: stepChannels.real('cost per signal of the minibatch, before the atoms are updated', 'lower'),
-  sparsity: stepChannels.real('mean number of nonzero codes per signal of the batch'),
-  coherence: stepChannels.real('largest absolute cosine between two atoms'),
-  change: stepChannels.real('norm of the atoms change over the number of atoms'),
-  unused: stepChannels.real('atoms replaced because the statistics show no use of them'),
-  dictionary: stepChannels.float64('the atoms, one per row', 'k', 'd'),
-  codes: stepChannels.float64('the codes of the last minibatch', 'm', 'k'),
-}
-
-const SCHEMA = channels({
-  metrics: {
-    objective: {
-      description: miniBatchDictionaryLearningChannels.objective.description,
-      direction: 'lower',
-      quantity: 'objective',
-    },
-    batchCost: { description: miniBatchDictionaryLearningChannels.batchCost.description, direction: 'lower' },
-    sparsity: { description: miniBatchDictionaryLearningChannels.sparsity.description },
-    coherence: { description: miniBatchDictionaryLearningChannels.coherence.description },
-    change: { description: miniBatchDictionaryLearningChannels.change.description, quantity: 'change' },
-    unused: { description: miniBatchDictionaryLearningChannels.unused.description },
-  },
-  tensors: {
-    dictionary: {
-      role: 'param',
-      description: miniBatchDictionaryLearningChannels.dictionary.description,
-      shape: ['k', 'd'],
-    },
-    codes: { role: 'state', description: miniBatchDictionaryLearningChannels.codes.description, shape: ['m', 'k'] },
-  },
-})
+const SCHEMA = channelSchema(miniBatchDictionaryLearningChannels)
 
 /**
  * Online dictionary learning as a traced {@link Algorithm}, one minibatch per step (scikit-learn's

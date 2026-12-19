@@ -24,20 +24,19 @@ import {
 } from '../tensor/index.ts'
 import {
   type Algorithm,
-  type ChannelTable,
+  channelSchema,
   channels,
   divergedIfNotFinite,
   type ObservationOf,
-  type RealSteps,
-  stepChannels,
   steps,
-  type TensorSteps,
   toleranceStop,
 } from '../trace/index.ts'
 import { centred, columnMeans, namingData, projectCentred, thinSvd } from './_linear.ts'
 import {
   FACTOR_ANALYSIS_FIT,
+  type FactorAnalysisChannels,
   type FactorAnalysisFitChannels,
+  factorAnalysisChannels,
   LATENT_PREDICT,
   type LatentAnswers,
   type LatentPredictChannels,
@@ -274,28 +273,6 @@ export interface FactorAnalysisState {
   readonly change: number
 }
 
-/** What {@link factorAnalysisAlgorithm} writes. */
-export interface FactorAnalysisChannels {
-  readonly logLikelihood: RealSteps
-  readonly change: RealSteps
-  readonly components: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link factorAnalysisAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { factorAnalysisChannels } from 'omai-engine/decomposition'
- * Object.keys(factorAnalysisChannels) // => ['logLikelihood', 'change', 'components']
- * ```
- */
-export const factorAnalysisChannels: ChannelTable<FactorAnalysisChannels> = {
-  logLikelihood: stepChannels.real('the log likelihood of the data', 'higher'),
-  change: stepChannels.real('the gain in log likelihood of this step', 'lower'),
-  components: stepChannels.float64('the factor loadings', 'k', 'd'),
-}
-
 /**
  * Factor analysis by sklearn's SVD-based maximum likelihood iteration (Barber 2012, 21.2.2) as a traced {@link Algorithm}:
  * each step takes the SVD of the noise-scaled data, sets the loadings from its leading singular values and updates the
@@ -333,19 +310,7 @@ export function factorAnalysisAlgorithm(
   return {
     name: 'factor-analysis',
     config: { k, tol },
-    schema: channels({
-      metrics: {
-        logLikelihood: {
-          description: factorAnalysisChannels.logLikelihood.description,
-          direction: 'higher',
-          quantity: 'objective',
-        },
-        change: { description: factorAnalysisChannels.change.description, direction: 'lower', quantity: 'change' },
-      },
-      tensors: {
-        components: { role: 'state', description: factorAnalysisChannels.components.description, shape: ['k', 'd'] },
-      },
-    }),
+    schema: channelSchema(factorAnalysisChannels),
     init: () => ({
       psi: new Array<number>(d).fill(1),
       components: [],

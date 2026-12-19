@@ -35,16 +35,7 @@ import {
   toFlat,
   zeros,
 } from '../tensor/index.ts'
-import {
-  type Algorithm,
-  type ChannelTable,
-  channels,
-  type ObservationOf,
-  type RealSteps,
-  stepChannels,
-  type TensorSteps,
-  toleranceStop,
-} from '../trace/index.ts'
+import { type Algorithm, channelSchema, channels, type ObservationOf, toleranceStop } from '../trace/index.ts'
 import { contributionsOf } from './_chains.ts'
 import {
   CONTRIBUTION_PREDICT,
@@ -52,7 +43,9 @@ import {
   type ObservableTransformer,
   ROBUST_PCA_FIT,
   type RobustPcaAnswers,
+  type RobustPcaChannels,
   type RobustPcaFitChannels,
+  robustPcaChannels,
 } from './channels.ts'
 
 /** The two solvers: Candès' fixed penalty (ADMM) and the inexact augmented Lagrange multiplier method of Lin et al., which grows it. */
@@ -101,56 +94,7 @@ export interface RobustPcaState {
   readonly iteration: number
 }
 
-/** What {@link robustPcaAlgorithm} writes. */
-export interface RobustPcaChannels {
-  readonly residual: RealSteps
-  readonly change: RealSteps
-  readonly rank: RealSteps
-  readonly nonzero: RealSteps
-  readonly objective: RealSteps
-  readonly mu: RealSteps
-  readonly low: TensorSteps<'float64'>
-  readonly sparse: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link robustPcaAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { robustPcaChannels } from 'omai-engine/decomposition'
- * Object.keys(robustPcaChannels).length // => 8
- * ```
- */
-export const robustPcaChannels: ChannelTable<RobustPcaChannels> = {
-  residual: stepChannels.real('the norm of M - L - S over the norm of M'),
-  change: stepChannels.real('the penalty times the norm of the change of S, over the norm of M'),
-  rank: stepChannels.real('the rank of the low-rank part'),
-  nonzero: stepChannels.real('the fraction of entries of the sparse part that are not zero'),
-  objective: stepChannels.real('the nuclear norm of L plus lambda times the one-norm of S', 'lower'),
-  mu: stepChannels.real('the penalty of the augmented Lagrangian'),
-  low: stepChannels.float64('the low-rank part', 'n', 'd'),
-  sparse: stepChannels.float64('the sparse part', 'n', 'd'),
-}
-
-const schema = channels({
-  metrics: {
-    residual: { description: robustPcaChannels.residual.description, direction: 'lower', quantity: 'residual' },
-    change: { description: robustPcaChannels.change.description, quantity: 'change' },
-    rank: { description: robustPcaChannels.rank.description },
-    nonzero: { description: robustPcaChannels.nonzero.description },
-    objective: {
-      description: robustPcaChannels.objective.description,
-      direction: 'lower',
-      quantity: 'objective',
-    },
-    mu: { description: robustPcaChannels.mu.description },
-  },
-  tensors: {
-    low: { role: 'state', description: robustPcaChannels.low.description, shape: ['n', 'd'] },
-    sparse: { role: 'state', description: robustPcaChannels.sparse.description, shape: ['n', 'd'] },
-  },
-})
+const schema = channelSchema(robustPcaChannels)
 
 /** Singular-value thresholding: the proximal point of t times the nuclear norm, with the rank left and the nuclear norm. */
 function singularValueThreshold(x: Tensor, t: number): { low: Tensor; rank: number; nuclear: number } {

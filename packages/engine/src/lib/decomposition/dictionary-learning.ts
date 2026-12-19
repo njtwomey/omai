@@ -19,13 +19,10 @@ import { foldIn, type Key } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import {
   type Algorithm,
-  type ChannelTable,
+  channelSchema,
   channels,
   type ObservationOf,
-  type RealSteps,
   runAlgorithm,
-  stepChannels,
-  type TensorSteps,
   toleranceStop,
 } from '../trace/index.ts'
 import {
@@ -54,7 +51,9 @@ import {
   type CodingPredictChannels,
   DICTIONARY_FIT,
   type DictionaryFitChannels,
+  type DictionaryLearningChannels,
   type DictionaryPath,
+  dictionaryLearningChannels,
   type ObservableTransformer,
 } from './channels.ts'
 import type { SparseCodeAlgorithm } from './sparse-coding.ts'
@@ -104,56 +103,7 @@ export interface DictionaryLearningOptions {
   readonly fitMaxIter?: number
 }
 
-/** What {@link dictionaryLearningAlgorithm} writes. */
-export interface DictionaryLearningChannels {
-  readonly objective: RealSteps
-  readonly error: RealSteps
-  readonly sparsity: RealSteps
-  readonly coherence: RealSteps
-  readonly unused: RealSteps
-  readonly change: RealSteps
-  readonly dictionary: TensorSteps<'float64'>
-  readonly codes: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link dictionaryLearningAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { dictionaryLearningChannels } from 'omai-engine/decomposition'
- * Object.keys(dictionaryLearningChannels).length // => 8
- * ```
- */
-export const dictionaryLearningChannels: ChannelTable<DictionaryLearningChannels> = {
-  objective: stepChannels.real('half the squared residual plus the penalty times the L1 norm of the codes', 'lower'),
-  error: stepChannels.real('Frobenius norm of the residual X - C D', 'lower'),
-  sparsity: stepChannels.real('mean number of nonzero codes per signal'),
-  coherence: stepChannels.real('largest absolute cosine between two atoms'),
-  unused: stepChannels.real('atoms replaced because no code used them'),
-  change: stepChannels.real('relative decrease of the objective in the iteration'),
-  dictionary: stepChannels.float64('the atoms, one per row', 'k', 'd'),
-  codes: stepChannels.float64('the sparse codes of the signals', 'n', 'k'),
-}
-
-const SCHEMA = channels({
-  metrics: {
-    objective: {
-      description: dictionaryLearningChannels.objective.description,
-      direction: 'lower',
-      quantity: 'objective',
-    },
-    error: { description: dictionaryLearningChannels.error.description, direction: 'lower' },
-    sparsity: { description: dictionaryLearningChannels.sparsity.description },
-    coherence: { description: dictionaryLearningChannels.coherence.description },
-    unused: { description: dictionaryLearningChannels.unused.description },
-    change: { description: dictionaryLearningChannels.change.description, quantity: 'change' },
-  },
-  tensors: {
-    dictionary: { role: 'param', description: dictionaryLearningChannels.dictionary.description, shape: ['k', 'd'] },
-    codes: { role: 'state', description: dictionaryLearningChannels.codes.description, shape: ['n', 'k'] },
-  },
-})
+const SCHEMA = channelSchema(dictionaryLearningChannels)
 
 type Update = { dictionary: number[][]; code: number[][]; unused: number }
 

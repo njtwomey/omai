@@ -59,6 +59,7 @@ import {
 import {
   type Algorithm,
   type ChannelTable,
+  channelSchema,
   channels,
   divergedIfNotFinite,
   onceChannel,
@@ -66,6 +67,7 @@ import {
   stepChannels,
   type TensorSteps,
   valueTypes,
+  withRole,
 } from '../trace/index.ts'
 import { fastIca } from './ica.ts'
 
@@ -134,10 +136,10 @@ export interface ContrastiveIcaChannels {
  * ```
  */
 export const contrastiveIcaChannels: ChannelTable<ContrastiveIcaChannels> = {
-  loss: stepChannels.real('cross-entropy of the contrast on the batch', 'lower'),
+  loss: stepChannels.real('cross-entropy of the contrast on the batch', 'lower', 'objective'),
   accuracy: stepChannels.real('share of the batch told apart correctly', 'higher'),
-  gradNorm: stepChannels.real('norm of the gradient of the loss on the batch', 'lower'),
-  features: stepChannels.float64('the features of every row', 'rows', 'components'),
+  gradNorm: stepChannels.real('norm of the gradient of the loss on the batch', 'lower', 'stationarity'),
+  features: withRole('state', stepChannels.float64('the features of every row', 'rows', 'components')),
 }
 
 /** Rows through the layers, with a leaky rectifier between them. */
@@ -302,20 +304,7 @@ export function contrastiveIcaAlgorithm(
   return {
     name: 'contrastive-ica',
     config: { task, components: m, hidden: [...hidden], steps, batchSize: batch } as Json,
-    schema: channels({
-      metrics: {
-        loss: { description: contrastiveIcaChannels.loss.description, direction: 'lower', quantity: 'objective' },
-        accuracy: { description: contrastiveIcaChannels.accuracy.description, direction: 'higher' },
-        gradNorm: {
-          description: contrastiveIcaChannels.gradNorm.description,
-          direction: 'lower',
-          quantity: 'stationarity',
-        },
-      },
-      tensors: {
-        features: { role: 'state', description: contrastiveIcaChannels.features.description, shape: ['n', 'm'] },
-      },
-    }),
+    schema: channelSchema(contrastiveIcaChannels),
     init: (key) => {
       const net = initial(foldIn(key, 0))
       const unseen = { loss: Number.NaN, accuracy: Number.NaN, gradNorm: Number.NaN }

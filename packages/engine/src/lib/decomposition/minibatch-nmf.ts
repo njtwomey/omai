@@ -14,20 +14,19 @@ import { dict, int } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
 import {
   type Algorithm,
-  type ChannelTable,
-  channels,
+  channelSchema,
+  type channels,
   divergedIfNotFinite,
   type ObservationOf,
-  type RealSteps,
-  stepChannels,
-  type TensorSteps,
   toleranceStop,
 } from '../trace/index.ts'
 import { solveChain } from './_chains.ts'
 import { mm, tr } from './_linear.ts'
 import {
   MINI_BATCH_NMF_FIT,
+  type MiniBatchNmfChannels,
   type MiniBatchNmfFitChannels,
+  miniBatchNmfChannels,
   NMF_PREDICT,
   type NmfPredictChannels,
   type ObservableTransformer,
@@ -349,48 +348,8 @@ export type MiniBatchNmfState = {
   readonly converged: boolean
 }
 
-/** What {@link miniBatchNmfAlgorithm} writes. */
-export interface MiniBatchNmfChannels {
-  readonly batchCost: RealSteps
-  readonly hChange: RealSteps
-  readonly noImprovement: RealSteps
-  readonly components: TensorSteps<'float64'>
-  readonly weights: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link miniBatchNmfAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { miniBatchNmfChannels } from 'omai-engine/decomposition'
- * Object.keys(miniBatchNmfChannels).length // => 5
- * ```
- */
-export const miniBatchNmfChannels: ChannelTable<MiniBatchNmfChannels> = {
-  batchCost: stepChannels.real('the mean cost (divergence and penalties) of the last batch', 'lower'),
-  hChange: stepChannels.real('the relative change of the components over the last step'),
-  noImprovement: stepChannels.real('steps since the smoothed batch cost last improved'),
-  components: stepChannels.float64('the non-negative components H', 'components', 'features'),
-  weights: stepChannels.float64('the non-negative weights W of all rows', 'rows', 'components'),
-}
-
 const miniBatchNmfSchema = (k: number, d: number, n: number): ReturnType<typeof channels> =>
-  channels({
-    metrics: {
-      batchCost: {
-        description: miniBatchNmfChannels.batchCost.description,
-        direction: 'lower',
-        quantity: 'objective',
-      },
-      hChange: { description: miniBatchNmfChannels.hChange.description, quantity: 'change' },
-      noImprovement: { description: miniBatchNmfChannels.noImprovement.description },
-    },
-    tensors: {
-      components: { role: 'state', description: miniBatchNmfChannels.components.description, shape: [k, d] },
-      weights: { role: 'state', description: miniBatchNmfChannels.weights.description, shape: [n, k] },
-    },
-  })
+  channelSchema(miniBatchNmfChannels)
 
 /**
  * Mini-batch NMF as a traced algorithm, one batch per step, as scikit-learn's `MiniBatchNMF` does it: the batches in

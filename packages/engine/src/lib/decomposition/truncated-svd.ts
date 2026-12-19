@@ -10,16 +10,7 @@ import { matrixView, observable, type TransformerAnswers } from '../learn/index.
 import { linalg } from '../numerics/index.ts'
 import { choice, dict, int } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import {
-  type Algorithm,
-  type ChannelTable,
-  channels,
-  divergedIfNotFinite,
-  type ObservationOf,
-  type RealSteps,
-  stepChannels,
-  type TensorSteps,
-} from '../trace/index.ts'
+import { type Algorithm, channelSchema, channels, divergedIfNotFinite, type ObservationOf } from '../trace/index.ts'
 import { linearMapChain } from './_chains.ts'
 import { flipSigns, project, reconstruct, thinSvd } from './_linear.ts'
 import {
@@ -27,7 +18,9 @@ import {
   type ContributionPredictChannels,
   type ObservableTransformer,
   TRUNCATED_SVD_FIT,
+  type TruncatedSvdChannels,
   type TruncatedSvdFitChannels,
+  truncatedSvdChannels,
 } from './channels.ts'
 
 /** The state of {@link truncatedSvdAlgorithm}: the axes and their spectrum; empty before the step. */
@@ -54,32 +47,7 @@ export interface TruncatedSvdOptions {
   readonly nOversamples?: number
 }
 
-/** What {@link truncatedSvdAlgorithm} writes. */
-export interface TruncatedSvdChannels {
-  readonly explained: RealSteps
-  readonly components: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link truncatedSvdAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { truncatedSvdChannels } from 'omai-engine/decomposition'
- * Object.keys(truncatedSvdChannels) // => ['explained', 'components']
- * ```
- */
-export const truncatedSvdChannels: ChannelTable<TruncatedSvdChannels> = {
-  explained: stepChannels.real('the share of the feature variance the components explain'),
-  components: stepChannels.float64('the right singular vectors', 'k', 'd'),
-}
-
-const schema = channels({
-  metrics: { explained: { description: truncatedSvdChannels.explained.description } },
-  tensors: {
-    components: { role: 'state', description: truncatedSvdChannels.components.description, shape: ['k', 'd'] },
-  },
-})
+const schema = channelSchema(truncatedSvdChannels)
 
 const variance = (values: ArrayLike<number>): number => {
   let m = 0

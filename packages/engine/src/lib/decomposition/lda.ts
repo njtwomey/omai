@@ -16,22 +16,21 @@ import { choice, dict, int, real } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
-  type ChannelTable,
   type Contract,
+  channelSchema,
   channels,
   defineContract,
   derived,
   divergedIfNotFinite,
   type ObservationOf,
-  type RealSteps,
-  stepChannels,
-  type TensorSteps,
 } from '../trace/index.ts'
 import {
   LDA_FIT,
   LDA_PREDICT,
+  type LdaChannels,
   type LdaFitChannels,
   type LdaPredictChannels,
+  ldaChannels,
   type ObservableTransformer,
 } from './channels.ts'
 
@@ -286,35 +285,6 @@ export interface LdaOptions {
   readonly evaluate?: 'step' | 'epoch'
 }
 
-/** What {@link ldaAlgorithm} writes. */
-export interface LdaChannels {
-  readonly bound: RealSteps
-  readonly perplexity: RealSteps
-  readonly change: RealSteps
-  readonly components: TensorSteps<'float64'>
-  readonly docTopic: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link ldaAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { ldaChannels } from 'omai-engine/decomposition'
- * Object.keys(ldaChannels) // => ['bound', 'perplexity', 'change', 'components', 'docTopic']
- * ```
- */
-export const ldaChannels: ChannelTable<LdaChannels> = {
-  bound: stepChannels.real('the variational lower bound on the log-likelihood of the corpus', 'higher'),
-  perplexity: stepChannels.real('exp(-bound / words) of the corpus', 'lower'),
-  change: stepChannels.real(
-    'how far the perplexity moved since it was last compared: the stopping rule test, else evaluation',
-    'lower',
-  ),
-  components: stepChannels.float64('the topic-word parameters (lambda)', 'k', 'v'),
-  docTopic: stepChannels.float64('the topic proportions of each document', 'n', 'k'),
-}
-
 /**
  * Latent Dirichlet allocation as a traced {@link Algorithm}, one variational EM update per step: the E-step fits every
  * document's topic proportions (all documents in batch mode, the next mini-batch in online mode), the M-step moves the
@@ -389,25 +359,7 @@ export function ldaAlgorithm(
       batchSize,
       evaluateEvery,
     },
-    schema: channels({
-      metrics: {
-        bound: {
-          description: ldaChannels.bound.description,
-          direction: 'higher',
-          quantity: 'evidence',
-        },
-        perplexity: { description: ldaChannels.perplexity.description, direction: 'lower' },
-        change: {
-          description: ldaChannels.change.description,
-          direction: 'lower',
-          quantity: 'change',
-        },
-      },
-      tensors: {
-        components: { role: 'state', description: ldaChannels.components.description, shape: ['k', 'v'] },
-        docTopic: { role: 'state', description: ldaChannels.docTopic.description, shape: ['n', 'k'] },
-      },
-    }),
+    schema: channelSchema(ldaChannels),
     init: () => {
       const components = components0.map((r) => [...r])
       return { components, ...evaluated(components), nBatchIter: 1, epoch: 0, lastPerplexity: null, stalled: false }
