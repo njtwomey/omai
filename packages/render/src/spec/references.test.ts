@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { sceneToSvg } from '../svg/svg.ts'
 import { decisionClock, lossClock, multiplesClock } from './_acceptance.ts'
+import { FAMILIES } from './_families.ts'
 import { specToChartSvg } from './echarts.ts'
 import { specToScene } from './scene.ts'
 
@@ -22,5 +23,15 @@ describe('reference pictures of the acceptance figures', () => {
       expect(specToChartSvg(spec)).toBe(chart)
       await expect(chart).toMatchFileSnapshot(`${REFERENCES}/${f.name}.echarts.svg`)
       await expect(scene).toMatchFileSnapshot(`${REFERENCES}/${f.name}.scene.svg`)
+    })
+})
+
+// One figure per family of marks, scales and guides, drawn by both backends.
+describe('reference pictures of the mark families', () => {
+  for (const [name, make] of Object.entries(FAMILIES))
+    it(name, async () => {
+      const spec = make()
+      await expect(specToChartSvg(spec)).toMatchFileSnapshot(`${REFERENCES}/family-${name}.echarts.svg`)
+      await expect(sceneToSvg(specToScene(spec))).toMatchFileSnapshot(`${REFERENCES}/family-${name}.scene.svg`)
     })
 })

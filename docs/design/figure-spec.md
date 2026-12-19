@@ -9,20 +9,54 @@ playhead; 03, a live decision boundary over points; 07, small multiples on share
 
 ## Status
 
-Built: the spec for cartesian panels with line, band, point, field and rule marks and grids of them on shared scales; the
-resolve step; the ECharts and scene backends; the clock with `sessionClock` and `holdStill`; headless export to an
-animated SVG and a GIF; `LinkState.step` and the pointer's scale, `panelAt` and `withLinks`, `useClockPlayback` and
-`SpecChart`; reference SVGs of 01, 03 and 07 from both backends (`packages/render/fixtures/spec/`); the gallery recipe
-`animation/08-figure-spec`. Not built: brush and zoom on the store, scenes as panels, fork, export of a page.
+Built in stage P: the spec for cartesian panels with line, band, point, field and rule marks and grids of them on shared
+scales; the resolve step; the ECharts and scene backends; the clock with `sessionClock` and `holdStill`; headless export
+to an animated SVG and a GIF; `LinkState.step` and the pointer's scale, `panelAt` and `withLinks`, `useClockPlayback`
+and `SpecChart`; reference SVGs of 01, 03 and 07 from both backends (`packages/render/fixtures/spec/`); the gallery
+recipe `animation/08-figure-spec`.
+
+Built in stage 1: every cartesian mark and scale below, in both backends; colour bars, legend placement, data aspect,
+a secondary y axis and text cells; `histogramMark` and `cellMark` (`spec/derived.ts`); the bridge from a chart builder's
+`PlotOptions` to a one-panel spec (`spec/plot.ts`: `plotSpec`, `plotChart`, `axisScale`); twenty builders of `charts/`
+drawing through the spec (below); reference SVGs of one figure per mark family from both backends (`family-*.svg`); the
+recipe `charts/17-figure-spec-marks`. Not built: brush and zoom on the store, scenes as panels, fork, export of a page,
+tooltip content per mark.
 
 ## The spec
 
 A `FigureSpec` is plain data: the `Figure` (size, padding, mode, font size), a title, a grid (`rows`, `cols`, gaps),
-named scales, panels and a legend switch. A panel has a place on the grid (row, column, spans), a title, the names of its x
-and y scales (default `x` and `y`) and a list of marks. A mark is one layer with its encodings: `line` (x, y, width,
-dash), `band` (x, lower, upper), `points` (x, y, and classes on a categorical scale), `field` (a grid of values on a
-sequential scale, or class probabilities with their boundaries) and `rule` (a line at an x or a y across the panel). A
-mark may carry a `key` (its legend entry and colour) or a fixed colour.
+named scales, panels, cells of text, a legend (shown or not, and where) and what the live backend answers (tooltip,
+zoom). A panel has a place on the grid (row, column, spans), a title, the names of its x, y and secondary y scales
+(default `x`, `y` and `y2`), a data aspect and a list of marks. A mark is one layer with its encodings:
+
+| mark | encodings |
+| --- | --- |
+| `line` | x (numbers or category names), y, width, dash, steps, markers |
+| `area` | x, y, a base, a stack, its edge line, steps |
+| `band` | x, lower, upper |
+| `points` | x, y; classes (categorical colour), values (sequential or diverging colour), sizes (size scale), shapes (shape scale) |
+| `bars` | positions (a band or a number scale), values, a base, a stack, horizontal, value labels, error bars |
+| `rect` | x0, x1, y0, y1, values, a gap, labels written in contrasting ink |
+| `errorbars` | positions, lower, upper, horizontal, caps |
+| `text` | x, y, strings, anchor, baseline, offset in pixels |
+| `field` | a grid of values on a colour scale, or class probabilities with their boundaries |
+| `contours` | a grid of values, levels (a count or values), coloured on a scale or fixed |
+| `vectors` | x, y, u, v, arrow scale and head |
+| `rule` | a line at an x or a y across the panel |
+| `span` | an x range, a y range or both, filled across the panel |
+
+`histogramMark` (bins from the engine's `stats.histogram`) and `cellMark` (a matrix as labelled cells on two band scales)
+make rectangle marks. A mark may carry a `key` (its legend entry and colour), a fixed colour, and `secondary` (the
+right-hand axis).
+
+Scales: `linear`, `log`, `time` (calendar ticks from seconds to years) and `band` (categories at 0, 1, 2, ...) place
+marks; `categorical`, `sequential` and `diverging` (symmetric about its centre) colour them; `size` (by area) and `shape`
+mark points. Every position scale takes a label, a direction, grid lines, a tick format (number, percent, power or a
+function) and ticks (a step, given values, a rotation).
+
+Boundaries: values that are not finite break lines, areas and bands and drop points, bars, cells and text; an empty mark
+draws nothing and leaves the domain to the others; a log scale fits and draws the positive values only; every mark is
+clipped to its panel (text and error-bar caps whose anchor is outside are left out).
 
 ```ts
 import { figure } from 'omai-render/figure'
@@ -48,7 +82,9 @@ const svg = specToChartSvg(spec)
 Scales belong to the figure, not to a panel: panels that name one scale share it (one domain, one set of ticks, inner
 labels hidden), which is how 07's six panels line up. The figure owns colour (R4): one categorical cycle across the
 whole figure, categorical scales first, the same key the same colour everywhere and one legend entry for it (a band and
-a line under one key show as a line). The legend is the figure's, above the panels.
+a line under one key show as a line). The legend is the figure's: above the panels (default), right of them, below them,
+or inside a panel's corner. A sequential or diverging scale has one colour bar: beside its panel, or right of the grid
+when several panels use it.
 
 ## The resolve step and the backend boundary
 
@@ -134,19 +170,27 @@ What was awkward:
 - Marks hold plain number arrays (`toFlat` of the tensors): a spec of 03 at one step is about 30 KB of numbers. Fine
   for these sizes; a run of thousands of steps would want marks that point into the tape instead of copying.
 
-## What stage 1 widens
+## Stage 1: what moved onto the spec
 
-- The marks of the cartesian charts: areas and steps, bars and histograms, error bars, text and annotations, heatmaps
-  of categories, contours and vector fields, then the distributions and evaluation charts; per-mark tooltips.
-- Scales: time, categorical positions (bars), symmetric log, reversed; colour scales that diverge; size and shape
-  scales for points.
-- Guides: colour bars at the figure level (one bar for panels that share a colour scale), legend placement (right,
-  bottom, inside), axis options (no ticks, formats, label rotation), data aspect (`equal`) from `aspect.ts`.
-- Layout: spans, marginal panels, text and TeX cells (`grid.ts` has them); panels of different scales in one row.
-- The builders in `charts/` move onto the spec one by one, each keeping its output (its tests are the check), with
-  colour, padding and legend leaving the layers (R4).
-- Text in rasterised frames: the stroke glyphs of `omai-engine/datasets` (`stroke-glyphs.ts`) could draw labels as
-  paths, so GIFs of the scene backend carry their axes.
+The chart builders keep their inputs and return an ECharts option, now made by `plotChart` (or a figure spec of their
+own) so the figure owns their colour, padding and legend: `lineChart`, `scatterChart`, `barChart`, `paretoChart`,
+`waterfallChart`, `densityChart`, `rocChart`, `precisionRecallChart`, `prGainChart`, `calibrationChart`,
+`learningCurveChart`, `residualChart`, `metricBarChart`, `confusionMatrixChart`, `correlationChart`, `historyChart`,
+`importanceChart`, `sliceChart`, `contourChart` and `intermediateChart`.
+
+- The ECharts backend draws curves, bands and rules with series of its own and imports from `charts/` only the axes
+  (`plot.ts`), symbols and the image series of `matrices.ts`. So a builder in a file the spec does not import can draw
+  through the spec without an import cycle; `confusionMatrixChart` and `correlationChart` moved out of `matrices.ts`
+  (to `evaluation.ts` and `multivariate.ts`) for that reason. Their public path (`omai-render/charts`) is unchanged.
+- Options the spec does not express yet keep the layer path: tick label fonts and skipped category labels, bar label
+  size and colour offsets, point markers of their own (`plane`, `pin`, `path://`), turned markers, label fonts and
+  labels on bubbles (`charts/_spec.ts`: `plainPlot`).
+- Not moved: `intervalChart` (its tooltip writes the interval; the spec has no tooltip content yet), `heatmapChart`
+  (selection dimming and smoothing modes), the candlestick and the non-cartesian charts.
+- The old builders' grids are pinned (`outerBoundsMode: 'none'`): an overlay placed from the named rectangle and the
+  drawn grid agree.
+- Cost: resolving a family figure takes 0.3 to 5 ms (painting a field is the 5), the ECharts option 0.1 to 1.5 ms,
+  ECharts' server-side SVG 3 to 35 ms and the scene's SVG 0.3 to 3.4 ms.
 
 ## Changes to the plan the prototype suggests
 

@@ -6,7 +6,8 @@
  */
 
 import type { LinkState } from '../figure/linking.ts'
-import type { ResolvedAxis, ResolvedFigure } from './resolve.ts'
+import { valueAt } from './_scales.ts'
+import type { ResolvedFigure } from './resolve.ts'
 import { type FigureSpec, ruleMark } from './spec.ts'
 
 /** A pixel read as data: the panel under it, the data position and the names of the panel's scales. */
@@ -19,11 +20,6 @@ export interface PanelHit {
 }
 
 // The data value at a fraction of the way along an axis.
-function valueAt(axis: ResolvedAxis, f: number): number {
-  const [a, b] = axis.domain
-  return axis.kind === 'log' ? 10 ** (Math.log10(a) + f * (Math.log10(b) - Math.log10(a))) : a + f * (b - a)
-}
-
 /**
  * The panel under a pixel of a resolved figure and the data position there (the inverse of the backends' projection).
  *

@@ -8,6 +8,8 @@ import type { EChartsOption, SeriesOption } from 'echarts'
 import { maxOf, minOf, OmaiError } from 'omai-engine/base'
 import type { TensorLike } from 'omai-engine/tensor'
 import { extentOf } from '../figure/limits.ts'
+import { plotChart } from '../spec/plot.ts'
+import { type Mark, pointMark, type Shape, type TextMark, textMark } from '../spec/spec.ts'
 import { colourScale, sequentialRamp } from '../theme/palettes.ts'
 import { type ColourMode, tokens } from '../theme/tokens.ts'
 import { colourFor, modeOf, numbers } from './_data.ts'
@@ -278,7 +280,113 @@ export function rug(
  * ```
  */
 export function scatterChart(sets: readonly PointSet[], options: PlotOptions = {}): EChartsOption {
-  return cartesian([points(sets, { mode: modeOf(options) })], options)
+  // Drawn through the figure spec (which owns colours, padding and legend) unless a set asks for what the spec does not
+  // draw yet: a marker of its own (a `path://`, `plane`, `pin`), turned markers, a label font, or labels on bubbles.
+  if (!sets.every(drawable)) return cartesian([points(sets, { mode: modeOf(options) })], options)
+  const marks = sets.flatMap(setMarks)
+  const values = sets.some((p) => p.values !== undefined)
+  const range = sets.find((p) => p.sizeRange !== undefined)?.sizeRange
+  return plotChart(marks, options, {
+    ...(values ? { colour: { kind: 'sequential', ramp: 'viridis' } } : {}),
+    ...(range === undefined ? {} : { size: { kind: 'size', range } }),
+  })
+}
+
+// The markers the figure spec draws, by the names a point set uses.
+const SHAPES: Readonly<Record<string, Shape>> = {
+  circle: 'circle',
+  rect: 'square',
+  square: 'square',
+  triangle: 'triangle',
+  diamond: 'diamond',
+  cross: 'cross',
+}
+const SHAPE_CYCLE: readonly Shape[] = ['circle', 'square', 'triangle', 'diamond', 'cross']
+
+function drawable(p: PointSet): boolean {
+  return (
+    (p.symbol === undefined || p.symbol === 'none' || SHAPES[p.symbol] !== undefined) &&
+    p.symbolRotate === undefined &&
+    p.labelFamily === undefined &&
+    // A label beside a bubble sits clear of that bubble's own size, which a text mark's one offset cannot follow.
+    (p.labels === undefined || p.sizes === undefined) &&
+    typeof p.labelWeight !== 'number'
+  )
+}
+
+// A point set as marks: a points mark per group (keyed by the group's name, so each group has a colour and a legend
+// entry), and its labels as text.
+function setMarks(p: PointSet): Mark[] {
+  const { x, y } = coordinates(p)
+  const hidden = p.symbol === 'none'
+  const groups = p.groups
+  if (groups !== undefined && groups.length !== x.length)
+    throw new OmaiError('shape', 'points: give one group per point')
+  const order: (string | number)[] = []
+  for (const g of groups ?? []) if (!order.includes(g)) order.push(g)
+  order.sort((a, b) => (typeof a === 'number' && typeof b === 'number' ? a - b : 0))
+  const parts =
+    groups === undefined
+      ? [{ key: p.name, at: x.map((_, i) => i), gi: 0 }]
+      : order.map((g, gi) => ({
+          key: p.groupNames?.[String(g)] ?? p.name ?? String(g),
+          at: groups.flatMap((h, i) => (h === g ? [i] : [])),
+          gi,
+        }))
+  const pick = <T>(v: readonly T[] | undefined, at: readonly number[]): T[] | undefined =>
+    v === undefined ? undefined : at.map((i) => v[i] as T)
+  const marks: Mark[] = []
+  if (!hidden)
+    for (const part of parts) {
+      const values = pick(p.values, part.at)
+      const sizes = pick(p.sizes, part.at)
+      const shape =
+        p.symbol !== undefined
+          ? SHAPES[p.symbol]
+          : p.shapes === true
+            ? SHAPE_CYCLE[part.gi % SHAPE_CYCLE.length]
+            : undefined
+      marks.push(
+        pointMark({
+          x: part.at.map((i) => x[i] ?? Number.NaN),
+          y: part.at.map((i) => y[i] ?? Number.NaN),
+          ...(part.key === undefined ? {} : { key: part.key }),
+          ...(p.colour === undefined ? {} : { colour: p.colour }),
+          ...(values === undefined ? {} : { values }),
+          ...(sizes === undefined ? {} : { sizes: sizes.map(Math.abs) }),
+          ...(shape === undefined ? {} : { shape }),
+          size: p.size ?? 7,
+          opacity: p.opacity ?? 0.9,
+          outline: p.outline !== false,
+        }),
+      )
+    }
+  if (p.labels !== undefined) {
+    const position = p.labelPosition ?? (hidden ? 'inside' : 'right')
+    const gap = hidden ? 0 : (p.size ?? 7) / 2 + 4
+    const [dx, dy] = p.labelOffset ?? [0, 0]
+    type Place = Required<Pick<TextMark, 'anchor' | 'baseline' | 'offset'>>
+    const places: Readonly<Record<typeof position, Place>> = {
+      right: { anchor: 'start', baseline: 'middle', offset: [gap + dx, dy] },
+      left: { anchor: 'end', baseline: 'middle', offset: [-gap + dx, dy] },
+      top: { anchor: 'middle', baseline: 'bottom', offset: [dx, -gap + dy] },
+      bottom: { anchor: 'middle', baseline: 'top', offset: [dx, gap + dy] },
+      inside: { anchor: 'middle', baseline: 'middle', offset: [dx, dy] },
+    }
+    const place = places[position]
+    marks.push(
+      textMark({
+        x,
+        y,
+        text: x.map((_, i) => p.labels?.[i] ?? ''),
+        ...place,
+        ...(p.labelSize === undefined ? {} : { size: p.labelSize }),
+        ...(p.labelColour === undefined ? {} : { colour: p.labelColour }),
+        ...(p.labelWeight === undefined || typeof p.labelWeight === 'number' ? {} : { weight: p.labelWeight }),
+      }),
+    )
+  }
+  return marks
 }
 
 /**

@@ -503,6 +503,9 @@ export function panelParts(
       width: rect.width,
       height: rect.height,
       containLabel: false,
+      // The plotting box is the rectangle given: ECharts 6 would otherwise move it inwards to fit its labels
+      // (`outerBoundsMode: 'auto'`), so overlays, projections and the figure spec would miss it by a few pixels.
+      outerBoundsMode: 'none',
       show: false,
       borderColor: t.grid,
     },

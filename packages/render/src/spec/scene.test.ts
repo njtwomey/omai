@@ -2,6 +2,7 @@ import type { Scene, SceneNode } from 'omai-engine/scene'
 import { describe, expect, it } from 'vitest'
 import { figure } from '../figure/figure.ts'
 import { sceneToSvg } from '../svg/svg.ts'
+import { FAMILIES } from './_families.ts'
 import { resolveFigure } from './resolve.ts'
 import { specToScene } from './scene.ts'
 import { bandMark, figureSpec, lineMark, pointMark, ruleMark } from './spec.ts'
@@ -61,5 +62,46 @@ describe('specToScene', () => {
 
   it('writes the same SVG every time', () => {
     expect(sceneToSvg(specToScene(spec))).toBe(sceneToSvg(s))
+  })
+})
+
+describe('specToScene at the boundaries', () => {
+  // Without its legend, whose icons sit outside the panels.
+  const spec = FAMILIES['boundaries']?.() ?? figureSpec({ figure: figure(), panels: [] })
+  const r = resolveFigure({ ...spec, legend: false })
+  const s = specToScene(r)
+  const nodes = walk(s.children)
+  const within = (x: number, y: number): boolean =>
+    r.panels.some(
+      (p) =>
+        x >= p.rect.x - 1e-6 &&
+        x <= p.rect.x + p.rect.width + 1e-6 &&
+        y >= p.rect.y - 1e-6 &&
+        y <= p.rect.y + p.rect.height + 1e-6,
+    )
+
+  it('keeps every curve and rectangle inside its panel', () => {
+    for (const n of nodes) {
+      if (n.kind === 'path') expect(n.points.every(([x, y]) => within(x, y))).toBe(true)
+      if (n.kind === 'rect' && n.fill !== 'none' && n.fill !== s.background)
+        expect(within(n.x, n.y) && within(n.x + n.width, n.y + n.height)).toBe(true)
+    }
+  })
+
+  it('breaks a line at NaN, infinities and non-positive values on a log axis', () => {
+    const lines = nodes.filter((n) => n.kind === 'path' && n.fill === undefined)
+    expect(lines.length).toBeGreaterThanOrEqual(4)
+    for (const n of lines) if (n.kind === 'path') expect(n.points.flat().every(Number.isFinite)).toBe(true)
+  })
+})
+
+describe('specToScene of reversed and band axes', () => {
+  it('draws row 0 of a reversed band scale at the top', () => {
+    const r = resolveFigure(FAMILIES['cells']?.() ?? figureSpec({ figure: figure(), panels: [] }))
+    const texts = walk(specToScene(r).children).flatMap((n) => (n.kind === 'text' ? [n] : []))
+    const five = texts.find((t) => t.text === '5')
+    const one = texts.filter((t) => t.text === '1')
+    expect(five).toBeDefined()
+    expect(one.every((t) => t.y >= (five?.y ?? 0))).toBe(true)
   })
 })

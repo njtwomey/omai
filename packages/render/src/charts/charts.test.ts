@@ -219,7 +219,8 @@ describe('bars', () => {
     const o = opt(paretoChart(['a', 'b'], [1, 3]))
     expect(o.yAxis).toHaveLength(2)
     expect(o.series[1].yAxisIndex).toBe(1)
-    expect(o.series[1].data).toEqual([0.75, 1])
+    // The line's points are (category index, share) pairs since the chart draws through the figure spec.
+    expect(o.series[1].data.map((d: number[]) => d[1])).toEqual([0.75, 1])
   })
 })
 

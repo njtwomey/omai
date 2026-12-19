@@ -46,10 +46,14 @@ describe('more chart types', () => {
         { start: { name: 's', value: 1 } },
       ),
     )
-    const [base, rise, fall] = series.map((s) => s.data)
-    expect(base).toEqual([0, 1, 4, 0])
-    expect(rise).toEqual([1, 5, null, 4])
-    expect(fall).toEqual([null, null, 2, null])
+    // Drawn through the figure spec: a rectangle per bar, [x0, x1, y0, y1, index], from the total before to the one after.
+    const [rise, fall] = series.map((s) => (s.data as number[][]).map((r) => [r[2], r[3]]))
+    expect(rise).toEqual([
+      [0, 1],
+      [1, 6],
+      [0, 4],
+    ])
+    expect(fall).toEqual([[4, 6]])
   })
 
   it('draws error bars, ridgelines, annotations and the PR-gain curve', () => {

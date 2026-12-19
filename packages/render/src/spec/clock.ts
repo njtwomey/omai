@@ -142,7 +142,8 @@ export function holdStill(clock: FigureClock, steps?: readonly number[]): Figure
     for (const [name, domain] of Object.entries(union)) {
       const s = scales[name]
       if (s === undefined) continue
-      if ((s.kind === 'linear' || s.kind === 'log' || s.kind === 'sequential') && s.domain === undefined)
+      // Every scale with a numeric domain is held; a band scale keeps the categories it is given or meets.
+      if (s.kind !== 'band' && s.kind !== 'categorical' && s.kind !== 'shape' && s.domain === undefined)
         scales[name] = { ...s, domain }
     }
     return { ...spec, scales }

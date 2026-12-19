@@ -10130,7 +10130,7 @@ Design rules:
 - `bars.ts`: bar charts, histograms, Pareto charts.
 - `distributions.ts`: densities from a `Distribution` or KDE, ECDFs, box and violin plots, QQ plots, PMFs, prior and
   posterior overlays.
-- `matrices.ts`: heatmaps, confusion matrices, correlation matrices, images from tensors; gridded fields smooth by
+- `matrices.ts`: heatmaps, images from tensors; gridded fields smooth by
   default (bilinear or bicubic upsampling to one image, or filled contours), blocky cells on request. `cellText(value, row, col, x, y)` gives per-cell hover text (a transparent hit area per cell, so suited to grids of a few
   thousand cells); `image` takes `Pixels` (RGBA bytes) as well as image data. `fieldImage` is the painting step of
   `heatmap` (the image and its colour bar), for backends other than ECharts.
@@ -10139,8 +10139,9 @@ Design rules:
 - `fields.ts`: contours, decision regions (`regionImage`, their painting step), vector fields, streamlines.
 - `functions.ts`: function plots for the foundations (asymptotes, implicit curves, parametric and polar curves,
   tangent and secant lines, Riemann rectangles, Taylor polynomials).
-- `evaluation.ts`: ROC, precision-recall, calibration, learning curves, residual plots (from `MetricResult`s).
-- `multivariate.ts`: parallel coordinates with brushing (`parallelCoordinates`, `brushFromAxisEvent`, `brushRows`,
+- `evaluation.ts`: ROC, precision-recall, calibration, learning curves, residual plots (from `MetricResult`s), confusion
+  matrices.
+- `multivariate.ts`: correlation matrices, parallel coordinates with brushing (`parallelCoordinates`, `brushFromAxisEvent`, `brushRows`,
   `parallelLayout`), radar charts, scatter matrices with a linked selection (`scatterMatrix`, `scatterMatrixCells` for
   overlays).
 - `tuning.ts`: figures of a `Study` (through `tune`'s analysis helpers): optimisation histories, parameter importances,
@@ -10148,6 +10149,10 @@ Design rules:
 - `compose.ts`: `subplots` (a gridspec as one option: spans, shared and linked axes, zero gaps, marginals, per-panel
   legends and titles, text cells), `subplotRects`.
 - `downsample.ts`: LTTB and min-max decimation.
+- `_spec.ts` (internal): what lets a builder draw through the figure spec (`curveMark`, `plainPlot`: options the spec
+  does not express keep the layer path). The builders of `lines.ts`, `points.ts`, `bars.ts`, `distributions.ts`,
+  `evaluation.ts`, `multivariate.ts` and `tuning.ts` draw through `spec/plot.ts`; the spec imports `plot.ts`, `symbols.ts`,
+  `matrices.ts` and `fields.ts`, which therefore draw no figure through it (no cycle).
 - `_ticks.ts` (internal): the tick step ECharts would choose for a range and a length in pixels, and the ticks at its
   multiples, shared by `plot.ts` and `spec/`.
 
@@ -10163,10 +10168,21 @@ Design rules:
 
 `spec/` (the figure spec: render's own description of a figure, drawn by backends; R1, R2 and R5 of the render
 programme, design in `docs/design/figure-spec.md`)
-- `spec.ts`: `FigureSpec` as plain data: panels on a grid (row, column, spans, titles), each naming its x and y
-  scales; layers of marks (`lineMark`, `bandMark`, `pointMark`, `fieldMark` for sequential values or class
-  probabilities, `ruleMark`) with their encodings; named scales the figure owns (linear, log, categorical,
-  sequential); the figure (size, padding, mode) and its legend.
+- `spec.ts`: `FigureSpec` as plain data: panels on a grid (row, column, spans, titles, data aspect), each naming its x,
+  y and secondary y scales; text cells; layers of marks (`lineMark` with steps and markers, `areaMark`, `bandMark`,
+  `pointMark` coloured, sized and shaped by value, `barMark` grouped, stacked or horizontal with labels and error bars,
+  `rectMark` with labelled cells, `errorBarMark`, `textMark`, `fieldMark` for values or class probabilities,
+  `contourMark`, `vectorMark`, `ruleMark`, `spanMark`) with their encodings; named scales the figure owns (linear, log,
+  time, band, categorical, sequential, diverging, size, shape); the figure (size, padding, mode), its legend and where
+  it goes.
+- `derived.ts`: marks computed from data: `histogramMark` (bins from `stats.histogram`; density, cumulative, weights)
+  and `cellMark` (a matrix as labelled cells on two band scales).
+- `plot.ts`: the bridge from a chart builder's `PlotOptions` to a one-panel spec: `axisScale`, `plotSpec`, `plotChart`
+  (the builders of `charts/` that draw through the spec call it).
+- `_scales.ts`, `_read.ts` (internal): a value on a scale (time, band and log included) and the readers of mark data
+  (tensors or arrays, finite values only).
+- `_families.ts` (internal, unpublished): one figure per mark family (areas, bars, histogram, points, fields, axes,
+  layout, cells, boundaries) for the reference SVGs `family-*.svg`.
 - `resolve.ts`: `resolveFigure`, the backend-neutral step: colours from one cycle across the figure (a key keeps its
   colour, categorical scales first), `scaleDomains` (shared scales one domain, tight fields unpadded, rules left out;
   over several specs at once for a whole run), ticks at multiples of ECharts' step, panel rectangles (inner tick
