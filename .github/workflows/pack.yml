@@ -57,4 +57,10 @@ jobs:
           version="${TAG#v}"
           # the notes: the changelog entry of this version, up to the next entry
           awk -v v="$version" '$0 == "## " v {on=1; next} /^## / {on=0} on' CHANGELOG.md > notes.md
+          # a release page holds at most 125000 characters: a longer entry is cut and points to the changelog
+          if [ "$(wc -c < notes.md)" -gt 120000 ]; then
+            head -c 100000 notes.md | sed '$d' > short.md
+            printf '\nThe whole entry is in [CHANGELOG.md](https://github.com/%s/blob/%s/CHANGELOG.md), too long for a release page.\n' "$GITHUB_REPOSITORY" "$TAG" >> short.md
+            mv short.md notes.md
+          fi
           gh release create "$TAG" tarballs/*.tgz --title "$version" --notes-file notes.md
