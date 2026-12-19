@@ -5,6 +5,7 @@
  */
 
 import { once } from '../base/index.ts'
+import type { DType, Shape, Tensor, Value } from '../tensor/index.ts'
 import type { LogEvery, LogKeep } from './contract.ts'
 
 /** One measured computation: what it was, when it started and how long it took, in milliseconds of the caller's clock. */
@@ -78,6 +79,13 @@ export type Step<T> = (() => T) & { readonly [STEP]: true }
 
 /** Makes the steps of a chain: `step(label, compute)`. */
 export interface Steps {
+  /**
+   * A step computed with the tensor operations, which return a `Value`: it holds a `Tensor`, what the verbs and
+   * answers of a model are typed as, so a chain needs no conversion. (Under a transformation such as `grad`, the value
+   * is the traced one, as for any verb.)
+   */
+  <D extends DType, S extends Shape>(label: string, compute: () => Value<D, S>): Step<Tensor<D, S>>
+  /** A step of any other value. */
   <T>(label: string, compute: () => T): Step<T>
   /** A finer span inside a step: runs `compute` now, timed as `label`. */
   readonly span: Span

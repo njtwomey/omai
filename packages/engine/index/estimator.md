@@ -8,7 +8,7 @@ The estimator protocol every model domain builds on: the `Estimator` and `Fitted
 - structure `stepped.ts` (file): Sessions for one-call fits that iterate: the fit's loop, stepped. `src/lib/estimator/stepped.ts:1` `omai-engine/estimator`
 
 - function `checkOptions`: Check a factory's options: unknown names and wrong kinds throw. `src/lib/estimator/options.ts:118` `omai-engine/estimator`
-- function `cloneEstimator`: Copy an estimator with some hyperparameters changed. `src/lib/estimator/estimator.ts:300` `omai-engine/estimator`
+- function `cloneEstimator`: Copy an estimator with some hyperparameters changed. `src/lib/estimator/estimator.ts:309` `omai-engine/estimator`
 - function `steppedEstimator`: Give a one-call estimator that iterates a session of its loop. `src/lib/estimator/stepped.ts:173` `omai-engine/estimator`
 
 ## estimator/bases

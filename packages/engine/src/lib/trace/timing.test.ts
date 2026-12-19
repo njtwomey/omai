@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, expectTypeOf, it } from 'vitest'
+import { grad } from '../autodiff/index.ts'
 import { dict } from '../space/index.ts'
+import { mul, sum, type Tensor, tensor, toFlat, type Value } from '../tensor/index.ts'
 import { readChannel, standardChannels, timingOf } from './channels.ts'
 import { Log, scalar } from './contract.ts'
 import { exportRun, parseRun } from './replay.ts'
@@ -102,5 +104,18 @@ describe('timing', () => {
     expect([outer(), outer(), inner()]).toEqual([2, 2, 1])
     expect(out.map((s) => s.label)).toEqual(['inner', 'fine', 'outer'])
     expect(runs).toBe(1)
+  })
+})
+
+describe('steps of the tensor operations', () => {
+  it('hold the tensor the operations return', () => {
+    const doubled = steps()('doubled', () => mul(tensor([1, 2]), 2))
+    expectTypeOf(doubled().kind).toEqualTypeOf<'tensor'>()
+    expect(toFlat(doubled())).toEqual([2, 4])
+  })
+
+  it('keep a traced value under a transformation, so a derivative goes through a chain', () => {
+    const through = (x: Value) => sum(steps()('doubled', () => mul(x, 2))())
+    expect(toFlat(grad(through)(tensor([1, 3])) as Value)).toEqual([2, 2])
   })
 })

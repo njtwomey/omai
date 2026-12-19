@@ -1,8 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, expectTypeOf, it } from 'vitest'
 import { gaussianNB, leastSquares, nearestCentroid, ridge, rows } from '../../testing/learn.ts'
 import { isOmaiError } from '../base/index.ts'
 import { standardScaler } from '../learn/preprocessing/index.ts'
-import { toFlat } from '../tensor/index.ts'
+import { asTensor, type TensorLike, tensor, toFlat } from '../tensor/index.ts'
 import {
   can,
   cloneEstimator,
@@ -14,6 +14,7 @@ import {
   requireVerb,
   revive,
   serialiseFitted,
+  withDefaultScore,
 } from './estimator.ts'
 import { asFloatMatrix, codesFor, consistentLength, encodeLabels, matrixView, sampleWeightsOf } from './validation.ts'
 
@@ -113,5 +114,20 @@ describe('validation', () => {
     expect(Array.from(codesFor([2, 3], [1, 2, 3], 'demo'))).toEqual([1, 2])
     expect(() => sampleWeightsOf([1, 2], 3, 'demo')).toThrow()
     expect(() => consistentLength('demo', { x: 2, y: 3 })).toThrow(/inconsistent/)
+  })
+})
+
+describe('the default score', () => {
+  const predict = (x: TensorLike) => tensor(toFlat(asTensor(x)).map((v) => (v > 0 ? 1 : 0)))
+  it('is there, by its type too, for a classifier or regressor that predicts', () => {
+    const verbs = withDefaultScore('classifier', { predict })
+    expectTypeOf(verbs.score).toEqualTypeOf<(data: import('./estimator.ts').LearnData) => number>()
+    expect(verbs.score({ x: [-1, 1, 2], y: [0, 1, 0] })).toBeCloseTo(2 / 3, 12)
+  })
+
+  it('stays optional for a kind with no default, and is absent at run time', () => {
+    const verbs = withDefaultScore('clusterer', { predict })
+    expectTypeOf(verbs.score).toEqualTypeOf<((data: import('./estimator.ts').LearnData) => number) | undefined>()
+    expect(verbs.score).toBeUndefined()
   })
 })
