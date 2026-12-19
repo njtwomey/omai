@@ -119,7 +119,7 @@ omai-meta/modules	2	3a8143e3e82b
 omai-meta/react	4	00bbae450856
 omai-meta/runner	30	c08ed41c7c29
 omai-meta/schema	23	13ecddd780a9
-omai-render/animation	24	6fe8aea56c92
+omai-render/animation	25	7025300af4a0
 omai-render/charts	169	97fe8aa989b3
 omai-render/figure	41	541503bd1c12
 omai-render/gym	6	32b6352a0038
@@ -132,4 +132,4 @@ omai-render/svg	19	955e2dc8c790
 omai-render/theme	54	3ef6982b717d
 omai-render/trace	22	a3f38dda16b2
 omai-render/views	304	2e6c4409f9d2
-total	27193	7378c3ad6085
+total	27194	78888f3a5070

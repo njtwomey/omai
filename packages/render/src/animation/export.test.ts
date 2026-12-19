@@ -47,3 +47,30 @@ describe('frames', () => {
     expect(frames.every((f) => f.width === 10 && f.height === 10)).toBe(true)
   })
 })
+
+describe('frames of different sizes', () => {
+  // A structure growing step by step gives scenes that grow: the frames share a canvas the size of the largest.
+  const small = scene(10, 10, [rect(0, 0, 10, 10, { fill: '#000000' })])
+  const large = scene(30, 20, [rect(20, 10, 10, 10, { fill: '#ff0000' })])
+
+  it('draws every frame on a canvas as large as the largest scene, nothing cropped', async () => {
+    const frames = await timelineFrames(
+      timeline([small, large].map((sc, step) => ({ kind: 'scene' as const, step, scene: sc }))),
+    )
+    expect(frames.map((f) => [f.width, f.height])).toEqual([
+      [30, 20],
+      [30, 20],
+    ])
+    // The red square at (20..30, 10..20) of the larger scene is in its frame.
+    const at = 4 * (15 * 30 + 25)
+    expect([frames[1]?.rgba[at], frames[1]?.rgba[at + 1], frames[1]?.rgba[at + 2]]).toEqual([255, 0, 0])
+  })
+
+  it('draws every frame of an animated SVG at its own scale, on the largest canvas', () => {
+    const svg = animatedSvg([small, large])
+    expect(svg).toContain('viewBox="0 0 30 20"')
+    expect(
+      svg.match(/<svg x="0" y="0" xmlns="http:\/\/www.w3.org\/2000\/svg" width="30" height="20" viewBox="0 0 30 20"/g),
+    ).toHaveLength(2)
+  })
+})

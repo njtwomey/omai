@@ -12,6 +12,7 @@ import { type CellSpec, type GridSpec, layoutGrid, linkedGroups, sharedGroups } 
 import { legibleRange, padRange, resolveLimits, unionRange } from '../figure/limits.ts'
 import { tokens } from '../theme/tokens.ts'
 import { legendWidth, textWidth } from './_header.ts'
+import { positiveExtent } from './_positive.ts'
 import { chartFrame, colourBarWidth, type Layer, logRange, type PlotOptions, panelParts } from './plot.ts'
 
 /** What one axes cell of a subplot grid draws: layers and per-panel axis options. */
@@ -39,7 +40,8 @@ export interface SubplotOptions {
 
 /**
  * Where {@link subplots} places each cell of a grid in a figure, in pixels: the gridspec laid out in the figure's
- * plotting area, less room for a colour bar when a panel has one.
+ * plotting area, each cell narrowed by the room for the widest colour bar of the panels that end in its column, so a
+ * panel's bar sits beside it and never over the next panel, and the panels of a column stay aligned.
  *
  * @param grid - The grid.
  * @param panels - The panels by cell id.
@@ -57,12 +59,24 @@ export function subplotRects(
   panels: Readonly<Record<string, Panel>>,
   fig: Figure,
 ): Record<string, Rect> {
-  const bar = colourBarWidth(
-    Object.values(panels).flatMap((p) => p.layers),
-    fig.fontSize,
-  )
-  const area = plotArea(fig)
-  return layoutGrid(grid, { ...area, width: area.width - bar })
+  const rects = layoutGrid(grid, plotArea(fig))
+  // A panel draws its colour bar right of its own box, so the room comes out of its cell. Every cell that ends in the
+  // same column gives up the widest bar of that column, so the column's panels stay aligned with one another.
+  const lastColumn = (c: CellSpec): number => c.col + (c.colSpan ?? 1) - 1
+  const room = new Map<number, number>()
+  for (const c of grid.cells) {
+    const layers = panels[c.id]?.layers
+    if (layers === undefined) continue
+    const w = colourBarWidth(layers, fig.fontSize)
+    if (w > (room.get(lastColumn(c)) ?? 0)) room.set(lastColumn(c), w)
+  }
+  if (room.size === 0) return rects
+  for (const c of grid.cells) {
+    const r = rects[c.id]
+    const w = room.get(lastColumn(c)) ?? 0
+    if (r !== undefined && w > 0) rects[c.id] = { ...r, width: Math.max(0, r.width - w) }
+  }
+  return rects
 }
 
 function bottomOf(c: CellSpec): number {
@@ -114,7 +128,8 @@ export function subplots(
     const out = new Map<string, Range>()
     for (const group of sharedGroups(grid, axis)) {
       const members = group.filter((id) => panels[id] !== undefined)
-      const ext = unionRange(members.flatMap((id) => (panels[id]?.layers ?? []).map((l) => l.extent[axis])))
+      const memberLayers = members.flatMap((id) => panels[id]?.layers ?? [])
+      const ext = unionRange(memberLayers.map((l) => l.extent[axis]))
       const first = panels[members[0] ?? '']?.options?.[axis]?.limits
       const tight = members.every((id) => (panels[id]?.layers ?? []).every((l) => l.extent.tight === true))
       const policy =
@@ -122,7 +137,8 @@ export function subplots(
           ? padRange(first as Range)
           : (first ?? { kind: 'auto' as const, pad: tight ? 0 : 0.04 })
       const log = panels[members[0] ?? '']?.options?.[axis]?.scale === 'log'
-      const r = log ? logRange(policy, ext) : legibleRange(resolveLimits(policy, ext))
+      // A log axis is fitted to the positive values alone.
+      const r = log ? logRange(policy, positiveExtent(memberLayers, axis)) : legibleRange(resolveLimits(policy, ext))
       for (const id of members) out.set(id, r)
     }
     return out
