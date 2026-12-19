@@ -123,14 +123,14 @@ describe('linearSvc', () => {
 })
 
 describe('linearSvc one class at a time', () => {
-  it('solves every class when a line search stops at the limit of precision, and the run says it stopped', () => {
+  it('solves every class when a line search stops at the limit of precision, and the run says why it completed', () => {
     const three = blobs(3, 10, 2)
     const exact = linearSvc({ loss: 'squaredHinge', tol: 1e-10, maxIterations: 20_000 }).fit(three).params
     for (const kind of ['bfgs', 'conjugateGradient']) {
       const est = linearSvc({ loss: 'squaredHinge', solver: svcSolver({ kind, gradTol: 1e-12 }) })
       const s = est.session(three, { key: key(0), logs: 'all' })
       s.advance()
-      expect(s.status, kind).toBe('stopped')
+      expect(s.status, kind).toBe('completed')
       const fitted = est.fit(three).params
       expect(fitted.converged, kind).toBe(true)
       for (let c = 0; c < 3; c++) close([...(fitted.coef[c] ?? [])], [...(exact.coef[c] ?? [])], 1e-5)
@@ -169,12 +169,12 @@ describe('linearSvc one class at a time', () => {
     }
   })
 
-  it('stops, and does not call it converged, when the intercept is left beside weights on a vast scale', () => {
+  it('completes, and does not call it converged, when the intercept is left beside weights on a vast scale', () => {
     const unit = blobs(3, 30, 9)
     const vast = { x: unit.x.map((row) => row.map((v) => v * 1e6)), y: unit.y }
     const s = linearSvc({ solver: svcSolver({ kind: 'lbfgs' }) }).session(vast, { key: key(0), logs: 'all' })
     s.advance()
-    expect(s.status).toBe('stopped')
+    expect(s.status).toBe('completed')
     const end = s.run().events.find((e) => e.type === 'end') as EndEvent
     expect(end.reason).toMatch(/component of the gradient not yet down/)
   })

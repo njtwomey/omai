@@ -180,10 +180,17 @@ function inTurn<P>(spec: InTurn<P>): Algorithm<LinearSvmState> {
         capped: s.capped || capped || status === 'completed',
       }
     },
-    done: (s) => (s.finished ? (s.lost ?? (s.capped ? 'completed' : 'converged')) : undefined),
+    // A problem whose solver stalled short of its test (its `stopped`) ends the run completed with the solver's words:
+    // nothing outside stopped it (the end-status rule).
+    done: (s) =>
+      s.finished
+        ? s.lost === 'stopped'
+          ? 'completed'
+          : (s.lost ?? (s.capped ? 'completed' : 'converged'))
+        : undefined,
     reason: (s, _t, status) => {
-      if (status === 'completed') return `a problem reached the cap of ${spec.maxIterations} steps`
       if (s.lost !== undefined) return s.why ?? 'the objective left the finite numbers'
+      if (status === 'completed') return `a problem reached the cap of ${spec.maxIterations} steps`
       return problems.length === 1 ? s.why : `every one of the ${problems.length} problems solved by its stop test`
     },
     observe: (s) => ({

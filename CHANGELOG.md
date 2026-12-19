@@ -455,6 +455,7 @@ Behaviour changes from the code review of December 2026 (fix 6: the end-status r
 - Quadrature (fix 6): `quadAlgorithm` (and `quad`'s `status`) ends `completed` with the reason ('the worst subinterval cannot be split any further') when bisecting reaches the roundoff floor; before, `stopped`. The subinterval limit is still `completed` with its own reason.
 - Rule lists (fix 6): CORELS ends `completed` with the reason when its prefix budget runs out before the list is certified ('the budget of 3 prefixes ran out before the list was certified'); before, `stopped`.
 - ABC-SMC (fix 6): `abcSmcAlgorithm` ends `completed` with the reason when a generation hits its simulation cap ('the generation hit its cap of 110 simulations with 52 of 100 particles accepted'); before, `stopped`. `abcSmc`'s posterior follows the run (was `stopped`). The posterior of `abcSmcMethod` still says `stopped` for a capped population, as the other probprog posteriors of a partial run do.
+- SVMs (fix 6): `linearSvc`/`linearSvr` and the pairwise `svc` (and the one-class duals) whose smooth solver stalls short of its test end `completed` with the solver's words; before, `stopped`. A stalled problem still ranks below a converged one and above a failed one when the run keeps the worst.
 
 ## 0.1.17
 
