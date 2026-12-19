@@ -17,7 +17,7 @@ const curve = {
 }
 
 describe('kanRegressor', () => {
-  const est = kanRegressor.with({ hidden: [], grid: 8, epochs: 300, learningRate: 0.05 })
+  const est = kanRegressor({ hidden: [], grid: 8, epochs: 300, learningRate: 0.05 })
 
   it('fits a one-dimensional function through the trainer base: score, predictions and the tape', () => {
     const fit = est.fit(curve, { key: key(1) })
@@ -55,7 +55,7 @@ describe('kanRegressor', () => {
       x: grid(40).map((v, i) => [v, Math.cos(i), Math.sin(2.7 * i)]),
       y: grid(40).map((v) => 2 * v),
     }
-    const plain = kanRegressor.with({ hidden: [3], epochs: 80, learningRate: 0.03 })
+    const plain = kanRegressor({ hidden: [3], epochs: 80, learningRate: 0.03 })
     const sparse = plain.with({ lambdaL1: 0.02, lambdaEntropy: 0.02 })
     const a = plain.fit(data, { key: key(3), explain: false })
     const s = sparse.session(data, {
@@ -82,7 +82,7 @@ describe('kanRegressor', () => {
 })
 
 describe('the KAN session', () => {
-  const est = kanRegressor.with({ hidden: [2], grid: 5, epochs: 120, learningRate: 0.03 })
+  const est = kanRegressor({ hidden: [2], grid: 5, epochs: 120, learningRate: 0.03 })
   const data = {
     x: grid(50).map((v, i) => [v, Math.sin(i)]),
     y: grid(50).map((v, i) => v * v + 0.5 * Math.sin(i)),
@@ -133,9 +133,7 @@ describe('kanClassifier', () => {
   it('separates two classes by an additive boundary and exposes the symbolic reading', () => {
     const x = grid(120).map((v, i) => [v, Math.sin(1.7 * i)])
     const y = x.map(([a, b]) => ((a ?? 0) + 0.5 * (b ?? 0) > 0.1 ? 1 : 0))
-    const fit = kanClassifier
-      .with({ hidden: [], epochs: 150, learningRate: 0.05, grid: 4 })
-      .fit({ x, y }, { key: key(6) })
+    const fit = kanClassifier({ hidden: [], epochs: 150, learningRate: 0.05, grid: 4 }).fit({ x, y }, { key: key(6) })
     expect(fit.score?.({ x, y })).toBeGreaterThan(0.95)
     expect(fit.network.widths).toEqual([2, 2])
     expect(Object.keys(fit.symbolic().layers[0]?.edges ?? [])).toHaveLength(2)

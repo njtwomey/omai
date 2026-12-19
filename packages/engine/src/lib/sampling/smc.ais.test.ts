@@ -12,7 +12,7 @@ const ll = (x: Float64Array): number => -0.5 * (1 - (x[0] ?? 0)) ** 2 - 0.5 * Ma
 const exactLogZ = -0.5 * Math.log(2 * Math.PI * 10) - 0.05
 
 describe('annealedImportanceSampling is a run of aisAlgorithm', () => {
-  // Taken from the previous implementation.
+  // Taken from the previous implementation, and pinned again when the steps came to draw from their step keys (D1).
   it('gives the numbers it gave before, exactly', () => {
     const a = annealedImportanceSampling(prior, ll, {
       key: key(5),
@@ -21,29 +21,29 @@ describe('annealedImportanceSampling is a run of aisAlgorithm', () => {
       mcmcSteps: 3,
     })
     expect([a.logEvidence.value, a.logEvidence.standardError, a.ess]).toEqual([
-      expect.closeTo(-2.1738988017933885, 6),
-      expect.closeTo(0.1472899845190776, 6),
-      expect.closeTo(21.667542264154054, 6),
+      expect.closeTo(-2.2358908087602103, 6),
+      expect.closeTo(0.14855089060903146, 6),
+      expect.closeTo(21.498125732146498, 6),
     ])
     expect(toFlat(a.particles).slice(0, 2)).toEqual([
-      expect.closeTo(-0.6131504202369733, 6),
-      expect.closeTo(0.7520315140146523, 6),
+      expect.closeTo(0.7039035271109171, 6),
+      expect.closeTo(1.7426410942496398, 6),
     ])
     expect(toFlat(a.logWeights).slice(0, 2)).toEqual([
-      expect.closeTo(-2.090171497268085, 6),
-      expect.closeTo(-3.011076287194096, 6),
+      expect.closeTo(-2.0312138472789694, 6),
+      expect.closeTo(-3.155365938019091, 6),
     ])
     const b = annealedImportanceSampling(prior, ll, { key: key(6), numParticles: 30 })
     expect([b.logEvidence.value, b.logEvidence.standardError, b.ess]).toEqual([
-      expect.closeTo(-2.1271740720577217, 6),
-      expect.closeTo(0.07180034876735167, 6),
-      expect.closeTo(26.09822613496709, 6),
+      expect.closeTo(-2.0730371025931995, 6),
+      expect.closeTo(0.0687657102663497, 6),
+      expect.closeTo(26.382139064352987, 6),
     ])
   })
 })
 
 describe('aisAlgorithm', () => {
-  const make = () => aisAlgorithm(prior, ll, { key: key(5), numParticles: 40, temperatures: [0, 0.1, 0.5, 1] })
+  const make = () => aisAlgorithm(prior, ll, { numParticles: 40, temperatures: [0, 0.1, 0.5, 1] })
 
   it('has a state that is JSON, and a run resumes to the same end', () => {
     const alg = make()
@@ -75,7 +75,6 @@ describe('aisAlgorithm', () => {
     const rec = recorder()
     const s = runAlgorithm(
       aisAlgorithm(prior, ll, {
-        key: key(1),
         numParticles: 400,
         temperatures: annealingLadders.make({ kind: 'power', rungs: 30 }) as number[],
       }),
@@ -89,7 +88,7 @@ describe('aisAlgorithm', () => {
   })
 
   it('rejects a bad ladder', () => {
-    expect(() => aisAlgorithm(prior, ll, { key: key(0), temperatures: [0, 0.5] })).toThrow()
+    expect(() => aisAlgorithm(prior, ll, { temperatures: [0, 0.5] })).toThrow()
   })
 })
 
@@ -100,7 +99,7 @@ describe('annealingLadders: the slot', () => {
       expect(ladder[0]).toBe(0)
       expect(ladder.at(-1)).toBe(1)
       expect(ladder.every((v, i) => i === 0 || v > (ladder[i - 1] as number))).toBe(true)
-      const s = runAlgorithm(aisAlgorithm(prior, ll, { key: key(2), numParticles: 10, temperatures: ladder }), {
+      const s = runAlgorithm(aisAlgorithm(prior, ll, { numParticles: 10, temperatures: ladder }), {
         maxSteps: 20,
       }).state
       expect(s.rung).toBe(ladder.length - 1)

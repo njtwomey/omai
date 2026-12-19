@@ -28,7 +28,7 @@ const huge = mul(x, 1e200)
 
 // Detectors score rows against one another: there is no objective and nothing stops on a test.
 const scored = { R3: 'it scores rows by a fixed computation or a set number of trees: nothing is optimised' }
-const closed = (what: string) => ({ plain: `${what}: it has no steps of its own`, skip: scored })
+const closed = { skip: scored }
 
 /** The cases of anomaly. */
 export const cases: readonly ObservableCase[] = [
@@ -74,10 +74,10 @@ export const cases: readonly ObservableCase[] = [
     skip: scored,
   }),
   estimatorCase('kernelDensityDetector', () => A.kernelDensityDetector(), data, { steps: 3, skip: scored }),
-  estimatorCase('pcaDetector', () => A.pcaDetector({ nComponents: 1 }), data, closed('one eigendecomposition')),
-  estimatorCase('hbos', () => A.hbos(), data, closed('a histogram per feature')),
-  estimatorCase('ecod', () => A.ecod(), data, closed('the empirical tail probabilities of each feature')),
-  estimatorCase('copod', () => A.copod(), data, closed('the empirical tail probabilities of each feature')),
+  estimatorCase('pcaDetector', () => A.pcaDetector({ nComponents: 1 }), data, closed),
+  estimatorCase('hbos', () => A.hbos(), data, closed),
+  estimatorCase('ecod', () => A.ecod(), data, closed),
+  estimatorCase('copod', () => A.copod(), data, closed),
   trainerCase(
     'deepSvddAlgorithm',
     () => A.deepSvddAlgorithm(x, { model: mlp([2, 4, 2], { key: key(0), bias: false }), epochs: 6, batchSize: 10 }),
@@ -94,6 +94,7 @@ export const cases: readonly ObservableCase[] = [
     skip: scored,
   }),
   estimatorCase('halfSpaceTrees', () => A.halfSpaceTrees({ trees: 5, height: 4, window: 10 }), data, {
+    startOnly: true,
     steps: 30,
     skip: scored,
   }),

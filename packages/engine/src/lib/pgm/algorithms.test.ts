@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { foldIn, key, normal, uniform } from '../random/index.ts'
+import { foldIn, type Key, key, normal, uniform } from '../random/index.ts'
 import { type Algorithm, encodeState, policies, recorder, runAlgorithm } from '../trace/index.ts'
 import { directLingam, directLingamAlgorithm, exogeneityMeasures, lingamContract } from './causal/discovery.ts'
 import { fci, fciAlgorithm, fciContract } from './causal/fci.ts'
@@ -43,10 +43,11 @@ function expectResumes<S>(alg: Algorithm<S>, cut: number, project: (s: S) => unk
 }
 
 /** The values logged to scalar and tensor paths of a run. */
-function logged<S>(alg: Algorithm<S>, maxSteps = 10_000): Map<string, unknown[]> {
+function logged<S>(alg: Algorithm<S>, maxSteps = 10_000, runKey?: Key): Map<string, unknown[]> {
   const rec = recorder()
   runAlgorithm(alg, {
     maxSteps,
+    ...(runKey === undefined ? {} : { key: runKey }),
     tracer: rec,
     policy: { ...policies.minimal, metrics: true, tensors: true, roles: ['output'], detail: 'full' },
   })
@@ -71,7 +72,7 @@ describe('rejection sampling and likelihood weighting algorithms', () => {
   })
 
   it('rejection keeps exactly the samples that agree with the evidence, one draw per step', () => {
-    const run = runAlgorithm(rejectionSampleAlgorithm(net, key(1), 300, { b: '1' }), { maxSteps: 400 })
+    const run = runAlgorithm(rejectionSampleAlgorithm(net, 300, { b: '1' }), { key: key(1), maxSteps: 400 })
     expect(run.steps).toBe(300)
     expect(run.state.drawn).toBe(300)
     expect(run.state.samples.every((s) => s['b'] === 1)).toBe(true)
@@ -84,13 +85,13 @@ describe('rejection sampling and likelihood weighting algorithms', () => {
   })
 
   it('likelihood weighting gives the weights and effective sample size of the function', () => {
-    const run = runAlgorithm(likelihoodWeightingAlgorithm(net, key(2), 400, { b: '1' }), { maxSteps: 400 })
+    const run = runAlgorithm(likelihoodWeightingAlgorithm(net, 400, { b: '1' }), { key: key(2), maxSteps: 400 })
     const old = likelihoodWeighting(net, key(2), 400, { b: '1' })
     expect(run.state.samples).toEqual(old.samples)
     expect(run.state.logWeights).toEqual(old.logWeights)
     expect(old.effectiveSampleSize).toBeCloseTo(effectiveSampleSize(run.state.logWeights), 9)
     expect(old.effectiveSampleSize).toBeLessThanOrEqual(400 + 1e-9)
-    const l = logged(likelihoodWeightingAlgorithm(net, key(2), 400, { b: '1' }))
+    const l = logged(likelihoodWeightingAlgorithm(net, 400, { b: '1' }), 10_000, key(2))
     const estimate = (l.get('is/estimate') as number[]).at(-1) as number
     expect(Math.abs(estimate - 0.45)).toBeLessThan(0.05)
     expect(l.get('is/weight')).toHaveLength(400)
@@ -100,7 +101,7 @@ describe('rejection sampling and likelihood weighting algorithms', () => {
   })
 
   it('rejected samples are logged with a weight of minus infinity and the estimate is the acceptance rate', () => {
-    const l = logged(rejectionSampleAlgorithm(net, key(3), 50, { b: '1' }))
+    const l = logged(rejectionSampleAlgorithm(net, 50, { b: '1' }))
     const accepted = l.get('is/accepted') as number[]
     const weight = l.get('is/weight') as number[]
     for (const [i, a] of accepted.entries()) expect(weight[i]).toBe(a === 1 ? 0 : Number.NEGATIVE_INFINITY)
@@ -113,9 +114,9 @@ describe('rejection sampling and likelihood weighting algorithms', () => {
       { name: 'b', states: ['0', '1'], parents: ['a'], cpt: [1, 0, 0, 1] },
     ])
     for (const alg of [
-      rejectionSampleAlgorithm(net, key(4), 40, { b: '1' }),
-      likelihoodWeightingAlgorithm(net, key(4), 40, { b: '1' }),
-      likelihoodWeightingAlgorithm(impossible, key(4), 10, { a: '1' }),
+      rejectionSampleAlgorithm(net, 40, { b: '1' }),
+      likelihoodWeightingAlgorithm(net, 40, { b: '1' }),
+      likelihoodWeightingAlgorithm(impossible, 10, { a: '1' }),
     ]) {
       expectResumes(alg, 7, (s) => ({ s: s.samples, w: s.logWeights.map(String), n: s.drawn }))
     }
@@ -124,7 +125,7 @@ describe('rejection sampling and likelihood weighting algorithms', () => {
   it('the sampler table builds both', () => {
     expect(importanceSamplers.names).toEqual(['rejection', 'likelihood-weighting'])
     expect(importanceSamplers.where((p) => p.discards)).toEqual(['rejection'])
-    expect(importanceSamplers.make({ kind: 'rejection' })(net, key(0), 3).name).toBe('pgm/rejection-sampling')
+    expect(importanceSamplers.make({ kind: 'rejection' })(net, 3).name).toBe('pgm/rejection-sampling')
   })
 })
 

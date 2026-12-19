@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { leastSquares, nearestCentroid, rows } from '../../testing/learn.ts'
+import { revive, serialiseFitted } from '../estimator/estimator.ts'
 import { key } from '../random/index.ts'
 import { contains, type Space } from '../space/index.ts'
 import { toFlat } from '../tensor/index.ts'
-import { revive, serialiseFitted } from './estimator.ts'
 import { fRegression, selectByPValue, selectFromModel, selectKBest, selectPercentile } from './feature-selection.ts'
 import { rfe, stabilitySelection } from './feature-selection-wrappers.ts'
 

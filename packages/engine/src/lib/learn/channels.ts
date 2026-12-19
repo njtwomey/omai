@@ -11,12 +11,15 @@ import {
   type ChannelTable,
   type CountSteps,
   onceChannel,
+  type PrefixedChannels,
+  prefixChannels,
   type RealSteps,
   type Stepped,
   stepChannel,
   stepChannels,
   type TensorSteps,
   valueTypes,
+  withRole,
 } from '../trace/index.ts'
 
 const { integer, real, int32, float64 } = stepChannels
@@ -25,6 +28,338 @@ const { integer, real, int32, float64 } = stepChannels
 export interface EliminationChannels {
   /** The features still in. */
   readonly 'solver/nFeatures': CountSteps
+}
+
+/** What `stagedAlgorithm` writes. An estimator built on it reports the same counter as `solver/problems`. */
+export interface ProblemCounterChannels {
+  readonly problems: CountSteps
+}
+
+/** The channel table of `stagedAlgorithm`, for a plain run of it (`observedRun`). */
+export const problemCounterChannels: ChannelTable<ProblemCounterChannels> = {
+  problems: stepChannels.integer('binary problems solved so far', 'higher', 'progress'),
+}
+
+/** What `rowsAlgorithm` writes. An estimator built on it reports the same counter as `solver/rows`. */
+export interface RowsCounterChannels {
+  readonly rows: CountSteps
+}
+
+/** The channel table of `rowsAlgorithm`, for a plain run of it (`observedRun`). */
+export const rowsCounterChannels: ChannelTable<RowsCounterChannels> = {
+  rows: stepChannels.integer('training rows absorbed so far', 'higher', 'progress'),
+}
+
+/** What `naiveBayesAlgorithm` writes. */
+export interface NaiveBayesChannels {
+  readonly rows: RealSteps
+  readonly accuracy: RealSteps
+  readonly logLoss: RealSteps
+}
+
+/**
+ * The channels of `naiveBayesAlgorithm`, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { naiveBayesChannels } from 'omai-engine/learn'
+ * Object.keys(naiveBayesChannels) // => ['rows', 'accuracy', 'logLoss']
+ * ```
+ */
+export const naiveBayesChannels: ChannelTable<NaiveBayesChannels> = {
+  rows: stepChannels.real('training rows absorbed so far', 'higher', 'progress'),
+  accuracy: stepChannels.real('prequential accuracy: rows predicted right before they were absorbed', 'higher'),
+  logLoss: stepChannels.real('mean log loss of each row’s class before it was absorbed', 'lower'),
+}
+
+/** One record of the `edge` channel. */
+export type TanTreeEdge = { readonly parent: number; readonly child: number; readonly weight: number }
+
+/** What `tanAlgorithm` writes. */
+export interface TanChannels {
+  readonly edges: RealSteps
+  readonly weight: RealSteps
+  readonly edge: Stepped<readonly TanTreeEdge[]>
+}
+
+/**
+ * The channels of `tanAlgorithm`, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { tanChannels } from 'omai-engine/learn'
+ * Object.keys(tanChannels) // => ['edges', 'weight', 'edge']
+ * ```
+ */
+export const tanChannels: ChannelTable<TanChannels> = {
+  edges: stepChannels.real('edges in the class-conditional tree so far', 'higher'),
+  weight: stepChannels.real('the conditional mutual information of the edge just added', 'lower'),
+  edge: stepChannel(
+    'the edge added to the tree',
+    valueTypes.record({
+      parent: valueTypes.integer('the feature already in the tree'),
+      child: valueTypes.integer('the feature joined to it'),
+      weight: valueTypes.real('its conditional mutual information'),
+    }),
+  ),
+}
+
+/** What `coTeachingAlgorithm` writes. */
+export interface CoTeachingChannels {
+  readonly keep: RealSteps
+  readonly agreement: RealSteps
+  readonly lossA: RealSteps
+  readonly lossB: RealSteps
+}
+
+/**
+ * The channels of `coTeachingAlgorithm`, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { coTeachingChannels } from 'omai-engine/learn'
+ * Object.keys(coTeachingChannels) // => ['keep', 'agreement', 'lossA', 'lossB']
+ * ```
+ */
+export const coTeachingChannels: ChannelTable<CoTeachingChannels> = {
+  keep: stepChannels.real('the fraction of rows each model keeps for the other'),
+  agreement: stepChannels.real('the fraction of kept rows both models chose', 'higher'),
+  lossA: stepChannels.real('model A’s mean loss on the rows model B chose', 'lower'),
+  lossB: stepChannels.real('model B’s mean loss on the rows model A chose', 'lower'),
+}
+
+/** What `selfTrainingAlgorithm` writes. */
+export interface SelfTrainingChannels {
+  readonly labelled: RealSteps
+  readonly added: RealSteps
+  readonly meanConfidence: RealSteps
+}
+
+/**
+ * The channels of `selfTrainingAlgorithm`, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { selfTrainingChannels } from 'omai-engine/learn'
+ * Object.keys(selfTrainingChannels) // => ['labelled', 'added', 'meanConfidence']
+ * ```
+ */
+export const selfTrainingChannels: ChannelTable<SelfTrainingChannels> = {
+  labelled: stepChannels.real('rows with a label, given or pseudo', 'higher'),
+  added: stepChannels.real('pseudo-labels added this round'),
+  meanConfidence: stepChannels.real('mean top probability of the pseudo-labels added this round'),
+}
+
+/** What `coTrainingAlgorithm` writes. */
+export interface CoTrainingChannels {
+  readonly labelled: RealSteps
+  readonly added: RealSteps
+  readonly disagreement: RealSteps
+}
+
+/**
+ * The channels of `coTrainingAlgorithm`, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { coTrainingChannels } from 'omai-engine/learn'
+ * Object.keys(coTrainingChannels) // => ['labelled', 'added', 'disagreement']
+ * ```
+ */
+export const coTrainingChannels: ChannelTable<CoTrainingChannels> = {
+  labelled: stepChannels.real('rows with a label, given or pseudo', 'higher'),
+  added: stepChannels.real('pseudo-labels added this round'),
+  disagreement: stepChannels.real('fraction of the pool the two views label differently'),
+}
+
+/** What `triTrainingAlgorithm` writes. */
+export interface TriTrainingChannels {
+  readonly updated: RealSteps
+  readonly errorA: RealSteps
+  readonly errorB: RealSteps
+  readonly errorC: RealSteps
+}
+
+/**
+ * The channels of `triTrainingAlgorithm`, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { triTrainingChannels } from 'omai-engine/learn'
+ * Object.keys(triTrainingChannels) // => ['updated', 'errorA', 'errorB', 'errorC']
+ * ```
+ */
+export const triTrainingChannels: ChannelTable<TriTrainingChannels> = {
+  updated: stepChannels.real('members refitted this round'),
+  errorA: stepChannels.real('estimated error of members B and C agreeing, on the labelled rows', 'lower'),
+  errorB: stepChannels.real('estimated error of members A and C agreeing, on the labelled rows', 'lower'),
+  errorC: stepChannels.real('estimated error of members A and B agreeing, on the labelled rows', 'lower'),
+}
+
+/** What `labelPropagationAlgorithm` and `labelSpreadingAlgorithm` write. */
+export interface GraphLabelChannels {
+  readonly change: RealSteps
+  readonly clampedMass: RealSteps
+}
+
+/**
+ * The channels of `labelPropagationAlgorithm` and `labelSpreadingAlgorithm`, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { graphLabelChannels } from 'omai-engine/learn'
+ * Object.keys(graphLabelChannels) // => ['change', 'clampedMass']
+ * ```
+ */
+export const graphLabelChannels: ChannelTable<GraphLabelChannels> = {
+  change: stepChannels.real('total absolute change of the label distributions this step', 'lower', 'change'),
+  clampedMass: stepChannels.real('label mass on the labelled rows'),
+}
+
+/** What `laplacianRlsAlgorithm` writes. */
+export interface LaplacianRlsChannels {
+  readonly labelledError: RealSteps
+  readonly smoothness: RealSteps
+}
+
+/**
+ * The channels of `laplacianRlsAlgorithm`, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { laplacianRlsChannels } from 'omai-engine/learn'
+ * Object.keys(laplacianRlsChannels) // => ['labelledError', 'smoothness']
+ * ```
+ */
+export const laplacianRlsChannels: ChannelTable<LaplacianRlsChannels> = {
+  labelledError: stepChannels.real('mean squared error of the expansion on the labelled rows', 'lower'),
+  smoothness: stepChannels.real('the graph penalty f^T L f of the expansion over all rows', 'lower'),
+}
+
+/** What `dawidSkeneAlgorithm` writes. */
+export interface DawidSkeneChannels {
+  readonly logLikelihood: RealSteps
+  readonly change: RealSteps
+}
+
+/**
+ * The channels of `dawidSkeneAlgorithm`, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { dawidSkeneChannels } from 'omai-engine/learn'
+ * Object.keys(dawidSkeneChannels) // => ['logLikelihood', 'change']
+ * ```
+ */
+export const dawidSkeneChannels: ChannelTable<DawidSkeneChannels> = {
+  logLikelihood: stepChannels.real('marginal log-likelihood of the votes under the model', 'higher', 'objective'),
+  change: stepChannels.real('gain in log-likelihood this step', undefined, 'change'),
+}
+
+/** What `labelModelAlgorithm` writes. */
+export interface LabelModelChannels {
+  readonly objective: RealSteps
+  readonly change: RealSteps
+}
+
+/**
+ * The channels of `labelModelAlgorithm`, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { labelModelChannels } from 'omai-engine/learn'
+ * Object.keys(labelModelChannels) // => ['objective', 'change']
+ * ```
+ */
+export const labelModelChannels: ChannelTable<LabelModelChannels> = {
+  objective: stepChannels.real('weighted squared error of the pairwise agreement moments', 'lower', 'objective'),
+  change: stepChannels.real('largest change of a source’s centred accuracy this step', undefined, 'change'),
+}
+
+/** What `multipleInstanceAlgorithm` writes. */
+export interface MultipleInstanceChannels {
+  readonly changes: RealSteps
+  readonly positives: RealSteps
+}
+
+/**
+ * The channels of `multipleInstanceAlgorithm`, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { multipleInstanceChannels } from 'omai-engine/learn'
+ * Object.keys(multipleInstanceChannels) // => ['changes', 'positives']
+ * ```
+ */
+export const multipleInstanceChannels: ChannelTable<MultipleInstanceChannels> = {
+  changes: stepChannels.real('instances that changed role this step', 'lower'),
+  positives: stepChannels.real('instances treated as positive'),
+}
+
+/** What `ncaAlgorithm` writes. */
+export interface NcaChannels {
+  readonly objective: RealSteps
+  readonly gradNorm: RealSteps
+  readonly step: RealSteps
+  readonly transform: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of `ncaAlgorithm`, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { ncaChannels } from 'omai-engine/learn'
+ * Object.keys(ncaChannels) // => ['objective', 'gradNorm', 'step', 'transform']
+ * ```
+ */
+export const ncaChannels: ChannelTable<NcaChannels> = {
+  objective: stepChannels.real(
+    'expected number of points classified right by the soft neighbour rule',
+    'higher',
+    'objective',
+  ),
+  gradNorm: stepChannels.real(
+    'the Euclidean norm of the gradient at the iterate (the stop is on its infinity norm, `tol`)',
+    'lower',
+    'stationarity',
+  ),
+  step: stepChannels.real('the length of the last step', undefined, 'step'),
+  transform: withRole('param', stepChannels.float64('the linear map', 'components', 'features')),
+}
+
+/** What `lmnnAlgorithm` writes. */
+export interface LmnnChannels {
+  readonly objective: RealSteps
+  readonly impostors: RealSteps
+  readonly gradNorm: RealSteps
+  readonly step: RealSteps
+  readonly transform: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of `lmnnAlgorithm`, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { lmnnChannels } from 'omai-engine/learn'
+ * Object.keys(lmnnChannels) // => ['objective', 'impostors', 'gradNorm', 'step', 'transform']
+ * ```
+ */
+export const lmnnChannels: ChannelTable<LmnnChannels> = {
+  objective: stepChannels.real(
+    'the LMNN loss: weighted pull of target neighbours plus hinge of impostors',
+    'lower',
+    'objective',
+  ),
+  impostors: stepChannels.real('impostor triplets inside the margin', 'lower'),
+  gradNorm: stepChannels.real(
+    'the Euclidean norm of the gradient at the iterate (the stop is on its infinity norm, `tol`)',
+    'lower',
+    'stationarity',
+  ),
+  step: stepChannels.real('the length of the last step', undefined, 'step'),
+  transform: withRole('param', stepChannels.float64('the linear map', 'components', 'features')),
 }
 
 /** What a fit of `rfe` can report, one value per round of elimination. */
@@ -163,13 +498,11 @@ export const THRESHOLD_PREDICT: ChannelTable<ThresholdPredictChannels> = {
 }
 
 /** What a fit of a reduction to binary problems can report, one value per problem solved. */
-export interface ProblemFitChannels {
-  readonly 'solver/problems': CountSteps
-}
+export interface ProblemFitChannels extends PrefixedChannels<'solver', ProblemCounterChannels> {}
 
 /** The fit channels of the multiclass, multilabel and multi-output reductions. */
 export const PROBLEM_FIT: ChannelTable<ProblemFitChannels> = {
-  'solver/problems': integer('binary problems solved so far'),
+  ...prefixChannels('solver', problemCounterChannels),
 }
 
 /** What lies behind the answer of a reduction over binary models. */
@@ -285,49 +618,27 @@ export const RAKEL_PREDICT: ChannelTable<RakelPredictChannels> = {
 }
 
 /** What a fit that absorbs its training rows one at a time can report. */
-export interface RowsFitChannels {
-  /** The training rows absorbed after each step. */
-  readonly 'solver/rows': CountSteps
-}
+export interface RowsFitChannels extends PrefixedChannels<'solver', RowsCounterChannels> {}
 
 /** The fit channels of the estimators that absorb their training rows one at a time. */
 export const ROWS_FIT: ChannelTable<RowsFitChannels> = {
-  'solver/rows': integer('training rows absorbed so far'),
+  ...prefixChannels('solver', rowsCounterChannels),
 }
 
 /** What a fit of `naiveBayes` or `aode` can report, one value per row counted. */
-export interface PrequentialFitChannels extends RowsFitChannels {
-  /** The rows predicted right before they were absorbed, as a share. */
-  readonly 'solver/accuracy': RealSteps
-  /** The mean log loss of each row's class before it was absorbed. */
-  readonly 'solver/logLoss': RealSteps
-}
+export interface PrequentialFitChannels extends PrefixedChannels<'solver', NaiveBayesChannels> {}
 
 /** The fit channels of `naiveBayes` and `aode`. */
 export const PREQUENTIAL_FIT: ChannelTable<PrequentialFitChannels> = {
-  ...ROWS_FIT,
-  'solver/accuracy': real('the share of rows predicted right before they were absorbed', 'higher'),
-  'solver/logLoss': real("the mean log loss of each row's class before it was absorbed", 'lower'),
+  ...prefixChannels('solver', naiveBayesChannels),
 }
 
 /** What a fit of `treeAugmentedNaiveBayes` can report, one value per edge added to the tree. */
-export interface TreeFitChannels {
-  readonly 'solver/edges': CountSteps
-  readonly 'solver/weight': RealSteps
-  /** The edge just added: the feature already in the tree, the one joined to it and their weight. */
-  readonly 'solver/edge': Stepped<
-    readonly { readonly parent: number; readonly child: number; readonly weight: number }[]
-  >
-}
+export interface TreeFitChannels extends PrefixedChannels<'solver', TanChannels> {}
 
 /** The fit channels of `treeAugmentedNaiveBayes`. */
 export const TREE_FIT: ChannelTable<TreeFitChannels> = {
-  'solver/edges': integer('edges in the tree so far'),
-  'solver/weight': real('the conditional mutual information of the edge just added'),
-  'solver/edge': stepChannel(
-    'the edge just added to the tree',
-    valueTypes.record({ parent: valueTypes.integer(), child: valueTypes.integer(), weight: valueTypes.real() }),
-  ),
+  ...prefixChannels('solver', tanChannels),
 }
 
 /** The score of each class, which a classifier's answers are read from. */
@@ -435,36 +746,16 @@ export const PROTOTYPE_PREDICT: ChannelTable<PrototypePredictChannels> = {
 }
 
 /** What a fit of a metric learner can report, one value per step of its solver. */
-export interface MetricFitChannels {
-  readonly 'solver/objective': RealSteps
-  readonly 'solver/gradNorm': RealSteps
-  readonly 'solver/step': RealSteps
-  readonly 'solver/transform': TensorSteps<'float64'>
-}
+export interface MetricFitChannels extends PrefixedChannels<'solver', NcaChannels> {}
 
 /** What a fit of `largeMarginNearestNeighbour` can report. */
-export interface LmnnFitChannels extends MetricFitChannels {
-  readonly 'solver/impostors': RealSteps
-}
-
-const mapSteps = {
-  'solver/gradNorm': real('the norm of the gradient', 'lower'),
-  'solver/step': real('the step length the solver took'),
-  'solver/transform': stepChannels.float64('the linear map', 'components', 'features'),
-}
+export interface LmnnFitChannels extends PrefixedChannels<'solver', LmnnChannels> {}
 
 /** The fit channels of `neighbourhoodComponentsAnalysis`. */
-export const NCA_FIT: ChannelTable<MetricFitChannels> = {
-  'solver/objective': real('the expected number of rows classified right', 'higher'),
-  ...mapSteps,
-}
+export const NCA_FIT: ChannelTable<MetricFitChannels> = prefixChannels('solver', ncaChannels)
 
 /** The fit channels of `largeMarginNearestNeighbour`. */
-export const LMNN_FIT: ChannelTable<LmnnFitChannels> = {
-  'solver/objective': real('the loss: the pull of target neighbours plus the hinge of impostors', 'lower'),
-  'solver/impostors': real('impostor triplets inside the margin', 'lower'),
-  ...mapSteps,
-}
+export const LMNN_FIT: ChannelTable<LmnnFitChannels> = prefixChannels('solver', lmnnChannels)
 
 /** What lies behind a linear map of the row itself. */
 export interface LinearMapPredictChannels {
@@ -583,19 +874,11 @@ export const PROGRESSIVE_KAN_FIT: ChannelTable<ProgressiveKanFitChannels> = {
 }
 
 /** What `coTeaching` can report round by round. */
-export interface CoTeachingFitChannels {
-  readonly 'solver/keep': RealSteps
-  readonly 'solver/agreement': RealSteps
-  readonly 'solver/lossA': RealSteps
-  readonly 'solver/lossB': RealSteps
-}
+export interface CoTeachingFitChannels extends PrefixedChannels<'solver', CoTeachingChannels> {}
 
 /** The fit channels of `coTeaching`. */
 export const CO_TEACHING_FIT: ChannelTable<CoTeachingFitChannels> = {
-  'solver/keep': real('the fraction of rows each model keeps for the other'),
-  'solver/agreement': real('the fraction of kept rows both models chose', 'higher'),
-  'solver/lossA': real('model A’s mean loss on the rows model B chose', 'lower'),
-  'solver/lossB': real('model B’s mean loss on the rows model A chose', 'lower'),
+  ...prefixChannels('solver', coTeachingChannels),
 }
 
 /** What a query of `coTeaching` can report: model A answers, and this is model B's say. */
@@ -667,17 +950,11 @@ export const KAN_PREDICT: ChannelTable<KanPredictChannels> = {
 }
 
 /** What `selfTraining` can report round by round. */
-export interface SelfTrainingFitChannels {
-  readonly 'solver/labelled': CountSteps
-  readonly 'solver/added': CountSteps
-  readonly 'solver/meanConfidence': RealSteps
-}
+export interface SelfTrainingFitChannels extends PrefixedChannels<'solver', SelfTrainingChannels> {}
 
 /** The fit channels of `selfTraining`. */
 export const SELF_TRAINING_FIT: ChannelTable<SelfTrainingFitChannels> = {
-  'solver/labelled': integer('rows with a label, given or pseudo'),
-  'solver/added': integer('pseudo-labels added this round'),
-  'solver/meanConfidence': real('mean top probability of the pseudo-labels added this round'),
+  ...prefixChannels('solver', selfTrainingChannels),
 }
 
 /** What a query of `selfTraining` can report. */
@@ -695,17 +972,11 @@ export const SELF_TRAINING_PREDICT: ChannelTable<SelfTrainingPredictChannels> = 
 }
 
 /** What `coTraining` can report round by round. */
-export interface CoTrainingFitChannels {
-  readonly 'solver/labelled': CountSteps
-  readonly 'solver/added': CountSteps
-  readonly 'solver/disagreement': RealSteps
-}
+export interface CoTrainingFitChannels extends PrefixedChannels<'solver', CoTrainingChannels> {}
 
 /** The fit channels of `coTraining`. */
 export const CO_TRAINING_FIT: ChannelTable<CoTrainingFitChannels> = {
-  'solver/labelled': integer('rows with a label, given or pseudo'),
-  'solver/added': integer('pseudo-labels added this round'),
-  'solver/disagreement': real('the fraction of the pool the two views label differently'),
+  ...prefixChannels('solver', coTrainingChannels),
 }
 
 /** What a query of `coTraining` can report: each view's probabilities, which the answer multiplies. */
@@ -721,19 +992,11 @@ export const CO_TRAINING_PREDICT: ChannelTable<CoTrainingPredictChannels> = {
 }
 
 /** What `triTraining` can report round by round. */
-export interface TriTrainingFitChannels {
-  readonly 'solver/updated': CountSteps
-  readonly 'solver/errorA': RealSteps
-  readonly 'solver/errorB': RealSteps
-  readonly 'solver/errorC': RealSteps
-}
+export interface TriTrainingFitChannels extends PrefixedChannels<'solver', TriTrainingChannels> {}
 
 /** The fit channels of `triTraining`. */
 export const TRI_TRAINING_FIT: ChannelTable<TriTrainingFitChannels> = {
-  'solver/updated': integer('members refitted this round'),
-  'solver/errorA': real('estimated error of members B and C agreeing, on the labelled rows', 'lower'),
-  'solver/errorB': real('estimated error of members A and C agreeing, on the labelled rows', 'lower'),
-  'solver/errorC': real('estimated error of members A and B agreeing, on the labelled rows', 'lower'),
+  ...prefixChannels('solver', triTrainingChannels),
 }
 
 /** What a query of `triTraining` can report. */
@@ -757,15 +1020,11 @@ export const TRI_TRAINING_PREDICT: ChannelTable<TriTrainingPredictChannels> = {
 }
 
 /** What a diffusion of labels over a graph can report step by step. */
-export interface GraphLabelFitChannels {
-  readonly 'solver/change': RealSteps
-  readonly 'solver/clampedMass': RealSteps
-}
+export interface GraphLabelFitChannels extends PrefixedChannels<'solver', GraphLabelChannels> {}
 
 /** The fit channels of `labelPropagation` and `labelSpreading`. */
 export const GRAPH_LABEL_FIT: ChannelTable<GraphLabelFitChannels> = {
-  'solver/change': real('total absolute change of the label distributions this step', 'lower'),
-  'solver/clampedMass': real('label mass on the labelled rows'),
+  ...prefixChannels('solver', graphLabelChannels),
 }
 
 /** What a query of a graph labelling can report. */
@@ -783,15 +1042,11 @@ export const GRAPH_LABEL_PREDICT: ChannelTable<GraphLabelPredictChannels> = {
 }
 
 /** What a Laplacian RLS fit can report: nothing at the start, then the solution's error and smoothness. */
-export interface LaplacianRlsFitChannels {
-  readonly 'solver/labelledError': RealSteps
-  readonly 'solver/smoothness': RealSteps
-}
+export interface LaplacianRlsFitChannels extends PrefixedChannels<'solver', LaplacianRlsChannels> {}
 
 /** The fit channels of `laplacianRlsClassifier` and `laplacianRlsRegressor`. */
 export const LAPLACIAN_RLS_FIT: ChannelTable<LaplacianRlsFitChannels> = {
-  'solver/labelledError': real('mean squared error of the expansion on the labelled rows', 'lower'),
-  'solver/smoothness': real('the graph penalty f^T L f of the expansion over all rows', 'lower'),
+  ...prefixChannels('solver', laplacianRlsChannels),
 }
 
 /** What a query of a kernel expansion over the training rows can report. */
@@ -839,27 +1094,19 @@ export const S3VM_PREDICT: ChannelTable<S3vmPredictChannels> = {
 }
 
 /** What the EM of `dawidSkene` can report step by step. */
-export interface DawidSkeneFitChannels {
-  readonly 'solver/logLikelihood': RealSteps
-  readonly 'solver/change': RealSteps
-}
+export interface DawidSkeneFitChannels extends PrefixedChannels<'solver', DawidSkeneChannels> {}
 
 /** The fit channels of `dawidSkene`. */
 export const DAWID_SKENE_FIT: ChannelTable<DawidSkeneFitChannels> = {
-  'solver/logLikelihood': real('the marginal log-likelihood of the votes under the model', 'higher'),
-  'solver/change': real('the gain in log-likelihood this step'),
+  ...prefixChannels('solver', dawidSkeneChannels),
 }
 
 /** What the accuracy fit of `labelModel` can report step by step. */
-export interface LabelModelFitChannels {
-  readonly 'solver/objective': RealSteps
-  readonly 'solver/change': RealSteps
-}
+export interface LabelModelFitChannels extends PrefixedChannels<'solver', LabelModelChannels> {}
 
 /** The fit channels of `labelModel`. */
 export const LABEL_MODEL_FIT: ChannelTable<LabelModelFitChannels> = {
-  'solver/objective': real('the weighted squared error of the pairwise agreement moments', 'lower'),
-  'solver/change': real('the largest change of a source’s centred accuracy this step'),
+  ...prefixChannels('solver', labelModelChannels),
 }
 
 /**
@@ -981,15 +1228,11 @@ export const ELKAN_NOTO_PREDICT: ChannelTable<BaseScorePredictChannels> = baseSc
 )
 
 /** What the relabelling rounds of `multipleInstanceSvm` can report. */
-export interface MultipleInstanceFitChannels {
-  readonly 'solver/changes': CountSteps
-  readonly 'solver/positives': CountSteps
-}
+export interface MultipleInstanceFitChannels extends PrefixedChannels<'solver', MultipleInstanceChannels> {}
 
 /** The fit channels of `multipleInstanceSvm`. */
 export const MULTIPLE_INSTANCE_FIT: ChannelTable<MultipleInstanceFitChannels> = {
-  'solver/changes': integer('instances that changed role this round'),
-  'solver/positives': integer('instances treated as positive'),
+  ...prefixChannels('solver', multipleInstanceChannels),
 }
 
 /** The predict channels of `multipleInstanceSvm`: what `predictBags` takes the largest of in each bag. */

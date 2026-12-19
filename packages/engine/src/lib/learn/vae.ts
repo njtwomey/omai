@@ -9,8 +9,17 @@
  */
 
 import { OmaiError, range } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
+import type { RegressorAnswers, TransformerAnswers } from '../estimator/bases/observable.ts'
+import type { LearnData } from '../estimator/estimator.ts'
 import { gaussianKl, vectorQuantise } from '../losses/index.ts'
 import { type ApplyContext, Module, type Params, type Sequential, type TrainState } from '../nn/index.ts'
+import {
+  type ObservableTrainerEstimator,
+  observableTrainer,
+  REGRESSOR_TRAINER_FIT,
+  type RegressorTrainerFitChannels,
+} from '../nn/trainer/observable-trainer.ts'
 import { optimisers } from '../optim/index.ts'
 import { foldIn, type Key, key as makeKey, normal, permutation, uniform } from '../random/index.ts'
 import { choice, completeOption, dict, int, real } from '../space/index.ts'
@@ -62,14 +71,6 @@ import {
   widthOf,
 } from './_autoencoding.ts'
 import { described } from './_trainer-paths.ts'
-import type { RegressorAnswers, TransformerAnswers } from './bases/observable.ts'
-import {
-  type ObservableTrainerEstimator,
-  observableTrainer,
-  REGRESSOR_TRAINER_FIT,
-  type RegressorTrainerFitChannels,
-} from './bases/observable-trainer.ts'
-import type { LearnData } from './estimator.ts'
 import { referenceRows } from './kan.ts'
 
 export type { AutoencodingTraining } from './_autoencoding.ts'
@@ -254,7 +255,7 @@ export function variationalAutoencoder(hyper: Partial<VaeHyper> = {}): VaeEstima
           inverseTransform: decode,
           anomalyScore: (x: TensorLike) => rowErrors(x, predict(x)),
           sample: (n: number, options: { readonly key?: Key } = {}) =>
-            decode(normal(options.key ?? makeKey(0), [n, h.latent])),
+            decode(normal(resolveKey(options, 'variationalAutoencoder'), [n, h.latent])),
           score: (rows: LearnData) => -errorOf(rows.x, predict(rows.x)),
           featureNamesOut: () => range(h.latent).map((i) => `latent${i}`),
         }

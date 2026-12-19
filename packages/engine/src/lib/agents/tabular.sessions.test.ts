@@ -6,10 +6,10 @@ import { describe, expect, it, vi } from 'vitest'
 import { replay } from '../../testing/rl-tabular.ts'
 import { tapeText, trajectoryText } from '../../testing/runs.ts'
 import { cliffWalking, taxi } from '../environments/index.ts'
-import { defineAgentMethod } from '../learn/index.ts'
 import { type Key, key, randint, uniform } from '../random/index.ts'
 import { type Agent, make, type Transition, trainAgent, trainingAlgorithm } from '../rl/index.ts'
 import { iterate, stateToJson } from '../trace/index.ts'
+import { defineAgentMethod } from './agent-base.ts'
 import {
   doubleQLearning,
   dynaQ,

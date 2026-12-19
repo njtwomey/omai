@@ -7,20 +7,17 @@
 
 import { maxOf, OmaiError } from '../base/index.ts'
 import { type DistanceAlias, type DistanceName, distanceMatrix } from '../distances/index.ts'
-import { matrixView, observable, type TransformerAnswers } from '../learn/index.ts'
-import { normal } from '../random/index.ts'
+import { matrixView, observable, type TransformerAnswers } from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
+import { foldIn, normal } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import { asTensor, type Tensor, type TensorLike, toArray } from '../tensor/index.ts'
 import {
   type Algorithm,
-  type ChannelTable,
-  channels,
+  channelSchema,
   channelWriter,
   divergedIfNotFinite,
   type ObservationOf,
-  type RealSteps,
-  stepChannels,
-  type TensorSteps,
 } from '../trace/index.ts'
 import { embeddingChain, embeddingVerbs } from './_chains.ts'
 import { type EmbeddingParams, type EmbeddingVerbs, pcaStart, trainingRows } from './_support.ts'
@@ -29,7 +26,9 @@ import {
   type EmbeddingPredictChannels,
   type EmbeddingSolver,
   TSNE_FIT,
+  type TsneChannels,
   type TsneFitChannels,
+  tsneChannels,
 } from './channels.ts'
 
 const MACHINE_EPSILON = Number.EPSILON
@@ -473,28 +472,6 @@ export interface TsneOptions {
   readonly minGradNorm?: number
 }
 
-/** What {@link tsneAlgorithm} writes. */
-export interface TsneChannels {
-  readonly kl: RealSteps
-  readonly gradNorm: RealSteps
-  readonly embedding: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link tsneAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { tsneChannels } from 'omai-engine/manifold'
- * Object.keys(tsneChannels) // => ['kl', 'gradNorm', 'embedding']
- * ```
- */
-export const tsneChannels: ChannelTable<TsneChannels> = {
-  kl: stepChannels.real('the KL divergence between the data and embedding affinities', 'lower'),
-  gradNorm: stepChannels.real('the norm of the gain-scaled gradient', 'lower'),
-  embedding: stepChannels.float64('the embedding', 'n', 'k'),
-}
-
 /**
  * t-SNE's gradient descent with momentum and per-coordinate gains (sklearn's `_gradient_descent`) as a traced
  * {@link Algorithm}: early exaggeration of P with momentum 0.5 for the first `exaggerationIter` steps, then, with the
@@ -559,21 +536,7 @@ export function tsneAlgorithm(
   return {
     name: sparse ? 'tsne-barnes-hut' : 'tsne',
     config: { learningRate: lr, earlyExaggeration: ex, exaggerationIter: exIter, dof, theta: sparse ? theta : null },
-    schema: channels({
-      metrics: {
-        kl: {
-          description: tsneChannels.kl.description,
-          direction: 'lower',
-          quantity: 'objective',
-        },
-        gradNorm: {
-          description: tsneChannels.gradNorm.description,
-          direction: 'lower',
-          quantity: 'stationarity',
-        },
-      },
-      tensors: { embedding: { role: 'state', description: tsneChannels.embedding.description, shape: ['n', 'k'] } },
-    }),
+    schema: channelSchema(tsneChannels),
     init: () => {
       load(init)
       return {
@@ -673,7 +636,7 @@ export function tsneSetup(
   let start: number[][]
   if (h.init === 'random')
     start = (toArray(normal(key, [m.n, h.nComponents])) as number[][]).map((r) => r.map((v) => v * 1e-4))
-  else start = pcaStart(x, h.nComponents, 1e-4)
+  else start = pcaStart(x, h.nComponents, 1e-4, foldIn(key, 10))
   const affinities =
     h.method === 'barnes-hut'
       ? sparseJointProbabilities(x, h.perplexity, h.metric)
@@ -696,60 +659,62 @@ export function tsneSetup(
  * ```ts
  * import { tsne } from 'omai-engine/manifold'
  * const x = [[0, 0], [0.1, 0], [0, 0.1], [5, 5], [5.1, 5], [5, 5.1], [0.1, 0.1], [5.1, 5.1]]
- * tsne.with({ perplexity: 2, maxIter: 50, exaggerationIter: 10 }).fit({ x }).params.embedding.length // => 8
+ * tsne({ perplexity: 2, maxIter: 50, exaggerationIter: 10 }).fit({ x }).params.embedding.length // => 8
  * ```
  */
-export const tsne: EmbeddingSolver<TsneHyper, TsneState, TsneFitChannels> = observable<
-  TsneHyper,
-  TsneState,
-  EmbeddingParams,
-  EmbeddingVerbs,
-  never,
-  TransformerAnswers,
-  TsneFitChannels,
-  EmbeddingPredictChannels
->({
-  name: 'manifold/tsne',
-  kind: 'transformer',
-  channels: { fit: TSNE_FIT, predict: EMBEDDING_PREDICT },
-  defaults: {
-    nComponents: 2,
-    perplexity: 30,
-    earlyExaggeration: 12,
-    learningRate: null,
-    maxIter: 1000,
-    exaggerationIter: 250,
-    init: 'pca',
-    method: 'exact',
-    theta: 0.5,
-    metric: 'euclidean',
-  },
-  hyperSpace: (h) =>
-    dict({
-      perplexity: real(2, 100, { default: h.perplexity, label: 'perplexity' }),
-      maxIter: int(50, 2000, { default: h.maxIter, label: 'iterations' }),
-      earlyExaggeration: real(1, 50, { default: h.earlyExaggeration, label: 'early exaggeration' }),
-      init: choice(['pca', 'random'] as const, { default: h.init, label: 'initialisation' }),
-      method: choice(['exact', 'barnes-hut'] as const, { default: h.method }),
-    }),
-  algorithm: (data, h, key) => {
-    const { p, sigmas, start, learningRate } = tsneSetup(data.x, h, key)
-    const algorithm = tsneAlgorithm(p, start, {
-      learningRate,
-      earlyExaggeration: h.earlyExaggeration,
-      exaggerationIter: h.exaggerationIter,
-      theta: h.theta,
-      dof: Math.max(h.nComponents - 1, 1),
-    })
-    // The bandwidths are found before the first step and never change: written once, as the run ends.
-    return {
-      ...algorithm,
-      conclude: (_s, ctx) =>
-        channelWriter(ctx, TSNE_FIT)('solver/bandwidth', () => asTensor(sigmas) as Tensor<'float64'>),
-    }
-  },
-  maxSteps: (h) => h.maxIter,
-  params: (s, data) => ({ embedding: s.y, data: trainingRows(data.x, 'tsne'), objective: s.kl }),
-  chain: (p) => embeddingChain(p),
-  verbs: (p, _h, query) => embeddingVerbs(p, 'tsne', query),
-})
+export const tsne: EstimatorFactory<EmbeddingSolver<TsneHyper, TsneState, TsneFitChannels>> = estimatorFactory(
+  observable<
+    TsneHyper,
+    TsneState,
+    EmbeddingParams,
+    EmbeddingVerbs,
+    never,
+    TransformerAnswers,
+    TsneFitChannels,
+    EmbeddingPredictChannels
+  >({
+    name: 'manifold/tsne',
+    kind: 'transformer',
+    channels: { fit: TSNE_FIT, predict: EMBEDDING_PREDICT },
+    defaults: {
+      nComponents: 2,
+      perplexity: 30,
+      earlyExaggeration: 12,
+      learningRate: null,
+      maxIter: 1000,
+      exaggerationIter: 250,
+      init: 'pca',
+      method: 'exact',
+      theta: 0.5,
+      metric: 'euclidean',
+    },
+    hyperSpace: (h) =>
+      dict({
+        perplexity: real(2, 100, { default: h.perplexity, label: 'perplexity' }),
+        maxIter: int(50, 2000, { default: h.maxIter, label: 'iterations' }),
+        earlyExaggeration: real(1, 50, { default: h.earlyExaggeration, label: 'early exaggeration' }),
+        init: choice(['pca', 'random'] as const, { default: h.init, label: 'initialisation' }),
+        method: choice(['exact', 'barnes-hut'] as const, { default: h.method }),
+      }),
+    algorithm: (data, h, key) => {
+      const { p, sigmas, start, learningRate } = tsneSetup(data.x, h, key)
+      const algorithm = tsneAlgorithm(p, start, {
+        learningRate,
+        earlyExaggeration: h.earlyExaggeration,
+        exaggerationIter: h.exaggerationIter,
+        theta: h.theta,
+        dof: Math.max(h.nComponents - 1, 1),
+      })
+      // The bandwidths are found before the first step and never change: written once, as the run ends.
+      return {
+        ...algorithm,
+        conclude: (_s, ctx) =>
+          channelWriter(ctx, TSNE_FIT)('solver/bandwidth', () => asTensor(sigmas) as Tensor<'float64'>),
+      }
+    },
+    maxSteps: (h) => h.maxIter,
+    params: (s, data) => ({ embedding: s.y, data: trainingRows(data.x, 'tsne'), objective: s.kl }),
+    chain: (p) => embeddingChain(p),
+    verbs: (p, _h, query) => embeddingVerbs(p, 'tsne', query),
+  }),
+)

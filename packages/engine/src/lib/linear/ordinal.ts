@@ -11,7 +11,6 @@
 
 import { type Json, OmaiError } from '../base/index.ts'
 import { categorical } from '../dists/index.ts'
-import type { CoefficientTable, Exposition } from '../exposition/index.ts'
 import {
   type Chain,
   type ClassifierAnswers,
@@ -24,7 +23,8 @@ import {
   observable,
   sampleWeightsOf,
   withDefaultScore,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
+import type { CoefficientTable, Exposition } from '../exposition/index.ts'
 import { dgemv, dpotrf, dpotrs } from '../numerics/linalg/index.ts'
 import { ndtr, ndtri } from '../numerics/special/index.ts'
 import { analyticObjective, type SmoothProblem, smoothSolvers } from '../optim/index.ts'
@@ -64,8 +64,15 @@ import {
   where,
   zeros,
 } from '../tensor/index.ts'
-import type { Algorithm, ObservationOf } from '../trace/index.ts'
-import { type ChannelTable, type RealSteps, stepChannels, type TensorSteps } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type ObservationOf,
+  type RealSteps,
+  stepChannels,
+  type TensorSteps,
+  withRole,
+} from '../trace/index.ts'
 import { affineSteps } from './_chains.ts'
 import { infNorm, newtonAt, type SlotState, slotAlgorithm } from './_slot.ts'
 import {
@@ -212,7 +219,7 @@ function adjacentLogLikelihood(
  * @example
  * ```ts
  * import { ordinalLogLikelihood } from 'omai-engine/linear'
- * import { matrixView } from 'omai-engine/learn'
+ * import { matrixView } from 'omai-engine/estimator'
  * const problem = { x: matrixView([[0], [1]], 'demo'), codes: [0, 1], w: [1, 1], nClasses: 2 }
  * ordinalLogLikelihood(problem, [0], [0]).logLikelihood // => -1.3862943611198906
  * ```
@@ -411,7 +418,7 @@ export function ordinalProblemOf(
  * @example
  * ```ts
  * import { ordinalSmoothProblem } from 'omai-engine/linear'
- * import { matrixView } from 'omai-engine/learn'
+ * import { matrixView } from 'omai-engine/estimator'
  * const x = matrixView([[0], [1], [2], [3], [4], [5]], 'demo')
  * ordinalSmoothProblem({ x, codes: [0, 0, 1, 0, 1, 1], w: [1, 1, 1, 1, 1, 1], nClasses: 2 }).x0.length // => 2
  * ```
@@ -472,14 +479,15 @@ export interface OrdinalChannels {
  * ```
  */
 export const ordinalChannels: ChannelTable<OrdinalChannels> = {
-  objective: stepChannels.real('the penalised negative log-likelihood per unit weight', 'lower'),
-  gradient: stepChannels.real('the largest gradient entry', 'lower'),
+  objective: stepChannels.real('the penalised negative log-likelihood per unit weight', 'lower', 'objective'),
+  gradient: stepChannels.real('the largest gradient entry', 'lower', 'stationarity'),
   gradNorm: stepChannels.real(
     'the Euclidean norm of the gradient at the iterate (the stop is on its infinity norm, `tol`)',
     'lower',
+    'stationarity',
   ),
-  step: stepChannels.real('the length of the last step'),
-  parameters: stepChannels.float64('slopes then threshold parameters', 'parameters'),
+  step: stepChannels.real('the length of the last step', undefined, 'step'),
+  parameters: withRole('param', stepChannels.float64('slopes then threshold parameters', 'parameters')),
 }
 
 /**
@@ -494,7 +502,7 @@ export const ordinalChannels: ChannelTable<OrdinalChannels> = {
  * @example
  * ```ts
  * import { ordinalAlgorithm } from 'omai-engine/linear'
- * import { matrixView } from 'omai-engine/learn'
+ * import { matrixView } from 'omai-engine/estimator'
  * import { runAlgorithm } from 'omai-engine/trace'
  * const x = matrixView([[0], [1], [2], [3], [4], [5]], 'demo')
  * const problem = { x, codes: [0, 0, 1, 0, 1, 1], w: [1, 1, 1, 1, 1, 1], nClasses: 2 }
@@ -514,17 +522,7 @@ export function ordinalAlgorithm(
   return slotAlgorithm<OrdinalState>({
     name: `ordinal-${mode}-${link}`,
     config: { link, mode, alpha, tol, solver } as Json,
-    schema: {
-      metrics: {
-        objective: {
-          description: ordinalChannels.objective.description,
-          direction: 'lower',
-          quantity: 'objective',
-        },
-        gradient: { description: ordinalChannels.gradient.description, direction: 'lower', quantity: 'stationarity' },
-      },
-      tensors: { parameters: { role: 'param', description: ordinalChannels.parameters.description, shape: [m] } },
-    },
+    channels: ordinalChannels,
     problem: ordinalSmoothProblem(problem, options),
     solver,
     ...(options.key === undefined ? {} : { key: options.key }),

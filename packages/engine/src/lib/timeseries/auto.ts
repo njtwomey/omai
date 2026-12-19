@@ -13,7 +13,7 @@ import {
   type NoChannels,
   type ObservableEstimator,
   observable,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
 import { bool, choice, dict, int } from '../space/index.ts'
 import { kpss } from '../stats/tests/index.ts'
 import type { TensorLike } from '../tensor/index.ts'
@@ -603,10 +603,16 @@ export interface AutoEtsForecasterHyper {
   readonly multiplicativeTrend: boolean
 }
 
-/** The fitted parameters of {@link autoEtsForecaster}. */
-export type AutoEtsForecasterParams = EtsForecasterParams & {
+/**
+ * The fitted parameters of {@link autoEtsForecaster}: those of the structure chosen, with whether its optimiser
+ * converged as `chosenConverged`. The fit is a search, and its end status is the search's (every candidate fitted, or
+ * the budget spent), so the chosen candidate's verdict is not the fit's `converged`.
+ */
+export type AutoEtsForecasterParams = Omit<EtsForecasterParams, 'converged'> & {
   /** The structure chosen, such as `ETS(A,Ad,N)`. */
   readonly chosen: string
+  /** Whether the optimiser of the structure chosen converged. */
+  readonly chosenConverged: boolean
   readonly models: SearchRecord[]
 }
 
@@ -674,10 +680,12 @@ export function autoEtsForecaster(hyper: Partial<AutoEtsForecasterHyper> = {}): 
       maxSteps: () => 30,
       params: (s, data, h) => {
         const best = winner(s, 'autoEtsForecaster', problem(data, h).simplest)
-        const { iterations: _, ...kept } = best.fit
-        return { ...kept, chosen: best.label, models: recordsOf(s.tried) }
+        const { iterations: _, converged, ...kept } = best.fit
+        return { ...kept, chosen: best.label, chosenConverged: converged, models: recordsOf(s.tried) }
       },
-      verbs: (p) => ({ forecast: (horizon, options = {}) => etsAhead(p, horizon, options) }),
+      verbs: (p) => ({
+        forecast: (horizon, options = {}) => etsAhead({ ...p, converged: p.chosenConverged }, horizon, options),
+      }),
       records: () => [],
     },
     { ...defaults, ...hyper },

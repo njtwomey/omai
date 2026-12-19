@@ -8,7 +8,6 @@
  */
 
 import { type Json, LOG_2PI, OmaiError } from '../base/index.ts'
-import type { CoefficientTable, Exposition } from '../exposition/index.ts'
 import {
   type Chain,
   type LearnData,
@@ -18,22 +17,24 @@ import {
   type RegressorAnswers,
   targetVector,
   withDefaultScore,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
+import type { CoefficientTable, Exposition } from '../exposition/index.ts'
 import { dpotrf, dpotrs } from '../numerics/linalg/index.ts'
 import { analyticObjective, type SmoothProblem, smoothSolvers } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
 import { bool, dict, real, type SpaceValue } from '../space/index.ts'
 import { add, fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
 import type { Algorithm, ObservationOf } from '../trace/index.ts'
-import { type ChannelTable, type RealSteps, stepChannels, type TensorSteps } from '../trace/index.ts'
 import { contributionsOf } from './_chains.ts'
 import { infNorm, newtonAt, type SlotState, slotAlgorithm } from './_slot.ts'
 import {
   type LinearEstimator,
   MIXED_FIT,
   MIXED_PREDICT,
+  type MixedChannels,
   type MixedFitChannels,
   type MixedPredictChannels,
+  mixedChannels,
 } from './channels.ts'
 import { rowScores, vectorTensor } from './design.ts'
 import { waldTable } from './inference.ts'
@@ -394,37 +395,6 @@ export function mixedSmoothProblem(problem: MixedProblem, options: MixedOptions 
   }
 }
 
-/** What {@link mixedAlgorithm} writes. */
-export interface MixedChannels {
-  readonly deviance: RealSteps
-  readonly gradient: RealSteps
-  readonly sigma2: RealSteps
-  readonly gradNorm: RealSteps
-  readonly step: RealSteps
-  readonly theta: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link mixedAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { mixedChannels } from 'omai-engine/linear'
- * Object.keys(mixedChannels) // => ['deviance', 'gradient', 'sigma2', 'gradNorm', 'step', 'theta']
- * ```
- */
-export const mixedChannels: ChannelTable<MixedChannels> = {
-  deviance: stepChannels.real('minus twice the (restricted) log-likelihood', 'lower'),
-  gradient: stepChannels.real('the largest gradient entry of the deviance per observation', 'lower'),
-  sigma2: stepChannels.real('the residual variance at the current covariance'),
-  gradNorm: stepChannels.real(
-    'the Euclidean norm of the gradient at the iterate (the stop is on its infinity norm, `tol`)',
-    'lower',
-  ),
-  step: stepChannels.real('the length of the last step'),
-  theta: stepChannels.float64('the relative covariance factor parameters', 'parameters'),
-}
-
 /**
  * Maximum (restricted) likelihood for a mixed model as a traced algorithm over the solver slot: any solver of
  * `smoothSolvers` (Newton by default) minimises the profiled deviance of {@link mixedSmoothProblem} over the relative
@@ -457,22 +427,7 @@ export function mixedAlgorithm(
   return slotAlgorithm<MixedState>({
     name: `mixed-${reml ? 'reml' : 'ml'}`,
     config: { reml, covariance: structure, tol, solver } as Json,
-    schema: {
-      metrics: {
-        deviance: {
-          description: mixedChannels.deviance.description,
-          direction: 'lower',
-          quantity: 'objective',
-        },
-        gradient: {
-          description: mixedChannels.gradient.description,
-          direction: 'lower',
-          quantity: 'stationarity',
-        },
-        sigma2: { description: mixedChannels.sigma2.description },
-      },
-      tensors: { theta: { role: 'param', description: mixedChannels.theta.description, shape: [m] } },
-    },
+    channels: mixedChannels,
     problem: mixedSmoothProblem(problem, options),
     solver,
     ...(options.key === undefined ? {} : { key: options.key }),

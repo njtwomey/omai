@@ -7,19 +7,21 @@
  */
 
 import { type Json, maxOf, OmaiError } from '../base/index.ts'
-import { type Key, key as makeKey, permutation, randint } from '../random/index.ts'
+import { resolveKey } from '../context/index.ts'
+import { encodeLabels, matrixView } from '../estimator/validation.ts'
+import { type Key, permutation, randint } from '../random/index.ts'
 import { type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
-  channels,
+  channelSchema,
   type ObservationOf,
   type RealSteps,
   runAlgorithm,
   stepChannels,
   type TensorSteps,
+  withRole,
 } from '../trace/index.ts'
-import { encodeLabels, matrixView } from './validation.ts'
 
 /** Options of {@link reliefAlgorithm} and {@link relief}. */
 export interface ReliefOptions {
@@ -57,7 +59,7 @@ export interface ReliefChannels {
  */
 export const reliefChannels: ChannelTable<ReliefChannels> = {
   maxWeight: stepChannels.real('the largest feature weight so far'),
-  weights: stepChannels.float64('feature weights after the sampled instances so far', 'features'),
+  weights: withRole('param', stepChannels.float64('feature weights after the sampled instances so far', 'features')),
 }
 
 /**
@@ -114,10 +116,7 @@ export function reliefAlgorithm(
   return {
     name: 'relief',
     config: { n, d, k, iterations } as Json,
-    schema: channels({
-      metrics: { maxWeight: { description: reliefChannels.maxWeight.description } },
-      tensors: { weights: { role: 'param', description: reliefChannels.weights.description } },
-    }),
+    schema: channelSchema(reliefChannels),
     init: (key) => ({
       t: 0,
       weights: new Array<number>(d).fill(0),
@@ -183,7 +182,7 @@ export function relief(
   const { key, ...rest } = options
   const alg = reliefAlgorithm(x, y, rest)
   const iterations = rest.iterations ?? matrixView(x, 'relief').n
-  const r = runAlgorithm(alg, { maxSteps: iterations, key: key ?? makeKey(0) })
+  const r = runAlgorithm(alg, { maxSteps: iterations, key: resolveKey({ key }, 'relief') })
   const weights = r.state.weights
   return { weights, ranking: Array.from(weights.keys()).sort((a, b) => (weights[b] ?? 0) - (weights[a] ?? 0)) }
 }

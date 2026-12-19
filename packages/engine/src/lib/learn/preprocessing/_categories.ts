@@ -1,6 +1,7 @@
 // How a fitted categorical encoder finds a value among a feature's categories, and the codes it reports: shared by the
 // encoders of encoders.ts and supervised-encoders.ts.
 
+import { fromView, type MatrixView } from '../../estimator/validation.ts'
 import {
   cast,
   equal,
@@ -17,7 +18,6 @@ import {
   unstack,
   where,
 } from '../../tensor/index.ts'
-import { fromView, type MatrixView } from '../validation.ts'
 import type { FeatureCategories } from './encoders.ts'
 
 function sameCategory(a: number | null, v: number): boolean {

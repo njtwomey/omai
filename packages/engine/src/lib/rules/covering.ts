@@ -8,24 +8,17 @@
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
-import type { LearnData } from '../learn/estimator.ts'
+import type { LearnData } from '../estimator/estimator.ts'
 import { fromStorage } from '../tensor/index.ts'
 import {
   type Algorithm,
-  type ChannelTable,
-  type CountSteps,
-  channels,
+  channelSchema,
   type Observation,
   type ObservedMetrics,
-  type RealSteps,
   type RunOptions,
   runAlgorithm,
-  type Stepped,
   stateToJson,
-  stepChannel,
-  stepChannels,
   type TraceSchema,
-  valueTypes,
 } from '../trace/index.ts'
 import {
   conflicts,
@@ -38,7 +31,7 @@ import {
   type RuleData,
   ruleData,
 } from './_table.ts'
-import type { FoundRule } from './channels.ts'
+import { type CoveringChannels, coveringChannels, type FoundRule } from './channels.ts'
 import {
   argmaxOf,
   coverageOf,
@@ -91,55 +84,7 @@ export type CoveringState = {
   readonly last: { readonly literals: readonly Literal[]; readonly trail: readonly number[] } | null
 }
 
-/** What {@link coveringAlgorithm} writes. */
-export interface CoveringChannels {
-  readonly rules: CountSteps
-  readonly remaining: CountSteps
-  readonly coverage: CountSteps
-  readonly precision: RealSteps
-  readonly accuracy: RealSteps
-  readonly covered: RealSteps
-  readonly rule: Stepped<readonly FoundRule[]>
-}
-
-/**
- * The channels of {@link coveringAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { coveringChannels } from 'omai-engine/rules'
- * Object.keys(coveringChannels).length // => 7
- * ```
- */
-export const coveringChannels: ChannelTable<CoveringChannels> = {
-  rules: stepChannels.integer('rules learned so far'),
-  remaining: stepChannels.integer('rows still in play'),
-  coverage: stepChannels.integer('rows the last rule covers'),
-  precision: stepChannels.real('the last rule’s share of rows of its class'),
-  accuracy: stepChannels.real('training accuracy of the rules so far', 'higher'),
-  covered: stepChannels.real('training rows covered by at least one rule'),
-  rule: stepChannel(
-    'a rule found',
-    valueTypes.record({ literals: valueTypes.text(), trail: valueTypes.int32(['literals']) }),
-  ),
-}
-
-const COVERING_SCHEMA: TraceSchema = channels({
-  metrics: {
-    rules: { description: coveringChannels.rules.description },
-    remaining: { description: coveringChannels.remaining.description },
-    coverage: { description: coveringChannels.coverage.description },
-    precision: { description: coveringChannels.precision.description },
-    accuracy: { description: coveringChannels.accuracy.description, direction: 'higher' },
-    covered: { description: coveringChannels.covered.description },
-  },
-  messages: {
-    rule: {
-      description: coveringChannels.rule.description,
-      payload: { literals: 'the literals in the order added, joined by AND', trail: 'rows covered after each' },
-    },
-  },
-})
+const COVERING_SCHEMA: TraceSchema = channelSchema(coveringChannels)
 
 type Found = {
   readonly lits: readonly number[]

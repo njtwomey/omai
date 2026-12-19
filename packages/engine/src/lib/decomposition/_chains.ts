@@ -4,7 +4,7 @@
  * fitted model read the same steps as `query`.
  */
 
-import { type Chain, type MatrixView, matrixView, type TransformerAnswers } from '../learn/index.ts'
+import { type Chain, type MatrixView, matrixView, type TransformerAnswers } from '../estimator/index.ts'
 import { div, expandDims, fromStorage, mul, swapaxes, type Tensor, type TensorLike, tensor } from '../tensor/index.ts'
 import type { Step, Steps } from '../trace/index.ts'
 import { centred, mm, projectCentred } from './_linear.ts'

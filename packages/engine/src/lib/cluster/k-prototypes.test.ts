@@ -20,18 +20,16 @@ const x = concat([numeric, codes], 1)
 
 describe('kPrototypes', () => {
   it('recovers planted clusters that neither part separates alone', () => {
-    const model = kPrototypes
-      .with({ nClusters: 3, categorical: [2, 3], nInit: 8, gamma: 4 })
-      .fit({ x }, { key: key(1) })
+    const model = kPrototypes({ nClusters: 3, categorical: [2, 3], nInit: 8, gamma: 4 }).fit({ x }, { key: key(1) })
     expect(adjustedRandScore(truth, model.params.labels).estimate.value).toBeGreaterThan(0.75)
-    const alone = kModes.with({ nClusters: 3, nInit: 8 }).fit({ x: codes }, { key: key(1) })
+    const alone = kModes({ nClusters: 3, nInit: 8 }).fit({ x: codes }, { key: key(1) })
     expect(adjustedRandScore(truth, alone.params.labels).estimate.value).toBeGreaterThan(0.6)
   })
 
   it('never raises the cost, and ends with every row at its nearest prototype', () => {
     const run = runAlgorithm(kPrototypesAlgorithm(x, { nClusters: 3, categorical: [2, 3] }), { maxSteps: 100 })
     expect(run.status).toBe('converged')
-    const model = kPrototypes.with({ nClusters: 3, categorical: [2, 3] }).fit({ x }, { key: key(4) })
+    const model = kPrototypes({ nClusters: 3, categorical: [2, 3] }).fit({ x }, { key: key(4) })
     const q = model.withObservables({ predict: 'all' }).query(x)
     expect(toFlat(q.predicted)).toEqual(model.params.labels)
     const d = toArray(q.observed['query/distances']) as number[][]
@@ -42,8 +40,7 @@ describe('kPrototypes', () => {
   })
 
   it('records a falling cost at every half step', () => {
-    const model = kPrototypes
-      .with({ nClusters: 3, categorical: [2, 3], init: [0, 3, 6] })
+    const model = kPrototypes({ nClusters: 3, categorical: [2, 3], init: [0, 3, 6] })
       .withObservables({ fit: { 'solver/cost': true, 'solver/prototypes': true } })
       .fit({ x })
     const cost = toFlat(model.observed['solver/cost'].values)
@@ -65,13 +62,13 @@ describe('kPrototypes', () => {
         maxSteps: 100,
       },
     ).state
-    const model = kPrototypes.with({ nClusters: 3, init: start }).fit({ x: numeric })
+    const model = kPrototypes({ nClusters: 3, init: start }).fit({ x: numeric })
     expect(model.params.labels).toEqual(lloyd.labels)
     expect(model.params.inertia).toBeCloseTo(lloyd.inertia, 8)
   })
 
   it('takes the smallest of equally frequent levels as the mode', () => {
-    const model = kModes.with({ nClusters: 1, init: [0] }).fit({
+    const model = kModes({ nClusters: 1, init: [0] }).fit({
       x: [
         [2, 5],
         [1, 5],

@@ -5,8 +5,8 @@
  * API: `lib/explain/observables.test.ts` reads it, with the exemptions beside it.
  */
 
+import { defineEstimator, NOTHING_TO_OBSERVE, rowsOf } from '../lib/estimator/index.ts'
 import * as explain from '../lib/explain/index.ts'
-import { defineEstimator, NOTHING_TO_OBSERVE, rowsOf } from '../lib/learn/index.ts'
 import { blocks } from '../lib/nn/index.ts'
 import { key } from '../lib/random/index.ts'
 import { full, item, matmul, mean, mul, sigmoid, type Tensor, tensor, type Value } from '../lib/tensor/index.ts'
@@ -177,20 +177,19 @@ export const cases: readonly ObservableCase[] = [
   simulationCase('trepanAlgorithm', () => explain.trepanAlgorithm(half, unit, { sMin: 20 }), {
     failure: failureFixture(() => explain.trepanAlgorithm(lost, unit, { sMin: 20 })),
   }),
-  simulationCase(
-    'randomisationTestAlgorithm',
-    () => explain.randomisationTestAlgorithm(maps, layers, { key: key(0) }),
-    {
-      failure: failureFixture(() => explain.randomisationTestAlgorithm(lostMaps, layers, { key: key(0) })),
-    },
-  ),
+  simulationCase('randomisationTestAlgorithm', () => explain.randomisationTestAlgorithm(maps, layers, {}), {
+    failure: failureFixture(() => explain.randomisationTestAlgorithm(lostMaps, layers, {})),
+  }),
   trainerCase('superpositionAlgorithm', () => explain.superpositionAlgorithm(amounts, { hidden: 1, steps: 5 }), {
+    startOnly: true,
     failure: failureFixture(() => explain.superpositionAlgorithm(amounts, { hidden: 1, steps: 5, learningRate: wild })),
   }),
   trainerCase('saeAlgorithm', () => explain.saeAlgorithm(sparse, { features: 2, steps: 5 }), {
+    startOnly: true,
     failure: failureFixture(() => explain.saeAlgorithm(sparse, { features: 2, steps: 5, learningRate: wild })),
   }),
   trainerCase('transcoderAlgorithm', () => explain.transcoderAlgorithm(blockIn, blockOut, { features: 4, steps: 5 }), {
+    startOnly: true,
     failure: failureFixture(() =>
       explain.transcoderAlgorithm(blockIn, blockOut, { features: 4, steps: 5, learningRate: wild }),
     ),
@@ -199,6 +198,7 @@ export const cases: readonly ObservableCase[] = [
     'crossLayerTranscoderAlgorithm',
     () => explain.crossLayerTranscoderAlgorithm([blockIn, blockIn], [blockOut, blockOut], { features: 3, steps: 5 }),
     {
+      startOnly: true,
       failure: failureFixture(() =>
         explain.crossLayerTranscoderAlgorithm([blockIn, blockIn], [blockOut, blockOut], {
           features: 3,
@@ -212,6 +212,7 @@ export const cases: readonly ObservableCase[] = [
     failure: failureFixture(() => explain.tunedLensAlgorithm(transformer, corpus, { steps: 4, learningRate: wild })),
   }),
   solverCase('featureVisualisation', () => explain.featureVisualisation(brightness, picture), {
+    startOnly: true,
     failure: failureFixture(() => explain.featureVisualisation((x) => mul(brightness(x), nan), picture)),
   }),
 

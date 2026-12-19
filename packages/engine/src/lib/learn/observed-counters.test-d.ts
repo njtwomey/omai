@@ -4,8 +4,9 @@
 
 import { describe, expectTypeOf, it } from 'vitest'
 import { type CountSteps, observedRun } from '../trace/index.ts'
-import { rowsAlgorithm, rowsCounterChannels } from './_classify.ts'
-import { problemCounterChannels, type stagedAlgorithm } from './_staged.ts'
+import { rowsAlgorithm } from './_classify.ts'
+import type { stagedAlgorithm } from './_staged.ts'
+import { problemCounterChannels, rowsCounterChannels } from './channels.ts'
 
 describe('the progress counters', () => {
   it('are typed by observedRun', () => {

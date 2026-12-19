@@ -8,7 +8,8 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { matrixView, observable, type TransformerAnswers } from '../learn/index.ts'
+import { matrixView, observable, type TransformerAnswers } from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { linalg } from '../numerics/index.ts'
 import { normal } from '../random/index.ts'
 import { bool, choice, dict, int, real } from '../space/index.ts'
@@ -38,20 +39,14 @@ import {
   where,
   zeros,
 } from '../tensor/index.ts'
-import {
-  type Algorithm,
-  type ChannelTable,
-  channels,
-  type ObservationOf,
-  type RealSteps,
-  stepChannels,
-  type TensorSteps,
-} from '../trace/index.ts'
+import { type Algorithm, channelSchema, type ObservationOf } from '../trace/index.ts'
 import { flipSigns } from './_linear.ts'
 import {
   type ObservableTransformer,
   OJA_FIT,
   type OjaFitChannels,
+  type OjaPcaChannels,
+  ojaPcaChannels,
   PROJECTION_PREDICT,
   type ProjectionPredictChannels,
 } from './channels.ts'
@@ -109,42 +104,7 @@ export interface OjaState {
   readonly captured: number
 }
 
-/** What {@link ojaPcaAlgorithm} writes. */
-export interface OjaPcaChannels {
-  readonly captured: RealSteps
-  readonly rate: RealSteps
-  readonly seen: RealSteps
-  readonly components: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link ojaPcaAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { ojaPcaChannels } from 'omai-engine/decomposition'
- * Object.keys(ojaPcaChannels) // => ['captured', 'rate', 'seen', 'components']
- * ```
- */
-export const ojaPcaChannels: ChannelTable<OjaPcaChannels> = {
-  captured: stepChannels.real('the share of the last batch’s variance the axes capture', 'higher'),
-  rate: stepChannels.real('the step size of the last step'),
-  seen: stepChannels.real('the rows read so far'),
-  components: stepChannels.float64('the axes so far', 'k', 'd'),
-}
-
-const schema = channels({
-  metrics: {
-    captured: {
-      description: ojaPcaChannels.captured.description,
-      direction: 'higher',
-      quantity: 'objective',
-    },
-    rate: { description: ojaPcaChannels.rate.description },
-    seen: { description: ojaPcaChannels.seen.description },
-  },
-  tensors: { components: { role: 'state', description: ojaPcaChannels.components.description, shape: ['k', 'd'] } },
-})
+const schema = channelSchema(ojaPcaChannels)
 
 /** The Q factor of the columns of a matrix with the signs of R's diagonal removed, so a nearly orthonormal input barely moves. */
 function orthonormalColumns(a: Tensor): Tensor {
@@ -336,10 +296,12 @@ function paramsOf(s: OjaState, x: TensorLike, whiten: boolean): PcaParams {
  * import { ojaPca } from 'omai-engine/decomposition'
  * import { key } from 'omai-engine/random'
  * const x = [[-4, 0.1], [-2, -0.1], [2, 0.1], [4, -0.1], [-3, 0], [3, 0], [1, 0.2], [-1, -0.2]]
- * ojaPca.with({ nComponents: 1, batchSize: 4, epochs: 40 }).fit({ x }, { key: key(0) }).params.components.length // => 1
+ * ojaPca({ nComponents: 1, batchSize: 4, epochs: 40 }).fit({ x }, { key: key(0) }).params.components.length // => 1
  * ```
  */
-export const ojaPca: ObservableTransformer<OjaPcaHyper, OjaState, PcaParams, ProjectionVerbs, OjaFitChannels> =
+export const ojaPca: EstimatorFactory<
+  ObservableTransformer<OjaPcaHyper, OjaState, PcaParams, ProjectionVerbs, OjaFitChannels>
+> = estimatorFactory(
   observable<
     OjaPcaHyper,
     OjaState,
@@ -397,4 +359,5 @@ export const ojaPca: ObservableTransformer<OjaPcaHyper, OjaState, PcaParams, Pro
     channels: { fit: OJA_FIT, predict: PROJECTION_PREDICT },
     chain: (p) => pcaChain(p),
     verbs: (p, _h, chain) => pcaVerbs(p, 'oja', chain),
-  })
+  }),
+)

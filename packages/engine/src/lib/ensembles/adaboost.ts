@@ -11,8 +11,12 @@
 import type { Json } from '../base/index.ts'
 import { argmaxOf, maxOf, OmaiError } from '../base/index.ts'
 import { categorical, type Distribution } from '../dists/index.ts'
-import type { Exposition } from '../exposition/index.ts'
-import { type Chain, type ClassifierAnswers, type ObservableEstimator, observable } from '../learn/bases/observable.ts'
+import {
+  type Chain,
+  type ClassifierAnswers,
+  type ObservableEstimator,
+  observable,
+} from '../estimator/bases/observable.ts'
 import {
   type Estimator,
   type Fitted,
@@ -22,9 +26,10 @@ import {
   type LearnData,
   type Verbs,
   withDefaultScore,
-} from '../learn/estimator.ts'
+} from '../estimator/estimator.ts'
+import { encodeLabels, matrixView, rowsOf, sampleWeightsOf, takeData, targetVector } from '../estimator/validation.ts'
+import type { Exposition } from '../exposition/index.ts'
 import { type BalancedBagOptions, balancedBag } from '../learn/preprocessing/resampling.ts'
-import { encodeLabels, matrixView, rowsOf, sampleWeightsOf, takeData, targetVector } from '../learn/validation.ts'
 import { choice as drawRows, foldIn, type Key } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import { asTensor, fromStorage, stack, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
@@ -564,7 +569,7 @@ export function adaBoostEstimator(name: string, classifier: boolean, defaults: A
         let stopNow = false
         if (classifier) {
           const fitData = h.balance === undefined ? { ...data, weights: sw } : balancedData(sw, foldIn(ctx.key, 1))
-          fitted = h.estimator.fit(fitData, { key: foldIn(ctx.key, 0), explain: false }).params
+          fitted = h.estimator.fit(fitData, { key: foldIn(ctx.key, 0), explain: false, parent: ctx.run }).params
           const out = outputsOf(fitted)
           const samme = h.algorithm === 'SAMME'
           // The member's labels, for its weighted error.
@@ -601,7 +606,11 @@ export function adaBoostEstimator(name: string, classifier: boolean, defaults: A
           const rows = Array.from(
             toFlat(drawRows(foldIn(ctx.key, 0), n, n, { replace: true, weights: Array.from(sw) })),
           )
-          fitted = h.estimator.fit(takeData(data, rows), { key: foldIn(ctx.key, 1), explain: false }).params
+          fitted = h.estimator.fit(takeData(data, rows), {
+            key: foldIn(ctx.key, 1),
+            explain: false,
+            parent: ctx.run,
+          }).params
           const pred = cachedOutputsOf(fitted)
           contribution = pred
           const abs = Array.from(pred, (p, i) => Math.abs(p - (y[i] ?? 0)))

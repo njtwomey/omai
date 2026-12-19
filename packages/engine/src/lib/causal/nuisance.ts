@@ -7,7 +7,8 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import type { Estimator, Fitted } from '../learn/estimator.ts'
+import { resolveKey } from '../context/index.ts'
+import type { Estimator, Fitted } from '../estimator/estimator.ts'
 import { type Fold, splitIndices, stratifiedKFold } from '../learn/model-selection/splitters.ts'
 import { linearModel } from '../linear/model.ts'
 import { foldIn, type Key, key as makeKey } from '../random/index.ts'
@@ -162,7 +163,7 @@ export function propensityModel(
   options: NuisanceOptions = {},
   fold = 0,
 ): (x: TensorLike) => Float64Array {
-  const key = foldIn(options.key ?? makeKey(0), fold)
+  const key = foldIn(resolveKey(options, 'propensityModel'), fold)
   const prop = options.propensity ?? defaultPropensity()
   const fitted = prop.fit(
     { x: matrixOf(pickRows(p.x, p.d, train), p.d), y: pick(p.t, train) },
@@ -207,7 +208,7 @@ export function fitNuisances(
   options: NuisanceOptions & { readonly pooled?: boolean } = {},
   fold = 0,
 ): Nuisances {
-  const key = foldIn(options.key ?? makeKey(0), fold)
+  const key = foldIn(resolveKey(options, 'fitNuisances'), fold)
   const outc = options.outcome ?? defaultOutcome()
   const xTrain = pickRows(p.x, p.d, train)
   const xTest = matrixOf(pickRows(p.x, p.d, test), p.d)

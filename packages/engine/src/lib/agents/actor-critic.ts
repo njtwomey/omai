@@ -6,10 +6,11 @@
  */
 
 import { argmaxOf } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { mse } from '../losses/index.ts'
 import type { Params } from '../nn/index.ts'
 import { adam, incrementalUpdate, type ParamTree } from '../optim/index.ts'
-import { foldIn, type Key, key as makeKey, normal, uniform } from '../random/index.ts'
+import { foldIn, type Key, normal, uniform } from '../random/index.ts'
 import {
   categoricalPolicy,
   gaussianNoise,
@@ -509,7 +510,7 @@ export function sacDiscrete(
   const nA = actionCount(env.actionSpace, 'sacDiscrete')
   const hidden = options.hidden ?? [64, 64]
   const activation = options.activation ?? 'relu'
-  const key = options.key ?? makeKey(0)
+  const key = resolveKey(options, 'sacDiscrete')
   const actor = mlpNet([d, ...hidden, nA], activation, foldIn(key, 0))
   const q1 = mlpNet([d, ...hidden, nA], activation, foldIn(key, 1))
   const q2 = mlpNet([d, ...hidden, nA], activation, foldIn(key, 2))

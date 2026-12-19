@@ -8,8 +8,8 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { ExplainedEstimatorClass, type Fitted, type LearnData, observable } from '../estimator/index.ts'
 import { type Exposition, importances } from '../exposition/index.ts'
-import { ExplainedEstimatorClass, type Fitted, type LearnData, observable } from '../learn/index.ts'
 import { linalg } from '../numerics/index.ts'
 import { type Key, permutation } from '../random/index.ts'
 import { dict, int } from '../space/index.ts'
@@ -17,13 +17,9 @@ import { empiricalCovariance, ledoitWolf, oas } from '../stats/index.ts'
 import { type TensorLike, toArray } from '../tensor/index.ts'
 import {
   type Algorithm,
-  type ChannelTable,
-  channels,
+  channelSchema,
   type ObservationOf,
-  type RealSteps,
   runAlgorithm,
-  stepChannels,
-  type TensorSteps,
   type TraceTarget,
   traceTarget,
 } from '../trace/index.ts'
@@ -36,6 +32,8 @@ import {
   MAHALANOBIS_PREDICT,
   type MahalanobisAnswers,
   type MahalanobisPredictChannels,
+  type SelectCovarianceChannels,
+  selectCovarianceChannels,
 } from './channels.ts'
 import { quadraticInverseShrinkage } from './nonlinear-shrinkage.ts'
 import { type CovarianceParams, type CovarianceVerbs, covarianceVerbs, mahalanobisRecord } from './shrinkage.ts'
@@ -202,28 +200,6 @@ function scoreCandidate(
   return { name: c.name, folds: scores, mean, standardError: se }
 }
 
-/** What {@link selectCovarianceAlgorithm} writes. */
-export interface SelectCovarianceChannels {
-  readonly score: RealSteps
-  readonly best: RealSteps
-  readonly covariance: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link selectCovarianceAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { selectCovarianceChannels } from 'omai-engine/covariance'
- * Object.keys(selectCovarianceChannels) // => ['score', 'best', 'covariance']
- * ```
- */
-export const selectCovarianceChannels: ChannelTable<SelectCovarianceChannels> = {
-  score: stepChannels.real('the mean held-out log likelihood of the candidate scored in this step', 'higher'),
-  best: stepChannels.real('the best mean held-out log likelihood so far', 'higher'),
-  covariance: stepChannels.float64('the selected covariance, refitted on all the data', 'd', 'd'),
-}
-
 /**
  * The selection of a covariance estimator as a stepped {@link Algorithm}: each step cross-validates one candidate (fits it
  * on the training folds, scores the held-out fold by Gaussian log likelihood), recording its mean score and the best so
@@ -267,22 +243,7 @@ export function selectCovarianceAlgorithm(
   return {
     name: 'covariance-selection',
     config: { folds, candidates: candidates.map((c) => c.name) },
-    schema: channels({
-      metrics: {
-        score: {
-          description: selectCovarianceChannels.score.description,
-          direction: 'higher',
-        },
-        best: { description: selectCovarianceChannels.best.description, direction: 'higher' },
-      },
-      tensors: {
-        covariance: {
-          role: 'param',
-          description: selectCovarianceChannels.covariance.description,
-          shape: ['d', 'd'],
-        },
-      },
-    }),
+    schema: channelSchema(selectCovarianceChannels),
     init: () => ({ scored: 0, scores: [], best: '', location: [], covariance: [], done: false }),
     step: (s) => {
       if (s.scored < candidates.length) {

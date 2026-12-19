@@ -4,18 +4,16 @@ import { type NmfLoss, type NmfSolver, nmf } from './nmf.ts'
 
 const fit = (inputs: readonly (Tensor | undefined)[], loss: NmfLoss, solver: NmfSolver, maxIter: number) => {
   const [x, w, h] = inputs as Tensor[]
-  return nmf
-    .with({
-      nComponents: 3,
-      betaLoss: loss,
-      solver,
-      maxIter,
-      tol: 0,
-      init: 'custom',
-      wInit: toArray(w as Tensor) as number[][],
-      hInit: toArray(h as Tensor) as number[][],
-    })
-    .fit({ x: x as Tensor })
+  return nmf({
+    nComponents: 3,
+    betaLoss: loss,
+    solver,
+    maxIter,
+    tol: 0,
+    init: 'custom',
+    wInit: toArray(w as Tensor) as number[][],
+    hInit: toArray(h as Tensor) as number[][],
+  }).fit({ x: x as Tensor })
 }
 
 goldenSuite('NMF by multiplicative updates against scikit-learn', 'methods/decomposition/nmf', {

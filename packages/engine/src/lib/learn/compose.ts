@@ -6,36 +6,15 @@
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
-import { type Exposition, type PipelineStage, pipelineStages } from '../exposition/index.ts'
-import { r2Score } from '../metrics/index.ts'
-import { foldIn } from '../random/index.ts'
-import { dict, type Space } from '../space/index.ts'
-import { asTensor, fromStorage, reshape, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import {
-  type Algorithm,
-  channels,
-  type Step as QueryStep,
-  steps as querySteps,
-  type Run,
-  runAlgorithm,
-} from '../trace/index.ts'
-import { innerFitOptions, inputNames, keyFor, nestedFit, runOptionsFor } from './_shared.ts'
-import { parametersOf, rowTargetsOf, STAGE_ROWS, stageDataOf, surfaceAndLossOf } from './_stages.ts'
-import { verbChain } from './bases/defined.ts'
-import { type Chain, NO_CHANNELS, type NoChannels, type PredictChain } from './bases/observable.ts'
+import { resolveKey } from '../context/index.ts'
+import { verbChain } from '../estimator/bases/defined.ts'
+import { type Chain, NO_CHANNELS, type NoChannels, type PredictChain } from '../estimator/bases/observable.ts'
 import {
   type CompositeParticular,
   type ObservableDirectEstimator,
   observableComposite,
-} from './bases/observable-direct.ts'
-import {
-  PIPELINE_FIT,
-  PIPELINE_PREDICT,
-  type PipelineFitChannels,
-  type PipelinePredictChannels,
-  TARGET_PREDICT,
-  type TargetPredictChannels,
-} from './channels.ts'
+} from '../estimator/bases/observable-direct.ts'
+import { isResampler, type Resampler } from '../estimator/bases/resampler.ts'
 import {
   type Estimator,
   type EstimatorKind,
@@ -49,10 +28,39 @@ import {
   requireTargets,
   requireVerb,
   type Verbs,
-} from './estimator.ts'
-import { classNamesOf, featureNamesOf } from './explained.ts'
-import { isResampler, type Resampler } from './preprocessing/resampler.ts'
-import { fromView, hstackViews, type MatrixView, matrixView, takeColumns, targetVector } from './validation.ts'
+} from '../estimator/estimator.ts'
+import { classNamesOf, featureNamesOf } from '../estimator/explained.ts'
+import {
+  fromView,
+  hstackViews,
+  type MatrixView,
+  matrixView,
+  takeColumns,
+  targetVector,
+} from '../estimator/validation.ts'
+import { type Exposition, type PipelineStage, pipelineStages } from '../exposition/index.ts'
+import { r2Score } from '../metrics/index.ts'
+import { foldIn } from '../random/index.ts'
+import { dict, type Space } from '../space/index.ts'
+import { asTensor, fromStorage, reshape, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import {
+  type Algorithm,
+  channels,
+  type Step as QueryStep,
+  steps as querySteps,
+  type Run,
+  runAlgorithm,
+} from '../trace/index.ts'
+import { innerFitOptions, inputNames, runOptionsFor } from './_shared.ts'
+import { parametersOf, rowTargetsOf, STAGE_ROWS, stageDataOf, surfaceAndLossOf } from './_stages.ts'
+import {
+  PIPELINE_FIT,
+  PIPELINE_PREDICT,
+  type PipelineFitChannels,
+  type PipelinePredictChannels,
+  TARGET_PREDICT,
+  type TargetPredictChannels,
+} from './channels.ts'
 
 /** A pipeline step: an estimator, a resampler (applied only in fit), or `'passthrough'`. */
 export type Step = Estimator | Resampler | 'passthrough'
@@ -816,17 +824,18 @@ function featureUnionParts(
     channels: { fit: NO_CHANNELS, predict: NO_CHANNELS },
     chain: (fitted) => verbChain({ transform: fitted.transform }),
     verbs: () => ({}),
-    fit: (data, fitOptions) =>
-      nestedFit('feature-union', fitOptions, (parent) => {
-        const d = matrixView(data.x, 'featureUnion', { allowNaN: true }).d
-        const key = keyFor(fitOptions, 'featureUnion')
-        return build(
-          transformers.map(([, t], i) =>
-            t === 'drop' ? undefined : t.fit(data, innerFitOptions(fitOptions, foldIn(key, i), parent)),
-          ),
-          d,
-        )
-      }),
+    fit: (data, fitOptions) => {
+      // The parts are fitted under this fit's own run.
+      const { parent } = fitOptions
+      const d = matrixView(data.x, 'featureUnion', { allowNaN: true }).d
+      const key = resolveKey(fitOptions, 'featureUnion')
+      return build(
+        transformers.map(([, t], i) =>
+          t === 'drop' ? undefined : t.fit(data, innerFitOptions(fitOptions, foldIn(key, i), parent)),
+        ),
+        d,
+      )
+    },
     revive: (params) => {
       const p = params as FittedComposite['params']
       const fitted = transformers.map(([, t], i) => {
@@ -970,22 +979,23 @@ function columnTransformerParts(
     channels: { fit: NO_CHANNELS, predict: NO_CHANNELS },
     chain: (fitted) => verbChain({ transform: fitted.transform }),
     verbs: () => ({}),
-    fit: (data, fitOptions) =>
-      nestedFit('column-transformer', fitOptions, (parent) => {
-        const m = matrixView(data.x, 'columnTransformer', { allowNaN: true })
-        const key = keyFor(fitOptions, 'columnTransformer')
-        return build(
-          plan(m.d).map(([, t, cols], i) =>
-            t === 'drop' || t === 'passthrough'
-              ? undefined
-              : t.fit(
-                  { ...data, x: fromView(takeColumns(m, cols)) },
-                  innerFitOptions(fitOptions, foldIn(key, i), parent),
-                ),
-          ),
-          m.d,
-        )
-      }),
+    fit: (data, fitOptions) => {
+      // The parts are fitted under this fit's own run.
+      const { parent } = fitOptions
+      const m = matrixView(data.x, 'columnTransformer', { allowNaN: true })
+      const key = resolveKey(fitOptions, 'columnTransformer')
+      return build(
+        plan(m.d).map(([, t, cols], i) =>
+          t === 'drop' || t === 'passthrough'
+            ? undefined
+            : t.fit(
+                { ...data, x: fromView(takeColumns(m, cols)) },
+                innerFitOptions(fitOptions, foldIn(key, i), parent),
+              ),
+        ),
+        m.d,
+      )
+    },
     revive: (params) => {
       const p = params as FittedComposite['params']
       return build(
@@ -1046,7 +1056,8 @@ export type TransformedTargetEstimator = ObservableDirectEstimator<
  * @index estimator Regression on a transformed target.
  * @example
  * ```ts
- * import { defineEstimator, NOTHING_TO_OBSERVE, transformedTargetRegressor } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
+ * import { transformedTargetRegressor } from 'omai-engine/learn'
  * import { tensor, toFlat } from 'omai-engine/tensor'
  * const meanOfTargets = defineEstimator(
  *   {
@@ -1149,24 +1160,25 @@ function transformedTargetParts(
     channels: { fit: NO_CHANNELS, predict: TARGET_PREDICT },
     chain: (built) => chains.get(built) as Chain<{ readonly predicted: Tensor }, TargetPredictChannels>,
     verbs: () => ({}),
-    fit: (data, fitOptions) =>
-      nestedFit('transformed-target-regressor', fitOptions, (parent) => {
-        const y = targetVector(requireTargets(data, 'transformedTargetRegressor'), 'transformedTargetRegressor')
-        const key = keyFor(fitOptions, 'transformedTargetRegressor')
-        const transformer = hyper.transformer?.fit(
-          { x: columnOf(y) },
-          innerFitOptions(fitOptions, foldIn(key, 0), parent),
-        )
-        const yt = forwardOf(transformer)(y)
-        const back = inverseOf(transformer)(yt)
-        for (let i = 0; i < y.length; i++) {
-          if (Math.abs((back[i] ?? 0) - (y[i] ?? 0)) > 1e-7 * (1 + Math.abs(y[i] ?? 0))) {
-            throw new OmaiError('value', 'transformedTargetRegressor: the inverse does not invert the transform on y')
-          }
+    fit: (data, fitOptions) => {
+      // The parts are fitted under this fit's own run.
+      const { parent } = fitOptions
+      const y = targetVector(requireTargets(data, 'transformedTargetRegressor'), 'transformedTargetRegressor')
+      const key = resolveKey(fitOptions, 'transformedTargetRegressor')
+      const transformer = hyper.transformer?.fit(
+        { x: columnOf(y) },
+        innerFitOptions(fitOptions, foldIn(key, 0), parent),
+      )
+      const yt = forwardOf(transformer)(y)
+      const back = inverseOf(transformer)(yt)
+      for (let i = 0; i < y.length; i++) {
+        if (Math.abs((back[i] ?? 0) - (y[i] ?? 0)) > 1e-7 * (1 + Math.abs(y[i] ?? 0))) {
+          throw new OmaiError('value', 'transformedTargetRegressor: the inverse does not invert the transform on y')
         }
-        const regressor = hyper.regressor.fit({ ...data, y: yt }, innerFitOptions(fitOptions, foldIn(key, 1), parent))
-        return build(regressor, transformer)
-      }),
+      }
+      const regressor = hyper.regressor.fit({ ...data, y: yt }, innerFitOptions(fitOptions, foldIn(key, 1), parent))
+      return build(regressor, transformer)
+    },
     revive: (params) => {
       const p = params as { readonly regressor: Json; readonly transformer: Json }
       return build(

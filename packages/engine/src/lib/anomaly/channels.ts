@@ -12,10 +12,13 @@ import {
   type ChannelTable,
   type CountSteps,
   onceChannel,
+  type PrefixedChannels,
+  prefixChannels,
   type RealSteps,
   stepChannels,
   type TensorSteps,
   valueTypes,
+  withRole,
 } from '../trace/index.ts'
 
 const { real, integer, float64 } = stepChannels
@@ -46,20 +49,41 @@ export const DENSITY_DETECTOR_PREDICT: ChannelTable<DensityDetectorPredictChanne
 // ---------------------------------------------------------------------------------------------------------------------
 // Isolation forests.
 
+/** What `isolationForestAlgorithm` and `extendedIsolationForestAlgorithm` write. */
+export interface ForestChannels {
+  readonly trees: CountSteps
+  readonly scoreChange: RealSteps
+  readonly scores: TensorSteps<'float64'>
+  readonly meanPaths: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of `isolationForestAlgorithm` and `extendedIsolationForestAlgorithm`, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { forestChannels } from 'omai-engine/anomaly'
+ * Object.keys(forestChannels) // => ['trees', 'scoreChange', 'scores', 'meanPaths']
+ * ```
+ */
+export const forestChannels: ChannelTable<ForestChannels> = {
+  trees: stepChannels.integer('the number of isolation trees grown so far'),
+  scoreChange: stepChannels.real('mean absolute change in anomaly scores this step', 'lower'),
+  scores: withRole('state', stepChannels.float64('anomaly score of each training row', 'n')),
+  meanPaths: withRole('state', stepChannels.float64('mean path length of each training row', 'n')),
+}
+
 /** What a fit of an isolation forest can report, tree by tree. */
-export interface IsolationFitChannels {
+export interface IsolationFitChannels extends PrefixedChannels<'solver', ForestChannels> {
   readonly 'forest/trees': CountSteps
   readonly 'forest/scoreChange': RealSteps
-  readonly 'solver/scores': TensorSteps
-  readonly 'solver/meanPaths': TensorSteps
 }
 
 /** The fit channels of the isolation forests. */
 export const ISOLATION_FIT: ChannelTable<IsolationFitChannels> = {
   'forest/trees': integer('the isolation trees grown so far'),
   'forest/scoreChange': real('the mean absolute change in the anomaly scores', 'lower'),
-  'solver/scores': float64('the anomaly score of each training row', 'rows'),
-  'solver/meanPaths': float64('the mean path length of each training row', 'rows'),
+  ...prefixChannels('solver', forestChannels),
 }
 
 /** What lies behind a score of an isolation forest. */
@@ -79,55 +103,104 @@ export const ISOLATION_PREDICT: ChannelTable<IsolationPredictChannels> = {
 // ---------------------------------------------------------------------------------------------------------------------
 // Neighbour detectors.
 
-/** What a fit of the local outlier factor can report. */
-export interface LofFitChannels {
-  readonly 'solver/stage': CountSteps
-  readonly 'solver/maxFactor': RealSteps
-  readonly 'solver/kDistance': TensorSteps
-  readonly 'solver/lrd': TensorSteps
-  readonly 'solver/lof': TensorSteps
+/** What `lofAlgorithm` writes. */
+export interface LofChannels {
+  readonly stage: CountSteps
+  readonly maxFactor: RealSteps
+  readonly kDistance: TensorSteps<'float64'>
+  readonly lrd: TensorSteps<'float64'>
+  readonly lof: TensorSteps<'float64'>
 }
 
-const stage = integer('the stage reached')
-const maxFactor = real('the largest factor among the training rows')
+/**
+ * The channels of `lofAlgorithm`, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { lofChannels } from 'omai-engine/anomaly'
+ * Object.keys(lofChannels) // => ['stage', 'maxFactor', 'kDistance', 'lrd', 'lof']
+ * ```
+ */
+export const lofChannels: ChannelTable<LofChannels> = {
+  stage: stepChannels.integer('the stage reached: 1 neighbourhoods, 2 densities, 3 factors', undefined, 'progress'),
+  maxFactor: stepChannels.real('the largest local outlier factor'),
+  kDistance: withRole('state', stepChannels.float64('distance to the k-th neighbour of each row', 'n')),
+  lrd: withRole('state', stepChannels.float64('local reachability density of each row', 'n')),
+  lof: withRole('state', stepChannels.float64('local outlier factor of each row', 'n')),
+}
+
+/** What `cofAlgorithm` writes. */
+export interface CofChannels {
+  readonly stage: CountSteps
+  readonly maxFactor: RealSteps
+  readonly acDist: TensorSteps<'float64'>
+  readonly cof: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of `cofAlgorithm`, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { cofChannels } from 'omai-engine/anomaly'
+ * Object.keys(cofChannels) // => ['stage', 'maxFactor', 'acDist', 'cof']
+ * ```
+ */
+export const cofChannels: ChannelTable<CofChannels> = {
+  stage: stepChannels.integer(
+    'the stage reached: 1 neighbourhoods, 2 chaining distances, 3 factors',
+    undefined,
+    'progress',
+  ),
+  maxFactor: stepChannels.real('the largest connectivity-based outlier factor'),
+  acDist: withRole('state', stepChannels.float64('average chaining distance of each row', 'n')),
+  cof: withRole('state', stepChannels.float64('connectivity-based outlier factor of each row', 'n')),
+}
+
+/** What `knnAlgorithm` writes. */
+export interface KnnChannels {
+  readonly stage: CountSteps
+  readonly maxScore: RealSteps
+  readonly scores: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of `knnAlgorithm`, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { knnChannels } from 'omai-engine/anomaly'
+ * Object.keys(knnChannels) // => ['stage', 'maxScore', 'scores']
+ * ```
+ */
+export const knnChannels: ChannelTable<KnnChannels> = {
+  stage: stepChannels.integer('the stage reached: 1 neighbourhoods, 2 scores', undefined, 'progress'),
+  maxScore: stepChannels.real('the largest neighbour-distance score'),
+  scores: withRole('state', stepChannels.float64('neighbour-distance score of each row', 'n')),
+}
+
+/** What a fit of the local outlier factor can report. */
+export interface LofFitChannels extends PrefixedChannels<'solver', LofChannels> {}
 
 /** The fit channels of `localOutlierFactor`. */
 export const LOF_FIT: ChannelTable<LofFitChannels> = {
-  'solver/stage': stage,
-  'solver/maxFactor': maxFactor,
-  'solver/kDistance': float64('the distance to the k-th neighbour of each row', 'rows'),
-  'solver/lrd': float64('the local reachability density of each row', 'rows'),
-  'solver/lof': float64('the local outlier factor of each row', 'rows'),
+  ...prefixChannels('solver', lofChannels),
 }
 
 /** What a fit of the connectivity-based outlier factor can report. */
-export interface CofFitChannels {
-  readonly 'solver/stage': CountSteps
-  readonly 'solver/maxFactor': RealSteps
-  readonly 'solver/acDist': TensorSteps
-  readonly 'solver/cof': TensorSteps
-}
+export interface CofFitChannels extends PrefixedChannels<'solver', CofChannels> {}
 
 /** The fit channels of `connectivityOutlierFactor`. */
 export const COF_FIT: ChannelTable<CofFitChannels> = {
-  'solver/stage': stage,
-  'solver/maxFactor': maxFactor,
-  'solver/acDist': float64('the average chaining distance of each row', 'rows'),
-  'solver/cof': float64('the connectivity-based outlier factor of each row', 'rows'),
+  ...prefixChannels('solver', cofChannels),
 }
 
 /** What a fit of the neighbour-distance detector can report. */
-export interface KnnDetectorFitChannels {
-  readonly 'solver/stage': CountSteps
-  readonly 'solver/maxScore': RealSteps
-  readonly 'solver/scores': TensorSteps
-}
+export interface KnnDetectorFitChannels extends PrefixedChannels<'solver', KnnChannels> {}
 
 /** The fit channels of `knnDetector`. */
 export const KNN_DETECTOR_FIT: ChannelTable<KnnDetectorFitChannels> = {
-  'solver/stage': stage,
-  'solver/maxScore': real('the largest score among the training rows'),
-  'solver/scores': float64('the neighbour-distance score of each row', 'rows'),
+  ...prefixChannels('solver', knnChannels),
 }
 
 /** The neighbourhood behind a neighbour detector's score. */

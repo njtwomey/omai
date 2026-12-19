@@ -2,10 +2,11 @@
 // multilabel and multi-output wrappers share, the small readers of a fitted binary base they all use, and the check of
 // an inner fit that every wrapper of a base estimator ends on.
 import type { Json } from '../base/index.ts'
+import type { Estimator, Fitted, LearnData } from '../estimator/estimator.ts'
 import { foldIn, type Key } from '../random/index.ts'
 import { asTensor, fromStorage, sliceAxis, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, type ChannelTable, type CountSteps, channels, stepChannels } from '../trace/index.ts'
-import type { Estimator, Fitted, LearnData } from './estimator.ts'
+import { type Algorithm, channelSchema } from '../trace/index.ts'
+import { type ProblemCounterChannels, problemCounterChannels } from './channels.ts'
 
 /** The reason of a run that ends `diverged` because an inner fit of its base estimator did. */
 export const BROKEN_BASE = 'a fit of the base estimator gives values that are not numbers'
@@ -43,16 +44,6 @@ export interface StagedSpec<Plan extends Json> {
   estimator?(plan: Plan, index: number): Estimator
 }
 
-/** What {@link stagedAlgorithm} writes. An estimator built on it reports the same counter as `solver/problems`. */
-export interface ProblemCounterChannels {
-  readonly problems: CountSteps
-}
-
-/** The channel table of {@link stagedAlgorithm}, for a plain run of it (`observedRun`). */
-export const problemCounterChannels: ChannelTable<ProblemCounterChannels> = {
-  problems: stepChannels.integer('binary problems solved so far', 'higher'),
-}
-
 /**
  * A staged ensemble as an algorithm: the plan at the start with its first problem solved (so there is a model to
  * look at), then one problem fitted by the base estimator per step. It logs the metric `problems`.
@@ -67,11 +58,7 @@ export function stagedAlgorithm<Plan extends Json>(
   return {
     name: spec.name,
     config: { base: estimator.name },
-    schema: channels({
-      metrics: {
-        problems: { description: 'binary problems solved so far', direction: 'higher', quantity: 'progress' },
-      },
-    }),
+    schema: channelSchema(problemCounterChannels),
     init: (key) => {
       const plan = spec.plan(key)
       return { plan, models: [solve(plan, 0, foldIn(key, 0))] }

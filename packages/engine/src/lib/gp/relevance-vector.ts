@@ -7,8 +7,6 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { marginRecord } from '../exposition/index.ts'
-import { type Kernel, rbfKernel } from '../kernels/index.ts'
 import {
   type Chain,
   type LearnData,
@@ -18,7 +16,10 @@ import {
   type PredictChain,
   type RegressorAnswers,
   targetVector,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
+import { marginRecord } from '../exposition/index.ts'
+import { type Kernel, rbfKernel } from '../kernels/index.ts'
 import { choInverse, cholesky } from '../numerics/linalg/index.ts'
 import { dict, real } from '../space/index.ts'
 import {
@@ -39,13 +40,13 @@ import {
 import {
   type Algorithm,
   type Contract,
-  channels,
+  channelSchema,
   defineContract,
   derived,
   divergedIfNotFinite,
   toleranceStop,
 } from '../trace/index.ts'
-import { RVM_FIT, RVM_PREDICT, type RvmFitChannels, type RvmPredictChannels } from './channels.ts'
+import { RVM_FIT, RVM_PREDICT, type RvmFitChannels, type RvmPredictChannels, rvmChannels } from './channels.ts'
 
 /** The hyperparameters of {@link relevanceVectorMachine}. */
 export interface RvmHyper {
@@ -311,7 +312,7 @@ export type RvmPath = 'model/relevance-vectors'
  * ```ts
  * import { relevanceVectorMachine, tippingRvm } from 'omai-engine/gp'
  * const x = Array.from({ length: 25 }, (_, i) => [i / 4])
- * const fitted = relevanceVectorMachine.with(tippingRvm).fit({ x, y: x.map(([v]) => Math.sin(v as number)) })
+ * const fitted = relevanceVectorMachine(tippingRvm).fit({ x, y: x.map(([v]) => Math.sin(v as number)) })
  * fitted.params.relevant.length < 25 // => true
  * ```
  */
@@ -343,204 +344,192 @@ export const tippingRvm: {
  * import { relevanceVectorMachine } from 'omai-engine/gp'
  * import { toFlat } from 'omai-engine/tensor'
  * const x = Array.from({ length: 25 }, (_, i) => [i / 4])
- * const fitted = relevanceVectorMachine.fit({ x, y: x.map(([v]) => Math.sin(v as number)) })
+ * const fitted = relevanceVectorMachine().fit({ x, y: x.map(([v]) => Math.sin(v as number)) })
  * fitted.params.relevant.length < 25 // => true
  * ```
  */
-export const relevanceVectorMachine: ObservableEstimator<
-  RvmHyper,
-  RvmState,
-  RvmParams,
-  RvmVerbs,
-  RvmPath,
-  RegressorAnswers,
-  RvmFitChannels,
-  RvmPredictChannels
-> = observable<RvmHyper, RvmState, RvmParams, RvmVerbs, RvmPath, RegressorAnswers, RvmFitChannels, RvmPredictChannels>({
-  name: 'gp/relevance-vector-machine',
-  kind: 'regressor',
-  defaults: {
-    kernel: rbfKernel({ lengthScale: 1 }),
-    fitIntercept: true,
-    threshold: 1e4,
-    alpha1: 1e-6,
-    alpha2: 1e-6,
-    lambda1: 1e-6,
-    lambda2: 1e-6,
-    tol: 1e-3,
-    maxIter: 300,
-  },
-  hyperSpace: (h) =>
-    dict({
-      threshold: real(1e2, 1e10, {
-        log: true,
-        default: Math.min(Math.max(h.threshold, 1e2), 1e10),
-        label: 'pruning threshold',
+export const relevanceVectorMachine: EstimatorFactory<
+  ObservableEstimator<
+    RvmHyper,
+    RvmState,
+    RvmParams,
+    RvmVerbs,
+    RvmPath,
+    RegressorAnswers,
+    RvmFitChannels,
+    RvmPredictChannels
+  >
+> = estimatorFactory(
+  observable<RvmHyper, RvmState, RvmParams, RvmVerbs, RvmPath, RegressorAnswers, RvmFitChannels, RvmPredictChannels>({
+    name: 'gp/relevance-vector-machine',
+    kind: 'regressor',
+    defaults: {
+      kernel: rbfKernel({ lengthScale: 1 }),
+      fitIntercept: true,
+      threshold: 1e4,
+      alpha1: 1e-6,
+      alpha2: 1e-6,
+      lambda1: 1e-6,
+      lambda2: 1e-6,
+      tol: 1e-3,
+      maxIter: 300,
+    },
+    hyperSpace: (h) =>
+      dict({
+        threshold: real(1e2, 1e10, {
+          log: true,
+          default: Math.min(Math.max(h.threshold, 1e2), 1e10),
+          label: 'pruning threshold',
+        }),
       }),
-    }),
-  algorithm: (data, h): Algorithm<RvmState, RvmPath> => {
-    const p = prepare(data, h)
-    if (!(h.threshold > 0)) throw new OmaiError('domain', `${WHO}: threshold must be positive`)
-    const variance = p.t.reduce((a, b) => a + b * b, 0) / p.n - (p.t.reduce((a, b) => a + b, 0) / p.n) ** 2
-    // The posterior of a state is needed twice in a row: for the log evidence of the state a step produces and, from that same
-    // state, at the start of the next step. The last one is kept (a state is never changed in place), and the products of the
-    // basis with itself are formed once, from all the columns, which is the first step's own product.
-    let shared: Products | undefined
-    let last: { readonly s: RvmState; readonly post: ReturnType<typeof posterior> } | undefined
-    const posteriorOf = (s: RvmState): ReturnType<typeof posterior> => {
-      if (last !== undefined && last.s.lambda === s.lambda && last.s.keep === s.keep && last.s.noise === s.noise)
-        return last.post
-      shared ??= productsOf(fromStorage(p.phi, [p.n, p.n], 'float64'), p.t)
-      const post = posterior(p, s, shared)
-      last = { s, post }
-      return post
-    }
-    const evidence = (s: RvmState): number => {
-      const post = posteriorOf(s)
-      if (post.kept.length === 0) return Number.NEGATIVE_INFINITY
-      let tt = 0
-      for (let i = 0; i < p.n; i++) tt += (p.t[i] ?? 0) ** 2
-      let fit = 0
-      for (let i = 0; i < p.n; i++) {
-        let f = 0
-        for (let j = 0; j < post.kept.length; j++)
-          f += (p.phi[i * p.n + (post.kept[j] ?? 0)] ?? 0) * (post.mean[j] ?? 0)
-        fit += (p.t[i] ?? 0) * f
+    algorithm: (data, h): Algorithm<RvmState, RvmPath> => {
+      const p = prepare(data, h)
+      if (!(h.threshold > 0)) throw new OmaiError('domain', `${WHO}: threshold must be positive`)
+      const variance = p.t.reduce((a, b) => a + b * b, 0) / p.n - (p.t.reduce((a, b) => a + b, 0) / p.n) ** 2
+      // The posterior of a state is needed twice in a row: for the log evidence of the state a step produces and, from that same
+      // state, at the start of the next step. The last one is kept (a state is never changed in place), and the products of the
+      // basis with itself are formed once, from all the columns, which is the first step's own product.
+      let shared: Products | undefined
+      let last: { readonly s: RvmState; readonly post: ReturnType<typeof posterior> } | undefined
+      const posteriorOf = (s: RvmState): ReturnType<typeof posterior> => {
+        if (last !== undefined && last.s.lambda === s.lambda && last.s.keep === s.keep && last.s.noise === s.noise)
+          return last.post
+        shared ??= productsOf(fromStorage(p.phi, [p.n, p.n], 'float64'), p.t)
+        const post = posterior(p, s, shared)
+        last = { s, post }
+        return post
       }
-      let logLambda = 0
-      for (const j of post.kept) logLambda += Math.log(s.lambda[j] ?? 1)
-      const logDetC = post.logDet - logLambda - p.n * Math.log(s.noise)
-      const quad = s.noise * (tt - fit)
-      return -0.5 * (p.n * Math.log(2 * Math.PI) + logDetC + quad)
-    }
-    return {
-      name: 'rvm',
-      config: { fitIntercept: h.fitIntercept, threshold: h.threshold, tol: h.tol },
-      schema: channels({
-        metrics: {
-          logEvidence: {
-            description: 'the log evidence of the targets under the current precisions',
-            direction: 'higher',
-            quantity: 'evidence',
-          },
-          relevant: { description: 'the relevance vectors left' },
-          noise: { description: 'the noise precision' },
-          change: {
-            description: 'the L1 change of the weights in the last step',
-            direction: 'lower',
-            quantity: 'change',
-          },
-        },
-        tensors: {
-          precisions: { role: 'param', description: 'the precision of every weight (large: pruned)', shape: ['n'] },
-        },
-      }),
-      init: () => ({
-        lambda: new Float64Array(p.n).fill(1),
-        noise: 1 / (variance + Number.EPSILON),
-        coef: new Float64Array(p.n),
-        keep: new Uint8Array(p.n).fill(1),
-        iteration: 0,
-        logEvidence: Number.NEGATIVE_INFINITY,
-        converged: false,
-      }),
-      step: (s) => {
+      const evidence = (s: RvmState): number => {
         const post = posteriorOf(s)
-        const coef = new Float64Array(p.n)
-        for (const [a, j] of post.kept.entries()) coef[j] = post.mean[a] ?? 0
-        let rss = 0
+        if (post.kept.length === 0) return Number.NEGATIVE_INFINITY
+        let tt = 0
+        for (let i = 0; i < p.n; i++) tt += (p.t[i] ?? 0) ** 2
+        let fit = 0
         for (let i = 0; i < p.n; i++) {
           let f = 0
-          for (const j of post.kept) f += (p.phi[i * p.n + j] ?? 0) * (coef[j] ?? 0)
-          rss += ((p.t[i] ?? 0) - f) ** 2
+          for (let j = 0; j < post.kept.length; j++)
+            f += (p.phi[i * p.n + (post.kept[j] ?? 0)] ?? 0) * (post.mean[j] ?? 0)
+          fit += (p.t[i] ?? 0) * f
         }
-        const k = post.kept.length
-        const gamma = post.kept.map((j, a) => 1 - (s.lambda[j] ?? 0) * (post.sigma[a * k + a] ?? 0))
-        const lambda = Float64Array.from(s.lambda)
-        for (const [a, j] of post.kept.entries())
-          lambda[j] = ((gamma[a] ?? 0) + 2 * h.lambda1) / ((coef[j] ?? 0) ** 2 + 2 * h.lambda2)
-        const noise = (p.n - gamma.reduce((a, b) => a + b, 0) + 2 * h.alpha1) / (rss + 2 * h.alpha2)
-        const keep = Uint8Array.from(lambda, (v, j) => ((s.keep[j] ?? 0) === 1 && v < h.threshold ? 1 : 0))
-        for (let j = 0; j < p.n; j++) if (keep[j] === 0) coef[j] = 0
-        let change = 0
-        for (let j = 0; j < p.n; j++) change += Math.abs((coef[j] ?? 0) - (s.coef[j] ?? 0))
-        const next: RvmState = {
-          lambda,
-          noise,
-          coef,
-          keep,
-          iteration: s.iteration + 1,
+        let logLambda = 0
+        for (const j of post.kept) logLambda += Math.log(s.lambda[j] ?? 1)
+        const logDetC = post.logDet - logLambda - p.n * Math.log(s.noise)
+        const quad = s.noise * (tt - fit)
+        return -0.5 * (p.n * Math.log(2 * Math.PI) + logDetC + quad)
+      }
+      return {
+        name: 'rvm',
+        config: { fitIntercept: h.fitIntercept, threshold: h.threshold, tol: h.tol },
+        schema: channelSchema(rvmChannels),
+        init: () => ({
+          lambda: new Float64Array(p.n).fill(1),
+          noise: 1 / (variance + Number.EPSILON),
+          coef: new Float64Array(p.n),
+          keep: new Uint8Array(p.n).fill(1),
+          iteration: 0,
           logEvidence: Number.NEGATIVE_INFINITY,
           converged: false,
-        }
-        const converged = (s.iteration !== 0 && change < h.tol) || keep.every((v) => v === 0)
-        return { ...next, change, logEvidence: evidence(next), converged }
-      },
-      // Targets whose variance overflows start the noise precision at zero, where no step can move the weights.
-      done: (s) =>
-        s.iteration === 0
-          ? undefined
-          : (divergedIfNotFinite(variance, s.noise, s.coef) ?? (s.converged ? 'converged' : undefined)),
-      reason: (s, _t, status) => {
-        if (status === 'diverged')
-          return Number.isFinite(variance)
-            ? 'the weights or the noise precision left the finite numbers'
-            : 'the variance of the targets is not finite'
-        if (status !== 'converged') return undefined
-        return s.keep.every((v) => v === 0)
-          ? 'every weight was pruned'
-          : toleranceStop('change of the weights below tolerance', s.change ?? 0, h.tol)
-      },
-      observe: (s) => ({
-        metrics: {
-          ...(Number.isFinite(s.logEvidence) ? { logEvidence: s.logEvidence } : {}),
-          ...(s.change === undefined ? {} : { change: s.change }),
-          relevant: s.keep.reduce((a, b) => a + b, 0),
-          noise: s.noise,
-        },
-        tensors: { precisions: { role: 'param', value: s.lambda } },
-      }),
-    }
-  },
-  maxSteps: (h) => h.maxIter,
-  params: (s, data, h) => {
-    const p = prepare(data, h)
-    const post = posterior(p, { lambda: s.lambda, noise: s.noise, keep: s.keep })
-    const k = post.kept.length
-    return {
-      vectors: post.kept.map((j) => p.rows[j] ?? []),
-      relevant: post.kept,
-      coef: Array.from(post.mean),
-      intercept: p.yMean - post.kept.reduce((acc, j, a) => acc + (p.basisMean[j] ?? 0) * (post.mean[a] ?? 0), 0),
-      noise: s.noise,
-      covariance: Array.from({ length: k }, (_, a) => Array.from({ length: k }, (_, b) => post.sigma[a * k + b] ?? 0)),
-      basisMean: Array.from(p.basisMean),
-    }
-  },
-  channels: { fit: RVM_FIT, predict: RVM_PREDICT },
-  chain: rvmChain,
-  verbs: verbsOf,
-  contract: (data, h): Contract<RvmState, RvmPath> => {
-    const p = prepare(data, h)
-    return defineContract({
-      'model/relevance-vectors': derived<RvmState>({
-        description:
-          'the relevance vectors so far with their weights, the intercept and the residual of every training row',
-        compute: (s) => {
-          const post = posterior(p, { lambda: s.lambda, noise: s.noise, keep: s.keep })
-          const residuals = Array.from({ length: p.n }, (_, i) => {
+        }),
+        step: (s) => {
+          const post = posteriorOf(s)
+          const coef = new Float64Array(p.n)
+          for (const [a, j] of post.kept.entries()) coef[j] = post.mean[a] ?? 0
+          let rss = 0
+          for (let i = 0; i < p.n; i++) {
             let f = 0
-            for (const [a, j] of post.kept.entries()) f += (p.phi[i * p.n + j] ?? 0) * (post.mean[a] ?? 0)
-            return (p.t[i] ?? 0) - f
-          })
-          return marginRecord({
-            support: post.kept,
-            dualCoefficients: Array.from(post.mean),
-            intercept: p.yMean,
-            margins: residuals,
-          })
+            for (const j of post.kept) f += (p.phi[i * p.n + j] ?? 0) * (coef[j] ?? 0)
+            rss += ((p.t[i] ?? 0) - f) ** 2
+          }
+          const k = post.kept.length
+          const gamma = post.kept.map((j, a) => 1 - (s.lambda[j] ?? 0) * (post.sigma[a * k + a] ?? 0))
+          const lambda = Float64Array.from(s.lambda)
+          for (const [a, j] of post.kept.entries())
+            lambda[j] = ((gamma[a] ?? 0) + 2 * h.lambda1) / ((coef[j] ?? 0) ** 2 + 2 * h.lambda2)
+          const noise = (p.n - gamma.reduce((a, b) => a + b, 0) + 2 * h.alpha1) / (rss + 2 * h.alpha2)
+          const keep = Uint8Array.from(lambda, (v, j) => ((s.keep[j] ?? 0) === 1 && v < h.threshold ? 1 : 0))
+          for (let j = 0; j < p.n; j++) if (keep[j] === 0) coef[j] = 0
+          let change = 0
+          for (let j = 0; j < p.n; j++) change += Math.abs((coef[j] ?? 0) - (s.coef[j] ?? 0))
+          const next: RvmState = {
+            lambda,
+            noise,
+            coef,
+            keep,
+            iteration: s.iteration + 1,
+            logEvidence: Number.NEGATIVE_INFINITY,
+            converged: false,
+          }
+          const converged = (s.iteration !== 0 && change < h.tol) || keep.every((v) => v === 0)
+          return { ...next, change, logEvidence: evidence(next), converged }
         },
-      }),
-    })
-  },
-})
+        // Targets whose variance overflows start the noise precision at zero, where no step can move the weights.
+        done: (s) =>
+          s.iteration === 0
+            ? undefined
+            : (divergedIfNotFinite(variance, s.noise, s.coef) ?? (s.converged ? 'converged' : undefined)),
+        reason: (s, _t, status) => {
+          if (status === 'diverged')
+            return Number.isFinite(variance)
+              ? 'the weights or the noise precision left the finite numbers'
+              : 'the variance of the targets is not finite'
+          if (status !== 'converged') return undefined
+          return s.keep.every((v) => v === 0)
+            ? 'every weight was pruned'
+            : toleranceStop('change of the weights below tolerance', s.change ?? 0, h.tol)
+        },
+        observe: (s) => ({
+          metrics: {
+            ...(Number.isFinite(s.logEvidence) ? { logEvidence: s.logEvidence } : {}),
+            ...(s.change === undefined ? {} : { change: s.change }),
+            relevant: s.keep.reduce((a, b) => a + b, 0),
+            noise: s.noise,
+          },
+          tensors: { precisions: { role: 'param', value: s.lambda } },
+        }),
+      }
+    },
+    maxSteps: (h) => h.maxIter,
+    params: (s, data, h) => {
+      const p = prepare(data, h)
+      const post = posterior(p, { lambda: s.lambda, noise: s.noise, keep: s.keep })
+      const k = post.kept.length
+      return {
+        vectors: post.kept.map((j) => p.rows[j] ?? []),
+        relevant: post.kept,
+        coef: Array.from(post.mean),
+        intercept: p.yMean - post.kept.reduce((acc, j, a) => acc + (p.basisMean[j] ?? 0) * (post.mean[a] ?? 0), 0),
+        noise: s.noise,
+        covariance: Array.from({ length: k }, (_, a) =>
+          Array.from({ length: k }, (_, b) => post.sigma[a * k + b] ?? 0),
+        ),
+        basisMean: Array.from(p.basisMean),
+      }
+    },
+    channels: { fit: RVM_FIT, predict: RVM_PREDICT },
+    chain: rvmChain,
+    verbs: verbsOf,
+    contract: (data, h): Contract<RvmState, RvmPath> => {
+      const p = prepare(data, h)
+      return defineContract({
+        'model/relevance-vectors': derived<RvmState>({
+          description:
+            'the relevance vectors so far with their weights, the intercept and the residual of every training row',
+          compute: (s) => {
+            const post = posterior(p, { lambda: s.lambda, noise: s.noise, keep: s.keep })
+            const residuals = Array.from({ length: p.n }, (_, i) => {
+              let f = 0
+              for (const [a, j] of post.kept.entries()) f += (p.phi[i * p.n + j] ?? 0) * (post.mean[a] ?? 0)
+              return (p.t[i] ?? 0) - f
+            })
+            return marginRecord({
+              support: post.kept,
+              dualCoefficients: Array.from(post.mean),
+              intercept: p.yMean,
+              margins: residuals,
+            })
+          },
+        }),
+      })
+    },
+  }),
+)

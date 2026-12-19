@@ -3,8 +3,8 @@
  * under an envelope M q(x), adaptive rejection sampling for log-concave densities (Gilks and Wild), whose
  * piecewise-exponential envelope tightens with each rejection, and the ratio-of-uniforms method. Each is a steppable
  * algorithm whose step is one proposal (`rejectionAlgorithm`, `adaptiveRejectionAlgorithm`,
- * `ratioOfUniformsAlgorithm`; the state, with the draws so far and the number of uniforms used, serialises, and a run
- * resumes the same stream), and a function that runs it until it has the draws or the proposal budget is spent.
+ * `ratioOfUniformsAlgorithm`; each step draws from its own step key and the state, with the draws so far, serialises,
+ * so a run resumes where it stopped), and a function that runs it until it has the draws or the proposal budget is spent.
  */
 
 import { logAddExp, OmaiError } from '../base/index.ts'
@@ -114,7 +114,7 @@ function rejectionSchema(...own: readonly RejectionPath[]): TraceSchema {
 
 /**
  * What every rejection sampler's state holds: the proposals made, the draws accepted (flat, `dim` numbers each), the
- * number of uniforms used (the stream is a pure function of the key, so this is all a resume needs) and the last
+ * number of uniforms used (each step draws from its own step key) and the last
  * proposal with whether it was accepted and the log of target over envelope there.
  */
 export interface RejectionBaseState {
@@ -130,10 +130,10 @@ export interface RejectionBaseState {
 /** A log value that is safe in JSON: infinities clamp, NaN reads as 0. */
 const finiteLog = (v: number): number => (Number.isNaN(v) ? 0 : Math.max(-1e300, Math.min(1e300, v)))
 
-/** A stream of uniforms that resumes after `used` draws, and counts what it hands out. */
-function counted(k: Key, used: number): { readonly next: () => number; readonly used: () => number } {
-  const stream = uniformStream(k, 64, used)
-  let n = used
+/** A stream of uniforms from a step's key, which counts what it hands out. */
+function counted(k: Key): { readonly next: () => number; readonly used: () => number } {
+  const stream = uniformStream(k, 64)
+  let n = 0
   return {
     next: () => {
       n += 1
@@ -215,7 +215,7 @@ export const rejectionChannels: ChannelTable<RejectionChannels> = {
  *
  * @param target - The target (unnormalised is fine).
  * @param q - The proposal.
- * @param options - Key, number of draws, log M and the proposal budget.
+ * @param options - The number of draws, log M and the proposal budget (the run gives the key).
  * @returns The algorithm; its state is a {@link RejectionState}.
  * @throws OmaiError with code `shape` when dimensions differ, and `value` for a bad number of draws.
  * @concept rejection-sampling
@@ -227,14 +227,14 @@ export const rejectionChannels: ChannelTable<RejectionChannels> = {
  * import { key } from 'omai-engine/random'
  * import { runAlgorithm } from 'omai-engine/trace'
  * const t = numericTarget((x) => -0.5 * (x[0] ?? 0) ** 2, 1)
- * const alg = rejectionAlgorithm(t, proposalFromDistribution(normal(0, 2)), { key: key(0), n: 5, logEnvelope: 1.6 })
- * runAlgorithm(alg, { maxSteps: 1000 }).state.accepted // => 5
+ * const alg = rejectionAlgorithm(t, proposalFromDistribution(normal(0, 2)), { n: 5, logEnvelope: 1.6 })
+ * runAlgorithm(alg, { key: key(0), maxSteps: 1000 }).state.accepted // => 5
  * ```
  */
 export function rejectionAlgorithm(
   target: LogDensity,
   q: ChainProposal,
-  options: RejectionOptions,
+  options: Omit<RejectionOptions, 'key'>,
 ): Algorithm<RejectionState, keyof RejectionChannels> {
   if (q.dim !== target.dim) throw new OmaiError('shape', 'rejectionSample: proposal and target dimensions differ')
   const { n } = options
@@ -264,13 +264,13 @@ export function rejectionAlgorithm(
       let { batch, pending, pendingLogQ, cursor } = s
       if (cursor >= pendingLogQ.length) {
         const size = Math.min(budget - s.proposals, Math.max(16, 2 * (n - s.accepted)))
-        const xs = q.sampleMany(foldIn(foldIn(options.key, 0), batch), size)
+        const xs = q.sampleMany(foldIn(ctx.key, 0), size)
         pending = Array.from(xs)
         pendingLogQ = Array.from(q.logProbMany(xs))
         batch += 1
         cursor = 0
       }
-      const rand = counted(foldIn(options.key, 1), s.draws)
+      const rand = counted(foldIn(ctx.key, 1))
       const x = pending.slice(cursor * dim, (cursor + 1) * dim)
       const logRatio = target.logDensity(x) - options.logEnvelope - (pendingLogQ[cursor] ?? 0)
       const u = Math.log(1 - rand.next())
@@ -278,7 +278,7 @@ export function rejectionAlgorithm(
       const nextState: RejectionState = {
         proposals: s.proposals + 1,
         accepted: s.accepted + (accept ? 1 : 0),
-        draws: rand.used(),
+        draws: s.draws + rand.used(),
         samples: accept ? [...s.samples, ...x] : s.samples,
         lastProposal: x,
         lastAccepted: accept,
@@ -329,7 +329,7 @@ export function rejectionSample(
   const { key, n, logEnvelope, maxProposals, ...run } = options
   const algorithm = rejectionAlgorithm(target, q, options)
   const budget = maxProposals ?? 1000 * Math.max(1, n)
-  const s = runAlgorithm(algorithm, { ...run, maxSteps: budget }).state
+  const s = runAlgorithm(algorithm, { ...run, key, maxSteps: budget }).state
   return {
     samples: sampleTensor(s.samples, s.accepted, target.dim),
     proposals: s.proposals,
@@ -501,7 +501,7 @@ export const adaptiveRejectionChannels: ChannelTable<AdaptiveRejectionChannels> 
  * envelope tightens and the acceptance rate approaches 1. The state holds the abscissae, h and its slope there.
  *
  * @param target - A one-dimensional log-concave target with a gradient.
- * @param options - Key, number of draws, starting points, domain, hull size and proposal budget.
+ * @param options - The number of draws, starting points, domain, hull size and proposal budget (the run gives the key).
  * @returns The algorithm; its state is an {@link AdaptiveRejectionState}.
  * @throws OmaiError with code `value` for a target that is not one-dimensional with a gradient, fewer than two
  *   starting points, points outside the domain, an envelope that cannot be normalised (wrong slopes at infinite
@@ -514,13 +514,13 @@ export const adaptiveRejectionChannels: ChannelTable<AdaptiveRejectionChannels> 
  * import { key } from 'omai-engine/random'
  * import { runAlgorithm } from 'omai-engine/trace'
  * const t = numericTarget((x) => -0.5 * (x[0] ?? 0) ** 2, 1, { grad: (x) => [-(x[0] ?? 0)] })
- * const s = runAlgorithm(adaptiveRejectionAlgorithm(t, { key: key(0), n: 100 }), { maxSteps: 1000 }).state
+ * const s = runAlgorithm(adaptiveRejectionAlgorithm(t, { n: 100 }), { key: key(0), maxSteps: 1000 }).state
  * s.abscissae.length > 2 // => true
  * ```
  */
 export function adaptiveRejectionAlgorithm(
   target: LogDensity,
-  options: AdaptiveRejectionOptions,
+  options: Omit<AdaptiveRejectionOptions, 'key'>,
 ): Algorithm<AdaptiveRejectionState, keyof AdaptiveRejectionChannels> {
   if (target.dim !== 1 || !target.hasGradient) {
     throw new OmaiError('value', 'adaptiveRejectionSample: need a one-dimensional target with a gradient')
@@ -568,7 +568,7 @@ export function adaptiveRejectionAlgorithm(
       }
     },
     step: (s, ctx) => {
-      const rand = counted(options.key, s.draws)
+      const rand = counted(ctx.key)
       const env = hullOf(s, lo, hi)
       const total = env.logMass.reduce((a, b) => logAddExp(a, b), Number.NEGATIVE_INFINITY)
       if (!Number.isFinite(total))
@@ -606,7 +606,7 @@ export function adaptiveRejectionAlgorithm(
       const nextState: AdaptiveRejectionState = {
         proposals: s.proposals + 1,
         accepted: s.accepted + (accept ? 1 : 0),
-        draws: rand.used(),
+        draws: s.draws + rand.used(),
         samples: accept ? [...s.samples, x] : s.samples,
         lastProposal: [x],
         lastAccepted: accept,
@@ -658,7 +658,7 @@ export function adaptiveRejectionSample(
 ): RejectionResult & { readonly abscissae: readonly number[] } {
   const { key, n, initialPoints, domain, maxPoints, maxProposals, ...run } = options
   const budget = maxProposals ?? 100 * Math.max(1, n)
-  const s = runAlgorithm(adaptiveRejectionAlgorithm(target, options), { ...run, maxSteps: budget }).state
+  const s = runAlgorithm(adaptiveRejectionAlgorithm(target, options), { ...run, key, maxSteps: budget }).state
   return {
     samples: sampleTensor(s.samples, s.accepted, 1),
     proposals: s.proposals,
@@ -773,7 +773,7 @@ export const ratioOfUniformsChannels: ChannelTable<RatioOfUniformsChannels> = {
  * the base state of the rejection samplers; the rectangle is in the configuration.
  *
  * @param density - f(x) >= 0, unnormalised (log densities: pass exp of them).
- * @param options - Key, number of draws, bounds or search range, and the proposal budget.
+ * @param options - The number of draws, bounds or search range, and the proposal budget (the run gives the key).
  * @returns The algorithm; its state is a {@link RejectionBaseState}.
  * @throws OmaiError with code `value` for a density that is zero on the search range or bounds that are not finite.
  * @concept ratio-of-uniforms
@@ -783,13 +783,13 @@ export const ratioOfUniformsChannels: ChannelTable<RatioOfUniformsChannels> = {
  * import { ratioOfUniformsAlgorithm } from 'omai-engine/sampling'
  * import { key } from 'omai-engine/random'
  * import { runAlgorithm } from 'omai-engine/trace'
- * const alg = ratioOfUniformsAlgorithm((x) => Math.exp(-0.5 * x * x), { key: key(0), n: 10 })
- * runAlgorithm(alg, { maxSteps: 1000 }).state.accepted // => 10
+ * const alg = ratioOfUniformsAlgorithm((x) => Math.exp(-0.5 * x * x), { n: 10 })
+ * runAlgorithm(alg, { key: key(0), maxSteps: 1000 }).state.accepted // => 10
  * ```
  */
 export function ratioOfUniformsAlgorithm(
   density: (x: number) => number,
-  options: RatioOfUniformsOptions,
+  options: Omit<RatioOfUniformsOptions, 'key'>,
 ): Algorithm<RejectionBaseState, keyof RatioOfUniformsChannels> {
   const { n } = options
   const f = safeDensity(density)
@@ -809,7 +809,7 @@ export function ratioOfUniformsAlgorithm(
       lastLogRatio: 0,
     }),
     step: (s, ctx) => {
-      const rand = counted(options.key, s.draws)
+      const rand = counted(ctx.key)
       const u = bounds.uMax * (1 - rand.next())
       const v = bounds.vMin + (bounds.vMax - bounds.vMin) * rand.next()
       const x = v / u
@@ -818,7 +818,7 @@ export function ratioOfUniformsAlgorithm(
       const nextState: RejectionBaseState = {
         proposals: s.proposals + 1,
         accepted: s.accepted + (accept ? 1 : 0),
-        draws: rand.used(),
+        draws: s.draws + rand.used(),
         samples: accept ? [...s.samples, x] : s.samples,
         lastProposal: [x],
         lastAccepted: accept,
@@ -863,7 +863,11 @@ export function ratioOfUniforms(
   const { key, n, bounds: given, range, maxProposals, ...run } = options
   const bounds = ratioOfUniformsBounds(density, options)
   const budget = maxProposals ?? 1000 * Math.max(1, n)
-  const s = runAlgorithm(ratioOfUniformsAlgorithm(density, { ...options, bounds }), { ...run, maxSteps: budget }).state
+  const s = runAlgorithm(ratioOfUniformsAlgorithm(density, { ...options, bounds }), {
+    ...run,
+    key,
+    maxSteps: budget,
+  }).state
   return {
     samples: sampleTensor(s.samples, s.accepted, 1),
     proposals: s.proposals,

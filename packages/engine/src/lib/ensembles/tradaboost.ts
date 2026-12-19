@@ -11,7 +11,12 @@
 
 import { type Json, OmaiError } from '../base/index.ts'
 import { categorical, type Distribution } from '../dists/index.ts'
-import { type Chain, type ClassifierAnswers, type ObservableEstimator, observable } from '../learn/bases/observable.ts'
+import {
+  type Chain,
+  type ClassifierAnswers,
+  type ObservableEstimator,
+  observable,
+} from '../estimator/bases/observable.ts'
 import {
   type Estimator,
   type Fitted,
@@ -21,8 +26,8 @@ import {
   type LearnData,
   type Verbs,
   withDefaultScore,
-} from '../learn/estimator.ts'
-import { encodeLabels, matrixView, rowsOf } from '../learn/validation.ts'
+} from '../estimator/estimator.ts'
+import { encodeLabels, matrixView, rowsOf } from '../estimator/validation.ts'
 import { foldIn } from '../random/index.ts'
 import { bool, dict, int, real } from '../space/index.ts'
 import { asTensor, fromStorage, stack, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
@@ -297,7 +302,10 @@ export function trAdaBoostClassifier<E extends Estimator = Estimator>(
         let total = 0
         for (const v of s.weights) total += v
         const p = Float64Array.from(s.weights, (v) => v / total)
-        const fitted = h.estimator.fit({ x: data.x, y, weights: p }, { key: foldIn(ctx.key, 0), explain: false })
+        const fitted = h.estimator.fit(
+          { x: data.x, y, weights: p },
+          { key: foldIn(ctx.key, 0), explain: false, parent: ctx.run },
+        )
         const predicted = toFlat((fitted.predict as NonNullable<Verbs['predict']>)(data.x))
         let targetWeight = 0
         let targetMiss = 0

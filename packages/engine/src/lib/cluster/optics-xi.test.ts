@@ -15,7 +15,7 @@ const truth = toFlat(arange(0, 80)).map((i) => (i < 40 ? 0 : 1))
 
 describe('OPTICS xi', () => {
   it('separates blobs of different densities without a radius', () => {
-    const f = optics.with({ minSamples: 8, clusterMethod: 'xi', xi: 0.2, minClusterSize: 20 }).fit({ x })
+    const f = optics({ minSamples: 8, clusterMethod: 'xi', xi: 0.2, minClusterSize: 20 }).fit({ x })
     const labelled = f.params.labels.flatMap((l, i) => (l < 0 ? [] : [i]))
     expect(labelled.length).toBeGreaterThan(65)
     expect(
@@ -49,8 +49,7 @@ describe('OPTICS xi', () => {
     const found = toFlat(run.observed.clusters.values)
     expect(found[0]).toBe(0)
     expect(found.at(-1) as number).toBeGreaterThanOrEqual(2)
-    const fit = optics
-      .with({ minSamples: 8, clusterMethod: 'xi', xi: 0.2, minClusterSize: 20 })
+    const fit = optics({ minSamples: 8, clusterMethod: 'xi', xi: 0.2, minClusterSize: 20 })
       .withObservables({ fit: { 'solver/labels': true, 'solver/clusters': true } })
       .fit({ x })
     const clusters = toFlat(fit.observed['solver/clusters'].values)

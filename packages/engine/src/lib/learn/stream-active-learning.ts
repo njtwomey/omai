@@ -5,6 +5,16 @@
  * `activeLearningAlgorithm` in `active-learning.ts`.
  */
 
+import { resolveKey } from '../context/index.ts'
+import {
+  type CallOptions,
+  type Estimator,
+  type FitOptions,
+  type Fitted,
+  type LearnData,
+  requireVerb,
+} from '../estimator/estimator.ts'
+import { fromView, type MatrixView, matrixView, takeRows, targetVector } from '../estimator/validation.ts'
 import { foldIn } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
 import type { TensorLike } from '../tensor/index.ts'
@@ -22,18 +32,16 @@ import {
   stepChannels,
   withContract,
 } from '../trace/index.ts'
-import { innerFitOptions, keyFor, runOptionsFor } from './_shared.ts'
+import { innerFitOptions, runOptionsFor } from './_shared.ts'
 import { appendRows } from './active-learning.ts'
 import { streamUncertainties } from './active-learning-options.ts'
-import { type Estimator, type FitOptions, type Fitted, type LearnData, requireVerb } from './estimator.ts'
 import { type Scoring, scorersOf } from './scoring.ts'
-import { fromView, type MatrixView, matrixView, takeRows, targetVector } from './validation.ts'
 
 const stackRows = (a: MatrixView, b: MatrixView): MatrixView =>
   matrixView(appendRows(fromView(a), fromView(b)), 'streamActiveLearning')
 
 /** Options of {@link streamActiveLearning}. */
-export interface StreamOptions extends FitOptions {
+export interface StreamOptions extends CallOptions {
   readonly labeled: LearnData
   /** Rows arriving in order `[T, d]`. */
   readonly stream: TensorLike
@@ -120,7 +128,7 @@ function streamRun(
   const budget = options.budget ?? Number.POSITIVE_INFINITY
   const measure = streamUncertainties.make(options.uncertainty)
   const scorer = options.evaluation === undefined ? undefined : Object.values(scorersOf(options.scoring))[0]
-  const key = keyFor(options, 'streamActiveLearning')
+  const key = resolveKey(options, 'streamActiveLearning')
   // The model for a labelled set is a function of how many labels were bought, so a resumed run refits the same one.
   let cache: { readonly count: number; readonly fitted: Fitted } | undefined
   const modelOf = (s: StreamState, parent: FitOptions['parent'] = options.parent): Fitted => {
@@ -184,7 +192,8 @@ function streamRun(
  * @index algorithm Stream-based active learning.
  * @example
  * ```ts
- * import { defineEstimator, NOTHING_TO_OBSERVE, streamActiveLearningAlgorithm } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
+ * import { streamActiveLearningAlgorithm } from 'omai-engine/learn'
  * import { runAlgorithm } from 'omai-engine/trace'
  * import { tensor } from 'omai-engine/tensor'
  * const logistic = defineEstimator(
@@ -212,7 +221,8 @@ export function streamActiveLearningAlgorithm(
  * @returns The final model and the stream indices queried.
  * @example
  * ```ts
- * import { defineEstimator, NOTHING_TO_OBSERVE, streamActiveLearning } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
+ * import { streamActiveLearning } from 'omai-engine/learn'
  * import { tensor } from 'omai-engine/tensor'
  * const logistic = defineEstimator(
  *   { name: 'l', kind: 'classifier', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: () => ({ classes: [0, 1], predictProba: (x) => tensor(Array.from({ length: x.shape[0] }, (_, i) => { const p = 1 / (1 + Math.exp(-x.data[i])); return [1 - p, p] })) }) },

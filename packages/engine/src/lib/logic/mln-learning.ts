@@ -11,6 +11,7 @@
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import {
   analyticObjective,
   type GradientPath,
@@ -21,7 +22,7 @@ import {
   smoothSolverConfig,
   solverContract,
 } from '../optim/index.ts'
-import { type Key, key as makeKey } from '../random/index.ts'
+import type { Key } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
 import {
   type Algorithm,
@@ -520,9 +521,14 @@ export function mlnPseudoLikelihoodAlgorithm(
 ): Algorithm<unknown, keyof MlnPseudoLikelihoodChannels> {
   const problem = mlnPseudoLikelihoodProblem(ground, worlds, options)
   const solver = options.solver ?? mlnDefaultSolver
-  const inner = loggedSolver<'mln/weights'>(problem, solver, options.key ?? makeKey(0), (x, ctx) => {
-    ctx.log('mln/weights', x)
-  })
+  const inner = loggedSolver<'mln/weights'>(
+    problem,
+    solver,
+    resolveKey(options, 'mlnPseudoLikelihoodAlgorithm'),
+    (x, ctx) => {
+      ctx.log('mln/weights', x)
+    },
+  )
   return { ...inner, schema: solverFitSchema(mlnLearningContract, solver) }
 }
 
@@ -554,7 +560,7 @@ export interface MlnFit {
  */
 export function fitMlnProblem(problem: SmoothProblem, options: MlnLearnOptions = {}): MlnFit {
   const solver = options.solver ?? mlnDefaultSolver
-  const key = options.key ?? makeKey(0)
+  const key = resolveKey(options, 'fitMlnProblem')
   const alg = loggedSolver(problem, solver, key)
   const run = runAlgorithm(alg as unknown as Algorithm<unknown>, { key, maxSteps: options.maxSteps ?? 500 })
   const r = run.state as { x: Float64Array; value: number }

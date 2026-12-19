@@ -5,22 +5,13 @@
  */
 
 import { meanOf, OmaiError, varianceOf } from '../base/index.ts'
-import {
-  type Estimator,
-  type Fitted,
-  type Hyper,
-  type LearnData,
-  makeScorer,
-  type ResponseMethod,
-  type Scorer,
-  type ScorerName,
-  scorerFor,
-  takeData,
-} from '../learn/index.ts'
+import { resolveKey } from '../context/index.ts'
+import { type Estimator, type Fitted, type Hyper, type LearnData, takeData } from '../estimator/index.ts'
 import { withCandidate } from '../learn/model-selection/_candidate.ts'
 import { checkCv, type Fold, type Splitter, splitIndices, splitInputOf } from '../learn/model-selection/index.ts'
+import { makeScorer, type ResponseMethod, type Scorer, type ScorerName, scorerFor } from '../learn/scoring.ts'
 import type { Metric } from '../metrics/index.ts'
-import { foldIn, type Key, key as makeKey } from '../random/index.ts'
+import { foldIn, type Key } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
 import { type ObjectiveOptions, objectiveBase, type StudyObjective, type TrialContext } from './objectives.ts'
 import type { StudyDirection } from './study.ts'
@@ -134,7 +125,7 @@ function fitAndScore(
  * @example
  * ```ts
  * import { estimatorObjective, tune, gridSampler } from 'omai-engine/tune'
- * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
  * import { meanSquaredError } from 'omai-engine/metrics'
  * import { dict, choice } from 'omai-engine/space'
  * import { asTensor, full } from 'omai-engine/tensor'
@@ -159,7 +150,11 @@ export function estimatorObjective(
     evaluate: (params, trial) => {
       const est = estimatorFor(estimator, params)
       const splitter = checkCv(options.splitter ?? options.cv, est)
-      const folds: Fold[] = splitIndices(splitter, splitInputOf(data, options.groups), options.splitKey ?? makeKey(0))
+      const folds: Fold[] = splitIndices(
+        splitter,
+        splitInputOf(data, options.groups),
+        resolveKey({ key: options.splitKey }, 'estimatorObjective'),
+      )
       const scores: number[] = []
       for (const [i, fold] of folds.entries()) {
         scores.push(
@@ -193,7 +188,7 @@ export function estimatorObjective(
  * @example
  * ```ts
  * import { holdoutObjective } from 'omai-engine/tune'
- * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
  * import { meanSquaredError } from 'omai-engine/metrics'
  * import { asTensor, full } from 'omai-engine/tensor'
  * const zero = defineEstimator({ name: 'zero', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: () => ({ predict: (x) => full([asTensor(x).shape[0] ?? 0], 0) }) }, {})

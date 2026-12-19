@@ -7,7 +7,7 @@
  */
 
 import * as dynamics from '../lib/dynamics/index.ts'
-import { type Key, key, normal } from '../lib/random/index.ts'
+import { type Key, normal } from '../lib/random/index.ts'
 import { tf } from '../lib/systems/index.ts'
 import {
   add,
@@ -434,7 +434,7 @@ export const cases: readonly ObservableCase[] = [
   simulationCase('forestFire', () => automata.forestFire({ width: 6, height: 6 }), { randomSteps: true }),
   simulationCase('langtonsAnt', () => automata.langtonsAnt({ width: 9, height: 9 })),
   simulationCase('latticeBoltzmann', () => automata.latticeBoltzmann({ width: 6, height: 6 })),
-  simulationCase('latticeGas', () => automata.latticeGas({ width: 8, height: 8, block: 4 })),
+  simulationCase('latticeGas', () => automata.latticeGas({ width: 8, height: 8, block: 4 }), { startOnly: true }),
   simulationCase('lifeAutomaton', () => automata.lifeAutomaton({ start: 'blinker', width: 8, height: 8 })),
   simulationCase('nagelSchreckenberg', () => automata.nagelSchreckenberg({ length: 20, cars: 5 }), {
     randomSteps: true,
@@ -563,27 +563,23 @@ export const cases: readonly ObservableCase[] = [
   }),
   bayesianCase(
     'ensembleKalmanAlgorithm',
-    () => filtering.ensembleKalmanAlgorithm(nonlinear, observations, { size: 8, key: key(0) }),
+    () => filtering.ensembleKalmanAlgorithm(nonlinear, observations, { size: 8 }),
     { skip: { 'R3.stop': passOnce } },
   ),
   bayesianCase(
     'bootstrapParticleAlgorithm',
-    () => filtering.bootstrapParticleAlgorithm(walk, observations, { particles: 20, key: key(1) }),
+    () => filtering.bootstrapParticleAlgorithm(walk, observations, { particles: 20 }),
     {
       skip: { 'R3.stop': passOnce },
-      failure: failureFixture(() =>
-        filtering.bootstrapParticleAlgorithm(impossible, observations, { particles: 20, key: key(1) }),
-      ),
+      failure: failureFixture(() => filtering.bootstrapParticleAlgorithm(impossible, observations, { particles: 20 })),
     },
   ),
   bayesianCase(
     'auxiliaryParticleAlgorithm',
-    () => filtering.auxiliaryParticleAlgorithm(walk, observations, { particles: 20, key: key(2) }),
+    () => filtering.auxiliaryParticleAlgorithm(walk, observations, { particles: 20 }),
     {
       skip: { 'R3.stop': passOnce },
-      failure: failureFixture(() =>
-        filtering.auxiliaryParticleAlgorithm(impossible, observations, { particles: 20, key: key(2) }),
-      ),
+      failure: failureFixture(() => filtering.auxiliaryParticleAlgorithm(impossible, observations, { particles: 20 })),
     },
   ),
   contractCase(

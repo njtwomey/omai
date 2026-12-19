@@ -5,6 +5,33 @@
  */
 
 import { type Json, OmaiError, range } from '../../base/index.ts'
+import { resolveKey } from '../../context/index.ts'
+import { defineEstimator, NOTHING_TO_OBSERVE } from '../../estimator/bases/defined.ts'
+import { NO_CHANNELS, type NoChannels, type TransformerAnswers } from '../../estimator/bases/observable.ts'
+import {
+  type DirectValue,
+  type ObservableDirectEstimator,
+  observableEstimator,
+} from '../../estimator/bases/observable-direct.ts'
+import {
+  type Estimator,
+  type FitOptions,
+  type Holding,
+  holding,
+  type LearnData,
+  requireVerb,
+} from '../../estimator/estimator.ts'
+import { type SteppedEstimator, steppedEstimator, timedSteps } from '../../estimator/stepped.ts'
+import {
+  columnOf,
+  fromView,
+  hstackViews,
+  type MatrixView,
+  matrixView,
+  takeColumns,
+  takeRows,
+  targetVector,
+} from '../../estimator/validation.ts'
 import { solve } from '../../numerics/linalg/index.ts'
 import { foldIn, type Key, permutation, uniform } from '../../random/index.ts'
 import { choice, dict, int, type Space } from '../../space/index.ts'
@@ -34,22 +61,7 @@ import {
   where,
 } from '../../tensor/index.ts'
 import { type Algorithm, channels, runAlgorithm } from '../../trace/index.ts'
-import { innerFitOptions, inputNames, keyFor, present, recordedFit, runOptionsFor } from '../_shared.ts'
-import { defineEstimator, NOTHING_TO_OBSERVE } from '../bases/defined.ts'
-import { NO_CHANNELS, type NoChannels, type TransformerAnswers } from '../bases/observable.ts'
-import { type DirectValue, type ObservableDirectEstimator, observableEstimator } from '../bases/observable-direct.ts'
-import { type Estimator, type FitOptions, type Holding, holding, type LearnData, requireVerb } from '../estimator.ts'
-import { type SteppedEstimator, steppedEstimator, timedSteps } from '../stepped.ts'
-import {
-  columnOf,
-  fromView,
-  hstackViews,
-  type MatrixView,
-  matrixView,
-  takeColumns,
-  takeRows,
-  targetVector,
-} from '../validation.ts'
+import { innerFitOptions, inputNames, present, runOptionsFor } from '../_shared.ts'
 import {
   ITERATIVE_IMPUTER_FIT,
   ITERATIVE_IMPUTER_PREDICT,
@@ -186,12 +198,12 @@ export function missingIndicator(
       kind: 'transformer',
       defaults: chosen,
       channels: { fit: NO_CHANNELS, predict: MISSING_PREDICT },
-      fit: recordedFit('missing-indicator', (data, h) => {
+      fit: (data, h) => {
         const m = matrixView(data.x, 'missingIndicator', { allowNaN: true })
         const features =
           h.features === 'all' ? Array.from({ length: m.d }, (_, j) => j) : missingColumns(m, h.missingValues)
         return { features, nFeatures: m.d }
-      }),
+      },
       chain: (p, h) => (x, step) => {
         const rows = step('rows', () => matrixView(x, 'missingIndicator', { allowNaN: true, nFeatures: p.nFeatures }))
         const transformed = step('transformed', () => {
@@ -308,7 +320,7 @@ export function simpleImputer(
       defaults: chosen,
       channels: { fit: NO_CHANNELS, predict: MISSING_PREDICT },
       hyperSpace: (): Space => dict({ strategy: choice(['mean', 'median', 'most_frequent']) }),
-      fit: recordedFit('simple-imputer', (data, h) => {
+      fit: (data, h) => {
         const m = matrixView(data.x, 'simpleImputer', { allowNaN: true })
         const statistics: (number | null)[] = []
         for (let j = 0; j < m.d; j++) {
@@ -318,7 +330,7 @@ export function simpleImputer(
           statistics.push(Number.isNaN(s) ? (h.keepEmptyFeatures ? 0 : null) : s)
         }
         return { statistics, indicated: h.addIndicator ? missingColumns(m, h.missingValues) : [] }
-      }),
+      },
       chain: (p, h) => {
         const d = p.statistics.length
         const kept = p.statistics.flatMap((s, j) => (s === null ? [] : [j]))
@@ -443,13 +455,13 @@ export function knnImputer(
       defaults: chosen,
       channels: { fit: NO_CHANNELS, predict: KNN_IMPUTER_PREDICT },
       hyperSpace: (): Space => dict({ nNeighbors: int(1, 30), weights: choice(['uniform', 'distance']) }),
-      fit: recordedFit('knn-imputer', (data, h) => {
+      fit: (data, h) => {
         const m = matrixView(data.x, 'knnImputer', { allowNaN: true })
         const rows = Array.from({ length: m.n }, (_, i) =>
           Array.from(m.data.subarray(i * m.d, (i + 1) * m.d), (v) => (isMissing(v, h.missingValues) ? null : v)),
         )
         return { rows, indicated: h.addIndicator ? missingColumns(m, h.missingValues) : [] }
-      }),
+      },
       chain: (p, h) => {
         const d = p.rows[0]?.length ?? 0
         const fit = p.rows.map((r) => Float64Array.from(r, (v) => (v === null ? Number.NaN : v)))
@@ -618,7 +630,7 @@ function imputerLoop(
   const x = takeColumns(raw, kept)
   const mask = missingMask(x, h.missingValues)
   const filled = matrixView(initial.transform(fromView(raw)), 'iterativeImputer')
-  const key = keyFor(options, 'iterativeImputer')
+  const key = resolveKey(options, 'iterativeImputer')
   const d = x.d
   const missingCount = item(sum(cast(mask, 'float64')))
   // The share of the rows missing each feature.
@@ -825,7 +837,7 @@ export function iterativeImputer<E extends Estimator = Estimator>(
         channels: { fit: ITERATIVE_IMPUTER_FIT, predict: ITERATIVE_IMPUTER_PREDICT },
         hyperSpace: (): Space =>
           dict({ maxIter: int(1, 50), imputationOrder: choice(['ascending', 'descending', 'roman', 'arabic']) }),
-        fit: recordedFit('iterative-imputer', (data, h, options, report) => {
+        fit: (data, h, options, report) => {
           const loop = imputerLoop(data, h, options)
           const algorithm = timedSteps(
             {
@@ -844,7 +856,7 @@ export function iterativeImputer<E extends Estimator = Estimator>(
             maxSteps: h.maxIter,
           })
           return loop.params(state)
-        }),
+        },
         chain: (p, h) => {
           const initial = simpleImputer({ strategy: h.initialStrategy, missingValues: h.missingValues }).revive(
             p.initial,

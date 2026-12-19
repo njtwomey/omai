@@ -10,6 +10,9 @@
 
 import { valueAndGrad } from '../autodiff/index.ts'
 import { type Json, OmaiError, range } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
+import { type ObservableEstimator, observable } from '../estimator/bases/observable.ts'
+import { type LearnData, requireTargets, type Verbs } from '../estimator/estimator.ts'
 import {
   classBalancedBatch,
   crossEntropy,
@@ -19,7 +22,7 @@ import {
 } from '../losses/index.ts'
 import { mlp, type Params, ReLU, Tanh } from '../nn/index.ts'
 import { applyUpdates, type GradientTransformation, optimisers } from '../optim/index.ts'
-import { foldIn, type Key, key as makeKey } from '../random/index.ts'
+import { foldIn, type Key } from '../random/index.ts'
 import {
   choice,
   completeOption,
@@ -72,8 +75,6 @@ import {
   type TensorSteps,
   valueTypes,
 } from '../trace/index.ts'
-import { type ObservableEstimator, observable } from './bases/observable.ts'
-import { type LearnData, requireTargets, type Verbs } from './estimator.ts'
 
 const WHO = 'fewShotNetwork'
 
@@ -432,7 +433,7 @@ export function fewShotNetwork(hyper: Partial<FewShotNetworkHyper> = {}): FewSho
           config: { method: h.method as Json, rows: x.shape[0] ?? 0, ways, shots: h.shots },
           init: () => ({ params: net.params, memory: tx.init(net.params), step: 0 }),
           step: (s, ctx) => {
-            const episode = episodeRows(labels, ways, h.shots, h.queries, foldIn(foldIn(key, 1), s.step))
+            const episode = episodeRows(labels, ways, h.shots, h.queries, foldIn(ctx.key, 1))
             const supportX = take(x, episode.support, 0) as Tensor
             const queryX = take(x, episode.query, 0) as Tensor
             const read = (p: Params) => {
@@ -513,7 +514,7 @@ export function fewShotNetwork(hyper: Partial<FewShotNetworkHyper> = {}): FewSho
           const shots = options.shots ?? h.shots
           const queries = options.queries ?? h.queries
           const episodes = options.episodes ?? 200
-          const root = options.key ?? makeKey(0)
+          const root = resolveKey(options, 'fewShotNetwork')
           // The codes of all rows once; an episode then only picks rows of them.
           const codes = transform(given.x)
           checkRows(given.labels, given.count, shots, queries)

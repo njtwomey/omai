@@ -12,7 +12,7 @@
  */
 
 import { maxOf, OmaiError, quantileOf } from '../base/index.ts'
-import { fromView, type MatrixView } from '../learn/validation.ts'
+import { fromView, type MatrixView } from '../estimator/validation.ts'
 import { any, arange, div, isnan, mul, toFlat } from '../tensor/index.ts'
 import {
   allowedFeatures,
@@ -78,7 +78,7 @@ function invertedCdfQuantile(sorted: ArrayLike<number>, q: number): number {
  * @example
  * ```ts
  * import { binFeatures } from 'omai-engine/ensembles'
- * import { matrixView } from 'omai-engine/learn'
+ * import { matrixView } from 'omai-engine/estimator'
  * const b = binFeatures(matrixView([[1], [2], [4], [Number.NaN]], 'demo', { allowNaN: true }), 255)
  * b.edges[0] // => [1.5, 3]
  * Array.from(b.codes) // => [0, 1, 2, 3]

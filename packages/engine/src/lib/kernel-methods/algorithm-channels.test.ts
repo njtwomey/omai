@@ -1,11 +1,10 @@
 import { algorithmRow, describeAlgorithmChannels } from '../../testing/algorithm-channels.ts'
 import { linearKernel, rbfKernel } from '../kernels/index.ts'
 import { add, arange, cos, greater, mul, sin, stack, where } from '../tensor/index.ts'
+import { expansionChannels, kernelPlsChannels, klmsChannels, krlsChannels } from './channels.ts'
 import * as K from './index.ts'
-import { kernelPlsChannels } from './kernel-multivariate.ts'
 import { mklChannels } from './multiple-kernel.ts'
-import { krlsChannels, normaChannels } from './online-kernel.ts'
-import { expansionChannels, klmsChannels } from './online-learners.ts'
+import { normaChannels } from './online-kernel.ts'
 
 const i = arange(12)
 const x = stack([sin(mul(i, 1.3)), cos(mul(i, 0.7))], 1)

@@ -5,7 +5,7 @@
  */
 
 import { maxOf, minOf, OmaiError, toRows } from '../base/index.ts'
-import { matrixView } from '../learn/index.ts'
+import { matrixView } from '../estimator/index.ts'
 import { adjustedRandScore } from '../metrics/index.ts'
 import { foldIn, type Key, subsample, uniform } from '../random/index.ts'
 import type { TensorLike } from '../tensor/index.ts'

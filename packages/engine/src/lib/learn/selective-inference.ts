@@ -9,12 +9,12 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { matrixView, targetVector } from '../estimator/validation.ts'
 import { dgemm, inv } from '../numerics/linalg/index.ts'
 import { brentq } from '../numerics/roots/index.ts'
 import { logNdtr, ndtr } from '../numerics/special/index.ts'
 import { lassoCoordinateDescent } from '../optim/sparse.ts'
 import { fromStorage, item, primalOf, type TensorLike, toFlat } from '../tensor/index.ts'
-import { matrixView, targetVector } from './validation.ts'
 
 const flat = (v: Parameters<typeof primalOf>[0]): Float64Array => Float64Array.from(toFlat(primalOf(v)))
 const Phi = (x: number): number => item(ndtr(x))

@@ -11,7 +11,7 @@ Evaluation metrics, scikit-learn and torchmetrics style: classification, regress
 - function `analyseThresholds`: Every threshold of a binary classifier's scores at once. `src/lib/metrics/contingency.ts:368` `omai-engine/metrics`
 - function `auc`: The area under a curve by the trapezoidal rule. `src/lib/metrics/curves.ts:120` `omai-engine/metrics`
 - function `bCubed`: B-cubed precision, recall and F1. `src/lib/metrics/clustering.ts:555` `omai-engine/metrics`
-- function `bayesDecision`: Bayes decisions under a cost matrix. `src/lib/metrics/foundations.ts:480` `omai-engine/metrics`
+- function `bayesDecision`: Bayes decisions under a cost matrix. `src/lib/metrics/foundations.ts:481` `omai-engine/metrics`
 - function `blandAltman`: Bland-Altman analysis of two measurement methods. `src/lib/metrics/correlation-agreement.ts:200` `omai-engine/metrics`
 - function `boxIou`: Pairwise intersection over union of two sets of boxes. `src/lib/metrics/detection.ts:118` `omai-engine/metrics`
 - function `calibrationCurve`: The calibration curve. `src/lib/metrics/probabilistic.ts:256` `omai-engine/metrics`
@@ -21,24 +21,24 @@ Evaluation metrics, scikit-learn and torchmetrics style: classification, regress
 - function `confusionMatrixAtThresholds`: The confusion counts of a binary scorer at every distinct score threshold. `src/lib/metrics/curves.ts:55` `omai-engine/metrics`
 - function `contingencyMatrix`: The contingency table of two labellings. `src/lib/metrics/clustering.ts:44` `omai-engine/metrics`
 - function `costCurve`: The cost curve. `src/lib/metrics/operating-points.ts:334` `omai-engine/metrics`
-- function `delongTest`: DeLong's test for two correlated ROC AUCs on the same samples. `src/lib/metrics/foundations.ts:237` `omai-engine/metrics`
+- function `delongTest`: DeLong's test for two correlated ROC AUCs on the same samples. `src/lib/metrics/foundations.ts:238` `omai-engine/metrics`
 - function `detCurve`: The detection error tradeoff curve. `src/lib/metrics/curves.ts:281` `omai-engine/metrics`
 - function `entityScores`: Entity-level precision, recall and F1. `src/lib/metrics/sequence-labelling.ts:147` `omai-engine/metrics`
-- function `evaluate`: Compute many metrics of the same predictions in one pass. `src/lib/metrics/foundations.ts:378` `omai-engine/metrics`
+- function `evaluate`: Compute many metrics of the same predictions in one pass. `src/lib/metrics/foundations.ts:379` `omai-engine/metrics`
 - function `f1Score`: F1 score, with precision, recall and F-beta beside it. `src/lib/metrics/classification.ts:335` `omai-engine/metrics`
 - function `homogeneityCompletenessVMeasure`: Homogeneity, completeness and their weighted harmonic mean, the V-measure. `src/lib/metrics/clustering.ts:385` `omai-engine/metrics`
 - function `jainPropensities`: Propensities of labels from their frequencies (Jain, Prabhu and Varma). `src/lib/metrics/propensity.ts:67` `omai-engine/metrics`
-- function `mcnemarTest`: McNemar's test for two classifiers on the same samples. `src/lib/metrics/foundations.ts:273` `omai-engine/metrics`
+- function `mcnemarTest`: McNemar's test for two classifiers on the same samples. `src/lib/metrics/foundations.ts:274` `omai-engine/metrics`
 - function `meanCorrelationCoefficient`: Mean correlation of recovered and true sources under the best matching. `src/lib/metrics/correlation-agreement.ts:499` `omai-engine/metrics`
 - function `meanSquaredError`: Mean squared error; R2, MAE and the rest sit beside it. `src/lib/metrics/regression.ts:35` `omai-engine/metrics`
-- function `modeCoverage`: Mode coverage and high-quality share of samples against a dataset's exact density. `src/lib/metrics/generative.ts:369` `omai-engine/metrics`
+- function `modeCoverage`: Mode coverage and high-quality share of samples against a dataset's exact density. `src/lib/metrics/generative.ts:370` `omai-engine/metrics`
 - function `multilabelConfusionMatrix`: One-vs-rest 2 by 2 confusion matrices per label. `src/lib/metrics/classification.ts:598` `omai-engine/metrics`
-- function `pairedBootstrap`: Paired bootstrap comparison of two models on one test set. `src/lib/metrics/foundations.ts:323` `omai-engine/metrics`
+- function `pairedBootstrap`: Paired bootstrap comparison of two models on one test set. `src/lib/metrics/foundations.ts:324` `omai-engine/metrics`
 - function `passAtK`: Unbiased pass@k estimate from n samples of which c passed, over a vector of k. `src/lib/metrics/pass-at-k.ts:45` `omai-engine/metrics`
 - function `passAtKExact`: True pass@k of a problem with pass probability p: 1 - (1 - p)^k. `src/lib/metrics/pass-at-k.ts:80` `omai-engine/metrics`
 - function `prGainCurve`: The precision-recall-gain curve. `src/lib/metrics/precision-recall.ts:217` `omai-engine/metrics`
 - function `precisionRecallCurve`: The precision-recall curve. `src/lib/metrics/precision-recall.ts:41` `omai-engine/metrics`
-- function `precisionRecallDensityCoverage`: Precision and recall of generative models with density and coverage. `src/lib/metrics/generative.ts:273` `omai-engine/metrics`
+- function `precisionRecallDensityCoverage`: Precision and recall of generative models with density and coverage. `src/lib/metrics/generative.ts:274` `omai-engine/metrics`
 - function `precisionRecallFscoreSupport`: Precision, recall, F-beta and support for every class. `src/lib/metrics/classification.ts:384` `omai-engine/metrics`
 - function `propensityScoredPrecisionAtK`: Propensity-scored precision at k for extreme multilabel ranking. `src/lib/metrics/propensity.ts:116` `omai-engine/metrics`
 - function `purity`: Purity and inverse purity of a clustering against labels. `src/lib/metrics/clustering.ts:526` `omai-engine/metrics`

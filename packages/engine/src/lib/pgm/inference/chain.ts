@@ -14,11 +14,10 @@ import {
   type ChannelTable,
   type CountSteps,
   channels,
-  nullTracer,
   type ObservationOf,
+  openRun,
   type RealSteps,
   type RunHandle,
-  startRun,
   stepChannels,
   type TensorSteps,
   type TracePolicy,
@@ -90,12 +89,7 @@ function check(chain: ChainModel, name: string): Checked {
 }
 
 function trace(options: ChainOptions, name: string, config: Record<string, number | string>): RunHandle {
-  return startRun(options.tracer ?? nullTracer, {
-    name,
-    seed: null,
-    config,
-    ...(options.policy === undefined ? {} : { policy: options.policy }),
-  })
+  return openRun(options, { name, seed: null, config })
 }
 
 /** exp of a log vector shifted by its maximum; returns the values and the shift. */

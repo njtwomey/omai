@@ -13,7 +13,7 @@ The producer of a live session, behind one interface: `inlineProducer`, the main
 - function `replaySessions`: Sessions replayed from a tape file, nothing recomputed: `replaySessions(file, registry)`. `src/producer/tape.ts:350` `omai-render/producer`
 - function `serveProducer`: Run sessions inside a web worker. `src/producer/serve.ts:99` `omai-render/producer`
 - function `serveStage`: The worker entry of a workerStage: `serveStage(self, run)`. `src/producer/stage.ts:137` `omai-render/producer`
-- function `serveWorker`: The whole body of a worker entry file: `serveWorker(registry)`. `src/producer/serve.ts:408` `omai-render/producer`
+- function `serveWorker`: The whole body of a worker entry file: `serveWorker(registry)`. `src/producer/serve.ts:409` `omai-render/producer`
 - function `tapeOf`: Write a page's sessions and probes as a tape file: `await tapeOf(name, sessions, opts)`. `src/producer/tape.ts:123` `omai-render/producer`
 - function `workerProducer`: A producer that computes in a Web Worker: `workerProducer({ createWorker })`. `src/producer/client.ts:55` `omai-render/producer`
 - function `workerStage`: A job stage computed in a Web Worker, terminated on cancel: `workerStage({ name, createWorker })`. `src/producer/stage.ts:77` `omai-render/producer`

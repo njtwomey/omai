@@ -190,8 +190,8 @@ export const cases: readonly ObservableCase[] = [
   simulationCase('kltAlgorithm', () => vision.kltAlgorithm(waves, [[12, 12]]), {
     failure: failureFixture(() => vision.kltAlgorithm([wave(0), grid(24, 24, () => nan)], [[12, 12]])),
   }),
-  simulationCase('randAugmentAlgorithm', () => vision.randAugmentAlgorithm(pictures(0.5), { key: key(0) }), {
-    failure: failureFixture(() => vision.randAugmentAlgorithm(pictures(nan), { key: key(0) })),
+  simulationCase('randAugmentAlgorithm', () => vision.randAugmentAlgorithm(pictures(0.5), {}), {
+    failure: failureFixture(() => vision.randAugmentAlgorithm(pictures(nan), {})),
   }),
   simulationCase('stitchAlgorithm', () => vision.stitchAlgorithm(vision.cutTiles(halves, { size: 8, overlap: 4 })), {
     failure: failureFixture(() => vision.stitchAlgorithm(vision.cutTiles(lostHalves, { size: 8, overlap: 4 }))),

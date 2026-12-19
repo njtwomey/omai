@@ -1,5 +1,5 @@
 /**
- * Bayes by Backprop (Blundell et al. 2015) as estimators on the trainer base (`learn/bases`): `bayesByBackpropRegressor`
+ * Bayes by Backprop (Blundell et al. 2015) as estimators on the trainer base (`nn/trainer`): `bayesByBackpropRegressor`
  * (a Gaussian likelihood with a known or a learned observation noise) and `bayesByBackpropClassifier` (a categorical
  * likelihood). The network is `nn`'s `bayesianMlp`: every weight and bias has a mean-field Gaussian posterior and a Gaussian
  * prior, and the forward estimator (`bayesEstimators`: weight sampling, local reparameterisation, flipout) is a
@@ -13,6 +13,12 @@
 
 import type { Json } from '../base/index.ts'
 import { maxOf, minOf } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
+import type { IterativeSession } from '../estimator/bases/iterative.ts'
+import type { ClassifierAnswers, RegressorAnswers } from '../estimator/bases/observable.ts'
+import type { FittedFacts, LearnData, Verbs } from '../estimator/estimator.ts'
+import { labelTensor } from '../estimator/labels.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import {
   bayesEstimators,
   bayesianElbo,
@@ -36,6 +42,16 @@ import {
   Tanh,
   type TrainState,
 } from '../nn/index.ts'
+import {
+  CLASSIFIER_TRAINER_FIT,
+  type ClassifierTrainerFitChannels,
+  type NetworkSteps,
+  type ObservableTrainerEstimator,
+  observableTrainer,
+  REGRESSOR_TRAINER_FIT,
+  type RegressorTrainerFitChannels,
+} from '../nn/trainer/observable-trainer.ts'
+import type { TrainerFitted, TrainerParams, TrainerPath } from '../nn/trainer/trainer.ts'
 import { optimisers } from '../optim/index.ts'
 import { foldIn, type Key, key as makeKey } from '../random/index.ts'
 import { completeOption, dict, int, real, type SpaceValue } from '../space/index.ts'
@@ -54,20 +70,7 @@ import {
   where,
 } from '../tensor/index.ts'
 import { type ChannelTable, type Contract, derived } from '../trace/index.ts'
-import type { IterativeSession } from './bases/iterative.ts'
-import type { ClassifierAnswers, RegressorAnswers } from './bases/observable.ts'
-import {
-  CLASSIFIER_TRAINER_FIT,
-  type ClassifierTrainerFitChannels,
-  type NetworkSteps,
-  type ObservableTrainerEstimator,
-  observableTrainer,
-  REGRESSOR_TRAINER_FIT,
-  type RegressorTrainerFitChannels,
-} from './bases/observable-trainer.ts'
-import type { TrainerFitted, TrainerParams, TrainerPath } from './bases/trainer.ts'
 import { BAYES_FIT, BAYES_PREDICT, type BayesFitChannels, type BayesPredictChannels } from './channels.ts'
-import type { FittedFacts, LearnData, Verbs } from './estimator.ts'
 
 /** The paths a Bayes by Backprop trainer's session adds to the trainer base's. */
 export type BayesByBackpropPath =
@@ -264,7 +267,7 @@ function verbsOf(
     mcPredictive(model, state.params, x, {
       likelihood,
       samples: options.samples ?? h.predictSamples,
-      key: options.key ?? makeKey(0),
+      key: resolveKey(options, 'bayesByBackprop'),
     })
   const verbs: Omit<BayesByBackpropVerbs, 'predict'> = {
     network: model,
@@ -307,7 +310,7 @@ function verbsOf(
     predictProba: (x) => predictive(x).mean,
     predict: (x) => {
       const index = argmax(predictive(x).mean, 1)
-      return classes.reduce<Value>((label, value, i) => where(equal(index, i), value, label), index) as Tensor
+      return labelTensor(classes.reduce<Value>((label, value, i) => where(equal(index, i), value, label), index))
     },
   }
 }
@@ -499,11 +502,13 @@ function bayesByBackpropTrainer<A, F>(kind: 'regressor' | 'classifier'): BayesBy
  * const t = linspace(-1, 1, 20)
  * const x = reshape(t, [20, 1])
  * const y = mul(t, 2)
- * const fit = bayesByBackpropRegressor.with({ hidden: [], noise: 0.1, epochs: 20 }).fit({ x, y }, { key: key(1) })
+ * const fit = bayesByBackpropRegressor({ hidden: [], noise: 0.1, epochs: 20 }).fit({ x, y }, { key: key(1) })
  * fit.predictive([[0.5]], { samples: 4 }).mean.shape // => [1, 1]
  * ```
  */
-export const bayesByBackpropRegressor: BayesByBackpropEstimator = bayesByBackpropTrainer('regressor')
+export const bayesByBackpropRegressor: EstimatorFactory<BayesByBackpropEstimator> = estimatorFactory(
+  bayesByBackpropTrainer('regressor'),
+)
 
 /**
  * A Bayesian neural network classifier trained by Bayes by Backprop: a logit per class, a categorical likelihood. The
@@ -514,7 +519,9 @@ export const bayesByBackpropRegressor: BayesByBackpropEstimator = bayesByBackpro
  * @example
  * ```ts
  * import { bayesByBackpropClassifier } from 'omai-engine/learn'
- * bayesByBackpropClassifier.name // => 'bayes-by-backprop-classifier'
+ * bayesByBackpropClassifier().name // => 'bayes-by-backprop-classifier'
  * ```
  */
-export const bayesByBackpropClassifier: BayesByBackpropClassifierEstimator = bayesByBackpropTrainer('classifier')
+export const bayesByBackpropClassifier: EstimatorFactory<BayesByBackpropClassifierEstimator> = estimatorFactory(
+  bayesByBackpropTrainer('classifier'),
+)

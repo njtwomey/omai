@@ -7,6 +7,14 @@
 
 import { valueAndGrad } from '../autodiff/index.ts'
 import { type Json, OmaiError, range } from '../base/index.ts'
+import {
+  NO_CHANNELS,
+  type NoAnswers,
+  type NoChannels,
+  type ObservableEstimator,
+  observable,
+} from '../estimator/bases/observable.ts'
+import type { LearnData } from '../estimator/estimator.ts'
 import { bpr } from '../losses/index.ts'
 import { gcnNorm } from '../nn/index.ts'
 import { fromCoo, spmm } from '../numerics/sparse/index.ts'
@@ -36,22 +44,15 @@ import {
 import {
   type Algorithm,
   type ChannelTable,
-  channels,
+  channelSchema,
   divergedIfNotFinite,
   type ObservationOf,
   type RealSteps,
   stepChannels,
   type TensorSteps,
+  withRole,
 } from '../trace/index.ts'
 import { indices, logOf, noRows, pairsTaken, userOf, verbsOf } from './_recommender.ts'
-import {
-  NO_CHANNELS,
-  type NoAnswers,
-  type NoChannels,
-  type ObservableEstimator,
-  observable,
-} from './bases/observable.ts'
-import type { LearnData } from './estimator.ts'
 import type { RecommenderVerbs } from './recommender.ts'
 
 /** Who took what: pair `k` says that user `rows[k]` took item `cols[k]`. */
@@ -222,11 +223,14 @@ export interface LightGcnChannels {
  * ```
  */
 export const lightGcnChannels: ChannelTable<LightGcnChannels> = {
-  objective: stepChannels.real('the ranking loss plus the penalty on the batch', 'lower'),
+  objective: stepChannels.real('the ranking loss plus the penalty on the batch', 'lower', 'objective'),
   auc: stepChannels.real('the share of the batch with the taken item scored higher', 'higher'),
-  userFactors: stepChannels.float64('the layer-averaged user vectors', 'users', 'rank'),
-  itemFactors: stepChannels.float64('the layer-averaged item vectors', 'items', 'rank'),
-  layers: stepChannels.float64('every node after each layer, users first', 'layers', 'nodes', 'rank'),
+  userFactors: withRole('state', stepChannels.float64('the layer-averaged user vectors', 'users', 'rank')),
+  itemFactors: withRole('state', stepChannels.float64('the layer-averaged item vectors', 'items', 'rank')),
+  layers: withRole(
+    'state',
+    stepChannels.float64('every node after each layer, users first', 'layers', 'nodes', 'rank'),
+  ),
 }
 
 /**
@@ -285,25 +289,7 @@ export function lightGcnAlgorithm(
   return {
     name: 'light-gcn',
     config: { rank, layers, lambda, users: pairs.users, items: pairs.items } as Json,
-    schema: channels({
-      metrics: {
-        objective: { description: lightGcnChannels.objective.description, quantity: 'objective', direction: 'lower' },
-        auc: { description: lightGcnChannels.auc.description, direction: 'higher' },
-      },
-      tensors: {
-        userFactors: {
-          role: 'state',
-          description: lightGcnChannels.userFactors.description,
-          shape: [pairs.users, rank],
-        },
-        itemFactors: {
-          role: 'state',
-          description: lightGcnChannels.itemFactors.description,
-          shape: [pairs.items, rank],
-        },
-        layers: { role: 'state', description: lightGcnChannels.layers.description, shape: [layers + 1, nodes, rank] },
-      },
-    }),
+    schema: channelSchema(lightGcnChannels),
     init: (key) => {
       const embeddings = mul(normal(foldIn(key, 0), [nodes, rank]), scale) as Tensor<'float64'>
       return { embeddings, memory: tx.init({ embeddings }), ...measure(embeddings, draw(foldIn(key, 1))) }

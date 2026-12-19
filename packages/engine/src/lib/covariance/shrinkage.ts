@@ -6,7 +6,6 @@
  */
 
 import { chi2 } from '../dists/index.ts'
-import { type AnomalyScores, anomalyScores } from '../exposition/index.ts'
 import {
   ExplainedEstimatorClass,
   type Fitted,
@@ -14,7 +13,8 @@ import {
   type LearnData,
   matrixView,
   observable,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
+import { type AnomalyScores, anomalyScores } from '../exposition/index.ts'
 import { linalg } from '../numerics/index.ts'
 import { dpotrf, dpotrs } from '../numerics/linalg/index.ts'
 import { bool, choice, dict, real } from '../space/index.ts'
@@ -27,16 +27,7 @@ import {
   shrunkCovariance,
 } from '../stats/index.ts'
 import { eye, fromStorage, item, type Tensor, type TensorLike, toArray, toFlat } from '../tensor/index.ts'
-import {
-  type Algorithm,
-  type ChannelTable,
-  channels,
-  divergedIfNotFinite,
-  type ObservationOf,
-  type RealSteps,
-  stepChannels,
-  type TensorSteps,
-} from '../trace/index.ts'
+import { type Algorithm, channelSchema, divergedIfNotFinite, type ObservationOf } from '../trace/index.ts'
 import { covarianceChain } from './_chains.ts'
 import { squaredDistances } from './_matrix.ts'
 import {
@@ -45,7 +36,9 @@ import {
   type MahalanobisAnswers,
   type MahalanobisPredictChannels,
   SHRINKAGE_FIT,
+  type ShrinkageChannels,
   type ShrinkageFitChannels,
+  shrinkageChannels,
 } from './channels.ts'
 
 export { type CovarianceOptions, empiricalCovariance, ledoitWolf, oas, type ShrunkCovariance, shrunkCovariance }
@@ -250,30 +243,6 @@ function computeCovarianceState(x: TensorLike, h: Required<CovarianceHyper>, don
   return { location, covariance, precision, shrinkage, logdet, done }
 }
 
-/** What {@link shrinkageAlgorithm} writes. */
-export interface ShrinkageChannels {
-  readonly shrinkage: RealSteps
-  readonly logdet: RealSteps
-  readonly covariance: TensorSteps<'float64'>
-  readonly precision: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link shrinkageAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { shrinkageChannels } from 'omai-engine/covariance'
- * Object.keys(shrinkageChannels) // => ['shrinkage', 'logdet', 'covariance', 'precision']
- * ```
- */
-export const shrinkageChannels: ChannelTable<ShrinkageChannels> = {
-  shrinkage: stepChannels.real('the shrinkage intensity pulling the covariance towards a scaled identity'),
-  logdet: stepChannels.real('log-determinant of the estimated covariance matrix'),
-  covariance: stepChannels.float64('the estimated covariance matrix', 'd', 'd'),
-  precision: stepChannels.float64('the pseudo-inverse precision matrix', 'd', 'd'),
-}
-
 /**
  * Empirical and shrinkage covariance estimation as a stepped {@link Algorithm}: computes the location, covariance,
  * precision and shrinkage intensity for `'empirical'`, `'shrunk'`, `'ledoit-wolf'` or `'oas'`, observing the shrinkage
@@ -303,16 +272,7 @@ export function shrinkageAlgorithm(
   return {
     name: `covariance-${h.method}`,
     config: { method: h.method, shrinkage: h.shrinkage, assumeCentered: h.assumeCentered },
-    schema: channels({
-      metrics: {
-        shrinkage: { description: shrinkageChannels.shrinkage.description },
-        logdet: { description: shrinkageChannels.logdet.description },
-      },
-      tensors: {
-        covariance: { role: 'param', description: shrinkageChannels.covariance.description, shape: ['d', 'd'] },
-        precision: { role: 'param', description: shrinkageChannels.precision.description, shape: ['d', 'd'] },
-      },
-    }),
+    schema: channelSchema(shrinkageChannels),
     init: () => computeCovarianceState(x, h, false),
     step: (s) => ({ ...s, done: true }),
     done: (s) => (s.done ? (divergedIfNotFinite(s.covariance.flat()) ?? 'completed') : undefined),

@@ -6,6 +6,7 @@
  */
 
 import { argmaxOf, type Json, OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { huber } from '../losses/index.ts'
 import { linear } from '../nn/index.ts'
 import { type GradientTransformation, incrementalUpdate, linearSchedule, type ParamTree } from '../optim/index.ts'
@@ -350,7 +351,7 @@ export function dqn(
 ): ObservableAgent<DqnState, readonly number[], number, DqnLearnChannels, DqnActChannels> {
   const d = observationSize(env.observationSpace)
   const nA = actionCount(env.actionSpace, 'dqn')
-  const net = qNetwork(d, nA, options, options.key ?? makeKey(0))
+  const net = qNetwork(d, nA, options, resolveKey(options, 'dqn'))
   const gamma = options.gamma ?? 0.99
   const batchSize = options.batchSize ?? 32
   const learningStarts = options.learningStarts ?? 100

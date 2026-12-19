@@ -20,18 +20,18 @@ Logic programming, satisfiability and inductive logic programming: terms, parsin
 - algorithm `alcTableauAlgorithm`: Description-logic (ALC) satisfiability tableau. `src/lib/logic/description.ts:267` `omai-engine/logic`
 - algorithm `cdclAlgorithm`: Conflict-driven clause learning SAT solver. `src/lib/logic/sat.ts:885` `omai-engine/logic`
 - algorithm `datalogAlgorithm`: Bottom-up Datalog evaluation. `src/lib/logic/datalog.ts:507` `omai-engine/logic`
-- algorithm `diffIlpAlgorithm`: Differentiable inductive logic programming. `src/lib/logic/diff-ilp.ts:547` `omai-engine/logic`
+- algorithm `diffIlpAlgorithm`: Differentiable inductive logic programming. `src/lib/logic/diff-ilp.ts:548` `omai-engine/logic`
 - algorithm `dpllAlgorithm`: DPLL SAT solver. `src/lib/logic/sat.ts:573` `omai-engine/logic`
 - algorithm `evidenceAlgorithm`: Dempster-Shafer evidence combination. `src/lib/logic/uncertain.ts:340` `omai-engine/logic`
-- algorithm `fuzzyTheoryAlgorithm`: Train a fuzzy logic theory. `src/lib/logic/fuzzy-logic.ts:764` `omai-engine/logic`
+- algorithm `fuzzyTheoryAlgorithm`: Train a fuzzy logic theory. `src/lib/logic/fuzzy-logic.ts:765` `omai-engine/logic`
 - algorithm `groundedAlgorithm`: Grounded labelling of an argumentation framework. `src/lib/logic/argumentation.ts:324` `omai-engine/logic`
 - algorithm `hingeMrfAdmmAlgorithm`: Consensus ADMM for hinge-loss MRF MAP inference. `src/lib/logic/hinge-mrf.ts:278` `omai-engine/logic`
 - algorithm `maxsatAlgorithm`: Weighted partial MaxSAT. `src/lib/logic/maxsat.ts:434` `omai-engine/logic`
 - algorithm `mlnGibbsAlgorithm`: Gibbs sampling in a Markov logic network. `src/lib/logic/markov-logic.ts:1236` `omai-engine/logic`
 - algorithm `mlnMcSatAlgorithm`: MC-SAT sampling in a Markov logic network. `src/lib/logic/markov-logic.ts:1290` `omai-engine/logic`
-- algorithm `mlnPerceptronAlgorithm`: Markov logic weights by voted perceptron. `src/lib/logic/mln-learning.ts:701` `omai-engine/logic`
-- algorithm `mlnPseudoLikelihoodAlgorithm`: Markov logic weights by pseudo-likelihood. `src/lib/logic/mln-learning.ts:516` `omai-engine/logic`
-- algorithm `ntpAlgorithm`: Train a neural theorem prover. `src/lib/logic/neural-theorem-prover.ts:558` `omai-engine/logic`
+- algorithm `mlnPerceptronAlgorithm`: Markov logic weights by voted perceptron. `src/lib/logic/mln-learning.ts:707` `omai-engine/logic`
+- algorithm `mlnPseudoLikelihoodAlgorithm`: Markov logic weights by pseudo-likelihood. `src/lib/logic/mln-learning.ts:517` `omai-engine/logic`
+- algorithm `ntpAlgorithm`: Train a neural theorem prover. `src/lib/logic/neural-theorem-prover.ts:559` `omai-engine/logic`
 - algorithm `probLogEmAlgorithm`: Learn ProbLog fact probabilities by EM. `src/lib/logic/problog.ts:373` `omai-engine/logic`
 - algorithm `productionSystemAlgorithm`: Production rule system. `src/lib/logic/production.ts:395` `omai-engine/logic`
 - algorithm `quineMcCluskeyAlgorithm`: Quine-McCluskey minimisation. `src/lib/logic/propositional.ts:896` `omai-engine/logic`

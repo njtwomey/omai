@@ -6,6 +6,10 @@
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
+import type { Chain, FitReport } from '../estimator/bases/observable.ts'
+import type { FitOptions, LearnData, Verbs } from '../estimator/estimator.ts'
+import { type SteppedEstimator, type SteppedLoop, steppedEstimator, timedSteps } from '../estimator/stepped.ts'
 import { key as makeKey } from '../random/index.ts'
 import {
   type NceFit,
@@ -29,9 +33,6 @@ import {
   tee,
   valueTypes,
 } from '../trace/index.ts'
-import type { Chain, FitReport } from './bases/observable.ts'
-import type { FitOptions, LearnData, Verbs } from './estimator.ts'
-import { type SteppedEstimator, type SteppedLoop, steppedEstimator, timedSteps } from './stepped.ts'
 
 /** What a noise-contrastive fit records at every solver step. */
 export interface NceFitChannels {
@@ -178,14 +179,14 @@ const NCE_QUANTITIES = { 'solver/logLikelihood': 'objective', 'solver/gradientNo
 // The problems of the two fits, from the data and the hyperparameters.
 function densityProblem(data: LearnData, h: NceHyper, options: FitOptions): NceOptions {
   const { seed, ...spec } = h
-  return { ...spec, data: data.x, key: keyFor(options, seed) }
+  return { ...spec, data: data.x, key: resolveKey({ ...options, seed: seed ?? 0 }, 'nceEstimator') }
 }
 
 function rankingProblem(data: LearnData, h: RankingNceHyper, options: FitOptions): RankingNceOptions {
   if (data.x === undefined) throw new OmaiError('value', 'rankingNceEstimator: x is required')
   const { seed, ...spec } = h
   const conditional = data.y === undefined ? { data: data.x } : { data: data.y, context: data.x }
-  return { ...spec, ...conditional, key: keyFor(options, seed) }
+  return { ...spec, ...conditional, key: resolveKey({ ...options, seed: seed ?? 0 }, 'rankingNceEstimator') }
 }
 
 // The solver's steps, heard from its tape: Newton's names, or a generic solver's loss (the negative log likelihood).
@@ -223,13 +224,11 @@ function solve(
     ...(h.maxIterations === undefined ? {} : { maxIterations: h.maxIterations }),
   })
   const { state, steps } = runAlgorithm(timedSteps(training.algorithm, report.span), {
-    tracer: solverEvents(report, options.tracer),
+    tracer: solverEvents(report, options.parent?.adopt('solver')),
     maxSteps: training.maxSteps,
   })
   return paramsOf(problem.fit(training.result(state, steps)))
 }
-
-const keyFor = (options: FitOptions, seed: number | undefined) => options.key ?? makeKey(seed ?? 0)
 
 /**
  * Noise-contrastive estimation of an unnormalised density as an estimator (Gutmann and Hyvarinen 2010): the rows of `x`

@@ -8,9 +8,9 @@
 
 import { OmaiError } from '../../../base/index.ts'
 import { compose, type Distribution, normal } from '../../../dists/index.ts'
-import { type Module, mlp, ReLU, Tanh } from '../../../nn/index.ts'
+import { initKey, type Module, mlp, ReLU, Tanh } from '../../../nn/index.ts'
 import { adam } from '../../../optim/index.ts'
-import { foldIn, type Key, key as makeKey } from '../../../random/index.ts'
+import { foldIn, type Key } from '../../../random/index.ts'
 import {
   add,
   asTensor,
@@ -105,6 +105,8 @@ export function amortisedGuide<D = void>(model: Model<D>, options: AmortisedGuid
   const initScale = options.initScale ?? 0.1
   const offset = Math.log(Math.expm1(initScale))
   const cache = new Map<GuideSite, Encoder>()
+  // Resolved here, where the guide is made: the encoders are built later, when a site is first met.
+  const encoderKey = initKey('AmortisedGuide', options.encoderKey)
   const encoderOf = (site: GuideSite, data: D): Encoder => {
     const hit = cache.get(site)
     if (hit !== undefined) return hit
@@ -124,9 +126,9 @@ export function amortisedGuide<D = void>(model: Model<D>, options: AmortisedGuid
     const k = total / n
     const module = mlp([d, ...(options.hidden ?? [16]), 2 * k], {
       activation: options.activation === 'relu' ? () => new ReLU() : () => new Tanh(),
-      key: options.encoderKey ?? makeKey(0),
+      key: encoderKey,
     })
-    const flat = treeFlatten(module.initParams(options.encoderKey ?? makeKey(0)))
+    const flat = treeFlatten(module.initParams(encoderKey))
     const e: Encoder = { site, module, k, def: flat.def, init: flat.leaves }
     cache.set(site, e)
     return e

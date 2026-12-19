@@ -8,6 +8,7 @@
  */
 
 import { type Json, maxOf, OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import {
   infNorm,
   linprog,
@@ -16,7 +17,7 @@ import {
   slotAlgorithm,
   smoothSolverConfig,
 } from '../optim/index.ts'
-import { type Key, key as makeKey, permutation } from '../random/index.ts'
+import { type Key, permutation } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
 import {
   add,
@@ -533,7 +534,7 @@ export function fairRepresentationProblem(
     return add(add(mul(recon, ax), mul(pred, ay)), mul(parity, az))
   }
   // Start the prototypes at rows drawn by the key, the labels at 0.
-  const k = options.key ?? makeKey(0)
+  const k = resolveKey(options, 'fairRepresentationProblem')
   const order = Array.from(toFlat(permutation(k, n))).slice(0, K)
   const p0 = new Float64Array(K * d + K)
   order.forEach((row, j) => {

@@ -1,5 +1,6 @@
 import { algorithmRow, describeAlgorithmChannels } from '../../testing/algorithm-channels.ts'
 import { heatProblem } from '../dynamics/pde/index.ts'
+import { defineEstimator, NOTHING_TO_OBSERVE } from '../estimator/index.ts'
 import * as Lin from '../linear/index.ts'
 import { Linear } from '../nn/index.ts'
 import { sgd } from '../optim/index.ts'
@@ -27,6 +28,21 @@ import {
   zeros,
 } from '../tensor/index.ts'
 import { activeLearningChannels } from './active-learning.ts'
+import {
+  coTeachingChannels,
+  coTrainingChannels,
+  dawidSkeneChannels,
+  graphLabelChannels,
+  labelModelChannels,
+  laplacianRlsChannels,
+  lmnnChannels,
+  multipleInstanceChannels,
+  naiveBayesChannels,
+  ncaChannels,
+  selfTrainingChannels,
+  tanChannels,
+  triTrainingChannels,
+} from './channels.ts'
 import { dbnChannels, positionBasedChannels } from './click-models.ts'
 import { adaptiveConformalChannels, crossConformalChannels } from './conformal.ts'
 import { contrastiveDualEncoderChannels } from './contrastive-dual-encoder.ts'
@@ -37,9 +53,7 @@ import { dpSgdChannels } from './dp-sgd.ts'
 import { ddmChannels } from './drift.ts'
 import { rfeChannels, rfecvChannels } from './feature-selection-wrappers.ts'
 import * as Learn from './index.ts'
-import { gaussianNaiveBayes } from './index.ts'
 import { knockoffScaleChannels } from './knockoffs.ts'
-import { lmnnChannels, ncaChannels } from './metric-learning.ts'
 import { ladderChannels, thresholdoutChannels } from './model-selection/adaptive.ts'
 import { bootstrap632Channels } from './model-selection/criteria.ts'
 import {
@@ -52,8 +66,7 @@ import * as Selection from './model-selection/index.ts'
 import * as Sel from './model-selection/index.ts'
 import { evaluateCandidatesChannels, nestedCrossValidationChannels } from './model-selection/search.ts'
 import { mrmrChannels } from './mrmr.ts'
-import { naiveBayesChannels, tanChannels } from './naive-bayes.ts'
-import { coTeachingChannels } from './noisy-labels.ts'
+import { gaussianNaiveBayes } from './naive-bayes.ts'
 import { pavaChannels } from './pava.ts'
 import { physicsInformedChannels } from './physics-informed-network.ts'
 import { hartCondensingChannels } from './preprocessing/hart-condensing.ts'
@@ -61,27 +74,19 @@ import * as Preprocessing from './preprocessing/index.ts'
 import { gradientLeakageChannels, modelInversionChannels } from './privacy-attacks.ts'
 import { reliefChannels } from './relief.ts'
 import { selfPacedChannels } from './self-paced.ts'
-import {
-  coTrainingChannels,
-  graphLabelChannels,
-  laplacianRlsChannels,
-  s3vmChannels,
-  selfTrainingChannels,
-  triTrainingChannels,
-} from './semi-supervised.ts'
+import { s3vmChannels } from './semi-supervised.ts'
 import { emPriorAdjustmentChannels } from './shift.ts'
 import { lassoStabilityChannels } from './stability-selection.ts'
 import { streamActiveLearningChannels } from './stream-active-learning.ts'
 import { svfmChannels } from './svfm.ts'
 import { biasVarianceChannels, degreesOfFreedomChannels, rademacherChannels } from './theory.ts'
 import { deepEnsembleChannels, mcDropoutChannels } from './uncertainty.ts'
-import { dawidSkeneChannels, labelModelChannels, multipleInstanceChannels } from './weak-supervision.ts'
 
-const exByColumnSum = Learn.defineEstimator(
+const exByColumnSum = defineEstimator(
   {
     name: 'sums',
     kind: 'regressor',
-    channels: Learn.NOTHING_TO_OBSERVE,
+    channels: NOTHING_TO_OBSERVE,
     fit: (d) => ({ imp: tf.toFlat(tf.sum(d.x, 0)) }),
     methods: (p) => ({
       featureImportances: p.imp,
@@ -90,21 +95,21 @@ const exByColumnSum = Learn.defineEstimator(
   },
   {},
 )
-const exZero = Learn.defineEstimator(
+const exZero = defineEstimator(
   {
     name: 'exZero',
     kind: 'regressor',
-    channels: Learn.NOTHING_TO_OBSERVE,
+    channels: NOTHING_TO_OBSERVE,
     fit: () => ({}),
     methods: () => ({ predict: (x) => tf.full([tf.asTensor(x).shape[0] as number], 0) }),
   },
   {},
 )
-const exCoin = Learn.defineEstimator(
+const exCoin = defineEstimator(
   {
     name: 'coin',
     kind: 'classifier',
-    channels: Learn.NOTHING_TO_OBSERVE,
+    channels: NOTHING_TO_OBSERVE,
     fit: () => ({}),
     methods: () => ({
       classes: [0, 1],
@@ -347,7 +352,7 @@ describeAlgorithmChannels([
       }),
   ]),
   algorithmRow(
-    () => Learn.rfecvAlgorithm(exByColumnSum, exRegression, { cv: 2, scoring: 'neg_mean_squared_error' }),
+    () => Learn.rfecvAlgorithm(exByColumnSum, exRegression, { cv: 2, scoring: 'neg_mean_squared_error' }, key(0)),
     rfecvChannels,
     10,
   ),
@@ -486,7 +491,7 @@ describeAlgorithmChannels([
       Learn.s3vmAlgorithm(
         { x: [[0], [1], [5], [6]], y: [0, -1, -1, 1] },
         {
-          base: svc.with({ kernel: 'linear' }),
+          base: svc({ kernel: 'linear' }),
           unlabelledWeight: 1,
           startWeight: 0.1,
           positiveFraction: null,
@@ -543,7 +548,7 @@ describeAlgorithmChannels([
     6,
   ),
   algorithmRow(() => Learn.deepEnsembleAlgorithm(ols, regression, { members: 3 }), deepEnsembleChannels, 10),
-  algorithmRow(() => Learn.mcDropoutAlgorithm((k) => normal(k, [2]), { passes: 6, key: key(0) }), mcDropoutChannels, 6),
+  algorithmRow(() => Learn.mcDropoutAlgorithm((k) => normal(k, [2]), { passes: 6 }), mcDropoutChannels, 6),
   algorithmRow(
     () =>
       Learn.dawidSkeneAlgorithm(exVotes, {

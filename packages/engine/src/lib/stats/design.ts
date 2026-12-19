@@ -8,7 +8,8 @@
  */
 
 import { meanOf, OmaiError, type TestResult } from '../base/index.ts'
-import { categorical, foldIn, type Key, key as makeKey, permutation, split, uniform } from '../random/index.ts'
+import { resolveKey } from '../context/index.ts'
+import { categorical, foldIn, type Key, permutation, split, uniform } from '../random/index.ts'
 import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
 import {
   type Algorithm,
@@ -590,8 +591,8 @@ export function minimizationAllocation(
   options: MinimizationOptions & { readonly key?: Key } = {},
 ): MinimizationResult {
   const algo = minimizationAlgorithm(covariates, options)
-  const state0 = algo.init(options.key ?? makeKey(0))
-  const { state } = runAlgorithm(algo, { key: options.key ?? makeKey(0), maxSteps: state0.n })
+  const state0 = algo.init(resolveKey(options, 'minimizationAllocation'))
+  const { state } = runAlgorithm(algo, { key: resolveKey(options, 'minimizationAllocation'), maxSteps: state0.n })
   return {
     assignments: fromStorage(Int32Array.from(state.assignments), [state.n], 'int32'),
     imbalance: state.imbalance,

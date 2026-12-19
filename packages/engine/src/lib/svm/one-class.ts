@@ -11,6 +11,15 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import {
+  type Chain,
+  type LearnData,
+  matrixView,
+  observable,
+  type PredictChain,
+  type RegressorAnswers,
+} from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { marginRecord } from '../exposition/index.ts'
 import { expansionSteps } from '../kernel-methods/index.ts'
 import {
@@ -22,23 +31,14 @@ import {
   type ResolvedKernel,
   resolveKernel,
 } from '../kernels/index.ts'
-import {
-  type Chain,
-  type LearnData,
-  matrixView,
-  observable,
-  type PredictChain,
-  type RegressorAnswers,
-} from '../learn/index.ts'
 import { type SmoState, solverConfigOf } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
 import { key as makeKey } from '../random/index.ts'
 import { choice, dict, real, type SpaceValue } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
-import { type Algorithm, type Contract, channels, defineContract, derived, scalar } from '../trace/index.ts'
+import { type Algorithm, type Contract, channelSchema, defineContract, derived, scalar } from '../trace/index.ts'
 import {
   type Dual,
-  dualMetrics,
   dualReason,
   dualStatus,
   type EndedState,
@@ -57,6 +57,7 @@ import {
 import {
   NOVELTY_PREDICT,
   type NoveltyPredictChannels,
+  noveltySolverChannels,
   SMO_FIT,
   type SmoFitChannels,
   type SvmEstimator,
@@ -272,16 +273,7 @@ function noveltyEstimator<H extends Hyper>(
           gamma: kernel.gamma,
           tol: h.tol,
         },
-        schema: channels({
-          metrics: {
-            ...dualMetrics(smooth),
-            support: { description: 'the support vectors (alpha > 0)' },
-          },
-          tensors: { alphas: { role: 'param', description: 'the dual variables', shape: ['variables'] } },
-          ...(smooth
-            ? {}
-            : { messages: { pair: { description: 'the working pair (i, j) of the step, as training rows' } } }),
-        }),
+        schema: channelSchema(noveltySolverChannels(smooth), { omit: smooth ? ['pair'] : ['objective'] }),
         init: (key) => snapshot(dualOf(key), dualOf(key).algorithm.init(key)),
         step: (s, ctx) => {
           const dual = dualOf(ctx.key)
@@ -399,21 +391,25 @@ const base: NoveltyHyper = {
  * import { oneClassSvm } from 'omai-engine/svm'
  * import { toFlat } from 'omai-engine/tensor'
  * const x = [[0], [0.1], [-0.1], [0.2], [-0.2], [0.05]]
- * toFlat(oneClassSvm.with({ nu: 0.2, gamma: 1 }).fit({ x }).predict([[0], [10]])) // => [1, -1]
+ * toFlat(oneClassSvm({ nu: 0.2, gamma: 1 }).fit({ x }).predict([[0], [10]])) // => [1, -1]
  * ```
  */
-export const oneClassSvm: SvmEstimator<
-  OneClassHyper,
-  NoveltyState,
-  NoveltyParams,
-  NoveltyVerbs,
-  SmoFitChannels,
-  NoveltyPredictChannels,
-  RegressorAnswers,
-  SvmPath | 'solver/pair'
-> = noveltyEstimator<OneClassHyper>('svm/one-class', false, { ...base, nu: 0.5 } as OneClassHyper, (h) => ({
-  nu: real(0.01, 1, { default: Math.min(Math.max(h.nu, 0.01), 1), label: 'nu' }),
-}))
+export const oneClassSvm: EstimatorFactory<
+  SvmEstimator<
+    OneClassHyper,
+    NoveltyState,
+    NoveltyParams,
+    NoveltyVerbs,
+    SmoFitChannels,
+    NoveltyPredictChannels,
+    RegressorAnswers,
+    SvmPath | 'solver/pair'
+  >
+> = estimatorFactory(
+  noveltyEstimator<OneClassHyper>('svm/one-class', false, { ...base, nu: 0.5 } as OneClassHyper, (h) => ({
+    nu: real(0.01, 1, { default: Math.min(Math.max(h.nu, 0.01), 1), label: 'nu' }),
+  })),
+)
 
 /**
  * The support vector data description (Tax and Duin): the smallest ball in feature space enclosing the data up to a
@@ -429,25 +425,29 @@ export const oneClassSvm: SvmEstimator<
  * import { svdd } from 'omai-engine/svm'
  * import { toFlat } from 'omai-engine/tensor'
  * const x = [[0], [0.1], [-0.1], [0.2], [-0.2], [0.05]]
- * toFlat(svdd.with({ C: 0.5, gamma: 1 }).fit({ x }).predict([[0], [10]])) // => [1, -1]
+ * toFlat(svdd({ C: 0.5, gamma: 1 }).fit({ x }).predict([[0], [10]])) // => [1, -1]
  * ```
  */
-export const svdd: SvmEstimator<
-  SvddHyper,
-  NoveltyState,
-  NoveltyParams,
-  NoveltyVerbs,
-  SmoFitChannels,
-  NoveltyPredictChannels,
-  RegressorAnswers,
-  SvmPath | 'solver/pair'
-> = noveltyEstimator<SvddHyper>(
-  'svm/svdd',
-  true,
-  { ...base, C: 1, loss: 'slack', solver: solverConfigOf(svddSolvers, { kind: 'smo' }) } as SvddHyper,
-  (h) => ({
-    loss: choice(['slack', 'squaredSlack'] as const, { default: h.loss, label: 'loss' }),
-    solver: svddSolvers.space,
-    C: real(0.01, 1, { log: true, default: Math.min(Math.max(h.C, 0.01), 1), label: 'C' }),
-  }),
+export const svdd: EstimatorFactory<
+  SvmEstimator<
+    SvddHyper,
+    NoveltyState,
+    NoveltyParams,
+    NoveltyVerbs,
+    SmoFitChannels,
+    NoveltyPredictChannels,
+    RegressorAnswers,
+    SvmPath | 'solver/pair'
+  >
+> = estimatorFactory(
+  noveltyEstimator<SvddHyper>(
+    'svm/svdd',
+    true,
+    { ...base, C: 1, loss: 'slack', solver: solverConfigOf(svddSolvers, { kind: 'smo' }) } as SvddHyper,
+    (h) => ({
+      loss: choice(['slack', 'squaredSlack'] as const, { default: h.loss, label: 'loss' }),
+      solver: svddSolvers.space,
+      C: real(0.01, 1, { log: true, default: Math.min(Math.max(h.C, 0.01), 1), label: 'C' }),
+    }),
+  ),
 )

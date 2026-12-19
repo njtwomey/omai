@@ -15,7 +15,8 @@ import {
   type MetricSlot,
   pairwiseDistances,
 } from '../distances/index.ts'
-import { type ClustererAnswers, matrixView, observable } from '../learn/index.ts'
+import { type ClustererAnswers, matrixView, observable } from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { choice, dict, int, real, type SpaceValue } from '../space/index.ts'
 import {
   asTensor,
@@ -42,12 +43,11 @@ import {
   type ChannelTable,
   type Contract,
   type CountSteps,
-  channels,
+  channelSchema,
   channelWriter,
   defineContract,
   derived,
   type ObservationOf,
-  onlyWhen,
   type RealSteps,
   runAlgorithm,
   scalar,
@@ -62,15 +62,21 @@ import { nearestChain, predictVerbs } from './_chains.ts'
 import { concreteRows, divergedTree, kthInRow, matrixMemo, rowsAt } from './_support.ts'
 import {
   DBSCAN_FIT,
+  type DbscanChannels,
   type DbscanFitChannels,
+  dbscanChannels,
   HDBSCAN_FIT,
   type HdbscanFitChannels,
   MEAN_SHIFT_FIT,
+  type MeanShiftChannels,
   type MeanShiftFitChannels,
+  meanShiftChannels,
   type NearestPredictChannels,
   nearestPredict,
   OPTICS_FIT,
+  type OpticsChannels,
   type OpticsFitChannels,
+  opticsChannels,
   type ReferenceClusterer,
 } from './channels.ts'
 import { type ClusterSelectionRule, hdbscanSelections } from './density-options.ts'
@@ -112,28 +118,6 @@ export interface DbscanOptions {
   readonly distanceOptions?: DistanceOptions
 }
 
-/** What {@link dbscanAlgorithm} writes. */
-export interface DbscanChannels {
-  readonly clusters: CountSteps
-  readonly unlabelled: RealSteps
-  readonly labels: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link dbscanAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { dbscanChannels } from 'omai-engine/cluster'
- * Object.keys(dbscanChannels) // => ['clusters', 'unlabelled', 'labels']
- * ```
- */
-export const dbscanChannels: ChannelTable<DbscanChannels> = {
-  clusters: stepChannels.integer('the number of clusters found'),
-  unlabelled: stepChannels.real('the rows not yet in a cluster'),
-  labels: stepChannels.float64('the cluster of each row (-1: none)', 'n'),
-}
-
 /**
  * DBSCAN's expansion (Ester et al. 1996; sklearn.cluster.DBSCAN) as a traced {@link Algorithm}: each step takes the
  * next unlabelled core point and grows its cluster through every density-reachable point, so the cluster appearing
@@ -169,13 +153,7 @@ export function dbscanAlgorithm(
   return {
     name: 'dbscan',
     config: { eps, minSamples, n },
-    schema: channels({
-      metrics: {
-        clusters: { description: dbscanChannels.clusters.description },
-        unlabelled: { description: dbscanChannels.unlabelled.description, quantity: 'progress' },
-      },
-      tensors: { labels: { role: 'state', description: dbscanChannels.labels.description, shape: ['n'] } },
-    }),
+    schema: channelSchema(dbscanChannels),
     init: () => {
       const labels = new Array<number>(n).fill(-1)
       return { labels, core, next: nextCore(labels, 0), clusters: 0 }
@@ -230,10 +208,12 @@ export type DbscanParams = {
  * @example
  * ```ts
  * import { dbscan } from 'omai-engine/cluster'
- * dbscan.with({ eps: 0.3, minSamples: 2 }).fit({ x: [[0], [0.1], [5], [5.1], [9]] }).params.labels // => [0, 0, 1, 1, -1]
+ * dbscan({ eps: 0.3, minSamples: 2 }).fit({ x: [[0], [0.1], [5], [5.1], [9]] }).params.labels // => [0, 0, 1, 1, -1]
  * ```
  */
-export const dbscan: ReferenceClusterer<DbscanHyper, DbscanState, DbscanParams, DensityVerbs, DbscanFitChannels> =
+export const dbscan: EstimatorFactory<
+  ReferenceClusterer<DbscanHyper, DbscanState, DbscanParams, DensityVerbs, DbscanFitChannels>
+> = estimatorFactory(
   observable<
     DbscanHyper,
     DbscanState,
@@ -285,7 +265,8 @@ export const dbscan: ReferenceClusterer<DbscanHyper, DbscanState, DbscanParams, 
         p.components[0]?.length ?? 0,
       ),
     verbs: (_p, _h, chain) => predictVerbs(chain),
-  })
+  }),
+)
 
 // ---------------------------------------------------------------------------------------------------------------
 // OPTICS
@@ -366,32 +347,6 @@ function coreDistancesFor(
   return core
 }
 
-/** What {@link opticsAlgorithm} writes. */
-export interface OpticsChannels {
-  readonly emittedReachability: RealSteps
-  readonly reachability: TensorSteps<'float64'>
-  readonly ordering: TensorSteps<'float64'>
-  readonly clusters: CountSteps
-  readonly labels: TensorSteps<'int32'>
-}
-
-/**
- * The channels of {@link opticsAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { opticsChannels } from 'omai-engine/cluster'
- * Object.keys(opticsChannels) // => ['emittedReachability', 'reachability', 'ordering', 'clusters', 'labels']
- * ```
- */
-export const opticsChannels: ChannelTable<OpticsChannels> = {
-  emittedReachability: stepChannels.real('the reachability of the point just emitted, when it has one'),
-  reachability: stepChannels.float64('reachability of each row so far (-1: not reached)', 'n'),
-  ordering: stepChannels.float64('the rows in the order emitted', 't'),
-  clusters: onlyWhen('an extraction is given', stepChannels.integer('clusters read from the ordering so far')),
-  labels: onlyWhen('an extraction is given', stepChannels.int32('the cluster of each row so far (-1: none)', 'n')),
-}
-
 /**
  * OPTICS's ordering (Ankerst et al. 1999; sklearn's `compute_optics_graph`) as a traced {@link Algorithm}: each step
  * emits the unprocessed point of smallest reachability (the first on ties) and lowers the reachability of its
@@ -428,19 +383,7 @@ export function opticsAlgorithm(
   return {
     name: 'optics',
     config: { minSamples, maxEps: Number.isFinite(maxEps) ? maxEps : null, n },
-    schema: channels({
-      metrics: {
-        emittedReachability: { description: opticsChannels.emittedReachability.description },
-        ...(extraction === undefined ? {} : { clusters: { description: opticsChannels.clusters.description } }),
-      },
-      tensors: {
-        reachability: { role: 'state', description: opticsChannels.reachability.description, shape: ['n'] },
-        ordering: { role: 'state', description: opticsChannels.ordering.description, shape: ['t'] },
-        ...(extraction === undefined
-          ? {}
-          : { labels: { role: 'state', description: opticsChannels.labels.description, shape: ['n'] } }),
-      },
-    }),
+    schema: channelSchema(opticsChannels),
     init: () => ({
       reachability: new Array<number>(n).fill(-1),
       predecessor: new Array<number>(n).fill(-1),
@@ -613,10 +556,12 @@ function extractionOf(h: OpticsHyper): OpticsExtraction {
  * @example
  * ```ts
  * import { optics } from 'omai-engine/cluster'
- * optics.with({ minSamples: 2, eps: 1 }).fit({ x: [[0], [0.5], [9]] }).params.labels // => [0, 0, -1]
+ * optics({ minSamples: 2, eps: 1 }).fit({ x: [[0], [0.5], [9]] }).params.labels // => [0, 0, -1]
  * ```
  */
-export const optics: ReferenceClusterer<OpticsHyper, OpticsState, OpticsParams, DensityVerbs, OpticsFitChannels> =
+export const optics: EstimatorFactory<
+  ReferenceClusterer<OpticsHyper, OpticsState, OpticsParams, DensityVerbs, OpticsFitChannels>
+> = estimatorFactory(
   observable<
     OpticsHyper,
     OpticsState,
@@ -708,7 +653,8 @@ export const optics: ReferenceClusterer<OpticsHyper, OpticsState, OpticsParams, 
         p.components[0]?.length ?? 0,
       ),
     verbs: (_p, _h, chain) => predictVerbs(chain),
-  })
+  }),
+)
 
 // ---------------------------------------------------------------------------------------------------------------
 // HDBSCAN
@@ -1278,16 +1224,7 @@ export function hdbscanAlgorithm(
   return {
     name: 'cluster/hdbscan',
     config: { n, minClusterSize: mcs, minSamples: k, alpha, selection: rule, allowSingleCluster: single },
-    schema: withContract(
-      channels({
-        metrics: {
-          merges: { description: hdbscanChannels.merges.description },
-          clusters: { description: hdbscanChannels.clusters.description },
-          selected: { description: hdbscanChannels.selected.description },
-        },
-      }),
-      hdbscanContract,
-    ),
+    schema: withContract(channelSchema(hdbscanChannels), hdbscanContract),
     init: () => settle(base),
     step: (s, ctx) => {
       let t: HdbscanState = s
@@ -1420,80 +1357,77 @@ export type HdbscanParams = {
  * ```ts
  * import { hdbscanEstimator } from 'omai-engine/cluster'
  * const x = [[0], [0.1], [0.2], [5], [5.1], [5.2]]
- * hdbscanEstimator.with({ minClusterSize: 3 }).fit({ x }).params.labels // => [0, 0, 0, 1, 1, 1]
+ * hdbscanEstimator({ minClusterSize: 3 }).fit({ x }).params.labels // => [0, 0, 0, 1, 1, 1]
  * ```
  */
-export const hdbscanEstimator: ReferenceClusterer<
-  HdbscanHyper,
-  HdbscanState,
-  HdbscanParams,
-  DensityVerbs,
-  HdbscanFitChannels,
-  HdbscanPath
-> = observable<
-  HdbscanHyper,
-  HdbscanState,
-  HdbscanParams,
-  DensityVerbs,
-  HdbscanPath,
-  ClustererAnswers,
-  HdbscanFitChannels,
-  NearestPredictChannels
->({
-  name: 'cluster/hdbscan',
-  kind: 'clusterer',
-  defaults: {
-    minClusterSize: 5,
-    minSamples: null,
-    allowSingleCluster: false,
-    metric: 'euclidean',
-    selection: 'eom',
-    alpha: 1,
-  },
-  hyperSpace: (h) =>
-    dict({
-      minClusterSize: int(2, 100, { default: h.minClusterSize, label: 'smallest cluster' }),
-      ...(h.minSamples === null
-        ? {}
-        : { minSamples: int(1, 100, { default: h.minSamples, label: 'core neighbours' }) }),
-      selection: choice(hdbscanSelections.names as ClusterSelectionRule[], {
-        default: h.selection,
-        label: 'cluster selection',
+export const hdbscanEstimator: EstimatorFactory<
+  ReferenceClusterer<HdbscanHyper, HdbscanState, HdbscanParams, DensityVerbs, HdbscanFitChannels, HdbscanPath>
+> = estimatorFactory(
+  observable<
+    HdbscanHyper,
+    HdbscanState,
+    HdbscanParams,
+    DensityVerbs,
+    HdbscanPath,
+    ClustererAnswers,
+    HdbscanFitChannels,
+    NearestPredictChannels
+  >({
+    name: 'cluster/hdbscan',
+    kind: 'clusterer',
+    defaults: {
+      minClusterSize: 5,
+      minSamples: null,
+      allowSingleCluster: false,
+      metric: 'euclidean',
+      selection: 'eom',
+      alpha: 1,
+    },
+    hyperSpace: (h) =>
+      dict({
+        minClusterSize: int(2, 100, { default: h.minClusterSize, label: 'smallest cluster' }),
+        ...(h.minSamples === null
+          ? {}
+          : { minSamples: int(1, 100, { default: h.minSamples, label: 'core neighbours' }) }),
+        selection: choice(hdbscanSelections.names as ClusterSelectionRule[], {
+          default: h.selection,
+          label: 'cluster selection',
+        }),
+        alpha: real(0.1, 5, { log: true, default: h.alpha, label: 'distance scaling' }),
       }),
-      alpha: real(0.1, 5, { log: true, default: h.alpha, label: 'distance scaling' }),
-    }),
-  algorithm: (data, h) =>
-    hdbscanAlgorithm(data.x, {
-      minClusterSize: h.minClusterSize,
-      ...(h.minSamples === null ? {} : { minSamples: h.minSamples }),
-      allowSingleCluster: h.allowSingleCluster,
-      metric: h.metric,
-      selection: { kind: h.selection },
-      alpha: h.alpha,
-    }),
-  maxSteps: (_, data) => 3 * matrixView(data.x, 'hdbscan').n + 5,
-  params: (s, data, h) => {
-    const m = matrixView(data.x, 'hdbscan', { minSamples: 2 })
-    const labels = s.labels.length === m.n ? [...s.labels] : new Array<number>(m.n).fill(-1)
-    const probabilities = s.labels.length === m.n ? [...s.probabilities] : new Array<number>(m.n).fill(0)
-    const members = labels.flatMap((l, i) => (l >= 0 ? [i] : []))
-    return {
-      labels,
-      probabilities,
-      coreDistances: [...s.core],
-      linkage: s.merges.map((r): Merge => [...r]),
-      condensedTree: s.rows.map(([p, c, l, size]): CondensedRow => [p, c, Number.isFinite(l) ? l : -1, size]),
-      components: rowsAt(m.data, m.d, members),
-      componentLabels: members.map((i) => labels[i] ?? -1),
-      reach: Math.max(0, maxOf(members.map((i) => s.core[i] ?? 0))),
-      metric: h.metric,
-    }
-  },
-  channels: { fit: HDBSCAN_FIT, predict: nearestPredict('clustered row') },
-  chain: (p) => nearestChain(p.components, p.componentLabels, p.reach, p.metric, p.components[0]?.length ?? 0),
-  verbs: (_p, _h, chain) => predictVerbs(chain),
-  contract: () => hdbscanContract as Contract<HdbscanState, HdbscanPath>,
-})
+    algorithm: (data, h) =>
+      hdbscanAlgorithm(data.x, {
+        minClusterSize: h.minClusterSize,
+        ...(h.minSamples === null ? {} : { minSamples: h.minSamples }),
+        allowSingleCluster: h.allowSingleCluster,
+        metric: h.metric,
+        selection: { kind: h.selection },
+        alpha: h.alpha,
+      }),
+    maxSteps: (_, data) => 3 * matrixView(data.x, 'hdbscan').n + 5,
+    params: (s, data, h) => {
+      const m = matrixView(data.x, 'hdbscan', { minSamples: 2 })
+      const labels = s.labels.length === m.n ? [...s.labels] : new Array<number>(m.n).fill(-1)
+      const probabilities = s.labels.length === m.n ? [...s.probabilities] : new Array<number>(m.n).fill(0)
+      const members = labels.flatMap((l, i) => (l >= 0 ? [i] : []))
+      return {
+        labels,
+        probabilities,
+        coreDistances: [...s.core],
+        linkage: s.merges.map((r): Merge => [...r]),
+        condensedTree: s.rows.map(([p, c, l, size]): CondensedRow => [p, c, Number.isFinite(l) ? l : -1, size]),
+        components: rowsAt(m.data, m.d, members),
+        componentLabels: members.map((i) => labels[i] ?? -1),
+        reach: Math.max(0, maxOf(members.map((i) => s.core[i] ?? 0))),
+        metric: h.metric,
+      }
+    },
+    channels: { fit: HDBSCAN_FIT, predict: nearestPredict('clustered row') },
+    chain: (p) => nearestChain(p.components, p.componentLabels, p.reach, p.metric, p.components[0]?.length ?? 0),
+    verbs: (_p, _h, chain) => predictVerbs(chain),
+    contract: () => hdbscanContract as Contract<HdbscanState, HdbscanPath>,
+  }),
+)
 
 /**
  * HDBSCAN as an estimator: {@link hdbscanEstimator} with the given hyperparameters.
@@ -1511,7 +1445,7 @@ export const hdbscanEstimator: ReferenceClusterer<
 export function hdbscanClustering(
   hyper: Partial<HdbscanHyper> = {},
 ): ReferenceClusterer<HdbscanHyper, HdbscanState, HdbscanParams, DensityVerbs, HdbscanFitChannels, HdbscanPath> {
-  return hdbscanEstimator.with(hyper)
+  return hdbscanEstimator(hyper)
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -1546,28 +1480,6 @@ export interface MeanShiftState {
   readonly shift?: number
 }
 
-/** What {@link meanShiftAlgorithm} writes. */
-export interface MeanShiftChannels {
-  readonly moving: RealSteps
-  readonly shift: RealSteps
-  readonly seeds: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link meanShiftAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { meanShiftChannels } from 'omai-engine/cluster'
- * Object.keys(meanShiftChannels) // => ['moving', 'shift', 'seeds']
- * ```
- */
-export const meanShiftChannels: ChannelTable<MeanShiftChannels> = {
-  moving: stepChannels.real('the seeds still moving'),
-  shift: stepChannels.real('the farthest a seed moved in this step', 'lower'),
-  seeds: stepChannels.float64('the position of every seed', 's', 'd'),
-}
-
 /**
  * Mean shift (Comaniciu and Meer 2002; sklearn.cluster.MeanShift) as a traced {@link Algorithm}: each step moves every
  * still-moving seed to the flat (rows within the bandwidth) or Gaussian kernel-weighted mean of the rows around it; a
@@ -1598,13 +1510,7 @@ export function meanShiftAlgorithm(
   return {
     name: 'mean-shift',
     config: { bandwidth, kernel },
-    schema: channels({
-      metrics: {
-        moving: { description: meanShiftChannels.moving.description },
-        shift: { description: meanShiftChannels.shift.description, direction: 'lower', quantity: 'change' },
-      },
-      tensors: { seeds: { role: 'state', description: meanShiftChannels.seeds.description, shape: ['s', 'd'] } },
-    }),
+    schema: channelSchema(meanShiftChannels),
     init: () => ({ seeds: start.map((r) => [...r]), moving: start.map(() => true), counts: start.map(() => 0) }),
     step: (s) => {
       const dist = toFlat(
@@ -1703,58 +1609,56 @@ export type MeanShiftParams = { readonly centres: number[][]; readonly labels: n
  * @example
  * ```ts
  * import { meanShift } from 'omai-engine/cluster'
- * meanShift.with({ bandwidth: 2 }).fit({ x: [[0], [1], [10], [11]] }).params.labels // => [1, 1, 0, 0]
+ * meanShift({ bandwidth: 2 }).fit({ x: [[0], [1], [10], [11]] }).params.labels // => [1, 1, 0, 0]
  * ```
  */
-export const meanShift: ReferenceClusterer<
-  MeanShiftHyper,
-  MeanShiftState,
-  MeanShiftParams,
-  DensityVerbs,
-  MeanShiftFitChannels
-> = observable<
-  MeanShiftHyper,
-  MeanShiftState,
-  MeanShiftParams,
-  DensityVerbs,
-  never,
-  ClustererAnswers,
-  MeanShiftFitChannels,
-  NearestPredictChannels
->({
-  name: 'cluster/mean-shift',
-  kind: 'clusterer',
-  defaults: { bandwidth: null, kernel: 'flat', maxIter: 300, clusterAll: true },
-  // With `bandwidth: null` (estimated from the data, the default) the width is not a knob of the space.
-  hyperSpace: (h) =>
-    dict(
-      h.bandwidth === null
-        ? {}
-        : { bandwidth: real(0.05, 10, { log: true, default: h.bandwidth, label: 'bandwidth' }) },
-    ),
-  algorithm: (data, h) => meanShiftAlgorithm(data.x, undefined, h.bandwidth ?? estimateBandwidth(data.x), h.kernel),
-  maxSteps: (h) => h.maxIter,
-  params: (s, data, h) => {
-    const m = matrixView(data.x, 'meanShift')
-    const bandwidth = h.bandwidth ?? estimateBandwidth(data.x)
-    const centres = meanShiftCentres(s, bandwidth)
-    const dist = toFlat(pairwiseDistances(fromStorage(m.data, [m.n, m.d], 'float64'), centres, 'euclidean'))
-    const labels = Array.from({ length: m.n }, (_, i) => {
-      let best = 0
-      for (let j = 1; j < centres.length; j++)
-        if ((dist[i * centres.length + j] ?? 0) < (dist[i * centres.length + best] ?? 0)) best = j
-      return !h.clusterAll && (dist[i * centres.length + best] ?? 0) > bandwidth ? -1 : best
-    })
-    return { centres, labels, bandwidth }
-  },
-  channels: { fit: MEAN_SHIFT_FIT, predict: nearestPredict('centre') },
-  chain: (p) =>
-    nearestChain(
-      p.centres,
-      p.centres.map((_, j) => j),
-      Number.POSITIVE_INFINITY,
-      'euclidean',
-      p.centres[0]?.length ?? 0,
-    ),
-  verbs: (_p, _h, chain) => predictVerbs(chain),
-})
+export const meanShift: EstimatorFactory<
+  ReferenceClusterer<MeanShiftHyper, MeanShiftState, MeanShiftParams, DensityVerbs, MeanShiftFitChannels>
+> = estimatorFactory(
+  observable<
+    MeanShiftHyper,
+    MeanShiftState,
+    MeanShiftParams,
+    DensityVerbs,
+    never,
+    ClustererAnswers,
+    MeanShiftFitChannels,
+    NearestPredictChannels
+  >({
+    name: 'cluster/mean-shift',
+    kind: 'clusterer',
+    defaults: { bandwidth: null, kernel: 'flat', maxIter: 300, clusterAll: true },
+    // With `bandwidth: null` (estimated from the data, the default) the width is not a knob of the space.
+    hyperSpace: (h) =>
+      dict(
+        h.bandwidth === null
+          ? {}
+          : { bandwidth: real(0.05, 10, { log: true, default: h.bandwidth, label: 'bandwidth' }) },
+      ),
+    algorithm: (data, h) => meanShiftAlgorithm(data.x, undefined, h.bandwidth ?? estimateBandwidth(data.x), h.kernel),
+    maxSteps: (h) => h.maxIter,
+    params: (s, data, h) => {
+      const m = matrixView(data.x, 'meanShift')
+      const bandwidth = h.bandwidth ?? estimateBandwidth(data.x)
+      const centres = meanShiftCentres(s, bandwidth)
+      const dist = toFlat(pairwiseDistances(fromStorage(m.data, [m.n, m.d], 'float64'), centres, 'euclidean'))
+      const labels = Array.from({ length: m.n }, (_, i) => {
+        let best = 0
+        for (let j = 1; j < centres.length; j++)
+          if ((dist[i * centres.length + j] ?? 0) < (dist[i * centres.length + best] ?? 0)) best = j
+        return !h.clusterAll && (dist[i * centres.length + best] ?? 0) > bandwidth ? -1 : best
+      })
+      return { centres, labels, bandwidth }
+    },
+    channels: { fit: MEAN_SHIFT_FIT, predict: nearestPredict('centre') },
+    chain: (p) =>
+      nearestChain(
+        p.centres,
+        p.centres.map((_, j) => j),
+        Number.POSITIVE_INFINITY,
+        'euclidean',
+        p.centres[0]?.length ?? 0,
+      ),
+    verbs: (_p, _h, chain) => predictVerbs(chain),
+  }),
+)

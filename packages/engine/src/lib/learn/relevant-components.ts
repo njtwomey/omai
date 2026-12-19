@@ -8,6 +8,14 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import type { TransformerAnswers } from '../estimator/bases/observable.ts'
+import {
+  type DirectValue,
+  type ObservableDirectEstimator,
+  observableEstimator,
+} from '../estimator/bases/observable-direct.ts'
+import { requireTargets } from '../estimator/estimator.ts'
+import { fromView, matrixView, targetVector } from '../estimator/validation.ts'
 import { eigh } from '../numerics/linalg/index.ts'
 import { dict, real } from '../space/index.ts'
 import {
@@ -31,13 +39,9 @@ import {
   transpose,
   type Value,
 } from '../tensor/index.ts'
-import { type ChannelTable, onceChannel, traceFit, valueTypes } from '../trace/index.ts'
-import type { TransformerAnswers } from './bases/observable.ts'
-import { type DirectValue, type ObservableDirectEstimator, observableEstimator } from './bases/observable-direct.ts'
+import { type ChannelTable, onceChannel, valueTypes } from '../trace/index.ts'
 import { LINEAR_MAP_PREDICT, type LinearMapPredictChannels } from './channels.ts'
-import { requireTargets } from './estimator.ts'
 import { type LinearMapVerbs, mapReading } from './metric-learning.ts'
-import { fromView, matrixView, targetVector } from './validation.ts'
 
 const WHO = 'relevantComponentAnalysis'
 
@@ -164,92 +168,91 @@ export function relevantComponentAnalysis(hyper: Partial<RcaHyper> = {}): RcaEst
       defaults: chosen,
       channels: { fit: RCA_FIT, predict: LINEAR_MAP_PREDICT },
       hyperSpace: () => dict({ epsilon: real(0, 1, { label: 'added to the variance within chunklets' }) }),
-      fit: (data, h, options, report) =>
-        traceFit(WHO, options, () => {
-          const m = matrixView(data.x, WHO, { minSamples: 2 })
-          const labels = targetVector(requireTargets(data, WHO), WHO, m.n)
-          if (data.weights !== undefined) throw new OmaiError('value', `${WHO}: sample weights are not used`)
-          const d = m.d
-          const dim = h.nComponents ?? d
-          if (!(Number.isInteger(dim) && dim >= 1 && dim <= d))
-            throw new OmaiError('value', `${WHO}: nComponents must be in 1..${d}`)
-          if (!(Number.isFinite(h.epsilon) && h.epsilon >= 0))
-            throw new OmaiError('value', `${WHO}: epsilon must be 0 or more`)
-          // The rows that are in a chunklet, and the index of the chunklet of each.
-          const rows: number[] = []
-          const codes: number[] = []
-          const codeOf = new Map<number, number>()
-          labels.forEach((label, i) => {
-            if (label < 0) return
-            let code = codeOf.get(label)
-            if (code === undefined) {
-              code = codeOf.size
-              codeOf.set(label, code)
-            }
-            rows.push(i)
-            codes.push(code)
-          })
-          const k = codeOf.size
-          const p = rows.length
-          const member = oneHot(codes, k)
-          const sizes = sum(member, 0)
-          if (!(Math.max(...toFlat(sizes)) >= 2))
-            throw new OmaiError('value', `${WHO}: needs a chunklet of at least two rows (labels of 0 or more)`)
-          const chunked = take(fromView(m), rows, 0)
-          const means = div(matmul(transpose(member), chunked), reshape(sizes, [k, 1]))
-          const within = div(
-            matmul(transpose(sub(chunked, matmul(member, means))), sub(chunked, matmul(member, means))),
-            p,
+      fit: (data, h, _options, report) => {
+        const m = matrixView(data.x, WHO, { minSamples: 2 })
+        const labels = targetVector(requireTargets(data, WHO), WHO, m.n)
+        if (data.weights !== undefined) throw new OmaiError('value', `${WHO}: sample weights are not used`)
+        const d = m.d
+        const dim = h.nComponents ?? d
+        if (!(Number.isInteger(dim) && dim >= 1 && dim <= d))
+          throw new OmaiError('value', `${WHO}: nComponents must be in 1..${d}`)
+        if (!(Number.isFinite(h.epsilon) && h.epsilon >= 0))
+          throw new OmaiError('value', `${WHO}: epsilon must be 0 or more`)
+        // The rows that are in a chunklet, and the index of the chunklet of each.
+        const rows: number[] = []
+        const codes: number[] = []
+        const codeOf = new Map<number, number>()
+        labels.forEach((label, i) => {
+          if (label < 0) return
+          let code = codeOf.get(label)
+          if (code === undefined) {
+            code = codeOf.size
+            codeOf.set(label, code)
+          }
+          rows.push(i)
+          codes.push(code)
+        })
+        const k = codeOf.size
+        const p = rows.length
+        const member = oneHot(codes, k)
+        const sizes = sum(member, 0)
+        if (!(Math.max(...toFlat(sizes)) >= 2))
+          throw new OmaiError('value', `${WHO}: needs a chunklet of at least two rows (labels of 0 or more)`)
+        const chunked = take(fromView(m), rows, 0)
+        const means = div(matmul(transpose(member), chunked), reshape(sizes, [k, 1]))
+        const within = div(
+          matmul(transpose(sub(chunked, matmul(member, means))), sub(chunked, matmul(member, means))),
+          p,
+        )
+        const spread = eigh(within)
+        let components: Value
+        if (dim === d) {
+          const shifted = add(spread.eigenvalues, h.epsilon)
+          requirePositive(
+            toFlat(shifted),
+            (bad) =>
+              WHO +
+              ': the within-chunklet covariance has rank ' +
+              (d - bad) +
+              ' of ' +
+              d +
+              ': add an epsilon or ask for fewer components',
           )
-          const spread = eigh(within)
-          let components: Value
-          if (dim === d) {
-            const shifted = add(spread.eigenvalues, h.epsilon)
-            requirePositive(
-              toFlat(shifted),
-              (bad) =>
-                WHO +
-                ': the within-chunklet covariance has rank ' +
-                (d - bad) +
-                ' of ' +
-                d +
-                ': add an epsilon or ask for fewer components',
-            )
-            components = inverseRoot(shifted, spread.eigenvectors)
-          } else {
-            const around = sub(chunked, mean(chunked, 0))
-            const whole = div(matmul(transpose(around), around), p - 1)
-            const total = eigh(whole)
-            requirePositive(
-              toFlat(total.eigenvalues),
-              () =>
-                `${WHO}: the covariance of the chunked rows is singular: fewer features or more rows are needed for nComponents`,
-            )
-            const root = inverseRoot(total.eigenvalues, total.eigenvectors)
-            const relative = matmul(matmul(root, within), root)
-            const axes = eigh(div(add(relative, transpose(relative)), 2))
-            const variances = add(sliceAxis(axes.eigenvalues, 0, 0, dim), h.epsilon)
-            requirePositive(
-              toFlat(variances),
-              (bad) => `${WHO}: the variance within chunklets vanishes along ${bad} of the ${dim} directions kept`,
-            )
-            const directions = matmul(root, sliceAxis(axes.eigenvectors, 1, 0, dim))
-            components = mul(reshape(div(1, sqrt(variances)), [dim, 1]), transpose(directions))
-          }
-          const eigenvalues = flip(spread.eigenvalues, 0)
-          const at = report.at(0)
-          at('solver/chunkletSizes', () => cast(sizes, 'int32') as Tensor<'int32'>)
-          at('solver/withinCovariance', () => within as Tensor<'float64'>)
-          at('solver/eigenvalues', () => eigenvalues as Tensor<'float64'>)
-          at('solver/transform', () => components as Tensor<'float64'>)
-          return {
-            components: toArray(components) as number[][],
-            withinCovariance: toArray(within) as number[][],
-            eigenvalues: toFlat(eigenvalues),
-            chunklets: k,
-            points: p,
-          }
-        }),
+          components = inverseRoot(shifted, spread.eigenvectors)
+        } else {
+          const around = sub(chunked, mean(chunked, 0))
+          const whole = div(matmul(transpose(around), around), p - 1)
+          const total = eigh(whole)
+          requirePositive(
+            toFlat(total.eigenvalues),
+            () =>
+              `${WHO}: the covariance of the chunked rows is singular: fewer features or more rows are needed for nComponents`,
+          )
+          const root = inverseRoot(total.eigenvalues, total.eigenvectors)
+          const relative = matmul(matmul(root, within), root)
+          const axes = eigh(div(add(relative, transpose(relative)), 2))
+          const variances = add(sliceAxis(axes.eigenvalues, 0, 0, dim), h.epsilon)
+          requirePositive(
+            toFlat(variances),
+            (bad) => `${WHO}: the variance within chunklets vanishes along ${bad} of the ${dim} directions kept`,
+          )
+          const directions = matmul(root, sliceAxis(axes.eigenvectors, 1, 0, dim))
+          components = mul(reshape(div(1, sqrt(variances)), [dim, 1]), transpose(directions))
+        }
+        const eigenvalues = flip(spread.eigenvalues, 0)
+        const at = report.at(0)
+        at('solver/chunkletSizes', () => cast(sizes, 'int32') as Tensor<'int32'>)
+        at('solver/withinCovariance', () => within as Tensor<'float64'>)
+        at('solver/eigenvalues', () => eigenvalues as Tensor<'float64'>)
+        at('solver/transform', () => components as Tensor<'float64'>)
+        return {
+          components: toArray(components) as number[][],
+          withinCovariance: toArray(within) as number[][],
+          eigenvalues: toFlat(eigenvalues),
+          chunklets: k,
+          points: p,
+        }
+      },
       chain: (p) => mapReading(p).chain,
       verbs: (p) => mapReading(p).verbs,
     },

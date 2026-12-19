@@ -64,7 +64,7 @@ describe('canonical correlations', () => {
     const w = gaussian(7, 80, 2)
     const y = z.map((r, i) => [(r[0] as number) + 0.8 * (w[i]?.[0] ?? 0), (r[1] as number) * 0.5 + (w[i]?.[1] ?? 0)])
     const closed = canonicalCorrelations(x, y)
-    const nipals = cca.with({ nComponents: 2 }).fit({ x, y }).params.correlations
+    const nipals = cca({ nComponents: 2 }).fit({ x, y }).params.correlations
     expect(nipals).toHaveLength(2)
     for (const [i, r] of nipals.entries()) expect(r).toBeCloseTo(closed[i] as number, 3)
   })

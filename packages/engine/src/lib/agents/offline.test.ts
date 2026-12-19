@@ -17,7 +17,7 @@ const oneHot: MakeConfig = { wrappers: [(e) => oneHotObservation(e as never) as 
 // The dry 4 x 4 lake and cliff walking (capped at 50 steps), with one-hot observations.
 const lake = () => make(frozenLake, { isSlippery: false }, oneHot)
 const cliff = () => make(cliffWalking, {}, { ...oneHot, maxEpisodeSteps: 50 })
-const options = { hidden: [32], steps: 300, batchSize: 32, learningRate: 3e-3, gamma: 0.99 } as const
+const options = { hidden: [32], steps: 300, batchSize: 32, learningRate: 3e-3, gamma: 0.99, key: key(0) } as const
 
 describe('datasets', () => {
   it('collects whole episodes with a behaviour policy and splits them again', () => {
@@ -74,7 +74,7 @@ describe('offline learners on discrete tasks', () => {
 
   it('CQL and BCQ follow the data where offline DQN extrapolates off the cliff', { timeout: 60_000 }, () => {
     const env = cliff()
-    const data = collectDataset(env as never, tabularExpert(env as never, 0.99, 0.1), { episodes: 20 })
+    const data = collectDataset(env as never, tabularExpert(env as never, 0.99, 0.1), { episodes: 20, key: key(0) })
     const score = (p: (o: never, k: never) => number) =>
       evaluatePolicy(env as never, p as never, { episodes: 1 }).meanReturn
     const conservative = score(cql(env as never, data, options).policy as never)

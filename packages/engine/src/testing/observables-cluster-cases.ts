@@ -96,6 +96,7 @@ export const cases: readonly ObservableCase[] = [
     'deepEmbeddedClusteringAlgorithm',
     () => C.deepEmbeddedClusteringAlgorithm(blobs, { nClusters: 3, encoder: [8, 2], pretrain: 4, steps: 6 }),
     {
+      startOnly: true,
       steps: 12,
       failure: failureFixture(() =>
         C.deepEmbeddedClusteringAlgorithm(hugeBlobs, { nClusters: 3, encoder: [8, 2], pretrain: 4, steps: 6 }),
@@ -111,6 +112,7 @@ export const cases: readonly ObservableCase[] = [
     },
   }),
   solverCase('sparseSubspaceAlgorithm', () => C.sparseSubspaceAlgorithm(mixed, { alpha: 20 }), {
+    startOnly: true,
     steps: 30,
     failure: failureFixture(() => C.sparseSubspaceAlgorithm(hugeBlobs, { lambda: 1e10, normalise: false })),
   }),
@@ -124,13 +126,13 @@ export const cases: readonly ObservableCase[] = [
     skip: { 'R3.objective': scaling },
   }),
   // estimators: k-means and its variants
-  estimatorCase('kMeans', () => C.kMeans.with({ nClusters: 3, init: start }), points, {
+  estimatorCase('kMeans', () => C.kMeans({ nClusters: 3, init: start }), points, {
     steps: 30,
     failure: failureFixture(() => C.lloydAlgorithm(hugeBlobs, hugeStart)),
   }),
   estimatorCase(
     'miniBatchKMeans',
-    () => C.miniBatchKMeans.with({ nClusters: 3, init: start, batchSize: 6, maxIter: 8 }),
+    () => C.miniBatchKMeans({ nClusters: 3, init: start, batchSize: 6, maxIter: 8 }),
     points,
     {
       randomSteps: true,
@@ -138,32 +140,33 @@ export const cases: readonly ObservableCase[] = [
       failure: failureFixture(() => C.miniBatchKMeansAlgorithm(hugeBlobs, hugeStart, 6)),
     },
   ),
-  estimatorCase('elkanKMeans', () => C.elkanKMeans.with({ nClusters: 3, init: 'random' }), points, {
+  estimatorCase('elkanKMeans', () => C.elkanKMeans({ nClusters: 3, init: 'random' }), points, {
+    startOnly: true,
     steps: 30,
     failure: failureFixture(() => C.elkanAlgorithm(hugeBlobs, hugeStart)),
   }),
-  estimatorCase('bisectingKMeans', () => C.bisectingKMeans.with({ nClusters: 3 }), points, {
+  estimatorCase('bisectingKMeans', () => C.bisectingKMeans({ nClusters: 3 }), points, {
     randomSteps: true,
     steps: 10,
     skip: { 'R3.stop': splitsToK },
   }),
-  estimatorCase('kernelKMeans', () => C.kernelKMeans.with({ nClusters: 3, gamma: 0.1, nInit: 1 }), points, {
+  estimatorCase('kernelKMeans', () => C.kernelKMeans({ nClusters: 3, gamma: 0.1, nInit: 1 }), points, {
     randomSteps: true,
     steps: 30,
   }),
-  estimatorCase(
-    'copKMeans',
-    () => C.copKMeans.with({ nClusters: 3, mustLink: [[0, 3]], cannotLink: [[0, 1]] }),
-    points,
-    { randomSteps: true, steps: 30, failure: failureFixture(() => C.copKMeansAlgorithm(hugeBlobs, hugeStart, {})) },
-  ),
-  estimatorCase('fuzzyCMeans', () => C.fuzzyCMeans.with({ nClusters: 3 }), points, {
+  estimatorCase('copKMeans', () => C.copKMeans({ nClusters: 3, mustLink: [[0, 3]], cannotLink: [[0, 1]] }), points, {
+    randomSteps: true,
+    steps: 30,
+    failure: failureFixture(() => C.copKMeansAlgorithm(hugeBlobs, hugeStart, {})),
+  }),
+  estimatorCase('fuzzyCMeans', () => C.fuzzyCMeans({ nClusters: 3 }), points, {
+    startOnly: true,
     steps: 30,
     failure: failureFixture(() => C.fuzzyCMeansAlgorithm(hugeBlobs, hugeStart)),
   }),
   estimatorCase(
     'kPrototypes',
-    () => C.kPrototypes.with({ nClusters: 3, categorical: [2], init: [0, 3, 6] }),
+    () => C.kPrototypes({ nClusters: 3, categorical: [2], init: [0, 3, 6] }),
     {
       x: mixed,
     },
@@ -174,27 +177,29 @@ export const cases: readonly ObservableCase[] = [
   ),
   estimatorCase(
     'kModes',
-    () => C.kModes.with({ nClusters: 3, init: [0, 3, 6] }),
+    () => C.kModes({ nClusters: 3, init: [0, 3, 6] }),
     { x: levels },
     {
       steps: 20,
       skip: { R7: 'a mismatch count cannot overflow, so there is no run that fails' },
     },
   ),
-  estimatorCase('consensusClustering', () => C.consensusClustering.with({ nClusters: 3, runs: 6 }), points, {
+  estimatorCase('consensusClustering', () => C.consensusClustering({ nClusters: 3, runs: 6 }), points, {
+    randomSteps: true,
     steps: 8,
     skip: {
       R3: 'resampling minimises nothing: it counts how often two rows share a cluster',
       R7: 'it counts labels, which stay finite whatever the rows hold, so there is no run that fails',
     },
   }),
-  estimatorCase('sparseSubspaceClustering', () => C.sparseSubspaceClustering.with({ nClusters: 3 }), points, {
+  estimatorCase('sparseSubspaceClustering', () => C.sparseSubspaceClustering({ nClusters: 3 }), points, {
+    startOnly: true,
     steps: 30,
     failure: failureFixture(() => C.sparseSubspaceAlgorithm(hugeBlobs, { lambda: 1e10, normalise: false })),
   }),
   estimatorCase(
     'deepEmbeddedClustering',
-    () => C.deepEmbeddedClustering.with({ nClusters: 3, encoder: [8, 2], pretrain: 4, steps: 6 }),
+    () => C.deepEmbeddedClustering({ nClusters: 3, encoder: [8, 2], pretrain: 4, steps: 6 }),
     points,
     {
       steps: 12,
@@ -203,20 +208,20 @@ export const cases: readonly ObservableCase[] = [
       ),
     },
   ),
-  estimatorCase('kMedoids', () => C.kMedoids.with({ nClusters: 3 }), points, {
+  estimatorCase('kMedoids', () => C.kMedoids({ nClusters: 3 }), points, {
     steps: 20,
     failure: failureFixture(() => C.pamAlgorithm(hugeBlobs, { nClusters: 3 })),
   }),
   // estimators: density, hierarchical, exemplar and spectral
-  estimatorCase('dbscan', () => C.dbscan.with({ eps: 1.5, minSamples: 2 }), points, {
+  estimatorCase('dbscan', () => C.dbscan({ eps: 1.5, minSamples: 2 }), points, {
     steps: 10,
     skip: { R3: graphExpansion },
   }),
-  estimatorCase('optics', () => C.optics.with({ minSamples: 2, eps: 2 }), points, {
+  estimatorCase('optics', () => C.optics({ minSamples: 2, eps: 2 }), points, {
     steps: 20,
     skip: { R3: graphExpansion },
   }),
-  estimatorCase('optics:xi', () => C.optics.with({ minSamples: 2, clusterMethod: 'xi' }), points, {
+  estimatorCase('optics:xi', () => C.optics({ minSamples: 2, clusterMethod: 'xi' }), points, {
     steps: 20,
     skip: { R3: graphExpansion },
   }),
@@ -231,7 +236,7 @@ export const cases: readonly ObservableCase[] = [
       },
     },
   ),
-  estimatorCase('hdbscanEstimator', () => C.hdbscanEstimator.with({ minClusterSize: 3 }), points, {
+  estimatorCase('hdbscanEstimator', () => C.hdbscanEstimator({ minClusterSize: 3 }), points, {
     steps: 40,
     skip: { R3: densityTree },
     failure: failureFixture(() => C.hdbscanAlgorithm(hugeBlobs, { minClusterSize: 3 })),
@@ -240,36 +245,38 @@ export const cases: readonly ObservableCase[] = [
     steps: 40,
     skip: { R3: densityTree },
   }),
-  estimatorCase('meanShift', () => C.meanShift.with({ bandwidth: 3 }), points, {
+  estimatorCase('meanShift', () => C.meanShift({ bandwidth: 3 }), points, {
     steps: 20,
     skip: { 'R3.objective': modeSeeking },
   }),
   estimatorCase(
     'agglomerativeClustering',
-    () => C.agglomerativeClustering.with({ nClusters: 3, linkage: 'average' }),
+    () => C.agglomerativeClustering({ nClusters: 3, linkage: 'average' }),
     points,
     {
       steps: 20,
       skip: { R3: greedyHierarchy },
     },
   ),
-  estimatorCase('birch', () => C.birch.with({ threshold: 1, nClusters: 3 }), points, {
+  estimatorCase('birch', () => C.birch({ threshold: 1, nClusters: 3 }), points, {
     steps: 20,
     skip: { R3: greedyHierarchy },
   }),
-  estimatorCase('affinityPropagation', () => C.affinityPropagation.with({ maxIter: 30, convergenceIter: 5 }), points, {
+  estimatorCase('affinityPropagation', () => C.affinityPropagation({ maxIter: 30, convergenceIter: 5 }), points, {
+    startOnly: true,
     steps: 40,
   }),
-  estimatorCase('spectralClustering', () => C.spectralClustering.with({ nClusters: 3, gamma: 0.2 }), points, {
+  estimatorCase('spectralClustering', () => C.spectralClustering({ nClusters: 3, gamma: 0.2 }), points, {
     randomSteps: true,
     steps: 30,
   }),
-  estimatorCase('spectralCoclustering', () => C.spectralCoclustering.with({ nClusters: 2, nInit: 2 }), blocks, {
+  estimatorCase('spectralCoclustering', () => C.spectralCoclustering({ nClusters: 2, nInit: 2 }), blocks, {
+    startOnly: true,
     steps: 30,
   }),
   estimatorCase(
     'spectralBiclustering',
-    () => C.spectralBiclustering.with({ nClusters: 2, nBest: 2, nComponents: 3 }),
+    () => C.spectralBiclustering({ nClusters: 2, nBest: 2, nComponents: 3 }),
     blocks,
     {
       steps: 30,
@@ -285,11 +292,12 @@ export const cases: readonly ObservableCase[] = [
     C.stabilityIndex(blobs, [2, 3], key(0), { pairs: 2, nInit: 1, tracer, policy }),
   ),
   pathCase('clusterwiseStability', (tracer, policy) =>
-    C.clusterwiseStability(
-      blobs,
-      (rows, k) => C.kMeans.with({ nClusters: 3 }).fit({ x: rows }, { key: k }).params.labels,
-      { key: key(0), reps: 3, tracer, policy },
-    ),
+    C.clusterwiseStability(blobs, (rows, k) => C.kMeans({ nClusters: 3 }).fit({ x: rows }, { key: k }).params.labels, {
+      key: key(0),
+      reps: 3,
+      tracer,
+      policy,
+    }),
   ),
 ]
 

@@ -96,7 +96,7 @@ describe('kernel partial least squares', () => {
     for (const nComponents of [1, 2, 3]) {
       it(`is linear PLS regression for the linear kernel (${label}, ${nComponents} components)`, () => {
         const kernelFit = kernelPlsRegression({ kernel: 'linear', gamma: 1, nComponents }).fit({ x, y })
-        const linearFit = plsRegression.with({ nComponents, scale: false, tol: 1e-13, maxIter: 20000 }).fit({ x, y })
+        const linearFit = plsRegression({ nComponents, scale: false, tol: 1e-13, maxIter: 20000 }).fit({ x, y })
         const a = toFlat(kernelFit.predict(q))
         const linearPredict = linearFit.predict
         if (linearPredict === undefined) throw new Error('no predict')

@@ -10,8 +10,8 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import type { LearnData } from '../learn/estimator.ts'
-import { encodeLabels, matrixView, targetVector } from '../learn/validation.ts'
+import type { LearnData } from '../estimator/estimator.ts'
+import { encodeLabels, matrixView, targetVector } from '../estimator/validation.ts'
 import { type TensorLike, toFlat } from '../tensor/index.ts'
 import { type FittedTree, isLeaf, nodeRegions, predictTree } from '../trees/index.ts'
 import { coverageOf, type Literal, type RuleModel } from './rule.ts'

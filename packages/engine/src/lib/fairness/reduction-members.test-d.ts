@@ -3,7 +3,7 @@
  */
 
 import { describe, expectTypeOf, it } from 'vitest'
-import type { Fitted } from '../learn/index.ts'
+import type { Fitted } from '../estimator/index.ts'
 import { decisionTreeClassifier, type SplitSearchNode } from '../trees/index.ts'
 import {
   type ConstantMember,

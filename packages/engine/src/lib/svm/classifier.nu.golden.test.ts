@@ -19,7 +19,7 @@ describe('nuSvc against scikit-learn NuSVC (libsvm)', () => {
         kernel: p['kernel'] as 'rbf',
         gamma: p['gamma'] as number,
       }
-      const fitted = nuSvc.with(hyper).fit({ x, y }, { explain: false })
+      const fitted = nuSvc(hyper).fit({ x, y }, { explain: false })
       const params = fitted.params
       expectMatches(tensor(params.supportIndex), out['support'], 0, 0, `${c.name} support_`)
       expectMatches(tensor(params.nSupport), out['nSupport'], 0, 0, `${c.name} n_support_`)
@@ -37,8 +37,7 @@ describe('nuSvc against scikit-learn NuSVC (libsvm)', () => {
         expectMatches(fitted.decisionFunction(xt), out['ovo'], c.rtol, c.atol, `${c.name} decision_function`)
       } else {
         expectMatches(fitted.decisionFunction(xt), out['ovr'], c.rtol, c.atol, `${c.name} decision_function (ovr)`)
-        const ovo = nuSvc
-          .with({ ...hyper, decisionShape: 'ovo' })
+        const ovo = nuSvc({ ...hyper, decisionShape: 'ovo' })
           .revive(params)
           .decisionFunction(xt)
         expectMatches(ovo, out['ovo'], c.rtol, c.atol, `${c.name} decision_function (ovo)`)

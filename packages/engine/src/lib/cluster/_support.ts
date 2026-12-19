@@ -4,7 +4,7 @@
  * replays would otherwise compute again.
  */
 
-import type { MatrixView } from '../learn/index.ts'
+import type { MatrixView } from '../estimator/index.ts'
 import { geometry } from '../numerics/index.ts'
 import { nearestColumns } from '../numerics/spatial/index.ts'
 import { type IntSpace, int } from '../space/index.ts'

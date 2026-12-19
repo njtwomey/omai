@@ -65,7 +65,7 @@ const figures = tree.exposition.map((record) => {
 })
 
 // 3. Or keep the run: step it, rewind it, read what each step logged.
-const session = svc.with({ kernel: 'rbf', C: 1 }).session(data, { key: key(1) })
+const session = svc({ kernel: 'rbf', C: 1 }).session(data, { key: key(1) })
 session.advance()
 const gap = metricSeries(session.run(), 'solver/gap')
 const curve = chartToSvg(metricChart(session.run(), ['solver/gap'], { log: true }), size)
@@ -104,7 +104,7 @@ carries its truth), `distribution`, `kernel`, `agent`. A "(file)" entry is a hub
 - Estimators are configured, not subclassed. `linearModel({ family: 'binomial', alpha: 0.01 }).fit({ x, y })` returns a
   fitted value with its verbs (`predict`, `score`), `params` and `exposition` records. Logistic, ridge and lasso
   regression are configurations of `linearModel`, not separate exports. Hyperparameters can be changed with
-  `dbscan.with({ eps: 0.3 })`.
+  `dbscan({ eps: 0.3 })`.
 - A slot is a hyperparameter filled from a table of options (`smoothSolvers`, `optimisers`, `schedules`,
   `regressionLosses`, `fieldEncodings`): the estimator takes the option by name, with that option's own knobs, such as
   `solver: { kind: 'lbfgs', gradTol: 1e-9 }`. An estimator fitted by minimising a smooth objective takes its solver

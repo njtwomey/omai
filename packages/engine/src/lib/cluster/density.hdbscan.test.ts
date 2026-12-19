@@ -142,15 +142,15 @@ describe('hdbscanEstimator', () => {
   it('fits the blobs, shows no labels before the last step, and agrees with the function', () => {
     const f = hdbscanClustering({ minClusterSize: 5 }).fit(blobData)
     expect(f.params.labels).toEqual(hdbscan(blobData.x, { minClusterSize: 5 }).labels)
-    const s = hdbscanEstimator.with({ minClusterSize: 5 }).session(blobData, { key: key(0), logs: 'all' })
+    const s = hdbscanEstimator({ minClusterSize: 5 }).session(blobData, { key: key(0), logs: 'all' })
     s.advance({ steps: 3 })
     expect(s.fittedAt(3).params.labels.every((l) => l === -1)).toBe(true)
     expect(s.fittedAt(3).params.linkage).toHaveLength(3)
   })
 
   it('exposes the selection rule as a hyperparameter', () => {
-    const leaf = hdbscanEstimator.with({ minClusterSize: 5, selection: 'leaf' }).fit(blobData)
-    const eom = hdbscanEstimator.with({ minClusterSize: 5 }).fit(blobData)
+    const leaf = hdbscanEstimator({ minClusterSize: 5, selection: 'leaf' }).fit(blobData)
+    const eom = hdbscanEstimator({ minClusterSize: 5 }).fit(blobData)
     expect(Math.max(...leaf.params.labels)).toBeGreaterThanOrEqual(Math.max(...eom.params.labels))
   })
 })

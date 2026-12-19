@@ -42,7 +42,7 @@ const ROWS: readonly ChannelRow[] = [
   },
   {
     name: 'bocpdDetector',
-    make: () => timeseries.bocpdDetector,
+    make: () => timeseries.bocpdDetector(),
     data: timeseries.changepointData(series),
     queries: [],
   },
@@ -90,13 +90,13 @@ const ROWS: readonly ChannelRow[] = [
   },
   {
     name: 'nonlinearFilter',
-    make: () => timeseries.nonlinearFilter.with({ filter: unscented }),
+    make: () => timeseries.nonlinearFilter({ filter: unscented }),
     data: observations,
     queries: [],
   },
   {
     name: 'particleFilter',
-    make: () => timeseries.particleFilter.with({ particles: 20 }),
+    make: () => timeseries.particleFilter({ particles: 20 }),
     data: observations,
     queries: [],
   },
@@ -156,10 +156,10 @@ function unwritten(session: {
 describe('what the filters record', () => {
   const options = { key: key(3), logs: 'all' as const }
   const filters = ['extended', 'unscented', 'ensemble'].map((kind) =>
-    timeseries.nonlinearFilter.with({ filter: completeOption(filtering.nonlinearFilters, { kind }) }),
+    timeseries.nonlinearFilter({ filter: completeOption(filtering.nonlinearFilters, { kind }) }),
   )
   const clouds = ['bootstrap', 'auxiliary'].map((kind) =>
-    timeseries.particleFilter.with({
+    timeseries.particleFilter({
       particles: 20,
       proposal: completeOption(filtering.particleProposals, { kind }),
     }),
@@ -174,15 +174,18 @@ describe('what the filters record', () => {
   })
 
   it('is the moments of each observation, which are those of the parameters', () => {
-    const fitted = timeseries.nonlinearFilter.withObservables({ fit: 'all' }).fit(observations, { key: key(3) })
+    const fitted = timeseries
+      .nonlinearFilter()
+      .withObservables({ fit: 'all' })
+      .fit(observations, { key: key(3) })
     const means = fitted.observed['filter/mean'].values.flatMap((m) => toFlat(m))
     expect(means).toEqual(fitted.params.means.flat())
     expect(fitted.observed['filter/predicted-mean'].values).toHaveLength(8)
   })
 
   it('is the particle cloud of each observation, with its ancestry', () => {
-    const fitted = timeseries.particleFilter
-      .with({ particles: 20 })
+    const fitted = timeseries
+      .particleFilter({ particles: 20 })
       .withObservables({ fit: { 'pf/ess': true, 'pf/particles': true, 'pf/ancestors': true } })
       .fit(observations, { key: key(3) })
     expect(toFlat(fitted.observed['pf/ess'].values as unknown as Tensor)).toEqual([...fitted.params.ess])

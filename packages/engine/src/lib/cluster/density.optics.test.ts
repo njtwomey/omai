@@ -4,7 +4,7 @@
 // estimator's session against itself read at different times.
 import { describe, expect, it } from 'vitest'
 import { distanceMatrix } from '../distances/index.ts'
-import type { Fitted } from '../learn/estimator.ts'
+import type { Fitted } from '../estimator/estimator.ts'
 import { key, normal } from '../random/index.ts'
 import { fromStorage, toFlat } from '../tensor/index.ts'
 import { stateToJson } from '../trace/index.ts'
@@ -67,7 +67,7 @@ describe('OPTICS', () => {
   ])(
     'a session read at earlier steps gives the same fitted value after it has moved on (%s), and its head is the fit',
     (_, hyper) => {
-      const est = optics.with(hyper)
+      const est = optics(hyper)
       const s = est.session({ x: X }, { key: key(0), logs: 'all' })
       s.advance({ steps: 12 })
       const at = (t: number): unknown => stateToJson(s.fittedAt(t).params as never)

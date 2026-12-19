@@ -35,7 +35,8 @@ import {
   type ObservableEstimator,
   observable,
   type Verbs,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { completeOption, dict, int, type SpaceValue } from '../space/index.ts'
 import { asTensor, reshape, type TensorLike, toFlat } from '../tensor/index.ts'
 import { type Contract, defineContract, tensor } from '../trace/index.ts'
@@ -169,55 +170,59 @@ const filterContract = (): Contract<NonlinearFilterState, AnyNonlinearFilterPath
  * const model = filtering.stateSpaceModels.make({ kind: 'range' })
  * const { observations } = filtering.simulateStateSpace(model, 6, key(0))
  * const unscented = completeOption(filtering.nonlinearFilters, { kind: 'unscented' })
- * const fitted = nonlinearFilter.with({ model: completeOption(filtering.stateSpaceModels, { kind: 'range' }), filter: unscented })
+ * const fitted = nonlinearFilter({ model: completeOption(filtering.stateSpaceModels, { kind: 'range' }), filter: unscented })
  * fitted.fit(stateSpaceData(observations)).params.steps // => 6
  * ```
  */
-export const nonlinearFilter: ObservableEstimator<
-  NonlinearFilterHyper,
-  NonlinearFilterState,
-  NonlinearFilterParams,
-  NonlinearFilterVerbs,
-  NonlinearFilterEstimatorPath,
-  NoAnswers,
-  NonlinearFilterFitChannels,
-  NoChannels
-> = observable<
-  NonlinearFilterHyper,
-  NonlinearFilterState,
-  NonlinearFilterParams,
-  NonlinearFilterVerbs,
-  NonlinearFilterEstimatorPath,
-  NoAnswers,
-  NonlinearFilterFitChannels,
-  NoChannels
->({
-  name: 'timeseries/nonlinear-filter',
-  kind: 'other',
-  channels: { fit: NONLINEAR_FILTER_FIT, predict: NO_CHANNELS },
-  chain: () => noRows,
-  defaults: { model: completeOption(stateSpaceModels, { kind: 'random-walk' }), filter: { kind: 'extended' } },
-  hyperSpace: () => dict({ model: stateSpaceModels.space, filter: nonlinearFilters.space }),
-  algorithm: (data, h, key) => nonlinearFilters.make(h.filter)(modelOf(data, h.model), data.x, key),
-  maxSteps: (_, data) => asTensor(data.x).shape[0] ?? 0,
-  params: (s, _data, h) => {
-    const n = s.x.shape.reduce((a, b) => a * b, 1)
-    return {
-      filter: nonlinearFilters.optionOf(h.filter).name,
-      steps: s.t,
-      means: s.means.map((m) => Array.from(toFlat(m))),
-      covariances: s.covs.map((c) => Array.from(toFlat(c))),
-      logLikelihood: toFlat(s.logLik)[0] ?? 0,
-      stateSize: n,
-    }
-  },
-  verbs: (p) => ({
-    component: (i) => p.means.map((m) => m[i] ?? 0),
-    error: (states) => rmse(p.means, states),
+export const nonlinearFilter: EstimatorFactory<
+  ObservableEstimator<
+    NonlinearFilterHyper,
+    NonlinearFilterState,
+    NonlinearFilterParams,
+    NonlinearFilterVerbs,
+    NonlinearFilterEstimatorPath,
+    NoAnswers,
+    NonlinearFilterFitChannels,
+    NoChannels
+  >
+> = estimatorFactory(
+  observable<
+    NonlinearFilterHyper,
+    NonlinearFilterState,
+    NonlinearFilterParams,
+    NonlinearFilterVerbs,
+    NonlinearFilterEstimatorPath,
+    NoAnswers,
+    NonlinearFilterFitChannels,
+    NoChannels
+  >({
+    name: 'timeseries/nonlinear-filter',
+    kind: 'other',
+    channels: { fit: NONLINEAR_FILTER_FIT, predict: NO_CHANNELS },
+    chain: () => noRows,
+    defaults: { model: completeOption(stateSpaceModels, { kind: 'random-walk' }), filter: { kind: 'extended' } },
+    hyperSpace: () => dict({ model: stateSpaceModels.space, filter: nonlinearFilters.space }),
+    algorithm: (data, h) => nonlinearFilters.make(h.filter)(modelOf(data, h.model), data.x),
+    maxSteps: (_, data) => asTensor(data.x).shape[0] ?? 0,
+    params: (s, _data, h) => {
+      const n = s.x.shape.reduce((a, b) => a * b, 1)
+      return {
+        filter: nonlinearFilters.optionOf(h.filter).name,
+        steps: s.t,
+        means: s.means.map((m) => Array.from(toFlat(m))),
+        covariances: s.covs.map((c) => Array.from(toFlat(c))),
+        logLikelihood: toFlat(s.logLik)[0] ?? 0,
+        stateSize: n,
+      }
+    },
+    verbs: (p) => ({
+      component: (i) => p.means.map((m) => m[i] ?? 0),
+      error: (states) => rmse(p.means, states),
+    }),
+    contract: () => filterContract(),
+    records: () => [],
   }),
-  contract: () => filterContract(),
-  records: () => [],
-})
+)
 
 /** The hyperparameters of {@link particleFilter}. */
 export interface ParticleFilterHyper {
@@ -275,69 +280,73 @@ const particleExtras: Contract<PfState, PfPath> = pfContract
  * import { particleFilter, stateSpaceData } from 'omai-engine/timeseries'
  * const model = filtering.stateSpaceModels.make({ kind: 'random-walk' })
  * const { observations } = filtering.simulateStateSpace(model, 5, key(0))
- * particleFilter.with({ particles: 50 }).fit(stateSpaceData(observations), { key: key(1) }).params.steps // => 5
+ * particleFilter({ particles: 50 }).fit(stateSpaceData(observations), { key: key(1) }).params.steps // => 5
  * ```
  */
-export const particleFilter: ObservableEstimator<
-  ParticleFilterHyper,
-  PfState,
-  ParticleFilterParams,
-  ParticleFilterVerbs,
-  PfPath,
-  NoAnswers,
-  ParticleFilterFitChannels,
-  NoChannels
-> = observable<
-  ParticleFilterHyper,
-  PfState,
-  ParticleFilterParams,
-  ParticleFilterVerbs,
-  PfPath,
-  NoAnswers,
-  ParticleFilterFitChannels,
-  NoChannels
->({
-  name: 'timeseries/particle-filter',
-  kind: 'other',
-  channels: { fit: PARTICLE_FILTER_FIT, predict: NO_CHANNELS },
-  chain: () => noRows,
-  defaults: {
-    model: completeOption(stateSpaceModels, { kind: 'random-walk' }),
-    proposal: { kind: 'bootstrap', essThreshold: 0.5 },
-    resampling: { kind: 'systematic' },
-    particles: 200,
-  },
-  hyperSpace: (h) =>
-    dict({
-      model: stateSpaceModels.space,
-      proposal: particleProposals.space,
-      resampling: resamplers.space,
-      particles: int(10, 5000, { log: true, default: h.particles, label: 'particles' }),
+export const particleFilter: EstimatorFactory<
+  ObservableEstimator<
+    ParticleFilterHyper,
+    PfState,
+    ParticleFilterParams,
+    ParticleFilterVerbs,
+    PfPath,
+    NoAnswers,
+    ParticleFilterFitChannels,
+    NoChannels
+  >
+> = estimatorFactory(
+  observable<
+    ParticleFilterHyper,
+    PfState,
+    ParticleFilterParams,
+    ParticleFilterVerbs,
+    PfPath,
+    NoAnswers,
+    ParticleFilterFitChannels,
+    NoChannels
+  >({
+    name: 'timeseries/particle-filter',
+    kind: 'other',
+    channels: { fit: PARTICLE_FILTER_FIT, predict: NO_CHANNELS },
+    chain: () => noRows,
+    defaults: {
+      model: completeOption(stateSpaceModels, { kind: 'random-walk' }),
+      proposal: { kind: 'bootstrap', essThreshold: 0.5 },
+      resampling: { kind: 'systematic' },
+      particles: 200,
+    },
+    hyperSpace: (h) =>
+      dict({
+        model: stateSpaceModels.space,
+        proposal: particleProposals.space,
+        resampling: resamplers.space,
+        particles: int(10, 5000, { log: true, default: h.particles, label: 'particles' }),
+      }),
+    algorithm: (data, h, key) => {
+      const given = (data as StateSpaceData).particleModel
+      const model = given ?? gaussianParticleModel(modelOf(data, h.model))
+      const proposal = particleProposals.make(h.proposal)
+      const options = { particles: h.particles, resampling: resamplers.make(h.resampling), key }
+      return proposal.auxiliary
+        ? auxiliaryParticleAlgorithm(model, data.x, options)
+        : bootstrapParticleAlgorithm(model, data.x, { ...options, essThreshold: proposal.essThreshold })
+    },
+    maxSteps: (_, data) => asTensor(data.x).shape[0] ?? 0,
+    params: (s, _data, h) => ({
+      proposal: particleProposals.optionOf(h.proposal).name,
+      resampling: resamplers.optionOf(h.resampling).name,
+      steps: s.t,
+      particles: h.particles,
+      means: s.means.map((m) => Array.from(m)),
+      ess: [...s.ess],
+      resampled: [...s.resampled],
+      logEvidence: s.logEvidence,
     }),
-  algorithm: (data, h, key) => {
-    const given = (data as StateSpaceData).particleModel
-    const model = given ?? gaussianParticleModel(modelOf(data, h.model))
-    const proposal = particleProposals.make(h.proposal)
-    const options = { particles: h.particles, resampling: resamplers.make(h.resampling), key }
-    return proposal.auxiliary
-      ? auxiliaryParticleAlgorithm(model, data.x, options)
-      : bootstrapParticleAlgorithm(model, data.x, { ...options, essThreshold: proposal.essThreshold })
-  },
-  maxSteps: (_, data) => asTensor(data.x).shape[0] ?? 0,
-  params: (s, _data, h) => ({
-    proposal: particleProposals.optionOf(h.proposal).name,
-    resampling: resamplers.optionOf(h.resampling).name,
-    steps: s.t,
-    particles: h.particles,
-    means: s.means.map((m) => Array.from(m)),
-    ess: [...s.ess],
-    resampled: [...s.resampled],
-    logEvidence: s.logEvidence,
+    verbs: (p) => ({
+      component: (i) => p.means.map((m) => m[i] ?? 0),
+      error: (states) => rmse(p.means, states),
+      resamplingSteps: () => p.resampled.flatMap((r, t) => (r ? [t] : [])),
+    }),
+    contract: () => particleExtras,
   }),
-  verbs: (p) => ({
-    component: (i) => p.means.map((m) => m[i] ?? 0),
-    error: (states) => rmse(p.means, states),
-    resamplingSteps: () => p.resampled.flatMap((r, t) => (r ? [t] : [])),
-  }),
-  contract: () => particleExtras,
-})
+)

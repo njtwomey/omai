@@ -1,11 +1,11 @@
 import { learnGolden, num, str } from '../../../testing/learn.ts'
+import type { Resampler } from '../../estimator/bases/resampler.ts'
 import { key } from '../../random/index.ts'
 import { svc } from '../../svm/index.ts'
 import { type Tensor, toFlat } from '../../tensor/index.ts'
 import { stratifiedKFold } from '../model-selection/splitters.ts'
 import { naiveBayes } from '../naive-bayes.ts'
 import { smoten, smotenc, svmSmote, valueDifferenceMetric } from './oversampling.ts'
-import type { Resampler } from './resampler.ts'
 import {
   adasyn,
   borderlineSamples,
@@ -36,7 +36,7 @@ const samplers: Readonly<Record<string, Resampler>> = {
   smoten: smoten({ kNeighbors: 3 }),
   smotenc: smotenc({ categorical: [1], kNeighbors: 3 }),
   centroids: clusterCentroids(),
-  svmsmote: svmSmote({ svm: svc.with({ kernel: 'rbf' }), kNeighbors: 3, mNeighbors: 8 }),
+  svmsmote: svmSmote({ svm: svc({ kernel: 'rbf' }), kNeighbors: 3, mNeighbors: 8 }),
 }
 
 /** The kept indices of a resampler on a case's data. */

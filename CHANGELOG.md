@@ -176,6 +176,141 @@ Behaviour changes from the design review of December 2026 (D2, D7, D8):
   exact, a fork continues exactly, a fork on another seed draws anew where the steps are random), and an exemption may name
   a base (`docs/observability/README.md`, section 5).
 
+Behaviour changes from the design review of December 2026 (D1, one owner of randomness):
+- omai-engine: a missing key is resolved once, where a call or a run starts. A call uses `resolveKey` (`omai-engine/context`):
+  the key given, else `key(seed)` of a seed given, else the key the context (the default one if none is given) derives for
+  the function's name. A run (`runAlgorithm`, a session) uses the key given, else `key(seed)`, seed 0. About 190
+  functions that fell back to `key(0)` when no key was given now draw from the default context, so **a call with no key
+  gives other numbers than before**; pass `key(0)` to get the old ones. Results with an explicit key are unaffected by the
+  default context. `rfecvAlgorithm` and `trainState` require their key.
+- omai-engine: a step draws only from the key the run gives it, never from a key captured when the model or the algorithm
+  was made. **Trainer trajectories move for the same seed**: `fitAlgorithm` takes no key; its first state comes from the
+  run's init key, and dropout, an objective's noise and each epoch's minibatch order come from step keys. The same holds
+  for the samplers, filters and simulators that drew from a construction key (rejection and ratio-of-uniforms sampling,
+  AIS, EEMD, the DPP sampler, the KLL sketch, the ensemble Kalman and particle filters, likelihood weighting, NUTS on
+  discrete sites, the importance, evidence and PMCMC methods, SBC, the BiLSTM-CRF tagger, the factorial HMM), the bandit
+  runner (it loses its own seed rule), the Bayesian tree sampler and BART, deep and consensus clustering, the square attack
+  and decoding, RandAugment, the fairness reductions, the few-shot, metric, dual-encoder, semi-supervised and graph
+  trainers, stability selection, deep ensembles, MC dropout, the permutation, Shapley and SAGE estimates. Their factories
+  lose the `key` option the run now gives. A fork on another seed draws anew from the fork on.
+- omai-engine `nn`: a module built without a key inside a fit or a session takes its key from the run's build key
+  (`withBuildKey`, `buildKeyOf` in `trace`), so a fit's weights depend on its key alone and two fits on one key agree
+  whatever ran before them in the process. The default context's counter serves only modules built at top level.
+- omai-engine `trace`: a session on a key that is no seed's reports `seed` undefined and a run id `name:k<hex>`;
+  `runAlgorithm` given `key(n)` reports seed n. The agent base resolves its key with `resolveKey`.
+- Tests: R14 also holds a case marked `startOnly` (its randomness is at the start only) to a fork on another seed that
+  continues exactly; the exemptions for randomness with more than one owner are gone.
+
+Behaviour changes from the design review of December 2026 (D3, one way to record):
+- omai-engine `learn`: `FitOptions` loses `tracer` and `policy`. A fit records to its own run, `fitted.run` (or the
+  session's tape on the iterative, trainer, agent and sweep bases), whatever its base; `logs` says which channels it
+  keeps, `inner` what the runs inside it (a solver, a member) keep, and `parent` nests it under the caller's run. Calls
+  that are not fits (explanations, model selection, conformal, drift, active learning and the like) take `CallOptions`,
+  which keeps `tracer`, `policy` and `parent`. Before:
+  `const rec = recorder(); linearModel().fit(data, { tracer: rec, policy: policies.all }); rec.events`. After:
+  `linearModel().fit(data, { logs: 'all', inner: policies.all }).run.events`, or `fit(data, { parent: run })` to nest
+  it in a run of your own. 113 estimators that recorded nothing on a tracer they were given (k-means, SVC, the MLP
+  classifier, PCA, naive Bayes among them) now record their fit.
+- omai-engine: every composite (pipelines, searches, cross-validation, ensembles, calibration wrappers) nests the runs of
+  its parts under its own run, so a composite fit is one tree of runs with one root. Run ids of the parts change:
+  a part's run is `<parent run id>/<name>#k`, and a solver run inside a fit is `<fit run id>/<solver>#k`.
+- omai-engine: the end of a fit's own run carries its solver's verdict: `converged` when the solver converged,
+  `completed` with the reason it stopped when it did not (a fit stopped at its budget used to end `completed` with no
+  reason while its parameters said `converged: false`), `diverged` when a run inside it diverged, `completed` for a
+  fit of one call. These end `converged` where they ended `completed`: `linearModel` (OLS, ridge, lasso, elastic
+  net, logistic by IRLS, L-BFGS and Newton, Poisson), `negativeBinomialRegression`, `mEstimatorScatterEstimator`,
+  `tylerScatterEstimator`, `nceEstimator`, `rankingNceEstimator` and `graphCrfEstimator`.
+- omai-engine: a query's tape is written through the channel table's writer, as a fit's is: a family channel is one path
+  per name and reads back with `readChannel` (it was one summarised tensor that could not be read back).
+- omai-engine `trace`: `openRun` opens the run of a call (under the caller's run, else on a tracer) and `channelRun`
+  the run of a fit or a query on a channel table; the runs that `sampleChains`, `infer`, the chain inference of
+  `pgm`, the scatter estimators, `poincareEmbedding`, `progressiveRender`, `dynamicsEnsemble`, the sweeping
+  planner, the replays of `rl` and `tune` and the stepped base opened by hand go through `openRun`. Given both a
+  parent and a policy, such a run now takes the policy (it used to take the parent's).
+- Tests: the observability conformance judges an estimator with no session on `fitted.run`; its floors moved up.
+
+Behaviour changes from the design review of December 2026 (D4, one declaration per channel):
+- omai-engine `trace`: a typed channel table is the one declaration of what a model reports. `channelSchema(table, {
+  omit })` derives an algorithm's schema from its table (through `channelSources` and `contractSchema`), and
+  `prefixChannels('solver', table)` (type `PrefixedChannels<'solver', V>`) puts a solver's table under `solver/` in an
+  estimator's fit table. A channel declaration can carry what the schema said: `stepChannels.real(description,
+  direction, quantity)`, `withRole(role, decl)` and `withUnit(unit, decl)`. Before: an algorithm wrote
+  `schema: channels({ metrics: { cost: { description: pamChannels.cost.description, direction: 'lower', quantity:
+  'objective' } }, tensors: { ... } })` beside `pamChannels`, and `MEDOID_FIT` restated `'solver/cost'` and the rest.
+  After: `schema: channelSchema(pamChannels)` and `MEDOID_FIT = { ...prefixChannels('solver', pamChannels), ... }`;
+  a slot model passes `channels: table` to `slotAlgorithm`.
+- omai-engine, every area with typed observables (svm, gam, trees, pgm/structured, mixture, survival, gp, rules,
+  anomaly, kernel-methods, manifold, covariance, decomposition, cluster, linear, learn): about 180 algorithm schemas are
+  derived from their tables and 816 restated `solver/...` lines are gone from the `channels.ts` files (943 to 127; the
+  rest are channels only the estimator writes, conditions with `onlyWhen`, and tables of solvers with no typed table).
+  Algorithm tables that estimators inherit moved into their folder's `channels.ts`; the import paths
+  (`omai-engine/<area>`) are the same. Removed exports: `structuredTrainMetrics` (use `structuredTrainChannels`),
+  `dualMetrics` (use the svm solver tables) and `AtomFitChannels`. Some counts are now integers (the MM estimator's
+  `active`, decomposition's `unused` and deflation `rounds`); the perceptron's table lists `votes` and
+  `pocketErrors`, written by their variants only.
+- omai-engine: the run event's schema is unchanged for 1741 of the 1869 conformance cases. In the other 128, tensor shapes
+  are the table's axis names (`['rows']` for `[40]` or `['n']`), some tensors that had no shape gain one, estimator
+  paths that only the fit table declared take the algorithm's description and role, message payloads gain their field
+  descriptions, and two SMO-only `solver/pair` paths are listed under a smooth solver too. No path was lost and no
+  direction or quantity changed. `packages/engine/src/testing/run-schemas.test.ts` holds every case to its digest.
+- omai-engine `learn` bases: the iterative base derives a method's `solver/` contract from its algorithm's schema; a
+  `solver/` metric that only the fit table declares no longer carries a quantity.
+- `defineContract` stays: it declares what a table cannot (derived, event, frame and tap sources) and the paths of
+  methods with no table; `channelSources(table)` is the contract a table gives.
+
+Behaviour changes from the design review of December 2026 (D5, the estimator contract out of `learn`):
+- omai-engine: a new entry point, `omai-engine/estimator`, holds the estimator protocol: `Estimator`, `Fitted`,
+  `FitOptions`, `LearnData`, `Verbs`, `FittedFacts`, `cloneEstimator`, `can`, `requireVerb`, `serialiseFitted`,
+  `revive` (`estimator.ts`), the input checks and views (`matrixView`, `targetVector`, `encodeLabels` and the rest of
+  `validation.ts`), the explained fits (`explained.ts`), `steppedEstimator` (`stepped.ts`) and the bases
+  (`observable`, `observableEstimator`, `observableExplained`, `observableComposite`, `defineEstimator`,
+  `NOTHING_TO_OBSERVE`, the iterative base and `kindProbes`). It imports nothing from `learn`. Before:
+  `import { type LearnData, matrixView, observable } from 'omai-engine/learn'`. After:
+  `import { type LearnData, matrixView, observable } from 'omai-engine/estimator'`.
+- omai-engine: the trainer base moved to `omai-engine/nn` and the agent base to `omai-engine/agents`. Before:
+  `import { observableTrainer, TRAINER_FIT } from 'omai-engine/learn'` and
+  `import { agentSession, defineAgentMethod } from 'omai-engine/learn'`. After:
+  `import { observableTrainer, TRAINER_FIT } from 'omai-engine/nn'` and
+  `import { agentSession, defineAgentMethod } from 'omai-engine/agents'`. The sweep base (`sweep`, `sweepMethod`,
+  `race`) stays in `omai-engine/learn`; the entry point `omai-engine/learn/bases` is gone.
+- `omai-engine/learn` no longer exports the moved names, and keeps no re-exports: nothing in the repository outside the
+  engine imports them from `learn` (the proofs of concept import only `kanRegressor` from it). The models, preprocessing,
+  model selection and the rest of `learn` keep their import paths. Inside the engine, the domains that need only the
+  contract (cluster, trees, gp, kernel-methods, rules, fairness, embedding, vision, gam, agents, pgm, nn) no longer import
+  `learn`, and those that need one of its models import its file, so k-means loads 864 files instead of 1,529 and svm,
+  linear, trees, ensembles and rules no longer load `nn`. No numbers, tapes or schemas change.
+
+Behaviour changes from the design review of December 2026 (D6, one estimator contract):
+- omai-engine: every estimator opens a session. The 73 indexed estimators that had only `fit` (the preprocessing
+  transformers, the dummies, `linearModel`, `gls`, `isomap`, `pcaDetector`, `seasonalNaive`, `rocket` and the rest), the
+  composites, the resamplers, `hmmTagger` and `graphCrfEstimator` now have `method(data)` and `session(data, options)`: a
+  session of one step whose step is the fit (`method.oneCall` is true). `session(data, { key }).advance()` gives the
+  model `fit(data, { key })` gives; `fittedAt(0)` throws (there is no model before the fit), and seeking or forking at
+  step 0 refits. The tape of the session is the fit's, so run digests do not change.
+- omai-engine: one end-status rule for every estimator, written in the summary of `omai-engine/estimator`. A fit that
+  ends by its own rule without converging ends `completed` with the reason; `dawidSkene`, `multipleInstance`,
+  `coTeaching`, `rfe`, `rfecv` and `progressiveKan` now give one. `autoEtsForecaster` ends as its search does
+  (`completed`): its params no longer carry `converged`, the chosen candidate's verdict, which is now
+  `chosenConverged`. Before: `fitted.params.converged`. After: `fitted.params.chosenConverged`.
+- omai-engine: labels are predicted as `float64` by every classifier, clusterer and outlier detector (`LABEL_DTYPE`,
+  `labelTensor` in `omai-engine/estimator`; `outlierFlags` in `omai-engine/anomaly`). The 31 that returned `int32`
+  (the outlier detectors of `anomaly`, `dbscan`, `optics`, the HDBSCAN estimators, `meanShift`,
+  `affinityPropagation`, `spectralClustering`, `sparseSubspaceClustering`, `ellipticEnvelope`,
+  `dirichletProcessMixture`, `dtwKMeans`, `attributeClassifier`, `bayesByBackpropClassifier`) return the same values as
+  `float64`. 120 of the 151 already did.
+- omai-engine: one way to make an estimator: its factory called with the hyperparameters to change, and `with` on what
+  it returns. The 91 estimators that were values (`kMeans`, `pca`, `svc`, `gam`, `gaussianMixture`, `tsne`,
+  `gpRegression` and the rest of `cluster`, `decomposition`, `gam`, `gp`, `manifold`, `mixture`, `svm`, the KANs and
+  others) are factories. Before: `kMeans.with({ nClusters: 3 }).fit(data)`, `pca.fit(data)`. After:
+  `kMeans({ nClusters: 3 }).fit(data)`, `pca().fit(data)`. `kMeans.with(...)` and `kMeans.withObservables(...)` still
+  work, deprecated. `with` of every estimator takes its changes through `estimatorOptions` and throws for anything but
+  an object of names and values; before, a number was ignored and an array merged as keys `'0'`, `'1'`, ...
+- omai-engine: the parts of the observable bases are public in `omai-engine/estimator` (`withStandardChannels`,
+  `channelListing`, `fitChoice`, `fitTape`, `fitEnd`, `modelQuery`, `answeringFitted`, `answeringSession`,
+  `tapeUpTo`, `cachedByParams`, `fitLogs`, `partOptions`, `EMPTY_RUN`), and so are the layers and rows of the trainer base
+  in `omai-engine/nn` (`Layer`, `layersOf`, `layerTree`, `sideBySideLayers`, `heldOutRows`, `trainerRows`). No numbers
+  change.
+
 ## 0.1.17
 
 Layout faults in omai-render found by a visual review of the ml-concepts site, inline maths in chart text, and two engine

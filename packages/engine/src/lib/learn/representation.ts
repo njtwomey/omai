@@ -8,10 +8,10 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { matrixView } from '../estimator/validation.ts'
 import { svd } from '../numerics/linalg/index.ts'
 import { asTensor, div, mean, norm, square, sub, sum, type TensorLike, toFlat } from '../tensor/index.ts'
 import { squaredDistances } from './_shared.ts'
-import { matrixView } from './validation.ts'
 
 /** Options of {@link alignment} and {@link uniformity}. */
 export interface RepresentationOptions {

@@ -9,8 +9,9 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { matrixView } from '../learn/validation.ts'
-import { foldIn, key as makeKey, permutation } from '../random/index.ts'
+import { resolveKey } from '../context/index.ts'
+import { matrixView } from '../estimator/validation.ts'
+import { foldIn, permutation } from '../random/index.ts'
 import { fromStorage, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
@@ -318,7 +319,7 @@ export function causalForestOf(state: CausalForestState, data: CausalData): Caus
 export function causalForest(data: CausalData, options: CausalForestOptions & TraceTarget = {}): CausalForest {
   const alg = causalForestAlgorithm(data, options)
   const run = runAlgorithm(alg, {
-    key: options.key ?? makeKey(0),
+    key: resolveKey(options, 'causalForest'),
     maxSteps: options.trees ?? 200,
     ...traceTarget(options),
   })

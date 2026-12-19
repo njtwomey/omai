@@ -9,17 +9,17 @@
 
 import type { Json } from '../base/index.ts'
 import { categorical, type Distribution, normal } from '../dists/index.ts'
-import type { Exposition } from '../exposition/index.ts'
 import {
   type ClassifierAnswers,
   type ObservableEstimator,
   observable,
   type PredictChain,
   type RegressorAnswers,
-} from '../learn/bases/observable.ts'
-import { type FittedFacts, type LearnData, type Verbs, withDefaultScore } from '../learn/estimator.ts'
-import { classNamesOf, featureNamesOf } from '../learn/explained.ts'
-import { matrixView, rowsOf } from '../learn/validation.ts'
+} from '../estimator/bases/observable.ts'
+import { type FittedFacts, type LearnData, type Verbs, withDefaultScore } from '../estimator/estimator.ts'
+import { classNamesOf, featureNamesOf } from '../estimator/explained.ts'
+import { matrixView, rowsOf } from '../estimator/validation.ts'
+import type { Exposition } from '../exposition/index.ts'
 import type { Structure } from '../scene/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import {

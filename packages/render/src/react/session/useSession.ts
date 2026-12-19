@@ -175,7 +175,7 @@ export interface LiveSession<S, C extends Config> extends LiveHandle {
    * until then the page's options are newer than the run: draw what the run was made with from here, not from the
    * options. It is `session.config` and `session.seed`, read in one place, and changes when the session is remade.
    */
-  readonly madeWith: { readonly config: C; readonly seed: number }
+  readonly madeWith: { readonly config: C; readonly seed: number | undefined }
   /** Remake the session from the latest method and options now (it is also `session` from the next render). */
   apply(): Session<S, C>
 }

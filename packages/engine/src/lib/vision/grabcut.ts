@@ -6,9 +6,10 @@
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { digraph, minCut } from '../graph/index.ts'
 import { gaussianEmAlgorithm, initialMixture, type MixtureParameters, mixturePosterior } from '../mixture/index.ts'
-import { foldIn, type Key, key as makeKey } from '../random/index.ts'
+import { foldIn, type Key } from '../random/index.ts'
 import type { Tensor, TensorLike } from '../tensor/index.ts'
 import {
   type Algorithm,
@@ -101,7 +102,7 @@ export function grabCutAlgorithm(
   }
   const K = options.components ?? 3
   const gamma = options.gamma ?? 50
-  const key = options.key ?? makeKey(0)
+  const key = resolveKey(options, 'grabCutAlgorithm')
   const px = (p: number): number[] => Array.from(r.data.subarray(p * c, (p + 1) * c))
   // Pairwise weights over 8-neighbours, computed once.
   const pairs: [number, number, number][] = []

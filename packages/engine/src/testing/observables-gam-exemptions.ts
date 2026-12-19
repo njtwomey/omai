@@ -25,11 +25,6 @@ export const exemptions: ObservableExemptions = {
       base: 'observableTrainer',
       why: 'day one: a tensor has no declared shape (O-F09)',
     },
-    {
-      rule: 'R14',
-      base: 'observableTrainer',
-      why: 'D1 (F1): the trainer base makes fitAlgorithm with a key from make(), and its minibatch order and dropout come from that key, which a fork on another seed keeps',
-    },
   ],
   floors: [
     ['gamAlgorithm', 3, 0, 2, 0],

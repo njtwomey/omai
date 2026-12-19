@@ -89,23 +89,27 @@ export const cases: readonly ObservableCase[] = [
     skip: { 'R3.stop': epochs },
     failure: failureFixture(() => M.somAlgorithm(huge.x, grid, [3, 3], { epochs: 5 })),
   }),
-  estimatorCase('tsne', () => M.tsne.with(tsneHyper), data, { steps: 100 }),
-  estimatorCase('tsne:barnes-hut', () => M.tsne.with({ ...tsneHyper, method: 'barnes-hut' }), data, { steps: 100 }),
-  estimatorCase('umap', () => M.umap.with({ nNeighbors: 5, nEpochs: 30 }), data, {
+  estimatorCase('tsne', () => M.tsne(tsneHyper), data, { steps: 100 }),
+  estimatorCase('tsne:barnes-hut', () => M.tsne({ ...tsneHyper, method: 'barnes-hut' }), data, { steps: 100 }),
+  estimatorCase('umap', () => M.umap({ nNeighbors: 5, nEpochs: 30 }), data, {
     randomSteps: true,
     steps: 40,
     skip: { 'R3.stop': epochs },
   }),
-  estimatorCase('pacmap', () => M.pacmap.with({ nNeighbors: 5, phases: [10, 10, 20] }), data, { steps: 50 }),
-  estimatorCase('trimap', () => M.trimap.with({ nInliers: 5, nOutliers: 3, nRandom: 2, nIters: 40 }), data, {
+  estimatorCase('pacmap', () => M.pacmap({ nNeighbors: 5, phases: [10, 10, 20] }), data, {
+    startOnly: true,
     steps: 50,
   }),
-  estimatorCase('mds', () => M.mds, data, { steps: 300 }),
-  estimatorCase('mds:classical', () => M.mds.with({ variant: 'classical' }), data, {
+  estimatorCase('trimap', () => M.trimap({ nInliers: 5, nOutliers: 3, nRandom: 2, nIters: 40 }), data, {
+    startOnly: true,
+    steps: 50,
+  }),
+  estimatorCase('mds', () => M.mds(), data, { startOnly: true, steps: 300 }),
+  estimatorCase('mds:classical', () => M.mds({ variant: 'classical' }), data, {
     steps: 1,
     skip: { R3: 'a closed form: one eigendecomposition, nothing to lower and no stop test' },
   }),
-  estimatorCase('selfOrganisingMap', () => M.selfOrganisingMap.with({ rows: 3, cols: 3, epochs: 5 }), data, {
+  estimatorCase('selfOrganisingMap', () => M.selfOrganisingMap({ rows: 3, cols: 3, epochs: 5 }), data, {
     randomSteps: true,
     steps: 10,
     skip: { 'R3.stop': epochs },
@@ -115,20 +119,16 @@ export const cases: readonly ObservableCase[] = [
     () => M.isomap({ nNeighbors: 14 }),
     { x: toArray(mul(x, 1)) as number[][] },
     {
-      plain: 'a shortest-path matrix and one eigendecomposition: it has no steps of its own',
       skip: { R3: 'a closed form: nothing is optimised step by step' },
     },
   ),
   estimatorCase('locallyLinearEmbedding', () => M.locallyLinearEmbedding({ nNeighbors: 6 }), data, {
-    plain: 'local weights and one eigendecomposition: it has no steps of its own',
     skip: { R3: 'a closed form: nothing is optimised step by step' },
   }),
   estimatorCase('spectralEmbedding', () => M.spectralEmbedding(), data, {
-    plain: 'one eigendecomposition of the graph Laplacian: it has no steps of its own',
     skip: { R3: 'a closed form: nothing is optimised step by step' },
   }),
   estimatorCase('diffusionMap', () => M.diffusionMap(), data, {
-    plain: 'one eigendecomposition of the diffusion operator: it has no steps of its own',
     skip: { R3: 'a closed form: nothing is optimised step by step' },
   }),
 ]

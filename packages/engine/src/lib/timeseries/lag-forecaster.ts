@@ -9,7 +9,6 @@
 import { type Json, OmaiError } from '../base/index.ts'
 import {
   type Chain,
-  conformalQuantile,
   type Estimator,
   type FitOptions,
   type Fitted,
@@ -19,7 +18,8 @@ import {
   type NoChannels,
   type ObservableDirectEstimator,
   observableEstimator,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
+import { conformalQuantile } from '../learn/conformal.ts'
 import { lagFeatures } from '../learn/preprocessing/index.ts'
 import { linearModel } from '../linear/index.ts'
 import { dict, int, real } from '../space/index.ts'

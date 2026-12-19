@@ -749,7 +749,7 @@ export function importanceEvidenceMethod(
             compute: (s) => posteriorJson(posterior(s, config)),
           }),
         }),
-      make: (config, key): Algorithm<ImportanceEvidenceState, ImportanceEvidencePath> => {
+      make: (config): Algorithm<ImportanceEvidenceState, ImportanceEvidencePath> => {
         ensure()
         const batch = num(config, 'batchSize')
         const pilot = pick(config, 'proposal') === 'prior' ? 0 : num(config, 'pilotBatches')
@@ -772,7 +772,7 @@ export function importanceEvidenceMethod(
             const p = problem()
             const dim = p.prior.dim
             const q = proposalOf(config, s.fit)
-            const xs = q.sampleMany(foldIn(key, s.t), batch)
+            const xs = q.sampleMany(ctx.key, batch)
             const lq = q.logProbMany(xs)
             const lw = new Float64Array(batch)
             for (let i = 0; i < batch; i++) {

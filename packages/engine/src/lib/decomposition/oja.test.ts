@@ -23,7 +23,7 @@ import { pca } from './pca.ts'
 // 600 rows with standard deviations 3, 2, 1, 1, 1, 1 along the axes and a mean away from the origin: the principal
 // subspace is span(e1, e2) with variances about 9 and 4, and a method that forgets to centre finds the mean instead.
 const x = add(mul(normal(key(3), [600, 6]), tensor([3, 2, 1, 1, 1, 1])), tensor([5, -3, 0, 0, 2, 1])) as Tensor
-const exact = pca.with({ nComponents: 2 }).fit({ x })
+const exact = pca({ nComponents: 2 }).fit({ x })
 const columns = (rows: Tensor | number[][]): Tensor => swapaxes(tensor(rows as number[][]), 0, 1) as Tensor
 const angle = (components: Tensor): number =>
   Math.max(...toFlat(subspaceAngles(swapaxes(components, 0, 1), columns(exact.params.components))))
@@ -96,7 +96,7 @@ describe('ojaPcaAlgorithm', () => {
 })
 
 describe('ojaPca', () => {
-  const fitted = ojaPca.with({ nComponents: 2, batchSize: 20, epochs: 20, rule: 'sanger' }).fit({ x }, { key: key(0) })
+  const fitted = ojaPca({ nComponents: 2, batchSize: 20, epochs: 20, rule: 'sanger' }).fit({ x }, { key: key(0) })
 
   it('rotates the learned subspace to the principal axes, ordered by variance, as PCA reports them', () => {
     const [v1, v2] = fitted.params.explainedVariance as [number, number]
@@ -117,14 +117,12 @@ describe('ojaPca', () => {
   it('has the verbs of a PCA and a session that shows the subspace turning', () => {
     expect(fitted.transform(x).shape).toEqual([600, 2])
     expect(fitted.inverseTransform(fitted.transform(x)).shape).toEqual([600, 6])
-    const session = ojaPca
-      .with({ nComponents: 2, batchSize: 20, epochs: 2 })
-      .session({ x }, { key: key(0), logs: 'all' })
+    const session = ojaPca({ nComponents: 2, batchSize: 20, epochs: 2 }).session({ x }, { key: key(0), logs: 'all' })
     session.advance({ steps: 3 })
     const early = angle(tensor(session.fittedAt(3).params.components as number[][]))
     session.advance({ steps: 57 })
     expect(angle(tensor(session.fittedAt(60).params.components as number[][]))).toBeLessThan(early)
-    const revived = ojaPca.revive(JSON.parse(JSON.stringify(fitted.params)))
+    const revived = ojaPca().revive(JSON.parse(JSON.stringify(fitted.params)))
     expect(toFlat(revived.transform(x))).toEqual(toFlat(fitted.transform(x)))
   })
 })

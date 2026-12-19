@@ -29,11 +29,12 @@ import {
   type Algorithm,
   type ChannelTable,
   type CountSteps,
-  channels,
+  channelSchema,
   type ObservationOf,
   runAlgorithm,
   stepChannels,
   type TensorSteps,
+  withRole,
 } from '../trace/index.ts'
 import type { OpticsOrdering } from './density.ts'
 
@@ -122,7 +123,7 @@ export const opticsXiChannels: ChannelTable<XiChannels> = {
   position: stepChannels.integer('the position in the ordering the scan has reached'),
   open: stepChannels.integer('steep downward areas that can still open a cluster'),
   clusters: stepChannels.integer('clusters found, nested ones counted'),
-  labels: stepChannels.int32('the smallest cluster of each row so far (-1: none)', 'n'),
+  labels: withRole('state', stepChannels.int32('the smallest cluster of each row so far (-1: none)', 'n')),
 }
 
 /** The labels by row `[n]`: each cluster numbered unless a cluster inside it already is. */
@@ -241,14 +242,7 @@ export function opticsXiAlgorithm(o: OpticsOrdering, options: XiOptions = {}): A
   return {
     name: 'optics-xi',
     config: { xi, minSamples, minClusterSize, predecessorCorrection: correct, n },
-    schema: channels({
-      metrics: {
-        position: { description: opticsXiChannels.position.description },
-        open: { description: opticsXiChannels.open.description },
-        clusters: { description: opticsXiChannels.clusters.description },
-      },
-      tensors: { labels: { role: 'state', description: opticsXiChannels.labels.description, shape: ['n'] } },
-    }),
+    schema: channelSchema(opticsXiChannels),
     init: () => ({ position: 0, mib: 0, open: [], steepAreas: [], clusters: [] }),
     step,
     done: (s) => (nextSteep(s.position) < 0 ? 'completed' : undefined),

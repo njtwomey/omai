@@ -59,7 +59,6 @@ const walk = (first: number) => () =>
   )
 const search = (first: number) =>
   pp.initialParamsAlgorithm(pp.potentialEnergy(mean(first), undefined), mean(first), undefined, {
-    key: key(0),
     maxTries: 3,
   })
 // A mean and a switch: the continuous site is sampled and the discrete one summed out and then recovered.
@@ -85,7 +84,7 @@ const methodRow = <M, S, C extends Config, K extends string>(
   model: M,
   broken: M | undefined,
   config: Partial<C> = {},
-  options: Pick<CaseOptions, 'steps' | 'skip' | 'randomSteps'> = {},
+  options: Pick<CaseOptions, 'steps' | 'skip' | 'randomSteps' | 'startOnly'> = {},
 ): ObservableCase =>
   methodCase(kind, id, () => make(model), {
     ...options,
@@ -272,7 +271,7 @@ const evidences: readonly ObservableCase[] = [
     sound,
     broken,
     { numSamples: 200, batchSize: 100 },
-    { skip: atCount('it draws the samples asked for') },
+    { randomSteps: true, skip: atCount('it draws the samples asked for') },
   ),
   methodRow(
     'bayesian',
@@ -343,7 +342,7 @@ const evidences: readonly ObservableCase[] = [
     sound,
     broken,
     { batchSize: 10, pilotBatches: 2, numBatches: 3 },
-    { skip: atCount('it draws the batches asked for') },
+    { randomSteps: true, skip: atCount('it draws the batches asked for') },
   ),
   methodRow(
     'bayesian',
@@ -352,7 +351,7 @@ const evidences: readonly ObservableCase[] = [
     seen,
     [Number.NaN, ...seen.slice(1)],
     { particles: 30 },
-    { skip: atCount('it runs over the observations') },
+    { randomSteps: true, skip: atCount('it runs over the observations') },
   ),
   methodRow(
     'simulation',
@@ -444,7 +443,7 @@ const wrapped: readonly ObservableCase[] = [
     -1,
     Number.NEGATIVE_INFINITY,
     {},
-    { steps: 4 },
+    { startOnly: true, steps: 4 },
   ),
   methodRow(
     'trainer',
@@ -503,7 +502,7 @@ const vi = <M, S, C extends Config, K extends string>(
   model: M,
   broken: M | undefined,
   config: Partial<C> = {},
-  options: Pick<CaseOptions, 'steps' | 'skip' | 'randomSteps'> = {},
+  options: Pick<CaseOptions, 'steps' | 'skip' | 'randomSteps' | 'startOnly'> = {},
 ): ObservableCase => methodRow('bayesian', id, make, model, broken, config, { steps: 5, ...options })
 
 const variational: readonly ObservableCase[] = [
@@ -533,6 +532,8 @@ const variational: readonly ObservableCase[] = [
     (m: pp.Model) => inference.traceGraphSviMethod(m, { guide: switchedGuide }),
     switchedOn,
     undefined,
+    {},
+    { startOnly: true },
   ),
   vi(
     'traceEnumSviMethod',
@@ -561,7 +562,7 @@ const fits: readonly ObservableCase[] = [
     { batch: 2, localSweeps: 1 },
     { randomSteps: true },
   ),
-  vi('collapsedSviMethod', inference.collapsedSviMethod, models.ldaLite.bound(), undefined),
+  vi('collapsedSviMethod', inference.collapsedSviMethod, models.ldaLite.bound(), undefined, {}, { startOnly: true }),
   vi(
     'boostedSviMethod',
     inference.boostedSviMethod,
@@ -570,8 +571,15 @@ const fits: readonly ObservableCase[] = [
     { inner: 5, components: 2 },
     { randomSteps: true, steps: 3, skip: atCount('it fits the components asked for') },
   ),
-  vi('deterministicSviMethod', inference.deterministicSviMethod, sound, nowhere, { draws: 10 }, { steps: 60 }),
-  vi('laplaceMethod', inference.laplaceMethod, sound, nowhere, {}, { steps: 60 }),
+  vi(
+    'deterministicSviMethod',
+    inference.deterministicSviMethod,
+    sound,
+    nowhere,
+    { draws: 10 },
+    { startOnly: true, steps: 60 },
+  ),
+  vi('laplaceMethod', inference.laplaceMethod, sound, nowhere, {}, { startOnly: true, steps: 60 }),
   vi(
     'pathfinderMethod',
     inference.pathfinderMethod,
@@ -586,9 +594,7 @@ const fits: readonly ObservableCase[] = [
     sound,
     broken,
     { particles: 5 },
-    {
-      skip: { 'R3.objective': 'it never evaluates the divergence it descends' },
-    },
+    { startOnly: true, skip: { 'R3.objective': 'it never evaluates the divergence it descends' } },
   ),
 ]
 
@@ -598,6 +604,7 @@ const points = (first: number) => ({ x: [first, -1.8, 2, 2.1] })
 
 const engines: readonly ObservableCase[] = [
   bayesianCase('svgdProgramAlgorithm', () => pp.svgdProgramAlgorithm(sound, { particles: 4 }), {
+    startOnly: true,
     steps: 4,
     skip: { 'R3.objective': 'it never evaluates the divergence it descends' },
     failure: failureFixture(() => pp.svgdProgramAlgorithm(broken, { particles: 4 })),
@@ -614,9 +621,11 @@ const engines: readonly ObservableCase[] = [
     failure: failureFixture(() => pp.boostedAlgorithm(broken, { components: 2, inner: 5 })),
   }),
   bayesianCase('meanFieldMixtureAlgorithm', () => pp.meanFieldMixtureAlgorithm(mixtureModel, points(-2)), {
+    startOnly: true,
     failure: failureFixture(() => pp.meanFieldMixtureAlgorithm(mixtureModel, points(Number.NaN))),
   }),
   bayesianCase('collapsedMixtureAlgorithm', () => pp.collapsedMixtureAlgorithm(mixtureModel, points(-2)), {
+    startOnly: true,
     failure: failureFixture(() => pp.collapsedMixtureAlgorithm(mixtureModel, points(Number.NaN))),
   }),
   bayesianCase('conjugateNaturalGradientAlgorithm', () => pp.conjugateNaturalGradientAlgorithm(sound, undefined), {
@@ -687,8 +696,8 @@ export const cases: readonly ObservableCase[] = [
     steps: 5,
     failure: failureFixture(() => pp.gibbsAlgorithm(mean(Number.NaN), undefined)),
   }),
-  simulationCase('inferDiscreteAlgorithm', () => pp.inferDiscreteAlgorithm(coin(2), undefined, {}, key(0)), {
-    failure: failureFixture(() => pp.inferDiscreteAlgorithm(coin(Number.NaN), undefined, {}, key(0))),
+  simulationCase('inferDiscreteAlgorithm', () => pp.inferDiscreteAlgorithm(coin(2), undefined, {}), {
+    failure: failureFixture(() => pp.inferDiscreteAlgorithm(coin(Number.NaN), undefined, {})),
   }),
   bayesianCase('particleFilterAlgorithm', () => pp.particleFilterAlgorithm(walk(0), undefined, { numParticles: 20 }), {
     randomSteps: true,

@@ -5,15 +5,22 @@
  */
 
 import { OmaiError, toRows } from '../base/index.ts'
+import { type ClustererAnswers, matrixView, observable } from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { spectralEmbedding } from '../graph/index.ts'
 import { pairwiseKernels } from '../kernels/index.ts'
-import { type ClustererAnswers, matrixView, observable } from '../learn/index.ts'
 import { kNearest } from '../numerics/spatial/index.ts'
 import type { Key } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import { asTensor, fromStorage, reshape, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import type { Algorithm } from '../trace/index.ts'
-import { type ChannelTable, type RealSteps, stepChannels, type TensorSteps } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type RealSteps,
+  stepChannels,
+  type TensorSteps,
+  withRole,
+} from '../trace/index.ts'
 import { nearestChain, predictVerbs } from './_chains.ts'
 import { matrixMemo } from './_support.ts'
 import {
@@ -148,10 +155,14 @@ export interface SpectralClusteringChannels {
  * ```
  */
 export const spectralClusteringChannels: ChannelTable<SpectralClusteringChannels> = {
-  inertia: stepChannels.real('sum of squared distances of the rows to their nearest centre', 'lower'),
-  moved: stepChannels.real('squared distance the centres moved this step (none before the first step)'),
-  centres: stepChannels.float64('the cluster centres', 'k', 'd'),
-  labels: stepChannels.int32('the nearest centre of each row', 'n'),
+  inertia: stepChannels.real('sum of squared distances of the rows to their nearest centre', 'lower', 'objective'),
+  moved: stepChannels.real(
+    'squared distance the centres moved this step (none before the first step)',
+    undefined,
+    'change',
+  ),
+  centres: withRole('state', stepChannels.float64('the cluster centres', 'k', 'd')),
+  labels: withRole('state', stepChannels.int32('the nearest centre of each row', 'n')),
 }
 
 /**
@@ -215,48 +226,46 @@ export interface SpectralVerbs {
  * @example
  * ```ts
  * import { spectralClustering } from 'omai-engine/cluster'
- * spectralClustering.with({ nClusters: 2, gamma: 1 }).fit({ x: [[0], [0.1], [0.2], [5], [5.1], [5.2]] }).params.labels.length // => 6
+ * spectralClustering({ nClusters: 2, gamma: 1 }).fit({ x: [[0], [0.1], [0.2], [5], [5.1], [5.2]] }).params.labels.length // => 6
  * ```
  */
-export const spectralClustering: ReferenceClusterer<
-  SpectralClusteringHyper,
-  LloydState,
-  SpectralClusteringParams,
-  SpectralVerbs,
-  LloydFitChannels
-> = observable<
-  SpectralClusteringHyper,
-  LloydState,
-  SpectralClusteringParams,
-  SpectralVerbs,
-  never,
-  ClustererAnswers,
-  LloydFitChannels,
-  NearestPredictChannels
->({
-  name: 'cluster/spectral',
-  kind: 'clusterer',
-  defaults: { nClusters: 2, affinity: 'rbf', nNeighbors: 10, gamma: 1, nInit: 4 },
-  hyperSpace: (h) =>
-    dict({
-      nClusters: int(2, 20, { default: h.nClusters, label: 'clusters' }),
-      affinity: choice(['rbf', 'nearest_neighbors'] as const, { default: h.affinity }),
-      nNeighbors: int(2, 50, { default: h.nNeighbors, label: 'neighbours' }),
-      gamma: real(1e-3, 100, { log: true, default: h.gamma, label: 'kernel gamma' }),
-    }),
-  algorithm: (data, h, key) =>
-    spectralClusteringAlgorithm(
-      data.x,
-      { nClusters: h.nClusters, affinity: h.affinity, nNeighbors: h.nNeighbors, gamma: h.gamma },
-      key,
-    ),
-  maxSteps: () => 300,
-  restarts: { count: (h) => h.nInit, better: (a, b) => a.inertia < b.inertia },
-  params: (s, data) => {
-    const m = matrixView(data.x, 'spectralClustering')
-    return { labels: s.labels, data: toRows(m.data, m.n, m.d) }
-  },
-  channels: { fit: LLOYD_FIT, predict: nearestPredict('training row') },
-  chain: (p) => nearestChain(p.data, p.labels, Number.POSITIVE_INFINITY, 'euclidean', p.data[0]?.length ?? 0),
-  verbs: (_p, _h, chain) => predictVerbs(chain),
-})
+export const spectralClustering: EstimatorFactory<
+  ReferenceClusterer<SpectralClusteringHyper, LloydState, SpectralClusteringParams, SpectralVerbs, LloydFitChannels>
+> = estimatorFactory(
+  observable<
+    SpectralClusteringHyper,
+    LloydState,
+    SpectralClusteringParams,
+    SpectralVerbs,
+    never,
+    ClustererAnswers,
+    LloydFitChannels,
+    NearestPredictChannels
+  >({
+    name: 'cluster/spectral',
+    kind: 'clusterer',
+    defaults: { nClusters: 2, affinity: 'rbf', nNeighbors: 10, gamma: 1, nInit: 4 },
+    hyperSpace: (h) =>
+      dict({
+        nClusters: int(2, 20, { default: h.nClusters, label: 'clusters' }),
+        affinity: choice(['rbf', 'nearest_neighbors'] as const, { default: h.affinity }),
+        nNeighbors: int(2, 50, { default: h.nNeighbors, label: 'neighbours' }),
+        gamma: real(1e-3, 100, { log: true, default: h.gamma, label: 'kernel gamma' }),
+      }),
+    algorithm: (data, h, key) =>
+      spectralClusteringAlgorithm(
+        data.x,
+        { nClusters: h.nClusters, affinity: h.affinity, nNeighbors: h.nNeighbors, gamma: h.gamma },
+        key,
+      ),
+    maxSteps: () => 300,
+    restarts: { count: (h) => h.nInit, better: (a, b) => a.inertia < b.inertia },
+    params: (s, data) => {
+      const m = matrixView(data.x, 'spectralClustering')
+      return { labels: s.labels, data: toRows(m.data, m.n, m.d) }
+    },
+    channels: { fit: LLOYD_FIT, predict: nearestPredict('training row') },
+    chain: (p) => nearestChain(p.data, p.labels, Number.POSITIVE_INFINITY, 'euclidean', p.data[0]?.length ?? 0),
+    verbs: (_p, _h, chain) => predictVerbs(chain),
+  }),
+)

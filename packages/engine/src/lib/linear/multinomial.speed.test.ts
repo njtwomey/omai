@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { matrixView } from '../learn/index.ts'
+import { matrixView } from '../estimator/index.ts'
 import { flatObjective } from '../optim/index.ts'
 import { key, normal, randint } from '../random/index.ts'
 import { add, mul, reshape, toFlat } from '../tensor/index.ts'

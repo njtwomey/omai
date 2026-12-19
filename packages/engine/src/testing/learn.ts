@@ -4,9 +4,9 @@
 // adding model families to the library.
 import { describe, expect, it } from 'vitest'
 import { argmaxOf, maxOf } from '../lib/base/index.ts'
-import { defineEstimator, NOTHING_TO_OBSERVE } from '../lib/learn/bases/defined.ts'
-import type { Estimator, Fitted, LearnData } from '../lib/learn/estimator.ts'
-import { encodeLabels, matrixView, sampleWeightsOf, targetVector } from '../lib/learn/validation.ts'
+import { defineEstimator, NOTHING_TO_OBSERVE } from '../lib/estimator/bases/defined.ts'
+import type { Estimator, Fitted, LearnData } from '../lib/estimator/estimator.ts'
+import { encodeLabels, matrixView, sampleWeightsOf, targetVector } from '../lib/estimator/validation.ts'
 import { pinv, solve } from '../lib/numerics/linalg/index.ts'
 import { dict, real } from '../lib/space/index.ts'
 import { fromStorage, matmul, type Tensor, type TensorLike, toFlat, type Value } from '../lib/tensor/index.ts'

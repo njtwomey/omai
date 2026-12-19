@@ -4,7 +4,9 @@ import {
   contractSchema,
   type MetricQuantity,
   metricsOfQuantity,
-  recorder,
+  policies,
+  type RunEvent,
+  runTree,
   type TraceSchema,
 } from '../trace/index.ts'
 import { ardAlgorithm } from './ard.ts'
@@ -22,6 +24,12 @@ const design = designOf({ x, y }, 'quantity test')
 /** The names an algorithm's declared schema gives a quantity. */
 const declared = (algorithm: { readonly schema?: TraceSchema }, quantity: MetricQuantity): string[] =>
   metricsOfQuantity(algorithm.schema ?? channels({}), quantity)
+
+/** A run event read as a root: without its parent. */
+function withoutParent(e: RunEvent): RunEvent {
+  const { parent: _parent, ...rest } = e
+  return rest
+}
 
 describe('the quantities the linear estimators declare', () => {
   it('the evidence of the Bayesian models is tagged, in the schema and in the contract', () => {
@@ -51,9 +59,14 @@ describe('the quantities the linear estimators declare', () => {
   it('the estimator asks for its objective by quantity whichever solver it was given', () => {
     const data = { x: t.map((v, i) => [Math.sin(i), v]), y: t.map((_, i) => (Math.sin(3 * i) > 0 ? 1 : 0)) }
     const names = (solver: 'irls' | { kind: 'lbfgs' }): Record<string, string[]> => {
-      const rec = recorder()
-      linearModel({ family: 'binomial', alpha: 0.01, l1Ratio: 0, solver }).fit(data, { tracer: rec })
-      const run = rec.run()
+      // The solver's own run, inside the fit's.
+      const tape = linearModel({ family: 'binomial', alpha: 0.01, l1Ratio: 0, solver }).fit(data, {
+        inner: policies.debug,
+      }).run
+      const solverRun = runTree(tape)[0]?.children[0]?.run.runId
+      // Read as a run of its own: its run event without the parent.
+      const events = tape.events.filter((e) => e.runId === solverRun)
+      const run = { ...tape, events: events.map((e) => (e.type === 'run' ? withoutParent(e) : e)) }
       return Object.fromEntries(
         (['objective', 'stationarity', 'change', 'evaluations'] as const).map((q) => [q, metricsOfQuantity(run, q)]),
       )

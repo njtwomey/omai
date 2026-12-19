@@ -179,7 +179,7 @@ describe('the least-squares classifiers', () => {
   it('is kernel ridge on plus and minus one targets for the kernel ridge classifier', () => {
     const alpha = 0.7
     const clf = kernelRidgeClassifier({ gamma: 0.4, alpha }).fit({ x, y })
-    const reg = kernelRidge.with({ kernel: 'rbf', gamma: 0.4, alpha }).fit({ x, y: y.map((v) => (v === 1 ? 1 : -1)) })
+    const reg = kernelRidge({ kernel: 'rbf', gamma: 0.4, alpha }).fit({ x, y: y.map((v) => (v === 1 ? 1 : -1)) })
     expect(maxDiff(toFlat(clf.decisionFunction(test.x)), toFlat(reg.predict(test.x)))).toBeLessThan(1e-9)
   })
 

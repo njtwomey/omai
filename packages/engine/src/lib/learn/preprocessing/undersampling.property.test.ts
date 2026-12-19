@@ -1,12 +1,12 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { rows } from '../../../testing/learn.ts'
+import type { Resampled, Resampler } from '../../estimator/bases/resampler.ts'
 import { key } from '../../random/index.ts'
 import { fromStorage, toFlat } from '../../tensor/index.ts'
 import { stratifiedKFold } from '../model-selection/splitters.ts'
 import { naiveBayes } from '../naive-bayes.ts'
 import { chainResamplers } from './combined.ts'
-import type { Resampled, Resampler } from './resampler.ts'
 import { randomUnderSampler } from './resampling.ts'
 import {
   allKnn,

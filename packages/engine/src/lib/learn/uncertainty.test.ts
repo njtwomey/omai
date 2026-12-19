@@ -111,12 +111,8 @@ describe('uncertainty', () => {
     const same = deepEnsemble(leastSquares(), { x, y }, { members: 3, key: key(1) })
     expect(toFlat(same.predict([[8]]).epistemicVariance)[0]).toBeCloseTo(0, 20)
 
-    const alg = deepEnsembleAlgorithm(
-      leastSquares(),
-      { x, y },
-      { members: 4, bootstrap: true, key: key(2), evaluation: [[0], [8]] },
-    )
-    const run = runAlgorithm(alg, { maxSteps: 3 })
+    const alg = deepEnsembleAlgorithm(leastSquares(), { x, y }, { members: 4, bootstrap: true, evaluation: [[0], [8]] })
+    const run = runAlgorithm(alg, { maxSteps: 3, key: key(2) })
     expect(run.state.members.length).toBe(3)
     expect(run.state.disagreement).toBeGreaterThan(0)
     const back = decodeState(alg, JSON.parse(JSON.stringify(encodeState(alg, run.state))))
@@ -157,7 +153,7 @@ describe('uncertainty', () => {
       12,
     )
 
-    const alg = mcDropoutAlgorithm((k) => normal(k, [2]), { passes: 4, key: key(3) })
+    const alg = mcDropoutAlgorithm((k) => normal(k, [2]), { passes: 4 })
     const run = runAlgorithm(alg, { maxSteps: 4, key: key(3) })
     const json = encodeState(alg, run.state)
     expect(json).toBeDefined()

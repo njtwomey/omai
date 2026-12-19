@@ -6,7 +6,8 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { type ClustererAnswers, matrixView, observable } from '../learn/index.ts'
+import { type ClustererAnswers, matrixView, observable } from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { cholesky, choSolve } from '../numerics/linalg/index.ts'
 import { proxL1 } from '../optim/index.ts'
 import { type Key, key as keyOf, split, uniform } from '../random/index.ts'
@@ -40,26 +41,17 @@ import {
   where,
   zeros,
 } from '../tensor/index.ts'
-import {
-  type Algorithm,
-  type ChannelTable,
-  type CountSteps,
-  channels,
-  divergedIfNotFinite,
-  type ObservationOf,
-  type RealSteps,
-  runAlgorithm,
-  stepChannels,
-  type TensorSteps,
-} from '../trace/index.ts'
+import { type Algorithm, channelSchema, divergedIfNotFinite, type ObservationOf, runAlgorithm } from '../trace/index.ts'
 import { nearestChain, predictVerbs } from './_chains.ts'
 import { clusterCount, rowsTensor } from './_support.ts'
 import {
   type NearestPredictChannels,
   nearestPredict,
   type ReferenceClusterer,
+  type SparseSubspaceChannels,
   SUBSPACE_FIT,
   type SubspaceFitChannels,
+  sparseSubspaceChannels,
 } from './channels.ts'
 import { initialCentres, lloydAlgorithm } from './kmeans.ts'
 import { spectralClusteringEmbedding } from './spectral.ts'
@@ -98,35 +90,6 @@ export interface SubspaceClusteringState {
   readonly nonzeros: number
   /** The seed of the k-means on the embedding. */
   readonly seed: number
-}
-
-/** What {@link sparseSubspaceAlgorithm} writes. */
-export interface SparseSubspaceChannels {
-  readonly objective: RealSteps
-  readonly primalResidual: RealSteps
-  readonly dualResidual: RealSteps
-  readonly nonzeros: CountSteps
-  readonly coefficients: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link sparseSubspaceAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { sparseSubspaceChannels } from 'omai-engine/cluster'
- * Object.keys(sparseSubspaceChannels)[0] // => 'objective'
- * ```
- */
-export const sparseSubspaceChannels: ChannelTable<SparseSubspaceChannels> = {
-  objective: stepChannels.real(
-    'the l1 norm of the coefficients plus the weighted squared reconstruction error',
-    'lower',
-  ),
-  primalResidual: stepChannels.real('how far the two copies of the coefficients are apart', 'lower'),
-  dualResidual: stepChannels.real('the largest change of a coefficient in this step', 'lower'),
-  nonzeros: stepChannels.integer('coefficients that are not zero', 'lower'),
-  coefficients: stepChannels.float64('the weight of each row (row) in representing each row (column)', 'n', 'n'),
 }
 
 /** The data as a `[n, d]` tensor, each row scaled to unit length when asked. */
@@ -194,33 +157,7 @@ export function sparseSubspaceAlgorithm(
   return {
     name: 'sparse-subspace',
     config: { n, d, lambda, rho, affine, tol },
-    schema: channels({
-      metrics: {
-        objective: {
-          description: sparseSubspaceChannels.objective.description,
-          direction: 'lower',
-          quantity: 'objective',
-        },
-        primalResidual: {
-          description: sparseSubspaceChannels.primalResidual.description,
-          direction: 'lower',
-          quantity: 'stationarity',
-        },
-        dualResidual: {
-          description: sparseSubspaceChannels.dualResidual.description,
-          direction: 'lower',
-          quantity: 'change',
-        },
-        nonzeros: { description: sparseSubspaceChannels.nonzeros.description, direction: 'lower' },
-      },
-      tensors: {
-        coefficients: {
-          role: 'state',
-          description: sparseSubspaceChannels.coefficients.description,
-          shape: ['n', 'n'],
-        },
-      },
-    }),
+    schema: channelSchema(sparseSubspaceChannels),
     init: (draws) => ({
       a: square2d(),
       c: square2d(),
@@ -342,52 +279,56 @@ export interface SparseSubspaceVerbs {
  * import { sparseSubspaceClustering } from 'omai-engine/cluster'
  * // Three points on each of two lines that cross at the origin.
  * const x = [[1, 0], [2, 0], [-1, 0], [0, 1], [0, 3], [0, -2]]
- * const f = sparseSubspaceClustering.with({ nClusters: 2 }).fit({ x })
+ * const f = sparseSubspaceClustering({ nClusters: 2 }).fit({ x })
  * new Set(f.params.labels.slice(0, 3)).size // => 1
  * f.params.labels[0] !== f.params.labels[3] // => true
  * ```
  */
-export const sparseSubspaceClustering: ReferenceClusterer<
-  SparseSubspaceHyper,
-  SubspaceClusteringState,
-  SparseSubspaceParams,
-  SparseSubspaceVerbs,
-  SubspaceFitChannels
-> = observable<
-  SparseSubspaceHyper,
-  SubspaceClusteringState,
-  SparseSubspaceParams,
-  SparseSubspaceVerbs,
-  never,
-  ClustererAnswers,
-  SubspaceFitChannels,
-  NearestPredictChannels
->({
-  name: 'cluster/sparse-subspace',
-  kind: 'clusterer',
-  defaults: { nClusters: 2, alpha: 20, affine: false, normalise: true, tol: 2e-4, maxIter: 300 },
-  hyperSpace: (h) =>
-    dict({
-      nClusters: clusterCount(h.nClusters),
-      alpha: real(1.01, 1000, { log: true, default: h.alpha, label: 'fidelity' }),
-      affine: bool({ default: h.affine }),
-      maxIter: int(1, 10_000, { default: h.maxIter, label: 'iterations' }),
-    }),
-  algorithm: (data, h) =>
-    sparseSubspaceAlgorithm(data.x, { alpha: h.alpha, affine: h.affine, normalise: h.normalise, tol: h.tol }),
-  maxSteps: (h) => h.maxIter,
-  params: (s, data, h) => {
-    const m = matrixView(data.x, 'sparseSubspaceClustering')
-    const affinity = affinityOf(s.c)
-    return {
-      labels: partition(affinity, m.n, h.nClusters, keyOf(s.seed)),
-      // Fitted parameters are plain JSON, so the matrices are written out here.
-      coefficients: toArray(swapaxes(s.c, 0, 1)) as number[][],
-      affinity: toArray(affinity) as number[][],
-      data: toArray(rowsTensor(m)) as number[][],
-    }
-  },
-  channels: { fit: SUBSPACE_FIT, predict: nearestPredict('training row') },
-  chain: (p) => nearestChain(p.data, p.labels, Number.POSITIVE_INFINITY, 'euclidean', p.data[0]?.length ?? 0),
-  verbs: (_p, _h, chain) => predictVerbs(chain),
-})
+export const sparseSubspaceClustering: EstimatorFactory<
+  ReferenceClusterer<
+    SparseSubspaceHyper,
+    SubspaceClusteringState,
+    SparseSubspaceParams,
+    SparseSubspaceVerbs,
+    SubspaceFitChannels
+  >
+> = estimatorFactory(
+  observable<
+    SparseSubspaceHyper,
+    SubspaceClusteringState,
+    SparseSubspaceParams,
+    SparseSubspaceVerbs,
+    never,
+    ClustererAnswers,
+    SubspaceFitChannels,
+    NearestPredictChannels
+  >({
+    name: 'cluster/sparse-subspace',
+    kind: 'clusterer',
+    defaults: { nClusters: 2, alpha: 20, affine: false, normalise: true, tol: 2e-4, maxIter: 300 },
+    hyperSpace: (h) =>
+      dict({
+        nClusters: clusterCount(h.nClusters),
+        alpha: real(1.01, 1000, { log: true, default: h.alpha, label: 'fidelity' }),
+        affine: bool({ default: h.affine }),
+        maxIter: int(1, 10_000, { default: h.maxIter, label: 'iterations' }),
+      }),
+    algorithm: (data, h) =>
+      sparseSubspaceAlgorithm(data.x, { alpha: h.alpha, affine: h.affine, normalise: h.normalise, tol: h.tol }),
+    maxSteps: (h) => h.maxIter,
+    params: (s, data, h) => {
+      const m = matrixView(data.x, 'sparseSubspaceClustering')
+      const affinity = affinityOf(s.c)
+      return {
+        labels: partition(affinity, m.n, h.nClusters, keyOf(s.seed)),
+        // Fitted parameters are plain JSON, so the matrices are written out here.
+        coefficients: toArray(swapaxes(s.c, 0, 1)) as number[][],
+        affinity: toArray(affinity) as number[][],
+        data: toArray(rowsTensor(m)) as number[][],
+      }
+    },
+    channels: { fit: SUBSPACE_FIT, predict: nearestPredict('training row') },
+    chain: (p) => nearestChain(p.data, p.labels, Number.POSITIVE_INFINITY, 'euclidean', p.data[0]?.length ?? 0),
+    verbs: (_p, _h, chain) => predictVerbs(chain),
+  }),
+)

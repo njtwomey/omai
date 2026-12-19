@@ -7,6 +7,9 @@
  */
 
 import { meanOf, OmaiError } from '../../base/index.ts'
+import { resolveKey } from '../../context/index.ts'
+import { type CallOptions, type Estimator, type LearnData, requireVerb } from '../../estimator/estimator.ts'
+import { rowsOf, takeData, targetVector } from '../../estimator/validation.ts'
 import { bootstrapIndices, foldIn } from '../../random/index.ts'
 import { asTensor, isTensor, type TensorLike, toFlat } from '../../tensor/index.ts'
 import {
@@ -14,7 +17,7 @@ import {
   type ChannelTable,
   type Contract,
   type CountSteps,
-  channels,
+  channelSchema,
   defineContract,
   type ObservationOf,
   type RealSteps,
@@ -25,9 +28,7 @@ import {
   stepChannels,
   withContract,
 } from '../../trace/index.ts'
-import { innerFitOptions, keyFor, runOptionsFor } from '../_shared.ts'
-import { type Estimator, type FitOptions, type LearnData, requireVerb } from '../estimator.ts'
-import { rowsOf, takeData, targetVector } from '../validation.ts'
+import { innerFitOptions, runOptionsFor } from '../_shared.ts'
 import { scoresFromJson, scoresToJson } from './_state.ts'
 
 /**
@@ -230,7 +231,7 @@ export function oneStandardErrorRule(
 }
 
 /** Options of {@link bootstrap632}. */
-export interface Bootstrap632Options extends FitOptions {
+export interface Bootstrap632Options extends CallOptions {
   /** Bootstrap replicates (default 200). */
   readonly nBootstraps?: number
   /** The pointwise loss (default squared error for regressors, 0-1 for classifiers). */
@@ -324,22 +325,17 @@ function bootstrapRun(estimator: Estimator, data: LearnData, options: Bootstrap6
     (estimator.kind === 'classifier'
       ? (a: number, b: number) => (a === b ? 0 : 1)
       : (a: number, b: number) => (a - b) ** 2)
-  const key = keyFor(options, 'bootstrap632')
+  const key = resolveKey(options, 'bootstrap632')
   const full = estimator.fit(data, innerFitOptions(options, foldIn(key, 0), options.parent, true))
   const fullPred = toFlat(requireVerb(full, 'predict', 'bootstrap632')(data.x))
   const trainingError = meanOf(Array.from(y, (v, i) => loss(v, fullPred[i] ?? 0)))
   const algorithm: Algorithm<BootstrapState, BootstrapPath> = {
     name: 'bootstrap-632',
     config: { estimator: estimator.name, nBootstraps: nBoot, plus: options.plus === true },
-    schema: withContract(
-      channels({
-        metrics: { outOfBag: { description: bootstrap632Channels.outOfBag.description, direction: 'lower' } },
-      }),
-      bootstrapContract,
-    ),
+    schema: withContract(channelSchema(bootstrap632Channels), bootstrapContract),
     init: () => ({ done: 0, sum: new Array<number>(n).fill(0), count: new Array<number>(n).fill(0) }),
     step: (s, ctx) => {
-      const rows = toFlat(bootstrapIndices(foldIn(key, 1 + s.done), n))
+      const rows = toFlat(bootstrapIndices(ctx.key, n))
       const inBag = new Uint8Array(n)
       for (const r of rows) inBag[r] = 1
       const oob = Array.from({ length: n }, (_, i) => i).filter((i) => inBag[i] === 0)
@@ -390,7 +386,7 @@ function bootstrapRun(estimator: Estimator, data: LearnData, options: Bootstrap6
  * @example
  * ```ts
  * import { bootstrap632Algorithm } from 'omai-engine/learn/model-selection'
- * import { defineEstimator, NOTHING_TO_OBSERVE, rowsOf } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE, rowsOf } from 'omai-engine/estimator'
  * import { runAlgorithm } from 'omai-engine/trace'
  * import { full } from 'omai-engine/tensor'
  * const zero = defineEstimator({ name: 'zero', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: () => ({ predict: (x) => full([rowsOf(x)], 0) }) }, {})
@@ -420,7 +416,7 @@ export function bootstrap632Algorithm(
  * @example
  * ```ts
  * import { bootstrap632 } from 'omai-engine/learn/model-selection'
- * import { defineEstimator, NOTHING_TO_OBSERVE, rowsOf } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE, rowsOf } from 'omai-engine/estimator'
  * import { full } from 'omai-engine/tensor'
  * const zero = defineEstimator({ name: 'zero', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: () => ({ predict: (x) => full([rowsOf(x)], 0) }) }, {})
  * bootstrap632(zero, { x: [[0], [1], [2], [3]], y: [1, 1, 1, 1] }, { nBootstraps: 20 }).error // => 1

@@ -23,7 +23,7 @@ describe('svr against scikit-learn (libsvm)', () => {
         ...(p['degree'] === undefined ? {} : { degree: p['degree'] as number }),
         ...(p['coef0'] === undefined ? {} : { coef0: p['coef0'] as number }),
       }
-      const fitted = svr.with(hyper).fit({ x, y, ...(weights === undefined ? {} : { weights }) }, { explain: false })
+      const fitted = svr(hyper).fit({ x, y, ...(weights === undefined ? {} : { weights }) }, { explain: false })
       expectMatches(tensor(fitted.params.supportIndex), out['support'], 0, 0, `${c.name} support_`)
       expectMatches(tensor([fitted.params.coef]), out['dualCoef'], c.rtol, c.atol, `${c.name} dual_coef_`)
       expectMatches(tensor([fitted.params.intercept]), out['intercept'], c.rtol, c.atol, `${c.name} intercept_`)

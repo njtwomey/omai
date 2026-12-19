@@ -14,36 +14,38 @@ import {
   observable,
   type PredictChain,
   type TransformerAnswers,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { linalg } from '../numerics/index.ts'
 import { normal } from '../random/index.ts'
 import { bool, choice, dict, int, real } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
-  type ChannelTable,
-  type CountSteps,
-  channels,
+  channelSchema,
   divergedIfNotFinite,
   type ObservationOf,
-  type RealSteps,
   type Step,
-  stepChannels,
   steps,
-  type TensorSteps,
 } from '../trace/index.ts'
 import { projectionChain, projectionSteps } from './_chains.ts'
 import { centred, columnMeans, flipSigns, mm, namingData, reconstruct, thinSvd, tr } from './_linear.ts'
 import {
   INCREMENTAL_PCA_FIT,
+  type IncrementalPcaChannels,
   type IncrementalPcaFitChannels,
+  incrementalPcaChannels,
   type ObservableTransformer,
   PCA_FIT,
   PCA_SOLVER_FIT,
+  type PcaChannels,
   type PcaFitChannels,
   type PcaSolverFitChannels,
+  type PowerPcaChannels,
   PROJECTION_PREDICT,
   type ProjectionPredictChannels,
+  pcaChannels,
+  powerPcaChannels,
   SPARSE_PCA_PREDICT,
   type SparsePcaPredictChannels,
 } from './channels.ts'
@@ -90,71 +92,10 @@ export interface ProjectionVerbs {
 /** A fitted PCA. */
 export type FittedPca = Fitted<PcaParams> & ProjectionVerbs
 
-/** What {@link pcaSvdAlgorithm} and {@link sparsePcaAlgorithm} write. */
-export interface PcaChannels {
-  readonly explained: RealSteps
-  readonly found: CountSteps
-  readonly components: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link pcaSvdAlgorithm} and {@link sparsePcaAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { pcaChannels } from 'omai-engine/decomposition'
- * Object.keys(pcaChannels) // => ['explained', 'found', 'components']
- * ```
- */
-export const pcaChannels: ChannelTable<PcaChannels> = {
-  explained: stepChannels.real('the share of the variance explained by the components found so far'),
-  found: stepChannels.integer('the number of components found'),
-  components: stepChannels.float64('the principal axes found so far', 'k', 'd'),
-}
-
-const pcaSchema = channels({
-  metrics: {
-    explained: { description: pcaChannels.explained.description },
-    found: { description: pcaChannels.found.description },
-  },
-  tensors: { components: { role: 'state', description: pcaChannels.components.description, shape: ['k', 'd'] } },
-})
-
-/** What {@link powerPcaAlgorithm} writes. */
-export interface PowerPcaChannels {
-  readonly explained: RealSteps
-  readonly found: CountSteps
-  readonly rounds: RealSteps
-  readonly change: RealSteps
-  readonly components: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link powerPcaAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { powerPcaChannels } from 'omai-engine/decomposition'
- * Object.keys(powerPcaChannels) // => ['explained', 'found', 'rounds', 'change', 'components']
- * ```
- */
-export const powerPcaChannels: ChannelTable<PowerPcaChannels> = {
-  explained: stepChannels.real('the share of the variance explained by the components found so far'),
-  found: stepChannels.integer('the number of components found'),
-  rounds: stepChannels.real('power iterations that found the component of this step'),
-  change: stepChannels.real('how far the iterate moved in the last of them', 'lower'),
-  components: stepChannels.float64('the principal axes found so far', 'k', 'd'),
-}
+const pcaSchema = channelSchema(pcaChannels)
 
 /** Power iteration also says how much work each component took. */
-const powerSchema = channels({
-  ...pcaSchema,
-  metrics: {
-    ...pcaSchema.metrics,
-    rounds: { description: powerPcaChannels.rounds.description },
-    change: { description: powerPcaChannels.change.description, direction: 'lower', quantity: 'change' },
-  },
-})
+const powerSchema = channelSchema(powerPcaChannels)
 
 const observePca = (s: PcaState, d: number): ObservationOf<PcaChannels> => ({
   metrics: {
@@ -497,11 +438,13 @@ const paramsOf = (s: PcaState, whiten: boolean): PcaParams => ({
  * @example
  * ```ts
  * import { pca } from 'omai-engine/decomposition'
- * const fit = pca.with({ nComponents: 1 }).fit({ x: [[-2, 0], [-1, 0.1], [1, -0.1], [2, 0]] })
+ * const fit = pca({ nComponents: 1 }).fit({ x: [[-2, 0], [-1, 0.1], [1, -0.1], [2, 0]] })
  * fit.params.explainedVarianceRatio[0] // => 0.998404
  * ```
  */
-export const pca: ObservableTransformer<PcaHyper, PcaState, PcaParams, ProjectionVerbs, PcaSolverFitChannels> =
+export const pca: EstimatorFactory<
+  ObservableTransformer<PcaHyper, PcaState, PcaParams, ProjectionVerbs, PcaSolverFitChannels>
+> = estimatorFactory(
   observable<
     PcaHyper,
     PcaState,
@@ -533,7 +476,8 @@ export const pca: ObservableTransformer<PcaHyper, PcaState, PcaParams, Projectio
     channels: { fit: PCA_SOLVER_FIT, predict: PROJECTION_PREDICT },
     chain: (p) => pcaChain(p),
     verbs: (p, _h, chain) => pcaVerbs(p, 'pca', chain),
-  })
+  }),
+)
 
 // ---------------------------------------------------------------------------------------------------------------
 // Incremental PCA
@@ -573,28 +517,6 @@ export function batchRanges(n: number, size: number, min = 0): [number, number][
   return out
 }
 
-/** What {@link incrementalPcaAlgorithm} writes. */
-export interface IncrementalPcaChannels {
-  readonly seen: RealSteps
-  readonly explained: RealSteps
-  readonly components: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link incrementalPcaAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { incrementalPcaChannels } from 'omai-engine/decomposition'
- * Object.keys(incrementalPcaChannels) // => ['seen', 'explained', 'components']
- * ```
- */
-export const incrementalPcaChannels: ChannelTable<IncrementalPcaChannels> = {
-  seen: stepChannels.real('the rows folded in so far'),
-  explained: stepChannels.real('the share of the variance explained by the components'),
-  components: stepChannels.float64('the principal axes so far', 'k', 'd'),
-}
-
 /**
  * Incremental PCA (Ross et al. 2008; sklearn.decomposition.IncrementalPCA) as a traced {@link Algorithm}: each step
  * folds one batch into the running mean, variance and SVD (the previous axes scaled by their singular values, the
@@ -622,15 +544,7 @@ export function incrementalPcaAlgorithm(
   return {
     name: 'incremental-pca',
     config: { k, batches: batches.length },
-    schema: channels({
-      metrics: {
-        seen: { description: incrementalPcaChannels.seen.description },
-        explained: { description: incrementalPcaChannels.explained.description },
-      },
-      tensors: {
-        components: { role: 'state', description: incrementalPcaChannels.components.description, shape: ['k', 'd'] },
-      },
-    }),
+    schema: channelSchema(incrementalPcaChannels),
     init: () => ({
       ...emptyState(new Array<number>(d).fill(0), 1),
       seen: 0,
@@ -709,52 +623,50 @@ export interface IncrementalPcaHyper {
  * ```ts
  * import { incrementalPca } from 'omai-engine/decomposition'
  * const x = [[-2, 0], [-1, 0.1], [1, -0.1], [2, 0], [3, 0.2], [-3, -0.2]]
- * incrementalPca.with({ nComponents: 1, batchSize: 3 }).fit({ x }).params.components.length // => 1
+ * incrementalPca({ nComponents: 1, batchSize: 3 }).fit({ x }).params.components.length // => 1
  * ```
  */
-export const incrementalPca: ObservableTransformer<
-  IncrementalPcaHyper,
-  IncrementalPcaState,
-  PcaParams,
-  ProjectionVerbs,
-  IncrementalPcaFitChannels
-> = observable<
-  IncrementalPcaHyper,
-  IncrementalPcaState,
-  PcaParams,
-  ProjectionVerbs,
-  never,
-  TransformerAnswers,
-  IncrementalPcaFitChannels,
-  ProjectionPredictChannels
->({
-  name: 'decomposition/incremental-pca',
-  kind: 'transformer',
-  defaults: { nComponents: 2, batchSize: null, whiten: false },
-  // With `batchSize: null` (5 d rows, the default) the batch size is not a knob of the space.
-  hyperSpace: (h) =>
-    dict({
-      nComponents: int(1, 50, { default: h.nComponents, label: 'components' }),
-      ...(h.batchSize === null
-        ? {}
-        : { batchSize: int(2, Math.max(1000, h.batchSize), { default: h.batchSize, label: 'batch size' }) }),
-    }),
-  algorithm: (data, h) => {
-    const m = matrixView(data.x, 'incrementalPca', { minSamples: 2 })
-    const batches = batchRanges(m.n, h.batchSize ?? 5 * m.d, h.nComponents)
-    if (batches.some(([a, b]) => b - a < h.nComponents))
-      throw new OmaiError('value', 'incrementalPca: every batch needs at least nComponents rows')
-    return incrementalPcaAlgorithm(data.x, h.nComponents, batches)
-  },
-  maxSteps: (h, data) => {
-    const m = matrixView(data.x, 'incrementalPca', { minSamples: 2 })
-    return batchRanges(m.n, h.batchSize ?? 5 * m.d, h.nComponents).length
-  },
-  params: (s, _data, h) => paramsOf(s, h.whiten),
-  channels: { fit: INCREMENTAL_PCA_FIT, predict: PROJECTION_PREDICT },
-  chain: (p) => pcaChain(p),
-  verbs: (p, _h, chain) => pcaVerbs(p, 'incrementalpca', chain),
-})
+export const incrementalPca: EstimatorFactory<
+  ObservableTransformer<IncrementalPcaHyper, IncrementalPcaState, PcaParams, ProjectionVerbs, IncrementalPcaFitChannels>
+> = estimatorFactory(
+  observable<
+    IncrementalPcaHyper,
+    IncrementalPcaState,
+    PcaParams,
+    ProjectionVerbs,
+    never,
+    TransformerAnswers,
+    IncrementalPcaFitChannels,
+    ProjectionPredictChannels
+  >({
+    name: 'decomposition/incremental-pca',
+    kind: 'transformer',
+    defaults: { nComponents: 2, batchSize: null, whiten: false },
+    // With `batchSize: null` (5 d rows, the default) the batch size is not a knob of the space.
+    hyperSpace: (h) =>
+      dict({
+        nComponents: int(1, 50, { default: h.nComponents, label: 'components' }),
+        ...(h.batchSize === null
+          ? {}
+          : { batchSize: int(2, Math.max(1000, h.batchSize), { default: h.batchSize, label: 'batch size' }) }),
+      }),
+    algorithm: (data, h) => {
+      const m = matrixView(data.x, 'incrementalPca', { minSamples: 2 })
+      const batches = batchRanges(m.n, h.batchSize ?? 5 * m.d, h.nComponents)
+      if (batches.some(([a, b]) => b - a < h.nComponents))
+        throw new OmaiError('value', 'incrementalPca: every batch needs at least nComponents rows')
+      return incrementalPcaAlgorithm(data.x, h.nComponents, batches)
+    },
+    maxSteps: (h, data) => {
+      const m = matrixView(data.x, 'incrementalPca', { minSamples: 2 })
+      return batchRanges(m.n, h.batchSize ?? 5 * m.d, h.nComponents).length
+    },
+    params: (s, _data, h) => paramsOf(s, h.whiten),
+    channels: { fit: INCREMENTAL_PCA_FIT, predict: PROJECTION_PREDICT },
+    chain: (p) => pcaChain(p),
+    verbs: (p, _h, chain) => pcaVerbs(p, 'incrementalpca', chain),
+  }),
+)
 
 // ---------------------------------------------------------------------------------------------------------------
 // Sparse PCA
@@ -963,46 +875,43 @@ function sparseProjectionChain(p: PcaParams, ridge: number): Chain<TransformerAn
  * ```ts
  * import { sparsePca } from 'omai-engine/decomposition'
  * const x = [[-2, -2, 0.1], [-1, -1, -0.1], [1, 1, 0.1], [2, 2, -0.1]]
- * sparsePca.with({ nComponents: 1, alpha: 0.6 }).fit({ x }).params.components.length // => 1
+ * sparsePca({ nComponents: 1, alpha: 0.6 }).fit({ x }).params.components.length // => 1
  * ```
  */
-export const sparsePca: ObservableTransformer<
-  SparsePcaHyper,
-  PcaState,
-  PcaParams,
-  SparsePcaVerbs,
-  PcaFitChannels,
-  SparsePcaPredictChannels
-> = observable<
-  SparsePcaHyper,
-  PcaState,
-  PcaParams,
-  SparsePcaVerbs,
-  never,
-  TransformerAnswers,
-  PcaFitChannels,
-  SparsePcaPredictChannels
->({
-  name: 'decomposition/sparse-pca',
-  kind: 'transformer',
-  defaults: { nComponents: 2, alpha: 0.3, ridgeAlpha: 0.01 },
-  hyperSpace: (h) =>
-    dict({
-      nComponents: int(1, 50, { default: h.nComponents, label: 'components' }),
-      alpha: real(0, 0.95, { default: h.alpha, label: 'sparsity' }),
-    }),
-  algorithm: (data, h) => sparsePcaAlgorithm(data.x, h.nComponents, { alpha: h.alpha }),
-  maxSteps: (h) => h.nComponents,
-  params: (s, data) => byVariance(paramsOf(s, false), data.x),
-  channels: { fit: PCA_FIT, predict: SPARSE_PCA_PREDICT },
-  chain: (p, h) => sparseProjectionChain(p, h.ridgeAlpha),
-  verbs: (p, _h, chain) => {
-    const c = p.components
-    return {
-      transform: (x) => chain(x).answers.transformed(),
-      inverseTransform: (z) => reconstruct(z, p.mean, c),
-      nFeaturesIn: p.mean.length,
-      featureNamesOut: () => c.map((_, i) => `sparsepca${i}`),
-    }
-  },
-})
+export const sparsePca: EstimatorFactory<
+  ObservableTransformer<SparsePcaHyper, PcaState, PcaParams, SparsePcaVerbs, PcaFitChannels, SparsePcaPredictChannels>
+> = estimatorFactory(
+  observable<
+    SparsePcaHyper,
+    PcaState,
+    PcaParams,
+    SparsePcaVerbs,
+    never,
+    TransformerAnswers,
+    PcaFitChannels,
+    SparsePcaPredictChannels
+  >({
+    name: 'decomposition/sparse-pca',
+    kind: 'transformer',
+    defaults: { nComponents: 2, alpha: 0.3, ridgeAlpha: 0.01 },
+    hyperSpace: (h) =>
+      dict({
+        nComponents: int(1, 50, { default: h.nComponents, label: 'components' }),
+        alpha: real(0, 0.95, { default: h.alpha, label: 'sparsity' }),
+      }),
+    algorithm: (data, h) => sparsePcaAlgorithm(data.x, h.nComponents, { alpha: h.alpha }),
+    maxSteps: (h) => h.nComponents,
+    params: (s, data) => byVariance(paramsOf(s, false), data.x),
+    channels: { fit: PCA_FIT, predict: SPARSE_PCA_PREDICT },
+    chain: (p, h) => sparseProjectionChain(p, h.ridgeAlpha),
+    verbs: (p, _h, chain) => {
+      const c = p.components
+      return {
+        transform: (x) => chain(x).answers.transformed(),
+        inverseTransform: (z) => reconstruct(z, p.mean, c),
+        nFeaturesIn: p.mean.length,
+        featureNamesOut: () => c.map((_, i) => `sparsepca${i}`),
+      }
+    },
+  }),
+)

@@ -7,9 +7,10 @@
  */
 
 import { OmaiError } from '../../base/index.ts'
+import { resolveKey } from '../../context/index.ts'
 import type { TabularData } from '../../data/index.ts'
 import { type GradientTransformation, multiTransform } from '../../optim/index.ts'
-import { foldIn, type Key, key as makeKey } from '../../random/index.ts'
+import { foldIn, type Key } from '../../random/index.ts'
 import { isValue, type Value } from '../../tensor/index.ts'
 import { Sequential } from '../module/containers.ts'
 import type { Module, Params } from '../module/module.ts'
@@ -115,7 +116,7 @@ export function adaptPretrained(
       'value',
       'adaptPretrained: layer decay applies to the layers a route trains; the probe trains only the head',
     )
-  const base = options.key ?? makeKey(0)
+  const base = resolveKey(options, 'adaptPretrained')
   if (options.pretrained !== undefined) encoder.setParams(options.pretrained)
   if (options.route === 'scratch') encoder.resetParameters(foldIn(base, 1))
   const model = new Sequential(encoder, options.head(foldIn(base, 0)))

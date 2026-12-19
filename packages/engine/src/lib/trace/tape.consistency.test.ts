@@ -392,7 +392,7 @@ describe('library algorithms: k-means and a Gaussian mixture', () => {
 
   it('the states of a mixture session are those of a fresh session advanced as far', () => {
     const { data } = generate(blobs, { key: key(3), knobs: { n: 80, centers: 4, clusterStd: 1.6 } })
-    const make = () => gaussianMixture.with({ nComponents: 3 }).session(data, { key: key(2), logs: 'all' })
+    const make = () => gaussianMixture({ nComponents: 3 }).session(data, { key: key(2), logs: 'all' })
     const s = make()
     s.advance({ steps: 6 })
     expect(readings(s.run())).toEqual(readings(plainOf(s.run())))

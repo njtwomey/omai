@@ -1,5 +1,5 @@
 /**
- * The autoencoder on the trainer base (`learn/bases`): an encoder squeezes each row through a narrow code and a decoder
+ * The autoencoder on the trainer base (`nn/trainer`): an encoder squeezes each row through a narrow code and a decoder
  * rebuilds the row from it, the two trained together on the mean squared reconstruction error. Both are multilayer
  * perceptrons (`nn`'s `mlp`) of mirrored widths, with a linear code and a linear output; with no hidden layers the model
  * is linear, and the best a linear one can do is what PCA does with as many components. Noise on the inputs in training,
@@ -9,6 +9,8 @@
  */
 
 import { OmaiError, range } from '../base/index.ts'
+import type { RegressorAnswers, TransformerAnswers } from '../estimator/bases/observable.ts'
+import type { LearnData } from '../estimator/estimator.ts'
 import { mse } from '../losses/index.ts'
 import {
   Dropout,
@@ -23,6 +25,15 @@ import {
   Tanh,
   type TrainState,
 } from '../nn/index.ts'
+import { type Layer, layersOf, layerTree } from '../nn/trainer/layers.ts'
+import {
+  type NetworkSteps,
+  type ObservableTrainerEstimator,
+  observableTrainer,
+  REGRESSOR_TRAINER_FIT,
+  type RegressorTrainerFitChannels,
+} from '../nn/trainer/observable-trainer.ts'
+import { heldOutRows } from '../nn/trainer/rows.ts'
 import { optimisers } from '../optim/index.ts'
 import { foldIn, type Key, key as makeKey } from '../random/index.ts'
 import { choice, completeOption, dict, int, real, type SpaceValue } from '../space/index.ts'
@@ -39,16 +50,6 @@ import {
 } from '../trace/index.ts'
 import { errorOf, rowErrors } from './_autoencoding.ts'
 import { described } from './_trainer-paths.ts'
-import { heldOut, type Layer, layersOf, under } from './bases/_trainer.ts'
-import type { RegressorAnswers, TransformerAnswers } from './bases/observable.ts'
-import {
-  type NetworkSteps,
-  type ObservableTrainerEstimator,
-  observableTrainer,
-  REGRESSOR_TRAINER_FIT,
-  type RegressorTrainerFitChannels,
-} from './bases/observable-trainer.ts'
-import type { LearnData } from './estimator.ts'
 import { referenceRows } from './kan.ts'
 
 /**
@@ -225,8 +226,8 @@ function halves(model: Module, state: State, h: AutoencoderHyper): AutoencoderVe
     (part: readonly Layer[]) =>
     (x: TensorLike): Tensor =>
       part.reduce<Value>((v, layer) => {
-        const at = { train: false, buffers: under(state.buffers, layer) }
-        return layer.module.apply(under(state.params, layer), v, at)
+        const at = { train: false, buffers: layerTree(state.buffers, layer) }
+        return layer.module.apply(layerTree(state.params, layer), v, at)
       }, asTensor(x) as Value) as Tensor
   const after = codeLayer(h) + 1
   return { transform: through(layers.slice(0, after)), inverseTransform: through(layers.slice(after)) }
@@ -235,7 +236,7 @@ function halves(model: Module, state: State, h: AutoencoderHyper): AutoencoderVe
 /** The minibatch size: the one asked for, else `min(100, n)`; all the training rows for L-BFGS. */
 const batchOf = (h: AutoencoderHyper, data: LearnData): number => {
   const n = asTensor(data.x).shape[0] ?? 0
-  const rows = n - heldOut(n, h.validationFraction)
+  const rows = n - heldOutRows(n, h.validationFraction)
   return h.solver === 'lbfgs' ? rows : Math.min(h.batchSize ?? 100, rows)
 }
 

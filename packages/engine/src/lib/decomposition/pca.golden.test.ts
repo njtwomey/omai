@@ -3,10 +3,10 @@ import { type Tensor, tensor } from '../tensor/index.ts'
 import { incrementalPca, pca } from './pca.ts'
 
 const inc = (x: Tensor, o: Readonly<Record<string, unknown>>) =>
-  incrementalPca.with({ nComponents: o['k'] as number, batchSize: o['batch'] as number }).fit({ x }).params
+  incrementalPca({ nComponents: o['k'] as number, batchSize: o['batch'] as number }).fit({ x }).params
 
 const suite = (solver: 'full' | 'power'): Record<string, CaseFn> => {
-  const fit = (x: Tensor, k: unknown) => pca.with({ nComponents: k as number, solver }).fit({ x })
+  const fit = (x: Tensor, k: unknown) => pca({ nComponents: k as number, solver }).fit({ x })
   return {
     components: ([x], o) => tensor(fit(x, o['k']).params.components),
     variance: ([x], o) => tensor(fit(x, o['k']).params.explainedVariance),
@@ -14,7 +14,7 @@ const suite = (solver: 'full' | 'power'): Record<string, CaseFn> => {
     noise: ([x], o) => fit(x, o['k']).params.noiseVariance,
     scores: ([x], o) => fit(x, o['k']).transform(x),
     score: ([x], o) => fit(x, o['k']).score({ x }),
-    whitened: ([x]) => pca.with({ nComponents: 2, whiten: true, solver }).fit({ x }).transform(x),
+    whitened: ([x]) => pca({ nComponents: 2, whiten: true, solver }).fit({ x }).transform(x),
     ipcaComponents: ([x], o) => tensor(inc(x, o).components),
     ipcaVariance: ([x], o) => tensor(inc(x, o).explainedVariance),
     ipcaRatio: ([x], o) => tensor(inc(x, o).explainedVarianceRatio),

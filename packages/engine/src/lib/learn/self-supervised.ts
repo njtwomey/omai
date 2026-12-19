@@ -11,6 +11,9 @@
 
 import { stopGradient } from '../autodiff/index.ts'
 import { OmaiError, range } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
+import type { RegressorAnswers, TransformerAnswers } from '../estimator/bases/observable.ts'
+import type { LearnData } from '../estimator/estimator.ts'
 import { cosineEmbedding, ntXent } from '../losses/index.ts'
 import {
   type ApplyContext,
@@ -30,6 +33,14 @@ import {
   Tanh,
   type TrainState,
 } from '../nn/index.ts'
+import {
+  type NetworkSteps,
+  type ObservableTrainerEstimator,
+  observableTrainer,
+  TRAINER_FIT,
+  type TrainerFitChannels,
+} from '../nn/trainer/observable-trainer.ts'
+import { heldOutRows } from '../nn/trainer/rows.ts'
 import { optimisers } from '../optim/index.ts'
 import { foldIn, type Key, key as makeKey } from '../random/index.ts'
 import { bool, choice, completeOption, dict, int, real, type SpaceValue } from '../space/index.ts'
@@ -77,16 +88,6 @@ import {
   valueTypes,
 } from '../trace/index.ts'
 import { described } from './_trainer-paths.ts'
-import { heldOut } from './bases/_trainer.ts'
-import type { RegressorAnswers, TransformerAnswers } from './bases/observable.ts'
-import {
-  type NetworkSteps,
-  type ObservableTrainerEstimator,
-  observableTrainer,
-  TRAINER_FIT,
-  type TrainerFitChannels,
-} from './bases/observable-trainer.ts'
-import type { LearnData } from './estimator.ts'
 import { alignment, effectiveRank, uniformity } from './representation.ts'
 import { type ViewOfRows, viewMakers } from './views.ts'
 
@@ -346,7 +347,7 @@ const viewOf = (data: LearnData, h: SelfSupervisedHyper): ViewOfRows => viewMake
 /** The minibatch: the one asked for, else 128, and no more than the training rows. */
 const batchOf = (h: SelfSupervisedHyper, data: LearnData, who: string): number => {
   const n = asTensor(data.x).shape[0] ?? 0
-  const batch = Math.min(h.batchSize ?? 128, n - heldOut(n, h.validationFraction))
+  const batch = Math.min(h.batchSize ?? 128, n - heldOutRows(n, h.validationFraction))
   if (batch < 2)
     throw new OmaiError('value', `${who}: two views of at least two rows are needed, got a batch of ${batch}`)
   return batch
@@ -590,7 +591,7 @@ function verbsOf(model: JointEmbedding, state: State, h: SelfSupervisedHyper) {
     project: (x: TensorLike): Tensor => model.projections(state, x),
     views: (x: TensorLike, options: { readonly key?: Key; readonly rows?: TensorLike } = {}): [Tensor, Tensor] => {
       const view = viewMakers.make(h.views)(options.rows ?? x)
-      const key = options.key ?? makeKey(0)
+      const key = resolveKey(options, 'selfSupervised')
       return [view(x, foldIn(key, 0)), view(x, foldIn(key, 1))]
     },
     featureNamesOut: () => range(h.code).map((i) => `code${i}`),

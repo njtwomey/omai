@@ -6,6 +6,7 @@
  */
 
 import { maxOf, OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { analyticObjective, declaredSolver, type SmoothProblem } from '../optim/index.ts'
 import { type Key, key as makeKey } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
@@ -213,7 +214,7 @@ export function entropyBalancing(
   const estimand = options.estimand ?? 'att'
   const { z, q } = momentFeatures(p, options.moments ?? 1)
   const solver = options.solver ?? newtonSolver(1e-10)
-  const key = options.key ?? makeKey(0)
+  const key = resolveKey(options, 'entropyBalancing')
   const treated = Array.from({ length: p.n }, (_, i) => i).filter((i) => p.t[i] === 1)
   const control = Array.from({ length: p.n }, (_, i) => i).filter((i) => p.t[i] === 0)
   const meanOf = (rows: readonly number[]): Float64Array =>

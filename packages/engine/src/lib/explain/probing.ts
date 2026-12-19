@@ -8,8 +8,8 @@
  */
 import { OmaiError } from '../base/index.ts'
 import { xy } from '../data/index.ts'
+import { matrixView } from '../estimator/validation.ts'
 import { type PrequentialCodelength, prequentialCodelength } from '../information/index.ts'
-import { matrixView } from '../learn/validation.ts'
 import { multinomial } from '../linear/index.ts'
 import { crossEntropy } from '../losses/index.ts'
 import { fit, Linear } from '../nn/index.ts'

@@ -7,11 +7,14 @@
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { type TabularData, xy } from '../data/index.ts'
+import { type ClassifierAnswers, type ObservableEstimator, observable } from '../estimator/bases/observable.ts'
+import { type LearnData, requireTargets, type Verbs, withDefaultScore } from '../estimator/estimator.ts'
 import { crossEntropy } from '../losses/index.ts'
 import { fit, type Module, mergeModels, mlp, type Params } from '../nn/index.ts'
 import { type GradientTransformation, optimisers } from '../optim/index.ts'
-import { dirichlet, foldIn, type Key, key as makeKey, permutation, uniform } from '../random/index.ts'
+import { dirichlet, foldIn, type Key, permutation, uniform } from '../random/index.ts'
 import { choice, completeOption, dict, int, real, type SpaceValue } from '../space/index.ts'
 import {
   add,
@@ -64,8 +67,6 @@ import {
   valueTypes,
 } from '../trace/index.ts'
 import { parameterVector } from './_parameters.ts'
-import { type ClassifierAnswers, type ObservableEstimator, observable } from './bases/observable.ts'
-import { type LearnData, requireTargets, type Verbs, withDefaultScore } from './estimator.ts'
 
 /** How rows are dealt to the clients. */
 export type ClientSplit = 'uniform' | 'shards' | 'dirichlet'
@@ -101,7 +102,7 @@ export function splitClients(
   const n = y.shape[0] ?? 0
   if (!(Number.isInteger(clients) && clients >= 1 && clients <= n))
     throw new OmaiError('value', `splitClients: clients must be between 1 and the ${n} rows`)
-  const key = options.key ?? makeKey(0)
+  const key = resolveKey(options, 'splitClients')
   const split = options.split ?? 'shards'
   const at = permutation(foldIn(key, 0), n)
   if (split === 'uniform') return mod(at, clients) as Tensor<'int32'>

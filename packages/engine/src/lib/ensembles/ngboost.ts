@@ -16,9 +16,9 @@ import {
   observable,
   type PredictChain,
   type RegressorAnswers,
-} from '../learn/bases/observable.ts'
-import { type FittedFacts, type LearnData, type Verbs, withDefaultScore } from '../learn/estimator.ts'
-import { matrixView, sampleWeightsOf, takeRows, targetVector } from '../learn/validation.ts'
+} from '../estimator/bases/observable.ts'
+import { type FittedFacts, type LearnData, type Verbs, withDefaultScore } from '../estimator/estimator.ts'
+import { matrixView, sampleWeightsOf, takeRows, targetVector } from '../estimator/validation.ts'
 import { foldIn, permutation } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import {

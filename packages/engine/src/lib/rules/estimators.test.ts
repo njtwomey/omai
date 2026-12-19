@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { plantedRules } from '../../testing/rules.ts'
-import { revive, serialiseFitted } from '../learn/index.ts'
+import { revive, serialiseFitted } from '../estimator/index.ts'
 import { key } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
 import {

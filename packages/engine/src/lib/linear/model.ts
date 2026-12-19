@@ -10,7 +10,6 @@ import { OmaiError } from '../base/index.ts'
 import type { DispersionFamily, Link, LinkName } from '../dists/families/index.ts'
 import type { Distribution } from '../dists/index.ts'
 import { families } from '../dists/index.ts'
-import { type CoefficientTable, coefficientTable, type Exposition } from '../exposition/index.ts'
 import {
   type Chain,
   ExplainedEstimatorClass,
@@ -26,7 +25,8 @@ import {
   observableExplained,
   type PredictChain,
   takeColumns,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
+import { type CoefficientTable, coefficientTable, type Exposition } from '../exposition/index.ts'
 import { glmSolvers, nnls, writeSolverRecord } from '../optim/index.ts'
 import { bool, choice, dict, real, type Space, type SpaceValue } from '../space/index.ts'
 import {
@@ -45,7 +45,7 @@ import {
   toVector,
   zeros,
 } from '../tensor/index.ts'
-import { steps, traceFit } from '../trace/index.ts'
+import { steps } from '../trace/index.ts'
 import { affineSteps } from './_chains.ts'
 import {
   GLM_FIT,
@@ -293,8 +293,6 @@ export function fitLinear(
           ...(h.tol === undefined ? {} : { tol: h.tol }),
           ...(start === undefined ? {} : { start }),
           ...(options.key === undefined ? {} : { key: options.key }),
-          ...(options.tracer === undefined ? {} : { tracer: options.tracer }),
-          ...(options.policy === undefined ? {} : { policy: options.policy }),
           ...(options.parent === undefined ? {} : { parent: options.parent }),
         })
   // A solve that takes no steps (the non-negative one, or a start already at the solution) is watched at its end.
@@ -674,17 +672,16 @@ export function linearModel(hyper: Partial<LinearModelHyper> = {}): LinearModelE
             ? { l1Ratio: real(0, 1, { default: h.l1Ratio, label: 'L1 share' }) }
             : { solver: { ...glmSolvers.space, default: glmSolvers.modeOf(h.solver).name } }),
         }),
-      fit: (data, h, options, report) =>
-        traceFit('linear-model', options, (options) => {
-          const onStep = glmStepWriter(report)
-          const f = fitLinear(data, h, onStep === undefined ? options : { ...options, onStep }, 'linearModel')
-          f.solution.history.forEach((value, t) => {
-            report.at(t)('solver/objective', () => value)
-          })
-          writeFitDiagnostics(report, f, h)
-          const exposition: Exposition[] = [f.table]
-          return { params: f.params, exposition }
-        }),
+      fit: (data, h, options, report) => {
+        const onStep = glmStepWriter(report)
+        const f = fitLinear(data, h, onStep === undefined ? options : { ...options, onStep }, 'linearModel')
+        f.solution.history.forEach((value, t) => {
+          report.at(t)('solver/objective', () => value)
+        })
+        writeFitDiagnostics(report, f, h)
+        const exposition: Exposition[] = [f.table]
+        return { params: f.params, exposition }
+      },
       chain: (p, h) => glmChain(p, h, 'linearModel'),
       verbs: (p, h, chain) => linearVerbs(p, h, 'linearModel', chain),
     },

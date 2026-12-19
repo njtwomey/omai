@@ -11,7 +11,8 @@
  */
 
 import { maxOf, OmaiError } from '../../base/index.ts'
-import { foldIn, type Key, key as makeKey, normal, uniform } from '../../random/index.ts'
+import { resolveKey } from '../../context/index.ts'
+import { foldIn, type Key, normal, uniform } from '../../random/index.ts'
 import { toFlat } from '../../tensor/index.ts'
 import {
   type Algorithm,
@@ -198,7 +199,9 @@ export function factorialHmmVariational(
   const maxSweeps = options.maxSweeps ?? 50
   const width = maxOf(K)
   const jitter =
-    options.start === undefined ? Array.from(toFlat(uniform(options.key ?? makeKey(0), [M * T * width]))) : []
+    options.start === undefined
+      ? Array.from(toFlat(uniform(resolveKey(options, 'factorialHmmVariational'), [M * T * width])))
+      : []
   // the start: the given marginals, or the uniform tilted by a keyed jitter so that the chains can break symmetry
   const theta: number[][][] =
     options.start !== undefined
@@ -360,7 +363,6 @@ export function factorialHmmAlgorithm(
   sequences: readonly FactorialSequence[],
   start: FactorialHmmParameters,
   options: FactorialHmmOptions = {},
-  key?: Key,
 ): Algorithm<FactorialHmmState, keyof FactorialHmmChannels> {
   const K = sizes(start)
   const M = K.length
@@ -399,7 +401,7 @@ export function factorialHmmAlgorithm(
           ? factorialHmmVariational(s.params, x, {
               maxSweeps: sweeps,
               tol: 0,
-              ...(s.posterior[i] === undefined ? { key: foldIn(key ?? ctx.key, i) } : { start: s.posterior[i] }),
+              ...(s.posterior[i] === undefined ? { key: foldIn(ctx.key, i) } : { start: s.posterior[i] }),
             })
           : factorialHmmExact(s.params, x),
       )

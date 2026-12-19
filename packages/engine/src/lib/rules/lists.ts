@@ -10,28 +10,26 @@
  */
 
 import { type Json, maxOf, minOf, OmaiError } from '../base/index.ts'
-import type { LearnData } from '../learn/estimator.ts'
+import type { LearnData } from '../estimator/estimator.ts'
 import { lgamma } from '../numerics/special/index.ts'
 import { eclat } from '../patterns/index.ts'
 import { foldIn, uniform } from '../random/index.ts'
 import { item } from '../tensor/index.ts'
 import {
   type Algorithm,
-  type ChannelTable,
-  type CountSteps,
-  channels,
+  channelSchema,
   type ObservationOf,
-  type RealSteps,
   type RunOptions,
   runAlgorithm,
-  type Stepped,
-  stepChannel,
-  stepChannels,
   type TraceSchema,
-  valueTypes,
 } from '../trace/index.ts'
 import { conflicts, type LiteralPool, literalPool, type RuleData, ruleData } from './_table.ts'
-import type { RuleListMove } from './channels.ts'
+import {
+  type BayesianRuleListChannels,
+  bayesianRuleListChannels,
+  type CorelsChannels,
+  corelsChannels,
+} from './channels.ts'
 import { argmaxOf, type Literal, type Rule, type RuleModel } from './rule.ts'
 
 /** Options of the antecedent miner. */
@@ -169,50 +167,7 @@ export type CorelsState = {
   readonly current: readonly number[]
 }
 
-/** One record of the `expand` channel. */
-export type ExpandedPrefix = { readonly prefix: readonly number[] }
-
-/** What {@link corelsAlgorithm} writes. */
-export interface CorelsChannels {
-  readonly objective: RealSteps
-  readonly lowerBound: RealSteps
-  readonly nodes: CountSteps
-  readonly pruned: CountSteps
-  readonly queue: CountSteps
-  readonly length: CountSteps
-  readonly expand: Stepped<readonly ExpandedPrefix[]>
-}
-
-/**
- * The channels of {@link corelsAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { corelsChannels } from 'omai-engine/rules'
- * Object.keys(corelsChannels).length // => 7
- * ```
- */
-export const corelsChannels: ChannelTable<CorelsChannels> = {
-  objective: stepChannels.real('the objective of the incumbent list', 'lower'),
-  lowerBound: stepChannels.real('the smallest bound among prefixes still to expand', 'higher'),
-  nodes: stepChannels.integer('prefixes evaluated'),
-  pruned: stepChannels.integer('prefixes pruned by a bound'),
-  queue: stepChannels.integer('prefixes waiting'),
-  length: stepChannels.integer('rules in the incumbent list'),
-  expand: stepChannel('a prefix expanded', valueTypes.record({ prefix: valueTypes.list(valueTypes.integer()) })),
-}
-
-const CORELS_SCHEMA: TraceSchema = channels({
-  metrics: {
-    objective: { description: corelsChannels.objective.description, direction: 'lower', quantity: 'objective' },
-    lowerBound: { description: corelsChannels.lowerBound.description, direction: 'higher' },
-    nodes: { description: corelsChannels.nodes.description },
-    pruned: { description: corelsChannels.pruned.description },
-    queue: { description: corelsChannels.queue.description },
-    length: { description: corelsChannels.length.description },
-  },
-  messages: { expand: { description: corelsChannels.expand.description, payload: { prefix: 'antecedent indices' } } },
-})
+const CORELS_SCHEMA: TraceSchema = channelSchema(corelsChannels)
 
 /**
  * CORELS-style certifiably optimal rule lists as a traced algorithm, one prefix expanded per step. A prefix's objective
@@ -495,50 +450,7 @@ export type BayesianRuleListState = {
   readonly acceptedLast: boolean
 }
 
-/** What {@link bayesianRuleListAlgorithm} writes. */
-export interface BayesianRuleListChannels {
-  readonly logPosterior: RealSteps
-  readonly bestLogPosterior: RealSteps
-  readonly length: CountSteps
-  readonly accepted: CountSteps
-  readonly move: Stepped<readonly RuleListMove[]>
-}
-
-/**
- * The channels of {@link bayesianRuleListAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { bayesianRuleListChannels } from 'omai-engine/rules'
- * Object.keys(bayesianRuleListChannels).length // => 5
- * ```
- */
-export const bayesianRuleListChannels: ChannelTable<BayesianRuleListChannels> = {
-  logPosterior: stepChannels.real('log posterior of the current list (up to a constant)', 'higher'),
-  bestLogPosterior: stepChannels.real('log posterior of the best list visited', 'higher'),
-  length: stepChannels.integer('rules in the current list'),
-  accepted: stepChannels.integer('proposals accepted so far'),
-  move: stepChannel('a proposal', valueTypes.record({ move: valueTypes.text(), accepted: valueTypes.flag() })),
-}
-
-const BRL_SCHEMA: TraceSchema = channels({
-  metrics: {
-    logPosterior: { description: bayesianRuleListChannels.logPosterior.description, direction: 'higher' },
-    bestLogPosterior: {
-      description: bayesianRuleListChannels.bestLogPosterior.description,
-      direction: 'higher',
-      quantity: 'objective',
-    },
-    length: { description: bayesianRuleListChannels.length.description },
-    accepted: { description: bayesianRuleListChannels.accepted.description },
-  },
-  messages: {
-    move: {
-      description: bayesianRuleListChannels.move.description,
-      payload: { move: 'add, remove or swap', accepted: 'whether it was accepted' },
-    },
-  },
-})
+const BRL_SCHEMA: TraceSchema = channelSchema(bayesianRuleListChannels)
 
 const LG = new Map<number, number>()
 const lg = (x: number): number => {

@@ -15,7 +15,7 @@ import {
   type NoChannels,
   type ObservableEstimator,
   observable,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
 import { blockDiag } from '../numerics/linalg/index.ts'
 import { type SolverStepChannels, smoothSolverConfig, smoothSolvers, solverStepChannels } from '../optim/index.ts'
 import { choice, dict, int, type SpaceValue } from '../space/index.ts'

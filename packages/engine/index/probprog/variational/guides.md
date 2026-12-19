@@ -15,4 +15,4 @@ Part of [probprog](../../probprog.md).
 - function `autoSemiImplicit`: Semi-implicit guide: Gaussian with a learned mixture of means, K-sample bound. `src/lib/probprog/variational/guides/guides-semi-implicit.ts:155` `omai-engine/probprog`
 - function `autoSplineFlowNormal`: Neural spline flow guide: rational-quadratic spline coupling layers, bounded, starting at the identity. `src/lib/probprog/variational/guides/guides-spline.ts:160` `omai-engine/probprog`
 - function `autoStructured`: Structured Gaussian guide following the model's graph: parents, Markov blanket or full. `src/lib/probprog/variational/guides/guides-structured.ts:287` `omai-engine/probprog`
-- function `laplaceInitialParams`: Initial parameters of an automatic guide from a Laplace fit of the model. `src/lib/probprog/variational/guides/guides-init.ts:102` `omai-engine/probprog`
+- function `laplaceInitialParams`: Initial parameters of an automatic guide from a Laplace fit of the model. `src/lib/probprog/variational/guides/guides-init.ts:103` `omai-engine/probprog`

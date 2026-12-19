@@ -8,7 +8,7 @@
  */
 
 import { argmaxOf, OmaiError } from '../base/index.ts'
-import { type MatrixView, matrixView } from '../learn/validation.ts'
+import { type MatrixView, matrixView } from '../estimator/validation.ts'
 import { type Structure, structure } from '../scene/index.ts'
 import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
 
@@ -110,7 +110,7 @@ export function treePredict(tree: TreeModel, x: TensorLike): Tensor {
  * @example
  * ```ts
  * import { leafOfModel } from 'omai-engine/trees'
- * import { matrixView } from 'omai-engine/learn'
+ * import { matrixView } from 'omai-engine/estimator'
  * const stump = { childrenLeft: [1, -1, -1], childrenRight: [2, -1, -1], feature: [0, -2, -2], threshold: [0.5, 0, 0], value: [0.5, 0, 1], cover: [2, 1, 1] }
  * leafOfModel(stump, matrixView([[0], [1]], 'demo'), 1) // => 2
  * ```

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { qLearning } from '../agents/index.ts'
-import { defineAgentMethod } from '../learn/index.ts'
+import { defineAgentMethod, qLearning } from '../agents/index.ts'
 import { gradientDescentAlgorithm } from '../optim/index.ts'
 import { key } from '../random/index.ts'
 import { banana, nuts } from '../sampling/index.ts'

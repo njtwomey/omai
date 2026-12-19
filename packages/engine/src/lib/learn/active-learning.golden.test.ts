@@ -1,4 +1,6 @@
 import { gaussianNB, learnGolden, num, rows, str } from '../../testing/learn.ts'
+import { requireVerb } from '../estimator/estimator.ts'
+import { matrixView } from '../estimator/validation.ts'
 import { key } from '../random/index.ts'
 import { type Tensor, toFlat } from '../tensor/index.ts'
 import {
@@ -15,8 +17,6 @@ import {
   uncertaintySampling,
   voteEntropySampling,
 } from './active-learning.ts'
-import { requireVerb } from './estimator.ts'
-import { matrixView } from './validation.ts'
 
 const strategies: Readonly<Record<string, () => QueryStrategy>> = {
   uncertainty: uncertaintySampling,

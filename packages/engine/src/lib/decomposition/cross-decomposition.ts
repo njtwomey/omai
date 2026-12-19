@@ -8,7 +8,6 @@
 import { OmaiError } from '../base/index.ts'
 import {
   type Chain,
-  canonicalDirections,
   type DirectValue,
   type LearnData,
   matrixView,
@@ -20,7 +19,9 @@ import {
   type PredictChain,
   requireTargets,
   type TransformerAnswers,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
+import { canonicalDirections } from '../learn/similarity.ts'
 import { r2Score } from '../metrics/index.ts'
 import { ddot } from '../numerics/linalg/index.ts'
 import { dict, int, real } from '../space/index.ts'
@@ -45,17 +46,7 @@ import {
   where,
   zeros,
 } from '../tensor/index.ts'
-import {
-  type Algorithm,
-  type ChannelTable,
-  channels,
-  type ObservationOf,
-  type RealSteps,
-  type Steps,
-  stepChannels,
-  type TensorSteps,
-  traceFit,
-} from '../trace/index.ts'
+import { type Algorithm, type ChannelTable, channelSchema, type ObservationOf, type Steps } from '../trace/index.ts'
 import { contributionsOf, matrixTensor } from './_chains.ts'
 import { mm, pinvRows, thinSvd, tr } from './_linear.ts'
 import {
@@ -64,8 +55,10 @@ import {
   PLS_FIT,
   PLS_PREDICT,
   PLS_REGRESSION_PREDICT,
+  type PlsChannels,
   type PlsFitChannels,
   type PlsPredictChannels,
+  plsChannels,
   type ScoreRegressorAnswers,
   type StandardisedRegressorPredictChannels,
 } from './channels.ts'
@@ -178,26 +171,6 @@ export interface PlsOptions {
   readonly tol?: number
 }
 
-/** What {@link plsAlgorithm} writes. */
-export interface PlsChannels {
-  readonly correlation: RealSteps
-  readonly xWeights: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link plsAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { plsChannels } from 'omai-engine/decomposition'
- * Object.keys(plsChannels) // => ['correlation', 'xWeights']
- * ```
- */
-export const plsChannels: ChannelTable<PlsChannels> = {
-  correlation: stepChannels.real('the correlation between the x and y scores of the component just found'),
-  xWeights: stepChannels.float64('the x weights found so far', 'k', 'p'),
-}
-
 /**
  * NIPALS for PLS regression, PLS canonical and CCA (scikit-learn's `_PLS`) as a traced {@link Algorithm}, one component
  * per step: the first pair of singular vectors of the residual cross-covariance by the power method, the scores, the
@@ -237,12 +210,7 @@ export function plsAlgorithm(
   return {
     name: `pls-${variant}`,
     config: { variant, k },
-    schema: channels({
-      metrics: {
-        correlation: { description: plsChannels.correlation.description },
-      },
-      tensors: { xWeights: { role: 'state', description: plsChannels.xWeights.description, shape: ['k', 'p'] } },
-    }),
+    schema: channelSchema(plsChannels),
     init: () => ({
       xResidual: x.map((r) => [...r]),
       yResidual: y.map((r) => [...r]),
@@ -480,23 +448,27 @@ const plsEstimator = <A, Q>(
  * import { plsRegression } from 'omai-engine/decomposition'
  * const x = [[0, 1], [1, 0], [2, 1], [3, 0], [4, 1]]
  * const y = [1, 2, 3, 4, 5]
- * plsRegression.with({ nComponents: 1 }).fit({ x, y }).params.xWeights.length // => 2
+ * plsRegression({ nComponents: 1 }).fit({ x, y }).params.xWeights.length // => 2
  * ```
  */
-export const plsRegression: ObservableTransformer<
-  PlsHyper,
-  PlsState,
-  PlsParams,
-  PlsVerbs,
-  PlsFitChannels,
-  StandardisedRegressorPredictChannels,
-  ScoreRegressorAnswers
-> = plsEstimator<ScoreRegressorAnswers, StandardisedRegressorPredictChannels>(
-  'regression',
-  'decomposition/pls-regression',
-  PLS_REGRESSION_PREDICT,
-  plsRegressionChain,
-  (p, chain) => plsVerbs(p, chain, (x) => chain(x).answers.predicted()),
+export const plsRegression: EstimatorFactory<
+  ObservableTransformer<
+    PlsHyper,
+    PlsState,
+    PlsParams,
+    PlsVerbs,
+    PlsFitChannels,
+    StandardisedRegressorPredictChannels,
+    ScoreRegressorAnswers
+  >
+> = estimatorFactory(
+  plsEstimator<ScoreRegressorAnswers, StandardisedRegressorPredictChannels>(
+    'regression',
+    'decomposition/pls-regression',
+    PLS_REGRESSION_PREDICT,
+    plsRegressionChain,
+    (p, chain) => plsVerbs(p, chain, (x) => chain(x).answers.predicted()),
+  ),
 )
 
 /**
@@ -508,22 +480,19 @@ export const plsRegression: ObservableTransformer<
  * import { plsCanonical } from 'omai-engine/decomposition'
  * const x = [[0, 1], [1, 0], [2, 1], [3, 0], [4, 1]]
  * const y = [[1, 0], [2, 1], [3, 0], [4, 1], [5, 0]]
- * plsCanonical.with({ nComponents: 1 }).fit({ x, y }).params.correlations.length // => 1
+ * plsCanonical({ nComponents: 1 }).fit({ x, y }).params.correlations.length // => 1
  * ```
  */
-export const plsCanonical: ObservableTransformer<
-  PlsHyper,
-  PlsState,
-  PlsParams,
-  PlsVerbs,
-  PlsFitChannels,
-  PlsPredictChannels
-> = plsEstimator<TransformerAnswers, PlsPredictChannels>(
-  'canonical',
-  'decomposition/pls-canonical',
-  PLS_PREDICT,
-  plsChain,
-  plsVerbs,
+export const plsCanonical: EstimatorFactory<
+  ObservableTransformer<PlsHyper, PlsState, PlsParams, PlsVerbs, PlsFitChannels, PlsPredictChannels>
+> = estimatorFactory(
+  plsEstimator<TransformerAnswers, PlsPredictChannels>(
+    'canonical',
+    'decomposition/pls-canonical',
+    PLS_PREDICT,
+    plsChain,
+    plsVerbs,
+  ),
 )
 
 /**
@@ -536,11 +505,14 @@ export const plsCanonical: ObservableTransformer<
  * import { cca } from 'omai-engine/decomposition'
  * const x = [[0, 1], [1, 0], [2, 1], [3, 0], [4, 1]]
  * const y = [[1, 0], [2, 1], [3, 0], [4, 1], [5, 0]]
- * cca.with({ nComponents: 1 }).fit({ x, y }).params.correlations.length // => 1
+ * cca({ nComponents: 1 }).fit({ x, y }).params.correlations.length // => 1
  * ```
  */
-export const cca: ObservableTransformer<PlsHyper, PlsState, PlsParams, PlsVerbs, PlsFitChannels, PlsPredictChannels> =
-  plsEstimator<TransformerAnswers, PlsPredictChannels>('cca', 'decomposition/cca', PLS_PREDICT, plsChain, plsVerbs)
+export const cca: EstimatorFactory<
+  ObservableTransformer<PlsHyper, PlsState, PlsParams, PlsVerbs, PlsFitChannels, PlsPredictChannels>
+> = estimatorFactory(
+  plsEstimator<TransformerAnswers, PlsPredictChannels>('cca', 'decomposition/cca', PLS_PREDICT, plsChain, plsVerbs),
+)
 
 /** Hyperparameters of {@link plsSvd}. */
 export interface PlsSvdHyper {
@@ -572,44 +544,43 @@ export function plsSvd(
       defaults: { nComponents: 2, scale: true },
       channels: { fit: NO_CHANNELS, predict: PLS_PREDICT },
       hyperSpace: (h) => dict({ nComponents: int(1, 20, { default: h.nComponents, label: 'components' }) }),
-      fit: (data, h, options) =>
-        traceFit('decomposition/pls-svd', options, () => {
-          const b = blocksOf(data, h.scale)
-          const p = b.x.z[0]?.length ?? 0
-          const q = b.y.z[0]?.length ?? 1
-          const limit = Math.min(b.x.z.length, p, q)
-          if (!(Number.isInteger(h.nComponents) && h.nComponents >= 1 && h.nComponents <= limit))
-            throw new OmaiError('value', `plsSvd: nComponents must be in 1..${limit}`)
-          const c = mm(tr(b.x.z), b.y.z)
-          const { u, vt } = thinSvd(Float64Array.from(c.flat()), p, q)
-          const xWeights: number[][] = []
-          const yWeights: number[][] = []
-          for (let j = 0; j < h.nComponents; j++) {
-            let xw = column(u, j)
-            let yw = vt[j] ?? []
-            const big = xw.reduce((bi, v, i) => (Math.abs(v) > Math.abs(xw[bi] ?? 0) ? i : bi), 0)
-            const sign = Math.sign(xw[big] ?? 1) || 1
-            xw = xw.map((v) => v * sign)
-            yw = yw.map((v) => v * sign)
-            xWeights.push(xw)
-            yWeights.push(yw)
-          }
-          return {
-            variant: 'svd',
-            xMean: b.x.mean,
-            yMean: b.y.mean,
-            xStd: b.x.std,
-            yStd: b.y.std,
-            xWeights: tr(xWeights),
-            yWeights: tr(yWeights),
-            xLoadings: [],
-            yLoadings: [],
-            xRotations: tr(xWeights),
-            yRotations: tr(yWeights),
-            correlations: [],
-            coef: [],
-          }
-        }),
+      fit: (data, h) => {
+        const b = blocksOf(data, h.scale)
+        const p = b.x.z[0]?.length ?? 0
+        const q = b.y.z[0]?.length ?? 1
+        const limit = Math.min(b.x.z.length, p, q)
+        if (!(Number.isInteger(h.nComponents) && h.nComponents >= 1 && h.nComponents <= limit))
+          throw new OmaiError('value', `plsSvd: nComponents must be in 1..${limit}`)
+        const c = mm(tr(b.x.z), b.y.z)
+        const { u, vt } = thinSvd(Float64Array.from(c.flat()), p, q)
+        const xWeights: number[][] = []
+        const yWeights: number[][] = []
+        for (let j = 0; j < h.nComponents; j++) {
+          let xw = column(u, j)
+          let yw = vt[j] ?? []
+          const big = xw.reduce((bi, v, i) => (Math.abs(v) > Math.abs(xw[bi] ?? 0) ? i : bi), 0)
+          const sign = Math.sign(xw[big] ?? 1) || 1
+          xw = xw.map((v) => v * sign)
+          yw = yw.map((v) => v * sign)
+          xWeights.push(xw)
+          yWeights.push(yw)
+        }
+        return {
+          variant: 'svd',
+          xMean: b.x.mean,
+          yMean: b.y.mean,
+          xStd: b.x.std,
+          yStd: b.y.std,
+          xWeights: tr(xWeights),
+          yWeights: tr(yWeights),
+          xLoadings: [],
+          yLoadings: [],
+          xRotations: tr(xWeights),
+          yRotations: tr(yWeights),
+          correlations: [],
+          coef: [],
+        }
+      },
       chain: plsChain,
       verbs: (p, _h, chain) => plsVerbs(p, chain),
     },
@@ -696,38 +667,37 @@ export function regularisedCca(hyper: Partial<RegularisedCcaHyper> = {}): Regula
           nComponents: int(1, 20, { default: h.nComponents, label: 'components' }),
           reg: real(0, Math.max(10, h.reg), { default: h.reg, label: 'ridge' }),
         }),
-      fit: (data, h, options, report) =>
-        traceFit(name, options, () => {
-          const x = columnsOf(data.x, h.scale)
-          const y = columnsOf(requireTargets(data, 'regularisedCca'), h.scale)
-          const found = canonicalDirections(x.z, y.z, { reg: h.reg, nComponents: h.nComponents })
-          found.sampleCorrelations.forEach((r, k) => {
-            const at = report.at(k + 1)
-            at('solver/correlation', () => r)
-            at(
-              'solver/xWeights',
-              () => swapaxes(slice(found.a, [0, 0], [x.mean.length, k + 1]), 0, 1) as Tensor<'float64'>,
-            )
-          })
-          const a = toArray(found.a) as number[][]
-          const b = toArray(found.b) as number[][]
-          return {
-            variant: 'cca',
-            xMean: x.mean,
-            yMean: y.mean,
-            xStd: x.std,
-            yStd: y.std,
-            xWeights: a,
-            yWeights: b,
-            xLoadings: [],
-            yLoadings: [],
-            xRotations: a,
-            yRotations: b,
-            correlations: found.sampleCorrelations,
-            coef: [],
-            regularised: found.correlations,
-          }
-        }),
+      fit: (data, h, _options, report) => {
+        const x = columnsOf(data.x, h.scale)
+        const y = columnsOf(requireTargets(data, 'regularisedCca'), h.scale)
+        const found = canonicalDirections(x.z, y.z, { reg: h.reg, nComponents: h.nComponents })
+        found.sampleCorrelations.forEach((r, k) => {
+          const at = report.at(k + 1)
+          at('solver/correlation', () => r)
+          at(
+            'solver/xWeights',
+            () => swapaxes(slice(found.a, [0, 0], [x.mean.length, k + 1]), 0, 1) as Tensor<'float64'>,
+          )
+        })
+        const a = toArray(found.a) as number[][]
+        const b = toArray(found.b) as number[][]
+        return {
+          variant: 'cca',
+          xMean: x.mean,
+          yMean: y.mean,
+          xStd: x.std,
+          yStd: y.std,
+          xWeights: a,
+          yWeights: b,
+          xLoadings: [],
+          yLoadings: [],
+          xRotations: a,
+          yRotations: b,
+          correlations: found.sampleCorrelations,
+          coef: [],
+          regularised: found.correlations,
+        }
+      },
       chain: plsChain,
       verbs: (p, _h, chain) => plsVerbs(p, chain),
     },

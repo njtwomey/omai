@@ -6,7 +6,7 @@
 import { expect, it } from 'vitest'
 import { type ChannelRow, describeChannels, type Sum } from '../../testing/channels.ts'
 import { indexedMethods } from '../../testing/observables.ts'
-import type { LearnData } from '../learn/index.ts'
+import type { LearnData } from '../estimator/index.ts'
 import { key, normal } from '../random/index.ts'
 import { toArray } from '../tensor/index.ts'
 import * as linear from './index.ts'
@@ -58,7 +58,7 @@ const ROWS: readonly ChannelRow[] = [
   row('adaptiveLasso', () => linear.adaptiveLasso({ alpha: 0.05 }), values),
   row('ardRegression', () => linear.ardRegression(), values, { same: { predictStd: 'query/std' } }),
   row('bayesianLogistic', () => linear.bayesianLogistic(), binary, decision),
-  row('bayesianOnlineLinear', () => linear.bayesianOnlineLinear, values, {
+  row('bayesianOnlineLinear', () => linear.bayesianOnlineLinear(), values, {
     sums: [
       {
         contributions: 'query/contributions',

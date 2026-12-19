@@ -10,13 +10,14 @@ import { dnrm2 } from '../numerics/linalg/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
-  channels,
+  channelSchema,
   type ObservationOf,
   type RealSteps,
   runAlgorithm,
   stepChannels,
   type TensorSteps,
   toleranceStop,
+  withRole,
 } from '../trace/index.ts'
 
 type Rows = readonly (readonly number[])[]
@@ -107,8 +108,8 @@ export interface BistochasticNormalizeChannels {
  * ```
  */
 export const bistochasticNormalizeChannels: ChannelTable<BistochasticNormalizeChannels> = {
-  distance: stepChannels.real('Frobenius norm of the change of the last scaling', 'lower'),
-  matrix: stepChannels.float64('the matrix being scaled', 'n', 'd'),
+  distance: stepChannels.real('Frobenius norm of the change of the last scaling', 'lower', 'change'),
+  matrix: withRole('state', stepChannels.float64('the matrix being scaled', 'n', 'd')),
 }
 
 /**
@@ -140,18 +141,7 @@ export function bistochasticNormalizeAlgorithm(
   return {
     name: 'bistochastic-normalise',
     config: { tol },
-    schema: channels({
-      metrics: {
-        distance: {
-          description: bistochasticNormalizeChannels.distance.description,
-          direction: 'lower',
-          quantity: 'change',
-        },
-      },
-      tensors: {
-        matrix: { role: 'state', description: bistochasticNormalizeChannels.matrix.description, shape: ['n', 'd'] },
-      },
-    }),
+    schema: channelSchema(bistochasticNormalizeChannels),
     init: () => ({ matrix: start.map((r) => [...r]), distance: Number.POSITIVE_INFINITY }),
     step: (s) => {
       const next = scaleNormalize(s.matrix).matrix

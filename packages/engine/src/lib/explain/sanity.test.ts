@@ -45,7 +45,7 @@ describe('model randomisation test', () => {
     expect(r.similarity[2]).not.toBe(cascade.similarity[2])
   })
   it('is an algorithm with a serialisable state, one layer per step', () => {
-    const alg = randomisationTestAlgorithm(gradientExplainer, trained, { key: key(7) })
+    const alg = randomisationTestAlgorithm(gradientExplainer, trained, {})
     const r = runAlgorithm(alg, { maxSteps: 2 })
     expect(r.state.randomised).toEqual([2, 1])
     const back = decodeState(alg, encodeState(alg, r.state) as never)

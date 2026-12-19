@@ -8,19 +8,13 @@ import type { ObservableExemptions } from '../lib/trace/index.ts'
 
 /** A case is listed under a rule while it fails it; the test says to remove it once it passes. */
 export const exemptions: ObservableExemptions = {
-  rules: [
-    {
-      rule: 'R14',
-      why: 'D1 (F2): the steps draw from a key closed over when the method is made (folded with the step count), not from the key of the step, so a fork on another seed keeps them',
-      cases: ['particleFilter'],
-    },
-  ],
+  rules: [],
   floors: [
     ['bocpdDetector', 1, 0, 1, 1],
     ['nonlinearFilter', 1, 0, 6, 1],
     ['particleFilter', 1, 0, 4, 1],
-    ['seasonalNaive', 0, 0, 0, 0],
-    ['lagForecaster', 0, 0, 0, 0],
+    ['seasonalNaive', 0, 0, 1, 0],
+    ['lagForecaster', 0, 0, 2, 0],
     ['etsForecaster', 3, 0, 2, 1],
     ['arimaForecaster', 3, 0, 2, 1],
     ['autoArimaForecaster', 3, 0, 0, 1],
@@ -33,7 +27,7 @@ export const exemptions: ObservableExemptions = {
     ['decomposableAlgorithm', 4, 0, 2, 0],
     ['dtwNeighboursClassifier', 0, 0, 0, 0],
     ['dtwKMeans', 2, 0, 2, 1],
-    ['rocket', 0, 0, 0, 0],
+    ['rocket', 0, 0, 4, 0],
     ['dtwKMeansAlgorithm', 2, 0, 2, 0],
     ['dtwBarycentreAlgorithm', 2, 0, 2, 0],
     ['softDtwBarycentreAlgorithm', 2, 0, 1, 0],

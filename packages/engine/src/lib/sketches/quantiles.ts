@@ -416,12 +416,14 @@ export interface KllState {
 }
 
 /** A KLL sketch working on the given state (so a stepped run and its sketch share one set of compactors). */
-function makeKll(k: number, key: Key, state: KllState): KllSketch {
+// The coins come from `key`'s stream, starting `from` draws in (a sketch resumes its own stream at the coins it has
+// used; a step of the algorithm starts its step key's stream afresh).
+function makeKll(k: number, key: Key, state: KllState, from: number = state.coins): KllSketch {
   const levels = state.levels
   if (levels.length === 0) levels.push([])
   let stream: (() => number) | undefined
   const coin = (): number => {
-    stream ??= uniformStream(key, 64, state.coins)
+    stream ??= uniformStream(key, 64, from)
     state.coins += 1
     return stream()
   }
@@ -682,7 +684,7 @@ export function gkSummaryAlgorithm(
  * counter-based stream). It logs the values stored, the compactions at this step, the rank bound about `1.65 n / k` and
  * the estimated quantiles. The state serialises and resumes the coin stream.
  *
- * @param options - k, the key for the coins, the stream and the quantiles to report.
+ * @param options - k, the stream and the quantiles to report (each step's coins come from its step key).
  * @returns The algorithm.
  * @throws OmaiError with code `value` for `k < 8`.
  * @concept quantile-sketch
@@ -693,12 +695,12 @@ export function gkSummaryAlgorithm(
  * import { key } from 'omai-engine/random'
  * import { runAlgorithm } from 'omai-engine/trace'
  * const items = Array.from({ length: 500 }, (_, i) => (i * 37) % 500)
- * const run = runAlgorithm(kllSketchAlgorithm({ k: 16, key: key(0), items }), { maxSteps: 600 })
+ * const run = runAlgorithm(kllSketchAlgorithm({ k: 16, items }), { key: key(0), maxSteps: 600 })
  * [run.state.count, run.state.compactions > 0] // => [500, true]
  * ```
  */
 export function kllSketchAlgorithm(
-  options: QuantileStreamOptions & { readonly k?: number; readonly key: Key },
+  options: QuantileStreamOptions & { readonly k?: number },
 ): Algorithm<KllState, QuantileSketchPath> {
   const k = options.k ?? 200
   if (!(Number.isInteger(k) && k >= 8))
@@ -712,7 +714,7 @@ export function kllSketchAlgorithm(
     init: () => ({ levels: [[]], count: 0, min: Number.NaN, max: Number.NaN, coins: 0, compactions: 0 }),
     step: (s, ctx) => {
       const before = s.compactions
-      const sketch = makeKll(k, options.key, s)
+      const sketch = makeKll(k, ctx.key, s, 0)
       sketch.add(items[s.count] ?? Number.NaN)
       ctx.log('sketch/size', sketch.size)
       ctx.log('sketch/compress', s.compactions - before)

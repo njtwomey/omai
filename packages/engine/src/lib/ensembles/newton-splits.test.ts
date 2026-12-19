@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { generate } from '../data/index.ts'
 import { friedman1 } from '../datasets/index.ts'
-import { matrixView } from '../learn/index.ts'
+import { matrixView } from '../estimator/index.ts'
 import { keyFromPath } from '../random/index.ts'
 import { tensor, toFlat } from '../tensor/index.ts'
 import { type SplitProblem, searchSplits } from '../trees/index.ts'

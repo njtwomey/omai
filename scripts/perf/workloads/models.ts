@@ -60,7 +60,7 @@ export const modelWorkloads: readonly Workload[] = [
       const { gam, s } = await use('gam')
       const { x, y } = await surface(use, 500, 1)
       return () => {
-        const f = gam.with({ terms: [s(0, { k: 10 }), s(1, { k: 10 })] }).fit({ x, y })
+        const f = gam({ terms: [s(0, { k: 10 }), s(1, { k: 10 })] }).fit({ x, y })
         const p = f.params
         return { pred: f.predict(x), coef: p.coef, logLambda: p.logLambda, edf: p.edf, scale: p.scale }
       }
@@ -75,7 +75,7 @@ export const modelWorkloads: readonly Workload[] = [
       const { gam, te } = await use('gam')
       const { x, y } = await surface(use, 500, 1)
       return () => {
-        const f = gam.with({ terms: [te([0, 1], { k: [5, 5] })] }).fit({ x, y })
+        const f = gam({ terms: [te([0, 1], { k: [5, 5] })] }).fit({ x, y })
         const p = f.params
         return { pred: f.predict(x), coef: p.coef, logLambda: p.logLambda, edf: p.edf, scale: p.scale }
       }
@@ -90,7 +90,7 @@ export const modelWorkloads: readonly Workload[] = [
       const { svc } = await use('svm')
       const { x, y } = await ring(use, 1000, 1)
       return () => {
-        const f = svc.with({ kernel: 'rbf', C: 1, gamma: 1 }).fit({ x, y })
+        const f = svc({ kernel: 'rbf', C: 1, gamma: 1 }).fit({ x, y })
         return { pred: f.predict(x), nSupport: f.params.nSupport }
       }
     },
@@ -103,7 +103,7 @@ export const modelWorkloads: readonly Workload[] = [
       const { svr } = await use('svm')
       const { x, y } = await curve(use, 500, 1)
       return () => {
-        const f = svr.with({ kernel: 'rbf', C: 10, epsilon: 0.05, gamma: 1 }).fit({ x, y })
+        const f = svr({ kernel: 'rbf', C: 10, epsilon: 0.05, gamma: 1 }).fit({ x, y })
         return { pred: f.predict(x), intercept: f.params.intercept }
       }
     },
@@ -116,7 +116,7 @@ export const modelWorkloads: readonly Workload[] = [
       const { agglomerativeClustering } = await use('cluster')
       const x = await plane(use, 1000, 1)
       return () => {
-        const f = agglomerativeClustering.with({ nClusters: 4, linkage: 'ward' }).fit({ x })
+        const f = agglomerativeClustering({ nClusters: 4, linkage: 'ward' }).fit({ x })
         return { labels: f.params.labels, merges: f.params.merges }
       }
     },
@@ -168,7 +168,7 @@ export const modelWorkloads: readonly Workload[] = [
       const { relevanceVectorMachine } = await use('gp')
       const { x, y } = await curve(use, 200, 1)
       return () => {
-        const f = relevanceVectorMachine.with({ maxIter: 40 }).fit({ x, y })
+        const f = relevanceVectorMachine({ maxIter: 40 }).fit({ x, y })
         return { pred: f.predict(x), relevant: f.params.relevant }
       }
     },

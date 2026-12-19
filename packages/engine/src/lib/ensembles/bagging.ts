@@ -10,8 +10,12 @@
 import type { Json } from '../base/index.ts'
 import { argmaxOf } from '../base/index.ts'
 import { categorical, type Distribution, normal } from '../dists/index.ts'
-import type { Exposition } from '../exposition/index.ts'
-import { type Chain, type ClassifierAnswers, type ObservableEstimator, observable } from '../learn/bases/observable.ts'
+import {
+  type Chain,
+  type ClassifierAnswers,
+  type ObservableEstimator,
+  observable,
+} from '../estimator/bases/observable.ts'
 import {
   type Estimator,
   type Fitted,
@@ -21,10 +25,11 @@ import {
   type LearnData,
   type Verbs,
   withDefaultScore,
-} from '../learn/estimator.ts'
-import { classNamesOf, decisionSurfaceOf, featureNamesOf } from '../learn/explained.ts'
+} from '../estimator/estimator.ts'
+import { classNamesOf, decisionSurfaceOf, featureNamesOf } from '../estimator/explained.ts'
+import { encodeLabels, fromView, matrixView, takeColumns, takeData, targetVector } from '../estimator/validation.ts'
+import type { Exposition } from '../exposition/index.ts'
 import { type BalancedBagOptions, balancedBag } from '../learn/preprocessing/resampling.ts'
-import { encodeLabels, fromView, matrixView, takeColumns, takeData, targetVector } from '../learn/validation.ts'
 import { foldIn, type Key, subsample } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import { fromStorage, stack, type Tensor, type TensorLike, take, toFlat } from '../tensor/index.ts'
@@ -237,7 +242,7 @@ export function baggingEstimator(name: string, classifier: boolean, defaults: Ba
     const classes = classesOf(data)
     const nf = h.maxFeatures <= 1 ? Math.max(1, Math.round(h.maxFeatures * d)) : Math.min(d, Math.round(h.maxFeatures))
     return {
-      fit: (counts, key: Key) => {
+      fit: (counts, key: Key, parent) => {
         const rows: number[] = []
         counts.forEach((c, i) => {
           for (let r = 0; r < c; r++) rows.push(i)
@@ -247,6 +252,7 @@ export function baggingEstimator(name: string, classifier: boolean, defaults: Ba
         const fitted = h.estimator.fit(columnsOf(takeData(data, rows), features), {
           key: foldIn(key, 3),
           explain: false,
+          ...(parent === undefined ? {} : { parent }),
         })
         return { features, params: fitted.params }
       },

@@ -6,7 +6,7 @@
  */
 
 import { argmaxOf, type Json, OmaiError } from '../../base/index.ts'
-import { categorical, foldIn, type Key, key as makeKey, uniform } from '../../random/index.ts'
+import { categorical, foldIn, type Key, uniform } from '../../random/index.ts'
 import type { Tensor } from '../../tensor/index.ts'
 import {
   type Algorithm,
@@ -181,7 +181,7 @@ export function speculativeAlgorithm(
     }),
     init: () => ({ tokens: start, generated: [], proposed: 0, accepted: 0, targetCalls: 0 }),
     step: (s, ctx) => {
-      const k = options.key === undefined ? ctx.key : foldIn(options.key, ctx.t)
+      const k = ctx.key
       const room = maxNew - s.generated.length
       const g = Math.min(gamma, room)
       const drafts: number[] = []
@@ -301,7 +301,7 @@ export function speculativeDecode(
   const maxNew = options.maxNewTokens ?? 16
   const r = runAlgorithm(speculativeAlgorithm(target, draft, prompt, options), {
     maxSteps: maxNew,
-    key: options.key ?? makeKey(0),
+    ...(options.key === undefined ? {} : { key: options.key }),
     ...(tracer === undefined ? {} : { tracer }),
     ...(policy === undefined ? {} : { policy }),
   })

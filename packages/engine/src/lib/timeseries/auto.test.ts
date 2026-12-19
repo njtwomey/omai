@@ -96,4 +96,13 @@ describe('the automatic forecasters', () => {
     expect(session.advance({ steps: 2 }).state.tried).toHaveLength(2)
     expect(session.advance().status).toBe('converged')
   })
+
+  test('end with the status of the search, and keep the verdict of the structure chosen in its params', () => {
+    const fitted = T.autoEtsForecaster().fit({ x: walk })
+    const root = fitted.run.events.find((e) => e.type === 'run' && e.parent === undefined)
+    const end = fitted.run.events.find((e) => e.type === 'end' && e.runId === root?.runId)
+    expect(end).toMatchObject({ status: 'completed', reason: 'every candidate is fitted' })
+    expect('converged' in fitted.params).toBe(false)
+    expect(typeof fitted.params.chosenConverged).toBe('boolean')
+  })
 })

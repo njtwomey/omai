@@ -10,6 +10,7 @@ import * as data from '../data/index.ts'
 import * as dists from '../dists/index.ts'
 import * as dynamics from '../dynamics/index.ts'
 import * as environments from '../environments/index.ts'
+import * as estimator from '../estimator/index.ts'
 import * as exposition from '../exposition/index.ts'
 import * as linear from '../linear/index.ts'
 import * as losses from '../losses/index.ts'
@@ -38,6 +39,7 @@ const MODULES: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
   'omai-engine/dists': dists,
   'omai-engine/dynamics/pde': dynamics.pde,
   'omai-engine/environments': environments,
+  'omai-engine/estimator': estimator,
   'omai-engine/exposition': exposition,
   'omai-engine/linear': linear,
   'omai-engine/losses': losses,

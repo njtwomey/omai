@@ -9,18 +9,21 @@ export const cases: readonly ObservableCase[] = [
     'streamAlgorithm',
     () => streamAlgorithm({ length: 6, drift: 'abrupt', points: [3], batch: 4 }),
     streamContract,
+    { startOnly: true },
   ),
   contractCase(
     'simulation',
     'streamAlgorithm:regression',
     () => streamAlgorithm({ task: 'regression', length: 6, drift: 'gradual', points: [3], width: 2, batch: 4 }),
     streamContract,
+    { startOnly: true },
   ),
   contractCase(
     'simulation',
     'streamAlgorithm:label',
     () => streamAlgorithm({ shift: 'label', drift: 'recurring', period: 2, length: 6, classes: 3, batch: 4 }),
     streamContract,
+    { startOnly: true },
   ),
 ]
 

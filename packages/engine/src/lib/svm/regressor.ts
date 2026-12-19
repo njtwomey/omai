@@ -8,6 +8,17 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import {
+  type Chain,
+  type LearnData,
+  matrixView,
+  observable,
+  type PredictChain,
+  type RegressorAnswers,
+  sampleWeightsOf,
+  targetVector,
+} from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { marginRecord } from '../exposition/index.ts'
 import { type ExpansionPredictChannels, expansionSteps } from '../kernel-methods/index.ts'
 import {
@@ -19,16 +30,6 @@ import {
   type ResolvedKernel,
   resolveKernel,
 } from '../kernels/index.ts'
-import {
-  type Chain,
-  type LearnData,
-  matrixView,
-  observable,
-  type PredictChain,
-  type RegressorAnswers,
-  sampleWeightsOf,
-  targetVector,
-} from '../learn/index.ts'
 import { type SmoState, solverConfigOf } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
 import { key as makeKey } from '../random/index.ts'
@@ -188,132 +189,136 @@ function svrChain(p: SvrParams, h: SvrHyper): Chain<RegressorAnswers, ExpansionP
  * ```ts
  * import { svr } from 'omai-engine/svm'
  * import { toFlat } from 'omai-engine/tensor'
- * const fitted = svr.with({ kernel: 'linear', C: 100, epsilon: 0.01 }).fit({ x: [[0], [1], [2], [3]], y: [1, 3, 5, 7] })
+ * const fitted = svr({ kernel: 'linear', C: 100, epsilon: 0.01 }).fit({ x: [[0], [1], [2], [3]], y: [1, 3, 5, 7] })
  * toFlat(fitted.predict([[4]])).map((v) => Math.round(v * 10) / 10) // => [9]
  * ```
  */
-export const svr: SvmEstimator<
-  SvrHyper,
-  SvrState,
-  SvrParams,
-  SvrVerbs,
-  SvrFitChannels,
-  ExpansionPredictChannels,
-  RegressorAnswers,
-  SvmPath | 'solver/pair'
-> = observable<
-  SvrHyper,
-  SvrState,
-  SvrParams,
-  SvrVerbs,
-  SvmPath | 'solver/pair',
-  RegressorAnswers,
-  SvrFitChannels,
-  ExpansionPredictChannels
->({
-  name: 'svm/svr',
-  kind: 'regressor',
-  defaults: {
-    form: 'epsilon',
-    C: 1,
-    epsilon: 0.1,
-    nu: 0.5,
-    kernel: 'rbf',
-    gamma: 'scale',
-    degree: 3,
-    coef0: 0,
-    tol: 1e-3,
-    selection: 'second-order',
-    maxIter: 200_000,
-    loss: 'epsilonInsensitive',
-    solver: solverConfigOf(svrSolvers, { kind: 'smo' }),
-  },
-  hyperSpace: (h) =>
-    dict({
-      loss: choice(['epsilonInsensitive', 'squaredEpsilonInsensitive'] as const, { default: h.loss, label: 'loss' }),
-      solver: svrSolvers.space,
-      C: real(1e-2, 1e3, { log: true, default: Math.min(Math.max(h.C, 1e-2), 1e3), label: 'C' }),
-      ...(h.form === 'epsilon'
-        ? { epsilon: real(0, 2, { default: Math.min(Math.max(h.epsilon, 0), 2), label: 'tube half-width' }) }
-        : { nu: real(0.01, 1, { default: Math.min(Math.max(h.nu, 0.01), 1), label: 'nu' }) }),
-      ...kernelSpace(h),
-    }),
-  algorithm: (data, h): Algorithm<SvrState, SvmPath | 'solver/pair'> => {
-    const { kernel, dualOf } = prepare(data, h)
-    const smooth = svrSolvers.modeOf(h.solver).name !== 'smo'
-    const config = {
-      form: h.form,
-      C: h.C,
-      epsilon: h.epsilon,
-      nu: h.nu,
-      kernel: kernel.kernel,
-      gamma: kernel.gamma,
-      loss: h.loss,
-      solver: h.solver,
-    }
-    return regressionAlgorithm<SvmPath | 'solver/pair'>('svr', config, dualOf, smooth, h.tol)
-  },
-  maxSteps: (h) => h.maxIter,
-  params: (s, data, h) => {
-    const m = matrixView(data.x, WHO)
-    const supportIndex = s.live.coef.flatMap((c, i) => (c !== 0 ? [i] : []))
-    return {
-      kernel: resolveKernel(h as KernelChoice, data.x),
-      vectors: supportIndex.map((i) => Array.from(m.data.subarray(i * m.d, (i + 1) * m.d))),
-      supportIndex,
-      coef: supportIndex.map((i) => s.live.coef[i] ?? 0),
-      intercept: -s.live.rho,
-      tube: s.tube,
-    }
-  },
-  channels: { fit: SVR_FIT, predict: SVR_PREDICT },
-  chain: svrChain,
-  verbs: (p, _h, chain: (x: TensorLike) => PredictChain<RegressorAnswers, ExpansionPredictChannels>) => {
-    const d = p.vectors[0]?.length ?? 0
-    const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
-    return {
-      predict,
-      score: (data) => {
-        const truth = toFlat(asTensor(data.y ?? []))
-        const fit = toFlat(predict(data.x))
-        const mean = truth.reduce((a, b) => a + b, 0) / Math.max(1, truth.length)
-        let rss = 0
-        let tss = 0
-        truth.forEach((v, i) => {
-          rss += (v - (fit[i] ?? 0)) ** 2
-          tss += (v - mean) ** 2
-        })
-        return tss === 0 ? 0 : 1 - rss / tss
-      },
-      nFeaturesIn: d,
-    }
-  },
-  contract: () =>
-    defineContract({
-      'smo/alphaChanged': scalar({
-        description: 'the change of the two dual variables updated in the step, |da_i| + |da_j|',
+export const svr: EstimatorFactory<
+  SvmEstimator<
+    SvrHyper,
+    SvrState,
+    SvrParams,
+    SvrVerbs,
+    SvrFitChannels,
+    ExpansionPredictChannels,
+    RegressorAnswers,
+    SvmPath | 'solver/pair'
+  >
+> = estimatorFactory(
+  observable<
+    SvrHyper,
+    SvrState,
+    SvrParams,
+    SvrVerbs,
+    SvmPath | 'solver/pair',
+    RegressorAnswers,
+    SvrFitChannels,
+    ExpansionPredictChannels
+  >({
+    name: 'svm/svr',
+    kind: 'regressor',
+    defaults: {
+      form: 'epsilon',
+      C: 1,
+      epsilon: 0.1,
+      nu: 0.5,
+      kernel: 'rbf',
+      gamma: 'scale',
+      degree: 3,
+      coef0: 0,
+      tol: 1e-3,
+      selection: 'second-order',
+      maxIter: 200_000,
+      loss: 'epsilonInsensitive',
+      solver: solverConfigOf(svrSolvers, { kind: 'smo' }),
+    },
+    hyperSpace: (h) =>
+      dict({
+        loss: choice(['epsilonInsensitive', 'squaredEpsilonInsensitive'] as const, { default: h.loss, label: 'loss' }),
+        solver: svrSolvers.space,
+        C: real(1e-2, 1e3, { log: true, default: Math.min(Math.max(h.C, 1e-2), 1e3), label: 'C' }),
+        ...(h.form === 'epsilon'
+          ? { epsilon: real(0, 2, { default: Math.min(Math.max(h.epsilon, 0), 2), label: 'tube half-width' }) }
+          : { nu: real(0.01, 1, { default: Math.min(Math.max(h.nu, 0.01), 1), label: 'nu' }) }),
+        ...kernelSpace(h),
       }),
-      'solver/rho': derived<SvrState>({
-        description: "libsvm's rho",
-        compute: (s) => s.live.rho,
-      }),
-      'model/support-vectors': derived<SvrState>({
-        description:
-          'the support vectors of the tube so far: coefficients, intercept and the residual of every training row',
-        compute: (s) => {
-          const support: number[] = []
-          const dualCoefficients: number[] = []
-          s.live.coef.forEach((c, i) => {
-            if (c !== 0) {
-              support.push(i)
-              dualCoefficients.push(c)
-            }
+    algorithm: (data, h): Algorithm<SvrState, SvmPath | 'solver/pair'> => {
+      const { kernel, dualOf } = prepare(data, h)
+      const smooth = svrSolvers.modeOf(h.solver).name !== 'smo'
+      const config = {
+        form: h.form,
+        C: h.C,
+        epsilon: h.epsilon,
+        nu: h.nu,
+        kernel: kernel.kernel,
+        gamma: kernel.gamma,
+        loss: h.loss,
+        solver: h.solver,
+      }
+      return regressionAlgorithm<SvmPath | 'solver/pair'>('svr', config, dualOf, smooth, h.tol)
+    },
+    maxSteps: (h) => h.maxIter,
+    params: (s, data, h) => {
+      const m = matrixView(data.x, WHO)
+      const supportIndex = s.live.coef.flatMap((c, i) => (c !== 0 ? [i] : []))
+      return {
+        kernel: resolveKernel(h as KernelChoice, data.x),
+        vectors: supportIndex.map((i) => Array.from(m.data.subarray(i * m.d, (i + 1) * m.d))),
+        supportIndex,
+        coef: supportIndex.map((i) => s.live.coef[i] ?? 0),
+        intercept: -s.live.rho,
+        tube: s.tube,
+      }
+    },
+    channels: { fit: SVR_FIT, predict: SVR_PREDICT },
+    chain: svrChain,
+    verbs: (p, _h, chain: (x: TensorLike) => PredictChain<RegressorAnswers, ExpansionPredictChannels>) => {
+      const d = p.vectors[0]?.length ?? 0
+      const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
+      return {
+        predict,
+        score: (data) => {
+          const truth = toFlat(asTensor(data.y ?? []))
+          const fit = toFlat(predict(data.x))
+          const mean = truth.reduce((a, b) => a + b, 0) / Math.max(1, truth.length)
+          let rss = 0
+          let tss = 0
+          truth.forEach((v, i) => {
+            rss += (v - (fit[i] ?? 0)) ** 2
+            tss += (v - mean) ** 2
           })
-          return marginRecord({ support, dualCoefficients, intercept: -s.live.rho, margins: s.residuals })
+          return tss === 0 ? 0 : 1 - rss / tss
         },
-      }),
-    }) as unknown as Contract<SvrState, SvmPath | 'solver/pair'>,
-})
+        nFeaturesIn: d,
+      }
+    },
+    contract: () =>
+      defineContract({
+        'smo/alphaChanged': scalar({
+          description: 'the change of the two dual variables updated in the step, |da_i| + |da_j|',
+        }),
+        'solver/rho': derived<SvrState>({
+          description: "libsvm's rho",
+          compute: (s) => s.live.rho,
+        }),
+        'model/support-vectors': derived<SvrState>({
+          description:
+            'the support vectors of the tube so far: coefficients, intercept and the residual of every training row',
+          compute: (s) => {
+            const support: number[] = []
+            const dualCoefficients: number[] = []
+            s.live.coef.forEach((c, i) => {
+              if (c !== 0) {
+                support.push(i)
+                dualCoefficients.push(c)
+              }
+            })
+            return marginRecord({ support, dualCoefficients, intercept: -s.live.rho, margins: s.residuals })
+          },
+        }),
+      }) as unknown as Contract<SvrState, SvmPath | 'solver/pair'>,
+  }),
+)
 
 /**
  * The nu form of {@link svr} (scikit-learn's `NuSVR`): the tube width is found, nu bounding the fraction of points
@@ -323,16 +328,18 @@ export const svr: SvmEstimator<
  * @example
  * ```ts
  * import { nuSvr } from 'omai-engine/svm'
- * nuSvr.fit({ x: [[0], [1], [2], [3]], y: [1, 3, 5, 7] }).params.tube >= 0 // => true
+ * nuSvr().fit({ x: [[0], [1], [2], [3]], y: [1, 3, 5, 7] }).params.tube >= 0 // => true
  * ```
  */
-export const nuSvr: SvmEstimator<
-  SvrHyper,
-  SvrState,
-  SvrParams,
-  SvrVerbs,
-  SvrFitChannels,
-  ExpansionPredictChannels,
-  RegressorAnswers,
-  SvmPath | 'solver/pair'
-> = svr.with({ form: 'nu' })
+export const nuSvr: EstimatorFactory<
+  SvmEstimator<
+    SvrHyper,
+    SvrState,
+    SvrParams,
+    SvrVerbs,
+    SvrFitChannels,
+    ExpansionPredictChannels,
+    RegressorAnswers,
+    SvmPath | 'solver/pair'
+  >
+> = estimatorFactory(svr({ form: 'nu' }))

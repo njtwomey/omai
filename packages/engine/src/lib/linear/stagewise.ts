@@ -6,7 +6,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { type LearnData, observable, type RegressorAnswers } from '../learn/index.ts'
+import { type LearnData, observable, type RegressorAnswers } from '../estimator/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import {
   abs,
@@ -31,12 +31,13 @@ import {
   type Algorithm,
   type ChannelTable,
   type CountSteps,
-  channels,
+  channelSchema,
   type ObservationOf,
   observedRun,
   type RealSteps,
   stepChannels,
   type TensorSteps,
+  withRole,
 } from '../trace/index.ts'
 import { affineChain } from './_chains.ts'
 import { type AffineVerbs, affineVerbs } from './_verbs.ts'
@@ -84,11 +85,15 @@ export interface StagewiseChannels {
  * ```
  */
 export const forwardStagewiseChannels: ChannelTable<StagewiseChannels> = {
-  rss: stepChannels.real('the residual sum of squares', 'lower'),
-  correlation: stepChannels.real('the largest inner product of a column with the residual, in size', 'lower'),
+  rss: stepChannels.real('the residual sum of squares', 'lower', 'objective'),
+  correlation: stepChannels.real(
+    'the largest inner product of a column with the residual, in size',
+    'lower',
+    'stationarity',
+  ),
   l1: stepChannels.real('the sum of the sizes of the coefficients'),
   feature: stepChannels.integer('the feature moved by this step (-1 at the start)'),
-  coefficients: stepChannels.float64('the coefficients', 'coefficients'),
+  coefficients: withRole('param', stepChannels.float64('the coefficients', 'coefficients')),
 }
 
 /** An entry of a vector. */
@@ -138,21 +143,7 @@ export function forwardStagewiseAlgorithm(
   return {
     name: 'forward-stagewise',
     config: { epsilon, fitIntercept },
-    schema: channels({
-      metrics: {
-        rss: { description: forwardStagewiseChannels.rss.description, direction: 'lower', quantity: 'objective' },
-        correlation: {
-          description: forwardStagewiseChannels.correlation.description,
-          direction: 'lower',
-          quantity: 'stationarity',
-        },
-        l1: { description: forwardStagewiseChannels.l1.description },
-        feature: { description: forwardStagewiseChannels.feature.description },
-      },
-      tensors: {
-        coefficients: { role: 'param', description: forwardStagewiseChannels.coefficients.description, shape: [d] },
-      },
-    }),
+    schema: channelSchema(forwardStagewiseChannels),
     init: () => ({
       coef: zeros([d]) as Tensor,
       correlations: start,

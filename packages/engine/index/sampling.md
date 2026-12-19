@@ -23,7 +23,7 @@ Monte Carlo, BlackJAX and ArviZ style: log-density targets, Metropolis, Barker, 
 - function `paretoSmoothedWeights`: Pareto-smoothed importance weights (PSIS, as ArviZ). `src/lib/sampling/importance.ts:398` `omai-engine/sampling`
 - function `pseudoMarginalMetropolis`: Pseudo-marginal random-walk Metropolis on a noisy unbiased likelihood estimate. `src/lib/sampling/pmcmc.ts:61` `omai-engine/sampling`
 - function `randomWalkMetropolis`: Random-walk Metropolis kernel; Langevin kernels sit in langevin.ts. `src/lib/sampling/metropolis.ts:165` `omai-engine/sampling`
-- function `sampleChains`: Run several chains of any MCMC kernel. `src/lib/sampling/chains.ts:478` `omai-engine/sampling`
+- function `sampleChains`: Run several chains of any MCMC kernel. `src/lib/sampling/chains.ts:477` `omai-engine/sampling`
 - function `selfNormalisedEstimate`: Self-normalised importance estimate with delta-method standard error and ESS. `src/lib/sampling/importance.ts:82` `omai-engine/sampling`
 - function `sghmcKernel`: Stochastic-gradient Hamiltonian Monte Carlo kernel with friction, for minibatch gradients. `src/lib/sampling/sghmc.ts:60` `omai-engine/sampling`
 - function `smcSampler`: Sequential Monte Carlo sampler with adaptive tempering. `src/lib/sampling/smc.ts:581` `omai-engine/sampling`
@@ -39,12 +39,12 @@ Monte Carlo, BlackJAX and ArviZ style: log-density targets, Metropolis, Barker, 
 - algorithm `randomWalkAdaptationAlgorithm`: Random-walk Metropolis warm-up. `src/lib/sampling/metropolis.ts:421` `omai-engine/sampling`
 - algorithm `ratioOfUniformsAlgorithm`: Ratio-of-uniforms sampling. `src/lib/sampling/rejection.ts:790` `omai-engine/sampling`
 - algorithm `rejectionAlgorithm`: Rejection sampling. `src/lib/sampling/rejection.ts:234` `omai-engine/sampling`
-- algorithm `samplerAlgorithm`: Run any MCMC kernel as a steppable Algorithm. `src/lib/sampling/chains.ts:226` `omai-engine/sampling`
+- algorithm `samplerAlgorithm`: Run any MCMC kernel as a steppable Algorithm. `src/lib/sampling/chains.ts:225` `omai-engine/sampling`
 - algorithm `smcAlgorithm`: Sequential Monte Carlo, one tempering step at a time. `src/lib/sampling/smc.ts:453` `omai-engine/sampling`
 - algorithm `svgdAlgorithm`: Stein variational gradient descent. `src/lib/sampling/langevin.ts:482` `omai-engine/sampling`
 - algorithm `varianceReductionAlgorithm`: Antithetic, control-variate and stratified Monte Carlo. `src/lib/sampling/variance-reduction.ts:711` `omai-engine/sampling`
 
-- table `rejectionSamplers`: The exact samplers as one slot. `src/lib/sampling/rejection-options.ts:89` `omai-engine/sampling`
+- table `rejectionSamplers`: The exact samplers as one slot. `src/lib/sampling/rejection-options.ts:87` `omai-engine/sampling`
 
 ## sampling/diagnostics
 

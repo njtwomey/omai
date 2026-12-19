@@ -6,6 +6,16 @@
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
+import { type ClassifierAnswers, type ObservableEstimator, observable } from '../estimator/bases/observable.ts'
+import {
+  type Estimator,
+  type Fitted,
+  type Holding,
+  holding,
+  type LearnData,
+  requireVerb,
+} from '../estimator/estimator.ts'
+import { fromView, matrixView, targetVector } from '../estimator/validation.ts'
 import { foldIn, type Key } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import { quantile } from '../stats/index.ts'
@@ -47,7 +57,7 @@ import {
   type Algorithm,
   type ChannelTable,
   type CountSteps,
-  channels,
+  channelSchema,
   type ObservationOf,
   onceChannel,
   onlyWhen,
@@ -55,12 +65,10 @@ import {
   stepChannels,
   type TensorSteps,
   valueTypes,
+  withRole,
 } from '../trace/index.ts'
 import { accuracyOf, r2Of } from './_classify.ts'
 import { BROKEN_BASE, brokenFit } from './_staged.ts'
-import { type ClassifierAnswers, type ObservableEstimator, observable } from './bases/observable.ts'
-import { type Estimator, type Fitted, type Holding, holding, type LearnData, requireVerb } from './estimator.ts'
-import { fromView, matrixView, targetVector } from './validation.ts'
 
 /** How a row's weight falls with its loss below the threshold. */
 export type SelfPacedWeighting = 'hard' | 'linear' | 'log'
@@ -141,10 +149,10 @@ export interface SelfPacedChannels {
  */
 export const selfPacedChannels: ChannelTable<SelfPacedChannels> = {
   lambda: stepChannels.real('the threshold the weights of this round were set with'),
-  selected: stepChannels.integer('rows with a weight above zero'),
-  meanLoss: stepChannels.real('the mean loss of all rows under the model of this round', 'lower'),
-  weights: stepChannels.float64('the weight of each row in this round', 'rows'),
-  losses: stepChannels.float64('the loss of each row under the model of this round', 'rows'),
+  selected: stepChannels.integer('rows with a weight above zero', undefined, 'progress'),
+  meanLoss: stepChannels.real('the mean loss of all rows under the model of this round', 'lower', 'objective'),
+  weights: withRole('state', stepChannels.float64('the weight of each row in this round', 'rows')),
+  losses: withRole('state', stepChannels.float64('the loss of each row under the model of this round', 'rows')),
 }
 
 /** The targets of the rows `[n]`. */
@@ -230,17 +238,7 @@ export function selfPacedAlgorithm(
   return {
     name: 'self-paced',
     config: { base: base.name, growth, rounds, weighting, startFraction },
-    schema: channels({
-      metrics: {
-        lambda: { description: selfPacedChannels.lambda.description },
-        selected: { description: selfPacedChannels.selected.description, quantity: 'progress' },
-        meanLoss: { description: selfPacedChannels.meanLoss.description, direction: 'lower', quantity: 'objective' },
-      },
-      tensors: {
-        weights: { role: 'state', description: selfPacedChannels.weights.description, shape: ['n'] },
-        losses: { role: 'state', description: selfPacedChannels.losses.description, shape: ['n'] },
-      },
-    }),
+    schema: channelSchema(selfPacedChannels),
     init: (key) => {
       const first = fitOn(data, foldIn(key, 0))
       const lambda = hyper.lambda0 ?? quantile(first.losses, startFraction)

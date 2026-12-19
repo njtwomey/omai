@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { matrixView } from '../learn/validation.ts'
+import { matrixView } from '../estimator/validation.ts'
 import { key, uniform } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
 import {

@@ -156,8 +156,8 @@ describe('smoothing parameter selection', () => {
       const p = toFlat(fitted.predict(big.x) as never)
       return Math.sqrt(p.reduce((a, v, i) => a + (v - truth(big.x[i]?.[0] ?? 0)) ** 2, 0) / p.length)
     }
-    const smooth = gam.with({ terms: [s(0, { k: 20 })] }).fit(big)
-    const wiggly = gam.with({ terms: [s(0, { k: 20 })], method: 'fixed', sp: [1e-10] }).fit(big)
+    const smooth = gam({ terms: [s(0, { k: 20 })] }).fit(big)
+    const wiggly = gam({ terms: [s(0, { k: 20 })], method: 'fixed', sp: [1e-10] }).fit(big)
     expect(err(smooth)).toBeLessThan(0.1)
     expect(err(smooth)).toBeLessThan(err(wiggly))
     expect(smooth.edf).toBeLessThan(wiggly.edf)
@@ -171,7 +171,7 @@ describe('families and terms', () => {
     const mu = x.map((r) => Math.exp(1 + Math.sin(2 * Math.PI * (r[0] ?? 0))))
     // Expected counts rounded to integers keep the data deterministic and the truth known.
     const y = mu.map((m) => Math.round(m))
-    const fitted = gam.with({ family: poisson(), terms: [s(0, { k: 12 })] }).fit({ x, y })
+    const fitted = gam({ family: poisson(), terms: [s(0, { k: 12 })] }).fit({ x, y })
     const p = toFlat(fitted.predict(x))
     const rmse = Math.sqrt(p.reduce((a, v, i) => a + (v - (mu[i] ?? 0)) ** 2, 0) / n)
     expect(rmse).toBeLessThan(0.25)
@@ -183,7 +183,7 @@ describe('families and terms', () => {
     const n = 120
     const x = grid(n)
     const y = x.map((r, i) => ((r[0] ?? 0) + 0.25 * (wobble(i) - 0.5) > 0.5 ? 3 : 7))
-    const fitted = gamClassifier.with({ terms: [s(0, { k: 6 })] }).fit({ x, y })
+    const fitted = gamClassifier({ terms: [s(0, { k: 6 })] }).fit({ x, y })
     expect(fitted.classes).toEqual([3, 7])
     expect(fitted.score({ x, y })).toBeGreaterThan(0.9)
     const proba = toFlat(fitted.predictProba?.(x) as never)
@@ -194,7 +194,7 @@ describe('families and terms', () => {
     const n = 90
     const x = Array.from({ length: n }, (_, i) => [i / (n - 1), wobble(i), i % 3])
     const y = x.map((r) => Math.sin(5 * (r[0] ?? 0)) + 0.8 * (r[1] ?? 0) + (r[2] ?? 0))
-    const fitted = gam.with({ terms: [s(0, { k: 7 }), linear(1), factor(2)] }).fit({ x, y })
+    const fitted = gam({ terms: [s(0, { k: 7 }), linear(1), factor(2)] }).fit({ x, y })
     const terms = toFlat(fitted.predictTerms(x))
     const eta = toFlat(fitted.linearPredictor(x))
     const intercept = fitted.coef[0] ?? 0
@@ -212,9 +212,9 @@ describe('families and terms', () => {
     const n = 100
     const x = Array.from({ length: n }, (_, i) => [wobble(i), wobble(i + 500)])
     const y = x.map((r) => (r[0] ?? 0) * (r[1] ?? 0) + Math.sin(4 * (r[0] ?? 0)) * 0.3)
-    const surface = gam.with({ terms: [te([0, 1], { k: 5 })] }).fit({ x, y })
+    const surface = gam({ terms: [te([0, 1], { k: 5 })] }).fit({ x, y })
     expect(surface.score({ x, y })).toBeGreaterThan(0.95)
-    const separate = gam.with({ terms: [s(0, { k: 6 }), s(1, { k: 6 }), ti([0, 1], { k: 4 })] }).fit({ x, y })
+    const separate = gam({ terms: [s(0, { k: 6 }), s(1, { k: 6 }), ti([0, 1], { k: 4 })] }).fit({ x, y })
     expect(separate.score({ x, y })).toBeGreaterThan(0.95)
     expect(Object.keys(separate.edfTerms)).toEqual(['s(x0)', 's(x1)', 'ti(x0,x1)'])
   }, 60_000)
@@ -223,8 +223,8 @@ describe('families and terms', () => {
     const levels = 6
     const x = Array.from({ length: 60 }, (_, i) => [i % levels])
     const y = x.map((r, i) => 2 * (r[0] ?? 0) + 0.2 * wobble(i))
-    const free = gam.with({ terms: [factor(0)] }).fit({ x, y })
-    const shrunk = gam.with({ terms: [factor(0, { randomEffect: true })] }).fit({ x, y })
+    const free = gam({ terms: [factor(0)] }).fit({ x, y })
+    const shrunk = gam({ terms: [factor(0, { randomEffect: true })] }).fit({ x, y })
     expect(free.edf).toBeCloseTo(levels, 8)
     expect(shrunk.edf).toBeLessThanOrEqual(levels + 1e-8)
     expect(shrunk.smoothingParameters.length).toBe(1)
@@ -234,7 +234,7 @@ describe('families and terms', () => {
     const n = 40
     const x = grid(n)
     const y = x.map((r, i) => 1 + 2 * (r[0] ?? 0) + 0.3 * (wobble(i) - 0.5))
-    const fitted = gam.with({ terms: [linear(0)] }).fit({ x, y })
+    const fitted = gam({ terms: [linear(0)] }).fit({ x, y })
     const xs = x.map((r) => r[0] ?? 0)
     const xm = xs.reduce((a, b) => a + b, 0) / n
     const sxx = xs.reduce((a, v) => a + (v - xm) ** 2, 0)
@@ -247,11 +247,11 @@ describe('families and terms', () => {
 
   it('refuses inconsistent models', () => {
     const { x, y } = noisy(20, 0.1)
-    expect(() => gam.with({ terms: [s(0, { k: 10 }), s(0, { k: 10 }), s(0, { k: 10 })] }).fit({ x, y })).toThrow()
-    expect(() => gam.with({ method: 'ubre' }).fit({ x, y })).toThrow(/scale/)
-    expect(() => gam.with({ method: 'fixed' }).fit({ x, y })).toThrow(/sp/)
-    expect(() => gam.with({ terms: [s(3)] }).fit({ x, y })).toThrow(/column/)
-    const fitted = gam.with({ terms: [factor(0)] }).fit({ x: [[0], [1], [2], [0], [1], [2]], y: [1, 2, 3, 1, 2, 3] })
+    expect(() => gam({ terms: [s(0, { k: 10 }), s(0, { k: 10 }), s(0, { k: 10 })] }).fit({ x, y })).toThrow()
+    expect(() => gam({ method: 'ubre' }).fit({ x, y })).toThrow(/scale/)
+    expect(() => gam({ method: 'fixed' }).fit({ x, y })).toThrow(/sp/)
+    expect(() => gam({ terms: [s(3)] }).fit({ x, y })).toThrow(/column/)
+    const fitted = gam({ terms: [factor(0)] }).fit({ x: [[0], [1], [2], [0], [1], [2]], y: [1, 2, 3, 1, 2, 3] })
     expect(() => fitted.predict([[5]])).toThrow(/level/)
   })
 })
@@ -305,7 +305,7 @@ describe('backfitting and the session', () => {
 
   it('serialises its state, and the session reaches every step and revives from parameters', () => {
     const data = { x, y }
-    const est = gam.with({ terms: [s(0, { k: 6 }), s(1, { k: 6 })] })
+    const est = gam({ terms: [s(0, { k: 6 }), s(1, { k: 6 })] })
     const problem = gamProblem(x, y, { ...GAM_DEFAULTS, terms: [s(0, { k: 6 }), s(1, { k: 6 })] })
     const alg = gamAlgorithm(problem, { ...GAM_DEFAULTS, terms: [s(0, { k: 6 }), s(1, { k: 6 })] })
     const run = runAlgorithm(alg, { maxSteps: 50 })
@@ -329,7 +329,7 @@ describe('the session of a GAM', () => {
   it('probes the fitted mean with its credible band at any step, the last equal to the fitted value’s', () => {
     const x = Array.from({ length: 60 }, (_, i) => [i / 59])
     const y = x.map((r, i) => Math.sin(5 * (r[0] ?? 0)) + 0.1 * Math.cos(37 * i))
-    const model = gam.with({ terms: [s(0, { k: 8 })] })
+    const model = gam({ terms: [s(0, { k: 8 })] })
     const live = session(model.method({ x, y }), { mode: 'eager', steps: 30 })
     const last = live.t
     const probed = live.probe(last, 'model/band') as { fit: number[]; lower: number[]; upper: number[] }

@@ -8,7 +8,7 @@
  */
 import type { Json } from '../base/index.ts'
 import { OmaiError } from '../base/index.ts'
-import { foldIn, type Key, normal, permutation } from '../random/index.ts'
+import { type Key, normal, permutation } from '../random/index.ts'
 import { asTensor, mul, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
@@ -121,14 +121,14 @@ export const randomisationTestChannels: ChannelTable<RandomisationTestChannels> 
  * import { runAlgorithm } from 'omai-engine/trace'
  * import { tensor, toFlat } from 'omai-engine/tensor'
  * // An explainer that ignores the model: its map never changes.
- * const alg = randomisationTestAlgorithm(() => [3, 1, 2], [tensor([1, 2]), tensor([3, 4])], { key: key(0) })
- * runAlgorithm(alg, { maxSteps: 5 }).state.similarity // => [1, 1]
+ * const alg = randomisationTestAlgorithm(() => [3, 1, 2], [tensor([1, 2]), tensor([3, 4])], {})
+ * runAlgorithm(alg, { maxSteps: 5, key: key(0) }).state.similarity // => [1, 1]
  * ```
  */
 export function randomisationTestAlgorithm(
   explain: ParameterExplainer,
   params: readonly TensorLike[],
-  options: RandomisationOptions,
+  options: Omit<RandomisationOptions, 'key'>,
 ): Algorithm<RandomisationState, RandomisationPath> {
   const trained = params.map((p) => asTensor(p) as Tensor)
   const order = options.order ?? 'cascading'
@@ -141,7 +141,7 @@ export function randomisationTestAlgorithm(
     init: () => ({ params: trained, randomised: [], similarity: [], map: baseline, step: 0 }),
     step: (s, ctx) => {
       const layer = layers - 1 - s.step
-      const replaced = randomLike(trained[layer] as Tensor, foldIn(options.key, layer))
+      const replaced = randomLike(trained[layer] as Tensor, ctx.key)
       const base = order === 'cascading' ? s.params : trained
       const next = base.map((p, i) => (i === layer ? replaced : p))
       const map = explain(next)

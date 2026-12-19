@@ -9,7 +9,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { chi2 } from '../dists/index.ts'
-import { type SteppedEstimator, steppedEstimator } from '../learn/index.ts'
+import { type SteppedEstimator, steppedEstimator } from '../estimator/index.ts'
 import { quantile } from '../stats/index.ts'
 import {
   abs,
@@ -41,11 +41,10 @@ import {
   type Value,
 } from '../tensor/index.ts'
 import {
-  channels,
-  nullTracer,
+  channelSchema,
+  openRun,
   type RunHandle,
   type Span,
-  startRun,
   type TraceTarget,
   traceTarget,
   untimed,
@@ -58,6 +57,7 @@ import {
   type MahalanobisPredictChannels,
   SCATTER_FIT,
   type ScatterFitChannels,
+  scatterChannels,
 } from './channels.ts'
 import { type CovarianceParams, type CovarianceVerbs, covarianceVerbs } from './shrinkage.ts'
 
@@ -143,25 +143,15 @@ type OnStep = (iteration: number, change: number, scatter: Value, weights: () =>
 
 /** The run that records the iterations, when a tracer or a parent run is given. */
 function scatterRun(o: Loop): RunHandle | undefined {
-  const { tracer, policy, parent } = o.trace
+  const { tracer, parent } = o.trace
   if (tracer === undefined && parent === undefined) return undefined
   const info = {
     name: o.who,
     seed: null,
     config: { tol: o.tol, maxIter: o.maxIter },
-    schema: channels({
-      metrics: {
-        change: {
-          description: 'the largest change of the scatter, relative to its largest entry',
-          direction: 'lower',
-          quantity: 'change',
-        },
-      },
-      tensors: { scatter: { role: 'param', description: 'the scatter matrix', shape: ['p', 'p'] } },
-    }),
-    ...(policy === undefined ? {} : { policy }),
+    schema: channelSchema(scatterChannels, { omit: ['weights'] }),
   }
-  return parent !== undefined ? parent.child(info) : startRun(tracer ?? nullTracer, info)
+  return openRun(o.trace, info)
 }
 
 /** The fixed point, under its run: a run that throws ends `failed`. */

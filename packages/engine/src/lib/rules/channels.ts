@@ -11,17 +11,213 @@ import {
   type ChannelTable,
   type CountSteps,
   onceChannel,
+  type PrefixedChannels,
+  prefixChannels,
   type RealSteps,
   type Stepped,
   stepChannel,
   stepChannels,
   valueTypes,
+  withUnit,
 } from '../trace/index.ts'
 
 const { real, integer } = stepChannels
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Fit channels.
+
+/** What `coveringAlgorithm` writes. */
+export interface CoveringChannels {
+  readonly rules: CountSteps
+  readonly remaining: CountSteps
+  readonly coverage: CountSteps
+  readonly precision: RealSteps
+  readonly accuracy: RealSteps
+  readonly covered: RealSteps
+  readonly rule: Stepped<readonly FoundRule[]>
+}
+
+/**
+ * The channels of `coveringAlgorithm`, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { coveringChannels } from 'omai-engine/rules'
+ * Object.keys(coveringChannels).length // => 7
+ * ```
+ */
+export const coveringChannels: ChannelTable<CoveringChannels> = {
+  rules: stepChannels.integer('rules learned so far'),
+  remaining: stepChannels.integer('rows still in play'),
+  coverage: stepChannels.integer('rows the last rule covers'),
+  precision: stepChannels.real('the last rule’s share of rows of its class'),
+  accuracy: stepChannels.real('training accuracy of the rules so far', 'higher'),
+  covered: stepChannels.real('training rows covered by at least one rule'),
+  rule: stepChannel(
+    'a rule found',
+    valueTypes.record({
+      literals: valueTypes.text('the literals in the order added, joined by AND'),
+      trail: valueTypes.int32(['literals'], 'rows covered after each'),
+    }),
+  ),
+}
+
+/** What `ripperAlgorithm` writes. */
+export interface RipperChannels {
+  readonly rules: CountSteps
+  readonly descriptionLength: RealSteps
+  readonly minDescriptionLength: RealSteps
+  readonly inPlay: CountSteps
+  readonly step: Stepped<readonly RipperStep[]>
+}
+
+/**
+ * The channels of `ripperAlgorithm`, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { ripperChannels } from 'omai-engine/rules'
+ * Object.keys(ripperChannels).length // => 5
+ * ```
+ */
+export const ripperChannels: ChannelTable<RipperChannels> = {
+  rules: stepChannels.integer('rules in the rule set so far'),
+  descriptionLength: withUnit(
+    'bits',
+    stepChannels.real('description length of the current class’s rule set in bits', 'lower', 'objective'),
+  ),
+  minDescriptionLength: withUnit(
+    'bits',
+    stepChannels.real('the shortest description length seen for this class', 'lower'),
+  ),
+  inPlay: stepChannels.integer('rows not covered by an earlier class’s rules'),
+  step: stepChannel(
+    'what the step did: a rule grown, a stop, a revision',
+    valueTypes.record({ kind: valueTypes.text('event kind'), detail: valueTypes.text('text') }),
+  ),
+}
+
+/** What `corelsAlgorithm` writes. */
+export interface CorelsChannels {
+  readonly objective: RealSteps
+  readonly lowerBound: RealSteps
+  readonly nodes: CountSteps
+  readonly pruned: CountSteps
+  readonly queue: CountSteps
+  readonly length: CountSteps
+  readonly expand: Stepped<readonly ExpandedPrefix[]>
+}
+
+/**
+ * The channels of `corelsAlgorithm`, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { corelsChannels } from 'omai-engine/rules'
+ * Object.keys(corelsChannels).length // => 7
+ * ```
+ */
+export const corelsChannels: ChannelTable<CorelsChannels> = {
+  objective: stepChannels.real('the objective of the incumbent list', 'lower', 'objective'),
+  lowerBound: stepChannels.real('the smallest bound among prefixes still to expand', 'higher'),
+  nodes: stepChannels.integer('prefixes evaluated'),
+  pruned: stepChannels.integer('prefixes pruned by a bound'),
+  queue: stepChannels.integer('prefixes waiting'),
+  length: stepChannels.integer('rules in the incumbent list'),
+  expand: stepChannel(
+    'a prefix expanded',
+    valueTypes.record({ prefix: valueTypes.list(valueTypes.integer(), 'antecedent indices') }),
+  ),
+}
+
+/** What `bayesianRuleListAlgorithm` writes. */
+export interface BayesianRuleListChannels {
+  readonly logPosterior: RealSteps
+  readonly bestLogPosterior: RealSteps
+  readonly length: CountSteps
+  readonly accepted: CountSteps
+  readonly move: Stepped<readonly RuleListMove[]>
+}
+
+/**
+ * The channels of `bayesianRuleListAlgorithm`, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { bayesianRuleListChannels } from 'omai-engine/rules'
+ * Object.keys(bayesianRuleListChannels).length // => 5
+ * ```
+ */
+export const bayesianRuleListChannels: ChannelTable<BayesianRuleListChannels> = {
+  logPosterior: stepChannels.real('log posterior of the current list (up to a constant)', 'higher'),
+  bestLogPosterior: stepChannels.real('log posterior of the best list visited', 'higher', 'objective'),
+  length: stepChannels.integer('rules in the current list'),
+  accepted: stepChannels.integer('proposals accepted so far'),
+  move: stepChannel(
+    'a proposal',
+    valueTypes.record({
+      move: valueTypes.text('add, remove or swap'),
+      accepted: valueTypes.flag('whether it was accepted'),
+    }),
+  ),
+}
+
+/** What `oneRAlgorithm` writes. */
+export interface OneRChannels {
+  readonly errors: RealSteps
+  readonly bestErrors: RealSteps
+  readonly rules: CountSteps
+  readonly feature: Stepped<readonly ExaminedFeature[]>
+}
+
+/**
+ * The channels of `oneRAlgorithm`, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { oneRChannels } from 'omai-engine/rules'
+ * Object.keys(oneRChannels) // => ['errors', 'bestErrors', 'rules', 'feature']
+ * ```
+ */
+export const oneRChannels: ChannelTable<OneRChannels> = {
+  errors: stepChannels.real('training errors of the feature just examined', 'lower'),
+  bestErrors: stepChannels.real('training errors of the best feature so far', 'lower', 'objective'),
+  rules: stepChannels.integer('rules of the feature just examined'),
+  feature: stepChannel(
+    'a feature examined',
+    valueTypes.record({ feature: valueTypes.integer('index'), errors: valueTypes.integer('training errors') }),
+  ),
+}
+
+/** What `decisionTableAlgorithm` writes. */
+export interface DecisionTableChannels {
+  readonly accuracy: RealSteps
+  readonly features: CountSteps
+  readonly cells: CountSteps
+  readonly add: Stepped<readonly AddedFeature[]>
+}
+
+/**
+ * The channels of `decisionTableAlgorithm`, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { decisionTableChannels } from 'omai-engine/rules'
+ * Object.keys(decisionTableChannels) // => ['accuracy', 'features', 'cells', 'add']
+ * ```
+ */
+export const decisionTableChannels: ChannelTable<DecisionTableChannels> = {
+  accuracy: stepChannels.real('leave-one-out accuracy of the table', 'higher', 'objective'),
+  features: stepChannels.integer('features in the table'),
+  cells: stepChannels.integer('cells in the table'),
+  add: stepChannel(
+    'a feature added to the table',
+    valueTypes.record({ feature: valueTypes.integer('index'), accuracy: valueTypes.real('leave-one-out accuracy') }),
+  ),
+}
+
+/** One record of the `expand` channel. */
+export type ExpandedPrefix = { readonly prefix: readonly number[] }
 
 /** The rule a covering step found. */
 export interface FoundRule {
@@ -32,14 +228,13 @@ export interface FoundRule {
 }
 
 /** What a fit by CN2 or PRISM can report. */
-export interface CoveringFitChannels {
+export interface CoveringFitChannels extends PrefixedChannels<'solver', CoveringChannels> {
   readonly 'rule/literal': Stepped<readonly FoundRule[]>
   readonly 'rule/coverage': CountSteps
   readonly 'rule/precision': RealSteps
   readonly 'ruleset/rules': CountSteps
   readonly 'ruleset/accuracy': RealSteps
   readonly 'ruleset/covered': CountSteps
-  readonly 'solver/remaining': CountSteps
 }
 
 /** The fit channels of `cn2Classifier` and `prismClassifier`. */
@@ -56,7 +251,7 @@ export const COVERING_FIT: ChannelTable<CoveringFitChannels> = {
   'ruleset/rules': integer('rules so far'),
   'ruleset/accuracy': real('training accuracy of the rules so far', 'higher'),
   'ruleset/covered': integer('training rows covered by some rule'),
-  'solver/remaining': integer('rows still in play'),
+  ...prefixChannels('solver', coveringChannels),
 }
 
 /** What a step of RIPPER did. */
@@ -66,12 +261,10 @@ export interface RipperStep {
 }
 
 /** What a fit by RIPPER or IREP can report. */
-export interface RipperFitChannels {
+export interface RipperFitChannels extends PrefixedChannels<'solver', RipperChannels> {
   readonly 'rule/descriptionLength': RealSteps
   readonly 'pass/revision': Stepped<readonly RipperStep[]>
   readonly 'ruleset/size': CountSteps
-  readonly 'solver/minDescriptionLength': RealSteps
-  readonly 'solver/inPlay': CountSteps
 }
 
 /** The fit channels of `ripperClassifier`. */
@@ -82,18 +275,14 @@ export const RIPPER_FIT: ChannelTable<RipperFitChannels> = {
     valueTypes.record({ kind: valueTypes.text('event kind'), detail: valueTypes.text('text') }),
   ),
   'ruleset/size': integer('rules so far'),
-  'solver/minDescriptionLength': real('the shortest description length seen for this class', 'lower'),
-  'solver/inPlay': integer('rows not covered by an earlier class’s rules'),
+  ...prefixChannels('solver', ripperChannels),
 }
 
 /** What a fit by CORELS can report. */
-export interface CorelsFitChannels {
+export interface CorelsFitChannels extends PrefixedChannels<'solver', CorelsChannels> {
   readonly 'search/bound': RealSteps
   readonly 'search/incumbent': RealSteps
   readonly 'search/nodes': CountSteps
-  readonly 'solver/pruned': CountSteps
-  readonly 'solver/queue': CountSteps
-  readonly 'solver/length': CountSteps
 }
 
 /** The fit channels of `corelsClassifier`. */
@@ -101,9 +290,7 @@ export const CORELS_FIT: ChannelTable<CorelsFitChannels> = {
   'search/bound': real('the smallest lower bound among prefixes still to expand', 'higher'),
   'search/incumbent': real('the objective of the best list found', 'lower'),
   'search/nodes': integer('prefixes evaluated'),
-  'solver/pruned': integer('prefixes pruned by a bound'),
-  'solver/queue': integer('prefixes waiting'),
-  'solver/length': integer('rules in the incumbent list'),
+  ...prefixChannels('solver', corelsChannels),
 }
 
 /** A proposal of the sampler of rule lists. */
@@ -113,24 +300,16 @@ export interface RuleListMove {
 }
 
 /** What a fit of a Bayesian rule list can report. */
-export interface BayesianRuleListFitChannels {
+export interface BayesianRuleListFitChannels extends PrefixedChannels<'solver', BayesianRuleListChannels> {
   readonly 'chain/logPosterior': RealSteps
   readonly 'chain/accepted': CountSteps
-  readonly 'solver/bestLogPosterior': RealSteps
-  readonly 'solver/length': CountSteps
-  readonly 'solver/move': Stepped<readonly RuleListMove[]>
 }
 
 /** The fit channels of `bayesianRuleListClassifier`. */
 export const BAYESIAN_RULE_LIST_FIT: ChannelTable<BayesianRuleListFitChannels> = {
   'chain/logPosterior': real('log posterior of the current list', 'higher'),
   'chain/accepted': integer('proposals accepted so far'),
-  'solver/bestLogPosterior': real('log posterior of the best list visited', 'higher'),
-  'solver/length': integer('rules in the current list'),
-  'solver/move': stepChannel(
-    'the proposal of the step',
-    valueTypes.record({ move: valueTypes.text('add, remove or swap'), accepted: valueTypes.flag('whether accepted') }),
-  ),
+  ...prefixChannels('solver', bayesianRuleListChannels),
 }
 
 /** The feature OneR examined at a step. */
@@ -140,22 +319,16 @@ export interface ExaminedFeature {
 }
 
 /** What a fit by OneR can report. */
-export interface OneRFitChannels {
+export interface OneRFitChannels extends PrefixedChannels<'solver', OneRChannels> {
   readonly 'ruleset/errors': CountSteps
   readonly 'ruleset/bestErrors': CountSteps
-  readonly 'solver/rules': CountSteps
-  readonly 'solver/feature': Stepped<readonly ExaminedFeature[]>
 }
 
 /** The fit channels of `oneRClassifier`. */
 export const ONE_R_FIT: ChannelTable<OneRFitChannels> = {
   'ruleset/errors': integer('training errors of the feature just examined', 'lower'),
   'ruleset/bestErrors': integer('training errors of the best feature so far', 'lower'),
-  'solver/rules': integer('rules of the feature just examined'),
-  'solver/feature': stepChannel(
-    'the feature examined',
-    valueTypes.record({ feature: valueTypes.integer('index'), errors: valueTypes.integer('training errors') }),
-  ),
+  ...prefixChannels('solver', oneRChannels),
 }
 
 /** The feature the search of a decision table added at a step. */
@@ -165,22 +338,14 @@ export interface AddedFeature {
 }
 
 /** What a fit of a decision table can report. */
-export interface DecisionTableFitChannels {
+export interface DecisionTableFitChannels extends PrefixedChannels<'solver', DecisionTableChannels> {
   readonly 'ruleset/accuracy': RealSteps
-  readonly 'solver/features': CountSteps
-  readonly 'solver/cells': CountSteps
-  readonly 'solver/add': Stepped<readonly AddedFeature[]>
 }
 
 /** The fit channels of `decisionTableClassifier`. */
 export const DECISION_TABLE_FIT: ChannelTable<DecisionTableFitChannels> = {
   'ruleset/accuracy': real('leave-one-out accuracy of the table', 'higher'),
-  'solver/features': integer('features in the table'),
-  'solver/cells': integer('cells in the table'),
-  'solver/add': stepChannel(
-    'the feature added to the table',
-    valueTypes.record({ feature: valueTypes.integer('index'), accuracy: valueTypes.real('leave-one-out accuracy') }),
-  ),
+  ...prefixChannels('solver', decisionTableChannels),
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

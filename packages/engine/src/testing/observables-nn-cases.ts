@@ -362,6 +362,7 @@ export const cases: readonly ObservableCase[] = [
     () => Nn.pgdAlgorithm(logits, points, labels, { epsilon: 0.4, steps: 5 }),
     Nn.pgdContract,
     {
+      startOnly: true,
       steps: 7,
       skip: { 'R3.stop': fixedBudget },
       failure: failureFixture(() => Nn.pgdAlgorithm(brokenLogits, points, labels, { epsilon: 0.4, steps: 5 })),
@@ -388,14 +389,12 @@ export const cases: readonly ObservableCase[] = [
   contractCase(
     'solver',
     'squareAlgorithm',
-    () => Nn.squareAlgorithm(logits, points, labels, { epsilon: 0.5, queries: 12, key: key(14) }),
+    () => Nn.squareAlgorithm(logits, points, labels, { epsilon: 0.5, queries: 12 }),
     Nn.squareContract,
     {
       steps: 14,
       skip: { 'R3.stop': fixedBudget },
-      failure: failureFixture(() =>
-        Nn.squareAlgorithm(brokenLogits, points, labels, { epsilon: 0.5, queries: 12, key: key(14) }),
-      ),
+      failure: failureFixture(() => Nn.squareAlgorithm(brokenLogits, points, labels, { epsilon: 0.5, queries: 12 })),
     },
   ),
   // Compression: a layer quantised column by column or over a grid of scales, and a lottery-ticket search.
@@ -478,6 +477,7 @@ export const cases: readonly ObservableCase[] = [
   ),
   // A thin product fitted to a matrix, by Adam from LoRA's start.
   solverCase('lowRankFitAlgorithm', () => Nn.lowRankFitAlgorithm(weight, { rank: 2, steps: 6, every: 2, alpha: 2 }), {
+    startOnly: true,
     steps: 8,
     failure: failureFixture(() =>
       Nn.lowRankFitAlgorithm(weight, { rank: 2, steps: 4, learningRate: 1e300, optimiser: 'sgd' }),

@@ -245,7 +245,7 @@ describe('factorial HMM EM', () => {
     const bounds: number[] = []
     let last = start
     for (const { state } of iterate(
-      factorialHmmAlgorithm(sequences, start, { inference: 'variational', sweeps: 15, tol: -1 }, key(5)),
+      factorialHmmAlgorithm(sequences, start, { inference: 'variational', sweeps: 15, tol: -1 }),
       {
         key: key(0),
         maxSteps: 30,

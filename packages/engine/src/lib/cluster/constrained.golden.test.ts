@@ -33,9 +33,10 @@ learnGolden('COP-k-means against the algorithm of Wagstaff et al.', 'cluster/con
 learnGolden('the copKMeans estimator against the algorithm of Wagstaff et al.', 'cluster/constrained', {
   cop: (inputs) => {
     const [x, init, must, cannot] = inputs as [Tensor, Tensor, Tensor, Tensor]
-    const fit = copKMeans
-      .with({ nClusters: init.shape[0] ?? 1, mustLink: pairsOf(must), cannotLink: pairsOf(cannot) })
-      .fit({ x }, { key: key(0) })
+    const fit = copKMeans({ nClusters: init.shape[0] ?? 1, mustLink: pairsOf(must), cannotLink: pairsOf(cannot) }).fit(
+      { x },
+      { key: key(0) },
+    )
     return { ...firstSeen(fit.params.labels, fit.params.centres), inertia: [fit.params.inertia] }
   },
 })

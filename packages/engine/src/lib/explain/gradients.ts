@@ -7,8 +7,8 @@
 
 import { vjp } from '../autodiff/index.ts'
 import { OmaiError } from '../base/index.ts'
-import { keyFor } from '../learn/_shared.ts'
-import { matrixView } from '../learn/validation.ts'
+import { resolveKey } from '../context/index.ts'
+import { matrixView } from '../estimator/validation.ts'
 import { gaussLegendre } from '../numerics/quadrature/index.ts'
 import { foldIn, type Key, normal, randint, uniform } from '../random/index.ts'
 import {
@@ -283,7 +283,7 @@ export function smoothGrad(model: DifferentiableModel, x: TensorLike, options: S
   const xt = concrete(x, 'smoothGrad')
   const ns = options.nSamples ?? 50
   if (!(Number.isInteger(ns) && ns >= 1)) throw new OmaiError('value', 'smoothGrad: nSamples must be >= 1')
-  const key = options.key ?? keyFor({}, 'smoothGrad')
+  const key = resolveKey(options, 'smoothGrad')
   const sd = options.stdev ?? 0.15
   const total = new Float64Array(xt.data.length)
   for (let s = 0; s < ns; s++) {
@@ -334,7 +334,7 @@ export function expectedGradients(
   const d = xt.shape[1] ?? 1
   if (bg.d !== d) throw new OmaiError('shape', 'expectedGradients: the background must have the features of x')
   const ns = options.nSamples ?? 100
-  const key = options.key ?? keyFor({}, 'expectedGradients')
+  const key = resolveKey(options, 'expectedGradients')
   const xd = xt.data as Float64Array
   const total = new Float64Array(n * d)
   for (let s = 0; s < ns; s++) {
@@ -468,7 +468,7 @@ export function gradientShap(
   if (bg.d !== d) throw new OmaiError('shape', 'gradientShap: the background must have the features of x')
   const ns = options.nSamples ?? 50
   if (!(Number.isInteger(ns) && ns >= 1)) throw new OmaiError('value', 'gradientShap: nSamples must be >= 1')
-  const key = options.key ?? keyFor({}, 'gradientShap')
+  const key = resolveKey(options, 'gradientShap')
   const sd = options.stdev ?? 0
   const xd = xt.data as Float64Array
   const total = new Float64Array(n * d)
@@ -525,7 +525,7 @@ export function noiseTunnel(attribute: (x: Tensor) => Tensor, x: TensorLike, opt
   const xt = concrete(x, 'noiseTunnel')
   const ns = options.nSamples ?? 25
   if (!(Number.isInteger(ns) && ns >= 1)) throw new OmaiError('value', 'noiseTunnel: nSamples must be >= 1')
-  const key = options.key ?? keyFor({}, 'noiseTunnel')
+  const key = resolveKey(options, 'noiseTunnel')
   const sd = options.stdev ?? 0.15
   const type = options.type ?? 'smoothgrad'
   const sum = new Float64Array(xt.data.length)

@@ -7,7 +7,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import type { TimeSeriesData } from '../data/index.ts'
-import type { FitOptions, LearnData } from '../learn/index.ts'
+import type { FitOptions, LearnData } from '../estimator/index.ts'
 import { type Splitter, splitIndices, timeSeriesSplit } from '../learn/model-selection/index.ts'
 import { meanAbsoluteError, meanAbsoluteScaledError, rootMeanSquaredError } from '../metrics/index.ts'
 import { foldIn, type Key } from '../random/index.ts'

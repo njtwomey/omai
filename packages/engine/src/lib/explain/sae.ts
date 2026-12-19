@@ -10,7 +10,7 @@
 import { valueAndGrad } from '../autodiff/index.ts'
 import type { Json } from '../base/index.ts'
 import { OmaiError } from '../base/index.ts'
-import { matrixView } from '../learn/validation.ts'
+import { matrixView } from '../estimator/validation.ts'
 import { adam, applyUpdates, globalNorm, type LearningRate } from '../optim/index.ts'
 import { type Key, normal, permutation } from '../random/index.ts'
 import {

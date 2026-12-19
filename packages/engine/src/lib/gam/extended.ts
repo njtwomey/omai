@@ -15,8 +15,9 @@
  */
 
 import { maxOf, OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import type { AuxParameter, ExtendedFamily, Link } from '../dists/families/index.ts'
-import { matrixView, targetVector } from '../learn/index.ts'
+import { matrixView, targetVector } from '../estimator/index.ts'
 import { ddot, dgemv, dpotrf, dpotrs, dsyev } from '../numerics/linalg/index.ts'
 import { analyticObjective, smoothSolvers } from '../optim/index.ts'
 import { type Key, key as makeKey } from '../random/index.ts'
@@ -576,7 +577,7 @@ export function innerExtendedFit(
         return Float64Array.from(ev.information, (v, i) => v + (S[i] ?? 0))
       },
     })
-    const key = options.key ?? makeKey(0)
+    const key = resolveKey(options, 'extendedGam')
     const algorithm = smoothSolvers.make({ objective: spec, x0: Array.from(beta) }, options.solver, key)
     const result = runAlgorithm(algorithm, { key, maxSteps: options.maxIter ?? 500 })
     beta = Float64Array.from((result.state as { readonly x: Float64Array }).x)

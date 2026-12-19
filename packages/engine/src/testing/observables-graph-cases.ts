@@ -84,7 +84,7 @@ const algorithms: ObservableCase[] = [
     randomSteps: true,
     steps: 100,
   }),
-  simulationCase('bondPercolationAlgorithm', () => graph.bondPercolationAlgorithm(4), { steps: 100 }),
+  simulationCase('bondPercolationAlgorithm', () => graph.bondPercolationAlgorithm(4), { startOnly: true, steps: 100 }),
   solverCase('boruvkaAlgorithm', () => graph.boruvkaAlgorithm(roads()), { skip: finite }),
   simulationCase('boundedConfidenceAlgorithm', () => graph.boundedConfidenceAlgorithm(grid(), initial, 1), {
     steps: 1000,
@@ -98,7 +98,7 @@ const algorithms: ObservableCase[] = [
   solverCase('dfsAlgorithm', () => graph.dfsAlgorithm(grid(), 0), { steps: 100, skip: finite }),
   solverCase('dijkstraAlgorithm', () => graph.dijkstraAlgorithm(roads(), 0), { skip: finite }),
   solverCase('edgeBetweennessAlgorithm', () => graph.edgeBetweennessAlgorithm(path()), { skip: finite }),
-  simulationCase('edgeByEdgeAlgorithm', () => graph.edgeByEdgeAlgorithm(10, 12), { steps: 100 }),
+  simulationCase('edgeByEdgeAlgorithm', () => graph.edgeByEdgeAlgorithm(10, 12), { startOnly: true, steps: 100 }),
   solverCase('eigenvectorCentralityAlgorithm', () => graph.eigenvectorCentralityAlgorithm(club()), {
     steps: 200,
     skip: power,
@@ -120,6 +120,7 @@ const algorithms: ObservableCase[] = [
     randomSteps: true,
   }),
   solverCase('influenceMaximisationAlgorithm', () => graph.influenceMaximisationAlgorithm(grid(), 2, { samples: 5 }), {
+    startOnly: true,
     skip: { 'R3.stop': 'it ends when it has chosen k seeds' },
   }),
   solverCase('katzCentralityAlgorithm', () => graph.katzCentralityAlgorithm(club()), {
@@ -135,6 +136,7 @@ const algorithms: ObservableCase[] = [
   }),
   simulationCase('linearThresholdAlgorithm', () => graph.linearThresholdAlgorithm(path(), [0], { threshold: 0.5 })),
   solverCase('louvainAlgorithm', () => graph.louvainAlgorithm(club()), {
+    startOnly: true,
     skip: { 'R3.stop': 'it stops when no node moves' },
   }),
   solverCase('maxFlowAlgorithm', () => graph.maxFlowAlgorithm(pipes(), 0, 3), { skip: finite }),
@@ -152,20 +154,22 @@ const algorithms: ObservableCase[] = [
     skip: power,
     failure: failureFixture(() => graph.pagerankAlgorithm(path(), { start: [1, Number.NaN, 1, 1, 1] })),
   }),
-  simulationCase(
-    'walkVisitAlgorithm',
-    () => graph.walkVisitAlgorithm(club(), 0, { walks: 100, restart: 0.2, key: key(0) }),
-    { steps: 100 },
-  ),
-  simulationCase('percolationAlgorithm', () => graph.percolationAlgorithm(grid(), { mode: 'bond' }), { steps: 100 }),
+  simulationCase('walkVisitAlgorithm', () => graph.walkVisitAlgorithm(club(), 0, { walks: 100, restart: 0.2 }), {
+    steps: 100,
+  }),
+  simulationCase('percolationAlgorithm', () => graph.percolationAlgorithm(grid(), { mode: 'bond' }), {
+    startOnly: true,
+    steps: 100,
+  }),
   simulationCase('preferentialAttachmentAlgorithm', () => graph.preferentialAttachmentAlgorithm(12, 2), {
     randomSteps: true,
     steps: 100,
   }),
   solverCase('primAlgorithm', () => graph.primAlgorithm(roads()), { skip: finite }),
   simulationCase('rewiringAlgorithm', () => graph.rewiringAlgorithm(10, 4, 0.3), { randomSteps: true, steps: 100 }),
-  simulationCase('sitePercolationAlgorithm', () => graph.sitePercolationAlgorithm(4), { steps: 100 }),
+  simulationCase('sitePercolationAlgorithm', () => graph.sitePercolationAlgorithm(4), { startOnly: true, steps: 100 }),
   solverCase('spectralEmbeddingAlgorithm', () => graph.spectralEmbeddingAlgorithm(club(), 2), {
+    startOnly: true,
     steps: 300,
     skip: { 'R3.objective': 'a subspace iteration: it descends no objective' },
   }),

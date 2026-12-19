@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { rows } from '../../../testing/learn.ts'
+import { revive, serialiseFitted } from '../../estimator/estimator.ts'
 import { key } from '../../random/index.ts'
 import { defaults, type Space } from '../../space/index.ts'
 import { toArray } from '../../tensor/index.ts'
-import { revive, serialiseFitted } from '../estimator.ts'
 import { labelEncoder, oneHotEncoder, ordinalEncoder, targetEncoder } from './encoders.ts'
 
 describe('encoders', () => {

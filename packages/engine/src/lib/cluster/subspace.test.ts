@@ -14,9 +14,9 @@ const truth = toFlat(floorDiv(arange(0, 90, 1, { dtype: 'int32' }), 30))
 
 describe('sparseSubspaceClustering', () => {
   it('finds the lines that k-means cannot', () => {
-    const f = sparseSubspaceClustering.with({ nClusters: 3 }).fit({ x })
+    const f = sparseSubspaceClustering({ nClusters: 3 }).fit({ x })
     expect(adjustedRandScore(truth, f.params.labels).estimate.value).toBeGreaterThan(0.9)
-    const k = kMeans.with({ nClusters: 3, nInit: 5 }).fit({ x })
+    const k = kMeans({ nClusters: 3, nInit: 5 }).fit({ x })
     expect(adjustedRandScore(truth, k.params.labels).estimate.value).toBeLessThan(0.3)
     for (const [i, row] of f.params.coefficients.entries()) expect(row[i]).toBe(0)
   })
@@ -29,8 +29,7 @@ describe('sparseSubspaceClustering', () => {
   })
 
   it('records the coefficients becoming sparse as the objective falls', () => {
-    const f = sparseSubspaceClustering
-      .with({ nClusters: 3, maxIter: 100 })
+    const f = sparseSubspaceClustering({ nClusters: 3, maxIter: 100 })
       .withObservables({ fit: { 'solver/nonzeros': true, 'solver/coefficients': true, 'solver/objective': true } })
       .fit({ x })
     const nonzeros = toFlat(f.observed['solver/nonzeros'].values)
@@ -42,7 +41,7 @@ describe('sparseSubspaceClustering', () => {
   })
 
   it('labels a new row by its nearest training row', () => {
-    const f = sparseSubspaceClustering.with({ nClusters: 3 }).fit({ x })
+    const f = sparseSubspaceClustering({ nClusters: 3 }).fit({ x })
     expect(toFlat(f.predict([[1.45, 1.45, 0]]))).toEqual([f.params.labels[29]])
   })
 

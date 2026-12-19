@@ -13,7 +13,7 @@ import { toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
-  channels,
+  channelSchema,
   type ObservationOf,
   type RealSteps,
   runAlgorithm,
@@ -121,8 +121,8 @@ export interface PositionBasedChannels {
  * ```
  */
 export const positionBasedChannels: ChannelTable<PositionBasedChannels> = {
-  logLikelihood: stepChannels.real('log likelihood of the click log', 'higher'),
-  change: stepChannels.real('largest change of a parameter in the iteration, what the run stops on', 'lower'),
+  logLikelihood: stepChannels.real('log likelihood of the click log', 'higher', 'objective'),
+  change: stepChannels.real('largest change of a parameter in the iteration, what the run stops on', 'lower', 'change'),
 }
 
 /**
@@ -155,20 +155,7 @@ export function positionBasedAlgorithm(
   return {
     name: 'positionBasedEm',
     config: { sessions: sessions.length, items: nItems, ranks: depth } as Json,
-    schema: channels({
-      metrics: {
-        logLikelihood: {
-          description: positionBasedChannels.logLikelihood.description,
-          direction: 'higher',
-          quantity: 'objective',
-        },
-        change: {
-          description: positionBasedChannels.change.description,
-          direction: 'lower',
-          quantity: 'change',
-        },
-      },
-    }),
+    schema: channelSchema(positionBasedChannels),
     init: () => {
       const gamma = new Array<number>(depth).fill(0.5)
       const alpha = new Array<number>(nItems).fill(0.5)
@@ -474,9 +461,9 @@ export interface DbnChannels {
  * ```
  */
 export const dbnChannels: ChannelTable<DbnChannels> = {
-  logLikelihood: stepChannels.real('log likelihood of the click log', 'higher'),
+  logLikelihood: stepChannels.real('log likelihood of the click log', 'higher', 'objective'),
   continuation: stepChannels.real('probability of going on after a result that did not satisfy'),
-  change: stepChannels.real('largest change of a parameter in the iteration, what the run stops on', 'lower'),
+  change: stepChannels.real('largest change of a parameter in the iteration, what the run stops on', 'lower', 'change'),
 }
 
 /**
@@ -511,21 +498,7 @@ export function dbnAlgorithm(
   return {
     name: 'dbnEm',
     config: { sessions: sessions.length, items: nItems } as Json,
-    schema: channels({
-      metrics: {
-        logLikelihood: {
-          description: dbnChannels.logLikelihood.description,
-          direction: 'higher',
-          quantity: 'objective',
-        },
-        continuation: { description: dbnChannels.continuation.description },
-        change: {
-          description: dbnChannels.change.description,
-          direction: 'lower',
-          quantity: 'change',
-        },
-      },
-    }),
+    schema: channelSchema(dbnChannels),
     init: () => {
       const attractiveness = new Array<number>(nItems).fill(0.5)
       const satisfaction = new Array<number>(nItems).fill(0.5)

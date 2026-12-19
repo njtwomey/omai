@@ -7,7 +7,9 @@
 
 import { OmaiError } from '../base/index.ts'
 import { type DistanceAlias, type DistanceName, distanceMatrix, type MetricSlot } from '../distances/index.ts'
-import { matrixView, observable, poolAdjacentViolators, type TransformerAnswers } from '../learn/index.ts'
+import { matrixView, observable, type TransformerAnswers } from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
+import { poolAdjacentViolators } from '../learn/calibration.ts'
 import { linalg } from '../numerics/index.ts'
 import { uniform } from '../random/index.ts'
 import { choice, dict, int } from '../space/index.ts'
@@ -15,12 +17,13 @@ import { toArray, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
-  channels,
+  channelSchema,
   divergedIfNotFinite,
   type ObservationOf,
   type RealSteps,
   stepChannels,
   type TensorSteps,
+  withRole,
 } from '../trace/index.ts'
 import { embeddingChain, embeddingVerbs } from './_chains.ts'
 import { type Embedding, type EmbeddingParams, type EmbeddingVerbs, trainingRows } from './_support.ts'
@@ -30,6 +33,8 @@ import {
   type EmbeddingSolver,
   MDS_FIT,
   type MdsFitChannels,
+  type SmacofChannels,
+  smacofChannels,
 } from './channels.ts'
 
 /**
@@ -136,28 +141,6 @@ function disparitiesOf(d: ArrayLike<number>, dist: ArrayLike<number>, n: number,
   return out
 }
 
-/** What {@link smacofAlgorithm} writes. */
-export interface SmacofChannels {
-  readonly stress: RealSteps
-  readonly change: RealSteps
-  readonly embedding: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link smacofAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { smacofChannels } from 'omai-engine/manifold'
- * Object.keys(smacofChannels) // => ['stress', 'change', 'embedding']
- * ```
- */
-export const smacofChannels: ChannelTable<SmacofChannels> = {
-  stress: stepChannels.real('raw stress, half the sum of squared differences of distances and disparities', 'lower'),
-  change: stepChannels.real('the fall of the stress in the step, as a fraction of its scale', 'lower'),
-  embedding: stepChannels.float64('the configuration', 'n', 'k'),
-}
-
 /**
  * SMACOF (de Leeuw 1977; sklearn's `_smacof_single`) as a traced {@link Algorithm}: each step applies the Guttman
  * transform X <- B(X) X / n and records the raw stress; it stops when the stress decrease relative to half the sum of
@@ -195,21 +178,7 @@ export function smacofAlgorithm(
   return {
     name: metric ? 'smacof' : 'smacof-nonmetric',
     config: { n, eps, metric },
-    schema: channels({
-      metrics: {
-        stress: {
-          description: smacofChannels.stress.description,
-          direction: 'lower',
-          quantity: 'objective',
-        },
-        change: {
-          description: smacofChannels.change.description,
-          direction: 'lower',
-          quantity: 'change',
-        },
-      },
-      tensors: { embedding: { role: 'state', description: smacofChannels.embedding.description, shape: ['n', 'k'] } },
-    }),
+    schema: channelSchema(smacofChannels),
     init: () => {
       const x = init.map((r) => [...r])
       return { x, stress: stressOf(euclid(x).dist, d), change: Number.MAX_VALUE }
@@ -270,7 +239,7 @@ export interface ClassicalMdsChannels {
  */
 export const classicalMdsChannels: ChannelTable<ClassicalMdsChannels> = {
   stress: stepChannels.real('raw stress of the configuration'),
-  embedding: stepChannels.float64('the configuration', 'n', 'k'),
+  embedding: withRole('state', stepChannels.float64('the configuration', 'n', 'k')),
 }
 
 /**
@@ -297,12 +266,7 @@ export function classicalMdsAlgorithm(
   return {
     name: 'classical-mds',
     config: { n, k },
-    schema: channels({
-      metrics: { stress: { description: classicalMdsChannels.stress.description } },
-      tensors: {
-        embedding: { role: 'state', description: classicalMdsChannels.embedding.description, shape: ['n', 'k'] },
-      },
-    }),
+    schema: channelSchema(classicalMdsChannels),
     init: () => ({
       x: rows.map(() => new Array<number>(k).fill(0)),
       stress: Number.MAX_VALUE,
@@ -345,42 +309,44 @@ export interface MdsHyper {
  * @example
  * ```ts
  * import { mds } from 'omai-engine/manifold'
- * mds.with({ variant: 'classical' }).fit({ x: [[0, 0], [3, 0], [0, 4]] }).params.embedding.length // => 3
+ * mds({ variant: 'classical' }).fit({ x: [[0, 0], [3, 0], [0, 4]] }).params.embedding.length // => 3
  * ```
  */
-export const mds: EmbeddingSolver<MdsHyper, SmacofState, MdsFitChannels> = observable<
-  MdsHyper,
-  SmacofState,
-  EmbeddingParams,
-  EmbeddingVerbs,
-  never,
-  TransformerAnswers,
-  MdsFitChannels,
-  EmbeddingPredictChannels
->({
-  name: 'manifold/mds',
-  kind: 'transformer',
-  channels: { fit: MDS_FIT, predict: EMBEDDING_PREDICT },
-  defaults: { nComponents: 2, variant: 'metric', dissimilarity: 'euclidean', maxIter: 300, eps: 1e-6, init: null },
-  hyperSpace: (h) =>
-    dict({
-      nComponents: int(1, 3, { default: h.nComponents, label: 'dimensions' }),
-      variant: choice(['classical', 'metric', 'nonmetric'] as const, { default: h.variant }),
-      maxIter: int(1, 1000, { default: h.maxIter, label: 'iterations' }),
+export const mds: EstimatorFactory<EmbeddingSolver<MdsHyper, SmacofState, MdsFitChannels>> = estimatorFactory(
+  observable<
+    MdsHyper,
+    SmacofState,
+    EmbeddingParams,
+    EmbeddingVerbs,
+    never,
+    TransformerAnswers,
+    MdsFitChannels,
+    EmbeddingPredictChannels
+  >({
+    name: 'manifold/mds',
+    kind: 'transformer',
+    channels: { fit: MDS_FIT, predict: EMBEDDING_PREDICT },
+    defaults: { nComponents: 2, variant: 'metric', dissimilarity: 'euclidean', maxIter: 300, eps: 1e-6, init: null },
+    hyperSpace: (h) =>
+      dict({
+        nComponents: int(1, 3, { default: h.nComponents, label: 'dimensions' }),
+        variant: choice(['classical', 'metric', 'nonmetric'] as const, { default: h.variant }),
+        maxIter: int(1, 1000, { default: h.maxIter, label: 'iterations' }),
+      }),
+    algorithm: (data, h, key) => {
+      const m = matrixView(data.x, 'mds', { minSamples: 2 })
+      const { n, data: d } = distanceMatrix(data.x, h.dissimilarity as MetricSlot)
+      if (h.variant === 'classical') return classicalMdsAlgorithm(d, n, h.nComponents)
+      const init = h.init?.map((r) => [...r]) ?? (toArray(uniform(key, [m.n, h.nComponents])) as number[][])
+      return smacofAlgorithm(d, init, { eps: h.eps, metric: h.variant === 'metric' })
+    },
+    maxSteps: (h) => (h.variant === 'classical' ? 1 : h.maxIter),
+    params: (s, data) => ({
+      embedding: s.x,
+      data: trainingRows(data.x, 'mds'),
+      objective: s.stress === Number.MAX_VALUE ? 0 : s.stress,
     }),
-  algorithm: (data, h, key) => {
-    const m = matrixView(data.x, 'mds', { minSamples: 2 })
-    const { n, data: d } = distanceMatrix(data.x, h.dissimilarity as MetricSlot)
-    if (h.variant === 'classical') return classicalMdsAlgorithm(d, n, h.nComponents)
-    const init = h.init?.map((r) => [...r]) ?? (toArray(uniform(key, [m.n, h.nComponents])) as number[][])
-    return smacofAlgorithm(d, init, { eps: h.eps, metric: h.variant === 'metric' })
-  },
-  maxSteps: (h) => (h.variant === 'classical' ? 1 : h.maxIter),
-  params: (s, data) => ({
-    embedding: s.x,
-    data: trainingRows(data.x, 'mds'),
-    objective: s.stress === Number.MAX_VALUE ? 0 : s.stress,
+    chain: (p) => embeddingChain(p),
+    verbs: (p, _h, query) => embeddingVerbs(p, 'mds', query),
   }),
-  chain: (p) => embeddingChain(p),
-  verbs: (p, _h, query) => embeddingVerbs(p, 'mds', query),
-})
+)

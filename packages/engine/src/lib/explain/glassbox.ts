@@ -5,7 +5,7 @@
  * here) and points scorecards from logistic models.
  */
 import { binIndex, quantileEdges } from '../ensembles/cyclic-binning.ts'
-import { columnOf, matrixView } from '../learn/validation.ts'
+import { columnOf, matrixView } from '../estimator/validation.ts'
 import type { TensorLike } from '../tensor/index.ts'
 
 export {

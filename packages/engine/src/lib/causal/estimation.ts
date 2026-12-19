@@ -9,8 +9,9 @@
  */
 
 import { type Estimate, estimate, maxOf, minOf, OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { analyticObjective, type SmoothProblem } from '../optim/index.ts'
-import { bootstrapIndices, foldIn, type Key, key as makeKey } from '../random/index.ts'
+import { bootstrapIndices, foldIn, type Key } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
 import { add, div, fromStorage, mul, reshape, sliceAxis, stack, sub, type Tensor, toFlat } from '../tensor/index.ts'
 import {
@@ -237,7 +238,7 @@ export function bootstrapEffect(
   options: { readonly resamples?: number; readonly key?: Key; readonly level?: number } = {},
 ): Estimate {
   const p = prepare(data.x, data.treatment, data.outcome, 'bootstrapEffect')
-  const key = options.key ?? makeKey(0)
+  const key = resolveKey(options, 'bootstrapEffect')
   const b = options.resamples ?? 100
   const values: number[] = []
   for (let r = 0; r < b; r++) {
@@ -308,7 +309,7 @@ export function regressionAdjustment(data: CausalData, options: RegressionAdjust
     const value = run(p)
     const est = bootstrapEffect(data, (c) => run(prepare(c.x, c.treatment, c.outcome, 'regressionAdjustment')), {
       resamples: options.bootstrap ?? 100,
-      key: options.key ?? makeKey(0),
+      key: resolveKey(options, 'regressionAdjustment'),
       level,
     })
     return {
@@ -470,7 +471,7 @@ export function nuisancesFor(
   const mu0 = new Float64Array(p.n)
   const mu1 = new Float64Array(p.n)
   const m = options.pooled === true ? new Float64Array(p.n) : undefined
-  crossFitFolds(p.t, folds, options.key ?? makeKey(0)).forEach((f, i) => {
+  crossFitFolds(p.t, folds, resolveKey(options, 'causalNuisances')).forEach((f, i) => {
     const nu = fitNuisances(p, f.train, f.test, options, i)
     f.test.forEach((row, k) => {
       e[row] = nu.e[k] ?? 0
@@ -745,7 +746,7 @@ function fitTmle(data: CausalData, options: TmleOptions & TraceTarget): TmleResu
     const solved = solveSmooth(
       tmleFluctuationProblem({ h, offset, y }),
       options.solver ?? newtonSolver(1e-10),
-      options.key ?? makeKey(0),
+      resolveKey(options, 'fitTmle'),
       200,
       'tmle',
       options,
@@ -867,7 +868,7 @@ export function doubleMachineLearningAlgorithm(
   const p = prepare(data.x, data.treatment, data.outcome, 'doubleMachineLearning')
   const model = options.model ?? 'plr'
   const k = options.folds ?? 5
-  const key = options.key ?? makeKey(0)
+  const key = resolveKey(options, 'doubleMachineLearningAlgorithm')
   const folds = crossFitFolds(p.t, k, key)
   return {
     name: 'double-machine-learning',
@@ -951,7 +952,7 @@ export function doubleMachineLearningAlgorithm(
 export function doubleMachineLearning(data: CausalData, options: DmlOptions & TraceTarget = {}): EffectEstimate {
   const alg = doubleMachineLearningAlgorithm(data, options)
   const s = runAlgorithm(alg, {
-    key: options.key ?? makeKey(0),
+    key: resolveKey(options, 'doubleMachineLearning'),
     maxSteps: options.folds ?? 5,
     ...traceTarget(options),
   }).state

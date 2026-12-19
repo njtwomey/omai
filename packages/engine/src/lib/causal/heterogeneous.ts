@@ -8,7 +8,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { matrixView } from '../learn/validation.ts'
+import { matrixView } from '../estimator/validation.ts'
 import { fromStorage, type TensorLike } from '../tensor/index.ts'
 import { type Prepared, pick, pickRows, prepare, withTreatment } from './_dense.ts'
 import type { CausalData } from './data.ts'

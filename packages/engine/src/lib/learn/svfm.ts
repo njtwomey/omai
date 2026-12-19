@@ -16,6 +16,13 @@
 import { valueAndGrad } from '../autodiff/index.ts'
 import { OmaiError } from '../base/index.ts'
 import { odeSolver } from '../dynamics/ode/index.ts'
+import {
+  type Chain,
+  type ObservableEstimator,
+  observable,
+  type RegressorAnswers,
+} from '../estimator/bases/observable.ts'
+import { matrixView } from '../estimator/validation.ts'
 import { mixtureDensityNll } from '../losses/index.ts'
 import { adam, applyUpdates, chain as chainOptimisers, clipByGlobalNorm, globalNorm } from '../optim/index.ts'
 import { foldIn, type Key, permutation, uniform } from '../random/index.ts'
@@ -67,16 +74,15 @@ import {
 import {
   type Algorithm,
   type ChannelTable,
-  channels,
+  channelSchema,
   divergedIfNotFinite,
   onceChannel,
   type RealSteps,
   stepChannels,
   type TensorSteps,
   valueTypes,
+  withRole,
 } from '../trace/index.ts'
-import { type Chain, type ObservableEstimator, observable, type RegressorAnswers } from './bases/observable.ts'
-import { matrixView } from './validation.ts'
 
 const WHO = 'svfm'
 
@@ -440,16 +446,20 @@ export interface SvfmChannels {
  * ```
  */
 export const svfmChannels: ChannelTable<SvfmChannels> = {
-  loss: stepChannels.real('the objective on the minibatch: predictive loss plus the weighted regularisers', 'lower'),
+  loss: stepChannels.real(
+    'the objective on the minibatch: predictive loss plus the weighted regularisers',
+    'lower',
+    'objective',
+  ),
   predictive: stepChannels.real(
     'the mixture density loss of the end states (squared error for one component)',
     'lower',
   ),
   transport: stepChannels.real('the transport loss: probability-weighted squared distance moved per interval', 'lower'),
   variance: stepChannels.real('the variance loss: spread of each field along its path, probability-weighted', 'lower'),
-  gradNorm: stepChannels.real('the global norm of the gradient before clipping', 'lower'),
+  gradNorm: stepChannels.real('the global norm of the gradient before clipping', 'lower', 'stationarity'),
   noise: stepChannels.real('the standard deviation every component is given at the end'),
-  prior: stepChannels.float64('the mixing weights at the start, per row', 'rows', 'components'),
+  prior: withRole('state', stepChannels.float64('the mixing weights at the start, per row', 'rows', 'components')),
   weights: stepChannels.float64('the mixing weights at the end, per row', 'rows', 'components'),
   means: stepChannels.float64('where each component takes each row', 'components', 'rows', 'state'),
 }
@@ -529,21 +539,7 @@ export function svfmAlgorithm(
     }
   }
 
-  const schema = channels({
-    metrics: {
-      loss: { description: svfmChannels.loss.description, direction: 'lower', quantity: 'objective' },
-      predictive: { description: svfmChannels.predictive.description, direction: 'lower' },
-      transport: { description: svfmChannels.transport.description, direction: 'lower' },
-      variance: { description: svfmChannels.variance.description, direction: 'lower' },
-      gradNorm: { description: svfmChannels.gradNorm.description, direction: 'lower', quantity: 'stationarity' },
-      noise: { description: svfmChannels.noise.description },
-    },
-    tensors: {
-      prior: { role: 'state', description: svfmChannels.prior.description, shape: ['rows', 'components'] },
-      weights: { role: 'output', description: svfmChannels.weights.description, shape: ['rows', 'components'] },
-      means: { role: 'output', description: svfmChannels.means.description, shape: ['components', 'rows', 'state'] },
-    },
-  })
+  const schema = channelSchema(svfmChannels)
 
   return {
     name: 'svfm',

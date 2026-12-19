@@ -9,6 +9,7 @@
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import {
   type Chain,
   type ClassifierAnswers,
@@ -21,11 +22,11 @@ import {
   type PredictChain,
   type Verbs,
   withDefaultScore,
-} from '../learn/index.ts'
-import { encodeLabels } from '../learn/validation.ts'
+} from '../estimator/index.ts'
+import { encodeLabels } from '../estimator/validation.ts'
 import { choInverse, cholesky, choleskyLogdet, choSolve } from '../numerics/linalg/index.ts'
 import { expit, logisticNormalMean } from '../numerics/special/index.ts'
-import { type Key, key as makeKey, normal } from '../random/index.ts'
+import { type Key, normal } from '../random/index.ts'
 import { dict, real } from '../space/index.ts'
 import {
   add,
@@ -48,7 +49,6 @@ import {
   toArray,
   toFlat,
 } from '../tensor/index.ts'
-import { traceFit } from '../trace/index.ts'
 import { LATENT_PREDICT, type LatentPredictChannels, NO_FIT, type NoFitChannels } from './channels.ts'
 import { linearModel } from './model.ts'
 import type { LinearSolver } from './solvers.ts'
@@ -192,7 +192,7 @@ export function bayesianLogistic(hyper: Partial<BayesianLogisticHyper> = {}): Ba
           log: true,
         }),
       }),
-    fit: (data, h, options) => traceFit('bayesian-logistic', options, () => fitLaplace(data, h)),
+    fit: (data, h) => fitLaplace(data, h),
     chain: chainOf,
     verbs: (params, _h, chain) => verbsOf(params, chain),
   })
@@ -311,7 +311,7 @@ function chainOf(
       if (method === 'plugin') return expit(score()) as Tensor
       if (method === 'monteCarlo') {
         const draws = options.draws ?? 2000
-        const w = sample(options.key ?? makeKey(0), draws)
+        const w = sample(resolveKey(options, 'bayesianLogistic'), draws)
         const logits = matmul(design(), swapaxes(w, 0, 1))
         return mul(sum(expit(logits), 1), 1 / draws) as Tensor
       }

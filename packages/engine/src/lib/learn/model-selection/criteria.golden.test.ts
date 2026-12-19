@@ -1,7 +1,7 @@
 import { learnGolden, leastSquares, num } from '../../../testing/learn.ts'
+import { requireVerb } from '../../estimator/estimator.ts'
 import { pinv } from '../../numerics/linalg/index.ts'
 import { concat, matmul, ones, type Tensor, toFlat } from '../../tensor/index.ts'
-import { requireVerb } from '../estimator.ts'
 import { aic, aicc, bic, gaussianLogLikelihood, linearSmootherLoo } from './criteria.ts'
 
 const design = (x: Tensor): Tensor => concat([ones([x.shape[0] ?? 0, 1]), x], 1) as Tensor

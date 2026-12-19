@@ -8,20 +8,22 @@
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
+import { matrixView, targetVector } from '../estimator/validation.ts'
 import { lassoCoordinateDescent } from '../optim/sparse.ts'
-import { type Key, key as makeKey, subsample } from '../random/index.ts'
+import { type Key, subsample } from '../random/index.ts'
 import { fromStorage, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
   type CountSteps,
-  channels,
+  channelSchema,
   type ObservationOf,
   runAlgorithm,
   stepChannels,
   type TensorSteps,
+  withRole,
 } from '../trace/index.ts'
-import { matrixView, targetVector } from './validation.ts'
 
 /**
  * The Meinshausen-Buhlmann bound on the expected number of falsely selected variables, E[V] <= q^2 / ((2 pi - 1) p), for a
@@ -131,7 +133,7 @@ export interface LassoStabilityChannels {
  */
 export const lassoStabilityChannels: ChannelTable<LassoStabilityChannels> = {
   size: stepChannels.integer('variables selected in the subsample'),
-  frequencies: stepChannels.float64('selection frequency of each variable so far', 'variables'),
+  frequencies: withRole('state', stepChannels.float64('selection frequency of each variable so far', 'variables')),
 }
 
 /**
@@ -165,10 +167,7 @@ export function lassoStabilityAlgorithm(
   return {
     name: 'lasso-stability-selection',
     config: { n, p, q, subsamples } as Json,
-    schema: channels({
-      metrics: { size: { description: lassoStabilityChannels.size.description } },
-      tensors: { frequencies: { role: 'state', description: lassoStabilityChannels.frequencies.description } },
-    }),
+    schema: channelSchema(lassoStabilityChannels),
     init: () => ({ t: 0, counts: new Array<number>(p).fill(0), sizes: [] }),
     step: (s, ctx) => {
       const rows = toFlat(subsample(ctx.key, n, half))
@@ -243,7 +242,7 @@ export function lassoStabilitySelection(
 ): StabilitySelectionResult {
   const alg = lassoStabilityAlgorithm(x, y, options)
   const subsamples = options.subsamples ?? 100
-  const r = runAlgorithm(alg, { maxSteps: subsamples, key: options.key ?? makeKey(0) })
+  const r = runAlgorithm(alg, { maxSteps: subsamples, key: resolveKey(options, 'lassoStabilitySelection') })
   const threshold = options.threshold ?? 0.8
   const p = r.state.counts.length
   const frequencies = r.state.counts.map((c) => c / subsamples)

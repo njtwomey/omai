@@ -5,9 +5,10 @@
  */
 
 import { type Alternative, type Estimate, OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { chi2, fDistribution, noncentralChi2, noncentralF, noncentralT } from '../dists/index.ts'
 import { brentq } from '../numerics/roots/index.ts'
-import { foldIn, type Key, key as makeKey } from '../random/index.ts'
+import { foldIn, type Key } from '../random/index.ts'
 import { item } from '../tensor/index.ts'
 import { checkCount, normCdf, normPpf, normSf, tPpf } from './_util.ts'
 import { proportionConfint } from './tests/proportions.ts'
@@ -273,7 +274,7 @@ export function simulatePower(
   checkAlpha(alpha)
   const m = options.nSimulations ?? 1000
   checkCount('simulatePower', 'nSimulations', m)
-  const root = options.key ?? makeKey(options.seed ?? 0)
+  const root = resolveKey(options, 'simulatePower')
   let rejections = 0
   for (let i = 0; i < m; i++) if (pValue(foldIn(root, i)) < alpha) rejections++
   const ci = proportionConfint(rejections, m, { method: 'wilson', level: options.level ?? 0.95 })

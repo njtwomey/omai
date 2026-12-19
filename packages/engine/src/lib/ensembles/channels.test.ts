@@ -6,7 +6,8 @@
 import { describe, expect, it } from 'vitest'
 import { type ChannelRow, describeChannels, type Sum } from '../../testing/channels.ts'
 import { indexedMethods } from '../../testing/observables.ts'
-import { kNeighboursClassifier, kNeighboursRegressor, type LearnData } from '../learn/index.ts'
+import type { LearnData } from '../estimator/index.ts'
+import { kNeighboursClassifier, kNeighboursRegressor } from '../learn/index.ts'
 import { key, normal } from '../random/index.ts'
 import { toArray, toFlat } from '../tensor/index.ts'
 import { decisionTreeClassifier, decisionTreeRegressor } from '../trees/index.ts'
@@ -60,7 +61,7 @@ const ROWS: readonly ChannelRow[] = [
   row('adaBoostRegressor', () => ensembles.adaBoostRegressor(few), one),
   row('baggingClassifier', () => ensembles.baggingClassifier(few), two),
   row('baggingRegressor', () => ensembles.baggingRegressor(few), one),
-  row('bart', () => ensembles.bart.with({ trees: 4, burn: 2, draws: 4 }), one),
+  row('bart', () => ensembles.bart({ trees: 4, burn: 2, draws: 4 }), one),
   row('balancedBaggingClassifier', () => ensembles.balancedBaggingClassifier(few), two),
   row('balancedRandomForestClassifier', () => ensembles.balancedRandomForestClassifier(few), two, leaves),
   row('easyEnsembleClassifier', () => ensembles.easyEnsembleClassifier({ nEstimators: 2 }), two),

@@ -9,6 +9,7 @@
  */
 
 import { maxOf, OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { gaussHermite } from '../numerics/quadrature/index.ts'
 import {
   analyticObjective,
@@ -19,7 +20,7 @@ import {
   slotAlgorithm,
   type VectorParams,
 } from '../optim/index.ts'
-import { type Key, key as makeKey, uniform } from '../random/index.ts'
+import { type Key, uniform } from '../random/index.ts'
 import { dict, type SpaceValue } from '../space/index.ts'
 import { toFlat } from '../tensor/index.ts'
 import {
@@ -493,7 +494,7 @@ export function fitIrt(problem: IrtProblem, options: IrtOptions = {}): IrtFit {
   const algorithm = irtAlgorithm(problem, options)
   const run = runAlgorithm(algorithm, {
     maxSteps: options.maxSteps ?? 500,
-    key: options.key ?? makeKey(0),
+    key: resolveKey(options, 'fitIrt'),
     ...traceTarget(options),
   })
   const items = itemsOf(problem.model, run.state.u)

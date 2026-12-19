@@ -25,7 +25,8 @@ import {
   type SerialisedFitted,
   type Verbs,
   type WrittenChoices,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
+import { estimatorOptions } from '../estimator/options.ts'
 import { type PreferenceLoss, preferenceLosses } from '../losses/index.ts'
 import { adam, applyUpdates, globalNorm } from '../optim/index.ts'
 import { foldIn, gumbel, type Key } from '../random/index.ts'
@@ -746,7 +747,7 @@ function estimatorOf<FC, C>(base: Base, hyper: PreferencePolicyHyper): Preferenc
     fit: (data, options) => wrap(base.fit(data, options as never)),
     revive: (params) => wrap(base.revive(params)),
     with: (changes) => {
-      const next = whole({ ...hyper, ...changes })
+      const next = whole(estimatorOptions('preferencePolicy', hyper, changes))
       return estimatorOf<FC, C>(base.with(next) as unknown as Base, next)
     },
     method: (data) => base.method(data) as unknown as Method<PreferencePolicyState, Config, IterativePath<never>>,

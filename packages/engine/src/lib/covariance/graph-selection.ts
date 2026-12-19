@@ -11,19 +11,19 @@
 
 import { OmaiError } from '../base/index.ts'
 import {
-  type CrossValidationCurve,
-  crossValidationCurve,
-  type RegularisationPath,
-  regularisationPath,
-} from '../exposition/index.ts'
-import {
   ExplainedEstimatorClass,
   type Fitted,
   featureNamesOf,
   type IterativeFitted,
   matrixView,
   observable,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
+import {
+  type CrossValidationCurve,
+  crossValidationCurve,
+  type RegularisationPath,
+  regularisationPath,
+} from '../exposition/index.ts'
 import { kFold, type Splitter, splitIndices } from '../learn/model-selection/index.ts'
 import { linalg } from '../numerics/index.ts'
 import { foldIn, type Key, permutation } from '../random/index.ts'
@@ -32,19 +32,17 @@ import { empiricalCovariance } from '../stats/index.ts'
 import { asTensor, item, type TensorLike, toArray } from '../tensor/index.ts'
 import {
   type Algorithm,
-  type ChannelTable,
-  channels,
+  channelSchema,
   type ObservationOf,
-  type RealSteps,
   runAlgorithm,
-  stepChannels,
-  type TensorSteps,
   type TraceTarget,
   traceTarget,
 } from '../trace/index.ts'
 import { covarianceChain } from './_chains.ts'
 import {
   type CovarianceModel,
+  type GraphicalLassoSelectionChannels,
+  graphicalLassoSelectionChannels,
   MAHALANOBIS_PREDICT,
   type MahalanobisAnswers,
   type MahalanobisPredictChannels,
@@ -285,34 +283,6 @@ function refinedGrid(path: readonly PenaltyEntry[], best: number, count: number,
   return logGrid(high, low, count + 2).slice(1, -1)
 }
 
-/** What {@link graphicalLassoSelectionAlgorithm} writes. */
-export interface GraphicalLassoSelectionChannels {
-  readonly alpha: RealSteps
-  readonly criterion: RealSteps
-  readonly edges: RealSteps
-  readonly gap: RealSteps
-  readonly precision: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link graphicalLassoSelectionAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { graphicalLassoSelectionChannels } from 'omai-engine/covariance'
- * Object.keys(graphicalLassoSelectionChannels) // => ['alpha', 'criterion', 'edges', 'gap', 'precision']
- * ```
- */
-export const graphicalLassoSelectionChannels: ChannelTable<GraphicalLassoSelectionChannels> = {
-  alpha: stepChannels.real('the penalty being evaluated'),
-  criterion: stepChannels.real(
-    "the rule's criterion at the penalty: held-out log-likelihood (cv), EBIC or instability (lower is better)",
-  ),
-  edges: stepChannels.real('the number of edges of the full-data fit at the penalty'),
-  gap: stepChannels.real('the duality gap of the full-data fit', 'lower'),
-  precision: stepChannels.float64('the full-data precision at the penalty', 'p', 'p'),
-}
-
 /**
  * The graphical-lasso penalty selection as a traced {@link Algorithm}: each step evaluates one penalty on the grid
  * (the full-data fit, warm-started from the previous penalty, and the rule's own fits: the held-out likelihood on each
@@ -388,23 +358,7 @@ export function graphicalLassoSelectionAlgorithm(
   return {
     name: 'graphical-lasso-selection',
     config: { method, gamma, beta, nSubsamples, count, nRefinements, explicit },
-    schema: channels({
-      metrics: {
-        alpha: { description: graphicalLassoSelectionChannels.alpha.description },
-        criterion: {
-          description: graphicalLassoSelectionChannels.criterion.description,
-        },
-        edges: { description: graphicalLassoSelectionChannels.edges.description },
-        gap: { description: graphicalLassoSelectionChannels.gap.description, direction: 'lower', quantity: 'gap' },
-      },
-      tensors: {
-        precision: {
-          role: 'param',
-          description: graphicalLassoSelectionChannels.precision.description,
-          shape: ['p', 'p'],
-        },
-      },
-    }),
+    schema: channelSchema(graphicalLassoSelectionChannels),
     init: (key: Key) => {
       let folds: PenaltySelectionState['folds'] = []
       let subsamples: number[][] = []

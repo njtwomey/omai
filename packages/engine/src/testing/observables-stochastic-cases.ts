@@ -60,9 +60,14 @@ const lostPredict = () => [
 const unmask = { length: 3, steps: 3, schedule: 'linear', predict } as const
 const rows = [[0], [1], [2], [3]]
 const lostRows = [[nan], [nan], [nan], [nan]]
-const scores = () => stochastic.scoreNetwork({ dim: 1, hidden: [4] })
+const scores = () => stochastic.scoreNetwork({ dim: 1, hidden: [4], key: key(0) })
 const denoiser = (parameterisation?: 'consistency') =>
-  stochastic.denoiserNetwork({ dim: 1, hidden: [4], ...(parameterisation === undefined ? {} : { parameterisation }) })
+  stochastic.denoiserNetwork({
+    dim: 1,
+    hidden: [4],
+    key: key(0),
+    ...(parameterisation === undefined ? {} : { parameterisation }),
+  })
 const optimizer = () => adam({ learningRate: 0.01 })
 const diffusion = (data: number[][]) =>
   stochastic.diffusionTrainer({ schedule, data, network: scores(), optimizer: optimizer(), steps: 3, batchSize: 4 })
@@ -179,8 +184,9 @@ const algorithms: ObservableCase[] = [
     steps: 500,
   }),
   solverCase('hawkesEmAlgorithm', () => stochastic.hawkesEmAlgorithm(events, 7, start)),
-  simulationCase('dppAlgorithm', () => stochastic.dppAlgorithm(key(0), kernel)),
+  simulationCase('dppAlgorithm', () => stochastic.dppAlgorithm(kernel)),
   simulationCase('diffusionSampler', () => stochastic.diffusionSampler({ ...image, model: still }), {
+    startOnly: true,
     failure: failureFixture(() => stochastic.diffusionSampler({ ...image, model: lostModel })),
   }),
   simulationCase('ddpmSampler', () => stochastic.ddpmSampler({ ...image, model: still }), {
@@ -188,9 +194,11 @@ const algorithms: ObservableCase[] = [
     failure: failureFixture(() => stochastic.ddpmSampler({ ...image, model: lostModel })),
   }),
   simulationCase('ddimSampler', () => stochastic.ddimSampler({ ...image, model: still }), {
+    startOnly: true,
     failure: failureFixture(() => stochastic.ddimSampler({ ...image, model: lostModel })),
   }),
   simulationCase('unmaskSampler', () => stochastic.unmaskSampler(unmask), {
+    startOnly: true,
     failure: failureFixture(() => stochastic.unmaskSampler({ ...unmask, predict: lostPredict })),
   }),
   trainerCase('diffusionTrainer', () => diffusion(rows), {

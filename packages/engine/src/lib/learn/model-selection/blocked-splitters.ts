@@ -5,10 +5,10 @@
  */
 
 import { OmaiError } from '../../base/index.ts'
+import { integerOption } from '../../estimator/validation.ts'
 import { kmeansCodebook } from '../../numerics/spatial/index.ts'
 import { foldIn } from '../../random/index.ts'
 import { fromStorage } from '../../tensor/index.ts'
-import { integerOption } from '../validation.ts'
 import { type Fold, groupKFold, kFold, type SplitInput, type Splitter } from './splitters.ts'
 
 function range(a: number, b: number): Int32Array {

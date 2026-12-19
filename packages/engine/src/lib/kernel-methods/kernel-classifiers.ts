@@ -10,17 +10,16 @@
 
 import { OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
+import { type Chain, type ClassifierAnswers, encodeLabels, type LearnData, observable } from '../estimator/index.ts'
 import type { ResolvedKernel } from '../kernels/index.ts'
 import { kernelSpace } from '../kernels/index.ts'
-import { type Chain, type ClassifierAnswers, encodeLabels, type LearnData, observable } from '../learn/index.ts'
 import type { LabelAnswers } from '../linear/index.ts'
 import { dgemm, solve } from '../numerics/linalg/index.ts'
 import { type SmoothProblem, smoothSolvers } from '../optim/index.ts'
 import { permutation } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import { asTensor, fromStorage, primalOf, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import type { Algorithm } from '../trace/index.ts'
-import { channels } from '../trace/index.ts'
+import { type Algorithm, channelSchema } from '../trace/index.ts'
 import {
   type ClassificationSetup,
   classificationSetup,
@@ -40,9 +39,11 @@ import {
   type ExpansionPredictChannels,
   IMPORT_VECTOR_FIT,
   type ImportVectorFitChannels,
+  importVectorChannels,
   KERNEL_SLOT_FIT,
   type KernelEstimator,
   type KernelSlotFitChannels,
+  kernelSlotChannels,
   OUTPUTS_PREDICT,
   type OutputsPredictChannels,
 } from './channels.ts'
@@ -249,21 +250,7 @@ const LOGISTIC_DEFAULTS: KernelLogisticHyper = {
   maxIter: 100,
 }
 
-const logisticSchema = {
-  metrics: {
-    objective: {
-      description: 'the regularised negative log likelihood',
-      direction: 'lower' as const,
-      quantity: 'objective' as const,
-    },
-    gradient: {
-      description: 'the largest gradient entry',
-      direction: 'lower' as const,
-      quantity: 'stationarity' as const,
-    },
-  },
-  tensors: {},
-}
+const logisticSchema = channelSchema(kernelSlotChannels('the regularised negative log likelihood'))
 
 /**
  * Kernel logistic regression (binary): the penalised maximum likelihood `f = K alpha + b` over a kernel's span. The
@@ -516,16 +503,7 @@ export function importVectorMachine(
         return {
           name: 'import-vector-machine',
           config: { lambda: h.lambda, nImport: h.nImport, kernel: s.resolved.kernel, gamma: s.resolved.gamma },
-          schema: channels({
-            metrics: {
-              objective: {
-                description: 'the regularised negative log likelihood',
-                direction: 'lower',
-                quantity: 'objective',
-              },
-              imports: { description: 'the number of import vectors' },
-            },
-          }),
+          schema: channelSchema(importVectorChannels),
           init: () => ({
             step: 0,
             imports: [],

@@ -1,7 +1,7 @@
 import { learnGolden, num, str } from '../../testing/learn.ts'
+import { encodeLabels, matrixView } from '../estimator/validation.ts'
 import { fromStorage, type Tensor, toFlat } from '../tensor/index.ts'
 import { type MetricInit, ncaValueAndGradient, neighbourhoodComponentsAnalysis } from './metric-learning.ts'
-import { encodeLabels, matrixView } from './validation.ts'
 
 learnGolden('neighbourhood components analysis against sklearn', 'learn/metric_learning', {
   objective: (inputs) => {

@@ -6,10 +6,11 @@
  */
 
 import { maxOf, minOf, OmaiError } from '../base/index.ts'
-import { type Estimator, type Fitted, type Hyper, requireVerb } from '../learn/index.ts'
+import { resolveKey } from '../context/index.ts'
+import { type Estimator, type Fitted, type Hyper, requireVerb } from '../estimator/index.ts'
 import { ddot } from '../numerics/linalg/index.ts'
 import { linprog } from '../optim/index.ts'
-import { foldIn, type Key, key as makeKey } from '../random/index.ts'
+import { foldIn, type Key } from '../random/index.ts'
 import { asTensor, fromStorage, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
@@ -384,7 +385,7 @@ function exponentiatedGradientRun<F extends Fitted>(
   const maxIter = options.iterations ?? 50
   const B = 1 / epsilon
   const bound = options.differenceBound ?? 0.01
-  const key = options.key ?? makeKey(0)
+  const key = resolveKey(options, 'exponentiatedGradientRun')
   const m = moments(constraint, groups, labels)
   const n = labels.length
   const objectiveWeights = labels.map((y) => 2 * (y === 1 ? 1 : 0) - 1)
@@ -428,7 +429,7 @@ function exponentiatedGradientRun<F extends Fitted>(
           labels,
           objectiveWeights.map((w, i) => w + (sw[i] ?? 0)),
           true,
-          foldIn(key, ++calls),
+          foldIn(ctx.key, ++calls),
         )
         const decisions = predict(fitted)
         const error = errorOf(labels, decisions)
@@ -636,7 +637,7 @@ function exponentiatedGradientRun<F extends Fitted>(
  * @example
  * ```ts
  * import { exponentiatedGradientAlgorithm } from 'omai-engine/fairness'
- * import { defineEstimator, matrixView, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
+ * import { defineEstimator, matrixView, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
  * import { runAlgorithm } from 'omai-engine/trace'
  * import { asTensor } from 'omai-engine/tensor'
  * const stump = defineEstimator({
@@ -678,7 +679,7 @@ export function exponentiatedGradientAlgorithm(
  * @example
  * ```ts
  * import { exponentiatedGradientReduction } from 'omai-engine/fairness'
- * import { defineEstimator, matrixView, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
+ * import { defineEstimator, matrixView, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
  * import { asTensor } from 'omai-engine/tensor'
  * // A stump on the first feature: the simplest classifier an estimator can be.
  * const stump = defineEstimator({
@@ -697,7 +698,8 @@ export function exponentiatedGradientReduction<F extends Fitted = Fitted>(
   options: ExponentiatedGradientReductionOptions & TraceTarget = {},
 ): ExponentiatedGradientReduction<F> {
   const { algorithm, maxIter, finish } = exponentiatedGradientRun(estimator, data, options)
-  return finish(runAlgorithm(algorithm, { maxSteps: maxIter, seed: 0, ...traceTarget(options) }).state)
+  const run = { maxSteps: maxIter, ...(options.key === undefined ? {} : { key: options.key }), ...traceTarget(options) }
+  return finish(runAlgorithm(algorithm, run).state)
 }
 
 /** Options of {@link gridReduction}. */
@@ -810,7 +812,6 @@ function gridReductionRun<F extends Fitted>(
   const size = options.gridSize ?? 10
   const limit = options.bound ?? 2
   const w = options.constraintWeight ?? 0.5
-  const key = options.key ?? makeKey(0)
   const dim = m.basis.length
   // One group leaves no constraint to price: the grid would be a single empty vector, however far it is refined.
   if (dim === 0)
@@ -843,7 +844,7 @@ function gridReductionRun<F extends Fitted>(
         labels,
         objective.map((o, i) => o + (sw[i] ?? 0)),
         false,
-        foldIn(key, index),
+        ctx.key,
       )
       const decisions = Array.from(toFlat(requireVerb(fitted, 'predict', 'gridReduction')(x)))
       const point: GridPointScores = {
@@ -897,7 +898,7 @@ function gridReductionRun<F extends Fitted>(
  * @example
  * ```ts
  * import { gridReductionAlgorithm } from 'omai-engine/fairness'
- * import { defineEstimator, matrixView, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
+ * import { defineEstimator, matrixView, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
  * import { runAlgorithm } from 'omai-engine/trace'
  * import { asTensor } from 'omai-engine/tensor'
  * const stump = defineEstimator({
@@ -936,7 +937,7 @@ export function gridReductionAlgorithm(
  * @example
  * ```ts
  * import { gridReduction } from 'omai-engine/fairness'
- * import { defineEstimator, matrixView, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
+ * import { defineEstimator, matrixView, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
  * import { asTensor } from 'omai-engine/tensor'
  * // A stump on the first feature: the simplest classifier an estimator can be.
  * const stump = defineEstimator({
@@ -954,5 +955,6 @@ export function gridReduction<F extends Fitted = Fitted>(
   options: GridReductionOptions & TraceTarget = {},
 ): GridPoint<F>[] {
   const { algorithm, size, finish } = gridReductionRun(estimator, data, options)
-  return finish(runAlgorithm(algorithm, { maxSteps: size, seed: 0, ...traceTarget(options) }).state)
+  const run = { maxSteps: size, ...(options.key === undefined ? {} : { key: options.key }), ...traceTarget(options) }
+  return finish(runAlgorithm(algorithm, run).state)
 }

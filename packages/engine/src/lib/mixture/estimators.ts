@@ -6,7 +6,14 @@
  * mixture the information criteria (`bic`, `aic`). Nothing is recorded unless switched on (`withObservables`).
  */
 
-import { type Chain, type LearnData, type ObservableEstimator, observable, type PredictChain } from '../learn/index.ts'
+import {
+  type Chain,
+  type LearnData,
+  type ObservableEstimator,
+  observable,
+  type PredictChain,
+} from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { choice, dict, int } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike, tensor } from '../tensor/index.ts'
 import {
@@ -161,70 +168,74 @@ export interface GaussianMixtureHyper {
  * import { gaussianMixture } from 'omai-engine/mixture'
  * import { toFlat } from 'omai-engine/tensor'
  * const x = [[0], [0.2], [-0.1], [10], [10.2], [9.9]]
- * const f = gaussianMixture.with({ nComponents: 2 }).fit({ x })
+ * const f = gaussianMixture({ nComponents: 2 }).fit({ x })
  * toFlat(f.predict([[0.1], [10.1]])).length // => 2
- * f.bic(x) < gaussianMixture.with({ nComponents: 1 }).fit({ x }).bic(x) // => true
+ * f.bic(x) < gaussianMixture({ nComponents: 1 }).fit({ x }).bic(x) // => true
  * ```
  */
-export const gaussianMixture: ObservableEstimator<
-  GaussianMixtureHyper,
-  GaussianEmState,
-  GaussianMixtureParams,
-  GaussianMixtureVerbs,
-  string,
-  MixtureAnswers,
-  GaussianMixtureFitChannels,
-  MixturePredictChannels
-> = observable<
-  GaussianMixtureHyper,
-  GaussianEmState,
-  GaussianMixtureParams,
-  GaussianMixtureVerbs,
-  string,
-  MixtureAnswers,
-  GaussianMixtureFitChannels,
-  MixturePredictChannels
->({
-  name: 'mixture/gaussian',
-  kind: 'clusterer',
-  channels: { fit: GAUSSIAN_MIXTURE_FIT, predict: MIXTURE_PREDICT },
-  chain: (p) => chainOf(p.weights.length, (x) => componentLogDensities(x, p.weights, p.means, p.covariances)),
-  defaults: {
-    nComponents: 1,
-    covarianceType: 'full',
-    tol: 1e-3,
-    regCovar: 1e-6,
-    maxIter: 100,
-    nInit: 1,
-    init: 'kmeans',
-  },
-  hyperSpace: (h) =>
-    dict({
-      nComponents: int(1, 12, { default: h.nComponents, label: 'components' }),
-      covarianceType: choice(['full', 'tied', 'diag', 'spherical'] as const, { default: h.covarianceType }),
-    }),
-  algorithm: (data, h, key) =>
-    gaussianEmAlgorithm(
-      data.x,
-      initialMixture(
+export const gaussianMixture: EstimatorFactory<
+  ObservableEstimator<
+    GaussianMixtureHyper,
+    GaussianEmState,
+    GaussianMixtureParams,
+    GaussianMixtureVerbs,
+    string,
+    MixtureAnswers,
+    GaussianMixtureFitChannels,
+    MixturePredictChannels
+  >
+> = estimatorFactory(
+  observable<
+    GaussianMixtureHyper,
+    GaussianEmState,
+    GaussianMixtureParams,
+    GaussianMixtureVerbs,
+    string,
+    MixtureAnswers,
+    GaussianMixtureFitChannels,
+    MixturePredictChannels
+  >({
+    name: 'mixture/gaussian',
+    kind: 'clusterer',
+    channels: { fit: GAUSSIAN_MIXTURE_FIT, predict: MIXTURE_PREDICT },
+    chain: (p) => chainOf(p.weights.length, (x) => componentLogDensities(x, p.weights, p.means, p.covariances)),
+    defaults: {
+      nComponents: 1,
+      covarianceType: 'full',
+      tol: 1e-3,
+      regCovar: 1e-6,
+      maxIter: 100,
+      nInit: 1,
+      init: 'kmeans',
+    },
+    hyperSpace: (h) =>
+      dict({
+        nComponents: int(1, 12, { default: h.nComponents, label: 'components' }),
+        covarianceType: choice(['full', 'tied', 'diag', 'spherical'] as const, { default: h.covarianceType }),
+      }),
+    algorithm: (data, h, key) =>
+      gaussianEmAlgorithm(
         data.x,
-        { nComponents: h.nComponents, covarianceType: h.covarianceType, regCovar: h.regCovar, init: h.init },
-        key,
+        initialMixture(
+          data.x,
+          { nComponents: h.nComponents, covarianceType: h.covarianceType, regCovar: h.regCovar, init: h.init },
+          key,
+        ),
+        { covarianceType: h.covarianceType, regCovar: h.regCovar, tol: h.tol },
       ),
-      { covarianceType: h.covarianceType, regCovar: h.regCovar, tol: h.tol },
-    ),
-  maxSteps: (h) => h.maxIter,
-  restarts: {
-    count: (h) => (typeof h.init === 'string' ? h.nInit : 1),
-    better: (a, b) => a.logLikelihood > b.logLikelihood,
-  },
-  params: (s, data, h) => {
-    const p = { weights: s.weights, means: s.means, covariances: s.covariances, covarianceType: h.covarianceType }
-    const { logNorm } = mixturePosterior(data.x, p)
-    return { ...p, logLikelihood: logNorm.reduce((a, v) => a + v, 0) / logNorm.length }
-  },
-  verbs: (p, _h, chain) => gaussianMixtureVerbs(p, chain),
-})
+    maxSteps: (h) => h.maxIter,
+    restarts: {
+      count: (h) => (typeof h.init === 'string' ? h.nInit : 1),
+      better: (a, b) => a.logLikelihood > b.logLikelihood,
+    },
+    params: (s, data, h) => {
+      const p = { weights: s.weights, means: s.means, covariances: s.covariances, covarianceType: h.covarianceType }
+      const { logNorm } = mixturePosterior(data.x, p)
+      return { ...p, logLikelihood: logNorm.reduce((a, v) => a + v, 0) / logNorm.length }
+    },
+    verbs: (p, _h, chain) => gaussianMixtureVerbs(p, chain),
+  }),
+)
 
 /** The variational posterior as plain data (the fields of `VariationalPosterior`, as a type with the shape JSON needs). */
 export type PosteriorData = {
@@ -302,69 +313,73 @@ export interface BayesianMixtureHyper {
  * ```ts
  * import { bayesianGaussianMixture } from 'omai-engine/mixture'
  * const x = [[0], [0.2], [-0.1], [0.1], [10], [10.2], [9.9], [10.1]]
- * const f = bayesianGaussianMixture.with({ nComponents: 3, weightConcentrationPrior: 0.01 }).fit({ x })
+ * const f = bayesianGaussianMixture({ nComponents: 3, weightConcentrationPrior: 0.01 }).fit({ x })
  * f.params.weights.length // => 3
  * ```
  */
-export const bayesianGaussianMixture: ObservableEstimator<
-  BayesianMixtureHyper,
-  VariationalState,
-  BayesianMixtureParams,
-  BayesianMixtureVerbs,
-  string,
-  MixtureAnswers,
-  BayesianMixtureFitChannels,
-  MixturePredictChannels
-> = observable<
-  BayesianMixtureHyper,
-  VariationalState,
-  BayesianMixtureParams,
-  BayesianMixtureVerbs,
-  string,
-  MixtureAnswers,
-  BayesianMixtureFitChannels,
-  MixturePredictChannels
->({
-  name: 'mixture/bayesian-gaussian',
-  kind: 'clusterer',
-  channels: { fit: BAYESIAN_MIXTURE_FIT, predict: MIXTURE_PREDICT },
-  chain: (p) => chainOf(p.weights.length, (x) => variationalLogJoint(x, p.posterior)),
-  defaults: {
-    nComponents: 1,
-    covarianceType: 'full',
-    weightPrior: 'dirichlet_process',
-    tol: 1e-3,
-    regCovar: 1e-6,
-    maxIter: 100,
-    nInit: 1,
-    init: 'kmeans',
-  },
-  hyperSpace: (h) =>
-    dict({
-      nComponents: int(1, 12, { default: h.nComponents, label: 'components' }),
-      covarianceType: choice(['full', 'tied', 'diag', 'spherical'] as const, { default: h.covarianceType }),
-      weightPrior: choice(['dirichlet_process', 'dirichlet_distribution'] as const, { default: h.weightPrior }),
-    }),
-  algorithm: (data, h, key) =>
-    variationalMixtureAlgorithm(
-      data.x,
-      initialResponsibilities(data.x, h.nComponents, h.init, key),
-      variationalPriors(data.x, h.nComponents, {
-        covarianceType: h.covarianceType,
-        ...(h.weightConcentrationPrior === undefined ? {} : { weightConcentration: h.weightConcentrationPrior }),
-        ...(h.meanPrecisionPrior === undefined ? {} : { meanPrecision: h.meanPrecisionPrior }),
-        ...(h.degreesOfFreedomPrior === undefined ? {} : { degreesOfFreedom: h.degreesOfFreedomPrior }),
+export const bayesianGaussianMixture: EstimatorFactory<
+  ObservableEstimator<
+    BayesianMixtureHyper,
+    VariationalState,
+    BayesianMixtureParams,
+    BayesianMixtureVerbs,
+    string,
+    MixtureAnswers,
+    BayesianMixtureFitChannels,
+    MixturePredictChannels
+  >
+> = estimatorFactory(
+  observable<
+    BayesianMixtureHyper,
+    VariationalState,
+    BayesianMixtureParams,
+    BayesianMixtureVerbs,
+    string,
+    MixtureAnswers,
+    BayesianMixtureFitChannels,
+    MixturePredictChannels
+  >({
+    name: 'mixture/bayesian-gaussian',
+    kind: 'clusterer',
+    channels: { fit: BAYESIAN_MIXTURE_FIT, predict: MIXTURE_PREDICT },
+    chain: (p) => chainOf(p.weights.length, (x) => variationalLogJoint(x, p.posterior)),
+    defaults: {
+      nComponents: 1,
+      covarianceType: 'full',
+      weightPrior: 'dirichlet_process',
+      tol: 1e-3,
+      regCovar: 1e-6,
+      maxIter: 100,
+      nInit: 1,
+      init: 'kmeans',
+    },
+    hyperSpace: (h) =>
+      dict({
+        nComponents: int(1, 12, { default: h.nComponents, label: 'components' }),
+        covarianceType: choice(['full', 'tied', 'diag', 'spherical'] as const, { default: h.covarianceType }),
+        weightPrior: choice(['dirichlet_process', 'dirichlet_distribution'] as const, { default: h.weightPrior }),
       }),
-      { weightPrior: h.weightPrior, covarianceType: h.covarianceType, regCovar: h.regCovar, tol: h.tol },
-    ),
-  maxSteps: (h) => h.maxIter,
-  restarts: { count: (h) => h.nInit, better: (a, b) => a.lowerBound > b.lowerBound },
-  params: (s, _data, h) => ({
-    weights: expectedWeights(s.posterior),
-    means: s.posterior.means,
-    covariances: s.posterior.covariances,
-    weightPrior: h.weightPrior,
-    posterior: s.posterior,
+    algorithm: (data, h, key) =>
+      variationalMixtureAlgorithm(
+        data.x,
+        initialResponsibilities(data.x, h.nComponents, h.init, key),
+        variationalPriors(data.x, h.nComponents, {
+          covarianceType: h.covarianceType,
+          ...(h.weightConcentrationPrior === undefined ? {} : { weightConcentration: h.weightConcentrationPrior }),
+          ...(h.meanPrecisionPrior === undefined ? {} : { meanPrecision: h.meanPrecisionPrior }),
+          ...(h.degreesOfFreedomPrior === undefined ? {} : { degreesOfFreedom: h.degreesOfFreedomPrior }),
+        }),
+        { weightPrior: h.weightPrior, covarianceType: h.covarianceType, regCovar: h.regCovar, tol: h.tol },
+      ),
+    maxSteps: (h) => h.maxIter,
+    restarts: { count: (h) => h.nInit, better: (a, b) => a.lowerBound > b.lowerBound },
+    params: (s, _data, h) => ({
+      weights: expectedWeights(s.posterior),
+      means: s.posterior.means,
+      covariances: s.posterior.covariances,
+      weightPrior: h.weightPrior,
+      posterior: s.posterior,
+    }),
+    verbs: (p, _h, chain) => bayesianMixtureVerbs(p, chain),
   }),
-  verbs: (p, _h, chain) => bayesianMixtureVerbs(p, chain),
-})
+)

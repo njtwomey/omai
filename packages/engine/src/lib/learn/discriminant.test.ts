@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { revive, serialiseFitted } from '../estimator/estimator.ts'
 import { key } from '../random/index.ts'
 import { toArray, toFlat } from '../tensor/index.ts'
 import {
@@ -7,7 +8,6 @@ import {
   linearDiscriminant,
   quadraticDiscriminant,
 } from './discriminant.ts'
-import { revive, serialiseFitted } from './estimator.ts'
 
 const x = [
   [0, 0.2],

@@ -34,16 +34,16 @@ Part of [signal](../signal.md).
 - function `resamplePoly`: Polyphase resampling by a rational factor. `src/lib/signal/multirate.ts:169` `omai-engine/signal`
 - function `sax`: Symbolic aggregate approximation. `src/lib/signal/similarity.ts:592` `omai-engine/signal`
 - function `spectrogram`: Spectrogram of consecutive segments (scipy). `src/lib/signal/time-frequency.ts:318` `omai-engine/signal`
-- function `ssa`: Singular spectrum analysis. `src/lib/signal/decompositions.ts:1052` `omai-engine/signal`
+- function `ssa`: Singular spectrum analysis. `src/lib/signal/decompositions.ts:1055` `omai-engine/signal`
 - function `stft`: Short-time Fourier transform; spectrogram sits beside it. `src/lib/signal/time-frequency.ts:164` `omai-engine/signal`
-- function `vmd`: Variational mode decomposition. `src/lib/signal/decompositions.ts:978` `omai-engine/signal`
+- function `vmd`: Variational mode decomposition. `src/lib/signal/decompositions.ts:981` `omai-engine/signal`
 - function `welch`: Welch power spectral density estimate. `src/lib/signal/spectral.ts:288` `omai-engine/signal`
 - function `yuleWalker`: Yule-Walker autoregressive estimation. `src/lib/signal/parametric.ts:99` `omai-engine/signal`
 
 - algorithm `adaptiveFilterAlgorithm`: Adaptive FIR filter (LMS, NLMS, RLS). `src/lib/signal/adaptive.ts:105` `omai-engine/signal`
-- algorithm `ceemdanAlgorithm`: Complete ensemble empirical mode decomposition. `src/lib/signal/decompositions.ts:616` `omai-engine/signal`
+- algorithm `ceemdanAlgorithm`: Complete ensemble empirical mode decomposition. `src/lib/signal/decompositions.ts:619` `omai-engine/signal`
 - algorithm `dtwAlgorithm`: Dynamic time warping table. `src/lib/signal/similarity.ts:276` `omai-engine/signal`
 - algorithm `eemdAlgorithm`: Ensemble empirical mode decomposition. `src/lib/signal/decompositions.ts:501` `omai-engine/signal`
 - algorithm `emdAlgorithm`: Empirical mode decomposition, one sifting step at a time. `src/lib/signal/decompositions.ts:323` `omai-engine/signal`
 - algorithm `lttbAlgorithm`: Largest-triangle-three-buckets line decimation, one bucket per step `src/lib/signal/line-decimation.ts:172` `omai-engine/signal`
-- algorithm `vmdAlgorithm`: Variational mode decomposition. `src/lib/signal/decompositions.ts:811` `omai-engine/signal`
+- algorithm `vmdAlgorithm`: Variational mode decomposition. `src/lib/signal/decompositions.ts:814` `omai-engine/signal`

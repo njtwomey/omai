@@ -10,6 +10,7 @@
 
 import { valueAndGrad } from '../../autodiff/index.ts'
 import { type Json, maxOf, OmaiError } from '../../base/index.ts'
+import { resolveKey } from '../../context/index.ts'
 import { accuracyScore, bioViolations, entityScores, type TagScheme } from '../../metrics/index.ts'
 import {
   type ApplyContext,
@@ -17,6 +18,7 @@ import {
   assemble,
   dropout,
   Embedding,
+  initKey,
   isTraining,
   Linear,
   LSTM,
@@ -26,7 +28,7 @@ import {
   trainState,
 } from '../../nn/index.ts'
 import { chain, clipByGlobalNorm, type GradientTransformation, globalNorm } from '../../optim/index.ts'
-import { foldIn, type Key, key as makeKey, permutation } from '../../random/index.ts'
+import { foldIn, type Key, permutation } from '../../random/index.ts'
 import {
   asTensor,
   div,
@@ -159,7 +161,7 @@ export class SequenceTagger extends Module<TagBatch, Value> {
   readonly crfLayer: NeuralCrf | undefined
 
   constructor(options: SequenceTaggerOptions) {
-    const k = options.key ?? makeKey(0)
+    const k = initKey('SequenceTagger', options.key)
     const embeddingDim = options.embeddingDim ?? 16
     const hiddenSize = options.hiddenSize ?? 16
     const bidirectional = options.bidirectional ?? true
@@ -442,15 +444,17 @@ export function taggerAlgorithm(
   const batchSize = Math.min(options.batchSize ?? 16, data.length)
   const perEpoch = Math.ceil(data.length / batchSize)
   const total = options.epochs * perEpoch
-  const base = options.key ?? makeKey(0)
   const optimizer =
     options.clipNorm === undefined ? options.optimizer : chain(clipByGlobalNorm(options.clipNorm), options.optimizer)
   const mask = model.trainableMask()
   const frozen = treeLeaves(mask).some((m) => item(m) === 0)
   const evaluation = options.evaluation ?? data
-  let cached: { epoch: number; order: number[] } | undefined
-  const orderOf = (epoch: number): number[] => {
-    if (cached?.epoch !== epoch) cached = { epoch, order: Array.from(permutation(foldIn(base, 0), data.length).data) }
+  // Each epoch's order is drawn from the step key of its first step (carried in the state's key), so a fork on
+  // another seed reshuffles.
+  let cached: { epoch: number; key: Key; order: number[] } | undefined
+  const orderOf = (epoch: number, key: Key): number[] => {
+    if (cached?.epoch !== epoch || cached.key !== key)
+      cached = { epoch, key, order: Array.from(permutation(key, data.length).data) }
     return cached.order
   }
   return {
@@ -484,17 +488,18 @@ export function taggerAlgorithm(
       ),
     }),
     reason: (_s, _t, status) => (status === 'completed' ? `all ${options.epochs} epochs done` : undefined),
-    init: () => ({ ...trainState(model, optimizer, base) }),
+    init: (key) => ({ ...trainState(model, optimizer, key) }),
     step: (s, ctx) => {
       const epoch = Math.floor(s.step / perEpoch)
       const batchIndex = s.step % perEpoch
-      const order = orderOf(epoch)
+      const shuffle = batchIndex === 0 ? foldIn(ctx.key, 0) : s.key
+      const order = orderOf(epoch, shuffle)
       const rows = order
         .slice(batchIndex * batchSize, (batchIndex + 1) * batchSize)
         .map((i) => data[i] as TaggedSequence)
       const batch = padTagging(rows)
       const { value, grad } = valueAndGrad((p: Params) =>
-        model.loss(batch, p, { train: true, key: foldIn(foldIn(base, 1), s.step) }),
+        model.loss(batch, p, { train: true, key: foldIn(ctx.key, 1) }),
       )(s.params)
       const loss = item(value)
       const applied = applyGradients(s, grad, optimizer, frozen ? { mask } : {})
@@ -514,6 +519,7 @@ export function taggerAlgorithm(
       }
       return {
         ...applied.state,
+        key: shuffle,
         step,
         epoch: Math.floor(step / perEpoch),
         loss,
@@ -576,7 +582,7 @@ export function fitTagger(
   const perEpoch = Math.ceil(data.length / Math.min(options.batchSize ?? 16, data.length))
   const run = runAlgorithm(taggerAlgorithm(model, data, options), {
     maxSteps: options.epochs * perEpoch,
-    key: options.key ?? makeKey(0),
+    key: resolveKey(options, 'fitTagger'),
     ...traceTarget(options),
   })
   model.setParams(run.state.params)

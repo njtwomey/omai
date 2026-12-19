@@ -10,23 +10,19 @@
  */
 
 import { type Json, maxOf, OmaiError } from '../base/index.ts'
+import { type LearnData, observable, observableExplained, type RegressorAnswers } from '../estimator/index.ts'
 import type { CoefficientTable, Exposition } from '../exposition/index.ts'
-import { type LearnData, observable, observableExplained, type RegressorAnswers } from '../learn/index.ts'
 import { dgemv, dpotrf, weightedGram } from '../numerics/linalg/index.ts'
 import { analyticObjective, type SmoothProblem, smoothSolvers } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
 import { choice, dict, int, type SpaceValue } from '../space/index.ts'
 import {
   type Algorithm,
-  type ChannelTable,
+  channelSchema,
   channels,
   divergedIfNotFinite,
   type ObservationOf,
-  type RealSteps,
-  stepChannels,
-  type TensorSteps,
   toleranceStop,
-  traceFit,
 } from '../trace/index.ts'
 import { affineChain } from './_chains.ts'
 import { inverseOf, nested } from './_cov.ts'
@@ -35,7 +31,9 @@ import { type AffineVerbs, affineVerbs } from './_verbs.ts'
 import {
   type ExplainedLinearEstimator,
   GLSAR_FIT,
+  type GlsarChannels,
   type GlsarFitChannels,
+  glsarChannels,
   HETEROSCEDASTIC_FIT,
   type HeteroscedasticFitChannels,
   LINEAR_PREDICT,
@@ -252,11 +250,10 @@ export function gls(hyper: Partial<GlsHyper> = {}): ExplainedLinearEstimator<Gls
       kind: 'regressor',
       defaults: { sigma: 1, fitIntercept: true },
       channels: { fit: NO_FIT, predict: LINEAR_PREDICT },
-      fit: (data, h, options) =>
-        traceFit('gls', options, () => {
-          const params = glsFit(data, h)
-          return { params, exposition: [tableOf(params, h.fitIntercept)] }
-        }),
+      fit: (data, h) => {
+        const params = glsFit(data, h)
+        return { params, exposition: [tableOf(params, h.fitIntercept)] }
+      },
       chain: (p) => affineChain(p.coef, p.intercept, 'gls'),
       verbs: (p, _h, chain) => affineVerbs(p.coef, chain),
     },
@@ -346,33 +343,6 @@ function glsarFitAt(
   return { fit, residuals }
 }
 
-/** What {@link glsarAlgorithm} writes. */
-export interface GlsarChannels {
-  readonly objective: RealSteps
-  readonly change: RealSteps
-  readonly rho: TensorSteps<'float64'>
-  readonly parameters: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link glsarAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { glsarChannels } from 'omai-engine/linear'
- * Object.keys(glsarChannels) // => ['objective', 'change', 'rho', 'parameters']
- * ```
- */
-export const glsarChannels: ChannelTable<GlsarChannels> = {
-  objective: stepChannels.real(
-    'the sum of squared residuals of the whitened fit at the AR coefficients it started from',
-    'lower',
-  ),
-  change: stepChannels.real('the largest relative change of the coefficients', 'lower'),
-  rho: stepChannels.float64('the AR coefficients', 'lags'),
-  parameters: stepChannels.float64('the slopes then the intercept', 'parameters'),
-}
-
 /**
  * Regression with AR(p) errors as a traced algorithm: each step is one round of statsmodels'
  * `GLSAR.iterative_fit` (a whitened fit at the current AR coefficients, then new coefficients from the Yule-Walker
@@ -411,24 +381,7 @@ export function glsarAlgorithm(
   return {
     name: 'glsar',
     config: { order, rtol, maxIter, fitIntercept } as Json,
-    schema: channels({
-      metrics: {
-        objective: {
-          description: glsarChannels.objective.description,
-          direction: 'lower',
-          quantity: 'objective',
-        },
-        change: {
-          description: glsarChannels.change.description,
-          direction: 'lower',
-          quantity: 'change',
-        },
-      },
-      tensors: {
-        rho: { role: 'param', description: glsarChannels.rho.description, shape: [order] },
-        parameters: { role: 'param', description: glsarChannels.parameters.description, shape: [p] },
-      },
-    }),
+    schema: channelSchema(glsarChannels),
     init: () => ({ rho: start, coef: [], iteration: 0, change: Number.POSITIVE_INFINITY, converged: false }),
     step: (s) => {
       const { fit, residuals } = glsarFitAt(a, design.y, n, p, s.rho)

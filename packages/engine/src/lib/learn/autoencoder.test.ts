@@ -26,7 +26,7 @@ const x = div(digits().x, 16)
 
 describe('autoencoder', () => {
   it('when linear comes close to the error of PCA with as many components', () => {
-    const projection = pca.with({ nComponents: 8 }).fit({ x })
+    const projection = pca({ nComponents: 8 }).fit({ x })
     const rebuilt = projection.inverseTransform?.(projection.transform?.(x) ?? x) ?? x
     const best = meanSquared(x, rebuilt)
     const model = autoencoder({ code: 8, hidden: [] }).fit({ x }, { key: key(0) })

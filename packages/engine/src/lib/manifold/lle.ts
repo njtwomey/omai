@@ -10,11 +10,10 @@ import {
   type NoChannels,
   observableEstimator,
   type TransformerAnswers,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
 import { linalg } from '../numerics/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import { toArray, toFlat } from '../tensor/index.ts'
-import { traceFit } from '../trace/index.ts'
 import { embeddingChain, embeddingVerbs } from './_chains.ts'
 import { type EmbeddingParams, type EmbeddingVerbs, trainingRows } from './_support.ts'
 import { EMBEDDING_PREDICT, type EmbeddingModel, type EmbeddingPredictChannels } from './channels.ts'
@@ -100,33 +99,33 @@ export function locallyLinearEmbedding(hyper: Partial<LleHyper> = {}): Embedding
           nComponents: int(1, 3, { default: h.nComponents, label: 'dimensions' }),
           reg: real(1e-6, 1, { log: true, default: h.reg, label: 'regularisation' }),
         }),
-      fit: (data, h, options) =>
-        // A closed form: the tape gets the run of the fit and its end.
-        traceFit('manifold/lle', options ?? {}, () => {
-          const m = matrixView(data.x, 'locallyLinearEmbedding', { minSamples: 3 })
-          const k = h.nComponents
-          const rows = trainingRows(data.x, 'locallyLinearEmbedding')
-          const { indices } = neighbourEdges(data.x, h.nNeighbors)
-          const w = barycentreWeights(rows, indices, h.reg)
-          // M = (I - W)^T (I - W) with W sparse by rows.
-          const iw = Array.from({ length: m.n }, (_, i) => {
-            const row = new Array<number>(m.n).fill(0)
-            row[i] = 1
-            for (const [a, j] of (indices[i] ?? []).entries()) row[j] = (row[j] ?? 0) - (w[i]?.[a] ?? 0)
-            return row
-          })
-          const mm = Array.from({ length: m.n }, (_, a) =>
-            Array.from({ length: m.n }, (_, b) => iw.reduce((s, r) => s + (r[a] ?? 0) * (r[b] ?? 0), 0)),
-          )
-          const { eigenvalues, eigenvectors } = linalg.eigh(mm)
-          const values = toFlat(eigenvalues)
-          const vectors = toArray(eigenvectors) as number[][]
-          return {
-            embedding: vectors.map((r) => Array.from({ length: k }, (_, c) => r[c + 1] ?? 0)),
-            data: rows,
-            objective: values.slice(1, k + 1).reduce((a, v) => a + v, 0),
-          }
-        }),
+      fit: (data, h) => {
+        // A closed form, in one call.
+
+        const m = matrixView(data.x, 'locallyLinearEmbedding', { minSamples: 3 })
+        const k = h.nComponents
+        const rows = trainingRows(data.x, 'locallyLinearEmbedding')
+        const { indices } = neighbourEdges(data.x, h.nNeighbors)
+        const w = barycentreWeights(rows, indices, h.reg)
+        // M = (I - W)^T (I - W) with W sparse by rows.
+        const iw = Array.from({ length: m.n }, (_, i) => {
+          const row = new Array<number>(m.n).fill(0)
+          row[i] = 1
+          for (const [a, j] of (indices[i] ?? []).entries()) row[j] = (row[j] ?? 0) - (w[i]?.[a] ?? 0)
+          return row
+        })
+        const mm = Array.from({ length: m.n }, (_, a) =>
+          Array.from({ length: m.n }, (_, b) => iw.reduce((s, r) => s + (r[a] ?? 0) * (r[b] ?? 0), 0)),
+        )
+        const { eigenvalues, eigenvectors } = linalg.eigh(mm)
+        const values = toFlat(eigenvalues)
+        const vectors = toArray(eigenvectors) as number[][]
+        return {
+          embedding: vectors.map((r) => Array.from({ length: k }, (_, c) => r[c + 1] ?? 0)),
+          data: rows,
+          objective: values.slice(1, k + 1).reduce((a, v) => a + v, 0),
+        }
+      },
       chain: (p) => embeddingChain(p),
       verbs: (p, _h, query) => embeddingVerbs(p, 'lle', query),
     },

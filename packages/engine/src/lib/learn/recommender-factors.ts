@@ -4,18 +4,18 @@
  * `svdppAlgorithm` of `numerics/linalg`; implicit-feedback ALS is in `recommender.ts`.
  */
 
-import { type SvdppChannels, type SvdppState, svdppAlgorithm, svdppChannels } from '../numerics/linalg/index.ts'
-import { bool, dict, int, real } from '../space/index.ts'
-import { add, asTensor, full, matmul, mul, reshape, sum, type Tensor, take, toFlat } from '../tensor/index.ts'
-import { indices, logOf, noRows, pairsTaken, userOf, verbsOf } from './_recommender.ts'
 import {
   NO_CHANNELS,
   type NoAnswers,
   type NoChannels,
   type ObservableEstimator,
   observable,
-} from './bases/observable.ts'
-import type { LearnData } from './estimator.ts'
+} from '../estimator/bases/observable.ts'
+import type { LearnData } from '../estimator/estimator.ts'
+import { type SvdppChannels, type SvdppState, svdppAlgorithm, svdppChannels } from '../numerics/linalg/index.ts'
+import { bool, dict, int, real } from '../space/index.ts'
+import { add, asTensor, full, matmul, mul, reshape, sum, type Tensor, take, toFlat } from '../tensor/index.ts'
+import { indices, logOf, noRows, pairsTaken, userOf, verbsOf } from './_recommender.ts'
 import type { RecommenderVerbs } from './recommender.ts'
 
 /** The hyperparameters of {@link svdppRecommender}. */

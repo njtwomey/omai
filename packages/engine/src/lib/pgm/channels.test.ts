@@ -31,10 +31,9 @@ import { hsmmChannels } from './learning/hsmm.ts'
 import { ioHmmChannels } from './learning/io-hmm.ts'
 import { emChannels } from './learning/parameters.ts'
 import { chowLiuChannels, hillClimbChannels, pcChannels } from './learning/structure.ts'
+import { crfTrainChannels, structuredTrainChannels } from './structured/channels.ts'
 import { crfTrainingChannels } from './structured/crf.ts'
-import { crfTrainChannels } from './structured/crf-training.ts'
 import { taggerChannels } from './structured/sequence-tagger.ts'
-import { structuredTrainChannels } from './structured/solvers.ts'
 import { structuredSvmChannels } from './structured/structured-svm.ts'
 import { eliminationOrderChannels, maximumCardinalitySearchChannels } from './triangulation.ts'
 
@@ -242,8 +241,8 @@ describeAlgorithmChannels([
   algorithmRow(() => pgm.ad3Algorithm(ising()), ad3Channels, 30),
   algorithmRow(() => pgm.mplpAlgorithm(ising()), mplpChannels, 30),
   algorithmRow(() => pgm.iteratedConditionalModes(ising()), iteratedConditionalModesChannels, 30),
-  algorithmRow(() => pgm.rejectionSampleAlgorithm(net(), key(0), 20, { b: '1' }), importanceChannels, 30),
-  algorithmRow(() => pgm.likelihoodWeightingAlgorithm(net(), key(0), 20, { b: '1' }), importanceChannels, 30),
+  algorithmRow(() => pgm.rejectionSampleAlgorithm(net(), 20, { b: '1' }), importanceChannels, 30),
+  algorithmRow(() => pgm.likelihoodWeightingAlgorithm(net(), 20, { b: '1' }), importanceChannels, 30),
   algorithmRow(() => pgm.gibbsSamplingAlgorithm(ising()), gibbsSamplingChannels, 30),
   algorithmRow(() => pgm.meanFieldAlgorithm(ising()), meanFieldChannels, 30),
   algorithmRow(() => pgm.variationalMessagePassingAlgorithm(ising()), variationalMessagePassingChannels, 30),

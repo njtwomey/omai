@@ -7,7 +7,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import type { MatrixView } from '../learn/validation.ts'
+import type { MatrixView } from '../estimator/validation.ts'
 import {
   add,
   argmax,
@@ -60,7 +60,7 @@ const MARGIN = 1e-12
  * @example
  * ```ts
  * import { surrogateSplits } from 'omai-engine/trees'
- * import { matrixView } from 'omai-engine/learn'
+ * import { matrixView } from 'omai-engine/estimator'
  * const x = matrixView([[1, 10], [2, 11], [3, 12], [4, 20], [5, 21], [6, 22]], 'demo')
  * const w = Float64Array.of(1, 1, 1, 1, 1, 1)
  * const found = surrogateSplits({ x, w }, [0, 1, 2, 3, 4, 5], { feature: 0, threshold: 3.5 })

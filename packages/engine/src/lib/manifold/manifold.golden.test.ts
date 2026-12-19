@@ -9,7 +9,7 @@ import { spectralEmbedding } from './spectral.ts'
 
 const pd = (rows: number[][]) => geometry.pdist(rows)
 const smacof = (x: Tensor, init: Tensor | undefined) =>
-  mds.with({ init: toArray(init as Tensor) as number[][], maxIter: 300, eps: 1e-6 }).fit({ x })
+  mds({ init: toArray(init as Tensor) as number[][], maxIter: 300, eps: 1e-6 }).fit({ x })
 
 goldenSuite('trustworthiness against scikit-learn', 'methods/manifold/quality', {
   trustworthiness: ([x, e], o) => trustworthiness(x, e, o['k'] as number),
@@ -29,15 +29,13 @@ goldenSuite('SMACOF against scikit-learn', 'methods/manifold/mds', {
 })
 
 const nonmetric = (d: Tensor, init: Tensor | undefined) =>
-  mds
-    .with({
-      variant: 'nonmetric',
-      dissimilarity: 'precomputed',
-      init: toArray(init as Tensor) as number[][],
-      maxIter: 200,
-      eps: 1e-6,
-    })
-    .fit({ x: d })
+  mds({
+    variant: 'nonmetric',
+    dissimilarity: 'precomputed',
+    init: toArray(init as Tensor) as number[][],
+    maxIter: 200,
+    eps: 1e-6,
+  }).fit({ x: d })
 
 goldenSuite('non-metric SMACOF against scikit-learn', 'manifold/mds_nonmetric', {
   embedding: ([d, init]) => tensor(nonmetric(d, init).params.embedding),

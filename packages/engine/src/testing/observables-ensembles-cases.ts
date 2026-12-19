@@ -145,7 +145,7 @@ export const cases: readonly ObservableCase[] = [
       'R7.failure': 'the target is scaled to the unit range and only the order of a feature matters: nothing diverges',
     },
   }),
-  estimatorCase('bart', () => E.bart.with({ trees: 4, burn: 2, draws: 4 }), regression, {
+  estimatorCase('bart', () => E.bart({ trees: 4, burn: 2, draws: 4 }), regression, {
     skip: {
       'R3.objective': 'a sampler of a posterior: nothing is optimised',
       'R3.stop': 'it runs its burn-in and its draws: there is nothing to test for',
@@ -199,7 +199,6 @@ export const cases: readonly ObservableCase[] = [
   }),
   estimatorCase('quantileForest', () => E.quantileForest({ nEstimators: 5 }), regression, {
     skip: independent,
-    plain: 'one forest fitted and kept with its training targets: it has no steps of its own',
   }),
   estimatorCase('explainableBoostingRegressor', () => E.explainableBoostingRegressor({ rounds: 5 }), regression, {
     skip: count,

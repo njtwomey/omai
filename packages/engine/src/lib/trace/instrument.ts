@@ -9,6 +9,7 @@ import { isTensor } from '../tensor/index.ts'
 import { failRun } from './_end.ts'
 import type { RunStatus, TensorRole } from './events.ts'
 import { policies, type TracePolicy } from './policy.ts'
+import { openRun, type TraceTarget } from './record.ts'
 import { channels, type MetricChannel, type TraceSchema } from './schema.ts'
 import { nullTracer, type RunHandle, startRun, type Tracer } from './tracer.ts'
 
@@ -151,13 +152,6 @@ export function traceCall<T>(
   }
 }
 
-/** Where a fit or a grid of fits writes its tape: the run options that name a tracer or a parent run. */
-export interface TraceTarget {
-  readonly tracer?: Tracer
-  readonly policy?: TracePolicy
-  readonly parent?: RunHandle
-}
-
 /**
  * The tracer, policy and parent run of a call's options and nothing else, leaving out what was not given: what a
  * one-call function spreads into the run options of its algorithm.
@@ -182,12 +176,20 @@ export function traceTarget({ tracer, policy, parent }: TraceTarget): TraceTarge
 }
 
 /**
- * A one-call fit under the caller's tracer. Such a fit has no algorithm to record it, so when it writes nothing itself
- * the tape gets a run of its own, `<name>/fit`, with its end: a tape then says that the fit ran and how it ended. A fit
- * that does record (its solver runs under the tracer) is left as it is. With no tracer, and as a child of a parent run,
- * nothing is added.
+ * A one-call procedure under the caller's tracer: a learn call (a Laplace approximation, a reservoir's readout, a
+ * targeted estimate) that returns a result rather than a fitted model. An estimator's fit does not use it: a fit records
+ * to its own tape and nests under the caller's run (`FitOptions.parent`). Such a call has no algorithm to record it, so
+ * when it writes nothing itself the tape gets a run of its own, `<name>/fit`, with its end: a tape then says that the
+ * call ran and how it ended. A call that does record (its solver runs under the tracer) is left as it is. With no
+ * tracer, and as a child of a parent run, nothing is added.
  *
- * @param name - The estimator.
+ * Its four users stay calls, each for its reason: `lastLayerLaplace` and `esnFit` (`nn`) are the procedures that the
+ * estimators `lastLayerLaplaceEstimator` and `echoStateNetwork` (`learn`) run inside their fits, which open sessions;
+ * `tmle` is one of the effect functions of `causal` (`ipw`, `aipw`, `doubleMachineLearning`, `matching`, ...), which
+ * return an estimate of an effect on one dataset and have no verbs to predict with; `fitMultipleKernel` returns a
+ * kernel, a hyperparameter of the kernel estimators, and its iterative criterion runs as the algorithm `mklAlgorithm`.
+ *
+ * @param name - The procedure.
  * @param options - The options of the fit; `fit` receives them with a tracer that notes whether anything is written.
  * @param fit - The fit.
  * @returns What the fit returned.
@@ -254,14 +256,7 @@ export function traceGrid<T>(
   end?: (result: T) => { readonly status: RunStatus; readonly reason: string },
 ): T {
   if (options.tracer === undefined && options.parent === undefined) return compute()
-  const info = {
-    name,
-    seed: null,
-    config: {},
-    schema: channels({ metrics }),
-    ...(options.policy === undefined ? {} : { policy: options.policy }),
-  }
-  const run = options.parent !== undefined ? options.parent.child(info) : startRun(options.tracer ?? nullTracer, info)
+  const run = openRun(options, { name, seed: null, config: {}, schema: channels({ metrics }) })
   try {
     const result = compute()
     const values = Object.entries(series(result))

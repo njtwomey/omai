@@ -8,32 +8,24 @@
 
 import { maxOf, toRows } from '../base/index.ts'
 import { type DistanceAlias, type DistanceName, type DistanceOptions, distanceMatrix } from '../distances/index.ts'
+import { type Chain, type ClustererAnswers, matrixView, observable } from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { UnionFind } from '../graph/index.ts'
-import { type Chain, type ClustererAnswers, matrixView, observable } from '../learn/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import { pearson } from '../stats/index.ts'
 import { fromStorage, full, type Tensor, type TensorLike, tensor, toFlat } from '../tensor/index.ts'
-import {
-  type Algorithm,
-  type ChannelTable,
-  type CountSteps,
-  channels,
-  divergedIfNotFinite,
-  type ObservationOf,
-  type RealSteps,
-  runAlgorithm,
-  stepChannel,
-  stepChannels,
-  type TensorSteps,
-  valueTypes,
-} from '../trace/index.ts'
+import { type Algorithm, channelSchema, divergedIfNotFinite, type ObservationOf, runAlgorithm } from '../trace/index.ts'
 import { centreChain, predictVerbs } from './_chains.ts'
 import { canonicalLabels, clusterCount, divergedTree, rowsTensor, smallestOfRows, squaredRows } from './_support.ts'
 import {
   AGGLOMERATIVE_FIT,
+  type AgglomerativeChannels,
   type AgglomerativeFitChannels,
+  agglomerativeChannels,
   BIRCH_FIT,
+  type BirchChannels,
   type BirchFitChannels,
+  birchChannels,
   CENTRE_PREDICT,
   type CentrePredictChannels,
   type NearestPredictChannels,
@@ -163,30 +155,6 @@ function scanRow(dist: Float64Array, ids: readonly number[], n: number, i: numbe
   minima.arg[i] = arg
 }
 
-/** What {@link agglomerativeAlgorithm} writes. */
-export interface AgglomerativeChannels {
-  readonly height: RealSteps
-  readonly clusters: CountSteps
-  readonly labels: TensorSteps<'int32'>
-  readonly merges: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link agglomerativeAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { agglomerativeChannels } from 'omai-engine/cluster'
- * Object.keys(agglomerativeChannels) // => ['height', 'clusters', 'labels', 'merges']
- * ```
- */
-export const agglomerativeChannels: ChannelTable<AgglomerativeChannels> = {
-  height: stepChannels.real('the height of the merge just made'),
-  clusters: stepChannels.integer('the number of clusters left'),
-  labels: stepChannels.int32('the cluster of each row now', 'n'),
-  merges: stepChannel('the linkage matrix so far', valueTypes.float64(['m', 4])),
-}
-
 /**
  * Agglomerative clustering as a traced {@link Algorithm}: each step merges the closest pair of clusters and updates the
  * distances by the Lance-Williams formula (the generic algorithm, so centroid and median linkage work too), appending one
@@ -215,16 +183,7 @@ export function agglomerativeAlgorithm(
   return {
     name: 'agglomerative',
     config: { linkage, n },
-    schema: channels({
-      metrics: {
-        height: { description: agglomerativeChannels.height.description },
-        clusters: { description: agglomerativeChannels.clusters.description, quantity: 'progress' },
-      },
-      tensors: {
-        labels: { role: 'state', description: agglomerativeChannels.labels.description, shape: ['n'] },
-        merges: { role: 'state', description: agglomerativeChannels.merges.description, shape: ['m', 4] },
-      },
-    }),
+    schema: channelSchema(agglomerativeChannels),
     init: () => ({
       dist: data.slice(),
       ids: Array.from({ length: n }, (_, i) => i),
@@ -539,64 +498,68 @@ export interface AgglomerativeVerbs {
  * @example
  * ```ts
  * import { agglomerativeClustering } from 'omai-engine/cluster'
- * agglomerativeClustering.with({ nClusters: 2 }).fit({ x: [[0], [1], [9], [10]] }).params.labels // => [0, 0, 1, 1]
+ * agglomerativeClustering({ nClusters: 2 }).fit({ x: [[0], [1], [9], [10]] }).params.labels // => [0, 0, 1, 1]
  * ```
  */
-export const agglomerativeClustering: ObservableClusterer<
-  AgglomerativeHyper,
-  AgglomerationState,
-  AgglomerativeParams,
-  AgglomerativeVerbs,
-  AgglomerativeFitChannels
-> = observable<
-  AgglomerativeHyper,
-  AgglomerationState,
-  AgglomerativeParams,
-  AgglomerativeVerbs,
-  never,
-  ClustererAnswers,
-  AgglomerativeFitChannels,
-  CentrePredictChannels
->({
-  name: 'cluster/agglomerative',
-  kind: 'clusterer',
-  defaults: { nClusters: 2, linkage: 'ward', distanceThreshold: null, metric: 'euclidean' },
-  hyperSpace: (h) =>
-    dict({
-      nClusters: clusterCount(h.nClusters),
-      linkage: choice(['ward', 'single', 'complete', 'average', 'weighted', 'centroid', 'median'] as const, {
-        default: h.linkage,
+export const agglomerativeClustering: EstimatorFactory<
+  ObservableClusterer<
+    AgglomerativeHyper,
+    AgglomerationState,
+    AgglomerativeParams,
+    AgglomerativeVerbs,
+    AgglomerativeFitChannels
+  >
+> = estimatorFactory(
+  observable<
+    AgglomerativeHyper,
+    AgglomerationState,
+    AgglomerativeParams,
+    AgglomerativeVerbs,
+    never,
+    ClustererAnswers,
+    AgglomerativeFitChannels,
+    CentrePredictChannels
+  >({
+    name: 'cluster/agglomerative',
+    kind: 'clusterer',
+    defaults: { nClusters: 2, linkage: 'ward', distanceThreshold: null, metric: 'euclidean' },
+    hyperSpace: (h) =>
+      dict({
+        nClusters: clusterCount(h.nClusters),
+        linkage: choice(['ward', 'single', 'complete', 'average', 'weighted', 'centroid', 'median'] as const, {
+          default: h.linkage,
+        }),
       }),
-    }),
-  algorithm: (data, h) => agglomerativeAlgorithm(data.x, { linkage: h.linkage, metric: h.metric }),
-  maxSteps: (_, data) => matrixView(data.x, 'agglomerativeClustering').n,
-  params: (s, data, h) => {
-    const m = matrixView(data.x, 'agglomerativeClustering')
-    const merges = [...s.merges]
-    const labels = cutTree(
-      merges,
-      m.n,
-      h.distanceThreshold === null ? { nClusters: Math.min(h.nClusters, m.n) } : { height: h.distanceThreshold },
-    )
-    const k = maxOf(labels) + 1
-    const sums = Array.from({ length: k }, () => new Array<number>(m.d).fill(0))
-    const counts = new Array<number>(k).fill(0)
-    for (let i = 0; i < m.n; i++) {
-      const c = labels[i] ?? 0
-      counts[c] = (counts[c] ?? 0) + 1
-      for (let q = 0; q < m.d; q++) (sums[c] as number[])[q] = (sums[c]?.[q] ?? 0) + (m.data[i * m.d + q] ?? 0)
-    }
-    return {
-      merges,
-      labels,
-      nClusters: k,
-      centres: sums.map((row, c) => row.map((v) => v / Math.max(counts[c] ?? 1, 1))),
-    }
-  },
-  channels: { fit: AGGLOMERATIVE_FIT, predict: CENTRE_PREDICT },
-  chain: (p) => centreChain(p.centres),
-  verbs: (_p, _h, chain) => predictVerbs(chain),
-})
+    algorithm: (data, h) => agglomerativeAlgorithm(data.x, { linkage: h.linkage, metric: h.metric }),
+    maxSteps: (_, data) => matrixView(data.x, 'agglomerativeClustering').n,
+    params: (s, data, h) => {
+      const m = matrixView(data.x, 'agglomerativeClustering')
+      const merges = [...s.merges]
+      const labels = cutTree(
+        merges,
+        m.n,
+        h.distanceThreshold === null ? { nClusters: Math.min(h.nClusters, m.n) } : { height: h.distanceThreshold },
+      )
+      const k = maxOf(labels) + 1
+      const sums = Array.from({ length: k }, () => new Array<number>(m.d).fill(0))
+      const counts = new Array<number>(k).fill(0)
+      for (let i = 0; i < m.n; i++) {
+        const c = labels[i] ?? 0
+        counts[c] = (counts[c] ?? 0) + 1
+        for (let q = 0; q < m.d; q++) (sums[c] as number[])[q] = (sums[c]?.[q] ?? 0) + (m.data[i * m.d + q] ?? 0)
+      }
+      return {
+        merges,
+        labels,
+        nClusters: k,
+        centres: sums.map((row, c) => row.map((v) => v / Math.max(counts[c] ?? 1, 1))),
+      }
+    },
+    channels: { fit: AGGLOMERATIVE_FIT, predict: CENTRE_PREDICT },
+    chain: (p) => centreChain(p.centres),
+    verbs: (_p, _h, chain) => predictVerbs(chain),
+  }),
+)
 
 // ---------------------------------------------------------------------------------------------------------------
 // BIRCH
@@ -740,26 +703,6 @@ export function birchLeaves(state: BirchState): CfSubcluster[] {
   return out
 }
 
-/** What {@link birchAlgorithm} writes. */
-export interface BirchChannels {
-  readonly subclusters: CountSteps
-  readonly centres: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link birchAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { birchChannels } from 'omai-engine/cluster'
- * Object.keys(birchChannels) // => ['subclusters', 'centres']
- * ```
- */
-export const birchChannels: ChannelTable<BirchChannels> = {
-  subclusters: stepChannels.integer('the number of leaf subclusters'),
-  centres: stepChannels.float64('the centres of the leaf subclusters', 's', 'd'),
-}
-
 /**
  * BIRCH's tree of clustering features (Zhang, Ramakrishnan and Livny 1996; sklearn.cluster.Birch) as a traced
  * algorithm: each step inserts one row, which joins the nearest leaf subcluster if the merged radius stays within the
@@ -787,10 +730,7 @@ export function birchAlgorithm(
   return {
     name: 'birch',
     config: { threshold, branchingFactor: branching },
-    schema: channels({
-      metrics: { subclusters: { description: birchChannels.subclusters.description } },
-      tensors: { centres: { role: 'state', description: birchChannels.centres.description, shape: ['s', 'd'] } },
-    }),
+    schema: channelSchema(birchChannels),
     init: () => ({ nodes: [{ leaf: true, subs: [], prev: -1, next: -1 }], root: 0, inserted: 0 }),
     step: (s) => {
       const row = Array.from(m.data.subarray(s.inserted * m.d, (s.inserted + 1) * m.d))
@@ -870,61 +810,60 @@ const birchChain =
  * @example
  * ```ts
  * import { birch } from 'omai-engine/cluster'
- * birch.with({ nClusters: 2, threshold: 1 }).fit({ x: [[0], [0.2], [9], [9.2]] }).params.labels // => [0, 0, 1, 1]
+ * birch({ nClusters: 2, threshold: 1 }).fit({ x: [[0], [0.2], [9], [9.2]] }).params.labels // => [0, 0, 1, 1]
  * ```
  */
-export const birch: ObservableClusterer<
-  BirchHyper,
-  BirchState,
-  BirchParams,
-  AgglomerativeVerbs,
-  BirchFitChannels,
-  NearestPredictChannels
-> = observable<
-  BirchHyper,
-  BirchState,
-  BirchParams,
-  AgglomerativeVerbs,
-  never,
-  ClustererAnswers,
-  BirchFitChannels,
-  NearestPredictChannels
->({
-  name: 'cluster/birch',
-  kind: 'clusterer',
-  defaults: { threshold: 0.5, branchingFactor: 50, nClusters: 3 },
-  hyperSpace: (h) =>
-    dict({
-      threshold: real(0.05, 5, { log: true, default: h.threshold }),
-      nClusters: int(1, 10, { default: h.nClusters }),
-    }),
-  algorithm: (data, h) => birchAlgorithm(data.x, { threshold: h.threshold, branchingFactor: h.branchingFactor }),
-  maxSteps: (_, data) => matrixView(data.x, 'birch').n,
-  params: (s, data, h) => {
-    const m = matrixView(data.x, 'birch')
-    const leaves = birchLeaves(s)
-    const centres = leaves.map(centroidOf)
-    const k = Math.min(Math.max(h.nClusters, 1), centres.length)
-    const subclusterLabels =
-      h.nClusters <= 0 || centres.length <= 1
-        ? centres.map((_, i) => i)
-        : cutTree(linkageMatrix(centres, 'ward'), centres.length, { nClusters: k })
-    const rows = toRows(m.data, m.n, m.d)
-    const near = centres.length === 0 ? [] : nearestCentres(rows, centres).labels
-    const kk = Math.max(0, maxOf(subclusterLabels)) + 1
-    const groupCentres = Array.from({ length: kk }, (_, c) => {
-      const members = leaves.flatMap((l, i) => ((subclusterLabels[i] ?? 0) === c ? [l] : []))
-      const total = members.reduce((t, l) => t + l.n, 0)
-      return (members[0]?.ls ?? []).map((_, q) => members.reduce((t, l) => t + (l.ls[q] ?? 0), 0) / Math.max(total, 1))
-    })
-    return {
-      subclusterCentres: centres,
-      subclusterLabels,
-      centres: groupCentres,
-      labels: near.map((j) => subclusterLabels[j] ?? 0),
-    }
-  },
-  channels: { fit: BIRCH_FIT, predict: nearestPredict('subcluster') },
-  chain: birchChain,
-  verbs: (_p, _h, chain) => predictVerbs(chain),
-})
+export const birch: EstimatorFactory<
+  ObservableClusterer<BirchHyper, BirchState, BirchParams, AgglomerativeVerbs, BirchFitChannels, NearestPredictChannels>
+> = estimatorFactory(
+  observable<
+    BirchHyper,
+    BirchState,
+    BirchParams,
+    AgglomerativeVerbs,
+    never,
+    ClustererAnswers,
+    BirchFitChannels,
+    NearestPredictChannels
+  >({
+    name: 'cluster/birch',
+    kind: 'clusterer',
+    defaults: { threshold: 0.5, branchingFactor: 50, nClusters: 3 },
+    hyperSpace: (h) =>
+      dict({
+        threshold: real(0.05, 5, { log: true, default: h.threshold }),
+        nClusters: int(1, 10, { default: h.nClusters }),
+      }),
+    algorithm: (data, h) => birchAlgorithm(data.x, { threshold: h.threshold, branchingFactor: h.branchingFactor }),
+    maxSteps: (_, data) => matrixView(data.x, 'birch').n,
+    params: (s, data, h) => {
+      const m = matrixView(data.x, 'birch')
+      const leaves = birchLeaves(s)
+      const centres = leaves.map(centroidOf)
+      const k = Math.min(Math.max(h.nClusters, 1), centres.length)
+      const subclusterLabels =
+        h.nClusters <= 0 || centres.length <= 1
+          ? centres.map((_, i) => i)
+          : cutTree(linkageMatrix(centres, 'ward'), centres.length, { nClusters: k })
+      const rows = toRows(m.data, m.n, m.d)
+      const near = centres.length === 0 ? [] : nearestCentres(rows, centres).labels
+      const kk = Math.max(0, maxOf(subclusterLabels)) + 1
+      const groupCentres = Array.from({ length: kk }, (_, c) => {
+        const members = leaves.flatMap((l, i) => ((subclusterLabels[i] ?? 0) === c ? [l] : []))
+        const total = members.reduce((t, l) => t + l.n, 0)
+        return (members[0]?.ls ?? []).map(
+          (_, q) => members.reduce((t, l) => t + (l.ls[q] ?? 0), 0) / Math.max(total, 1),
+        )
+      })
+      return {
+        subclusterCentres: centres,
+        subclusterLabels,
+        centres: groupCentres,
+        labels: near.map((j) => subclusterLabels[j] ?? 0),
+      }
+    },
+    channels: { fit: BIRCH_FIT, predict: nearestPredict('subcluster') },
+    chain: birchChain,
+    verbs: (_p, _h, chain) => predictVerbs(chain),
+  }),
+)

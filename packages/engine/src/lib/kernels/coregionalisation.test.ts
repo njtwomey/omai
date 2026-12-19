@@ -135,7 +135,7 @@ describe('coregionalisationKernel', () => {
     const truth = test.map(([v]) => Math.sin(v as number))
     const rmse = (kernelB: number[][]): number => {
       const k = coregionalisationKernel(rbfKernel({ lengthScale: 1 }), { outputs: 2, b: kernelB })
-      const fitted = gpRegression.with({ kernel: k, alpha: 1e-6, optimise: false }).fit({ x: train, y })
+      const fitted = gpRegression({ kernel: k, alpha: 1e-6, optimise: false }).fit({ x: train, y })
       const mean = toFlat(fitted.predict(test))
       return Math.sqrt(mean.reduce((s, m, i) => s + (m - (truth[i] as number)) ** 2, 0) / mean.length)
     }

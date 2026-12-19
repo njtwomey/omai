@@ -77,7 +77,7 @@ export const learnerWorkloads: readonly Workload[] = [
       const { key, normal } = await use('random')
       const x = normal(key(1), [2000, 2])
       return () => {
-        const f = kMeans.with({ nClusters: 5 }).fit({ x }, { key: key(0) })
+        const f = kMeans({ nClusters: 5 }).fit({ x }, { key: key(0) })
         return { labels: f.params.labels, inertia: f.params.inertia }
       }
     },

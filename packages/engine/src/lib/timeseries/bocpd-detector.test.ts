@@ -18,7 +18,7 @@ import { bocpdDetector, changepointData } from './bocpd-detector.ts'
 
 const series = [0, 0.1, -0.1, 0, 0.1, 5, 5.2, 4.9, 5.1, 5, 5.1, 0.1, 0, -0.1, 0.2]
 const mean = { kind: 'mean', sigma: 0.5, priorMean: 0, priorStd: 5 } as const
-const detector = bocpdDetector.with({ model: mean, hazard: { kind: 'constant', rate: 0.1 } })
+const detector = bocpdDetector({ model: mean, hazard: { kind: 'constant', rate: 0.1 } })
 
 describe('bocpdDetector', () => {
   it('fits a plain series: the same numbers as bocpd, and the changepoints', () => {
@@ -53,12 +53,10 @@ describe('bocpdDetector', () => {
     })
     const prepared = changepointData(data)
     expect(prepared.changepoints).toEqual(truth.changepoints)
-    const fitted = bocpdDetector
-      .with({
-        model: { kind: 'mean', sigma: 0.5, priorMean: 0, priorStd: 4 },
-        hazard: { kind: 'constant', rate: 0.02 },
-      })
-      .fit(prepared)
+    const fitted = bocpdDetector({
+      model: { kind: 'mean', sigma: 0.5, priorMean: 0, priorStd: 4 },
+      hazard: { kind: 'constant', rate: 0.02 },
+    }).fit(prepared)
     const found = fitted.changepoints(0.5)
     const truthIdx = truth.changepoints ?? []
     const hit = truthIdx.filter((c) => found.some((f) => Math.abs(f - c) <= 3)).length
@@ -69,22 +67,22 @@ describe('bocpdDetector', () => {
   it('runs every kind of shift on data of its kind', () => {
     for (const kind of ['mean', 'variance', 'rate', 'ar', 'trend'] as const) {
       const { data } = generate(changepointSeries, { key: key(5), knobs: { n: 150, kind, hazard: 0.03 } })
-      const fitted = bocpdDetector
-        .with({ model: segmentModelValue(kind), hazard: hazardValue('constant', { rate: 0.03 }) })
-        .fit(changepointData(data))
+      const fitted = bocpdDetector({
+        model: segmentModelValue(kind),
+        hazard: hazardValue('constant', { rate: 0.03 }),
+      }).fit(changepointData(data))
       expect(Number.isFinite(fitted.params.logEvidence), kind).toBe(true)
       expect(fitted.params.steps).toBe(150)
     }
     // Bits and the normal-gamma model.
     const bits = series.map((v) => (v > 2.5 ? 1 : 0))
     expect(
-      bocpdDetector
-        .with({ model: segmentModelValue('bernoulli'), hazard: { kind: 'constant', rate: 0.1 } })
+      bocpdDetector({ model: segmentModelValue('bernoulli'), hazard: { kind: 'constant', rate: 0.1 } })
         .fit(changepointData(bits))
         .changepoints()[0],
     ).toBe(5)
     expect(
-      bocpdDetector.with({ model: segmentModelValue('mean-variance') }).fit(changepointData(series)).params.logEvidence,
+      bocpdDetector({ model: segmentModelValue('mean-variance') }).fit(changepointData(series)).params.logEvidence,
     ).toBeLessThan(0)
   })
 
@@ -93,19 +91,17 @@ describe('bocpdDetector', () => {
     const matched = segmentModelValueOf(conjugateModelOf(truth.extra?.['model'] as SegmentModel))
     const hazard = hazardValue('constant', { rate: 0.03 })
     const evidence = (model: SpaceValue): number =>
-      bocpdDetector.with({ model, hazard }).fit(changepointData(data)).params.logEvidence
+      bocpdDetector({ model, hazard }).fit(changepointData(data)).params.logEvidence
     expect(segmentModels.make(matched).kind).toBe('normal-known-variance')
     expect(evidence(matched)).toBeGreaterThan(evidence(segmentModelValue('variance')))
     expect(evidence(matched)).toBeGreaterThan(evidence(segmentModelValue('trend')))
   })
 
   it('refuses a series its model cannot score', () => {
-    const counts = bocpdDetector.with({ model: segmentModelValue('rate') })
+    const counts = bocpdDetector({ model: segmentModelValue('rate') })
     expect(() => counts.fit(changepointData([1, 2, -1]))).toThrow(/counts/)
     expect(() => counts.fit(changepointData([1, 2.5]))).toThrow(/counts/)
-    expect(() => bocpdDetector.with({ model: segmentModelValue('bernoulli') }).fit(changepointData([0, 2]))).toThrow(
-      /bits/,
-    )
+    expect(() => bocpdDetector({ model: segmentModelValue('bernoulli') }).fit(changepointData([0, 2]))).toThrow(/bits/)
     expect(() => detector.fit(changepointData([0, Number.NaN]))).toThrow(/finite/)
   })
 
@@ -152,14 +148,13 @@ describe('bocpdDetector', () => {
 
   it('a session changed to another model and hazard in its configuration steps with those', () => {
     const data = changepointData(series)
-    const s = bocpdDetector.session(data, {
+    const s = bocpdDetector().session(data, {
       mode: 'eager',
       logs: 'off',
     })
-    const fixed = bocpdDetector.session(data, { mode: 'eager', logs: 'off' }).fittedAt(series.length)
+    const fixed = bocpdDetector().session(data, { mode: 'eager', logs: 'off' }).fittedAt(series.length)
     expect(s.fittedAt(series.length).params.logEvidence).toBe(fixed.params.logEvidence)
-    const other = bocpdDetector
-      .with({ hazard: hazardValue('minimum-segment', { rate: 0.1, minSegment: 3 }), model: mean })
+    const other = bocpdDetector({ hazard: hazardValue('minimum-segment', { rate: 0.1, minSegment: 3 }), model: mean })
       .session(data, { mode: 'eager', logs: 'off' })
       .fittedAt(series.length)
     expect(other.params.logEvidence).not.toBe(fixed.params.logEvidence)

@@ -52,15 +52,15 @@ describe('expectile additive model', () => {
 
   it('is the Gaussian additive model at tau = 0.5', () => {
     const terms = [s(0, { k: 8 })]
-    const mine = expectileGam.with({ terms, lambda: 2 }).fit({ x, y })
-    const theirs = gam.with({ terms, method: 'fixed', sp: [2] }).fit({ x, y })
+    const mine = expectileGam({ terms, lambda: 2 }).fit({ x, y })
+    const theirs = gam({ terms, method: 'fixed', sp: [2] }).fit({ x, y })
     numbers(mine.predict(x)).forEach((v, i) => {
       expect(v).toBeCloseTo(numbers(theirs.predict(x))[i] as number, 8)
     })
   })
 
   it('is linear expectile regression for one unpenalised linear term', () => {
-    const mine = expectileGam.with({ terms: [linear(0)], tau: 0.9, lambda: [] }).fit({ x, y })
+    const mine = expectileGam({ terms: [linear(0)], tau: 0.9, lambda: [] }).fit({ x, y })
     const theirs = expectileRegressor({ tau: 0.9 }).fit({ x, y: numbers(y) })
     numbers(mine.predict(x)).forEach((v, i) => {
       expect(v).toBeCloseTo(numbers(theirs.predict(x))[i] as number, 7)
@@ -70,8 +70,7 @@ describe('expectile additive model', () => {
   it('puts higher levels above lower ones and follows the growing spread', () => {
     const at = (tau: number): number[] =>
       numbers(
-        expectileGam
-          .with({ tau })
+        expectileGam({ tau })
           .fit({ x, y })
           .predict([[0.05], [0.95]]),
       )
@@ -105,7 +104,7 @@ describe('additiveData', () => {
 
   it('has components an additive model recovers', () => {
     const { data, truth } = generate(additiveData, { key: key(2), knobs: { n: 500, noise: 1 } })
-    const fitted = gam.fit({ x: data.x, y: data.y as Tensor })
+    const fitted = gam().fit({ x: data.x, y: data.y as Tensor })
     const got = numbers(fitted.predict(data.x))
     const want = numbers(truth.latents?.['eta'])
     const rmse = Math.sqrt(got.reduce((a, v, i) => a + (v - (want[i] as number)) ** 2, 0) / got.length)

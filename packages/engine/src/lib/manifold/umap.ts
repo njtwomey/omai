@@ -6,8 +6,9 @@
  */
 
 import { maxOf, minOf, OmaiError } from '../base/index.ts'
+import { matrixView, observable, type TransformerAnswers } from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { spectralEmbedding as graphSpectralEmbedding } from '../graph/index.ts'
-import { matrixView, observable, type TransformerAnswers } from '../learn/index.ts'
 import { curveFit } from '../optim/index.ts'
 import { foldIn, type Key, uniform } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
@@ -29,14 +30,10 @@ import {
 } from '../tensor/index.ts'
 import {
   type Algorithm,
-  type ChannelTable,
-  channels,
+  channelSchema,
   channelWriter,
   divergedIfNotFinite,
   type ObservationOf,
-  type RealSteps,
-  stepChannels,
-  type TensorSteps,
 } from '../trace/index.ts'
 import { embeddingChain, embeddingVerbs } from './_chains.ts'
 import { type EmbeddingParams, type EmbeddingVerbs, trainingRows } from './_support.ts'
@@ -45,7 +42,9 @@ import {
   type EmbeddingPredictChannels,
   type EmbeddingSolver,
   UMAP_FIT,
+  type UmapChannels,
   type UmapFitChannels,
+  umapChannels,
 } from './channels.ts'
 import { neighbourEdges } from './isomap.ts'
 
@@ -200,26 +199,6 @@ export interface UmapOptions {
   readonly learningRate?: number
 }
 
-/** What {@link umapAlgorithm} writes. */
-export interface UmapChannels {
-  readonly crossEntropy: RealSteps
-  readonly embedding: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link umapAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { umapChannels } from 'omai-engine/manifold'
- * Object.keys(umapChannels) // => ['crossEntropy', 'embedding']
- * ```
- */
-export const umapChannels: ChannelTable<UmapChannels> = {
-  crossEntropy: stepChannels.real('the fuzzy cross-entropy between the graph and the embedding', 'lower'),
-  embedding: stepChannels.float64('the embedding', 'n', 'k'),
-}
-
 /**
  * UMAP's layout by stochastic gradient descent (umap-learn's `optimize_layout_euclidean`) as a traced {@link Algorithm},
  * one epoch per step: each epoch samples every edge in proportion to its membership, pulls its ends together, and pushes
@@ -265,16 +244,7 @@ export function umapAlgorithm(
   return {
     name: 'umap',
     config: { nEpochs, a, b, negativeSampleRate: rate },
-    schema: channels({
-      metrics: {
-        crossEntropy: {
-          description: umapChannels.crossEntropy.description,
-          direction: 'lower',
-          quantity: 'objective',
-        },
-      },
-      tensors: { embedding: { role: 'state', description: umapChannels.embedding.description, shape: ['n', 'k'] } },
-    }),
+    schema: channelSchema(umapChannels),
     init: () => ({
       y: init.map((r) => [...r]),
       nextSample: [...perSample],
@@ -392,67 +362,69 @@ export function umapSetup(
  * ```ts
  * import { umap } from 'omai-engine/manifold'
  * const x = Array.from({ length: 12 }, (_, i) => [i < 6 ? 0 : 5, (i % 6) * 0.1, i * 0.01])
- * umap.with({ nNeighbors: 4, nEpochs: 20 }).fit({ x }).params.embedding.length // => 12
+ * umap({ nNeighbors: 4, nEpochs: 20 }).fit({ x }).params.embedding.length // => 12
  * ```
  */
-export const umap: EmbeddingSolver<UmapHyper, UmapState, UmapFitChannels> = observable<
-  UmapHyper,
-  UmapState,
-  EmbeddingParams,
-  EmbeddingVerbs,
-  never,
-  TransformerAnswers,
-  UmapFitChannels,
-  EmbeddingPredictChannels
->({
-  name: 'manifold/umap',
-  kind: 'transformer',
-  channels: { fit: UMAP_FIT, predict: EMBEDDING_PREDICT },
-  defaults: {
-    nNeighbors: 15,
-    nComponents: 2,
-    minDist: 0.1,
-    spread: 1,
-    nEpochs: 200,
-    negativeSampleRate: 5,
-    learningRate: 1,
-    init: 'spectral',
-  },
-  hyperSpace: (h) =>
-    dict({
-      nNeighbors: int(2, 100, { default: h.nNeighbors, label: 'neighbours' }),
-      minDist: real(0, 0.99, { default: h.minDist, label: 'minimum distance' }),
-      nEpochs: int(10, 1000, { default: h.nEpochs, label: 'epochs' }),
-      init: choice(['spectral', 'random'] as const, { default: h.init, label: 'initialisation' }),
-    }),
-  algorithm: (data, h, key) => {
-    const { weights, sigmas, rhos, start, a, b } = umapSetup(data.x, h, foldIn(key, 7))
-    const algorithm = umapAlgorithm(weights, start, {
-      nEpochs: h.nEpochs,
-      a,
-      b,
-      negativeSampleRate: h.negativeSampleRate,
-      learningRate: h.learningRate,
-    })
-    // The scales of the graph are found before the first epoch and never change: written once, as the run ends.
-    return {
-      ...algorithm,
-      conclude: (_s, ctx) => {
-        const write = channelWriter(ctx, UMAP_FIT)
-        write('solver/sigma', () => asTensor(sigmas) as Tensor<'float64'>)
-        write('solver/rho', () => asTensor(rhos) as Tensor<'float64'>)
-      },
-    }
-  },
-  maxSteps: (h) => h.nEpochs,
-  params: (s, data, h) => {
-    const { weights } = umapGraphCache(data.x, h)
-    const { a, b } = findAbParams(h.spread, h.minDist)
-    return { embedding: s.y, data: trainingRows(data.x, 'umap'), objective: fuzzyCrossEntropy(weights, s.y, a, b) }
-  },
-  chain: (p) => embeddingChain(p),
-  verbs: (p, _h, query) => embeddingVerbs(p, 'umap', query),
-})
+export const umap: EstimatorFactory<EmbeddingSolver<UmapHyper, UmapState, UmapFitChannels>> = estimatorFactory(
+  observable<
+    UmapHyper,
+    UmapState,
+    EmbeddingParams,
+    EmbeddingVerbs,
+    never,
+    TransformerAnswers,
+    UmapFitChannels,
+    EmbeddingPredictChannels
+  >({
+    name: 'manifold/umap',
+    kind: 'transformer',
+    channels: { fit: UMAP_FIT, predict: EMBEDDING_PREDICT },
+    defaults: {
+      nNeighbors: 15,
+      nComponents: 2,
+      minDist: 0.1,
+      spread: 1,
+      nEpochs: 200,
+      negativeSampleRate: 5,
+      learningRate: 1,
+      init: 'spectral',
+    },
+    hyperSpace: (h) =>
+      dict({
+        nNeighbors: int(2, 100, { default: h.nNeighbors, label: 'neighbours' }),
+        minDist: real(0, 0.99, { default: h.minDist, label: 'minimum distance' }),
+        nEpochs: int(10, 1000, { default: h.nEpochs, label: 'epochs' }),
+        init: choice(['spectral', 'random'] as const, { default: h.init, label: 'initialisation' }),
+      }),
+    algorithm: (data, h, key) => {
+      const { weights, sigmas, rhos, start, a, b } = umapSetup(data.x, h, foldIn(key, 7))
+      const algorithm = umapAlgorithm(weights, start, {
+        nEpochs: h.nEpochs,
+        a,
+        b,
+        negativeSampleRate: h.negativeSampleRate,
+        learningRate: h.learningRate,
+      })
+      // The scales of the graph are found before the first epoch and never change: written once, as the run ends.
+      return {
+        ...algorithm,
+        conclude: (_s, ctx) => {
+          const write = channelWriter(ctx, UMAP_FIT)
+          write('solver/sigma', () => asTensor(sigmas) as Tensor<'float64'>)
+          write('solver/rho', () => asTensor(rhos) as Tensor<'float64'>)
+        },
+      }
+    },
+    maxSteps: (h) => h.nEpochs,
+    params: (s, data, h) => {
+      const { weights } = umapGraphCache(data.x, h)
+      const { a, b } = findAbParams(h.spread, h.minDist)
+      return { embedding: s.y, data: trainingRows(data.x, 'umap'), objective: fuzzyCrossEntropy(weights, s.y, a, b) }
+    },
+    chain: (p) => embeddingChain(p),
+    verbs: (p, _h, query) => embeddingVerbs(p, 'umap', query),
+  }),
+)
 
 const graphs = new WeakMap<object, { readonly key: string; readonly weights: number[][] }>()
 

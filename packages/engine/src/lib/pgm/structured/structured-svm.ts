@@ -12,6 +12,7 @@
  */
 
 import { type Json, OmaiError } from '../../base/index.ts'
+import { resolveKey } from '../../context/index.ts'
 import { ddot, dnrm2 } from '../../numerics/linalg/index.ts'
 import {
   qpActiveSet,
@@ -29,7 +30,7 @@ import {
   type Algorithm,
   type ChannelTable,
   type CountSteps,
-  type MetricChannel,
+  channelSchema,
   type ModeSpec,
   type ModeTable,
   modes,
@@ -40,12 +41,12 @@ import {
   type TraceTarget,
   traceTarget,
 } from '../../trace/index.ts'
+import { structuredTrainChannels } from './channels.ts'
 import type { StructuredExample, StructuredOracle, StructuredPenalty, StructuredProblem } from './oracle.ts'
 import {
   type AnyStructuredProblem,
   type StructuredMode,
   type StructuredTrainView,
-  structuredTrainMetrics,
   structuredTrainView,
 } from './solvers.ts'
 
@@ -710,7 +711,7 @@ export interface StructuredSvmChannels {
   readonly gradient: RealSteps
   readonly loss: RealSteps
   readonly error: RealSteps
-  readonly nonzeros: RealSteps
+  readonly nonzeros: CountSteps
   readonly hinge: RealSteps
   readonly violated: RealSteps
   readonly dual: RealSteps
@@ -731,21 +732,18 @@ export interface StructuredSvmChannels {
  * ```
  */
 export const structuredSvmChannels: ChannelTable<StructuredSvmChannels> = {
-  objective: stepChannels.real('the penalised structured hinge loss (margin rescaling)', 'lower'),
+  objective: stepChannels.real('the penalised structured hinge loss (margin rescaling)', 'lower', 'objective'),
   gradient: stepChannels.real('the largest entry of a subgradient of the objective', 'lower'),
-  loss: stepChannels.real('the mean task loss of decoding the training examples', 'lower'),
-  error: stepChannels.real('the fraction of training examples not decoded exactly right', 'lower'),
-  nonzeros: stepChannels.real('the weights away from zero', 'lower'),
+  loss: structuredTrainChannels.loss,
+  error: structuredTrainChannels.error,
+  nonzeros: structuredTrainChannels.nonzeros,
   hinge: stepChannels.real('the summed hinge losses at the weights', 'lower'),
   violated: stepChannels.real('the examples whose margin constraint is violated', 'lower'),
   dual: stepChannels.real('the dual objective (a lower bound of the optimum; bcfw and the cutting planes)', 'higher'),
-  gap: stepChannels.real('the primal objective minus the dual objective', 'lower'),
-  gradNorm: stepChannels.real(
-    'the Euclidean norm of the gradient at the iterate (the stop is on its infinity norm, `tol`)',
-    'lower',
-  ),
-  step: stepChannels.real('the length of the last step'),
-  weights: stepChannels.float64('the model weights, in the oracle layout', 'weights'),
+  gap: stepChannels.real('the primal objective minus the dual objective', 'lower', 'gap'),
+  gradNorm: structuredTrainChannels.gradNorm,
+  step: structuredTrainChannels.step,
+  weights: structuredTrainChannels.weights,
   constraints: stepChannels.integer('the size of the working set of a cutting-plane method'),
 }
 
@@ -779,48 +777,22 @@ export function structuredSvmAlgorithm<X, Y>(
   const solver = options.solver ?? { kind: 'bcfw' }
   const P = problem.oracle.size
   const erased = problem as AnyStructuredProblem
-  const { mistakes: _mistakes, ...metrics } = structuredTrainMetrics({
-    name: 'error',
-    description: 'the fraction of training examples not decoded exactly right',
-  })
   // Only the solvers that keep a dual record it, and only the cutting planes have a working set.
   const { kind } = solver as { readonly kind: string }
   const cuts = kind === 'one-slack' || kind === 'n-slack'
-  const dualMetrics: Record<string, MetricChannel> = {
-    ...(kind === 'subgradient'
-      ? {}
-      : {
-          dual: {
-            description: structuredSvmChannels.dual.description,
-            direction: 'higher' as const,
-          },
-          gap: { description: structuredSvmChannels.gap.description, direction: 'lower' as const, quantity: 'gap' },
-        }),
-    ...(cuts ? { constraints: { description: structuredSvmChannels.constraints.description } } : {}),
-  }
+  const unwritten = [
+    ...(kind === 'subgradient' ? (['dual', 'gap'] as const) : []),
+    ...(cuts ? [] : (['constraints'] as const)),
+  ]
   return slotAlgorithm<StructuredSvmTrainState, AnyStructuredProblem>({
     name: 'structured-svm-training',
     config: { solver, examples: problem.data.length, c2: problem.penalty?.c2 ?? 0 } as Json,
-    schema: {
-      metrics: {
-        ...metrics,
-        objective: {
-          description: structuredSvmChannels.objective.description,
-          direction: 'lower',
-          quantity: 'objective',
-        },
-        gradient: { description: structuredSvmChannels.gradient.description, direction: 'lower' },
-        hinge: { description: structuredSvmChannels.hinge.description, direction: 'lower' },
-        violated: { description: structuredSvmChannels.violated.description, direction: 'lower' },
-        ...dualMetrics,
-      },
-      tensors: { weights: { role: 'param', description: structuredSvmChannels.weights.description, shape: [P] } },
-    },
+    schema: channelSchema(structuredSvmChannels, { omit: ['gradNorm', 'step', ...unwritten] }),
     problem: erased,
     table: structuredSvmSolvers,
     solver,
     tol: options.tol ?? 1e-9,
-    key: options.key ?? makeKey(0),
+    key: resolveKey(options, 'structuredSvmAlgorithm'),
     view: (r: SolverReached) => {
       const s = r as unknown as AnySvmState & Partial<StructuredBcfwState & StructuredCuttingPlaneState>
       return {

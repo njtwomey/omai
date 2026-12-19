@@ -7,7 +7,7 @@
  */
 
 import { maxOf, minOf, OmaiError } from '../base/index.ts'
-import { matrixView, targetVector } from '../learn/validation.ts'
+import { matrixView, targetVector } from '../estimator/validation.ts'
 import type { TensorLike } from '../tensor/index.ts'
 import { covariance, normCdf, variance, wls } from './_dense.ts'
 import { type EffectEstimate, effectFromSe } from './data.ts'

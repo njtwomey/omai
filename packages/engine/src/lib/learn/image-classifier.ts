@@ -1,16 +1,26 @@
 /**
  * A classifier of small images by the name of its network: `imageClassifier({ network: { kind: 'resnet' } })` builds a
  * LeNet, VGG, ResNet, vision transformer or gMLP from `nn`'s table of image networks and trains it on the trainer base
- * (`learn/bases`), with the optimiser as a slot. The data is one row of pixels per image, as `digits()` gives it. A
+ * (`nn/trainer`), with the optimiser as a slot. The data is one row of pixels per image, as `digits()` gives it. A
  * query reports what every layer gave, by the layer's name; the tape holds each layer's activation size, its share of
  * zeros and its gradient on probe rows; and `imageNetworkOf` hands back the trained network to cut and attribute.
  */
 
 import type { Json } from '../base/index.ts'
 import { OmaiError } from '../base/index.ts'
+import type { ClassifierAnswers } from '../estimator/bases/observable.ts'
+import type { LearnData } from '../estimator/estimator.ts'
 import { crossEntropy } from '../losses/index.ts'
 import { blocks, layerActivations, lossAndGrads, NamedSequential, type Params, type TrainState } from '../nn/index.ts'
 import type { Module } from '../nn/module/module.ts'
+import {
+  CLASSIFIER_TRAINER_FIT,
+  type ClassifierTrainerFitChannels,
+  type NetworkSteps,
+  type ObservableTrainerEstimator,
+  observableTrainer,
+} from '../nn/trainer/observable-trainer.ts'
+import type { TrainerParams } from '../nn/trainer/trainer.ts'
 import { optimisers } from '../optim/index.ts'
 import { type Key, key as makeKey } from '../random/index.ts'
 import { completeOption, dict, int, real, type SpaceValue } from '../space/index.ts'
@@ -33,17 +43,7 @@ import {
   zeros,
 } from '../tensor/index.ts'
 import { type ChannelTable, type Contract, derived, onceChannel, stateFromJson, valueTypes } from '../trace/index.ts'
-import type { ClassifierAnswers } from './bases/observable.ts'
-import {
-  CLASSIFIER_TRAINER_FIT,
-  type ClassifierTrainerFitChannels,
-  type NetworkSteps,
-  type ObservableTrainerEstimator,
-  observableTrainer,
-} from './bases/observable-trainer.ts'
-import type { TrainerParams } from './bases/trainer.ts'
 import { NETWORK_PREDICT, type NetworkPredictChannels } from './channels.ts'
-import type { LearnData } from './estimator.ts'
 
 /** The hyperparameters of {@link imageClassifier}. */
 export interface ImageClassifierHyper {

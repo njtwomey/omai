@@ -51,7 +51,7 @@ export function run(): Outcome<Result> {
   // The fit: L-BFGS-B on that gradient, one step at a time.
   const { data } = generate(sineCurve, { knobs: { n: 14, noise: 0.15, design: 'sorted' }, key: key(0) })
   const fitKernel = productKernel(constantKernel({ value: 1 }), rbfKernel({ lengthScale: 0.5 }))
-  const fit = gpRegression.with({ kernel: fitKernel, alpha: 0.03 }).session(data, {
+  const fit = gpRegression({ kernel: fitKernel, alpha: 0.03 }).session(data, {
     key: key(1),
     logs: { 'gp/logMarginalLikelihood': Log(), 'gp/hyper': Log() },
   })

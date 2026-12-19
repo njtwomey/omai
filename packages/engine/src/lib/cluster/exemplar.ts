@@ -5,30 +5,28 @@
 
 import { OmaiError } from '../base/index.ts'
 import { distanceMatrix } from '../distances/index.ts'
-import { type ClustererAnswers, matrixView, observable } from '../learn/index.ts'
+import { type ClustererAnswers, matrixView, observable } from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { foldIn, type Key, normal } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import { quantile } from '../stats/index.ts'
 import { asTensor, reshape, type Tensor, type TensorLike } from '../tensor/index.ts'
 import {
   type Algorithm,
-  type ChannelTable,
   type Contract,
-  type CountSteps,
-  channels,
+  channelSchema,
   defineContract,
   derived,
   type ObservationOf,
-  type RealSteps,
   runAlgorithm,
-  stepChannels,
-  type TensorSteps,
 } from '../trace/index.ts'
 import { nearestChain, predictVerbs } from './_chains.ts'
 import { rowsAt } from './_support.ts'
 import {
   AFFINITY_FIT,
   type AffinityFitChannels,
+  type AffinityPropagationChannels,
+  affinityPropagationChannels,
   type NearestPredictChannels,
   nearestPredict,
   type ReferenceClusterer,
@@ -104,33 +102,6 @@ export function affinitySimilarities(
   return { n, s, plain }
 }
 
-/** What {@link affinityPropagationAlgorithm} writes. */
-export interface AffinityPropagationChannels {
-  readonly netSimilarity: RealSteps
-  readonly change: RealSteps
-  readonly exemplars: CountSteps
-  readonly labels: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link affinityPropagationAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { affinityPropagationChannels } from 'omai-engine/cluster'
- * Object.keys(affinityPropagationChannels) // => ['netSimilarity', 'change', 'exemplars', 'labels']
- * ```
- */
-export const affinityPropagationChannels: ChannelTable<AffinityPropagationChannels> = {
-  netSimilarity: stepChannels.real(
-    'the summed similarity of every row to its exemplar, preferences included',
-    'higher',
-  ),
-  change: stepChannels.real('the largest change of a message in this step', 'lower'),
-  exemplars: stepChannels.integer('the number of rows that are exemplars now'),
-  labels: stepChannels.float64('the exemplar each row follows', 'n'),
-}
-
 /**
  * Affinity propagation's message passing (Frey and Dueck 2007; sklearn's loop) as a traced {@link Algorithm}: each step
  * is one damped round of responsibility and availability updates, and the algorithm has converged when the exemplar
@@ -161,18 +132,7 @@ export function affinityPropagationAlgorithm(
   return {
     name: 'affinity-propagation',
     config: { damping, convergenceIter: window, n },
-    schema: channels({
-      metrics: {
-        netSimilarity: {
-          description: affinityPropagationChannels.netSimilarity.description,
-          direction: 'higher',
-          quantity: 'objective',
-        },
-        change: { description: affinityPropagationChannels.change.description, direction: 'lower', quantity: 'change' },
-        exemplars: { description: affinityPropagationChannels.exemplars.description },
-      },
-      tensors: { labels: { role: 'state', description: affinityPropagationChannels.labels.description, shape: ['n'] } },
-    }),
+    schema: channelSchema(affinityPropagationChannels),
     init: () => ({
       r: new Array<number>(n * n).fill(0),
       a: new Array<number>(n * n).fill(0),
@@ -305,72 +265,76 @@ export interface ExemplarVerbs {
  * ```ts
  * import { affinityPropagation } from 'omai-engine/cluster'
  * const x = [[0], [0.1], [0.2], [9], [9.1], [9.2]]
- * affinityPropagation.with({ preference: -10 }).fit({ x }).params.labels // => [0, 0, 0, 1, 1, 1]
+ * affinityPropagation({ preference: -10 }).fit({ x }).params.labels // => [0, 0, 0, 1, 1, 1]
  * ```
  */
-export const affinityPropagation: ReferenceClusterer<
-  AffinityPropagationHyper,
-  AffinityPropagationState,
-  AffinityPropagationParams,
-  ExemplarVerbs,
-  AffinityFitChannels
-> = observable<
-  AffinityPropagationHyper,
-  AffinityPropagationState,
-  AffinityPropagationParams,
-  ExemplarVerbs,
-  never,
-  ClustererAnswers,
-  AffinityFitChannels,
-  NearestPredictChannels
->({
-  name: 'cluster/affinity-propagation',
-  kind: 'clusterer',
-  defaults: { damping: 0.5, preference: null, maxIter: 200, convergenceIter: 15 },
-  hyperSpace: (h) =>
-    dict({
-      damping: real(0.5, 0.99, { default: h.damping, label: 'damping' }),
-      maxIter: int(10, 1000, { default: h.maxIter, label: 'iterations' }),
-    }),
-  algorithm: (data, h, key) => {
-    const { n, s } = affinitySimilarities(data.x, {
-      noiseKey: key,
-      ...(h.preference === null ? {} : { preference: h.preference }),
-    })
-    return affinityPropagationAlgorithm(s, n, { damping: h.damping, convergenceIter: h.convergenceIter })
-  },
-  // The messages are readings of the state, so the algorithm's own tape is as it was.
-  contract: (data) => {
-    const { n } = matrixView(data.x, 'affinityPropagation', { minSamples: 2 })
-    return defineContract({
-      'solver/responsibility': derived<AffinityPropagationState>({
-        description: 'the responsibility message of each row for each candidate',
-        compute: (s) => reshape(asTensor(s.r), [n, n]),
+export const affinityPropagation: EstimatorFactory<
+  ReferenceClusterer<
+    AffinityPropagationHyper,
+    AffinityPropagationState,
+    AffinityPropagationParams,
+    ExemplarVerbs,
+    AffinityFitChannels
+  >
+> = estimatorFactory(
+  observable<
+    AffinityPropagationHyper,
+    AffinityPropagationState,
+    AffinityPropagationParams,
+    ExemplarVerbs,
+    never,
+    ClustererAnswers,
+    AffinityFitChannels,
+    NearestPredictChannels
+  >({
+    name: 'cluster/affinity-propagation',
+    kind: 'clusterer',
+    defaults: { damping: 0.5, preference: null, maxIter: 200, convergenceIter: 15 },
+    hyperSpace: (h) =>
+      dict({
+        damping: real(0.5, 0.99, { default: h.damping, label: 'damping' }),
+        maxIter: int(10, 1000, { default: h.maxIter, label: 'iterations' }),
       }),
-      'solver/availability': derived<AffinityPropagationState>({
-        description: 'the availability message of each candidate to each row',
-        compute: (s) => reshape(asTensor(s.a), [n, n]),
-      }),
-    }) as unknown as Contract<AffinityPropagationState, never>
-  },
-  maxSteps: (h) => h.maxIter,
-  params: (st, data, h) => {
-    const m = matrixView(data.x, 'affinityPropagation', { minSamples: 2 })
-    const { s } = affinitySimilarities(data.x, h.preference === null ? {} : { preference: h.preference })
-    const { exemplars, labels } = affinityExemplars(st, s, m.n)
-    return { exemplarIndices: exemplars, centres: rowsAt(m.data, m.d, exemplars), labels }
-  },
-  channels: { fit: AFFINITY_FIT, predict: nearestPredict('exemplar') },
-  chain: (p) =>
-    nearestChain(
-      p.centres,
-      p.centres.map((_, j) => j),
-      Number.POSITIVE_INFINITY,
-      'sqeuclidean',
-      p.centres[0]?.length ?? 0,
-    ),
-  verbs: (_p, _h, chain) => predictVerbs(chain),
-})
+    algorithm: (data, h, key) => {
+      const { n, s } = affinitySimilarities(data.x, {
+        noiseKey: key,
+        ...(h.preference === null ? {} : { preference: h.preference }),
+      })
+      return affinityPropagationAlgorithm(s, n, { damping: h.damping, convergenceIter: h.convergenceIter })
+    },
+    // The messages are readings of the state, so the algorithm's own tape is as it was.
+    contract: (data) => {
+      const { n } = matrixView(data.x, 'affinityPropagation', { minSamples: 2 })
+      return defineContract({
+        'solver/responsibility': derived<AffinityPropagationState>({
+          description: 'the responsibility message of each row for each candidate',
+          compute: (s) => reshape(asTensor(s.r), [n, n]),
+        }),
+        'solver/availability': derived<AffinityPropagationState>({
+          description: 'the availability message of each candidate to each row',
+          compute: (s) => reshape(asTensor(s.a), [n, n]),
+        }),
+      }) as unknown as Contract<AffinityPropagationState, never>
+    },
+    maxSteps: (h) => h.maxIter,
+    params: (st, data, h) => {
+      const m = matrixView(data.x, 'affinityPropagation', { minSamples: 2 })
+      const { s } = affinitySimilarities(data.x, h.preference === null ? {} : { preference: h.preference })
+      const { exemplars, labels } = affinityExemplars(st, s, m.n)
+      return { exemplarIndices: exemplars, centres: rowsAt(m.data, m.d, exemplars), labels }
+    },
+    channels: { fit: AFFINITY_FIT, predict: nearestPredict('exemplar') },
+    chain: (p) =>
+      nearestChain(
+        p.centres,
+        p.centres.map((_, j) => j),
+        Number.POSITIVE_INFINITY,
+        'sqeuclidean',
+        p.centres[0]?.length ?? 0,
+      ),
+    verbs: (_p, _h, chain) => predictVerbs(chain),
+  }),
+)
 
 /**
  * Affinity propagation run to the end on given similarities, as a function: the exemplars and labels.

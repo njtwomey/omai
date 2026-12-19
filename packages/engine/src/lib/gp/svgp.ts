@@ -11,8 +11,6 @@
 
 import { valueAndGrad } from '../autodiff/index.ts'
 import { type Json, OmaiError } from '../base/index.ts'
-import type { PosteriorGrid } from '../exposition/index.ts'
-import { hyperparameters, type Kernel, rbfKernel, scaleKernel, theta as thetaOf, withTheta } from '../kernels/index.ts'
 import {
   type Chain,
   type LearnData,
@@ -22,7 +20,10 @@ import {
   type PredictChain,
   type RegressorAnswers,
   targetVector,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
+import type { PosteriorGrid } from '../exposition/index.ts'
+import { hyperparameters, type Kernel, rbfKernel, scaleKernel, theta as thetaOf, withTheta } from '../kernels/index.ts'
 import { cholesky } from '../numerics/linalg/index.ts'
 import { gaussHermite, type QuadratureRule } from '../numerics/quadrature/index.ts'
 import { applyUpdates, globalNorm, optimisers, schedules } from '../optim/index.ts'
@@ -58,22 +59,28 @@ import {
   type Algorithm,
   type ChannelTable,
   type Contract,
-  channels,
+  channelSchema,
   defineContract,
   derived,
   type ObservationOf,
-  type RealSteps,
   scalar,
-  stepChannels,
   steps,
-  type TensorSteps,
   type TraceSchema,
   tensor as tensorSource,
   toleranceStop,
   withContract,
 } from '../trace/index.ts'
 import { posteriorOverFirstFeature } from './_grid.ts'
-import { SVGP_FIT, SVGP_PREDICT, type SvgpFitChannels, type SvgpPredictChannels } from './channels.ts'
+import {
+  SVGP_FIT,
+  SVGP_PREDICT,
+  type SvgpBoundChannels,
+  type SvgpFitChannels,
+  type SvgpPredictChannels,
+  type SvgpSolverChannels,
+  svgpBoundChannels,
+  svgpSolverChannels,
+} from './channels.ts'
 import {
   type SvgpProblem,
   type SvgpTerms,
@@ -272,17 +279,7 @@ const naturalHyper = (kernel: Kernel, theta: Tensor, p0: number): number[] =>
   hyperparameters(p0 === 0 ? kernel : withTheta(kernel, theta)).flatMap((hp) => [...hp.value])
 
 /** What {@link svgpAlgorithm} writes. */
-export interface SvgpChannels {
-  readonly gradNorm: RealSteps
-  readonly lengthScale: RealSteps
-  readonly noiseVariance: RealSteps
-  readonly 'svgp/elbo': RealSteps
-  readonly 'svgp/expectedLogLik': RealSteps
-  readonly 'svgp/kl': RealSteps
-  readonly 'svgp/hyper': TensorSteps<'float64'>
-  readonly 'svgp/likelihood': TensorSteps<'float64'>
-  readonly 'svgp/inducing': TensorSteps<'float64'>
-}
+export interface SvgpChannels extends SvgpSolverChannels, SvgpBoundChannels {}
 
 /**
  * The channels of {@link svgpAlgorithm}, for `observedRun`.
@@ -293,20 +290,7 @@ export interface SvgpChannels {
  * Object.keys(svgpChannels).length // => 9
  * ```
  */
-export const svgpChannels: ChannelTable<SvgpChannels> = {
-  gradNorm: stepChannels.real(
-    'the norm of the gradient of the minibatch bound in the parameters the optimiser moves',
-    'lower',
-  ),
-  lengthScale: stepChannels.real('the first length scale of the kernel, in natural units'),
-  noiseVariance: stepChannels.real('the noise variance of the Gaussian likelihood'),
-  'svgp/elbo': stepChannels.real("the bound on the step's batch (scaled to all the points)", 'higher'),
-  'svgp/expectedLogLik': stepChannels.real('the expected log likelihood part of the bound (scaled to all the points)'),
-  'svgp/kl': stepChannels.real('KL(q(u) || p(u))', 'lower'),
-  'svgp/hyper': stepChannels.float64('the kernel hyperparameters in natural units', 'hyperparameters'),
-  'svgp/likelihood': stepChannels.float64("the likelihood's parameters in natural units", 'parameters'),
-  'svgp/inducing': stepChannels.float64('the inducing inputs [m, d]', 'inducing', 'features'),
-}
+export const svgpChannels: ChannelTable<SvgpChannels> = { ...svgpSolverChannels, ...svgpBoundChannels }
 
 /** What a step of the variational GP logs: the bound of its batch and the two parts, and what is being fitted. */
 const SVGP_LOGS = {
@@ -418,20 +402,11 @@ function svgpSteps(data: LearnData, h: SvgpHyper): Algorithm<SvgpState, SvgpPath
       natural: h.natural,
       naturalRate: h.natural ? h.naturalRate : null,
     } as Json,
-    schema: channels({
-      metrics: {
-        gradNorm: {
-          description: svgpChannels.gradNorm.description,
-          direction: 'lower',
-          quantity: 'stationarity',
-        },
-        ...(hyperparameters(h.kernel).some((hp) => hp.name.endsWith('lengthScale'))
-          ? { lengthScale: { description: svgpChannels.lengthScale.description } }
-          : {}),
-        ...(likelihood.natural(likelihood.initial())['variance'] === undefined
-          ? {}
-          : { noiseVariance: { description: svgpChannels.noiseVariance.description } }),
-      },
+    schema: channelSchema(svgpSolverChannels, {
+      omit: [
+        ...(hyperparameters(h.kernel).some((hp) => hp.name.endsWith('lengthScale')) ? [] : (['lengthScale'] as const)),
+        ...(likelihood.natural(likelihood.initial())['variance'] === undefined ? (['noiseVariance'] as const) : []),
+      ],
     }),
     init: (key) => {
       const m = typeof h.inducing === 'number' ? Math.min(Math.max(1, Math.round(h.inducing)), p.n) : h.inducing.length
@@ -730,73 +705,77 @@ function verbsOf(
  * import { linspace, reshape, sin, toFlat } from 'omai-engine/tensor'
  * const x = reshape(linspace(0, 5, 40), [40, 1])
  * const y = sin(reshape(x, [40]))
- * const fitted = svgp.with({ inducing: 8, batch: 0, learningRate: 0.05, maxIter: 400 }).fit({ x, y })
+ * const fitted = svgp({ inducing: 8, batch: 0, learningRate: 0.05, maxIter: 400 }).fit({ x, y })
  * Math.abs((toFlat(fitted.predict([[2.5]]))[0] as number) - Math.sin(2.5)) < 0.15 // => true
  * ```
  */
-export const svgp: ObservableEstimator<
-  SvgpHyper,
-  SvgpState,
-  SvgpParams,
-  SvgpVerbs,
-  SvgpPath,
-  RegressorAnswers,
-  SvgpFitChannels,
-  SvgpPredictChannels
-> = observable<
-  SvgpHyper,
-  SvgpState,
-  SvgpParams,
-  SvgpVerbs,
-  SvgpPath,
-  RegressorAnswers,
-  SvgpFitChannels,
-  SvgpPredictChannels
->({
-  name: 'gp/svgp',
-  kind: 'regressor',
-  defaults: svgpDefaults,
-  hyperSpace: (h) =>
-    dict({
-      ...(typeof h.inducing === 'number'
-        ? { inducing: int(1, 1000, { default: Math.min(Math.max(h.inducing, 1), 1000), label: 'inducing points' }) }
-        : {}),
-      likelihood: svgpLikelihoods.space,
-      whiten: bool({ default: h.whiten, label: 'whitened q' }),
-      batch: int(0, 1_000_000, { default: h.batch, label: 'minibatch size (0: all points)' }),
-      optimiser: optimisers.space,
-      learningRate: real(1e-5, 1, { log: true, default: h.learningRate, label: 'learning rate' }),
-      schedule: schedules.space,
-      natural: bool({ default: h.natural, label: 'natural-gradient steps on q' }),
-      naturalRate: real(1e-3, 1, { log: true, default: h.naturalRate, label: 'natural-gradient step' }),
-    }),
-  algorithm: (data, h): Algorithm<SvgpState, SvgpPath> => svgpSteps(data, h),
-  maxSteps: (h) => h.maxIter,
-  params: (s, data, h) => {
-    const p = prepare(data, h, likelihoodOf(h))
-    const fitted = paramsOf(s, p)
-    const { problem, q } = fittedProblem(fitted, h)
-    return { ...fitted, elbo: svgpFullBound(problem, q, p.x, p.y) }
-  },
-  channels: { fit: SVGP_FIT, predict: SVGP_PREDICT },
-  chain: svgpChain,
-  verbs: verbsOf,
-  contract: (data, h): Contract<SvgpState, SvgpPath> => {
-    const likelihood = likelihoodOf(h)
-    const p = prepare(data, h, likelihood)
-    return defineContract({
-      ...SVGP_LOGS,
-      'model/posterior': derived<SvgpState>({
-        description: 'the latent function over the first feature with the training data (args: resolution)',
-        cost: 'dear',
-        compute: (s, args): PosteriorGrid =>
-          posteriorOverFirstFeature(
-            p.x,
-            fromStorage(targetVector(data.y ?? [], WHO, p.n), [p.n], 'float64'),
-            (inputs) => verbsOf(paramsOf(s, p), h).latent(inputs),
-            (args as { resolution?: number } | undefined)?.resolution ?? 100,
-          ),
+export const svgp: EstimatorFactory<
+  ObservableEstimator<
+    SvgpHyper,
+    SvgpState,
+    SvgpParams,
+    SvgpVerbs,
+    SvgpPath,
+    RegressorAnswers,
+    SvgpFitChannels,
+    SvgpPredictChannels
+  >
+> = estimatorFactory(
+  observable<
+    SvgpHyper,
+    SvgpState,
+    SvgpParams,
+    SvgpVerbs,
+    SvgpPath,
+    RegressorAnswers,
+    SvgpFitChannels,
+    SvgpPredictChannels
+  >({
+    name: 'gp/svgp',
+    kind: 'regressor',
+    defaults: svgpDefaults,
+    hyperSpace: (h) =>
+      dict({
+        ...(typeof h.inducing === 'number'
+          ? { inducing: int(1, 1000, { default: Math.min(Math.max(h.inducing, 1), 1000), label: 'inducing points' }) }
+          : {}),
+        likelihood: svgpLikelihoods.space,
+        whiten: bool({ default: h.whiten, label: 'whitened q' }),
+        batch: int(0, 1_000_000, { default: h.batch, label: 'minibatch size (0: all points)' }),
+        optimiser: optimisers.space,
+        learningRate: real(1e-5, 1, { log: true, default: h.learningRate, label: 'learning rate' }),
+        schedule: schedules.space,
+        natural: bool({ default: h.natural, label: 'natural-gradient steps on q' }),
+        naturalRate: real(1e-3, 1, { log: true, default: h.naturalRate, label: 'natural-gradient step' }),
       }),
-    })
-  },
-})
+    algorithm: (data, h): Algorithm<SvgpState, SvgpPath> => svgpSteps(data, h),
+    maxSteps: (h) => h.maxIter,
+    params: (s, data, h) => {
+      const p = prepare(data, h, likelihoodOf(h))
+      const fitted = paramsOf(s, p)
+      const { problem, q } = fittedProblem(fitted, h)
+      return { ...fitted, elbo: svgpFullBound(problem, q, p.x, p.y) }
+    },
+    channels: { fit: SVGP_FIT, predict: SVGP_PREDICT },
+    chain: svgpChain,
+    verbs: verbsOf,
+    contract: (data, h): Contract<SvgpState, SvgpPath> => {
+      const likelihood = likelihoodOf(h)
+      const p = prepare(data, h, likelihood)
+      return defineContract({
+        ...SVGP_LOGS,
+        'model/posterior': derived<SvgpState>({
+          description: 'the latent function over the first feature with the training data (args: resolution)',
+          cost: 'dear',
+          compute: (s, args): PosteriorGrid =>
+            posteriorOverFirstFeature(
+              p.x,
+              fromStorage(targetVector(data.y ?? [], WHO, p.n), [p.n], 'float64'),
+              (inputs) => verbsOf(paramsOf(s, p), h).latent(inputs),
+              (args as { resolution?: number } | undefined)?.resolution ?? 100,
+            ),
+        }),
+      })
+    },
+  }),
+)

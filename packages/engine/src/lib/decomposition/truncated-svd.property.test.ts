@@ -17,7 +17,7 @@ describe('truncated SVD properties', () => {
     fc.assert(
       fc.property(matrix, fc.constantFrom('full' as const, 'randomized' as const), (x, solver) => {
         const k = Math.min(x.length, x[0]?.length ?? 1, 3)
-        const f = truncatedSvd.with({ nComponents: k, solver }).fit({ x }, { key: key(0) })
+        const f = truncatedSvd({ nComponents: k, solver }).fit({ x }, { key: key(0) })
         const c = f.params.components
         for (let a = 0; a < k; a++)
           for (let b = 0; b < k; b++)
@@ -35,12 +35,12 @@ describe('truncated SVD properties', () => {
     fc.assert(
       fc.property(matrix, (x) => {
         const k = Math.min(x.length, x[0]?.length ?? 1, 2)
-        const full = truncatedSvd.with({ nComponents: k, solver: 'full' }).fit({ x })
+        const full = truncatedSvd({ nComponents: k, solver: 'full' }).fit({ x })
         const once = full.inverseTransform(full.transform(x))
         const twice = full.inverseTransform(full.transform(once))
         for (const [i, r] of (toArray(once) as number[][]).entries())
           for (const [j, v] of r.entries()) expect((toArray(twice) as number[][])[i]?.[j]).toBeCloseTo(v, 8)
-        const rand = truncatedSvd.with({ nComponents: k, solver: 'randomized' }).fit({ x }, { key: key(1) })
+        const rand = truncatedSvd({ nComponents: k, solver: 'randomized' }).fit({ x }, { key: key(1) })
         const error = (f: typeof full): number =>
           (toArray(f.inverseTransform(f.transform(x))) as number[][]).reduce(
             (a, r, i) => a + r.reduce((b, v, j) => b + (v - (x[i]?.[j] ?? 0)) ** 2, 0),

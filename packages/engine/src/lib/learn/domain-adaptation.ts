@@ -12,10 +12,11 @@
 
 import { gradientReversal, valueAndGrad } from '../autodiff/index.ts'
 import { OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { binaryCrossEntropyWithLogits, coral, crossEntropy, mmd } from '../losses/index.ts'
 import { type Module, mlp, type Params, Tanh } from '../nn/index.ts'
 import { adam, applyUpdates, type GradientTransformation } from '../optim/index.ts'
-import { foldIn, type Key, key as makeKey, randint } from '../random/index.ts'
+import { foldIn, type Key, randint } from '../random/index.ts'
 import {
   add,
   asTensor,
@@ -247,7 +248,10 @@ export function domainAdaptationAlgorithm(
   const domainHead =
     method === 'dann'
       ? (options.domainHead ??
-        mlp([featureWidth, 16, 1], { activation: () => new Tanh(), key: foldIn(options.key ?? makeKey(0), 2) }))
+        mlp([featureWidth, 16, 1], {
+          activation: () => new Tanh(),
+          key: foldIn(resolveKey(options, 'domainAdaptationAlgorithm'), 2),
+        }))
       : undefined
   const initial: DomainAdaptationParams = {
     extractor: start.extractor,
@@ -409,7 +413,7 @@ export interface DomainAdaptationResult {
 export function adaptDomains(options: DomainAdaptationOptions): DomainAdaptationResult {
   const { state } = runAlgorithm(domainAdaptationAlgorithm(options), {
     maxSteps: options.steps,
-    key: options.key ?? makeKey(0),
+    key: resolveKey(options, 'adaptDomains'),
   })
   const featuresOf = (x: TensorLike): Value =>
     options.extractor.apply(state.params.extractor, asTensor(x) as Value) as Value

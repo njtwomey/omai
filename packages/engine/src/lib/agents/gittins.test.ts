@@ -137,9 +137,11 @@ describe('gittinsBernoulli', () => {
 
   it('loses less than pulling at random, and no more than twice what Thompson sampling loses', () => {
     const regret = (agent: ReturnType<ReturnType<typeof banditStrategies.make>>): number => {
-      // One agent for every run: it keeps the indices it has computed.
+      // One agent for every run: it keeps the indices it has computed. Thirty seeds: on a few of them the index locks onto
+      // the middle arm (a regret near 18), so three seeds measured the luck of the draw more than the policy.
       let total = 0
-      for (const seed of [1, 2, 3]) total += (runBandit(coin(), agent, { pulls: 60, seed }).regret.at(-1) ?? 0) / 3
+      for (let seed = 1; seed <= 30; seed++)
+        total += (runBandit(coin(), agent, { pulls: 60, seed }).regret.at(-1) ?? 0) / 30
       return total
     }
     const index = regret(gittinsBernoulli(coin(), { discount: 0.9 }))

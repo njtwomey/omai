@@ -8,32 +8,20 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { type LearnData, observable, type RegressorAnswers, takeColumns, targetVector } from '../learn/index.ts'
+import { type LearnData, observable, type RegressorAnswers, takeColumns, targetVector } from '../estimator/index.ts'
 import { ddot, dgemm, dgemv, lstsq, solve } from '../numerics/linalg/index.ts'
 import { choice, dict, real } from '../space/index.ts'
 import { fromStorage, ones, primalOf, type Tensor, type TensorLike, toFlat, zeros } from '../tensor/index.ts'
-import {
-  type Algorithm,
-  type ChannelTable,
-  type CountSteps,
-  channels,
-  type ObservationOf,
-  type RealSteps,
-  runAlgorithm,
-  type Stepped,
-  stepChannel,
-  stepChannels,
-  type TensorSteps,
-  type TraceTarget,
-  valueTypes,
-} from '../trace/index.ts'
+import { type Algorithm, channelSchema, type ObservationOf, runAlgorithm, type TraceTarget } from '../trace/index.ts'
 import { affineChain } from './_chains.ts'
 import {
   LARS_FIT,
+  type LarsChannels,
   type LarsFitChannels,
   LINEAR_PREDICT,
   type LinearEstimator,
   type LinearPredictChannels,
+  larsChannels,
 } from './channels.ts'
 import { centre, type Design, designOf, interceptFor } from './design.ts'
 import { penaltyFactorsOf, projectOutUnpenalised } from './penalty-factor.ts'
@@ -107,36 +95,6 @@ const TINY = 1e-30
 /** How close to the largest correlation counts as tied, relative to it, for a step that follows a variable leaving. */
 const TIE = 1e-10
 
-/** One record of the `event` channel. */
-export type ActiveSetChange = { readonly kind: string; readonly feature: number }
-
-/** What {@link larsAlgorithm} writes. */
-export interface LarsChannels {
-  readonly alpha: RealSteps
-  readonly active: CountSteps
-  readonly coefficients: TensorSteps<'float64'>
-  readonly event: Stepped<readonly ActiveSetChange[]>
-}
-
-/**
- * The channels of {@link larsAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { larsChannels } from 'omai-engine/linear'
- * Object.keys(larsChannels) // => ['alpha', 'active', 'coefficients', 'event']
- * ```
- */
-export const larsChannels: ChannelTable<LarsChannels> = {
-  alpha: stepChannels.real('the penalty at the knot (largest absolute correlation over the sample count)', 'lower'),
-  active: stepChannels.integer('variables in the active set'),
-  coefficients: stepChannels.float64('the coefficients at the knot', 'coefficients'),
-  event: stepChannel(
-    'a variable entering or leaving the active set',
-    valueTypes.record({ kind: valueTypes.text(), feature: valueTypes.integer() }),
-  ),
-}
-
 /**
  * The LARS path as a traced algorithm, one knot per step. It logs the metrics `alpha` (the penalty at the knot),
  * `active` (variables in the active set) and `correlation` (the largest absolute correlation with the residual), the
@@ -182,22 +140,7 @@ export function larsAlgorithm(design: Design, options: LarsOptions = {}): Algori
   return {
     name: `lars-${method}`,
     config: { method, alphaMin, maxFeatures, fitIntercept, positive },
-    schema: channels({
-      metrics: {
-        alpha: {
-          description: larsChannels.alpha.description,
-          direction: 'lower',
-        },
-        active: { description: larsChannels.active.description },
-      },
-      tensors: { coefficients: { role: 'param', description: larsChannels.coefficients.description, shape: [d] } },
-      messages: {
-        event: {
-          description: larsChannels.event.description,
-          payload: { kind: 'enter or leave', feature: 'the variable' },
-        },
-      },
-    }),
+    schema: channelSchema(larsChannels),
     init: () => {
       const residual = Array.from(y)
       const alpha = largest(correlationsOf(residual)) / scale

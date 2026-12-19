@@ -16,7 +16,7 @@ const errors = (predicted: Parameters<typeof toFlat>[0]) => {
 
 describe('mixtureDiscriminant', () => {
   it('with one subclass per class is linear discriminant analysis', () => {
-    const one = mixtureDiscriminant.with({ subclasses: 1, regCovar: 0 }).fit({ x, y })
+    const one = mixtureDiscriminant({ subclasses: 1, regCovar: 0 }).fit({ x, y })
     const lda = discriminantAnalysis().fit({ x, y })
     const a = toFlat(one.predictProba(x))
     const b = toFlat(lda.predictProba(x))
@@ -24,14 +24,13 @@ describe('mixtureDiscriminant', () => {
   })
 
   it.each(['pooled', 'class', 'subclass'] as const)('%s bends the boundary that LDA cannot', (covariance) => {
-    const f = mixtureDiscriminant.with({ subclasses: 2, covariance, nInit: 3 }).fit({ x, y }, { key: key(1) })
+    const f = mixtureDiscriminant({ subclasses: 2, covariance, nInit: 3 }).fit({ x, y }, { key: key(1) })
     expect(errors(f.predict(x))).toBeLessThan(0.05)
     expect(errors(discriminantAnalysis().fit({ x, y }).predict(x))).toBeGreaterThan(0.2)
   })
 
   it('never lowers the likelihood, and keeps each row in its own class', () => {
-    const f = mixtureDiscriminant
-      .with({ subclasses: 3, init: 'random', tol: 0, maxIter: 15 })
+    const f = mixtureDiscriminant({ subclasses: 3, init: 'random', tol: 0, maxIter: 15 })
       .withObservables({ fit: { 'solver/logLikelihood': true, 'solver/responsibilities': true } })
       .fit({ x, y }, { key: key(2) })
     const ll = toFlat(f.observed['solver/logLikelihood'].values)
@@ -47,7 +46,7 @@ describe('mixtureDiscriminant', () => {
   })
 
   it('reports the joint, the class scores and the subclass posteriors of a query', () => {
-    const f = mixtureDiscriminant.with({ subclasses: 2 }).fit({ x, y }, { key: key(1) })
+    const f = mixtureDiscriminant({ subclasses: 2 }).fit({ x, y }, { key: key(1) })
     const q = f.withObservables({ predict: 'all' }).query([
       [0, 0],
       [1, 1],
@@ -61,7 +60,7 @@ describe('mixtureDiscriminant', () => {
   })
 
   it('refuses a class with fewer rows than subclasses', () => {
-    expect(() => mixtureDiscriminant.with({ subclasses: 3 }).fit({ x: [[0], [1], [2], [3]], y: [0, 0, 1, 1] })).toThrow(
+    expect(() => mixtureDiscriminant({ subclasses: 3 }).fit({ x: [[0], [1], [2], [3]], y: [0, 0, 1, 1] })).toThrow(
       /rows for 3 subclasses/,
     )
   })

@@ -8,7 +8,8 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { matrixView, observable } from '../learn/index.ts'
+import { matrixView, observable } from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { linalg } from '../numerics/index.ts'
 import { proxL1 } from '../optim/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
@@ -35,16 +36,7 @@ import {
   toFlat,
   zeros,
 } from '../tensor/index.ts'
-import {
-  type Algorithm,
-  type ChannelTable,
-  channels,
-  type ObservationOf,
-  type RealSteps,
-  stepChannels,
-  type TensorSteps,
-  toleranceStop,
-} from '../trace/index.ts'
+import { type Algorithm, channelSchema, type ObservationOf, toleranceStop } from '../trace/index.ts'
 import { contributionsOf } from './_chains.ts'
 import {
   CONTRIBUTION_PREDICT,
@@ -52,7 +44,9 @@ import {
   type ObservableTransformer,
   ROBUST_PCA_FIT,
   type RobustPcaAnswers,
+  type RobustPcaChannels,
   type RobustPcaFitChannels,
+  robustPcaChannels,
 } from './channels.ts'
 
 /** The two solvers: Candès' fixed penalty (ADMM) and the inexact augmented Lagrange multiplier method of Lin et al., which grows it. */
@@ -101,56 +95,7 @@ export interface RobustPcaState {
   readonly iteration: number
 }
 
-/** What {@link robustPcaAlgorithm} writes. */
-export interface RobustPcaChannels {
-  readonly residual: RealSteps
-  readonly change: RealSteps
-  readonly rank: RealSteps
-  readonly nonzero: RealSteps
-  readonly objective: RealSteps
-  readonly mu: RealSteps
-  readonly low: TensorSteps<'float64'>
-  readonly sparse: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link robustPcaAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { robustPcaChannels } from 'omai-engine/decomposition'
- * Object.keys(robustPcaChannels).length // => 8
- * ```
- */
-export const robustPcaChannels: ChannelTable<RobustPcaChannels> = {
-  residual: stepChannels.real('the norm of M - L - S over the norm of M'),
-  change: stepChannels.real('the penalty times the norm of the change of S, over the norm of M'),
-  rank: stepChannels.real('the rank of the low-rank part'),
-  nonzero: stepChannels.real('the fraction of entries of the sparse part that are not zero'),
-  objective: stepChannels.real('the nuclear norm of L plus lambda times the one-norm of S', 'lower'),
-  mu: stepChannels.real('the penalty of the augmented Lagrangian'),
-  low: stepChannels.float64('the low-rank part', 'n', 'd'),
-  sparse: stepChannels.float64('the sparse part', 'n', 'd'),
-}
-
-const schema = channels({
-  metrics: {
-    residual: { description: robustPcaChannels.residual.description, direction: 'lower', quantity: 'residual' },
-    change: { description: robustPcaChannels.change.description, quantity: 'change' },
-    rank: { description: robustPcaChannels.rank.description },
-    nonzero: { description: robustPcaChannels.nonzero.description },
-    objective: {
-      description: robustPcaChannels.objective.description,
-      direction: 'lower',
-      quantity: 'objective',
-    },
-    mu: { description: robustPcaChannels.mu.description },
-  },
-  tensors: {
-    low: { role: 'state', description: robustPcaChannels.low.description, shape: ['n', 'd'] },
-    sparse: { role: 'state', description: robustPcaChannels.sparse.description, shape: ['n', 'd'] },
-  },
-})
+const schema = channelSchema(robustPcaChannels)
 
 /** Singular-value thresholding: the proximal point of t times the nuclear norm, with the rank left and the nuclear norm. */
 function singularValueThreshold(x: Tensor, t: number): { low: Tensor; rank: number; nuclear: number } {
@@ -345,78 +290,82 @@ function paramsOf(s: RobustPcaState, h: RobustPcaHyper, rows: number, cols: numb
  * ```ts
  * import { robustPca } from 'omai-engine/decomposition'
  * const x = [[1, 2, 3], [2, 4, 6], [3, 6, 9], [4, 8, 12]]
- * robustPca.with({ solver: 'alm' }).fit({ x }).params.rank // => 1
+ * robustPca({ solver: 'alm' }).fit({ x }).params.rank // => 1
  * ```
  */
-export const robustPca: ObservableTransformer<
-  RobustPcaHyper,
-  RobustPcaState,
-  RobustPcaParams,
-  RobustPcaVerbs,
-  RobustPcaFitChannels,
-  ContributionPredictChannels,
-  RobustPcaAnswers
-> = observable<
-  RobustPcaHyper,
-  RobustPcaState,
-  RobustPcaParams,
-  RobustPcaVerbs,
-  never,
-  RobustPcaAnswers,
-  RobustPcaFitChannels,
-  ContributionPredictChannels
->({
-  name: 'decomposition/robust-pca',
-  kind: 'transformer',
-  defaults: { lambda: null, tol: 1e-7, maxIter: 500, solver: 'alm' },
-  hyperSpace: (h) =>
-    dict({
-      ...(h.lambda === null ? {} : { lambda: real(1e-3, 10, { default: h.lambda, log: true, label: 'lambda' }) }),
-      tol: real(1e-10, 1e-3, { default: h.tol, log: true, label: 'tolerance' }),
-      maxIter: int(1, 5000, { default: h.maxIter, label: 'most steps' }),
-      solver: choice(['alm', 'admm'] as const, { default: h.solver, label: 'solver' }),
-    }),
-  algorithm: (data, h) =>
-    robustPcaAlgorithm(data.x, {
-      ...(h.lambda === null ? {} : { lambda: h.lambda }),
-      tol: h.tol,
-      solver: h.solver,
-    }),
-  maxSteps: (h) => h.maxIter,
-  params: (s, data, h) => {
-    const m = matrixView(data.x, 'robustPca')
-    return paramsOf(s, h, m.n, m.d)
-  },
-  channels: { fit: ROBUST_PCA_FIT, predict: CONTRIBUTION_PREDICT },
-  chain: (p) => {
-    const d = p.low[0]?.length ?? 0
-    const vt = subspaceOf(p)
-    return (x, step) => {
-      const rows = step('design', () => matrixOf(x, 'robustPca') as Tensor)
-      const transformed = step('transformed', () => matmul(rows(), swapaxes(vt, 0, 1)) as Tensor)
-      const lowRank = step('lowRank', () => matmul(transformed(), vt) as Tensor)
-      return {
-        answers: { transformed, lowRank, sparsePart: step('sparsePart', () => sub(rows(), lowRank()) as Tensor) },
-        channels: {
-          // The projection checks the width of the rows, which the broadcast below would let through.
-          'query/contributions': step('query/contributions', () => {
-            transformed()
-            return contributionsOf(rows(), p.components, d)
-          }),
-        },
+export const robustPca: EstimatorFactory<
+  ObservableTransformer<
+    RobustPcaHyper,
+    RobustPcaState,
+    RobustPcaParams,
+    RobustPcaVerbs,
+    RobustPcaFitChannels,
+    ContributionPredictChannels,
+    RobustPcaAnswers
+  >
+> = estimatorFactory(
+  observable<
+    RobustPcaHyper,
+    RobustPcaState,
+    RobustPcaParams,
+    RobustPcaVerbs,
+    never,
+    RobustPcaAnswers,
+    RobustPcaFitChannels,
+    ContributionPredictChannels
+  >({
+    name: 'decomposition/robust-pca',
+    kind: 'transformer',
+    defaults: { lambda: null, tol: 1e-7, maxIter: 500, solver: 'alm' },
+    hyperSpace: (h) =>
+      dict({
+        ...(h.lambda === null ? {} : { lambda: real(1e-3, 10, { default: h.lambda, log: true, label: 'lambda' }) }),
+        tol: real(1e-10, 1e-3, { default: h.tol, log: true, label: 'tolerance' }),
+        maxIter: int(1, 5000, { default: h.maxIter, label: 'most steps' }),
+        solver: choice(['alm', 'admm'] as const, { default: h.solver, label: 'solver' }),
+      }),
+    algorithm: (data, h) =>
+      robustPcaAlgorithm(data.x, {
+        ...(h.lambda === null ? {} : { lambda: h.lambda }),
+        tol: h.tol,
+        solver: h.solver,
+      }),
+    maxSteps: (h) => h.maxIter,
+    params: (s, data, h) => {
+      const m = matrixView(data.x, 'robustPca')
+      return paramsOf(s, h, m.n, m.d)
+    },
+    channels: { fit: ROBUST_PCA_FIT, predict: CONTRIBUTION_PREDICT },
+    chain: (p) => {
+      const d = p.low[0]?.length ?? 0
+      const vt = subspaceOf(p)
+      return (x, step) => {
+        const rows = step('design', () => matrixOf(x, 'robustPca') as Tensor)
+        const transformed = step('transformed', () => matmul(rows(), swapaxes(vt, 0, 1)) as Tensor)
+        const lowRank = step('lowRank', () => matmul(transformed(), vt) as Tensor)
+        return {
+          answers: { transformed, lowRank, sparsePart: step('sparsePart', () => sub(rows(), lowRank()) as Tensor) },
+          channels: {
+            // The projection checks the width of the rows, which the broadcast below would let through.
+            'query/contributions': step('query/contributions', () => {
+              transformed()
+              return contributionsOf(rows(), p.components, d)
+            }),
+          },
+        }
       }
-    }
-  },
-  verbs: (p, _h, chain) => {
-    const d = p.low[0]?.length ?? 0
-    const vt = subspaceOf(p)
-    return {
-      transform: (x) => chain(x).answers.transformed(),
-      inverseTransform: (z) => matmul(z, vt) as Tensor,
-      lowRank: (x) => chain(x).answers.lowRank(),
-      sparsePart: (x) => chain(x).answers.sparsePart(),
-      nFeaturesIn: d,
-      featureNamesOut: () => p.components.map((_, i) => `robustpca${i}`),
-    }
-  },
-})
+    },
+    verbs: (p, _h, chain) => {
+      const d = p.low[0]?.length ?? 0
+      const vt = subspaceOf(p)
+      return {
+        transform: (x) => chain(x).answers.transformed(),
+        inverseTransform: (z) => matmul(z, vt) as Tensor,
+        lowRank: (x) => chain(x).answers.lowRank(),
+        sparsePart: (x) => chain(x).answers.sparsePart(),
+        nFeaturesIn: d,
+        featureNamesOut: () => p.components.map((_, i) => `robustpca${i}`),
+      }
+    },
+  }),
+)

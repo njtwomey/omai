@@ -6,7 +6,8 @@
  */
 
 import { OmaiError } from '../../base/index.ts'
-import { type Key, key as makeKey, normal } from '../../random/index.ts'
+import { resolveKey } from '../../context/index.ts'
+import { type Key, normal } from '../../random/index.ts'
 import { concreteOrThrow, fromStorage, promoteFloat, type Tensor, type TensorLike, toFlat } from '../../tensor/index.ts'
 import {
   type Algorithm,
@@ -172,7 +173,7 @@ export interface EigenIterationOptions {
 
 function start(n: number, options: EigenIterationOptions): Float64Array {
   if (options.x0 !== undefined) return normalise(Float64Array.from(toFlat(promoteFloat(options.x0)[0] as Tensor)))
-  return normalise(Float64Array.from(normal(options.key ?? makeKey(0), [n]).data))
+  return normalise(Float64Array.from(normal(resolveKey(options, 'eigenStart'), [n]).data))
 }
 
 /** The state of the eigenvalue iterations: the unit vector, the eigenvalue estimate after each step and the history. */

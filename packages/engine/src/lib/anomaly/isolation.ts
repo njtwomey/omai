@@ -19,26 +19,23 @@ import {
   type OutlierAnswers,
   observable,
   type PredictChain,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
 import { foldIn, type Key, normal, subsample, uniformStream } from '../random/index.ts'
 import { bool, dict, int, real } from '../space/index.ts'
 import { type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
-  type ChannelTable,
   type Contract,
-  type CountSteps,
-  channels,
+  channelSchema,
   defineContract,
   derived,
   type ObservationOf,
-  type RealSteps,
   scalar,
-  stepChannels,
-  type TensorSteps,
 } from '../trace/index.ts'
 import { chainVerbs, matrix, outlierAnswers, plain, vector } from './_chains.ts'
 import {
+  type ForestChannels,
+  forestChannels,
   ISOLATION_FIT,
   ISOLATION_PREDICT,
   type IsolationFitChannels,
@@ -288,30 +285,6 @@ export interface IsolationForestAlgorithmOptions {
   readonly extensionLevel?: number
 }
 
-/** What {@link isolationForestAlgorithm} and {@link extendedIsolationForestAlgorithm} write. */
-export interface ForestChannels {
-  readonly trees: CountSteps
-  readonly scoreChange: RealSteps
-  readonly scores: TensorSteps<'float64'>
-  readonly meanPaths: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link isolationForestAlgorithm} and {@link extendedIsolationForestAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { forestChannels } from 'omai-engine/anomaly'
- * Object.keys(forestChannels) // => ['trees', 'scoreChange', 'scores', 'meanPaths']
- * ```
- */
-export const forestChannels: ChannelTable<ForestChannels> = {
-  trees: stepChannels.integer('the number of isolation trees grown so far'),
-  scoreChange: stepChannels.real('mean absolute change in anomaly scores this step', 'lower'),
-  scores: stepChannels.float64('anomaly score of each training row', 'n'),
-  meanPaths: stepChannels.float64('mean path length of each training row', 'n'),
-}
-
 /**
  * Growing an isolation forest as a traced {@link Algorithm}: one tree per step on its own subsample, updating the
  * running mean path lengths and anomaly scores of the training rows and observing the tree count and score change.
@@ -342,16 +315,7 @@ export function isolationForestAlgorithm(
   return {
     name: extended ? 'extended-isolation-forest' : 'isolation-forest',
     config: { nEstimators, maxSamples, extended, ...level },
-    schema: channels({
-      metrics: {
-        trees: { description: forestChannels.trees.description },
-        scoreChange: { description: forestChannels.scoreChange.description, direction: 'lower' },
-      },
-      tensors: {
-        scores: { role: 'state', description: forestChannels.scores.description, shape: ['n'] },
-        meanPaths: { role: 'state', description: forestChannels.meanPaths.description, shape: ['n'] },
-      },
-    }),
+    schema: channelSchema(forestChannels),
     init: () => ({
       trees: [],
       meanPaths: new Array<number>(m.n).fill(c),

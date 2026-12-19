@@ -6,9 +6,10 @@
  */
 
 import { argmaxOf, OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { crossEntropy, huber } from '../losses/index.ts'
 import { incrementalUpdate, type ParamTree } from '../optim/index.ts'
-import { foldIn, key as makeKey } from '../random/index.ts'
+import { foldIn } from '../random/index.ts'
 import {
   add,
   argmax,
@@ -156,7 +157,7 @@ function offlineQLearner<O>(
   name: string,
 ): ObservableOfflineLearner<OfflineQState, O, number, OfflineQActChannels> {
   const { sp, hidden, opt, gamma, interval, tau, syncTarget } = qLearnerParts(env, options, name)
-  const net = network([sp.obsSize, ...hidden, sp.actionSize], options.key ?? makeKey(0))
+  const net = network([sp.obsSize, ...hidden, sp.actionSize], resolveKey(options, 'offlineQLearner'))
   const delta = options.huberDelta ?? 1
   const q = (p: ParamTree, o: O): number[] => toFlat(net.apply(p, rowsTensor([sp.features(o)], sp.obsSize)))
   return {
@@ -252,7 +253,7 @@ function qTargets(
  * import { cartPole } from 'omai-engine/environments'
  * import { key } from 'omai-engine/random'
  * const t = { observation: [0, 0, 0, 0], action: 1, reward: 1, nextObservation: [0, 0, 0, 0], terminated: true, truncated: false }
- * cql(cartPole.create(), [t], { hidden: [4], steps: 50 }).policy([0, 0, 0, 0], key(0)) // => 1
+ * cql(cartPole.create(), [t], { hidden: [4], steps: 50, key: key(0) }).policy([0, 0, 0, 0], key(0)) // => 1
  * ```
  */
 export function cql<O>(
@@ -321,7 +322,7 @@ export function bcqLearner<O>(
 ): ObservableOfflineLearner<OfflineQState, O, number, BcqActChannels> {
   const { sp, hidden, opt, gamma, interval, tau, syncTarget } = qLearnerParts(env, options, 'bcq')
   const threshold = options.threshold ?? 0.3
-  const key = options.key ?? makeKey(0)
+  const key = resolveKey(options, 'bcqLearner')
   const qNet = network([sp.obsSize, ...hidden, sp.actionSize], foldIn(key, 0))
   const gNet = network([sp.obsSize, ...hidden, sp.actionSize], foldIn(key, 1))
   const delta = options.huberDelta ?? 1

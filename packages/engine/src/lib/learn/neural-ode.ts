@@ -12,24 +12,24 @@
  */
 
 import { odeSolver } from '../dynamics/ode/index.ts'
+import type { ClassifierAnswers } from '../estimator/bases/observable.ts'
+import type { LearnData } from '../estimator/estimator.ts'
 import { crossEntropy } from '../losses/index.ts'
 import { blocks, Linear, type Module, mlp, type Params, ReLU, Residual, Sequential, Tanh } from '../nn/index.ts'
-import { optimisers } from '../optim/index.ts'
-import { foldIn, type Key, key as keyOf } from '../random/index.ts'
-import { choice, completeOption, dict, real, type SpaceValue } from '../space/index.ts'
-import { asTensor, linspace, stack, type Tensor, type TensorLike, toFlat, type Value } from '../tensor/index.ts'
-import { type ChannelTable, onceChannel, valueTypes } from '../trace/index.ts'
-import { heldOut } from './bases/_trainer.ts'
-import type { ClassifierAnswers } from './bases/observable.ts'
 import {
   CLASSIFIER_TRAINER_FIT,
   type ClassifierTrainerFitChannels,
   type NetworkSteps,
   type ObservableTrainerEstimator,
   observableTrainer,
-} from './bases/observable-trainer.ts'
-import type { TrainerParticular } from './bases/trainer.ts'
-import type { LearnData } from './estimator.ts'
+} from '../nn/trainer/observable-trainer.ts'
+import { heldOutRows } from '../nn/trainer/rows.ts'
+import type { TrainerParticular } from '../nn/trainer/trainer.ts'
+import { optimisers } from '../optim/index.ts'
+import { foldIn, type Key, key as keyOf } from '../random/index.ts'
+import { choice, completeOption, dict, real, type SpaceValue } from '../space/index.ts'
+import { asTensor, linspace, stack, type Tensor, type TensorLike, toFlat, type Value } from '../tensor/index.ts'
+import { type ChannelTable, onceChannel, valueTypes } from '../trace/index.ts'
 
 /** Which continuous-depth network: a neural ODE, an augmented one, or a ResNet. */
 export type NeuralOdeKind = 'node' | 'anode' | 'resnet'
@@ -291,7 +291,7 @@ const neuralOdeParticular: TrainerParticular<NeuralOdeHyper> = {
   objective: () => (p, t) => crossEntropy(p, t),
   optimiser: (lr, h) => optimisers.make(h.optimiser)(lr),
   settings: (h, data) => {
-    const rows = rowsOf(data) - heldOut(rowsOf(data), h.validationFraction)
+    const rows = rowsOf(data) - heldOutRows(rowsOf(data), h.validationFraction)
     return {
       learningRate: h.learningRate,
       epochs: h.epochs,

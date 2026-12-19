@@ -8,7 +8,8 @@
 
 import { OmaiError } from '../base/index.ts'
 import { type DistanceAlias, type DistanceName, distanceMatrix } from '../distances/index.ts'
-import { type ClustererAnswers, type MatrixView, matrixView, observable } from '../learn/index.ts'
+import { type ClustererAnswers, type MatrixView, matrixView, observable } from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { foldIn, type Key, subsample } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import {
@@ -55,13 +56,9 @@ import {
 } from '../tensor/index.ts'
 import {
   type Algorithm,
-  type ChannelTable,
-  channels,
+  channelSchema,
   type ObservationOf,
-  type RealSteps,
   runAlgorithm,
-  stepChannels,
-  type TensorSteps,
   type TraceTarget,
   traceGrid,
 } from '../trace/index.ts'
@@ -71,7 +68,9 @@ import {
   CENTRE_PREDICT,
   type CentrePredictChannels,
   CONSENSUS_FIT,
+  type ConsensusChannels,
   type ConsensusFitChannels,
+  consensusChannels,
   type ObservableClusterer,
 } from './channels.ts'
 import { agglomerativeAlgorithm, cutTree } from './hierarchical.ts'
@@ -95,7 +94,7 @@ export interface ConsensusOptions {
   readonly fraction?: number
   /** The distance, for `'average'` and `'pam'` (default euclidean). */
   readonly metric?: DistanceName | DistanceAlias
-  /** The key of the draws (default the run's). */
+  /** The key of the run (`consensusClustering`); each resampling draws from its step key. */
   readonly key?: Key
 }
 
@@ -113,30 +112,6 @@ export interface ConsensusState {
   readonly change: number
   /** The share of pairs whose consensus is neither near 0 nor near 1. */
   readonly ambiguity: number
-}
-
-/** What {@link consensusAlgorithm} writes. */
-export interface ConsensusChannels {
-  readonly ambiguity: RealSteps
-  readonly change: RealSteps
-  readonly labels: TensorSteps<'int32'>
-  readonly consensus: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link consensusAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { consensusChannels } from 'omai-engine/cluster'
- * Object.keys(consensusChannels) // => ['ambiguity', 'change', 'labels', 'consensus']
- * ```
- */
-export const consensusChannels: ChannelTable<ConsensusChannels> = {
-  ambiguity: stepChannels.real('the share of pairs whose consensus lies between 0.1 and 0.9', 'lower'),
-  change: stepChannels.real('the mean absolute change of the consensus matrix in this run', 'lower'),
-  labels: stepChannels.int32('the cluster of each row in this run (-1: not drawn)', 'n'),
-  consensus: stepChannels.float64('the share of the runs drawing two rows that put them together', 'n', 'n'),
 }
 
 /** The consensus matrix: `together / drawn`, ones on the diagonal, 0 for a pair never drawn together. */
@@ -212,16 +187,7 @@ export function consensusAlgorithm(
   return {
     name: 'consensus-clustering',
     config: { k, n, runs, fraction, base: typeof base === 'function' ? 'function' : base },
-    schema: channels({
-      metrics: {
-        ambiguity: { description: consensusChannels.ambiguity.description, direction: 'lower' },
-        change: { description: consensusChannels.change.description, direction: 'lower', quantity: 'change' },
-      },
-      tensors: {
-        labels: { role: 'state', description: consensusChannels.labels.description, shape: ['n'] },
-        consensus: { role: 'state', description: consensusChannels.consensus.description, shape: ['n', 'n'] },
-      },
-    }),
+    schema: channelSchema(consensusChannels),
     init: () => ({
       run: 0,
       together: zeros([n, n]) as Tensor,
@@ -231,7 +197,7 @@ export function consensusAlgorithm(
       ambiguity: 0,
     }),
     step: (s, ctx) => {
-      const draws = foldIn(options.key ?? ctx.key, s.run)
+      const draws = ctx.key
       const rows = subsample(foldIn(draws, 0), n, size)
       const found = cluster(take(data, rows, 0) as Tensor, base, k, metric, foldIn(draws, 1))
       const at = reshape(rows, [-1, 1])
@@ -282,7 +248,10 @@ export function consensusAlgorithm(
  */
 export function coAssociation(x: TensorLike, options: ConsensusOptions): number[][] {
   const runs = options.runs ?? 100
-  const state = runAlgorithm(consensusAlgorithm(x, options), { maxSteps: runs }).state
+  const state = runAlgorithm(consensusAlgorithm(x, options), {
+    ...(options.key === undefined ? {} : { key: options.key }),
+    maxSteps: runs,
+  }).state
   const n = state.labels.length
   return toArray(consensusOf(state, n)) as number[][]
 }
@@ -373,47 +342,45 @@ export interface ConsensusVerbs {
  * ```ts
  * import { consensusClustering } from 'omai-engine/cluster'
  * const x = [[0], [0.1], [0.2], [5], [5.1], [5.2]]
- * const model = consensusClustering.with({ nClusters: 2, runs: 20 }).fit({ x })
+ * const model = consensusClustering({ nClusters: 2, runs: 20 }).fit({ x })
  * model.params.ambiguity // => 0
  * model.params.clusterConsensus // => [1, 1]
  * ```
  */
-export const consensusClustering: ObservableClusterer<
-  ConsensusHyper,
-  ConsensusState,
-  ConsensusParams,
-  ConsensusVerbs,
-  ConsensusFitChannels
-> = observable<
-  ConsensusHyper,
-  ConsensusState,
-  ConsensusParams,
-  ConsensusVerbs,
-  never,
-  ClustererAnswers,
-  ConsensusFitChannels,
-  CentrePredictChannels
->({
-  name: 'cluster/consensus',
-  kind: 'clusterer',
-  defaults: { nClusters: 3, base: 'kmeans', runs: 100, fraction: 0.8, metric: 'euclidean' },
-  hyperSpace: (h) =>
-    dict({
-      nClusters: clusterCount(h.nClusters),
-      base: choice(['kmeans', 'average', 'pam'] as const, { default: h.base }),
-      runs: int(1, 10_000, { default: h.runs, label: 'subsamples' }),
-      fraction: real(0.1, 1, { default: h.fraction, label: 'share drawn' }),
-    }),
-  algorithm: (data, h, key) => consensusAlgorithm(data.x, { ...h, key }),
-  maxSteps: (h) => h.runs,
-  params: (s, data, h) => {
-    const m = matrixView(data.x, 'consensusClustering')
-    return partition(consensusOf(s, m.n), m, h.nClusters)
-  },
-  channels: { fit: CONSENSUS_FIT, predict: CENTRE_PREDICT },
-  chain: (p) => centreChain(p.centres),
-  verbs: (_p, _h, chain) => predictVerbs(chain),
-})
+export const consensusClustering: EstimatorFactory<
+  ObservableClusterer<ConsensusHyper, ConsensusState, ConsensusParams, ConsensusVerbs, ConsensusFitChannels>
+> = estimatorFactory(
+  observable<
+    ConsensusHyper,
+    ConsensusState,
+    ConsensusParams,
+    ConsensusVerbs,
+    never,
+    ClustererAnswers,
+    ConsensusFitChannels,
+    CentrePredictChannels
+  >({
+    name: 'cluster/consensus',
+    kind: 'clusterer',
+    defaults: { nClusters: 3, base: 'kmeans', runs: 100, fraction: 0.8, metric: 'euclidean' },
+    hyperSpace: (h) =>
+      dict({
+        nClusters: clusterCount(h.nClusters),
+        base: choice(['kmeans', 'average', 'pam'] as const, { default: h.base }),
+        runs: int(1, 10_000, { default: h.runs, label: 'subsamples' }),
+        fraction: real(0.1, 1, { default: h.fraction, label: 'share drawn' }),
+      }),
+    algorithm: (data, h) => consensusAlgorithm(data.x, h),
+    maxSteps: (h) => h.runs,
+    params: (s, data, h) => {
+      const m = matrixView(data.x, 'consensusClustering')
+      return partition(consensusOf(s, m.n), m, h.nClusters)
+    },
+    channels: { fit: CONSENSUS_FIT, predict: CENTRE_PREDICT },
+    chain: (p) => centreChain(p.centres),
+    verbs: (_p, _h, chain) => predictVerbs(chain),
+  }),
+)
 
 /** What {@link consensusSweep} finds for each number of clusters. */
 export interface ConsensusSweep {
@@ -461,8 +428,8 @@ export function consensusSweep(
   const runs = options.runs ?? 100
   const compute = (): ConsensusSweep => {
     const points = ks.map((k) => {
-      const alg = consensusAlgorithm(rowsTensor(m), { ...options, nClusters: k, key })
-      const fit = partition(consensusOf(runAlgorithm(alg, { maxSteps: runs }).state, m.n), m, k)
+      const alg = consensusAlgorithm(rowsTensor(m), { ...options, nClusters: k })
+      const fit = partition(consensusOf(runAlgorithm(alg, { key, maxSteps: runs }).state, m.n), m, k)
       const matrix = asTensor(fit.consensus)
       const upper = nonzero(triu(ones([m.n, m.n]), 1)) as [Tensor, Tensor]
       const values = sort(take(reshape(matrix, [-1]), add(mul(upper[0], m.n), upper[1]))) as Tensor

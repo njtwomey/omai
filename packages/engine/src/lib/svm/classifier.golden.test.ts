@@ -56,7 +56,7 @@ describe('svc against scikit-learn (libsvm)', () => {
                     ),
             }),
       }
-      const fitted = svc.with(hyper).fit({ x, y, ...(weights === undefined ? {} : { weights }) }, { explain: false })
+      const fitted = svc(hyper).fit({ x, y, ...(weights === undefined ? {} : { weights }) }, { explain: false })
       const params = fitted.params
       expectMatches(tensor(params.supportIndex), out['support'], 0, 0, `${c.name} support_`)
       expectMatches(tensor(params.nSupport), out['nSupport'], 0, 0, `${c.name} n_support_`)
@@ -75,8 +75,7 @@ describe('svc against scikit-learn (libsvm)', () => {
       } else {
         const ovr = fitted.decisionFunction(xt)
         expectMatches(ovr, out['ovr'], c.rtol, c.atol, `${c.name} decision_function (ovr)`)
-        const ovo = svc
-          .with({ ...hyper, decisionShape: 'ovo' })
+        const ovo = svc({ ...hyper, decisionShape: 'ovo' })
           .revive(params)
           .decisionFunction(xt)
         expectMatches(ovo, out['ovo'], c.rtol, c.atol, `${c.name} decision_function (ovo)`)

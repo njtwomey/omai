@@ -8,13 +8,15 @@
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
-import { foldIn, type Key, key as makeKey } from '../random/index.ts'
+import { type Key, key as makeKey } from '../random/index.ts'
 import { contains, type DictSpace, defaults, type SpaceValue } from '../space/index.ts'
 import { asTensor, type TensorLike } from '../tensor/index.ts'
 import { captureState, detachedState, encodeChecked, expectCheckpointable } from './_capture.ts'
 import { closeRun, failRun } from './_end.ts'
-import { keyTags } from './_keys.ts'
+import { rootKey, rootLabel, seedOf } from './_keys.ts'
+import { relay } from './_relay.ts'
 import { type Algorithm, initialSlice, runAlgorithm, runFor, type Slice, type SliceBudget } from './algorithm.ts'
+import { buildKeyOf, withBuildKey } from './build-keys.ts'
 import { channelSources, standardChannels } from './channels.ts'
 import { seek } from './checkpoint.ts'
 import {
@@ -34,7 +36,7 @@ import type { CheckpointEvent, DataCard, Run, RunStatus } from './events.ts'
 import { gated, logContext, type Scheduler, scheduler } from './logging.ts'
 import { policies, type TracePolicy } from './policy.ts'
 import type { TimingChoice, TimingSpan } from './timing.ts'
-import { nullTracer, type Recorder, type RunHandle, recorder, startRun } from './tracer.ts'
+import { type Recorder, type RunHandle, recorder, startRun } from './tracer.ts'
 
 /** A method's configuration: its knobs' values. */
 export type Config = Readonly<Record<string, SpaceValue>>
@@ -73,6 +75,13 @@ export interface Method<S, C extends Config = Config, K extends string = string>
   readonly projections?: Readonly<Record<string, (run: Run, options?: Json) => Derived | undefined>>
   /** The data the method was built over, for its sessions' run events (see {@link dataCard}). */
   readonly data?: DataCard
+  /**
+   * The run is one call, a fit with no iterations of its own: its one step is the whole of it, and the call's own run
+   * (its channels at its own steps, its solvers under it) is held under that step. Its contract lists every channel the
+   * call may write, some only for some configurations. A reader that steps through runs (a player, the observability
+   * check) reads such a run through the call's own.
+   */
+  readonly oneCall?: boolean
 }
 
 /** The methods declared with a contract that is a function, whose first session checks it. */
@@ -200,6 +209,7 @@ export type Mode = 'eager' | 'live' | { readonly eager: number | EventSchedule }
 export interface SessionOptions<S, C extends Config, K extends string = string> {
   /** Knob values over the method's defaults. */
   readonly config?: Partial<C>
+  /** The seed the run draws from: its root is `key(seed)` (seed 0 when neither this nor `key` is given). */
   readonly seed?: number
   /** The run's root key, in place of the seed (an estimator fitting with a key from its options). */
   readonly key?: Key
@@ -224,6 +234,11 @@ export interface SessionOptions<S, C extends Config, K extends string = string> 
    * paths is kept.
    */
   readonly inner?: TracePolicy | 'off'
+  /**
+   * The caller's run: the session's run is recorded under it as well, as a child of it (a fold of a cross-validation, a
+   * part of a pipeline), while its own tape stays a root run. Forks are not nested.
+   */
+  readonly parent?: RunHandle
   /** Start from a state at a step instead of `init` (forks). */
   readonly start?: { readonly state: S; readonly t: number }
   /**
@@ -271,6 +286,12 @@ function withTiming<S>(
   return { ...rest, timing: Log({ ...thinned, detail: 'full' }) } as Subscription
 }
 
+/** The options of a fork: those of its session, not nested under the session's caller. */
+function withoutParent<O extends { readonly parent?: RunHandle }>(options: O): Omit<O, 'parent'> {
+  const { parent: _parent, ...rest } = options
+  return rest
+}
+
 /** What a {@link Session.fork} changes. */
 export interface ForkOptions<S = unknown, K extends string = string> {
   /**
@@ -303,10 +324,10 @@ export interface Session<S, C extends Config = Config, K extends string = string
   readonly config: C
   /**
    * The seed the run draws from, also when it was given as `key(n)`: the run id ends in it (`name:seed`, and
-   * `name:seed@t` for a fork from step t). A key that is no seed's leaves the seed given (0 when none), and the run event
-   * records no seed but the key's words.
+   * `name:seed@t` for a fork from step t). A run on a key that is no seed's (a key derived from another) has none: its
+   * run id names the key's words instead (`name:k<hex>`), and its run event records no seed but the words.
    */
-  readonly seed: number
+  readonly seed: number | undefined
   readonly algorithm: Algorithm<S, K>
   /** The contract this session was made with. */
   readonly contract: Contract<S, K>
@@ -395,8 +416,8 @@ export function session<S, C extends Config, K extends string = string>(
   method: Method<S, C, K>,
   options: SessionOptions<S, C, K> = {},
 ): Session<S, C, K> {
-  const root: Key = options.key ?? makeKey(options.seed ?? 0)
-  return openSession(method, options, root, foldIn(root, keyTags.make))
+  const root: Key = rootKey(options)
+  return openSession(method, options, root, buildKeyOf(root))
 }
 
 /**
@@ -412,14 +433,14 @@ function openSession<S, C extends Config, K extends string>(
   forked: { readonly record?: boolean; readonly edited?: boolean } = {},
 ): Session<S, C, K> {
   const config = configOf<C>(method.config, options.config, method.name)
-  const given = options.seed ?? 0
-  // A root that is `key(n)` is the seed n, however the session was asked for; any other key has no seed.
-  const drawn = root.words[1] === 0 ? root.words[0] : undefined
-  const seed = drawn ?? given
+  // A root that is `key(n)` is the seed n, however the session was asked for; any other key has no seed, and the run
+  // id names the key's words.
+  const seed = seedOf(root)
   const total = options.steps ?? 1000
   const checkpointEvery = options.checkpointEvery ?? Math.max(1, Math.floor(total / 100))
   const timing = options.timing
-  const declared = contractOf(method, config, built)
+  // What the method builds without a key of its own (an nn module) takes one from the build key.
+  const declared = withBuildKey(built, () => contractOf(method, config, built))
   // The `timing` path is in the contract only of a timed run: one without a clock has nothing to say on it.
   const contract =
     timing === undefined
@@ -453,21 +474,23 @@ function openSession<S, C extends Config, K extends string>(
   const policy = inner === undefined ? own : { ...own, inner }
   const startAt = options.start?.t ?? 0
   const card = options.data ?? method.data
+  // Nested under the caller's run, what the tape keeps goes there too.
+  const dest = relay(rec, options.parent?.adopt(method.name))
   const run: RunHandle = startRun(
-    rec === undefined ? nullTracer : resolved.off ? rec : gated(rec, resolved, sched, { inner: keepsInner }),
+    resolved.off || !dest.enabled ? dest : gated(dest, resolved, sched, { inner: keepsInner }),
     {
       name: method.name,
-      seed: drawn ?? null,
-      ...(drawn === undefined ? { key: root.words } : {}),
+      seed: seed ?? null,
+      ...(seed === undefined ? { key: root.words } : {}),
       config: config as Json,
       ...(card === undefined ? {} : { data: card }),
-      runId: startAt === 0 ? `${method.name}:${seed}` : `${method.name}:${seed}@${startAt}`,
+      runId: startAt === 0 ? `${method.name}:${rootLabel(root)}` : `${method.name}:${rootLabel(root)}@${startAt}`,
       ...(forked.edited ? { edited: true } : {}),
       schema: contractSchema(contract),
       policy,
     },
   )
-  const raw = method.make(config, built)
+  const raw = withBuildKey(built, () => method.make(config, built))
   let stopped: RunStatus | undefined
   let stoppedFor: string | undefined
   // A hook's `stop(reason)`: the first one ends the run after the step, and its reason is the end event's.
@@ -486,7 +509,9 @@ function openSession<S, C extends Config, K extends string>(
     const logs = logContext(run, resolved, sched, t, control)
     for (const l of resolved.logs) {
       if (l.source.kind !== 'derived' || !logs.wants(l.path)) continue
-      logs.log(l.path, l.source.compute(state, l.spec.args))
+      // A derived path with nothing at this step (a model before its fit) writes nothing.
+      const value = l.source.compute(state, l.spec.args)
+      if (value !== undefined) logs.log(l.path, value)
     }
   }
   // The spans of `init`, `conclude` and the whole run are kept whatever the steps' schedule.
@@ -634,10 +659,10 @@ function openSession<S, C extends Config, K extends string>(
       return openSession(
         method,
         {
-          ...options,
+          ...withoutParent(options),
           mode: 'live',
           config: { ...config, ...forkOptions.config } as Partial<C>,
-          seed: branch ?? seed,
+          ...(branch === undefined ? {} : { seed: branch }),
           start: { state, t },
           ...(logs === undefined ? {} : { logs }),
           ...(inner === undefined ? {} : { inner }),

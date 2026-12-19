@@ -1,5 +1,5 @@
 /**
- * Kolmogorov-Arnold networks as estimators on the trainer base (`learn/bases`): `kanRegressor` (squared error) and
+ * Kolmogorov-Arnold networks as estimators on the trainer base (`nn/trainer`): `kanRegressor` (squared error) and
  * `kanClassifier` (cross-entropy over a logit per class). The network is `nn`'s `KAN`, with every choice a slot or a
  * hyperparameter: the widths, the grid and degree of the edge functions, the family of the edges (`kanBases`: B-spline,
  * radial, Chebyshev, Fourier), the residual base function (`kanBaseFunctions`), the knots (`splineKnots`: fixed, at
@@ -13,6 +13,7 @@
  */
 
 import type { Json } from '../base/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { crossEntropy, mse } from '../losses/index.ts'
 import {
   edgeSparsity,
@@ -44,11 +45,10 @@ import { completeOption, dict, int, real, type SpaceValue } from '../space/index
 
 export { completeOption }
 
-import { asTensor, item, reshape, type Tensor, toFlat, type Value } from '../tensor/index.ts'
-import { type ChannelTable, type Contract, type DerivedSource, derived } from '../trace/index.ts'
-import { sideBySideLayers } from './bases/_trainer.ts'
-import type { IterativeSession } from './bases/iterative.ts'
-import type { ClassifierAnswers, RegressorAnswers } from './bases/observable.ts'
+import type { IterativeSession } from '../estimator/bases/iterative.ts'
+import type { ClassifierAnswers, RegressorAnswers } from '../estimator/bases/observable.ts'
+import type { FittedFacts, LearnData, Verbs } from '../estimator/estimator.ts'
+import { sideBySideLayers } from '../nn/trainer/layers.ts'
 import {
   CLASSIFIER_TRAINER_FIT,
   type ClassifierTrainerFitChannels,
@@ -57,10 +57,11 @@ import {
   observableTrainer,
   REGRESSOR_TRAINER_FIT,
   type RegressorTrainerFitChannels,
-} from './bases/observable-trainer.ts'
-import type { TrainerFitted, TrainerParams, TrainerPath } from './bases/trainer.ts'
+} from '../nn/trainer/observable-trainer.ts'
+import type { TrainerFitted, TrainerParams, TrainerPath } from '../nn/trainer/trainer.ts'
+import { asTensor, item, reshape, type Tensor, toFlat, type Value } from '../tensor/index.ts'
+import { type ChannelTable, type Contract, type DerivedSource, derived } from '../trace/index.ts'
 import { KAN_FIT, KAN_PREDICT, type KanFitChannels, type KanPredictChannels } from './channels.ts'
-import type { FittedFacts, LearnData, Verbs } from './estimator.ts'
 
 /** The paths a KAN trainer's session adds to the trainer base's. */
 export type KanPath =
@@ -423,11 +424,11 @@ function kanTrainer<A, F>(kind: 'regressor' | 'classifier'): KanEstimator<A, F> 
  * import { key } from 'omai-engine/random'
  * const x = Array.from({ length: 30 }, (_, i) => [-1 + i / 14.5])
  * const y = x.map(([t]) => (t ?? 0) ** 2)
- * const fit = kanRegressor.with({ hidden: [], epochs: 30, learningRate: 0.05 }).fit({ x, y }, { key: key(1) })
+ * const fit = kanRegressor({ hidden: [], epochs: 30, learningRate: 0.05 }).fit({ x, y }, { key: key(1) })
  * fit.network.widths // => [1, 1]
  * ```
  */
-export const kanRegressor: KanEstimator = kanTrainer('regressor')
+export const kanRegressor: EstimatorFactory<KanEstimator> = estimatorFactory(kanTrainer('regressor'))
 
 /**
  * A Kolmogorov-Arnold classifier: a logit per class, trained by cross-entropy.
@@ -437,7 +438,7 @@ export const kanRegressor: KanEstimator = kanTrainer('regressor')
  * @example
  * ```ts
  * import { kanClassifier } from 'omai-engine/learn'
- * kanClassifier.name // => 'kan-classifier'
+ * kanClassifier().name // => 'kan-classifier'
  * ```
  */
-export const kanClassifier: KanClassifierEstimator = kanTrainer('classifier')
+export const kanClassifier: EstimatorFactory<KanClassifierEstimator> = estimatorFactory(kanTrainer('classifier'))

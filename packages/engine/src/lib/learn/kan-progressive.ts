@@ -12,6 +12,15 @@
  */
 
 import type { Json } from '../base/index.ts'
+import {
+  type Chain,
+  type ObservableEstimator,
+  observable,
+  type PredictChain,
+  type RegressorAnswers,
+} from '../estimator/bases/observable.ts'
+import type { FittedFacts, LearnData, Verbs } from '../estimator/estimator.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { mse } from '../losses/index.ts'
 import { r2Score } from '../metrics/index.ts'
 import {
@@ -33,6 +42,8 @@ import {
   trainState,
   updateGrid,
 } from '../nn/index.ts'
+import { sideBySideLayers } from '../nn/trainer/layers.ts'
+import { trainerRows } from '../nn/trainer/rows.ts'
 import { optimisers, schedules } from '../optim/index.ts'
 import { foldIn, key as makeKey } from '../random/index.ts'
 import { dict, int, real, type SpaceValue } from '../space/index.ts'
@@ -48,21 +59,12 @@ import {
   stateFromJson,
   stateToJson,
 } from '../trace/index.ts'
-import { sideBySideLayers, tabular } from './bases/_trainer.ts'
-import {
-  type Chain,
-  type ObservableEstimator,
-  observable,
-  type PredictChain,
-  type RegressorAnswers,
-} from './bases/observable.ts'
 import {
   KAN_PREDICT,
   type KanPredictChannels,
   PROGRESSIVE_KAN_FIT,
   type ProgressiveKanFitChannels,
 } from './channels.ts'
-import type { FittedFacts, LearnData, Verbs } from './estimator.ts'
 import { completeOption, type KanVerbs, kanVerbs, referenceRows } from './kan.ts'
 
 /** One phase of the procedure. */
@@ -209,7 +211,7 @@ function progressiveAlgorithm(
   data: LearnData,
   h: ProgressiveKanHyper,
 ): Algorithm<ProgressiveKanState, ProgressiveKanPath> {
-  const rows = tabular('regressor', data)
+  const rows = trainerRows('regressor', data)
   const x = rows.x as Value
   const plan = progressivePlan(h)
   const reference = referenceRows(x, h.regRows)
@@ -230,7 +232,6 @@ function progressiveAlgorithm(
       epochs: Math.max(1, trainPhases) * 4,
       ...(h.batchSize === undefined ? {} : { batchSize: h.batchSize }),
       ...(h.clipNorm === undefined ? {} : { clipNorm: h.clipNorm }),
-      key: makeKey(1),
       ...(regularise
         ? { penalty: (params: Params) => kanPenalties(model, params, reference, weights, holder.held).total }
         : {}),
@@ -350,6 +351,8 @@ function progressiveAlgorithm(
         : !Number.isNaN(s.train.loss) && !Number.isFinite(s.train.loss)
           ? 'diverged'
           : undefined,
+    reason: (_s, _t, status) =>
+      status === 'completed' ? `every stage of the plan is trained (${plan.length})` : undefined,
     observe: (s) => ({
       metrics: {
         ...(Number.isNaN(s.train.loss) ? {} : { loss: s.train.loss, gradNorm: s.train.gradNorm }),
@@ -428,10 +431,10 @@ function progressiveVerbs(
  * @example
  * ```ts
  * import { progressiveKan, progressivePlan } from 'omai-engine/learn'
- * progressivePlan(progressiveKan.hyper).map((p) => p.kind) // => ['train', 'prune', 'refine', 'train', 'refine', 'train']
+ * progressivePlan(progressiveKan().hyper).map((p) => p.kind) // => ['train', 'prune', 'refine', 'train', 'refine', 'train']
  * ```
  */
-export const progressiveKan: ProgressiveKanEstimator = progressiveEstimator()
+export const progressiveKan: EstimatorFactory<ProgressiveKanEstimator> = estimatorFactory(progressiveEstimator())
 
 /**
  * The progressive KAN's estimator type: the iterative base's with typed observables. A fit records its curves (the

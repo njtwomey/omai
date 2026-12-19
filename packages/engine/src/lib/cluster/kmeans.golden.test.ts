@@ -15,9 +15,9 @@ goldenSuite('k-means with fixed initial centres against scikit-learn', 'methods/
 })
 
 const fitEstimator = (x: Tensor, init: Tensor | undefined) =>
-  kMeans
-    .with({ nClusters: (init as Tensor).shape[0] ?? 1, init: toArray(init as Tensor) as number[][], tol: 1e-10 })
-    .fit({ x })
+  kMeans({ nClusters: (init as Tensor).shape[0] ?? 1, init: toArray(init as Tensor) as number[][], tol: 1e-10 }).fit({
+    x,
+  })
 
 goldenSuite('the KMeans estimator with fixed initial centres against scikit-learn', 'methods/cluster/kmeans', {
   centres: ([x, init]) => tensor(fitEstimator(x, init).params.centres),

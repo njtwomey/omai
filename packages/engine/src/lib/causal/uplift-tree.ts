@@ -8,8 +8,9 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { matrixView, targetVector } from '../learn/validation.ts'
-import { bootstrapIndices, foldIn, type Key, key as makeKey } from '../random/index.ts'
+import { resolveKey } from '../context/index.ts'
+import { matrixView, targetVector } from '../estimator/validation.ts'
+import { bootstrapIndices, foldIn, type Key } from '../random/index.ts'
 import { type TensorLike, toFlat } from '../tensor/index.ts'
 import type { CausalData } from './data.ts'
 
@@ -271,7 +272,7 @@ export function upliftForest(
   const m = matrixView(data.x, 'upliftForest')
   const t = targetVector(data.treatment, 'upliftForest', m.n)
   const y = targetVector(data.outcome, 'upliftForest', m.n)
-  const key = options.key ?? makeKey(0)
+  const key = resolveKey(options, 'upliftForest')
   const trees = Array.from({ length: options.trees ?? 50 }, (_, b) => {
     const rows = toFlat(bootstrapIndices(foldIn(key, b), m.n))
     const x = Array.from(rows, (r) => Array.from(m.data.subarray(r * m.d, (r + 1) * m.d)))

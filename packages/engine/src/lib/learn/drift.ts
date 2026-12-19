@@ -8,7 +8,9 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { foldIn, permutation } from '../random/index.ts'
+import type { CallOptions } from '../estimator/estimator.ts'
+import { fractionOption, integerOption, targetVector } from '../estimator/validation.ts'
+import { permutation } from '../random/index.ts'
 import { ks2samp } from '../stats/tests/two-sample.ts'
 import { type TensorLike, toFlat } from '../tensor/index.ts'
 import {
@@ -24,9 +26,7 @@ import {
   stepChannels,
   valueTypes,
 } from '../trace/index.ts'
-import { keyFor, runOptionsFor } from './_shared.ts'
-import type { FitOptions } from './estimator.ts'
-import { fractionOption, integerOption, targetVector } from './validation.ts'
+import { runOptionsFor } from './_shared.ts'
 
 /** State of a stream drift detector at a single step. */
 export type DriftStatus = 'normal' | 'warning' | 'drift'
@@ -102,7 +102,7 @@ const detectorSchema = channels({
 })
 
 /** Options of {@link ddmAlgorithm} and {@link ddm}. */
-export interface DdmOptions extends FitOptions {
+export interface DdmOptions extends CallOptions {
   /** Minimum observations in the current concept before testing for drift (default 30). */
   readonly minInstances?: number
   /** Warning multiplier `w_alpha` on `s_min` (default 2.0). */
@@ -276,7 +276,7 @@ export function ddm(errors: TensorLike, options: DdmOptions = {}): DriftResult {
 }
 
 /** Options of {@link eddmAlgorithm} and {@link eddm}. */
-export interface EddmOptions extends FitOptions {
+export interface EddmOptions extends CallOptions {
   /** Minimum number of errors before testing for warning or drift (default 30). */
   readonly minErrors?: number
   /** Warning ratio threshold `alpha` in `(0, 1)` (default 0.95). */
@@ -463,7 +463,7 @@ export interface AdwinBucket {
 }
 
 /** Options of {@link adwinAlgorithm} and {@link adwin}. */
-export interface AdwinOptions extends FitOptions {
+export interface AdwinOptions extends CallOptions {
   /** Confidence parameter `delta` in `(0, 1)` for the Hoeffding/Bernstein cut test (default 0.002). */
   readonly delta?: number
   /** Minimum sub-window size on each side of a candidate cut (default 5). */
@@ -699,7 +699,7 @@ export function adwin(stream: TensorLike, options: AdwinOptions = {}): DriftResu
 }
 
 /** Options of {@link kswinAlgorithm} and {@link kswin}. */
-export interface KswinOptions extends FitOptions {
+export interface KswinOptions extends CallOptions {
   /** Significance level `alpha` in `(0, 1)` for the two-sample Kolmogorov-Smirnov test (default 0.005). */
   readonly alpha?: number
   /** Full sliding window capacity `windowSize` (default 100). */
@@ -748,7 +748,7 @@ export interface KswinState {
  */
 export function kswinAlgorithm(
   stream: TensorLike,
-  options: KswinOptions = {},
+  options: Omit<KswinOptions, 'key' | 'ctx'> = {},
 ): Algorithm<KswinState, keyof DdmChannels> {
   const vec = targetVector(stream, 'kswin')
   const alpha = fractionOption(options.alpha ?? 0.005, 'alpha', 'kswin')
@@ -756,7 +756,6 @@ export function kswinAlgorithm(
   const statSize = integerOption(options.statSize ?? Math.min(30, Math.floor(windowSize / 2)), 'statSize', 'kswin', 2)
   if (statSize >= windowSize) throw new OmaiError('value', 'kswin: statSize must be < windowSize')
   const subsample = options.subsample ?? true
-  const baseKey = keyFor(options, 'kswin')
 
   return {
     name: 'kswin',
@@ -776,7 +775,7 @@ export function kswinAlgorithm(
       drifts: [],
       windowSizes: [],
     }),
-    step: (st) => {
+    step: (st, ctx) => {
       const x = vec[st.t] ?? 0
       let win = [...st.window, x]
       if (win.length > windowSize) win = win.slice(win.length - windowSize)
@@ -793,7 +792,7 @@ export function kswinAlgorithm(
         const recent = win.slice(win.length - statSize)
         const ref =
           subsample && older.length > statSize
-            ? toFlat(permutation(foldIn(baseKey, st.t), older.length))
+            ? toFlat(permutation(ctx.key, older.length))
                 .slice(0, statSize)
                 .map((idx) => older[idx] ?? 0)
             : older

@@ -1,6 +1,7 @@
 import { algorithmRow, describeAlgorithmChannels } from '../../testing/algorithm-channels.ts'
-import { rowsAlgorithm, rowsCounterChannels } from './_classify.ts'
-import { problemCounterChannels, stagedAlgorithm } from './_staged.ts'
+import { rowsAlgorithm } from './_classify.ts'
+import { stagedAlgorithm } from './_staged.ts'
+import { problemCounterChannels, rowsCounterChannels } from './channels.ts'
 import { nearestCentroid } from './neighbours.ts'
 
 const x = [[0], [1], [2], [3], [4], [5]]

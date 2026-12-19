@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { xy, xyClasses } from '../data/index.ts'
-import { defineEstimator, isEstimator, NOTHING_TO_OBSERVE } from '../learn/index.ts'
+import { defineEstimator, isEstimator, NOTHING_TO_OBSERVE } from '../estimator/index.ts'
 import { crossValScore } from '../learn/model-selection/index.ts'
 import { linearModel } from '../linear/index.ts'
 import { accuracyScore, meanSquaredError } from '../metrics/index.ts'
 import { key } from '../random/index.ts'
 import { dict, real, union } from '../space/index.ts'
 import { asTensor, full, type TensorLike, tensor, toFlat } from '../tensor/index.ts'
-import { recorder, runTree } from '../trace/index.ts'
+import { recorder, runTree, startRun } from '../trace/index.ts'
 import {
   estimatorObjective,
   gridSearchCv,
@@ -66,9 +66,11 @@ describe('search wrappers', () => {
     )
     const rec = recorder()
     const search = gridSearchCv(broken, { c: [1, 2] }, { metric: meanSquaredError, cv: 2 })
-    expect(() => search.fit(data, { tracer: rec })).toThrow(/every candidate failed/)
-    const root = rec.events[0]?.runId
-    expect(rec.events.find((e) => e.type === 'end' && e.runId === root)).toMatchObject({
+    const parent = startRun(rec, { name: 'caller', seed: null, config: {} })
+    expect(() => search.fit(data, { parent })).toThrow(/every candidate failed/)
+    // The fit's own run, under the caller's, ends failed with the error.
+    const fit = runTree(rec.run())[0]?.children[0]?.run.runId
+    expect(rec.events.find((e) => e.type === 'end' && e.runId === fit)).toMatchObject({
       status: 'failed',
       reason: 'search: every candidate failed',
     })
@@ -135,13 +137,12 @@ describe('search wrappers', () => {
     const rec = recorder()
     const fitted = gridSearchCv(stump, { t: [0.25, 0.5, 0.75] }, { metric: accuracyScore, cv: 4 }).fit(
       xyClasses(x, y),
-      {
-        tracer: rec,
-      },
+      { parent: startRun(rec, { name: 'caller', seed: null, config: {} }) },
     )
     expect(fitted.bestParams).toEqual({ t: 0.5 })
     expect(fitted.kind).toBe('classifier')
-    expect(runTree(rec.run())[0]?.children[0]?.children.length).toBe(3)
+    // Under the caller: the fit's run, the search under it, its study, and a run per candidate under that.
+    expect(runTree(rec.run())[0]?.children[0]?.children[0]?.children[0]?.children.length).toBe(3)
   })
 })
 

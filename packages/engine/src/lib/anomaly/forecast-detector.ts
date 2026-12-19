@@ -7,7 +7,7 @@
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
-import type { LearnData } from '../learn/index.ts'
+import type { LearnData } from '../estimator/index.ts'
 import { choice, dict, real } from '../space/index.ts'
 import { quantile } from '../stats/index.ts'
 import {
@@ -214,12 +214,16 @@ function scored(model: ForecastModel, c: ForecastCalibration, h: ForecastResidua
 /** The fit of a forecaster, as a fit a detector can stand on. */
 function fitOf(forecaster: ResidualForecaster, data: LearnData): DetectorFit<unknown, ForecastModel> {
   const name = forecaster.name
-  if (!('method' in forecaster))
+  const method =
+    'method' in forecaster
+      ? (forecaster.method as (data: LearnData) => Method<unknown, Config, string>)(data)
+      : undefined
+  // A forecaster fitted in one call is fitted in one step here too.
+  if (method === undefined || method.oneCall === true)
     return inOneStep(name, () => ({
       forecaster: name,
       params: (forecaster.fit(data) as { readonly params: Json }).params,
     })) as unknown as DetectorFit<unknown, ForecastModel>
-  const method = (forecaster.method as (data: LearnData) => Method<unknown, Config, string>)(data)
   return fromMethod(
     method,
     (s, contract: Contract<unknown>) => {

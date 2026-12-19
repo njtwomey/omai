@@ -6,7 +6,8 @@
  */
 
 import { type Alternative, gcdOf, maxOf, meanOf, minOf, OmaiError, type TestResult } from '../../base/index.ts'
-import { foldIn, type Key, key as makeKey, permutation } from '../../random/index.ts'
+import { resolveKey } from '../../context/index.ts'
+import { foldIn, type Key, permutation } from '../../random/index.ts'
 import { searchsorted, type TensorLike, toVector } from '../../tensor/index.ts'
 import { matrixRankSym, ols, pinvSym } from '../_linear.ts'
 import { rankKernel } from '../_ranks.ts'
@@ -573,7 +574,7 @@ export function classifierTwoSampleTest(
     labels.push(1)
   }
   const N = points.length
-  const order = permutation(foldIn(options.key ?? makeKey(options.seed ?? 0), 0), N).data
+  const order = permutation(foldIn(resolveKey(options, 'classifierTwoSampleTest'), 0), N).data
   const nTest = Math.max(1, Math.round(N * (options.testFraction ?? 0.5)))
   const test = Array.from(order.subarray(0, nTest))
   const train = Array.from(order.subarray(nTest))

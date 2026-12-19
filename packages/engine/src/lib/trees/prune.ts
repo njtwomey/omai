@@ -7,9 +7,9 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import type { LearnData } from '../estimator/estimator.ts'
+import { codesFor, matrixView, sampleWeightsOf, targetVector } from '../estimator/validation.ts'
 import { type PruningPath, pruningPath } from '../exposition/index.ts'
-import type { LearnData } from '../learn/estimator.ts'
-import { codesFor, matrixView, sampleWeightsOf, targetVector } from '../learn/validation.ts'
 import {
   type Algorithm,
   type ChannelTable,

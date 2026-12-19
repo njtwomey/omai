@@ -9,6 +9,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
+import { type Chain, type LearnData, matrixView, observable } from '../estimator/index.ts'
 import {
   type FeatureMap,
   type Kernel,
@@ -18,12 +19,12 @@ import {
   randomFourierFeatures,
   rbfKernel,
 } from '../kernels/index.ts'
-import { type Chain, type LearnData, matrixView, observable } from '../learn/index.ts'
 import { r2Score } from '../metrics/index.ts'
 import { dgemm, solve, svdvals } from '../numerics/linalg/index.ts'
 import { type SmoothProblem, smoothSolvers } from '../optim/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import { asTensor, fromStorage, primalOf, type Tensor, type TensorLike, toArray, toFlat } from '../tensor/index.ts'
+import { channelSchema } from '../trace/index.ts'
 import { infNorm, problemOf, type SlotState, type Smooth, type SolverChoice, slotted } from './_slot.ts'
 import {
   FEATURE_RIDGE_PREDICT,
@@ -32,6 +33,7 @@ import {
   KERNEL_SLOT_FIT,
   type KernelEstimator,
   type KernelSlotFitChannels,
+  kernelSlotChannels,
 } from './channels.ts'
 
 /** The ridge solution in feature space: weights `[D][k]` and the intercepts `[k]`. */
@@ -610,17 +612,7 @@ export function approximateKernelRidge(
         return slotted<ApproximateRidgeState>({
           name: 'approximate-kernel-ridge',
           config: { features: h.features, nComponents: h.nComponents, alpha: h.alpha, fitIntercept: h.fitIntercept },
-          schema: {
-            metrics: {
-              objective: {
-                description: 'the ridge objective in feature space',
-                direction: 'lower',
-                quantity: 'objective',
-              },
-              gradient: { description: 'the largest gradient entry', direction: 'lower', quantity: 'stationarity' },
-            },
-            tensors: {},
-          },
+          schema: channelSchema(kernelSlotChannels('the ridge objective in feature space')),
           problem: problemOf(smooth, new Array<number>(p).fill(0)),
           smooth,
           solver: h.solver,

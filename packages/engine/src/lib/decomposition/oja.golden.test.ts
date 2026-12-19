@@ -14,16 +14,14 @@ const signFixed = (rows: readonly (readonly number[])[]): number[][] =>
 // batches with a decaying rate is checked at the looser tolerance of its fixture.
 learnGolden('Oja and Sanger PCA against scikit-learn PCA', 'decomposition/oja', {
   ojaPca: ([x], p) => {
-    const fit = ojaPca
-      .with({
-        nComponents: num(p, 'nComponents'),
-        rule: str(p, 'rule') as OjaRule,
-        batchSize: num(p, 'batchSize'),
-        epochs: num(p, 'epochs'),
-        rate: num(p, 'rate'),
-        decay: num(p, 'decay'),
-      })
-      .fit({ x: x as Tensor }, { key: key(0) })
+    const fit = ojaPca({
+      nComponents: num(p, 'nComponents'),
+      rule: str(p, 'rule') as OjaRule,
+      batchSize: num(p, 'batchSize'),
+      epochs: num(p, 'epochs'),
+      rate: num(p, 'rate'),
+      decay: num(p, 'decay'),
+    }).fit({ x: x as Tensor }, { key: key(0) })
     return {
       components: signFixed(fit.params.components),
       variance: fit.params.explainedVariance,

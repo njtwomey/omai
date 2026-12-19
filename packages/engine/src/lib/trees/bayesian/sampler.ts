@@ -7,7 +7,8 @@
  */
 
 import { OmaiError } from '../../base/index.ts'
-import { foldIn, type Key, key as makeKey, uniform } from '../../random/index.ts'
+import { resolveKey } from '../../context/index.ts'
+import { foldIn, type Key, uniform } from '../../random/index.ts'
 import { ess, rhat } from '../../sampling/diagnostics/index.ts'
 import { metropolisAcceptance } from '../../sampling/index.ts'
 import { div, stack, sum, type TensorLike, tensor, toFlat, type Value } from '../../tensor/index.ts'
@@ -282,7 +283,7 @@ export function sampleTrees(space: TreeSpace, options: SampleTreesOptions & Trac
   const warmup = options.warmup ?? 500
   const thin = options.thin ?? 5
   const moves = options.moves ?? defaultMoves
-  const base = options.key ?? makeKey(0)
+  const base = resolveKey(options, 'sampleTrees')
   const draws: BayesTree[] = []
   const chainOf: number[] = []
   const logs: number[][] = []
@@ -297,14 +298,14 @@ export function sampleTrees(space: TreeSpace, options: SampleTreesOptions & Trac
     const chainKey = foldIn(base, c)
     const lp: number[] = []
     const lv: number[] = []
-    // The sampler, with each move drawn from the chain's own key and the thinned draws kept aside.
+    // The sampler, run on the chain's own key (each move draws from its step key), with the thinned draws kept aside.
     const chain: Algorithm<TreeChainState, TreeSamplerPath> = {
       ...sampler,
       // Every chain makes all its moves, so that the draws are complete; one that is not finite says so at its end.
       done: (s, t) => (t >= warmup + iterations && !Number.isFinite(s.logPosterior) ? 'diverged' : undefined),
       step: (s, ctx) => {
         const t = ctx.t
-        const next = sampler.step(s, { ...ctx, key: foldIn(chainKey, t) })
+        const next = sampler.step(s, ctx)
         if (t >= warmup && (t - warmup) % thin === 0) {
           draws.push(next.tree)
           chainOf.push(c)
@@ -314,7 +315,7 @@ export function sampleTrees(space: TreeSpace, options: SampleTreesOptions & Trac
         return next
       },
     }
-    const { state } = runAlgorithm(chain, { maxSteps: warmup + iterations, seed: c, ...traceTarget(options) })
+    const { state } = runAlgorithm(chain, { maxSteps: warmup + iterations, key: chainKey, ...traceTarget(options) })
     logs.push(lp)
     sizes.push(lv)
     for (const kind of ['grow', 'prune', 'change'] as const) {

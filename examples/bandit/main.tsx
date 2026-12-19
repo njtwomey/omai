@@ -39,7 +39,7 @@ export function run(): Outcome<Record<Strategy, Run>> {
   const notes: string[] = []
   for (const [name, agent] of Object.entries(agents) as [Strategy, (typeof agents)[Strategy]][]) {
     const tape = recorder()
-    runAlgorithm(banditAlgorithm(env, agent, { pulls, key: key(seed) }), {
+    runAlgorithm(banditAlgorithm(env, agent, { pulls }), {
       key: key(seed),
       maxSteps: pulls,
       tracer: tape,

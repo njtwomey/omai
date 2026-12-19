@@ -5,7 +5,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { fromAdjacency } from '../graph/index.ts'
+import { resolveKey } from '../context/index.ts'
 import {
   type Chain,
   type LearnData,
@@ -16,8 +16,8 @@ import {
   steppedEstimator,
   type TransformerAnswers,
   timedSteps,
-} from '../learn/index.ts'
-import { key as makeKey } from '../random/index.ts'
+} from '../estimator/index.ts'
+import { fromAdjacency } from '../graph/index.ts'
 import { asTensor, fromStorage, type Tensor, type TensorLike, take, toArray, toFlat } from '../tensor/index.ts'
 import {
   type ChannelTable,
@@ -161,9 +161,14 @@ export function node2vec(
             else if (event.name === 'change') at('solver/change', () => event.value)
           },
         }
-        const tracer = options.tracer === undefined ? heard : tee(heard, options.tracer)
+        // The run is heard for the report and kept under the fit's own run.
+        const tracer = options.parent === undefined ? heard : tee(heard, options.parent.adopt('node2vec'))
         // As `node2vecEmbedding` runs it, with the steps timed.
-        const training = node2vecTraining(graph, h, options.key ?? makeKey(h.seed ?? 0))
+        const training = node2vecTraining(
+          graph,
+          h,
+          resolveKey({ key: options.key, seed: h.seed, ctx: options.ctx }, 'node2vec'),
+        )
         const { state } = runAlgorithm(timedSteps(training.algorithm, report.span), {
           tracer,
           key: training.key,
@@ -179,7 +184,11 @@ export function node2vec(
       contract: tableContract,
       open: (data, h, options) => {
         const graph = fromAdjacency(data.x, { directed: h.directed ?? false })
-        const training = node2vecTraining(graph, h, options.key ?? makeKey(h.seed ?? 0))
+        const training = node2vecTraining(
+          graph,
+          h,
+          resolveKey({ key: options.key, seed: h.seed, ctx: options.ctx }, 'node2vec'),
+        )
         return {
           algorithm: training.algorithm,
           params: (s) => node2vecParams(training.embedding(s)),
@@ -264,12 +273,11 @@ export function hyperbolicEmbedding(
       channels: { fit: HYPERBOLIC_FIT, predict: NO_CHANNELS },
       fit: (data, h, options, report) => {
         const { pairs, nodes } = relation(data, h)
-        const { tracer, policy } = options
         const fitted = poincareEmbedding(
           pairs,
           nodes,
-          { ...h, ...(tracer === undefined ? {} : { tracer }), ...(policy === undefined ? {} : { policy }) },
-          options.key ?? makeKey(h.seed ?? 0),
+          { ...h, ...(options.parent === undefined ? {} : { parent: options.parent }) },
+          resolveKey({ key: options.key, seed: h.seed, ctx: options.ctx }, 'hyperbolicEmbedding'),
           (epoch, points, loss) => {
             if (epoch === 0) return
             const at = report.at(epoch)
@@ -288,7 +296,12 @@ export function hyperbolicEmbedding(
       contract: tableContract,
       open: (data, h, options) => {
         const { pairs, nodes } = relation(data, h)
-        const algorithm = poincareAlgorithm(pairs, nodes, h, options.key ?? makeKey(h.seed ?? 0))
+        const algorithm = poincareAlgorithm(
+          pairs,
+          nodes,
+          h,
+          resolveKey({ key: options.key, seed: h.seed, ctx: options.ctx }, 'hyperbolicEmbedding'),
+        )
         return {
           algorithm,
           params: (s) => ({ embedding: toArray(s.embedding as Tensor) as number[][], loss: [...s.loss] }),

@@ -1,7 +1,7 @@
 // What the forecasters share: the checks of the horizon and the series, the answers about new rows (none), and the
 // normal prediction interval.
 import { OmaiError } from '../base/index.ts'
-import type { Chain, LearnData, NoAnswers, NoChannels } from '../learn/index.ts'
+import type { Chain, LearnData, NoAnswers, NoChannels } from '../estimator/index.ts'
 import { ndtri } from '../numerics/special/index.ts'
 import { add, asTensor, item, mul, sub, type Tensor, type TensorLike } from '../tensor/index.ts'
 import { asSeries } from './_series.ts'

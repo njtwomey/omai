@@ -10,22 +10,12 @@
 
 import { OmaiError } from '../base/index.ts'
 import { marchenkoPastur, marchenkoPasturEdges } from '../dists/index.ts'
+import { ExplainedEstimatorClass, type Fitted, type LearnData, observable } from '../estimator/index.ts'
 import { curveSet, type Exposition, type ValueGrids, valueGrids } from '../exposition/index.ts'
-import { ExplainedEstimatorClass, type Fitted, type LearnData, observable } from '../learn/index.ts'
 import { linalg } from '../numerics/index.ts'
 import { bool, choice, dict, int, real } from '../space/index.ts'
 import { item, type TensorLike, tensor, toArray, toFlat } from '../tensor/index.ts'
-import {
-  type Algorithm,
-  type ChannelTable,
-  type CountSteps,
-  channels,
-  divergedIfNotFinite,
-  type ObservationOf,
-  type RealSteps,
-  stepChannels,
-  type TensorSteps,
-} from '../trace/index.ts'
+import { type Algorithm, channelSchema, divergedIfNotFinite, type ObservationOf } from '../trace/index.ts'
 import { covarianceChain } from './_chains.ts'
 import {
   conditionOf,
@@ -43,7 +33,9 @@ import {
   type MahalanobisAnswers,
   type MahalanobisPredictChannels,
   SPECTRAL_CLEANING_FIT,
+  type SpectralCleaningChannels,
   type SpectralCleaningFitChannels,
+  spectralCleaningChannels,
 } from './channels.ts'
 import { type CovarianceParams, type CovarianceVerbs, covarianceVerbs, mahalanobisRecord } from './shrinkage.ts'
 
@@ -431,36 +423,6 @@ function cleaningState(x: TensorLike, h: Resolved, done: boolean): SpectralClean
   }
 }
 
-/** What {@link spectralCleaningAlgorithm} writes. */
-export interface SpectralCleaningChannels {
-  readonly nSignal: CountSteps
-  readonly edge: RealSteps
-  readonly variance: RealSteps
-  readonly conditionBefore: RealSteps
-  readonly conditionAfter: RealSteps
-  readonly correlation: TensorSteps<'float64'>
-  readonly eigenvalues: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link spectralCleaningAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { spectralCleaningChannels } from 'omai-engine/covariance'
- * Object.keys(spectralCleaningChannels).length // => 7
- * ```
- */
-export const spectralCleaningChannels: ChannelTable<SpectralCleaningChannels> = {
-  nSignal: stepChannels.integer('the number of sample eigenvalues above the Marchenko-Pastur edge'),
-  edge: stepChannels.real('the upper edge of the Marchenko-Pastur bulk'),
-  variance: stepChannels.real('the noise variance of the bulk'),
-  conditionBefore: stepChannels.real('condition number of the sample correlation matrix'),
-  conditionAfter: stepChannels.real('condition number of the cleaned correlation matrix', 'lower'),
-  correlation: stepChannels.float64('the cleaned correlation matrix', 'd', 'd'),
-  eigenvalues: stepChannels.float64('the sample eigenvalues, descending', 'd'),
-}
-
 /**
  * Spectral cleaning of a covariance matrix as a stepped {@link Algorithm}: the sample correlation matrix is denoised by
  * the Marchenko-Pastur edge, detoned, or both, then scaled back by the sample standard deviations. One step; it records
@@ -487,23 +449,7 @@ export function spectralCleaningAlgorithm(
   return {
     name: `spectral-cleaning-${h.method}`,
     config: { method: h.method, noise: h.noise, variance: h.variance, margin: h.margin, components: h.components },
-    schema: channels({
-      metrics: {
-        nSignal: { description: spectralCleaningChannels.nSignal.description },
-        edge: { description: spectralCleaningChannels.edge.description },
-        variance: { description: spectralCleaningChannels.variance.description },
-        conditionBefore: { description: spectralCleaningChannels.conditionBefore.description },
-        conditionAfter: { description: spectralCleaningChannels.conditionAfter.description, direction: 'lower' },
-      },
-      tensors: {
-        correlation: {
-          role: 'param',
-          description: spectralCleaningChannels.correlation.description,
-          shape: ['d', 'd'],
-        },
-        eigenvalues: { role: 'state', description: spectralCleaningChannels.eigenvalues.description, shape: ['d'] },
-      },
-    }),
+    schema: channelSchema(spectralCleaningChannels),
     init: () => cleaningState(x, h, false),
     step: (s) => ({ ...s, done: true }),
     done: (s) => (s.done ? (divergedIfNotFinite(s.covariance.flat()) ?? 'completed') : undefined),

@@ -5,8 +5,8 @@
 
 import { type Context, createContext } from './context.ts'
 
-// The one documented piece of module state in omai: the context that convenience layers (class wrappers,
-// scripts) use when none is given. Core functions never read it; they take keys or contexts explicitly.
+// The one documented piece of module state in omai: the context that the public edge (`resolveKey`, a module built
+// at top level) uses when none is given. Core functions never read it; they take keys or contexts explicitly.
 //
 // It is process-wide, so it lives on `globalThis` under `Symbol.for('omai-engine/defaultContext')` and not in a module
 // variable: a second loaded copy of omai-engine (two bundler chunks, a dependency optimiser's duplicate) then shares

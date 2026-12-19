@@ -58,7 +58,7 @@ export function run(): Outcome<Result> {
 
   // The model of the proof of concept: a cubic B-spline term with learnable knots, trained by an optimiser, and a
   // smoothness penalty of zero, so the only limit on the curve is the number of its bases.
-  const model = additiveRegressor.with({
+  const model = additiveRegressor({
     lambda: 0,
     knots: { kind: 'uniform' },
     interiorKnots: KNOTS,
@@ -84,7 +84,7 @@ export function run(): Outcome<Result> {
       ? at.map(() => 0)
       : Array.from(toFlat(asTensor(f(fromStorage(Float64Array.from(at), [at.length, 1], 'float64') as never) as never)))
   const truthMean = truthAt(x).reduce((a, b) => a + b, 0) / x.length
-  const classicFit = gam.with({ terms: [splineOf(0, { k: KNOTS + 4 })] }).fit({ x: rows, y })
+  const classicFit = gam({ terms: [splineOf(0, { k: KNOTS + 4 })] }).fit({ x: rows, y })
   const classic = Array.from(classicFit.predictTerms(grid.map((v) => [v])).data as Float64Array)
 
   const result: Result = {

@@ -8,21 +8,12 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { ExplainedEstimatorClass, type Fitted, type LearnData, observable } from '../estimator/index.ts'
 import { curveSet, type Exposition } from '../exposition/index.ts'
-import { ExplainedEstimatorClass, type Fitted, type LearnData, observable } from '../learn/index.ts'
 import { linalg } from '../numerics/index.ts'
 import { bool, dict } from '../space/index.ts'
 import { type TensorLike, toArray } from '../tensor/index.ts'
-import {
-  type Algorithm,
-  type ChannelTable,
-  channels,
-  divergedIfNotFinite,
-  type ObservationOf,
-  type RealSteps,
-  stepChannels,
-  type TensorSteps,
-} from '../trace/index.ts'
+import { type Algorithm, channelSchema, divergedIfNotFinite, type ObservationOf } from '../trace/index.ts'
 import { covarianceChain } from './_chains.ts'
 import { conditionOf, fromEigen, moments, symmetricEigen } from './_matrix.ts'
 import {
@@ -31,7 +22,9 @@ import {
   type MahalanobisAnswers,
   type MahalanobisPredictChannels,
   NONLINEAR_SHRINKAGE_FIT,
+  type NonlinearShrinkageChannels,
   type NonlinearShrinkageFitChannels,
+  nonlinearShrinkageChannels,
 } from './channels.ts'
 import { type CovarianceParams, type CovarianceVerbs, covarianceVerbs, mahalanobisRecord } from './shrinkage.ts'
 
@@ -176,38 +169,6 @@ function fitState(x: TensorLike, h: Required<NonlinearShrinkageHyper>, done: boo
   }
 }
 
-/** What {@link nonlinearShrinkageAlgorithm} writes. */
-export interface NonlinearShrinkageChannels {
-  readonly logdet: RealSteps
-  readonly conditionBefore: RealSteps
-  readonly conditionAfter: RealSteps
-  readonly bandwidth: RealSteps
-  readonly covariance: TensorSteps<'float64'>
-  readonly precision: TensorSteps<'float64'>
-  readonly sampleEigenvalues: TensorSteps<'float64'>
-  readonly shrunkEigenvalues: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link nonlinearShrinkageAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { nonlinearShrinkageChannels } from 'omai-engine/covariance'
- * Object.keys(nonlinearShrinkageChannels).length // => 8
- * ```
- */
-export const nonlinearShrinkageChannels: ChannelTable<NonlinearShrinkageChannels> = {
-  logdet: stepChannels.real('log-determinant of the estimated covariance matrix'),
-  conditionBefore: stepChannels.real('condition number of the sample covariance'),
-  conditionAfter: stepChannels.real('condition number of the shrunk covariance', 'lower'),
-  bandwidth: stepChannels.real('the smoothing bandwidth of the kernel'),
-  covariance: stepChannels.float64('the shrunk covariance matrix', 'p', 'p'),
-  precision: stepChannels.float64('the pseudo-inverse precision matrix', 'p', 'p'),
-  sampleEigenvalues: stepChannels.float64('the sample eigenvalues, descending', 'p'),
-  shrunkEigenvalues: stepChannels.float64('the shrunk eigenvalues, descending', 'p'),
-}
-
 /**
  * Quadratic-inverse shrinkage as a one-step {@link Algorithm}: the covariance, precision and log-determinant on the tape
  * with the condition number before and after and the sample and shrunk eigenvalues.
@@ -233,32 +194,7 @@ export function nonlinearShrinkageAlgorithm(
   return {
     name: 'nonlinear-shrinkage',
     config: { assumeCentered: h.assumeCentered },
-    schema: channels({
-      metrics: {
-        logdet: { description: nonlinearShrinkageChannels.logdet.description },
-        conditionBefore: { description: nonlinearShrinkageChannels.conditionBefore.description },
-        conditionAfter: { description: nonlinearShrinkageChannels.conditionAfter.description, direction: 'lower' },
-        bandwidth: { description: nonlinearShrinkageChannels.bandwidth.description },
-      },
-      tensors: {
-        covariance: {
-          role: 'param',
-          description: nonlinearShrinkageChannels.covariance.description,
-          shape: ['p', 'p'],
-        },
-        precision: { role: 'param', description: nonlinearShrinkageChannels.precision.description, shape: ['p', 'p'] },
-        sampleEigenvalues: {
-          role: 'state',
-          description: nonlinearShrinkageChannels.sampleEigenvalues.description,
-          shape: ['p'],
-        },
-        shrunkEigenvalues: {
-          role: 'state',
-          description: nonlinearShrinkageChannels.shrunkEigenvalues.description,
-          shape: ['p'],
-        },
-      },
-    }),
+    schema: channelSchema(nonlinearShrinkageChannels),
     init: () => fitState(x, h, false),
     step: (s) => ({ ...s, done: true }),
     done: (s) => (s.done ? (divergedIfNotFinite(s.covariance.flat()) ?? 'completed') : undefined),

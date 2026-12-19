@@ -9,9 +9,10 @@
 
 import { valueAndGrad } from '../autodiff/index.ts'
 import { type Json, maxOf, minOf, OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { lstsq } from '../numerics/linalg/index.ts'
 import { lbfgs, slsqp } from '../optim/index.ts'
-import { foldIn, type Key, key as makeKey, normal } from '../random/index.ts'
+import { foldIn, type Key, normal } from '../random/index.ts'
 import {
   abs,
   add,
@@ -314,7 +315,7 @@ export function adversarialDebiasingAlgorithm(
   const y = column(labels.map((v) => (v === 1 ? 1 : 0)))
   const z = column(groups.map((g) => (g === 0 ? 0 : 1)))
   const yv = labels.map((v) => (v === 1 ? 1 : 0))
-  const k = options.key ?? makeKey(0)
+  const k = resolveKey(options, 'adversarialDebiasingAlgorithm')
   // The adversary's inputs: s = sigmoid((1 + |c|) logit), and for equalised odds s y and s (1 - y); then an intercept.
   const m = eo ? 3 : 1
   const Y = fromStorage(Float64Array.from(yv), [n, 1], 'float64')

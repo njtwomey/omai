@@ -8,8 +8,6 @@
  */
 
 import { maxOf, minOf, OmaiError } from '../base/index.ts'
-import { type PosteriorGrid, posteriorGrid } from '../exposition/index.ts'
-import { hyperparameters, type Kernel, rbfKernel, scaleKernel, theta as thetaOf, withTheta } from '../kernels/index.ts'
 import {
   type Chain,
   type ClassifierAnswers,
@@ -20,7 +18,10 @@ import {
   observable,
   type PredictChain,
   targetVector,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
+import { type PosteriorGrid, posteriorGrid } from '../exposition/index.ts'
+import { hyperparameters, type Kernel, rbfKernel, scaleKernel, theta as thetaOf, withTheta } from '../kernels/index.ts'
 import { cholesky, choSolve, solveTriangular } from '../numerics/linalg/index.ts'
 import { gaussHermite } from '../numerics/quadrature/index.ts'
 import { erf, ndtr } from '../numerics/special/index.ts'
@@ -48,7 +49,7 @@ import {
 import {
   type Algorithm,
   type Contract,
-  channels,
+  channelSchema,
   defineContract,
   derived,
   type RunStatus,
@@ -82,6 +83,7 @@ import {
   GP_CLASSIFIER_PREDICT,
   type GpClassifierFitChannels,
   type GpClassifierPredictChannels,
+  searchChannels,
 } from './channels.ts'
 
 /** The hyperparameters of {@link gpClassifier}. */
@@ -397,223 +399,226 @@ export type GpcPath = 'gp/logMarginalLikelihood' | 'gp/hyper' | 'gp/latent' | 'm
  * import { gpClassifier } from 'omai-engine/gp'
  * import { toFlat } from 'omai-engine/tensor'
  * const x = [[-2], [-1.5], [-1], [1], [1.5], [2]]
- * const fitted = gpClassifier.fit({ x, y: [0, 0, 0, 1, 1, 1] })
+ * const fitted = gpClassifier().fit({ x, y: [0, 0, 0, 1, 1, 1] })
  * toFlat(fitted.predict([[-1.8], [1.8]])) // => [0, 1]
  * ```
  */
-export const gpClassifier: ObservableEstimator<
-  GpClassifierHyper,
-  GpcState,
-  GpcParams,
-  GpcVerbs,
-  GpcPath,
-  ClassifierAnswers,
-  GpClassifierFitChannels,
-  GpClassifierPredictChannels
-> = observable<
-  GpClassifierHyper,
-  GpcState,
-  GpcParams,
-  GpcVerbs,
-  GpcPath,
-  ClassifierAnswers,
-  GpClassifierFitChannels,
-  GpClassifierPredictChannels
->({
-  name: 'gp/classifier',
-  kind: 'classifier',
-  defaults: {
-    kernel: scaleKernel(rbfKernel(), 1),
-    method: 'laplace',
-    likelihood: 'logit',
-    optimise: true,
-    restarts: 0,
-    bounds: [1e-5, 1e5],
-    gradTol: 1e-5,
-    solver: defaultSearchSolver,
-    maxIter: 200,
-    maxInner: 100,
-    tol: 1e-10,
-    predictive: 'approximate',
-  },
-  hyperSpace: (h) =>
-    dict({
-      restarts: int(0, 10, { default: Math.min(Math.max(h.restarts, 0), 10), label: 'restarts' }),
-      solver: boundedSolvers.space,
-    }),
-  algorithm: (data, h): Algorithm<GpcState, GpcPath> => {
-    const p = prepare(data, h)
-    const p0 = thetaOf(h.kernel).shape[0] ?? 0
-    const box = thetaBox(h.kernel, h.bounds)
-    const search = lbfgsbSearch({
-      objective: negatedObjective(`gpc-${h.method}`, (theta) => {
-        const r =
-          h.method === 'laplace'
-            ? laplaceMarginal(h.kernel, p.xs, p.t, {
-                likelihood: h.likelihood,
-                theta,
-                maxIterations: h.maxInner,
-                tol: h.tol,
-              })
-            : epMarginal(h.kernel, p.xs, p.t, { theta, maxSweeps: h.maxInner })
-        return r
+export const gpClassifier: EstimatorFactory<
+  ObservableEstimator<
+    GpClassifierHyper,
+    GpcState,
+    GpcParams,
+    GpcVerbs,
+    GpcPath,
+    ClassifierAnswers,
+    GpClassifierFitChannels,
+    GpClassifierPredictChannels
+  >
+> = estimatorFactory(
+  observable<
+    GpClassifierHyper,
+    GpcState,
+    GpcParams,
+    GpcVerbs,
+    GpcPath,
+    ClassifierAnswers,
+    GpClassifierFitChannels,
+    GpClassifierPredictChannels
+  >({
+    name: 'gp/classifier',
+    kind: 'classifier',
+    defaults: {
+      kernel: scaleKernel(rbfKernel(), 1),
+      method: 'laplace',
+      likelihood: 'logit',
+      optimise: true,
+      restarts: 0,
+      bounds: [1e-5, 1e5],
+      gradTol: 1e-5,
+      solver: defaultSearchSolver,
+      maxIter: 200,
+      maxInner: 100,
+      tol: 1e-10,
+      predictive: 'approximate',
+    },
+    hyperSpace: (h) =>
+      dict({
+        restarts: int(0, 10, { default: Math.min(Math.max(h.restarts, 0), 10), label: 'restarts' }),
+        solver: boundedSolvers.space,
       }),
-      lower: box.lower,
-      upper: box.upper,
-      optimise: h.optimise,
-      gradTol: h.gradTol,
-      ...(h.solver === undefined ? {} : { solver: h.solver }),
-      maxIter: h.maxIter,
-      starts: (k) => {
-        const first = Array.from(toFlat(thetaOf(h.kernel)))
-        const out = [first]
-        for (let r = 1; r <= (h.optimise && p0 > 0 ? h.restarts : 0); r++) {
-          const u = toFlat(uniform(foldIn(k, r), [p0]))
-          out.push(
-            first.map((t, i) => {
-              const lo = box.lower[i] ?? -Infinity
-              const hi = box.upper[i] ?? Infinity
-              return Number.isFinite(lo) && Number.isFinite(hi)
-                ? lo + (hi - lo) * (u[i] ?? 0)
-                : t + (4 * (u[i] ?? 0.5) - 2)
-            }),
-          )
-        }
-        return out
-      },
-    })
-    // Each writes its own names, the classifier's steps others: they are taken with their names left open.
-    const posteriorAt = (theta: readonly number[]): { lap?: Algorithm<LaplaceState>; ep?: Algorithm<EpState> } => {
-      const kernel = theta.length === 0 ? h.kernel : withTheta(h.kernel, theta)
-      const K = kernel.k(p.xs)
-      return h.method === 'laplace'
-        ? { lap: laplaceAlgorithm(K, p.t, { likelihood: h.likelihood, tol: h.tol }) }
-        : { ep: epAlgorithm(K, p.t, { tol: h.tol }) }
-    }
-    let cached: { readonly key: string; readonly value: ReturnType<typeof posteriorAt> } | undefined
-    const posteriorFor = (theta: readonly number[]): ReturnType<typeof posteriorAt> => {
-      const key = theta.join(',')
-      if (cached?.key !== key) cached = { key, value: posteriorAt(theta) }
-      return cached.value
-    }
-    const begin = (s: SearchState, key: never): GpcState => {
-      const { lap, ep } = posteriorFor(currentOf(s).x)
-      return { phase: 'posterior', search: s, laplace: lap?.init(key) ?? null, ep: ep?.init(key) ?? null }
-    }
-    return {
-      name: 'gp-classifier',
-      config: { method: h.method, likelihood: h.likelihood, optimise: h.optimise, restarts: h.restarts },
-      schema: channels({
-        metrics: {
-          gradNorm: {
-            description: 'the infinity norm of the projected gradient of the approximate likelihood in theta',
-            direction: 'lower',
-            quantity: 'stationarity',
-          },
-          run: { description: 'the optimiser run in progress' },
+    algorithm: (data, h): Algorithm<GpcState, GpcPath> => {
+      const p = prepare(data, h)
+      const p0 = thetaOf(h.kernel).shape[0] ?? 0
+      const box = thetaBox(h.kernel, h.bounds)
+      const search = lbfgsbSearch({
+        objective: negatedObjective(`gpc-${h.method}`, (theta) => {
+          const r =
+            h.method === 'laplace'
+              ? laplaceMarginal(h.kernel, p.xs, p.t, {
+                  likelihood: h.likelihood,
+                  theta,
+                  maxIterations: h.maxInner,
+                  tol: h.tol,
+                })
+              : epMarginal(h.kernel, p.xs, p.t, { theta, maxSweeps: h.maxInner })
+          return r
+        }),
+        lower: box.lower,
+        upper: box.upper,
+        optimise: h.optimise,
+        gradTol: h.gradTol,
+        ...(h.solver === undefined ? {} : { solver: h.solver }),
+        maxIter: h.maxIter,
+        starts: (k) => {
+          const first = Array.from(toFlat(thetaOf(h.kernel)))
+          const out = [first]
+          for (let r = 1; r <= (h.optimise && p0 > 0 ? h.restarts : 0); r++) {
+            const u = toFlat(uniform(foldIn(k, r), [p0]))
+            out.push(
+              first.map((t, i) => {
+                const lo = box.lower[i] ?? -Infinity
+                const hi = box.upper[i] ?? Infinity
+                return Number.isFinite(lo) && Number.isFinite(hi)
+                  ? lo + (hi - lo) * (u[i] ?? 0)
+                  : t + (4 * (u[i] ?? 0.5) - 2)
+              }),
+            )
+          }
+          return out
         },
-      }),
-      init: (key) => {
-        const s = search.init(key)
-        return s.inner === null ? begin(s, key as never) : { phase: 'hyper', search: s, laplace: null, ep: null }
-      },
-      step: (s, ctx) => {
-        if (s.phase === 'hyper') {
-          const next = search.step(s.search, ctx)
-          const now = currentOf(next)
-          ctx.log('gp/logMarginalLikelihood', -now.value)
-          ctx.log('gp/hyper', natural(h.kernel, now.x))
-          return next.finished ? begin(next, ctx.key as never) : { ...s, search: next }
-        }
-        const { lap, ep } = posteriorFor(currentOf(s.search).x)
-        if (lap !== undefined && s.laplace !== null) {
-          const next = lap.step(s.laplace, ctx)
-          ctx.log('gp/logMarginalLikelihood', next.logMarginalLikelihood)
-          ctx.log('gp/latent', next.f)
-          const ended = lap.done?.(next, next.iterations) ?? (next.iterations >= h.maxInner ? 'completed' : undefined)
-          return ended === undefined ? { ...s, laplace: next } : { ...s, laplace: next, phase: 'done', ended }
-        }
-        if (ep !== undefined && s.ep !== null) {
-          const next = ep.step(s.ep, ctx)
-          if (Number.isFinite(next.logMarginalLikelihood))
+      })
+      // Each writes its own names, the classifier's steps others: they are taken with their names left open.
+      const posteriorAt = (theta: readonly number[]): { lap?: Algorithm<LaplaceState>; ep?: Algorithm<EpState> } => {
+        const kernel = theta.length === 0 ? h.kernel : withTheta(h.kernel, theta)
+        const K = kernel.k(p.xs)
+        return h.method === 'laplace'
+          ? { lap: laplaceAlgorithm(K, p.t, { likelihood: h.likelihood, tol: h.tol }) }
+          : { ep: epAlgorithm(K, p.t, { tol: h.tol }) }
+      }
+      let cached: { readonly key: string; readonly value: ReturnType<typeof posteriorAt> } | undefined
+      const posteriorFor = (theta: readonly number[]): ReturnType<typeof posteriorAt> => {
+        const key = theta.join(',')
+        if (cached?.key !== key) cached = { key, value: posteriorAt(theta) }
+        return cached.value
+      }
+      const begin = (s: SearchState, key: never): GpcState => {
+        const { lap, ep } = posteriorFor(currentOf(s).x)
+        return { phase: 'posterior', search: s, laplace: lap?.init(key) ?? null, ep: ep?.init(key) ?? null }
+      }
+      return {
+        name: 'gp-classifier',
+        config: { method: h.method, likelihood: h.likelihood, optimise: h.optimise, restarts: h.restarts },
+        schema: channelSchema(searchChannels('the approximate likelihood in theta')),
+        init: (key) => {
+          const s = search.init(key)
+          return s.inner === null ? begin(s, key as never) : { phase: 'hyper', search: s, laplace: null, ep: null }
+        },
+        step: (s, ctx) => {
+          if (s.phase === 'hyper') {
+            const next = search.step(s.search, ctx)
+            const now = currentOf(next)
+            ctx.log('gp/logMarginalLikelihood', -now.value)
+            ctx.log('gp/hyper', natural(h.kernel, now.x))
+            return next.finished ? begin(next, ctx.key as never) : { ...s, search: next }
+          }
+          const { lap, ep } = posteriorFor(currentOf(s.search).x)
+          if (lap !== undefined && s.laplace !== null) {
+            const next = lap.step(s.laplace, ctx)
             ctx.log('gp/logMarginalLikelihood', next.logMarginalLikelihood)
-          ctx.log('gp/latent', next.mu)
-          const ended = ep.done?.(next, next.sweeps) ?? (next.sweeps >= h.maxInner ? 'completed' : undefined)
-          return ended === undefined ? { ...s, ep: next } : { ...s, ep: next, phase: 'done', ended }
-        }
-        return { ...s, phase: 'done' }
-      },
-      done: (s) => {
-        if (s.phase !== 'done') return undefined
-        // A search that stopped short stands before the posterior's own verdict.
-        const searched = searchStatus(s.search) ?? 'converged'
-        return searched === 'converged' ? (s.ended ?? 'converged') : searched
-      },
-      reason: (s, _t, status) => {
-        const searched = searchStatus(s.search) ?? 'converged'
-        if (searched !== 'converged' || status === 'converged') return searchReason(s.search)
-        if (status === 'diverged') return 'the approximate log marginal likelihood is not finite'
-        return `the posterior reached the cap of ${h.maxInner} ${h.method === 'ep' ? 'sweeps' : 'Newton steps'}`
-      },
-      observe: (s) => ({
-        metrics: {
-          run: s.search.run,
-          ...(s.search.inner === null || s.phase !== 'hyper' ? {} : { gradNorm: gradNormOf(s.search.inner) }),
+            ctx.log('gp/latent', next.f)
+            const ended = lap.done?.(next, next.iterations) ?? (next.iterations >= h.maxInner ? 'completed' : undefined)
+            return ended === undefined ? { ...s, laplace: next } : { ...s, laplace: next, phase: 'done', ended }
+          }
+          if (ep !== undefined && s.ep !== null) {
+            const next = ep.step(s.ep, ctx)
+            if (Number.isFinite(next.logMarginalLikelihood))
+              ctx.log('gp/logMarginalLikelihood', next.logMarginalLikelihood)
+            ctx.log('gp/latent', next.mu)
+            const ended = ep.done?.(next, next.sweeps) ?? (next.sweeps >= h.maxInner ? 'completed' : undefined)
+            return ended === undefined ? { ...s, ep: next } : { ...s, ep: next, phase: 'done', ended }
+          }
+          return { ...s, phase: 'done' }
         },
-      }),
-    }
-  },
-  maxSteps: (h, data) => {
-    const n = matrixView(data.x, WHO).n
-    return (h.restarts + 1) * h.maxIter + (h.method === 'ep' ? h.maxInner * n : h.maxInner) + 2
-  },
-  params: (s, data, h) => {
-    const p = prepare(data, h)
-    const model = currentOf(s.search)
-    let posterior: GpcParams['posterior']
-    let lml = -model.value
-    if (s.laplace !== null) {
-      posterior = { f: Array.from(s.laplace.f) }
-      if (Number.isFinite(s.laplace.logMarginalLikelihood)) lml = s.laplace.logMarginalLikelihood
-    } else if (s.ep !== null) {
-      posterior = { tau: Array.from(s.ep.tau), nu: Array.from(s.ep.nu) }
-      if (Number.isFinite(s.ep.logMarginalLikelihood)) lml = s.ep.logMarginalLikelihood
-    } else {
-      const c = converged(h, p, model.x)
-      posterior = c.posterior
-      lml = c.lml
-    }
-    return { classes: p.classes, theta: model.x, logMarginalLikelihood: lml, x: p.rows, t: Array.from(p.t), posterior }
-  },
-  channels: { fit: GP_CLASSIFIER_FIT, predict: GP_CLASSIFIER_PREDICT },
-  chain: gpcChain,
-  verbs: verbsOf,
-  contract: (data, h): Contract<GpcState, GpcPath> => {
-    const p = prepare(data, h)
-    return defineContract({
-      'gp/logMarginalLikelihood': scalar({
-        description: 'the approximate log marginal likelihood',
-        direction: 'higher',
-        quantity: 'evidence',
-      }),
-      'gp/hyper': tensor({
-        role: 'param',
-        description: 'the kernel hyperparameters in natural units',
-        shape: ['hyperparameters'],
-      }),
-      'gp/latent': tensor({
-        role: 'state',
-        description: 'the latent function at the training points (the mode, or the EP mean)',
-        shape: ['rows'],
-      }),
-      'model/posterior': derived<GpcState>({
-        description: 'the latent mean and variance over the first feature, with the training labels (args: resolution)',
-        cost: 'dear',
-        compute: (s, args) => latentGrid(h, p, s, (args as { resolution?: number } | undefined)?.resolution ?? 100),
-      }),
-    })
-  },
-})
+        done: (s) => {
+          if (s.phase !== 'done') return undefined
+          // A search that stopped short stands before the posterior's own verdict.
+          const searched = searchStatus(s.search) ?? 'converged'
+          return searched === 'converged' ? (s.ended ?? 'converged') : searched
+        },
+        reason: (s, _t, status) => {
+          const searched = searchStatus(s.search) ?? 'converged'
+          if (searched !== 'converged' || status === 'converged') return searchReason(s.search)
+          if (status === 'diverged') return 'the approximate log marginal likelihood is not finite'
+          return `the posterior reached the cap of ${h.maxInner} ${h.method === 'ep' ? 'sweeps' : 'Newton steps'}`
+        },
+        observe: (s) => ({
+          metrics: {
+            run: s.search.run,
+            ...(s.search.inner === null || s.phase !== 'hyper' ? {} : { gradNorm: gradNormOf(s.search.inner) }),
+          },
+        }),
+      }
+    },
+    maxSteps: (h, data) => {
+      const n = matrixView(data.x, WHO).n
+      return (h.restarts + 1) * h.maxIter + (h.method === 'ep' ? h.maxInner * n : h.maxInner) + 2
+    },
+    params: (s, data, h) => {
+      const p = prepare(data, h)
+      const model = currentOf(s.search)
+      let posterior: GpcParams['posterior']
+      let lml = -model.value
+      if (s.laplace !== null) {
+        posterior = { f: Array.from(s.laplace.f) }
+        if (Number.isFinite(s.laplace.logMarginalLikelihood)) lml = s.laplace.logMarginalLikelihood
+      } else if (s.ep !== null) {
+        posterior = { tau: Array.from(s.ep.tau), nu: Array.from(s.ep.nu) }
+        if (Number.isFinite(s.ep.logMarginalLikelihood)) lml = s.ep.logMarginalLikelihood
+      } else {
+        const c = converged(h, p, model.x)
+        posterior = c.posterior
+        lml = c.lml
+      }
+      return {
+        classes: p.classes,
+        theta: model.x,
+        logMarginalLikelihood: lml,
+        x: p.rows,
+        t: Array.from(p.t),
+        posterior,
+      }
+    },
+    channels: { fit: GP_CLASSIFIER_FIT, predict: GP_CLASSIFIER_PREDICT },
+    chain: gpcChain,
+    verbs: verbsOf,
+    contract: (data, h): Contract<GpcState, GpcPath> => {
+      const p = prepare(data, h)
+      return defineContract({
+        'gp/logMarginalLikelihood': scalar({
+          description: 'the approximate log marginal likelihood',
+          direction: 'higher',
+          quantity: 'evidence',
+        }),
+        'gp/hyper': tensor({
+          role: 'param',
+          description: 'the kernel hyperparameters in natural units',
+          shape: ['hyperparameters'],
+        }),
+        'gp/latent': tensor({
+          role: 'state',
+          description: 'the latent function at the training points (the mode, or the EP mean)',
+          shape: ['rows'],
+        }),
+        'model/posterior': derived<GpcState>({
+          description:
+            'the latent mean and variance over the first feature, with the training labels (args: resolution)',
+          cost: 'dear',
+          compute: (s, args) => latentGrid(h, p, s, (args as { resolution?: number } | undefined)?.resolution ?? 100),
+        }),
+      })
+    },
+  }),
+)
 
 function latentGrid(h: GpClassifierHyper, p: Prepared, s: GpcState, resolution: number): PosteriorGrid {
   const model = currentOf(s.search)

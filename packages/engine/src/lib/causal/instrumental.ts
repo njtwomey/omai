@@ -8,7 +8,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { matrixView } from '../learn/validation.ts'
+import { matrixView } from '../estimator/validation.ts'
 import { dgemm, dpotrf, dsyev } from '../numerics/linalg/index.ts'
 import type { TensorLike } from '../tensor/index.ts'
 import { asTensor, toFlat } from '../tensor/index.ts'

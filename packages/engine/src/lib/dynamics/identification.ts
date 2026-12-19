@@ -7,9 +7,10 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { ddot, dgemv, eig, lstsq, pinv, solve, svd } from '../numerics/linalg/index.ts'
 import { leastSquares } from '../optim/index.ts'
-import { type Key, key, normal } from '../random/index.ts'
+import { type Key, normal } from '../random/index.ts'
 import {
   add,
   asTensor,
@@ -890,7 +891,7 @@ export function simulateArx(
 ): { readonly y: number[]; readonly truth: number[][] } {
   const us = series(u)
   const noise = options.noise ?? 0
-  const e = noise > 0 ? Array.from(normal(options.key ?? key(0), [us.length], { scale: noise }).data) : []
+  const e = noise > 0 ? Array.from(normal(resolveKey(options, 'simulateArx'), [us.length], { scale: noise }).data) : []
   const y: number[] = []
   const truth: number[][] = []
   for (let t = 0; t < us.length; t++) {

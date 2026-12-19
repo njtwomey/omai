@@ -5,26 +5,9 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { bootstrapIndices, foldIn, type Key } from '../random/index.ts'
-import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
-  type Algorithm,
-  type ChannelTable,
-  type CountSteps,
-  channels,
-  divergedIfNotFinite,
-  type ObservationOf,
-  type RealSteps,
-  runAlgorithm,
-  stepChannels,
-  type TensorSteps,
-} from '../trace/index.ts'
-import { innerFitOptions, keyFor, runOptionsFor } from './_shared.ts'
-import { BROKEN_BASE, brokenFit } from './_staged.ts'
-import { baldAcquisition, predictiveEntropy } from './active-learning.ts'
-import {
+  type CallOptions,
   type Estimator,
-  type FitOptions,
   type Fitted,
   type Hyper,
   type LearnData,
@@ -32,8 +15,26 @@ import {
   revive,
   type SerialisedFitted,
   serialiseFitted,
-} from './estimator.ts'
-import { integerOption, matrixView, takeData, targetVector } from './validation.ts'
+} from '../estimator/estimator.ts'
+import { integerOption, matrixView, takeData, targetVector } from '../estimator/validation.ts'
+import { bootstrapIndices, foldIn, type Key } from '../random/index.ts'
+import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channelSchema,
+  divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
+  runAlgorithm,
+  stepChannels,
+  type TensorSteps,
+  withRole,
+} from '../trace/index.ts'
+import { innerFitOptions, runOptionsFor } from './_shared.ts'
+import { BROKEN_BASE, brokenFit } from './_staged.ts'
+import { baldAcquisition, predictiveEntropy } from './active-learning.ts'
 
 /** Decomposition of predictive uncertainty across ensemble members or stochastic passes. */
 export interface UncertaintySummary {
@@ -261,7 +262,7 @@ export function ensembleUncertainty(
 }
 
 /** Options of {@link deepEnsembleAlgorithm} and {@link deepEnsemble}. */
-export interface DeepEnsembleOptions extends FitOptions {
+export interface DeepEnsembleOptions extends CallOptions {
   /** The number of members (default 5). */
   readonly members?: number
   /** Fit each member on a bootstrap resample of the rows instead of all of them (default false: only the key differs). */
@@ -293,7 +294,7 @@ export interface DeepEnsembleChannels {
  * ```
  */
 export const deepEnsembleChannels: ChannelTable<DeepEnsembleChannels> = {
-  'member/index': stepChannels.real('the members fitted so far'),
+  'member/index': stepChannels.real('the members fitted so far', undefined, 'progress'),
   'ensemble/disagreement': stepChannels.real('mean spread of the members over the evaluation inputs'),
 }
 
@@ -313,7 +314,7 @@ export const deepEnsembleChannels: ChannelTable<DeepEnsembleChannels> = {
  * @example
  * ```ts
  * import { deepEnsembleAlgorithm } from 'omai-engine/learn'
- * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
  * import { runAlgorithm } from 'omai-engine/trace'
  * const mean = defineEstimator(
  *   { name: 'mean', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: (d) => ({ m: d.y.reduce((a, b) => a + b, 0) / d.y.length }), methods: (p) => ({ predict: (x) => x.map(() => p.m) }) },
@@ -325,25 +326,19 @@ export const deepEnsembleChannels: ChannelTable<DeepEnsembleChannels> = {
 export function deepEnsembleAlgorithm(
   estimator: Estimator,
   data: LearnData,
-  options: DeepEnsembleOptions = {},
+  options: Omit<DeepEnsembleOptions, 'key' | 'ctx'> = {},
 ): Algorithm<DeepEnsembleState, keyof DeepEnsembleChannels> {
   const who = 'deepEnsemble'
   const count = integerOption(options.members ?? 5, 'members', who, 1)
-  const baseKey = keyFor(options, who)
   const rows = matrixView(data.x, who).n
   const evaluation = options.evaluation
   return {
     name: 'deep-ensemble',
     config: { estimator: estimator.name, members: count, bootstrap: options.bootstrap ?? false },
-    schema: channels({
-      metrics: {
-        'member/index': { description: deepEnsembleChannels['member/index'].description, quantity: 'progress' },
-        'ensemble/disagreement': { description: deepEnsembleChannels['ensemble/disagreement'].description },
-      },
-    }),
+    schema: channelSchema(deepEnsembleChannels),
     init: () => ({ members: [], disagreement: 0 }),
-    step: (s) => {
-      const memberKey = foldIn(baseKey, s.members.length)
+    step: (s, ctx) => {
+      const memberKey = ctx.key
       const sample =
         options.bootstrap === true ? takeData(data, toFlat(bootstrapIndices(foldIn(memberKey, 1), rows))) : data
       const fitted = estimator.fit(sample, innerFitOptions(options, memberKey, options.parent))
@@ -386,7 +381,7 @@ export interface DeepEnsemble<F extends Fitted = Fitted> {
  * @example
  * ```ts
  * import { deepEnsemble } from 'omai-engine/learn'
- * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
  * import { toFlat } from 'omai-engine/tensor'
  * const mean = defineEstimator(
  *   { name: 'mean', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: (d) => ({ m: d.y.reduce((a, b) => a + b, 0) / d.y.length }), methods: (p) => ({ predict: (x) => x.map(() => p.m) }) },
@@ -430,7 +425,7 @@ export function disagreement(members: readonly TensorLike[]): number[] {
 export type StochasticPassOutput = TensorLike | { readonly mean: TensorLike; readonly variance?: TensorLike }
 
 /** Options of {@link mcDropoutPredict} and {@link mcDropoutAlgorithm}. */
-export interface McDropoutOptions extends FitOptions {
+export interface McDropoutOptions extends CallOptions {
   /** Number of stochastic forward passes T (default 20). */
   readonly passes?: number
   /** Task kind: `'auto'`, `'regression'` or `'classification'`. */
@@ -487,11 +482,11 @@ export interface McDropoutChannels {
  * ```
  */
 export const mcDropoutChannels: ChannelTable<McDropoutChannels> = {
-  'pass/index': stepChannels.integer('stochastic forward pass index'),
-  'predictive/convergence': stepChannels.real('max absolute change in predictive mean', 'lower'),
-  'pass/prediction': stepChannels.float64('prediction of the latest stochastic pass', '...'),
-  'predictive/mean': stepChannels.float64('running predictive mean', '...'),
-  'predictive/variance': stepChannels.float64('running total predictive variance', '...'),
+  'pass/index': stepChannels.integer('stochastic forward pass index', undefined, 'progress'),
+  'predictive/convergence': stepChannels.real('max absolute change in predictive mean', 'lower', 'change'),
+  'pass/prediction': withRole('state', stepChannels.float64('prediction of the latest stochastic pass', '...')),
+  'predictive/mean': withRole('state', stepChannels.float64('running predictive mean', '...')),
+  'predictive/variance': withRole('state', stepChannels.float64('running total predictive variance', '...')),
 }
 
 /**
@@ -509,34 +504,19 @@ export const mcDropoutChannels: ChannelTable<McDropoutChannels> = {
  * import { mcDropoutAlgorithm } from 'omai-engine/learn'
  * import { key, normal } from 'omai-engine/random'
  * import { runAlgorithm } from 'omai-engine/trace'
- * const alg = mcDropoutAlgorithm((k) => normal(k, [2]), { passes: 4, key: key(0) })
+ * const alg = mcDropoutAlgorithm((k) => normal(k, [2]), { passes: 4 })
  * runAlgorithm(alg, { maxSteps: 4, key: key(0) }).state.samples.length // => 4
  * ```
  */
 export function mcDropoutAlgorithm(
   forward: (key: Key) => StochasticPassOutput,
-  options: McDropoutOptions = {},
+  options: Omit<McDropoutOptions, 'key' | 'ctx'> = {},
 ): Algorithm<McDropoutState, keyof McDropoutChannels> {
   const passes = integerOption(options.passes ?? 20, 'passes', 'mcDropoutPredict', 1)
-  const baseKey = keyFor(options, 'mcDropoutPredict')
   return {
     name: 'mc-dropout',
     config: { passes, kind: options.kind ?? 'auto' },
-    schema: channels({
-      metrics: {
-        'pass/index': { description: mcDropoutChannels['pass/index'].description, quantity: 'progress' },
-        'predictive/convergence': {
-          description: mcDropoutChannels['predictive/convergence'].description,
-          direction: 'lower',
-          quantity: 'change',
-        },
-      },
-      tensors: {
-        'pass/prediction': { role: 'state', description: mcDropoutChannels['pass/prediction'].description },
-        'predictive/mean': { role: 'state', description: mcDropoutChannels['predictive/mean'].description },
-        'predictive/variance': { role: 'state', description: mcDropoutChannels['predictive/variance'].description },
-      },
-    }),
+    schema: channelSchema(mcDropoutChannels),
     init: () => ({
       t: 0,
       samples: [],
@@ -547,8 +527,8 @@ export function mcDropoutAlgorithm(
       varSum: new Float64Array(0),
       deltaMean: 0,
     }),
-    step: (s) => {
-      const passKey = foldIn(baseKey, s.t)
+    step: (s, ctx) => {
+      const passKey = ctx.key
       const { mean, variance } = unpackPass(forward(passKey))
       const flat = Float64Array.from(toFlat(mean))
       const n = flat.length

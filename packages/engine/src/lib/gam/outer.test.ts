@@ -148,7 +148,7 @@ describe('the slot, the state and the estimator', () => {
   })
 
   it('is selectable on the estimator and gives the posterior band and summary of the outer fit', () => {
-    const fitted = gam.with({ family: poisson(), terms: [s(0, { k: 10 })], iteration: 'outer' }).fit({ x, y: counts })
+    const fitted = gam({ family: poisson(), terms: [s(0, { k: 10 })], iteration: 'outer' }).fit({ x, y: counts })
     expect(fitted.smoothingParameters.length).toBe(1)
     expect(fitted.summary().smooth[0]?.pValue).toBeLessThan(1e-6)
     expect(fitted.predictionBand(x).lower.length).toBe(n)

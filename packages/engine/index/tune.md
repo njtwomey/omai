@@ -10,7 +10,7 @@ Parameter selection for anything, Optuna style: studies of trials over spaces, o
 - structure `study.ts` (file): Studies and trials: the record of a parameter search. `src/lib/tune/study.ts:1` `omai-engine/tune`
 
 - function `averageRank`: Order the candidates of a table of losses by their rank averaged over the tasks. `src/lib/tune/portfolio.ts:317` `omai-engine/tune`
-- function `estimatorFor`: The estimator with one configuration's parameters applied. `src/lib/tune/estimators.ts:50` `omai-engine/tune`
+- function `estimatorFor`: The estimator with one configuration's parameters applied. `src/lib/tune/estimators.ts:41` `omai-engine/tune`
 - function `expectedMaxOfDraws`: Expected best score of b random draws from a pool, the tuning budget curve. `src/lib/tune/budgets.ts:71` `omai-engine/tune`
 - function `fanovaTable`: Exact functional ANOVA of a table over a grid: main effects, pair interactions and shares. `src/lib/tune/fanova-table.ts:98` `omai-engine/tune`
 - function `fitForestSurrogate`: Random-forest surrogate with a mean and spread, for Bayesian optimisation. `src/lib/tune/forest-surrogate.ts:101` `omai-engine/tune`

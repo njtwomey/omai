@@ -7,7 +7,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { type Generated, type ImageData, imageDims, requireImages, withLatents } from '../data/index.ts'
-import { foldIn, type Key, uniform } from '../random/index.ts'
+import { type Key, uniform } from '../random/index.ts'
 import {
   arange,
   concat,
@@ -301,12 +301,12 @@ function boxRows(items: readonly AnnotatedImage[]): Tensor<'float64'> {
  * import { runAlgorithm } from 'omai-engine/trace'
  * import { randAugmentAlgorithm } from 'omai-engine/vision'
  * const d = asGenerated(images([[[0, 1], [1, 0]]]))
- * runAlgorithm(randAugmentAlgorithm(d, { operations: 3, key: key(0) }), { maxSteps: 3 }).state.operations[0].length // => 3
+ * runAlgorithm(randAugmentAlgorithm(d, { operations: 3 }), { key: key(0), maxSteps: 3 }).state.operations[0].length // => 3
  * ```
  */
 export function randAugmentAlgorithm(
   input: Generated,
-  options: RandAugmentOptions,
+  options: Omit<RandAugmentOptions, 'key'>,
 ): Algorithm<RandAugmentState, keyof RandAugmentChannels> {
   const { data } = requireImages(input, 'randAugment')
   const { n, h, w } = imageDims(data)
@@ -339,7 +339,7 @@ export function randAugmentAlgorithm(
     },
     step: (state, ctx) => {
       if (state.step >= count) return state
-      const draws = toFlat(uniform(foldIn(options.key, state.step), [n, 2])) as readonly number[]
+      const draws = toFlat(uniform(ctx.key, [n, 2])) as readonly number[]
       const picked = state.items.map((_, i) => {
         const operation = choices[Math.min(choices.length - 1, Math.floor((draws[2 * i] as number) * choices.length))]
         const name = operation as AugmentOperation
@@ -404,6 +404,7 @@ export function randAugmentAlgorithm(
 export function withRandAugment(input: Generated, options: RandAugmentOptions & TraceTarget): Generated<ImageData> {
   const { data } = requireImages(input, 'withRandAugment')
   const state = runAlgorithm(randAugmentAlgorithm(input, options), {
+    key: options.key,
     maxSteps: (options.operations ?? 2) + 1,
     ...traceTarget(options),
   }).state

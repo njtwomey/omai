@@ -8,13 +8,20 @@
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
+import { type Chain, type ObservableEstimator, observable } from '../estimator/bases/observable.ts'
+import {
+  type Estimator,
+  type EstimatorKind,
+  type Fitted,
+  type Holding,
+  holding,
+  type LearnData,
+} from '../estimator/estimator.ts'
+import { fromView, hstackViews, type MatrixView, matrixView } from '../estimator/validation.ts'
 import { type Key, permutation } from '../random/index.ts'
 import { fromStorage, stack, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import { confidence, matrix, type StagedState, stagedAlgorithm } from './_staged.ts'
-import { type Chain, type ObservableEstimator, observable } from './bases/observable.ts'
 import { OUTPUTS_PREDICT, PROBLEM_FIT, type ProblemFitChannels, type ProblemPredictChannels } from './channels.ts'
-import { type Estimator, type EstimatorKind, type Fitted, type Holding, holding, type LearnData } from './estimator.ts'
-import { fromView, hstackViews, type MatrixView, matrixView } from './validation.ts'
 
 /** How a chain passes an earlier output on as a feature: the prediction, or the base's score. */
 export type ChainMethod = 'predict' | 'predict_proba' | 'decision_function'

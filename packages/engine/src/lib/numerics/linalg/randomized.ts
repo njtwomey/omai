@@ -8,7 +8,8 @@
  */
 
 import { minOf, OmaiError } from '../../base/index.ts'
-import { foldIn, type Key, key as makeKey, normal, uniform } from '../../random/index.ts'
+import { resolveKey } from '../../context/index.ts'
+import { foldIn, type Key, normal, uniform } from '../../random/index.ts'
 import {
   concreteOrThrow,
   fromStorage,
@@ -52,7 +53,7 @@ export interface RandomizedOptions {
 export function randomizedRangeFinder(a: TensorLike, size: number, options: RandomizedOptions = {}): Value {
   const [m] = promoteFloat(a) as [Value]
   const n = m.shape[1] ?? 0
-  const k = options.key ?? makeKey(0)
+  const k = resolveKey(options, 'randomizedRangeFinder')
   let q = qr(matmul(m, normal(k, [n, size]))).q
   for (let i = 0; i < (options.powerIterations ?? 4); i++) {
     q = qr(matmul(mT(m), q)).q
@@ -226,7 +227,7 @@ export function hutchinsonTrace(
   const samples = options.samples ?? 100
   const values: number[] = []
   for (let s = 0; s < samples; s++) {
-    const z = rademacher(foldIn(options.key ?? makeKey(0), s), n)
+    const z = rademacher(foldIn(resolveKey(options, 'hutchinsonTrace'), s), n)
     const y = matvec(z)
     values.push(z.reduce((acc, v, i) => acc + v * (y[i] ?? 0), 0))
   }
@@ -259,7 +260,7 @@ export function stochasticLogdet(
   const samples = options.samples ?? 30
   const values: number[] = []
   for (let s = 0; s < samples; s++) {
-    const z = rademacher(foldIn(options.key ?? makeKey(0), s), n)
+    const z = rademacher(foldIn(resolveKey(options, 'stochasticLogdet'), s), n)
     const { alpha, beta } = lanczos(matvec, z, steps)
     const m = alpha.length
     const t = new Float64Array(m * m)

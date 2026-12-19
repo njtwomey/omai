@@ -3,7 +3,7 @@ import { nutsMethod, sviMethod } from 'omai-engine/probprog/inference'
 import { defineModel } from 'omai-engine/probprog/model'
 import * as d from 'omai-engine/probprog/model/dists'
 import { type SbcMethod, sbcMethod } from 'omai-engine/probprog/validation'
-import { foldIn, type Key, key, normal } from 'omai-engine/random'
+import { foldIn, type Key, normal } from 'omai-engine/random'
 import { toFlat } from 'omai-engine/tensor'
 import { session } from 'omai-engine/trace'
 import type { AnytimeRunSpec } from '../../../shared/useAnytimeRuns.ts'
@@ -106,7 +106,6 @@ export function calibrationRuns(): AnytimeRunSpec<Kept>[] {
       name: `sbc-${m.id}`,
       numRanks: RANKS,
       replications: REPLICATIONS,
-      key: key(2026),
       nullSimulations: 400,
       simulate,
       fit: (y, k) => m.fit(y, k),
@@ -116,6 +115,7 @@ export function calibrationRuns(): AnytimeRunSpec<Kept>[] {
       id: m.id,
       label: m.label,
       method,
+      seed: 2026,
       derive: (_s, x) => {
         const result = method.result(x.state as never)
         return { record: result === undefined ? undefined : sbcRun(result), done: (x.state as { done: number }).done }

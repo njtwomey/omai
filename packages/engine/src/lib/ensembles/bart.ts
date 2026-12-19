@@ -16,7 +16,8 @@ import {
   observable,
   type RegressorAnswers,
   targetVector,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { lstsq } from '../numerics/linalg/index.ts'
 import { chisquare, foldIn, type Key, key as keyOf, normal, uniform } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
@@ -485,7 +486,7 @@ export function bartAlgorithm(data: LearnData, options: BartOptions = {}): Algor
       }
     },
     step: (s, ctx) => {
-      const sweep = options.key === undefined ? ctx.key : foldIn(options.key, s.iteration)
+      const sweep = ctx.key
       const variance = s.sigma ** 2
       const fits = [...(unstack(s.fits, 0) as F[])]
       let total = s.total
@@ -653,78 +654,82 @@ const bartChain =
  * // A step in the first feature; the second is noise.
  * const x = Array.from({ length: 40 }, (_, i) => [i / 39, (i * 17) % 40])
  * const y = x.map(([a = 0]) => (a > 0.5 ? 1 : 0))
- * const fitted = bart.with({ trees: 10, burn: 50, draws: 50 }).fit({ x, y })
+ * const fitted = bart({ trees: 10, burn: 50, draws: 50 }).fit({ x, y })
  * const [low = 0, high = 0] = toFlat(fitted.predict([[0.2, 3], [0.8, 3]]))
  * high - low > 0.8 // => true
  * ```
  */
-export const bart: ObservableEstimator<
-  BartHyper,
-  BartState,
-  BartParams,
-  BartVerbs,
-  never,
-  RegressorAnswers,
-  BartFitChannels,
-  BartPredictChannels
-> = observable<
-  BartHyper,
-  BartState,
-  BartParams,
-  BartVerbs,
-  never,
-  RegressorAnswers,
-  BartFitChannels,
-  BartPredictChannels
->({
-  name: 'ensembles/bart',
-  kind: 'regressor',
-  defaults: {
-    trees: 50,
-    k: 2,
-    nu: 3,
-    q: 0.9,
-    alpha: 0.95,
-    beta: 2,
-    burn: 100,
-    draws: 200,
-    sigma: null,
-    seed: 0,
-  },
-  hyperSpace: (h) =>
-    dict({
-      trees: int(1, Math.max(200, h.trees), { default: h.trees, label: 'trees' }),
-      k: real(0.5, Math.max(5, h.k), { default: h.k, label: 'leaf shrinkage' }),
-      burn: int(0, Math.max(1000, h.burn), { default: h.burn, label: 'burn-in sweeps' }),
-      draws: int(1, Math.max(1000, h.draws), { default: h.draws, label: 'kept draws' }),
+export const bart: EstimatorFactory<
+  ObservableEstimator<
+    BartHyper,
+    BartState,
+    BartParams,
+    BartVerbs,
+    never,
+    RegressorAnswers,
+    BartFitChannels,
+    BartPredictChannels
+  >
+> = estimatorFactory(
+  observable<
+    BartHyper,
+    BartState,
+    BartParams,
+    BartVerbs,
+    never,
+    RegressorAnswers,
+    BartFitChannels,
+    BartPredictChannels
+  >({
+    name: 'ensembles/bart',
+    kind: 'regressor',
+    defaults: {
+      trees: 50,
+      k: 2,
+      nu: 3,
+      q: 0.9,
+      alpha: 0.95,
+      beta: 2,
+      burn: 100,
+      draws: 200,
+      sigma: null,
+      seed: 0,
+    },
+    hyperSpace: (h) =>
+      dict({
+        trees: int(1, Math.max(200, h.trees), { default: h.trees, label: 'trees' }),
+        k: real(0.5, Math.max(5, h.k), { default: h.k, label: 'leaf shrinkage' }),
+        burn: int(0, Math.max(1000, h.burn), { default: h.burn, label: 'burn-in sweeps' }),
+        draws: int(1, Math.max(1000, h.draws), { default: h.draws, label: 'kept draws' }),
+      }),
+    algorithm: (data, h) => bartAlgorithm(data, { ...h, key: keyOf(h.seed) }),
+    maxSteps: (h) => h.burn + h.draws,
+    params: (s, data): BartParams => {
+      const p = prepare(data)
+      // A run stopped before any draw was kept answers with its last trees.
+      const last: BartDraw = {
+        trees: s.trees.map((t) => ({ splits: t.splits, values: t.values })),
+        sigma: s.sigma * p.range,
+      }
+      return { draws: s.draws.length > 0 ? s.draws : [last], middle: p.middle, range: p.range, nFeatures: p.d }
+    },
+    channels: { fit: FIT, predict: PREDICT },
+    chain: bartChain,
+    verbs: (p, _h, chain) => ({
+      predict: (x) => chain(x).answers.predicted(),
+      predictDraws: (x) => chain(x).channels['query/draws'](),
+      predictWithStd: (x) => {
+        const c = chain(x)
+        return { mean: c.answers.predicted(), std: c.channels['query/std']() }
+      },
+      score: (data) => {
+        const truth = tensor(Array.from(targetVector(data.y ?? [], WHO))) as F
+        const residual = item(sum(square(sub(truth, chain(data.x).answers.predicted())))) as number
+        const total = item(sum(square(sub(truth, mean(truth))))) as number
+        return total === 0 ? 0 : 1 - residual / total
+      },
+      sigmaTrace: tensor(p.draws.map((d) => d.sigma)),
+      variableCounts: stack(p.draws.map((d) => splitCounts(d.trees, p.nFeatures))) as Tensor,
     }),
-  algorithm: (data, h) => bartAlgorithm(data, { ...h, key: keyOf(h.seed) }),
-  maxSteps: (h) => h.burn + h.draws,
-  params: (s, data): BartParams => {
-    const p = prepare(data)
-    // A run stopped before any draw was kept answers with its last trees.
-    const last: BartDraw = {
-      trees: s.trees.map((t) => ({ splits: t.splits, values: t.values })),
-      sigma: s.sigma * p.range,
-    }
-    return { draws: s.draws.length > 0 ? s.draws : [last], middle: p.middle, range: p.range, nFeatures: p.d }
-  },
-  channels: { fit: FIT, predict: PREDICT },
-  chain: bartChain,
-  verbs: (p, _h, chain) => ({
-    predict: (x) => chain(x).answers.predicted(),
-    predictDraws: (x) => chain(x).channels['query/draws'](),
-    predictWithStd: (x) => {
-      const c = chain(x)
-      return { mean: c.answers.predicted(), std: c.channels['query/std']() }
-    },
-    score: (data) => {
-      const truth = tensor(Array.from(targetVector(data.y ?? [], WHO))) as F
-      const residual = item(sum(square(sub(truth, chain(data.x).answers.predicted())))) as number
-      const total = item(sum(square(sub(truth, mean(truth))))) as number
-      return total === 0 ? 0 : 1 - residual / total
-    },
-    sigmaTrace: tensor(p.draws.map((d) => d.sigma)),
-    variableCounts: stack(p.draws.map((d) => splitCounts(d.trees, p.nFeatures))) as Tensor,
   }),
-})
+)

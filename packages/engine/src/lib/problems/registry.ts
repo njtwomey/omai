@@ -6,7 +6,8 @@
  */
 
 import { find, type Json, matchesText, type Registry, registry } from '../base/index.ts'
-import { foldIn, type Key, key as makeKey } from '../random/index.ts'
+import { resolveKey } from '../context/index.ts'
+import { foldIn, type Key } from '../random/index.ts'
 import { optimalMoves, scrambledBoard, slidingPuzzle, solvedBoard, towersOfHanoi } from './classic-puzzles.ts'
 import { nQueens, SUDOKUS, sudoku } from './puzzles.ts'
 import { pigeonhole, plantedKSat, randomKSat, SAT_THRESHOLDS } from './sat-instances.ts'
@@ -59,7 +60,7 @@ const row = (
   solvable,
   sizeMeaning,
   defaultSize,
-  make: (o) => make(o?.size ?? defaultSize, o?.key ?? makeKey(0)),
+  make: (o) => make(o?.size ?? defaultSize, resolveKey({ key: o?.key }, name)),
 })
 
 /**

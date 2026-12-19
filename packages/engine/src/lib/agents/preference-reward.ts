@@ -7,7 +7,8 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { type LearnData, type ObservableEstimator, observable } from '../learn/index.ts'
+import { resolveKey } from '../context/index.ts'
+import { type LearnData, type ObservableEstimator, observable } from '../estimator/index.ts'
 import { cholesky, solve } from '../numerics/linalg/index.ts'
 import {
   analyticObjective,
@@ -388,7 +389,7 @@ export function selectQuery(
       // Posterior samples w_k = weights + L^-T z_k with A = L L', so that their covariance is A^-1.
       const draws = solve(
         transpose(cholesky(a)),
-        normal(options.key ?? makeKey(0), [model.weights.length, options.samples ?? 200]),
+        normal(resolveKey(options, 'selectQuery'), [model.weights.length, options.samples ?? 200]),
       )
       const margins = add(matmul(c, draws), matmul(c, tensor(model.weights.map((w) => [w]))))
       const removedIfFirst = toFlat(sum(sigmoid(neg(margins)), 1))

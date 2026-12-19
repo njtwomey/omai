@@ -114,7 +114,7 @@ describe('clusterThenLabel', () => {
 
 describe('clusterThenLabelClassifier', () => {
   it('classifies the unlabelled rows of each clump by the one labelled row in it', () => {
-    const f = clusterThenLabelClassifier.with({ regCovar: 1e-4, tol: 1e-9 }).fit({ x, y }, { key: key(0) })
+    const f = clusterThenLabelClassifier({ regCovar: 1e-4, tol: 1e-9 }).fit({ x, y }, { key: key(0) })
     expect(f.transduction).toEqual([0, 0, 0, 0, 0, 1, 1, 1, 1, 1])
     expect(toFlat(f.predict([[1], [9], [-3], [14]]))).toEqual([0, 1, 0, 1])
     expect([...f.clusterClass].sort()).toEqual([0, 1])
@@ -139,8 +139,8 @@ describe('clusterThenLabelClassifier', () => {
   })
 
   it('reads NaN as an unknown label, as -1', () => {
-    const a = clusterThenLabelClassifier.fit({ x, y }, { key: key(0) })
-    const b = clusterThenLabelClassifier.fit({ x, y: y.map((v) => (v < 0 ? Number.NaN : v)) }, { key: key(0) })
+    const a = clusterThenLabelClassifier().fit({ x, y }, { key: key(0) })
+    const b = clusterThenLabelClassifier().fit({ x, y: y.map((v) => (v < 0 ? Number.NaN : v)) }, { key: key(0) })
     expect(b.transduction).toEqual(a.transduction)
     expect(b.params.means).toEqual(a.params.means)
   })
@@ -148,14 +148,16 @@ describe('clusterThenLabelClassifier', () => {
   it('gives a class that spreads over two clusters the same name twice, and leaves a cluster with no label unnamed', () => {
     const rows = [[0], [0.2], [-0.2], [10], [10.2], [9.8], [20], [20.2], [19.8]]
     const labels = [0, -1, -1, 0, -1, -1, 1, -1, -1]
-    const f = clusterThenLabelClassifier
-      .with({ nComponents: 3, regCovar: 1e-3 })
-      .fit({ x: rows, y: labels }, { key: key(2) })
+    const f = clusterThenLabelClassifier({ nComponents: 3, regCovar: 1e-3 }).fit(
+      { x: rows, y: labels },
+      { key: key(2) },
+    )
     expect([...f.clusterClass].sort()).toEqual([0, 0, 1])
     expect(f.transduction).toEqual([0, 0, 0, 0, 0, 0, 1, 1, 1])
-    const lone = clusterThenLabelClassifier
-      .with({ nComponents: 3, regCovar: 1e-3 })
-      .fit({ x: rows, y: [0, -1, -1, -1, -1, -1, 1, -1, -1] }, { key: key(2) })
+    const lone = clusterThenLabelClassifier({ nComponents: 3, regCovar: 1e-3 }).fit(
+      { x: rows, y: [0, -1, -1, -1, -1, -1, 1, -1, -1] },
+      { key: key(2) },
+    )
     expect([...lone.clusterClass].sort()).toEqual([-1, 0, 1])
     // A point of the unnamed clump goes to the named clusters it is nearest to, not to a class of its own.
     expect(toFlat(lone.predict([[10]])).length).toBe(1)
@@ -164,11 +166,12 @@ describe('clusterThenLabelClassifier', () => {
   it('shows the cluster assumption failing: classes alternating inside a clump are named for one class', () => {
     const rows = [[0], [0.1], [0.2], [0.3], [0.4], [0.5], [10], [10.1], [10.2], [10.3], [10.4], [10.5]]
     const mixed = [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1]
-    const f = clusterThenLabelClassifier.with({ regCovar: 1e-3 }).fit({ x: rows, y: mixed }, { key: key(0) })
+    const f = clusterThenLabelClassifier({ regCovar: 1e-3 }).fit({ x: rows, y: mixed }, { key: key(0) })
     expect(f.params.labelledAccuracy).toBeLessThanOrEqual(0.5)
-    const clumps = clusterThenLabelClassifier
-      .with({ regCovar: 1e-3 })
-      .fit({ x: rows, y: [0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1] }, { key: key(0) })
+    const clumps = clusterThenLabelClassifier({ regCovar: 1e-3 }).fit(
+      { x: rows, y: [0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1] },
+      { key: key(0) },
+    )
     expect(clumps.params.labelledAccuracy).toBe(1)
   })
 
@@ -192,7 +195,9 @@ describe('clusterThenLabelClassifier', () => {
   })
 
   it('reports the naming through the fit channels, one value per step', () => {
-    const f = clusterThenLabelClassifier.withObservables({ fit: 'all' }).fit({ x, y }, { key: key(0) })
+    const f = clusterThenLabelClassifier()
+      .withObservables({ fit: 'all' })
+      .fit({ x, y }, { key: key(0) })
     const accuracy = toFlat(f.observed['solver/labelledAccuracy'].values)
     expect(accuracy.at(-1)).toBe(1)
     expect(f.observed['solver/mass'].values.at(-1)?.shape).toEqual([2, 2])
@@ -201,11 +206,11 @@ describe('clusterThenLabelClassifier', () => {
   })
 
   it('revives from its parameters and refuses missing labels, a fit with none and labels of the wrong length', () => {
-    const f = clusterThenLabelClassifier.fit({ x, y }, { key: key(0) })
-    const again = clusterThenLabelClassifier.revive(JSON.parse(JSON.stringify(f.params)))
+    const f = clusterThenLabelClassifier().fit({ x, y }, { key: key(0) })
+    const again = clusterThenLabelClassifier().revive(JSON.parse(JSON.stringify(f.params)))
     expect(toFlat(again.predict([[1], [9]]))).toEqual([0, 1])
-    expect(code(() => clusterThenLabelClassifier.fit({ x }, { key: key(0) }))).toBe('value')
-    expect(code(() => clusterThenLabelClassifier.fit({ x, y: x.map(() => -1) }, { key: key(0) }))).toBe('value')
-    expect(code(() => clusterThenLabelClassifier.fit({ x, y: [0, 1] }, { key: key(0) }))).toBe('shape')
+    expect(code(() => clusterThenLabelClassifier().fit({ x }, { key: key(0) }))).toBe('value')
+    expect(code(() => clusterThenLabelClassifier().fit({ x, y: x.map(() => -1) }, { key: key(0) }))).toBe('value')
+    expect(code(() => clusterThenLabelClassifier().fit({ x, y: [0, 1] }, { key: key(0) }))).toBe('shape')
   })
 })

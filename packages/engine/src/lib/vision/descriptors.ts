@@ -7,7 +7,8 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { type Key, key as makeKey, normal } from '../random/index.ts'
+import { resolveKey } from '../context/index.ts'
+import { type Key, normal } from '../random/index.ts'
 import { image } from '../signal/index.ts'
 import { fromStorage, primalOf, type TensorLike, toFlat } from '../tensor/index.ts'
 import { greyOf } from './_image.ts'
@@ -132,7 +133,7 @@ export function briefPattern(
     throw new OmaiError('value', 'briefPattern: bits % 8 = 0')
   const size = options.patchSize ?? 31
   const half = Math.floor(size / 2)
-  const g = toFlat(normal(options.key ?? makeKey(0), [bits * 4]))
+  const g = toFlat(normal(resolveKey(options, 'briefPattern'), [bits * 4]))
   const clip = (v: number): number => Math.max(-half, Math.min(half, Math.round((v * size) / 5)))
   return Array.from({ length: bits }, (_, i) => [
     clip(g[4 * i] ?? 0),

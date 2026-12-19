@@ -53,21 +53,19 @@ export const svgpViFitter: ViFitter = (target, request) => {
   )
     return { refused: `the target '${target.name}' does not carry the data of a Gaussian process regression` }
   const rows = reshape(tensor(x), [x.length, 1]) as Value
-  const fitted = svgp
-    .with({
-      kernel: scaleKernel(rbfKernel({ lengthScale }), variance),
-      likelihood: svgpLikelihoodConfig({ kind: 'gaussian', noise: noise ** 2 }),
-      inducing,
-      whiten: true,
-      batch: 0,
-      natural: true,
-      naturalRate: 0.1,
-      optimiseKernel: false,
-      optimiseInducing: false,
-      optimiseLikelihood: false,
-      maxIter: request.steps,
-    })
-    .fit({ x: rows, y: tensor(y) }, { explain: false, key: makeKey(request.seed) })
+  const fitted = svgp({
+    kernel: scaleKernel(rbfKernel({ lengthScale }), variance),
+    likelihood: svgpLikelihoodConfig({ kind: 'gaussian', noise: noise ** 2 }),
+    inducing,
+    whiten: true,
+    batch: 0,
+    natural: true,
+    naturalRate: 0.1,
+    optimiseKernel: false,
+    optimiseInducing: false,
+    optimiseLikelihood: false,
+    maxIter: request.steps,
+  }).fit({ x: rows, y: tensor(y) }, { explain: false, key: makeKey(request.seed) })
   const latent = fitted.latent(rows)
   return {
     engine: 'svgp',

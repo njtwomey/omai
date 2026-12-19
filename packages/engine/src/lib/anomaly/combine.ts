@@ -7,19 +7,20 @@
  */
 
 import { type Json, maxOf, minOf, OmaiError } from '../base/index.ts'
-import { type AnomalyScores, anomalyScores, type Exposition } from '../exposition/index.ts'
 import {
   decisionSurfaceOf,
   type Fitted,
   type LearnData,
+  labelTensor,
   matrixView,
   type ObservableEstimator,
   type OutlierAnswers,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
+import { type AnomalyScores, anomalyScores, type Exposition } from '../exposition/index.ts'
 import { special } from '../numerics/index.ts'
 import { type Key, permutation } from '../random/index.ts'
 import { fitGpd, peaksOverThreshold, quantile, ranksOf } from '../stats/index.ts'
-import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import { asTensor, fromStorage, greater, type Tensor, type TensorLike, toFlat, where } from '../tensor/index.ts'
 import type { DetectorFitChannels } from './channels.ts'
 
 /** The fitted parameters of a detector over a fit of something else: plain JSON, enough to score new rows. */
@@ -69,6 +70,24 @@ export interface OutlierVerbs {
 }
 
 /**
+ * The outlier flags of scores against a threshold, in the label dtype: `-1` for a score above it (an outlier), `1`
+ * otherwise.
+ *
+ * @param scores - The anomaly scores, larger for stranger rows.
+ * @param threshold - The score above which a row is an outlier.
+ * @returns The flags, a `float64` vector.
+ * @example
+ * ```ts
+ * import { outlierFlags } from 'omai-engine/anomaly'
+ * import { toFlat } from 'omai-engine/tensor'
+ * toFlat(outlierFlags([0.1, 2, 0.5], 1)) // => [1, -1, 1]
+ * ```
+ */
+export function outlierFlags(scores: TensorLike, threshold: number): Tensor {
+  return labelTensor(where(greater(asTensor(scores), threshold), -1, 1))
+}
+
+/**
  * Build the standard outlier verbs (`scoreSamples`, `decisionFunction`, `predict`, `nFeaturesIn`) of a scorer with a
  * threshold.
  *
@@ -89,14 +108,7 @@ export function outlierVerbs(scores: (x: TensorLike) => number[], threshold: num
   return {
     scoreSamples: (x) => vec(scores(x)),
     decisionFunction: (x) => vec(scores(x).map((s) => threshold - s)),
-    predict: (x) => {
-      const s = scores(x)
-      return fromStorage(
-        Int32Array.from(s, (v) => (v > threshold ? -1 : 1)),
-        [s.length],
-        'int32',
-      )
-    },
+    predict: (x) => outlierFlags(scores(x), threshold),
     nFeaturesIn: d,
   }
 }

@@ -7,8 +7,8 @@
  */
 
 import { maxOf, minOf, OmaiError } from '../../base/index.ts'
+import { matrixView } from '../../estimator/validation.ts'
 import { fromStorage, type Tensor, type TensorLike } from '../../tensor/index.ts'
-import { matrixView } from '../validation.ts'
 
 /** A statistic of a set of values. */
 export type Aggregate = 'mean' | 'sum' | 'min' | 'max' | 'std' | 'median' | 'count'

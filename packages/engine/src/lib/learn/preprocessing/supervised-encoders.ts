@@ -7,6 +7,10 @@
  */
 
 import { OmaiError, quantileOf } from '../../base/index.ts'
+import { resolveKey } from '../../context/index.ts'
+import { NO_CHANNELS, type NoChannels, type TransformerAnswers } from '../../estimator/bases/observable.ts'
+import { observableEstimator } from '../../estimator/bases/observable-direct.ts'
+import { encodeLabels, fromView, matrixView, targetVector } from '../../estimator/validation.ts'
 import { dict, real, type Space } from '../../space/index.ts'
 import {
   add,
@@ -41,11 +45,8 @@ import {
   where,
   zeros,
 } from '../../tensor/index.ts'
-import { inputNames, keyFor, recordedFit } from '../_shared.ts'
-import { NO_CHANNELS, type NoChannels, type TransformerAnswers } from '../bases/observable.ts'
-import { observableEstimator } from '../bases/observable-direct.ts'
+import { inputNames } from '../_shared.ts'
 import { kFold, type Splitter, splitIndices, stratifiedKFold } from '../model-selection/splitters.ts'
-import { encodeLabels, fromView, matrixView, targetVector } from '../validation.ts'
 import { categoryCodeTensor } from './_categories.ts'
 import { CATEGORY_CODE_PREDICT, type CategoryCodePredictChannels } from './channels.ts'
 import { type EncoderEstimator, type EncoderVerbs, type FeatureCategories, fitCategories } from './encoders.ts'
@@ -179,7 +180,7 @@ function statisticEncoder<H extends object, P extends CategoryStatisticParams>(
   label: string,
   chosen: H,
   hyperSpace: (h: H) => Space,
-  fit: (x: unknown, y: Float64Array, h: H, options: Parameters<typeof keyFor>[0]) => P,
+  fit: (x: unknown, y: Float64Array, h: H, options: Parameters<typeof resolveKey>[0]) => P,
 ): EncoderEstimator<H, P, CategoryCodePredictChannels> {
   type Hyper = H & Readonly<Record<string, unknown>>
   return observableEstimator<Hyper, P, EncoderVerbs, TransformerAnswers, NoChannels, CategoryCodePredictChannels>(
@@ -189,10 +190,10 @@ function statisticEncoder<H extends object, P extends CategoryStatisticParams>(
       defaults: chosen as Hyper,
       channels: { fit: NO_CHANNELS, predict: CATEGORY_CODE_PREDICT },
       hyperSpace,
-      fit: recordedFit(name, (data, h, options) => {
+      fit: (data, h, options) => {
         const n = matrixView(data.x, label, { allowNaN: true }).n
         return fit(data.x, targetVector(data.y ?? [], label, n), h, options)
-      }),
+      },
       chain: (p) => {
         return (x, step) => {
           const rows = step('rows', () => matrixView(x, label, { allowNaN: true, nFeatures: p.features.length }))
@@ -344,7 +345,7 @@ export function weightOfEvidenceEncoder(
             splitIndices(
               h.cv ?? stratifiedKFold(h.nSplits, { shuffle: true }),
               { n: found.n, y: labels.codes },
-              keyFor(options, label),
+              resolveKey(options, label),
             ),
           ),
         ) as number[][],
@@ -471,7 +472,7 @@ export function quantileEncoder(
         counts: found.codes.map((codes, j) => toFlat(countsOf(codes, found.features[j]?.categories.length ?? 0))),
         trainEncoded: toArray(
           trainingEncoding(statistic, found, encodings, h, () =>
-            splitIndices(h.cv ?? kFold(h.nSplits, { shuffle: true }), { n: found.n }, keyFor(options, label)),
+            splitIndices(h.cv ?? kFold(h.nSplits, { shuffle: true }), { n: found.n }, resolveKey(options, label)),
           ),
         ) as number[][],
       }

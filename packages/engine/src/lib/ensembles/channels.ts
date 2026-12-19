@@ -7,7 +7,7 @@
  * @index structure The channels of the ensembles.
  */
 
-import type { RegressorAnswers } from '../learn/bases/observable.ts'
+import type { RegressorAnswers } from '../estimator/bases/observable.ts'
 import type { Tensor } from '../tensor/index.ts'
 import {
   type ChannelTable,

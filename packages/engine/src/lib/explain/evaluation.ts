@@ -7,10 +7,10 @@
  */
 
 import { maxOf, OmaiError } from '../base/index.ts'
-import { keyFor } from '../learn/_shared.ts'
-import type { Estimator, LearnData } from '../learn/estimator.ts'
+import { resolveKey } from '../context/index.ts'
+import type { Estimator, LearnData } from '../estimator/estimator.ts'
+import { matrixView } from '../estimator/validation.ts'
 import { type Scoring, scorersOf } from '../learn/scoring.ts'
-import { matrixView } from '../learn/validation.ts'
 import { foldIn, type Key, permutation, uniform } from '../random/index.ts'
 import { fromStorage, type TensorLike, toFlat } from '../tensor/index.ts'
 import { baselineRows, targetOutputs } from './_outputs.ts'
@@ -168,7 +168,7 @@ export function faithfulnessCorrelation(
   checkAttributions(attributions, m.n, m.d, 'faithfulnessCorrelation')
   const size = Math.min(m.d, Math.max(1, options.subsetSize ?? Math.round(m.d / 4)))
   const runs = options.nRuns ?? 50
-  const key = options.key ?? keyFor({}, 'faithfulnessCorrelation')
+  const key = resolveKey(options, 'faithfulnessCorrelation')
   const base = baselineRows(options.baseline, m.n, m.d, 'faithfulnessCorrelation')
   const fx = targetOutputs(predict, Float64Array.from(m.data), m.n, m.d, options.target)
   return Array.from({ length: m.n }, (_, i) => {
@@ -258,7 +258,7 @@ export interface RoarOptions {
  * @example
  * ```ts
  * import * as explain from 'omai-engine/explain'
- * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
  * import { tensor } from 'omai-engine/tensor'
  * // A model that predicts the first column: removing it first ruins the score at once.
  * const first = defineEstimator({ name: 'first', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: () => ({ predict: (x) => tensor(x.map((r) => r[0])) }) }, {})
@@ -332,7 +332,7 @@ function perturbations(
   checkAttributions(base, m.n, m.d, who)
   const ns = options.nSamples ?? 10
   const r = options.radius ?? 0.1
-  const key = options.key ?? keyFor({}, who)
+  const key = resolveKey(options, who)
   const samples = Array.from({ length: m.n }, (_, i) => {
     const u = toFlat(uniform(foldIn(key, i), [ns, m.d]))
     const z = Array.from({ length: ns }, (_, s) =>

@@ -160,7 +160,8 @@ describe('squareAlgorithm', () => {
     )
     expect(r.success).toEqual([true, true, true])
     close(r.distance, [0.6, 0.6, 0.6])
-    expect(r.queries).toEqual([1, 1, 8])
+    // The third input took 8 queries when the squares were drawn from the key given to the attack; 5 from the step keys.
+    expect(r.queries).toEqual([1, 1, 5])
   })
 
   it('resumes from a JSON checkpoint', () => {
@@ -168,10 +169,10 @@ describe('squareAlgorithm', () => {
   })
 
   it('spends queries only on inputs not yet fooled, and never loses margin', () => {
-    const hard = { epsilon: 0.2, queries: 25, key: key(1) }
+    const hard = { epsilon: 0.2, queries: 25 }
     const a = NN.squareAlgorithm(model, x, y, hard)
     let s = a.init(key(0))
-    const ctx = { log: () => {}, emit: () => {}, wants: () => false } as never
+    const ctx = { key: key(1), log: () => {}, emit: () => {}, wants: () => false } as never
     for (let q = 0; q < 25 && a.done?.(s, undefined as never) === undefined; q++) {
       const next = a.step(s, ctx)
       for (const [i, m] of next.margins.entries()) expect(m).toBeGreaterThanOrEqual(s.margins[i] as number)
@@ -213,7 +214,7 @@ const stepped: readonly (readonly [string, number, (m: NN.LogitsFunction) => Alg
   ['pgdAlgorithm', 6, (m) => NN.pgdAlgorithm(m, x, y, { epsilon: 0.2, steps: 6 })],
   ['pgdAlgorithm, margin loss', 6, (m) => NN.pgdAlgorithm(m, x, y, { epsilon: 0.2, steps: 6, loss: 'margin' })],
   ['carliniWagnerAlgorithm', 30, (m) => NN.carliniWagnerAlgorithm(m, x, y, { steps: 30, c: 5 })],
-  ['squareAlgorithm', 30, (m) => NN.squareAlgorithm(m, x, y, { epsilon: 0.2, queries: 30, key: key(0) })],
+  ['squareAlgorithm', 30, (m) => NN.squareAlgorithm(m, x, y, { epsilon: 0.2, queries: 30 })],
 ]
 
 const attacked = (s: unknown): number[][] => {

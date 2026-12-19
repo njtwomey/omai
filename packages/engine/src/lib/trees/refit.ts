@@ -8,8 +8,8 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import type { LearnData } from '../learn/estimator.ts'
-import { codesFor, matrixView, sampleWeightsOf, targetVector } from '../learn/validation.ts'
+import type { LearnData } from '../estimator/estimator.ts'
+import { codesFor, matrixView, sampleWeightsOf, targetVector } from '../estimator/validation.ts'
 import { type Criterion, impurityOf, isClassificationCriterion, nodeValue, type SplitProblem } from './criteria.ts'
 import { type FittedTree, walkTree } from './tree.ts'
 

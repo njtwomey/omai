@@ -30,26 +30,22 @@ learnGolden('mini-batch k-means algorithm against scikit-learn', 'cluster/kmeans
 learnGolden('mini-batch k-means estimator against scikit-learn', 'cluster/kmeans_minibatch', {
   fullBatch: (inputs, p) => {
     const [x, init] = inputs as [Tensor, Tensor]
-    const fit = miniBatchKMeans
-      .with({
-        nClusters: init.shape[0] ?? 1,
-        init: rowsOf(init),
-        batchSize: num(p, 'batchSize'),
-        maxIter: num(p, 'steps'),
-      })
-      .fit({ x }, { key: key(0) })
+    const fit = miniBatchKMeans({
+      nClusters: init.shape[0] ?? 1,
+      init: rowsOf(init),
+      batchSize: num(p, 'batchSize'),
+      maxIter: num(p, 'steps'),
+    }).fit({ x }, { key: key(0) })
     return { centres: fit.params.centres, labels: fit.params.labels, inertia: [fit.params.inertia] }
   },
   stream: (inputs, p) => {
     const [x, init] = inputs as [Tensor, Tensor]
-    const fit = miniBatchKMeans
-      .with({
-        nClusters: init.shape[0] ?? 1,
-        init: rowsOf(init),
-        batchSize: num(p, 'batchSize'),
-        maxIter: num(p, 'steps'),
-      })
-      .fit({ x }, { key: key(0) })
+    const fit = miniBatchKMeans({
+      nClusters: init.shape[0] ?? 1,
+      init: rowsOf(init),
+      batchSize: num(p, 'batchSize'),
+      maxIter: num(p, 'steps'),
+    }).fit({ x }, { key: key(0) })
     return { centres: fit.params.centres, labels: fit.params.labels }
   },
 })

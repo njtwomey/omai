@@ -5,22 +5,19 @@
  */
 
 import { maxOf, OmaiError, toRows } from '../base/index.ts'
+import { type Chain, type ClustererAnswers, matrixView, observable } from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { type PairwiseKernelMetric, pairwiseKernels } from '../kernels/index.ts'
-import { type Chain, type ClustererAnswers, matrixView, observable } from '../learn/index.ts'
 import { eigh } from '../numerics/linalg/index.ts'
 import { foldIn, type Key } from '../random/index.ts'
 import { choice, dict, real } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike, tensor, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
-  type ChannelTable,
-  channels,
+  channelSchema,
   divergedIfNotFinite,
   type ObservationOf,
-  type RealSteps,
   runAlgorithm,
-  stepChannels,
-  type TensorSteps,
   toleranceStop,
 } from '../trace/index.ts'
 import { centreChain, predictVerbs } from './_chains.ts'
@@ -28,14 +25,20 @@ import { clusterCount, matrixMemo, rowsTensor, smallestOfRows } from './_support
 import {
   BISECTING_FIT,
   type BisectingFitChannels,
+  type BisectingKMeansChannels,
+  bisectingKMeansChannels,
   CENTRE_PREDICT,
   type CentrePredictChannels,
   ELKAN_FIT,
+  type ElkanChannels,
   type ElkanFitChannels,
+  elkanChannels,
   KERNEL_KMEANS_FIT,
   KERNEL_PREDICT,
+  type KernelKMeansChannels,
   type KernelKMeansFitChannels,
   type KernelPredictChannels,
+  kernelKMeansChannels,
   type ObservableClusterer,
 } from './channels.ts'
 import { initialCentres, lloydAlgorithm, nearestCentres, type Rows } from './kmeans.ts'
@@ -63,36 +66,6 @@ export interface ElkanState {
   readonly shift: number
   readonly computed: number
   readonly skipped: number
-}
-
-/** What {@link elkanAlgorithm} writes. */
-export interface ElkanChannels {
-  readonly inertia: RealSteps
-  readonly moved: RealSteps
-  readonly computed: RealSteps
-  readonly skipped: RealSteps
-  readonly centres: TensorSteps<'float64'>
-  readonly labels: TensorSteps<'int32'>
-  readonly upper: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link elkanAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { elkanChannels } from 'omai-engine/cluster'
- * Object.keys(elkanChannels).length // => 7
- * ```
- */
-export const elkanChannels: ChannelTable<ElkanChannels> = {
-  inertia: stepChannels.real('sum of squared distances of the rows to their centres', 'lower'),
-  moved: stepChannels.real('squared distance the centres moved this step (none before the first step)'),
-  computed: stepChannels.real('point-to-centre distances computed this step'),
-  skipped: stepChannels.real('point-to-centre distances the bounds made unnecessary this step'),
-  centres: stepChannels.float64('the cluster centres', 'k', 'd'),
-  labels: stepChannels.int32('the nearest centre of each row', 'n'),
-  upper: stepChannels.float64('upper bound on the distance to the assigned centre', 'n'),
 }
 
 /**
@@ -136,26 +109,7 @@ export function elkanAlgorithm(
   return {
     name: 'kmeans-elkan',
     config: { k, tol: options.tol ?? 1e-4 },
-    schema: channels({
-      metrics: {
-        inertia: {
-          description: elkanChannels.inertia.description,
-          direction: 'lower',
-          quantity: 'objective',
-        },
-        moved: {
-          description: elkanChannels.moved.description,
-          quantity: 'change',
-        },
-        computed: { description: elkanChannels.computed.description },
-        skipped: { description: elkanChannels.skipped.description },
-      },
-      tensors: {
-        centres: { role: 'state', description: elkanChannels.centres.description, shape: ['k', 'd'] },
-        labels: { role: 'state', description: elkanChannels.labels.description, shape: ['n'] },
-        upper: { role: 'state', description: elkanChannels.upper.description, shape: ['n'] },
-      },
-    }),
+    schema: channelSchema(elkanChannels),
     init: () => {
       const centres = init.map((r) => [...r])
       const lower = new Array<number>(m.n * k).fill(0)
@@ -304,28 +258,6 @@ function clusterStats(
   return { centre, inertia }
 }
 
-/** What {@link bisectingKMeansAlgorithm} writes. */
-export interface BisectingKMeansChannels {
-  readonly inertia: RealSteps
-  readonly centres: TensorSteps<'float64'>
-  readonly labels: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link bisectingKMeansAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { bisectingKMeansChannels } from 'omai-engine/cluster'
- * Object.keys(bisectingKMeansChannels) // => ['inertia', 'centres', 'labels']
- * ```
- */
-export const bisectingKMeansChannels: ChannelTable<BisectingKMeansChannels> = {
-  inertia: stepChannels.real('total inertia after the split', 'lower'),
-  centres: stepChannels.float64('the cluster centres', 'c', 'd'),
-  labels: stepChannels.float64('the cluster of each row', 'n'),
-}
-
 /**
  * Bisecting k-means (sklearn.cluster.BisectingKMeans) as a traced {@link Algorithm}: one cluster, then each step splits
  * one cluster in two with 2-means, the one with the largest inertia or the most rows, until there are k. It observes
@@ -356,19 +288,7 @@ export function bisectingKMeansAlgorithm(
   return {
     name: 'bisecting-kmeans',
     config: { k, strategy },
-    schema: channels({
-      metrics: {
-        inertia: {
-          description: bisectingKMeansChannels.inertia.description,
-          direction: 'lower',
-          quantity: 'objective',
-        },
-      },
-      tensors: {
-        centres: { role: 'state', description: bisectingKMeansChannels.centres.description, shape: ['c', 'd'] },
-        labels: { role: 'state', description: bisectingKMeansChannels.labels.description, shape: ['n'] },
-      },
-    }),
+    schema: channelSchema(bisectingKMeansChannels),
     init: () => {
       const all = Array.from({ length: m.n }, (_, i) => i)
       const { centre, inertia } = clusterStats(m.data, m.d, all)
@@ -451,45 +371,43 @@ export interface CentroidVerbs {
  * @example
  * ```ts
  * import { bisectingKMeans } from 'omai-engine/cluster'
- * bisectingKMeans.with({ nClusters: 2 }).fit({ x: [[0], [1], [10], [11]] }).params.centres.length // => 2
+ * bisectingKMeans({ nClusters: 2 }).fit({ x: [[0], [1], [10], [11]] }).params.centres.length // => 2
  * ```
  */
-export const bisectingKMeans: ObservableClusterer<
-  BisectingKMeansHyper,
-  BisectingState,
-  CentroidParams,
-  CentroidVerbs,
-  BisectingFitChannels
-> = observable<
-  BisectingKMeansHyper,
-  BisectingState,
-  CentroidParams,
-  CentroidVerbs,
-  never,
-  ClustererAnswers,
-  BisectingFitChannels,
-  CentrePredictChannels
->({
-  name: 'cluster/bisecting-kmeans',
-  kind: 'clusterer',
-  defaults: { nClusters: 3, bisectingStrategy: 'biggest_inertia', maxIter: 300, nInit: 1 },
-  hyperSpace: (h) =>
-    dict({
-      nClusters: clusterCount(h.nClusters),
-      bisectingStrategy: choice(['biggest_inertia', 'largest_cluster'] as const, { default: h.bisectingStrategy }),
-    }),
-  algorithm: (data, h) =>
-    bisectingKMeansAlgorithm(data.x, h.nClusters, {
-      strategy: h.bisectingStrategy,
-      maxIter: h.maxIter,
-      nInit: h.nInit,
-    }),
-  maxSteps: (h) => h.nClusters,
-  params: (s) => ({ centres: s.centres, labels: s.labels, inertia: s.inertias.reduce((a, b) => a + b, 0) }),
-  channels: { fit: BISECTING_FIT, predict: CENTRE_PREDICT },
-  chain: (p) => centreChain(p.centres),
-  verbs: (_p, _h, chain) => predictVerbs(chain),
-})
+export const bisectingKMeans: EstimatorFactory<
+  ObservableClusterer<BisectingKMeansHyper, BisectingState, CentroidParams, CentroidVerbs, BisectingFitChannels>
+> = estimatorFactory(
+  observable<
+    BisectingKMeansHyper,
+    BisectingState,
+    CentroidParams,
+    CentroidVerbs,
+    never,
+    ClustererAnswers,
+    BisectingFitChannels,
+    CentrePredictChannels
+  >({
+    name: 'cluster/bisecting-kmeans',
+    kind: 'clusterer',
+    defaults: { nClusters: 3, bisectingStrategy: 'biggest_inertia', maxIter: 300, nInit: 1 },
+    hyperSpace: (h) =>
+      dict({
+        nClusters: clusterCount(h.nClusters),
+        bisectingStrategy: choice(['biggest_inertia', 'largest_cluster'] as const, { default: h.bisectingStrategy }),
+      }),
+    algorithm: (data, h) =>
+      bisectingKMeansAlgorithm(data.x, h.nClusters, {
+        strategy: h.bisectingStrategy,
+        maxIter: h.maxIter,
+        nInit: h.nInit,
+      }),
+    maxSteps: (h) => h.nClusters,
+    params: (s) => ({ centres: s.centres, labels: s.labels, inertia: s.inertias.reduce((a, b) => a + b, 0) }),
+    channels: { fit: BISECTING_FIT, predict: CENTRE_PREDICT },
+    chain: (p) => centreChain(p.centres),
+    verbs: (_p, _h, chain) => predictVerbs(chain),
+  }),
+)
 
 /** Elkan's k-means on the iterative base: Lloyd's fixed point, with the distance savings on the tape. */
 export interface ElkanHyper {
@@ -506,10 +424,12 @@ export interface ElkanHyper {
  * @example
  * ```ts
  * import { elkanKMeans } from 'omai-engine/cluster'
- * elkanKMeans.with({ nClusters: 2 }).fit({ x: [[0], [1], [10], [11]] }).params.centres.length // => 2
+ * elkanKMeans({ nClusters: 2 }).fit({ x: [[0], [1], [10], [11]] }).params.centres.length // => 2
  * ```
  */
-export const elkanKMeans: ObservableClusterer<ElkanHyper, ElkanState, CentroidParams, CentroidVerbs, ElkanFitChannels> =
+export const elkanKMeans: EstimatorFactory<
+  ObservableClusterer<ElkanHyper, ElkanState, CentroidParams, CentroidVerbs, ElkanFitChannels>
+> = estimatorFactory(
   observable<
     ElkanHyper,
     ElkanState,
@@ -538,7 +458,8 @@ export const elkanKMeans: ObservableClusterer<ElkanHyper, ElkanState, CentroidPa
     channels: { fit: ELKAN_FIT, predict: CENTRE_PREDICT },
     chain: (p) => centreChain(p.centres),
     verbs: (_p, _h, chain) => predictVerbs(chain),
-  })
+  }),
+)
 
 // ---------------------------------------------------------------------------------------------------------------
 // Kernel k-means
@@ -592,28 +513,6 @@ export function featureSpaceDistances(
   return out
 }
 
-/** What {@link kernelKMeansAlgorithm} writes. */
-export interface KernelKMeansChannels {
-  readonly inertia: RealSteps
-  readonly moved: RealSteps
-  readonly labels: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link kernelKMeansAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { kernelKMeansChannels } from 'omai-engine/cluster'
- * Object.keys(kernelKMeansChannels) // => ['inertia', 'moved', 'labels']
- * ```
- */
-export const kernelKMeansChannels: ChannelTable<KernelKMeansChannels> = {
-  inertia: stepChannels.real('feature-space sum of squared distances to the cluster means', 'lower'),
-  moved: stepChannels.real('rows that changed cluster in this step', 'lower'),
-  labels: stepChannels.float64('the cluster of each row', 'n'),
-}
-
 /**
  * Kernel k-means (Dhillon, Guan and Kulis 2004) as a traced {@link Algorithm}: Lloyd's algorithm in the feature space
  * of a kernel, from given labels; each step reassigns every row to the cluster whose feature-space mean is nearest.
@@ -641,17 +540,7 @@ export function kernelKMeansAlgorithm(
   return {
     name: 'kernel-kmeans',
     config: { k, n },
-    schema: channels({
-      metrics: {
-        inertia: {
-          description: kernelKMeansChannels.inertia.description,
-          direction: 'lower',
-          quantity: 'objective',
-        },
-        moved: { description: kernelKMeansChannels.moved.description, direction: 'lower', quantity: 'change' },
-      },
-      tensors: { labels: { role: 'state', description: kernelKMeansChannels.labels.description, shape: ['n'] } },
-    }),
+    schema: channelSchema(kernelKMeansChannels),
     init: () => ({ labels: [...initial], objective: Number.MAX_VALUE, changed: true }),
     step: (s) => {
       const d = featureSpaceDistances(diag, gram, gram, s.labels, k)
@@ -796,59 +685,63 @@ function kernelChain(p: KernelKMeansParams): Chain<ClustererAnswers, KernelPredi
  * @example
  * ```ts
  * import { kernelKMeans } from 'omai-engine/cluster'
- * kernelKMeans.with({ nClusters: 2, gamma: 1 }).fit({ x: [[0], [0.1], [5], [5.1]] }).params.labels.length // => 4
+ * kernelKMeans({ nClusters: 2, gamma: 1 }).fit({ x: [[0], [0.1], [5], [5.1]] }).params.labels.length // => 4
  * ```
  */
-export const kernelKMeans: ObservableClusterer<
-  KernelKMeansHyper,
-  KernelKMeansState,
-  KernelKMeansParams,
-  CentroidVerbs,
-  KernelKMeansFitChannels,
-  KernelPredictChannels
-> = observable<
-  KernelKMeansHyper,
-  KernelKMeansState,
-  KernelKMeansParams,
-  CentroidVerbs,
-  never,
-  ClustererAnswers,
-  KernelKMeansFitChannels,
-  KernelPredictChannels
->({
-  name: 'cluster/kernel-kmeans',
-  kind: 'clusterer',
-  defaults: { nClusters: 2, kernel: 'rbf', gamma: null, maxIter: 100, init: 'k-means++', nInit: 3 },
-  // With `gamma: null` (1 / d, the default) the width is not a knob of the space.
-  hyperSpace: (h) =>
-    dict({
-      nClusters: clusterCount(h.nClusters),
-      ...(h.gamma === null ? {} : { gamma: real(1e-3, 100, { log: true, default: h.gamma, label: 'kernel gamma' }) }),
-    }),
-  algorithm: (data, h, key) => {
-    const m = matrixView(data.x, 'kernelKMeans')
-    const rows = toRows(m.data, m.n, m.d)
-    const gamma = h.gamma ?? 1 / m.d
-    const gram = gramOf(rows, undefined, h.kernel, gamma)
-    const labels =
-      h.init === 'spectral'
-        ? relaxationLabels(spectralRows(m, h.kernel, gamma, h.nClusters, gram), h.nClusters, key)
-        : nearestCentres(rows, initialCentres(rows, h.nClusters, 'k-means++', key)).labels
-    return kernelKMeansAlgorithm(gram, m.n, labels, h.nClusters)
-  },
-  maxSteps: (h) => h.maxIter,
-  restarts: { count: (h) => h.nInit, better: (a, b) => a.objective < b.objective },
-  params: (s, data, h) => {
-    const m = matrixView(data.x, 'kernelKMeans')
-    return {
-      data: toRows(m.data, m.n, m.d),
-      labels: s.labels,
-      objective: s.objective === Number.MAX_VALUE ? 0 : s.objective,
-      gamma: h.gamma ?? 1 / m.d,
-      kernel: h.kernel,
-    }
-  },
-  channels: { fit: KERNEL_KMEANS_FIT, predict: KERNEL_PREDICT },
-  chain: kernelChain,
-  verbs: (_p, _h, chain) => predictVerbs(chain),
-})
+export const kernelKMeans: EstimatorFactory<
+  ObservableClusterer<
+    KernelKMeansHyper,
+    KernelKMeansState,
+    KernelKMeansParams,
+    CentroidVerbs,
+    KernelKMeansFitChannels,
+    KernelPredictChannels
+  >
+> = estimatorFactory(
+  observable<
+    KernelKMeansHyper,
+    KernelKMeansState,
+    KernelKMeansParams,
+    CentroidVerbs,
+    never,
+    ClustererAnswers,
+    KernelKMeansFitChannels,
+    KernelPredictChannels
+  >({
+    name: 'cluster/kernel-kmeans',
+    kind: 'clusterer',
+    defaults: { nClusters: 2, kernel: 'rbf', gamma: null, maxIter: 100, init: 'k-means++', nInit: 3 },
+    // With `gamma: null` (1 / d, the default) the width is not a knob of the space.
+    hyperSpace: (h) =>
+      dict({
+        nClusters: clusterCount(h.nClusters),
+        ...(h.gamma === null ? {} : { gamma: real(1e-3, 100, { log: true, default: h.gamma, label: 'kernel gamma' }) }),
+      }),
+    algorithm: (data, h, key) => {
+      const m = matrixView(data.x, 'kernelKMeans')
+      const rows = toRows(m.data, m.n, m.d)
+      const gamma = h.gamma ?? 1 / m.d
+      const gram = gramOf(rows, undefined, h.kernel, gamma)
+      const labels =
+        h.init === 'spectral'
+          ? relaxationLabels(spectralRows(m, h.kernel, gamma, h.nClusters, gram), h.nClusters, key)
+          : nearestCentres(rows, initialCentres(rows, h.nClusters, 'k-means++', key)).labels
+      return kernelKMeansAlgorithm(gram, m.n, labels, h.nClusters)
+    },
+    maxSteps: (h) => h.maxIter,
+    restarts: { count: (h) => h.nInit, better: (a, b) => a.objective < b.objective },
+    params: (s, data, h) => {
+      const m = matrixView(data.x, 'kernelKMeans')
+      return {
+        data: toRows(m.data, m.n, m.d),
+        labels: s.labels,
+        objective: s.objective === Number.MAX_VALUE ? 0 : s.objective,
+        gamma: h.gamma ?? 1 / m.d,
+        kernel: h.kernel,
+      }
+    },
+    channels: { fit: KERNEL_KMEANS_FIT, predict: KERNEL_PREDICT },
+    chain: kernelChain,
+    verbs: (_p, _h, chain) => predictVerbs(chain),
+  }),
+)

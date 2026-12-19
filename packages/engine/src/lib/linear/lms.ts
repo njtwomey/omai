@@ -9,21 +9,12 @@
  */
 
 import { argsortOf, OmaiError } from '../base/index.ts'
-import { observable, type RegressorAnswers } from '../learn/index.ts'
+import { observable, type RegressorAnswers } from '../estimator/index.ts'
 import { ndtri } from '../numerics/special/index.ts'
 import { type Key, key as makeKey } from '../random/index.ts'
 import { dict, int } from '../space/index.ts'
 import { asTensor, item, type TensorLike, toFlat } from '../tensor/index.ts'
-import {
-  type Algorithm,
-  type ChannelTable,
-  channels,
-  divergedIfNotFinite,
-  type ObservationOf,
-  type RealSteps,
-  stepChannels,
-  type TensorSteps,
-} from '../trace/index.ts'
+import { type Algorithm, channelSchema, divergedIfNotFinite, type ObservationOf } from '../trace/index.ts'
 import { affineChain } from './_chains.ts'
 import { elementalRows, fitOnRows, residualsOf, reweightedFit } from './_high-breakdown.ts'
 import { type AffineVerbs, affineVerbs } from './_verbs.ts'
@@ -32,7 +23,9 @@ import {
   type LinearEstimator,
   type LinearPredictChannels,
   LMS_FIT,
+  type LmsChannels,
   type LmsFitChannels,
+  lmsChannels,
 } from './channels.ts'
 import { type Design, designOf } from './design.ts'
 
@@ -134,30 +127,6 @@ function candidateOf(
   return { ...fit, objective: sq[order[h - 1] as number] ?? Number.POSITIVE_INFINITY }
 }
 
-/** What {@link lmsAlgorithm} writes. */
-export interface LmsChannels {
-  readonly objective: RealSteps
-  readonly tried: RealSteps
-  readonly coefficients: TensorSteps<'float64'>
-  readonly subset: TensorSteps<'int32'>
-}
-
-/**
- * The channels of {@link lmsAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { lmsChannels } from 'omai-engine/linear'
- * Object.keys(lmsChannels) // => ['objective', 'tried', 'coefficients', 'subset']
- * ```
- */
-export const lmsChannels: ChannelTable<LmsChannels> = {
-  objective: stepChannels.real('the h-th smallest squared residual of the best fit', 'lower'),
-  tried: stepChannels.real('elemental starts tried'),
-  coefficients: stepChannels.float64('the slopes of the best fit', 'coefficients'),
-  subset: stepChannels.int32('1 for the h rows closest to the best fit', 'rows'),
-}
-
 /**
  * Least median of squares as a traced algorithm: the state starts at the least-squares line (so the answer is never
  * worse than it), and every step tries a batch of random elemental fits, each with its intercept moved to the centre of
@@ -218,20 +187,7 @@ export function lmsAlgorithm(
   return {
     name: 'lms',
     config: { h, starts, batch, fitIntercept },
-    schema: channels({
-      metrics: {
-        objective: {
-          description: lmsChannels.objective.description,
-          direction: 'lower',
-          quantity: 'objective',
-        },
-        tried: { description: lmsChannels.tried.description },
-      },
-      tensors: {
-        coefficients: { role: 'param', description: lmsChannels.coefficients.description, shape: [d] },
-        subset: { role: 'output', description: lmsChannels.subset.description, shape: [n] },
-      },
-    }),
+    schema: channelSchema(lmsChannels),
     init: () => {
       const ols = fitOnRows(design, allRows, fitIntercept)
       const start = candidateOf(design, ols, fitIntercept, h) as LmsCandidate

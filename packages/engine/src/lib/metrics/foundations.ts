@@ -6,8 +6,9 @@
  */
 
 import { type Estimate, type MetricResult, OmaiError, type TestResult } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { betainc, chdtrc, ndtr, ndtri } from '../numerics/special/index.ts'
-import { bootstrapIndices, type Key, key as makeKey, split } from '../random/index.ts'
+import { bootstrapIndices, type Key, split } from '../random/index.ts'
 import { wilsonBounds } from '../stats/tests/index.ts'
 import { item, type TensorLike, toFlat } from '../tensor/index.ts'
 import { encodeLabels, type Label, labelValues } from './_labels.ts'
@@ -85,7 +86,7 @@ function bootstrapInterval<O extends MetricOptions, I extends MetricInput>(
   o: IntervalOptions,
 ): Estimate {
   const level = o.level ?? 0.95
-  const reps = replicates(metric, yTrue, yPred, options, o.key ?? makeKey(0), o.nResamples ?? 1000).sort(
+  const reps = replicates(metric, yTrue, yPred, options, resolveKey(o, 'bootstrapInterval'), o.nResamples ?? 1000).sort(
     (a, b) => a - b,
   )
   const mean = reps.reduce((a, b) => a + b, 0) / reps.length
@@ -331,7 +332,7 @@ export function pairedBootstrap<O extends MetricOptions, I extends MetricInput>(
   const observed = metric(yTrue, predA, o).estimate.value - metric(yTrue, predB, o).estimate.value
   const n = rowCount(yTrue)
   const diffs: number[] = []
-  for (const kb of split(options.key ?? makeKey(0), options.nResamples ?? 1000)) {
+  for (const kb of split(resolveKey(options, 'pairedBootstrap'), options.nResamples ?? 1000)) {
     const idx = toFlat(bootstrapIndices(kb, n))
     const t = selectRows(yTrue, idx)
     const d = metric(t, selectRows(predA, idx), o).estimate.value - metric(t, selectRows(predB, idx), o).estimate.value

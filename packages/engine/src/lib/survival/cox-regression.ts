@@ -10,7 +10,6 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { coefficientTable, type Exposition } from '../exposition/index.ts'
 import {
   type IterativeSessionOptions,
   type LearnData,
@@ -20,7 +19,8 @@ import {
   observable,
   type Verbs,
   type WrittenChoices,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
+import { coefficientTable, type Exposition } from '../exposition/index.ts'
 import { newtonAt, type SlotState, slotAlgorithm, smoothSolvers } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
 import { choice, dict, type SpaceValue } from '../space/index.ts'
@@ -46,6 +46,7 @@ import {
 import {
   type Algorithm,
   type ChannelChoices,
+  channelSchema,
   defineContract,
   derived,
   type ObservationOf,
@@ -53,7 +54,7 @@ import {
 } from '../trace/index.ts'
 import { planOf, riskSetMeans } from './_cox-plan.ts'
 import { summariseCox } from './_cox-summary.ts'
-import { COX_FIT, COX_PREDICT, type CoxFitChannels, type CoxPredictChannels } from './channels.ts'
+import { COX_FIT, COX_PREDICT, type CoxFitChannels, type CoxPredictChannels, coxSolverChannels } from './channels.ts'
 import { concordanceIndex } from './concordance.ts'
 import {
   type CoxData,
@@ -245,16 +246,7 @@ function algorithmOf(data: LearnData, h: CoxRegressionHyper, key: Key): Algorith
   return slotAlgorithm<CoxRegressionState>({
     name: 'cox-regression',
     config: { ties: h.ties, ridge: h.ridge, tol: h.tol, solver: h.solver },
-    schema: {
-      metrics: {
-        objective: { description: COX_FIT['solver/objective'].description, direction: 'lower', quantity: 'objective' },
-        logLikelihood: { description: COX_FIT['solver/logLikelihood'].description, direction: 'higher' },
-      },
-      tensors: {
-        coefficients: { role: 'param', description: COX_FIT['solver/coefficients'].description, shape: [cox.p] },
-        score: { role: 'grad', description: COX_FIT['solver/score'].description, shape: [cox.p] },
-      },
-    },
+    schema: channelSchema(coxSolverChannels),
     problem,
     solver: h.solver,
     key,

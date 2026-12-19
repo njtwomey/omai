@@ -10,6 +10,16 @@
 import { OmaiError } from '../base/index.ts'
 import { type Distribution, normal } from '../dists/index.ts'
 import {
+  type Chain,
+  type LearnData,
+  matrixView,
+  observable,
+  type PredictChain,
+  type RegressorAnswers,
+  targetVector,
+} from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
+import {
   type Kernel,
   type KernelChoice,
   kernelMatrix,
@@ -18,15 +28,6 @@ import {
   type ResolvedKernel,
   resolveKernel,
 } from '../kernels/index.ts'
-import {
-  type Chain,
-  type LearnData,
-  matrixView,
-  observable,
-  type PredictChain,
-  type RegressorAnswers,
-  targetVector,
-} from '../learn/index.ts'
 import { r2Score } from '../metrics/index.ts'
 import { ddot } from '../numerics/linalg/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
@@ -36,24 +37,24 @@ import {
   type ChannelTable,
   type Contract,
   type CountSteps,
-  channels,
+  channelSchema,
   defineContract,
   derived,
   divergedIfNotFinite,
   type ObservationOf,
   type RealSteps,
-  type Stepped,
-  stepChannel,
   stepChannels,
   type TensorSteps,
-  valueTypes,
+  withRole,
 } from '../trace/index.ts'
 import {
   EXPANSION_PREDICT,
   type ExpansionPredictChannels,
   type KernelEstimator,
   KRLS_FIT,
+  type KrlsChannels,
   type KrlsFitChannels,
+  krlsChannels,
   ONLINE_REGRESSION_FIT,
   type OnlineRegressionFitChannels,
 } from './channels.ts'
@@ -413,37 +414,6 @@ export function krlsPredict(
   )
 }
 
-/** What {@link krlsAlgorithm} writes. */
-export interface KrlsChannels {
-  readonly dictionarySize: CountSteps
-  readonly novelty: RealSteps
-  readonly loss: RealSteps
-  readonly runningMse: RealSteps
-  readonly alpha: TensorSteps<'float64'>
-  readonly dictionaryAdd: Stepped<readonly (readonly number[])[]>
-}
-
-/**
- * The channels of {@link krlsAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { krlsChannels } from 'omai-engine/kernel-methods'
- * Object.keys(krlsChannels).length // => 6
- * ```
- */
-export const krlsChannels: ChannelTable<KrlsChannels> = {
-  dictionarySize: stepChannels.integer('the number of centres in the dictionary'),
-  novelty: stepChannels.real('the novelty score of the observation (ALD residual, or one minus the coherence)'),
-  loss: stepChannels.real('the squared one-step-ahead error of the observation', 'lower'),
-  runningMse: stepChannels.real('the mean squared one-step-ahead error so far', 'lower'),
-  alpha: stepChannels.float64('the coefficients over the dictionary', 'centres'),
-  dictionaryAdd: stepChannel(
-    'an observation entered the dictionary: [row, size]',
-    valueTypes.list(valueTypes.integer()),
-  ),
-}
-
 /**
  * Kernel recursive least squares as an algorithm over the rows of `data` in order, one per step. It logs the
  * dictionary size, the novelty score, the one-step-ahead squared error and its running mean, and the coefficients,
@@ -471,16 +441,7 @@ export function krlsAlgorithm(data: LearnData, hyper: OnlineKernelHyper): Algori
   return {
     name: 'krls',
     config: { criterion: hyper.criterion, budget: hyper.budget, kernel: kernel.kernel, gamma: kernel.gamma },
-    schema: channels({
-      metrics: {
-        dictionarySize: { description: krlsChannels.dictionarySize.description },
-        novelty: { description: krlsChannels.novelty.description },
-        loss: { description: krlsChannels.loss.description, direction: 'lower' },
-        runningMse: { description: krlsChannels.runningMse.description, direction: 'lower' },
-      },
-      tensors: { alpha: { role: 'param', description: krlsChannels.alpha.description, shape: ['centres'] } },
-      messages: { dictionaryAdd: { description: krlsChannels.dictionaryAdd.description } },
-    }),
+    schema: channelSchema(krlsChannels),
     init: () => createKrlsState(m.d),
     step: (s) => krlsStep(s, row(s.step), y[s.step] ?? 0, hyper, kernel),
     done: (s) => divergedIfNotFinite(s.sse, s.alpha) ?? (s.step >= m.n ? 'completed' : undefined),
@@ -559,75 +520,79 @@ function expansionVerbs(
  * @example
  * ```ts
  * import { krls } from 'omai-engine/kernel-methods'
- * const fitted = krls.with({ kernel: 'rbf', gamma: 0.5, aldThreshold: 0.01 }).fit({ x: [[0], [1], [2], [3]], y: [0, 1, 0, -1] })
+ * const fitted = krls({ kernel: 'rbf', gamma: 0.5, aldThreshold: 0.01 }).fit({ x: [[0], [1], [2], [3]], y: [0, 1, 0, -1] })
  * fitted.dictionarySize <= 4 // => true
  * ```
  */
-export const krls: KernelEstimator<
-  OnlineKernelHyper,
-  KrlsState,
-  OnlineKernelParams,
-  OnlineKernelVerbs,
-  KrlsFitChannels,
-  ExpansionPredictChannels,
-  RegressorAnswers,
-  KrlsPath | 'solver/dictionaryAdd'
-> = observable<
-  OnlineKernelHyper,
-  KrlsState,
-  OnlineKernelParams,
-  OnlineKernelVerbs,
-  KrlsPath | 'solver/dictionaryAdd',
-  RegressorAnswers,
-  KrlsFitChannels,
-  ExpansionPredictChannels
->({
-  name: 'kernel-methods/krls',
-  kind: 'regressor',
-  defaults: KRLS_DEFAULTS,
-  hyperSpace: (h) =>
-    dict({
-      criterion: choice(['ald', 'coherence', 'sliding-window'], { default: h.criterion, label: 'dictionary rule' }),
-      budget: int(Math.min(2, h.budget), Math.max(256, h.budget), { default: h.budget, label: 'dictionary size' }),
-      aldThreshold: real(h.aldThreshold > 0 ? Math.min(1e-5, h.aldThreshold) : 0, Math.max(1, h.aldThreshold), {
-        log: h.aldThreshold > 0,
-        default: h.aldThreshold,
-        label: 'ALD threshold',
-        when: { key: 'criterion', in: ['ald'] },
+export const krls: EstimatorFactory<
+  KernelEstimator<
+    OnlineKernelHyper,
+    KrlsState,
+    OnlineKernelParams,
+    OnlineKernelVerbs,
+    KrlsFitChannels,
+    ExpansionPredictChannels,
+    RegressorAnswers,
+    KrlsPath | 'solver/dictionaryAdd'
+  >
+> = estimatorFactory(
+  observable<
+    OnlineKernelHyper,
+    KrlsState,
+    OnlineKernelParams,
+    OnlineKernelVerbs,
+    KrlsPath | 'solver/dictionaryAdd',
+    RegressorAnswers,
+    KrlsFitChannels,
+    ExpansionPredictChannels
+  >({
+    name: 'kernel-methods/krls',
+    kind: 'regressor',
+    defaults: KRLS_DEFAULTS,
+    hyperSpace: (h) =>
+      dict({
+        criterion: choice(['ald', 'coherence', 'sliding-window'], { default: h.criterion, label: 'dictionary rule' }),
+        budget: int(Math.min(2, h.budget), Math.max(256, h.budget), { default: h.budget, label: 'dictionary size' }),
+        aldThreshold: real(h.aldThreshold > 0 ? Math.min(1e-5, h.aldThreshold) : 0, Math.max(1, h.aldThreshold), {
+          log: h.aldThreshold > 0,
+          default: h.aldThreshold,
+          label: 'ALD threshold',
+          when: { key: 'criterion', in: ['ald'] },
+        }),
+        regularisation: real(Math.min(1e-6, h.regularisation), Math.max(1, h.regularisation), {
+          log: true,
+          default: h.regularisation,
+          label: 'regularisation',
+          when: { key: 'criterion', in: ['sliding-window'] },
+        }),
+        ...kernelSpace(h),
       }),
-      regularisation: real(Math.min(1e-6, h.regularisation), Math.max(1, h.regularisation), {
-        log: true,
-        default: h.regularisation,
-        label: 'regularisation',
-        when: { key: 'criterion', in: ['sliding-window'] },
-      }),
-      ...kernelSpace(h),
+    algorithm: (data, h): Algorithm<KrlsState, KrlsPath | 'solver/dictionaryAdd'> => {
+      // The run writes its own names beside the estimator's paths: the estimator takes it with its names left open.
+      const run: Algorithm<KrlsState> = krlsAlgorithm(data, h)
+      return run
+    },
+    maxSteps: (_h, data) => matrixView(data.x, WHO).n,
+    params: (s, data, h) => ({
+      kernel: resolveKernel(h as KernelChoice, data.x),
+      dictionary: s.dictionary,
+      dualCoef: s.alpha,
+      nFeatures: s.nFeatures,
+      nObservations: s.step,
+      prequentialMse: s.step === 0 ? 0 : s.sse / s.step,
     }),
-  algorithm: (data, h): Algorithm<KrlsState, KrlsPath | 'solver/dictionaryAdd'> => {
-    // The run writes its own names beside the estimator's paths: the estimator takes it with its names left open.
-    const run: Algorithm<KrlsState> = krlsAlgorithm(data, h)
-    return run
-  },
-  maxSteps: (_h, data) => matrixView(data.x, WHO).n,
-  params: (s, data, h) => ({
-    kernel: resolveKernel(h as KernelChoice, data.x),
-    dictionary: s.dictionary,
-    dualCoef: s.alpha,
-    nFeatures: s.nFeatures,
-    nObservations: s.step,
-    prequentialMse: s.step === 0 ? 0 : s.sse / s.step,
+    channels: { fit: KRLS_FIT, predict: EXPANSION_PREDICT },
+    chain: (p, h) => expansionChain(WHO, p.dictionary, p.dualCoef, p.nFeatures, p.kernel, h),
+    verbs: (p, _h, chain) => expansionVerbs(chain, p.dictionary.length, p.nFeatures, Math.sqrt(p.prequentialMse)),
+    contract: () =>
+      defineContract({
+        'model/dictionary': derived<KrlsState>({
+          description: 'the dictionary centres and their coefficients so far',
+          compute: (s) => ({ centres: s.dictionary, coef: s.alpha }),
+        }),
+      }) as unknown as Contract<KrlsState, KrlsPath | 'solver/dictionaryAdd'>,
   }),
-  channels: { fit: KRLS_FIT, predict: EXPANSION_PREDICT },
-  chain: (p, h) => expansionChain(WHO, p.dictionary, p.dualCoef, p.nFeatures, p.kernel, h),
-  verbs: (p, _h, chain) => expansionVerbs(chain, p.dictionary.length, p.nFeatures, Math.sqrt(p.prequentialMse)),
-  contract: () =>
-    defineContract({
-      'model/dictionary': derived<KrlsState>({
-        description: 'the dictionary centres and their coefficients so far',
-        compute: (s) => ({ centres: s.dictionary, coef: s.alpha }),
-      }),
-    }) as unknown as Contract<KrlsState, KrlsPath | 'solver/dictionaryAdd'>,
-})
+)
 
 // ---------------------------------------------------------------------------------------------------------------------
 // NORMA
@@ -710,7 +675,7 @@ export const normaChannels: ChannelTable<NormaChannels> = {
   loss: stepChannels.real('the loss of the observation before the update', 'lower'),
   meanLoss: stepChannels.real('the mean online loss so far', 'lower'),
   centres: stepChannels.integer('the number of centres in the expansion'),
-  coef: stepChannels.float64('the coefficients of the expansion', 'centres'),
+  coef: withRole('param', stepChannels.float64('the coefficients of the expansion', 'centres')),
 }
 
 /**
@@ -748,14 +713,7 @@ export function normaAlgorithm(data: LearnData, hyper: NormaHyper): Algorithm<No
   return {
     name: 'norma',
     config: { loss: hyper.loss, eta: hyper.eta, lambda: hyper.lambda, budget: hyper.budget, kernel: kernel.kernel },
-    schema: channels({
-      metrics: {
-        loss: { description: normaChannels.loss.description, direction: 'lower' },
-        meanLoss: { description: normaChannels.meanLoss.description, direction: 'lower' },
-        centres: { description: normaChannels.centres.description },
-      },
-      tensors: { coef: { role: 'param', description: normaChannels.coef.description, shape: ['centres'] } },
-    }),
+    schema: channelSchema(normaChannels),
     init: () => ({ step: 0, centres: [], coef: [], error: 0, cumulativeLoss: 0 }),
     step: (s) => {
       const i = s.step % m.n
@@ -813,51 +771,49 @@ export const normaDefaults: NormaHyper = NORMA_DEFAULTS
  * @example
  * ```ts
  * import { norma } from 'omai-engine/kernel-methods'
- * const f = norma.with({ kernel: 'linear', gamma: 1, lambda: 0, epochs: 50 }).fit({ x: [[1], [2], [3]], y: [2, 4, 6] })
+ * const f = norma({ kernel: 'linear', gamma: 1, lambda: 0, epochs: 50 }).fit({ x: [[1], [2], [3]], y: [2, 4, 6] })
  * f.dictionarySize <= 100 // => true
  * ```
  */
-export const norma: KernelEstimator<
-  NormaHyper,
-  NormaState,
-  NormaParams,
-  OnlineKernelVerbs,
-  OnlineRegressionFitChannels
-> = observable<
-  NormaHyper,
-  NormaState,
-  NormaParams,
-  OnlineKernelVerbs,
-  never,
-  RegressorAnswers,
-  OnlineRegressionFitChannels,
-  ExpansionPredictChannels
->({
-  name: 'kernel-methods/norma',
-  kind: 'regressor',
-  defaults: NORMA_DEFAULTS,
-  hyperSpace: (h) =>
-    dict({
-      eta: real(Math.min(1e-3, h.eta), Math.max(5, h.eta), { log: true, default: h.eta, label: 'step size' }),
-      lambda: real(h.lambda > 0 ? Math.min(1e-6, h.lambda) : 0, Math.max(1, h.lambda), {
-        log: h.lambda > 0,
-        default: h.lambda,
-        label: 'weight decay',
+export const norma: EstimatorFactory<
+  KernelEstimator<NormaHyper, NormaState, NormaParams, OnlineKernelVerbs, OnlineRegressionFitChannels>
+> = estimatorFactory(
+  observable<
+    NormaHyper,
+    NormaState,
+    NormaParams,
+    OnlineKernelVerbs,
+    never,
+    RegressorAnswers,
+    OnlineRegressionFitChannels,
+    ExpansionPredictChannels
+  >({
+    name: 'kernel-methods/norma',
+    kind: 'regressor',
+    defaults: NORMA_DEFAULTS,
+    hyperSpace: (h) =>
+      dict({
+        eta: real(Math.min(1e-3, h.eta), Math.max(5, h.eta), { log: true, default: h.eta, label: 'step size' }),
+        lambda: real(h.lambda > 0 ? Math.min(1e-6, h.lambda) : 0, Math.max(1, h.lambda), {
+          log: h.lambda > 0,
+          default: h.lambda,
+          label: 'weight decay',
+        }),
+        budget: int(Math.min(2, h.budget), Math.max(500, h.budget), { default: h.budget, label: 'expansion size' }),
+        ...kernelSpace(h),
       }),
-      budget: int(Math.min(2, h.budget), Math.max(500, h.budget), { default: h.budget, label: 'expansion size' }),
-      ...kernelSpace(h),
+    algorithm: (data, h): Algorithm<NormaState, never> => normaAlgorithm(data, h),
+    maxSteps: (h, data) => matrixView(data.x, 'norma').n * h.epochs,
+    params: (s, data, h) => ({
+      kernel: resolveKernel(h as KernelChoice, data.x),
+      centres: s.centres,
+      coef: s.coef,
+      nFeatures: matrixView(data.x, 'norma').d,
+      nSteps: s.step,
+      meanLoss: s.step === 0 ? 0 : s.cumulativeLoss / s.step,
     }),
-  algorithm: (data, h): Algorithm<NormaState, never> => normaAlgorithm(data, h),
-  maxSteps: (h, data) => matrixView(data.x, 'norma').n * h.epochs,
-  params: (s, data, h) => ({
-    kernel: resolveKernel(h as KernelChoice, data.x),
-    centres: s.centres,
-    coef: s.coef,
-    nFeatures: matrixView(data.x, 'norma').d,
-    nSteps: s.step,
-    meanLoss: s.step === 0 ? 0 : s.cumulativeLoss / s.step,
+    channels: { fit: ONLINE_REGRESSION_FIT, predict: EXPANSION_PREDICT },
+    chain: (p, h) => expansionChain('norma', p.centres, p.coef, p.nFeatures, p.kernel, h),
+    verbs: (p, _h, chain) => expansionVerbs(chain, p.centres.length, p.nFeatures, Math.sqrt(2 * p.meanLoss)),
   }),
-  channels: { fit: ONLINE_REGRESSION_FIT, predict: EXPANSION_PREDICT },
-  chain: (p, h) => expansionChain('norma', p.centres, p.coef, p.nFeatures, p.kernel, h),
-  verbs: (p, _h, chain) => expansionVerbs(chain, p.centres.length, p.nFeatures, Math.sqrt(2 * p.meanLoss)),
-})
+)

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { revive, serialiseFitted } from '../estimator/estimator.ts'
 import { linearModel } from '../linear/index.ts'
 import { key } from '../random/index.ts'
 import { linearSvc } from '../svm/index.ts'
@@ -6,7 +7,6 @@ import { toArray, toFlat } from '../tensor/index.ts'
 import { metricSeries } from '../trace/index.ts'
 import { pairwiseCoupling } from './coupling.ts'
 import { linearDiscriminant } from './discriminant.ts'
-import { revive, serialiseFitted } from './estimator.ts'
 import { nestedDichotomies, oneVsOne, oneVsRest, outputCode } from './multiclass.ts'
 import { naiveBayes } from './naive-bayes.ts'
 
@@ -124,7 +124,7 @@ describe('multiclass reductions', () => {
       expect(row.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 8)
     }
     expect(toFlat(f.predict(near))).toEqual(p.map((row) => row.indexOf(Math.max(...row))))
-    expect(() => oneVsOne(linearSvc, { combine: 'coupling' }).fit({ x, y }).predict(near)).toThrow(/predictProba/)
+    expect(() => oneVsOne(linearSvc(), { combine: 'coupling' }).fit({ x, y }).predict(near)).toThrow(/predictProba/)
   })
 
   it('leaves a tie to the first class when asked', () => {

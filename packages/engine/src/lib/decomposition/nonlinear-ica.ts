@@ -14,7 +14,8 @@ import {
   type ObservableEstimator,
   observable,
   type TransformerAnswers,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { adam, applyUpdates } from '../optim/index.ts'
 import { foldIn, type Key, normal, randint } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
@@ -59,13 +60,14 @@ import {
 import {
   type Algorithm,
   type ChannelTable,
-  channels,
+  channelSchema,
   divergedIfNotFinite,
   onceChannel,
   type RealSteps,
   stepChannels,
   type TensorSteps,
   valueTypes,
+  withRole,
 } from '../trace/index.ts'
 import { fastIca } from './ica.ts'
 
@@ -112,6 +114,8 @@ export interface ContrastiveIcaState {
   /** The norm of the loss's gradient on the last batch. */
   readonly gradNorm: number
   readonly iteration: number
+  /** The key of the linear ICA that unmixes the learned features at the end, drawn from the init key. */
+  readonly unmix: Key
 }
 
 /** What every step of {@link contrastiveIcaAlgorithm} can report. */
@@ -132,10 +136,10 @@ export interface ContrastiveIcaChannels {
  * ```
  */
 export const contrastiveIcaChannels: ChannelTable<ContrastiveIcaChannels> = {
-  loss: stepChannels.real('cross-entropy of the contrast on the batch', 'lower'),
+  loss: stepChannels.real('cross-entropy of the contrast on the batch', 'lower', 'objective'),
   accuracy: stepChannels.real('share of the batch told apart correctly', 'higher'),
-  gradNorm: stepChannels.real('norm of the gradient of the loss on the batch', 'lower'),
-  features: stepChannels.float64('the features of every row', 'rows', 'components'),
+  gradNorm: stepChannels.real('norm of the gradient of the loss on the batch', 'lower', 'stationarity'),
+  features: withRole('state', stepChannels.float64('the features of every row', 'rows', 'components')),
 }
 
 /** Rows through the layers, with a leaky rectifier between them. */
@@ -293,30 +297,18 @@ export function contrastiveIcaAlgorithm(
       ...seen,
       gradNorm: Math.sqrt(parts.reduce((total, g) => total + item(sum(square(g))), 0)),
       iteration: s.iteration + 1,
+      unmix: s.unmix,
     }
   }
 
   return {
     name: 'contrastive-ica',
     config: { task, components: m, hidden: [...hidden], steps, batchSize: batch } as Json,
-    schema: channels({
-      metrics: {
-        loss: { description: contrastiveIcaChannels.loss.description, direction: 'lower', quantity: 'objective' },
-        accuracy: { description: contrastiveIcaChannels.accuracy.description, direction: 'higher' },
-        gradNorm: {
-          description: contrastiveIcaChannels.gradNorm.description,
-          direction: 'lower',
-          quantity: 'stationarity',
-        },
-      },
-      tensors: {
-        features: { role: 'state', description: contrastiveIcaChannels.features.description, shape: ['n', 'm'] },
-      },
-    }),
+    schema: channelSchema(contrastiveIcaChannels),
     init: (key) => {
       const net = initial(foldIn(key, 0))
       const unseen = { loss: Number.NaN, accuracy: Number.NaN, gradNorm: Number.NaN }
-      return { net, optimiser: optimiser.init(net), ...unseen, iteration: 0 }
+      return { net, optimiser: optimiser.init(net), ...unseen, iteration: 0, unmix: foldIn(key, 1) }
     },
     step: (s, ctx) => stepWith(s, foldIn(ctx.key, s.iteration)),
     done: (s) =>
@@ -447,7 +439,7 @@ const contrastive = (task: ContrastiveTask, name: string, unmix: boolean): Contr
         task,
       }
       if (!h.unmix) return { ...base, mean: [], components: [] }
-      const ica = fastIca.fit({ x: features(s.net, view.x, task) }).params
+      const ica = fastIca().fit({ x: features(s.net, view.x, task) }, { key: s.unmix }).params
       return { ...base, mean: ica.mean, components: ica.components }
     },
     channels: { fit: FIT, predict: PREDICT },
@@ -487,11 +479,13 @@ const contrastive = (task: ContrastiveTask, name: string, unmix: boolean): Contr
  * import { nonstationaryMixture } from 'omai-engine/datasets'
  * import { timeContrastiveLearning } from 'omai-engine/decomposition'
  * const { data } = generate(nonstationaryMixture, { knobs: { n: 256, segments: 4 } })
- * const fitted = timeContrastiveLearning.with({ steps: 100 }).fit({ x: data.x, y: data.y })
+ * const fitted = timeContrastiveLearning({ steps: 100 }).fit({ x: data.x, y: data.y })
  * fitted.transform(data.x).shape // => [256, 2]
  * ```
  */
-export const timeContrastiveLearning: Contrastive = contrastive('time', 'decomposition/time-contrastive', true)
+export const timeContrastiveLearning: EstimatorFactory<Contrastive> = estimatorFactory(
+  contrastive('time', 'decomposition/time-contrastive', true),
+)
 
 /**
  * Permutation-contrastive learning (Hyvarinen and Morioka 2017), a nonlinear ICA for sources that depend on their past:
@@ -504,13 +498,11 @@ export const timeContrastiveLearning: Contrastive = contrastive('time', 'decompo
  * import { permutationContrastiveLearning } from 'omai-engine/decomposition'
  * import { key, normal } from 'omai-engine/random'
  * const x = normal(key(0), [64, 2])
- * permutationContrastiveLearning.with({ steps: 20 }).fit({ x }).transform(x).shape // => [64, 2]
+ * permutationContrastiveLearning({ steps: 20 }).fit({ x }).transform(x).shape // => [64, 2]
  * ```
  */
-export const permutationContrastiveLearning: Contrastive = contrastive(
-  'permutation',
-  'decomposition/permutation-contrastive',
-  false,
+export const permutationContrastiveLearning: EstimatorFactory<Contrastive> = estimatorFactory(
+  contrastive('permutation', 'decomposition/permutation-contrastive', false),
 )
 
 /**
@@ -524,12 +516,10 @@ export const permutationContrastiveLearning: Contrastive = contrastive(
  * import { generalisedContrastiveLearning } from 'omai-engine/decomposition'
  * import { key, normal } from 'omai-engine/random'
  * const x = normal(key(0), [64, 2])
- * const fitted = generalisedContrastiveLearning.with({ steps: 20 }).fit({ x, y: normal(key(1), [64]) })
+ * const fitted = generalisedContrastiveLearning({ steps: 20 }).fit({ x, y: normal(key(1), [64]) })
  * fitted.transform(x).shape // => [64, 2]
  * ```
  */
-export const generalisedContrastiveLearning: Contrastive = contrastive(
-  'auxiliary',
-  'decomposition/generalised-contrastive',
-  false,
+export const generalisedContrastiveLearning: EstimatorFactory<Contrastive> = estimatorFactory(
+  contrastive('auxiliary', 'decomposition/generalised-contrastive', false),
 )

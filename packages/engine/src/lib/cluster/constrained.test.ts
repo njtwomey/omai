@@ -9,7 +9,7 @@ const { data } = generate(blobs, { key: key(3), knobs: { n: 60, centers: 3, clus
 
 describe('COP-k-means', () => {
   it('honours must-link and cannot-link constraints', () => {
-    const f = copKMeans.with({ nClusters: 3, mustLink: [[0, 1]], cannotLink: [[2, 3]] }).fit(data, { key: key(7) })
+    const f = copKMeans({ nClusters: 3, mustLink: [[0, 1]], cannotLink: [[2, 3]] }).fit(data, { key: key(7) })
     expect(f.params.labels[0]).toBe(f.params.labels[1])
     expect(f.params.labels[2]).not.toBe(f.params.labels[3])
     expect(f.params.brokenMustLink).toEqual([])
@@ -23,10 +23,10 @@ describe('COP-k-means', () => {
       [1, 2],
       [0, 2],
     ]
-    const f = copKMeans.with({ nClusters: 2, cannotLink }).fit(data, { key: key(7), logs: 'all' })
+    const f = copKMeans({ nClusters: 2, cannotLink }).fit(data, { key: key(7), logs: 'all' })
     expect(f.params.brokenCannotLink.length).toBe(1)
     expect(metricSeries(f.run, 'solver/relaxed').values.at(-1)).toBeGreaterThanOrEqual(1)
-    expect(() => copKMeans.with({ nClusters: 2, cannotLink, strict: true }).fit(data, { key: key(7) })).toThrow(
+    expect(() => copKMeans({ nClusters: 2, cannotLink, strict: true }).fit(data, { key: key(7) })).toThrow(
       /no cluster satisfying/,
     )
   })

@@ -2,15 +2,14 @@
 // algorithm that adds one stage per step, a stage grower to plug in, the verbs of a fitted model and the estimator.
 import { argmaxOf, OmaiError, quantileOf } from '../base/index.ts'
 import { categorical, type Distribution } from '../dists/index.ts'
-import type { Exposition } from '../exposition/index.ts'
 import {
   type Chain,
   type ClassifierAnswers,
   type ObservableEstimator,
   observable,
   type PredictChain,
-} from '../learn/bases/observable.ts'
-import { type FittedFacts, type LearnData, type Verbs, withDefaultScore } from '../learn/estimator.ts'
+} from '../estimator/bases/observable.ts'
+import { type FittedFacts, type LearnData, type Verbs, withDefaultScore } from '../estimator/estimator.ts'
 import {
   encodeLabels,
   fromView,
@@ -20,7 +19,8 @@ import {
   sampleWeightsOf,
   takeRows,
   targetVector,
-} from '../learn/validation.ts'
+} from '../estimator/validation.ts'
+import type { Exposition } from '../exposition/index.ts'
 import { weightedPercentile } from '../metrics/index.ts'
 import { foldIn, type Key, permutation } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'

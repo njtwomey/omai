@@ -7,6 +7,9 @@
  */
 
 import { OmaiError } from '../../base/index.ts'
+import { NO_CHANNELS, type NoChannels, type TransformerAnswers } from '../../estimator/bases/observable.ts'
+import { observableEstimator } from '../../estimator/bases/observable-direct.ts'
+import { fromView, matrixView } from '../../estimator/validation.ts'
 import { cholesky, eigh, inv } from '../../numerics/linalg/index.ts'
 import { choice, dict, real, type Space } from '../../space/index.ts'
 import {
@@ -29,10 +32,7 @@ import {
   transpose,
   type Value,
 } from '../../tensor/index.ts'
-import { inputNames, recordedFit } from '../_shared.ts'
-import { NO_CHANNELS, type NoChannels, type TransformerAnswers } from '../bases/observable.ts'
-import { observableEstimator } from '../bases/observable-direct.ts'
-import { fromView, matrixView } from '../validation.ts'
+import { inputNames } from '../_shared.ts'
 import { WHITENING_PREDICT, type WhiteningPredictChannels } from './channels.ts'
 import type { ScalerEstimator, ScalerVerbs } from './scalers.ts'
 
@@ -100,7 +100,7 @@ export function whitening(
           method: choice(['zca', 'pca', 'cholesky']),
           epsilon: real(0, 1, { label: 'added to the eigenvalues' }),
         }),
-      fit: recordedFit('whitening', (data, h) => {
+      fit: (data, h) => {
         const x = fromView(matrixView(data.x, 'whitening', { minSamples: 2 }))
         const n = x.shape[0] ?? 0
         const d = x.shape[1] ?? 0
@@ -141,7 +141,7 @@ export function whitening(
           inverse: toArray(inverse) as number[][],
           eigenvalues: toFlat(values),
         }
-      }),
+      },
       chain: (p) => {
         const d = p.mean.length
         const mu = tensor(p.mean)

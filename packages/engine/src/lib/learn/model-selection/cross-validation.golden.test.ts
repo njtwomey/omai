@@ -1,7 +1,7 @@
 import { gaussianNB, kNeighborsClassifier, learnGolden, ridge } from '../../../testing/learn.ts'
+import { requireVerb } from '../../estimator/estimator.ts'
 import { type Tensor, toFlat } from '../../tensor/index.ts'
 import { pipeline } from '../compose.ts'
-import { requireVerb } from '../estimator.ts'
 import { polynomialFeatures, standardScaler } from '../preprocessing/index.ts'
 import { crossValidate, crossValPredict, learningCurve, validationCurve } from './cross-validation.ts'
 import { evaluateCandidates, gridSearchCV } from './search.ts'

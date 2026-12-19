@@ -6,6 +6,13 @@
  */
 
 import { argmaxOf, range } from '../base/index.ts'
+import type { Chain } from '../estimator/bases/observable.ts'
+import {
+  type DirectValue,
+  type ObservableDirectEstimator,
+  observableEstimator,
+} from '../estimator/bases/observable-direct.ts'
+import { requireTargets } from '../estimator/estimator.ts'
 import {
   type LaplacePredictiveOptions,
   type LastLayerLaplace,
@@ -18,9 +25,6 @@ import {
 } from '../nn/index.ts'
 import { asTensor, squeeze, type Tensor, type TensorLike, toArray } from '../tensor/index.ts'
 import { type ChannelTable, onceChannel, traceTarget, valueTypes } from '../trace/index.ts'
-import type { Chain } from './bases/observable.ts'
-import { type DirectValue, type ObservableDirectEstimator, observableEstimator } from './bases/observable-direct.ts'
-import { requireTargets } from './estimator.ts'
 
 /** The hyperparameters of {@link lastLayerLaplaceEstimator}. */
 export interface LastLayerLaplaceHyper {

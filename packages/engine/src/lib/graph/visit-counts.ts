@@ -5,7 +5,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { foldIn, type Key } from '../random/index.ts'
+import type { Key } from '../random/index.ts'
 import {
   abs,
   add,
@@ -94,7 +94,8 @@ export const walkVisitChannels: ChannelTable<WalkVisitChannels> = {
  * import { key } from 'omai-engine/random'
  * import { toFlat } from 'omai-engine/tensor'
  * import { runAlgorithm } from 'omai-engine/trace'
- * const { state } = runAlgorithm(walkVisitAlgorithm(pathGraph(2), 0, { walks: 3, length: 1, key: key(0) }), {
+ * const { state } = runAlgorithm(walkVisitAlgorithm(pathGraph(2), 0, { walks: 3, length: 1 }), {
+ *   key: key(0),
  *   maxSteps: 10,
  * })
  * toFlat(state.counts) // => [3, 3]
@@ -103,7 +104,7 @@ export const walkVisitChannels: ChannelTable<WalkVisitChannels> = {
 export function walkVisitAlgorithm(
   g: Graph,
   start: NodeId,
-  options: WalkVisitOptions,
+  options: Omit<WalkVisitOptions, 'key'>,
 ): Algorithm<WalkVisitState, keyof WalkVisitChannels> {
   const walks = options.walks ?? 200
   const length = options.length ?? 10
@@ -122,8 +123,8 @@ export function walkVisitAlgorithm(
       tensors: { counts: { role: 'state', description: walkVisitChannels.counts.description, shape: ['nodes'] } },
     }),
     init: () => ({ t: 0, counts: zeros([n]) as Tensor, change: 1 }),
-    step: (s) => {
-      const [path] = randomWalks(g, [home], length, foldIn(options.key, s.t), {
+    step: (s, ctx) => {
+      const [path] = randomWalks(g, [home], length, ctx.key, {
         restart,
         weighted: options.weighted ?? false,
       })
@@ -160,7 +161,7 @@ export function walkVisitAlgorithm(
  */
 export function walkVisitCounts(g: Graph, start: NodeId, options: WalkVisitOptions): Tensor {
   const algorithm = walkVisitAlgorithm(g, start, options)
-  return runAlgorithm(algorithm, { maxSteps: options.walks ?? 200 }).state.counts
+  return runAlgorithm(algorithm, { key: options.key, maxSteps: options.walks ?? 200 }).state.counts
 }
 
 /** The neighbourhood {@link importanceNeighbourhood} returns. */

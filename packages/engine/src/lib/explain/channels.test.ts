@@ -1,5 +1,5 @@
 import { algorithmRow, describeAlgorithmChannels } from '../../testing/algorithm-channels.ts'
-import { defineEstimator, NOTHING_TO_OBSERVE, rowsOf } from '../learn/index.ts'
+import { defineEstimator, NOTHING_TO_OBSERVE, rowsOf } from '../estimator/index.ts'
 import { blocks } from '../nn/index.ts'
 import { key } from '../random/index.ts'
 import { full, item, matmul, mean, sigmoid, type Tensor, tensor, type Value } from '../tensor/index.ts'
@@ -121,7 +121,7 @@ describeAlgorithmChannels([
   ),
   algorithmRow(() => explain.tunedLensAlgorithm(transformer, corpus, { steps: 4 }), tunedLensChannels, 30),
   algorithmRow(() => explain.saeAlgorithm(sparse, { features: 2, steps: 5 }), saeChannels, 30),
-  algorithmRow(() => explain.randomisationTestAlgorithm(maps, layers, { key: key(0) }), randomisationTestChannels, 30),
+  algorithmRow(() => explain.randomisationTestAlgorithm(maps, layers, {}), randomisationTestChannels, 30),
   algorithmRow(
     () => explain.samplingShapleyAlgorithm(linear, [1, 1], [[0, 0]], { nPermutations: 10 }),
     shapleyChannels,

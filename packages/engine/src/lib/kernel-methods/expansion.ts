@@ -4,8 +4,8 @@
  * estimators, and the support vector machines, build their query channels on it.
  */
 
+import { type MatrixView, matrixView } from '../estimator/index.ts'
 import { type KernelChoice, kernelMatrix, type ResolvedKernel } from '../kernels/index.ts'
-import { type MatrixView, matrixView } from '../learn/index.ts'
 import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
 import type { Step, Steps } from '../trace/index.ts'
 

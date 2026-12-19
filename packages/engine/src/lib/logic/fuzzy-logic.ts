@@ -10,6 +10,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import {
   type GradientPath,
   gradientContract,
@@ -769,7 +770,7 @@ export function fuzzyTheoryAlgorithm(
   const inner = loggedSolver<'theory/satisfaction' | 'theory/axioms' | 'theory/parameters'>(
     theory.problem(),
     solver,
-    options.key ?? makeKey(0),
+    resolveKey(options, 'fuzzyTheoryAlgorithm'),
     (x, ctx) => {
       ctx.log('theory/parameters', x)
       const s = theory.satisfaction(fromStorage(Float64Array.from(x), [x.length], 'float64'))
@@ -808,7 +809,7 @@ export function trainFuzzyTheory(
   theory: FuzzyTheory,
   options: { readonly solver?: SpaceValue; readonly maxSteps?: number; readonly key?: Key } = {},
 ): FuzzyFit {
-  const key = options.key ?? makeKey(0)
+  const key = resolveKey(options, 'trainFuzzyTheory')
   const alg = fuzzyTheoryAlgorithm(theory, { ...(options.solver === undefined ? {} : { solver: options.solver }), key })
   const run = runAlgorithm(alg as unknown as Algorithm<unknown>, { key, maxSteps: options.maxSteps ?? 500 })
   const x = (run.state as { x: Float64Array }).x

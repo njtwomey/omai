@@ -7,16 +7,27 @@
  */
 
 import { argTopKOf, OmaiError } from '../base/index.ts'
-import { ddot, dnrm2 } from '../numerics/linalg/index.ts'
+import { resolveKey } from '../context/index.ts'
 import {
-  bootstrapIndices,
-  categorical,
-  foldIn,
-  type Key,
-  key as makeKey,
-  permutation,
-  uniform,
-} from '../random/index.ts'
+  type CallOptions,
+  type Estimator,
+  type FitOptions,
+  type Fitted,
+  type Hyper,
+  type LearnData,
+  requireVerb,
+} from '../estimator/estimator.ts'
+import {
+  encodeLabels,
+  fromView,
+  integerOption,
+  type MatrixView,
+  matrixView,
+  takeRows,
+  targetVector,
+} from '../estimator/validation.ts'
+import { ddot, dnrm2 } from '../numerics/linalg/index.ts'
+import { bootstrapIndices, categorical, foldIn, type Key, permutation, uniform } from '../random/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
@@ -30,19 +41,9 @@ import {
   stepChannels,
   valueTypes,
 } from '../trace/index.ts'
-import { innerFitOptions, keyFor, rbfGram, runOptionsFor } from './_shared.ts'
+import { innerFitOptions, rbfGram, runOptionsFor } from './_shared.ts'
 import { kCenterGreedy } from './coresets.ts'
-import { type Estimator, type FitOptions, type Fitted, type Hyper, type LearnData, requireVerb } from './estimator.ts'
 import { type Scorer, type Scoring, scorersOf } from './scoring.ts'
-import {
-  encodeLabels,
-  fromView,
-  integerOption,
-  type MatrixView,
-  matrixView,
-  takeRows,
-  targetVector,
-} from './validation.ts'
 
 /** Class probabilities as rows. */
 function probaRows(
@@ -621,7 +622,7 @@ export function batchBald(
     for (let i = 0; i < poolSize; i++) individualEnt[i] = (individualEnt[i] ?? 0) + (ent[i] ?? 0) / M
   }
   const maxExact = options.numSamples ?? 512
-  const k0 = options.key ?? makeKey(0)
+  const k0 = resolveKey(options, 'batchBald')
   // Maintain joint probabilities P_m(y_{1..t}) for each member m across configurations.
   let jointPerMember: Float64Array[] = Array.from({ length: M }, () => Float64Array.of(1))
   let configWeights = Float64Array.of(1)
@@ -874,7 +875,7 @@ export function badgeSelection(proba: TensorLike, x: TensorLike, n: number, opti
     normsSq[i] = ddot(gi, gi)
   }
 
-  const draws = toFlat(uniform(options.key ?? makeKey(0), [count]))
+  const draws = toFlat(uniform(resolveKey(options, 'badgeSelection'), [count]))
   let first = 0
   for (let i = 1; i < p.n; i++) if ((normsSq[i] ?? 0) > (normsSq[first] ?? 0)) first = i
   const chosen = [first]
@@ -937,7 +938,7 @@ export function badgeSampling(): QueryStrategy {
 }
 
 /** Options of {@link activeLearning} and {@link activeLearningAlgorithm}. */
-export interface ActiveLearningOptions extends FitOptions {
+export interface ActiveLearningOptions extends CallOptions {
   /** The initial labelled data. */
   readonly labeled: LearnData
   /** The unlabelled pool `[m, d]`. */
@@ -1016,7 +1017,8 @@ export const activeLearningChannels: ChannelTable<ActiveLearningChannels> = {
  * @concept active-learning
  * @example
  * ```ts
- * import { activeLearningAlgorithm, defineEstimator, NOTHING_TO_OBSERVE, uncertaintySampling } from 'omai-engine/learn'
+ * import { activeLearningAlgorithm, uncertaintySampling } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
  * import { tensor } from 'omai-engine/tensor'
  * import { runAlgorithm } from 'omai-engine/trace'
  * const est = defineEstimator({ name: 't', kind: 'classifier', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: () => ({ classes: [0, 1], predictProba: (x) => tensor(Array.from({ length: x.shape[0] }, () => [0.5, 0.5])) }) }, {})
@@ -1126,7 +1128,7 @@ export function activeLearningAlgorithm(
  * @example
  * ```ts
  * import { activeLearning, uncertaintySampling } from 'omai-engine/learn'
- * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
  * import { tensor } from 'omai-engine/tensor'
  * const threshold = defineEstimator(
  *   { name: 't', kind: 'classifier', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: () => ({ classes: [0, 1], predictProba: (x) => tensor(Array.from({ length: x.shape[0] }, (_, i) => { const p = 1 / (1 + Math.exp(-x.data[i])); return [1 - p, p] })) }) },
@@ -1145,7 +1147,7 @@ export function activeLearning<F extends Fitted = Fitted>(
   const pool = matrixView(options.pool, 'activeLearning')
   const batch = options.batchSize ?? 1
   const budget = Math.min(options.budget ?? pool.n, pool.n)
-  const key = keyFor(options, 'activeLearning')
+  const key = resolveKey(options, 'activeLearning')
   const { state } = runAlgorithm(algorithm, {
     ...runOptionsFor(options, 'activeLearning'),
     maxSteps: Math.ceil(budget / batch) + 1,

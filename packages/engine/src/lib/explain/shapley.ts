@@ -7,10 +7,11 @@
  */
 
 import { factorialOf, minOf, OmaiError, popcount } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
+import { type CallOptions, type LearnData, requireTargets } from '../estimator/estimator.ts'
+import { type MatrixView, matrixView } from '../estimator/validation.ts'
 import { type CoalitionalGame, coalitionalGame, shapleyInteractionIndex, shapleyValue } from '../games/index.ts'
-import { keyFor, runOptionsFor } from '../learn/_shared.ts'
-import { type FitOptions, type LearnData, requireTargets } from '../learn/estimator.ts'
-import { type MatrixView, matrixView } from '../learn/validation.ts'
+import { runOptionsFor } from '../learn/_shared.ts'
 import { choleskyJitter, pinv, solve } from '../numerics/linalg/index.ts'
 import { foldIn, type Key, normal, permutation, randint } from '../random/index.ts'
 import { asTensor, fromStorage, type Tensor, type TensorLike, toArray, toFlat } from '../tensor/index.ts'
@@ -191,7 +192,7 @@ export function kernelShap(
   const xs = matrixView(x, 'kernelShap')
   const bg = matrixView(background, 'kernelShap', { nFeatures: xs.d })
   const baseValue = evalRows(predict, Float64Array.from(bg.data), bg.n, bg.d).reduce((a, b) => a + b, 0) / bg.n
-  const key = options.key ?? keyFor({}, 'kernelShap')
+  const key = resolveKey(options, 'kernelShap')
   const values = Array.from({ length: xs.n }, (_, r) => {
     const row = xs.data.subarray(r * xs.d, (r + 1) * xs.d)
     const varying = Array.from(row, (v, j) => {
@@ -294,7 +295,7 @@ function coalitionsFor(M: number, budget: number, key: Key): { readonly mask: bo
 }
 
 /** Options of {@link samplingShapley}. */
-export interface SamplingShapleyOptions extends FitOptions {
+export interface SamplingShapleyOptions extends CallOptions {
   /** Random feature orders per row (default 200). */
   readonly nPermutations?: number
 }
@@ -340,7 +341,6 @@ function samplingShapleyRun(
   const nPerm = options.nPermutations ?? 200
   if (!(Number.isInteger(nPerm) && nPerm >= 1))
     throw new OmaiError('value', 'samplingShapley: nPermutations must be >= 1')
-  const key = keyFor(options, 'samplingShapley')
   const algorithm: Algorithm<ShapleyState, ShapleyPath> = {
     name: 'sampling-shapley',
     config: { features: d, nPermutations: nPerm },
@@ -350,7 +350,7 @@ function samplingShapleyRun(
     ),
     init: () => shapleyStart(d),
     step: (s, ctx) => {
-      const k = foldIn(key, s.count)
+      const k = ctx.key
       const order = toFlat(permutation(foldIn(k, 0), d))
       const b = toFlat(randint(foldIn(k, 1), [1], 0, bg.n))[0] ?? 0
       // Evaluate the d + 1 points along the order in one batch.
@@ -407,7 +407,7 @@ export function samplingShapleyAlgorithm(
   predict: PredictFunction,
   x: TensorLike,
   background: TensorLike,
-  options: SamplingShapleyOptions = {},
+  options: Omit<SamplingShapleyOptions, 'key' | 'ctx'> = {},
 ): Algorithm<ShapleyState, ShapleyPath> {
   return samplingShapleyRun(predict, x, background, options).algorithm
 }
@@ -841,7 +841,7 @@ export function conditionalValue(
   const d = bg.d
   const { mu, sigma } = meanAndCovariance(bg)
   const method = options.method ?? 'gaussian'
-  const key = options.key ?? keyFor({}, 'conditionalValue')
+  const key = resolveKey(options, 'conditionalValue')
   if (method === 'empirical') {
     const h = options.sigma ?? 0.4
     return (s) => {
@@ -903,7 +903,7 @@ export function conditionalValue(
 }
 
 /** Options of {@link sage}. */
-export interface SageOptions extends FitOptions {
+export interface SageOptions extends CallOptions {
   /** The loss (default `mse`; `cross-entropy` reads the output as P(y = 1), or class probabilities `[m, k]`). */
   readonly loss?: 'mse' | 'cross-entropy'
   /** Permutations sampled (default 256); ignored when `exact`. */
@@ -980,7 +980,6 @@ function sageRun(
     }
   }
   const nPerm = options.nPermutations ?? 256
-  const key = keyFor(options, 'sage')
   const algorithm: Algorithm<ShapleyState, ShapleyPath> = {
     name: 'sage',
     config: { features: d, nPermutations: nPerm },
@@ -990,7 +989,7 @@ function sageRun(
     ),
     init: () => shapleyStart(d),
     step: (st, ctx) => {
-      const k = foldIn(key, st.count)
+      const k = ctx.key
       const i = toFlat(randint(foldIn(k, 0), [1], 0, m.n))[0] ?? 0
       const order = toFlat(permutation(foldIn(k, 1), d))
       const s = new Array<boolean>(d).fill(false)
@@ -1042,7 +1041,7 @@ export function sageAlgorithm(
   predict: PredictFunction,
   data: LearnData,
   background: TensorLike,
-  options: SageOptions = {},
+  options: Omit<SageOptions, 'key' | 'ctx'> = {},
 ): Algorithm<ShapleyState, ShapleyPath> {
   if (options.exact === true)
     throw new OmaiError('value', 'sageAlgorithm: exact SAGE is not a stepped algorithm; use sage')

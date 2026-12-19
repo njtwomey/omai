@@ -23,7 +23,7 @@ import {
   type RegressorAnswers,
   type Verbs,
   withDefaultScore,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
 import { type SlotState, type SmoothProblem, slotAlgorithm, smoothSolverConfig, smoothSolvers } from '../optim/index.ts'
 import { foldIn, type Key, normal } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
@@ -67,13 +67,20 @@ import {
 import {
   type Algorithm,
   type ChannelTable,
+  channelSchema,
   type RealSteps,
   runAlgorithm,
   stepChannels,
   steps,
   type TensorSteps,
 } from '../trace/index.ts'
-import { SOFT_TREE_FIT, SOFT_TREE_PREDICT, type SoftTreeFitChannels, type SoftTreePredictChannels } from './channels.ts'
+import {
+  SOFT_TREE_FIT,
+  SOFT_TREE_PREDICT,
+  type SoftTreeFitChannels,
+  type SoftTreePredictChannels,
+  softTreeIterateChannels,
+} from './channels.ts'
 import { type TreeData, treeData } from './grow.ts'
 import { type ObliqueTree, obliqueTreeClassifier, obliqueTreeDefaults, obliqueTreeRegressor } from './oblique.ts'
 
@@ -332,7 +339,10 @@ function startOf(p: Prepared, classifier: boolean, h: SoftTreeHyper, key: Key): 
       maxDepth: h.depth,
       splitter: 'logistic',
       criterion: classifier ? 'gini' : 'squared_error',
-    }).fit({ x: p.x, y: fromStorage(labels, [p.n], 'float64'), weights: fromStorage(p.data.w, [p.n], 'float64') })
+    }).fit(
+      { x: p.x, y: fromStorage(labels, [p.n], 'float64'), weights: fromStorage(p.data.w, [p.n], 'float64') },
+      { key: foldIn(key, 12) },
+    )
     ;({ direction, threshold } = gatesFromOblique(grown.params, p, h.depth))
   } else {
     const draws = normal(foldIn(key, 11), [m, p.d])
@@ -458,10 +468,7 @@ function stageAlgorithm(
     config: { depth: h.depth, temperature, ridge: h.ridge, solver } as never,
     schema: {
       metrics: schema.metrics,
-      tensors: {
-        gates: { role: 'param', description: 'each gate: its unit direction then its threshold', shape: [m, p.d + 1] },
-        leaves: { role: 'param', description: 'the value of each leaf', shape: [leaves, p.outputs] },
-      },
+      tensors: channelSchema(softTreeIterateChannels).tensors,
     },
     problem,
     solver,
@@ -524,8 +531,7 @@ export const softTreeChannels: ChannelTable<SoftTreeChannels> = {
     'lower',
   ),
   step: stepChannels.real('the length of the last step'),
-  gates: stepChannels.float64('each gate: its unit direction then its threshold', 'gates', 'weights'),
-  leaves: stepChannels.float64('the value of each leaf', 'gates', 'values'),
+  ...softTreeIterateChannels,
 }
 
 /**

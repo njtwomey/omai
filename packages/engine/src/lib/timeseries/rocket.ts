@@ -13,7 +13,7 @@ import {
   observableEstimator,
   type TransformerAnswers,
   type Verbs,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
 import { foldIn, type Key, normal, uniform } from '../random/index.ts'
 import { bool, dict, int } from '../space/index.ts'
 import {

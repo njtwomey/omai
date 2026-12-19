@@ -11,6 +11,14 @@ import { jvp, valueAndGrad } from '../autodiff/index.ts'
 import { OmaiError } from '../base/index.ts'
 import type { CollocationDerivatives, PdeProblem } from '../dynamics/pde/index.ts'
 import { heatProblem } from '../dynamics/pde/index.ts'
+import {
+  type Chain,
+  type ObservableEstimator,
+  observable,
+  type RegressorAnswers,
+} from '../estimator/bases/observable.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
+import { matrixView, targetVector } from '../estimator/validation.ts'
 import { gradientNormWeights, ntkWeights } from '../losses/index.ts'
 import { fourierFeatures } from '../nn/index.ts'
 import { adam, applyUpdates, flatObjective, type LbfgsState, lbfgsFlatAlgorithm } from '../optim/index.ts'
@@ -59,7 +67,7 @@ import {
 import {
   type Algorithm,
   type ChannelTable,
-  channels,
+  channelSchema,
   divergedIfNotFinite,
   onceChannel,
   onlyWhen,
@@ -67,9 +75,8 @@ import {
   stepChannels,
   type TensorSteps,
   valueTypes,
+  withRole,
 } from '../trace/index.ts'
-import { type Chain, type ObservableEstimator, observable, type RegressorAnswers } from './bases/observable.ts'
-import { matrixView, targetVector } from './validation.ts'
 
 const WHO = 'physicsInformedNetwork'
 
@@ -201,16 +208,22 @@ export interface PhysicsInformedChannels {
  * ```
  */
 export const physicsInformedChannels: ChannelTable<PhysicsInformedChannels> = {
-  loss: stepChannels.real('the weighted sum of the two losses', 'lower'),
+  loss: stepChannels.real('the weighted sum of the two losses', 'lower', 'objective'),
   residualLoss: stepChannels.real('mean squared residual of the equation at the collocation points', 'lower'),
   dataLoss: stepChannels.real('mean squared misfit at the known values', 'lower'),
-  gradNorm: stepChannels.real('norm of the gradient of the loss', 'lower'),
+  gradNorm: stepChannels.real('norm of the gradient of the loss', 'lower', 'stationarity'),
   error: stepChannels.real('relative error against the exact solution on the grid', 'lower'),
   dataWeight: stepChannels.real('weight of the data loss over that of the residual'),
   field: stepChannels.float64('the network on the grid of the domain', 'grid'),
-  points: stepChannels.float64('the collocation points', 'points', 'coordinates'),
-  coefficients: onlyWhen('learn not empty', stepChannels.float64('the learned coefficients', 'coefficients')),
-  causalWeights: onlyWhen('causal above 0', stepChannels.float64('the causal weight of each bin of time', 'bins')),
+  points: withRole('state', stepChannels.float64('the collocation points', 'points', 'coordinates')),
+  coefficients: onlyWhen(
+    'learn not empty',
+    withRole('param', stepChannels.float64('the learned coefficients', 'coefficients')),
+  ),
+  causalWeights: onlyWhen(
+    'causal above 0',
+    withRole('state', stepChannels.float64('the causal weight of each bin of time', 'bins')),
+  ),
 }
 
 /**
@@ -483,38 +496,7 @@ export function physicsInformedAlgorithm(
       learningRate: s.learningRate,
       learn: [...s.learn],
     },
-    schema: channels({
-      metrics: {
-        loss: { description: physicsInformedChannels.loss.description, direction: 'lower', quantity: 'objective' },
-        residualLoss: { description: physicsInformedChannels.residualLoss.description, direction: 'lower' },
-        dataLoss: { description: physicsInformedChannels.dataLoss.description, direction: 'lower' },
-        gradNorm: {
-          description: physicsInformedChannels.gradNorm.description,
-          direction: 'lower',
-          quantity: 'stationarity',
-        },
-        error: { description: physicsInformedChannels.error.description, direction: 'lower' },
-        dataWeight: { description: physicsInformedChannels.dataWeight.description },
-      },
-      tensors: {
-        field: { role: 'output', description: physicsInformedChannels.field.description, shape: ['grid'] },
-        points: {
-          role: 'state',
-          description: physicsInformedChannels.points.description,
-          shape: ['points', 'coordinates'],
-        },
-        coefficients: {
-          role: 'param',
-          description: physicsInformedChannels.coefficients.description,
-          shape: ['coefficients'],
-        },
-        causalWeights: {
-          role: 'state',
-          description: physicsInformedChannels.causalWeights.description,
-          shape: ['bins'],
-        },
-      },
-    }),
+    schema: channelSchema(physicsInformedChannels),
     init: (k) => {
       const d = problem.domain.length
       const embedded = problem.embed === undefined ? d : (problem.embed(zeros([1, d])).shape[1] as number)
@@ -652,79 +634,83 @@ const PREDICT: ChannelTable<PredictChannels> = {
  * import { physicsInformedNetwork } from 'omai-engine/learn'
  * import { toFlat } from 'omai-engine/tensor'
  * const problem = heatProblem()
- * const model = physicsInformedNetwork.with({ problem, hidden: [10, 10], points: 64, steps: 200, constraint: 'hard' })
+ * const model = physicsInformedNetwork({ problem, hidden: [10, 10], points: 64, steps: 200, constraint: 'hard' })
  * const fitted = model.fit(problem.conditions())
  * toFlat(fitted.predict([[0.5, 0]])) // => [1]
  * ```
  */
-export const physicsInformedNetwork: ObservableEstimator<
-  PhysicsInformedHyper,
-  PhysicsInformedState,
-  PhysicsInformedParams,
-  PhysicsInformedVerbs,
-  never,
-  RegressorAnswers,
-  FitChannels,
-  PredictChannels
-> = observable<
-  PhysicsInformedHyper,
-  PhysicsInformedState,
-  PhysicsInformedParams,
-  PhysicsInformedVerbs,
-  never,
-  RegressorAnswers,
-  FitChannels,
-  PredictChannels
->({
-  name: 'learn/physics-informed',
-  kind: 'regressor',
-  defaults: { problem: heatProblem(), ...DEFAULTS },
-  hyperSpace: (h) =>
-    dict({
-      points: int(8, Math.max(2048, h.points), { default: h.points, log: true, label: 'collocation points' }),
-      steps: int(1, Math.max(20000, h.steps), { default: h.steps, label: 'Adam steps' }),
-      learningRate: real(1e-4, 0.1, { default: h.learningRate, log: true, label: 'learning rate' }),
+export const physicsInformedNetwork: EstimatorFactory<
+  ObservableEstimator<
+    PhysicsInformedHyper,
+    PhysicsInformedState,
+    PhysicsInformedParams,
+    PhysicsInformedVerbs,
+    never,
+    RegressorAnswers,
+    FitChannels,
+    PredictChannels
+  >
+> = estimatorFactory(
+  observable<
+    PhysicsInformedHyper,
+    PhysicsInformedState,
+    PhysicsInformedParams,
+    PhysicsInformedVerbs,
+    never,
+    RegressorAnswers,
+    FitChannels,
+    PredictChannels
+  >({
+    name: 'learn/physics-informed',
+    kind: 'regressor',
+    defaults: { problem: heatProblem(), ...DEFAULTS },
+    hyperSpace: (h) =>
+      dict({
+        points: int(8, Math.max(2048, h.points), { default: h.points, log: true, label: 'collocation points' }),
+        steps: int(1, Math.max(20000, h.steps), { default: h.steps, label: 'Adam steps' }),
+        learningRate: real(1e-4, 0.1, { default: h.learningRate, log: true, label: 'learning rate' }),
+      }),
+    algorithm: (data, h) => physicsInformedAlgorithm(h.problem, { x: data.x, y: data.y ?? [] }, h),
+    maxSteps: (h) => h.steps + h.polish + 1,
+    params: (s, _data, h): PhysicsInformedParams => ({
+      layers: s.net.layers.map(({ w, b }) => ({ w: toArray(w) as number[][], b: toFlat(b) as number[] })),
+      frequencies: toArray(s.frequencies) as number[][],
+      coefficients: {
+        ...h.problem.coefficients,
+        ...Object.fromEntries(h.learn.map((name, i) => [name, item(s.net.coefficients[i] as Tensor) as number])),
+      },
     }),
-  algorithm: (data, h) => physicsInformedAlgorithm(h.problem, { x: data.x, y: data.y ?? [] }, h),
-  maxSteps: (h) => h.steps + h.polish + 1,
-  params: (s, _data, h): PhysicsInformedParams => ({
-    layers: s.net.layers.map(({ w, b }) => ({ w: toArray(w) as number[][], b: toFlat(b) as number[] })),
-    frequencies: toArray(s.frequencies) as number[][],
-    coefficients: {
-      ...h.problem.coefficients,
-      ...Object.fromEntries(h.learn.map((name, i) => [name, item(s.net.coefficients[i] as Tensor) as number])),
+    channels: { fit: FIT, predict: PREDICT },
+    chain: (p, h) => {
+      const net: Net = {
+        layers: p.layers.map(({ w, b }) => ({ w: tensor(w) as Tensor, b: tensor(b) as Tensor })),
+        coefficients: h.learn.map((name) => tensor(p.coefficients[name] as number) as Tensor),
+      }
+      const d = h.problem.domain.length
+      // A frequency matrix with no columns comes back from nested arrays with no rows' width.
+      const frequencies =
+        (p.frequencies[0]?.length ?? 0) === 0 ? (zeros([d, 0]) as Tensor) : (tensor(p.frequencies) as Tensor)
+      const rows = (x: TensorLike): F => {
+        const m = matrixView(x, WHO, { nFeatures: d })
+        return fromStorage(m.data, [m.n, m.d], 'float64') as F
+      }
+      const chain: Chain<RegressorAnswers, PredictChannels> = (x, step) => {
+        const predicted = step('predicted', () => primalOf(field(h.problem, h, net, frequencies)(rows(x))) as Tensor)
+        const left = step('query/residual', () => primalOf(residual(h.problem, h, net, frequencies, rows(x))) as Tensor)
+        return { answers: { predicted }, channels: { 'query/residual': left } }
+      }
+      return chain
     },
+    verbs: (p, _h, chain) => ({
+      predict: (x) => chain(x).answers.predicted(),
+      residual: (x) => chain(x).channels['query/residual'](),
+      coefficients: p.coefficients,
+      score: (data) => {
+        const truth = asTensor(targetVector(data.y ?? [], WHO)) as F
+        const missed = item(sum(square(sub(truth, chain(data.x).answers.predicted())))) as number
+        const total = item(sum(square(sub(truth, mean(truth))))) as number
+        return total === 0 ? 0 : 1 - missed / total
+      },
+    }),
   }),
-  channels: { fit: FIT, predict: PREDICT },
-  chain: (p, h) => {
-    const net: Net = {
-      layers: p.layers.map(({ w, b }) => ({ w: tensor(w) as Tensor, b: tensor(b) as Tensor })),
-      coefficients: h.learn.map((name) => tensor(p.coefficients[name] as number) as Tensor),
-    }
-    const d = h.problem.domain.length
-    // A frequency matrix with no columns comes back from nested arrays with no rows' width.
-    const frequencies =
-      (p.frequencies[0]?.length ?? 0) === 0 ? (zeros([d, 0]) as Tensor) : (tensor(p.frequencies) as Tensor)
-    const rows = (x: TensorLike): F => {
-      const m = matrixView(x, WHO, { nFeatures: d })
-      return fromStorage(m.data, [m.n, m.d], 'float64') as F
-    }
-    const chain: Chain<RegressorAnswers, PredictChannels> = (x, step) => {
-      const predicted = step('predicted', () => primalOf(field(h.problem, h, net, frequencies)(rows(x))) as Tensor)
-      const left = step('query/residual', () => primalOf(residual(h.problem, h, net, frequencies, rows(x))) as Tensor)
-      return { answers: { predicted }, channels: { 'query/residual': left } }
-    }
-    return chain
-  },
-  verbs: (p, _h, chain) => ({
-    predict: (x) => chain(x).answers.predicted(),
-    residual: (x) => chain(x).channels['query/residual'](),
-    coefficients: p.coefficients,
-    score: (data) => {
-      const truth = asTensor(targetVector(data.y ?? [], WHO)) as F
-      const missed = item(sum(square(sub(truth, chain(data.x).answers.predicted())))) as number
-      const total = item(sum(square(sub(truth, mean(truth))))) as number
-      return total === 0 ? 0 : 1 - missed / total
-    },
-  }),
-})
+)

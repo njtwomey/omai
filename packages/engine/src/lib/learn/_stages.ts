@@ -1,11 +1,12 @@
 // What a pipeline records of each stage beyond its shapes: the stage's data (rows, classes, column statistics), its
 // fitted parameters in full, and, for the final estimator, the whole pipeline's surface over the raw inputs with its
 // loss (private to the domain).
+
+import type { Fitted, LearnData } from '../estimator/estimator.ts'
+import { classNamesOf, decisionSurfaceOf, featureNamesOf } from '../estimator/explained.ts'
+import { matrixView } from '../estimator/validation.ts'
 import type { ColumnStats, DecisionSurface, StageData, StageLoss, StageParameter } from '../exposition/index.ts'
 import { asTensor, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import type { Fitted, LearnData } from './estimator.ts'
-import { classNamesOf, decisionSurfaceOf, featureNamesOf } from './explained.ts'
-import { matrixView } from './validation.ts'
 
 /** The most rows a stage's data carries by default (evenly spaced beyond it). */
 export const STAGE_ROWS = 500

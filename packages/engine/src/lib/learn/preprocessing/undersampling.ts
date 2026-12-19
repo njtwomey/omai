@@ -9,17 +9,18 @@
  */
 
 import { minOf, OmaiError, quantileOf } from '../../base/index.ts'
+import { resolveKey } from '../../context/index.ts'
+import { NOTHING_TO_OBSERVE } from '../../estimator/bases/defined.ts'
+import type { NoChannels } from '../../estimator/bases/observable.ts'
+import { defineResampler, type ObservableResampler, observableResampler } from '../../estimator/bases/resampler.ts'
+import type { Estimator } from '../../estimator/estimator.ts'
+import { type MatrixView, takeRows } from '../../estimator/validation.ts'
 import { kmeansCodebook } from '../../numerics/spatial/index.ts'
 import { choice as drawChoice, foldIn } from '../../random/index.ts'
 import { fromStorage, tensor, toFlat } from '../../tensor/index.ts'
-import { keyFor } from '../_shared.ts'
-import { NOTHING_TO_OBSERVE } from '../bases/defined.ts'
-import type { NoChannels } from '../bases/observable.ts'
-import type { Estimator } from '../estimator.ts'
 import { type CvOption, crossValPredict } from '../model-selection/cross-validation.ts'
 import { stratifiedKFold } from '../model-selection/splitters.ts'
 import { naiveBayes } from '../naive-bayes.ts'
-import { type MatrixView, takeRows } from '../validation.ts'
 import {
   assemble,
   type Classes,
@@ -42,7 +43,6 @@ import {
   NEIGHBOURHOOD_CLEANING_FIT,
   type NeighbourhoodCleaningChannels,
 } from './channels.ts'
-import { defineResampler, type ObservableResampler, observableResampler } from './resampler.ts'
 import { type SamplingStrategy, samplingTargets } from './resampling.ts'
 
 /**
@@ -303,7 +303,7 @@ export function condensedNearestNeighbour(options: CondensingOptions = {}): Obse
       const counts = c.members.map((m) => m.length)
       const minority = c.members[minorityOf(counts)] ?? []
       const clean = cleanedLabels(counts, c.classes, options.samplingStrategy ?? 'auto')
-      const key = keyFor(fit, 'condensedNearestNeighbour')
+      const key = resolveKey(fit, 'condensedNearestNeighbour')
       const rows: number[] = []
       c.members.forEach((members, cls) => {
         const label = c.classes[cls] ?? 0
@@ -363,7 +363,7 @@ export function oneSidedSelection(options: CondensingOptions = {}): ObservableRe
       const counts = c.members.map((m) => m.length)
       const minority = c.members[minorityOf(counts)] ?? []
       const clean = cleanedLabels(counts, c.classes, options.samplingStrategy ?? 'auto')
-      const key = keyFor(fit, 'oneSidedSelection')
+      const key = resolveKey(fit, 'oneSidedSelection')
       const rows: number[] = []
       c.members.forEach((members, cls) => {
         const label = c.classes[cls] ?? 0
@@ -500,7 +500,7 @@ export function instanceHardnessThreshold(
       const c = classesOf(data, 'instanceHardnessThreshold')
       const counts = c.members.map((m) => m.length)
       const targets = samplingTargets(counts, c.classes, options.samplingStrategy ?? 'auto', 'under')
-      const key = keyFor(fit, 'instanceHardnessThreshold')
+      const key = resolveKey(fit, 'instanceHardnessThreshold')
       const estimator = options.estimator ?? naiveBayes()
       const proba = toFlat(
         crossValPredict(
@@ -562,7 +562,7 @@ export function clusterCentroids(options: ClusterCentroidsOptions = {}): Observa
       const c = classesOf(data, 'clusterCentroids')
       const counts = c.members.map((m) => m.length)
       const targets = samplingTargets(counts, c.classes, options.samplingStrategy ?? 'auto', 'under')
-      const key = keyFor(fit, 'clusterCentroids')
+      const key = resolveKey(fit, 'clusterCentroids')
       const rows: number[] = []
       const synthetic: number[][] = []
       const labels: number[] = []

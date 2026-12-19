@@ -18,16 +18,14 @@ learnGolden('gam and gamClassifier against a smoothing spline', 'gam/estimators'
     const rows = x as Tensor
     const k = rows.shape[0] ?? 0
     const fixed = str(p, 'method') === 'fixed'
-    const fit = gam
-      .with({
-        family: FAMILIES[str(p, 'family') as keyof typeof FAMILIES],
-        terms: [s(0, { k })],
-        method: fixed ? 'fixed' : 'gcv',
-        sp: fixed ? [num(p, 'lam')] : undefined,
-        tol: 1e-13,
-        maxIter: 300,
-      })
-      .fit({ x: rows, y: y as Tensor })
+    const fit = gam({
+      family: FAMILIES[str(p, 'family') as keyof typeof FAMILIES],
+      terms: [s(0, { k })],
+      method: fixed ? 'fixed' : 'gcv',
+      sp: fixed ? [num(p, 'lam')] : undefined,
+      tol: 1e-13,
+      maxIter: 300,
+    }).fit({ x: rows, y: y as Tensor })
     return {
       eta: toFlat(fit.linearPredictor(rows)),
       mean: toFlat(fit.predict(rows)),
@@ -38,15 +36,13 @@ learnGolden('gam and gamClassifier against a smoothing spline', 'gam/estimators'
   },
   classifier: ([x, y], p) => {
     const rows = x as Tensor
-    const fit = gamClassifier
-      .with({
-        terms: [s(0, { k: rows.shape[0] ?? 0 })],
-        method: 'fixed',
-        sp: [num(p, 'lam')],
-        tol: 1e-13,
-        maxIter: 300,
-      })
-      .fit({ x: rows, y: y as Tensor })
+    const fit = gamClassifier({
+      terms: [s(0, { k: rows.shape[0] ?? 0 })],
+      method: 'fixed',
+      sp: [num(p, 'lam')],
+      tol: 1e-13,
+      maxIter: 300,
+    }).fit({ x: rows, y: y as Tensor })
     return {
       proba: fit.predictProba?.(rows) as Tensor,
       decision: toFlat(fit.decisionFunction?.(rows) as Tensor),

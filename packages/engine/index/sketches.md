@@ -6,9 +6,9 @@ Probabilistic data structures for streams: Bloom, counting Bloom and cuckoo filt
 
 - algorithm `countMinAlgorithm`: Count-Min sketch over a stream. `src/lib/sketches/frequency.ts:244` `omai-engine/sketches`
 - algorithm `cuckooFilterAlgorithm`: Cuckoo filter insertion. `src/lib/sketches/membership.ts:681` `omai-engine/sketches`
-- algorithm `gkSummaryAlgorithm`: Greenwald-Khanna quantile summary. `src/lib/sketches/quantiles.ts:634` `omai-engine/sketches`
-- algorithm `kllSketchAlgorithm`: KLL quantile sketch. `src/lib/sketches/quantiles.ts:700` `omai-engine/sketches`
-- algorithm `p2Algorithm`: P-squared streaming quantile estimate. `src/lib/sketches/quantiles.ts:776` `omai-engine/sketches`
+- algorithm `gkSummaryAlgorithm`: Greenwald-Khanna quantile summary. `src/lib/sketches/quantiles.ts:636` `omai-engine/sketches`
+- algorithm `kllSketchAlgorithm`: KLL quantile sketch. `src/lib/sketches/quantiles.ts:702` `omai-engine/sketches`
+- algorithm `p2Algorithm`: P-squared streaming quantile estimate. `src/lib/sketches/quantiles.ts:778` `omai-engine/sketches`
 - algorithm `skipListAlgorithm`: Skip list construction. `src/lib/sketches/skiplist.ts:328` `omai-engine/sketches`
 - algorithm `spaceSavingAlgorithm`: Space-Saving heavy hitters. `src/lib/sketches/frequency.ts:579` `omai-engine/sketches`
 

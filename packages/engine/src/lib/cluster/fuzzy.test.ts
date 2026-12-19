@@ -11,7 +11,7 @@ const { data } = generate(blobs, { key: key(3), knobs: { n: 60, centers: 3, clus
 
 describe('fuzzy c-means', () => {
   it('recovers the blobs with memberships summing to one and a falling objective', () => {
-    const f = fuzzyCMeans.with({ nClusters: 3 }).fit(data, { key: key(2), logs: 'all' })
+    const f = fuzzyCMeans({ nClusters: 3 }).fit(data, { key: key(2), logs: 'all' })
     expect(adjustedRandScore(data.y, toFlat(f.predict(data.x))).estimate.value).toBeGreaterThan(0.99)
     for (const s of toFlat(sum(f.predictProba(data.x), 1))) expect(s).toBeCloseTo(1, 12)
     const objective = metricSeries(f.run, 'solver/objective').values
@@ -28,7 +28,7 @@ describe('fuzzy c-means', () => {
   })
 
   it('a session probe at an early step has the assignments', () => {
-    const s = fuzzyCMeans.session(data, { key: key(0), logs: 'all' })
+    const s = fuzzyCMeans().session(data, { key: key(0), logs: 'all' })
     s.advance({ steps: 2 })
     expect((s.probe(2, 'model/assignments') as number[]).length).toBe(60)
   })

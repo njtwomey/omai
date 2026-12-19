@@ -59,44 +59,44 @@ const bagsOf = (data: { readonly x: typeof x }) =>
 
 /** The cases of svm. */
 export const cases: readonly ObservableCase[] = [
-  estimatorCase('svc', () => S.svc, binary, {
-    failure: failureFixture(() => algorithmOf(S.svc.with(linear), hugeBinary)),
+  estimatorCase('svc', () => S.svc(), binary, {
+    failure: failureFixture(() => algorithmOf(S.svc(linear), hugeBinary)),
   }),
-  estimatorCase('svc:probability', () => S.svc.with({ probability: true }), binary),
-  estimatorCase('svc:lbfgs', () => S.svc.with({ loss: 'squaredHinge', solver: lbfgs() }), binary, {
+  estimatorCase('svc:probability', () => S.svc({ probability: true }), binary),
+  estimatorCase('svc:lbfgs', () => S.svc({ loss: 'squaredHinge', solver: lbfgs() }), binary, {
     failure: failureFixture(() =>
-      algorithmOf(S.svc.with({ ...linear, loss: 'squaredHinge' }), hugeBinary, { solver: lbfgs() }),
+      algorithmOf(S.svc({ ...linear, loss: 'squaredHinge' }), hugeBinary, { solver: lbfgs() }),
     ),
   }),
-  estimatorCase('nuSvc', () => S.nuSvc, binary),
-  estimatorCase('invCal', () => S.invCal, bagsOf({ x }), {
-    failure: failureFixture(() => algorithmOf(S.invCal.with(linear), bagsOf({ x: hugeX }))),
+  estimatorCase('nuSvc', () => S.nuSvc(), binary),
+  estimatorCase('invCal', () => S.invCal(), bagsOf({ x }), {
+    failure: failureFixture(() => algorithmOf(S.invCal(linear), bagsOf({ x: hugeX }))),
   }),
-  estimatorCase('svr', () => S.svr, regression, {
-    failure: failureFixture(() => algorithmOf(S.svr.with(linear), hugeRegression)),
+  estimatorCase('svr', () => S.svr(), regression, {
+    failure: failureFixture(() => algorithmOf(S.svr(linear), hugeRegression)),
   }),
-  estimatorCase('svr:lbfgs', () => S.svr.with({ loss: 'squaredEpsilonInsensitive', solver: lbfgs() }), regression),
-  estimatorCase('nuSvr', () => S.nuSvr, regression),
-  estimatorCase('oneClassSvm', () => S.oneClassSvm, unlabelled, {
-    failure: failureFixture(() => algorithmOf(S.oneClassSvm.with(linear), hugeUnlabelled)),
+  estimatorCase('svr:lbfgs', () => S.svr({ loss: 'squaredEpsilonInsensitive', solver: lbfgs() }), regression),
+  estimatorCase('nuSvr', () => S.nuSvr(), regression),
+  estimatorCase('oneClassSvm', () => S.oneClassSvm(), unlabelled, {
+    failure: failureFixture(() => algorithmOf(S.oneClassSvm(linear), hugeUnlabelled)),
   }),
-  estimatorCase('svdd', () => S.svdd, unlabelled),
-  estimatorCase('svdd:lbfgs', () => S.svdd.with({ loss: 'squaredSlack', solver: lbfgs() }), unlabelled),
-  estimatorCase('linearSvc', () => S.linearSvc, binary, {
+  estimatorCase('svdd', () => S.svdd(), unlabelled),
+  estimatorCase('svdd:lbfgs', () => S.svdd({ loss: 'squaredSlack', solver: lbfgs() }), unlabelled),
+  estimatorCase('linearSvc', () => S.linearSvc(), binary, {
     randomSteps: true,
-    failure: failureFixture(() => algorithmOf(S.linearSvc, hugeBinary)),
+    failure: failureFixture(() => algorithmOf(S.linearSvc(), hugeBinary)),
   }),
-  estimatorCase('linearSvc:owlqn', () => S.linearSvc.with({ penalty: 'l1' }), binary),
-  estimatorCase('linearSvc:lbfgs', () => S.linearSvc.with({ solver: lbfgs() }), binary, {
-    failure: failureFixture(() => algorithmOf(S.linearSvc, hugeBinary, { solver: lbfgs() })),
+  estimatorCase('linearSvc:owlqn', () => S.linearSvc({ penalty: 'l1' }), binary),
+  estimatorCase('linearSvc:lbfgs', () => S.linearSvc({ solver: lbfgs() }), binary, {
+    failure: failureFixture(() => algorithmOf(S.linearSvc(), hugeBinary, { solver: lbfgs() })),
   }),
-  estimatorCase('linearSvr', () => S.linearSvr, regression, {
+  estimatorCase('linearSvr', () => S.linearSvr(), regression, {
     randomSteps: true,
-    failure: failureFixture(() => algorithmOf(S.linearSvr, hugeRegression)),
+    failure: failureFixture(() => algorithmOf(S.linearSvr(), hugeRegression)),
   }),
   estimatorCase(
     'linearSvr:lbfgs',
-    () => S.linearSvr.with({ loss: 'squaredEpsilonInsensitive', solver: lbfgs() }),
+    () => S.linearSvr({ loss: 'squaredEpsilonInsensitive', solver: lbfgs() }),
     regression,
   ),
 ]

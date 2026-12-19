@@ -18,15 +18,13 @@ describe('sparseGp against dense numpy forms of the approximations', () => {
         c.atol,
         `${c.name} bound`,
       )
-      const fitted = sparseGp
-        .with({
-          kernel,
-          approximation: p.approximation,
-          inducing: toArray(z as Tensor) as number[][],
-          noise: p.noise,
-          optimise: false,
-        })
-        .fit({ x: x as Tensor, y: y as Tensor }, { explain: false })
+      const fitted = sparseGp({
+        kernel,
+        approximation: p.approximation,
+        inducing: toArray(z as Tensor) as number[][],
+        noise: p.noise,
+        optimise: false,
+      }).fit({ x: x as Tensor, y: y as Tensor }, { explain: false })
       const { mean, std } = fitted.predictWithStd(xt as Tensor)
       expectMatches(mean, out['mean'], c.rtol, c.atol, `${c.name} mean`)
       expectMatches(

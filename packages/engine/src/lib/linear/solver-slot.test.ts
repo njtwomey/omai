@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { matrixView } from '../learn/index.ts'
+import { matrixView } from '../estimator/index.ts'
 import { smoothSolverConfig } from '../optim/index.ts'
 import { key } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'

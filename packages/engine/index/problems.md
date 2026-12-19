@@ -6,4 +6,4 @@ Search problems as constructables: grid worlds as path problems (`gridProblem`) 
 
 - function `vacuumWorld`: The erratic or slippery vacuum world for AND-OR search. `src/lib/problems/vacuum.ts:47` `omai-engine/problems`
 
-- table `problemRegistry`: Tagged registry of search puzzles, tours and SAT families. `src/lib/problems/registry.ts:75` `omai-engine/problems`
+- table `problemRegistry`: Tagged registry of search puzzles, tours and SAT families. `src/lib/problems/registry.ts:76` `omai-engine/problems`

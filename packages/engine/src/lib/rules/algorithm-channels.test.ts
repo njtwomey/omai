@@ -1,10 +1,14 @@
 import { algorithmRow, describeAlgorithmChannels } from '../../testing/algorithm-channels.ts'
 import { arange, greater, mod, mul, stack, where } from '../tensor/index.ts'
-import { coveringChannels } from './covering.ts'
+import {
+  bayesianRuleListChannels,
+  corelsChannels,
+  coveringChannels,
+  decisionTableChannels,
+  oneRChannels,
+  ripperChannels,
+} from './channels.ts'
 import * as R from './index.ts'
-import { bayesianRuleListChannels, corelsChannels } from './lists.ts'
-import { ripperChannels } from './ripper.ts'
-import { decisionTableChannels, oneRChannels } from './sets.ts'
 
 const i = arange(12)
 const x = stack([mod(i, 4), mod(mul(i, 5), 7)], 1)

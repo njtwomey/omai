@@ -8,6 +8,7 @@
  */
 
 import { argminOf, OmaiError } from '../base/index.ts'
+import { featureNamesOf, type LearnData, takeRows } from '../estimator/index.ts'
 import {
   type CrossValidationCurve,
   crossValidationCurve,
@@ -15,7 +16,6 @@ import {
   type RegularisationPath,
   regularisationPath,
 } from '../exposition/index.ts'
-import { featureNamesOf, type LearnData, takeRows } from '../learn/index.ts'
 import { gcv, kFold, type Splitter, splitIndices } from '../learn/model-selection/index.ts'
 import { ddot, dgemm, dgemv } from '../numerics/linalg/index.ts'
 import { lassoCoordinateDescentGramAlgorithm } from '../optim/index.ts'

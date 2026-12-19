@@ -13,9 +13,9 @@ Reinforcement learning infrastructure, gymnasium style: environment and agent co
 - function `addTransition`: Extend a transition count table by one transition, persistently. `src/lib/rl/counts.ts:111` `omai-engine/rl`
 - function `beliefUpdate`: The belief update of a POMDP: predict, then Bayes' rule. `src/lib/rl/pomdp.ts:228` `omai-engine/rl`
 - function `beliefValue`: The value of a belief under alpha vectors and the maximising vector. `src/lib/rl/pomdp.ts:258` `omai-engine/rl`
-- function `episodeCurve`: Mean episode return per bin of environment steps, a shared grid. `src/lib/rl/evaluation.ts:580` `omai-engine/rl`
+- function `episodeCurve`: Mean episode return per bin of environment steps, a shared grid. `src/lib/rl/evaluation.ts:581` `omai-engine/rl`
 - function `evaluateNonStationaryPolicy`: Exact value of a step-dependent policy over its horizon. `src/lib/rl/finite-horizon.ts:111` `omai-engine/rl`
-- function `evaluatePolicy`: Evaluate a policy over episodes. `src/lib/rl/rollout.ts:181` `omai-engine/rl`
+- function `evaluatePolicy`: Evaluate a policy over episodes. `src/lib/rl/rollout.ts:182` `omai-engine/rl`
 - function `finiteHorizonValueIteration`: Backward induction over a finite horizon, step-dependent policy and values. `src/lib/rl/finite-horizon.ts:64` `omai-engine/rl`
 - function `fittedQIteration`: Fitted Q iteration: a greedy policy from logged transitions, any regressor. `src/lib/rl/off-policy.ts:788` `omai-engine/rl`
 - function `gae`: Generalised advantage estimation. `src/lib/rl/returns.ts:215` `omai-engine/rl`
@@ -40,14 +40,14 @@ Reinforcement learning infrastructure, gymnasium style: environment and agent co
 - function `successorTd`: Temporal-difference learning of the successor representation from transitions. `src/lib/rl/successor.ts:275` `omai-engine/rl`
 - function `switchDoublyRobust`: Off-policy value: doubly robust where the weight is small, else the model. `src/lib/rl/off-policy.ts:259` `omai-engine/rl`
 - function `tigerPomdp`: The tiger POMDP of Kaelbling, Littman and Cassandra. `src/lib/rl/pomdp.ts:171` `omai-engine/rl`
-- function `trainAgent`: Train an agent in an environment, with periodic evaluation. `src/lib/rl/training.ts:493` `omai-engine/rl`
+- function `trainAgent`: Train an agent in an environment, with periodic evaluation. `src/lib/rl/training.ts:492` `omai-engine/rl`
 - function `transformTransition`: Wrapper that rewrites each reward from the observation, action, next observation and reward. `src/lib/rl/wrappers.ts:581` `omai-engine/rl`
 - function `transitionCounts`: Empty transition count table. `src/lib/rl/counts.ts:74` `omai-engine/rl`
 - function `valueIteration`: Exact value iteration on a tabular MDP. `src/lib/rl/mdp.ts:355` `omai-engine/rl`
 - function `weightedPerDecisionIs`: Weighted per-decision importance sampling estimate from logged trajectories. `src/lib/rl/off-policy-sequential.ts:197` `omai-engine/rl`
 - function `wrappedAgent`: Wrap an agent in another and keep its typed channels. `src/lib/rl/wrapped-agent.ts:115` `omai-engine/rl`
 
-- algorithm `cemPlannerAlgorithm`: Cross-entropy method planning over action sequences. `src/lib/rl/planning.ts:778` `omai-engine/rl`
+- algorithm `cemPlannerAlgorithm`: Cross-entropy method planning over action sequences. `src/lib/rl/planning.ts:779` `omai-engine/rl`
 - algorithm `fittedQEvaluationAlgorithm`: Fitted Q off-policy evaluation. `src/lib/rl/off-policy.ts:593` `omai-engine/rl`
 - algorithm `gittinsAlgorithm`: Bisection for the Gittins index of a Bernoulli arm. `src/lib/rl/gittins.ts:144` `omai-engine/rl`
 - algorithm `modifiedPolicyIterationAlgorithm`: Modified policy iteration: greedy improvement then m warm-started sweeps. `src/lib/rl/mdp.ts:813` `omai-engine/rl`
@@ -56,16 +56,16 @@ Reinforcement learning infrastructure, gymnasium style: environment and agent co
 - algorithm `policyIterationAlgorithm`: Policy iteration on an MDP. `src/lib/rl/mdp.ts:656` `omai-engine/rl`
 - algorithm `pomdpValueIterationAlgorithm`: Exact POMDP value iteration over alpha vectors with incremental pruning. `src/lib/rl/pomdp.ts:544` `omai-engine/rl`
 - algorithm `primalDualPolicyGradientAlgorithm`: Primal-dual policy gradient on a tabular constrained MDP, exact values. `src/lib/rl/constrained.ts:322` `omai-engine/rl`
-- algorithm `rolloutAlgorithm`: Run a policy in an environment. `src/lib/rl/rollout.ts:81` `omai-engine/rl`
-- algorithm `rolloutPlannerAlgorithm`: Monte Carlo rollout planning. `src/lib/rl/planning.ts:552` `omai-engine/rl`
+- algorithm `rolloutAlgorithm`: Run a policy in an environment. `src/lib/rl/rollout.ts:82` `omai-engine/rl`
+- algorithm `rolloutPlannerAlgorithm`: Monte Carlo rollout planning. `src/lib/rl/planning.ts:553` `omai-engine/rl`
 - algorithm `tabularFqeAlgorithm`: Tabular fitted Q evaluation. `src/lib/rl/off-policy.ts:384` `omai-engine/rl`
-- algorithm `trainingAlgorithm`: The RL training loop: act, step, learn, evaluate. `src/lib/rl/training.ts:395` `omai-engine/rl`
+- algorithm `trainingAlgorithm`: The RL training loop: act, step, learn, evaluate. `src/lib/rl/training.ts:394` `omai-engine/rl`
 - algorithm `valueIterationAlgorithm`: Value iteration, one sweep per step. `src/lib/rl/mdp.ts:285` `omai-engine/rl`
 
 - structure `Pomdp`: A finite POMDP: transitions, observations, rewards, discount. `src/lib/rl/pomdp.ts:37` `omai-engine/rl`
 - structure `replayBuffer`: Replay buffer for off-policy learners. `src/lib/rl/buffers.ts:49` `omai-engine/rl`
 - structure `tabularMdp`: A tabular MDP from transitions and rewards. `src/lib/rl/mdp.ts:72` `omai-engine/rl`
 
-- table `trainingTransitionChannels`: Typed channels of the training transition: observation and action. `src/lib/rl/training.ts:117` `omai-engine/rl`
+- table `trainingTransitionChannels`: Typed channels of the training transition: observation and action. `src/lib/rl/training.ts:116` `omai-engine/rl`
 
 - agent `policyAgent`: Agent following a fixed policy. `src/lib/rl/agent.ts:213` `omai-engine/rl`

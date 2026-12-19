@@ -5,7 +5,7 @@
  * how well a layer encodes a concept at all.
  */
 import { OmaiError } from '../base/index.ts'
-import { matrixView } from '../learn/validation.ts'
+import { matrixView } from '../estimator/validation.ts'
 import { solve } from '../numerics/linalg/index.ts'
 import { tests } from '../stats/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'

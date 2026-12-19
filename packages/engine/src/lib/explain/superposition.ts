@@ -6,14 +6,16 @@
  * Adam step on all the rows per step), `superpositionToy` runs it from a few restarts on data from the `toySuperposition`
  * generator and keeps the best, and `featureDimensionality` measures how much of a dimension each feature gets.
  */
+
 import { valueAndGrad } from '../autodiff/index.ts'
 import type { Json } from '../base/index.ts'
 import { OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { generate } from '../data/index.ts'
 import { toySuperposition } from '../datasets/index.ts'
-import { matrixView } from '../learn/validation.ts'
+import { matrixView } from '../estimator/validation.ts'
 import { adam, applyUpdates, globalNorm, type LearningRate } from '../optim/index.ts'
-import { foldIn, type Key, key as makeKey, normal } from '../random/index.ts'
+import { foldIn, type Key, normal } from '../random/index.ts'
 import {
   add,
   arange,
@@ -327,7 +329,7 @@ export function superpositionToy(options: SuperpositionOptions): SuperpositionRe
   const n = options.features
   if (!Number.isInteger(n) || n < 1)
     throw new OmaiError('value', 'superpositionToy: features must be a positive integer')
-  const base = options.key ?? makeKey(0)
+  const base = resolveKey(options, 'superpositionToy')
   const importance = importanceOf(options.importance, n)
   const data = generate(toySuperposition, {
     key: foldIn(base, 0),

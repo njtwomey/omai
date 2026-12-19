@@ -1,5 +1,5 @@
 import { algorithmRow, describeAlgorithmChannels } from '../../testing/algorithm-channels.ts'
-import { type Key, key, normal } from '../random/index.ts'
+import { type Key, normal } from '../random/index.ts'
 import { tf } from '../systems/index.ts'
 import {
   add,
@@ -272,20 +272,12 @@ describeAlgorithmChannels([
   algorithmRow(() => filtering.extendedKalmanAlgorithm(nonlinear, observations), extendedKalmanChannels, 30),
   algorithmRow(() => filtering.unscentedKalmanAlgorithm(nonlinear, observations), unscentedKalmanChannels, 30),
   algorithmRow(
-    () => filtering.ensembleKalmanAlgorithm(nonlinear, observations, { size: 8, key: key(0) }),
+    () => filtering.ensembleKalmanAlgorithm(nonlinear, observations, { size: 8 }),
     ensembleKalmanChannels,
     30,
   ),
-  algorithmRow(
-    () => filtering.bootstrapParticleAlgorithm(walk, observations, { particles: 20, key: key(1) }),
-    pfChannels,
-    30,
-  ),
-  algorithmRow(
-    () => filtering.auxiliaryParticleAlgorithm(walk, observations, { particles: 20, key: key(2) }),
-    pfChannels,
-    30,
-  ),
+  algorithmRow(() => filtering.bootstrapParticleAlgorithm(walk, observations, { particles: 20 }), pfChannels, 30),
+  algorithmRow(() => filtering.auxiliaryParticleAlgorithm(walk, observations, { particles: 20 }), pfChannels, 30),
   algorithmRow(() => fractals.mapCloud(dynamics.henonMap(), { batch: 20 }), mapCloudChannels, 30),
   algorithmRow(() => fractals.escapeTimeAlgorithm({ viewport: window }), escapeTimeChannels, 30),
   algorithmRow(() => fractals.chaosGame({ batch: 20 }), chaosGameChannels, 30),

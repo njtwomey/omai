@@ -9,7 +9,6 @@
 
 import { type Json, OmaiError } from '../base/index.ts'
 import { categorical } from '../dists/index.ts'
-import type { CoefficientTable, Exposition } from '../exposition/index.ts'
 import {
   type Chain,
   type ClassifierAnswers,
@@ -20,7 +19,8 @@ import {
   observable,
   sampleWeightsOf,
   withDefaultScore,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
+import type { CoefficientTable, Exposition } from '../exposition/index.ts'
 import { dpotrf, dpotrs } from '../numerics/linalg/index.ts'
 import { analyticObjective, type SmoothProblem, smoothSolvers, solverRecordChannels } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
@@ -52,7 +52,6 @@ import {
   zeros,
 } from '../tensor/index.ts'
 import type { Algorithm, ObservationOf } from '../trace/index.ts'
-import { type ChannelTable, type RealSteps, stepChannels, type TensorSteps } from '../trace/index.ts'
 import { outputsChain } from './_chains.ts'
 import { infNorm, newtonAt, type SlotState, slotAlgorithm } from './_slot.ts'
 import {
@@ -60,7 +59,9 @@ import {
   type ClassScorePredictChannels,
   type LinearClassifier,
   MULTINOMIAL_FIT,
+  type MultinomialChannels,
   type MultinomialFitChannels,
+  multinomialChannels,
 } from './channels.ts'
 import { waldTable } from './inference.ts'
 
@@ -208,7 +209,7 @@ function multinomialHessian(
  * @example
  * ```ts
  * import { multinomialSmoothProblem } from 'omai-engine/linear'
- * import { matrixView } from 'omai-engine/learn'
+ * import { matrixView } from 'omai-engine/estimator'
  * const x = matrixView([[0], [1], [2], [3], [0.5], [2.5]], 'demo')
  * multinomialSmoothProblem({ x, codes: [0, 0, 1, 2, 1, 2], w: [1, 1, 1, 1, 1, 1], nClasses: 3 }).x0.length // => 4
  * ```
@@ -261,35 +262,6 @@ export function multinomialSmoothProblem(problem: MultinomialProblem, options: M
   }
 }
 
-/** What {@link multinomialAlgorithm} writes. */
-export interface MultinomialChannels {
-  readonly objective: RealSteps
-  readonly gradient: RealSteps
-  readonly gradNorm: RealSteps
-  readonly step: RealSteps
-  readonly coefficients: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link multinomialAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { multinomialChannels } from 'omai-engine/linear'
- * Object.keys(multinomialChannels) // => ['objective', 'gradient', 'gradNorm', 'step', 'coefficients']
- * ```
- */
-export const multinomialChannels: ChannelTable<MultinomialChannels> = {
-  objective: stepChannels.real('the penalised mean negative log-likelihood', 'lower'),
-  gradient: stepChannels.real('the largest gradient entry', 'lower'),
-  gradNorm: stepChannels.real(
-    'the Euclidean norm of the gradient at the iterate (the stop is on its infinity norm, `tol`)',
-    'lower',
-  ),
-  step: stepChannels.real('the length of the last step'),
-  coefficients: stepChannels.float64('the free coefficients, class by class', 'coefficients'),
-}
-
 /**
  * Multinomial logistic regression as a traced algorithm over the solver slot: any solver of `smoothSolvers` minimises
  * {@link multinomialSmoothProblem} (default Newton with the exact Hessian). It logs `objective`, `gradient`, `gradNorm`,
@@ -301,7 +273,7 @@ export const multinomialChannels: ChannelTable<MultinomialChannels> = {
  * @example
  * ```ts
  * import { multinomialAlgorithm } from 'omai-engine/linear'
- * import { matrixView } from 'omai-engine/learn'
+ * import { matrixView } from 'omai-engine/estimator'
  * import { runAlgorithm } from 'omai-engine/trace'
  * const x = matrixView([[0], [1], [2], [3], [0.5], [2.5], [1.5], [3.5]], 'demo')
  * const problem = { x, codes: [0, 0, 1, 2, 1, 2, 0, 2], w: [1, 1, 1, 1, 1, 1, 1, 1], nClasses: 3 }
@@ -319,23 +291,7 @@ export function multinomialAlgorithm(
   return slotAlgorithm<MultinomialState>({
     name: 'multinomial',
     config: { alpha, fitIntercept: options.fitIntercept ?? true, tol, classes: problem.nClasses, solver } as Json,
-    schema: {
-      metrics: {
-        objective: {
-          description: multinomialChannels.objective.description,
-          direction: 'lower',
-          quantity: 'objective',
-        },
-        gradient: {
-          description: multinomialChannels.gradient.description,
-          direction: 'lower',
-          quantity: 'stationarity',
-        },
-      },
-      tensors: {
-        coefficients: { role: 'param', description: multinomialChannels.coefficients.description, shape: [m] },
-      },
-    },
+    channels: multinomialChannels,
     problem: multinomialSmoothProblem(problem, options),
     solver,
     ...(options.key === undefined ? {} : { key: options.key }),

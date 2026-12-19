@@ -18,9 +18,9 @@ const data = stateSpaceData(observations, { states })
 describe('nonlinearFilter', () => {
   it('fits every filter of the table and reports the error against the true states', () => {
     for (const name of nonlinearFilters.names) {
-      const fitted = nonlinearFilter
-        .with({ model: pend, filter: completeOption(nonlinearFilters, { kind: name }) })
-        .fit(data)
+      const fitted = nonlinearFilter({ model: pend, filter: completeOption(nonlinearFilters, { kind: name }) }).fit(
+        data,
+      )
       expect(fitted.params.steps).toBe(12)
       expect(fitted.params.filter).toBe(name)
       expect(fitted.params.means).toHaveLength(12)
@@ -31,7 +31,7 @@ describe('nonlinearFilter', () => {
   })
 
   it('steps live: fittedAt(t) is the filter after t observations, and a session logs the paths', () => {
-    const est = nonlinearFilter.with({ model: pend, filter: completeOption(nonlinearFilters, { kind: 'unscented' }) })
+    const est = nonlinearFilter({ model: pend, filter: completeOption(nonlinearFilters, { kind: 'unscented' }) })
     const s = est.session(data, {
       mode: 'eager',
       logs: { 'filter/mean': {}, 'filter/log-likelihood': {}, 'filter/sigma-points': {} } as never,
@@ -43,9 +43,9 @@ describe('nonlinearFilter', () => {
 
   it('takes the model from the data when it carries one, and uses the slot otherwise', () => {
     const own = { f: (x: never) => x, h: (x: never) => x, Q: [[0.1]], R: [[1]], x0: [0], P0: [[1]] }
-    const fitted = nonlinearFilter.fit(stateSpaceData([1, 1.2, 0.8], { model: own as never }))
+    const fitted = nonlinearFilter().fit(stateSpaceData([1, 1.2, 0.8], { model: own as never }))
     expect(fitted.params.stateSize).toBe(1)
-    expect(nonlinearFilter.fit(stateSpaceData([1, 1.2, 0.8])).params.stateSize).toBe(1)
+    expect(nonlinearFilter().fit(stateSpaceData([1, 1.2, 0.8])).params.stateSize).toBe(1)
   })
 })
 
@@ -56,9 +56,12 @@ describe('particleFilter', () => {
       completeOption(particleProposals, { kind: 'auxiliary' }),
     ]) {
       for (const kind of ['multinomial', 'systematic', 'stratified', 'residual']) {
-        const fitted = particleFilter
-          .with({ model: pend, proposal, resampling: completeOption(resamplers, { kind }), particles: 60 })
-          .fit(data, { key: key(2) })
+        const fitted = particleFilter({
+          model: pend,
+          proposal,
+          resampling: completeOption(resamplers, { kind }),
+          particles: 60,
+        }).fit(data, { key: key(2) })
         expect(fitted.params.steps).toBe(12)
         expect(fitted.params.ess).toHaveLength(12)
         expect(Number.isFinite(fitted.params.logEvidence)).toBe(true)
@@ -68,7 +71,7 @@ describe('particleFilter', () => {
   })
 
   it('steps live and can be read at any step', () => {
-    const est = particleFilter.with({ particles: 40 })
+    const est = particleFilter({ particles: 40 })
     const walk = simulateStateSpace(stateSpaceModels.make({ kind: 'random-walk' }), 8, key(1))
     const s = est.session(stateSpaceData(walk.observations, { states: walk.states }), { mode: 'eager', key: key(4) })
     expect(s.fittedAt(3).params.steps).toBe(3)

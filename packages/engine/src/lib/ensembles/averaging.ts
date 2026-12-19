@@ -16,6 +16,7 @@ import {
   channelSources,
   channelWriter,
   divergedIfNotFinite,
+  type RunHandle,
   type ScalarSource,
   type StepContext,
   scalar,
@@ -52,8 +53,11 @@ export type AveragingPath =
  * the ensemble's own ({@link AveragingPath}); none by default.
  */
 export interface AveragingMember<P extends Json, K extends string = never> {
-  /** Fit a member on the rows with the given multiplicities (0 for rows left out); returns its parameters. */
-  fit(counts: Float64Array, key: Key): P
+  /**
+   * Fit a member on the rows with the given multiplicities (0 for rows left out); returns its parameters. A member that is
+   * an estimator's fit nests its run under `parent`, the run of the step.
+   */
+  fit(counts: Float64Array, key: Key, parent?: RunHandle): P
   /** The member's outputs on the training rows: class probabilities `[n * k]` or values `[n]`. */
   outputs(member: P): Float64Array
   /** Called after each member with all the members so far, to log what only members know (importances). */
@@ -190,7 +194,7 @@ export function averagingAlgorithm<P extends Json, K extends string = never>(
       else if (size < n) for (const i of toFlat(subsample(foldIn(ctx.key, 0), n, size))) drawn[i] = 1
       else drawn.fill(1)
       const counts = options.balance === undefined ? drawn : options.balance(drawn, foldIn(ctx.key, 2))
-      const fitted = member.fit(counts, foldIn(ctx.key, 1))
+      const fitted = member.fit(counts, foldIn(ctx.key, 1), ctx.run)
       const out = member.outputs(fitted)
       const sum = Float64Array.from(s.sum)
       const oobSum = Float64Array.from(s.oobSum)

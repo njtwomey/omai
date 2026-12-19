@@ -17,7 +17,7 @@ describe('training state', () => {
   it('a functional train step matches one fit step', () => {
     const opt = sgd({ learningRate: 0.1 })
     const a = new NN.Linear(2, 1, { key: key(0) })
-    const s = NN.trainStep(a, NN.trainState(a, opt), data.x, (y) => mse(y, data.y), opt)
+    const s = NN.trainStep(a, NN.trainState(a, opt, key(0)), data.x, (y) => mse(y, data.y), opt)
     const b = new NN.Linear(2, 1, { key: key(0) })
     NN.fit(b, data, { loss, optimizer: opt, epochs: 1 })
     expect(toFlat(s.params['weight'] as Value)).toEqual(toFlat(b.params['weight'] as Value))

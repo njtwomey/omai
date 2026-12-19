@@ -128,20 +128,20 @@ const stepped = { tol: 1e-6, selection: 'second-order' } as const
 const _first = { tol: 1e-5, selection: 'first-order' } as const
 
 const estimators: Record<string, () => readonly [Estimator, Data]> = {
-  'svc rbf': () => pair(svc.with({ kernel: 'rbf', gamma: 0.5, C: 2, tol: 1e-6 }), two),
+  'svc rbf': () => pair(svc({ kernel: 'rbf', gamma: 0.5, C: 2, tol: 1e-6 }), two),
   'svc rbf first-order, balanced class weights': () =>
-    pair(svc.with({ kernel: 'rbf', gamma: 0.3, C: 1, selection: 'first-order', classWeight: 'balanced' }), two),
-  'svc linear with sample weights': () => pair(svc.with({ kernel: 'linear', C: 0.5 }), weighted),
-  'svc poly, three classes': () => pair(svc.with({ kernel: 'poly', degree: 2, gamma: 0.5, coef0: 1, C: 3 }), three),
-  'svc sigmoid, ovo decision': () => pair(svc.with({ kernel: 'sigmoid', gamma: 0.2, decisionShape: 'ovo' }), three),
-  'svc with probabilities, two classes': () => pair(svc.with({ probability: true, gamma: 0.5, folds: 4 }), two),
-  'svc with probabilities, three classes': () => pair(svc.with({ probability: true, gamma: 0.4, folds: 3 }), three),
-  'svc nu': () => pair(nuSvc.with({ nu: 0.4, gamma: 0.5, tol: 1e-6 }), two),
-  'svc nu with probabilities': () => pair(nuSvc.with({ nu: 0.3, gamma: 0.5, probability: true, folds: 3 }), two),
-  'svc squared hinge by smo': () => pair(svc.with({ loss: 'squaredHinge', gamma: 0.5, C: 2 }), two),
+    pair(svc({ kernel: 'rbf', gamma: 0.3, C: 1, selection: 'first-order', classWeight: 'balanced' }), two),
+  'svc linear with sample weights': () => pair(svc({ kernel: 'linear', C: 0.5 }), weighted),
+  'svc poly, three classes': () => pair(svc({ kernel: 'poly', degree: 2, gamma: 0.5, coef0: 1, C: 3 }), three),
+  'svc sigmoid, ovo decision': () => pair(svc({ kernel: 'sigmoid', gamma: 0.2, decisionShape: 'ovo' }), three),
+  'svc with probabilities, two classes': () => pair(svc({ probability: true, gamma: 0.5, folds: 4 }), two),
+  'svc with probabilities, three classes': () => pair(svc({ probability: true, gamma: 0.4, folds: 3 }), three),
+  'svc nu': () => pair(nuSvc({ nu: 0.4, gamma: 0.5, tol: 1e-6 }), two),
+  'svc nu with probabilities': () => pair(nuSvc({ nu: 0.3, gamma: 0.5, probability: true, folds: 3 }), two),
+  'svc squared hinge by smo': () => pair(svc({ loss: 'squaredHinge', gamma: 0.5, C: 2 }), two),
   'svc squared hinge by lbfgs': () =>
     pair(
-      svc.with({
+      svc({
         loss: 'squaredHinge',
         gamma: 0.5,
         C: 2,
@@ -149,16 +149,16 @@ const estimators: Record<string, () => readonly [Estimator, Data]> = {
       }),
       two,
     ),
-  'svr epsilon rbf': () => pair(svr.with({ kernel: 'rbf', gamma: 0.6, C: 2, epsilon: 0.05, tol: 1e-5 }), regression),
+  'svr epsilon rbf': () => pair(svr({ kernel: 'rbf', gamma: 0.6, C: 2, epsilon: 0.05, tol: 1e-5 }), regression),
   'svr first-order with sample weights': () =>
-    pair(svr.with({ kernel: 'rbf', gamma: 0.6, C: 1, epsilon: 0.1, selection: 'first-order' }), regressionWeighted),
-  'svr linear': () => pair(svr.with({ kernel: 'linear', C: 5, epsilon: 0.2 }), regression),
-  'svr nu': () => pair(nuSvr.with({ kernel: 'rbf', gamma: 0.6, C: 2, nu: 0.5 }), regression),
+    pair(svr({ kernel: 'rbf', gamma: 0.6, C: 1, epsilon: 0.1, selection: 'first-order' }), regressionWeighted),
+  'svr linear': () => pair(svr({ kernel: 'linear', C: 5, epsilon: 0.2 }), regression),
+  'svr nu': () => pair(nuSvr({ kernel: 'rbf', gamma: 0.6, C: 2, nu: 0.5 }), regression),
   'svr squared epsilon-insensitive by smo': () =>
-    pair(svr.with({ loss: 'squaredEpsilonInsensitive', gamma: 0.6, C: 2, epsilon: 0.1 }), regression),
+    pair(svr({ loss: 'squaredEpsilonInsensitive', gamma: 0.6, C: 2, epsilon: 0.1 }), regression),
   'svr squared epsilon-insensitive by lbfgs': () =>
     pair(
-      svr.with({
+      svr({
         loss: 'squaredEpsilonInsensitive',
         gamma: 0.6,
         C: 2,
@@ -167,13 +167,13 @@ const estimators: Record<string, () => readonly [Estimator, Data]> = {
       }),
       regression,
     ),
-  'one-class rbf': () => pair(oneClassSvm.with({ nu: 0.3, gamma: 0.8, tol: 1e-5 }), unlabelled),
-  'one-class linear': () => pair(oneClassSvm.with({ nu: 0.5, kernel: 'linear' }), unlabelled),
-  'svdd slack': () => pair(svdd.with({ C: 0.2, gamma: 0.8 }), unlabelled),
-  'svdd squared slack by smo': () => pair(svdd.with({ C: 0.5, gamma: 0.8, loss: 'squaredSlack' }), unlabelled),
+  'one-class rbf': () => pair(oneClassSvm({ nu: 0.3, gamma: 0.8, tol: 1e-5 }), unlabelled),
+  'one-class linear': () => pair(oneClassSvm({ nu: 0.5, kernel: 'linear' }), unlabelled),
+  'svdd slack': () => pair(svdd({ C: 0.2, gamma: 0.8 }), unlabelled),
+  'svdd squared slack by smo': () => pair(svdd({ C: 0.5, gamma: 0.8, loss: 'squaredSlack' }), unlabelled),
   'svdd squared slack by lbfgs': () =>
     pair(
-      svdd.with({
+      svdd({
         C: 0.5,
         gamma: 0.8,
         loss: 'squaredSlack',

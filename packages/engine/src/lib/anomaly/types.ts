@@ -76,7 +76,7 @@ function mixtureFor(rows: TensorLike | NormalMixture, most: number, key: Key): N
   const x = asTensor(rows, 'float64') as Tensor
   if (x.shape.length !== 2) throw new OmaiError('shape', 'anomalyTypes: the normal rows must be [n, d]')
   const fits = Array.from({ length: Math.min(most, x.shape[0] ?? 1) }, (_, k) =>
-    gaussianMixture.with({ nComponents: k + 1 }).fit({ x }, { key: foldIn(key, k) }),
+    gaussianMixture({ nComponents: k + 1 }).fit({ x }, { key: foldIn(key, k) }),
   )
   return fits.reduce((best, f) => (f.bic(x) < best.bic(x) ? f : best)).params
 }

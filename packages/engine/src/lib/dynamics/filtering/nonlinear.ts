@@ -7,7 +7,7 @@
 import { jacfwd } from '../../autodiff/index.ts'
 import { OmaiError } from '../../base/index.ts'
 import { cholesky, eigh, solve, symmetricPart } from '../../numerics/linalg/index.ts'
-import { foldIn, type Key, key as makeKey, normal } from '../../random/index.ts'
+import { foldIn, type Key, normal } from '../../random/index.ts'
 import {
   add,
   asTensor,
@@ -635,7 +635,7 @@ function logDiag(L: Value): Value {
 export interface EnsembleOptions {
   /** Number of members (default 100). */
   readonly size?: number
-  /** The key the draws derive from (default key 0). */
+  /** The key of the run (`ensembleKalmanFilter`): the first ensemble draws from its init key, each update from its step key. */
   readonly key?: Key
   /**
    * Multiplicative covariance inflation: the analysis anomalies are scaled by this factor about the ensemble mean
@@ -664,18 +664,17 @@ export interface EnsembleOptions {
  * import { key } from 'omai-engine/random'
  * import { runAlgorithm } from 'omai-engine/trace'
  * const model = { f: (x) => x, h: (x) => x, Q: [[0]], R: [[1]], x0: [0], P0: [[1]] }
- * runAlgorithm(filtering.ensembleKalmanAlgorithm(model, [[2]], { size: 8, key: key(0) }), { maxSteps: 1 }).state.ensemble.shape // => [8, 1]
+ * runAlgorithm(filtering.ensembleKalmanAlgorithm(model, [[2]], { size: 8 }), { key: key(0), maxSteps: 1 }).state.ensemble.shape // => [8, 1]
  * ```
  */
 export function ensembleKalmanAlgorithm(
   model: NonlinearModel,
   observations: TensorLike,
-  options: EnsembleOptions = {},
+  options: Omit<EnsembleOptions, 'key'> = {},
 ): Algorithm<EnsembleFilterState, EnsembleFilterPath> {
   const { Z, T } = observationsOf('ensemble-kalman-filter', observations)
   const N = options.size ?? 100
   if (N < 2) throw new OmaiError('value', 'ensemble-kalman-filter: need at least two members')
-  const root = options.key ?? makeKey(0)
   const inflation = options.inflation ?? 1
   const Q = asTensor(model.Q)
   const R = asTensor(model.R)
@@ -689,13 +688,13 @@ export function ensembleKalmanAlgorithm(
     name: 'ensemble-kalman-filter',
     config: { steps: T, size: N, inflation },
     schema: withContract(channels({}), ensembleFilterContract),
-    init: () => ({
+    init: (key) => ({
       ...startState(x0, asTensor(model.P0), p),
-      ensemble: add(reshape(x0, [1, n]), matmul(normal(foldIn(root, 0), [N, n]), transpose(LP0))),
+      ensemble: add(reshape(x0, [1, n]), matmul(normal(key, [N, n]), transpose(LP0))),
     }),
     step: (s, ctx) => {
       const z = rowOf(Z, ctx.t)
-      const kt = foldIn(root, ctx.t + 1)
+      const kt = ctx.key
       const prop = stack(
         Array.from({ length: N }, (_, i) => model.f(reshape(sliceAxis(s.ensemble, 0, i, i + 1), [-1]))),
       )
@@ -757,10 +756,9 @@ export function ensembleKalmanFilter(
   observations: TensorLike,
   options: EnsembleOptions & Partial<Omit<RunOptions, 'maxSteps' | 'start'>> = {},
 ): NonlinearFilterResult & { readonly ensemble: Value } {
-  const { size, key, inflation, ...run } = options
+  const { size, inflation, ...run } = options
   const algorithm = ensembleKalmanAlgorithm(model, observations, {
     ...(size === undefined ? {} : { size }),
-    ...(key === undefined ? {} : { key }),
     ...(inflation === undefined ? {} : { inflation }),
   })
   const T = asTensor(observations).shape[0] ?? 0

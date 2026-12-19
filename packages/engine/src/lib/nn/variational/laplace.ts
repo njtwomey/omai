@@ -9,9 +9,10 @@
  */
 
 import { OmaiError } from '../../base/index.ts'
+import { resolveKey } from '../../context/index.ts'
 import { cholesky, choleskyLogdet, choSolve, solveTriangular } from '../../numerics/linalg/index.ts'
 import { fminbound } from '../../optim/index.ts'
-import { type Key, key as makeKey, normal } from '../../random/index.ts'
+import { type Key, normal } from '../../random/index.ts'
 import {
   add,
   asTensor,
@@ -218,7 +219,7 @@ function posteriorOf(
       const phiStar = augment(x)
       if ((o.form ?? 'linearised') === 'sampled') {
         const draws = o.samples ?? 100
-        const z = normal(o.key ?? makeKey(0), [dim, draws])
+        const z = normal(resolveKey(o, 'laplacePosterior'), [dim, draws])
         // theta = theta* + L^{-T} z has the covariance (L L^T)^{-1}.
         const delta = transpose(solveTriangular(factor, z, { lower: true, transpose: true }))
         const ws = add(w, reshape(delta, [draws, outputs, columns]))

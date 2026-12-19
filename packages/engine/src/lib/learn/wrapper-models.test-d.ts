@@ -4,10 +4,10 @@
 
 import { describe, expectTypeOf, it } from 'vitest'
 import { baggingClassifier, stackingClassifier } from '../ensembles/index.ts'
+import { cloneEstimator, type Estimator } from '../estimator/estimator.ts'
 import { ransacRegressor } from '../linear/index.ts'
 import { decisionTreeClassifier, type SplitSearchNode } from '../trees/index.ts'
 import { dummyClassifier, dummyRegressor } from './dummy.ts'
-import { cloneEstimator, type Estimator } from './estimator.ts'
 import { selectFromModel } from './feature-selection.ts'
 import { rfe, sequentialFeatureSelector } from './feature-selection-wrappers.ts'
 import { oneVsRest } from './multiclass.ts'

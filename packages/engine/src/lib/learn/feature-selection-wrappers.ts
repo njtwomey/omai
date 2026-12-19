@@ -7,6 +7,26 @@
  */
 
 import { type Json, meanOf, OmaiError, varianceOf } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
+import {
+  type Chain,
+  NO_CHANNELS,
+  type NoChannels,
+  type ObservableEstimator,
+  observable,
+  type PredictChain,
+} from '../estimator/bases/observable.ts'
+import {
+  type Estimator,
+  type FitOptions,
+  type Fitted,
+  type Holding,
+  holding,
+  type LearnData,
+  type Verbs,
+} from '../estimator/estimator.ts'
+import { type SteppedEstimator, steppedEstimator, timedSteps } from '../estimator/stepped.ts'
+import { fromView, matrixView, takeColumns, takeData } from '../estimator/validation.ts'
 import { foldIn, type Key, subsample } from '../random/index.ts'
 import { dict, int, type SpaceValue } from '../space/index.ts'
 import {
@@ -36,15 +56,7 @@ import {
   tensor,
   withContract,
 } from '../trace/index.ts'
-import { innerFitOptions, keyFor, runOptionsFor } from './_shared.ts'
-import {
-  type Chain,
-  NO_CHANNELS,
-  type NoChannels,
-  type ObservableEstimator,
-  observable,
-  type PredictChain,
-} from './bases/observable.ts'
+import { innerFitOptions, runOptionsFor } from './_shared.ts'
 import {
   RFE_FIT,
   RFECV_FIT,
@@ -57,23 +69,12 @@ import {
   STABILITY_FIT,
   type StabilityFitChannels,
 } from './channels.ts'
-import {
-  type Estimator,
-  type FitOptions,
-  type Fitted,
-  type Holding,
-  holding,
-  type LearnData,
-  type Verbs,
-} from './estimator.ts'
 import { type SelectorVerbs, selectorVerbs } from './feature-selection.ts'
 import { eliminationSchedules } from './feature-selection-options.ts'
 import { scoresFromJson, scoresToJson } from './model-selection/_state.ts'
 import { type CvOption, checkCv, crossValScore, splitInputOf } from './model-selection/cross-validation.ts'
 import { splitIndices } from './model-selection/splitters.ts'
 import { type Scoring, scorersOf } from './scoring.ts'
-import { type SteppedEstimator, steppedEstimator, timedSteps } from './stepped.ts'
-import { fromView, matrixView, takeColumns, takeData } from './validation.ts'
 
 function columns(data: LearnData, support: readonly boolean[]): LearnData {
   const m = matrixView(data.x, 'featureSelection', { allowNaN: true })
@@ -273,7 +274,8 @@ export const rfeChannels: ChannelTable<RfeChannels> = {
  * @concept feature-selection
  * @example
  * ```ts
- * import { defineEstimator, NOTHING_TO_OBSERVE, rfeAlgorithm } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
+ * import { rfeAlgorithm } from 'omai-engine/learn'
  * import { runAlgorithm } from 'omai-engine/trace'
  * import { sum, toFlat } from 'omai-engine/tensor'
  * const byColumnSum = defineEstimator(
@@ -357,6 +359,7 @@ export function rfeAlgorithm(
       return { support, ranking, counts, scores, finished: false, estimator: fitted.params, fittedOn: s.support }
     },
     done: (s) => (s.finished ? 'completed' : undefined),
+    reason: () => 'the features are eliminated down to the number asked for',
     observe: (s): ObservationOf<RfeChannels> => ({ metrics: { nFeatures: s.support.filter(Boolean).length } }),
     serialise: (s) => stateToJson({ ...s, scores: scoresToJson(s.scores) }),
     deserialise: (j) => {
@@ -398,7 +401,8 @@ const rfeVerbs = (p: RfeParams, h: { readonly estimator: Estimator }, who: strin
  * @index estimator Recursive feature elimination.
  * @example
  * ```ts
- * import { defineEstimator, NOTHING_TO_OBSERVE, rfe } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
+ * import { rfe } from 'omai-engine/learn'
  * import { sum, toFlat } from 'omai-engine/tensor'
  * const byColumnSum = defineEstimator(
  *   { name: 'sums', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: (d) => ({ imp: toFlat(sum(d.x, 0)) }), methods: (p) => ({ featureImportances: p.imp }) },
@@ -567,7 +571,9 @@ export const rfecvChannels: ChannelTable<RfecvChannels> = {
  * @concept feature-selection
  * @example
  * ```ts
- * import { defineEstimator, NOTHING_TO_OBSERVE, rfecvAlgorithm } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
+ * import { rfecvAlgorithm } from 'omai-engine/learn'
+ * import { key } from 'omai-engine/random'
  * import { runAlgorithm } from 'omai-engine/trace'
  * import { full } from 'omai-engine/tensor'
  * const constant = defineEstimator(
@@ -575,14 +581,14 @@ export const rfecvChannels: ChannelTable<RfecvChannels> = {
  *   {},
  * )
  * const data = { x: [[1, 2], [3, 4], [5, 6], [7, 8]], y: [0, 0, 0, 0] }
- * runAlgorithm(rfecvAlgorithm(constant, data, { cv: 2, scoring: 'neg_mean_squared_error' }), { maxSteps: 5 }).steps // => 3
+ * runAlgorithm(rfecvAlgorithm(constant, data, { cv: 2, scoring: 'neg_mean_squared_error' }, key(0)), { maxSteps: 5 }).steps // => 3
  * ```
  */
 export function rfecvAlgorithm(
   estimator: Estimator,
   data: LearnData,
   options: Omit<RfecvOptions, 'estimator'> = {},
-  key: Key = keyFor({}, 'rfecv'),
+  key: Key,
 ): Algorithm<RfecvState, keyof RfecvChannels> {
   const d = matrixView(data.x, 'rfecv', { allowNaN: true }).d
   const minFeatures = Math.min(options.minFeaturesToSelect ?? 1, d)
@@ -617,7 +623,7 @@ export function rfecvAlgorithm(
       const fold = folds[s.done]
       if (fold === undefined) {
         const { n } = choose(s)
-        const final = eliminate(estimator, data, settings(n), innerFitOptions({}, foldIn(key, 0), ctx.run), 'rfecv')
+        const final = eliminate(estimator, data, settings(n), innerFitOptions({}, foldIn(ctx.key, 0), ctx.run), 'rfecv')
         ctx.log('rfecv/best', n)
         ctx.log('rfecv/remaining', final.support.filter(Boolean).length)
         return { ...s, done: s.done + 1, final }
@@ -630,7 +636,7 @@ export function rfecvAlgorithm(
           evaluation: takeData(data, fold.test),
           ...(options.scoring === undefined ? {} : { scoring: options.scoring }),
         },
-        innerFitOptions({}, foldIn(key, 1 + s.done), ctx.run),
+        innerFitOptions({}, ctx.key, ctx.run),
         'rfecv',
       )
       ctx.log('rfecv/fold', s.done)
@@ -642,6 +648,7 @@ export function rfecvAlgorithm(
       }
     },
     done: (s) => (s.final !== null ? 'completed' : undefined),
+    reason: () => 'every fold is scored and the number of features chosen',
     observe: (s): ObservationOf<RfecvChannels> => ({
       metrics: s.final === null ? {} : { nFeatures: s.final.support.filter(Boolean).length },
     }),
@@ -682,7 +689,7 @@ export function rfecvAlgorithm(
  * @example
  * ```ts
  * import { rfecv } from 'omai-engine/learn'
- * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
  * import { full } from 'omai-engine/tensor'
  * const constant = defineEstimator(
  *   { name: 'c', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: (d) => ({ d: d.x.shape[1] }), methods: (p) => ({ featureImportances: Array.from({ length: p.d }, (_, j) => j), predict: (x) => full([x.shape[0]], 0) }) },
@@ -792,7 +799,7 @@ export type SequentialParams = { readonly support: boolean[]; readonly order: nu
  * @example
  * ```ts
  * import { sequentialFeatureSelector } from 'omai-engine/learn'
- * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
  * import { tensor } from 'omai-engine/tensor'
  * const firstColumn = defineEstimator(
  *   { name: 'first', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: () => ({ predict: (x) => tensor(Array.from({ length: x.shape[0] }, (_, i) => x.data[i * x.shape[1]])) }) },
@@ -915,7 +922,7 @@ function sequentialLoop(
     throw new OmaiError('value', `sequentialFeatureSelector: nFeaturesToSelect must be in [1, ${d - 1}]`)
   }
   const iterations = auto || forward ? wanted : d - wanted
-  const key = keyFor(fitOptions, 'sequentialFeatureSelector')
+  const key = resolveKey(fitOptions, 'sequentialFeatureSelector')
   const algorithm: Algorithm<SequentialState> = {
     name: 'sequential-feature-selector',
     config: { estimator: h.estimator.name, direction: forward ? 'forward' : 'backward', iterations },
@@ -1111,13 +1118,13 @@ function stabilityLoop(
   if (!(Number.isInteger(b) && b >= 1)) throw new OmaiError('value', 'stabilitySelection: nSubsamples must be >= 1')
   const half = Math.floor(m.n / 2)
   if (half < 2) throw new OmaiError('value', 'stabilitySelection: needs at least 4 samples')
-  const key = keyFor(fitOptions, 'stabilitySelection')
+  const key = resolveKey(fitOptions, 'stabilitySelection')
   const algorithm: Algorithm<StabilityState> = {
     name: 'stability-selection',
     config: { selector: h.selector.name, nSubsamples: b },
     init: () => ({ done: 0, counts: toFlat(zeros([m.d])), rows: null, selected: [] }),
     step: (s, ctx) => {
-      const drawn = subsample(foldIn(key, 1 + s.done), m.n, half)
+      const drawn = subsample(foldIn(ctx.key, 1), m.n, half)
       const rows = toFlat(drawn)
       const fitted = h.selector.fit(takeData(data, rows), innerFitOptions(fitOptions, foldIn(ctx.key, 0), ctx.run))
       const support = (fitted as Partial<SelectorVerbs>).support

@@ -29,6 +29,7 @@ import {
   zeros,
 } from '../tensor/index.ts'
 import { unexpanded } from './_expand.ts'
+import { PROBE_KEY } from './_probe.ts'
 import { provenanceTrace } from './_provenance.ts'
 import { potentialEnergy } from './density.ts'
 import {
@@ -505,7 +506,7 @@ function graphShapeOf(
  * ```
  */
 export function analyse<D = void>(model: Model<D>, data: D, options: AnalyseOptions = {}): ProgramAnalysis {
-  const raw = traceOf(seed(model, options.key ?? makeKey(0)), data)
+  const raw = traceOf(seed(model, options.key ?? PROBE_KEY), data)
   // Every later run uses the prototype's plate subsamples, so subsampled programs need no key.
   const fixed = withSubsamples(model, raw)
   const proto = raw

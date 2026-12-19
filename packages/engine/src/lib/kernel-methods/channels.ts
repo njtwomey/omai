@@ -8,7 +8,13 @@
  */
 
 import type { Json } from '../base/index.ts'
-import type { FittedFacts, ObservableEstimator, RegressorAnswers, TransformerAnswers, Verbs } from '../learn/index.ts'
+import type {
+  FittedFacts,
+  ObservableEstimator,
+  RegressorAnswers,
+  TransformerAnswers,
+  Verbs,
+} from '../estimator/index.ts'
 import { KERNEL_PREDICT, type KernelPredictChannels } from '../linear/index.ts'
 import { type SolverChannels, solverChannels } from '../optim/index.ts'
 import type { Tensor } from '../tensor/index.ts'
@@ -16,13 +22,18 @@ import {
   type ChannelTable,
   type CountSteps,
   onceChannel,
+  type PrefixedChannels,
+  prefixChannels,
   type RealSteps,
+  type Stepped,
+  stepChannel,
   stepChannels,
   type TensorSteps,
   valueTypes,
+  withRole,
 } from '../trace/index.ts'
 
-const { real, integer, float64 } = stepChannels
+const { real, integer } = stepChannels
 
 /** A kernel model on the observable base: `A` its answers, `F` and `Q` its fit and predict channels. */
 export type KernelEstimator<
@@ -42,10 +53,36 @@ export interface FeatureRidgeAnswers extends RegressorAnswers, TransformerAnswer
 // ---------------------------------------------------------------------------------------------------------------------
 // Fit channels.
 
-/** What a fit of a model solved through the solver slot can report. */
-export interface KernelSlotFitChannels extends SolverChannels {
-  readonly 'solver/gradient': RealSteps
+/** What a kernel model fitted through the solver slot writes beside its solver: its objective and the largest gradient entry. */
+export interface KernelSlotChannels {
+  readonly objective: RealSteps
+  readonly gradient: RealSteps
 }
+
+/**
+ * The channels of a kernel model fitted through the solver slot; the schemas of those fits are derived from them.
+ *
+ * @param objective - What the objective is.
+ * @returns The table.
+ * @example
+ * ```ts
+ * import { kernelSlotChannels } from 'omai-engine/kernel-methods'
+ * Object.keys(kernelSlotChannels('the ridge objective')) // => ['objective', 'gradient']
+ * ```
+ */
+export function kernelSlotChannels(objective: string): ChannelTable<KernelSlotChannels> {
+  return {
+    objective: real(objective, 'lower', 'objective'),
+    gradient: real('the largest gradient entry', 'lower', 'stationarity'),
+  }
+}
+
+/** What a fit of a model solved through the solver slot can report: the solver's channels and the gradient entry. */
+export interface KernelSlotFitChannels
+  extends SolverChannels,
+    PrefixedChannels<'solver', Pick<KernelSlotChannels, 'gradient'>> {}
+
+const { gradient } = kernelSlotChannels('the objective at the iterate')
 
 /**
  * The fit channels of `kernelLogisticRegression`, `lssvm`, `kernelRidgeClassifier`, `kernelExpectileRegression` and
@@ -53,97 +90,198 @@ export interface KernelSlotFitChannels extends SolverChannels {
  */
 export const KERNEL_SLOT_FIT: ChannelTable<KernelSlotFitChannels> = {
   ...solverChannels,
-  'solver/gradient': real('the largest entry of the gradient, what the fit stops on', 'lower'),
+  ...prefixChannels('solver', { gradient }),
 }
 
-/** What the fit of `kernelRidge` can report. */
-export interface KernelRidgeFitChannels {
-  readonly 'solver/objective': RealSteps
-  readonly 'solver/looMse': RealSteps
-  readonly 'solver/effectiveDf': RealSteps
+/** What the closed-form fit of `kernelRidge` writes. */
+export interface KernelRidgeChannels {
+  readonly objective: RealSteps
+  readonly looMse: RealSteps
+  readonly effectiveDf: RealSteps
 }
+
+/**
+ * The channels of the fit of `kernelRidge`; its schema is derived from them.
+ *
+ * @example
+ * ```ts
+ * import { kernelRidgeChannels } from 'omai-engine/kernel-methods'
+ * Object.keys(kernelRidgeChannels) // => ['objective', 'looMse', 'effectiveDf']
+ * ```
+ */
+export const kernelRidgeChannels: ChannelTable<KernelRidgeChannels> = {
+  objective: real(
+    "the penalised sum of squares ||y - K c||^2 + alpha c' K c, summed over the outputs",
+    'lower',
+    'objective',
+  ),
+  looMse: real('the exact leave-one-out mean squared error', 'lower'),
+  effectiveDf: real('the effective degrees of freedom tr(K (K + alpha I)^(-1))'),
+}
+
+/** What the fit of `kernelRidge` can report: its channels under `solver/`. */
+export interface KernelRidgeFitChannels extends PrefixedChannels<'solver', KernelRidgeChannels> {}
 
 /** The fit channels of `kernelRidge`. */
-export const KERNEL_RIDGE_FIT: ChannelTable<KernelRidgeFitChannels> = {
-  'solver/objective': real("the penalised sum of squares ||y - K c||^2 + alpha c' K c", 'lower'),
-  'solver/looMse': real('the exact leave-one-out mean squared error', 'lower'),
-  'solver/effectiveDf': real('the effective degrees of freedom tr(K (K + alpha I)^(-1))'),
+export const KERNEL_RIDGE_FIT: ChannelTable<KernelRidgeFitChannels> = prefixChannels('solver', kernelRidgeChannels)
+
+/** What the greedy fit of the import vector machine writes. */
+export interface ImportVectorChannels {
+  readonly objective: RealSteps
+  readonly imports: CountSteps
 }
 
-/** What a fit of the import vector machine can report. */
-export interface ImportVectorFitChannels {
-  readonly 'solver/objective': RealSteps
-  readonly 'solver/imports': CountSteps
+/**
+ * The channels of the fit of `importVectorMachine`; its schema is derived from them.
+ *
+ * @example
+ * ```ts
+ * import { importVectorChannels } from 'omai-engine/kernel-methods'
+ * Object.keys(importVectorChannels) // => ['objective', 'imports']
+ * ```
+ */
+export const importVectorChannels: ChannelTable<ImportVectorChannels> = {
+  objective: real('the regularised negative log likelihood', 'lower', 'objective'),
+  imports: integer('the number of import vectors'),
 }
+
+/** What a fit of the import vector machine can report: its channels under `solver/`. */
+export interface ImportVectorFitChannels extends PrefixedChannels<'solver', ImportVectorChannels> {}
 
 /** The fit channels of `importVectorMachine`. */
-export const IMPORT_VECTOR_FIT: ChannelTable<ImportVectorFitChannels> = {
-  'solver/objective': real('the regularised negative log likelihood', 'lower'),
-  'solver/imports': integer('the number of import vectors'),
+export const IMPORT_VECTOR_FIT: ChannelTable<ImportVectorFitChannels> = prefixChannels('solver', importVectorChannels)
+
+/** What `klmsAlgorithm` writes. */
+export interface KlmsChannels {
+  readonly loss: RealSteps
+  readonly meanLoss: RealSteps
+  readonly centres: CountSteps
+  readonly coef: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of `klmsAlgorithm`, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { klmsChannels } from 'omai-engine/kernel-methods'
+ * Object.keys(klmsChannels) // => ['loss', 'meanLoss', 'centres', 'coef']
+ * ```
+ */
+export const klmsChannels: ChannelTable<KlmsChannels> = {
+  loss: stepChannels.real('the squared prediction error before the update', 'lower'),
+  meanLoss: stepChannels.real('the mean squared error so far', 'lower'),
+  centres: stepChannels.integer('the number of centres'),
+  coef: withRole('param', stepChannels.float64('the coefficients of the expansion', 'centres')),
+}
+
+/** What `kernelPerceptronAlgorithm` and `kernelPassiveAggressiveAlgorithm` write. */
+export interface ExpansionChannels {
+  readonly loss: RealSteps
+  readonly mistakes: RealSteps
+  readonly supportVectors: CountSteps
+  readonly residual: RealSteps
+  readonly coef: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of `kernelPerceptronAlgorithm` and `kernelPassiveAggressiveAlgorithm`, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { expansionChannels } from 'omai-engine/kernel-methods'
+ * Object.keys(expansionChannels) // => ['loss', 'mistakes', 'supportVectors', 'residual', 'coef']
+ * ```
+ */
+export const expansionChannels: ChannelTable<ExpansionChannels> = {
+  loss: stepChannels.real('the hinge loss of the observation before the update', 'lower'),
+  mistakes: stepChannels.real('the mistakes so far', 'lower'),
+  supportVectors: stepChannels.integer('the number of support vectors'),
+  residual: stepChannels.real('the squared distance to the span of the dictionary of the last Projectron projection'),
+  coef: withRole('param', stepChannels.float64('the coefficients of the expansion', 'centres')),
+}
+
+/** What `krlsAlgorithm` writes. */
+export interface KrlsChannels {
+  readonly dictionarySize: CountSteps
+  readonly novelty: RealSteps
+  readonly loss: RealSteps
+  readonly runningMse: RealSteps
+  readonly alpha: TensorSteps<'float64'>
+  readonly dictionaryAdd: Stepped<readonly (readonly number[])[]>
+}
+
+/**
+ * The channels of `krlsAlgorithm`, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { krlsChannels } from 'omai-engine/kernel-methods'
+ * Object.keys(krlsChannels).length // => 6
+ * ```
+ */
+export const krlsChannels: ChannelTable<KrlsChannels> = {
+  dictionarySize: stepChannels.integer('the number of centres in the dictionary'),
+  novelty: stepChannels.real('the novelty score of the observation (ALD residual, or one minus the coherence)'),
+  loss: stepChannels.real('the squared one-step-ahead error of the observation', 'lower'),
+  runningMse: stepChannels.real('the mean squared one-step-ahead error so far', 'lower'),
+  alpha: withRole('param', stepChannels.float64('the coefficients over the dictionary', 'centres')),
+  dictionaryAdd: stepChannel(
+    'an observation entered the dictionary: [row, size]',
+    valueTypes.list(valueTypes.integer()),
+  ),
+}
+
+/** What `kernelPlsAlgorithm` writes. */
+export interface KernelPlsChannels {
+  readonly residual: RealSteps
+  readonly iterations: RealSteps
+}
+
+/**
+ * The channels of `kernelPlsAlgorithm`, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { kernelPlsChannels } from 'omai-engine/kernel-methods'
+ * Object.keys(kernelPlsChannels) // => ['residual', 'iterations']
+ * ```
+ */
+export const kernelPlsChannels: ChannelTable<KernelPlsChannels> = {
+  residual: stepChannels.real('the squared norm of the targets left after the components so far', 'lower'),
+  iterations: stepChannels.real('NIPALS iterations the last component took'),
 }
 
 /** What a fit of kernel partial least squares can report. */
-export interface KernelPlsFitChannels {
-  readonly 'solver/residual': RealSteps
-  readonly 'solver/iterations': CountSteps
-}
+export interface KernelPlsFitChannels extends PrefixedChannels<'solver', KernelPlsChannels> {}
 
 /** The fit channels of `kernelPlsRegression`. */
 export const KERNEL_PLS_FIT: ChannelTable<KernelPlsFitChannels> = {
-  'solver/residual': real('the squared norm of the targets left after the components so far', 'lower'),
-  'solver/iterations': integer('NIPALS iterations the last component took'),
+  ...prefixChannels('solver', kernelPlsChannels),
 }
 
 /** What a fit of an online expansion by a gradient step can report (`klms`, `qklms`, `norma`). */
-export interface OnlineRegressionFitChannels {
-  readonly 'solver/loss': RealSteps
-  readonly 'solver/meanLoss': RealSteps
-  readonly 'solver/centres': CountSteps
-  readonly 'solver/coef': TensorSteps
-}
+export interface OnlineRegressionFitChannels extends PrefixedChannels<'solver', KlmsChannels> {}
 
 /** The fit channels of `klms`, `qklms` and `norma`. */
 export const ONLINE_REGRESSION_FIT: ChannelTable<OnlineRegressionFitChannels> = {
-  'solver/loss': real('the loss of the observation before the update', 'lower'),
-  'solver/meanLoss': real('the mean online loss so far', 'lower'),
-  'solver/centres': integer('the number of centres of the expansion'),
-  'solver/coef': float64('the coefficients of the expansion', 'centres'),
+  ...prefixChannels('solver', klmsChannels),
 }
 
 /** What a fit of an online kernel classifier can report. */
-export interface OnlineClassifierFitChannels {
-  readonly 'solver/loss': RealSteps
-  readonly 'solver/mistakes': CountSteps
-  readonly 'solver/supportVectors': CountSteps
-  readonly 'solver/residual': RealSteps
-  readonly 'solver/coef': TensorSteps
-}
+export interface OnlineClassifierFitChannels extends PrefixedChannels<'solver', ExpansionChannels> {}
 
 /** The fit channels of `kernelPerceptron` and `kernelPassiveAggressive`. */
 export const ONLINE_CLASSIFIER_FIT: ChannelTable<OnlineClassifierFitChannels> = {
-  'solver/loss': real('the hinge loss of the observation before the update', 'lower'),
-  'solver/mistakes': integer('the mistakes so far', 'lower'),
-  'solver/supportVectors': integer('the number of support vectors'),
-  'solver/residual': real('the squared distance to the span of the dictionary of the last Projectron projection'),
-  'solver/coef': float64('the coefficients of the expansion', 'centres'),
+  ...prefixChannels('solver', expansionChannels),
 }
 
 /** What a fit of kernel recursive least squares can report. */
-export interface KrlsFitChannels {
-  readonly 'solver/dictionarySize': CountSteps
-  readonly 'solver/novelty': RealSteps
-  readonly 'solver/loss': RealSteps
-  readonly 'solver/runningMse': RealSteps
-  readonly 'solver/alpha': TensorSteps
-}
+export interface KrlsFitChannels extends PrefixedChannels<'solver', KrlsChannels> {}
 
 /** The fit channels of `krls`. */
 export const KRLS_FIT: ChannelTable<KrlsFitChannels> = {
-  'solver/dictionarySize': integer('the number of centres in the dictionary'),
-  'solver/novelty': real('the novelty score of the observation (ALD residual, or one minus the coherence)'),
-  'solver/loss': real('the squared one-step-ahead error of the observation', 'lower'),
-  'solver/runningMse': real('the mean squared one-step-ahead error so far', 'lower'),
-  'solver/alpha': float64('the coefficients over the dictionary', 'centres'),
+  ...prefixChannels('solver', krlsChannels),
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

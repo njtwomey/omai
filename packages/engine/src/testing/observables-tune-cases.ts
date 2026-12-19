@@ -5,7 +5,7 @@
  * public API: `lib/tune/observables.test.ts` reads it, with the exemptions beside it.
  */
 
-import { defineEstimator, NOTHING_TO_OBSERVE } from '../lib/learn/index.ts'
+import { defineEstimator, NOTHING_TO_OBSERVE } from '../lib/estimator/index.ts'
 import { meanSquaredError } from '../lib/metrics/index.ts'
 import { choice, real } from '../lib/space/index.ts'
 import { arange, asTensor, full, reshape, toArray, toFlat } from '../lib/tensor/index.ts'
@@ -79,7 +79,6 @@ const range = { c: choice([1, 2, 3, 4]) }
 
 // A search descends nothing and has no stop test: it ends with its trials, its sampler or a lack of improvement.
 const searching = { 'R3.stop': 'it ends with its trials, its sampler or a lack of improvement: no stop measure' }
-const direct = 'a search is a direct estimator: fitting it runs its studies'
 const sweeping = {
   'R3.objective': 'it reports one score per candidate, a step each: no iterate to take the value of',
   'R3.stop': 'it fits every candidate: there is no stop test',
@@ -103,11 +102,16 @@ const algorithms: ObservableCase[] = [
     failure: failureFixture(() => tune.tpeAlgorithm(() => Number.NaN, interval(), { resolution: 11 })),
   }),
   solverCase('bayesianOptimisationAlgorithm', () => loop(), {
+    startOnly: true,
     steps: 4,
     skip: searching,
     failure: failureFixture(() => tune.bayesianOptimisationAlgorithm(lostHeight, box, { grid: 9 })),
   }),
-  solverCase('bayesianOptimisationAlgorithm:ucb', () => loop({ acquisition: 'ucb' }), { steps: 4, skip: searching }),
+  solverCase('bayesianOptimisationAlgorithm:ucb', () => loop({ acquisition: 'ucb' }), {
+    startOnly: true,
+    steps: 4,
+    skip: searching,
+  }),
   solverCase('bayesianOptimisationAlgorithm:forest', () => loop({ surrogate: 'forest' }), {
     randomSteps: true,
     steps: 5,
@@ -119,6 +123,7 @@ const algorithms: ObservableCase[] = [
     { randomSteps: true, steps: 4, skip: searching },
   ),
   solverCase('multiFidelityBayesianOptimisationAlgorithm', multiFidelityLoop, {
+    startOnly: true,
     steps: 3,
     skip: searching,
     failure: failureFixture(() => tune.multiFidelityBayesianOptimisationAlgorithm(lostHeight, box, { grid: 9 })),
@@ -153,19 +158,15 @@ const algorithms: ObservableCase[] = [
 
 const searches: ObservableCase[] = [
   estimatorCase('gridSearchCv', () => tune.gridSearchCv(constant, values, scoring), data, {
-    plain: direct,
     skip: sweeping,
   }),
   estimatorCase('randomizedSearchCv', () => tune.randomizedSearchCv(constant, range, { ...scoring, nIter: 3 }), data, {
-    plain: direct,
     skip: sweeping,
   }),
   estimatorCase('halvingGridSearchCv', () => tune.halvingGridSearchCv(constant, values, scoring), data, {
-    plain: direct,
     skip: sweeping,
   }),
   estimatorCase('halvingRandomSearchCv', () => tune.halvingRandomSearchCv(constant, range, scoring), data, {
-    plain: direct,
     skip: sweeping,
   }),
 ]

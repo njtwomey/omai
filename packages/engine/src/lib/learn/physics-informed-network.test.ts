@@ -124,7 +124,7 @@ describe('physics-informed training, inverse', () => {
 
 describe('the physicsInformedNetwork estimator', () => {
   const problem = poissonProblem()
-  const model = physicsInformedNetwork.with({ problem, ...small, steps: 200, constraint: 'hard' })
+  const model = physicsInformedNetwork({ problem, ...small, steps: 200, constraint: 'hard' })
 
   it('predicts the solution anywhere, reports the residual, and revives from its parameters', () => {
     const fitted = model.fit(problem.conditions())
@@ -139,9 +139,10 @@ describe('the physicsInformedNetwork estimator', () => {
   it('gives back the coefficients of the equation, the learned ones at their fitted values', () => {
     const heat = heatProblem({ nu: 0.2 })
     const x = uniform(key(1), [60, 2])
-    const fitted = physicsInformedNetwork
-      .with({ problem: heat, ...small, steps: 100, learn: ['nu'] })
-      .fit({ x, y: heat.solution(x) })
+    const fitted = physicsInformedNetwork({ problem: heat, ...small, steps: 100, learn: ['nu'] }).fit({
+      x,
+      y: heat.solution(x),
+    })
     expect(Object.keys(fitted.coefficients)).toEqual(['nu'])
     expect(fitted.coefficients['nu']).not.toBe(0.2)
   })

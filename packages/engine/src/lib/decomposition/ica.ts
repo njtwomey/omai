@@ -6,26 +6,22 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { type LearnData, matrixView, observable, type TransformerAnswers } from '../learn/index.ts'
+import { type LearnData, matrixView, observable, type TransformerAnswers } from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { linalg } from '../numerics/index.ts'
 import { normal } from '../random/index.ts'
 import { choice, dict, int } from '../space/index.ts'
 import { type TensorLike, toArray, toFlat } from '../tensor/index.ts'
-import {
-  type Algorithm,
-  type ChannelTable,
-  channels,
-  type ObservationOf,
-  type RealSteps,
-  stepChannels,
-  type TensorSteps,
-  toleranceStop,
-} from '../trace/index.ts'
+import { type Algorithm, channelSchema, type ObservationOf, toleranceStop } from '../trace/index.ts'
 import { projectionChain } from './_chains.ts'
 import { centred, columnMeans, mm, namingData, pinvRows, reconstruct, thinSvd, tr } from './_linear.ts'
 import {
   FAST_ICA_FIT,
+  type FastIcaChannels,
+  type FastIcaDeflationChannels,
   type FastIcaFitChannels,
+  fastIcaChannels,
+  fastIcaDeflationChannels,
   type ObservableTransformer,
   PROJECTION_PREDICT,
   type ProjectionPredictChannels,
@@ -107,75 +103,10 @@ export interface FastIcaState {
   readonly rounds?: number
 }
 
-/** What {@link fastIcaAlgorithm} writes. */
-export interface FastIcaChannels {
-  readonly negentropy: RealSteps
-  readonly change: RealSteps
-  readonly unmixing: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link fastIcaAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { fastIcaChannels } from 'omai-engine/decomposition'
- * Object.keys(fastIcaChannels) // => ['negentropy', 'change', 'unmixing']
- * ```
- */
-export const fastIcaChannels: ChannelTable<FastIcaChannels> = {
-  negentropy: stepChannels.real('the approximate negentropy of the sources, which the fixed point maximises', 'higher'),
-  change: stepChannels.real('how far the unmixing rows turned this step (large before the first)'),
-  unmixing: stepChannels.float64('the unmixing matrix of the whitened data', 'k', 'k'),
-}
-
-const icaSchema = channels({
-  metrics: {
-    negentropy: {
-      description: fastIcaChannels.negentropy.description,
-      direction: 'higher',
-      quantity: 'objective',
-    },
-    change: { description: fastIcaChannels.change.description, quantity: 'change' },
-  },
-  tensors: { unmixing: { role: 'state', description: fastIcaChannels.unmixing.description, shape: ['k', 'k'] } },
-})
-
-/** What {@link fastIcaDeflationAlgorithm} writes. */
-export interface FastIcaDeflationChannels {
-  readonly negentropy: RealSteps
-  readonly change: RealSteps
-  readonly rounds: RealSteps
-  readonly unmixing: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link fastIcaDeflationAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { fastIcaDeflationChannels } from 'omai-engine/decomposition'
- * Object.keys(fastIcaDeflationChannels) // => ['negentropy', 'change', 'rounds', 'unmixing']
- * ```
- */
-export const fastIcaDeflationChannels: ChannelTable<FastIcaDeflationChannels> = {
-  negentropy: stepChannels.real('the approximate negentropy of the sources, which the fixed point maximises', 'higher'),
-  change: stepChannels.real('how far the unmixing rows turned this step (large before the first)'),
-  rounds: stepChannels.real('fixed-point iterations that found the component of this step'),
-  unmixing: stepChannels.float64('the unmixing rows found so far', 'j', 'k'),
-}
+const icaSchema = channelSchema(fastIcaChannels)
 
 /** Deflation emits the rows found so far, and counts the inner iterations that found the last. */
-const deflationSchema = channels({
-  ...icaSchema,
-  metrics: {
-    ...icaSchema.metrics,
-    rounds: { description: fastIcaDeflationChannels.rounds.description },
-  },
-  tensors: {
-    unmixing: { role: 'state', description: fastIcaDeflationChannels.unmixing.description, shape: ['j', 'k'] },
-  },
-})
+const deflationSchema = channelSchema(fastIcaDeflationChannels)
 
 /**
  * Parallel FastICA (sklearn's `_ica_par`) as a traced {@link Algorithm}: each step applies the fixed-point update W <-
@@ -378,10 +309,12 @@ export type IcaVerbs = Omit<ProjectionVerbs, 'score'>
  * import { fastIca } from 'omai-engine/decomposition'
  * const t = Array.from({ length: 60 }, (_, i) => i / 6)
  * const x = t.map((v) => [Math.sin(2 * v) + 0.5 * ((v * 3) % 1), Math.sign(Math.sin(3 * v)) + 0.4 * Math.sin(2 * v)])
- * fastIca.with({ nComponents: 2 }).fit({ x }).params.components.length // => 2
+ * fastIca({ nComponents: 2 }).fit({ x }).params.components.length // => 2
  * ```
  */
-export const fastIca: ObservableTransformer<FastIcaHyper, FastIcaState, IcaParams, IcaVerbs, FastIcaFitChannels> =
+export const fastIca: EstimatorFactory<
+  ObservableTransformer<FastIcaHyper, FastIcaState, IcaParams, IcaVerbs, FastIcaFitChannels>
+> = estimatorFactory(
   observable<
     FastIcaHyper,
     FastIcaState,
@@ -430,4 +363,5 @@ export const fastIca: ObservableTransformer<FastIcaHyper, FastIcaState, IcaParam
       nFeaturesIn: p.mean.length,
       featureNamesOut: () => p.components.map((_, c) => `fastica${c}`),
     }),
-  })
+  }),
+)

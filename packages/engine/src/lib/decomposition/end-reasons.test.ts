@@ -114,7 +114,7 @@ describe('a decomposition run that ends by its own rule says why', () => {
       [4, 5, 1, 0],
       [1, 0, 4, 5],
     ]
-    const est = latentDirichletAllocation.with({ nComponents: 2, maxIter: 40, evaluateEvery: 1, perpTol: 10 })
+    const est = latentDirichletAllocation({ nComponents: 2, maxIter: 40, evaluateEvery: 1, perpTol: 10 })
     const events = est.fit({ x: counts }, { logs: 'all', key: key(0) }).run.events
     expect(events.at(-1)).toMatchObject({
       status: 'converged',

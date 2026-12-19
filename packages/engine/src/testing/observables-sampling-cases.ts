@@ -104,33 +104,29 @@ export const cases: readonly ObservableCase[] = [
   contractCase(
     'simulation',
     'rejectionAlgorithm',
-    () => rejectionAlgorithm(gaussian, wide, { key: key(0), n: 5, logEnvelope: 1.6 }),
+    () => rejectionAlgorithm(gaussian, wide, { n: 5, logEnvelope: 1.6 }),
     rejectionPaths,
     { steps: 40 },
   ),
   contractCase(
     'simulation',
     'adaptiveRejectionAlgorithm',
-    () => adaptiveRejectionAlgorithm(gaussian, { key: key(0), n: 10 }),
+    () => adaptiveRejectionAlgorithm(gaussian, { n: 10 }),
     adaptivePaths,
     { steps: 40 },
   ),
-  contractCase(
-    'simulation',
-    'ratioOfUniformsAlgorithm',
-    () => ratioOfUniformsAlgorithm(bell, { key: key(0), n: 10 }),
-    ratioPaths,
-    { steps: 60 },
-  ),
+  contractCase('simulation', 'ratioOfUniformsAlgorithm', () => ratioOfUniformsAlgorithm(bell, { n: 10 }), ratioPaths, {
+    steps: 60,
+  }),
 
   contractCase(
     'bayesian',
     'aisAlgorithm',
-    () => aisAlgorithm(prior, likelihood, { key: key(0), numParticles: 10, temperatures: [0, 0.25, 0.5, 1] }),
+    () => aisAlgorithm(prior, likelihood, { numParticles: 10, temperatures: [0, 0.25, 0.5, 1] }),
     aisContract,
     {
       skip: { 'R3.stop': ladder },
-      failure: failureFixture(() => aisAlgorithm(prior, impossible, { key: key(0), numParticles: 10 })),
+      failure: failureFixture(() => aisAlgorithm(prior, impossible, { numParticles: 10 })),
     },
   ),
   bayesianCase('smcAlgorithm', () => smcAlgorithm(prior, likelihood, { numParticles: 50, mcmcSteps: 2 }), {
@@ -197,7 +193,7 @@ export const cases: readonly ObservableCase[] = [
     'findReasonableStepSizeAlgorithm',
     () => {
       const kernelFor = (stepSize: number) => hmcKernel(narrow, { stepSize, numIntegrationSteps: 1 })
-      return findReasonableStepSizeAlgorithm(kernelFor, kernelFor(1).init([0.1]), { key: key(0) })
+      return findReasonableStepSizeAlgorithm(kernelFor, kernelFor(1).init([0.1]), {})
     },
     pick(adaptContract, 'adapt/stepSize', 'adapt/accept', 'adapt/direction'),
     { skip: { R3: 'it doubles or halves a step size until the direction flips: no objective and no value it tests' } },

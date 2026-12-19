@@ -9,9 +9,10 @@
  */
 
 import { maxOf, minOf, OmaiError } from '../base/index.ts'
-import { keyFor, runOptionsFor } from '../learn/_shared.ts'
-import type { FitOptions } from '../learn/estimator.ts'
-import { encodeLabels, type MatrixView, matrixView } from '../learn/validation.ts'
+import { resolveKey } from '../context/index.ts'
+import type { CallOptions } from '../estimator/estimator.ts'
+import { encodeLabels, type MatrixView, matrixView } from '../estimator/validation.ts'
+import { runOptionsFor } from '../learn/_shared.ts'
 import { ndtri } from '../numerics/special/index.ts'
 import { foldIn, type Key, uniform } from '../random/index.ts'
 import { type GaussianKde, gaussianKde } from '../stats/index.ts'
@@ -48,7 +49,7 @@ import type { PredictFunction, TreeModel } from './shapley.ts'
 export type TrepanInputModel = 'marginals' | 'joint'
 
 /** Options of {@link trepan} and {@link trepanAlgorithm}. */
-export interface TrepanOptions extends FitOptions {
+export interface TrepanOptions extends CallOptions {
   /** The model of the inputs the queries are drawn from (default per-feature marginals). */
   readonly inputModel?: TrepanInputModel
   /** The fewest examples a node is grown from; queries top it up (default 100). */
@@ -289,7 +290,7 @@ export function trepanAlgorithm(
     high: Array.from({ length: d }, (_, j) => maxOf(toFlat(columns[j] as Tensor))),
   }
   const z = item(ndtri(1 - delta))
-  const key = keyFor(options, who)
+  const key = resolveKey(options, who)
   const problemOptions = {
     criterion: 'gain_ratio' as const,
     splitter: 'best' as const,

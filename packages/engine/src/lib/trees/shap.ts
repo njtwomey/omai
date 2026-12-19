@@ -5,7 +5,7 @@
  */
 
 import { OmaiError, range } from '../base/index.ts'
-import { type MatrixView, matrixView } from '../learn/validation.ts'
+import { type MatrixView, matrixView } from '../estimator/validation.ts'
 import {
   add,
   asTensor,

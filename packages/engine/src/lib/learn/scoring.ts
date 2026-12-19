@@ -6,6 +6,7 @@
  */
 
 import { type MetricResult, OmaiError } from '../base/index.ts'
+import { type Fitted, type LearnData, requireTargets, requireVerb } from '../estimator/estimator.ts'
 import {
   accuracyScore,
   averagePrecisionScore,
@@ -26,7 +27,6 @@ import {
   rootMeanSquaredError,
 } from '../metrics/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Fitted, type LearnData, requireTargets, requireVerb } from './estimator.ts'
 
 /** Which verb a scorer calls: point predictions, class probabilities or decision scores. */
 export type ResponseMethod = 'predict' | 'predictProba' | 'decisionFunction'

@@ -126,7 +126,9 @@ describe('stacking', () => {
     }
     for (const est of [votingClassifier, stackingClassifier]) {
       const fitted = est({ estimators: [['network', network]], cv: 2 }).fit(huge, { key: key(0) })
-      const end = (fitted.run as Run).events.find((e) => e.type === 'end')
+      // The tape holds the bases' own runs too, under its root: the end read is the root's.
+      const events = (fitted.run as Run).events
+      const end = events.find((e) => e.type === 'end' && e.runId === events[0]?.runId)
       expect(end).toMatchObject({
         status: 'diverged',
         reason: 'a fit of the base estimator gives values that are not numbers',

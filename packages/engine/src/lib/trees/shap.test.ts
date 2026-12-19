@@ -14,8 +14,8 @@ import {
   randomForestClassifier,
   randomForestRegressor,
 } from '../ensembles/index.ts'
+import type { LearnData } from '../estimator/index.ts'
 import { ensembleTreeShap, shapleyValues } from '../explain/shapley.ts'
-import type { LearnData } from '../learn/index.ts'
 import { key, normal, uniform } from '../random/index.ts'
 import { add, arange, greater, mod, mul, sum, toArray, toFlat, where } from '../tensor/index.ts'
 import { decisionTreeClassifier, decisionTreeRegressor, extraTreeClassifier, hoeffdingTreeClassifier } from './index.ts'

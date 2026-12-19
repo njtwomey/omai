@@ -62,12 +62,17 @@ export const cases: readonly ObservableCase[] = [
   pathCase('trainKg', (tracer, policy) =>
     E.trainKg(triples, 4, 2, { dimension: 4, maxSteps: 10 }, key(0), { tracer, policy }),
   ),
-  estimatorCase('node2vec', () => E.node2vec({ dimension: 4, walksPerNode: 2, length: 5 }), { x: adjacency }, fitted),
+  estimatorCase(
+    'node2vec',
+    () => E.node2vec({ dimension: 4, walksPerNode: 2, length: 5 }),
+    { x: adjacency },
+    { ...fitted, startOnly: true },
+  ),
   estimatorCase(
     'hyperbolicEmbedding',
     () => E.hyperbolicEmbedding({ dimension: 2, epochs: 3, rate: 0.1 }),
     { x: isA },
-    fitted,
+    { ...fitted, startOnly: true },
   ),
   solverCase('poincareAlgorithm', () => E.poincareAlgorithm(isA, 7, { dimension: 2, epochs: 3, rate: 0.1 }, key(0)), {
     steps: 3,

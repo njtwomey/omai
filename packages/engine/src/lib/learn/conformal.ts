@@ -9,6 +9,16 @@
  */
 
 import { maxOf, OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
+import {
+  type CallOptions,
+  type Estimator,
+  type Fitted,
+  type LearnData,
+  requireTargets,
+  requireVerb,
+} from '../estimator/estimator.ts'
+import { encodeLabels, fractionOption, matrixView, rowsOf, takeData, targetVector } from '../estimator/validation.ts'
 import { foldIn, type Key, permutation, uniform } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
 import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
@@ -17,6 +27,7 @@ import {
   type ChannelTable,
   type Contract,
   type CountSteps,
+  channelSchema,
   channels,
   defineContract,
   type ObservationOf,
@@ -26,22 +37,14 @@ import {
   stateFromJson,
   stateToJson,
   stepChannels,
+  type TraceTarget,
   withContract,
 } from '../trace/index.ts'
-import { innerFitOptions, keyFor, runOptionsFor } from './_shared.ts'
+import { innerFitOptions, runOptionsFor } from './_shared.ts'
 import { scoreMemories } from './conformal-options.ts'
-import {
-  type Estimator,
-  type FitOptions,
-  type Fitted,
-  type LearnData,
-  requireTargets,
-  requireVerb,
-} from './estimator.ts'
 import { scoresFromJson, scoresToJson } from './model-selection/_state.ts'
 import { type CvOption, checkCv, splitInputOf } from './model-selection/cross-validation.ts'
 import { splitIndices } from './model-selection/splitters.ts'
-import { encodeLabels, fractionOption, matrixView, rowsOf, takeData, targetVector } from './validation.ts'
 
 const EPSILON = 1e-8
 
@@ -245,7 +248,7 @@ export function conformalizedQuantileRegressor(
 }
 
 /** Options of {@link crossConformalRegressor}. */
-export interface CrossConformalOptions extends FitOptions {
+export interface CrossConformalOptions extends CallOptions {
   readonly alpha?: number
   /** The splitter (leave-one-out gives the jackknife+; default 5 folds gives CV+). */
   readonly cv?: CvOption
@@ -293,7 +296,7 @@ function crossConformalRun(
   const splitter = checkCv(options.cv, estimator)
   if (!splitter.partition)
     throw new OmaiError('value', 'crossConformalRegressor: the splitter must partition the samples')
-  const key = keyFor(options, 'crossConformalRegressor')
+  const key = resolveKey(options, 'crossConformalRegressor')
   const folds = splitIndices(splitter, splitInputOf(data), foldIn(key, 0))
   const models: Fitted[] = []
   const algorithm: Algorithm<CrossConformalState, CrossConformalPath> = {
@@ -369,7 +372,8 @@ export const crossConformalChannels: ChannelTable<CrossConformalChannels> = {
  * @index algorithm Jackknife+ and CV+ conformal folds.
  * @example
  * ```ts
- * import { crossConformalAlgorithm, defineEstimator, NOTHING_TO_OBSERVE, rowsOf } from 'omai-engine/learn'
+ * import { crossConformalAlgorithm } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE, rowsOf } from 'omai-engine/estimator'
  * import { runAlgorithm } from 'omai-engine/trace'
  * import { full, item, mean } from 'omai-engine/tensor'
  * const meanModel = defineEstimator(
@@ -401,7 +405,8 @@ export function crossConformalAlgorithm(
  * @returns The conformal regressor (prediction: the mean of the fold models; its `quantile` is the residual quantile).
  * @example
  * ```ts
- * import { crossConformalRegressor, defineEstimator, NOTHING_TO_OBSERVE, rowsOf } from 'omai-engine/learn'
+ * import { crossConformalRegressor } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE, rowsOf } from 'omai-engine/estimator'
  * import { leaveOneOut } from 'omai-engine/learn/model-selection'
  * import { full, item, mean, toFlat } from 'omai-engine/tensor'
  * const meanModel = defineEstimator(
@@ -612,7 +617,7 @@ export function splitConformalClassifier(
   const u =
     options.uniforms !== undefined
       ? Float64Array.from(options.uniforms)
-      : Float64Array.from(toFlat(uniform(options.key ?? foldIn(keyFor({}, 'splitConformalClassifier'), 0), [p.n])))
+      : Float64Array.from(toFlat(uniform(resolveKey(options, 'splitConformalClassifier'), [p.n])))
   // The score of class c for a row: LAC 1 - p_c; APS/RAPS the (penalised) mass of the labels ranked up to c.
   const scoreOf = (row: Float64Array, c: number, ui: number | undefined): number => {
     if (score === 'lac') return 1 - (row[c] ?? 0)
@@ -644,7 +649,7 @@ export function splitConformalClassifier(
     const out = new Float64Array(m.n * k)
     const draws =
       options.include === 'randomized'
-        ? Float64Array.from(toFlat(uniform(foldIn(options.key ?? keyFor({}, 'splitConformalClassifier'), 1), [m.n])))
+        ? Float64Array.from(toFlat(uniform(foldIn(resolveKey(options, 'splitConformalClassifier'), 1), [m.n])))
         : undefined
     for (let i = 0; i < m.n; i++) {
       const row = m.data.subarray(i * k, (i + 1) * k)
@@ -726,7 +731,7 @@ export function tuneRaps(
   const n = rowsOf(calibration.x)
   const nTune = Math.max(1, Math.round((options.fraction ?? 0.2) * n))
   if (nTune >= n) throw new OmaiError('value', 'tuneRaps: no calibration rows left after tuning')
-  const order = toFlat(permutation(options.key ?? keyFor({}, 'tuneRaps'), n))
+  const order = toFlat(permutation(resolveKey(options, 'tuneRaps'), n))
   const tuneRows = order.slice(0, nTune)
   const rest = order.slice(nTune).sort((a, b) => a - b)
   const tune = takeData(calibration, tuneRows)
@@ -759,9 +764,9 @@ export interface AciOptions {
   readonly memory?: SpaceValue
   /** Scores available before the stream starts (warm start; default none). */
   readonly initialScores?: ArrayLike<number>
-  readonly tracer?: FitOptions['tracer']
-  readonly policy?: FitOptions['policy']
-  readonly parent?: FitOptions['parent']
+  readonly tracer?: TraceTarget['tracer']
+  readonly policy?: TraceTarget['policy']
+  readonly parent?: TraceTarget['parent']
 }
 
 /** The trajectory of {@link adaptiveConformalInference}. */
@@ -894,15 +899,7 @@ export function adaptiveConformalAlgorithm(
       memory: scoreMemories.optionOf(options.memory).name,
       steps: T,
     },
-    schema: withContract(
-      channels({
-        metrics: {
-          alpha: { description: adaptiveConformalChannels.alpha.description },
-          coverage: { description: adaptiveConformalChannels.coverage.description, direction: 'higher' },
-        },
-      }),
-      aciContract,
-    ),
+    schema: withContract(channelSchema(adaptiveConformalChannels), aciContract),
     init: () => ({
       t: 0,
       alphaT: alpha,

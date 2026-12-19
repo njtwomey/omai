@@ -1,6 +1,6 @@
 /**
  * The multilayer perceptron estimators of scikit-learn (`MLPClassifier`, `MLPRegressor`) on the trainer base
- * (`learn/bases`): fully connected layers of the hidden widths (`nn`'s `mlp`) with one activation between them, and
+ * (`nn/trainer`): fully connected layers of the hidden widths (`nn`'s `mlp`) with one activation between them, and
  * a logit per class (the classifier, trained on the mean cross-entropy) or one linear output per target (the regressor,
  * trained on half the mean squared error, scikit-learn's `squared_error`), plus scikit-learn's L2 penalty
  * `alpha |W|^2 / (2 n)` on the weights (not the biases; `n` the rows of the minibatch), by a gradient optimiser from the
@@ -16,8 +16,22 @@
  * given: as scikit-learn advises, put a scaler in front in a `pipeline`.
  */
 
+import type { ClassifierAnswers, RegressorAnswers } from '../estimator/bases/observable.ts'
+import type { LearnData } from '../estimator/estimator.ts'
 import { crossEntropy, mse } from '../losses/index.ts'
 import { type FitPhase, Identity, type Module, mlp, type Params, ReLU, Sigmoid, Tanh } from '../nn/index.ts'
+import { layersOf, layerTree, sideBySideLayers } from '../nn/trainer/layers.ts'
+import {
+  CLASSIFIER_TRAINER_FIT,
+  type ClassifierTrainerFitChannels,
+  type NetworkSteps,
+  type ObservableTrainerEstimator,
+  observableTrainer,
+  REGRESSOR_TRAINER_FIT,
+  type RegressorTrainerFitChannels,
+} from '../nn/trainer/observable-trainer.ts'
+import { heldOutRows } from '../nn/trainer/rows.ts'
+import type { TrainerParticular } from '../nn/trainer/trainer.ts'
 import { optimisers } from '../optim/index.ts'
 import { choice, completeOption, dict, real, type SpaceValue } from '../space/index.ts'
 import {
@@ -32,20 +46,7 @@ import {
   treePaths,
   type Value,
 } from '../tensor/index.ts'
-import { heldOut, layersOf, sideBySideLayers, under } from './bases/_trainer.ts'
-import type { ClassifierAnswers, RegressorAnswers } from './bases/observable.ts'
-import {
-  CLASSIFIER_TRAINER_FIT,
-  type ClassifierTrainerFitChannels,
-  type NetworkSteps,
-  type ObservableTrainerEstimator,
-  observableTrainer,
-  REGRESSOR_TRAINER_FIT,
-  type RegressorTrainerFitChannels,
-} from './bases/observable-trainer.ts'
-import type { TrainerParticular } from './bases/trainer.ts'
 import { NETWORK_PREDICT, type NetworkPredictChannels } from './channels.ts'
-import type { LearnData } from './estimator.ts'
 
 /**
  * The hyperparameters of {@link mlpClassifier} and {@link mlpRegressor}, with scikit-learn's names in the descriptions.
@@ -124,7 +125,7 @@ const targetCount = (data: LearnData): number => {
 
 /** The minibatch size: the one asked for, else scikit-learn's `min(200, n)`; all the training rows for L-BFGS. */
 const batchOf = (h: MlpHyper, data: LearnData): number => {
-  const rows = rowsOf(data) - heldOut(rowsOf(data), h.validationFraction)
+  const rows = rowsOf(data) - heldOutRows(rowsOf(data), h.validationFraction)
   return h.solver === 'lbfgs' ? rows : Math.min(h.batchSize ?? 200, rows)
 }
 
@@ -249,8 +250,8 @@ function mlpQuery(
       let h = asTensor(x) as Value
       const outputs: Value[] = []
       for (const layer of layersOf(model)) {
-        const own = under(state.params, layer)
-        h = layer.module.apply(own, h, { train: false, buffers: under(state.buffers, layer) })
+        const own = layerTree(state.params, layer)
+        h = layer.module.apply(own, h, { train: false, buffers: layerTree(state.buffers, layer) })
         // A layer with no parameters is an activation: what it gives is a hidden layer's output.
         if (Object.keys(own).length === 0) outputs.push(h)
       }

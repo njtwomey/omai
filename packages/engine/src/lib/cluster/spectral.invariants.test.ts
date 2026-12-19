@@ -46,14 +46,14 @@ describe('spectral clustering', () => {
   })
 
   it('a fit separates two rings, and the same key gives the same parameters every time', () => {
-    const est = spectralClustering.with(nn)
+    const est = spectralClustering(nn)
     const f = est.fit({ x: R }, { key: key(4) })
     expect(ari(ringTruth, (f.params as { labels: number[] }).labels)).toBeGreaterThan(0.9)
     expect(stateToJson(est.fit({ x: R }, { key: key(4) }).params as never)).toEqual(stateToJson(f.params as never))
   })
 
   it('with several starts of the k-means on one embedding, three blobs are found', () => {
-    const f = spectralClustering.with({ nClusters: 3, gamma: 0.5, nInit: 2 }).fit({ x: B }, { key: key(9) })
+    const f = spectralClustering({ nClusters: 3, gamma: 0.5, nInit: 2 }).fit({ x: B }, { key: key(9) })
     const labels = Array.from(toFlat(f.predict?.(B) as never))
     expect(
       ari(
@@ -64,7 +64,7 @@ describe('spectral clustering', () => {
   })
 
   it('a session read at an earlier step gives the same state after it has moved on, and run to its end it is the fit', () => {
-    const est = spectralClustering.with(nn)
+    const est = spectralClustering(nn)
     const s = est.session({ x: R }, { key: key(6), logs: 'all' })
     s.advance({ steps: 2 })
     const early = stateToJson(s.stateAt(1))
@@ -94,7 +94,7 @@ describe('the spectral start of kernel k-means', () => {
   })
 
   it('kernel k-means from the spectral start separates the blobs, and its parameters do not change when it is fitted again', () => {
-    const est = kernelKMeans.with({ nClusters: 3, gamma: 0.3, init: 'spectral', nInit: 2 })
+    const est = kernelKMeans({ nClusters: 3, gamma: 0.3, init: 'spectral', nInit: 2 })
     const f = est.fit({ x: S }, { key: key(8) })
     expect(ari(truth, (f.params as { labels: number[] }).labels)).toBeGreaterThan(0.9)
     expect(stateToJson(est.fit({ x: S }, { key: key(8) }).params as never)).toEqual(stateToJson(f.params as never))

@@ -2,9 +2,9 @@
 // network whose training diverged still returns parameters: the wrappers used to end `converged` over them.
 
 import { describe, expect, it } from 'vitest'
+import type { Estimator, Fitted, LearnData } from '../estimator/estimator.ts'
 import { key } from '../random/index.ts'
 import { recorder, runAlgorithm } from '../trace/index.ts'
-import type { Estimator, Fitted, LearnData } from './estimator.ts'
 import { mlpClassifier, mlpRegressor } from './mlp.ts'
 import { oneVsRest } from './multiclass.ts'
 import { classifierChain } from './multilabel.ts'
@@ -61,7 +61,7 @@ describe('a base estimator whose fit breaks down', () => {
 
   it('a deep ensemble of such members ends diverged too', () => {
     const rec = recorder()
-    const algorithm = deepEnsembleAlgorithm(network, { x, y }, { members: 2, key: key(0) })
+    const algorithm = deepEnsembleAlgorithm(network, { x, y }, { members: 2 })
     expect(runAlgorithm(algorithm, { maxSteps: 2, seed: 0, tracer: rec }).status).toBe('diverged')
     expect(rec.run().events.find((e) => e.type === 'end')).toMatchObject(broken)
   })

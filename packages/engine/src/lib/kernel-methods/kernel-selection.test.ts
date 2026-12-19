@@ -48,9 +48,7 @@ describe('the selection criteria', () => {
     const alpha = 0.15
     let s = 0
     for (let i = 0; i < 40; i++) {
-      const fit = kernelRidge
-        .with({ kernel, alpha })
-        .fit({ x: x.filter((_, j) => j !== i), y: y.filter((_, j) => j !== i) })
+      const fit = kernelRidge({ kernel, alpha }).fit({ x: x.filter((_, j) => j !== i), y: y.filter((_, j) => j !== i) })
       s += ((y[i] ?? 0) - (toFlat(fit.predict([x[i] as number[]]))[0] ?? 0)) ** 2
     }
     expect(item(looScore(k, y, alpha))).toBeCloseTo(s / 40, 8)
@@ -58,7 +56,7 @@ describe('the selection criteria', () => {
 
   it('has a generalised cross-validation score from the explicit smoother', () => {
     const alpha = 0.15
-    const fitted = toFlat(kernelRidge.with({ kernel, alpha }).fit({ x, y }).predict(x))
+    const fitted = toFlat(kernelRidge({ kernel, alpha }).fit({ x, y }).predict(x))
     const h = toFlat(hatDiagonal(k, alpha))
     let rss = 0
     for (let i = 0; i < 40; i++) rss += ((y[i] ?? 0) - (fitted[i] ?? 0)) ** 2

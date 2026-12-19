@@ -10,9 +10,7 @@
 import type { Json } from '../base/index.ts'
 import { argmaxOf, OmaiError } from '../base/index.ts'
 import { categorical, type Distribution } from '../dists/index.ts'
-import type { Exposition } from '../exposition/index.ts'
-import { BROKEN_BASE, brokenFit } from '../learn/_staged.ts'
-import { type Chain, type ObservableEstimator, observable } from '../learn/bases/observable.ts'
+import { type Chain, type ObservableEstimator, observable } from '../estimator/bases/observable.ts'
 import {
   type Estimator,
   type Fitted,
@@ -22,9 +20,11 @@ import {
   type LearnData,
   type Verbs,
   withDefaultScore,
-} from '../learn/estimator.ts'
+} from '../estimator/estimator.ts'
+import { encodeLabels, matrixView, rowsOf, takeData, targetVector } from '../estimator/validation.ts'
+import type { Exposition } from '../exposition/index.ts'
+import { BROKEN_BASE, brokenFit } from '../learn/_staged.ts'
 import { crossValPredict } from '../learn/model-selection/cross-validation.ts'
-import { encodeLabels, matrixView, rowsOf, takeData, targetVector } from '../learn/validation.ts'
 import { foldIn, type Key, permutation } from '../random/index.ts'
 import { dict, int } from '../space/index.ts'
 import { asTensor, fromStorage, stack, type Tensor, type TensorLike, toArray, toFlat } from '../tensor/index.ts'
@@ -320,13 +320,19 @@ function stackingEstimator(name: string, classifier: boolean, defaults: Stacking
           const fitted = est.fit(holdout === null ? data : takeData(data, kept(holdout, n)), {
             key: foldIn(ctx.key, 1),
             explain: false,
+            parent: ctx.run,
           })
           const method = methodOf(fitted, classifier)
           // A stack trains on out-of-fold (or held-out) predictions; a vote shows the bases as fitted.
           const meta = stack
             ? (() => {
                 if (holdout !== null) return outputsOf(fitted, method, takeData(data, holdout).x, k).values
-                const folded = crossValPredict(est, data, { cv: h.cv, method, key: foldIn(ctx.key, 0) })
+                const folded = crossValPredict(est, data, {
+                  cv: h.cv,
+                  method,
+                  key: foldIn(ctx.key, 0),
+                  parent: ctx.run,
+                })
                 const flat = Float64Array.from(toFlat(folded))
                 if (method === 'predictProba' && k === 2)
                   return Float64Array.from({ length: n }, (_, i) => flat[i * 2 + 1] ?? 0)
@@ -362,7 +368,10 @@ function stackingEstimator(name: string, classifier: boolean, defaults: Stacking
         // The final estimator of a stack, on the out-of-fold (or held-out) predictions.
         const rows = s.holdout === null ? data : takeData(data, s.holdout)
         const features = levelOne(s, rows, h.passthrough)
-        const final = h.final.fit({ ...rows, x: features }, { key: foldIn(ctx.key, 2), explain: false })
+        const final = h.final.fit(
+          { ...rows, x: features },
+          { key: foldIn(ctx.key, 2), explain: false, parent: ctx.run },
+        )
         const fits = s.bases.map((p, i) => (h.estimators[i] as NamedEstimator)[1].revive(p))
         const methods = fits.map((f) => methodOf(f, classifier))
         const parts = fits.map((f, i) => {

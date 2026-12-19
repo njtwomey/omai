@@ -8,7 +8,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { matrixView } from '../learn/validation.ts'
+import { matrixView } from '../estimator/validation.ts'
 import { cdist, type DistanceMetric, type MetricOptions } from '../numerics/geometry/index.ts'
 import { kNearest } from '../numerics/spatial/index.ts'
 import type { TensorLike } from '../tensor/index.ts'

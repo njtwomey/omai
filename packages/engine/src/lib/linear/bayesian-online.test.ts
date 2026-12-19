@@ -8,7 +8,7 @@ import { designOf } from './design.ts'
 const x = Array.from({ length: 12 }, (_, i) => [((i * 7) % 12) / 6 - 1])
 const y = x.map((r, i) => 1 + 2 * (r[0] ?? 0) + 0.2 * Math.sin(5 * i))
 const hyper = { alpha: 2, beta: 25, intercept: true }
-const model = bayesianOnlineLinear.with(hyper)
+const model = bayesianOnlineLinear(hyper)
 const phi = (rows: number[][]): number[][] => rows.map((r) => [1, ...r])
 
 const batch = (rows: number[][], targets: number[]) =>

@@ -8,6 +8,19 @@
 
 import type { Json } from '../base/index.ts'
 import { OmaiError, range } from '../base/index.ts'
+import { type ClassifierAnswers, NO_CHANNELS, type NoChannels } from '../estimator/bases/observable.ts'
+import {
+  type Estimator,
+  type FitOptions,
+  type FittedFacts,
+  type Holding,
+  holding,
+  type LearnData,
+  type Verbs,
+} from '../estimator/estimator.ts'
+import { labelTensor } from '../estimator/labels.ts'
+import { type SteppedEstimator, steppedEstimator } from '../estimator/stepped.ts'
+import { matrixView } from '../estimator/validation.ts'
 import {
   argmax,
   asTensor,
@@ -39,20 +52,7 @@ import {
   transpose,
   type Value,
 } from '../tensor/index.ts'
-import { startRun } from '../trace/index.ts'
-import { type ClassifierAnswers, NO_CHANNELS, type NoChannels } from './bases/observable.ts'
 import { ATTRIBUTE_PREDICT, type AttributePredictChannels } from './channels.ts'
-import {
-  type Estimator,
-  type FitOptions,
-  type FittedFacts,
-  type Holding,
-  holding,
-  type LearnData,
-  type Verbs,
-} from './estimator.ts'
-import { type SteppedEstimator, steppedEstimator } from './stepped.ts'
-import { matrixView } from './validation.ts'
 
 /** The hyperparameters of {@link attributeClassifier}. */
 export interface AttributeClassifierHyper {
@@ -168,25 +168,7 @@ export function attributeClassifier<E extends Estimator>(
         fit: (data: LearnData, h, options, report): AttributeClassifierParams => {
           const problem = report.span('init', () => attributeProblem(data, h))
           // Each attribute's classifier is a run of its own under this fit, so that their steps do not mix into one series.
-          const { tracer, policy, ...rest } = options
-          const own =
-            options.parent === undefined && tracer?.enabled === true
-              ? startRun(tracer, {
-                  name: 'attribute-classifier',
-                  seed: null,
-                  config: {},
-                  ...(policy === undefined ? {} : { policy }),
-                })
-              : undefined
-          const parent = options.parent ?? own
-          const inner: FitOptions = parent === undefined ? options : { ...rest, parent }
-          const fitted = range(problem.width).map((k) => report.span('step', () => problem.fit(k, inner)))
-          own?.end(
-            'completed',
-            problem.width,
-            {},
-            'one classifier for each attribute that varies over the seen classes',
-          )
+          const fitted = range(problem.width).map((k) => report.span('step', () => problem.fit(k, options)))
           return problem.params(fitted)
         },
         chain: (p, h) => {
@@ -214,7 +196,7 @@ export function attributeClassifier<E extends Estimator>(
               answers: {
                 predicted: step('predicted', () => {
                   const index = argmax(scores(), 1)
-                  return (classes === undefined ? index : take(tensor([...classes]), index)) as Tensor
+                  return labelTensor(classes === undefined ? index : take(tensor([...classes]), index))
                 }),
                 proba: step('proba', () => softmax(scores(), 1) as Tensor),
               },

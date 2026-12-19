@@ -5,26 +5,20 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { type ClustererAnswers, matrixView, observable } from '../learn/index.ts'
+import { type ClustererAnswers, matrixView, observable } from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { dict } from '../space/index.ts'
 import type { Tensor, TensorLike } from '../tensor/index.ts'
-import {
-  type Algorithm,
-  type ChannelTable,
-  channels,
-  divergedIfNotFinite,
-  type ObservationOf,
-  type RealSteps,
-  stepChannels,
-  type TensorSteps,
-} from '../trace/index.ts'
+import { type Algorithm, channelSchema, divergedIfNotFinite, type ObservationOf } from '../trace/index.ts'
 import { centreChain, predictVerbs } from './_chains.ts'
 import { clusterCount } from './_support.ts'
 import {
   CENTRE_PREDICT,
   type CentrePredictChannels,
   COP_KMEANS_FIT,
+  type CopKMeansChannels,
   type CopKMeansFitChannels,
+  copKMeansChannels,
   type ObservableClusterer,
 } from './channels.ts'
 import { initialCentres, type Rows, squaredDistancesToCentres } from './kmeans.ts'
@@ -143,32 +137,6 @@ export function brokenConstraints(
   }
 }
 
-/** What {@link copKMeansAlgorithm} writes. */
-export interface CopKMeansChannels {
-  readonly inertia: RealSteps
-  readonly relaxed: RealSteps
-  readonly moved: RealSteps
-  readonly centres: TensorSteps<'float64'>
-  readonly labels: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link copKMeansAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { copKMeansChannels } from 'omai-engine/cluster'
- * Object.keys(copKMeansChannels) // => ['inertia', 'relaxed', 'moved', 'centres', 'labels']
- * ```
- */
-export const copKMeansChannels: ChannelTable<CopKMeansChannels> = {
-  inertia: stepChannels.real('sum of squared distances of the rows to their centres', 'lower'),
-  relaxed: stepChannels.real('rows placed against a constraint'),
-  moved: stepChannels.real('rows that changed cluster in this step', 'lower'),
-  centres: stepChannels.float64('the cluster centres', 'k', 'd'),
-  labels: stepChannels.float64('the cluster of each row', 'n'),
-}
-
 /**
  * COP-k-means as a traced {@link Algorithm}: each step moves the centres to the means and then makes the constrained
  * assignment, until the labels stop changing. It observes the inertia, how many rows were placed against a constraint,
@@ -198,21 +166,7 @@ export function copKMeansAlgorithm(
   return {
     name: 'cop-kmeans',
     config: { k },
-    schema: channels({
-      metrics: {
-        inertia: {
-          description: copKMeansChannels.inertia.description,
-          direction: 'lower',
-          quantity: 'objective',
-        },
-        relaxed: { description: copKMeansChannels.relaxed.description },
-        moved: { description: copKMeansChannels.moved.description, direction: 'lower', quantity: 'change' },
-      },
-      tensors: {
-        centres: { role: 'state', description: copKMeansChannels.centres.description, shape: ['k', 'd'] },
-        labels: { role: 'state', description: copKMeansChannels.labels.description, shape: ['n'] },
-      },
-    }),
+    schema: channelSchema(copKMeansChannels),
     init: () => {
       const centres = init.map((r) => [...r])
       return { centres, ...constrainedAssignment(x, centres, constraints, strict), changed: true }
@@ -279,44 +233,42 @@ export interface CopKMeansVerbs {
  * @example
  * ```ts
  * import { copKMeans } from 'omai-engine/cluster'
- * const fit = copKMeans.with({ nClusters: 2, mustLink: [[0, 3]] }).fit({ x: [[0], [1], [10], [11]] })
+ * const fit = copKMeans({ nClusters: 2, mustLink: [[0, 3]] }).fit({ x: [[0], [1], [10], [11]] })
  * fit.params.labels[0] === fit.params.labels[3] // => true
  * ```
  */
-export const copKMeans: ObservableClusterer<
-  CopKMeansHyper,
-  CopKMeansState,
-  CopKMeansParams,
-  CopKMeansVerbs,
-  CopKMeansFitChannels
-> = observable<
-  CopKMeansHyper,
-  CopKMeansState,
-  CopKMeansParams,
-  CopKMeansVerbs,
-  never,
-  ClustererAnswers,
-  CopKMeansFitChannels,
-  CentrePredictChannels
->({
-  name: 'cluster/cop-kmeans',
-  kind: 'clusterer',
-  defaults: { nClusters: 3, maxIter: 300, strict: false, mustLink: [], cannotLink: [] },
-  hyperSpace: (h) => dict({ nClusters: clusterCount(h.nClusters) }),
-  algorithm: (data, h, key) =>
-    copKMeansAlgorithm(data.x, initialCentres(data.x, h.nClusters, 'k-means++', key), h, h.strict),
-  maxSteps: (h) => h.maxIter,
-  params: (s, _data, h) => {
-    const broken = brokenConstraints(s.labels, h)
-    return {
-      centres: s.centres,
-      labels: s.labels,
-      inertia: s.inertia,
-      brokenMustLink: broken.mustLink,
-      brokenCannotLink: broken.cannotLink,
-    }
-  },
-  channels: { fit: COP_KMEANS_FIT, predict: CENTRE_PREDICT },
-  chain: (p) => centreChain(p.centres),
-  verbs: (_p, _h, chain) => predictVerbs(chain),
-})
+export const copKMeans: EstimatorFactory<
+  ObservableClusterer<CopKMeansHyper, CopKMeansState, CopKMeansParams, CopKMeansVerbs, CopKMeansFitChannels>
+> = estimatorFactory(
+  observable<
+    CopKMeansHyper,
+    CopKMeansState,
+    CopKMeansParams,
+    CopKMeansVerbs,
+    never,
+    ClustererAnswers,
+    CopKMeansFitChannels,
+    CentrePredictChannels
+  >({
+    name: 'cluster/cop-kmeans',
+    kind: 'clusterer',
+    defaults: { nClusters: 3, maxIter: 300, strict: false, mustLink: [], cannotLink: [] },
+    hyperSpace: (h) => dict({ nClusters: clusterCount(h.nClusters) }),
+    algorithm: (data, h, key) =>
+      copKMeansAlgorithm(data.x, initialCentres(data.x, h.nClusters, 'k-means++', key), h, h.strict),
+    maxSteps: (h) => h.maxIter,
+    params: (s, _data, h) => {
+      const broken = brokenConstraints(s.labels, h)
+      return {
+        centres: s.centres,
+        labels: s.labels,
+        inertia: s.inertia,
+        brokenMustLink: broken.mustLink,
+        brokenCannotLink: broken.cannotLink,
+      }
+    },
+    channels: { fit: COP_KMEANS_FIT, predict: CENTRE_PREDICT },
+    chain: (p) => centreChain(p.centres),
+    verbs: (_p, _h, chain) => predictVerbs(chain),
+  }),
+)

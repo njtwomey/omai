@@ -37,7 +37,7 @@ const votes = knn.channels.predict['query/votes']
 const description = votes.description
 ```
 
-`FitKey<typeof knn>` and `PredictKey<typeof knn>` (from `omai-engine/learn`) are the names of a phase as a union of
+`FitKey<typeof knn>` and `PredictKey<typeof knn>` (from `omai-engine/estimator`) are the names of a phase as a union of
 literal strings, for a name held in a variable.
 
 ```ts

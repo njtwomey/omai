@@ -22,8 +22,8 @@ Part of [timeseries](../timeseries.md).
 - function `difference`: Lagged differencing of a series. `src/lib/timeseries/differencing.ts:29` `omai-engine/timeseries`
 - function `discords`: Top discords from a matrix profile. `src/lib/timeseries/motifs.ts:207` `omai-engine/timeseries`
 - function `dtwBarycentre`: Average series under dynamic time warping (DBA). `src/lib/timeseries/barycentre.ts:239` `omai-engine/timeseries`
-- function `dtwDistances`: All DTW distances between two sets of series. `src/lib/timeseries/dtw-neighbours.ts:131` `omai-engine/timeseries`
-- function `dtwSearch`: Nearest series under DTW, pruned by lower bounds. `src/lib/timeseries/dtw-neighbours.ts:110` `omai-engine/timeseries`
+- function `dtwDistances`: All DTW distances between two sets of series. `src/lib/timeseries/dtw-neighbours.ts:133` `omai-engine/timeseries`
+- function `dtwSearch`: Nearest series under DTW, pruned by lower bounds. `src/lib/timeseries/dtw-neighbours.ts:112` `omai-engine/timeseries`
 - function `engleGranger`: The augmented Engle-Granger two-step test of no cointegration. `src/lib/timeseries/cointegration.ts:93` `omai-engine/timeseries`
 - function `etsFit`: Fit exponential smoothing (ETS) models. `src/lib/timeseries/smoothing.ts:573` `omai-engine/timeseries`
 - function `etsForecast`: Forecast steps ahead. `src/lib/timeseries/smoothing.ts:612` `omai-engine/timeseries`
@@ -42,7 +42,7 @@ Part of [timeseries](../timeseries.md).
 - function `holtWintersAdditive`: Holt-Winters with additive seasonality of the given period: ETS(A, A, A). `src/lib/timeseries/smoothing.ts:88` `omai-engine/timeseries`
 - function `holtWintersMultiplicative`: Holt-Winters with multiplicative seasonality of the given period: ETS(M, A, M). `src/lib/timeseries/smoothing.ts:104` `omai-engine/timeseries`
 - function `johansen`: Johansen's cointegration rank tests. `src/lib/timeseries/cointegration.ts:232` `omai-engine/timeseries`
-- function `learnedShapeletProblem`: The learned-shapelets objective as a smooth problem for the solver slot. `src/lib/timeseries/learned-shapelets.ts:253` `omai-engine/timeseries`
+- function `learnedShapeletProblem`: The learned-shapelets objective as a smooth problem for the solver slot. `src/lib/timeseries/learned-shapelets.ts:254` `omai-engine/timeseries`
 - function `markovSwitchingRegimes`: Regime probabilities and path of a switching autoregression. `src/lib/timeseries/markov-switching.ts:242` `omai-engine/timeseries`
 - function `matchChangepoints`: A maximum one-to-one matching of detections to true changepoints within a margin. `src/lib/timeseries/changepoint-scoring.ts:39` `omai-engine/timeseries`
 - function `motifs`: Top motifs from a matrix profile. `src/lib/timeseries/motifs.ts:153` `omai-engine/timeseries`
@@ -78,17 +78,17 @@ Part of [timeseries](../timeseries.md).
 
 - estimator `arimaForecaster`: ARIMA and seasonal ARIMA as a forecaster. `src/lib/timeseries/forecasters.ts:391` `omai-engine/timeseries`
 - estimator `autoArimaForecaster`: ARIMA with automatically chosen orders, as a forecaster. `src/lib/timeseries/auto.ts:536` `omai-engine/timeseries`
-- estimator `autoEtsForecaster`: Exponential smoothing with an automatically chosen structure. `src/lib/timeseries/auto.ts:642` `omai-engine/timeseries`
-- estimator `bocpdDetector`: Bayesian online changepoint detection. `src/lib/timeseries/bocpd-detector.ts:166` `omai-engine/timeseries`
-- estimator `crostonForecaster`: Croston, SBA and TSB forecasts of intermittent demand. `src/lib/timeseries/intermittent.ts:240` `omai-engine/timeseries`
+- estimator `autoEtsForecaster`: Exponential smoothing with an automatically chosen structure. `src/lib/timeseries/auto.ts:648` `omai-engine/timeseries`
+- estimator `bocpdDetector`: Bayesian online changepoint detection. `src/lib/timeseries/bocpd-detector.ts:167` `omai-engine/timeseries`
+- estimator `crostonForecaster`: Croston, SBA and TSB forecasts of intermittent demand. `src/lib/timeseries/intermittent.ts:246` `omai-engine/timeseries`
 - estimator `decomposableForecaster`: Forecast by trend changes, seasons and holidays (Prophet-like). `src/lib/timeseries/decomposable.ts:678` `omai-engine/timeseries`
-- estimator `dtwKMeans`: k-means of time series under DTW (DBA). `src/lib/timeseries/dtw-kmeans.ts:311` `omai-engine/timeseries`
-- estimator `dtwNeighboursClassifier`: Nearest neighbours of time series under DTW. `src/lib/timeseries/dtw-neighbours.ts:222` `omai-engine/timeseries`
+- estimator `dtwKMeans`: k-means of time series under DTW (DBA). `src/lib/timeseries/dtw-kmeans.ts:312` `omai-engine/timeseries`
+- estimator `dtwNeighboursClassifier`: Nearest neighbours of time series under DTW. `src/lib/timeseries/dtw-neighbours.ts:224` `omai-engine/timeseries`
 - estimator `etsForecaster`: Exponential smoothing (ETS) as a forecaster. `src/lib/timeseries/forecasters.ts:282` `omai-engine/timeseries`
 - estimator `lagForecaster`: Forecaster that regresses on lagged values, with conformal intervals. `src/lib/timeseries/lag-forecaster.ts:217` `omai-engine/timeseries`
 - estimator `markovSwitchingForecaster`: Markov-switching autoregression: regimes, their probabilities and forecasts. `src/lib/timeseries/markov-switching.ts:701` `omai-engine/timeseries`
-- estimator `nonlinearFilter`: Extended or unscented Kalman filter over a state-space model. `src/lib/timeseries/state-filters.ts:176` `omai-engine/timeseries`
-- estimator `particleFilter`: Particle filter over a state-space model. `src/lib/timeseries/state-filters.ts:281` `omai-engine/timeseries`
+- estimator `nonlinearFilter`: Extended or unscented Kalman filter over a state-space model. `src/lib/timeseries/state-filters.ts:177` `omai-engine/timeseries`
+- estimator `particleFilter`: Particle filter over a state-space model. `src/lib/timeseries/state-filters.ts:286` `omai-engine/timeseries`
 - estimator `rocket`: ROCKET random convolution features of time series. `src/lib/timeseries/rocket.ts:292` `omai-engine/timeseries`
 - estimator `seasonalNaive`: Seasonal naive forecast, the baseline for a series. `src/lib/timeseries/forecasters.ts:157` `omai-engine/timeseries`
 - estimator `structuralForecaster`: Structural time series: level, slope and season on the Kalman filter. `src/lib/timeseries/structural.ts:598` `omai-engine/timeseries`
@@ -102,13 +102,13 @@ Part of [timeseries](../timeseries.md).
 - algorithm `cusumAlgorithm`: CUSUM change detection. `src/lib/timeseries/online-detection.ts:100` `omai-engine/timeseries`
 - algorithm `decomposableAlgorithm`: Trend, season and holiday model fitted step by step. `src/lib/timeseries/decomposable.ts:489` `omai-engine/timeseries`
 - algorithm `dtwBarycentreAlgorithm`: DTW barycentre averaging, one realignment a step. `src/lib/timeseries/barycentre.ts:181` `omai-engine/timeseries`
-- algorithm `dtwKMeansAlgorithm`: DTW k-means with barycentre averages, stepped. `src/lib/timeseries/dtw-kmeans.ts:155` `omai-engine/timeseries`
+- algorithm `dtwKMeansAlgorithm`: DTW k-means with barycentre averages, stepped. `src/lib/timeseries/dtw-kmeans.ts:156` `omai-engine/timeseries`
 - algorithm `etsAlgorithm`: Exponential smoothing (ETS) filtering. `src/lib/timeseries/smoothing.ts:305` `omai-engine/timeseries`
 - algorithm `flossAlgorithm`: FLOSS streaming segmentation. `src/lib/timeseries/segmentation.ts:352` `omai-engine/timeseries`
 - algorithm `garchFilterAlgorithm`: GARCH variance recursion. `src/lib/timeseries/volatility.ts:221` `omai-engine/timeseries`
 - algorithm `innovationsAlgorithm`: Innovations algorithm. `src/lib/timeseries/arma.ts:300` `omai-engine/timeseries`
-- algorithm `intermittentAlgorithm`: Croston, SBA and TSB, one period a step. `src/lib/timeseries/intermittent.ts:157` `omai-engine/timeseries`
-- algorithm `learnedShapeletsAlgorithm`: Learned shapelets. `src/lib/timeseries/learned-shapelets.ts:361` `omai-engine/timeseries`
+- algorithm `intermittentAlgorithm`: Croston, SBA and TSB, one period a step. `src/lib/timeseries/intermittent.ts:163` `omai-engine/timeseries`
+- algorithm `learnedShapeletsAlgorithm`: Learned shapelets. `src/lib/timeseries/learned-shapelets.ts:362` `omai-engine/timeseries`
 - algorithm `markovSwitchingAlgorithm`: Fit a Markov-switching autoregression, one iteration a step. `src/lib/timeseries/markov-switching.ts:549` `omai-engine/timeseries`
 - algorithm `modelSearchAlgorithm`: Search candidate models by a criterion, one fit a step. `src/lib/timeseries/model-search.ts:160` `omai-engine/timeseries`
 - algorithm `mstumpAlgorithm`: Multidimensional matrix profile. `src/lib/timeseries/multidimensional-profile.ts:200` `omai-engine/timeseries`

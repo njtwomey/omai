@@ -10,6 +10,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import {
   type Chain,
   type DirectValue,
@@ -23,14 +24,14 @@ import {
   timedSteps,
   type Verbs,
   type WrittenChoices,
-} from '../learn/index.ts'
-import { bootstrapIndices, foldIn, type Key, key as makeKey, permutation, randint } from '../random/index.ts'
+} from '../estimator/index.ts'
+import { bootstrapIndices, foldIn, type Key, permutation, randint } from '../random/index.ts'
 import { asTensor, bincount, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelChoices,
   type ChannelTable,
-  channels,
+  channelSchema,
   type ObservationOf,
   type RealSteps,
   runAlgorithm,
@@ -383,12 +384,7 @@ export function survivalForestAlgorithm(
   return {
     name: 'random-survival-forest',
     config: { trees: h.trees, minLeaf: h.minLeaf, nsplit: h.nsplit, splitRule: h.splitRule },
-    schema: channels({
-      metrics: {
-        trees: { description: survivalForestChannels.trees.description },
-        leaves: { description: survivalForestChannels.leaves.description },
-      },
-    }),
+    schema: channelSchema(survivalForestChannels),
     init: () => ({ trees: [], inBag: [] }),
     step: (s, ctx) => {
       const drawn = bootstrapIndices(foldIn(ctx.key, 0), prep.n)
@@ -523,7 +519,7 @@ function fitted(prep: Prepared, state: SurvivalForestState): FittedSurvivalFores
     oobMortality: () => fromStorage(oobMortalityOf(), [n], 'float64'),
     oobConcordance: () => concordanceOf(oobMortalityOf()),
     permutationImportance: (options = {}) => {
-      const key = options.key ?? makeKey(0)
+      const key = resolveKey(options, 'randomSurvivalForest')
       const repeats = options.repeats ?? 1
       const reference = oobMortalityOf()
       const drop = new Float64Array(p)
@@ -731,11 +727,9 @@ export function randomSurvivalForest(hyper: Partial<SurvivalForestHyper> = {}): 
       fit: (given, h, options, report) => {
         const data = given as unknown as SurvivalForestData
         const prep = prepare(data, 'randomSurvivalForest')
-        const { tracer, policy, parent } = options
+        const { parent } = options
         const { state } = runAlgorithm(timedSteps(survivalForestAlgorithm(data, h), report.span), {
           key: forestKey(options),
-          ...(tracer === undefined ? {} : { tracer }),
-          ...(policy === undefined ? {} : { policy }),
           ...(parent === undefined ? {} : { parent }),
           maxSteps: h.trees,
         })
@@ -771,7 +765,7 @@ export function randomSurvivalForest(hyper: Partial<SurvivalForestHyper> = {}): 
 }
 
 // The key a forest is grown under when a fit is given none.
-const forestKey = (options: FitOptions): Key => options.key ?? makeKey(0)
+const forestKey = (options: FitOptions): Key => resolveKey(options, 'randomSurvivalForest')
 
 const leavesOf = (tree: SurvivalTree): number => tree.feature.filter((f) => f < 0).length
 

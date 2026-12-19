@@ -1,6 +1,5 @@
 import { algorithmRow, describeAlgorithmChannels } from '../../testing/algorithm-channels.ts'
 import { normal } from '../dists/index.ts'
-import { key } from '../random/index.ts'
 import { samplerChannels } from './chains.ts'
 import { findReasonableStepSizeChannels, windowAdaptationChannels } from './hamiltonian/adaptation.ts'
 import { cheesAdaptationChannels } from './hamiltonian/chees.ts'
@@ -68,20 +67,16 @@ describeAlgorithmChannels([
   ),
   algorithmRow(() => nestedAlgorithm(prior, likelihood, { numLive: 20, innerSteps: 2 }), nestedChannels, 60),
   algorithmRow(
-    () => sampling.rejectionSampler({ kind: 'adaptive' }, { key: key(0), n: 5, target: exBell }),
+    () => sampling.rejectionSampler({ kind: 'adaptive' }, { n: 5, target: exBell }),
     rejectionSamplerChannels,
     30,
   ),
-  algorithmRow(
-    () => rejectionAlgorithm(gaussian, wide, { key: key(0), n: 5, logEnvelope: 1.6 }),
-    rejectionChannels,
-    40,
-  ),
-  algorithmRow(() => adaptiveRejectionAlgorithm(gaussian, { key: key(0), n: 10 }), adaptiveRejectionChannels, 40),
-  algorithmRow(() => ratioOfUniformsAlgorithm(bell, { key: key(0), n: 10 }), ratioOfUniformsChannels, 60),
+  algorithmRow(() => rejectionAlgorithm(gaussian, wide, { n: 5, logEnvelope: 1.6 }), rejectionChannels, 40),
+  algorithmRow(() => adaptiveRejectionAlgorithm(gaussian, { n: 10 }), adaptiveRejectionChannels, 40),
+  algorithmRow(() => ratioOfUniformsAlgorithm(bell, { n: 10 }), ratioOfUniformsChannels, 60),
   algorithmRow(() => smcAlgorithm(prior, likelihood, { numParticles: 50, mcmcSteps: 2 }), smcChannels, 30),
   algorithmRow(
-    () => aisAlgorithm(prior, likelihood, { key: key(0), numParticles: 10, temperatures: [0, 0.25, 0.5, 1] }),
+    () => aisAlgorithm(prior, likelihood, { numParticles: 10, temperatures: [0, 0.25, 0.5, 1] }),
     aisChannels,
     30,
   ),
@@ -89,7 +84,7 @@ describeAlgorithmChannels([
   algorithmRow(
     () => {
       const kernelFor = (stepSize: number) => hmcKernel(narrow, { stepSize, numIntegrationSteps: 1 })
-      return findReasonableStepSizeAlgorithm(kernelFor, kernelFor(1).init([0.1]), { key: key(0) })
+      return findReasonableStepSizeAlgorithm(kernelFor, kernelFor(1).init([0.1]), {})
     },
     findReasonableStepSizeChannels,
     30,

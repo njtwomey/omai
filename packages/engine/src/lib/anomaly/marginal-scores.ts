@@ -18,7 +18,7 @@ import {
   type ObservableDirectEstimator,
   type OutlierAnswers,
   observableEstimator,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
 import { bool, dict, int, real } from '../space/index.ts'
 import { type BinRule, histogram, histogramBinEdges, skewness } from '../stats/index.ts'
 import {
@@ -50,7 +50,6 @@ import {
   type Value,
   where,
 } from '../tensor/index.ts'
-import { traceFit } from '../trace/index.ts'
 import { chainVerbs, matrix, outlierAnswers } from './_chains.ts'
 import { ECOD_PREDICT, type EcodPredictChannels, HBOS_PREDICT, type HbosPredictChannels } from './channels.ts'
 import { contaminationThreshold, type OutlierVerbs } from './combine.ts'
@@ -217,14 +216,14 @@ export function hbos(hyper: Partial<HbosHyper> = {}): HbosModel {
           floor: real(0.01, 2, { default: h.floor, log: true }),
           contamination: real(0.01, 0.5, { default: h.contamination }),
         }),
-      fit: (data: LearnData, h, options): HbosParams =>
-        // A closed form: the tape gets the run of the fit and its end.
-        traceFit('hbos', options ?? {}, () => {
-          const x = matrixOf(data.x, 'hbos')
-          const tables = hbosTables(x, h)
-          const training = flat(sum(hbosFeatureScores(tables, x), 1))
-          return { ...tables, threshold: contaminationThreshold(training, h.contamination) }
-        }),
+      fit: (data: LearnData, h): HbosParams => {
+        // A closed form, in one call.
+
+        const x = matrixOf(data.x, 'hbos')
+        const tables = hbosTables(x, h)
+        const training = flat(sum(hbosFeatureScores(tables, x), 1))
+        return { ...tables, threshold: contaminationThreshold(training, h.contamination) }
+      },
       chain: hbosChain,
       verbs: (p, _h, query): HbosVerbs => ({
         ...chainVerbs(query, p.threshold, p.edges.length),
@@ -399,17 +398,17 @@ export function ecod(hyper: Partial<EcodHyper> = {}): EcodModel {
       defaults: full,
       channels: { fit: NO_CHANNELS, predict: ECOD_PREDICT },
       hyperSpace: (h) => dict({ contamination: real(0.01, 0.5, { default: h.contamination }) }),
-      fit: (data: LearnData, h, options): EcodParams =>
-        // A closed form: the tape gets the run of the fit and its end.
-        traceFit('ecod', options ?? {}, () => {
-          const x = matrixOf(data.x, 'ecod')
-          const d = x.shape[1] ?? 0
-          const columns = Array.from({ length: d }, (_, j) => columnOf(x, j))
-          const sorted = columns.map((c) => toArray(sort(c)) as number[])
-          const negativeSkew = columns.map((c) => skewness(c) < 0)
-          const shape = { sorted, negativeSkew }
-          return { ...shape, threshold: contaminationThreshold(ecodScores(shape, x, true), h.contamination) }
-        }),
+      fit: (data: LearnData, h): EcodParams => {
+        // A closed form, in one call.
+
+        const x = matrixOf(data.x, 'ecod')
+        const d = x.shape[1] ?? 0
+        const columns = Array.from({ length: d }, (_, j) => columnOf(x, j))
+        const sorted = columns.map((c) => toArray(sort(c)) as number[])
+        const negativeSkew = columns.map((c) => skewness(c) < 0)
+        const shape = { sorted, negativeSkew }
+        return { ...shape, threshold: contaminationThreshold(ecodScores(shape, x, true), h.contamination) }
+      },
       chain: ecodChain,
       verbs: (p, _h, query): EcodVerbs => ({
         ...chainVerbs(query, p.threshold, p.sorted.length),

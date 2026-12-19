@@ -7,25 +7,29 @@
  * is the estimator on the iterative base, with the posterior predictive standard deviation as a verb.
  */
 
-import { type LearnData, type MatrixView, observable, type RegressorAnswers, targetVector } from '../learn/index.ts'
+import { type LearnData, type MatrixView, observable, type RegressorAnswers, targetVector } from '../estimator/index.ts'
 import { r2Score } from '../metrics/index.ts'
 import { dgemm, dgemv, eigh, slogdet } from '../numerics/linalg/index.ts'
 import { dict, real } from '../space/index.ts'
 import { fromStorage, item, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
-  type ChannelTable,
-  channels,
+  channelSchema,
   type ObservationOf,
-  type RealSteps,
   stateFromJson,
   stateToJson,
-  stepChannels,
-  type TensorSteps,
   toleranceStop,
 } from '../trace/index.ts'
 import { stdChain } from './_chains.ts'
-import { ARD_FIT, type ArdFitChannels, type LinearEstimator, STD_PREDICT, type StdPredictChannels } from './channels.ts'
+import {
+  ARD_FIT,
+  type ArdChannels,
+  type ArdFitChannels,
+  ardChannels,
+  type LinearEstimator,
+  STD_PREDICT,
+  type StdPredictChannels,
+} from './channels.ts'
 import { centre, type Design, designOf, interceptFor } from './design.ts'
 
 /** The hyperpriors and stopping rule of {@link ardAlgorithm} (scikit-learn's names and defaults). */
@@ -145,52 +149,6 @@ function posteriorMean(
   return coef
 }
 
-/** What {@link ardAlgorithm} writes. */
-export interface ArdChannels {
-  readonly alpha: RealSteps
-  readonly change: RealSteps
-  readonly active: RealSteps
-  readonly logEvidence: RealSteps
-  readonly coefficients: TensorSteps<'float64'>
-  readonly precisions: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link ardAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { ardChannels } from 'omai-engine/linear'
- * Object.keys(ardChannels) // => ['alpha', 'change', 'active', 'logEvidence', 'coefficients', 'precisions']
- * ```
- */
-export const ardChannels: ChannelTable<ArdChannels> = {
-  alpha: stepChannels.real('the noise precision'),
-  change: stepChannels.real('the L1 distance the weights moved this step'),
-  active: stepChannels.real('the weights not yet pruned'),
-  logEvidence: stepChannels.real("scikit-learn's objective: the log evidence up to a constant", 'higher'),
-  coefficients: stepChannels.float64('the posterior mean of the weights', 'coefficients'),
-  precisions: stepChannels.float64('the precision of the prior of each weight', 'coefficients'),
-}
-
-const ardSchema = (d: number): ReturnType<typeof channels> =>
-  channels({
-    metrics: {
-      alpha: { description: ardChannels.alpha.description },
-      change: { description: ardChannels.change.description, quantity: 'change' },
-      active: { description: ardChannels.active.description },
-      logEvidence: {
-        description: ardChannels.logEvidence.description,
-        direction: 'higher',
-        quantity: 'evidence',
-      },
-    },
-    tensors: {
-      coefficients: { role: 'param', description: ardChannels.coefficients.description, shape: [d] },
-      precisions: { role: 'param', description: ardChannels.precisions.description, shape: [d] },
-    },
-  })
-
 /**
  * Evidence maximisation for automatic relevance determination as a traced algorithm, one iteration of
  * scikit-learn's loop per step: the posterior of the kept weights under the current precisions, then the updates
@@ -225,7 +183,7 @@ export function ardAlgorithm(design: Design, options: ArdOptions = {}): Algorith
   for (const v of y) variance += (v - mean) ** 2 / n
   return {
     name: 'ard-regression',
-    schema: ardSchema(d),
+    schema: channelSchema(ardChannels),
     config: { alpha1, alpha2, lambda1, lambda2, thresholdLambda, tol, fitIntercept },
     init: () => ({
       coef: new Array<number>(d).fill(0),

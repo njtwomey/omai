@@ -4,9 +4,11 @@ import {
   asksFor,
   channelInfo,
   channelLogs,
+  channelSchema,
   channelSources,
   channelWriter,
   observedOn,
+  prefixChannels,
   readChannel,
 } from './channels.ts'
 import { Log, resolve } from './contract.ts'
@@ -23,6 +25,8 @@ import {
   stepChannels,
   valueProblem,
   valueTypes,
+  withRole,
+  withUnit,
 } from './shapes.ts'
 import { recorder, startRun } from './tracer.ts'
 
@@ -333,5 +337,43 @@ describe('a channel read back as JSON from a run without a session', () => {
     const run = startRun(gated(rec, resolved, sched), { name: 'x', seed: 0, config: {}, policy: resolved.policy })
     for (const t of [0, 1]) write(logContext(run, resolved, sched, t, { stop: () => {} }), t)
     check({ schema: 'omai.run/1', events: rec.events })
+  })
+})
+
+describe('channelSchema: the schema of a run, derived from its table', () => {
+  const solver = {
+    objective: stepChannels.real('the loss', 'lower', 'objective'),
+    evaluations: stepChannels.integer('the evaluations so far', undefined, 'evaluations'),
+    time: withUnit('s', stepChannels.real('the time')),
+    weights: withRole('param', stepChannels.float64('the weights', 'features')),
+    pair: stepChannel('the pair', valueTypes.record({ i: valueTypes.integer('the row') })),
+  }
+
+  it('says what the table says of each channel, in the order of the table', () => {
+    const schema = channelSchema(solver)
+    expect(Object.keys(schema.metrics)).toEqual(['objective', 'evaluations', 'time'])
+    expect(schema.metrics['objective']).toEqual({ description: 'the loss', direction: 'lower', quantity: 'objective' })
+    expect(schema.metrics['time']).toEqual({ description: 'the time', unit: 's' })
+    expect(schema.tensors['weights']).toEqual({ role: 'param', description: 'the weights', shape: ['features'] })
+    expect(schema.messages['pair']).toEqual({ description: 'the pair', payload: { i: 'the row' } })
+  })
+
+  it('leaves out what a configuration does not write, and says whether it emits episodes and frames', () => {
+    const schema = channelSchema(solver, { omit: ['objective', 'pair'], frames: true })
+    expect(Object.keys(schema.metrics)).toEqual(['evaluations', 'time'])
+    expect(schema.messages).toEqual({})
+    expect([schema.episodes, schema.frames]).toEqual([false, true])
+  })
+
+  it('puts a table under a prefix with the same declarations', () => {
+    const under = prefixChannels('solver', solver)
+    expect(Object.keys(under)).toEqual([
+      'solver/objective',
+      'solver/evaluations',
+      'solver/time',
+      'solver/weights',
+      'solver/pair',
+    ])
+    expect(under['solver/weights']).toBe(solver.weights)
   })
 })

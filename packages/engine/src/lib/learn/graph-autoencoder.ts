@@ -11,6 +11,8 @@
 
 import { valueAndGrad } from '../autodiff/index.ts'
 import { type Json, OmaiError } from '../base/index.ts'
+import { type ObservableEstimator, observable } from '../estimator/bases/observable.ts'
+import { type LearnData, requireTargets, type Verbs } from '../estimator/estimator.ts'
 import { fromAdjacency, type LinkExamples, splitEdges } from '../graph/index.ts'
 import { rocAucScore } from '../metrics/index.ts'
 import { GCNConv, type Params, relu } from '../nn/index.ts'
@@ -61,8 +63,6 @@ import {
   type TensorSteps,
   valueTypes,
 } from '../trace/index.ts'
-import { type ObservableEstimator, observable } from './bases/observable.ts'
-import { type LearnData, requireTargets, type Verbs } from './estimator.ts'
 
 /** The hyperparameters of {@link graphAutoencoder}. */
 export interface GraphAutoencoderHyper {
@@ -446,7 +446,7 @@ function autoencoder<H extends GraphAutoencoderHyper, F>(
             return { params, memory: tx.init(params), steps: 0, loss: 0, held, validation }
           },
           step: (s, ctx) => {
-            const at = foldIn(foldIn(key, 1), s.steps)
+            const at = foldIn(ctx.key, 1)
             let parts: ReturnType<typeof lossOf> | undefined
             const g = valueAndGrad((params: Params): Value => {
               parts = lossOf(layers, params, p, h, at)

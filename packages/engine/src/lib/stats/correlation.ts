@@ -8,7 +8,8 @@
  */
 
 import { type Estimate, meanOf, OmaiError, type TestResult } from '../base/index.ts'
-import { bootstrapIndices, foldIn, type Key, key as makeKey } from '../random/index.ts'
+import { resolveKey } from '../context/index.ts'
+import { bootstrapIndices, foldIn, type Key } from '../random/index.ts'
 import { asTensor, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import { pinvSym } from './_linear.ts'
 import { rankKernel } from './_ranks.ts'
@@ -579,7 +580,7 @@ export function distanceCorrelation(
   const value = distanceCorrelationOf(centredDistances(a), centredDistances(b), n)
   if (options.key === undefined && options.seed === undefined) return { value, method: 'V-statistic' }
   const level = resolveTestOptions({ level: options.level ?? 0.95 }).level
-  const root = options.key ?? makeKey(options.seed ?? 0)
+  const root = resolveKey(options, 'distanceCorrelation')
   const reps = options.nResamples ?? 1000
   checkCount('distanceCorrelation', 'nResamples', reps)
   const stats = new Float64Array(reps)

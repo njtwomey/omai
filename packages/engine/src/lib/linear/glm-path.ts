@@ -6,11 +6,12 @@
  */
 
 import { maxOf, OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import type { DispersionFamily, Link, LinkName } from '../dists/families/index.ts'
+import { type LearnData, takeData } from '../estimator/index.ts'
 import type { CrossValidationCurve } from '../exposition/index.ts'
-import { type LearnData, takeData } from '../learn/index.ts'
 import { kFold, type Splitter, splitIndices } from '../learn/model-selection/index.ts'
-import { type Key, key as makeKey } from '../random/index.ts'
+import type { Key } from '../random/index.ts'
 import {
   add,
   div,
@@ -324,7 +325,7 @@ function crossValidateGlmPath(data: LearnData, options: CvGlmPathOptions): CvGlm
     }),
   )
   const splitter = options.cv ?? kFold(options.folds ?? 5, { shuffle: true })
-  const folds = splitIndices(splitter, { n: design.x.n }, options.key ?? makeKey(0))
+  const folds = splitIndices(splitter, { n: design.x.n }, resolveKey(options, 'crossValidateGlmPath'))
   if (folds.length === 0) throw new OmaiError('value', `${who}: the splitter gave no folds`)
   const scores = path.alphas.map(() => [] as number[])
   for (const fold of folds) {

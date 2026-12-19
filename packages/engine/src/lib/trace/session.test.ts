@@ -215,8 +215,9 @@ describe('sessions', () => {
     }
     const [own, two, nine] = [ended(), ended({ seed: 2 }), ended({ seed: 999 })]
     expect(own.state).toBe(parent.state)
-    // Its seed is the one it was asked for, 0, but its root is a key of its own: key(0) is another root, so this branches.
-    expect(ended({ seed: parent.seed }).state).not.toBe(parent.state)
+    // A root that is no seed's has no seed, and key(0) is another root, so a fork on seed 0 branches.
+    expect(parent.seed).toBeUndefined()
+    expect(ended({ seed: 0 }).state).not.toBe(parent.state)
     expect(new Set([parent.state, two.state, nine.state]).size).toBe(3)
     expect(ended({ seed: 2 }).state).toBe(two.state)
     expect(two.stateAt(20)).toBe(parent.stateAt(20))
@@ -259,7 +260,7 @@ describe('sessions', () => {
     ] as const) {
       const { live, run } = opened(options)
       expect([live.seed, run.seed, run.key]).toEqual([seed, seed, undefined])
-      expect(session(walk, { seed: live.seed, mode: 'eager', steps: 40 }).state).toBe(live.state)
+      expect(session(walk, { seed, mode: 'eager', steps: 40 }).state).toBe(live.state)
     }
     for (const { live, saved } of [keyed, opened({}), opened({ seed: 4 }), opened({ key: key(9) })]) {
       expect(seek(walk.make({}, key(0)), saved, 25)).toBe(live.stateAt(25))
@@ -723,8 +724,12 @@ describe('the seed a session draws from', () => {
     expect(idOf(open({ key: key(5) }))).toBe('counter:5')
     expect(idOf(open({ seed: 3, key: key(5) }))).toBe('counter:5')
     expect(open({ key: key(5) }).seed).toBe(5)
+    // A key that is no seed's has no seed, whatever seed was asked for: the run id names the key's words (F9).
     const derivedKey = open({ seed: 2, key: foldIn(key(9), 1) })
-    expect([derivedKey.seed, idOf(derivedKey)]).toEqual([2, 'counter:2'])
+    const words = foldIn(key(9), 1)
+      .words.map((w) => w.toString(16).padStart(8, '0'))
+      .join('')
+    expect([derivedKey.seed, idOf(derivedKey)]).toEqual([undefined, `counter:k${words}`])
   })
 
   it('is the one a fork names, with its start step', () => {
@@ -741,9 +746,9 @@ describe('the seed a session draws from', () => {
     same.advance()
     expect(same.state).toEqual(own.state)
 
-    // A session on a key of its own has the seed it was asked for (here 0), but key(0) is not its root.
+    // A session on a key of its own has no seed, and key(0) is not its root.
     const derived = session(walk, { mode: 'eager', steps: 30, key: foldIn(key(7), 5), logs: 'all' })
-    expect(derived.seed).toBe(0)
+    expect(derived.seed).toBeUndefined()
     const continued = derived.fork(10)
     continued.advance()
     expect(continued.state).toEqual(derived.state)

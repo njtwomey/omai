@@ -13,7 +13,7 @@ import {
   type Algorithm,
   type ChannelTable,
   type CountSteps,
-  channels,
+  channelSchema,
   type ObservationOf,
   type RealSteps,
   runAlgorithm,
@@ -22,6 +22,7 @@ import {
   type TraceTarget,
   toleranceStop,
   traceTarget,
+  withRole,
 } from '../trace/index.ts'
 import {
   frobeniusDistance,
@@ -111,12 +112,12 @@ export interface NearestCorrelationChannels {
  * ```
  */
 export const nearestCorrelationChannels: ChannelTable<NearestCorrelationChannels> = {
-  distance: stepChannels.real('Frobenius distance from the input to the iterate', 'lower'),
+  distance: stepChannels.real('Frobenius distance from the input to the iterate', 'lower', 'objective'),
   negativeEigenvalues: stepChannels.integer('the number of negative eigenvalues of the iterate', 'lower'),
   minEigenvalue: stepChannels.real('the smallest eigenvalue of the iterate'),
-  change: stepChannels.real('the relative change of the iterates in the sweep', 'lower'),
-  matrix: stepChannels.float64('the unit-diagonal iterate', 'p', 'p'),
-  psd: stepChannels.float64('the positive semidefinite iterate', 'p', 'p'),
+  change: stepChannels.real('the relative change of the iterates in the sweep', 'lower', 'change'),
+  matrix: withRole('param', stepChannels.float64('the unit-diagonal iterate', 'p', 'p')),
+  psd: withRole('state', stepChannels.float64('the positive semidefinite iterate', 'p', 'p')),
 }
 
 /**
@@ -152,29 +153,7 @@ export function nearestCorrelationAlgorithm(
   return {
     name: 'nearest-correlation',
     config: { threshold, tol },
-    schema: channels({
-      metrics: {
-        distance: {
-          description: nearestCorrelationChannels.distance.description,
-          direction: 'lower',
-          quantity: 'objective',
-        },
-        negativeEigenvalues: {
-          description: nearestCorrelationChannels.negativeEigenvalues.description,
-          direction: 'lower',
-        },
-        minEigenvalue: { description: nearestCorrelationChannels.minEigenvalue.description },
-        change: {
-          description: nearestCorrelationChannels.change.description,
-          direction: 'lower',
-          quantity: 'change',
-        },
-      },
-      tensors: {
-        matrix: { role: 'param', description: nearestCorrelationChannels.matrix.description, shape: ['p', 'p'] },
-        psd: { role: 'state', description: nearestCorrelationChannels.psd.description, shape: ['p', 'p'] },
-      },
-    }),
+    schema: channelSchema(nearestCorrelationChannels),
     init: () => ({
       y: input,
       x: input,

@@ -14,11 +14,12 @@
  */
 
 import { allFinite, type Json, OmaiError } from '../base/index.ts'
-import { foldIn, type Key, key as makeKey } from '../random/index.ts'
+import { foldIn, type Key } from '../random/index.ts'
 import type { Value } from '../tensor/index.ts'
 import { captureState } from './_capture.ts'
 import { closeRun, failRun } from './_end.ts'
-import { keyTags } from './_keys.ts'
+import { keyTags, rootKey, rootLabel, seedOf } from './_keys.ts'
+import { withBuildKey } from './build-keys.ts'
 import type { RunStatus, TensorRole } from './events.ts'
 import { defaultLogContext, type LogContext } from './logging.ts'
 import { type ChannelSelection, shouldRecord, type TracePolicy } from './policy.ts'
@@ -302,19 +303,30 @@ export interface RunResult<S> {
   readonly runId: string
 }
 
-function rootKey(options: Pick<RunOptions, 'key' | 'seed'>): Key {
-  return options.key ?? makeKey(options.seed ?? 0)
+/**
+ * What a run event says of its draws: the seed it draws from (`null` when none was asked for, which draws from
+ * `key(0)`), and the words of the key when the run draws from one that is no seed's (a derived key), since `seek`
+ * rebuilds the draws from the event. A run given `key(n)` draws from the seed n, whatever seed was asked for.
+ */
+function drawsRecord(options: Pick<RunOptions, 'key' | 'seed'>): {
+  readonly seed: number | null
+  readonly key?: readonly [number, number]
+} {
+  const given = options.key
+  if (given === undefined) return { seed: options.seed ?? null }
+  const seed = seedOf(given)
+  return seed === undefined ? { seed: null, key: [given.words[0], given.words[1]] } : { seed }
 }
 
-/**
- * What a run event says of the draws beyond its seed: the words of the key, when the run draws from one that is not
- * `key(seed)` (a derived key, or a key given with another seed or none), since `seek` rebuilds the draws from the event.
- */
-function keyRecord(options: Pick<RunOptions, 'key' | 'seed'>): { readonly key?: readonly [number, number] } {
-  const given = options.key
-  if (given === undefined) return {}
-  const own = makeKey(options.seed ?? 0).words
-  return given.words[0] === own[0] && given.words[1] === own[1] ? {} : { key: [given.words[0], given.words[1]] }
+/** The run id of a run that was given a key or a seed: its name and what it draws from (`name:seed` or `name:k<hex>`). */
+function runIdOf(
+  name: string,
+  options: Pick<RunOptions, 'key' | 'seed' | 'runId' | 'parent'>,
+): { readonly runId?: string } {
+  if (options.runId !== undefined) return { runId: options.runId }
+  // A child run's id is its parent's, with its name and number.
+  if (options.parent !== undefined || options.key === undefined) return {}
+  return { runId: `${name}:${rootLabel(options.key)}` }
 }
 
 /** A run that records nothing, for the drivers that are given no run to record into. */
@@ -408,7 +420,11 @@ function stepper<S>(
     }
   }
   return {
-    init: () => algorithm.init(foldIn(root, keyTags.init)),
+    init: () => {
+      // What the first state builds without a key of its own (an nn module) takes one from the init key.
+      const key = foldIn(root, keyTags.init)
+      return withBuildKey(key, () => algorithm.init(key))
+    },
     verdict: (state, t) => {
       const own = algorithm.done?.(state, t) ?? (t >= limit ? 'completed' : undefined)
       if (own === undefined || own === 'converged' || algorithm.tally === undefined) return own
@@ -495,10 +511,9 @@ function concludeRun<S>(
 export function runAlgorithm<S>(algorithm: Algorithm<S>, options: RunOptions): RunResult<S> {
   const info = {
     name: algorithm.name,
-    seed: options.seed ?? null,
-    ...keyRecord(options),
+    ...drawsRecord(options),
     config: algorithm.config,
-    ...(options.runId === undefined ? {} : { runId: options.runId }),
+    ...runIdOf(algorithm.name, options),
     ...(algorithm.schema === undefined ? {} : { schema: algorithm.schema }),
   }
   const run =

@@ -10,7 +10,6 @@
 
 import { OmaiError } from '../base/index.ts'
 import { type Distribution, normal } from '../dists/index.ts'
-import { type KernelChoice, kernelMatrix, kernelSpace, type ResolvedKernel, resolveKernel } from '../kernels/index.ts'
 import {
   type Chain,
   encodeLabels,
@@ -20,7 +19,8 @@ import {
   type PredictChain,
   type RegressorAnswers,
   targetVector,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
+import { type KernelChoice, kernelMatrix, kernelSpace, type ResolvedKernel, resolveKernel } from '../kernels/index.ts'
 import type { LabelAnswers } from '../linear/index.ts'
 import { r2Score } from '../metrics/index.ts'
 import { solve } from '../numerics/linalg/index.ts'
@@ -29,16 +29,11 @@ import { choice, dict, int, real, type Space } from '../space/index.ts'
 import { fromStorage, primalOf, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
-  type ChannelTable,
-  type CountSteps,
-  channels,
+  channelSchema,
   divergedIfNotFinite,
   type ObservationOf,
-  type RealSteps,
   type Steps,
-  stepChannels,
   steps,
-  type TensorSteps,
 } from '../trace/index.ts'
 import {
   classifierVerbs,
@@ -49,8 +44,12 @@ import {
 } from './_classifier.ts'
 import {
   EXPANSION_PREDICT,
+  type ExpansionChannels,
   type ExpansionPredictChannels,
+  expansionChannels,
   type KernelEstimator,
+  type KlmsChannels,
+  klmsChannels,
   ONLINE_CLASSIFIER_FIT,
   ONLINE_REGRESSION_FIT,
   type OnlineClassifierFitChannels,
@@ -144,30 +143,6 @@ export interface OnlineRegressorVerbs {
 
 const KLMS_DEFAULTS: KlmsHyper = { ...KERNEL_DEFAULTS, eta: 0.3, quantisation: 0, budget: 0, epochs: 1 }
 
-/** What {@link klmsAlgorithm} writes. */
-export interface KlmsChannels {
-  readonly loss: RealSteps
-  readonly meanLoss: RealSteps
-  readonly centres: CountSteps
-  readonly coef: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link klmsAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { klmsChannels } from 'omai-engine/kernel-methods'
- * Object.keys(klmsChannels) // => ['loss', 'meanLoss', 'centres', 'coef']
- * ```
- */
-export const klmsChannels: ChannelTable<KlmsChannels> = {
-  loss: stepChannels.real('the squared prediction error before the update', 'lower'),
-  meanLoss: stepChannels.real('the mean squared error so far', 'lower'),
-  centres: stepChannels.integer('the number of centres'),
-  coef: stepChannels.float64('the coefficients of the expansion', 'centres'),
-}
-
 /**
  * The KLMS algorithm (Liu, Pokharel and Principe) and its quantised form (Chen et al.): one step of `f <- f + eta e
  * k(x, .)` with the prediction error `e = y - f(x)`; with a positive `quantisation` an input whose nearest centre is
@@ -202,14 +177,7 @@ export function klmsAlgorithm(data: LearnData, hyper: KlmsHyper): Algorithm<Expa
   return {
     name: 'klms',
     config: { eta: hyper.eta, quantisation: hyper.quantisation, budget: hyper.budget, kernel: kernel.kernel },
-    schema: channels({
-      metrics: {
-        loss: { description: klmsChannels.loss.description, direction: 'lower' },
-        meanLoss: { description: klmsChannels.meanLoss.description, direction: 'lower' },
-        centres: { description: klmsChannels.centres.description },
-      },
-      tensors: { coef: { role: 'param', description: klmsChannels.coef.description, shape: ['centres'] } },
-    }),
+    schema: channelSchema(klmsChannels),
     init: () => EMPTY,
     step: (s) => {
       const i = s.step % m.n
@@ -568,32 +536,6 @@ function signedLabels(data: LearnData, n: number, who: string): { y: Float64Arra
 
 type Rule = (margin: number, selfK: number) => number
 
-/** What {@link kernelPerceptronAlgorithm} and {@link kernelPassiveAggressiveAlgorithm} write. */
-export interface ExpansionChannels {
-  readonly loss: RealSteps
-  readonly mistakes: RealSteps
-  readonly supportVectors: CountSteps
-  readonly residual: RealSteps
-  readonly coef: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link kernelPerceptronAlgorithm} and {@link kernelPassiveAggressiveAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { expansionChannels } from 'omai-engine/kernel-methods'
- * Object.keys(expansionChannels) // => ['loss', 'mistakes', 'supportVectors', 'residual', 'coef']
- * ```
- */
-export const expansionChannels: ChannelTable<ExpansionChannels> = {
-  loss: stepChannels.real('the hinge loss of the observation before the update', 'lower'),
-  mistakes: stepChannels.real('the mistakes so far', 'lower'),
-  supportVectors: stepChannels.integer('the number of support vectors'),
-  residual: stepChannels.real('the squared distance to the span of the dictionary of the last Projectron projection'),
-  coef: stepChannels.float64('the coefficients of the expansion', 'centres'),
-}
-
 function classifierAlgorithm(
   name: string,
   data: LearnData,
@@ -610,17 +552,7 @@ function classifierAlgorithm(
   return {
     name,
     config: { ...config, budget: hyper.budget, size: hyper.size, kernel: kernel.kernel },
-    schema: channels({
-      metrics: {
-        loss: { description: expansionChannels.loss.description, direction: 'lower' },
-        mistakes: { description: expansionChannels.mistakes.description, direction: 'lower' },
-        supportVectors: { description: expansionChannels.supportVectors.description },
-        residual: {
-          description: expansionChannels.residual.description,
-        },
-      },
-      tensors: { coef: { role: 'param', description: expansionChannels.coef.description, shape: ['centres'] } },
-    }),
+    schema: channelSchema(expansionChannels),
     init: () => EMPTY,
     step: (s, ctx) => {
       const i = s.step % m.n

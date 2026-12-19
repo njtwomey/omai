@@ -15,7 +15,7 @@ import {
   type RegressorAnswers,
   sampleWeightsOf,
   withDefaultScore,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
 import { ddot, dgemm, dgemv, dsyev } from '../numerics/linalg/index.ts'
 import { proxGroupLasso } from '../optim/index.ts'
 import { dict, real } from '../space/index.ts'
@@ -24,7 +24,7 @@ import {
   type Algorithm,
   type ChannelTable,
   type CountSteps,
-  channels,
+  channelSchema,
   divergedIfNotFinite,
   type ObservationOf,
   type RealSteps,
@@ -32,6 +32,7 @@ import {
   stepChannels,
   type TensorSteps,
   toleranceStop,
+  withRole,
 } from '../trace/index.ts'
 import { affineChain, outputsChain } from './_chains.ts'
 import {
@@ -195,10 +196,10 @@ export interface GroupLassoChannels {
  * ```
  */
 export const groupLassoChannels: ChannelTable<GroupLassoChannels> = {
-  objective: stepChannels.real('the penalised objective', 'lower'),
-  kkt: stepChannels.real('the largest violation of the optimality conditions', 'lower'),
+  objective: stepChannels.real('the penalised objective', 'lower', 'objective'),
+  kkt: stepChannels.real('the largest violation of the optimality conditions', 'lower', 'stationarity'),
   active: stepChannels.integer('groups with a non-zero block'),
-  coefficients: stepChannels.float64('the coefficients', 'coefficients'),
+  coefficients: withRole('param', stepChannels.float64('the coefficients', 'coefficients')),
 }
 
 /**
@@ -403,20 +404,7 @@ function groupLassoWith(setup: GroupLassoSetup, options: GroupLassoOptions): Alg
   return {
     name: `group-lasso-${solver}`,
     config: { alpha, ridge, solver, tol, groups: structure.labels, positions: structure.positions },
-    schema: channels({
-      metrics: {
-        objective: { description: groupLassoChannels.objective.description, direction: 'lower', quantity: 'objective' },
-        kkt: {
-          description: groupLassoChannels.kkt.description,
-          direction: 'lower',
-          quantity: 'stationarity',
-        },
-        active: { description: groupLassoChannels.active.description },
-      },
-      tensors: {
-        coefficients: { role: 'param', description: groupLassoChannels.coefficients.description, shape: [d] },
-      },
-    }),
+    schema: channelSchema(groupLassoChannels),
     init: () => {
       if (gram !== undefined) {
         const correlation = options.start === undefined ? Float64Array.from(gram.xty) : correlationOfGram(gram, first)
@@ -805,10 +793,10 @@ export interface MultiTaskLassoChannels {
  * ```
  */
 export const multiTaskLassoChannels: ChannelTable<MultiTaskLassoChannels> = {
-  objective: stepChannels.real('the penalised objective', 'lower'),
-  kkt: stepChannels.real('the largest violation of the optimality conditions', 'lower'),
+  objective: stepChannels.real('the penalised objective', 'lower', 'objective'),
+  kkt: stepChannels.real('the largest violation of the optimality conditions', 'lower', 'stationarity'),
   active: stepChannels.integer('features with a non-zero row'),
-  coefficients: stepChannels.float64('the coefficients, one row per feature', 'd', 't'),
+  coefficients: withRole('param', stepChannels.float64('the coefficients, one row per feature', 'd', 't')),
 }
 
 /**
@@ -895,24 +883,7 @@ export function multiTaskLassoAlgorithm(
   return {
     name: 'multi-task-lasso',
     config: { alpha, l1Ratio, tol, tasks: k },
-    schema: channels({
-      metrics: {
-        objective: {
-          description: multiTaskLassoChannels.objective.description,
-          direction: 'lower',
-          quantity: 'objective',
-        },
-        kkt: {
-          description: multiTaskLassoChannels.kkt.description,
-          direction: 'lower',
-          quantity: 'stationarity',
-        },
-        active: { description: multiTaskLassoChannels.active.description },
-      },
-      tensors: {
-        coefficients: { role: 'param', description: multiTaskLassoChannels.coefficients.description, shape: [d, k] },
-      },
-    }),
+    schema: channelSchema(multiTaskLassoChannels),
     init: () => {
       const residual = Array.from(y)
       const e = evaluate(zero, residual)

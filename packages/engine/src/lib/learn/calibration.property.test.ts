@@ -1,6 +1,7 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { gaussianNB } from '../../testing/learn.ts'
+import { revive, serialiseFitted } from '../estimator/estimator.ts'
 import { toFlat } from '../tensor/index.ts'
 import {
   betaCalibration,
@@ -9,7 +10,6 @@ import {
   isotonicCalibration,
   poolAdjacentViolators,
 } from './calibration.ts'
-import { revive, serialiseFitted } from './estimator.ts'
 
 const values = fc.array(
   fc.integer({ min: -100, max: 100 }).map((v) => v / 10),

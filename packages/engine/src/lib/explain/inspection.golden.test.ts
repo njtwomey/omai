@@ -1,6 +1,6 @@
 import { gaussianNB, learnGolden, leastSquares, num, rows } from '../../testing/learn.ts'
+import type { Fitted } from '../estimator/estimator.ts'
 import { pipeline } from '../learn/compose.ts'
-import type { Fitted } from '../learn/estimator.ts'
 import { polynomialFeatures } from '../learn/preprocessing/index.ts'
 import { type Tensor, toFlat } from '../tensor/index.ts'
 import {

@@ -6,8 +6,9 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { linprog } from '../optim/index.ts'
-import { foldIn, type Key, key as makeKey, randint } from '../random/index.ts'
+import { foldIn, type Key, randint } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
 
 const euclidean = (a: readonly number[], b: readonly number[]): number =>
@@ -111,7 +112,7 @@ export function lipschitzFairness(
   const wanted = options.pairs ?? (n <= 2000 ? all : 200_000)
   if (wanted >= all) for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) pairs.push([i, j])
   else {
-    const k = options.key ?? makeKey(0)
+    const k = resolveKey(options, 'lipschitzFairness')
     const a = toFlat(randint(foldIn(k, 0), [wanted], 0, n))
     const b = toFlat(randint(foldIn(k, 1), [wanted], 0, n - 1))
     for (let t = 0; t < wanted; t++) {

@@ -19,7 +19,7 @@ import {
   type ObservableDirectEstimator,
   type OutlierAnswers,
   observableEstimator,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
 import { svd } from '../numerics/linalg/index.ts'
 import { ndtri } from '../numerics/special/index.ts'
 import { dict, real } from '../space/index.ts'
@@ -48,7 +48,6 @@ import {
   toFlat,
   where,
 } from '../tensor/index.ts'
-import { traceFit } from '../trace/index.ts'
 import { chainVerbs, outlierAnswers } from './_chains.ts'
 import { PCA_DETECTOR_PREDICT, type PcaDetectorPredictChannels } from './channels.ts'
 import { contaminationThreshold, type OutlierVerbs } from './combine.ts'
@@ -325,54 +324,54 @@ export function pcaDetector(hyper: Partial<PcaDetectorHyper> = {}): PcaDetectorM
             : {}),
           contamination: real(0.01, 0.5, { default: h.contamination }),
         }),
-      fit: (data: LearnData, h, options): PcaDetectorParams =>
-        // A closed form: the tape gets the run of the fit and its end.
-        traceFit('pca-detector', options ?? {}, () => {
-          const view = matrixView(data.x, WHO, { minSamples: 3 })
-          const { n, d } = view
-          // The principal axes and the variances along them are the thin SVD of the centred rows (this domain cannot import
-          // `decomposition`, which reaches it through `datasets` and `covariance`; the tests check the result against `pca`).
-          const rows = fromStorage(view.data, [n, d], 'float64')
-          const centre = mean(rows, 0)
-          const { s, vh } = svd(sub(rows, centre))
-          const variances = Array.from(toFlat(div(mul(s, s), n - 1)))
-          // Each axis is signed so that its largest loading is positive, as `pca` signs its components.
-          const lead = takeAlongAxis(vh, expandDims(argmax(abs(vh), 1), 1), 1)
-          const axes = mul(vh, where(less(lead, 0), -1, 1))
-          const decomposition = { mean: Array.from(toFlat(centre)), components: toArray(axes) as number[][] }
-          const k = componentsFor(variances, h.nComponents)
-          if (!(Number.isInteger(k) && k >= 1 && k <= Math.min(n - 1, d)))
-            throw new OmaiError(
-              'value',
-              `${WHO}: nComponents must be between 1 and ${Math.min(n - 1, d)}, got ${h.nComponents}`,
-            )
-          const params: PcaDetectorParams = {
-            mean: decomposition.mean,
-            components: decomposition.components.slice(0, k),
-            variances: variances.slice(0, k),
-            residualVariances: variances.slice(k),
-            limits: {
-              q: jacksonMudholkarLimit(variances.slice(k), h.confidence),
-              t2: hotellingLimit(k, n, h.confidence),
-            },
-            statistic: h.statistic,
-            threshold: 0,
-          }
-          if (h.statistic !== 't2' && h.threshold === 'control-limit' && !(params.limits.q > 0))
-            throw new OmaiError(
-              'value',
-              `${WHO}: nothing is discarded, so Q has no control limit (keep fewer components)`,
-            )
-          const threshold =
-            h.threshold === 'control-limit'
-              ? h.statistic === 'q'
-                ? params.limits.q
-                : h.statistic === 't2'
-                  ? params.limits.t2
-                  : 1
-              : contaminationThreshold(scoresOf(params, data.x), h.contamination)
-          return { ...params, threshold }
-        }),
+      fit: (data: LearnData, h): PcaDetectorParams => {
+        // A closed form, in one call.
+
+        const view = matrixView(data.x, WHO, { minSamples: 3 })
+        const { n, d } = view
+        // The principal axes and the variances along them are the thin SVD of the centred rows (this domain cannot import
+        // `decomposition`, which reaches it through `datasets` and `covariance`; the tests check the result against `pca`).
+        const rows = fromStorage(view.data, [n, d], 'float64')
+        const centre = mean(rows, 0)
+        const { s, vh } = svd(sub(rows, centre))
+        const variances = Array.from(toFlat(div(mul(s, s), n - 1)))
+        // Each axis is signed so that its largest loading is positive, as `pca` signs its components.
+        const lead = takeAlongAxis(vh, expandDims(argmax(abs(vh), 1), 1), 1)
+        const axes = mul(vh, where(less(lead, 0), -1, 1))
+        const decomposition = { mean: Array.from(toFlat(centre)), components: toArray(axes) as number[][] }
+        const k = componentsFor(variances, h.nComponents)
+        if (!(Number.isInteger(k) && k >= 1 && k <= Math.min(n - 1, d)))
+          throw new OmaiError(
+            'value',
+            `${WHO}: nComponents must be between 1 and ${Math.min(n - 1, d)}, got ${h.nComponents}`,
+          )
+        const params: PcaDetectorParams = {
+          mean: decomposition.mean,
+          components: decomposition.components.slice(0, k),
+          variances: variances.slice(0, k),
+          residualVariances: variances.slice(k),
+          limits: {
+            q: jacksonMudholkarLimit(variances.slice(k), h.confidence),
+            t2: hotellingLimit(k, n, h.confidence),
+          },
+          statistic: h.statistic,
+          threshold: 0,
+        }
+        if (h.statistic !== 't2' && h.threshold === 'control-limit' && !(params.limits.q > 0))
+          throw new OmaiError(
+            'value',
+            `${WHO}: nothing is discarded, so Q has no control limit (keep fewer components)`,
+          )
+        const threshold =
+          h.threshold === 'control-limit'
+            ? h.statistic === 'q'
+              ? params.limits.q
+              : h.statistic === 't2'
+                ? params.limits.t2
+                : 1
+            : contaminationThreshold(scoresOf(params, data.x), h.contamination)
+        return { ...params, threshold }
+      },
       chain: pcaChain,
       verbs: (p, _h, query): PcaDetectorVerbs => ({
         ...chainVerbs(query, p.threshold, p.mean.length),

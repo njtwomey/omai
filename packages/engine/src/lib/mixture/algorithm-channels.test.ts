@@ -1,11 +1,10 @@
 import { algorithmRow, describeAlgorithmChannels } from '../../testing/algorithm-channels.ts'
 import { key } from '../random/index.ts'
 import { add, arange, cos, equal, greater, mod, mul, sin, stack, where } from '../tensor/index.ts'
+import { gaussianEmChannels, variationalMixtureChannels } from './channels.ts'
 import { clusterThenLabelChannels } from './cluster-then-label.ts'
 import { mixtureOfExpertsChannels } from './experts.ts'
-import { gaussianEmChannels } from './gaussian.ts'
 import * as M from './index.ts'
-import { variationalMixtureChannels } from './variational.ts'
 
 const i = arange(24)
 const group = where(greater(i, 11), 1, 0)

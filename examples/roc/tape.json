@@ -81,7 +81,13 @@
               },
               "messages": {
                 "solver/pair": {
-                  "description": "the working pair (i, j) of the step, as training rows, and the classes being separated"
+                  "description": "the working pair (i, j) of the step, as training rows, and the classes being separated",
+                  "payload": {
+                    "i": "the first training row",
+                    "j": "the second training row",
+                    "positive": "the label of the positive class",
+                    "negative": "the label of the negative class"
+                  }
                 },
                 "fit/iteration/end": {
                   "description": "the fit finished an iteration of its algorithm",

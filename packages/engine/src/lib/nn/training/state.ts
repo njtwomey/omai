@@ -6,7 +6,7 @@
 
 import { valueAndGrad } from '../../autodiff/index.ts'
 import { applyUpdates, type GradientTransformation, globalNorm } from '../../optim/index.ts'
-import { foldIn, type Key, key as makeKey } from '../../random/index.ts'
+import { foldIn, type Key } from '../../random/index.ts'
 import { add, item, mul, type Tensor, treeLeaves, treeMap, type Value } from '../../tensor/index.ts'
 import type { TapContext } from '../../trace/index.ts'
 import { concreteTree, type Module, type Params } from '../module/module.ts'
@@ -63,7 +63,11 @@ export interface TrainState {
   /** Optimiser updates applied so far (fewer than steps with gradient accumulation). */
   readonly updates: number
   readonly epoch: number
-  /** The run's key; step t's dropout key is foldIn(key, t). */
+  /**
+   * The key of the current draws: for `trainStep`, the run's (step t's dropout key is foldIn(key, t)); for
+   * `fitAlgorithm`, the key of the current epoch's minibatch order (or of an L-BFGS phase's objective), drawn at its first
+   * step from that step's key.
+   */
   readonly key: Key
   /** The loss and gradient norm of the last minibatch. */
   readonly loss: number
@@ -87,17 +91,18 @@ export interface TrainState {
  *
  * @param model - The module (its parameters and buffers are the starting point).
  * @param optimizer - The gradient transformation.
- * @param key - The run's key (default key(0)).
+ * @param key - The key the steps' draws derive from (`trainStep` takes dropout from `foldIn(key, step)`).
  * @returns The state at step 0.
  * @concept training
  * @example
  * ```ts
  * import { trainState, Linear } from 'omai-engine/nn'
  * import { sgd } from 'omai-engine/optim'
- * trainState(new Linear(2, 1), sgd({ learningRate: 0.1 })).step // => 0
+ * import { key } from 'omai-engine/random'
+ * trainState(new Linear(2, 1), sgd({ learningRate: 0.1 }), key(0)).step // => 0
  * ```
  */
-export function trainState(model: Module<never, unknown>, optimizer: GradientTransformation, key?: Key): TrainState {
+export function trainState(model: Module<never, unknown>, optimizer: GradientTransformation, key: Key): TrainState {
   return {
     params: model.params,
     optState: optimizer.init(model.params),
@@ -105,7 +110,7 @@ export function trainState(model: Module<never, unknown>, optimizer: GradientTra
     step: 0,
     updates: 0,
     epoch: 0,
-    key: key ?? makeKey(0),
+    key,
     loss: Number.NaN,
     gradNorm: Number.NaN,
     epochLossSum: 0,
@@ -135,7 +140,8 @@ export interface ApplyGradientOptions {
  * import { sgd } from 'omai-engine/optim'
  * import { treeMap, onesLike } from 'omai-engine/tensor'
  * const opt = sgd({ learningRate: 0.1 })
- * const s = trainState(new Linear(2, 1), opt)
+ * import { key } from 'omai-engine/random'
+ * const s = trainState(new Linear(2, 1), opt, key(0))
  * applyGradients(s, treeMap((p) => onesLike(p), s.params), opt).state.updates // => 1
  * ```
  */
@@ -243,9 +249,10 @@ export function lossAndGrads<I>(
  * import { trainStep, trainState, Linear } from 'omai-engine/nn'
  * import { sgd } from 'omai-engine/optim'
  * import { sum, square } from 'omai-engine/tensor'
+ * import { key } from 'omai-engine/random'
  * const m = new Linear(1, 1)
  * const opt = sgd({ learningRate: 0.1 })
- * trainStep(m, trainState(m, opt), [[1]], (y) => sum(square(y)), opt).step // => 1
+ * trainStep(m, trainState(m, opt, key(0)), [[1]], (y) => sum(square(y)), opt).step // => 1
  * ```
  */
 export function trainStep<I>(

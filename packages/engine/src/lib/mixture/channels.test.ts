@@ -20,32 +20,32 @@ const queries = [
 const ROWS: readonly ChannelRow[] = [
   {
     name: 'bayesianGaussianMixture',
-    make: () => mixture.bayesianGaussianMixture.with({ nComponents: 3 }),
+    make: () => mixture.bayesianGaussianMixture({ nComponents: 3 }),
     data: { x },
     queries,
   },
   {
     name: 'clusterThenLabelClassifier',
-    make: () => mixture.clusterThenLabelClassifier,
+    make: () => mixture.clusterThenLabelClassifier(),
     data: { x, y: x.map((_, i) => (i < 30 ? i % 2 : -1)) },
     queries,
   },
   {
     name: 'dirichletProcessMixture',
-    make: () => mixture.dirichletProcessMixture.with({ sweeps: 5 }),
+    make: () => mixture.dirichletProcessMixture({ sweeps: 5 }),
     data: { x },
     queries,
   },
-  { name: 'gaussianMixture', make: () => mixture.gaussianMixture.with({ nComponents: 2 }), data: { x }, queries },
+  { name: 'gaussianMixture', make: () => mixture.gaussianMixture({ nComponents: 2 }), data: { x }, queries },
   {
     name: 'mixtureDiscriminant',
-    make: () => mixture.mixtureDiscriminant.with({ subclasses: 2 }),
+    make: () => mixture.mixtureDiscriminant({ subclasses: 2 }),
     data: { x, y: x.map((_, i) => i % 2) },
     queries,
   },
   {
     name: 'semiSupervisedMixture',
-    make: () => mixture.semiSupervisedMixture,
+    make: () => mixture.semiSupervisedMixture(),
     data: { x, y: x.map((_, i) => (i < 30 ? i % 2 : -1)) },
     queries,
   },
@@ -55,9 +55,7 @@ describeChannels(ROWS)
 
 it('has a row for every indexed estimator', () => {
   const made = mixture as unknown as Readonly<Record<string, unknown>>
-  const estimators = indexedMethods('mixture').filter(
-    (name) => typeof (made[name] as { readonly fit?: unknown } | undefined)?.fit === 'function',
-  )
+  const estimators = indexedMethods('mixture').filter((name) => made[name] !== undefined && !name.endsWith('Algorithm'))
   expect(ROWS.map((r) => r.name)).toEqual(estimators)
 })
 
@@ -65,12 +63,12 @@ describe('what a mixture records', () => {
   it('is the log joint that the responsibilities and the log density come from', () => {
     const all = { predict: 'all' } as const
     const fits = [
-      mixture.gaussianMixture
-        .with({ nComponents: 2 })
+      mixture
+        .gaussianMixture({ nComponents: 2 })
         .withObservables(all)
         .fit({ x }, { key: key(3) }),
-      mixture.bayesianGaussianMixture
-        .with({ nComponents: 2 })
+      mixture
+        .bayesianGaussianMixture({ nComponents: 2 })
         .withObservables(all)
         .fit({ x }, { key: key(3) }),
     ]
@@ -83,8 +81,8 @@ describe('what a mixture records', () => {
   })
 
   it('is one value per step of the objective, ending where the fit did', () => {
-    const fitted = mixture.gaussianMixture
-      .with({ nComponents: 2 })
+    const fitted = mixture
+      .gaussianMixture({ nComponents: 2 })
       .withObservables({ fit: { 'solver/logLikelihood': true, 'solver/weights': true } })
       .fit({ x }, { key: key(3) })
     const { values, steps } = fitted.observed['solver/weights']

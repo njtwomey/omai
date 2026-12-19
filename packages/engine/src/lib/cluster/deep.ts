@@ -7,7 +7,8 @@
 
 import { valueAndGrad } from '../autodiff/index.ts'
 import { OmaiError } from '../base/index.ts'
-import { type Chain, type ClustererAnswers, matrixView, observable } from '../learn/index.ts'
+import { type Chain, type ClustererAnswers, matrixView, observable } from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { kmeansCodebook } from '../numerics/spatial/index.ts'
 import { adam, applyUpdates } from '../optim/index.ts'
 import { foldIn, type Key, key as keyOf, normal } from '../random/index.ts'
@@ -42,7 +43,7 @@ import {
 import {
   type Algorithm,
   type ChannelTable,
-  channels,
+  channelSchema,
   divergedIfNotFinite,
   type ObservationOf,
   onceChannel,
@@ -50,6 +51,7 @@ import {
   stepChannels,
   type TensorSteps,
   valueTypes,
+  withRole,
 } from '../trace/index.ts'
 import { clusterCount, rowsTensor } from './_support.ts'
 import type { ObservableClusterer } from './channels.ts'
@@ -210,13 +212,16 @@ export interface DeepClusteringChannels {
 /** The table of {@link deepEmbeddedClusteringAlgorithm}'s channels. */
 export const deepClusteringChannels: ChannelTable<DeepClusteringChannels> = {
   reconstruction: stepChannels.real('mean squared error of the rows rebuilt by the decoder', 'lower'),
-  clustering: stepChannels.real('KL divergence of the soft assignments from the target, per row', 'lower'),
-  changed: stepChannels.real('share of rows that changed cluster between the last two targets'),
-  codes: stepChannels.float64('the encoded rows', 'rows', 'dimensions'),
-  centres: stepChannels.float64('the cluster centres among the codes', 'clusters', 'dimensions'),
-  assignments: stepChannels.float64('the soft Student-t assignments', 'rows', 'clusters'),
-  target: stepChannels.float64('the sharpened target the assignments are drawn towards', 'rows', 'clusters'),
-  labels: stepChannels.int32('the most probable cluster of each row', 'rows'),
+  clustering: stepChannels.real('KL divergence of the soft assignments from the target, per row', 'lower', 'objective'),
+  changed: stepChannels.real('share of rows that changed cluster between the last two targets', 'lower', 'change'),
+  codes: withRole('state', stepChannels.float64('the encoded rows', 'rows', 'dimensions')),
+  centres: withRole('param', stepChannels.float64('the cluster centres among the codes', 'clusters', 'dimensions')),
+  assignments: withRole('state', stepChannels.float64('the soft Student-t assignments', 'rows', 'clusters')),
+  target: withRole(
+    'state',
+    stepChannels.float64('the sharpened target the assignments are drawn towards', 'rows', 'clusters'),
+  ),
+  labels: withRole('state', stepChannels.int32('the most probable cluster of each row', 'rows')),
 }
 
 const argmaxLabels = (q: Tensor): Tensor => argmax(q, 1) as Tensor
@@ -312,32 +317,7 @@ export function deepEmbeddedClusteringAlgorithm(
   return {
     name: 'deep-embedded-clustering',
     config: { n: m.n, d: m.d, k, encoder: widths.slice(1), pretrain, steps, gamma },
-    schema: channels({
-      metrics: {
-        reconstruction: { description: deepClusteringChannels.reconstruction.description, direction: 'lower' },
-        clustering: {
-          description: deepClusteringChannels.clustering.description,
-          direction: 'lower',
-          quantity: 'objective',
-        },
-        changed: {
-          description: deepClusteringChannels.changed.description,
-          direction: 'lower',
-          quantity: 'change',
-        },
-      },
-      tensors: {
-        codes: { role: 'state', description: deepClusteringChannels.codes.description, shape: ['n', 'e'] },
-        centres: { role: 'param', description: deepClusteringChannels.centres.description, shape: ['k', 'e'] },
-        assignments: {
-          role: 'state',
-          description: deepClusteringChannels.assignments.description,
-          shape: ['n', 'k'],
-        },
-        target: { role: 'state', description: deepClusteringChannels.target.description, shape: ['n', 'k'] },
-        labels: { role: 'state', description: deepClusteringChannels.labels.description, shape: ['n'] },
-      },
-    }),
+    schema: channelSchema(deepClusteringChannels),
     init: (draws) => {
       const seed = options.key ?? draws
       const encoder = initialLayers(widths, foldIn(seed, 1))
@@ -368,7 +348,7 @@ export function deepEmbeddedClusteringAlgorithm(
         const { grad } = valueAndGrad<typeof params>((p) => rebuild(p))(params)
         const move = optimiser.update(grad, s.optimiser as unknown[], params)
         const next = applyUpdates(params, move.updates) as typeof params
-        if (iter >= pretrain) return startClustering(next.encoder, next.decoder, iter, options.key ?? ctx.key)
+        if (iter >= pretrain) return startClustering(next.encoder, next.decoder, iter, ctx.key)
         return {
           ...s,
           iter,
@@ -587,70 +567,72 @@ export type DeepClusteringEstimator = ObservableClusterer<
  * import { deepEmbeddedClustering } from 'omai-engine/cluster'
  * import { toFlat } from 'omai-engine/tensor'
  * const x = [[0, 0], [0.1, 0.2], [0.2, 0.1], [4, 4], [4.1, 4.2], [4.2, 4.1]]
- * const fitted = deepEmbeddedClustering.with({ nClusters: 2, pretrain: 50, steps: 30 }).fit({ x })
+ * const fitted = deepEmbeddedClustering({ nClusters: 2, pretrain: 50, steps: 30 }).fit({ x })
  * const [a, b] = toFlat(fitted.predict([[0, 0.1], [4.1, 4]]))
  * a !== b // => true
  * ```
  */
-export const deepEmbeddedClustering: DeepClusteringEstimator = observable<
-  DeepClusteringHyper,
-  DeepClusteringState,
-  DeepClusteringParams,
-  DeepClusteringVerbs,
-  never,
-  DeepClusteringAnswers,
-  DeepClusteringFitChannels,
-  DeepClusteringPredictChannels
->({
-  name: 'cluster/deep-embedded-clustering',
-  kind: 'clusterer',
-  defaults: {
-    nClusters: 3,
-    encoder: [32, 2],
-    pretrain: 300,
-    steps: 200,
-    updateInterval: 10,
-    power: 2,
-    balance: true,
-    gamma: 0,
-    learningRate: 0.01,
-    tol: 0.001,
-    seed: 0,
-  },
-  hyperSpace: (h) =>
-    dict({
-      nClusters: clusterCount(h.nClusters),
-      power: real(1, Math.max(4, h.power), { default: h.power, label: 'sharpening of the target' }),
-      gamma: real(0, Math.max(10, h.gamma), { default: h.gamma, label: 'weight of the reconstruction' }),
+export const deepEmbeddedClustering: EstimatorFactory<DeepClusteringEstimator> = estimatorFactory(
+  observable<
+    DeepClusteringHyper,
+    DeepClusteringState,
+    DeepClusteringParams,
+    DeepClusteringVerbs,
+    never,
+    DeepClusteringAnswers,
+    DeepClusteringFitChannels,
+    DeepClusteringPredictChannels
+  >({
+    name: 'cluster/deep-embedded-clustering',
+    kind: 'clusterer',
+    defaults: {
+      nClusters: 3,
+      encoder: [32, 2],
+      pretrain: 300,
+      steps: 200,
+      updateInterval: 10,
+      power: 2,
+      balance: true,
+      gamma: 0,
+      learningRate: 0.01,
+      tol: 0.001,
+      seed: 0,
+    },
+    hyperSpace: (h) =>
+      dict({
+        nClusters: clusterCount(h.nClusters),
+        power: real(1, Math.max(4, h.power), { default: h.power, label: 'sharpening of the target' }),
+        gamma: real(0, Math.max(10, h.gamma), { default: h.gamma, label: 'weight of the reconstruction' }),
+      }),
+    algorithm: (data, h) =>
+      deepEmbeddedClusteringAlgorithm(data.x, {
+        nClusters: h.nClusters,
+        encoder: h.encoder,
+        pretrain: h.pretrain,
+        steps: h.steps,
+        updateInterval: h.updateInterval,
+        power: h.power,
+        balance: h.balance,
+        gamma: h.gamma,
+        learningRate: h.learningRate,
+        tol: h.tol,
+        key: keyOf(h.seed),
+      }),
+    maxSteps: (h) => h.pretrain + h.steps + 1,
+    params: (s): DeepClusteringParams => ({
+      weights: s.encoder.map((l) => toArray(l.w) as number[][]),
+      biases: s.encoder.map((l) => toFlat(l.b)),
+      centres: s.centres === null ? [] : (toArray(s.centres) as number[][]),
+      labels: s.labels === null ? [] : toFlat(s.labels),
+      reconstruction: s.reconstruction,
+      clustering: s.clustering,
     }),
-  algorithm: (data, h) =>
-    deepEmbeddedClusteringAlgorithm(data.x, {
-      nClusters: h.nClusters,
-      encoder: h.encoder,
-      pretrain: h.pretrain,
-      steps: h.steps,
-      updateInterval: h.updateInterval,
-      power: h.power,
-      balance: h.balance,
-      gamma: h.gamma,
-      learningRate: h.learningRate,
-      tol: h.tol,
-      key: keyOf(h.seed),
+    channels: { fit: FIT, predict: PREDICT },
+    chain: deepChain,
+    verbs: (_p, _h, chain) => ({
+      predict: (x) => chain(x).answers.predicted(),
+      predictProba: (x) => chain(x).answers.proba(),
+      transform: (x) => chain(x).answers.transformed(),
     }),
-  maxSteps: (h) => h.pretrain + h.steps + 1,
-  params: (s): DeepClusteringParams => ({
-    weights: s.encoder.map((l) => toArray(l.w) as number[][]),
-    biases: s.encoder.map((l) => toFlat(l.b)),
-    centres: s.centres === null ? [] : (toArray(s.centres) as number[][]),
-    labels: s.labels === null ? [] : toFlat(s.labels),
-    reconstruction: s.reconstruction,
-    clustering: s.clustering,
   }),
-  channels: { fit: FIT, predict: PREDICT },
-  chain: deepChain,
-  verbs: (_p, _h, chain) => ({
-    predict: (x) => chain(x).answers.predicted(),
-    predictProba: (x) => chain(x).answers.proba(),
-    transform: (x) => chain(x).answers.transformed(),
-  }),
-})
+)

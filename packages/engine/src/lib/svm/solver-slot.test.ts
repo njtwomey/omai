@@ -45,7 +45,7 @@ describe('the solver slot of the support vector classifier', () => {
   })
 
   it('SMO on the squared hinge is the optimum of the smooth primal: every solver reaches the same decision function', () => {
-    const reference = svc.with(base).fit(data)
+    const reference = svc(base).fit(data)
     const f0 = toFlat(reference.decisionFunction(data.x))
     for (const [kind, more] of [
       ['newton', { gradTol: 1e-9 }],
@@ -53,7 +53,7 @@ describe('the solver slot of the support vector classifier', () => {
       ['lbfgs', { gradTol: 1e-9 }],
       ['conjugateGradient', { gradTol: 1e-9 }],
     ] as const) {
-      const fitted = svc.with({ ...base, solver: slot(kind, more) }).fit(data)
+      const fitted = svc({ ...base, solver: slot(kind, more) }).fit(data)
       const f = toFlat(fitted.decisionFunction(data.x))
       f.forEach((v, i) => {
         expect(v, `${kind} ${i}`).toBeCloseTo(f0[i] ?? 0, 3)
@@ -63,15 +63,15 @@ describe('the solver slot of the support vector classifier', () => {
   }, 60_000)
 
   it('keeps the default hinge fit on SMO and refuses a smooth solver for the hinge', () => {
-    const hinge = svc.with({ kernel: 'rbf', gamma: 0.5, C: 2 }).fit(data)
-    const named = svc.with({ kernel: 'rbf', gamma: 0.5, C: 2, solver: slot('smo') }).fit(data)
+    const hinge = svc({ kernel: 'rbf', gamma: 0.5, C: 2 }).fit(data)
+    const named = svc({ kernel: 'rbf', gamma: 0.5, C: 2, solver: slot('smo') }).fit(data)
     expect(toFlat(named.decisionFunction(data.x))).toEqual(toFlat(hinge.decisionFunction(data.x)))
-    expect(() => svc.with({ kernel: 'rbf', solver: slot('bfgs') }).fit(data)).toThrow(/not smooth/)
-    expect(() => svc.with({ ...base, form: 'nu' }).fit(data)).toThrow(/C form/)
+    expect(() => svc({ kernel: 'rbf', solver: slot('bfgs') }).fit(data)).toThrow(/not smooth/)
+    expect(() => svc({ ...base, form: 'nu' }).fit(data)).toThrow(/C form/)
   })
 
   it('a smooth solver is stepped on the tape: the early model exists and the gap closes', () => {
-    const est = svc.with({ ...base, solver: slot('lbfgs', { gradTol: 1e-8 }) })
+    const est = svc({ ...base, solver: slot('lbfgs', { gradTol: 1e-8 }) })
     const s = est.session(data, { key: key(0), logs: 'all' })
     s.advance({ steps: 3 })
     expect(toFlat(s.fittedAt(3).predict(data.x)).length).toBe(data.x.length)
@@ -84,7 +84,7 @@ describe('the solver slot of the support vector classifier', () => {
   }, 60_000)
 
   it('fits Platt probabilities with the squared hinge', () => {
-    const fitted = svc.with({ ...base, probability: true, tol: 1e-4 }).fit(data)
+    const fitted = svc({ ...base, probability: true, tol: 1e-4 }).fit(data)
     const p = fitted.predictProba?.(data.x)
     expect(p).toBeDefined()
     const flat = toFlat(p as never)

@@ -15,8 +15,8 @@ const maxAbs = (a: ArrayLike<number>): number => Array.from(a).reduce((m, v) => 
 
 describe('pcaDetector statistics', () => {
   const detector = pcaDetector({ nComponents: 2, statistic: 'q' }).fit({ x: train })
-  const reference = pca.with({ nComponents: 2 }).fit({ x: train })
-  const whitened = pca.with({ nComponents: 2, whiten: true }).fit({ x: train })
+  const reference = pca({ nComponents: 2 }).fit({ x: train })
+  const whitened = pca({ nComponents: 2, whiten: true }).fit({ x: train })
 
   it('has Q equal to the squared norm of the pca reconstruction residual, and its terms the squared residuals', () => {
     const rebuilt = reference.inverseTransform(reference.transform(fresh))
@@ -127,7 +127,7 @@ describe('pcaDetector as a detector', () => {
 describe('the signs of the axes', () => {
   it('are those of pca: the largest loading of each axis is positive', () => {
     const detector = pcaDetector({ nComponents: 3 }).fit({ x: train }).params.components
-    const exact = pca.with({ nComponents: 3 }).fit({ x: train }).params.components
+    const exact = pca({ nComponents: 3 }).fit({ x: train }).params.components
     detector.forEach((axis, c) => {
       axis.forEach((v, j) => {
         expect(v).toBeCloseTo(exact[c]?.[j] ?? Number.NaN, 8)

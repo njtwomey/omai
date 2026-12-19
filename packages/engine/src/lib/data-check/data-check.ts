@@ -7,8 +7,10 @@
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
-import { type Estimator, kNeighboursClassifier, kNeighboursRegressor } from '../learn/index.ts'
-import { foldIn, type Key, key as makeKey } from '../random/index.ts'
+import { resolveKey } from '../context/index.ts'
+import type { Estimator } from '../estimator/index.ts'
+import { kNeighboursClassifier, kNeighboursRegressor } from '../learn/neighbours.ts'
+import { foldIn, type Key } from '../random/index.ts'
 import { dict } from '../space/index.ts'
 import {
   arange,
@@ -237,7 +239,7 @@ function jobsOf(data: DataCheckInput, options: DataCheckOptions): { train: Frame
     if (name !== undefined && columnOf(train, name) === undefined)
       throw new OmaiError('value', `dataCheck: no column ${name}`)
   const alpha = options.alpha ?? 0.01
-  const root = options.key ?? makeKey(0)
+  const root = resolveKey(options, 'dataCheck')
   const given = [group, time].filter((v) => v !== undefined)
   const skipped = (state: DataCheckState): Set<string> => new Set([...state.left, ...given])
   const supervised = train.task !== 'none'

@@ -2,17 +2,27 @@ import { algorithmRow, describeAlgorithmChannels } from '../../testing/algorithm
 import { toRows } from '../base/index.ts'
 import { key } from '../random/index.ts'
 import { add, arange, cos, mod, mul, sin, stack, take, tensor, toFlat } from '../tensor/index.ts'
-import { spectralBiclusteringChannels, spectralCoclusteringChannels } from './bicluster-algorithms.ts'
+import { spectralCoclusteringChannels } from './bicluster-algorithms.ts'
 import { bistochasticNormalizeChannels } from './bicluster-normalise.ts'
-import { copKMeansChannels } from './constrained.ts'
-import { dbscanChannels, hdbscanChannels, meanShiftChannels, opticsChannels } from './density.ts'
-import { affinityPropagationChannels } from './exemplar.ts'
-import { fuzzyCMeansChannels } from './fuzzy.ts'
-import { agglomerativeChannels, birchChannels } from './hierarchical.ts'
+import {
+  affinityPropagationChannels,
+  agglomerativeChannels,
+  birchChannels,
+  bisectingKMeansChannels,
+  copKMeansChannels,
+  dbscanChannels,
+  elkanChannels,
+  fuzzyCMeansChannels,
+  kernelKMeansChannels,
+  lloydChannels,
+  meanShiftChannels,
+  opticsChannels,
+  pamChannels,
+  spectralBiclusteringChannels,
+} from './channels.ts'
+import { hdbscanChannels } from './density.ts'
 import * as C from './index.ts'
-import { lloydChannels } from './kmeans.ts'
-import { bisectingKMeansChannels, elkanChannels, kernelKMeansChannels } from './kmeans-variants.ts'
-import { claraChannels, pamChannels } from './medoids.ts'
+import { claraChannels } from './medoids.ts'
 import { spectralClusteringChannels } from './spectral.ts'
 
 const xi = arange(12)

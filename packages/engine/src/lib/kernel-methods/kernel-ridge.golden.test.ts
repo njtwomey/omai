@@ -13,12 +13,11 @@ const hyperOf = (p: Readonly<Record<string, unknown>>) => ({
 
 learnGolden('kernel ridge regression against sklearn.kernel_ridge', 'kernel_methods/kernel_ridge', {
   kernelRidge: ([x, y, xt], p) => {
-    const f = kernelRidge.with(hyperOf(p)).fit({ x: x as Tensor, y: y as Tensor })
+    const f = kernelRidge(hyperOf(p)).fit({ x: x as Tensor, y: y as Tensor })
     return { dualCoef: f.dualCoef, predict: f.predict(xt as Tensor) }
   },
   looRidge: ([x, y], p) => ({
-    predict: kernelRidge
-      .with({ ...hyperOf({ ...p, kernel: 'rbf' }) })
+    predict: kernelRidge({ ...hyperOf({ ...p, kernel: 'rbf' }) })
       .fit({ x: x as Tensor, y: y as Tensor })
       .looPredictions(),
   }),

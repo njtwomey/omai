@@ -2,9 +2,9 @@
 
 # nn
 
-Neural networks: functional layers (`nn.functional`), PyTorch-shaped modules (`new nn.Linear(4, 8)`), blocks (attention, transformers, convolutional and recurrent cells), training loops, architecture description as structures, receptive-field analysis, the cost of a network from its description (parameters, multiply-adds, shapes), SWAG posteriors over weights, frame averaging for symmetry, and decoding for sequence models. The functional, module, training and decoding folders are part of this entry point.
+Neural networks: functional layers (`nn.functional`), PyTorch-shaped modules (`new nn.Linear(4, 8)`), blocks (attention, transformers, convolutional and recurrent cells), training loops, architecture description as structures, receptive-field analysis, the cost of a network from its description (parameters, multiply-adds, shapes), SWAG posteriors over weights, frame averaging for symmetry, decoding for sequence models, and the trainer base that makes a network an estimator. The functional, module, training, trainer and decoding folders are part of this entry point.
 
-181 entries, too many for one page, so this one has the names by folder and file. For a line on each,
+185 entries, too many for one page, so this one has the names by folder and file. For a line on each,
 with its `path:line`, open the page linked under the folder, or search that page for the name.
 
 ## nn
@@ -112,6 +112,15 @@ Files in `src/lib/nn/module/`; import from `omai-engine/nn`. One line per name: 
 - `regularisation.ts`: `Dropout`
 - `siren.ts`: `siren`
 - `transformer.ts`: `TransformerEncoderLayer`
+
+## nn/trainer
+
+The trainer base: a network of this domain trained by minibatches over `fitAlgorithm` as an estimator of the protocol in `estimator`, run as a session with parameter checkpoints so its probes read the network at any step (`trainer.ts`) ...
+
+Files in `src/lib/nn/trainer/`; import from `omai-engine/nn`. One line per name: [nn/trainer.md](nn/trainer.md).
+
+- `observable-trainer.ts`: Observable trainer base: network training with typed, opt-in channels. Names: `observableTrainer`, `SiteRequest`
+- `trainer.ts`: Trainer base: minibatch training of an nn module as a session.
 
 ## nn/training
 

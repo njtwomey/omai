@@ -6,6 +6,9 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
+import type { CallOptions } from '../estimator/estimator.ts'
+import { fromView, integerOption, matrixView, takeRows } from '../estimator/validation.ts'
 import { ddot, dnrm2, svd } from '../numerics/linalg/index.ts'
 import { categorical, foldIn, type Key } from '../random/index.ts'
 import { type TensorLike, toFlat } from '../tensor/index.ts'
@@ -13,19 +16,18 @@ import {
   type Algorithm,
   type ChannelTable,
   type CountSteps,
-  channels,
+  channelSchema,
   type ObservationOf,
   type RealSteps,
   runAlgorithm,
   stepChannels,
   type TensorSteps,
+  withRole,
 } from '../trace/index.ts'
-import { keyFor, rbfGram, runOptionsFor, squaredDistances } from './_shared.ts'
-import type { FitOptions } from './estimator.ts'
-import { fromView, integerOption, matrixView, takeRows } from './validation.ts'
+import { rbfGram, runOptionsFor, squaredDistances } from './_shared.ts'
 
 /** Options of {@link kCenterGreedyAlgorithm} and {@link kCenterGreedy}. */
-export interface KCenterOptions extends FitOptions {
+export interface KCenterOptions extends CallOptions {
   /** Initial row index when `initialIndices` is empty (default 0). */
   readonly seedIndex?: number
   /** Pre-selected row indices already in the centre set. */
@@ -73,7 +75,7 @@ export interface KCenterGreedyChannels {
 export const kCenterGreedyChannels: ChannelTable<KCenterGreedyChannels> = {
   'coreset/radius': stepChannels.real('covering radius of the selected centres', 'lower'),
   'coreset/size': stepChannels.integer('number of centres selected'),
-  'coreset/selected': stepChannels.int32('indices of the selected coreset points', 'selected'),
+  'coreset/selected': withRole('state', stepChannels.int32('indices of the selected coreset points', 'selected')),
 }
 
 /**
@@ -128,15 +130,7 @@ export function kCenterGreedyAlgorithm(
   return {
     name: 'k-center-greedy',
     config: { n: m.n, d: m.d, size: k, seedIndex: seed, centres: fixed?.n ?? 0 },
-    schema: channels({
-      metrics: {
-        'coreset/radius': { description: kCenterGreedyChannels['coreset/radius'].description, direction: 'lower' },
-        'coreset/size': { description: kCenterGreedyChannels['coreset/size'].description },
-      },
-      tensors: {
-        'coreset/selected': { role: 'state', description: kCenterGreedyChannels['coreset/selected'].description },
-      },
-    }),
+    schema: channelSchema(kCenterGreedyChannels),
     init: () => {
       let dist: Float64Array = new Float64Array(m.n).fill(Number.POSITIVE_INFINITY)
       let radius = Number.POSITIVE_INFINITY
@@ -231,7 +225,7 @@ export function kCenterGreedy(x: TensorLike, size: number, options: KCenterOptio
 }
 
 /** Options of {@link herdingAlgorithm} and {@link kernelHerding}. */
-export interface KernelHerdingOptions extends FitOptions {
+export interface KernelHerdingOptions extends CallOptions {
   /** RBF kernel bandwidth `gamma` in `k(a, b) = exp(-gamma ||a - b||^2)` (default `1 / d`). */
   readonly gamma?: number
   /** Allow selecting the same point multiple times as a super-sample sequence (default false). */
@@ -276,7 +270,7 @@ export interface HerdingChannels {
 export const herdingChannels: ChannelTable<HerdingChannels> = {
   'coreset/mmd': stepChannels.real('RKHS maximum mean discrepancy to the full dataset', 'lower'),
   'coreset/size': stepChannels.integer('number of herded points'),
-  'coreset/selected': stepChannels.int32('indices of the herded points', 'selected'),
+  'coreset/selected': withRole('state', stepChannels.int32('indices of the herded points', 'selected')),
 }
 
 /**
@@ -324,15 +318,7 @@ export function herdingAlgorithm(
   return {
     name: 'kernel-herding',
     config: { n: m.n, d: m.d, size: k, gamma, replace },
-    schema: channels({
-      metrics: {
-        'coreset/mmd': { description: herdingChannels['coreset/mmd'].description, direction: 'lower' },
-        'coreset/size': { description: herdingChannels['coreset/size'].description },
-      },
-      tensors: {
-        'coreset/selected': { role: 'state', description: herdingChannels['coreset/selected'].description },
-      },
-    }),
+    schema: channelSchema(herdingChannels),
     init: () => ({
       selected: [],
       kernelSum: new Float64Array(m.n),
@@ -507,7 +493,7 @@ export function leverageScoreCoreset(
     }
     scores[i] = Math.max(lev, 1e-15)
   }
-  const key = keyFor(options.key === undefined ? {} : { key: options.key }, 'leverageScoreCoreset')
+  const key = resolveKey(options.key === undefined ? {} : { key: options.key }, 'leverageScoreCoreset')
   return selectByImportance(scores, k, options.deterministic ?? false, key)
 }
 
@@ -547,7 +533,7 @@ export function sensitivitySampling(
   const m = matrixView(x, 'sensitivitySampling')
   const coresetSize = integerOption(size, 'size', 'sensitivitySampling', 1)
   const numCentres = Math.min(integerOption(options.k ?? Math.min(5, coresetSize), 'k', 'sensitivitySampling', 1), m.n)
-  const key = keyFor(options.key === undefined ? {} : { key: options.key }, 'sensitivitySampling')
+  const key = resolveKey(options.key === undefined ? {} : { key: options.key }, 'sensitivitySampling')
 
   // The rough solution B: a Gonzalez k-center traversal (a bicriteria stand-in for the D^2 seeding of the paper).
   const rough = kCenterGreedy(x, numCentres, { seedIndex: 0 }).indices
@@ -585,7 +571,7 @@ export function sensitivitySampling(
 }
 
 /** Options of {@link bayesianCoresetAlgorithm} and {@link bayesianCoreset}. */
-export interface BayesianCoresetOptions extends FitOptions {
+export interface BayesianCoresetOptions extends CallOptions {
   /** Centre each log-likelihood draw column before projecting (default false). */
   readonly centre?: boolean
 }
@@ -630,7 +616,7 @@ export interface BayesianCoresetChannels {
 export const bayesianCoresetChannels: ChannelTable<BayesianCoresetChannels> = {
   'coreset/residual': stepChannels.real('relative RKHS/L2 log-likelihood error', 'lower'),
   'coreset/supportSize': stepChannels.integer('number of active positive weights'),
-  'coreset/weights': stepChannels.float64('sparse nonnegative coreset weights', 'n'),
+  'coreset/weights': withRole('state', stepChannels.float64('sparse nonnegative coreset weights', 'n')),
 }
 
 /**
@@ -706,22 +692,7 @@ export function bayesianCoresetAlgorithm(
   return {
     name: 'bayesian-coreset',
     config: { n, m: d, size: maxSteps, centre: options.centre ?? false },
-    schema: channels({
-      metrics: {
-        'coreset/residual': {
-          description: bayesianCoresetChannels['coreset/residual'].description,
-          direction: 'lower',
-        },
-        'coreset/supportSize': { description: bayesianCoresetChannels['coreset/supportSize'].description },
-      },
-      tensors: {
-        'coreset/weights': {
-          role: 'state',
-          description: bayesianCoresetChannels['coreset/weights'].description,
-          shape: ['n'],
-        },
-      },
-    }),
+    schema: channelSchema(bayesianCoresetChannels),
     init: () => ({
       step: 0,
       weights: new Float64Array(n),

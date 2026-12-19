@@ -6,10 +6,11 @@
  */
 
 import { argmaxOf, type Json, maxOf, OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { mse } from '../losses/index.ts'
 import { elu, mlp } from '../nn/index.ts'
 import { adam, incrementalUpdate, linearSchedule, type ParamTree } from '../optim/index.ts'
-import { foldIn, type Key, key as makeKey, normal, uniform } from '../random/index.ts'
+import { foldIn, type Key, normal, uniform } from '../random/index.ts'
 import {
   bufferAdd,
   bufferSample,
@@ -136,7 +137,7 @@ function valueDecomposition(
       throw new OmaiError('value', `${kind}: every agent needs the same number of actions`)
   const d = maxOf(agents.map((a) => encodedSize(env.observationSpaces[a])))
   const inputs = d + n
-  const k0 = options.key ?? makeKey(0)
+  const k0 = resolveKey(options, 'valueDecomposition')
   const agentNet = mlp([inputs, ...(options.hidden ?? [64]), nA], { key: foldIn(k0, 0) })
   const embed = options.embed ?? 32
   const stateOf =
@@ -466,7 +467,7 @@ export function maddpg(
   const totalObs = sizes.reduce((x, y) => x + y, 0)
   const totalAct = boxes.reduce((x, b) => x + b.size, 0)
   const hidden = options.hidden ?? [64, 64]
-  const k0 = options.key ?? makeKey(0)
+  const k0 = resolveKey(options, 'maddpg')
   const actorNets = agents.map((_, i) =>
     mlp([sizes[i] ?? 0, ...hidden, boxes[i]?.size ?? 0], { key: foldIn(k0, 2 * i) }),
   )

@@ -9,6 +9,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { matrixView } from '../estimator/validation.ts'
 import { orthogonalProcrustes } from '../numerics/geometry/index.ts'
 import { svd } from '../numerics/linalg/index.ts'
 import {
@@ -37,7 +38,6 @@ import {
   type Value,
   where,
 } from '../tensor/index.ts'
-import { matrixView } from './validation.ts'
 
 /** Options of {@link canonicalCorrelations} and {@link meanCca}. */
 export interface CanonicalCorrelationOptions {

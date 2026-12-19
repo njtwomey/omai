@@ -207,14 +207,14 @@ export const findReasonableStepSizeChannels: ChannelTable<FindReasonableStepSize
  * import { runAlgorithm } from 'omai-engine/trace'
  * const t = numericTarget((x) => -0.5 * (x[0] ?? 0) ** 2 / 0.01, 1, { grad: (x) => [-(x[0] ?? 0) / 0.01] })
  * const kernelFor = (stepSize: number) => hmcKernel(t, { stepSize, numIntegrationSteps: 1 })
- * const alg = findReasonableStepSizeAlgorithm(kernelFor, kernelFor(1).init([0.1]), { key: key(0) })
- * runAlgorithm(alg, { maxSteps: 100 }).state.stepSize < 1 // => true
+ * const alg = findReasonableStepSizeAlgorithm(kernelFor, kernelFor(1).init([0.1]), {})
+ * runAlgorithm(alg, { key: key(0), maxSteps: 100 }).state.stepSize < 1 // => true
  * ```
  */
 export function findReasonableStepSizeAlgorithm<S extends MCMCState>(
   kernelFor: (stepSize: number) => MCMCKernel<S>,
   state: S,
-  options: ReasonableStepSizeOptions,
+  options: Omit<ReasonableStepSizeOptions, 'key'>,
 ): Algorithm<StepSizeSearchState, keyof FindReasonableStepSizeChannels> {
   const target = options.targetAcceptance ?? 0.65
   checkTargetAcceptance(target, 'findReasonableStepSizeAlgorithm')
@@ -240,7 +240,7 @@ export function findReasonableStepSizeAlgorithm<S extends MCMCState>(
     init: () => ({ stepSize: initial, direction: 0, previous: 0, tries: 0, acceptanceRate: Number.NaN }),
     step: (s, ctx) => {
       const stepSize = s.stepSize * 2 ** s.direction
-      const info = kernelFor(stepSize).step(foldIn(options.key, s.tries), state).info
+      const info = kernelFor(stepSize).step(ctx.key, state).info
       const direction = target < info.acceptanceRate ? 1 : -1
       ctx.log('adapt/stepSize', stepSize)
       ctx.log('adapt/accept', info.acceptanceRate)
@@ -290,7 +290,7 @@ export function findReasonableStepSize<S extends MCMCState>(
 ): number {
   const { key, initialStepSize, targetAcceptance, maxIter, ...run } = options
   const algorithm = findReasonableStepSizeAlgorithm(kernelFor, state, options)
-  return runAlgorithm(algorithm, { ...run, maxSteps: maxIter ?? 100 }).state.stepSize
+  return runAlgorithm(algorithm, { ...run, key, maxSteps: maxIter ?? 100 }).state.stepSize
 }
 
 /** The state of mass-matrix adaptation: the inverse mass matrix in force and Welford's running moments. */

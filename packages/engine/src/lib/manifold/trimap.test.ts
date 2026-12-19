@@ -127,10 +127,10 @@ describe('TriMap loss', () => {
 describe('TriMap algorithm', () => {
   const p = sphereClusters(key(2), 12)
   const { triplets, weights } = trimapTriplets(p.x, key(0), { nInliers: 5, nOutliers: 3, nRandom: 2 })
-  const start = pcaStart(p.x, 2, 0.01)
+  const start = pcaStart(p.x, 2, 0.01, key(0))
 
   it('lowers the loss and the violations, keeps the embedding on the tape, and completes after nIters', () => {
-    const f = trimap.with({ nInliers: 5, nOutliers: 3, nIters: 120 }).fit(p, { key: key(0), logs: 'all' })
+    const f = trimap({ nInliers: 5, nOutliers: 3, nIters: 120 }).fit(p, { key: key(0), logs: 'all' })
     const loss = metricSeries(f.run, 'solver/loss').values
     expect(loss.length).toBe(121)
     expect(loss.at(-1) ?? 0).toBeLessThan((loss[0] ?? 0) / 10)
@@ -140,7 +140,7 @@ describe('TriMap algorithm', () => {
   })
 
   it('is deterministic from a key and the key matters', () => {
-    const run = (k: number) => trimap.with({ nInliers: 5, nIters: 20 }).fit(p, { key: key(k) }).params.embedding
+    const run = (k: number) => trimap({ nInliers: 5, nIters: 20 }).fit(p, { key: key(k) }).params.embedding
     expect(run(0)).toEqual(run(0))
     expect(run(1)).not.toEqual(run(0))
   })
@@ -184,9 +184,14 @@ describe('TriMap algorithm', () => {
 
   it('the optimiser is a slot: delta-bar-delta is the reference, an optim optimiser and the smooth solvers also lower the loss', () => {
     const base = trimapLoss(start.flat(), 2, triplets, weights).loss
-    const adam = trimap
-      .with({ nInliers: 5, nOutliers: 3, nRandom: 2, optimiser: 'adam', learningRate: 0.1, nIters: 100 })
-      .fit(p, { key: key(0) })
+    const adam = trimap({
+      nInliers: 5,
+      nOutliers: 3,
+      nRandom: 2,
+      optimiser: 'adam',
+      learningRate: 0.1,
+      nIters: 100,
+    }).fit(p, { key: key(0) })
     expect(adam.params.objective).toBeLessThan(base / 5)
     const inner = smoothSolvers.make(trimapProblem(triplets, weights, start), { kind: 'lbfgs' }, key(0))
     const out = runAlgorithm(inner, { maxSteps: 200, key: key(0) })
@@ -198,7 +203,7 @@ describe('TriMap algorithm', () => {
 describe('TriMap on planted manifolds', () => {
   it('lays out a swiss roll with trustworthiness above 0.9', () => {
     const roll = generate(swissRoll, { key: key(1), knobs: { n: 300 } }).data
-    const f = trimap.with({}).fit({ x: roll.x }, { key: key(0) })
+    const f = trimap({}).fit({ x: roll.x }, { key: key(0) })
     // measured 0.907 with delta-bar-delta, 0.916 to 0.922 with other optimisers and settings: the triplets pair each row's
     // neighbours with random outliers only, so the sampled roll's local order is kept less tightly than PaCMAP keeps it
     const t = trustworthiness(roll.x, f.params.embedding, 10)
@@ -217,10 +222,10 @@ describe('TriMap on planted manifolds', () => {
 
   it('separates four clusters on a sphere and keeps two nested circles as rings', () => {
     const s = sphereClusters(key(2), 30)
-    const fs = trimap.with({}).fit({ x: s.x }, { key: key(0) })
+    const fs = trimap({}).fit({ x: s.x }, { key: key(0) })
     expect(trustworthiness(s.x, fs.params.embedding, 10)).toBeGreaterThan(0.93)
     const c = nestedCircles(key(3), 80)
-    const fc = trimap.with({}).fit({ x: c.x }, { key: key(0) })
+    const fc = trimap({}).fit({ x: c.x }, { key: key(0) })
     expect(trustworthiness(c.x, fc.params.embedding, 10)).toBeGreaterThan(0.97)
   })
 
@@ -243,14 +248,10 @@ describe('TriMap on planted manifolds', () => {
     }
     const seeds = [0, 1, 2]
     const mean = (v: number[]): number => v.reduce((a, b) => a + b, 0) / v.length
-    const tri = mean(
-      seeds.map((s) => centreCorrelation(trimap.with({}).fit({ x: p.x }, { key: key(s) }).params.embedding)),
-    )
+    const tri = mean(seeds.map((s) => centreCorrelation(trimap({}).fit({ x: p.x }, { key: key(s) }).params.embedding)))
     const uma = mean(
       seeds.map((s) =>
-        centreCorrelation(
-          umap.with({ nNeighbors: 10, nEpochs: 200 }).fit({ x: p.x }, { key: key(s) }).params.embedding,
-        ),
+        centreCorrelation(umap({ nNeighbors: 10, nEpochs: 200 }).fit({ x: p.x }, { key: key(s) }).params.embedding),
       ),
     )
     // measured over these seeds: TriMap 0.43, UMAP -0.09 (no graph edge between the two groups, so their placement is arbitrary)

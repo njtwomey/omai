@@ -5,22 +5,23 @@
  */
 
 import { argmaxOf, OmaiError } from '../base/index.ts'
+import type { CallOptions } from '../estimator/estimator.ts'
+import { encodeLabels, integerOption, matrixView, targetVector } from '../estimator/validation.ts'
 import { dgemm, dgemv, pinv, solve } from '../numerics/linalg/index.ts'
 import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
   type CountSteps,
-  channels,
+  channelSchema,
   type ObservationOf,
   type RealSteps,
   runAlgorithm,
   stepChannels,
   type TensorSteps,
+  withRole,
 } from '../trace/index.ts'
 import { runOptionsFor } from './_shared.ts'
-import type { FitOptions } from './estimator.ts'
-import { encodeLabels, integerOption, matrixView, targetVector } from './validation.ts'
 
 /**
  * Recalibrate source posterior probabilities `p_S(y | x)` to target class priors `pi_T` under label shift
@@ -232,7 +233,7 @@ function solveBbse(
 }
 
 /** Options of {@link emPriorAdjustmentAlgorithm} and {@link emPriorAdjustment}. */
-export interface EmPriorAdjustmentOptions extends FitOptions {
+export interface EmPriorAdjustmentOptions extends CallOptions {
   /** Maximum EM iterations (default 100). */
   readonly maxIterations?: number
   /** Stopping tolerance on `max_c |pi^{(t+1)}_c - pi^{(t)}_c|` (default 1e-8). */
@@ -299,10 +300,10 @@ export interface EmPriorAdjustmentChannels {
  * ```
  */
 export const emPriorAdjustmentChannels: ChannelTable<EmPriorAdjustmentChannels> = {
-  'em/iteration': stepChannels.integer('EM iteration count'),
-  'em/change': stepChannels.real('max change in estimated target priors', 'lower'),
-  'em/logLikelihood': stepChannels.real('mean target log-likelihood', 'higher'),
-  'estimate/priors': stepChannels.float64('estimated target class priors', 'k'),
+  'em/iteration': stepChannels.integer('EM iteration count', undefined, 'progress'),
+  'em/change': stepChannels.real('max change in estimated target priors', 'lower', 'change'),
+  'em/logLikelihood': stepChannels.real('mean target log-likelihood', 'higher', 'objective'),
+  'estimate/priors': withRole('state', stepChannels.float64('estimated target class priors', 'k')),
 }
 
 /**
@@ -360,28 +361,7 @@ export function emPriorAdjustmentAlgorithm(
   return {
     name: 'em-prior-adjustment',
     config: { nTarget: nT, k, tol, maxIterations: options.maxIterations ?? 100 },
-    schema: channels({
-      metrics: {
-        'em/iteration': { description: emPriorAdjustmentChannels['em/iteration'].description, quantity: 'progress' },
-        'em/change': {
-          description: emPriorAdjustmentChannels['em/change'].description,
-          direction: 'lower',
-          quantity: 'change',
-        },
-        'em/logLikelihood': {
-          description: emPriorAdjustmentChannels['em/logLikelihood'].description,
-          direction: 'higher',
-          quantity: 'objective',
-        },
-      },
-      tensors: {
-        'estimate/priors': {
-          role: 'state',
-          description: emPriorAdjustmentChannels['estimate/priors'].description,
-          shape: ['k'],
-        },
-      },
-    }),
+    schema: channelSchema(emPriorAdjustmentChannels),
     init: () => {
       const initPriors = Float64Array.from(sourcePriors)
       const { posteriors, ll } = eStep(initPriors)

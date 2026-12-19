@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { matrixView } from '../estimator/validation.ts'
 import { smoothSolvers, solverConfigOf } from '../optim/index.ts'
 import { key, normal } from '../random/index.ts'
 import { toArray, toFlat } from '../tensor/index.ts'
@@ -10,7 +11,6 @@ import {
   neighbourhoodComponentsAnalysis,
 } from './metric-learning.ts'
 import { kNeighboursClassifier } from './neighbours.ts'
-import { matrixView } from './validation.ts'
 
 /** Two classes separated along the first axis, with two noisy axes that carry nothing and dominate the scale. */
 function data(): { readonly x: number[][]; readonly y: number[] } {

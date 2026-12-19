@@ -14,6 +14,8 @@
 import { valueAndGrad } from '../autodiff/index.ts'
 import { type Json, OmaiError, range } from '../base/index.ts'
 import { batchGraphs, type GraphBatch } from '../data/index.ts'
+import { type ObservableEstimator, observable } from '../estimator/bases/observable.ts'
+import { type LearnData, requireTargets, type Verbs } from '../estimator/estimator.ts'
 import { randomWalkPositionalEncoding } from '../graph/index.ts'
 import { crossEntropy } from '../losses/index.ts'
 import { r2Score } from '../metrics/index.ts'
@@ -97,8 +99,6 @@ import {
   type TensorSteps,
   valueTypes,
 } from '../trace/index.ts'
-import { type ObservableEstimator, observable } from './bases/observable.ts'
-import { type LearnData, requireTargets, type Verbs } from './estimator.ts'
 
 /** What a graph network reads at each node. `auto` is `features` when the graphs have any, else `degree`. */
 export type GraphInputs = 'auto' | 'features' | 'constant' | 'degree' | 'random-walk'
@@ -460,6 +460,8 @@ export interface GraphLevelState {
   readonly steps: number
   /** The loss of the last batch. */
   readonly loss: number
+  /** The key of the epoch's shuffle, drawn from the step key at the epoch's first step. */
+  readonly shuffle: Key
 }
 
 /** The answers of a graph classifier's query. */
@@ -714,20 +716,22 @@ function estimator<V extends Verbs, A, F>(
         const tx: GradientTransformation = optimisers.make(h.optimiser)(h.learningRate)
         const graphs = p.all.numGraphs
         const perEpoch = Math.ceil(graphs / h.batchSize)
-        const batchRows = (t: number): Tensor => {
-          const order = permutation(foldIn(key, 1 + Math.floor(t / perEpoch)), graphs)
+        const batchRows = (t: number, shuffle: Key): Tensor => {
+          const order = permutation(shuffle, graphs)
           const at = (t % perEpoch) * h.batchSize
           return sliceAxis(order, 0, at, Math.min(at + h.batchSize, graphs)) as Tensor
         }
         return {
           name: 'graph-level-network',
           config: { layers: h.layers, hidden: h.hidden, graphs, batchSize: h.batchSize, inputs: p.inputs },
-          init: () => {
+          init: (first) => {
             const params = weightsOf(net, h.hidden, foldIn(key, 0))
-            return { params, memory: tx.init(params), steps: 0, loss: 0 }
+            return { params, memory: tx.init(params), steps: 0, loss: 0, shuffle: first }
           },
           step: (s, ctx) => {
-            const rows = batchRows(s.steps)
+            // Each epoch's order is drawn from the step key of its first step, so a fork on another seed reshuffles.
+            const shuffle = s.steps % perEpoch === 0 ? foldIn(ctx.key, 1) : s.shuffle
+            const rows = batchRows(s.steps, shuffle)
             const { b, start } = batchOf(p, rows)
             const t = take(goal.t, rows, 0) as Tensor
             const w = take(rowWeights, rows, 0) as Tensor
@@ -755,7 +759,7 @@ function estimator<V extends Verbs, A, F>(
             if (ctx.wants('graph/coarse')) ctx.log('graph/coarse', every().pooled.coarse as Tensor)
             if (ctx.wants('graph/penalty')) ctx.log('graph/penalty', item(every().pooled.penalty as Tensor))
             logTask(ctx as never, () => every().out, goal, data)
-            return { params, memory: u.state, steps: s.steps + 1, loss }
+            return { params, memory: u.state, steps: s.steps + 1, loss, shuffle }
           },
           done: (s) => divergedIfNotFinite(s.loss),
           // With these a session keeps checkpoints: it seeks back to any step and resumes or forks from there.

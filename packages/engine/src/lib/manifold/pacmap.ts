@@ -8,23 +8,14 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { matrixView, observable, type TransformerAnswers } from '../learn/index.ts'
+import { matrixView, observable, type TransformerAnswers } from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { dnrm2 } from '../numerics/linalg/index.ts'
 import { analyticObjective, type OptimiserShape, optimisers, type SmoothProblem } from '../optim/index.ts'
 import { foldIn, type Key, normal } from '../random/index.ts'
 import { choice, dict, int, real, type SpaceValue } from '../space/index.ts'
 import { asTensor, primalOf, type TensorLike, toArray, toFlat, type Value } from '../tensor/index.ts'
-import {
-  type Algorithm,
-  type ChannelTable,
-  type CountSteps,
-  channels,
-  divergedIfNotFinite,
-  type ObservationOf,
-  type RealSteps,
-  stepChannels,
-  type TensorSteps,
-} from '../trace/index.ts'
+import { type Algorithm, channelSchema, divergedIfNotFinite, type ObservationOf } from '../trace/index.ts'
 import { embeddingChain, embeddingVerbs } from './_chains.ts'
 import {
   drawIndices,
@@ -39,7 +30,9 @@ import {
   type EmbeddingPredictChannels,
   type EmbeddingSolver,
   PACMAP_FIT,
+  type PacmapChannels,
   type PacmapFitChannels,
+  pacmapChannels,
 } from './channels.ts'
 
 /** A pair of row indices. */
@@ -280,30 +273,6 @@ export interface PacmapOptions {
 /** The optimiser the `pacmap` package uses: Adam with beta 0.9 and 0.999, eps 1e-7. */
 export const pacmapAdam: SpaceValue = { kind: 'adam', b1: 0.9, b2: 0.999, eps: 1e-7, weightDecay: 0 }
 
-/** What {@link pacmapAlgorithm} writes. */
-export interface PacmapChannels {
-  readonly loss: RealSteps
-  readonly gradNorm: RealSteps
-  readonly phase: CountSteps
-  readonly embedding: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link pacmapAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { pacmapChannels } from 'omai-engine/manifold'
- * Object.keys(pacmapChannels) // => ['loss', 'gradNorm', 'phase', 'embedding']
- * ```
- */
-export const pacmapChannels: ChannelTable<PacmapChannels> = {
-  loss: stepChannels.real('the weighted pair loss at the iterate (the weights change with the phase)', 'lower'),
-  gradNorm: stepChannels.real('the norm of the gradient at the iterate', 'lower'),
-  phase: stepChannels.integer('the phase of the weight schedule, 1 to 3'),
-  embedding: stepChannels.float64('the embedding', 'n', 'k'),
-}
-
 /**
  * PaCMAP's layout as a traced {@link Algorithm}, one iteration per step: the loss and gradient at the current weights
  * of the schedule, then the optimiser's update at the learning rate (Adam by default). It observes the loss, the
@@ -348,22 +317,7 @@ export function pacmapAlgorithm(
       mid: pairs.mid.length,
       far: pairs.far.length,
     },
-    schema: channels({
-      metrics: {
-        loss: {
-          description: pacmapChannels.loss.description,
-          direction: 'lower',
-          quantity: 'objective',
-        },
-        gradNorm: {
-          description: pacmapChannels.gradNorm.description,
-          direction: 'lower',
-          quantity: 'stationarity',
-        },
-        phase: { description: pacmapChannels.phase.description },
-      },
-      tensors: { embedding: { role: 'state', description: pacmapChannels.embedding.description, shape: ['n', 'k'] } },
-    }),
+    schema: channelSchema(pacmapChannels),
     init: () => {
       const flat = Float64Array.from(init.flat())
       const { loss, grad } = pacmapLoss(flat, k, pairs, pacmapWeights(0, phases, midInit))
@@ -419,56 +373,58 @@ export interface PacmapHyper {
  * ```ts
  * import { pacmap } from 'omai-engine/manifold'
  * const x = Array.from({ length: 24 }, (_, i) => [i < 12 ? 0 : 6, (i % 12) * 0.3, (i % 5) * 0.1])
- * pacmap.with({ nNeighbors: 4, phases: [10, 10, 20] }).fit({ x }).params.embedding.length // => 24
+ * pacmap({ nNeighbors: 4, phases: [10, 10, 20] }).fit({ x }).params.embedding.length // => 24
  * ```
  */
-export const pacmap: EmbeddingSolver<PacmapHyper, PacmapState, PacmapFitChannels> = observable<
-  PacmapHyper,
-  PacmapState,
-  EmbeddingParams,
-  EmbeddingVerbs,
-  never,
-  TransformerAnswers,
-  PacmapFitChannels,
-  EmbeddingPredictChannels
->({
-  name: 'manifold/pacmap',
-  kind: 'transformer',
-  channels: { fit: PACMAP_FIT, predict: EMBEDDING_PREDICT },
-  defaults: {
-    nComponents: 2,
-    nNeighbors: 10,
-    mnRatio: 0.5,
-    fpRatio: 2,
-    phases: [100, 100, 250],
-    midInit: 1000,
-    learningRate: 1,
-    optimiser: pacmapAdam,
-    init: 'pca',
-  },
-  hyperSpace: (h) =>
-    dict({
-      nNeighbors: int(2, 100, { default: h.nNeighbors, label: 'neighbours' }),
-      mnRatio: real(0, 2, { default: h.mnRatio, label: 'mid-near ratio' }),
-      fpRatio: real(0, 5, { default: h.fpRatio, label: 'further ratio' }),
-      learningRate: real(1e-3, 10, { log: true, default: h.learningRate, label: 'learning rate' }),
-      optimiser: optimisers.space,
-      init: choice(['pca', 'random'] as const, { default: h.init, label: 'initialisation' }),
-    }),
-  algorithm: (data, h, key) => {
-    const m = matrixView(data.x, 'pacmap', { minSamples: 8 })
-    const start =
-      h.init === 'pca'
-        ? pcaStart(data.x, h.nComponents, 0.01)
-        : (toArray(normal(foldIn(key, 9), [m.n, h.nComponents])) as number[][]).map((r) => r.map((v) => v * 0.01))
-    return pacmapAlgorithm(
-      pacmapPairs(data.x, key, { nNeighbors: h.nNeighbors, mnRatio: h.mnRatio, fpRatio: h.fpRatio }),
-      start,
-      { optimiser: optimisers.make(h.optimiser), learningRate: h.learningRate, phases: h.phases, midInit: h.midInit },
-    )
-  },
-  maxSteps: (h) => h.phases[0] + h.phases[1] + h.phases[2],
-  params: (s, data) => ({ embedding: s.y, data: trainingRows(data.x, 'pacmap'), objective: s.loss }),
-  chain: (p) => embeddingChain(p),
-  verbs: (p, _h, query) => embeddingVerbs(p, 'pacmap', query),
-})
+export const pacmap: EstimatorFactory<EmbeddingSolver<PacmapHyper, PacmapState, PacmapFitChannels>> = estimatorFactory(
+  observable<
+    PacmapHyper,
+    PacmapState,
+    EmbeddingParams,
+    EmbeddingVerbs,
+    never,
+    TransformerAnswers,
+    PacmapFitChannels,
+    EmbeddingPredictChannels
+  >({
+    name: 'manifold/pacmap',
+    kind: 'transformer',
+    channels: { fit: PACMAP_FIT, predict: EMBEDDING_PREDICT },
+    defaults: {
+      nComponents: 2,
+      nNeighbors: 10,
+      mnRatio: 0.5,
+      fpRatio: 2,
+      phases: [100, 100, 250],
+      midInit: 1000,
+      learningRate: 1,
+      optimiser: pacmapAdam,
+      init: 'pca',
+    },
+    hyperSpace: (h) =>
+      dict({
+        nNeighbors: int(2, 100, { default: h.nNeighbors, label: 'neighbours' }),
+        mnRatio: real(0, 2, { default: h.mnRatio, label: 'mid-near ratio' }),
+        fpRatio: real(0, 5, { default: h.fpRatio, label: 'further ratio' }),
+        learningRate: real(1e-3, 10, { log: true, default: h.learningRate, label: 'learning rate' }),
+        optimiser: optimisers.space,
+        init: choice(['pca', 'random'] as const, { default: h.init, label: 'initialisation' }),
+      }),
+    algorithm: (data, h, key) => {
+      const m = matrixView(data.x, 'pacmap', { minSamples: 8 })
+      const start =
+        h.init === 'pca'
+          ? pcaStart(data.x, h.nComponents, 0.01, foldIn(key, 10))
+          : (toArray(normal(foldIn(key, 9), [m.n, h.nComponents])) as number[][]).map((r) => r.map((v) => v * 0.01))
+      return pacmapAlgorithm(
+        pacmapPairs(data.x, key, { nNeighbors: h.nNeighbors, mnRatio: h.mnRatio, fpRatio: h.fpRatio }),
+        start,
+        { optimiser: optimisers.make(h.optimiser), learningRate: h.learningRate, phases: h.phases, midInit: h.midInit },
+      )
+    },
+    maxSteps: (h) => h.phases[0] + h.phases[1] + h.phases[2],
+    params: (s, data) => ({ embedding: s.y, data: trainingRows(data.x, 'pacmap'), objective: s.loss }),
+    chain: (p) => embeddingChain(p),
+    verbs: (p, _h, query) => embeddingVerbs(p, 'pacmap', query),
+  }),
+)

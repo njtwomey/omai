@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { generate } from '../data/index.ts'
 import { inductionHeads, selectiveCopying } from '../datasets/index.ts'
+import type { LearnData } from '../estimator/estimator.ts'
 import { sequenceMixers } from '../nn/blocks/index.ts'
 import { key } from '../random/index.ts'
 import { metricSeries } from '../trace/index.ts'
-import type { LearnData } from './estimator.ts'
 import { sequenceModelTrainer, tokenAccuracy } from './sequence-model.ts'
 
 const copying = (n: number, seed: number): LearnData => {

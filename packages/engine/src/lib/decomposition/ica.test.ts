@@ -29,7 +29,7 @@ const corr = (a: number[], b: number[]): number => {
 describe('FastICA', () => {
   for (const algorithm of ['parallel', 'deflation'] as const)
     it(`${algorithm}: recovers the sources up to order and sign, and inverts the transform`, () => {
-      const f = fastIca.with({ nComponents: 3, algorithm }).fit({ x }, { key: key(1), logs: 'all' })
+      const f = fastIca({ nComponents: 3, algorithm }).fit({ x }, { key: key(1), logs: 'all' })
       const s = toFlat(f.transform(x))
       const cols = [0, 1, 2].map((c) => s.filter((_, i) => i % 3 === c))
       for (let j = 0; j < 3; j++) {
@@ -43,7 +43,7 @@ describe('FastICA', () => {
     })
 
   it('a session shows the deflation finding one component per step', () => {
-    const s = fastIca.with({ nComponents: 3, algorithm: 'deflation' }).session({ x }, { key: key(1), logs: 'all' })
+    const s = fastIca({ nComponents: 3, algorithm: 'deflation' }).session({ x }, { key: key(1), logs: 'all' })
     s.advance({ steps: 1 })
     expect(s.fittedAt(1).params.components.length).toBe(1)
     expect((s.probe(1, 'model/embedding') as number[][])[0]?.length).toBe(1)

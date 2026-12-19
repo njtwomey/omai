@@ -30,7 +30,7 @@ Part of [graph](../graph.md).
 - function `graphFourierTransform`: The graph Fourier transform. `src/lib/graph/spectral.ts:119` `omai-engine/graph`
 - function `gridGraph`: The m-by-n grid. `src/lib/graph/generators.ts:133` `omai-engine/graph`
 - function `heatDiffusion`: Diffuse a signal by the heat kernel: exp(-t L) x. `src/lib/graph/spectral.ts:220` `omai-engine/graph`
-- function `importanceNeighbourhood`: PinSage's importance neighbourhood from random-walk visit counts. `src/lib/graph/visit-counts.ts:192` `omai-engine/graph`
+- function `importanceNeighbourhood`: PinSage's importance neighbourhood from random-walk visit counts. `src/lib/graph/visit-counts.ts:193` `omai-engine/graph`
 - function `johnson`: All-pairs shortest paths by Johnson's algorithm. `src/lib/graph/paths.ts:202` `omai-engine/graph`
 - function `kNearestNeighbourGraph`: The k-nearest-neighbour graph of points. `src/lib/graph/generators.ts:746` `omai-engine/graph`
 - function `kShortestPaths`: k shortest loopless paths. `src/lib/graph/k-shortest-paths.ts:250` `omai-engine/graph`
@@ -66,7 +66,7 @@ Part of [graph](../graph.md).
 - function `subgraphWeisfeilerLehman`: Subgraph Weisfeiler-Lehman over bags of subgraphs. `src/lib/graph/wl-higher.ts:359` `omai-engine/graph`
 - function `topologicalSort`: A topological order of a directed acyclic graph. `src/lib/graph/traversal.ts:689` `omai-engine/graph`
 - function `vf2`: All matchings of a pattern graph into a host graph. `src/lib/graph/isomorphism.ts:693` `omai-engine/graph`
-- function `walkVisitCounts`: Random-walk visit counts from a node (personalised PageRank with restarts). `src/lib/graph/visit-counts.ts:161` `omai-engine/graph`
+- function `walkVisitCounts`: Random-walk visit counts from a node (personalised PageRank with restarts). `src/lib/graph/visit-counts.ts:162` `omai-engine/graph`
 - function `wattsStrogatzGraph`: The Watts-Strogatz small-world graph. `src/lib/graph/generators.ts:501` `omai-engine/graph`
 - function `weisfeilerLehman`: The stable Weisfeiler-Lehman colouring: run refinement until the colour classes stop splitting. `src/lib/graph/isomorphism.ts:162` `omai-engine/graph`
 - function `weisfeilerLehmanJoint`: Joint Weisfeiler-Leman refinement across graphs with canonical colours. `src/lib/graph/isomorphism.ts:251` `omai-engine/graph`
@@ -116,6 +116,6 @@ Part of [graph](../graph.md).
 - algorithm `topologicalSortAlgorithm`: Topological sort (Kahn). `src/lib/graph/traversal.ts:608` `omai-engine/graph`
 - algorithm `vf2Algorithm`: Subgraph matching (VF2), stepped. `src/lib/graph/isomorphism.ts:422` `omai-engine/graph`
 - algorithm `voterModelAlgorithm`: Voter model opinion dynamics. `src/lib/graph/opinion.ts:128` `omai-engine/graph`
-- algorithm `walkVisitAlgorithm`: Random-walk visit counts from a node, one walk a step. `src/lib/graph/visit-counts.ts:103` `omai-engine/graph`
+- algorithm `walkVisitAlgorithm`: Random-walk visit counts from a node, one walk a step. `src/lib/graph/visit-counts.ts:104` `omai-engine/graph`
 - algorithm `weisfeilerLehmanAlgorithm`: Weisfeiler-Lehman colour refinement. `src/lib/graph/isomorphism.ts:99` `omai-engine/graph`
 - algorithm `yenAlgorithm`: Yen's k shortest paths. `src/lib/graph/k-shortest-paths.ts:119` `omai-engine/graph`

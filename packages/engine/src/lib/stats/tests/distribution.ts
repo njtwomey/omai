@@ -5,9 +5,10 @@
  */
 
 import { meanOf, OmaiError, type TestResult, varianceOf } from '../../base/index.ts'
+import { resolveKey } from '../../context/index.ts'
 import type { Distribution } from '../../dists/index.ts'
 import { kolmogorov, logNdtr, ndtr, smirnov } from '../../numerics/special/index.ts'
-import { exponential as expNoise, foldIn, type Key, key as makeKey, normal as normalNoise } from '../../random/index.ts'
+import { exponential as expNoise, foldIn, type Key, normal as normalNoise } from '../../random/index.ts'
 import { item, type TensorLike, toFlat } from '../../tensor/index.ts'
 import { checkCount, chi2Sf, rootAbove, sample, sortedCopy, vec } from '../_util.ts'
 import { kurtosis, skewness } from '../descriptive.ts'
@@ -508,7 +509,7 @@ export function lilliefors(x: TensorLike, options: LillieforsOptions = {}): Test
   }
   if (Number.isNaN(p)) {
     const reps = options.nResamples ?? 10000
-    const root = options.key ?? makeKey(options.seed ?? 0)
+    const root = resolveKey(options, 'lilliefors')
     let count = 0
     for (let r = 0; r < reps; r++) {
       const k = foldIn(root, r)

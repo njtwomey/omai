@@ -6,7 +6,8 @@
  */
 
 import { type Json, logSumExpOf, OmaiError } from '../base/index.ts'
-import { type Key, key as makeKey, normal } from '../random/index.ts'
+import { resolveKey } from '../context/index.ts'
+import { type Key, normal } from '../random/index.ts'
 import {
   abs,
   asTensor,
@@ -176,7 +177,7 @@ export function slicedWasserstein(x: TensorLike, y: TensorLike, options: SlicedO
   let theta: Value
   if (options.projections !== undefined) theta = promoteFloat(options.projections)[0] as Value
   else {
-    const raw = normal(options.key ?? makeKey(0), [d, options.nProjections ?? 50])
+    const raw = normal(resolveKey(options, 'slicedWasserstein'), [d, options.nProjections ?? 50])
     theta = div(raw, norm(raw, 2, 0, true))
   }
   const px = matmul(xv, theta)

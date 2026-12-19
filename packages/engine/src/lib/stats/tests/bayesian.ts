@@ -5,9 +5,10 @@
  */
 
 import { OmaiError, type TestResult } from '../../base/index.ts'
+import { resolveKey } from '../../context/index.ts'
 import { betaBinomial, beta as betaDist, binomial } from '../../dists/index.ts'
 import { betainc } from '../../numerics/special/index.ts'
-import { beta as betaDraws, dirichlet, foldIn, type Key, key as makeKey } from '../../random/index.ts'
+import { beta as betaDraws, dirichlet, foldIn, type Key } from '../../random/index.ts'
 import {
   add,
   argmax,
@@ -254,7 +255,7 @@ export function bayesianAbTest(
   const meanB = aB / (aB + bB)
   const lossB = integrate((y) => dens(pdfB, y) * (meanA * (1 - I(aA + 1, bA, y)) - y * (1 - I(aA, bA, y))), 0, 1)
   const lossA = integrate((x) => dens(pdfA, x) * (meanB * (1 - I(aB + 1, bB, x)) - x * (1 - I(aB, bB, x))), 0, 1)
-  const root = options.key ?? makeKey(options.seed ?? 0)
+  const root = resolveKey(options, 'bayesianAbTest')
   const m = options.nDraws ?? 20000
   checkCount('bayesianAbTest', 'nDraws', m)
   const da = toFlat(betaDraws(foldIn(root, 0), [m], aA, bA))
@@ -402,7 +403,11 @@ export function bayesianSignedRankTest(
   // The prior's pseudo-observation at 0 goes first.
   const z = concat([zeros([1]), d], 0) as Tensor
   const sums = add(reshape(z, [n + 1, 1]), reshape(z, [1, n + 1]))
-  const weights = dirichlet(options.key ?? makeKey(0), concat([full([1], prior), full([n], 1)], 0), samples)
+  const weights = dirichlet(
+    resolveKey(options, 'bayesianSignedRankTest'),
+    concat([full([1], prior), full([n], 1)], 0),
+    samples,
+  )
   // For draw weights w, the probability of a region is w^T M w with M the pairs whose sum falls in it.
   const mass = (pairs: Value): Tensor => sum(mul(matmul(weights, where(pairs as Tensor, 1, 0)), weights), 1) as Tensor
   const left = mass(less(sums, -2 * half))

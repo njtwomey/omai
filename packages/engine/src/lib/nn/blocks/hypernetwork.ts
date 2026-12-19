@@ -6,7 +6,7 @@
 
 import { vmap } from '../../autodiff/index.ts'
 import { OmaiError } from '../../base/index.ts'
-import { foldIn, type Key, key as makeKey } from '../../random/index.ts'
+import { foldIn, type Key } from '../../random/index.ts'
 import {
   asTensor,
   concat,
@@ -25,7 +25,7 @@ import {
 import { ReLU, Tanh } from '../module/activations.ts'
 import { Composite, Sequential } from '../module/containers.ts'
 import { Linear } from '../module/layers.ts'
-import { type ApplyContext, childScope, type Module, type Params, tap } from '../module/module.ts'
+import { type ApplyContext, childScope, initKey, type Module, type Params, tap } from '../module/module.ts'
 
 /** Options of {@link HyperNetwork}. */
 export interface HyperNetworkOptions {
@@ -82,7 +82,7 @@ export class HyperNetwork extends Composite<readonly [Value, Value], Value> {
     const shapes = flat.leaves.map((leaf) => leaf.shape)
     const generated = shapes.reduce((a, s) => a + sizeOf(s), 0)
     if (generated === 0) throw new OmaiError('value', 'HyperNetwork: the target has no parameters')
-    const k = options.key ?? makeKey(0)
+    const k = initKey('HyperNetwork', options.key)
     const layers: Module[] = []
     let from = conditionSize
     for (const [i, width] of hidden.entries()) {

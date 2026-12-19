@@ -5,6 +5,28 @@
  */
 
 import { type Json, OmaiError } from '../../base/index.ts'
+import { resolveKey } from '../../context/index.ts'
+import { type DefinedEstimator, defineEstimator, NOTHING_TO_OBSERVE } from '../../estimator/bases/defined.ts'
+import {
+  NO_CHANNELS,
+  type NoChannels,
+  type PredictChain,
+  type TransformerAnswers,
+} from '../../estimator/bases/observable.ts'
+import {
+  type DirectValue,
+  type ObservableDirectEstimator,
+  observableEstimator,
+} from '../../estimator/bases/observable-direct.ts'
+import type { FitOptions, Fitted, LearnData } from '../../estimator/estimator.ts'
+import {
+  columnOf,
+  fromView,
+  type MatrixView,
+  matrixView,
+  sampleWeightsOf,
+  takeRows,
+} from '../../estimator/validation.ts'
 import { interp } from '../../numerics/interpolate/index.ts'
 import { ndtr, ndtri } from '../../numerics/special/index.ts'
 import { subsample } from '../../random/index.ts'
@@ -12,12 +34,7 @@ import { bool, choice, dict, int, type Space } from '../../space/index.ts'
 import { boxcox, invBoxcox, invYeojohnson, quantile, yeojohnson } from '../../stats/index.ts'
 import { fromStorage, linspace, type Tensor, type TensorLike, toFlat } from '../../tensor/index.ts'
 import type { ChannelTable } from '../../trace/index.ts'
-import { handleZeros, inputNames, keyFor, mapColumns, mapEntries, present, recordedFit } from '../_shared.ts'
-import { type DefinedEstimator, defineEstimator, NOTHING_TO_OBSERVE } from '../bases/defined.ts'
-import { NO_CHANNELS, type NoChannels, type PredictChain, type TransformerAnswers } from '../bases/observable.ts'
-import { type DirectValue, type ObservableDirectEstimator, observableEstimator } from '../bases/observable-direct.ts'
-import type { FitOptions, Fitted, LearnData } from '../estimator.ts'
-import { columnOf, fromView, type MatrixView, matrixView, sampleWeightsOf, takeRows } from '../validation.ts'
+import { handleZeros, inputNames, mapColumns, mapEntries, present } from '../_shared.ts'
 import {
   CENTRED_PREDICT,
   type CentredPredictChannels,
@@ -102,7 +119,7 @@ function observableScaler<H extends object, P extends Json, Q>(spec: {
       defaults: hyper,
       hyperSpace: spec.hyperSpace,
       channels: { fit: NO_CHANNELS, predict: spec.predict },
-      fit: recordedFit(spec.name, (data, h, options) => spec.fit(data, h, options)),
+      fit: (data, h, options) => spec.fit(data, h, options),
       chain: (p, h) => {
         const maps = spec.maps(p, h)
         const d = spec.width(p)
@@ -321,7 +338,7 @@ export function maxAbsScaler(): DefinedEstimator<Record<string, never>, MaxAbsSc
       name: 'max-abs-scaler',
       kind: 'transformer',
       channels: NOTHING_TO_OBSERVE,
-      fit: recordedFit('max-abs-scaler', (data) => {
+      fit: (data) => {
         const m = matrixView(data.x, 'maxAbsScaler', { allowNaN: true })
         const maxAbs: number[] = []
         for (let j = 0; j < m.d; j++) {
@@ -329,7 +346,7 @@ export function maxAbsScaler(): DefinedEstimator<Record<string, never>, MaxAbsSc
           maxAbs.push(Math.max(Math.abs(a), Math.abs(b)))
         }
         return { maxAbs, scale: maxAbs.map((v) => (Number.isNaN(v) ? 1 : handleZeros(v))) }
-      }),
+      },
       methods: (p) =>
         scalerVerbs(
           'maxAbsScaler',
@@ -454,7 +471,7 @@ export function normalizer(hyper: { readonly norm?: RowNorm } = {}): ObservableD
       defaults: { norm: hyper.norm ?? 'l2' },
       hyperSpace: (): Space => dict({ norm: choice(['l1', 'l2', 'max']) }),
       channels: { fit: NO_CHANNELS, predict: NORM_PREDICT },
-      fit: recordedFit('normalizer', (data) => ({ nFeatures: matrixView(data.x, 'normalizer').d })),
+      fit: (data) => ({ nFeatures: matrixView(data.x, 'normalizer').d }),
       chain: (p, h) => (x, step) => {
         const rows = step('rows', () => matrixView(x, 'normalizer', { nFeatures: p.nFeatures }))
         const norms = step('norms', () => rowNorms(rows(), h.norm))
@@ -624,7 +641,7 @@ export function quantileTransformer(
       let m = matrixView(data.x, 'quantileTransformer', { allowNaN: true })
       if (h.nQuantiles < 2) throw new OmaiError('value', 'quantileTransformer: nQuantiles must be at least 2')
       if (m.n > h.subsample) {
-        m = takeRows(m, toFlat(subsample(keyFor(options, 'quantileTransformer'), m.n, h.subsample)))
+        m = takeRows(m, toFlat(subsample(resolveKey(options, 'quantileTransformer'), m.n, h.subsample)))
       }
       const nq = Math.min(h.nQuantiles, m.n)
       const references = toFlat(linspace(0, 1, nq))

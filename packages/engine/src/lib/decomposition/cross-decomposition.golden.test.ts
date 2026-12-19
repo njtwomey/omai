@@ -9,8 +9,8 @@ const est = {
 } as const
 
 goldenSuite('cross-decomposition against scikit-learn', 'methods/decomposition/cross_decomposition', {
-  rotations: ([x, y]) => tensor(plsRegression.with({ nComponents: 2 }).fit({ x, y }).params.xRotations),
-  predict: ([x, y]) => plsRegression.with({ nComponents: 2 }).fit({ x, y }).predict?.(x) ?? tensor([]),
+  rotations: ([x, y]) => tensor(plsRegression({ nComponents: 2 }).fit({ x, y }).params.xRotations),
+  predict: ([x, y]) => plsRegression({ nComponents: 2 }).fit({ x, y }).predict?.(x) ?? tensor([]),
   scores: ([x, y], o) => {
     const variant = o['variant'] as string
     return variant === 'svd'

@@ -7,7 +7,7 @@
 
 import { type Json, OmaiError } from '../base/index.ts'
 import { bocpdAlgorithm, type ConjugateModel } from '../dynamics/filtering/index.ts'
-import type { LearnData } from '../learn/index.ts'
+import type { LearnData } from '../estimator/index.ts'
 import { key as makeKey } from '../random/index.ts'
 import { bool, choice, dict, int, real } from '../space/index.ts'
 import { quantile, variance } from '../stats/index.ts'

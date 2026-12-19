@@ -22,14 +22,15 @@ const base = { nComponents: 6, alpha: 0.05, batchSize: 24, tol: 0, maxNoImprovem
 
 describe('online dictionary learning', () => {
   it('lowers the cost over all the signals as batches arrive, and finds the planted atoms', () => {
-    const f = miniBatchDictionaryLearning
-      .with({ ...base, maxIter: 8, init: 'random', monitor: 'full' })
-      .fit({ x }, { key: key(3), logs: 'all' })
+    const f = miniBatchDictionaryLearning({ ...base, maxIter: 8, init: 'random', monitor: 'full' }).fit(
+      { x },
+      { key: key(3), logs: 'all' },
+    )
     const cost = metricSeries(f.run, 'solver/objective').values
     expect(cost.at(-1) as number).toBeLessThan((cost[1] as number) * 0.7)
     expect(f.params.nSteps).toBe(80)
     expect(f.params.nIter).toBe(8)
-    const long = miniBatchDictionaryLearning.with({ ...base, maxIter: 40, init: 'samples' }).fit({ x }, { key: key(3) })
+    const long = miniBatchDictionaryLearning({ ...base, maxIter: 40, init: 'samples' }).fit({ x }, { key: key(3) })
     expect(dictionaryRecovery(truth, long.params.components).mean).toBeGreaterThan(0.9)
   }, 30_000)
 
@@ -62,12 +63,16 @@ describe('online dictionary learning', () => {
   })
 
   it('stops when the atoms barely move or the smoothed cost stops improving, and not before the first epoch', () => {
-    const f = miniBatchDictionaryLearning
-      .with({ ...base, maxIter: 400, tol: 1e-3, maxNoImprovement: 10, init: 'samples' })
-      .fit({ x }, { key: key(3) })
+    const f = miniBatchDictionaryLearning({
+      ...base,
+      maxIter: 400,
+      tol: 1e-3,
+      maxNoImprovement: 10,
+      init: 'samples',
+    }).fit({ x }, { key: key(3) })
     expect(f.params.nSteps).toBeLessThan(4000)
     expect(f.params.nSteps).toBeGreaterThan(10)
-    const noStop = miniBatchDictionaryLearning.with({ ...base, maxIter: 3 }).fit({ x }, { key: key(3) })
+    const noStop = miniBatchDictionaryLearning({ ...base, maxIter: 3 }).fit({ x }, { key: key(3) })
     expect(noStop.params.nSteps).toBe(30)
   })
 
@@ -78,15 +83,20 @@ describe('online dictionary learning', () => {
       [0, 0, 1],
       [1, 1, 0],
     ]
-    const f = miniBatchDictionaryLearning
-      .with({ nComponents: 5, alpha: 0.1, batchSize: 2, maxIter: 2, tol: 0, maxNoImprovement: null })
-      .fit({ x: flat }, { key: key(0), logs: 'all' })
+    const f = miniBatchDictionaryLearning({
+      nComponents: 5,
+      alpha: 0.1,
+      batchSize: 2,
+      maxIter: 2,
+      tol: 0,
+      maxNoImprovement: null,
+    }).fit({ x: flat }, { key: key(0), logs: 'all' })
     expect(metricSeries(f.run, 'solver/unused').values.some((v) => v > 0)).toBe(true)
     expect(f.params.components.every((a) => Math.hypot(...a) > 0)).toBe(true)
   })
 
   it('transforms, inverts and plays through a session, atoms and usage probed at a batch', () => {
-    const est = miniBatchDictionaryLearning.with({ ...base, maxIter: 4 })
+    const est = miniBatchDictionaryLearning({ ...base, maxIter: 4 })
     const f = est.fit({ x }, { key: key(0) })
     expect(f.transform(x).shape).toEqual([240, 6])
     expect(f.inverseTransform(f.transform(x)).shape).toEqual([240, 20])
@@ -97,8 +107,8 @@ describe('online dictionary learning', () => {
   })
 
   it('has custom starts checked, and states round-trip', () => {
-    expect(() => miniBatchDictionaryLearning.with({ ...base, init: 'custom' }).fit({ x })).toThrow(/dictInit/)
-    expect(() => miniBatchDictionaryLearning.with({ ...base, init: 'custom', dictInit: [[1]] }).fit({ x })).toThrow(
+    expect(() => miniBatchDictionaryLearning({ ...base, init: 'custom' }).fit({ x })).toThrow(/dictInit/)
+    expect(() => miniBatchDictionaryLearning({ ...base, init: 'custom', dictInit: [[1]] }).fit({ x })).toThrow(
       /dictInit/,
     )
     const { state } = runAlgorithm(miniBatchDictionaryLearningAlgorithm(x, truth, { batchSize: 24 }), { maxSteps: 3 })

@@ -5,8 +5,8 @@
  */
 
 import { OmaiError, toRows } from '../base/index.ts'
-import type { MatrixView } from '../learn/index.ts'
-import { matrixView } from '../learn/index.ts'
+import type { MatrixView } from '../estimator/index.ts'
+import { matrixView } from '../estimator/index.ts'
 import { linalg } from '../numerics/index.ts'
 import { fromStorage, matmul, type Tensor, type TensorLike, toArray, toFlat } from '../tensor/index.ts'
 

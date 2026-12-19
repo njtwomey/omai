@@ -2,19 +2,21 @@ import { algorithmRow, describeAlgorithmChannels } from '../../testing/algorithm
 import { key, normal } from '../random/index.ts'
 import { toArray } from '../tensor/index.ts'
 import { adaptiveGraphicalLassoChannels } from './adaptive-graphical-lasso.ts'
-import { graphicalLassoSelectionChannels } from './graph-selection.ts'
-import { graphicalLassoChannels } from './graphical-lasso.ts'
+import {
+  cStepChannels,
+  graphicalLassoChannels,
+  graphicalLassoSelectionChannels,
+  nonlinearShrinkageChannels,
+  poetChannels,
+  selectCovarianceChannels,
+  shrinkageChannels,
+  spectralCleaningChannels,
+} from './channels.ts'
 import * as covariance from './index.ts'
-import { selectCovarianceChannels } from './model-selection.ts'
 import { nearestCorrelationChannels } from './nearest.ts'
 import { climeChannels, neighbourhoodSelectionChannels } from './neighbourhood.ts'
-import { nonlinearShrinkageChannels } from './nonlinear-shrinkage.ts'
-import { poetChannels } from './poet.ts'
 import { glassoNonparanormalChannels } from './rank.ts'
-import { cStepChannels } from './robust.ts'
-import { shrinkageChannels } from './shrinkage.ts'
 import { shrinkagePathChannels, targetShrinkageChannels } from './shrinkage-targets.ts'
-import { spectralCleaningChannels } from './spectral.ts'
 
 const x = toArray(normal(key(1), [20, 3])) as number[][]
 const s = [

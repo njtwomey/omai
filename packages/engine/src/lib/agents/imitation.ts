@@ -7,10 +7,11 @@
  */
 
 import { type Json, meanOf, OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { binaryCrossEntropyWithLogits } from '../losses/index.ts'
 import type { ActivationName, Params } from '../nn/index.ts'
 import { adam, type ParamTree } from '../optim/index.ts'
-import { foldIn, type Key, key as makeKey, randint, uniform } from '../random/index.ts'
+import { foldIn, type Key, randint, uniform } from '../random/index.ts'
 import {
   type Env,
   type NoAgentChannels,
@@ -439,7 +440,7 @@ export function gail<A extends PolicyAction = PolicyAction>(
   const disc = mlpNet(
     [d + k, ...(options.discriminatorHidden ?? [32]), 1],
     'tanh',
-    foldIn(options.key ?? makeKey(0), 77),
+    foldIn(resolveKey(options, 'gail'), 77),
   )
   const opt = adam({ learningRate: options.discriminatorLearningRate ?? 1e-3 })
   const steps = options.discriminatorSteps ?? 5

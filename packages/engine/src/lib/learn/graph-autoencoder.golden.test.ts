@@ -22,6 +22,7 @@ describe('the losses of the graph autoencoders against torch', () => {
       const state = { ...session.state, params: Object.fromEntries(weights.map((w, i) => [String(i), w])) }
       const logged: Decoded = {}
       const ctx = {
+        key: key(1),
         emit: () => {},
         wants: () => true,
         log: (path: string, value: unknown) => {

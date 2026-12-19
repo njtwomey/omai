@@ -6,7 +6,8 @@
  */
 
 import { OmaiError } from '../../base/index.ts'
-import { foldIn, type Key, key as makeKey } from '../../random/index.ts'
+import { resolveKey } from '../../context/index.ts'
+import { foldIn, type Key } from '../../random/index.ts'
 import { greater, mean, mul, primalOf, sliceAxis, type Tensor, toFlat } from '../../tensor/index.ts'
 import type { SbcSimulation } from '../validation/sbc.ts'
 import type { NeuralPosterior } from './npe.ts'
@@ -130,7 +131,7 @@ export function expectedCoverage(
   const levels = options.levels ?? [0.5, 0.8, 0.9, 0.95]
   if (replications < 1 || draws < 1)
     throw new OmaiError('value', 'expectedCoverage: replications and draws must be above 0')
-  const root = options.key ?? makeKey(0)
+  const root = resolveKey(options, 'expectedCoverage')
   const { theta, x } = simulatePairs(problem, foldIn(root, 0), replications)
   const ranks: number[] = []
   for (let r = 0; r < replications; r++) {

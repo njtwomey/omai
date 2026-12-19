@@ -13,16 +13,18 @@ describe('banditAlgorithm', () => {
   it('pulls once per step and runBandit gives what the old hand-written loop gave', () => {
     const agent = ucb1(env)
     const root = key(11)
-    // The loop runBandit was before it became this algorithm.
-    let g = agent.init(foldIn(root, 0))
-    let r = env.reset(foldIn(root, 1))
+    // The loop runBandit runs, written by hand: the run's first state draws from foldIn(root, 0) and step t from
+    // foldIn(foldIn(root, 1), t), the keys a run gives an algorithm.
+    const first = foldIn(root, 0)
+    let g = agent.init(foldIn(first, 0))
+    let r = env.reset(foldIn(first, 1))
     let state = r.state
     let observation = r.observation
     const states: (typeof state)[] = []
     const actions: number[] = []
     const rewards: number[] = []
     for (let t = 0; t < 60; t++) {
-      const k = foldIn(foldIn(root, 2), t)
+      const k = foldIn(foldIn(root, 1), t)
       const action = agent.act(g, observation, foldIn(k, 0))
       const step = env.step(state, action, foldIn(k, 1))
       states.push(state)
@@ -78,7 +80,7 @@ describe('banditAlgorithm', () => {
   })
 
   it('resumes from a JSON checkpoint to the same end', () => {
-    const alg = banditAlgorithm(env, epsilonGreedyBandit(env), { pulls: 50, key: key(2) })
+    const alg = banditAlgorithm(env, epsilonGreedyBandit(env), { pulls: 50 })
     const whole = runAlgorithm(alg, { maxSteps: 100, key: key(2) })
     const half = runAlgorithm(alg, { maxSteps: 20, key: key(2) })
     const stored = viaJson(encodeState(alg, half.state) ?? null)

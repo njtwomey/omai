@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { adaBoostClassifier, baggingClassifier, baggingRegressor, stackingClassifier } from '../ensembles/index.ts'
+import { holding } from '../estimator/estimator.ts'
 import { ransacRegressor } from '../linear/index.ts'
 import { decisionTreeClassifier } from '../trees/index.ts'
 import { dummyClassifier, dummyRegressor } from './dummy.ts'
-import { holding } from './estimator.ts'
 import { oneVsRest } from './multiclass.ts'
 
 describe('holding', () => {

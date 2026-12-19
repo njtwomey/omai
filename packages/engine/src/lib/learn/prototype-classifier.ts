@@ -7,6 +7,14 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { type ClassifierAnswers, NO_CHANNELS, type NoChannels } from '../estimator/bases/observable.ts'
+import {
+  type DirectValue,
+  type ObservableDirectEstimator,
+  observableEstimator,
+} from '../estimator/bases/observable-direct.ts'
+import type { FittedFacts, LearnData, Verbs } from '../estimator/estimator.ts'
+import { encodeLabels, matrixView } from '../estimator/validation.ts'
 import { type PrototypeMetric, prototypeDistances } from '../losses/index.ts'
 import { choice, dict, real } from '../space/index.ts'
 import {
@@ -33,12 +41,7 @@ import {
   toFlat,
   transpose,
 } from '../tensor/index.ts'
-import { recordedFit } from './_shared.ts'
-import { type ClassifierAnswers, NO_CHANNELS, type NoChannels } from './bases/observable.ts'
-import { type DirectValue, type ObservableDirectEstimator, observableEstimator } from './bases/observable-direct.ts'
 import { PROTOTYPE_PREDICT, type PrototypePredictChannels } from './channels.ts'
-import type { FittedFacts, LearnData, Verbs } from './estimator.ts'
-import { encodeLabels, matrixView } from './validation.ts'
 
 /** The hyperparameters of {@link prototypeClassifier}. */
 export interface PrototypeClassifierHyper {
@@ -114,7 +117,7 @@ export function prototypeClassifier(hyper: Partial<PrototypeClassifierHyper> = {
           metric: choice(['sqeuclidean', 'cosine'] as const, { default: h.metric }),
           scale: real(1e-3, 100, { default: h.scale, log: true }),
         }),
-      fit: recordedFit('prototype-classifier', (data: LearnData): PrototypeClassifierParams => {
+      fit: (data: LearnData): PrototypeClassifierParams => {
         if (data.y === undefined) throw new OmaiError('value', 'prototypeClassifier: needs class labels y')
         const m = matrixView(data.x, 'prototypeClassifier')
         const { classes, codes } = encodeLabels(data.y, 'prototypeClassifier', m.n)
@@ -124,7 +127,7 @@ export function prototypeClassifier(hyper: Partial<PrototypeClassifierHyper> = {
         const totals = sum(weighted, 0, true)
         const prototypes = div(matmul(transpose(weighted), x), transpose(totals))
         return { classes: [...classes], prototypes: toArray(prototypes) as number[][] }
-      }),
+      },
       chain: (p, h) => {
         const protos = tensor(p.prototypes)
         const d = protos.shape[1] ?? 0

@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest'
 import { type ChannelRow, describeChannels, type Sum } from '../../testing/channels.ts'
 import { indexedMethods } from '../../testing/observables.ts'
-import type { LearnData } from '../learn/index.ts'
+import type { LearnData } from '../estimator/index.ts'
 import { key, normal } from '../random/index.ts'
 import { toArray } from '../tensor/index.ts'
 import * as kernel from './index.ts'
@@ -54,12 +54,12 @@ const ROWS: readonly ChannelRow[] = [
   row('kernelPassiveAggressive', () => kernel.kernelPassiveAggressive(), two, decision),
   row('kernelPerceptron', () => kernel.kernelPerceptron(), two, decision),
   row('kernelPlsRegression', () => kernel.kernelPlsRegression(), outputs, { sums: support('yMean') }),
-  row('kernelRidge', () => kernel.kernelRidge, outputs, { sums: support('none') }),
+  row('kernelRidge', () => kernel.kernelRidge(), outputs, { sums: support('none') }),
   row('kernelRidgeClassifier', () => kernel.kernelRidgeClassifier({ gamma: 0.3 }), three, decision),
   row('klms', () => kernel.klms(), one),
-  row('krls', () => kernel.krls, one),
+  row('krls', () => kernel.krls(), one),
   row('lssvm', () => kernel.lssvm({ gamma: 0.5 }), two, decision),
-  row('norma', () => kernel.norma, one),
+  row('norma', () => kernel.norma(), one),
   row('qklms', () => kernel.qklms(), one),
 ]
 
@@ -82,7 +82,10 @@ describe('what lies behind a kernel model’s answer', () => {
   })
 
   it('shows the dictionary growing under a live session with the channels on', () => {
-    const live = kernel.krls.withObservables({ fit: { 'solver/dictionarySize': true } }).session(one)
+    const live = kernel
+      .krls()
+      .withObservables({ fit: { 'solver/dictionarySize': true } })
+      .session(one)
     live.advance({ steps: 3 })
     expect(
       live

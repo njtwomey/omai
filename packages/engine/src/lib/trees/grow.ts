@@ -11,9 +11,9 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import type { CallOptions, LearnData } from '../estimator/estimator.ts'
+import { encodeLabels, type MatrixView, matrixView, sampleWeightsOf, targetVector } from '../estimator/validation.ts'
 import { type SplitCandidate, type TreeNode, type TreeRecord, treeRecord } from '../exposition/index.ts'
-import type { FitOptions, LearnData } from '../learn/estimator.ts'
-import { encodeLabels, type MatrixView, matrixView, sampleWeightsOf, targetVector } from '../learn/validation.ts'
 import { foldIn, type Key, permutation } from '../random/index.ts'
 import { tensor, toFlat } from '../tensor/index.ts'
 import { type Algorithm, channelSources, channelWriter, contractSchema, runAlgorithm } from '../trace/index.ts'
@@ -219,7 +219,7 @@ function withoutFound(node: GrownNode): GrownNode {
  * @example
  * ```ts
  * import { growTreeAlgorithm, treeOfState } from 'omai-engine/trees'
- * import { matrixView } from 'omai-engine/learn'
+ * import { matrixView } from 'omai-engine/estimator'
  * import { runAlgorithm } from 'omai-engine/trace'
  * const problem = { x: matrixView([[0], [1], [2], [3]], 'demo'), y: Float64Array.of(0, 0, 1, 1), w: Float64Array.of(1, 1, 1, 1), k: 2, criterion: 'gini' as const, minSamplesLeaf: 1, minWeightLeaf: 0, totalWeight: 4 }
  * const options = { criterion: 'gini' as const, splitter: 'best' as const, minSamplesSplit: 2, minSamplesLeaf: 1, minWeightFractionLeaf: 0, maxFeatures: 'all' as const, minImpurityDecrease: 0 }
@@ -706,7 +706,7 @@ export interface GrownTree {
 export function growTree(
   data: TreeData,
   options: GrowOptions,
-  run: FitOptions & { readonly categorical?: readonly number[] } = {},
+  run: CallOptions & { readonly categorical?: readonly number[] } = {},
 ): GrownTree {
   const problem = splitProblem(data, options, run.categorical)
   const info: TreeInfo = {

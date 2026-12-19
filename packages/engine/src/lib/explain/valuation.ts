@@ -6,10 +6,11 @@
 
 import { grad, hessian } from '../autodiff/index.ts'
 import { meanOf, OmaiError } from '../base/index.ts'
-import { innerFitOptions, keyFor, runOptionsFor } from '../learn/_shared.ts'
-import type { Estimator, FitOptions, LearnData } from '../learn/estimator.ts'
+import { resolveKey } from '../context/index.ts'
+import type { CallOptions, Estimator, FitOptions, LearnData } from '../estimator/estimator.ts'
+import { matrixView, rowsOf, takeData, targetVector } from '../estimator/validation.ts'
+import { innerFitOptions, runOptionsFor } from '../learn/_shared.ts'
 import { type Scorer, type Scoring, scorersOf } from '../learn/scoring.ts'
-import { matrixView, rowsOf, takeData, targetVector } from '../learn/validation.ts'
 import { solve } from '../numerics/linalg/index.ts'
 import { lgamma as logGamma } from '../numerics/special/_kernels.ts'
 import { foldIn, type Key, permutation, uniform } from '../random/index.ts'
@@ -172,7 +173,7 @@ export function tracIn(
 }
 
 /** Options of {@link dataShapley}. */
-export interface DataShapleyOptions extends FitOptions {
+export interface DataShapleyOptions extends CallOptions {
   /** The utility: a scorer on the test data (default the estimator's score). */
   readonly scoring?: Scoring
   /** Permutations (default 100). */
@@ -235,7 +236,7 @@ function dataShapleyRun(
   const nPerm = options.nPermutations ?? 100
   if (!(Number.isInteger(nPerm) && nPerm >= 1)) throw new OmaiError('value', 'dataShapley: nPermutations must be >= 1')
   const empty = options.emptyUtility ?? 0
-  const key = keyFor(options, 'dataShapley')
+  const key = resolveKey(options, 'dataShapley')
   const utility = (idx: readonly number[], opts: FitOptions): number => {
     if (idx.length === 0) return empty
     try {
@@ -258,7 +259,7 @@ function dataShapleyRun(
     ),
     init: () => shapleyStart(n),
     step: (s, ctx) => {
-      const order = toFlat(permutation(foldIn(key, 1 + s.count), n))
+      const order = toFlat(permutation(foldIn(ctx.key, 0), n))
       const marginal = new Float64Array(n)
       let prev = empty
       let truncated = false
@@ -266,7 +267,7 @@ function dataShapleyRun(
         const i = order[t] ?? 0
         let contribution = 0
         if (!truncated) {
-          const v = utility(order.slice(0, t + 1), innerFitOptions(options, foldIn(ctx.key, t), ctx.run))
+          const v = utility(order.slice(0, t + 1), innerFitOptions(options, foldIn(foldIn(ctx.key, 1), t), ctx.run))
           contribution = v - prev
           prev = v
           if (Math.abs(fullUtility - v) <= tol * Math.abs(fullUtility)) truncated = true
@@ -302,7 +303,7 @@ function dataShapleyRun(
  * @example
  * ```ts
  * import { dataShapleyAlgorithm, shapleyEstimates } from 'omai-engine/explain'
- * import { defineEstimator, NOTHING_TO_OBSERVE, rowsOf } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE, rowsOf } from 'omai-engine/estimator'
  * import { runAlgorithm } from 'omai-engine/trace'
  * import { full, item, mean } from 'omai-engine/tensor'
  * const meanModel = defineEstimator(
@@ -337,7 +338,7 @@ export function dataShapleyAlgorithm(
  * @example
  * ```ts
  * import { dataShapley } from 'omai-engine/explain'
- * import { defineEstimator, NOTHING_TO_OBSERVE, rowsOf } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE, rowsOf } from 'omai-engine/estimator'
  * import { full, item, mean } from 'omai-engine/tensor'
  * const meanModel = defineEstimator(
  *   { name: 'mean', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: (d) => ({ m: item(mean(d.y)) }), methods: (p) => ({ predict: (x) => full([rowsOf(x)], p.m) }) },
@@ -494,7 +495,7 @@ export type SubsetUtility = (rows: readonly number[]) => number
  * @example
  * ```ts
  * import { subsetUtility } from 'omai-engine/explain'
- * import { defineEstimator, NOTHING_TO_OBSERVE, rowsOf } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE, rowsOf } from 'omai-engine/estimator'
  * import { full, item, mean } from 'omai-engine/tensor'
  * const meanModel = defineEstimator({ name: 'mean', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: (d) => ({ m: item(mean(d.y)) }), methods: (p) => ({ predict: (x) => full([rowsOf(x)], p.m) }) }, {})
  * const u = subsetUtility(meanModel, { x: [[0], [0]], y: [1, 3] }, { x: [[0]], y: [1] }, { scoring: 'neg_mean_absolute_error' })
@@ -521,7 +522,7 @@ export function subsetUtility(
 }
 
 /** Options of {@link betaShapley}. */
-export interface BetaShapleyOptions extends FitOptions {
+export interface BetaShapleyOptions extends CallOptions {
   /** The Beta(alpha, beta) weights on subset sizes (default 16 and 1, Kwon and Zou's choice; 1 and 1 is Shapley). */
   readonly alpha?: number
   readonly beta?: number
@@ -567,7 +568,7 @@ export function betaShapley(
     const logChoose = logGamma(n) - logGamma(j) - logGamma(n - j + 1)
     return n * Math.exp(logChoose + logBeta(j + b - 1, n - j + a) - logB)
   })
-  const key = keyFor(options, 'betaShapley')
+  const key = resolveKey(options, 'betaShapley')
   const nPerm = options.nPermutations ?? 100
   const sum = new Float64Array(n)
   const sumSq = new Float64Array(n)
@@ -615,7 +616,7 @@ export function dataBanzhaf(
   options: { readonly nSamples?: number; readonly key?: Key } = {},
 ): { readonly values: readonly number[] } {
   if (!(Number.isInteger(n) && n >= 1)) throw new OmaiError('value', 'dataBanzhaf: needs at least one point')
-  const key = options.key ?? keyFor({}, 'dataBanzhaf')
+  const key = resolveKey(options, 'dataBanzhaf')
   const ns = options.nSamples ?? 200
   const inSum = new Float64Array(n)
   const inCount = new Float64Array(n)

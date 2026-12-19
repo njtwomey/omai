@@ -8,8 +8,9 @@
  */
 
 import { type Json, OmaiError, toRows } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import type { DispersionFamily, Link } from '../dists/families/index.ts'
-import { collecting, type MatrixView } from '../learn/index.ts'
+import { collecting, type MatrixView } from '../estimator/index.ts'
 import { cholesky, choSolve, ddot, dgemv, dnrm2, lstsq, pinv, svd, weightedGram } from '../numerics/linalg/index.ts'
 import {
   type GlmProblem as FactoryProblem,
@@ -46,7 +47,7 @@ import {
   type Algorithm,
   type ChannelTable,
   type CountSteps,
-  channels,
+  channelSchema,
   type ObservationOf,
   type RealSteps,
   type RunOptions,
@@ -54,6 +55,7 @@ import {
   stepChannels,
   type TensorSteps,
   toleranceStop,
+  withRole,
 } from '../trace/index.ts'
 import { centre, type Design, interceptFor, matrixTensor, vectorTensor } from './design.ts'
 import { penaltyFactorsOf, projectOutUnpenalised } from './penalty-factor.ts'
@@ -296,7 +298,7 @@ export function solveGlmWith(problem: GlmDesignProblem, config: SpaceValue, opti
     })
   const fit = fitGlm(factory, config, {
     ...(options.maxIter === undefined ? {} : { maxSteps: options.maxIter }),
-    key: options.key ?? key(0),
+    key: resolveKey(options, 'solveGlmWith'),
     ...runOf(options),
     ...(onStep === undefined ? {} : { onStep: stepped }),
   })
@@ -531,10 +533,10 @@ export interface IrlsChannels {
  * ```
  */
 export const irlsChannels: ChannelTable<IrlsChannels> = {
-  objective: stepChannels.real('penalised deviance / (2 sum w)', 'lower'),
-  change: stepChannels.real('largest coefficient change, relative'),
+  objective: stepChannels.real('penalised deviance / (2 sum w)', 'lower', 'objective'),
+  change: stepChannels.real('largest coefficient change, relative', undefined, 'change'),
   halvings: stepChannels.integer('step halvings'),
-  coef: stepChannels.float64('coefficients', 'coefficients'),
+  coef: withRole('param', stepChannels.float64('coefficients', 'coefficients')),
 }
 
 /**
@@ -580,14 +582,7 @@ export function irlsAlgorithm(
   return {
     name: 'irls',
     config: inner.config,
-    schema: channels({
-      metrics: {
-        objective: { description: irlsChannels.objective.description, direction: 'lower', quantity: 'objective' },
-        change: { description: irlsChannels.change.description, quantity: 'change' },
-        halvings: { description: irlsChannels.halvings.description },
-      },
-      tensors: { coef: { role: 'param', description: irlsChannels.coef.description, shape: [d] } },
-    }),
+    schema: channelSchema(irlsChannels),
     init: (k) => toState(inner.init(k)),
     step: (s, ctx) => toState(inner.step(fromState(s), ctx)),
     done: (s, t) =>
@@ -627,14 +622,7 @@ function elasticNetIrlsAlgorithm(problem: GlmDesignProblem, options: SolveOption
       alpha: problem.alpha,
       l1Ratio: problem.l1Ratio,
     } as Json,
-    schema: channels({
-      metrics: {
-        objective: { description: irlsChannels.objective.description, direction: 'lower', quantity: 'objective' },
-        change: { description: irlsChannels.change.description, quantity: 'change' },
-        halvings: { description: irlsChannels.halvings.description },
-      },
-      tensors: { coef: { role: 'param', description: irlsChannels.coef.description, shape: [x.d] } },
-    }),
+    schema: channelSchema(irlsChannels),
     init: () => {
       if (options.start !== undefined) {
         const coef = Float64Array.from(options.start.coef)
@@ -849,7 +837,7 @@ export function solveGlm(problem: GlmDesignProblem, options: SolveOptions = {}):
 /** A penalised GLM without an L1 part by `smoothSolvers`' coordinate descent, which the GLM table does not list. */
 function smoothDescentSolve(problem: GlmDesignProblem, config: SpaceValue, options: SolveOptions): GlmSolution {
   const d = problem.design.x.d
-  const runKey = options.key ?? key(0)
+  const runKey = resolveKey(options, 'smoothDescentSolve')
   const inner = smoothSolvers.make(
     glmSmoothProblem(factoryProblem(problem, options.start)),
     { gradTol: options.tol ?? 1e-8, ...(config as Record<string, SpaceValue>) },

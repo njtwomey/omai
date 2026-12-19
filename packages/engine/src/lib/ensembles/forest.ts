@@ -9,7 +9,6 @@
 
 import { argmaxOf, OmaiError } from '../base/index.ts'
 import { categorical, type Distribution, normal } from '../dists/index.ts'
-import type { Exposition } from '../exposition/index.ts'
 import {
   type Chain,
   type ClassifierAnswers,
@@ -17,10 +16,11 @@ import {
   observable,
   type PredictChain,
   type TransformerAnswers,
-} from '../learn/bases/observable.ts'
-import { type FittedFacts, type LearnData, type Verbs, withDefaultScore } from '../learn/estimator.ts'
+} from '../estimator/bases/observable.ts'
+import { type FittedFacts, type LearnData, type Verbs, withDefaultScore } from '../estimator/estimator.ts'
+import { matrixView, sampleWeightsOf, takeRows } from '../estimator/validation.ts'
+import type { Exposition } from '../exposition/index.ts'
 import { type BalancedBagOptions, balancedBag } from '../learn/preprocessing/resampling.ts'
-import { matrixView, sampleWeightsOf, takeRows } from '../learn/validation.ts'
 import { foldIn, uniform } from '../random/index.ts'
 import { choice, dict, int } from '../space/index.ts'
 import { fromStorage, stack, type Tensor, type TensorLike, take, toFlat } from '../tensor/index.ts'

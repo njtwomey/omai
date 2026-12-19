@@ -11,7 +11,7 @@ import type { TensorLike } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
-  channels,
+  channelSchema,
   type ObservationOf,
   type RealSteps,
   type RunStatus,
@@ -340,7 +340,7 @@ export interface KaplanMeierChannels {
  * ```
  */
 export const kaplanMeierChannels: ChannelTable<KaplanMeierChannels> = {
-  time: stepChannels.real('the time of the subject just taken'),
+  time: stepChannels.real('the time of the subject just taken', undefined, 'progress'),
   survival: stepChannels.real('the estimated probability of surviving past that time'),
   atRisk: stepChannels.real('the subjects still at risk at that time (all those left to take, without late entry)'),
   standardError: stepChannels.real("Greenwood's standard error of the survival estimate, while it is defined"),
@@ -393,16 +393,7 @@ export function kaplanMeierAlgorithm(
   return {
     name: 'kaplan-meier',
     config: { n: sample.n },
-    schema: channels({
-      metrics: {
-        time: { description: kaplanMeierChannels.time.description, quantity: 'progress' },
-        survival: { description: kaplanMeierChannels.survival.description },
-        atRisk: { description: kaplanMeierChannels.atRisk.description },
-        standardError: { description: kaplanMeierChannels.standardError.description },
-        events: { description: kaplanMeierChannels.events.description },
-        censored: { description: kaplanMeierChannels.censored.description },
-      },
-    }),
+    schema: channelSchema(kaplanMeierChannels),
     init: () => ({
       i: 0,
       n: sample.n,

@@ -6,6 +6,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { normal as gaussian } from '../dists/index.ts'
+import type { LearnData } from '../estimator/estimator.ts'
 import { gaussianKl, gaussianLogLikelihood, negativeElbo } from '../losses/index.ts'
 import {
   type ApplyContext,
@@ -18,6 +19,8 @@ import {
   Tanh,
   type TrainState,
 } from '../nn/index.ts'
+import { heldOutRows } from '../nn/trainer/rows.ts'
+import type { TrainerSettings } from '../nn/trainer/trainer.ts'
 import { foldIn, type Key } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
 import {
@@ -34,9 +37,6 @@ import {
   type TensorLike,
   type Value,
 } from '../tensor/index.ts'
-import { heldOut } from './bases/_trainer.ts'
-import type { TrainerSettings } from './bases/trainer.ts'
-import type { LearnData } from './estimator.ts'
 
 /** The mean squared reconstruction error of the rows of `x`, over every entry. */
 export const errorOf = (x: TensorLike, rebuilt: TensorLike): number =>
@@ -191,7 +191,7 @@ export const settingsOf = (h: AutoencodingTraining, data: LearnData): TrainerSet
   return {
     learningRate: h.learningRate,
     epochs: h.epochs,
-    batchSize: Math.min(h.batchSize ?? 100, n - heldOut(n, h.validationFraction)),
+    batchSize: Math.min(h.batchSize ?? 100, n - heldOutRows(n, h.validationFraction)),
     ...(h.schedule === undefined ? {} : { schedule: h.schedule }),
     ...(h.steps === undefined ? {} : { steps: h.steps }),
     ...(h.clipNorm === undefined ? {} : { clipNorm: h.clipNorm }),

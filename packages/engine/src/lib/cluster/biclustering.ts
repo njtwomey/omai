@@ -7,7 +7,8 @@
  */
 
 import { OmaiError, toRows } from '../base/index.ts'
-import { type Chain, matrixView, NO_CHANNELS, type NoAnswers, type NoChannels, observable } from '../learn/index.ts'
+import { type Chain, matrixView, NO_CHANNELS, type NoAnswers, type NoChannels, observable } from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { choice, dict, int } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
 import { type Algorithm, type Contract, defineContract, derived } from '../trace/index.ts'
@@ -149,68 +150,65 @@ export interface SpectralCoclusteringHyper {
  * ```ts
  * import { consensusScore, spectralCoclustering } from 'omai-engine/cluster'
  * const x = [[9, 8, 0, 1], [8, 9, 1, 0], [0, 1, 9, 8], [1, 0, 8, 9]]
- * const f = spectralCoclustering.with({ nClusters: 2 }).fit({ x })
+ * const f = spectralCoclustering({ nClusters: 2 }).fit({ x })
  * consensusScore(f.params, { rows: [[1, 1, 0, 0], [0, 0, 1, 1]], columns: [[1, 1, 0, 0], [0, 0, 1, 1]] }) // => 1
  * ```
  */
-export const spectralCoclustering: Biclusterer<
-  SpectralCoclusteringHyper,
-  LloydState,
-  BiclusterParams,
-  BiclusterVerbs,
-  LloydFitChannels,
-  BiclusterPath
-> = observable<
-  SpectralCoclusteringHyper,
-  LloydState,
-  BiclusterParams,
-  BiclusterVerbs,
-  BiclusterPath,
-  NoAnswers,
-  LloydFitChannels,
-  NoChannels
->({
-  name: 'cluster/spectral-coclustering',
-  kind: 'other',
-  defaults: { nClusters: 3, svdMethod: 'exact', nSvdVecs: null, nInit: 10, init: 'k-means++' },
-  hyperSpace: (h) =>
-    dict({
-      nClusters: int(2, 50, { default: h.nClusters, label: 'biclusters' }),
-      svdMethod: choice(['exact', 'randomized'] as const, { default: h.svdMethod, label: 'SVD method' }),
-      nInit: int(1, 50, { default: h.nInit, label: 'k-means starts' }),
-    }),
-  // Widened: the contract labels paths of its own.
-  algorithm: (data, h, key): Algorithm<LloydState> =>
-    spectralCoclusteringAlgorithm(
-      rowsOfMatrix(data.x, 'spectralCoclustering'),
-      h.nClusters,
-      { svdMethod: h.svdMethod, nSvdVecs: h.nSvdVecs, nInit: h.nInit, init: h.init },
-      key,
-    ),
-  maxSteps: () => 300,
-  contract: (data): Contract<LloydState, BiclusterPath> => {
-    const n = matrixView(data.x, 'spectralCoclustering').n
-    return labelPaths<LloydState>((s) => ({ rows: s.labels.slice(0, n), columns: s.labels.slice(n) }))
-  },
-  params: (s, data, h) => {
-    const n = matrixView(data.x, 'spectralCoclustering').n
-    const rowLabels = s.labels.slice(0, n)
-    const columnLabels = s.labels.slice(n)
-    const indicators = (labels: number[]): boolean[][] =>
-      Array.from({ length: h.nClusters }, (_, c) => labels.map((l) => l === c))
-    return {
-      rowLabels,
-      columnLabels,
-      rows: indicators(rowLabels),
-      columns: indicators(columnLabels),
-      nRowClusters: h.nClusters,
-      nColumnClusters: h.nClusters,
-    }
-  },
-  channels: { fit: LLOYD_FIT, predict: NO_CHANNELS },
-  chain: () => noAnswers,
-  verbs: (p) => biclusterVerbs(p),
-})
+export const spectralCoclustering: EstimatorFactory<
+  Biclusterer<SpectralCoclusteringHyper, LloydState, BiclusterParams, BiclusterVerbs, LloydFitChannels, BiclusterPath>
+> = estimatorFactory(
+  observable<
+    SpectralCoclusteringHyper,
+    LloydState,
+    BiclusterParams,
+    BiclusterVerbs,
+    BiclusterPath,
+    NoAnswers,
+    LloydFitChannels,
+    NoChannels
+  >({
+    name: 'cluster/spectral-coclustering',
+    kind: 'other',
+    defaults: { nClusters: 3, svdMethod: 'exact', nSvdVecs: null, nInit: 10, init: 'k-means++' },
+    hyperSpace: (h) =>
+      dict({
+        nClusters: int(2, 50, { default: h.nClusters, label: 'biclusters' }),
+        svdMethod: choice(['exact', 'randomized'] as const, { default: h.svdMethod, label: 'SVD method' }),
+        nInit: int(1, 50, { default: h.nInit, label: 'k-means starts' }),
+      }),
+    // Widened: the contract labels paths of its own.
+    algorithm: (data, h, key): Algorithm<LloydState> =>
+      spectralCoclusteringAlgorithm(
+        rowsOfMatrix(data.x, 'spectralCoclustering'),
+        h.nClusters,
+        { svdMethod: h.svdMethod, nSvdVecs: h.nSvdVecs, nInit: h.nInit, init: h.init },
+        key,
+      ),
+    maxSteps: () => 300,
+    contract: (data): Contract<LloydState, BiclusterPath> => {
+      const n = matrixView(data.x, 'spectralCoclustering').n
+      return labelPaths<LloydState>((s) => ({ rows: s.labels.slice(0, n), columns: s.labels.slice(n) }))
+    },
+    params: (s, data, h) => {
+      const n = matrixView(data.x, 'spectralCoclustering').n
+      const rowLabels = s.labels.slice(0, n)
+      const columnLabels = s.labels.slice(n)
+      const indicators = (labels: number[]): boolean[][] =>
+        Array.from({ length: h.nClusters }, (_, c) => labels.map((l) => l === c))
+      return {
+        rowLabels,
+        columnLabels,
+        rows: indicators(rowLabels),
+        columns: indicators(columnLabels),
+        nRowClusters: h.nClusters,
+        nColumnClusters: h.nClusters,
+      }
+    },
+    channels: { fit: LLOYD_FIT, predict: NO_CHANNELS },
+    chain: () => noAnswers,
+    verbs: (p) => biclusterVerbs(p),
+  }),
+)
 
 /** Hyperparameters of {@link spectralBiclustering}. */
 export interface SpectralBiclusteringHyper {
@@ -236,80 +234,84 @@ export interface SpectralBiclusteringHyper {
  * ```ts
  * import { spectralBiclustering } from 'omai-engine/cluster'
  * const x = [[1, 1, 5, 5], [1, 1, 5, 5], [8, 8, 2, 2], [8, 8, 2, 2]]
- * spectralBiclustering.with({ nClusters: [2, 2], nComponents: 2, nBest: 1 }).fit({ x }).params.rows.length // => 4
+ * spectralBiclustering({ nClusters: [2, 2], nComponents: 2, nBest: 1 }).fit({ x }).params.rows.length // => 4
  * ```
  */
-export const spectralBiclustering: Biclusterer<
-  SpectralBiclusteringHyper,
-  BiclusteringState,
-  BiclusterParams,
-  BiclusterVerbs,
-  BiclusteringFitChannels,
-  BiclusterPath
-> = observable<
-  SpectralBiclusteringHyper,
-  BiclusteringState,
-  BiclusterParams,
-  BiclusterVerbs,
-  BiclusterPath,
-  NoAnswers,
-  BiclusteringFitChannels,
-  NoChannels
->({
-  name: 'cluster/spectral-biclustering',
-  kind: 'other',
-  defaults: {
-    nClusters: 3,
-    method: 'bistochastic',
-    nComponents: 6,
-    nBest: 3,
-    svdMethod: 'exact',
-    nSvdVecs: null,
-    nInit: 10,
-    init: 'k-means++',
-  },
-  hyperSpace: (h) =>
-    dict({
-      ...(typeof h.nClusters === 'number'
-        ? { nClusters: int(1, 50, { default: h.nClusters, label: 'row and column clusters' }) }
-        : {}),
-      method: choice(['bistochastic', 'scale', 'log'] as const, { default: h.method, label: 'normalisation' }),
-      nComponents: int(1, 50, { default: h.nComponents, label: 'singular vectors' }),
-      nBest: int(1, 50, { default: h.nBest, label: 'vectors kept' }),
-      nInit: int(1, 50, { default: h.nInit, label: 'k-means starts' }),
-    }),
-  // Widened: the contract labels paths of its own.
-  algorithm: (data, h, key): Algorithm<BiclusteringState> =>
-    spectralBiclusteringAlgorithm(
-      rowsOfMatrix(data.x, 'spectralBiclustering'),
-      h.nClusters,
-      {
-        method: h.method,
-        nComponents: h.nComponents,
-        nBest: h.nBest,
-        svdMethod: h.svdMethod,
-        nSvdVecs: h.nSvdVecs,
-        nInit: h.nInit,
-        init: h.init,
-      },
-      key,
-    ),
-  maxSteps: () => 600,
-  contract: (): Contract<BiclusteringState, BiclusterPath> =>
-    labelPaths<BiclusteringState>((s) => ({ rows: s.rows.labels, columns: s.columns.labels })),
-  params: (s, _data, h) => {
-    const [kr, kc] = typeof h.nClusters === 'number' ? [h.nClusters, h.nClusters] : h.nClusters
-    const { rows, columns } = checkerboard(s.rows.labels, s.columns.labels, kr, kc)
-    return {
-      rowLabels: s.rows.labels,
-      columnLabels: s.columns.labels,
-      rows: rows as boolean[][],
-      columns: columns as boolean[][],
-      nRowClusters: kr,
-      nColumnClusters: kc,
-    }
-  },
-  channels: { fit: BICLUSTERING_FIT, predict: NO_CHANNELS },
-  chain: () => noAnswers,
-  verbs: (p) => biclusterVerbs(p),
-})
+export const spectralBiclustering: EstimatorFactory<
+  Biclusterer<
+    SpectralBiclusteringHyper,
+    BiclusteringState,
+    BiclusterParams,
+    BiclusterVerbs,
+    BiclusteringFitChannels,
+    BiclusterPath
+  >
+> = estimatorFactory(
+  observable<
+    SpectralBiclusteringHyper,
+    BiclusteringState,
+    BiclusterParams,
+    BiclusterVerbs,
+    BiclusterPath,
+    NoAnswers,
+    BiclusteringFitChannels,
+    NoChannels
+  >({
+    name: 'cluster/spectral-biclustering',
+    kind: 'other',
+    defaults: {
+      nClusters: 3,
+      method: 'bistochastic',
+      nComponents: 6,
+      nBest: 3,
+      svdMethod: 'exact',
+      nSvdVecs: null,
+      nInit: 10,
+      init: 'k-means++',
+    },
+    hyperSpace: (h) =>
+      dict({
+        ...(typeof h.nClusters === 'number'
+          ? { nClusters: int(1, 50, { default: h.nClusters, label: 'row and column clusters' }) }
+          : {}),
+        method: choice(['bistochastic', 'scale', 'log'] as const, { default: h.method, label: 'normalisation' }),
+        nComponents: int(1, 50, { default: h.nComponents, label: 'singular vectors' }),
+        nBest: int(1, 50, { default: h.nBest, label: 'vectors kept' }),
+        nInit: int(1, 50, { default: h.nInit, label: 'k-means starts' }),
+      }),
+    // Widened: the contract labels paths of its own.
+    algorithm: (data, h, key): Algorithm<BiclusteringState> =>
+      spectralBiclusteringAlgorithm(
+        rowsOfMatrix(data.x, 'spectralBiclustering'),
+        h.nClusters,
+        {
+          method: h.method,
+          nComponents: h.nComponents,
+          nBest: h.nBest,
+          svdMethod: h.svdMethod,
+          nSvdVecs: h.nSvdVecs,
+          nInit: h.nInit,
+          init: h.init,
+        },
+        key,
+      ),
+    maxSteps: () => 600,
+    contract: (): Contract<BiclusteringState, BiclusterPath> =>
+      labelPaths<BiclusteringState>((s) => ({ rows: s.rows.labels, columns: s.columns.labels })),
+    params: (s, _data, h) => {
+      const [kr, kc] = typeof h.nClusters === 'number' ? [h.nClusters, h.nClusters] : h.nClusters
+      const { rows, columns } = checkerboard(s.rows.labels, s.columns.labels, kr, kc)
+      return {
+        rowLabels: s.rows.labels,
+        columnLabels: s.columns.labels,
+        rows: rows as boolean[][],
+        columns: columns as boolean[][],
+        nRowClusters: kr,
+        nColumnClusters: kc,
+      }
+    },
+    channels: { fit: BICLUSTERING_FIT, predict: NO_CHANNELS },
+    chain: () => noAnswers,
+    verbs: (p) => biclusterVerbs(p),
+  }),
+)

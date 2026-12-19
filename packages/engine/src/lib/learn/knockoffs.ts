@@ -8,22 +8,24 @@
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
+import { matrixView, targetVector } from '../estimator/validation.ts'
 import { cholesky, dgemm, eigh, solve } from '../numerics/linalg/index.ts'
 import { lassoCoordinateDescent } from '../optim/sparse.ts'
-import { type Key, key as makeKey, normal } from '../random/index.ts'
+import { type Key, normal } from '../random/index.ts'
 import { empiricalCovariance } from '../stats/index.ts'
 import { fromStorage, primalOf, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
-  channels,
+  channelSchema,
   type ObservationOf,
   type RealSteps,
   runAlgorithm,
   stepChannels,
   type TensorSteps,
+  withRole,
 } from '../trace/index.ts'
-import { matrixView, targetVector } from './validation.ts'
 
 const flat = (v: Parameters<typeof primalOf>[0]): Float64Array => Float64Array.from(toFlat(primalOf(v)))
 const square = (data: ArrayLike<number>, p: number): Tensor => fromStorage(Float64Array.from(data), [p, p], 'float64')
@@ -87,9 +89,9 @@ export interface KnockoffScaleChannels {
  * ```
  */
 export const knockoffScaleChannels: ChannelTable<KnockoffScaleChannels> = {
-  total: stepChannels.real('sum of the scales (to be maximised)'),
-  change: stepChannels.real('largest change in a scale during the sweep'),
-  s: stepChannels.float64('the knockoff scale', 'variables'),
+  total: stepChannels.real('sum of the scales (to be maximised)', undefined, 'objective'),
+  change: stepChannels.real('largest change in a scale during the sweep', undefined, 'change'),
+  s: withRole('param', stepChannels.float64('the knockoff scale', 'variables')),
 }
 
 /**
@@ -123,13 +125,7 @@ export function knockoffScaleAlgorithm(
   return {
     name: 'knockoff-scale',
     config: { p, maxSweeps: options.maxSweeps ?? 20 } as Json,
-    schema: channels({
-      metrics: {
-        total: { description: knockoffScaleChannels.total.description, quantity: 'objective' },
-        change: { description: knockoffScaleChannels.change.description, quantity: 'change' },
-      },
-      tensors: { s: { role: 'param', description: knockoffScaleChannels.s.description } },
-    }),
+    schema: channelSchema(knockoffScaleChannels),
     init: () => ({ s: equicorrelatedScale(sigma, shrink), sweep: 0, change: Number.POSITIVE_INFINITY }),
     step: (st) => {
       const s = [...st.s]
@@ -268,7 +264,7 @@ export function gaussianKnockoffs(x: TensorLike, options: GaussianKnockoffOption
   // Conditional mean: mu + (x - mu)(I - A).
   const centred = Float64Array.from(m.data, (val, k) => val - (mean[k % p] ?? 0))
   const shift = dgemm(centred, a, n, p, p)
-  const z = Float64Array.from(toFlat(normal(options.key ?? makeKey(0), [n * p])))
+  const z = Float64Array.from(toFlat(normal(resolveKey(options, 'gaussianKnockoffs'), [n * p])))
   const noise = dgemm(z, chol, n, p, p, { transposeB: true })
   const out = new Float64Array(n * p)
   for (let k = 0; k < n * p; k++) out[k] = (mean[k % p] ?? 0) + (centred[k] ?? 0) - (shift[k] ?? 0) + (noise[k] ?? 0)

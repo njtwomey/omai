@@ -11,6 +11,7 @@
 
 import { maxOf, OmaiError } from '../base/index.ts'
 import { initialCentres, lloydAlgorithm } from '../cluster/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { analyticObjective, type SmoothProblem, slotAlgorithm, smoothSolverConfig } from '../optim/index.ts'
 import { foldIn, type Key, key as makeKey } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
@@ -363,7 +364,7 @@ export function learnedShapeletsAlgorithm(
   options: LearnedShapeletsOptions = {},
 ): Algorithm<LearnedShapeletsState, keyof LearnedShapeletsChannels> {
   const s = shapeOf(data, options)
-  const k = options.key ?? makeKey(0)
+  const k = resolveKey(options, 'learnedShapeletsAlgorithm')
   const problem = learnedShapeletProblem(data, options, options.start ?? initialShapelets(data, options, foldIn(k, 1)))
   const solver = options.solver ?? learnedShapeletSolver
   return slotAlgorithm<LearnedShapeletsState>({
@@ -447,7 +448,7 @@ export function fitLearnedShapelets(
   const s = shapeOf(data, options)
   const run = runAlgorithm(learnedShapeletsAlgorithm(data, options), {
     maxSteps,
-    key: foldIn(options.key ?? makeKey(0), 2),
+    key: foldIn(resolveKey(options, 'fitLearnedShapelets'), 2),
     ...traceTarget(options),
   })
   const p = run.state.parameters

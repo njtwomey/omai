@@ -531,7 +531,7 @@ export function steinGoodnessOfFit(
   for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (i !== j) stat += u[i * n + j] ?? 0
   stat /= n
   const total = options.nBootstrap ?? 500
-  const key = options.key ?? resolveKey({}, 'steinGoodnessOfFit')
+  const key = resolveKey(options, 'steinGoodnessOfFit')
   const run = runAlgorithm(bootstrapAlgorithm(u, n, total), {
     ...traceTarget(options),
     key,

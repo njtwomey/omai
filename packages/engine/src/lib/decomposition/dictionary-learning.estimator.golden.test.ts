@@ -12,15 +12,13 @@ describe('dictionaryLearning against scikit-learn dict_learning', () => {
     it(c.name, () => {
       const x = decode(c.inputs[0]) as Tensor
       const p = c.params as Record<string, unknown>
-      const fit = dictionaryLearning
-        .with({
-          nComponents: 5,
-          alpha: p['alpha'] as number,
-          maxIter: p['maxIter'] as number,
-          tol: 0,
-          fitAlgorithm: p['fitAlgorithm'] as SparseCodeAlgorithm,
-        })
-        .fit({ x })
+      const fit = dictionaryLearning({
+        nComponents: 5,
+        alpha: p['alpha'] as number,
+        maxIter: p['maxIter'] as number,
+        tol: 0,
+        fitAlgorithm: p['fitAlgorithm'] as SparseCodeAlgorithm,
+      }).fit({ x })
       if (c.fn === 'batchDictionary') expectMatches(tensor(fit.params.components), c.output, c.rtol, c.atol, c.name)
       else if (c.fn === 'batchCode') expectMatches(tensor(fit.params.codes), c.output, c.rtol, c.atol, c.name)
       else {

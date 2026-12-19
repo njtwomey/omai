@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { defineEstimator, NOTHING_TO_OBSERVE } from '../estimator/bases/defined.ts'
+import { rowsOf } from '../estimator/validation.ts'
+import { key } from '../random/index.ts'
 import { full, sum, toFlat } from '../tensor/index.ts'
 import {
   channels,
@@ -10,10 +13,8 @@ import {
   type TraceSchema,
   validateAgainstSchema,
 } from '../trace/index.ts'
-import { defineEstimator, NOTHING_TO_OBSERVE } from './bases/defined.ts'
 import { eliminationSchedules } from './feature-selection-options.ts'
 import { rfe, rfeAlgorithm, rfecv, rfecvAlgorithm } from './feature-selection-wrappers.ts'
-import { rowsOf } from './validation.ts'
 
 const viaJson = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T
 const policy = {
@@ -120,7 +121,7 @@ describe('rfecvAlgorithm', () => {
   const options = { cv: 2, scoring: 'neg_mean_squared_error' as const }
 
   it('scores one fold per step, then eliminates to the chosen count, and resumes', () => {
-    const alg = rfecvAlgorithm(bySum, d, options)
+    const alg = rfecvAlgorithm(bySum, d, options, key(0))
     const rec = recorder()
     const whole = runAlgorithm(alg, { maxSteps: 10, tracer: rec, policy })
     expect(whole.steps).toBe(3)
@@ -136,7 +137,7 @@ describe('rfecvAlgorithm', () => {
 
   it('lists in its run event every path it writes', () => {
     const rec = recorder()
-    runAlgorithm(rfecvAlgorithm(bySum, d, options), { maxSteps: 10, tracer: rec, policy: observablePolicy })
+    runAlgorithm(rfecvAlgorithm(bySum, d, options, key(0)), { maxSteps: 10, tracer: rec, policy: observablePolicy })
     for (const run of rec.events.flatMap((e) => (e.type === 'run' ? [e] : []))) {
       const own = rec.events.filter((e) => e.runId === run.runId)
       expect(validateAgainstSchema(own, channels(run.channels as Partial<TraceSchema>))).toEqual([])

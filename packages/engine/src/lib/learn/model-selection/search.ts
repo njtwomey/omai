@@ -5,6 +5,9 @@
  */
 
 import { type Json, meanOf, OmaiError, varianceOf } from '../../base/index.ts'
+import { resolveKey } from '../../context/index.ts'
+import type { CallOptions, Estimator, Fitted, Hyper, LearnData } from '../../estimator/estimator.ts'
+import { takeData } from '../../estimator/validation.ts'
 import { crossValidationCurve, type Explained, type Exposition, searchTrials } from '../../exposition/index.ts'
 import { foldIn, permutation } from '../../random/index.ts'
 import { type Space, sample } from '../../space/index.ts'
@@ -14,7 +17,7 @@ import {
   type ChannelTable,
   type Contract,
   type CountSteps,
-  channels,
+  channelSchema,
   defineContract,
   type ObservationOf,
   type RealSteps,
@@ -28,10 +31,8 @@ import {
   valueTypes,
   withContract,
 } from '../../trace/index.ts'
-import { innerFitOptions, keyFor, runOptionsFor } from '../_shared.ts'
-import type { Estimator, FitOptions, Fitted, Hyper, LearnData } from '../estimator.ts'
+import { innerFitOptions, runOptionsFor } from '../_shared.ts'
 import { type Scoring, scorersOf } from '../scoring.ts'
-import { takeData } from '../validation.ts'
 import { candidateOf, withCandidate } from './_candidate.ts'
 import { scoreRecordFromJson, scoreRecordToJson, scoresFromJson, scoresToJson } from './_state.ts'
 import { type CvOption, checkCv, crossValidate, splitInputOf } from './cross-validation.ts'
@@ -116,7 +117,7 @@ export function parameterSampler(
 }
 
 /** Options of the searches. */
-export interface SearchOptions extends FitOptions {
+export interface SearchOptions extends CallOptions {
   readonly cv?: CvOption
   /** One or several scorers (default the estimator's `score`). */
   readonly scoring?: Scoring
@@ -205,7 +206,7 @@ export const evaluateCandidatesChannels: ChannelTable<EvaluateCandidatesChannels
   'search/score': stepChannels.real(searchContract['search/score'].description, 'higher'),
   'search/best': stepChannels.real(searchContract['search/best'].description, 'higher'),
   'search/bestIndex': stepChannels.real(searchContract['search/bestIndex'].description),
-  candidate: stepChannel('a candidate was evaluated', valueTypes.record({ index: valueTypes.integer() })),
+  candidate: stepChannel('a candidate was evaluated', valueTypes.record({ index: valueTypes.integer('number') })),
 }
 
 function evaluateRun(
@@ -218,10 +219,10 @@ function evaluateRun(
   readonly folds: Fold[]
   readonly scorerNames: string[]
   readonly refitBy: string
-  readonly key: ReturnType<typeof keyFor>
+  readonly key: ReturnType<typeof resolveKey>
 } {
   if (candidates.length === 0) throw new OmaiError('value', 'search: no candidates')
-  const key = keyFor(options, 'search')
+  const key = resolveKey(options, 'search')
   const splitter = checkCv(options.cv, estimator)
   const folds = splitIndices(splitter, splitInputOf(data, options.groups), foldIn(key, 0))
   // Every candidate sees the same folds.
@@ -239,18 +240,7 @@ function evaluateRun(
   const algorithm: Algorithm<SearchState, SearchPath> = {
     name: 'search',
     config: { estimator: estimator.name, candidates: candidates.length, folds: folds.length },
-    schema: withContract(
-      channels({
-        metrics: {
-          mean: { description: `the mean test ${refitBy} of the candidate`, direction: 'higher' },
-          best: { description: evaluateCandidatesChannels.best.description, direction: 'higher' },
-        },
-        messages: {
-          candidate: { description: evaluateCandidatesChannels.candidate.description, payload: { index: 'number' } },
-        },
-      }),
-      searchContract,
-    ),
+    schema: withContract(channelSchema(evaluateCandidatesChannels), searchContract),
     init: () => ({ rows: [] }),
     step: (s, ctx) => {
       const index = s.rows.length
@@ -320,7 +310,7 @@ function evaluateRun(
  * @example
  * ```ts
  * import { evaluateCandidatesAlgorithm } from 'omai-engine/learn/model-selection'
- * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
  * import { runAlgorithm } from 'omai-engine/trace'
  * import { full } from 'omai-engine/tensor'
  * const constant = defineEstimator({ name: 'c', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: (_, h) => ({ predict: (x) => full([x.shape[0]], h.c) }) }, { c: 0 })
@@ -350,7 +340,7 @@ export function evaluateCandidatesAlgorithm(
  * @example
  * ```ts
  * import { evaluateCandidates } from 'omai-engine/learn/model-selection'
- * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
  * import { full } from 'omai-engine/tensor'
  * const constant = defineEstimator({ name: 'c', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: (_, h) => ({ predict: (x) => full([x.shape[0]], h.c) }) }, { c: 0 })
  * const r = evaluateCandidates(constant, [{ c: 0 }, { c: 2 }], { x: [[0], [1]], y: [2, 2] }, { cv: 2, scoring: 'neg_mean_absolute_error' })
@@ -415,7 +405,7 @@ export function evaluateCandidates<F extends Fitted = Fitted>(
  * @example
  * ```ts
  * import { gridSearchCV } from 'omai-engine/learn/model-selection'
- * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
  * import { full } from 'omai-engine/tensor'
  * const constant = defineEstimator({ name: 'c', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: (_, h) => ({ predict: (x) => full([x.shape[0]], h.c) }) }, { c: 0 })
  * const r = gridSearchCV(constant, { c: [0, 1, 2, 3] }, { x: [[0], [1], [2]], y: [1, 1, 1] }, { cv: 3, scoring: 'neg_mean_squared_error' })
@@ -504,7 +494,7 @@ function searchExposition(result: SearchResult, method: string): Exposition[] {
  * @example
  * ```ts
  * import { randomizedSearchCV } from 'omai-engine/learn/model-selection'
- * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
  * import { full } from 'omai-engine/tensor'
  * const constant = defineEstimator({ name: 'c', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: (_, h) => ({ predict: (x) => full([x.shape[0]], h.c) }) }, { c: 0 })
  * const r = randomizedSearchCV(constant, { c: [0, 1, 2] }, { x: [[0], [1]], y: [1, 1] }, { cv: 2, nIter: 3, scoring: 'neg_mean_absolute_error' })
@@ -519,13 +509,13 @@ export function randomizedSearchCV<F extends Fitted = Fitted>(
 ): Explained<SearchResult<F>> {
   const space = distributions ?? estimator.hyperSpace
   if (space === undefined) throw new OmaiError('value', `randomizedSearchCV: ${estimator.name} declares no hyperSpace`)
-  const candidates = parameterSampler(space, options.nIter ?? 10, foldIn(keyFor(options, 'randomizedSearchCV'), 0))
+  const candidates = parameterSampler(space, options.nIter ?? 10, foldIn(resolveKey(options, 'randomizedSearchCV'), 0))
   const result = evaluateCandidates(estimator, candidates, data, options)
   return { ...result, exposition: searchExposition(result, 'random') }
 }
 
 /** Options of {@link nestedCrossValidation}. */
-export interface NestedOptions extends FitOptions {
+export interface NestedOptions extends CallOptions {
   /** The outer splitter (default 5 folds). */
   readonly outerCv?: CvOption
   /** The inner splitter used by the search on each outer training set (default 3 folds). */
@@ -612,7 +602,7 @@ function nestedRun(
   data: LearnData,
   options: NestedOptions,
 ): { readonly algorithm: Algorithm<NestedState, NestedPath>; readonly folds: readonly Fold[] } {
-  const key = keyFor(options, 'nestedCrossValidation')
+  const key = resolveKey(options, 'nestedCrossValidation')
   const outer = splitIndices(checkCv(options.outerCv ?? 5, estimator), splitInputOf(data), foldIn(key, 0))
   const candidates = parameterGrid(grid)
   const scorer = Object.values(scorersOf(options.scoring))[0]
@@ -620,12 +610,7 @@ function nestedRun(
   const algorithm: Algorithm<NestedState, NestedPath> = {
     name: 'nested-cross-validation',
     config: { estimator: estimator.name, outer: outer.length, candidates: candidates.length },
-    schema: withContract(
-      channels({
-        metrics: { score: { description: nestedCrossValidationChannels.score.description, direction: 'higher' } },
-      }),
-      nestedContract,
-    ),
+    schema: withContract(channelSchema(nestedCrossValidationChannels), nestedContract),
     init: () => ({ scores: [], chosen: [], innerBestScores: [], innerFolds: [] }),
     step: (s, ctx) => {
       const fold = outer[s.scores.length] as Fold
@@ -696,7 +681,7 @@ function nestedRun(
  * @example
  * ```ts
  * import { nestedCrossValidationAlgorithm } from 'omai-engine/learn/model-selection'
- * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
  * import { runAlgorithm } from 'omai-engine/trace'
  * import { full } from 'omai-engine/tensor'
  * const constant = defineEstimator({ name: 'c', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: (_, h) => ({ predict: (x) => full([x.shape[0]], h.c) }) }, { c: 0 })
@@ -729,7 +714,7 @@ export function nestedCrossValidationAlgorithm(
  * @example
  * ```ts
  * import { nestedCrossValidation } from 'omai-engine/learn/model-selection'
- * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
  * import { full } from 'omai-engine/tensor'
  * const constant = defineEstimator({ name: 'c', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: (_, h) => ({ predict: (x) => full([x.shape[0]], h.c) }) }, { c: 0 })
  * const x = [[0], [1], [2], [3], [4], [5]]

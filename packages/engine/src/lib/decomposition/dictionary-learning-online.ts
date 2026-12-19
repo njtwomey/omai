@@ -10,21 +10,12 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { observable, type TransformerAnswers } from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { componentsRecord } from '../exposition/index.ts'
-import { observable, type TransformerAnswers } from '../learn/index.ts'
 import { type Key, permutation } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
-import {
-  type Algorithm,
-  type ChannelTable,
-  channels,
-  type ObservationOf,
-  type RealSteps,
-  runAlgorithm,
-  stepChannels,
-  type TensorSteps,
-  toleranceStop,
-} from '../trace/index.ts'
+import { type Algorithm, channelSchema, type ObservationOf, runAlgorithm, toleranceStop } from '../trace/index.ts'
 import {
   asRows,
   coherenceOf,
@@ -50,6 +41,8 @@ import {
   type DictionaryPath,
   MINI_BATCH_DICTIONARY_FIT,
   type MiniBatchDictionaryFitChannels,
+  type MiniBatchDictionaryLearningChannels,
+  miniBatchDictionaryLearningChannels,
   type ObservableTransformer,
 } from './channels.ts'
 import type { DictionaryInit } from './dictionary-learning.ts'
@@ -107,60 +100,7 @@ export interface MiniBatchOptions {
   readonly monitor?: 'batch' | 'full'
 }
 
-/** What {@link miniBatchDictionaryLearningAlgorithm} writes. */
-export interface MiniBatchDictionaryLearningChannels {
-  readonly objective: RealSteps
-  readonly batchCost: RealSteps
-  readonly sparsity: RealSteps
-  readonly coherence: RealSteps
-  readonly change: RealSteps
-  readonly unused: RealSteps
-  readonly dictionary: TensorSteps<'float64'>
-  readonly codes: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link miniBatchDictionaryLearningAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { miniBatchDictionaryLearningChannels } from 'omai-engine/decomposition'
- * Object.keys(miniBatchDictionaryLearningChannels).length // => 8
- * ```
- */
-export const miniBatchDictionaryLearningChannels: ChannelTable<MiniBatchDictionaryLearningChannels> = {
-  objective: stepChannels.real('cost per signal: half the squared residual plus the penalty on the codes', 'lower'),
-  batchCost: stepChannels.real('cost per signal of the minibatch, before the atoms are updated', 'lower'),
-  sparsity: stepChannels.real('mean number of nonzero codes per signal of the batch'),
-  coherence: stepChannels.real('largest absolute cosine between two atoms'),
-  change: stepChannels.real('norm of the atoms change over the number of atoms'),
-  unused: stepChannels.real('atoms replaced because the statistics show no use of them'),
-  dictionary: stepChannels.float64('the atoms, one per row', 'k', 'd'),
-  codes: stepChannels.float64('the codes of the last minibatch', 'm', 'k'),
-}
-
-const SCHEMA = channels({
-  metrics: {
-    objective: {
-      description: miniBatchDictionaryLearningChannels.objective.description,
-      direction: 'lower',
-      quantity: 'objective',
-    },
-    batchCost: { description: miniBatchDictionaryLearningChannels.batchCost.description, direction: 'lower' },
-    sparsity: { description: miniBatchDictionaryLearningChannels.sparsity.description },
-    coherence: { description: miniBatchDictionaryLearningChannels.coherence.description },
-    change: { description: miniBatchDictionaryLearningChannels.change.description, quantity: 'change' },
-    unused: { description: miniBatchDictionaryLearningChannels.unused.description },
-  },
-  tensors: {
-    dictionary: {
-      role: 'param',
-      description: miniBatchDictionaryLearningChannels.dictionary.description,
-      shape: ['k', 'd'],
-    },
-    codes: { role: 'state', description: miniBatchDictionaryLearningChannels.codes.description, shape: ['m', 'k'] },
-  },
-})
+const SCHEMA = channelSchema(miniBatchDictionaryLearningChannels)
 
 /**
  * Online dictionary learning as a traced {@link Algorithm}, one minibatch per step (scikit-learn's
@@ -365,105 +305,110 @@ export type MiniBatchDictionaryLearningParams = {
  * ```ts
  * import { miniBatchDictionaryLearning } from 'omai-engine/decomposition'
  * const x = [[2, 0, 1], [0, 3, 0], [4, 0, 2], [0, -1, 0], [1, 1, 0.5], [2, 3, 1]]
- * const f = miniBatchDictionaryLearning.with({ nComponents: 2, alpha: 0.1, batchSize: 3, maxIter: 5 }).fit({ x })
+ * const f = miniBatchDictionaryLearning({ nComponents: 2, alpha: 0.1, batchSize: 3, maxIter: 5 }).fit({ x })
  * f.params.components.length // => 2
  * ```
  */
-export const miniBatchDictionaryLearning: ObservableTransformer<
-  MiniBatchDictionaryLearningHyper,
-  MiniBatchState,
-  MiniBatchDictionaryLearningParams,
-  DictionaryVerbs,
-  MiniBatchDictionaryFitChannels,
-  CodingPredictChannels,
-  TransformerAnswers,
-  DictionaryPath
-> = observable<
-  MiniBatchDictionaryLearningHyper,
-  MiniBatchState,
-  MiniBatchDictionaryLearningParams,
-  DictionaryVerbs,
-  DictionaryPath,
-  TransformerAnswers,
-  MiniBatchDictionaryFitChannels,
-  CodingPredictChannels
->({
-  name: 'decomposition/mini-batch-dictionary-learning',
-  kind: 'transformer',
-  defaults: {
-    nComponents: null,
-    alpha: 1,
-    maxIter: 1000,
-    batchSize: 256,
-    shuffle: true,
-    tol: 1e-3,
-    maxNoImprovement: 10,
-    fitAlgorithm: 'lassoLars',
-    fitNonzeroCoefs: null,
-    fitMaxIter: 1000,
-    monitor: 'batch',
-    init: 'svd',
-    dictInit: null,
-    transformAlgorithm: 'omp',
-    transformNonzeroCoefs: null,
-    transformAlpha: null,
-    transformMaxIter: 1000,
-    splitSign: false,
-    positiveCode: false,
-    positiveDict: false,
-  },
-  hyperSpace: (h) =>
-    dict({
-      ...(h.nComponents === null ? {} : { nComponents: int(1, 100, { default: h.nComponents, label: 'atoms' }) }),
-      alpha: real(0.001, 100, { log: true, default: h.alpha, label: 'penalty' }),
-      batchSize: int(1, 1000, { default: h.batchSize, label: 'batch size' }),
-      fitAlgorithm: choice(['lassoLars', 'lassoCd', 'omp', 'lars', 'threshold'] as const, {
-        default: h.fitAlgorithm,
-        label: 'coder',
+export const miniBatchDictionaryLearning: EstimatorFactory<
+  ObservableTransformer<
+    MiniBatchDictionaryLearningHyper,
+    MiniBatchState,
+    MiniBatchDictionaryLearningParams,
+    DictionaryVerbs,
+    MiniBatchDictionaryFitChannels,
+    CodingPredictChannels,
+    TransformerAnswers,
+    DictionaryPath
+  >
+> = estimatorFactory(
+  observable<
+    MiniBatchDictionaryLearningHyper,
+    MiniBatchState,
+    MiniBatchDictionaryLearningParams,
+    DictionaryVerbs,
+    DictionaryPath,
+    TransformerAnswers,
+    MiniBatchDictionaryFitChannels,
+    CodingPredictChannels
+  >({
+    name: 'decomposition/mini-batch-dictionary-learning',
+    kind: 'transformer',
+    defaults: {
+      nComponents: null,
+      alpha: 1,
+      maxIter: 1000,
+      batchSize: 256,
+      shuffle: true,
+      tol: 1e-3,
+      maxNoImprovement: 10,
+      fitAlgorithm: 'lassoLars',
+      fitNonzeroCoefs: null,
+      fitMaxIter: 1000,
+      monitor: 'batch',
+      init: 'svd',
+      dictInit: null,
+      transformAlgorithm: 'omp',
+      transformNonzeroCoefs: null,
+      transformAlpha: null,
+      transformMaxIter: 1000,
+      splitSign: false,
+      positiveCode: false,
+      positiveDict: false,
+    },
+    hyperSpace: (h) =>
+      dict({
+        ...(h.nComponents === null ? {} : { nComponents: int(1, 100, { default: h.nComponents, label: 'atoms' }) }),
+        alpha: real(0.001, 100, { log: true, default: h.alpha, label: 'penalty' }),
+        batchSize: int(1, 1000, { default: h.batchSize, label: 'batch size' }),
+        fitAlgorithm: choice(['lassoLars', 'lassoCd', 'omp', 'lars', 'threshold'] as const, {
+          default: h.fitAlgorithm,
+          label: 'coder',
+        }),
+        maxIter: int(1, 1000, { default: h.maxIter, label: 'epochs' }),
       }),
-      maxIter: int(1, 1000, { default: h.maxIter, label: 'epochs' }),
-    }),
-  // Widened: the estimator's contract names the paths.
-  algorithm: (data, h, key): Algorithm<MiniBatchState> => {
-    const x = asRows(data.x, 'miniBatchDictionaryLearning')
-    const k = h.nComponents ?? x[0]?.length ?? 0
-    const d = x[0]?.length ?? 0
-    let start: number[][]
-    if (h.init === 'custom') {
-      if (h.dictInit === null) throw new OmaiError('value', "miniBatchDictionaryLearning: init 'custom' needs dictInit")
-      if (h.dictInit.length !== k || h.dictInit.some((r) => r.length !== d))
-        throw new OmaiError('shape', `miniBatchDictionaryLearning: dictInit must be [${k}, ${d}]`)
-      start = h.dictInit
-    } else if (h.init === 'random') start = randomDictionary(k, d, key)
-    else if (h.init === 'samples') start = sampleDictionary(x, k, key)
-    else start = svdDictionary(x, k)
-    return miniBatchDictionaryLearningAlgorithm(x, start, h)
-  },
-  contract: () => dictionaryContract<MiniBatchState>(),
-  maxSteps: (h, data) => {
-    const n = asRows(data.x, 'miniBatchDictionaryLearning').length
-    return h.maxIter * Math.ceil(n / Math.max(1, Math.min(h.batchSize, n)))
-  },
-  params: (s, data, h) => {
-    const n = asRows(data.x, 'miniBatchDictionaryLearning').length
-    return {
-      components: s.dictionary,
-      nSteps: s.step,
-      nIter: Math.ceil(s.step / Math.ceil(n / Math.max(1, Math.min(h.batchSize, n)))),
-      objective: s.objective,
-    }
-  },
-  records: (s) => [
-    componentsRecord({
-      method: 'mini-batch dictionary learning',
-      features: Array.from({ length: s.dictionary[0]?.length ?? 0 }, (_, q) => `x${q}`),
-      components: s.dictionary,
-    }),
-  ],
-  channels: { fit: MINI_BATCH_DICTIONARY_FIT, predict: CODING_PREDICT },
-  chain: (p, h) => dictionaryChain(p.components, h),
-  verbs: (p, h, chain) => dictionaryVerbs(p.components, h, chain),
-})
+    // Widened: the estimator's contract names the paths.
+    algorithm: (data, h, key): Algorithm<MiniBatchState> => {
+      const x = asRows(data.x, 'miniBatchDictionaryLearning')
+      const k = h.nComponents ?? x[0]?.length ?? 0
+      const d = x[0]?.length ?? 0
+      let start: number[][]
+      if (h.init === 'custom') {
+        if (h.dictInit === null)
+          throw new OmaiError('value', "miniBatchDictionaryLearning: init 'custom' needs dictInit")
+        if (h.dictInit.length !== k || h.dictInit.some((r) => r.length !== d))
+          throw new OmaiError('shape', `miniBatchDictionaryLearning: dictInit must be [${k}, ${d}]`)
+        start = h.dictInit
+      } else if (h.init === 'random') start = randomDictionary(k, d, key)
+      else if (h.init === 'samples') start = sampleDictionary(x, k, key)
+      else start = svdDictionary(x, k)
+      return miniBatchDictionaryLearningAlgorithm(x, start, h)
+    },
+    contract: () => dictionaryContract<MiniBatchState>(),
+    maxSteps: (h, data) => {
+      const n = asRows(data.x, 'miniBatchDictionaryLearning').length
+      return h.maxIter * Math.ceil(n / Math.max(1, Math.min(h.batchSize, n)))
+    },
+    params: (s, data, h) => {
+      const n = asRows(data.x, 'miniBatchDictionaryLearning').length
+      return {
+        components: s.dictionary,
+        nSteps: s.step,
+        nIter: Math.ceil(s.step / Math.ceil(n / Math.max(1, Math.min(h.batchSize, n)))),
+        objective: s.objective,
+      }
+    },
+    records: (s) => [
+      componentsRecord({
+        method: 'mini-batch dictionary learning',
+        features: Array.from({ length: s.dictionary[0]?.length ?? 0 }, (_, q) => `x${q}`),
+        components: s.dictionary,
+      }),
+    ],
+    channels: { fit: MINI_BATCH_DICTIONARY_FIT, predict: CODING_PREDICT },
+    chain: (p, h) => dictionaryChain(p.components, h),
+    verbs: (p, h, chain) => dictionaryVerbs(p.components, h, chain),
+  }),
+)
 
 /** The result of {@link dictLearningOnline}. */
 export interface DictLearningOnlineResult {

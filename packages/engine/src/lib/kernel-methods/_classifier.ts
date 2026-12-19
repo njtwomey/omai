@@ -2,6 +2,7 @@
 // training setup (rows, Gram matrix, encoded labels), cross-kernels against the stored rows, the labels and
 // probabilities of decision values, and the classifier verbs read from a query chain.
 import { argmaxOf, OmaiError, sigmoidOf } from '../base/index.ts'
+import { encodeLabels, type LearnData, type MatrixView, matrixView, type PredictChain } from '../estimator/index.ts'
 import {
   type Kernel,
   type KernelChoice,
@@ -10,7 +11,6 @@ import {
   type ResolvedKernel,
   resolveKernel,
 } from '../kernels/index.ts'
-import { encodeLabels, type LearnData, type MatrixView, matrixView, type PredictChain } from '../learn/index.ts'
 import type { LabelAnswers } from '../linear/index.ts'
 import { accuracyScore } from '../metrics/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'

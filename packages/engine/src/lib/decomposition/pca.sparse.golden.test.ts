@@ -13,12 +13,12 @@ const signFixed = (rows: readonly (readonly number[])[]): number[][] =>
 // they share a convention: no sparsity, the ridge projection on given components, and the supports of three variable groups.
 learnGolden('sparsePca against scikit-learn PCA and SparsePCA', 'decomposition/pca', {
   sparsePcaDense: ([x], p) => {
-    const fit = sparsePca.with({ nComponents: num(p, 'nComponents'), alpha: 0 }).fit({ x: x as Tensor })
+    const fit = sparsePca({ nComponents: num(p, 'nComponents'), alpha: 0 }).fit({ x: x as Tensor })
     return { components: signFixed(fit.params.components) }
   },
   sparsePcaTransform: ([components, mean, held], p) => {
     const k = (components as Tensor).shape[0] ?? 1
-    const fit = sparsePca.with({ nComponents: k, ridgeAlpha: num(p, 'ridgeAlpha') }).revive({
+    const fit = sparsePca({ nComponents: k, ridgeAlpha: num(p, 'ridgeAlpha') }).revive({
       mean: toArray(mean as Tensor) as number[],
       components: toArray(components as Tensor) as number[][],
       explainedVariance: [],
@@ -30,7 +30,7 @@ learnGolden('sparsePca against scikit-learn PCA and SparsePCA', 'decomposition/p
     return { scores: fit.transform(held as Tensor) }
   },
   sparsePcaSupports: ([x], p) => {
-    const fit = sparsePca.with({ nComponents: num(p, 'nComponents'), alpha: num(p, 'alpha') }).fit({ x: x as Tensor })
+    const fit = sparsePca({ nComponents: num(p, 'nComponents'), alpha: num(p, 'alpha') }).fit({ x: x as Tensor })
     const rows = fit.params.components.map((row) => row.map((v) => (Math.abs(v) > 1e-8 ? 1 : 0)))
     // Ordered by the first variable each uses, as the fixture's rows are.
     rows.sort((a, b) => {

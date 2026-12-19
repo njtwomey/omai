@@ -17,8 +17,8 @@ import {
   observable,
   type RegressorAnswers,
   withDefaultScore,
-} from '../learn/index.ts'
-import { matrixView, takeData, targetVector } from '../learn/validation.ts'
+} from '../estimator/index.ts'
+import { matrixView, takeData, targetVector } from '../estimator/validation.ts'
 import { dict, int, real } from '../space/index.ts'
 import { median, type RansacModel, type RansacState, ransacAlgorithm } from '../stats/index.ts'
 import { abs, arange, asTensor, full, sub, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'

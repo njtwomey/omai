@@ -9,10 +9,11 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { type Kernel, theta as thetaOf, withTheta } from '../kernels/index.ts'
 import { cholesky, choSolve } from '../numerics/linalg/index.ts'
 import { type SmoothProblem, type SolverReached, smoothSolverConfig, smoothSolvers } from '../optim/index.ts'
-import { type Key, key as makeKey } from '../random/index.ts'
+import type { Key } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
 import {
   add,
@@ -263,7 +264,7 @@ export function tuneKernelRidge(
 ): KernelTuned {
   const problem = kernelCriterionProblem(kernel, x, y, options)
   const solver = options.solver ?? smoothSolverConfig({ kind: 'lbfgs' })
-  const key = options.key ?? makeKey(0)
+  const key = resolveKey(options, 'tuneKernelRidge')
   const run = runAlgorithm(smoothSolvers.make(problem, solver, key), {
     ...traceTarget(options),
     key,

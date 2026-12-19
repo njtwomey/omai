@@ -8,9 +8,10 @@
  * @index structure Typed, opt-in channels: declare, switch on, read back.
  */
 
-import { type Json, OmaiError } from '../base/index.ts'
+import { type Json, type MetricDirection, OmaiError } from '../base/index.ts'
 import { cast, type DType, fromStorage, isTensor, type Tensor } from '../tensor/index.ts'
 import {
+  contractSchema,
   Log,
   type LogSpec,
   type MessageSource,
@@ -25,7 +26,7 @@ import {
 import type { Run, TensorEvent, TensorRole } from './events.ts'
 import { asMessage, type LogContext } from './logging.ts'
 import { messages, metricSeries, tensorSeries } from './query.ts'
-import type { MetricQuantity } from './schema.ts'
+import { channels, type MetricQuantity, type TraceSchema } from './schema.ts'
 import { stateFromJson, stateToJson } from './serialise.ts'
 import {
   type ChannelDecl,
@@ -156,17 +157,26 @@ export function channelInfo<V>(phase: ChannelPhase, table: ChannelTable<V>): Cha
   ) as unknown as ChannelIndex<V>
 }
 
+// What a number says beside its description: its unit, direction and quantity.
+const measured = (
+  d: ChannelDecl,
+): { readonly unit?: string; readonly direction?: MetricDirection; readonly quantity?: MetricQuantity } => ({
+  ...(d.unit === undefined ? {} : { unit: d.unit }),
+  ...(d.direction === undefined ? {} : { direction: d.direction }),
+  ...(d.quantity === undefined ? {} : { quantity: d.quantity }),
+})
+
 const sourceOf = (d: ChannelDecl): ScalarSource | TensorSource | MessageSource => {
   const { type, description } = d
   const own = { description, declared: d }
-  if (type.kind === 'number' || type.kind === 'boolean')
-    return scalar({ ...own, ...(d.direction === undefined ? {} : { direction: d.direction }) })
-  if (type.kind === 'tensor') return tensor({ ...own, role: 'output', shape: type.dims })
+  const role = d.role ?? 'output'
+  if (type.kind === 'number' || type.kind === 'boolean') return scalar({ ...own, ...measured(d) })
+  if (type.kind === 'tensor') return tensor({ ...own, role, shape: type.dims })
   // A map of tensors is written one path per name, under a pattern (`gibbs/value/*`).
-  if (type.kind === 'map' && type.of.kind === 'tensor') return tensor({ ...own, role: 'output', shape: type.of.dims })
+  if (type.kind === 'map' && type.of.kind === 'tensor') return tensor({ ...own, role, shape: type.of.dims })
   // And a map of numbers one metric per name (`svi/diag/*`).
   if (type.kind === 'map' && (type.of.kind === 'number' || type.of.kind === 'boolean'))
-    return scalar({ ...own, ...(d.direction === undefined ? {} : { direction: d.direction }) })
+    return scalar({ ...own, ...measured(d) })
   const fields = type.kind === 'record' ? type.fields : type.kind === 'either' ? type.whenFalse.fields : undefined
   const payload =
     fields === undefined
@@ -212,6 +222,74 @@ export function channelSources<V>(
   return Object.fromEntries(
     entries(table).map(([name, d]) => [name, { ...sourceOf(d), ...said[name] }]),
   ) as ChannelSources<keyof V & string>
+}
+
+/**
+ * The trace schema of a channel table: what an algorithm declares in its run event, derived from its typed channels so
+ * that it is written once. A number or flag is a metric (with its unit, direction and quantity), a tensor a tensor
+ * channel (with its role and its axes as the shape), anything else a message (with its fields as the payload). This is
+ * the one place a table becomes a schema; an algorithm sets `schema: channelSchema(TABLE)`.
+ *
+ * @param table - The channels, by the names the algorithm writes.
+ * @param options - Channels this configuration does not write (`omit`), and whether it emits episodes and frames.
+ * @returns The schema, in the order of the table.
+ * @example
+ * ```ts
+ * import { channelSchema, stepChannels, withRole } from 'omai-engine/trace'
+ * const table = {
+ *   gap: stepChannels.real('the duality gap', 'lower', 'gap'),
+ *   alphas: withRole('param', stepChannels.float64('the dual variables', 'variables')),
+ * }
+ * channelSchema(table).metrics.gap // => { description: 'the duality gap', direction: 'lower', quantity: 'gap' }
+ * channelSchema(table).tensors.alphas // => { role: 'param', description: 'the dual variables', shape: ['variables'] }
+ * Object.keys(channelSchema(table, { omit: ['alphas'] }).tensors) // => []
+ * ```
+ */
+export function channelSchema<T extends object>(
+  table: T,
+  options: {
+    readonly omit?: readonly (keyof T & string)[]
+    readonly episodes?: boolean
+    readonly frames?: boolean
+  } = {},
+): TraceSchema {
+  const omit = options.omit ?? []
+  const kept = Object.fromEntries(
+    entries(table as ChannelTable<unknown>).filter(([name]) => !omit.includes(name as keyof T & string)),
+  )
+  const schema = contractSchema(channelSources(kept as ChannelTable<Readonly<Record<string, unknown>>>))
+  return channels({
+    metrics: schema.metrics,
+    tensors: schema.tensors,
+    messages: schema.messages,
+    episodes: options.episodes ?? false,
+    frames: options.frames ?? false,
+  })
+}
+
+/** A table of channels under a prefix: what {@link prefixChannels} returns. */
+export type PrefixedTable<P extends string, T> = { readonly [N in keyof T & string as `${P}/${N}`]: T[N] }
+
+/** The channels of `V` under a prefix: `PrefixedChannels<'solver', { gap: RealSteps }>` is `{ 'solver/gap': RealSteps }`. */
+export type PrefixedChannels<P extends string, V> = { readonly [N in keyof V & string as `${P}/${N}`]: V[N] }
+
+/**
+ * A table under a prefix: what an estimator reports of the algorithm it runs, which the iterative base records under
+ * `solver/`. The estimator spreads it into its own table, so the solver's channels are declared once, by the solver.
+ *
+ * @param prefix - The prefix, without the slash.
+ * @param table - The channels.
+ * @returns The same declarations, under `prefix/name`.
+ * @example
+ * ```ts
+ * import { prefixChannels, stepChannels } from 'omai-engine/trace'
+ * Object.keys(prefixChannels('solver', { gap: stepChannels.real('the duality gap') })) // => ['solver/gap']
+ * ```
+ */
+export function prefixChannels<P extends string, T extends object>(prefix: P, table: T): PrefixedTable<P, T> {
+  return Object.fromEntries(
+    entries(table as ChannelTable<unknown>).map(([name, d]) => [`${prefix}/${name}`, d]),
+  ) as PrefixedTable<P, T>
 }
 
 /**

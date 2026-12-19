@@ -121,10 +121,10 @@ describe('PaCMAP loss and schedule', () => {
 describe('PaCMAP algorithm', () => {
   const p = sphereClusters(key(2), 12)
   const pairs = pacmapPairs(p.x, key(0), { nNeighbors: 6 })
-  const start = pcaStart(p.x, 2, 0.01)
+  const start = pcaStart(p.x, 2, 0.01, key(0))
 
   it('runs the three phases (the tape records the phase), lowers the final-phase loss and keeps the embedding on the tape', () => {
-    const f = pacmap.with({ nNeighbors: 6, phases: [12, 12, 30] }).fit(p, { key: key(0), logs: 'all' })
+    const f = pacmap({ nNeighbors: 6, phases: [12, 12, 30] }).fit(p, { key: key(0), logs: 'all' })
     const phase = metricSeries(f.run, 'solver/phase').values
     expect(phase.length).toBe(55)
     expect([phase[0], phase[11], phase[12], phase[23], phase[24], phase[54]]).toEqual([1, 1, 2, 2, 3, 3])
@@ -136,8 +136,7 @@ describe('PaCMAP algorithm', () => {
   })
 
   it('is deterministic from a key and the key matters', () => {
-    const run = (k: number) =>
-      pacmap.with({ nNeighbors: 6, phases: [8, 8, 8] }).fit(p, { key: key(k) }).params.embedding
+    const run = (k: number) => pacmap({ nNeighbors: 6, phases: [8, 8, 8] }).fit(p, { key: key(k) }).params.embedding
     expect(run(0)).toEqual(run(0))
     expect(run(1)).not.toEqual(run(0))
   })
@@ -162,14 +161,12 @@ describe('PaCMAP algorithm', () => {
   it('the optimiser is a slot: Adam is the named default, other optimisers and the smooth solvers also lower the loss', () => {
     expect(pacmapAdam).toMatchObject({ kind: 'adam', eps: 1e-7 })
     const base = pacmapLoss(start.flat(), 2, pairs, pacmapWeights(200)).loss
-    const sgdFit = pacmap
-      .with({
-        nNeighbors: 6,
-        phases: [0, 0, 60],
-        learningRate: 0.05,
-        optimiser: { kind: 'sgd', momentum: 0.9, nesterov: false, weightDecay: 0 },
-      })
-      .fit(p, { key: key(0) })
+    const sgdFit = pacmap({
+      nNeighbors: 6,
+      phases: [0, 0, 60],
+      learningRate: 0.05,
+      optimiser: { kind: 'sgd', momentum: 0.9, nesterov: false, weightDecay: 0 },
+    }).fit(p, { key: key(0) })
     expect(sgdFit.params.objective).toBeLessThan(base)
     // the objective of the last phase as a smooth problem, minimised by L-BFGS from the same start
     const problem = pacmapProblem(pairs, pacmapWeights(200), start)
@@ -184,16 +181,16 @@ describe('PaCMAP algorithm', () => {
 describe('PaCMAP on planted manifolds', () => {
   it('unrolls a swiss roll: trustworthiness above 0.97, beyond the PCA projection', () => {
     const roll = generate(swissRoll, { key: key(1), knobs: { n: 300 } }).data
-    const f = pacmap.with({ nNeighbors: 10 }).fit({ x: roll.x }, { key: key(0) })
+    const f = pacmap({ nNeighbors: 10 }).fit({ x: roll.x }, { key: key(0) })
     const t = trustworthiness(roll.x, f.params.embedding, 10)
     // measured 0.995 (PCA to the plane 0.944); the bar leaves room for the roll's sampling
     expect(t).toBeGreaterThan(0.97)
-    expect(t).toBeGreaterThan(trustworthiness(roll.x, pcaStart(roll.x, 2, 1), 10))
+    expect(t).toBeGreaterThan(trustworthiness(roll.x, pcaStart(roll.x, 2, 1, key(0)), 10))
   })
 
   it('keeps four clusters on a sphere apart (trustworthiness and 10-NN label purity of the embedding)', () => {
     const p = sphereClusters(key(2), 30)
-    const f = pacmap.with({ nNeighbors: 10 }).fit({ x: p.x }, { key: key(0) })
+    const f = pacmap({ nNeighbors: 10 }).fit({ x: p.x }, { key: key(0) })
     expect(trustworthiness(p.x, f.params.embedding, 10)).toBeGreaterThan(0.95)
     const e = f.params.embedding
     let agree = 0
@@ -210,7 +207,7 @@ describe('PaCMAP on planted manifolds', () => {
 
   it('keeps two nested circles as two rings: neighbours stay on their own circle, the outer ring is the wider', () => {
     const p = nestedCircles(key(3), 80)
-    const f = pacmap.with({ nNeighbors: 10 }).fit({ x: p.x }, { key: key(0) })
+    const f = pacmap({ nNeighbors: 10 }).fit({ x: p.x }, { key: key(0) })
     expect(trustworthiness(p.x, f.params.embedding, 10)).toBeGreaterThan(0.97)
     const e = f.params.embedding
     const mean = [0, 1].map((q) => e.reduce((a, r) => a + (r[q] ?? 0), 0) / e.length)
@@ -242,15 +239,11 @@ describe('PaCMAP on planted manifolds', () => {
     const seeds = [0, 1, 2]
     const mean = (v: number[]): number => v.reduce((a, b) => a + b, 0) / v.length
     const pac = mean(
-      seeds.map((s) =>
-        centreCorrelation(pacmap.with({ nNeighbors: 10 }).fit({ x: p.x }, { key: key(s) }).params.embedding),
-      ),
+      seeds.map((s) => centreCorrelation(pacmap({ nNeighbors: 10 }).fit({ x: p.x }, { key: key(s) }).params.embedding)),
     )
     const uma = mean(
       seeds.map((s) =>
-        centreCorrelation(
-          umap.with({ nNeighbors: 10, nEpochs: 200 }).fit({ x: p.x }, { key: key(s) }).params.embedding,
-        ),
+        centreCorrelation(umap({ nNeighbors: 10, nEpochs: 200 }).fit({ x: p.x }, { key: key(s) }).params.embedding),
       ),
     )
     // measured over these seeds: PaCMAP 0.70, UMAP -0.09 (its fuzzy graph has no edge between the groups, so their placement is arbitrary)
@@ -258,9 +251,7 @@ describe('PaCMAP on planted manifolds', () => {
     expect(pac).toBeGreaterThan(uma + 0.4)
     const noMid = mean(
       seeds.map((s) =>
-        centreCorrelation(
-          pacmap.with({ nNeighbors: 10, mnRatio: 0 }).fit({ x: p.x }, { key: key(s) }).params.embedding,
-        ),
+        centreCorrelation(pacmap({ nNeighbors: 10, mnRatio: 0 }).fit({ x: p.x }, { key: key(s) }).params.embedding),
       ),
     )
     expect(pac).toBeGreaterThan(noMid)

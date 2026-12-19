@@ -54,11 +54,10 @@ import {
 /** The paths any filter of the {@link nonlinearFilters} table may log. */
 export type AnyNonlinearFilterPath = NonlinearFilterPath | 'filter/sigma-points' | 'filter/ensemble'
 
-/** A filter of the table: the algorithm over a model and its observations (the key feeds the ensemble's draws). */
+/** A filter of the table: the algorithm over a model and its observations (the ensemble draws from the run's keys). */
 export type NonlinearFilterScheme = (
   model: NonlinearModel,
   observations: TensorLike,
-  key: Key,
 ) => Algorithm<NonlinearFilterState, AnyNonlinearFilterPath>
 
 /** What a filter does, for validity rules and selectors. */
@@ -153,8 +152,8 @@ export const nonlinearFilters: OptionTable<NonlinearFilterScheme, NonlinearFilte
         size: int(2, 5000, { log: true, default: 100, label: 'ensemble members' }),
         inflation: real(1, 2, { default: 1, label: 'covariance inflation' }),
       }),
-      (k) => (model, observations, key) =>
-        asCommon(ensembleKalmanAlgorithm(model, observations, { size: k('size'), inflation: k('inflation'), key })),
+      (k) => (model, observations) =>
+        asCommon(ensembleKalmanAlgorithm(model, observations, { size: k('size'), inflation: k('inflation') })),
     ),
   },
   {

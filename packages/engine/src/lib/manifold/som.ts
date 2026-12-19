@@ -6,24 +6,22 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { type Chain, matrixView, type ObservableEstimator, observable } from '../learn/index.ts'
+import { type Chain, matrixView, type ObservableEstimator, observable } from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { geometry } from '../numerics/index.ts'
 import { permutation, subsample } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import { type Algorithm, channelSchema, divergedIfNotFinite, type ObservationOf } from '../trace/index.ts'
 import {
-  type Algorithm,
-  type ChannelTable,
-  channels,
-  divergedIfNotFinite,
-  type ObservationOf,
-  type RealSteps,
-  stepChannel,
-  stepChannels,
-  type TensorSteps,
-  valueTypes,
-} from '../trace/index.ts'
-import { SOM_FIT, SOM_PREDICT, type SomAnswers, type SomFitChannels, type SomPredictChannels } from './channels.ts'
+  SOM_FIT,
+  SOM_PREDICT,
+  type SomAnswers,
+  type SomChannels,
+  type SomFitChannels,
+  type SomPredictChannels,
+  somChannels,
+} from './channels.ts'
 
 /** The state of a self-organising map: the node weights in row-major grid order, and the quantisation error. */
 export interface SomState {
@@ -49,28 +47,6 @@ function bestUnits(
     error += d[i * k + best] ?? 0
   }
   return { units, error: error / n, distances: d }
-}
-
-/** What {@link somAlgorithm} writes. */
-export interface SomChannels {
-  readonly quantisationError: RealSteps
-  readonly weights: TensorSteps<'float64'>
-  readonly embedding: TensorSteps<'int32'>
-}
-
-/**
- * The channels of {@link somAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { somChannels } from 'omai-engine/manifold'
- * Object.keys(somChannels) // => ['quantisationError', 'weights', 'embedding']
- * ```
- */
-export const somChannels: ChannelTable<SomChannels> = {
-  quantisationError: stepChannels.real('the mean distance of the rows to their best-matching units', 'lower'),
-  weights: stepChannels.float64('the prototype vectors in grid order', 'units', 'd'),
-  embedding: stepChannel('the grid position of each row’s best-matching unit', valueTypes.int32(['n', 2])),
 }
 
 /**
@@ -111,23 +87,7 @@ export function somAlgorithm(
   return {
     name: 'som',
     config: { rows, cols, learningRate: lr0, sigma: s0 },
-    schema: channels({
-      metrics: {
-        quantisationError: {
-          description: somChannels.quantisationError.description,
-          direction: 'lower',
-          quantity: 'objective',
-        },
-      },
-      tensors: {
-        weights: { role: 'state', description: somChannels.weights.description, shape: ['units', 'd'] },
-        embedding: {
-          role: 'state',
-          description: somChannels.embedding.description,
-          shape: ['n', 2],
-        },
-      },
-    }),
+    schema: channelSchema(somChannels),
     init: () => {
       const weights = init.map((r) => [...r])
       return { weights, error: bestUnits(x, weights).error }
@@ -274,55 +234,50 @@ export interface SomVerbs {
  * ```ts
  * import { selfOrganisingMap } from 'omai-engine/manifold'
  * const x = Array.from({ length: 20 }, (_, i) => [i / 20, (i % 5) / 5])
- * selfOrganisingMap.with({ rows: 3, cols: 3, epochs: 5 }).fit({ x }).params.weights.length // => 9
+ * selfOrganisingMap({ rows: 3, cols: 3, epochs: 5 }).fit({ x }).params.weights.length // => 9
  * ```
  */
-export const selfOrganisingMap: ObservableEstimator<
-  SomHyper,
-  SomState,
-  SomParams,
-  SomVerbs,
-  never,
-  SomAnswers,
-  SomFitChannels,
-  SomPredictChannels
-> = observable<SomHyper, SomState, SomParams, SomVerbs, never, SomAnswers, SomFitChannels, SomPredictChannels>({
-  name: 'manifold/som',
-  kind: 'transformer',
-  channels: { fit: SOM_FIT, predict: SOM_PREDICT },
-  defaults: { rows: 8, cols: 8, epochs: 20, learningRate: 0.5, sigma: null },
-  hyperSpace: (h) =>
-    dict({
-      rows: int(2, 30, { default: h.rows, label: 'rows' }),
-      cols: int(2, 30, { default: h.cols, label: 'columns' }),
-      epochs: int(1, 200, { default: h.epochs, label: 'epochs' }),
-      learningRate: real(0.01, 1, { default: h.learningRate, label: 'learning rate' }),
+export const selfOrganisingMap: EstimatorFactory<
+  ObservableEstimator<SomHyper, SomState, SomParams, SomVerbs, never, SomAnswers, SomFitChannels, SomPredictChannels>
+> = estimatorFactory(
+  observable<SomHyper, SomState, SomParams, SomVerbs, never, SomAnswers, SomFitChannels, SomPredictChannels>({
+    name: 'manifold/som',
+    kind: 'transformer',
+    channels: { fit: SOM_FIT, predict: SOM_PREDICT },
+    defaults: { rows: 8, cols: 8, epochs: 20, learningRate: 0.5, sigma: null },
+    hyperSpace: (h) =>
+      dict({
+        rows: int(2, 30, { default: h.rows, label: 'rows' }),
+        cols: int(2, 30, { default: h.cols, label: 'columns' }),
+        epochs: int(1, 200, { default: h.epochs, label: 'epochs' }),
+        learningRate: real(0.01, 1, { default: h.learningRate, label: 'learning rate' }),
+      }),
+    algorithm: (data, h, key) => {
+      const m = matrixView(data.x, 'som')
+      const units = h.rows * h.cols
+      const picks = Array.from(subsample(key, m.n, Math.min(units, m.n)).data)
+      const init = Array.from({ length: units }, (_, u) => {
+        const i = picks[u % picks.length] ?? 0
+        return Array.from(m.data.subarray(i * m.d, (i + 1) * m.d))
+      })
+      return somAlgorithm(data.x, init, [h.rows, h.cols], {
+        epochs: h.epochs,
+        learningRate: h.learningRate,
+        ...(h.sigma === null ? {} : { sigma: h.sigma }),
+      })
+    },
+    maxSteps: (h) => h.epochs,
+    params: (s, _data, h) => ({
+      weights: s.weights,
+      grid: [h.rows, h.cols],
+      quantisationError: s.error,
+      uMatrix: uMatrix(s.weights, [h.rows, h.cols]),
     }),
-  algorithm: (data, h, key) => {
-    const m = matrixView(data.x, 'som')
-    const units = h.rows * h.cols
-    const picks = Array.from(subsample(key, m.n, Math.min(units, m.n)).data)
-    const init = Array.from({ length: units }, (_, u) => {
-      const i = picks[u % picks.length] ?? 0
-      return Array.from(m.data.subarray(i * m.d, (i + 1) * m.d))
-    })
-    return somAlgorithm(data.x, init, [h.rows, h.cols], {
-      epochs: h.epochs,
-      learningRate: h.learningRate,
-      ...(h.sigma === null ? {} : { sigma: h.sigma }),
-    })
-  },
-  maxSteps: (h) => h.epochs,
-  params: (s, _data, h) => ({
-    weights: s.weights,
-    grid: [h.rows, h.cols],
-    quantisationError: s.error,
-    uMatrix: uMatrix(s.weights, [h.rows, h.cols]),
+    chain: (p) => somChain(p),
+    verbs: (p, _h, query): SomVerbs => ({
+      transform: (x) => query(x).answers.transformed(),
+      predict: (x) => query(x).answers.predicted(),
+      nFeaturesIn: p.weights[0]?.length ?? 0,
+    }),
   }),
-  chain: (p) => somChain(p),
-  verbs: (p, _h, query): SomVerbs => ({
-    transform: (x) => query(x).answers.transformed(),
-    predict: (x) => query(x).answers.predicted(),
-    nFeaturesIn: p.weights[0]?.length ?? 0,
-  }),
-})
+)

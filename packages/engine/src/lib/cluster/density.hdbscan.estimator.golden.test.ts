@@ -17,7 +17,7 @@ const settings = (p: Readonly<Record<string, unknown>>) => ({
 // (noise is -1) and membership strengths.
 learnGolden('hdbscanEstimator against scikit-learn HDBSCAN', 'cluster/hdbscan', {
   hdbscan: ([x], p) => {
-    const fit = hdbscanEstimator.with(settings(p)).fit({ x: x as Tensor })
+    const fit = hdbscanEstimator(settings(p)).fit({ x: x as Tensor })
     return { labels: canonicalLabels(fit.params.labels), probabilities: fit.params.probabilities }
   },
 })

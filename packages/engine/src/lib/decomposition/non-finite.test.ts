@@ -51,9 +51,9 @@ describe('a decomposition whose state leaves the finite numbers ends diverged', 
   })
 
   it('incremental and sparse PCA of a constant design, whose explained shares are 0 over 0', () => {
-    const incremental = incrementalPca.with({ nComponents: 1, batchSize: 4 }).fit({ x: constant }, { logs: 'all' })
+    const incremental = incrementalPca({ nComponents: 1, batchSize: 4 }).fit({ x: constant }, { logs: 'all' })
     expect(ended(incremental)).toBe('diverged')
-    expect(ended(sparsePca.with({ nComponents: 1 }).fit({ x: constant }, { logs: 'all' }))).toBe('diverged')
+    expect(ended(sparsePca({ nComponents: 1 }).fit({ x: constant }, { logs: 'all' }))).toBe('diverged')
   })
 
   it('power and sparse PCA of a constant design find every component asked for before they end diverged', () => {
@@ -85,7 +85,7 @@ describe('a decomposition whose state leaves the finite numbers ends diverged', 
 
   it('incremental PCA whose first batch alone is constant ends completed, as before', () => {
     const x = [...constant.slice(0, 4), [1, 2, 3], [4, 0, 1], [2, 2, 5], [0, 1, 0]]
-    const f = incrementalPca.with({ nComponents: 1, batchSize: 4 }).fit({ x }, { logs: 'all' })
+    const f = incrementalPca({ nComponents: 1, batchSize: 4 }).fit({ x }, { logs: 'all' })
     expect(ended(f)).toBe('completed')
     expect(f.params.explainedVarianceRatio.every(Number.isFinite)).toBe(true)
   })
@@ -115,6 +115,6 @@ describe('a decomposition whose state leaves the finite numbers ends diverged', 
       [0, 0],
       [0, 0],
     ]
-    expect(ended(latentDirichletAllocation.with({ nComponents: 2 }).fit({ x }, { logs: 'all' }))).toBe('diverged')
+    expect(ended(latentDirichletAllocation({ nComponents: 2 }).fit({ x }, { logs: 'all' }))).toBe('diverged')
   })
 })

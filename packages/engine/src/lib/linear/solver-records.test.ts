@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { smoothSolverConfig } from '../optim/index.ts'
 import { key, normal } from '../random/index.ts'
 import { type Tensor, toArray, toFlat } from '../tensor/index.ts'
-import { recorder } from '../trace/index.ts'
+import { policies, recorder, startRun } from '../trace/index.ts'
 import { linearModel, multinomial, negativeBinomialRegression } from './index.ts'
 
 const x = toArray(normal(key(1), [60, 3])) as number[][]
@@ -39,11 +39,15 @@ describe('linearModel, logistic', () => {
   it('records nothing and changes nothing when off', () => {
     const off = linearModel(hyper).fit(data)
     const on = linearModel(hyper).withObservables({ fit: 'all' }).fit(data)
-    expect(off.run.events).toEqual([])
+    // Off, the tape has the runs and how they ended, and no records.
+    expect(off.run.events.filter((e) => e.type === 'metric' || e.type === 'tensor')).toEqual([])
     expect(off.params).toEqual(on.params)
-    // A caller's tracer sees the solver's own run, as before.
+    // A caller's run sees the solver's own run under the fit's, as before.
     const rec = recorder()
-    linearModel(hyper).fit(data, { tracer: rec })
+    linearModel(hyper).fit(data, {
+      parent: startRun(rec, { name: 'caller', seed: null, config: {} }),
+      inner: policies.debug,
+    })
     const names = new Set(rec.events.flatMap((e) => (e.type === 'metric' ? [e.name] : [])))
     expect([...names].sort()).toEqual(['change', 'halvings', 'objective'])
   })

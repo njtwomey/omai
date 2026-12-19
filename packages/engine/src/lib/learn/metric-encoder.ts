@@ -10,6 +10,8 @@
 
 import { valueAndGrad } from '../autodiff/index.ts'
 import { type Json, OmaiError, range } from '../base/index.ts'
+import { type ObservableEstimator, observable } from '../estimator/bases/observable.ts'
+import { type LearnData, requireTargets, type Verbs } from '../estimator/estimator.ts'
 import {
   classBalancedBatch,
   type MiningStrategy,
@@ -76,8 +78,6 @@ import {
   type TensorSteps,
   valueTypes,
 } from '../trace/index.ts'
-import { type ObservableEstimator, observable } from './bases/observable.ts'
-import { type LearnData, requireTargets, type Verbs } from './estimator.ts'
 
 const WHO = 'metricEncoder'
 
@@ -438,7 +438,7 @@ export function metricEncoder(hyper: Partial<MetricEncoderHyper> = {}): MetricEn
             const batch = classBalancedBatch(labels, {
               classes: h.classesPerBatch,
               perClass: h.perClass,
-              key: foldIn(foldIn(key, 2), s.step),
+              key: foldIn(ctx.key, 2),
             })
             const rows = take(x, batch, 0) as Tensor
             const truth = take(labels, batch, 0) as Tensor

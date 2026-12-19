@@ -38,9 +38,10 @@ learnGolden('fuzzy c-means against the alternation of Bezdek', 'cluster/fuzzy', 
 learnGolden('the fuzzyCMeans estimator against the alternation of Bezdek', 'cluster/fuzzy', {
   fuzzy: (inputs, p) => {
     const [x, init] = inputs as [Tensor, Tensor]
-    const fit = fuzzyCMeans
-      .with({ nClusters: init.shape[0] ?? 1, m: num(p, 'm'), tol: 1e-12, maxIter: 20000 })
-      .fit({ x }, { key: key(0) })
+    const fit = fuzzyCMeans({ nClusters: init.shape[0] ?? 1, m: num(p, 'm'), tol: 1e-12, maxIter: 20000 }).fit(
+      { x },
+      { key: key(0) },
+    )
     const u = fit.params.memberships
     const d2 = (row: readonly number[], c: readonly number[]): number =>
       row.reduce((a, v, q) => a + (v - (c[q] ?? 0)) ** 2, 0)

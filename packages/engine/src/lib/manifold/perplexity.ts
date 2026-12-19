@@ -24,11 +24,12 @@ import {
 import {
   type Algorithm,
   type ChannelTable,
-  channels,
+  channelSchema,
   type ObservationOf,
   type RealSteps,
   stepChannels,
   type TensorSteps,
+  withRole,
 } from '../trace/index.ts'
 
 /** Where the bisection stands. */
@@ -56,8 +57,8 @@ export type PerplexityChannels = {
 export const perplexityCalibrationChannels: ChannelTable<PerplexityChannels> = {
   beta: stepChannels.real('the precision 1 / (2 sigma^2)'),
   entropy: stepChannels.real('the entropy of the neighbour probabilities, in bits'),
-  error: stepChannels.real('the distance of the entropy from log2 of the perplexity', 'lower'),
-  probabilities: stepChannels.float64('the neighbour probabilities', 'm'),
+  error: stepChannels.real('the distance of the entropy from log2 of the perplexity', 'lower', 'residual'),
+  probabilities: withRole('state', stepChannels.float64('the neighbour probabilities', 'm')),
 }
 
 /** Options of {@link perplexityCalibrationAlgorithm}. */
@@ -110,24 +111,7 @@ export function perplexityCalibrationAlgorithm(
   return {
     name: 'perplexity-calibration',
     config: { perplexity, self, tolerance },
-    schema: channels({
-      metrics: {
-        beta: { description: perplexityCalibrationChannels.beta.description },
-        entropy: { description: perplexityCalibrationChannels.entropy.description },
-        error: {
-          description: perplexityCalibrationChannels.error.description,
-          direction: 'lower',
-          quantity: 'residual',
-        },
-      },
-      tensors: {
-        probabilities: {
-          role: 'state',
-          description: perplexityCalibrationChannels.probabilities.description,
-          shape: ['m'],
-        },
-      },
-    }),
+    schema: channelSchema(perplexityCalibrationChannels),
     init: () => at(1, null, null),
     step: (s) => {
       // Too much entropy means too wide a neighbourhood: raise beta. Too little: lower it.

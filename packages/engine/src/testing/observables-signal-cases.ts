@@ -38,7 +38,7 @@ export const cases: readonly ObservableCase[] = [
     failure: failureFixture(() => S.dtwAlgorithm(toFlat(mul(arange(64), Number.NaN)), d)),
   }),
   solverCase('emdAlgorithm', () => S.emdAlgorithm(x, { maxImfs: 2 }), { steps: 200, skip: counted }),
-  solverCase('eemdAlgorithm', () => S.eemdAlgorithm(x, { key: key(1), trials: 3, maxImfs: 2 }), {
+  solverCase('eemdAlgorithm', () => S.eemdAlgorithm(x, { trials: 3, maxImfs: 2 }), {
     steps: 3,
     skip: counted,
   }),

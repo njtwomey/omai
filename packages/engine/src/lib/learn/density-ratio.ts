@@ -8,6 +8,9 @@
  */
 
 import { type Json, maxOf, OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
+import { type CallOptions, type Estimator, requireVerb } from '../estimator/estimator.ts'
+import { fractionOption, fromView, integerOption, type MatrixView, matrixView } from '../estimator/validation.ts'
 import { ddot, dgemv, dnrm2, solve } from '../numerics/linalg/index.ts'
 import { declaredSolver, type SmoothProblem, smoothSolvers, type VectorParams } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
@@ -41,10 +44,8 @@ import {
   stepChannels,
   type TensorSteps,
 } from '../trace/index.ts'
-import { innerFitOptions, keyFor, rbfGram, runOptionsFor, squaredDistances } from './_shared.ts'
+import { innerFitOptions, rbfGram, runOptionsFor, squaredDistances } from './_shared.ts'
 import { linearDiscriminant } from './discriminant.ts'
-import { type Estimator, type FitOptions, requireVerb } from './estimator.ts'
-import { fractionOption, fromView, integerOption, type MatrixView, matrixView } from './validation.ts'
 
 /** What every density-ratio estimator returns: the weights at the data and the fitted ratio as a function. */
 export interface DensityRatioResult {
@@ -72,7 +73,7 @@ function vectorOf(x: Float64Array): Tensor<'float64'> {
 // ---------------------------------------------------------------------------------------------------------------------
 
 /** Options of {@link classifierDensityRatio}. */
-export interface ClassifierDensityRatioOptions extends FitOptions {
+export interface ClassifierDensityRatioOptions extends CallOptions {
   /** The domain classifier, any estimator with `predictProba` (default linear discriminant analysis). */
   readonly estimator?: Estimator
   /** Clip the domain probabilities to `[clipProba, 1 - clipProba]` before forming odds (default 1e-3). */
@@ -118,7 +119,7 @@ export function classifierDensityRatio(
   domain.fill(1, tr.n)
   const fitted = estimator.fit(
     { x: fromStorage(all, [tr.n + te.n, tr.d], 'float64'), y: domain },
-    innerFitOptions(options, keyFor(options, who), options.parent),
+    innerFitOptions(options, resolveKey(options, who), options.parent),
   )
   const proba = requireVerb(fitted, 'predictProba', who)
   const positive = Math.max(0, fitted.classes?.indexOf(1) ?? 1)
@@ -276,7 +277,7 @@ export function kliepProblem(xTrain: TensorLike, xTest: TensorLike, options: Kli
 }
 
 /** Options of {@link kliepAlgorithm} and {@link kliep}. */
-export interface KliepOptions extends KliepProblemOptions, FitOptions {
+export interface KliepOptions extends KliepProblemOptions, CallOptions {
   /** A `kliepSolvers` configuration (default `{ kind: 'projectedGradient' }`, Sugiyama's own). */
   readonly solver?: SpaceValue
   /** Iteration cap of the run (default 300). */
@@ -475,7 +476,7 @@ function kliepSetup(
 ): { readonly algorithm: Algorithm<unknown>; readonly problem: KliepProblem; readonly solver: SpaceValue } {
   const problem = kliepProblem(xTrain, xTest, options)
   const solver = solverConfig(kliepSolvers, options.solver)
-  const key = keyFor(options, 'kliep')
+  const key = resolveKey(options, 'kliep')
   const algorithm =
     kliepSolvers.modeOf(solver).name === 'projectedGradient'
       ? kliepSolvers.make(problem, solver, key)
@@ -779,7 +780,7 @@ function identity(b: number): Float64Array {
 }
 
 /** Options of {@link ulsif}. */
-export interface UlsifOptions extends UlsifProblemOptions, FitOptions {
+export interface UlsifOptions extends UlsifProblemOptions, CallOptions {
   /** Candidate kernel widths, chosen between by the leave-pair-out score (default the median heuristic times 1/4 to 4). */
   readonly sigmas?: readonly number[]
   /** Candidate ridge penalties, chosen between by the leave-pair-out score (default 0.001 to 10). */
@@ -857,7 +858,7 @@ export function ulsif(xTrain: TensorLike, xTest: TensorLike, options: UlsifOptio
   })
   const solver = solverConfig(ulsifSolvers, options.solver)
   const closed = ulsifSolvers.modeOf(solver).name === 'closedForm'
-  const key = keyFor(options, who)
+  const key = resolveKey(options, who)
   const algorithm = closed ? ulsifSolvers.make(problem, solver, key) : declaredSolver(problem, solver, key)
   const run = runAlgorithm(algorithm, {
     ...runOptionsFor(options, who),

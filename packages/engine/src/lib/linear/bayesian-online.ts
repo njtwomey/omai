@@ -17,7 +17,8 @@ import {
   observable,
   type RegressorAnswers,
   type Verbs,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { r2Score } from '../metrics/index.ts'
 import { ddot, dgemv } from '../numerics/linalg/index.ts'
 import { bool, dict, real } from '../space/index.ts'
@@ -262,129 +263,135 @@ function bayesianOnlineChain(p: BayesianOnlineParams): Chain<RegressorAnswers, S
  * @example
  * ```ts
  * import { bayesianOnlineLinear } from 'omai-engine/linear'
- * const fitted = bayesianOnlineLinear.with({ beta: 100 }).fit({ x: [[0], [1], [2]], y: [1, 3, 5] })
+ * const fitted = bayesianOnlineLinear({ beta: 100 }).fit({ x: [[0], [1], [2]], y: [1, 3, 5] })
  * fitted.weights().mean.map((w) => Math.round(w * 10) / 10) // => [1, 2]
  * ```
  */
-export const bayesianOnlineLinear: ObservableEstimator<
-  BayesianOnlineHyper,
-  BayesianOnlineState,
-  BayesianOnlineParams,
-  BayesianOnlineVerbs,
-  BayesianOnlinePath | 'model/weights' | 'model/lines',
-  RegressorAnswers,
-  BayesianOnlineFitChannels,
-  StdPredictChannels
-> = observable<
-  BayesianOnlineHyper,
-  BayesianOnlineState,
-  BayesianOnlineParams,
-  BayesianOnlineVerbs,
-  BayesianOnlinePath | 'model/weights' | 'model/lines',
-  RegressorAnswers,
-  BayesianOnlineFitChannels,
-  StdPredictChannels
->({
-  name: 'linear/bayesian-online',
-  kind: 'regressor',
-  defaults: { alpha: 1, beta: 4, intercept: true },
-  hyperSpace: (h) =>
-    dict({
-      alpha: real(1e-3, 1e3, { log: true, default: h.alpha, label: 'prior precision of the weights' }),
-      beta: real(1e-2, 1e4, { log: true, default: h.beta, label: 'noise precision' }),
-      intercept: bool({ default: h.intercept, label: 'intercept' }),
+export const bayesianOnlineLinear: EstimatorFactory<
+  ObservableEstimator<
+    BayesianOnlineHyper,
+    BayesianOnlineState,
+    BayesianOnlineParams,
+    BayesianOnlineVerbs,
+    BayesianOnlinePath | 'model/weights' | 'model/lines',
+    RegressorAnswers,
+    BayesianOnlineFitChannels,
+    StdPredictChannels
+  >
+> = estimatorFactory(
+  observable<
+    BayesianOnlineHyper,
+    BayesianOnlineState,
+    BayesianOnlineParams,
+    BayesianOnlineVerbs,
+    BayesianOnlinePath | 'model/weights' | 'model/lines',
+    RegressorAnswers,
+    BayesianOnlineFitChannels,
+    StdPredictChannels
+  >({
+    name: 'linear/bayesian-online',
+    kind: 'regressor',
+    defaults: { alpha: 1, beta: 4, intercept: true },
+    hyperSpace: (h) =>
+      dict({
+        alpha: real(1e-3, 1e3, { log: true, default: h.alpha, label: 'prior precision of the weights' }),
+        beta: real(1e-2, 1e4, { log: true, default: h.beta, label: 'noise precision' }),
+        intercept: bool({ default: h.intercept, label: 'intercept' }),
+      }),
+    algorithm: (data, h) => bayesianOnlineAlgorithm(data, h),
+    maxSteps: (_, data) => matrixView(data.x, 'bayesianOnlineLinear').n,
+    params: (s, _data, h) => ({
+      n: s.n,
+      mean: s.mean,
+      covariance: s.covariance,
+      logEvidence: s.logEvidence,
+      alpha: h.alpha,
+      beta: h.beta,
+      intercept: h.intercept,
     }),
-  algorithm: (data, h) => bayesianOnlineAlgorithm(data, h),
-  maxSteps: (_, data) => matrixView(data.x, 'bayesianOnlineLinear').n,
-  params: (s, _data, h) => ({
-    n: s.n,
-    mean: s.mean,
-    covariance: s.covariance,
-    logEvidence: s.logEvidence,
-    alpha: h.alpha,
-    beta: h.beta,
-    intercept: h.intercept,
+    channels: { fit: BAYESIAN_ONLINE_FIT, predict: STD_PREDICT },
+    chain: (p) => bayesianOnlineChain(p),
+    verbs: (p, _h, chain) => {
+      const predictive = (x: TensorLike): { mean: number[]; variance: number[] } =>
+        predictiveAt(p.mean, p.covariance, p.beta, withIntercept(x, p.intercept, 'bayesianOnlineLinear'))
+      const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
+      return {
+        predictive,
+        predict,
+        weights: () => ({ mean: p.mean, covariance: p.covariance }),
+        nFeaturesIn: p.mean.length - (p.intercept ? 1 : 0),
+        score: (data) => r2Score(data.y ?? [], predict(data.x)).estimate.value,
+      }
+    },
+    contract: (data, h) => {
+      const all = defineContract({
+        ...bayesianOnlineContract,
+        'model/weights': derived<BayesianOnlineState>({
+          description:
+            'for two weights: the prior (the belief before the last point), the likelihood of the last point as a function of the weights, and the posterior, each on a grid; arguments `{ range: [lo0, hi0, lo1, hi1], points }`',
+          cost: 'dear',
+          compute: (s, args) => {
+            if (s.mean.length !== 2) throw new Error('model/weights: two weights are needed to draw them in the plane')
+            const a = args as { range?: number[]; points?: number } | null | undefined
+            const sd = 1 / Math.sqrt(h.alpha)
+            const [lo0, hi0, lo1, hi1] = a?.range ?? [-3 * sd, 3 * sd, -3 * sd, 3 * sd]
+            const n = a?.points ?? 61
+            const axis = (lo: number, hi: number): number[] =>
+              Array.from({ length: n }, (_, i) => lo + ((hi - lo) * i) / (n - 1))
+            const w0 = axis(lo0 as number, hi0 as number)
+            const w1 = axis(lo1 as number, hi1 as number)
+            const on = (f: (w: number[]) => number): number[][] => w1.map((b) => w0.map((a0) => f([a0, b])))
+            const observed = s.n > 0
+            const norm = Math.sqrt(h.beta / (2 * Math.PI))
+            return {
+              w0,
+              w1,
+              n: s.n,
+              prior: on((w) => gaussianDensity(w, s.before.mean, s.before.covariance)),
+              likelihood: observed ? on((w) => norm * Math.exp(-0.5 * h.beta * (s.y - ddot(s.phi, w)) ** 2)) : null,
+              posterior: on((w) => gaussianDensity(w, s.mean, s.covariance)),
+              priorMean: s.before.mean,
+              posteriorMean: s.mean,
+              observation: observed ? { phi: s.phi, y: s.y } : null,
+            } as unknown as Json
+          },
+        }),
+        'model/lines': derived<BayesianOnlineState>({
+          description:
+            'for one input: the predictive mean and band over `x`, and `samples` lines drawn from the posterior (fixed draws, so the lines move smoothly as the belief tightens); arguments `{ x, samples }`',
+          compute: (s, args) => {
+            const a = args as { x?: number[]; samples?: number } | null | undefined
+            const grid = a?.x ?? []
+            const rows = grid.map((v) => (h.intercept ? [1, v] : [v]))
+            const { mean, variance } = predictiveAt(s.mean, s.covariance, h.beta, rows)
+            const draws = a?.samples ?? 12
+            const l = choleskyOf(s.covariance)
+            const p = s.mean.length
+            const z = toFlat(asTensor(normalDraws(draws, p)))
+            const samples = Array.from({ length: draws }, (_, k) => {
+              const w = s.mean.map(
+                (m, i) => m + (l[i] ?? []).reduce((sum, lij, j) => sum + lij * (z[k * p + j] ?? 0), 0),
+              )
+              return rows.map((r) => ddot(r, w))
+            })
+            return {
+              x: grid,
+              mean,
+              std: variance.map(Math.sqrt),
+              samples,
+              n: s.n,
+            } as unknown as Json
+          },
+        }),
+      })
+      // The picture in the weight plane takes two weights; with any other number the path is not offered, so that a tape
+      // of every path does not stop on it.
+      if (matrixView(data.x, 'bayesianOnlineLinear').d + (h.intercept ? 1 : 0) === 2) return all
+      const { 'model/weights': _, ...rest } = all
+      return rest as typeof all
+    },
   }),
-  channels: { fit: BAYESIAN_ONLINE_FIT, predict: STD_PREDICT },
-  chain: (p) => bayesianOnlineChain(p),
-  verbs: (p, _h, chain) => {
-    const predictive = (x: TensorLike): { mean: number[]; variance: number[] } =>
-      predictiveAt(p.mean, p.covariance, p.beta, withIntercept(x, p.intercept, 'bayesianOnlineLinear'))
-    const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
-    return {
-      predictive,
-      predict,
-      weights: () => ({ mean: p.mean, covariance: p.covariance }),
-      nFeaturesIn: p.mean.length - (p.intercept ? 1 : 0),
-      score: (data) => r2Score(data.y ?? [], predict(data.x)).estimate.value,
-    }
-  },
-  contract: (data, h) => {
-    const all = defineContract({
-      ...bayesianOnlineContract,
-      'model/weights': derived<BayesianOnlineState>({
-        description:
-          'for two weights: the prior (the belief before the last point), the likelihood of the last point as a function of the weights, and the posterior, each on a grid; arguments `{ range: [lo0, hi0, lo1, hi1], points }`',
-        cost: 'dear',
-        compute: (s, args) => {
-          if (s.mean.length !== 2) throw new Error('model/weights: two weights are needed to draw them in the plane')
-          const a = args as { range?: number[]; points?: number } | null | undefined
-          const sd = 1 / Math.sqrt(h.alpha)
-          const [lo0, hi0, lo1, hi1] = a?.range ?? [-3 * sd, 3 * sd, -3 * sd, 3 * sd]
-          const n = a?.points ?? 61
-          const axis = (lo: number, hi: number): number[] =>
-            Array.from({ length: n }, (_, i) => lo + ((hi - lo) * i) / (n - 1))
-          const w0 = axis(lo0 as number, hi0 as number)
-          const w1 = axis(lo1 as number, hi1 as number)
-          const on = (f: (w: number[]) => number): number[][] => w1.map((b) => w0.map((a0) => f([a0, b])))
-          const observed = s.n > 0
-          const norm = Math.sqrt(h.beta / (2 * Math.PI))
-          return {
-            w0,
-            w1,
-            n: s.n,
-            prior: on((w) => gaussianDensity(w, s.before.mean, s.before.covariance)),
-            likelihood: observed ? on((w) => norm * Math.exp(-0.5 * h.beta * (s.y - ddot(s.phi, w)) ** 2)) : null,
-            posterior: on((w) => gaussianDensity(w, s.mean, s.covariance)),
-            priorMean: s.before.mean,
-            posteriorMean: s.mean,
-            observation: observed ? { phi: s.phi, y: s.y } : null,
-          } as unknown as Json
-        },
-      }),
-      'model/lines': derived<BayesianOnlineState>({
-        description:
-          'for one input: the predictive mean and band over `x`, and `samples` lines drawn from the posterior (fixed draws, so the lines move smoothly as the belief tightens); arguments `{ x, samples }`',
-        compute: (s, args) => {
-          const a = args as { x?: number[]; samples?: number } | null | undefined
-          const grid = a?.x ?? []
-          const rows = grid.map((v) => (h.intercept ? [1, v] : [v]))
-          const { mean, variance } = predictiveAt(s.mean, s.covariance, h.beta, rows)
-          const draws = a?.samples ?? 12
-          const l = choleskyOf(s.covariance)
-          const p = s.mean.length
-          const z = toFlat(asTensor(normalDraws(draws, p)))
-          const samples = Array.from({ length: draws }, (_, k) => {
-            const w = s.mean.map((m, i) => m + (l[i] ?? []).reduce((sum, lij, j) => sum + lij * (z[k * p + j] ?? 0), 0))
-            return rows.map((r) => ddot(r, w))
-          })
-          return {
-            x: grid,
-            mean,
-            std: variance.map(Math.sqrt),
-            samples,
-            n: s.n,
-          } as unknown as Json
-        },
-      }),
-    })
-    // The picture in the weight plane takes two weights; with any other number the path is not offered, so that a tape
-    // of every path does not stop on it.
-    if (matrixView(data.x, 'bayesianOnlineLinear').d + (h.intercept ? 1 : 0) === 2) return all
-    const { 'model/weights': _, ...rest } = all
-    return rest as typeof all
-  },
-})
+)
 
 // Fixed standard normal draws `[count, p]`: the same every call, so a drawn line moves only as the belief does.
 function normalDraws(count: number, p: number): Tensor {

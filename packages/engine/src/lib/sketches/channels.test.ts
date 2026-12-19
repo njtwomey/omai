@@ -1,5 +1,4 @@
 import { algorithmRow, describeAlgorithmChannels } from '../../testing/algorithm-channels.ts'
-import { key } from '../random/index.ts'
 import { arange, mod, mul, toFlat } from '../tensor/index.ts'
 import { hyperLogLogChannels } from './cardinality.ts'
 import { countMinChannels, spaceSavingChannels } from './frequency.ts'
@@ -18,7 +17,7 @@ describeAlgorithmChannels([
   algorithmRow(() => sketches.bloomFilterAlgorithm({ items: stream, bits: 64, hashes: 3 }), bloomFilterChannels, 60),
   algorithmRow(() => sketches.cuckooFilterAlgorithm({ items: stream, capacity: 64 }), cuckooFilterChannels, 60),
   algorithmRow(() => sketches.gkSummaryAlgorithm({ epsilon: 0.1, items: stream }), gkChannels, 60),
-  algorithmRow(() => sketches.kllSketchAlgorithm({ k: 8, key: key(0), items: stream }), gkChannels, 60),
+  algorithmRow(() => sketches.kllSketchAlgorithm({ k: 8, items: stream }), gkChannels, 60),
   algorithmRow(() => sketches.p2Algorithm({ p: 0.5, items: stream }), gkChannels, 60),
   algorithmRow(() => sketches.reservoirAlgorithm({ length: 60, k: 5 }), reservoirChannels, 60),
   algorithmRow(() => sketches.skipListAlgorithm({ keys: stream }), skipListChannels, 60),

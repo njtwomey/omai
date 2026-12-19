@@ -72,17 +72,16 @@ export function run(): Outcome<Result> {
   }
 
   const linear = toArray(
-    pca
-      .with({ nComponents: 2 })
+    pca({ nComponents: 2 })
       .fit(data as never)
       .transform(data.x),
   ) as number[][]
   // t-SNE as a session built from the method, so a checkpoint is kept every 100 steps and the tape stays small.
-  const method = tsne.with({ perplexity: 30, maxIter: STEPS, exaggerationIter: 100 }).method(data as never)
+  const method = tsne({ perplexity: 30, maxIter: STEPS, exaggerationIter: 100 }).method(data as never)
   const fit = session(method, { key: key(1), steps: STEPS, checkpointEvery: 100 })
   fit.advance()
   const neighbours = fit.probe(fit.t, 'model/embedding') as number[][]
-  const manifold = umap.with({ nNeighbors: 15, nEpochs: 200 }).fit(data as never).params.embedding as number[][]
+  const manifold = umap({ nNeighbors: 15, nEpochs: 200 }).fit(data as never).params.embedding as number[][]
 
   const layouts: Layout[] = [
     { name: 'PCA', rows: linear, agreement: agreement(linear, labels) },

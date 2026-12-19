@@ -7,20 +7,21 @@
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
+import { columnOf, matrixView, targetVector } from '../estimator/validation.ts'
 import { ksgMutualInformation, mixedMutualInformation, plugInMutualInformation } from '../information/index.ts'
 import { ranksOf } from '../stats/index.ts'
 import type { TensorLike } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
-  channels,
+  channelSchema,
   type ObservationOf,
   type RealSteps,
   runAlgorithm,
   stepChannels,
   type TensorSteps,
+  withRole,
 } from '../trace/index.ts'
-import { columnOf, matrixView, targetVector } from './validation.ts'
 
 /** How relevance and redundancy are combined: their difference (MID) or their quotient (MIQ). */
 export type MrmrCriterion = 'mid' | 'miq'
@@ -74,7 +75,7 @@ export interface MrmrChannels {
  */
 export const mrmrChannels: ChannelTable<MrmrChannels> = {
   score: stepChannels.real('the criterion value of the chosen feature'),
-  chosen: stepChannels.int32('indices of the features chosen so far', 'chosen'),
+  chosen: withRole('state', stepChannels.int32('indices of the features chosen so far', 'chosen')),
 }
 
 /**
@@ -128,10 +129,7 @@ export function mrmrAlgorithm(
   return {
     name: 'mrmr',
     config: { n, d, k, criterion, estimator, bins, discreteTarget: discreteY } as Json,
-    schema: channels({
-      metrics: { score: { description: mrmrChannels.score.description } },
-      tensors: { chosen: { role: 'state', description: mrmrChannels.chosen.description } },
-    }),
+    schema: channelSchema(mrmrChannels),
     init: () => ({
       selected: [],
       scores: [],

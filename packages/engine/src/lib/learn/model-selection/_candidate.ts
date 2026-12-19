@@ -2,8 +2,8 @@
 // with knobs of its own (a union: a solver, a kernel) is one hyperparameter and goes to `with` whole, since no estimator
 // reads `solver.kind`.
 import { OmaiError } from '../../base/index.ts'
+import { type Estimator, type Fitted, type Hyper, isEstimator } from '../../estimator/estimator.ts'
 import type { Space, SpaceValue } from '../../space/index.ts'
-import { type Estimator, type Fitted, type Hyper, isEstimator } from '../estimator.ts'
 
 /** The names a candidate drawn from a space changes: those inside a dict are a composite's `step.param`. */
 export function candidateOf(space: Space, value: SpaceValue): Record<string, unknown> {

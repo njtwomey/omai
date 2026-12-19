@@ -48,7 +48,7 @@ describe('ridgeSolve', () => {
     const alpha = 0.7
     const w = ridgeSolve(x, y, alpha).weights
     const k = toFlat(gram(linearKernel(), x))
-    const exact = kernelRidge.with({ kernel: 'linear', alpha }).fit({ x, y })
+    const exact = kernelRidge({ kernel: 'linear', alpha }).fit({ x, y })
     const fitted = toFlat(exact.predict(x))
     for (let i = 0; i < 60; i++) {
       const primal = (x[i]?.[0] ?? 0) * (w[0] ?? 0) + (x[i]?.[1] ?? 0) * (w[1] ?? 0)
@@ -125,7 +125,7 @@ describe('approximation of exact kernel ridge', () => {
   const k = gram(kernel, x)
 
   it('is exact when every training row is a Nystrom landmark', () => {
-    const exact = kernelRidge.with({ kernel, alpha }).fit({ x, y })
+    const exact = kernelRidge({ kernel, alpha }).fit({ x, y })
     const approx = featureRidge(nystroem(kernel, x, { indices: Array.from({ length: 60 }, (_, i) => i) }), x, y, alpha)
     expect(rmse(toFlat(approx.predict(xt)), toFlat(exact.predict(xt)))).toBeLessThan(1e-4)
   })

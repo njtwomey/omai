@@ -18,11 +18,11 @@ Embeddings learned from data: word vectors by prediction (word2vec's skip-gram a
 - function `walkMatrix`: NetMF closed-form walk matrix that DeepWalk factorises. `src/lib/embedding/graph-embedding.ts:90` `omai-engine/embedding`
 - function `word2vecTraining`: The word2vec training as an algorithm to run or step. `src/lib/embedding/word2vec.ts:736` `omai-engine/embedding`
 
-- estimator `hyperbolicEmbedding`: Poincare or Lorentz embedding of a hierarchy from its related pairs. `src/lib/embedding/estimators.ts:248` `omai-engine/embedding`
+- estimator `hyperbolicEmbedding`: Poincare or Lorentz embedding of a hierarchy from its related pairs. `src/lib/embedding/estimators.ts:257` `omai-engine/embedding`
 - estimator `node2vec`: node2vec and DeepWalk node vectors from a graph's adjacency matrix. `src/lib/embedding/estimators.ts:135` `omai-engine/embedding`
 
 - algorithm `gloveAdaGradAlgorithm`: GloVe training by AdaGrad. `src/lib/embedding/glove.ts:202` `omai-engine/embedding`
-- algorithm `poincareAlgorithm`: Poincare embeddings by Riemannian SGD, one epoch a step. `src/lib/embedding/hyperbolic.ts:455` `omai-engine/embedding`
+- algorithm `poincareAlgorithm`: Poincare embeddings by Riemannian SGD, one epoch a step. `src/lib/embedding/hyperbolic.ts:454` `omai-engine/embedding`
 - algorithm `word2vecSgdAlgorithm`: Word2vec training by SGD. `src/lib/embedding/word2vec.ts:410` `omai-engine/embedding`
 
 - table `gloveSolvers`: Solvers for the GloVe loss. `src/lib/embedding/glove.ts:354` `omai-engine/embedding`

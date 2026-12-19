@@ -19,14 +19,14 @@ const accuracy = (predicted: unknown): number => accuracyScore(classes, toFlat(p
 
 describe('semi-supervised Gaussian mixture', () => {
   it('is linear discriminant analysis when every row is labelled and the covariance is tied', () => {
-    const f = semiSupervisedMixture.with({ covarianceType: 'tied' }).fit({ x, y: group })
-    const lda = mixtureDiscriminant.with({ subclasses: 1 }).fit({ x, y: group })
+    const f = semiSupervisedMixture({ covarianceType: 'tied' }).fit({ x, y: group })
+    const lda = mixtureDiscriminant({ subclasses: 1 }).fit({ x, y: group })
     const [a, b] = [toFlat(f.predictProba(test)), toFlat(lda.predictProba(test))]
     for (const [i, v] of a.entries()) expect(v).toBeCloseTo(b[i] as number, 8)
   })
 
   it('gains from the unlabelled rows when the classes are Gaussian, and never lowers its objective', () => {
-    const tied = semiSupervisedMixture.with({ covarianceType: 'tied' })
+    const tied = semiSupervisedMixture({ covarianceType: 'tied' })
     const f = tied.withObservables({ fit: { 'solver/logLikelihood': true, 'solver/means': true } }).fit({ x, y: few })
     const alone = tied.with({ unlabelledWeight: 0 }).fit({ x, y: few })
     expect(accuracy(f.predict(test))).toBeGreaterThan(0.9)
@@ -41,6 +41,6 @@ describe('semi-supervised Gaussian mixture', () => {
   })
 
   it('refuses data with one labelled class', () => {
-    expect(() => semiSupervisedMixture.fit({ x, y: where(equal(arange(n), 0), 0, -1) })).toThrow(/two classes/)
+    expect(() => semiSupervisedMixture().fit({ x, y: where(equal(arange(n), 0), 0, -1) })).toThrow(/two classes/)
   })
 })

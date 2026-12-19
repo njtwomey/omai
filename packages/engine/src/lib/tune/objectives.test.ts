@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { xy, xyClasses } from '../data/index.ts'
 import { cartPole } from '../environments/index.ts'
-import { defineEstimator, NOTHING_TO_OBSERVE } from '../learn/index.ts'
+import { defineEstimator, NOTHING_TO_OBSERVE } from '../estimator/index.ts'
 import { accuracyScore, meanSquaredError } from '../metrics/index.ts'
 import { make, policyAgent } from '../rl/index.ts'
 import { choice, dict, real } from '../space/index.ts'

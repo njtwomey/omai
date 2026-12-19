@@ -7,9 +7,15 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import {
+  type Chain,
+  type ClassifierAnswers,
+  type ObservableEstimator,
+  observable,
+} from '../estimator/bases/observable.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
+import { type MatrixView, matrixView, targetVector } from '../estimator/validation.ts'
 import { classifierFromScores, type ScoreClassifierVerbs, scoredAnswers } from '../learn/_classify.ts'
-import { type Chain, type ClassifierAnswers, type ObservableEstimator, observable } from '../learn/bases/observable.ts'
-import { type MatrixView, matrixView, targetVector } from '../learn/validation.ts'
 import { choice, dict, real } from '../space/index.ts'
 import {
   argmax,
@@ -39,8 +45,10 @@ import {
   unique,
   where,
 } from '../tensor/index.ts'
-import { type Algorithm, channels, divergedIfNotFinite, type ObservationOf } from '../trace/index.ts'
+import { type Algorithm, channelSchema, divergedIfNotFinite, type ObservationOf } from '../trace/index.ts'
 import {
+  type GaussianEmChannels,
+  gaussianEmChannels,
   MIXTURE_PREDICT,
   type MixturePredictChannels,
   SEMI_SUPERVISED_FIT,
@@ -49,9 +57,7 @@ import {
 import {
   type CovarianceType,
   componentLogDensities,
-  type GaussianEmChannels,
   type GaussianEmState,
-  gaussianEmChannels,
   gaussianMStep,
   type MixtureParameters,
 } from './gaussian.ts'
@@ -136,26 +142,7 @@ export function semiSupervisedEmAlgorithm(
   return {
     name: 'semi-supervised-em',
     config: { covarianceType: type, regCovar: reg, unlabelledWeight: alpha, tol, k: K },
-    schema: channels({
-      metrics: {
-        logLikelihood: {
-          description: gaussianEmChannels.logLikelihood.description,
-          direction: 'higher',
-          quantity: 'objective',
-        },
-        change: { description: gaussianEmChannels.change.description, direction: 'lower', quantity: 'change' },
-      },
-      tensors: {
-        responsibilities: {
-          role: 'state',
-          description: gaussianEmChannels.responsibilities.description,
-          shape: ['n', 'k'],
-        },
-        means: { role: 'param', description: gaussianEmChannels.means.description, shape: ['k', 'd'] },
-        weights: { role: 'param', description: gaussianEmChannels.weights.description, shape: ['k'] },
-        covariances: { role: 'param', description: gaussianEmChannels.covariances.description, shape: ['k', 'd', 'd'] },
-      },
-    }),
+    schema: channelSchema(gaussianEmChannels),
     init: () => {
       // The fit of the labelled rows alone: unlabelled rows have no responsibility yet.
       const start = mStep(hot, 0)
@@ -254,56 +241,58 @@ export type SemiSupervisedMixtureEstimator = ObservableEstimator<
  * import { semiSupervisedMixture } from 'omai-engine/mixture'
  * import { toFlat } from 'omai-engine/tensor'
  * const x = [[0], [1], [2], [3], [10], [11], [12], [13]]
- * const f = semiSupervisedMixture.fit({ x, y: [0, -1, 0, -1, 1, -1, 1, -1] })
+ * const f = semiSupervisedMixture().fit({ x, y: [0, -1, 0, -1, 1, -1, 1, -1] })
  * f.transduction // => [0, 0, 0, 0, 1, 1, 1, 1]
  * toFlat(f.predict([[4], [9]])) // => [0, 1]
  * ```
  */
-export const semiSupervisedMixture: SemiSupervisedMixtureEstimator = observable<
-  SemiSupervisedMixtureHyper,
-  GaussianEmState,
-  SemiSupervisedMixtureParams,
-  SemiSupervisedMixtureVerbs,
-  never,
-  ClassifierAnswers,
-  SemiSupervisedFitChannels,
-  MixturePredictChannels
->({
-  name: 'mixture/semiSupervised',
-  kind: 'classifier',
-  channels: { fit: SEMI_SUPERVISED_FIT, predict: MIXTURE_PREDICT },
-  chain: chainOf,
-  defaults: { covarianceType: 'full', regCovar: 1e-6, unlabelledWeight: 1, tol: 1e-6, maxIter: 200 },
-  hyperSpace: (h) =>
-    dict({
-      covarianceType: choice(['full', 'tied', 'diag', 'spherical'] as const, { default: h.covarianceType }),
-      unlabelledWeight: real(0, Math.max(1, h.unlabelledWeight), {
-        default: h.unlabelledWeight,
-        label: 'weight of an unlabelled row',
+export const semiSupervisedMixture: EstimatorFactory<SemiSupervisedMixtureEstimator> = estimatorFactory(
+  observable<
+    SemiSupervisedMixtureHyper,
+    GaussianEmState,
+    SemiSupervisedMixtureParams,
+    SemiSupervisedMixtureVerbs,
+    never,
+    ClassifierAnswers,
+    SemiSupervisedFitChannels,
+    MixturePredictChannels
+  >({
+    name: 'mixture/semiSupervised',
+    kind: 'classifier',
+    channels: { fit: SEMI_SUPERVISED_FIT, predict: MIXTURE_PREDICT },
+    chain: chainOf,
+    defaults: { covarianceType: 'full', regCovar: 1e-6, unlabelledWeight: 1, tol: 1e-6, maxIter: 200 },
+    hyperSpace: (h) =>
+      dict({
+        covarianceType: choice(['full', 'tied', 'diag', 'spherical'] as const, { default: h.covarianceType }),
+        unlabelledWeight: real(0, Math.max(1, h.unlabelledWeight), {
+          default: h.unlabelledWeight,
+          label: 'weight of an unlabelled row',
+        }),
       }),
+    algorithm: (data, h) =>
+      semiSupervisedEmAlgorithm(data.x, data.y ?? [], {
+        covarianceType: h.covarianceType,
+        regCovar: h.regCovar,
+        unlabelledWeight: h.unlabelledWeight,
+        tol: h.tol,
+      }),
+    maxSteps: (h) => h.maxIter,
+    params: (s, data) => {
+      const { labels, classes } = partial(data.x, data.y ?? [], 'semiSupervisedMixture')
+      const best = where(greaterEqual(labels, 0), labels, argmax(s.resp, 1))
+      return {
+        classes,
+        weights: s.weights,
+        means: s.means,
+        covariances: s.covariances,
+        logLikelihood: s.logLikelihood,
+        transduction: toFlat(take(asTensor(classes), best)),
+      }
+    },
+    verbs: (p) => ({
+      ...classifierFromScores(p.classes, p.means[0]?.length ?? 0, (m) => logJointOf(p, m), 'semiSupervisedMixture'),
+      transduction: p.transduction,
     }),
-  algorithm: (data, h) =>
-    semiSupervisedEmAlgorithm(data.x, data.y ?? [], {
-      covarianceType: h.covarianceType,
-      regCovar: h.regCovar,
-      unlabelledWeight: h.unlabelledWeight,
-      tol: h.tol,
-    }),
-  maxSteps: (h) => h.maxIter,
-  params: (s, data) => {
-    const { labels, classes } = partial(data.x, data.y ?? [], 'semiSupervisedMixture')
-    const best = where(greaterEqual(labels, 0), labels, argmax(s.resp, 1))
-    return {
-      classes,
-      weights: s.weights,
-      means: s.means,
-      covariances: s.covariances,
-      logLikelihood: s.logLikelihood,
-      transduction: toFlat(take(asTensor(classes), best)),
-    }
-  },
-  verbs: (p) => ({
-    ...classifierFromScores(p.classes, p.means[0]?.length ?? 0, (m) => logJointOf(p, m), 'semiSupervisedMixture'),
-    transduction: p.transduction,
   }),
-})
+)

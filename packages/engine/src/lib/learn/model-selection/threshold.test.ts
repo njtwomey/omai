@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { defineEstimator, NOTHING_TO_OBSERVE } from '../../estimator/bases/defined.ts'
 import { asTensor, type TensorLike, tensor, toFlat } from '../../tensor/index.ts'
-import { defineEstimator, NOTHING_TO_OBSERVE } from '../bases/defined.ts'
 import { gaussianNaiveBayes } from '../naive-bayes.ts'
 import { fixedThresholdClassifier, thresholdMetrics, tunedThresholdClassifierCV } from './threshold.ts'
 

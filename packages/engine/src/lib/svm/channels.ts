@@ -8,25 +8,28 @@
  */
 
 import type { Json } from '../base/index.ts'
+import type { FittedFacts, ObservableEstimator, Verbs } from '../estimator/index.ts'
 import {
   EXPANSION_PREDICT,
   type ExpansionPredictChannels,
   OUTPUTS_PREDICT,
   type OutputsPredictChannels,
 } from '../kernel-methods/index.ts'
-import type { FittedFacts, ObservableEstimator, Verbs } from '../learn/index.ts'
 import type { Tensor } from '../tensor/index.ts'
 import {
   type ChannelTable,
   type CountSteps,
   onceChannel,
   onlyWhen,
+  type PrefixedChannels,
+  prefixChannels,
   type RealSteps,
   type Stepped,
   stepChannel,
   stepChannels,
   type TensorSteps,
   valueTypes,
+  withRole,
 } from '../trace/index.ts'
 
 const { real, integer, float64 } = stepChannels
@@ -54,32 +57,50 @@ export interface SvcAnswers {
 // ---------------------------------------------------------------------------------------------------------------------
 // Fit channels.
 
-/** What a fit by sequential minimal optimisation can report. */
-export interface SmoFitChannels {
-  readonly 'solver/objective': RealSteps
-  readonly 'solver/dual': RealSteps
-  readonly 'solver/gap': RealSteps
-  readonly 'solver/violation': RealSteps
-  readonly 'solver/support': CountSteps
-  readonly 'solver/alphas': TensorSteps
-  /** The solver's bias: libsvm's rho, which the decision value takes from the kernel expansion. */
-  readonly 'solver/rho': RealSteps
-  readonly 'smo/alphaChanged': RealSteps
+/**
+ * What the dual solver of a kernel machine writes at each step, by the names it writes them under (the iterative base
+ * records them under `solver/`). With a smooth solver the primal objective is the objective and the violation is the
+ * largest entry of the primal's gradient; with SMO the dual is the objective and the violation is the working-set
+ * selection's.
+ */
+export interface DualChannels {
+  readonly objective: RealSteps
+  readonly dual: RealSteps
+  readonly gap: RealSteps
+  readonly violation: RealSteps
 }
 
-/** The fit channels of `oneClassSvm` and `svdd`. */
-export const SMO_FIT: ChannelTable<SmoFitChannels> = {
-  'solver/objective': onlyWhen(
-    'with a smooth solver',
-    real('the primal objective at the iterate, which a smooth solver lowers', 'lower'),
-  ),
-  'solver/dual': real('the dual objective, to be maximised', 'higher'),
-  'solver/gap': real('the primal-dual gap, zero at the optimum', 'lower'),
-  'solver/violation': real('the largest KKT violation of the working-set selection'),
-  'solver/support': integer('the support vectors so far'),
-  'solver/alphas': float64('the dual variables', 'variables'),
-  'solver/rho': real("libsvm's rho at this step: the decision value is the kernel expansion less rho"),
-  'smo/alphaChanged': onlyWhen('with the smo solver', real('the change of the two dual variables updated in the step')),
+/**
+ * The dual channels of one solver.
+ *
+ * @param smooth - Whether the solver is a smooth one rather than SMO.
+ * @param of - What the quantities are of, after the noun (`' of the pair being solved'`), or nothing.
+ * @returns The table.
+ * @example
+ * ```ts
+ * import { dualChannels } from 'omai-engine/svm'
+ * dualChannels(false).dual.quantity // => 'objective'
+ * dualChannels(true).objective.quantity // => 'objective'
+ * ```
+ */
+export function dualChannels(smooth: boolean, of = ''): ChannelTable<DualChannels> {
+  return {
+    objective: onlyWhen(
+      'with a smooth solver',
+      smooth
+        ? real(`the primal objective${of} at the iterate, which the smooth solver lowers`, 'lower', 'objective')
+        : real('the primal objective at the iterate, which a smooth solver lowers', 'lower'),
+    ),
+    dual: real(`the dual objective${of} (to be maximised)`, 'higher', smooth ? undefined : 'objective'),
+    gap: real(`the primal-dual gap${of} (zero at the optimum)`, 'lower', 'gap'),
+    violation: real(
+      smooth
+        ? 'the largest entry of the gradient of the primal'
+        : 'the largest KKT violation m(alpha) - M(alpha) of the working-set selection',
+      'lower',
+      'stationarity',
+    ),
+  }
 }
 
 /** One working pair of a classifier's step: the training rows and the labels being separated. */
@@ -90,68 +111,177 @@ export interface WorkingPair {
   readonly negative: number
 }
 
-/** What a fit of a support vector classifier can report. */
-export interface SvcFitChannels extends SmoFitChannels {
-  readonly 'solver/pair': Stepped<readonly WorkingPair[]>
+/** What the solver of a support vector classifier writes, pair by pair of classes. */
+export interface SvcSolverChannels extends DualChannels {
+  readonly support: CountSteps
+  readonly alphas: TensorSteps
+  readonly pair: Stepped<readonly WorkingPair[]>
 }
+
+/**
+ * The channels of the solver of `svc` and `nuSvc`.
+ *
+ * @param smooth - Whether the solver is a smooth one rather than SMO.
+ * @returns The table.
+ * @example
+ * ```ts
+ * import { svcSolverChannels } from 'omai-engine/svm'
+ * svcSolverChannels(false).pair.when // => 'with the smo solver'
+ * ```
+ */
+export function svcSolverChannels(smooth: boolean): ChannelTable<SvcSolverChannels> {
+  return {
+    ...dualChannels(smooth, ' of the pair being solved'),
+    support: integer('the support vectors of the pair being solved'),
+    alphas: withRole('param', float64('the dual variables of the pair being solved', 'variables')),
+    pair: onlyWhen(
+      'with the smo solver',
+      stepChannel(
+        'the working pair (i, j) of the step, as training rows, and the classes being separated',
+        valueTypes.record({
+          i: valueTypes.integer('the first training row'),
+          j: valueTypes.integer('the second training row'),
+          positive: valueTypes.real('the label of the positive class'),
+          negative: valueTypes.real('the label of the negative class'),
+        }),
+      ),
+    ),
+  }
+}
+
+/** What the solver of a support vector regression writes. */
+export interface SvrSolverChannels extends DualChannels {
+  readonly support: CountSteps
+  readonly tube: RealSteps
+  readonly alphas: TensorSteps
+  readonly pair: Stepped<readonly Json[]>
+}
+
+/**
+ * The channels of the solver of `svr`, `nuSvr` and `invCal`.
+ *
+ * @param smooth - Whether the solver is a smooth one rather than SMO.
+ * @returns The table.
+ * @example
+ * ```ts
+ * import { svrSolverChannels } from 'omai-engine/svm'
+ * svrSolverChannels(false).tube.written // => 'perStep'
+ * ```
+ */
+export function svrSolverChannels(smooth: boolean): ChannelTable<SvrSolverChannels> {
+  return {
+    ...dualChannels(smooth),
+    support: integer('the support vectors (variables of the 2n with alpha > 0)'),
+    tube: real('the half-width of the tube (given, found by the nu form, or the mean of those per row)'),
+    alphas: withRole('param', float64('the dual variables (alpha, alpha*)', 'variables')),
+    pair: onlyWhen(
+      'with the smo solver',
+      stepChannel('the working pair (i, j) of the step, as variables of the 2n', valueTypes.json()),
+    ),
+  }
+}
+
+/** What the solver of a one-class machine or a data description writes. */
+export interface NoveltySolverChannels extends DualChannels {
+  readonly support: CountSteps
+  readonly alphas: TensorSteps
+  readonly pair: Stepped<readonly Json[]>
+}
+
+/**
+ * The channels of the solver of `oneClassSvm` and `svdd`.
+ *
+ * @param smooth - Whether the solver is a smooth one rather than SMO.
+ * @returns The table.
+ * @example
+ * ```ts
+ * import { noveltySolverChannels } from 'omai-engine/svm'
+ * Object.keys(noveltySolverChannels(true)).length // => 7
+ * ```
+ */
+export function noveltySolverChannels(smooth: boolean): ChannelTable<NoveltySolverChannels> {
+  return {
+    ...dualChannels(smooth),
+    support: integer('the support vectors (alpha > 0)'),
+    alphas: withRole('param', float64('the dual variables', 'variables')),
+    pair: onlyWhen(
+      'with the smo solver',
+      stepChannel('the working pair (i, j) of the step, as training rows', valueTypes.json()),
+    ),
+  }
+}
+
+/** What a kernel machine reports beside its solver's channels: its bias and the step's change of the dual. */
+export interface SmoOwnChannels {
+  /** The solver's bias: libsvm's rho, which the decision value takes from the kernel expansion. */
+  readonly 'solver/rho': RealSteps
+  readonly 'smo/alphaChanged': RealSteps
+}
+
+const SMO_OWN: ChannelTable<SmoOwnChannels> = {
+  'solver/rho': real("libsvm's rho at this step: the decision value is the kernel expansion less rho"),
+  'smo/alphaChanged': onlyWhen('with the smo solver', real('the change of the two dual variables updated in the step')),
+}
+
+/** What a fit of `oneClassSvm` or `svdd` can report. */
+export interface SmoFitChannels extends PrefixedChannels<'solver', NoveltySolverChannels>, SmoOwnChannels {}
+
+/** The fit channels of `oneClassSvm` and `svdd`: their solver's, under `solver/`, and their own. */
+export const SMO_FIT: ChannelTable<SmoFitChannels> = {
+  ...prefixChannels('solver', noveltySolverChannels(false)),
+  ...SMO_OWN,
+}
+
+/** What a fit of a support vector classifier can report. */
+export interface SvcFitChannels extends PrefixedChannels<'solver', SvcSolverChannels>, SmoOwnChannels {}
 
 /** The fit channels of `svc` and `nuSvc`. */
 export const SVC_FIT: ChannelTable<SvcFitChannels> = {
-  ...SMO_FIT,
-  'solver/pair': onlyWhen(
-    'with the smo solver',
-    stepChannel(
-      'the working pair of the step (record): its training rows and the labels being separated',
-      valueTypes.record({
-        i: valueTypes.integer(),
-        j: valueTypes.integer(),
-        positive: valueTypes.real(),
-        negative: valueTypes.real(),
-      }),
-    ),
-  ),
+  ...prefixChannels('solver', svcSolverChannels(false)),
+  ...SMO_OWN,
 }
 
 /** What a fit of a support vector regression can report. */
-export interface SvrFitChannels extends SmoFitChannels {
-  readonly 'solver/tube': RealSteps
-}
+export interface SvrFitChannels extends PrefixedChannels<'solver', SvrSolverChannels>, SmoOwnChannels {}
 
-/** The fit channels of `svr` and `nuSvr`. */
+/** The fit channels of `svr`, `nuSvr` and `invCal` (whose tube is the mean of those of its bags). */
 export const SVR_FIT: ChannelTable<SvrFitChannels> = {
-  ...SMO_FIT,
-  'solver/tube': real('the half-width of the tube, given or found by the nu form'),
+  ...prefixChannels('solver', svrSolverChannels(false)),
+  ...SMO_OWN,
 }
 
-/** The fit channels of `invCal`: those of the regression, the tube being the mean over the bags. */
-export const INV_CAL_FIT: ChannelTable<SvrFitChannels> = {
-  ...SMO_FIT,
-  'solver/tube': real('the mean over the bags of the half-width of their tubes, in log odds'),
+/** The fit channels of `invCal`: those of the regression. */
+export const INV_CAL_FIT: ChannelTable<SvrFitChannels> = SVR_FIT
+
+/** What the solver of a linear support vector machine writes. */
+export interface LinearSvmSolverChannels {
+  readonly objective: RealSteps
+  readonly violation: RealSteps
+  readonly gradNorm: RealSteps
+  readonly problem: CountSteps
+  readonly weights: TensorSteps
+}
+
+/** The channels of the solver of `linearSvc` and `linearSvr`: one of `violation` and `gradNorm`, by solver. */
+export const LINEAR_SVM_SOLVER: ChannelTable<LinearSvmSolverChannels> = {
+  objective: real('the primal objective of the problem being solved, at its weights', 'lower', 'objective'),
+  violation: onlyWhen(
+    'with dual coordinate descent',
+    real('the spread of the projected gradient over the sweep, which its stop test reads', 'lower', 'stationarity'),
+  ),
+  gradNorm: onlyWhen(
+    'with a smooth solver or owlqn',
+    real('the size of the gradient of the problem being solved, which the stop test reads', 'lower', 'stationarity'),
+  ),
+  problem: integer('the index of the problem being solved'),
+  weights: withRole('param', float64('the weights and the scaled intercept of each problem', 'problems', 'width')),
 }
 
 /** What a fit of a linear support vector machine can report. */
-export interface LinearSvmFitChannels {
-  readonly 'solver/objective': RealSteps
-  readonly 'solver/violation': RealSteps
-  readonly 'solver/gradNorm': RealSteps
-  readonly 'solver/problem': CountSteps
-  readonly 'solver/weights': TensorSteps
-}
+export interface LinearSvmFitChannels extends PrefixedChannels<'solver', LinearSvmSolverChannels> {}
 
 /** The fit channels of `linearSvc` and `linearSvr`. */
-export const LINEAR_SVM_FIT: ChannelTable<LinearSvmFitChannels> = {
-  'solver/objective': real('the primal objective of the problem being solved, at its weights', 'lower'),
-  'solver/violation': onlyWhen(
-    'with dual coordinate descent',
-    real('the spread of the projected gradient over the sweep, which its stop test reads', 'lower'),
-  ),
-  'solver/gradNorm': onlyWhen(
-    'with a smooth solver or owlqn',
-    real('the size of the gradient of the problem being solved, which the stop test reads', 'lower'),
-  ),
-  'solver/problem': integer('the index of the problem being solved'),
-  'solver/weights': float64('the weights and the scaled intercept of each problem', 'problems', 'width'),
-}
+export const LINEAR_SVM_FIT: ChannelTable<LinearSvmFitChannels> = prefixChannels('solver', LINEAR_SVM_SOLVER)
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Predict channels.

@@ -65,7 +65,7 @@ describe('latent Dirichlet allocation', () => {
   const hyper = { nComponents: 4, topicWordPrior: 0.05, docTopicPrior: 0.3 }
 
   it('batch VB recovers the planted bars topics up to permutation, and its bound rises', () => {
-    const f = latentDirichletAllocation.with({ ...hyper, maxIter: 30 }).fit({ x: bars.x }, { key: key(2), logs: 'all' })
+    const f = latentDirichletAllocation({ ...hyper, maxIter: 30 }).fit({ x: bars.x }, { key: key(2), logs: 'all' })
     expect(recovery(normalise(f.params.components), bars.topics)).toBeGreaterThan(0.97)
     const bound = metricSeries(f.run, 'solver/bound').values
     expect(bound.length).toBe(31)
@@ -80,16 +80,21 @@ describe('latent Dirichlet allocation', () => {
   it("the learnt topics are more coherent than the first step's", () => {
     const texts = bars.tokens.map((doc) => doc.map((w) => bars.vocabulary[w] ?? ''))
     const coherence = (iters: number): number => {
-      const f = latentDirichletAllocation.with({ ...hyper, maxIter: iters }).fit({ x: bars.x }, { key: key(2) })
+      const f = latentDirichletAllocation({ ...hyper, maxIter: iters }).fit({ x: bars.x }, { key: key(2) })
       return topicCoherence(topWords(f.params.components, bars.vocabulary, 5), texts).mean
     }
     expect(coherence(30)).toBeGreaterThan(coherence(1))
   })
 
   it('online VB over mini-batches also finds the topics, with the weight decaying', () => {
-    const f = latentDirichletAllocation
-      .with({ ...hyper, learningMethod: 'online', batchSize: 50, maxIter: 30, learningOffset: 1, learningDecay: 0.6 })
-      .fit({ x: bars.x }, { key: key(2), logs: 'all' })
+    const f = latentDirichletAllocation({
+      ...hyper,
+      learningMethod: 'online',
+      batchSize: 50,
+      maxIter: 30,
+      learningOffset: 1,
+      learningDecay: 0.6,
+    }).fit({ x: bars.x }, { key: key(2), logs: 'all' })
     expect(f.params.nBatchIterations).toBe(90)
     expect(f.params.nIter).toBe(30)
     expect(recovery(normalise(f.params.components), bars.topics)).toBeGreaterThan(0.9)
@@ -101,7 +106,7 @@ describe('latent Dirichlet allocation', () => {
     const all = planted({ ...knobs, nDocs: 190 }, 1).x
     const train = all.slice(0, 150)
     const held = all.slice(150)
-    const f = latentDirichletAllocation.with({ ...hyper, maxIter: 20 }).fit({ x: train }, { key: key(2) })
+    const f = latentDirichletAllocation({ ...hyper, maxIter: 20 }).fit({ x: train }, { key: key(2) })
     const theta = toArray(f.transform(train)) as number[][]
     expect(theta.length).toBe(150)
     for (const row of theta) expect(row.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 12)
@@ -125,28 +130,30 @@ describe('latent Dirichlet allocation', () => {
 
   it('is deterministic for a key, and with a given start and a constant document start', () => {
     const run = (k: number) =>
-      latentDirichletAllocation.with({ ...hyper, maxIter: 3 }).fit({ x: bars.x }, { key: key(k) }).params.components
+      latentDirichletAllocation({ ...hyper, maxIter: 3 }).fit({ x: bars.x }, { key: key(k) }).params.components
     expect(run(4)).toEqual(run(4))
     expect(run(4)).not.toEqual(run(5))
     const start = Array.from({ length: 4 }, (_, k) =>
       Array.from({ length: 40 }, (_, w) => 1 + ((w * 7 + k * 3) % 11) / 10),
     )
     const given = (k: number) =>
-      latentDirichletAllocation
-        .with({ ...hyper, maxIter: 3, componentsInit: start, docInit: 'constant' })
-        .fit({ x: bars.x }, { key: key(k) }).params.components
+      latentDirichletAllocation({ ...hyper, maxIter: 3, componentsInit: start, docInit: 'constant' }).fit(
+        { x: bars.x },
+        { key: key(k) },
+      ).params.components
     expect(given(0)).toEqual(given(1))
   })
 
   it('stops early when the perplexity stalls', () => {
-    const f = latentDirichletAllocation
-      .with({ ...hyper, maxIter: 100, evaluateEvery: 1, perpTol: 0.05 })
-      .fit({ x: bars.x }, { key: key(2), logs: 'all' })
+    const f = latentDirichletAllocation({ ...hyper, maxIter: 100, evaluateEvery: 1, perpTol: 0.05 }).fit(
+      { x: bars.x },
+      { key: key(2), logs: 'all' },
+    )
     expect(f.params.nIter).toBeLessThan(100)
   })
 
   it('a session plays the topics forming: the topics record at any step, the model at that step, states round-trip', () => {
-    const s = latentDirichletAllocation.with({ ...hyper }).session({ x: bars.x }, { key: key(2), logs: 'all' })
+    const s = latentDirichletAllocation({ ...hyper }).session({ x: bars.x }, { key: key(2), logs: 'all' })
     s.advance({ steps: 4 })
     const early = s.probe(1, 'lda/topics') as { kind: string; space: string; components: number[][] }
     const late = s.probe(4, 'lda/topics') as { components: number[][] }
@@ -160,9 +167,10 @@ describe('latent Dirichlet allocation', () => {
   })
 
   it('a fit records the final topics, with the words as features', () => {
-    const f = latentDirichletAllocation
-      .with({ ...hyper, maxIter: 2, vocabulary: bars.vocabulary })
-      .fit({ x: bars.x }, { key: key(2) })
+    const f = latentDirichletAllocation({ ...hyper, maxIter: 2, vocabulary: bars.vocabulary }).fit(
+      { x: bars.x },
+      { key: key(2) },
+    )
     const record = f.exposition.find((e) => e.kind === 'components')
     expect(record).toBeDefined()
     expect((record as unknown as { features: string[] }).features).toEqual(bars.vocabulary)
@@ -175,7 +183,7 @@ describe('latent Dirichlet allocation', () => {
     expect(() => ldaAlgorithm([[1, 1], [1]], start)).toThrow(/same number/)
     expect(() => ldaAlgorithm([], start)).toThrow(/at least one/)
     expect(() => ldaAlgorithm([[1, 1]], [[1, 1, 1]])).toThrow(/initial components/)
-    expect(() => latentDirichletAllocation.with({ docTopicPrior: -1 }).fit({ x: [[1, 2]] })).toThrow(/positive/)
+    expect(() => latentDirichletAllocation({ docTopicPrior: -1 }).fit({ x: [[1, 2]] })).toThrow(/positive/)
   })
 
   it('a document with no words keeps its prior proportions', () => {
@@ -184,7 +192,7 @@ describe('latent Dirichlet allocation', () => {
       [0, 0, 0],
       [0, 4, 4],
     ]
-    const f = latentDirichletAllocation.with({ nComponents: 2, maxIter: 3 }).fit({ x }, { key: key(1) })
+    const f = latentDirichletAllocation({ nComponents: 2, maxIter: 3 }).fit({ x }, { key: key(1) })
     const theta = toFlat(f.transform(x))
     expect(theta[2]).toBeCloseTo(0.5, 12)
     expect(theta[3]).toBeCloseTo(0.5, 12)

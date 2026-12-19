@@ -6,10 +6,11 @@
 
 import { valueAndGrad } from '../autodiff/index.ts'
 import { meanOf, OmaiError, range, varianceOf } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { explainedVarianceScore } from '../metrics/index.ts'
 import type { ActivationName, Params } from '../nn/index.ts'
 import type { GradientTransformation, ParamTree } from '../optim/index.ts'
-import { foldIn, type Key, key as makeKey } from '../random/index.ts'
+import { foldIn, type Key } from '../random/index.ts'
 import {
   categoricalPolicy,
   type Decision,
@@ -207,7 +208,7 @@ export function actorCritic(
   const hidden = options.hidden ?? [64, 64]
   const valueHidden = options.valueHidden ?? hidden
   const act = options.activation ?? 'tanh'
-  const key = options.key ?? makeKey(0)
+  const key = resolveKey(options, 'actorCritic')
   const stateStd = !discrete && options.stateDependentStd === true
   const squash = !discrete && options.squash === true
   const low = box?.low ?? []

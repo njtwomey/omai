@@ -3,8 +3,8 @@
 // detector adds a score for each row, the threshold from the training scores, and the verbs every detector has.
 
 import { type Json, OmaiError } from '../base/index.ts'
+import { type Chain, type LearnData, type OutlierAnswers, observable, type PredictChain } from '../estimator/index.ts'
 import { anomalyScores } from '../exposition/index.ts'
-import { type Chain, type LearnData, type OutlierAnswers, observable, type PredictChain } from '../learn/index.ts'
 import { type Key, key as makeKey } from '../random/index.ts'
 import type { DictSpace } from '../space/index.ts'
 import type { TensorLike } from '../tensor/index.ts'

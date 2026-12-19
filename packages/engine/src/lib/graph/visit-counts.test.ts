@@ -31,7 +31,7 @@ describe('random walks with restarts', () => {
   })
 
   it('are counted one walk a step, the shares settling', () => {
-    const run = runAlgorithm(walkVisitAlgorithm(g, 0, { walks: 100, length: 10, restart: 0.3, key: key(2) }), {
+    const run = runAlgorithm(walkVisitAlgorithm(g, 0, { walks: 100, length: 10, restart: 0.3 }), {
       maxSteps: 100,
     })
     expect(run.state.t).toBe(100)

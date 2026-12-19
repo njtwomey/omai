@@ -5,13 +5,13 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { type ObservableDirectEstimator, observableEstimator } from '../estimator/bases/observable-direct.ts'
+import { type Fitted, type LearnData, requireTargets, type Verbs } from '../estimator/estimator.ts'
 import { fromAdjacency, graph, type LinkScore, linkPredictionScores, linkScoreTerms } from '../graph/index.ts'
 import { rocAucScore } from '../metrics/index.ts'
 import { choice, dict } from '../space/index.ts'
 import { asTensor, ones, segmentSum, type Tensor, type TensorLike, take, toArray, toFlat } from '../tensor/index.ts'
 import { type ChannelTable, onceChannel, valueTypes } from '../trace/index.ts'
-import { type ObservableDirectEstimator, observableEstimator } from './bases/observable-direct.ts'
-import { type Fitted, type LearnData, requireTargets, type Verbs } from './estimator.ts'
 
 /** The hyperparameters of {@link neighbourhoodLinkPredictor}. */
 export interface NeighbourhoodLinkHyper {

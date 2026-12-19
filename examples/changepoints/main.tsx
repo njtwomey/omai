@@ -53,22 +53,20 @@ function scenario() {
   const series = SEGMENTS.flatMap((s) => Array.from({ length: s.length }, () => s.mean + SIGMA * (noise[t++] ?? 0)))
   const changes = SEGMENTS.slice(0, -1).map((_, i) => SEGMENTS.slice(0, i + 1).reduce((n, s) => n + s.length, 0))
   const data = changepointData(series, changes)
-  const detector = bocpdDetector
-    .with({
-      model: { kind: 'mean', sigma: SIGMA, priorMean: 0, priorStd: 5 },
-      hazard: { kind: 'constant', rate: 0.02 },
-    })
-    .withObservables({
-      fit: {
-        'bocpd/change-probability': true,
-        'bocpd/map-run-length': true,
-        'bocpd/map-probability': true,
-        'bocpd/log-evidence': true,
-        'bocpd/predictive-mean': true,
-        'bocpd/predictive-std': true,
-        'bocpd/run-length': true,
-      },
-    })
+  const detector = bocpdDetector({
+    model: { kind: 'mean', sigma: SIGMA, priorMean: 0, priorStd: 5 },
+    hazard: { kind: 'constant', rate: 0.02 },
+  }).withObservables({
+    fit: {
+      'bocpd/change-probability': true,
+      'bocpd/map-run-length': true,
+      'bocpd/map-probability': true,
+      'bocpd/log-evidence': true,
+      'bocpd/predictive-mean': true,
+      'bocpd/predictive-std': true,
+      'bocpd/run-length': true,
+    },
+  })
   return { series, changes, data, detector }
 }
 

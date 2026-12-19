@@ -22,20 +22,21 @@ import type {
   RegressorAnswers,
   TransformerAnswers,
   Verbs,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
 import type { Tensor } from '../tensor/index.ts'
 import {
   type ChannelTable,
   type CountSteps,
   onceChannel,
   onlyWhen,
+  type PrefixedChannels,
+  prefixChannels,
   type RealSteps,
   stepChannels,
   type TensorSteps,
   valueTypes,
+  withRole,
 } from '../trace/index.ts'
-
-const { real, integer, float64 } = stepChannels
 
 /**
  * A transformer on the observable base: its queries answer `transformed`. `F` and `Q` are the fit and predict
@@ -82,241 +83,527 @@ export interface ScoreRegressorAnswers extends RegressorAnswers, TransformerAnsw
 // ---------------------------------------------------------------------------------------------------------------------
 // Fit channels.
 
-/** What a fit of principal components records: `pca`, `sparsePca` and `probabilisticPca`. */
-export interface PcaFitChannels {
-  readonly 'solver/explained': RealSteps
-  readonly 'solver/found': CountSteps
-  readonly 'solver/components': TensorSteps
+/** What `pcaSvdAlgorithm` and `sparsePcaAlgorithm` write. */
+export interface PcaChannels {
+  readonly explained: RealSteps
+  readonly found: CountSteps
+  readonly components: TensorSteps<'float64'>
 }
 
-const components = (description: string) => float64(description, 'components', 'features')
+/**
+ * The channels of `pcaSvdAlgorithm` and `sparsePcaAlgorithm`, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { pcaChannels } from 'omai-engine/decomposition'
+ * Object.keys(pcaChannels) // => ['explained', 'found', 'components']
+ * ```
+ */
+export const pcaChannels: ChannelTable<PcaChannels> = {
+  explained: stepChannels.real('the share of the variance explained by the components found so far'),
+  found: stepChannels.integer('the number of components found'),
+  components: withRole('state', stepChannels.float64('the principal axes found so far', 'k', 'd')),
+}
+
+/** What `incrementalPcaAlgorithm` writes. */
+export interface IncrementalPcaChannels {
+  readonly seen: RealSteps
+  readonly explained: RealSteps
+  readonly components: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of `incrementalPcaAlgorithm`, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { incrementalPcaChannels } from 'omai-engine/decomposition'
+ * Object.keys(incrementalPcaChannels) // => ['seen', 'explained', 'components']
+ * ```
+ */
+export const incrementalPcaChannels: ChannelTable<IncrementalPcaChannels> = {
+  seen: stepChannels.real('the rows folded in so far'),
+  explained: stepChannels.real('the share of the variance explained by the components'),
+  components: withRole('state', stepChannels.float64('the principal axes so far', 'k', 'd')),
+}
+
+/** What `ojaPcaAlgorithm` writes. */
+export interface OjaPcaChannels {
+  readonly captured: RealSteps
+  readonly rate: RealSteps
+  readonly seen: RealSteps
+  readonly components: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of `ojaPcaAlgorithm`, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { ojaPcaChannels } from 'omai-engine/decomposition'
+ * Object.keys(ojaPcaChannels) // => ['captured', 'rate', 'seen', 'components']
+ * ```
+ */
+export const ojaPcaChannels: ChannelTable<OjaPcaChannels> = {
+  captured: stepChannels.real('the share of the last batch’s variance the axes capture', 'higher', 'objective'),
+  rate: stepChannels.real('the step size of the last step'),
+  seen: stepChannels.real('the rows read so far'),
+  components: withRole('state', stepChannels.float64('the axes so far', 'k', 'd')),
+}
+
+/** What `truncatedSvdAlgorithm` writes. */
+export interface TruncatedSvdChannels {
+  readonly explained: RealSteps
+  readonly components: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of `truncatedSvdAlgorithm`, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { truncatedSvdChannels } from 'omai-engine/decomposition'
+ * Object.keys(truncatedSvdChannels) // => ['explained', 'components']
+ * ```
+ */
+export const truncatedSvdChannels: ChannelTable<TruncatedSvdChannels> = {
+  explained: stepChannels.real('the share of the feature variance the components explain'),
+  components: withRole('state', stepChannels.float64('the right singular vectors', 'k', 'd')),
+}
+
+/** What `factorAnalysisAlgorithm` writes. */
+export interface FactorAnalysisChannels {
+  readonly logLikelihood: RealSteps
+  readonly change: RealSteps
+  readonly components: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of `factorAnalysisAlgorithm`, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { factorAnalysisChannels } from 'omai-engine/decomposition'
+ * Object.keys(factorAnalysisChannels) // => ['logLikelihood', 'change', 'components']
+ * ```
+ */
+export const factorAnalysisChannels: ChannelTable<FactorAnalysisChannels> = {
+  logLikelihood: stepChannels.real('the log likelihood of the data', 'higher', 'objective'),
+  change: stepChannels.real('the gain in log likelihood of this step', 'lower', 'change'),
+  components: withRole('state', stepChannels.float64('the factor loadings', 'k', 'd')),
+}
+
+/** What `fastIcaAlgorithm` writes. */
+export interface FastIcaChannels {
+  readonly negentropy: RealSteps
+  readonly change: RealSteps
+  readonly unmixing: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of `fastIcaAlgorithm`, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { fastIcaChannels } from 'omai-engine/decomposition'
+ * Object.keys(fastIcaChannels) // => ['negentropy', 'change', 'unmixing']
+ * ```
+ */
+export const fastIcaChannels: ChannelTable<FastIcaChannels> = {
+  negentropy: stepChannels.real(
+    'the approximate negentropy of the sources, which the fixed point maximises',
+    'higher',
+    'objective',
+  ),
+  change: stepChannels.real('how far the unmixing rows turned this step (large before the first)', undefined, 'change'),
+  unmixing: withRole('state', stepChannels.float64('the unmixing matrix of the whitened data', 'k', 'k')),
+}
+
+/** What `nmfAlgorithm` writes. */
+export interface NmfChannels {
+  readonly error: RealSteps
+  readonly change: RealSteps
+  readonly components: TensorSteps<'float64'>
+  readonly weights: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of `nmfAlgorithm`, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { nmfChannels } from 'omai-engine/decomposition'
+ * Object.keys(nmfChannels) // => ['error', 'change', 'components', 'weights']
+ * ```
+ */
+export const nmfChannels: ChannelTable<NmfChannels> = {
+  error: stepChannels.real('the beta divergence between the data and W H', 'lower', 'objective'),
+  change: stepChannels.real(
+    'the fall in error since the last check over the starting error, on the updates that check',
+    'lower',
+    'change',
+  ),
+  components: withRole('state', stepChannels.float64('the non-negative components H', 'k', 'd')),
+  weights: withRole('state', stepChannels.float64('the non-negative weights W', 'n', 'k')),
+}
+
+/** What `miniBatchNmfAlgorithm` writes. */
+export interface MiniBatchNmfChannels {
+  readonly batchCost: RealSteps
+  readonly hChange: RealSteps
+  readonly noImprovement: RealSteps
+  readonly components: TensorSteps<'float64'>
+  readonly weights: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of `miniBatchNmfAlgorithm`, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { miniBatchNmfChannels } from 'omai-engine/decomposition'
+ * Object.keys(miniBatchNmfChannels).length // => 5
+ * ```
+ */
+export const miniBatchNmfChannels: ChannelTable<MiniBatchNmfChannels> = {
+  batchCost: stepChannels.real('the mean cost (divergence and penalties) of the last batch', 'lower', 'objective'),
+  hChange: stepChannels.real('the relative change of the components over the last step', undefined, 'change'),
+  noImprovement: stepChannels.real('steps since the smoothed batch cost last improved'),
+  components: withRole('state', stepChannels.float64('the non-negative components H', 'components', 'features')),
+  weights: withRole('state', stepChannels.float64('the non-negative weights W of all rows', 'rows', 'components')),
+}
+
+/** What `ldaAlgorithm` writes. */
+export interface LdaChannels {
+  readonly bound: RealSteps
+  readonly perplexity: RealSteps
+  readonly change: RealSteps
+  readonly components: TensorSteps<'float64'>
+  readonly docTopic: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of `ldaAlgorithm`, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { ldaChannels } from 'omai-engine/decomposition'
+ * Object.keys(ldaChannels) // => ['bound', 'perplexity', 'change', 'components', 'docTopic']
+ * ```
+ */
+export const ldaChannels: ChannelTable<LdaChannels> = {
+  bound: stepChannels.real('the variational lower bound on the log-likelihood of the corpus', 'higher', 'evidence'),
+  perplexity: stepChannels.real('exp(-bound / words) of the corpus', 'lower'),
+  change: stepChannels.real(
+    'how far the perplexity moved since it was last compared: the stopping rule test, else evaluation',
+    'lower',
+    'change',
+  ),
+  components: withRole('state', stepChannels.float64('the topic-word parameters (lambda)', 'k', 'v')),
+  docTopic: withRole('state', stepChannels.float64('the topic proportions of each document', 'n', 'k')),
+}
+
+/** What `dictionaryLearningAlgorithm` writes. */
+export interface DictionaryLearningChannels {
+  readonly objective: RealSteps
+  readonly error: RealSteps
+  readonly sparsity: RealSteps
+  readonly coherence: RealSteps
+  readonly unused: CountSteps
+  readonly change: RealSteps
+  readonly dictionary: TensorSteps<'float64'>
+  readonly codes: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of `dictionaryLearningAlgorithm`, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { dictionaryLearningChannels } from 'omai-engine/decomposition'
+ * Object.keys(dictionaryLearningChannels).length // => 8
+ * ```
+ */
+export const dictionaryLearningChannels: ChannelTable<DictionaryLearningChannels> = {
+  objective: stepChannels.real(
+    'half the squared residual plus the penalty times the L1 norm of the codes',
+    'lower',
+    'objective',
+  ),
+  error: stepChannels.real('Frobenius norm of the residual X - C D', 'lower'),
+  sparsity: stepChannels.real('mean number of nonzero codes per signal'),
+  coherence: stepChannels.real('largest absolute cosine between two atoms'),
+  unused: stepChannels.integer('atoms replaced because no code used them'),
+  change: stepChannels.real('relative decrease of the objective in the iteration', undefined, 'change'),
+  dictionary: withRole('param', stepChannels.float64('the atoms, one per row', 'k', 'd')),
+  codes: withRole('state', stepChannels.float64('the sparse codes of the signals', 'n', 'k')),
+}
+
+/** What `miniBatchDictionaryLearningAlgorithm` writes. */
+export interface MiniBatchDictionaryLearningChannels {
+  readonly objective: RealSteps
+  readonly batchCost: RealSteps
+  readonly sparsity: RealSteps
+  readonly coherence: RealSteps
+  readonly change: RealSteps
+  readonly unused: CountSteps
+  readonly dictionary: TensorSteps<'float64'>
+  readonly codes: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of `miniBatchDictionaryLearningAlgorithm`, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { miniBatchDictionaryLearningChannels } from 'omai-engine/decomposition'
+ * Object.keys(miniBatchDictionaryLearningChannels).length // => 8
+ * ```
+ */
+export const miniBatchDictionaryLearningChannels: ChannelTable<MiniBatchDictionaryLearningChannels> = {
+  objective: stepChannels.real(
+    'cost per signal: half the squared residual plus the penalty on the codes',
+    'lower',
+    'objective',
+  ),
+  batchCost: stepChannels.real('cost per signal of the minibatch, before the atoms are updated', 'lower'),
+  sparsity: stepChannels.real('mean number of nonzero codes per signal of the batch'),
+  coherence: stepChannels.real('largest absolute cosine between two atoms'),
+  change: stepChannels.real('norm of the atoms change over the number of atoms', undefined, 'change'),
+  unused: stepChannels.integer('atoms replaced because the statistics show no use of them'),
+  dictionary: withRole('param', stepChannels.float64('the atoms, one per row', 'k', 'd')),
+  codes: withRole('state', stepChannels.float64('the codes of the last minibatch', 'm', 'k')),
+}
+
+/** What `robustPcaAlgorithm` writes. */
+export interface RobustPcaChannels {
+  readonly residual: RealSteps
+  readonly change: RealSteps
+  readonly rank: RealSteps
+  readonly nonzero: RealSteps
+  readonly objective: RealSteps
+  readonly mu: RealSteps
+  readonly low: TensorSteps<'float64'>
+  readonly sparse: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of `robustPcaAlgorithm`, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { robustPcaChannels } from 'omai-engine/decomposition'
+ * Object.keys(robustPcaChannels).length // => 8
+ * ```
+ */
+export const robustPcaChannels: ChannelTable<RobustPcaChannels> = {
+  residual: stepChannels.real('the norm of M - L - S over the norm of M', 'lower', 'residual'),
+  change: stepChannels.real('the penalty times the norm of the change of S, over the norm of M', undefined, 'change'),
+  rank: stepChannels.real('the rank of the low-rank part'),
+  nonzero: stepChannels.real('the fraction of entries of the sparse part that are not zero'),
+  objective: stepChannels.real('the nuclear norm of L plus lambda times the one-norm of S', 'lower', 'objective'),
+  mu: stepChannels.real('the penalty of the augmented Lagrangian'),
+  low: withRole('state', stepChannels.float64('the low-rank part', 'n', 'd')),
+  sparse: withRole('state', stepChannels.float64('the sparse part', 'n', 'd')),
+}
+
+/** What `plsAlgorithm` writes. */
+export interface PlsChannels {
+  readonly correlation: RealSteps
+  readonly xWeights: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of `plsAlgorithm`, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { plsChannels } from 'omai-engine/decomposition'
+ * Object.keys(plsChannels) // => ['correlation', 'xWeights']
+ * ```
+ */
+export const plsChannels: ChannelTable<PlsChannels> = {
+  correlation: stepChannels.real('the correlation between the x and y scores of the component just found'),
+  xWeights: withRole('state', stepChannels.float64('the x weights found so far', 'k', 'p')),
+}
+
+/** What `powerPcaAlgorithm` writes. */
+export interface PowerPcaChannels {
+  readonly explained: RealSteps
+  readonly found: CountSteps
+  readonly rounds: RealSteps
+  readonly change: RealSteps
+  readonly components: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of `powerPcaAlgorithm`, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { powerPcaChannels } from 'omai-engine/decomposition'
+ * Object.keys(powerPcaChannels) // => ['explained', 'found', 'rounds', 'change', 'components']
+ * ```
+ */
+export const powerPcaChannels: ChannelTable<PowerPcaChannels> = {
+  explained: stepChannels.real('the share of the variance explained by the components found so far'),
+  found: stepChannels.integer('the number of components found'),
+  rounds: stepChannels.real('power iterations that found the component of this step'),
+  change: stepChannels.real('how far the iterate moved in the last of them', 'lower', 'change'),
+  components: withRole('state', stepChannels.float64('the principal axes found so far', 'k', 'd')),
+}
+
+/** What `fastIcaDeflationAlgorithm` writes. */
+export interface FastIcaDeflationChannels {
+  readonly negentropy: RealSteps
+  readonly change: RealSteps
+  readonly rounds: CountSteps
+  readonly unmixing: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of `fastIcaDeflationAlgorithm`, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { fastIcaDeflationChannels } from 'omai-engine/decomposition'
+ * Object.keys(fastIcaDeflationChannels) // => ['negentropy', 'change', 'rounds', 'unmixing']
+ * ```
+ */
+export const fastIcaDeflationChannels: ChannelTable<FastIcaDeflationChannels> = {
+  negentropy: stepChannels.real(
+    'the approximate negentropy of the sources, which the fixed point maximises',
+    'higher',
+    'objective',
+  ),
+  change: stepChannels.real('how far the unmixing rows turned this step (large before the first)', undefined, 'change'),
+  rounds: stepChannels.integer('fixed-point iterations that found the component of this step'),
+  unmixing: withRole('state', stepChannels.float64('the unmixing rows found so far', 'j', 'k')),
+}
+
+/** What a fit of principal components records: `pca`, `sparsePca` and `probabilisticPca`. */
+export interface PcaFitChannels extends PrefixedChannels<'solver', PcaChannels> {}
 
 /** The fit channels of {@link PcaFitChannels}. */
 export const PCA_FIT: ChannelTable<PcaFitChannels> = {
-  'solver/explained': real('the share of the variance explained by the components found so far', 'higher'),
-  'solver/found': integer('the number of components found'),
-  'solver/components': components('the axes found so far'),
+  ...prefixChannels('solver', pcaChannels),
 }
 
 /** {@link PcaFitChannels} and what power iteration records beside them: the inner work of each component. */
-export interface PcaSolverFitChannels extends PcaFitChannels {
-  readonly 'solver/rounds': CountSteps
-  readonly 'solver/change': RealSteps
-}
+export interface PcaSolverFitChannels
+  extends PcaFitChannels,
+    PrefixedChannels<'solver', Pick<PowerPcaChannels, 'rounds' | 'change'>> {}
 
 /** The fit channels of `pca`, which has a solver to choose. */
 export const PCA_SOLVER_FIT: ChannelTable<PcaSolverFitChannels> = {
   ...PCA_FIT,
-  'solver/rounds': onlyWhen('solver power', integer('power iterations that found the component')),
-  'solver/change': onlyWhen('solver power', real('how far the iterate moved in the last power iteration', 'lower')),
+  ...prefixChannels('solver', {
+    rounds: onlyWhen('solver power', powerPcaChannels.rounds),
+    change: onlyWhen('solver power', powerPcaChannels.change),
+  }),
 }
 
 /** What incremental PCA records at each batch. */
-export interface IncrementalPcaFitChannels {
-  readonly 'solver/seen': CountSteps
-  readonly 'solver/explained': RealSteps
-  readonly 'solver/components': TensorSteps
-}
+export interface IncrementalPcaFitChannels extends PrefixedChannels<'solver', IncrementalPcaChannels> {}
 
 /** The fit channels of `incrementalPca`. */
 export const INCREMENTAL_PCA_FIT: ChannelTable<IncrementalPcaFitChannels> = {
-  'solver/seen': integer('the rows folded in so far'),
-  'solver/explained': real('the share of the variance explained by the components', 'higher'),
-  'solver/components': components('the principal axes so far'),
+  ...prefixChannels('solver', incrementalPcaChannels),
 }
 
 /** What Oja's rule records at each step. */
-export interface OjaFitChannels {
-  readonly 'solver/captured': RealSteps
-  readonly 'solver/rate': RealSteps
-  readonly 'solver/seen': CountSteps
-  readonly 'solver/components': TensorSteps
-}
+export interface OjaFitChannels extends PrefixedChannels<'solver', OjaPcaChannels> {}
 
 /** The fit channels of `ojaPca`. */
 export const OJA_FIT: ChannelTable<OjaFitChannels> = {
-  'solver/captured': real('the share of the last batch’s variance the axes capture', 'higher'),
-  'solver/rate': real('the step size of the last step'),
-  'solver/seen': integer('the rows read so far'),
-  'solver/components': components('the axes so far'),
+  ...prefixChannels('solver', ojaPcaChannels),
 }
 
 /** What truncated SVD records. */
-export interface TruncatedSvdFitChannels {
-  readonly 'solver/explained': RealSteps
-  readonly 'solver/components': TensorSteps
-}
+export interface TruncatedSvdFitChannels extends PrefixedChannels<'solver', TruncatedSvdChannels> {}
 
 /** The fit channels of `truncatedSvd`. */
 export const TRUNCATED_SVD_FIT: ChannelTable<TruncatedSvdFitChannels> = {
-  'solver/explained': real('the share of the feature variance the components explain', 'higher'),
-  'solver/components': components('the right singular vectors'),
+  ...prefixChannels('solver', truncatedSvdChannels),
 }
 
 /** What factor analysis records at each EM step. */
-export interface FactorAnalysisFitChannels {
-  readonly 'solver/change': RealSteps
-  readonly 'solver/logLikelihood': RealSteps
-  readonly 'solver/components': TensorSteps
-}
+export interface FactorAnalysisFitChannels extends PrefixedChannels<'solver', FactorAnalysisChannels> {}
 
 /** The fit channels of `factorAnalysis`. */
 export const FACTOR_ANALYSIS_FIT: ChannelTable<FactorAnalysisFitChannels> = {
-  'solver/change': real('the gain in log likelihood of the step', 'lower'),
-  'solver/logLikelihood': real('the log likelihood of the data', 'higher'),
-  'solver/components': components('the factor loadings'),
+  ...prefixChannels('solver', factorAnalysisChannels),
 }
 
 /** What FastICA records. */
-export interface FastIcaFitChannels {
-  readonly 'solver/negentropy': RealSteps
+export interface FastIcaFitChannels extends PrefixedChannels<'solver', FastIcaChannels> {
   readonly 'solver/rounds': CountSteps
-  readonly 'solver/change': RealSteps
-  readonly 'solver/unmixing': TensorSteps
 }
 
 /** The fit channels of `fastIca`. */
 export const FAST_ICA_FIT: ChannelTable<FastIcaFitChannels> = {
-  'solver/negentropy': real('the approximate negentropy of the sources', 'higher'),
-  'solver/rounds': onlyWhen('algorithm deflation', integer('fixed-point iterations that found the component')),
-  'solver/change': real('how far the unmixing rows turned this step (large before the first)'),
-  'solver/unmixing': float64('the unmixing matrix of the whitened data', 'components', 'whitened'),
+  'solver/rounds': onlyWhen('algorithm deflation', fastIcaDeflationChannels.rounds),
+  ...prefixChannels('solver', fastIcaChannels),
 }
 
 /** What NMF records at each update. */
-export interface NmfFitChannels {
-  readonly 'solver/change': RealSteps
-  readonly 'solver/error': RealSteps
-  readonly 'solver/components': TensorSteps
-  readonly 'solver/weights': TensorSteps
-}
+export interface NmfFitChannels extends PrefixedChannels<'solver', NmfChannels> {}
 
 /** The fit channels of `nmf`. */
 export const NMF_FIT: ChannelTable<NmfFitChannels> = {
-  'solver/change': real('the fall in error since the last check over the starting error', 'lower'),
-  'solver/error': real('the beta divergence between the data and W H', 'lower'),
-  'solver/components': components('the non-negative components H'),
-  'solver/weights': float64('the non-negative weights W', 'rows', 'components'),
+  ...prefixChannels('solver', nmfChannels),
 }
 
 /** What mini-batch NMF records at each batch. */
-export interface MiniBatchNmfFitChannels {
-  readonly 'solver/batchCost': RealSteps
-  readonly 'solver/hChange': RealSteps
-  readonly 'solver/noImprovement': CountSteps
-  readonly 'solver/components': TensorSteps
-  readonly 'solver/weights': TensorSteps
-}
+export interface MiniBatchNmfFitChannels extends PrefixedChannels<'solver', MiniBatchNmfChannels> {}
 
 /** The fit channels of `miniBatchNmf`. */
 export const MINI_BATCH_NMF_FIT: ChannelTable<MiniBatchNmfFitChannels> = {
-  'solver/batchCost': real('the mean cost (divergence and penalties) of the last batch', 'lower'),
-  'solver/hChange': real('the relative change of the components over the last step'),
-  'solver/noImprovement': integer('steps since the smoothed batch cost last improved'),
-  'solver/components': components('the non-negative components H'),
-  'solver/weights': float64('the non-negative weights W of all rows', 'rows', 'components'),
+  ...prefixChannels('solver', miniBatchNmfChannels),
 }
 
 /** What latent Dirichlet allocation records at each step. */
-export interface LdaFitChannels {
-  readonly 'solver/change': RealSteps
-  readonly 'solver/bound': RealSteps
-  readonly 'solver/perplexity': RealSteps
-  readonly 'solver/components': TensorSteps
-  readonly 'solver/docTopic': TensorSteps
-}
+export interface LdaFitChannels extends PrefixedChannels<'solver', LdaChannels> {}
 
 /** The fit channels of `latentDirichletAllocation`. */
 export const LDA_FIT: ChannelTable<LdaFitChannels> = {
-  'solver/change': real('how far the perplexity moved since it was last compared', 'lower'),
-  'solver/bound': real('the variational lower bound on the log-likelihood of the corpus', 'higher'),
-  'solver/perplexity': real('exp(-bound / words) of the corpus', 'lower'),
-  'solver/components': float64('the topic-word parameters (lambda)', 'topics', 'words'),
-  'solver/docTopic': float64('the topic proportions of each document', 'rows', 'topics'),
+  ...prefixChannels('solver', ldaChannels),
 }
 
 /** The paths a dictionary learner adds beside its fit channels: the curves of the atoms and how much each is used. */
 export type DictionaryPath = 'dict/atoms' | 'dict/usage'
 
-/** What both dictionary learners record at each step. */
-interface AtomFitChannels {
-  readonly 'solver/objective': RealSteps
-  readonly 'solver/sparsity': RealSteps
-  readonly 'solver/coherence': RealSteps
-  readonly 'solver/unused': CountSteps
-  readonly 'solver/change': RealSteps
-  readonly 'solver/dictionary': TensorSteps
-  readonly 'solver/codes': TensorSteps
-}
-
 /** What batch dictionary learning records. */
-export interface DictionaryFitChannels extends AtomFitChannels {
-  readonly 'solver/error': RealSteps
-}
+export interface DictionaryFitChannels extends PrefixedChannels<'solver', DictionaryLearningChannels> {}
 
 /** The fit channels of `dictionaryLearning`. */
 export const DICTIONARY_FIT: ChannelTable<DictionaryFitChannels> = {
-  'solver/objective': real('half the squared residual plus the penalty times the L1 norm of the codes', 'lower'),
-  'solver/error': real('the Frobenius norm of the residual', 'lower'),
-  'solver/sparsity': real('the mean number of nonzero codes per signal'),
-  'solver/coherence': real('the largest absolute cosine between two atoms'),
-  'solver/unused': integer('atoms replaced because no code used them'),
-  'solver/change': real('the relative decrease of the objective in the iteration'),
-  'solver/dictionary': float64('the atoms, one per row', 'atoms', 'features'),
-  'solver/codes': float64('the sparse codes of the signals', 'rows', 'atoms'),
+  ...prefixChannels('solver', dictionaryLearningChannels),
 }
 
 /** What online dictionary learning records at each minibatch. */
-export interface MiniBatchDictionaryFitChannels extends AtomFitChannels {
-  readonly 'solver/batchCost': RealSteps
-}
+export interface MiniBatchDictionaryFitChannels
+  extends PrefixedChannels<'solver', MiniBatchDictionaryLearningChannels> {}
 
 /** The fit channels of `miniBatchDictionaryLearning`. */
 export const MINI_BATCH_DICTIONARY_FIT: ChannelTable<MiniBatchDictionaryFitChannels> = {
-  'solver/objective': real('the cost per signal: half the squared residual plus the penalty on the codes', 'lower'),
-  'solver/batchCost': real('the cost per signal of the minibatch, before the atoms are updated', 'lower'),
-  'solver/sparsity': real('the mean number of nonzero codes per signal of the batch'),
-  'solver/coherence': real('the largest absolute cosine between two atoms'),
-  'solver/change': real('the norm of the change of the atoms over the number of atoms'),
-  'solver/unused': integer('atoms replaced because the statistics show no use of them'),
-  'solver/dictionary': float64('the atoms, one per row', 'atoms', 'features'),
-  'solver/codes': float64('the codes of the last minibatch', 'batch', 'atoms'),
+  ...prefixChannels('solver', miniBatchDictionaryLearningChannels),
 }
 
 /** What robust PCA records at each step. */
-export interface RobustPcaFitChannels {
-  readonly 'solver/residual': RealSteps
-  readonly 'solver/change': RealSteps
-  readonly 'solver/rank': CountSteps
-  readonly 'solver/nonzero': RealSteps
-  readonly 'solver/objective': RealSteps
-  readonly 'solver/mu': RealSteps
-  readonly 'solver/low': TensorSteps
-  readonly 'solver/sparse': TensorSteps
-}
+export interface RobustPcaFitChannels extends PrefixedChannels<'solver', RobustPcaChannels> {}
 
 /** The fit channels of `robustPca`. */
 export const ROBUST_PCA_FIT: ChannelTable<RobustPcaFitChannels> = {
-  'solver/residual': real('the norm of M - L - S over the norm of M', 'lower'),
-  'solver/change': real('the penalty times the norm of the change of S, over the norm of M', 'lower'),
-  'solver/rank': integer('the rank of the low-rank part'),
-  'solver/nonzero': real('the fraction of entries of the sparse part that are not zero'),
-  'solver/objective': real('the nuclear norm of L plus lambda times the one-norm of S', 'lower'),
-  'solver/mu': real('the penalty of the augmented Lagrangian'),
-  'solver/low': float64('the low-rank part', 'rows', 'features'),
-  'solver/sparse': float64('the sparse part', 'rows', 'features'),
+  ...prefixChannels('solver', robustPcaChannels),
 }
 
 /** What a PLS or CCA fit records at each component. */
-export interface PlsFitChannels {
-  readonly 'solver/correlation': RealSteps
-  readonly 'solver/xWeights': TensorSteps
-}
+export interface PlsFitChannels extends PrefixedChannels<'solver', PlsChannels> {}
 
 /** The fit channels of `plsRegression`, `plsCanonical` and `cca`. */
 export const PLS_FIT: ChannelTable<PlsFitChannels> = {
-  'solver/correlation': real('the correlation between the x and y scores of the component just found'),
-  'solver/xWeights': float64('the x weights found so far', 'components', 'features'),
+  ...prefixChannels('solver', plsChannels),
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

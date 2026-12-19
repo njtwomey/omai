@@ -308,8 +308,8 @@ export const cases: readonly ObservableCase[] = [
   simulationCase('pottsSamplerAlgorithm', () => pgm.pottsSamplerAlgorithm('swendsen-wang', { L: 6, beta: 0.4 }), {
     randomSteps: true,
   }),
-  simulationCase('rejectionSampleAlgorithm', () => pgm.rejectionSampleAlgorithm(net(), key(0), 20, { b: '1' })),
-  simulationCase('likelihoodWeightingAlgorithm', () => pgm.likelihoodWeightingAlgorithm(net(), key(0), 20, { b: '1' })),
+  simulationCase('rejectionSampleAlgorithm', () => pgm.rejectionSampleAlgorithm(net(), 20, { b: '1' })),
+  simulationCase('likelihoodWeightingAlgorithm', () => pgm.likelihoodWeightingAlgorithm(net(), 20, { b: '1' })),
 
   solverCase('irtAlgorithm', () => pgm.irtAlgorithm(answers)),
   solverCase('choiceAlgorithm', () => pgm.choiceAlgorithm(comparisons())),
@@ -394,8 +394,10 @@ export const cases: readonly ObservableCase[] = [
     randomSteps: true,
     failure: failureFixture(() => pgm.structuredSvmAlgorithm(structured(unreadable))),
   }),
-  solverCase('structuredSvmAlgorithm:subgradient', () =>
-    pgm.structuredSvmAlgorithm(structured(), { solver: { kind: 'subgradient' } }),
+  solverCase(
+    'structuredSvmAlgorithm:subgradient',
+    () => pgm.structuredSvmAlgorithm(structured(), { solver: { kind: 'subgradient' } }),
+    { startOnly: true },
   ),
   solverCase(
     'structuredSvmAlgorithm:bcfw',
@@ -430,7 +432,6 @@ export const cases: readonly ObservableCase[] = [
         ['b', 'a'],
       ],
     ),
-    { plain: 'a direct estimator: it has fit, no method or session' },
   ),
 
   estimatorCase(
@@ -441,7 +442,6 @@ export const cases: readonly ObservableCase[] = [
       words.map((w) => w.y),
     ),
     {
-      plain: 'counting in one pass: it has fit, no method or session',
       skip: {
         'R4.end':
           'a count in one call: the one-call base writes its channels to fitted.run, nothing to the tracer (O-F04)',

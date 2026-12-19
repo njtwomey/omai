@@ -12,7 +12,7 @@ const ari = (labels: readonly number[]): number => adjustedRandScore(data.y, lab
 
 describe('k-medoids', () => {
   it('PAM recovers the blobs, building then swapping with the cost falling every step', () => {
-    const f = kMedoids.with({ nClusters: 3 }).fit(data, { logs: 'all' })
+    const f = kMedoids({ nClusters: 3 }).fit(data, { logs: 'all' })
     expect(ari(f.params.labels)).toBeGreaterThan(0.99)
     const cost = metricSeries(f.run, 'solver/cost').values
     for (let t = 1; t < cost.length; t++) expect(cost[t] ?? 0).toBeLessThanOrEqual((cost[t - 1] ?? 0) + 1e-12)
@@ -21,14 +21,14 @@ describe('k-medoids', () => {
   })
 
   it('a session shows the medoids being built one per step', () => {
-    const s = kMedoids.with({ nClusters: 3 }).session(data, { key: key(0), logs: 'all' })
+    const s = kMedoids({ nClusters: 3 }).session(data, { key: key(0), logs: 'all' })
     s.advance({ steps: 1 })
     expect(s.fittedAt(0).params.medoidIndices.length).toBe(1)
     expect(s.fittedAt(1).params.medoidIndices.length).toBe(2)
   })
 
   it('CLARA draws a sample per step and keeps the best medoids', () => {
-    const f = kMedoids.with({ nClusters: 3, method: 'clara', sampleSize: 25, samples: 5 }).fit(data, { key: key(1) })
+    const f = kMedoids({ nClusters: 3, method: 'clara', sampleSize: 25, samples: 5 }).fit(data, { key: key(1) })
     expect(ari(f.params.labels)).toBeGreaterThan(0.95)
     const alg = claraAlgorithm(data.x, { nClusters: 3, sampleSize: 25 })
     const state = runAlgorithm(alg, { maxSteps: 3, key: key(2) }).state

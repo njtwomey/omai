@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { cases } from '../../testing/observables-linear-cases.ts'
 import { endOf, failureOf } from '../../testing/runs.ts'
-import { matrixView, targetVector } from '../learn/index.ts'
+import { matrixView, targetVector } from '../estimator/index.ts'
 import { key } from '../random/index.ts'
 import { metricSeries } from '../trace/index.ts'
 import { linearModel, sgdAlgorithm, sgdLearningRate, sgdRegressor } from './index.ts'

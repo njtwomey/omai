@@ -11,6 +11,7 @@
  */
 
 import { maxOf, OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import {
   type GradientPath,
   gradientContract,
@@ -20,7 +21,7 @@ import {
   smoothSolverConfig,
   solverContract,
 } from '../optim/index.ts'
-import { foldIn as foldInKey, type Key, key as makeKey, normal } from '../random/index.ts'
+import { foldIn as foldInKey, type Key, normal } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
 import {
   add,
@@ -558,7 +559,7 @@ export function diffIlpAlgorithm(
   const inner = loggedSolver<'dilp/probabilities' | 'dilp/accuracy'>(
     options.start === undefined ? problem : { ...problem, x0: [...options.start] },
     solver,
-    options.key ?? makeKey(0),
+    resolveKey(options, 'diffIlpAlgorithm'),
     (x, ctx) => {
       ctx.log('dilp/probabilities', x)
       if (ctx.wants('dilp/accuracy')) ctx.log('dilp/accuracy', ilp.accuracy(ilp.extract(Array.from(x)).clauses))
@@ -613,7 +614,7 @@ export function learnProgram(
     readonly acceptLoss?: number
   } = {},
 ): DilpFit {
-  const key = options.key ?? makeKey(0)
+  const key = resolveKey(options, 'learnProgram')
   let best: DilpFit | null = null
   for (let r = 0; r < (options.restarts ?? 1); r++) {
     const alg = diffIlpAlgorithm(ilp, { ...options, key, start: r === 0 ? ilp.x0 : ilp.init(foldInKey(key, r)) })

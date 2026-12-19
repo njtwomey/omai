@@ -6,7 +6,6 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { gramGradient, type Kernel, rbfKernel, scaleKernel, theta as thetaOf, withTheta } from '../kernels/index.ts'
 import {
   type Chain,
   type LearnData,
@@ -15,7 +14,9 @@ import {
   observable,
   type RegressorAnswers,
   targetVector,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
+import { gramGradient, type Kernel, rbfKernel, scaleKernel, theta as thetaOf, withTheta } from '../kernels/index.ts'
 import { choInverse, choleskyJitter, choSolve, solveTriangular } from '../numerics/linalg/index.ts'
 import { foldIn, uniform } from '../random/index.ts'
 import { dict, int } from '../space/index.ts'
@@ -501,81 +502,85 @@ const emptyLow = { x: zeros([0, 1]), y: zeros([0]) }
  * const at = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1]
  * const low = { x: at.map((v) => [v]), y: at.map(coarse) }
  * const x = [[0], [0.4], [0.6], [1]]
- * const fitted = multiFidelityGp.with({ low }).fit({ x, y: x.map(([v = 0]) => fine(v)) })
+ * const fitted = multiFidelityGp({ low }).fit({ x, y: x.map(([v = 0]) => fine(v)) })
  * Math.abs((toFlat(fitted.predict([[0.75]]))[0] ?? 0) - fine(0.75)) < 0.5 // => true
  * ```
  */
-export const multiFidelityGp: ObservableEstimator<
-  MultiFidelityGpHyper,
-  MultiFidelityGpState,
-  MultiFidelityGpParams,
-  MultiFidelityGpVerbs,
-  never,
-  RegressorAnswers,
-  MultiFidelityGpFitChannels,
-  MultiFidelityGpPredictChannels
-> = observable<
-  MultiFidelityGpHyper,
-  MultiFidelityGpState,
-  MultiFidelityGpParams,
-  MultiFidelityGpVerbs,
-  never,
-  RegressorAnswers,
-  MultiFidelityGpFitChannels,
-  MultiFidelityGpPredictChannels
->({
-  name: 'gp/multi-fidelity',
-  kind: 'regressor',
-  defaults: {
-    low: emptyLow,
-    kernel: null,
-    deltaKernel: null,
-    alpha: 1e-8,
-    optimise: true,
-    rho: 1,
-    restarts: 3,
-    maxIter: 1000,
-  },
-  hyperSpace: (h) => dict({ restarts: int(0, Math.max(10, h.restarts), { default: h.restarts, label: 'restarts' }) }),
-  algorithm: (data, h) => multiFidelityGpAlgorithm({ low: h.low, high: { x: data.x, y: data.y ?? [] } }, h),
-  maxSteps: (h) => h.maxIter,
-  params: (s, data, h): MultiFidelityGpParams => {
-    const p = prepare({ low: h.low, high: { x: data.x, y: data.y ?? [] } })
-    const best = currentOf(s)
-    return {
-      theta: best.x,
-      rho: best.x[best.x.length - 1] as number,
-      logMarginalLikelihood: -best.value - (p.low + p.high) * Math.log(p.scale),
-      x: toArray(p.x) as number[][],
-      y: toFlat(p.y),
-      low: p.low,
-      lowMean: p.lowMean,
-      highMean: p.highMean,
-      scale: p.scale,
-    }
-  },
-  channels: { fit: FIT, predict: PREDICT },
-  chain: chainOf,
-  verbs: (p, _h, chain) => {
-    const posterior = (x: TensorLike): FidelityPosterior => {
-      const c = chain(x)
-      return { mean: c.answers.predicted(), std: c.channels['query/std']() }
-    }
-    return {
-      predict: (x) => chain(x).answers.predicted(),
-      predictWithStd: posterior,
-      predictLow: (x) => {
+export const multiFidelityGp: EstimatorFactory<
+  ObservableEstimator<
+    MultiFidelityGpHyper,
+    MultiFidelityGpState,
+    MultiFidelityGpParams,
+    MultiFidelityGpVerbs,
+    never,
+    RegressorAnswers,
+    MultiFidelityGpFitChannels,
+    MultiFidelityGpPredictChannels
+  >
+> = estimatorFactory(
+  observable<
+    MultiFidelityGpHyper,
+    MultiFidelityGpState,
+    MultiFidelityGpParams,
+    MultiFidelityGpVerbs,
+    never,
+    RegressorAnswers,
+    MultiFidelityGpFitChannels,
+    MultiFidelityGpPredictChannels
+  >({
+    name: 'gp/multi-fidelity',
+    kind: 'regressor',
+    defaults: {
+      low: emptyLow,
+      kernel: null,
+      deltaKernel: null,
+      alpha: 1e-8,
+      optimise: true,
+      rho: 1,
+      restarts: 3,
+      maxIter: 1000,
+    },
+    hyperSpace: (h) => dict({ restarts: int(0, Math.max(10, h.restarts), { default: h.restarts, label: 'restarts' }) }),
+    algorithm: (data, h) => multiFidelityGpAlgorithm({ low: h.low, high: { x: data.x, y: data.y ?? [] } }, h),
+    maxSteps: (h) => h.maxIter,
+    params: (s, data, h): MultiFidelityGpParams => {
+      const p = prepare({ low: h.low, high: { x: data.x, y: data.y ?? [] } })
+      const best = currentOf(s)
+      return {
+        theta: best.x,
+        rho: best.x[best.x.length - 1] as number,
+        logMarginalLikelihood: -best.value - (p.low + p.high) * Math.log(p.scale),
+        x: toArray(p.x) as number[][],
+        y: toFlat(p.y),
+        low: p.low,
+        lowMean: p.lowMean,
+        highMean: p.highMean,
+        scale: p.scale,
+      }
+    },
+    channels: { fit: FIT, predict: PREDICT },
+    chain: chainOf,
+    verbs: (p, _h, chain) => {
+      const posterior = (x: TensorLike): FidelityPosterior => {
         const c = chain(x)
-        return { mean: c.channels['query/low'](), std: c.channels['query/lowStd']() }
-      },
-      rho: p.rho,
-      logMarginalLikelihood: p.logMarginalLikelihood,
-      score: (data) => {
-        const truth = tensor(Array.from(targetVector(data.y ?? [], WHO))) as F
-        const residual = item(sum(square(sub(truth, chain(data.x).answers.predicted())))) as number
-        const total = item(sum(square(sub(truth, mean(truth))))) as number
-        return total === 0 ? 0 : 1 - residual / total
-      },
-    }
-  },
-})
+        return { mean: c.answers.predicted(), std: c.channels['query/std']() }
+      }
+      return {
+        predict: (x) => chain(x).answers.predicted(),
+        predictWithStd: posterior,
+        predictLow: (x) => {
+          const c = chain(x)
+          return { mean: c.channels['query/low'](), std: c.channels['query/lowStd']() }
+        },
+        rho: p.rho,
+        logMarginalLikelihood: p.logMarginalLikelihood,
+        score: (data) => {
+          const truth = tensor(Array.from(targetVector(data.y ?? [], WHO))) as F
+          const residual = item(sum(square(sub(truth, chain(data.x).answers.predicted())))) as number
+          const total = item(sum(square(sub(truth, mean(truth))))) as number
+          return total === 0 ? 0 : 1 - residual / total
+        },
+      }
+    },
+  }),
+)

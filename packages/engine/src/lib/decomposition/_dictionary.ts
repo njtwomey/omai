@@ -6,8 +6,8 @@
  */
 
 import { toRows } from '../base/index.ts'
+import { type Chain, matrixView, type PredictChain, type TransformerAnswers } from '../estimator/index.ts'
 import { curveSet } from '../exposition/index.ts'
-import { type Chain, matrixView, type PredictChain, type TransformerAnswers } from '../learn/index.ts'
 import { dnrm2 } from '../numerics/linalg/index.ts'
 import { mutualCoherence } from '../optim/index.ts'
 import { foldIn, type Key, normal, permutation } from '../random/index.ts'

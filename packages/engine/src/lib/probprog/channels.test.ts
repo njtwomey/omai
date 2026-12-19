@@ -57,14 +57,14 @@ const points = (first: number) => ({ x: [first, -1.8, 2, 2.1] })
 
 describeAlgorithmChannels([
   algorithmRow(
-    () => pp.initialParamsAlgorithm(pp.potentialEnergy(unit, undefined), unit, undefined, { key: key(0) }),
+    () => pp.initialParamsAlgorithm(pp.potentialEnergy(unit, undefined), unit, undefined, {}),
     initialParamsChannels,
     5,
   ),
   algorithmRow(() => pp.abcSmcAlgorithm(mean(0.3), undefined, { numParticles: 30 }), abcSmcRunChannels, 4),
   algorithmRow(() => pp.emAlgorithm(groups(-2.1), undefined), emRunChannels, 30),
   algorithmRow(() => pp.gibbsAlgorithm(mean(0.3), undefined), gibbsRunChannels, 5),
-  algorithmRow(() => pp.inferDiscreteAlgorithm(coin(2), undefined, {}, key(0)), inferDiscreteChannels, 30),
+  algorithmRow(() => pp.inferDiscreteAlgorithm(coin(2), undefined, {}), inferDiscreteChannels, 30),
   algorithmRow(() => pp.mcmcAlgorithm(switched(2), undefined, chains), mcmcRunChannels, 30),
   algorithmRow(
     () => pp.particleFilterAlgorithm(walk(0), undefined, { numParticles: 20 }),

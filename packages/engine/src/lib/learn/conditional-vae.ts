@@ -9,8 +9,17 @@
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
+import type { RegressorAnswers, TransformerAnswers } from '../estimator/bases/observable.ts'
+import type { LearnData } from '../estimator/estimator.ts'
 import { gaussianKl } from '../losses/index.ts'
 import { type ApplyContext, Module, type Params, Sequential, type TrainState } from '../nn/index.ts'
+import {
+  type ObservableTrainerEstimator,
+  observableTrainer,
+  REGRESSOR_TRAINER_FIT,
+  type RegressorTrainerFitChannels,
+} from '../nn/trainer/observable-trainer.ts'
 import { optimisers } from '../optim/index.ts'
 import { type Key, key as makeKey, normal } from '../random/index.ts'
 import { choice, completeOption, dict, int, real } from '../space/index.ts'
@@ -71,14 +80,6 @@ import {
   widthOf,
 } from './_autoencoding.ts'
 import { described } from './_trainer-paths.ts'
-import type { RegressorAnswers, TransformerAnswers } from './bases/observable.ts'
-import {
-  type ObservableTrainerEstimator,
-  observableTrainer,
-  REGRESSOR_TRAINER_FIT,
-  type RegressorTrainerFitChannels,
-} from './bases/observable-trainer.ts'
-import type { LearnData } from './estimator.ts'
 import { referenceRows } from './kan.ts'
 import { nearestCentroid } from './neighbours.ts'
 import { VAE_DEFAULTS, type VaeHyper } from './vae.ts'
@@ -519,14 +520,17 @@ export function conditionalVariationalAutoencoder(hyper: Partial<CvaeHyper> = {}
           options: { readonly condition?: ConditionInput; readonly key?: Key } = {},
         ): Tensor => {
           const classes = options.condition ?? (primalOf(cast(mod(arange(n), k), 'int32')) as Tensor)
-          return decodeUnder(normal(options.key ?? makeKey(0), [n, h.latent]), classes)
+          return decodeUnder(normal(resolveKey(options, 'conditionalVariationalAutoencoder'), [n, h.latent]), classes)
         }
         const sampleAccuracy: CvaeVerbs['sampleAccuracy'] = (classify, options = {}) => {
           const conditions = tensorOf(options.conditions ?? oneHot(arange(k), k))
           const g = conditions.shape[0] ?? 0
           const per = options.perCondition ?? h.probeDraws
           const asked = cast(floor(div(arange(g * per), per)), 'float64')
-          const rows = decodeUnder(normal(options.key ?? makeKey(0), [g * per, h.latent]), repeat(conditions, per, 0))
+          const rows = decodeUnder(
+            normal(resolveKey(options, 'conditionalVariationalAutoencoder'), [g * per, h.latent]),
+            repeat(conditions, per, 0),
+          )
           const hits = cast(equal(classify(rows), asked), 'float64')
           const perCondition = mean(reshape(hits, [g, per]), 1) as Tensor<'float64'>
           return { accuracy: item(mean(perCondition)), perCondition }
@@ -564,7 +568,9 @@ export function conditionalVariationalAutoencoder(hyper: Partial<CvaeHyper> = {}
         const groups = groupsOf(conditions)
         // A classifier of the real rows by condition, and one fixed set of prior draws decoded under each condition.
         const classify =
-          groups === undefined ? undefined : nearestCentroid().fit({ x: data.x, y: groups.index }, { explain: false })
+          groups === undefined
+            ? undefined
+            : nearestCentroid().fit({ x: data.x, y: groups.index }, { explain: false, key: makeKey(2) })
         const groupCount = groups?.rows.shape[0] ?? 0
         const per = h.probeDraws
         const drawn = normal(makeKey(1), [groupCount * per, h.latent])

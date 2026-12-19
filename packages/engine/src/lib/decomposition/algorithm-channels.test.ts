@@ -19,20 +19,25 @@ import {
   transpose,
   where,
 } from '../tensor/index.ts'
-import { plsChannels } from './cross-decomposition.ts'
-import { dictionaryLearningChannels } from './dictionary-learning.ts'
-import { miniBatchDictionaryLearningChannels } from './dictionary-learning-online.ts'
-import { fastIcaChannels, fastIcaDeflationChannels } from './ica.ts'
+import {
+  dictionaryLearningChannels,
+  factorAnalysisChannels,
+  fastIcaChannels,
+  fastIcaDeflationChannels,
+  incrementalPcaChannels,
+  ldaChannels,
+  miniBatchDictionaryLearningChannels,
+  miniBatchNmfChannels,
+  nmfChannels,
+  ojaPcaChannels,
+  pcaChannels,
+  plsChannels,
+  powerPcaChannels,
+  robustPcaChannels,
+  truncatedSvdChannels,
+} from './channels.ts'
 import * as D from './index.ts'
-import { ldaChannels } from './lda.ts'
-import { miniBatchNmfChannels } from './minibatch-nmf.ts'
-import { nmfChannels } from './nmf.ts'
 import { contrastiveIcaChannels } from './nonlinear-ica.ts'
-import { ojaPcaChannels } from './oja.ts'
-import { incrementalPcaChannels, pcaChannels, powerPcaChannels } from './pca.ts'
-import { factorAnalysisChannels } from './probabilistic.ts'
-import { robustPcaChannels } from './robust-pca.ts'
-import { truncatedSvdChannels } from './truncated-svd.ts'
 
 const N = 12
 const i = arange(N)

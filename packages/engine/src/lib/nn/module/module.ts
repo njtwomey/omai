@@ -26,6 +26,7 @@ import {
   type Value,
 } from '../../tensor/index.ts'
 import type { TapContext } from '../../trace/index.ts'
+import { nextBuildKey } from '../../trace/index.ts'
 
 /** A module's parameters: a tree of tensors (nested records keyed like PyTorch's state-dict paths). */
 export type Params = Readonly<Record<string, unknown>>
@@ -57,25 +58,35 @@ export interface ApplyContext {
   readonly path?: string
 }
 
-// Default initialisation keys are numbered per context, so a program that builds its modules in the same order from
-// the same seed gets the same weights (as with torch.manual_seed), and replacing the default context starts afresh.
+// A module built without a key at top level, outside every run, takes the next key of the default context: the public
+// edge of the rule of randomness (docs/structure.md 3.2). Keys are numbered per context, so a program that builds its
+// modules in the same order from the same seed gets the same weights (as with torch.manual_seed), and replacing the
+// default context starts afresh. Inside a run (a session's build, a run's first state) the run's key answers instead
+// (`nextBuildKey`), so library code never moves this count.
 const counters = new WeakMap<Context, number>()
 
 /**
- * The key a module uses for initialisation: the given one, or the next key of the default context.
+ * The key a module uses for initialisation: the given one; else, inside a run, the next key of the run's build scope
+ * (`withBuildKey`, `omai-engine/trace`), so a fit's modules are a function of its key alone; else, at top level, the next
+ * key of the default context.
  *
- * @param kind - The module type (part of the derived key's name).
+ * @param kind - The module type (part of the derived key's name at top level).
  * @param key - An explicit key, returned as is.
  * @returns The key.
  * @example
  * ```ts
  * import { initKey } from 'omai-engine/nn'
  * import { key } from 'omai-engine/random'
+ * import { withBuildKey } from 'omai-engine/trace'
  * initKey('Linear', key(3)).words[0] === key(3).words[0] // => true
+ * const inRun = () => withBuildKey(key(1), () => initKey('Linear').words[0])
+ * inRun() === inRun() // => true
  * ```
  */
 export function initKey(kind: string, key?: Key): Key {
   if (key !== undefined) return key
+  const scoped = nextBuildKey()
+  if (scoped !== undefined) return scoped
   const ctx = defaultContext()
   const n = counters.get(ctx) ?? 0
   counters.set(ctx, n + 1)

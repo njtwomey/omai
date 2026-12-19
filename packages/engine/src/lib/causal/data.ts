@@ -8,8 +8,8 @@
  */
 
 import { type Estimate, estimate, OmaiError } from '../base/index.ts'
-import type { LearnData } from '../learn/estimator.ts'
-import { matrixView } from '../learn/validation.ts'
+import type { LearnData } from '../estimator/estimator.ts'
+import { matrixView } from '../estimator/validation.ts'
 import { fromStorage, type TensorLike } from '../tensor/index.ts'
 import { tPpf, twoSided, variance } from './_dense.ts'
 

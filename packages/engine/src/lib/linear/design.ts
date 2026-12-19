@@ -4,7 +4,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { type LearnData, type MatrixView, matrixView, sampleWeightsOf, targetVector } from '../learn/index.ts'
+import { type LearnData, type MatrixView, matrixView, sampleWeightsOf, targetVector } from '../estimator/index.ts'
 import { ddot } from '../numerics/linalg/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toVector } from '../tensor/index.ts'
 
@@ -104,7 +104,7 @@ export function linearPredictor(x: TensorLike, coef: readonly number[], intercep
  * @example
  * ```ts
  * import { rowScores } from 'omai-engine/linear'
- * import { matrixView } from 'omai-engine/learn'
+ * import { matrixView } from 'omai-engine/estimator'
  * Array.from(rowScores(matrixView([[1, 2]], 'demo'), [2, 1], 1)) // => [5]
  * ```
  */

@@ -95,14 +95,14 @@ const planted = (k: number, each: number) => {
 
 describe('dirichletProcessMixture', () => {
   const three = planted(3, 50)
-  const fitted = dirichletProcessMixture
+  const fitted = dirichletProcessMixture()
     .withObservables({ fit: 'all', predict: 'all' })
     .fit({ x: three.x }, { key: key(0) })
 
   it('recovers planted clusters and their number', () => {
     for (const k of [3, 4]) {
       const data = planted(k, 50)
-      const model = dirichletProcessMixture.fit({ x: data.x }, { key: key(2) })
+      const model = dirichletProcessMixture().fit({ x: data.x }, { key: key(2) })
       expect(model.nClusters).toBe(k)
       expect(adjustedRandScore(data.truth, [...model.labels]).estimate.value).toBeGreaterThan(0.99)
     }
@@ -136,16 +136,14 @@ describe('dirichletProcessMixture', () => {
     expect(toFlat(fitted.observed['dp/clusters'].values)).toHaveLength(100)
     const query = fitted.query(three.x)
     expect(query.observed['query/logJoint'].shape).toEqual([150, 4])
-    const again = dirichletProcessMixture.revive(fitted.params)
+    const again = dirichletProcessMixture().revive(fitted.params)
     expect(toArray(again.predictProba(three.x))).toEqual(toArray(fitted.predictProba(three.x)))
-    expect(dirichletProcessMixture.fit({ x: three.x }, { key: key(0) }).params).toEqual(fitted.params)
+    expect(dirichletProcessMixture().fit({ x: three.x }, { key: key(0) }).params).toEqual(fitted.params)
   })
 
   it('expects more clusters at a larger concentration', () => {
     const mean = (alpha: number): number => {
-      const shares = dirichletProcessMixture
-        .with({ alpha, sweeps: 40 })
-        .fit({ x: three.x }, { key: key(3) }).clusterShares
+      const shares = dirichletProcessMixture({ alpha, sweeps: 40 }).fit({ x: three.x }, { key: key(3) }).clusterShares
       return shares.reduce((a, share, k) => a + share * k, 0)
     }
     expect(mean(20)).toBeGreaterThan(mean(0.1) + 3)

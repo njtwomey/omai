@@ -6,13 +6,14 @@
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import { xy } from '../data/index.ts'
 import type { ControlModel } from '../environments/index.ts'
-import { type DirectValue, type ObservableDirectEstimator, observableEstimator } from '../learn/index.ts'
+import { type DirectValue, type ObservableDirectEstimator, observableEstimator } from '../estimator/index.ts'
 import { mse } from '../losses/index.ts'
 import { fit, type Module, mlp, type Params, Tanh } from '../nn/index.ts'
 import { adam } from '../optim/index.ts'
-import { foldIn, type Key, key as makeKey, randint } from '../random/index.ts'
+import { foldIn, type Key, randint } from '../random/index.ts'
 import {
   add,
   asTensor,
@@ -38,10 +39,9 @@ import {
 import {
   type ChannelTable,
   channels,
-  nullTracer,
   onceChannel,
+  openRun,
   type RealSteps,
-  startRun,
   stateFromJson,
   stateToJson,
   stepChannels,
@@ -127,7 +127,7 @@ export function controlModelFromNetworks(
   const encode = options.encode ?? ((state: Value, action: Value): Value => concat([state, action], -1))
   const delta = options.predictDelta ?? true
   const aggregate = options.aggregate ?? 'mean'
-  const k0 = options.key ?? makeKey(0)
+  const k0 = resolveKey(options, 'controlModelFromNetworks')
   let calls = 0
   const members = (state: Value, action: Value): Value[] => {
     const features = encode(state, action)
@@ -273,7 +273,7 @@ function fitMembers(
   const inputs = normaliser === undefined ? features : div(sub(features, normaliser.inputMean), normaliser.inputScale)
   const outputs = normaliser === undefined ? targets : div(sub(targets, normaliser.outputMean), normaliser.outputScale)
   const width = features.shape[features.shape.length - 1] ?? 1
-  const k0 = options.key ?? makeKey(0)
+  const k0 = resolveKey(options, 'fitMembers')
   const hidden = options.hidden ?? [64, 64]
   const nets: Module[] = []
   const params: Params[] = []
@@ -289,11 +289,7 @@ function fitMembers(
       },
     }),
   }
-  const { tracer, policy, parent } = options
-  const run =
-    parent === undefined
-      ? startRun(tracer ?? nullTracer, { ...info, ...(policy === undefined ? {} : { policy }) })
-      : parent.child(info)
+  const run = openRun(options, info)
   for (let m = 0; m < members; m++) {
     const net = mlp([width, ...hidden, base.stateSize], {
       activation: options.activation ?? ((): Module => new Tanh()),
@@ -398,7 +394,7 @@ export type DynamicsEnsembleEstimator = ObservableDirectEstimator<
 // The networks and the control model of stored parameters.
 function ensembleOf(params: DynamicsEnsembleParams, options: FitDynamicsOptions): DynamicsEnsemble {
   const { base } = options
-  const k0 = options.key ?? makeKey(0)
+  const k0 = resolveKey(options, 'ensembleOf')
   const trees = stateFromJson(params.members) as Params[]
   const normaliser = params.normaliser === null ? undefined : (stateFromJson(params.normaliser) as DynamicsNormaliser)
   const nets = trees.map((_, m) =>
@@ -477,14 +473,12 @@ export function dynamicsEnsemble(options: FitDynamicsOptions): DynamicsEnsembleE
       fit: (data, h, fitOptions, report) => {
         if (data.y === undefined) throw new OmaiError('value', 'dynamicsEnsemble: y must hold the next states')
         const { states, actions } = splitRows(data.x, h.base)
-        const { tracer, policy, parent, key } = fitOptions
+        const { parent, key } = fitOptions
         const fitted = fitMembers(
           { states, actions, nextStates: data.y },
           {
             ...h,
             ...(key === undefined ? {} : { key }),
-            ...(tracer === undefined ? {} : { tracer }),
-            ...(policy === undefined ? {} : { policy }),
             ...(parent === undefined ? {} : { parent }),
           },
           (member, loss) => report.at(member)('solver/memberLoss', () => loss),

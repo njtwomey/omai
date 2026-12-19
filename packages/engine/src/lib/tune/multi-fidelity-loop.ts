@@ -291,18 +291,16 @@ export function multiFidelityBayesianOptimisationAlgorithm(
         rho: Number.NaN,
       }
     }
-    const fitted = multiFidelityGp
-      .with({
-        low: { x: toUnit(lowAt.map((i) => lowX[i] as number[])), y: lowAt.map((i) => lowY[i] as number) },
-        alpha: noise,
-        rho: rhoStart,
-        restarts: options.restarts ?? 0,
-        maxIter: options.maxIterations ?? 100,
-      })
-      .fit(
-        { x: toUnit(highAt.map((i) => highX[i] as number[])), y: highAt.map((i) => highY[i] as number) },
-        { key: foldIn(key, 1) },
-      )
+    const fitted = multiFidelityGp({
+      low: { x: toUnit(lowAt.map((i) => lowX[i] as number[])), y: lowAt.map((i) => lowY[i] as number) },
+      alpha: noise,
+      rho: rhoStart,
+      restarts: options.restarts ?? 0,
+      maxIter: options.maxIterations ?? 100,
+    }).fit(
+      { x: toUnit(highAt.map((i) => highX[i] as number[])), y: highAt.map((i) => highY[i] as number) },
+      { key: foldIn(key, 1) },
+    )
     const high = fitted.predictWithStd(gridUnit)
     const cheap = fitted.predictLow(gridUnit)
     const mean = toFlat(high.mean)

@@ -93,7 +93,7 @@ describeAlgorithmChannels([
         }),
     ],
   ),
-  algorithmRow(() => stochastic.dppAlgorithm(key(0), kernel), dppChannels, 30),
+  algorithmRow(() => stochastic.dppAlgorithm(kernel), dppChannels, 30),
   algorithmRow(
     () =>
       stochastic.consistencyTrainer({

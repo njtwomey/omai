@@ -7,7 +7,7 @@
  * `checkObservables` runs it and returns the problems, each a string that begins with the rule that found it
  * (`R2.shape: ...`). Rules R11 to R14 hold a run to what a session promises: the same seed gives the same tape, a past step
  * sought is exact, a fork on the same options continues exactly, and one on another seed draws anew where the steps are random
- * (`randomSteps`). The rules, and which of them a kind of method needs, are one table, `observableRules`; the checklist they
+ * (`randomSteps`) and continues exactly where only the start is (`startOnly`). The rules, and which of them a kind of method needs, are one table, `observableRules`; the checklist they
  * enforce is in `docs/observability/README.md`. The helper is domain-agnostic and reads no file: the case tables, the
  * day-one exemptions and the completeness check against the agent index belong to the domains and to
  * `src/testing/observables.ts`.
@@ -300,7 +300,7 @@ export const observableRules: Readonly<Record<RuleId, ObservableRule>> = {
   },
   R14: {
     summary:
-      'a fork on another seed draws anew: for a case whose steps draw random numbers (randomSteps), it leaves the run',
+      'a fork on another seed draws anew where the steps draw random numbers (randomSteps) and continues exactly where only the start does (startOnly)',
     checklist: 'C13',
     parts: [],
     kinds: {
@@ -317,10 +317,14 @@ export const observableRules: Readonly<Record<RuleId, ObservableRule>> = {
 
 /** What an estimator offers the check: `fit`, and for those on the log contract a `method` and a `session`. */
 export interface EstimatorLike<D> {
-  fit(data: D, options?: { readonly tracer?: Tracer; readonly policy?: TracePolicy; readonly key?: Key }): unknown
-  /** The estimator's method on a dataset; absent for a plain estimator that has only `fit`. */
+  /** Fits, recording to the fitted model's own tape (`run`) the channels `logs` subscribes, with inner runs under `inner`. */
+  fit(data: D, options?: { readonly logs?: Subscription; readonly inner?: TracePolicy; readonly key?: Key }): unknown
+  /** The estimator's method on a dataset (every estimator of the library has one; rule R8 says so when it has not). */
   method?(data: D): unknown
-  /** A session of the fit on a dataset, under the estimator's own configuration; absent for a plain estimator. */
+  /**
+   * A session of the fit on a dataset, under the estimator's own configuration. A fit of one call has a session of one
+   * step (its method says `oneCall`), whose step holds the fit's own run.
+   */
   session?(
     data: D,
     options?: {
@@ -341,8 +345,6 @@ export type ObservableSubject =
       readonly type: 'estimator'
       readonly make: () => EstimatorLike<unknown>
       readonly data: unknown
-      /** Why the estimator is plain: it has only `fit`, no `method` or `session`. */
-      readonly plain?: string
     }
   | { readonly type: 'call'; readonly call: (tracer: Tracer, policy: TracePolicy) => unknown }
 
@@ -371,6 +373,8 @@ export interface ObservableCase {
   readonly base?: string
   /** Whether its steps draw random numbers (minibatches, proposals, exploration), so a fork on another seed must differ. */
   readonly randomSteps?: boolean
+  /** Whether its randomness is at the start only (its first state, what it builds), so a fork on another seed must not differ. */
+  readonly startOnly?: boolean
 }
 
 /**
@@ -412,6 +416,12 @@ export interface CaseOptions {
    * fork on another seed to leave the run.
    */
   readonly randomSteps?: boolean
+  /**
+   * The randomness is at the start only: the first state and what is built draw, the steps do not (a shuffle of every epoch
+   * drawn with the first state counts as the start). Rule R14 then wants a fork on another seed to continue exactly like
+   * the run, so that a step that starts to draw is seen.
+   */
+  readonly startOnly?: boolean
 }
 
 const DEFAULT_STEPS = 30
@@ -426,6 +436,7 @@ function caseOf(id: string, kind: ObservableKind, subject: ObservableSubject, op
     skip: options.skip ?? {},
     ...(options.base === undefined ? {} : { base: options.base }),
     ...(options.randomSteps === true ? { randomSteps: true } : {}),
+    ...(options.startOnly === true ? { startOnly: true } : {}),
   }
 }
 
@@ -619,40 +630,33 @@ export function contractCase<S, K extends string>(
 }
 
 /**
- * A case of an estimator: a fitted model, run through its session when it has one (the iterative base) and through
- * `fit` with a tracer when it is plain.
+ * A case of an estimator: a fitted model, run through its session. A session of many steps is the tape the rules read;
+ * a fit of one call (its session has one step, which holds the fit's run) is read through the fitted model's own run,
+ * and its session is held to rules R8 and R11 to R14.
  *
  * @param id - The export it exercises, then `:variant`.
  * @param make - Builds the estimator, with its configuration.
  * @param data - The dataset it is fitted on.
- * @param options - Step budget, failure fixture, rules that do not apply; `plain`, why the estimator has only `fit`; and
- *   `kind`, the checklist its rules are those of (default `estimator`; `online`, `bayesian` and `trainer` for estimators of those kinds).
+ * @param options - Step budget, failure fixture, rules that do not apply; and `kind`, the checklist its rules are those
+ *   of (default `estimator`; `online`, `bayesian` and `trainer` for estimators of those kinds).
  * @returns The case.
  * @example
  * ```ts
  * import { estimatorCase } from 'omai-engine/trace'
- * const closedForm = { fit: () => ({}) }
- * estimatorCase('closedForm', () => closedForm, null, { plain: 'a closed form: no session' }).kind // => 'estimator'
+ * import { standardScaler } from 'omai-engine/learn/preprocessing'
+ * estimatorCase('standardScaler', () => standardScaler(), { x: [[1], [3]] }).kind // => 'estimator'
  * ```
  */
 export function estimatorCase<D>(
   id: string,
   make: () => EstimatorLike<D>,
   data: D,
-  options: CaseOptions & {
-    readonly plain?: string
-    readonly kind?: 'estimator' | 'online' | 'bayesian' | 'trainer'
-  } = {},
+  options: CaseOptions & { readonly kind?: 'estimator' | 'online' | 'bayesian' | 'trainer' } = {},
 ): ObservableCase {
   return caseOf(
     id,
     options.kind ?? 'estimator',
-    {
-      type: 'estimator',
-      make: make as unknown as () => EstimatorLike<unknown>,
-      data,
-      ...(options.plain === undefined ? {} : { plain: options.plain }),
-    },
+    { type: 'estimator', make: make as unknown as () => EstimatorLike<unknown>, data },
     options,
   )
 }
@@ -762,8 +766,12 @@ interface Tape {
   readonly end: EndEvent | undefined
   /** What the method declared: its schema, or its contract's, or what the run event recorded. */
   readonly declared: TraceSchema | undefined
-  /** The session, for a method or an estimator that has one. */
+  /** The session, for a method or an estimator. */
   readonly session: SessionLike | undefined
+  /** The estimator fits in one call: the tape is the fitted model's own run, and the session has one step. */
+  readonly oneCall?: boolean
+  /** For a fit of one call, what every run on its tape declares (its own and its solvers' under it). */
+  readonly whole?: TraceSchema
 }
 
 function tapeOf(all: readonly TraceEvent[], declared: TraceSchema | undefined, s?: SessionLike): Tape {
@@ -776,6 +784,19 @@ function tapeOf(all: readonly TraceEvent[], declared: TraceSchema | undefined, s
     declared: declared ?? recorded,
     session: s,
   }
+}
+
+// What every run of a tape declares, together: a plain fit's own channels and its solvers'.
+function wholeSchema(all: readonly TraceEvent[]): TraceSchema | undefined {
+  const declared = all.flatMap((e) =>
+    e.type === 'run' && e.channels !== undefined ? [e.channels as unknown as TraceSchema] : [],
+  )
+  if (declared.length === 0) return undefined
+  return channels({
+    metrics: Object.assign({}, ...declared.map((s) => s.metrics)),
+    tensors: Object.assign({}, ...declared.map((s) => s.tensors)),
+    messages: Object.assign({}, ...declared.map((s) => s.messages)),
+  })
 }
 
 // A method's session, run to its budget, as the check reads it (a session is typed by its state and paths).
@@ -811,14 +832,18 @@ function runSubject(subject: ObservableSubject, steps: number): Tape {
     }
     case 'estimator': {
       const estimator = subject.make()
-      if (estimator.session !== undefined) {
-        const options = { logs: 'all' as const, mode: 'eager' as const, steps, past: false, key: makeKey(0) }
-        const s = estimator.session(subject.data, options) as SessionLike
-        return tapeOf(s.run().events, contractSchema(s.contract), s)
+      const options = { logs: 'all' as const, mode: 'eager' as const, steps, past: false, key: makeKey(0) }
+      const s = estimator.session?.(subject.data, options) as SessionLike | undefined
+      if (s !== undefined && s.method.oneCall !== true) return tapeOf(s.run().events, contractSchema(s.contract), s)
+      // A fit of one call is read through the fitted model's own run, which its session holds under its one step.
+      const fitted = estimator.fit(subject.data, { logs: 'all', inner: observablePolicy, key: makeKey(0) })
+      const all = (fitted as { readonly run?: Run }).run?.events ?? []
+      const whole = wholeSchema(all)
+      return {
+        ...tapeOf(all, undefined, s),
+        oneCall: true,
+        ...(whole === undefined ? {} : { whole }),
       }
-      const rec = recorder()
-      estimator.fit(subject.data, { tracer: rec, policy: observablePolicy, key: makeKey(0) })
-      return tapeOf(rec.run().events, undefined)
     }
     case 'call': {
       const rec = recorder()
@@ -832,7 +857,7 @@ function runSubject(subject: ObservableSubject, steps: number): Tape {
 // The rules.
 
 // R1: declared equals emitted. A pattern of the contract (taps) and a derived path are not names the tape holds inline.
-function declaredAgainstEmitted(tape: Tape): string[] {
+function declaredAgainstEmitted(tape: Tape, everyDeclared: boolean): string[] {
   const { declared, events } = tape
   const emitted = { metric: new Set<string>(), tensor: new Set<string>(), message: new Set<string>() }
   for (const e of events) {
@@ -861,9 +886,11 @@ function declaredAgainstEmitted(tape: Tape): string[] {
       if (!emitted[kind].has(name) && !isPattern(name) && !sometimes(name))
         problems.push(`R1.never-emitted: ${kind} ${name} is declared and never emitted`)
   }
-  missing('metric', Object.keys(declared.metrics))
-  missing('tensor', Object.keys(declared.tensors))
-  missing('message', Object.keys(declared.messages))
+  if (everyDeclared) {
+    missing('metric', Object.keys(declared.metrics))
+    missing('tensor', Object.keys(declared.tensors))
+    missing('message', Object.keys(declared.messages))
+  }
   for (const problem of validateAgainstSchema(events, declared)) {
     if (!problem.startsWith('undeclared ')) problems.push(`R1.schema: ${problem}`)
     else if (!inContract(problem.split(' ')[2] ?? '')) problems.push(`R1.undeclared: ${problem}`)
@@ -1032,8 +1059,8 @@ function estimatorProblems(subject: ObservableSubject, s: SessionLike | undefine
   if (subject.type !== 'estimator') return []
   const problems: string[] = []
   const estimator = subject.make()
-  if (subject.plain === undefined && (estimator.method === undefined || estimator.session === undefined))
-    problems.push('R8.method: the estimator has no method and session, and the case does not say it is plain')
+  if (estimator.method === undefined || estimator.session === undefined)
+    problems.push('R8.method: the estimator has no method and session')
   if (s === undefined) return problems
   for (const [path, source] of Object.entries(s.contract)) {
     if ((source.kind === 'derived' || source.kind === 'frame') && source.description.trim() === '')
@@ -1169,7 +1196,8 @@ function sessionProblems(c: ObservableCase, runs: (key: string) => boolean): str
     straight = subjectSession(c.subject, steps, false)
     straight?.advance()
   }
-  if (straight === undefined || straight.t < 2) return []
+  // A session of one step (a fit of one call) is sought and forked at step 0, before its fit; any other from its middle.
+  if (straight === undefined || straight.t < (straight.method.oneCall === true ? 1 : 2)) return []
   const s = straight
   const k = Math.floor(s.t / 2)
   const end = fingerprint(s.algorithm, s.state)
@@ -1185,7 +1213,7 @@ function sessionProblems(c: ObservableCase, runs: (key: string) => boolean): str
   if (runs('R12'))
     check('R12', `seeking step ${k}`, () => {
       const fresh = subjectSession(c.subject, steps, past) as SteppedSession
-      fresh.advance({ steps: k })
+      if (k > 0) fresh.advance({ steps: k })
       const same = fresh.t === k && fingerprint(s.algorithm, s.stateAt(k)) === fingerprint(fresh.algorithm, fresh.state)
       return same ? undefined : `the state sought at step ${k} differs from a fresh session advanced to ${k}`
     })
@@ -1198,11 +1226,15 @@ function sessionProblems(c: ObservableCase, runs: (key: string) => boolean): str
         ? undefined
         : `a fork at step ${k} on the same options ends unlike the run (step ${fork.t} against ${s.t})`
     })
-  if (runs('R14') && c.randomSteps === true)
+  if (runs('R14') && (c.randomSteps === true || c.startOnly === true))
     check('R14', `a fork at step ${k} on seed 1`, () => {
       const fork = s.fork(k, { seed: 1 })
       fork.advance()
       const same = fork.t === s.t && fingerprint(fork.algorithm, fork.state) === end
+      if (c.startOnly === true)
+        return same
+          ? undefined
+          : `a fork at step ${k} on seed 1 leaves the run on seed 0, though its randomness is at the start only`
       return same
         ? `a fork at step ${k} on seed 1 continues exactly like the run on seed 0, though its steps are random`
         : undefined
@@ -1269,10 +1301,14 @@ function checkpointProblems(
         ? undefined
         : `a run resumed at step ${k} on the same seed ends unlike the run (step ${again.steps} against ${straight.steps})`
     })
-  if (runs('R14') && c.randomSteps === true)
+  if (runs('R14') && (c.randomSteps === true || c.startOnly === true))
     check('R14', `resuming at step ${k} on seed 1`, () => {
       const other = resume(make(), at, { seed: 1, maxSteps: steps - k, tracer: recorder(), policy: checkpointEvery(1) })
       const same = other.steps === straight.steps && fingerprint(algorithm, other.state) === end
+      if (c.startOnly === true)
+        return same
+          ? undefined
+          : `a run resumed at step ${k} on seed 1 leaves the run on seed 0, though its randomness is at the start only`
       return same
         ? `a run resumed at step ${k} on seed 1 continues exactly like the run on seed 0, though its steps are random`
         : undefined
@@ -1287,6 +1323,7 @@ function subjectProblems(c: ObservableCase): string[] {
     return ['R0.case: a case of kind estimator needs an estimator subject']
   if (c.kind === 'path' && type !== 'call') return ['R0.case: a case of kind path needs a call subject']
   if (c.kind !== 'path' && type === 'call') return ['R0.case: only a case of kind path takes a call subject']
+  if (c.randomSteps === true && c.startOnly === true) return ['R0.case: a case is randomSteps or startOnly, not both']
   return []
 }
 
@@ -1334,13 +1371,17 @@ export function inspectObservables(c: ObservableCase, floor?: MetadataCounts): O
   const declared = t.declared
   const hasSession = t.session !== undefined
   const runnable = subject.type === 'algorithm' || subject.type === 'method' || hasSession
-  guard('R1', () => (runs('R1', declared !== undefined) ? declaredAgainstEmitted(t) : []))
-  guard('R2', () => (declared !== undefined && runs('R2') ? metadataProblems(declared, floor) : []))
+  // A fit of one call is read through its own run: one call, which declares every channel the estimator has (some only
+  // for some configurations, and the solvers' under their own runs) and has no steps, so no objective or stop of its
+  // own. Its channels are checked by its channel tests; here, that it writes only what it declares and ends.
+  const plainFit = subject.type === 'estimator' && (!hasSession || t.oneCall === true)
+  guard('R1', () => (runs('R1', declared !== undefined) ? declaredAgainstEmitted(t, !plainFit) : []))
+  const described = plainFit ? (t.whole ?? declared) : declared
+  guard('R2', () => (described !== undefined && runs('R2') ? metadataProblems(described, floor) : []))
   // A method that declares nothing declares no objective either, unless it has no tape at all (a plain estimator or a
   // path function: rule R4 reports that).
-  const bare = subject.type === 'call' || (subject.type === 'estimator' && !hasSession)
   guard('R3', () => {
-    if (!runs('R3') || (declared === undefined && bare)) return []
+    if (!runs('R3') || plainFit || (declared === undefined && subject.type === 'call')) return []
     return quantityProblems(c.kind, declared ?? channels({}))
   })
   guard('R4', () => (runs('R4') ? endProblems('R4', t.end) : []))
@@ -1356,7 +1397,7 @@ export function inspectObservables(c: ObservableCase, floor?: MetadataCounts): O
   guard('R10', () => (runs('R10') ? stepLabelProblems(t) : []))
   guard('R11', () => (runs('R11') ? repeatProblems(subject, c.steps, t) : []))
   guard('R12 to R14 (seek and fork)', () =>
-    !(runs('R12') || runs('R13') || runs('R14', c.randomSteps === true))
+    !(runs('R12') || runs('R13') || runs('R14', c.randomSteps === true || c.startOnly === true))
       ? []
       : subject.type === 'algorithm'
         ? checkpointProblems(c, subject.make, runs)
@@ -1366,7 +1407,7 @@ export function inspectObservables(c: ObservableCase, floor?: MetadataCounts): O
   )
   return {
     problems: problems.filter((p) => !skipped(ruleOf(p))),
-    metadata: declared === undefined ? undefined : metadataOf(declared),
+    metadata: described === undefined ? undefined : metadataOf(described),
   }
 }
 

@@ -7,6 +7,20 @@
  */
 
 import { type Json, maxOf, minOf, OmaiError } from '../../base/index.ts'
+import { resolveKey } from '../../context/index.ts'
+import { type Chain, NO_CHANNELS, type NoChannels, type PredictChain } from '../../estimator/bases/observable.ts'
+import { type ObservableDirectEstimator, observableEstimator } from '../../estimator/bases/observable-direct.ts'
+import {
+  type Estimator,
+  type Fitted,
+  type Holding,
+  type Hyper,
+  holding,
+  type LearnData,
+  requireTargets,
+  requireVerb,
+} from '../../estimator/estimator.ts'
+import { encodeLabels, rowsOf, takeData } from '../../estimator/validation.ts'
 import {
   accuracyScore,
   balancedAccuracyScore,
@@ -21,21 +35,8 @@ import { foldIn } from '../../random/index.ts'
 import { choice, dict, int } from '../../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../../tensor/index.ts'
 import type { Run } from '../../trace/index.ts'
-import { innerFitOptions, keyFor, recordedFit } from '../_shared.ts'
-import { type Chain, NO_CHANNELS, type NoChannels, type PredictChain } from '../bases/observable.ts'
-import { type ObservableDirectEstimator, observableEstimator } from '../bases/observable-direct.ts'
+import { innerFitOptions } from '../_shared.ts'
 import { THRESHOLD_PREDICT, type ThresholdPredictChannels } from '../channels.ts'
-import {
-  type Estimator,
-  type Fitted,
-  type Holding,
-  type Hyper,
-  holding,
-  type LearnData,
-  requireTargets,
-  requireVerb,
-} from '../estimator.ts'
-import { encodeLabels, rowsOf, takeData } from '../validation.ts'
 import { type CvOption, checkCv, splitInputOf } from './cross-validation.ts'
 import { splitIndices } from './splitters.ts'
 
@@ -217,7 +218,7 @@ function nestedWith<H extends { readonly estimator: Estimator }>(
  * @index estimator Cut a binary classifier's probabilities or scores at a fixed threshold.
  * @example
  * ```ts
- * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
  * import { fixedThresholdClassifier } from 'omai-engine/learn/model-selection'
  * import { fromStorage, toFlat } from 'omai-engine/tensor'
  * // A classifier whose probability of class 1 is the feature itself.
@@ -253,17 +254,17 @@ export function fixedThresholdClassifier<E extends Estimator>(
         kind: 'classifier',
         defaults: h as FixedThresholdHyper & Hyper,
         channels: { fit: NO_CHANNELS, predict: THRESHOLD_PREDICT },
-        fit: recordedFit('fixed-threshold-classifier', (data, hy, options) => {
+        fit: (data, hy, options) => {
           const { classes } = binaryClasses(data, 'fixedThresholdClassifier')
           const posLabel = hy.posLabel ?? (classes[1] as number)
           const inner = hy.estimator.fit(
             data,
-            innerFitOptions(options, keyFor(options, 'fixedThreshold'), options.parent, true),
+            innerFitOptions(options, resolveKey(options, 'fixedThreshold'), options.parent, true),
           )
           const response = positiveScores(inner, data.x, hy.responseMethod, posLabel).method
           const threshold = hy.threshold === 'auto' ? (response === 'predictProba' ? 0.5 : 0) : hy.threshold
           return { classes, posLabel, threshold, responseMethod: response, estimator: inner.params }
-        }),
+        },
         chain: thresholdChain,
         verbs: thresholdedVerbs,
         update: (hy, changes) => nestedWith(hy, changes),
@@ -358,13 +359,13 @@ export function tunedThresholdClassifierCV<E extends Estimator>(
               default: typeof current.scoring === 'string' ? current.scoring : 'balanced_accuracy',
             }),
           }),
-        fit: recordedFit('tuned-threshold-classifier-cv', (data, hy, options) => {
+        fit: (data, hy, options) => {
           const who = 'tunedThresholdClassifierCV'
           const { classes, codes } = binaryClasses(data, who)
           const posLabel = hy.posLabel ?? (classes[1] as number)
           const negLabel = classes.find((c) => c !== posLabel) ?? posLabel
           const metric = metricOf(hy.scoring)
-          const key = keyFor(options, who)
+          const key = resolveKey(options, who)
           const splitter = checkCv(hy.cv, { kind: 'classifier' })
           const folds = splitIndices(splitter, splitInputOf(data), foldIn(key, 0))
           const y = Array.from(codes, (c) => classes[c] ?? 0)
@@ -414,7 +415,7 @@ export function tunedThresholdClassifierCV<E extends Estimator>(
             curve: { thresholds: grid, scores: mean },
             bestScore: mean[best] ?? Number.NaN,
           }
-        }),
+        },
         chain: thresholdChain,
         verbs: thresholdedVerbs,
         update: (hy, changes) => nestedWith(hy, changes),

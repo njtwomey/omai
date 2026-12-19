@@ -5,9 +5,15 @@
  */
 
 import { meanOf, OmaiError, quantilesOf, varianceOf } from '../base/index.ts'
-import { keyFor, runOptionsFor } from '../learn/_shared.ts'
-import { type Estimator, type FitOptions, type Fitted, type LearnData, requireTargets } from '../learn/estimator.ts'
-import { type Scoring, scorersOf } from '../learn/scoring.ts'
+import { resolveKey } from '../context/index.ts'
+import {
+  type CallOptions,
+  type Estimator,
+  type FitOptions,
+  type Fitted,
+  type LearnData,
+  requireTargets,
+} from '../estimator/estimator.ts'
 import {
   columnOf,
   fromView,
@@ -16,7 +22,9 @@ import {
   sampleWeightsOf,
   takeColumns,
   takeRows,
-} from '../learn/validation.ts'
+} from '../estimator/validation.ts'
+import { runOptionsFor } from '../learn/_shared.ts'
+import { type Scoring, scorersOf } from '../learn/scoring.ts'
 import { foldIn, permutation, subsample } from '../random/index.ts'
 import { arange, div, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
@@ -35,7 +43,7 @@ import {
 } from '../trace/index.ts'
 
 /** Options of {@link permutationImportance}. */
-export interface PermutationImportanceOptions extends FitOptions {
+export interface PermutationImportanceOptions extends CallOptions {
   /** The scorer (default the estimator's `score`). */
   readonly scoring?: Scoring
   /** Repetitions per feature (default 5). */
@@ -116,7 +124,7 @@ function permutationImportanceRun(
   requireTargets(data, 'permutationImportance')
   const scorer = Object.values(scorersOf(options.scoring))[0]
   if (scorer === undefined) throw new OmaiError('value', 'permutationImportance: no scorer')
-  const key = keyFor(options, 'permutationImportance')
+  const key = resolveKey(options, 'permutationImportance')
   const nRepeats = options.permutations?.length ?? options.nRepeats ?? 5
   const perms =
     options.permutations ?? Array.from({ length: nRepeats }, (_, r) => toFlat(permutation(foldIn(key, r), m.n)))
@@ -543,7 +551,7 @@ export function hStatistic(
 ): number {
   let m = matrixView(x, 'hStatistic')
   const max = options.maxSamples ?? 200
-  if (m.n > max) m = takeRows(m, toFlat(subsample(options.key ?? keyFor({}, 'hStatistic'), m.n, max)))
+  if (m.n > max) m = takeRows(m, toFlat(subsample(resolveKey(options, 'hStatistic'), m.n, max)))
   const response = responseFn(fitted, options.response ?? 'auto')
   const pdJ = pdAtRows(response, m, [j])
   if (k !== undefined) {
@@ -846,7 +854,7 @@ export function accumulatedLocalEffects2D(
 }
 
 /** Options of {@link dropColumnImportance}. */
-export interface DropColumnOptions extends FitOptions {
+export interface DropColumnOptions extends CallOptions {
   /** The scorer (default the estimator's `score`). */
   readonly scoring?: Scoring
   /** Data to score on (default the training data). */
@@ -877,7 +885,7 @@ export interface DropColumnResult {
  * @example
  * ```ts
  * import { dropColumnImportance } from 'omai-engine/explain'
- * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
  * import { tensor } from 'omai-engine/tensor'
  * // Predicts the first column (0 when it is dropped).
  * const firstOrZero = defineEstimator({ name: 'first', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: () => ({ predict: (x) => tensor(x.map((row) => row[0] ?? 0)) }) }, {})
@@ -915,7 +923,7 @@ function rowsMatrix(m: MatrixView): number[][] {
 }
 
 /** Options of {@link conditionalPermutationImportance}. */
-export interface ConditionalPermutationOptions extends FitOptions {
+export interface ConditionalPermutationOptions extends CallOptions {
   readonly scoring?: Scoring
   /** Repetitions per feature (default 5). */
   readonly nRepeats?: number
@@ -979,7 +987,7 @@ export function conditionalPermutationImportance(
   requireTargets(data, 'conditionalPermutationImportance')
   const scorer = Object.values(scorersOf(options.scoring))[0]
   if (scorer === undefined) throw new OmaiError('value', 'conditionalPermutationImportance: no scorer')
-  const key = keyFor(options, 'conditionalPermutationImportance')
+  const key = resolveKey(options, 'conditionalPermutationImportance')
   const nRepeats = options.nRepeats ?? 5
   const bins = options.bins ?? 4
   const threshold = options.threshold ?? 0.3

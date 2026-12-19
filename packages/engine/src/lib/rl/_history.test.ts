@@ -1,7 +1,7 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
+import { defineAgentMethod } from '../agents/index.ts'
 import { cartPole } from '../environments/index.ts'
-import { defineAgentMethod } from '../learn/index.ts'
 import { key } from '../random/index.ts'
 import { decodeState, encodeState, nullTracer, startRun, stepContext } from '../trace/index.ts'
 import { emptyHead, Journal, journalStats, pushHead, withHeads } from './_history.ts'

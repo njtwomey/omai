@@ -7,7 +7,8 @@
  */
 
 import { OmaiError } from '../../base/index.ts'
-import { foldIn, type Key, key as makeKey } from '../../random/index.ts'
+import { resolveKey } from '../../context/index.ts'
+import { foldIn, type Key } from '../../random/index.ts'
 import { session } from '../../trace/index.ts'
 import { methodKinds } from '../inference/index.ts'
 import type { Posterior } from '../posterior.ts'
@@ -131,7 +132,7 @@ export interface BenchmarkAgreementOptions {
  */
 export function benchmarkAgreement(model: BenchmarkModel, options: BenchmarkAgreementOptions = {}): BenchmarkAgreement {
   const truth = options.truth ?? model.truth(options.data, options.truthQuality)
-  const root = options.key ?? makeKey(options.seed ?? 0)
+  const root = resolveKey(options, 'benchmarkAgreement')
   const runs: PlanRun[] = []
   const skipped: { kind: string; reason: string }[] = []
   const rows: AgreementRow[] = []

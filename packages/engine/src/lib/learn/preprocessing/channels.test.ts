@@ -5,7 +5,7 @@ import { type ChannelRow, describeChannels } from '../../../testing/channels.ts'
 import { indexedMethods } from '../../../testing/observables.ts'
 import { key, normal, randint } from '../../random/index.ts'
 import { type Tensor, toArray, toFlat } from '../../tensor/index.ts'
-import { exportRun, parseRun, readChannel, recorder, type Stepped } from '../../trace/index.ts'
+import { exportRun, parseRun, policies, readChannel, recorder, type Stepped, startRun } from '../../trace/index.ts'
 import * as preprocessing from './index.ts'
 
 const x = toArray(normal(key(1), [30, 3])) as number[][]
@@ -149,12 +149,15 @@ describe('what a query of a transformer reports', () => {
 })
 
 describe('what a fit of the iterative imputer reports', () => {
-  it('is the change of each round, as a tracer is told', () => {
+  it('is the change of each round, as the run inside the fit says', () => {
     const model = preprocessing.iterativeImputer()
     const fitted = model.withObservables({ fit: 'all' }).fit({ x: holed })
     const change = fitted.observed['change'] as Stepped<Tensor>
     const tracer = recorder()
-    model.fit({ x: holed }, { tracer })
+    model.fit(
+      { x: holed },
+      { parent: startRun(tracer, { name: 'caller', seed: null, config: {} }), inner: policies.debug },
+    )
     const traced = tracer.events.flatMap((e) => (e.type === 'metric' && e.name === 'change' ? [e.value] : []))
     expect(toFlat(change.values)).toEqual(traced)
     expect(traced.length).toBe(fitted.params.nIter)

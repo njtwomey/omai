@@ -12,7 +12,7 @@ import {
   type ChannelTable,
   type Contract,
   type CountSteps,
-  channels,
+  channelSchema,
   defineContract,
   type ObservationOf,
   type RealSteps,
@@ -183,15 +183,7 @@ export function pavaAlgorithm(
   return {
     name: 'learn/pava',
     config: { n, direction: isotonicDirections.optionOf(settings.direction).name },
-    schema: withContract(
-      channels({
-        metrics: {
-          blocks: { description: pavaChannels.blocks.description },
-          error: { description: pavaChannels.error.description, direction: 'lower' },
-        },
-      }),
-      pavaContract,
-    ),
+    schema: withContract(channelSchema(pavaChannels), pavaContract),
     init: () => ({ pushed: 0, starts: [], weight: [], sum: [], sumSquares: [], merges: 0, merged: false, error: 0 }),
     step: (s, ctx) => {
       const k = s.starts.length

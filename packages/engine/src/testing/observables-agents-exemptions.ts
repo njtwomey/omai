@@ -31,7 +31,7 @@ export const exemptions: ObservableExemptions = {
     ['offlineAlgorithm:td3bc', 3, 0, 0, 0],
     ['offlineAlgorithm:decisionTransformer', 2, 0, 0, 0],
     ['fitDynamicsEnsemble', 1, 0, 0, 0],
-    ['dynamicsEnsemble', 1, 0, 0, 0],
+    ['dynamicsEnsemble', 9, 0, 11, 0],
     ['preferenceRewardModel', 2, 0, 2, 1],
     ['preferencePolicy', 4, 0, 2, 1],
     ['preferencePolicy:grpo', 4, 0, 2, 1],

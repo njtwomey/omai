@@ -591,7 +591,7 @@ describe('multiple-instance learning', () => {
   for (const mode of ['instance', 'bag'] as const) {
     it(`finds the positive instances of positive bags (${mode} mode), with a naive Bayes and with a linear SVM`, () => {
       const d = plantedMil(81, 40)
-      for (const base of [gaussianNaiveBayes(), svc.with({ kernel: 'linear', C: 10 })]) {
+      for (const base of [gaussianNaiveBayes(), svc({ kernel: 'linear', C: 10 })]) {
         const f = multipleInstanceSvm(base, { mode }).fit(bagData(d.x, d.bag, { y: d.bagLabel }))
         const got = Array.from(toFlat(f.predict(d.x)))
         const inPositive = d.bag.map((b) => d.bagLabel[d.bag.indexOf(b)] === 1)

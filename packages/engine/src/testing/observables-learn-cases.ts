@@ -9,6 +9,7 @@
 import { graphRecord, stackGraphs, xy } from '../lib/data/index.ts'
 import { normal as gaussian } from '../lib/dists/index.ts'
 import { heatProblem, poissonProblem } from '../lib/dynamics/pde/index.ts'
+import type { LearnData, Resampler } from '../lib/estimator/index.ts'
 import { adjacencyMatrix, barbellGraph } from '../lib/graph/index.ts'
 import * as Learn from '../lib/learn/index.ts'
 import * as Sel from '../lib/learn/model-selection/index.ts'
@@ -168,7 +169,6 @@ const takenPairs = { users: 8, items: 5, rows: toFlat(mod(i, 8)), cols: toFlat(m
 const lazyLearner =
   'a learner whose model is a function of the rows seen: the rows arrive one per step, no objective is minimised and nothing converges'
 const noStop = (why: string): Record<string, string> => ({ 'R3.stop': why })
-const plainFit = 'the fit is one call that has no session: the tape is what the tracer it is given receives'
 const countedOnce =
   'a count in one call: the one-call base writes its channel to fitted.run, nothing to the tracer (O-F04)'
 
@@ -192,11 +192,20 @@ const xMissing = stack([c0, where(equal(mod(i, 5), 0), Number.NaN, c1), c2], 1)
 const yImbalanced = where(equal(mod(i, 4), 0), 1, 0)
 const xImbalanced = stack([add(c0, mul(yImbalanced, 4)), add(c1, mul(yImbalanced, 4)), mod(i, 3)], 1)
 
-// A resampler has fitResample where an estimator has fit: wrap it so the case runs it with the tracer it is given.
-function resamplerCase(id: string, make: () => Pre.Resampler, data: Learn.LearnData): ObservableCase {
-  return estimatorCase(id, () => ({ fit: (d: Learn.LearnData, options) => make().fitResample(d, options) }), data, {
-    plain: plainFit,
-  })
+// A resampler has fitResample where an estimator has fit, and a session of one step as a fit of one call has.
+function resamplerCase(id: string, make: () => Resampler, data: LearnData): ObservableCase {
+  return estimatorCase(
+    id,
+    () => {
+      const r = make()
+      return {
+        fit: (d: LearnData, options) => r.fitResample(d, options),
+        method: (d: LearnData) => r.method(d),
+        session: (d: LearnData, options) => r.session(d, options),
+      }
+    },
+    data,
+  )
 }
 
 // Streams for the drift detectors: a step change at row 40, and a run of errors that turns bad.
@@ -222,7 +231,7 @@ const sessions = [...toFlat(arange(12))].map((s) => ({
 // Differentially private SGD on a line, with the step length of the optimiser as the knob.
 const dpSgd = (learningRate: number): ReturnType<typeof Learn.dpSgdAlgorithm> =>
   Learn.dpSgdAlgorithm(
-    new Linear(1, 1),
+    new Linear(1, 1, { key: key(0) }),
     { x: xReg1, y: reshape(yReg, [N, 1]) },
     {
       loss: (o, t) => sum(square(sub(o, t))),
@@ -264,7 +273,6 @@ export const cases: readonly ObservableCase[] = [
     'echoStateNetwork',
     () => Learn.echoStateNetwork({ reservoir: reservoir({ units: 6, spectralRadius: 0.9 }, key(0)) }),
     regressionOne,
-    { plain: plainFit },
   ),
   estimatorCase(
     'lastLayerLaplaceEstimator',
@@ -274,10 +282,9 @@ export const cases: readonly ObservableCase[] = [
       return Learn.lastLayerLaplaceEstimator({ network, params: network.params, likelihood })
     },
     regression,
-    { plain: plainFit },
   ),
-  estimatorCase('nceEstimator', () => Learn.nceEstimator(nceSpec), { x: c0 }),
-  estimatorCase('rankingNceEstimator', () => Learn.rankingNceEstimator(nceSpec), { x: c0 }),
+  estimatorCase('nceEstimator', () => Learn.nceEstimator(nceSpec), { x: c0 }, { startOnly: true }),
+  estimatorCase('rankingNceEstimator', () => Learn.rankingNceEstimator(nceSpec), { x: c0 }, { startOnly: true }),
   // estimators that reveal their rows one per step: nearest neighbours, discriminants, naive Bayes
   estimatorCase('kNeighboursClassifier', () => Learn.kNeighboursClassifier({ nNeighbors: 3 }), binary, {
     skip: { R3: lazyLearner },
@@ -292,9 +299,9 @@ export const cases: readonly ObservableCase[] = [
     skip: { R3: lazyLearner },
   }),
   estimatorCase('nearestCentroid', () => Learn.nearestCentroid(), binary, { skip: { R3: lazyLearner } }),
-  estimatorCase('prototypeClassifier', () => Learn.prototypeClassifier(), binary, { plain: plainFit }),
-  estimatorCase('dummyClassifier', () => Learn.dummyClassifier(), binary, { plain: plainFit }),
-  estimatorCase('dummyRegressor', () => Learn.dummyRegressor(), regression, { plain: plainFit }),
+  estimatorCase('prototypeClassifier', () => Learn.prototypeClassifier(), binary),
+  estimatorCase('dummyClassifier', () => Learn.dummyClassifier(), binary),
+  estimatorCase('dummyRegressor', () => Learn.dummyRegressor(), regression),
   estimatorCase('discriminantAnalysis', () => Learn.discriminantAnalysis(), binary, { skip: { R3: lazyLearner } }),
   estimatorCase(
     'kernelFisherDiscriminant',
@@ -319,7 +326,7 @@ export const cases: readonly ObservableCase[] = [
       steps: 20,
     },
   ),
-  estimatorCase('relevantComponentAnalysis', () => Learn.relevantComponentAnalysis(), noisyBinary, { plain: plainFit }),
+  estimatorCase('relevantComponentAnalysis', () => Learn.relevantComponentAnalysis(), noisyBinary),
   estimatorCase(
     'largeMarginNearestNeighbour',
     () => Learn.largeMarginNearestNeighbour({ nNeighbors: 1 }),
@@ -341,9 +348,11 @@ export const cases: readonly ObservableCase[] = [
     { skip: { R3: staged } },
   ),
   estimatorCase('outputCode', () => Learn.outputCode(Learn.linearDiscriminant(), { codeSize: 2 }), threeClasses, {
+    startOnly: true,
     skip: { R3: staged },
   }),
   estimatorCase('nestedDichotomies', () => Learn.nestedDichotomies(Learn.naiveBayes(), { trees: 2 }), threeClasses, {
+    startOnly: true,
     skip: { R3: staged },
   }),
   estimatorCase('binaryRelevance', () => Learn.binaryRelevance(knn1), multiLabel, { skip: { R3: staged } }),
@@ -414,10 +423,11 @@ export const cases: readonly ObservableCase[] = [
     skip: { R3: selfLabelling },
   }),
   estimatorCase('coTraining', () => Learn.coTraining(gnb, { growth: 2, threshold: 0.6 }), semi, {
+    startOnly: true,
     skip: { R3: selfLabelling },
   }),
-  estimatorCase('triTraining', () => Learn.triTraining(gnb), semi, { skip: { R3: selfLabelling } }),
-  estimatorCase('s3vm', () => Learn.s3vm(Svm.svc.with({ kernel: 'linear', C: 10 }), { maxSteps: 20 }), semi, {
+  estimatorCase('triTraining', () => Learn.triTraining(gnb), semi, { startOnly: true, skip: { R3: selfLabelling } }),
+  estimatorCase('s3vm', () => Learn.s3vm(Svm.svc({ kernel: 'linear', C: 10 }), { maxSteps: 20 }), semi, {
     steps: 20,
   }),
   estimatorCase('labelPropagation', () => Learn.labelPropagation({ gamma: 0.5 }), semi, { steps: 40 }),
@@ -442,6 +452,7 @@ export const cases: readonly ObservableCase[] = [
   }),
   // Three stages: the base fit, the label frequency on the held-out positives, the prior (the base is not fitted at step 0, L-B2).
   estimatorCase('elkanNoto', () => Learn.elkanNoto(gnb, { holdout: 0.3 }), positiveUnlabelled, {
+    startOnly: true,
     skip: { R3: composition },
   }),
   estimatorCase(
@@ -503,20 +514,13 @@ export const cases: readonly ObservableCase[] = [
   ),
 
   // calibration and thresholds on a fitted classifier
-  estimatorCase('calibratedClassifierCV', () => Learn.calibratedClassifierCV({ estimator: gnb, cv: 2 }), binary, {
-    plain: plainFit,
-  }),
+  estimatorCase('calibratedClassifierCV', () => Learn.calibratedClassifierCV({ estimator: gnb, cv: 2 }), binary),
   estimatorCase(
     'fixedThresholdClassifier',
     () => Sel.fixedThresholdClassifier({ estimator: gnb, threshold: 0.4 }),
     binary,
-    {
-      plain: plainFit,
-    },
   ),
-  estimatorCase('tunedThresholdClassifierCV', () => Sel.tunedThresholdClassifierCV({ estimator: gnb, cv: 3 }), binary, {
-    plain: plainFit,
-  }),
+  estimatorCase('tunedThresholdClassifierCV', () => Sel.tunedThresholdClassifierCV({ estimator: gnb, cv: 3 }), binary),
   // composition
   estimatorCase(
     'pipeline',
@@ -527,12 +531,10 @@ export const cases: readonly ObservableCase[] = [
       ]),
     binary,
     {
-      plain: plainFit,
       skip: { R3: composition },
     },
   ),
   estimatorCase('makePipeline', () => Learn.makePipeline(Pre.standardScaler(), Pre.minMaxScaler(), gnb), binary, {
-    plain: plainFit,
     skip: { R3: composition },
   }),
   estimatorCase(
@@ -546,7 +548,6 @@ export const cases: readonly ObservableCase[] = [
         { remainder: 'passthrough' },
       ),
     { x: xDiscrete },
-    { plain: plainFit },
   ),
   estimatorCase(
     'featureUnion',
@@ -556,9 +557,6 @@ export const cases: readonly ObservableCase[] = [
         ['m', Pre.minMaxScaler()],
       ]),
     { x: xReg },
-    {
-      plain: plainFit,
-    },
   ),
   estimatorCase(
     'transformedTargetRegressor',
@@ -569,25 +567,17 @@ export const cases: readonly ObservableCase[] = [
         inverseFunc: (y) => y - 100,
       }),
     regression,
-    { plain: plainFit },
   ),
   // feature selection
-  estimatorCase('varianceThreshold', () => Learn.varianceThreshold(0.1), { x: xReg }, { plain: plainFit }),
-  estimatorCase('selectKBest', () => Learn.selectKBest({ scoreFunc: Learn.fRegression, k: 2 }), regression, {
-    plain: plainFit,
-  }),
+  estimatorCase('varianceThreshold', () => Learn.varianceThreshold(0.1), { x: xReg }),
+  estimatorCase('selectKBest', () => Learn.selectKBest({ scoreFunc: Learn.fRegression, k: 2 }), regression),
   estimatorCase(
     'selectPercentile',
     () => Learn.selectPercentile({ scoreFunc: Learn.fRegression, percentile: 50 }),
     regression,
-    {
-      plain: plainFit,
-    },
   ),
-  estimatorCase('selectByPValue', () => Learn.selectByPValue('fwe', { scoreFunc: Learn.fRegression }), regression, {
-    plain: plainFit,
-  }),
-  estimatorCase('selectFromModel', () => Learn.selectFromModel({ estimator: ols }), regression, { plain: plainFit }),
+  estimatorCase('selectByPValue', () => Learn.selectByPValue('fwe', { scoreFunc: Learn.fRegression }), regression),
+  estimatorCase('selectFromModel', () => Learn.selectFromModel({ estimator: ols }), regression),
   estimatorCase('rfe', () => Learn.rfe({ estimator: ols, nFeaturesToSelect: 2 }), regression, {
     skip: { R3: wrapperSearch },
   }),
@@ -686,7 +676,7 @@ export const cases: readonly ObservableCase[] = [
     'gcnClassifier',
     () => Learn.gcnClassifier({ hidden: 3, steps: 4 }),
     { x: joined, y: [0, -1, -1, -1, -1, -1, -1, 1] },
-    { steps: 4, skip: noStop('a fixed number of steps: nothing is tested') },
+    { startOnly: true, steps: 4, skip: noStop('a fixed number of steps: nothing is tested') },
   ),
   estimatorCase(
     'graphClassifier',
@@ -704,7 +694,8 @@ export const cases: readonly ObservableCase[] = [
     'graphAutoencoder',
     () => Learn.graphAutoencoder({ hidden: 3, latent: 2, steps: 4, validationFraction: 0.25 }),
     { x: joined },
-    { randomSteps: true, steps: 4, skip: noStop('a fixed number of steps: nothing is tested') },
+    // With negatives 'all' (the default) every free pair is a negative: the steps draw nothing, the hold-out and weights do.
+    { startOnly: true, steps: 4, skip: noStop('a fixed number of steps: nothing is tested') },
   ),
   estimatorCase(
     'variationalGraphAutoencoder',
@@ -716,7 +707,7 @@ export const cases: readonly ObservableCase[] = [
     'neighbourhoodLinkPredictor',
     () => Learn.neighbourhoodLinkPredictor(),
     { x: joined },
-    { plain: plainFit, skip: { 'R4.end': countedOnce } },
+    { skip: { 'R4.end': countedOnce } },
   ),
   solverCase('federatedAveragingAlgorithm', () => Learn.federatedAveragingAlgorithm(federatedProblem()), {
     steps: 3,
@@ -743,7 +734,7 @@ export const cases: readonly ObservableCase[] = [
     'federatedClassifier',
     () => Learn.federatedClassifier({ clients: 2, split: 'uniform', rounds: 4, localSteps: 2 }),
     binary,
-    { steps: 4, skip: noStop('a fixed number of rounds: nothing is tested') },
+    { startOnly: true, steps: 4, skip: noStop('a fixed number of rounds: nothing is tested') },
   ),
   estimatorCase(
     'continualClassifier',
@@ -760,14 +751,13 @@ export const cases: readonly ObservableCase[] = [
   ),
   // recommenders: the two that count are one call
   estimatorCase('popularityRecommender', () => Learn.popularityRecommender(), taken, {
-    plain: plainFit,
     skip: { 'R4.end': countedOnce },
   }),
   estimatorCase('itemKnnRecommender', () => Learn.itemKnnRecommender({ neighbours: 2 }), taken, {
-    plain: plainFit,
     skip: { 'R4.end': countedOnce },
   }),
   estimatorCase('implicitAlsRecommender', () => Learn.implicitAlsRecommender({ rank: 2, sweeps: 2 }), taken, {
+    startOnly: true,
     steps: 4,
     skip: noStop('the sweeps are a knob: alternating least squares here has no stop test'),
   }),
@@ -778,11 +768,9 @@ export const cases: readonly ObservableCase[] = [
     { base: 'observableTrainer', randomSteps: true, steps: 6 },
   ),
   estimatorCase('userKnnRecommender', () => Learn.userKnnRecommender({ neighbours: 2 }), taken, {
-    plain: plainFit,
     skip: { 'R4.end': countedOnce },
   }),
   estimatorCase('easeRecommender', () => Learn.easeRecommender({ lambda: 1 }), taken, {
-    plain: plainFit,
     skip: { 'R4.end': countedOnce },
   }),
   estimatorCase('slimRecommender', () => Learn.slimRecommender({ l1: 0.1, l2: 1, maxSweeps: 6 }), taken, {
@@ -798,29 +786,29 @@ export const cases: readonly ObservableCase[] = [
     steps: 6,
     skip: noStop('the steps are a knob: Adam on a ranking loss here has no stop test'),
   }),
-  estimatorCase('kanClassifier', () => Learn.kanClassifier.with({ hidden: [], epochs: 6 }), binary, {
+  estimatorCase('kanClassifier', () => Learn.kanClassifier({ hidden: [], epochs: 6 }), binary, {
     base: 'observableTrainer',
     randomSteps: true,
     steps: 6,
   }),
-  estimatorCase('kanRegressor', () => Learn.kanRegressor.with({ hidden: [], epochs: 6 }), regressionOne, {
+  estimatorCase('kanRegressor', () => Learn.kanRegressor({ hidden: [], epochs: 6 }), regressionOne, {
     base: 'observableTrainer',
     randomSteps: true,
     steps: 6,
   }),
-  estimatorCase('progressiveKan', () => Learn.progressiveKan.with({ stepsPerStage: 3 }), regressionOne, {
+  estimatorCase('progressiveKan', () => Learn.progressiveKan({ stepsPerStage: 3 }), regressionOne, {
     randomSteps: true,
     steps: 12,
   }),
-  estimatorCase(
-    'bayesByBackpropClassifier',
-    () => Learn.bayesByBackpropClassifier.with({ hidden: [], epochs: 6 }),
-    binary,
-    { base: 'observableTrainer', randomSteps: true, kind: 'bayesian', steps: 6 },
-  ),
+  estimatorCase('bayesByBackpropClassifier', () => Learn.bayesByBackpropClassifier({ hidden: [], epochs: 6 }), binary, {
+    base: 'observableTrainer',
+    randomSteps: true,
+    kind: 'bayesian',
+    steps: 6,
+  }),
   estimatorCase(
     'bayesByBackpropRegressor',
-    () => Learn.bayesByBackpropRegressor.with({ hidden: [], noise: 0.1, epochs: 6 }),
+    () => Learn.bayesByBackpropRegressor({ hidden: [], noise: 0.1, epochs: 6 }),
     regression,
     { base: 'observableTrainer', randomSteps: true, kind: 'bayesian', steps: 6 },
   ),
@@ -838,58 +826,35 @@ export const cases: readonly ObservableCase[] = [
     { base: 'observableTrainer', randomSteps: true, steps: 4 },
   ),
   // preprocessing: scalers, encoders, features, imputers
-  estimatorCase('standardScaler', () => Pre.standardScaler(), { x: xReg }, { plain: plainFit }),
-  estimatorCase('minMaxScaler', () => Pre.minMaxScaler(), { x: xReg }, { plain: plainFit }),
-  estimatorCase('maxAbsScaler', () => Pre.maxAbsScaler(), { x: xReg }, { plain: plainFit }),
-  estimatorCase('robustScaler', () => Pre.robustScaler(), { x: xReg }, { plain: plainFit }),
-  estimatorCase('normalizer', () => Pre.normalizer(), { x: xReg }, { plain: plainFit }),
-  estimatorCase(
-    'quantileTransformer',
-    () => Pre.quantileTransformer({ nQuantiles: 10 }),
-    { x: xReg },
-    { plain: plainFit },
-  ),
-  estimatorCase('powerTransformer', () => Pre.powerTransformer(), { x: xReg }, { plain: plainFit }),
-  estimatorCase('whitening', () => Pre.whitening({ method: 'zca' }), { x: xReg }, { plain: plainFit }),
-  estimatorCase('oneHotEncoder', () => Pre.oneHotEncoder(), { x: xDiscrete }, { plain: plainFit }),
-  estimatorCase('ordinalEncoder', () => Pre.ordinalEncoder(), { x: xDiscrete }, { plain: plainFit }),
-  estimatorCase('labelEncoder', () => Pre.labelEncoder(), { x: xDiscrete, y: yCls3 }, { plain: plainFit }),
-  estimatorCase('labelBinarizer', () => Pre.labelBinarizer(), { x: xDiscrete, y: yCls3 }, { plain: plainFit }),
-  estimatorCase(
-    'targetEncoder',
-    () => Pre.targetEncoder({ targetType: 'continuous', nSplits: 2 }),
-    { x: xDiscrete, y: yReg },
-    {
-      plain: plainFit,
-    },
-  ),
-  estimatorCase(
-    'weightOfEvidenceEncoder',
-    () => Pre.weightOfEvidenceEncoder(),
-    { x: xDiscrete, y: yBin },
-    {
-      plain: plainFit,
-    },
-  ),
-  estimatorCase('leaveOneOutEncoder', () => Pre.leaveOneOutEncoder(), { x: xDiscrete, y: yReg }, { plain: plainFit }),
-  estimatorCase('quantileEncoder', () => Pre.quantileEncoder(), { x: xDiscrete, y: yReg }, { plain: plainFit }),
-  estimatorCase('datePartsEncoder', () => Pre.datePartsEncoder(), { x: xReg }, { plain: plainFit }),
-  estimatorCase('cyclicalEncoder', () => Pre.cyclicalEncoder(), { x: xReg }, { plain: plainFit }),
-  estimatorCase('polynomialFeatures', () => Pre.polynomialFeatures({ degree: 2 }), { x: xReg }, { plain: plainFit }),
-  estimatorCase('interactionFeatures', () => Pre.interactionFeatures(), { x: xReg }, { plain: plainFit }),
-  estimatorCase('splineFeatures', () => Pre.splineFeatures({ nKnots: 4 }), { x: xReg1 }, { plain: plainFit }),
-  estimatorCase('kBinsDiscretizer', () => Pre.kBinsDiscretizer({ nBins: 3 }), { x: xReg }, { plain: plainFit }),
-  estimatorCase('binarizer', () => Pre.binarizer({ threshold: 0 }), { x: xReg }, { plain: plainFit }),
-  estimatorCase(
-    'functionTransformer',
-    () => Pre.functionTransformer({ func: exp, inverseFunc: log }),
-    { x: xReg },
-    {
-      plain: plainFit,
-    },
-  ),
-  estimatorCase('simpleImputer', () => Pre.simpleImputer(), { x: xMissing }, { plain: plainFit }),
-  estimatorCase('knnImputer', () => Pre.knnImputer({ nNeighbors: 3 }), { x: xMissing }, { plain: plainFit }),
+  estimatorCase('standardScaler', () => Pre.standardScaler(), { x: xReg }),
+  estimatorCase('minMaxScaler', () => Pre.minMaxScaler(), { x: xReg }),
+  estimatorCase('maxAbsScaler', () => Pre.maxAbsScaler(), { x: xReg }),
+  estimatorCase('robustScaler', () => Pre.robustScaler(), { x: xReg }),
+  estimatorCase('normalizer', () => Pre.normalizer(), { x: xReg }),
+  estimatorCase('quantileTransformer', () => Pre.quantileTransformer({ nQuantiles: 10 }), { x: xReg }),
+  estimatorCase('powerTransformer', () => Pre.powerTransformer(), { x: xReg }),
+  estimatorCase('whitening', () => Pre.whitening({ method: 'zca' }), { x: xReg }),
+  estimatorCase('oneHotEncoder', () => Pre.oneHotEncoder(), { x: xDiscrete }),
+  estimatorCase('ordinalEncoder', () => Pre.ordinalEncoder(), { x: xDiscrete }),
+  estimatorCase('labelEncoder', () => Pre.labelEncoder(), { x: xDiscrete, y: yCls3 }),
+  estimatorCase('labelBinarizer', () => Pre.labelBinarizer(), { x: xDiscrete, y: yCls3 }),
+  estimatorCase('targetEncoder', () => Pre.targetEncoder({ targetType: 'continuous', nSplits: 2 }), {
+    x: xDiscrete,
+    y: yReg,
+  }),
+  estimatorCase('weightOfEvidenceEncoder', () => Pre.weightOfEvidenceEncoder(), { x: xDiscrete, y: yBin }),
+  estimatorCase('leaveOneOutEncoder', () => Pre.leaveOneOutEncoder(), { x: xDiscrete, y: yReg }),
+  estimatorCase('quantileEncoder', () => Pre.quantileEncoder(), { x: xDiscrete, y: yReg }),
+  estimatorCase('datePartsEncoder', () => Pre.datePartsEncoder(), { x: xReg }),
+  estimatorCase('cyclicalEncoder', () => Pre.cyclicalEncoder(), { x: xReg }),
+  estimatorCase('polynomialFeatures', () => Pre.polynomialFeatures({ degree: 2 }), { x: xReg }),
+  estimatorCase('interactionFeatures', () => Pre.interactionFeatures(), { x: xReg }),
+  estimatorCase('splineFeatures', () => Pre.splineFeatures({ nKnots: 4 }), { x: xReg1 }),
+  estimatorCase('kBinsDiscretizer', () => Pre.kBinsDiscretizer({ nBins: 3 }), { x: xReg }),
+  estimatorCase('binarizer', () => Pre.binarizer({ threshold: 0 }), { x: xReg }),
+  estimatorCase('functionTransformer', () => Pre.functionTransformer({ func: exp, inverseFunc: log }), { x: xReg }),
+  estimatorCase('simpleImputer', () => Pre.simpleImputer(), { x: xMissing }),
+  estimatorCase('knnImputer', () => Pre.knnImputer({ nNeighbors: 3 }), { x: xMissing }),
   estimatorCase(
     'iterativeImputer',
     () => Pre.iterativeImputer({ maxIter: 3 }),
@@ -901,18 +866,14 @@ export const cases: readonly ObservableCase[] = [
       },
     },
   ),
-  estimatorCase('missingIndicator', () => Pre.missingIndicator(), { x: xMissing }, { plain: plainFit }),
+  estimatorCase('missingIndicator', () => Pre.missingIndicator(), { x: xMissing }),
   // resamplers: they change the rows, and have fitResample instead of fit
   resamplerCase('smoten', () => Pre.smoten({ kNeighbors: 2 }), { x: xDiscrete, y: yImbalanced }),
   resamplerCase('smotenc', () => Pre.smotenc({ categorical: [2], kNeighbors: 2 }), { x: xImbalanced, y: yImbalanced }),
-  resamplerCase(
-    'svmSmote',
-    () => Pre.svmSmote({ svm: Svm.svc.with({ kernel: 'rbf' }), kNeighbors: 2, mNeighbors: 4 }),
-    {
-      x: xImbalanced,
-      y: yImbalanced,
-    },
-  ),
+  resamplerCase('svmSmote', () => Pre.svmSmote({ svm: Svm.svc({ kernel: 'rbf' }), kNeighbors: 2, mNeighbors: 4 }), {
+    x: xImbalanced,
+    y: yImbalanced,
+  }),
   resamplerCase('kMeansSmote', () => Pre.kMeansSmote({ nClusters: 2, kNeighbors: 2 }), {
     x: xImbalanced,
     y: yImbalanced,
@@ -948,7 +909,7 @@ export const cases: readonly ObservableCase[] = [
   onlineCase(
     'thresholdoutAlgorithm',
     () => Sel.thresholdoutAlgorithm(binary, binary, [(row) => row[0] ?? 0, (row) => row[1] ?? 0]),
-    { steps: 4 },
+    { startOnly: true, steps: 4 },
   ),
   onlineCase(
     'streamActiveLearningAlgorithm',
@@ -976,6 +937,7 @@ export const cases: readonly ObservableCase[] = [
   }),
   solverCase('mrmrAlgorithm', () => Learn.mrmrAlgorithm(xDiscrete, yDiscrete, 2), { steps: 10, skip: { R3: greedy } }),
   solverCase('reliefAlgorithm', () => Learn.reliefAlgorithm(xBin, yBin, { k: 2 }), {
+    startOnly: true,
     steps: 30,
     skip: { R3: resampling },
   }),
@@ -1005,11 +967,11 @@ export const cases: readonly ObservableCase[] = [
     steps: 6,
     skip: { R3: study },
   }),
-  solverCase('mcDropoutAlgorithm', () => Learn.mcDropoutAlgorithm((k) => normal(k, [2]), { passes: 6, key: key(0) }), {
+  solverCase('mcDropoutAlgorithm', () => Learn.mcDropoutAlgorithm((k) => normal(k, [2]), { passes: 6 }), {
     steps: 6,
     skip: { R3: study },
     // A model whose output is not a number: the running mean turns NaN and the run ends diverged (L-B5).
-    failure: failureFixture(() => Learn.mcDropoutAlgorithm(() => tensor([Number.NaN, 1]), { passes: 4, key: key(0) })),
+    failure: failureFixture(() => Learn.mcDropoutAlgorithm(() => tensor([Number.NaN, 1]), { passes: 4 })),
   }),
   // The first observation is of the initial state, before any fit (L-B3).
   solverCase(
@@ -1061,11 +1023,7 @@ export const cases: readonly ObservableCase[] = [
     'solver',
     'sweep',
     () => Learn.sweepMethod({ method: bowl, vary: dict({ a: real(0, 1) }), metrics: ['loss'] }),
-    {
-      config: { points: 4 },
-      steps: 6,
-      skip: { R3: study },
-    },
+    { startOnly: true, config: { points: 4 }, steps: 6, skip: { R3: study } },
   ),
   // algorithms: fits with a stop test of their own
   solverCase('emPriorAdjustmentAlgorithm', () => Learn.emPriorAdjustmentAlgorithm(tensor([0.5, 0.5]), targetProba), {
@@ -1083,8 +1041,8 @@ export const cases: readonly ObservableCase[] = [
     'domainAdaptationAlgorithm',
     () =>
       Learn.domainAdaptationAlgorithm({
-        extractor: new Linear(3, 4),
-        head: new Linear(4, 2),
+        extractor: new Linear(3, 4, { key: key(0) }),
+        head: new Linear(4, 2, { key: key(1) }),
         source: { x: xBin, y: yBin },
         target: { x: xCls3 },
         method: 'coral',
@@ -1124,13 +1082,14 @@ export const cases: readonly ObservableCase[] = [
     'solver',
     'gradientLeakageAlgorithm',
     () => {
-      const layer = new Linear(2, 2)
+      const layer = new Linear(2, 2, { key: key(0) })
       return Learn.gradientLeakageAlgorithm((p, x) => layer.apply(p, x), layer.params, layer.params, 0, [2], {
         steps: 6,
       })
     },
     Learn.leakageContract,
-    { randomSteps: true, steps: 6, skip: noStop(fixedSteps) },
+    // Its randomness is the dummy input it starts from (the init key); the steps descend from there.
+    { startOnly: true, steps: 6, skip: noStop(fixedSteps) },
   ),
   // physics-informed networks: a differential equation as the objective, the conditions as the data
   solverCase(
@@ -1145,6 +1104,7 @@ export const cases: readonly ObservableCase[] = [
         causal: 1,
       }),
     {
+      startOnly: true,
       steps: 8,
       failure: failureFixture(() =>
         Learn.physicsInformedAlgorithm(heat, heat.conditions(), {
@@ -1207,9 +1167,9 @@ export const cases: readonly ObservableCase[] = [
   }),
   estimatorCase(
     'physicsInformedNetwork',
-    () => Learn.physicsInformedNetwork.with({ problem: poisson, hidden: [4], points: 8, steps: 6 }),
+    () => Learn.physicsInformedNetwork({ problem: poisson, hidden: [4], points: 8, steps: 6 }),
     poisson.conditions(),
-    { steps: 8 },
+    { startOnly: true, steps: 8 },
   ),
 ]
 

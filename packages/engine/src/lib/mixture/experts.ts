@@ -8,7 +8,7 @@
  */
 
 import { maxOf, OmaiError } from '../base/index.ts'
-import { type MatrixView, matrixView, targetVector } from '../learn/index.ts'
+import { type MatrixView, matrixView, targetVector } from '../estimator/index.ts'
 import { leastSquaresSolve, matrixTensor, vectorTensor } from '../linear/index.ts'
 import { cholesky, choSolve, ddot } from '../numerics/linalg/index.ts'
 import { foldIn, type Key, permutation } from '../random/index.ts'
@@ -16,12 +16,13 @@ import { primalOf, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
-  channels,
+  channelSchema,
   divergedIfNotFinite,
   type ObservationOf,
   type RealSteps,
   stepChannels,
   type TensorSteps,
+  withRole,
 } from '../trace/index.ts'
 import { normaliseLogDensities } from './gaussian.ts'
 
@@ -411,38 +412,22 @@ export interface MixtureOfExpertsChannels {
  * ```
  */
 export const mixtureOfExpertsChannels: ChannelTable<MixtureOfExpertsChannels> = {
-  logLikelihood: stepChannels.real('mean log likelihood per row under the parameters before this step', 'higher'),
-  change: stepChannels.real('how much the mean log likelihood moved this step', 'lower'),
-  responsibilities: stepChannels.float64('the posterior of each expert for each row', 'n', 'k'),
-  gate: stepChannels.float64('the gate weights, intercept first (the last expert is held at zero)', 'k', 'd+1'),
-  experts: stepChannels.float64('the experts’ coefficients, intercept first', 'k', 'd+1'),
-  variances: stepChannels.float64('the experts’ noise variances', 'k'),
+  logLikelihood: stepChannels.real(
+    'mean log likelihood per row under the parameters before this step',
+    'higher',
+    'objective',
+  ),
+  change: stepChannels.real('how much the mean log likelihood moved this step', 'lower', 'change'),
+  responsibilities: withRole('state', stepChannels.float64('the posterior of each expert for each row', 'n', 'k')),
+  gate: withRole(
+    'param',
+    stepChannels.float64('the gate weights, intercept first (the last expert is held at zero)', 'k', 'd+1'),
+  ),
+  experts: withRole('param', stepChannels.float64('the experts’ coefficients, intercept first', 'k', 'd+1')),
+  variances: withRole('param', stepChannels.float64('the experts’ noise variances', 'k')),
 }
 
-const emSchema = channels({
-  metrics: {
-    logLikelihood: {
-      description: mixtureOfExpertsChannels.logLikelihood.description,
-      direction: 'higher',
-      quantity: 'objective',
-    },
-    change: { description: mixtureOfExpertsChannels.change.description, direction: 'lower', quantity: 'change' },
-  },
-  tensors: {
-    responsibilities: {
-      role: 'state',
-      description: mixtureOfExpertsChannels.responsibilities.description,
-      shape: ['n', 'k'],
-    },
-    gate: {
-      role: 'param',
-      description: mixtureOfExpertsChannels.gate.description,
-      shape: ['k', 'd+1'],
-    },
-    experts: { role: 'param', description: mixtureOfExpertsChannels.experts.description, shape: ['k', 'd+1'] },
-    variances: { role: 'param', description: mixtureOfExpertsChannels.variances.description, shape: ['k'] },
-  },
-})
+const emSchema = channelSchema(mixtureOfExpertsChannels)
 
 /**
  * EM for a mixture of linear experts as a traced algorithm: each step computes the experts' responsibilities and the

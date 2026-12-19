@@ -9,6 +9,9 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { type Chain, type ObservableEstimator, observable } from '../estimator/bases/observable.ts'
+import type { LearnData } from '../estimator/estimator.ts'
+import { encodeLabels, type MatrixView, matrixView, rowsOf, targetVector } from '../estimator/validation.ts'
 import {
   type Kernel,
   type PairwiseKernelMetric,
@@ -45,7 +48,6 @@ import {
   type ScoreClassifierVerbs,
   scoredAnswers,
 } from './_classify.ts'
-import { type Chain, type ObservableEstimator, observable } from './bases/observable.ts'
 import {
   DISCRIMINANT_PREDICT,
   type DiscriminantPredictChannels,
@@ -54,8 +56,6 @@ import {
   ROWS_FIT,
   type RowsFitChannels,
 } from './channels.ts'
-import type { LearnData } from './estimator.ts'
-import { encodeLabels, type MatrixView, matrixView, rowsOf, targetVector } from './validation.ts'
 
 /** The hyperparameters of {@link discriminantAnalysis}. */
 export interface DiscriminantHyper {
@@ -245,7 +245,8 @@ const regularise = (c: Float64Array, d: number, r: number): Float64Array => {
  * @returns The fitted parameters (means, priors, covariances, scores' weights and the discriminant axes).
  * @example
  * ```ts
- * import { fitDiscriminant, matrixView } from 'omai-engine/learn'
+ * import { fitDiscriminant } from 'omai-engine/learn'
+ * import { matrixView } from 'omai-engine/estimator'
  * const m = matrixView([[0], [2], [10], [12]], 'demo')
  * const hyper = { covariance: 'pooled', shrinkage: 0, regParam: 0, mix: 1, unbiased: false, rankTolerance: 1e-10 } as const
  * fitDiscriminant(m, [0, 0, 1, 1], [0, 1], hyper).means // => [[1], [11]]

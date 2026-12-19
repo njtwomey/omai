@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { key } from '../../random/index.ts'
 import { toFlat } from '../../tensor/index.ts'
 import { encodeState, policies, recorder, runAlgorithm, stateToJson } from '../../trace/index.ts'
 import * as L from './eig.ts'
@@ -32,7 +33,8 @@ const brief = (r: L.EigenIterationResult): { value: number; it: number; conv: bo
 describe('the eigenvalue iterations are runs of their algorithms', () => {
   it('give the numbers they gave before, exactly', () => {
     expect(brief(L.powerIteration(A, { x0: [1, 0.3, 0.2] }))).toEqual(BEFORE.power)
-    expect(brief(L.powerIteration(A))).toEqual(BEFORE.powerKey)
+    // The start drawn from key 0, the default before a missing key was resolved from the default context.
+    expect(brief(L.powerIteration(A, { key: key(0) }))).toEqual(BEFORE.powerKey)
     expect(brief(L.powerIteration(A, { x0: [1, 0.3, 0.2], maxIterations: 3 }))).toEqual(BEFORE.powerMax)
     expect(brief(L.inverseIteration(A, 1.2, { x0: [1, 1, 1] }))).toEqual(BEFORE.inverse)
     expect(brief(L.inverseIteration(A, 1.2, { x0: [1, 1, 1], maxIterations: 2 }))).toEqual(BEFORE.inverseMax)

@@ -9,9 +9,10 @@
 
 import { grad } from '../../autodiff/index.ts'
 import { OmaiError } from '../../base/index.ts'
+import { resolveKey } from '../../context/index.ts'
 import { discriminatorLoss, type GanObjective, gradientPenalty } from '../../losses/index.ts'
 import { adam, type GradientTransformation } from '../../optim/index.ts'
-import { foldIn, type Key, key as makeKey, randint } from '../../random/index.ts'
+import { foldIn, type Key, randint } from '../../random/index.ts'
 import {
   add,
   asTensor,
@@ -238,7 +239,7 @@ export function fitCritic(
     every: options.every ?? Math.max(1, Math.round(options.steps / 50)),
   })
   const rec = recorder()
-  const { state } = runAlgorithm(alg, { maxSteps: options.steps, key: options.key ?? makeKey(0), tracer: rec })
+  const { state } = runAlgorithm(alg, { maxSteps: options.steps, key: resolveKey(options, 'fitCritic'), tracer: rec })
   const estimate = metricSeries(rec.run(), 'critic/estimate')
   const params = state.params['critic'] as Params
   const buffers = state.buffers['critic'] ?? {}

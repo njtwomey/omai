@@ -7,7 +7,24 @@
  */
 
 import { type Json, OmaiError, sigmoidOf } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
 import type { Distribution } from '../dists/index.ts'
+import { type Chain, NO_CHANNELS, type NoChannels } from '../estimator/bases/observable.ts'
+import {
+  type CompositeParticular,
+  type ObservableDirectEstimator,
+  observableComposite,
+} from '../estimator/bases/observable-direct.ts'
+import {
+  type Estimator,
+  type FitOptions,
+  type Fitted,
+  type Holding,
+  holding,
+  type LearnData,
+  requireTargets,
+} from '../estimator/estimator.ts'
+import { encodeLabels, matrixView, sampleWeightsOf, takeData, targetVector } from '../estimator/validation.ts'
 import { interp } from '../numerics/interpolate/index.ts'
 import { solve } from '../numerics/linalg/index.ts'
 import { fminbound, lbfgs } from '../optim/index.ts'
@@ -31,28 +48,12 @@ import {
   toFlat,
   type Value,
 } from '../tensor/index.ts'
-import { steps as querySteps, type Run, runAlgorithm, traceFit } from '../trace/index.ts'
-import { innerFitOptions, keyFor } from './_shared.ts'
-import { type Chain, NO_CHANNELS, type NoChannels } from './bases/observable.ts'
-import {
-  type CompositeParticular,
-  type ObservableDirectEstimator,
-  observableComposite,
-} from './bases/observable-direct.ts'
+import { steps as querySteps, type Run, runAlgorithm } from '../trace/index.ts'
+import { innerFitOptions } from './_shared.ts'
 import { CALIBRATED_PREDICT, type CalibratedPredictChannels } from './channels.ts'
-import {
-  type Estimator,
-  type FitOptions,
-  type Fitted,
-  type Holding,
-  holding,
-  type LearnData,
-  requireTargets,
-} from './estimator.ts'
 import { type CvOption, checkCv, crossValPredict, splitInputOf } from './model-selection/cross-validation.ts'
 import { splitIndices } from './model-selection/splitters.ts'
 import { pavaAlgorithm, pavaFitted } from './pava.ts'
-import { encodeLabels, matrixView, sampleWeightsOf, takeData, targetVector } from './validation.ts'
 
 /** A fitted calibration map from scores to probabilities: its method, its parameters as data, and the map. */
 export interface Calibrator {
@@ -784,7 +785,8 @@ export interface FittedCalibrated extends Fitted<CalibratedParams> {
  * @index estimator Calibrate a classifier's probabilities by cross-validation.
  * @example
  * ```ts
- * import { calibratedClassifierCV, defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
+ * import { calibratedClassifierCV } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
  * import { tensor } from 'omai-engine/tensor'
  * const scoreByFirst = defineEstimator(
  *   { name: 'first', kind: 'classifier', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: () => ({ classes: [0, 1], decisionFunction: (x) => tensor(x.shape === undefined ? x.map((r) => r[0]) : Array.from({ length: x.shape[0] }, (_, i) => x.data[i * x.shape[1]])) }) },
@@ -889,51 +891,50 @@ function calibratedParts(
     channels: { fit: NO_CHANNELS, predict: CALIBRATED_PREDICT },
     chain: (built) => chains.get(built) as Chain<CalibratedAnswers, CalibratedPredictChannels>,
     verbs: () => ({}),
-    fit: (data: LearnData, given: FitOptions) =>
-      traceFit('calibrated-classifier', given, (options) => {
-        const y = requireTargets(data, 'calibratedClassifierCV')
-        const { classes, codes } = encodeLabels(y, 'calibratedClassifierCV')
-        const w =
-          data.weights === undefined ? undefined : sampleWeightsOf(data.weights, codes.length, 'calibratedClassifierCV')
-        const key = keyFor(options, 'calibratedClassifierCV')
-        const splitter = checkCv(h.cv, { kind: 'classifier' })
-        if (h.ensemble) {
-          const folds = splitIndices(splitter, splitInputOf(data), foldIn(key, 0))
-          const members = folds.map((fold, f) => {
-            const fitted = h.estimator.fit(
-              takeData(data, fold.train),
-              innerFitOptions(options, foldIn(key, 1 + f), options.parent),
-            )
-            const test = takeData(data, fold.test)
-            return calibrateMember(
-              fitted,
-              responseOf(fitted, test.x),
-              toFlat(take(asTensor(codes), fold.test)),
-              classes,
-              h.method,
-              w === undefined ? undefined : toFlat(take(asTensor(w), fold.test)),
-            )
-          })
-          return build(classes, members)
-        }
-        const probe = h.estimator.fit(data, innerFitOptions(options, foldIn(key, 1), options.parent))
-        const method = probe.decisionFunction !== undefined ? 'decisionFunction' : 'predictProba'
-        const oof = crossValPredict(h.estimator, data, {
-          cv: splitter,
-          method,
-          key: foldIn(key, 2),
-          ...(options.parent === undefined ? {} : { parent: options.parent }),
+    fit: (data: LearnData, options: FitOptions) => {
+      const y = requireTargets(data, 'calibratedClassifierCV')
+      const { classes, codes } = encodeLabels(y, 'calibratedClassifierCV')
+      const w =
+        data.weights === undefined ? undefined : sampleWeightsOf(data.weights, codes.length, 'calibratedClassifierCV')
+      const key = resolveKey(options, 'calibratedClassifierCV')
+      const splitter = checkCv(h.cv, { kind: 'classifier' })
+      if (h.ensemble) {
+        const folds = splitIndices(splitter, splitInputOf(data), foldIn(key, 0))
+        const members = folds.map((fold, f) => {
+          const fitted = h.estimator.fit(
+            takeData(data, fold.train),
+            innerFitOptions(options, foldIn(key, 1 + f), options.parent),
+          )
+          const test = takeData(data, fold.test)
+          return calibrateMember(
+            fitted,
+            responseOf(fitted, test.x),
+            toFlat(take(asTensor(codes), fold.test)),
+            classes,
+            h.method,
+            w === undefined ? undefined : toFlat(take(asTensor(w), fold.test)),
+          )
         })
-        const n = oof.shape[0] ?? 0
-        const kk = oof.shape.length === 2 ? (oof.shape[1] ?? 1) : 1
-        const scores = {
-          values: toFlat(oof),
-          n,
-          k: kk,
-          kind: method === 'decisionFunction' ? ('decision' as const) : ('proba' as const),
-        }
-        return build(classes, [calibrateMember(probe, scores, codes, classes, h.method, w)])
-      }),
+        return build(classes, members)
+      }
+      const probe = h.estimator.fit(data, innerFitOptions(options, foldIn(key, 1), options.parent))
+      const method = probe.decisionFunction !== undefined ? 'decisionFunction' : 'predictProba'
+      const oof = crossValPredict(h.estimator, data, {
+        cv: splitter,
+        method,
+        key: foldIn(key, 2),
+        ...(options.parent === undefined ? {} : { parent: options.parent }),
+      })
+      const n = oof.shape[0] ?? 0
+      const kk = oof.shape.length === 2 ? (oof.shape[1] ?? 1) : 1
+      const scores = {
+        values: toFlat(oof),
+        n,
+        k: kk,
+        kind: method === 'decisionFunction' ? ('decision' as const) : ('proba' as const),
+      }
+      return build(classes, [calibrateMember(probe, scores, codes, classes, h.method, w)])
+    },
     revive: (params) => {
       const p = params as CalibratedParams
       return build(

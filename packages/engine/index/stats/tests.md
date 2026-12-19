@@ -13,33 +13,33 @@ Part of [stats](../stats.md).
 - function `adjustPValues`: Adjusted p-values for multiple testing. `src/lib/stats/tests/multiple.ts:48` `omai-engine/stats/tests`
 - function `alphaSpending`: Group-sequential efficacy boundaries from an alpha-spending function. `src/lib/stats/tests/sequential.ts:264` `omai-engine/stats/tests`
 - function `alwaysValidPValues`: Always-valid p-values for a normal mean by the mixture SPRT. `src/lib/stats/tests/sequential.ts:377` `omai-engine/stats/tests`
-- function `andersonDarling`: Anderson-Darling goodness-of-fit test. `src/lib/stats/tests/distribution.ts:328` `omai-engine/stats/tests`
+- function `andersonDarling`: Anderson-Darling goodness-of-fit test. `src/lib/stats/tests/distribution.ts:329` `omai-engine/stats/tests`
 - function `bartlett`: Bartlett's test of equal variances for normal samples (scipy.stats.bartlett). `src/lib/stats/tests/result.ts:299` `omai-engine/stats/tests`
-- function `bayesianAbTest`: A Bayesian A/B comparison of two proportions with conjugate Beta posteriors. `src/lib/stats/tests/bayesian.ts:234` `omai-engine/stats/tests`
-- function `bayesianSignedRankTest`: Bayesian signed-rank test with a region of practical equivalence. `src/lib/stats/tests/bayesian.ts:390` `omai-engine/stats/tests`
+- function `bayesianAbTest`: A Bayesian A/B comparison of two proportions with conjugate Beta posteriors. `src/lib/stats/tests/bayesian.ts:235` `omai-engine/stats/tests`
+- function `bayesianSignedRankTest`: Bayesian signed-rank test with a region of practical equivalence. `src/lib/stats/tests/bayesian.ts:391` `omai-engine/stats/tests`
 - function `benjaminiHochberg`: Benjamini and Hochberg's false-discovery-rate adjusted p-values (q-values). `src/lib/stats/tests/multiple.ts:199` `omai-engine/stats/tests`
 - function `binomTest`: The exact binomial test. `src/lib/stats/tests/proportions.ts:142` `omai-engine/stats/tests`
 - function `brunnerMunzel`: The Brunner-Munzel test of stochastic equality, robust to unequal variances. `src/lib/stats/tests/nonparametric.ts:465` `omai-engine/stats/tests`
 - function `chi2Contingency`: Chi-square test of independence on a contingency table. `src/lib/stats/tests/contingency.ts:88` `omai-engine/stats/tests`
-- function `chisquare`: Pearson's chi-square goodness-of-fit test (scipy.stats.chisquare). `src/lib/stats/tests/distribution.ts:139` `omai-engine/stats/tests`
-- function `classifierTwoSampleTest`: The classifier two-sample test. `src/lib/stats/tests/two-sample.ts:556` `omai-engine/stats/tests`
+- function `chisquare`: Pearson's chi-square goodness-of-fit test (scipy.stats.chisquare). `src/lib/stats/tests/distribution.ts:140` `omai-engine/stats/tests`
+- function `classifierTwoSampleTest`: The classifier two-sample test. `src/lib/stats/tests/two-sample.ts:557` `omai-engine/stats/tests`
 - function `confidenceSequence`: A confidence sequence for a normal mean with known sigma. `src/lib/stats/tests/sequential.ts:433` `omai-engine/stats/tests`
-- function `energyTest`: The permutation test of equal distributions by the energy distance. `src/lib/stats/tests/two-sample.ts:442` `omai-engine/stats/tests`
+- function `energyTest`: The permutation test of equal distributions by the energy distance. `src/lib/stats/tests/two-sample.ts:443` `omai-engine/stats/tests`
 - function `fisherExact`: Fisher's exact test (scipy.stats.fisher_exact). `src/lib/stats/tests/contingency.ts:182` `omai-engine/stats/tests`
 - function `friedman`: The Friedman test for repeated measures. `src/lib/stats/tests/nonparametric.ts:304` `omai-engine/stats/tests`
 - function `gTest`: The G test of independence. `src/lib/stats/tests/contingency.ts:129` `omai-engine/stats/tests`
 - function `generalisedEsd`: Generalised ESD test for up to r outliers in a normal sample. `src/lib/stats/tests/outliers.ts:119` `omai-engine/stats/tests`
 - function `grubbsTest`: Grubbs' test for a single outlier in a normal sample. `src/lib/stats/tests/outliers.ts:47` `omai-engine/stats/tests`
-- function `highestDensityInterval`: The highest-density interval of posterior draws. `src/lib/stats/tests/bayesian.ts:294` `omai-engine/stats/tests`
+- function `highestDensityInterval`: The highest-density interval of posterior draws. `src/lib/stats/tests/bayesian.ts:295` `omai-engine/stats/tests`
 - function `holm`: Holm's step-down adjusted p-values (uniformly more powerful than Bonferroni, same family-wise control). `src/lib/stats/tests/multiple.ts:168` `omai-engine/stats/tests`
 - function `hotellingT2`: Hotelling's T-squared test of a mean vector. `src/lib/stats/tests/multivariate.ts:51` `omai-engine/stats/tests`
 - function `hsicTest`: The HSIC test of independence. `src/lib/stats/tests/kernel.ts:429` `omai-engine/stats/tests`
-- function `jarqueBera`: The Jarque-Bera test of normality. `src/lib/stats/tests/distribution.ts:432` `omai-engine/stats/tests`
+- function `jarqueBera`: The Jarque-Bera test of normality. `src/lib/stats/tests/distribution.ts:433` `omai-engine/stats/tests`
 - function `kpss`: The KPSS test of stationarity. `src/lib/stats/tests/timeseries.ts:298` `omai-engine/stats/tests`
 - function `kruskal`: The Kruskal-Wallis H test. `src/lib/stats/tests/nonparametric.ts:254` `omai-engine/stats/tests`
-- function `ks2samp`: Two-sample Kolmogorov-Smirnov test. `src/lib/stats/tests/two-sample.ts:98` `omai-engine/stats/tests`
-- function `ks2sampSf`: Tail probability of the two-sample Kolmogorov-Smirnov statistic for sizes m and n. `src/lib/stats/tests/two-sample.ts:70` `omai-engine/stats/tests`
-- function `kstest`: The one-sample Kolmogorov-Smirnov test. `src/lib/stats/tests/distribution.ts:172` `omai-engine/stats/tests`
+- function `ks2samp`: Two-sample Kolmogorov-Smirnov test. `src/lib/stats/tests/two-sample.ts:99` `omai-engine/stats/tests`
+- function `ks2sampSf`: Tail probability of the two-sample Kolmogorov-Smirnov statistic for sizes m and n. `src/lib/stats/tests/two-sample.ts:71` `omai-engine/stats/tests`
+- function `kstest`: The one-sample Kolmogorov-Smirnov test. `src/lib/stats/tests/distribution.ts:173` `omai-engine/stats/tests`
 - function `levene`: Levene's test of equal variances. `src/lib/stats/tests/result.ts:258` `omai-engine/stats/tests`
 - function `ljungBox`: The Ljung-Box portmanteau test of no autocorrelation up to a lag. `src/lib/stats/tests/timeseries.ts:55` `omai-engine/stats/tests`
 - function `mannWhitneyU`: Mann-Whitney U rank test. `src/lib/stats/tests/nonparametric.ts:80` `omai-engine/stats/tests`
@@ -53,8 +53,8 @@ Part of [stats](../stats.md).
 - function `proportionsZtest`: The z test of one proportion against a value. `src/lib/stats/tests/proportions.ts:196` `omai-engine/stats/tests`
 - function `relativeRisk`: The relative risk of an exposed and a control group. `src/lib/stats/tests/contingency.ts:422` `omai-engine/stats/tests`
 - function `rmAnova`: One-way repeated-measures ANOVA on a subjects x conditions matrix. `src/lib/stats/tests/means.ts:424` `omai-engine/stats/tests`
-- function `rope`: The region of practical equivalence. `src/lib/stats/tests/bayesian.ts:325` `omai-engine/stats/tests`
-- function `shapiro`: Shapiro-Wilk normality test. `src/lib/stats/tests/distribution.ts:407` `omai-engine/stats/tests`
+- function `rope`: The region of practical equivalence. `src/lib/stats/tests/bayesian.ts:326` `omai-engine/stats/tests`
+- function `shapiro`: Shapiro-Wilk normality test. `src/lib/stats/tests/distribution.ts:408` `omai-engine/stats/tests`
 - function `signTest`: The sign test of a median. `src/lib/stats/tests/nonparametric.ts:422` `omai-engine/stats/tests`
 - function `sprtBernoulli`: The log-likelihood ratio of one Bernoulli observation, p1 against p0. `src/lib/stats/tests/sequential.ts:169` `omai-engine/stats/tests`
 - function `tost`: Two one-sided t tests of equivalence for means. `src/lib/stats/tests/equivalence.ts:73` `omai-engine/stats/tests`

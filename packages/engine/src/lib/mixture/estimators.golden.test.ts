@@ -7,19 +7,17 @@ learnGolden('the GaussianMixture estimator against scikit-learn from given param
   mixture: (inputs, p) => {
     const [x, held, weights, means, covs] = inputs as [Tensor, Tensor, Tensor, Tensor, Tensor]
     const covarianceType = str(p, 'covarianceType') as CovarianceType
-    const f = gaussianMixture
-      .with({
-        nComponents: 3,
-        covarianceType,
-        tol: 1e-10,
-        maxIter: 500,
-        init: {
-          weights: Array.from(toFlat(weights)),
-          means: toArray(means) as number[][],
-          covariances: toArray(covs) as number[][][],
-        },
-      })
-      .fit({ x })
+    const f = gaussianMixture({
+      nComponents: 3,
+      covarianceType,
+      tol: 1e-10,
+      maxIter: 500,
+      init: {
+        weights: Array.from(toFlat(weights)),
+        means: toArray(means) as number[][],
+        covariances: toArray(covs) as number[][][],
+      },
+    }).fit({ x })
     return {
       weights: f.params.weights,
       means: f.params.means,

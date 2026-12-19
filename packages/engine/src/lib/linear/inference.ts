@@ -8,8 +8,8 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { featureNamesOf, type LearnData } from '../estimator/index.ts'
 import { type CoefficientTable, coefficientTable, type Explained } from '../exposition/index.ts'
-import { featureNamesOf, type LearnData } from '../learn/index.ts'
 import { inv, pinv, weightedGram } from '../numerics/linalg/index.ts'
 import { fdtrc, ndtr, ndtri, stdtr, stdtrit } from '../numerics/special/index.ts'
 import { primalOf, toFlat } from '../tensor/index.ts'

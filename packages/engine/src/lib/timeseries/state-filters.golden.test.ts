@@ -41,7 +41,7 @@ const extended = completeOption(nonlinearFilters, { kind: 'extended' })
 const unscented = completeOption(nonlinearFilters, { kind: 'unscented', alpha: 0.3, beta: 2, kappa: 1 })
 
 const filtered = (z: Tensor, filter: SpaceValue) =>
-  nonlinearFilter.with({ filter }).fit(stateSpaceData(z, { model: pendulum })).params
+  nonlinearFilter({ filter }).fit(stateSpaceData(z, { model: pendulum })).params
 
 const covariancesOf = (rows: readonly (readonly number[])[]): Value => reshape(tensor(rows), [rows.length, 2, 2])
 
@@ -75,13 +75,11 @@ describe('the particle filter estimator against the Kalman filter of filterpy', 
       const apply = (a: Tensor, x: Value): Value => reshape(matmul(a, reshape(x, [-1, 1])), [-1])
       const model: NonlinearModel = { f: (x) => apply(F, x), h: (x) => apply(H, x), Q, R, x0, P0 }
       const p = c.params
-      const fit = particleFilter
-        .with({
-          particles: p['particles'] as number,
-          proposal: completeOption(particleProposals, { kind: p['proposal'] as string }),
-          resampling: completeOption(resamplers, { kind: p['resampling'] as string }),
-        })
-        .fit(stateSpaceData(z, { model }), { key: key(1) })
+      const fit = particleFilter({
+        particles: p['particles'] as number,
+        proposal: completeOption(particleProposals, { kind: p['proposal'] as string }),
+        resampling: completeOption(resamplers, { kind: p['resampling'] as string }),
+      }).fit(stateSpaceData(z, { model }), { key: key(1) })
       const got = c.fn === 'particleMeans' ? tensor(fit.params.means) : fit.params.logEvidence
       expectMatches(got, c.output, c.rtol, c.atol, c.name)
     })

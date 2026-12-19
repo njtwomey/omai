@@ -6,9 +6,9 @@
  */
 
 import { OmaiError } from '../../base/index.ts'
+import { integerOption } from '../../estimator/validation.ts'
 import { foldIn, type Key, key as makeKey, permutation } from '../../random/index.ts'
 import { toFlat } from '../../tensor/index.ts'
-import { integerOption } from '../validation.ts'
 
 /** What a splitter partitions: the number of samples and, when it needs them, labels, groups or coordinates. */
 export interface SplitInput {

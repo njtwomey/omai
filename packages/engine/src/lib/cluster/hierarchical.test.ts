@@ -31,7 +31,7 @@ const { data } = generate(blobs, { key: key(3), knobs: { n: 45, centers: 3, clus
 describe('agglomerative clustering', () => {
   for (const linkage of ['ward', 'single', 'complete', 'average'] as const) {
     it(`${linkage} linkage recovers well-separated blobs with n - 1 merges of rising height`, () => {
-      const f = agglomerativeClustering.with({ nClusters: 3, linkage }).fit(data, { logs: 'all' })
+      const f = agglomerativeClustering({ nClusters: 3, linkage }).fit(data, { logs: 'all' })
       expect(adjustedRandScore(data.y, f.params.labels).estimate.value).toBeGreaterThan(0.99)
       expect(f.params.merges.length).toBe(44)
       const heights = f.params.merges.map((m) => m[2])
@@ -44,7 +44,7 @@ describe('agglomerative clustering', () => {
   }
 
   it('one merge per step; the partition at an early step has n - t clusters; the state round-trips', () => {
-    const s = agglomerativeClustering.with({ nClusters: 3 }).session(data, { key: key(0), logs: 'all' })
+    const s = agglomerativeClustering({ nClusters: 3 }).session(data, { key: key(0), logs: 'all' })
     s.advance({ steps: 10 })
     expect(new Set(s.probe(10, 'model/assignments') as number[]).size).toBe(35)
     expect(s.fittedAt(10).params.merges.length).toBe(10)
@@ -74,7 +74,7 @@ describe('agglomerative clustering', () => {
     const tree = dendrogram(merges, 45)
     expect([...tree.leaves].sort((a, b) => a - b)).toEqual(Array.from({ length: 45 }, (_, i) => i))
     expect(tree.links.length).toBe(44)
-    expect(agglomerativeClustering.with({ distanceThreshold: 1e9 }).fit(data).params.nClusters).toBe(1)
+    expect(agglomerativeClustering({ distanceThreshold: 1e9 }).fit(data).params.nClusters).toBe(1)
     expect(
       linkageMatrix(
         [
@@ -89,7 +89,7 @@ describe('agglomerative clustering', () => {
       [0, 1, 1, 2],
       [2, 3, 4, 3],
     ])
-    expect(toFlat(agglomerativeClustering.fit(data).predict(data.x)).length).toBe(45)
+    expect(toFlat(agglomerativeClustering().fit(data).predict(data.x)).length).toBe(45)
   })
 
   it('single linkage of an edge list is the minimum spanning tree in order of weight', () => {
@@ -110,10 +110,10 @@ describe('agglomerative clustering', () => {
 
 describe('BIRCH', () => {
   it('inserts one row per step; subclusters appear, and the clusters recover the blobs', () => {
-    const f = birch.with({ nClusters: 3, threshold: 0.8 }).fit(data)
+    const f = birch({ nClusters: 3, threshold: 0.8 }).fit(data)
     expect(adjustedRandScore(data.y, f.params.labels).estimate.value).toBeGreaterThan(0.95)
     expect(toFlat(f.predict(data.x)).length).toBe(45)
-    const s = birch.with({ threshold: 0.8 }).session(data, { key: key(0), logs: 'all' })
+    const s = birch({ threshold: 0.8 }).session(data, { key: key(0), logs: 'all' })
     s.advance({ steps: 5 })
     expect(s.fittedAt(5).params.subclusterCentres.length).toBeGreaterThan(0)
   })

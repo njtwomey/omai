@@ -4,12 +4,12 @@
  */
 
 import { describe, expect, it } from 'vitest'
+import type { Resampler } from '../../estimator/bases/resampler.ts'
 import { key } from '../../random/index.ts'
 import { svc } from '../../svm/index.ts'
 import { add, arange, equal, mod, mul, stack, toFlat, where } from '../../tensor/index.ts'
 import { chainResamplers, smoteEnn, smoteTomek } from './combined.ts'
 import { kMeansSmote, smoten, smotenc, svmSmote } from './oversampling.ts'
-import type { Resampler } from './resampler.ts'
 import {
   adasyn,
   borderlineSmote,
@@ -56,7 +56,7 @@ const reporting: readonly Resampler[] = [
   oneSidedSelection(),
   neighbourhoodCleaningRule(),
   instanceHardnessThreshold({ cv: 3 }),
-  svmSmote({ svm: svc.with({ kernel: 'rbf' }), kNeighbors: 2 }),
+  svmSmote({ svm: svc({ kernel: 'rbf' }), kNeighbors: 2 }),
   kMeansSmote({ nClusters: 2, kNeighbors: 2 }),
   chainResamplers('two', [smote({ kNeighbors: 2 }), tomekLinks()]),
   smoteEnn({ smote: smote({ kNeighbors: 2 }) }),

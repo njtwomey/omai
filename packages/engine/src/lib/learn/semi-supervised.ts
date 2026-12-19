@@ -10,6 +10,23 @@
  */
 
 import { argmaxOf, type Json, maxOf, minOf, OmaiError } from '../base/index.ts'
+import {
+  type Chain,
+  type ClassifierAnswers,
+  type ObservableEstimator,
+  observable,
+  type PredictChain,
+} from '../estimator/bases/observable.ts'
+import {
+  type Estimator,
+  type Fitted,
+  type Holding,
+  holding,
+  type LearnData,
+  requireTargets,
+  requireVerb,
+} from '../estimator/estimator.ts'
+import { fromView, type MatrixView, matrixView, takeColumns, takeData, takeRows } from '../estimator/validation.ts'
 import { type KernelChoice, kernelMatrix, kernelSpace, type ResolvedKernel, resolveKernel } from '../kernels/index.ts'
 import { dgemm, solve } from '../numerics/linalg/index.ts'
 import { kNearest } from '../numerics/spatial/index.ts'
@@ -58,6 +75,7 @@ import {
 import {
   type Algorithm,
   type ChannelTable,
+  channelSchema,
   channels,
   type ObservationOf,
   type RealSteps,
@@ -68,27 +86,26 @@ import { accuracyOf, r2Of } from './_classify.ts'
 import { augmented, softmaxLinearChain } from './_linear-softmax.ts'
 import { BROKEN_BASE, brokenFit, confidence, predicted } from './_staged.ts'
 import {
-  type Chain,
-  type ClassifierAnswers,
-  type ObservableEstimator,
-  observable,
-  type PredictChain,
-} from './bases/observable.ts'
-import {
   CO_TRAINING_FIT,
   CO_TRAINING_PREDICT,
+  type CoTrainingChannels,
   type CoTrainingFitChannels,
   type CoTrainingPredictChannels,
+  coTrainingChannels,
   ENTROPY_MINIMISATION_FIT,
   type EntropyMinimisationFitChannels,
   GRAPH_LABEL_FIT,
   GRAPH_LABEL_PREDICT,
+  type GraphLabelChannels,
   type GraphLabelFitChannels,
   type GraphLabelPredictChannels,
+  graphLabelChannels,
   LAPLACIAN_RLS_FIT,
   LAPLACIAN_RLS_PREDICT,
+  type LaplacianRlsChannels,
   type LaplacianRlsFitChannels,
   type LaplacianRlsPredictChannels,
+  laplacianRlsChannels,
   PROPORTION_PREDICT,
   type ProportionPredictChannels,
   S3VM_FIT,
@@ -97,23 +114,17 @@ import {
   type S3vmPredictChannels,
   SELF_TRAINING_FIT,
   SELF_TRAINING_PREDICT,
+  type SelfTrainingChannels,
   type SelfTrainingFitChannels,
   type SelfTrainingPredictChannels,
+  selfTrainingChannels,
   TRI_TRAINING_FIT,
   TRI_TRAINING_PREDICT,
+  type TriTrainingChannels,
   type TriTrainingFitChannels,
   type TriTrainingPredictChannels,
+  triTrainingChannels,
 } from './channels.ts'
-import {
-  type Estimator,
-  type Fitted,
-  type Holding,
-  holding,
-  type LearnData,
-  requireTargets,
-  requireVerb,
-} from './estimator.ts'
-import { fromView, type MatrixView, matrixView, takeColumns, takeData, takeRows } from './validation.ts'
 
 /** The label that marks an unlabelled row of a classification target. */
 export const UNLABELLED = -1
@@ -294,28 +305,6 @@ export type SelfTrainingState = {
 /** The fitted parameters of {@link selfTraining}. */
 export type SelfTrainingParams = SelfTrainingState & { readonly classes: number[]; readonly d: number }
 
-/** What {@link selfTrainingAlgorithm} writes. */
-export interface SelfTrainingChannels {
-  readonly labelled: RealSteps
-  readonly added: RealSteps
-  readonly meanConfidence: RealSteps
-}
-
-/**
- * The channels of {@link selfTrainingAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { selfTrainingChannels } from 'omai-engine/learn'
- * Object.keys(selfTrainingChannels) // => ['labelled', 'added', 'meanConfidence']
- * ```
- */
-export const selfTrainingChannels: ChannelTable<SelfTrainingChannels> = {
-  labelled: stepChannels.real('rows with a label, given or pseudo', 'higher'),
-  added: stepChannels.real('pseudo-labels added this round'),
-  meanConfidence: stepChannels.real('mean top probability of the pseudo-labels added this round'),
-}
-
 /**
  * Self-training as an algorithm (`sklearn.semi_supervised.SelfTrainingClassifier`, Yarowsky 1995): fit the base on the
  * labelled rows, predict the unlabelled ones, give the confident ones their predicted label for good and refit; one round
@@ -361,13 +350,7 @@ export function selfTrainingAlgorithm(
       maxIter: hyper.maxIter,
       ...(hyper.fullConfidence === true ? { fullConfidence: true } : {}),
     },
-    schema: channels({
-      metrics: {
-        labelled: { description: selfTrainingChannels.labelled.description, direction: 'higher' },
-        added: { description: selfTrainingChannels.added.description },
-        meanConfidence: { description: selfTrainingChannels.meanConfidence.description },
-      },
-    }),
+    schema: channelSchema(selfTrainingChannels),
     init: (key) => {
       const labels = Array.from(y)
       return {
@@ -594,28 +577,6 @@ function viewsOf(d: number, a: readonly number[] | null, b: readonly number[] | 
   return [cols.slice(0, mid), cols.slice(mid).length === 0 ? cols.slice(0, mid) : cols.slice(mid)]
 }
 
-/** What {@link coTrainingAlgorithm} writes. */
-export interface CoTrainingChannels {
-  readonly labelled: RealSteps
-  readonly added: RealSteps
-  readonly disagreement: RealSteps
-}
-
-/**
- * The channels of {@link coTrainingAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { coTrainingChannels } from 'omai-engine/learn'
- * Object.keys(coTrainingChannels) // => ['labelled', 'added', 'disagreement']
- * ```
- */
-export const coTrainingChannels: ChannelTable<CoTrainingChannels> = {
-  labelled: stepChannels.real('rows with a label, given or pseudo', 'higher'),
-  added: stepChannels.real('pseudo-labels added this round'),
-  disagreement: stepChannels.real('fraction of the pool the two views label differently'),
-}
-
 /**
  * Co-training as an algorithm (Blum and Mitchell 1998): two classifiers, one per view of the features, share one
  * labelled set; each round each labels the `growth` rows of a pool of unlabelled ones it is most sure of (when above the
@@ -663,13 +624,7 @@ export function coTrainingAlgorithm(
   return {
     name: 'co-training',
     config: { base: hyper.base.name, growth: hyper.growth, pool: hyper.pool, maxRounds: hyper.maxRounds },
-    schema: channels({
-      metrics: {
-        labelled: { description: coTrainingChannels.labelled.description, direction: 'higher' },
-        added: { description: coTrainingChannels.added.description },
-        disagreement: { description: coTrainingChannels.disagreement.description },
-      },
-    }),
+    schema: channelSchema(coTrainingChannels),
     init: (key) => {
       const labels = Array.from(y)
       const order = Array.from(permutation(foldIn(key, 1), m.n).data).filter((i) => isUnlabelled(labels[i] ?? 0))
@@ -934,30 +889,6 @@ export type TriTrainingParams = TriTrainingState & {
   readonly transduction: number[]
 }
 
-/** What {@link triTrainingAlgorithm} writes. */
-export interface TriTrainingChannels {
-  readonly updated: RealSteps
-  readonly errorA: RealSteps
-  readonly errorB: RealSteps
-  readonly errorC: RealSteps
-}
-
-/**
- * The channels of {@link triTrainingAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { triTrainingChannels } from 'omai-engine/learn'
- * Object.keys(triTrainingChannels) // => ['updated', 'errorA', 'errorB', 'errorC']
- * ```
- */
-export const triTrainingChannels: ChannelTable<TriTrainingChannels> = {
-  updated: stepChannels.real('members refitted this round'),
-  errorA: stepChannels.real('estimated error of members B and C agreeing, on the labelled rows', 'lower'),
-  errorB: stepChannels.real('estimated error of members A and C agreeing, on the labelled rows', 'lower'),
-  errorC: stepChannels.real('estimated error of members A and B agreeing, on the labelled rows', 'lower'),
-}
-
 /**
  * Tri-training as an algorithm (Zhou and Li 2005): three classifiers fitted on bootstrap samples of the labelled rows;
  * each round, each is retrained on the labelled rows plus the unlabelled rows on which the other two agree, but only
@@ -994,23 +925,7 @@ export function triTrainingAlgorithm(
   return {
     name: 'tri-training',
     config: { base: hyper.base.name, maxRounds: hyper.maxRounds },
-    schema: channels({
-      metrics: {
-        updated: { description: triTrainingChannels.updated.description },
-        errorA: {
-          description: triTrainingChannels.errorA.description,
-          direction: 'lower',
-        },
-        errorB: {
-          description: triTrainingChannels.errorB.description,
-          direction: 'lower',
-        },
-        errorC: {
-          description: triTrainingChannels.errorC.description,
-          direction: 'lower',
-        },
-      },
-    }),
+    schema: channelSchema(triTrainingChannels),
     init: (key) => {
       const allRows = lab.map((_, r) => r)
       const classesL = new Set(allRows.map(labelOf)).size
@@ -1379,26 +1294,6 @@ function transitionOf(
   return out
 }
 
-/** What {@link labelPropagationAlgorithm} and {@link labelSpreadingAlgorithm} write. */
-export interface GraphLabelChannels {
-  readonly change: RealSteps
-  readonly clampedMass: RealSteps
-}
-
-/**
- * The channels of {@link labelPropagationAlgorithm} and {@link labelSpreadingAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { graphLabelChannels } from 'omai-engine/learn'
- * Object.keys(graphLabelChannels) // => ['change', 'clampedMass']
- * ```
- */
-export const graphLabelChannels: ChannelTable<GraphLabelChannels> = {
-  change: stepChannels.real('total absolute change of the label distributions this step', 'lower'),
-  clampedMass: stepChannels.real('label mass on the labelled rows'),
-}
-
 function graphAlgorithm(
   variant: 'propagation' | 'spreading',
   data: LearnData,
@@ -1424,16 +1319,7 @@ function graphAlgorithm(
   return {
     name: variant === 'propagation' ? 'label-propagation' : 'label-spreading',
     config: { kernel: h.kernel, gamma: h.gamma, nNeighbors: h.nNeighbors, alpha: h.alpha, rows: n, classes: k },
-    schema: channels({
-      metrics: {
-        change: {
-          description: graphLabelChannels.change.description,
-          direction: 'lower',
-          quantity: 'change',
-        },
-        clampedMass: { description: graphLabelChannels.clampedMass.description },
-      },
-    }),
+    schema: channelSchema(graphLabelChannels),
     init: () => ({ f: initial, change: total(initial, new Float64Array(n * k)), iter: 0 }),
     step: (s) => {
       const next = dgemm(g, s.f, n, n, k)
@@ -1944,26 +1830,6 @@ function graphLaplacian(m: MatrixView, h: LaplacianRlsHyper): Float64Array {
   return l
 }
 
-/** What {@link laplacianRlsAlgorithm} writes. */
-export interface LaplacianRlsChannels {
-  readonly labelledError: RealSteps
-  readonly smoothness: RealSteps
-}
-
-/**
- * The channels of {@link laplacianRlsAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { laplacianRlsChannels } from 'omai-engine/learn'
- * Object.keys(laplacianRlsChannels) // => ['labelledError', 'smoothness']
- * ```
- */
-export const laplacianRlsChannels: ChannelTable<LaplacianRlsChannels> = {
-  labelledError: stepChannels.real('mean squared error of the expansion on the labelled rows', 'lower'),
-  smoothness: stepChannels.real('the graph penalty f^T L f of the expansion over all rows', 'lower'),
-}
-
 /**
  * Laplacian RLS as an algorithm: step 0 is the zero function, step 1 the closed-form solve of
  * `(J K + gammaA l I + gammaI l / n^2 L K) alpha = Y`. Logs `labelledError` (mean squared error on the labelled rows)
@@ -2017,12 +1883,7 @@ export function laplacianRlsAlgorithm(
   return {
     name: 'laplacian-rls',
     config: { gammaA: h.gammaA, gammaI: h.gammaI, nNeighbors: h.nNeighbors, rows: n, labelled: nl },
-    schema: channels({
-      metrics: {
-        labelledError: { description: laplacianRlsChannels.labelledError.description, direction: 'lower' },
-        smoothness: { description: laplacianRlsChannels.smoothness.description, direction: 'lower' },
-      },
-    }),
+    schema: channelSchema(laplacianRlsChannels),
     init: () => ({ alpha: new Array<number>(n * outputs).fill(0), solved: false }),
     step: () => {
       const sol = Float64Array.from(
@@ -2301,7 +2162,7 @@ export const s3vmChannels: ChannelTable<S3vmChannels> = {
  * ```ts
  * import { s3vmAlgorithm } from 'omai-engine/learn'
  * import { svc } from 'omai-engine/svm'
- * const alg = s3vmAlgorithm({ x: [[0], [1], [5], [6]], y: [0, -1, -1, 1] }, { base: svc.with({ kernel: 'linear' }), unlabelledWeight: 1, startWeight: 0.1, positiveFraction: null, maxSteps: 50 })
+ * const alg = s3vmAlgorithm({ x: [[0], [1], [5], [6]], y: [0, -1, -1, 1] }, { base: svc({ kernel: 'linear' }), unlabelledWeight: 1, startWeight: 0.1, positiveFraction: null, maxSteps: 50 })
  * alg.name // => 's3vm'
  * ```
  */
@@ -2347,17 +2208,7 @@ export function s3vmAlgorithm(data: LearnData, hyper: S3vmHyper): Algorithm<S3vm
       startWeight: hyper.startWeight,
       rows: n,
     },
-    schema: channels({
-      metrics: {
-        unlabelledWeight: { description: s3vmChannels.unlabelledWeight.description },
-        switches: { description: s3vmChannels.switches.description, direction: 'higher' },
-        slackLabelled: { description: s3vmChannels.slackLabelled.description, direction: 'lower' },
-        slackUnlabelled: {
-          description: s3vmChannels.slackUnlabelled.description,
-          direction: 'lower',
-        },
-      },
-    }),
+    schema: channelSchema(s3vmChannels),
     init: (key) => {
       const supervised = fitFor(
         Array.from(given, (c) => Math.max(0, c)),
@@ -2449,7 +2300,7 @@ export type S3vmEstimator = ObservableEstimator<
  * ```ts
  * import { s3vm } from 'omai-engine/learn'
  * import { svc } from 'omai-engine/svm'
- * const f = s3vm(svc.with({ kernel: 'linear', C: 10 })).fit({ x: [[0], [0.5], [1], [5], [5.5], [6]], y: [0, -1, -1, -1, -1, 1] })
+ * const f = s3vm(svc({ kernel: 'linear', C: 10 })).fit({ x: [[0], [0.5], [1], [5], [5.5], [6]], y: [0, -1, -1, -1, -1, 1] })
  * f.transduction // => [0, 0, 0, 1, 1, 1]
  * ```
  */

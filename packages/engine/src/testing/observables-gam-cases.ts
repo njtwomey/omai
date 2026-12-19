@@ -94,24 +94,24 @@ export const cases: readonly ObservableCase[] = [
     steps: 20,
     skip: { 'R1.never-emitted': 'one schema serves every kernel: the tree depth is a statistic of NUTS' },
   }),
-  estimatorCase('expectileGam', () => G.expectileGam.with({ ...terms, tau: 0.8 }), regression, { steps: 50 }),
-  estimatorCase('gam', () => G.gam.with(terms), regression, {
+  estimatorCase('expectileGam', () => G.expectileGam({ ...terms, tau: 0.8 }), regression, { steps: 50 }),
+  estimatorCase('gam', () => G.gam(terms), regression, {
     steps: 50,
-    failure: failureFixture(() => algorithmOf(G.gam.with(terms), hugeRegression)),
+    failure: failureFixture(() => algorithmOf(G.gam(terms), hugeRegression)),
   }),
-  estimatorCase('gam:outer', () => G.gam.with({ ...terms, iteration: 'outer' }), regression, { steps: 50 }),
-  estimatorCase('gamClassifier', () => G.gamClassifier.with(terms), binary, { steps: 50 }),
-  estimatorCase('additiveRegressor', () => G.additiveRegressor.with({ epochs: 3 }), regression, {
+  estimatorCase('gam:outer', () => G.gam({ ...terms, iteration: 'outer' }), regression, { steps: 50 }),
+  estimatorCase('gamClassifier', () => G.gamClassifier(terms), binary, { steps: 50 }),
+  estimatorCase('additiveRegressor', () => G.additiveRegressor({ epochs: 3 }), regression, {
     base: 'observableTrainer',
     randomSteps: true,
     kind: 'trainer',
   }),
-  estimatorCase('additiveClassifier', () => G.additiveClassifier.with({ epochs: 3 }), binary, {
+  estimatorCase('additiveClassifier', () => G.additiveClassifier({ epochs: 3 }), binary, {
     base: 'observableTrainer',
     randomSteps: true,
     kind: 'trainer',
   }),
-  estimatorCase('additiveDistribution', () => G.additiveDistribution.with({ epochs: 3 }), regression, {
+  estimatorCase('additiveDistribution', () => G.additiveDistribution({ epochs: 3 }), regression, {
     base: 'observableTrainer',
     randomSteps: true,
     kind: 'trainer',
