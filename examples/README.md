@@ -74,6 +74,14 @@ Expectation-maximisation for three overlapping Gaussians: the density, the log l
 
 [clustering/main.tsx](clustering/main.tsx), [clustering/README.md](clustering/README.md), tape: [tape.json](clustering/tape.json)
 
+## Cross-validation, fold by fold
+
+A network cross-validated on five folds: the training and held-out loss of every fold, read off the tape.
+
+![The training loss and the held-out loss of a small network on each of five cross-validation folds, by epoch](cross-validation/figure.svg)
+
+[cross-validation/main.tsx](cross-validation/main.tsx), tape: [tape.json](cross-validation/tape.json)
+
 ## Handwritten digits in two dimensions
 
 600 handwritten digits, each 64 numbers, placed on a plane by PCA, t-SNE and UMAP and coloured by the digit.
