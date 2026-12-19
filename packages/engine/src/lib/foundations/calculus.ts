@@ -397,12 +397,12 @@ export interface NewtonRun {
 export function newtonSteps(
   f: RealFunction,
   x0: number,
-  options: { readonly tol?: number; readonly maxIter?: number } = {},
+  options: { readonly tol?: number; readonly maxIterations?: number } = {},
 ): NewtonRun {
   const tol = options.tol ?? 1e-12
   const steps: NewtonStep[] = []
   let x = x0
-  for (let i = 0; i < (options.maxIter ?? 50); i++) {
+  for (let i = 0; i < (options.maxIterations ?? 50); i++) {
     const [fx = Number.NaN, slope = Number.NaN] = derivatives(f, [x], 1).map((d) => d[0] ?? Number.NaN)
     if (fx === 0) return { root: x, converged: true, steps }
     if (slope === 0 || !Number.isFinite(slope)) return { root: x, converged: false, steps }

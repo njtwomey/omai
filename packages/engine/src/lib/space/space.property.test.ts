@@ -54,7 +54,7 @@ const spaces: readonly Space[] = [
     solver: union(
       {
         closedForm: dict({}),
-        irls: dict({ tol: real(1e-10, 1e-2, { log: true }), maxIter: int(1, 200) }),
+        irls: dict({ tol: real(1e-10, 1e-2, { log: true }), maxIterations: int(1, 200) }),
         sgd: dict({
           batch: int(1, 256, { log: true }),
           optimiser: union({ plain: dict({}), momentum: dict({ beta: real(0, 0.99) }) }, { tag: 'name' }),

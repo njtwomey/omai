@@ -191,9 +191,9 @@ export function rateDistortion(
   beta: number,
   options: BlahutOptions = {},
 ): RateDistortionPoint {
-  const { tol, maxIter, base, ...run } = options
+  const { tol, maxIterations, base, ...run } = options
   const algorithm = rateDistortionAlgorithm(source, distortion, beta, tol === undefined ? {} : { tol })
-  const result = runAlgorithm(algorithm, { ...run, maxSteps: maxIter ?? 10000 })
+  const result = runAlgorithm(algorithm, { ...run, maxSteps: maxIterations ?? 10000 })
   const { ny } = matrixOf(distortion, 'rateDistortion')
   const s = result.state
   return {

@@ -11,7 +11,7 @@ const x = weights.map(([a = 0, b = 0]) => [a, 2 * a, 3 * b, b])
 
 describe('mini-batch NMF', () => {
   it('reconstructs the data and keeps every factor non-negative', () => {
-    const f = miniBatchNmf({ nComponents: 2, batchSize: 6, maxIter: 300, tol: 1e-6 }).fit({ x })
+    const f = miniBatchNmf({ nComponents: 2, batchSize: 6, maxIterations: 300, tol: 1e-6 }).fit({ x })
     expect(f.params.reconstructionErr / Math.sqrt(x.flat().reduce((a, v) => a + v * v, 0))).toBeLessThan(0.05)
     for (const row of [...f.params.components, ...f.params.weights])
       for (const v of row) expect(v).toBeGreaterThanOrEqual(0)
@@ -43,7 +43,7 @@ describe('mini-batch NMF', () => {
   })
 
   it('observes the batch cost and stops by the rules it names', () => {
-    const f = miniBatchNmf({ nComponents: 2, batchSize: 6, tol: 1e-3, maxIter: 500 }).fit({ x }, { logs: 'all' })
+    const f = miniBatchNmf({ nComponents: 2, batchSize: 6, tol: 1e-3, maxIterations: 500 }).fit({ x }, { logs: 'all' })
     expect(f.params.nSteps).toBeLessThan(500 * 4)
     const s = miniBatchNmf({ nComponents: 2, batchSize: 6 }).session({ x }, { key: key(0), logs: 'all' })
     s.advance({ steps: 3 })
@@ -75,7 +75,7 @@ describe('mini-batch NMF', () => {
           [3, 6],
         ],
         [[1, 2]],
-        { maxIter: 300, tol: 1e-12 },
+        { maxIterations: 300, tol: 1e-12 },
       ).map((r) => r[0] ?? 0)[1],
     ).toBeCloseTo(3, 4)
   })
@@ -93,10 +93,16 @@ describe('mini-batch NMF', () => {
   })
 
   it('agrees with plain NMF in kind: both reach a similar error on the same data', () => {
-    const batch = miniBatchNmf({ nComponents: 2, batchSize: 24, maxIter: 400, tol: 0, maxNoImprovement: null }).fit({
+    const batch = miniBatchNmf({
+      nComponents: 2,
+      batchSize: 24,
+      maxIterations: 400,
+      tol: 0,
+      maxNoImprovement: null,
+    }).fit({
       x,
     })
-    const plain = nmf({ nComponents: 2, maxIter: 400, tol: 0 }).fit({ x })
+    const plain = nmf({ nComponents: 2, maxIterations: 400, tol: 0 }).fit({ x })
     expect(batch.params.reconstructionErr).toBeLessThan(plain.params.reconstructionErr * 3 + 0.5)
   })
 })

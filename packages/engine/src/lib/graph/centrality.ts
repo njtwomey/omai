@@ -555,10 +555,10 @@ function powerStop(s: PowerState, tolerance: number): StopReason {
   return toleranceStop('the l1 change below tolerance', s.error, tolerance)
 }
 
-function runPower(algorithm: Algorithm<PowerState>, maxIter: number, options: GraphRunOptions): PowerState {
-  const result = runAlgorithm(algorithm, { ...options, maxSteps: maxIter })
+function runPower(algorithm: Algorithm<PowerState>, maxIterations: number, options: GraphRunOptions): PowerState {
+  const result = runAlgorithm(algorithm, { ...options, maxSteps: maxIterations })
   if (result.status !== 'converged') {
-    throw new OmaiError('convergence', `${algorithm.name}: no convergence in ${maxIter} iterations`)
+    throw new OmaiError('convergence', `${algorithm.name}: no convergence in ${maxIterations} iterations`)
   }
   return result.state
 }
@@ -585,7 +585,7 @@ function l1(a: Float64Array, b: Float64Array): number {
 
 /** Options of the power-iteration centralities. */
 export interface PowerOptions extends GraphRunOptions {
-  readonly maxIter?: number
+  readonly maxIterations?: number
   readonly tol?: number
   readonly weighted?: boolean
 }
@@ -638,7 +638,7 @@ export function eigenvectorCentralityAlgorithm(
  * Eigenvector centrality (NetworkX eigenvector_centrality): the leading eigenvector of A^T, unit l2 norm.
  *
  * @param g - The graph.
- * @param options - `maxIter` (default 100), `tol` (default 1e-6), `weighted` (default false) and tracing.
+ * @param options - `maxIterations` (default 100), `tol` (default 1e-6), `weighted` (default false) and tracing.
  * @returns The centrality of each node.
  * @throws OmaiError with code `convergence` when the iteration does not converge.
  * @concept centrality
@@ -652,13 +652,13 @@ export function eigenvectorCentrality(
   g: Graph,
   options: PowerOptions & { readonly start?: ArrayLike<number> } = {},
 ): Float64Array {
-  const { maxIter = 100, tol, weighted, start, ...run } = options
+  const { maxIterations = 100, tol, weighted, start, ...run } = options
   const algorithm = eigenvectorCentralityAlgorithm(g, {
     ...(tol === undefined ? {} : { tol }),
     ...(weighted === undefined ? {} : { weighted }),
     ...(start === undefined ? {} : { start }),
   })
-  return runPower(algorithm, maxIter, run).x
+  return runPower(algorithm, maxIterations, run).x
 }
 
 /** Options of {@link katzCentrality}. */
@@ -688,7 +688,7 @@ export interface KatzOptions extends PowerOptions {
  */
 export function katzCentralityAlgorithm(
   g: Graph,
-  options: Omit<KatzOptions, 'maxIter' | 'normalized'> = {},
+  options: Omit<KatzOptions, 'maxIterations' | 'normalized'> = {},
 ): Algorithm<PowerState, keyof PowerChannels> {
   const alpha = options.alpha ?? 0.1
   const tol = options.tol ?? 1e-6
@@ -716,7 +716,7 @@ export function katzCentralityAlgorithm(
  * ending at each node with longer walks attenuated by powers of alpha.
  *
  * @param g - The graph.
- * @param options - `alpha` (default 0.1), `beta` (default 1), `normalized` (default true), `maxIter` (default 1000),
+ * @param options - `alpha` (default 0.1), `beta` (default 1), `normalized` (default true), `maxIterations` (default 1000),
  *   `tol` (default 1e-6), `weighted` (default false) and tracing.
  * @returns The centrality of each node.
  * @throws OmaiError with code `convergence` when alpha is too large for the iteration to converge.
@@ -729,14 +729,14 @@ export function katzCentralityAlgorithm(
  * ```
  */
 export function katzCentrality(g: Graph, options: KatzOptions = {}): Float64Array {
-  const { maxIter = 1000, normalized = true, alpha, beta, tol, weighted, ...run } = options
+  const { maxIterations = 1000, normalized = true, alpha, beta, tol, weighted, ...run } = options
   const algorithm = katzCentralityAlgorithm(g, {
     ...(alpha === undefined ? {} : { alpha }),
     ...(beta === undefined ? {} : { beta }),
     ...(tol === undefined ? {} : { tol }),
     ...(weighted === undefined ? {} : { weighted }),
   })
-  const { x } = runPower(algorithm, maxIter, run)
+  const { x } = runPower(algorithm, maxIterations, run)
   if (!normalized) return x
   const norm = dnrm2(x) || 1
   return Float64Array.from(x, (v) => v / norm)
@@ -779,7 +779,7 @@ function distribution(n: number, v: ArrayLike<number> | undefined, name: string)
  */
 export function pagerankAlgorithm(
   g: Graph,
-  options: Omit<PagerankOptions, 'maxIter'> = {},
+  options: Omit<PagerankOptions, 'maxIterations'> = {},
 ): Algorithm<PowerState, keyof PowerChannels> {
   const alpha = options.alpha ?? 0.85
   const tol = options.tol ?? 1e-6
@@ -832,7 +832,7 @@ function sourceRow(g: Graph, k: number): number {
  * weight) with probability alpha and teleports by the personalization vector otherwise.
  *
  * @param g - The graph.
- * @param options - `alpha` (default 0.85), personalization, dangling, start, `maxIter` (default 100), `tol` (default
+ * @param options - `alpha` (default 0.85), personalization, dangling, start, `maxIterations` (default 100), `tol` (default
  *   1e-6), `weighted` (default true) and tracing.
  * @returns The PageRank of each node (sums to 1).
  * @throws OmaiError with code `convergence` when the iteration does not converge.
@@ -846,7 +846,7 @@ function sourceRow(g: Graph, k: number): number {
  * ```
  */
 export function pagerank(g: Graph, options: PagerankOptions = {}): Float64Array {
-  const { maxIter = 100, tracer, policy, parent, runId, seed, key, ...rest } = options
+  const { maxIterations = 100, tracer, policy, parent, runId, seed, key, ...rest } = options
   const run: GraphRunOptions = {
     ...(tracer === undefined ? {} : { tracer }),
     ...(policy === undefined ? {} : { policy }),
@@ -855,7 +855,7 @@ export function pagerank(g: Graph, options: PagerankOptions = {}): Float64Array 
     ...(seed === undefined ? {} : { seed }),
     ...(key === undefined ? {} : { key }),
   }
-  return runPower(pagerankAlgorithm(g, rest), maxIter, run).x
+  return runPower(pagerankAlgorithm(g, rest), maxIterations, run).x
 }
 
 /** Hub and authority scores. */
@@ -920,7 +920,7 @@ export function hitsAlgorithm(
  * are pointed to by good hubs; the hubs are the leading eigenvector of A A^T and the authorities of A^T A.
  *
  * @param g - The graph.
- * @param options - `maxIter` (default 100), `tol` (default 1e-8), `normalized` (default true: each sums to 1;
+ * @param options - `maxIterations` (default 100), `tol` (default 1e-8), `normalized` (default true: each sums to 1;
  *   otherwise each has maximum 1), `weighted` (default true), a start vector and tracing.
  * @returns Hub and authority scores.
  * @throws OmaiError with code `convergence` when the iteration does not converge.
@@ -937,14 +937,14 @@ export function hits(
   g: Graph,
   options: PowerOptions & { readonly normalized?: boolean; readonly start?: ArrayLike<number> } = {},
 ): HitsResult {
-  const { maxIter = 100, normalized = true, tol, weighted, start, ...run } = options
+  const { maxIterations = 100, normalized = true, tol, weighted, start, ...run } = options
   const state = runPower(
     hitsAlgorithm(g, {
       ...(tol === undefined ? {} : { tol }),
       ...(weighted === undefined ? {} : { weighted }),
       ...(start === undefined ? {} : { start }),
     }),
-    maxIter,
+    maxIterations,
     run,
   )
   const hubs = state.x

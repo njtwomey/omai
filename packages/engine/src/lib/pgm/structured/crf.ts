@@ -611,7 +611,7 @@ export interface CrfTrainingOptions extends CrfPenalty {
   readonly method?: GradientTransformation
   /** Stop when the gradient norm falls below this (default 1e-6). */
   readonly gradTol?: number
-  readonly maxIter?: number
+  readonly maxIterations?: number
   readonly tracer?: Tracer
   readonly policy?: TracePolicy
 }
@@ -689,7 +689,7 @@ export function crfTrainingAlgorithm(
  * ```ts
  * import { fitCrf, crfDecode } from 'omai-engine/pgm'
  * const data = [{ x: [{ 'w=the': 1 }, { 'w=dog': 1 }], y: ['D', 'N'] }, { x: [{ 'w=a': 1 }, { 'w=cat': 1 }], y: ['D', 'N'] }]
- * const { crf } = fitCrf(data, { c2: 0.1, maxIter: 300 })
+ * const { crf } = fitCrf(data, { c2: 0.1, maxIterations: 300 })
  * crfDecode(crf, [{ 'w=the': 1 }, { 'w=cat': 1 }]).labels // => ['D', 'N']
  * ```
  */
@@ -711,7 +711,7 @@ export function fitCrf(
       { bigramAttributes: featureIndex(data.map((d) => (crfBigrams(d.x) ?? []).slice(1))).features },
     )
   const result = runAlgorithm(crfTrainingAlgorithm(start, data, options), {
-    maxSteps: options.maxIter ?? 1000,
+    maxSteps: options.maxIterations ?? 1000,
     ...(options.tracer === undefined ? {} : { tracer: options.tracer }),
     ...(options.policy === undefined ? {} : { policy: options.policy }),
   })
@@ -905,7 +905,7 @@ export function generalCrfObjective(
  * import { generalCrf, fitGeneralCrf } from 'omai-engine/pgm'
  * const crf = generalCrf([{ name: 'y', states: ['0', '1'] }], ['f'])
  * const inst = { cliques: [{ variables: ['y'], features: [[], [[0, 1]]] }] }
- * const r = fitGeneralCrf(crf, [{ instance: inst, y: { y: '1' } }, { instance: inst, y: { y: '1' } }, { instance: inst, y: { y: '0' } }], { maxIter: 3000, gradTol: 1e-8 })
+ * const r = fitGeneralCrf(crf, [{ instance: inst, y: { y: '1' } }, { instance: inst, y: { y: '1' } }, { instance: inst, y: { y: '0' } }], { maxIterations: 3000, gradTol: 1e-8 })
  * Math.round((r.crf.weights[0] ?? 0) * 1e6) / 1e6 // => 0.693147
  * ```
  */
@@ -933,7 +933,7 @@ export function fitGeneralCrf(
     options.gradTol ?? 1e-6,
   )
   const result = runAlgorithm(alg, {
-    maxSteps: options.maxIter ?? 1000,
+    maxSteps: options.maxIterations ?? 1000,
     ...(options.tracer === undefined ? {} : { tracer: options.tracer }),
     ...(options.policy === undefined ? {} : { policy: options.policy }),
   })

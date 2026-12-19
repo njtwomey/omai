@@ -358,7 +358,7 @@ export interface RobustLinearHyper {
   readonly start: 'ols' | 'lad' | readonly number[] | { readonly coef: readonly number[]; readonly intercept: number }
   readonly fitIntercept: boolean
   readonly tol: number
-  readonly maxIter: number
+  readonly maxIterations: number
 }
 
 /** The fitted parameters of {@link robustLinearModel}. */
@@ -379,7 +379,7 @@ const ROBUST_LINEAR_DEFAULTS: RobustLinearHyper = {
   start: 'ols',
   fitIntercept: true,
   tol: 1e-8,
-  maxIter: 200,
+  maxIterations: 200,
 }
 
 /**
@@ -390,7 +390,7 @@ const ROBUST_LINEAR_DEFAULTS: RobustLinearHyper = {
  * (`solver/scale`, `solver/change`, `solver/rejected`, `solver/coefficients`, `solver/weights`).
  *
  * @param hyper - `norm`, `c`, `scale` (`'mad'`, `'huber2'`, `'fixed'` with `scaleValue`), `start`, `fitIntercept`, `tol`,
- * `maxIter`.
+ * `maxIterations`.
  * @returns The estimator.
  * @index estimator Robust linear model by M-estimation with Huber, Tukey and other norms.
  * @example
@@ -412,7 +412,7 @@ export function robustLinearModel(
     start: 'any',
     fitIntercept: 'boolean',
     tol: 'number',
-    maxIter: 'number',
+    maxIterations: 'number',
   })
   return observable<
     RobustLinearHyper,
@@ -443,7 +443,7 @@ export function robustLinearModel(
           ...(h.c === undefined ? {} : { c: h.c }),
           ...(h.scaleValue === undefined ? {} : { scaleValue: h.scaleValue }),
         }),
-      maxSteps: (h) => h.maxIter,
+      maxSteps: (h) => h.maxIterations,
       params: (s, _data, h) => ({
         coef: s.coef,
         intercept: s.intercept,

@@ -14,7 +14,7 @@ import { fitGam, GAM_DEFAULTS, gamAlgorithm, gamProblem, s } from './index.ts'
 const n = 60
 const x = Array.from({ length: n }, (_, i) => [i / (n - 1)])
 const counts = x.map((r, i) => Math.round(Math.exp(0.5 + Math.sin(5 * (r[0] ?? 0))) + 0.6 * Math.sin(i * 12.9898)))
-const base = { ...GAM_DEFAULTS, terms: [s(0, { k: 8 })], family: families.poisson(), maxIter: 60 }
+const base = { ...GAM_DEFAULTS, terms: [s(0, { k: 8 })], family: families.poisson(), maxIterations: 60 }
 
 describe('GAM with a solver of the slot', () => {
   it('reaches the IRLS optimum at fixed smoothing parameters with Newton, BFGS, L-BFGS and Adam', () => {

@@ -735,7 +735,7 @@ function relativeChange(s: EmState): number {
 /** Options of {@link em}. */
 export interface EmRunOptions extends EmOptions {
   /** The iteration cap (default 500). */
-  readonly maxIter?: number
+  readonly maxIterations?: number
 }
 
 /**
@@ -766,7 +766,7 @@ export function em<D = void>(model: Model<D>, data: D, options: EmRunOptions & E
   const parts = emWithPosterior(model, data, options)
   const r = runAlgorithm(parts.algorithm, {
     key: options.key,
-    maxSteps: options.maxIter ?? 500,
+    maxSteps: options.maxIterations ?? 500,
     ...(options.tracer === undefined ? {} : { tracer: options.tracer }),
     ...(options.policy === undefined ? {} : { policy: options.policy }),
     ...(options.parent === undefined ? {} : { parent: options.parent }),
@@ -914,7 +914,7 @@ export function emEngine(options: EmRunOptions = {}): InferenceEngine {
       const plated = a.sites.filter((s) => s.role === 'latent' && !s.discrete && s.plates.length > 0).length
       if (discrete === 0 && plated === 0)
         return feasibility(false, 'approximate', 0, 'no discrete or plated latent sites to integrate')
-      const iters = options.maxIter ?? 500
+      const iters = options.maxIterations ?? 500
       return feasibility(
         true,
         'approximate',

@@ -8,7 +8,7 @@ const rows = (t: Tensor | undefined): number[][] => toArray(t as Tensor) as numb
 
 const batch = (i: readonly (Tensor | undefined)[], p: Readonly<Record<string, unknown>>) =>
   dictLearning(rows(i[0]), 5, p['alpha'] as number, {
-    maxIter: p['maxIter'] as number,
+    maxIterations: p['maxIter'] as number,
     tol: 0,
     fitAlgorithm: p['fitAlgorithm'] as SparseCodeAlgorithm,
   })
@@ -24,7 +24,7 @@ goldenSuite('sparse coding against SparseCoder of scikit-learn', 'decomposition/
     tensor(
       dictLearningOnline(rows(i[0]), 6, {
         alpha: p['alpha'] as number,
-        maxIter: p['maxIter'] as number,
+        maxIterations: p['maxIter'] as number,
         batchSize: p['batchSize'] as number,
         shuffle: false,
         tol: 0,
@@ -36,7 +36,7 @@ goldenSuite('sparse coding against SparseCoder of scikit-learn', 'decomposition/
     tensor(
       dictLearningOnline(rows(i[0]), 6, {
         alpha: p['alpha'] as number,
-        maxIter: p['maxIter'] as number,
+        maxIterations: p['maxIter'] as number,
         batchSize: p['batchSize'] as number,
         shuffle: false,
         tol: 0,
@@ -47,7 +47,7 @@ goldenSuite('sparse coding against SparseCoder of scikit-learn', 'decomposition/
   onlineSteps: (i, p) =>
     dictLearningOnline(rows(i[0]), 6, {
       alpha: p['alpha'] as number,
-      maxIter: p['maxIter'] as number,
+      maxIterations: p['maxIter'] as number,
       batchSize: p['batchSize'] as number,
       shuffle: false,
       tol: 0,
@@ -59,7 +59,7 @@ goldenSuite('sparse coding against SparseCoder of scikit-learn', 'decomposition/
     const fit = miniBatchDictionaryLearning({
       nComponents: p['components'] as number,
       alpha: p['alpha'] as number,
-      maxIter: p['maxIter'] as number,
+      maxIterations: p['maxIter'] as number,
       batchSize: p['batchSize'] as number,
       tol: 0,
       maxNoImprovement: null,
@@ -73,7 +73,7 @@ goldenSuite('sparse coding against SparseCoder of scikit-learn', 'decomposition/
     const fit = miniBatchDictionaryLearning({
       nComponents: p['components'] as number,
       alpha: p['alpha'] as number,
-      maxIter: p['maxIter'] as number,
+      maxIterations: p['maxIter'] as number,
       batchSize: p['batchSize'] as number,
       tol: 0,
       maxNoImprovement: null,

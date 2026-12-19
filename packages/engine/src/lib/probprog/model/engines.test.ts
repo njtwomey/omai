@@ -91,7 +91,7 @@ describe('engines run a compiled spec', () => {
     const e = run(enumerationEngine(), m, 4)
     expect(e.status).not.toBe('failed')
     expect(e.engine).toBe('enumeration')
-    const em = run(emEngine({ maxIter: 30 }), m, 5)
+    const em = run(emEngine({ maxIterations: 30 }), m, 5)
     expect(em.status).not.toBe('failed')
     expect(em.engine).toBe('em')
   })

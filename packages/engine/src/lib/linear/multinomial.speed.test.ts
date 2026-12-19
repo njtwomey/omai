@@ -110,7 +110,7 @@ describe('multinomial objective as tensor products', () => {
 
 describe('multinomial fit cost', () => {
   const fit = (): ReturnType<ReturnType<typeof multinomial>['fit']> =>
-    multinomial({ alpha: 1e-3, maxIter: 30 }).fit({ x, y: labels, weights })
+    multinomial({ alpha: 1e-3, maxIterations: 30 }).fit({ x, y: labels, weights })
 
   it('forms the covariance of the Wald table only when it is read, and then once', () => {
     counted.macs = 0
@@ -153,7 +153,7 @@ describe('multinomial fit cost', () => {
       const counts = Array.from({ length: 9 }, (_, s) => {
         const yy = randint(key(100 + s), [rows], 0, classes)
         const xx = add(normal(key(200 + s), [rows, features]), mul(reshape(yy, [rows, 1]), 0.6))
-        return multinomial({ alpha: 1e-3, maxIter: 30 }).fit({ x: xx, y: yy }).params.iterations
+        return multinomial({ alpha: 1e-3, maxIterations: 30 }).fit({ x: xx, y: yy }).params.iterations
       })
       return counts.sort((a, b) => a - b)[4] as number
     }

@@ -20,7 +20,7 @@ learnGolden('outer-iteration REML against a grid-and-scipy reference', 'gam/oute
     const X = Float64Array.from(toFlat(design as Tensor))
     const [n = 0, cols = 0] = (design as Tensor).shape
     const family = FAMILIES[str(p, 'family') as keyof typeof FAMILIES]
-    const hyper: GamHyper = { ...GAM_DEFAULTS, family, iteration: 'outer', method: 'reml', maxIter: 200 }
+    const hyper: GamHyper = { ...GAM_DEFAULTS, family, iteration: 'outer', method: 'reml', maxIterations: 200 }
     const problem: GamProblem = {
       design: { n, p: cols, nFeatures: 1, X, terms: [], nPenalties: 1 },
       structure: {

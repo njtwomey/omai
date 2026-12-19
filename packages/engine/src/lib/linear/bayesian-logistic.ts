@@ -63,7 +63,7 @@ export interface BayesianLogisticHyper {
   readonly fitIntercept: boolean
   /** The solver of the posterior mode, from the GLM solvers of the folder (default `'auto'`). */
   readonly solver: LinearSolver
-  readonly maxIter: number
+  readonly maxIterations: number
 }
 
 /** The fitted parameters of {@link bayesianLogistic}: the Gaussian posterior and the evidence. */
@@ -119,7 +119,7 @@ const DEFAULTS: BayesianLogisticHyper = {
   interceptPriorVariance: 100,
   fitIntercept: true,
   solver: 'auto',
-  maxIter: 200,
+  maxIterations: 200,
 }
 
 /** The design with the column of ones appended when there is an intercept. */
@@ -156,7 +156,7 @@ export type BayesianLogisticEstimator = ObservableDirectEstimator<
  * uncertainty of the latent value, so they are less extreme away from the data than the plug-in ones; the log evidence
  * is returned for choosing the prior. The labels are two classes (the second is the positive one).
  *
- * @param hyper - `priorVariance` (a number, or one per feature), `interceptPriorVariance`, `fitIntercept`, `solver`, `maxIter`.
+ * @param hyper - `priorVariance` (a number, or one per feature), `interceptPriorVariance`, `fitIntercept`, `solver`, `maxIterations`.
  * @returns The estimator.
  * @throws OmaiError with code `value` for labels that are not two classes, or a prior variance that is not positive and finite.
  * @index estimator Logistic regression with a Gaussian prior, Laplace posterior and moderated predictive.
@@ -177,7 +177,7 @@ export function bayesianLogistic(hyper: Partial<BayesianLogisticHyper> = {}): Ba
     interceptPriorVariance: 'number',
     fitIntercept: 'boolean',
     solver: ['lbfgs', 'auto', 'svd', 'qr', 'irls', 'cholesky', 'coordinate-descent', 'owlqn'],
-    maxIter: 'number',
+    maxIterations: 'number',
   })
   return observableEstimator<
     BayesianLogisticHyper,
@@ -238,7 +238,7 @@ function fitLaplace(data: LearnData, h: BayesianLogisticHyper): BayesianLogistic
     alpha: 1 / n,
     penaltyFactor: Array.from(toFlat(precisions)),
     solver: h.solver,
-    maxIter: h.maxIter,
+    maxIterations: h.maxIterations,
     tol: 1e-12,
   }).fit({ x: z, y: codes })
   let w = asTensor(start.params.coef) as Tensor

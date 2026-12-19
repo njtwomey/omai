@@ -221,7 +221,7 @@ export function solveNewton(
   const m = x.length
   const tolR = Float64Array.from(h, (hj) => (2 / 3) * hj * 5e-2 * bvpTol)
   const maxNjev = 4
-  const maxIter = 8
+  const maxIterations = 8
   const sigma = 0.2
   const tau = 0.5
   const nTrial = 4
@@ -236,7 +236,7 @@ export function solveNewton(
   let lu: SparseLu | undefined
   let step: Float64Array = new Float64Array(0)
   let cost = 0
-  for (let iteration = 0; iteration < maxIter; iteration++) {
+  for (let iteration = 0; iteration < maxIterations; iteration++) {
     if (recompute) {
       lu = globalJacobian(fun, bc, x, h, y, p, yMid, f, fMid, bcRes, n)
       njev += 1

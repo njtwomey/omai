@@ -284,7 +284,7 @@ const probabilities = (f: Factor): Float64Array => Float64Array.from(softmaxOf(f
 export function graphOracle(model: GraphCrf, options: GraphOracleOptions = {}): GraphOracle {
   const K = model.layout.labels
   const maxStates = options.maxStates ?? 100000
-  const bpOptions = { maxIter: 500, tol: 1e-10, ...options.bp }
+  const bpOptions = { maxIterations: 500, tol: 1e-10, ...options.bp }
   const plans = new WeakMap<GraphInput, Plan>()
   const planFor = (x: GraphInput, fg: () => FactorGraph): Plan => {
     let plan = plans.get(x)

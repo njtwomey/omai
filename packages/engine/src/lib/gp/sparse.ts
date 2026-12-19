@@ -110,7 +110,7 @@ export interface SparseGpHyper {
   readonly bounds: readonly [number, number]
   /** The solver stops when its gradient (the projected one, for L-BFGS-B) falls below this. */
   readonly gradTol: number
-  readonly maxIter: number
+  readonly maxIterations: number
   /** How the bound is maximised: a value of `boundedSolvers.space` (default L-BFGS-B); `gradTol` is its tolerance. */
   readonly solver?: SpaceValue
 }
@@ -487,7 +487,7 @@ export const sparseGp: EstimatorFactory<
       restarts: 0,
       bounds: [1e-5, 1e5],
       gradTol: 1e-5,
-      maxIter: 300,
+      maxIterations: 300,
       solver: defaultSearchSolver,
     },
     hyperSpace: (h) =>
@@ -519,7 +519,7 @@ export const sparseGp: EstimatorFactory<
         optimise: h.optimise,
         gradTol: h.gradTol,
         ...(h.solver === undefined ? {} : { solver: h.solver }),
-        maxIter: h.maxIter,
+        maxIterations: h.maxIterations,
         starts: (k) => {
           const starts = startsFor(h, p, k, p0)
           if (frozen) {
@@ -565,7 +565,7 @@ export const sparseGp: EstimatorFactory<
         }),
       }
     },
-    maxSteps: (h) => (h.restarts + 1) * h.maxIter + 1,
+    maxSteps: (h) => (h.restarts + 1) * h.maxIterations + 1,
     params: (s, data, h) => {
       const p = prepare(data, h)
       const model = currentOf(s)
@@ -613,7 +613,7 @@ export const sparseGp: EstimatorFactory<
     restarts: 'number',
     bounds: 'any',
     gradTol: 'number',
-    maxIter: 'number',
+    maxIterations: 'number',
     solver: 'any',
   },
 )

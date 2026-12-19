@@ -39,7 +39,7 @@ describeAlgorithmChannels([
     () =>
       M.clusterThenLabelAlgorithm(
         { x, y: where(equal(mod(i, 4), 0), group, -1) },
-        { covarianceType: 'full', tol: 1e-3, regCovar: 1e-6, minMass: 1e-6, maxIter: 100, nInit: 1, init: start },
+        { covarianceType: 'full', tol: 1e-3, regCovar: 1e-6, minMass: 1e-6, maxIterations: 100, nInit: 1, init: start },
         key(0),
       ),
     clusterThenLabelChannels,

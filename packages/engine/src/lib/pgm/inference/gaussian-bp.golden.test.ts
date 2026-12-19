@@ -49,7 +49,7 @@ describe('Gaussian belief propagation', () => {
       { name: 'x3', parents: ['x2'], weights: [-1], intercept: 4, variance: 3 },
       { name: 'x4', parents: ['x1', 'x3'], weights: [0.25, 2], intercept: 0, variance: 1 },
     ])
-    const r = P.gaussianBeliefPropagation(g, { evidence: { x4: 1 }, damping: 0.3, maxIter: 2000 })
+    const r = P.gaussianBeliefPropagation(g, { evidence: { x4: 1 }, damping: 0.3, maxIterations: 2000 })
     expect(r.converged).toBe(true)
     const exact = P.linearGaussianPosterior(g, ['x1', 'x2', 'x3'], { x4: 1 })
     for (const [i, v] of ['x1', 'x2', 'x3'].entries()) {
@@ -68,7 +68,7 @@ describe('Gaussian belief propagation', () => {
     ]
     const field = P.gmrfInformation(['a', 'b', 'c'], q, [1, 1, 1])
     expect(P.isWalkSummable(field)).toBe(false)
-    const r = P.gaussianBeliefPropagation(field, { maxIter: 500 })
+    const r = P.gaussianBeliefPropagation(field, { maxIterations: 500 })
     expect(r.converged).toBe(false)
   })
 })

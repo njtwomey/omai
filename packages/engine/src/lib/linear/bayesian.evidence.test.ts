@@ -55,8 +55,12 @@ describe('maximiseEvidenceAlgorithm', () => {
   })
 
   it('EM and MacKay climb to the same maximum, EM more slowly', () => {
-    const mackay = maximiseEvidence(design, { alpha: 1, beta: 1 }, { maxIter: 5000, tol: 1e-6 })
-    const em = maximiseEvidence(design, { alpha: 1, beta: 1 }, { maxIter: 5000, tol: 1e-6, update: { kind: 'em' } })
+    const mackay = maximiseEvidence(design, { alpha: 1, beta: 1 }, { maxIterations: 5000, tol: 1e-6 })
+    const em = maximiseEvidence(
+      design,
+      { alpha: 1, beta: 1 },
+      { maxIterations: 5000, tol: 1e-6, update: { kind: 'em' } },
+    )
     expect(em.converged).toBe(true)
     expect(em.iterations).toBeGreaterThanOrEqual(mackay.iterations)
     expect(em.alpha).toBeCloseTo(mackay.alpha, 1)
@@ -65,7 +69,7 @@ describe('maximiseEvidenceAlgorithm', () => {
   })
 
   it('stops at the iteration budget without converging', () => {
-    const fit = maximiseEvidence(design, { alpha: 1, beta: 1 }, { maxIter: 1, tol: 0 })
+    const fit = maximiseEvidence(design, { alpha: 1, beta: 1 }, { maxIterations: 1, tol: 0 })
     expect(fit.iterations).toBe(1)
     expect(fit.converged).toBe(false)
     expect(() => maximiseEvidenceAlgorithm(design, { alpha: 0, beta: 1 })).toThrow(/positive/)

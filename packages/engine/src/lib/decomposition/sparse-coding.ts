@@ -44,7 +44,7 @@ export interface SparseCodeOptions {
   /** The duality-gap tolerance of `lassoCd` relative to |x|^2 (default 1e-8, scikit-learn's in `sparse_encode`). */
   readonly tol?: number
   /** The sweep cap of `lassoCd` (default 1000). */
-  readonly maxIter?: number
+  readonly maxIterations?: number
 }
 
 /** The number of atoms an `omp` or `lars` coder uses when none is given (scikit-learn's default, truncated). */
@@ -116,7 +116,7 @@ export function sparseCode(x: TensorLike, dictionary: TensorLike, options: Spars
       alpha,
       positive,
       tol: options.tol ?? 1e-8,
-      maxIterations: options.maxIter ?? 1000,
+      maxIterations: options.maxIterations ?? 1000,
     },
   )
 }
@@ -201,7 +201,7 @@ export function coderOptions(h: {
     ...(h.transformNonzeroCoefs === null ? {} : { nNonzeroCoefs: h.transformNonzeroCoefs }),
     ...(h.transformAlpha === null ? {} : { alpha: h.transformAlpha }),
     positive: h.positiveCode,
-    maxIter: h.transformMaxIter,
+    maxIterations: h.transformMaxIter,
   }
 }
 

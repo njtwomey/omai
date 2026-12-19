@@ -15,7 +15,7 @@ describe('elastic-net paths against scikit-learn enet_path', () => {
             alphas: c.params['alphas'] as number[],
             fitIntercept: false,
             tol: 1e-12,
-            maxIter: 100_000,
+            maxIterations: 100_000,
             precompute,
           },
         )

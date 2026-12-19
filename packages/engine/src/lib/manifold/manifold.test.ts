@@ -57,7 +57,7 @@ describe('Isomap and quality', () => {
 
 describe('t-SNE', () => {
   it('the gradient descent lowers the KL divergence and separates the blobs', () => {
-    const f = tsne({ perplexity: 10, maxIter: 150, exaggerationIter: 50 }).fit(data, { logs: 'all' })
+    const f = tsne({ perplexity: 10, maxIterations: 150, exaggerationIter: 50 }).fit(data, { logs: 'all' })
     const kl = metricSeries(f.run, 'solver/kl').values
     expect(kl.at(-1) ?? 0).toBeLessThan(kl[0] ?? 0)
     expect(trustworthiness(data.x, f.params.embedding, 5)).toBeGreaterThan(0.9)
@@ -82,7 +82,7 @@ describe('t-SNE', () => {
     }
     expect(grads[0]).toBeLessThan(1e-9)
     expect(grads[1] ?? 1).toBeLessThan(0.05)
-    const bh = tsne({ perplexity: 5, method: 'barnes-hut', maxIter: 50, exaggerationIter: 10 }).fit(data)
+    const bh = tsne({ perplexity: 5, method: 'barnes-hut', maxIterations: 50, exaggerationIter: 10 }).fit(data)
     expect(bh.params.embedding.length).toBe(45)
   })
 

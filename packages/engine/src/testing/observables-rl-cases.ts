@@ -217,9 +217,11 @@ export const cases: readonly ObservableCase[] = [
     rl.pointBasedValueIteration(tigerPomdp(), beliefs, { iterations: 5, tracer, policy }),
   ),
   pathCase('tabularFqe', (tracer, policy) => rl.tabularFqe(logged, target, { ...tabular, tracer, policy })),
-  pathCase('fittedQIteration', (tracer, policy) => rl.fittedQIteration(logged, { ...fqe, maxIter: 5, tracer, policy })),
+  pathCase('fittedQIteration', (tracer, policy) =>
+    rl.fittedQIteration(logged, { ...fqe, maxIterations: 5, tracer, policy }),
+  ),
   pathCase('fittedQEvaluation', (tracer, policy) =>
-    rl.fittedQEvaluation(logged, targetPolicy, { ...fqe, maxIter: 5, tracer, policy }),
+    rl.fittedQEvaluation(logged, targetPolicy, { ...fqe, maxIterations: 5, tracer, policy }),
   ),
   pathCase('mcts', (tracer, policy) =>
     rl.mcts(cartPole.create(), balanced, { simulations: 5, depth: 5, tracer, policy }),

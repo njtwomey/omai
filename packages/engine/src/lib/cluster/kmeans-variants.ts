@@ -241,7 +241,7 @@ export interface BisectingOptions {
   /** Which cluster to split next: the one with the largest inertia (default) or the most rows. */
   readonly strategy?: 'biggest_inertia' | 'largest_cluster'
   /** Lloyd iterations of each 2-means (default 300). */
-  readonly maxIter?: number
+  readonly maxIterations?: number
   /** Starts of each 2-means, the lowest inertia wins (default 1). */
   readonly nInit?: number
 }
@@ -306,7 +306,7 @@ export function bisectingKMeansAlgorithm(
       for (let r = 0; r < (options.nInit ?? 1); r++) {
         const key = foldIn(ctx.key, r)
         const out = runAlgorithm(lloydAlgorithm(sub, initialCentres(sub, 2, 'k-means++', key)), {
-          maxSteps: options.maxIter ?? 300,
+          maxSteps: options.maxIterations ?? 300,
           key,
         })
         if (best === undefined || out.state.inertia < best.inertia)
@@ -352,7 +352,7 @@ export function bisectingKMeansAlgorithm(
 export interface BisectingKMeansHyper {
   readonly nClusters: number
   readonly bisectingStrategy: 'biggest_inertia' | 'largest_cluster'
-  readonly maxIter: number
+  readonly maxIterations: number
   readonly nInit: number
 }
 
@@ -389,7 +389,7 @@ export const bisectingKMeans: EstimatorFactory<
   >({
     name: 'cluster/bisecting-kmeans',
     kind: 'clusterer',
-    defaults: { nClusters: 3, bisectingStrategy: 'biggest_inertia', maxIter: 300, nInit: 1 },
+    defaults: { nClusters: 3, bisectingStrategy: 'biggest_inertia', maxIterations: 300, nInit: 1 },
     hyperSpace: (h) =>
       dict({
         nClusters: clusterCount(h.nClusters),
@@ -398,7 +398,7 @@ export const bisectingKMeans: EstimatorFactory<
     algorithm: (data, h) =>
       bisectingKMeansAlgorithm(data.x, h.nClusters, {
         strategy: h.bisectingStrategy,
-        maxIter: h.maxIter,
+        maxIterations: h.maxIterations,
         nInit: h.nInit,
       }),
     maxSteps: (h) => h.nClusters,
@@ -410,7 +410,7 @@ export const bisectingKMeans: EstimatorFactory<
   {
     nClusters: 'number',
     bisectingStrategy: ['biggest_inertia', 'largest_cluster'],
-    maxIter: 'number',
+    maxIterations: 'number',
     nInit: 'number',
   },
 )
@@ -419,7 +419,7 @@ export const bisectingKMeans: EstimatorFactory<
 export interface ElkanHyper {
   readonly nClusters: number
   readonly init: 'k-means++' | 'random'
-  readonly maxIter: number
+  readonly maxIterations: number
   readonly tol: number
 }
 
@@ -448,11 +448,11 @@ export const elkanKMeans: EstimatorFactory<
   >({
     name: 'cluster/kmeans-elkan',
     kind: 'clusterer',
-    defaults: { nClusters: 3, init: 'k-means++', maxIter: 300, tol: 1e-4 },
+    defaults: { nClusters: 3, init: 'k-means++', maxIterations: 300, tol: 1e-4 },
     hyperSpace: (h) => dict({ nClusters: clusterCount(h.nClusters, 2) }),
     algorithm: (data, h, key) =>
       elkanAlgorithm(data.x, initialCentres(data.x, h.nClusters, h.init, key), { tol: h.tol }),
-    maxSteps: (h) => h.maxIter,
+    maxSteps: (h) => h.maxIterations,
     params: (s, data) => {
       const m = matrixView(data.x, 'elkanKMeans')
       return {
@@ -465,7 +465,7 @@ export const elkanKMeans: EstimatorFactory<
     chain: (p) => centreChain(p.centres),
     verbs: (_p, _h, chain) => predictVerbs(chain),
   }),
-  { nClusters: 'number', init: ['k-means++', 'random'], maxIter: 'number', tol: 'number' },
+  { nClusters: 'number', init: ['k-means++', 'random'], maxIterations: 'number', tol: 'number' },
 )
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -637,7 +637,7 @@ export interface KernelKMeansHyper {
   readonly kernel: PairwiseKernelMetric
   /** The kernel's gamma (`null`: 1 / d). */
   readonly gamma: number | null
-  readonly maxIter: number
+  readonly maxIterations: number
   /**
    * How the labels start: from k-means++ in the input space, or from the spectral relaxation (k-means on the leading
    * eigenvectors of the Gram matrix, which finds structure the input space hides).
@@ -717,7 +717,7 @@ export const kernelKMeans: EstimatorFactory<
   >({
     name: 'cluster/kernel-kmeans',
     kind: 'clusterer',
-    defaults: { nClusters: 2, kernel: 'rbf', gamma: null, maxIter: 100, init: 'k-means++', nInit: 3 },
+    defaults: { nClusters: 2, kernel: 'rbf', gamma: null, maxIterations: 100, init: 'k-means++', nInit: 3 },
     // With `gamma: null` (1 / d, the default) the width is not a knob of the space.
     hyperSpace: (h) =>
       dict({
@@ -735,7 +735,7 @@ export const kernelKMeans: EstimatorFactory<
           : nearestCentres(rows, initialCentres(rows, h.nClusters, 'k-means++', key)).labels
       return kernelKMeansAlgorithm(gram, m.n, labels, h.nClusters)
     },
-    maxSteps: (h) => h.maxIter,
+    maxSteps: (h) => h.maxIterations,
     restarts: { count: (h) => h.nInit, better: (a, b) => a.objective < b.objective },
     params: (s, data, h) => {
       const m = matrixView(data.x, 'kernelKMeans')
@@ -755,7 +755,7 @@ export const kernelKMeans: EstimatorFactory<
     nClusters: 'number',
     kernel: ['cosine', 'additive_chi2', 'chi2', 'linear', 'poly', 'polynomial', 'rbf', 'laplacian', 'sigmoid'],
     gamma: 'number',
-    maxIter: 'number',
+    maxIterations: 'number',
     init: ['k-means++', 'spectral'],
     nInit: 'number',
   },

@@ -84,7 +84,9 @@ describe('a decomposition run that ends by its own rule says why', () => {
       status: 'converged',
       reason: 'the smoothed batch cost has not improved for 2 batches',
     })
-    expect(ran(miniBatchNmfAlgorithm(x, w0, h0, { tol: 0, maxNoImprovement: null, maxIter: 3 }), 100)).toMatchObject({
+    expect(
+      ran(miniBatchNmfAlgorithm(x, w0, h0, { tol: 0, maxNoImprovement: null, maxIterations: 3 }), 100),
+    ).toMatchObject({
       status: 'completed',
       reason: 'all 3 batches read',
     })
@@ -114,7 +116,7 @@ describe('a decomposition run that ends by its own rule says why', () => {
       [4, 5, 1, 0],
       [1, 0, 4, 5],
     ]
-    const est = latentDirichletAllocation({ nComponents: 2, maxIter: 40, evaluateEvery: 1, perpTol: 10 })
+    const est = latentDirichletAllocation({ nComponents: 2, maxIterations: 40, evaluateEvery: 1, perpTol: 10 })
     const events = est.fit({ x: counts }, { logs: 'all', key: key(0) }).run.events
     expect(events.at(-1)).toMatchObject({
       status: 'converged',

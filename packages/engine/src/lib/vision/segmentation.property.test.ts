@@ -96,7 +96,7 @@ describe('contours, cuts and seams', () => {
       15 + 11 * Math.cos((2 * Math.PI * t) / 24),
       15 + 11 * Math.sin((2 * Math.PI * t) / 24),
     ])
-    const snake = V.activeContour(x, init, { alpha: 0.015, beta: 10, gamma: 0.001, maxIter: 300 })
+    const snake = V.activeContour(x, init, { alpha: 0.015, beta: 10, gamma: 0.001, maxIterations: 300 })
     for (const [px, py] of snake) expect(Math.max(Math.abs(px - 14.5), Math.abs(py - 14.5))).toBeLessThan(9)
   })
 

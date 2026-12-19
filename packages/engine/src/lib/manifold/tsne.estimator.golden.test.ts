@@ -13,7 +13,7 @@ learnGolden('t-SNE estimator against scikit-learn', 'manifold/tsne_fit', {
       perplexity: num(p, 'perplexity'),
       earlyExaggeration: num(p, 'exaggeration'),
       learningRate: p['rate'] === undefined ? null : num(p, 'rate'),
-      maxIter: num(p, 'max_iter'),
+      maxIterations: num(p, 'max_iter'),
       exaggerationIter: num(p, 'exaggeration_iter'),
       init: 'pca',
       method: 'exact',

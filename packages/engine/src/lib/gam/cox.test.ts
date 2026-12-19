@@ -11,7 +11,7 @@ import { toFlat } from '../tensor/index.ts'
 import { coxBaseline, coxGamModel, coxSurvival, evaluateExtended, fitCoxGam, linear, s } from './index.ts'
 
 const flat = (v: Parameters<typeof toFlat>[0]): number[] => Array.from(toFlat(v))
-const FIXED = { method: 'fixed', sp: undefined, aux: undefined, maxIter: 3, solver: undefined } as const
+const FIXED = { method: 'fixed', sp: undefined, aux: undefined, maxIterations: 3, solver: undefined } as const
 
 /** Survival times with log hazard `f(x)`, exponential baseline, uniform censoring. */
 function simulate(seed: number, n: number, f: (t: number) => number, ties = false) {

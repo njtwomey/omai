@@ -223,7 +223,7 @@ describe('recovery and inference', () => {
   })
 
   it('reaches the same coefficients with another solver of the slot', () => {
-    const other = fineGray(data, { solver: smoothSolverConfig({ kind: 'lbfgs', gradTol: 1e-9 }), maxIter: 200 })
+    const other = fineGray(data, { solver: smoothSolverConfig({ kind: 'lbfgs', gradTol: 1e-9 }), maxIterations: 200 })
     fit.beta.forEach((b, j) => {
       expect(other.beta[j]).toBeCloseTo(b, 5)
     })

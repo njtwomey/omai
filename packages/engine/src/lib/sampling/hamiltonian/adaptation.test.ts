@@ -47,7 +47,7 @@ describe('findReasonableStepSize', () => {
   it('stops on degenerate targets: always accepting (flat) or never (NaN)', () => {
     const flat = numericTarget(() => 0, 1, { grad: () => [0] })
     const f = (stepSize: number) => hmcKernel(flat, { stepSize, numIntegrationSteps: 1 })
-    expect(findReasonableStepSize(f, f(1).init([0]), { key: key(1), maxIter: 40 })).toBe(2 ** 39)
+    expect(findReasonableStepSize(f, f(1).init([0]), { key: key(1), maxIterations: 40 })).toBe(2 ** 39)
     const broken = numericTarget(() => Number.NaN, 1, { grad: () => [Number.NaN] })
     const g = (stepSize: number) => hmcKernel(broken, { stepSize, numIntegrationSteps: 1 })
     const eps = findReasonableStepSize(g, g(1).init([0]), { key: key(2) })

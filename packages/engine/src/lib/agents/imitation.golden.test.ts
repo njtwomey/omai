@@ -49,7 +49,7 @@ describe('maximum-entropy IRL against numpy', () => {
           got = tensor(stateVisitationFrequencies(mdp, rows(extra, nA)))
           break
         default:
-          got = tensor([...maxEntIrl(mdp, rows(extra, 3), { maxIter: 1, learningRate: 0.1 }).theta])
+          got = tensor([...maxEntIrl(mdp, rows(extra, 3), { maxIterations: 1, learningRate: 0.1 }).theta])
       }
       expectMatches(got, c.output, c.rtol, c.atol, c.name)
     })

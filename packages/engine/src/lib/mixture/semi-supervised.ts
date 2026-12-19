@@ -182,7 +182,7 @@ export interface SemiSupervisedMixtureHyper {
   readonly regCovar: number
   readonly unlabelledWeight: number
   readonly tol: number
-  readonly maxIter: number
+  readonly maxIterations: number
 }
 
 /** The fitted parameters of {@link semiSupervisedMixture}. */
@@ -261,7 +261,7 @@ export const semiSupervisedMixture: EstimatorFactory<SemiSupervisedMixtureEstima
     kind: 'classifier',
     channels: { fit: SEMI_SUPERVISED_FIT, predict: MIXTURE_PREDICT },
     chain: chainOf,
-    defaults: { covarianceType: 'full', regCovar: 1e-6, unlabelledWeight: 1, tol: 1e-6, maxIter: 200 },
+    defaults: { covarianceType: 'full', regCovar: 1e-6, unlabelledWeight: 1, tol: 1e-6, maxIterations: 200 },
     hyperSpace: (h) =>
       dict({
         covarianceType: choice(['full', 'tied', 'diag', 'spherical'] as const, { default: h.covarianceType }),
@@ -277,7 +277,7 @@ export const semiSupervisedMixture: EstimatorFactory<SemiSupervisedMixtureEstima
         unlabelledWeight: h.unlabelledWeight,
         tol: h.tol,
       }),
-    maxSteps: (h) => h.maxIter,
+    maxSteps: (h) => h.maxIterations,
     params: (s, data) => {
       const { labels, classes } = partial(data.x, data.y ?? [], 'semiSupervisedMixture')
       const best = where(greaterEqual(labels, 0), labels, argmax(s.resp, 1))
@@ -300,6 +300,6 @@ export const semiSupervisedMixture: EstimatorFactory<SemiSupervisedMixtureEstima
     regCovar: 'number',
     unlabelledWeight: 'number',
     tol: 'number',
-    maxIter: 'number',
+    maxIterations: 'number',
   },
 )

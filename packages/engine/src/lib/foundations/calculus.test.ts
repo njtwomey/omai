@@ -93,7 +93,7 @@ describe("Newton's method and critical points", () => {
   it('stops at a flat point and reports non-convergence', () => {
     expect(F.newtonSteps((x) => cos(x), 0).converged).toBe(false)
     expect(F.newtonSteps((x) => mul(x, x), 0).root).toBe(0)
-    expect(F.newtonSteps((x) => div(1, x), 1, { maxIter: 3 }).converged).toBe(false)
+    expect(F.newtonSteps((x) => div(1, x), 1, { maxIterations: 3 }).converged).toBe(false)
   })
 
   it('classifies extrema and is inconclusive for flat points', () => {

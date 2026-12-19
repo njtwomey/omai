@@ -76,7 +76,7 @@ describe('LDPC codes and belief propagation', () => {
       word.map((b, i) => (i % 2 === 0 ? 1 - b : b)),
       0.4,
     )
-    expect(I.ldpcDecode(code, garbage, { maxIter: 3 }).converged).toBe(false)
+    expect(I.ldpcDecode(code, garbage, { maxIterations: 3 }).converged).toBe(false)
     expect(() => I.gallagerParityCheck(10, 3, 4, key(0))).toThrow()
     expect(() => I.gallagerParityCheck(12, 4, 4, key(0))).toThrow()
     expect(() =>

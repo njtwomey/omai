@@ -55,7 +55,7 @@ function pairwiseRotation(
   loadings: Tensor,
   method: 'varimax' | 'quartimax',
   tol: number,
-  maxIter: number,
+  maxIterations: number,
 ): RotationRun {
   const [d, k] = loadings.shape as readonly [number, number]
   const columns = unstack(loadings, 1) as Tensor[]
@@ -69,7 +69,7 @@ function pairwiseRotation(
     set[j] = add(mul(Math.cos(angle), x), mul(Math.sin(angle), y)) as Tensor
     set[l] = sub(mul(Math.cos(angle), y), mul(Math.sin(angle), x)) as Tensor
   }
-  for (let sweep = 0; sweep < maxIter; sweep++) {
+  for (let sweep = 0; sweep < maxIterations; sweep++) {
     iterations++
     let widest = 0
     for (let j = 0; j < columns.length; j++)
@@ -105,7 +105,7 @@ export interface RotateOptions {
   /** The stopping tolerance (1e-6, or 1e-10 radians for `'pairwise'`). */
   readonly tol?: number
   /** The iteration or sweep cap (default 100). */
-  readonly maxIter?: number
+  readonly maxIterations?: number
   /**
    * Kaiser normalisation: rotate the rows scaled to unit length (their communalities removed), then scale them back,
    * as R's `varimax(normalize = TRUE)` (default false).
@@ -166,8 +166,8 @@ export function rotateLoadings(
   const scaled = div(given, lengths) as Tensor
   const run =
     options.algorithm === 'pairwise'
-      ? pairwiseRotation(scaled, method, options.tol ?? 1e-10, options.maxIter ?? 100)
-      : svdRotation(scaled, method, options.tol ?? 1e-6, options.maxIter ?? 100)
+      ? pairwiseRotation(scaled, method, options.tol ?? 1e-10, options.maxIterations ?? 100)
+      : svdRotation(scaled, method, options.tol ?? 1e-6, options.maxIterations ?? 100)
   const rotated = toArray(mul(run.loadings, lengths)) as number[][]
   if (options.returnDetails !== true) return rotated
   const { rotation, iterations } = run
@@ -180,13 +180,18 @@ export function rotateLoadings(
 }
 
 // sklearn's `_ortho_rotation`: the rotation is the orthogonal factor of the criterion's gradient, from the identity.
-function svdRotation(loadings: Tensor, method: 'varimax' | 'quartimax', tol: number, maxIter: number): RotationRun {
+function svdRotation(
+  loadings: Tensor,
+  method: 'varimax' | 'quartimax',
+  tol: number,
+  maxIterations: number,
+): RotationRun {
   const k = loadings.shape[1] as number
   const across = swapaxes(loadings, 0, 1)
   let rotation = eye(k) as Tensor
   let variance = 0
   let iterations = 0
-  for (let it = 0; it < maxIter; it++) {
+  for (let it = 0; it < maxIterations; it++) {
     iterations++
     const rotated = matmul(loadings, rotation)
     const cubes = pow(rotated, 3)

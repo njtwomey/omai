@@ -176,9 +176,10 @@ export function bistochasticNormalizeAlgorithm(
  */
 export function bistochasticNormalize(
   x: Rows,
-  options: BistochasticOptions & { readonly maxIter?: number } = {},
+  options: BistochasticOptions & { readonly maxIterations?: number } = {},
 ): number[][] {
-  return runAlgorithm(bistochasticNormalizeAlgorithm(x, options), { maxSteps: options.maxIter ?? 1000 }).state.matrix
+  return runAlgorithm(bistochasticNormalizeAlgorithm(x, options), { maxSteps: options.maxIterations ?? 1000 }).state
+    .matrix
 }
 
 /**

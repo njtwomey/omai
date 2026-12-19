@@ -55,7 +55,7 @@ describe('regression row operators', () => {
         ],
       },
       x.map((row, i) => ({ kind: 'probit' as const, weights: row, label: y[i] === 1 ? (1 as const) : (-1 as const) })),
-      { tol: 1e-13, maxIter: 500 },
+      { tol: 1e-13, maxIterations: 500 },
     )
     const p = posterior(g, r.state)
     for (let i = 0; i < 3; i++) {
@@ -138,7 +138,7 @@ describe('regression row operators', () => {
         ],
       },
       x.map((row, i) => ({ kind: 'probit' as const, weights: row, label: y[i] === 1 ? (1 as const) : (-1 as const) })),
-      { power: 0.5, tol: 1e-12, maxIter: 2000, quadraturePoints: 96 },
+      { power: 0.5, tol: 1e-12, maxIterations: 2000, quadraturePoints: 96 },
     )
     const p = posterior(g, r.state)
     for (let i = 0; i < 3; i++) close(p.mean[i] as number, ref.mean[i] as number, 2e-5)

@@ -65,7 +65,7 @@ export interface BeliefPropagationOptions {
   /** Stop when no message changes by more than this (in probability, default 1e-10). */
   readonly tol?: number
   /** Iteration cap (default 200). */
-  readonly maxIter?: number
+  readonly maxIterations?: number
   readonly tracer?: Tracer
   readonly policy?: TracePolicy
 }
@@ -516,7 +516,7 @@ export function beliefPropagation(
   const c = compile(model, options.evidence ?? {})
   const mode = options.mode ?? 'sum'
   const result = runAlgorithm(beliefPropagationAlgorithm(model, options), {
-    maxSteps: options.maxIter ?? 200,
+    maxSteps: options.maxIterations ?? 200,
     ...(options.tracer === undefined ? {} : { tracer: options.tracer }),
     ...(options.policy === undefined ? {} : { policy: options.policy }),
   })

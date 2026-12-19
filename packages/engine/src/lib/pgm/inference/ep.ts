@@ -47,7 +47,7 @@ export interface DiscreteEpOptions {
   /** Damping in [0, 1) of the site parameters (log site values). */
   readonly damping?: number
   readonly tol?: number
-  readonly maxIter?: number
+  readonly maxIterations?: number
   readonly tracer?: Tracer
   readonly policy?: TracePolicy
 }
@@ -240,7 +240,7 @@ export function expectationPropagationAlgorithm(
 export function expectationPropagation(model: DiscreteModel, options: DiscreteEpOptions = {}): DiscreteEpResult {
   const c = compile(model, options.evidence ?? {})
   const result = runAlgorithm(expectationPropagationAlgorithm(model, options), {
-    maxSteps: options.maxIter ?? 500,
+    maxSteps: options.maxIterations ?? 500,
     ...(options.tracer === undefined ? {} : { tracer: options.tracer }),
     ...(options.policy === undefined ? {} : { policy: options.policy }),
   })
@@ -303,7 +303,7 @@ export interface GaussianEpOptions {
   /** Damping in [0, 1) of the site natural parameters. */
   readonly damping?: number
   readonly tol?: number
-  readonly maxIter?: number
+  readonly maxIterations?: number
   /** Gauss-Hermite points for custom (or fractional-power) sites (default 64). */
   readonly quadraturePoints?: number
   readonly tracer?: Tracer
@@ -562,7 +562,7 @@ export function gaussianEp(
   options: GaussianEpOptions = {},
 ): GaussianEpResult {
   const result = runAlgorithm(gaussianEpAlgorithm(prior, sites, options), {
-    maxSteps: options.maxIter ?? 200,
+    maxSteps: options.maxIterations ?? 200,
     ...(options.tracer === undefined ? {} : { tracer: options.tracer }),
     ...(options.policy === undefined ? {} : { policy: options.policy }),
   })

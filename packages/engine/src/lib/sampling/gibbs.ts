@@ -218,7 +218,7 @@ export interface GaussianPrior {
 /** Options of {@link ellipticalSlice}. */
 export interface EllipticalSliceOptions {
   /** The most angle proposals per transition before keeping the current point (default 100). */
-  readonly maxIter?: number
+  readonly maxIterations?: number
 }
 
 /**
@@ -263,7 +263,7 @@ export function ellipticalSlice(
   }
   const factor = lowerCholesky(cov, dim, 'ellipticalSlice')
   const precision = inverse(cov, dim)
-  const maxIter = options.maxIter ?? 100
+  const maxIterations = options.maxIterations ?? 100
   const ll = (x: Float64Array): number => {
     const v = logLikelihood(x)
     return Number.isNaN(v) ? Number.NEGATIVE_INFINITY : v
@@ -275,7 +275,7 @@ export function ellipticalSlice(
   return {
     name: 'ellipticalSlice',
     dim,
-    config: { dim, maxIter },
+    config: { dim, maxIterations },
     init: (position) => {
       if (position.length !== dim) throw new OmaiError('shape', `ellipticalSlice: the position needs ${dim} values`)
       const x = Float64Array.from(position)
@@ -291,7 +291,7 @@ export function ellipticalSlice(
       let theta = 2 * Math.PI * rand()
       let lo = theta - 2 * Math.PI
       let hi = theta
-      for (let i = 1; i <= maxIter; i++) {
+      for (let i = 1; i <= maxIterations; i++) {
         const c = Math.cos(theta)
         const s = Math.sin(theta)
         const proposal = x.map((v, k) => (mu[k] ?? 0) + (v - (mu[k] ?? 0)) * c + (nu[k] ?? 0) * s)
@@ -306,7 +306,7 @@ export function ellipticalSlice(
         else hi = theta
         theta = lo + rand() * (hi - lo)
       }
-      return { state, info: { acceptanceRate: 0, accepted: false, numSteps: maxIter } }
+      return { state, info: { acceptanceRate: 0, accepted: false, numSteps: maxIterations } }
     },
   }
 }

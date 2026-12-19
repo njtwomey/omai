@@ -179,7 +179,7 @@ export interface ClusterThenLabelHyper {
   /** Added to every covariance diagonal (default 1e-6). */
   readonly regCovar: number
   /** The step budget, one EM iteration each (default 100). */
-  readonly maxIter: number
+  readonly maxIterations: number
   /** A cluster whose labelled mass is not above this is named for no class (default 1e-6, a millionth of a row). */
   readonly minMass: number
   /** Restarts from different starts; the highest likelihood wins, whatever the labels say (default 1). */
@@ -284,7 +284,7 @@ function naming(
  * import { key } from 'omai-engine/random'
  * import { runAlgorithm } from 'omai-engine/trace'
  * const x = [[0], [0.2], [0.4], [10], [10.2], [10.4]]
- * const hyper = { covarianceType: 'full', tol: 1e-6, regCovar: 1e-3, minMass: 1e-6, maxIter: 50, nInit: 1, init: 'kmeans' } as const
+ * const hyper = { covarianceType: 'full', tol: 1e-6, regCovar: 1e-3, minMass: 1e-6, maxIterations: 50, nInit: 1, init: 'kmeans' } as const
  * const end = runAlgorithm(clusterThenLabelAlgorithm({ x, y: [0, -1, -1, 1, -1, -1] }, hyper, key(0)), { maxSteps: 50 })
  * [...end.state.clusterClass].sort() // => [0, 1]
  * end.state.labelledAccuracy // => 1
@@ -454,7 +454,7 @@ export const clusterThenLabelClassifier: EstimatorFactory<ClusterThenLabelEstima
       tol: 1e-3,
       regCovar: 1e-6,
       minMass: 1e-6,
-      maxIter: 100,
+      maxIterations: 100,
       nInit: 1,
       init: 'kmeans',
     },
@@ -466,7 +466,7 @@ export const clusterThenLabelClassifier: EstimatorFactory<ClusterThenLabelEstima
         covarianceType: choice(['full', 'tied', 'diag', 'spherical'] as const, { default: h.covarianceType }),
       }),
     algorithm: (data, h, key) => clusterThenLabelAlgorithm(data, h, key),
-    maxSteps: (h) => h.maxIter,
+    maxSteps: (h) => h.maxIterations,
     restarts: {
       count: (h) => (typeof h.init === 'string' ? h.nInit : 1),
       better: (a, b) => a.logLikelihood > b.logLikelihood,
@@ -506,7 +506,7 @@ export const clusterThenLabelClassifier: EstimatorFactory<ClusterThenLabelEstima
     covarianceType: ['full', 'tied', 'diag', 'spherical'],
     tol: 'number',
     regCovar: 'number',
-    maxIter: 'number',
+    maxIterations: 'number',
     minMass: 'number',
     nInit: 'number',
     init: 'any',

@@ -10,7 +10,7 @@ learnGolden('mixtureDiscriminant against scikit-learn and scipy from a given sta
       covariance: str(p, 'covariance') as SubclassCovariance,
       init: toFlat(start),
       tol: 0,
-      maxIter: 8,
+      maxIterations: 8,
     }).fit({ x, y })
     return {
       // Each component's share of all rows: the class prior times the weight within the class.

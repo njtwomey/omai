@@ -31,7 +31,7 @@ learnGolden(
         weightPrior,
         weightConcentrationPrior: num(p, 'concentration'),
         tol: 1e-12,
-        maxIter: 5000,
+        maxIterations: 5000,
       }).fit({ x }, { key: key(0), explain: false })
       const post = f.params.posterior
       const order = canonicalOrder(f.params.weights, f.params.means, num(p, 'active'))

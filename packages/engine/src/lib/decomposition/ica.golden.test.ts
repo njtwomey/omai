@@ -7,7 +7,7 @@ const fit = (x: Tensor, w0: Tensor | undefined, fun: unknown, algorithm: 'parall
     nComponents: 3,
     fun: fun as IcaContrast,
     wInit: toArray(w0 as Tensor) as number[][],
-    maxIter: 400,
+    maxIterations: 400,
     algorithm,
   }).fit({ x })
 

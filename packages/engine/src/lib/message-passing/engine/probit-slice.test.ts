@@ -172,7 +172,7 @@ describe('the clutter problem (Minka 2001): EP with numeric sites against the ex
         weights: [1],
         logLikelihood: (t: number) => Math.log(density(t, yi)),
       })),
-      { tol: 1e-10, maxIter: 500, quadraturePoints: 128 },
+      { tol: 1e-10, maxIterations: 500, quadraturePoints: 128 },
     )
     expect(Math.abs((m['mean'] as unknown as number) - (ref.mean[0] as number))).toBeLessThan(2e-3)
     expect(

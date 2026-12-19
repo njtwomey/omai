@@ -11,7 +11,7 @@ learnGolden('the heteroscedastic GP against the direct optimum of its objective'
       alpha: num(p, 'alpha'),
       optimise: false,
       tol: 1e-7,
-      maxIter: 2000,
+      maxIterations: 2000,
     }).fit({ x: x as Tensor, y: y as Tensor })
     const logNoise = fitted.params.logNoise
     return {

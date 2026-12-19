@@ -409,13 +409,13 @@ export function trainPcfg(
   sentences: readonly (readonly string[])[],
   options: {
     readonly tol?: number
-    readonly maxIter?: number
+    readonly maxIterations?: number
     readonly tracer?: Tracer
     readonly policy?: TracePolicy
   } = {},
 ): { readonly grammar: Grammar; readonly logLikelihood: number; readonly iterations: number } {
   const r = runAlgorithm(pcfgEmAlgorithm(g, sentences, options.tol === undefined ? {} : { tol: options.tol }), {
-    maxSteps: options.maxIter ?? 100,
+    maxSteps: options.maxIterations ?? 100,
     ...(options.tracer === undefined ? {} : { tracer: options.tracer }),
     ...(options.policy === undefined ? {} : { policy: options.policy }),
   })

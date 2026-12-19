@@ -54,9 +54,12 @@ describe('gaussianMixture', () => {
 
 describe('bayesianGaussianMixture', () => {
   it('a small weight concentration lets the data switch off surplus components', () => {
-    const f = bayesianGaussianMixture({ nComponents: 6, weightConcentrationPrior: 0.001, maxIter: 200 }).fit(data, {
-      key: key(0),
-    })
+    const f = bayesianGaussianMixture({ nComponents: 6, weightConcentrationPrior: 0.001, maxIterations: 200 }).fit(
+      data,
+      {
+        key: key(0),
+      },
+    )
     const used = f.params.weights.filter((w) => w > 0.05).length
     expect(used).toBe(3)
     expect(ari(toFlat(f.predict(data.x)))).toBeGreaterThan(0.9)

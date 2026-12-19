@@ -156,7 +156,7 @@ describe('kMeans and miniBatchKMeans estimators', () => {
   })
 
   it('mini-batch k-means clusters the blobs', () => {
-    const f = miniBatchKMeans({ nClusters: 3, batchSize: 30, maxIter: 40 }).fit(data, { key: key(2) })
+    const f = miniBatchKMeans({ nClusters: 3, batchSize: 30, maxIterations: 40 }).fit(data, { key: key(2) })
     expect(ari(f.params.labels)).toBeGreaterThan(0.9)
     expect((toArray(f.transform(data.x)) as number[][])[0]?.length).toBe(3)
   })
@@ -243,7 +243,7 @@ describe('mini-batch k-means', () => {
   })
 
   it('the estimator predicts the nearest centre, and scores a table by minus its inertia', () => {
-    const est = miniBatchKMeans({ nClusters: 3, batchSize: 16, maxIter: 20, nInit: 3 })
+    const est = miniBatchKMeans({ nClusters: 3, batchSize: 16, maxIterations: 20, nInit: 3 })
     const f = est.fit({ x: X }, { key: key(2) })
     const { centres } = f.params as unknown as { centres: number[][] }
     const fresh = normal(key(9), [30, 3])
@@ -252,7 +252,7 @@ describe('mini-batch k-means', () => {
   })
 
   it('a session run to its end gives the fit of the same key', () => {
-    const est = miniBatchKMeans({ nClusters: 3, batchSize: 16, maxIter: 12 })
+    const est = miniBatchKMeans({ nClusters: 3, batchSize: 16, maxIterations: 12 })
     const s = est.session({ x: X }, { key: key(4), mode: 'eager' })
     s.advance({ steps: 12 })
     expect(stateToJson(s.fittedAt(12).params as never)).toEqual(
@@ -298,13 +298,13 @@ describe("mini-batch k-means assigning only the batch (assign: 'batch')", () => 
 
   it('fits the same through the estimator, with restarts and without, and a session reads the same fit', () => {
     for (const nInit of [1, 3]) {
-      const hyper = { nClusters: 4, batchSize: 16, maxIter: 20, nInit }
+      const hyper = { nClusters: 4, batchSize: 16, maxIterations: 20, nInit }
       const a = miniBatchKMeans(hyper).fit({ x: cloud }, { key: key(2) })
       const b = miniBatchKMeans({ ...hyper, assign: 'batch' }).fit({ x: cloud }, { key: key(2) })
       expect(b.params, `nInit ${nInit}`).toEqual(a.params)
     }
     const run = (assign: 'all' | 'batch') => {
-      const s = miniBatchKMeans({ nClusters: 4, batchSize: 16, maxIter: 8, assign }).session(
+      const s = miniBatchKMeans({ nClusters: 4, batchSize: 16, maxIterations: 8, assign }).session(
         { x: cloud },
         { key: key(4), logs: 'all' },
       )
@@ -321,7 +321,9 @@ describe('the number of clusters is not capped at 20', () => {
   it('lets the k-means family take hundreds of clusters, as acoustic units and codebooks do', () => {
     const fit = kMeans({ nClusters: 120 }).fit(wide)
     expect(fit.params.centres).toHaveLength(120)
-    expect(miniBatchKMeans({ nClusters: 60, batchSize: 64, maxIter: 5 }).fit(wide).params.centres).toHaveLength(60)
+    expect(miniBatchKMeans({ nClusters: 60, batchSize: 64, maxIterations: 5 }).fit(wide).params.centres).toHaveLength(
+      60,
+    )
     expect(bisectingKMeans({ nClusters: 25 }).fit(wide).params.centres).toHaveLength(25)
     expect(elkanKMeans({ nClusters: 30 }).fit(wide).params.centres).toHaveLength(30)
     expect(kMedoids({ nClusters: 25 }).fit(wide).params.medoidIndices).toHaveLength(25)

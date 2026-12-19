@@ -244,7 +244,7 @@ export interface MixtureDiscriminantHyper {
   readonly covariance: SubclassCovariance
   readonly regCovar: number
   readonly tol: number
-  readonly maxIter: number
+  readonly maxIterations: number
   /** Restarts from different starts; the highest likelihood wins (default 1; a given start runs once). */
   readonly nInit: number
   readonly init: SubclassInit
@@ -378,7 +378,7 @@ export const mixtureDiscriminant: EstimatorFactory<MixtureDiscriminantEstimator>
       covariance: 'pooled',
       regCovar: 1e-6,
       tol: 1e-6,
-      maxIter: 100,
+      maxIterations: 100,
       nInit: 1,
       init: 'kmeans',
     },
@@ -397,7 +397,7 @@ export const mixtureDiscriminant: EstimatorFactory<MixtureDiscriminantEstimator>
         init: h.init,
         key,
       }),
-    maxSteps: (h) => h.maxIter,
+    maxSteps: (h) => h.maxIterations,
     restarts: {
       count: (h) => (typeof h.init === 'string' ? h.nInit : 1),
       better: (a, b) => a.logLikelihood > b.logLikelihood,
@@ -417,7 +417,7 @@ export const mixtureDiscriminant: EstimatorFactory<MixtureDiscriminantEstimator>
     covariance: ['pooled', 'class', 'subclass'],
     regCovar: 'number',
     tol: 'number',
-    maxIter: 'number',
+    maxIterations: 'number',
     nInit: 'number',
     init: 'any',
   },

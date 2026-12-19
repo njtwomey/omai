@@ -7,6 +7,12 @@ goldenSuite('divergence losses against torch, scipy, sklearn and POT', 'losses/d
   jensenShannon: ([a, b], p) => L.jensenShannon(a, b, p),
   distillation: ([s, t, y], p) => L.distillation(s, t, { ...p, ...(y === undefined ? {} : { target: y }) }),
   mmd: ([x, y], p) => L.mmd(x, y, p),
-  sinkhorn: ([x, y, a, b], p) =>
-    L.sinkhorn(x, y, { ...p, ...(a === undefined ? {} : { a }), ...(b === undefined ? {} : { b }) }),
+  sinkhorn: ([x, y, a, b], { maxIter, ...p }) =>
+    L.sinkhorn(x, y, {
+      ...p,
+      // The fixture keeps POT's name for the iteration cap.
+      ...(maxIter === undefined ? {} : { maxIterations: maxIter as number }),
+      ...(a === undefined ? {} : { a }),
+      ...(b === undefined ? {} : { b }),
+    }),
 })

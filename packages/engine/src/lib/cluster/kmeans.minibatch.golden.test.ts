@@ -34,7 +34,7 @@ learnGolden('mini-batch k-means estimator against scikit-learn', 'cluster/kmeans
       nClusters: init.shape[0] ?? 1,
       init: rowsOf(init),
       batchSize: num(p, 'batchSize'),
-      maxIter: num(p, 'steps'),
+      maxIterations: num(p, 'steps'),
     }).fit({ x }, { key: key(0) })
     return { centres: fit.params.centres, labels: fit.params.labels, inertia: [fit.params.inertia] }
   },
@@ -44,7 +44,7 @@ learnGolden('mini-batch k-means estimator against scikit-learn', 'cluster/kmeans
       nClusters: init.shape[0] ?? 1,
       init: rowsOf(init),
       batchSize: num(p, 'batchSize'),
-      maxIter: num(p, 'steps'),
+      maxIterations: num(p, 'steps'),
     }).fit({ x }, { key: key(0) })
     return { centres: fit.params.centres, labels: fit.params.labels }
   },

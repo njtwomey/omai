@@ -27,7 +27,7 @@ function conditions(coef: number[], intercept: number): { corr: number[] } {
   return { corr }
 }
 
-const tight = { tol: 1e-12, maxIter: 20000 }
+const tight = { tol: 1e-12, maxIterations: 20000 }
 
 describe('penaltyFactorsOf', () => {
   it('validates, and treats all ones as none', () => {
@@ -142,7 +142,7 @@ describe('the elastic net with penalty factors', () => {
 describe('paths with penalty factors', () => {
   const factor = [0.5, 2, 1, 3]
   it('starts at the smallest penalty that zeroes every penalised coefficient, and matches single fits along the grid', () => {
-    const path = lassoPath(data, { penaltyFactor: factor, nAlphas: 6, tol: 1e-12, maxIter: 20000 })
+    const path = lassoPath(data, { penaltyFactor: factor, nAlphas: 6, tol: 1e-12, maxIterations: 20000 })
     expect(path.coefs[0]?.every((b) => b === 0)).toBe(true)
     expect(path.coefs[1]?.some((b) => b !== 0)).toBe(true)
     path.alphas.forEach((alpha, i) => {
@@ -160,7 +160,7 @@ describe('paths with penalty factors', () => {
       nAlphas: 5,
       precompute: true,
       tol: 1e-12,
-      maxIter: 20000,
+      maxIterations: 20000,
     })
     const b = enetPath(data, {
       l1Ratio: 0.7,
@@ -168,7 +168,7 @@ describe('paths with penalty factors', () => {
       nAlphas: 5,
       precompute: false,
       tol: 1e-12,
-      maxIter: 20000,
+      maxIterations: 20000,
     })
     a.coefs.forEach((row, i) => {
       row.forEach((v, j) => {

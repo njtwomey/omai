@@ -66,8 +66,8 @@ describe('ad3Map', () => {
     it(`reaches the LP bound that MPLP approaches, on a loopy model (seed ${seed})`, () => {
       const model = randomPairwise({ seed, shape: 'grid', size: 3, cols: 3, kind: 'any' })
       const lp = P.lpRelaxationMap(model)
-      const a = P.ad3Map(model, { maxIter: 3000, tol: 1e-8 })
-      const m = P.mplp(model, { maxIter: 3000 })
+      const a = P.ad3Map(model, { maxIterations: 3000, tol: 1e-8 })
+      const m = P.mplp(model, { maxIterations: 3000 })
       const optimum = exact(model)
       // The LP bound is below MPLP's (a fixed point of block coordinate descent is an upper bound of the LP optimum).
       expect(a.dualBound).toBeGreaterThanOrEqual(lp.dualBound - 1e-6)
@@ -92,7 +92,7 @@ describe('ad3Map', () => {
       ],
     )
     const lp = P.lpRelaxationMap(tri)
-    const a = P.ad3Map(tri, { maxIter: 5000, tol: 1e-9 })
+    const a = P.ad3Map(tri, { maxIterations: 5000, tol: 1e-9 })
     expect(lp.integral).toBe(false)
     expect(lp.dualBound).toBeCloseTo(3, 8)
     expect(exact(tri)).toBeCloseTo(1, 12)
@@ -136,7 +136,7 @@ describe('ad3Map', () => {
   it('traces the bound, the primal value, the gap and the residuals; the bound never undercuts the primal', () => {
     const model = randomPairwise({ seed: 3, shape: 'grid', size: 2, cols: 3, kind: 'any' })
     const rec = recorder()
-    const a = P.ad3Map(model, { tracer: rec, maxIter: 300 })
+    const a = P.ad3Map(model, { tracer: rec, maxIterations: 300 })
     const bound = metricSeries(rec.run(), 'bound').values
     const primal = metricSeries(rec.run(), 'primal').values
     expect(bound.length).toBe(a.iterations + 1)

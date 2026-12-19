@@ -571,7 +571,7 @@ export interface SoftValueIterationOptions {
   readonly gamma?: number
   /** Stop when the largest value change falls below this (default 1e-12). */
   readonly tol?: number
-  readonly maxIter?: number
+  readonly maxIterations?: number
 }
 
 /** The result of {@link softValueIteration}. */
@@ -619,12 +619,12 @@ export function softValueIteration(
   const { nStates: nS, nActions: nA, transitions: P } = mdp
   const gamma = options.gamma ?? mdp.gamma
   const tol = options.tol ?? 1e-12
-  const maxIter = options.maxIter ?? 100_000
+  const maxIterations = options.maxIterations ?? 100_000
   const R = rewardTable(mdp, reward)
   let V = new Float64Array(nS)
   const Q = new Float64Array(nS * nA)
   let iterations = 0
-  for (; iterations < maxIter; iterations++) {
+  for (; iterations < maxIterations; iterations++) {
     for (let j = 0; j < nS * nA; j++) {
       let future = 0
       const base = j * nS
@@ -904,9 +904,9 @@ export interface MaxEntIrlResult extends MaxEntIrlState {
 export function maxEntIrl(
   mdp: TabularMdp,
   demonstrations: readonly (readonly number[])[],
-  options: MaxEntIrlOptions & { readonly maxIter?: number } & Partial<Omit<RunOptions, 'maxSteps'>> = {},
+  options: MaxEntIrlOptions & { readonly maxIterations?: number } & Partial<Omit<RunOptions, 'maxSteps'>> = {},
 ): MaxEntIrlResult {
-  const { features, learningRate, horizon, gamma, tol, maxIter, ...run } = options
+  const { features, learningRate, horizon, gamma, tol, maxIterations, ...run } = options
   const algorithmOptions: MaxEntIrlOptions = {
     ...(features === undefined ? {} : { features }),
     ...(learningRate === undefined ? {} : { learningRate }),
@@ -916,7 +916,7 @@ export function maxEntIrl(
   }
   const result = runAlgorithm(maxEntIrlAlgorithm(mdp, demonstrations, algorithmOptions), {
     ...run,
-    maxSteps: maxIter ?? 200,
+    maxSteps: maxIterations ?? 200,
   })
   return { ...result.state, iterations: result.steps, converged: result.status === 'converged' }
 }

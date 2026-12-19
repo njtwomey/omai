@@ -30,7 +30,7 @@ describe('mixtureDiscriminant', () => {
   })
 
   it('never lowers the likelihood, and keeps each row in its own class', () => {
-    const f = mixtureDiscriminant({ subclasses: 3, init: 'random', tol: 0, maxIter: 15 })
+    const f = mixtureDiscriminant({ subclasses: 3, init: 'random', tol: 0, maxIterations: 15 })
       .withObservables({ fit: { 'solver/logLikelihood': true, 'solver/responsibilities': true } })
       .fit({ x, y }, { key: key(2) })
     const ll = toFlat(f.observed['solver/logLikelihood'].values)

@@ -286,7 +286,7 @@ export interface NmfHyper {
   readonly init: 'nndsvda' | 'random' | 'custom'
   readonly wInit: number[][] | null
   readonly hInit: number[][] | null
-  readonly maxIter: number
+  readonly maxIterations: number
   readonly tol: number
 }
 
@@ -366,7 +366,7 @@ const toTensor = (rows: number[][]): Tensor =>
  * ```ts
  * import { nmf } from 'omai-engine/decomposition'
  * const x = [[1, 2, 0], [2, 4, 0], [0, 0, 3], [0, 0, 6]]
- * nmf({ nComponents: 2, maxIter: 100 }).fit({ x }).params.components.length // => 2
+ * nmf({ nComponents: 2, maxIterations: 100 }).fit({ x }).params.components.length // => 2
  * ```
  */
 export const nmf: EstimatorFactory<
@@ -382,7 +382,7 @@ export const nmf: EstimatorFactory<
       init: 'nndsvda',
       wInit: null,
       hInit: null,
-      maxIter: 200,
+      maxIterations: 200,
       tol: 1e-4,
     },
     hyperSpace: (h) =>
@@ -390,14 +390,14 @@ export const nmf: EstimatorFactory<
         nComponents: int(1, 50, { default: h.nComponents, label: 'components' }),
         betaLoss: choice(['frobenius', 'kullback-leibler'] as const, { default: h.betaLoss, label: 'beta divergence' }),
         solver: choice(['mu', 'hals'] as const, { default: h.solver }),
-        maxIter: int(1, 1000, { default: h.maxIter, label: 'updates' }),
+        maxIterations: int(1, 1000, { default: h.maxIterations, label: 'updates' }),
       }),
     algorithm: (data, h, key) => {
       const x = asRows(data.x, 'nmf')
       const { w: w0, h: h0 } = initialNmfFactors(x, h, key)
       return nmfAlgorithm(x, w0, h0, { loss: h.betaLoss, solver: h.solver, tol: h.tol })
     },
-    maxSteps: (h) => h.maxIter,
+    maxSteps: (h) => h.maxIterations,
     params: (s, _data, h) => ({
       components: s.h,
       weights: s.w,
@@ -437,7 +437,7 @@ export const nmf: EstimatorFactory<
     init: ['random', 'custom', 'nndsvda'],
     wInit: 'any',
     hInit: 'any',
-    maxIter: 'number',
+    maxIterations: 'number',
     tol: 'number',
   },
 )

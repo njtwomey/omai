@@ -74,7 +74,7 @@ export interface NoveltyHyper {
   readonly coef0: number
   readonly tol: number
   readonly selection: 'second-order' | 'first-order'
-  readonly maxIter: number
+  readonly maxIterations: number
 }
 
 /** The hyperparameters of {@link oneClassSvm}. */
@@ -305,7 +305,7 @@ function noveltyEstimator<H extends Hyper>(
         }),
       }
     },
-    maxSteps: (h) => h.maxIter,
+    maxSteps: (h) => h.maxIterations,
     params: (s, data, h) => {
       const m = matrixView(data.x, WHO)
       const supportIndex = s.live.coef.flatMap((c, i) => (c > 0 ? [i] : []))
@@ -371,7 +371,7 @@ const base: NoveltyHyper = {
   coef0: 0,
   tol: 1e-3,
   selection: 'second-order',
-  maxIter: 200_000,
+  maxIterations: 200_000,
 }
 
 /**
@@ -417,7 +417,7 @@ export const oneClassSvm: EstimatorFactory<
     coef0: 'number',
     tol: 'number',
     selection: ['second-order', 'first-order'],
-    maxIter: 'number',
+    maxIterations: 'number',
   },
 )
 
@@ -470,6 +470,6 @@ export const svdd: EstimatorFactory<
     coef0: 'number',
     tol: 'number',
     selection: ['second-order', 'first-order'],
-    maxIter: 'number',
+    maxIterations: 'number',
   },
 )

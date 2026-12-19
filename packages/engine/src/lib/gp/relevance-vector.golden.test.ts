@@ -16,7 +16,7 @@ describe('relevanceVectorMachine against scikit-learn ARDRegression on the kerne
         kernel: rbfKernel({ lengthScale: p.lengthScale }),
         fitIntercept: p.fitIntercept,
         tol: 1e-10,
-        maxIter: 3000,
+        maxIterations: 3000,
       })
       const fitted = est.fit({ x, y }, { explain: false })
       expectMatches(tensor(fitted.params.relevant), out['relevant'], 0, 0, `${c.name} relevant`)

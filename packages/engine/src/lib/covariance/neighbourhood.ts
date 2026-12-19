@@ -60,7 +60,7 @@ export interface NeighbourhoodOptions {
   /** The duality-gap tolerance of the coordinate descent (default 1e-4, as scikit-learn). */
   readonly tol?: number
   /** The coordinate-descent sweep cap per node (default 1000). */
-  readonly maxIter?: number
+  readonly maxIterations?: number
 }
 
 /** The state of {@link neighbourhoodSelectionAlgorithm}: the regressions done so far. */
@@ -154,7 +154,7 @@ export function neighbourhoodSelectionAlgorithm(
       const y = z.map((r) => r[a] ?? 0)
       const fit = lassoCoordinateDescent(design, y, n * penalty, {
         tol: options.tol ?? 1e-4,
-        maxIterations: options.maxIter ?? 1000,
+        maxIterations: options.maxIterations ?? 1000,
       })
       const coef = toArray(fit.coef) as number[]
       const coefficients = st.coefficients.map((r) => [...r])

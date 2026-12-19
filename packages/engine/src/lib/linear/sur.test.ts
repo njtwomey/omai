@@ -42,7 +42,7 @@ describe('sur', () => {
   })
 
   it('predicts every equation and scores well', () => {
-    const f = sur({ equations: [[0], [1, 2]], maxIter: 1 }).fit({ x, y })
+    const f = sur({ equations: [[0], [1, 2]], maxIterations: 1 }).fit({ x, y })
     expect(f.score({ x, y })).toBeGreaterThan(0.8)
     expect(toFlat(f.predict(x)).length).toBe(n * 2)
   })

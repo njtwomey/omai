@@ -62,7 +62,7 @@ export interface GlmPathOptions extends TraceTarget {
   /** An explicit decreasing grid, instead of one computed from the data. */
   readonly alphas?: readonly number[]
   /** Iterations of the IRLS at each penalty (default 200). */
-  readonly maxIter?: number
+  readonly maxIterations?: number
   /** Tolerance of the IRLS at each penalty (default 1e-6). */
   readonly tol?: number
 }
@@ -168,7 +168,7 @@ function fitGlmPath(data: LearnData, options: GlmPathOptions): GlmPath {
     ...(options.nbAlpha === undefined ? {} : { nbAlpha: options.nbAlpha }),
     l1Ratio,
     fitIntercept,
-    maxIter: options.maxIter ?? 200,
+    maxIterations: options.maxIterations ?? 200,
     tol: options.tol ?? 1e-6,
   })
   const { family, link } = familyOf(base)

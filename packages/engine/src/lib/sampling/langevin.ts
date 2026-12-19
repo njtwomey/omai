@@ -576,7 +576,7 @@ export function svgdAlgorithm(
  * ```ts
  * import { numericTarget, svgd } from 'omai-engine/sampling'
  * const t = numericTarget((x) => -0.5 * ((x[0] ?? 0) - 3) ** 2, 1, { grad: (x) => [3 - (x[0] ?? 0)] })
- * const r = svgd(t, [[-1], [0], [1], [2]], { maxIter: 500 })
+ * const r = svgd(t, [[-1], [0], [1], [2]], { maxIterations: 500 })
  * const m = r.particles.data.reduce((a, b) => a + b, 0) / 4
  * Math.abs(m - 3) < 0.05 // => true
  * ```
@@ -584,16 +584,16 @@ export function svgdAlgorithm(
 export function svgd(
   target: LogDensity,
   initialParticles: TensorLike,
-  options: SVGDOptions & { readonly maxIter?: number } & Partial<Omit<RunOptions, 'maxSteps' | 'start'>> = {},
+  options: SVGDOptions & { readonly maxIterations?: number } & Partial<Omit<RunOptions, 'maxSteps' | 'start'>> = {},
 ): { readonly particles: Tensor<'float64'>; readonly iterations: number; readonly converged: boolean } {
-  const { maxIter, stepSize, lengthScale, optimizer, tol, ...run } = options
+  const { maxIterations, stepSize, lengthScale, optimizer, tol, ...run } = options
   const algorithm = svgdAlgorithm(target, initialParticles, {
     ...(stepSize === undefined ? {} : { stepSize }),
     ...(lengthScale === undefined ? {} : { lengthScale }),
     ...(optimizer === undefined ? {} : { optimizer }),
     ...(tol === undefined ? {} : { tol }),
   })
-  const r = runAlgorithm(algorithm, { ...run, maxSteps: maxIter ?? 1000 })
+  const r = runAlgorithm(algorithm, { ...run, maxSteps: maxIterations ?? 1000 })
   const n = r.state.particles.length / target.dim
   return {
     particles: fromStorage(r.state.particles, [n, target.dim], 'float64'),

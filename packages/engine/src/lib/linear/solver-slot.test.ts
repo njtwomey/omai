@@ -47,7 +47,7 @@ describe('multinomial over the solver slot', () => {
 
   it('reaches one optimum with Newton, BFGS, L-BFGS and Adam', () => {
     for (const [name, solver] of Object.entries({ ...SOLVERS, adam: adam(0.1) })) {
-      const fit = multinomial({ alpha: 0.05, solver, maxIter: 6000 }).fit({ x: x2, y }).params
+      const fit = multinomial({ alpha: 0.05, solver, maxIterations: 6000 }).fit({ x: x2, y }).params
       for (let c = 0; c < reference.coef.length; c++) {
         near(fit.coef[c] ?? [], reference.coef[c] ?? [], 3, `${name} class ${c}`)
         // The intercepts are identified up to a common shift (the softmax ignores it, the penalty does not touch them).
@@ -70,7 +70,7 @@ describe('ordinal over the solver slot', () => {
 
   it('reaches one optimum with Newton, BFGS, L-BFGS and Adam', () => {
     for (const [name, solver] of Object.entries({ ...SOLVERS, adam: adam(0.05) })) {
-      const fit = ordinal({ solver, maxIter: 8000 }).fit({ x: x2, y }).params
+      const fit = ordinal({ solver, maxIterations: 8000 }).fit({ x: x2, y }).params
       near(fit.coef, reference.coef, 3, `${name} slopes`)
       near(fit.thresholds, reference.thresholds, 3, `${name} thresholds`)
     }
@@ -93,7 +93,7 @@ describe('zero-inflated counts over the solver slot', () => {
 
   it('reaches one optimum with Newton, BFGS, L-BFGS and Adam', () => {
     for (const [name, solver] of Object.entries({ ...SOLVERS, adam: adam(0.05) })) {
-      const fit = zeroInflated({ solver, maxIter: 8000 }).fit({ x: xs, y: counts }).params
+      const fit = zeroInflated({ solver, maxIterations: 8000 }).fit({ x: xs, y: counts }).params
       near(fit.coef, reference.coef, 3, `${name} counts`)
       expect(fit.intercept, `${name} intercept`).toBeCloseTo(reference.intercept, 3)
       expect(fit.zeroIntercept, `${name} zero part`).toBeCloseTo(reference.zeroIntercept, 3)
@@ -116,7 +116,7 @@ describe('mixed models over the solver slot', () => {
 
   it('reaches one optimum with Newton, BFGS and L-BFGS', () => {
     for (const [name, solver] of Object.entries(SOLVERS)) {
-      const fit = mixedModel({ covariance: 'diagonal', solver, maxIter: 500 }).fit({ x: rows, y }).params
+      const fit = mixedModel({ covariance: 'diagonal', solver, maxIterations: 500 }).fit({ x: rows, y }).params
       near(fit.coef, reference.coef, 3, `${name} slopes`)
       expect(fit.intercept, `${name} intercept`).toBeCloseTo(reference.intercept, 3)
       expect(fit.sigma2, `${name} sigma2`).toBeCloseTo(reference.sigma2, 3)

@@ -405,14 +405,14 @@ export function hornSchunckAlgorithm(
 }
 
 /**
- * Horn-Schunck optical flow, run to convergence (or maxIter iterations).
+ * Horn-Schunck optical flow, run to convergence (or maxIterations iterations).
  *
  * @param frame0 - First frame `[H, W]`.
  * @param frame1 - Second frame.
  * @param options - Alpha, tolerance, iterations (default 500) and tracing.
  * @returns The flow `[2, H, W]` (v then u).
  * @concept optical-flow
- * @index function Horn-Schunck optical flow, run to convergence (or maxIter iterations).
+ * @index function Horn-Schunck optical flow, run to convergence (or maxIterations iterations).
  * @example
  * ```ts
  * import { image } from 'omai-engine/signal'
@@ -424,12 +424,12 @@ export function hornSchunckAlgorithm(
 export function hornSchunck(
   frame0: TensorLike,
   frame1: TensorLike,
-  options: { readonly alpha?: number; readonly tol?: number; readonly maxIter?: number } & Partial<
+  options: { readonly alpha?: number; readonly tol?: number; readonly maxIterations?: number } & Partial<
     Pick<RunOptions, 'tracer' | 'policy' | 'parent'>
   > = {},
 ): Tensor {
   const st = runAlgorithm(hornSchunckAlgorithm(frame0, frame1, options), {
-    maxSteps: options.maxIter ?? 500,
+    maxSteps: options.maxIterations ?? 500,
     ...(options.tracer === undefined ? {} : { tracer: options.tracer }),
     ...(options.policy === undefined ? {} : { policy: options.policy }),
     ...(options.parent === undefined ? {} : { parent: options.parent }),

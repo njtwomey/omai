@@ -112,7 +112,7 @@ describe('Bethe regions: belief propagation', () => {
     const g = M.regionGraph(fg, { kind: 'bethe' })
     const r = run(g)
     expect(r.status).toBe('converged')
-    const ref = beliefPropagation(fg, { tol: 1e-13, maxIter: 5000 })
+    const ref = beliefPropagation(fg, { tol: 1e-13, maxIterations: 5000 })
     expect(ref.converged).toBe(true)
     expect(Math.abs(M.regionEvidence(g, r.state) - ref.logPartition)).toBeLessThan(1e-7)
     expect(marginalError(g, r.state, ref.marginals)).toBeLessThan(1e-7)

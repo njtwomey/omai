@@ -278,7 +278,8 @@ NumPyro for programs, pgmpy for graphical models, mgcv for smooths), but one con
 | `tune(objective, space)`                         | select parameters                                                   |
 | `evaluate(model, data, metrics)`                 | compute metrics with confidence intervals                           |
 
-Option names are camelCase versions of the familiar ones (`nComponents`, `maxIter`, `tol`, `learningRate`). Randomised
+Option names are camelCase versions of the familiar ones (`nComponents`, `tol`, `learningRate`), and the iteration cap is
+`maxIterations` everywhere (scikit-learn's `max_iter`; a fixture keeps the reference's own key). Randomised
 primitives take a `key` first (`normal(key, shape)`); higher-level functions take `{ key }` or `{ ctx }` in their
 options and otherwise use the context rules of section 3.2.
 

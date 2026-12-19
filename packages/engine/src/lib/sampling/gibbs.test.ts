@@ -105,7 +105,7 @@ describe('ellipticalSlice', () => {
     const { mean, sd } = moments(r.draws)
     expect(mean).toBeCloseTo(0.5, 1)
     expect(sd).toBeCloseTo(Math.sqrt(0.5), 1)
-    const stuck = ellipticalSlice(() => Number.NEGATIVE_INFINITY, { covariance: 1 }, 1, { maxIter: 10 })
+    const stuck = ellipticalSlice(() => Number.NEGATIVE_INFINITY, { covariance: 1 }, 1, { maxIterations: 10 })
     const t = stuck.step(key(10), stuck.init([0.3]))
     expect(t.info.accepted).toBe(false)
     expect(t.info.numSteps).toBe(10)

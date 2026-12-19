@@ -298,7 +298,7 @@ export interface KPrototypesHyper {
   readonly init: 'k-means++' | 'random' | readonly number[]
   /** Restarts from different prototypes; the lowest cost wins (default 1; given rows run once). */
   readonly nInit: number
-  readonly maxIter: number
+  readonly maxIterations: number
 }
 
 /** The fitted parameters of {@link kPrototypes} and {@link kModes}. */
@@ -380,7 +380,7 @@ export const kPrototypes: EstimatorFactory<PrototypeClusterer<KPrototypesHyper>>
   >({
     name: 'cluster/k-prototypes',
     kind: 'clusterer',
-    defaults: { nClusters: 3, categorical: [], gamma: null, init: 'k-means++', nInit: 1, maxIter: 300 },
+    defaults: { nClusters: 3, categorical: [], gamma: null, init: 'k-means++', nInit: 1, maxIterations: 300 },
     hyperSpace: (h) =>
       dict({
         nClusters: clusterCount(h.nClusters),
@@ -394,14 +394,14 @@ export const kPrototypes: EstimatorFactory<PrototypeClusterer<KPrototypesHyper>>
         key,
         ...(h.gamma === null ? {} : { gamma: h.gamma }),
       }),
-    maxSteps: (h) => h.maxIter,
+    maxSteps: (h) => h.maxIterations,
     restarts: { count: (h) => (typeof h.init === 'string' ? h.nInit : 1), better: lower },
     params: (s, data, h) => paramsOf(s, h.categorical, h.gamma ?? prototypeGamma(data.x, h.categorical)),
     channels: { fit: PROTOTYPE_FIT, predict: PROTOTYPE_PREDICT },
     chain: prototypeChain,
     verbs: (_p, _h, chain) => predictVerbs(chain),
   }),
-  { nClusters: 'number', categorical: 'any', gamma: 'number', init: 'any', nInit: 'number', maxIter: 'number' },
+  { nClusters: 'number', categorical: 'any', gamma: 'number', init: 'any', nInit: 'number', maxIterations: 'number' },
 )
 
 /** Hyperparameters of {@link kModes}. */
@@ -410,7 +410,7 @@ export interface KModesHyper {
   readonly init: 'k-means++' | 'random' | readonly number[]
   /** Restarts from different prototypes; the lowest cost wins (default 1; given rows run once). */
   readonly nInit: number
-  readonly maxIter: number
+  readonly maxIterations: number
 }
 
 const everyColumn = (x: TensorLike): number[] =>
@@ -441,7 +441,7 @@ export const kModes: EstimatorFactory<PrototypeClusterer<KModesHyper>> = estimat
   >({
     name: 'cluster/k-modes',
     kind: 'clusterer',
-    defaults: { nClusters: 3, init: 'k-means++', nInit: 1, maxIter: 300 },
+    defaults: { nClusters: 3, init: 'k-means++', nInit: 1, maxIterations: 300 },
     hyperSpace: (h) =>
       dict({
         nClusters: clusterCount(h.nClusters),
@@ -455,12 +455,12 @@ export const kModes: EstimatorFactory<PrototypeClusterer<KModesHyper>> = estimat
         init: h.init,
         key,
       }),
-    maxSteps: (h) => h.maxIter,
+    maxSteps: (h) => h.maxIterations,
     restarts: { count: (h) => (typeof h.init === 'string' ? h.nInit : 1), better: lower },
     params: (s, data) => paramsOf(s, everyColumn(data.x), 1),
     channels: { fit: PROTOTYPE_FIT, predict: PROTOTYPE_PREDICT },
     chain: prototypeChain,
     verbs: (_p, _h, chain) => predictVerbs(chain),
   }),
-  { nClusters: 'number', init: 'any', nInit: 'number', maxIter: 'number' },
+  { nClusters: 'number', init: 'any', nInit: 'number', maxIterations: 'number' },
 )

@@ -463,7 +463,7 @@ export interface MixedHyper {
   readonly randomSlopes: readonly number[]
   readonly covariance: MixedCovariance
   readonly tol: number
-  readonly maxIter: number
+  readonly maxIterations: number
   /** How the profiled deviance is minimised: a value of `smoothSolvers.space` (default Newton). */
   readonly solver: SpaceValue
 }
@@ -514,7 +514,7 @@ const MIXED_DEFAULTS: MixedHyper = {
   randomSlopes: [],
   covariance: 'unstructured',
   tol: 1e-8,
-  maxIter: 200,
+  maxIterations: 200,
   solver: newtonAt(1e-8),
 }
 
@@ -666,7 +666,7 @@ function mixedChain(
  * `params` has the fixed effects and their covariance, `randomCovariance`, `sigma2` and the group effects; the
  * exposition holds the Wald table of the fixed effects.
  *
- * @param hyper - `groupColumn`, `reml`, `fitIntercept`, `randomIntercept`, `randomSlopes`, `covariance`, `tol`, `maxIter`.
+ * @param hyper - `groupColumn`, `reml`, `fitIntercept`, `randomIntercept`, `randomSlopes`, `covariance`, `tol`, `maxIterations`.
  * @returns The estimator.
  * @reference N. Laird and J. Ware, Random-effects models for longitudinal data, Biometrics 38 (1982); D. Bates et al.,
  * Fitting linear mixed-effects models using lme4, Journal of Statistical Software 67 (2015).
@@ -692,7 +692,7 @@ export function mixedModel(
     randomSlopes: 'any',
     covariance: ['diagonal', 'unstructured'],
     tol: 'number',
-    maxIter: 'number',
+    maxIterations: 'number',
     solver: 'any',
   })
   const namesOf = (data: LearnData, h: MixedHyper): string[] => {
@@ -727,7 +727,7 @@ export function mixedModel(
           solver: h.solver,
           key,
         }),
-      maxSteps: (h) => h.maxIter,
+      maxSteps: (h) => h.maxIterations,
       params: (s, data, h) => paramsOf(mixedProblemOf(data, layoutOf(h), 'mixedModel'), h, s, namesOf(data, h)),
       channels: { fit: MIXED_FIT, predict: MIXED_PREDICT },
       chain: (p, h) => mixedChain(p, h),

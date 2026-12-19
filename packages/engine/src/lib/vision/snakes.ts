@@ -191,7 +191,7 @@ export function activeContourAlgorithm(
 }
 
 /**
- * Fit an active contour ({@link activeContourAlgorithm} run to convergence or maxIter steps).
+ * Fit an active contour ({@link activeContourAlgorithm} run to convergence or maxIterations steps).
  *
  * @param x - Grey image `[H, W]`.
  * @param init - The starting contour (x, y).
@@ -210,12 +210,12 @@ export function activeContourAlgorithm(
 export function activeContour(
   x: TensorLike,
   init: PointsLike,
-  options: ActiveContourOptions & { readonly maxIter?: number } & Partial<
+  options: ActiveContourOptions & { readonly maxIterations?: number } & Partial<
       Pick<RunOptions, 'tracer' | 'policy' | 'parent'>
     > = {},
 ): [number, number][] {
   return runAlgorithm(activeContourAlgorithm(x, init, options), {
-    maxSteps: options.maxIter ?? 500,
+    maxSteps: options.maxIterations ?? 500,
     ...(options.tracer === undefined ? {} : { tracer: options.tracer }),
     ...(options.policy === undefined ? {} : { policy: options.policy }),
     ...(options.parent === undefined ? {} : { parent: options.parent }),

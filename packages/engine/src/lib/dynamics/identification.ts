@@ -513,7 +513,7 @@ export function stlsq(theta: TensorLike, targets: TensorLike, options: SindyOpti
   const nT = Yt.shape.length === 1 ? 1 : (Yt.shape[1] ?? 1)
   const thr = options.threshold ?? 0.1
   const alpha = options.alpha ?? 0.05
-  const maxIter = options.maxIterations ?? 20
+  const maxIterations = options.maxIterations ?? 20
   const colOf = (i: number): Float64Array => Float64Array.from({ length: m }, (_, r) => Yt.data[r * nT + i] ?? 0)
   const sub2 = (cols: readonly number[]): Tensor => {
     const out = new Float64Array(m * cols.length)
@@ -533,7 +533,7 @@ export function stlsq(theta: TensorLike, targets: TensorLike, options: SindyOpti
   let ind = Array.from({ length: nT }, () => new Array<boolean>(k).fill(true))
   const initialSelected = nT * k
   let prev: boolean[][] | undefined
-  for (let it = 0; it < maxIter; it++) {
+  for (let it = 0; it < maxIterations; it++) {
     if (ind.every((r) => r.every((v) => !v))) break
     coef = ind.map((mask, i) => {
       const active = mask.map((v, c) => (v ? c : -1)).filter((c) => c >= 0)

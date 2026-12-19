@@ -375,7 +375,7 @@ function particular<A>(
       const { problem } = prepare(data, h, kind)
       return h.iteration === 'outer' ? gamOuterAlgorithm(problem, h, key) : gamAlgorithm(problem, h, key)
     },
-    maxSteps: (h: GamHyper) => h.maxIter,
+    maxSteps: (h: GamHyper) => h.maxIterations,
     contract: (data: LearnData, h: GamHyper) =>
       defineContract({
         'model/band': derived<GamState>({
@@ -440,7 +440,7 @@ export const gam: EstimatorFactory<
     sp: 'any',
     gamma: 'number',
     scale: 'number',
-    maxIter: 'number',
+    maxIterations: 'number',
     tol: 'number',
     solver: 'any',
   },
@@ -484,7 +484,7 @@ export const gamClassifier: EstimatorFactory<
     sp: 'any',
     gamma: 'number',
     scale: 'number',
-    maxIter: 'number',
+    maxIterations: 'number',
     tol: 'number',
     solver: 'any',
   },

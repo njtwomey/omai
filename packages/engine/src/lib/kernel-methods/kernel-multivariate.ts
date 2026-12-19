@@ -141,7 +141,7 @@ export interface KernelPlsHyper extends KernelOptions {
   /** The number of latent components (default 2). */
   readonly nComponents: number
   /** The most NIPALS iterations per component (default 500). */
-  readonly maxIter: number
+  readonly maxIterations: number
   /** Convergence of the score vector within a component (default 1e-10). */
   readonly tol: number
 }
@@ -185,7 +185,7 @@ export interface KernelPlsVerbs {
   readonly nFeaturesIn: number
 }
 
-const PLS_DEFAULTS: KernelPlsHyper = { ...KERNEL_DEFAULTS, nComponents: 2, maxIter: 500, tol: 1e-10 }
+const PLS_DEFAULTS: KernelPlsHyper = { ...KERNEL_DEFAULTS, nComponents: 2, maxIterations: 500, tol: 1e-10 }
 const WHO = 'kernelPlsRegression'
 
 function plsSetup(
@@ -277,7 +277,7 @@ export function kernelPlsAlgorithm(
       let u: Float64Array = Float64Array.from({ length: n }, (_, i) => y[i * q] ?? 0)
       let t: Float64Array = new Float64Array(n)
       let iterations = 0
-      for (; iterations < hyper.maxIter; iterations++) {
+      for (; iterations < hyper.maxIterations; iterations++) {
         const previous = t
         t = dgemv(g, n, n, u)
         const tn = dnrm2(t) || 1
@@ -412,7 +412,7 @@ export function kernelPlsRegression(
 > {
   checkOptions('kernel-methods/kernel-pls-regression', hyper, {
     nComponents: 'number',
-    maxIter: 'number',
+    maxIterations: 'number',
     tol: 'number',
     kernel: 'any',
     gamma: 'any',

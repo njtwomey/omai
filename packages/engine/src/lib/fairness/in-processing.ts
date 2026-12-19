@@ -341,7 +341,7 @@ interface ExponentiatedGradientRun<F extends Fitted> {
   readonly algorithm: Algorithm<ExponentiatedGradientState, ExponentiatedGradientPath>
   /** The classifiers fitted so far, aligned with the state's `hs` (held here because they are not JSON). */
   readonly fits: ReductionMember<F>[]
-  readonly maxIter: number
+  readonly maxIterations: number
   readonly finish: (s: ExponentiatedGradientState) => ExponentiatedGradientReduction<F>
 }
 
@@ -382,7 +382,7 @@ function exponentiatedGradientRun<F extends Fitted>(
   const constraint = options.constraint ?? 'demographicParity'
   const epsilon = options.epsilon ?? 0.01
   if (!(epsilon > 0)) throw new OmaiError('value', 'exponentiatedGradientReduction: epsilon must be positive')
-  const maxIter = options.iterations ?? 50
+  const maxIterations = options.iterations ?? 50
   const B = 1 / epsilon
   const bound = options.differenceBound ?? 0.01
   const key = resolveKey(options, 'exponentiatedGradientRun')
@@ -412,7 +412,7 @@ function exponentiatedGradientRun<F extends Fitted>(
   }
   const algorithm: Algorithm<ExponentiatedGradientState, ExponentiatedGradientPath> = {
     name: 'exponentiated-gradient-reduction',
-    config: { constraint, epsilon, iterations: maxIter, rows: n },
+    config: { constraint, epsilon, iterations: maxIterations, rows: n },
     schema: withContract(channels({}), exponentiatedGradientContract),
     init: () => empty,
     step: (s, ctx) => {
@@ -581,10 +581,10 @@ function exponentiatedGradientRun<F extends Fitted>(
     },
     done: (s) =>
       divergedIfNotFinite(s.gaps[s.gaps.length - 1] ?? 0) ??
-      (s.stopped ? 'converged' : s.t >= maxIter ? 'completed' : undefined),
+      (s.stopped ? 'converged' : s.t >= maxIterations ? 'completed' : undefined),
     reason: (s, _t, status) => {
       if (status === 'diverged') return 'the duality gap is not finite'
-      if (status === 'completed') return `${maxIter} iterations done`
+      if (status === 'completed') return `${maxIterations} iterations done`
       return toleranceStop('duality gap below nu', s.gaps[s.gaps.length - 1] ?? 0, s.nu ?? 0)
     },
   }
@@ -616,7 +616,7 @@ function exponentiatedGradientRun<F extends Fitted>(
       },
     }
   }
-  return { algorithm, fits, maxIter, finish }
+  return { algorithm, fits, maxIterations, finish }
 }
 
 /**
@@ -697,8 +697,12 @@ export function exponentiatedGradientReduction<F extends Fitted = Fitted>(
   data: ReductionData,
   options: ExponentiatedGradientReductionOptions & TraceTarget = {},
 ): ExponentiatedGradientReduction<F> {
-  const { algorithm, maxIter, finish } = exponentiatedGradientRun(estimator, data, options)
-  const run = { maxSteps: maxIter, ...(options.key === undefined ? {} : { key: options.key }), ...traceTarget(options) }
+  const { algorithm, maxIterations, finish } = exponentiatedGradientRun(estimator, data, options)
+  const run = {
+    maxSteps: maxIterations,
+    ...(options.key === undefined ? {} : { key: options.key }),
+    ...traceTarget(options),
+  }
   return finish(runAlgorithm(algorithm, run).state)
 }
 

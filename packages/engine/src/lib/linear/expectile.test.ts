@@ -139,7 +139,7 @@ describe('expectile regression', () => {
       smoothSolverConfig({ kind: 'bfgs', gradTol: 1e-10 }),
       smoothSolverConfig({ kind: 'lbfgs', gradTol: 1e-10, ftol: 1e-16 }),
     ]) {
-      const p = expectileRegressor({ tau: 0.8, solver, tol: 1e-8, maxIter: 2000 }).fit({ x, y }).params
+      const p = expectileRegressor({ tau: 0.8, solver, tol: 1e-8, maxIterations: 2000 }).fit({ x, y }).params
       expect(p.coef[0]).toBeCloseTo(reference.coef[0] ?? Number.NaN, 5)
       expect(p.intercept).toBeCloseTo(reference.intercept, 5)
     }

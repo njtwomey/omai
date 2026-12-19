@@ -23,13 +23,13 @@ learnGolden('bisecting, Elkan and kernel k-means against scikit-learn', 'cluster
       nClusters: num(p, 'nClusters'),
       bisectingStrategy: str(p, 'strategy') as 'biggest_inertia' | 'largest_cluster',
       nInit: 5,
-      maxIter: 500,
+      maxIterations: 500,
     }).fit({ x: x as Tensor }, { key: key(0) })
     const seen = firstSeen(fit.params.labels, fit.params.centres)
     return { labels: seen.labels, centres: seen.centres as number[][], inertia: [fit.params.inertia] }
   },
   elkan: ([x], p) => {
-    const fit = elkanKMeans({ nClusters: num(p, 'nClusters'), init: 'k-means++', tol: 1e-10, maxIter: 500 }).fit(
+    const fit = elkanKMeans({ nClusters: num(p, 'nClusters'), init: 'k-means++', tol: 1e-10, maxIterations: 500 }).fit(
       { x: x as Tensor },
       { key: key(0) },
     )

@@ -68,7 +68,7 @@ describe('kernel expectile regression', () => {
       const other = kernelExpectileRegression({
         ...base,
         solver: smoothSolverConfig({ ...solver, gradTol: 1e-8 }),
-        maxIter: 300,
+        maxIterations: 300,
       }).fit(small)
       expect(maxDiff(toFlat(other.predict(test)), toFlat(irls.predict(test)))).toBeLessThan(1e-3)
     })

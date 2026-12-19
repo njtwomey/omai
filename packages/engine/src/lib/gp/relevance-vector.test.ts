@@ -138,7 +138,7 @@ describe('relevanceVectorMachine, pinned bit for bit', () => {
       fitIntercept: false,
       threshold: 1e2,
       tol: 1e-4,
-      maxIter: 60,
+      maxIterations: 60,
     })
     const s = hard.session({ x: x2, y: y2 }, { key: key(1), logs: 'all' })
     s.advance()

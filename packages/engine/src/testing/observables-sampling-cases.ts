@@ -252,7 +252,7 @@ export const cases: readonly ObservableCase[] = [
   pathCase('nestedSampler', (tracer, policy) =>
     sampling.nestedSampler(prior, likelihood, { numLive: 10, innerSteps: 1, key: key(0), tracer, policy }),
   ),
-  pathCase('svgd', (tracer, policy) => sampling.svgd(gaussian, [[-1], [1]], { maxIter: 5, tracer, policy })),
+  pathCase('svgd', (tracer, policy) => sampling.svgd(gaussian, [[-1], [1]], { maxIterations: 5, tracer, policy })),
   pathCase('findReasonableStepSize', (tracer, policy) => {
     const kernelFor = (stepSize: number) => hmcKernel(narrow, { stepSize, numIntegrationSteps: 1 })
     return sampling.findReasonableStepSize(kernelFor, kernelFor(1).init([0.1]), { key: key(0), tracer, policy })

@@ -22,22 +22,22 @@ const fromIntercept: readonly Sum[] = [
 const ROWS: readonly ChannelRow[] = [
   {
     name: 'gpClassifier',
-    make: () => gp.gpClassifier({ maxIter: 4 }),
+    make: () => gp.gpClassifier({ maxIterations: 4 }),
     data: { x, y: labels },
     queries,
     same: { decisionFunction: 'query/score' },
   },
   {
     name: 'gpRegression',
-    make: () => gp.gpRegression({ alpha: 1e-2, maxIter: 4 }),
+    make: () => gp.gpRegression({ alpha: 1e-2, maxIterations: 4 }),
     data: { x, y },
     queries,
     sums: fromMean,
   },
-  { name: 'heteroscedasticGp', make: () => gp.heteroscedasticGp({ maxIter: 4 }), data: { x, y }, queries },
+  { name: 'heteroscedasticGp', make: () => gp.heteroscedasticGp({ maxIterations: 4 }), data: { x, y }, queries },
   {
     name: 'multiFidelityGp',
-    make: () => gp.multiFidelityGp({ low: { x, y }, restarts: 0, maxIter: 4 }),
+    make: () => gp.multiFidelityGp({ low: { x, y }, restarts: 0, maxIterations: 4 }),
     data: { x, y },
     queries,
   },
@@ -48,8 +48,8 @@ const ROWS: readonly ChannelRow[] = [
     queries,
     sums: fromIntercept,
   },
-  { name: 'sparseGp', make: () => gp.sparseGp({ inducing: 4, maxIter: 4 }), data: { x, y }, queries },
-  { name: 'svgp', make: () => gp.svgp({ inducing: 4, maxIter: 6, batch: 0 }), data: { x, y }, queries },
+  { name: 'sparseGp', make: () => gp.sparseGp({ inducing: 4, maxIterations: 4 }), data: { x, y }, queries },
+  { name: 'svgp', make: () => gp.svgp({ inducing: 4, maxIterations: 6, batch: 0 }), data: { x, y }, queries },
 ]
 
 describeChannels(ROWS)
@@ -64,8 +64,8 @@ describe('what lies behind a Gaussian-process prediction', () => {
   it('has the spread that predictWithStd gives', () => {
     const data = { x, y }
     const fits = [
-      gp.gpRegression({ alpha: 1e-2, maxIter: 4 }).withObservables({ predict: 'all' }).fit(data),
-      gp.sparseGp({ inducing: 4, maxIter: 4 }).withObservables({ predict: 'all' }).fit(data),
+      gp.gpRegression({ alpha: 1e-2, maxIterations: 4 }).withObservables({ predict: 'all' }).fit(data),
+      gp.sparseGp({ inducing: 4, maxIterations: 4 }).withObservables({ predict: 'all' }).fit(data),
       gp.relevanceVectorMachine().withObservables({ predict: 'all' }).fit(data),
     ]
     for (const fitted of fits) {
@@ -77,7 +77,10 @@ describe('what lies behind a Gaussian-process prediction', () => {
   })
 
   it('has the latent function of the variational model', () => {
-    const fitted = gp.svgp({ inducing: 4, maxIter: 6, batch: 0 }).withObservables({ predict: 'all' }).fit({ x, y })
+    const fitted = gp
+      .svgp({ inducing: 4, maxIterations: 6, batch: 0 })
+      .withObservables({ predict: 'all' })
+      .fit({ x, y })
     const q = fitted.query(queries)
     const latent = fitted.latent(queries)
     expect(toFlat(q.observed['query/score'] as Tensor)).toEqual(toFlat(latent.mean))
@@ -85,7 +88,7 @@ describe('what lies behind a Gaussian-process prediction', () => {
   })
 
   it('records a fit only when the channels are on, under the names it always had', () => {
-    const model = gp.gpRegression({ alpha: 1e-2, maxIter: 4 })
+    const model = gp.gpRegression({ alpha: 1e-2, maxIterations: 4 })
     const on = model.withObservables({ fit: { 'gp/logMarginalLikelihood': true, 'gp/hyper': true } }).fit({ x, y })
     const lml = on.observed['gp/logMarginalLikelihood']
     expect(toFlat(lml.values).at(-1)).toBeCloseTo(on.logMarginalLikelihood, 12)

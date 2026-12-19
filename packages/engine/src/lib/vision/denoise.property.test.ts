@@ -46,7 +46,7 @@ describe('denoising', () => {
         // A linear ramp is harmonic: a gap in it is filled exactly.
         const row = Array.from({ length: 10 }, (_, j) => j / 9)
         const mask = row.map((_, j) => (j >= 2 && j < 2 + len ? 1 : 0))
-        const filled = toFlat(V.inpaint([row], [mask], { maxIter: 2000 }))
+        const filled = toFlat(V.inpaint([row], [mask], { maxIterations: 2000 }))
         for (const [j, v] of filled.entries()) expect(v).toBeCloseTo(row[j] ?? 0, 4)
       }),
       { numRuns: RUNS },

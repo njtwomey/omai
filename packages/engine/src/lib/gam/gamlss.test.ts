@@ -44,7 +44,7 @@ describe('GAMLSS algorithms', () => {
   it('reach the same penalised maximum at fixed smoothing parameters', () => {
     const sp = [0.5, 2]
     const fits = MODES.map((mode) =>
-      fitGamlss(model, { ...GAMLSS_DEFAULTS, mode, method: 'fixed', sp, maxIter: 400, tol: 1e-13 }),
+      fitGamlss(model, { ...GAMLSS_DEFAULTS, mode, method: 'fixed', sp, maxIterations: 400, tol: 1e-13 }),
     )
     for (const fit of fits.slice(1)) {
       expect(fit.state.logLik).toBeCloseTo(fits[0]?.state.logLik ?? 0, 6)
@@ -182,7 +182,7 @@ describe('GAMLSS families on planted data', () => {
     const light = flat(normalDist(tensor(x.map((r) => mean(r[0] ?? 0))), tensor(x.map(() => 0.5))).sample(key(14)))
     const dfOf = (y: number[]): { df: number; err: number } => {
       const model = extendedModel(x, y, families.gamlssExtended('studentT'), [[s(0, { k: 8 })], [], []])
-      const fit = fitGamlss(model, { ...GAMLSS_DEFAULTS, mode: 'cg', maxIter: 150 })
+      const fit = fitGamlss(model, { ...GAMLSS_DEFAULTS, mode: 'cg', maxIterations: 150 })
       const pred = predictExtended(model, fit, x)
       return {
         df: Math.exp(pred.eta[2]?.[0] ?? 0),

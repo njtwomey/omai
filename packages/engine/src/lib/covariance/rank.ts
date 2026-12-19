@@ -179,7 +179,7 @@ function pearson(x: Tensor): number[][] {
 
 /** Options of {@link glassoNonparanormal}: those of {@link nonparanormalCorrelation} and of the graphical lasso. */
 export type GlassoNonparanormalOptions = NonparanormalCorrelationOptions &
-  GraphicalLassoAlgorithmOptions & { readonly maxIter?: number }
+  GraphicalLassoAlgorithmOptions & { readonly maxIterations?: number }
 
 /** What {@link glassoNonparanormalAlgorithm} writes. */
 export interface GlassoNonparanormalChannels {

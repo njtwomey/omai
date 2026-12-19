@@ -254,7 +254,7 @@ function enforceConnectivity(labels: Int32Array, h: number, w: number, minSize: 
 }
 
 /**
- * SLIC superpixels ({@link slicAlgorithm} run for maxIter steps or to convergence), then each label made one connected
+ * SLIC superpixels ({@link slicAlgorithm} run for maxIterations steps or to convergence), then each label made one connected
  * region, fragments smaller than a quarter of the expected size merged into a neighbour; labels from 0 in raster order.
  *
  * @param x - Image `[H, W]` or `[H, W, 3]`.
@@ -272,11 +272,13 @@ function enforceConnectivity(labels: Int32Array, h: number, w: number, minSize: 
  */
 export function slic(
   x: TensorLike,
-  options: SlicOptions & { readonly maxIter?: number } & Partial<Pick<RunOptions, 'tracer' | 'policy' | 'parent'>> = {},
+  options: SlicOptions & { readonly maxIterations?: number } & Partial<
+      Pick<RunOptions, 'tracer' | 'policy' | 'parent'>
+    > = {},
 ): Tensor {
   const r = rasterOf(x, 'slic')
   const st = runAlgorithm(slicAlgorithm(x, options), {
-    maxSteps: options.maxIter ?? 10,
+    maxSteps: options.maxIterations ?? 10,
     ...(options.tracer === undefined ? {} : { tracer: options.tracer }),
     ...(options.policy === undefined ? {} : { policy: options.policy }),
     ...(options.parent === undefined ? {} : { parent: options.parent }),
@@ -498,13 +500,13 @@ export function regionGrowing(
  */
 export function meanShiftSegmentation(
   x: TensorLike,
-  options: { readonly spatialRadius?: number; readonly colourRadius?: number; readonly maxIter?: number } = {},
+  options: { readonly spatialRadius?: number; readonly colourRadius?: number; readonly maxIterations?: number } = {},
 ): { readonly labels: Tensor; readonly filtered: Tensor } {
   const r = rasterOf(x, 'meanShiftSegmentation')
   const { h, w, c } = r
   const sp = options.spatialRadius ?? 5
   const sr = options.colourRadius ?? 0.1
-  const iters = options.maxIter ?? 10
+  const iters = options.maxIterations ?? 10
   const modes = new Float64Array(h * w * (c + 2))
   for (let p = 0; p < h * w; p++) {
     const mode = startingMode(r, p)
@@ -679,7 +681,7 @@ export const meanShiftSegmentationChannels: ChannelTable<MeanShiftSegmentationCh
  *
  * @param x - Image `[H, W]` or `[H, W, C]`.
  * @param options - Spatial radius (default 5), colour radius (default 0.1) and the most iterations (default 10).
- * @returns The algorithm; it ends when no window moves or after `maxIter` steps.
+ * @returns The algorithm; it ends when no window moves or after `maxIterations` steps.
  * @concept mean-shift
  * @index algorithm Mean-shift segmentation.
  * @example
@@ -692,19 +694,19 @@ export const meanShiftSegmentationChannels: ChannelTable<MeanShiftSegmentationCh
  */
 export function meanShiftSegmentationAlgorithm(
   x: TensorLike,
-  options: { readonly spatialRadius?: number; readonly colourRadius?: number; readonly maxIter?: number } = {},
+  options: { readonly spatialRadius?: number; readonly colourRadius?: number; readonly maxIterations?: number } = {},
 ): Algorithm<MeanShiftSegmentationState, keyof MeanShiftSegmentationChannels> {
   const r = rasterOf(x, 'meanShiftSegmentationAlgorithm')
   const { h, w, c } = r
   const sp = options.spatialRadius ?? 5
   const sr = options.colourRadius ?? 0.1
-  const iters = options.maxIter ?? 10
+  const iters = options.maxIterations ?? 10
   const d = c + 2
   const regionsOf = (labels: Float64Array): number => labels.reduce((m, v) => Math.max(m, v), -1) + 1
   const lost = divergedIfNotFinite(r.data) !== undefined
   return {
     name: 'meanShiftSegmentation',
-    config: { spatialRadius: sp, colourRadius: sr, maxIter: iters } as Json,
+    config: { spatialRadius: sp, colourRadius: sr, maxIterations: iters } as Json,
     schema: withContract(
       channels({
         metrics: {
@@ -782,7 +784,7 @@ export function meanShiftSegmentationAlgorithm(
 export function kmeansQuantise(
   x: TensorLike,
   k: number,
-  options: { readonly key?: Key; readonly maxIter?: number } & TraceTarget = {},
+  options: { readonly key?: Key; readonly maxIterations?: number } & TraceTarget = {},
 ): { readonly image: Tensor; readonly labels: Tensor; readonly palette: number[][] } {
   const r = rasterOf(x, 'kmeansQuantise')
   const n = r.h * r.w
@@ -790,7 +792,7 @@ export function kmeansQuantise(
   const rows = Array.from({ length: n }, (_, i) => Array.from(r.data.subarray(i * r.c, (i + 1) * r.c)))
   const init = initialCentres(rows, k, 'k-means++', resolveKey(options, 'kmeansQuantise'))
   const st = runAlgorithm(lloydAlgorithm(rows, init), {
-    maxSteps: options.maxIter ?? 50,
+    maxSteps: options.maxIterations ?? 50,
     ...traceTarget(options),
   }).state
   const palette = st.centres.map((c) => [...c])

@@ -13,7 +13,7 @@ learnGolden('MiniBatchNMF against scikit-learn from fixed initial factors', 'dec
       hInit: toArray(h0 as Tensor) as number[][],
       betaLoss,
       batchSize: num(p, 'batchSize'),
-      maxIter: num(p, 'maxIter'),
+      maxIterations: num(p, 'maxIter'),
       tol: num(p, 'tol'),
       maxNoImprovement: maxNoImprovement < 0 ? null : maxNoImprovement,
       alphaW: num(p, 'alphaW'),

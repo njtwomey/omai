@@ -77,7 +77,7 @@ export function run(): Outcome<Result> {
       .transform(data.x),
   ) as number[][]
   // t-SNE as a session built from the method, so a checkpoint is kept every 100 steps and the tape stays small.
-  const method = tsne({ perplexity: 30, maxIter: STEPS, exaggerationIter: 100 }).method(data as never)
+  const method = tsne({ perplexity: 30, maxIterations: STEPS, exaggerationIter: 100 }).method(data as never)
   const fit = session(method, { key: key(1), steps: STEPS, checkpointEvery: 100 })
   fit.advance()
   const neighbours = fit.probe(fit.t, 'model/embedding') as number[][]

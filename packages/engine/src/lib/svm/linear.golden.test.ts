@@ -15,7 +15,7 @@ const svc = (inputs: readonly (Tensor | undefined)[], o: Params, solver?: string
     interceptScaling: (o['intercept_scaling'] ?? 1) as number,
     classWeight: balanced ? 'balanced' : null,
     tol: 1e-10,
-    maxIter: 200_000,
+    maxIterations: 200_000,
     ...(solver === undefined ? {} : { solver: { kind: solver } as never }),
   }).fit({ x: x as Tensor, y: y as Tensor, ...(w === undefined ? {} : { weights: w }) })
 }
@@ -27,7 +27,7 @@ const svr = (inputs: readonly (Tensor | undefined)[], o: Params) => {
     epsilon: o['epsilon'] as number,
     loss: (o['loss'] === 'epsilon_insensitive' ? 'epsilonInsensitive' : 'squaredEpsilonInsensitive') as LinearSvrLoss,
     tol: 1e-10,
-    maxIter: 200_000,
+    maxIterations: 200_000,
   }).fit({ x: x as Tensor, y: y as Tensor })
 }
 

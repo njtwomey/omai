@@ -96,7 +96,7 @@ export interface GpHyper {
   /** The solver stops when its gradient (the projected one, for L-BFGS-B) falls below this (scipy's gtol). */
   readonly gradTol: number
   /** The most solver iterations of one run. */
-  readonly maxIter: number
+  readonly maxIterations: number
   /**
    * How the likelihood is maximised over the bounded hyperparameters: a value of `boundedSolvers.space` (default
    * L-BFGS-B, as scikit-learn's; SLSQP and every generic solver on a reparametrisation of the box are the others).
@@ -412,7 +412,7 @@ export const gpRegression: EstimatorFactory<
       restarts: 0,
       bounds: [1e-5, 1e5],
       gradTol: 1e-5,
-      maxIter: 500,
+      maxIterations: 500,
       solver: defaultSearchSolver,
     },
     hyperSpace: (h) =>
@@ -432,7 +432,7 @@ export const gpRegression: EstimatorFactory<
         optimise: h.optimise,
         gradTol: h.gradTol,
         ...(h.solver === undefined ? {} : { solver: h.solver }),
-        maxIter: h.maxIter,
+        maxIterations: h.maxIterations,
         starts: (k) => {
           const first = Array.from(toFlat(thetaOf(h.kernel)))
           const out = [first]
@@ -477,7 +477,7 @@ export const gpRegression: EstimatorFactory<
         }),
       }
     },
-    maxSteps: (h) => (h.restarts + 1) * h.maxIter + 1,
+    maxSteps: (h) => (h.restarts + 1) * h.maxIterations + 1,
     params: (s, data, h) => {
       const p = prepare(data, h)
       const model = modelOf(s)
@@ -578,7 +578,7 @@ export const gpRegression: EstimatorFactory<
     restarts: 'number',
     bounds: 'any',
     gradTol: 'number',
-    maxIter: 'number',
+    maxIterations: 'number',
     solver: 'any',
   },
 )

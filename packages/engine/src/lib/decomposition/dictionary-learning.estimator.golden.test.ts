@@ -15,7 +15,7 @@ describe('dictionaryLearning against scikit-learn dict_learning', () => {
       const fit = dictionaryLearning({
         nComponents: 5,
         alpha: p['alpha'] as number,
-        maxIter: p['maxIter'] as number,
+        maxIterations: p['maxIter'] as number,
         tol: 0,
         fitAlgorithm: p['fitAlgorithm'] as SparseCodeAlgorithm,
       }).fit({ x })

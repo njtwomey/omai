@@ -77,7 +77,7 @@ describe('probit EP reproduces the Gaussian-latent EP of pgm', () => {
         weights: row,
         label: labels[i] === 1 ? (1 as const) : (-1 as const),
       })),
-      { tol: 1e-13, maxIter: 500 },
+      { tol: 1e-13, maxIterations: 500 },
     )
     const w = M.marginalsOf(g, r.state)['w'] as Record<string, never>
     const mean = w['mean'] as unknown as number[]
@@ -158,7 +158,7 @@ describe('discrete tables reproduce the belief propagation, EP and VMP of pgm', 
   const probs = (state: M.MpState, name: string): number[] =>
     (M.marginalsOf(g, state)[name]?.['probs'] as number[]) ?? []
   it('BP on a loopy graph: marginals and the Bethe evidence', () => {
-    const ref = beliefPropagation(fg, { schedule: 'flooding', tol: 1e-13, maxIter: 500 })
+    const ref = beliefPropagation(fg, { schedule: 'flooding', tol: 1e-13, maxIterations: 500 })
     const s: M.EngineSettings = {
       projection: M.sumProductProjection,
       schedule: 'flooding',
@@ -205,7 +205,7 @@ describe('discrete tables reproduce the belief propagation, EP and VMP of pgm', 
     }
   })
   it('EP on discrete tables has the fixed points of BP and of pgm EP', () => {
-    const ref = expectationPropagation(fg, { tol: 1e-13, maxIter: 500 })
+    const ref = expectationPropagation(fg, { tol: 1e-13, maxIterations: 500 })
     const r = runAlgorithm(M.epAlgorithm(g, { schedule: 'flooding', tol: 1e-13 }), { maxSteps: 500 })
     for (const name of vars) {
       const want = factorValues(ref.marginals[name] as never)
@@ -213,7 +213,7 @@ describe('discrete tables reproduce the belief propagation, EP and VMP of pgm', 
     }
   })
   it('VMP on discrete tables reaches the mean-field fixed point of pgm', () => {
-    const ref = variationalMessagePassing(fg, { tol: 1e-14, maxIter: 1000 })
+    const ref = variationalMessagePassing(fg, { tol: 1e-14, maxIterations: 1000 })
     const r = runAlgorithm(M.vmpAlgorithm(g, { tol: 1e-14 }), { maxSteps: 1000 })
     expect(r.status).toBe('converged')
     for (const name of vars) {
@@ -262,7 +262,7 @@ describe('Gaussian factors reproduce Gaussian belief propagation of pgm', () => 
     )
     const r = runAlgorithm(M.epAlgorithm(g, { schedule: 'flooding', tol: 1e-13 }), { maxSteps: 1000 })
     expect(r.status).toBe('converged')
-    const ref = gaussianBeliefPropagation(model, { tol: 1e-13, maxIter: 2000 })
+    const ref = gaussianBeliefPropagation(model, { tol: 1e-13, maxIterations: 2000 })
     for (const n of names) {
       close(M.marginalsOf(g, r.state)[n]?.['mean'] as number, ref.means[n] as number, 1e-8)
       close(M.marginalsOf(g, r.state)[n]?.['variance'] as number, ref.variances[n] as number, 1e-7)

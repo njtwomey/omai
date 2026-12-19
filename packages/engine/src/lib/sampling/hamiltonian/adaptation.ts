@@ -149,7 +149,7 @@ export interface ReasonableStepSizeOptions {
   /** The acceptance rate that separates too large from too small (default 0.65). */
   readonly targetAcceptance?: number
   /** The most doublings or halvings (default 100). */
-  readonly maxIter?: number
+  readonly maxIterations?: number
 }
 
 /** The state of {@link findReasonableStepSizeAlgorithm}: the step size, the direction of the last try and tries made. */
@@ -192,7 +192,7 @@ export const findReasonableStepSizeChannels: ChannelTable<FindReasonableStepSize
  * each step tries one transition from the reference state at the current step size (doubled while the transition
  * accepts with probability above the target, halved while below) and logs the step size, the acceptance and the
  * direction. It ends `converged` when the direction flips, `failed` when the step size reaches the limit of the
- * floating-point numbers first, and `completed` after `maxIter` tries. The state serialises.
+ * floating-point numbers first, and `completed` after `maxIterations` tries. The state serialises.
  *
  * @param kernelFor - The kernel at a given step size.
  * @param state - The reference state.
@@ -218,7 +218,7 @@ export function findReasonableStepSizeAlgorithm<S extends MCMCState>(
 ): Algorithm<StepSizeSearchState, keyof FindReasonableStepSizeChannels> {
   const target = options.targetAcceptance ?? 0.65
   checkTargetAcceptance(target, 'findReasonableStepSizeAlgorithm')
-  const maxIter = options.maxIter ?? 100
+  const maxIterations = options.maxIterations ?? 100
   const initial = options.initialStepSize ?? 1
   // The search did its job when the direction turned at a step size that is still a number; otherwise it ran into the
   // limit of the floating-point numbers (an infinite step size turns the direction too, by accepting nothing).
@@ -236,7 +236,7 @@ export function findReasonableStepSizeAlgorithm<S extends MCMCState>(
       'adapt/accept': adaptContract['adapt/accept'],
       'adapt/direction': adaptContract['adapt/direction'],
     }),
-    config: { initialStepSize: initial, targetAcceptance: target, maxIter },
+    config: { initialStepSize: initial, targetAcceptance: target, maxIterations },
     init: () => ({ stepSize: initial, direction: 0, previous: 0, tries: 0, acceptanceRate: Number.NaN }),
     step: (s, ctx) => {
       const stepSize = s.stepSize * 2 ** s.direction
@@ -247,7 +247,8 @@ export function findReasonableStepSizeAlgorithm<S extends MCMCState>(
       ctx.log('adapt/direction', direction)
       return { stepSize, direction, previous: s.direction, tries: s.tries + 1, acceptanceRate: info.acceptanceRate }
     },
-    done: (s) => (s.tries >= maxIter ? 'completed' : proceeds(s) ? undefined : flipped(s) ? 'converged' : 'failed'),
+    done: (s) =>
+      s.tries >= maxIterations ? 'completed' : proceeds(s) ? undefined : flipped(s) ? 'converged' : 'failed',
     reason: (s, _, status) => {
       if (status === 'completed') return `no flip of the direction in ${s.tries} tries`
       return status === 'converged'
@@ -266,7 +267,7 @@ export function findReasonableStepSizeAlgorithm<S extends MCMCState>(
  * Hoffman and Gelman's heuristic for a first step size (BlackJAX `find_reasonable_step_size`): from the reference state,
  * double the step size while one transition accepts with probability above the target, or halve it while it accepts
  * below, and stop at the step size where the direction flips. The chain never moves, the search stops at the
- * floating-point limits, and it gives up after `maxIter` tries. This is {@link findReasonableStepSizeAlgorithm} run to
+ * floating-point limits, and it gives up after `maxIterations` tries. This is {@link findReasonableStepSizeAlgorithm} run to
  * the end.
  *
  * @param kernelFor - The kernel at a given step size.
@@ -288,9 +289,9 @@ export function findReasonableStepSize<S extends MCMCState>(
   state: S,
   options: ReasonableStepSizeOptions & TraceTarget,
 ): number {
-  const { key, initialStepSize, targetAcceptance, maxIter, ...run } = options
+  const { key, initialStepSize, targetAcceptance, maxIterations, ...run } = options
   const algorithm = findReasonableStepSizeAlgorithm(kernelFor, state, options)
-  return runAlgorithm(algorithm, { ...run, key, maxSteps: maxIter ?? 100 }).state.stepSize
+  return runAlgorithm(algorithm, { ...run, key, maxSteps: maxIterations ?? 100 }).state.stepSize
 }
 
 /** The state of mass-matrix adaptation: the inverse mass matrix in force and Welford's running moments. */

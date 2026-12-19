@@ -17,7 +17,7 @@ describe('discrete expectation propagation', () => {
       )
     }
     expect(ep.logPartition).toBeCloseTo(bp.logPartition, 8)
-    const damped = P.expectationPropagation(grid, { damping: 0.5, tol: 1e-12, maxIter: 2000 })
+    const damped = P.expectationPropagation(grid, { damping: 0.5, tol: 1e-12, maxIterations: 2000 })
     expect(P.factorValues(damped.marginals['s_1_1'] as P.Factor)[1]).toBeCloseTo(
       P.factorValues(bp.marginals['s_1_1'] as P.Factor)[1] ?? 0,
       9,
@@ -25,7 +25,7 @@ describe('discrete expectation propagation', () => {
   })
 
   it('runs power EP and stays exact on a tree for any power', () => {
-    const half = P.expectationPropagation(grid, { power: 0.5, maxIter: 2000 })
+    const half = P.expectationPropagation(grid, { power: 0.5, maxIterations: 2000 })
     expect(half.converged).toBe(true)
     expect(Number.isNaN(half.logPartition)).toBe(true)
     const exact = P.junctionTreeMarginals(grid)

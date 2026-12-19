@@ -563,7 +563,7 @@ export function labelPropagationAlgorithm(
  * result depends on the random order (the seed or key makes it reproducible).
  *
  * @param g - The graph.
- * @param options - `weighted` (default false), `maxIter` (default 100 sweeps), and the seed, key and tracing.
+ * @param options - `weighted` (default false), `maxIterations` (default 100 sweeps), and the seed, key and tracing.
  * @returns The partition.
  * @concept community-detection
  * @index function Communities by asynchronous label propagation.
@@ -575,11 +575,11 @@ export function labelPropagationAlgorithm(
  */
 export function labelPropagation(
   g: Graph,
-  options: { readonly weighted?: boolean; readonly maxIter?: number } & GraphRunOptions = {},
+  options: { readonly weighted?: boolean; readonly maxIterations?: number } & GraphRunOptions = {},
 ): Partition {
-  const { weighted, maxIter = 100, ...run } = options
+  const { weighted, maxIterations = 100, ...run } = options
   const algorithm = labelPropagationAlgorithm(g, weighted === undefined ? {} : { weighted })
-  return partitionFromLabels(runAlgorithm(algorithm, { ...run, maxSteps: maxIter }).state.labels)
+  return partitionFromLabels(runAlgorithm(algorithm, { ...run, maxSteps: maxIterations }).state.labels)
 }
 
 /** The state of Girvan-Newman: the edges still present and the partitions found so far. */

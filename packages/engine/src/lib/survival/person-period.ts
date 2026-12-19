@@ -207,7 +207,7 @@ export interface DiscreteHazardHyper extends DiscreteHazardProblemOptions {
    * about 1e-10 in the gradient). */
   readonly solver: SpaceValue
   /** The step budget of the solver (default 100). */
-  readonly maxIter: number
+  readonly maxIterations: number
 }
 
 /** A fitted discrete-time hazard model: interval effects `alpha` and covariate coefficients `beta` on the link scale. */
@@ -230,7 +230,7 @@ export interface DiscreteHazardFit {
  * covariates and a logit link, `alpha_k` is the logit of the life-table hazard `d_k / n_k`.
  *
  * @param rows - The rows from {@link personPeriod}.
- * @param hyper - `link`, `intervals`, `ridge`, `intervalRidge`, `solver` and `maxIter`.
+ * @param hyper - `link`, `intervals`, `ridge`, `intervalRidge`, `solver` and `maxIterations`.
  * @param run - Run options (`key`, `tracer`, `policy`, `parent`) to record the solver's steps.
  * @returns The fit.
  * @index function Discrete-time hazard regression on person-period rows, logit or cloglog.
@@ -250,7 +250,11 @@ export function discreteHazard(
   const solver = hyper.solver ?? { kind: 'newton', gradTol: 1e-8 }
   const problem = discreteHazardProblem(rows, hyper)
   const key: Key = resolveKey(run, 'discreteHazard')
-  const result = runAlgorithm(declaredSolver(problem, solver, key), { ...run, key, maxSteps: hyper.maxIter ?? 100 })
+  const result = runAlgorithm(declaredSolver(problem, solver, key), {
+    ...run,
+    key,
+    maxSteps: hyper.maxIterations ?? 100,
+  })
   const theta = smoothSolvers.params(solver, result.state).x
   return {
     link: hyper.link ?? 'logit',

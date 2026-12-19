@@ -1704,7 +1704,7 @@ export interface MeanShiftHyper {
   /** The kernel bandwidth (`null`: {@link estimateBandwidth}). */
   readonly bandwidth: number | null
   readonly kernel: 'flat' | 'gaussian'
-  readonly maxIter: number
+  readonly maxIterations: number
   /** Give every row the nearest mode (`true`), or leave rows farther than a bandwidth from every mode unlabelled. */
   readonly clusterAll: boolean
 }
@@ -1738,7 +1738,7 @@ export const meanShift: EstimatorFactory<
   >({
     name: 'cluster/mean-shift',
     kind: 'clusterer',
-    defaults: { bandwidth: null, kernel: 'flat', maxIter: 300, clusterAll: true },
+    defaults: { bandwidth: null, kernel: 'flat', maxIterations: 300, clusterAll: true },
     // With `bandwidth: null` (estimated from the data, the default) the width is not a knob of the space.
     hyperSpace: (h) =>
       dict(
@@ -1747,7 +1747,7 @@ export const meanShift: EstimatorFactory<
           : { bandwidth: real(0.05, 10, { log: true, default: h.bandwidth, label: 'bandwidth' }) },
       ),
     algorithm: (data, h) => meanShiftAlgorithm(data.x, undefined, h.bandwidth ?? estimateBandwidth(data.x), h.kernel),
-    maxSteps: (h) => h.maxIter,
+    maxSteps: (h) => h.maxIterations,
     params: (s, data, h) => {
       const m = matrixView(data.x, 'meanShift')
       const bandwidth = h.bandwidth ?? estimateBandwidth(data.x)
@@ -1772,5 +1772,5 @@ export const meanShift: EstimatorFactory<
       ),
     verbs: (_p, _h, chain) => predictVerbs(chain),
   }),
-  { bandwidth: 'number', kernel: ['flat', 'gaussian'], maxIter: 'number', clusterAll: 'boolean' },
+  { bandwidth: 'number', kernel: ['flat', 'gaussian'], maxIterations: 'number', clusterAll: 'boolean' },
 )

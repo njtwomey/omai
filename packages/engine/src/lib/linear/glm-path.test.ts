@@ -90,7 +90,7 @@ describe('glmPath', () => {
   })
   it('each fit satisfies the optimality conditions of the penalised Poisson likelihood (statsmodels stops near 1e-4)', () => {
     const alphas = [0.15, 0.05, 0.01]
-    const path = glmPath({ x, y }, { family: 'poisson', alphas, standardise: false, tol: 1e-12, maxIter: 500 })
+    const path = glmPath({ x, y }, { family: 'poisson', alphas, standardise: false, tol: 1e-12, maxIterations: 500 })
     alphas.forEach((alpha, i) => {
       const mu = x.map((r) =>
         Math.exp((path.intercepts[i] ?? 0) + r.reduce((a, v, j) => a + v * (path.coefs[j]?.[i] ?? 0), 0)),

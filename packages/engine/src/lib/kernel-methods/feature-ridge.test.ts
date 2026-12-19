@@ -96,7 +96,7 @@ describe('the solver slot of the feature ridge', () => {
       const other = approximateKernelRidge({
         ...base,
         solver: smoothSolverConfig({ ...solver, gradTol: 1e-10 }),
-        maxIter: 2000,
+        maxIterations: 2000,
       }).fit({ x, y })
       const a = toFlat(closed.predict(xt))
       const b = toFlat(other.predict(xt))
@@ -109,7 +109,7 @@ describe('the solver slot of the feature ridge', () => {
       nComponents: 8,
       alpha: 0.5,
       solver: smoothSolverConfig({ kind: 'lbfgs' }),
-      maxIter: 50,
+      maxIterations: 50,
     })
     const fit = est.withObservables({ fit: { 'solver/objective': true, 'solver/gradient': true } }).fit({ x, y })
     expect(fit.observed['solver/objective'].values.shape[0]).toBeGreaterThan(0)

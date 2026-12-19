@@ -27,7 +27,7 @@ describe('miniBatchNmfAlgorithm against scikit-learn MiniBatchNMF', () => {
             batchSize: num(p, 'batchSize'),
             tol: num(p, 'tol'),
             maxNoImprovement: noImprovement < 0 ? null : noImprovement,
-            maxIter: num(p, 'maxIter'),
+            maxIterations: num(p, 'maxIter'),
             alphaW: num(p, 'alphaW'),
             alphaH: num(p, 'alphaH'),
             l1Ratio: num(p, 'l1Ratio'),

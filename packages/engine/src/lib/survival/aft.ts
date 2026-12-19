@@ -254,7 +254,7 @@ export interface AftHyper {
   /** The solver, a value of `smoothSolvers.space` (default Newton to a gradient tolerance of 1e-10). */
   readonly solver: SpaceValue
   /** The step budget of the solver (default 200). */
-  readonly maxIter: number
+  readonly maxIterations: number
   /** The confidence level of the intervals (default 0.95). */
   readonly level: number
 }
@@ -264,7 +264,7 @@ export const aftDefaults: AftHyper = {
   distribution: 'weibull',
   fitIntercept: true,
   solver: { kind: 'newton', gradTol: 1e-10 },
-  maxIter: 200,
+  maxIterations: 200,
   level: 0.95,
 }
 
@@ -334,7 +334,7 @@ export interface AftFit {
  * `WeibullAFTFitter`, `LogNormalAFTFitter` and `LogLogisticAFTFitter`; R's `survreg`).
  *
  * @param data - The data from {@link aftData}.
- * @param hyper - `distribution`, `fitIntercept`, `solver`, `maxIter` and `level`.
+ * @param hyper - `distribution`, `fitIntercept`, `solver`, `maxIterations` and `level`.
  * @param run - Run options (`key`, `tracer`, `policy`, `parent`) to record the solver's steps.
  * @returns The fit.
  * @index function Fit an accelerated failure time model by maximum likelihood.
@@ -354,7 +354,7 @@ export function aft(
   const h = { ...aftDefaults, ...hyper }
   const problem = aftProblem(data, { distribution: h.distribution, fitIntercept: h.fitIntercept })
   const key = resolveKey(run, 'aft')
-  const result = runAlgorithm(declaredSolver(problem, h.solver, key), { ...run, key, maxSteps: h.maxIter })
+  const result = runAlgorithm(declaredSolver(problem, h.solver, key), { ...run, key, maxSteps: h.maxIterations })
   const theta = smoothSolvers.params(h.solver, result.state).x
   const m = problem.dimension
   const info = problem.information(theta)

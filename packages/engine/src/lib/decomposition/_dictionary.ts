@@ -43,7 +43,7 @@ export function encode(x: Rows, dictionary: Rows, c: FitCoding): number[][] {
     algorithm: c.fitAlgorithm,
     alpha: c.alpha,
     positive: c.positiveCode,
-    maxIter: c.codeMaxIter,
+    maxIterations: c.codeMaxIter,
     ...(c.fitNonzeroCoefs === null ? {} : { nNonzeroCoefs: c.fitNonzeroCoefs }),
   }
   return rowsOf(sparseCode(x as number[][], dictionary as number[][], options))

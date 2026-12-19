@@ -49,7 +49,7 @@ describe('parameter learning against pgmpy', () => {
             latent: { h: ['0', '1'] },
             states: Object.fromEntries(init.nodes.filter((n) => n.name !== 'h').map((n) => [n.name, n.states])),
             tol: 0,
-            maxIter: c.params['iterations'] as number,
+            maxIterations: c.params['iterations'] as number,
           })
           expect(r.iterations).toBe(8)
           expectCpts(r.network, want, 1e-10)
@@ -86,7 +86,7 @@ describe('parameter learning', () => {
   it('EM with missing values never decreases the likelihood and handles weights', () => {
     const holes = rows.map((r, i) => (i % 3 === 0 ? { ...r, b: null } : i % 5 === 0 ? { ...r, c: null } : r))
     const rec = recorder()
-    const r = L.expectationMaximisation(truth, holes, { key: key(9), tracer: rec, maxIter: 200 })
+    const r = L.expectationMaximisation(truth, holes, { key: key(9), tracer: rec, maxIterations: 200 })
     expect(r.converged).toBe(true)
     const ll = metricSeries(rec.run(), 'logLikelihood').values.filter((v) => v !== -1)
     for (let i = 1; i < ll.length; i++) expect(ll[i] ?? 0).toBeGreaterThanOrEqual((ll[i - 1] ?? 0) - 1e-9)

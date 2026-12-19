@@ -121,7 +121,7 @@ describe('total-variation denoising', () => {
   it('is the minimiser: no small perturbation lowers |u - x|^2 / 2 + weight TV(u), and a flat image is a fixed point', () => {
     const weight = 0.1
     const x = toFlat(grey)
-    const u = toFlat(V.denoiseTvChambolle(grey, { weight, eps: 1e-7, maxIter: 2000 }))
+    const u = toFlat(V.denoiseTvChambolle(grey, { weight, eps: 1e-7, maxIterations: 2000 }))
     const energy = (v: readonly number[]): number =>
       v.reduce((a, b, i) => a + 0.5 * (b - (x[i] as number)) ** 2, 0) + weight * total(v, 20, 24)
     const base = energy(u)
@@ -133,9 +133,9 @@ describe('total-variation denoising', () => {
   })
 
   it('denoises a colour image channel by channel', () => {
-    const colour = V.denoiseTvChambolle(rgb, { weight: 0.3, maxIter: 30 })
+    const colour = V.denoiseTvChambolle(rgb, { weight: 0.3, maxIterations: 30 })
     expect(colour.shape).toEqual([12, 13, 3])
-    const planes = V.splitChannels(rgb).map((p) => toFlat(V.denoiseTvChambolle(p, { weight: 0.3, maxIter: 30 })))
+    const planes = V.splitChannels(rgb).map((p) => toFlat(V.denoiseTvChambolle(p, { weight: 0.3, maxIterations: 30 })))
     const got = toFlat(colour)
     for (let ch = 0; ch < 3; ch++)
       for (const [i, v] of (planes[ch] as number[]).entries()) expect(got[i * 3 + ch] as number).toBeCloseTo(v, 12)
@@ -273,7 +273,7 @@ describe('inpainting', () => {
 
   it('leaves the pixels outside the mask as they are, and fills the rest harmonically: every filled pixel is the mean of its neighbours', () => {
     const mask = maskOf(20, 24, (i) => i % 24 > 8 && i % 24 < 13 && i > 100 && i < 300)
-    const out = toFlat(V.inpaint(grey, mask, { maxIter: 5000 }))
+    const out = toFlat(V.inpaint(grey, mask, { maxIterations: 5000 }))
     const x = toFlat(grey)
     const m = toFlat(mask)
     for (let y = 0; y < 20; y++)
@@ -309,14 +309,14 @@ describe('inpainting', () => {
       V.inpaint(
         ramp,
         maskOf(1, 5, (i) => i === 2 || i === 3),
-        { maxIter: 2000 },
+        { maxIterations: 2000 },
       ),
     )
     for (const [i, v] of filled.entries()) expect(v).toBeCloseTo(i / 4, 6)
     const column = maskOf(12, 13, (i) => i % 13 === 4)
-    const colour = V.inpaint(rgb, column, { maxIter: 40 })
+    const colour = V.inpaint(rgb, column, { maxIterations: 40 })
     expect(colour.shape).toEqual([12, 13, 3])
-    const planes = V.splitChannels(rgb).map((p) => toFlat(V.inpaint(p, column, { maxIter: 40 })))
+    const planes = V.splitChannels(rgb).map((p) => toFlat(V.inpaint(p, column, { maxIterations: 40 })))
     const got = toFlat(colour)
     for (let ch = 0; ch < 3; ch++)
       for (const [i, v] of (planes[ch] as number[]).entries()) expect(got[i * 3 + ch] as number).toBeCloseTo(v, 12)

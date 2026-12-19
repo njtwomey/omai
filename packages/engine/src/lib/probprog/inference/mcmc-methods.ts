@@ -394,12 +394,12 @@ function gaussianPriors(a: ProgramAnalysis): { readonly ok: boolean; readonly re
  * ```
  */
 export function ellipticalSliceMethod(model: MethodModel, options: { readonly name?: string } = {}): McmcMethod {
-  type T = { readonly maxIter: number }
+  type T = { readonly maxIterations: number }
   return mcmcMethodOf<T>(
     {
       name: 'elliptical-slice',
       description: 'elliptical slice sampling for Gaussian-prior latents, one transition of every chain per step',
-      knobs: dict({ maxIter: int(1, 10000, { default: 100, label: 'most angle proposals' }) }),
+      knobs: dict({ maxIterations: int(1, 10000, { default: 100, label: 'most angle proposals' }) }),
       check: (a) => {
         if (!isProgramAnalysis(a)) {
           for (const n of a.nodes.filter((x) => x.kind === 'latent')) {
@@ -452,8 +452,8 @@ export function ellipticalSliceMethod(model: MethodModel, options: { readonly na
         const logLikelihood = (u: Float64Array): number => um.logDensity.logDensity(u) - logPrior(u)
         return fixedPlan<T>(
           b,
-          { maxIter: num(b.config, 'maxIter') },
-          (t) => ellipticalSlice(logLikelihood, { mean, covariance: cov }, dim, { maxIter: t.maxIter }),
+          { maxIterations: num(b.config, 'maxIterations') },
+          (t) => ellipticalSlice(logLikelihood, { mean, covariance: cov }, dim, { maxIterations: t.maxIterations }),
           (t) => ({ ...t }),
         )
       },

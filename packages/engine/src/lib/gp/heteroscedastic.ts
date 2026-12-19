@@ -314,7 +314,7 @@ export interface HeteroscedasticGpHyper {
   readonly optimise: boolean
   readonly tol: number
   /** The most EM rounds. */
-  readonly maxIter: number
+  readonly maxIterations: number
 }
 
 /** The fitted parameters of {@link heteroscedasticGp}: plain JSON. */
@@ -449,11 +449,12 @@ export const heteroscedasticGp: EstimatorFactory<
       alpha: 0.1,
       optimise: true,
       tol: 1e-4,
-      maxIter: 200,
+      maxIterations: 200,
     },
-    hyperSpace: (h) => dict({ maxIter: int(1, Math.max(500, h.maxIter), { default: h.maxIter, label: 'rounds' }) }),
+    hyperSpace: (h) =>
+      dict({ maxIterations: int(1, Math.max(500, h.maxIterations), { default: h.maxIterations, label: 'rounds' }) }),
     algorithm: (data, h) => heteroscedasticGpAlgorithm(data, h),
-    maxSteps: (h) => h.maxIter,
+    maxSteps: (h) => h.maxIterations,
     params: (s, data): HeteroscedasticGpParams => {
       const p = prepare(data)
       return {
@@ -495,5 +496,5 @@ export const heteroscedasticGp: EstimatorFactory<
       }
     },
   }),
-  { kernel: 'any', noiseKernel: 'any', alpha: 'number', optimise: 'boolean', tol: 'number', maxIter: 'number' },
+  { kernel: 'any', noiseKernel: 'any', alpha: 'number', optimise: 'boolean', tol: 'number', maxIterations: 'number' },
 )

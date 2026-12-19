@@ -22,7 +22,7 @@ const corpus = fc
 const fit = (x: number[][], start: number[][], k: number) =>
   latentDirichletAllocation({
     nComponents: k,
-    maxIter: 4,
+    maxIterations: 4,
     componentsInit: start,
     docInit: 'constant',
     meanChangeTol: 1e-8,

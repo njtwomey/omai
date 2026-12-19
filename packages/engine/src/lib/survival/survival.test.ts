@@ -212,14 +212,14 @@ describe('Cox proportional hazards', () => {
       { ...base('bfgs'), gradTol: 1e-9 },
       { ...base('conjugateGradient'), gradTol: 1e-9 },
     ]) {
-      const fit = S.coxPh(data, { solver: config as never, maxIter: 500 })
+      const fit = S.coxPh(data, { solver: config as never, maxIterations: 500 })
       near(fit.beta, reference.beta, 1e-5)
       expect(fit.logLikelihood).toBeCloseTo(reference.logLikelihood, 8)
     }
     // The stochastic gradient mode (Adam over the whole set) gets there more slowly, to a looser tolerance.
     const adam = S.coxPh(data, {
       solver: { ...base('gradient'), learningRate: 0.05, optimiser: { kind: 'adam' }, gradTol: 1e-6 } as never,
-      maxIter: 4000,
+      maxIterations: 4000,
     })
     near(adam.beta, reference.beta, 2e-2)
   })
@@ -321,14 +321,14 @@ describe('accelerated failure time models', () => {
       { ...base('lbfgs'), gradTol: 1e-9 },
       { ...base('bfgs'), gradTol: 1e-9 },
     ]) {
-      const fit = S.aft(data, { distribution: 'loglogistic', solver: config as never, maxIter: 1000 })
+      const fit = S.aft(data, { distribution: 'loglogistic', solver: config as never, maxIterations: 1000 })
       near(fit.theta, reference.theta, 1e-4)
       expect(fit.logLikelihood).toBeCloseTo(reference.logLikelihood, 6)
     }
     const adam = S.aft(data, {
       distribution: 'loglogistic',
       solver: { ...base('gradient'), learningRate: 0.02, optimiser: { kind: 'adam' }, gradTol: 1e-6 } as never,
-      maxIter: 6000,
+      maxIterations: 6000,
     })
     near(adam.theta, reference.theta, 5e-2)
   })

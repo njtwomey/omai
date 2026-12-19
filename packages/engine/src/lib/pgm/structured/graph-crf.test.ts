@@ -362,8 +362,8 @@ describe('approximate inference on a loopy graph', () => {
   it('the belief-propagation and tree-reweighted gradients are consistent with their own objectives at a fixed point', () => {
     const y = [0, 1, 1, 0, 1, 0, 0, 1, 1]
     for (const options of [
-      { inference: 'bp', bp: { damping: 0.3, tol: 1e-13, maxIter: 2000 } },
-      { inference: 'trw', trw: { tol: 1e-13, maxIter: 5000 } },
+      { inference: 'bp', bp: { damping: 0.3, tol: 1e-13, maxIterations: 2000 } },
+      { inference: 'trw', trw: { tol: 1e-13, maxIterations: 5000 } },
     ] as const) {
       const oracle = graphOracle(model, options)
       const f = (v: Float64Array): number => nll(oracle, [{ x: grid, y }], v).value

@@ -168,7 +168,7 @@ export const modelWorkloads: readonly Workload[] = [
       const { relevanceVectorMachine } = await use('gp')
       const { x, y } = await curve(use, 200, 1)
       return () => {
-        const f = relevanceVectorMachine({ maxIter: 40 }).fit({ x, y })
+        const f = relevanceVectorMachine({ maxIterations: 40 }).fit({ x, y })
         return { pred: f.predict(x), relevant: f.params.relevant }
       }
     },

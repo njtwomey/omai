@@ -72,7 +72,7 @@ function run(n: number, kind: Kind, terms: GamHyper['terms'], extra: Partial<Gam
   const problem = gamProblem(x, y, hyper)
   const algorithm = outer ? gamOuterAlgorithm(problem, hyper) : gamAlgorithm(problem, hyper)
   // The first state is the start; every later one is the state after a step.
-  const states = Array.from(iterate(algorithm, { maxSteps: hyper.maxIter }), (item) => item.state)
+  const states = Array.from(iterate(algorithm, { maxSteps: hyper.maxIterations }), (item) => item.state)
   return {
     problem,
     state: states.at(-1) as GamState,

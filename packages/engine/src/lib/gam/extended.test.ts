@@ -54,7 +54,7 @@ describe('the criterion of the extended outer iteration', () => {
     ]) {
       const fit = innerExtendedFit(model, S, [Math.log(15)], {
         solver: solverConfigOf(smoothSolvers, solver),
-        maxIter: 600,
+        maxIterations: 600,
       })
       fit.beta.forEach((b, j) => {
         expect(b, `${solver.kind} ${j}`).toBeCloseTo(reference.beta[j] ?? 0, 4)

@@ -7,7 +7,7 @@ goldenSuite('neighbourhood selection and CLIME against scikit-learn and scipy', 
   coefficients: ([x], o) => {
     const p = (toArray(x) as number[][])[0]?.length ?? 0
     const run = runAlgorithm(
-      neighbourhoodSelectionAlgorithm(x, { penalty: o['penalty'] as number, tol: 1e-14, maxIter: 100_000 }),
+      neighbourhoodSelectionAlgorithm(x, { penalty: o['penalty'] as number, tol: 1e-14, maxIterations: 100_000 }),
       {
         maxSteps: p,
       },

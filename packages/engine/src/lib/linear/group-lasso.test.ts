@@ -86,7 +86,7 @@ describe('group lasso', () => {
       alpha: 0.05,
       l1Ratio: 1,
       tol: 1e-12,
-      maxIter: 100000,
+      maxIterations: 100000,
       solver: 'coordinate-descent',
     }).fit({ x, y })
     f.params.coef.forEach((v, j) => {
@@ -96,7 +96,7 @@ describe('group lasso', () => {
   })
 
   it('reaches the same solution with block steps and with FISTA, with a ridge term', () => {
-    const o = { groups, alpha: 0.05, ridge: 0.1, tol: 1e-10, maxIter: 20000 }
+    const o = { groups, alpha: 0.05, ridge: 0.1, tol: 1e-10, maxIterations: 20000 }
     const a = groupLasso({ ...o, solver: 'bcd' }).fit({ x, y }).params
     const b = groupLasso({ ...o, solver: 'fista' }).fit({ x, y }).params
     a.coef.forEach((v, j) => {
@@ -195,7 +195,7 @@ describe('multi-task lasso', () => {
       alpha: 0.05,
       l1Ratio: 1,
       tol: 1e-12,
-      maxIter: 100000,
+      maxIterations: 100000,
       solver: 'coordinate-descent',
     }).fit({ x, y: one.map((r) => r[0] ?? 0) })
     m.coef[0]?.forEach((v, j) => {
@@ -239,7 +239,7 @@ describe('the group lasso path', () => {
 
   it('with singleton groups is the lasso path (scikit-learn enet_path through enetPath)', () => {
     const alphas = [0.5, 0.2, 0.05, 0.01]
-    const lasso = enetPath({ x, y }, { alphas, tol: 1e-14, maxIter: 100_000 })
+    const lasso = enetPath({ x, y }, { alphas, tol: 1e-14, maxIterations: 100_000 })
     const grouped = groupLassoPath({ x, y }, { alphas })
     for (const [i, row] of grouped.coefs.entries()) {
       for (const [j, v] of row.entries()) expect(v).toBeCloseTo(lasso.coefs[i]?.[j] ?? 0, 7)

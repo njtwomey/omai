@@ -356,7 +356,7 @@ interface PlacementSetup {
   readonly X: Float64Array
   readonly method: 'YT' | 'KNV0'
   readonly rtol: number
-  readonly maxIter: number
+  readonly maxIterations: number
 }
 
 /** Everything before the sweeps: the poles, the bases of range(B) and its complement, the kernels and the initial X. */
@@ -375,7 +375,7 @@ function placementSetup(a: TensorLike, b: TensorLike, poles: readonly Pole[], op
   }
   const method = options.method ?? 'YT'
   const rtol = options.rtol ?? 1e-3
-  const maxIter = options.maxIterations ?? 30
+  const maxIterations = options.maxIterations ?? 30
   // B = u0 z with u0 an orthonormal basis of range(B) and u1 of its complement.
   const { q, r } = qr(Bt)
   const u0 = Float64Array.from(primalOf(q).data)
@@ -389,7 +389,7 @@ function placementSetup(a: TensorLike, b: TensorLike, poles: readonly Pole[], op
   const X = new Float64Array(n * n)
   if (rankB === n) {
     for (let i = 0; i < n; i++) X[i * n + i] = 1
-    return { A, Bt, n, m, ps, rankB, u0r, zr, kernels, X, method, rtol, maxIter }
+    return { A, Bt, n, m, ps, rankB, u0r, zr, kernels, X, method, rtol, maxIterations }
   }
   const { basis: u1, cols: r1 } = complement(u0r, n, rankB)
   for (let j = 0; j < n; j++) {
@@ -422,7 +422,7 @@ function placementSetup(a: TensorLike, b: TensorLike, poles: readonly Pole[], op
       j += 1
     }
   }
-  return { A, Bt, n, m, ps, rankB, u0r, zr, kernels, X, method, rtol, maxIter }
+  return { A, Bt, n, m, ps, rankB, u0r, zr, kernels, X, method, rtol, maxIterations }
 }
 
 /** The gain, achieved poles and the rest of the result, from the setup and the eigenvector matrix the sweeps reached. */
@@ -556,10 +556,10 @@ export function placeAlgorithm(
       }
       return { X, iterations: st.iterations + 1, rtol: curRtol, stop }
     },
-    done: (st) => (st.stop ? 'converged' : st.iterations >= S.maxIter ? 'completed' : undefined),
+    done: (st) => (st.stop ? 'converged' : st.iterations >= S.maxIterations ? 'completed' : undefined),
     reason: (st, _t, status) => {
       if (status === 'completed')
-        return `all ${S.maxIter} sweeps done, the determinant still changing by more than rtol`
+        return `all ${S.maxIterations} sweeps done, the determinant still changing by more than rtol`
       if (status !== 'converged') return undefined
       if (st.iterations === 0) return 'the poles are placed with no sweeps to run'
       return toleranceStop('the relative change of the determinant fell below rtol', st.rtol, S.rtol)

@@ -102,7 +102,7 @@ export interface GpClassifierHyper {
   /** The solver stops when its gradient (the projected one, for L-BFGS-B) falls below this. */
   readonly gradTol: number
   /** The most solver iterations of one run. */
-  readonly maxIter: number
+  readonly maxIterations: number
   /** How the approximate likelihood is maximised: a value of `boundedSolvers.space` (default L-BFGS-B); `gradTol` is its tolerance. */
   readonly solver?: SpaceValue
   /** The most Newton iterations (Laplace) or sweeps over the sites (EP) of one posterior. */
@@ -436,7 +436,7 @@ export const gpClassifier: EstimatorFactory<
       bounds: [1e-5, 1e5],
       gradTol: 1e-5,
       solver: defaultSearchSolver,
-      maxIter: 200,
+      maxIterations: 200,
       maxInner: 100,
       tol: 1e-10,
       predictive: 'approximate',
@@ -468,7 +468,7 @@ export const gpClassifier: EstimatorFactory<
         optimise: h.optimise,
         gradTol: h.gradTol,
         ...(h.solver === undefined ? {} : { solver: h.solver }),
-        maxIter: h.maxIter,
+        maxIterations: h.maxIterations,
         starts: (k) => {
           const first = Array.from(toFlat(thetaOf(h.kernel)))
           const out = [first]
@@ -561,7 +561,7 @@ export const gpClassifier: EstimatorFactory<
     },
     maxSteps: (h, data) => {
       const n = matrixView(data.x, WHO).n
-      return (h.restarts + 1) * h.maxIter + (h.method === 'ep' ? h.maxInner * n : h.maxInner) + 2
+      return (h.restarts + 1) * h.maxIterations + (h.method === 'ep' ? h.maxInner * n : h.maxInner) + 2
     },
     params: (s, data, h) => {
       const p = prepare(data, h)
@@ -626,7 +626,7 @@ export const gpClassifier: EstimatorFactory<
     restarts: 'number',
     bounds: 'any',
     gradTol: 'number',
-    maxIter: 'number',
+    maxIterations: 'number',
     solver: 'any',
     maxInner: 'number',
     tol: 'number',

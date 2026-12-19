@@ -249,7 +249,7 @@ export interface TemperingOptions {
   /** The tolerance on the ESS gap of the bisection (default 1e-4, as BlackJAX). */
   readonly tol?: number
   /** The most bisection steps (default 100). */
-  readonly maxIter?: number
+  readonly maxIterations?: number
 }
 
 /**
@@ -283,7 +283,7 @@ export function nextTemperature(
     throw new OmaiError('value', 'nextTemperature: temperature must lie in [0, 1]')
   if (!(target > 0 && target < 1)) throw new OmaiError('value', 'nextTemperature: targetEss must lie in (0, 1)')
   const tol = options.tol ?? 1e-4
-  const maxIter = options.maxIter ?? 100
+  const maxIterations = options.maxIterations ?? 100
   const l = Float64Array.from(toFlat(asTensor(logLikelihoods) as Tensor))
   const goal = Math.log(l.length * target)
   const f = (delta: number): number => logEss(l.map((v) => finiteOf(delta * v))) - goal
@@ -294,7 +294,7 @@ export function nextTemperature(
   let b = maxDelta
   let fa = f(0)
   if (!(fa > 0)) return temperature
-  for (let i = 0; i < maxIter && fa - fb > tol; i++) {
+  for (let i = 0; i < maxIterations && fa - fb > tol; i++) {
     const mid = 0.5 * (a + b)
     const fm = f(mid)
     if (fm < 0) {
@@ -583,7 +583,7 @@ export function smcSampler(
   logLikelihood: (x: Float64Array) => number,
   options: SMCOptions & { readonly maxStages?: number } & Partial<Omit<RunOptions, 'maxSteps' | 'start'>> = {},
 ): SMCResult {
-  const { maxStages, numParticles, resampling, mcmcSteps, move, targetEss, tol, maxIter, ...run } = options
+  const { maxStages, numParticles, resampling, mcmcSteps, move, targetEss, tol, maxIterations, ...run } = options
   const algorithm = smcAlgorithm(prior, logLikelihood, {
     ...(numParticles === undefined ? {} : { numParticles }),
     ...(resampling === undefined ? {} : { resampling }),
@@ -591,7 +591,7 @@ export function smcSampler(
     ...(move === undefined ? {} : { move }),
     ...(targetEss === undefined ? {} : { targetEss }),
     ...(tol === undefined ? {} : { tol }),
-    ...(maxIter === undefined ? {} : { maxIter }),
+    ...(maxIterations === undefined ? {} : { maxIterations }),
   })
   const temperatures: number[] = [0]
   const recording: Algorithm<SMCState> = {

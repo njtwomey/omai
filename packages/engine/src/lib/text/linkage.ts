@@ -387,10 +387,10 @@ export function fellegiSunterAlgorithm(
 export function fellegiSunter(
   vectors: readonly Int32Array[],
   levels: readonly number[],
-  options: { readonly lambda?: number; readonly tol?: number; readonly maxIter?: number } & TraceTarget = {},
+  options: { readonly lambda?: number; readonly tol?: number; readonly maxIterations?: number } & TraceTarget = {},
 ): { readonly model: FellegiSunterModel; readonly logLikelihood: number; readonly iterations: number } {
   const r = runAlgorithm(fellegiSunterAlgorithm(vectors, levels, options), {
-    maxSteps: options.maxIter ?? 500,
+    maxSteps: options.maxIterations ?? 500,
     seed: 0,
     ...traceTarget(options),
   })

@@ -58,7 +58,7 @@ export interface SvrHyper {
   readonly coef0: number
   readonly tol: number
   readonly selection: 'second-order' | 'first-order'
-  readonly maxIter: number
+  readonly maxIterations: number
   /** `epsilonInsensitive` (libsvm's) or `squaredEpsilonInsensitive` (the L2-loss SVR, whose primal is smooth; the epsilon form only). */
   readonly loss: SvrLoss
   /**
@@ -228,7 +228,7 @@ export const svr: EstimatorFactory<
       coef0: 0,
       tol: 1e-3,
       selection: 'second-order',
-      maxIter: 200_000,
+      maxIterations: 200_000,
       loss: 'epsilonInsensitive',
       solver: solverConfigOf(svrSolvers, { kind: 'smo' }),
     },
@@ -257,7 +257,7 @@ export const svr: EstimatorFactory<
       }
       return regressionAlgorithm<SvmPath | 'solver/pair'>('svr', config, dualOf, smooth, h.tol)
     },
-    maxSteps: (h) => h.maxIter,
+    maxSteps: (h) => h.maxIterations,
     params: (s, data, h) => {
       const m = matrixView(data.x, WHO)
       const supportIndex = s.live.coef.flatMap((c, i) => (c !== 0 ? [i] : []))
@@ -329,7 +329,7 @@ export const svr: EstimatorFactory<
     coef0: 'number',
     tol: 'number',
     selection: ['second-order', 'first-order'],
-    maxIter: 'number',
+    maxIterations: 'number',
     loss: ['epsilonInsensitive', 'squaredEpsilonInsensitive'],
     solver: 'any',
   },
@@ -368,7 +368,7 @@ export const nuSvr: EstimatorFactory<
   coef0: 'number',
   tol: 'number',
   selection: ['second-order', 'first-order'],
-  maxIter: 'number',
+  maxIterations: 'number',
   loss: ['epsilonInsensitive', 'squaredEpsilonInsensitive'],
   solver: 'any',
 })

@@ -66,7 +66,7 @@ export interface ObliqueOptions {
   /** Stop when the projected gradient is below this (oblimin and geomin; default 1e-6). */
   readonly tol?: number
   /** The most steps (default 1000). */
-  readonly maxIter?: number
+  readonly maxIterations?: number
 }
 
 /** The state of {@link obliqueRotationAlgorithm}. */
@@ -247,7 +247,7 @@ export function obliqueRotationAlgorithm(
   }
   const sweep = (s: ObliqueState): ObliqueState => {
     const current = matmul(a, s.rotation)
-    const turned = rotateLoadings(current, 'varimax', { algorithm: 'pairwise', maxIter: 1, returnDetails: true })
+    const turned = rotateLoadings(current, 'varimax', { algorithm: 'pairwise', maxIterations: 1, returnDetails: true })
     const rotation = matmul(s.rotation, turned.rotation) as Tensor
     // A sweep that turns by nothing: every entry of its matrix is that of the identity.
     const moved = item(max(abs(sub(turned.rotation, identity))))
@@ -370,7 +370,7 @@ export interface ObliqueRotation {
   readonly criterion: number
   /** Steps taken. */
   readonly iterations: number
-  /** Whether the run met its stop (false: it ran out of `maxIter`). */
+  /** Whether the run met its stop (false: it ran out of `maxIterations`). */
   readonly converged: boolean
 }
 
@@ -400,7 +400,7 @@ export function obliqueRotation(
 ): ObliqueRotation {
   const algorithm = obliqueRotationAlgorithm(loadings, method, options)
   const result = runAlgorithm(algorithm, {
-    maxSteps: options.maxIter ?? 1000,
+    maxSteps: options.maxIterations ?? 1000,
     ...(options.tracer === undefined ? {} : { tracer: options.tracer }),
   })
   const s = result.state

@@ -393,7 +393,7 @@ export interface ApproximateRidgeHyper {
   /** `'closed-form'` (the normal equations, default) or a value of `smoothSolvers.space`. */
   readonly solver: SolverChoice
   readonly tol: number
-  readonly maxIter: number
+  readonly maxIterations: number
 }
 
 /** The recipe of a drawn map, plain JSON. */
@@ -443,7 +443,7 @@ const DEFAULTS: ApproximateRidgeHyper = {
   fitIntercept: false,
   solver: 'closed-form',
   tol: 1e-9,
-  maxIter: 200,
+  maxIterations: 200,
 }
 
 function mapOf(recipe: FeatureMapRecipe, h: ApproximateRidgeHyper): FeatureMap {
@@ -547,7 +547,7 @@ function featureChain(
  * switches on the objective and gradient of the solve, and for a query what each feature adds; {@link ridgeGap} measures
  * the approximation against exact kernel ridge.
  *
- * @param hyper - `features`, `nComponents`, `kernel`, `alpha`, `fitIntercept`, `solver`, `tol`, `maxIter`.
+ * @param hyper - `features`, `nComponents`, `kernel`, `alpha`, `fitIntercept`, `solver`, `tol`, `maxIterations`.
  * @returns The estimator.
  * @concept kernel-ridge
  * @reference A. Rahimi and B. Recht, Random features for large-scale kernel machines (NeurIPS 2007); C. K. I. Williams
@@ -581,7 +581,7 @@ export function approximateKernelRidge(
     fitIntercept: 'boolean',
     solver: 'any',
     tol: 'number',
-    maxIter: 'number',
+    maxIterations: 'number',
   })
   const who = 'approximateKernelRidge'
   return observable<
@@ -642,7 +642,7 @@ export function approximateKernelRidge(
           observe: (s) => ({ metrics: { objective: s.objective, gradient: s.gradient } }),
         })
       },
-      maxSteps: (h) => (h.solver === 'closed-form' ? 1 : h.maxIter),
+      maxSteps: (h) => (h.solver === 'closed-form' ? 1 : h.maxIterations),
       params: (s, data, h) => {
         const m = matrixView(data.x, who)
         const t = targetRows(data.y ?? [], who)

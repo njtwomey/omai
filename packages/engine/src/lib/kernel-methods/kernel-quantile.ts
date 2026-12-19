@@ -144,7 +144,7 @@ export interface KernelExpectileHyper extends KernelOptions {
   /** `'irls'` (iteratively reweighted kernel ridge, default) or a value of `smoothSolvers.space`. */
   readonly solver: SolverChoice
   readonly tol: number
-  readonly maxIter: number
+  readonly maxIterations: number
 }
 
 /** The state of {@link kernelExpectileRegression}: the dual weights. */
@@ -160,7 +160,7 @@ const EXPECTILE_DEFAULTS: KernelExpectileHyper = {
   alpha: 1,
   solver: 'irls',
   tol: 1e-10,
-  maxIter: 100,
+  maxIterations: 100,
 }
 
 /**
@@ -170,7 +170,7 @@ const EXPECTILE_DEFAULTS: KernelExpectileHyper = {
  * slot: iteratively reweighted kernel ridge (`'irls'`, Newton's method for this loss) or any solver of `smoothSolvers`.
  * There is no intercept term, as in kernel ridge.
  *
- * @param hyper - The kernel options, `tau`, `alpha`, `solver`, `tol`, `maxIter`.
+ * @param hyper - The kernel options, `tau`, `alpha`, `solver`, `tol`, `maxIterations`.
  * @returns The estimator.
  * @concept kernel-regression
  * @index estimator Kernel expectile regression.
@@ -199,7 +199,7 @@ export function kernelExpectileRegression(
     alpha: 'number',
     solver: 'any',
     tol: 'number',
-    maxIter: 'number',
+    maxIterations: 'number',
     kernel: 'any',
     gamma: 'any',
     degree: 'number',
@@ -256,7 +256,7 @@ export function kernelExpectileRegression(
           observe: (s) => ({ metrics: { objective: s.objective, gradient: s.gradient } }),
         })
       },
-      maxSteps: (h) => h.maxIter,
+      maxSteps: (h) => h.maxIterations,
       params: (s, data, h) => {
         const { m, resolved } = setup(data, h)
         return {

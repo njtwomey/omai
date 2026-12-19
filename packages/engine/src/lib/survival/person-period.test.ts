@@ -130,7 +130,7 @@ describe('discreteHazard with covariates', () => {
     const fit = discreteHazard(rows, { intervalRidge: 0 })
     const intervals = breaks.length - 1
     const design = rows.map((r) => [...Array.from({ length: intervals }, (_, k) => (k === r.interval ? 1 : 0)), ...r.x])
-    const reference = linearModel({ family: 'binomial', alpha: 0, fitIntercept: false, maxIter: 100 }).fit({
+    const reference = linearModel({ family: 'binomial', alpha: 0, fitIntercept: false, maxIterations: 100 }).fit({
       x: design,
       y: rows.map((r) => r.y),
     })

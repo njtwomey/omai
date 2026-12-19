@@ -232,7 +232,7 @@ export interface MdpSolveOptions {
   /** Stop when the largest value change falls below this (default 1e-12). */
   readonly tol?: number
   /** Iteration cap (default 10000). */
-  readonly maxIter?: number
+  readonly maxIterations?: number
   /** The discount (default the MDP's). */
   readonly gamma?: number
 }
@@ -356,12 +356,12 @@ export function valueIteration(
   mdp: TabularMdp,
   options: MdpSolveOptions & Partial<Omit<RunOptions, 'maxSteps'>> = {},
 ): MdpSolution {
-  const { tol, maxIter, gamma, ...run } = options
+  const { tol, maxIterations, gamma, ...run } = options
   const solver: MdpSolveOptions = {
     ...(tol === undefined ? {} : { tol }),
     ...(gamma === undefined ? {} : { gamma }),
   }
-  const result = runAlgorithm(valueIterationAlgorithm(mdp, solver), { ...run, maxSteps: maxIter ?? 10_000 })
+  const result = runAlgorithm(valueIterationAlgorithm(mdp, solver), { ...run, maxSteps: maxIterations ?? 10_000 })
   const V = Array.from(result.state.V)
   const Q = qFromV(mdp, V, gamma ?? mdp.gamma)
   return { V, Q, policy: greedyPolicy(Q), iterations: result.state.iteration, converged: result.status === 'converged' }
@@ -599,7 +599,7 @@ export function policyEvaluation(
   }
   const { tracer, policy: trace, parent } = options
   const run = runAlgorithm(policyEvaluationAlgorithm(mdp, policy, options), {
-    maxSteps: options.maxIter ?? 100_000,
+    maxSteps: options.maxIterations ?? 100_000,
     ...(tracer === undefined ? {} : { tracer }),
     ...(trace === undefined ? {} : { policy: trace }),
     ...(parent === undefined ? {} : { parent }),
@@ -714,16 +714,16 @@ export function policyIterationAlgorithm(
  */
 export function policyIteration(
   mdp: TabularMdp,
-  options: { readonly policy?: readonly number[]; readonly gamma?: number; readonly maxIter?: number } & Partial<
+  options: { readonly policy?: readonly number[]; readonly gamma?: number; readonly maxIterations?: number } & Partial<
     Omit<RunOptions, 'maxSteps'>
   > = {},
 ): MdpSolution {
-  const { policy, gamma, maxIter, ...run } = options
+  const { policy, gamma, maxIterations, ...run } = options
   const alg = policyIterationAlgorithm(mdp, {
     ...(policy === undefined ? {} : { policy }),
     ...(gamma === undefined ? {} : { gamma }),
   })
-  const result = runAlgorithm(alg, { ...run, maxSteps: maxIter ?? 1000 })
+  const result = runAlgorithm(alg, { ...run, maxSteps: maxIterations ?? 1000 })
   const V = [...result.state.V]
   return {
     V,

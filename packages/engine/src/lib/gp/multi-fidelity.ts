@@ -291,7 +291,7 @@ export function multiFidelityGpAlgorithm(
     upper,
     optimise,
     gradTol: 1e-5,
-    maxIter: 200,
+    maxIterations: 200,
     starts: (key) => {
       const out = [own]
       for (let r = 1; r <= (optimise ? restarts : 0); r++) {
@@ -354,7 +354,7 @@ export interface MultiFidelityGpHyper {
   readonly rho: number
   readonly restarts: number
   /** The most iterations over all runs. */
-  readonly maxIter: number
+  readonly maxIterations: number
 }
 
 /** The fitted parameters of {@link multiFidelityGp}: plain JSON. */
@@ -538,11 +538,11 @@ export const multiFidelityGp: EstimatorFactory<
       optimise: true,
       rho: 1,
       restarts: 3,
-      maxIter: 1000,
+      maxIterations: 1000,
     },
     hyperSpace: (h) => dict({ restarts: int(0, Math.max(10, h.restarts), { default: h.restarts, label: 'restarts' }) }),
     algorithm: (data, h) => multiFidelityGpAlgorithm({ low: h.low, high: { x: data.x, y: data.y ?? [] } }, h),
-    maxSteps: (h) => h.maxIter,
+    maxSteps: (h) => h.maxIterations,
     params: (s, data, h): MultiFidelityGpParams => {
       const p = prepare({ low: h.low, high: { x: data.x, y: data.y ?? [] } })
       const best = currentOf(s)
@@ -591,6 +591,6 @@ export const multiFidelityGp: EstimatorFactory<
     optimise: 'boolean',
     rho: 'number',
     restarts: 'number',
-    maxIter: 'number',
+    maxIterations: 'number',
   },
 )

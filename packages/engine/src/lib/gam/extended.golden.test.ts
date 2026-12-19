@@ -38,7 +38,7 @@ const fixed = (model: ExtendedModel, logLambda: number, aux: readonly number[]) 
 }
 
 const selected = (model: ExtendedModel) => {
-  const fit = fitExtended(model, { ...EXTENDED_DEFAULTS, maxIter: 100 })
+  const fit = fitExtended(model, { ...EXTENDED_DEFAULTS, maxIterations: 100 })
   if (!fit.converged) throw new Error('the extended outer iteration did not converge')
   const ev = fit.evaluation
   return {

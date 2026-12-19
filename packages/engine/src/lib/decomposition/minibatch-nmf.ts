@@ -258,7 +258,7 @@ const mean = (x: Rows): number => sumOf(x) / Math.max(1, x.length * (x[0]?.lengt
 /**
  * The weights of rows for fixed components (scikit-learn's `_solve_W`, the heart of `transform` and of fresh
  * restarts): multiplicative updates of W from the constant `sqrt(mean(x) / k)` until its relative change is at most
- * `tol` or `maxIter` updates have run.
+ * `tol` or `maxIterations` updates have run.
  *
  * @param x - The rows `[n, d]`.
  * @param h - Components `[k, d]`.
@@ -267,7 +267,7 @@ const mean = (x: Rows): number => sumOf(x) / Math.max(1, x.length * (x[0]?.lengt
  * @example
  * ```ts
  * import { solveWeights } from 'omai-engine/decomposition'
- * solveWeights([[2, 4]], [[1, 2]], { maxIter: 200, tol: 1e-9 }).map((r) => r[0].toFixed(4)) // => ['2.0000']
+ * solveWeights([[2, 4]], [[1, 2]], { maxIterations: 200, tol: 1e-9 }).map((r) => r[0].toFixed(4)) // => ['2.0000']
  * ```
  */
 export function solveWeights(
@@ -277,7 +277,7 @@ export function solveWeights(
     readonly betaLoss?: BetaLoss
     readonly alphaW?: number
     readonly l1Ratio?: number
-    readonly maxIter: number
+    readonly maxIterations: number
     readonly tol: number
   },
 ): number[][] {
@@ -297,7 +297,7 @@ function countedWeights(
   let w: number[][] = x.map(() => new Array<number>(k).fill(avg))
   let previous = w
   let iterations = 0
-  while (iterations < options.maxIter) {
+  while (iterations < options.maxIterations) {
     w = updateW(x, w, h, beta, l1W, l2W)
     iterations++
     if (options.tol > 0 && relativeChange(w, previous) <= options.tol) break
@@ -317,7 +317,7 @@ export interface MiniBatchNmfOptions {
   /** Stop after this many steps without an improvement of the smoothed batch cost (default 10; `null`: never). */
   readonly maxNoImprovement?: number | null
   /** The budget in passes over the data (default 200). */
-  readonly maxIter?: number
+  readonly maxIterations?: number
   /** The penalty on W (default 0), on H (default: that of W), and the share of it that is l1 (default 0). */
   readonly alphaW?: number
   readonly alphaH?: number | 'same'
@@ -353,7 +353,7 @@ export type MiniBatchNmfState = {
  * order and cycling, W of the batch updated (or solved afresh) by the multiplicative rule, the batch cost recorded, then
  * H by `H = A / B` with `A` and `B` the running sums (discounted by `rho = forgetFactor^(batch / n)`) of the
  * numerator and denominator of the multiplicative rule. It ends when H changes by a relative `tol` or less, when the
- * exponentially smoothed batch cost has not improved for `maxNoImprovement` steps, or after `maxIter` passes.
+ * exponentially smoothed batch cost has not improved for `maxNoImprovement` steps, or after `maxIterations` passes.
  *
  * @param x - Non-negative data `[n, d]`.
  * @param w0 - Initial weights `[n, k]`.
@@ -386,7 +386,7 @@ export function miniBatchNmfAlgorithm(
     throw new OmaiError('value', 'miniBatchNmf: with a beta of at most 0 the data must have no zeros')
   const batch = Math.min(Math.max(1, Math.floor(options.batchSize ?? 1024)), n)
   const perPass = Math.ceil(n / batch)
-  const maxIter = options.maxIter ?? 200
+  const maxIterations = options.maxIterations ?? 200
   const tol = options.tol ?? 1e-4
   const maxNoImprovement = options.maxNoImprovement === undefined ? 10 : options.maxNoImprovement
   const alphaW = options.alphaW ?? 0
@@ -395,11 +395,18 @@ export function miniBatchNmfAlgorithm(
   const rho = (options.forgetFactor ?? 0.7) ** (batch / n)
   const fresh = options.freshRestarts ?? false
   const freshIter = options.freshRestartsMaxIter ?? 30
-  const budget = maxIter * perPass
+  const budget = maxIterations * perPass
   return {
     name: 'mini-batch-nmf',
     schema: channelSchema(miniBatchNmfChannels),
-    config: { beta, batchSize: batch, tol, maxIter, forgetFactor: options.forgetFactor ?? 0.7, freshRestarts: fresh },
+    config: {
+      beta,
+      batchSize: batch,
+      tol,
+      maxIterations,
+      forgetFactor: options.forgetFactor ?? 0.7,
+      freshRestarts: fresh,
+    },
     init: () => ({
       w: w0.map((r) => [...r]),
       h: h0.map((r) => [...r]),
@@ -421,7 +428,7 @@ export function miniBatchNmfAlgorithm(
       const pen = penalties(xb.length, d, alphaW, alphaH, l1Ratio)
       let wb: number[][] =
         fresh || s.w.length === 0
-          ? solveWeights(xb, s.h, { betaLoss: beta, alphaW, l1Ratio, maxIter: freshIter, tol })
+          ? solveWeights(xb, s.h, { betaLoss: beta, alphaW, l1Ratio, maxIterations: freshIter, tol })
           : updateW(xb, s.w.slice(from, to), s.h, beta, pen.l1W, pen.l2W)
       if (beta < 1) wb = wb.map((r) => r.map((v) => (v < Number.EPSILON ? 0 : v)))
       const batchCost =
@@ -506,14 +513,14 @@ export interface MiniBatchNmfHyper {
   readonly batchSize: number
   readonly tol: number
   readonly maxNoImprovement: number | null
-  readonly maxIter: number
+  readonly maxIterations: number
   readonly alphaW: number
   readonly alphaH: number | 'same'
   readonly l1Ratio: number
   readonly forgetFactor: number
   readonly freshRestarts: boolean
   readonly freshRestartsMaxIter: number
-  /** The update budget of `transform` (default: `maxIter`). */
+  /** The update budget of `transform` (default: `maxIterations`). */
   readonly transformMaxIter: number | null
 }
 
@@ -565,7 +572,7 @@ const startOf = (data: { readonly x: TensorLike }, h: MiniBatchNmfHyper, key: Ke
  * ```ts
  * import { miniBatchNmf } from 'omai-engine/decomposition'
  * const x = [[1, 2, 0], [2, 4, 0], [0, 0, 3], [0, 0, 6], [1, 2, 0], [0, 0, 3]]
- * const f = miniBatchNmf({ nComponents: 2, batchSize: 3, maxIter: 100 }).fit({ x })
+ * const f = miniBatchNmf({ nComponents: 2, batchSize: 3, maxIterations: 100 }).fit({ x })
  * f.params.components.length // => 2
  * ```
  */
@@ -600,7 +607,7 @@ export const miniBatchNmf: EstimatorFactory<
       batchSize: 1024,
       tol: 1e-4,
       maxNoImprovement: 10,
-      maxIter: 200,
+      maxIterations: 200,
       alphaW: 0,
       alphaH: 'same',
       l1Ratio: 0,
@@ -622,7 +629,7 @@ export const miniBatchNmf: EstimatorFactory<
         batchSize: h.batchSize,
         tol: h.tol,
         maxNoImprovement: h.maxNoImprovement,
-        maxIter: h.maxIter,
+        maxIterations: h.maxIterations,
         alphaW: h.alphaW,
         alphaH: h.alphaH,
         l1Ratio: h.l1Ratio,
@@ -633,20 +640,20 @@ export const miniBatchNmf: EstimatorFactory<
     },
     maxSteps: (h, data) => {
       const n = matrixView(data.x, 'miniBatchNmf').n
-      return h.maxIter * Math.ceil(n / Math.min(Math.max(1, h.batchSize), n))
+      return h.maxIterations * Math.ceil(n / Math.min(Math.max(1, h.batchSize), n))
     },
     params: (s, data, h) => {
       const x = rowsOf(data.x, 'miniBatchNmf')
       const n = x.length
       const batch = Math.min(Math.max(1, Math.floor(h.batchSize)), n)
       const perPass = Math.ceil(n / batch)
-      const transformMaxIter = h.transformMaxIter ?? h.maxIter
+      const transformMaxIter = h.transformMaxIter ?? h.maxIterations
       const w = h.freshRestarts
         ? solveWeights(x, s.h, {
             betaLoss: h.betaLoss,
             alphaW: h.alphaW,
             l1Ratio: h.l1Ratio,
-            maxIter: transformMaxIter,
+            maxIterations: transformMaxIter,
             tol: h.tol,
           })
         : s.w
@@ -671,7 +678,7 @@ export const miniBatchNmf: EstimatorFactory<
             betaLoss: p.betaLoss,
             alphaW: p.alphaW,
             l1Ratio: p.l1Ratio,
-            maxIter: p.transformMaxIter,
+            maxIterations: p.transformMaxIter,
             tol: p.tol,
           }),
         p.components,
@@ -696,7 +703,7 @@ export const miniBatchNmf: EstimatorFactory<
     batchSize: 'number',
     tol: 'number',
     maxNoImprovement: 'number',
-    maxIter: 'number',
+    maxIterations: 'number',
     alphaW: 'number',
     alphaH: 'any',
     l1Ratio: 'number',

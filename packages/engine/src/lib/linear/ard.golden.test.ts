@@ -4,7 +4,7 @@ import { ardRegression } from './ard.ts'
 
 learnGolden('ARDRegression against scikit-learn', 'linear/ard', {
   ard: ([x, y, held], p) => {
-    const f = ardRegression({ tol: 1e-6, maxIter: 500, fitIntercept: p['fitIntercept'] !== false }).fit({
+    const f = ardRegression({ tol: 1e-6, maxIterations: 500, fitIntercept: p['fitIntercept'] !== false }).fit({
       x: x as Tensor,
       y: y as Tensor,
     })

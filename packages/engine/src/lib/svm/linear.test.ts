@@ -33,7 +33,7 @@ const close = (a: readonly number[], b: readonly number[], tol: number): void =>
 
 describe('linearSvc', () => {
   const data = blobs(2, 30, 1)
-  const exact = { tol: 1e-10, maxIter: 20_000 }
+  const exact = { tol: 1e-10, maxIterations: 20_000 }
 
   it('every solver of the slot reaches the same weights for the squared hinge', () => {
     const fit = (solver: object) => linearSvc({ ...exact, solver: svcSolver(solver) }).fit(data).params
@@ -125,7 +125,7 @@ describe('linearSvc', () => {
 describe('linearSvc one class at a time', () => {
   it('solves every class when a line search stops at the limit of precision, and the run says it stopped', () => {
     const three = blobs(3, 10, 2)
-    const exact = linearSvc({ loss: 'squaredHinge', tol: 1e-10, maxIter: 20_000 }).fit(three).params
+    const exact = linearSvc({ loss: 'squaredHinge', tol: 1e-10, maxIterations: 20_000 }).fit(three).params
     for (const kind of ['bfgs', 'conjugateGradient']) {
       const est = linearSvc({ loss: 'squaredHinge', solver: svcSolver({ kind, gradTol: 1e-12 }) })
       const s = est.session(three, { key: key(0), logs: 'all' })
@@ -158,7 +158,7 @@ describe('linearSvc one class at a time', () => {
     const unit = blobs(2, 45, 9)
     for (const scale of [100, 1000]) {
       const data = { x: unit.x.map((row) => row.map((v) => v * scale)), y: unit.y }
-      const h = { C: 1, maxIter: 2000 } as const
+      const h = { C: 1, maxIterations: 2000 } as const
       const est = linearSvc({ ...h, solver: svcSolver({ kind: 'conjugateGradient' }) })
       const s = est.session(data, { key: key(0) })
       s.advance()
@@ -194,7 +194,7 @@ describe('linearSvr', () => {
   const y = x.map((r, i) => 2 * (r[0] ?? 0) - (r[1] ?? 0) + 1 + 0.05 * Math.sin(i))
 
   it('recovers a linear function and scores near 1', () => {
-    const f = linearSvr({ C: 100, tol: 1e-9, maxIter: 20_000 }).fit({ x, y })
+    const f = linearSvr({ C: 100, tol: 1e-9, maxIterations: 20_000 }).fit({ x, y })
     close(f.params.coef, [2, -1], 0.1)
     expect(f.params.intercept).toBeCloseTo(1, 1)
     expect(f.score({ x, y })).toBeGreaterThan(0.98)
@@ -202,7 +202,7 @@ describe('linearSvr', () => {
   })
 
   it('the smooth solvers of the slot reach the dual coordinate descent weights on the squared loss', () => {
-    const h = { C: 10, epsilon: 0.1, loss: 'squaredEpsilonInsensitive', tol: 1e-10, maxIter: 20_000 } as const
+    const h = { C: 10, epsilon: 0.1, loss: 'squaredEpsilonInsensitive', tol: 1e-10, maxIterations: 20_000 } as const
     const dcd = linearSvr(h).fit({ x, y }).params
     for (const kind of ['newton', 'lbfgs']) {
       const f = linearSvr({ ...h, solver: svrSolver({ kind, gradTol: 1e-10 }) }).fit({ x, y }).params
@@ -214,7 +214,7 @@ describe('linearSvr', () => {
   it('a tube wider than the targets leaves nothing to fit, and the dual objective closes on the primal', () => {
     const wide = linearSvr({ epsilon: 10, tol: 1e-10, fitIntercept: false }).fit({ x, y }, { logs: 'all' })
     expect(wide.params.coef.every((v) => Math.abs(v) < 1e-9)).toBe(true)
-    const f = linearSvr({ C: 5, epsilon: 0.1, tol: 1e-9, maxIter: 20_000 }).fit({ x, y }, { logs: 'all' })
+    const f = linearSvr({ C: 5, epsilon: 0.1, tol: 1e-9, maxIterations: 20_000 }).fit({ x, y }, { logs: 'all' })
     expect(f.params.converged).toBe(true)
     const objective = metricSeries(f.run, 'solver/objective').values
     expect(objective[objective.length - 1] ?? 0).toBeLessThan(objective[0] ?? 0)

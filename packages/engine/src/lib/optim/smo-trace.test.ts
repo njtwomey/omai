@@ -42,12 +42,12 @@ interface Step {
  * it, ties to the lower index), alpha_j is updated in closed form and clipped to its box, and the threshold after the
  * step is Platt's b1 if alpha_i is free, b2 if alpha_j is free, else their mean.
  */
-function plattSmo(tol: number, maxIter: number): Step[] {
+function plattSmo(tol: number, maxIterations: number): Step[] {
   const alpha = Y.map(() => 0)
   let b = 0
   const steps: Step[] = []
   const eps = 1e-12
-  for (let it = 0; it < maxIter; it++) {
+  for (let it = 0; it < maxIterations; it++) {
     const E = X.map((_, t) => {
       let f = b
       for (let s = 0; s < n; s++) f += (alpha[s] ?? 0) * (Y[s] ?? 1) * (gram[s]?.[t] ?? 0)

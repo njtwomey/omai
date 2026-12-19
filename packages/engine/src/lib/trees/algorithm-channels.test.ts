@@ -30,7 +30,7 @@ const soft = {
   temperature: 0.25,
   ridge: 1e-3,
   init: 'oblique' as const,
-  maxIter: 200,
+  maxIterations: 200,
   tol: 1e-6,
 }
 const points = [[0], [1], [2], [3], [4], [5]]

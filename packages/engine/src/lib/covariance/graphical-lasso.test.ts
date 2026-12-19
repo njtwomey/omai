@@ -18,7 +18,7 @@ const planted = (n: number, p = 6): number[][] => {
   const { data } = generate(gaussianGraph, { key: key(11), knobs: { n, p, structure: 'band', strength: 0.4 } })
   return toArray(empiricalCovariance(data.x)) as number[][]
 }
-const tight = { tol: 1e-10, enetTol: 1e-12, maxIter: 500 }
+const tight = { tol: 1e-10, enetTol: 1e-12, maxIterations: 500 }
 
 describe('the graphical lasso with a penalty per entry', () => {
   const s = planted(200)
@@ -117,11 +117,11 @@ describe('the precomputed entry', () => {
       precomputed: true,
       tol: 1e-10,
       enetTol: 1e-12,
-      maxIter: 300,
+      maxIterations: 300,
     }).fit({
       x: s,
     })
-    const direct = graphicalLasso(s, 0.1, { tol: 1e-10, enetTol: 1e-12, maxIter: 300 })
+    const direct = graphicalLasso(s, 0.1, { tol: 1e-10, enetTol: 1e-12, maxIterations: 300 })
     expect(fitted.params.location).toEqual([0, 0, 0, 0])
     for (let i = 0; i < 4; i++)
       for (let j = 0; j < 4; j++) expect(fitted.params.precision[i]?.[j]).toBeCloseTo(direct.precision[i]?.[j] ?? 0, 10)

@@ -175,7 +175,7 @@ const MAD_CONSISTENCY = 0.6744897501960817
  * moves monotonically to the root; 0 when no more than a share `breakdown` of the residuals is non-zero (the fit is exact
  * for the rest). A hot loop over raw buffers: it runs for every candidate of the search at every step.
  */
-function mScaleOf(r: ArrayLike<number>, c: number, breakdown: number, tol = 1e-10, maxIter = 200): number {
+function mScaleOf(r: ArrayLike<number>, c: number, breakdown: number, tol = 1e-10, maxIterations = 200): number {
   const n = r.length
   let nonzero = 0
   for (let i = 0; i < n; i++) if (r[i] !== 0) nonzero++
@@ -183,7 +183,7 @@ function mScaleOf(r: ArrayLike<number>, c: number, breakdown: number, tol = 1e-1
   const magnitude = Float64Array.from({ length: n }, (_, i) => Math.abs(r[i] ?? 0))
   let s = median(magnitude) / MAD_CONSISTENCY
   if (!(s > 0)) s = magnitude.reduce((a, v) => a + v, 0) / n
-  for (let it = 0; it < maxIter; it++) {
+  for (let it = 0; it < maxIterations; it++) {
     let sum = 0
     for (let i = 0; i < n; i++) sum += biweightRho((r[i] ?? 0) / s, c)
     const next = s * Math.sqrt(sum / n / breakdown)
@@ -203,7 +203,7 @@ export interface MScaleOptions {
   readonly c?: number
   /** Relative change at which the iteration stops (default 1e-10). */
   readonly tol?: number
-  readonly maxIter?: number
+  readonly maxIterations?: number
 }
 
 /**
@@ -212,7 +212,7 @@ export interface MScaleOptions {
  * default constants, consistent for the standard deviation of normal errors.
  *
  * @param residuals - The residuals.
- * @param options - `breakdown`, `c`, `tol` and `maxIter`.
+ * @param options - `breakdown`, `c`, `tol` and `maxIterations`.
  * @returns The scale (0 when the residuals are zero in all but a share `breakdown` of places).
  * @throws OmaiError with code `value` for no residuals or a breakdown outside (0, 0.5].
  * @index function M-scale of residuals with Tukey's biweight, breakdown up to 0.5.
@@ -228,7 +228,7 @@ export function mScale(residuals: TensorLike, options: MScaleOptions = {}): numb
   if (r.length === 0) throw new OmaiError('value', 'mScale: needs at least one residual')
   const breakdown = options.breakdown ?? 0.5
   const c = options.c ?? biweightConstant(breakdown)
-  return mScaleOf(r, c, breakdown, options.tol, options.maxIter)
+  return mScaleOf(r, c, breakdown, options.tol, options.maxIterations)
 }
 
 /** Options of {@link sAlgorithm}. */
@@ -619,7 +619,7 @@ export interface MmHyper extends SHyper {
   readonly c?: number
   readonly mTol: number
   /** The most M-steps (default 200). */
-  readonly maxIter: number
+  readonly maxIterations: number
 }
 
 /** The fitted parameters of {@link mmEstimator}. */
@@ -639,7 +639,7 @@ export type MmParams = {
   readonly converged: boolean
 }
 
-const MM_DEFAULTS: MmHyper = { ...S_DEFAULTS, efficiency: 0.95, mTol: 1e-8, maxIter: 200 }
+const MM_DEFAULTS: MmHyper = { ...S_DEFAULTS, efficiency: 0.95, mTol: 1e-8, maxIterations: 200 }
 
 /**
  * The MM estimator of regression: an S estimate for the scale and a start, then a redescending M-estimate (Tukey's
@@ -650,7 +650,7 @@ const MM_DEFAULTS: MmHyper = { ...S_DEFAULTS, efficiency: 0.95, mTol: 1e-8, maxI
  * runs the S steps and then the M-steps (`solver/scale`, `solver/active`, `solver/change`, `solver/rejected`,
  * `solver/coefficients`, `solver/weights`).
  *
- * @param hyper - The hyperparameters of {@link sEstimator} and `efficiency` (or `c`), `mTol` and `maxIter`.
+ * @param hyper - The hyperparameters of {@link sEstimator} and `efficiency` (or `c`), `mTol` and `maxIterations`.
  * @returns The estimator.
  * @index estimator MM estimator of regression: S start, 95% efficient biweight M-step, breakdown 0.5.
  * @example
@@ -670,7 +670,7 @@ export function mmEstimator(
     efficiency: 'number',
     c: 'number',
     mTol: 'number',
-    maxIter: 'number',
+    maxIterations: 'number',
     breakdown: 'number',
     starts: 'number',
     initialSteps: 'number',
@@ -700,7 +700,7 @@ export function mmEstimator(
         }),
       algorithm: (data, h, key) =>
         mmAlgorithm(designOf(data, 'mmEstimator'), { ...h, ...(h.c === undefined ? {} : { c: h.c }) }, key),
-      maxSteps: (h) => h.initialSteps + h.cSteps + 1 + h.maxIter,
+      maxSteps: (h) => h.initialSteps + h.cSteps + 1 + h.maxIterations,
       params: (state, data, h) => {
         const design = designOf(data, 'mmEstimator')
         const best = state.s.candidates[state.s.best] as SCandidate

@@ -95,7 +95,7 @@ export interface GamlssHyper extends ExtendedHyper {
 }
 
 /** The defaults of {@link GamlssHyper}. */
-export const GAMLSS_DEFAULTS: GamlssHyper = { ...EXTENDED_DEFAULTS, mode: 'newton', tol: 1e-8, maxIter: 100 }
+export const GAMLSS_DEFAULTS: GamlssHyper = { ...EXTENDED_DEFAULTS, mode: 'newton', tol: 1e-8, maxIterations: 100 }
 
 const LOG_LAMBDA = { lower: -20, upper: 25 } as const
 
@@ -494,7 +494,7 @@ export function fitGamlss(
 ): GamlssFit {
   const result = runAlgorithm(gamlssAlgorithm(model, hyper, key), {
     key,
-    maxSteps: hyper.maxIter,
+    maxSteps: hyper.maxIterations,
     ...traceTarget(options),
   })
   const state = result.state

@@ -186,9 +186,9 @@ describe('discrete chains and EM', () => {
       const means = param('means', [-0.5, 1])
       hmmWith(trans, means)
     }
-    const fast = em(model, undefined, { key: key(5), maxIter: 400, tol: 1e-12 })
+    const fast = em(model, undefined, { key: key(5), maxIterations: 400, tol: 1e-12 })
     expect(fast.diagnostics['closedForm']).toEqual(['trans', 'means'])
-    const slow = em(model, undefined, { key: key(5), maxIter: 400, tol: 1e-12, mStep: 'gradient' })
+    const slow = em(model, undefined, { key: key(5), maxIterations: 400, tol: 1e-12, mStep: 'gradient' })
     expect(fast.diagnostics['objective']).toBeCloseTo(slow.diagnostics['objective'] as number, 5)
     expect(toFlat(fast.mean('means'))[1]).toBeCloseTo(toFlat(slow.mean('means'))[1] ?? 0, 3)
   })
@@ -208,7 +208,7 @@ describe('discrete chains and EM', () => {
         observe('y', normal(mul(take(slopes, k), x), s), ys)
       })
     }
-    const post = em(moe, undefined, { key: key(6), maxIter: 300, tol: 1e-10 })
+    const post = em(moe, undefined, { key: key(6), maxIterations: 300, tol: 1e-10 })
     expect(post.status).toBe('converged')
     // The shared noise scale has a closed form; the gate and the slopes take gradient M-steps.
     expect(post.diagnostics['closedForm']).toEqual(['noise'])

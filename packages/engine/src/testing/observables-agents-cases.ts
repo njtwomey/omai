@@ -312,7 +312,9 @@ export const cases: readonly ObservableCase[] = [
     agents.runBestArm(coin(), agents.lucbAlgorithm(coin(), { sigma: 0.25, epsilon: 0.5 }), { tracer, policy }),
   ),
   pathCase('tabularIql', (tracer, policy) => agents.tabularIql(logged(1), { ...iql, tracer, policy })),
-  pathCase('maxEntIrl', (tracer, policy) => agents.maxEntIrl(mdp, demonstrations, { maxIter: 5, tracer, policy })),
+  pathCase('maxEntIrl', (tracer, policy) =>
+    agents.maxEntIrl(mdp, demonstrations, { maxIterations: 5, tracer, policy }),
+  ),
   pathCase('dagger', (tracer, policy) => agents.dagger(cart(), balance, { ...dagger, iterations: 1, tracer, policy })),
   pathCase('alphaZero', (tracer, policy) => agents.alphaZero(piles(), { ...moves, iterations: 1, tracer, policy })),
   pathCase('selfPlay', (tracer, policy) =>

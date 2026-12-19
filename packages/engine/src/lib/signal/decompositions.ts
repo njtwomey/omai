@@ -719,7 +719,7 @@ export interface VmdOptions {
   /** Convergence tolerance on the update (default 1e-7). */
   readonly tol?: number
   /** Most iterations (default 500, as vmdpy). */
-  readonly maxIter?: number
+  readonly maxIterations?: number
 }
 
 /**
@@ -985,9 +985,9 @@ export function vmd(
   const s = samples(x, 'vmd')
   const setup = vmdSetup(s)
   const { t } = setup
-  const maxIter = options.maxIter ?? 500
+  const maxIterations = options.maxIterations ?? 500
   const result = runAlgorithm(vmdAlgorithm(s, options), {
-    maxSteps: maxIter - 1,
+    maxSteps: maxIterations - 1,
     ...(options.tracer === undefined ? {} : { tracer: options.tracer }),
     ...(options.policy === undefined ? {} : { policy: options.policy }),
     ...(options.parent === undefined ? {} : { parent: options.parent }),

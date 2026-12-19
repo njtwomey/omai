@@ -138,7 +138,7 @@ describe('meanShiftAlgorithm and camShiftAlgorithm', () => {
     // The mass under the window never falls as it climbs.
     const mass = metric(rec, 'track/moment')
     expect(mass.at(-1) ?? 0).toBeGreaterThanOrEqual(mass[0] ?? 1)
-    expect(meanShiftCriteria.make({ kind: 'tight' })).toEqual({ maxIter: 500, eps: 0.5 })
+    expect(meanShiftCriteria.make({ kind: 'tight' })).toEqual({ maxIterations: 500, eps: 0.5 })
     expect(Object.keys(trackContract)).toHaveLength(4)
     expect(() => meanShiftAlgorithm(prob, [0, 0, 0, 5])).toThrow(/non-positive/)
   })

@@ -226,7 +226,7 @@ export interface MultiTaskRidgeHyper {
   /** `'closed-form'` (default) or a value of `smoothSolvers.space`. */
   readonly solver: SolverChoice
   readonly tol: number
-  readonly maxIter: number
+  readonly maxIterations: number
 }
 
 /** The state of {@link multiTaskRidge}: the solver's and the unknowns reached, the shared coefficients then each deviation. */
@@ -269,7 +269,7 @@ const MULTI_TASK_RIDGE_DEFAULTS: MultiTaskRidgeHyper = {
   fitIntercept: true,
   solver: 'closed-form',
   tol: 1e-9,
-  maxIter: 200,
+  maxIterations: 200,
 }
 
 /**
@@ -373,7 +373,7 @@ function taskChain(p: MultiTaskRidgeParams, who: string): Chain<RegressorAnswers
  * variance to the variance of the slopes, the fit is the best linear unbiased prediction of the random-slope mixed
  * model (`mixedModel`). The default solver is the closed form; any of `smoothSolvers` reaches the same coefficients.
  *
- * @param hyper - `lambdaTask`, `lambdaShared`, `fitIntercept`, `solver`, `tol`, `maxIter`.
+ * @param hyper - `lambdaTask`, `lambdaShared`, `fitIntercept`, `solver`, `tol`, `maxIterations`.
  * @returns The estimator; fit it on {@link taskData}.
  * @throws OmaiError with code `value` for non-positive penalties, weights, or data without targets or tasks.
  * @concept multi-task-learning
@@ -408,7 +408,7 @@ export function multiTaskRidge(
     fitIntercept: 'boolean',
     solver: 'any',
     tol: 'number',
-    maxIter: 'number',
+    maxIterations: 'number',
   })
   const who = 'multiTaskRidge'
   return observable<
@@ -470,7 +470,7 @@ export function multiTaskRidge(
           observe: (s) => ({ metrics: { objective: s.objective, gradient: s.gradient } }),
         })
       },
-      maxSteps: (h) => (h.solver === 'closed-form' ? 1 : h.maxIter),
+      maxSteps: (h) => (h.solver === 'closed-form' ? 1 : h.maxIterations),
       params: (s, data, h) => {
         const design = taskDesign(data, h.fitIntercept, who)
         const theta = reshape(fromStorage(Float64Array.from(s.theta), [s.theta.length], 'float64'), [

@@ -548,7 +548,7 @@ export interface OrdinalHyper {
   readonly mode: OrdinalMode
   readonly alpha: number
   readonly tol: number
-  readonly maxIter: number
+  readonly maxIterations: number
   /** How the likelihood is minimised: a value of `smoothSolvers.space` (default Newton). */
   readonly solver: SpaceValue
 }
@@ -588,7 +588,7 @@ const ORDINAL_DEFAULTS: OrdinalHyper = {
   mode: 'cumulative',
   alpha: 0,
   tol: 1e-9,
-  maxIter: 100,
+  maxIterations: 100,
   solver: newtonAt(1e-9),
 }
 
@@ -693,7 +693,7 @@ function ordinalChain(p: OrdinalParams): Chain<ClassifierAnswers, LinearPredictC
  * the category probabilities, `decisionFunction` the latent score, and the exposition holds the Wald table of slopes
  * and thresholds.
  *
- * @param hyper - `link` (logit, probit, cloglog, loglog), `mode`, `alpha` (ridge on the slopes), `tol`, `maxIter`.
+ * @param hyper - `link` (logit, probit, cloglog, loglog), `mode`, `alpha` (ridge on the slopes), `tol`, `maxIterations`.
  * @returns The estimator.
  * @index estimator Ordinal regression with cumulative-link families.
  * @example
@@ -717,7 +717,7 @@ export function ordinal(
     mode: ['cumulative', 'sequential', 'adjacent'],
     alpha: 'number',
     tol: 'number',
-    maxIter: 'number',
+    maxIterations: 'number',
     solver: 'any',
   })
   return observable<
@@ -737,7 +737,7 @@ export function ordinal(
       hyperSpace: (h) =>
         dict({ alpha: real(0, Math.max(10, h.alpha), { default: h.alpha }), solver: smoothSolvers.space }),
       algorithm: (data, h, key) => ordinalAlgorithm(ordinalProblemOf(data, 'ordinal').problem, { ...h, key }),
-      maxSteps: (h) => h.maxIter,
+      maxSteps: (h) => h.maxIterations,
       params: (s, data, h) => {
         const { problem, classes } = ordinalProblemOf(data, 'ordinal')
         const d = problem.x.d

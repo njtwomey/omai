@@ -42,12 +42,12 @@ describe('centrality', () => {
       ],
       { nodes: 4 },
     )
-    const p = pagerank(g, { tol: 1e-12, maxIter: 1000 })
+    const p = pagerank(g, { tol: 1e-12, maxIterations: 1000 })
     expect(Math.abs(kahanSum(p) - 1)).toBeLessThan(1e-12)
-    const personal = pagerank(g, { personalization: [1, 0, 0, 0], tol: 1e-12, maxIter: 1000 })
+    const personal = pagerank(g, { personalization: [1, 0, 0, 0], tol: 1e-12, maxIterations: 1000 })
     expect(personal[3]).toBeCloseTo(0, 12)
     expect(() => pagerank(g, { personalization: [0, 0, 0, 0] })).toThrow()
-    expect(() => pagerank(starGraph(4), { maxIter: 1, tol: 1e-15 })).toThrow()
+    expect(() => pagerank(starGraph(4), { maxIterations: 1, tol: 1e-15 })).toThrow()
   })
 
   it('traces the power iterations', () => {
@@ -60,7 +60,7 @@ describe('centrality', () => {
   })
 
   it('diverges for Katz when alpha exceeds 1 / lambda_max', () => {
-    expect(() => katzCentrality(completeGraph(5), { alpha: 0.5, maxIter: 200 })).toThrow()
+    expect(() => katzCentrality(completeGraph(5), { alpha: 0.5, maxIterations: 200 })).toThrow()
     expect(
       Array.from(
         katzCentrality(pathGraph(3), { normalized: false, alpha: 0.1, tol: 1e-14 }),

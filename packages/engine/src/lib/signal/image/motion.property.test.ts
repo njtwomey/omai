@@ -19,7 +19,7 @@ describe('motion', () => {
         (dy, dx) => {
           const n = 24
           const lk = toFlat(I.lucasKanade(frame(0, 0), frame(dy, dx)))
-          const hs = toFlat(I.hornSchunck(frame(0, 0), frame(dy, dx), { alpha: 0.3, maxIter: 300 }))
+          const hs = toFlat(I.hornSchunck(frame(0, 0), frame(dy, dx), { alpha: 0.3, maxIterations: 300 }))
           const centre = 12 * n + 12
           expect(lk[centre] ?? 0).toBeCloseTo(dy, 1)
           expect(lk[n * n + centre] ?? 0).toBeCloseTo(dx, 1)
@@ -46,7 +46,7 @@ describe('motion', () => {
 
   it('traces Horn-Schunck convergence', () => {
     const tracer = recorder()
-    I.hornSchunck(frame(0, 0, 12), frame(0.1, 0, 12), { tracer, policy: policies.minimal, maxIter: 20 })
+    I.hornSchunck(frame(0, 0, 12), frame(0.1, 0, 12), { tracer, policy: policies.minimal, maxIterations: 20 })
     expect(tracer.events.filter((e) => e.type === 'metric' && e.name === 'change').length).toBeGreaterThan(5)
   })
 })

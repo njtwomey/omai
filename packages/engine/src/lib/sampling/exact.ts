@@ -77,7 +77,7 @@ export interface CdfInversionOptions extends StepRecordOptions {
   /** The absolute tolerance on x (default 1e-12). */
   readonly tol?: number
   /** The most bisection steps per draw (default 200). */
-  readonly maxIter?: number
+  readonly maxIterations?: number
 }
 
 /** One draw of {@link inverseTransformFromCdf}: the uniform, the bisection iterations and the result. */
@@ -90,7 +90,7 @@ export interface CdfInversionStep {
 /**
  * Inverse-transform sampling from a CDF alone: each u ~ U(0, 1) is inverted by bisection on F(x) = u, the bracket
  * first doubled outwards until it contains the root. Works for any continuous distribution whose CDF can be
- * computed; every draw costs about log2(width / tol) CDF evaluations, capped by `maxIter`.
+ * computed; every draw costs about log2(width / tol) CDF evaluations, capped by `maxIterations`.
  *
  * @param key - The random key.
  * @param n - The number of draws.
@@ -115,21 +115,21 @@ export function inverseTransformFromCdf(
 ): Recorded<CdfInversionStep> {
   checkN(n, 'inverseTransformFromCdf')
   const tol = options.tol ?? 1e-12
-  const maxIter = options.maxIter ?? 200
+  const maxIterations = options.maxIterations ?? 200
   const u = uniform(key, [n]).data
   const steps: CdfInversionStep[] = []
   const x = u.map((v) => {
     let [a, b] = options.bracket ?? [-1, 1]
     let iterations = 0
-    while (cdf(a) > v && iterations < maxIter) {
+    while (cdf(a) > v && iterations < maxIterations) {
       a -= 2 * (b - a)
       iterations++
     }
-    while (cdf(b) < v && iterations < maxIter) {
+    while (cdf(b) < v && iterations < maxIterations) {
       b += 2 * (b - a)
       iterations++
     }
-    while (b - a > tol && iterations < maxIter) {
+    while (b - a > tol && iterations < maxIterations) {
       const m = 0.5 * (a + b)
       if (cdf(m) < v) a = m
       else b = m

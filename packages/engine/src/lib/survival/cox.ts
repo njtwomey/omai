@@ -223,7 +223,7 @@ export interface CoxHyper {
    */
   readonly solver: SpaceValue
   /** The step budget of the solver (default 100). */
-  readonly maxIter: number
+  readonly maxIterations: number
   /** The confidence level of the intervals (default 0.95). */
   readonly level: number
 }
@@ -233,7 +233,7 @@ export const coxDefaults: CoxHyper = {
   ties: 'efron',
   ridge: 0,
   solver: { kind: 'newton', gradTol: 1e-10 },
-  maxIter: 100,
+  maxIterations: 100,
   level: 0.95,
 }
 
@@ -312,7 +312,7 @@ export interface CoxFit {
  * Breslow's baseline hazard are computed at the optimum.
  *
  * @param data - The data from {@link coxData}.
- * @param hyper - `ties`, `ridge`, `solver`, `maxIter` and `level`.
+ * @param hyper - `ties`, `ridge`, `solver`, `maxIterations` and `level`.
  * @param run - Run options (`key`, `tracer`, `policy`, `parent`) to record the solver's steps.
  * @returns The fit.
  * @throws OmaiError with code `value` when there is no event.
@@ -334,7 +334,7 @@ export function coxPh(
   const problem = coxProblem(data, { ties: h.ties, ridge: h.ridge })
   const key = resolveKey(run, 'coxPh')
   const algorithm = declaredSolver(problem, h.solver, key)
-  const result = runAlgorithm(algorithm, { ...run, key, maxSteps: h.maxIter })
+  const result = runAlgorithm(algorithm, { ...run, key, maxSteps: h.maxIterations })
   const beta = smoothSolvers.params(h.solver, result.state).x
   return {
     ...summariseCox(data, problem, beta, h.level),
