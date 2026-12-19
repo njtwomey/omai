@@ -280,6 +280,37 @@ Behaviour changes from the design review of December 2026 (D5, the estimator con
   `learn`, and those that need one of its models import its file, so k-means loads 864 files instead of 1,529 and svm,
   linear, trees, ensembles and rules no longer load `nn`. No numbers, tapes or schemas change.
 
+Behaviour changes from the design review of December 2026 (D6, one estimator contract):
+- omai-engine: every estimator opens a session. The 73 indexed estimators that had only `fit` (the preprocessing
+  transformers, the dummies, `linearModel`, `gls`, `isomap`, `pcaDetector`, `seasonalNaive`, `rocket` and the rest), the
+  composites, the resamplers, `hmmTagger` and `graphCrfEstimator` now have `method(data)` and `session(data, options)`: a
+  session of one step whose step is the fit (`method.oneCall` is true). `session(data, { key }).advance()` gives the
+  model `fit(data, { key })` gives; `fittedAt(0)` throws (there is no model before the fit), and seeking or forking at
+  step 0 refits. The tape of the session is the fit's, so run digests do not change.
+- omai-engine: one end-status rule for every estimator, written in the summary of `omai-engine/estimator`. A fit that
+  ends by its own rule without converging ends `completed` with the reason; `dawidSkene`, `multipleInstance`,
+  `coTeaching`, `rfe`, `rfecv` and `progressiveKan` now give one. `autoEtsForecaster` ends as its search does
+  (`completed`): its params no longer carry `converged`, the chosen candidate's verdict, which is now
+  `chosenConverged`. Before: `fitted.params.converged`. After: `fitted.params.chosenConverged`.
+- omai-engine: labels are predicted as `float64` by every classifier, clusterer and outlier detector (`LABEL_DTYPE`,
+  `labelTensor` in `omai-engine/estimator`; `outlierFlags` in `omai-engine/anomaly`). The 31 that returned `int32`
+  (the outlier detectors of `anomaly`, `dbscan`, `optics`, the HDBSCAN estimators, `meanShift`,
+  `affinityPropagation`, `spectralClustering`, `sparseSubspaceClustering`, `ellipticEnvelope`,
+  `dirichletProcessMixture`, `dtwKMeans`, `attributeClassifier`, `bayesByBackpropClassifier`) return the same values as
+  `float64`. 120 of the 151 already did.
+- omai-engine: one way to make an estimator: its factory called with the hyperparameters to change, and `with` on what
+  it returns. The 91 estimators that were values (`kMeans`, `pca`, `svc`, `gam`, `gaussianMixture`, `tsne`,
+  `gpRegression` and the rest of `cluster`, `decomposition`, `gam`, `gp`, `manifold`, `mixture`, `svm`, the KANs and
+  others) are factories. Before: `kMeans.with({ nClusters: 3 }).fit(data)`, `pca.fit(data)`. After:
+  `kMeans({ nClusters: 3 }).fit(data)`, `pca().fit(data)`. `kMeans.with(...)` and `kMeans.withObservables(...)` still
+  work, deprecated. `with` of every estimator takes its changes through `estimatorOptions` and throws for anything but
+  an object of names and values; before, a number was ignored and an array merged as keys `'0'`, `'1'`, ...
+- omai-engine: the parts of the observable bases are public in `omai-engine/estimator` (`withStandardChannels`,
+  `channelListing`, `fitChoice`, `fitTape`, `fitEnd`, `modelQuery`, `answeringFitted`, `answeringSession`,
+  `tapeUpTo`, `cachedByParams`, `fitLogs`, `partOptions`, `EMPTY_RUN`), and so are the layers and rows of the trainer base
+  in `omai-engine/nn` (`Layer`, `layersOf`, `layerTree`, `sideBySideLayers`, `heldOutRows`, `trainerRows`). No numbers
+  change.
+
 ## 0.1.17
 
 Layout faults in omai-render found by a visual review of the ml-concepts site, inline maths in chart text, and two engine

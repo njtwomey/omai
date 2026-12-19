@@ -183,6 +183,12 @@ export function traceTarget({ tracer, policy, parent }: TraceTarget): TraceTarge
  * call ran and how it ended. A call that does record (its solver runs under the tracer) is left as it is. With no
  * tracer, and as a child of a parent run, nothing is added.
  *
+ * Its four users stay calls, each for its reason: `lastLayerLaplace` and `esnFit` (`nn`) are the procedures that the
+ * estimators `lastLayerLaplaceEstimator` and `echoStateNetwork` (`learn`) run inside their fits, which open sessions;
+ * `tmle` is one of the effect functions of `causal` (`ipw`, `aipw`, `doubleMachineLearning`, `matching`, ...), which
+ * return an estimate of an effect on one dataset and have no verbs to predict with; `fitMultipleKernel` returns a
+ * kernel, a hyperparameter of the kernel estimators, and its iterative criterion runs as the algorithm `mklAlgorithm`.
+ *
  * @param name - The procedure.
  * @param options - The options of the fit; `fit` receives them with a tracer that notes whether anything is written.
  * @param fit - The fit.
