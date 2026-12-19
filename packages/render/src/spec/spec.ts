@@ -35,8 +35,21 @@ export interface AxisOptions {
   /** Grid lines at the ticks (default true; false on a band scale). */
   readonly grid?: boolean
   readonly format?: TickFormat
-  /** Ticks: every `step` (a linear scale), at given `values`, and labels turned by `rotate` degrees (anticlockwise). */
-  readonly ticks?: { readonly step?: number; readonly values?: readonly number[]; readonly rotate?: number }
+  /**
+   * Ticks: every `step` (a linear scale), at given `values`, and labels turned by `rotate` degrees (anticlockwise),
+   * set at `size` pixels (default the figure's type size less one), in a CSS `family` (the live backend; the scene
+   * backend draws the theme's) and `weight`; on a band scale `every` shows one category label in so many (`auto`:
+   * as few as keep the labels apart).
+   */
+  readonly ticks?: {
+    readonly step?: number
+    readonly values?: readonly number[]
+    readonly rotate?: number
+    readonly size?: number
+    readonly family?: string
+    readonly weight?: 'normal' | 'bold' | number
+    readonly every?: number | 'auto'
+  }
 }
 
 /**
@@ -226,6 +239,8 @@ export interface BarMark extends MarkBase {
   readonly width?: number
   /** Write each bar's value at its end (default false). */
   readonly labels?: boolean
+  /** The value labels' size in pixels (default the figure's type size less one). */
+  readonly labelSize?: number
   /** Error bars on the bars: the low and high end of each. */
   readonly errors?: { readonly lower: Values; readonly upper: Values }
   /** Fill opacity (default 1). */
@@ -305,6 +320,15 @@ export interface FieldMark extends MarkBase {
   /** Draw the boundaries between classes (default true). */
   readonly boundaries?: boolean
   readonly opacity?: number
+  /**
+   * How values are painted: interpolated (`bicubic`, the default, or `bilinear`, corner-aligned so grid nodes keep
+   * their values), as blocky `cells`, or posterised into filled `contours` bands at `levels`.
+   */
+  readonly smooth?: 'bicubic' | 'bilinear' | 'cells' | 'contours'
+  /** Contour levels for `smooth: 'contours'`: a count (default 8 nice levels) or the levels. */
+  readonly levels?: number | readonly number[]
+  /** A selected range of values: the values outside it are dimmed towards the background (a colour-bar selection). */
+  readonly selected?: Range
 }
 
 /**

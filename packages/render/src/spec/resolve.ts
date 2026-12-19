@@ -71,6 +71,10 @@ export interface ResolvedAxis {
   readonly grid: boolean
   /** Tick labels turned by this many degrees, anticlockwise. */
   readonly rotate?: number
+  /** The tick labels' font, where the scale sets it. */
+  readonly tickFont?: { readonly size?: number; readonly family?: string; readonly weight?: 'normal' | 'bold' | number }
+  /** On a band scale, one category label in this many shows (the first, then every so many). */
+  readonly every?: number
   readonly label?: string
   /** The categories of a band scale. */
   readonly categories?: readonly string[]
@@ -926,7 +930,7 @@ function placeMarks(panel: PanelSpec, rect: Rect, ctx: Context): ResolvedMark[] 
               y: h ? mids : ends,
               text: keep.map((k) => text[k] ?? ''),
               colour: resolvePaint('fgSecondary' as Paint, ctx.mode),
-              size: ctx.fontSize - 1,
+              size: m.labelSize ?? ctx.fontSize - 1,
               anchor: h ? (down ? 'end' : 'start') : 'middle',
               baseline: h ? 'middle' : down ? 'top' : 'bottom',
               offset: h ? [down ? -4 : 4, 0] : [0, down ? 3 : -3],
@@ -1123,17 +1127,55 @@ function paintField(m: FieldMark, ctx: Context): ResolvedMark[] {
     }
   } else if (m.values !== undefined) {
     const ramp = rampOf(scale, ctx.domains[cname], ctx.mode)
-    const image = fieldImage(m.values, {
-      x: [...m.x],
-      y: [...m.y],
-      mode: ctx.mode,
-      range: ctx.domains[cname] ?? [0, 1],
-      ...(ramp === undefined ? {} : { ramp: ramp.stops }),
-    })
+    const selected = m.selected
+    const image = fieldImage(
+      m.values,
+      {
+        x: [...m.x],
+        y: [...m.y],
+        mode: ctx.mode,
+        range: ctx.domains[cname] ?? [0, 1],
+        ...(ramp === undefined ? {} : { ramp: ramp.stops }),
+        ...(m.smooth === undefined ? {} : { smooth: m.smooth }),
+        ...(m.levels === undefined ? {} : { levels: m.levels }),
+      },
+      selected === undefined ? undefined : (v) => (v >= selected[0] && v <= selected[1] ? 1 : 0),
+    )
     marks.push({ kind: 'image', x: image.x, y: image.y, pixels: image.pixels, opacity })
   }
   PAINTED.set(m, { signature, marks })
   return marks
+}
+
+// The tick font a scale sets, if any.
+function tickFontOf(scale: PositionScale): Pick<ResolvedAxis, 'tickFont'> {
+  const t = scale.ticks
+  if (t?.size === undefined && t?.family === undefined && t?.weight === undefined) return {}
+  return {
+    tickFont: {
+      ...(t.size === undefined ? {} : { size: t.size }),
+      ...(t.family === undefined ? {} : { family: t.family }),
+      ...(t.weight === undefined ? {} : { weight: t.weight }),
+    },
+  }
+}
+
+// How many category labels a band scale shows one of: as asked, or (`auto`) as few as keep them apart along the axis.
+function everyOf(
+  scale: PositionScale,
+  labels: readonly string[],
+  pixels: number,
+  axis: 'x' | 'y',
+): Pick<ResolvedAxis, 'every'> {
+  const every = scale.ticks?.every
+  if (scale.kind !== 'band' || every === undefined) return {}
+  if (every !== 'auto') return every > 1 ? { every: Math.round(every) } : {}
+  const size = scale.ticks?.size ?? 11
+  const turned = scale.ticks?.rotate !== undefined && scale.ticks.rotate !== 0
+  const need = axis === 'y' || turned ? size * 1.4 : Math.max(...labels.map((l) => textWidth(l, size)), 0) + 8
+  const room = pixels / Math.max(1, labels.length)
+  const n = Math.ceil(need / Math.max(1e-9, room))
+  return n > 1 ? { every: n } : {}
 }
 
 // The room a colour bar takes right of its panel: its gap, swatch, text and a margin, as `colourBarWidth` reckons it.
@@ -1364,6 +1406,8 @@ export function resolveFigure(spec: FigureSpec): ResolvedFigure {
       showLabels: scale.show !== false && (inner === true || showLabels(p, axis, name)),
       grid: scale.grid ?? scale.kind !== 'band',
       ...(scale.ticks?.rotate === undefined ? {} : { rotate: scale.ticks.rotate }),
+      ...tickFontOf(scale),
+      ...everyOf(scale, t.labels, pixels.get(name) ?? 300, axis),
       ...(scale.label === undefined ? {} : { label: scale.label }),
       ...(categories === undefined ? {} : { categories }),
     }

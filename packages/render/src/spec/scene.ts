@@ -389,7 +389,7 @@ function panelNodes(panel: ResolvedPanel, fig: ResolvedFigure): SceneNode[] {
     anchor: 'start' | 'middle' | 'end',
     baseline: 'top' | 'middle' | 'bottom',
   ): SceneNode => ({ kind: 'text', x, y, text: s, size, fill: t.muted as Paint, anchor, baseline })
-  // A tick label, turned about its anchor when the axis asks.
+  // A tick label in the axis' font, turned about its anchor when the axis asks.
   const tick = (
     a: ResolvedAxis,
     x: number,
@@ -397,15 +397,27 @@ function panelNodes(panel: ResolvedPanel, fig: ResolvedFigure): SceneNode[] {
     s: string,
     anchor: 'start' | 'middle' | 'end',
     baseline: 'top' | 'middle' | 'bottom',
-  ): SceneNode =>
-    a.rotate === undefined || a.rotate === 0
-      ? text(x, y, s, anchor, baseline)
+  ): SceneNode => {
+    const f = a.tickFont
+    const font = (n: SceneNode): SceneNode =>
+      n.kind !== 'text' || f === undefined
+        ? n
+        : {
+            ...n,
+            ...(f.size === undefined ? {} : { size: f.size }),
+            ...(f.weight === 'bold' || (typeof f.weight === 'number' && f.weight >= 600) ? { weight: 'bold' } : {}),
+          }
+    return a.rotate === undefined || a.rotate === 0
+      ? font(text(x, y, s, anchor, baseline))
       : {
           kind: 'group',
           translate: [x, y],
           rotate: -a.rotate,
-          children: [text(0, 0, s, a.rotate > 0 ? 'end' : 'start', 'middle')],
+          children: [font(text(0, 0, s, a.rotate > 0 ? 'end' : 'start', 'middle'))],
         }
+  }
+  // The labels a band scale shows (one in `every`), the rest blank.
+  const shown = (a: ResolvedAxis, i: number, s: string): string => (a.every === undefined || i % a.every === 0 ? s : '')
   const name = (x: number, y: number, s: string, rotate?: number): SceneNode => {
     const node: SceneNode = {
       kind: 'text',
@@ -429,14 +441,16 @@ function panelNodes(panel: ResolvedPanel, fig: ResolvedFigure): SceneNode[] {
       stroke: t.axis as Paint,
     })
     for (const [i, v] of panel.x.ticks.entries())
-      nodes.push(tick(panel.x, px(v), r.y + r.height + 8, panel.x.tickLabels[i] ?? '', 'middle', 'top'))
+      nodes.push(
+        tick(panel.x, px(v), r.y + r.height + 8, shown(panel.x, i, panel.x.tickLabels[i] ?? ''), 'middle', 'top'),
+      )
     if (panel.x.label !== undefined)
       nodes.push(name(r.x + r.width / 2, r.y + r.height + Math.round(fig.fontSize * 2.5), panel.x.label))
   }
   if (panel.y.showLabels) {
     nodes.push({ kind: 'line', x1: r.x, y1: r.y, x2: r.x, y2: r.y + r.height, stroke: t.axis as Paint })
     for (const [i, v] of panel.y.ticks.entries())
-      nodes.push(tick(panel.y, r.x - 8, py(v), panel.y.tickLabels[i] ?? '', 'end', 'middle'))
+      nodes.push(tick(panel.y, r.x - 8, py(v), shown(panel.y, i, panel.y.tickLabels[i] ?? ''), 'end', 'middle'))
     if (panel.y.label !== undefined)
       nodes.push(name(r.x - Math.round(fig.fontSize * 3.75), r.y + r.height / 2, panel.y.label, -90))
   }

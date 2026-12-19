@@ -153,13 +153,12 @@ describe('evaluation', () => {
     const o = opt(
       intervalChart([{ name: 'a', value: { metric: 'm', estimate: { value: 1 }, n: 3 } }], { reference: 0 }),
     )
+    // Through the figure spec: the reference as a rule, the interval as an error bar, the estimate as a point whose
+    // tooltip names the estimate and its interval; the first item at the top of a reversed band axis.
     expect(o.series[0].markLine.data[0].xAxis).toBe(0)
-    const item = o.series[1].renderItem(
-      {},
-      { coord: (p: (number | string)[]) => [Number(p[0]), 0], value: (d: number) => [0, 1, 0.5, 1.5][d] ?? 0 },
-    )
-    expect(item.children[0].shape).toMatchObject({ x1: 0.5, x2: 1.5 })
-    expect(o.series[1].tooltip.formatter({ value: [0, 1, 0.5, 1.5] })).toBe('a: 1 [0.5, 1.5]')
+    expect(o.series[1].data).toEqual([[0, 1, 1]])
+    expect(o.series[2].tooltip.formatter({ data: o.series[2].data[0] })).toBe('a: 1 [1, 1]')
+    expect(o.yAxis[0]).toMatchObject({ data: ['a'], inverse: true })
     expect(
       opt(metricBarChart([{ name: 'acc', value: { metric: 'acc', estimate: { value: 0.5 }, n: 1 } }])).series,
     ).toHaveLength(2)

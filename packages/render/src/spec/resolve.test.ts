@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { figure } from '../figure/figure.ts'
+import { axisScale } from './plot.ts'
 import { resolveFigure, scaleDomains } from './resolve.ts'
+import { specToScene } from './scene.ts'
 import {
   bandMark,
   barMark,
@@ -329,5 +331,74 @@ describe('scales of stage 1', () => {
     expect(two.colourBars).toHaveLength(1)
     expect(two.colourBars[0]).toMatchObject({ min: 0, max: 4 })
     expect(two.colourBars[0]?.panel).toBeUndefined()
+  })
+})
+
+describe('stage 2 axis and mark options', () => {
+  const names = Array.from({ length: 40 }, (_, i) => `category ${i}`)
+  const bars = (ticks: object): FigureSpec =>
+    figureSpec({
+      figure: fig,
+      scales: { x: { kind: 'band', domain: names, ticks }, y: { kind: 'linear', domain: [0, 1] } },
+      panels: [{ id: 'p', marks: [barMark({ at: names, value: names.map(() => 0.5), labels: true, labelSize: 9 })] }],
+    })
+  it('shows one category label in every n, or as few as keep them apart, in the tick font asked for', () => {
+    const r = resolveFigure(bars({ every: 4, size: 8, weight: 'bold' }))
+    expect(r.panels[0]?.x).toMatchObject({ every: 4, tickFont: { size: 8, weight: 'bold' } })
+    const auto = resolveFigure(bars({ every: 'auto' })).panels[0]?.x.every ?? 1
+    expect(auto).toBeGreaterThan(1)
+    const labels = specToScene(r).children.filter((n) => n.kind === 'text' && n.text.startsWith('category'))
+    expect(labels.map((n) => n.kind === 'text' && n.text)).toEqual(names.filter((_, i) => i % 4 === 0))
+    expect(labels.every((n) => n.kind === 'text' && n.size === 8 && n.weight === 'bold')).toBe(true)
+    const values = r.panels[0]?.marks.find((m) => m.kind === 'text')
+    expect(values?.kind === 'text' && values.size).toBe(9)
+  })
+
+  it('reads a builder axis: ECharts intervals as every, fonts as the tick font', () => {
+    expect(axisScale({ scale: 'category', ticks: { interval: 2, fontSize: 9, fontFamily: 'monospace' } })).toEqual({
+      kind: 'band',
+      ticks: { size: 9, family: 'monospace', every: 3 },
+    })
+    expect(axisScale({ ticks: { interval: 5, fontWeight: 600 } })).toEqual({
+      kind: 'linear',
+      ticks: { step: 5, weight: 600 },
+    })
+  })
+
+  it('paints a field in cells and dims the values outside a selection', () => {
+    const values = [
+      [0, 1],
+      [2, 3],
+    ]
+    const at = (selected?: readonly [number, number]): number[] => {
+      const r = resolveFigure(
+        figureSpec({
+          figure: fig,
+          scales: { colour: { kind: 'sequential', domain: [0, 3] } },
+          panels: [
+            {
+              id: 'p',
+              marks: [
+                fieldMark({
+                  x: [0, 1],
+                  y: [0, 1],
+                  values,
+                  smooth: 'cells',
+                  ...(selected === undefined ? {} : { selected }),
+                }),
+              ],
+            },
+          ],
+        }),
+      )
+      const m = r.panels[0]?.marks[0]
+      if (m?.kind !== 'image') throw new Error('no image')
+      return [...m.pixels.rgba.slice(0, 4)]
+    }
+    const full = at()
+    // The image's top row is the grid's last (row 0 at the bottom): its first pixel is the value 2.
+    const dimmed = at([0, 1])
+    expect(dimmed).not.toEqual(full)
+    expect(at([0, 3])).toEqual(full)
   })
 })

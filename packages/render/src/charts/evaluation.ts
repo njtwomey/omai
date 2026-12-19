@@ -12,7 +12,16 @@ import { extentOf } from '../figure/limits.ts'
 import { indices } from '../spec/_scales.ts'
 import { cellMark } from '../spec/derived.ts'
 import { axisScale, plotChart } from '../spec/plot.ts'
-import { bandMark, barMark, lineMark, type Mark, type PositionScale, pointMark } from '../spec/spec.ts'
+import {
+  bandMark,
+  barMark,
+  errorBarMark,
+  lineMark,
+  type Mark,
+  type PositionScale,
+  pointMark,
+  ruleMark,
+} from '../spec/spec.ts'
 import { formatNumber } from '../theme/format.ts'
 import { colourFor, grid2d, modeOf, numbers } from './_data.ts'
 import { plainPlot } from './_spec.ts'
@@ -398,6 +407,27 @@ export function intervalChart(
   const mode = modeOf(options)
   const { reference, ...plot } = options
   const est = items.map((i) => ('estimate' in i.value ? i.value.estimate : i.value))
+  if (plainPlot(plot)) {
+    // Drawn through the figure spec: an error bar and a point per item, first at the top, the point's tooltip naming
+    // the estimate and its interval.
+    const at = items.map((i) => i.name)
+    const lower = est.map((e) => e.interval?.[0] ?? e.value)
+    const upper = est.map((e) => e.interval?.[1] ?? e.value)
+    const tooltip = est.map(
+      (e, k) =>
+        `${at[k] ?? ''}: ${formatNumber(e.value)} [${formatNumber(lower[k] ?? e.value)}, ${formatNumber(upper[k] ?? e.value)}]`,
+    )
+    const y = { ...plot.y, scale: 'category' as const, inverse: !(plot.y?.inverse ?? false) }
+    return plotChart(
+      [
+        ...(reference === undefined ? [] : [ruleMark({ x: reference, dash: 'dashed', colour: 'muted' })]),
+        errorBarMark({ at, lower, upper, horizontal: true, cap: 0, width: 1.5, colour: 'fg', tooltip }),
+        pointMark({ x: est.map((e) => e.value), y: at, size: 9, colour: 'tab0', outline: false, tooltip }),
+      ],
+      { tooltip: 'item', ...plot, y },
+      { y: { ...axisScale(y), domain: at } as PositionScale },
+    )
+  }
   const names = items.map((i) => i.name).reverse()
   const rows = est.map((e, k) => [
     items.length - 1 - k,
