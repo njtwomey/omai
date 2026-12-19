@@ -33,7 +33,17 @@ import type { Exposition } from '../exposition/index.ts'
 import { type BalancedBagOptions, balancedBag } from '../learn/preprocessing/resampling.ts'
 import { choice as drawRows, foldIn, type Key } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
-import { asTensor, fromStorage, stack, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import {
+  asTensor,
+  div,
+  fromStorage,
+  matmul,
+  stack,
+  type Tensor,
+  type TensorLike,
+  tensor,
+  toFlat,
+} from '../tensor/index.ts'
 import {
   type Algorithm,
   type Contract,
@@ -201,6 +211,11 @@ export interface AdaBoostVerbs extends Verbs, FittedFacts {
   /** The prediction after each member (scikit-learn's `staged_predict`): labels, or the weighted median for R2. */
   readonly stagedPredict: (x: TensorLike) => Tensor[]
   readonly nFeaturesIn: number
+  /**
+   * The members' importances weighted by their weights (scikit-learn's `feature_importances_`), when every member
+   * has importances.
+   */
+  readonly featureImportances?: readonly number[]
 }
 
 /**
@@ -417,6 +432,18 @@ function labelsOfDecision(d: Float64Array, classes: readonly number[]): Tensor {
 function medianOfMembers(preds: readonly Float64Array[], weights: readonly number[]): Tensor {
   const v = weightedMedianPredict(preds, weights)
   return fromStorage(v, [v.length], 'float64')
+}
+
+/**
+ * The members' feature importances averaged with the members' weights (scikit-learn's `feature_importances_` of a
+ * weight-boosting ensemble), or undefined when a member has none.
+ */
+function weightedImportances(fitted: readonly Fitted[], weights: readonly number[]): number[] | undefined {
+  const each = fitted.map((f) => (f as { readonly featureImportances?: readonly number[] }).featureImportances)
+  if (each.length === 0 || each.some((v) => v === undefined)) return undefined
+  const total = weights.reduce((a, b) => a + b, 0)
+  const summed = matmul(tensor([weights.slice(0, each.length)]), stack(each as (readonly number[])[]))
+  return toFlat(div(summed, total > 0 ? total : 1))
 }
 
 /** Prediction of a fitted AdaBoost classifier: the members' votes, the weighted decision, and the classes from it. */
@@ -741,8 +768,11 @@ export function adaBoostEstimator(name: string, classifier: boolean, defaults: A
       verbs: (p, h, chain) => {
         const fitted = p.members.map((m) => h.estimator.revive(m))
         const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
+        const importances = weightedImportances(fitted, p.weights)
+        const facts = importances === undefined ? {} : { featureImportances: importances }
         if (!classifier) {
           return withDefaultScore('regressor', {
+            ...facts,
             predict,
             stagedPredict: (x: TensorLike) => {
               const preds = memberValuesOf(fitted, x)
@@ -771,6 +801,7 @@ export function adaBoostEstimator(name: string, classifier: boolean, defaults: A
           Float64Array.from({ length: d.length / 2 }, (_, i) => (d[i * 2 + 1] ?? 0) - (d[i * 2] ?? 0))
         const proba = (x: TensorLike): Tensor => chain(x).answers.proba?.() as Tensor
         return withDefaultScore('classifier', {
+          ...facts,
           predict,
           stagedPredict: (x: TensorLike) => staged(x).map((d) => labelsOfDecision(d, p.classes)),
           stagedDecisionFunction: (x: TensorLike) => staged(x).map((d) => (k === 2 ? margins(d) : d)),

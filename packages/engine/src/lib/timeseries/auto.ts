@@ -127,7 +127,7 @@ export interface AutoArimaOptions extends DifferencesOptions {
   readonly maxQ?: number
   readonly maxSeasonalP?: number
   readonly maxSeasonalQ?: number
-  /** Compared by (default `aicc`). */
+  /** Compared by (default `aicc`; `aicc` becomes `aic` on a series of three values or fewer, as in R). */
   readonly criterion?: SearchCriterion
   /** `stepwise` (default) looks around the best model so far; `grid` fits every combination. */
   readonly search?: 'stepwise' | 'grid'
@@ -148,6 +148,12 @@ interface Orders {
 }
 
 function arimaProblem(x: Float64Array, options: AutoArimaOptions) {
+  // Under three values no model with a mean can be fitted, so the zero-mean model would win by default and forecast 0.
+  if (x.length < 3)
+    throw new OmaiError(
+      'value',
+      `autoArima: no model could be fitted to the series: a model with a mean needs at least 3 values, got ${x.length}`,
+    )
   const period = options.period ?? 1
   if (!(Number.isInteger(period) && period >= 1))
     throw new OmaiError('value', 'autoArima: the period must be a positive whole number')
@@ -234,7 +240,10 @@ function arimaProblem(x: Float64Array, options: AutoArimaOptions) {
     const constant = o.constant ? (d + D === 0 ? ' with mean' : ' with drift') : ''
     return `ARIMA(${o.p},${d},${o.q})${season}${constant}`
   }
-  const criterion = options.criterion ?? 'aicc'
+  // A series of three values or fewer leaves AICc no observations to correct with for any model with a mean (it is
+  // Infinity), so the zero-mean model would always win: AIC compares them instead, as R's forecast::auto.arima does.
+  const asked = options.criterion ?? 'aicc'
+  const criterion: SearchCriterion = asked === 'aicc' && x.length <= 3 ? 'aic' : asked
   const search = options.search ?? 'stepwise'
   const maxModels = options.maxModels ?? 94
   const algorithm = modelSearchAlgorithm<ArimaSpec, ArimaFit>({

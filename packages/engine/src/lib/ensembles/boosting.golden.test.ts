@@ -35,6 +35,7 @@ learnGolden('gradient boosting against scikit-learn', 'ensembles/gradient_boosti
     return {
       predict: f.predict(head),
       staged: f.stagedDecisionFunction(head).map((d) => Array.from(d)),
+      importances: f.featureImportances,
     }
   },
   classifier: (inputs, p) => {
@@ -49,7 +50,11 @@ learnGolden('gradient boosting against scikit-learn', 'ensembles/gradient_boosti
     const k = f.params.init.length
     if (str(p, 'loss') === 'exponential')
       return { proba: f.predictProba?.(head) as Tensor, decision: toFlat(f.decisionFunction(head)).map((v) => [v]) }
-    return { proba: f.predictProba?.(head) as Tensor, staged: stagesOf(f.stagedDecisionFunction(head), k) }
+    return {
+      proba: f.predictProba?.(head) as Tensor,
+      staged: stagesOf(f.stagedDecisionFunction(head), k),
+      importances: f.featureImportances,
+    }
   },
 })
 
@@ -78,6 +83,7 @@ learnGolden('AdaBoost (SAMME) against scikit-learn', 'ensembles/adaboost', {
       proba: f.predictProba?.(head) as Tensor,
       staged,
       predict: f.predict(head),
+      importances: f.featureImportances ?? [],
     }
   },
 })

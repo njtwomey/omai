@@ -10,7 +10,7 @@
 import { argmaxOf, OmaiError } from '../base/index.ts'
 import { type MatrixView, matrixView } from '../estimator/validation.ts'
 import { type Structure, structure } from '../scene/index.ts'
-import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
+import { div, fromStorage, mean, stack, sum, type Tensor, type TensorLike, toFlat, zeros } from '../tensor/index.ts'
 
 /**
  * A fitted decision tree as plain arrays (scikit-learn's `tree_`), one entry per node in growth order. Internal nodes
@@ -462,9 +462,12 @@ export function nodeRegions(tree: FittedTree): NodeRegion[] {
 
 /**
  * Impurity-based feature importances (mean decrease in impurity), normalised to sum to one (scikit-learn's
- * `feature_importances_`).
+ * `feature_importances_`). With `normalise: false` they are the decreases weighted by the share of the root's weight
+ * that reaches each node, without the final division (scikit-learn's `compute_feature_importances(normalize=False)`,
+ * which gradient boosting averages over its trees).
  *
  * @param tree - The tree.
+ * @param options - `normalise` (default true): divide by the total so the importances sum to one.
  * @returns One importance per feature (all zero for a single leaf).
  * @example
  * ```ts
@@ -472,7 +475,7 @@ export function nodeRegions(tree: FittedTree): NodeRegion[] {
  * treeFeatureImportances({ ...stumpTree({ feature: 1, threshold: 0, left: 0, right: 1 }), impurity: [0.5, 0, 0] }) // => [0, 1]
  * ```
  */
-export function treeFeatureImportances(tree: FittedTree): number[] {
+export function treeFeatureImportances(tree: FittedTree, options: { readonly normalise?: boolean } = {}): number[] {
   const out = new Array<number>(tree.nFeatures).fill(0)
   for (let i = 0; i < tree.feature.length; i++) {
     if (isLeaf(tree, i)) continue
@@ -483,8 +486,46 @@ export function treeFeatureImportances(tree: FittedTree): number[] {
     const f = tree.feature[i] ?? 0
     out[f] = (out[f] ?? 0) + w(i) * imp(i) - w(l) * imp(l) - w(r) * imp(r)
   }
+  if (options.normalise === false) {
+    const root = tree.weightedNSamples[0] ?? 0
+    return root > 0 ? out.map((v) => v / root) : out
+  }
   const total = out.reduce((a, b) => a + b, 0)
   return total > 0 ? out.map((v) => v / total) : out
+}
+
+/**
+ * The impurity importances of an ensemble of trees, as scikit-learn computes them. Trees that are a single leaf are
+ * left out (they decide nothing). A forest (`average: 'normalised'`, `RandomForest*.feature_importances_`) averages
+ * each tree's normalised importances and normalises the mean again; gradient boosting (`average: 'raw'`,
+ * `GradientBoosting*.feature_importances_`) averages the unnormalised decreases (see {@link treeFeatureImportances})
+ * and normalises the mean, so a tree that reduces the impurity more counts for more. With no tree that splits, every
+ * importance is zero.
+ *
+ * @param trees - The fitted trees.
+ * @param nFeatures - The number of features.
+ * @param average - `'normalised'` for a forest, `'raw'` for boosting.
+ * @returns One importance per feature, summing to one (or all zero).
+ * @example
+ * ```ts
+ * import { ensembleFeatureImportances, stumpTree } from 'omai-engine/trees'
+ * const a = { ...stumpTree({ feature: 0, threshold: 0, left: 0, right: 1 }), nFeatures: 2, impurity: [0.5, 0, 0] }
+ * const b = { ...stumpTree({ feature: 1, threshold: 0, left: 0, right: 1 }), impurity: [0.25, 0, 0] }
+ * ensembleFeatureImportances([a, b], 2, 'normalised') // => [0.5, 0.5]
+ * ensembleFeatureImportances([a, b], 2, 'raw') // => [0.6666666666666666, 0.3333333333333333]
+ * ```
+ */
+export function ensembleFeatureImportances(
+  trees: readonly FittedTree[],
+  nFeatures: number,
+  average: 'normalised' | 'raw',
+): number[] {
+  const relevant = trees.filter((t) => !isLeaf(t, 0))
+  if (relevant.length === 0) return toFlat(zeros([nFeatures]))
+  const each = stack(relevant.map((t) => treeFeatureImportances(t, { normalise: average === 'normalised' })))
+  const meanOf = mean(each, 0)
+  const total = toFlat(sum(meanOf))[0] ?? 0
+  return total > 0 ? toFlat(div(meanOf, total)) : toFlat(meanOf)
 }
 
 /**

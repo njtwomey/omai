@@ -1105,6 +1105,14 @@
       "cases": 16
     },
     {
+      "fixture": "ensembles/forest.json",
+      "source": "oracle/cases/ensembles/forest.py",
+      "reference": {
+        "scikit-learn": "1.9.1"
+      },
+      "cases": 4
+    },
+    {
       "fixture": "ensembles/gradient_boosting.json",
       "source": "oracle/cases/ensembles/gradient_boosting.py",
       "reference": {

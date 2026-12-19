@@ -24,7 +24,7 @@ import type { Exposition } from '../exposition/index.ts'
 import { type BalancedBagOptions, balancedBag } from '../learn/preprocessing/resampling.ts'
 import { foldIn, uniform } from '../random/index.ts'
 import { choice, dict, int } from '../space/index.ts'
-import { fromStorage, stack, type Tensor, type TensorLike, take, toFlat } from '../tensor/index.ts'
+import { fromStorage, stack, type Tensor, type TensorLike, take, tensor, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
   type Contract,
@@ -38,7 +38,7 @@ import {
 import type { Criterion, RegressionCriterion } from '../trees/criteria.ts'
 import { type GrowOptions, growTree, type MaxFeatures, type TreeData, treeData } from '../trees/grow.ts'
 import { treeContributions } from '../trees/shap.ts'
-import { applyTree, type FittedTree, leafCount, treeFeatureImportances, treeOutputs } from '../trees/tree.ts'
+import { applyTree, ensembleFeatureImportances, type FittedTree, leafCount, treeOutputs } from '../trees/tree.ts'
 import { stagesFromRun } from './_stages.ts'
 import {
   type AveragingMember,
@@ -221,10 +221,7 @@ function forestVerbs(
   chain: (x: TensorLike) => PredictChain<EnsembleAnswers, ForestPredictChannels>,
 ): ForestVerbs {
   const classifier = p.classes.length > 0
-  const importances = new Array<number>(p.nFeatures).fill(0)
-  for (const t of p.trees)
-    for (const [j, v] of treeFeatureImportances(t).entries())
-      importances[j] = (importances[j] ?? 0) + v / p.trees.length
+  const importances = ensembleFeatureImportances(p.trees, p.nFeatures, 'normalised')
   const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
   const common = {
     apply: (x: TensorLike) => {
@@ -374,12 +371,9 @@ export function forestEstimator(name: string, classifier: boolean, defaults: For
           outputs: (tree) =>
             Float64Array.from(toFlat(treeOutputs(tree, fromStorage(data.x.data, [n, data.x.d], 'float64')))),
           after: (trees, ctx) => {
-            channelWriter(ctx, fitChannels)('ensemble/importances', () => {
-              const total = new Float64Array(data.x.d)
-              for (const t of trees)
-                for (const [j, v] of treeFeatureImportances(t).entries()) total[j] = (total[j] ?? 0) + v / trees.length
-              return fromStorage(total, [data.x.d], 'float64')
-            })
+            channelWriter(ctx, fitChannels)('ensemble/importances', () =>
+              tensor(ensembleFeatureImportances(trees, data.x.d, 'normalised')),
+            )
           },
         }
         // The estimator declares what a step writes by its typed channels, not by the algorithm's schema.
@@ -429,13 +423,8 @@ export function forestEstimator(name: string, classifier: boolean, defaults: For
           }),
           'model/importances': derived<AveragingState<FittedTree>>({
             description: 'the impurity importance of each feature over the trees so far',
-            compute: (state) => {
-              const total = new Array<number>(matrixView(learn.x, name, { allowNaN: true }).d).fill(0)
-              for (const t of state.members)
-                for (const [j, v] of treeFeatureImportances(t).entries())
-                  total[j] = (total[j] ?? 0) + v / state.members.length
-              return total
-            },
+            compute: (state) =>
+              ensembleFeatureImportances(state.members, matrixView(learn.x, name, { allowNaN: true }).d, 'normalised'),
           }),
         }) as unknown as Contract<AveragingState<FittedTree>, ForestPath>,
       projections: {

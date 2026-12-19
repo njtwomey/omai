@@ -28,6 +28,7 @@ import { aftPredictSurvival, baselineHazardAt, concordanceIndex } from '../survi
 import {
   add,
   any,
+  arange,
   asTensor,
   concat,
   cumsum,
@@ -56,7 +57,7 @@ import {
 import { interactionGroups, monotoneValues, monotonicOf } from '../trees/constraints.ts'
 import { type GrowOptions, growTree, type MaxFeatures, type TreeData } from '../trees/grow.ts'
 import { type TreeAccount, treeContributions } from '../trees/shap.ts'
-import { applyTree, type FittedTree, treeFeatureImportances } from '../trees/tree.ts'
+import { applyTree, ensembleFeatureImportances, type FittedTree } from '../trees/tree.ts'
 import { stagesFromRun, stagesOf } from './_stages.ts'
 import {
   aftErrorOf,
@@ -188,6 +189,8 @@ export interface BoostingState {
   readonly stopped: boolean
   /** The rows held out for early stopping (1), fixed by the run's key. */
   readonly held: Uint8Array
+  /** The initial raw prediction, one per output, computed from the rows not held out. */
+  readonly init: readonly number[]
 }
 
 const expit = (z: number): number => (z >= 0 ? 1 / (1 + Math.exp(-z)) : Math.exp(z) / (1 + Math.exp(z)))
@@ -404,10 +407,7 @@ function survivalVerbs(
 ): GradientBoostingVerbs {
   const cox = p.loss === 'cox'
   const scores = (x: TensorLike): Float64Array => Float64Array.from(toFlat(scoreOf(chain(x))))
-  const importances = new Array<number>(p.nFeatures).fill(0)
-  const trees = p.stages.flat()
-  for (const t of trees)
-    for (const [j, v] of treeFeatureImportances(t).entries()) importances[j] = (importances[j] ?? 0) + v / trees.length
+  const importances = ensembleFeatureImportances(p.stages.flat(), p.nFeatures, 'raw')
   const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
   return {
     predict,
@@ -455,10 +455,7 @@ export function boostingVerbs(
   const classifier = p.classes.length > 0
   const k = p.init.length
   if (p.survival !== undefined) return survivalVerbs(p, p.survival, chain)
-  const importances = new Array<number>(p.nFeatures).fill(0)
-  const trees = p.stages.flat()
-  for (const t of trees)
-    for (const [j, v] of treeFeatureImportances(t).entries()) importances[j] = (importances[j] ?? 0) + v / trees.length
+  const importances = ensembleFeatureImportances(p.stages.flat(), p.nFeatures, 'raw')
   const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
   const common = {
     decisionFunction: (x: TensorLike) => {
@@ -860,7 +857,18 @@ export function boostingAlgorithm(
   if (h.leaves === 'newton' && loss.hessian === undefined)
     throw new OmaiError('value', `${name}: Newton leaves need a smooth loss, not ${h.loss}`)
   const k = loss.k
-  const init = loss.init()
+  // The initial prediction sees only the rows a stage may be fitted to: the held-out rows that decide early stopping
+  // stay unseen (scikit-learn splits them off before it fits its initial estimator).
+  const initOf = (held: Uint8Array): number[] => {
+    if (survival !== undefined || !held.includes(1)) return loss.init()
+    const rows = toFlat(arange(n)).filter((i) => held[i] !== 1)
+    return lossSpec(
+      h,
+      rows.map((i) => y[i] ?? 0),
+      rows.map((i) => w[i] ?? 0),
+      classes,
+    ).init()
+  }
   const categorical = h.categorical ?? []
   for (const j of categorical)
     if (!Number.isInteger(j) || j < 0 || j >= m.d)
@@ -881,13 +889,15 @@ export function boostingAlgorithm(
     name,
     config: { nEstimators: h.nEstimators, learningRate: h.learningRate, loss: h.loss, leaves: h.leaves },
     init: (key) => {
-      const f = new Float64Array(n * k)
-      for (let i = 0; i < n; i++) for (let c = 0; c < k; c++) f[i * k + c] = init[c] ?? 0
       const held = new Uint8Array(n)
       if (early)
         for (const r of toFlat(permutation(foldIn(key, 7), n)).slice(0, Math.floor(h.validationFraction * n)))
           held[r] = 1
+      const init = initOf(held)
+      const f = new Float64Array(n * k)
+      for (let i = 0; i < n; i++) for (let c = 0; c < k; c++) f[i * k + c] = init[c] ?? 0
       return {
+        init,
         f,
         stages: [],
         trainLoss: [],
@@ -981,6 +991,7 @@ export function boostingAlgorithm(
         sinceBest,
         stopped,
         held,
+        init: s.init,
       }
     },
     done: (s) =>
@@ -1120,10 +1131,9 @@ export function boostingEstimator(
         }),
       algorithm: (data, h) => boostingAlgorithm(data, h, classifier, name, makeGrower),
       params: (state, data, h) => {
-        const w = sampleWeightsOf(data.weights, rowsOf(data.x), name)
-        const { y, survival } = targetsOf(data, h)
+        const { survival } = targetsOf(data, h)
         return {
-          init: lossSpec(h, y, w, classesOf(data).length, survival).init(),
+          init: [...state.init],
           stages: state.stages.map((s) => [...s]),
           learningRate: h.learningRate,
           loss: h.loss,
@@ -1149,15 +1159,8 @@ export function boostingEstimator(
               'the model’s raw prediction at this stage on given points (args: x, default the training rows)',
             compute: (state, args) => {
               const a = (args ?? {}) as { readonly x?: number[][] }
-              const { y, survival } = targetsOf(data, h)
               const p: GradientBoostingParams = {
-                init: lossSpec(
-                  h,
-                  y,
-                  sampleWeightsOf(data.weights, y.length, name),
-                  classesOf(data).length,
-                  survival,
-                ).init(),
+                init: [...state.init],
                 stages: state.stages.map((s) => [...s]),
                 learningRate: h.learningRate,
                 loss: h.loss,
@@ -1184,7 +1187,7 @@ export function boostingEstimator(
           const { y, survival } = targetsOf(data, h)
           const loss = lossSpec(h, y, w, classesOf(data).length, survival)
           const fitted: GradientBoostingParams = {
-            init: loss.init(),
+            init: [...state.init],
             stages: state.stages.map((s) => [...s]),
             learningRate: h.learningRate,
             loss: h.loss,
