@@ -384,6 +384,7 @@ export interface FieldImage {
  *
  * @param z - Values `[rows, cols]`; `z[i][j]` is the field at `(x[j], y[i])`.
  * @param options - Coordinates, smoothing, ramp, range, centre, levels, resolution and colour mode.
+ * @param keep - How far each value is selected (a colour-bar selection): the rest is dimmed (default none dimmed).
  * @returns The image, its rectangle and its colour bar.
  * @example
  * ```ts
@@ -392,10 +393,10 @@ export interface FieldImage {
  * [f.x, f.colourBar.max] // => [[-0.5, 1.5], 2]
  * ```
  */
-export function fieldImage(z: TensorLike, options: HeatmapOptions = {}): FieldImage {
+export function fieldImage(z: TensorLike, options: HeatmapOptions = {}, keep?: ValueFilter): FieldImage {
   const f = paintedField(z, options)
   return {
-    pixels: f.paint(),
+    pixels: f.paint(keep),
     x: f.xr,
     y: f.yr,
     colourBar: {
@@ -754,5 +755,8 @@ export function maskMatrix(
  * ```
  */
 export function heatmapChart(z: TensorLike, heat: HeatmapOptions = {}, options: PlotOptions = {}): EChartsOption {
+  // The layer path: its colour bar is an ECharts visual map whose range selection repaints the image with the values
+  // outside dimmed. The figure spec paints the same smoothing modes and a fixed selection (`fieldMark`'s `smooth`,
+  // `levels` and `selected`); the builder moves when a spec colour bar takes a live selection.
   return cartesian([heatmap(z, { mode: modeOf(options), ...heat })], options)
 }

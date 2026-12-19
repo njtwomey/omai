@@ -1,8 +1,20 @@
+import { scene, sceneTimeline } from 'omai-engine/scene'
 import { dict } from 'omai-engine/space'
 import { defineMethod, Log, metricSeries, scalar, session } from 'omai-engine/trace'
 import { describe, expect, it } from 'vitest'
 import { figure } from '../figure/figure.ts'
-import { clockSteps, figureClock, holdStill, seriesUpTo, sessionClock } from './clock.ts'
+import {
+  clockOfClocks,
+  clockSteps,
+  figureClock,
+  framesClock,
+  holdStill,
+  mapClock,
+  seriesUpTo,
+  sessionClock,
+  spanRates,
+  timelineClock,
+} from './clock.ts'
 import { scaleDomains } from './resolve.ts'
 import { figureSpec, lineMark, ruleMark } from './spec.ts'
 
@@ -46,6 +58,93 @@ describe('sessionClock', () => {
     expect(early.panels[0]?.marks[0]).toMatchObject({ kind: 'line', y: [0, 1, 4, 9] })
     clock.advance?.(100)
     expect([clock.end(), clock.open?.()]).toEqual([20, false])
+  })
+})
+
+// A second method, of another kind: it halves a value and logs it.
+const halves = defineMethod({
+  name: 'halves',
+  config: dict({}),
+  make: () => ({
+    name: 'halves',
+    config: {},
+    init: () => 1024,
+    step: (s: number, ctx) => {
+      ctx.log('half', s / 2)
+      return s / 2
+    },
+  }),
+  contract: { half: scalar() },
+})
+
+describe('sessionClock: seek and fork through the session', () => {
+  it('seeks with stateAt and forks with the session, the fork starting where it branched', () => {
+    const s = session(squares, { steps: 20, logs: { sq: Log() } })
+    const clock = sessionClock(s, (v) => v.state())
+    clock.advance?.(8)
+    expect([clock.at(3), clock.at(8)]).toEqual([3, 8])
+    const branch = clock.fork(4)
+    expect([branch.start, branch.end(), branch.at(4), branch.open?.()]).toEqual([4, 4, 4, true])
+    branch.advance?.(3)
+    expect([branch.end(), branch.at(7)]).toEqual([7, 7])
+    // The parent is untouched by its branch.
+    expect([clock.end(), clock.at(8)]).toEqual([8, 8])
+    const edited = clock.fork(2, { edit: (x) => x + 100 })
+    edited.advance?.(1)
+    expect([edited.at(2), edited.at(3)]).toEqual([102, 103])
+  })
+})
+
+describe('clocks of other figures', () => {
+  it('walks precomputed frames, a timeline, and a clock made from another', () => {
+    const frames = framesClock(3, (i) => `f${i}`)
+    expect([frames.start, frames.end(), frames.at(2), frames.open]).toEqual([0, 2, 'f2', undefined])
+    const tl = timelineClock(sceneTimeline([scene(1, 1, []), scene(2, 2, [])]))
+    expect([tl.end(), tl.at(1).kind]).toEqual([1, 'scene'])
+    const mapped = mapClock(frames, (f, t) => `${f}@${t}`)
+    expect([mapped.end(), mapped.at(1)]).toEqual([2, 'f1@1'])
+  })
+})
+
+describe('clockOfClocks', () => {
+  it('plays two different methods on one axis, live, without changing the frames already shown', () => {
+    const a = session(squares, { steps: 30, logs: { sq: Log() } })
+    const b = session(halves, { steps: 6, logs: { half: Log() } })
+    const joint = clockOfClocks(
+      {
+        squares: sessionClock(a, (v) => v.state()),
+        halves: sessionClock(b, (v) => v.state()),
+      },
+      { rates: { halves: 5 } },
+    )
+    expect([joint.end(), joint.open?.()]).toEqual([0, true])
+    joint.advance?.(9)
+    // Each open run is computed as far as the joint step needs: squares to 9, halves to step 1 (joint steps 5 to 9).
+    expect([a.t, b.t, joint.end()]).toEqual([9, 1, 9])
+    const shown = [0, 4, 5, 9].map((t) => joint.at(t))
+    expect(shown).toEqual([
+      { squares: 0, halves: 1024 },
+      { squares: 4, halves: 1024 },
+      { squares: 5, halves: 512 },
+      { squares: 9, halves: 512 },
+    ])
+    joint.advance?.(100)
+    // Appending steps leaves every frame already there as it was.
+    expect([0, 4, 5, 9].map((t) => joint.at(t))).toEqual(shown)
+    // halves ends at step 6 (joint 30 to 34); squares at 30: the joint axis runs to the longer, the shorter held.
+    expect([a.t, b.t, joint.open?.(), joint.end()]).toEqual([30, 6, false, 34])
+    expect(joint.at(34)).toEqual({ squares: 30, halves: 16 })
+    expect([joint.local('halves', 12), joint.local('squares', 33)]).toEqual([2, 30])
+    // One clock on the joint axis, for a figure of its own.
+    const part = joint.part('halves')
+    expect([part.end(), part.at(26)]).toEqual([34, 32])
+  })
+
+  it('spans runs of different lengths over the longest', () => {
+    const rates = spanRates({ long: 100, short: 10 })
+    expect(rates).toEqual({ long: 1, short: 10 })
+    const joint = clockOfClocks({ long: framesClock(100, (i) => i), short: framesClock(10, (i) => i) }, { rates })
+    expect([joint.end(), joint.at(99), joint.at(50)]).toEqual([99, { long: 99, short: 9 }, { long: 50, short: 5 }])
   })
 })
 

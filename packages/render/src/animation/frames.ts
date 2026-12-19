@@ -1,7 +1,7 @@
 /**
  * Turning a timeline into pictures: every frame as a scene (structure frames drawn on one steady layout, nodes sized
  * for every frame's badges), a scene rasterised to RGBA pixels (through SVG and a canvas in the browser, the engine's
- * software rasteriser in Node, which leaves out text), and `timelineFrames`, the pixel frames GIF and WebM encoding
+ * software rasteriser in Node, with text as pen strokes), and `timelineFrames`, the pixel frames GIF and WebM encoding
  * take.
  */
 
@@ -11,6 +11,7 @@ import { diagram } from '../structures/diagram.ts'
 import { svgToPixels } from '../svg/export.ts'
 import { sceneToSvg } from '../svg/svg.ts'
 import { type ColourMode, tokens } from '../theme/tokens.ts'
+import { strokeScene } from './strokes.ts'
 
 /**
  * Every frame of a timeline as a scene: scene frames as they are, structure frames drawn with `diagram` and their
@@ -44,7 +45,8 @@ export interface FrameOptions {
 
 /**
  * A scene as RGBA pixels: in a browser through its SVG (`sceneToSvg`) drawn on a canvas, so text and TeX come out as
- * on the page; elsewhere (Node) with omai-engine's software rasteriser, which leaves out text.
+ * on the page; elsewhere (Node) with omai-engine's software rasteriser, with text and TeX written as pen strokes
+ * (`strokeScene`: a plain single-stroke font, TeX as its source without the markup).
  *
  * @param s - The scene.
  * @param options - Colour mode, output width and background.
@@ -67,7 +69,8 @@ export async function rasteriseScene(s: Scene, options: FrameOptions = {}): Prom
     const svg = sceneToSvg(s, { mode, width, height })
     return svgToPixels(svg, width, height, { background })
   }
-  return rasterise(s, { width, height, mode, background: background as `#${string}`, samples: 2 })
+  // The software rasteriser draws no text: the labels are written as pen strokes first.
+  return rasterise(strokeScene(s), { width, height, mode, background: background as `#${string}`, samples: 2 })
 }
 
 /**

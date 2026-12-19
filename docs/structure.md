@@ -10172,12 +10172,14 @@ Design rules:
 `spec/` (the figure spec: render's own description of a figure, drawn by backends; R1, R2 and R5 of the render
 programme, design in `docs/design/figure-spec.md`)
 - `spec.ts`: `FigureSpec` as plain data: panels on a grid (row, column, spans, titles, data aspect), each naming its x,
-  y and secondary y scales; text cells; layers of marks (`lineMark` with steps and markers, `areaMark`, `bandMark`,
+  y and secondary y scales; text cells; scene cells (`scenes`: any engine `Scene` beside the panels, at its own aspect);
+  layers of marks (`lineMark` with steps and markers, `areaMark`, `bandMark`,
   `pointMark` coloured, sized and shaped by value, `barMark` grouped, stacked or horizontal with labels and error bars,
-  `rectMark` with labelled cells, `errorBarMark`, `textMark`, `fieldMark` for values or class probabilities,
+  `rectMark` with labelled cells, `errorBarMark`, `textMark`, `fieldMark` for values (smoothing modes, a selection
+  dimmed) or class probabilities,
   `contourMark`, `vectorMark`, `ruleMark`, `spanMark`) with their encodings; named scales the figure owns (linear, log,
-  time, band, categorical, sequential, diverging, size, shape); the figure (size, padding, mode), its legend and where
-  it goes.
+  time, band, categorical, sequential, diverging, size, shape; tick fonts, one category label in every n); ids and
+  tooltip text per datum; the figure (size, padding, mode), its legend and where it goes.
 - `derived.ts`: marks computed from data: `histogramMark` (bins from `stats.histogram`; density, cumulative, weights)
   and `cellMark` (a matrix as labelled cells on two band scales).
 - `plot.ts`: the bridge from a chart builder's `PlotOptions` to a one-panel spec: `axisScale`, `plotSpec`, `plotChart`
@@ -10195,15 +10197,21 @@ programme, design in `docs/design/figure-spec.md`)
   colour bars and legend from the resolved figure) and `specToChartSvg`.
 - `scene.ts`: `specToScene`, the same resolved figure as an engine `Scene` (clipped marks, axes, ticks, colour bars,
   legend), for `sceneToSvg` and the rasteriser.
-- `clock.ts`: `FigureClock` (the figure at step t, a pure function of a run and t; `end`, and for a live run `open`
-  and `advance`), `figureClock`, `sessionClock` over an engine session, `holdStill` (scales fixed over the run),
-  `clockSteps`, `seriesUpTo`.
-- `animate.ts`: a clock exported headless: `clockScenes`, `clockAnimatedSvg` (CSS keyframes, with text) and
-  `clockGif` (rasterised frames, no text in Node).
-- `links.ts`: `panelAt` (a pixel read as data on its panel) and `withLinks` (the shared pointer marked on every panel
-  on its scale).
+- `clock.ts`: `FigureClock<F>` (the one definition of the figure at step t, a pure function of a run and t; `end`,
+  `label`, for a live run `open` and `advance`, `fork`), `figureClock`, `framesClock`, `timelineClock`, `mapClock`,
+  `sessionClock` over an engine session (seek and fork through the session), `clockOfClocks` with `spanRates`
+  (several runs on one step axis), `holdStill` (scales fixed over the run), `clockSteps`, `seriesUpTo`.
+- `animate.ts`: a clock exported headless through the scene backend: `clockScenes`, `clockAnimatedSvg` (CSS
+  keyframes, with text), `clockFrames` and `clockGif` (rasterised frames, text in stroke glyphs);
+  `timelineSceneClock`. WebM stays in the browser (`animation/video.ts`, WebCodecs).
+- `page.ts`: `pageScene` and `pageClock` (figures on a page with a title and a caption, as one scene per step: the
+  page export of a session, headless), `wrapText`.
+- `links.ts`: what a spec needs in linked figures: `panelAt`, `linkHit` (the datum or scene node under a pixel, by
+  id), `tooltipAt`, `highlightScene`, `linkHandlers` (the pointer on a `LinkStore`: hover, select, seek, brush,
+  zoom) and `withLinks` (the store drawn back: pointer, zoom, brush, rings, scene highlight).
 - `_acceptance.ts` (internal, unpublished): the acceptance figures 01 (loss with a band and a playhead), 03 (a live
-  decision boundary) and 07 (small multiples with one playhead) as clocks over toy runs; their reference SVGs, from both
+  decision boundary), 04 (a tree growing beside its size), 06 (a gridworld episode beside its return), 07 (small
+  multiples with one playhead) and 08 (a synchronised pair from one link state) as clocks over toy runs; their reference SVGs, from both
   backends, are `packages/render/fixtures/spec/` (`references.test.ts`).
 
 `layout/` (positions only; no layout dependency)
@@ -10295,7 +10303,9 @@ programme, design in `docs/design/figure-spec.md`)
 - `video.ts`: `muxWebm` (a pure WebM muxer), `encodeWebm` (WebCodecs VP8 in the browser, else a `MediaRecorder`),
   `canEncodeVideo`. TODO: MP4, and raw frames piped to ffmpeg in Node.
 - `frames.ts`: `timelineScenes` (structure frames on one steady layout), `rasteriseScene` (canvas in the browser, the
-  engine's rasteriser in Node, which leaves out text) and `timelineFrames`.
+  engine's rasteriser in Node, text drawn as strokes) and `timelineFrames`.
+- `strokes.ts`: a single-stroke font (digits from the engine's `digitPenPaths`): `strokeText`, `strokeTextWidth`,
+  `strokeScene` (text and TeX nodes as paths, for the rasteriser).
 
 `svg/`
 - `svg.ts`: `sceneToSvg` (tokens resolved for a theme, 3-D layers projected).
@@ -10469,9 +10479,12 @@ programme, design in `docs/design/figure-spec.md`)
   figure (`onDrawEnd`); `handleFill`; normalised whichever way the axes run), `Handle.tsx` (the shared bar, square, circle
   or diamond grip both draw, with `handleFillOf` and an optional focus ring) and `useFocusRing.ts` (which part of a tool
   shows its keyboard focus ring, in React state since `:focus-visible` cannot style inline SVG).
-- `spec/`: figure clocks in React: `SpecChart` (a clock drawn at the step a `LinkStore` holds, the pointer written to
-  the store and marked on every panel on its scale, a click seeking the run) and `useClockPlayback` (the controller a
-  `Player` takes, moving the store's step; a live clock advances at its end), so figures on one store play together.
+- `spec/`: figure clocks in React: `SpecChart` (a clock drawn at the step a `LinkStore` holds; hover, selection,
+  brush and zoom written to the store and drawn back, a tooltip of the marks under the pointer, a click seeking the run)
+  and `useClockPlayback` (the one playback controller: `usePlayback`, `useTimelinePlayback` and the views' players
+  are clocks under it; a live clock advances at its end), so figures on one store play together. `Chart` and
+  `SceneView` take `link` too. `controller.ts` (`PlaybackController`) and `ticker.ts` (`useTicker`) sit beside
+  `usePlayback.ts`.
 - `MathView.tsx`: `Tex`, `Equation` (live), `Derivation`, `MathProvider` (KaTeX HTML with its stylesheet, MathML for
   assistive technology; live values highlighted).
 - `controls/` (shadcn/ui components): controls generated from a `Space` (`SpaceControls`); `NumberField` (type a

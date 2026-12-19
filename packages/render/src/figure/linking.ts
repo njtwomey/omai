@@ -1,7 +1,8 @@
 /**
- * Linked brushing, hover and playback across figures: a small store of shared state (the step a run is shown at, the
- * hovered item and position, the selected items, a brushed region) that figures read and update, with helpers for
- * toggling a selection and finding the points inside a brush.
+ * Linked brushing, hover, zoom and playback across figures: one small store of shared state (the step a run is shown
+ * at, the hovered item and position, the selected items, a brushed region, a zoomed range) that figures read and
+ * update (`Chart`, `SpecChart` and `SceneView` write to it themselves), with helpers for toggling a selection and
+ * finding the points inside a brush.
  */
 
 import type { Range } from './aspect.ts'
@@ -22,10 +23,15 @@ export interface LinkState {
   readonly pointer?: { readonly x?: number; readonly y?: number; readonly scale?: string }
   /** The selected items. */
   readonly selection: readonly (string | number)[]
-  /** The brushed rectangle in data coordinates, if any. */
-  readonly brush?: { readonly x?: Range; readonly y?: Range }
+  /**
+   * The brushed rectangle in data coordinates, if any, and the names of the scales its x and y are on (default `x` and
+   * `y`), so figures that share the scales show it.
+   */
+  readonly brush?: { readonly x?: Range; readonly y?: Range; readonly xScale?: string; readonly yScale?: string }
   /** The zoomed x range shared by linked axes, if any. */
   readonly zoom?: Range
+  /** The name of the scale the zoomed range is on (default `x`): every figure with that scale shows the range. */
+  readonly zoomScale?: string
 }
 
 /**

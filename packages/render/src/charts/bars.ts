@@ -524,13 +524,13 @@ export function barChart(
   options: PlotOptions & Omit<BarOptions, 'mode'> = {},
 ): EChartsOption {
   const { stacked, horizontal, labels, colourOffset, labelSize, ...plot } = options
-  if (labelSize === undefined && colourOffset === undefined && plainPlot(plot)) {
+  if (plainPlot(plot)) {
     // Drawn through the figure spec: a bar mark per group, keyed by its name.
     const list: readonly BarGroup[] =
       Array.isArray(groups) && groups.length > 0 && typeof groups[0] === 'object' && !Array.isArray(groups[0])
         ? (groups as readonly BarGroup[])
         : [{ values: groups as TensorLike }]
-    const marks = list.map((g) => {
+    const marks = list.map((g, i) => {
       const v = numbers(g.values)
       if (v.length !== categories.length) throw new OmaiError('shape', 'bars: give one value per category')
       const errors =
@@ -543,10 +543,15 @@ export function barChart(
         at: categories,
         value: v,
         ...(g.name === undefined ? {} : { key: g.name }),
-        ...(g.colour === undefined ? {} : { colour: g.colour }),
+        ...(g.colour !== undefined
+          ? { colour: g.colour }
+          : colourOffset === undefined
+            ? {}
+            : { colour: `tab${(colourOffset + i) % 10}` }),
         ...(stacked === true ? { stack: 'bars' } : {}),
         ...(horizontal === true ? { horizontal: true } : {}),
         ...(labels === true ? { labels: true } : {}),
+        ...(labelSize === undefined ? {} : { labelSize }),
         ...(errors === undefined ? {} : { errors }),
       })
     })

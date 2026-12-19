@@ -11,7 +11,8 @@ import { dashType } from '../charts/_data.ts'
 import { imageSeries } from '../charts/matrices.ts'
 import { type AxisSpec, chartFrame, type Layer, layer, panelParts } from '../charts/plot.ts'
 import { SYMBOLS } from '../charts/symbols.ts'
-import { chartToSvg } from '../svg/export.ts'
+import { chartToSvg, svgDataUrl } from '../svg/export.ts'
+import { sceneToSvg } from '../svg/svg.ts'
 import { formatNumber } from '../theme/format.ts'
 import { tokens } from '../theme/tokens.ts'
 import {
@@ -168,7 +169,14 @@ function layerOf(mark: ResolvedMark, panel: ResolvedPanel, fig: ResolvedFigure):
         ...(mark.sizes === undefined ? {} : { symbolSize: mark.sizes[i] ?? 0 }),
         ...(mark.shapes === undefined ? {} : { symbol: SYMBOL[mark.shapes[i] ?? 'circle'] }),
         ...(mark.colours === undefined ? {} : { itemStyle: { color: mark.colours[i] } }),
+        ...(mark.ids?.[i] === undefined ? {} : { id: mark.ids[i] }),
+        ...(mark.tooltip?.[i] === undefined ? {} : { text: mark.tooltip[i] }),
       }))
+      // A mark's own tooltip text per datum, when it has some.
+      const own =
+        mark.tooltip === undefined
+          ? {}
+          : { tooltip: { formatter: (p: { readonly data?: { readonly text?: string } }) => p.data?.text ?? '' } }
       return placed(
         layer([
           {
@@ -186,6 +194,7 @@ function layerOf(mark: ResolvedMark, panel: ResolvedPanel, fig: ResolvedFigure):
             },
             emphasis: { scale: 1.3 },
             clip: true,
+            ...own,
           } as SeriesOption,
         ]),
       )
@@ -403,9 +412,20 @@ function pinned(axis: Readonly<Record<string, unknown>>, a: ResolvedAxis): Recor
     ...axis,
     ...(a.reverse ? { inverse: true } : {}),
     splitLine: { ...split, show: a.grid },
-    axisLabel: { ...label, ...(a.rotate === undefined ? {} : { rotate: a.rotate }) },
+    axisLabel: {
+      ...label,
+      ...(a.rotate === undefined ? {} : { rotate: a.rotate }),
+      ...(a.tickFont?.size === undefined ? {} : { fontSize: a.tickFont.size }),
+      ...(a.tickFont?.family === undefined ? {} : { fontFamily: a.tickFont.family }),
+      ...(a.tickFont?.weight === undefined ? {} : { fontWeight: a.tickFont.weight }),
+    },
   }
-  if (a.kind === 'band') return { ...out, axisTick: { ...tick, alignWithLabel: true } }
+  if (a.kind === 'band')
+    return {
+      ...out,
+      axisTick: { ...tick, alignWithLabel: true },
+      ...(a.every === undefined ? {} : { axisLabel: { ...(out['axisLabel'] as object), interval: a.every - 1 } }),
+    }
   // ECharts draws a log axis' own decades, and labels its two ends too: those that are not the spec's ticks stay blank.
   if (a.kind === 'log') return { ...out, axisLabel: { ...(out['axisLabel'] as object), formatter: lookup(a, true) } }
   return {
@@ -584,6 +604,29 @@ export function specToECharts(spec: FigureSpec | ResolvedFigure, options: EChart
       },
       silent: true,
     })
+  }
+  // Scenes: drawn by the SVG writer into an image in their boxes, under a title like a panel's.
+  for (const c of r.scenes) {
+    graphic.push({
+      type: 'image',
+      x: c.box.x,
+      y: c.box.y,
+      style: {
+        image: svgDataUrl(sceneToSvg(c.scene, { mode, width: c.box.width, height: c.box.height })),
+        x: 0,
+        y: 0,
+        width: c.box.width,
+        height: c.box.height,
+      },
+      silent: true,
+    })
+    if (c.title !== undefined)
+      titles.push({
+        text: c.title,
+        left: c.box.x,
+        top: Math.max(0, c.box.y - r.fontSize - 8),
+        textStyle: { fontSize: r.fontSize + 1, fontWeight: 600, color: t.fg },
+      })
   }
   const tooltip = options.tooltip ?? r.interaction.tooltip
   const frame = chartFrame(

@@ -16,12 +16,13 @@ import {
   pairsMethodColour,
   posteriorPairsView,
 } from '../../views/posterior-pairs.ts'
+import type { PlaybackController } from '../controller.ts'
 import { Choice } from '../controls/Choice.tsx'
 import { ColumnOrder } from '../controls/ColumnOrder.tsx'
 import { labelClass } from '../controls/classes.ts'
 import { Toggle } from '../controls/Toggle.tsx'
 import { Player } from '../Player.tsx'
-import { type PlaybackController, usePlayback } from '../usePlayback.ts'
+import { usePlayback } from '../usePlayback.ts'
 import { type PlayerViewProps, RecordFigure, type RecordViewProps, useViewFigure } from './_frame.tsx'
 
 /** Props of {@link PosteriorPairsView}. */

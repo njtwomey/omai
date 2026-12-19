@@ -2,7 +2,10 @@ import { choice, dict } from 'omai-engine/space'
 import { defineMethod, metricSeries, scalar, session } from 'omai-engine/trace'
 import { act, type RefObject } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { figure } from '../../figure/figure.ts'
 import { parseTape } from '../../producer/tape.ts'
+import { figureClock } from '../../spec/clock.ts'
+import { figureSpec, ruleMark } from '../../spec/spec.ts'
 import { invoke, mountElement, resetGlobals } from '../_harness.tsx'
 import { SessionExport } from './SessionExport.tsx'
 
@@ -89,6 +92,44 @@ describe('SessionExport recording', () => {
     for (let i = 0; i < 3; i++) await draw()
     expect(cut.order).toEqual(['pause', 'scrub 0', 'scrub 1'])
     expect(saved.blobs).toEqual([])
+  })
+})
+
+describe('SessionExport from a page clock', () => {
+  it('draws every frame from the clock, headless: no cursor moved, no pause, nothing waited for', async () => {
+    const order: string[] = []
+    const drawn: number[] = []
+    const page = figureClock(2, (t) => {
+      drawn.push(t)
+      return figureSpec({
+        figure: figure({ width: 60, height: 40 }),
+        panels: [{ id: 'p', marks: [ruleMark({ x: t })] }],
+      })
+    })
+    const live = { head: 2, playing: true, pause: () => order.push('pause'), play: () => order.push('play') } as never
+    const root = { current: null } as RefObject<HTMLElement | null>
+    const m = await mountElement(
+      <SessionExport
+        live={live}
+        at={1}
+        onScrub={(t) => order.push(`scrub ${t}`)}
+        root={root}
+        filename="c"
+        page={page}
+        title="A page"
+      />,
+      { browser: true },
+    )
+    await invoke(
+      m.elements().find((e) => e.props['aria-label'] === 'Export the page'),
+      'onClick',
+    )
+    await record(m)
+    await act(letRun)
+    expect(order).toEqual([])
+    expect(drawn).toEqual([0, 1, 2])
+    expect(saved.blobs).toEqual(['c.gif'])
+    await m.unmount()
   })
 })
 

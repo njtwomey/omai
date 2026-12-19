@@ -39,16 +39,11 @@ export function curveMark(c: Curve): Mark {
   })
 }
 
-// Whether an axis asks only for what a figure-spec scale says: no tick label font, and no skipping of category labels.
+// Whether an axis asks only for what a figure-spec scale says. Tick fonts and skipped category labels are scale
+// options now (stage 2), so every axis spec of today is; the check stays the one place a new axis option that the
+// spec cannot say yet would send a builder back to the layer path.
 function plainAxis(a: AxisSpec | undefined): boolean {
-  const t = a?.ticks
-  return (
-    t === undefined ||
-    (t.fontSize === undefined &&
-      t.fontFamily === undefined &&
-      t.fontWeight === undefined &&
-      (t.interval === undefined || a?.scale !== 'category'))
-  )
+  return a === undefined || typeof a === 'object'
 }
 
 /**

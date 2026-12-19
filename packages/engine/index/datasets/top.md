@@ -233,7 +233,7 @@ Part of [datasets](../datasets.md).
 - dataset `spirals`: Interleaved spiral arms. `src/lib/datasets/classification.ts:720` `omai-engine/datasets`
 - dataset `spokenDigits`: Stream of spoken-digit audio. `src/lib/datasets/audio.ts:92` `omai-engine/datasets`
 - dataset `stepCurve`: Noisy staircase function. `src/lib/datasets/regression-curves.ts:286` `omai-engine/datasets`
-- dataset `strokeGlyphs`: Digits drawn from jittered pen paths, with the path of each image as truth. `src/lib/datasets/stroke-glyphs.ts:168` `omai-engine/datasets`
+- dataset `strokeGlyphs`: Digits drawn from jittered pen paths, with the path of each image as truth. `src/lib/datasets/stroke-glyphs.ts:180` `omai-engine/datasets`
 - dataset `sunspots`: Yearly sunspot numbers. `src/lib/datasets/timeseries.ts:480` `omai-engine/datasets`
 - dataset `survivalData`: Survival times with known hazards. `src/lib/datasets/predictions.ts:165` `omai-engine/datasets`
 - dataset `swissRoll`: The Swiss roll in 3-D (sklearn make_swiss_roll), optionally with a hole. `src/lib/datasets/manifolds.ts:123` `omai-engine/datasets`
