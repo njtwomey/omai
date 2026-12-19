@@ -47,6 +47,7 @@ import type {
   Mark,
   MarkerScale,
   PanelSpec,
+  PointMark,
   PositionScale,
   ScaleSpec,
   Shape,
@@ -123,9 +124,17 @@ export type ResolvedMark =
       readonly shape: Shape
       /** A shape per point (points shaped by class). */
       readonly shapes?: readonly Shape[]
+      /** A marker of its own: an SVG path fitted to the size (instead of the shape). */
+      readonly symbol?: string
+      /** An angle per point in degrees clockwise. */
+      readonly rotations?: readonly number[]
+      readonly hollow: boolean
       readonly opacity: number
       readonly outline: boolean
       readonly key?: string
+      /** A label per point and how it is set (resolved: position, size, colour, weight, family, offset). */
+      readonly labels?: readonly string[]
+      readonly label?: ResolvedPointLabel
     })
   | { readonly kind: 'image'; readonly x: Range; readonly y: Range; readonly pixels: Pixels; readonly opacity: number }
   | {
@@ -226,6 +235,16 @@ export interface ResolvedPanel {
   readonly y2?: ResolvedAxis
   readonly title?: string
   readonly marks: readonly ResolvedMark[]
+}
+
+/** How a point mark's labels are set, resolved: every field decided. */
+export interface ResolvedPointLabel {
+  readonly position: 'right' | 'top' | 'left' | 'bottom' | 'inside'
+  readonly size: number
+  readonly colour: string
+  readonly weight: 'normal' | 'bold'
+  readonly family?: string
+  readonly offset: readonly [number, number]
 }
 
 /** One legend entry: its label, colour and the icon of its kind of mark. */
@@ -677,6 +696,19 @@ interface Context {
   readonly fontSize: number
 }
 
+// How a point mark's labels are set: the spec's style with the theme's defaults.
+function pointLabel(style: PointMark['label'], ctx: Context): ResolvedPointLabel {
+  const w = style?.weight
+  return {
+    position: style?.position ?? 'right',
+    size: style?.size ?? ctx.fontSize - 1,
+    colour: ctx.palette.paint(style?.colour ?? 'fgSecondary'),
+    weight: w === 'bold' || (typeof w === 'number' && w >= 600) ? 'bold' : 'normal',
+    ...(style?.family === undefined ? {} : { family: style.family }),
+    offset: style?.offset ?? [0, 0],
+  }
+}
+
 // Steps through points: the value changes at the start, middle or end of each interval.
 function stepped(
   x: readonly number[],
@@ -762,6 +794,7 @@ function placeMarks(panel: PanelSpec, rect: Rect, ctx: Context): ResolvedMark[] 
             shape: 'circle',
             opacity: m.opacity ?? 1,
             outline: false,
+            hollow: false,
             ...sec(m),
           })
         break
@@ -812,7 +845,32 @@ function placeMarks(panel: PanelSpec, rect: Rect, ctx: Context): ResolvedMark[] 
       case 'points': {
         const x = pos(m, 'x', m.x)
         const y = pos(m, 'y', m.y)
-        const base = { size: m.size ?? 7, opacity: m.opacity ?? 1, outline: m.outline ?? true, ...sec(m) }
+        const base = {
+          size: m.size ?? 7,
+          opacity: m.opacity ?? 1,
+          outline: m.outline ?? true,
+          hollow: m.hollow ?? false,
+          ...(m.symbol === undefined ? {} : { symbol: m.symbol }),
+          ...sec(m),
+        }
+        // Angles and labels per point (of the points kept, for a mark split by class).
+        const angles =
+          m.rotate === undefined
+            ? undefined
+            : typeof m.rotate === 'number'
+              ? x.map(() => m.rotate as number)
+              : numbers(m.rotate)
+        const style = m.labels === undefined ? undefined : pointLabel(m.label, ctx)
+        const extras = (keep?: readonly number[]): { rotations?: number[]; labels?: string[] } => {
+          const pick = <T>(xs: readonly T[] | undefined): T[] | undefined =>
+            xs === undefined ? undefined : keep === undefined ? [...xs] : keep.map((k) => xs[k] as T)
+          const rotations = pick(angles)
+          const labels = pick(m.labels)
+          return {
+            ...(rotations === undefined ? {} : { rotations }),
+            ...(labels === undefined || style === undefined ? {} : { labels, label: style }),
+          }
+        }
         const sizeScale = m.sizes === undefined ? undefined : ctx.scales[m.sizeScale ?? 'size']
         const sizes =
           m.sizes === undefined ? undefined : sizesOf(numbers(m.sizes), sizeScale, ctx.domains[m.sizeScale ?? 'size'])
@@ -841,6 +899,7 @@ function placeMarks(panel: PanelSpec, rect: Rect, ctx: Context): ResolvedMark[] 
               ...(sh === undefined ? {} : { shapes: sh }),
               key: scale.names?.[String(c)] ?? String(c),
               ...datum(m, keep),
+              ...extras(keep),
             })
           })
           break
@@ -860,6 +919,7 @@ function placeMarks(panel: PanelSpec, rect: Rect, ctx: Context): ResolvedMark[] 
           ...(shapes === undefined ? {} : { shapes }),
           ...keyed(m.key),
           ...datum(m),
+          ...extras(),
         })
         break
       }

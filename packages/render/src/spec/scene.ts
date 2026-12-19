@@ -14,6 +14,7 @@ import { formatNumber } from '../theme/format.ts'
 import { interpolateColours } from '../theme/palettes.ts'
 import { tokens } from '../theme/tokens.ts'
 import { fraction } from './_scales.ts'
+import { fitPolygons, pathPolygons } from './_symbol.ts'
 import {
   type LegendEntry,
   type ResolvedAxis,
@@ -110,6 +111,21 @@ function inside(p: Point, r: Rect): boolean {
 }
 
 // A marker of a shape and size (its box's side in pixels) centred on a point.
+// The polygons of the path symbols drawn so far, by path: a symbol is read once however many points use it.
+const SYMBOL_POLYGONS = new Map<string, Point[][]>()
+
+// A marker of its own (an SVG path) fitted to a box of the size about the origin, keeping its aspect.
+function symbolNode(symbol: string, size: number, style: Record<string, unknown>): SceneNode {
+  let polygons = SYMBOL_POLYGONS.get(symbol)
+  if (polygons === undefined) {
+    polygons = pathPolygons(symbol)
+    SYMBOL_POLYGONS.set(symbol, polygons)
+  }
+  const fitted = fitPolygons(polygons, size)
+  const paths = fitted.map((points) => ({ kind: 'path', points, closed: true, ...style }) as SceneNode)
+  return paths.length === 1 ? (paths[0] as SceneNode) : { kind: 'group', children: paths }
+}
+
 function marker(shape: Shape, cx: number, cy: number, size: number, style: Record<string, unknown>): SceneNode {
   const h = size / 2
   const poly = (pts: readonly Point[]): SceneNode =>
@@ -219,21 +235,63 @@ function markNodes(mark: ResolvedMark, panel: ResolvedPanel, bg: string): SceneN
       flush()
       return out
     }
-    case 'points':
-      return mark.x.flatMap((x, i): SceneNode[] => {
+    case 'points': {
+      const shown = mark.x.flatMap((x, i): { readonly p: Point; readonly i: number; readonly size: number }[] => {
         const p = to(x, mark.y[i] ?? Number.NaN)
-        if (!Number.isFinite(p[0]) || !Number.isFinite(p[1]) || !inside(p, r)) return []
-        const fill = (mark.colours?.[i] ?? mark.colour) as Paint
         const size = mark.sizes?.[i] ?? mark.size
-        if (!(size > 0)) return []
-        return [
-          marker(mark.shapes?.[i] ?? mark.shape, p[0], p[1], size, {
-            fill,
-            ...(mark.outline ? { stroke: bg as Paint, strokeWidth: 1 } : {}),
-            ...(mark.opacity === 1 ? {} : { opacity: mark.opacity }),
-          }),
-        ]
+        if (!Number.isFinite(p[0]) || !Number.isFinite(p[1]) || !inside(p, r) || !(size > 0)) return []
+        return [{ p, i, size }]
       })
+      const markers = shown.map(({ p, i, size }): SceneNode => {
+        const colour = (mark.colours?.[i] ?? mark.colour) as Paint
+        // A hollow marker is its outline in the colour; a filled one is outlined in the background.
+        const style = {
+          ...(mark.hollow
+            ? { fill: 'none' as Paint, stroke: colour, strokeWidth: 1.5 }
+            : { fill: colour, ...(mark.outline ? { stroke: bg as Paint, strokeWidth: 1 } : {}) }),
+          ...(mark.opacity === 1 ? {} : { opacity: mark.opacity }),
+        }
+        const angle = mark.rotations?.[i] ?? 0
+        const shape = mark.shapes?.[i] ?? mark.shape
+        if (mark.symbol === undefined && angle === 0) return marker(shape, p[0], p[1], size, style)
+        const drawn =
+          mark.symbol === undefined ? marker(shape, 0, 0, size, style) : symbolNode(mark.symbol, size, style)
+        return { kind: 'group', translate: [p[0], p[1]], ...(angle === 0 ? {} : { rotate: angle }), children: [drawn] }
+      })
+      // Labels over every marker, each clear of its own marker's size.
+      const style = mark.label
+      const labels =
+        mark.labels === undefined || style === undefined
+          ? []
+          : shown.flatMap(({ p, i, size }): SceneNode[] => {
+              const text = mark.labels?.[i]
+              if (text === undefined || text === '') return []
+              const gap = style.position === 'inside' ? 0 : size / 2 + 4
+              const [dx, dy] = style.offset
+              const place = {
+                right: { x: p[0] + gap, y: p[1], anchor: 'start', baseline: 'middle' },
+                left: { x: p[0] - gap, y: p[1], anchor: 'end', baseline: 'middle' },
+                top: { x: p[0], y: p[1] - gap, anchor: 'middle', baseline: 'bottom' },
+                bottom: { x: p[0], y: p[1] + gap, anchor: 'middle', baseline: 'top' },
+                inside: { x: p[0], y: p[1], anchor: 'middle', baseline: 'middle' },
+              } as const
+              const at = place[style.position]
+              return [
+                {
+                  kind: 'text',
+                  x: at.x + dx,
+                  y: at.y + dy,
+                  text,
+                  size: style.size,
+                  fill: style.colour as Paint,
+                  anchor: at.anchor,
+                  baseline: at.baseline,
+                  ...(style.weight === 'bold' ? { weight: 'bold' as const } : {}),
+                },
+              ]
+            })
+      return [...markers, ...labels]
+    }
     case 'image': {
       const [x0, y1] = to(mark.x[0], mark.y[0])
       const [x1, y0] = to(mark.x[1], mark.y[1])

@@ -216,11 +216,42 @@ export interface PointMark extends MarkBase {
   readonly shapeScale?: string
   /** One shape for every point (default a circle). */
   readonly shape?: Shape
+  /**
+   * A marker of its own instead of a shape: an SVG path (`path://M…`, the form ECharts takes; `SYMBOLS` of
+   * `omai-render/charts` has a plane), filled and fitted to the marker's size keeping its aspect.
+   */
+  readonly symbol?: string
+  /** Turn the markers, in degrees clockwise (a heading: a marker pointing up at 0): one angle, or one per point. */
+  readonly rotate?: number | Values
+  /** Draw the markers as outlines in their colour, unfilled: rings, hollow squares (default false). */
+  readonly hollow?: boolean
   /** Marker size in pixels (default 7). */
   readonly size?: number
   readonly opacity?: number
   /** Outline each marker in the background colour (default true), so overlapping points stay apart. */
   readonly outline?: boolean
+  /**
+   * Text per point, set beside its own marker (clear of each marker's size, so labels of bubbles of different sizes
+   * keep the same gap), or on it (`inside`).
+   */
+  readonly labels?: readonly string[]
+  /** How the labels are set: where against the marker (default `right`), size, colour, weight, font and a nudge. */
+  readonly label?: PointLabelStyle
+}
+
+/** How the labels of a point mark are set (see {@link PointMark}). */
+export interface PointLabelStyle {
+  /** Where a label sits against its marker (default `right`); `inside` centres it on the point. */
+  readonly position?: 'right' | 'top' | 'left' | 'bottom' | 'inside'
+  /** Size in pixels (default the figure's type size less one). */
+  readonly size?: number
+  /** A colour (a theme token or a CSS colour; default the secondary text colour). */
+  readonly colour?: string
+  readonly weight?: 'normal' | 'bold' | number
+  /** A CSS font family (the live backend; the scene backend draws the theme's). */
+  readonly family?: string
+  /** Move each label `[right, down]` pixels from where its position puts it (default none). */
+  readonly offset?: readonly [number, number]
 }
 
 /**

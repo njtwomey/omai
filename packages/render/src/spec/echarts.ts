@@ -164,14 +164,39 @@ function layerOf(mark: ResolvedMark, panel: ResolvedPanel, fig: ResolvedFigure):
     }
     case 'points': {
       const bg = tokens(mode).bg
+      // A hollow marker is its outline in the colour, over nothing.
+      const paint = (c: string | undefined): Record<string, unknown> =>
+        mark.hollow ? { color: 'transparent', borderColor: c, borderWidth: 1.5 } : { color: c }
       const data = mark.x.map((x, i) => ({
         value: [x, mark.y[i] ?? Number.NaN],
         ...(mark.sizes === undefined ? {} : { symbolSize: mark.sizes[i] ?? 0 }),
-        ...(mark.shapes === undefined ? {} : { symbol: SYMBOL[mark.shapes[i] ?? 'circle'] }),
-        ...(mark.colours === undefined ? {} : { itemStyle: { color: mark.colours[i] } }),
+        ...(mark.shapes === undefined || mark.symbol !== undefined
+          ? {}
+          : { symbol: SYMBOL[mark.shapes[i] ?? 'circle'] }),
+        // ECharts turns a symbol anticlockwise; the spec's angle is clockwise.
+        ...(mark.rotations === undefined ? {} : { symbolRotate: -(mark.rotations[i] ?? 0) }),
+        ...(mark.colours === undefined ? {} : { itemStyle: paint(mark.colours[i]) }),
         ...(mark.ids?.[i] === undefined ? {} : { id: mark.ids[i] }),
         ...(mark.tooltip?.[i] === undefined ? {} : { text: mark.tooltip[i] }),
       }))
+      const labels = mark.labels
+      const style = mark.label
+      const label =
+        labels === undefined || style === undefined
+          ? {}
+          : {
+              label: {
+                show: true,
+                position: style.position,
+                distance: 4,
+                offset: [...style.offset],
+                fontSize: style.size,
+                color: style.colour,
+                fontWeight: style.weight,
+                fontFamily: style.family ?? tokens(mode).font,
+                formatter: (p: { readonly dataIndex: number }) => labels[p.dataIndex] ?? '',
+              },
+            }
       // A mark's own tooltip text per datum, when it has some.
       const own =
         mark.tooltip === undefined
@@ -183,18 +208,19 @@ function layerOf(mark: ResolvedMark, panel: ResolvedPanel, fig: ResolvedFigure):
             type: 'scatter',
             name: mark.key ?? '__points',
             data,
-            symbol: SYMBOL[mark.shape],
+            symbol: mark.symbol ?? SYMBOL[mark.shape],
             symbolSize: mark.size,
-            ...(mark.shape === 'cross' ? { symbolKeepAspect: true } : {}),
+            ...(mark.shape === 'cross' || mark.symbol !== undefined ? { symbolKeepAspect: true } : {}),
             color: mark.colour,
             itemStyle: {
-              color: mark.colour,
               opacity: mark.opacity,
-              ...(mark.outline ? { borderColor: bg, borderWidth: 1 } : { borderWidth: 0 }),
+              ...(mark.outline && !mark.hollow ? { borderColor: bg, borderWidth: 1 } : { borderWidth: 0 }),
+              ...paint(mark.colour),
             },
             emphasis: { scale: 1.3 },
             clip: true,
             ...own,
+            ...label,
           } as SeriesOption,
         ]),
       )
