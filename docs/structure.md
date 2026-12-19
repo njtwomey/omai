@@ -4610,7 +4610,7 @@ end, never what a run computes.
   discrete and sequential kinds meet references written in the test (the forward-backward recursion, the Kalman filter, the
   stationarity of a mixture's likelihood); a kind checked in another file is listed with that file and the title of the test, which
   the ledger looks up, and a kind with none of these fails the ledger, so a new kind cannot join the registry without an exact
-  answer. `svi-cubo` is listed as a gap, by the id of the gap in the variational suite.
+  answer. A kind that cannot meet one yet is listed as a gap, by the id of the gap in the variational suite (none now).
 - `kernel.ts`: `defineKernel`, writing a sampler of your own in a few lines on the handlers and trace operations (a `step`
   that moves a program's trace), run as a chain of draws or as an `MCMCKernel` of `sampling` (so `sampleChain`, the
   diagnostics and the invariance tests apply); two worked kernels, `resimulationKernel` (lightweight Metropolis-Hastings)

@@ -99,6 +99,9 @@ const rows: readonly Row[] = [
   { kind: 'svi-forward-kl', config: adam, steps: 1000, ...variational },
   { kind: 'svi-f-divergence', config: adam, steps: 1000, ...variational },
   { kind: 'svi-tail-adaptive', config: adam, steps: 500, ...variational },
+  // At its defaults (a broad start, a rate of 0.01): at the rate of 0.05 of the rows above, two seeds in five run away to a
+  // point late in the fit, where the K-sample estimate of the bound, biased low, falls without limit.
+  { kind: 'svi-cubo', config: {}, steps: 1000, ...variational },
   { kind: 'svi-deterministic', config: {}, steps: 100, ...variational },
   { kind: 'svi-discrete', config: adam, steps: 1000, ...variational },
   { kind: 'svi-vimco', config: adam, steps: 1000, ...noisy },
@@ -244,8 +247,8 @@ describe('the ledger of kinds', () => {
       'has labels closer to the exact posterior than batch variational message passing',
     ],
   }
-  // Kinds that do not meet the exact answer yet, by the id of the gap in the variational suite that says why.
-  const knownGaps: Readonly<Record<string, string>> = { 'svi-cubo': 'mass-covering-fits-unstable' }
+  // Kinds that do not meet the exact answer yet, by the id of the gap in the variational suite that says why (none now).
+  const knownGaps: Readonly<Record<string, string>> = {}
 
   it('has an exact answer, a test that holds one, or a named gap for every kind', () => {
     const own = new Set([...rows.map((r) => r.kind), 'enumeration', 'chain', 'particle-filter', 'em'])
