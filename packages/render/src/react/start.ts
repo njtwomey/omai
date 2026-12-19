@@ -40,6 +40,7 @@ export const DEFAULT_STEPS = 1000
  * @param mode - The session's engine mode (`'eager'` maps to `'end'`).
  * @returns The policy.
  * @example
+ * import { startOf } from 'omai-render/react'
  * startOf(undefined, 'eager') // => 'end'
  * startOf('first', 'eager') // => 'first'
  * startOf(undefined, undefined) // => 'play'
@@ -55,6 +56,7 @@ export function startOf(start: StartPolicy | undefined, mode: Mode | undefined):
  * @param done - Whether the whole tape exists (every run has ended).
  * @returns `running` while playing, else `ready` when the tape is whole, else `preparing`.
  * @example
+ * import { statusOf } from 'omai-render/react'
  * statusOf(false, false) // => 'preparing'
  * statusOf(false, true) // => 'ready'
  * statusOf(true, false) // => 'running'
@@ -74,6 +76,7 @@ export function statusOf(playing: boolean, done: boolean): PlayStatus {
  * @param total - The budget in steps (default 1000, the engine's own).
  * @returns A number from 0 to 1.
  * @example
+ * import { progressOf } from 'omai-render/react'
  * progressOf(50, false, 200) // => 0.25
  * progressOf(80, true, 200) // => 1
  * progressOf(8, true, 1000) // => 1
