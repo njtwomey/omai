@@ -38,7 +38,7 @@ import { estimatorOptions } from '../options.ts'
 
 export type { WrittenChoices }
 
-import type { FitOptions, Fitted, FittedFacts, LearnData, Verbs } from '../estimator.ts'
+import type { EstimatorKind, FitOptions, Fitted, FittedFacts, LearnData, Verbs } from '../estimator.ts'
 import { iterative } from './_iterative.ts'
 import type {
   IterativeEstimator,
@@ -298,6 +298,85 @@ export interface ObservableEstimator<
   ) => { readonly fitted: ObservableFitted<P, V, A, F, Q, FC, C, O>; readonly transformed: Tensor }
   with(changes: Partial<H>): ObservableEstimator<H, S, P, V, K, A, F, Q, FC, C, O, R>
 }
+
+/** The answers of a query by the kind of model: what its `chain` gives (none for the kinds without a standard query). */
+export type AnswersOf<Kind extends EstimatorKind> = Kind extends 'classifier'
+  ? ClassifierAnswers
+  : Kind extends 'regressor'
+    ? RegressorAnswers
+    : Kind extends 'clusterer'
+      ? ClustererAnswers
+      : Kind extends 'transformer'
+        ? TransformerAnswers
+        : Kind extends 'outlier'
+          ? OutlierAnswers
+          : NoAnswers
+
+/**
+ * The verbs a model of a kind has at least: `predict` and its default `score` for a classifier or a regressor,
+ * `predict` for a clusterer or an outlier detector, `transform` for a transformer.
+ */
+export type KindVerbs<Kind extends EstimatorKind> = FittedFacts &
+  (Kind extends 'classifier' | 'regressor'
+    ? { readonly predict: (x: TensorLike) => Tensor; readonly score: (data: LearnData) => number }
+    : Kind extends 'clusterer' | 'outlier'
+      ? { readonly predict: (x: TensorLike) => Tensor }
+      : Kind extends 'transformer'
+        ? { readonly transform: (x: TensorLike) => Tensor }
+        : Verbs)
+
+/**
+ * The types of a model, by name, for {@link EstimatorOf}: the hyperparameters, the kind and the fitted parameters, and,
+ * when the model has them, the state of its algorithm, its verbs (default those of its kind, {@link KindVerbs}), its
+ * answers (default those of its kind), its fit and predict channels, its probe table and the paths its algorithm logs
+ * beyond its channels.
+ */
+export interface EstimatorTypes {
+  readonly hyper: object
+  readonly kind: EstimatorKind
+  readonly params: Json
+  readonly state?: unknown
+  readonly verbs?: Verbs & FittedFacts
+  readonly answers?: unknown
+  readonly fit?: unknown
+  readonly predict?: unknown
+  readonly probes?: unknown
+  readonly paths?: string
+}
+
+/**
+ * An estimator on the observable base written by what it is made of, the type a factory returns:
+ * `EstimatorOf<{ hyper: HuberHyper; kind: 'regressor'; params: HuberParams; state: HuberState; fit: HuberFit }>`.
+ * Fields left out take their defaults (no channels, no probes of its own, the verbs and answers of the kind). It is
+ * {@link ObservableEstimator} with its twelve parameters filled in, for code that must say its return type (a library
+ * factory under `isolatedDeclarations`) and for a reader.
+ *
+ * @example
+ * ```ts
+ * import type { EstimatorOf } from 'omai-engine/estimator'
+ * // A regressor with one hyperparameter, whose fitted parameters are a mean, fitted by steps of a state.
+ * type MeanModel = EstimatorOf<{
+ *   hyper: { readonly shrink: number }
+ *   kind: 'regressor'
+ *   params: { readonly mean: number }
+ *   state: { readonly i: number; readonly m: number }
+ * }>
+ * ```
+ */
+export type EstimatorOf<T extends EstimatorTypes> = ObservableEstimator<
+  T['hyper'],
+  T extends { readonly state: infer X } ? X : unknown,
+  T['params'],
+  T extends { readonly verbs: infer X extends Verbs & FittedFacts } ? X : KindVerbs<T['kind']>,
+  T extends { readonly paths: infer X extends string } ? X : never,
+  T extends { readonly answers: infer X } ? X : AnswersOf<T['kind']>,
+  T extends { readonly fit: infer X } ? X : NoChannels,
+  T extends { readonly predict: infer X } ? X : NoChannels,
+  NoChannels,
+  NoChannels,
+  never,
+  T extends { readonly probes: infer X } ? X : NoProbes
+>
 
 /** What a particular declares over the observable base. */
 export interface ObservableParticular<

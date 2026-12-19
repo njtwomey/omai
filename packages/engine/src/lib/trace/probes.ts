@@ -29,7 +29,7 @@ export type NoArgs = Record<never, never>
  * beside the state (the data and the fitted model, for an estimator's probe). What it returns may be written to a tape
  * when a run subscribes to its path, so it is JSON or an exposition record.
  */
-export interface ProbeDecl<S, A, R, X = undefined> {
+export interface ProbeDecl<S, A, R, X = unknown> {
   readonly description: string
   /** `dear` when it does real work (predicts every training row, fills a grid): a run that logs every path logs it rarely. */
   readonly cost: 'cheap' | 'dear'
@@ -129,7 +129,7 @@ export interface ProbeOptions<S, A extends ProbeArgSpaces, R, X> {
  * top.cost // => 'cheap'
  * ```
  */
-export function probe<S, R, X = undefined, A extends ProbeArgSpaces = NoArgs>(
+export function probe<S, R, X = unknown, A extends ProbeArgSpaces = NoArgs>(
   options: ProbeOptions<S, A, R, X>,
 ): ProbeDecl<S, ProbeArgValues<A>, R, X> {
   return {

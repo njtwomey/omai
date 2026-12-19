@@ -4933,7 +4933,9 @@ more sit beside what they need: the trainer base in `nn/trainer/` (4.34) and the
 - `bases/` (inlined; `docs/methods_port/bases.md`): the bases estimators are built on. `observable.ts`: the iterative base
   with typed, opt-in channels (`observable(particular)`: `channels` listed by name, `FitKey` and `PredictKey`,
   `withObservables`, `observed` on a fitted model and `query(x)`, prediction described once as a chain of memoised steps;
-  `docs/observability/channels.md`). The neighbour
+  `docs/observability/channels.md`; the model's own `probes` as a probe table, typed on its session; `options`, its
+  option table kept under its own name; `EstimatorOf<{ hyper, kind, params, state, fit, probes, ... }>`, the type of
+  such an estimator written by name, with `AnswersOf` and `KindVerbs` for the defaults of a kind). The neighbour
   learners, the CART and extra trees and every estimator of `linear/` are on it or on the next. `observable-direct.ts`: the same surface for
   estimators fitted in one call (`observableEstimator`, `observableExplained`), each with a `method` and a `session` of
   one step whose step is the fit (`OneCallSession`, `OneCallState`; the machinery is the private `_one-call.ts`, the
