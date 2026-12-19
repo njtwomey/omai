@@ -6936,7 +6936,7 @@
       "reference": {
         "torchvision": "0.29.1"
       },
-      "cases": 33
+      "cases": 37
     },
     {
       "fixture": "vision/background.json",

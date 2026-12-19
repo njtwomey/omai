@@ -6963,11 +6963,9 @@ built from: `signal/image`, `numerics/linalg` (blas `dgemm`, lapack), `numerics/
 - `stitching.ts`: `cutTiles` (overlapping tiles, the last flush with the edge), `tileWindow` (linear, hann, mean),
   `stitchAlgorithm` (a tile per step, `stitch/` channels: the tile, its corner, the weights, the picture so far) and
   `stitchTiles`.
-- `random-augment.ts`: on the warps of `_moves.ts` (private: an affine map applied to pixels, masks and boxes), the
-  second implementation of the random affine map and RandAugment (`withMovedAffine`, `withMovedRandAugment`, the one
-  operation on one image `augmentMovedImage`, torchvision's fourteen), and what exists only here: `withRandomRotation`
-  and `withTrivialAugment`. oracle: `vision/augment` (torchvision, scipy). `withRandomResizedCrop` of
-  `augmentations.ts` keeps boxes and masks through the crop by the same warps.
+- `_moves.ts` (private): an affine map applied to pixels, masks and boxes; `withRandomResizedCrop` of
+  `augmentations.ts` keeps boxes and masks through the crop by these warps. A random rotation is `withRandomAffine`
+  with `degrees` alone.
 - `augmentations.ts`: the augmentations of self-supervised views as data modifiers (draws kept in `truth.latents`):
   `withRandomResizedCrop` (area and ratio ranges, ten tries then the centred window, bilinear resize), `withColourJitter`
   (brightness, contrast, saturation and an HSV hue turn, each by a factor drawn per image), `withRandomGreyscale`,
@@ -6981,7 +6979,8 @@ built from: `signal/image`, `numerics/linalg` (blas `dgemm`, lapack), `numerics/
   mask, warped together.
 - `rand-augment.ts`: RandAugment with torchvision's operations and strengths: `augmentOperations` (the table),
   `augmentImage`, `randAugmentAlgorithm` (one operation per step, channels `randAugmentChannels`) and
-  `withRandAugment`. oracle: `vision/augmentation` (torchvision).
+  `withRandAugment`; TrivialAugment is the same algorithm with one operation at a random level of the wide space
+  (`trivialAugmentOperations`, `withTrivialAugment`). oracle: `vision/augmentation` (torchvision).
 - `segmentation.ts`: SLIC superpixels, seeded region growing (`regionGrowingAlgorithm`, a pixel per step), mean-shift segmentation, k-means colour quantisation
   (over `cluster`). `snakes.ts`: active contours. `grabcut.ts`: GrabCut with mixture colour models and min cuts.
   `seams.ts`: seam energy, minimum seams, removal, content-aware resizing (`seamCarveAlgorithm`, a seam per step, `seam/` paths, protect

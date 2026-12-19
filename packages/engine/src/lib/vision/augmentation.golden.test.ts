@@ -34,4 +34,6 @@ goldenSuite('image augmentations against torchvision', 'vision/augmentation', {
   posterize: ([x], o) => V.posterize(x as never, o['bits'] as number),
   magnitudes: (_, o) =>
     tensor(STRENGTHS.map((name) => V.augmentOperations[name].magnitude(o['level'] as number, 31, [32, 40]))),
+  wideMagnitudes: (_, o) =>
+    tensor(STRENGTHS.map((name) => V.trivialAugmentOperations[name].magnitude(o['level'] as number, 31, [32, 40]))),
 })
