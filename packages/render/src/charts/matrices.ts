@@ -300,25 +300,9 @@ function paintGrid(
   return { width: cols, height: rows, rgba }
 }
 
-/**
- * A gridded field as an image, smooth by default: the grid is upsampled (bicubic or bilinear, corner-aligned so grid
- * nodes keep their values) to one image, or posterised into filled contour bands, or drawn as blocky cells. Missing
- * (NaN) values are transparent.
- *
- * @param z - Values `[rows, cols]`; `z[i][j]` is the field at `(x[j], y[i])`.
- * @param options - Coordinates, smoothing, ramp, range, centre, levels, resolution and colour bar.
- * @returns The layer: the image and a colour bar.
- * @index function Gridded field as a smooth heatmap.
- * @example
- * ```ts
- * import { heatmap } from 'omai-render/charts'
- * const l = heatmap([[0, 1], [1, 2]], { x: [0, 1], y: [0, 1] })
- * l.extent // => { x: [0, 1], y: [0, 1], tight: true }
- * l.colourBar.min // => 0
- * ```
- */
-export function heatmap(z: TensorLike, options: HeatmapOptions = {}): Layer {
-  if (isModeless(options)) return deferMode((mode) => heatmap(z, { ...options, mode }))
+// What a heatmap paints: the grid, its coordinates, the colour domain and ramp, and `paint`, which draws the image with
+// the values outside a selection dimmed. Shared by `heatmap` and `fieldImage`.
+function paintedField(z: TensorLike, options: HeatmapOptions) {
   const mode = options.mode ?? 'light'
   const g = grid2d(z, 'heatmap')
   if (g.rows < 1 || g.cols < 1) throw new OmaiError('shape', 'heatmap: the grid is empty')
@@ -378,6 +362,71 @@ export function heatmap(z: TensorLike, options: HeatmapOptions = {}): Layer {
   const y1 = ys[ys.length - 1] ?? 1
   const xr: Range = cells ? [x0 - dx / 2, x1 + dx / 2] : [x0, x1]
   const yr: Range = cells ? [y0 - dy / 2, y1 + dy / 2] : [y0, y1]
+  return { g, xs, ys, dx, dy, xr, yr, domain, hi, stops, levels, bandColours, paint }
+}
+
+/** A field painted as one image: its pixels, the rectangle they cover and the colour bar that reads them. */
+export interface FieldImage {
+  readonly pixels: Pixels
+  readonly x: Range
+  readonly y: Range
+  readonly colourBar: {
+    readonly min: number
+    readonly max: number
+    readonly colours: readonly string[]
+    readonly levels?: readonly number[]
+  }
+}
+
+/**
+ * A gridded field painted as one image, as {@link heatmap} paints it (smooth by default, NaN transparent), without
+ * any series: the pixels, the rectangle they cover and the colour bar, for a drawing of any backend.
+ *
+ * @param z - Values `[rows, cols]`; `z[i][j]` is the field at `(x[j], y[i])`.
+ * @param options - Coordinates, smoothing, ramp, range, centre, levels, resolution and colour mode.
+ * @returns The image, its rectangle and its colour bar.
+ * @example
+ * ```ts
+ * import { fieldImage } from 'omai-render/charts'
+ * const f = fieldImage([[0, 1], [1, 2]], { x: [0, 1], y: [0, 1], smooth: 'cells' })
+ * [f.x, f.colourBar.max] // => [[-0.5, 1.5], 2]
+ * ```
+ */
+export function fieldImage(z: TensorLike, options: HeatmapOptions = {}): FieldImage {
+  const f = paintedField(z, options)
+  return {
+    pixels: f.paint(),
+    x: f.xr,
+    y: f.yr,
+    colourBar: {
+      min: f.domain[0],
+      max: f.domain[f.domain.length - 1] ?? f.hi,
+      colours: f.bandColours ?? sampleRamp(f.stops, 9),
+      ...(f.levels === undefined ? {} : { levels: f.levels }),
+    },
+  }
+}
+
+/**
+ * A gridded field as an image, smooth by default: the grid is upsampled (bicubic or bilinear, corner-aligned so grid
+ * nodes keep their values) to one image, or posterised into filled contour bands, or drawn as blocky cells. Missing
+ * (NaN) values are transparent.
+ *
+ * @param z - Values `[rows, cols]`; `z[i][j]` is the field at `(x[j], y[i])`.
+ * @param options - Coordinates, smoothing, ramp, range, centre, levels, resolution and colour bar.
+ * @returns The layer: the image and a colour bar.
+ * @index function Gridded field as a smooth heatmap.
+ * @example
+ * ```ts
+ * import { heatmap } from 'omai-render/charts'
+ * const l = heatmap([[0, 1], [1, 2]], { x: [0, 1], y: [0, 1] })
+ * l.extent // => { x: [0, 1], y: [0, 1], tight: true }
+ * l.colourBar.min // => 0
+ * ```
+ */
+export function heatmap(z: TensorLike, options: HeatmapOptions = {}): Layer {
+  if (isModeless(options)) return deferMode((mode) => heatmap(z, { ...options, mode }))
+  const { g, xs, ys, dx, dy, xr, yr, domain, hi, stops, levels, bandColours, paint } = paintedField(z, options)
   const opacity = options.opacity ?? 1
   const series: SeriesOption[] = [
     imageSeries(paint(), xr, yr, {

@@ -17,6 +17,7 @@ import { type ColourMode, tokens } from '../theme/tokens.ts'
 import { headerLayout, legendRows } from './_header.ts'
 import { atMode } from './_mode.ts'
 import { positiveExtent } from './_positive.ts'
+import { echartsNice, stepTicks, tickCount } from './_ticks.ts'
 import { type ColourSelect, SELECT_KEY } from './selection.ts'
 
 /** The data extent of a layer, used by the axes' limit policies. `tight` asks for no padding (images, fields). */
@@ -174,15 +175,6 @@ function formatter(spec: AxisSpec | undefined, scale: AxisScale): (value: number
   return (v) => formatNumber(v)
 }
 
-// ECharts' own rounding of a tick interval (numberUtil.nice with round): 1, 2, 3, 5 or 10 times a power of ten.
-function echartsNice(x: number): number {
-  if (!(x > 0) || !Number.isFinite(x)) return 1
-  const e = Math.floor(Math.log10(x))
-  const f = x / 10 ** e
-  const n = f < 1.5 ? 1 : f < 2.5 ? 2 : f < 4 ? 3 : f < 7 ? 5 : 10
-  return n * 10 ** e
-}
-
 // How many ticks a linear axis asks ECharts for (about one per 70 px across, 50 px up), and the labels at the ends
 // shown only where the ends fall on ECharts' ticks (a padded range ends between ticks).
 function linearTicks(
@@ -191,9 +183,7 @@ function linearTicks(
   dim: 'x' | 'y',
   fontSize: number,
 ): { readonly splitNumber: number; readonly showMinLabel: boolean; readonly showMaxLabel: boolean } {
-  // Bigger type needs more room per tick (the spacing is for the default 11 px).
-  const room = Math.max(1, fontSize / 11)
-  const splitNumber = Math.max(2, Math.min(10, Math.round(pixels / ((dim === 'x' ? 70 : 50) * room))))
+  const splitNumber = tickCount(pixels, dim, fontSize)
   const step = echartsNice((r[1] - r[0]) / splitNumber)
   const onTick = (v: number): boolean => Math.abs(v / step - Math.round(v / step)) < 1e-6
   return { splitNumber, showMinLabel: onTick(r[0]), showMaxLabel: onTick(r[1]) }
@@ -217,16 +207,6 @@ function logEnds(
     return first > last || apart < 1e-9 || apart * perDecade >= room
   }
   return { showMinLabel: shows(lo, first), showMaxLabel: shows(hi, last) }
-}
-
-// The ticks of a value axis with a given step: the multiples of the step inside the range, not the range's low end plus
-// multiples of it (ECharts' reading of `interval`). Undefined when the step would make more ticks than can be drawn.
-function stepTicks(r: Range, step: number): number[] | undefined {
-  if (!(step > 0)) return undefined
-  const first = Math.ceil(r[0] / step - 1e-9)
-  const count = Math.floor(r[1] / step + 1e-9) - first + 1
-  if (!(count >= 1 && count <= 1000)) return undefined
-  return Array.from({ length: count }, (_, i) => Number(((first + i) * step).toPrecision(12)))
 }
 
 /**
