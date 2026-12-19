@@ -82,6 +82,14 @@ A network cross-validated on five folds: the training and held-out loss of every
 
 [cross-validation/main.tsx](cross-validation/main.tsx), tape: [tape.json](cross-validation/tape.json)
 
+## Make your own model
+
+Huber regression written from scratch: its algorithm, channels, probe and estimator, in one file.
+
+![A line with outliers: the least-squares line, a Huber line after one step and at the end, the points shaded by their weight, the coefficient change by step, and the rows down-weighted by fold](custom-model/figure.svg)
+
+[custom-model/main.tsx](custom-model/main.tsx), tape: [tape.json](custom-model/tape.json)
+
 ## Handwritten digits in two dimensions
 
 600 handwritten digits, each 64 numbers, placed on a plane by PCA, t-SNE and UMAP and coloured by the digit.

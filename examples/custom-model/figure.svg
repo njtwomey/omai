@@ -1,0 +1,361 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="390" viewBox="0 0 1040 390"><title>A line with outliers: the least-squares line, a Huber line after one step and at the end, the points shaded by their weight, the coefficient change by step, and the rows down-weighted by fold</title><rect width="100%" height="100%" fill="#ffffff"></rect><text x="220" y="19" text-anchor="middle" font-family="system-ui, -apple-system, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#0a0a0a">the fit; the darker a point, the less it weighs</text><svg x="0" y="26" width="440" height="360" overflow="visible"><svg width="440" height="360" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" baseProfile="full" viewBox="0 0 440 360">
+<rect width="440" height="360" x="0" y="0" fill="#ffffff"></rect>
+<path d="M50 314.5L426 314.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M50 269.5L426 269.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M50 223.5L426 223.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M50 178.5L426 178.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M50 132.5L426 132.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M50 87.5L426 87.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M50 41.5L426 41.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M50 30.5L426 30.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M50.5 30L50.5 314" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M62.5 30L62.5 314" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M132.5 30L132.5 314" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M203.5 30L203.5 314" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M274.5 30L274.5 314" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M345.5 30L345.5 314" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M415.5 30L415.5 314" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M426.5 30L426.5 314" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="-5.5" transform="matrix(0,-1,1,0,8,172)" fill="#525252">y</text>
+<path d="M50.5 314L50.5 30" fill="none" pointer-events="visible" stroke="#d4d4d4" stroke-linecap="round" class="zr0-cls-0"></path>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5.5" transform="translate(238 342)" fill="#525252">x</text>
+<path d="M50 314.5L426 314.5" fill="none" pointer-events="visible" stroke="#d4d4d4" stroke-linecap="round" class="zr0-cls-0"></path>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(42 268.9573)" fill="#737373">5</text>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(42 223.4208)" fill="#737373">10</text>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(42 177.8844)" fill="#737373">15</text>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(42 132.3479)" fill="#737373">20</text>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(42 86.8114)" fill="#737373">25</text>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(42 41.275)" fill="#737373">30</text>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(61.8658 322)" fill="#737373">0</text>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(132.6236 322)" fill="#737373">2</text>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(203.3814 322)" fill="#737373">4</text>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(274.1392 322)" fill="#737373">6</text>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(344.897 322)" fill="#737373">8</text>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(415.6548 322)" fill="#737373">10</text>
+<path d="M1 0A1 1 0 1 1 1 -0.1A1 1 0 0 1 1 0" transform="matrix(4,0,0,4,267.875,223.7555)" fill="#fde725" fill-opacity="0.9" stroke="#ffffff" stroke-width="0.2" stroke-opacity="0.9" ecmeta_series_index="0" ecmeta_data_index="0" ecmeta_ssr_type="chart" class="zr0-cls-1"></path>
+<path d="M1 0A1 1 0 1 1 1 -0.1A1 1 0 0 1 1 0" transform="matrix(4,0,0,4,407.0026,167.2581)" fill="#fde725" fill-opacity="0.9" stroke="#ffffff" stroke-width="0.2" stroke-opacity="0.9" ecmeta_series_index="0" ecmeta_data_index="1" ecmeta_ssr_type="chart" class="zr0-cls-1"></path>
+<path d="M1 0A1 1 0 1 1 1 -0.1A1 1 0 0 1 1 0" transform="matrix(4,0,0,4,98.3285,121.1806)" fill="#44075a" fill-opacity="0.9" stroke="#ffffff" stroke-width="0.2" stroke-opacity="0.9" ecmeta_series_index="0" ecmeta_data_index="2" ecmeta_ssr_type="chart" class="zr0-cls-2"></path>
+<path d="M1 0A1 1 0 1 1 1 -0.1A1 1 0 0 1 1 0" transform="matrix(4,0,0,4,84.7111,277.1289)" fill="#fde725" fill-opacity="0.9" stroke="#ffffff" stroke-width="0.2" stroke-opacity="0.9" ecmeta_series_index="0" ecmeta_data_index="3" ecmeta_ssr_type="chart" class="zr0-cls-1"></path>
+<path d="M1 0A1 1 0 1 1 1 -0.1A1 1 0 0 1 1 0" transform="matrix(4,0,0,4,408.3636,167.8)" fill="#fde725" fill-opacity="0.9" stroke="#ffffff" stroke-width="0.2" stroke-opacity="0.9" ecmeta_series_index="0" ecmeta_data_index="4" ecmeta_ssr_type="chart" class="zr0-cls-1"></path>
+<path d="M1 0A1 1 0 1 1 1 -0.1A1 1 0 0 1 1 0" transform="matrix(4,0,0,4,140.6273,279.1271)" fill="#73ce55" fill-opacity="0.9" stroke="#ffffff" stroke-width="0.2" stroke-opacity="0.9" ecmeta_series_index="0" ecmeta_data_index="5" ecmeta_ssr_type="chart" class="zr0-cls-3"></path>
+<path d="M1 0A1 1 0 1 1 1 -0.1A1 1 0 0 1 1 0" transform="matrix(4,0,0,4,309.9555,191.4891)" fill="#fde725" fill-opacity="0.9" stroke="#ffffff" stroke-width="0.2" stroke-opacity="0.9" ecmeta_series_index="0" ecmeta_data_index="6" ecmeta_ssr_type="chart" class="zr0-cls-1"></path>
+<path d="M1 0A1 1 0 1 1 1 -0.1A1 1 0 0 1 1 0" transform="matrix(4,0,0,4,78.1181,107.0987)" fill="#440154" fill-opacity="0.9" stroke="#ffffff" stroke-width="0.2" stroke-opacity="0.9" ecmeta_series_index="0" ecmeta_data_index="7" ecmeta_ssr_type="chart" class="zr0-cls-4"></path>
+<path d="M1 0A1 1 0 1 1 1 -0.1A1 1 0 0 1 1 0" transform="matrix(4,0,0,4,287.9404,202.9636)" fill="#fde725" fill-opacity="0.9" stroke="#ffffff" stroke-width="0.2" stroke-opacity="0.9" ecmeta_series_index="0" ecmeta_data_index="8" ecmeta_ssr_type="chart" class="zr0-cls-1"></path>
+<path d="M1 0A1 1 0 1 1 1 -0.1A1 1 0 0 1 1 0" transform="matrix(4,0,0,4,330.6118,195.5409)" fill="#fde725" fill-opacity="0.9" stroke="#ffffff" stroke-width="0.2" stroke-opacity="0.9" ecmeta_series_index="0" ecmeta_data_index="9" ecmeta_ssr_type="chart" class="zr0-cls-1"></path>
+<path d="M1 0A1 1 0 1 1 1 -0.1A1 1 0 0 1 1 0" transform="matrix(4,0,0,4,162.8739,274.9939)" fill="#34b479" fill-opacity="0.9" stroke="#ffffff" stroke-width="0.2" stroke-opacity="0.9" ecmeta_series_index="0" ecmeta_data_index="10" ecmeta_ssr_type="chart" class="zr0-cls-5"></path>
+<path d="M1 0A1 1 0 1 1 1 -0.1A1 1 0 0 1 1 0" transform="matrix(4,0,0,4,361.2284,170.4269)" fill="#fde725" fill-opacity="0.9" stroke="#ffffff" stroke-width="0.2" stroke-opacity="0.9" ecmeta_series_index="0" ecmeta_data_index="11" ecmeta_ssr_type="chart" class="zr0-cls-1"></path>
+<path d="M1 0A1 1 0 1 1 1 -0.1A1 1 0 0 1 1 0" transform="matrix(4,0,0,4,272.1355,203.2357)" fill="#fde725" fill-opacity="0.9" stroke="#ffffff" stroke-width="0.2" stroke-opacity="0.9" ecmeta_series_index="0" ecmeta_data_index="12" ecmeta_ssr_type="chart" class="zr0-cls-1"></path>
+<path d="M1 0A1 1 0 1 1 1 -0.1A1 1 0 0 1 1 0" transform="matrix(4,0,0,4,183.7122,253.4825)" fill="#fde725" fill-opacity="0.9" stroke="#ffffff" stroke-width="0.2" stroke-opacity="0.9" ecmeta_series_index="0" ecmeta_data_index="13" ecmeta_ssr_type="chart" class="zr0-cls-1"></path>
+<path d="M1 0A1 1 0 1 1 1 -0.1A1 1 0 0 1 1 0" transform="matrix(4,0,0,4,262.4768,102.1868)" fill="#461969" fill-opacity="0.9" stroke="#ffffff" stroke-width="0.2" stroke-opacity="0.9" ecmeta_series_index="0" ecmeta_data_index="14" ecmeta_ssr_type="chart" class="zr0-cls-6"></path>
+<path d="M1 0A1 1 0 1 1 1 -0.1A1 1 0 0 1 1 0" transform="matrix(4,0,0,4,221.8256,226.074)" fill="#fde725" fill-opacity="0.9" stroke="#ffffff" stroke-width="0.2" stroke-opacity="0.9" ecmeta_series_index="0" ecmeta_data_index="15" ecmeta_ssr_type="chart" class="zr0-cls-1"></path>
+<path d="M1 0A1 1 0 1 1 1 -0.1A1 1 0 0 1 1 0" transform="matrix(4,0,0,4,261.8793,40.5185)" fill="#440154" fill-opacity="0.9" stroke="#ffffff" stroke-width="0.2" stroke-opacity="0.9" ecmeta_series_index="0" ecmeta_data_index="16" ecmeta_ssr_type="chart" class="zr0-cls-4"></path>
+<path d="M1 0A1 1 0 1 1 1 -0.1A1 1 0 0 1 1 0" transform="matrix(4,0,0,4,89.1264,280.2059)" fill="#fde725" fill-opacity="0.9" stroke="#ffffff" stroke-width="0.2" stroke-opacity="0.9" ecmeta_series_index="0" ecmeta_data_index="17" ecmeta_ssr_type="chart" class="zr0-cls-1"></path>
+<path d="M1 0A1 1 0 1 1 1 -0.1A1 1 0 0 1 1 0" transform="matrix(4,0,0,4,108.4229,281.0016)" fill="#fde725" fill-opacity="0.9" stroke="#ffffff" stroke-width="0.2" stroke-opacity="0.9" ecmeta_series_index="0" ecmeta_data_index="18" ecmeta_ssr_type="chart" class="zr0-cls-1"></path>
+<path d="M1 0A1 1 0 1 1 1 -0.1A1 1 0 0 1 1 0" transform="matrix(4,0,0,4,208.5973,80.4069)" fill="#440759" fill-opacity="0.9" stroke="#ffffff" stroke-width="0.2" stroke-opacity="0.9" ecmeta_series_index="0" ecmeta_data_index="19" ecmeta_ssr_type="chart" class="zr0-cls-7"></path>
+<path d="M1 0A1 1 0 1 1 1 -0.1A1 1 0 0 1 1 0" transform="matrix(4,0,0,4,237.4057,212.148)" fill="#fde725" fill-opacity="0.9" stroke="#ffffff" stroke-width="0.2" stroke-opacity="0.9" ecmeta_series_index="0" ecmeta_data_index="20" ecmeta_ssr_type="chart" class="zr0-cls-1"></path>
+<path d="M1 0A1 1 0 1 1 1 -0.1A1 1 0 0 1 1 0" transform="matrix(4,0,0,4,320.492,188.497)" fill="#fde725" fill-opacity="0.9" stroke="#ffffff" stroke-width="0.2" stroke-opacity="0.9" ecmeta_series_index="0" ecmeta_data_index="21" ecmeta_ssr_type="chart" class="zr0-cls-1"></path>
+<path d="M1 0A1 1 0 1 1 1 -0.1A1 1 0 0 1 1 0" transform="matrix(4,0,0,4,331.4592,191.712)" fill="#fde725" fill-opacity="0.9" stroke="#ffffff" stroke-width="0.2" stroke-opacity="0.9" ecmeta_series_index="0" ecmeta_data_index="22" ecmeta_ssr_type="chart" class="zr0-cls-1"></path>
+<path d="M1 0A1 1 0 1 1 1 -0.1A1 1 0 0 1 1 0" transform="matrix(4,0,0,4,275.1508,208.6905)" fill="#fde725" fill-opacity="0.9" stroke="#ffffff" stroke-width="0.2" stroke-opacity="0.9" ecmeta_series_index="0" ecmeta_data_index="23" ecmeta_ssr_type="chart" class="zr0-cls-1"></path>
+<path d="M1 0A1 1 0 1 1 1 -0.1A1 1 0 0 1 1 0" transform="matrix(4,0,0,4,333.8704,177.0287)" fill="#fde725" fill-opacity="0.9" stroke="#ffffff" stroke-width="0.2" stroke-opacity="0.9" ecmeta_series_index="0" ecmeta_data_index="24" ecmeta_ssr_type="chart" class="zr0-cls-1"></path>
+<path d="M1 0A1 1 0 1 1 1 -0.1A1 1 0 0 1 1 0" transform="matrix(4,0,0,4,407.3177,157.5811)" fill="#fde725" fill-opacity="0.9" stroke="#ffffff" stroke-width="0.2" stroke-opacity="0.9" ecmeta_series_index="0" ecmeta_data_index="25" ecmeta_ssr_type="chart" class="zr0-cls-1"></path>
+<path d="M1 0A1 1 0 1 1 1 -0.1A1 1 0 0 1 1 0" transform="matrix(4,0,0,4,334.0314,64.2461)" fill="#451263" fill-opacity="0.9" stroke="#ffffff" stroke-width="0.2" stroke-opacity="0.9" ecmeta_series_index="0" ecmeta_data_index="26" ecmeta_ssr_type="chart" class="zr0-cls-8"></path>
+<path d="M1 0A1 1 0 1 1 1 -0.1A1 1 0 0 1 1 0" transform="matrix(4,0,0,4,312.0549,196.7757)" fill="#fde725" fill-opacity="0.9" stroke="#ffffff" stroke-width="0.2" stroke-opacity="0.9" ecmeta_series_index="0" ecmeta_data_index="27" ecmeta_ssr_type="chart" class="zr0-cls-1"></path>
+<path d="M1 0A1 1 0 1 1 1 -0.1A1 1 0 0 1 1 0" transform="matrix(4,0,0,4,248.3921,226.9419)" fill="#fde725" fill-opacity="0.9" stroke="#ffffff" stroke-width="0.2" stroke-opacity="0.9" ecmeta_series_index="0" ecmeta_data_index="28" ecmeta_ssr_type="chart" class="zr0-cls-1"></path>
+<path d="M1 0A1 1 0 1 1 1 -0.1A1 1 0 0 1 1 0" transform="matrix(4,0,0,4,106.0649,156.4079)" fill="#461868" fill-opacity="0.9" stroke="#ffffff" stroke-width="0.2" stroke-opacity="0.9" ecmeta_series_index="0" ecmeta_data_index="29" ecmeta_ssr_type="chart" class="zr0-cls-9"></path>
+<path d="M1 0A1 1 0 1 1 1 -0.1A1 1 0 0 1 1 0" transform="matrix(4,0,0,4,363.3193,183.4012)" fill="#fde725" fill-opacity="0.9" stroke="#ffffff" stroke-width="0.2" stroke-opacity="0.9" ecmeta_series_index="0" ecmeta_data_index="30" ecmeta_ssr_type="chart" class="zr0-cls-1"></path>
+<path d="M1 0A1 1 0 1 1 1 -0.1A1 1 0 0 1 1 0" transform="matrix(4,0,0,4,289.6774,201.1217)" fill="#fde725" fill-opacity="0.9" stroke="#ffffff" stroke-width="0.2" stroke-opacity="0.9" ecmeta_series_index="0" ecmeta_data_index="31" ecmeta_ssr_type="chart" class="zr0-cls-1"></path>
+<path d="M1 0A1 1 0 1 1 1 -0.1A1 1 0 0 1 1 0" transform="matrix(4,0,0,4,300.1857,202.5749)" fill="#fde725" fill-opacity="0.9" stroke="#ffffff" stroke-width="0.2" stroke-opacity="0.9" ecmeta_series_index="0" ecmeta_data_index="32" ecmeta_ssr_type="chart" class="zr0-cls-1"></path>
+<path d="M1 0A1 1 0 1 1 1 -0.1A1 1 0 0 1 1 0" transform="matrix(4,0,0,4,244.8464,240.9102)" fill="#88d347" fill-opacity="0.9" stroke="#ffffff" stroke-width="0.2" stroke-opacity="0.9" ecmeta_series_index="0" ecmeta_data_index="33" ecmeta_ssr_type="chart" class="zr0-cls-10"></path>
+<path d="M1 0A1 1 0 1 1 1 -0.1A1 1 0 0 1 1 0" transform="matrix(4,0,0,4,282.2397,204.9586)" fill="#fde725" fill-opacity="0.9" stroke="#ffffff" stroke-width="0.2" stroke-opacity="0.9" ecmeta_series_index="0" ecmeta_data_index="34" ecmeta_ssr_type="chart" class="zr0-cls-1"></path>
+<path d="M1 0A1 1 0 1 1 1 -0.1A1 1 0 0 1 1 0" transform="matrix(4,0,0,4,339.2633,84.7562)" fill="#46206f" fill-opacity="0.9" stroke="#ffffff" stroke-width="0.2" stroke-opacity="0.9" ecmeta_series_index="0" ecmeta_data_index="35" ecmeta_ssr_type="chart" class="zr0-cls-11"></path>
+<path d="M1 0A1 1 0 1 1 1 -0.1A1 1 0 0 1 1 0" transform="matrix(4,0,0,4,306.3133,190.2737)" fill="#fde725" fill-opacity="0.9" stroke="#ffffff" stroke-width="0.2" stroke-opacity="0.9" ecmeta_series_index="0" ecmeta_data_index="36" ecmeta_ssr_type="chart" class="zr0-cls-1"></path>
+<path d="M1 0A1 1 0 1 1 1 -0.1A1 1 0 0 1 1 0" transform="matrix(4,0,0,4,170.0632,258.6896)" fill="#fde725" fill-opacity="0.9" stroke="#ffffff" stroke-width="0.2" stroke-opacity="0.9" ecmeta_series_index="0" ecmeta_data_index="37" ecmeta_ssr_type="chart" class="zr0-cls-1"></path>
+<path d="M1 0A1 1 0 1 1 1 -0.1A1 1 0 0 1 1 0" transform="matrix(4,0,0,4,94.8877,281.9294)" fill="#fde725" fill-opacity="0.9" stroke="#ffffff" stroke-width="0.2" stroke-opacity="0.9" ecmeta_series_index="0" ecmeta_data_index="38" ecmeta_ssr_type="chart" class="zr0-cls-1"></path>
+<path d="M1 0A1 1 0 1 1 1 -0.1A1 1 0 0 1 1 0" transform="matrix(4,0,0,4,181.1679,255.9601)" fill="#fde725" fill-opacity="0.9" stroke="#ffffff" stroke-width="0.2" stroke-opacity="0.9" ecmeta_series_index="0" ecmeta_data_index="39" ecmeta_ssr_type="chart" class="zr0-cls-1"></path>
+<path d="M1 0A1 1 0 1 1 1 -0.1A1 1 0 0 1 1 0" transform="matrix(4,0,0,4,145.8948,252.2015)" fill="#fde725" fill-opacity="0.9" stroke="#ffffff" stroke-width="0.2" stroke-opacity="0.9" ecmeta_series_index="0" ecmeta_data_index="40" ecmeta_ssr_type="chart" class="zr0-cls-1"></path>
+<path d="M1 0A1 1 0 1 1 1 -0.1A1 1 0 0 1 1 0" transform="matrix(4,0,0,4,302.3834,206.2866)" fill="#fde725" fill-opacity="0.9" stroke="#ffffff" stroke-width="0.2" stroke-opacity="0.9" ecmeta_series_index="0" ecmeta_data_index="41" ecmeta_ssr_type="chart" class="zr0-cls-1"></path>
+<path d="M1 0A1 1 0 1 1 1 -0.1A1 1 0 0 1 1 0" transform="matrix(4,0,0,4,63.9259,135.4551)" fill="#44085a" fill-opacity="0.9" stroke="#ffffff" stroke-width="0.2" stroke-opacity="0.9" ecmeta_series_index="0" ecmeta_data_index="42" ecmeta_ssr_type="chart" class="zr0-cls-12"></path>
+<path d="M1 0A1 1 0 1 1 1 -0.1A1 1 0 0 1 1 0" transform="matrix(4,0,0,4,353.8323,185.848)" fill="#fde725" fill-opacity="0.9" stroke="#ffffff" stroke-width="0.2" stroke-opacity="0.9" ecmeta_series_index="0" ecmeta_data_index="43" ecmeta_ssr_type="chart" class="zr0-cls-1"></path>
+<path d="M1 0A1 1 0 1 1 1 -0.1A1 1 0 0 1 1 0" transform="matrix(4,0,0,4,251.6865,218.3047)" fill="#fde725" fill-opacity="0.9" stroke="#ffffff" stroke-width="0.2" stroke-opacity="0.9" ecmeta_series_index="0" ecmeta_data_index="44" ecmeta_ssr_type="chart" class="zr0-cls-1"></path>
+<path d="M1 0A1 1 0 1 1 1 -0.1A1 1 0 0 1 1 0" transform="matrix(4,0,0,4,373.1345,175.5427)" fill="#fde725" fill-opacity="0.9" stroke="#ffffff" stroke-width="0.2" stroke-opacity="0.9" ecmeta_series_index="0" ecmeta_data_index="45" ecmeta_ssr_type="chart" class="zr0-cls-1"></path>
+<path d="M1 0A1 1 0 1 1 1 -0.1A1 1 0 0 1 1 0" transform="matrix(4,0,0,4,109.0144,109.7287)" fill="#440557" fill-opacity="0.9" stroke="#ffffff" stroke-width="0.2" stroke-opacity="0.9" ecmeta_series_index="0" ecmeta_data_index="46" ecmeta_ssr_type="chart" class="zr0-cls-13"></path>
+<path d="M1 0A1 1 0 1 1 1 -0.1A1 1 0 0 1 1 0" transform="matrix(4,0,0,4,74.5912,281.9271)" fill="#fde725" fill-opacity="0.9" stroke="#ffffff" stroke-width="0.2" stroke-opacity="0.9" ecmeta_series_index="0" ecmeta_data_index="47" ecmeta_ssr_type="chart" class="zr0-cls-1"></path>
+<path d="M1 0A1 1 0 1 1 1 -0.1A1 1 0 0 1 1 0" transform="matrix(4,0,0,4,117.5961,126.7509)" fill="#450c5d" fill-opacity="0.9" stroke="#ffffff" stroke-width="0.2" stroke-opacity="0.9" ecmeta_series_index="0" ecmeta_data_index="48" ecmeta_ssr_type="chart" class="zr0-cls-14"></path>
+<path d="M1 0A1 1 0 1 1 1 -0.1A1 1 0 0 1 1 0" transform="matrix(4,0,0,4,66.593,174.8553)" fill="#461a6b" fill-opacity="0.9" stroke="#ffffff" stroke-width="0.2" stroke-opacity="0.9" ecmeta_series_index="0" ecmeta_data_index="49" ecmeta_ssr_type="chart" class="zr0-cls-15"></path>
+<path d="M1 0A1 1 0 1 1 1 -0.1A1 1 0 0 1 1 0" transform="matrix(4,0,0,4,183.531,250.6784)" fill="#fde725" fill-opacity="0.9" stroke="#ffffff" stroke-width="0.2" stroke-opacity="0.9" ecmeta_series_index="0" ecmeta_data_index="50" ecmeta_ssr_type="chart" class="zr0-cls-1"></path>
+<path d="M1 0A1 1 0 1 1 1 -0.1A1 1 0 0 1 1 0" transform="matrix(4,0,0,4,166.9967,260.187)" fill="#fde725" fill-opacity="0.9" stroke="#ffffff" stroke-width="0.2" stroke-opacity="0.9" ecmeta_series_index="0" ecmeta_data_index="51" ecmeta_ssr_type="chart" class="zr0-cls-1"></path>
+<path d="M1 0A1 1 0 1 1 1 -0.1A1 1 0 0 1 1 0" transform="matrix(4,0,0,4,341.1218,196.2166)" fill="#fde725" fill-opacity="0.9" stroke="#ffffff" stroke-width="0.2" stroke-opacity="0.9" ecmeta_series_index="0" ecmeta_data_index="52" ecmeta_ssr_type="chart" class="zr0-cls-1"></path>
+<path d="M1 0A1 1 0 1 1 1 -0.1A1 1 0 0 1 1 0" transform="matrix(4,0,0,4,92.7417,290.6532)" fill="#fde725" fill-opacity="0.9" stroke="#ffffff" stroke-width="0.2" stroke-opacity="0.9" ecmeta_series_index="0" ecmeta_data_index="53" ecmeta_ssr_type="chart" class="zr0-cls-1"></path>
+<path d="M1 0A1 1 0 1 1 1 -0.1A1 1 0 0 1 1 0" transform="matrix(4,0,0,4,64.106,303.4815)" fill="#cce02c" fill-opacity="0.9" stroke="#ffffff" stroke-width="0.2" stroke-opacity="0.9" ecmeta_series_index="0" ecmeta_data_index="54" ecmeta_ssr_type="chart" class="zr0-cls-16"></path>
+<path d="M1 0A1 1 0 1 1 1 -0.1A1 1 0 0 1 1 0" transform="matrix(4,0,0,4,186.6649,233.8568)" fill="#fde725" fill-opacity="0.9" stroke="#ffffff" stroke-width="0.2" stroke-opacity="0.9" ecmeta_series_index="0" ecmeta_data_index="55" ecmeta_ssr_type="chart" class="zr0-cls-1"></path>
+<path d="M1 0A1 1 0 1 1 1 -0.1A1 1 0 0 1 1 0" transform="matrix(4,0,0,4,412.0741,159.5133)" fill="#fde725" fill-opacity="0.9" stroke="#ffffff" stroke-width="0.2" stroke-opacity="0.9" ecmeta_series_index="0" ecmeta_data_index="56" ecmeta_ssr_type="chart" class="zr0-cls-1"></path>
+<path d="M1 0A1 1 0 1 1 1 -0.1A1 1 0 0 1 1 0" transform="matrix(4,0,0,4,381.5817,154.6572)" fill="#fde725" fill-opacity="0.9" stroke="#ffffff" stroke-width="0.2" stroke-opacity="0.9" ecmeta_series_index="0" ecmeta_data_index="57" ecmeta_ssr_type="chart" class="zr0-cls-1"></path>
+<path d="M1 0A1 1 0 1 1 1 -0.1A1 1 0 0 1 1 0" transform="matrix(4,0,0,4,337.5082,181.3003)" fill="#fde725" fill-opacity="0.9" stroke="#ffffff" stroke-width="0.2" stroke-opacity="0.9" ecmeta_series_index="0" ecmeta_data_index="58" ecmeta_ssr_type="chart" class="zr0-cls-1"></path>
+<path d="M1 0A1 1 0 1 1 1 -0.1A1 1 0 0 1 1 0" transform="matrix(4,0,0,4,191.8449,254.752)" fill="#fde725" fill-opacity="0.9" stroke="#ffffff" stroke-width="0.2" stroke-opacity="0.9" ecmeta_series_index="0" ecmeta_data_index="59" ecmeta_ssr_type="chart" class="zr0-cls-1"></path>
+<g clip-path="url(#zr0-c0)">
+<path d="M63.9 233.7L412.1 162.1" fill="none" pointer-events="visible" stroke="#737373" stroke-width="2" stroke-dasharray="8,4" stroke-linejoin="bevel" class="zr0-cls-17"></path>
+</g>
+<g clip-path="url(#zr0-c1)">
+<path d="M63.9 249.5L412.1 163.9" fill="none" pointer-events="visible" stroke="#e7730d" stroke-width="2" stroke-linejoin="bevel" class="zr0-cls-17"></path>
+</g>
+<g clip-path="url(#zr0-c2)">
+<path d="M63.9 283.6L412.1 158.7" fill="none" pointer-events="visible" stroke="#1f77b4" stroke-width="3" stroke-linejoin="bevel" class="zr0-cls-17"></path>
+</g>
+<path d="M-5 -5l359.4 0l0 21l-359.4 0Z" transform="translate(71.64 5)" fill="rgb(0,0,0)" fill-opacity="0" stroke="#b7b9be" stroke-width="0" class="zr0-cls-0"></path>
+<path d="M0.8 0L11.3 0A0.8 0.8 0 0 1 12 0.7L12 2.3A0.8 0.8 0 0 1 11.3 3L0.8 3A0.8 0.8 0 0 1 0 2.3L0 0.8A0.8 0.8 0 0 1 0.7 0Z" transform="translate(72.64 9)" fill="#1f77b4" fill-opacity="0.9" stroke="#ffffff" stroke-width="2" stroke-opacity="0.9" stroke-linecap="butt" stroke-miterlimit="10" ecmeta_series_index="0" ecmeta_data_index="0" ecmeta_ssr_type="legend" ecmeta_silent="true" class="zr0-cls-0"></path>
+<text dominant-baseline="central" text-anchor="start" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" x="17" y="1.5" transform="translate(72.64 9)" fill="#525252">rows</text>
+<path d="M-1 -4l41.2 0l0 11l-41.2 0Z" transform="translate(72.64 9)" fill="none" pointer-events="visible" ecmeta_series_index="0" ecmeta_data_index="0" ecmeta_ssr_type="legend" class="zr0-cls-18"></path>
+<path d="M0.8 0L11.3 0A0.8 0.8 0 0 1 12 0.7L12 2.3A0.8 0.8 0 0 1 11.3 3L0.8 3A0.8 0.8 0 0 1 0 2.3L0 0.8A0.8 0.8 0 0 1 0.7 0Z" transform="translate(122.85 9)" fill="#737373" ecmeta_series_index="1" ecmeta_data_index="1" ecmeta_ssr_type="legend" ecmeta_silent="true" class="zr0-cls-0"></path>
+<text dominant-baseline="central" text-anchor="start" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" xml:space="preserve" x="17" y="1.5" transform="translate(122.85 9)" fill="#525252">least squares (step 0)</text>
+<path d="M0 -4l123.1 0l0 11l-123.1 0Z" transform="translate(122.85 9)" fill="none" pointer-events="visible" ecmeta_series_index="1" ecmeta_data_index="1" ecmeta_ssr_type="legend" class="zr0-cls-18"></path>
+<path d="M0.8 0L11.3 0A0.8 0.8 0 0 1 12 0.7L12 2.3A0.8 0.8 0 0 1 11.3 3L0.8 3A0.8 0.8 0 0 1 0 2.3L0 0.8A0.8 0.8 0 0 1 0.7 0Z" transform="translate(256 9)" fill="#e7730d" ecmeta_series_index="2" ecmeta_data_index="2" ecmeta_ssr_type="legend" ecmeta_silent="true" class="zr0-cls-0"></path>
+<text dominant-baseline="central" text-anchor="start" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" xml:space="preserve" x="17" y="1.5" transform="translate(256 9)" fill="#525252">Huber, step 1</text>
+<path d="M0 -4l83.3 0l0 11l-83.3 0Z" transform="translate(256 9)" fill="none" pointer-events="visible" ecmeta_series_index="2" ecmeta_data_index="2" ecmeta_ssr_type="legend" class="zr0-cls-18"></path>
+<path d="M0.8 0L11.3 0A0.8 0.8 0 0 1 12 0.7L12 2.3A0.8 0.8 0 0 1 11.3 3L0.8 3A0.8 0.8 0 0 1 0 2.3L0 0.8A0.8 0.8 0 0 1 0.7 0Z" transform="translate(349.33 9)" fill="#1f77b4" ecmeta_series_index="3" ecmeta_data_index="3" ecmeta_ssr_type="legend" ecmeta_silent="true" class="zr0-cls-0"></path>
+<text dominant-baseline="central" text-anchor="start" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" xml:space="preserve" x="17" y="1.5" transform="translate(349.33 9)" fill="#525252">Huber, end</text>
+<path d="M0 -4l71.7 0l0 11l-71.7 0Z" transform="translate(349.33 9)" fill="none" pointer-events="visible" ecmeta_series_index="3" ecmeta_data_index="3" ecmeta_ssr_type="legend" class="zr0-cls-18"></path>
+<defs >
+<clipPath id="zr0-c0">
+<path d="M49 29l378 0l0 286l-378 0Z" fill="#000" class="zr0-cls-19"></path>
+</clipPath>
+<clipPath id="zr0-c1">
+<path d="M49 29l378 0l0 286l-378 0Z" fill="#000" class="zr0-cls-19"></path>
+</clipPath>
+<clipPath id="zr0-c2">
+<path d="M48 28.5l380 0l0 287l-380 0Z" fill="#000" class="zr0-cls-19"></path>
+</clipPath>
+</defs>
+<style ><![CDATA[
+.zr0-cls-0:hover {
+pointer-events:none;
+}
+.zr0-cls-1:hover {
+cursor:pointer;
+fill:rgba(255,254,40,1);
+}
+.zr0-cls-2:hover {
+cursor:pointer;
+fill:rgba(74,7,99,1);
+}
+.zr0-cls-3:hover {
+cursor:pointer;
+fill:rgba(126,226,93,1);
+}
+.zr0-cls-4:hover {
+cursor:pointer;
+fill:rgba(74,1,92,1);
+}
+.zr0-cls-5:hover {
+cursor:pointer;
+fill:rgba(57,198,133,1);
+}
+.zr0-cls-6:hover {
+cursor:pointer;
+fill:rgba(77,27,115,1);
+}
+.zr0-cls-7:hover {
+cursor:pointer;
+fill:rgba(74,7,97,1);
+}
+.zr0-cls-8:hover {
+cursor:pointer;
+fill:rgba(75,19,108,1);
+}
+.zr0-cls-9:hover {
+cursor:pointer;
+fill:rgba(77,26,114,1);
+}
+.zr0-cls-10:hover {
+cursor:pointer;
+fill:rgba(149,232,78,1);
+}
+.zr0-cls-11:hover {
+cursor:pointer;
+fill:rgba(77,35,122,1);
+}
+.zr0-cls-12:hover {
+cursor:pointer;
+fill:rgba(74,8,99,1);
+}
+.zr0-cls-13:hover {
+cursor:pointer;
+fill:rgba(74,5,95,1);
+}
+.zr0-cls-14:hover {
+cursor:pointer;
+fill:rgba(75,13,102,1);
+}
+.zr0-cls-15:hover {
+cursor:pointer;
+fill:rgba(77,28,117,1);
+}
+.zr0-cls-16:hover {
+cursor:pointer;
+fill:rgba(224,246,48,1);
+}
+.zr0-cls-19:hover {
+cursor:pointer;
+fill:rgba(0,0,0,1);
+}
+.zr0-cls-17:hover {
+cursor:pointer;
+}
+.zr0-cls-18:hover {
+cursor:pointer;
+fill:rgba(0,0,0,0);
+}
+
+]]>
+
+</style>
+</svg></svg><text x="590" y="19" text-anchor="middle" font-family="system-ui, -apple-system, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#0a0a0a">convergence, by step</text><svg x="440" y="26" width="300" height="360" overflow="visible"><svg width="300" height="360" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" baseProfile="full" viewBox="0 0 300 360">
+<rect width="300" height="360" x="0" y="0" fill="#ffffff"></rect>
+<path d="M72 314.5L286 314.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M72 281.5L286 281.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M72 248.5L286 248.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M72 216.5L286 216.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M72 183.5L286 183.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M72 151.5L286 151.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M72 118.5L286 118.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M72 85.5L286 85.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M72 53.5L286 53.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M72 30.5L286 30.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M72.5 30L72.5 314" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M165.5 30L165.5 314" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M259.5 30L259.5 314" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M286.5 30L286.5 314" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" xml:space="preserve" y="-5.5" transform="matrix(0,-1,1,0,21.9,172)" fill="#525252">largest coefficient change</text>
+<path d="M72.5 314L72.5 30" fill="none" pointer-events="visible" stroke="#d4d4d4" stroke-linecap="round" class="zr0-cls-0"></path>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5.5" transform="translate(179 342)" fill="#525252">step</text>
+<path d="M72 314.5L286 314.5" fill="none" pointer-events="visible" stroke="#d4d4d4" stroke-linecap="round" class="zr0-cls-0"></path>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(64 314)" fill="#737373">10⁻⁸</text>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(64 281.3525)" fill="#737373">10⁻⁷</text>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(64 248.7049)" fill="#737373">10⁻⁶</text>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(64 216.0574)" fill="#737373">10⁻⁵</text>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(64 183.4098)" fill="#737373">10⁻⁴</text>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(64 150.7623)" fill="#737373">10⁻³</text>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(64 118.1147)" fill="#737373">10⁻²</text>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(64 85.4672)" fill="#737373">10⁻¹</text>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(64 52.8197)" fill="#737373">1</text>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(64 30)" fill="#737373">5</text>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(164.8466 322)" fill="#737373">10</text>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(259.2028 322)" fill="#737373">20</text>
+<g clip-path="url(#zr0-c0)">
+<path d="M79.9 44.9L89.4 47.4L98.8 52.5L108.2 59.3L117.7 65.5L127.1 76.1L136.5 103.1L146 123.6L155.4 135.6L164.8 148.1L174.3 160.6L183.7 173.1L193.2 185.6L202.6 198.2L212 210.7L221.5 223.2L230.9 235.7L240.3 248.2L249.8 260.7L259.2 273.2L268.6 285.7L278.1 298.2" fill="none" pointer-events="visible" stroke="#1f77b4" stroke-width="2" stroke-linejoin="bevel" class="zr0-cls-1"></path>
+</g>
+<defs >
+<clipPath id="zr0-c0">
+<path d="M71 29l216 0l0 286l-216 0Z" fill="#000" class="zr0-cls-2"></path>
+</clipPath>
+</defs>
+<style ><![CDATA[
+.zr0-cls-0:hover {
+pointer-events:none;
+}
+.zr0-cls-2:hover {
+cursor:pointer;
+fill:rgba(0,0,0,1);
+}
+.zr0-cls-1:hover {
+cursor:pointer;
+}
+
+]]>
+
+</style>
+</svg></svg><text x="890" y="19" text-anchor="middle" font-family="system-ui, -apple-system, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#0a0a0a">rows down-weighted, by fold</text><svg x="740" y="26" width="300" height="360" overflow="visible"><svg width="300" height="360" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" baseProfile="full" viewBox="0 0 300 360">
+<rect width="300" height="360" x="0" y="0" fill="#ffffff"></rect>
+<path d="M56 314.5L286 314.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M56 303.5L286 303.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M56 251.5L286 251.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M56 198.5L286 198.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M56 145.5L286 145.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M56 93.5L286 93.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M56 40.5L286 40.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M56 30.5L286 30.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M56.5 30L56.5 314" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M64.5 30L64.5 314" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M139.5 30L139.5 314" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M214.5 30L214.5 314" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M286.5 30L286.5 314" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" xml:space="preserve" y="-5.5" transform="matrix(0,-1,1,0,14,172)" fill="#525252">rows down-weighted</text>
+<path d="M56.5 314L56.5 30" fill="none" pointer-events="visible" stroke="#d4d4d4" stroke-linecap="round" class="zr0-cls-0"></path>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5.5" transform="translate(171 342)" fill="#525252">step</text>
+<path d="M56 314.5L286 314.5" fill="none" pointer-events="visible" stroke="#d4d4d4" stroke-linecap="round" class="zr0-cls-0"></path>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 303.4815)" fill="#737373">8</text>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 250.8889)" fill="#737373">10</text>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 198.2963)" fill="#737373">12</text>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 145.7037)" fill="#737373">14</text>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 93.1111)" fill="#737373">16</text>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 40.5185)" fill="#737373">18</text>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(64.5185 322)" fill="#737373">0</text>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(139.2424 322)" fill="#737373">20</text>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(213.9662 322)" fill="#737373">40</text>
+<g clip-path="url(#zr0-c0)">
+<path d="M64.5 250.9L68.3 198.3L72 224.6L75.7 198.3L79.5 198.3L83.2 198.3L86.9 198.3L90.7 224.6L94.4 224.6L98.1 224.6L101.9 224.6L105.6 224.6L109.4 224.6L113.1 224.6L116.8 224.6L120.6 224.6L124.3 224.6L128 224.6L131.8 224.6" fill="none" pointer-events="visible" stroke="#1f77b4" stroke-width="2" stroke-linejoin="bevel" class="zr0-cls-1"></path>
+</g>
+<g clip-path="url(#zr0-c1)">
+<path d="M64.5 198.3L68.3 172L72 172L75.7 172L79.5 145.7L83.2 145.7L86.9 172L90.7 172L94.4 172L98.1 172L101.9 172L105.6 172L109.4 172L113.1 172L116.8 172L120.6 172L124.3 172L128 172L131.8 172L135.5 172L139.2 172L143 172L146.7 172L150.5 172L154.2 172L157.9 172L161.7 172L165.4 172L169.1 172L172.9 172L176.6 172L180.3 172L184.1 172L187.8 172L191.5 172L195.3 172L199 172L202.8 172L206.5 172L210.2 172L214 172L217.7 172L221.4 172L225.2 172L228.9 172L232.6 172L236.4 172L240.1 172L243.9 172L247.6 172L251.3 172L255.1 172L258.8 172L262.5 172L266.3 172L270 172L273.7 172L277.5 172" fill="none" pointer-events="visible" stroke="#e7730d" stroke-width="2" stroke-linejoin="bevel" class="zr0-cls-1"></path>
+</g>
+<g clip-path="url(#zr0-c2)">
+<path d="M64.5 303.5L68.3 250.9L72 224.6L75.7 198.3L79.5 172L83.2 172L86.9 198.3L90.7 198.3L94.4 198.3L98.1 198.3L101.9 198.3L105.6 198.3L109.4 198.3L113.1 198.3L116.8 198.3L120.6 198.3L124.3 198.3L128 198.3L131.8 198.3L135.5 198.3L139.2 198.3L143 198.3L146.7 198.3L150.5 198.3L154.2 198.3L157.9 198.3L161.7 198.3L165.4 198.3L169.1 198.3L172.9 198.3L176.6 198.3L180.3 198.3L184.1 198.3L187.8 198.3L191.5 198.3L195.3 198.3L199 198.3L202.8 198.3L206.5 198.3L210.2 198.3L214 198.3L217.7 198.3L221.4 198.3L225.2 198.3L228.9 198.3L232.6 198.3L236.4 198.3L240.1 198.3L243.9 198.3L247.6 198.3L251.3 198.3L255.1 198.3L258.8 198.3L262.5 198.3L266.3 198.3L270 198.3L273.7 198.3L277.5 198.3" fill="none" pointer-events="visible" stroke="#2ca02c" stroke-width="2" stroke-linejoin="bevel" class="zr0-cls-1"></path>
+</g>
+<g clip-path="url(#zr0-c3)">
+<path d="M64.5 145.7L68.3 119.4L72 145.7L75.7 172L79.5 145.7L83.2 145.7L86.9 145.7L90.7 172L94.4 172L98.1 172L101.9 172L105.6 172L109.4 172L113.1 172L116.8 172L120.6 172L124.3 172L128 172L131.8 172L135.5 172L139.2 172L143 172L146.7 172L150.5 172" fill="none" pointer-events="visible" stroke="#d62728" stroke-width="2" stroke-linejoin="bevel" class="zr0-cls-1"></path>
+</g>
+<g clip-path="url(#zr0-c4)">
+<path d="M64.5 198.3L68.3 145.7L72 66.8L75.7 40.5L79.5 66.8L83.2 119.4L86.9 119.4L90.7 119.4L94.4 119.4L98.1 119.4L101.9 119.4L105.6 119.4L109.4 119.4L113.1 119.4L116.8 119.4L120.6 119.4L124.3 145.7L128 145.7L131.8 145.7L135.5 145.7" fill="none" pointer-events="visible" stroke="#9467bd" stroke-width="2" stroke-linejoin="bevel" class="zr0-cls-1"></path>
+</g>
+<path d="M-5 -5l270.3 0l0 21l-270.3 0Z" transform="translate(20.7 5)" fill="rgb(0,0,0)" fill-opacity="0" stroke="#b7b9be" stroke-width="0" class="zr0-cls-0"></path>
+<path d="M0.8 0L11.3 0A0.8 0.8 0 0 1 12 0.7L12 2.3A0.8 0.8 0 0 1 11.3 3L0.8 3A0.8 0.8 0 0 1 0 2.3L0 0.8A0.8 0.8 0 0 1 0.7 0Z" transform="translate(20.7 9)" fill="#1f77b4" ecmeta_series_index="0" ecmeta_data_index="0" ecmeta_ssr_type="legend" ecmeta_silent="true" class="zr0-cls-0"></path>
+<text dominant-baseline="central" text-anchor="start" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" xml:space="preserve" x="17" y="1.5" transform="translate(20.7 9)" fill="#525252">fold 1</text>
+<path d="M0 -4l44.1 0l0 11l-44.1 0Z" transform="translate(20.7 9)" fill="none" pointer-events="visible" ecmeta_series_index="0" ecmeta_data_index="0" ecmeta_ssr_type="legend" class="zr0-cls-2"></path>
+<path d="M0.8 0L11.3 0A0.8 0.8 0 0 1 12 0.7L12 2.3A0.8 0.8 0 0 1 11.3 3L0.8 3A0.8 0.8 0 0 1 0 2.3L0 0.8A0.8 0.8 0 0 1 0.7 0Z" transform="translate(74.76 9)" fill="#e7730d" ecmeta_series_index="1" ecmeta_data_index="1" ecmeta_ssr_type="legend" ecmeta_silent="true" class="zr0-cls-0"></path>
+<text dominant-baseline="central" text-anchor="start" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" xml:space="preserve" x="17" y="1.5" transform="translate(74.76 9)" fill="#525252">fold 2</text>
+<path d="M0 -4l44.1 0l0 11l-44.1 0Z" transform="translate(74.76 9)" fill="none" pointer-events="visible" ecmeta_series_index="1" ecmeta_data_index="1" ecmeta_ssr_type="legend" class="zr0-cls-2"></path>
+<path d="M0.8 0L11.3 0A0.8 0.8 0 0 1 12 0.7L12 2.3A0.8 0.8 0 0 1 11.3 3L0.8 3A0.8 0.8 0 0 1 0 2.3L0 0.8A0.8 0.8 0 0 1 0.7 0Z" transform="translate(128.82 9)" fill="#2ca02c" ecmeta_series_index="2" ecmeta_data_index="2" ecmeta_ssr_type="legend" ecmeta_silent="true" class="zr0-cls-0"></path>
+<text dominant-baseline="central" text-anchor="start" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" xml:space="preserve" x="17" y="1.5" transform="translate(128.82 9)" fill="#525252">fold 3</text>
+<path d="M0 -4l44.1 0l0 11l-44.1 0Z" transform="translate(128.82 9)" fill="none" pointer-events="visible" ecmeta_series_index="2" ecmeta_data_index="2" ecmeta_ssr_type="legend" class="zr0-cls-2"></path>
+<path d="M0.8 0L11.3 0A0.8 0.8 0 0 1 12 0.7L12 2.3A0.8 0.8 0 0 1 11.3 3L0.8 3A0.8 0.8 0 0 1 0 2.3L0 0.8A0.8 0.8 0 0 1 0.7 0Z" transform="translate(182.88 9)" fill="#d62728" ecmeta_series_index="3" ecmeta_data_index="3" ecmeta_ssr_type="legend" ecmeta_silent="true" class="zr0-cls-0"></path>
+<text dominant-baseline="central" text-anchor="start" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" xml:space="preserve" x="17" y="1.5" transform="translate(182.88 9)" fill="#525252">fold 4</text>
+<path d="M0 -4l44.1 0l0 11l-44.1 0Z" transform="translate(182.88 9)" fill="none" pointer-events="visible" ecmeta_series_index="3" ecmeta_data_index="3" ecmeta_ssr_type="legend" class="zr0-cls-2"></path>
+<path d="M0.8 0L11.3 0A0.8 0.8 0 0 1 12 0.7L12 2.3A0.8 0.8 0 0 1 11.3 3L0.8 3A0.8 0.8 0 0 1 0 2.3L0 0.8A0.8 0.8 0 0 1 0.7 0Z" transform="translate(236.94 9)" fill="#9467bd" ecmeta_series_index="4" ecmeta_data_index="4" ecmeta_ssr_type="legend" ecmeta_silent="true" class="zr0-cls-0"></path>
+<text dominant-baseline="central" text-anchor="start" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" xml:space="preserve" x="17" y="1.5" transform="translate(236.94 9)" fill="#525252">fold 5</text>
+<path d="M0 -4l44.1 0l0 11l-44.1 0Z" transform="translate(236.94 9)" fill="none" pointer-events="visible" ecmeta_series_index="4" ecmeta_data_index="4" ecmeta_ssr_type="legend" class="zr0-cls-2"></path>
+<defs >
+<clipPath id="zr0-c0">
+<path d="M55 29l232 0l0 286l-232 0Z" fill="#000" class="zr0-cls-3"></path>
+</clipPath>
+<clipPath id="zr0-c1">
+<path d="M55 29l232 0l0 286l-232 0Z" fill="#000" class="zr0-cls-3"></path>
+</clipPath>
+<clipPath id="zr0-c2">
+<path d="M55 29l232 0l0 286l-232 0Z" fill="#000" class="zr0-cls-3"></path>
+</clipPath>
+<clipPath id="zr0-c3">
+<path d="M55 29l232 0l0 286l-232 0Z" fill="#000" class="zr0-cls-3"></path>
+</clipPath>
+<clipPath id="zr0-c4">
+<path d="M55 29l232 0l0 286l-232 0Z" fill="#000" class="zr0-cls-3"></path>
+</clipPath>
+</defs>
+<style ><![CDATA[
+.zr0-cls-0:hover {
+pointer-events:none;
+}
+.zr0-cls-3:hover {
+cursor:pointer;
+fill:rgba(0,0,0,1);
+}
+.zr0-cls-1:hover {
+cursor:pointer;
+}
+.zr0-cls-2:hover {
+cursor:pointer;
+fill:rgba(0,0,0,0);
+}
+
+]]>
+
+</style>
+</svg></svg></svg>

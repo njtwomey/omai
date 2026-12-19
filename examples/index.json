@@ -117,6 +117,17 @@
     "tapes": ["tape.json"]
   },
   {
+    "name": "custom-model",
+    "title": "Make your own model",
+    "summary": "Huber regression written from scratch: its algorithm, channels, probe and estimator, in one file.",
+    "alt": "A line with outliers: the least-squares line, a Huber line after one step and at the end, the points shaded by their weight, the coefficient change by step, and the rows down-weighted by fold",
+    "readme": false,
+    "hasReadme": false,
+    "animation": false,
+    "home": null,
+    "tapes": ["tape.json"]
+  },
+  {
     "name": "embedding",
     "title": "Handwritten digits in two dimensions",
     "summary": "600 handwritten digits, each 64 numbers, placed on a plane by PCA, t-SNE and UMAP and coloured by the digit.",
