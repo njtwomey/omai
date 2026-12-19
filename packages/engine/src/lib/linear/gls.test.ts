@@ -82,7 +82,7 @@ describe('glsar', () => {
 
   it('with one round and given coefficients is least squares on the whitened data', () => {
     const rho = 0.6
-    const f = glsar({ order: 1, rho: [rho], maxIter: 1 }).fit({ x, y })
+    const f = glsar({ order: 1, rho: [rho], maxIterations: 1 }).fit({ x, y })
     // The same fit by hand: rows t >= 1 of (z_t - rho z_{t-1}), the intercept column whitened too.
     const wx = xs.slice(1).map((v, t) => [v - rho * (xs[t] ?? 0), 1 - rho])
     const wy = y.slice(1).map((v, t) => v - rho * (y[t] ?? 0))
@@ -92,21 +92,21 @@ describe('glsar', () => {
     expect(f.params.rho).toEqual([rho])
   })
 
-  it('with maxIter 1 and no start is least squares without the first row (statsmodels drops p rows)', () => {
-    const f = glsar({ maxIter: 1 }).fit({ x, y })
+  it('with maxIterations 1 and no start is least squares without the first row (statsmodels drops p rows)', () => {
+    const f = glsar({ maxIterations: 1 }).fit({ x, y })
     const ols = olsSummary({ x: x.slice(1), y: y.slice(1) })
     expect(f.params.coef[0]).toBeCloseTo(ols.table.estimates[0] ?? Number.NaN, 9)
   })
 
   it('recovers the planted autocorrelation and the line', () => {
-    const f = glsar({ order: 1, maxIter: 12 }).fit({ x, y })
+    const f = glsar({ order: 1, maxIterations: 12 }).fit({ x, y })
     // The Yule-Walker estimate has a standard error near 0.035 at this length.
     expect(Math.abs((f.params.rho[0] ?? 0) - 0.8)).toBeLessThan(0.1)
     expect(f.params.coef[0]).toBeCloseTo(2, 0)
   })
 
   it('stops early when the coefficients settle, and serialises its state', () => {
-    const algorithm = glsarAlgorithm({ x, y }, { maxIter: 30, rtol: 1e-6 })
+    const algorithm = glsarAlgorithm({ x, y }, { maxIterations: 30, rtol: 1e-6 })
     const straight = runAlgorithm(algorithm, { key: key(0), maxSteps: 29 })
     expect(straight.steps).toBeLessThan(29)
     const head = runAlgorithm(algorithm, { key: key(0), maxSteps: 2 })
@@ -149,7 +149,7 @@ describe('heteroscedasticRegressor', () => {
       smoothSolverConfig({ kind: 'bfgs', gradTol: 1e-10 }),
       smoothSolverConfig({ kind: 'lbfgs', gradTol: 1e-10, ftol: 1e-16 }),
     ]) {
-      const p = heteroscedasticRegressor({ method: 'ml', solver, tol: 1e-8, maxIter: 3000 }).fit({ x, y }).params
+      const p = heteroscedasticRegressor({ method: 'ml', solver, tol: 1e-8, maxIterations: 3000 }).fit({ x, y }).params
       expect(p.coef[0]).toBeCloseTo(ref.coef[0] ?? Number.NaN, 4)
       expect(p.gamma[0]).toBeCloseTo(ref.gamma[0] ?? Number.NaN, 4)
       expect(p.logLikelihood).toBeCloseTo(ref.logLikelihood, 6)

@@ -16,7 +16,7 @@ learnGolden(
         tau: num(p, 'tau'),
         alpha: num(p, 'alpha'),
         tol: 1e-12,
-        maxIter: 200,
+        maxIterations: 200,
       }).fit({ x: x as Tensor, y: y as Tensor })
       return { fitted: fit.predict(x as Tensor), predict: fit.predict(xt as Tensor) }
     },

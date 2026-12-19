@@ -26,7 +26,7 @@ describe('mean field and variational message passing', () => {
       const mf = P.meanField(m, { key: key(1) })
       expect(mf.converged).toBe(true)
       expect(mf.logPartitionBound).toBeLessThanOrEqual(exact + 1e-12)
-      const vmp = P.variationalMessagePassing(m, { key: key(1), maxIter: 2000 })
+      const vmp = P.variationalMessagePassing(m, { key: key(1), maxIterations: 2000 })
       expect(vmp.converged).toBe(true)
       expect(vmp.logPartitionBound).toBeLessThanOrEqual(exact + 1e-12)
     })
@@ -41,7 +41,7 @@ describe('mean field and variational message passing', () => {
     P.variationalMessagePassing(models[0]?.[1] as P.DiscreteModel, {
       tracer: rec2,
       policy: tracePolicy({ messages: true }),
-      maxIter: 3,
+      maxIterations: 3,
     })
     expect(messages(rec2.run(), 'vmp').length).toBeGreaterThan(0)
   })
@@ -106,7 +106,7 @@ describe('tree-reweighted belief propagation', () => {
   })
   it('returns the edge pseudo-marginals: normalised, consistent with the variable beliefs, and exact on a tree', () => {
     for (const [, m] of models) {
-      const r = P.treeReweighted(m, { tol: 1e-12, maxIter: 5000 })
+      const r = P.treeReweighted(m, { tol: 1e-12, maxIterations: 5000 })
       expect(r.edgeBeliefs?.length).toBe(P.modelFactors(m).filter((f) => f.variables.length === 2).length)
       for (const b of r.edgeBeliefs ?? []) {
         const [s, t] = b.variables as [string, string]

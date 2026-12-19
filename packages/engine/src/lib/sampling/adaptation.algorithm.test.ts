@@ -38,7 +38,7 @@ describe('findReasonableStepSizeAlgorithm', () => {
     for (const value of [0, Number.NaN]) {
       const target = numericTarget(() => value, 1, { grad: () => [value] })
       const f = (stepSize: number) => hmcKernel(target, { stepSize, numIntegrationSteps: 1 })
-      const alg = findReasonableStepSizeAlgorithm(f, f(1).init([0]), { maxIter: 2000 })
+      const alg = findReasonableStepSizeAlgorithm(f, f(1).init([0]), { maxIterations: 2000 })
       const run = runAlgorithm(alg, { maxSteps: 2000 })
       expect(run.status).toBe('failed')
       expect(alg.reason?.(run.state, run.steps, run.status)).toContain('limit of the floating-point numbers')

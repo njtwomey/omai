@@ -19,9 +19,9 @@ import {
   valueTypes,
 } from '../trace/index.ts'
 import { matrixFrom, vectorFrom, vectorTensor } from './_programming.ts'
-import { nuSmoCore, type SmoNuSource, smoNuSourceOf } from './_smo-core.ts'
-import { nuSvcSource, nuSvrSource } from './_smo-problems.ts'
 import type { SmoOptions, SmoState, SvmDualResult } from './smo.ts'
+import { nuSmoCore, type SmoNuSource, smoNuSourceOf } from './smo-core.ts'
+import { nuSvcSource, nuSvrSource } from './smo-sources.ts'
 
 /**
  * The program Solver_NU solves: minimise 1/2 alpha^T Q alpha + p^T alpha subject to 0 <= alpha_i <= C, y^T alpha = delta

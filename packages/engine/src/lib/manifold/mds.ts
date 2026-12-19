@@ -295,7 +295,7 @@ export interface MdsHyper {
   readonly variant: 'classical' | 'metric' | 'nonmetric'
   /** The dissimilarity among rows (`'precomputed'`: the data are the dissimilarity matrix). */
   readonly dissimilarity: DistanceName | DistanceAlias | 'precomputed'
-  readonly maxIter: number
+  readonly maxIterations: number
   readonly eps: number
   /** The starting configuration (`null`: uniform random). */
   readonly init: number[][] | null
@@ -326,12 +326,19 @@ export const mds: EstimatorFactory<EmbeddingSolver<MdsHyper, SmacofState, MdsFit
     name: 'manifold/mds',
     kind: 'transformer',
     channels: { fit: MDS_FIT, predict: EMBEDDING_PREDICT },
-    defaults: { nComponents: 2, variant: 'metric', dissimilarity: 'euclidean', maxIter: 300, eps: 1e-6, init: null },
+    defaults: {
+      nComponents: 2,
+      variant: 'metric',
+      dissimilarity: 'euclidean',
+      maxIterations: 300,
+      eps: 1e-6,
+      init: null,
+    },
     hyperSpace: (h) =>
       dict({
         nComponents: int(1, 3, { default: h.nComponents, label: 'dimensions' }),
         variant: choice(['classical', 'metric', 'nonmetric'] as const, { default: h.variant }),
-        maxIter: int(1, 1000, { default: h.maxIter, label: 'iterations' }),
+        maxIterations: int(1, 1000, { default: h.maxIterations, label: 'iterations' }),
       }),
     algorithm: (data, h, key) => {
       const m = matrixView(data.x, 'mds', { minSamples: 2 })
@@ -340,7 +347,7 @@ export const mds: EstimatorFactory<EmbeddingSolver<MdsHyper, SmacofState, MdsFit
       const init = h.init?.map((r) => [...r]) ?? (toArray(uniform(key, [m.n, h.nComponents])) as number[][])
       return smacofAlgorithm(d, init, { eps: h.eps, metric: h.variant === 'metric' })
     },
-    maxSteps: (h) => (h.variant === 'classical' ? 1 : h.maxIter),
+    maxSteps: (h) => (h.variant === 'classical' ? 1 : h.maxIterations),
     params: (s, data) => ({
       embedding: s.x,
       data: trainingRows(data.x, 'mds'),
@@ -374,7 +381,7 @@ export const mds: EstimatorFactory<EmbeddingSolver<MdsHyper, SmacofState, MdsFit
       'linf',
       'precomputed',
     ],
-    maxIter: 'number',
+    maxIterations: 'number',
     eps: 'number',
     init: 'any',
   },

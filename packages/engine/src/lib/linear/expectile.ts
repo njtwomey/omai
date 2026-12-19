@@ -268,7 +268,7 @@ export interface ExpectileHyper {
   readonly alpha: number
   readonly fitIntercept: boolean
   readonly tol: number
-  readonly maxIter: number
+  readonly maxIterations: number
   /** How the loss is minimised: a value of `smoothSolvers.space` (default Newton, which is IRLS). */
   readonly solver: SpaceValue
 }
@@ -291,7 +291,7 @@ const DEFAULTS: ExpectileHyper = {
   alpha: 0,
   fitIntercept: true,
   tol: 1e-10,
-  maxIter: 200,
+  maxIterations: 200,
   solver: newtonAt(1e-10),
 }
 
@@ -348,7 +348,7 @@ function tableOf(par: ExpectileParams, fitIntercept: boolean): CoefficientTable 
  * or any of `smoothSolvers`. The exposition is the coefficient table with the sandwich standard errors of Newey and
  * Powell.
  *
- * @param hyper - `tau`, `alpha`, `fitIntercept`, `tol`, `maxIter`, `solver`.
+ * @param hyper - `tau`, `alpha`, `fitIntercept`, `tol`, `maxIterations`, `solver`.
  * @returns The estimator.
  * @reference W. K. Newey and J. L. Powell, Asymmetric least squares estimation and testing, Econometrica 55 (1987).
  * @index estimator Linear expectile regression.
@@ -371,7 +371,7 @@ export function expectileRegressor(
     alpha: 'number',
     fitIntercept: 'boolean',
     tol: 'number',
-    maxIter: 'number',
+    maxIterations: 'number',
     solver: 'any',
   })
   return observable<
@@ -396,7 +396,7 @@ export function expectileRegressor(
         }),
       algorithm: (data, h, key) =>
         expectileAlgorithm(expectileProblemOf(data, h, 'expectileRegressor'), { tol: h.tol, solver: h.solver, key }),
-      maxSteps: (h) => h.maxIter,
+      maxSteps: (h) => h.maxIterations,
       params: (s, data, h) => paramsOf(expectileProblemOf(data, h, 'expectileRegressor'), h, s),
       channels: { fit: EXPECTILE_FIT, predict: LINEAR_PREDICT },
       chain: (p) => affineChain(p.coef, p.intercept, 'expectileRegressor'),

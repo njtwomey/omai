@@ -272,8 +272,8 @@ export interface GlsarOptions {
   readonly order?: number
   /** The starting AR coefficients (default zeros: the first fit is ordinary least squares). */
   readonly rho?: readonly number[]
-  /** statsmodels' `maxiter`: the loop alternates `maxIter - 1` times, then fits once more (default 3). */
-  readonly maxIter?: number
+  /** statsmodels' `maxiter`: the loop alternates `maxIterations - 1` times, then fits once more (default 3). */
+  readonly maxIterations?: number
   /** Stop when the largest relative change of the coefficients is below this (default 1e-4). */
   readonly rtol?: number
   readonly fitIntercept?: boolean
@@ -348,7 +348,7 @@ function glsarFitAt(
 /**
  * Regression with AR(p) errors as a traced algorithm: each step is one round of statsmodels'
  * `GLSAR.iterative_fit` (a whitened fit at the current AR coefficients, then new coefficients from the Yule-Walker
- * equations of its residuals), ending when the coefficients stop changing or after `maxIter - 1` rounds. The
+ * equations of its residuals), ending when the coefficients stop changing or after `maxIterations - 1` rounds. The
  * estimator then fits once more at the final AR coefficients.
  *
  * @param data - Features and targets, in time order.
@@ -370,7 +370,7 @@ export function glsarAlgorithm(
   const order = options.order ?? 1
   const rtol = options.rtol ?? 1e-4
   const fitIntercept = options.fitIntercept ?? true
-  const maxIter = options.maxIter ?? 3
+  const maxIterations = options.maxIterations ?? 3
   if (!Number.isInteger(order) || order < 1)
     throw new OmaiError('value', `glsar: the order must be a positive integer, got ${order}`)
   const design = designOf(data, 'glsar')
@@ -382,7 +382,7 @@ export function glsarAlgorithm(
     throw new OmaiError('shape', `glsar: ${start.length} starting coefficients for order ${order}`)
   return {
     name: 'glsar',
-    config: { order, rtol, maxIter, fitIntercept } as Json,
+    config: { order, rtol, maxIterations, fitIntercept } as Json,
     schema: channelSchema(glsarChannels),
     init: () => ({ rho: start, coef: [], iteration: 0, change: Number.POSITIVE_INFINITY, converged: false }),
     step: (s) => {
@@ -399,12 +399,12 @@ export function glsarAlgorithm(
     done: (s) => {
       if (s.coef.some((v) => !Number.isFinite(v))) return 'diverged'
       if (s.converged) return 'converged'
-      return s.iteration >= Math.max(maxIter - 1, 0) ? 'completed' : undefined
+      return s.iteration >= Math.max(maxIterations - 1, 0) ? 'completed' : undefined
     },
     reason: (s, _t, status) => {
       if (status === 'converged')
         return toleranceStop('largest relative change of the coefficients below tolerance', s.change, rtol)
-      return status === 'completed' ? `the ${s.iteration} rounds that maxIter allows are done` : undefined
+      return status === 'completed' ? `the ${s.iteration} rounds that maxIterations allows are done` : undefined
     },
     observe: (s): ObservationOf<GlsarChannels> => ({
       metrics: {
@@ -424,7 +424,7 @@ export interface GlsarHyper {
   readonly order: number
   /** The starting AR coefficients (default zeros). */
   readonly rho: readonly number[] | null
-  readonly maxIter: number
+  readonly maxIterations: number
   readonly rtol: number
   readonly fitIntercept: boolean
 }
@@ -437,7 +437,7 @@ export type GlsarParams = GlsParams & {
   readonly converged: boolean
 }
 
-const GLSAR_DEFAULTS: GlsarHyper = { order: 1, rho: null, maxIter: 3, rtol: 1e-4, fitIntercept: true }
+const GLSAR_DEFAULTS: GlsarHyper = { order: 1, rho: null, maxIterations: 3, rtol: 1e-4, fitIntercept: true }
 
 /**
  * Regression with autoregressive errors (statsmodels' `GLSAR` with `iterative_fit`): the errors follow
@@ -445,7 +445,7 @@ const GLSAR_DEFAULTS: GlsarHyper = { order: 1, rho: null, maxIter: 3, rtol: 1e-4
  * whitened least-squares fit (which drops the first `p` rows) with the Yule-Walker equations of its residuals. The
  * residual degrees of freedom are `n - p_coefficients`, as statsmodels reports them. Rows must be in time order.
  *
- * @param hyper - `order`, `rho` (the start), `maxIter` (statsmodels' `maxiter`, default 3), `rtol`, `fitIntercept`.
+ * @param hyper - `order`, `rho` (the start), `maxIterations` (statsmodels' `maxiter`, default 3), `rtol`, `fitIntercept`.
  * @returns The estimator.
  * @reference D. Cochrane and G. H. Orcutt, Application of least squares regression to relationships containing
  * auto-correlated error terms, JASA 44 (1949).
@@ -459,7 +459,7 @@ const GLSAR_DEFAULTS: GlsarHyper = { order: 1, rho: null, maxIter: 3, rtol: 1e-4
  *   e[i] = 0.7 * (e[i - 1] ?? 0) + Math.sin(i * 12.9898)
  *   return 1 + 2 * (r[0] ?? 0) + (e[i] ?? 0)
  * })
- * glsar({ order: 1, maxIter: 6 }).fit({ x, y }).params.rho.length // => 1
+ * glsar({ order: 1, maxIterations: 6 }).fit({ x, y }).params.rho.length // => 1
  * ```
  */
 export function glsar(
@@ -468,14 +468,14 @@ export function glsar(
   checkOptions('glsar', hyper, {
     order: 'number',
     rho: 'any',
-    maxIter: 'number',
+    maxIterations: 'number',
     rtol: 'number',
     fitIntercept: 'boolean',
   })
   const options = (h: GlsarHyper): GlsarOptions => ({
     order: h.order,
     ...(h.rho === null ? {} : { rho: h.rho }),
-    maxIter: h.maxIter,
+    maxIterations: h.maxIterations,
     rtol: h.rtol,
     fitIntercept: h.fitIntercept,
   })
@@ -503,7 +503,7 @@ export function glsar(
       defaults: GLSAR_DEFAULTS,
       hyperSpace: (h) => dict({ order: int(1, 6, { default: h.order }) }),
       algorithm: (data, h) => glsarAlgorithm(data, options(h)),
-      maxSteps: (h) => Math.max(h.maxIter, 1),
+      maxSteps: (h) => Math.max(h.maxIterations, 1),
       params: paramsOf,
       channels: { fit: GLSAR_FIT, predict: LINEAR_PREDICT },
       chain: (par) => affineChain(par.coef, par.intercept, 'glsar'),
@@ -529,7 +529,7 @@ export interface HeteroscedasticHyper {
   readonly fitIntercept: boolean
   /** The tolerance: the largest change of the coefficients (fgls) or the gradient (ml). */
   readonly tol: number
-  readonly maxIter: number
+  readonly maxIterations: number
   /** The solver of the `ml` method: a value of `smoothSolvers.space` (default Newton). */
   readonly solver: SpaceValue
 }
@@ -795,7 +795,7 @@ const HETERO_DEFAULTS: HeteroscedasticHyper = {
   varianceFeatures: 'all',
   fitIntercept: true,
   tol: 1e-10,
-  maxIter: 500,
+  maxIterations: 500,
   solver: newtonAt(1e-10),
 }
 
@@ -808,7 +808,7 @@ const isMl = (s: HeteroscedasticState): s is HeteroMlState => 'solver' in s
  * Gaussian likelihood of the mean and variance coefficients; it is the solver slot (Newton by default, or any of
  * `smoothSolvers`). The coefficient table's errors come from the weighted fit at the final variances.
  *
- * @param hyper - `method`, `varianceFeatures`, `fitIntercept`, `tol`, `maxIter`, `solver`.
+ * @param hyper - `method`, `varianceFeatures`, `fitIntercept`, `tol`, `maxIterations`, `solver`.
  * @returns The estimator.
  * @reference W. H. Greene, Econometric Analysis, ch. 9 (multiplicative heteroscedasticity); A. C. Harvey, Estimating
  * regression models with multiplicative heteroscedasticity, Econometrica 44 (1976).
@@ -837,7 +837,7 @@ export function heteroscedasticRegressor(
     varianceFeatures: 'any',
     fitIntercept: 'boolean',
     tol: 'number',
-    maxIter: 'number',
+    maxIterations: 'number',
     solver: 'any',
   })
   const paramsOf = (s: HeteroscedasticState, data: LearnData, h: HeteroscedasticHyper): HeteroscedasticParams => {
@@ -892,7 +892,7 @@ export function heteroscedasticRegressor(
         const problem = heteroProblemOf(data, h)
         return h.method === 'ml' ? heteroMlAlgorithm(problem, h.tol, h.solver, key) : fglsAlgorithm(problem, h.tol)
       },
-      maxSteps: (h) => h.maxIter,
+      maxSteps: (h) => h.maxIterations,
       params: paramsOf,
       channels: { fit: HETEROSCEDASTIC_FIT, predict: LINEAR_PREDICT },
       chain: (par) => affineChain(par.coef, par.intercept, 'heteroscedasticRegressor'),

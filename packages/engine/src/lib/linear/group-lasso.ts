@@ -502,7 +502,7 @@ export interface GroupLassoHyper {
   readonly fitIntercept: boolean
   readonly solver: 'bcd' | 'fista'
   readonly tol: number
-  readonly maxIter: number
+  readonly maxIterations: number
 }
 
 /** The fitted parameters of {@link groupLasso}. */
@@ -536,7 +536,7 @@ const GROUP_LASSO_DEFAULTS: GroupLassoHyper = {
   fitIntercept: true,
   solver: 'bcd',
   tol: 1e-9,
-  maxIter: 5000,
+  maxIterations: 5000,
 }
 
 /**
@@ -545,7 +545,7 @@ const GROUP_LASSO_DEFAULTS: GroupLassoHyper = {
  * `solver/coefficients` logged, so `fittedAt(t)` is the model after `t` sweeps; `params.activeGroups` are the selected
  * groups.
  *
- * @param hyper - `groups` (a label per feature), `groupWeights`, `alpha`, `ridge`, `fitIntercept`, `solver`, `tol`, `maxIter`.
+ * @param hyper - `groups` (a label per feature), `groupWeights`, `alpha`, `ridge`, `fitIntercept`, `solver`, `tol`, `maxIterations`.
  * @returns The estimator.
  * @index estimator Group lasso over blocks of coefficients.
  * @example
@@ -568,7 +568,7 @@ export function groupLasso(
     fitIntercept: 'boolean',
     solver: ['bcd', 'fista'],
     tol: 'number',
-    maxIter: 'number',
+    maxIterations: 'number',
   })
   const optionsOf = (h: GroupLassoHyper): GroupLassoOptions => ({
     ...(h.groups === undefined ? {} : { groups: h.groups }),
@@ -596,7 +596,7 @@ export function groupLasso(
       defaults: GROUP_LASSO_DEFAULTS,
       hyperSpace: (h) => dict({ alpha: real(0, Math.max(10, h.alpha), { default: h.alpha }) }),
       algorithm: (data, h) => groupLassoAlgorithm(designOf(data, 'groupLasso'), optionsOf(h)),
-      maxSteps: (h) => h.maxIter,
+      maxSteps: (h) => h.maxIterations,
       params: (s, data, h) => {
         const design = designOf(data, 'groupLasso')
         const structure = groupStructure(design.x.d, h.groups, h.groupWeights, h.scaleByGroupSize)
@@ -665,7 +665,7 @@ export interface GroupLassoPathOptions extends Omit<GroupLassoOptions, 'alpha' |
   /** The grid's lower end relative to alpha_max (default 1e-3). */
   readonly eps?: number
   /** Sweeps at each penalty (default 5000). */
-  readonly maxIter?: number
+  readonly maxIterations?: number
 }
 
 /** The group lasso along a penalty grid. */
@@ -720,7 +720,7 @@ export function groupLassoPath(data: LearnData, options: GroupLassoPathOptions =
       alpha,
       ...(start === undefined ? {} : { start: [...start] }),
     })
-    const r = runAlgorithm(algorithm, { maxSteps: options.maxIter ?? 5000 })
+    const r = runAlgorithm(algorithm, { maxSteps: options.maxIterations ?? 5000 })
     const coef = r.state.coef
     start = coef
     coefs.push([...coef])
@@ -952,7 +952,7 @@ export interface MultiTaskLassoHyper {
   readonly l1Ratio: number
   readonly fitIntercept: boolean
   readonly tol: number
-  readonly maxIter: number
+  readonly maxIterations: number
 }
 
 /** The fitted parameters of {@link multiTaskLasso}. */
@@ -983,14 +983,14 @@ const MULTI_TASK_DEFAULTS: MultiTaskLassoHyper = {
   l1Ratio: 1,
   fitIntercept: true,
   tol: 1e-9,
-  maxIter: 5000,
+  maxIterations: 5000,
 }
 
 /**
  * The multi-task lasso estimator: several responses (`y` of shape `[n, k]`) fitted at once with a shared sparsity
  * pattern, a feature being in the model for all tasks or none. `l1Ratio` below one gives the multi-task elastic net.
  *
- * @param hyper - `alpha`, `l1Ratio`, `fitIntercept`, `tol`, `maxIter`.
+ * @param hyper - `alpha`, `l1Ratio`, `fitIntercept`, `tol`, `maxIterations`.
  * @returns The estimator.
  * @index estimator Multi-task lasso across several responses.
  * @example
@@ -1016,7 +1016,7 @@ export function multiTaskLasso(
     l1Ratio: 'number',
     fitIntercept: 'boolean',
     tol: 'number',
-    maxIter: 'number',
+    maxIterations: 'number',
   })
   return observable<
     MultiTaskLassoHyper,
@@ -1040,7 +1040,7 @@ export function multiTaskLasso(
           fitIntercept: h.fitIntercept,
           tol: h.tol,
         }),
-      maxSteps: (h) => h.maxIter,
+      maxSteps: (h) => h.maxIterations,
       params: (s, data, h) => {
         const { design, y, k } = multiTaskDesign(data, 'multiTaskLasso')
         const { d, n } = design.x

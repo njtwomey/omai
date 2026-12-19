@@ -16,13 +16,13 @@ learnGolden('zero-inflated and hurdle count models against statsmodels', 'linear
     const [x, y] = inputs as [Tensor, Tensor]
     const inflation = num(p, 'inflation') === 1 ? [0] : 'constant'
     return outputs(
-      zeroInflated({ family: str(p, 'family') as CountFamily, inflation, tol: 1e-9, maxIter: 300 }).fit({ x, y }),
+      zeroInflated({ family: str(p, 'family') as CountFamily, inflation, tol: 1e-9, maxIterations: 300 }).fit({ x, y }),
     )
   },
   hurdle: (inputs, p) => {
     const [x, y] = inputs as [Tensor, Tensor]
     return outputs(
-      hurdle({ family: str(p, 'family') as CountFamily, inflation: [0], tol: 1e-9, maxIter: 300 }).fit({ x, y }),
+      hurdle({ family: str(p, 'family') as CountFamily, inflation: [0], tol: 1e-9, maxIterations: 300 }).fit({ x, y }),
     )
   },
 })

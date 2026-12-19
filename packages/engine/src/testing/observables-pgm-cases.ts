@@ -492,7 +492,7 @@ export const cases: readonly ObservableCase[] = [
     learning.expectationMaximisation(pgm.dag([['a', 'b']]), gappy, { key: key(0), tracer, policy }),
   ),
   pathCase('baumWelch', (tracer, policy) =>
-    learning.baumWelch(symbols, { states: 2, emission: 'categorical', key: key(0), maxIter: 5, tracer, policy }),
+    learning.baumWelch(symbols, { states: 2, emission: 'categorical', key: key(0), maxIterations: 5, tracer, policy }),
   ),
   pathCase('chowLiu', (tracer, policy) => learning.chowLiu(counted, { tracer, policy })),
   pathCase('hillClimb', (tracer, policy) => learning.hillClimb(counted, { tracer, policy })),
@@ -501,11 +501,15 @@ export const cases: readonly ObservableCase[] = [
   pathCase('pdagToDag', (tracer, policy) => learning.pdagToDag(partly(), { tracer, policy })),
   pathCase('ges', (tracer, policy) => causal.ges(measured, { tracer, policy })),
   pathCase('directLingam', (tracer, policy) => causal.directLingam(measured, { tracer, policy })),
-  pathCase('notears', (tracer, policy) => causal.notears(measured, { innerSteps: 20, maxIter: 3, tracer, policy })),
+  pathCase('notears', (tracer, policy) =>
+    causal.notears(measured, { innerSteps: 20, maxIterations: 3, tracer, policy }),
+  ),
   pathCase('fci', (tracer, policy) => causal.fci(counted, { tracer, policy })),
   pathCase('trainCrf', (tracer, policy) => pgm.trainCrf(chain(), words, { tracer, policy }, 5)),
-  pathCase('fitCrf', (tracer, policy) => pgm.fitCrf(words, { c2: 0.1, maxIter: 5, tracer, policy })),
-  pathCase('fitGeneralCrf', (tracer, policy) => pgm.fitGeneralCrf(general(), judged, { maxIter: 5, tracer, policy })),
+  pathCase('fitCrf', (tracer, policy) => pgm.fitCrf(words, { c2: 0.1, maxIterations: 5, tracer, policy })),
+  pathCase('fitGeneralCrf', (tracer, policy) =>
+    pgm.fitGeneralCrf(general(), judged, { maxIterations: 5, tracer, policy }),
+  ),
   pathCase('trainStructured', (tracer, policy) => pgm.trainStructured(structured(), { tracer, policy }, 5)),
   pathCase('trainStructuredSvm', (tracer, policy) => pgm.trainStructuredSvm(structured(), { tracer, policy }, 5)),
   pathCase('fitTagger', (tracer, policy) => pgm.fitTagger(tagger(), tagged, { ...training(), tracer, policy })),

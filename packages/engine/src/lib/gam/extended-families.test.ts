@@ -194,7 +194,13 @@ describe('reductions to models the library already fits', () => {
     const y = x.map((r, i) => Math.sin(5 * (r[0] ?? 0)) + 0.3 * (z[i] ?? 0))
     const lambda = 0.7
     const model = extendedModel(x, y, families.gaussianLocationScale(), [[s(0, { k: 7 })], []])
-    const fit = fitExtended(model, { method: 'fixed', sp: [lambda], aux: undefined, maxIter: 5, solver: undefined })
+    const fit = fitExtended(model, {
+      method: 'fixed',
+      sp: [lambda],
+      aux: undefined,
+      maxIterations: 5,
+      solver: undefined,
+    })
     const sd2 = Math.exp(2 * (fit.eta[1]?.[0] ?? 0))
     // penalised log-likelihood: -rss / (2 sd^2) - lambda beta'S beta / 2  <=>  rss + sd^2 lambda beta'S beta
     const hyper = { ...GAM_DEFAULTS, terms: [s(0, { k: 7 })], method: 'fixed' as const, sp: [sd2 * lambda] }
@@ -212,7 +218,13 @@ describe('reductions to models the library already fits', () => {
     const u = flat(uniform(k2, [n]))
     const y = counts.map((c, i) => ((u[i] ?? 1) < 0.25 ? 0 : c))
     const model = extendedModel(x, y, families.zeroInflatedPoissonLogit(), [[linear(0)], []])
-    const fit = fitExtended(model, { method: 'fixed', sp: undefined, aux: undefined, maxIter: 5, solver: undefined })
+    const fit = fitExtended(model, {
+      method: 'fixed',
+      sp: undefined,
+      aux: undefined,
+      maxIterations: 5,
+      solver: undefined,
+    })
     const ref = zeroInflated({ family: 'poisson' }).fit({ x, y })
     const lam = flat(ref.predictCount(x))
     const mean0 = fit.eta[0] as Float64Array

@@ -251,7 +251,7 @@ export interface FineGrayHyper {
   /** The solver, a value of `smoothSolvers.space` (default Newton to a gradient tolerance of 1e-10). */
   readonly solver: SpaceValue
   /** The step budget of the solver (default 100). */
-  readonly maxIter: number
+  readonly maxIterations: number
   /** The confidence level of the intervals (default 0.95). */
   readonly level: number
 }
@@ -260,7 +260,7 @@ export interface FineGrayHyper {
 export const fineGrayDefaults: FineGrayHyper = {
   ridge: 0,
   solver: { kind: 'newton', gradTol: 1e-10 },
-  maxIter: 100,
+  maxIterations: 100,
   level: 0.95,
 }
 
@@ -316,7 +316,7 @@ export interface FineGrayFit {
  * estimation of those weights explains (the two agree without censoring).
  *
  * @param data - The data from {@link fineGrayData}.
- * @param hyper - `ridge`, `solver`, `maxIter` and `level`.
+ * @param hyper - `ridge`, `solver`, `maxIterations` and `level`.
  * @param run - Run options (`key`, `tracer`, `policy`, `parent`) to record the solver's steps.
  * @returns The fit.
  * @throws OmaiError with code `value` for a negative ridge.
@@ -339,7 +339,7 @@ export function fineGray(
   const h = { ...fineGrayDefaults, ...hyper }
   const problem = fineGrayProblem(data, { ridge: h.ridge })
   const key: Key = resolveKey(run, 'fineGray')
-  const result = runAlgorithm(declaredSolver(problem, h.solver, key), { ...run, key, maxSteps: h.maxIter })
+  const result = runAlgorithm(declaredSolver(problem, h.solver, key), { ...run, key, maxSteps: h.maxIterations })
   const beta = smoothSolvers.params(h.solver, result.state).x
   const p = problem.p
   const info = problem.information(beta)

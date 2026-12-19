@@ -200,7 +200,7 @@ export function copKMeansAlgorithm(
 /** Hyperparameters of {@link copKMeans}. */
 export interface CopKMeansHyper {
   readonly nClusters: number
-  readonly maxIter: number
+  readonly maxIterations: number
   /** Fail when a row has no cluster satisfying its constraints, as the paper does (false: relax and report). */
   readonly strict: boolean
   readonly mustLink: [number, number][]
@@ -252,11 +252,11 @@ export const copKMeans: EstimatorFactory<
   >({
     name: 'cluster/cop-kmeans',
     kind: 'clusterer',
-    defaults: { nClusters: 3, maxIter: 300, strict: false, mustLink: [], cannotLink: [] },
+    defaults: { nClusters: 3, maxIterations: 300, strict: false, mustLink: [], cannotLink: [] },
     hyperSpace: (h) => dict({ nClusters: clusterCount(h.nClusters) }),
     algorithm: (data, h, key) =>
       copKMeansAlgorithm(data.x, initialCentres(data.x, h.nClusters, 'k-means++', key), h, h.strict),
-    maxSteps: (h) => h.maxIter,
+    maxSteps: (h) => h.maxIterations,
     params: (s, _data, h) => {
       const broken = brokenConstraints(s.labels, h)
       return {
@@ -271,5 +271,5 @@ export const copKMeans: EstimatorFactory<
     chain: (p) => centreChain(p.centres),
     verbs: (_p, _h, chain) => predictVerbs(chain),
   }),
-  { nClusters: 'number', maxIter: 'number', strict: 'boolean', mustLink: 'any', cannotLink: 'any' },
+  { nClusters: 'number', maxIterations: 'number', strict: 'boolean', mustLink: 'any', cannotLink: 'any' },
 )

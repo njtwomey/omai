@@ -68,7 +68,7 @@ export const cases: readonly ObservableCase[] = [
   pathCase('adaptiveFilter', (tracer, policy) => S.adaptiveFilter('nlms', x, d, { taps: 4, tracer, policy })),
   pathCase('vmd', (tracer, policy) => S.vmd(x, { k: 2, tracer, policy })),
   pathCase('hornSchunck', (tracer, policy) =>
-    S.image.hornSchunck(frame(0), frame(0.3), { maxIter: 20, tracer, policy }),
+    S.image.hornSchunck(frame(0), frame(0.3), { maxIterations: 20, tracer, policy }),
   ),
 ]
 

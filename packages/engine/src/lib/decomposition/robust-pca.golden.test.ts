@@ -10,7 +10,7 @@ for (const solver of ['alm', 'admm'] as const) {
     'decomposition/robust_pca',
     {
       robustPca: ([x]) => {
-        const fit = robustPca({ solver, tol: 1e-9, maxIter: 5000 }).fit({ x: x as Tensor })
+        const fit = robustPca({ solver, tol: 1e-9, maxIterations: 5000 }).fit({ x: x as Tensor })
         return { low: fit.params.low, sparse: fit.params.sparse, rank: [fit.params.rank] }
       },
     },

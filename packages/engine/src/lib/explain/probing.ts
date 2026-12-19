@@ -232,7 +232,7 @@ export interface TrainProbeOptions extends TraceTarget {
   /** The ridge weight on the probe's weights (default 0.01). */
   readonly alpha?: number
   /** The most L-BFGS iterations (default 100). */
-  readonly maxIter?: number
+  readonly maxIterations?: number
   /** The key of the probe's initialisation. */
   readonly key: Key
 }
@@ -292,7 +292,7 @@ export function trainProbe(
     {
       loss: (logits, target) => crossEntropy(logits, target),
       penalty: (p) => mul(alpha / 2, sum(square(p['weight'] as Value))),
-      phases: [{ lbfgs: {}, steps: options.maxIter ?? 100 }],
+      phases: [{ lbfgs: {}, steps: options.maxIterations ?? 100 }],
       ...traceTarget(options),
     },
   )

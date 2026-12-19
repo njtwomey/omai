@@ -16,7 +16,7 @@ learnGolden('cluster-then-label against scikit-learn responsibilities and numpy 
     const f = clusterThenLabelClassifier({
       nComponents: (means as Tensor).shape[0] ?? 0,
       tol: 1e-10,
-      maxIter: 500,
+      maxIterations: 500,
       init: {
         weights: Array.from(toFlat(weights as Tensor)),
         means: toArray(means as Tensor) as number[][],

@@ -133,7 +133,7 @@ export interface SvgpHyper {
   /** Standardise the targets first (Gaussian likelihood only), as the sparse estimator does. */
   readonly normalizeY: boolean
   /** The step budget of a fit. */
-  readonly maxIter: number
+  readonly maxIterations: number
   /** Stop `converged` when the smoothed bound changes by less than this relative amount between steps (0: never). */
   readonly tol: number
 }
@@ -565,7 +565,7 @@ export const svgpDefaults: SvgpHyper = {
   jitter: 1e-6,
   points: 20,
   normalizeY: false,
-  maxIter: 2000,
+  maxIterations: 2000,
   tol: 0,
 }
 
@@ -705,7 +705,7 @@ function verbsOf(
  * import { linspace, reshape, sin, toFlat } from 'omai-engine/tensor'
  * const x = reshape(linspace(0, 5, 40), [40, 1])
  * const y = sin(reshape(x, [40]))
- * const fitted = svgp({ inducing: 8, batch: 0, learningRate: 0.05, maxIter: 400 }).fit({ x, y })
+ * const fitted = svgp({ inducing: 8, batch: 0, learningRate: 0.05, maxIterations: 400 }).fit({ x, y })
  * Math.abs((toFlat(fitted.predict([[2.5]]))[0] as number) - Math.sin(2.5)) < 0.15 // => true
  * ```
  */
@@ -749,7 +749,7 @@ export const svgp: EstimatorFactory<
         naturalRate: real(1e-3, 1, { log: true, default: h.naturalRate, label: 'natural-gradient step' }),
       }),
     algorithm: (data, h): Algorithm<SvgpState, SvgpPath> => svgpSteps(data, h),
-    maxSteps: (h) => h.maxIter,
+    maxSteps: (h) => h.maxIterations,
     params: (s, data, h) => {
       const p = prepare(data, h, likelihoodOf(h))
       const fitted = paramsOf(s, p)
@@ -795,7 +795,7 @@ export const svgp: EstimatorFactory<
     jitter: 'number',
     points: 'number',
     normalizeY: 'boolean',
-    maxIter: 'number',
+    maxIterations: 'number',
     tol: 'number',
   },
 )

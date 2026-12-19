@@ -8,7 +8,8 @@ describe('the probit runs', () => {
   const specs = probitRuns()
   const kept = specs.map((s) => ({
     name: s.label,
-    kept: snapshotOf(s, { numWarmup: 30, numDraws: 30 }, 200),
+    // Only the sampler takes a warmup and a number of draws: EP and Laplace refuse options they do not have.
+    kept: snapshotOf(s, s.id === 'nuts' ? { numWarmup: 30, numDraws: 30 } : {}, 200),
   }))
   // A coarse grid: enough to compare with, quick to make.
   const truth = gridTruth(probitRegression.program(), { points: 9, maxRefinements: 0, width: 5 })

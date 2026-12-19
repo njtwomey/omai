@@ -11,13 +11,13 @@ Neural networks as estimators, on the trainer base of `nn` and the toolkit of `l
 - function `fisherDiagonal`: Diagonal Fisher information of a classifier's weights. `src/lib/networks/continual.ts:101` `omai-engine/networks`
 - function `forgetting`: Average forgetting of earlier tasks. `src/lib/networks/continual.ts:195` `omai-engine/networks`
 - function `imageNetworkOf`: The network inside a fitted image classifier, to inspect. `src/lib/networks/image-classifier.ts:311` `omai-engine/networks`
-- function `retrievalRecall`: Retrieval recall at k of codes, leaving each row out in turn. `src/lib/networks/metric-encoder.ts:186` `omai-engine/networks`
+- function `retrievalRecall`: Retrieval recall at k of codes, leaving each row out in turn. `src/lib/networks/metric-encoder.ts:187` `omai-engine/networks`
 - function `sequenceModelOf`: The network inside a fitted sequence-model trainer. `src/lib/networks/sequence-model.ts:270` `omai-engine/networks`
 - function `splitClients`: Deal rows to federated clients, evenly or by label skew. `src/lib/networks/federated.ts:97` `omai-engine/networks`
 
 - estimator `autoencoder`: Autoencoder and denoising autoencoder on the trainer base. `src/lib/networks/autoencoder.ts:280` `omai-engine/networks`
-- estimator `bayesByBackpropClassifier`: Bayes by Backprop classification network: mean-field weights, categorical ELBO. `src/lib/networks/bayes-by-backprop.ts:550` `omai-engine/networks`
-- estimator `bayesByBackpropRegressor`: Bayes by Backprop regression network: mean-field weights, ELBO, local reparameterisation or flipout. `src/lib/networks/bayes-by-backprop.ts:511` `omai-engine/networks`
+- estimator `bayesByBackpropClassifier`: Bayes by Backprop classification network: mean-field weights, categorical ELBO. `src/lib/networks/bayes-by-backprop.ts:553` `omai-engine/networks`
+- estimator `bayesByBackpropRegressor`: Bayes by Backprop regression network: mean-field weights, ELBO, local reparameterisation or flipout. `src/lib/networks/bayes-by-backprop.ts:514` `omai-engine/networks`
 - estimator `byol`: BYOL and SimSiam: an encoder learnt without labels and without negatives. `src/lib/networks/self-supervised.ts:738` `omai-engine/networks`
 - estimator `conditionalVariationalAutoencoder`: Conditional variational autoencoder: samples that follow a class or values. `src/lib/networks/conditional-vae.ts:448` `omai-engine/networks`
 - estimator `continualClassifier`: Continual learning: forgetting, rehearsal and elastic weight consolidation. `src/lib/networks/continual.ts:505` `omai-engine/networks`
@@ -25,21 +25,21 @@ Neural networks as estimators, on the trainer base of `nn` and the toolkit of `l
 - estimator `dualEncoder`: Dual encoder over frozen towers: CLIP or SigLIP projection heads. `src/lib/networks/dual-encoder.ts:305` `omai-engine/networks`
 - estimator `echoStateNetwork`: Echo state network with a ridge readout, teacher forced or free running. `src/lib/networks/reservoir.ts:138` `omai-engine/networks`
 - estimator `federatedClassifier`: Federated averaging and FedProx classifier on simulated clients. `src/lib/networks/federated.ts:377` `omai-engine/networks`
-- estimator `fewShotNetwork`: Few-shot learning by episodes: prototypical and matching networks. `src/lib/networks/few-shot-network.ts:386` `omai-engine/networks`
-- estimator `gcnClassifier`: Graph convolutional network node classifier (semi-supervised GCN). `src/lib/networks/node-classification.ts:268` `omai-engine/networks`
+- estimator `fewShotNetwork`: Few-shot learning by episodes: prototypical and matching networks. `src/lib/networks/few-shot-network.ts:380` `omai-engine/networks`
+- estimator `gcnClassifier`: Graph convolutional network node classifier (semi-supervised GCN). `src/lib/networks/node-classification.ts:278` `omai-engine/networks`
 - estimator `graphAutoencoder`: Graph autoencoder: node vectors whose dot products predict edges. `src/lib/networks/graph-autoencoder.ts:568` `omai-engine/networks`
 - estimator `graphClassifier`: Graph classifier: message passing, pooling over each graph, batched. `src/lib/networks/graph-classification.ts:858` `omai-engine/networks`
 - estimator `graphRegressor`: Graph regressor: message passing, pooling over each graph, batched. `src/lib/networks/graph-classification.ts:921` `omai-engine/networks`
 - estimator `imageClassifier`: Classify small images with a network by name (LeNet, VGG, ResNet, ViT, gMLP). `src/lib/networks/image-classifier.ts:171` `omai-engine/networks`
 - estimator `lastLayerLaplaceEstimator`: Last-layer Laplace of a trained network with a linearised predictive. `src/lib/networks/laplace.ts:180` `omai-engine/networks`
-- estimator `metricEncoder`: Metric learning with a network: mined triplets or proxy losses. `src/lib/networks/metric-encoder.ts:371` `omai-engine/networks`
+- estimator `metricEncoder`: Metric learning with a network: mined triplets or proxy losses. `src/lib/networks/metric-encoder.ts:365` `omai-engine/networks`
 - estimator `mlpClassifier`: Multilayer perceptron classifier (scikit-learn's MLPClassifier) on the trainer base. `src/lib/networks/mlp.ts:175` `omai-engine/networks`
 - estimator `mlpRegressor`: Multilayer perceptron regressor (scikit-learn's MLPRegressor) on the trainer base. `src/lib/networks/mlp.ts:230` `omai-engine/networks`
 - estimator `neuralOdeClassifier`: Neural ODE, augmented neural ODE and ResNet classifier with paths through the flow. `src/lib/networks/neural-ode.ts:337` `omai-engine/networks`
 - estimator `physicsInformedNetwork`: Physics-informed network: solve an equation, or find its coefficients. `src/lib/networks/physics-informed-network.ts:642` `omai-engine/networks`
 - estimator `physicsInformedOscillator`: Physics-informed network (PINN) of a damped oscillator. `src/lib/networks/physics-informed.ts:271` `omai-engine/networks`
 - estimator `progressiveKan`: KAN trained progressively: sparsify, prune, refine the grid. `src/lib/networks/kan-progressive.ts:437` `omai-engine/networks`
-- estimator `semiSupervisedClassifier`: Semi-supervised network: mean teacher, FixMatch, pseudo-labels, VAT. `src/lib/networks/semi-supervised-network.ts:469` `omai-engine/networks`
+- estimator `semiSupervisedClassifier`: Semi-supervised network: mean teacher, FixMatch, pseudo-labels, VAT. `src/lib/networks/semi-supervised-network.ts:473` `omai-engine/networks`
 - estimator `sequenceModelTrainer`: Train a next-token or sequence-to-sequence model. `src/lib/networks/sequence-model.ts:150` `omai-engine/networks`
 - estimator `simclr`: SimCLR: an encoder learnt without labels from two views of each row. `src/lib/networks/self-supervised.ts:658` `omai-engine/networks`
 - estimator `variationalAutoencoder`: Variational autoencoder (beta-VAE) on the trainer base. `src/lib/networks/vae.ts:213` `omai-engine/networks`
@@ -56,9 +56,9 @@ Neural networks as estimators, on the trainer base of `nn` and the toolkit of `l
 - algorithm `physicsInformedAlgorithm`: Train a physics-informed network, recording losses, field and collocation points. `src/lib/networks/physics-informed-network.ts:369` `omai-engine/networks`
 
 - table `dualLosses`: Dual encoder losses: CLIP softmax and SigLIP sigmoid. `src/lib/networks/dual-encoder.ts:100` `omai-engine/networks`
-- table `fewShotMethods`: Few-shot methods: prototypical and matching networks. `src/lib/networks/few-shot-network.ts:119` `omai-engine/networks`
+- table `fewShotMethods`: Few-shot methods: prototypical and matching networks. `src/lib/networks/few-shot-network.ts:120` `omai-engine/networks`
 - table `graphLayers`: Message-passing layers of a graph network as one slot. `src/lib/networks/graph-classification.ts:129` `omai-engine/networks`
 - table `graphPoolings`: Graph poolings: sum, mean, max, attention, top-k and DiffPool. `src/lib/networks/graph-classification.ts:275` `omai-engine/networks`
-- table `metricLosses`: Metric losses: mined triplets, supervised contrastive, ProxyNCA, Proxy-Anchor. `src/lib/networks/metric-encoder.ts:158` `omai-engine/networks`
-- table `semiSupervisedMethods`: Semi-supervised loss terms: pseudo-labels, consistency, mean teacher, VAT, FixMatch. `src/lib/networks/semi-supervised-network.ts:265` `omai-engine/networks`
+- table `metricLosses`: Metric losses: mined triplets, supervised contrastive, ProxyNCA, Proxy-Anchor. `src/lib/networks/metric-encoder.ts:159` `omai-engine/networks`
+- table `semiSupervisedMethods`: Semi-supervised loss terms: pseudo-labels, consistency, mean teacher, VAT, FixMatch. `src/lib/networks/semi-supervised-network.ts:268` `omai-engine/networks`
 - table `viewMakers`: Augmented views of rows for learning without labels: tabular or image. `src/lib/networks/views.ts:177` `omai-engine/networks`

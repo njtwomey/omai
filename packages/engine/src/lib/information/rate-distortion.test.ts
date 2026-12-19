@@ -33,7 +33,7 @@ describe('rate-distortion', () => {
     expect((right.rate - left.rate) / (right.distortion - left.distortion)).toBeCloseTo(-2, 2)
     expect(I.binaryRateDistortion(0.3, 0.4)).toBe(0)
     expect(() => I.rateDistortionAlgorithm([0.5, 0.5], hamming, 0)).toThrow()
-    expect(I.rateDistortion(source, d, 2, { maxIter: 1 }).converged).toBe(false)
+    expect(I.rateDistortion(source, d, 2, { maxIterations: 1 }).converged).toBe(false)
     expect(I.rateDistortion(source, d, 2).converged).toBe(true)
   })
 

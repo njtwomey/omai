@@ -72,7 +72,7 @@ describe('kernel logistic regression', () => {
       const other = kernelLogisticRegression({
         ...base,
         solver: smoothSolverConfig({ ...solver, gradTol: 1e-9 }),
-        maxIter: 3000,
+        maxIterations: 3000,
       }).fit({ x, y })
       expect(maxDiff(toFlat(other.decisionFunction(test.x)), toFlat(irls.decisionFunction(test.x)))).toBeLessThan(2e-3)
     })
@@ -168,7 +168,7 @@ describe('the least-squares classifiers', () => {
         gamma: 0.4,
         regularisation: 2,
         solver: smoothSolverConfig({ ...solver, gradTol: 1e-9 }),
-        maxIter: 3000,
+        maxIterations: 3000,
       }).fit({ x, y })
       expect(maxDiff(toFlat(other.decisionFunction(test.x)), toFlat(closed.decisionFunction(test.x)))).toBeLessThan(
         2e-3,

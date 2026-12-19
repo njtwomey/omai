@@ -46,7 +46,7 @@ describe('belief propagation against pgmpy and pyAgrum', () => {
       // Loopy: the fixed point of sum-product on the network's factor graph.
       const bn = P.bayesNet(c.params['network'] as P.BayesNode[])
       for (const schedule of ['flooding', 'sequential', 'residual'] as const) {
-        const r = P.beliefPropagation(bn, { evidence, schedule, tol: 1e-13, maxIter: 2000 })
+        const r = P.beliefPropagation(bn, { evidence, schedule, tol: 1e-13, maxIterations: 2000 })
         expect(r.converged).toBe(true)
         // pyAgrum stops at its own epsilon, so the agreement is to iterative precision.
         expectMarginals(r.marginals, expected, 1e-8)
@@ -75,7 +75,7 @@ describe('loopy belief propagation', () => {
   it('reaches the same fixed point with damping and any schedule', () => {
     const base = P.beliefPropagation(grid, { tol: 1e-13 })
     for (const options of [{ damping: 0.5 }, { schedule: 'sequential' as const }, { schedule: 'residual' as const }]) {
-      const r = P.beliefPropagation(grid, { ...options, tol: 1e-13, maxIter: 1000 })
+      const r = P.beliefPropagation(grid, { ...options, tol: 1e-13, maxIterations: 1000 })
       expect(r.converged).toBe(true)
       for (const v of Object.keys(base.marginals)) {
         expect(P.factorValues(r.marginals[v] as P.Factor)[0]).toBeCloseTo(
@@ -101,7 +101,7 @@ describe('loopy belief propagation', () => {
 
   it('records factor-to-variable messages and residuals', () => {
     const rec = recorder()
-    P.beliefPropagation(grid, { tracer: rec, policy: tracePolicy({ messages: true }), maxIter: 3 })
+    P.beliefPropagation(grid, { tracer: rec, policy: tracePolicy({ messages: true }), maxIterations: 3 })
     const run = rec.run()
     expect(messages(run, 'factorToVariable').length).toBeGreaterThan(0)
     expect(() => P.beliefPropagation(grid, { schedule: 'tree' })).toThrow(/factor tree/)

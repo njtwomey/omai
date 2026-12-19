@@ -9,7 +9,7 @@ const weights = [0.02, 0.01, 0.03, 0.02, 0.01, 0.02, 0.01, 0.03, 0.02, 0.01]
 describe('plattScaling targets', () => {
   it('fits the plain maximum likelihood of the labels, as an unpenalised logistic regression does', () => {
     const map = plattScaling(scores, labels, { weights, targets: 'labels' })
-    const glm = linearModel({ family: 'binomial', solver: 'irls', tol: 1e-14, maxIter: 200 }).fit({
+    const glm = linearModel({ family: 'binomial', solver: 'irls', tol: 1e-14, maxIterations: 200 }).fit({
       x: scores.map((s) => [s]),
       y: labels,
       weights,

@@ -20,9 +20,9 @@ Part of [dists](../dists.md).
 - distribution `frankCopula`: Frank copula. `src/lib/dists/multivariate/archimedean-copulas.ts:215` `omai-engine/dists`
 - distribution `gaussianCopula`: Gaussian copula. `src/lib/dists/multivariate/copulas.ts:159` `omai-engine/dists`
 - distribution `gumbelCopula`: Gumbel copula. `src/lib/dists/multivariate/archimedean-copulas.ts:152` `omai-engine/dists`
-- distribution `inverseWishart`: Inverse Wishart distribution. `src/lib/dists/multivariate/matrix.ts:197` `omai-engine/dists`
-- distribution `lkj`: LKJ distribution over correlation matrices. `src/lib/dists/multivariate/matrix.ts:335` `omai-engine/dists`
-- distribution `lkjCholesky`: LKJ distribution over Cholesky factors. `src/lib/dists/multivariate/matrix.ts:295` `omai-engine/dists`
+- distribution `inverseWishart`: Inverse Wishart distribution. `src/lib/dists/multivariate/matrix.ts:195` `omai-engine/dists`
+- distribution `lkj`: LKJ distribution over correlation matrices. `src/lib/dists/multivariate/matrix.ts:333` `omai-engine/dists`
+- distribution `lkjCholesky`: LKJ distribution over Cholesky factors. `src/lib/dists/multivariate/matrix.ts:293` `omai-engine/dists`
 - distribution `logisticNormal`: Logistic-normal distribution on the simplex. `src/lib/dists/multivariate/simplex.ts:264` `omai-engine/dists`
 - distribution `lowRankMultivariateNormal`: Multivariate normal with low-rank covariance. `src/lib/dists/multivariate/normal.ts:190` `omai-engine/dists`
 - distribution `matrixNormal`: Matrix normal distribution. `src/lib/dists/multivariate/normal.ts:256` `omai-engine/dists`
@@ -37,4 +37,4 @@ Part of [dists](../dists.md).
 - distribution `studentTCopula`: Student-t copula. `src/lib/dists/multivariate/copulas.ts:204` `omai-engine/dists`
 - distribution `vonMises`: Von Mises distribution on the circle. `src/lib/dists/multivariate/directional.ts:70` `omai-engine/dists`
 - distribution `vonMisesFisher`: Von Mises-Fisher distribution on the sphere. `src/lib/dists/multivariate/directional.ts:174` `omai-engine/dists`
-- distribution `wishart`: Wishart distribution. `src/lib/dists/multivariate/matrix.ts:128` `omai-engine/dists`
+- distribution `wishart`: Wishart distribution. `src/lib/dists/multivariate/matrix.ts:126` `omai-engine/dists`

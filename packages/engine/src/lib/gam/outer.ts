@@ -126,7 +126,7 @@ export function innerFit(
     readonly warm?: { readonly beta: ArrayLike<number>; readonly eta: ArrayLike<number> }
     readonly solver?: SpaceValue
     readonly tol?: number
-    readonly maxIter?: number
+    readonly maxIterations?: number
     readonly key?: Key
   } = {},
 ): InnerFit {
@@ -158,7 +158,7 @@ export function innerFit(
   let beta: ArrayLike<number> = options.warm?.beta ?? new Float64Array(p)
   let pdev = options.warm === undefined ? Number.POSITIVE_INFINITY : deviance(problem, eta) + quadratic(S, beta, p)
   let iterations = 0
-  for (; iterations < (options.maxIter ?? 200); iterations++) {
+  for (; iterations < (options.maxIterations ?? 200); iterations++) {
     const work = workingResponse(problem, eta)
     const sol = solvePenalised(gram(design.X, n, p, work.w, work.z), S)
     let a = 1
@@ -753,7 +753,7 @@ export function fitGamOuter(
   options: TraceTarget = {},
 ): { readonly state: OuterState; readonly converged: boolean } {
   const result = runAlgorithm(gamOuterAlgorithm(problem, hyper, key), {
-    maxSteps: hyper.maxIter,
+    maxSteps: hyper.maxIterations,
     key,
     ...traceTarget(options),
   })

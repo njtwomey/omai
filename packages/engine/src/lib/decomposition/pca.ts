@@ -330,14 +330,14 @@ function normalMatvec(xc: Float64Array, n: number, d: number, v: ArrayLike<numbe
 export function powerPcaAlgorithm(
   x: TensorLike,
   k: number,
-  options: { readonly tol?: number; readonly maxIter?: number } = {},
+  options: { readonly tol?: number; readonly maxIterations?: number } = {},
 ): Algorithm<PcaState, keyof PowerPcaChannels> {
   const m = matrixView(x, 'pca', { minSamples: 2 })
   const full = Math.min(m.n, m.d)
   if (!(Number.isInteger(k) && k >= 1 && k <= full))
     throw new OmaiError('value', `pca: nComponents must be in 1..${full}, got ${k}`)
   const tol = options.tol ?? 1e-12
-  const maxIter = options.maxIter ?? 2000
+  const maxIterations = options.maxIterations ?? 2000
   const mean = columnMeans(m)
   const xc = centred(m, mean)
   let totalSquares = 0
@@ -345,7 +345,7 @@ export function powerPcaAlgorithm(
   const total = totalSquares / (m.n - 1)
   return {
     name: 'pca-power',
-    config: { k, tol, maxIter },
+    config: { k, tol, maxIterations },
     schema: powerSchema,
     init: () => emptyState(mean, total),
     step: (s, ctx) => {
@@ -356,7 +356,7 @@ export function powerPcaAlgorithm(
       let lambda = 0
       let rounds = 0
       let last = 0
-      for (let it = 0; it < maxIter; it++) {
+      for (let it = 0; it < maxIterations; it++) {
         rounds++
         const w = normalMatvec(xc, m.n, m.d, v)
         orthogonalise(w, s.components)
@@ -695,13 +695,13 @@ export const incrementalPca: EstimatorFactory<
 export function sparsePcaAlgorithm(
   x: TensorLike,
   k: number,
-  options: { readonly alpha?: number; readonly tol?: number; readonly maxIter?: number } = {},
+  options: { readonly alpha?: number; readonly tol?: number; readonly maxIterations?: number } = {},
 ): Algorithm<PcaState, keyof PcaChannels> {
   const m = matrixView(x, 'sparsePca', { minSamples: 2 })
   const alpha = options.alpha ?? 0.3
   if (!(alpha >= 0 && alpha < 1)) throw new OmaiError('value', `sparsePca: alpha must be in [0, 1), got ${alpha}`)
   const tol = options.tol ?? 1e-9
-  const maxIter = options.maxIter ?? 500
+  const maxIterations = options.maxIterations ?? 500
   const mean = columnMeans(m)
   const xc = centred(m, mean)
   let totalSquares = 0
@@ -718,7 +718,7 @@ export function sparsePcaAlgorithm(
       for (const v of s.components) deflate(r, m.n, m.d, v)
       let v = Float64Array.from(normal(ctx.key, [m.d]).data)
       v = v.map((e) => e / (Math.hypot(...v) || 1))
-      for (let it = 0; it < maxIter; it++) {
+      for (let it = 0; it < maxIterations; it++) {
         const z = normalMatvec(r, m.n, m.d, v)
         const top = maxOf(Array.from(z, Math.abs))
         const cut = alpha * top

@@ -65,7 +65,6 @@ const priorParam = (prior: Distribution, name: string): Value => {
   if (v === undefined) throw new OmaiError('value', `conjugatePosterior: the prior has no parameter ${name}`)
   return v
 }
-const transposeLast = (m: Value): Value => swapaxes(m, -1, -2)
 
 /**
  * The conjugate pairs the library knows, as `probprog` uses them to detect closed-form posteriors: beta for Bernoulli,
@@ -258,7 +257,7 @@ function normalMeanPosterior(prior: Distribution, x: Value, sigma: Value): Distr
   return normal(meanN, div(1, sqrt(prec)))
 }
 
-const symmetrise = (m: Value): Value => mul(add(m, transposeLast(m)), 0.5)
+const symmetrise = (m: Value): Value => mul(add(m, swapaxes(m, -1, -2)), 0.5)
 
 /**
  * The conjugate prior family for a parameter of a likelihood, if there is one in {@link CONJUGATES}.

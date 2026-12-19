@@ -48,7 +48,7 @@ describe('every registered environment', () => {
 describe('grid worlds', () => {
   it('solve FrozenLake 8x8 close to its known optimum', () => {
     const env = frozenLake8x8.create()
-    const v = valueIteration(mdpFromEnv(env, 1), { tol: 1e-10, maxIter: 20000 })
+    const v = valueIteration(mdpFromEnv(env, 1), { tol: 1e-10, maxIterations: 20000 })
     // gymnasium's registry notes an optimum of 0.91 for the 8 x 8 lake (undiscounted success probability).
     expect(v.V[0]).toBeGreaterThan(0.9)
     expect(v.V[0]).toBeLessThanOrEqual(1)

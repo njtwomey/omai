@@ -34,7 +34,7 @@ describe('divergence losses', () => {
       [x, y],
     ],
     ['energy distance', (a: Value, b: Value) => L.mmd(a, b, { kernel: 'energy' }), [x, y]],
-    ['Sinkhorn', (a: Value, b: Value) => L.sinkhorn(a, b, { epsilon: 0.5, maxIter: 50 }), [x, y]],
+    ['Sinkhorn', (a: Value, b: Value) => L.sinkhorn(a, b, { epsilon: 0.5, maxIterations: 50 }), [x, y]],
   ] as const) {
     it(`${name} passes the conformance check`, () =>
       expectConformant(f as (...xs: Value[]) => Value, inputs, { rtol: 1e-4 }))

@@ -40,7 +40,7 @@ describe('linearModel', () => {
       { kind: 'gradient', optimiser: { kind: 'adam' }, learningRate: 0.05, gradTol: 1e-7 },
     ]
     for (const solver of solvers) {
-      const fit = linearModel({ ...base, solver, maxIter: 6000 }).fit(data).params
+      const fit = linearModel({ ...base, solver, maxIterations: 6000 }).fit(data).params
       expect(fit.solver).toBe(solver.kind)
       for (const [j, v] of fit.coef.entries()) expect(v, `${solver.kind} ${j}`).toBeCloseTo(reference.coef[j] ?? 0, 3)
       expect(fit.intercept, solver.kind).toBeCloseTo(reference.intercept, 3)

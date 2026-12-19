@@ -50,7 +50,7 @@ describe('Baum-Welch', () => {
   const symbols = sample.observations as number[]
 
   it('never lowers the log likelihood and recovers the chain up to a permutation', () => {
-    const fit = baumWelch([symbols], { states: 2, emission: 'categorical', key: key(1), maxIter: 200, tol: 1e-6 })
+    const fit = baumWelch([symbols], { states: 2, emission: 'categorical', key: key(1), maxIterations: 200, tol: 1e-6 })
     expect(fit.logLikelihoods.length).toBeGreaterThan(5)
     expect(nonDecreasing(fit.logLikelihoods)).toBe(true)
     const p = fit.params
@@ -79,7 +79,7 @@ describe('Baum-Welch', () => {
       emission: { kind: 'gaussian', means: [[0], [4]], covariances: [[[1]], [[1]]] },
     })
     const x = hmmSample(regimes, key(2), 600).observations as number[][]
-    const fit = baumWelch([x], { states: 2, emission: 'gaussian', key: key(3), maxIter: 100, covariancePrior: 0 })
+    const fit = baumWelch([x], { states: 2, emission: 'gaussian', key: key(3), maxIterations: 100, covariancePrior: 0 })
     if (fit.params.kind !== 'gaussian') throw new Error('expected Gaussian parameters')
     expect(nonDecreasing(fit.logLikelihoods)).toBe(true)
     const means = fit.params.means.map((m) => m[0] ?? 0).sort((u, v) => u - v)

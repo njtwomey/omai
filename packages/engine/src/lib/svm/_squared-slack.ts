@@ -7,8 +7,6 @@
 // no such variant (see `one-class.ts`). Not exported from the barrel.
 
 import { OmaiError } from '../base/index.ts'
-import { smoCore } from '../optim/_smo-core.ts'
-import { denseSource } from '../optim/_smo-problems.ts'
 import {
   analyticObjective,
   familySolvers,
@@ -17,6 +15,8 @@ import {
   smoRho,
   type VectorParams,
 } from '../optim/index.ts'
+import { smoCore } from '../optim/smo-core.ts'
+import { denseSource } from '../optim/smo-sources.ts'
 import type { Key } from '../random/index.ts'
 import { dict, type SpaceValue } from '../space/index.ts'
 import type { Algorithm, ModeSpec, ModeTable } from '../trace/index.ts'

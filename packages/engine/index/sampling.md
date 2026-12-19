@@ -58,9 +58,9 @@ MCMC diagnostics, as ArviZ, part of `omai-engine/sampling`: autocorrelation, R-h
 Hamiltonian Monte Carlo, BlackJAX and Stan style, part of `omai-engine/sampling`: symplectic integrators and Euclidean metrics, the HMC, NUTS and Riemannian HMC kernels, and Stan's windowed adaptation of step size and mass matrix, with ready-made multi-chain runners.
 
 - function `cheesKernel`: Jittered HMC for an ensemble of chains with a shared step size and trajectory length. `src/lib/sampling/hamiltonian/chees.ts:101` `omai-engine/sampling`
-- function `hmc`: Hamiltonian Monte Carlo chains. `src/lib/sampling/hamiltonian/hmc.ts:260` `omai-engine/sampling`
+- function `hmc`: Hamiltonian Monte Carlo chains. `src/lib/sampling/hamiltonian/hmc.ts:277` `omai-engine/sampling`
 - function `nuts`: No-U-Turn sampler chains. `src/lib/sampling/hamiltonian/nuts.ts:282` `omai-engine/sampling`
 
 - algorithm `cheesAdaptationAlgorithm`: ChEES-HMC warm-up adaptation. `src/lib/sampling/hamiltonian/chees.ts:307` `omai-engine/sampling`
 - algorithm `findReasonableStepSizeAlgorithm`: Heuristic initial HMC step size. `src/lib/sampling/hamiltonian/adaptation.ts:214` `omai-engine/sampling`
-- algorithm `windowAdaptationAlgorithm`: Stan-style windowed warm-up. `src/lib/sampling/hamiltonian/adaptation.ts:584` `omai-engine/sampling`
+- algorithm `windowAdaptationAlgorithm`: Stan-style windowed warm-up. `src/lib/sampling/hamiltonian/adaptation.ts:585` `omai-engine/sampling`

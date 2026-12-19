@@ -46,7 +46,7 @@ describe('channels', () => {
     expect(gaps[gaps.length - 1]).toBeLessThan(1e-10)
     for (let i = 1; i < gaps.length; i++) expect(gaps[i] ?? 0).toBeLessThanOrEqual((gaps[i - 1] ?? 0) + 1e-15)
     // An exhausted budget still returns bounds that bracket the capacity.
-    const early = I.channelCapacity(I.zChannel(0.3).transition, { maxIter: 2 })
+    const early = I.channelCapacity(I.zChannel(0.3).transition, { maxIterations: 2 })
     expect(early.converged).toBe(false)
     expect(early.lower).toBeLessThanOrEqual(I.zChannel(0.3).capacity + 1e-12)
     expect(early.upper).toBeGreaterThanOrEqual(I.zChannel(0.3).capacity - 1e-12)
@@ -65,11 +65,11 @@ describe('channels', () => {
     fc.assert(
       fc.property(channel(3, 4), channel(4, 3), row(3), (w1, w2, p) => {
         // Bounds, not point estimates: they hold whether or not the run converged.
-        const c1 = I.channelCapacity(w1, { maxIter: 500 })
+        const c1 = I.channelCapacity(w1, { maxIterations: 500 })
         expect(item(I.channelMutualInformation(p, w1))).toBeLessThanOrEqual(c1.upper + 1e-12)
         expect(c1.lower).toBeLessThanOrEqual(Math.log(3) + 1e-12)
-        const c12 = I.channelCapacity(compose(w1, w2), { maxIter: 500 })
-        const c2 = I.channelCapacity(w2, { maxIter: 500 })
+        const c12 = I.channelCapacity(compose(w1, w2), { maxIterations: 500 })
+        const c2 = I.channelCapacity(w2, { maxIterations: 500 })
         expect(c12.lower).toBeLessThanOrEqual(Math.min(c1.upper, c2.upper) + 1e-12)
         expect(c1.converged && c2.converged && c12.converged).toBe(true)
       }),

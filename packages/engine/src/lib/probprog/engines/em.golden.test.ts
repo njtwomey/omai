@@ -37,7 +37,7 @@ describe('probprog/engines/em against scikit-learn', () => {
     it(c.name, () => {
       if (c.fn === 'factorAnalysis') {
         const x = decode(c.inputs[0]) as Tensor
-        const post = em(factorModel, x, { key: key(0), maxIter: 500, tol: 1e-9 })
+        const post = em(factorModel, x, { key: key(0), maxIterations: 500, tol: 1e-9 })
         expect(post.diagnostics['eStep']).toBe('gaussian')
         // The factors' posterior given the estimates (a multivariate normal over the site's flattened coordinates).
         expect(post.mean('z').shape).toEqual([x.shape[0] ?? 0])
@@ -46,7 +46,7 @@ describe('probprog/engines/em against scikit-learn', () => {
         return
       }
       const y = decode(c.inputs[0]) as Tensor
-      const post = em(gmm, y, { key: key(0), maxIter: 5000, tol: 1e-14 })
+      const post = em(gmm, y, { key: key(0), maxIterations: 5000, tol: 1e-14 })
       if (c.fn === 'gmmLogLikelihood') {
         expectMatches(post.diagnostics['objective'] as number, c.output, c.rtol, c.atol, c.name)
         return

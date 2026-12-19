@@ -22,9 +22,9 @@ Part of [signal](../signal.md).
 - function `hilbert`: The analytic signal x + i H[x]. `src/lib/signal/fourier.ts:246` `omai-engine/signal`
 - function `istft`: The inverse short-time Fourier transform by weighted overlap-add. `src/lib/signal/time-frequency.ts:230` `omai-engine/signal`
 - function `lombScargle`: The Lomb-Scargle periodogram of unevenly sampled data. `src/lib/signal/lomb-scargle.ts:165` `omai-engine/signal`
-- function `lttb`: Largest-triangle-three-buckets line decimation to a number of points `src/lib/signal/line-decimation.ts:274` `omai-engine/signal`
+- function `lttb`: Largest-triangle-three-buckets line decimation to a number of points `src/lib/signal/line-decimation.ts:275` `omai-engine/signal`
 - function `matchedFilter`: The matched filter. `src/lib/signal/estimation.ts:212` `omai-engine/signal`
-- function `minMaxDecimate`: Min-max line decimation: the extremes of every bucket `src/lib/signal/line-decimation.ts:308` `omai-engine/signal`
+- function `minMaxDecimate`: Min-max line decimation: the extremes of every bucket `src/lib/signal/line-decimation.ts:309` `omai-engine/signal`
 - function `multitaper`: Thomson's multitaper PSD. `src/lib/signal/spectral.ts:479` `omai-engine/signal`
 - function `music`: The MUSIC frequency estimator. `src/lib/signal/parametric.ts:273` `omai-engine/signal`
 - function `peakProminences`: Prominences of peaks. `src/lib/signal/peaks.ts:87` `omai-engine/signal`
@@ -45,5 +45,5 @@ Part of [signal](../signal.md).
 - algorithm `dtwAlgorithm`: Dynamic time warping table. `src/lib/signal/similarity.ts:276` `omai-engine/signal`
 - algorithm `eemdAlgorithm`: Ensemble empirical mode decomposition. `src/lib/signal/decompositions.ts:501` `omai-engine/signal`
 - algorithm `emdAlgorithm`: Empirical mode decomposition, one sifting step at a time. `src/lib/signal/decompositions.ts:323` `omai-engine/signal`
-- algorithm `lttbAlgorithm`: Largest-triangle-three-buckets line decimation, one bucket per step `src/lib/signal/line-decimation.ts:172` `omai-engine/signal`
+- algorithm `lttbAlgorithm`: Largest-triangle-three-buckets line decimation, one bucket per step `src/lib/signal/line-decimation.ts:173` `omai-engine/signal`
 - algorithm `vmdAlgorithm`: Variational mode decomposition. `src/lib/signal/decompositions.ts:814` `omai-engine/signal`

@@ -226,7 +226,7 @@ export interface RobustPcaHyper {
   /** The relative residual at which the fit stops. */
   readonly tol: number
   /** The most steps of a fit. */
-  readonly maxIter: number
+  readonly maxIterations: number
   /** `'alm'` grows the penalty and converges in tens of steps; `'admm'` keeps Candès' fixed penalty. */
   readonly solver: RobustPcaSolver
 }
@@ -316,12 +316,12 @@ export const robustPca: EstimatorFactory<
   >({
     name: 'decomposition/robust-pca',
     kind: 'transformer',
-    defaults: { lambda: null, tol: 1e-7, maxIter: 500, solver: 'alm' },
+    defaults: { lambda: null, tol: 1e-7, maxIterations: 500, solver: 'alm' },
     hyperSpace: (h) =>
       dict({
         ...(h.lambda === null ? {} : { lambda: real(1e-3, 10, { default: h.lambda, log: true, label: 'lambda' }) }),
         tol: real(1e-10, 1e-3, { default: h.tol, log: true, label: 'tolerance' }),
-        maxIter: int(1, 5000, { default: h.maxIter, label: 'most steps' }),
+        maxIterations: int(1, 5000, { default: h.maxIterations, label: 'most steps' }),
         solver: choice(['alm', 'admm'] as const, { default: h.solver, label: 'solver' }),
       }),
     algorithm: (data, h) =>
@@ -330,7 +330,7 @@ export const robustPca: EstimatorFactory<
         tol: h.tol,
         solver: h.solver,
       }),
-    maxSteps: (h) => h.maxIter,
+    maxSteps: (h) => h.maxIterations,
     params: (s, data, h) => {
       const m = matrixView(data.x, 'robustPca')
       return paramsOf(s, h, m.n, m.d)
@@ -368,5 +368,5 @@ export const robustPca: EstimatorFactory<
       }
     },
   }),
-  { lambda: 'number', tol: 'number', maxIter: 'number', solver: ['admm', 'alm'] },
+  { lambda: 'number', tol: 'number', maxIterations: 'number', solver: ['admm', 'alm'] },
 )

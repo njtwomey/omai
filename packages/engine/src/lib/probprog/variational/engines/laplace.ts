@@ -16,6 +16,7 @@ import {
   diagonal,
   fromStorage,
   item,
+  matmul,
   mul,
   neg,
   primalOf,
@@ -97,6 +98,7 @@ export function laplaceFit(
     gradNorm: r.gradNorm,
     iterations: r.steps,
     converged: r.converged,
+    ...(r.grad === undefined ? {} : { grad: primalOf(r.grad as Value) }),
   })
 }
 
@@ -108,7 +110,8 @@ export function laplaceFit(
  * @param um - The unconstrained model.
  * @param point - The mode (unconstrained).
  * @param run - What the optimisation reached: the log density at the point, the gradient norm, the iterations and whether
- *   it converged.
+ *   it converged; with the gradient at the point, a run that stopped short of its gradient tolerance is read as converged
+ *   when a Newton step from the point would gain less than the rounding of the log density (the mode to double precision).
  * @returns The fit.
  * @throws OmaiError with code `value` when minus the Hessian at the point is not positive definite.
  * @concept laplace-approximation
@@ -124,7 +127,7 @@ export function laplaceFit(
 export function laplaceAt(
   um: UnconstrainedModel,
   point: TensorLike,
-  run: Pick<LaplaceFit, 'logDensity' | 'gradNorm' | 'iterations' | 'converged'>,
+  run: Pick<LaplaceFit, 'logDensity' | 'gradNorm' | 'iterations' | 'converged'> & { readonly grad?: TensorLike },
 ): LaplaceFit {
   const mode = primalOf(reshape(asTensor(point), [um.dim]))
   const H = primalOf(hessian((u: Value) => um.fn(u))(mode))
@@ -143,15 +146,30 @@ export function laplaceAt(
       { gradNorm: run.gradNorm, boundary },
     )
   }
-  const covariance = primalOf(inv(precision))
+  const inverse = primalOf(inv(precision))
+  const covariance = primalOf(mul(add(inverse, transpose(inverse)), 0.5))
+  const stalled = run.grad !== undefined && atPrecisionLimit(covariance, run.grad, run.logDensity)
   return {
     mode,
-    covariance: primalOf(mul(add(covariance, transpose(covariance)), 0.5)),
+    covariance,
     logDensity: run.logDensity,
     gradNorm: run.gradNorm,
     iterations: run.iterations,
-    converged: run.converged,
+    converged: run.converged || stalled,
   }
+}
+
+/** The rounding units of the log density below which a Newton step's gain cannot be seen by a line search. */
+const PRECISION_UNITS = 100
+
+// Whether a point is the mode to working precision: a Newton step from it would raise the log density by g' S g / 2 (S
+// the covariance), and a gain under PRECISION_UNITS rounding units of the log density is lost in its rounding, so an
+// optimiser whose line search stalls there has found the mode as well as double precision allows. Its gradient can
+// still be above a tight tolerance (3.8e-8 at a log density of -40 on the non-centred eight schools).
+function atPrecisionLimit(covariance: Tensor, grad: TensorLike, logDensity: number): boolean {
+  const g = reshape(asTensor(grad, 'float64'), [-1, 1])
+  const gain = 0.5 * item(sum(mul(g, matmul(covariance, g))))
+  return Number.isFinite(gain) && gain <= PRECISION_UNITS * Number.EPSILON * Math.max(1, Math.abs(logDensity))
 }
 
 /** The unconstrained value beyond which a coordinate of a constrained site is read as having run to its boundary: e^-10 is 4.5e-5. */

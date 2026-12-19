@@ -38,7 +38,7 @@ export interface MeanFieldOptions {
   /** Stop when no marginal changes by more than this (default 1e-10). */
   readonly tol?: number
   /** Iteration cap (default 500). */
-  readonly maxIter?: number
+  readonly maxIterations?: number
   /** Start from random marginals drawn with this key (default: uniform marginals). */
   readonly key?: Key
   readonly tracer?: Tracer
@@ -311,7 +311,7 @@ export function variationalMessagePassingAlgorithm(
 function runVariational(model: DiscreteModel, options: MeanFieldOptions, parallel: boolean): VariationalResult {
   const c = compile(model, options.evidence ?? {})
   const result = runAlgorithm(meanFieldLike(model, options, parallel), {
-    maxSteps: options.maxIter ?? 500,
+    maxSteps: options.maxIterations ?? 500,
     ...(options.tracer === undefined ? {} : { tracer: options.tracer }),
     ...(options.policy === undefined ? {} : { policy: options.policy }),
   })
@@ -372,7 +372,7 @@ export interface TreeReweightedOptions {
   /** Damping in [0, 1) of the messages (default 0.5). */
   readonly damping?: number
   readonly tol?: number
-  readonly maxIter?: number
+  readonly maxIterations?: number
   readonly tracer?: Tracer
   readonly policy?: TracePolicy
 }
@@ -684,7 +684,7 @@ export function treeReweightedAlgorithm(
 export function treeReweighted(model: DiscreteModel, options: TreeReweightedOptions = {}): VariationalResult {
   const p = pairwise(model, options)
   const result = runAlgorithm(treeReweightedAlgorithm(model, options), {
-    maxSteps: options.maxIter ?? 1000,
+    maxSteps: options.maxIterations ?? 1000,
     ...(options.tracer === undefined ? {} : { tracer: options.tracer }),
     ...(options.policy === undefined ? {} : { policy: options.policy }),
   })

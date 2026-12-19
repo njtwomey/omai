@@ -6,7 +6,6 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { type TraceOptions, tracingOf } from '../numerics/_trace.ts'
 import {
   abs,
   add,
@@ -43,6 +42,8 @@ import {
   runAlgorithm,
   stepChannels,
   type TensorSteps,
+  type TracingOptions as TraceOptions,
+  tracingOf,
 } from '../trace/index.ts'
 import { vector } from './_shared.ts'
 

@@ -37,24 +37,24 @@ describe('centrality against networkx', () => {
         case 'edgeBetweenness':
           return check(edgeBetweennessCentrality(g))
         case 'pagerank':
-          return check(pagerank(g, { tol: 1e-13, maxIter: 1000 }))
+          return check(pagerank(g, { tol: 1e-13, maxIterations: 1000 }))
         case 'pagerankPersonal':
           return check(
             pagerank(g, {
               alpha: 0.7,
               personalization: p['personalization'] as number[],
               tol: 1e-13,
-              maxIter: 1000,
+              maxIterations: 1000,
             }),
           )
         case 'hits': {
-          const r = hits(g, { tol: 1e-14, maxIter: 10000 })
+          const r = hits(g, { tol: 1e-14, maxIterations: 10000 })
           return expectMatches(stack([vec(r.hubs), vec(r.authorities)]), c.output, c.rtol, c.atol, c.name)
         }
         case 'katz':
-          return check(katzCentrality(g, { alpha: 0.05, tol: 1e-13, maxIter: 10000 }))
+          return check(katzCentrality(g, { alpha: 0.05, tol: 1e-13, maxIterations: 10000 }))
         case 'eigenvector':
-          return check(eigenvectorCentrality(g, { tol: 1e-13, maxIter: 10000 }))
+          return check(eigenvectorCentrality(g, { tol: 1e-13, maxIterations: 10000 }))
         default:
           throw new Error(`unknown case ${c.fn}`)
       }

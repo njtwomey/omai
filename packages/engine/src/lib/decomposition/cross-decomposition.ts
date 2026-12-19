@@ -91,7 +91,7 @@ function powerMethod(
   y: number[][],
   mode: 'A' | 'B',
   normYWeights: boolean,
-  maxIter: number,
+  maxIterations: number,
   tol: number,
 ): { xw: number[]; yw: number[] } {
   const q = y[0]?.length ?? 0
@@ -102,7 +102,7 @@ function powerMethod(
   let xw: number[] = []
   let yw: number[] = []
   let old: number[] | undefined
-  for (let it = 0; it < maxIter; it++) {
+  for (let it = 0; it < maxIterations; it++) {
     xw =
       xPinv !== undefined
         ? matVec(xPinv, yScore)
@@ -167,7 +167,7 @@ export interface PlsState {
 
 /** Options of {@link plsAlgorithm}. */
 export interface PlsOptions {
-  readonly maxIter?: number
+  readonly maxIterations?: number
   readonly tol?: number
 }
 
@@ -223,7 +223,7 @@ export function plsAlgorithm(
     step: (s) => {
       const yk = s.yResidual.map((r) => [...r])
       for (let c = 0; c < q; c++) if (yk.every((r) => Math.abs(r[c] ?? 0) < 10 * EPS)) for (const r of yk) r[c] = 0
-      let { xw, yw } = powerMethod(s.xResidual, yk, mode, normY, options.maxIter ?? 500, options.tol ?? 1e-6)
+      let { xw, yw } = powerMethod(s.xResidual, yk, mode, normY, options.maxIterations ?? 500, options.tol ?? 1e-6)
       const big = xw.reduce((b, v, i) => (Math.abs(v) > Math.abs(xw[b] ?? 0) ? i : b), 0)
       const sign = Math.sign(xw[big] ?? 1) || 1
       xw = xw.map((v) => v * sign)
@@ -295,7 +295,7 @@ export interface PlsHyper {
   readonly nComponents: number
   /** Standardise X and Y. */
   readonly scale: boolean
-  readonly maxIter: number
+  readonly maxIterations: number
   readonly tol: number
 }
 
@@ -425,11 +425,11 @@ const plsEstimator = <A, Q>(
   observable<PlsHyper, PlsState, PlsParams, PlsVerbs, never, A, PlsFitChannels, Q>({
     name,
     kind: variant === 'regression' ? 'regressor' : 'transformer',
-    defaults: { nComponents: 2, scale: true, maxIter: 500, tol: 1e-6 },
+    defaults: { nComponents: 2, scale: true, maxIterations: 500, tol: 1e-6 },
     hyperSpace: (h) => dict({ nComponents: int(1, 20, { default: h.nComponents, label: 'components' }) }),
     algorithm: (data, h) => {
       const b = blocksOf(data, h.scale)
-      return plsAlgorithm(b.x.z, b.y.z, variant, h.nComponents, { maxIter: h.maxIter, tol: h.tol })
+      return plsAlgorithm(b.x.z, b.y.z, variant, h.nComponents, { maxIterations: h.maxIterations, tol: h.tol })
     },
     maxSteps: (h) => h.nComponents,
     params: (s, data, h) => paramsOf(variant, s, blocksOf(data, h.scale)),
@@ -469,7 +469,7 @@ export const plsRegression: EstimatorFactory<
     plsRegressionChain,
     (p, chain) => plsVerbs(p, chain, (x) => chain(x).answers.predicted()),
   ),
-  { nComponents: 'number', scale: 'boolean', maxIter: 'number', tol: 'number' },
+  { nComponents: 'number', scale: 'boolean', maxIterations: 'number', tol: 'number' },
 )
 
 /**
@@ -494,7 +494,7 @@ export const plsCanonical: EstimatorFactory<
     plsChain,
     plsVerbs,
   ),
-  { nComponents: 'number', scale: 'boolean', maxIter: 'number', tol: 'number' },
+  { nComponents: 'number', scale: 'boolean', maxIterations: 'number', tol: 'number' },
 )
 
 /**
@@ -514,7 +514,7 @@ export const cca: EstimatorFactory<
   ObservableTransformer<PlsHyper, PlsState, PlsParams, PlsVerbs, PlsFitChannels, PlsPredictChannels>
 > = estimatorFactory(
   plsEstimator<TransformerAnswers, PlsPredictChannels>('cca', 'decomposition/cca', PLS_PREDICT, plsChain, plsVerbs),
-  { nComponents: 'number', scale: 'boolean', maxIter: 'number', tol: 'number' },
+  { nComponents: 'number', scale: 'boolean', maxIterations: 'number', tol: 'number' },
 )
 
 /** Hyperparameters of {@link plsSvd}. */

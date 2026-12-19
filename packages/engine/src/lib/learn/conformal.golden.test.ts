@@ -1,12 +1,16 @@
 import { gaussianNB, learnGolden, leastSquares, num, str } from '../../testing/learn.ts'
-import { add, type Tensor, toFlat } from '../tensor/index.ts'
+import { takeData } from '../estimator/validation.ts'
+import { add, exp, mul, type Tensor, take, toFlat } from '../tensor/index.ts'
 import {
+  adaptiveConformalInference,
   type ClassificationScore,
   conformalizedQuantileRegressor,
   crossConformalRegressor,
   mondrianConformalRegressor,
   splitConformalClassifier,
   splitConformalRegressor,
+  tuneRaps,
+  weightedConformalRegressor,
 } from './conformal.ts'
 import { kFold, leaveOneOut } from './model-selection/splitters.ts'
 
@@ -76,5 +80,37 @@ learnGolden('conformal prediction against MAPIE', 'learn/conformal', {
       },
     )
     return { sets: c.predictSet(z as Tensor) }
+  },
+  raps: ([xt, yt, xc, yc, z, tuned, u], p) => {
+    const f = gaussianNB().fit({ x: xt as Tensor, y: yt as Tensor })
+    const calibration = { x: xc as Tensor, y: yc as Tensor }
+    const alpha = num(p, 'alpha')
+    const t = tuneRaps(f, calibration, { alpha, rows: toFlat(tuned as Tensor) })
+    // MAPIE's penalty is given (see the case: its search differs from the paper's); kReg is tuned here.
+    const c = splitConformalClassifier(f, takeData(calibration, t.calibrationRows), {
+      alpha,
+      score: 'raps',
+      lambda: num(p, 'penalty'),
+      kReg: t.kReg,
+      randomized: true,
+      uniforms: toFlat(u as Tensor),
+    })
+    return { sets: c.predictSet(z as Tensor), kReg: [t.kReg] }
+  },
+  aci: ([yhat, y, initial], p) => {
+    const r = adaptiveConformalInference(toFlat(yhat as Tensor), toFlat(y as Tensor), {
+      alpha: num(p, 'alpha'),
+      gamma: num(p, 'gamma'),
+      window: num(p, 'window'),
+      initialScores: toFlat(initial as Tensor),
+    })
+    return { lower: r.lower, upper: r.upper }
+  },
+  weighted: ([xt, yt, xc, yc, z], p) => {
+    const f = leastSquares().fit({ x: xt as Tensor, y: yt as Tensor })
+    // The density ratio exp(x0 / 2) of the shifted test inputs.
+    const ratio = (x: unknown): Tensor => exp(mul(take(x as Tensor, [0], 1), 0.5)) as Tensor
+    const c = weightedConformalRegressor(f, { x: xc as Tensor, y: yc as Tensor }, { alpha: num(p, 'alpha'), ratio })
+    return interval(c.predictInterval(z as Tensor))
   },
 })

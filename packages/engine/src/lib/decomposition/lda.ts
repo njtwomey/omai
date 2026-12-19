@@ -442,7 +442,7 @@ export interface LdaHyper {
   readonly learningDecay: number
   readonly learningOffset: number
   /** Passes over the corpus. */
-  readonly maxIter: number
+  readonly maxIterations: number
   readonly batchSize: number
   readonly evaluateEvery: number
   readonly perpTol: number
@@ -550,7 +550,7 @@ const topicRecord = (components: Rows, docTopic: Rows | undefined, vocabulary: r
  * ```ts
  * import { latentDirichletAllocation } from 'omai-engine/decomposition'
  * const x = [[4, 3, 0, 0], [3, 4, 0, 1], [0, 0, 4, 3], [0, 1, 3, 4]]
- * const f = latentDirichletAllocation({ nComponents: 2, maxIter: 30 }).fit({ x })
+ * const f = latentDirichletAllocation({ nComponents: 2, maxIterations: 30 }).fit({ x })
  * f.params.components.length // => 2
  * ```
  */
@@ -589,7 +589,7 @@ export const latentDirichletAllocation: EstimatorFactory<
       learningMethod: 'batch',
       learningDecay: 0.7,
       learningOffset: 10,
-      maxIter: 10,
+      maxIterations: 10,
       batchSize: 128,
       evaluateEvery: -1,
       perpTol: 0.1,
@@ -607,7 +607,7 @@ export const latentDirichletAllocation: EstimatorFactory<
         learningMethod: choice(['batch', 'online'] as const, { default: h.learningMethod, label: 'learning method' }),
         learningDecay: real(0.5, 1, { default: h.learningDecay, label: 'learning decay' }),
         learningOffset: real(1, 100, { default: h.learningOffset, label: 'learning offset' }),
-        maxIter: int(1, 500, { default: h.maxIter, label: 'passes' }),
+        maxIterations: int(1, 500, { default: h.maxIterations, label: 'passes' }),
         batchSize: int(1, 10_000, { default: h.batchSize, label: 'mini-batch size' }),
       }),
     // Widened: the estimator's contract names the paths.
@@ -636,7 +636,7 @@ export const latentDirichletAllocation: EstimatorFactory<
       })
     },
     maxSteps: (h, data) =>
-      h.maxIter * (h.learningMethod === 'online' ? Math.ceil(matrixView(data.x, 'lda').n / h.batchSize) : 1),
+      h.maxIterations * (h.learningMethod === 'online' ? Math.ceil(matrixView(data.x, 'lda').n / h.batchSize) : 1),
     contract: (_data, h): Contract<LdaState, LdaPath> =>
       defineContract({
         'lda/topics': derived<LdaState>({
@@ -711,7 +711,7 @@ export const latentDirichletAllocation: EstimatorFactory<
     learningMethod: ['batch', 'online'],
     learningDecay: 'number',
     learningOffset: 'number',
-    maxIter: 'number',
+    maxIterations: 'number',
     batchSize: 'number',
     evaluateEvery: 'number',
     perpTol: 'number',

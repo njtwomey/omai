@@ -79,7 +79,7 @@ export interface MplpOptions {
   readonly tol?: number
   /** Stop when the integrality gap falls below this (default 1e-10). */
   readonly gapTol?: number
-  readonly maxIter?: number
+  readonly maxIterations?: number
   readonly tracer?: Tracer
   readonly policy?: TracePolicy
 }
@@ -285,7 +285,7 @@ export function mplp(
 ): MapResult & { readonly dualBound: number; readonly integralityGap: number; readonly status: RunStatus } {
   const c = compile(model, options.evidence ?? {})
   const result = runAlgorithm(mplpAlgorithm(model, options), {
-    maxSteps: options.maxIter ?? 1000,
+    maxSteps: options.maxIterations ?? 1000,
     ...(options.tracer === undefined ? {} : { tracer: options.tracer }),
     ...(options.policy === undefined ? {} : { policy: options.policy }),
   })
@@ -307,7 +307,7 @@ export interface LocalSearchOptions {
   readonly restarts?: number
   readonly key?: Key
   /** Sweeps per run (default 100). */
-  readonly maxIter?: number
+  readonly maxIterations?: number
   readonly tracer?: Tracer
   readonly policy?: TracePolicy
 }
@@ -444,7 +444,7 @@ export function localSearchMap(model: DiscreteModel, options: LocalSearchOptions
     const run = runAlgorithm(
       iteratedConditionalModes(model, init, options.evidence === undefined ? {} : { evidence: options.evidence }),
       {
-        maxSteps: options.maxIter ?? 100,
+        maxSteps: options.maxIterations ?? 100,
         runId: `localSearch:${r}`,
         ...(options.tracer === undefined ? {} : { tracer: options.tracer }),
         ...(options.policy === undefined ? {} : { policy: options.policy }),

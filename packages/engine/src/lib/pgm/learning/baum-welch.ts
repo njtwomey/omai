@@ -474,7 +474,7 @@ export interface BaumWelchFitOptions
   readonly emission: 'categorical' | 'gaussian'
   readonly key: Key
   /** Iteration budget (default 100). */
-  readonly maxIter?: number
+  readonly maxIterations?: number
 }
 
 /**
@@ -490,7 +490,7 @@ export interface BaumWelchFitOptions
  * import { learning } from 'omai-engine/pgm'
  * import { key } from 'omai-engine/random'
  * const x = [0, 0, 0, 1, 1, 1, 0, 0, 0, 1, 1, 1, 0, 0, 1, 1]
- * learning.baumWelch([x], { states: 2, emission: 'categorical', key: key(0), maxIter: 50 }).params.kind // => 'categorical'
+ * learning.baumWelch([x], { states: 2, emission: 'categorical', key: key(0), maxIterations: 50 }).params.kind // => 'categorical'
  * ```
  */
 export function baumWelch(
@@ -514,6 +514,10 @@ export function baumWelch(
     init: (k) => collect(algorithm.init(k)),
     step: (state, ctx) => collect(algorithm.step(state, ctx)),
   }
-  const run = runAlgorithm(collecting, { key: options.key, maxSteps: options.maxIter ?? 100, ...traceTarget(options) })
+  const run = runAlgorithm(collecting, {
+    key: options.key,
+    maxSteps: options.maxIterations ?? 100,
+    ...traceTarget(options),
+  })
   return { params: run.state.params, logLikelihoods, iterations: run.steps, converged: run.status === 'converged' }
 }

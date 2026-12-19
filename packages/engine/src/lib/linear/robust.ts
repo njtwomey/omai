@@ -251,7 +251,7 @@ export interface TheilSenHyper {
   readonly nSubsamples?: number
   readonly maxSubpopulation: number
   readonly tol: number
-  readonly maxIter: number
+  readonly maxIterations: number
 }
 
 /** The fitted parameters of {@link theilSen}. */
@@ -262,14 +262,14 @@ export type TheilSenParams = {
   readonly converged: boolean
 }
 
-const THEIL_SEN_DEFAULTS: TheilSenHyper = { fitIntercept: true, maxSubpopulation: 10000, tol: 1e-3, maxIter: 300 }
+const THEIL_SEN_DEFAULTS: TheilSenHyper = { fitIntercept: true, maxSubpopulation: 10000, tol: 1e-3, maxIterations: 300 }
 
 /**
  * The Theil-Sen regressor (scikit-learn's `TheilSenRegressor`): resistant to outliers in the targets (a breakdown point
  * of roughly 29% for large samples) and in the features to a lesser degree, at the cost of the subsets it fits. A
  * session adds one Weiszfeld step per iteration (`solver/change`, `solver/coefficients`).
  *
- * @param hyper - `fitIntercept`, `nSubsamples`, `maxSubpopulation`, `tol`, `maxIter`.
+ * @param hyper - `fitIntercept`, `nSubsamples`, `maxSubpopulation`, `tol`, `maxIterations`.
  * @returns The estimator.
  * @index estimator Theil-Sen robust regression.
  * @example
@@ -287,7 +287,7 @@ export function theilSen(
     nSubsamples: 'number',
     maxSubpopulation: 'number',
     tol: 'number',
-    maxIter: 'number',
+    maxIterations: 'number',
   })
   return observable<
     TheilSenHyper,
@@ -315,7 +315,7 @@ export function theilSen(
           },
           key,
         ),
-      maxSteps: (h) => h.maxIter,
+      maxSteps: (h) => h.maxIterations,
       params: (s, _data, h) => ({
         coef: s.median.slice(h.fitIntercept ? 1 : 0),
         intercept: h.fitIntercept ? (s.median[0] ?? 0) : 0,
@@ -495,7 +495,7 @@ export interface HuberHyper {
   readonly alpha: number
   readonly fitIntercept: boolean
   readonly tol: number
-  readonly maxIter: number
+  readonly maxIterations: number
 }
 
 /** The fitted parameters of {@link huber}. */
@@ -511,7 +511,7 @@ export type HuberParams = {
   readonly converged: boolean
 }
 
-const HUBER_DEFAULTS: HuberHyper = { epsilon: 1.35, alpha: 1e-4, fitIntercept: true, tol: 1e-9, maxIter: 2000 }
+const HUBER_DEFAULTS: HuberHyper = { epsilon: 1.35, alpha: 1e-4, fitIntercept: true, tol: 1e-9, maxIterations: 2000 }
 
 /**
  * Huber regression (scikit-learn's `HuberRegressor`): squared loss for small residuals and absolute loss beyond
@@ -519,7 +519,7 @@ const HUBER_DEFAULTS: HuberHyper = { epsilon: 1.35, alpha: 1e-4, fitIntercept: t
  * one majorise-minimise step per iteration (`solver/objective`, `solver/scale`, `solver/change`,
  * `solver/coefficients`); `params.outliers` marks the rows treated linearly.
  *
- * @param hyper - `epsilon`, `alpha`, `fitIntercept`, `tol`, `maxIter`.
+ * @param hyper - `epsilon`, `alpha`, `fitIntercept`, `tol`, `maxIterations`.
  * @returns The estimator.
  * @index estimator Huber regression, robust to outliers.
  * @example
@@ -537,7 +537,7 @@ export function huber(
     alpha: 'number',
     fitIntercept: 'boolean',
     tol: 'number',
-    maxIter: 'number',
+    maxIterations: 'number',
   })
   return observable<
     HuberHyper,
@@ -565,7 +565,7 @@ export function huber(
           fitIntercept: h.fitIntercept,
           tol: h.tol,
         }),
-      maxSteps: (h) => h.maxIter,
+      maxSteps: (h) => h.maxIterations,
       params: (s, data, h) => {
         const design = designOf(data, 'huber')
         const { n, d } = design.x

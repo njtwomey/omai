@@ -559,7 +559,7 @@ export interface CountModelHyper {
   /** Which features drive the zero part (default only a constant, as statsmodels). */
   readonly inflation: Inflation
   readonly tol: number
-  readonly maxIter: number
+  readonly maxIterations: number
   /** How the likelihood is maximised: a value of `countSolvers.space` (default Newton; `{ kind: 'em' }` is EM). */
   readonly solver: SpaceValue
   /** Where the solver starts, laid out as {@link CountModelOptions.start} (`null`: a moment estimate). */
@@ -686,7 +686,7 @@ const COUNT_DEFAULTS: CountModelHyper = {
   family: 'poisson',
   inflation: 'constant',
   tol: 1e-8,
-  maxIter: 200,
+  maxIterations: 200,
   solver: newtonAt(1e-8),
   start: null,
 }
@@ -799,7 +799,7 @@ function countEstimator(kind: CountModelKind, hyper: Partial<CountModelHyper>): 
           start: h.start,
           key,
         }),
-      maxSteps: (h) => h.maxIter,
+      maxSteps: (h) => h.maxIterations,
       params: (s, data, h) => paramsOf(countProblemOf(data, h.inflation, who), h, kind, s),
       channels: { fit: COUNT_FIT, predict: COUNT_PREDICT },
       chain: (par) => countChain(par, who),
@@ -842,7 +842,7 @@ function countEstimator(kind: CountModelKind, hyper: Partial<CountModelHyper>): 
  * or a list of feature indices adds regressors. `predict` is the mean `(1 - pi) mu`; `predictInflation`,
  * `predictCount` and `predictZero` expose the parts.
  *
- * @param hyper - `family`, `inflation`, `tol`, `maxIter`.
+ * @param hyper - `family`, `inflation`, `tol`, `maxIterations`.
  * @returns The estimator.
  * @reference D. Lambert, Zero-inflated Poisson regression, with an application to defects in manufacturing,
  * Technometrics 34 (1992).
@@ -861,7 +861,7 @@ export function zeroInflated(hyper: Partial<CountModelHyper> = {}): CountEstimat
     family: ['poisson', 'negative-binomial'],
     inflation: 'any',
     tol: 'number',
-    maxIter: 'number',
+    maxIterations: 'number',
     solver: 'any',
     start: 'any',
   })
@@ -873,7 +873,7 @@ export function zeroInflated(hyper: Partial<CountModelHyper> = {}): CountEstimat
  * regression on whether the count is zero, and the positive counts follow a zero-truncated Poisson or negative binomial
  * with log mean `x beta`. The two parts have no parameters in common, so zeros cannot come from the count part.
  *
- * @param hyper - `family`, `inflation` (the features of the zero part), `tol`, `maxIter`.
+ * @param hyper - `family`, `inflation` (the features of the zero part), `tol`, `maxIterations`.
  * @returns The estimator.
  * @index estimator Hurdle regression for counts with excess zeros.
  * @example
@@ -891,7 +891,7 @@ export function hurdle(hyper: Partial<CountModelHyper> = {}): CountEstimator {
     family: ['poisson', 'negative-binomial'],
     inflation: 'any',
     tol: 'number',
-    maxIter: 'number',
+    maxIterations: 'number',
     solver: 'any',
     start: 'any',
   })

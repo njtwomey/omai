@@ -186,17 +186,17 @@ export function fastIcaAlgorithm(
 export function fastIcaDeflationAlgorithm(
   z: readonly (readonly number[])[],
   init: readonly (readonly number[])[],
-  options: { readonly fun?: IcaContrast; readonly tol?: number; readonly maxIter?: number } = {},
+  options: { readonly fun?: IcaContrast; readonly tol?: number; readonly maxIterations?: number } = {},
 ): Algorithm<FastIcaState, keyof FastIcaDeflationChannels> {
   const fun = options.fun ?? 'logcosh'
   const tol = options.tol ?? 1e-4
-  const maxIter = options.maxIter ?? 200
+  const maxIterations = options.maxIterations ?? 200
   const n = z[0]?.length ?? 0
   const k = init.length
   const zt = tr(z)
   return {
     name: 'fast-ica-deflation',
-    config: { fun, tol, maxIter },
+    config: { fun, tol, maxIterations },
     schema: deflationSchema,
     init: () => ({ w: [], change: Number.MAX_VALUE }),
     step: (s) => {
@@ -208,7 +208,7 @@ export function fastIcaDeflationAlgorithm(
       let w = unit(init[j] ?? [])
       let change = Number.MAX_VALUE
       let rounds = 0
-      for (let it = 0; it < maxIter; it++) {
+      for (let it = 0; it < maxIterations; it++) {
         rounds++
         const wx = zt.map((col) => col.reduce((a, v, q) => a + v * (w[q] ?? 0), 0))
         const { g, gPrimeMean } = contrast(fun, wx)
@@ -248,7 +248,7 @@ export interface FastIcaHyper {
   /** All components at once (parallel) or one at a time (deflation). */
   readonly algorithm: 'parallel' | 'deflation'
   readonly tol: number
-  readonly maxIter: number
+  readonly maxIterations: number
   /** The initial unmixing matrix `[k, k]` (`null`: standard normal draws). */
   readonly wInit: number[][] | null
 }
@@ -327,7 +327,7 @@ export const fastIca: EstimatorFactory<
   >({
     name: 'decomposition/fast-ica',
     kind: 'transformer',
-    defaults: { nComponents: 2, fun: 'logcosh', algorithm: 'parallel', tol: 1e-4, maxIter: 200, wInit: null },
+    defaults: { nComponents: 2, fun: 'logcosh', algorithm: 'parallel', tol: 1e-4, maxIterations: 200, wInit: null },
     hyperSpace: (h) =>
       dict({
         nComponents: int(1, 50, { default: h.nComponents, label: 'components' }),
@@ -338,10 +338,10 @@ export const fastIca: EstimatorFactory<
       const { z } = whiten(data, h.nComponents)
       const wInit = h.wInit ?? (toArray(normal(key, [h.nComponents, h.nComponents])) as number[][])
       return h.algorithm === 'deflation'
-        ? fastIcaDeflationAlgorithm(z, wInit, { fun: h.fun, tol: h.tol, maxIter: h.maxIter })
+        ? fastIcaDeflationAlgorithm(z, wInit, { fun: h.fun, tol: h.tol, maxIterations: h.maxIterations })
         : fastIcaAlgorithm(z, wInit, { fun: h.fun, tol: h.tol })
     },
-    maxSteps: (h) => (h.algorithm === 'deflation' ? h.nComponents : h.maxIter),
+    maxSteps: (h) => (h.algorithm === 'deflation' ? h.nComponents : h.maxIterations),
     params: (s, data, h) => {
       const { mean, whitening, xRows } = whiten(data, h.nComponents)
       let components = mm(s.w, whitening)
@@ -369,7 +369,7 @@ export const fastIca: EstimatorFactory<
     fun: ['logcosh', 'exp', 'cube'],
     algorithm: ['parallel', 'deflation'],
     tol: 'number',
-    maxIter: 'number',
+    maxIterations: 'number',
     wInit: 'any',
   },
 )

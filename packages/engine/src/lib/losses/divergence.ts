@@ -285,8 +285,6 @@ export interface SinkhornOptions {
   readonly a?: TensorLike
   readonly b?: TensorLike
   /** Iteration cap (default 1000) and marginal tolerance for stopping early (default 1e-9; checked on concrete values). */
-  readonly maxIter?: number
-  /** The iteration cap under the name `optim` uses (`maxIterations` wins when both are given). */
   readonly maxIterations?: number
   readonly tol?: number
   /** The debiased Sinkhorn divergence OT(x, y) - (OT(x, x) + OT(y, y)) / 2 (default false). */
@@ -294,11 +292,11 @@ export interface SinkhornOptions {
 }
 
 /** Log-domain Sinkhorn on a cost matrix; returns the transport cost <P, C>. */
-function sinkhornCost(cost: Value, logA: Value, logB: Value, eps: number, maxIter: number, tol: number): Value {
+function sinkhornCost(cost: Value, logA: Value, logB: Value, eps: number, maxIterations: number, tol: number): Value {
   const logK = div(cost, -eps)
   let logU = mul(logA, 0)
   let logV = mul(logB, 0)
-  for (let it = 0; it < maxIter; it++) {
+  for (let it = 0; it < maxIterations; it++) {
     logV = sub(logB, logsumexp(add(logK, expandDims(logU, 1)), 0))
     logU = sub(logA, logsumexp(add(logK, expandDims(logV, 0)), 1))
     if (it % 10 === 9 && isTensor(logU) && isTensor(logV)) {
@@ -343,14 +341,14 @@ export function sinkhorn(x: TensorLike, y: TensorLike, options: SinkhornOptions 
   const n = p.shape[0] ?? 1
   const m = q.shape[0] ?? 1
   const eps = options.epsilon ?? 0.1
-  const maxIter = options.maxIterations ?? options.maxIter ?? 1000
+  const maxIterations = options.maxIterations ?? 1000
   const tol = options.tol ?? 1e-9
   const weights = (w: TensorLike | undefined, k: number): Value =>
     w === undefined ? tensor(Array.from({ length: k }, () => Math.log(1 / k))) : log(promoteFloat(w)[0] as Value)
   const logA = weights(options.a, n)
   const logB = weights(options.b, m)
   const ot = (u: Value, v: Value, la: Value, lb: Value): Value =>
-    sinkhornCost(maxZero(squaredDistances(u, v)), la, lb, eps, maxIter, tol)
+    sinkhornCost(maxZero(squaredDistances(u, v)), la, lb, eps, maxIterations, tol)
   const xy = ot(p, q, logA, logB)
   if (options.debiased !== true) return xy
   return sub(xy, mul(add(ot(p, p, logA, logA), ot(q, q, logB, logB)), 0.5))

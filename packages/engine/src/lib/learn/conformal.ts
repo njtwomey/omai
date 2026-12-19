@@ -23,7 +23,7 @@ import { innerFitOptions } from '../estimator/members.ts'
 import { encodeLabels, fractionOption, matrixView, rowsOf, takeData, targetVector } from '../estimator/validation.ts'
 import { foldIn, type Key, permutation, uniform } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
-import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import { arange, asTensor, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -699,8 +699,10 @@ export interface TuneRapsOptions {
   readonly alpha?: number
   /** The penalties tried (default Angelopoulos et al.'s 0.001, 0.01, 0.1, 0.2, 0.5). */
   readonly lambdas?: readonly number[]
-  /** The share of the calibration rows used for tuning (default 0.2). */
+  /** The share of the calibration rows used for tuning (default 0.2), drawn from the key. */
   readonly fraction?: number
+  /** Or the calibration rows used for tuning themselves (to reproduce a reference; `fraction` is then unused). */
+  readonly rows?: ArrayLike<number>
   readonly key?: Key
 }
 
@@ -730,11 +732,18 @@ export function tuneRaps(
 ): { readonly kReg: number; readonly lambda: number; readonly calibrationRows: readonly number[] } {
   const alpha = fractionOption(options.alpha ?? 0.1, 'alpha', 'tuneRaps')
   const n = rowsOf(calibration.x)
-  const nTune = Math.max(1, Math.round((options.fraction ?? 0.2) * n))
-  if (nTune >= n) throw new OmaiError('value', 'tuneRaps: no calibration rows left after tuning')
-  const order = toFlat(permutation(resolveKey(options, 'tuneRaps'), n))
+  const given = options.rows === undefined ? undefined : Array.from(options.rows)
+  const nTune = given?.length ?? Math.max(1, Math.round((options.fraction ?? 0.2) * n))
+  if (nTune >= n || nTune === 0) throw new OmaiError('value', 'tuneRaps: no calibration rows left after tuning')
+  if (given?.some((i) => !Number.isInteger(i) || i < 0 || i >= n))
+    throw new OmaiError('value', `tuneRaps: rows must be row indices below ${n}`)
+  const order = given ?? Array.from(toFlat(permutation(resolveKey(options, 'tuneRaps'), n)))
   const tuneRows = order.slice(0, nTune)
-  const rest = order.slice(nTune).sort((a, b) => a - b)
+  const chosen = new Set(tuneRows)
+  const rest =
+    given === undefined
+      ? order.slice(nTune).sort((a, b) => a - b)
+      : Array.from(toFlat(arange(n))).filter((i) => !chosen.has(i))
   const tune = takeData(calibration, tuneRows)
   const proba = requireVerb(fitted, 'predictProba', 'tuneRaps')
   const classes = fitted.classes ?? encodeLabels(requireTargets(calibration, 'tuneRaps'), 'tuneRaps').classes

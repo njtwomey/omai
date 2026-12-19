@@ -19,7 +19,7 @@ learnGolden('generalised least squares against statsmodels GLS, GLSAR and refere
   },
   glsar: (inputs, p) => {
     const [x, y] = inputs as [Tensor, Tensor]
-    const f = glsar({ order: num(p, 'order'), maxIter: num(p, 'maxIter'), rtol: 1e-4 }).fit({ x, y })
+    const f = glsar({ order: num(p, 'order'), maxIterations: num(p, 'maxIter'), rtol: 1e-4 }).fit({ x, y })
     return {
       coef: f.params.coef,
       intercept: f.params.intercept,
@@ -32,8 +32,8 @@ learnGolden('generalised least squares against statsmodels GLS, GLSAR and refere
     const [x, y] = inputs as [Tensor, Tensor]
     const method = str(p, 'method') as 'fgls' | 'ml'
     // FGLS runs a fixed number of rounds (the iteration is not guaranteed to converge); ML runs to its tolerance.
-    const maxIter = method === 'fgls' ? num(p, 'rounds') : 2000
-    const f = heteroscedasticRegressor({ method, tol: method === 'fgls' ? 0 : 1e-12, maxIter }).fit({ x, y })
+    const maxIterations = method === 'fgls' ? num(p, 'rounds') : 2000
+    const f = heteroscedasticRegressor({ method, tol: method === 'fgls' ? 0 : 1e-12, maxIterations }).fit({ x, y })
     const out: Record<string, number | number[]> = {
       coef: f.params.coef,
       intercept: f.params.intercept,

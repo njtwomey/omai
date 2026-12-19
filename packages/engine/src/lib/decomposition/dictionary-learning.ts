@@ -272,7 +272,7 @@ export interface DictionaryLearningHyper {
   /** The number of atoms (`null`: the number of features, scikit-learn's default). */
   readonly nComponents: number | null
   readonly alpha: number
-  readonly maxIter: number
+  readonly maxIterations: number
   readonly tol: number
   /** The coder of the fit; scikit-learn's `'lars'` is `'lassoLars'` and its `'cd'` is `'lassoCd'`. */
   readonly fitAlgorithm: SparseCodeAlgorithm
@@ -338,7 +338,7 @@ function startingAtoms(
  * ```ts
  * import { dictionaryLearning } from 'omai-engine/decomposition'
  * const x = [[2, 0, 1], [0, 3, 0], [4, 0, 2], [0, -1, 0], [1, 1, 0.5], [2, 3, 1]]
- * const f = dictionaryLearning({ nComponents: 2, alpha: 0.1, maxIter: 30 }).fit({ x })
+ * const f = dictionaryLearning({ nComponents: 2, alpha: 0.1, maxIterations: 30 }).fit({ x })
  * [f.params.components.length, f.transform(x).shape] // => [2, [6, 2]]
  * ```
  */
@@ -369,7 +369,7 @@ export const dictionaryLearning: EstimatorFactory<
     defaults: {
       nComponents: null,
       alpha: 1,
-      maxIter: 1000,
+      maxIterations: 1000,
       tol: 1e-8,
       fitAlgorithm: 'lassoLars',
       fitNonzeroCoefs: null,
@@ -394,7 +394,7 @@ export const dictionaryLearning: EstimatorFactory<
           label: 'coder',
         }),
         dictUpdate: choice(['cd', 'mod', 'ksvd'] as const, { default: h.dictUpdate, label: 'atom update' }),
-        maxIter: int(1, 1000, { default: h.maxIter, label: 'iterations' }),
+        maxIterations: int(1, 1000, { default: h.maxIterations, label: 'iterations' }),
       }),
     // Widened: the estimator's contract names the paths.
     algorithm: (data, h, key): Algorithm<DictionaryLearningState> => {
@@ -402,7 +402,7 @@ export const dictionaryLearning: EstimatorFactory<
       return dictionaryLearningAlgorithm(x, startingAtoms(x, h, key), h)
     },
     contract: () => dictionaryContract<DictionaryLearningState>(),
-    maxSteps: (h) => h.maxIter,
+    maxSteps: (h) => h.maxIterations,
     params: (s, _data, h) => ({
       components: s.dictionary,
       codes: s.code,
@@ -426,7 +426,7 @@ export const dictionaryLearning: EstimatorFactory<
   {
     nComponents: 'number',
     alpha: 'number',
-    maxIter: 'number',
+    maxIterations: 'number',
     tol: 'number',
     fitAlgorithm: ['threshold', 'omp', 'lars', 'lassoLars', 'lassoCd'],
     fitNonzeroCoefs: 'number',
@@ -462,14 +462,14 @@ export interface DictLearningResult {
  * @param x - Signals `[n, d]`.
  * @param nComponents - The number of atoms.
  * @param alpha - The penalty of the lasso coders.
- * @param options - Everything {@link DictionaryLearningOptions} has, `maxIter` (default 100), `dictInit`, and the key of any resampling.
+ * @param options - Everything {@link DictionaryLearningOptions} has, `maxIterations` (default 100), `dictInit`, and the key of any resampling.
  * @returns The codes, atoms, objectives and the number of iterations.
  * @concept dictionary-learning
  * @index function Dictionary learning by alternating sparse coding and an atom update, as a function.
  * @example
  * ```ts
  * import { dictLearning } from 'omai-engine/decomposition'
- * const r = dictLearning([[2, 0], [0, 3], [4, 0], [0, 1]], 2, 0.1, { maxIter: 20 })
+ * const r = dictLearning([[2, 0], [0, 3], [4, 0], [0, 1]], 2, 0.1, { maxIterations: 20 })
  * [r.dictionary.length, r.errors.length > 0] // => [2, true]
  * ```
  */
@@ -477,7 +477,11 @@ export function dictLearning(
   x: Rows,
   nComponents: number,
   alpha: number,
-  options: DictionaryLearningOptions & { readonly maxIter?: number; readonly dictInit?: Rows; readonly key?: Key } = {},
+  options: DictionaryLearningOptions & {
+    readonly maxIterations?: number
+    readonly dictInit?: Rows
+    readonly key?: Key
+  } = {},
 ): DictLearningResult {
   const start = options.dictInit?.map((r) => [...r]) ?? svdDictionary(x, nComponents)
   const base = dictionaryLearningAlgorithm(x, start, { ...options, alpha })
@@ -491,7 +495,7 @@ export function dictLearning(
     },
   }
   const out = runAlgorithm(algorithm, {
-    maxSteps: options.maxIter ?? 100,
+    maxSteps: options.maxIterations ?? 100,
     ...(options.key === undefined ? {} : { key: options.key }),
   })
   return { code: out.state.code, dictionary: out.state.dictionary, errors, nIter: out.state.iteration }

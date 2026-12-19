@@ -117,7 +117,7 @@ export interface CoxBaseline {
  * import { coxBaseline, coxGamModel, fitCoxGam, linear } from 'omai-engine/gam'
  * const x = [[0.1], [0.9], [0.4], [1.3], [0.7], [0.2], [1.1], [0.5]]
  * const model = coxGamModel(x, [1, 2, 3, 4, 5, 6, 7, 8], [1, 1, 0, 1, 1, 1, 0, 1], [linear(0)])
- * coxBaseline(model, fitCoxGam(model, { method: 'fixed', sp: undefined, aux: undefined, maxIter: 3, solver: undefined }))[0]?.time.length // => 6
+ * coxBaseline(model, fitCoxGam(model, { method: 'fixed', sp: undefined, aux: undefined, maxIterations: 3, solver: undefined }))[0]?.time.length // => 6
  * ```
  */
 export function coxBaseline(model: CoxGamModel, fit: ExtendedFitResult): CoxBaseline[] {
@@ -185,7 +185,7 @@ export function fitCoxGam(
  * import { coxGamModel, coxSurvival, fitCoxGam, linear } from 'omai-engine/gam'
  * const x = [[0.1], [0.9], [0.4], [1.3], [0.7], [0.2], [1.1], [0.5]]
  * const model = coxGamModel(x, [1, 2, 3, 4, 5, 6, 7, 8], [1, 1, 0, 1, 1, 1, 0, 1], [linear(0)])
- * const fit = fitCoxGam(model, { method: 'fixed', sp: undefined, aux: undefined, maxIter: 3, solver: undefined })
+ * const fit = fitCoxGam(model, { method: 'fixed', sp: undefined, aux: undefined, maxIterations: 3, solver: undefined })
  * coxSurvival(model, fit, [[0.5]], [0, 100])[0]?.[0] // => 1
  * ```
  */

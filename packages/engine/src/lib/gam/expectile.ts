@@ -219,7 +219,7 @@ export interface ExpectileGamHyper {
   readonly tau: number
   readonly lambda: number | readonly number[] | undefined
   /** The most reweightings. */
-  readonly maxIter: number
+  readonly maxIterations: number
 }
 
 /** The fitted parameters of {@link expectileGam}: plain JSON. */
@@ -299,10 +299,10 @@ export const expectileGam: EstimatorFactory<
   >({
     name: 'gam/expectile',
     kind: 'regressor',
-    defaults: { terms: undefined, tau: 0.5, lambda: undefined, maxIter: 100 },
+    defaults: { terms: undefined, tau: 0.5, lambda: undefined, maxIterations: 100 },
     hyperSpace: (h) => dict({ tau: real(0.01, 0.99, { default: h.tau, label: 'expectile level' }) }),
     algorithm: (data, h) => expectileGamAlgorithm(data, h),
-    maxSteps: (h) => h.maxIter,
+    maxSteps: (h) => h.maxIterations,
     params: (s, data): ExpectileGamParams => {
       const m = matrixView(data.x, WHO)
       return {
@@ -348,5 +348,5 @@ export const expectileGam: EstimatorFactory<
       }
     },
   }),
-  { terms: 'any', tau: 'number', lambda: 'any', maxIter: 'number' },
+  { terms: 'any', tau: 'number', lambda: 'any', maxIterations: 'number' },
 )

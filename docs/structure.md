@@ -278,7 +278,8 @@ NumPyro for programs, pgmpy for graphical models, mgcv for smooths), but one con
 | `tune(objective, space)`                         | select parameters                                                   |
 | `evaluate(model, data, metrics)`                 | compute metrics with confidence intervals                           |
 
-Option names are camelCase versions of the familiar ones (`nComponents`, `maxIter`, `tol`, `learningRate`). Randomised
+Option names are camelCase versions of the familiar ones (`nComponents`, `tol`, `learningRate`), and the iteration cap is
+`maxIterations` everywhere (scikit-learn's `max_iter`; a fixture keeps the reference's own key). Randomised
 primitives take a `key` first (`normal(key, shape)`); higher-level functions take `{ key }` or `{ ctx }` in their
 options and otherwise use the context rules of section 3.2.
 
@@ -1238,6 +1239,8 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
 - `zeta.ts`: `zeta`, `hurwitzZeta`, `lambertW`, `expn`, `expi`, `sici`, `fresnel`.
 - `stable.ts`: `stablePdf` and `stableCdf`, the standard stable laws by Nolan's integrals over an angle (S1, tanh-sinh on each
   side of the peak; kernels in `_stable.ts`).
+- `scalar.ts`: the scalar kernels of `_kernels.ts` on one number, for code outside the folder that works number by
+  number (message-passing rules, references): `lgammaOf`, `digammaOf`, `trigammaOf`, `erfOf`, `ndtrOf`, `logNdtrOf`.
 - `cdf.ts`: CDFs and inverses for test statistics (`stdtr`, `stdtrit`, `chdtr`, `chdtrc`, `fdtr`, `kolmogorov`,
   `smirnov`, and the exact law of the one-sample Kolmogorov-Smirnov statistic `kolmogn` with its density `kolmognp`,
   from `_kolmogn.ts`). TODO: the studentised range distribution (deferred: a nested-quadrature CDF too slow to test).
@@ -1347,7 +1350,7 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
 `quadrature/` (scipy.integrate; differentiable in the integrand's parameters)
 - `newton-cotes.ts`: `trapezoid`, `simpson`, `cumulativeTrapezoid`, `romberg` (step records).
 - `gauss.ts`: `gaussLegendre`, `gaussHermite`, `gaussLaguerre`, `gaussJacobi`, `fixedQuad`, `normalExpectation`.
-- `_rules.ts` (private): the Gauss rules as plain arrays (Golub-Welsch, Newton for Legendre beyond 64 points) in one bounded
+- `rule-arrays.ts`: the Gauss rules as plain arrays (`legendreRule`, `hermiteRule`, `hermiteUnitRule`, `laguerreRule`, `jacobiRule`; read by the message-passing numerics) (Golub-Welsch, Newton for Legendre beyond 64 points) in one bounded
   cache keyed by family, order and parameters; `gauss.ts` hands out copies, the message-passing numerics read the arrays.
 - `adaptive.ts`: `quad` (Gauss-Kronrod G7-K15, globally adaptive, infinite limits, breakpoints, traced intervals; a run
   of `quadAlgorithm`, whose step bisects the worst interval, with the `quadContract` paths `quad/estimate`, `quad/error`,
@@ -2427,9 +2430,9 @@ that records the objective, gradient norm, step size and (by policy) the iterate
   rho and Platt's b after each step in the state and on the tape; `svcDual`
   (C-SVC with per-sample C) and `svrDual` (epsilon-SVR over 2n variables), `oneClassDual` and `svddDual`. `smo-rho.ts` is
   `smoRho`, libsvm's threshold of a state, which the solver and its callers share. The
-  solvers themselves are `_smo-core.ts` (`smoCore`, `nuSmoCore`), which read the matrix of a dual through
+  solvers themselves are `smo-core.ts` (`smoCore`, `nuSmoCore`), which read the matrix of a dual through
   `_smo-matrix.ts` (a dense matrix, or a signed, indexed view of the Gram matrix, so the signed n x n or 2n x 2n copy
-  is never made); `_smo-problems.ts` states the six duals over a Gram matrix, and `svm/_dual.ts` steps them.
+  is never made); `smo-sources.ts` states the six duals over a Gram matrix, and `svm/_dual.ts` steps them.
 - `dual-cd.ts`: dual coordinate descent for the linear SVM (`linearSvmDualCdAlgorithm`, `linearSvmDualCd`; Hsieh et al.,
   liblinear's algorithm) for the hinge and squared-hinge losses, random sweeps with shrinking, the primal, dual and
   duality gap on the tape. It sits here beside SMO because `svm` imports `learn`; an SVM estimator takes it as a mode of its
@@ -3794,6 +3797,7 @@ none of those weights. Each file builds its specs with `specOf(category, inputs,
   `delongTest`), `evaluate` (many metrics in one pass, with shared bootstrap intervals).
 - `metric.ts`: `Metric`, `defineMetric`, `metricResult`, sample weights, `weightedPercentile`, row selection and
   `streaming` (update / compute over batches).
+- `labels.ts`: `Label`, `labelValues` and `sortLabels`, how every metric of labels (and `fairness`) reads its labels.
 - `classification.ts`: confusion matrices (`confusionMatrix`, `multilabelConfusionMatrix`) and the rates computed from
   them: `accuracyScore`, `subsetAccuracy`, `balancedAccuracyScore`, `precisionScore`, `recallScore`, `fbetaScore`,
   `f1Score`, `precisionRecallFscoreSupport`, `sensitivityScore`, `specificityScore`, `negativePredictiveValue`,
@@ -4037,7 +4041,9 @@ oracle: gymnasium step-for-step dynamics, stable-baselines3 for returns and adva
 - `off-policy.ts`: IPS, SNIPS, clipped IPS, direct method, doubly robust and its switch form, fitted Q evaluation and
   fitted Q iteration.
 - `bandits.ts`: bandit problem interface, regret, Lai-Robbins bounds, KL helpers.
-- `gittins.ts`: the Gittins index of a Beta-Bernoulli arm (`gittinsIndex`; `gittinsAlgorithm`, one bisection per step).
+- `gittins.ts`: the Gittins index of a Beta-Bernoulli arm (`gittinsIndex`; `gittinsAlgorithm`, one bisection per step,
+  with the table of states the arm is still played in) and of many arms at once (`gittinsIndices`, `gittinsIndicesAlgorithm`),
+  one backward recursion for both; the agents' index policy `gittinsBernoulli` reads it.
   oracle: `rl/gittins` against numpy and scipy, and the published table.
 - `evaluation.ts`: aggregate metrics across runs (interquartile mean, optimality gap, probability of improvement) with
   bootstrap intervals, learning-curve aggregation, `episodeCurve` (the mean return per bin of environment steps on a grid
@@ -4054,7 +4060,7 @@ oracle: gymnasium step-for-step dynamics, stable-baselines3 for returns and adva
 - `finite-horizon.ts`: `finiteHorizonValueIteration` (backward induction: a step-dependent policy and values, with a reward `cap`
   and a value-dependent `bonus` for optimistic models) and `evaluateNonStationaryPolicy`.
 - `tables.ts`: what a tabular method reports (`qTable`, `valueTable`, `greedyTable`, `TabularState`, `StateValues`),
-  here so that `learn` can read them without importing `agents`; `_tables.ts` (private) splits flat tables into rows.
+  here so that `learn` can read them without importing `agents`; `tables.ts` also has `tableRow` and `nestedTable`, which split flat tables into rows (the tabular agents of `agents` read them).
 - `counts.ts`: `TransitionCounts` and the MDPs they define: `mdpFromCounts` (maximum likelihood, with a rule for unvisited
   pairs), `rmaxMdp` (unvisited pairs are optimistic) and `samplePosteriorMdp` (a Dirichlet draw, for posterior sampling).
 - `off-policy-sequential.ts`: off-policy evaluation over logged trajectories: `perDecisionIs`, `weightedPerDecisionIs` and
@@ -4604,7 +4610,7 @@ end, never what a run computes.
   discrete and sequential kinds meet references written in the test (the forward-backward recursion, the Kalman filter, the
   stationarity of a mixture's likelihood); a kind checked in another file is listed with that file and the title of the test, which
   the ledger looks up, and a kind with none of these fails the ledger, so a new kind cannot join the registry without an exact
-  answer. `svi-cubo` is listed as a gap, by the id of the gap in the variational suite.
+  answer. A kind that cannot meet one yet is listed as a gap, by the id of the gap in the variational suite (none now).
 - `kernel.ts`: `defineKernel`, writing a sampler of your own in a few lines on the handlers and trace operations (a `step`
   that moves a program's trace), run as a chain of draws or as an `MCMCKernel` of `sampling` (so `sampleChain`, the
   diagnostics and the invariance tests apply); two worked kernels, `resimulationKernel` (lightweight Metropolis-Hastings)
@@ -9330,8 +9336,6 @@ scenes is `runEpisode(env, policy, key, { frames: true }).frames`)
 
 `rl/agents/` (each file exports agents implementing the `Agent` contract)
 - `random.ts`: random and constant agents.
-- `gittins.ts`: the Gittins index of Beta-Bernoulli arms by bisection calibration (`gittinsAlgorithm`,
-  `gittinsIndex`); `gittinsBernoulli` in `bandits.ts` is the index policy.
 - `bandits.ts`: epsilon-greedy, UCB1, KL-UCB, Thompson sampling (Bernoulli and Gaussian), EXP3, LinUCB, linear Thompson
   sampling, gradient bandits, and the run of an agent on a bandit: `banditAlgorithm` (one pull per step, regret against the
   oracle, `banditContract`), `runBandit` (it run to the end), the slot `banditStrategies`.
@@ -9345,9 +9349,8 @@ scenes is `runEpisode(env, policy, key, { frames: true }).frames`)
 - `value-based.ts`: Q networks and DQN with double, dueling, prioritised-replay, n-step and noisy-network variants.
 - `distributional.ts`: distributional C51 (categorical projection), QR-DQN (quantile Huber loss) and IQN (risk
   distortions); Rainbow.
-- `gittins.ts`: the Gittins index of Beta posteriors by calibration (`gittinsAlgorithm`: bisection on the sure reward,
-  a dynamic programme over all posteriors at once; `gittinsIndex`); the index policy is `gittinsBernoulli` in
-  `bandits.ts`. Checked against the restart formulation (Katehakis and Veinott) in the oracle and Gittins' table.
+- The Gittins index is `rl/gittins.ts` (`gittinsIndices` for many arms at once); the index policy is `gittinsBernoulli` in
+  `bandits.ts`. Checked against the restart formulation (Katehakis and Veinott) in the oracle (`agents/gittins`) and Gittins' table.
 - `policy-gradient.ts`: REINFORCE (with baselines), A2C, TRPO (its backtracking line search is `trpoLineSearch`), PPO
   (clipped and KL-penalised), `maskablePpo` (forbidden actions have probability zero) and `recurrentPpo` (an LSTM or
   GRU before each head; the update replays whole episodes).

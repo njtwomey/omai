@@ -85,7 +85,7 @@ describe('missingness diagnostics and Little MCAR test', () => {
     ]
     const partial = [2.5, 7.0, 0.5]
     const data = [...complete, ...partial.map((v) => [v, Number.NaN])]
-    const res = littleMcarTest(data, { tol: 1e-13, maxIter: 5000 })
+    const res = littleMcarTest(data, { tol: 1e-13, maxIterations: 5000 })
     const nc = complete.length
     const n = data.length
     const x1 = complete.map((r) => r[0] ?? 0)

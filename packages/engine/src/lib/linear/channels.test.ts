@@ -70,7 +70,7 @@ const ROWS: readonly ChannelRow[] = [
   row('deming', () => linear.deming(), { x: a.map((v) => [v]), y }, { queries: queries.map((q) => [q[0] as number]) }),
   row('expectileRegressor', () => linear.expectileRegressor({ tau: 0.8 }), values),
   row('gls', () => linear.gls({ sigma: linear.ar1Covariance(40, 0.5) }), values),
-  row('glsar', () => linear.glsar({ order: 1, maxIter: 4 }), values),
+  row('glsar', () => linear.glsar({ order: 1, maxIterations: 4 }), values),
   row('groupLasso', () => linear.groupLasso({ groups: [0, 0, 1], alpha: 0.05 }), values),
   row('heteroscedasticRegressor', () => linear.heteroscedasticRegressor(), values),
   row('huber', () => linear.huber(), values),

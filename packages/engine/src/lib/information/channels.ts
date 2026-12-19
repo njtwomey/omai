@@ -297,9 +297,11 @@ export interface CapacityResult {
 }
 
 /** Options of the iterative channel and source computations. */
-export type BlahutOptions = { readonly tol?: number; readonly maxIter?: number; readonly base?: number } & Partial<
-  Omit<RunOptions, 'maxSteps' | 'start'>
->
+export type BlahutOptions = {
+  readonly tol?: number
+  readonly maxIterations?: number
+  readonly base?: number
+} & Partial<Omit<RunOptions, 'maxSteps' | 'start'>>
 
 /**
  * The capacity C = max over p(x) of I(X; Y) of a discrete memoryless channel, by the traced Blahut-Arimoto algorithm.
@@ -319,11 +321,11 @@ export type BlahutOptions = { readonly tol?: number; readonly maxIter?: number; 
  * ```
  */
 export function channelCapacity(transition: TensorLike, options: BlahutOptions = {}): CapacityResult {
-  const { tol, maxIter, base, ...run } = options
+  const { tol, maxIterations, base, ...run } = options
   const c = channelOf(transition, 'channelCapacity')
   const result = runAlgorithm(blahutArimotoAlgorithm(transition, tol === undefined ? {} : { tol }), {
     ...run,
-    maxSteps: maxIter ?? 10000,
+    maxSteps: maxIterations ?? 10000,
   })
   const scale = logOfBase(base)
   return {

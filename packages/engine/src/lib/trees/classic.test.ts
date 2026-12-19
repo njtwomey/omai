@@ -29,7 +29,7 @@ const tennis = {
 
 describe('classic tree growers', () => {
   it('ID3 reproduces the textbook play-tennis tree: outlook, then humidity or wind', () => {
-    const f = classicTreeClassifier('id3', { categorical: [0, 1, 2, 3] }).fit(tennis)
+    const f = classicTreeClassifier({ mode: 'id3', categorical: [0, 1, 2, 3] }).fit(tennis)
     const t = f.params
     expect(t.feature[0]).toBe(0)
     expect(t.children[0]).toHaveLength(3)
@@ -44,7 +44,7 @@ describe('classic tree growers', () => {
   })
 
   it('records multiway splits as branches and logs them', () => {
-    const f = classicTreeClassifier('id3', { categorical: [0, 1, 2, 3] }).fit(tennis, {
+    const f = classicTreeClassifier({ mode: 'id3', categorical: [0, 1, 2, 3] }).fit(tennis, {
       logs: { 'tree/split': Log(), 'tree/leaves': Log() },
     })
     const record = recordsOf(f.exposition, 'tree')[0]
@@ -56,15 +56,15 @@ describe('classic tree growers', () => {
 
   it('C4.5 splits categorical features by branches and continuous ones by threshold, and prunes', () => {
     const flowers = iris()
-    const grown = classicTreeClassifier('c45', { prune: false, minSamplesLeaf: 2 }).fit(flowers)
-    const pruned = classicTreeClassifier('c45', { prune: true, confidence: 0.1 }).fit(flowers)
+    const grown = classicTreeClassifier({ mode: 'c45', prune: false, minSamplesLeaf: 2 }).fit(flowers)
+    const pruned = classicTreeClassifier({ mode: 'c45', prune: true, confidence: 0.1 }).fit(flowers)
     expect(grown.score?.(flowers)).toBeGreaterThan(0.97)
     expect(pruned.params.feature.length).toBeLessThanOrEqual(grown.params.feature.length)
     expect(pruned.score?.(flowers)).toBeGreaterThan(0.93)
     expect(grown.params.threshold[0]).not.toBe(-2)
     // Gain ratio picks the petal features first.
     expect([2, 3]).toContain(grown.params.feature[0])
-    const t = classicTreeClassifier('c45', { categorical: [0, 1, 2, 3], prune: false }).fit(tennis).params
+    const t = classicTreeClassifier({ mode: 'c45', categorical: [0, 1, 2, 3], prune: false }).fit(tennis).params
     expect(t.children[0]?.length).toBeGreaterThan(1)
   })
 
@@ -105,14 +105,14 @@ describe('classic tree growers', () => {
     // Three categories of feature 0: 0 and 1 behave alike, 2 differs; feature 1 is noise.
     const x = Array.from({ length: 90 }, (_, i) => [i % 3, (i * 7) % 4])
     const y = x.map(([c = 0], i) => (c === 2 ? (i % 10 === 0 ? 0 : 1) : i % 10 === 0 ? 1 : 0))
-    const f = classicTreeClassifier('chaid', { categorical: [0, 1], alphaSplit: 0.05 }).fit({ x, y })
+    const f = classicTreeClassifier({ mode: 'chaid', categorical: [0, 1], alphaSplit: 0.05 }).fit({ x, y })
     expect(f.params.feature[0]).toBe(0)
     expect(f.params.branches[0]).toEqual([[0, 1], [2]])
     expect(f.score?.({ x, y })).toBeGreaterThan(0.85)
     const merges = messages(f.run, 'tree/merge')
     expect(Array.isArray(merges)).toBe(true)
     // With nothing significant, the root stays a leaf.
-    const noise = classicTreeClassifier('chaid', { categorical: [0, 1] }).fit({
+    const noise = classicTreeClassifier({ mode: 'chaid', categorical: [0, 1] }).fit({
       x: x.map((_, i) => [Math.floor(i / 2) % 3, Math.floor(i / 2) % 3]),
       y: x.map((_, i) => (i % 2 === 0 ? 1 : 0)),
     })
@@ -120,7 +120,7 @@ describe('classic tree growers', () => {
   })
 
   it('runs as a session and probes the structure early, and keys do not matter', () => {
-    const est = classicTreeClassifier('id3', { categorical: [0, 1, 2, 3] })
+    const est = classicTreeClassifier({ mode: 'id3', categorical: [0, 1, 2, 3] })
     const s = est.session(tennis, { key: key(0), logs: 'all' })
     s.advance({ steps: 2 })
     const early = s.probe(1, 'model/structure') as { readonly kind: string; readonly nodes: readonly unknown[] }

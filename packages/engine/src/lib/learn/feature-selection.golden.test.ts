@@ -53,7 +53,7 @@ learnGolden('feature selection against sklearn.feature_selection', 'learn/featur
   }),
   pValue: ([x, y], p) => ({
     support: mask(
-      selectByPValue(str(p, 'control') as PValueControl, { scoreFunc: fRegression }).fit({
+      selectByPValue({ control: str(p, 'control') as PValueControl, scoreFunc: fRegression }).fit({
         x: x as Tensor,
         y: y as Tensor,
       }).support,

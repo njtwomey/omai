@@ -464,21 +464,24 @@ export type PValueControl = 'fpr' | 'fdr' | 'fwe'
  * Keep features by their p-values (sklearn's SelectFpr, SelectFdr and SelectFwe): below alpha (false-positive rate),
  * by the Benjamini-Hochberg step-up procedure (false-discovery rate), or below alpha / d (Bonferroni, family-wise).
  *
- * @param control - Which error rate to control.
- * @param options - The score function (default {@link fClassif}) and alpha (default 0.05).
+ * @param options - Which error rate to control (`control`), the score function (default {@link fClassif}) and alpha
+ *   (default 0.05).
  * @returns The estimator.
  * @index estimator Feature selection by p-values.
  * @example
  * ```ts
  * import { selectByPValue, fRegression } from 'omai-engine/learn'
  * const x = Array.from({ length: 20 }, (_, i) => [i, (i * 7) % 5])
- * selectByPValue('fwe', { scoreFunc: fRegression }).fit({ x, y: x.map(([a]) => a + 0.1 * (a % 3)) }).support // => [true, false]
+ * selectByPValue({ control: 'fwe', scoreFunc: fRegression }).fit({ x, y: x.map(([a]) => a + 0.1 * (a % 3)) }).support // => [true, false]
  * ```
  */
-export function selectByPValue(
-  control: PValueControl,
-  options: { readonly scoreFunc?: ScoreFunction; readonly alpha?: number } = {},
-): DefinedEstimator<{ readonly alpha: number }, SelectorParams, SelectorVerbs> {
+export function selectByPValue(options: {
+  readonly control: PValueControl
+  readonly scoreFunc?: ScoreFunction
+  readonly alpha?: number
+}): DefinedEstimator<{ readonly alpha: number }, SelectorParams, SelectorVerbs> {
+  const control = options.control
+  checkOptions(`select-${control}`, options, { control: ['fpr', 'fdr', 'fwe'], scoreFunc: 'any', alpha: 'number' })
   const scoreFunc = options.scoreFunc ?? fClassif
   return selector(
     `select-${control}`,

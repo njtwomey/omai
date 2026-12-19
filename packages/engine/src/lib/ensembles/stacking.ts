@@ -22,6 +22,7 @@ import {
   withDefaultScore,
 } from '../estimator/estimator.ts'
 import { BROKEN_BASE, brokenFit } from '../estimator/members.ts'
+import { checkOptions, type OptionSpec } from '../estimator/options.ts'
 import { encodeLabels, matrixView, rowsOf, takeData, targetVector } from '../estimator/validation.ts'
 import type { Exposition } from '../exposition/index.ts'
 import { crossValPredict } from '../learn/model-selection/cross-validation.ts'
@@ -41,6 +42,18 @@ import {
 
 /** A named base estimator. */
 export type NamedEstimator = readonly [string, Estimator]
+
+/** The options the voting and stacking ensembles take. */
+const STACKING_OPTIONS: OptionSpec<Partial<StackingHyper>> = {
+  estimators: 'any',
+  mode: ['voting', 'stacking'],
+  voting: ['hard', 'soft'],
+  weights: 'any',
+  final: 'any',
+  cv: 'number',
+  blend: 'number',
+  passthrough: 'boolean',
+}
 
 /** Hyperparameters of the voting and stacking ensembles. */
 export interface StackingHyper {
@@ -599,6 +612,7 @@ const stackingDefaults = (
 export function votingClassifier<const L extends readonly NamedEstimator[], M extends Estimator = Estimator>(
   hyper: Partial<StackingHyper> & { readonly estimators: L; readonly final?: M },
 ): Holding<Holding<StackingEstimator, L, 'estimators'>, M, 'final'> {
+  checkOptions('voting-classifier', hyper, STACKING_OPTIONS)
   const made = stackingEstimator(
     'voting-classifier',
     true,
@@ -627,6 +641,7 @@ export function votingClassifier<const L extends readonly NamedEstimator[], M ex
 export function votingRegressor<const L extends readonly NamedEstimator[], M extends Estimator = Estimator>(
   hyper: Partial<StackingHyper> & { readonly estimators: L; readonly final?: M },
 ): Holding<Holding<StackingEstimator, L, 'estimators'>, M, 'final'> {
+  checkOptions('voting-regressor', hyper, STACKING_OPTIONS)
   const made = stackingEstimator(
     'voting-regressor',
     false,
@@ -657,6 +672,7 @@ export function votingRegressor<const L extends readonly NamedEstimator[], M ext
 export function stackingClassifier<const L extends readonly NamedEstimator[], M extends Estimator = Estimator>(
   hyper: Partial<StackingHyper> & { readonly estimators: L; readonly final?: M },
 ): Holding<Holding<StackingEstimator, L, 'estimators'>, M, 'final'> {
+  checkOptions('stacking-classifier', hyper, STACKING_OPTIONS)
   const made = stackingEstimator(
     'stacking-classifier',
     true,
@@ -685,6 +701,7 @@ export function stackingClassifier<const L extends readonly NamedEstimator[], M 
 export function stackingRegressor<const L extends readonly NamedEstimator[], M extends Estimator = Estimator>(
   hyper: Partial<StackingHyper> & { readonly estimators: L; readonly final?: M },
 ): Holding<Holding<StackingEstimator, L, 'estimators'>, M, 'final'> {
+  checkOptions('stacking-regressor', hyper, STACKING_OPTIONS)
   const made = stackingEstimator(
     'stacking-regressor',
     false,

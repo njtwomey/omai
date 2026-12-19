@@ -879,10 +879,10 @@ export function hillClimbAlgorithm(
  */
 export function hillClimb(
   data: readonly DataRow[],
-  options: HillClimbOptions & { readonly maxIter?: number } = {},
+  options: HillClimbOptions & { readonly maxIterations?: number } = {},
 ): { readonly dag: Dag; readonly score: number; readonly status: RunStatus } {
   const result = runAlgorithm(hillClimbAlgorithm(data, options), {
-    maxSteps: options.maxIter ?? 1000000,
+    maxSteps: options.maxIterations ?? 1000000,
     ...(options.tracer === undefined ? {} : { tracer: options.tracer }),
     ...(options.policy === undefined ? {} : { policy: options.policy }),
   })

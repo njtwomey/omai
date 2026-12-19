@@ -363,7 +363,7 @@ export function factorAnalysisAlgorithm(
 export interface FactorAnalysisHyper {
   readonly nComponents: number
   readonly tol: number
-  readonly maxIter: number
+  readonly maxIterations: number
   /**
    * Rotate the loadings for interpretability: none, the orthogonal varimax or quartimax, or the oblique promax, oblimin
    * or geomin, after which the factors correlate (`params.factorCorrelation`).
@@ -408,7 +408,7 @@ export const factorAnalysis: EstimatorFactory<
   >({
     name: 'decomposition/factor-analysis',
     kind: 'transformer',
-    defaults: { nComponents: 2, tol: 1e-2, maxIter: 1000, rotation: 'none' },
+    defaults: { nComponents: 2, tol: 1e-2, maxIterations: 1000, rotation: 'none' },
     hyperSpace: (h) =>
       dict({
         nComponents: int(1, 50, { default: h.nComponents, label: 'factors' }),
@@ -418,7 +418,7 @@ export const factorAnalysis: EstimatorFactory<
         }),
       }),
     algorithm: (data, h) => factorAnalysisAlgorithm(data.x, h.nComponents, h.tol),
-    maxSteps: (h) => h.maxIter,
+    maxSteps: (h) => h.maxIterations,
     params: (s, data, h) => {
       const m = matrixView(data.x, 'factorAnalysis', { minSamples: 2 })
       const k = s.components.length
@@ -444,7 +444,7 @@ export const factorAnalysis: EstimatorFactory<
   {
     nComponents: 'number',
     tol: 'number',
-    maxIter: 'number',
+    maxIterations: 'number',
     rotation: ['none', 'varimax', 'quartimax', 'promax', 'oblimin', 'geomin'],
   },
 )

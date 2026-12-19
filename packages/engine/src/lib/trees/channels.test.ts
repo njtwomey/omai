@@ -34,8 +34,8 @@ const leaf = { same: { apply: 'query/leaf' }, sums: [] }
 const soft = { same: { gates: 'query/gates', reach: 'query/reach' } }
 
 const ROWS: readonly ChannelRow[] = [
-  row('classicTreeClassifier', () => trees.classicTreeClassifier('c45'), two, leaf),
-  row('classicTreeClassifier', () => trees.classicTreeClassifier('chaid', { categorical: [0, 1] }), categories, {
+  row('classicTreeClassifier', () => trees.classicTreeClassifier({ mode: 'c45' }), two, leaf),
+  row('classicTreeClassifier', () => trees.classicTreeClassifier({ mode: 'chaid', categorical: [0, 1] }), categories, {
     ...leaf,
     queries: categoryQueries,
   }),
@@ -57,8 +57,8 @@ const ROWS: readonly ChannelRow[] = [
   ),
   row('obliqueTreeClassifier', () => trees.obliqueTreeClassifier(), two, leaf),
   row('obliqueTreeRegressor', () => trees.obliqueTreeRegressor(), one, leaf),
-  row('softTreeClassifier', () => trees.softTreeClassifier({ maxIter: 5 }), two, soft),
-  row('softTreeRegressor', () => trees.softTreeRegressor({ maxIter: 5 }), one, soft),
+  row('softTreeClassifier', () => trees.softTreeClassifier({ maxIterations: 5 }), two, soft),
+  row('softTreeRegressor', () => trees.softTreeRegressor({ maxIterations: 5 }), one, soft),
 ]
 
 describeChannels(ROWS)
@@ -75,7 +75,7 @@ it('has a row for every indexed estimator', () => {
 describe('what lies behind a leaf', () => {
   it('gives the groups CHAID formed, as offsets into their codes', () => {
     const fitted = trees
-      .classicTreeClassifier('chaid', { categorical: [0, 1] })
+      .classicTreeClassifier({ mode: 'chaid', categorical: [0, 1] })
       .withObservables({ fit: { 'tree/merge': true } })
       .fit(categories)
     const [first] = fitted.observed['tree/merge'].values
@@ -93,7 +93,7 @@ describe('what lies behind a leaf', () => {
   })
 
   it('reaches every leaf of a soft tree with probabilities that sum to one', () => {
-    const fitted = trees.softTreeClassifier({ maxIter: 5 }).withObservables({ predict: 'all' }).fit(two)
+    const fitted = trees.softTreeClassifier({ maxIterations: 5 }).withObservables({ predict: 'all' }).fit(two)
     const reach = toArray(fitted.query(queries).observed['query/reach']) as number[][]
     for (const r of reach) expect(r.reduce((a, v) => a + v, 0)).toBeCloseTo(1, 12)
     // A temperature given to a query reaches its gates.

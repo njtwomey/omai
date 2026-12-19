@@ -180,17 +180,17 @@ export const cases: readonly ObservableCase[] = [
     skip: { 'R3.stop': fixedPasses },
     failure: failureFixture(() => D.ojaPcaAlgorithm(x3, { nComponents: 2, rate: 1e200, batchSize: 4, epochs: 3 })),
   }),
-  estimatorCase('factorAnalysis', () => D.factorAnalysis({ nComponents: 2, maxIter: 30 }), designOnly, {
+  estimatorCase('factorAnalysis', () => D.factorAnalysis({ nComponents: 2, maxIterations: 30 }), designOnly, {
     steps: 30,
     failure: failureFixture(() => D.factorAnalysisAlgorithm(flat, 2)),
   }),
-  estimatorCase('robustPca', () => D.robustPca({ maxIter: 30 }), { x: spiked }, { steps: 30 }),
+  estimatorCase('robustPca', () => D.robustPca({ maxIterations: 30 }), { x: spiked }, { steps: 30 }),
   estimatorCase('randomProjection', () => D.randomProjection({ nComponents: 4 }), { x: wide }),
   // estimators: independent components, non-negative factors and topics
   estimatorCase('fastIca', () => D.fastIca({ nComponents: 2 }), { x: mixed }, { randomSteps: true, steps: 40 }),
   estimatorCase(
     'nmf',
-    () => D.nmf({ nComponents: 2, maxIter: 30 }),
+    () => D.nmf({ nComponents: 2, maxIterations: 30 }),
     { x: positive },
     {
       steps: 30,
@@ -199,7 +199,7 @@ export const cases: readonly ObservableCase[] = [
   ),
   estimatorCase(
     'miniBatchNmf',
-    () => D.miniBatchNmf({ nComponents: 2, batchSize: 4, maxIter: 20 }),
+    () => D.miniBatchNmf({ nComponents: 2, batchSize: 4, maxIterations: 20 }),
     { x: positive },
     {
       steps: 20,
@@ -208,17 +208,17 @@ export const cases: readonly ObservableCase[] = [
   ),
   estimatorCase(
     'latentDirichletAllocation',
-    () => D.latentDirichletAllocation({ nComponents: 2, maxIter: 6 }),
+    () => D.latentDirichletAllocation({ nComponents: 2, maxIterations: 6 }),
     { x: counts },
     { randomSteps: true, kind: 'bayesian', steps: 10 },
   ),
   // estimators: dictionaries
-  estimatorCase('dictionaryLearning', () => D.dictionaryLearning({ nComponents: 3, maxIter: 8 }), designOnly, {
+  estimatorCase('dictionaryLearning', () => D.dictionaryLearning({ nComponents: 3, maxIterations: 8 }), designOnly, {
     steps: 10,
   }),
   estimatorCase(
     'miniBatchDictionaryLearning',
-    () => D.miniBatchDictionaryLearning({ nComponents: 3, batchSize: 4, maxIter: 8 }),
+    () => D.miniBatchDictionaryLearning({ nComponents: 3, batchSize: 4, maxIterations: 8 }),
     designOnly,
     { startOnly: true, steps: 10 },
   ),

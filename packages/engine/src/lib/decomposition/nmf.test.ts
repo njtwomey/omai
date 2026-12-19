@@ -20,7 +20,7 @@ describe('NMF', () => {
     ['hals', 'frobenius'],
   ] as const)
     it(`${solver}/${loss}: the error falls with every update, the factors stay non-negative`, () => {
-      const f = nmf({ nComponents: 2, solver, betaLoss: loss, maxIter: 40, tol: 0 }).fit({ x }, { logs: 'all' })
+      const f = nmf({ nComponents: 2, solver, betaLoss: loss, maxIterations: 40, tol: 0 }).fit({ x }, { logs: 'all' })
       const err = metricSeries(f.run, 'solver/error').values
       for (let i = 1; i < err.length; i++) expect(err[i] ?? 0).toBeLessThanOrEqual((err[i - 1] ?? 0) + 1e-9)
       expect(f.params.components.flat().every((v) => v >= 0)).toBe(true)
@@ -34,8 +34,8 @@ describe('NMF', () => {
   it('rejects negative data and HALS with the KL loss; random init is keyed', () => {
     expect(() => nmf().fit({ x: [[-1, 2]] })).toThrow(/non-negative/)
     expect(() => nmfAlgorithm([[1]], [[1]], [[1]], { solver: 'hals', loss: 'kullback-leibler' })).toThrow()
-    const a = nmf({ nComponents: 2, init: 'random', maxIter: 5 }).fit({ x }, { key: key(1) }).params.components
-    const b = nmf({ nComponents: 2, init: 'random', maxIter: 5 }).fit({ x }, { key: key(1) }).params.components
+    const a = nmf({ nComponents: 2, init: 'random', maxIterations: 5 }).fit({ x }, { key: key(1) }).params.components
+    const b = nmf({ nComponents: 2, init: 'random', maxIterations: 5 }).fit({ x }, { key: key(1) }).params.components
     expect(a).toEqual(b)
   })
 

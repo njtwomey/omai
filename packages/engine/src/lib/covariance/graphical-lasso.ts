@@ -292,12 +292,12 @@ export function graphicalLassoAlgorithm(
 export function graphicalLasso(
   s: TensorLike,
   alpha: GraphicalLassoPenalty,
-  options: GraphicalLassoAlgorithmOptions & { readonly maxIter?: number } & TraceTarget = {},
+  options: GraphicalLassoAlgorithmOptions & { readonly maxIterations?: number } & TraceTarget = {},
 ): GraphicalLassoState & { readonly nIter: number } {
   const rows = toArray(asTensor(s)) as number[][]
   checkPenalty(alpha, rows.length, 'graphicalLasso')
   const out = runAlgorithm(graphicalLassoAlgorithm(rows, alpha, options), {
-    maxSteps: options.maxIter ?? 100,
+    maxSteps: options.maxIterations ?? 100,
     ...traceTarget(options),
   })
   return { ...out.state, nIter: out.steps }
@@ -312,7 +312,7 @@ export interface GraphicalLassoHyper {
   /** Inner coordinate-descent lasso tolerance (default 1e-4). */
   readonly enetTol?: number
   /** Maximum coordinate-descent sweeps (default 100). */
-  readonly maxIter?: number
+  readonly maxIterations?: number
   /** Penalties of the exposition's regularisation path (default 8, log-spaced from the largest off-diagonal entry). */
   readonly pathPenalties?: readonly number[]
   /**
@@ -383,7 +383,7 @@ export function graphicalLassoEstimator(
     alpha: 'number',
     tol: 'number',
     enetTol: 'number',
-    maxIter: 'number',
+    maxIterations: 'number',
     pathPenalties: 'any',
     precomputed: 'boolean',
   })
@@ -403,14 +403,14 @@ export function graphicalLassoEstimator(
       alpha: hyper.alpha ?? 0.01,
       tol: hyper.tol ?? 1e-4,
       enetTol: hyper.enetTol ?? 1e-4,
-      maxIter: hyper.maxIter ?? 100,
+      maxIterations: hyper.maxIterations ?? 100,
       ...(hyper.pathPenalties === undefined ? {} : { pathPenalties: hyper.pathPenalties }),
       ...(hyper.precomputed === undefined ? {} : { precomputed: hyper.precomputed }),
     },
     hyperSpace: (h) =>
       dict({
         alpha: real(1e-4, 1, { log: true, default: h.alpha ?? 0.01, label: 'penalty' }),
-        maxIter: int(1, 500, { default: h.maxIter ?? 100, label: 'sweeps' }),
+        maxIterations: int(1, 500, { default: h.maxIterations ?? 100, label: 'sweeps' }),
       }),
     algorithm: (data, h) => {
       const s = covarianceOfData(data, h.precomputed)
@@ -421,7 +421,7 @@ export function graphicalLassoEstimator(
         ...(h.enetTol === undefined ? {} : { enetTol: h.enetTol }),
       })
     },
-    maxSteps: (h) => h.maxIter ?? 100,
+    maxSteps: (h) => h.maxIterations ?? 100,
     params: (st, data, h) => {
       const location = locationOf(data, h.precomputed, st.covariance.length)
       return {
@@ -451,7 +451,7 @@ export function graphicalLassoEstimator(
       const largest = Math.max(maxOf(pairs.map(([a, b]) => Math.abs(s[a]?.[b] ?? 0))), 1e-12)
       const penalties = h.pathPenalties ?? Array.from({ length: 8 }, (_, i) => largest * 10 ** (-2 * (i / 7)))
       const path = penalties.map((pen) => {
-        const pState = runAlgorithm(graphicalLassoAlgorithm(s, pen, opts), { maxSteps: h.maxIter ?? 100 }).state
+        const pState = runAlgorithm(graphicalLassoAlgorithm(s, pen, opts), { maxSteps: h.maxIterations ?? 100 }).state
         const coef = pairs.map(
           ([a, b]) =>
             -(pState.precision[a]?.[b] ?? 0) /

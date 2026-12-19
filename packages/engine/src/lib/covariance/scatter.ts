@@ -72,7 +72,7 @@ export interface ScatterOptions extends TraceTarget {
   /** Stop when the largest change of the scatter, relative to its largest entry, is below this (default 1e-9). */
   readonly tol?: number
   /** The most iterations (default 500). */
-  readonly maxIter?: number
+  readonly maxIterations?: number
 }
 
 /** The result of a robust scatter fit. */
@@ -130,7 +130,7 @@ interface Loop {
   readonly tracePinned: boolean
   readonly location: ScatterLocation | 'joint'
   readonly tol: number
-  readonly maxIter: number
+  readonly maxIterations: number
   /** Where the iterations are recorded. */
   readonly trace: TraceTarget
   /** Told the change and the scatter of every iteration. */
@@ -149,7 +149,7 @@ function scatterRun(o: Loop): RunHandle | undefined {
   const info = {
     name: o.who,
     seed: null,
-    config: { tol: o.tol, maxIter: o.maxIter },
+    config: { tol: o.tol, maxIterations: o.maxIterations },
     schema: channelSchema(scatterChannels, { omit: ['weights'] }),
   }
   return openRun(o.trace, info)
@@ -163,7 +163,7 @@ function fixedPoint(x: Value, n: number, p: number, o: Loop): ScatterFit & { log
     const [status, reason] = fit.converged
       ? (['converged', 'the scatter stopped changing'] as const)
       : Number.isFinite(sumOf(fit.scatter))
-        ? (['completed', `maximum number of iterations (${o.maxIter}) reached`] as const)
+        ? (['completed', `maximum number of iterations (${o.maxIterations}) reached`] as const)
         : (['diverged', 'the scatter is not finite'] as const)
     run?.end(status, fit.iterations, {}, reason)
     return fit
@@ -265,7 +265,7 @@ function scatterFit(s: ScatterState): ScatterFit & { logDet: number } {
 function iterate(x: Value, n: number, p: number, o: Loop, run: RunHandle | undefined): ScatterFit & { logDet: number } {
   const span = o.span ?? untimed
   let s = span('init', () => startScatter(x, n, p, o))
-  while (s.iterations < o.maxIter && !s.converged) {
+  while (s.iterations < o.maxIterations && !s.converged) {
     s = span('step', () => advanceScatter(s, p, o))
     run?.metric(s.iterations, 'change', s.change)
     run?.tensor(s.iterations, 'scatter', 'param', s.v, [p, p])
@@ -305,7 +305,7 @@ export interface TylerOptions extends ScatterOptions {
  * by `normalise`. Rows at the location are left out; it needs more than p rows away from it.
  *
  * @param x - Observations `[n, p]`.
- * @param options - `location`, `normalise`, `tol`, `maxIter`.
+ * @param options - `location`, `normalise`, `tol`, `maxIterations`.
  * @returns The scatter, the location, the squared distances, the iterations and whether it converged.
  * @throws OmaiError with code `shape` unless `x` is a matrix and `value` for too few rows.
  * @index function Tyler's distribution-free M-estimator of scatter, robust to heavy tails.
@@ -331,7 +331,7 @@ function tylerPrepare(x: TensorLike, options: TylerOptions): Prepared {
       tracePinned: true,
       location: options.location ?? 'spatial-median',
       tol: options.tol ?? 1e-9,
-      maxIter: options.maxIter ?? 500,
+      maxIterations: options.maxIterations ?? 500,
       trace: options,
     },
     result: (fit) => {
@@ -373,7 +373,7 @@ export interface MEstimatorOptions extends Omit<ScatterOptions, 'location'> {
  * maximum-likelihood estimate under a multivariate t, {@link huberWeight} Huber's.
  *
  * @param x - Observations `[n, p]`.
- * @param options - `weight`, `location`, `tol`, `maxIter`.
+ * @param options - `weight`, `location`, `tol`, `maxIterations`.
  * @returns The scatter, the location, the squared distances, the iterations and whether it converged.
  * @throws OmaiError with code `shape` unless `x` is a matrix and `value` for too few rows.
  * @index function Maronna's M-estimator of scatter for any weight function of the distance.
@@ -399,7 +399,7 @@ function mEstimatorPrepare(x: TensorLike, options: MEstimatorOptions): Prepared 
       tracePinned: false,
       location: options.location ?? 'joint',
       tol: options.tol ?? 1e-9,
-      maxIter: options.maxIter ?? 500,
+      maxIterations: options.maxIterations ?? 500,
       trace: options,
     },
     result: ({ logDet: _unused, ...fit }) => fit,
@@ -516,7 +516,7 @@ function scatterEstimator<H extends object>(
         return {
           algorithm: {
             name: o.who,
-            config: { tol: o.tol, maxIter: o.maxIter },
+            config: { tol: o.tol, maxIterations: o.maxIterations },
             init: () => startScatter(t, n, p, o),
             step: (s) => advanceScatter(s, p, o),
             done: (s) => (s.converged ? 'converged' : Number.isFinite(sumOf(s.v)) ? undefined : 'diverged'),
@@ -532,7 +532,7 @@ function scatterEstimator<H extends object>(
             s.iterations === 0
               ? {}
               : { 'solver/change': s.change, 'solver/scatter': s.v, 'solver/weights': rowWeights(s, n, o) },
-          maxSteps: o.maxIter,
+          maxSteps: o.maxIterations,
         }
       },
     },
@@ -545,7 +545,7 @@ function scatterEstimator<H extends object>(
  * Mahalanobis distances under the fitted scatter. It records the change and the scatter at every iteration, and for a
  * query what each feature adds to the distance.
  *
- * @param hyper - `location`, `normalise`, `tol` and `maxIter`, as for {@link tylerScatter}.
+ * @param hyper - `location`, `normalise`, `tol` and `maxIterations`, as for {@link tylerScatter}.
  * @returns The estimator.
  * @concept covariance-estimation
  * @index estimator Tyler's distribution-free robust scatter, with Mahalanobis distances.
@@ -561,7 +561,7 @@ export function tylerScatterEstimator(
 ): ScatterEstimator<Omit<TylerOptions, keyof TraceTarget>> {
   checkOptions('tyler-scatter', hyper, {
     tol: 'number',
-    maxIter: 'number',
+    maxIterations: 'number',
     normalise: ['chi2-median', 'trace', 'determinant'],
     location: 'any',
   })
@@ -572,7 +572,7 @@ export function tylerScatterEstimator(
  * Maronna's M-estimator of scatter as an estimator: {@link mEstimatorScatter} on the rows of a fit with the weight
  * function given, recording the change and the scatter at every iteration.
  *
- * @param hyper - `weight`, `location`, `tol` and `maxIter`, as for {@link mEstimatorScatter}.
+ * @param hyper - `weight`, `location`, `tol` and `maxIterations`, as for {@link mEstimatorScatter}.
  * @returns The estimator.
  * @concept covariance-estimation
  * @index estimator Maronna's robust scatter for any weight function, with Mahalanobis distances.
@@ -586,6 +586,6 @@ export function tylerScatterEstimator(
 export function mEstimatorScatterEstimator(
   hyper: Omit<MEstimatorOptions, keyof TraceTarget>,
 ): ScatterEstimator<Omit<MEstimatorOptions, keyof TraceTarget>> {
-  checkOptions('m-estimator-scatter', hyper, { tol: 'number', maxIter: 'number', location: 'any', weight: 'any' })
+  checkOptions('m-estimator-scatter', hyper, { tol: 'number', maxIterations: 'number', location: 'any', weight: 'any' })
   return scatterEstimator('m-estimator-scatter', hyper, (x, h, trace) => mEstimatorPrepare(x, { ...h, ...trace }))
 }

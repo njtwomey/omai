@@ -18,6 +18,7 @@ import {
 import type { FittedFacts, LearnData, Verbs } from '../estimator/estimator.ts'
 import { withDefaultScore } from '../estimator/estimator.ts'
 import { classNamesOf, featureNamesOf } from '../estimator/explained.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { encodeLabels, type MatrixView, matrixView, rowsOf, sampleWeightsOf } from '../estimator/validation.ts'
 import { type SplitCandidate, type TreeNode, type TreeRecord, treeRecord } from '../exposition/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
@@ -820,8 +821,8 @@ const classicChain =
  * CHAID, `tree/merge` (the category groups, as offsets and codes). A query can report `query/path` (the tests each row
  * passed) and `query/leaf`.
  *
- * @param mode - The grower.
- * @param hyper - Overrides of the options (`categorical` lists the category-coded features).
+ * @param hyper - The grower (`mode`: `id3`, `c45` or `chaid`) and overrides of the options (`categorical` lists the
+ *   category-coded features).
  * @returns The estimator.
  * @concept decision-trees
  * @index estimator ID3, C4.5 or CHAID decision tree.
@@ -830,11 +831,24 @@ const classicChain =
  * import { classicTreeClassifier } from 'omai-engine/trees'
  * import { toFlat } from 'omai-engine/tensor'
  * const data = { x: [[0], [0], [1], [1], [2], [2]], y: [0, 0, 1, 1, 0, 0] }
- * const fitted = classicTreeClassifier('id3', { categorical: [0] }).fit(data)
+ * const fitted = classicTreeClassifier({ mode: 'id3', categorical: [0] }).fit(data)
  * toFlat(fitted.predict([[0], [1], [2]])) // => [0, 1, 0]
  * ```
  */
-export function classicTreeClassifier(mode: ClassicMode, hyper: Partial<ClassicHyper> = {}): ClassicEstimator {
+export function classicTreeClassifier(hyper: Partial<ClassicHyper> & { readonly mode: ClassicMode }): ClassicEstimator {
+  const mode = hyper.mode
+  checkOptions(`${mode}-classifier`, hyper, {
+    mode: ['id3', 'c45', 'chaid'],
+    categorical: 'any',
+    maxDepth: 'number',
+    minSamplesSplit: 'number',
+    minSamplesLeaf: 'number',
+    bins: 'number',
+    alphaMerge: 'number',
+    alphaSplit: 'number',
+    confidence: 'number',
+    prune: 'boolean',
+  })
   const defaults: ClassicHyper = {
     mode,
     categorical: hyper.categorical ?? [],

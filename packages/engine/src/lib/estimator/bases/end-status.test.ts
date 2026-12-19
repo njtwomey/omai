@@ -35,7 +35,7 @@ describe('the end of a one-call fit', () => {
   })
 
   it('is completed with the reason the solver stopped when it did not converge', () => {
-    const fitted = linearModel({ family: 'binomial', solver: { kind: 'lbfgs' }, maxIter: 2 }).fit(data)
+    const fitted = linearModel({ family: 'binomial', solver: { kind: 'lbfgs' }, maxIterations: 2 }).fit(data)
     expect(fitted.params.converged).toBe(false)
     expect(rootEnd(fitted.run)).toMatchObject({
       status: 'completed',

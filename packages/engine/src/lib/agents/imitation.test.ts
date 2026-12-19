@@ -162,7 +162,7 @@ describe('maximum-entropy IRL', () => {
   })
 
   it("recovers a reward whose optimal policy matches the expert's", () => {
-    const result = maxEntIrl(mdp, trajectories, { learningRate: 0.5, maxIter: 300 })
+    const result = maxEntIrl(mdp, trajectories, { learningRate: 0.5, maxIterations: 300 })
     const learned = valueIteration({
       ...mdp,
       rewards: Float64Array.from(
@@ -177,7 +177,7 @@ describe('maximum-entropy IRL', () => {
   })
 
   it('offers the finite-horizon visitation frequencies and the soft values of known rewards', () => {
-    const finite = maxEntIrl(mdp, trajectories, { horizon: 5, maxIter: 20 })
+    const finite = maxEntIrl(mdp, trajectories, { horizon: 5, maxIterations: 20 })
     expect(finite.iterations).toBe(20)
     const { policy, V, Q } = softValueIteration(mdp, new Array<number>(12).fill(0))
     for (const row of policy) expect(row.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 12)

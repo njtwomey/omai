@@ -24,7 +24,7 @@ learnGolden('gam and gamClassifier against a smoothing spline', 'gam/estimators'
       method: fixed ? 'fixed' : 'gcv',
       sp: fixed ? [num(p, 'lam')] : undefined,
       tol: 1e-13,
-      maxIter: 300,
+      maxIterations: 300,
     }).fit({ x: rows, y: y as Tensor })
     return {
       eta: toFlat(fit.linearPredictor(rows)),
@@ -41,7 +41,7 @@ learnGolden('gam and gamClassifier against a smoothing spline', 'gam/estimators'
       method: 'fixed',
       sp: [num(p, 'lam')],
       tol: 1e-13,
-      maxIter: 300,
+      maxIterations: 300,
     }).fit({ x: rows, y: y as Tensor })
     return {
       proba: fit.predictProba?.(rows) as Tensor,

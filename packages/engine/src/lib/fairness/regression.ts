@@ -6,7 +6,7 @@
  */
 
 import { maxOf, minOf, OmaiError } from '../base/index.ts'
-import { labelValues, sortLabels } from '../metrics/_labels.ts'
+import { labelValues, sortLabels } from '../metrics/labels.ts'
 import type { MetricInput } from '../metrics/metric.ts'
 import { ks2samp, wassersteinDistance } from '../stats/tests/index.ts'
 

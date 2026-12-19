@@ -476,9 +476,9 @@ export interface TabularFqeResult {
 export function tabularFqe(
   transitions: readonly Transition<number, number>[],
   policy: TabularPolicy,
-  options: TabularFqeOptions & { readonly maxIter?: number } & Partial<Omit<RunOptions, 'maxSteps'>>,
+  options: TabularFqeOptions & { readonly maxIterations?: number } & Partial<Omit<RunOptions, 'maxSteps'>>,
 ): TabularFqeResult {
-  const { maxIter, nStates, nActions, gamma, tol, initial, ...run } = options
+  const { maxIterations, nStates, nActions, gamma, tol, initial, ...run } = options
   const solver: TabularFqeOptions = {
     nStates,
     nActions,
@@ -486,7 +486,10 @@ export function tabularFqe(
     ...(tol === undefined ? {} : { tol }),
     ...(initial === undefined ? {} : { initial }),
   }
-  const result = runAlgorithm(tabularFqeAlgorithm(transitions, policy, solver), { ...run, maxSteps: maxIter ?? 10_000 })
+  const result = runAlgorithm(tabularFqeAlgorithm(transitions, policy, solver), {
+    ...run,
+    maxSteps: maxIterations ?? 10_000,
+  })
   const Q = Array.from({ length: nStates }, (_, s) =>
     Array.from(result.state.Q.subarray(s * nActions, (s + 1) * nActions)),
   )
@@ -765,7 +768,7 @@ export interface FqiResult<O> {
 
 /**
  * Learn a policy from logged transitions by fitted Q iteration with any regressor, iterating to convergence or
- * `maxIter`.
+ * `maxIterations`.
  *
  * @param transitions - Logged transitions.
  * @param options - Actions, features, the regression callback, discount, tolerance, the iteration cap (default 50)
@@ -787,9 +790,9 @@ export interface FqiResult<O> {
  */
 export function fittedQIteration<O>(
   transitions: readonly Transition<O, number>[],
-  options: FqiOptions<O> & { readonly maxIter?: number } & Partial<Omit<RunOptions, 'maxSteps'>>,
+  options: FqiOptions<O> & { readonly maxIterations?: number } & Partial<Omit<RunOptions, 'maxSteps'>>,
 ): FqiResult<O> {
-  const { maxIter, nActions, features, fit, gamma, tol, ...run } = options
+  const { maxIterations, nActions, features, fit, gamma, tol, ...run } = options
   const fqi: FqiOptions<O> = {
     nActions,
     features,
@@ -797,7 +800,7 @@ export function fittedQIteration<O>(
     ...(gamma === undefined ? {} : { gamma }),
     ...(tol === undefined ? {} : { tol }),
   }
-  const result = runAlgorithm(fittedQIterationAlgorithm(transitions, fqi), { ...run, maxSteps: maxIter ?? 50 })
+  const result = runAlgorithm(fittedQIterationAlgorithm(transitions, fqi), { ...run, maxSteps: maxIterations ?? 50 })
   const predict = result.state.predict
   const q = (o: O, a: number): number => (predict === undefined ? 0 : (predict([features(o, a)])[0] ?? 0))
   const policies = (observations: readonly O[]): number[] => {
@@ -831,7 +834,7 @@ export interface FqeResult<O> {
 
 /**
  * Evaluate a target policy from logged transitions by fitted Q evaluation with any regressor: iterate the regression
- * of bootstrapped targets to convergence (or `maxIter`), then average the policy's value over the initial
+ * of bootstrapped targets to convergence (or `maxIterations`), then average the policy's value over the initial
  * observations.
  *
  * @param transitions - Logged transitions.
@@ -853,9 +856,9 @@ export interface FqeResult<O> {
 export function fittedQEvaluation<O>(
   transitions: readonly Transition<O, number>[],
   target: TargetPolicy<O>,
-  options: FqeOptions<O> & { readonly maxIter?: number } & Partial<Omit<RunOptions, 'maxSteps'>>,
+  options: FqeOptions<O> & { readonly maxIterations?: number } & Partial<Omit<RunOptions, 'maxSteps'>>,
 ): FqeResult<O> {
-  const { maxIter, nActions, features, fit, gamma, tol, initialObservations, ...run } = options
+  const { maxIterations, nActions, features, fit, gamma, tol, initialObservations, ...run } = options
   const fqe: FqeOptions<O> = {
     nActions,
     features,
@@ -866,7 +869,7 @@ export function fittedQEvaluation<O>(
   }
   const result = runAlgorithm(fittedQEvaluationAlgorithm(transitions, target, fqe), {
     ...run,
-    maxSteps: maxIter ?? 200,
+    maxSteps: maxIterations ?? 200,
   })
   const predict = result.state.predict
   const q = (o: O, a: number): number => (predict === undefined ? 0 : (predict([features(o, a)])[0] ?? 0))

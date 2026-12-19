@@ -98,7 +98,7 @@ export function sortedCopy(xs: ArrayLike<number>): Float64Array {
   return Float64Array.from(xs).sort()
 }
 
-export const normCdf = (x: number): number => item(ndtr(x))
+export { ndtrOf as normCdf } from '../numerics/special/scalar.ts'
 export const normSf = (x: number): number => item(ndtr(-x))
 export const normPpf = (p: number): number => item(ndtri(p))
 export const tCdf = (df: number, t: number): number => item(stdtr(df, t))

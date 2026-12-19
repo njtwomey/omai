@@ -102,7 +102,7 @@ export interface SoftTreeHyper {
   /** How the loss is minimised: a value of `smoothSolvers.space` (default L-BFGS at `tol`). */
   readonly solver?: SpaceValue
   /** The most steps of each stage (default 200). */
-  readonly maxIter: number
+  readonly maxIterations: number
   /** The gradient tolerance, on the largest entry (default 1e-6). */
   readonly tol: number
 }
@@ -378,7 +378,7 @@ const soft = (h: Partial<SoftTreeHyper>): SoftTreeHyper => ({
   temperature: h.temperature ?? 0.25,
   ridge: h.ridge ?? 1e-3,
   init: h.init ?? 'oblique',
-  maxIter: h.maxIter ?? 200,
+  maxIterations: h.maxIterations ?? 200,
   tol: h.tol ?? 1e-6,
   solver: h.solver ?? smoothSolverConfig({ kind: 'lbfgs', gradTol: h.tol ?? 1e-6 }),
 })
@@ -414,7 +414,7 @@ function checkOptions(h: SoftTreeHyper, who: string): void {
  * import { softTreeProblem } from 'omai-engine/trees'
  * import { key } from 'omai-engine/random'
  * const data = { x: [[0, 0], [2, 0], [0, 2], [1, 1.5], [3, 3], [4, 1], [1, 4], [3.5, 2]], y: [0, 0, 0, 0, 1, 1, 1, 1] }
- * softTreeProblem(data, { classifier: true, depth: 2, temperature: 0.25, ridge: 1e-3, init: 'oblique', maxIter: 10, tol: 1e-6 }, key(0)).x0.length // => 17
+ * softTreeProblem(data, { classifier: true, depth: 2, temperature: 0.25, ridge: 1e-3, init: 'oblique', maxIterations: 10, tol: 1e-6 }, key(0)).x0.length // => 17
  * ```
  */
 export function softTreeProblem(
@@ -500,7 +500,7 @@ function softTreeAlgorithmOf(p: Prepared, h: SoftTreeHyper, classifier: boolean,
   // The stages before the last run now, each from where the one before ended; the session steps through the last.
   for (const [i, temperature] of stages.slice(0, -1).entries()) {
     start = runAlgorithm(stageAlgorithm(p, h, classifier, temperature, start, foldIn(key, 100 + i)), {
-      maxSteps: h.maxIter,
+      maxSteps: h.maxIterations,
       key: foldIn(key, 200 + i),
     }).state.x
   }
@@ -553,7 +553,7 @@ export const softTreeChannels: ChannelTable<SoftTreeChannels> = {
  * import { key } from 'omai-engine/random'
  * import { runAlgorithm } from 'omai-engine/trace'
  * const data = { x: [[0, 0], [2, 0], [0, 2], [1, 1.5], [3, 3], [4, 1], [1, 4], [3.5, 2]], y: [0, 0, 0, 0, 1, 1, 1, 1] }
- * const algorithm = softTreeAlgorithm(data, { classifier: true, depth: 1, temperature: 0.25, ridge: 1e-3, init: 'oblique', maxIter: 50, tol: 1e-6 }, key(0))
+ * const algorithm = softTreeAlgorithm(data, { classifier: true, depth: 1, temperature: 0.25, ridge: 1e-3, init: 'oblique', maxIterations: 50, tol: 1e-6 }, key(0))
  * runAlgorithm(algorithm, { maxSteps: 50, key: key(0) }).state.value < 0.3 // => true
  * ```
  */
@@ -749,7 +749,7 @@ function softEstimator<A>(name: string, classifier: boolean, hyper: Partial<Soft
         solver: smoothSolvers.space,
       }),
     algorithm: (learn, h, key) => softTreeAlgorithmOf(prepare(learn), soft(h), classifier, key),
-    maxSteps: (h) => h.maxIter,
+    maxSteps: (h) => h.maxIterations,
     params: (s, learn, h) => {
       const p = prepare(learn)
       const m = gateCount(h.depth)
@@ -803,7 +803,7 @@ function softEstimator<A>(name: string, classifier: boolean, hyper: Partial<Soft
  * `solver/gradNorm`, `solver/step` and `solver/lr`, and the `solver/gates` and `solver/leaves` of each iterate; a query
  * `query/gates` and `query/reach`. `query(x, temperature)` takes the temperature the verbs take.
  *
- * @param hyper - `depth` (2), `temperature` (0.25, a number or a cooling schedule), `ridge`, `init`, `solver`, `maxIter`, `tol`.
+ * @param hyper - `depth` (2), `temperature` (0.25, a number or a cooling schedule), `ridge`, `init`, `solver`, `maxIterations`, `tol`.
  * @returns The estimator, with `.method(data)` and `.session(data)` beside `.fit`.
  * @throws OmaiError with code `value` for a depth outside 1 to 10, a non-positive temperature, missing values or no targets.
  * @reference M. I. Jordan and R. A. Jacobs, Hierarchical mixtures of experts and the EM algorithm, Neural Computation 6 (1994); N. Frosst and G. Hinton, Distilling a neural network into a soft decision tree (2017).
@@ -824,7 +824,7 @@ export function softTreeClassifier(hyper: Partial<SoftTreeHyper> = {}): SoftClas
     ridge: 'number',
     init: ['random', 'oblique'],
     solver: 'any',
-    maxIter: 'number',
+    maxIterations: 'number',
     tol: 'number',
   })
   return softEstimator<ClassifierAnswers>('soft-tree-classifier', true, hyper)
@@ -853,7 +853,7 @@ export function softTreeRegressor(hyper: Partial<SoftTreeHyper> = {}): SoftRegre
     ridge: 'number',
     init: ['random', 'oblique'],
     solver: 'any',
-    maxIter: 'number',
+    maxIterations: 'number',
     tol: 'number',
   })
   return softEstimator<RegressorAnswers>('soft-tree-regressor', false, hyper)

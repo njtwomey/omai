@@ -376,7 +376,7 @@ export interface EvidenceState extends BayesianPrior {
 /** Settings of {@link maximiseEvidenceAlgorithm}. */
 export interface EvidenceSettings {
   /** The most iterations the function runs (default 100). */
-  readonly maxIter?: number
+  readonly maxIterations?: number
   /** The relative tolerance on both precisions (default 1e-8). */
   readonly tol?: number
   /** The update, a value of `evidenceUpdates.space` (default MacKay's fixed point). */
@@ -510,7 +510,7 @@ export interface EvidenceFit extends BayesianPrior {
  * Evidence maximisation (MacKay's fixed point, Bishop 3.5.2): from the current `alpha` and `beta`, find the posterior
  * mean `m`, the eigenvalues `lambda_i = beta e_i` of `beta X^T X` and `gamma = sum lambda_i / (alpha + lambda_i)`, then
  * set `alpha = gamma / |m|^2` and `beta = (n - gamma) / |y - X m|^2`, until both change by less than `tol` in relative
- * terms. This is {@link maximiseEvidenceAlgorithm} run to the end (or `maxIter` steps).
+ * terms. This is {@link maximiseEvidenceAlgorithm} run to the end (or `maxIterations` steps).
  *
  * @param design - Features `[n, p]` and targets.
  * @param start - The starting `alpha` and `beta`.
@@ -528,7 +528,9 @@ export function maximiseEvidence(
   start: BayesianPrior,
   options: EvidenceSettings = {},
 ): EvidenceFit {
-  const run = runAlgorithm(maximiseEvidenceAlgorithm(design, start, options), { maxSteps: options.maxIter ?? 100 })
+  const run = runAlgorithm(maximiseEvidenceAlgorithm(design, start, options), {
+    maxSteps: options.maxIterations ?? 100,
+  })
   const { alpha, beta, gamma, iterations, converged } = run.state
   return { alpha, beta, gamma, posterior: bayesianLinearFit(design, { alpha, beta }), iterations, converged }
 }

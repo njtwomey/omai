@@ -311,7 +311,7 @@ export const trackContract: Contract<unknown, TrackPath> = defineContract({
 /** Options of the mean-shift trackers. */
 export interface MeanShiftOptions {
   /** The most window updates (default 100). */
-  readonly maxIter?: number
+  readonly maxIterations?: number
   /** Stop when the window moves less than this distance (default 1). */
   readonly eps?: number
 }
@@ -353,13 +353,13 @@ export const meanShiftChannels: ChannelTable<MeanShiftChannels> = {
 
 /**
  * Mean shift on a probability image (cv2.meanShift) as a stepped algorithm, one window update per step: the integer
- * window moves to the centroid of the probability mass under it until it moves less than eps or `maxIter` updates pass; the
+ * window moves to the centroid of the probability mass under it until it moves less than eps or `maxIterations` updates pass; the
  * window stays inside the image. It logs the window, the mass under it and the squared shift, and is done (`converged`)
- * when the window stops, `completed` after `maxIter` updates. The state serialises.
+ * when the window stops, `completed` after `maxIterations` updates. The state serialises.
  *
  * @param prob - Probability (back-projection) image `[H, W]`.
  * @param window - The starting window [x, y, width, height].
- * @param options - maxIter (default 100) and eps (default 1).
+ * @param options - maxIterations (default 100) and eps (default 1).
  * @returns The algorithm.
  * @throws OmaiError with code `value` for a window with non-positive sizes.
  * @concept mean-shift
@@ -380,14 +380,14 @@ export function meanShiftAlgorithm(
   const p = greyOf(prob, 'meanShift')
   if (window[2] <= 0 || window[3] <= 0) throw new OmaiError('value', 'meanShift: the window has non-positive sizes')
   const eps = roundHalfEven((options.eps ?? 1) ** 2)
-  const niters = Math.max(options.maxIter ?? 100, 1)
+  const niters = Math.max(options.maxIterations ?? 100, 1)
   const ww = window[2]
   const wh = window[3]
   // A probability that is not a number reads as no mass or moves the window nowhere: the run says so when it ends.
   const lost = divergedIfNotFinite(p.data) !== undefined
   return {
     name: 'vision/mean-shift',
-    config: { window, maxIter: niters, eps: options.eps ?? 1 },
+    config: { window, maxIterations: niters, eps: options.eps ?? 1 },
     schema: withContract(channels({}), {
       'track/window': trackContract['track/window'],
       'track/moment': trackContract['track/moment'],
@@ -427,12 +427,12 @@ export function meanShiftAlgorithm(
 
 /**
  * Mean shift on a probability image (cv2.meanShift): the integer window moves to the centroid of the probability mass
- * under it until it moves less than eps or maxIter iterations pass; the window stays inside the image.
+ * under it until it moves less than eps or maxIterations iterations pass; the window stays inside the image.
  * {@link meanShiftAlgorithm} run to the end.
  *
  * @param prob - Probability (back-projection) image `[H, W]`.
  * @param window - The starting window [x, y, width, height].
- * @param options - maxIter (default 100) and eps (default 1).
+ * @param options - maxIterations (default 100) and eps (default 1).
  * @returns The final window and the iterations taken.
  * @concept mean-shift
  * @index function Mean shift on a probability image.
@@ -488,7 +488,7 @@ export const camShiftChannels: ChannelTable<CamShiftChannels> = {
  *
  * @param prob - Probability image `[H, W]`.
  * @param window - The starting window.
- * @param options - Mean shift's maxIter and eps.
+ * @param options - Mean shift's maxIterations and eps.
  * @returns The algorithm.
  * @concept mean-shift
  * @index algorithm CamShift tracking.
@@ -507,7 +507,7 @@ export function camShiftAlgorithm(
 ): Algorithm<MeanShiftState, TrackPath> {
   const p = greyOf(prob, 'camShift')
   const inner = meanShiftAlgorithm(prob, window, options)
-  const niters = Math.max(options.maxIter ?? 100, 1)
+  const niters = Math.max(options.maxIterations ?? 100, 1)
   const lost = divergedIfNotFinite(p.data) !== undefined
   return {
     ...inner,
@@ -585,7 +585,7 @@ export function camShiftAlgorithm(
  *
  * @param prob - Probability image `[H, W]`.
  * @param window - The starting window.
- * @param options - Mean shift's maxIter and eps.
+ * @param options - Mean shift's maxIterations and eps.
  * @returns The rotated box (centre, size [width, height], angle in degrees in [0, 180)) and the next window.
  * @concept mean-shift
  * @index function Continuously adaptive mean shift.
@@ -615,7 +615,7 @@ export interface PyrLKOptions {
   /** Pyramid levels above the image (default 2). */
   readonly maxLevel?: number
   /** Iterations per level (default 30) and the step size below which they stop (default 0.01 pixels). */
-  readonly maxIter?: number
+  readonly maxIterations?: number
   readonly eps?: number
 }
 
@@ -677,7 +677,7 @@ export function calcOpticalFlowPyrLK(
   const A = pyramid(prev, levels)
   const B = pyramid(next, levels)
   const half = Math.floor((options.winSize ?? 15) / 2)
-  const maxIter = options.maxIter ?? 30
+  const maxIterations = options.maxIterations ?? 30
   const eps = options.eps ?? 0.01
   const out: [number, number][] = []
   const status: number[] = []
@@ -719,7 +719,7 @@ export function calcOpticalFlowPyrLK(
       }
       let vx = 0
       let vy = 0
-      for (let it = 0; it < maxIter; it++) {
+      for (let it = 0; it < maxIterations; it++) {
         let bx = 0
         let by = 0
         let k = 0

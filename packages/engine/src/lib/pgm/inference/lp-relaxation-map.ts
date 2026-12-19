@@ -177,7 +177,7 @@ export interface Ad3Options {
   readonly tol?: number
   /** Stop when the integrality gap falls below this (default 1e-9). */
   readonly gapTol?: number
-  readonly maxIter?: number
+  readonly maxIterations?: number
   /** In {@link ad3Map}: polish the rounded assignment by iterated conditional modes (default true). */
   readonly polish?: boolean
   readonly tracer?: Tracer
@@ -498,7 +498,7 @@ export function ad3Map(
 ): LpRelaxationResult & { readonly status: RunStatus; readonly iterations: number } {
   const c = compile(model, options.evidence ?? {})
   const run = runAlgorithm(ad3Algorithm(model, options), {
-    maxSteps: options.maxIter ?? 1000,
+    maxSteps: options.maxIterations ?? 1000,
     ...(options.tracer === undefined ? {} : { tracer: options.tracer }),
     ...(options.policy === undefined ? {} : { policy: options.policy }),
   })

@@ -69,7 +69,7 @@ describe('power EP reproduces the power EP of gaussianEp on a Gaussian-latent mo
     it(`at power ${power}`, () => {
       const r = runAlgorithm(M.powerEpAlgorithm(g, { power, tol: 1e-11, maxSweeps: 1000 }), { maxSteps: 1000 })
       expect(r.status).toBe('converged')
-      const ref = gaussianEp(prior, sites, { power, tol: 1e-12, maxIter: 2000, quadraturePoints: 96 })
+      const ref = gaussianEp(prior, sites, { power, tol: 1e-12, maxIterations: 2000, quadraturePoints: 96 })
       const w = weights(g, r.state)
       for (let i = 0; i < 3; i++) {
         close(w.mean[i] as number, ref.mean[i] as number, 2e-5)

@@ -38,7 +38,7 @@ describe('feature selection', () => {
       e.fit({ x, y }).support.filter(Boolean).length
     const best = selectKBest({ scoreFunc: fRegression })
     const share = selectPercentile({ scoreFunc: fRegression, percentile: 50 })
-    const level = selectByPValue('fpr', { scoreFunc: fRegression })
+    const level = selectByPValue({ control: 'fpr', scoreFunc: fRegression })
     for (const e of [best, share, level]) expect(contains(e.hyperSpace as Space, e.hyper)).toBe(true)
     expect([kept(best), kept(best.with({ k: 1 }))]).toEqual([4, 1])
     expect([kept(share), kept(share.with({ percentile: 25 }))]).toEqual([2, 1])

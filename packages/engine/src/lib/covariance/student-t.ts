@@ -53,7 +53,7 @@ export interface StudentTFitOptions {
   /** Stop when the log likelihood per observation gains less than this (default 1e-12). */
   readonly tol?: number
   /** The most iterations (default 500). */
-  readonly maxIter?: number
+  readonly maxIterations?: number
 }
 
 /** Where the EM iteration stands. */
@@ -217,7 +217,7 @@ export type StudentTHyper = StudentTFitOptions
  * every iteration, with the squared Mahalanobis distances of queries under the fitted scatter. The fitted distribution is
  * `multivariateStudentT(df, location, { shape: covariance })` of `dists`.
  *
- * @param hyper - `df`, `dfRange`, `tol`, `maxIter`.
+ * @param hyper - `df`, `dfRange`, `tol`, `maxIterations`.
  * @returns The estimator; `params` holds `location`, `covariance` (the scatter), `precision`, `df`, `logLikelihood`.
  * @concept covariance-estimation
  * @index estimator Robust location and scatter from a multivariate Student t fit.
@@ -240,7 +240,12 @@ export function multivariateStudentTEstimator(
   StudentTFitChannels,
   MahalanobisPredictChannels
 > {
-  checkOptions('multivariate-student-t', hyper, { df: 'number', dfRange: 'any', tol: 'number', maxIter: 'number' })
+  checkOptions('multivariate-student-t', hyper, {
+    df: 'number',
+    dfRange: 'any',
+    tol: 'number',
+    maxIterations: 'number',
+  })
   return observable<
     StudentTHyper,
     StudentTFitState,
@@ -253,17 +258,17 @@ export function multivariateStudentTEstimator(
   >({
     name: 'multivariate-student-t',
     kind: 'density',
-    defaults: { ...hyper, maxIter: hyper.maxIter ?? 500 },
+    defaults: { ...hyper, maxIterations: hyper.maxIterations ?? 500 },
     hyperSpace: (h) =>
       dict({
         // df is a knob only when it is held fixed.
         ...(h.df === undefined
           ? {}
           : { df: real(0.1, 1000, { log: true, default: h.df, label: 'degrees of freedom' }) }),
-        maxIter: int(1, 10_000, { default: h.maxIter ?? 500, label: 'iterations' }),
+        maxIterations: int(1, 10_000, { default: h.maxIterations ?? 500, label: 'iterations' }),
       }),
     algorithm: (data, h) => multivariateStudentTAlgorithm(data.x, h),
-    maxSteps: (h) => h.maxIter ?? 500,
+    maxSteps: (h) => h.maxIterations ?? 500,
     params: (state) => ({
       location: state.location,
       covariance: state.scatter,

@@ -1,13 +1,13 @@
 // The six duals of the support vector machines as one interface over the library's SMO states: the algorithm to step,
 // the kernel expansion a state stands for, the dual objective being raised and the primal-dual gap being closed. The
 // problem of each dual (its Gram matrix, linear term, bounds and start) is the one `optim` solves to the end, from
-// `optim/_smo-problems.ts`; what is here is the reading of a state. Each dual is built without shrinking, so the
+// `optim/smo-sources.ts`; what is here is the reading of a state. Each dual is built without shrinking, so the
 // gradient (and with it the objective and the gap) is exact at every step. Not exported from the barrel.
 
 import { selectInPlace } from '../base/index.ts'
-import { nuSmoCore, smoCore } from '../optim/_smo-core.ts'
-import { nuSvcSource, nuSvrSource, oneClassSource, svcSource, svddSource, svrSource } from '../optim/_smo-problems.ts'
 import { nuRho, nuSvcStart, nuSvrStart, type SmoState, smoRho } from '../optim/index.ts'
+import { nuSmoCore, smoCore } from '../optim/smo-core.ts'
+import { nuSvcSource, nuSvrSource, oneClassSource, svcSource, svddSource, svrSource } from '../optim/smo-sources.ts'
 import type { Key } from '../random/index.ts'
 import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {

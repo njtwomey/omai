@@ -39,7 +39,7 @@ export interface EnetPathOptions {
   readonly fitIntercept?: boolean
   /** Coordinate-descent tolerance (default 1e-4). */
   readonly tol?: number
-  readonly maxIter?: number
+  readonly maxIterations?: number
   /**
    * Solve on the Gram matrix X^T X, formed once for the whole path (scikit-learn's `precompute`): `'auto'` (the
    * default) when there are more samples than features, where it makes each coordinate update O(d) instead of O(n).
@@ -118,7 +118,7 @@ export function pathOn(design: Design, alphas: readonly number[], options: EnetP
   for (const alpha of alphas) {
     const s = coordinateDescentSolve(design, alpha, l1Ratio, fitIntercept, {
       tol: options.tol ?? 1e-4,
-      maxIter: options.maxIter ?? 1000,
+      maxIterations: options.maxIterations ?? 1000,
       ...(start === undefined ? {} : { start }),
       ...(factor === undefined ? {} : { penaltyFactor: factor }),
     })
@@ -161,7 +161,7 @@ function gramPathOn(
       ...(start === undefined ? {} : { x0: start }),
       ...(factor === undefined ? {} : { penaltyFactor: factor }),
     })
-    const r = runAlgorithm(algorithm, { maxSteps: options.maxIter ?? 1000 })
+    const r = runAlgorithm(algorithm, { maxSteps: options.maxIterations ?? 1000 })
     start = r.state.x
     coefs.push(Array.from(r.state.x))
     intercepts.push(fitIntercept ? interceptFor(c, r.state.x) : 0)

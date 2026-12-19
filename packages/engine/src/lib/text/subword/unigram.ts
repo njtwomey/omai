@@ -5,6 +5,7 @@
  */
 
 import { type Json, OmaiError } from '../../base/index.ts'
+import { digammaOf } from '../../numerics/special/scalar.ts'
 import { type Key, randomBits } from '../../random/index.ts'
 import {
   type Algorithm,
@@ -326,21 +327,6 @@ export interface UnigramTrainingState {
   readonly model?: UnigramModel
 }
 
-/** HF's digamma (asymptotic series after shifting to x >= 7). */
-function digamma(x0: number): number {
-  let x = x0
-  let result = 0
-  while (x < 7) {
-    result -= 1 / x
-    x += 1
-  }
-  x -= 0.5
-  const xx = 1 / x
-  const xx2 = xx * xx
-  const xx4 = xx2 * xx2
-  return result + Math.log(x) + (1 / 24) * xx2 - (7 / 960) * xx4 + (31 / 8064) * xx4 * xx2 - (127 / 30720) * xx4 * xx4
-}
-
 /** The suffix array of a code point array (prefix doubling). */
 function suffixArray(s: readonly number[]): Int32Array {
   const n = s.length
@@ -475,8 +461,8 @@ function emStep(
     kept.push([piece, f])
     sum += f
   }
-  const logsum = digamma(sum)
-  return { pieces: kept.map(([p, f]) => [p, digamma(f) - logsum]), objective }
+  const logsum = digammaOf(sum)
+  return { pieces: kept.map(([p, f]) => [p, digammaOf(f) - logsum]), objective }
 }
 
 /** One pruning round (HF's prune_sentence_pieces, including its use of the number of pieces in logsum_alt). */

@@ -51,7 +51,7 @@ const regression = (intercept: Sum['intercept']): { sums: readonly Sum[] } => ({
 
 const ROWS: readonly ChannelRow[] = [
   row('cca', () => decomposition.cca(), { data: two, ...scores }),
-  row('dictionaryLearning', () => decomposition.dictionaryLearning({ nComponents: 3, maxIter: 5 })),
+  row('dictionaryLearning', () => decomposition.dictionaryLearning({ nComponents: 3, maxIterations: 5 })),
   row('factorAnalysis', () => decomposition.factorAnalysis()),
   row('generalisedContrastiveLearning', () => decomposition.generalisedContrastiveLearning({ steps: 5 }), {
     data: one,
@@ -66,18 +66,22 @@ const ROWS: readonly ChannelRow[] = [
   }),
   row('fastIca', () => decomposition.fastIca(), scores),
   row('incrementalPca', () => decomposition.incrementalPca({ batchSize: 10 }), scores),
-  row('latentDirichletAllocation', () => decomposition.latentDirichletAllocation({ nComponents: 3, maxIter: 3 }), {
-    data: counts,
-    queries: countQueries,
-  }),
-  row('miniBatchDictionaryLearning', () =>
-    decomposition.miniBatchDictionaryLearning({ nComponents: 3, batchSize: 10, maxIter: 3 }),
+  row(
+    'latentDirichletAllocation',
+    () => decomposition.latentDirichletAllocation({ nComponents: 3, maxIterations: 3 }),
+    {
+      data: counts,
+      queries: countQueries,
+    },
   ),
-  row('miniBatchNmf', () => decomposition.miniBatchNmf({ batchSize: 10, maxIter: 5 }), {
+  row('miniBatchDictionaryLearning', () =>
+    decomposition.miniBatchDictionaryLearning({ nComponents: 3, batchSize: 10, maxIterations: 3 }),
+  ),
+  row('miniBatchNmf', () => decomposition.miniBatchNmf({ batchSize: 10, maxIterations: 5 }), {
     data: positive,
     queries: positiveQueries,
   }),
-  row('nmf', () => decomposition.nmf({ maxIter: 20 }), { data: positive, queries: positiveQueries }),
+  row('nmf', () => decomposition.nmf({ maxIterations: 20 }), { data: positive, queries: positiveQueries }),
   row('ojaPca', () => decomposition.ojaPca(), scores),
   row('pca', () => decomposition.pca({ nComponents: 2, whiten: true }), scores),
   row('pcr', () => decomposition.pcr({ nComponents: 2, scale: true }), {
@@ -146,7 +150,7 @@ describe('what lies behind the scores', () => {
   })
 
   it('rebuilds a row from the weights of a factorisation and counts the updates', () => {
-    const fitted = decomposition.miniBatchNmf({ batchSize: 10, maxIter: 5 }).fit(positive, { key: key(3) })
+    const fitted = decomposition.miniBatchNmf({ batchSize: 10, maxIterations: 5 }).fit(positive, { key: key(3) })
     const q = fitted.withObservables({ predict: 'all' }).query(positiveQueries)
     close(toFlat(q.observed['query/reconstruction']), toFlat(fitted.inverseTransform(q.transformed)))
     expect(q.observed['query/iterations']).toBeGreaterThan(0)
@@ -155,7 +159,7 @@ describe('what lies behind the scores', () => {
 
   it('gives the Dirichlet parameters of a document, and its proportions unless told not to', () => {
     const fitted = decomposition
-      .latentDirichletAllocation({ nComponents: 3, maxIter: 3 })
+      .latentDirichletAllocation({ nComponents: 3, maxIterations: 3 })
       .withObservables({ predict: 'all' })
       .fit(counts, { key: key(3) })
     const q = fitted.query(countQueries)

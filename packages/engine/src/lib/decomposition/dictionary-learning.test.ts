@@ -30,7 +30,7 @@ describe('dictionary learning of planted signals', () => {
         dictUpdate,
         init: 'custom',
         dictInit: nudged,
-        maxIter: 60,
+        maxIterations: 60,
         tol: 0,
         ...omp,
       }).fit({ x })
@@ -42,10 +42,14 @@ describe('dictionary learning of planted signals', () => {
   it('K-SVD and MOD both bring the error down from the random-signal start, K-SVD at least as far in the end', () => {
     const ends: Record<string, number> = {}
     for (const dictUpdate of ['ksvd', 'mod'] as const) {
-      const f = dictionaryLearning({ nComponents: 8, dictUpdate, init: 'samples', maxIter: 40, tol: 0, ...omp }).fit(
-        { x },
-        { key: key(5), logs: 'all' },
-      )
+      const f = dictionaryLearning({
+        nComponents: 8,
+        dictUpdate,
+        init: 'samples',
+        maxIterations: 40,
+        tol: 0,
+        ...omp,
+      }).fit({ x }, { key: key(5), logs: 'all' })
       const error = metricSeries(f.run, 'solver/error').values
       expect(error.at(-1) as number).toBeLessThan((error[1] as number) * 0.9)
       expect(error.at(-1) as number).toBeLessThan((error[0] as number) * 0.5)
@@ -61,7 +65,7 @@ describe('dictionary learning of planted signals', () => {
       init: 'custom',
       dictInit: nudged,
       alpha: 0.05,
-      maxIter: 15,
+      maxIterations: 15,
       tol: 0,
     }).fit({ x }, { logs: 'all' })
     const objective = metricSeries(f.run, 'solver/objective').values
@@ -74,10 +78,14 @@ describe('dictionary learning of planted signals', () => {
 
   it('MOD and K-SVD leave unit atoms', () => {
     for (const dictUpdate of ['ksvd', 'mod'] as const) {
-      const f = dictionaryLearning({ nComponents: 8, dictUpdate, init: 'samples', maxIter: 5, tol: 0, ...omp }).fit(
-        { x },
-        { key: key(2) },
-      )
+      const f = dictionaryLearning({
+        nComponents: 8,
+        dictUpdate,
+        init: 'samples',
+        maxIterations: 5,
+        tol: 0,
+        ...omp,
+      }).fit({ x }, { key: key(2) })
       for (const atom of f.params.components) expect(Math.hypot(...atom)).toBeCloseTo(1, 9)
     }
   })
@@ -101,7 +109,7 @@ describe('unused atoms', () => {
         nComponents: 5,
         dictUpdate,
         alpha: 0.1,
-        maxIter: 3,
+        maxIterations: 3,
         tol: 0,
         fitAlgorithm: dictUpdate === 'cd' ? 'lassoLars' : 'omp',
         fitNonzeroCoefs: 1,
@@ -113,7 +121,7 @@ describe('unused atoms', () => {
 })
 
 describe('the estimator', () => {
-  const small = dictionaryLearning({ nComponents: 6, alpha: 0.2, maxIter: 8, tol: 0 })
+  const small = dictionaryLearning({ nComponents: 6, alpha: 0.2, maxIterations: 8, tol: 0 })
 
   it('transforms with OMP by default, inverts, splits signs, and is keyed', () => {
     const f = small.fit({ x })
@@ -143,7 +151,10 @@ describe('the estimator', () => {
   })
 
   it('traces objective, error, sparsity and coherence, and stops when the objective stops falling', () => {
-    const f = dictionaryLearning({ nComponents: 8, alpha: 0.3, maxIter: 200, tol: 1e-4 }).fit({ x }, { logs: 'all' })
+    const f = dictionaryLearning({ nComponents: 8, alpha: 0.3, maxIterations: 200, tol: 1e-4 }).fit(
+      { x },
+      { logs: 'all' },
+    )
     expect(f.params.nIter).toBeLessThan(200)
     expect(metricSeries(f.run, 'solver/sparsity').values.length).toBeGreaterThan(2)
     expect(f.params.reconstructionErr).toBeGreaterThan(0)
@@ -164,7 +175,7 @@ describe('the estimator', () => {
     const f = dictionaryLearning({
       nComponents: 4,
       alpha: 0.05,
-      maxIter: 6,
+      maxIterations: 6,
       tol: 0,
       fitAlgorithm: 'lassoCd',
       positiveCode: true,
@@ -184,7 +195,7 @@ describe('the estimator', () => {
 
 describe('dictLearning', () => {
   it("returns scikit-learn's triple: codes, atoms and the objective after every iteration", () => {
-    const r = dictLearning(x, 6, 0.2, { maxIter: 5, tol: 0 })
+    const r = dictLearning(x, 6, 0.2, { maxIterations: 5, tol: 0 })
     expect(r.errors.length).toBe(r.nIter)
     expect(r.dictionary.length).toBe(6)
     expect(r.code.length).toBe(200)

@@ -3,10 +3,10 @@ import { tensor } from '../tensor/index.ts'
 import { graphicalLasso, graphicalLassoEstimator } from './graphical-lasso.ts'
 
 const fit = (s: Parameters<typeof graphicalLasso>[0], alpha: unknown) =>
-  graphicalLasso(s, alpha as number, { tol: 1e-10, enetTol: 1e-12, maxIter: 500 })
+  graphicalLasso(s, alpha as number, { tol: 1e-10, enetTol: 1e-12, maxIterations: 500 })
 
 const estimate = (x: Parameters<typeof graphicalLasso>[0], alpha: unknown) =>
-  graphicalLassoEstimator({ alpha: alpha as number, tol: 1e-10, enetTol: 1e-12, maxIter: 500 }).fit({ x })
+  graphicalLassoEstimator({ alpha: alpha as number, tol: 1e-10, enetTol: 1e-12, maxIterations: 500 }).fit({ x })
 
 goldenSuite('the graphical lasso against scikit-learn', 'covariance/graphical_lasso', {
   precision: ([s], o) => tensor(fit(s, o['alpha']).precision),

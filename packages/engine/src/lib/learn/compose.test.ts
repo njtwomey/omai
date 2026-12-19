@@ -240,10 +240,12 @@ describe('composites and their tapes', () => {
   })
 
   it('write one root run for a feature union, whatever its parts', () => {
-    const fitted = featureUnion([
-      ['scaled', standardScaler()],
-      ['ranged', minMaxScaler()],
-    ]).fit({ x })
+    const fitted = featureUnion({
+      transformers: [
+        ['scaled', standardScaler()],
+        ['ranged', minMaxScaler()],
+      ],
+    }).fit({ x })
     expect(roots(fitted.run)).toEqual({ names: ['feature-union/fit'], ends: 1 })
   })
 
@@ -258,7 +260,7 @@ describe('composites and their tapes', () => {
   it('put the parts under the run of a caller that gives one', () => {
     const rec = recorder()
     const parent = startRun(rec, { name: 'caller', seed: null, config: {} })
-    featureUnion([['scaled', standardScaler()]]).fit({ x }, { parent })
+    featureUnion({ transformers: [['scaled', standardScaler()]] }).fit({ x }, { parent })
     parent.end('completed', 1)
     expect(roots(rec.run())).toEqual({ names: ['caller'], ends: 1 })
   })

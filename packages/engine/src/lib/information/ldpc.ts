@@ -344,16 +344,16 @@ export interface LdpcDecodeResult {
 export function ldpcDecode(
   code: LdpcCode,
   llr: readonly number[],
-  options: BeliefPropagationOptions & { readonly maxIter?: number } & Partial<
+  options: BeliefPropagationOptions & { readonly maxIterations?: number } & Partial<
       Omit<RunOptions, 'maxSteps' | 'start'>
     > = {},
 ): LdpcDecodeResult {
-  const { method, scale, maxIter, ...run } = options
+  const { method, scale, maxIterations, ...run } = options
   const algorithm = beliefPropagationAlgorithm(code.parityCheck, llr, {
     ...(method === undefined ? {} : { method }),
     ...(scale === undefined ? {} : { scale }),
   })
-  const result = runAlgorithm(algorithm, { ...run, maxSteps: maxIter ?? 50 })
+  const result = runAlgorithm(algorithm, { ...run, maxSteps: maxIterations ?? 50 })
   const codeword = Array.from(result.state.posterior, (l) => (l < 0 ? 1 : 0))
   return {
     codeword,

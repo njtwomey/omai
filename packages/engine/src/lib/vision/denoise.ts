@@ -185,7 +185,7 @@ function tvChambolle(
   w: number,
   weight: number,
   eps: number,
-  maxIter: number,
+  maxIterations: number,
 ): Float64Array {
   const n = h * w
   const p0 = new Float64Array(n)
@@ -197,7 +197,7 @@ function tvChambolle(
   let eInit = 0
   let ePrev = 0
   const tau = 1 / 4
-  for (let i = 0; i < maxIter; i++) {
+  for (let i = 0; i < maxIterations; i++) {
     if (i > 0) {
       d = new Float64Array(n)
       for (let k = 0; k < n; k++) d[k] = -((p0[k] ?? 0) + (p1[k] ?? 0))
@@ -240,7 +240,7 @@ function tvChambolle(
  * relative change of the energy falls below eps; colour images are denoised channel by channel.
  *
  * @param x - Image `[H, W]` or `[H, W, C]`.
- * @param options - weight (default 0.1), eps (default 2e-4) and maxIter (default 200).
+ * @param options - weight (default 0.1), eps (default 2e-4) and maxIterations (default 200).
  * @returns The denoised image.
  * @concept total-variation
  * @index function Total-variation denoising by Chambolle's projection algorithm.
@@ -252,14 +252,14 @@ function tvChambolle(
  */
 export function denoiseTvChambolle(
   x: TensorLike,
-  options: { readonly weight?: number; readonly eps?: number; readonly maxIter?: number } = {},
+  options: { readonly weight?: number; readonly eps?: number; readonly maxIterations?: number } = {},
 ): Tensor {
   const r = rasterOf(x, 'denoiseTvChambolle')
   const weight = options.weight ?? 0.1
   if (!(weight > 0)) throw new OmaiError('value', 'denoiseTvChambolle: the weight must be positive')
   return fromPlanes(
     r,
-    planesOf(r).map((p) => tvChambolle(p, r.h, r.w, weight, options.eps ?? 2e-4, options.maxIter ?? 200)),
+    planesOf(r).map((p) => tvChambolle(p, r.h, r.w, weight, options.eps ?? 2e-4, options.maxIterations ?? 200)),
   )
 }
 
@@ -565,11 +565,11 @@ export function inpaintAlgorithm(x: TensorLike, mask: TensorLike): Algorithm<Inp
 }
 
 /**
- * Inpaint masked pixels by harmonic diffusion ({@link inpaintAlgorithm} run to convergence or maxIter steps).
+ * Inpaint masked pixels by harmonic diffusion ({@link inpaintAlgorithm} run to convergence or maxIterations steps).
  *
  * @param x - Image `[H, W]` or `[H, W, C]`.
  * @param mask - Pixels to fill `[H, W]`.
- * @param options - maxIter (default 500) and tracing.
+ * @param options - maxIterations (default 500) and tracing.
  * @returns The inpainted image.
  * @concept inpainting
  * @index function Inpaint masked pixels by harmonic diffusion.
@@ -583,11 +583,11 @@ export function inpaintAlgorithm(x: TensorLike, mask: TensorLike): Algorithm<Inp
 export function inpaint(
   x: TensorLike,
   mask: TensorLike,
-  options: { readonly maxIter?: number } & Partial<Pick<RunOptions, 'tracer' | 'policy' | 'parent'>> = {},
+  options: { readonly maxIterations?: number } & Partial<Pick<RunOptions, 'tracer' | 'policy' | 'parent'>> = {},
 ): Tensor {
   const r = rasterOf(x, 'inpaint')
   const st = runAlgorithm(inpaintAlgorithm(x, mask), {
-    maxSteps: options.maxIter ?? 500,
+    maxSteps: options.maxIterations ?? 500,
     ...(options.tracer === undefined ? {} : { tracer: options.tracer }),
     ...(options.policy === undefined ? {} : { policy: options.policy }),
     ...(options.parent === undefined ? {} : { parent: options.parent }),

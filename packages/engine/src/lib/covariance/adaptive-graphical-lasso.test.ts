@@ -17,7 +17,7 @@ const planted = (n: number, p = 8, seed = 1) => {
   })
   return { s: toArray(empiricalCovariance(data.x)) as number[][], adjacency: truth.extra?.['adjacency'] as boolean[][] }
 }
-const tight = { tol: 1e-9, enetTol: 1e-11, maxIter: 400 }
+const tight = { tol: 1e-9, enetTol: 1e-11, maxIterations: 400 }
 
 describe('the adaptive graphical lasso', () => {
   it('with no weighting (gamma 0) is the plain graphical lasso, and with no rounds it is the initial estimate', () => {

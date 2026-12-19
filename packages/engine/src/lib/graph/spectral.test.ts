@@ -189,7 +189,7 @@ describe('graph signal processing', () => {
     }
     expect(rec.events.some((e) => e.type === 'metric')).toBe(true)
     expect(spectralEmbeddingAlgorithm(g, 2).name).toBe('spectral-subspace-iteration')
-    expect(() => iterativeSpectralEmbedding(g, 3, { maxIter: 1 })).toThrow()
+    expect(() => iterativeSpectralEmbedding(g, 3, { maxIterations: 1 })).toThrow()
   })
 
   it('propagates messages with normalised adjacencies, SGC and APPNP style (checkPrimitive)', () => {

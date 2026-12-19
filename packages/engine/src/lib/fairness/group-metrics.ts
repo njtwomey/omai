@@ -5,7 +5,7 @@
  */
 
 import { type MetricResult, type MetricSpec, maxOf, minOf, OmaiError } from '../base/index.ts'
-import { type Label, labelValues, sortLabels } from '../metrics/_labels.ts'
+import { type Label, labelValues, sortLabels } from '../metrics/labels.ts'
 import {
   defineMetric,
   type MetricFunction,

@@ -18,7 +18,7 @@ const fit = (x: Parameters<typeof selectGraphicalLassoPenalty>[0], o: Readonly<R
     cv: kFold(o['folds'] as number),
     tol: 1e-10,
     enetTol: 1e-12,
-    maxIter: 1000,
+    maxIterations: 1000,
   }
   return selectGraphicalLassoPenalty(x, options)
 }
@@ -47,7 +47,7 @@ describe('the penalty-selection estimator against scikit-learn GraphicalLassoCV'
         folds: p['folds'] as number,
         tol: 1e-10,
         enetTol: 1e-12,
-        maxIter: 1000,
+        maxIterations: 1000,
       }).fit({ x })
       const want = toFlat(decode(c.output) as ReturnType<typeof tensor>)
       const close = (got: readonly number[], expected: readonly number[]): void => {

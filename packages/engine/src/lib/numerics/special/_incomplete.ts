@@ -3,7 +3,7 @@
 // term (forward mode through the recurrences, as in Moore 1982 and Boik and Robison-Cox 1998), so they are as accurate
 // as the values themselves, including in the tails; implicit reparameterisation of gamma, beta and Dirichlet samples
 // depends on them.
-import { digamma, digammaDiff, EPS, lbeta, lgamma, lgamma1p, stirlingCorrection, TINY } from './_kernels.ts'
+import { digamma, digammaDiff, EPS, erfcx, lbeta, lgamma, lgamma1p, stirlingCorrection, TINY } from './_kernels.ts'
 
 const MAXIT = 100000
 const BIG = 4.503599627370496e15
@@ -495,17 +495,120 @@ function invalidBeta(a: number, b: number, x: number): boolean {
   return Number.isNaN(a) || Number.isNaN(b) || Number.isNaN(x) || a <= 0 || b <= 0 || x < 0 || x > 1
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// Incomplete beta for large a and b near the mean: the uniform asymptotic expansion of Temme, as BASYM of DiDonato and
+// Morris (TOMS 708, the routine behind scipy's and Boost's choice in this region). Near the mean the fraction needs of
+// order sqrt(min(a, b)) terms, which the cap on its iterations cuts short from about 1e10 on (I_0.5(1e14, 1e14) was
+// 0.50013, and 0.79 at 1e16); the expansion's terms fall as powers of 1 / sqrt(min(a, b)).
+
+/** Both shape parameters at least this large, and x within the band below of the mean, take the expansion. */
+const ASYMPTOTIC_BETA = 1e4
+/** The half-width of that band, as a fraction of min(a, b) in lambda = a - (a + b) x (TOMS 708's 0.03). */
+const ASYMPTOTIC_BAND = 0.03
+const ASYMPTOTIC_TERMS = 20
+/** 2 / sqrt(pi) and 2^(-3/2). */
+const E0 = 1.1283791670955126
+const E1 = 0.3535533905932738
+
+/** a + b as an unevaluated sum hi + lo (Knuth's two-sum). */
+function twoSum(a: number, b: number): [number, number] {
+  const s = a + b
+  const bb = s - a
+  return [s, a - (s - bb) + (b - bb)]
+}
+
+/**
+ * I_x(a, b) by the uniform asymptotic expansion when a and b are large and x is near the mean, undefined elsewhere.
+ * lambda = a - (a + b) x is formed from the smaller of x and y = 1 - x with exact products, since it is a difference of
+ * two numbers of order a whose rounding (a eps) would otherwise be the error of the value.
+ */
+function betaincAsymptotic(a: number, b: number, x: number, y: number): number | undefined {
+  if (Math.min(a, b) < ASYMPTOTIC_BETA) return undefined
+  const [s, sLo] = twoSum(a, b)
+  let lambda: number
+  if (x <= 0.5) {
+    const [p, e] = twoProd(s, x)
+    lambda = a - p - e - sLo * x
+  } else {
+    const [p, e] = twoProd(s, y)
+    lambda = p - b + e + sLo * y
+  }
+  if (Math.abs(lambda) > ASYMPTOTIC_BAND * Math.min(a, b)) return undefined
+  // The expansion gives the tail below the mean (lambda >= 0); the other side through I_x(a, b) = 1 - I_y(b, a).
+  return lambda >= 0 ? basym(a, b, lambda) : 1 - basym(b, a, -lambda)
+}
+
+/** The asymptotic expansion of I_x(a, b) for lambda = (a + b) y - b >= 0, a and b large (TOMS 708 BASYM). */
+function basym(a: number, b: number, lambda: number): number {
+  const eps = 100 * EPS
+  const h = a < b ? a / b : b / a
+  const r0 = 1 / (h + 1)
+  const r1 = a < b ? (b - a) / b : (b - a) / a
+  const w0 = 1 / Math.sqrt(Math.min(a, b) * (h + 1))
+  const f = -(a * log1pmx(-lambda / a) + b * log1pmx(lambda / b))
+  const t = Math.exp(-f)
+  if (t === 0) return 0
+  const z0 = Math.sqrt(f)
+  const z = (0.5 * z0) / E1
+  const z2 = f + f
+  // The coefficients of the expansion by their recurrences; index k holds the coefficient of order k + 1.
+  const a0: number[] = [(2 / 3) * r1]
+  const b0: number[] = []
+  const c: number[] = [-(1 / 3) * r1]
+  const d: number[] = [(1 / 3) * r1]
+  const at = (v: readonly number[], k: number): number => v[k] ?? 0
+  let j0 = (0.5 / E0) * erfcx(z0)
+  let j1 = E1
+  let sum = j0 + at(d, 0) * w0 * j1
+  let sh = 1
+  let hn = 1
+  let w = w0
+  let znm1 = z
+  let zn = z2
+  for (let n = 2; n <= ASYMPTOTIC_TERMS; n += 2) {
+    hn *= h * h
+    a0[n - 1] = (2 * r0 * (h * hn + 1)) / (n + 2)
+    sh += hn
+    a0[n] = (2 * r1 * sh) / (n + 3)
+    for (let i = n; i <= n + 1; i++) {
+      const r = -0.5 * (i + 1)
+      b0[0] = r * at(a0, 0)
+      for (let m = 2; m <= i; m++) {
+        let bsum = 0
+        for (let j = 1; j < m; j++) bsum += (j * r - (m - j)) * at(a0, j - 1) * at(b0, m - j - 1)
+        b0[m - 1] = r * at(a0, m - 1) + bsum / m
+      }
+      c[i - 1] = at(b0, i - 1) / (i + 1)
+      let dsum = 0
+      for (let j = 1; j < i; j++) dsum += at(d, i - j - 1) * at(c, j - 1)
+      d[i - 1] = -(dsum + at(c, i - 1))
+    }
+    j0 = E1 * znm1 + (n - 1) * j0
+    j1 = E1 * zn + n * j1
+    znm1 *= z2
+    zn *= z2
+    w *= w0
+    const t0 = at(d, n - 1) * w * j0
+    w *= w0
+    const t1 = at(d, n) * w * j1
+    sum += t0 + t1
+    if (Math.abs(t0) + Math.abs(t1) <= eps * sum) break
+  }
+  const u = Math.exp(-(stirlingCorrection(a) + stirlingCorrection(b) - stirlingCorrection(a + b)))
+  return E0 * t * u * sum
+}
+
 /** The regularised incomplete beta function I_x(a, b). */
 export function betainc(a: number, b: number, x: number): number {
   if (invalidBeta(a, b, x)) return Number.NaN
   if (x === 0 || x === 1) return x
-  return betaDual(a, b, x).v
+  return betaincAsymptotic(a, b, x, 1 - x) ?? betaDual(a, b, x).v
 }
 
 /** I_x(a, b) for a caller that knows both x and y = 1 - x more accurately than the subtraction gives (x near 1). */
 function betaincXY(a: number, b: number, x: number, y: number): number {
   if (x === 0 || y === 0) return x === 0 ? 0 : 1
-  return betaDual(a, b, x, y).v
+  return betaincAsymptotic(a, b, x, y) ?? betaDual(a, b, x, y).v
 }
 
 /** dI_x(a, b)/da. */

@@ -525,7 +525,7 @@ export interface InnerOptions {
   readonly solver?: SpaceValue
   readonly key?: Key
   readonly tol?: number
-  readonly maxIter?: number
+  readonly maxIterations?: number
 }
 
 /**
@@ -579,7 +579,7 @@ export function innerExtendedFit(
     })
     const key = resolveKey(options, 'extendedGam')
     const algorithm = smoothSolvers.make({ objective: spec, x0: Array.from(beta) }, options.solver, key)
-    const result = runAlgorithm(algorithm, { key, maxSteps: options.maxIter ?? 500 })
+    const result = runAlgorithm(algorithm, { key, maxSteps: options.maxIterations ?? 500 })
     beta = Float64Array.from((result.state as { readonly x: Float64Array }).x)
     const ev = likelihood.evaluate(beta, aux)
     const sb = dgemv(S, p, p, beta)
@@ -596,7 +596,7 @@ export function innerExtendedFit(
     throw new OmaiError('value', 'gam: the log-likelihood is not finite at the starting coefficients')
   let iterations = 0
   let gradNorm = Number.POSITIVE_INFINITY
-  for (; iterations < (options.maxIter ?? 100); iterations++) {
+  for (; iterations < (options.maxIterations ?? 100); iterations++) {
     const ev = likelihood.evaluate(beta, aux)
     const sb = dgemv(S, p, p, beta)
     const g = Float64Array.from(ev.gradient, (v, i) => v - (sb[i] ?? 0))
@@ -938,7 +938,7 @@ export interface ExtendedHyper {
   /** The aux parameters (unconstrained scale): given for `fixed`, a start for `reml` (default the family's). */
   readonly aux: readonly number[] | undefined
   /** The most outer iterations (default 60). */
-  readonly maxIter: number
+  readonly maxIterations: number
   /** The solver of the inner fit: a `smoothSolvers` configuration, or undefined for the safeguarded Newton. */
   readonly solver: SpaceValue | undefined
 }
@@ -948,7 +948,7 @@ export const EXTENDED_DEFAULTS: ExtendedHyper = {
   method: 'reml',
   sp: undefined,
   aux: undefined,
-  maxIter: 60,
+  maxIterations: 60,
   solver: undefined,
 }
 
@@ -1169,7 +1169,7 @@ export function fitExtended(
 ): ExtendedFitResult {
   const result = runAlgorithm(extendedAlgorithm(model, hyper, key), {
     key,
-    maxSteps: hyper.maxIter,
+    maxSteps: hyper.maxIterations,
     ...traceTarget(options),
   })
   const state = result.state

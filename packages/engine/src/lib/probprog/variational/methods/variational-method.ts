@@ -178,6 +178,11 @@ export interface VariationalSpec {
   readonly knobs: Readonly<Record<string, Space>>
   /** Whether the method offers the `init` knob, the starts of the `inits` table (default true; `false` leaves it out). */
   readonly init?: boolean
+  /**
+   * The default of the `initScale` knob, the scale the guide starts at, for an objective with no signal where the guide has
+   * no mass (default the loop's 0.1).
+   */
+  readonly initScale?: number
   /** For a guide made by a function of the configuration: the knobs it reads (they key the guide's cache). */
   readonly guideKnobs?: readonly string[]
   /**
@@ -245,6 +250,9 @@ export function variationalKnobs(spec: VariationalSpec): DictSpace {
     ...(spec.init === false ? {} : initKnob),
     ...spec.knobs,
     ...loopKnobs,
+    ...(spec.initScale === undefined
+      ? {}
+      : { initScale: { ...loopKnobs['initScale'], default: spec.initScale } as Space }),
     ...diagnoseKnobs,
     ...optimiserKnobs,
   })

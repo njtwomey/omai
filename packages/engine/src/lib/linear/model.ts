@@ -109,7 +109,7 @@ export interface LinearModelHyper {
    * cannot minimise a non-smooth penalty.
    */
   readonly solver: LinearSolver | SpaceValue
-  readonly maxIter: number
+  readonly maxIterations: number
   /** Solver tolerance (default per solver). */
   readonly tol?: number
   /**
@@ -290,7 +290,7 @@ export function fitLinear(
       : solveGlm(problem, {
           ...(onStep === undefined ? {} : { onStep: stepped }),
           solver: typeof h.solver === 'string' ? chosen.solver : h.solver,
-          maxIter: h.maxIter,
+          maxIterations: h.maxIterations,
           ...(h.tol === undefined ? {} : { tol: h.tol }),
           ...(start === undefined ? {} : { start }),
           ...(options.key === undefined ? {} : { key: options.key }),
@@ -529,7 +529,7 @@ export function linearModelDefaults(hyper: Partial<LinearModelHyper>): LinearMod
     l1Ratio: hyper.l1Ratio ?? 0,
     fitIntercept: hyper.fitIntercept ?? true,
     solver: hyper.solver ?? 'auto',
-    maxIter: hyper.maxIter ?? 1000,
+    maxIterations: hyper.maxIterations ?? 1000,
     ...(hyper.tol === undefined ? {} : { tol: hyper.tol }),
     ...(hyper.penaltyFactor === undefined ? {} : { penaltyFactor: hyper.penaltyFactor }),
     ...(hyper.positive === undefined ? {} : { positive: hyper.positive }),
@@ -651,7 +651,7 @@ export function linearModel(hyper: Partial<LinearModelHyper> = {}): LinearModelE
     l1Ratio: 'number',
     fitIntercept: 'boolean',
     solver: 'any',
-    maxIter: 'number',
+    maxIterations: 'number',
     tol: 'number',
     penaltyFactor: 'any',
     positive: 'boolean',

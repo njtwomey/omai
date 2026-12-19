@@ -43,7 +43,7 @@ export interface AdaptiveGraphicalLassoOptions {
   /** The inner lasso tolerance (default 1e-4). */
   readonly enetTol?: number
   /** The sweep cap of each fit (default 100). */
-  readonly maxIter?: number
+  readonly maxIterations?: number
 }
 
 /** The state of {@link adaptiveGraphicalLassoAlgorithm}. */
@@ -125,7 +125,7 @@ export function adaptiveGraphicalLassoAlgorithm(
     graphicalLasso(s, penalty, {
       ...(options.tol === undefined ? {} : { tol: options.tol }),
       ...(options.enetTol === undefined ? {} : { enetTol: options.enetTol }),
-      maxIter: options.maxIter ?? 100,
+      maxIterations: options.maxIterations ?? 100,
       ...(start === undefined ? {} : { start: { covariance: start } }),
     })
   const ones = (): number[][] =>

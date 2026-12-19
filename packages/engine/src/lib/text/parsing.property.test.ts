@@ -70,7 +70,7 @@ describe('probabilistic parsing agrees with enumerating every parse', () => {
       ['a', 'b', 'b', 'a'],
       ['b', 'b'],
     ]
-    const { grammar: g } = trainPcfg(cnf, data, { maxIter: 30, tracer: rec })
+    const { grammar: g } = trainPcfg(cnf, data, { maxIterations: 30, tracer: rec })
     const ll = metricSeries(rec.run(), 'logLikelihood').values
     for (let i = 1; i < ll.length; i++) expect(ll[i] ?? 0).toBeGreaterThanOrEqual((ll[i - 1] ?? 0) - 1e-12)
     const sums = new Map<string, number>()

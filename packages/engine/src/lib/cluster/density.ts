@@ -995,19 +995,25 @@ function selectFinal(rows: readonly CondensedRow[], n: number, p: SelectProgress
     }
     return -1
   }
-  const labels = Array.from({ length: n }, (_, i) => clusterOf(i))
-  // The largest finite lambda among the points of each selected cluster scales the strength of membership.
-  const maxLambda = new Array<number>(chosen.length).fill(0)
-  for (let i = 0; i < n; i++) {
-    const l = lambdaOf.get(i) ?? 0
-    if (labels[i] !== undefined && (labels[i] as number) >= 0 && Number.isFinite(l))
-      maxLambda[labels[i] as number] = Math.max(maxLambda[labels[i] as number] ?? 0, l)
-  }
+  // The death of each cluster: the largest lambda among the rows it is the parent of, points and sub-clusters alike
+  // (scikit-learn's `max_lambdas`). It scales the strength of membership, so a row of a sub-cluster below a selected
+  // cluster, which left the tree later than that death, has strength 1.
+  const death = new Map<number, number>()
+  for (const [parent, , l] of rows) death.set(parent, Math.max(death.get(parent) ?? 0, l))
+  // A lone root (allowed only with `allowSingleCluster`) keeps the rows at least as deep as its deepest direct child, as
+  // scikit-learn does; the rest are noise.
+  const root = n
+  const loneRoot = chosen.length === 1 && chosen[0] === root
+  const rootDepth = death.get(root) ?? 0
+  const labels = Array.from({ length: n }, (_, i) => {
+    const c = clusterOf(i)
+    return loneRoot && c === 0 && !((lambdaOf.get(i) ?? 0) >= rootDepth) ? -1 : c
+  })
   const probabilities = labels.map((c, i) => {
     if (c < 0) return 0
-    const top = maxLambda[c] ?? 0
+    const top = death.get(chosen[c] ?? root) ?? 0
     const l = lambdaOf.get(i) ?? 0
-    return top > 0 ? Math.min(Number.isFinite(l) ? l : top, top) / top : 1
+    return top === 0 || !Number.isFinite(l) ? 1 : Math.min(l, top) / top
   })
   return { labels, probabilities, selected: chosen, stability }
 }
@@ -1045,6 +1051,10 @@ export interface HdbscanOptions {
   readonly minClusterSize?: number
   /** The core-distance neighbour count, itself included (default `minClusterSize`). */
   readonly minSamples?: number
+  /**
+   * Whether the root may be selected (default false). A lone root keeps, as scikit-learn does, only the rows at least
+   * as deep as its deepest direct child; the rest are noise.
+   */
   readonly allowSingleCluster?: boolean
   readonly metric?: MetricSlot
   readonly distanceOptions?: DistanceOptions
@@ -1704,7 +1714,7 @@ export interface MeanShiftHyper {
   /** The kernel bandwidth (`null`: {@link estimateBandwidth}). */
   readonly bandwidth: number | null
   readonly kernel: 'flat' | 'gaussian'
-  readonly maxIter: number
+  readonly maxIterations: number
   /** Give every row the nearest mode (`true`), or leave rows farther than a bandwidth from every mode unlabelled. */
   readonly clusterAll: boolean
 }
@@ -1738,7 +1748,7 @@ export const meanShift: EstimatorFactory<
   >({
     name: 'cluster/mean-shift',
     kind: 'clusterer',
-    defaults: { bandwidth: null, kernel: 'flat', maxIter: 300, clusterAll: true },
+    defaults: { bandwidth: null, kernel: 'flat', maxIterations: 300, clusterAll: true },
     // With `bandwidth: null` (estimated from the data, the default) the width is not a knob of the space.
     hyperSpace: (h) =>
       dict(
@@ -1747,7 +1757,7 @@ export const meanShift: EstimatorFactory<
           : { bandwidth: real(0.05, 10, { log: true, default: h.bandwidth, label: 'bandwidth' }) },
       ),
     algorithm: (data, h) => meanShiftAlgorithm(data.x, undefined, h.bandwidth ?? estimateBandwidth(data.x), h.kernel),
-    maxSteps: (h) => h.maxIter,
+    maxSteps: (h) => h.maxIterations,
     params: (s, data, h) => {
       const m = matrixView(data.x, 'meanShift')
       const bandwidth = h.bandwidth ?? estimateBandwidth(data.x)
@@ -1772,5 +1782,5 @@ export const meanShift: EstimatorFactory<
       ),
     verbs: (_p, _h, chain) => predictVerbs(chain),
   }),
-  { bandwidth: 'number', kernel: ['flat', 'gaussian'], maxIter: 'number', clusterAll: 'boolean' },
+  { bandwidth: 'number', kernel: ['flat', 'gaussian'], maxIterations: 'number', clusterAll: 'boolean' },
 )

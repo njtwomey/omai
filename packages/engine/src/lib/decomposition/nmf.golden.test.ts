@@ -2,13 +2,13 @@ import { goldenSuite } from '../../testing/suite.ts'
 import { type Tensor, tensor, toArray } from '../tensor/index.ts'
 import { type NmfLoss, type NmfSolver, nmf } from './nmf.ts'
 
-const fit = (inputs: readonly (Tensor | undefined)[], loss: NmfLoss, solver: NmfSolver, maxIter: number) => {
+const fit = (inputs: readonly (Tensor | undefined)[], loss: NmfLoss, solver: NmfSolver, maxIterations: number) => {
   const [x, w, h] = inputs as Tensor[]
   return nmf({
     nComponents: 3,
     betaLoss: loss,
     solver,
-    maxIter,
+    maxIterations,
     tol: 0,
     init: 'custom',
     wInit: toArray(w as Tensor) as number[][],

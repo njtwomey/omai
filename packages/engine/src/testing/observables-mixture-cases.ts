@@ -47,7 +47,7 @@ const named = {
   tol: 1e-3,
   regCovar: 1e-6,
   minMass: 1e-6,
-  maxIter: 100,
+  maxIterations: 100,
   nInit: 1,
   init: start,
 } as const

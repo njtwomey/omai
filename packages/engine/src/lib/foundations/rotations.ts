@@ -651,7 +651,7 @@ export interface KarcherMean {
  */
 export function karcherMean(
   quats: TensorLike,
-  options: { readonly weights?: TensorLike; readonly tol?: number; readonly maxIter?: number } = {},
+  options: { readonly weights?: TensorLike; readonly tol?: number; readonly maxIterations?: number } = {},
 ): KarcherMean {
   const [q] = promoteFloat(quats) as [Value]
   const qs = toArray(q) as number[][]
@@ -661,7 +661,7 @@ export function karcherMean(
   let mean: Rotation = rotationFromQuat(meanRotation(qs, options.weights))
   const steps: number[] = []
   const tol = options.tol ?? 1e-12
-  for (let it = 0; it < (options.maxIter ?? 100); it++) {
+  for (let it = 0; it < (options.maxIterations ?? 100); it++) {
     const step = [0, 0, 0]
     for (const [k, r] of rotations.entries()) {
       const rv = mean.inv().compose(r).asRotvec()

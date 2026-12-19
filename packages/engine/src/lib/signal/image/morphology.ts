@@ -623,10 +623,10 @@ const G3P = lut((b) => !((b[5] === true || b[6] === true || !b[3]) && b[4] === t
 
 /**
  * Morphological thinning (Guo and Hall 1989, skimage.morphology.thin): two sub-iterations of deletions by lookup
- * tables until no cell changes (or maxIter passes), leaving one-pixel-wide, topology-preserving curves.
+ * tables until no cell changes (or maxIterations passes), leaving one-pixel-wide, topology-preserving curves.
  *
  * @param x - Binary image `[H, W]`.
- * @param maxIter - Most passes (default until stable).
+ * @param maxIterations - Most passes (default until stable).
  * @returns A 0/1 image.
  * @concept skeletonization
  * @example
@@ -636,7 +636,7 @@ const G3P = lut((b) => !((b[5] === true || b[6] === true || !b[3]) && b[4] === t
  * toArray(image.thin([[0, 0, 0, 0, 0], [0, 1, 1, 1, 0], [0, 1, 1, 1, 0], [0, 1, 1, 1, 0], [0, 0, 0, 0, 0]])) // => [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 1, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]
  * ```
  */
-export function thin(x: TensorLike, maxIter: number = Number.POSITIVE_INFINITY): Tensor {
+export function thin(x: TensorLike, maxIterations: number = Number.POSITIVE_INFINITY): Tensor {
   const g = gridOf(x)
   if (g.shape.length !== 2) throw new OmaiError('shape', 'thin: images are [H, W]')
   const [h = 0, w = 0] = g.shape
@@ -645,7 +645,7 @@ export function thin(x: TensorLike, maxIter: number = Number.POSITIVE_INFINITY):
   const weights = [8, 4, 2, 16, 0, 1, 32, 64, 128]
   const at = (y: number, xx: number): number => (y < 0 || y >= h || xx < 0 || xx >= w ? 0 : (skel[y * w + xx] ?? 0))
   let count = skel.reduce((a, b) => a + b, 0)
-  for (let it = 0; it < maxIter; it++) {
+  for (let it = 0; it < maxIterations; it++) {
     const before = count
     for (const table of [G3, G3P]) {
       const code = new Uint8Array(h * w)

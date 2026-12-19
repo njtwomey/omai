@@ -41,7 +41,7 @@ export interface GaussianBpOptions {
   /** Stop when no mean changes by more than this (default 1e-12). */
   readonly tol?: number
   /** Iteration cap (default 500). */
-  readonly maxIter?: number
+  readonly maxIterations?: number
   readonly tracer?: Tracer
   readonly policy?: TracePolicy
 }
@@ -274,7 +274,7 @@ export function gaussianBpAlgorithm(
 export function gaussianBeliefPropagation(model: GaussianModel, options: GaussianBpOptions = {}): GaussianBpResult {
   const p = prepare(model, options.evidence ?? {})
   const result = runAlgorithm(gaussianBpAlgorithm(model, options), {
-    maxSteps: options.maxIter ?? 500,
+    maxSteps: options.maxIterations ?? 500,
     ...(options.tracer === undefined ? {} : { tracer: options.tracer }),
     ...(options.policy === undefined ? {} : { policy: options.policy }),
   })

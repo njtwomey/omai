@@ -21,7 +21,7 @@ learnGolden('kernelPlsAlgorithm against scikit-learn PLSRegression', 'kernel_met
           gamma: 1,
           nComponents: num(p, 'nComponents'),
           tol: 1e-15,
-          maxIter: 20000,
+          maxIterations: 20000,
         },
       ),
       { maxSteps: 50 },

@@ -104,7 +104,7 @@ describe('nearestCorrelation', () => {
   })
 
   it('stops at the sweep budget and still returns a valid matrix', () => {
-    const r = nearestCorrelation(CHAIN, { maxIter: 2 })
+    const r = nearestCorrelation(CHAIN, { maxIterations: 2 })
     expect(r.converged).toBe(false)
     expect(isCorrelationMatrix(r.matrix, 1e-10)).toBe(true)
   })

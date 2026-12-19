@@ -10,7 +10,6 @@ import {
   successiveEliminationChannels,
   trackAndStopChannels,
 } from './best-arm.ts'
-import { gittinsChannels } from './gittins.ts'
 import { grpoChannels } from './group-relative.ts'
 import { daggerChannels, maxEntIrlChannels } from './imitation.ts'
 import * as agents from './index.ts'
@@ -125,7 +124,6 @@ describeAlgorithmChannels([
     30,
   ),
   algorithmRow(() => agents.banditAlgorithm(coin(), ucb1(coin()), { pulls: 20 }), banditChannels, 30),
-  algorithmRow(() => agents.gittinsAlgorithm([1, 2], [1, 1]), gittinsChannels, 30),
   algorithmRow(() => agents.successiveEliminationAlgorithm(coin(), { sigma: 0.25 }), successiveEliminationChannels, 60),
   algorithmRow(() => agents.medianEliminationAlgorithm(coin(), { epsilon: 4 }), medianEliminationChannels, 60),
   algorithmRow(() => agents.lucbAlgorithm(coin(), { sigma: 0.25, epsilon: 0.5 }), lucbChannels, 60),

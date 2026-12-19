@@ -14,7 +14,7 @@ learnGolden('plsAlgorithm against scikit-learn cross decomposition', 'decomposit
         toArray(y as Tensor) as number[][],
         str(p, 'variant') as 'regression' | 'canonical' | 'cca',
         k,
-        { tol: 1e-13, maxIter: 5000 },
+        { tol: 1e-13, maxIterations: 5000 },
       ),
       { maxSteps: k },
     ).state

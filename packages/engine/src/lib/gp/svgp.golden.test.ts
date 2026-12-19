@@ -28,7 +28,7 @@ describe('svgp at its optimum against the dense variational free energy of the s
         optimiseKernel: false,
         optimiseInducing: false,
         optimiseLikelihood: false,
-        maxIter: 3,
+        maxIterations: 3,
       }
       const fitted = svgp(options).fit({ x, y }, { explain: false })
       expectMatches(fitted.params.elbo, out['bound'], c.rtol, c.atol, `${c.name} bound`)

@@ -75,7 +75,7 @@ describe('centiles of a Box-Cox Cole-Green fit to a CDC growth chart sample', ()
   const ages = flat(data.x).map((a) => [a / 12])
   const y = flat(data.y)
   const model = extendedModel(ages, y, families.gamlssExtended('bccg'), [[s(0, { k: 6 })], [s(0, { k: 3 })], []])
-  const fit = fitGamlss(model, { ...GAMLSS_DEFAULTS, method: 'fixed', sp: [1, 1], maxIter: 60 })
+  const fit = fitGamlss(model, { ...GAMLSS_DEFAULTS, method: 'fixed', sp: [1, 1], maxIterations: 60 })
   const grid = [[3], [8], [14], [19]]
   const levels = [0.03, 0.5, 0.97]
 

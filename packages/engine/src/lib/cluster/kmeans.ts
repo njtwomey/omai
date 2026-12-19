@@ -466,7 +466,7 @@ export interface KMeansHyper {
   /** The number of restarts from different initial centres; the lowest inertia wins (default 1; given centres run once). */
   readonly nInit: number
   /** The step budget (default 300). */
-  readonly maxIter: number
+  readonly maxIterations: number
   /** The tolerance on the squared centre shift, relative to the mean feature variance (default 1e-4). */
   readonly tol: number
 }
@@ -502,18 +502,18 @@ export const kMeans: EstimatorFactory<KMeansEstimator<KMeansHyper, LloydState>> 
   >({
     name: 'cluster/kmeans',
     kind: 'clusterer',
-    defaults: { nClusters: 8, init: 'k-means++', nInit: 1, maxIter: 300, tol: 1e-4 },
+    defaults: { nClusters: 8, init: 'k-means++', nInit: 1, maxIterations: 300, tol: 1e-4 },
     hyperSpace: (h) => dict({ nClusters: clusterCount(h.nClusters) }),
     algorithm: (data, h, key) =>
       lloydAlgorithm(data.x, initialCentres(data.x, h.nClusters, h.init, key), { tol: h.tol }),
-    maxSteps: (h) => h.maxIter,
+    maxSteps: (h) => h.maxIterations,
     restarts: { count: (h) => (typeof h.init === 'string' ? h.nInit : 1), better: (a, b) => a.inertia < b.inertia },
     params: (s, data) => kmeansParams(s.centres, data),
     channels: { fit: LLOYD_FIT, predict: CENTRE_PREDICT },
     chain: kmeansChain,
     verbs: (p, _h, chain) => kmeansVerbs(p, chain),
   }),
-  { nClusters: 'number', init: 'any', nInit: 'number', maxIter: 'number', tol: 'number' },
+  { nClusters: 'number', init: 'any', nInit: 'number', maxIterations: 'number', tol: 'number' },
 )
 
 /** Hyperparameters of {@link miniBatchKMeans}. */
@@ -525,7 +525,7 @@ export interface MiniBatchKMeansHyper {
   /** Rows per batch (default 1024). */
   readonly batchSize: number
   /** The number of batches, one per step (default 100). */
-  readonly maxIter: number
+  readonly maxIterations: number
   /**
    * The rows each step assigns: `'all'` (default; the state keeps the labels and inertia of all rows after every step) or
    * `'batch'` (only the batch, as scikit-learn does; those of all rows are found when a state is observed and at the end,
@@ -544,7 +544,7 @@ export interface MiniBatchKMeansHyper {
  * ```ts
  * import { miniBatchKMeans } from 'omai-engine/cluster'
  * const x = [[0, 0], [0, 1], [10, 0], [10, 1]]
- * const f = miniBatchKMeans({ nClusters: 2, init: [[0, 0], [10, 1]], batchSize: 4, maxIter: 5 }).fit({ x })
+ * const f = miniBatchKMeans({ nClusters: 2, init: [[0, 0], [10, 1]], batchSize: 4, maxIterations: 5 }).fit({ x })
  * f.params.labels // => [0, 0, 1, 1]
  * ```
  */
@@ -562,14 +562,14 @@ export const miniBatchKMeans: EstimatorFactory<KMeansEstimator<MiniBatchKMeansHy
     >({
       name: 'cluster/mini-batch-kmeans',
       kind: 'clusterer',
-      defaults: { nClusters: 8, init: 'k-means++', nInit: 1, batchSize: 1024, maxIter: 100, assign: 'all' },
+      defaults: { nClusters: 8, init: 'k-means++', nInit: 1, batchSize: 1024, maxIterations: 100, assign: 'all' },
       hyperSpace: (h) => dict({ nClusters: clusterCount(h.nClusters) }),
       algorithm: (data, h, key) =>
         miniBatchKMeansAlgorithm(data.x, initialCentres(data.x, h.nClusters, h.init, key), h.batchSize, {
           assign: h.assign,
-          batches: h.maxIter,
+          batches: h.maxIterations,
         }),
-      maxSteps: (h) => h.maxIter,
+      maxSteps: (h) => h.maxIterations,
       restarts: { count: (h) => (typeof h.init === 'string' ? h.nInit : 1), better: (a, b) => a.inertia < b.inertia },
       params: (s, data) => kmeansParams(s.centres, data),
       channels: { fit: LLOYD_FIT, predict: CENTRE_PREDICT },
@@ -581,7 +581,7 @@ export const miniBatchKMeans: EstimatorFactory<KMeansEstimator<MiniBatchKMeansHy
       init: 'any',
       nInit: 'number',
       batchSize: 'number',
-      maxIter: 'number',
+      maxIterations: 'number',
       assign: ['all', 'batch'],
     },
   )

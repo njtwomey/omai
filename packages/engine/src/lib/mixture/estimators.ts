@@ -149,7 +149,7 @@ export interface GaussianMixtureHyper {
   /** Added to every covariance diagonal (default 1e-6). */
   readonly regCovar: number
   /** The step budget, one EM iteration each (default 100). */
-  readonly maxIter: number
+  readonly maxIterations: number
   /** Restarts from different starts; the highest likelihood wins (default 1; given parameters run once). */
   readonly nInit: number
   /** The start: `kmeans` (default), `random` responsibilities, or given weights, means and covariances. */
@@ -204,7 +204,7 @@ export const gaussianMixture: EstimatorFactory<
       covarianceType: 'full',
       tol: 1e-3,
       regCovar: 1e-6,
-      maxIter: 100,
+      maxIterations: 100,
       nInit: 1,
       init: 'kmeans',
     },
@@ -223,7 +223,7 @@ export const gaussianMixture: EstimatorFactory<
         ),
         { covarianceType: h.covarianceType, regCovar: h.regCovar, tol: h.tol },
       ),
-    maxSteps: (h) => h.maxIter,
+    maxSteps: (h) => h.maxIterations,
     restarts: {
       count: (h) => (typeof h.init === 'string' ? h.nInit : 1),
       better: (a, b) => a.logLikelihood > b.logLikelihood,
@@ -240,7 +240,7 @@ export const gaussianMixture: EstimatorFactory<
     covarianceType: ['full', 'tied', 'diag', 'spherical'],
     tol: 'number',
     regCovar: 'number',
-    maxIter: 'number',
+    maxIterations: 'number',
     nInit: 'number',
     init: 'any',
   },
@@ -305,7 +305,7 @@ export interface BayesianMixtureHyper {
   readonly degreesOfFreedomPrior?: number
   readonly tol: number
   readonly regCovar: number
-  readonly maxIter: number
+  readonly maxIterations: number
   /** Restarts; the highest lower bound wins (default 1). */
   readonly nInit: number
   /** The initial responsibilities: `kmeans` (default) or `random`. */
@@ -358,7 +358,7 @@ export const bayesianGaussianMixture: EstimatorFactory<
       weightPrior: 'dirichlet_process',
       tol: 1e-3,
       regCovar: 1e-6,
-      maxIter: 100,
+      maxIterations: 100,
       nInit: 1,
       init: 'kmeans',
     },
@@ -380,7 +380,7 @@ export const bayesianGaussianMixture: EstimatorFactory<
         }),
         { weightPrior: h.weightPrior, covarianceType: h.covarianceType, regCovar: h.regCovar, tol: h.tol },
       ),
-    maxSteps: (h) => h.maxIter,
+    maxSteps: (h) => h.maxIterations,
     restarts: { count: (h) => h.nInit, better: (a, b) => a.lowerBound > b.lowerBound },
     params: (s, _data, h) => ({
       weights: expectedWeights(s.posterior),
@@ -400,7 +400,7 @@ export const bayesianGaussianMixture: EstimatorFactory<
     degreesOfFreedomPrior: 'number',
     tol: 'number',
     regCovar: 'number',
-    maxIter: 'number',
+    maxIterations: 'number',
     nInit: 'number',
     init: ['kmeans', 'random'],
   },

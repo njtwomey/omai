@@ -9,7 +9,7 @@
 
 import { OmaiError } from '../../base/index.ts'
 import { inv, slogdet } from '../../numerics/linalg/index.ts'
-import { foldIn, type Key, normal, uniform } from '../../random/index.ts'
+import { foldIn, type Key, uniform } from '../../random/index.ts'
 import { bool, dict, real } from '../../space/index.ts'
 import {
   add,
@@ -36,6 +36,7 @@ import type { Generated } from '../generator.ts'
 import type { Modifier } from '../recipes.ts'
 import type { TabularData } from '../schema/tabular.ts'
 import { columnsOf, mapColumns, reparameterised, requireTabular, withoutProgram } from './_shared.ts'
+import { withJitter } from './augment.ts'
 
 /** Options of {@link withLinearTransform}. */
 export interface LinearTransformOptions {
@@ -112,7 +113,8 @@ export interface InputJitterOptions {
  * Add independent Gaussian noise to the features, `x' = x + scale * z`, the errors-in-variables setting in which a
  * model sees noisy inputs while the target depends on the clean ones. The truth keeps the clean features
  * (`truth.latents.cleanX`) and its functions are those of the clean features, so the best prediction from the jittered
- * ones is worse than they say, by an amount the jitter sets.
+ * ones is worse than they say, by an amount the jitter sets. The noise is {@link withJitter}'s with an absolute deviation
+ * (`sd: scale`); this modifier adds the errors-in-variables truth.
  *
  * @param input - Data with a feature matrix and its truth.
  * @param options - The noise scale, the columns and the key.
@@ -133,11 +135,10 @@ export function withInputJitter<D extends TabularData>(input: Generated<D>, opti
   if (!(options.scale >= 0)) throw new OmaiError('value', 'withInputJitter: scale must be at least 0')
   const d = data.x.shape[1] ?? 1
   const cols = columnsOf(options.columns, d, 'withInputJitter')
-  const x2 = mapColumns(data.x, cols, (block) =>
-    add(block, mul(normal(options.key, block.shape), options.scale)),
-  ) as Tensor
+  // The noise is withJitter's, with an absolute deviation; what differs is the truth, which keeps the clean features.
+  const jittered = withJitter({ data, truth }, { sd: options.scale, columns: cols, key: options.key })
   return {
-    data: { ...data, x: x2 },
+    data: { ...data, x: jittered.data.x },
     truth: {
       ...withoutProgram(truth),
       latents: { ...(truth.latents ?? {}), cleanX: data.x },

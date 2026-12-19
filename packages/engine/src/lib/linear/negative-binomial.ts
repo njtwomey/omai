@@ -54,7 +54,7 @@ export interface NegativeBinomialHyper {
   readonly fitIntercept: boolean
   /** The solver for the coefficients at a given dispersion (default `'auto'`: IRLS). */
   readonly solver: LinearSolver | SpaceValue
-  readonly maxIter: number
+  readonly maxIterations: number
   readonly tol?: number
   /** The range searched for the dispersion when it is estimated (default 1e-4 to 20). */
   readonly alphaBounds: readonly [number, number]
@@ -98,7 +98,7 @@ export type NegativeBinomialEstimator = ObservableDirectEstimator<
  * An offset (log exposure) goes in `data.offset`. The coefficient table is conditional on the dispersion, as
  * `MASS::glm.nb`'s.
  *
- * @param hyper - `alpha` (number or `'mle'`), `link`, `fitIntercept`, `solver`, `maxIter`, `tol`, `alphaBounds`.
+ * @param hyper - `alpha` (number or `'mle'`), `link`, `fitIntercept`, `solver`, `maxIterations`, `tol`, `alphaBounds`.
  * @returns The estimator.
  * @index estimator Negative binomial regression with estimated dispersion, offset and a Poisson likelihood-ratio test.
  * @example
@@ -117,7 +117,7 @@ export function negativeBinomialRegression(hyper: Partial<NegativeBinomialHyper>
     link: ['identity', 'sqrt', 'log', 'logit', 'probit', 'cloglog', 'loglog', 'cauchit', 'inverse', 'inverseSquared'],
     fitIntercept: 'boolean',
     solver: 'any',
-    maxIter: 'number',
+    maxIterations: 'number',
     tol: 'number',
     alphaBounds: 'any',
   })
@@ -140,7 +140,7 @@ export function negativeBinomialRegression(hyper: Partial<NegativeBinomialHyper>
       link: hyper.link ?? 'log',
       fitIntercept: hyper.fitIntercept ?? true,
       solver: hyper.solver ?? 'auto',
-      maxIter: hyper.maxIter ?? 1000,
+      maxIterations: hyper.maxIterations ?? 1000,
       ...(hyper.tol === undefined ? {} : { tol: hyper.tol }),
       alphaBounds: hyper.alphaBounds ?? [1e-4, 20],
     },
@@ -183,7 +183,7 @@ function fitNegativeBinomial(
     alpha: 0,
     fitIntercept: h.fitIntercept,
     solver: h.solver,
-    maxIter: h.maxIter,
+    maxIterations: h.maxIterations,
     ...(h.tol === undefined ? {} : { tol: h.tol }),
   } as const
   let warm: { readonly coef: number[]; readonly intercept: number } | undefined

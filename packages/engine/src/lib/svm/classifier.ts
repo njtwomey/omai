@@ -92,7 +92,7 @@ export interface SvcHyper {
   readonly tol: number
   readonly selection: 'second-order' | 'first-order'
   /** The most steps (SMO pair updates over all the pairs of classes) a fit may take. */
-  readonly maxIter: number
+  readonly maxIterations: number
   /** Fit Platt probabilities by internal cross-validation as a last step (the C form only needs it for `predictProba`). */
   readonly probability: boolean
   /** The folds of the cross-validation behind the probabilities. */
@@ -585,7 +585,7 @@ export const svc: EstimatorFactory<
       coef0: 0,
       tol: 1e-3,
       selection: 'second-order',
-      maxIter: 200_000,
+      maxIterations: 200_000,
       probability: false,
       folds: 5,
       classWeight: null,
@@ -715,7 +715,7 @@ export const svc: EstimatorFactory<
         },
       }
     },
-    maxSteps: (h) => h.maxIter,
+    maxSteps: (h) => h.maxIterations,
     params: paramsOf,
     channels: { fit: SVC_FIT, predict: SVC_PREDICT },
     chain: svcChain,
@@ -760,7 +760,7 @@ export const svc: EstimatorFactory<
     coef0: 'number',
     tol: 'number',
     selection: ['second-order', 'first-order'],
-    maxIter: 'number',
+    maxIterations: 'number',
     probability: 'boolean',
     folds: 'number',
     classWeight: 'any',
@@ -792,7 +792,7 @@ export const nuSvc: EstimatorFactory<
   coef0: 'number',
   tol: 'number',
   selection: ['second-order', 'first-order'],
-  maxIter: 'number',
+  maxIterations: 'number',
   probability: 'boolean',
   folds: 'number',
   classWeight: 'any',

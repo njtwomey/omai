@@ -31,6 +31,7 @@ import {
 } from '../estimator/estimator.ts'
 import { classNamesOf, featureNamesOf, fitRunOptions } from '../estimator/explained.ts'
 import { innerFitOptions } from '../estimator/members.ts'
+import { checkOptions } from '../estimator/options.ts'
 import {
   fromView,
   hstackViews,
@@ -388,6 +389,7 @@ export function pipeline<const S extends readonly NamedStep[]>(
   steps: S,
   options: PipelineOptions = {},
 ): PipelineEstimator<FittedByName<S>> {
+  checkOptions('pipeline options', options, { cache: 'any', explainRows: 'number' })
   // The fitted models are kept by name, each made by its own step, which `with` changes but never replaces.
   return observableComposite(pipelineParts(steps, options)) as PipelineEstimator<FittedByName<S>>
 }
@@ -737,8 +739,7 @@ export type CompositeTransformerEstimator<H, N = Readonly<Record<string, Fitted>
  * Concatenate the outputs of several transformers fitted on the same input (sklearn.pipeline.FeatureUnion), with
  * optional weights; output feature names are prefixed with the transformer's name.
  *
- * @param transformers - Named transformers (`'drop'` to disable one).
- * @param options - Weights by name.
+ * @param hyper - The named transformers (`transformers`, `'drop'` to disable one) and their weights by name.
  * @returns The estimator.
  * @index estimator Concatenate the outputs of several transformers.
  * @example
@@ -746,15 +747,17 @@ export type CompositeTransformerEstimator<H, N = Readonly<Record<string, Fitted>
  * import { featureUnion } from 'omai-engine/learn'
  * import { minMaxScaler, standardScaler } from 'omai-engine/learn/preprocessing'
  * import { toArray } from 'omai-engine/tensor'
- * const u = featureUnion([['z', standardScaler()], ['m', minMaxScaler()]]).fit({ x: [[0], [2]] })
+ * const u = featureUnion({ transformers: [['z', standardScaler()], ['m', minMaxScaler()]] }).fit({ x: [[0], [2]] })
  * toArray(u.transform([[2]])) // => [[1, 1]]
  * u.featureNamesOut() // => ['z__x0', 'm__x0']
  * ```
  */
-export function featureUnion<const S extends FeatureUnionHyper['transformers']>(
-  transformers: S,
-  options: { readonly weights?: Readonly<Record<string, number>> } = {},
-): CompositeTransformerEstimator<FeatureUnionHyper, FittedByName<S>> {
+export function featureUnion<const S extends FeatureUnionHyper['transformers']>(hyper: {
+  readonly transformers: S
+  readonly weights?: Readonly<Record<string, number>>
+}): CompositeTransformerEstimator<FeatureUnionHyper, FittedByName<S>> {
+  checkOptions('feature-union options', hyper, { transformers: 'any', weights: 'any' })
+  const { transformers, ...options } = hyper
   const made: CompositeTransformerEstimator<FeatureUnionHyper> = observableComposite(
     featureUnionParts(transformers, options),
   )
@@ -891,6 +894,7 @@ export function columnTransformer<const S extends readonly ColumnSpec[]>(
   transformers: S,
   options: Partial<Omit<ColumnTransformerHyper, 'transformers'>> = {},
 ): CompositeTransformerEstimator<ColumnTransformerHyper, FittedByName<S> & { readonly remainder?: Fitted }> {
+  checkOptions('column-transformer options', options, { remainder: 'any', verboseFeatureNamesOut: 'boolean' })
   const made: CompositeTransformerEstimator<ColumnTransformerHyper> = observableComposite(
     columnTransformerParts(transformers, options),
   )

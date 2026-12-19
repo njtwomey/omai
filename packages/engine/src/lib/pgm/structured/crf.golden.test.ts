@@ -174,7 +174,7 @@ describe('CRF features, training and general CRFs', () => {
     const fit = P.fitCrf(data, {
       c2: 0.3,
       method: sgd({ learningRate: 0.2 }),
-      maxIter: 2000,
+      maxIterations: 2000,
       gradTol: 1e-7,
       tracer: rec,
     })
@@ -222,7 +222,7 @@ describe('CRF features, training and general CRFs', () => {
     expect(general.value).toBeCloseTo(linear.value + 0.1 * (0.16 + 0.04 + 0.49), 10)
     const bp = P.generalCrfObjective(crf, data, { c2: 0.1, inference: 'bp' })
     expect(bp.value).toBeCloseTo(general.value, 10)
-    const fit = P.fitGeneralCrf(crf, data, { c2: 0.1, maxIter: 3000, gradTol: 1e-7 })
+    const fit = P.fitGeneralCrf(crf, data, { c2: 0.1, maxIterations: 3000, gradTol: 1e-7 })
     expect(fit.converged).toBe(true)
     expect(
       Array.from(P.generalCrfObjective(fit.crf, data, { c2: 0.1 }).gradient).every((g) => Math.abs(g) < 1e-6),

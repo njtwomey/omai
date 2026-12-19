@@ -6,8 +6,8 @@ Generalised additive models: the terms of an additive predictor on the penalised
 
 - structure `channels.ts` (file): The typed channels of the additive models. `src/lib/gam/channels.ts:1` `omai-engine/gam`
 
-- function `centiles`: Fitted centile curves of a GAMLSS model at new covariates. `src/lib/gam/gamlss.ts:686` `omai-engine/gam`
-- function `gaic`: GAIC of a fitted GAMLSS: global deviance plus k times the effective degrees of freedom. `src/lib/gam/gamlss.ts:659` `omai-engine/gam`
+- function `centiles`: Fitted centile curves of a GAMLSS model at new covariates. `src/lib/gam/gamlss.ts:689` `omai-engine/gam`
+- function `gaic`: GAIC of a fitted GAMLSS: global deviance plus k times the effective degrees of freedom. `src/lib/gam/gamlss.ts:662` `omai-engine/gam`
 - function `s`: A smooth term of a GAM; te and ti sit beside it. `src/lib/gam/terms.ts:121` `omai-engine/gam`
 - function `waveletBasis`: The wavelet regression basis of a covariate, coarse to fine. `src/lib/gam/wavelet-basis.ts:68` `omai-engine/gam`
 

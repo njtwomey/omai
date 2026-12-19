@@ -7,7 +7,7 @@
  * median of the recent window. All state is numbers and two small tensors, so it serialises with the run.
  */
 
-import { medianOf } from '../../../sampling/diagnostics/_draws.ts'
+import { median as medianOf } from '../../../stats/quantiles.ts'
 import {
   concat,
   fromStorage,

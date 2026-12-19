@@ -4,7 +4,7 @@ import { type ObliqueMethod, type ObliqueOptions, obliqueRotation } from './obli
 
 /** A rotation leaves the order and signs of the factors free: the largest factor first, each column summing upwards. */
 function canonical(method: ObliqueMethod, a: Tensor, options: ObliqueOptions) {
-  const r = obliqueRotation(toArray(a) as number[][], method, { tol: 1e-9, maxIter: 5000, ...options })
+  const r = obliqueRotation(toArray(a) as number[][], method, { tol: 1e-9, maxIterations: 5000, ...options })
   const columns = r.pattern[0]?.map((_, j) => r.pattern.map((row) => row[j] as number)) ?? []
   const signs = columns.map((c) => (c.reduce((s, v) => s + v, 0) < 0 ? -1 : 1))
   const sizes = columns.map((c) => c.reduce((s, v) => s + v * v, 0))

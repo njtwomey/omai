@@ -30,7 +30,7 @@ learnGolden('Bayesian linear regression against numpy closed forms', 'linear/bay
   evidence: (inputs, p) => {
     const [phi, y] = inputs as [Tensor, Tensor]
     const start = { alpha: num(p, 'alpha'), beta: num(p, 'beta') }
-    const fit = maximiseEvidence(designOf(phi, y), start, { maxIter: num(p, 'iterations'), tol: 0 })
+    const fit = maximiseEvidence(designOf(phi, y), start, { maxIterations: num(p, 'iterations'), tol: 0 })
     return { alpha: fit.alpha, beta: fit.beta, gamma: fit.gamma }
   },
 })

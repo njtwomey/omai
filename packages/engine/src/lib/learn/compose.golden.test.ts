@@ -64,13 +64,13 @@ learnGolden('composition against sklearn.pipeline and sklearn.compose', 'learn/c
     return { transform: f.transform(z as Tensor), names: f.featureNamesOut().join(',') }
   },
   union: ([x, z]) => {
-    const f = featureUnion(
-      [
+    const f = featureUnion({
+      transformers: [
         ['z', standardScaler()],
         ['m', minMaxScaler()],
       ],
-      { weights: { m: 2 } },
-    ).fit({ x: x as Tensor })
+      weights: { m: 2 },
+    }).fit({ x: x as Tensor })
     return { transform: f.transform(z as Tensor) }
   },
   transformedTarget: ([x, y, z], p) => {

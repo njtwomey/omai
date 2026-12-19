@@ -132,7 +132,7 @@ describe('multiTaskRidge', () => {
       const other = multiTaskRidge({
         ...base,
         solver: smoothSolverConfig({ ...solver, gradTol: 1e-10 }),
-        maxIter: 2000,
+        maxIterations: 2000,
       }).fit(data)
       for (const [t, row] of closed.params.coef.entries()) close(other.params.coef[t] ?? [], row, digits)
     }

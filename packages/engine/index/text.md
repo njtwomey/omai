@@ -93,12 +93,12 @@ Subword tokenisation models, which split words into pieces from a learnt vocabul
 
 - function `bpeTokenize`: Encode one pre-tokenised word with a BPE model. `src/lib/text/subword/bpe.ts:839` `omai-engine/text/subword`
 - function `trainBpe`: Train a byte-pair-encoding tokeniser. `src/lib/text/subword/bpe.ts:483` `omai-engine/text/subword`
-- function `trainUnigram`: Train a Unigram model (unigramTrainingAlgorithm). `src/lib/text/subword/unigram.ts:738` `omai-engine/text/subword`
+- function `trainUnigram`: Train a Unigram model (unigramTrainingAlgorithm). `src/lib/text/subword/unigram.ts:724` `omai-engine/text/subword`
 - function `trainWordPiece`: Train a WordPiece vocabulary on word counts. `src/lib/text/subword/wordpiece.ts:216` `omai-engine/text/subword`
-- function `unigramTokenize`: The most probable segmentation of a pre-tokenised word. `src/lib/text/subword/unigram.ts:194` `omai-engine/text/subword`
+- function `unigramTokenize`: The most probable segmentation of a pre-tokenised word. `src/lib/text/subword/unigram.ts:195` `omai-engine/text/subword`
 - function `wordPieceTokenize`: Greedy longest-match-first WordPiece encoding of one word. `src/lib/text/subword/wordpiece.ts:178` `omai-engine/text/subword`
 
 - algorithm `bpeTokenizeAlgorithm`: BPE encoding of a word, merge by merge. `src/lib/text/subword/bpe.ts:673` `omai-engine/text/subword`
 - algorithm `bpeTrainingAlgorithm`: Train a BPE tokenizer. `src/lib/text/subword/bpe.ts:270` `omai-engine/text/subword`
-- algorithm `unigramTrainingAlgorithm`: Train a unigram language model. `src/lib/text/subword/unigram.ts:631` `omai-engine/text/subword`
+- algorithm `unigramTrainingAlgorithm`: Train a unigram language model. `src/lib/text/subword/unigram.ts:617` `omai-engine/text/subword`
 - algorithm `wordPieceAlgorithm`: WordPiece encoding of a word. `src/lib/text/subword/wordpiece.ts:119` `omai-engine/text/subword`

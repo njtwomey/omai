@@ -5,7 +5,7 @@
  * form. The reference enumerates every assignment of the rows to the groups, each a conjugate update.
  */
 
-import { lgammaOf } from '../../../message-passing/numerics/_scalar.ts'
+import { lgammaOf } from '../../../numerics/special/scalar.ts'
 import { foldIn, key, normal, uniform } from '../../../random/index.ts'
 import { dict, int, real } from '../../../space/index.ts'
 import { toFlat } from '../../../tensor/index.ts'

@@ -10,7 +10,7 @@ const fit = (
   affinityPropagation({
     damping: o['damping'] as number,
     preference: o['preference'] === undefined ? null : (o['preference'] as number),
-    maxIter: 400,
+    maxIterations: 400,
     convergenceIter: 20,
   }).fit({ x }, { key: key(0) }).params
 

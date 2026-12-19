@@ -6,9 +6,9 @@
  */
 
 import { minOf, OmaiError } from '../base/index.ts'
-import { labelValues, sortLabels } from '../metrics/_labels.ts'
 import { normalizedMutualInfoScore } from '../metrics/clustering.ts'
 import { rocAucScore } from '../metrics/curves.ts'
+import { labelValues, sortLabels } from '../metrics/labels.ts'
 import type { MetricInput } from '../metrics/metric.ts'
 import { lstsq } from '../numerics/linalg/index.ts'
 import { toFlat } from '../tensor/index.ts'

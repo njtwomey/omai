@@ -64,7 +64,7 @@ export const svgpViFitter: ViFitter = (target, request) => {
     optimiseKernel: false,
     optimiseInducing: false,
     optimiseLikelihood: false,
-    maxIter: request.steps,
+    maxIterations: request.steps,
   }).fit({ x: rows, y: tensor(y) }, { explain: false, key: makeKey(request.seed) })
   const latent = fitted.latent(rows)
   return {

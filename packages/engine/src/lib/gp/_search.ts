@@ -78,7 +78,7 @@ export interface SearchSpec {
   /** The solver, a value of `boundedSolvers.space` (default L-BFGS-B). */
   readonly solver?: SpaceValue
   /** The most iterations of one run. */
-  readonly maxIter: number
+  readonly maxIterations: number
 }
 
 /** A search as functions of its state. */
@@ -153,9 +153,11 @@ export function lbfgsbSearch(spec: SearchSpec): Search {
       const inner = alg.step(s.inner, ctx) as SearchInner
       const steps = (s.steps ?? 0) + 1
       const status = alg.done?.(inner, 0)
-      if (status === undefined && (inner.iterations ?? steps) < spec.maxIter) return { ...s, inner, steps }
+      if (status === undefined && (inner.iterations ?? steps) < spec.maxIterations) return { ...s, inner, steps }
       const why =
-        status === undefined ? `the cap of ${spec.maxIter} iterations reached` : alg.reason?.(inner, steps, status)
+        status === undefined
+          ? `the cap of ${spec.maxIterations} iterations reached`
+          : alg.reason?.(inner, steps, status)
       const ended: SearchPoint = {
         x: Array.from(inner.x),
         value: inner.value,

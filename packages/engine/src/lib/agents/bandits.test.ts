@@ -101,12 +101,13 @@ describe('adversarial, contextual and drifting bandits', () => {
 
   it('a constant step size tracks a non-stationary bandit better than sample averages (Exercise 2.5)', () => {
     const env = nonStationaryBandit.create()
-    const seeds = Array.from(toFlat(arange(32)))
+    const seeds = Array.from(toFlat(arange(64)))
     const lateReward = (agent: Parameters<typeof runBandit>[1]): number =>
       mean(seeds.map((seed) => mean(runBandit(env, agent, { pulls: 5000, seed }).rewards.slice(2500))))
-    // One run's gap is mostly noise (from -0.07 to 0.64 over seeds 0 to 31); the mean of 32 is about 0.12.
+    // One run's gap is mostly noise (a standard deviation of 0.2); over 256 seeds the mean is 0.155 with a standard error
+    // of 0.012, so the mean of 64 (standard error 0.025, 0.146 on these) clears the book's margin of 0.1.
     expect(lateReward(epsilonGreedyBandit(env, { alpha: 0.1 }))).toBeGreaterThan(
-      lateReward(epsilonGreedyBandit(env)) + 0.05,
+      lateReward(epsilonGreedyBandit(env)) + 0.1,
     )
   })
 })

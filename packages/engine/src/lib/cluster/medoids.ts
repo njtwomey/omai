@@ -160,7 +160,7 @@ export function pamBuild(d: ArrayLike<number>, n: number, k: number): number[] {
  * @param d - Dissimilarities `[n, n]`, flat row-major.
  * @param n - The number of rows.
  * @param k - Medoids.
- * @param maxIter - The most swaps (default 100).
+ * @param maxIterations - The most swaps (default 100).
  * @returns The medoid rows, the labels (indices into the medoids) and the cost.
  * @example
  * ```ts
@@ -172,11 +172,11 @@ export function pamSolve(
   d: ArrayLike<number>,
   n: number,
   k: number,
-  maxIter = 100,
+  maxIterations = 100,
 ): { readonly medoids: readonly number[]; readonly labels: number[]; readonly cost: number } {
   let medoids: readonly number[] = pamBuild(d, n, k)
   let { labels, cost } = assign(d, n, medoids)
-  for (let t = 0; t < maxIter; t++) {
+  for (let t = 0; t < maxIterations; t++) {
     const next = bestSwap(d, n, medoids)
     if (next === medoids) break
     medoids = next
@@ -303,7 +303,7 @@ export function pamAlgorithm(x: TensorLike, options: MedoidOptions): Algorithm<M
  */
 export function claraAlgorithm(
   x: TensorLike,
-  options: MedoidOptions & { readonly sampleSize?: number; readonly maxIter?: number; readonly samples?: number },
+  options: MedoidOptions & { readonly sampleSize?: number; readonly maxIterations?: number; readonly samples?: number },
 ): Algorithm<MedoidState, keyof ClaraChannels> {
   const { n, data } = distanceMatrix(x, options.metric ?? 'euclidean', options.distanceOptions)
   const k = options.nClusters
@@ -327,7 +327,7 @@ export function claraAlgorithm(
       const sub = new Float64Array(size * size)
       for (const [a, i] of sample.entries())
         for (const [b, j] of sample.entries()) sub[a * size + b] = data[i * n + j] ?? 0
-      const medoids = pamSolve(sub, size, k, options.maxIter ?? 100).medoids.map((i) => sample[i] ?? 0)
+      const medoids = pamSolve(sub, size, k, options.maxIterations ?? 100).medoids.map((i) => sample[i] ?? 0)
       const { labels, cost } = assign(data, n, medoids)
       // A first sample whose cost is not finite (overflowing distances) is kept, so that `done` and the tape see it:
       // no such cost is below the starting one, and the run would otherwise keep Number.MAX_VALUE to its end.
@@ -350,7 +350,7 @@ export interface KMedoidsHyper {
   readonly sampleSize: number | null
   /** CLARA's samples. */
   readonly samples: number
-  readonly maxIter: number
+  readonly maxIterations: number
   readonly metric: DistanceName | DistanceAlias
 }
 
@@ -408,7 +408,7 @@ export const kMedoids: EstimatorFactory<
   >({
     name: 'cluster/k-medoids',
     kind: 'clusterer',
-    defaults: { nClusters: 3, method: 'pam', sampleSize: null, samples: 5, maxIter: 100, metric: 'euclidean' },
+    defaults: { nClusters: 3, method: 'pam', sampleSize: null, samples: 5, maxIterations: 100, metric: 'euclidean' },
     hyperSpace: (h) =>
       dict({
         nClusters: clusterCount(h.nClusters),
@@ -419,12 +419,12 @@ export const kMedoids: EstimatorFactory<
         ? claraAlgorithm(data.x, {
             nClusters: h.nClusters,
             metric: h.metric,
-            maxIter: h.maxIter,
+            maxIterations: h.maxIterations,
             samples: h.samples,
             ...(h.sampleSize === null ? {} : { sampleSize: h.sampleSize }),
           })
         : pamAlgorithm(data.x, { nClusters: h.nClusters, metric: h.metric }),
-    maxSteps: (h) => (h.method === 'clara' ? h.samples : h.maxIter + h.nClusters),
+    maxSteps: (h) => (h.method === 'clara' ? h.samples : h.maxIterations + h.nClusters),
     params: (s, data, h) => {
       const m = matrixView(data.x, 'kMedoids')
       return {
@@ -444,7 +444,7 @@ export const kMedoids: EstimatorFactory<
     method: ['pam', 'clara'],
     sampleSize: 'number',
     samples: 'number',
-    maxIter: 'number',
+    maxIterations: 'number',
     metric: [
       'euclidean',
       'squaredEuclidean',

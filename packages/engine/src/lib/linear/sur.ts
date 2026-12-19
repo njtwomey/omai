@@ -42,7 +42,7 @@ export interface SurHyper {
   readonly equations: 'all' | readonly (readonly number[])[]
   readonly fitIntercept: boolean
   /** The number of feasible-GLS steps (default 1, Zellner's two-step); more iterate toward maximum likelihood. */
-  readonly maxIter: number
+  readonly maxIterations: number
   /** Stop when the coefficients change by less than this (default 1e-10). */
   readonly tol: number
 }
@@ -269,16 +269,16 @@ export interface SurVerbs {
   readonly score: (data: LearnData) => number
 }
 
-const DEFAULTS: SurHyper = { equations: 'all', fitIntercept: true, maxIter: 1, tol: 1e-10 }
+const DEFAULTS: SurHyper = { equations: 'all', fitIntercept: true, maxIterations: 1, tol: 1e-10 }
 
 /**
  * Seemingly unrelated regressions: `k` outputs, each regressed on its own subset of the features, estimated jointly by
  * feasible GLS with the error covariance across equations estimated from the residuals (Zellner's estimator for
- * `maxIter = 1`, iterated for more steps). The gain over separate least-squares fits comes from the correlation of the
+ * `maxIterations = 1`, iterated for more steps). The gain over separate least-squares fits comes from the correlation of the
  * errors and from the equations having different regressors; with identical regressors, or uncorrelated errors, the
  * two coincide. The exposition is the Wald table of all the coefficients, equation by equation.
  *
- * @param hyper - `equations` (feature columns per output), `fitIntercept`, `maxIter`, `tol`.
+ * @param hyper - `equations` (feature columns per output), `fitIntercept`, `maxIterations`, `tol`.
  * @returns The estimator; the targets are an `[n, k]` matrix.
  * @reference A. Zellner, An efficient method of estimating seemingly unrelated regressions and tests for aggregation
  * bias, JASA 57 (1962).
@@ -295,7 +295,7 @@ const DEFAULTS: SurHyper = { equations: 'all', fitIntercept: true, maxIter: 1, t
 export function sur(
   hyper: Partial<SurHyper> = {},
 ): LinearEstimator<SurHyper, SurState, SurParams, SurVerbs, SurFitChannels, OutputsPredictChannels> {
-  checkOptions('sur', hyper, { equations: 'any', fitIntercept: 'boolean', maxIter: 'number', tol: 'number' })
+  checkOptions('sur', hyper, { equations: 'any', fitIntercept: 'boolean', maxIterations: 'number', tol: 'number' })
   const paramsOf = (s: SurState, data: LearnData, h: SurHyper): SurParams => {
     const sys = systemOf(data, h)
     const sigma = s.iteration === 0 ? residualCovariance(sys, s.beta) : Float64Array.from(s.sigma.flat())
@@ -354,9 +354,9 @@ export function sur(
       name: 'sur',
       kind: 'regressor',
       defaults: DEFAULTS,
-      hyperSpace: (h) => dict({ maxIter: int(1, 50, { default: h.maxIter }) }),
+      hyperSpace: (h) => dict({ maxIterations: int(1, 50, { default: h.maxIterations }) }),
       algorithm: (data, h) => surAlgorithm(data, h),
-      maxSteps: (h) => h.maxIter,
+      maxSteps: (h) => h.maxIterations,
       params: paramsOf,
       chain: (par) => {
         // One row of coefficients per equation; a single equation answers [queries].

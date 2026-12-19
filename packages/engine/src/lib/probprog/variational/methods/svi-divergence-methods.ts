@@ -35,7 +35,9 @@ export const forwardKlSpec: VariationalSpec = {
 
 /**
  * The spec of `svi-cubo`: the `standard` guides with reparameterised draws and a density, the `cubo` estimator and its knobs
- * (the order and the particles).
+ * (the order and the particles). The guide starts broad (`initScale` 1): the weights of a guide at the loop's narrow 0.1
+ * have their mass in one draw, the bound's gradient pulls the guide to that draw and the fit collapses to a point (a mean
+ * of -79 against 0.44 on the normal-mean model).
  *
  * @concept variational-inference
  */
@@ -45,6 +47,7 @@ export const cuboSpec: VariationalSpec = {
   guides: { groups: ['standard'], where: (g) => g.bound !== 'none' && g.reparameterised },
   estimator: 'cubo',
   knobs: exposeKnobs(estimators.get('cubo'), ['order', 'numParticles']),
+  initScale: 1,
 }
 
 /**

@@ -131,7 +131,7 @@ describe('the bound at the closed-form optimum (a)', () => {
         optimiseKernel: false,
         optimiseInducing: false,
         optimiseLikelihood: false,
-        maxIter: 3,
+        maxIterations: 3,
       }).fit({ x, y }, { explain: false })
       expect(maxDiff(toFlat(fitted.predict(xs)), toFlat(reference.predict(xs)))).toBeLessThan(1e-6)
       expect(Math.abs(fitted.params.elbo - exact)).toBeLessThan(1e-6)
@@ -150,7 +150,7 @@ describe('the bound at the closed-form optimum (a)', () => {
       optimiseKernel: false,
       optimiseInducing: false,
       optimiseLikelihood: false,
-      maxIter: 600,
+      maxIterations: 600,
     }).fit({ x, y }, { explain: false })
     expect(maxDiff(toFlat(fitted.predict(xs)), toFlat(reference.predict(xs)))).toBeLessThan(1e-4)
     expect(maxDiff(toFlat(fitted.predictWithStd(xs).std), toFlat(reference.predictWithStd(xs).std))).toBeLessThan(1e-4)
@@ -164,14 +164,14 @@ describe('the bound at the closed-form optimum (a)', () => {
       inducing: 8,
       batch: 0,
       learningRate: 0.05,
-      maxIter: 1,
+      maxIterations: 1,
     }).fit(data, { explain: false, key: key(1) })
     const fitted = svgp({
       kernel: scaleKernel(rbfKernel({ lengthScale: 2 }), 1),
       inducing: 8,
       batch: 0,
       learningRate: 0.05,
-      maxIter: 400,
+      maxIterations: 400,
     }).fit(data, { explain: false, key: key(1) })
     const optimum = gpRegression({
       kernel: sumKernel(scaleKernel(rbfKernel({ lengthScale: 2 }), 1), whiteNoiseKernel({ noiseLevel: 0.1 })),
@@ -229,7 +229,7 @@ describe('a lower bound that tightens (b)', () => {
       inducing: 5,
       batch: 16,
       learningRate: 0.05,
-      maxIter: 150,
+      maxIterations: 150,
       optimiseKernel: false,
       optimiseLikelihood: false,
     }).fit({ x: rows, y: targets }, { explain: false, key: key(7) })
@@ -311,7 +311,7 @@ describe('a Bernoulli likelihood (d)', () => {
     optimiseKernel: false,
     optimiseInducing: false,
   }
-  const natural = svgp({ ...base, natural: true, naturalRate: 0.5, maxIter: 80 }).fit(
+  const natural = svgp({ ...base, natural: true, naturalRate: 0.5, maxIterations: 80 }).fit(
     { x: bx, y: by },
     { explain: false },
   )
@@ -342,7 +342,7 @@ describe('a Bernoulli likelihood (d)', () => {
   })
 
   it('is reached by Adam as by natural gradients: same bound, same mean (to 1e-3)', () => {
-    const adam = svgp({ ...base, natural: false, learningRate: 0.05, maxIter: 1500 }).fit(
+    const adam = svgp({ ...base, natural: false, learningRate: 0.05, maxIterations: 1500 }).fit(
       { x: bx, y: by },
       { explain: false },
     )
@@ -526,7 +526,7 @@ describe('fits with other likelihoods', () => {
       inducing: 12,
       batch: 30,
       learningRate: 0.05,
-      maxIter: steps,
+      maxIterations: steps,
       ...config,
     }).fit({ x: inputs, y: targets }, { explain: false, key: key(4) })
 
@@ -614,7 +614,7 @@ describe('the algorithm and the estimator', () => {
       inducing: 6,
       batch: 16,
       learningRate: 0.05,
-      maxIter: 120,
+      maxIterations: 120,
       kernel: scaleKernel(rbfKernel({ lengthScale: 2 }), 1),
     })
     const s = est.session(data, { key: key(1), logs: 'all' })
@@ -637,18 +637,20 @@ describe('the algorithm and the estimator', () => {
   })
 
   it('keeps what it is told to hold: the inducing inputs, the kernel and the likelihood', () => {
-    const _start = svgp({ inducing: 5, maxIter: 1 }).fit(data, { explain: false, key: key(2) })
+    const _start = svgp({ inducing: 5, maxIterations: 1 }).fit(data, { explain: false, key: key(2) })
     const held = svgp({
       inducing: 5,
-      maxIter: 20,
+      maxIterations: 20,
       optimiseInducing: false,
       optimiseKernel: false,
       optimiseLikelihood: false,
     }).fit(data, { explain: false, key: key(2) })
-    expect(held.params.z).toEqual(svgp({ inducing: 5, maxIter: 0 }).fit(data, { explain: false, key: key(2) }).params.z)
+    expect(held.params.z).toEqual(
+      svgp({ inducing: 5, maxIterations: 0 }).fit(data, { explain: false, key: key(2) }).params.z,
+    )
     expect(held.params.theta).toEqual(Array.from(toFlat(thetaOf(svgp().hyper.kernel))))
     expect(held.params.likelihood).toEqual(
-      svgp({ maxIter: 0 }).fit(data, { explain: false, key: key(2) }).params.likelihood,
+      svgp({ maxIterations: 0 }).fit(data, { explain: false, key: key(2) }).params.likelihood,
     )
   })
 
@@ -670,7 +672,7 @@ describe('the algorithm and the estimator', () => {
       natural: true,
       naturalRate: 0.2,
       learningRate: 0.05,
-      maxIter: 80,
+      maxIterations: 80,
       kernel: scaleKernel(rbfKernel({ lengthScale: 2 }), 1),
     }).fit(data, { explain: false, key: key(6) })
     const start = svgp({
@@ -679,7 +681,7 @@ describe('the algorithm and the estimator', () => {
       natural: true,
       naturalRate: 0.2,
       learningRate: 0.05,
-      maxIter: 1,
+      maxIterations: 1,
       kernel: scaleKernel(rbfKernel({ lengthScale: 2 }), 1),
     }).fit(data, { explain: false, key: key(6) })
     expect(fitted.params.elbo).toBeGreaterThan(start.params.elbo + 5)
@@ -687,7 +689,7 @@ describe('the algorithm and the estimator', () => {
   })
 
   it('revives from JSON and stops `converged` once the smoothed bound settles', () => {
-    const est = svgp({ inducing: 5, batch: 0, learningRate: 0.05, tol: 1e-6, maxIter: 3000 })
+    const est = svgp({ inducing: 5, batch: 0, learningRate: 0.05, tol: 1e-6, maxIterations: 3000 })
     const s = est.session(data, { key: key(2), logs: 'off' })
     s.advance()
     expect(s.status).toBe('converged')
@@ -707,7 +709,7 @@ describe('the algorithm and the estimator', () => {
       naturalRate: 0.5,
       optimiseKernel: false,
       optimiseInducing: false,
-      maxIter: 60,
+      maxIterations: 60,
     }
     const labels = Array.from(toFlat(data.y)).map((v) => (v > 0 ? 1 : 0))
     const a = svgp({ ...base, whiten: true }).fit({ x: data.x, y: labels }, { explain: false, key: key(1) })
@@ -716,7 +718,7 @@ describe('the algorithm and the estimator', () => {
   })
 
   it('offers the bound on any dataset as a verb', () => {
-    const fitted = svgp({ inducing: 5, batch: 0, maxIter: 30 }).fit(data, { explain: false, key: key(1) })
+    const fitted = svgp({ inducing: 5, batch: 0, maxIterations: 30 }).fit(data, { explain: false, key: key(1) })
     expect(Math.abs(fitted.bound(data) - fitted.params.elbo)).toBeLessThan(1e-9)
   })
 })

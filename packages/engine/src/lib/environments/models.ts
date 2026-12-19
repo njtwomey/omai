@@ -101,6 +101,9 @@ export interface ControlModel {
   readonly discreteActions?: readonly (readonly number[])[]
 }
 
+/** What {@link trajectoryDerivatives} and {@link rolloutModel} read of a model: its sizes, its step and its costs. */
+export type ModelSteps = Pick<ControlModel, 'stateSize' | 'actionSize' | 'dynamics' | 'cost' | 'terminalCost'>
+
 // The components of a state or action on its last axis, and back.
 const parts = (x: Value, n: number): Value[] =>
   Array.from({ length: n }, (_, i) => squeeze(sliceAxis(x, -1, i, i + 1), -1))
@@ -625,7 +628,7 @@ const blank = (T: number, r: number, c: number): number[][][] =>
  * ```
  */
 export function trajectoryDerivatives(
-  model: ControlModel,
+  model: ModelSteps,
   states: readonly (readonly number[])[],
   actions: readonly (readonly number[])[],
 ): TrajectoryDerivatives {
@@ -686,7 +689,7 @@ export function trajectoryDerivatives(
  * ```
  */
 export function rolloutModel(
-  model: ControlModel,
+  model: ModelSteps,
   state: readonly number[],
   actions: readonly (readonly number[])[],
 ): { readonly states: number[][]; readonly cost: number } {

@@ -18,7 +18,6 @@ Part of [agents](../agents.md).
 - function `empiricalMdp`: The count model of a transition dataset as a tabular MDP. `src/lib/agents/offline-tabular.ts:167` `omai-engine/agents`
 - function `exactReturnDistribution`: Exact return distributions of a small acyclic process under a policy. `src/lib/agents/distributional-td.ts:635` `omai-engine/agents`
 - function `fitDynamicsEnsemble`: Fit an ensemble of dynamics networks to transitions and return a control model. `src/lib/agents/learned-dynamics.ts:232` `omai-engine/agents`
-- function `gittinsIndex`: Gittins indices of Beta-Bernoulli arms. `src/lib/agents/gittins.ts:193` `omai-engine/agents`
 - function `groupAdvantages`: Group-relative advantages of GRPO: rewards standardised within each prompt's group. `src/lib/agents/group-relative.ts:85` `omai-engine/agents`
 - function `mirrorDescentPolicyStep`: One mirror-descent policy step on the advantages of a reward. `src/lib/agents/adversarial-imitation.ts:71` `omai-engine/agents`
 - function `returnDistribution`: Learned return distribution of a state-action pair. `src/lib/agents/distributional-td.ts:229` `omai-engine/agents`
@@ -40,7 +39,6 @@ Part of [agents](../agents.md).
 - algorithm `banditAlgorithm`: A bandit agent pulling arms, one pull per step. `src/lib/agents/bandits.ts:1411` `omai-engine/agents`
 - algorithm `daggerAlgorithm`: DAgger imitation learning. `src/lib/agents/imitation.ts:161` `omai-engine/agents`
 - algorithm `fictitiousSelfPlayAlgorithm`: Neural fictitious self-play. `src/lib/agents/multi-agent.ts:928` `omai-engine/agents`
-- algorithm `gittinsAlgorithm`: Gittins index of Bernoulli arms by bisection calibration. `src/lib/agents/gittins.ts:119` `omai-engine/agents`
 - algorithm `grpoAlgorithm`: GRPO: softmax policy trained with group-standardised advantages and a clipped step. `src/lib/agents/group-relative.ts:225` `omai-engine/agents`
 - algorithm `lucbAlgorithm`: LUCB best-arm identification. `src/lib/agents/best-arm.ts:584` `omai-engine/agents`
 - algorithm `maxEntIrlAlgorithm`: Maximum-entropy inverse reinforcement learning. `src/lib/agents/imitation.ts:811` `omai-engine/agents`

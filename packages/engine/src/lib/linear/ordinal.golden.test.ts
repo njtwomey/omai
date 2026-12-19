@@ -5,7 +5,7 @@ import { type OrdinalLink, type OrdinalMode, ordinal } from './ordinal.ts'
 
 const fitted = (mode: OrdinalMode) => (inputs: readonly unknown[], p: Parameters<typeof str>[0]) => {
   const [x, y] = inputs as [Tensor, Tensor]
-  const f = ordinal({ mode, link: str(p, 'link') as OrdinalLink, tol: 1e-11, maxIter: 200 }).fit({ x, y })
+  const f = ordinal({ mode, link: str(p, 'link') as OrdinalLink, tol: 1e-11, maxIterations: 200 }).fit({ x, y })
   const d = f.params.coef.length
   return {
     coef: f.params.coef,

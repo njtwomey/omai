@@ -728,7 +728,7 @@ export function spectralEmbeddingAlgorithm(
  *
  * @param g - The graph.
  * @param k - The number of eigenvectors (including the trivial one).
- * @param options - `tol` (default 1e-8), `maxIter` (default 10000), `weighted`, and the seed, key and tracing.
+ * @param options - `tol` (default 1e-8), `maxIterations` (default 10000), `weighted`, and the seed, key and tracing.
  * @returns The eigenvalues (ascending) and the eigenvectors `[n, k]` as columns, each with its largest-magnitude entry
  *   positive.
  * @throws OmaiError with code `convergence` when the iteration does not converge.
@@ -742,16 +742,20 @@ export function spectralEmbeddingAlgorithm(
 export function iterativeSpectralEmbedding(
   g: Graph,
   k: number,
-  options: { readonly tol?: number; readonly maxIter?: number; readonly weighted?: boolean } & GraphRunOptions = {},
+  options: {
+    readonly tol?: number
+    readonly maxIterations?: number
+    readonly weighted?: boolean
+  } & GraphRunOptions = {},
 ): { readonly values: Float64Array; readonly vectors: Tensor<'float64'> } {
-  const { tol, maxIter = 10000, weighted, ...run } = options
+  const { tol, maxIterations = 10000, weighted, ...run } = options
   const algorithm = spectralEmbeddingAlgorithm(g, k, {
     ...(tol === undefined ? {} : { tol }),
     ...(weighted === undefined ? {} : { weighted }),
   })
-  const result = runAlgorithm(algorithm, { ...run, maxSteps: maxIter })
+  const result = runAlgorithm(algorithm, { ...run, maxSteps: maxIterations })
   if (result.status !== 'converged') {
-    throw new OmaiError('convergence', `iterativeSpectralEmbedding: no convergence in ${maxIter} iterations`)
+    throw new OmaiError('convergence', `iterativeSpectralEmbedding: no convergence in ${maxIterations} iterations`)
   }
   const n = g.n
   const b = Float64Array.from(result.state.basis)

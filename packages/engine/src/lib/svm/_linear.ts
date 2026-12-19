@@ -78,7 +78,7 @@ export interface LinearSvcProblem extends SmoothProblem {
   readonly penalty: LinearPenalty
   /** The tolerance of `dcd` and `owlqn`; the smooth solvers have their own `gradTol`. */
   readonly tol: number
-  readonly maxIter: number
+  readonly maxIterations: number
 }
 
 /** One linear regression problem. */
@@ -90,7 +90,7 @@ export interface LinearSvrProblem extends SmoothProblem {
   readonly loss: LinearSvrLoss
   readonly epsilon: number
   readonly tol: number
-  readonly maxIter: number
+  readonly maxIterations: number
 }
 
 /** The primal objective of a classification problem at `w~`: the penalty plus the penalised losses. */

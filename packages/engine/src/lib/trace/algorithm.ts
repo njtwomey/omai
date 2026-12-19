@@ -297,6 +297,30 @@ export interface RunOptions {
   readonly conclude?: boolean | ((path: string) => boolean)
 }
 
+/** The tracing part of {@link RunOptions}: what a function that runs an algorithm passes on to the run. */
+export type TracingOptions = Partial<Pick<RunOptions, 'tracer' | 'policy' | 'parent'>>
+
+/**
+ * The tracing options of a call, with the ones not given left out (so they can be spread into the run's options under
+ * `exactOptionalPropertyTypes`).
+ *
+ * @param o - Options that may carry a tracer, a policy and a parent run.
+ * @returns The tracer, policy and parent that were given.
+ * @example
+ * ```ts
+ * import { recorder, tracingOf } from 'omai-engine/trace'
+ * Object.keys(tracingOf({})) // => []
+ * Object.keys(tracingOf({ tracer: recorder() })) // => ['tracer']
+ * ```
+ */
+export function tracingOf(o: TracingOptions): TracingOptions {
+  return {
+    ...(o.tracer === undefined ? {} : { tracer: o.tracer }),
+    ...(o.policy === undefined ? {} : { policy: o.policy }),
+    ...(o.parent === undefined ? {} : { parent: o.parent }),
+  }
+}
+
 /** The outcome of {@link runAlgorithm}. */
 export interface RunResult<S> {
   readonly state: S

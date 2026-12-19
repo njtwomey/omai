@@ -11,7 +11,7 @@ learnGolden('fastIcaDeflationAlgorithm against scikit-learn FastICA (deflation, 
       fastIcaDeflationAlgorithm(toArray(z as Tensor) as number[][], toArray(init as Tensor) as number[][], {
         fun: str(p, 'fun') as IcaContrast,
         tol: num(p, 'tol'),
-        maxIter: num(p, 'maxIter'),
+        maxIterations: num(p, 'maxIter'),
       }),
       { maxSteps: k },
     ).state

@@ -78,7 +78,7 @@ export interface InvCalHyper {
   readonly coef0: number
   readonly tol: number
   readonly selection: 'second-order' | 'first-order'
-  readonly maxIter: number
+  readonly maxIterations: number
 }
 
 /** The fitted parameters of {@link invCal}: plain JSON. */
@@ -234,7 +234,7 @@ export const invCal: EstimatorFactory<
       coef0: 0,
       tol: 1e-3,
       selection: 'second-order',
-      maxIter: 200_000,
+      maxIterations: 200_000,
     },
     hyperSpace: (h) =>
       dict({
@@ -265,7 +265,7 @@ export const invCal: EstimatorFactory<
       }
       return regressionAlgorithm<SvmPath | 'solver/pair'>('inv-cal', config, dualOf, false, h.tol)
     },
-    maxSteps: (h) => h.maxIter,
+    maxSteps: (h) => h.maxIterations,
     params: (s, data, h) => {
       const m = matrixView(data.x, WHO)
       const { bags, sizes, targets, tubes } = bagsOf(data, h)
@@ -330,6 +330,6 @@ export const invCal: EstimatorFactory<
     coef0: 'number',
     tol: 'number',
     selection: ['second-order', 'first-order'],
-    maxIter: 'number',
+    maxIterations: 'number',
   },
 )

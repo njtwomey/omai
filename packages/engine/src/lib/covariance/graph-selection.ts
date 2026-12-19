@@ -87,7 +87,7 @@ export interface PenaltySelectionOptions {
   /** The inner lasso tolerance (default 1e-4). */
   readonly enetTol?: number
   /** The sweep cap of the final fit (default 100); the cross-validation paths use a tenth of it, as scikit-learn. */
-  readonly maxIter?: number
+  readonly maxIterations?: number
 }
 
 /** One penalty of the path: its criterion and the full-data fit there. */
@@ -314,8 +314,8 @@ export function graphicalLassoSelectionAlgorithm(
     Array.from({ length: p }, (__, j) => m.data[i * p + j] ?? 0),
   )
   const method = options.method ?? 'cv'
-  const maxIter = options.maxIter ?? 100
-  const pathIter = Math.max(1, Math.floor(0.1 * maxIter))
+  const maxIterations = options.maxIterations ?? 100
+  const pathIter = Math.max(1, Math.floor(0.1 * maxIterations))
   const explicit = Array.isArray(options.alphas)
   const count = typeof options.alphas === 'number' ? options.alphas : method === 'cv' ? 4 : method === 'ebic' ? 15 : 20
   const minRatio = options.minRatio ?? (method === 'stars' ? 0.1 : 0.01)
@@ -339,7 +339,7 @@ export function graphicalLassoSelectionAlgorithm(
       const r = graphicalLasso(s, alpha, {
         tol,
         enetTol,
-        maxIter: sweeps,
+        maxIterations: sweeps,
         ...(warm === null ? {} : { start: { covariance: warm } }),
       })
       return r.precision.every((row) => row.every(Number.isFinite)) ? r : null
@@ -414,7 +414,7 @@ export function graphicalLassoSelectionAlgorithm(
         while (out === null && entries.length > 0) {
           const path = sortedEntries(entries)
           chosen = path[pick(method, path, beta).best]?.alpha ?? 0
-          out = fit(full, chosen, null, maxIter)
+          out = fit(full, chosen, null, maxIterations)
           if (out === null) {
             left.push(chosen)
             entries = entries.filter((e) => e.alpha !== chosen)
@@ -454,7 +454,7 @@ export function graphicalLassoSelectionAlgorithm(
       }
       const alpha = st.grid[st.cursor] ?? 0
       const warm = [...st.warm]
-      const base = fit(full, alpha, warm[0] ?? null, maxIter)
+      const base = fit(full, alpha, warm[0] ?? null, maxIterations)
       if (base !== null) warm[0] = base.covariance
       // The entry of this penalty, or null when the graphical lasso could not be fitted at it: such a penalty is left out.
       const entry = ((): PenaltyEntry | null => {
@@ -477,7 +477,12 @@ export function graphicalLassoSelectionAlgorithm(
           const count = Array.from({ length: p }, () => new Array<number>(p).fill(0))
           let fitted = 0
           for (const [b, idx] of st.subsamples.entries()) {
-            const r = fit(covarianceOfRows(idx.map((i) => rows[i] as number[])), alpha, warm[b + 1] ?? null, maxIter)
+            const r = fit(
+              covarianceOfRows(idx.map((i) => rows[i] as number[])),
+              alpha,
+              warm[b + 1] ?? null,
+              maxIterations,
+            )
             if (r === null) continue
             warm[b + 1] = r.covariance
             fitted++
@@ -737,7 +742,7 @@ export interface GraphicalLassoSelectionHyper {
   /** The duality-gap tolerance (default 1e-4), inner lasso tolerance (1e-4) and sweep cap (100). */
   readonly tol?: number
   readonly enetTol?: number
-  readonly maxIter?: number
+  readonly maxIterations?: number
 }
 
 /** The fitted parameters of the selection estimator: the covariance estimate and the penalty path. */
@@ -765,7 +770,7 @@ function optionsOf(h: GraphicalLassoSelectionHyper): PenaltySelectionOptions {
     ...(h.beta === undefined ? {} : { beta: h.beta }),
     ...(h.tol === undefined ? {} : { tol: h.tol }),
     ...(h.enetTol === undefined ? {} : { enetTol: h.enetTol }),
-    ...(h.maxIter === undefined ? {} : { maxIter: h.maxIter }),
+    ...(h.maxIterations === undefined ? {} : { maxIterations: h.maxIterations }),
   }
 }
 
@@ -804,7 +809,7 @@ export function graphicalLassoSelectionEstimator(
     beta: 'number',
     tol: 'number',
     enetTol: 'number',
-    maxIter: 'number',
+    maxIterations: 'number',
   })
   return observable<
     GraphicalLassoSelectionHyper,
@@ -823,7 +828,7 @@ export function graphicalLassoSelectionEstimator(
       method: hyper.method ?? 'cv',
       folds: hyper.folds ?? 5,
       shuffle: hyper.shuffle ?? false,
-      maxIter: hyper.maxIter ?? 100,
+      maxIterations: hyper.maxIterations ?? 100,
     },
     hyperSpace: (h) =>
       dict({

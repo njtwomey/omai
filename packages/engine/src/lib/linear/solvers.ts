@@ -137,7 +137,7 @@ export interface SolveOptions extends Partial<Pick<RunOptions, 'key' | 'tracer' 
    * refused for it.
    */
   readonly solver?: LinearSolver | SpaceValue
-  readonly maxIter?: number
+  readonly maxIterations?: number
   readonly tol?: number
   /** A warm start: coefficients (and intercept). */
   readonly start?: { readonly coef: ArrayLike<number>; readonly intercept: number }
@@ -297,7 +297,7 @@ export function solveGlmWith(problem: GlmDesignProblem, config: SpaceValue, opti
       record: () => s.record(),
     })
   const fit = fitGlm(factory, config, {
-    ...(options.maxIter === undefined ? {} : { maxSteps: options.maxIter }),
+    ...(options.maxIterations === undefined ? {} : { maxSteps: options.maxIterations }),
     key: resolveKey(options, 'solveGlmWith'),
     ...runOf(options),
     ...(onStep === undefined ? {} : { onStep: stepped }),
@@ -485,7 +485,7 @@ export function coordinateDescentSolve(
     }
     return state.objective / s
   })
-  const r = runAlgorithm(tracked.algorithm, { ...runOf(options), maxSteps: options.maxIter ?? 1000 })
+  const r = runAlgorithm(tracked.algorithm, { ...runOf(options), maxSteps: options.maxIterations ?? 1000 })
   const coef = Float64Array.from(r.state.x)
   return {
     coef,
@@ -656,7 +656,7 @@ function elasticNetIrlsAlgorithm(problem: GlmDesignProblem, options: SolveOption
         l1 > 0
           ? coordinateDescentSolve(working, (problem.alpha * s) / sumOf(ww), problem.l1Ratio, problem.fitIntercept, {
               tol: 1e-10,
-              maxIter: 1000,
+              maxIterations: 1000,
               start: { coef: state.coef, intercept: state.intercept },
               ...(problem.penaltyFactor === undefined ? {} : { penaltyFactor: problem.penaltyFactor }),
             })
@@ -739,7 +739,7 @@ export function quasiNewtonSolve(problem: GlmDesignProblem, options: SolveOption
     if (problem.fitIntercept) x0[d] = options.start.intercept
   }
   const history: number[] = []
-  const run = { ...runOf(options), maxIterations: options.maxIter ?? 1000, gradTol: options.tol ?? 1e-10 }
+  const run = { ...runOf(options), maxIterations: options.maxIterations ?? 1000, gradTol: options.tol ?? 1e-10 }
   const r =
     l1 > 0
       ? owlqn(f, x0, {
@@ -857,7 +857,7 @@ function smoothDescentSolve(problem: GlmDesignProblem, config: SpaceValue, optio
       })
     return { coef: Array.from(coefOf(state)), intercept: interceptOf(state), objective: state.value }
   })
-  const r = runAlgorithm(tracked.algorithm, { ...runOf(options), key: runKey, maxSteps: options.maxIter ?? 1000 })
+  const r = runAlgorithm(tracked.algorithm, { ...runOf(options), key: runKey, maxSteps: options.maxIterations ?? 1000 })
   return {
     coef: coefOf(r.state),
     intercept: interceptOf(r.state),
@@ -891,7 +891,7 @@ function irls(problem: GlmDesignProblem, options: SolveOptions): GlmSolution {
     previous = state
     return { coef: Array.from(state.coef), intercept: state.intercept, objective: state.objective }
   })
-  const r = runAlgorithm(tracked.algorithm, { ...runOf(options), maxSteps: options.maxIter ?? 100 })
+  const r = runAlgorithm(tracked.algorithm, { ...runOf(options), maxSteps: options.maxIterations ?? 100 })
   return {
     coef: r.state.coef,
     intercept: r.state.intercept,

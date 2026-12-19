@@ -132,7 +132,7 @@ export const cases: readonly ObservableCase[] = [
   }),
   estimatorCase(
     'miniBatchKMeans',
-    () => C.miniBatchKMeans({ nClusters: 3, init: start, batchSize: 6, maxIter: 8 }),
+    () => C.miniBatchKMeans({ nClusters: 3, init: start, batchSize: 6, maxIterations: 8 }),
     points,
     {
       randomSteps: true,
@@ -262,7 +262,7 @@ export const cases: readonly ObservableCase[] = [
     steps: 20,
     skip: { R3: greedyHierarchy },
   }),
-  estimatorCase('affinityPropagation', () => C.affinityPropagation({ maxIter: 30, convergenceIter: 5 }), points, {
+  estimatorCase('affinityPropagation', () => C.affinityPropagation({ maxIterations: 30, convergenceIter: 5 }), points, {
     startOnly: true,
     steps: 40,
   }),

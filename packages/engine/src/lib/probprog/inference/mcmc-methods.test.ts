@@ -9,7 +9,7 @@ import { type Config, session } from '../../trace/index.ts'
 import { analyse } from '../analysis.ts'
 import * as d from '../model/dists/index.ts'
 import { analyseSpec, defineModel } from '../model/index.ts'
-import { factor, sample } from '../primitives.ts'
+import { factor, observe, sample } from '../primitives.ts'
 import {
   barkerMethod,
   ellipticalSliceMethod,
@@ -79,6 +79,41 @@ const run = (
   const sd = Math.sqrt(x.reduce((a, v) => a + (v - mean) ** 2, 0) / (n - 1))
   return { mean, sd, status: s.status, post }
 }
+
+// F10: a fixed trajectory can sit near a period of a Gaussian target (mu ~ N(0, 1), y = 1 ~ N(mu, 1), posterior
+// N(0.5, 0.707)). With no jitter these (leapfrog steps, seed) cells were off by 10% to 63% (L 7 seed 2: sd 0.26; the
+// default L 10 on seed 2: sd 0.47); the default step size jitter of 0.5 puts every cell of L 2..16 on seeds 0..2 within 7%.
+describe('hmc and the resonance of a fixed trajectory', () => {
+  const gaussian = () => {
+    const mu = sample('mu', normal(0, 1))
+    observe('y', normal(mu, 1), 1)
+  }
+  const draws = (config: Config, seed: number): readonly number[] => {
+    const method = hmcMethod(gaussian)
+    const s = session(method, { config, steps: 20000, mode: 'eager', seed })
+    const post = method.posterior?.(s.state, s.config) as never
+    return Array.from((post as { draws: Record<string, { data: Float64Array }> }).draws['mu']?.data ?? [])
+  }
+  const error = (x: readonly number[]): number => {
+    const m = x.reduce((a, v) => a + v, 0) / x.length
+    const sd = Math.sqrt(x.reduce((a, v) => a + (v - m) ** 2, 0) / (x.length - 1))
+    return Math.max(Math.abs(m - 0.5), Math.abs(sd - Math.SQRT1_2)) / Math.SQRT1_2
+  }
+  const cells: readonly (readonly [number, number])[] = [
+    [7, 2],
+    [8, 1],
+    [10, 2],
+    [15, 1],
+  ]
+  const base = { numChains: 1, numWarmup: 500, numDraws: 2000 }
+  it('with no jitter, some step counts give a biased spread', () => {
+    const worst = Math.max(...cells.map(([numSteps, seed]) => error(draws({ ...base, numSteps, jitter: 0 }, seed))))
+    expect(worst).toBeGreaterThan(0.3)
+  })
+  it.each(cells)('with the default jitter, %i steps on seed %i match the posterior', (numSteps, seed) => {
+    expect(error(draws({ ...base, numSteps }, seed))).toBeLessThan(0.1)
+  })
+})
 
 describe('kernel methods on a conjugate model', () => {
   const cases: [string, (m: never) => ReturnType<typeof rwmMethod>, Config][] = [

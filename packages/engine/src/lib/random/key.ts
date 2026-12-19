@@ -141,6 +141,10 @@ function hashName(name: string): number {
  * Derive a key from a seed and a path of names and numbers. The same path always gives the same key, whatever else
  * has been drawn, which is how contexts give every part of a program its own reproducible randomness.
  *
+ * A name is hashed to 32 bits (FNV-1a) and folded in like a number, so a name and the number equal to its hash give
+ * the same key, and two names can collide in principle (one pair in about 2^32); paths in practice are short and
+ * chosen, so this does not arise, but a path must not mix names with numbers that could equal their hashes.
+ *
  * @param seed - The root seed.
  * @param path - Names (hashed) and non-negative integers below 2^32 (folded in directly).
  * @returns The derived key.

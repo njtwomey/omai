@@ -341,7 +341,7 @@ export interface ArdHyper {
   readonly thresholdLambda: number
   readonly tol: number
   /** The step budget (default 300). */
-  readonly maxIter: number
+  readonly maxIterations: number
   readonly fitIntercept: boolean
 }
 
@@ -363,7 +363,7 @@ const ARD_DEFAULTS: ArdHyper = {
   lambda2: 1e-6,
   thresholdLambda: 1e4,
   tol: 1e-3,
-  maxIter: 300,
+  maxIterations: 300,
   fitIntercept: true,
 }
 
@@ -374,7 +374,7 @@ const ARD_DEFAULTS: ArdHyper = {
  * standard deviation of a new target, noise included (`predict(X, return_std=True)`). A session adds one iteration per
  * step.
  *
- * @param hyper - The hyperpriors `alpha1`, `alpha2`, `lambda1`, `lambda2`, `thresholdLambda`, `tol`, `maxIter`, `fitIntercept`.
+ * @param hyper - The hyperpriors `alpha1`, `alpha2`, `lambda1`, `lambda2`, `thresholdLambda`, `tol`, `maxIterations`, `fitIntercept`.
  * @returns The estimator.
  * @index estimator Linear regression with a learnt precision per weight; irrelevant features are pruned.
  * @example
@@ -397,7 +397,7 @@ export function ardRegression(
     lambda2: 'number',
     thresholdLambda: 'number',
     tol: 'number',
-    maxIter: 'number',
+    maxIterations: 'number',
     fitIntercept: 'boolean',
   })
   return observable<
@@ -425,7 +425,7 @@ export function ardRegression(
           tol: h.tol,
           fitIntercept: h.fitIntercept,
         }),
-      maxSteps: (h) => h.maxIter,
+      maxSteps: (h) => h.maxIterations,
       params: (s, data, h) => ardCoefficients(s, designOf(data, 'ardRegression'), h.fitIntercept),
       channels: { fit: ARD_FIT, predict: STD_PREDICT },
       chain: (p) => stdChain(p.coef, p.intercept, 'ardRegression', (rows) => ardStd(p, rows)),

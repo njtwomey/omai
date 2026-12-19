@@ -5,7 +5,7 @@
  */
 
 import { OmaiError } from '../../base/index.ts'
-import { foldIn, type Key } from '../../random/index.ts'
+import { foldIn, type Key, uniform } from '../../random/index.ts'
 import { fromStorage, stack, type Tensor, type TensorLike } from '../../tensor/index.ts'
 import { acceptWith, checkStepSize } from '../_mcmc.ts'
 import {
@@ -70,6 +70,12 @@ export interface HMCOptions extends HamiltonianOptions {
   readonly numIntegrationSteps: number
   /** Keep each transition's trajectory in its info: positions, momenta and energies (default false). */
   readonly recordTrajectory?: boolean
+  /**
+   * Draw each transition's step size uniformly from stepSize * (1 - j, 1 + j) (Stan's `stepsize_jitter`, Neal 2011
+   * section 5.4.2), j in [0, 1), default 0. A fixed trajectory length can be near a period of the target (a Gaussian's
+   * in particular), where it moves the chain badly; varying the length per transition breaks that resonance.
+   */
+  readonly stepSizeJitter?: number
 }
 
 /**
@@ -170,16 +176,27 @@ export function hmcKernel(target: LogDensity, options: HMCOptions): HMCKernel {
   if (!(Number.isInteger(steps) && steps >= 1 && steps <= 100000)) {
     throw new OmaiError('value', 'hmcKernel: numIntegrationSteps must be an integer in [1, 100000]')
   }
+  const jitter = options.stepSizeJitter ?? 0
+  if (!(jitter >= 0 && jitter < 1)) throw new OmaiError('value', 'hmcKernel: stepSizeJitter must be in [0, 1)')
   const metric = euclideanMetric(options.inverseMassMatrix ?? 1, target.dim)
   const step = integrator(target, metric, options.integrator ?? 'velocityVerlet')
   const threshold = options.divergenceThreshold ?? 1000
   return {
     name: 'hmc',
     dim: target.dim,
-    config: { dim: target.dim, stepSize, numIntegrationSteps: steps, divergenceThreshold: threshold },
+    config: {
+      dim: target.dim,
+      stepSize,
+      numIntegrationSteps: steps,
+      divergenceThreshold: threshold,
+      ...(jitter === 0 ? {} : { stepSizeJitter: jitter }),
+    },
     init: (position) => hmcState(target, position),
     step: (key, state) => {
       const momentum = metric.sampleMomentum(foldIn(key, 0))
+      // This transition's step size, drawn independently of the state: each is a valid kernel, and so is the mix.
+      const eps =
+        jitter === 0 ? stepSize : stepSize * (1 + jitter * (2 * (uniform(foldIn(key, 2), [1]).data[0] ?? 0.5) - 1))
       let s = { position: state.position, momentum, logDensity: state.logDensity, grad: state.grad }
       const h0 = hamiltonian(s, metric)
       const record = options.recordTrajectory === true
@@ -187,7 +204,7 @@ export function hmcKernel(target: LogDensity, options: HMCOptions): HMCKernel {
       const energies: number[] = record ? [h0] : []
       let taken = 0
       while (taken < steps) {
-        s = step(s, stepSize)
+        s = step(s, eps)
         taken += 1
         if (record) {
           states.push(s)
@@ -208,7 +225,7 @@ export function hmcKernel(target: LogDensity, options: HMCOptions): HMCKernel {
           divergent: -delta > threshold,
           numSteps: taken,
           energy: accepted ? h1 : h0,
-          stepSize,
+          stepSize: eps,
           ...(record ? { trajectory: trajectoryOf(states, energies) } : {}),
         },
       }

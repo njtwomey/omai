@@ -1,10 +1,10 @@
-// The two SMO solvers of libsvm as traced algorithms over a dual's matrix: the one with a working pair chosen by maximal
-// violation (with shrinking), and its nu variant with a pair chosen within one class. `smo.ts` and `smo-nu.ts` are the
-// public faces (they take a problem as tensors, check it and call these); the steppable duals of `svm` call them
-// with a matrix view, so the Gram matrix is never copied into a signed one. Each step reads two columns of the matrix
-// and, for the second-order selection, one row; the numbers it computes are those of the dense formulation. Not exported
-// from the barrel.
-
+/**
+ * The two SMO solvers of libsvm as traced algorithms over a dual's matrix: the one with a working pair chosen by maximal
+ * violation (with shrinking), and its nu variant with a pair chosen within one class. `smo.ts` and `smo-nu.ts` are the
+ * faces that take a problem as tensors; the steppable duals of `svm` call these with a matrix view built by
+ * `smo-sources.ts`, so the Gram matrix is never copied into a signed one. Each step reads two columns of the matrix and,
+ * for the second-order selection, one row; the numbers it computes are those of the dense formulation.
+ */
 import { OmaiError } from '../base/index.ts'
 import type { TensorLike } from '../tensor/index.ts'
 import { type Algorithm, channels, toleranceStop } from '../trace/index.ts'
@@ -34,12 +34,24 @@ export interface SmoNuSource {
   readonly alpha0: TensorLike
 }
 
-/** Require labels +1 or -1, one per variable. */
+/** Require labels +1 or -1, one per variable. * @example
+ * ```ts
+ * import { checkLabels } from 'omai-engine/optim'
+ * checkLabels(Float64Array.from([1, -1]), 2, 'demo') // => undefined
+ * ```
+ */
 export function checkLabels(y: Float64Array, n: number, who: string): void {
   if (y.length !== n || y.some((v) => v !== 1 && v !== -1)) throw new OmaiError('value', `${who}: y must be +1 or -1`)
 }
 
-/** The source of a problem given as tensors: the vector and matrix checks of the public entry points, in their order. */
+/** The source of a problem given as tensors: the vector and matrix checks of the public entry points, in their order. * @example
+ * ```ts
+ * import { smoCore, smoSourceOf } from 'omai-engine/optim'
+ * import { runAlgorithm } from 'omai-engine/trace'
+ * const source = smoSourceOf({ Q: [[1, 0], [0, 1]], p: [-1, -1], y: [1, -1], C: 1 })
+ * runAlgorithm(smoCore(source, {}), { maxSteps: 50 }).status // => 'converged'
+ * ```
+ */
 export function smoSourceOf(problem: SmoProblem): SmoSource {
   const p = finiteVectorFrom(problem.p, 'p')
   const n = p.length
@@ -50,7 +62,14 @@ export function smoSourceOf(problem: SmoProblem): SmoSource {
   return { Q, p, y, C, alpha0: problem.alpha0 }
 }
 
-/** The source of a nu problem given as tensors. */
+/** The source of a nu problem given as tensors. * @example
+ * ```ts
+ * import { nuSmoCore, nuSvcStart, smoNuSourceOf } from 'omai-engine/optim'
+ * import { runAlgorithm } from 'omai-engine/trace'
+ * const source = smoNuSourceOf({ Q: [[1, 0], [0, 1]], p: [0, 0], y: [1, -1], C: 1, alpha0: nuSvcStart([1, -1], 0.5) })
+ * runAlgorithm(nuSmoCore(source, {}), { maxSteps: 50 }).status // => 'converged'
+ * ```
+ */
 export function smoNuSourceOf(problem: SmoNuProblem): SmoNuSource {
   const p = finiteVectorFrom(problem.p, 'p')
   const n = p.length
@@ -74,7 +93,14 @@ function objectiveOf(alpha: Float64Array, grad: Float64Array, p: Float64Array): 
   return objective
 }
 
-/** Sequential minimal optimisation of a source (see {@link smoAlgorithm}). */
+/** Sequential minimal optimisation of a source (see {@link smoAlgorithm}). * @example
+ * ```ts
+ * import { smoCore, svcSource } from 'omai-engine/optim'
+ * import { runAlgorithm } from 'omai-engine/trace'
+ * const K = Float64Array.from([1, 0, 0, 1])
+ * runAlgorithm(smoCore(svcSource(K, Float64Array.from([1, -1]), 1), {}), { maxSteps: 50 }).status // => 'converged'
+ * ```
+ */
 export function smoCore(source: SmoSource, options: SmoOptions): Algorithm<SmoState> {
   const { Q, p, y, C } = source
   const n = p.length
@@ -308,7 +334,15 @@ export function smoCore(source: SmoSource, options: SmoOptions): Algorithm<SmoSt
   }
 }
 
-/** Libsvm's Solver_NU over a source (see {@link nuSmoAlgorithm}). */
+/** Libsvm's Solver_NU over a source (see {@link nuSmoAlgorithm}). * @example
+ * ```ts
+ * import { nuSmoCore, nuSvcSource, nuSvcStart } from 'omai-engine/optim'
+ * import { runAlgorithm } from 'omai-engine/trace'
+ * const K = Float64Array.from([1, 0, 0, 1])
+ * const y = Float64Array.from([1, -1])
+ * runAlgorithm(nuSmoCore(nuSvcSource(K, y, nuSvcStart(y, 0.5)), {}), { maxSteps: 50 }).status // => 'converged'
+ * ```
+ */
 export function nuSmoCore(source: SmoNuSource, options: Pick<SmoOptions, 'tol'>): Algorithm<SmoState> {
   const { Q, p, y, C } = source
   const n = p.length

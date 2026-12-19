@@ -49,7 +49,7 @@ describe('Taxi', () => {
 
   it('solves the delivery task by value iteration', () => {
     const env = makeTaxi()
-    const solution = valueIteration(mdpFromEnv(env, 1), { maxIter: 1000 })
+    const solution = valueIteration(mdpFromEnv(env, 1), { maxIterations: 1000 })
     // At R with the passenger there, bound for G: pick up (-1), eight moves around the wall (-8), drop off (+20).
     const s = taxiEncode(0, 0, 0, 1)
     expect(solution.V[s]).toBe(20 - 9)

@@ -222,7 +222,7 @@ export interface NearestResult {
 /** Options of {@link nearestCorrelation}. */
 export interface NearestCorrelationFitOptions extends NearestCorrelationOptions {
   /** The most sweeps (default `100 p`, as statsmodels' `n_fact = 100`). */
-  readonly maxIter?: number
+  readonly maxIterations?: number
 }
 
 /**
@@ -250,7 +250,7 @@ export function nearestCorrelation(
   const p = input.length
   const threshold = options.threshold ?? 0
   const out = runAlgorithm(nearestCorrelationAlgorithm(input, options), {
-    maxSteps: options.maxIter ?? 100 * p,
+    maxSteps: options.maxIterations ?? 100 * p,
     ...traceTarget(options),
   })
   let matrix = out.state.y
@@ -350,7 +350,7 @@ export function nearestCovariance(
     options.method === 'nearest'
       ? nearestCorrelation(correlation, {
           threshold,
-          maxIter: Math.trunc(input.length * (options.nFact ?? 100)),
+          maxIterations: Math.trunc(input.length * (options.nFact ?? 100)),
           ...(options.tol === undefined ? {} : { tol: options.tol }),
           ...traceTarget(options),
         })

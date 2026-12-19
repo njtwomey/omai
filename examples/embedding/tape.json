@@ -8,7 +8,7 @@
       "label": "session",
       "config": {
         "perplexity": 30,
-        "maxIter": 300,
+        "maxIterations": 300,
         "earlyExaggeration": 12,
         "init": "pca",
         "method": "exact"
@@ -26,7 +26,7 @@
             "version": "0.1.17",
             "config": {
               "perplexity": 30,
-              "maxIter": 300,
+              "maxIterations": 300,
               "earlyExaggeration": 12,
               "init": "pca",
               "method": "exact"

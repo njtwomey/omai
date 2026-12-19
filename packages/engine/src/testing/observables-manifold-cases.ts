@@ -27,7 +27,7 @@ const d = distanceMatrix(x, 'euclidean').data
 
 // A layout that runs a fixed schedule of stochastic updates has no first-order measure to stop on.
 const epochs = 'it runs a fixed number of epochs of sampled updates: there is no stop test'
-const tsneHyper = { perplexity: 5, maxIter: 100, exaggerationIter: 25 }
+const tsneHyper = { perplexity: 5, maxIterations: 100, exaggerationIter: 25 }
 const pairs = () => M.pacmapPairs(x, key(0), { nNeighbors: 5 })
 const picked = () => M.trimapTriplets(x, key(0), { nInliers: 5, nOutliers: 3, nRandom: 2 })
 const trimap = (options: M.TrimapOptions) => {

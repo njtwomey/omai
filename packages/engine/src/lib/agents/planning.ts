@@ -186,7 +186,7 @@ export interface DynamicProgrammingOptions<O, S> {
   readonly toState?: (observation: O) => S
   /** Value-iteration tolerance (default 1e-10) and iteration cap. */
   readonly tol?: number
-  readonly maxIter?: number
+  readonly maxIterations?: number
 }
 
 function tabularPlanner<S, O, A>(
@@ -214,9 +214,9 @@ function tabularPlanner<S, O, A>(
         name === 'valueIteration'
           ? valueIteration(mdp, {
               tol: options.tol ?? 1e-10,
-              ...(options.maxIter === undefined ? {} : { maxIter: options.maxIter }),
+              ...(options.maxIterations === undefined ? {} : { maxIterations: options.maxIterations }),
             })
-          : policyIteration(mdp, options.maxIter === undefined ? {} : { maxIter: options.maxIter })
+          : policyIteration(mdp, options.maxIterations === undefined ? {} : { maxIterations: options.maxIterations })
       return { V: solution.V, policy: solution.policy, iterations: solution.iterations }
     },
     channels: { learn: {}, act: plannerActChannels },

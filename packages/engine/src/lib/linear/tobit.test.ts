@@ -83,7 +83,7 @@ describe('tobit', () => {
       smoothSolverConfig({ kind: 'bfgs', gradTol: 1e-10 }),
       smoothSolverConfig({ kind: 'lbfgs', gradTol: 1e-10, ftol: 1e-16 }),
     ]) {
-      const p = tobit({ lower: 0, solver, tol: 1e-8, maxIter: 3000 }).fit({ x, y }).params
+      const p = tobit({ lower: 0, solver, tol: 1e-8, maxIterations: 3000 }).fit({ x, y }).params
       expect(p.coef[0]).toBeCloseTo(reference.coef[0] ?? Number.NaN, 4)
       expect(p.intercept).toBeCloseTo(reference.intercept, 4)
       expect(p.sigma).toBeCloseTo(reference.sigma, 4)

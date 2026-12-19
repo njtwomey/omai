@@ -745,6 +745,14 @@ const rows: readonly (readonly [string, readonly number[], number])[] = [
   ['betainc', [50000000.0, 2.0, 0.99999994], 0.19914825578396267],
   ['betainc', [1000000000.0, 0.5, 0.999999998], 0.04550026087510828],
   ['betainc', [50000000.0, 0.5, 0.999999], 1.523932514806886e-23],
+  // Both shapes large, near the mean (F5): exactly 1/2 by symmetry, else the density integrated by mpmath at 40 digits
+  // (scipy.special.betainc is itself off here, by 2e-9 at the second row).
+  ['betainc', [1e14, 1e14, 0.5], 0.5],
+  ['betainc', [1e16, 1e16, 0.5], 0.5],
+  ['betainc', [1e17, 1e17, 0.5], 0.5],
+  ['betainc', [1e15, 3e15, 0.25], 0.5000000024278854],
+  ['betainc', [1e12, 3e12, 0.2500002], 0.8221944768088538],
+  ['betainc', [1e17, 1e17, 0.4999999999], 0.4643650343418054],
   ['stdtr', [100000000.0, -2.0], 0.022750133297953376],
   ['stdtr', [100000000.0, 0.5], 0.691462460723911],
   ['stdtr', [100000000.0, -1.0], 0.15865525514131068],

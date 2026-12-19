@@ -290,7 +290,7 @@ export const cases: readonly ObservableCase[] = [
   // estimators on the iterative base: a session of the fit
   estimatorCase('ardRegression', () => Lin.ardRegression(), regression, { kind: 'bayesian', steps: 200 }),
   estimatorCase('expectileRegressor', () => Lin.expectileRegressor({ tau: 0.9 }), regressionOne, { steps: 100 }),
-  estimatorCase('glsar', () => Lin.glsar({ order: 1, maxIter: 6 }), regressionOne, { steps: 100 }),
+  estimatorCase('glsar', () => Lin.glsar({ order: 1, maxIterations: 6 }), regressionOne, { steps: 100 }),
   estimatorCase('heteroscedasticRegressor', () => Lin.heteroscedasticRegressor({ method: 'fgls' }), regressionOne, {
     steps: 100,
   }),
@@ -408,7 +408,7 @@ export const cases: readonly ObservableCase[] = [
   ),
   estimatorCase(
     'linearModel:logistic-gradient',
-    () => Lin.linearModel({ family: 'binomial', alpha: 0.01, solver: { kind: 'gradient' }, maxIter: 50 }),
+    () => Lin.linearModel({ family: 'binomial', alpha: 0.01, solver: { kind: 'gradient' }, maxIterations: 50 }),
     binary,
   ),
   estimatorCase('linearModel:poisson', () => Lin.linearModel({ family: 'poisson', alpha: 0.01 }), counts),

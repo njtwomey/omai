@@ -810,7 +810,7 @@ export function fitHawkes(
   horizon: number,
   options: {
     readonly init?: { mu: number; alpha: number; beta: number }
-    readonly maxIter?: number
+    readonly maxIterations?: number
     readonly newtonIter?: number
     readonly polishBelow?: number
   } & TraceOptions = {},
@@ -822,7 +822,7 @@ export function fitHawkes(
   const init = options.init ?? { mu: rate / 2, alpha: rate / 2, beta: rate }
   const em = runAlgorithm(hawkesEmAlgorithm(ev, horizon, init), {
     ...traceOf(options),
-    maxSteps: options.maxIter ?? 5000,
+    maxSteps: options.maxIterations ?? 5000,
   })
   const nll = (logp: Value): Value => {
     const p = exp(logp)

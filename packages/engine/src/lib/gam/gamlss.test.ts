@@ -41,10 +41,24 @@ describe('GAMLSS algorithms', () => {
   const y = x.map((r, i) => mean(r[0] ?? 0) + Math.exp(logsd(r[0] ?? 0)) * (z[i] ?? 0))
   const model = extendedModel(x, y, families.gamlssExtended('normal'), [[s(0, { k: 8 })], [s(0, { k: 5 })]])
 
+  // A model that lists no linear predictors (known issue of the December 2026 review): RS ran no cycles and reported
+  // converged at its start; it now updates the coefficients as one block and reaches the CG fit.
+  it('fit by RS a model that lists no predictors, as CG does', () => {
+    const bare = { ...model, predictors: [] }
+    const hyper = { ...GAMLSS_DEFAULTS, method: 'fixed' as const, sp: [0.5, 2], maxIterations: 400, tol: 1e-13 }
+    // The algorithm itself (fitGamlss refits the coefficients at the end, which would hide a run that never moved).
+    const run = (m: typeof model, mode: GamlssMode) =>
+      runAlgorithm(gamlssAlgorithm(m, { ...hyper, mode }), { maxSteps: 400 }).state
+    const rs = run(bare, 'rs')
+    const cg = run(model, 'cg')
+    expect(rs.converged).toBe(true)
+    expect(rs.logLik).toBeCloseTo(cg.logLik, 6)
+  }, 120000)
+
   it('reach the same penalised maximum at fixed smoothing parameters', () => {
     const sp = [0.5, 2]
     const fits = MODES.map((mode) =>
-      fitGamlss(model, { ...GAMLSS_DEFAULTS, mode, method: 'fixed', sp, maxIter: 400, tol: 1e-13 }),
+      fitGamlss(model, { ...GAMLSS_DEFAULTS, mode, method: 'fixed', sp, maxIterations: 400, tol: 1e-13 }),
     )
     for (const fit of fits.slice(1)) {
       expect(fit.state.logLik).toBeCloseTo(fits[0]?.state.logLik ?? 0, 6)
@@ -182,7 +196,7 @@ describe('GAMLSS families on planted data', () => {
     const light = flat(normalDist(tensor(x.map((r) => mean(r[0] ?? 0))), tensor(x.map(() => 0.5))).sample(key(14)))
     const dfOf = (y: number[]): { df: number; err: number } => {
       const model = extendedModel(x, y, families.gamlssExtended('studentT'), [[s(0, { k: 8 })], [], []])
-      const fit = fitGamlss(model, { ...GAMLSS_DEFAULTS, mode: 'cg', maxIter: 150 })
+      const fit = fitGamlss(model, { ...GAMLSS_DEFAULTS, mode: 'cg', maxIterations: 150 })
       const pred = predictExtended(model, fit, x)
       return {
         df: Math.exp(pred.eta[2]?.[0] ?? 0),

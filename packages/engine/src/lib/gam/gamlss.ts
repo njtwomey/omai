@@ -95,7 +95,7 @@ export interface GamlssHyper extends ExtendedHyper {
 }
 
 /** The defaults of {@link GamlssHyper}. */
-export const GAMLSS_DEFAULTS: GamlssHyper = { ...EXTENDED_DEFAULTS, mode: 'newton', tol: 1e-8, maxIter: 100 }
+export const GAMLSS_DEFAULTS: GamlssHyper = { ...EXTENDED_DEFAULTS, mode: 'newton', tol: 1e-8, maxIterations: 100 }
 
 const LOG_LAMBDA = { lower: -20, upper: 25 } as const
 
@@ -294,9 +294,12 @@ export function gamlssAlgorithm(
   const reml = hyper.method === 'reml'
   const rs = hyper.mode === 'rs'
   const aux = hyper.aux ?? model.aux.map((a) => a.start)
-  const groups = rs
-    ? model.predictors.map((pr) => ({ from: pr.offset, to: pr.offset + pr.width }))
-    : [{ from: 0, to: p }]
+  // RS cycles over the linear predictors; a model that does not list them is updated as one block, as CG does (with
+  // no groups at all a step would change nothing and the fit would report converged at its start).
+  const groups =
+    rs && model.predictors.length > 0
+      ? model.predictors.map((pr) => ({ from: pr.offset, to: pr.offset + pr.width }))
+      : [{ from: 0, to: p }]
   // What a state holds besides the coefficients and the smoothing parameters, at one point.
   const summarise = (
     beta: Float64Array,
@@ -494,7 +497,7 @@ export function fitGamlss(
 ): GamlssFit {
   const result = runAlgorithm(gamlssAlgorithm(model, hyper, key), {
     key,
-    maxSteps: hyper.maxIter,
+    maxSteps: hyper.maxIterations,
     ...traceTarget(options),
   })
   const state = result.state

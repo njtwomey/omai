@@ -318,7 +318,7 @@ export interface MultinomialHyper {
   readonly alpha: number
   readonly fitIntercept: boolean
   readonly tol: number
-  readonly maxIter: number
+  readonly maxIterations: number
   /** How the likelihood is minimised: a value of `smoothSolvers.space` (default Newton, whose steps use the exact Hessian). */
   readonly solver: SpaceValue
 }
@@ -357,7 +357,7 @@ const MULTINOMIAL_DEFAULTS: MultinomialHyper = {
   alpha: 0,
   fitIntercept: true,
   tol: 1e-10,
-  maxIter: 100,
+  maxIterations: 100,
   solver: newtonAt(1e-10),
 }
 
@@ -485,7 +485,7 @@ function multinomialChain(p: MultinomialParams): Chain<ClassifierAnswers, ClassS
  * weights. A session adds one Newton step per iteration (`solver/objective`, `solver/gradient`,
  * `solver/coefficients`).
  *
- * @param hyper - `alpha`, `fitIntercept`, `tol`, `maxIter`.
+ * @param hyper - `alpha`, `fitIntercept`, `tol`, `maxIterations`.
  * @returns The estimator.
  * @index estimator Multinomial logistic (softmax) regression.
  * @example
@@ -512,7 +512,7 @@ export function multinomial(
     alpha: 'number',
     fitIntercept: 'boolean',
     tol: 'number',
-    maxIter: 'number',
+    maxIterations: 'number',
     solver: 'any',
   })
   return observable<
@@ -533,7 +533,7 @@ export function multinomial(
         dict({ alpha: real(0, Math.max(10, h.alpha), { default: h.alpha }), solver: smoothSolvers.space }),
       algorithm: (data, h, key) =>
         multinomialAlgorithm(multinomialProblemOf(data, 'multinomial').problem, { ...h, key, records: true }),
-      maxSteps: (h) => h.maxIter,
+      maxSteps: (h) => h.maxIterations,
       params: (s, data, h) => {
         const { problem, classes } = multinomialProblemOf(data, 'multinomial')
         return paramsOf(problem, classes, h, s)

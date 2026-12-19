@@ -108,7 +108,7 @@ export const cases: readonly ObservableCase[] = [
     kind: 'bayesian',
     failure: failureFixture(() => algorithmOf(G.sparseGp({ inducing: 4 }), hugeRegression)),
   }),
-  estimatorCase('svgp', () => G.svgp({ inducing: 4, batch: 6, learningRate: 0.05, maxIter: 60 }), regression, {
+  estimatorCase('svgp', () => G.svgp({ inducing: 4, batch: 6, learningRate: 0.05, maxIterations: 60 }), regression, {
     randomSteps: true,
     kind: 'bayesian',
   }),

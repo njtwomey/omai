@@ -327,7 +327,7 @@ export interface TobitHyper {
   readonly upper: number
   readonly fitIntercept: boolean
   readonly tol: number
-  readonly maxIter: number
+  readonly maxIterations: number
   /** How the likelihood is maximised: a value of `smoothSolvers.space` (default Newton). */
   readonly solver: SpaceValue
 }
@@ -362,7 +362,7 @@ const DEFAULTS: TobitHyper = {
   upper: Number.POSITIVE_INFINITY,
   fitIntercept: true,
   tol: 1e-8,
-  maxIter: 200,
+  maxIterations: 200,
   solver: newtonAt(1e-8),
 }
 
@@ -460,7 +460,7 @@ function censoredMean(par: TobitParams, eta: Float64Array): Tensor<'float64'> {
  * parametrisation). Without censoring the fit is ordinary least squares with the maximum-likelihood `sigma`. The
  * exposition is the Wald table of the slopes, the intercept and sigma.
  *
- * @param hyper - `lower`, `upper`, `fitIntercept`, `tol`, `maxIter`, `solver`.
+ * @param hyper - `lower`, `upper`, `fitIntercept`, `tol`, `maxIterations`, `solver`.
  * @returns The estimator.
  * @reference J. Tobin, Estimation of relationships for limited dependent variables, Econometrica 26 (1958);
  * R. Olsen, Note on the uniqueness of the maximum likelihood estimator for the Tobit model, Econometrica 46 (1978).
@@ -482,7 +482,7 @@ export function tobit(
     upper: 'number',
     fitIntercept: 'boolean',
     tol: 'number',
-    maxIter: 'number',
+    maxIterations: 'number',
     solver: 'any',
   })
   const who = 'tobit'
@@ -503,7 +503,7 @@ export function tobit(
       hyperSpace: () =>
         dict({ tol: real(1e-12, 1e-3, { log: true, default: DEFAULTS.tol }), solver: smoothSolvers.space }),
       algorithm: (data, h, key) => tobitAlgorithm(tobitProblemOf(data, h, who), { tol: h.tol, solver: h.solver, key }),
-      maxSteps: (h) => h.maxIter,
+      maxSteps: (h) => h.maxIterations,
       params: (s, data, h) => paramsOf(tobitProblemOf(data, h, who), h, s),
       channels: { fit: TOBIT_FIT, predict: CENSORED_PREDICT },
       chain: (par) => (x, step) => {

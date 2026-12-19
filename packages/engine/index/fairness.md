@@ -16,7 +16,7 @@ Fairness and bias: group, individual and intersectional fairness measures, bias 
 - function `detGreedyRerank`: Deterministic re-ranking to minimum shares. `src/lib/fairness/ranking.ts:201` `omai-engine/fairness`
 - function `exponentiatedGradientReduction`: Fair classification by reduction to a sequence of cost-sensitive problems. `src/lib/fairness/in-processing.ts:695` `omai-engine/fairness`
 - function `fairTopK`: FA*IR fair top-k re-ranking. `src/lib/fairness/ranking.ts:144` `omai-engine/fairness`
-- function `gridReduction`: Fair classification by a grid of multipliers, a port of fairlearn's GridSearch. `src/lib/fairness/in-processing.ts:952` `omai-engine/fairness`
+- function `gridReduction`: Fair classification by a grid of multipliers, a port of fairlearn's GridSearch. `src/lib/fairness/in-processing.ts:956` `omai-engine/fairness`
 - function `impossibilityAt`: Calibration and error-rate trade-off between groups. `src/lib/fairness/frontiers.ts:230` `omai-engine/fairness`
 - function `labelShiftSweep`: Fairness under label shift. `src/lib/fairness/dynamics.ts:316` `omai-engine/fairness`
 - function `learnFairRepresentation`: Learning fair representations. `src/lib/fairness/preprocessing.ts:689` `omai-engine/fairness`
@@ -35,4 +35,4 @@ Fairness and bias: group, individual and intersectional fairness measures, bias 
 - algorithm `exponentiatedGradientAlgorithm`: Fair classification by exponentiated gradient. `src/lib/fairness/in-processing.ts:653` `omai-engine/fairness`
 - algorithm `fairRepresentationAlgorithm`: Learn fair representations. `src/lib/fairness/preprocessing.ts:620` `omai-engine/fairness`
 - algorithm `gerryFairAlgorithm`: Fictitious play against rich subgroups. `src/lib/fairness/fair-classifiers.ts:753` `omai-engine/fairness`
-- algorithm `gridReductionAlgorithm`: Fair classification over a grid of multipliers. `src/lib/fairness/in-processing.ts:914` `omai-engine/fairness`
+- algorithm `gridReductionAlgorithm`: Fair classification over a grid of multipliers. `src/lib/fairness/in-processing.ts:918` `omai-engine/fairness`

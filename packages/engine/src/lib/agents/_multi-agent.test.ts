@@ -6,7 +6,7 @@ import {
   encodeObservation,
   reservoir,
   reservoirAdd,
-  reservoirSample,
+  reservoirDraws,
   sampleIndex,
   tabularQ,
 } from './_multi-agent.ts'
@@ -17,13 +17,13 @@ describe('reservoir sampling', () => {
     for (let i = 0; i < 1000; i++) r = reservoirAdd(r, i, foldIn(key(0), i))
     expect(r.size).toBe(100)
     expect(r.seen).toBe(1000)
-    const sample = reservoirSample(r, key(1), 2000)
+    const sample = reservoirDraws(r, key(1), 2000)
     let mean = 0
     for (const x of sample) mean += x / sample.length
     expect(Math.abs(mean - 500)).toBeLessThan(80)
     const small = reservoirAdd(reservoir<number>(2), 7, key(0))
-    expect(reservoirSample(small, key(0), 3)).toEqual([7, 7, 7])
-    expect(() => reservoirSample(reservoir(2), key(0), 1)).toThrow(/empty/)
+    expect(reservoirDraws(small, key(0), 3)).toEqual([7, 7, 7])
+    expect(() => reservoirDraws(reservoir(2), key(0), 1)).toThrow(/empty/)
   })
 })
 

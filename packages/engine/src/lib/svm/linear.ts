@@ -97,7 +97,7 @@ interface InTurn<P> {
   readonly problems: readonly P[]
   readonly table: ModeTable<P, VectorParams>
   readonly solver: SpaceValue
-  readonly maxIter: number
+  readonly maxIterations: number
   readonly width: number
   readonly primal: (problem: P, w: ArrayLike<number>) => number
 }
@@ -132,7 +132,7 @@ function inTurn<P>(spec: InTurn<P>): Algorithm<LinearSvmState> {
   }
   return {
     name: spec.name,
-    config: { problems: problems.length, solver: solver as never, maxIter: spec.maxIter },
+    config: { problems: problems.length, solver: solver as never, maxIterations: spec.maxIterations },
     schema: channelSchema(LINEAR_SVM_SOLVER, { omit: [measure === 'violation' ? 'gradNorm' : 'violation'] }),
     init: (key) => ({
       problem: 0,
@@ -156,7 +156,7 @@ function inTurn<P>(spec: InTurn<P>): Algorithm<LinearSvmState> {
       const bad =
         status === 'diverged' || status === 'failed' || status === 'stopped' ? status : divergedIfNotFinite(objective)
       const solved = bad !== undefined || status !== undefined
-      const capped = !solved && steps >= spec.maxIter
+      const capped = !solved && steps >= spec.maxIterations
       const stationarity = measureOf(alg, inner, steps)
       const at = stationarity === undefined ? {} : { stationarity }
       const base = { inner, steps, weights, objective, ...at }
@@ -182,7 +182,7 @@ function inTurn<P>(spec: InTurn<P>): Algorithm<LinearSvmState> {
     },
     done: (s) => (s.finished ? (s.lost ?? (s.capped ? 'completed' : 'converged')) : undefined),
     reason: (s, _t, status) => {
-      if (status === 'completed') return `a problem reached the cap of ${spec.maxIter} steps`
+      if (status === 'completed') return `a problem reached the cap of ${spec.maxIterations} steps`
       if (s.lost !== undefined) return s.why ?? 'the objective left the finite numbers'
       return problems.length === 1 ? s.why : `every one of the ${problems.length} problems solved by its stop test`
     },
@@ -234,7 +234,7 @@ export interface LinearSvcHyper {
    */
   readonly tol: number
   /** The cap on the steps of each binary problem (default 1000). */
-  readonly maxIter: number
+  readonly maxIterations: number
   readonly fitIntercept: boolean
   /** The value of the constant feature that carries the intercept: a larger one penalises the intercept less (default 1). */
   readonly interceptScaling: number
@@ -314,7 +314,7 @@ function svcProblems(
       loss: h.loss,
       penalty: h.penalty,
       tol: h.tol,
-      maxIter: h.maxIter,
+      maxIterations: h.maxIterations,
     }
     return problem as LinearSvcProblem
   })
@@ -441,7 +441,7 @@ export const linearSvc: EstimatorFactory<
       loss: 'squaredHinge',
       penalty: 'l2',
       tol: 1e-4,
-      maxIter: 1000,
+      maxIterations: 1000,
       fitIntercept: true,
       interceptScaling: 1,
       classWeight: null,
@@ -461,14 +461,14 @@ export const linearSvc: EstimatorFactory<
         problems,
         table: linearSvcSolvers,
         solver: svcSolverOf(h),
-        maxIter: h.maxIter,
+        maxIterations: h.maxIterations,
         width: design.width,
         primal: svcPrimal,
       })
     },
     maxSteps: (h, data) => {
       const k = new Set(targetVector(data.y ?? [], WHO_SVC)).size
-      return h.maxIter * (k === 2 ? 1 : k)
+      return h.maxIterations * (k === 2 ? 1 : k)
     },
     params: (s, data, h) => {
       const m = matrixView(data.x, WHO_SVC)
@@ -491,7 +491,7 @@ export const linearSvc: EstimatorFactory<
     loss: ['hinge', 'squaredHinge'],
     penalty: ['l1', 'l2'],
     tol: 'number',
-    maxIter: 'number',
+    maxIterations: 'number',
     fitIntercept: 'boolean',
     interceptScaling: 'number',
     classWeight: 'any',
@@ -510,7 +510,7 @@ export interface LinearSvrHyper {
   readonly loss: LinearSvrLoss
   /** The stopping tolerance of `dcd` (default 1e-4); the solvers of `smoothSolvers` stop at their own `gradTol`. */
   readonly tol: number
-  readonly maxIter: number
+  readonly maxIterations: number
   readonly fitIntercept: boolean
   readonly interceptScaling: number
   /** How the problem is fitted: a value of `linearSvrSolvers.space` (`dcd` by default). */
@@ -550,7 +550,7 @@ function svrProblem(data: LearnData, h: LinearSvrHyper): LinearSvrProblem {
     loss: h.loss,
     epsilon: h.epsilon,
     tol: h.tol,
-    maxIter: h.maxIter,
+    maxIterations: h.maxIterations,
   }
   return problem as LinearSvrProblem
 }
@@ -597,7 +597,7 @@ function svrChain(p: LinearSvrParams): Chain<RegressorAnswers, LinearPredictChan
  * ```ts
  * import { linearSvr } from 'omai-engine/svm'
  * import { toFlat } from 'omai-engine/tensor'
- * const fitted = linearSvr({ C: 100, tol: 1e-8, maxIter: 5000 }).fit({ x: [[0], [1], [2], [3]], y: [1, 3, 5, 7] })
+ * const fitted = linearSvr({ C: 100, tol: 1e-8, maxIterations: 5000 }).fit({ x: [[0], [1], [2], [3]], y: [1, 3, 5, 7] })
  * toFlat(fitted.predict([[4]])).map((v) => Math.round(v)) // => [9]
  * ```
  */
@@ -629,7 +629,7 @@ export const linearSvr: EstimatorFactory<
       epsilon: 0,
       loss: 'epsilonInsensitive',
       tol: 1e-4,
-      maxIter: 1000,
+      maxIterations: 1000,
       fitIntercept: true,
       interceptScaling: 1,
       solver: solverConfigOf(linearSvrSolvers, { kind: 'dcd' }),
@@ -649,12 +649,12 @@ export const linearSvr: EstimatorFactory<
         problems: [problem],
         table: linearSvrSolvers,
         solver: h.solver,
-        maxIter: h.maxIter,
+        maxIterations: h.maxIterations,
         width: problem.design.width,
         primal: svrPrimal,
       })
     },
-    maxSteps: (h) => h.maxIter,
+    maxSteps: (h) => h.maxIterations,
     params: (s, data, h) => {
       const design = linearDesign(
         new Float64Array(0),
@@ -694,7 +694,7 @@ export const linearSvr: EstimatorFactory<
     epsilon: 'number',
     loss: ['epsilonInsensitive', 'squaredEpsilonInsensitive'],
     tol: 'number',
-    maxIter: 'number',
+    maxIterations: 'number',
     fitIntercept: 'boolean',
     interceptScaling: 'number',
     solver: 'any',

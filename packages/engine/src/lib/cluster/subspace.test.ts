@@ -29,7 +29,7 @@ describe('sparseSubspaceClustering', () => {
   })
 
   it('records the coefficients becoming sparse as the objective falls', () => {
-    const f = sparseSubspaceClustering({ nClusters: 3, maxIter: 100 })
+    const f = sparseSubspaceClustering({ nClusters: 3, maxIterations: 100 })
       .withObservables({ fit: { 'solver/nonzeros': true, 'solver/coefficients': true, 'solver/objective': true } })
       .fit({ x })
     const nonzeros = toFlat(f.observed['solver/nonzeros'].values)

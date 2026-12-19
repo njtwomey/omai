@@ -9,7 +9,7 @@ learnGolden('linear mixed models against statsmodels MixedLM', 'linear/mixed', {
       reml: num(p, 'reml') === 1,
       randomSlopes: num(p, 'slope') === 1 ? [0] : [],
       tol: 1e-8,
-      maxIter: 300,
+      maxIterations: 300,
     }).fit({ x, y })
     const q = f.params.randomNames.length
     return {

@@ -126,7 +126,7 @@ describe('svgd', () => {
       grad: (x) => [-((x[0] ?? 0) - 2) / 0.25],
     })
     const start = Array.from(normal(key(10), [40]).data, (v) => [v])
-    const r = svgd(t, start, { stepSize: 0.05, maxIter: 1500, optimizer: 'adagrad' })
+    const r = svgd(t, start, { stepSize: 0.05, maxIterations: 1500, optimizer: 'adagrad' })
     const { mean, sd } = moments(r.particles.data)
     expect(mean).toBeCloseTo(2, 1)
     expect(sd).toBeGreaterThan(0.35)
@@ -146,7 +146,7 @@ describe('svgd', () => {
   it('settles on the target mean in two dimensions', () => {
     const t = gaussian2([1, -1], [1, 1], 0)
     const start = Array.from({ length: 30 }, (_, i) => [Math.cos(i), Math.sin(i)])
-    const r = svgd(t, start, { stepSize: 0.2, maxIter: 800 })
+    const r = svgd(t, start, { stepSize: 0.2, maxIterations: 800 })
     const coord = (k: number): Float64Array =>
       Float64Array.from({ length: 30 }, (_, i) => r.particles.data[2 * i + k] ?? 0)
     expect(moments(coord(0)).mean).toBeCloseTo(1, 1)

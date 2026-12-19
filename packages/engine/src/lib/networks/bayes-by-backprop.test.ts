@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { expectClose } from '../../testing/close.ts'
+import { createContext, defaultContext, setDefaultContext } from '../context/index.ts'
 import { inv } from '../numerics/linalg/index.ts'
 import { key, normal } from '../random/index.ts'
 import {
@@ -204,5 +205,28 @@ describe('Bayes by Backprop classification', () => {
       fit.params,
     )
     expectClose(again.predict(data.x), fit.predict(data.x), 0)
+  })
+})
+
+// A keyed fit does not read the default context (known issue of the December 2026 review): its predictive, and the
+// exposition made from it at fit time, are the same whatever the default context's seed.
+describe('Bayes by Backprop and the default context', () => {
+  it('predicts the same under two default contexts', () => {
+    const x = [[-1], [-0.5], [0.5], [1], [-1.2], [1.2]]
+    const y = [0, 0, 1, 1, 0, 1]
+    const fitUnder = (seed: number): readonly number[] => {
+      const before = setDefaultContext(createContext({ seed }))
+      try {
+        const f = bayesByBackpropClassifier({ hidden: [4], epochs: 5, predictSamples: 5 }).fit(
+          { x, y },
+          { key: key(1) },
+        )
+        return Array.from(toFlat(f.predictProba?.(x) as Value))
+      } finally {
+        setDefaultContext(before)
+      }
+    }
+    expect(fitUnder(11)).toEqual(fitUnder(12))
+    expect(defaultContext()).toBeDefined()
   })
 })

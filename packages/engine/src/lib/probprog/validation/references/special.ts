@@ -3,7 +3,7 @@
  * function (the library's `ndtr`, and a fast approximation for a grid that calls it millions of times).
  */
 
-import { lgamma, ndtr } from '../../../numerics/special/_kernels.ts'
+import { lgammaOf as lgamma, ndtrOf as ndtr } from '../../../numerics/special/scalar.ts'
 
 // The kernels of the tensor functions `lgamma` and `ndtr` (the same numbers, without a tensor made and read back for every call: the
 // references call them millions of times).

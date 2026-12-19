@@ -18,7 +18,14 @@ learnGolden('penalised IRLS against statsmodels GLMGam', 'gam/glmgam', {
     const [n = 0, cols = 0] = (design as Tensor).shape
     const k = (penalty as Tensor).shape[0] ?? 0
     const family = FAMILIES[str(p, 'family') as keyof typeof FAMILIES]
-    const hyper: GamHyper = { ...GAM_DEFAULTS, family, method: 'fixed', sp: [num(p, 'lam')], tol: 1e-13, maxIter: 300 }
+    const hyper: GamHyper = {
+      ...GAM_DEFAULTS,
+      family,
+      method: 'fixed',
+      sp: [num(p, 'lam')],
+      tol: 1e-13,
+      maxIterations: 300,
+    }
     const problem: GamProblem = {
       design: { n, p: cols, nFeatures: 1, X, terms: [], nPenalties: 1 },
       structure: {

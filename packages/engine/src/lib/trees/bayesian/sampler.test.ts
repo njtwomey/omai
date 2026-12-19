@@ -29,6 +29,11 @@ describe('the structure sampler', () => {
     // The chains cross between the two near-equal root rules slowly, so at this budget the distance spreads from 0.02 to
     // 0.18 across keys (measured on keys 0 to 4 and 11); a sampler that is wrong is far further off.
     expect(tv).toBeLessThan(0.08)
+    // The two are the same partition with the cuts at 1.3 and 2.7 taken in either order, so which rules a tree uses does
+    // not wait on that crossing: each rule's posterior probability of being used is within 0.03 of the exact one on every
+    // key measured (0.004 to 0.026 on keys 0 to 4 and 11; 0.008 on this one).
+    const worstUsage = Math.max(...exact.usage.map((p, i) => Math.abs(p - (found.usage[i] ?? 0))))
+    expect(worstUsage).toBeLessThan(0.03)
     const grid = Array.from({ length: 24 }, (_, i) => [0.08 + i * 0.165])
     const a = predictEnumerated(exact, grid).mean
     const b = predictSampled(draws, grid).mean

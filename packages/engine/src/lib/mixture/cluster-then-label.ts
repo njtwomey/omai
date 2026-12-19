@@ -14,6 +14,7 @@ import type { LearnData } from '../estimator/estimator.ts'
 import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { classifierFromScores, type ScoreClassifierVerbs, scoredAnswers } from '../estimator/scored.ts'
 import { type MatrixView, matrixView } from '../estimator/validation.ts'
+import { isUnlabelled, UNLABELLED, unlabelledMask } from '../learn/semi-supervised.ts'
 import type { Key } from '../random/index.ts'
 import { choice, dict, int } from '../space/index.ts'
 import {
@@ -27,7 +28,6 @@ import {
   greater,
   isfinite,
   isnan,
-  logicalOr,
   logsumexp,
   matmul,
   max,
@@ -82,6 +82,11 @@ const TINY = 1e-300
 
 /** What {@link clusterThenLabel} reads besides the responsibilities and the labels. */
 export interface ClusterThenLabelOptions {
+  /**
+   * The label value that marks an unlabelled row (default -1); NaN always marks one. Give NaN when -1 is a class (a
+   * cluster named for no class is still -1 in `clusterClass`; its `mass` row is then all below `minMass`).
+   */
+  readonly unlabelled?: number
   /** The class labels, in the order of the columns of the probabilities (default the distinct labels, increasing). */
   readonly classes?: readonly number[]
   /** A cluster whose labelled mass is not above this is named for no class (default 1e-6, a millionth of a row). */
@@ -143,8 +148,9 @@ export function clusterThenLabel(
   const k = r.shape[1] ?? 0
   if (y.shape.length !== 1 || y.shape[0] !== n)
     throw new OmaiError('shape', `${who}: expected ${n} labels, one per row of the responsibilities`)
-  const unknown = logicalOr(equal(y, -1), isnan(y))
-  const classes = options.classes ?? toFlat(unique(y).values).filter((v) => v !== -1 && !Number.isNaN(v))
+  const marker = options.unlabelled ?? UNLABELLED
+  const unknown = unlabelledMask(y, marker)
+  const classes = options.classes ?? toFlat(unique(y).values).filter((v) => !isUnlabelled(v, marker))
   const c = classes.length
   if (c < 1) throw new OmaiError('value', `${who}: needs at least one labelled row`)
   const hot = cast(equal(reshape(y, [n, 1]), reshape(tensor([...classes]), [1, c])), 'float64') as Tensor
@@ -170,6 +176,8 @@ export function clusterThenLabel(
 
 /** The hyperparameters of {@link clusterThenLabelClassifier}: those of a Gaussian mixture, with the clusters left open. */
 export interface ClusterThenLabelHyper {
+  /** The label value that marks an unlabelled row (default -1); NaN always marks one. Give NaN when -1 is a class. */
+  readonly unlabelled?: number
   /** The number of clusters (default one per class). With more, a class may have several; with fewer, clusters mix classes. */
   readonly nComponents?: number
   /** How covariances are shared and shaped (default `full`). */
@@ -179,7 +187,7 @@ export interface ClusterThenLabelHyper {
   /** Added to every covariance diagonal (default 1e-6). */
   readonly regCovar: number
   /** The step budget, one EM iteration each (default 100). */
-  readonly maxIter: number
+  readonly maxIterations: number
   /** A cluster whose labelled mass is not above this is named for no class (default 1e-6, a millionth of a row). */
   readonly minMass: number
   /** Restarts from different starts; the highest likelihood wins, whatever the labels say (default 1). */
@@ -234,14 +242,18 @@ export const clusterThenLabelChannels: ChannelTable<ClusterThenLabelChannels> = 
 function labelsOf(
   data: LearnData,
   who: string,
+  marker: number,
 ): { readonly m: MatrixView; readonly y: Tensor<'float64'>; readonly classes: number[] } {
   const m = matrixView(data.x, who)
-  if (data.y === undefined) throw new OmaiError('value', `${who}: needs labels y, with -1 where a row has none`)
-  const y = asTensor(data.y, 'float64') as Tensor<'float64'>
-  if (y.shape.length !== 1 || y.shape[0] !== m.n)
+  if (data.y === undefined) throw new OmaiError('value', `${who}: needs labels y, with ${marker} where a row has none`)
+  const given = asTensor(data.y, 'float64') as Tensor<'float64'>
+  if (given.shape.length !== 1 || given.shape[0] !== m.n)
     throw new OmaiError('shape', `${who}: expected ${m.n} labels, one per row`)
-  const classes = toFlat(unique(y).values).filter((v) => v !== -1 && !Number.isNaN(v))
-  if (classes.length < 1) throw new OmaiError('value', `${who}: needs at least one labelled row (label -1: none)`)
+  // From here on an unlabelled row is NaN, whatever marked it.
+  const y = where(unlabelledMask(given, marker), Number.NaN, given) as Tensor<'float64'>
+  const classes = toFlat(unique(y).values).filter((v) => !Number.isNaN(v))
+  if (classes.length < 1)
+    throw new OmaiError('value', `${who}: needs at least one labelled row (label ${marker}: none)`)
   return { m, y, classes }
 }
 
@@ -252,8 +264,8 @@ function naming(
   classes: readonly number[],
   minMass: number,
 ): Pick<ClusterThenLabelState, 'clusterClass' | 'mass' | 'labelledAccuracy'> {
-  const labelling = clusterThenLabel(resp, y, { classes, minMass })
-  const known = logicalOr(equal(y, -1), isnan(y))
+  const labelling = clusterThenLabel(resp, y, { classes, minMass, unlabelled: Number.NaN })
+  const known = isnan(y)
   const guess = take(tensor([...classes]), argmax(labelling.proba(resp), 1))
   const right = where(known, 0, where(equal(guess, y), 1, 0))
   const labelled = sum(where(known, 0, 1))
@@ -284,7 +296,7 @@ function naming(
  * import { key } from 'omai-engine/random'
  * import { runAlgorithm } from 'omai-engine/trace'
  * const x = [[0], [0.2], [0.4], [10], [10.2], [10.4]]
- * const hyper = { covarianceType: 'full', tol: 1e-6, regCovar: 1e-3, minMass: 1e-6, maxIter: 50, nInit: 1, init: 'kmeans' } as const
+ * const hyper = { covarianceType: 'full', tol: 1e-6, regCovar: 1e-3, minMass: 1e-6, maxIterations: 50, nInit: 1, init: 'kmeans' } as const
  * const end = runAlgorithm(clusterThenLabelAlgorithm({ x, y: [0, -1, -1, 1, -1, -1] }, hyper, key(0)), { maxSteps: 50 })
  * [...end.state.clusterClass].sort() // => [0, 1]
  * end.state.labelledAccuracy // => 1
@@ -295,7 +307,7 @@ export function clusterThenLabelAlgorithm(
   hyper: ClusterThenLabelHyper,
   key: Key,
 ): Algorithm<ClusterThenLabelState, keyof ClusterThenLabelChannels> {
-  const { y, classes } = labelsOf(data, 'clusterThenLabel')
+  const { y, classes } = labelsOf(data, 'clusterThenLabel', hyper.unlabelled ?? UNLABELLED)
   const k = hyper.nComponents ?? classes.length
   const start = initialMixture(
     data.x,
@@ -450,11 +462,12 @@ export const clusterThenLabelClassifier: EstimatorFactory<ClusterThenLabelEstima
       }
     },
     defaults: {
+      unlabelled: UNLABELLED,
       covarianceType: 'full',
       tol: 1e-3,
       regCovar: 1e-6,
       minMass: 1e-6,
-      maxIter: 100,
+      maxIterations: 100,
       nInit: 1,
       init: 'kmeans',
     },
@@ -466,19 +479,19 @@ export const clusterThenLabelClassifier: EstimatorFactory<ClusterThenLabelEstima
         covarianceType: choice(['full', 'tied', 'diag', 'spherical'] as const, { default: h.covarianceType }),
       }),
     algorithm: (data, h, key) => clusterThenLabelAlgorithm(data, h, key),
-    maxSteps: (h) => h.maxIter,
+    maxSteps: (h) => h.maxIterations,
     restarts: {
       count: (h) => (typeof h.init === 'string' ? h.nInit : 1),
       better: (a, b) => a.logLikelihood > b.logLikelihood,
     },
     params: (s, data, h) => {
-      const { y, classes } = labelsOf(data, 'clusterThenLabel')
+      const { y, classes } = labelsOf(data, 'clusterThenLabel', h.unlabelled ?? UNLABELLED)
       const fitted = { weights: s.weights, means: s.means, covariances: s.covariances }
       // The naming under the final parameters, which are what a query meets.
       const { resp, logNorm } = mixturePosterior(data.x, fitted)
-      const labelling = clusterThenLabel(resp, y, { classes, minMass: h.minMass })
+      const labelling = clusterThenLabel(resp, y, { classes, minMass: h.minMass, unlabelled: Number.NaN })
       const own = naming(resp, y, classes, h.minMass)
-      const unknown = logicalOr(equal(y, -1), isnan(y))
+      const unknown = isnan(y)
       const guess = take(tensor([...classes]), argmax(labelling.proba(resp), 1))
       return {
         classes,
@@ -502,11 +515,12 @@ export const clusterThenLabelClassifier: EstimatorFactory<ClusterThenLabelEstima
     }),
   }),
   {
+    unlabelled: 'number',
     nComponents: 'number',
     covarianceType: ['full', 'tied', 'diag', 'spherical'],
     tol: 'number',
     regCovar: 'number',
-    maxIter: 'number',
+    maxIterations: 'number',
     minMass: 'number',
     nInit: 'number',
     init: 'any',

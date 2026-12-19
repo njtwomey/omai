@@ -236,7 +236,7 @@ export interface EmOptions extends ParameterOptions {
   readonly pseudoCount?: number
   /** Stop when no CPT entry changes by more than this (default 1e-8; 0 runs the full iteration budget). */
   readonly tol?: number
-  readonly maxIter?: number
+  readonly maxIterations?: number
   readonly tracer?: Tracer
   readonly policy?: TracePolicy
 }
@@ -432,7 +432,7 @@ export function expectationMaximisation(
   readonly iterations: number
 } {
   const result = runAlgorithm(emAlgorithm(structure, data, options), {
-    maxSteps: options.maxIter ?? 100,
+    maxSteps: options.maxIterations ?? 100,
     ...(options.tracer === undefined ? {} : { tracer: options.tracer }),
     ...(options.policy === undefined ? {} : { policy: options.policy }),
   })

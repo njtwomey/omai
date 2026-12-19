@@ -123,6 +123,13 @@ export const cases: readonly ObservableCase[] = [
     },
     steps: 20,
   }),
+  solverCase('gittinsIndicesAlgorithm', () => rl.gittinsIndicesAlgorithm([1, 2], [1, 1], { tol: 1e-3 }), {
+    skip: {
+      'R3.objective': 'a bisection for a root has no objective',
+      'R7.failure': 'its inputs are checked before it starts',
+    },
+    steps: 20,
+  }),
   solverCase('valueIterationAlgorithm', () => rl.valueIterationAlgorithm(mdp), {
     skip: { 'R3.objective': fixedPoint },
     failure: failureFixture(() => rl.valueIterationAlgorithm(huge)),
@@ -210,9 +217,11 @@ export const cases: readonly ObservableCase[] = [
     rl.pointBasedValueIteration(tigerPomdp(), beliefs, { iterations: 5, tracer, policy }),
   ),
   pathCase('tabularFqe', (tracer, policy) => rl.tabularFqe(logged, target, { ...tabular, tracer, policy })),
-  pathCase('fittedQIteration', (tracer, policy) => rl.fittedQIteration(logged, { ...fqe, maxIter: 5, tracer, policy })),
+  pathCase('fittedQIteration', (tracer, policy) =>
+    rl.fittedQIteration(logged, { ...fqe, maxIterations: 5, tracer, policy }),
+  ),
   pathCase('fittedQEvaluation', (tracer, policy) =>
-    rl.fittedQEvaluation(logged, targetPolicy, { ...fqe, maxIter: 5, tracer, policy }),
+    rl.fittedQEvaluation(logged, targetPolicy, { ...fqe, maxIterations: 5, tracer, policy }),
   ),
   pathCase('mcts', (tracer, policy) =>
     rl.mcts(cartPole.create(), balanced, { simulations: 5, depth: 5, tracer, policy }),

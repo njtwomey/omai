@@ -6,8 +6,8 @@
  * `erf` of `numerics/special`, which the tensor domain cannot import.
  */
 
-import { erf } from '../../numerics/special/_kernels.ts'
 import { erf as erfOperation } from '../../numerics/special/index.ts'
+import { erfOf as erf } from '../../numerics/special/scalar.ts'
 import {
   add,
   allocate,

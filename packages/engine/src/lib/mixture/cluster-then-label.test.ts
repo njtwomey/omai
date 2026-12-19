@@ -25,7 +25,7 @@ const HYPER = {
   tol: 1e-9,
   regCovar: 1e-4,
   minMass: 1e-6,
-  maxIter: 200,
+  maxIterations: 200,
   nInit: 1,
   init: 'kmeans',
 } as const

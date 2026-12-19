@@ -52,7 +52,7 @@ describe('Theil-Sen', () => {
 
 describe('Huber regression', () => {
   it('is least squares when the threshold is huge', () => {
-    const f = huber({ epsilon: 1e6, alpha: 0, tol: 1e-12, maxIter: 5000 }).fit({ x, y })
+    const f = huber({ epsilon: 1e6, alpha: 0, tol: 1e-12, maxIterations: 5000 }).fit({ x, y })
     const ols = leastSquaresSolve(designOf({ x, y }, 'test'), 0, true, 'svd')
     f.params.coef.forEach((v, j) => {
       expect(v).toBeCloseTo(ols.coef[j] ?? 0, 6)

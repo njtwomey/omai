@@ -96,7 +96,7 @@ describe('the soft tree as a fit', () => {
       temperature: 0.25,
       ridge: 1e-3,
       init: 'oblique' as const,
-      maxIter: 40,
+      maxIterations: 40,
       tol: 1e-9,
     }
     const problem = softTreeProblem(xor, options, key(0))
@@ -110,7 +110,7 @@ describe('the soft tree as a fit', () => {
       expect(((value(up) - value(down)) / 2e-6 - (g[i] as number)) ** 2).toBeLessThan(1e-12)
     }
     const series = metricSeries(
-      softTreeClassifier({ depth: 2, maxIter: 40, tol: 1e-9 })
+      softTreeClassifier({ depth: 2, maxIterations: 40, tol: 1e-9 })
         .withObservables({ fit: { 'solver/objective': true } })
         .fit(xor).run,
       'solver/objective',
@@ -140,7 +140,7 @@ describe('the soft tree as a fit', () => {
   it('logs the gates and leaves as tensors of the right shape', () => {
     const algorithm = softTreeAlgorithm(
       xor,
-      { classifier: true, depth: 2, temperature: 0.25, ridge: 1e-3, init: 'oblique', maxIter: 5, tol: 1e-9 },
+      { classifier: true, depth: 2, temperature: 0.25, ridge: 1e-3, init: 'oblique', maxIterations: 5, tol: 1e-9 },
       key(0),
     )
     const state = runAlgorithm(algorithm, { maxSteps: 2, key: key(0) }).state
@@ -202,7 +202,7 @@ describe('the soft tree checks and keeps its fit', () => {
       temperature: 0.25,
       ridge: 1e-3,
       init: 'oblique' as const,
-      maxIter: 5,
+      maxIterations: 5,
       tol: 1e-6,
     }
     const start = softTreeProblem(xor, options, key(0)).x0 as number[]

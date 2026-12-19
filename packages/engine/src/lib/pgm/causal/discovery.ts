@@ -891,12 +891,12 @@ export function notearsAlgorithm(
  */
 export function notears(
   data: readonly DataRow[],
-  options: NotearsOptions & { readonly maxIter?: number } = {},
+  options: NotearsOptions & { readonly maxIterations?: number } = {},
 ): { readonly weights: number[][]; readonly dag: Dag; readonly h: number; readonly status: RunStatus } {
   const names = dataVariables(data)
   const d = names.length
   const r = runAlgorithm(notearsAlgorithm(data, options), {
-    maxSteps: options.maxIter ?? 100,
+    maxSteps: options.maxIterations ?? 100,
     ...(options.tracer === undefined ? {} : { tracer: options.tracer }),
     ...(options.policy === undefined ? {} : { policy: options.policy }),
   })

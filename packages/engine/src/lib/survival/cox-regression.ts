@@ -98,7 +98,7 @@ export interface CoxRegressionHyper {
   /** Stop when the largest entry of the objective's gradient falls below this (default 1e-10). */
   readonly tol: number
   /** The step budget (default 100). */
-  readonly maxIter: number
+  readonly maxIterations: number
   /** The confidence level of the intervals (default 0.95). */
   readonly level: number
 }
@@ -212,7 +212,7 @@ const DEFAULTS: CoxRegressionHyper = {
   ridge: 0,
   solver: newtonAt(1e-10),
   tol: 1e-10,
-  maxIter: 100,
+  maxIterations: 100,
   level: 0.95,
 }
 
@@ -357,7 +357,7 @@ function hazardAt(par: CoxRegressionParams, times: ArrayLike<number> | undefined
  * fitted model gives hazard ratios, survival curves, the curve of a subject whose covariates change, standard errors and
  * tests, and Harrell's C.
  *
- * @param hyper - `ties`, `ridge`, `solver`, `tol`, `maxIter` and `level`.
+ * @param hyper - `ties`, `ridge`, `solver`, `tol`, `maxIterations` and `level`.
  * @returns The estimator.
  * @reference D. R. Cox, Regression models and life-tables, JRSS B 34 (1972); P. K. Andersen and R. D. Gill, Cox's
  * regression model for counting processes, Annals of Statistics 10 (1982).
@@ -380,7 +380,7 @@ export function coxRegression(hyper: Partial<CoxRegressionHyper> = {}): CoxRegre
     ridge: 'number',
     solver: 'any',
     tol: 'number',
-    maxIter: 'number',
+    maxIterations: 'number',
     level: 'number',
   })
   return observable<
@@ -399,7 +399,7 @@ export function coxRegression(hyper: Partial<CoxRegressionHyper> = {}): CoxRegre
       defaults: DEFAULTS,
       hyperSpace: () => dict({ ties: choice(['efron', 'breslow'], { default: 'efron' }), solver: smoothSolvers.space }),
       algorithm: (data, h, key) => algorithmOf(data, h, key) as unknown as Algorithm<CoxRegressionState, never>,
-      maxSteps: (h) => h.maxIter,
+      maxSteps: (h) => h.maxIterations,
       params: paramsOf,
       channels: { fit: COX_FIT, predict: COX_PREDICT },
       // Computed from the coefficients only when their channel is on.

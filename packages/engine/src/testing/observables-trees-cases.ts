@@ -69,7 +69,7 @@ const soft = {
   temperature: 0.25,
   ridge: 1e-3,
   init: 'oblique' as const,
-  maxIter: 200,
+  maxIterations: 200,
   tol: 1e-6,
 }
 
@@ -122,7 +122,7 @@ export const cases: readonly ObservableCase[] = [
       return trees.treeSampler(trees.treeSpace(lost, trees.treePrior({ maxDepth: 2 }), trees.quantileRules(points, 5)))
     }),
   }),
-  estimatorCase('classicTreeClassifier', () => trees.classicTreeClassifier('c45'), two, grow),
+  estimatorCase('classicTreeClassifier', () => trees.classicTreeClassifier({ mode: 'c45' }), two, grow),
   estimatorCase('decisionTreeClassifier', () => trees.decisionTreeClassifier({ maxDepth: 3 }), two, {
     ...grow,
     randomSteps: true,
@@ -147,8 +147,8 @@ export const cases: readonly ObservableCase[] = [
   ),
   estimatorCase('obliqueTreeClassifier', () => trees.obliqueTreeClassifier(), two, grow),
   estimatorCase('obliqueTreeRegressor', () => trees.obliqueTreeRegressor(), one, grow),
-  estimatorCase('softTreeClassifier', () => trees.softTreeClassifier({ maxIter: 5 }), two),
-  estimatorCase('softTreeRegressor', () => trees.softTreeRegressor({ maxIter: 5 }), one),
+  estimatorCase('softTreeClassifier', () => trees.softTreeClassifier({ maxIterations: 5 }), two),
+  estimatorCase('softTreeRegressor', () => trees.softTreeRegressor({ maxIterations: 5 }), one),
   pathCase(
     'growTree',
     (tracer, policy) => trees.growTree(trees.treeData(two, true, 'case'), gini, { tracer, policy }),

@@ -22,7 +22,7 @@ learnGolden('the robust scatter estimators against statsmodels', 'covariance/sca
       location: locationOf(str(p, 'location'), x.shape[1] ?? 0) as ScatterLocation,
       normalise: normaliseOf(str(p, 'normalise')),
       tol: 1e-13,
-      maxIter: 5000,
+      maxIterations: 5000,
     }).fit({ x })
     return {
       location: f.params.location,
@@ -39,7 +39,7 @@ learnGolden('the robust scatter estimators against statsmodels', 'covariance/sca
       weight,
       location: locationOf(str(p, 'location'), dims),
       tol: 1e-13,
-      maxIter: 20000,
+      maxIterations: 20000,
     }).fit({ x })
     return {
       location: f.params.location,

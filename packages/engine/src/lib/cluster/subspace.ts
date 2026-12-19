@@ -248,7 +248,7 @@ export interface SparseSubspaceHyper {
   readonly affine: boolean
   readonly normalise: boolean
   readonly tol: number
-  readonly maxIter: number
+  readonly maxIterations: number
 }
 
 /** A fitted sparse subspace clustering. */
@@ -305,17 +305,17 @@ export const sparseSubspaceClustering: EstimatorFactory<
   >({
     name: 'cluster/sparse-subspace',
     kind: 'clusterer',
-    defaults: { nClusters: 2, alpha: 20, affine: false, normalise: true, tol: 2e-4, maxIter: 300 },
+    defaults: { nClusters: 2, alpha: 20, affine: false, normalise: true, tol: 2e-4, maxIterations: 300 },
     hyperSpace: (h) =>
       dict({
         nClusters: clusterCount(h.nClusters),
         alpha: real(1.01, 1000, { log: true, default: h.alpha, label: 'fidelity' }),
         affine: bool({ default: h.affine }),
-        maxIter: int(1, 10_000, { default: h.maxIter, label: 'iterations' }),
+        maxIterations: int(1, 10_000, { default: h.maxIterations, label: 'iterations' }),
       }),
     algorithm: (data, h) =>
       sparseSubspaceAlgorithm(data.x, { alpha: h.alpha, affine: h.affine, normalise: h.normalise, tol: h.tol }),
-    maxSteps: (h) => h.maxIter,
+    maxSteps: (h) => h.maxIterations,
     params: (s, data, h) => {
       const m = matrixView(data.x, 'sparseSubspaceClustering')
       const affinity = affinityOf(s.c)
@@ -331,5 +331,12 @@ export const sparseSubspaceClustering: EstimatorFactory<
     chain: (p) => nearestChain(p.data, p.labels, Number.POSITIVE_INFINITY, 'euclidean', p.data[0]?.length ?? 0),
     verbs: (_p, _h, chain) => predictVerbs(chain),
   }),
-  { nClusters: 'number', alpha: 'number', affine: 'boolean', normalise: 'boolean', tol: 'number', maxIter: 'number' },
+  {
+    nClusters: 'number',
+    alpha: 'number',
+    affine: 'boolean',
+    normalise: 'boolean',
+    tol: 'number',
+    maxIterations: 'number',
+  },
 )

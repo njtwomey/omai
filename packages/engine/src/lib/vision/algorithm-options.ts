@@ -93,7 +93,7 @@ export const seamMaskStrengths: OptionTable<SeamCarveOptions, Record<string, nev
  * @example
  * ```ts
  * import { meanShiftCriteria } from 'omai-engine/vision'
- * meanShiftCriteria.make({ kind: 'standard' }) // => { maxIter: 100, eps: 1 }
+ * meanShiftCriteria.make({ kind: 'standard' }) // => { maxIterations: 100, eps: 1 }
  * ```
  */
 export const meanShiftCriteria: OptionTable<MeanShiftOptions, Record<string, never>> = optionTable(
@@ -101,26 +101,26 @@ export const meanShiftCriteria: OptionTable<MeanShiftOptions, Record<string, nev
     loose: plainOption<MeanShiftOptions, number | string | boolean>(
       'stop early',
       dict({
-        maxIter: int(1, 1000, { default: 20, label: 'most updates' }),
+        maxIterations: int(1, 1000, { default: 20, label: 'most updates' }),
         eps: real(0.1, 10, { default: 2, label: 'movement below which to stop' }),
       }),
-      (k) => ({ maxIter: k('maxIter') as number, eps: k('eps') as number }),
+      (k) => ({ maxIterations: k('maxIterations') as number, eps: k('eps') as number }),
     ),
     standard: plainOption<MeanShiftOptions, number | string | boolean>(
       "OpenCV's default",
       dict({
-        maxIter: int(1, 1000, { default: 100, label: 'most updates' }),
+        maxIterations: int(1, 1000, { default: 100, label: 'most updates' }),
         eps: real(0.1, 10, { default: 1, label: 'movement below which to stop' }),
       }),
-      (k) => ({ maxIter: k('maxIter') as number, eps: k('eps') as number }),
+      (k) => ({ maxIterations: k('maxIterations') as number, eps: k('eps') as number }),
     ),
     tight: plainOption<MeanShiftOptions, number | string | boolean>(
       'stop only when the window sits still',
       dict({
-        maxIter: int(1, 1000, { default: 500, label: 'most updates' }),
+        maxIterations: int(1, 1000, { default: 500, label: 'most updates' }),
         eps: real(0.01, 10, { default: 0.5, label: 'movement below which to stop' }),
       }),
-      (k) => ({ maxIter: k('maxIter') as number, eps: k('eps') as number }),
+      (k) => ({ maxIterations: k('maxIterations') as number, eps: k('eps') as number }),
     ),
   },
   { default: 'standard', label: 'termination', description: 'When the window update stops.' },

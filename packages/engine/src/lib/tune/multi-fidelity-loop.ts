@@ -296,7 +296,7 @@ export function multiFidelityBayesianOptimisationAlgorithm(
       alpha: noise,
       rho: rhoStart,
       restarts: options.restarts ?? 0,
-      maxIter: options.maxIterations ?? 100,
+      maxIterations: options.maxIterations ?? 100,
     }).fit(
       { x: toUnit(highAt.map((i) => highX[i] as number[])), y: highAt.map((i) => highY[i] as number) },
       { key: foldIn(key, 1) },

@@ -601,7 +601,7 @@ export interface TsneHyper {
   readonly earlyExaggeration: number
   /** The step size (`null`: `'auto'`, max(n / exaggeration / 4, 50) as sklearn). */
   readonly learningRate: number | null
-  readonly maxIter: number
+  readonly maxIterations: number
   /** How many steps run with the exaggerated P. */
   readonly exaggerationIter: number
   /** The PCA components scaled to standard deviation 1e-4 (default), or small Gaussian noise. */
@@ -659,7 +659,7 @@ export function tsneSetup(
  * ```ts
  * import { tsne } from 'omai-engine/manifold'
  * const x = [[0, 0], [0.1, 0], [0, 0.1], [5, 5], [5.1, 5], [5, 5.1], [0.1, 0.1], [5.1, 5.1]]
- * tsne({ perplexity: 2, maxIter: 50, exaggerationIter: 10 }).fit({ x }).params.embedding.length // => 8
+ * tsne({ perplexity: 2, maxIterations: 50, exaggerationIter: 10 }).fit({ x }).params.embedding.length // => 8
  * ```
  */
 export const tsne: EstimatorFactory<EmbeddingSolver<TsneHyper, TsneState, TsneFitChannels>> = estimatorFactory(
@@ -681,7 +681,7 @@ export const tsne: EstimatorFactory<EmbeddingSolver<TsneHyper, TsneState, TsneFi
       perplexity: 30,
       earlyExaggeration: 12,
       learningRate: null,
-      maxIter: 1000,
+      maxIterations: 1000,
       exaggerationIter: 250,
       init: 'pca',
       method: 'exact',
@@ -691,7 +691,7 @@ export const tsne: EstimatorFactory<EmbeddingSolver<TsneHyper, TsneState, TsneFi
     hyperSpace: (h) =>
       dict({
         perplexity: real(2, 100, { default: h.perplexity, label: 'perplexity' }),
-        maxIter: int(50, 2000, { default: h.maxIter, label: 'iterations' }),
+        maxIterations: int(50, 2000, { default: h.maxIterations, label: 'iterations' }),
         earlyExaggeration: real(1, 50, { default: h.earlyExaggeration, label: 'early exaggeration' }),
         init: choice(['pca', 'random'] as const, { default: h.init, label: 'initialisation' }),
         method: choice(['exact', 'barnes-hut'] as const, { default: h.method }),
@@ -712,7 +712,7 @@ export const tsne: EstimatorFactory<EmbeddingSolver<TsneHyper, TsneState, TsneFi
           channelWriter(ctx, TSNE_FIT)('solver/bandwidth', () => asTensor(sigmas) as Tensor<'float64'>),
       }
     },
-    maxSteps: (h) => h.maxIter,
+    maxSteps: (h) => h.maxIterations,
     params: (s, data) => ({ embedding: s.y, data: trainingRows(data.x, 'tsne'), objective: s.kl }),
     chain: (p) => embeddingChain(p),
     verbs: (p, _h, query) => embeddingVerbs(p, 'tsne', query),
@@ -722,7 +722,7 @@ export const tsne: EstimatorFactory<EmbeddingSolver<TsneHyper, TsneState, TsneFi
     perplexity: 'number',
     earlyExaggeration: 'number',
     learningRate: 'number',
-    maxIter: 'number',
+    maxIterations: 'number',
     exaggerationIter: 'number',
     init: ['random', 'pca'],
     method: ['exact', 'barnes-hut'],

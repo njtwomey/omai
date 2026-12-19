@@ -10,7 +10,10 @@ learnGolden('robust regression against scikit-learn', 'linear/robust', {
   },
   huber: (inputs, p) => {
     const [x, y] = inputs as [Tensor, Tensor]
-    const f = huber({ alpha: num(p, 'alpha'), epsilon: num(p, 'epsilon'), tol: 1e-13, maxIter: 100000 }).fit({ x, y })
+    const f = huber({ alpha: num(p, 'alpha'), epsilon: num(p, 'epsilon'), tol: 1e-13, maxIterations: 100000 }).fit({
+      x,
+      y,
+    })
     return { coef: f.params.coef, intercept: f.params.intercept, scale: f.params.scale }
   },
   quantile: (inputs, p) => {

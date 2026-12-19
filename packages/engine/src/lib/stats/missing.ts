@@ -236,7 +236,7 @@ export interface LittleMcarResult extends TestResult {
  */
 export interface LittleMcarOptions {
   /** Maximum EM iterations for pooled mean and covariance estimation (default `200`). */
-  readonly maxIter?: number
+  readonly maxIterations?: number
   /** Relative convergence tolerance on pooled parameters in EM (default `1e-8`). */
   readonly tol?: number
 }
@@ -252,7 +252,7 @@ export interface LittleMcarOptions {
  * `statistic = 0`, and `pValue = 1`.
  *
  * @param x - 2-D matrix of shape `[n, p]` ($n \ge 2, p \ge 1$) with `NaN` for missing values.
- * @param options - `maxIter` (default `200`) and `tol` (default `1e-8`).
+ * @param options - `maxIterations` (default `200`) and `tol` (default `1e-8`).
  * @returns `LittleMcarResult` (`TestResult` plus per-pattern $d_j^2$, `pooledMean`, `pooledCovariance`, and `emIterations`).
  * @throws OmaiError with code `shape` or `value` if a column is completely missing or has zero variance.
  * @example
@@ -276,7 +276,7 @@ export function littleMcarTest(x: TensorLike, options: LittleMcarOptions = {}): 
   if (rows < 2) {
     throw new OmaiError('value', `littleMcarTest: need at least 2 rows, got ${rows}`)
   }
-  const maxIter = options.maxIter ?? 200
+  const maxIterations = options.maxIterations ?? 200
   const tol = options.tol ?? 1e-8
   const prof = missingnessProfile(x)
 
@@ -330,7 +330,7 @@ export function littleMcarTest(x: TensorLike, options: LittleMcarOptions = {}): 
   let emIterations = 0
   const yComplete = new Float64Array(cols)
   if (activePatterns.some((p) => p.missingColumns.length > 0)) {
-    for (let iter = 0; iter < maxIter; iter++) {
+    for (let iter = 0; iter < maxIterations; iter++) {
       emIterations = iter + 1
       const muNext = new Float64Array(cols)
       const secondMoment = new Float64Array(cols * cols)

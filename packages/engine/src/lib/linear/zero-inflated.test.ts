@@ -100,7 +100,7 @@ describe('the EM solver of the zero-inflated model', () => {
   })
 
   it('never lowers the likelihood and logs the posterior probabilities at every step', () => {
-    const f = zeroInflated({ inflation: [0], solver: { kind: 'em' }, maxIter: 25, tol: 1e-12 })
+    const f = zeroInflated({ inflation: [0], solver: { kind: 'em' }, maxIterations: 25, tol: 1e-12 })
     const s = f.session({ x, y }, { logs: full })
     s.advance()
     const run = s.run()
@@ -135,7 +135,7 @@ describe('the EM solver of the zero-inflated model', () => {
   for (const [name, family, inflation, counts] of cases)
     it(`reaches the maximum that Newton's method reaches (${name})`, () => {
       const reference = zeroInflated({ family, inflation }).fit({ x, y: counts })
-      const em = zeroInflated({ family, inflation, solver: { kind: 'em' }, tol: 1e-6, maxIter: 600 }).fit({
+      const em = zeroInflated({ family, inflation, solver: { kind: 'em' }, tol: 1e-6, maxIterations: 600 }).fit({
         x,
         y: counts,
       })

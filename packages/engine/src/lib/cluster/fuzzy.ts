@@ -156,7 +156,7 @@ export interface FuzzyCMeansHyper {
   readonly nClusters: number
   /** The fuzzifier (> 1; larger is softer). */
   readonly m: number
-  readonly maxIter: number
+  readonly maxIterations: number
   readonly tol: number
 }
 
@@ -232,7 +232,7 @@ export const fuzzyCMeans: EstimatorFactory<
   >({
     name: 'cluster/fuzzy-c-means',
     kind: 'clusterer',
-    defaults: { nClusters: 3, m: 2, maxIter: 300, tol: 1e-5 },
+    defaults: { nClusters: 3, m: 2, maxIterations: 300, tol: 1e-5 },
     hyperSpace: (h) =>
       dict({
         nClusters: clusterCount(h.nClusters),
@@ -240,7 +240,7 @@ export const fuzzyCMeans: EstimatorFactory<
       }),
     algorithm: (data, h, key) =>
       fuzzyCMeansAlgorithm(data.x, initialCentres(data.x, h.nClusters, 'k-means++', key), h.m, h.tol),
-    maxSteps: (h) => h.maxIter,
+    maxSteps: (h) => h.maxIterations,
     params: (s, _data, h) => {
       const c = s.centres.length
       const n = s.memberships.length / Math.max(c, 1)
@@ -258,5 +258,5 @@ export const fuzzyCMeans: EstimatorFactory<
       predictProba: (x) => chain(x).answers.proba(),
     }),
   }),
-  { nClusters: 'number', m: 'number', maxIter: 'number', tol: 'number' },
+  { nClusters: 'number', m: 'number', maxIterations: 'number', tol: 'number' },
 )

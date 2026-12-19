@@ -259,8 +259,8 @@ export interface MiniBatchDictionaryLearningHyper {
   /** The number of atoms (`null`: the number of features). */
   readonly nComponents: number | null
   readonly alpha: number
-  /** Epochs: the run takes at most `maxIter` times the number of batches in a pass over the signals. */
-  readonly maxIter: number
+  /** Epochs: the run takes at most `maxIterations` times the number of batches in a pass over the signals. */
+  readonly maxIterations: number
   readonly batchSize: number
   readonly shuffle: boolean
   readonly tol: number
@@ -305,7 +305,7 @@ export type MiniBatchDictionaryLearningParams = {
  * ```ts
  * import { miniBatchDictionaryLearning } from 'omai-engine/decomposition'
  * const x = [[2, 0, 1], [0, 3, 0], [4, 0, 2], [0, -1, 0], [1, 1, 0.5], [2, 3, 1]]
- * const f = miniBatchDictionaryLearning({ nComponents: 2, alpha: 0.1, batchSize: 3, maxIter: 5 }).fit({ x })
+ * const f = miniBatchDictionaryLearning({ nComponents: 2, alpha: 0.1, batchSize: 3, maxIterations: 5 }).fit({ x })
  * f.params.components.length // => 2
  * ```
  */
@@ -336,7 +336,7 @@ export const miniBatchDictionaryLearning: EstimatorFactory<
     defaults: {
       nComponents: null,
       alpha: 1,
-      maxIter: 1000,
+      maxIterations: 1000,
       batchSize: 256,
       shuffle: true,
       tol: 1e-3,
@@ -364,7 +364,7 @@ export const miniBatchDictionaryLearning: EstimatorFactory<
           default: h.fitAlgorithm,
           label: 'coder',
         }),
-        maxIter: int(1, 1000, { default: h.maxIter, label: 'epochs' }),
+        maxIterations: int(1, 1000, { default: h.maxIterations, label: 'epochs' }),
       }),
     // Widened: the estimator's contract names the paths.
     algorithm: (data, h, key): Algorithm<MiniBatchState> => {
@@ -386,7 +386,7 @@ export const miniBatchDictionaryLearning: EstimatorFactory<
     contract: () => dictionaryContract<MiniBatchState>(),
     maxSteps: (h, data) => {
       const n = asRows(data.x, 'miniBatchDictionaryLearning').length
-      return h.maxIter * Math.ceil(n / Math.max(1, Math.min(h.batchSize, n)))
+      return h.maxIterations * Math.ceil(n / Math.max(1, Math.min(h.batchSize, n)))
     },
     params: (s, data, h) => {
       const n = asRows(data.x, 'miniBatchDictionaryLearning').length
@@ -411,7 +411,7 @@ export const miniBatchDictionaryLearning: EstimatorFactory<
   {
     nComponents: 'number',
     alpha: 'number',
-    maxIter: 'number',
+    maxIterations: 'number',
     batchSize: 'number',
     shuffle: 'boolean',
     tol: 'number',
@@ -447,7 +447,7 @@ export interface DictLearningOnlineResult {
  *
  * @param x - Signals `[n, d]`.
  * @param nComponents - The number of atoms.
- * @param options - Everything {@link MiniBatchOptions} has, `maxIter` epochs (default 100), `method` (default `lars`), `dictInit`, and the key of the shuffle.
+ * @param options - Everything {@link MiniBatchOptions} has, `maxIterations` epochs (default 100), `method` (default `lars`), `dictInit`, and the key of the shuffle.
  * @returns The codes, the atoms and the number of minibatches.
  * @concept dictionary-learning
  * @index function Online dictionary learning from minibatches, with the lasso codes, as a function.
@@ -455,7 +455,7 @@ export interface DictLearningOnlineResult {
  * ```ts
  * import { dictLearningOnline } from 'omai-engine/decomposition'
  * const x = [[2, 0], [0, 3], [4, 0], [0, 1], [1, 0], [0, 2]]
- * const r = dictLearningOnline(x, 2, { alpha: 0.1, batchSize: 3, maxIter: 5 })
+ * const r = dictLearningOnline(x, 2, { alpha: 0.1, batchSize: 3, maxIterations: 5 })
  * [r.dictionary.length, r.code.length] // => [2, 6]
  * ```
  */
@@ -463,7 +463,7 @@ export function dictLearningOnline(
   x: Rows,
   nComponents: number,
   options: Omit<MiniBatchOptions, 'fitAlgorithm'> & {
-    readonly maxIter?: number
+    readonly maxIterations?: number
     readonly method?: 'lars' | 'cd'
     readonly dictInit?: Rows
     readonly key?: Key
@@ -474,7 +474,7 @@ export function dictLearningOnline(
   const n = x.length
   const batch = Math.max(1, Math.min(options.batchSize ?? 256, n))
   const out = runAlgorithm(miniBatchDictionaryLearningAlgorithm(x, start, { ...options, fitAlgorithm }), {
-    maxSteps: (options.maxIter ?? 100) * Math.ceil(n / batch),
+    maxSteps: (options.maxIterations ?? 100) * Math.ceil(n / batch),
     ...(options.key === undefined ? {} : { key: options.key }),
   })
   const dictionary = out.state.dictionary

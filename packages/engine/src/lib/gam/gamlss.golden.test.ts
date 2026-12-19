@@ -28,7 +28,7 @@ describe('gamlssAlgorithm against the extended-family reference', () => {
           sp: fixed ? [Math.exp(num(params, 'logLambda'))] : undefined,
           aux: fixed ? Array.from(toFlat(params['aux'] as Tensor)) : undefined,
           tol: 1e-12,
-          maxIter: 400,
+          maxIterations: 400,
         }
         const { state } = runAlgorithm(gamlssAlgorithm(model, hyper), { maxSteps: 400 })
         expect(state.converged, str(params, 'family')).toBe(true)

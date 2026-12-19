@@ -88,7 +88,9 @@ describe('nutsMethod', () => {
       count({})
       const off = count({})
       expect(off).toBeGreaterThan(small.numDraws)
-      expect(count({ compile: true })).toBe(off)
+      // They take no `compile` knob: asking for one is refused by name (fix 2 of the December 2026 review), where it
+      // was ignored before.
+      expect(() => count({ compile: true })).toThrow(/unknown option 'compile'/)
     }
   })
 
@@ -313,5 +315,19 @@ describe('nutsMethod on a funnel', () => {
     const config = { ...small, algorithm: 'hmc' }
     const hmc = session(nutsMethod(funnel), { config, steps: 200, mode: 'eager', seed: 0, logs: 'all' }).run()
     expect(messages(hmc, 'mcmc/treeStop')).toEqual([])
+  })
+})
+
+// Fix 2 of the December 2026 review: a method of the probabilistic programs refuses a configuration name it does not
+// know, naming the nearest one, where it ignored it before.
+describe('the configuration of an inference method', () => {
+  it('refuses an unknown name and suggests the right one', () => {
+    const m = nutsMethod(MODELS['normalMean'] as never)
+    expect(() => session(m, { config: { ...small, numChain: 1 } as never, steps: 10, mode: 'eager' })).toThrow(
+      /nuts: unknown option 'numChain' \(did you mean 'numChains'\?\)/,
+    )
+    expect(() =>
+      session(temperingMethod(MODELS['normalMean'] as never), { config: { numTemperature: 2 } as never }),
+    ).toThrow(/did you mean 'numTemperatures'/)
   })
 })

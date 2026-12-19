@@ -239,7 +239,7 @@ export interface AffinityPropagationHyper {
   readonly damping: number
   /** The self-similarity (`null`: the median similarity). */
   readonly preference: number | null
-  readonly maxIter: number
+  readonly maxIterations: number
   readonly convergenceIter: number
 }
 
@@ -289,11 +289,11 @@ export const affinityPropagation: EstimatorFactory<
   >({
     name: 'cluster/affinity-propagation',
     kind: 'clusterer',
-    defaults: { damping: 0.5, preference: null, maxIter: 200, convergenceIter: 15 },
+    defaults: { damping: 0.5, preference: null, maxIterations: 200, convergenceIter: 15 },
     hyperSpace: (h) =>
       dict({
         damping: real(0.5, 0.99, { default: h.damping, label: 'damping' }),
-        maxIter: int(10, 1000, { default: h.maxIter, label: 'iterations' }),
+        maxIterations: int(10, 1000, { default: h.maxIterations, label: 'iterations' }),
       }),
     algorithm: (data, h, key) => {
       const { n, s } = affinitySimilarities(data.x, {
@@ -316,7 +316,7 @@ export const affinityPropagation: EstimatorFactory<
         }),
       }) as unknown as Contract<AffinityPropagationState, never>
     },
-    maxSteps: (h) => h.maxIter,
+    maxSteps: (h) => h.maxIterations,
     params: (st, data, h) => {
       const m = matrixView(data.x, 'affinityPropagation', { minSamples: 2 })
       const { s } = affinitySimilarities(data.x, h.preference === null ? {} : { preference: h.preference })
@@ -334,7 +334,7 @@ export const affinityPropagation: EstimatorFactory<
       ),
     verbs: (_p, _h, chain) => predictVerbs(chain),
   }),
-  { damping: 'number', preference: 'number', maxIter: 'number', convergenceIter: 'number' },
+  { damping: 'number', preference: 'number', maxIterations: 'number', convergenceIter: 'number' },
 )
 
 /**
@@ -342,7 +342,7 @@ export const affinityPropagation: EstimatorFactory<
  *
  * @param x - Points `[n, d]`.
  * @param options - Damping, preference, window and the noise key.
- * @param maxIter - The most rounds (default 200).
+ * @param maxIterations - The most rounds (default 200).
  * @returns The exemplar rows, the labels and the rounds taken.
  * @throws OmaiError `convergence` when no exemplars emerged.
  * @example
@@ -355,10 +355,10 @@ export const affinityPropagation: EstimatorFactory<
 export function affinityPropagationFit(
   x: TensorLike,
   options: AffinityPropagationOptions = {},
-  maxIter = 200,
+  maxIterations = 200,
 ): { readonly exemplars: number[]; readonly labels: number[]; readonly nIter: number } {
   const { n, s } = affinitySimilarities(x, options)
-  const out = runAlgorithm(affinityPropagationAlgorithm(s, n, options), { maxSteps: maxIter })
+  const out = runAlgorithm(affinityPropagationAlgorithm(s, n, options), { maxSteps: maxIterations })
   const { exemplars, labels } = affinityExemplars(out.state, s, n)
   if (exemplars.length === 0) throw new OmaiError('convergence', 'affinityPropagationFit: no exemplars emerged')
   return { exemplars, labels, nIter: out.steps }

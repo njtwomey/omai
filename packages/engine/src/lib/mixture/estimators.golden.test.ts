@@ -11,7 +11,7 @@ learnGolden('the GaussianMixture estimator against scikit-learn from given param
       nComponents: 3,
       covarianceType,
       tol: 1e-10,
-      maxIter: 500,
+      maxIterations: 500,
       init: {
         weights: Array.from(toFlat(weights)),
         means: toArray(means) as number[][],

@@ -233,7 +233,7 @@ export interface KernelLogisticHyper extends KernelOptions {
   /** `'irls'` (Newton in the dual as iteratively reweighted least squares, default) or a value of `smoothSolvers.space`. */
   readonly solver: SolverChoice
   readonly tol: number
-  readonly maxIter: number
+  readonly maxIterations: number
 }
 
 /** The state of {@link kernelLogisticRegression}: the dual weights, then the intercept. */
@@ -248,7 +248,7 @@ const LOGISTIC_DEFAULTS: KernelLogisticHyper = {
   lambda: 1,
   solver: 'irls',
   tol: 1e-9,
-  maxIter: 100,
+  maxIterations: 100,
 }
 
 const logisticSchema = channelSchema(kernelSlotChannels('the regularised negative log likelihood'))
@@ -259,7 +259,7 @@ const logisticSchema = channelSchema(kernelSlotChannels('the regularised negativ
  * default) or any solver of `smoothSolvers`, all reaching the same optimum; with a linear kernel it is the L2-penalised
  * logistic regression with `C = 1 / lambda`. Multi-class problems go through the reductions of `learn`.
  *
- * @param hyper - `kernel`, `gamma`, `degree`, `coef0`, `lambda`, `solver`, `tol`, `maxIter`.
+ * @param hyper - `kernel`, `gamma`, `degree`, `coef0`, `lambda`, `solver`, `tol`, `maxIterations`.
  * @returns The estimator.
  * @concept kernel-classifiers
  * @reference J. Zhu and T. Hastie, Kernel logistic regression and the import vector machine (J. Comp. Graph. Stat. 14, 2005).
@@ -288,7 +288,7 @@ export function kernelLogisticRegression(
     lambda: 'number',
     solver: 'any',
     tol: 'number',
-    maxIter: 'number',
+    maxIterations: 'number',
     kernel: 'any',
     gamma: 'any',
     degree: 'number',
@@ -338,7 +338,7 @@ export function kernelLogisticRegression(
           observe: (st) => ({ metrics: { objective: st.objective, gradient: st.gradient } }),
         })
       },
-      maxSteps: (h) => h.maxIter,
+      maxSteps: (h) => h.maxIterations,
       params: (st, data, h) => {
         const s = classificationSetup(data, h, who)
         return {
@@ -701,7 +701,7 @@ export interface LeastSquaresSvmHyper extends KernelOptions {
   /** `'closed-form'` (the linear system, default) or a value of `smoothSolvers.space`. */
   readonly solver: SolverChoice
   readonly tol: number
-  readonly maxIter: number
+  readonly maxIterations: number
 }
 
 /** The state of a least-squares classifier: the dual weights `[n * cols]` then the biases. */
@@ -752,7 +752,7 @@ function leastSquaresChain(
 }
 
 function leastSquaresEstimator<
-  H extends KernelOptions & { readonly solver: SolverChoice; readonly tol: number; readonly maxIter: number },
+  H extends KernelOptions & { readonly solver: SolverChoice; readonly tol: number; readonly maxIterations: number },
 >(
   name: string,
   who: string,
@@ -817,7 +817,7 @@ function leastSquaresEstimator<
           observe: (st) => ({ metrics: { objective: st.objective, gradient: st.gradient } }),
         })
       },
-      maxSteps: (h) => (h.solver === 'closed-form' ? 1 : h.maxIter),
+      maxSteps: (h) => (h.solver === 'closed-form' ? 1 : h.maxIterations),
       params: (st, data, h) => {
         const { s, cols } = fitOf(data, h)
         return {
@@ -843,7 +843,7 @@ function leastSquaresEstimator<
  * [b; alpha] = [0; y]`. That closed form is the default mode of the solver slot; any solver of `smoothSolvers` reaches the
  * same `(alpha, b)`. Several classes are one-versus-rest.
  *
- * @param hyper - The kernel options, `regularisation` (`C`), `solver`, `tol`, `maxIter`.
+ * @param hyper - The kernel options, `regularisation` (`C`), `solver`, `tol`, `maxIterations`.
  * @returns The estimator.
  * @concept kernel-classifiers
  * @reference J. A. K. Suykens and J. Vandewalle, Least squares support vector machine classifiers (Neural Processing
@@ -873,7 +873,7 @@ export function lssvm(
     regularisation: 'number',
     solver: 'any',
     tol: 'number',
-    maxIter: 'number',
+    maxIterations: 'number',
     kernel: 'any',
     gamma: 'any',
     degree: 'number',
@@ -882,7 +882,7 @@ export function lssvm(
   return leastSquaresEstimator<LeastSquaresSvmHyper>(
     'kernel-methods/lssvm',
     'lssvm',
-    { ...KERNEL_DEFAULTS, regularisation: 1, solver: 'closed-form', tol: 1e-9, maxIter: 200 },
+    { ...KERNEL_DEFAULTS, regularisation: 1, solver: 'closed-form', tol: 1e-9, maxIterations: 200 },
     true,
     (h) => h.regularisation,
     'regularisation',
@@ -897,7 +897,7 @@ export interface KernelRidgeClassifierHyper extends KernelOptions {
   /** `'closed-form'` (default) or a value of `smoothSolvers.space`. */
   readonly solver: SolverChoice
   readonly tol: number
-  readonly maxIter: number
+  readonly maxIterations: number
 }
 
 /**
@@ -906,7 +906,7 @@ export interface KernelRidgeClassifierHyper extends KernelOptions {
  * vector machine without a bias term with `C = 1 / alpha`; a linear kernel gives scikit-learn's `RidgeClassifier`
  * without an intercept.
  *
- * @param hyper - The kernel options, `alpha`, `solver`, `tol`, `maxIter`.
+ * @param hyper - The kernel options, `alpha`, `solver`, `tol`, `maxIterations`.
  * @returns The estimator.
  * @concept kernel-classifiers
  * @index estimator Kernel ridge used as a classifier.
@@ -934,7 +934,7 @@ export function kernelRidgeClassifier(
     alpha: 'number',
     solver: 'any',
     tol: 'number',
-    maxIter: 'number',
+    maxIterations: 'number',
     kernel: 'any',
     gamma: 'any',
     degree: 'number',
@@ -943,7 +943,7 @@ export function kernelRidgeClassifier(
   return leastSquaresEstimator<KernelRidgeClassifierHyper>(
     'kernel-methods/kernel-ridge-classifier',
     'kernelRidgeClassifier',
-    { ...KERNEL_DEFAULTS, alpha: 1, solver: 'closed-form', tol: 1e-9, maxIter: 200 },
+    { ...KERNEL_DEFAULTS, alpha: 1, solver: 'closed-form', tol: 1e-9, maxIterations: 200 },
     false,
     (h) => 1 / h.alpha,
     'alpha',

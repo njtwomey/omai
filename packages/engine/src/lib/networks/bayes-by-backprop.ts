@@ -13,7 +13,6 @@
 
 import type { Json } from '../base/index.ts'
 import { maxOf, minOf } from '../base/index.ts'
-import { resolveKey } from '../context/index.ts'
 import type { IterativeSession } from '../estimator/bases/iterative.ts'
 import type { ClassifierAnswers, RegressorAnswers } from '../estimator/bases/observable.ts'
 import type { FittedFacts, LearnData, Verbs } from '../estimator/estimator.ts'
@@ -254,6 +253,10 @@ function meanScale(model: Module, params: Params): number {
   return count === 0 ? Number.NaN : total / count
 }
 
+// The weight draws of a fitted network's predictive when the caller gives no key: fixed, so the verbs and the query
+// agree, and neither a fit's exposition nor a prediction reads the default context.
+const PREDICTIVE_KEY: Key = makeKey(0)
+
 function verbsOf(
   kind: 'regressor' | 'classifier',
   model: Module,
@@ -269,7 +272,7 @@ function verbsOf(
     mcPredictive(model, state.params, x, {
       likelihood,
       samples: options.samples ?? h.predictSamples,
-      key: resolveKey(options, 'bayesByBackprop'),
+      key: options.key ?? PREDICTIVE_KEY,
     })
   const verbs: Omit<BayesByBackpropVerbs, 'predict'> = {
     network: model,
@@ -329,7 +332,7 @@ function bayesQuery(kind: 'regressor' | 'classifier') {
     return (x, step, forward) => ({
       'query/score': step('query/score', () => likelihood.meanOf(forward()) as Tensor<'float64'>),
       'query/predictive': step('query/predictive', () => {
-        const options = { likelihood, samples: h.predictSamples, key: makeKey(0) }
+        const options = { likelihood, samples: h.predictSamples, key: PREDICTIVE_KEY }
         const p = mcPredictive(model, state.params, x, options)
         return {
           mean: p.mean as Tensor<'float64'>,

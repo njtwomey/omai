@@ -119,7 +119,7 @@ export function offspringMoments(pmf: OffspringPmf): { readonly mean: number; re
  * m > 1. Differentiable in the offspring probabilities by the implicit function theorem.
  *
  * @param pmf - The offspring probabilities.
- * @param options - `tol` (default 1e-14) and the iteration cap `maxIter` (default 100000).
+ * @param options - `tol` (default 1e-14) and the iteration cap `maxIterations` (default 100000).
  * @returns q.
  * @throws OmaiError with code `convergence` when the iteration does not settle within the cap.
  * @concept branching-processes
@@ -134,11 +134,11 @@ export function offspringMoments(pmf: OffspringPmf): { readonly mean: number; re
  */
 export function extinctionProbability(
   pmf: OffspringPmf,
-  options: { readonly tol?: number; readonly maxIter?: number } = {},
+  options: { readonly tol?: number; readonly maxIterations?: number } = {},
 ): Value {
   const { p, data } = pmfOf(pmf, 'extinctionProbability')
   const tol = options.tol ?? 1e-14
-  const cap = options.maxIter ?? 100000
+  const cap = options.maxIterations ?? 100000
   const { mean } = offspringMoments(data)
   let q: number
   if ((data[1] ?? 0) >= 1 - 1e-15) q = 0

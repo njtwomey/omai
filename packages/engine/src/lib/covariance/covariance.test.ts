@@ -187,7 +187,7 @@ describe('the graphical lasso', () => {
   ]
 
   it('is the inverse covariance with no penalty and a diagonal matrix with a large one', () => {
-    const free = graphicalLasso(s, 0, { tol: 1e-12, enetTol: 1e-14, maxIter: 500 })
+    const free = graphicalLasso(s, 0, { tol: 1e-12, enetTol: 1e-14, maxIterations: 500 })
     const exact = toArray(linalg.inv(s)) as number[][]
     free.precision.forEach((r, i) => {
       r.forEach((v, j) => {
@@ -231,7 +231,7 @@ describe('the graphical lasso', () => {
     expect(counts.at(-1)).toBe(0)
     const x = clean
     const est = graphicalLassoEstimator({ alpha: 0.1, tol: 1e-8 }).fit({ x })
-    const direct = graphicalLasso(toArray(empiricalCovariance(x)), 0.1, { tol: 1e-8, maxIter: 100 })
+    const direct = graphicalLasso(toArray(empiricalCovariance(x)), 0.1, { tol: 1e-8, maxIterations: 100 })
     expect(est.params.precision).toEqual(direct.precision)
   })
 })

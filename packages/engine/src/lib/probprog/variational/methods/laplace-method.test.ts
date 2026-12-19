@@ -70,11 +70,15 @@ describe('the Laplace method at a degenerate mode', () => {
   })
 
   it('leaves the non-centred forms as they were: converged, a Gaussian with the right spread', () => {
-    // Seed 1: since the initial-parameter search draws each try from its step key, the start of seed 0 on the
-    // non-centred eight schools ends in a line search that stalls at the mode (log density -40.0565 as seed 1's, gradient
-    // 3.8e-8), which the method reports as `completed`; seed 1 reaches the same mode and meets the tolerance.
-    for (const model of [eightSchoolsNonCentred, funnelNonCentred]) {
-      const { s, posterior } = run(model.methodModel(), STEPS, 1)
+    // Seeds 0 and 1: from seed 0's start on the non-centred eight schools the line search stalls at the mode (log density
+    // -40.0565 as seed 1's, gradient 3.8e-8, above the tolerance 1e-10); a Newton step from there would gain less than
+    // the rounding of the log density, so the run is the mode to double precision and ends converged with that reason.
+    for (const [model, seed] of [
+      [eightSchoolsNonCentred, 0],
+      [eightSchoolsNonCentred, 1],
+      [funnelNonCentred, 1],
+    ] as const) {
+      const { s, posterior } = run(model.methodModel(), STEPS, seed)
       expect(s.status).toBe('converged')
       expect(posterior?.status).toBe('converged')
       expect(posterior?.diagnostics['degenerateMode']).toBe(false)

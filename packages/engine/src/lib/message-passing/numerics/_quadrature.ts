@@ -1,7 +1,7 @@
 // Gauss-Hermite quadrature against a Gaussian message: the expectation of a function under a Gaussian and the moments
 // of a Gaussian times a function, what the numeric operators (a logistic link, a product, a user's density) integrate.
 import { ddot } from '../../numerics/linalg/index.ts'
-import { hermiteUnitRule, legendreRule as sharedLegendreRule } from '../../numerics/quadrature/_rules.ts'
+import { hermiteUnitRule, legendreRule as sharedLegendreRule } from '../../numerics/quadrature/rule-arrays.ts'
 import { add, mul } from '../../tensor/index.ts'
 import { float64Of } from './_arrays.ts'
 import { shiftedSum } from './_moments.ts'

@@ -6,6 +6,6 @@ goldenSuite('total-variation denoising against scikit-image', 'vision/denoise', 
     V.denoiseTvChambolle(x, {
       weight: o['weight'] as number,
       eps: o['eps'] as number,
-      maxIter: o['maxIter'] as number,
+      maxIterations: o['maxIter'] as number,
     }),
 })

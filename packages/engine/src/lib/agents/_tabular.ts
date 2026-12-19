@@ -3,7 +3,7 @@
 import { maxOf, OmaiError } from '../base/index.ts'
 import type { LearningRateSchedule } from '../optim/index.ts'
 import { foldIn, type Key, uniform } from '../random/index.ts'
-import { nested, row } from '../rl/_tables.ts'
+import { nestedTable as nested, tableRow as row } from '../rl/tables.ts'
 import type { Space } from '../space/index.ts'
 import { fromStorage, type Tensor } from '../tensor/index.ts'
 

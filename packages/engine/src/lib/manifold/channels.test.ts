@@ -38,12 +38,12 @@ const ROWS: readonly ChannelRow[] = [
   row('diffusionMap', () => manifold.diffusionMap()),
   row('isomap', () => manifold.isomap({ nNeighbors: 6 })),
   row('locallyLinearEmbedding', () => manifold.locallyLinearEmbedding({ nNeighbors: 6 })),
-  row('mds', () => manifold.mds({ maxIter: 8 })),
+  row('mds', () => manifold.mds({ maxIterations: 8 })),
   row('pacmap', () => manifold.pacmap({ nNeighbors: 4, phases: [3, 3, 4] })),
   row('selfOrganisingMap', () => manifold.selfOrganisingMap({ rows: 3, cols: 3, epochs: 4 })),
   row('spectralEmbedding', () => manifold.spectralEmbedding({ nNeighbors: 8 })),
   row('trimap', () => manifold.trimap({ nInliers: 4, nOutliers: 2, nRandom: 2, nIters: 12 })),
-  row('tsne', () => manifold.tsne({ perplexity: 5, maxIter: 60, exaggerationIter: 10 })),
+  row('tsne', () => manifold.tsne({ perplexity: 5, maxIterations: 60, exaggerationIter: 10 })),
   row('umap', () => manifold.umap({ nNeighbors: 5, nEpochs: 10 })),
 ]
 
@@ -96,7 +96,7 @@ describe('the scales of a neighbour graph', () => {
 
   it('give every row of t-SNE the perplexity asked for', () => {
     const fitted = manifold
-      .tsne({ perplexity: 5, maxIter: 50, exaggerationIter: 10 })
+      .tsne({ perplexity: 5, maxIterations: 50, exaggerationIter: 10 })
       .withObservables({ fit: { 'solver/bandwidth': true } })
       .fit({ x })
     const sigma = fitted.observed['solver/bandwidth']

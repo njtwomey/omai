@@ -5,7 +5,7 @@ import { dpotrf, dpotrs } from '../numerics/linalg/index.ts'
 import { chdtrc, ndtr, ndtri } from '../numerics/special/index.ts'
 import { item } from '../tensor/index.ts'
 
-export const normCdf = (x: number): number => item(ndtr(x))
+export { ndtrOf as normCdf } from '../numerics/special/scalar.ts'
 export const normSf = (x: number): number => item(ndtr(-x))
 export const normPpf = (p: number): number => item(ndtri(p))
 export const chi2Sf = (df: number, x: number): number => item(chdtrc(df, x))

@@ -65,7 +65,7 @@ const planted = Array.from({ length: 8 }, (_, r) =>
 
 describe('meanShiftSegmentationAlgorithm', () => {
   it('the modes are the planted region colours, and it ends at the one-shot labels', () => {
-    const options = { spatialRadius: 3, colourRadius: 0.3, maxIter: 20 }
+    const options = { spatialRadius: 3, colourRadius: 0.3, maxIterations: 20 }
     const alg = meanShiftSegmentationAlgorithm(planted, options)
     const r = runAlgorithm(alg, { maxSteps: 30 })
     expect(r.state.regions).toBe(2)
@@ -82,7 +82,7 @@ describe('meanShiftSegmentationAlgorithm', () => {
     expect(Math.max(...left) - Math.min(...left)).toBeLessThan(0.02)
   })
   it('windows settle: the moving count falls to zero', () => {
-    const alg = meanShiftSegmentationAlgorithm(planted, { spatialRadius: 3, colourRadius: 0.3, maxIter: 40 })
+    const alg = meanShiftSegmentationAlgorithm(planted, { spatialRadius: 3, colourRadius: 0.3, maxIterations: 40 })
     let s = alg.init({} as never)
     const moving: number[] = []
     while (alg.done?.(s, s.iteration) === undefined) {

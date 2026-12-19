@@ -69,7 +69,7 @@ export interface GamHyper {
   /** The scale, when known (default 1 for binomial, Poisson and negative binomial; estimated otherwise). */
   readonly scale: number | undefined
   /** The most iterations (default 100). */
-  readonly maxIter: number
+  readonly maxIterations: number
   /** Convergence tolerance on the relative change of the penalised deviance (default 1e-8). */
   readonly tol: number
   /**
@@ -90,7 +90,7 @@ export const GAM_DEFAULTS: GamHyper = {
   sp: undefined,
   gamma: 1,
   scale: undefined,
-  maxIter: 100,
+  maxIterations: 100,
   tol: 1e-8,
   solver: solverConfigOf(glmSolvers, { kind: 'irls' }),
 }
@@ -591,6 +591,6 @@ export function fitGam(
   hyper: GamHyper,
   options: TraceTarget = {},
 ): { readonly state: GamState; readonly converged: boolean } {
-  const result = runAlgorithm(gamAlgorithm(problem, hyper), { maxSteps: hyper.maxIter, ...traceTarget(options) })
+  const result = runAlgorithm(gamAlgorithm(problem, hyper), { maxSteps: hyper.maxIterations, ...traceTarget(options) })
   return { state: result.state, converged: result.state.converged }
 }

@@ -9,7 +9,7 @@ learnGolden('kernel PLS with a linear kernel against sklearn PLSRegression', 'ke
       gamma: 1,
       nComponents: num(p, 'nComponents'),
       tol: 1e-15,
-      maxIter: 20000,
+      maxIterations: 20000,
     })
       .fit({ x: x as Tensor, y: y as Tensor })
       .predict(xt as Tensor),

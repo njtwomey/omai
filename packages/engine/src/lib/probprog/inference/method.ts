@@ -22,6 +22,8 @@
  */
 
 import { OmaiError } from '../../base/index.ts'
+import { checkOptionNames } from '../../estimator/options.ts'
+import type { Key } from '../../random/index.ts'
 import { type DictSpace, dict, int, real } from '../../space/index.ts'
 import type { Tensor } from '../../tensor/index.ts'
 import {
@@ -165,7 +167,14 @@ export function defineInferenceMethod<S, C extends Config, V, K extends string =
   channels: ChannelTable<V>,
 ): ObservableMethod<InferenceMethod<S, C, K, A>, V> {
   if (method.name === '') throw new OmaiError('value', 'defineInferenceMethod: a method needs a name')
-  const declared = defineMethod({ ...method, config: withAnytime(method.config) })
+  const config = withAnytime(method.config)
+  const known = Object.keys(config.spaces)
+  // A name the configuration does not know is a slip (`numDraw` for `numDraws`), refused before anything is built.
+  const make = (c: C, key: Key): ReturnType<typeof method.make> => {
+    checkOptionNames(method.name, c, known)
+    return method.make(c, key)
+  }
+  const declared = defineMethod({ ...method, config, make })
   return observableMethod<InferenceMethod<S, C, K, A>, V>({ ...method, ...declared }, channels)
 }
 

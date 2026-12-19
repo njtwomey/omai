@@ -62,7 +62,7 @@ export interface RvmHyper {
   readonly lambda2: number
   /** Stop when the weights move less than this in L1 norm (scikit-learn's tol). */
   readonly tol: number
-  readonly maxIter: number
+  readonly maxIterations: number
 }
 
 /** The state of {@link relevanceVectorMachine}. */
@@ -372,7 +372,7 @@ export const relevanceVectorMachine: EstimatorFactory<
       lambda1: 1e-6,
       lambda2: 1e-6,
       tol: 1e-3,
-      maxIter: 300,
+      maxIterations: 300,
     },
     hyperSpace: (h) =>
       dict({
@@ -488,7 +488,7 @@ export const relevanceVectorMachine: EstimatorFactory<
         }),
       }
     },
-    maxSteps: (h) => h.maxIter,
+    maxSteps: (h) => h.maxIterations,
     params: (s, data, h) => {
       const p = prepare(data, h)
       const post = posterior(p, { lambda: s.lambda, noise: s.noise, keep: s.keep })
@@ -541,6 +541,6 @@ export const relevanceVectorMachine: EstimatorFactory<
     lambda1: 'number',
     lambda2: 'number',
     tol: 'number',
-    maxIter: 'number',
+    maxIterations: 'number',
   },
 )
