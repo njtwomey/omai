@@ -4,6 +4,6 @@
 
 Faults in a dataset, found before anything is trained on it: columns that carry nothing, gaps, copies, leaks, labels that look wrong, outliers, imbalance and, against a test split, drift. One report, or an algorithm stepped one check at a time.
 
-- function `dataCheck`: Report a dataset's faults: leaks, drift, label errors, duplicates, outliers. `src/lib/data-check/data-check.ts:617` `omai-engine/data-check`
+- function `dataCheck`: Report a dataset's faults: leaks, drift, label errors, duplicates, outliers. `src/lib/data-check/data-check.ts:618` `omai-engine/data-check`
 
-- algorithm `dataCheckMethod`: Check a dataset in a session, with channels for every step. `src/lib/data-check/data-check.ts:582` `omai-engine/data-check`
+- algorithm `dataCheckMethod`: Check a dataset in a session, with channels for every step. `src/lib/data-check/data-check.ts:583` `omai-engine/data-check`

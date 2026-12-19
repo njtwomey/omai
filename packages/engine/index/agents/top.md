@@ -6,6 +6,9 @@ Part of [agents](../agents.md).
 
 - function `best-of-n.ts` (file): Best-of-n selection law over a finite pool, with its KL from the pool. `src/lib/agents/best-of-n.ts:1` `omai-engine/agents`
 
+- structure `agent-base.ts` (file): Agent base: an RL agent learning in an environment, as a session. `src/lib/agents/agent-base.ts:1` `omai-engine/agents`
+
+- function `agentSession`: A session of any agent's training run, with agentAt and fork. `src/lib/agents/agent-base.ts:508` `omai-engine/agents`
 - function `bestOfN`: Best-of-n selection law over a finite pool, with its KL from the pool. `src/lib/agents/best-of-n.ts:177` `omai-engine/agents`
 - function `bestOfNKlBound`: KL divergence of best-of-n sampling from the base distribution. `src/lib/agents/best-of-n.ts:148` `omai-engine/agents`
 - function `bestOfNRankWeights`: Probability that the best of n candidates has each rank. `src/lib/agents/best-of-n.ts:112` `omai-engine/agents`

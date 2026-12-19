@@ -14,7 +14,7 @@ Manifold learning and embeddings: classical and metric or non-metric MDS (SMACOF
 - estimator `diffusionMap`: Diffusion map embedding. `src/lib/manifold/spectral.ts:164` `omai-engine/manifold`
 - estimator `isomap`: Isomap embedding from geodesic distances. `src/lib/manifold/isomap.ts:104` `omai-engine/manifold`
 - estimator `locallyLinearEmbedding`: Locally linear embedding. `src/lib/manifold/lle.ts:81` `omai-engine/manifold`
-- estimator `mds`: Metric and non-metric multidimensional scaling (SMACOF). `src/lib/manifold/mds.ts:313` `omai-engine/manifold`
+- estimator `mds`: Metric and non-metric multidimensional scaling (SMACOF). `src/lib/manifold/mds.ts:314` `omai-engine/manifold`
 - estimator `pacmap`: PaCMAP two-dimensional embedding. `src/lib/manifold/pacmap.ts:378` `omai-engine/manifold`
 - estimator `selfOrganisingMap`: Self-organising map. `src/lib/manifold/som.ts:239` `omai-engine/manifold`
 - estimator `spectralEmbedding`: Laplacian eigenmaps. `src/lib/manifold/spectral.ts:53` `omai-engine/manifold`
@@ -22,7 +22,7 @@ Manifold learning and embeddings: classical and metric or non-metric MDS (SMACOF
 - estimator `tsne`: t-SNE embedding, one gradient step at a time. `src/lib/manifold/tsne.ts:664` `omai-engine/manifold`
 - estimator `umap`: UMAP embedding. `src/lib/manifold/umap.ts:367` `omai-engine/manifold`
 
-- algorithm `classicalMdsAlgorithm`: Classical multidimensional scaling. `src/lib/manifold/mds.ts:258` `omai-engine/manifold`
+- algorithm `classicalMdsAlgorithm`: Classical multidimensional scaling. `src/lib/manifold/mds.ts:259` `omai-engine/manifold`
 - algorithm `perplexityCalibrationAlgorithm`: Bisection of a t-SNE row precision to a target perplexity. `src/lib/manifold/perplexity.ts:90` `omai-engine/manifold`
-- algorithm `smacofAlgorithm`: Metric MDS by SMACOF. `src/lib/manifold/mds.ts:162` `omai-engine/manifold`
+- algorithm `smacofAlgorithm`: Metric MDS by SMACOF. `src/lib/manifold/mds.ts:163` `omai-engine/manifold`
 - algorithm `somAlgorithm`: Self-organising map. `src/lib/manifold/som.ts:73` `omai-engine/manifold`

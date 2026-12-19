@@ -21,7 +21,7 @@ Decision trees: the fitted tree as arrays (prediction, decision paths, node regi
 - function `treeContributions`: What each feature adds to a tree's or forest's prediction. `src/lib/trees/shap.ts:338` `omai-engine/trees`
 - function `treeShap`: Exact Shapley values for tree models. `src/lib/trees/shap.ts:167` `omai-engine/trees`
 
-- estimator `classicTreeClassifier`: ID3, C4.5 or CHAID decision tree. `src/lib/trees/classic.ts:832` `omai-engine/trees`
+- estimator `classicTreeClassifier`: ID3, C4.5 or CHAID decision tree. `src/lib/trees/classic.ts:837` `omai-engine/trees`
 - estimator `decisionTreeClassifier`: CART classification tree with split criteria and pruning. `src/lib/trees/decision-tree.ts:480` `omai-engine/trees`
 - estimator `decisionTreeRegressor`: CART regression tree. `src/lib/trees/decision-tree.ts:507` `omai-engine/trees`
 - estimator `extraTreeClassifier`: One extremely randomised classification tree. `src/lib/trees/decision-tree.ts:528` `omai-engine/trees`

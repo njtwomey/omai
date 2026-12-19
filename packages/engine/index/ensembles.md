@@ -18,18 +18,18 @@ Ensembles of learners: bagging with out-of-bag bookkeeping, random forests and e
 - function `oobCurve`: Out-of-bag error of a forest as trees are added. `src/lib/ensembles/forest-weights.ts:213` `omai-engine/ensembles`
 - function `refitForest`: Refill the leaves of a fitted forest from new rows, keeping its splits. `src/lib/ensembles/refresh.ts:289` `omai-engine/ensembles`
 - function `refreshBoosting`: Refresh the leaf values of a boosted model on new rows, keeping its splits. `src/lib/ensembles/refresh.ts:567` `omai-engine/ensembles`
-- function `transferData`: Source and target domain data in one table for TrAdaBoost. `src/lib/ensembles/tradaboost.ts:58` `omai-engine/ensembles`
+- function `transferData`: Source and target domain data in one table for TrAdaBoost. `src/lib/ensembles/tradaboost.ts:63` `omai-engine/ensembles`
 
-- estimator `adaBoostClassifier`: AdaBoost (SAMME) over any base estimator. `src/lib/ensembles/adaboost.ts:879` `omai-engine/ensembles`
-- estimator `adaBoostRegressor`: AdaBoost.R2 regression. `src/lib/ensembles/adaboost.ts:910` `omai-engine/ensembles`
-- estimator `baggingClassifier`: Bagging with out-of-bag bookkeeping. `src/lib/ensembles/bagging.ts:421` `omai-engine/ensembles`
-- estimator `baggingRegressor`: Bagged regressors averaged over bootstrap samples. `src/lib/ensembles/bagging.ts:452` `omai-engine/ensembles`
+- estimator `adaBoostClassifier`: AdaBoost (SAMME) over any base estimator. `src/lib/ensembles/adaboost.ts:884` `omai-engine/ensembles`
+- estimator `adaBoostRegressor`: AdaBoost.R2 regression. `src/lib/ensembles/adaboost.ts:915` `omai-engine/ensembles`
+- estimator `baggingClassifier`: Bagging with out-of-bag bookkeeping. `src/lib/ensembles/bagging.ts:426` `omai-engine/ensembles`
+- estimator `baggingRegressor`: Bagged regressors averaged over bootstrap samples. `src/lib/ensembles/bagging.ts:457` `omai-engine/ensembles`
 - estimator `balancedBaggingClassifier`: Bagging of members fitted on class-balanced bootstrap samples. `src/lib/ensembles/balanced.ts:41` `omai-engine/ensembles`
 - estimator `balancedRandomForestClassifier`: Random forest whose every tree sees a class-balanced sample. `src/lib/ensembles/balanced.ts:72` `omai-engine/ensembles`
 - estimator `bart`: Bayesian additive regression trees with posterior draws. `src/lib/ensembles/bart.ts:661` `omai-engine/ensembles`
 - estimator `easyEnsembleClassifier`: Ensemble of AdaBoost members on balanced random samples. `src/lib/ensembles/balanced.ts:109` `omai-engine/ensembles`
-- estimator `explainableBoostingClassifier`: Cyclic boosting of additive terms (explainable boosting machine). `src/lib/ensembles/cyclic.ts:595` `omai-engine/ensembles`
-- estimator `explainableBoostingRegressor`: Explainable boosting machine (additive, boosted) for regression. `src/lib/ensembles/cyclic.ts:574` `omai-engine/ensembles`
+- estimator `explainableBoostingClassifier`: Cyclic boosting of additive terms (explainable boosting machine). `src/lib/ensembles/cyclic.ts:600` `omai-engine/ensembles`
+- estimator `explainableBoostingRegressor`: Explainable boosting machine (additive, boosted) for regression. `src/lib/ensembles/cyclic.ts:579` `omai-engine/ensembles`
 - estimator `extraTreesClassifier`: Extremely randomised trees for classification. `src/lib/ensembles/forest.ts:555` `omai-engine/ensembles`
 - estimator `extraTreesRegressor`: Extremely randomised trees for regression. `src/lib/ensembles/forest.ts:578` `omai-engine/ensembles`
 - estimator `gradientBoostingClassifier`: Gradient boosting over trees; regressor twin beside it. `src/lib/ensembles/gradient-boosting.ts:128` `omai-engine/ensembles`
@@ -45,7 +45,7 @@ Ensembles of learners: bagging with out-of-bag bookkeeping, random forests and e
 - estimator `rusBoostClassifier`: AdaBoost whose rounds each see a random under-sample. `src/lib/ensembles/balanced.ts:141` `omai-engine/ensembles`
 - estimator `stackingClassifier`: Stacked generalisation; voting ensembles sit beside it. `src/lib/ensembles/stacking.ts:657` `omai-engine/ensembles`
 - estimator `stackingRegressor`: Stacked regressors with a fitted final estimator. `src/lib/ensembles/stacking.ts:685` `omai-engine/ensembles`
-- estimator `trAdaBoostClassifier`: TrAdaBoost: boosting that moves weight between source and target rows. `src/lib/ensembles/tradaboost.ts:265` `omai-engine/ensembles`
+- estimator `trAdaBoostClassifier`: TrAdaBoost: boosting that moves weight between source and target rows. `src/lib/ensembles/tradaboost.ts:270` `omai-engine/ensembles`
 - estimator `votingClassifier`: Vote over several fitted classifiers. `src/lib/ensembles/stacking.ts:599` `omai-engine/ensembles`
 - estimator `votingRegressor`: Weighted mean of several regressors. `src/lib/ensembles/stacking.ts:627` `omai-engine/ensembles`
 

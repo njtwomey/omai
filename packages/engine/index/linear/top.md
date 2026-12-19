@@ -69,7 +69,7 @@ Part of [linear](../linear.md).
 - estimator `robustLinearModel`: Robust linear model by M-estimation with Huber, Tukey and other norms. `src/lib/linear/robust-m.ts:403` `omai-engine/linear`
 - estimator `sEstimator`: S estimator of regression: minimum M-scale, breakdown up to 0.5, fast-S search. `src/lib/linear/mm.ts:429` `omai-engine/linear`
 - estimator `sgdRegressor`: Linear regression by stochastic gradient descent, epoch per step. `src/lib/linear/sgd.ts:367` `omai-engine/linear`
-- estimator `subsetRegression`: Best-subset regression by an information criterion. `src/lib/linear/subset.ts:345` `omai-engine/linear`
+- estimator `subsetRegression`: Best-subset regression by an information criterion. `src/lib/linear/subset.ts:346` `omai-engine/linear`
 - estimator `sur`: Seemingly unrelated regressions. `src/lib/linear/sur.ts:294` `omai-engine/linear`
 - estimator `theilSen`: Theil-Sen robust regression. `src/lib/linear/robust.ts:281` `omai-engine/linear`
 - estimator `tobit`: Censored (Tobit) regression. `src/lib/linear/tobit.ts:476` `omai-engine/linear`
@@ -87,6 +87,6 @@ Part of [linear](../linear.md).
 - algorithm `mixedAlgorithm`: Mixed-effects model by (restricted) maximum likelihood. `src/lib/linear/mixed.ts:417` `omai-engine/linear`
 - algorithm `mmAlgorithm`: MM robust regression. `src/lib/linear/mm.ts:508` `omai-engine/linear`
 - algorithm `robustLinearAlgorithm`: M-estimation by reweighting. `src/lib/linear/robust-m.ts:244` `omai-engine/linear`
-- algorithm `subsetAlgorithm`: Best-subset selection. `src/lib/linear/subset.ts:198` `omai-engine/linear`
+- algorithm `subsetAlgorithm`: Best-subset selection. `src/lib/linear/subset.ts:199` `omai-engine/linear`
 
 - table `countSolvers`: Solvers of the count models: zero-inflated EM beside Newton and the smooth solvers. `src/lib/linear/zero-inflated.ts:479` `omai-engine/linear`

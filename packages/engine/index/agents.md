@@ -2,15 +2,16 @@
 
 # agents
 
-The reinforcement-learning agents, constructables over the contracts of `rl`: tabular and deep value-based learners, policy gradients and actor-critics, distributional, model-based and planning agents, offline, imitation, hierarchical, safe and exploration methods, multi-agent learners and bandit agents. All follow the agent contract of `lib/rl`, so any of them can be trained and evaluated on any environment whose spaces it supports.
+The reinforcement-learning agents, constructables over the contracts of `rl`: tabular and deep value-based learners, policy gradients and actor-critics, distributional, model-based and planning agents, offline, imitation, hierarchical, safe and exploration methods, multi-agent learners and bandit agents. All follow the agent contract of `lib/rl`, so any of them can be trained and evaluated on any environment whose spaces it supports. Here too the agent base (`agent-base.ts`): any agent learning in an environment as a session of the estimator protocol.
 
-126 entries, too many for one page, so this one has the names by folder and file. For a line on each,
+128 entries, too many for one page, so this one has the names by folder and file. For a line on each,
 with its `path:line`, open the page linked under the folder, or search that page for the name.
 
 ## agents
 
 Files in `src/lib/agents/`; import from `omai-engine/agents`. One line per name: [agents/top.md](agents/top.md).
 
+- `agent-base.ts`: Agent base: an RL agent learning in an environment, as a session. Names: `agentSession`
 - `best-of-n.ts`: Best-of-n selection law over a finite pool, with its KL from the pool. Names: `bestOfN`, `bestOfNKlBound`, `bestOfNRankWeights`, `tilted`
 - `actor-critic.ts`: `ddpg`, `sac`, `sacDiscrete`, `td3`
 - `adversarial-imitation.ts`: `mirrorDescentPolicyStep`, `tabularAdversarialImitation`

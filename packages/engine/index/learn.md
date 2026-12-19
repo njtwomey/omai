@@ -4,7 +4,7 @@
 
 The toolkit around models, scikit-learn style: the estimator protocol, preprocessing (scalers, encoders, imputers), composition (pipelines, column transformers), model selection (cross-validation, searches), calibration, conformal prediction, active learning and privacy. Explanation lives in `explain`, fairness in `fairness`.
 
-267 entries, too many for one page, so this one has the names by folder and file. For a line on each,
+247 entries, too many for one page, so this one has the names by folder and file. For a line on each,
 with its `path:line`, open the page linked under the folder, or search that page for the name.
 
 ## learn
@@ -14,9 +14,8 @@ Files in `src/lib/learn/`; import from `omai-engine/learn`. One line per name: [
 - `channels.ts`: The typed channels of the learning estimators.
 - `conformal.ts`: Conformal prediction: split, cross and adaptive prediction sets. Names: `adaptiveConformalAlgorithm`, `crossConformalAlgorithm`
 - `drift.ts`: Concept-drift detectors: DDM, EDDM, ADWIN, KSWIN. Names: `adwinAlgorithm`, `ddmAlgorithm`, `eddmAlgorithm`, `kswinAlgorithm`
-- `estimator.ts`: The estimator protocol: hyperparameters, fitted values with verbs, channels, serialisation. Names: `cloneEstimator`
 - `feature-selection-wrappers.ts`: RFE, sequential selection and stability selection around any estimator. Names: `rfe`, `rfecv`, `sequentialFeatureSelector`, `stabilitySelection`
-- `stepped.ts`: Sessions for one-call fits that iterate: the fit's loop, stepped. Names: `steppedEstimator`
+- `sweep.ts`: Sweep and race: run an inner method over a grid of knobs. Names: `sweep`
 - `active-learning.ts`: `activeLearning`, `classMargin`
 - `autoencoder.ts`: `autoencoder`
 - `bayes-by-backprop-vi-fit.ts`: `bayesByBackpropViFitter`
@@ -92,21 +91,6 @@ Files in `src/lib/learn/`; import from `omai-engine/learn`. One line per name: [
 - `views.ts`: `viewMakers`
 - `weak-supervision.ts`: `meanOperator`, `dawidSkene`, `elkanNoto`, `labelModel`, `labelProportionClassifier`, `meanMapClassifier`, `multipleInstanceSvm`, `puClassifier`
 - `zero-shot.ts`: `calibratedStacking`, `generalisedZeroShot`, `attributeClassifier`
-
-## learn/bases
-
-The bases methods are built on (`docs/methods_port/bases.md`): one per way of running, each owning the loop, the standard events, serialisation, the record plumbing and the kind's standard probes, so that a particular method is a few declarations.
-
-Files in `src/lib/learn/bases/`; import from `omai-engine/learn`. One line per name: [learn/bases.md](learn/bases.md).
-
-- `agent.ts`: Agent base: an RL agent learning in an environment, as a session. Names: `agentSession`
-- `defined.ts`: Bases for estimators with nothing to observe: a declared, empty channel table. Names: `defineEstimator`, `defineExplainedEstimator`
-- `iterative.ts`: Iterative base: an estimator whose fit is an Algorithm run live.
-- `observable-direct.ts`: Observable surface for one-call estimators: typed, opt-in channels. Names: `observableComposite`, `observableEstimator`, `observableExplained`
-- `observable-trainer.ts`: Observable trainer base: network training with typed, opt-in channels. Names: `observableTrainer`, `SiteRequest`
-- `observable.ts`: Observable base: an estimator with typed, opt-in channels. Names: `observable`
-- `sweep.ts`: Sweep and race: run an inner method over a grid of knobs. Names: `sweep`
-- `trainer.ts`: Trainer base: minibatch training of an nn module as a session.
 
 ## learn/model-selection
 
