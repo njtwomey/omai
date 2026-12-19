@@ -22,7 +22,8 @@ describe('scatterChart', () => {
 
 describe('the edge of the markers', () => {
   type Styled = { itemStyle?: { borderColor?: string; borderWidth?: number } }
-  const edge = (l: { series: unknown[] }, i = 0): Styled['itemStyle'] => (l.series[i] as Styled).itemStyle
+  const edge = (l: { readonly series: readonly unknown[] }, i = 0): Styled['itemStyle'] =>
+    (l.series[i] as Styled).itemStyle
   it('is the background by default, which a set may drop', () => {
     const l = points(
       [

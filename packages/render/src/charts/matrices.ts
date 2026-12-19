@@ -4,7 +4,7 @@
  * correlation, attention and kernel matrices, each cell coloured along a ramp with its value written in it.
  */
 
-import type { EChartsOption, SeriesOption } from 'echarts'
+import type { SeriesOption } from 'echarts'
 import { OmaiError } from 'omai-engine/base'
 import { contourLevels } from 'omai-engine/numerics/geometry'
 import { type ImageSource, type Pixels, toPixels } from 'omai-engine/scene'
@@ -28,10 +28,10 @@ import {
   toHex,
 } from '../theme/palettes.ts'
 import { type ColourMode, defaultMode, tokens } from '../theme/tokens.ts'
-import { axisCoords, colourFor, type Grid2D, grid2d, modeOf } from './_data.ts'
+import { axisCoords, colourFor, type Grid2D, grid2d } from './_data.ts'
 import { deferMode, isModeless } from './_mode.ts'
 import { type Resampling, repeatCells, resample } from './_resample.ts'
-import { cartesian, type Layer, layer, type PlotOptions } from './plot.ts'
+import { type Layer, layer } from './plot.ts'
 import { DIMMED_OPACITY, dimColour, type ImageEncoder, type ValueFilter } from './selection.ts'
 
 /** A colour ramp: a named sequential or diverging ramp, or explicit stops from low to high. */
