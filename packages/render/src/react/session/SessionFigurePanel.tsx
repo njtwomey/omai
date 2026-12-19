@@ -25,7 +25,7 @@ import type { LiveSession } from './useSession.ts'
  * @param props - The session, the panel, the registered figure, the frame's title and file name, the page's rows and the
  *   variant's label.
  * @returns The framed figure.
- * @index function React component: the generic figure panel of a session layout, on the page's clock and link store.
+ * @index function React component: a figure clock played on the page's step and store.
  */
 export function SessionFigurePanel(props: {
   // biome-ignore lint/suspicious/noExplicitAny: the host is generic over methods
