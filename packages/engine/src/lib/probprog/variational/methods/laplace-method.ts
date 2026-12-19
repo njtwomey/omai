@@ -286,6 +286,7 @@ export function laplaceMethod(
                 gradNorm: infNorm(opt.grad),
                 iterations: s.iteration,
                 converged: opt.stop?.status === 'converged',
+                grad: opt.grad,
               })
               // A mode that is not a point of the posterior (the density unbounded towards a scale of 0) has no Gaussian: the run says so.
               const diagnosis = diagnoseMode(um, fit)
