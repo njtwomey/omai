@@ -34,6 +34,7 @@ import { type SolverReached, smoothSolvers } from '../optim/index.ts'
 import { foldIn, type Key, permutation, uniform } from '../random/index.ts'
 import { choice, dict, int, real, type SpaceValue } from '../space/index.ts'
 import {
+  abs,
   add,
   arange,
   asTensor,
@@ -80,6 +81,7 @@ import {
   type ObservationOf,
   stateFromJson,
   stateToJson,
+  toleranceStop,
 } from '../trace/index.ts'
 import { accuracyOf } from './_classify.ts'
 import { argmaxIndex, augmented, softmaxLinearChain } from './_linear-softmax.ts'
@@ -867,14 +869,28 @@ export interface LabelModelHyper {
   readonly tol: number
 }
 
-/** The state of {@link labelModelAlgorithm}: the centred accuracy of every source and the fit of the moments. */
+/**
+ * The state of {@link labelModelAlgorithm}: the centred accuracy of every source and the fit of the moments, then the
+ * class balance.
+ */
 export type LabelModelState = {
   /** `(K a - 1) / (K - 1)` for each source's accuracy `a`: the quantity whose products the pairwise agreements give. */
   readonly c: number[]
   /** The weighted squared error between the observed agreement moments and `c_i c_j`. */
   readonly objective: number
   readonly change: number
+  /** Steps of the accuracy phase. */
   readonly iter: number
+  /** `accuracies` while the centred accuracies are fitted, then `priors` while the class balance is estimated. */
+  readonly phase: 'accuracies' | 'priors'
+  /** Whether the accuracies met the tolerance (false when their budget ran out). */
+  readonly settled: boolean
+  /** The class balance: the one given, or the EM estimate under the accuracies. */
+  readonly priors: number[]
+  /** The largest change of a class prior in the last EM step (infinite before the first). */
+  readonly priorChange: number
+  /** Steps of the class-balance phase. */
+  readonly priorIter: number
 }
 
 /** The fitted parameters of {@link labelModel}. */
@@ -926,7 +942,10 @@ function agreementMoments(
  * accuracy, so the accuracies follow from the agreements alone, with no true labels (the triplet method of Fu et al.
  * 2020, refined by the matrix-completion objective of Ratner et al. 2019). Step 0 is the median of the triplet estimates
  * `c_i^2 = m_ij m_ik / m_jk`; each step is an exact coordinate minimisation of `sum n_ij (m_ij - c_i c_j)^2`. Logs
- * `objective`, which never increases.
+ * `objective`, which never increases. Once the accuracies move by less than `tol` (or `maxIterations` steps have run),
+ * and unless `classBalance` is given, the class balance is estimated by EM under those accuracies (the mean posterior
+ * of each class), until no prior moves by `tol`, again within `maxIterations` steps; `priorChange` logs it. The run
+ * is `converged` when both phases met the tolerance.
  *
  * @param votes - Votes `[items, sources]`, `-1` for an abstention.
  * @param hyper - The classes, pairs to ignore, the class balance and the stopping rule.
@@ -982,15 +1001,36 @@ export function labelModelAlgorithm(
     estimates.sort((x, y) => x - y)
     return clampC(estimates[Math.floor(estimates.length / 2)] ?? 0.5)
   }
+  const k = vt.classes.length
+  const given = hyper.classBalance
+  /** One EM step of the class balance under the accuracies of centred accuracies `c`. */
+  const priorStep = (s: LabelModelState): LabelModelState => {
+    const accuracies = s.c.map((ci) => (1 + (k - 1) * ci) / k)
+    const post = reshape(asTensor(accuracyPosterior(vt, accuracies, s.priors)), [vt.n, k])
+    const priors = toFlat(mean(post, 0) as Tensor)
+    const priorChange = maxOf(toFlat(abs(sub(priors, s.priors)) as Tensor))
+    return { ...s, priors, priorChange, priorIter: s.priorIter + 1 }
+  }
   return {
     name: 'label-model',
-    config: { sources: m, classes: vt.classes.length },
+    config: { sources: m, classes: k },
     schema: channelSchema(labelModelChannels),
     init: () => {
       const c = Array.from({ length: m }, (_, a) => triplet(a))
-      return { c, objective: objectiveOf(c), change: Number.POSITIVE_INFINITY, iter: 0 }
+      return {
+        c,
+        objective: objectiveOf(c),
+        change: Number.POSITIVE_INFINITY,
+        iter: 0,
+        phase: 'accuracies',
+        settled: false,
+        priors: given === null ? toFlat(full([k], 1 / k)) : [...given],
+        priorChange: Number.POSITIVE_INFINITY,
+        priorIter: 0,
+      }
     },
     step: (s) => {
+      if (s.phase === 'priors') return priorStep(s)
       const c = [...s.c]
       let change = 0
       for (let a = 0; a < m; a++) {
@@ -1006,16 +1046,48 @@ export function labelModelAlgorithm(
         change = Math.max(change, Math.abs(next - (c[a] ?? 0)))
         c[a] = next
       }
-      return { c, objective: objectiveOf(c), change, iter: s.iter + 1 }
+      const iter = s.iter + 1
+      const settled = change < hyper.tol
+      // The accuracy phase ends when they settle or their budget runs out; the class balance is estimated next.
+      const phase = settled || iter >= hyper.maxIterations ? 'priors' : 'accuracies'
+      return { ...s, c, objective: objectiveOf(c), change, iter, phase, settled }
     },
-    done: (s) => (s.change < hyper.tol ? 'converged' : s.iter >= hyper.maxIterations ? 'completed' : undefined),
+    done: (s) => {
+      if (s.phase !== 'priors') return undefined
+      const end = s.settled ? 'converged' : 'completed'
+      if (given !== null) return end
+      if (s.priorChange < hyper.tol) return end
+      return s.priorIter >= hyper.maxIterations ? 'completed' : undefined
+    },
+    reason: (s, _t, status) => {
+      if (status === 'converged')
+        return given === null
+          ? toleranceStop('accuracies and class balance settled', s.priorChange, hyper.tol)
+          : toleranceStop('accuracies settled', s.change, hyper.tol)
+      if (status !== 'completed') return undefined
+      if (!s.settled) return `the accuracies did not settle within maxIterations (${hyper.maxIterations})`
+      return `the class balance did not settle within maxIterations (${hyper.maxIterations})`
+    },
     observe: (s): ObservationOf<LabelModelChannels> => ({
-      metrics: { objective: s.objective, ...(Number.isFinite(s.change) ? { change: s.change } : {}) },
+      metrics: {
+        objective: s.objective,
+        ...(s.priorIter === 0 && Number.isFinite(s.change) ? { change: s.change } : {}),
+        ...(Number.isFinite(s.priorChange) ? { priorChange: s.priorChange } : {}),
+      },
     }),
-    serialise: (s) => stateToJson({ ...s, change: Number.isFinite(s.change) ? s.change : 1e300 }),
+    serialise: (s) =>
+      stateToJson({
+        ...s,
+        change: Number.isFinite(s.change) ? s.change : 1e300,
+        priorChange: Number.isFinite(s.priorChange) ? s.priorChange : 1e300,
+      }),
     deserialise: (j) => {
       const s = stateFromJson(j) as LabelModelState
-      return { ...s, change: s.change >= 1e300 ? Number.POSITIVE_INFINITY : s.change }
+      return {
+        ...s,
+        change: s.change >= 1e300 ? Number.POSITIVE_INFINITY : s.change,
+        priorChange: s.priorChange >= 1e300 ? Number.POSITIVE_INFINITY : s.priorChange,
+      }
     },
   }
 }
@@ -1119,22 +1191,13 @@ export function labelModel(hyper: Partial<LabelModelHyper> = {}): LabelModelEsti
       kind: 'other',
       defaults: h,
       algorithm: (data, c) => labelModelAlgorithm(data.x, c),
-      maxSteps: (c) => c.maxIterations + 1,
+      // Two phases, each within maxIterations steps: the accuracies, then the class balance.
+      maxSteps: (c) => 2 * c.maxIterations + 1,
       params: (s, data, c) => {
         const vt = readVotes(data.x, 'labelModel', c.classes ?? undefined)
         const k = vt.classes.length
         const accuracies = s.c.map((ci) => (1 + (k - 1) * ci) / k)
-        let priors: number[] = c.classBalance === null ? new Array<number>(k).fill(1 / k) : [...c.classBalance]
-        if (c.classBalance === null) {
-          for (let it = 0; it < 25; it++) {
-            const post = accuracyPosterior(vt, accuracies, priors)
-            priors = priors.map((_, a) => {
-              let sum = 0
-              for (let i = 0; i < vt.n; i++) sum += post[i * k + a] ?? 0
-              return sum / vt.n
-            })
-          }
-        }
+        const priors = s.priors
         const { moment, count } = agreementMoments(vt, [])
         // The excess agreement of a pair over what the other sources predict for it: each centred accuracy by the median
         // of triplet estimates that leave the pair's other member out, so a source that copies another cannot explain
