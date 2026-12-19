@@ -14,7 +14,7 @@ import { dgemm, inv } from '../numerics/linalg/index.ts'
 import { brentq } from '../numerics/roots/index.ts'
 import { logNdtr, ndtr } from '../numerics/special/index.ts'
 import { lassoCoordinateDescent } from '../optim/sparse.ts'
-import { fromStorage, item, primalOf, type TensorLike, toFlat, toVector } from '../tensor/index.ts'
+import { arange, fromStorage, item, primalOf, type TensorLike, toFlat, toVector } from '../tensor/index.ts'
 
 const flat = (v: Parameters<typeof primalOf>[0]): Float64Array => Float64Array.from(toFlat(primalOf(v)))
 const Phi = (x: number): number => item(ndtr(x))
@@ -318,7 +318,7 @@ export function lassoPolyhedron(x: TensorLike, active: TensorLike, signs: Tensor
   const { n, d: p } = m0
   const e = activeFlat.length
   if (e === 0) throw new OmaiError('value', 'lassoPolyhedron: the active set is empty')
-  const inactive = Array.from({ length: p }, (_, j) => j).filter((j) => !activeFlat.includes(j))
+  const inactive = toFlat(arange(p)).filter((j) => !activeFlat.includes(j))
   const xe = new Float64Array(n * e)
   activeFlat.forEach((c, k) => {
     for (let i = 0; i < n; i++) xe[i * e + k] = m0.data[i * p + c] ?? 0

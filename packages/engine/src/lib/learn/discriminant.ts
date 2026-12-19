@@ -26,6 +26,7 @@ import { ledoitWolf } from '../stats/index.ts'
 import {
   abs,
   add,
+  arange,
   div,
   eye,
   fromStorage,
@@ -149,7 +150,7 @@ function whitener(c: ArrayLike<number>, d: number, tol: number): Whitener {
   const lam = toFlat(primalOf(e.eigenvalues))
   const v = toFlat(primalOf(e.eigenvectors))
   const top = lam.reduce((a, b) => Math.max(a, b), 0)
-  const keep = Array.from({ length: d }, (_, i) => i).filter((i) => (lam[i] ?? 0) > tol * top && (lam[i] ?? 0) > 0)
+  const keep = toFlat(arange(d)).filter((i) => (lam[i] ?? 0) > tol * top && (lam[i] ?? 0) > 0)
   const w = new Float64Array(d * keep.length)
   keep.forEach((i, col) => {
     const s = 1 / Math.sqrt(lam[i] ?? 1)
@@ -719,7 +720,7 @@ function kernelFisherFit(
       { length: n },
       (_, i) => idx.reduce((s, j) => s + (gram[i * n + j] ?? 0), 0) / Math.max(1, idx.length),
     )
-  const overall = meanMap(Array.from({ length: n }, (_, i) => i))
+  const overall = meanMap(toFlat(arange(n)))
   const between = new Float64Array(n * n)
   const within = new Float64Array(n * n)
   members.forEach((idx) => {

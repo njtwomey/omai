@@ -12,7 +12,7 @@ import { fitRunOptions } from '../estimator/explained.ts'
 import { fromView, integerOption, matrixView, takeRows } from '../estimator/validation.ts'
 import { ddot, dnrm2, svd } from '../numerics/linalg/index.ts'
 import { categorical, foldIn, type Key } from '../random/index.ts'
-import { type TensorLike, toFlat } from '../tensor/index.ts'
+import { full, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -429,7 +429,7 @@ function selectByImportance(
   const n = scores.length
   let sum = 0
   for (let i = 0; i < n; i++) sum += scores[i] ?? 0
-  const probs = sum > 0 ? Array.from(scores, (s) => s / sum) : Array.from({ length: n }, () => 1 / n)
+  const probs = sum > 0 ? Array.from(scores, (s) => s / sum) : toFlat(full([n], 1 / n))
   let indices: number[]
   if (deterministic) {
     indices = probs

@@ -23,6 +23,7 @@ import { inv } from '../numerics/linalg/index.ts'
 import { foldIn, type Key, permutation } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import {
+  arange,
   asTensor,
   fromStorage,
   log,
@@ -131,7 +132,7 @@ export function smallLossSelection(losses: TensorLike, keep: number): number[] {
   if (!(keep > 0 && keep <= 1)) throw new OmaiError('value', `smallLossSelection: keep must be in (0, 1], got ${keep}`)
   const n = lossesFlat.length
   const count = Math.max(1, Math.ceil(keep * n - 1e-12))
-  return Array.from({ length: n }, (_, i) => i)
+  return toFlat(arange(n))
     .sort((a, b) => (lossesFlat[a] ?? 0) - (lossesFlat[b] ?? 0) || a - b)
     .slice(0, count)
 }
@@ -208,7 +209,7 @@ export function coTeachingAlgorithm(
   const m = matrixView(data.x, who)
   const y = Float64Array.from(toFlat(asTensor(requireTargets(data, who))))
   if (y.length !== m.n) throw new OmaiError('shape', `${who}: ${m.n} rows but ${y.length} labels`)
-  const all = Array.from({ length: m.n }, (_, i) => i)
+  const all = toFlat(arange(m.n))
   const fitOn = (rows: readonly number[], key: Key): Json =>
     hyper.estimator.fit(
       {

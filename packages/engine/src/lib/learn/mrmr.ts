@@ -10,7 +10,7 @@ import { type Json, OmaiError } from '../base/index.ts'
 import { columnOf, matrixView, targetVector } from '../estimator/validation.ts'
 import { ksgMutualInformation, mixedMutualInformation, plugInMutualInformation } from '../information/index.ts'
 import { ranksOf } from '../stats/index.ts'
-import type { TensorLike } from '../tensor/index.ts'
+import { type TensorLike, toFlat, zeros } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -134,7 +134,7 @@ export function mrmrAlgorithm(
       selected: [],
       scores: [],
       relevance: Array.from({ length: d }, (_, j) => relevanceOf(j)),
-      redundancy: new Array<number>(d).fill(0),
+      redundancy: toFlat(zeros([d])),
     }),
     step: (s) => {
       let redundancy = s.redundancy

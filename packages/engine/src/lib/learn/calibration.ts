@@ -55,6 +55,7 @@ import {
   toFlat,
   toVector,
   type Value,
+  zeros,
 } from '../tensor/index.ts'
 import { steps as querySteps, type Run, type RunStatus, runAlgorithm } from '../trace/index.ts'
 import { smoothFit } from './_shared.ts'
@@ -1104,7 +1105,7 @@ export function pitHistogram(pit: TensorLike, bins = 10): PitHistogram {
   if (!Number.isInteger(bins) || bins < 1) throw new OmaiError('value', 'pitHistogram: bins must be a positive integer')
   const n = pitFlat.length
   if (n === 0) throw new OmaiError('value', 'pitHistogram: no PIT values')
-  const counts = new Array<number>(bins).fill(0)
+  const counts = toFlat(zeros([bins]))
   for (const u of Array.from(pitFlat)) {
     if (!(u >= 0 && u <= 1)) throw new OmaiError('value', 'pitHistogram: PIT values must lie in [0, 1]')
     const b = Math.min(bins - 1, Math.floor(u * bins))

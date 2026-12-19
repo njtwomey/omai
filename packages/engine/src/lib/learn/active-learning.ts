@@ -30,7 +30,7 @@ import {
 } from '../estimator/validation.ts'
 import { ddot, dnrm2 } from '../numerics/linalg/index.ts'
 import { bootstrapIndices, categorical, foldIn, type Key, permutation, uniform } from '../random/index.ts'
-import { fromStorage, type Tensor, type TensorLike, toFlat, toVector } from '../tensor/index.ts'
+import { arange, fromStorage, type Tensor, type TensorLike, toFlat, toVector } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -1056,7 +1056,7 @@ export function activeLearningAlgorithm(
     init: () => ({
       x: labeled0,
       y: Array.from(y0),
-      remaining: Array.from({ length: pool.n }, (_, i) => i),
+      remaining: toFlat(arange(pool.n)),
       queried: [],
       scores: [],
     }),

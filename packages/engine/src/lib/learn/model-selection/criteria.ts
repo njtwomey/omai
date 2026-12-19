@@ -13,7 +13,7 @@ import { fitRunOptions } from '../../estimator/explained.ts'
 import { innerFitOptions } from '../../estimator/members.ts'
 import { rowsOf, takeData, targetVector } from '../../estimator/validation.ts'
 import { bootstrapIndices, foldIn } from '../../random/index.ts'
-import { asTensor, isTensor, type TensorLike, toFlat, toVector } from '../../tensor/index.ts'
+import { asTensor, isTensor, type TensorLike, toFlat, toVector, zeros } from '../../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -336,7 +336,7 @@ function bootstrapRun(estimator: Estimator, data: LearnData, options: Bootstrap6
     name: 'bootstrap-632',
     config: { estimator: estimator.name, nBootstraps: nBoot, plus: options.plus === true },
     schema: withContract(channelSchema(bootstrap632Channels), bootstrapContract),
-    init: () => ({ done: 0, sum: new Array<number>(n).fill(0), count: new Array<number>(n).fill(0) }),
+    init: () => ({ done: 0, sum: toFlat(zeros([n])), count: toFlat(zeros([n])) }),
     step: (s, ctx) => {
       const rows = toFlat(bootstrapIndices(ctx.key, n))
       const inBag = new Uint8Array(n)

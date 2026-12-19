@@ -7,7 +7,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import type { SpaceValue } from '../space/index.ts'
-import { type TensorLike, toVector } from '../tensor/index.ts'
+import { full, type TensorLike, toFlat, toVector } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -110,7 +110,7 @@ export function pavaMeans(state: PavaState, sign: 1 | -1 = 1): number[] {
  * ```
  */
 export function pavaFitted(state: PavaState, n: number, sign: 1 | -1 = 1): number[] {
-  const out = new Array<number>(n).fill(Number.NaN)
+  const out = toFlat(full([n], Number.NaN))
   const means = pavaMeans(state, sign)
   state.starts.forEach((start, j) => {
     const end = j + 1 < state.starts.length ? (state.starts[j + 1] ?? n) : state.pushed

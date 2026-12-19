@@ -188,7 +188,7 @@ export function labellingMatrixSummary(
   const overlap: number[] = []
   const conflict: number[] = []
   const polarity: number[][] = []
-  const agreement = Array.from({ length: m }, () => new Array<number>(m).fill(Number.NaN))
+  const agreement = toArray(full([m, m], Number.NaN)) as number[][]
   for (let j = 0; j < m; j++) {
     let voted = 0
     let over = 0
@@ -295,7 +295,7 @@ export function majorityVote(
 ): MajorityVoteResult {
   const { n, m, v, classes } = readVotes(votes, 'majorityVote', options.classes)
   const k = classes.length
-  const w = options.weights ?? new Array<number>(m).fill(1)
+  const w = options.weights ?? toFlat(full([m], 1))
   if (w.length !== m) throw new OmaiError('shape', `majorityVote: ${w.length} weights for ${m} sources`)
   const ties = options.ties ?? 'abstain'
   const draws = ties === 'random' ? uniform(resolveKey(options, 'majorityVote'), [n]) : undefined
@@ -433,7 +433,7 @@ function majorityPosterior(vt: Votes): Float64Array {
 
 /** The confusion matrices of a GLAD model at item easiness one, `[m][k][k]` flat. */
 function gladConfusions(alpha: readonly number[], k: number): number[] {
-  const out = new Array<number>(alpha.length * k * k).fill(0)
+  const out = toFlat(zeros([alpha.length * k * k]))
   alpha.forEach((a, j) => {
     const right = sigmoidOf(a)
     for (let c = 0; c < k; c++)
@@ -451,9 +451,9 @@ function maximisation(
 ): { readonly priors: number[]; readonly confusions: number[] } {
   const { n, m, v, classes } = vt
   const k = classes.length
-  const priors = new Array<number>(k).fill(0)
+  const priors = toFlat(zeros([k]))
   for (let i = 0; i < n; i++) for (let c = 0; c < k; c++) priors[c] = (priors[c] ?? 0) + (posterior[i * k + c] ?? 0) / n
-  const confusions = new Array<number>(m * k * k).fill(0)
+  const confusions = toFlat(zeros([m * k * k]))
   for (let j = 0; j < m; j++) {
     if (mode === 'full') {
       const counts = new Array<number>(k * k).fill(smoothing)
@@ -621,10 +621,10 @@ export function dawidSkeneAlgorithm(
       const start =
         hyper.mode === 'glad'
           ? evaluate(
-              new Array<number>(k).fill(1 / k),
-              gladConfusions(new Array<number>(m).fill(1), k),
-              new Array<number>(m).fill(1),
-              new Array<number>(n).fill(0),
+              toFlat(full([k], 1 / k)),
+              gladConfusions(toFlat(full([m], 1)), k),
+              toFlat(full([m], 1)),
+              toFlat(zeros([n])),
               undefined,
             )
           : mstep(majorityPosterior(vt))
@@ -1351,14 +1351,14 @@ export interface ConfidentJoint {
  */
 export function confidentJoint(proba: TensorLike, labels: TensorLike): ConfidentJoint {
   const { n, k, p, y } = readProba(proba, labels, 'confidentJoint')
-  const sum = new Array<number>(k).fill(0)
-  const size = new Array<number>(k).fill(0)
+  const sum = toFlat(zeros([k]))
+  const size = toFlat(zeros([k]))
   for (let i = 0; i < n; i++) {
     sum[y[i] ?? 0] = (sum[y[i] ?? 0] ?? 0) + (p[i * k + (y[i] ?? 0)] ?? 0)
     size[y[i] ?? 0] = (size[y[i] ?? 0] ?? 0) + 1
   }
   const thresholds = sum.map((s, c) => ((size[c] ?? 0) === 0 ? 1 : s / (size[c] ?? 1)))
-  const counts = Array.from({ length: k }, () => new Array<number>(k).fill(0))
+  const counts = toArray(zeros([k, k])) as number[][]
   const guess: number[] = []
   for (let i = 0; i < n; i++) {
     let best = -1
@@ -1449,7 +1449,7 @@ export function findLabelIssues(
   const { n, k, p, y } = readProba(proba, labels, 'findLabelIssues')
   const cj = confidentJoint(proba, labels)
   const self = (i: number): number => p[i * k + (y[i] ?? 0)] ?? 0
-  const given = (c: number): number[] => Array.from({ length: n }, (_, i) => i).filter((i) => y[i] === c)
+  const given = (c: number): number[] => toFlat(arange(n)).filter((i) => y[i] === c)
   const offDiagonal = cj.counts.reduce((a, row, g) => a + row.reduce((b, c, t) => b + (t === g ? 0 : c), 0), 0)
   const calibratedCounts = cj.joint.map((row) => row.map((q) => Math.round(q * n)))
   const byNoiseRate = (): Set<number> => {
@@ -1489,15 +1489,13 @@ export function findLabelIssues(
       break
     }
     case 'confident_joint':
-      chosen = new Set(
-        Array.from({ length: n }, (_, i) => i).filter((i) => (cj.guess[i] ?? -1) >= 0 && cj.guess[i] !== y[i]),
-      )
+      chosen = new Set(toFlat(arange(n)).filter((i) => (cj.guess[i] ?? -1) >= 0 && cj.guess[i] !== y[i]))
       break
     default: {
       const method = filter === 'low_self_confidence' ? 'self_confidence' : 'normalized_margin'
       const q = labelQuality(proba, labels, method)
       chosen = new Set(
-        Array.from({ length: n }, (_, i) => i)
+        toFlat(arange(n))
           .sort((a, b) => (q[a] ?? 0) - (q[b] ?? 0) || a - b)
           .slice(0, offDiagonal),
       )
@@ -2540,7 +2538,7 @@ export function multipleInstanceAlgorithm(
     if (new Set(rows.map((i) => y[i])).size !== 1)
       throw new OmaiError('value', `${who}: bag ${b} has instances with different bag labels`)
   }
-  const negativeRows = Array.from({ length: m.n }, (_, i) => i).filter((i) => y[i] !== 1)
+  const negativeRows = toFlat(arange(m.n)).filter((i) => y[i] !== 1)
   const trainingRows = (selected: readonly number[]): number[] =>
     hyper.mode === 'instance'
       ? Array.from({ length: m.n }, (_, i) => i)
@@ -2559,7 +2557,7 @@ export function multipleInstanceAlgorithm(
     config: { base: hyper.estimator.name, mode: hyper.mode, instances: m.n, bags: members.size },
     schema: channelSchema(multipleInstanceChannels),
     init: (key) => {
-      const selected = new Array<number>(m.n).fill(0)
+      const selected = toFlat(zeros([m.n]))
       for (const [, rows] of positiveBags) {
         if (hyper.mode === 'instance') for (const i of rows) selected[i] = 1
         else {

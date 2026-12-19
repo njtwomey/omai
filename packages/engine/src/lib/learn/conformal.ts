@@ -23,7 +23,16 @@ import { innerFitOptions } from '../estimator/members.ts'
 import { encodeLabels, fractionOption, matrixView, rowsOf, takeData, targetVector } from '../estimator/validation.ts'
 import { foldIn, type Key, permutation, uniform } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
-import { arange, asTensor, fromStorage, type Tensor, type TensorLike, toFlat, toVector } from '../tensor/index.ts'
+import {
+  arange,
+  asTensor,
+  fromStorage,
+  type Tensor,
+  type TensorLike,
+  toFlat,
+  toVector,
+  zeros,
+} from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -304,7 +313,7 @@ function crossConformalRun(
     name: 'cross-conformal',
     config: { estimator: estimator.name, folds: folds.length, method },
     schema: withContract(channels({}), crossConformalContract),
-    init: () => ({ done: 0, foldOf: new Array<number>(n).fill(0), residuals: new Array<number>(n).fill(0) }),
+    init: () => ({ done: 0, foldOf: toFlat(zeros([n])), residuals: toFlat(zeros([n])) }),
     step: (s, ctx) => {
       const fold = folds[s.done]
       if (fold === undefined) return { ...s, done: s.done + 1 }
@@ -568,7 +577,7 @@ export interface ConformalClassifier {
 
 function sortedDesc(p: ArrayLike<number>): number[] {
   // Descending by probability; ties by the later class first, as numpy's fliplr(argsort).
-  return Array.from({ length: p.length }, (_, c) => c)
+  return toFlat(arange(p.length))
     .sort((a, b) => (p[a] ?? 0) - (p[b] ?? 0) || a - b)
     .reverse()
 }

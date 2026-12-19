@@ -9,7 +9,7 @@
 
 import { type Json, maxOf, OmaiError } from '../base/index.ts'
 import type { InteractionData } from '../data/index.ts'
-import { type TensorLike, toFlat, toVector } from '../tensor/index.ts'
+import { full, type TensorLike, toFlat, toVector } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -157,8 +157,8 @@ export function positionBasedAlgorithm(
     config: { sessions: sessions.length, items: nItems, ranks: depth } as Json,
     schema: channelSchema(positionBasedChannels),
     init: () => {
-      const gamma = new Array<number>(depth).fill(0.5)
-      const alpha = new Array<number>(nItems).fill(0.5)
+      const gamma = toFlat(full([depth], 0.5))
+      const alpha = toFlat(full([nItems], 0.5))
       return {
         gamma,
         alpha,
@@ -502,8 +502,8 @@ export function dbnAlgorithm(
     config: { sessions: sessions.length, items: nItems } as Json,
     schema: channelSchema(dbnChannels),
     init: () => {
-      const attractiveness = new Array<number>(nItems).fill(0.5)
-      const satisfaction = new Array<number>(nItems).fill(0.5)
+      const attractiveness = toFlat(full([nItems], 0.5))
+      const satisfaction = toFlat(full([nItems], 0.5))
       return {
         attractiveness,
         satisfaction,

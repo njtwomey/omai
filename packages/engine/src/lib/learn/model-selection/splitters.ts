@@ -8,7 +8,7 @@
 import { OmaiError } from '../../base/index.ts'
 import { integerOption } from '../../estimator/validation.ts'
 import { foldIn, type Key, key as makeKey, permutation } from '../../random/index.ts'
-import { type TensorLike, toFlat, toVector } from '../../tensor/index.ts'
+import { arange, type TensorLike, toFlat, toVector } from '../../tensor/index.ts'
 
 /** What a splitter partitions: the number of samples and, when it needs them, labels, groups or coordinates. */
 export interface SplitInput {
@@ -385,7 +385,7 @@ export function leaveOneOut(): Splitter {
 /** All k-subsets of 0..n-1 in lexicographic order (itertools.combinations), capped. */
 function combinations(n: number, k: number, cap: number, who: string): number[][] {
   const out: number[][] = []
-  const c = Array.from({ length: k }, (_, i) => i)
+  const c = toFlat(arange(k))
   if (k > n) return out
   for (;;) {
     out.push([...c])
