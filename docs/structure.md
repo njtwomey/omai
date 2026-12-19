@@ -4021,8 +4021,8 @@ oracle: gymnasium step-for-step dynamics, stable-baselines3 for returns and adva
   its own) and `withAllChannels` (every channel on, for a run whose subscription chooses).
 - `rollout.ts`: rollouts as traced algorithms (episode events, optional frames), `runEpisode`, `evaluatePolicy`,
   `compareAgents` (common random numbers).
-- `_history.ts`: the append-only journals that the states of a training or rollout run share for their episode lists, so
-  a run of many short episodes costs time linear in the episodes (private).
+- `journal.ts`: the append-only journals that the states of a run share for their growing lists (episode returns,
+  bandit pulls), so a run of many short episodes costs time linear in the episodes and every state stays immutable.
 - `buffers.ts`: replay buffers (persistent, chunked), prioritised replay (sum trees), n-step buffers, on-policy rollout
   buffers, episode storage for sequence models.
 - `returns.ts`: discounted returns, GAE, TD targets, lambda returns, n-step returns, V-trace, Retrace.

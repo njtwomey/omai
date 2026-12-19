@@ -2,10 +2,43 @@ import { describe, expect, it } from 'vitest'
 import { bernoulliBandit, gaussianBandit } from '../environments/index.ts'
 import { foldIn, key } from '../random/index.ts'
 import { cumulativeRegret } from '../rl/index.ts'
-import { encodeState, policies, recorder, runAlgorithm } from '../trace/index.ts'
-import { banditAlgorithm, banditContract, banditStrategies, epsilonGreedyBandit, runBandit, ucb1 } from './bandits.ts'
+import { dict } from '../space/index.ts'
+import { defineMethod, encodeState, policies, recorder, runAlgorithm, session } from '../trace/index.ts'
+import {
+  banditAlgorithm,
+  banditContract,
+  banditStrategies,
+  epsilonGreedyBandit,
+  runBandit,
+  thompsonBernoulli,
+  ucb1,
+} from './bandits.ts'
 
 const viaJson = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T
+
+describe('banditAlgorithm in a session', () => {
+  const env = bernoulliBandit.create({ probs: [0.2, 0.5, 0.8] })
+  const method = defineMethod({
+    name: 'bandit',
+    config: dict({}),
+    make: () => banditAlgorithm(env, thompsonBernoulli(env), { pulls: 60 }),
+    contract: banditContract,
+  })
+
+  it('keeps every state it handed out as it was, and a fork where it stands leaves it on its course', () => {
+    const straight = runBandit(env, thompsonBernoulli(env), { pulls: 60, seed: 5 })
+    const parent = session(method, { seed: 5, steps: 60 })
+    parent.advance({ steps: 30 })
+    const kept = parent.state
+    const fork = parent.fork(30, { seed: 9 })
+    fork.advance()
+    parent.advance()
+    expect(kept.actions).toHaveLength(30)
+    expect([parent.state.actions.length, fork.state.actions.length]).toEqual([60, 60])
+    expect(parent.state.actions).toEqual(straight.actions)
+    expect(fork.state.actions.slice(0, 30)).toEqual(straight.actions.slice(0, 30))
+  })
+})
 
 describe('banditAlgorithm', () => {
   const env = bernoulliBandit.create({ probs: [0.2, 0.5, 0.8] })

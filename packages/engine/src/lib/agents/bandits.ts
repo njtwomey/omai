@@ -27,6 +27,7 @@ import {
   observableAgent,
   ucb1Index,
 } from '../rl/index.ts'
+import { emptyHead, headOf, pushHead, withHeads } from '../rl/journal.ts'
 import { dict, flatDim, type OptionTable, optionTable, real, type Space } from '../space/index.ts'
 import { add, cast, div, fromStorage, fromVector, stack, type Tensor, toFlat } from '../tensor/index.ts'
 import {
@@ -1333,8 +1334,8 @@ export const banditContract: Contract<unknown, BanditPath> = defineContract({
 })
 
 /**
- * The state of {@link banditAlgorithm}: the agent, the environment and the pulls so far. The histories grow in place, so
- * keep a copy of a state you want to look at later.
+ * The state of {@link banditAlgorithm}: the agent, the environment and the pulls so far. The histories are journals
+ * (`omai-engine/rl`'s `withHeads`): every state is immutable, and a state kept for later keeps the pulls it had.
  */
 export interface BanditAlgorithmState<G, S, O> {
   /** The agent's state. */
@@ -1422,22 +1423,24 @@ export function banditAlgorithm<G, S, O>(
     schema: agent.recording === undefined ? schema : withContract(schema, agent.recording.sources),
     init: (k) => {
       const r = env.reset(foldIn(k, 1))
-      return {
-        agent: agent.init(foldIn(k, 0)),
-        envState: r.state,
-        observation: r.observation,
-        t: 0,
-        actions: [],
-        rewards: [],
-        regret: [],
-      }
+      const fields = { agent: agent.init(foldIn(k, 0)), envState: r.state, observation: r.observation, t: 0 }
+      return withHeads<BanditAlgorithmState<G, S, O>>(fields, {
+        actions: emptyHead(),
+        rewards: emptyHead(),
+        regret: emptyHead(),
+      })
     },
     step: (s, ctx) => {
       const k = ctx.key
       const action = actAndRecord(agent, s.agent, s.observation, foldIn(k, 0), ctx)
       const step = env.step(s.envState, action, foldIn(k, 1))
+      const heads = {
+        actions: headOf<number>(s, 'actions'),
+        rewards: headOf<number>(s, 'rewards'),
+        regret: headOf<number>(s, 'regret'),
+      }
       const regret =
-        (s.regret[s.t - 1] ?? 0) +
+        (heads.regret.journal.last(heads.regret.count) ?? 0) +
         (oracle.optimalExpectedReward(s.envState) - oracle.expectedReward(s.envState, action))
       const g = learnAndRecord(
         agent,
@@ -1468,16 +1471,24 @@ export function banditAlgorithm<G, S, O>(
         ctx.log('bandit/estimate', Float64Array.from(stats.means))
       if (stats.counts !== undefined && ctx.wants('bandit/counts'))
         ctx.log('bandit/counts', Float64Array.from(stats.counts))
-        // The histories grow in place (copying them each step would make a run quadratic in the pulls).
-      ;(s.actions as number[]).push(action)
-      ;(s.rewards as number[]).push(step.reward)
-      ;(s.regret as number[]).push(regret)
-      return { agent: g, envState, observation, t: s.t + 1, actions: s.actions, rewards: s.rewards, regret: s.regret }
+      // The histories are journals: the newest state appends in place, and every older state keeps its own prefix.
+      return withHeads<BanditAlgorithmState<G, S, O>>(
+        { agent: g, envState, observation, t: s.t + 1 },
+        {
+          actions: pushHead(heads.actions, action),
+          rewards: pushHead(heads.rewards, step.reward),
+          regret: pushHead(heads.regret, regret),
+        },
+      )
     },
-    done: (s) =>
+    done: (s) => {
+      const rewards = headOf<number>(s, 'rewards')
       // A reward of -Infinity (a forbidden arm) is one the agent learns from, and the regret it costs is infinite.
-      (s.t > 0 && Number.isNaN(s.rewards[s.t - 1] ?? 0) ? 'diverged' : undefined) ??
-      (options.pulls !== undefined && s.t >= options.pulls ? 'completed' : undefined),
+      return (
+        (Number.isNaN(rewards.journal.last(rewards.count) ?? 0) ? 'diverged' : undefined) ??
+        (options.pulls !== undefined && s.t >= options.pulls ? 'completed' : undefined)
+      )
+    },
     reason: (_s, _t, status) => {
       if (status === 'diverged') return 'a reward is not a number'
       return status === 'completed' && options.pulls !== undefined ? `all ${options.pulls} pulls are made` : undefined

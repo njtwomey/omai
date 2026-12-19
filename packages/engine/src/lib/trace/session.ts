@@ -678,8 +678,12 @@ function openSession<S, C extends Config, K extends string>(
       const branch = forkOptions.seed !== undefined && !own(forkOptions.seed) ? forkOptions.seed : undefined
       // A fork stands at its start until asked to advance, whatever mode its parent ran in.
       const { logs, inner } = forkOptions
+      // A fork where the session stands starts from a copy: an algorithm may change its state in place (the contract
+      // allows it), and the live object is the parent's own. A past step is read from the tape, already a copy.
+      const live = t === current().t
       const at = stateAt(t)
-      const state = forkOptions.edit === undefined ? at : forkOptions.edit(detached(at))
+      const first = live || forkOptions.edit !== undefined ? detached(at) : at
+      const state = forkOptions.edit === undefined ? first : forkOptions.edit(first)
       return openSession(
         method,
         {

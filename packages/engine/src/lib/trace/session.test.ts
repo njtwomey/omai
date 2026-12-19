@@ -678,6 +678,38 @@ describe('a fork with an edited state', () => {
   })
 })
 
+describe('a fork where the session stands', () => {
+  /** Pushes the step onto a list it keeps in its state, in place, as the contract allows. */
+  const pushing = defineMethod<{ readonly seen: number[] }, Record<string, never>>({
+    name: 'pushing',
+    config: dict({}),
+    make: () => ({
+      name: 'pushing',
+      config: {},
+      init: () => ({ seen: [] }),
+      step: (s, ctx) => {
+        s.seen.push(ctx.t)
+        return s
+      },
+      serialise: (s) => s,
+      deserialise: (j) => j as { seen: number[] },
+    }),
+    contract: {},
+  })
+
+  it('leaves the parent as it was when the algorithm changes its state in place', () => {
+    const parent = session(pushing, { mode: 'live', steps: 10 })
+    parent.advance({ steps: 4 })
+    const fork = parent.fork(4, { seed: 9 })
+    fork.advance()
+    expect(parent.state.seen).toEqual([0, 1, 2, 3])
+    parent.advance()
+    expect(parent.state.seen).toHaveLength(10)
+    expect(fork.state.seen).toHaveLength(10)
+    expect(fork.state).not.toBe(parent.state)
+  })
+})
+
 describe('a saved run that describes itself', () => {
   const data = {
     x: [

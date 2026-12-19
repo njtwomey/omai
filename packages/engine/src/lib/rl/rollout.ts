@@ -17,9 +17,9 @@ import {
   runAlgorithm,
   stepChannels,
 } from '../trace/index.ts'
-import { emptyHead, headOf, pushHead, withHeads } from './_history.ts'
 import type { MemoryPolicy, Policy } from './agent.ts'
 import { type Env, resetAfter } from './env.ts'
+import { emptyHead, headOf, pushHead, withHeads } from './journal.ts'
 
 /** The state of a rollout. */
 export interface RolloutState<S, O> {
