@@ -199,3 +199,9 @@ message-passing stall (for the EP check), `linearSvc` reporting converged on a s
 gap on mass-covering fits.
 
 Next: the apps (section above).
+
+## The apps (from 2026-12-19 12:00 UTC)
+
+The apps review (findings/apps-2026-12.md) was approved by the owner as recommended, the four rejected pocs deleted.
+Three agents: quick fixes (D1, agent-ap2-quick), the pocs (D2, D3, D8 for pocs, D10; agent-ap3-pocs), the site and render
+docs (D5, D6, D4, D7, D9; agent-ap4-site).
