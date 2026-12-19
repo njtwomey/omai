@@ -6,7 +6,7 @@
 
 import { OmaiError, roundHalfEven } from '../base/index.ts'
 import type { Point2 } from '../numerics/geometry/index.ts'
-import { type TensorLike, toVector } from '../tensor/index.ts'
+import { type TensorLike, toFlat, toVector, zeros } from '../tensor/index.ts'
 import { f32, type PointsLike, pointsOf } from './_image.ts'
 
 /** OpenCV's Sklansky scan of one quarter of the hull (from start towards end), into `stack`; returns its size. */
@@ -127,7 +127,7 @@ export function convexHull(points: PointsLike, options: { readonly clockwise?: b
   const hull: number[] = []
   if (at(0)[0] === at(total - 1)[0] && at(0)[1] === at(total - 1)[1]) hull.push(0)
   else {
-    const stack = new Array<number>(total + 2).fill(0)
+    const stack = toFlat(zeros([total + 2]))
     let tlBase = 0
     let tlCount = sklansky(pts, ptr, 0, maxy, stack, 0, -1, 1, float)
     let trBase = tlCount

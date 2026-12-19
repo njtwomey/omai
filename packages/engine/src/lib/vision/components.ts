@@ -6,7 +6,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { image } from '../signal/index.ts'
-import { type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import { full, type Tensor, type TensorLike, toFlat, zeros } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -64,13 +64,13 @@ export function connectedComponentsWithStats(
   )
   const lab = toFlat(labels)
   const n = count + 1
-  const x0 = new Array<number>(n).fill(Number.POSITIVE_INFINITY)
-  const y0 = new Array<number>(n).fill(Number.POSITIVE_INFINITY)
-  const x1 = new Array<number>(n).fill(Number.NEGATIVE_INFINITY)
-  const y1 = new Array<number>(n).fill(Number.NEGATIVE_INFINITY)
-  const area = new Array<number>(n).fill(0)
-  const sx = new Array<number>(n).fill(0)
-  const sy = new Array<number>(n).fill(0)
+  const x0 = toFlat(full([n], Number.POSITIVE_INFINITY))
+  const y0 = toFlat(full([n], Number.POSITIVE_INFINITY))
+  const x1 = toFlat(full([n], Number.NEGATIVE_INFINITY))
+  const y1 = toFlat(full([n], Number.NEGATIVE_INFINITY))
+  const area = toFlat(zeros([n]))
+  const sx = toFlat(zeros([n]))
+  const sy = toFlat(zeros([n]))
   for (let y = 0; y < r.h; y++)
     for (let c = 0; c < r.w; c++) {
       const l = lab[y * r.w + c] ?? 0

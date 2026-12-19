@@ -29,7 +29,7 @@ Part of [vision](../vision.md).
 - function `briefDescriptors`: BRIEF descriptors. `src/lib/vision/descriptors.ts:176` `omai-engine/vision`
 - function `buildPyramid`: The Gaussian pyramid (cv2.buildPyramid): the image and maxLevel successive pyrDown reductions. `src/lib/vision/pyramids.ts:123` `omai-engine/vision`
 - function `calcOpticalFlowPyrLK`: Sparse optical flow by pyramidal Lucas-Kanade. `src/lib/vision/tracking.ts:670` `omai-engine/vision`
-- function `calibrateCamera`: Calibrate a camera from views of a planar target. `src/lib/vision/calibration.ts:142` `omai-engine/vision`
+- function `calibrateCamera`: Calibrate a camera from views of a planar target. `src/lib/vision/calibration.ts:144` `omai-engine/vision`
 - function `camShift`: Continuously adaptive mean shift. `src/lib/vision/tracking.ts:599` `omai-engine/vision`
 - function `clahe`: Contrast-limited adaptive histogram equalisation at OpenCV's 256 levels. `src/lib/vision/histograms.ts:200` `omai-engine/vision`
 - function `connectedComponentsWithStats`: Connected components of a binary image with their statistics. `src/lib/vision/components.ts:53` `omai-engine/vision`
@@ -44,18 +44,18 @@ Part of [vision](../vision.md).
 - function `encodeBoxes`: Encode target boxes relative to reference boxes. `src/lib/vision/boxes.ts:525` `omai-engine/vision`
 - function `equalizeChannels`: Equalise each channel's histogram. `src/lib/vision/enhance.ts:245` `omai-engine/vision`
 - function `equalizeHist`: Histogram equalisation at OpenCV's 256 levels. `src/lib/vision/histograms.ts:149` `omai-engine/vision`
-- function `estimateAffine2D`: Estimate the affine map between two point sets. `src/lib/vision/geometry.ts:299` `omai-engine/vision`
+- function `estimateAffine2D`: Estimate the affine map between two point sets. `src/lib/vision/geometry.ts:302` `omai-engine/vision`
 - function `extractPatches2d`: Every overlapping window of an image, or a random sample of them. `src/lib/vision/patches.ts:99` `omai-engine/vision`
 - function `fast`: FAST-9 corner detector. `src/lib/vision/fast.ts:92` `omai-engine/vision`
 - function `findContours`: Find the contours of a binary image. `src/lib/vision/contours.ts:338` `omai-engine/vision`
 - function `findEssentialMat`: The essential matrix from pixel correspondences and the camera matrix. `src/lib/vision/epipolar.ts:76` `omai-engine/vision`
-- function `findFundamentalMat`: Estimate the fundamental matrix. `src/lib/vision/geometry.ts:348` `omai-engine/vision`
-- function `findHomography`: Robust homography from point correspondences. `src/lib/vision/geometry.ts:261` `omai-engine/vision`
+- function `findFundamentalMat`: Estimate the fundamental matrix. `src/lib/vision/geometry.ts:351` `omai-engine/vision`
+- function `findHomography`: Robust homography from point correspondences. `src/lib/vision/geometry.ts:264` `omai-engine/vision`
 - function `fitEllipse`: The ellipse best fitting points in the algebraic least-squares sense. `src/lib/vision/fitting.ts:417` `omai-engine/vision`
 - function `floodFill`: Flood fill from a seed. `src/lib/vision/components.ts:401` `omai-engine/vision`
 - function `gaussianBlur`: Gaussian smoothing. `src/lib/vision/blur.ts:113` `omai-engine/vision`
 - function `generateAnchors`: The zero-centred anchors of one feature-map cell. `src/lib/vision/boxes.ts:453` `omai-engine/vision`
-- function `getPerspectiveTransform`: The perspective transform taking four points exactly onto four others. `src/lib/vision/geometry.ts:79` `omai-engine/vision`
+- function `getPerspectiveTransform`: The perspective transform taking four points exactly onto four others. `src/lib/vision/geometry.ts:82` `omai-engine/vision`
 - function `grabCut`: Segment the object in a rectangle by GrabCut. `src/lib/vision/grabcut.ts:232` `omai-engine/vision`
 - function `guidedFilter`: The guided filter. `src/lib/vision/denoise.ts:423` `omai-engine/vision`
 - function `hogFeatures`: HOG descriptors of windows. `src/lib/vision/hog-detector.ts:41` `omai-engine/vision`
@@ -88,17 +88,17 @@ Part of [vision](../vision.md).
 - function `slic`: SLIC superpixels. `src/lib/vision/segmentation.ts:273` `omai-engine/vision`
 - function `softNms`: Soft non-maximum suppression. `src/lib/vision/boxes.ts:426` `omai-engine/vision`
 - function `solarize`: Invert the bright pixels of an image. `src/lib/vision/enhance.ts:225` `omai-engine/vision`
-- function `solvePnP`: The pose of an object from its image. `src/lib/vision/camera.ts:571` `omai-engine/vision`
-- function `solvePnPRansac`: Robust pose estimation. `src/lib/vision/camera.ts:620` `omai-engine/vision`
+- function `solvePnP`: The pose of an object from its image. `src/lib/vision/camera.ts:572` `omai-engine/vision`
+- function `solvePnPRansac`: Robust pose estimation. `src/lib/vision/camera.ts:621` `omai-engine/vision`
 - function `sortTrack`: Track boxes through frames with SORT (sortAlgorithm, run over every frame). `src/lib/vision/tracking.ts:240` `omai-engine/vision`
-- function `stereoRectify`: Rectify a calibrated stereo pair. `src/lib/vision/calibration.ts:340` `omai-engine/vision`
+- function `stereoRectify`: Rectify a calibrated stereo pair. `src/lib/vision/calibration.ts:342` `omai-engine/vision`
 - function `stitchTiles`: Blend overlapping tiles back into one picture. `src/lib/vision/stitching.ts:312` `omai-engine/vision`
 - function `threshold`: Global thresholding: binary, truncate, to-zero and inverse variants. `src/lib/vision/thresholds.ts:40` `omai-engine/vision`
 - function `thresholdMultiOtsu`: Multi-level Otsu thresholds. `src/lib/vision/thresholds.ts:211` `omai-engine/vision`
 - function `tileWindow`: The blending window of a tile. `src/lib/vision/stitching.ts:153` `omai-engine/vision`
 - function `trainCascade`: Train an attentional cascade. `src/lib/vision/haar.ts:392` `omai-engine/vision`
 - function `triangulatePoints`: Triangulate points seen by two cameras. `src/lib/vision/epipolar.ts:189` `omai-engine/vision`
-- function `undistortImage`: Undistort an image: the undistortion maps of the camera, then bilinear resampling. `src/lib/vision/camera.ts:438` `omai-engine/vision`
+- function `undistortImage`: Undistort an image: the undistortion maps of the camera, then bilinear resampling. `src/lib/vision/camera.ts:439` `omai-engine/vision`
 - function `warpBoxes`: Move boxes with an affine warp of their image. `src/lib/vision/affine.ts:170` `omai-engine/vision`
 - function `warpImage`: Warp an image by an affine matrix. `src/lib/vision/affine.ts:114` `omai-engine/vision`
 - function `withColourJitter`: Colour jitter augmentation. `src/lib/vision/augmentations.ts:167` `omai-engine/vision`
@@ -121,7 +121,7 @@ Part of [vision](../vision.md).
 - algorithm `anisotropicDiffusionAlgorithm`: Perona-Malik anisotropic diffusion. `src/lib/vision/denoise.ts:317` `omai-engine/vision`
 - algorithm `approxPolyDPAlgorithm`: Ramer-Douglas-Peucker polygon simplification. `src/lib/vision/contours.ts:427` `omai-engine/vision`
 - algorithm `bundleAdjustmentAlgorithm`: Bundle adjustment. `src/lib/vision/sfm.ts:302` `omai-engine/vision`
-- algorithm `calibrationAlgorithm`: Zhang camera calibration. `src/lib/vision/calibration.ts:288` `omai-engine/vision`
+- algorithm `calibrationAlgorithm`: Zhang camera calibration. `src/lib/vision/calibration.ts:290` `omai-engine/vision`
 - algorithm `camShiftAlgorithm`: CamShift tracking. `src/lib/vision/tracking.ts:503` `omai-engine/vision`
 - algorithm `cannyAlgorithm`: The Canny detector as an algorithm. `src/lib/vision/edges.ts:108` `omai-engine/vision`
 - algorithm `essentialRansacAlgorithm`: Essential matrix by RANSAC. `src/lib/vision/sfm.ts:113` `omai-engine/vision`

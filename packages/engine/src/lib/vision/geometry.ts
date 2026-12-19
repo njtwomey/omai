@@ -13,8 +13,10 @@ import { dgesv, lstsq } from '../numerics/linalg/index.ts'
 import type { Key } from '../random/index.ts'
 import { ransac } from '../stats/index.ts'
 import {
+  arange,
   concat,
   div,
+  full,
   matmul,
   reshape,
   sliceAxis,
@@ -27,6 +29,7 @@ import {
   toMatrix,
   transpose,
   type Value,
+  zeros,
 } from '../tensor/index.ts'
 import { type PointsLike, pointsOf } from './_image.ts'
 import { type MutableRows, refine } from './_refine.ts'
@@ -193,8 +196,8 @@ function robust(
   name: string,
 ): RobustFit {
   const n = a.length
-  if ((options.method ?? 'ransac') === 'all') return { model: fit(a, b, true), mask: new Array<number>(n).fill(1) }
-  const idx = Array.from({ length: n }, (_, i) => i)
+  if ((options.method ?? 'ransac') === 'all') return { model: fit(a, b, true), mask: toFlat(full([n], 1)) }
+  const idx = toFlat(arange(n))
   let final = false
   const model = {
     fit: (sample: readonly number[]): MutableRows | undefined => {
@@ -232,7 +235,7 @@ function robust(
     inliers = next
   }
   if (refit === undefined) throw new OmaiError('value', `${name}: the inliers are degenerate`)
-  const mask = new Array<number>(n).fill(0)
+  const mask = toFlat(zeros([n]))
   for (const i of inliers) mask[i] = 1
   return { model: refit, mask }
 }

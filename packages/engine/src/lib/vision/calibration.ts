@@ -20,8 +20,10 @@ import {
   type TensorLike,
   tensor,
   toArray,
+  toFlat,
   toMatrix,
   type Value,
+  zeros,
 } from '../tensor/index.ts'
 import {
   type Algorithm,
@@ -202,7 +204,7 @@ function calibrationProblem(
     K0[1]?.[1] ?? 1,
     K0[0]?.[2] ?? 0,
     K0[1]?.[2] ?? 0,
-    ...new Array<number>(nd).fill(0),
+    ...toFlat(zeros([nd])),
     ...poses0.flatMap((q) => [...q.rvec, ...q.tvec]),
   ]
   const calibrationAt = (s: ArrayLike<number>): Calibration => {

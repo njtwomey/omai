@@ -10,7 +10,7 @@ import type { Point2 } from '../numerics/geometry/index.ts'
 import { fundamentalMatrix } from '../numerics/geometry/index.ts'
 import type { Key } from '../random/index.ts'
 import { ransac } from '../stats/index.ts'
-import { type TensorLike, toArray, toMatrix } from '../tensor/index.ts'
+import { full, type TensorLike, toArray, toFlat, toMatrix, zeros } from '../tensor/index.ts'
 import { type PointsLike, pointsOf } from './_image.ts'
 import { det3, invOf, type MutableRows, matMul, nullVector, svdOf, transposeOf } from './_refine.ts'
 import type { RobustFit } from './geometry.ts'
@@ -93,7 +93,7 @@ export function findEssentialMat(
   const a = normalised(p1, cameraMatrixRows)
   const b = normalised(p2, cameraMatrixRows)
   const n = a.length
-  if ((options.method ?? 'ransac') === 'all') return { model: fitEssential(a, b), mask: new Array<number>(n).fill(1) }
+  if ((options.method ?? 'ransac') === 'all') return { model: fitEssential(a, b), mask: toFlat(full([n], 1)) }
   const focal = ((cameraMatrixRows[0]?.[0] ?? 1) + (cameraMatrixRows[1]?.[1] ?? 1)) / 2
   const error = (e: MutableRows, i: number): number => {
     const [x1, y1] = a[i] as Point2
@@ -129,7 +129,7 @@ export function findEssentialMat(
     },
   )
   if (r.model === undefined) throw new OmaiError('value', 'findEssentialMat: the inliers are degenerate')
-  const mask = new Array<number>(n).fill(0)
+  const mask = toFlat(zeros([n]))
   for (const i of r.inliers) mask[i] = 1
   return { model: r.model, mask }
 }

@@ -5,7 +5,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { type Tensor, type TensorLike, toVector } from '../tensor/index.ts'
+import { type Tensor, type TensorLike, toFlat, toVector, zeros } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -90,7 +90,7 @@ export function findVerticalSeam(energy: TensorLike): number[] {
     }
   let col = 0
   for (let xx = 1; xx < w; xx++) if ((M[(h - 1) * w + xx] ?? 0) < (M[(h - 1) * w + col] ?? 0)) col = xx
-  const seam = new Array<number>(h).fill(0)
+  const seam = toFlat(zeros([h]))
   for (let y = h - 1; y >= 0; y--) {
     seam[y] = col
     col = back[y * w + col] ?? 0

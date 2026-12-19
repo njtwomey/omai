@@ -35,6 +35,7 @@ import {
   toVector,
   transpose,
   type Value,
+  zeros,
 } from '../tensor/index.ts'
 import { type PointsLike, pointsOf, rasterOf, valuesOf } from './_image.ts'
 import { det3, type MutableRows, matMul, nullVector, points3Of, refine, svdOf, transposeOf } from './_refine.ts'
@@ -675,7 +676,7 @@ export function solvePnPRansac(
   )
   const pose = r.model
   if (pose === undefined) throw new OmaiError('value', 'solvePnPRansac: no pose fits the inliers')
-  const mask = new Array<number>(X.length).fill(0)
+  const mask = toFlat(zeros([X.length]))
   for (const i of r.inliers) mask[i] = 1
   return { ...pose, mask }
 }
