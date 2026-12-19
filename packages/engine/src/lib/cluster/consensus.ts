@@ -55,13 +55,10 @@ import {
 } from '../tensor/index.ts'
 import {
   type Algorithm,
-  type ChannelTable,
+  channelSchema,
   channels,
   type ObservationOf,
-  type RealSteps,
   runAlgorithm,
-  stepChannels,
-  type TensorSteps,
   type TraceTarget,
   traceGrid,
 } from '../trace/index.ts'
@@ -71,7 +68,9 @@ import {
   CENTRE_PREDICT,
   type CentrePredictChannels,
   CONSENSUS_FIT,
+  type ConsensusChannels,
   type ConsensusFitChannels,
+  consensusChannels,
   type ObservableClusterer,
 } from './channels.ts'
 import { agglomerativeAlgorithm, cutTree } from './hierarchical.ts'
@@ -113,30 +112,6 @@ export interface ConsensusState {
   readonly change: number
   /** The share of pairs whose consensus is neither near 0 nor near 1. */
   readonly ambiguity: number
-}
-
-/** What {@link consensusAlgorithm} writes. */
-export interface ConsensusChannels {
-  readonly ambiguity: RealSteps
-  readonly change: RealSteps
-  readonly labels: TensorSteps<'int32'>
-  readonly consensus: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link consensusAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { consensusChannels } from 'omai-engine/cluster'
- * Object.keys(consensusChannels) // => ['ambiguity', 'change', 'labels', 'consensus']
- * ```
- */
-export const consensusChannels: ChannelTable<ConsensusChannels> = {
-  ambiguity: stepChannels.real('the share of pairs whose consensus lies between 0.1 and 0.9', 'lower'),
-  change: stepChannels.real('the mean absolute change of the consensus matrix in this run', 'lower'),
-  labels: stepChannels.int32('the cluster of each row in this run (-1: not drawn)', 'n'),
-  consensus: stepChannels.float64('the share of the runs drawing two rows that put them together', 'n', 'n'),
 }
 
 /** The consensus matrix: `together / drawn`, ones on the diagonal, 0 for a pair never drawn together. */
@@ -212,16 +187,7 @@ export function consensusAlgorithm(
   return {
     name: 'consensus-clustering',
     config: { k, n, runs, fraction, base: typeof base === 'function' ? 'function' : base },
-    schema: channels({
-      metrics: {
-        ambiguity: { description: consensusChannels.ambiguity.description, direction: 'lower' },
-        change: { description: consensusChannels.change.description, direction: 'lower', quantity: 'change' },
-      },
-      tensors: {
-        labels: { role: 'state', description: consensusChannels.labels.description, shape: ['n'] },
-        consensus: { role: 'state', description: consensusChannels.consensus.description, shape: ['n', 'n'] },
-      },
-    }),
+    schema: channelSchema(consensusChannels),
     init: () => ({
       run: 0,
       together: zeros([n, n]) as Tensor,

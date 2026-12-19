@@ -22,13 +22,10 @@ import { dict } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike, take, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
-  type ChannelTable,
+  channelSchema,
   channels,
   divergedIfNotFinite,
   type ObservationOf,
-  type RealSteps,
-  stepChannels,
-  type TensorSteps,
   toleranceStop,
 } from '../trace/index.ts'
 import { centreSteps } from './_chains.ts'
@@ -37,7 +34,9 @@ import {
   CENTRE_PREDICT,
   type CentrePredictChannels,
   LLOYD_FIT,
+  type LloydChannels,
   type LloydFitChannels,
+  lloydChannels,
   type ObservableClusterer,
 } from './channels.ts'
 
@@ -55,47 +54,7 @@ export interface LloydState {
   readonly shift: number
 }
 
-/** What {@link lloydAlgorithm} and {@link miniBatchKMeansAlgorithm} write. */
-export interface LloydChannels {
-  readonly inertia: RealSteps
-  readonly moved: RealSteps
-  readonly centres: TensorSteps<'float64'>
-  readonly labels: TensorSteps<'int32'>
-}
-
-/**
- * The channels of {@link lloydAlgorithm} and {@link miniBatchKMeansAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { lloydChannels } from 'omai-engine/cluster'
- * Object.keys(lloydChannels) // => ['inertia', 'moved', 'centres', 'labels']
- * ```
- */
-export const lloydChannels: ChannelTable<LloydChannels> = {
-  inertia: stepChannels.real('sum of squared distances of the rows to their nearest centre', 'lower'),
-  moved: stepChannels.real('squared distance the centres moved this step (none before the first step)'),
-  centres: stepChannels.float64('the cluster centres', 'k', 'd'),
-  labels: stepChannels.int32('the nearest centre of each row', 'n'),
-}
-
-const kmeansSchema = channels({
-  metrics: {
-    inertia: {
-      description: lloydChannels.inertia.description,
-      direction: 'lower',
-      quantity: 'objective',
-    },
-    moved: {
-      description: lloydChannels.moved.description,
-      quantity: 'change',
-    },
-  },
-  tensors: {
-    centres: { role: 'state', description: lloydChannels.centres.description, shape: ['k', 'd'] },
-    labels: { role: 'state', description: lloydChannels.labels.description, shape: ['n'] },
-  },
-})
+const kmeansSchema = channelSchema(lloydChannels)
 
 /** The squared distance between two sets of centres. */
 function squaredShift(a: Rows, b: Rows): number {

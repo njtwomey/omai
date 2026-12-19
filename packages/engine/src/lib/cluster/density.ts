@@ -42,12 +42,12 @@ import {
   type ChannelTable,
   type Contract,
   type CountSteps,
+  channelSchema,
   channels,
   channelWriter,
   defineContract,
   derived,
   type ObservationOf,
-  onlyWhen,
   type RealSteps,
   runAlgorithm,
   scalar,
@@ -62,15 +62,21 @@ import { nearestChain, predictVerbs } from './_chains.ts'
 import { concreteRows, divergedTree, kthInRow, matrixMemo, rowsAt } from './_support.ts'
 import {
   DBSCAN_FIT,
+  type DbscanChannels,
   type DbscanFitChannels,
+  dbscanChannels,
   HDBSCAN_FIT,
   type HdbscanFitChannels,
   MEAN_SHIFT_FIT,
+  type MeanShiftChannels,
   type MeanShiftFitChannels,
+  meanShiftChannels,
   type NearestPredictChannels,
   nearestPredict,
   OPTICS_FIT,
+  type OpticsChannels,
   type OpticsFitChannels,
+  opticsChannels,
   type ReferenceClusterer,
 } from './channels.ts'
 import { type ClusterSelectionRule, hdbscanSelections } from './density-options.ts'
@@ -112,28 +118,6 @@ export interface DbscanOptions {
   readonly distanceOptions?: DistanceOptions
 }
 
-/** What {@link dbscanAlgorithm} writes. */
-export interface DbscanChannels {
-  readonly clusters: CountSteps
-  readonly unlabelled: RealSteps
-  readonly labels: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link dbscanAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { dbscanChannels } from 'omai-engine/cluster'
- * Object.keys(dbscanChannels) // => ['clusters', 'unlabelled', 'labels']
- * ```
- */
-export const dbscanChannels: ChannelTable<DbscanChannels> = {
-  clusters: stepChannels.integer('the number of clusters found'),
-  unlabelled: stepChannels.real('the rows not yet in a cluster'),
-  labels: stepChannels.float64('the cluster of each row (-1: none)', 'n'),
-}
-
 /**
  * DBSCAN's expansion (Ester et al. 1996; sklearn.cluster.DBSCAN) as a traced {@link Algorithm}: each step takes the
  * next unlabelled core point and grows its cluster through every density-reachable point, so the cluster appearing
@@ -169,13 +153,7 @@ export function dbscanAlgorithm(
   return {
     name: 'dbscan',
     config: { eps, minSamples, n },
-    schema: channels({
-      metrics: {
-        clusters: { description: dbscanChannels.clusters.description },
-        unlabelled: { description: dbscanChannels.unlabelled.description, quantity: 'progress' },
-      },
-      tensors: { labels: { role: 'state', description: dbscanChannels.labels.description, shape: ['n'] } },
-    }),
+    schema: channelSchema(dbscanChannels),
     init: () => {
       const labels = new Array<number>(n).fill(-1)
       return { labels, core, next: nextCore(labels, 0), clusters: 0 }
@@ -366,32 +344,6 @@ function coreDistancesFor(
   return core
 }
 
-/** What {@link opticsAlgorithm} writes. */
-export interface OpticsChannels {
-  readonly emittedReachability: RealSteps
-  readonly reachability: TensorSteps<'float64'>
-  readonly ordering: TensorSteps<'float64'>
-  readonly clusters: CountSteps
-  readonly labels: TensorSteps<'int32'>
-}
-
-/**
- * The channels of {@link opticsAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { opticsChannels } from 'omai-engine/cluster'
- * Object.keys(opticsChannels) // => ['emittedReachability', 'reachability', 'ordering', 'clusters', 'labels']
- * ```
- */
-export const opticsChannels: ChannelTable<OpticsChannels> = {
-  emittedReachability: stepChannels.real('the reachability of the point just emitted, when it has one'),
-  reachability: stepChannels.float64('reachability of each row so far (-1: not reached)', 'n'),
-  ordering: stepChannels.float64('the rows in the order emitted', 't'),
-  clusters: onlyWhen('an extraction is given', stepChannels.integer('clusters read from the ordering so far')),
-  labels: onlyWhen('an extraction is given', stepChannels.int32('the cluster of each row so far (-1: none)', 'n')),
-}
-
 /**
  * OPTICS's ordering (Ankerst et al. 1999; sklearn's `compute_optics_graph`) as a traced {@link Algorithm}: each step
  * emits the unprocessed point of smallest reachability (the first on ties) and lowers the reachability of its
@@ -428,19 +380,7 @@ export function opticsAlgorithm(
   return {
     name: 'optics',
     config: { minSamples, maxEps: Number.isFinite(maxEps) ? maxEps : null, n },
-    schema: channels({
-      metrics: {
-        emittedReachability: { description: opticsChannels.emittedReachability.description },
-        ...(extraction === undefined ? {} : { clusters: { description: opticsChannels.clusters.description } }),
-      },
-      tensors: {
-        reachability: { role: 'state', description: opticsChannels.reachability.description, shape: ['n'] },
-        ordering: { role: 'state', description: opticsChannels.ordering.description, shape: ['t'] },
-        ...(extraction === undefined
-          ? {}
-          : { labels: { role: 'state', description: opticsChannels.labels.description, shape: ['n'] } }),
-      },
-    }),
+    schema: channelSchema(opticsChannels),
     init: () => ({
       reachability: new Array<number>(n).fill(-1),
       predecessor: new Array<number>(n).fill(-1),
@@ -1278,16 +1218,7 @@ export function hdbscanAlgorithm(
   return {
     name: 'cluster/hdbscan',
     config: { n, minClusterSize: mcs, minSamples: k, alpha, selection: rule, allowSingleCluster: single },
-    schema: withContract(
-      channels({
-        metrics: {
-          merges: { description: hdbscanChannels.merges.description },
-          clusters: { description: hdbscanChannels.clusters.description },
-          selected: { description: hdbscanChannels.selected.description },
-        },
-      }),
-      hdbscanContract,
-    ),
+    schema: withContract(channelSchema(hdbscanChannels), hdbscanContract),
     init: () => settle(base),
     step: (s, ctx) => {
       let t: HdbscanState = s
@@ -1546,28 +1477,6 @@ export interface MeanShiftState {
   readonly shift?: number
 }
 
-/** What {@link meanShiftAlgorithm} writes. */
-export interface MeanShiftChannels {
-  readonly moving: RealSteps
-  readonly shift: RealSteps
-  readonly seeds: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link meanShiftAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { meanShiftChannels } from 'omai-engine/cluster'
- * Object.keys(meanShiftChannels) // => ['moving', 'shift', 'seeds']
- * ```
- */
-export const meanShiftChannels: ChannelTable<MeanShiftChannels> = {
-  moving: stepChannels.real('the seeds still moving'),
-  shift: stepChannels.real('the farthest a seed moved in this step', 'lower'),
-  seeds: stepChannels.float64('the position of every seed', 's', 'd'),
-}
-
 /**
  * Mean shift (Comaniciu and Meer 2002; sklearn.cluster.MeanShift) as a traced {@link Algorithm}: each step moves every
  * still-moving seed to the flat (rows within the bandwidth) or Gaussian kernel-weighted mean of the rows around it; a
@@ -1598,13 +1507,7 @@ export function meanShiftAlgorithm(
   return {
     name: 'mean-shift',
     config: { bandwidth, kernel },
-    schema: channels({
-      metrics: {
-        moving: { description: meanShiftChannels.moving.description },
-        shift: { description: meanShiftChannels.shift.description, direction: 'lower', quantity: 'change' },
-      },
-      tensors: { seeds: { role: 'state', description: meanShiftChannels.seeds.description, shape: ['s', 'd'] } },
-    }),
+    schema: channelSchema(meanShiftChannels),
     init: () => ({ seeds: start.map((r) => [...r]), moving: start.map(() => true), counts: start.map(() => 0) }),
     step: (s) => {
       const dist = toFlat(

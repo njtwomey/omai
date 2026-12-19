@@ -42,6 +42,7 @@ import {
 import {
   type Algorithm,
   type ChannelTable,
+  channelSchema,
   channels,
   divergedIfNotFinite,
   type ObservationOf,
@@ -50,6 +51,7 @@ import {
   stepChannels,
   type TensorSteps,
   valueTypes,
+  withRole,
 } from '../trace/index.ts'
 import { clusterCount, rowsTensor } from './_support.ts'
 import type { ObservableClusterer } from './channels.ts'
@@ -210,13 +212,16 @@ export interface DeepClusteringChannels {
 /** The table of {@link deepEmbeddedClusteringAlgorithm}'s channels. */
 export const deepClusteringChannels: ChannelTable<DeepClusteringChannels> = {
   reconstruction: stepChannels.real('mean squared error of the rows rebuilt by the decoder', 'lower'),
-  clustering: stepChannels.real('KL divergence of the soft assignments from the target, per row', 'lower'),
-  changed: stepChannels.real('share of rows that changed cluster between the last two targets'),
-  codes: stepChannels.float64('the encoded rows', 'rows', 'dimensions'),
-  centres: stepChannels.float64('the cluster centres among the codes', 'clusters', 'dimensions'),
-  assignments: stepChannels.float64('the soft Student-t assignments', 'rows', 'clusters'),
-  target: stepChannels.float64('the sharpened target the assignments are drawn towards', 'rows', 'clusters'),
-  labels: stepChannels.int32('the most probable cluster of each row', 'rows'),
+  clustering: stepChannels.real('KL divergence of the soft assignments from the target, per row', 'lower', 'objective'),
+  changed: stepChannels.real('share of rows that changed cluster between the last two targets', 'lower', 'change'),
+  codes: withRole('state', stepChannels.float64('the encoded rows', 'rows', 'dimensions')),
+  centres: withRole('param', stepChannels.float64('the cluster centres among the codes', 'clusters', 'dimensions')),
+  assignments: withRole('state', stepChannels.float64('the soft Student-t assignments', 'rows', 'clusters')),
+  target: withRole(
+    'state',
+    stepChannels.float64('the sharpened target the assignments are drawn towards', 'rows', 'clusters'),
+  ),
+  labels: withRole('state', stepChannels.int32('the most probable cluster of each row', 'rows')),
 }
 
 const argmaxLabels = (q: Tensor): Tensor => argmax(q, 1) as Tensor
@@ -312,32 +317,7 @@ export function deepEmbeddedClusteringAlgorithm(
   return {
     name: 'deep-embedded-clustering',
     config: { n: m.n, d: m.d, k, encoder: widths.slice(1), pretrain, steps, gamma },
-    schema: channels({
-      metrics: {
-        reconstruction: { description: deepClusteringChannels.reconstruction.description, direction: 'lower' },
-        clustering: {
-          description: deepClusteringChannels.clustering.description,
-          direction: 'lower',
-          quantity: 'objective',
-        },
-        changed: {
-          description: deepClusteringChannels.changed.description,
-          direction: 'lower',
-          quantity: 'change',
-        },
-      },
-      tensors: {
-        codes: { role: 'state', description: deepClusteringChannels.codes.description, shape: ['n', 'e'] },
-        centres: { role: 'param', description: deepClusteringChannels.centres.description, shape: ['k', 'e'] },
-        assignments: {
-          role: 'state',
-          description: deepClusteringChannels.assignments.description,
-          shape: ['n', 'k'],
-        },
-        target: { role: 'state', description: deepClusteringChannels.target.description, shape: ['n', 'k'] },
-        labels: { role: 'state', description: deepClusteringChannels.labels.description, shape: ['n'] },
-      },
-    }),
+    schema: channelSchema(deepClusteringChannels),
     init: (draws) => {
       const seed = options.key ?? draws
       const encoder = initialLayers(widths, foldIn(seed, 1))

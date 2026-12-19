@@ -10,13 +10,10 @@ import { dict, real } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike, tensor } from '../tensor/index.ts'
 import {
   type Algorithm,
-  type ChannelTable,
+  channelSchema,
   channels,
   divergedIfNotFinite,
   type ObservationOf,
-  type RealSteps,
-  stepChannels,
-  type TensorSteps,
   toleranceStop,
 } from '../trace/index.ts'
 import { clusterCount } from './_support.ts'
@@ -24,7 +21,9 @@ import {
   CENTRE_PREDICT,
   type CentrePredictChannels,
   FUZZY_FIT,
+  type FuzzyCMeansChannels,
   type FuzzyFitChannels,
+  fuzzyCMeansChannels,
   type ObservableClusterer,
 } from './channels.ts'
 import { initialCentres, type Rows, squaredDistancesToCentres } from './kmeans.ts'
@@ -88,30 +87,6 @@ const hardLabels = (u: readonly number[], c: number): number[] =>
     return best
   })
 
-/** What {@link fuzzyCMeansAlgorithm} writes. */
-export interface FuzzyCMeansChannels {
-  readonly objective: RealSteps
-  readonly shift: RealSteps
-  readonly centres: TensorSteps<'float64'>
-  readonly memberships: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link fuzzyCMeansAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { fuzzyCMeansChannels } from 'omai-engine/cluster'
- * Object.keys(fuzzyCMeansChannels) // => ['objective', 'shift', 'centres', 'memberships']
- * ```
- */
-export const fuzzyCMeansChannels: ChannelTable<FuzzyCMeansChannels> = {
-  objective: stepChannels.real('sum of u^m d^2', 'lower'),
-  shift: stepChannels.real('the largest distance a centre moved (none before the first step)'),
-  centres: stepChannels.float64('the cluster centres', 'c', 'd'),
-  memberships: stepChannels.float64('the degree of membership of each row in each cluster', 'n', 'c'),
-}
-
 /**
  * Fuzzy c-means as a traced {@link Algorithm}: each step updates the centres to the u^m-weighted means and then the
  * memberships, until the centres move less than `tol`. It observes the objective and the shift, the centres and the
@@ -142,24 +117,7 @@ export function fuzzyCMeansAlgorithm(
   return {
     name: 'fuzzy-c-means',
     config: { m, tol, c },
-    schema: channels({
-      metrics: {
-        objective: {
-          description: fuzzyCMeansChannels.objective.description,
-          direction: 'lower',
-          quantity: 'objective',
-        },
-        shift: { description: fuzzyCMeansChannels.shift.description, quantity: 'change' },
-      },
-      tensors: {
-        centres: { role: 'state', description: fuzzyCMeansChannels.centres.description, shape: ['c', 'd'] },
-        memberships: {
-          role: 'state',
-          description: fuzzyCMeansChannels.memberships.description,
-          shape: ['n', 'c'],
-        },
-      },
-    }),
+    schema: channelSchema(fuzzyCMeansChannels),
     init: () => {
       const centres = init.map((r) => [...r])
       return { centres, ...fuzzyMemberships(x, centres, m), shift: Number.MAX_VALUE }

@@ -42,15 +42,11 @@ import {
 } from '../tensor/index.ts'
 import {
   type Algorithm,
-  type ChannelTable,
-  type CountSteps,
+  channelSchema,
   channels,
   divergedIfNotFinite,
   type ObservationOf,
-  type RealSteps,
   runAlgorithm,
-  stepChannels,
-  type TensorSteps,
 } from '../trace/index.ts'
 import { nearestChain, predictVerbs } from './_chains.ts'
 import { clusterCount, rowsTensor } from './_support.ts'
@@ -58,8 +54,10 @@ import {
   type NearestPredictChannels,
   nearestPredict,
   type ReferenceClusterer,
+  type SparseSubspaceChannels,
   SUBSPACE_FIT,
   type SubspaceFitChannels,
+  sparseSubspaceChannels,
 } from './channels.ts'
 import { initialCentres, lloydAlgorithm } from './kmeans.ts'
 import { spectralClusteringEmbedding } from './spectral.ts'
@@ -98,35 +96,6 @@ export interface SubspaceClusteringState {
   readonly nonzeros: number
   /** The seed of the k-means on the embedding. */
   readonly seed: number
-}
-
-/** What {@link sparseSubspaceAlgorithm} writes. */
-export interface SparseSubspaceChannels {
-  readonly objective: RealSteps
-  readonly primalResidual: RealSteps
-  readonly dualResidual: RealSteps
-  readonly nonzeros: CountSteps
-  readonly coefficients: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link sparseSubspaceAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { sparseSubspaceChannels } from 'omai-engine/cluster'
- * Object.keys(sparseSubspaceChannels)[0] // => 'objective'
- * ```
- */
-export const sparseSubspaceChannels: ChannelTable<SparseSubspaceChannels> = {
-  objective: stepChannels.real(
-    'the l1 norm of the coefficients plus the weighted squared reconstruction error',
-    'lower',
-  ),
-  primalResidual: stepChannels.real('how far the two copies of the coefficients are apart', 'lower'),
-  dualResidual: stepChannels.real('the largest change of a coefficient in this step', 'lower'),
-  nonzeros: stepChannels.integer('coefficients that are not zero', 'lower'),
-  coefficients: stepChannels.float64('the weight of each row (row) in representing each row (column)', 'n', 'n'),
 }
 
 /** The data as a `[n, d]` tensor, each row scaled to unit length when asked. */
@@ -194,33 +163,7 @@ export function sparseSubspaceAlgorithm(
   return {
     name: 'sparse-subspace',
     config: { n, d, lambda, rho, affine, tol },
-    schema: channels({
-      metrics: {
-        objective: {
-          description: sparseSubspaceChannels.objective.description,
-          direction: 'lower',
-          quantity: 'objective',
-        },
-        primalResidual: {
-          description: sparseSubspaceChannels.primalResidual.description,
-          direction: 'lower',
-          quantity: 'stationarity',
-        },
-        dualResidual: {
-          description: sparseSubspaceChannels.dualResidual.description,
-          direction: 'lower',
-          quantity: 'change',
-        },
-        nonzeros: { description: sparseSubspaceChannels.nonzeros.description, direction: 'lower' },
-      },
-      tensors: {
-        coefficients: {
-          role: 'state',
-          description: sparseSubspaceChannels.coefficients.description,
-          shape: ['n', 'n'],
-        },
-      },
-    }),
+    schema: channelSchema(sparseSubspaceChannels),
     init: (draws) => ({
       a: square2d(),
       c: square2d(),

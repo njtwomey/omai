@@ -12,8 +12,14 @@ import { kNearest } from '../numerics/spatial/index.ts'
 import type { Key } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import { asTensor, fromStorage, reshape, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import type { Algorithm } from '../trace/index.ts'
-import { type ChannelTable, type RealSteps, stepChannels, type TensorSteps } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type RealSteps,
+  stepChannels,
+  type TensorSteps,
+  withRole,
+} from '../trace/index.ts'
 import { nearestChain, predictVerbs } from './_chains.ts'
 import { matrixMemo } from './_support.ts'
 import {
@@ -148,10 +154,14 @@ export interface SpectralClusteringChannels {
  * ```
  */
 export const spectralClusteringChannels: ChannelTable<SpectralClusteringChannels> = {
-  inertia: stepChannels.real('sum of squared distances of the rows to their nearest centre', 'lower'),
-  moved: stepChannels.real('squared distance the centres moved this step (none before the first step)'),
-  centres: stepChannels.float64('the cluster centres', 'k', 'd'),
-  labels: stepChannels.int32('the nearest centre of each row', 'n'),
+  inertia: stepChannels.real('sum of squared distances of the rows to their nearest centre', 'lower', 'objective'),
+  moved: stepChannels.real(
+    'squared distance the centres moved this step (none before the first step)',
+    undefined,
+    'change',
+  ),
+  centres: withRole('state', stepChannels.float64('the cluster centres', 'k', 'd')),
+  labels: withRole('state', stepChannels.int32('the nearest centre of each row', 'n')),
 }
 
 /**

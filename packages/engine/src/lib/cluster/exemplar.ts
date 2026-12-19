@@ -12,23 +12,21 @@ import { quantile } from '../stats/index.ts'
 import { asTensor, reshape, type Tensor, type TensorLike } from '../tensor/index.ts'
 import {
   type Algorithm,
-  type ChannelTable,
   type Contract,
-  type CountSteps,
+  channelSchema,
   channels,
   defineContract,
   derived,
   type ObservationOf,
-  type RealSteps,
   runAlgorithm,
-  stepChannels,
-  type TensorSteps,
 } from '../trace/index.ts'
 import { nearestChain, predictVerbs } from './_chains.ts'
 import { rowsAt } from './_support.ts'
 import {
   AFFINITY_FIT,
   type AffinityFitChannels,
+  type AffinityPropagationChannels,
+  affinityPropagationChannels,
   type NearestPredictChannels,
   nearestPredict,
   type ReferenceClusterer,
@@ -104,33 +102,6 @@ export function affinitySimilarities(
   return { n, s, plain }
 }
 
-/** What {@link affinityPropagationAlgorithm} writes. */
-export interface AffinityPropagationChannels {
-  readonly netSimilarity: RealSteps
-  readonly change: RealSteps
-  readonly exemplars: CountSteps
-  readonly labels: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link affinityPropagationAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { affinityPropagationChannels } from 'omai-engine/cluster'
- * Object.keys(affinityPropagationChannels) // => ['netSimilarity', 'change', 'exemplars', 'labels']
- * ```
- */
-export const affinityPropagationChannels: ChannelTable<AffinityPropagationChannels> = {
-  netSimilarity: stepChannels.real(
-    'the summed similarity of every row to its exemplar, preferences included',
-    'higher',
-  ),
-  change: stepChannels.real('the largest change of a message in this step', 'lower'),
-  exemplars: stepChannels.integer('the number of rows that are exemplars now'),
-  labels: stepChannels.float64('the exemplar each row follows', 'n'),
-}
-
 /**
  * Affinity propagation's message passing (Frey and Dueck 2007; sklearn's loop) as a traced {@link Algorithm}: each step
  * is one damped round of responsibility and availability updates, and the algorithm has converged when the exemplar
@@ -161,18 +132,7 @@ export function affinityPropagationAlgorithm(
   return {
     name: 'affinity-propagation',
     config: { damping, convergenceIter: window, n },
-    schema: channels({
-      metrics: {
-        netSimilarity: {
-          description: affinityPropagationChannels.netSimilarity.description,
-          direction: 'higher',
-          quantity: 'objective',
-        },
-        change: { description: affinityPropagationChannels.change.description, direction: 'lower', quantity: 'change' },
-        exemplars: { description: affinityPropagationChannels.exemplars.description },
-      },
-      tensors: { labels: { role: 'state', description: affinityPropagationChannels.labels.description, shape: ['n'] } },
-    }),
+    schema: channelSchema(affinityPropagationChannels),
     init: () => ({
       r: new Array<number>(n * n).fill(0),
       a: new Array<number>(n * n).fill(0),

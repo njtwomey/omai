@@ -14,6 +14,7 @@ import { fromStorage, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
+  channelSchema,
   channels,
   type ObservationOf,
   type RealSteps,
@@ -22,6 +23,7 @@ import {
   type TensorSteps,
 } from '../trace/index.ts'
 import { bistochasticNormalize, logNormalize, scaleNormalize } from './bicluster-normalise.ts'
+import { type SpectralBiclusteringChannels, spectralBiclusteringChannels } from './channels.ts'
 import { initialCentres, type LloydState, lloydAlgorithm, type Rows } from './kmeans.ts'
 
 /** How the leading singular vectors are found: the exact SVD (scikit-learn's `arpack`), or the randomised one. */
@@ -217,42 +219,6 @@ const project = (data: Rows, vectors: Rows): number[][] =>
 
 const transposed = (a: Rows): number[][] => (a[0] ?? []).map((_, j) => a.map((r) => r[j] ?? 0))
 
-/** What {@link spectralBiclusteringAlgorithm} writes. */
-export interface SpectralBiclusteringChannels {
-  readonly rowInertia: RealSteps
-  readonly columnInertia: RealSteps
-  readonly stage: RealSteps
-  readonly inertia: RealSteps
-  readonly shift: RealSteps
-  readonly rowLabels: TensorSteps<'float64'>
-  readonly columnLabels: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link spectralBiclusteringAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { spectralBiclusteringChannels } from 'omai-engine/cluster'
- * Object.keys(spectralBiclusteringChannels).length // => 7
- * ```
- */
-export const spectralBiclusteringChannels: ChannelTable<SpectralBiclusteringChannels> = {
-  rowInertia: stepChannels.real(
-    'squared distance of the rows to their centres, in the span of the column vectors',
-    'lower',
-  ),
-  columnInertia: stepChannels.real(
-    'squared distance of the columns to their centres, in the span of the row vectors',
-    'lower',
-  ),
-  stage: stepChannels.real('0 while the rows are being clustered, 1 while the columns are'),
-  inertia: stepChannels.real('the inertia of the side being clustered at this stage', 'lower'),
-  shift: stepChannels.real('squared distance the centres of that side moved in this step', 'lower'),
-  rowLabels: stepChannels.float64('the row cluster of each row', 'n'),
-  columnLabels: stepChannels.float64('the column cluster of each column', 'd'),
-}
-
 /**
  * Spectral biclustering (Kluger et al. 2003; scikit-learn's `SpectralBiclustering`) as a traced {@link Algorithm}: the
  * matrix is normalised (bistochastic, scaled or log), its leading singular vectors found, the `nBest` most piecewise
@@ -321,37 +287,7 @@ export function spectralBiclusteringAlgorithm(
   return {
     name: 'spectral-biclustering',
     config: { method, nComponents, nBest, kr, kc },
-    schema: channels({
-      metrics: {
-        rowInertia: {
-          description: spectralBiclusteringChannels.rowInertia.description,
-          direction: 'lower',
-        },
-        columnInertia: {
-          description: spectralBiclusteringChannels.columnInertia.description,
-          direction: 'lower',
-        },
-        stage: { description: spectralBiclusteringChannels.stage.description, quantity: 'progress' },
-        inertia: {
-          description: spectralBiclusteringChannels.inertia.description,
-          direction: 'lower',
-          quantity: 'objective',
-        },
-        shift: {
-          description: spectralBiclusteringChannels.shift.description,
-          direction: 'lower',
-          quantity: 'change',
-        },
-      },
-      tensors: {
-        rowLabels: { role: 'state', description: spectralBiclusteringChannels.rowLabels.description, shape: ['n'] },
-        columnLabels: {
-          role: 'state',
-          description: spectralBiclusteringChannels.columnLabels.description,
-          shape: ['d'],
-        },
-      },
-    }),
+    schema: channelSchema(spectralBiclusteringChannels),
     init: () => ({ stage: 0, rows: rowAlg.init(key), columns: columnAlg.init(key) }) as BiclusteringState,
     step: (s, ctx) => {
       if (s.stage === 0) {

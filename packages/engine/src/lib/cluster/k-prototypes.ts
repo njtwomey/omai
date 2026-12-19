@@ -51,20 +51,12 @@ import {
   unstack,
   where,
 } from '../tensor/index.ts'
-import {
-  type Algorithm,
-  type ChannelTable,
-  type CountSteps,
-  channels,
-  divergedIfNotFinite,
-  type ObservationOf,
-  type RealSteps,
-  stepChannels,
-  type TensorSteps,
-} from '../trace/index.ts'
+import { type Algorithm, channelSchema, channels, divergedIfNotFinite, type ObservationOf } from '../trace/index.ts'
 import { predictVerbs } from './_chains.ts'
 import { clusterCount, rowsTensor } from './_support.ts'
 import {
+  type KPrototypesChannels,
+  kPrototypesChannels,
   type ObservableClusterer,
   PROTOTYPE_FIT,
   PROTOTYPE_PREDICT,
@@ -92,30 +84,6 @@ export interface KPrototypesState {
   readonly cost: number
   /** The rows that changed cluster at the last assignment (every row at the start). */
   readonly moved: number
-}
-
-/** What {@link kPrototypesAlgorithm} writes. */
-export interface KPrototypesChannels {
-  readonly cost: RealSteps
-  readonly moved: CountSteps
-  readonly prototypes: TensorSteps<'float64'>
-  readonly labels: TensorSteps<'int32'>
-}
-
-/**
- * The channels of {@link kPrototypesAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { kPrototypesChannels } from 'omai-engine/cluster'
- * Object.keys(kPrototypesChannels) // => ['cost', 'moved', 'prototypes', 'labels']
- * ```
- */
-export const kPrototypesChannels: ChannelTable<KPrototypesChannels> = {
-  cost: stepChannels.real('the total dissimilarity of the rows to their prototypes', 'lower'),
-  moved: stepChannels.integer('rows that changed cluster at the last assignment'),
-  prototypes: stepChannels.float64('the mean or modal level of each column, per cluster', 'k', 'd'),
-  labels: stepChannels.int32('the prototype of each row', 'n'),
 }
 
 /** Which columns are categorical, as a boolean mask `[d]`; refuses an index that is not a column. */
@@ -296,16 +264,7 @@ export function kPrototypesAlgorithm(
   return {
     name: 'k-prototypes',
     config: { k, n: m.n, d: m.d, categorical: [...categorical], gamma },
-    schema: channels({
-      metrics: {
-        cost: { description: kPrototypesChannels.cost.description, direction: 'lower', quantity: 'objective' },
-        moved: { description: kPrototypesChannels.moved.description, direction: 'lower', quantity: 'change' },
-      },
-      tensors: {
-        prototypes: { role: 'state', description: kPrototypesChannels.prototypes.description, shape: ['k', 'd'] },
-        labels: { role: 'state', description: kPrototypesChannels.labels.description, shape: ['n'] },
-      },
-    }),
+    schema: channelSchema(kPrototypesChannels),
     init: (draws) => {
       const chosen = seeds(data, mask, k, gamma, options.init ?? 'k-means++', options.key ?? draws)
       const prototypes = take(data, chosen, 0) as Tensor

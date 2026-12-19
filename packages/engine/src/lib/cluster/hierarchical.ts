@@ -15,25 +15,23 @@ import { pearson } from '../stats/index.ts'
 import { fromStorage, full, type Tensor, type TensorLike, tensor, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
-  type ChannelTable,
-  type CountSteps,
+  channelSchema,
   channels,
   divergedIfNotFinite,
   type ObservationOf,
-  type RealSteps,
   runAlgorithm,
-  stepChannel,
-  stepChannels,
-  type TensorSteps,
-  valueTypes,
 } from '../trace/index.ts'
 import { centreChain, predictVerbs } from './_chains.ts'
 import { canonicalLabels, clusterCount, divergedTree, rowsTensor, smallestOfRows, squaredRows } from './_support.ts'
 import {
   AGGLOMERATIVE_FIT,
+  type AgglomerativeChannels,
   type AgglomerativeFitChannels,
+  agglomerativeChannels,
   BIRCH_FIT,
+  type BirchChannels,
   type BirchFitChannels,
+  birchChannels,
   CENTRE_PREDICT,
   type CentrePredictChannels,
   type NearestPredictChannels,
@@ -163,30 +161,6 @@ function scanRow(dist: Float64Array, ids: readonly number[], n: number, i: numbe
   minima.arg[i] = arg
 }
 
-/** What {@link agglomerativeAlgorithm} writes. */
-export interface AgglomerativeChannels {
-  readonly height: RealSteps
-  readonly clusters: CountSteps
-  readonly labels: TensorSteps<'int32'>
-  readonly merges: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link agglomerativeAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { agglomerativeChannels } from 'omai-engine/cluster'
- * Object.keys(agglomerativeChannels) // => ['height', 'clusters', 'labels', 'merges']
- * ```
- */
-export const agglomerativeChannels: ChannelTable<AgglomerativeChannels> = {
-  height: stepChannels.real('the height of the merge just made'),
-  clusters: stepChannels.integer('the number of clusters left'),
-  labels: stepChannels.int32('the cluster of each row now', 'n'),
-  merges: stepChannel('the linkage matrix so far', valueTypes.float64(['m', 4])),
-}
-
 /**
  * Agglomerative clustering as a traced {@link Algorithm}: each step merges the closest pair of clusters and updates the
  * distances by the Lance-Williams formula (the generic algorithm, so centroid and median linkage work too), appending one
@@ -215,16 +189,7 @@ export function agglomerativeAlgorithm(
   return {
     name: 'agglomerative',
     config: { linkage, n },
-    schema: channels({
-      metrics: {
-        height: { description: agglomerativeChannels.height.description },
-        clusters: { description: agglomerativeChannels.clusters.description, quantity: 'progress' },
-      },
-      tensors: {
-        labels: { role: 'state', description: agglomerativeChannels.labels.description, shape: ['n'] },
-        merges: { role: 'state', description: agglomerativeChannels.merges.description, shape: ['m', 4] },
-      },
-    }),
+    schema: channelSchema(agglomerativeChannels),
     init: () => ({
       dist: data.slice(),
       ids: Array.from({ length: n }, (_, i) => i),
@@ -740,26 +705,6 @@ export function birchLeaves(state: BirchState): CfSubcluster[] {
   return out
 }
 
-/** What {@link birchAlgorithm} writes. */
-export interface BirchChannels {
-  readonly subclusters: CountSteps
-  readonly centres: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link birchAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { birchChannels } from 'omai-engine/cluster'
- * Object.keys(birchChannels) // => ['subclusters', 'centres']
- * ```
- */
-export const birchChannels: ChannelTable<BirchChannels> = {
-  subclusters: stepChannels.integer('the number of leaf subclusters'),
-  centres: stepChannels.float64('the centres of the leaf subclusters', 's', 'd'),
-}
-
 /**
  * BIRCH's tree of clustering features (Zhang, Ramakrishnan and Livny 1996; sklearn.cluster.Birch) as a traced
  * algorithm: each step inserts one row, which joins the nearest leaf subcluster if the merged radius stays within the
@@ -787,10 +732,7 @@ export function birchAlgorithm(
   return {
     name: 'birch',
     config: { threshold, branchingFactor: branching },
-    schema: channels({
-      metrics: { subclusters: { description: birchChannels.subclusters.description } },
-      tensors: { centres: { role: 'state', description: birchChannels.centres.description, shape: ['s', 'd'] } },
-    }),
+    schema: channelSchema(birchChannels),
     init: () => ({ nodes: [{ leaf: true, subs: [], prev: -1, next: -1 }], root: 0, inserted: 0 }),
     step: (s) => {
       const row = Array.from(m.data.subarray(s.inserted * m.d, (s.inserted + 1) * m.d))
