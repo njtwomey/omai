@@ -1,7 +1,10 @@
-"""Count laws of particular tails (dists/discrete/tails.ts) against scipy.stats."""
+"""Count laws of particular tails (dists/discrete/tails.ts) against scipy.stats, and against mpmath far out and near
+the bounds of their parameters, where scipy's own sums and log-gamma differences lose their figures."""
 
 from collections.abc import Callable
+from typing import SupportsFloat, cast
 
+import mpmath as mp
 import numpy as np
 import numpy.typing as npt
 import scipy
@@ -9,7 +12,7 @@ from omai_oracle.distributions import Frozen, distribution_cases, method_case
 from omai_oracle.fixture import Case
 from scipy import integrate, special, stats
 
-REFERENCE: dict[str, str] = {"scipy": scipy.__version__}
+REFERENCE: dict[str, str] = {"scipy": scipy.__version__, "mpmath": mp.__version__}
 
 type Array = npt.NDArray[np.float64]
 
@@ -130,4 +133,80 @@ def cases() -> list[Case]:
             discrete=True,
             skip=("isf",),
         )
+    return out + edge_cases()
+
+
+def to_float(value: object) -> float:
+    """An mpmath number as a float."""
+    return float(cast(SupportsFloat, value))
+
+
+def series_entropy(logp: Callable[[SupportsFloat], SupportsFloat], low: int, terms: int = 20_000) -> float:
+    """-sum p log p from `low`: `terms` terms, then the rest as an integral in t with k = edge e^t, out to e^3200."""
+    head = mp.fsum(-mp.exp(logp(mp.mpf(k))) * logp(mp.mpf(k)) for k in range(low, low + terms))
+    edge = mp.mpf(low + terms) - mp.mpf("0.5")
+
+    def integrand(t: SupportsFloat) -> SupportsFloat:
+        k = edge * mp.exp(t)
+        lp = logp(k)
+        return -mp.exp(lp) * lp * k
+
+    tail = mp.quad(integrand, [0, 5, 20, 50, 100, 200, 400, 800, 1600, 3200])
+    return to_float(head) + to_float(tail)
+
+
+def edge_cases() -> list[Case]:
+    """mpmath at 40 to 60 digits: the log pmf of a power tail at huge counts, and entropies with half their mass far
+    out."""
+    mp.mp.dps = 40
+    out: list[Case] = []
+    # betaNegativeBinomial(0.5, 0.5, 2): its log pmf at counts where log-gamma differences cancel (60 digits).
+    n, a, b = mp.mpf("0.5"), mp.mpf("0.5"), mp.mpf(2)
+
+    def bnb(at: SupportsFloat) -> SupportsFloat:
+        k = mp.mpf(at)
+        with mp.workdps(60):
+            return (
+                mp.loggamma(n + k)
+                - mp.loggamma(k + 1)
+                - mp.loggamma(n)
+                + mp.loggamma(a + n)
+                + mp.loggamma(b + k)
+                - mp.loggamma(a + n + b + k)
+                - mp.log(mp.beta(a, b))
+            )
+
+    ks = np.array([1e3, 1e10, 1e20, 1e30])
+    params = [np.array([0.5]), np.array([0.5]), np.array([2.0])]
+    far = np.array([to_float(bnb(mp.mpf(k))) for k in ks])
+    out.append(method_case("edge/betaNegativeBinomial", "betaNegativeBinomial", "logProb", params, ks, far, rtol=1e-12))
+    # yuleSimon(0.1): a tail k^-1.1 that holds most of the entropy; the log pmf by its expansion past 1e25.
+    alpha = mp.mpf("0.1")
+
+    def yule(at: SupportsFloat) -> SupportsFloat:
+        k = mp.mpf(at)
+        if k < mp.mpf("1e25"):
+            return mp.log(alpha) + mp.loggamma(k) + mp.loggamma(alpha + 1) - mp.loggamma(k + alpha + 1)
+        return mp.log(alpha) + mp.loggamma(alpha + 1) - (alpha + 1) * mp.log(k) - alpha * (alpha + 1) / (2 * k)
+
+    value = np.array([series_entropy(yule, 1)])
+    out.append(method_case("edge/yuleSimon", "yuleSimon", "entropy", [np.array([0.1])], None, value, rtol=1e-8))
+    # zipf(1.05): the same near its bound a = 1.
+    s = mp.mpf("1.05")
+    log_zeta = mp.log(mp.zeta(s))
+
+    def zeta_law(k: SupportsFloat) -> SupportsFloat:
+        return -s * mp.log(k) - log_zeta
+
+    value = np.array([series_entropy(zeta_law, 1)])
+    out.append(method_case("edge/zipf", "zipf", "entropy", [np.array([1.05])], None, value, rtol=1e-8))
+    # logSeries(0.999): a geometric tail of 0.999^k, near the bound p = 1.
+    p = mp.mpf("0.999")
+    log_norm = mp.log(-mp.log1p(-p))
+
+    def log_series(k: SupportsFloat) -> SupportsFloat:
+        return k * mp.log(p) - mp.log(k) - log_norm
+
+    value = np.array([series_entropy(log_series, 1)])
+    out.append(method_case("edge/logSeries", "logSeries", "entropy", [np.array([0.999])], None, value, rtol=1e-8))
     return out
