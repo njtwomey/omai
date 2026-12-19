@@ -3,12 +3,15 @@
  * derived from the composite's and under the composite's run (`innerFitOptions`), so its run nests in the composite's
  * tape; the end of its run is read back from what it returns (`fittedEnd`); and the composite ends as the worst of its
  * members (`membersEnd`): a member that diverged makes it diverged, one that stopped short of converging makes it
- * completed with that member's reason, and it converged only when every member did.
+ * completed with that member's reason, and it converged only when every member did. A member whose fit gives no numbers
+ * at all is caught by `brokenFit`.
  */
 
+import type { Json } from '../base/index.ts'
 import type { Key } from '../random/index.ts'
+import { asTensor, sliceAxis, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import type { RunOptions, RunStatus } from '../trace/index.ts'
-import type { FitOptions } from './estimator.ts'
+import type { Estimator, FitOptions } from './estimator.ts'
 
 /** How a run ended: its status, and why. */
 export interface MemberEnd {
@@ -108,4 +111,45 @@ export function membersEnd(ends: readonly (MemberEnd | undefined)[], what = 'mem
   const count = known.filter((e) => e.status === worst.status).length
   const why = worst.reason === undefined ? '' : `: ${worst.reason}`
   return { status: worst.status, reason: `${count} of ${known.length} ${what}s ended ${worst.status}${why}` }
+}
+
+/**
+ * The reason of a run that ends `diverged` because an inner fit of its base estimator did.
+ *
+ * @example
+ * ```ts
+ * import { BROKEN_BASE } from 'omai-engine/estimator'
+ * BROKEN_BASE.startsWith('a fit of the base estimator') // => true
+ * ```
+ */
+export const BROKEN_BASE = 'a fit of the base estimator gives values that are not numbers'
+
+/**
+ * Whether a fit of a base estimator broke down: its scores on the first few rows are all not numbers. An inner fit keeps
+ * no run status (`explain: false`), and a network whose training diverged still returns parameters. One row without a
+ * score (no neighbour in range, say) is not a broken fit.
+ *
+ * @param estimator - The base estimator.
+ * @param params - The parameters of its fit.
+ * @param x - Rows to score (the first 8 are read), in the form the caller gave them.
+ * @returns Whether every score of those rows is NaN.
+ * @example
+ * ```ts
+ * import { brokenFit, defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
+ * import { tensor } from 'omai-engine/tensor'
+ * const nan = defineEstimator(
+ *   { name: 'nan', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: () => ({ predict: () => tensor([Number.NaN, Number.NaN]) }) },
+ *   {},
+ * )
+ * brokenFit(nan, {}, [[1], [2]]) // => true
+ * ```
+ */
+export function brokenFit(estimator: Estimator, params: Json, x: TensorLike): boolean {
+  // The rows go to the base in the form the caller gave them.
+  const head: TensorLike = Array.isArray(x)
+    ? (x.slice(0, 8) as TensorLike)
+    : (sliceAxis(x, 0, 0, Math.min(8, asTensor(x).shape[0] ?? 0)) as Tensor)
+  const f = estimator.revive(params)
+  const score = f.decisionFunction ?? f.predictProba ?? f.predict
+  return score !== undefined && toFlat(asTensor(score(head) as TensorLike)).every(Number.isNaN)
 }

@@ -25,6 +25,7 @@ import {
   type RegressorAnswers,
 } from '../estimator/index.ts'
 import { checkOptions } from '../estimator/options.ts'
+import { accuracyOf, classifierFromScores, labelsFromScores, probaFromScores, r2Of } from '../estimator/scored.ts'
 import { encodeLabels, type MatrixView, matrixView, rowsOf, targetVector } from '../estimator/validation.ts'
 import { inv } from '../numerics/linalg/index.ts'
 import { ballTree, kdTree, nearestColumns, type SpatialTree } from '../numerics/spatial/index.ts'
@@ -40,16 +41,7 @@ import {
   stepChannel,
   valueTypes,
 } from '../trace/index.ts'
-import {
-  accuracyOf,
-  classifierFromScores,
-  labelsFromScores,
-  prefixOf,
-  probaFromScores,
-  type RowsState,
-  r2Of,
-  rowsAlgorithm,
-} from './_classify.ts'
+import { prefixOf, type RowsState, rowsAlgorithm } from './_classify.ts'
 import { CENTROID_PREDICT, type CentroidPredictChannels, ROWS_FIT, type RowsFitChannels } from './channels.ts'
 
 /** How a neighbour's vote or value is weighted. */

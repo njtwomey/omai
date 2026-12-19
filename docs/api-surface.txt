@@ -27,7 +27,7 @@ omai-engine/dynamics/pde	180	209e85ee1972
 omai-engine/embedding	94	4d241fa431ea
 omai-engine/ensembles	228	1ea59b8694c9
 omai-engine/environments	283	3df653c9a9ca
-omai-engine/estimator	170	d8781d44d37d
+omai-engine/estimator	182	f95c6c8f4e87
 omai-engine/explain	452	3e7c7310f527
 omai-engine/exposition	318	cfc96e7eb91e
 omai-engine/fairness	217	f9cf1d45abdc
@@ -41,7 +41,7 @@ omai-engine/graphics	195	e8381240a48e
 omai-engine/information	312	da299098c62c
 omai-engine/kernel-methods	181	6edacd7acafe
 omai-engine/kernels	143	a9a0d5bdcdc7
-omai-engine/learn	1519	09a776d0d38e
+omai-engine/learn	1520	444db8c1ec60
 omai-engine/learn/model-selection	186	5f38ddf1b1b0
 omai-engine/learn/preprocessing	219	7a57e42657fd
 omai-engine/linear	592	69d6b104af0a
@@ -66,7 +66,7 @@ omai-engine/numerics/polynomial	31	6b24d8692a9b
 omai-engine/numerics/quadrature	40	62fd58cfcd3d
 omai-engine/numerics/roots	66	e37b200249c5
 omai-engine/numerics/sparse	97	c236a62e71f7
-omai-engine/numerics/spatial	72	89ca0574a7ce
+omai-engine/numerics/spatial	72	b7b32907ca53
 omai-engine/numerics/special	83	5b3c8d74e240
 omai-engine/optim	1065	0f89c9111791
 omai-engine/patterns	79	6629cabede65
@@ -132,4 +132,4 @@ omai-render/svg	19	955e2dc8c790
 omai-render/theme	54	3ef6982b717d
 omai-render/trace	22	a3f38dda16b2
 omai-render/views	304	2e6c4409f9d2
-total	27205	7cd5d50978d8
+total	27218	b08fba6f975f

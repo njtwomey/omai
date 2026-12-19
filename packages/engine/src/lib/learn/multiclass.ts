@@ -11,6 +11,7 @@ import { argmaxOf, type Json, OmaiError } from '../base/index.ts'
 import { type Chain, type ObservableEstimator, observable } from '../estimator/bases/observable.ts'
 import { type Estimator, type Fitted, type Holding, holding, type LearnData } from '../estimator/estimator.ts'
 import { checkOptions } from '../estimator/options.ts'
+import { accuracyOf, type ScoreClassifierVerbs } from '../estimator/scored.ts'
 import { encodeLabels, matrixView, rowsOf, takeData } from '../estimator/validation.ts'
 import { foldIn, type Key, permutation, uniform } from '../random/index.ts'
 import { choice, type DictSpace, dict, real } from '../space/index.ts'
@@ -59,7 +60,6 @@ import {
   zeros,
 } from '../tensor/index.ts'
 import type { ChannelTable } from '../trace/index.ts'
-import { accuracyOf, type ScoreClassifierVerbs } from './_classify.ts'
 import { confidence, hasDecision, matrix, predicted, type StagedState, stagedAlgorithm } from './_staged.ts'
 import {
   ONE_VS_ONE_PREDICT,

@@ -24,6 +24,7 @@ import {
   type LearnData,
   requireTargets,
 } from '../estimator/estimator.ts'
+import { innerFitOptions } from '../estimator/members.ts'
 import { checkOptions } from '../estimator/options.ts'
 import { encodeLabels, matrixView, sampleWeightsOf, takeData, targetVector } from '../estimator/validation.ts'
 import { interp } from '../numerics/interpolate/index.ts'
@@ -55,7 +56,7 @@ import {
   type Value,
 } from '../tensor/index.ts'
 import { steps as querySteps, type Run, type RunStatus, runAlgorithm } from '../trace/index.ts'
-import { innerFitOptions, smoothFit } from './_shared.ts'
+import { smoothFit } from './_shared.ts'
 import { CALIBRATED_PREDICT, type CalibratedPredictChannels } from './channels.ts'
 import { type CvOption, checkCv, crossValPredict, splitInputOf } from './model-selection/cross-validation.ts'
 import { splitIndices } from './model-selection/splitters.ts'

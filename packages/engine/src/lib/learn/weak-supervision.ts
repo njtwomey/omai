@@ -24,8 +24,9 @@ import {
   type LearnData,
   requireTargets,
 } from '../estimator/estimator.ts'
-import { fittedEnd, innerFitOptions, type MemberEnd, membersEnd } from '../estimator/members.ts'
+import { BROKEN_BASE, brokenFit, fittedEnd, innerFitOptions, type MemberEnd, membersEnd } from '../estimator/members.ts'
 import { checkOptions } from '../estimator/options.ts'
+import { accuracyOf } from '../estimator/scored.ts'
 import { fromView, matrixView, takeData } from '../estimator/validation.ts'
 import { cdist } from '../numerics/geometry/index.ts'
 import { lstsq, matrixRank, solve } from '../numerics/linalg/index.ts'
@@ -83,10 +84,9 @@ import {
   stateToJson,
   toleranceStop,
 } from '../trace/index.ts'
-import { accuracyOf } from './_classify.ts'
 import { argmaxIndex, augmented, softmaxLinearChain } from './_linear-softmax.ts'
 import { DEFAULT_SMOOTH_SOLVER, smoothFit } from './_shared.ts'
-import { BROKEN_BASE, brokenFit, confidence } from './_staged.ts'
+import { confidence } from './_staged.ts'
 import {
   type BaseScorePredictChannels,
   DAWID_SKENE_FIT,

@@ -15,7 +15,9 @@ import {
   requireTargets,
   requireVerb,
 } from '../estimator/estimator.ts'
+import { BROKEN_BASE, brokenFit } from '../estimator/members.ts'
 import { checkOptions } from '../estimator/options.ts'
+import { accuracyOf } from '../estimator/scored.ts'
 import { matrixView, takeData } from '../estimator/validation.ts'
 import { inv } from '../numerics/linalg/index.ts'
 import { foldIn, type Key, permutation } from '../random/index.ts'
@@ -35,8 +37,6 @@ import {
   type Value,
 } from '../tensor/index.ts'
 import { type Algorithm, channelSchema, type ObservationOf } from '../trace/index.ts'
-import { accuracyOf } from './_classify.ts'
-import { BROKEN_BASE, brokenFit } from './_staged.ts'
 import {
   CO_TEACHING_FIT,
   CO_TEACHING_PREDICT,

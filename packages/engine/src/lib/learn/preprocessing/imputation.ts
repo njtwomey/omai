@@ -21,6 +21,8 @@ import {
   type LearnData,
   requireVerb,
 } from '../../estimator/estimator.ts'
+import { fitRunOptions } from '../../estimator/explained.ts'
+import { innerFitOptions } from '../../estimator/members.ts'
 import { checkOptions } from '../../estimator/options.ts'
 import { type SteppedEstimator, steppedEstimator, timedSteps } from '../../estimator/stepped.ts'
 import {
@@ -62,7 +64,7 @@ import {
   where,
 } from '../../tensor/index.ts'
 import { type Algorithm, channels, runAlgorithm } from '../../trace/index.ts'
-import { innerFitOptions, inputNames, present, runOptionsFor } from '../_shared.ts'
+import { inputNames, present } from '../_shared.ts'
 import {
   ITERATIVE_IMPUTER_FIT,
   ITERATIVE_IMPUTER_PREDICT,
@@ -885,7 +887,7 @@ export function iterativeImputer<E extends Estimator = Estimator>(
           )
           if (!loop.rounds) return loop.params(algorithm.init(loop.key))
           const { state } = runAlgorithm(algorithm, {
-            ...runOptionsFor(options, 'iterativeImputer'),
+            ...fitRunOptions(options, 'iterativeImputer'),
             maxSteps: h.maxIterations,
           })
           return loop.params(state)

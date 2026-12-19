@@ -8,8 +8,9 @@ import { grad, hessian } from '../autodiff/index.ts'
 import { meanOf, OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
 import type { CallOptions, Estimator, FitOptions, LearnData } from '../estimator/estimator.ts'
+import { fitRunOptions } from '../estimator/explained.ts'
+import { innerFitOptions } from '../estimator/members.ts'
 import { matrixView, rowsOf, takeData, targetVector } from '../estimator/validation.ts'
-import { innerFitOptions, runOptionsFor } from '../learn/_shared.ts'
 import { type Scorer, type Scoring, scorersOf } from '../learn/scoring.ts'
 import { solve } from '../numerics/linalg/index.ts'
 import { lgamma as logGamma } from '../numerics/special/_kernels.ts'
@@ -355,7 +356,7 @@ export function dataShapley(
   options: DataShapleyOptions = {},
 ): DataShapleyResult {
   const { algorithm, nPerm, fullUtility } = dataShapleyRun(estimator, train, test, options)
-  const { state } = runAlgorithm(algorithm, { ...runOptionsFor(options, 'dataShapley'), maxSteps: nPerm })
+  const { state } = runAlgorithm(algorithm, { ...fitRunOptions(options, 'dataShapley'), maxSteps: nPerm })
   const { values, standardErrors } = shapleyEstimates(state)
   return { values, standardErrors, fullUtility }
 }

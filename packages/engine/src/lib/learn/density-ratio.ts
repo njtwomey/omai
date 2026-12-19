@@ -10,6 +10,8 @@
 import { type Json, maxOf, OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
 import { type CallOptions, type Estimator, requireVerb } from '../estimator/estimator.ts'
+import { fitRunOptions } from '../estimator/explained.ts'
+import { innerFitOptions } from '../estimator/members.ts'
 import { fractionOption, fromView, integerOption, type MatrixView, matrixView } from '../estimator/validation.ts'
 import { ddot, dgemv, dnrm2, solve } from '../numerics/linalg/index.ts'
 import { declaredSolver, type SmoothProblem, smoothSolvers, type VectorParams } from '../optim/index.ts'
@@ -44,7 +46,7 @@ import {
   stepChannels,
   type TensorSteps,
 } from '../trace/index.ts'
-import { innerFitOptions, rbfGram, runOptionsFor, squaredDistances } from './_shared.ts'
+import { rbfGram, squaredDistances } from './_shared.ts'
 import { linearDiscriminant } from './discriminant.ts'
 
 /** What every density-ratio estimator returns: the weights at the data and the fitted ratio as a function. */
@@ -568,7 +570,7 @@ export interface KliepResult extends DensityRatioResult {
 export function kliep(xTrain: TensorLike, xTest: TensorLike, options: KliepOptions = {}): KliepResult {
   const { algorithm, problem, solver } = kliepSetup(xTrain, xTest, options)
   const maxSteps = integerOption(options.maxIterations ?? 300, 'maxIterations', 'kliep', 1)
-  const run = runAlgorithm(algorithm, { ...runOptionsFor(options, 'kliep'), maxSteps })
+  const run = runAlgorithm(algorithm, { ...fitRunOptions(options, 'kliep'), maxSteps })
   const alpha = kliepAlpha(problem, kliepSolvers.params(solver, run.state))
   const { model } = problem
   const b = model.centres.n
@@ -861,7 +863,7 @@ export function ulsif(xTrain: TensorLike, xTest: TensorLike, options: UlsifOptio
   const key = resolveKey(options, who)
   const algorithm = closed ? ulsifSolvers.make(problem, solver, key) : declaredSolver(problem, solver, key)
   const run = runAlgorithm(algorithm, {
-    ...runOptionsFor(options, who),
+    ...fitRunOptions(options, who),
     maxSteps: closed ? 1 : integerOption(options.maxIterations ?? 1000, 'maxIterations', who, 1),
   })
   const theta = Float64Array.from(ulsifSolvers.params(solver, run.state).x, (t) => Math.max(0, t))

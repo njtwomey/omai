@@ -15,6 +15,8 @@ import {
   type LearnData,
   requireVerb,
 } from '../estimator/estimator.ts'
+import { BROKEN_BASE, brokenFit } from '../estimator/members.ts'
+import { accuracyOf, r2Of } from '../estimator/scored.ts'
 import { fromView, matrixView, targetVector } from '../estimator/validation.ts'
 import { foldIn, type Key } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
@@ -67,8 +69,6 @@ import {
   valueTypes,
   withRole,
 } from '../trace/index.ts'
-import { accuracyOf, r2Of } from './_classify.ts'
-import { BROKEN_BASE, brokenFit } from './_staged.ts'
 
 /** How a row's weight falls with its loss below the threshold. */
 export type SelfPacedWeighting = 'hard' | 'linear' | 'log'

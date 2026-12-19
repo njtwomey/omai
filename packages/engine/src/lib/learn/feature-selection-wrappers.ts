@@ -25,6 +25,8 @@ import {
   type LearnData,
   type Verbs,
 } from '../estimator/estimator.ts'
+import { fitRunOptions } from '../estimator/explained.ts'
+import { innerFitOptions } from '../estimator/members.ts'
 import { checkOptions } from '../estimator/options.ts'
 import { type SteppedEstimator, steppedEstimator, timedSteps } from '../estimator/stepped.ts'
 import { fromView, matrixView, takeColumns, takeData } from '../estimator/validation.ts'
@@ -57,7 +59,6 @@ import {
   tensor,
   withContract,
 } from '../trace/index.ts'
-import { innerFitOptions, runOptionsFor } from './_shared.ts'
 import {
   RFE_FIT,
   RFECV_FIT,
@@ -379,7 +380,7 @@ function eliminate(
   who: string,
 ): RfeState {
   const d = matrixView(data.x, who, { allowNaN: true }).d
-  return runAlgorithm(rfeAlgorithm(estimator, data, settings, who), { ...runOptionsFor(options, who), maxSteps: d + 1 })
+  return runAlgorithm(rfeAlgorithm(estimator, data, settings, who), { ...fitRunOptions(options, who), maxSteps: d + 1 })
     .state
 }
 
@@ -878,7 +879,7 @@ export function sequentialFeatureSelector<E extends Estimator>(
               },
               report.span,
             ),
-            { ...runOptionsFor(fitOptions, 'sequentialFeatureSelector'), maxSteps: loop.iterations },
+            { ...fitRunOptions(fitOptions, 'sequentialFeatureSelector'), maxSteps: loop.iterations },
           )
           return loop.params(state)
         },
@@ -1078,7 +1079,7 @@ export function stabilitySelection<E extends Estimator>(
               },
               report.span,
             ),
-            { ...runOptionsFor(fitOptions, 'stabilitySelection'), maxSteps: loop.subsamples },
+            { ...fitRunOptions(fitOptions, 'stabilitySelection'), maxSteps: loop.subsamples },
           )
           return loop.params(state)
         },

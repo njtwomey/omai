@@ -10,9 +10,9 @@ import { grad } from '../autodiff/index.ts'
 import { argmaxOf, type Json, OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
 import type { CallOptions } from '../estimator/estimator.ts'
+import { fitRunOptions } from '../estimator/explained.ts'
 import { columnOf, matrixView } from '../estimator/validation.ts'
 import { dijkstraAlgorithm, graph, type PathSearchState, type ShortestPathPath } from '../graph/index.ts'
-import { runOptionsFor } from '../learn/_shared.ts'
 import { foldIn, type Key, normal, uniform } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
 import {
@@ -408,7 +408,7 @@ export function wachterCounterfactual(
   const settings = options
   const algorithm = wachterAlgorithm(model, x, settings)
   const { state } = runAlgorithm(algorithm, {
-    ...runOptionsFor(options, 'wachterCounterfactual'),
+    ...fitRunOptions(options, 'wachterCounterfactual'),
     maxSteps: (settings.maxRounds ?? 20) * Math.max(1, settings.maxIterations ?? 200),
   })
   const tol = settings.tolerance ?? 0.05
@@ -687,7 +687,7 @@ export function diverseCounterfactuals(
 ): DiverseCounterfactuals {
   const { algorithm, finish } = diceRun(model, x, options)
   const { state } = runAlgorithm(algorithm, {
-    ...runOptionsFor(options, 'diverseCounterfactuals'),
+    ...fitRunOptions(options, 'diverseCounterfactuals'),
     maxSteps: options.maxIterations ?? 500,
   })
   return finish(state)

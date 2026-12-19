@@ -1,6 +1,5 @@
 // Helpers shared by the learn modules (not exported from the domain).
 import { OmaiError } from '../base/index.ts'
-import { fitRunOptions } from '../estimator/explained.ts'
 import type { MatrixView } from '../estimator/validation.ts'
 import { dgemm } from '../numerics/linalg/index.ts'
 import { type SmoothProblem, type SolverReached, smoothSolverConfig, smoothSolvers } from '../optim/index.ts'
@@ -58,11 +57,6 @@ export function mapEntries(m: MatrixView, f: (v: number, j: number) => number): 
   }
   return { n: m.n, d: m.d, data: out }
 }
-
-/** Run options for a traced learn procedure: the caller's parent run, or the resolved tracer and policy. */
-export const runOptionsFor: typeof fitRunOptions = fitRunOptions
-
-export { innerFitOptions } from '../estimator/members.ts'
 
 /** Numbers of a typed array as a plain array (for JSON parameters). */
 export function plain(xs: ArrayLike<number>): number[] {

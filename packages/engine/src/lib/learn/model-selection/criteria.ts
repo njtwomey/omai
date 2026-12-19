@@ -9,6 +9,8 @@
 import { meanOf, OmaiError } from '../../base/index.ts'
 import { resolveKey } from '../../context/index.ts'
 import { type CallOptions, type Estimator, type LearnData, requireVerb } from '../../estimator/estimator.ts'
+import { fitRunOptions } from '../../estimator/explained.ts'
+import { innerFitOptions } from '../../estimator/members.ts'
 import { rowsOf, takeData, targetVector } from '../../estimator/validation.ts'
 import { bootstrapIndices, foldIn } from '../../random/index.ts'
 import { asTensor, isTensor, type TensorLike, toFlat } from '../../tensor/index.ts'
@@ -28,7 +30,6 @@ import {
   stepChannels,
   withContract,
 } from '../../trace/index.ts'
-import { innerFitOptions, runOptionsFor } from '../_shared.ts'
 import { scoresFromJson, scoresToJson } from './_state.ts'
 
 /**
@@ -429,7 +430,7 @@ export function bootstrap632(
 ): Bootstrap632Result {
   const { algorithm, nBoot, y, loss, fullPred, trainingError } = bootstrapRun(estimator, data, options)
   const n = y.length
-  const end = runAlgorithm(algorithm, { ...runOptionsFor(options, 'bootstrap632'), maxSteps: nBoot }).state
+  const end = runAlgorithm(algorithm, { ...fitRunOptions(options, 'bootstrap632'), maxSteps: nBoot }).state
   const bag = outOfBagOf(end)
   if (bag.seen === 0) throw new OmaiError('value', 'bootstrap632: no sample was ever out of bag; use more replicates')
   const outOfBagError = bag.error

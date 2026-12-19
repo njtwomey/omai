@@ -26,7 +26,9 @@ import {
   requireTargets,
   requireVerb,
 } from '../estimator/estimator.ts'
+import { BROKEN_BASE, brokenFit } from '../estimator/members.ts'
 import { checkOptions } from '../estimator/options.ts'
+import { accuracyOf, r2Of } from '../estimator/scored.ts'
 import { fromView, type MatrixView, matrixView, takeColumns, takeData, takeRows } from '../estimator/validation.ts'
 import { type KernelChoice, kernelMatrix, kernelSpace, type ResolvedKernel, resolveKernel } from '../kernels/index.ts'
 import { dgemm, solve } from '../numerics/linalg/index.ts'
@@ -83,10 +85,9 @@ import {
   runAlgorithm,
   stepChannels,
 } from '../trace/index.ts'
-import { accuracyOf, r2Of } from './_classify.ts'
 import { augmented, softmaxLinearChain } from './_linear-softmax.ts'
 import { DEFAULT_SMOOTH_SOLVER, smoothFit } from './_shared.ts'
-import { BROKEN_BASE, brokenFit, confidence, predicted } from './_staged.ts'
+import { confidence, predicted } from './_staged.ts'
 import {
   CO_TRAINING_FIT,
   CO_TRAINING_PREDICT,

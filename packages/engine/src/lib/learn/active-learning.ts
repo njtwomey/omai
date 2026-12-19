@@ -17,6 +17,8 @@ import {
   type LearnData,
   requireVerb,
 } from '../estimator/estimator.ts'
+import { fitRunOptions } from '../estimator/explained.ts'
+import { innerFitOptions } from '../estimator/members.ts'
 import {
   encodeLabels,
   fromView,
@@ -41,7 +43,7 @@ import {
   stepChannels,
   valueTypes,
 } from '../trace/index.ts'
-import { innerFitOptions, rbfGram, runOptionsFor } from './_shared.ts'
+import { rbfGram } from './_shared.ts'
 import { kCenterGreedy } from './coresets.ts'
 import { type Scorer, type Scoring, scorersOf } from './scoring.ts'
 
@@ -1149,7 +1151,7 @@ export function activeLearning<F extends Fitted = Fitted>(
   const budget = Math.min(options.budget ?? pool.n, pool.n)
   const key = resolveKey(options, 'activeLearning')
   const { state } = runAlgorithm(algorithm, {
-    ...runOptionsFor(options, 'activeLearning'),
+    ...fitRunOptions(options, 'activeLearning'),
     maxSteps: Math.ceil(budget / batch) + 1,
   })
   const labeled = { x: fromView(state.x), y: [...state.y] }

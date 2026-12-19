@@ -17,6 +17,7 @@ import {
 } from '../estimator/bases/observable.ts'
 import type { LearnData } from '../estimator/estimator.ts'
 import { checkOptions } from '../estimator/options.ts'
+import { classifierFromScores, type ScoreClassifierVerbs, scoredAnswers } from '../estimator/scored.ts'
 import {
   encodeLabels,
   type MatrixView,
@@ -35,7 +36,6 @@ import {
   defineContract,
   type ObservationOf,
 } from '../trace/index.ts'
-import { classifierFromScores, type ScoreClassifierVerbs, scoredAnswers } from './_classify.ts'
 import {
   AODE_PREDICT,
   type AodePredictChannels,

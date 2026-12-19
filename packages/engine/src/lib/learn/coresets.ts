@@ -8,6 +8,7 @@
 import { OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
 import type { CallOptions } from '../estimator/estimator.ts'
+import { fitRunOptions } from '../estimator/explained.ts'
 import { fromView, integerOption, matrixView, takeRows } from '../estimator/validation.ts'
 import { ddot, dnrm2, svd } from '../numerics/linalg/index.ts'
 import { categorical, foldIn, type Key } from '../random/index.ts'
@@ -24,7 +25,7 @@ import {
   type TensorSteps,
   withRole,
 } from '../trace/index.ts'
-import { rbfGram, runOptionsFor, squaredDistances } from './_shared.ts'
+import { rbfGram, squaredDistances } from './_shared.ts'
 
 /** Options of {@link kCenterGreedyAlgorithm} and {@link kCenterGreedy}. */
 export interface KCenterOptions extends CallOptions {
@@ -215,7 +216,7 @@ export function kCenterGreedy(x: TensorLike, size: number, options: KCenterOptio
   const m = matrixView(x, 'kCenterGreedy')
   const k = Math.min(integerOption(size, 'size', 'kCenterGreedy', 1), m.n)
   const alg = kCenterGreedyAlgorithm(x, k, options)
-  const { state } = runAlgorithm(alg, { ...runOptionsFor(options, 'kCenterGreedy'), maxSteps: k })
+  const { state } = runAlgorithm(alg, { ...fitRunOptions(options, 'kCenterGreedy'), maxSteps: k })
   return {
     indices: state.selected,
     distances: Array.from(state.minDistances),
@@ -394,7 +395,7 @@ export function kernelHerding(x: TensorLike, size: number, options: KernelHerdin
       ? integerOption(size, 'size', 'kernelHerding', 1)
       : Math.min(integerOption(size, 'size', 'kernelHerding', 1), m.n)
   const alg = herdingAlgorithm(x, k, options)
-  const { state } = runAlgorithm(alg, { ...runOptionsFor(options, 'kernelHerding'), maxSteps: k })
+  const { state } = runAlgorithm(alg, { ...fitRunOptions(options, 'kernelHerding'), maxSteps: k })
   return { indices: state.selected, mmd: state.mmd, mmds: state.mmds }
 }
 
@@ -781,7 +782,7 @@ export function bayesianCoreset(
 ): BayesianCoresetResult {
   const maxSteps = integerOption(size, 'size', 'bayesianCoreset', 1)
   const alg = bayesianCoresetAlgorithm(logLikelihoods, maxSteps, options)
-  const { state } = runAlgorithm(alg, { ...runOptionsFor(options, 'bayesianCoreset'), maxSteps })
+  const { state } = runAlgorithm(alg, { ...fitRunOptions(options, 'bayesianCoreset'), maxSteps })
   const weights = Array.from(state.weights, (w) => (w > 1e-12 ? w : 0))
   const support = weights.flatMap((w, i) => (w > 0 ? [i] : []))
   return {

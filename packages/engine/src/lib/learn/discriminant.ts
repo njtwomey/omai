@@ -12,6 +12,7 @@ import { OmaiError } from '../base/index.ts'
 import { type Chain, type ObservableEstimator, observable } from '../estimator/bases/observable.ts'
 import type { LearnData } from '../estimator/estimator.ts'
 import { checkOptions } from '../estimator/options.ts'
+import { classifierFromScores, type ScoreClassifierVerbs, scoredAnswers } from '../estimator/scored.ts'
 import { encodeLabels, type MatrixView, matrixView, rowsOf, targetVector } from '../estimator/validation.ts'
 import {
   type Kernel,
@@ -43,14 +44,7 @@ import {
   toFlat,
   transpose,
 } from '../tensor/index.ts'
-import {
-  classifierFromScores,
-  prefixOf,
-  type RowsState,
-  rowsAlgorithm,
-  type ScoreClassifierVerbs,
-  scoredAnswers,
-} from './_classify.ts'
+import { prefixOf, type RowsState, rowsAlgorithm } from './_classify.ts'
 import {
   DISCRIMINANT_PREDICT,
   type DiscriminantPredictChannels,

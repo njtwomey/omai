@@ -6,8 +6,8 @@
 
 import { meanOf, OmaiError, varianceOf } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
+import { withCandidate } from '../estimator/candidate.ts'
 import { type Estimator, type Fitted, type Hyper, type LearnData, takeData } from '../estimator/index.ts'
-import { withCandidate } from '../learn/model-selection/_candidate.ts'
 import { checkCv, type Fold, type Splitter, splitIndices, splitInputOf } from '../learn/model-selection/index.ts'
 import { makeScorer, type ResponseMethod, type Scorer, type ScorerName, scorerFor } from '../learn/scoring.ts'
 import type { Metric } from '../metrics/index.ts'

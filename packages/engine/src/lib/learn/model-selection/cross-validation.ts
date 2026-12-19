@@ -7,6 +7,7 @@
 
 import { meanOf, OmaiError, varianceOf } from '../../base/index.ts'
 import { resolveKey } from '../../context/index.ts'
+import { withCandidate } from '../../estimator/candidate.ts'
 import {
   type CallOptions,
   type Estimator,
@@ -15,6 +16,8 @@ import {
   type LearnData,
   requireVerb,
 } from '../../estimator/estimator.ts'
+import { fitRunOptions } from '../../estimator/explained.ts'
+import { innerFitOptions } from '../../estimator/members.ts'
 import { encodeLabels, rowsOf, takeData, targetVector } from '../../estimator/validation.ts'
 import { type Explained, learningCurve as learningCurveRecord } from '../../exposition/index.ts'
 import { foldIn, type Key, permutation } from '../../random/index.ts'
@@ -40,9 +43,7 @@ import {
   valueTypes,
   withContract,
 } from '../../trace/index.ts'
-import { innerFitOptions, runOptionsFor } from '../_shared.ts'
 import { type Scorer, type Scoring, scorersOf } from '../scoring.ts'
-import { withCandidate } from './_candidate.ts'
 import { scoreRecordFromJson, scoreRecordToJson, scoresFromJson, scoresToJson } from './_state.ts'
 import { type Fold, kFold, type SplitInput, type Splitter, splitIndices, stratifiedKFold } from './splitters.ts'
 
@@ -414,7 +415,7 @@ export function crossValidate<F extends Fitted = Fitted>(
   options: CrossValidateOptions = {},
 ): CrossValidateResult<F> {
   const { algorithm, folds, scorers, kept } = crossValidateRun(estimator, data, options)
-  const { state } = runAlgorithm(algorithm, { ...runOptionsFor(options, 'crossValidate'), maxSteps: folds.length })
+  const { state } = runAlgorithm(algorithm, { ...fitRunOptions(options, 'crossValidate'), maxSteps: folds.length })
   const names = Object.keys(scorers)
   const testScores = Object.fromEntries(names.map((n) => [n, [...(state.test[n] ?? [])]]))
   return {
@@ -608,7 +609,7 @@ export function crossValPredictAlgorithm(
  */
 export function crossValPredict(estimator: Estimator, data: LearnData, options: CrossValPredictOptions = {}): Tensor {
   const { algorithm, folds, n } = crossValPredictRun(estimator, data, options)
-  const { state } = runAlgorithm(algorithm, { ...runOptionsFor(options, 'crossValPredict'), maxSteps: folds.length })
+  const { state } = runAlgorithm(algorithm, { ...fitRunOptions(options, 'crossValPredict'), maxSteps: folds.length })
   const out = Float64Array.from(state.predictions)
   return state.width > 0 ? fromStorage(out, [n, state.width], 'float64') : fromStorage(out, [n], 'float64')
 }
@@ -817,7 +818,7 @@ export function learningCurve(
   options: LearningCurveOptions = {},
 ): Explained<CurveResult> {
   const { algorithm, sizes, folds, jobs, scoreName } = learningCurveRun(estimator, data, options)
-  const { state } = runAlgorithm(algorithm, { ...runOptionsFor(options, 'learningCurve'), maxSteps: jobs })
+  const { state } = runAlgorithm(algorithm, { ...fitRunOptions(options, 'learningCurve'), maxSteps: jobs })
   const grid = (pick: readonly number[]): number[][] =>
     sizes.map((_, si) => folds.map((_, f) => pick[f * sizes.length + si] ?? Number.NaN))
   const trainScores = grid(state.train)
@@ -1090,7 +1091,7 @@ export function permutationTestScore(
   options: PermutationTestOptions = {},
 ): PermutationTestResult {
   const { algorithm, nPerm } = permutationTestRun(estimator, data, options)
-  const { state } = runAlgorithm(algorithm, { ...runOptionsFor(options, 'permutationTestScore'), maxSteps: nPerm + 1 })
+  const { state } = runAlgorithm(algorithm, { ...fitRunOptions(options, 'permutationTestScore'), maxSteps: nPerm + 1 })
   const score = state.real ?? Number.NaN
   return {
     score,

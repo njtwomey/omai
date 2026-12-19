@@ -20,6 +20,7 @@ import {
   requireTargets,
   requireVerb,
 } from '../../estimator/estimator.ts'
+import { innerFitOptions } from '../../estimator/members.ts'
 import { encodeLabels, rowsOf, takeData } from '../../estimator/validation.ts'
 import {
   accuracyScore,
@@ -35,7 +36,6 @@ import { foldIn } from '../../random/index.ts'
 import { choice, dict, int } from '../../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../../tensor/index.ts'
 import type { Run } from '../../trace/index.ts'
-import { innerFitOptions } from '../_shared.ts'
 import { THRESHOLD_PREDICT, type ThresholdPredictChannels } from '../channels.ts'
 import { type CvOption, checkCv, splitInputOf } from './cross-validation.ts'
 import { splitIndices } from './splitters.ts'

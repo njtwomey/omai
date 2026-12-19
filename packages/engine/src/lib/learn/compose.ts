@@ -29,7 +29,8 @@ import {
   requireVerb,
   type Verbs,
 } from '../estimator/estimator.ts'
-import { classNamesOf, featureNamesOf } from '../estimator/explained.ts'
+import { classNamesOf, featureNamesOf, fitRunOptions } from '../estimator/explained.ts'
+import { innerFitOptions } from '../estimator/members.ts'
 import {
   fromView,
   hstackViews,
@@ -51,7 +52,7 @@ import {
   type Run,
   runAlgorithm,
 } from '../trace/index.ts'
-import { innerFitOptions, inputNames, runOptionsFor } from './_shared.ts'
+import { inputNames } from './_shared.ts'
 import { parametersOf, rowTargetsOf, STAGE_ROWS, stageDataOf, surfaceAndLossOf } from './_stages.ts'
 import {
   PIPELINE_FIT,
@@ -641,7 +642,7 @@ function pipelineParts(
               : [],
         }),
       }
-      const result = runAlgorithm(algorithm, { ...runOptionsFor(fitOptions, 'pipeline'), maxSteps: steps.length })
+      const result = runAlgorithm(algorithm, { ...fitRunOptions(fitOptions, 'pipeline'), maxSteps: steps.length })
       const own = result.state.fitted.flatMap(
         (f) => (f as { readonly exposition?: readonly Exposition[] } | undefined)?.exposition ?? [],
       )

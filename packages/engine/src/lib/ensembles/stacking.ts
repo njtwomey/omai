@@ -21,9 +21,9 @@ import {
   type Verbs,
   withDefaultScore,
 } from '../estimator/estimator.ts'
+import { BROKEN_BASE, brokenFit } from '../estimator/members.ts'
 import { encodeLabels, matrixView, rowsOf, takeData, targetVector } from '../estimator/validation.ts'
 import type { Exposition } from '../exposition/index.ts'
-import { BROKEN_BASE, brokenFit } from '../learn/_staged.ts'
 import { crossValPredict } from '../learn/model-selection/cross-validation.ts'
 import { foldIn, type Key, permutation } from '../random/index.ts'
 import { dict, int } from '../space/index.ts'

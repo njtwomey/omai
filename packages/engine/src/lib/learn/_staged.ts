@@ -1,31 +1,13 @@
 // Ensembles of base-estimator fits, one fit per step (not exported from the domain): the algorithm the multiclass,
-// multilabel and multi-output wrappers share, the small readers of a fitted binary base they all use, and the check of
-// an inner fit that every wrapper of a base estimator ends on.
+// multilabel and multi-output wrappers share and the small readers of a fitted binary base they all use. The check of
+// an inner fit that every wrapper of a base estimator ends on, brokenFit, is in `estimator/members.ts`.
 import type { Json } from '../base/index.ts'
 import type { Estimator, Fitted, LearnData } from '../estimator/estimator.ts'
-import { fittedEnd, innerFitOptions, type MemberEnd, membersEnd } from '../estimator/members.ts'
+import { BROKEN_BASE, brokenFit, fittedEnd, innerFitOptions, type MemberEnd, membersEnd } from '../estimator/members.ts'
 import { foldIn, type Key } from '../random/index.ts'
 import { asTensor, fromStorage, sliceAxis, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import { type Algorithm, channelSchema, type RunHandle } from '../trace/index.ts'
 import { type ProblemCounterChannels, problemCounterChannels } from './channels.ts'
-
-/** The reason of a run that ends `diverged` because an inner fit of its base estimator did. */
-export const BROKEN_BASE = 'a fit of the base estimator gives values that are not numbers'
-
-/**
- * Whether a fit of a base estimator broke down: its scores on the first few rows are all not numbers. An inner fit keeps
- * no run status (`explain: false`), and a network whose training diverged still returns parameters. One row without a
- * score (no neighbour in range, say) is not a broken fit.
- */
-export function brokenFit(estimator: Estimator, params: Json, x: TensorLike): boolean {
-  // The rows go to the base in the form the caller gave them.
-  const head: TensorLike = Array.isArray(x)
-    ? (x.slice(0, 8) as TensorLike)
-    : (sliceAxis(x, 0, 0, Math.min(8, asTensor(x).shape[0] ?? 0)) as Tensor)
-  const f = estimator.revive(params)
-  const score = f.decisionFunction ?? f.predictProba ?? f.predict
-  return score !== undefined && toFlat(asTensor(score(head) as TensorLike)).every(Number.isNaN)
-}
 
 /**
  * The state of a staged ensemble: the plan of the problems, the fitted parameters of those solved so far, and how each
