@@ -21,10 +21,17 @@ The auto-graph from observables is out of scope.
 
 | Stage | What                                                                                                                                                                                                                                  | State   |
 | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
-| P     | Prototype (narrow): the figure spec for one cartesian panel with layers, the ECharts backend, R2's clock, a headless animation of a run from it, R7's first reference SVGs; proves the design on the acceptance figures 01, 03 and 07 | running |
-| 1     | R1 across the cartesian charts, R4 with it                                                                                                                                                                                            | later   |
+| P     | Prototype (narrow): the figure spec for one cartesian panel with layers, the ECharts backend, R2's clock, a headless animation of a run from it, R7's first reference SVGs; proves the design on the acceptance figures 01, 03 and 07 | merged 2026-12-19 04:01 UTC; design note docs/design/figure-spec.md |
+| 1     | R1 across the cartesian charts, R4 with it                                                                                                                                                                                            | running |
 | 2     | R2 and R5 across players, panels, scenes and export                                                                                                                                                                                   | later   |
 | 3     | R3, then R6; the scene backend under the figure spec                                                                                                                                                                                  | later   |
 | 4     | R7 widened; the views moved onto composition where cheap                                                                                                                                                                              | later   |
 
 Each stage: one agent in its own worktree, local tests, checks by the main session, merged into local main; nothing pushed.
+
+## Changes the prototype suggested (adopted 2026-12-19)
+
+- Stage 1 also pins the old builders' grids (ECharts 6 `outerBoundsMode` moves them about 5 px), so overlays and the spec agree.
+- Stage 2's headless export goes through the scene backend (10 to 30 times faster than ECharts' server rendering, same picture).
+- The scene-backend part of stage 3 comes forward: it exists for cartesian panels already.
+- Raster frames (GIF) draw text with the engine's stroke glyphs (`datasets/stroke-glyphs.ts`).
