@@ -51,4 +51,4 @@ Recording what algorithms do and running them as sessions: the `Algorithm` contr
 - structure `CandidateTally`: A search's counts of candidates with and without a number. `src/lib/trace/tally.ts:13` `omai-engine/trace`
 
 - table `observableRules`: The observability rules, by kind of method: required, optional or not applicable. `src/lib/trace/observables.ts:94` `omai-engine/trace`
-- table `valueTypes`: Builders of the value types of channels. `src/lib/trace/shapes.ts:273` `omai-engine/trace`
+- table `valueTypes`: Builders of the value types of channels. `src/lib/trace/shapes.ts:275` `omai-engine/trace`

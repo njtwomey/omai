@@ -7,13 +7,13 @@ Support vector machines over the duals of `optim/smo.ts`: classification (C and 
 - structure `channels.ts` (file): The typed channels of the support vector machines. `src/lib/svm/channels.ts:1` `omai-engine/svm`
 
 - estimator `invCal`: Learning from label proportions by inverse calibration. `src/lib/svm/inv-cal.ts:202` `omai-engine/svm`
-- estimator `linearSvc`: Linear support vector classifier by dual coordinate descent or any smooth solver. `src/lib/svm/linear.ts:438` `omai-engine/svm`
-- estimator `linearSvr`: Linear support vector regressor by dual coordinate descent or any smooth solver. `src/lib/svm/linear.ts:611` `omai-engine/svm`
-- estimator `nuSvc`: nu-support vector classification. `src/lib/svm/classifier.ts:786` `omai-engine/svm`
+- estimator `linearSvc`: Linear support vector classifier by dual coordinate descent or any smooth solver. `src/lib/svm/linear.ts:415` `omai-engine/svm`
+- estimator `linearSvr`: Linear support vector regressor by dual coordinate descent or any smooth solver. `src/lib/svm/linear.ts:588` `omai-engine/svm`
+- estimator `nuSvc`: nu-support vector classification. `src/lib/svm/classifier.ts:769` `omai-engine/svm`
 - estimator `nuSvr`: nu-support vector regression. `src/lib/svm/regressor.ts:329` `omai-engine/svm`
-- estimator `oneClassSvm`: One-class SVM for novelty detection. `src/lib/svm/one-class.ts:405` `omai-engine/svm`
+- estimator `oneClassSvm`: One-class SVM for novelty detection. `src/lib/svm/one-class.ts:396` `omai-engine/svm`
 - estimator `svc`: Support vector classifier by SMO over any kernel. `src/lib/svm/classifier.ts:571` `omai-engine/svm`
-- estimator `svdd`: Support vector data description for novelty detection. `src/lib/svm/one-class.ts:435` `omai-engine/svm`
+- estimator `svdd`: Support vector data description for novelty detection. `src/lib/svm/one-class.ts:426` `omai-engine/svm`
 - estimator `svr`: Support vector regression. `src/lib/svm/regressor.ts:195` `omai-engine/svm`
 
 - table `linearSvcSolvers`: Solvers for the linear SVC. `src/lib/svm/_linear.ts:250` `omai-engine/svm`

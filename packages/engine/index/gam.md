@@ -14,13 +14,13 @@ Generalised additive models: the terms of an additive predictor on the penalised
 - estimator `additiveClassifier`: Additive network classifier: one shape function per feature. `src/lib/gam/neural.ts:628` `omai-engine/gam`
 - estimator `additiveDistribution`: Additive network for every parameter of a distribution (GAMLSS). `src/lib/gam/neural.ts:668` `omai-engine/gam`
 - estimator `additiveRegressor`: Additive network regression trained by gradient descent. `src/lib/gam/neural.ts:588` `omai-engine/gam`
-- estimator `expectileGam`: Additive model of a conditional expectile. `src/lib/gam/expectile.ts:296` `omai-engine/gam`
+- estimator `expectileGam`: Additive model of a conditional expectile. `src/lib/gam/expectile.ts:277` `omai-engine/gam`
 - estimator `gam`: Generalised additive model with penalised smooth terms. `src/lib/gam/estimators.ts:418` `omai-engine/gam`
 - estimator `gamClassifier`: Generalised additive model for two classes. `src/lib/gam/estimators.ts:445` `omai-engine/gam`
 
-- algorithm `backfittingAlgorithm`: GAM backfitting over the terms. `src/lib/gam/backfitting.ts:84` `omai-engine/gam`
-- algorithm `expectileGamAlgorithm`: Expectile additive model by asymmetrically weighted least squares. `src/lib/gam/expectile.ts:145` `omai-engine/gam`
+- algorithm `backfittingAlgorithm`: GAM backfitting over the terms. `src/lib/gam/backfitting.ts:85` `omai-engine/gam`
+- algorithm `expectileGamAlgorithm`: Expectile additive model by asymmetrically weighted least squares. `src/lib/gam/expectile.ts:148` `omai-engine/gam`
 - algorithm `extendedAlgorithm`: Outer iteration for extended GAM families. `src/lib/gam/extended.ts:1002` `omai-engine/gam`
-- algorithm `gamOuterAlgorithm`: Smoothing-parameter selection for a GAM. `src/lib/gam/outer.ts:583` `omai-engine/gam`
+- algorithm `gamOuterAlgorithm`: Smoothing-parameter selection for a GAM. `src/lib/gam/outer.ts:594` `omai-engine/gam`
 - algorithm `gamlssAlgorithm`: GAMLSS fit, stepped. `src/lib/gam/gamlss.ts:265` `omai-engine/gam`
 - algorithm `posteriorSampler`: Posterior sampling of GAM coefficients. `src/lib/gam/posterior.ts:249` `omai-engine/gam`

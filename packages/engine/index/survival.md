@@ -40,11 +40,11 @@ Survival analysis of right-censored data: Kaplan-Meier and Nelson-Aalen estimate
 - function `restrictedMeanSurvival`: The restricted mean survival time up to a horizon. `src/lib/survival/kaplan-meier.ts:214` `omai-engine/survival`
 - function `schoenfeldResiduals`: Schoenfeld residuals of a fitted Cox model. `src/lib/survival/cox.ts:418` `omai-engine/survival`
 - function `startStopRows`: Start-stop rows from follow-up times and covariate changes. `src/lib/survival/start-stop.ts:94` `omai-engine/survival`
-- function `survivalForestFromState`: Rebuild a fitted random survival forest from its trees. `src/lib/survival/random-survival-forest.ts:569` `omai-engine/survival`
+- function `survivalForestFromState`: Rebuild a fitted random survival forest from its trees. `src/lib/survival/random-survival-forest.ts:564` `omai-engine/survival`
 - function `unoConcordance`: Uno's censoring-weighted concordance index of a risk score. `src/lib/survival/uno-concordance.ts:60` `omai-engine/survival`
 
-- estimator `coxRegression`: Cox proportional hazards with late entry and time-varying covariates. `src/lib/survival/cox-regression.ts:384` `omai-engine/survival`
-- estimator `randomSurvivalForest`: Random survival forest with log-rank splits, out-of-bag scores and permutation importance. `src/lib/survival/random-survival-forest.ts:715` `omai-engine/survival`
+- estimator `coxRegression`: Cox proportional hazards with late entry and time-varying covariates. `src/lib/survival/cox-regression.ts:376` `omai-engine/survival`
+- estimator `randomSurvivalForest`: Random survival forest with log-rank splits, out-of-bag scores and permutation importance. `src/lib/survival/random-survival-forest.ts:710` `omai-engine/survival`
 
 - algorithm `kaplanMeierAlgorithm`: Kaplan-Meier as an algorithm that takes one subject per step. `src/lib/survival/kaplan-meier.ts:370` `omai-engine/survival`
 - algorithm `survivalForestAlgorithm`: Random survival forest, one tree per step. `src/lib/survival/random-survival-forest.ts:378` `omai-engine/survival`
