@@ -3,15 +3,27 @@
  * projections at the step; no React, no DOM, no cursor), as SVG, and the panels set in a page under the title and over
  * the caption. The page export draws its stills and recordings from it, so every panel of a layout exports the same
  * way: figure panels from their clocks, the tape panels from their figure specs, the rows and field panels from their
- * pure builders, and the record, probe and projection panels from the record's still view. The tape panel (a
- * debugging view) and inner sessions are left out.
+ * pure builders, the record, probe and projection panels from the record's still view, the tape panel as what the tape
+ * holds (a chart per metric group, the episodes, the tensors, the frame, the records and projections at the step), and
+ * an inner session as its own layout over the inner run made for the step.
  */
 
 import type { EChartsOption } from 'echarts'
+import type { Json } from 'omai-engine/base'
 import { isExposition } from 'omai-engine/exposition'
 import type { Scene } from 'omai-engine/scene'
 import { arange, type Tensor, toFlat } from 'omai-engine/tensor'
-import type { Run, Session } from 'omai-engine/trace'
+import {
+  episodes,
+  frames,
+  session as makeSession,
+  messages,
+  type Run,
+  type Session,
+  type TensorEvent,
+} from 'omai-engine/trace'
+import { lines } from '../../charts/lines.ts'
+import { cartesian } from '../../charts/plot.ts'
 import type { Figure } from '../../figure/figure.ts'
 import type { Drawable } from '../../spec/animate.ts'
 import { resolveFigure } from '../../spec/resolve.ts'
@@ -19,6 +31,8 @@ import { specToScene } from '../../spec/scene.ts'
 import { chartToSvg } from '../../svg/export.ts'
 import { escapeXml, sceneToSvg } from '../../svg/svg.ts'
 import { tokens } from '../../theme/tokens.ts'
+import { episodeCurves } from '../../trace/episodes.ts'
+import { metricGroups, metricNames } from '../../trace/metrics.ts'
 import { matrixMarksView } from '../../views/matrix-marks.ts'
 import { stillOf } from '../../views/registry.ts'
 import {
@@ -33,6 +47,7 @@ import {
 import { facetCells } from './facets.ts'
 import { fieldOption } from './field.ts'
 import { type PanelFigure, panelFigureClock } from './figures.ts'
+import { type InnerSessionSpec, innerCursor } from './InnerPanel.tsx'
 import type { Narrative, Panel } from './layout.ts'
 import { readRowsProbes, rowsFigure } from './rows.ts'
 import { tensorAt } from './trajectory.ts'
@@ -49,6 +64,8 @@ export interface LayoutStillContext {
   readonly y?: Tensor
   /** The figures of the layout's `figure` panels, by name. */
   readonly figures?: Readonly<Record<string, PanelFigure>>
+  /** The inner sessions of the layout's `inner` panels, by name (as `SessionPanels` takes them). */
+  readonly inner?: Readonly<Record<string, InnerSessionSpec>>
 }
 
 /** One panel drawn: its title and its SVG at its size. */
@@ -84,6 +101,76 @@ function recordStill(value: unknown, figure: Figure): Drawable | EChartsOption |
 }
 
 const leafOf = (path: string): string => path.split('/').at(-1) ?? path
+
+/**
+ * What a tape holds at a step, drawn headless as the tape panel draws it live: a chart per metric group with the step
+ * marked, the return per episode, each tensor (its values as cells, or its norm when only a summary was logged), the
+ * last frame, the latest record of each message kind and each projection of the tape so far.
+ *
+ * @param session - The session.
+ * @param run - Its tape.
+ * @param view - The step, the colour mode and the figure.
+ * @returns The parts, titled, in that order (a channel with nothing to draw yet is left out).
+ */
+// biome-ignore lint/suspicious/noExplicitAny: the host is generic over methods
+export function tapeParts(session: Session<any, any>, run: Run, view: ChannelView): PanelPart[] {
+  const { t, mode, figure } = view
+  const out: PanelPart[] = []
+  const part = (title: string, drawn: Drawable | EChartsOption | undefined): void => {
+    const svg = svgOf(drawn, figure)
+    if (svg !== undefined) out.push({ title, svg, width: figure.width, height: figure.height })
+  }
+  for (const [prefix, names] of metricGroups(metricNames(run)))
+    part(prefix || 'metrics', curvesSpec([{ label: '', run }], names, {}, view))
+  if (episodes(run).length > 0)
+    part(
+      'return per episode',
+      cartesian(episodeCurves(run, { mode, window: 10 }), { mode, figure, x: { label: 'episode' } }),
+    )
+  const tensors = [...new Set(run.events.flatMap((e) => (e.type === 'tensor' ? [e.name] : [])))]
+  for (const name of tensors) {
+    const spec = tensorSpec(run, { kind: 'tensor', path: name }, view)
+    if (spec !== undefined) {
+      part(name, spec)
+      continue
+    }
+    const events = run.events.filter((e): e is TensorEvent => e.type === 'tensor' && e.name === name && e.step <= t)
+    if (events.length === 0) continue
+    const norms = lines([{ x: events.map((e) => e.step), y: events.map((e) => e.summary?.norm ?? Number.NaN), name }], {
+      mode,
+    })
+    part(`‖${name}‖`, cartesian([norms], { mode, figure, x: { label: 'step' } }))
+  }
+  const frame = frames(run)
+    .filter((f) => f.step <= t)
+    .at(-1)
+  if (frame !== undefined) part(`frame at step ${frame.step}`, frame.frame as unknown as Scene)
+  const kinds = [...new Set(run.events.flatMap((e) => (e.type === 'message' ? [e.kind] : [])))]
+  for (const kind of kinds) {
+    const latest = messages(run, kind)
+      .filter((m) => m.step <= t)
+      .at(-1)
+    if (latest !== undefined) part(`${kind} at step ${latest.step}`, recordStill(latest.payload, figure))
+  }
+  for (const name of Object.keys(session.method.projections ?? {}))
+    part(
+      name,
+      recordStill(
+        attempt(() => session.project(name)),
+        figure,
+      ),
+    )
+  return out
+}
+
+// biome-ignore lint/suspicious/noExplicitAny: sessions of any method
+type AnySession = Session<any, any>
+
+// The inner session an inner panel makes from the outer one at a step, run whole.
+function sessionOf(spec: InnerSessionSpec, outer: AnySession, t: number, args: Json | undefined): AnySession {
+  const options = spec.options({ session: outer, t, ...(args === undefined ? {} : { args }) })
+  return makeSession(spec.method, { ...options, mode: 'eager' })
+}
 
 /**
  * The panels of a layout drawn at a step, in order: one part per panel (per variant for the panels a comparison shows
@@ -126,8 +213,27 @@ export function layoutParts(layout: readonly Panel[] | Narrative, ctx: LayoutSti
           ),
         )
       case 'tape':
-      case 'inner':
-        return []
+        return ctx.sessions.flatMap(({ session, label }, i) =>
+          tapeParts(session, runs[i]?.run ?? session.run(), view).map((p) => ({ ...p, title: titled(p.title, label) })),
+        )
+      case 'inner': {
+        const spec = ctx.inner?.[panel.name]
+        if (spec === undefined) return []
+        const follow = panel.follow ?? 'own'
+        return ctx.sessions.flatMap(({ session, label }) => {
+          // As the live panel: the inner run is made at the viewed step (or, following the outer cursor, at the head).
+          const made = attempt(() => sessionOf(spec, session, follow === 'outer' ? ctx.head : step, panel.args)) as
+            | AnySession
+            | undefined
+          if (made === undefined) return []
+          const at = innerCursor(follow, step, made.t, null)
+          const name = titled(panel.title ?? panel.name, label)
+          return layoutParts(panel.layout, { ...ctx, sessions: [{ session: made }], head: made.t }, at).map((p) => ({
+            ...p,
+            title: `${name} · ${p.title}`,
+          }))
+        })
+      }
       default:
         return ctx.sessions.flatMap(({ session, label }) => {
           const run = runs[ctx.sessions.findIndex((s) => s.session === session)]?.run ?? session.run()

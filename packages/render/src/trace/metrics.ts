@@ -14,6 +14,28 @@ import type { ColourMode } from '../theme/tokens.ts'
 import { defaultMode } from '../theme/tokens.ts'
 
 /**
+ * Metric names grouped by their prefix (the path up to the last `/`; `''` for a name with none), in order of first
+ * appearance: the groups the tape view draws one chart each for.
+ *
+ * @param names - The metric names.
+ * @returns The names of each prefix.
+ * @example
+ * ```ts
+ * import { metricGroups } from 'omai-render/trace'
+ * [...metricGroups(['loss', 'train/acc', 'train/loss'])] // => [['', ['loss']], ['train', ['train/acc', 'train/loss']]]
+ * ```
+ */
+export function metricGroups(names: readonly string[]): Map<string, string[]> {
+  const out = new Map<string, string[]>()
+  for (const n of names) {
+    const i = n.lastIndexOf('/')
+    const prefix = i < 0 ? '' : n.slice(0, i)
+    out.set(prefix, [...(out.get(prefix) ?? []), n])
+  }
+  return out
+}
+
+/**
  * The names of the metrics a run recorded, in order of first appearance.
  *
  * @param run - The trace.
