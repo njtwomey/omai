@@ -10173,7 +10173,9 @@ Design rules:
 - `grid.ts`: grid specifications (rows, columns, spans, ratios, gaps down to zero), shared and linked axes, text and
   equation cells, marginal-axes helpers (`withMarginals`), bento layouts from named grid areas.
 - `aspect.ts`: box aspect versus data aspect (`equal`, numeric), and how ranges adjust to satisfy both.
-- `limits.ts`: limit policies (`auto`, `fixed`, `expand`, `follow`) and nice-range rounding.
+- `limits.ts`: limit policies (`auto`, `fixed`, `expand`, `follow`) and nice-range rounding, with the scale choices
+  the views share (`wantsLog`: whether values want a log scale; `nearestIndex`: the nearest value, in decades on a log
+  scale).
 - `linking.ts`: linked brushing, hover and playback across figures: shared selections, the hovered position and the
   scale it is on, and the step linked figures show (`LinkState.step`, the playhead of figure clocks).
 

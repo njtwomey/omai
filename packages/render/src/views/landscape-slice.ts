@@ -12,10 +12,11 @@ import { contours } from '../charts/fields.ts'
 import { lines } from '../charts/lines.ts'
 import { cartesian, type Layer } from '../charts/plot.ts'
 import { points } from '../charts/points.ts'
+import { wantsLog } from '../figure/limits.ts'
 import { colourScale, sequentialRamp } from '../theme/palettes.ts'
 import type { ColourMode } from '../theme/tokens.ts'
 import { defaultMode } from '../theme/tokens.ts'
-import { ariaOf, short, spanOf, type ViewOptions, viewFigure, wantsLog } from './_view.ts'
+import { ariaOf, short, spanOf, type ViewOptions, viewFigure } from './_view.ts'
 
 /**
  * The loss of a slice at a point of its first direction, by linear interpolation along the curve (clamped to the ends).

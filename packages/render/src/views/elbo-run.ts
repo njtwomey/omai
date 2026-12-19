@@ -15,7 +15,8 @@ import { density } from '../charts/distributions.ts'
 import { band, lines } from '../charts/lines.ts'
 import type { Layer } from '../charts/plot.ts'
 import { gridSpec } from '../figure/grid.ts'
-import { ariaOf, panelColumns, panelGrid, short, type ViewOptions, viewFigure, wantsLog } from './_view.ts'
+import { wantsLog } from '../figure/limits.ts'
+import { ariaOf, panelColumns, panelGrid, short, type ViewOptions, viewFigure } from './_view.ts'
 
 /** The charts of a variational run, by name. */
 export type ElboChart = 'elbo' | 'gradient' | 'parameters' | 'beliefs' | 'posterior'

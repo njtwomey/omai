@@ -796,8 +796,18 @@ function placeMarks(panel: PanelSpec, rect: Rect, ctx: Context): ResolvedMark[] 
   for (const m of panel.marks) {
     switch (m.kind) {
       case 'line': {
-        const y = numbers(m.y)
-        const x = m.x === undefined ? indices(y.length) : pos(m, 'x', m.x)
+        const ys = numbers(m.y)
+        const xs = m.x === undefined ? indices(ys.length) : pos(m, 'x', m.x)
+        // On a log scale a line skips the points the scale cannot show (zero or below) and joins their neighbours; a
+        // value that is not a number still breaks it, as on any scale.
+        const logX = ctx.scales[scaleName(panel, 'x', m)]?.kind === 'log'
+        const logY = ctx.scales[scaleName(panel, 'y', m)]?.kind === 'log'
+        const shown = (v: number, log: boolean): boolean => !log || Number.isNaN(v) || v > 0
+        const keep = indices(xs.length).filter(
+          (i) => shown(xs[i] ?? Number.NaN, logX) && shown(ys[i] ?? Number.NaN, logY),
+        )
+        const x = keep.length === xs.length ? xs : keep.map((i) => xs[i] ?? Number.NaN)
+        const y = keep.length === xs.length ? ys : keep.map((i) => ys[i] ?? Number.NaN)
         const xy = m.step === undefined ? { x, y } : stepped(x, y, m.step)
         const colour = colourOf(m)
         const width = m.width ?? 2

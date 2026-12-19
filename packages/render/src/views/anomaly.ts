@@ -12,7 +12,7 @@ import { referenceLines } from '../charts/functions.ts'
 import { cartesian, type Layer } from '../charts/plot.ts'
 import { points } from '../charts/points.ts'
 import { gridSpec } from '../figure/grid.ts'
-import { outlined, short, type ViewOptions, viewFigure } from './_view.ts'
+import { short, type ViewOptions, viewFigure } from './_view.ts'
 import type { Rows } from './surfaces.ts'
 
 /** Options of {@link anomalyView}. */
@@ -105,22 +105,18 @@ export function anomalyView(record: AnomalyScores, options: AnomalyViewOptions =
         ],
         { mode },
       ),
-      outlined(
-        points(
-          [
-            {
-              x: flagged.map((i) => rows[i]?.[a] ?? 0),
-              y: flagged.map((i) => rows[i]?.[b] ?? 0),
-              name: 'flagged',
-              colour: 'none',
-              size: 13,
-              outline: false,
-            },
-          ],
-          { mode },
-        ),
-        mode,
-        1.6,
+      points(
+        [
+          {
+            x: flagged.map((i) => rows[i]?.[a] ?? 0),
+            y: flagged.map((i) => rows[i]?.[b] ?? 0),
+            name: 'flagged',
+            colour: 'none',
+            size: 13,
+            outline: false,
+          },
+        ],
+        { mode, outline: { colour: 'fg', width: 1.6 } },
       ),
     ]
     panels['rows'] = {

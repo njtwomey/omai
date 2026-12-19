@@ -1,11 +1,11 @@
-import type { EChartsOption, SeriesOption } from 'echarts'
-import { maxOf, minOf } from 'omai-engine/base'
-import type { Layer } from '../charts/plot.ts'
+import type { EChartsOption } from 'echarts'
+import { logRange } from '../charts/plot.ts'
 import { type Figure, type FigureOptions, figure as makeFigure } from '../figure/figure.ts'
 import { type GridSpec, gridSpec } from '../figure/grid.ts'
+import { extentOf } from '../figure/limits.ts'
 import { type FigureClock, framesClock } from '../spec/clock.ts'
 import { formatNumber } from '../theme/format.ts'
-import { type ColourMode, defaultMode, tokens } from '../theme/tokens.ts'
+import { type ColourMode, defaultMode } from '../theme/tokens.ts'
 
 /** Options every view takes: the colour mode and the figure it fills. */
 export interface ViewOptions {
@@ -46,64 +46,21 @@ export function viewMode(options: ViewOptions): ColourMode {
   return options.mode ?? options.figure?.mode ?? defaultMode
 }
 
-/** Whether values are best shown on a log axis: all positive and spanning more than a decade and a half. */
-export function wantsLog(values: readonly number[]): boolean {
-  if (values.length < 2 || !values.every((v) => v > 0 && Number.isFinite(v))) return false
-  return maxOf(values) / minOf(values) > 30
-}
-
-/** The low and high of finite values (`[0, 1]` when there are none). */
+/** The low and high of finite values (`[0, 1]` when there are none): `extentOf` with a fallback. */
 export function spanOf(values: Iterable<number>): [number, number] {
-  let lo = Number.POSITIVE_INFINITY
-  let hi = Number.NEGATIVE_INFINITY
-  for (const v of values)
-    if (Number.isFinite(v)) {
-      if (v < lo) lo = v
-      if (v > hi) hi = v
-    }
-  return lo <= hi ? [lo, hi] : [0, 1]
+  const r = extentOf(values)
+  return r === undefined ? [0, 1] : [r[0], r[1]]
 }
 
-/** Axis limits for values: whole decades on a log axis (as matplotlib pads one), the data's span otherwise. */
+/** Axis limits for values: whole decades on a log axis (`logRange`'s nice rounding), the data's span otherwise. */
 export function limitsOf(values: readonly number[], log: boolean): [number, number] {
-  const [lo, hi] = spanOf(values)
-  if (!log) return [lo, hi]
-  return [10 ** Math.floor(Math.log10(lo) + 1e-9), 10 ** Math.ceil(Math.log10(hi) - 1e-9)]
+  const [lo, hi] = log ? logRange({ kind: 'auto', nice: true }, extentOf(values)) : spanOf(values)
+  return [lo, hi]
 }
 
 /** Short number text for labels and readouts (3 significant digits). */
 export function short(value: number): string {
   return formatNumber(value, { digits: 3 })
-}
-
-/** The index of the value nearest a target (on a log scale when `log`). */
-export function nearestIndex(values: readonly number[], target: number, log = false): number {
-  let best = 0
-  let gap = Number.POSITIVE_INFINITY
-  const f = (v: number): number => (log ? Math.log(Math.max(v, 1e-300)) : v)
-  for (const [i, v] of values.entries()) {
-    const d = Math.abs(f(v) - f(target))
-    if (d < gap) {
-      gap = d
-      best = i
-    }
-  }
-  return best
-}
-
-/**
- * A layer's markers outlined in the foreground colour, so a point never melts into a region or a cluster of its own
- * colour (training rows over decision regions, centres over their clusters).
- */
-export function outlined(l: Layer, mode: ColourMode, width = 0.9): Layer {
-  const fg = tokens(mode).fg
-  return {
-    ...l,
-    series: l.series.map((s) => {
-      const style = (s as { itemStyle?: Record<string, unknown> }).itemStyle ?? {}
-      return { ...s, itemStyle: { ...style, borderColor: fg, borderWidth: width } } as SeriesOption
-    }),
-  }
 }
 
 /**

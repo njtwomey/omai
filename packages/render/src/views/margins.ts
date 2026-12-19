@@ -14,7 +14,7 @@ import { lines } from '../charts/lines.ts'
 import type { Layer } from '../charts/plot.ts'
 import { points } from '../charts/points.ts'
 import { gridSpec } from '../figure/grid.ts'
-import { outlined, short, type ViewFrames, type ViewOptions, viewFigure } from './_view.ts'
+import { short, type ViewFrames, type ViewOptions, viewFigure } from './_view.ts'
 import { classIndices, classPointSets, decisionSurfaceLayers, type Rows } from './surfaces.ts'
 
 /** Options of {@link marginFrames}. */
@@ -121,24 +121,20 @@ export function marginFrames(record: MarginRecord, options: MarginViewOptions = 
       // The support vectors at the step (rings of one size), or at the end (by their coefficients).
       const support = step?.highlight ?? record.support
       layers.push(
-        outlined(
-          points(
-            [
-              {
-                x: support.map((i) => rows[i]?.[a] ?? 0),
-                y: support.map((i) => rows[i]?.[b] ?? 0),
-                ...(step?.highlight === undefined
-                  ? { sizes: alpha.map((v) => v / top), sizeRange: [10, 20] as const }
-                  : { size: 13 }),
-                name: 'support vectors',
-                colour: 'none',
-                outline: false,
-              },
-            ],
-            { mode },
-          ),
-          mode,
-          1.6,
+        points(
+          [
+            {
+              x: support.map((i) => rows[i]?.[a] ?? 0),
+              y: support.map((i) => rows[i]?.[b] ?? 0),
+              ...(step?.highlight === undefined
+                ? { sizes: alpha.map((v) => v / top), sizeRange: [10, 20] as const }
+                : { size: 13 }),
+              name: 'support vectors',
+              colour: 'none',
+              outline: false,
+            },
+          ],
+          { mode, outline: { colour: 'fg', width: 1.6 } },
         ),
       )
       const pair = record.workingSets?.[s]

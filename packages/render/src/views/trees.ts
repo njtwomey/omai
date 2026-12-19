@@ -14,7 +14,7 @@ import { cartesian, type Layer } from '../charts/plot.ts'
 import { points } from '../charts/points.ts'
 import { tidyTree } from '../layout/trees.ts'
 import { formatNumber } from '../theme/format.ts'
-import { outlined, short, type ViewOptions, viewFigure, viewMode } from './_view.ts'
+import { short, type ViewOptions, viewFigure, viewMode } from './_view.ts'
 
 /** Options of {@link treeScene}. */
 export interface TreeSceneOptions {
@@ -253,23 +253,17 @@ export function splitCandidatesView(tree: TreeRecord, nodeId: number, options: V
     layers.push(referenceLines({ x: [node.split.threshold] }, { mode, colour: 'accent', dash: 'dashed' }))
     if (chosen !== undefined)
       layers.push(
-        outlined(
-          points(
-            [
-              {
-                x: [chosen.threshold],
-                y: [chosen.decrease],
-                name: 'chosen',
-                colour: `tab${(offset + chosen.feature) % 10}`,
-                size: 12,
-              },
-            ],
+        points(
+          [
             {
-              mode,
+              x: [chosen.threshold],
+              y: [chosen.decrease],
+              name: 'chosen',
+              colour: `tab${(offset + chosen.feature) % 10}`,
+              size: 12,
             },
-          ),
-          mode,
-          1.5,
+          ],
+          { mode, outline: { colour: 'fg', width: 1.5 } },
         ),
       )
   }

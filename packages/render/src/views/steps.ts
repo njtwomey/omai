@@ -21,7 +21,7 @@ import { type PointSet, points } from '../charts/points.ts'
 import { gridSpec } from '../figure/grid.ts'
 import { sampleRamp, sequentialRamp } from '../theme/palettes.ts'
 import type { ColourMode } from '../theme/tokens.ts'
-import { outlined, short, spanOf, type ViewFrames, type ViewOptions, viewFigure, viewMode } from './_view.ts'
+import { short, spanOf, type ViewFrames, type ViewOptions, viewFigure, viewMode } from './_view.ts'
 import type { Rows } from './surfaces.ts'
 
 /** Options of the step views: the input rows the steps assign (their first two columns are drawn). */
@@ -224,44 +224,36 @@ export function clusteringFrames(steps: ClusteringSteps, options: StepsViewOptio
       const added = steps.added?.[t]
       if (added !== undefined && added.length > 0)
         main.push(
-          outlined(
-            points(
-              [
-                {
-                  x: added.map((i) => drawn[i]?.[columns[0]] ?? 0),
-                  y: added.map((i) => drawn[i]?.[columns[1]] ?? 0),
-                  name: steps.addedName ?? 'added',
-                  colour: 'accent',
-                  size: 11,
-                  symbol: 'diamond',
-                },
-              ],
-              { mode },
-            ),
-            mode,
-            1.4,
+          points(
+            [
+              {
+                x: added.map((i) => drawn[i]?.[columns[0]] ?? 0),
+                y: added.map((i) => drawn[i]?.[columns[1]] ?? 0),
+                name: steps.addedName ?? 'added',
+                colour: 'accent',
+                size: 11,
+                symbol: 'diamond',
+              },
+            ],
+            { mode, outline: { colour: 'fg', width: 1.4 } },
           ),
         )
       // Seeds (semi-supervised): the rows whose labels were given, ringed.
       const seeds = steps.seeds
       if (seeds !== undefined && seeds.length > 0)
         main.push(
-          outlined(
-            points(
-              [
-                {
-                  x: seeds.map((i) => drawn[i]?.[columns[0]] ?? 0),
-                  y: seeds.map((i) => drawn[i]?.[columns[1]] ?? 0),
-                  name: 'labelled',
-                  colour: 'none',
-                  size: 13,
-                  outline: false,
-                },
-              ],
-              { mode },
-            ),
-            mode,
-            1.6,
+          points(
+            [
+              {
+                x: seeds.map((i) => drawn[i]?.[columns[0]] ?? 0),
+                y: seeds.map((i) => drawn[i]?.[columns[1]] ?? 0),
+                name: 'labelled',
+                colour: 'none',
+                size: 13,
+                outline: false,
+              },
+            ],
+            { mode, outline: { colour: 'fg', width: 1.6 } },
           ),
         )
       const centres = steps.centres
@@ -277,20 +269,16 @@ export function clusteringFrames(steps: ClusteringSteps, options: StepsViewOptio
         }))
         main.push(lines(trails, { mode }))
         main.push(
-          outlined(
-            points(
-              (centres[t] ?? []).map((m, c) => ({
-                x: [m[columns[0]] ?? 0],
-                y: [m[columns[1]] ?? 0],
-                name: `centre ${c}`,
-                colour: clusterColour(c),
-                size: 16,
-                symbol: 'diamond',
-              })),
-              { mode },
-            ),
-            mode,
-            1.5,
+          points(
+            (centres[t] ?? []).map((m, c) => ({
+              x: [m[columns[0]] ?? 0],
+              y: [m[columns[1]] ?? 0],
+              name: `centre ${c}`,
+              colour: clusterColour(c),
+              size: 16,
+              symbol: 'diamond',
+            })),
+            { mode, outline: { colour: 'fg', width: 1.5 } },
           ),
         )
       }
@@ -696,20 +684,16 @@ export function mixtureFrames(steps: MixtureSteps, options: StepsViewOptions = {
       main.push(lines(rings, { mode }))
     }
     main.push(
-      outlined(
-        points(
-          means.map((m, k) => ({
-            x: [m[columns[0]] ?? 0],
-            y: [m[columns[1] < d ? columns[1] : 0] ?? 0],
-            name: `component ${k}`,
-            colour: clusterColour(k),
-            size: 14,
-            symbol: 'diamond',
-          })),
-          { mode },
-        ),
-        mode,
-        1.5,
+      points(
+        means.map((m, k) => ({
+          x: [m[columns[0]] ?? 0],
+          y: [m[columns[1] < d ? columns[1] : 0] ?? 0],
+          name: `component ${k}`,
+          colour: clusterColour(k),
+          size: 14,
+          symbol: 'diamond',
+        })),
+        { mode, outline: { colour: 'fg', width: 1.5 } },
       ),
     )
     const weights = steps.weights[t] ?? []

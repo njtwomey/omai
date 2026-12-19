@@ -402,3 +402,21 @@ describe('stage 2 axis and mark options', () => {
     expect(at([0, 3])).toEqual(full)
   })
 })
+
+describe('a line on a log scale', () => {
+  it('skips the points the scale cannot show and joins their neighbours, and still breaks at a value that is no number', () => {
+    const r = resolveFigure(
+      figureSpec({
+        figure: fig,
+        scales: { y: { kind: 'log' } },
+        panels: [{ id: 'p', marks: [lineMark({ x: [1, 2, 3, 4, 5], y: [10, 0, 1, Number.NaN, -1] })] }],
+      }),
+    )
+    const m = r.panels[0]?.marks[0]
+    if (m?.kind !== 'line') throw new Error('no line')
+    expect([m.x, m.y]).toEqual([
+      [1, 3, 4],
+      [10, 1, Number.NaN],
+    ])
+  })
+})
