@@ -18,6 +18,7 @@ import {
   type Tensor,
   tensor,
   toArray,
+  toFlat,
 } from '../tensor/index.ts'
 import { runAlgorithm } from '../trace/index.ts'
 import { fastIca } from './ica.ts'
@@ -49,10 +50,13 @@ describe('nonlinear ICA by contrastive learning', () => {
   const sizes = abs(truth.latents?.['sources'] as Tensor) as Tensor
 
   it('recovers the sizes of nonstationary sources by time-contrastive learning, where linear ICA cannot', () => {
-    // The linear ICA at the end can settle on a poor unmixing for an unlucky key (0.75 for one of five measured, the
-    // others 0.975 to 0.992), so the fit is given its key.
-    const fitted = timeContrastiveLearning({ steps: 600 }).fit({ x, y: data.y as Tensor }, { key: key(0) })
-    expect(meanCorrelationCoefficient(fitted.transform(x), sizes).value).toBeGreaterThan(0.95)
+    // The linear ICA at the end can settle on a poorer unmixing for an unlucky key (0.915 for key 4, 0.965 to 0.992 for
+    // keys 0 to 7 otherwise, and 0.75 once measured), so the score is the mean over eight keys (0.971 measured).
+    const scores = Array.from(toFlat(arange(8))).map((k) => {
+      const fitted = timeContrastiveLearning({ steps: 600 }).fit({ x, y: data.y as Tensor }, { key: key(k) })
+      return meanCorrelationCoefficient(fitted.transform(x), sizes).value
+    })
+    expect(scores.reduce((a, v) => a + v, 0) / scores.length).toBeGreaterThan(0.95)
     expect(linear(x, sizes)).toBeLessThan(0.9)
   }, 30_000)
 

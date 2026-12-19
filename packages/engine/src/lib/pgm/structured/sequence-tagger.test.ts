@@ -161,6 +161,29 @@ describe('training a BiLSTM-CRF tagger end to end', () => {
     expect(at(1, 2)).toBeGreaterThan(at(1, 1) + 2)
   })
 
+  it('breaks the scheme in fewer than one sentence in a hundred without constraints, over six keys', () => {
+    // One fit's count is a few events (0 to 4 of 200 sentences, by key), so the rate is read over six pairs of tagger and
+    // training keys: 4 of 1200 sentences with the CRF, 62 with a per-token softmax (measured).
+    const pairs = [
+      [7, 1],
+      [8, 1],
+      [9, 1],
+      [7, 2],
+      [7, 3],
+      [10, 1],
+    ]
+    const broken = (crf: boolean): number =>
+      pairs.reduce((total, [seed, trainKey]) => {
+        const tagger = new SequenceTagger({ ...options, crf, key: key(seed ?? 0) })
+        const opts = { optimizer: adam({ learningRate: 0.05 }), epochs: 20, batchSize: 10, key: key(trainKey ?? 0) }
+        fitTagger(tagger, train, opts)
+        return total + (evaluateTagger(tagger, test, { tagNames: TAGS }).violations ?? 0)
+      }, 0)
+    const withCrf = broken(true)
+    expect(withCrf).toBeLessThan(0.01 * pairs.length * test.length)
+    expect(withCrf).toBeLessThan(broken(false) / 5)
+  })
+
   it('beats the same encoder with a per-token softmax on entity F1, which also breaks the scheme', () => {
     for (const seed of [7, 9]) {
       const withCrf = evaluateTagger(fit(true, seed), test, { tagNames: TAGS, allowed: allowedBio })
