@@ -453,6 +453,7 @@ Behaviour changes from the code review of December 2026 (fix 6: the end-status r
 - GAMs (fix 6): the outer smoothing-parameter search and the extended-family fit end `completed`, with the reason ('no step lowers the criterion, with a largest gradient of ...'), when no step lowers the criterion although its gradient is not small; before, `stopped`.
 - Sampling (fix 6): the rejection samplers (`rejectionAlgorithm`, the adaptive and squeezed ones) end `completed` with the reason when the proposal budget runs out before the draws asked for ('the budget of 50 proposals ran out with 3 of 100 draws'); before, `stopped`.
 - Quadrature (fix 6): `quadAlgorithm` (and `quad`'s `status`) ends `completed` with the reason ('the worst subinterval cannot be split any further') when bisecting reaches the roundoff floor; before, `stopped`. The subinterval limit is still `completed` with its own reason.
+- Rule lists (fix 6): CORELS ends `completed` with the reason when its prefix budget runs out before the list is certified ('the budget of 3 prefixes ran out before the list was certified'); before, `stopped`.
 
 ## 0.1.17
 

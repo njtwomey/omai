@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { plantedRules } from '../../testing/rules.ts'
 import { foldIn, key } from '../random/index.ts'
-import { nullTracer, runAlgorithm, startRun, stepContext } from '../trace/index.ts'
+import { nullTracer, recorder, runAlgorithm, startRun, stepContext } from '../trace/index.ts'
 import {
   bayesianRuleListAlgorithm,
   bayesianRuleListClassifier,
@@ -38,6 +38,16 @@ describe('antecedents', () => {
 })
 
 describe('CORELS', () => {
+  it('ends completed, with the reason, when the prefix budget runs out before the list is certified', () => {
+    const { x, y } = table(40)
+    const rec = recorder()
+    runAlgorithm(corelsAlgorithm({ x, y }, { maxNodes: 3 }), { maxSteps: 1000, tracer: rec })
+    expect(rec.run().events.at(-1)).toMatchObject({
+      status: 'completed',
+      reason: 'the budget of 3 prefixes ran out before the list was certified',
+    })
+  })
+
   it('finds the optimum that exhaustive enumeration of lists finds, and certifies it', () => {
     const data = table(48)
     const options = { nominal: [0, 1, 2, 3], minSupport: 0.2, maxCardinality: 2, lambda: 0.03 }

@@ -345,7 +345,8 @@ export function corelsAlgorithm(
         current: node.prefix,
       }
     },
-    done: (s) => (s.done ? (s.certified ? 'converged' : 'stopped') : undefined),
+    // The prefix budget is a budget: completed, with the reason (the end-status rule).
+    done: (s) => (s.done ? (s.certified ? 'converged' : 'completed') : undefined),
     reason: (_s, _t, status) =>
       status === 'converged'
         ? 'every prefix is expanded or pruned: the list is optimal'
