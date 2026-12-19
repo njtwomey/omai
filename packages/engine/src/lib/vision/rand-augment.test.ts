@@ -14,7 +14,7 @@ describe('RandAugment and TrivialAugment', () => {
       expect(toFlat(once.data.images).every((v) => v >= 0 && v <= 1)).toBe(true)
     }
     const drawn = withRandAugment(batch, { operations: 40, magnitude: 30, key: key(1) })
-    const seen = new Set((drawn.truth.latents?.['operations'] as string[][]).flat())
+    const seen = new Set(((drawn.truth.latents?.['operations'] ?? []) as string[][]).flat())
     expect(seen.size).toBe(Object.keys(augmentOperations).length)
   })
 
@@ -31,7 +31,7 @@ describe('RandAugment and TrivialAugment', () => {
 
   it('leaves the images alone at level 0 except where an operation has none', () => {
     const still = withRandAugment(batch, { operations: 1, magnitude: 0, key: key(2) })
-    const operations = (still.truth.latents?.['operations'] as string[][]).map((o) => o[0])
+    const operations = ((still.truth.latents?.['operations'] ?? []) as string[][]).map((o) => o[0])
     const before = toArray(batch.data.images) as number[][][][]
     const after = toArray(still.data.images) as number[][][][]
     for (const [i, name] of operations.entries()) {

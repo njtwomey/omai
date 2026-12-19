@@ -23,7 +23,7 @@ omai-engine/dynamics/control	147	994e1f7db292
 omai-engine/dynamics/filtering	161	2b17d4055280
 omai-engine/dynamics/fractals	72	15f17582065d
 omai-engine/dynamics/ode	202	eb2f4e17df1c
-omai-engine/dynamics/pde	180	209e85ee1972
+omai-engine/dynamics/pde	183	42ffbd71d661
 omai-engine/embedding	94	4d241fa431ea
 omai-engine/ensembles	240	846882d7a503
 omai-engine/environments	284	cb3265703fdc
@@ -52,7 +52,7 @@ omai-engine/manifold	124	2fedf07449e8
 omai-engine/message-passing	448	d31bf2ad8448
 omai-engine/metrics	360	3b6316d90f7d
 omai-engine/mixture	110	fa904b6e099f
-omai-engine/networks	377	d6d09179c27d
+omai-engine/networks	351	b5909ccdc107
 omai-engine/nn	1232	e3feaa736fb6
 omai-engine/nn/blocks	325	ecde5b5a4a1d
 omai-engine/numerics/approximation	45	ec06b0db5b55
@@ -87,7 +87,7 @@ omai-engine/probprog/sbi	29	961df044b261
 omai-engine/probprog/targets	13	1037603fbe6d
 omai-engine/probprog/validation	129	eb285cdd7e7d
 omai-engine/random	58	a59544b78426
-omai-engine/recommenders	61	b1f47c5814ea
+omai-engine/recommenders	66	a11be91bb9da
 omai-engine/rl	423	f3e5c3cf5a32
 omai-engine/rules	125	dcf3598a3dd3
 omai-engine/sampling	373	4e10a8540d7c
@@ -113,7 +113,7 @@ omai-engine/timeseries	570	4881a939b410
 omai-engine/trace	310	c017e6fe7df1
 omai-engine/trees	315	fc81cb5c224e
 omai-engine/tune	240	387aff67fe01
-omai-engine/vision	457	7e8b9d3f741c
+omai-engine/vision	448	54d35c9dfce4
 omai-engine/worlds	149	072acb4a7919
 omai-meta/concepts	2	24f549c806df
 omai-meta/extract	38	73f918d90002
@@ -135,4 +135,4 @@ omai-render/svg	19	955e2dc8c790
 omai-render/theme	54	3ef6982b717d
 omai-render/trace	22	a3f38dda16b2
 omai-render/views	304	2e6c4409f9d2
-total	27374	a74351e09690
+total	27347	642b0e1290b1

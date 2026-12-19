@@ -14,8 +14,10 @@ Recommenders from a log of who took what, behind `fit` and `recommend(user, k)`:
 - estimator `lightGcnRecommender`: LightGCN recommender on the user-item graph. `src/lib/recommenders/recommender-graph.ts:376` `omai-engine/recommenders`
 - estimator `popularityRecommender`: Popularity recommender, the baseline. `src/lib/recommenders/recommender.ts:132` `omai-engine/recommenders`
 - estimator `slimRecommender`: SLIM recommender, sparse item weights. `src/lib/recommenders/recommender-linear.ts:346` `omai-engine/recommenders`
-- estimator `svdppRecommender`: SVD++ recommender, factors with implicit feedback. `src/lib/recommenders/recommender-factors.ts:83` `omai-engine/recommenders`
+- estimator `svdppRecommender`: SVD++ recommender, factors with implicit feedback. `src/lib/recommenders/recommender-factors.ts:326` `omai-engine/recommenders`
 - estimator `userKnnRecommender`: User-based nearest-neighbour recommender. `src/lib/recommenders/recommender.ts:348` `omai-engine/recommenders`
 
 - algorithm `lightGcnAlgorithm`: LightGCN graph recommender trained by ranking. `src/lib/recommenders/recommender-graph.ts:252` `omai-engine/recommenders`
 - algorithm `slimAlgorithm`: SLIM item weights by non-negative elastic nets. `src/lib/recommenders/recommender-linear.ts:239` `omai-engine/recommenders`
+
+- table `svdppSolvers`: Solvers for the SVD++ objective: its own SGD and the smooth solvers. `src/lib/recommenders/recommender-factors.ts:238` `omai-engine/recommenders`
