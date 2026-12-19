@@ -356,7 +356,11 @@ export function defineAgentMethod<H extends object, G, O, A, K extends string = 
     const out: Record<string, Contract<TrainState<G, unknown, O>>[string]> = {
       'episode/return': scalar({ description: 'return of each finished episode', direction: 'higher' }),
       'episode/length': scalar({ description: 'steps of each finished episode' }),
-      'rl/episode/end': event({ context: { episode: 'index', return: 'its return', length: 'its steps' } }),
+      'rl/episode/end': event({
+        description: trainingChannels['rl/episode/end'].description,
+        context: { episode: 'index', return: 'its return', length: 'its steps' },
+        episodes: true,
+      }),
       ...channelSources(trainingTransitionChannels),
       'env/frame': frame({ description: 'the environment’s scene' }),
       // The return so far of the episode under way, as the training loop observes it at every step.

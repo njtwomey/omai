@@ -83,7 +83,9 @@ import {
   standardize,
 } from './_on-policy.ts'
 import {
+  EPOCH_METRICS,
   initialState,
+  KL_METRICS,
   METRICS,
   onPolicyAgent,
   type PolicyGradientLearnChannels,
@@ -912,7 +914,11 @@ export function trpo<A extends PolicyAction = PolicyAction>(
   return onPolicyAgent<A, TrpoLearnChannels>(
     'trpo',
     { hidden: [...(options.hidden ?? [64, 64])], gamma, gaeLambda: lambda, nSteps, maxKl } as Json,
-    { ...METRICS, lineSearchSuccess: { description: 'whether the line search accepted a step (1) or not (0)' } },
+    {
+      ...METRICS,
+      ...KL_METRICS,
+      lineSearchSuccess: { description: 'whether the line search accepted a step (1) or not (0)' },
+    },
     net,
     () => initialState(net, null, valueOpt.init(net.params.value)),
     (s) => s.pending.length >= nSteps,
@@ -1234,7 +1240,8 @@ function ppoRule<S extends PolicyGradientState>(
     },
     metrics: {
       ...METRICS,
-      clipFraction: { description: 'fraction of probability ratios outside the clip range' },
+      ...KL_METRICS,
+      ...EPOCH_METRICS,
       ...(variant === 'kl'
         ? {
             kl: { description: 'KL divergence between the behaviour and the updated policy on the rollout' },

@@ -51,9 +51,18 @@ export const METRICS: Readonly<Record<string, MetricChannel>> = {
   policyLoss: { description: 'policy loss (negative surrogate objective) of the last update', direction: 'lower' },
   valueLoss: { description: 'value regression loss of the last update', direction: 'lower' },
   entropy: { description: 'mean policy entropy on the last rollout' },
-  approxKl: { description: 'KL divergence between the behaviour and the updated policy' },
   explainedVariance: { description: 'explained variance of the value predictions', direction: 'higher' },
+}
+
+/** The statistics an update that measures its step's KL reports beside {@link METRICS} (TRPO and PPO). */
+export const KL_METRICS: Readonly<Record<string, MetricChannel>> = {
+  approxKl: { description: 'KL divergence between the behaviour and the updated policy' },
+}
+
+/** The statistics of PPO's epochs beside {@link METRICS} and {@link KL_METRICS}. */
+export const EPOCH_METRICS: Readonly<Record<string, MetricChannel>> = {
   earlyStop: { description: 'whether the last update stopped its epochs early on the target KL (1) or not (0)' },
+  clipFraction: { description: 'fraction of probability ratios outside the clip range' },
 }
 
 /** What a learning step of a policy-gradient agent can report: those of the last update, 0 before the first. */

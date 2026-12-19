@@ -8252,6 +8252,17 @@ tabular agents, `agent/value-map` and `agent/action-map` as `valueGrids`; `sessi
 `policyAt(t)`, `train()` runs it to completion; `logs` may name `rl/observation` and `rl/action`, what each step's
 transition held. `agentSession(env, agent, options)` is that session for any agent and environment already made, with
 nothing to declare, running as `trainAgent` does under the same key. `_agent-base.ts` (private) lays the value and action maps out on a grid and makes an episode a record.
+The base's tape also holds `reward` and `return` per step, and the loops inside an agent (PPO's epochs, TRPO's line
+search, a planner's solve and sweeps) run under the step as runs of their own (`trace/inner-runs.ts`).
+
+`agent-tables.ts` holds the agents as option tables by family, like `banditStrategies`: `tabularAgents`,
+`valueBasedAgents`, `policyGradientAgents`, `actorCriticAgents` and `plannerAgents`, each entry a space of its knobs
+(step size, discount and exploration; the width and depth of the networks, the learning rate and an on-policy agent's
+rollout; a planner's discount and budget), properties of what it needs (actions, discrete observations, a model) and a
+builder over an environment made; `agentTable` holds them all under one tag. `agentMethod({ environment, agent, ... })`
+runs any of them on any registry environment as a method of the agent base, its options checked and `with` rebuilding
+it. The observables table of agents runs every entry through it. `_options.ts` (private) checks the ranges of the
+numbers agents take.
 
 In `problems/`, `classic-puzzles.ts` has the sliding-tile puzzles (`slidingPuzzle`, `isSolvable` by permutation parity,
 `scrambledBoard`, `optimalMoves`) and `towersOfHanoi`; `tours.ts` has travelling-salesman instances with known optimal
