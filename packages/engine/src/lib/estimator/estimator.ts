@@ -307,8 +307,8 @@ export type Holding<W extends { readonly hyper: object }, M, F extends string = 
  * import { dummyClassifier, oneVsRest } from 'omai-engine/learn'
  * import { holding } from 'omai-engine/estimator'
  * const base = dummyClassifier()
- * holding(oneVsRest(base), 'estimator', base).hyper.estimator === base // => true
- * holding(oneVsRest(base), 'estimator', dummyClassifier()) // => throws value
+ * holding(oneVsRest({ estimator: base }), 'estimator', base).hyper.estimator === base // => true
+ * holding(oneVsRest({ estimator: base }), 'estimator', dummyClassifier()) // => throws value
  * ```
  */
 export function holding<W extends { readonly name: string; readonly hyper: object }, M, F extends string>(

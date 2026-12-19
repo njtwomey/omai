@@ -11,7 +11,13 @@ import { OmaiError } from '../../base/index.ts'
 import { resolveKey } from '../../context/index.ts'
 import { NOTHING_TO_OBSERVE } from '../../estimator/bases/defined.ts'
 import type { NoChannels } from '../../estimator/bases/observable.ts'
-import { defineResampler, type ObservableResampler, observableResampler } from '../../estimator/bases/resampler.ts'
+import {
+  type ConfigurableResampler,
+  configurableResampler,
+  defineResampler,
+  type ObservableResampler,
+  observableResampler,
+} from '../../estimator/bases/resampler.ts'
 import type { Estimator } from '../../estimator/estimator.ts'
 import { encodeLabels, type MatrixView, matrixView, takeRows } from '../../estimator/validation.ts'
 import { kmeansCodebook } from '../../numerics/spatial/index.ts'
@@ -176,7 +182,14 @@ export function valueDifferenceMetric(
  * toFlat(r.y).filter((v) => v === 1).length // => 6
  * ```
  */
-export function smoten(options: SmoteVariantOptions = {}): ObservableResampler<NoChannels> {
+export function smoten(
+  options: SmoteVariantOptions = {},
+): ConfigurableResampler<ObservableResampler<NoChannels>, SmoteVariantOptions> {
+  return configurableResampler(smotenWith, options)
+}
+
+// The resampler for one set of options.
+function smotenWith(options: SmoteVariantOptions): ObservableResampler<NoChannels> {
   const k = options.kNeighbors ?? 5
   return defineResampler({
     name: 'smoten',
@@ -238,7 +251,14 @@ export interface SmoteNcOptions extends SmoteVariantOptions {
  * toFlat(r.y).filter((v) => v === 1).length // => 5
  * ```
  */
-export function smotenc(options: SmoteNcOptions): ObservableResampler<NoChannels> {
+export function smotenc(
+  options: SmoteNcOptions,
+): ConfigurableResampler<ObservableResampler<NoChannels>, SmoteNcOptions> {
+  return configurableResampler(smotencWith, options)
+}
+
+// The resampler for one set of options.
+function smotencWith(options: SmoteNcOptions): ObservableResampler<NoChannels> {
   const k = options.kNeighbors ?? 5
   return defineResampler({
     name: 'smotenc',
@@ -346,7 +366,14 @@ export interface SvmSmoteOptions extends SmoteVariantOptions {
  * toFlat(r.y).filter((v) => v === 1).length // => 5
  * ```
  */
-export function svmSmote(options: SvmSmoteOptions): ObservableResampler<SvmSmoteChannels> {
+export function svmSmote(
+  options: SvmSmoteOptions,
+): ConfigurableResampler<ObservableResampler<SvmSmoteChannels>, SvmSmoteOptions> {
+  return configurableResampler(svmSmoteWith, options)
+}
+
+// The resampler for one set of options.
+function svmSmoteWith(options: SvmSmoteOptions): ObservableResampler<SvmSmoteChannels> {
   const k = options.kNeighbors ?? 5
   const m = options.mNeighbors ?? 10
   const outStep = options.outStep ?? 0.5
@@ -451,7 +478,14 @@ export interface KMeansSmoteOptions extends SmoteVariantOptions {
  * toFlat(r.y).filter((v) => v === 1).length >= 6 // => true
  * ```
  */
-export function kMeansSmote(options: KMeansSmoteOptions = {}): ObservableResampler<KMeansSmoteChannels> {
+export function kMeansSmote(
+  options: KMeansSmoteOptions = {},
+): ConfigurableResampler<ObservableResampler<KMeansSmoteChannels>, KMeansSmoteOptions> {
+  return configurableResampler(kMeansSmoteWith, options)
+}
+
+// The resampler for one set of options.
+function kMeansSmoteWith(options: KMeansSmoteOptions): ObservableResampler<KMeansSmoteChannels> {
   const k = options.kNeighbors ?? 2
   return observableResampler<KMeansSmoteChannels>({
     name: 'k-means-smote',

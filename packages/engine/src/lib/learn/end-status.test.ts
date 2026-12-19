@@ -40,7 +40,7 @@ describe('the end status follows what happened', () => {
 
   it('one-vs-rest nests its members and ends as the worst of them', () => {
     const base = entropyMinimisation({ maxIterations: 1 })
-    const events = tapeOf(oneVsRest(base).fit({ x, y }, { key: key(0) }))
+    const events = tapeOf(oneVsRest({ estimator: base }).fit({ x, y }, { key: key(0) }))
     const root = events.find((e) => e.type === 'run')?.runId
     expect(events.filter((e) => e.type === 'run' && e.parent === root).length).toBe(3)
     const end = rootEnd(events) as { status: string; reason: string }

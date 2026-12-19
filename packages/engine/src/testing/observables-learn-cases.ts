@@ -336,34 +336,56 @@ export const cases: readonly ObservableCase[] = [
     },
   ),
   // reductions to binary problems: one problem per step
-  estimatorCase('oneVsRest', () => Learn.oneVsRest(Learn.linearDiscriminant()), threeClasses, { skip: { R3: staged } }),
-  estimatorCase('oneVsOne', () => Learn.oneVsOne(Learn.linearDiscriminant()), threeClasses, { skip: { R3: staged } }),
-  estimatorCase('oneVsOne:dag', () => Learn.oneVsOne(Learn.linearDiscriminant(), { combine: 'dag' }), threeClasses, {
+  estimatorCase('oneVsRest', () => Learn.oneVsRest({ estimator: Learn.linearDiscriminant() }), threeClasses, {
+    skip: { R3: staged },
+  }),
+  estimatorCase('oneVsOne', () => Learn.oneVsOne({ estimator: Learn.linearDiscriminant() }), threeClasses, {
     skip: { R3: staged },
   }),
   estimatorCase(
+    'oneVsOne:dag',
+    () => Learn.oneVsOne({ estimator: Learn.linearDiscriminant(), combine: 'dag' }),
+    threeClasses,
+    {
+      skip: { R3: staged },
+    },
+  ),
+  estimatorCase(
     'oneVsOne:coupling',
-    () => Learn.oneVsOne(Learn.linearDiscriminant(), { combine: 'coupling' }),
+    () => Learn.oneVsOne({ estimator: Learn.linearDiscriminant(), combine: 'coupling' }),
     threeClasses,
     { skip: { R3: staged } },
   ),
-  estimatorCase('outputCode', () => Learn.outputCode(Learn.linearDiscriminant(), { codeSize: 2 }), threeClasses, {
-    startOnly: true,
+  estimatorCase(
+    'outputCode',
+    () => Learn.outputCode({ estimator: Learn.linearDiscriminant(), codeSize: 2 }),
+    threeClasses,
+    {
+      startOnly: true,
+      skip: { R3: staged },
+    },
+  ),
+  estimatorCase(
+    'nestedDichotomies',
+    () => Learn.nestedDichotomies({ estimator: Learn.naiveBayes(), trees: 2 }),
+    threeClasses,
+    {
+      startOnly: true,
+      skip: { R3: staged },
+    },
+  ),
+  estimatorCase('binaryRelevance', () => Learn.binaryRelevance({ estimator: knn1 }), multiLabel, {
     skip: { R3: staged },
   }),
-  estimatorCase('nestedDichotomies', () => Learn.nestedDichotomies(Learn.naiveBayes(), { trees: 2 }), threeClasses, {
-    startOnly: true,
+  estimatorCase('classifierChain', () => Learn.classifierChain({ estimator: knn1, order: [1, 0] }), multiLabel, {
     skip: { R3: staged },
   }),
-  estimatorCase('binaryRelevance', () => Learn.binaryRelevance(knn1), multiLabel, { skip: { R3: staged } }),
-  estimatorCase('classifierChain', () => Learn.classifierChain(knn1, { order: [1, 0] }), multiLabel, {
-    skip: { R3: staged },
-  }),
-  estimatorCase('labelPowerset', () => Learn.labelPowerset(knn1), multiLabel, { skip: { R3: staged } }),
+  estimatorCase('labelPowerset', () => Learn.labelPowerset({ estimator: knn1 }), multiLabel, { skip: { R3: staged } }),
   estimatorCase(
     'ensembleOfChains',
     () =>
-      Learn.ensembleOfChains(knn1, {
+      Learn.ensembleOfChains({
+        estimator: knn1,
         orders: [
           [0, 1],
           [1, 0],
@@ -377,7 +399,8 @@ export const cases: readonly ObservableCase[] = [
   estimatorCase(
     'rakel',
     () =>
-      Learn.rakel(knn1, {
+      Learn.rakel({
+        estimator: knn1,
         sets: [
           [0, 1],
           [1, 2],
@@ -389,11 +412,13 @@ export const cases: readonly ObservableCase[] = [
       skip: { R3: staged },
     },
   ),
-  estimatorCase('multiOutputClassifier', () => Learn.multiOutputClassifier(knn1), multiClass, { skip: { R3: staged } }),
-  estimatorCase('multiOutputRegressor', () => Learn.multiOutputRegressor(knnReg1), multiOutput, {
+  estimatorCase('multiOutputClassifier', () => Learn.multiOutputClassifier({ estimator: knn1 }), multiClass, {
     skip: { R3: staged },
   }),
-  estimatorCase('regressorChain', () => Learn.regressorChain(knnReg1, { order: [1, 0] }), multiOutput, {
+  estimatorCase('multiOutputRegressor', () => Learn.multiOutputRegressor({ estimator: knnReg1 }), multiOutput, {
+    skip: { R3: staged },
+  }),
+  estimatorCase('regressorChain', () => Learn.regressorChain({ estimator: knnReg1, order: [1, 0] }), multiOutput, {
     skip: { R3: staged },
   }),
   estimatorCase('independentOutputs', () => Learn.independentOutputs('twins', knnReg1, 'regression'), multiOutput, {
@@ -404,7 +429,7 @@ export const cases: readonly ObservableCase[] = [
   // rows weighted by their loss, easy ones first
   estimatorCase(
     'selfPacedLearning',
-    () => Learn.selfPacedLearning(gnb, { rounds: 4 }),
+    () => Learn.selfPacedLearning({ estimator: gnb, rounds: 4 }),
     { x: xBin, y: yBin },
     {
       skip: { R3: selfPacing },
@@ -415,21 +440,29 @@ export const cases: readonly ObservableCase[] = [
     () =>
       Learn.selfPacedAlgorithm(
         { x: xBin, y: yBin },
-        { base: gnb, lambda0: null, startFraction: 0.5, growth: 1.3, rounds: 4, weighting: 'hard', loss: null },
+        { estimator: gnb, lambda0: null, startFraction: 0.5, growth: 1.3, rounds: 4, weighting: 'hard', loss: null },
       ),
     { skip: { R3: selfPacing } },
   ),
-  estimatorCase('selfTraining', () => Learn.selfTraining(gnb, { threshold: 0.6 }), semi, {
+  estimatorCase('selfTraining', () => Learn.selfTraining({ estimator: gnb, threshold: 0.6 }), semi, {
     skip: { R3: selfLabelling },
   }),
-  estimatorCase('coTraining', () => Learn.coTraining(gnb, { growth: 2, threshold: 0.6 }), semi, {
+  estimatorCase('coTraining', () => Learn.coTraining({ estimator: gnb, growth: 2, threshold: 0.6 }), semi, {
     startOnly: true,
     skip: { R3: selfLabelling },
   }),
-  estimatorCase('triTraining', () => Learn.triTraining(gnb), semi, { startOnly: true, skip: { R3: selfLabelling } }),
-  estimatorCase('s3vm', () => Learn.s3vm(Svm.svc({ kernel: 'linear', C: 10 }), { maxIterations: 20 }), semi, {
-    steps: 20,
+  estimatorCase('triTraining', () => Learn.triTraining({ estimator: gnb }), semi, {
+    startOnly: true,
+    skip: { R3: selfLabelling },
   }),
+  estimatorCase(
+    's3vm',
+    () => Learn.s3vm({ estimator: Svm.svc({ kernel: 'linear', C: 10 }), maxIterations: 20 }),
+    semi,
+    {
+      steps: 20,
+    },
+  ),
   estimatorCase('labelPropagation', () => Learn.labelPropagation({ gamma: 0.5 }), semi, { steps: 40 }),
   estimatorCase('labelSpreading', () => Learn.labelSpreading({ gamma: 0.5 }), semi, { steps: 40 }),
   estimatorCase('laplacianRlsClassifier', () => Learn.laplacianRlsClassifier({ gamma: 0.5, nNeighbors: 3 }), semi, {
@@ -451,7 +484,7 @@ export const cases: readonly ObservableCase[] = [
     steps: 50,
   }),
   // Three stages: the base fit, the label frequency on the held-out positives, the prior (the base is not fitted at step 0, L-B2).
-  estimatorCase('elkanNoto', () => Learn.elkanNoto(gnb, { holdout: 0.3 }), positiveUnlabelled, {
+  estimatorCase('elkanNoto', () => Learn.elkanNoto({ estimator: gnb, holdout: 0.3 }), positiveUnlabelled, {
     startOnly: true,
     skip: { R3: composition },
   }),
@@ -489,13 +522,13 @@ export const cases: readonly ObservableCase[] = [
   ),
   estimatorCase(
     'multipleInstanceSvm',
-    () => Learn.multipleInstanceSvm(gnb),
+    () => Learn.multipleInstanceSvm({ estimator: gnb }),
     Learn.bagData(xBin, bags, { y: bagLabels }),
     {
       skip: { R3: selfLabelling },
     },
   ),
-  estimatorCase('coTeaching', () => Learn.coTeaching(gnb, { forgetRate: 0.2 }), binary, {
+  estimatorCase('coTeaching', () => Learn.coTeaching({ estimator: gnb, forgetRate: 0.2 }), binary, {
     skip: { R3: selfLabelling },
   }),
   estimatorCase(
@@ -562,14 +595,14 @@ export const cases: readonly ObservableCase[] = [
     'transformedTargetRegressor',
     () =>
       Learn.transformedTargetRegressor({
-        regressor: Lin.linearModel({ family: 'gaussian' }),
+        estimator: Lin.linearModel({ family: 'gaussian' }),
         func: (y) => y + 100,
         inverseFunc: (y) => y - 100,
       }),
     regression,
   ),
   // feature selection
-  estimatorCase('varianceThreshold', () => Learn.varianceThreshold(0.1), { x: xReg }),
+  estimatorCase('varianceThreshold', () => Learn.varianceThreshold({ threshold: 0.1 }), { x: xReg }),
   estimatorCase('selectKBest', () => Learn.selectKBest({ scoreFunc: Learn.fRegression, k: 2 }), regression),
   estimatorCase(
     'selectPercentile',
@@ -599,7 +632,10 @@ export const cases: readonly ObservableCase[] = [
   estimatorCase(
     'stabilitySelection',
     () =>
-      Learn.stabilitySelection({ selector: Learn.selectKBest({ scoreFunc: Learn.fRegression, k: 1 }), nSubsamples: 6 }),
+      Learn.stabilitySelection({
+        estimator: Learn.selectKBest({ scoreFunc: Learn.fRegression, k: 1 }),
+        nSubsamples: 6,
+      }),
     regression,
     { randomSteps: true, skip: { R3: resampling } },
   ),

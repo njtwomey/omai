@@ -338,6 +338,7 @@ Behaviour changes from the code review of December 2026 (pass 2, `learn`):
   `pairwiseCoupling` and `repeatedEditedNearestNeighbours` took `maxIter`, and `s3vm` `maxSteps`. After: `maxIterations`.
   `randomizedSearchCV`'s `nIter` (a number of candidates) keeps its name. The neighbour count is `nNeighbors`
   everywhere.
+- One construction shape (P2-D2, P2-07). Before: `oneVsRest(est)`, `oneVsOne(est, hyper)`, `selfTraining(est, hyper)`, `coTraining`, `triTraining`, `s3vm`, `coTeaching`, `selfPacedLearning`, `elkanNoto`, `multipleInstanceSvm`, `binaryRelevance`, `classifierChain`, `labelPowerset`, `multiOutputClassifier`, `multiOutputRegressor`, `regressorChain`, `ensembleOfChains`, `rakel`, `outputCode` and `nestedDichotomies` took the base model as a positional first argument, and the semi-supervised, noisy-label, self-paced, weak-supervision and RANSAC wrappers held it as `hyper.base`; `transformedTargetRegressor` held it as `regressor` and `stabilitySelection` as `selector`. After: every one is `factory({ estimator, ...knobs })` and holds the model as `hyper.estimator` (`oneVsRest({ estimator: est })`). `varianceThreshold(0.1)` is now `varianceThreshold({ threshold: 0.1 })`, with a hyperparameter space and `with`. The resamplers (smote, nearMiss, the undersamplers, smoteEnn, smoteTomek and the rest) now carry `hyper` and `with` (`configurableResampler`, new in `omai-engine/estimator`). No app or proof of concept used the old forms, so there are no deprecated aliases.
 
 ## 0.1.17
 

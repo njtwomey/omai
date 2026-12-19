@@ -9,7 +9,7 @@ import { oneVsRest } from './multiclass.ts'
 describe('holding', () => {
   it('gives the wrapper back when it holds the model, and refuses another', () => {
     const base = dummyClassifier()
-    const wrapper = oneVsRest(base)
+    const wrapper = oneVsRest({ estimator: base })
     expect(holding(wrapper, 'estimator', base)).toBe(wrapper)
     expect(() => holding(wrapper, 'estimator', dummyClassifier())).toThrow('is not the model given')
   })
@@ -20,9 +20,9 @@ describe('holding', () => {
     expect(adaBoostClassifier({ estimator: tree }).hyper.estimator).toBe(tree)
     expect(baggingClassifier().hyper.estimator).toBeDefined()
     expect(baggingRegressor().hyper.estimator).toBeDefined()
-    expect(ransacRegressor().hyper.base).toBeDefined()
+    expect(ransacRegressor().hyper.estimator).toBeDefined()
     const base = dummyRegressor()
-    expect(ransacRegressor({ base }).hyper.base).toBe(base)
+    expect(ransacRegressor({ estimator: base }).hyper.estimator).toBe(base)
     const final = dummyClassifier()
     const stack = stackingClassifier({ estimators: [['tree', tree]], final })
     expect(stack.hyper.final).toBe(final)

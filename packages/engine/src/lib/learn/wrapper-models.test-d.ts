@@ -19,16 +19,16 @@ describe('a wrapper’s model', () => {
   const data = {} as { x: number[][]; y: number[] }
 
   it('keeps its type under hyper', () => {
-    expectTypeOf(oneVsRest(tree).hyper.estimator).toEqualTypeOf<typeof tree>()
-    expectTypeOf(multiOutputClassifier(tree).hyper.estimator).toEqualTypeOf<typeof tree>()
+    expectTypeOf(oneVsRest({ estimator: tree }).hyper.estimator).toEqualTypeOf<typeof tree>()
+    expectTypeOf(multiOutputClassifier({ estimator: tree }).hyper.estimator).toEqualTypeOf<typeof tree>()
     expectTypeOf(rfe({ estimator: tree }).hyper.estimator).toEqualTypeOf<typeof tree>()
     expectTypeOf(selectFromModel({ estimator: tree }).hyper.estimator).toEqualTypeOf<typeof tree>()
-    expectTypeOf(selfTraining(tree).hyper.base).toEqualTypeOf<typeof tree>()
+    expectTypeOf(selfTraining({ estimator: tree }).hyper.estimator).toEqualTypeOf<typeof tree>()
     expectTypeOf(baggingClassifier({ estimator: tree }).hyper.estimator).toEqualTypeOf<typeof tree>()
-    const found = oneVsRest(tree).hyper.estimator.fit(data).observed['tree/search']
+    const found = oneVsRest({ estimator: tree }).hyper.estimator.fit(data).observed['tree/search']
     expectTypeOf(found).toEqualTypeOf<SplitSearchNode>()
     // @ts-expect-error not a channel of the tree
-    oneVsRest(tree).hyper.estimator.withObservables({ fit: { 'solver/loss': true } })
+    oneVsRest({ estimator: tree }).hyper.estimator.withObservables({ fit: { 'solver/loss': true } })
   })
 
   it('keeps each named base and the final one', () => {
@@ -39,7 +39,7 @@ describe('a wrapper’s model', () => {
   })
 
   it('leaves the other hyperparameters as they were', () => {
-    expectTypeOf(oneVsRest(tree).hyper).toHaveProperty('estimator')
+    expectTypeOf(oneVsRest({ estimator: tree }).hyper).toHaveProperty('estimator')
     expectTypeOf(rfe({ estimator: tree }).hyper.nFeaturesToSelect).toEqualTypeOf<number | undefined>()
     expectTypeOf(sequentialFeatureSelector({ estimator: tree }).hyper.cv).not.toBeUnknown()
     expectTypeOf(baggingClassifier({ estimator: tree }).hyper.nEstimators).toEqualTypeOf<number>()
@@ -47,10 +47,10 @@ describe('a wrapper’s model', () => {
 
   it('is any estimator when the wrapper chose it, or after a change', () => {
     expectTypeOf(baggingClassifier().hyper.estimator).toEqualTypeOf<Estimator>()
-    expectTypeOf(ransacRegressor().hyper.base).toEqualTypeOf<Estimator>()
-    expectTypeOf(ransacRegressor({ base: dummyRegressor() }).hyper.base).toExtend<Estimator>()
-    expectTypeOf(oneVsRest(tree).with({}).hyper.estimator).toEqualTypeOf<Estimator>()
+    expectTypeOf(ransacRegressor().hyper.estimator).toEqualTypeOf<Estimator>()
+    expectTypeOf(ransacRegressor({ estimator: dummyRegressor() }).hyper.estimator).toExtend<Estimator>()
+    expectTypeOf(oneVsRest({ estimator: tree }).with({}).hyper.estimator).toEqualTypeOf<Estimator>()
     // cloneEstimator keeps the type it is given: a change of the model there is not seen by the compiler
-    expectTypeOf(cloneEstimator(oneVsRest(tree)).hyper.estimator).toEqualTypeOf<typeof tree>()
+    expectTypeOf(cloneEstimator(oneVsRest({ estimator: tree })).hyper.estimator).toEqualTypeOf<typeof tree>()
   })
 })

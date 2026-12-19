@@ -1023,7 +1023,7 @@ function columnTransformerParts(
 
 /** Hyperparameters of {@link transformedTargetRegressor}. */
 export interface TransformedTargetHyper {
-  readonly regressor: Estimator
+  readonly estimator: Estimator
   /** A transformer of the targets (as a one-column matrix). */
   readonly transformer?: Estimator
   /** Or a function and its inverse, applied elementwise. */
@@ -1050,7 +1050,7 @@ export type TransformedTargetEstimator = ObservableDirectEstimator<
  * Fit a regressor on transformed targets and map its predictions back (sklearn.compose.TransformedTargetRegressor):
  * with a transformer (fitted on y as a column) or a function pair (checked to invert on the training targets).
  *
- * @param hyper - The regressor and the transformer or functions.
+ * @param hyper - The regressor (`estimator`) and the transformer or functions.
  * @returns The estimator.
  * @throws OmaiError with code `value` when the inverse does not invert.
  * @index estimator Regression on a transformed target.
@@ -1069,14 +1069,14 @@ export type TransformedTargetEstimator = ObservableDirectEstimator<
  *   },
  *   {},
  * )
- * const t = transformedTargetRegressor({ regressor: meanOfTargets, func: Math.log, inverseFunc: Math.exp })
+ * const t = transformedTargetRegressor({ estimator: meanOfTargets, func: Math.log, inverseFunc: Math.exp })
  * toFlat(t.fit({ x: [[0], [0]], y: [1, 100] }).predict([[0]])) // => [10.000000000000002]
  * ```
  */
 export function transformedTargetRegressor<E extends Estimator>(
-  hyper: TransformedTargetHyper & { readonly regressor: E },
-): Holding<TransformedTargetEstimator, E, 'regressor'> {
-  return holding(observableComposite(transformedTargetParts(hyper)), 'regressor', hyper.regressor)
+  hyper: TransformedTargetHyper & { readonly estimator: E },
+): Holding<TransformedTargetEstimator, E, 'estimator'> {
+  return holding(observableComposite(transformedTargetParts(hyper)), 'estimator', hyper.estimator)
 }
 
 /** A transformed-target regressor as a composite: how it is fitted, revived and queried. */
@@ -1154,9 +1154,9 @@ function transformedTargetParts(
     name: 'transformed-target-regressor',
     kind: 'regressor',
     hyper: hyper as TransformedTargetHyper & Readonly<Record<string, unknown>>,
-    ...(hyper.regressor.hyperSpace === undefined
+    ...(hyper.estimator.hyperSpace === undefined
       ? {}
-      : { hyperSpace: dict({ regressor: hyper.regressor.hyperSpace }) }),
+      : { hyperSpace: dict({ estimator: hyper.estimator.hyperSpace }) }),
     channels: { fit: NO_CHANNELS, predict: TARGET_PREDICT },
     chain: (built) => chains.get(built) as Chain<{ readonly predicted: Tensor }, TargetPredictChannels>,
     verbs: () => ({}),
@@ -1176,20 +1176,20 @@ function transformedTargetParts(
           throw new OmaiError('value', 'transformedTargetRegressor: the inverse does not invert the transform on y')
         }
       }
-      const regressor = hyper.regressor.fit({ ...data, y: yt }, innerFitOptions(fitOptions, foldIn(key, 1), parent))
+      const regressor = hyper.estimator.fit({ ...data, y: yt }, innerFitOptions(fitOptions, foldIn(key, 1), parent))
       return build(regressor, transformer)
     },
     revive: (params) => {
       const p = params as { readonly regressor: Json; readonly transformer: Json }
       return build(
-        hyper.regressor.revive(p.regressor),
+        hyper.estimator.revive(p.regressor),
         p.transformer === null ? undefined : hyper.transformer?.revive(p.transformer),
       )
     },
     with: (changes) => {
       const routed = routeChanges(
         [
-          ['regressor', hyper.regressor],
+          ['estimator', hyper.estimator],
           ...(hyper.transformer === undefined ? [] : [['transformer', hyper.transformer] as NamedStep]),
         ],
         changes,
@@ -1198,7 +1198,7 @@ function transformedTargetParts(
       const transformer = routed[1]?.[1]
       return transformedTargetParts({
         ...hyper,
-        regressor: isEstimator(regressor) ? regressor : hyper.regressor,
+        estimator: isEstimator(regressor) ? regressor : hyper.estimator,
         ...(isEstimator(transformer) ? { transformer } : {}),
       })
     },

@@ -34,10 +34,10 @@ const queries = [
 
 describe('multiclass reductions', () => {
   it.each([
-    ['one-vs-rest', () => oneVsRest(linearDiscriminant())],
-    ['one-vs-one', () => oneVsOne(linearDiscriminant())],
-    ['output code', () => outputCode(linearDiscriminant(), { codeSize: 2 })],
-    ['nested dichotomies', () => nestedDichotomies(naiveBayes(), { trees: 3 })],
+    ['one-vs-rest', () => oneVsRest({ estimator: linearDiscriminant() })],
+    ['one-vs-one', () => oneVsOne({ estimator: linearDiscriminant() })],
+    ['output code', () => outputCode({ estimator: linearDiscriminant(), codeSize: 2 })],
+    ['nested dichotomies', () => nestedDichotomies({ estimator: naiveBayes(), trees: 3 })],
   ])('%s fits, predicts, scores and survives serialisation', (_name, make) => {
     const est = make()
     const f = est.fit({ x, y })
@@ -48,7 +48,7 @@ describe('multiclass reductions', () => {
   })
 
   it('counts the votes of a base whose predict is a probability rather than a label', () => {
-    const f = oneVsOne(linearModel({ family: 'binomial', alpha: 0.01 })).fit({ x, y })
+    const f = oneVsOne({ estimator: linearModel({ family: 'binomial', alpha: 0.01 }) }).fit({ x, y })
     expect(toFlat(f.predict(queries))).toEqual([0, 1, 2, 3])
     expect(f.score({ x, y })).toBe(1)
   })
@@ -71,19 +71,22 @@ describe('multiclass reductions', () => {
       [0.5, 0.5],
       [6.5, 6.5],
     ]
-    const code = outputCode(linearDiscriminant(), { codeBook: book, decoding: 'hamming' }).fit({ x, y })
-    const votes = oneVsOne(linearDiscriminant(), { ties: 'none' }).fit({ x, y })
+    const code = outputCode({ estimator: linearDiscriminant(), codeBook: book, decoding: 'hamming' }).fit({ x, y })
+    const votes = oneVsOne({ estimator: linearDiscriminant(), ties: 'none' }).fit({ x, y })
     expect(toFlat(code.predict(grid))).toEqual(toFlat(votes.predict(grid)))
-    expect(() => outputCode(linearDiscriminant(), { codeBook: book }).fit({ x, y })).toThrow(/ternary/)
+    expect(() => outputCode({ estimator: linearDiscriminant(), codeBook: book }).fit({ x, y })).toThrow(/ternary/)
   })
 
   it.each(['hinge', 'exponential', 'logistic', 'squared'] as const)('decodes by the %s loss', (loss) => {
-    const f = outputCode(linearDiscriminant(), { codeSize: 3, decoding: 'loss', loss }).fit({ x, y }, { key: key(2) })
+    const f = outputCode({ estimator: linearDiscriminant(), codeSize: 3, decoding: 'loss', loss }).fit(
+      { x, y },
+      { key: key(2) },
+    )
     expect(toFlat(f.predict(queries))).toEqual([0, 1, 2, 3])
   })
 
   it('walks a decision DAG: one pair per class dropped, and the class left never lost a pair it was asked', () => {
-    const f = oneVsOne(linearDiscriminant(), { combine: 'dag', order: [2, 0, 3, 1] }).fit({ x, y })
+    const f = oneVsOne({ estimator: linearDiscriminant(), combine: 'dag', order: [2, 0, 3, 1] }).fit({ x, y })
     const q = f.withObservables({ predict: 'all' }).query(queries)
     expect(toFlat(q.predicted)).toEqual([0, 1, 2, 3])
     const path = toArray(q.observed['query/path'] as never) as number[][]
@@ -112,7 +115,7 @@ describe('multiclass reductions', () => {
   })
 
   it('couples the pairwise probabilities into class probabilities', () => {
-    const f = oneVsOne(linearDiscriminant(), { combine: 'coupling' }).fit({ x, y })
+    const f = oneVsOne({ estimator: linearDiscriminant(), combine: 'coupling' }).fit({ x, y })
     const near = [
       [3, 3],
       [0.5, 0.5],
@@ -124,28 +127,30 @@ describe('multiclass reductions', () => {
       expect(row.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 8)
     }
     expect(toFlat(f.predict(near))).toEqual(p.map((row) => row.indexOf(Math.max(...row))))
-    expect(() => oneVsOne(linearSvc(), { combine: 'coupling' }).fit({ x, y }).predict(near)).toThrow(/predictProba/)
+    expect(() => oneVsOne({ estimator: linearSvc(), combine: 'coupling' }).fit({ x, y }).predict(near)).toThrow(
+      /predictProba/,
+    )
   })
 
   it('leaves a tie to the first class when asked', () => {
     // Three classes that beat each other in a cycle get one vote each.
-    const f = oneVsOne(linearDiscriminant(), { ties: 'none' }).fit({ x, y })
+    const f = oneVsOne({ estimator: linearDiscriminant(), ties: 'none' }).fit({ x, y })
     expect(toFlat(f.predict(queries))).toEqual([0, 1, 2, 3])
   })
 
   it('gives probabilities that sum to one where the base does', () => {
     for (const f of [
-      oneVsRest(naiveBayes()).fit({ x, y }),
-      nestedDichotomies(naiveBayes(), { trees: 4 }).fit({ x, y }),
+      oneVsRest({ estimator: naiveBayes() }).fit({ x, y }),
+      nestedDichotomies({ estimator: naiveBayes(), trees: 4 }).fit({ x, y }),
     ]) {
       const p = toArray((f.predictProba as NonNullable<typeof f.predictProba>)(queries)) as number[][]
       for (const row of p) expect(row.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 12)
     }
-    expect(oneVsOne(linearDiscriminant()).fit({ x, y }).predictProba).toBeUndefined()
+    expect(oneVsOne({ estimator: linearDiscriminant() }).fit({ x, y }).predictProba).toBeUndefined()
   })
 
   it('solves one binary problem per step, each visible in a session', () => {
-    const s = oneVsRest(linearDiscriminant()).session({ x, y }, { key: key(0), logs: 'all' })
+    const s = oneVsRest({ estimator: linearDiscriminant() }).session({ x, y }, { key: key(0), logs: 'all' })
     s.advance()
     expect(metricSeries(s.run(), 'solver/problems').values).toEqual([1, 2, 3, 4])
     // After one problem only class 0 has been separated: every query is class 0.
@@ -157,13 +162,17 @@ describe('multiclass reductions', () => {
   })
 
   it('refuses a base without probabilities for nested dichotomies, and one class', () => {
-    expect(() => nestedDichotomies(outputCode(linearDiscriminant())).fit({ x, y })).toThrow(/probabilities/)
-    expect(() => oneVsRest(linearDiscriminant()).fit({ x: [[0], [1]], y: [3, 3] })).toThrow(/two classes/)
+    expect(() =>
+      nestedDichotomies({ estimator: outputCode({ estimator: linearDiscriminant() }) }).fit({ x, y }),
+    ).toThrow(/probabilities/)
+    expect(() => oneVsRest({ estimator: linearDiscriminant() }).fit({ x: [[0], [1]], y: [3, 3] })).toThrow(
+      /two classes/,
+    )
   })
 
   it('has the same random code book for the same key', () => {
-    const a = outputCode(linearDiscriminant()).fit({ x, y }, { key: key(5) }).params.plan
-    const b = outputCode(linearDiscriminant()).fit({ x, y }, { key: key(5) }).params.plan
+    const a = outputCode({ estimator: linearDiscriminant() }).fit({ x, y }, { key: key(5) }).params.plan
+    const b = outputCode({ estimator: linearDiscriminant() }).fit({ x, y }, { key: key(5) }).params.plan
     expect(a).toEqual(b)
     expect(a.codeBook).toHaveLength(4)
     expect(a.codeBook[0]).toHaveLength(6)

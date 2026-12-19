@@ -259,13 +259,15 @@ export type OneVsRestPlan = { readonly positives: number[] }
  * import { oneVsRest, linearDiscriminant } from 'omai-engine/learn'
  * import { toFlat } from 'omai-engine/tensor'
  * const x = [[0], [1], [5], [6], [10], [11]]
- * const f = oneVsRest(linearDiscriminant()).fit({ x, y: [0, 0, 1, 1, 2, 2] })
+ * const f = oneVsRest({ estimator: linearDiscriminant() }).fit({ x, y: [0, 0, 1, 1, 2, 2] })
  * toFlat(f.predict([[0.5], [5.5], [10.5]])) // => [0, 1, 2]
  * ```
  */
-export function oneVsRest<E extends Estimator>(
-  estimator: E,
-): Holding<MulticlassEstimator<MulticlassHyper, OneVsRestPlan, ProblemPredictChannels>, E> {
+export function oneVsRest<E extends Estimator>({
+  estimator,
+}: {
+  readonly estimator: E
+}): Holding<MulticlassEstimator<MulticlassHyper, OneVsRestPlan, ProblemPredictChannels>, E> {
   return holding(
     build<OneVsRestPlan, MulticlassHyper, ProblemPredictChannels>(
       'one-vs-rest',
@@ -395,16 +397,19 @@ const CERTAIN = 1e-7
  * import { oneVsOne, linearDiscriminant } from 'omai-engine/learn'
  * import { toFlat } from 'omai-engine/tensor'
  * const x = [[0], [1], [5], [6], [10], [11]]
- * const f = oneVsOne(linearDiscriminant()).fit({ x, y: [0, 0, 1, 1, 2, 2] })
+ * const f = oneVsOne({ estimator: linearDiscriminant() }).fit({ x, y: [0, 0, 1, 1, 2, 2] })
  * toFlat(f.predict([[0.5], [5.5], [10.5]])) // => [0, 1, 2]
- * const dag = oneVsOne(linearDiscriminant(), { combine: 'dag' }).fit({ x, y: [0, 0, 1, 1, 2, 2] })
+ * const dag = oneVsOne({ estimator: linearDiscriminant(), combine: 'dag' }).fit({ x, y: [0, 0, 1, 1, 2, 2] })
  * toFlat(dag.predict([[0.5], [5.5], [10.5]])) // => [0, 1, 2]
  * ```
  */
-export function oneVsOne<E extends Estimator>(
-  estimator: E,
-  hyper: Partial<Omit<OneVsOneHyper, 'estimator'>> = {},
-): Holding<MulticlassEstimator<OneVsOneHyper, OneVsOnePlan, OneVsOnePredictChannels>, E> {
+export function oneVsOne<E extends Estimator>({
+  estimator,
+  ...hyper
+}: Partial<Omit<OneVsOneHyper, 'estimator'>> & { readonly estimator: E }): Holding<
+  MulticlassEstimator<OneVsOneHyper, OneVsOnePlan, OneVsOnePredictChannels>,
+  E
+> {
   return holding(
     build<OneVsOnePlan, OneVsOneHyper, OneVsOnePredictChannels>(
       'one-vs-one',
@@ -654,14 +659,17 @@ function randomCodeBook(k: number, size: number, key: Key): number[][] {
  * import { toFlat } from 'omai-engine/tensor'
  * const x = [[0], [1], [5], [6], [10], [11]]
  * const book = [[0, 0, 1], [0, 1, 0], [1, 0, 0]]
- * const f = outputCode(linearDiscriminant(), { codeBook: book }).fit({ x, y: [0, 0, 1, 1, 2, 2] })
+ * const f = outputCode({ estimator: linearDiscriminant(), codeBook: book }).fit({ x, y: [0, 0, 1, 1, 2, 2] })
  * toFlat(f.predict([[0.5], [10.5]])) // => [0, 2]
  * ```
  */
-export function outputCode<E extends Estimator>(
-  estimator: E,
-  hyper: Partial<Omit<OutputCodeHyper, 'estimator'>> = {},
-): Holding<MulticlassEstimator<OutputCodeHyper, OutputCodePlan, OutputCodePredictChannels>, E> {
+export function outputCode<E extends Estimator>({
+  estimator,
+  ...hyper
+}: Partial<Omit<OutputCodeHyper, 'estimator'>> & { readonly estimator: E }): Holding<
+  MulticlassEstimator<OutputCodeHyper, OutputCodePlan, OutputCodePredictChannels>,
+  E
+> {
   return holding(
     build<OutputCodePlan, OutputCodeHyper, OutputCodePredictChannels>(
       'output-code',
@@ -808,14 +816,17 @@ const foldDepth = (k: Key, depth: number, side: number): Key => foldIn(k, depth 
  * import { nestedDichotomies, naiveBayes } from 'omai-engine/learn'
  * import { toFlat } from 'omai-engine/tensor'
  * const x = [[0], [1], [5], [6], [10], [11]]
- * const f = nestedDichotomies(naiveBayes()).fit({ x, y: [0, 0, 1, 1, 2, 2] })
+ * const f = nestedDichotomies({ estimator: naiveBayes() }).fit({ x, y: [0, 0, 1, 1, 2, 2] })
  * toFlat(f.predict([[0.5], [5.5], [10.5]])) // => [0, 1, 2]
  * ```
  */
-export function nestedDichotomies<E extends Estimator>(
-  estimator: E,
-  hyper: Partial<Omit<NestedDichotomiesHyper, 'estimator'>> = {},
-): Holding<MulticlassEstimator<NestedDichotomiesHyper, NestedDichotomiesPlan, ProblemPredictChannels>, E> {
+export function nestedDichotomies<E extends Estimator>({
+  estimator,
+  ...hyper
+}: Partial<Omit<NestedDichotomiesHyper, 'estimator'>> & { readonly estimator: E }): Holding<
+  MulticlassEstimator<NestedDichotomiesHyper, NestedDichotomiesPlan, ProblemPredictChannels>,
+  E
+> {
   return holding(
     build<NestedDichotomiesPlan, NestedDichotomiesHyper, ProblemPredictChannels>(
       'nested-dichotomies',

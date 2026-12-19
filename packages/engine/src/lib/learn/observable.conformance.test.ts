@@ -213,7 +213,7 @@ const ROWS: readonly ChannelRow[] = [
   row('makePipeline', () => learn.makePipeline(standardScaler(), leastSquares()), wideValues, { queries: wideQueries }),
   row(
     'transformedTargetRegressor',
-    () => learn.transformedTargetRegressor({ regressor: leastSquares(), transformer: standardScaler() }),
+    () => learn.transformedTargetRegressor({ estimator: leastSquares(), transformer: standardScaler() }),
     values,
   ),
   row('calibratedClassifierCV', () => learn.calibratedClassifierCV({ estimator: tree, cv: 3 }), classes),
@@ -223,19 +223,19 @@ const ROWS: readonly ChannelRow[] = [
   row('tunedThresholdClassifierCV', () => tunedThresholdClassifierCV({ estimator: tree, cv: 3 }), wideClasses, {
     queries: wideQueries,
   }),
-  row('oneVsRest', () => learn.oneVsRest(tree), classes),
-  row('oneVsOne', () => learn.oneVsOne(tree), classes),
-  row('outputCode', () => learn.outputCode(tree), classes),
-  row('nestedDichotomies', () => learn.nestedDichotomies(tree), classes),
-  row('binaryRelevance', () => learn.binaryRelevance(tree), labelled),
-  row('classifierChain', () => learn.classifierChain(tree), labelled),
-  row('labelPowerset', () => learn.labelPowerset(tree), labelled, { atOnce: true }),
-  row('ensembleOfChains', () => learn.ensembleOfChains(tree, { nChains: 3 }), labelled),
-  row('rakel', () => learn.rakel(tree, { k: 2, nSets: 2 }), labelled),
+  row('oneVsRest', () => learn.oneVsRest({ estimator: tree }), classes),
+  row('oneVsOne', () => learn.oneVsOne({ estimator: tree }), classes),
+  row('outputCode', () => learn.outputCode({ estimator: tree }), classes),
+  row('nestedDichotomies', () => learn.nestedDichotomies({ estimator: tree }), classes),
+  row('binaryRelevance', () => learn.binaryRelevance({ estimator: tree }), labelled),
+  row('classifierChain', () => learn.classifierChain({ estimator: tree }), labelled),
+  row('labelPowerset', () => learn.labelPowerset({ estimator: tree }), labelled, { atOnce: true }),
+  row('ensembleOfChains', () => learn.ensembleOfChains({ estimator: tree, nChains: 3 }), labelled),
+  row('rakel', () => learn.rakel({ estimator: tree, k: 2, nSets: 2 }), labelled),
   row('independentOutputs', () => learn.independentOutputs('outputs', tree, 'classification'), labelled),
-  row('multiOutputClassifier', () => learn.multiOutputClassifier(tree), labelled),
-  row('multiOutputRegressor', () => learn.multiOutputRegressor(regressor), targets),
-  row('regressorChain', () => learn.regressorChain(regressor), targets),
+  row('multiOutputClassifier', () => learn.multiOutputClassifier({ estimator: tree }), labelled),
+  row('multiOutputRegressor', () => learn.multiOutputRegressor({ estimator: regressor }), targets),
+  row('regressorChain', () => learn.regressorChain({ estimator: regressor }), targets),
   row('mlKnn', () => learn.mlKnn({ k: 3 }), labelled),
   row('discriminantAnalysis', () => learn.discriminantAnalysis(), classes, {
     sums: [scoreSum((p) => p['intercept'] as number[])],
@@ -447,33 +447,37 @@ const ROWS: readonly ChannelRow[] = [
     queries: tokenQueries,
     defaults: ['train/loss'],
   }),
-  row('coTeaching', () => learn.coTeaching(learn.gaussianNaiveBayes(), { maxRounds: 3 }), classes),
+  row('coTeaching', () => learn.coTeaching({ estimator: learn.gaussianNaiveBayes(), maxRounds: 3 }), classes),
   // The semi-supervised estimators.
-  row('selfTraining', () => learn.selfTraining(learn.gaussianNaiveBayes()), partly),
-  row('coTraining', () => learn.coTraining(learn.gaussianNaiveBayes(), { growth: 2 }), partly),
-  row('triTraining', () => learn.triTraining(learn.gaussianNaiveBayes()), partly),
+  row('selfTraining', () => learn.selfTraining({ estimator: learn.gaussianNaiveBayes() }), partly),
+  row('coTraining', () => learn.coTraining({ estimator: learn.gaussianNaiveBayes(), growth: 2 }), partly),
+  row('triTraining', () => learn.triTraining({ estimator: learn.gaussianNaiveBayes() }), partly),
   row('labelPropagation', () => learn.labelPropagation({ gamma: 0.5, maxIterations: 20 }), partly),
   row('labelSpreading', () => learn.labelSpreading({ kernel: 'knn', nNeighbors: 5, maxIterations: 5 }), partly),
   row('laplacianRlsClassifier', () => learn.laplacianRlsClassifier({ nNeighbors: 3 }), partly),
   row('laplacianRlsRegressor', () => learn.laplacianRlsRegressor({ nNeighbors: 3 }), partlyValued),
-  row('s3vm', () => learn.s3vm(logisticRegression({ C: 1 }), { maxIterations: 6 }), partlyTwo),
+  row('s3vm', () => learn.s3vm({ estimator: logisticRegression({ C: 1 }), maxIterations: 6 }), partlyTwo),
   row('entropyMinimisation', () => learn.entropyMinimisation({ maxIterations: 5 }), partlyTwo, {
     // The last row of the weights is the bias of each class.
     sums: [scoreSum((p) => (p['weights'] as number[]).slice((p['d'] as number) * 2))],
   }),
-  row('selfPacedLearning', () => learn.selfPacedLearning(learn.gaussianNaiveBayes(), { rounds: 2 }), classes),
+  row(
+    'selfPacedLearning',
+    () => learn.selfPacedLearning({ estimator: learn.gaussianNaiveBayes(), rounds: 2 }),
+    classes,
+  ),
   // The estimators of weak labels.
   row('dawidSkene', () => learn.dawidSkene(), votes, { queries: voteQueries, sums: [scoreSum(logPriors)] }),
   row('labelModel', () => learn.labelModel(), votes, { queries: voteQueries, sums: [scoreSum(logPriors)] }),
   row('puClassifier', () => learn.puClassifier({ prior: 0.4, maxIterations: 20 }), positives, {
     sums: [scoreSum((p) => p['bias'] as number)],
   }),
-  row('elkanNoto', () => learn.elkanNoto(learn.gaussianNaiveBayes()), positives),
+  row('elkanNoto', () => learn.elkanNoto({ estimator: learn.gaussianNaiveBayes() }), positives),
   row('labelProportionClassifier', () => learn.labelProportionClassifier({ maxIterations: 20 }), proportioned, {
     // The last row of the weights is the bias of each class.
     sums: [scoreSum((p) => (p['weights'] as number[]).slice((p['d'] as number) * 2))],
   }),
-  row('multipleInstanceSvm', () => learn.multipleInstanceSvm(learn.gaussianNaiveBayes()), instances),
+  row('multipleInstanceSvm', () => learn.multipleInstanceSvm({ estimator: learn.gaussianNaiveBayes() }), instances),
   row('meanMapClassifier', () => learn.meanMapClassifier({ maxIterations: 20 }), proportioned, {
     sums: [scoreSum((p) => (p['weights'] as number[]).slice((p['d'] as number) * 2))],
   }),
@@ -496,7 +500,10 @@ const ROWS: readonly ChannelRow[] = [
   row(
     'stabilitySelection',
     () =>
-      learn.stabilitySelection({ selector: learn.selectKBest({ scoreFunc: learn.fRegression, k: 1 }), nSubsamples: 6 }),
+      learn.stabilitySelection({
+        estimator: learn.selectKBest({ scoreFunc: learn.fRegression, k: 1 }),
+        nSubsamples: 6,
+      }),
     wideValues,
     { queries: wideQueries, answers: {} },
   ),

@@ -248,7 +248,7 @@ describe('composites and their tapes', () => {
   })
 
   it('write one root run for a transformed-target regressor, whatever its parts', () => {
-    const fitted = transformedTargetRegressor({ regressor: dummyRegressor(), transformer: standardScaler() }).fit({
+    const fitted = transformedTargetRegressor({ estimator: dummyRegressor(), transformer: standardScaler() }).fit({
       x,
       y,
     })

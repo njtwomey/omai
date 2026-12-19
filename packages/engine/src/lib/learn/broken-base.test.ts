@@ -34,25 +34,25 @@ const endOf = (estimator: { fit: Estimator['fit'] }, data: LearnData): unknown =
 
 describe('a base estimator whose fit breaks down', () => {
   const wrappers: Readonly<Record<string, [{ fit: Estimator['fit'] }, LearnData]>> = {
-    selfTraining: [selfTraining(network), { x, y: partial }],
-    coTraining: [coTraining(network), { x, y: partial }],
-    triTraining: [triTraining(network), { x, y: partial }],
-    s3vm: [s3vm(network), { x, y: partial }],
-    coTeaching: [coTeaching(network), { x, y }],
-    elkanNoto: [elkanNoto(network), { x, y }],
+    selfTraining: [selfTraining({ estimator: network }), { x, y: partial }],
+    coTraining: [coTraining({ estimator: network }), { x, y: partial }],
+    triTraining: [triTraining({ estimator: network }), { x, y: partial }],
+    s3vm: [s3vm({ estimator: network }), { x, y: partial }],
+    coTeaching: [coTeaching({ estimator: network }), { x, y }],
+    elkanNoto: [elkanNoto({ estimator: network }), { x, y }],
     multipleInstanceSvm: [
-      multipleInstanceSvm(network),
+      multipleInstanceSvm({ estimator: network }),
       bagData(
         x,
         y.map((_, i) => Math.floor(i / 4)),
         { y: y.map((_, i) => Math.floor(i / 4) % 2) },
       ),
     ],
-    oneVsRest: [oneVsRest(network), { x, y }],
-    classifierChain: [classifierChain(network), { x, y: multi }],
-    rakel: [rakel(network), { x, y: multi }],
+    oneVsRest: [oneVsRest({ estimator: network }), { x, y }],
+    classifierChain: [classifierChain({ estimator: network }), { x, y: multi }],
+    rakel: [rakel({ estimator: network }), { x, y: multi }],
     multiOutputRegressor: [
-      multiOutputRegressor(mlpRegressor({ hidden: [4], optimiser: 'sgd', learningRate: 1, epochs: 5 })),
+      multiOutputRegressor({ estimator: mlpRegressor({ hidden: [4], optimiser: 'sgd', learningRate: 1, epochs: 5 }) }),
       { x, y: multi },
     ],
   }

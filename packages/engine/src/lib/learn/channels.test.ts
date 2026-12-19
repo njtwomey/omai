@@ -387,7 +387,7 @@ describeAlgorithmChannels([
     () =>
       Learn.coTeachingAlgorithm(
         { x: [[0], [1], [5], [6]], y: [0, 0, 1, 1] },
-        { base: gaussianNaiveBayes(), forgetRate: 0.25, rampRounds: 2, maxRounds: 4 },
+        { estimator: gaussianNaiveBayes(), forgetRate: 0.25, rampRounds: 2, maxRounds: 4 },
       ),
     coTeachingChannels,
     6,
@@ -427,7 +427,7 @@ describeAlgorithmChannels([
       Learn.selfPacedAlgorithm(
         { x: [[0], [0.2], [0.4], [5], [5.2], [5.4], [5.1]], y: [0, 0, 0, 1, 1, 1, 0] },
         {
-          base: gaussianNaiveBayes(),
+          estimator: gaussianNaiveBayes(),
           lambda0: 1,
           startFraction: 0.5,
           growth: 2,
@@ -443,7 +443,7 @@ describeAlgorithmChannels([
     () =>
       Learn.selfTrainingAlgorithm(
         { x: [[0], [0.2], [0.4], [5], [5.2], [5.4]], y: [0, -1, -1, 1, -1, -1] },
-        { base: gaussianNaiveBayes(), criterion: 'threshold', threshold: 0.75, kBest: 10, maxIterations: 10 },
+        { estimator: gaussianNaiveBayes(), criterion: 'threshold', threshold: 0.75, kBest: 10, maxIterations: 10 },
       ),
     selfTrainingChannels,
     10,
@@ -451,7 +451,7 @@ describeAlgorithmChannels([
   algorithmRow(
     () =>
       Learn.coTrainingAlgorithm(exSemi, {
-        base: gaussianNaiveBayes(),
+        estimator: gaussianNaiveBayes(),
         viewA: null,
         viewB: null,
         growth: 2,
@@ -466,7 +466,7 @@ describeAlgorithmChannels([
     () =>
       Learn.triTrainingAlgorithm(
         { x: [[0], [1], [2], [5], [6], [7]], y: [0, 0, -1, 1, 1, -1] },
-        { base: gaussianNaiveBayes(), maxRounds: 3 },
+        { estimator: gaussianNaiveBayes(), maxRounds: 3 },
       ),
     triTrainingChannels,
     10,
@@ -491,7 +491,7 @@ describeAlgorithmChannels([
       Learn.s3vmAlgorithm(
         { x: [[0], [1], [5], [6]], y: [0, -1, -1, 1] },
         {
-          base: svc({ kernel: 'linear' }),
+          estimator: svc({ kernel: 'linear' }),
           unlabelledWeight: 1,
           startWeight: 0.1,
           positiveFraction: null,
@@ -577,7 +577,7 @@ describeAlgorithmChannels([
   algorithmRow(
     () =>
       Learn.multipleInstanceAlgorithm(Learn.bagData([[0], [0.1], [3], [0.2]], [0, 0, 1, 1], { y: [0, 0, 1, 1] }), {
-        base: gaussianNaiveBayes(),
+        estimator: gaussianNaiveBayes(),
         mode: 'instance',
         maxIterations: 10,
       }),

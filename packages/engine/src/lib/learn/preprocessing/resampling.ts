@@ -8,7 +8,13 @@ import { OmaiError } from '../../base/index.ts'
 import { resolveKey } from '../../context/index.ts'
 import { NOTHING_TO_OBSERVE } from '../../estimator/bases/defined.ts'
 import type { NoChannels } from '../../estimator/bases/observable.ts'
-import { defineResampler, type ObservableResampler, observableResampler } from '../../estimator/bases/resampler.ts'
+import {
+  type ConfigurableResampler,
+  configurableResampler,
+  defineResampler,
+  type ObservableResampler,
+  observableResampler,
+} from '../../estimator/bases/resampler.ts'
 import type { LearnData } from '../../estimator/estimator.ts'
 import { type MatrixView, takeRows } from '../../estimator/validation.ts'
 import { beta, choice as drawChoice, foldIn, type Key, randint } from '../../random/index.ts'
@@ -128,7 +134,14 @@ export interface RandomUnderSamplerOptions extends RandomSamplerOptions {
  * toFlat(r.y) // => [0, 0, 1, 1]
  * ```
  */
-export function randomUnderSampler(options: RandomUnderSamplerOptions = {}): ObservableResampler<NoChannels> {
+export function randomUnderSampler(
+  options: RandomUnderSamplerOptions = {},
+): ConfigurableResampler<ObservableResampler<NoChannels>, RandomUnderSamplerOptions> {
+  return configurableResampler(randomUnderSamplerWith, options)
+}
+
+// The resampler for one set of options.
+function randomUnderSamplerWith(options: RandomUnderSamplerOptions): ObservableResampler<NoChannels> {
   return defineResampler({
     name: 'random-under-sampler',
     channels: NOTHING_TO_OBSERVE,
@@ -223,7 +236,14 @@ export function balancedBag(
  * toFlat(r.y) // => [0, 0, 0, 1, 1, 1]
  * ```
  */
-export function randomOverSampler(options: RandomSamplerOptions = {}): ObservableResampler<NoChannels> {
+export function randomOverSampler(
+  options: RandomSamplerOptions = {},
+): ConfigurableResampler<ObservableResampler<NoChannels>, RandomSamplerOptions> {
+  return configurableResampler(randomOverSamplerWith, options)
+}
+
+// The resampler for one set of options.
+function randomOverSamplerWith(options: RandomSamplerOptions): ObservableResampler<NoChannels> {
   return defineResampler({
     name: 'random-over-sampler',
     channels: NOTHING_TO_OBSERVE,
@@ -269,7 +289,14 @@ export interface SmoteOptions {
  * toFlat(r.y).filter((v) => v === 1).length // => 4
  * ```
  */
-export function smote(options: SmoteOptions = {}): ObservableResampler<NoChannels> {
+export function smote(
+  options: SmoteOptions = {},
+): ConfigurableResampler<ObservableResampler<NoChannels>, SmoteOptions> {
+  return configurableResampler(smoteWith, options)
+}
+
+// The resampler for one set of options.
+function smoteWith(options: SmoteOptions): ObservableResampler<NoChannels> {
   const k = options.kNeighbors ?? 5
   return defineResampler({
     name: 'smote',
@@ -362,7 +389,14 @@ export interface BorderlineSmoteOptions extends SmoteOptions {
  * toFlat(r.y).filter((v) => v === 1).length // => 7
  * ```
  */
-export function borderlineSmote(options: BorderlineSmoteOptions = {}): ObservableResampler<BorderlineSmoteChannels> {
+export function borderlineSmote(
+  options: BorderlineSmoteOptions = {},
+): ConfigurableResampler<ObservableResampler<BorderlineSmoteChannels>, BorderlineSmoteOptions> {
+  return configurableResampler(borderlineSmoteWith, options)
+}
+
+// The resampler for one set of options.
+function borderlineSmoteWith(options: BorderlineSmoteOptions): ObservableResampler<BorderlineSmoteChannels> {
   const k = options.kNeighbors ?? 5
   const mn = options.mNeighbors ?? 10
   const kind = options.kind ?? 'borderline-1'
@@ -479,7 +513,14 @@ export function adasynCounts(x: LearnData['x'], y: LearnData['y'] & {}, label: n
  * toFlat(r.y).length > 9 // => true
  * ```
  */
-export function adasyn(options: SmoteOptions = {}): ObservableResampler<AdasynChannels> {
+export function adasyn(
+  options: SmoteOptions = {},
+): ConfigurableResampler<ObservableResampler<AdasynChannels>, SmoteOptions> {
+  return configurableResampler(adasynWith, options)
+}
+
+// The resampler for one set of options.
+function adasynWith(options: SmoteOptions): ObservableResampler<AdasynChannels> {
   const k = options.kNeighbors ?? 5
   return observableResampler<AdasynChannels>({
     name: 'adasyn',
@@ -545,7 +586,14 @@ export function adasyn(options: SmoteOptions = {}): ObservableResampler<AdasynCh
  * Array.from(r.indices) // => [0, 2, 3, 4]
  * ```
  */
-export function tomekLinks(options: RandomSamplerOptions = {}): ObservableResampler<NoChannels> {
+export function tomekLinks(
+  options: RandomSamplerOptions = {},
+): ConfigurableResampler<ObservableResampler<NoChannels>, RandomSamplerOptions> {
+  return configurableResampler(tomekLinksWith, options)
+}
+
+// The resampler for one set of options.
+function tomekLinksWith(options: RandomSamplerOptions): ObservableResampler<NoChannels> {
   return defineResampler({
     name: 'tomek-links',
     channels: NOTHING_TO_OBSERVE,
@@ -592,7 +640,14 @@ export interface NearMissOptions extends RandomSamplerOptions {
  * Array.from(r.indices) // => [0, 1, 3, 4]
  * ```
  */
-export function nearMiss(options: NearMissOptions = {}): ObservableResampler<NearMissChannels> {
+export function nearMiss(
+  options: NearMissOptions = {},
+): ConfigurableResampler<ObservableResampler<NearMissChannels>, NearMissOptions> {
+  return configurableResampler(nearMissWith, options)
+}
+
+// The resampler for one set of options.
+function nearMissWith(options: NearMissOptions): ObservableResampler<NearMissChannels> {
   const version = options.version ?? 1
   const k = options.nNeighbors ?? 3
   const k3 = options.nNeighborsVer3 ?? 3

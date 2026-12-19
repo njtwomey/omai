@@ -20,7 +20,7 @@ const base = (): ReturnType<typeof kNeighboursClassifier> => kNeighboursClassifi
 
 describe('labelPowerset: pruned sets', () => {
   it('keeps every combination by default, as before', () => {
-    const f = labelPowerset(base()).fit({ x, y })
+    const f = labelPowerset({ estimator: base() }).fit({ x, y })
     expect(f.params.plan.combinations).toEqual([
       [0, 1, 0],
       [1, 0, 0],
@@ -33,7 +33,7 @@ describe('labelPowerset: pruned sets', () => {
   })
 
   it('prunes the combinations with fewer rows than minCount and drops their rows', () => {
-    const f = labelPowerset(base(), { minCount: 3 }).fit({ x, y })
+    const f = labelPowerset({ estimator: base(), minCount: 3 }).fit({ x, y })
     expect(f.params.plan.combinations).toEqual([
       [0, 1, 0],
       [1, 0, 0],
@@ -51,14 +51,14 @@ describe('labelPowerset: pruned sets', () => {
   })
 
   it('adds a pruned row back as the largest kept subsets of its labels, the most frequent first', () => {
-    const one = labelPowerset(base(), { minCount: 3, reintroduce: 1 }).fit({ x, y })
+    const one = labelPowerset({ estimator: base(), minCount: 3, reintroduce: 1 }).fit({ x, y })
     // Both rare rows hold both kept combinations (size 1, 10 rows each): the first in lexicographic order is taken.
     expect(one.params.plan.reintroducedRows).toBe(2)
     const memory = one.params.models[0] as unknown as { x: number[][]; codes: number[] }
     expect(memory?.x.length).toBe(22)
     const copies = memory?.x.filter((row) => row[0] === 2.5 || row[0] === 7.5) ?? []
     expect(copies.length).toBe(2)
-    const both = labelPowerset(base(), { minCount: 3, reintroduce: 5 }).fit({ x, y })
+    const both = labelPowerset({ estimator: base(), minCount: 3, reintroduce: 5 }).fit({ x, y })
     expect(both.params.plan.reintroducedRows).toBe(4)
     expect((both.params.models[0] as { x: number[][] }).x.length).toBe(24)
     // With the row at 2.5 back as combination [0, 1, 0] (the first of the tie), its neighbourhood now predicts it.
@@ -74,7 +74,7 @@ describe('labelPowerset: pruned sets', () => {
       [0, 0, 1],
     ]
     const xs = labels.map((_, i) => [i])
-    const f = labelPowerset(base(), { minCount: 3, reintroduce: 1 }).fit({ x: xs, y: labels })
+    const f = labelPowerset({ estimator: base(), minCount: 3, reintroduce: 1 }).fit({ x: xs, y: labels })
     expect(f.params.plan.combinations).toEqual([
       [1, 0, 0],
       [1, 1, 0],
@@ -89,8 +89,8 @@ describe('labelPowerset: pruned sets', () => {
   })
 
   it('refuses a minCount no combination reaches and bad knobs', () => {
-    expect(() => labelPowerset(base(), { minCount: 11 }).fit({ x, y })).toThrow(/fewer than minCount/)
-    expect(() => labelPowerset(base(), { minCount: 0 }).fit({ x, y })).toThrow(/minCount/)
-    expect(() => labelPowerset(base(), { reintroduce: -1 }).fit({ x, y })).toThrow(/reintroduce/)
+    expect(() => labelPowerset({ estimator: base(), minCount: 11 }).fit({ x, y })).toThrow(/fewer than minCount/)
+    expect(() => labelPowerset({ estimator: base(), minCount: 0 }).fit({ x, y })).toThrow(/minCount/)
+    expect(() => labelPowerset({ estimator: base(), reintroduce: -1 }).fit({ x, y })).toThrow(/reintroduce/)
   })
 })

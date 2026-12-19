@@ -102,7 +102,7 @@ const table: readonly (readonly [string, unknown, unknown])[] = [
   ],
   [
     'stabilitySelection',
-    stabilitySelection({ selector: selectKBest({ scoreFunc: fRegression, k: 2 }), nSubsamples: 5 }),
+    stabilitySelection({ estimator: selectKBest({ scoreFunc: fRegression, k: 2 }), nSubsamples: 5 }),
     regression,
   ],
   ['iterativeImputer', iterativeImputer({ imputationOrder: 'random', nNearestFeatures: 2 }), { x: holes }],

@@ -26,13 +26,16 @@ describe('self-paced learning', () => {
   })
 
   it('is the plain fit when every row is under the threshold', () => {
-    const f = selfPacedLearning(gaussianNaiveBayes(), { lambda0: 1e9, rounds: 2 }).fit({ x, y })
+    const f = selfPacedLearning({ estimator: gaussianNaiveBayes(), lambda0: 1e9, rounds: 2 }).fit({ x, y })
     const plain = gaussianNaiveBayes().fit({ x, y })
     expect(toFlat(f.predictProba?.(clean) as never)).toEqual(toFlat(plain.predictProba(clean)))
   })
 
   it('leaves the flipped labels out and does better on clean rows', () => {
-    const f = selfPacedLearning(gaussianNaiveBayes(), { startFraction: 0.6, growth: 1.2, rounds: 5 }).fit({ x, y })
+    const f = selfPacedLearning({ estimator: gaussianNaiveBayes(), startFraction: 0.6, growth: 1.2, rounds: 5 }).fit({
+      x,
+      y,
+    })
     const plain = gaussianNaiveBayes().fit({ x, y })
     const accuracy = (predicted: ReturnType<typeof plain.predict>): number =>
       accuracyScore(classes, toFlat(predicted)).estimate.value
@@ -43,7 +46,7 @@ describe('self-paced learning', () => {
   })
 
   it('records the threshold rising and more rows joining', () => {
-    const f = selfPacedLearning(gaussianNaiveBayes(), { rounds: 4, weighting: 'linear' })
+    const f = selfPacedLearning({ estimator: gaussianNaiveBayes(), rounds: 4, weighting: 'linear' })
       .withObservables({ fit: { 'solver/lambda': true, 'solver/selected': true, 'solver/weights': true } })
       .fit({ x, y })
     const lambda = toFlat(f.observed['solver/lambda'].values)
@@ -58,7 +61,10 @@ describe('self-paced learning', () => {
     const t = reshape(arange(30), [30, 1])
     const clean = sub(mul(arange(30), 2), 5)
     const spoiled = add(clean, where(greater(mod(arange(30), 10), 8), 200, 0))
-    const f = selfPacedLearning(linearModel(), { startFraction: 0.7, growth: 1.1, rounds: 4 }).fit({ x: t, y: spoiled })
+    const f = selfPacedLearning({ estimator: linearModel(), startFraction: 0.7, growth: 1.1, rounds: 4 }).fit({
+      x: t,
+      y: spoiled,
+    })
     expect(toFlat(f.predict([[40]]))[0]).toBeCloseTo(75, 6)
   })
 })

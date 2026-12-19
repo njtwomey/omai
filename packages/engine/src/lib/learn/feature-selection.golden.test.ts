@@ -35,7 +35,9 @@ learnGolden('feature selection against sklearn.feature_selection', 'learn/featur
   },
   mutualInfoClassif: ([x, y]) => ({ scores: mutualInfoClassif(x as Tensor, y as Tensor) }),
   mutualInfoRegression: ([x, y]) => ({ scores: mutualInfoRegression(x as Tensor, y as Tensor) }),
-  variance: ([x], p) => ({ support: mask(varianceThreshold(num(p, 'threshold')).fit({ x: x as Tensor }).support) }),
+  variance: ([x], p) => ({
+    support: mask(varianceThreshold({ threshold: num(p, 'threshold') }).fit({ x: x as Tensor }).support),
+  }),
   kBest: ([x, y], p) => ({
     support: mask(
       selectKBest({ scoreFunc: fRegression, k: num(p, 'k') }).fit({ x: x as Tensor, y: y as Tensor }).support,

@@ -272,7 +272,7 @@ function delegated(
 /** The hyperparameters of {@link selfTraining}. */
 export interface SelfTrainingHyper {
   /** The base classifier: it must give class probabilities. */
-  readonly base: Estimator
+  readonly estimator: Estimator
   /**
    * `threshold` adds the rows whose top probability exceeds `threshold`; `k_best` the `kBest` most confident;
    * `k_best_per_class` the `kBest` most confident of each predicted class.
@@ -332,7 +332,7 @@ export type SelfTrainingParams = SelfTrainingState & { readonly classes: number[
  * import { gaussianNaiveBayes, selfTrainingAlgorithm } from 'omai-engine/learn'
  * import { runAlgorithm } from 'omai-engine/trace'
  * const x = [[0], [0.2], [0.4], [5], [5.2], [5.4]]
- * const alg = selfTrainingAlgorithm({ x, y: [0, -1, -1, 1, -1, -1] }, { base: gaussianNaiveBayes(), criterion: 'threshold', threshold: 0.75, kBest: 10, maxIterations: 10 })
+ * const alg = selfTrainingAlgorithm({ x, y: [0, -1, -1, 1, -1, -1] }, { estimator: gaussianNaiveBayes(), criterion: 'threshold', threshold: 0.75, kBest: 10, maxIterations: 10 })
  * runAlgorithm(alg, { maxSteps: 10 }).state.labels // => [0, 0, 0, 1, 1, 1]
  * ```
  */
@@ -343,7 +343,7 @@ export function selfTrainingAlgorithm(
   const who = 'selfTraining'
   const { m, y } = readPartial(data, who, false)
   const fitOn = (labels: readonly number[], key: Key): Json =>
-    hyper.base.fit(relabelled(data, labelledRows(labels), labels), { key, explain: false }).params
+    hyper.estimator.fit(relabelled(data, labelledRows(labels), labels), { key, explain: false }).params
   const stopOf = (labels: readonly number[], round: number, added: number): PseudoLabelStop =>
     unlabelledRows(labels).length === 0
       ? 'all-labelled'
@@ -355,7 +355,7 @@ export function selfTrainingAlgorithm(
   return {
     name: 'self-training',
     config: {
-      base: hyper.base.name,
+      base: hyper.estimator.name,
       criterion: hyper.criterion,
       threshold: hyper.threshold,
       maxIterations: hyper.maxIterations,
@@ -380,7 +380,7 @@ export function selfTrainingAlgorithm(
     step: (s, ctx) => {
       const round = s.round + 1
       const rest = unlabelledRows(s.labels)
-      const fitted = hyper.base.revive(s.model)
+      const fitted = hyper.estimator.revive(s.model)
       // The rows the round chooses from are scored, and every row when the full confidence is asked for. best and top are
       // indexed by row: the predicted class (-1) and its probability (NaN) of a row not scored.
       const all = hyper.fullConfidence === true
@@ -429,7 +429,7 @@ export function selfTrainingAlgorithm(
         stop: stopOf(labels, round, chosen.length),
       }
     },
-    done: (s) => (brokenFit(hyper.base, s.model, data.x) ? 'diverged' : doneOf(s.stop)),
+    done: (s) => (brokenFit(hyper.estimator, s.model, data.x) ? 'diverged' : doneOf(s.stop)),
     reason: (s, _t, status) => (status === 'diverged' ? BROKEN_BASE : reasonOf(s.stop, hyper.maxIterations)),
     observe: (s): ObservationOf<SelfTrainingChannels> => ({
       metrics: {
@@ -446,7 +446,7 @@ const SELF_DEFAULTS = {
   threshold: 0.75,
   kBest: 10,
   maxIterations: 10,
-} as const satisfies Omit<SelfTrainingHyper, 'base'>
+} as const satisfies Omit<SelfTrainingHyper, 'estimator'>
 
 /** `selfTraining` with typed observables: nothing is recorded unless switched on. */
 export type SelfTrainingEstimator = ObservableEstimator<
@@ -474,16 +474,20 @@ export type SelfTrainingEstimator = ObservableEstimator<
  * import { gaussianNaiveBayes, selfTraining } from 'omai-engine/learn'
  * import { toFlat } from 'omai-engine/tensor'
  * const x = [[0], [0.2], [0.4], [5], [5.2], [5.4]]
- * const f = selfTraining(gaussianNaiveBayes()).fit({ x, y: [0, -1, -1, 1, -1, -1] })
+ * const f = selfTraining({ estimator: gaussianNaiveBayes() }).fit({ x, y: [0, -1, -1, 1, -1, -1] })
  * f.transduction // => [0, 0, 0, 1, 1, 1]
  * toFlat(f.predict([[0.1], [5.1]])) // => [0, 1]
  * ```
  */
-export function selfTraining<E extends Estimator>(
-  base: E,
-  hyper: Partial<Omit<SelfTrainingHyper, 'base'>> = {},
-): Holding<SelfTrainingEstimator, E, 'base'> {
-  const h: SelfTrainingHyper = { base, ...SELF_DEFAULTS, ...hyper }
+export function selfTraining<E extends Estimator>({
+  estimator: base,
+  ...hyper
+}: Partial<Omit<SelfTrainingHyper, 'estimator'>> & { readonly estimator: E }): Holding<
+  SelfTrainingEstimator,
+  E,
+  'estimator'
+> {
+  const h: SelfTrainingHyper = { estimator: base, ...SELF_DEFAULTS, ...hyper }
   return holding(
     observable<
       SelfTrainingHyper,
@@ -497,7 +501,7 @@ export function selfTraining<E extends Estimator>(
     >(
       {
         channels: { fit: SELF_TRAINING_FIT, predict: SELF_TRAINING_PREDICT },
-        chain: (p, c) => selfTrainingChain(c.base.revive(p.model)),
+        chain: (p, c) => selfTrainingChain(c.estimator.revive(p.model)),
         name: 'self-training',
         kind: 'classifier',
         defaults: h,
@@ -513,11 +517,11 @@ export function selfTraining<E extends Estimator>(
           classes: readPartial(data, 'selfTraining').classes,
           d: matrixView(data.x, 'selfTraining').d,
         }),
-        verbs: (p, c, chain) => delegated(c.base.revive(p.model), chain, p.d, p.labels, p.iter),
+        verbs: (p, c, chain) => delegated(c.estimator.revive(p.model), chain, p.d, p.labels, p.iter),
       },
       h,
     ),
-    'base',
+    'estimator',
     base,
   )
 }
@@ -543,7 +547,7 @@ function selfTrainingChain(f: Fitted): PseudoChain<SelfTrainingPredictChannels> 
 /** The hyperparameters of {@link coTraining}. */
 export interface CoTrainingHyper {
   /** The base classifier of both views (it must give class probabilities). */
-  readonly base: Estimator
+  readonly estimator: Estimator
   /** The columns of the first view (default the first half of the features). */
   readonly viewA: readonly number[] | null
   /** The columns of the second view (default the rest). */
@@ -602,7 +606,7 @@ function viewsOf(d: number, a: readonly number[] | null, b: readonly number[] | 
  * import { coTrainingAlgorithm, gaussianNaiveBayes } from 'omai-engine/learn'
  * import { runAlgorithm } from 'omai-engine/trace'
  * const x = [[0, 0], [0.2, 0.1], [0.1, 0.3], [5, 5], [5.2, 5.1], [5.1, 5.3]]
- * const alg = coTrainingAlgorithm({ x, y: [0, -1, -1, 1, -1, -1] }, { base: gaussianNaiveBayes(), viewA: null, viewB: null, growth: 2, pool: 10, threshold: 0.5, maxRounds: 5 })
+ * const alg = coTrainingAlgorithm({ x, y: [0, -1, -1, 1, -1, -1] }, { estimator: gaussianNaiveBayes(), viewA: null, viewB: null, growth: 2, pool: 10, threshold: 0.5, maxRounds: 5 })
  * runAlgorithm(alg, { maxSteps: 10 }).state.labels // => [0, 0, 0, 1, 1, 1]
  * ```
  */
@@ -622,7 +626,7 @@ export function coTrainingAlgorithm(
       [rows.length],
       'float64',
     )
-    return hyper.base.fit({ ...sub, y: yy }, { key, explain: false }).params
+    return hyper.estimator.fit({ ...sub, y: yy }, { key, explain: false }).params
   }
   const stopOf = (labels: readonly number[], round: number, added: number): PseudoLabelStop =>
     unlabelledRows(labels).length === 0
@@ -634,7 +638,7 @@ export function coTrainingAlgorithm(
           : 'running'
   return {
     name: 'co-training',
-    config: { base: hyper.base.name, growth: hyper.growth, pool: hyper.pool, maxRounds: hyper.maxRounds },
+    config: { base: hyper.estimator.name, growth: hyper.growth, pool: hyper.pool, maxRounds: hyper.maxRounds },
     schema: channelSchema(coTrainingChannels),
     init: (key) => {
       const labels = Array.from(y)
@@ -654,8 +658,8 @@ export function coTrainingAlgorithm(
     step: (s, ctx) => {
       const round = s.round + 1
       const pool = s.order.filter((i) => isUnlabelled(s.labels[i] ?? 0)).slice(0, hyper.pool)
-      const fa = hyper.base.revive(s.modelA)
-      const fb = hyper.base.revive(s.modelB)
+      const fa = hyper.estimator.revive(s.modelA)
+      const fb = hyper.estimator.revive(s.modelB)
       const pa = probaOf(fa, fromView(takeRows(views[0], pool)), who)
       const pb = probaOf(fb, fromView(takeRows(views[1], pool)), who)
       const classes = fa.classes ?? []
@@ -699,7 +703,8 @@ export function coTrainingAlgorithm(
       }
     },
     done: (s) =>
-      brokenFit(hyper.base, s.modelA, fromView(views[0])) || brokenFit(hyper.base, s.modelB, fromView(views[1]))
+      brokenFit(hyper.estimator, s.modelA, fromView(views[0])) ||
+      brokenFit(hyper.estimator, s.modelB, fromView(views[1]))
         ? 'diverged'
         : doneOf(s.stop),
     reason: (s, _t, status) => (status === 'diverged' ? BROKEN_BASE : reasonOf(s.stop, hyper.maxRounds)),
@@ -714,8 +719,8 @@ export function coTrainingAlgorithm(
  * combination), which the answers are read from.
  */
 function coChain(p: CoTrainingParams, h: CoTrainingHyper): PseudoChain<CoTrainingPredictChannels> {
-  const fa = h.base.revive(p.modelA)
-  const fb = h.base.revive(p.modelB)
+  const fa = h.estimator.revive(p.modelA)
+  const fb = h.estimator.revive(p.modelB)
   const classes = p.classes
   const viewsAt = (x: TensorLike) => {
     const m = matrixView(x, 'coTraining', { nFeatures: p.d })
@@ -779,7 +784,7 @@ function coVerbs(
     predict,
     predictProba: (x) => chain(x).answers.proba?.() as Tensor,
     score: accuracyOf(predict),
-    classes: h.base.revive(p.modelA).classes ?? p.classes,
+    classes: h.estimator.revive(p.modelA).classes ?? p.classes,
     nFeaturesIn: p.d,
     transduction: p.labels,
     labelledIter: p.iter,
@@ -793,7 +798,7 @@ const CO_DEFAULTS = {
   pool: 75,
   threshold: 0.5,
   maxRounds: 30,
-} as const satisfies Omit<CoTrainingHyper, 'base'>
+} as const satisfies Omit<CoTrainingHyper, 'estimator'>
 
 /** `coTraining` with typed observables: nothing is recorded unless switched on. */
 export type CoTrainingEstimator = ObservableEstimator<
@@ -821,15 +826,19 @@ export type CoTrainingEstimator = ObservableEstimator<
  * import { coTraining, gaussianNaiveBayes } from 'omai-engine/learn'
  * import { toFlat } from 'omai-engine/tensor'
  * const x = [[0, 0], [0.2, 0.1], [0.1, 0.3], [0.3, 0.2], [5, 5], [5.2, 5.1], [5.1, 5.3], [5.3, 5.2]]
- * const f = coTraining(gaussianNaiveBayes(), { growth: 2 }).fit({ x, y: [0, 0, -1, -1, 1, 1, -1, -1] })
+ * const f = coTraining({ estimator: gaussianNaiveBayes(), growth: 2 }).fit({ x, y: [0, 0, -1, -1, 1, 1, -1, -1] })
  * toFlat(f.predict([[0.1, 0.1], [5.1, 5.2]])) // => [0, 1]
  * ```
  */
-export function coTraining<E extends Estimator>(
-  base: E,
-  hyper: Partial<Omit<CoTrainingHyper, 'base'>> = {},
-): Holding<CoTrainingEstimator, E, 'base'> {
-  const h: CoTrainingHyper = { base, ...CO_DEFAULTS, ...hyper }
+export function coTraining<E extends Estimator>({
+  estimator: base,
+  ...hyper
+}: Partial<Omit<CoTrainingHyper, 'estimator'>> & { readonly estimator: E }): Holding<
+  CoTrainingEstimator,
+  E,
+  'estimator'
+> {
+  const h: CoTrainingHyper = { estimator: base, ...CO_DEFAULTS, ...hyper }
   return holding(
     observable<
       CoTrainingHyper,
@@ -863,7 +872,7 @@ export function coTraining<E extends Estimator>(
       },
       h,
     ),
-    'base',
+    'estimator',
     base,
   )
 }
@@ -874,7 +883,7 @@ export function coTraining<E extends Estimator>(
 /** The hyperparameters of {@link triTraining}. */
 export interface TriTrainingHyper {
   /** The base classifier of all three members. */
-  readonly base: Estimator
+  readonly estimator: Estimator
   readonly maxRounds: number
 }
 
@@ -913,7 +922,7 @@ export type TriTrainingParams = TriTrainingState & {
  * @example
  * ```ts
  * import { gaussianNaiveBayes, triTrainingAlgorithm } from 'omai-engine/learn'
- * triTrainingAlgorithm({ x: [[0], [1], [2]], y: [0, 1, -1] }, { base: gaussianNaiveBayes(), maxRounds: 3 }).name // => 'tri-training'
+ * triTrainingAlgorithm({ x: [[0], [1], [2]], y: [0, 1, -1] }, { estimator: gaussianNaiveBayes(), maxRounds: 3 }).name // => 'tri-training'
  * ```
  */
 export function triTrainingAlgorithm(
@@ -931,11 +940,11 @@ export function triTrainingAlgorithm(
     const rows = [...rowsL.map((r) => lab[r] ?? 0), ...pseudo.map((p) => unl[p.u] ?? 0)]
     const labels = [...rowsL.map(labelOf), ...pseudo.map((p) => p.label)]
     const sub = takeData(data, rows)
-    return hyper.base.fit({ ...sub, y: rowsTensor(labels, [rows.length]) }, { key, explain: false }).params
+    return hyper.estimator.fit({ ...sub, y: rowsTensor(labels, [rows.length]) }, { key, explain: false }).params
   }
   return {
     name: 'tri-training',
-    config: { base: hyper.base.name, maxRounds: hyper.maxRounds },
+    config: { base: hyper.estimator.name, maxRounds: hyper.maxRounds },
     schema: channelSchema(triTrainingChannels),
     init: (key) => {
       const allRows = lab.map((_, r) => r)
@@ -958,7 +967,7 @@ export function triTrainingAlgorithm(
     },
     step: (s, ctx) => {
       const round = s.round + 1
-      const fits = s.models.map((p) => hyper.base.revive(p))
+      const fits = s.models.map((p) => hyper.estimator.revive(p))
       const onL = fits.map((f) => predicted(f, xl))
       const onU = fits.map((f) => predicted(f, xu))
       const models = [...s.models]
@@ -1018,7 +1027,7 @@ export function triTrainingAlgorithm(
         stop: updated === 0 ? 'no-change' : round >= hyper.maxRounds ? 'max-iter' : 'running',
       }
     },
-    done: (s) => (s.models.some((model) => brokenFit(hyper.base, model, data.x)) ? 'diverged' : doneOf(s.stop)),
+    done: (s) => (s.models.some((model) => brokenFit(hyper.estimator, model, data.x)) ? 'diverged' : doneOf(s.stop)),
     reason: (s, _t, status) => (status === 'diverged' ? BROKEN_BASE : reasonOf(s.stop, hyper.maxRounds)),
     observe: (s): ObservationOf<TriTrainingChannels> => ({
       metrics: {
@@ -1033,7 +1042,7 @@ export function triTrainingAlgorithm(
 
 /** The three members: their votes, their mean probability where the base has one, and the majority vote. */
 function triVoting(p: { readonly models: readonly Json[]; readonly classes: readonly number[] }, h: TriTrainingHyper) {
-  const fits = p.models.map((q) => h.base.revive(q))
+  const fits = p.models.map((q) => h.estimator.revive(q))
   const classes = p.classes
   const canProba = fits.every((f) => f.predictProba !== undefined)
   const votesAt = (x: TensorLike) => fits.map((f) => predicted(f, x))
@@ -1143,15 +1152,19 @@ export type TriTrainingEstimator = ObservableEstimator<
  * import { gaussianNaiveBayes, triTraining } from 'omai-engine/learn'
  * import { toFlat } from 'omai-engine/tensor'
  * const x = [[0], [0.1], [0.2], [0.3], [5], [5.1], [5.2], [5.3]]
- * const f = triTraining(gaussianNaiveBayes()).fit({ x, y: [0, 0, -1, -1, 1, 1, -1, -1] })
+ * const f = triTraining({ estimator: gaussianNaiveBayes() }).fit({ x, y: [0, 0, -1, -1, 1, 1, -1, -1] })
  * toFlat(f.predict([[0.15], [5.15]])) // => [0, 1]
  * ```
  */
-export function triTraining<E extends Estimator>(
-  base: E,
-  hyper: Partial<Omit<TriTrainingHyper, 'base'>> = {},
-): Holding<TriTrainingEstimator, E, 'base'> {
-  const h: TriTrainingHyper = { base, maxRounds: 30, ...hyper }
+export function triTraining<E extends Estimator>({
+  estimator: base,
+  ...hyper
+}: Partial<Omit<TriTrainingHyper, 'estimator'>> & { readonly estimator: E }): Holding<
+  TriTrainingEstimator,
+  E,
+  'estimator'
+> {
+  const h: TriTrainingHyper = { estimator: base, maxRounds: 30, ...hyper }
   return holding(
     observable<
       TriTrainingHyper,
@@ -1188,7 +1201,7 @@ export function triTraining<E extends Estimator>(
       },
       h,
     ),
-    'base',
+    'estimator',
     base,
   )
 }
@@ -2097,7 +2110,7 @@ export function laplacianRlsRegressor(hyper: Partial<LaplacianRlsHyper> = {}): L
 /** The hyperparameters of {@link s3vm}. */
 export interface S3vmHyper {
   /** The base binary classifier: it must accept sample weights (the weight scales C per row) and give a decision function. */
-  readonly base: Estimator
+  readonly estimator: Estimator
   /** The weight of the unlabelled rows' margin violations at the end, relative to the labelled rows' (Joachims' C*). */
   readonly unlabelledWeight: number
   /** The weight they start at, doubled whenever no pair of labels is left to switch. */
@@ -2175,7 +2188,7 @@ export const s3vmChannels: ChannelTable<S3vmChannels> = {
  * ```ts
  * import { s3vmAlgorithm } from 'omai-engine/learn'
  * import { svc } from 'omai-engine/svm'
- * const alg = s3vmAlgorithm({ x: [[0], [1], [5], [6]], y: [0, -1, -1, 1] }, { base: svc({ kernel: 'linear' }), unlabelledWeight: 1, startWeight: 0.1, positiveFraction: null, maxIterations: 50 })
+ * const alg = s3vmAlgorithm({ x: [[0], [1], [5], [6]], y: [0, -1, -1, 1] }, { estimator: svc({ kernel: 'linear' }), unlabelledWeight: 1, startWeight: 0.1, positiveFraction: null, maxIterations: 50 })
  * alg.name // => 's3vm'
  * ```
  */
@@ -2194,7 +2207,7 @@ export function s3vmAlgorithm(data: LearnData, hyper: S3vmHyper): Algorithm<S3vm
     const w = Float64Array.from({ length: n }, (_, i) => (given[i] === -1 ? weight : 1))
     const rows = weight > 0 ? Array.from({ length: n }, (_, i) => i) : lab
     const sub = takeData({ ...data, weights: rowsTensor(w, [n]) }, rows)
-    return hyper.base.fit(
+    return hyper.estimator.fit(
       {
         ...sub,
         y: rowsTensor(
@@ -2206,7 +2219,7 @@ export function s3vmAlgorithm(data: LearnData, hyper: S3vmHyper): Algorithm<S3vm
     ).params
   }
   const slacks = (model: Json, codes: readonly number[]): Float64Array => {
-    const f = confidence(hyper.base.revive(model), xAll)
+    const f = confidence(hyper.estimator.revive(model), xAll)
     return Float64Array.from(f, (v, i) => Math.max(0, 1 - (codes[i] === 1 ? v : -v)))
   }
   const sums = (xi: Float64Array): { readonly lab: number; readonly unl: number } => ({
@@ -2216,7 +2229,7 @@ export function s3vmAlgorithm(data: LearnData, hyper: S3vmHyper): Algorithm<S3vm
   return {
     name: 's3vm',
     config: {
-      base: hyper.base.name,
+      base: hyper.estimator.name,
       unlabelledWeight: hyper.unlabelledWeight,
       startWeight: hyper.startWeight,
       rows: n,
@@ -2228,7 +2241,7 @@ export function s3vmAlgorithm(data: LearnData, hyper: S3vmHyper): Algorithm<S3vm
         0,
         foldIn(key, 0),
       )
-      const f = confidence(hyper.base.revive(supervised), tensorOfRows(m, unl))
+      const f = confidence(hyper.estimator.revive(supervised), tensorOfRows(m, unl))
       const positives = Math.round(fraction * unl.length)
       const order = unl.map((_, r) => r).sort((a, b) => (f[b] ?? 0) - (f[a] ?? 0) || a - b)
       const codes = Array.from(given, (c) => Math.max(0, c))
@@ -2269,7 +2282,7 @@ export function s3vmAlgorithm(data: LearnData, hyper: S3vmHyper): Algorithm<S3vm
       return { codes, weight, model, switches, slackLabelled: sm.lab, slackUnlabelled: sm.unl, stop: 'running' }
     },
     done: (s, t) =>
-      brokenFit(hyper.base, s.model, data.x)
+      brokenFit(hyper.estimator, s.model, data.x)
         ? 'diverged'
         : s.stop === 'converged'
           ? 'converged'
@@ -2320,16 +2333,16 @@ export type S3vmEstimator = ObservableEstimator<
  * ```ts
  * import { s3vm } from 'omai-engine/learn'
  * import { svc } from 'omai-engine/svm'
- * const f = s3vm(svc({ kernel: 'linear', C: 10 })).fit({ x: [[0], [0.5], [1], [5], [5.5], [6]], y: [0, -1, -1, -1, -1, 1] })
+ * const f = s3vm({ estimator: svc({ kernel: 'linear', C: 10 }) }).fit({ x: [[0], [0.5], [1], [5], [5.5], [6]], y: [0, -1, -1, -1, -1, 1] })
  * f.transduction // => [0, 0, 0, 1, 1, 1]
  * ```
  */
-export function s3vm<E extends Estimator>(
-  base: E,
-  hyper: Partial<Omit<S3vmHyper, 'base'>> = {},
-): Holding<S3vmEstimator, E, 'base'> {
+export function s3vm<E extends Estimator>({
+  estimator: base,
+  ...hyper
+}: Partial<Omit<S3vmHyper, 'estimator'>> & { readonly estimator: E }): Holding<S3vmEstimator, E, 'estimator'> {
   const h: S3vmHyper = {
-    base,
+    estimator: base,
     unlabelledWeight: 1,
     startWeight: 0.01,
     positiveFraction: null,
@@ -2349,7 +2362,7 @@ export function s3vm<E extends Estimator>(
     >(
       {
         channels: { fit: S3VM_FIT, predict: S3VM_PREDICT },
-        chain: (p, c) => s3vmChain(c.base.revive(p.model)),
+        chain: (p, c) => s3vmChain(c.estimator.revive(p.model)),
         name: 's3vm',
         kind: 'classifier',
         defaults: h,
@@ -2361,7 +2374,7 @@ export function s3vm<E extends Estimator>(
         maxSteps: (c) => c.maxIterations + 1,
         params: (s, data) => ({ ...s, classes: readPartial(data, 's3vm').classes, d: matrixView(data.x, 's3vm').d }),
         verbs: (p, c, chain) => {
-          const f = c.base.revive(p.model)
+          const f = c.estimator.revive(p.model)
           const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
           return {
             predict,
@@ -2376,7 +2389,7 @@ export function s3vm<E extends Estimator>(
       },
       h,
     ),
-    'base',
+    'estimator',
     base,
   )
 }

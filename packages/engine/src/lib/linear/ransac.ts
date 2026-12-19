@@ -36,7 +36,8 @@ import { linearModel } from './model.ts'
 /** The hyperparameters of {@link ransacRegressor}. */
 export interface RansacRegressorHyper {
   /** The regression estimator fitted to samples and, at the end, to the inliers (default ordinary least squares). */
-  readonly base: Estimator
+  /** The base regression estimator. */
+  readonly estimator: Estimator
   /** Rows per minimal sample (default `null`: one more than the features, as scikit-learn). */
   readonly minSamples: number | null
   /** A row is an inlier when its absolute residual is at most this; `'mad'` is the median absolute deviation of y (scikit-learn's default). */
@@ -73,7 +74,7 @@ export interface RansacRegressorVerbs {
 type Trial = { readonly params: Json | null; readonly residuals: readonly number[] }
 
 const defaultsOf = (): RansacRegressorHyper => ({
-  base: linearModel({ family: 'gaussian' }) as unknown as Estimator,
+  estimator: linearModel({ family: 'gaussian' }) as unknown as Estimator,
   minSamples: null,
   residualThreshold: 'mad',
   maxTrials: 100,
@@ -118,7 +119,7 @@ function ransacChain(p: RansacRegressorParams, fitted: Fitted): Chain<RegressorA
  * is drawn with near certainty after a few tens of trials. A session adds one trial per step (`solver/inliers`,
  * `solver/trialInliers`, `solver/sample`, `solver/consensus`). It takes a `key`.
  *
- * @param hyper - `base`, `minSamples`, `residualThreshold` (a number or `'mad'`), `maxTrials`, `stopProbability`.
+ * @param hyper - `estimator` (the base), `minSamples`, `residualThreshold` (a number or `'mad'`), `maxTrials`, `stopProbability`.
  * @returns The estimator.
  * @throws OmaiError with code `convergence` when no trial has any inlier, `value` for `minSamples` outside [1, n].
  * @index estimator RANSAC regression of a base estimator on random minimal samples.
@@ -134,7 +135,7 @@ function ransacChain(p: RansacRegressorParams, fitted: Fitted): Chain<RegressorA
  * ```
  */
 export function ransacRegressor<E extends Estimator = Estimator>(
-  hyper: Partial<RansacRegressorHyper> & { readonly base?: E } = {},
+  hyper: Partial<RansacRegressorHyper> & { readonly estimator?: E } = {},
 ): Holding<
   LinearEstimator<
     RansacRegressorHyper,
@@ -145,7 +146,7 @@ export function ransacRegressor<E extends Estimator = Estimator>(
     MaybeLinearPredictChannels
   >,
   E,
-  'base'
+  'estimator'
 > {
   return holding(
     observable<
@@ -184,7 +185,7 @@ export function ransacRegressor<E extends Estimator = Estimator>(
           if (s.bestInliers.length === 0 && s.trials > 0)
             throw new OmaiError('convergence', 'ransacRegressor: no trial found any inlier (raise the threshold)')
           const consensus = s.trials === 0 ? Array.from(toFlat(arange(n))) : s.bestInliers
-          const fitted = h.base.fit(takeData(data, consensus), { explain: false })
+          const fitted = h.estimator.fit(takeData(data, consensus), { explain: false })
           const members = new Set(consensus)
           const reported = fitted.params as { coef?: unknown; intercept?: unknown }
           return {
@@ -196,10 +197,10 @@ export function ransacRegressor<E extends Estimator = Estimator>(
             threshold,
           }
         },
-        chain: (p, h) => ransacChain(p, h.base.revive(p.model) as Fitted),
+        chain: (p, h) => ransacChain(p, h.estimator.revive(p.model) as Fitted),
         channels: { fit: RANSAC_FIT, predict: MAYBE_LINEAR_PREDICT },
         verbs: (p, h, chain) => {
-          const fitted = h.base.revive(p.model) as Fitted
+          const fitted = h.estimator.revive(p.model) as Fitted
           const predict = fitted.predict
           if (predict === undefined) throw new OmaiError('value', 'ransacRegressor: the base estimator has no predict')
           const base = {
@@ -215,8 +216,8 @@ export function ransacRegressor<E extends Estimator = Estimator>(
       },
       { ...defaultsOf(), ...hyper },
     ),
-    'base',
-    hyper.base,
+    'estimator',
+    hyper.estimator,
   )
 }
 
@@ -240,7 +241,7 @@ function trialModel(data: LearnData, h: RansacRegressorHyper, y: Float64Array): 
   return {
     fit: (rows) => {
       try {
-        const fitted = h.base.fit(takeData(data, rows), { explain: false })
+        const fitted = h.estimator.fit(takeData(data, rows), { explain: false })
         if (fitted.predict === undefined)
           throw new OmaiError('value', 'ransacRegressor: the base estimator has no predict')
         return { params: fitted.params, residuals: Array.from(toFlat(sub(asTensor(y), fitted.predict(data.x)))) }

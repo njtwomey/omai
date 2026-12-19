@@ -1747,7 +1747,7 @@ function elkanNotoChain(p: ElkanNotoParams, base: Estimator): Chain<ClassifierAn
 
 /** `elkanNoto` with typed observables: nothing is recorded unless switched on. */
 export type ElkanNotoEstimator = ObservableEstimator<
-  { readonly base: Estimator; readonly holdout: number },
+  { readonly estimator: Estimator; readonly holdout: number },
   ElkanNotoState,
   ElkanNotoParams,
   ElkanNotoVerbs,
@@ -1771,15 +1771,15 @@ export type ElkanNotoEstimator = ObservableEstimator<
  * import { elkanNoto, gaussianNaiveBayes } from 'omai-engine/learn'
  * const x = [[2], [2.5], [3], [3.2], [2.8], [-2], [-2.5], [-3], [2.2], [-2.2]]
  * const y = [1, 1, 1, 1, 0, 0, 0, 0, 0, 0]
- * const f = elkanNoto(gaussianNaiveBayes(), { holdout: 0.25 }).fit({ x, y })
+ * const f = elkanNoto({ estimator: gaussianNaiveBayes(), holdout: 0.25 }).fit({ x, y })
  * f.prior > 0 && f.prior < 1 // => true
  * ```
  */
-export function elkanNoto<E extends Estimator>(
-  base: E,
-  hyper: { readonly holdout?: number } = {},
-): Holding<ElkanNotoEstimator, E, 'base'> {
-  const h = { base, holdout: hyper.holdout ?? 0.2 }
+export function elkanNoto<E extends Estimator>({
+  estimator: base,
+  ...hyper
+}: { readonly holdout?: number } & { readonly estimator: E }): Holding<ElkanNotoEstimator, E, 'estimator'> {
+  const h = { estimator: base, holdout: hyper.holdout ?? 0.2 }
   type H = typeof h
   return holding(
     observable<
@@ -1794,7 +1794,7 @@ export function elkanNoto<E extends Estimator>(
     >(
       {
         channels: { fit: ELKAN_NOTO_FIT, predict: ELKAN_NOTO_PREDICT },
-        chain: (p, c) => elkanNotoChain(p, c.base),
+        chain: (p, c) => elkanNotoChain(p, c.estimator),
         name: 'elkan-noto',
         kind: 'classifier',
         defaults: h,
@@ -1803,7 +1803,7 @@ export function elkanNoto<E extends Estimator>(
           const n = y.length
           return {
             name: 'elkan-noto',
-            config: { base: c.base.name, holdout: c.holdout },
+            config: { base: c.estimator.name, holdout: c.holdout },
             schema: channels({
               metrics: {
                 labelFrequency: { description: 'c: the mean score of the held-out labelled positives' },
@@ -1839,10 +1839,10 @@ export function elkanNoto<E extends Estimator>(
                   'float64',
                 )
                 // The base's run nests under this one, and its end is the end of this fit (the rest is closed form).
-                const fitted = c.base.fit({ ...sub, y: labels }, innerFitOptions({}, ctx.key, ctx.run))
+                const fitted = c.estimator.fit({ ...sub, y: labels }, innerFitOptions({}, ctx.key, ctx.run))
                 return { ...s, stage: 1, model: fitted.params, end: fittedEnd(fitted) ?? null }
               }
-              const f = c.base.revive(s.model)
+              const f = c.estimator.revive(s.model)
               const pr = Float64Array.from(
                 toFlat((f.predictProba as NonNullable<typeof f.predictProba>)(takeData(data, s.held).x)),
               )
@@ -1854,7 +1854,7 @@ export function elkanNoto<E extends Estimator>(
             },
             done: (s) => {
               if (s.stage !== 2) return undefined
-              if (brokenFit(c.base, s.model, data.x)) return 'diverged'
+              if (brokenFit(c.estimator, s.model, data.x)) return 'diverged'
               return membersEnd([s.end ?? undefined], 'base')?.status ?? 'completed'
             },
             reason: (s, _t, status) =>
@@ -1887,7 +1887,7 @@ export function elkanNoto<E extends Estimator>(
       },
       h,
     ),
-    'base',
+    'estimator',
     base,
   )
 }
@@ -2332,7 +2332,7 @@ export function meanMapClassifier(hyper: Partial<MeanMapHyper> = {}): MeanMapEst
 /** The hyperparameters of {@link multipleInstanceSvm}. */
 export interface MultipleInstanceHyper {
   /** The base binary classifier with a decision function (e.g. an SVM of `omai-engine/svm`). */
-  readonly base: Estimator
+  readonly estimator: Estimator
   /** `instance` (mi-SVM): every instance of a positive bag starts positive and is relabelled by the margin; `bag` (MI-SVM): one representative per positive bag, the most positive instance. */
   readonly mode: 'instance' | 'bag'
   readonly maxIterations: number
@@ -2378,7 +2378,7 @@ export interface MultipleInstanceVerbs {
  * ```ts
  * import { bagData, gaussianNaiveBayes, multipleInstanceAlgorithm } from 'omai-engine/learn'
  * const data = bagData([[0], [0.1], [3], [0.2]], [0, 0, 1, 1], { y: [0, 0, 1, 1] })
- * multipleInstanceAlgorithm(data, { base: gaussianNaiveBayes(), mode: 'instance', maxIterations: 10 }).name // => 'multiple-instance-instance'
+ * multipleInstanceAlgorithm(data, { estimator: gaussianNaiveBayes(), mode: 'instance', maxIterations: 10 }).name // => 'multiple-instance-instance'
  * ```
  */
 export function multipleInstanceAlgorithm(
@@ -2407,7 +2407,7 @@ export function multipleInstanceAlgorithm(
   const fitOn = (selected: readonly number[], key: Key): Json => {
     const rows = trainingRows(selected)
     const labels = rows.map((i) => (y[i] === 1 && selected[i] === 1 ? 1 : 0))
-    return hyper.base.fit(
+    return hyper.estimator.fit(
       { ...takeData(data, rows), y: fromStorage(Float64Array.from(labels), [rows.length], 'float64') },
       { key, explain: false },
     ).params
@@ -2415,7 +2415,7 @@ export function multipleInstanceAlgorithm(
   const x = fromStorageView(m)
   return {
     name: `multiple-instance-${hyper.mode}`,
-    config: { base: hyper.base.name, mode: hyper.mode, instances: m.n, bags: members.size },
+    config: { base: hyper.estimator.name, mode: hyper.mode, instances: m.n, bags: members.size },
     schema: channelSchema(multipleInstanceChannels),
     init: (key) => {
       const selected = new Array<number>(m.n).fill(0)
@@ -2436,7 +2436,7 @@ export function multipleInstanceAlgorithm(
       return { selected, model: fitOn(selected, foldIn(key, 0)), changes: 0, iter: 0 }
     },
     step: (s, ctx) => {
-      const f = confidence(hyper.base.revive(s.model), x)
+      const f = confidence(hyper.estimator.revive(s.model), x)
       const selected = [...s.selected]
       let changes = 0
       for (const [, rows] of positiveBags) {
@@ -2458,7 +2458,7 @@ export function multipleInstanceAlgorithm(
       }
     },
     done: (s) =>
-      brokenFit(hyper.base, s.model, x)
+      brokenFit(hyper.estimator, s.model, x)
         ? 'diverged'
         : s.iter > 0 && s.changes === 0
           ? 'converged'
@@ -2530,15 +2530,19 @@ export type MultipleInstanceEstimator = ObservableEstimator<
  * import { bagData, gaussianNaiveBayes, multipleInstanceSvm } from 'omai-engine/learn'
  * const x = [[-2], [-2.2], [-1.8], [2], [-1.9], [-2.1], [2.2], [-2]]
  * const data = bagData(x, [0, 0, 1, 1, 2, 2, 3, 3], { y: [0, 0, 1, 1, 0, 0, 1, 1] })
- * const f = multipleInstanceSvm(gaussianNaiveBayes()).fit(data)
+ * const f = multipleInstanceSvm({ estimator: gaussianNaiveBayes() }).fit(data)
  * f.classes // => [0, 1]
  * ```
  */
-export function multipleInstanceSvm<E extends Estimator>(
-  base: E,
-  hyper: Partial<Omit<MultipleInstanceHyper, 'base'>> = {},
-): Holding<MultipleInstanceEstimator, E, 'base'> {
-  const h: MultipleInstanceHyper = { base, mode: 'instance', maxIterations: 30, ...hyper }
+export function multipleInstanceSvm<E extends Estimator>({
+  estimator: base,
+  ...hyper
+}: Partial<Omit<MultipleInstanceHyper, 'estimator'>> & { readonly estimator: E }): Holding<
+  MultipleInstanceEstimator,
+  E,
+  'estimator'
+> {
+  const h: MultipleInstanceHyper = { estimator: base, mode: 'instance', maxIterations: 30, ...hyper }
   return holding(
     observable<
       MultipleInstanceHyper,
@@ -2552,7 +2556,7 @@ export function multipleInstanceSvm<E extends Estimator>(
     >(
       {
         channels: { fit: MULTIPLE_INSTANCE_FIT, predict: MULTIPLE_INSTANCE_PREDICT },
-        chain: (p, c) => instanceChain(c.base.revive(p.model)),
+        chain: (p, c) => instanceChain(c.estimator.revive(p.model)),
         name: 'multiple-instance-svm',
         kind: 'classifier',
         defaults: h,
@@ -2594,7 +2598,7 @@ export function multipleInstanceSvm<E extends Estimator>(
       },
       h,
     ),
-    'base',
+    'estimator',
     base,
   )
 }

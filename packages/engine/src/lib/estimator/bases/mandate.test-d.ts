@@ -63,7 +63,7 @@ describe('a model given to a wrapper', () => {
     // @ts-expect-error nor a search
     gridSearchCV(bare, {}, data)
     // @ts-expect-error nor a meta-estimator
-    oneVsRest(bare)
+    oneVsRest({ estimator: bare })
   })
 
   it('keeps its channels, with their types, on every model the wrapper fitted', () => {

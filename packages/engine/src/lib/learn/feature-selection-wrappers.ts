@@ -973,7 +973,7 @@ function sequentialLoop(
 /** Options of {@link stabilitySelection}. */
 export interface StabilityOptions {
   /** A selector (its fitted `support` is read) or an estimator (features with importance above `eps` count as selected). */
-  readonly selector: Estimator
+  readonly estimator: Estimator
   /** Subsamples (default 100), each of half the rows without replacement. */
   readonly nSubsamples?: number
   /** Keep features selected in at least this fraction of the subsamples (default 0.6). */
@@ -990,7 +990,7 @@ export type StabilityParams = { readonly support: boolean[]; readonly frequencie
  * half-size subsamples and keep the features selected in at least `threshold` of them, which controls the expected
  * number of false selections. A traced algorithm with one step per subsample.
  *
- * @param options - selector, nSubsamples, threshold and eps.
+ * @param options - estimator (the selector), nSubsamples, threshold and eps.
  * @returns The estimator.
  * @index estimator Feature selection stable across subsamples.
  * @example
@@ -998,11 +998,11 @@ export type StabilityParams = { readonly support: boolean[]; readonly frequencie
  * import { selectKBest, fRegression, stabilitySelection } from 'omai-engine/learn'
  * const x = Array.from({ length: 40 }, (_, i) => [i, Math.sin(7 * i), (i * 13) % 7])
  * const y = x.map(([a]) => a)
- * stabilitySelection({ selector: selectKBest({ scoreFunc: fRegression, k: 1 }), nSubsamples: 20 }).fit({ x, y }).support // => [true, false, false]
+ * stabilitySelection({ estimator: selectKBest({ scoreFunc: fRegression, k: 1 }), nSubsamples: 20 }).fit({ x, y }).support // => [true, false, false]
  * ```
  */
 export function stabilitySelection<E extends Estimator>(
-  options: StabilityOptions & { readonly selector: E },
+  options: StabilityOptions & { readonly estimator: E },
 ): Holding<
   SteppedEstimator<
     StabilityOptions & Readonly<Record<string, unknown>>,
@@ -1013,7 +1013,7 @@ export function stabilitySelection<E extends Estimator>(
     NoChannels
   >,
   E,
-  'selector'
+  'estimator'
 > {
   const plain: StabilityOptions = options
   const given = plain as StabilityOptions & Readonly<Record<string, unknown>>
@@ -1085,8 +1085,8 @@ export function stabilitySelection<E extends Estimator>(
       },
       given,
     ),
-    'selector',
-    options.selector,
+    'estimator',
+    options.estimator,
   )
 }
 
@@ -1121,12 +1121,12 @@ function stabilityLoop(
   const key = resolveKey(fitOptions, 'stabilitySelection')
   const algorithm: Algorithm<StabilityState> = {
     name: 'stability-selection',
-    config: { selector: h.selector.name, nSubsamples: b },
+    config: { selector: h.estimator.name, nSubsamples: b },
     init: () => ({ done: 0, counts: toFlat(zeros([m.d])), rows: null, selected: [] }),
     step: (s, ctx) => {
       const drawn = subsample(foldIn(ctx.key, 1), m.n, half)
       const rows = toFlat(drawn)
-      const fitted = h.selector.fit(takeData(data, rows), innerFitOptions(fitOptions, foldIn(ctx.key, 0), ctx.run))
+      const fitted = h.estimator.fit(takeData(data, rows), innerFitOptions(fitOptions, foldIn(ctx.key, 0), ctx.run))
       const support = (fitted as Partial<SelectorVerbs>).support
       const chosen = support ?? importancesOf(fitted, 'stabilitySelection').map((v) => Math.abs(v) > (h.eps ?? 1e-10))
       return {

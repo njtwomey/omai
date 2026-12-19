@@ -76,8 +76,8 @@ learnGolden('composition against sklearn.pipeline and sklearn.compose', 'learn/c
   transformedTarget: ([x, y, z], p) => {
     const est =
       str(p, 'kind') === 'func'
-        ? transformedTargetRegressor({ regressor: leastSquares(), func: Math.log, inverseFunc: Math.exp })
-        : transformedTargetRegressor({ regressor: leastSquares(), transformer: standardScaler() })
+        ? transformedTargetRegressor({ estimator: leastSquares(), func: Math.log, inverseFunc: Math.exp })
+        : transformedTargetRegressor({ estimator: leastSquares(), transformer: standardScaler() })
     return { predict: est.fit({ x: x as Tensor, y: y as Tensor }).predict?.(z as Tensor) as Tensor }
   },
 })

@@ -76,7 +76,7 @@ describe('the unlabelled marker', () => {
 
 describe('self-training', () => {
   it('labels the unlabelled clusters, keeps the given labels, and records the round of each', () => {
-    const f = selfTraining(gaussianNaiveBayes(), { threshold: 0.8 }).fit(twoClusters)
+    const f = selfTraining({ estimator: gaussianNaiveBayes(), threshold: 0.8 }).fit(twoClusters)
     expect(f.transduction).toEqual(truth)
     expect(f.labelledIter[0]).toBe(0)
     expect(f.labelledIter[9]).toBe(0)
@@ -87,7 +87,7 @@ describe('self-training', () => {
 
   it('under k_best adds exactly k rows per round until none are left', () => {
     const alg = selfTrainingAlgorithm(twoClusters, {
-      base: gaussianNaiveBayes(),
+      estimator: gaussianNaiveBayes(),
       criterion: 'k_best',
       threshold: 0.75,
       kBest: 3,
@@ -101,13 +101,13 @@ describe('self-training', () => {
   })
 
   it('stops with no change when nothing clears the threshold, and keeps unlabelled rows labelled -1', () => {
-    const f = selfTraining(gaussianNaiveBayes(), { threshold: 1 }).fit(twoClusters)
+    const f = selfTraining({ estimator: gaussianNaiveBayes(), threshold: 1 }).fit(twoClusters)
     expect(f.transduction.filter((v) => isUnlabelled(v)).length).toBe(8)
     expect(f.params.stop).toBe('no-change')
   })
 
   it('serialises its state and revives the fitted value from its parameters', () => {
-    const est = selfTraining(gaussianNaiveBayes())
+    const est = selfTraining({ estimator: gaussianNaiveBayes() })
     const f = est.fit(twoClusters)
     const state = runAlgorithm(selfTrainingAlgorithm(twoClusters, { ...est.hyper }), { maxSteps: 3 }).state
     expect(stateFromJson(stateToJson(state))).toEqual(state)
@@ -116,7 +116,7 @@ describe('self-training', () => {
   })
 
   it('in a session shows the model at an early step with fewer labels', () => {
-    const s = selfTraining(gaussianNaiveBayes(), { threshold: 0.8 }).session(twoClusters, { mode: 'eager' })
+    const s = selfTraining({ estimator: gaussianNaiveBayes(), threshold: 0.8 }).session(twoClusters, { mode: 'eager' })
     expect(s.fittedAt(0).transduction.filter((v) => !isUnlabelled(v)).length).toBe(2)
     expect(s.fittedAt(s.t).transduction.filter((v) => !isUnlabelled(v)).length).toBe(10)
   })
@@ -124,7 +124,9 @@ describe('self-training', () => {
 
 describe('co-training', () => {
   it('teaches each view from the other and combines them', () => {
-    const f = coTraining(gaussianNaiveBayes(), { viewA: [0], viewB: [1], growth: 2, threshold: 0.6 }).fit(twoViews)
+    const f = coTraining({ estimator: gaussianNaiveBayes(), viewA: [0], viewB: [1], growth: 2, threshold: 0.6 }).fit(
+      twoViews,
+    )
     expect(f.transduction).toEqual(truth)
     expect(f.score({ x: twoViews.x, y: truth })).toBe(1)
     const p = toArray((f.predictProba as NonNullable<typeof f.predictProba>)([[-2, -2]])) as number[][]
@@ -133,7 +135,7 @@ describe('co-training', () => {
 
   it('draws the pool from the key, so a run is reproducible and the state round-trips', () => {
     const alg = coTrainingAlgorithm(twoViews, {
-      base: gaussianNaiveBayes(),
+      estimator: gaussianNaiveBayes(),
       viewA: [0],
       viewB: [1],
       growth: 1,
@@ -151,7 +153,7 @@ describe('co-training', () => {
 
 describe('tri-training', () => {
   it('trains three members on bootstrap samples and votes', () => {
-    const f = triTraining(gaussianNaiveBayes()).fit(twoViews, { key: key(7) })
+    const f = triTraining({ estimator: gaussianNaiveBayes() }).fit(twoViews, { key: key(7) })
     expect(
       toFlat(
         f.predict([
@@ -332,7 +334,7 @@ describe('Laplacian regularised least squares', () => {
 describe('the transductive SVM', () => {
   it('switches labels until the margin sits in the gap between the clusters', () => {
     const x = [[-2.4], [-2.1], [-1.9], [-1.7], [-1.5], [1.5], [1.7], [1.9], [2.1], [2.4]]
-    const est = s3vm(svc({ kernel: 'linear', C: 10 }), { unlabelledWeight: 1, startWeight: 0.05 })
+    const est = s3vm({ estimator: svc({ kernel: 'linear', C: 10 }), unlabelledWeight: 1, startWeight: 0.05 })
     const f = est.fit({ x, y: [0, -1, -1, -1, -1, -1, -1, -1, -1, 1] })
     expect(f.transduction).toEqual(truth)
     expect(toFlat(f.predict([[-1.8], [1.8]]))).toEqual([0, 1])
@@ -458,7 +460,7 @@ describe('self-training rounds', () => {
   it('keep the confidence, the proposed rows and their count per class', () => {
     const alg = selfTrainingAlgorithm(
       { x, y },
-      { base: gaussianNaiveBayes(), criterion: 'k_best_per_class', threshold: 0.75, kBest: 1, maxIterations: 10 },
+      { estimator: gaussianNaiveBayes(), criterion: 'k_best_per_class', threshold: 0.75, kBest: 1, maxIterations: 10 },
     )
     const run = runAlgorithm(alg, { maxSteps: 1 })
     expect(run.state.round).toBe(1)
@@ -478,7 +480,7 @@ describe('self-training rounds', () => {
     const criteria = ['threshold', 'k_best', 'k_best_per_class'] as const
     for (const base of [gaussianNaiveBayes(), linearModel({ family: 'binomial', alpha: 0.5 })]) {
       for (const criterion of criteria) {
-        const hyper = { base, criterion, threshold: 0.8, kBest: 5, maxIterations: 6 }
+        const hyper = { estimator: base, criterion, threshold: 0.8, kBest: 5, maxIterations: 6 }
         const lean = runAlgorithm(selfTrainingAlgorithm({ x: rows, y: labels }, hyper), { maxSteps: 3, seed: 0 }).state
         const fullHyper = { ...hyper, fullConfidence: true }
         const full = runAlgorithm(selfTrainingAlgorithm({ x: rows, y: labels }, fullHyper), {
@@ -503,7 +505,7 @@ describe('self-training rounds', () => {
   it('k_best takes the most confident rows whatever their class', () => {
     const alg = selfTrainingAlgorithm(
       { x, y },
-      { base: gaussianNaiveBayes(), criterion: 'k_best', threshold: 0.75, kBest: 3, maxIterations: 10 },
+      { estimator: gaussianNaiveBayes(), criterion: 'k_best', threshold: 0.75, kBest: 3, maxIterations: 10 },
     )
     const s = runAlgorithm(alg, { maxSteps: 1 }).state
     expect(s.proposed).toHaveLength(3)

@@ -319,19 +319,32 @@ function selector<H extends object = Record<string, never>>(
  * Drop features whose (population) variance is at most a threshold (sklearn.feature_selection.VarianceThreshold);
  * with threshold 0 the peak-to-peak range decides, so constant features go however they are scaled.
  *
- * @param threshold - The variance threshold (default 0).
+ * @param options - `threshold`, the variance threshold (default 0).
  * @returns The estimator.
  * @index estimator Drop low-variance features.
  * @example
  * ```ts
  * import { varianceThreshold } from 'omai-engine/learn'
  * varianceThreshold().fit({ x: [[1, 0], [1, 2], [1, 4]] }).support // => [false, true]
+ * varianceThreshold({ threshold: 2 }).fit({ x: [[1, 0], [1, 2], [2, 4]] }).support // => [false, true]
+ * varianceThreshold().with({ threshold: 2 }).hyper // => { threshold: 2 }
  * ```
  */
 export function varianceThreshold(
-  threshold = 0,
-): DefinedEstimator<Record<string, never>, SelectorParams, SelectorVerbs> {
-  return selector('variance-threshold', undefined, (data) => {
+  options: { readonly threshold?: number } = {},
+): DefinedEstimator<{ readonly threshold: number }, SelectorParams, SelectorVerbs> {
+  return selector(
+    'variance-threshold',
+    () => dict({ threshold: real(0, 10, { default: options.threshold ?? 0 }) }),
+    (data, _options, h: { readonly threshold: number }) => varianceSupport(data, h.threshold),
+    { threshold: options.threshold ?? 0 },
+  )
+}
+
+// The support of a variance threshold: features whose variance (with threshold 0, the smaller of the variance and the
+// range) is above it.
+function varianceSupport(data: LearnData, threshold: number): SelectorParams {
+  {
     const m = matrixView(data.x, 'varianceThreshold', { allowNaN: true })
     const scores = Array.from({ length: m.d }, (_, j) => {
       const col = Array.from(columnOf(m, j)).filter((v) => !Number.isNaN(v))
@@ -346,7 +359,7 @@ export function varianceThreshold(
     if (!support.some(Boolean))
       throw new OmaiError('value', `varianceThreshold: no feature has variance above ${threshold}`)
     return { support, scores, pValues: null }
-  })
+  }
 }
 
 function univariate(
