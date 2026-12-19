@@ -83,3 +83,16 @@ describe('the sampler of additive regression trees', () => {
     expect(sigmas.reduce((a, b) => a + b, 0) / sigmas.length).toBeLessThan(2)
   }, 60_000)
 })
+
+describe('the channels of the sampler (P3-17)', () => {
+  it('keeps the model under bart/ and the sampler under solver/', () => {
+    const { data } = generate(friedman1, { key: key(3), knobs: { n: 40, noise: 1, nFeatures: 5 } })
+    const observed = bart({ trees: 5, burn: 3, draws: 4 }).withObservables({ fit: 'all' }).fit(data).observed
+    // One value a sweep, and one at the start.
+    expect(toFlat(observed['bart/sigma'].values).length).toBe(8)
+    expect(observed['bart/fitted'].values.at(-1)?.shape).toEqual([40])
+    expect(observed['bart/splitShare'].values.at(-1)?.shape).toEqual([5])
+    expect(toFlat(observed['solver/rmse'].values).length).toBe(8)
+    expect(Object.keys(observed).some((path) => path === 'solver/sigma')).toBe(false)
+  })
+})

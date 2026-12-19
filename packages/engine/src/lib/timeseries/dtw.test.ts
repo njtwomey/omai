@@ -143,6 +143,10 @@ describe('DTW averages and clusters', () => {
     const values = toFlat(inertia.values)
     expect(values.length).toBeGreaterThan(1)
     expect(values.at(-1)).toBeCloseTo(fitted.params.inertia, 12)
+    // P3-17: the averages and the clusters are the model's, at dtw-kmeans/.
+    expect(fitted.observed['dtw-kmeans/labels'].values.at(-1)?.shape).toEqual([data.x.length])
+    expect(toFlat(fitted.observed['dtw-kmeans/labels'].values.at(-1) as never)).toEqual(fitted.params.labels)
+    expect(fitted.observed['dtw-kmeans/centres'].values.at(-1)?.shape[0]).toBe(3)
   })
 })
 

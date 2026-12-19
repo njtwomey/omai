@@ -110,7 +110,7 @@ export type SeasonalNaiveParams = {
 /** What the fit of {@link seasonalNaive} can report. */
 export interface SeasonalNaiveFitChannels {
   /** `y[t] - y[t - period]` over the series: what the interval is as wide as. */
-  readonly 'solver/residuals': Tensor<'float64'>
+  readonly 'forecast/residuals': Tensor<'float64'>
 }
 
 /**
@@ -119,11 +119,11 @@ export interface SeasonalNaiveFitChannels {
  * @example
  * ```ts
  * import { SEASONAL_NAIVE_FIT } from 'omai-engine/timeseries'
- * Object.keys(SEASONAL_NAIVE_FIT) // => ['solver/residuals']
+ * Object.keys(SEASONAL_NAIVE_FIT) // => ['forecast/residuals']
  * ```
  */
 export const SEASONAL_NAIVE_FIT: ChannelTable<SeasonalNaiveFitChannels> = {
-  'solver/residuals': onceChannel('each value less the one a season before it', valueTypes.float64(['rows'])),
+  'forecast/residuals': onceChannel('each value less the one a season before it', valueTypes.float64(['rows'])),
 }
 
 /** The type of {@link seasonalNaive}. */
@@ -185,7 +185,7 @@ export function seasonalNaive(hyper: Partial<SeasonalNaiveHyper> = {}): Seasonal
           )
         const series = column(Array.from(y))
         const residuals = sub(take(series, arange(period, y.length)), take(series, arange(0, y.length - period)))
-        report.at(0)('solver/residuals', () => residuals as Tensor<'float64'>)
+        report.at(0)('forecast/residuals', () => residuals as Tensor<'float64'>)
         return {
           period,
           season: Array.from(y.slice(y.length - period)),

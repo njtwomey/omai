@@ -23,6 +23,7 @@ import {
   type Algorithm,
   type ChannelTable,
   channels,
+  derived,
   type ObservationOf,
   onceChannel,
   type RealSteps,
@@ -238,12 +239,15 @@ export type DtwKMeansParams = {
   readonly inertia: number
 }
 
-/** What the fit of {@link dtwKMeans} can report. */
+/**
+ * What the fit of {@link dtwKMeans} can report: the model (the averages and the clusters) under `dtw-kmeans/`, the
+ * rounds' measures under `solver/`.
+ */
 export interface DtwKMeansFitChannels {
   readonly 'solver/inertia': RealSteps
   readonly 'solver/moved': RealSteps
-  readonly 'solver/centres': TensorSteps<'float64'>
-  readonly 'solver/labels': TensorSteps<'int32'>
+  readonly 'dtw-kmeans/centres': TensorSteps<'float64'>
+  readonly 'dtw-kmeans/labels': TensorSteps<'int32'>
 }
 
 /** What a query of {@link dtwKMeans} can report. */
@@ -258,14 +262,14 @@ export interface DtwKMeansPredictChannels {
  * @example
  * ```ts
  * import { DTW_KMEANS_FIT } from 'omai-engine/timeseries'
- * Object.keys(DTW_KMEANS_FIT).includes('solver/centres') // => true
+ * Object.keys(DTW_KMEANS_FIT).includes('dtw-kmeans/centres') // => true
  * ```
  */
 export const DTW_KMEANS_FIT: ChannelTable<DtwKMeansFitChannels> = {
   'solver/inertia': DTW_KMEANS_CHANNELS.inertia,
   'solver/moved': DTW_KMEANS_CHANNELS.moved,
-  'solver/centres': DTW_KMEANS_CHANNELS.centres,
-  'solver/labels': DTW_KMEANS_CHANNELS.labels,
+  'dtw-kmeans/centres': DTW_KMEANS_CHANNELS.centres,
+  'dtw-kmeans/labels': DTW_KMEANS_CHANNELS.labels,
 }
 
 const PREDICT: ChannelTable<DtwKMeansPredictChannels> = {
@@ -361,6 +365,17 @@ export function dtwKMeans(hyper: Partial<DtwKMeansHyper> = {}): DtwKMeans {
         }),
       maxSteps: (h) => h.maxIterations,
       params: (s) => ({ centres: s.centres, labels: s.labels, inertia: s.inertia }),
+      // The model's quantities at their own paths, as the algorithm observes them.
+      contract: () => ({
+        'dtw-kmeans/centres': derived<DtwKMeansState>({
+          description: ABOUT.centres,
+          compute: (s) => asTensor(s.centres, 'float64') as Tensor<'float64'>,
+        }),
+        'dtw-kmeans/labels': derived<DtwKMeansState>({
+          description: ABOUT.labels,
+          compute: (s) => asTensor(s.labels, 'int32') as Tensor<'int32'>,
+        }),
+      }),
       chain,
       verbs: (_p, _h, run) => ({ predict: (x) => run(x).answers.predicted() }),
     },

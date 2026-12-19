@@ -84,6 +84,12 @@ export function thetaSeason(
   const series = Array.from(y)
   const plain = { adjusted: series, seasonal: [], multiplicative: series.every((v) => v > 0) }
   if (period === 1 || deseasonalise === 'never') return plain
+  // The test reads the autocorrelations up to a season and the decomposition two seasons: on a shorter series there is
+  // no season to find (R's thetaf tests only when n > 2 * period), and one cannot be taken out.
+  if (series.length <= 2 * period) {
+    if (deseasonalise === 'test') return plain
+    throw new OmaiError('value', `theta: taking out a season of ${period} needs more than ${2 * period} values`)
+  }
   let statistic: number | undefined
   if (deseasonalise === 'test') {
     const rho = acf(series, period).acf

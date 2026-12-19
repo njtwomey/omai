@@ -7125,7 +7125,7 @@ throughout (as `signal/parametric.ts` and `datasets/timeseries.ts`).
   `dtwKMeans`) and `rocket.ts` (`rocketKernels`, `rocketTransform` and the `rocket` transformer). DTW itself is
   `signal/similarity.ts`.
 - `forecasters.ts`: forecasters as estimators (`fit` takes a series, `forecast(horizon, { level, key })` gives the
-  means and a prediction interval): `seasonalNaive` (channel `solver/residuals`), `etsForecaster` and
+  means and a prediction interval): `seasonalNaive` (channel `forecast/residuals`), `etsForecaster` and
   `arimaForecaster` over `etsFitAlgorithm` and `arimaFitAlgorithm` on the iterative base, with a `solver` from
   `smoothSolvers` (`session` steps through the fit; channels `ETS_FIT`: the smoothing parameters, level, trend, one-step
   forecasts and errors at each iterate, and `ARIMA_FIT`: the coefficients, innovation variance and one-step errors).

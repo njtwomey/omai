@@ -78,3 +78,12 @@ describe('early stopping in gradient boosting', () => {
     expect(s.fittedAt(s.t).params.init[0]).toBeCloseTo(mean, 12)
   })
 })
+
+describe('messages at the edges of the ensembles (P3-16)', () => {
+  it('refuses infinite features under the ensemble name, not under its first member', () => {
+    const x = [[1], [Number.POSITIVE_INFINITY], [2], [3]]
+    expect(() => adaBoostClassifier().fit({ x, y: [0, 1, 0, 1] })).toThrow(
+      'ada-boost-classifier: infinite value at row 1, column 0',
+    )
+  })
+})

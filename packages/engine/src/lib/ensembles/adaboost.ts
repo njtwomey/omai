@@ -525,6 +525,8 @@ export function adaBoostEstimator(name: string, classifier: boolean, defaults: A
     // Every member and every prediction reads the features. Nested arrays are built into a new matrix by each read, and
     // a matrix of its own has a split index of its own, so the matrix is built once: the members then share one index.
     const data: LearnData = { ...given, x: asTensor(given.x) }
+    // Infinite features are refused here, under the ensemble's name, and not by its first member.
+    matrixView(data.x, name, { allowNaN: true })
     const n = rowsOf(data.x)
     const classes = classesOf(data)
     const k = classes.length

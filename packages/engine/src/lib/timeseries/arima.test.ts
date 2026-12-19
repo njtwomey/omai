@@ -123,6 +123,14 @@ describe('ARIMA fits', () => {
   })
 })
 
+describe('ARIMA at the edges (P3-16)', () => {
+  it('refuses a constant series with its reason, not a singular system', () => {
+    const flat = new Array<number>(24).fill(5)
+    expect(() => T.arimaForecaster().fit({ x: flat })).toThrow(/constant/)
+    expect(() => T.arimaFit(flat, { order: [1, 0, 0] })).toThrow('ARIMA: the series is constant')
+  })
+})
+
 describe('seasonal polynomials', () => {
   it('multiplies the seasonal factors into the polynomials', () => {
     const { ar, ma } = expandPolynomials([0.5], [0.4], [0.3], [0.2], 4)
