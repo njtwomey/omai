@@ -369,6 +369,7 @@ Behaviour changes from the code review of December 2026 (pass 2, `learn`):
 - New reference fixtures: RAPS and adaptive conformal inference against MAPIE 1.6 (`SplitConformalClassifier` with `RAPSConformityScore`, `TimeSeriesRegressor` with `method='aci'` and absolute scores), weighted split conformal against numpy's weighted quantile, and Elkan-Noto against scikit-learn's GaussianNB composed by hand on the same held-out rows. All four match at first run (RAPS: kReg tuned and sets; MAPIE's chosen lambda is passed on, because its lambda search builds trial sets with `k_star = lambda`).
 - `keyFromPath`'s TSDoc says that names are hashed to 32 bits (FNV-1a), so a name and its numeric hash give the same key (F17). No behaviour change.
 - `bayesByBackpropClassifier` and `bayesByBackpropRegressor`: the predictive with no key given draws with a fixed key, the one the query `query/predictive` already used. Before: `predictProba`, `predict` (classifier) and `predictive` read the default context's key, so a keyed fit's predictions and fit-time exposition changed with the default context's seed. After: they do not; pass `predictive(x, { key })` for other draws.
+- `gamlssAlgorithm` in `rs` mode on a model that lists no linear predictors updates the coefficients as one block, as `cg` does. Before: it ran no cycles and reported converged at its start (log-likelihood -213.1 against CG's -163.7 on the test model). After: it reaches the CG fit.
 
 ## 0.1.17
 
