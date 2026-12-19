@@ -6,7 +6,7 @@
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
-import { asTensor, primalOf, type TensorLike, toFlat, toMatrix, toVector } from '../tensor/index.ts'
+import { asTensor, full, primalOf, type TensorLike, toFlat, toMatrix, toVector } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -650,7 +650,7 @@ export function blockingPairs(
   const receiverPrefsRows = toMatrix(receiverPrefs, 'blockingPairs')
   const proposerPrefsRows = toMatrix(proposerPrefs, 'blockingPairs')
   const proposerMatchFlat = toVector(proposerMatch, 'blockingPairs')
-  const receiverMatch = new Array<number>(receiverPrefsRows.length).fill(-1)
+  const receiverMatch = toFlat(full([receiverPrefsRows.length], -1))
   for (const [i, j] of proposerMatchFlat.entries()) if (j >= 0) receiverMatch[j] = i
   const out: [number, number][] = []
   for (const [i, list] of proposerPrefsRows.entries()) {

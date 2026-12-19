@@ -17,7 +17,7 @@ Part of [optim](../optim.md).
 - function `convolutionalSparseCode`: Sparse activations of known filters in a signal: where does each occur? `src/lib/optim/convolutional-sparse.ts:338` `omai-engine/optim`
 - function `convolutionalSynthesis`: Sum of filters convolved with sparse activation maps: the signal they make. `src/lib/optim/convolutional-sparse.ts:150` `omai-engine/optim`
 - function `fista`: Accelerated proximal gradient for composite objectives. `src/lib/optim/splitting.ts:299` `omai-engine/optim`
-- function `fitBezierCurve`: Fit the control point of a Bezier curve that connects two minima. `src/lib/optim/landscape.ts:386` `omai-engine/optim`
+- function `fitBezierCurve`: Fit the control point of a Bezier curve that connects two minima. `src/lib/optim/landscape.ts:388` `omai-engine/optim`
 - function `gradNormWeights`: GradNorm: steer the task weights so the gradient norms follow their targets. `src/lib/optim/multitask.ts:418` `omai-engine/optim`
 - function `hutchinsonDiagonal`: Hutchinson estimate of a Hessian diagonal. `src/lib/optim/adaptive.ts:611` `omai-engine/optim`
 - function `inverseSqrtDecay`: Inverse-square-root decay of a learning rate. `src/lib/optim/schedules.ts:158` `omai-engine/optim`
@@ -53,11 +53,11 @@ Part of [optim](../optim.md).
 - algorithm `consensusAdmmAlgorithm`: Consensus ADMM. `src/lib/optim/admm.ts:483` `omai-engine/optim`
 - algorithm `convolutionalDictionaryLearningAlgorithm`: Learn shift-invariant filters and their sparse activations from one signal. `src/lib/optim/convolutional-sparse.ts:664` `omai-engine/optim`
 - algorithm `convolutionalSparseCodeAlgorithm`: Convolutional lasso over filters by proximal gradient, FISTA or ISTA. `src/lib/optim/convolutional-sparse.ts:253` `omai-engine/optim`
-- algorithm `cosampAlgorithm`: CoSaMP sparse recovery. `src/lib/optim/sparse.ts:423` `omai-engine/optim`
+- algorithm `cosampAlgorithm`: CoSaMP sparse recovery. `src/lib/optim/sparse.ts:424` `omai-engine/optim`
 - algorithm `emdAlgorithm`: Exact optimal transport between histograms. `src/lib/optim/transport.ts:228` `omai-engine/optim`
 - algorithm `entropicGromovWassersteinAlgorithm`: Entropic Gromov-Wasserstein transport. `src/lib/optim/gromov.ts:330` `omai-engine/optim`
-- algorithm `exp4Algorithm`: Exp4 bandit with expert advice. `src/lib/optim/online-experts.ts:676` `omai-engine/optim`
-- algorithm `expertsAlgorithm`: Prediction with expert advice. `src/lib/optim/online-experts.ts:466` `omai-engine/optim`
+- algorithm `exp4Algorithm`: Exp4 bandit with expert advice. `src/lib/optim/online-experts.ts:687` `omai-engine/optim`
+- algorithm `expertsAlgorithm`: Prediction with expert advice. `src/lib/optim/online-experts.ts:477` `omai-engine/optim`
 - algorithm `fminboundAlgorithm`: Bounded scalar minimisation. `src/lib/optim/scalar.ts:591` `omai-engine/optim`
 - algorithm `freeSupportBarycenterAlgorithm`: Free-support Wasserstein barycentre. `src/lib/optim/wasserstein.ts:441` `omai-engine/optim`
 - algorithm `galeShapleyAlgorithm`: Gale-Shapley stable matching. `src/lib/optim/assignment.ts:519` `omai-engine/optim`
@@ -66,20 +66,20 @@ Part of [optim](../optim.md).
 - algorithm `gromovWassersteinAlgorithm`: Gromov-Wasserstein transport. `src/lib/optim/gromov.ts:179` `omai-engine/optim`
 - algorithm `hagerZhangAlgorithm`: Hager-Zhang line search. `src/lib/optim/line-search-algorithms.ts:603` `omai-engine/optim`
 - algorithm `hungarianAlgorithm`: Hungarian assignment algorithm. `src/lib/optim/assignment.ts:99` `omai-engine/optim`
-- algorithm `iterativeHardThresholdingAlgorithm`: Iterative hard thresholding. `src/lib/optim/sparse.ts:515` `omai-engine/optim`
+- algorithm `iterativeHardThresholdingAlgorithm`: Iterative hard thresholding. `src/lib/optim/sparse.ts:516` `omai-engine/optim`
 - algorithm `knapsackAlgorithm`: Branch and bound for the knapsack. `src/lib/optim/integer.ts:720` `omai-engine/optim`
 - algorithm `ksvdAlgorithm`: K-SVD dictionary learning. `src/lib/optim/dictionary.ts:268` `omai-engine/optim`
-- algorithm `lassoCoordinateDescentAlgorithm`: Coordinate descent for the lasso and elastic net. `src/lib/optim/sparse.ts:827` `omai-engine/optim`
+- algorithm `lassoCoordinateDescentAlgorithm`: Coordinate descent for the lasso and elastic net. `src/lib/optim/sparse.ts:828` `omai-engine/optim`
 - algorithm `linearSvmDualCdAlgorithm`: Dual coordinate descent for a linear SVM. `src/lib/optim/dual-cd.ts:189` `omai-engine/optim`
 - algorithm `linearSvrDualCdAlgorithm`: Dual coordinate descent for a linear SVR. `src/lib/optim/dual-cd-svr.ts:121` `omai-engine/optim`
 - algorithm `lpInteriorPointAlgorithm`: Interior-point linear programming. `src/lib/optim/lp-interior-point.ts:134` `omai-engine/optim`
-- algorithm `matchingPursuitAlgorithm`: Matching pursuit. `src/lib/optim/sparse.ts:210` `omai-engine/optim`
+- algorithm `matchingPursuitAlgorithm`: Matching pursuit. `src/lib/optim/sparse.ts:211` `omai-engine/optim`
 - algorithm `modAlgorithm`: Method of optimal directions for dictionary learning. `src/lib/optim/dictionary.ts:409` `omai-engine/optim`
 - algorithm `nsga2Algorithm`: NSGA-II multi-objective optimisation. `src/lib/optim/nsga2.ts:319` `omai-engine/optim`
 - algorithm `nuSmoAlgorithm`: SMO for nu-SVM problems. `src/lib/optim/smo-nu.ts:207` `omai-engine/optim`
 - algorithm `onlineAlgorithm`: Online convex optimisation over a sequence of losses. `src/lib/optim/online.ts:429` `omai-engine/optim`
 - algorithm `onlineDictionaryLearningAlgorithm`: Online dictionary learning. `src/lib/optim/dictionary.ts:506` `omai-engine/optim`
-- algorithm `orthogonalMatchingPursuitAlgorithm`: Orthogonal matching pursuit. `src/lib/optim/sparse.ts:285` `omai-engine/optim`
+- algorithm `orthogonalMatchingPursuitAlgorithm`: Orthogonal matching pursuit. `src/lib/optim/sparse.ts:286` `omai-engine/optim`
 - algorithm `proximalGradientAlgorithm`: Proximal gradient (ISTA and FISTA). `src/lib/optim/splitting.ts:126` `omai-engine/optim`
 - algorithm `qpActiveSetAlgorithm`: Active-set quadratic programming. `src/lib/optim/qp-active-set.ts:115` `omai-engine/optim`
 - algorithm `qpInteriorPointAlgorithm`: Interior-point quadratic programming. `src/lib/optim/qp-interior-point.ts:83` `omai-engine/optim`

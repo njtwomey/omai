@@ -6,7 +6,7 @@
 
 import { heap, OmaiError } from '../base/index.ts'
 import { ddot } from '../numerics/linalg/index.ts'
-import { type Tensor, type TensorLike, toVector } from '../tensor/index.ts'
+import { arange, full, type Tensor, type TensorLike, toFlat, toVector } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -725,7 +725,7 @@ export function knapsackAlgorithm(
   const weightsFlat = toVector(weights, 'knapsackAlgorithm')
   const valuesFlat = toVector(values, 'knapsackAlgorithm')
   const n = valuesFlat.length
-  const order = Array.from({ length: n }, (_, i) => i).sort(
+  const order = toFlat(arange(n)).sort(
     (a, b) => (valuesFlat[b] ?? 0) / (weightsFlat[b] || 1e-300) - (valuesFlat[a] ?? 0) / (weightsFlat[a] || 1e-300),
   )
   const bound = (k: number, value: number, room: number): number => {
@@ -838,7 +838,7 @@ export function setCover(
     const r = milp({
       c: Array.from({ length: m }, (_, i) => cost(i)),
       aUb: a,
-      bUb: new Array<number>(universe).fill(-1),
+      bUb: toFlat(full([universe], -1)),
       bounds: [0, 1],
     })
     const x = Array.from(r.x.data)
