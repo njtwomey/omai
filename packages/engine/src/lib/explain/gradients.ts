@@ -16,6 +16,7 @@ import {
   asTensor,
   div,
   fromStorage,
+  full,
   isTensor,
   matmul,
   mul,
@@ -151,7 +152,7 @@ export function pathRule(method: PathMethod, n: number): { readonly alphas: numb
     const r = gaussLegendre(n)
     return { alphas: toFlat(r.nodes).map((v) => 0.5 * (1 + v)), weights: toFlat(r.weights).map((w) => 0.5 * w) }
   }
-  const weights = new Array<number>(n).fill(1 / n)
+  const weights = toFlat(full([n], 1 / n))
   if (method === 'riemann_trapezoid') {
     weights[0] = 0.5 / n
     weights[n - 1] = 0.5 / n

@@ -26,7 +26,18 @@ import {
 } from '../estimator/validation.ts'
 import { type Scoring, scorersOf } from '../learn/scoring.ts'
 import { foldIn, permutation, subsample } from '../random/index.ts'
-import { arange, div, fromStorage, type Tensor, type TensorLike, toFlat, toMatrix, toVector } from '../tensor/index.ts'
+import {
+  arange,
+  div,
+  fromStorage,
+  type Tensor,
+  type TensorLike,
+  toArray,
+  toFlat,
+  toMatrix,
+  toVector,
+  zeros,
+} from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -468,7 +479,7 @@ export function accumulatedLocalEffects(
     return b
   }
   const bins = Array.from(col, binOf)
-  const counts = new Array<number>(nb).fill(0)
+  const counts = toFlat(zeros([nb]))
   for (const b of bins) counts[b] = (counts[b] ?? 0) + 1
   const response = responseFn(fitted, options.response ?? 'auto')
   const at = (side: 0 | 1): { readonly values: Float64Array; readonly k: number } => {
@@ -566,7 +577,7 @@ export function hStatistic(
     }
     return den === 0 ? 0 : num / den
   }
-  const others = Array.from({ length: m.d }, (_, c) => c).filter((c) => c !== j)
+  const others = toFlat(arange(m.d)).filter((c) => c !== j)
   const pdRest = pdAtRows(response, m, others)
   const f = response(fromView(m))
   const fm = meanOf(Array.from({ length: m.n }, (_, i) => f.values[i * f.k] ?? 0))
@@ -618,7 +629,7 @@ export function functionalAnova(
 ): { readonly constant: number; readonly components: readonly AnovaComponent[]; readonly residualShare: number } {
   const m = matrixView(x, 'functionalAnova')
   const response = responseFn(fitted, options.response ?? 'auto')
-  const feats = options.features ?? Array.from({ length: m.d }, (_, j) => j)
+  const feats = options.features ?? toFlat(arange(m.d))
   const f = response(fromView(m))
   const fv = Array.from({ length: m.n }, (_, i) => f.values[i * f.k] ?? 0)
   const constant = meanOf(fv)
@@ -784,8 +795,8 @@ export function accumulatedLocalEffects2D(
   const f01 = at(0, 1)
   const f10 = at(1, 0)
   const f00 = at(0, 0)
-  const counts = Array.from({ length: K1 }, () => new Array<number>(K2).fill(0))
-  const delta = Array.from({ length: K1 }, () => new Array<number>(K2).fill(0))
+  const counts = toArray(zeros([K1, K2])) as number[][]
+  const delta = toArray(zeros([K1, K2])) as number[][]
   for (let i = 0; i < m.n; i++) {
     const p = a.bin[i] ?? 0
     const q = b.bin[i] ?? 0
@@ -817,7 +828,7 @@ export function accumulatedLocalEffects2D(
       ;(delta[p] as number[])[q] = value
     }
   // Accumulate over both axes onto the (K1 + 1) x (K2 + 1) edge grid.
-  const fJ = Array.from({ length: K1 + 1 }, () => new Array<number>(K2 + 1).fill(0))
+  const fJ = toArray(zeros([K1 + 1, K2 + 1])) as number[][]
   for (let p = 1; p <= K1; p++)
     for (let q = 1; q <= K2; q++)
       (fJ[p] as number[])[q] =

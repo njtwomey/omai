@@ -15,6 +15,7 @@ import { type CoalitionalGame, coalitionalGame, shapleyInteractionIndex, shapley
 import { choleskyJitter, pinv, solve } from '../numerics/linalg/index.ts'
 import { foldIn, type Key, normal, permutation, randint } from '../random/index.ts'
 import {
+  arange,
   asTensor,
   fromStorage,
   type Tensor,
@@ -23,6 +24,7 @@ import {
   toFlat,
   toMatrix,
   toVector,
+  zeros,
 } from '../tensor/index.ts'
 import {
   type Algorithm,
@@ -791,7 +793,7 @@ function gaussianConditionalMean(
   sigma: readonly (readonly number[])[],
 ): number[] {
   const d = row.length
-  const inS = Array.from({ length: d }, (_, j) => j).filter((j) => s[j] === true)
+  const inS = toFlat(arange(d)).filter((j) => s[j] === true)
   const out = mu.map((v, j) => (s[j] === true ? (row[j] ?? 0) : v))
   if (inS.length === 0 || inS.length === d) return out
   const ss = inS.map((a) => inS.map((b) => sigma[a]?.[b] ?? 0))
@@ -987,7 +989,7 @@ function sageRun(
       return -l
     }
     return {
-      exact: { values: shapleyValues(game, d), standardErrors: new Array<number>(d).fill(0), lossEmpty, lossFull },
+      exact: { values: shapleyValues(game, d), standardErrors: toFlat(zeros([d])), lossEmpty, lossFull },
     }
   }
   const nPerm = options.nPermutations ?? 256

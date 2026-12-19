@@ -8,7 +8,7 @@ import { OmaiError } from '../base/index.ts'
 import { matrixView } from '../estimator/validation.ts'
 import { solve } from '../numerics/linalg/index.ts'
 import { tests } from '../stats/index.ts'
-import { fromStorage, type Tensor, type TensorLike, toFlat, toVector } from '../tensor/index.ts'
+import { fromStorage, full, type Tensor, type TensorLike, toFlat, toVector, zeros } from '../tensor/index.ts'
 import { type DifferentiableModel, type Target, targetGradient } from './gradients.ts'
 
 /** A linear probe: weights, bias and its training accuracy. */
@@ -104,7 +104,7 @@ export function conceptActivationVector(
   const data = new Float64Array((c.n + r.n) * c.d)
   data.set(c.data, 0)
   data.set(r.data, c.n * c.d)
-  const labels = [...new Array<number>(c.n).fill(1), ...new Array<number>(r.n).fill(0)]
+  const labels = [...toFlat(full([c.n], 1)), ...toFlat(zeros([r.n]))]
   const probe = linearProbe(fromStorage(data, [c.n + r.n, c.d], 'float64'), labels, options)
   const norm = Math.sqrt(probe.weights.reduce((s, v) => s + v * v, 0)) || 1
   return { vector: probe.weights.map((v) => v / norm), accuracy: probe.accuracy }

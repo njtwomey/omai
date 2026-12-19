@@ -17,6 +17,7 @@ import { lgammaOf as logGamma } from '../numerics/special/scalar.ts'
 import { foldIn, type Key, permutation, uniform } from '../random/index.ts'
 import {
   add,
+  arange,
   asTensor,
   fromStorage,
   type Tensor,
@@ -24,6 +25,7 @@ import {
   toFlat,
   toVector,
   type Value,
+  zeros,
 } from '../tensor/index.ts'
 import {
   type Algorithm,
@@ -167,7 +169,7 @@ export function tracIn(
   const ys = targetVector(train.y ?? [], 'tracIn', xs.length)
   const xt = rows(test.x, 'tracIn')
   const yt = targetVector(test.y ?? [], 'tracIn', xt.length)
-  const out = xt.map(() => new Array<number>(xs.length).fill(0))
+  const out = xt.map(() => toFlat(zeros([xs.length])))
   for (const c of checkpoints) {
     const theta = flatParams(c.params)
     const g = xs.map((x, i) => toFlat(grad((q: Value) => loss(q, x, ys[i] ?? 0))(theta) as Tensor))
@@ -255,10 +257,7 @@ function dataShapleyRun(
       return empty
     }
   }
-  const fullUtility = utility(
-    Array.from({ length: n }, (_, i) => i),
-    innerFitOptions(options, foldIn(key, 0), options.parent),
-  )
+  const fullUtility = utility(toFlat(arange(n)), innerFitOptions(options, foldIn(key, 0), options.parent))
   const tol = options.truncationTolerance ?? 0.01
   const algorithm: Algorithm<ShapleyState, ShapleyPath> = {
     name: 'data-shapley',

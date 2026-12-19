@@ -10,7 +10,7 @@ import { fitRunOptions } from '../estimator/explained.ts'
 import { columnOf, type MatrixView, matrixView, takeColumns, targetVector } from '../estimator/validation.ts'
 import { pinv } from '../numerics/linalg/index.ts'
 import { foldIn, type Key, normal, permutation, randint } from '../random/index.ts'
-import { asTensor, fromStorage, matmul, type TensorLike, toFlat } from '../tensor/index.ts'
+import { arange, asTensor, fromStorage, matmul, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -153,7 +153,7 @@ export function limeFit(
   const method = options.featureSelection ?? 'auto'
   const chosen = method === 'auto' ? (k <= 6 ? 'forward_selection' : 'highest_weights') : method
   let used: number[]
-  if (chosen === 'none') used = Array.from({ length: m.d }, (_, j) => j)
+  if (chosen === 'none') used = toFlat(arange(m.d))
   else if (chosen === 'forward_selection') used = forwardSelection(m, y, w, k)
   else {
     const fit = weightedRidge(m, y, w, 0.01)

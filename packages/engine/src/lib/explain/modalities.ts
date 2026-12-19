@@ -4,7 +4,7 @@
  * this domain (ablation, Shapley values, LIME) applies to them unchanged.
  */
 import { OmaiError } from '../base/index.ts'
-import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat, toVector } from '../tensor/index.ts'
+import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat, toVector, zeros } from '../tensor/index.ts'
 import type { PredictFunction } from './shapley.ts'
 
 /** A text split into tokens, with where each starts and ends in the text. */
@@ -313,7 +313,7 @@ export function expandGroups(
   options: { readonly share?: boolean } = {},
 ): number[] {
   const valuesFlat = toVector(values, 'expandGroups')
-  const out = new Array<number>(d).fill(0)
+  const out = toFlat(zeros([d]))
   groups.forEach((g, a) => {
     for (const j of g) out[j] = (valuesFlat[a] ?? 0) / (options.share === true ? g.length : 1)
   })

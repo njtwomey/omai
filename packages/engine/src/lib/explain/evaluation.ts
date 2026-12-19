@@ -12,7 +12,7 @@ import type { Estimator, LearnData } from '../estimator/estimator.ts'
 import { matrixView } from '../estimator/validation.ts'
 import { type Scoring, scorersOf } from '../learn/scoring.ts'
 import { foldIn, type Key, permutation, uniform } from '../random/index.ts'
-import { fromStorage, type TensorLike, toFlat, toVector } from '../tensor/index.ts'
+import { fromStorage, type TensorLike, toFlat, toVector, zeros } from '../tensor/index.ts'
 import { baselineRows, targetOutputs } from './_outputs.ts'
 import type { Target } from './gradients.ts'
 import type { PredictFunction } from './shapley.ts'
@@ -477,7 +477,7 @@ export function complexity(attribution: readonly number[]): { readonly sparsenes
 
 function ranks(v: readonly number[]): number[] {
   const idx = v.map((x, i) => ({ x, i })).sort((p, q) => p.x - q.x)
-  const out = new Array<number>(v.length).fill(0)
+  const out = toFlat(zeros([v.length]))
   let i = 0
   while (i < idx.length) {
     let j = i

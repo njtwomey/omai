@@ -12,6 +12,7 @@ import { OmaiError } from '../base/index.ts'
 import { type Key, normal } from '../random/index.ts'
 import {
   add,
+  arange,
   asTensor,
   concat,
   fromStorage,
@@ -200,8 +201,7 @@ export function activationPatching(
     throw new OmaiError('shape', 'activationPatching: the prompts need equal length')
   const direction = options.direction ?? 'denoise'
   const sites = options.sites ?? defaultSites(model, options.heads ?? false)
-  const positions =
-    options.positions === 'all' ? [-1] : (options.positions ?? Array.from({ length: clean.length }, (_, i) => i))
+  const positions = options.positions === 'all' ? [-1] : (options.positions ?? toFlat(arange(clean.length)))
   const cleanRun = model.run([clean])
   const corruptRun = model.run([c.tokens], c.perturb)
   const cleanMetric = scalarOf(options.metric(cleanRun.logits))
