@@ -61,6 +61,7 @@ export function kindProbes<S>(kind: EstimatorKind, ctx: KindContext<S>): KindPro
   const names = (data as { readonly featureNames?: readonly string[] }).featureNames
   const predictions = derived<S>({
     description: 'the predictions on the training rows',
+    cost: 'dear',
     compute: (s) => toFlat(verb(ctx.fitted(s), 'predict')(data.x)),
   })
   switch (kind) {
@@ -85,6 +86,7 @@ export function kindProbes<S>(kind: EstimatorKind, ctx: KindContext<S>): KindPro
       return {
         'model/assignments': derived<S>({
           description: 'the cluster of each training row',
+          cost: 'dear',
           compute: (s) => toFlat(verb(ctx.fitted(s), 'predict')(data.x)),
         }),
       }
@@ -100,6 +102,7 @@ export function kindProbes<S>(kind: EstimatorKind, ctx: KindContext<S>): KindPro
       return {
         'model/scores': derived<S>({
           description: 'the outlier score of each training row',
+          cost: 'dear',
           compute: (s) => toFlat(verb(ctx.fitted(s), 'decisionFunction')(data.x)),
         }),
       }

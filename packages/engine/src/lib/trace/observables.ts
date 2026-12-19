@@ -1006,9 +1006,18 @@ function stepLabelProblems(tape: Tape): string[] {
   const objective = objectives.filter((name) => count(name) > 1).sort((a, b) => count(b) - count(a))[0]
   const clock = objective === undefined ? undefined : series.get(`metric ${objective}`)
   if (objective === undefined || clock === undefined) return problems
+  // A dear derived path is recorded on log-spaced steps, not once per step: on a short run its steps can line up with
+  // the objective's moved by one, which says nothing about its labels.
+  const contract = tape.session?.contract ?? {}
+  const spaced = new Set(
+    Object.entries(contract)
+      .filter(([, source]) => source.kind === 'derived' && source.cost === 'dear')
+      .map(([path]) => path),
+  )
   const moved: string[] = []
   for (const [key, steps] of series) {
     if (key === `metric ${objective}` || steps.length !== clock.length) continue
+    if (spaced.has(key.slice(key.indexOf(' ') + 1))) continue
     const by = (steps[0] ?? 0) - (clock[0] ?? 0)
     if (by !== 0 && steps.every((s, i) => s - (clock[i] ?? 0) === by)) moved.push(`${key} (${by > 0 ? '+' : ''}${by})`)
   }
