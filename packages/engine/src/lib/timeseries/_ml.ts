@@ -234,19 +234,11 @@ export function likelihoodSlot(
   })
   // The largest gradient entry is zero exactly when every entry is.
   const lost = (s: LikelihoodState): boolean => stranded(s.objective, [s.gradient])
+  // A line search that can make no further step, short of the gradient test, ends the fit completed with the solver's
+  // message: slotAlgorithm's own rule (the end-status rule).
   return {
     ...algorithm,
-    // A line search that can make no further step, short of the gradient test, has not been stopped from outside: the
-    // fit is complete at the point it reached, and the reason says why (the end-status rule).
-    done: (s, t) => {
-      if (lost(s)) return 'diverged'
-      const status = algorithm.done?.(s, t)
-      return status === 'stopped' ? 'completed' : status
-    },
-    reason: (s, t, status) => {
-      if (lost(s)) return STRANDED
-      const stalled = status === 'completed' && algorithm.done?.(s, t) === 'stopped'
-      return algorithm.reason?.(s, t, stalled ? 'stopped' : status)
-    },
+    done: (s, t) => (lost(s) ? 'diverged' : algorithm.done?.(s, t)),
+    reason: (s, t, status) => (lost(s) ? STRANDED : algorithm.reason?.(s, t, status)),
   }
 }
