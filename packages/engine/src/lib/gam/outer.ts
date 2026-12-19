@@ -16,7 +16,17 @@ import { dgemm, dgemv, dpotrf, dpotrs, dsyev } from '../numerics/linalg/index.ts
 import { fitGlm, fminbound, glmSolvers, nelderMead } from '../optim/index.ts'
 import { type Key, key as makeKey } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
-import { asTensor, fromStorage, item, primalOf, type Tensor, toFlat, type Value } from '../tensor/index.ts'
+import {
+  asTensor,
+  fromStorage,
+  item,
+  primalOf,
+  type Tensor,
+  type TensorLike,
+  toFlat,
+  toVector,
+  type Value,
+} from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -59,10 +69,11 @@ const BOUNDS = { lower: -20, upper: 25 } as const
 /** The Fisher and observed (Hessian) working weights at a linear predictor. */
 export function observedWeights(
   problem: GamProblem,
-  eta: ArrayLike<number>,
+  eta: TensorLike,
 ): { readonly fisher: Float64Array; readonly observed: Float64Array } {
+  const etaFlat = toVector(eta, 'observedWeights')
   const { link, family } = problem
-  const mu = link.inverse(vec(eta))
+  const mu = link.inverse(vec(etaFlat))
   const g1 = flat(link.derivative(mu))
   const g2 = flat(link.secondDerivative(mu))
   const v = flat(family.variance(mu))
@@ -217,14 +228,15 @@ export interface OuterEvaluation {
  * Math.round(logDetDerivative(penaltyStructure(design), [0])[0] ?? 0) // => 3
  * ```
  */
-export function logDetDerivative(structure: PenaltyStructure, logLambda: ArrayLike<number>): Float64Array {
+export function logDetDerivative(structure: PenaltyStructure, logLambda: TensorLike): Float64Array {
+  const logLambdaFlat = toVector(logLambda, 'logDetDerivative')
   const out = new Float64Array(structure.blocks.length)
   for (const t of structure.terms) {
     const S = new Float64Array(t.size * t.size)
     for (const b of t.blocks) {
       const blk = structure.blocks[b]
       if (blk === undefined) continue
-      const lam = Math.exp(logLambda[b] ?? 0)
+      const lam = Math.exp(logLambdaFlat[b] ?? 0)
       for (let i = 0; i < S.length; i++) S[i] = (S[i] ?? 0) + lam * (blk.matrix[i] ?? 0)
     }
     const { w, v } = dsyev(S, t.size)
@@ -232,7 +244,7 @@ export function logDetDerivative(structure: PenaltyStructure, logLambda: ArrayLi
     for (const b of t.blocks) {
       const blk = structure.blocks[b]
       if (blk === undefined) continue
-      const lam = Math.exp(logLambda[b] ?? 0)
+      const lam = Math.exp(logLambdaFlat[b] ?? 0)
       let trace = 0
       for (let r = 0; r < t.rank; r++) {
         const entry = order[r]

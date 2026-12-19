@@ -7,6 +7,7 @@
 import { maxOf, minOf, OmaiError } from '../../base/index.ts'
 import {
   add,
+  arange,
   concreteOrThrow,
   cos,
   flip,
@@ -133,8 +134,8 @@ export function contourLines(z: TensorLike, level: number, options: ContourOptio
   let paths = assemble(segments)
   if (options.positiveOrientation === 'high') paths = paths.map((p) => [...p].reverse())
   if (options.x !== undefined || options.y !== undefined) {
-    const xs = options.x ?? Array.from({ length: cols }, (_, i) => i)
-    const ys = options.y ?? Array.from({ length: rows }, (_, i) => i)
+    const xs = options.x ?? toFlat(arange(cols))
+    const ys = options.y ?? toFlat(arange(rows))
     const lerp = (axis: readonly number[], u: number): number => {
       const i = Math.min(Math.floor(u), axis.length - 2)
       const f = u - i

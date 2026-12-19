@@ -8,6 +8,7 @@
 import { type Json, OmaiError } from '../../base/index.ts'
 import type { GradientTransformation } from '../../optim/index.ts'
 import { adam } from '../../optim/index.ts'
+import { toFlat, zeros } from '../../tensor/index.ts'
 import { featureIndex, type ItemAttributes } from '../../text/index.ts'
 import {
   type Algorithm,
@@ -238,7 +239,7 @@ export function crfChain(crf: LinearChainCrf, x: CrfInput): ChainModel {
     return row
   })
   const edges = crfBigrams(x)
-  const logInitial = new Array<number>(K).fill(0)
+  const logInitial = toFlat(zeros([K]))
   if (edges === undefined || crf.bigramAttributes.length === 0 || items.length < 2)
     return { logInitial, logTransition: edgeMatrix(crf, undefined, index), logEmission }
   const bindex = lookup(crf.bigramAttributes)

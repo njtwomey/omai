@@ -6,7 +6,7 @@
  */
 
 import { OmaiError } from '../../base/index.ts'
-import type { Value } from '../../tensor/index.ts'
+import { type TensorLike, toVector, type Value } from '../../tensor/index.ts'
 import * as dop from './_dop853.ts'
 import {
   atBound,
@@ -74,12 +74,13 @@ function embedded(
  * embeddedPair(HEUN, [1, 0], 1).e // => [-0.5, 0.5, 0]
  * ```
  */
-export function embeddedPair(tableau: ButcherTableau, bHat: readonly number[], errorOrder: number): EmbeddedTableau {
+export function embeddedPair(tableau: ButcherTableau, bHat: TensorLike, errorOrder: number): EmbeddedTableau {
+  const bHatFlat = toVector(bHat, 'embeddedPair')
   const s = tableau.b.length
-  if (bHat.length !== s && bHat.length !== s + 1) {
+  if (bHatFlat.length !== s && bHatFlat.length !== s + 1) {
     throw new OmaiError('value', `embeddedPair: ${tableau.name} needs ${s} embedded weights`)
   }
-  const e = Array.from({ length: s + 1 }, (_, i) => (tableau.b[i] ?? 0) - (bHat[i] ?? 0))
+  const e = Array.from({ length: s + 1 }, (_, i) => (tableau.b[i] ?? 0) - (bHatFlat[i] ?? 0))
   return embedded(tableau, e, errorOrder)
 }
 

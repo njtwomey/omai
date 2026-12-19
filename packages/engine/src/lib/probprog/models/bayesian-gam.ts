@@ -46,6 +46,7 @@ import {
   tensor,
   toArray,
   toFlat,
+  toVector,
   transpose,
   type Value,
   zeros,
@@ -197,10 +198,12 @@ const PENALISED = 1e-9
  * [g.size, g.penalised] // => [8, 6]
  * ```
  */
-export function bayesianGam(x: readonly number[], y: readonly number[], options: BayesianGamOptions = {}): BayesianGam {
-  if (x.length !== y.length) throw new OmaiError('shape', 'bayesianGam: x and y differ in length')
-  if (x.length < 5) throw new OmaiError('value', 'bayesianGam: needs at least 5 rows')
-  if (options.prior === 'spikeSlab' || options.prior === 'ard') return localGam(x, y, options)
+export function bayesianGam(x: TensorLike, y: TensorLike, options: BayesianGamOptions = {}): BayesianGam {
+  const yFlat = toVector(y, 'bayesianGam')
+  const xFlat = toVector(x, 'bayesianGam')
+  if (xFlat.length !== yFlat.length) throw new OmaiError('shape', 'bayesianGam: x and y differ in length')
+  if (xFlat.length < 5) throw new OmaiError('value', 'bayesianGam: needs at least 5 rows')
+  if (options.prior === 'spikeSlab' || options.prior === 'ard') return localGam(xFlat, yFlat, options)
   const logLambda = options.logLambdaPrior ?? { mean: 0, sd: 3 }
   const logSigma = options.logSigmaPrior ?? { mean: -1, sd: 1 }
   const nullScale = options.nullScale ?? 5
@@ -218,14 +221,14 @@ export function bayesianGam(x: readonly number[], y: readonly number[], options:
   let p: number
   let S: Float64Array
   if (local) {
-    const basis = kind === 'ps' ? ps(x, { k, degree, order }) : bs(x, { df: k, degree, intercept: true })
+    const basis = kind === 'ps' ? ps(xFlat, { k, degree, order }) : bs(xFlat, { df: k, degree, intercept: true })
     evaluateRaw = rowsOf(basis)
-    p = evaluateRaw([x[0] ?? 0])[0]?.length ?? 0
+    p = evaluateRaw([xFlat[0] ?? 0])[0]?.length ?? 0
     S = Float64Array.from(toFlat(basis.penalties[0] as Value))
   } else {
     const term: GamTerm = smoothTerm(0, { basis: kind, k, degree, order })
     const built = buildDesign(
-      x.map((v) => [v]),
+      xFlat.map((v) => [v]),
       [term],
     )
     const block = built.terms[0]
@@ -252,8 +255,8 @@ export function bayesianGam(x: readonly number[], y: readonly number[], options:
   const diagonal = Array.from(eig.w, (e) => (e > PENALISED * top ? e / top : 0))
   const eigenvectors = reshape(eig.v, [p, p])
   const rotate = (rows: number[][]): number[][] => toArray(matmul(rows, eigenvectors)) as number[][]
-  const mean = y.reduce((a, v) => a + v, 0) / y.length
-  const sd = Math.sqrt(y.reduce((a, v) => a + (v - mean) ** 2, 0) / y.length) || 1
+  const mean = yFlat.reduce((a, v) => a + v, 0) / yFlat.length
+  const sd = Math.sqrt(yFlat.reduce((a, v) => a + (v - mean) ** 2, 0) / yFlat.length) || 1
   const nullPrecision = diagonal.map((e) => (e === 0 ? 1 / nullScale ** 2 : 0))
   const hyperKind = options.hyper ?? 'logNormal'
   const lambda0 = options.lambda ?? 10
@@ -368,14 +371,14 @@ export function bayesianGam(x: readonly number[], y: readonly number[], options:
     return model
   }
   const definition = definitionOf()
-  const standardised = y.map((v) => (v - mean) / sd)
+  const standardised = yFlat.map((v) => (v - mean) / sd)
   return {
     definition,
     data:
       hyperKind === 'logNormal' || hyperKind === 'gammaSmooth'
-        ? { X: rotate(evaluateRaw(x)), penalty: diagonal, nullPrecision, y: standardised }
-        : { X: rotate(evaluateRaw(x)), scale: fixedScale, y: standardised },
-    rows: { x, y },
+        ? { X: rotate(evaluateRaw(xFlat)), penalty: diagonal, nullPrecision, y: standardised }
+        : { X: rotate(evaluateRaw(xFlat)), scale: fixedScale, y: standardised },
+    rows: { x: xFlat, y: yFlat },
     size: p,
     penalised: diagonal.filter((e) => e > 0).length,
     standardisation: { mean, sd },

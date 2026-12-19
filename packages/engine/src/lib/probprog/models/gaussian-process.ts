@@ -20,9 +20,12 @@ import {
   matmul,
   mul,
   reshape,
+  type TensorLike,
   tensor,
   toArray,
   toFlat,
+  toMatrix,
+  toVector,
   type Value,
   zeros,
 } from '../../tensor/index.ts'
@@ -157,24 +160,26 @@ export interface GpHyperparameters {
  * ```
  */
 export function gpPosteriorGivenHyperparameters(
-  x: readonly (readonly number[])[],
-  y: readonly number[],
+  x: TensorLike,
+  y: TensorLike,
   h: GpHyperparameters,
 ): { readonly mean: number[]; readonly sd: number[]; readonly logMarginalLikelihood: number } {
-  const n = x.length
-  const k = x[0]?.length ?? 0
+  const yFlat = toVector(y, 'gpPosteriorGivenHyperparameters')
+  const xRows = toMatrix(x, 'gpPosteriorGivenHyperparameters')
+  const n = xRows.length
+  const k = xRows[0]?.length ?? 0
   const scales = typeof h.lengthScale === 'number' ? toFlat(full([k], h.lengthScale)) : h.lengthScale
   const K = new Float64Array(n * n)
   for (let i = 0; i < n; i++)
     for (let j = 0; j < n; j++) {
       let q = 0
-      for (let c = 0; c < k; c++) q += (((x[i]?.[c] ?? 0) - (x[j]?.[c] ?? 0)) / (scales[c] ?? 1)) ** 2
+      for (let c = 0; c < k; c++) q += (((xRows[i]?.[c] ?? 0) - (xRows[j]?.[c] ?? 0)) / (scales[c] ?? 1)) ** 2
       K[i * n + j] = h.variance * Math.exp(-0.5 * q) + (i === j ? JITTER : 0)
     }
   const C = Float64Array.from(K)
   for (let i = 0; i < n; i++) C[i * n + i] = (C[i * n + i] ?? 0) + h.noise * h.noise
   const { factor } = dpotrf(C, n)
-  const alpha = dpotrs(factor, y, n)
+  const alpha = dpotrs(factor, yFlat, n)
   const mean = Array.from(dgemv(K, n, n, alpha))
   const sd = Array.from({ length: n }, (_, i) => {
     const row = K.slice(i * n, (i + 1) * n)
@@ -185,7 +190,7 @@ export function gpPosteriorGivenHyperparameters(
   })
   let logDet = 0
   for (let i = 0; i < n; i++) logDet += 2 * Math.log(factor[i * n + i] ?? 1)
-  const quad = y.reduce((a, v, i) => a + v * (alpha[i] ?? 0), 0)
+  const quad = yFlat.reduce((a, v, i) => a + v * (alpha[i] ?? 0), 0)
   return { mean, sd, logMarginalLikelihood: -0.5 * (n * Math.log(2 * Math.PI) + logDet + quad) }
 }
 

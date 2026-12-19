@@ -28,6 +28,7 @@ import {
   type TensorLike,
   toArray,
   toFlat,
+  toVector,
   transpose,
   type Value,
   zerosLike,
@@ -178,15 +179,16 @@ export interface LocalModels {
  * toArray(q.quadratic([[0.1, 0.1]])) // => [1.22]
  * ```
  */
-export function quadraticApproximation(f: ScalarField, a: readonly number[]): LocalModels {
-  const p = points([...a])
+export function quadraticApproximation(f: ScalarField, a: TensorLike): LocalModels {
+  const aFlat = toVector(a, 'quadraticApproximation')
+  const p = points([...aFlat])
   const value = item(f(p))
   const gradient = toFlat(gradientAt(f, p))
   const hessian = (toArray(hessianAt(f, p)) as number[][][])[0] ?? []
-  const shift = (x: TensorLike): Value => sub(points(x), [...a])
+  const shift = (x: TensorLike): Value => sub(points(x), [...aFlat])
   const lin = (h: Value): Value => add(value, sum(mul(h, gradient), -1))
   return {
-    point: [...a],
+    point: [...aFlat],
     value,
     gradient,
     hessian,
@@ -248,10 +250,11 @@ export type MultivariateCriticalKind = 'minimum' | 'maximum' | 'saddle' | 'degen
  */
 export function classifyCriticalPoint(
   f: ScalarField,
-  a: readonly number[],
+  a: TensorLike,
   tol = 1e-10,
 ): { readonly kind: MultivariateCriticalKind; readonly eigenvalues: number[] } {
-  const h = quadraticApproximation(f, a).hessian
+  const aFlat = toVector(a, 'classifyCriticalPoint')
+  const h = quadraticApproximation(f, aFlat).hessian
   const eigenvalues = toFlat(eigvalsh(h))
   const kind: MultivariateCriticalKind = eigenvalues.some((e) => Math.abs(e) <= tol)
     ? 'degenerate'
@@ -296,10 +299,12 @@ export interface LagrangeSolution {
 export function lagrangeMultipliers(
   f: ScalarField,
   constraints: readonly ScalarField[],
-  x0: readonly number[],
-  lambda0?: readonly number[],
+  x0: TensorLike,
+  lambda0?: TensorLike,
 ): LagrangeSolution {
-  const d = x0.length
+  const lambda0Flat = lambda0 === undefined ? undefined : toVector(lambda0, 'lagrangeMultipliers')
+  const x0Flat = toVector(x0, 'lagrangeMultipliers')
+  const d = x0Flat.length
   const k = constraints.length
   if (k === 0) throw new OmaiError('value', 'lagrangeMultipliers: give at least one constraint')
   const system = (z: Value): Value => {
@@ -312,13 +317,13 @@ export function lagrangeMultipliers(
     return concat([station, ...constraints.map((g) => g(x))], 0)
   }
   // Without given multipliers, start from the least-squares fit of grad f by the constraint gradients at x0.
-  const at0 = points([...x0])
+  const at0 = points([...x0Flat])
   const fitted =
-    lambda0 ??
+    lambda0Flat ??
     toFlat(
       lstsq(transpose(stack(constraints.map((g) => squeeze(gradientAt(g, at0), 0)))), squeeze(gradientAt(f, at0), 0)),
     )
-  const start = [...x0, ...fitted]
+  const start = [...x0Flat, ...fitted]
   const r = fsolve(system, start, { xtol: 1e-13 })
   const z = toFlat(r.x)
   const x = z.slice(0, d)

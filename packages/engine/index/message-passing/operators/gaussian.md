@@ -9,7 +9,7 @@ Part of [message-passing](../../message-passing.md).
 - structure `difference`: The difference of two Gaussian variables. `src/lib/message-passing/operators/gaussian/linear.ts:253` `omai-engine/message-passing`
 - structure `dotConstant`: A Gaussian vector projected on a constant direction s = a . w. `src/lib/message-passing/operators/gaussian/linear.ts:319` `omai-engine/message-passing`
 - structure `equal`: Equality of two variables of one family: a copy. `src/lib/message-passing/operators/gaussian/gaussian.ts:639` `omai-engine/message-passing`
-- structure `gaussianChain`: A chain of Gaussian steps with shared drivers and a shared gamma precision, one factor. `src/lib/message-passing/operators/gaussian/chain.ts:427` `omai-engine/message-passing`
+- structure `gaussianChain`: A chain of Gaussian steps with shared drivers and a shared gamma precision, one factor. `src/lib/message-passing/operators/gaussian/chain.ts:426` `omai-engine/message-passing`
 - structure `gaussianGammaPrecision`: A Gaussian with a gamma precision (variational and expectation propagation, observed or latent). `src/lib/message-passing/operators/gaussian/gaussian.ts:272` `omai-engine/message-passing`
 - structure `gaussianJoint`: A joint Gaussian potential over scalar variables in information form. `src/lib/message-passing/operators/gaussian/linear.ts:688` `omai-engine/message-passing`
 - structure `gaussianLogScale`: An observation with a Gaussian log scale, x ~ N(loc, exp(2 s)): quadrature expectation propagation. `src/lib/message-passing/operators/gaussian/gaussian.ts:368` `omai-engine/message-passing`

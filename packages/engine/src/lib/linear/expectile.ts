@@ -15,6 +15,7 @@ import { weightedGram } from '../numerics/linalg/index.ts'
 import { analyticObjective, type SmoothProblem, smoothSolvers } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
 import { dict, real, type SpaceValue } from '../space/index.ts'
+import { type TensorLike, toFlat, toVector, zeros } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -108,11 +109,12 @@ function residualsOf(problem: ExpectileProblem, theta: ArrayLike<number>): { r: 
  */
 export function expectileObjective(
   problem: ExpectileProblem,
-  theta: ArrayLike<number>,
+  theta: TensorLike,
 ): { readonly value: number; readonly gradient: Float64Array; readonly hessian: Float64Array } {
+  const thetaFlat = toVector(theta, 'expectileObjective')
   const { n, p, d, a, w, alpha } = problem
   const total = w.reduce((x, y) => x + y, 0)
-  const { r, s } = residualsOf(problem, theta)
+  const { r, s } = residualsOf(problem, thetaFlat)
   let value = 0
   const gradient = new Float64Array(p)
   // The weight of each row in the gradient and the Hessian, 2 w_i s_i / sum w.
@@ -129,8 +131,8 @@ export function expectileObjective(
   }
   const hessian = weightedGram(a, n, p, curvature)
   for (let j = 0; j < d; j++) {
-    value += 0.5 * alpha * (theta[j] ?? 0) ** 2
-    gradient[j] = (gradient[j] ?? 0) + alpha * (theta[j] ?? 0)
+    value += 0.5 * alpha * (thetaFlat[j] ?? 0) ** 2
+    gradient[j] = (gradient[j] ?? 0) + alpha * (thetaFlat[j] ?? 0)
     hessian[j * p + j] = (hessian[j * p + j] ?? 0) + alpha
   }
   return { value, gradient, hessian }
@@ -153,7 +155,7 @@ export function expectileSmoothProblem(problem: ExpectileProblem): SmoothProblem
   const total = problem.w.reduce((x, y) => x + y, 0)
   let mean = 0
   for (let i = 0; i < problem.n; i++) mean += ((problem.w[i] ?? 0) * (problem.y[i] ?? 0)) / total
-  const x0 = new Array<number>(problem.p).fill(0)
+  const x0 = toFlat(zeros([problem.p]))
   if (problem.fitIntercept) x0[problem.p - 1] = mean
   return {
     objective: analyticObjective({

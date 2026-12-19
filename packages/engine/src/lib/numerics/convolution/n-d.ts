@@ -15,6 +15,7 @@ import {
   sliceAxis,
   swapaxes,
   type TensorLike,
+  toVector,
   unpatchesOf,
   type Value,
 } from '../../tensor/index.ts'
@@ -66,15 +67,20 @@ export interface PatchOptions {
  * im2col([[[1, 2, 3, 4]]], [2]).shape // => [1, 2, 3]
  * ```
  */
-export function im2col(x: TensorLike, kernel: readonly number[], options: PatchOptions = {}): Value {
+export function im2col(x: TensorLike, kernel: TensorLike, options: PatchOptions = {}): Value {
+  const kernelFlat = toVector(kernel, 'im2col')
   const [v0] = promoteFloat(x) as [Value]
-  const d = kernel.length
+  const d = kernelFlat.length
   if (v0.shape.length !== d + 2) throw new OmaiError('shape', `im2col: input must be [B, C, ...${d} spatial axes]`)
   const padding = expand(options.padding, d, 0)
   const v = padding.some((p) => p > 0)
     ? padArray(v0, [[0, 0], [0, 0], ...padding.map((p): [number, number] => [p, p])])
     : v0
-  return patchesOf(v, { kernel, stride: expand(options.stride, d, 1), dilation: expand(options.dilation, d, 1) })
+  return patchesOf(v, {
+    kernel: kernelFlat,
+    stride: expand(options.stride, d, 1),
+    dilation: expand(options.dilation, d, 1),
+  })
 }
 
 /**
@@ -95,22 +101,28 @@ export function im2col(x: TensorLike, kernel: readonly number[], options: PatchO
  */
 export function col2im(
   cols: TensorLike,
-  outputSize: readonly number[],
-  kernel: readonly number[],
+  outputSize: TensorLike,
+  kernel: TensorLike,
   options: PatchOptions = {},
 ): Value {
+  const kernelFlat = toVector(kernel, 'col2im')
+  const outputSizeFlat = toVector(outputSize, 'col2im')
   const [v] = promoteFloat(cols) as [Value]
-  const d = kernel.length
+  const d = kernelFlat.length
   const padding = expand(options.padding, d, 0)
-  const spatial = outputSize.map((n, i) => n + 2 * (padding[i] ?? 0))
+  const spatial = outputSizeFlat.map((n, i) => n + 2 * (padding[i] ?? 0))
   const ck = v.shape[1] ?? 0
-  if (!Number.isInteger(ck / product(kernel))) {
+  if (!Number.isInteger(ck / product(kernelFlat))) {
     throw new OmaiError('shape', 'col2im: channels must be a multiple of the kernel size')
   }
-  const geometry = { kernel, stride: expand(options.stride, d, 1), dilation: expand(options.dilation, d, 1) }
+  const geometry = {
+    kernel: kernelFlat,
+    stride: expand(options.stride, d, 1),
+    dilation: expand(options.dilation, d, 1),
+  }
   let out = unpatchesOf(v, geometry, spatial)
   padding.forEach((p, i) => {
-    if (p > 0) out = sliceAxis(out, i + 2, p, p + (outputSize[i] ?? 0))
+    if (p > 0) out = sliceAxis(out, i + 2, p, p + (outputSizeFlat[i] ?? 0))
   })
   return out
 }

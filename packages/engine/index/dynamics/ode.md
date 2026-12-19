@@ -9,21 +9,21 @@ Part of [dynamics](../dynamics.md).
 - function `solve-ivp.ts` (file): ODE front doors: solveIvp, odeint and diffeqsolve. `src/lib/dynamics/ode/solve-ivp.ts:1` `omai-engine/dynamics/ode`
 
 - function `bdf`: Variable-order BDF method for stiff problems. `src/lib/dynamics/ode/implicit.ts:164` `omai-engine/dynamics/ode`
-- function `diffeqsolve`: Solve an ODE in the style of diffrax's diffeqsolve. `src/lib/dynamics/ode/solve-ivp.ts:837` `omai-engine/dynamics/ode`
-- function `dop853`: scipy's DOP853 (eighth order with seventh-order dense output). `src/lib/dynamics/ode/adaptive.ts:512` `omai-engine/dynamics/ode`
-- function `multistepCoefficients`: Coefficients of the Adams-Bashforth, Adams-Moulton and BDF methods. `src/lib/dynamics/ode/convergence.ts:458` `omai-engine/dynamics/ode`
-- function `multistepStabilityRegion`: Stability region of a linear multistep method by its root condition. `src/lib/dynamics/ode/convergence.ts:538` `omai-engine/dynamics/ode`
+- function `diffeqsolve`: Solve an ODE in the style of diffrax's diffeqsolve. `src/lib/dynamics/ode/solve-ivp.ts:833` `omai-engine/dynamics/ode`
+- function `dop853`: scipy's DOP853 (eighth order with seventh-order dense output). `src/lib/dynamics/ode/adaptive.ts:513` `omai-engine/dynamics/ode`
+- function `multistepCoefficients`: Coefficients of the Adams-Bashforth, Adams-Moulton and BDF methods. `src/lib/dynamics/ode/convergence.ts:460` `omai-engine/dynamics/ode`
+- function `multistepStabilityRegion`: Stability region of a linear multistep method by its root condition. `src/lib/dynamics/ode/convergence.ts:540` `omai-engine/dynamics/ode`
 - function `odeint`: The solution at the given times. `src/lib/dynamics/ode/solve-ivp.ts:716` `omai-engine/dynamics/ode`
-- function `odeintAdjoint`: ODE solve differentiable in initial state and parameters by the adjoint method. `src/lib/dynamics/ode/adjoint.ts:300` `omai-engine/dynamics/ode`
+- function `odeintAdjoint`: ODE solve differentiable in initial state and parameters by the adjoint method. `src/lib/dynamics/ode/adjoint.ts:301` `omai-engine/dynamics/ode`
 - function `radau`: The three-stage Radau IIA method of order 5 for stiff problems. `src/lib/dynamics/ode/implicit.ts:97` `omai-engine/dynamics/ode`
 - function `rk4`: The classical fourth-order Runge-Kutta stepper. `src/lib/dynamics/ode/explicit.ts:326` `omai-engine/dynamics/ode`
-- function `rk45`: scipy's RK45 (Dormand-Prince 5/4). `src/lib/dynamics/ode/adaptive.ts:496` `omai-engine/dynamics/ode`
+- function `rk45`: scipy's RK45 (Dormand-Prince 5/4). `src/lib/dynamics/ode/adaptive.ts:497` `omai-engine/dynamics/ode`
 - function `solveBvp`: Boundary value problems by collocation. `src/lib/dynamics/ode/boundary.ts:418` `omai-engine/dynamics/ode`
 - function `solveDae`: Solve a differential-algebraic equation. `src/lib/dynamics/ode/dae.ts:104` `omai-engine/dynamics/ode`
 - function `solveIvp`: Solve an initial value problem with scipy's solve_ivp semantics. `src/lib/dynamics/ode/solve-ivp.ts:680` `omai-engine/dynamics/ode`
 - function `stabilityRegion`: Stability region of a Runge-Kutta method. `src/lib/dynamics/ode/convergence.ts:293` `omai-engine/dynamics/ode`
 - function `symplecticIntegrate`: Integrate a separable Hamiltonian system with a symplectic splitting method. `src/lib/dynamics/ode/symplectic.ts:279` `omai-engine/dynamics/ode`
-- function `workPrecision`: A work-precision diagram. `src/lib/dynamics/ode/convergence.ts:595` `omai-engine/dynamics/ode`
+- function `workPrecision`: A work-precision diagram. `src/lib/dynamics/ode/convergence.ts:597` `omai-engine/dynamics/ode`
 
 - algorithm `flowAlgorithm`: Integrate a vector field step by step. `src/lib/dynamics/ode/flow.ts:104` `omai-engine/dynamics/ode`
 - algorithm `multipleShootingAlgorithm`: Boundary-value problem by multiple shooting. `src/lib/dynamics/ode/boundary.ts:673` `omai-engine/dynamics/ode`

@@ -8,7 +8,7 @@
 import { OmaiError, roundHalfEven } from '../base/index.ts'
 import { extendIndex } from '../numerics/convolution/index.ts'
 import { quantile } from '../stats/index.ts'
-import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
+import { arange, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import { clamp, f32, greyOf, imageTensor, level, rasterOf, rasterTensor, valuesOf } from './_image.ts'
 
 /** Options of {@link calcHist} and {@link calcBackProject}. */
@@ -30,7 +30,7 @@ interface Binning {
 }
 
 function binningOf(c: number, options: HistogramOptions, name: string): Binning {
-  const channels = [...(options.channels ?? (c === 1 ? [0] : Array.from({ length: c }, (_, k) => k)))]
+  const channels = [...(options.channels ?? (c === 1 ? [0] : toFlat(arange(c))))]
   if (channels.some((k) => !Number.isInteger(k) || k < 0 || k >= c))
     throw new OmaiError('value', `${name}: channel out of range`)
   const d = channels.length

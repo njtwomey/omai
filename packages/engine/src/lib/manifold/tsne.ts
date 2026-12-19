@@ -11,7 +11,7 @@ import { matrixView, observable, type TransformerAnswers } from '../estimator/in
 import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { foldIn, normal } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
-import { asTensor, type Tensor, type TensorLike, toArray } from '../tensor/index.ts'
+import { asTensor, type Tensor, type TensorLike, toArray, toMatrix } from '../tensor/index.ts'
 import {
   type Algorithm,
   channelSchema,
@@ -49,13 +49,14 @@ const MACHINE_EPSILON = Number.EPSILON
  * ```
  */
 export function conditionalProbabilities(
-  sqdist: readonly (readonly number[])[],
+  sqdist: TensorLike,
   perplexity: number,
   self?: (row: number) => number,
 ): { readonly p: number[][]; readonly beta: number[] } {
+  const sqdistRows = toMatrix(sqdist, 'conditionalProbabilities')
   const desired = Math.log(perplexity)
   const betas: number[] = []
-  const p = sqdist.map((row, i) => {
+  const p = sqdistRows.map((row, i) => {
     const skip = self === undefined ? i : self(i)
     let beta = 1
     let lo = Number.NEGATIVE_INFINITY
@@ -267,17 +268,19 @@ function klAndGradient(
  * ```
  */
 export function tsneGradient(
-  p: readonly (readonly number[])[],
-  y: readonly (readonly number[])[],
+  p: TensorLike,
+  y: TensorLike,
   dof = 1,
 ): { readonly kl: number; readonly grad: number[][] } {
-  const n = y.length
-  const k = y[0]?.length ?? 0
+  const yRows = toMatrix(y, 'tsneGradient')
+  const pRows = toMatrix(p, 'tsneGradient')
+  const n = yRows.length
+  const k = yRows[0]?.length ?? 0
   const grad = new Float64Array(n * k)
-  const flat = Float64Array.from(y.flat())
+  const flat = Float64Array.from(yRows.flat())
   const kern = new Float64Array(n * n)
   const total = studentKernel(flat, n, k, dof, kern)
-  const kl = klAndGradient(Float64Array.from(p.flat()), flat, n, k, dof, 1, kern, total, grad)
+  const kl = klAndGradient(Float64Array.from(pRows.flat()), flat, n, k, dof, 1, kern, total, grad)
   return { kl, grad: Array.from({ length: n }, (_, i) => Array.from(grad.subarray(i * k, (i + 1) * k))) }
 }
 
@@ -500,17 +503,18 @@ export interface TsneOptions {
  */
 export function tsneAlgorithm(
   p: readonly (readonly number[])[] | SparseRows,
-  init: readonly (readonly number[])[],
+  init: TensorLike,
   options: TsneOptions,
 ): Algorithm<TsneState, keyof TsneChannels> {
+  const initRows = toMatrix(init, 'tsneAlgorithm')
   const ex = options.earlyExaggeration ?? 12
   const exIter = options.exaggerationIter ?? 250
   const lr = options.learningRate
   const dof = options.dof ?? 1
   const theta = options.theta ?? 0.5
   const minGrad = options.minGradNorm ?? 1e-7
-  const n = init.length
-  const k = init[0]?.length ?? 0
+  const n = initRows.length
+  const k = initRows[0]?.length ?? 0
   const sparse = !Array.isArray(p)
   const pFlat = sparse ? undefined : Float64Array.from((p as readonly (readonly number[])[]).flat())
   const kern = new Float64Array(sparse ? 0 : n * n)
@@ -538,11 +542,11 @@ export function tsneAlgorithm(
     config: { learningRate: lr, earlyExaggeration: ex, exaggerationIter: exIter, dof, theta: sparse ? theta : null },
     schema: channelSchema(tsneChannels),
     init: () => {
-      load(init)
+      load(initRows)
       return {
-        y: init.map((r) => [...r]),
-        update: init.map((r) => r.map(() => 0)),
-        gains: init.map((r) => r.map(() => 1)),
+        y: initRows.map((r) => [...r]),
+        update: initRows.map((r) => r.map(() => 0)),
+        gains: initRows.map((r) => r.map(() => 1)),
         kl: evaluate(1, false),
         gradNorm: Number.MAX_VALUE,
       }

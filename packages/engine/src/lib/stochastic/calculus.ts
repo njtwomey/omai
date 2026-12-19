@@ -28,6 +28,7 @@ import {
   sub,
   sum,
   type TensorLike,
+  toVector,
   type Value,
   zeros,
 } from '../tensor/index.ts'
@@ -124,8 +125,9 @@ export function stratonovichIntegral(
  * toArray(timeIntegral([[1, 2, 3]], [0, 0.5, 1])) // => [1.5]
  * ```
  */
-export function timeIntegral(h: Paths | TensorLike, times: ArrayLike<number>): Value {
-  const dts = stepsOf(Float64Array.from(times))
+export function timeIntegral(h: Paths | TensorLike, times: TensorLike): Value {
+  const timesFlat = toVector(times, 'timeIntegral')
+  const dts = stepsOf(Float64Array.from(timesFlat))
   const hv = leftPoints(valuesOf(h), dts.length + 1, 'timeIntegral')
   const shape = [1, dts.length, ...new Array<number>(Math.max(0, hv.shape.length - 2)).fill(1)]
   return sum(mul(hv, fromStorage(dts, shape, 'float64')), 1)

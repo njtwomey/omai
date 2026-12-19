@@ -6,7 +6,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { type CsrMatrix, csr } from '../numerics/sparse/index.ts'
-import { full, toFlat } from '../tensor/index.ts'
+import { full, type TensorLike, toFlat, toVector } from '../tensor/index.ts'
 import { compareCodePoints, PY_SPACE } from './_classes.ts'
 import { murmurhash3 } from './hashing.ts'
 import { type AccentStripping, stripAccents } from './normalise.ts'
@@ -297,8 +297,9 @@ export function inverseDocumentFrequency(counts: CsrMatrix, options: { readonly 
  * toArray(toDense(tfidfWeights(countVectorize(['ab cd', 'ab']).matrix, { norm: 'none', smoothIdf: false }))) // => [[1, 1.6931471805599454], [1, 0]]
  * ```
  */
-export function tfidfWeights(counts: CsrMatrix, options: TfidfOptions = {}, idf?: readonly number[]): CsrMatrix {
-  const weights = idf ?? inverseDocumentFrequency(counts, options)
+export function tfidfWeights(counts: CsrMatrix, options: TfidfOptions = {}, idf?: TensorLike): CsrMatrix {
+  const idfFlat = idf === undefined ? undefined : toVector(idf, 'tfidfWeights')
+  const weights = idfFlat ?? inverseDocumentFrequency(counts, options)
   const values = Array.from(toFlat(counts.values))
   for (let k = 0; k < values.length; k++) {
     let v = values[k] ?? 0

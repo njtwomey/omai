@@ -6,7 +6,7 @@
 
 import { OmaiError } from '../../base/index.ts'
 import { type CsrMatrix, fromCoo } from '../../numerics/sparse/index.ts'
-import { fromStorage, type Tensor } from '../../tensor/index.ts'
+import { fromStorage, type Tensor, type TensorLike, toVector } from '../../tensor/index.ts'
 
 /** A uniform 1-D grid of n nodes on [a, b], boundaries included. */
 export interface Grid1d {
@@ -392,8 +392,9 @@ export function laplacian2d(grid: Grid2d, bcs: RectangleConditions, k = 1): Disc
  * Array.from(applyDirichlet([0, 0, 0], op, 0)) // => [1, 0, 2]
  * ```
  */
-export function applyDirichlet(u: ArrayLike<number>, op: DiscreteOperator, t: number): Float64Array {
-  const out = Float64Array.from(u)
+export function applyDirichlet(u: TensorLike, op: DiscreteOperator, t: number): Float64Array {
+  const uFlat = toVector(u, 'applyDirichlet')
+  const out = Float64Array.from(uFlat)
   for (const f of op.fixed) out[f.index] = boundaryValue(f.bc, t, ...f.at)
   return out
 }

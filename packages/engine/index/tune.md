@@ -13,7 +13,7 @@ Parameter selection for anything, Optuna style: studies of trials over spaces, o
 - function `estimatorFor`: The estimator with one configuration's parameters applied. `src/lib/tune/estimators.ts:41` `omai-engine/tune`
 - function `expectedMaxOfDraws`: Expected best score of b random draws from a pool, the tuning budget curve. `src/lib/tune/budgets.ts:71` `omai-engine/tune`
 - function `fanovaTable`: Exact functional ANOVA of a table over a grid: main effects, pair interactions and shares. `src/lib/tune/fanova-table.ts:98` `omai-engine/tune`
-- function `fitForestSurrogate`: Random-forest surrogate with a mean and spread, for Bayesian optimisation. `src/lib/tune/forest-surrogate.ts:101` `omai-engine/tune`
+- function `fitForestSurrogate`: Random-forest surrogate with a mean and spread, for Bayesian optimisation. `src/lib/tune/forest-surrogate.ts:103` `omai-engine/tune`
 - function `fitPowerLaw`: Least-squares power law a + b t^(-c) through a learning curve, for extrapolation. `src/lib/tune/budgets.ts:155` `omai-engine/tune`
 - function `greedyPortfolio`: Greedy or exhaustive portfolio of configurations for a table of losses over tasks. `src/lib/tune/portfolio.ts:185` `omai-engine/tune`
 - function `leaveOneTaskOut`: Leave-one-task-out loss of portfolios built greedily on the other tasks. `src/lib/tune/portfolio.ts:270` `omai-engine/tune`

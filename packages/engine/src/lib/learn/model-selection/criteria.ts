@@ -13,7 +13,7 @@ import { fitRunOptions } from '../../estimator/explained.ts'
 import { innerFitOptions } from '../../estimator/members.ts'
 import { rowsOf, takeData, targetVector } from '../../estimator/validation.ts'
 import { bootstrapIndices, foldIn } from '../../random/index.ts'
-import { asTensor, isTensor, type TensorLike, toFlat } from '../../tensor/index.ts'
+import { asTensor, isTensor, type TensorLike, toFlat, toVector, zeros } from '../../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -211,21 +211,23 @@ export interface OneStandardErrorOptions {
  * ```
  */
 export function oneStandardErrorRule(
-  means: readonly number[],
-  standardErrors: readonly number[],
+  means: TensorLike,
+  standardErrors: TensorLike,
   options: OneStandardErrorOptions = {},
 ): number {
-  if (means.length === 0 || means.length !== standardErrors.length) {
+  const standardErrorsFlat = toVector(standardErrors, 'oneStandardErrorRule')
+  const meansFlat = toVector(means, 'oneStandardErrorRule')
+  if (meansFlat.length === 0 || meansFlat.length !== standardErrorsFlat.length) {
     throw new OmaiError('shape', 'oneStandardErrorRule: needs one standard error per mean')
   }
   let best = 0
-  means.forEach((m, i) => {
-    if (m > (means[best] ?? Number.NEGATIVE_INFINITY)) best = i
+  meansFlat.forEach((m, i) => {
+    if (m > (meansFlat[best] ?? Number.NEGATIVE_INFINITY)) best = i
   })
-  const threshold = (means[best] ?? 0) - (standardErrors[best] ?? 0)
-  const complexity = options.complexity ?? means.map((_, i) => i)
+  const threshold = (meansFlat[best] ?? 0) - (standardErrorsFlat[best] ?? 0)
+  const complexity = options.complexity ?? meansFlat.map((_, i) => i)
   let chosen = best
-  means.forEach((m, i) => {
+  meansFlat.forEach((m, i) => {
     if (m >= threshold && (complexity[i] ?? i) < (complexity[chosen] ?? chosen)) chosen = i
   })
   return chosen
@@ -334,7 +336,7 @@ function bootstrapRun(estimator: Estimator, data: LearnData, options: Bootstrap6
     name: 'bootstrap-632',
     config: { estimator: estimator.name, nBootstraps: nBoot, plus: options.plus === true },
     schema: withContract(channelSchema(bootstrap632Channels), bootstrapContract),
-    init: () => ({ done: 0, sum: new Array<number>(n).fill(0), count: new Array<number>(n).fill(0) }),
+    init: () => ({ done: 0, sum: toFlat(zeros([n])), count: toFlat(zeros([n])) }),
     step: (s, ctx) => {
       const rows = toFlat(bootstrapIndices(ctx.key, n))
       const inBag = new Uint8Array(n)

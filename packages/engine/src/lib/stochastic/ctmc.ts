@@ -20,6 +20,7 @@ import {
   sliceAxis,
   type Tensor,
   type TensorLike,
+  toVector,
   type Value,
 } from '../tensor/index.ts'
 import {
@@ -179,13 +180,14 @@ export function uniformise(q: TensorLike, rate?: number): { readonly transition:
  * toArray(ctmcHittingTimes([[-2, 2], [0, 0]], [1])) // => [0.5, 0]
  * ```
  */
-export function ctmcHittingTimes(q: TensorLike, target: readonly number[]): Value {
+export function ctmcHittingTimes(q: TensorLike, target: TensorLike): Value {
+  const targetFlat = toVector(target, 'ctmcHittingTimes')
   const { n, rows } = jumpRows(q, 'ctmcHittingTimes')
-  const mask = targetMask(n, target, 'ctmcHittingTimes')
-  const h = primalNumbers(hittingProbabilities(tensorOf(rows), target))
+  const mask = targetMask(n, targetFlat, 'ctmcHittingTimes')
+  const h = primalNumbers(hittingProbabilities(tensorOf(rows), targetFlat))
   const sure = Array.from({ length: n }, (_, i) => i).filter((i) => !mask[i] && Math.abs((h[i] ?? 0) - 1) < 1e-9)
   const parts = new Array<Value | number>(n).fill(Number.POSITIVE_INFINITY)
-  for (const s of target) parts[s] = 0
+  for (const s of targetFlat) parts[s] = 0
   if (sure.length > 0) {
     const k = solve(neg(block(asFloat(asTensor(q)), sure, sure)), ones([sure.length]))
     for (const [i, s] of sure.entries()) parts[s] = sliceAxis(k, 0, i, i + 1)
@@ -324,10 +326,11 @@ export function simulateCtmc(
  * Array.from(trajectoryAt({ times: Float64Array.from([0, 1, 2.5]), states: Int32Array.from([0, 2, 1]) }, [0.5, 1, 3])) // => [0, 2, 1]
  * ```
  */
-export function trajectoryAt(trajectory: Trajectory, times: ArrayLike<number>): Int32Array {
-  const out = new Int32Array(times.length)
-  for (let k = 0; k < times.length; k++) {
-    const t = times[k] ?? 0
+export function trajectoryAt(trajectory: Trajectory, times: TensorLike): Int32Array {
+  const timesFlat = toVector(times, 'trajectoryAt')
+  const out = new Int32Array(timesFlat.length)
+  for (let k = 0; k < timesFlat.length; k++) {
+    const t = timesFlat[k] ?? 0
     let lo = 0
     let hi = trajectory.times.length - 1
     while (lo < hi) {

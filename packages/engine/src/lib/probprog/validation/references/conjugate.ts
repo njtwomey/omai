@@ -4,7 +4,7 @@
  * the marginal of a conjugate posterior of the library's own table (`normalNormal`, `betaBernoulli`, `gammaPoisson` in `exact.ts`).
  */
 
-import { add, arange, div, item, mul, toFlat } from '../../../tensor/index.ts'
+import { add, arange, div, item, mul, type TensorLike, toFlat, toVector } from '../../../tensor/index.ts'
 import type { ExactPosterior } from '../exact.ts'
 import type { ExactMarginal, RefJoint } from './marginal.ts'
 import { lg, normalPdf, sum } from './special.ts'
@@ -148,15 +148,16 @@ const betaPdf = (x: number, a: number, b: number): number =>
  * ```
  */
 export function normalInverseGammaPosterior(
-  y: readonly number[],
+  y: TensorLike,
   m0: number,
   kappa: number,
   a: number,
   b: number,
 ): { readonly mu: ExactMarginal; readonly sigma2: ExactMarginal; readonly joint: RefJoint } {
-  const n = y.length
-  const ybar = sum(y) / n
-  const ss = sum(y.map((v) => (v - ybar) ** 2))
+  const yFlat = toVector(y, 'normalInverseGammaPosterior')
+  const n = yFlat.length
+  const ybar = sum(yFlat) / n
+  const ss = sum(yFlat.map((v) => (v - ybar) ** 2))
   const kn = kappa + n
   const mn = (kappa * m0 + n * ybar) / kn
   const an = a + n / 2

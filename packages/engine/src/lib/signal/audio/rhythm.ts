@@ -5,7 +5,7 @@
  */
 
 import { OmaiError } from '../../base/index.ts'
-import { primalOf, type TensorLike } from '../../tensor/index.ts'
+import { primalOf, type TensorLike, toVector } from '../../tensor/index.ts'
 import { getWindow } from '../windows/index.ts'
 import { melSpectrogram, powerToDb } from './features.ts'
 import { autocorrelate } from './pitch.ts'
@@ -97,31 +97,32 @@ export interface PeakPickOptions {
  * audio.peakPick([0, 1, 0, 0, 3, 0, 0, 1, 0], { preMax: 1, postMax: 1, preAvg: 1, postAvg: 1, delta: 0.1, wait: 1 }) // => [1, 4, 7]
  * ```
  */
-export function peakPick(x: ArrayLike<number>, options: PeakPickOptions): number[] {
+export function peakPick(x: TensorLike, options: PeakPickOptions): number[] {
+  const xFlat = toVector(x, 'peakPick')
   const preMax = Math.ceil(options.preMax)
   const postMax = Math.ceil(options.postMax)
   const preAvg = Math.ceil(options.preAvg)
   const postAvg = Math.ceil(options.postAvg)
   const wait = Math.ceil(options.wait)
   if (postMax <= 0 || postAvg <= 0) throw new OmaiError('value', 'peakPick: post windows must be positive')
-  const n = x.length
+  const n = xFlat.length
   const max = (a: number, b: number): number => {
     let m = Number.NEGATIVE_INFINITY
-    for (let i = a; i < b; i++) m = Math.max(m, x[i] ?? 0)
+    for (let i = a; i < b; i++) m = Math.max(m, xFlat[i] ?? 0)
     return m
   }
   const mean = (a: number, b: number): number => {
     let s = 0
-    for (let i = a; i < b; i++) s += x[i] ?? 0
+    for (let i = a; i < b; i++) s += xFlat[i] ?? 0
     return s / (b - a)
   }
   const out: number[] = []
   const first =
-    (x[0] ?? 0) >= max(0, Math.min(postMax, n)) && (x[0] ?? 0) >= mean(0, Math.min(postAvg, n)) + options.delta
+    (xFlat[0] ?? 0) >= max(0, Math.min(postMax, n)) && (xFlat[0] ?? 0) >= mean(0, Math.min(postAvg, n)) + options.delta
   if (first) out.push(0)
   let i = first ? wait + 1 : 1
   while (i < n) {
-    const v = x[i] ?? 0
+    const v = xFlat[i] ?? 0
     if (v !== max(Math.max(0, i - preMax), Math.min(i + postMax, n))) {
       i++
       continue
@@ -171,14 +172,15 @@ export function onsetDetect(y: TensorLike, options: OnsetOptions = {}): number[]
  * audio.onsetDetectFromEnvelope([0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0], 22050, 512) // => [2, 11]
  * ```
  */
-export function onsetDetectFromEnvelope(envelope: ArrayLike<number>, sr = 22050, hopLength = 512): number[] {
+export function onsetDetectFromEnvelope(envelope: TensorLike, sr = 22050, hopLength = 512): number[] {
+  const envelopeFlat = toVector(envelope, 'onsetDetectFromEnvelope')
   let lo = Number.POSITIVE_INFINITY
   let hi = Number.NEGATIVE_INFINITY
-  for (let i = 0; i < envelope.length; i++) {
-    lo = Math.min(lo, envelope[i] ?? 0)
-    hi = Math.max(hi, envelope[i] ?? 0)
+  for (let i = 0; i < envelopeFlat.length; i++) {
+    lo = Math.min(lo, envelopeFlat[i] ?? 0)
+    hi = Math.max(hi, envelopeFlat[i] ?? 0)
   }
-  const x = Float64Array.from(envelope, (v) => (v - lo) / (hi - lo + Number.MIN_VALUE * 2 ** 52))
+  const x = Float64Array.from(envelopeFlat, (v) => (v - lo) / (hi - lo + Number.MIN_VALUE * 2 ** 52))
   if (!x.some((v) => v !== 0) || !x.every(Number.isFinite)) return []
   const f = Math.floor
   return peakPick(x, {
@@ -205,17 +207,18 @@ export function onsetDetectFromEnvelope(envelope: ArrayLike<number>, sr = 22050,
  * audio.tempogram(Array.from({ length: 50 }, (_, i) => (i % 10 === 0 ? 1 : 0)), 16).length // => 16
  * ```
  */
-export function tempogram(envelope: ArrayLike<number>, winLength = 384): Float64Array[] {
-  const n = envelope.length
+export function tempogram(envelope: TensorLike, winLength = 384): Float64Array[] {
+  const envelopeFlat = toVector(envelope, 'tempogram')
+  const n = envelopeFlat.length
   const half = Math.floor(winLength / 2)
-  const first = envelope[0] ?? 0
-  const last = envelope[n - 1] ?? 0
+  const first = envelopeFlat[0] ?? 0
+  const last = envelopeFlat[n - 1] ?? 0
   const padded = new Float64Array(n + 2 * half)
   for (let i = 0; i < half; i++) {
     padded[i] = (first * i) / half
     padded[n + 2 * half - 1 - i] = (last * i) / half
   }
-  for (let i = 0; i < n; i++) padded[half + i] = envelope[i] ?? 0
+  for (let i = 0; i < n; i++) padded[half + i] = envelopeFlat[i] ?? 0
   const win = Float64Array.from(primalOf(getWindow('hann', winLength)).data, Number)
   const out = Array.from({ length: winLength }, () => new Float64Array(n))
   for (let t = 0; t < n; t++) {
@@ -257,11 +260,12 @@ export interface TempoOptions {
  * Math.round(audio.tempo(Array.from({ length: 400 }, (_, i) => (i % 22 === 0 ? 1 : 0)))) // => 117
  * ```
  */
-export function tempo(envelope: ArrayLike<number>, options: TempoOptions = {}): number {
+export function tempo(envelope: TensorLike, options: TempoOptions = {}): number {
+  const envelopeFlat = toVector(envelope, 'tempo')
   const sr = options.sr ?? 22050
   const hop = options.hopLength ?? 512
   const win = Math.floor(Math.floor((options.acSize ?? 8) * sr) / hop)
-  const tg = tempogram(envelope, win)
+  const tg = tempogram(envelopeFlat, win)
   const mean = tg.map((row) => row.reduce((s, v) => s + v, 0) / row.length)
   const start = options.startBpm ?? 120
   const std = options.stdBpm ?? 1
@@ -328,10 +332,11 @@ export function beatTrack(
  * ```
  */
 export function beatTrackFromEnvelope(
-  envelope: ArrayLike<number>,
+  envelope: TensorLike,
   options: TempoOptions & { readonly tightness?: number; readonly trim?: boolean; readonly bpm?: number } = {},
 ): { readonly bpm: number; readonly beats: number[] } {
-  const onsets = Float64Array.from(envelope)
+  const envelopeFlat = toVector(envelope, 'beatTrackFromEnvelope')
+  const onsets = Float64Array.from(envelopeFlat)
   if (!onsets.some((v) => v !== 0)) return { bpm: 0, beats: [] }
   const sr = options.sr ?? 22050
   const hop = options.hopLength ?? 512

@@ -27,6 +27,7 @@ import {
   type TensorLike,
   take as takeRows,
   toFlat,
+  toVector,
   type Value,
 } from '../tensor/index.ts'
 import { type TraceTarget, traceGrid, traceTarget } from '../trace/index.ts'
@@ -125,16 +126,17 @@ export function probeAccuracy(activations: TensorLike, labels: readonly number[]
  * c[0] === c[2] && c[1] === c[3] // => true
  * ```
  */
-export function controlTask(types: readonly number[], labels: readonly number[], key: Key): number[] {
-  if (types.length !== labels.length) throw new OmaiError('shape', 'controlTask: one type per label')
-  const distinct = [...new Set(types)]
+export function controlTask(types: TensorLike, labels: readonly number[], key: Key): number[] {
+  const typesFlat = toVector(types, 'controlTask')
+  if (typesFlat.length !== labels.length) throw new OmaiError('shape', 'controlTask: one type per label')
+  const distinct = [...new Set(typesFlat)]
   const u = uniform(foldIn(key, 0), [distinct.length]).data
   const assigned = new Map<number, number>()
   distinct.forEach((t, i) => {
     const pick = labels[Math.min(labels.length - 1, Math.floor((u[i] as number) * labels.length))] as number
     assigned.set(t, pick)
   })
-  return types.map((t) => assigned.get(t) as number)
+  return typesFlat.map((t) => assigned.get(t) as number)
 }
 
 /** A probe, its control and the selectivity. */

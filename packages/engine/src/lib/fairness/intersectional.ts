@@ -10,7 +10,7 @@ import { type GroupRateName, type GroupRateValues, tableRates } from '../exposit
 import { labelValues } from '../metrics/labels.ts'
 import type { MetricInput } from '../metrics/metric.ts'
 import { lstsq } from '../numerics/linalg/index.ts'
-import { toFlat } from '../tensor/index.ts'
+import { type TensorLike, toFlat, toMatrix, toVector } from '../tensor/index.ts'
 
 /** The subgroups of several attributes: each row's combination and every combination present. */
 export interface IntersectionalGroups {
@@ -210,26 +210,28 @@ export interface RichSubgroupAudit {
  * ```
  */
 export function richSubgroupAudit(
-  protectedFeatures: readonly (readonly number[])[],
+  protectedFeatures: TensorLike,
   yTrue: MetricInput,
-  yPred: readonly number[],
+  yPred: TensorLike,
   options: { readonly rate?: 'falsePositive' | 'falseNegative' } = {},
 ): RichSubgroupAudit {
+  const yPredFlat = toVector(yPred, 'richSubgroupAudit')
+  const protectedFeaturesRows = toMatrix(protectedFeatures, 'richSubgroupAudit')
   const rate = options.rate ?? 'falsePositive'
   const fn = rate === 'falseNegative'
   // Auditing false negatives is auditing false positives with the labels and predictions flipped.
   const y = labelValues(yTrue)
     .map((v) => (v === 1 ? 1 : 0))
     .map((v) => (fn ? 1 - v : v))
-  const pred = yPred.map((v) => (fn ? 1 - v : v))
+  const pred = yPredFlat.map((v) => (fn ? 1 - v : v))
   const n = y.length
-  if (protectedFeatures.length !== n || pred.length !== n)
+  if (protectedFeaturesRows.length !== n || pred.length !== n)
     throw new OmaiError('shape', 'richSubgroupAudit: inputs differ in length')
   const subset = y.flatMap((v, i) => (v === 0 ? [i] : []))
   if (subset.length === 0) throw new OmaiError('value', 'richSubgroupAudit: no rows of the audited class')
   const baseline = subset.reduce((s, i) => s + (pred[i] ?? 0), 0) / subset.length
-  const d = protectedFeatures[0]?.length ?? 0
-  const design = subset.map((i) => [1, ...(protectedFeatures[i] ?? [])])
+  const d = protectedFeaturesRows[0]?.length ?? 0
+  const design = subset.map((i) => [1, ...(protectedFeaturesRows[i] ?? [])])
   // Regress each audited row's excess decision on the features; the subgroup is where the cost of including it is
   // negative (the regression of the cost of labelling 0 is identically 0).
   const fit = (target: number[]): number[] =>
@@ -243,7 +245,7 @@ export function richSubgroupAudit(
     const beta = fit(subset.map((i) => (-direction / n) * (baseline - (pred[i] ?? 0))))
     const score = (x: readonly number[]): number =>
       (beta[0] ?? 0) + x.reduce((s, v, j) => s + v * (beta[j + 1] ?? 0), 0)
-    const members = protectedFeatures.map((x) => (score(x) < 0 ? 1 : 0))
+    const members = protectedFeaturesRows.map((x) => (score(x) < 0 ? 1 : 0))
     const inside = subset.filter((i) => members[i] === 1)
     const groupRate = inside.length === 0 ? 0 : inside.reduce((s, i) => s + (pred[i] ?? 0), 0) / inside.length
     const disparity = Math.abs(groupRate - baseline)

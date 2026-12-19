@@ -26,6 +26,7 @@ import {
   type Tensor,
   type TensorLike,
   toFlat,
+  toVector,
   transpose,
   type Value,
 } from '../tensor/index.ts'
@@ -707,18 +708,19 @@ export interface RlsState {
  * Math.round(rlsUpdate(s0, [1], 2, 1).theta[0] * 1000) / 1000 // => 1.98
  * ```
  */
-export function rlsUpdate(state: RlsState, phi: ArrayLike<number>, y: number, lambda: number): RlsState {
+export function rlsUpdate(state: RlsState, phi: TensorLike, y: number, lambda: number): RlsState {
+  const phiFlat = toVector(phi, 'rlsUpdate')
   const d = state.theta.length
-  const pPhi = dgemv(state.covariance, d, d, phi)
-  const denominator = lambda + ddot(phi, pPhi)
+  const pPhi = dgemv(state.covariance, d, d, phiFlat)
+  const denominator = lambda + ddot(phiFlat, pPhi)
   const gain = pPhi.map((v) => v / denominator)
-  const error = y - ddot(phi, state.theta)
+  const error = y - ddot(phiFlat, state.theta)
   const theta = state.theta.map((v, i) => v + (gain[i] ?? 0) * error)
   // P+ = (I - K phi') (P / lambda) (I - K phi')' + K K': the Joseph form, symmetric and positive semi-definite by
   // construction, where the textbook (P - K phi' P) / lambda loses both as the covariance shrinks.
   const m = new Float64Array(d * d)
   for (let i = 0; i < d; i++)
-    for (let j = 0; j < d; j++) m[i * d + j] = (i === j ? 1 : 0) - (gain[i] ?? 0) * (phi[j] ?? 0)
+    for (let j = 0; j < d; j++) m[i * d + j] = (i === j ? 1 : 0) - (gain[i] ?? 0) * (phiFlat[j] ?? 0)
   const mp = new Float64Array(d * d)
   for (let i = 0; i < d; i++) {
     for (let k = 0; k < d; k++) {

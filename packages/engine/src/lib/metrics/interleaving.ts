@@ -7,6 +7,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { foldIn, type Key, uniform } from '../random/index.ts'
+import { type TensorLike, toVector } from '../tensor/index.ts'
 
 /** The ranker that supplied a position. */
 export type Team = 'a' | 'b'
@@ -79,14 +80,15 @@ export function teamDraftInterleave(
  */
 export function interleavingCredit(
   teams: readonly Team[],
-  clicks: readonly number[],
+  clicks: TensorLike,
 ): { readonly a: number; readonly b: number; readonly winner: Team | 'tie' } {
-  if (teams.length !== clicks.length)
+  const clicksFlat = toVector(clicks, 'interleavingCredit')
+  if (teams.length !== clicksFlat.length)
     throw new OmaiError('shape', 'interleavingCredit: teams and clicks differ in length')
   let a = 0
   let b = 0
   for (const [i, t] of teams.entries()) {
-    if ((clicks[i] ?? 0) > 0) {
+    if ((clicksFlat[i] ?? 0) > 0) {
       if (t === 'a') a++
       else b++
     }

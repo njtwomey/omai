@@ -6,7 +6,7 @@
  */
 
 import { type Json, OmaiError } from '../../base/index.ts'
-import { fromStorage, primalOf, promoteFloat, type Tensor, type TensorLike, toFlat } from '../../tensor/index.ts'
+import { fromStorage, primalOf, promoteFloat, type Tensor, type TensorLike, toFlat, zeros } from '../../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -119,7 +119,7 @@ export function stationaryAlgorithm(
   const rtol = options.rtol ?? 1e-8
   const atol = options.atol ?? 0
   const tol = Math.max(rtol * norm(bv), atol)
-  const x0 = options.x0 === undefined ? new Array<number>(rows.n).fill(0) : Array.from(options.x0)
+  const x0 = options.x0 === undefined ? toFlat(zeros([rows.n])) : Array.from(options.x0)
   if (x0.length !== rows.n) throw new OmaiError('shape', 'stationary iterations need x0 with one entry per row')
   return {
     name: method,

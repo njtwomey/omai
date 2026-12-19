@@ -6,6 +6,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { type TensorLike, toVector } from '../tensor/index.ts'
 import { type BitMatrix, bitMatrix, matVec, nullSpace, rref, solveRow, vecMat } from './_gf2.ts'
 
 /** A binary linear [n, k] block code: generator rows span the codewords, parity checks vanish on them. */
@@ -52,9 +53,10 @@ export function linearCode(generator: BitMatrix): LinearCode {
  * linearEncode(hammingCode(3), [1, 0, 1, 1]) // => [0, 1, 1, 0, 0, 1, 1]
  * ```
  */
-export function linearEncode(code: LinearCode, message: readonly number[]): number[] {
-  if (message.length !== code.k) throw new OmaiError('shape', `linearEncode: expected ${code.k} message bits`)
-  return vecMat(message, code.generator)
+export function linearEncode(code: LinearCode, message: TensorLike): number[] {
+  const messageFlat = toVector(message, 'linearEncode')
+  if (messageFlat.length !== code.k) throw new OmaiError('shape', `linearEncode: expected ${code.k} message bits`)
+  return vecMat(messageFlat, code.generator)
 }
 
 /**
@@ -71,9 +73,10 @@ export function linearEncode(code: LinearCode, message: readonly number[]): numb
  * syndrome(hammingCode(3), [0, 1, 1, 0, 1, 1, 1]) // => [1, 0, 1]
  * ```
  */
-export function syndrome(code: LinearCode, received: readonly number[]): number[] {
-  if (received.length !== code.n) throw new OmaiError('shape', `syndrome: expected ${code.n} bits`)
-  return matVec(code.parityCheck, received)
+export function syndrome(code: LinearCode, received: TensorLike): number[] {
+  const receivedFlat = toVector(received, 'syndrome')
+  if (receivedFlat.length !== code.n) throw new OmaiError('shape', `syndrome: expected ${code.n} bits`)
+  return matVec(code.parityCheck, receivedFlat)
 }
 
 /** The outcome of syndrome decoding. */
@@ -143,8 +146,9 @@ export function syndromeDecoder(code: LinearCode): (received: readonly number[])
  * syndromeDecode(hammingCode(3), [0, 1, 1, 0, 1, 1, 1]).message // => [1, 0, 1, 1]
  * ```
  */
-export function syndromeDecode(code: LinearCode, received: readonly number[]): DecodeResult {
-  return syndromeDecoder(code)(received)
+export function syndromeDecode(code: LinearCode, received: TensorLike): DecodeResult {
+  const receivedFlat = toVector(received, 'syndromeDecode')
+  return syndromeDecoder(code)(receivedFlat)
 }
 
 /**
@@ -207,9 +211,10 @@ export function parityCode(k: number): LinearCode {
  * parityEncode([1, 0, 1], { odd: true }) // => [1, 0, 1, 1]
  * ```
  */
-export function parityEncode(bits: readonly number[], options: { readonly odd?: boolean } = {}): number[] {
-  const parity = bits.reduce((s, b) => s ^ (b & 1), options.odd === true ? 1 : 0)
-  return [...bits.map((b) => b & 1), parity]
+export function parityEncode(bits: TensorLike, options: { readonly odd?: boolean } = {}): number[] {
+  const bitsFlat = toVector(bits, 'parityEncode')
+  const parity = bitsFlat.reduce((s, b) => s ^ (b & 1), options.odd === true ? 1 : 0)
+  return [...bitsFlat.map((b) => b & 1), parity]
 }
 
 /**
@@ -226,8 +231,9 @@ export function parityEncode(bits: readonly number[], options: { readonly odd?: 
  * parityValid([1, 1, 1, 0]) // => false
  * ```
  */
-export function parityValid(word: readonly number[], options: { readonly odd?: boolean } = {}): boolean {
-  return word.reduce((s, b) => s ^ (b & 1), 0) === (options.odd === true ? 1 : 0)
+export function parityValid(word: TensorLike, options: { readonly odd?: boolean } = {}): boolean {
+  const wordFlat = toVector(word, 'parityValid')
+  return wordFlat.reduce((s, b) => s ^ (b & 1), 0) === (options.odd === true ? 1 : 0)
 }
 
 /**

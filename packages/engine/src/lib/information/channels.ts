@@ -9,7 +9,7 @@
 
 import { type Json, logSumExpOf, maxOf, OmaiError, pairwiseSum } from '../base/index.ts'
 import { solve } from '../numerics/linalg/index.ts'
-import { expandDims, mul, type Tensor, type TensorLike, tensor, toFlat, type Value } from '../tensor/index.ts'
+import { expandDims, mul, type Tensor, type TensorLike, tensor, toFlat, toVector, type Value } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -473,13 +473,14 @@ export interface WaterFillingResult {
  * ```
  */
 export function waterFilling(
-  noise: readonly number[],
+  noise: TensorLike,
   power: number,
   options: { readonly base?: number } = {},
 ): WaterFillingResult {
-  if (noise.length === 0 || noise.some((n) => !(n > 0)) || !(power >= 0))
+  const noiseFlat = toVector(noise, 'waterFilling')
+  if (noiseFlat.length === 0 || noiseFlat.some((n) => !(n > 0)) || !(power >= 0))
     throw new OmaiError('value', 'waterFilling: noise powers must be positive and the power non-negative')
-  const sorted = [...noise].sort((a, b) => a - b)
+  const sorted = [...noiseFlat].sort((a, b) => a - b)
   let level = 0
   for (let k = sorted.length; k >= 1; k--) {
     const candidate = (power + pairwiseSum(sorted.slice(0, k))) / k
@@ -488,7 +489,8 @@ export function waterFilling(
       break
     }
   }
-  const allocation = noise.map((n) => Math.max(0, level - n))
-  const total = pairwiseSum(allocation.map((a, i) => 0.5 * Math.log1p(a / (noise[i] ?? 1)))) / logOfBase(options.base)
+  const allocation = noiseFlat.map((n) => Math.max(0, level - n))
+  const total =
+    pairwiseSum(allocation.map((a, i) => 0.5 * Math.log1p(a / (noiseFlat[i] ?? 1)))) / logOfBase(options.base)
   return { allocation, level, total }
 }

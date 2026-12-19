@@ -8,4 +8,4 @@ Part of [numerics](../numerics.md).
 
 - function `trig.ts` (file): Discrete cosine and sine transforms of types 1 to 4. `src/lib/numerics/fourier/trig.ts:1` `omai-engine/numerics/fourier`
 
-- function `fft`: Discrete Fourier transform along an axis, like numpy.fft. `src/lib/numerics/fourier/fft.ts:250` `omai-engine/numerics/fourier`
+- function `fft`: Discrete Fourier transform along an axis, like numpy.fft. `src/lib/numerics/fourier/fft.ts:254` `omai-engine/numerics/fourier`

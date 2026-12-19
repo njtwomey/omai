@@ -9,7 +9,7 @@ import type { CallOptions } from '../estimator/estimator.ts'
 import { fitRunOptions } from '../estimator/explained.ts'
 import { encodeLabels, integerOption, matrixView, targetVector } from '../estimator/validation.ts'
 import { dgemm, dgemv, pinv, solve } from '../numerics/linalg/index.ts'
-import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat, toVector } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -41,12 +41,14 @@ import {
  */
 export function adjustPriors(
   sourceProba: TensorLike,
-  sourcePriors: ArrayLike<number>,
-  targetPriors: ArrayLike<number>,
+  sourcePriors: TensorLike,
+  targetPriors: TensorLike,
 ): Tensor<'float64'> {
+  const targetPriorsFlat = toVector(targetPriors, 'adjustPriors')
+  const sourcePriorsFlat = toVector(sourcePriors, 'adjustPriors')
   const p = matrixView(sourceProba, 'adjustPriors')
-  const piS = targetVector(sourcePriors as TensorLike, 'adjustPriors', p.d)
-  const piT = targetVector(targetPriors as TensorLike, 'adjustPriors', p.d)
+  const piS = targetVector(sourcePriorsFlat as TensorLike, 'adjustPriors', p.d)
+  const piT = targetVector(targetPriorsFlat as TensorLike, 'adjustPriors', p.d)
   const ratios = Float64Array.from({ length: p.d }, (_, c) => {
     const s = piS[c] ?? 0
     const t = piT[c] ?? 0

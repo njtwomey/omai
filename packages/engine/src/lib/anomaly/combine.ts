@@ -20,7 +20,16 @@ import { type AnomalyScores, anomalyScores, type Exposition } from '../expositio
 import { special } from '../numerics/index.ts'
 import { type Key, permutation } from '../random/index.ts'
 import { fitGpd, peaksOverThreshold, quantile, ranksOf } from '../stats/index.ts'
-import { asTensor, fromStorage, greater, type Tensor, type TensorLike, toFlat, where } from '../tensor/index.ts'
+import {
+  asTensor,
+  fromStorage,
+  greater,
+  type Tensor,
+  type TensorLike,
+  toFlat,
+  toVector,
+  where,
+} from '../tensor/index.ts'
 import type { DetectorFitChannels } from './channels.ts'
 
 /** The fitted parameters of a detector over a fit of something else: plain JSON, enough to score new rows. */
@@ -125,9 +134,10 @@ export function outlierVerbs(scores: (x: TensorLike) => number[], threshold: num
  * contaminationThreshold([1, 2, 3, 4, 5], 0.25) // => 4
  * ```
  */
-export function contaminationThreshold(scores: readonly number[], contamination: number = 0.1): number {
+export function contaminationThreshold(scores: TensorLike, contamination: number = 0.1): number {
+  const scoresFlat = toVector(scores, 'contaminationThreshold')
   if (!(contamination > 0 && contamination <= 0.5)) throw new OmaiError('value', 'contamination must be in (0, 0.5]')
-  return quantile(scores as number[], 1 - contamination)
+  return quantile(scoresFlat as number[], 1 - contamination)
 }
 
 /**
@@ -142,9 +152,10 @@ export function contaminationThreshold(scores: readonly number[], contamination:
  * quantileThreshold([0, 2, 4, 6, 8], 0.75) // => 6
  * ```
  */
-export function quantileThreshold(scores: readonly number[], q: number = 0.9): number {
+export function quantileThreshold(scores: TensorLike, q: number = 0.9): number {
+  const scoresFlat = toVector(scores, 'quantileThreshold')
   if (!(q >= 0 && q <= 1)) throw new OmaiError('value', 'quantileThreshold: q must lie in [0, 1]')
-  return quantile(scores as number[], q)
+  return quantile(scoresFlat as number[], q)
 }
 
 /** Options of {@link potThreshold}. */
@@ -170,26 +181,27 @@ export interface PotThresholdOptions {
  * potThreshold(s, { risk: 0.02, initQuantile: 0.8 }) > 4 // => true
  * ```
  */
-export function potThreshold(scores: readonly number[], options: PotThresholdOptions = {}): number {
-  if (scores.length === 0) throw new OmaiError('value', 'potThreshold: scores must not be empty')
+export function potThreshold(scores: TensorLike, options: PotThresholdOptions = {}): number {
+  const scoresFlat = toVector(scores, 'potThreshold')
+  if (scoresFlat.length === 0) throw new OmaiError('value', 'potThreshold: scores must not be empty')
   const risk = options.risk ?? 0.01
   const q0 = options.initQuantile ?? 0.8
   if (!(risk > 0 && risk < 1)) throw new OmaiError('value', 'potThreshold: risk must lie in (0, 1)')
   if (!(q0 > 0 && q0 < 1)) throw new OmaiError('value', 'potThreshold: initQuantile must lie in (0, 1)')
-  const u = quantile(scores as number[], q0)
-  const pot = peaksOverThreshold(scores as number[], u)
+  const u = quantile(scoresFlat as number[], q0)
+  const pot = peaksOverThreshold(scoresFlat as number[], u)
   const exc = toFlat(pot.exceedances)
   if (exc.length < 3 || !(pot.rate > risk)) {
-    return quantile(scores as number[], 1 - risk)
+    return quantile(scoresFlat as number[], 1 - risk)
   }
   try {
     const fit = fitGpd(exc, { threshold: 0 })
     const { scale, shape } = fit.params
     const ratio = pot.rate / risk
     const z = Math.abs(shape) < 1e-10 ? u + scale * Math.log(ratio) : u + (scale / shape) * (ratio ** shape - 1)
-    return Number.isFinite(z) && z >= u ? z : quantile(scores as number[], 1 - risk)
+    return Number.isFinite(z) && z >= u ? z : quantile(scoresFlat as number[], 1 - risk)
   } catch {
-    return quantile(scores as number[], 1 - risk)
+    return quantile(scoresFlat as number[], 1 - risk)
   }
 }
 
@@ -205,9 +217,10 @@ export function potThreshold(scores: readonly number[], options: PotThresholdOpt
  * iqrThreshold([1, 2, 3, 4, 5], 1.5) // => 7
  * ```
  */
-export function iqrThreshold(scores: readonly number[], k: number = 1.5): number {
-  const q1 = quantile(scores as number[], 0.25)
-  const q3 = quantile(scores as number[], 0.75)
+export function iqrThreshold(scores: TensorLike, k: number = 1.5): number {
+  const scoresFlat = toVector(scores, 'iqrThreshold')
+  const q1 = quantile(scoresFlat as number[], 0.25)
+  const q3 = quantile(scoresFlat as number[], 0.75)
   return q3 + k * (q3 - q1)
 }
 
@@ -223,10 +236,11 @@ export function iqrThreshold(scores: readonly number[], k: number = 1.5): number
  * madThreshold([1, 2, 3, 4, 5], 0) // => 3
  * ```
  */
-export function madThreshold(scores: readonly number[], k: number = 3.5): number {
-  const med = quantile(scores as number[], 0.5)
+export function madThreshold(scores: TensorLike, k: number = 3.5): number {
+  const scoresFlat = toVector(scores, 'madThreshold')
+  const med = quantile(scoresFlat as number[], 0.5)
   const mad = quantile(
-    scores.map((v) => Math.abs(v - med)),
+    scoresFlat.map((v) => Math.abs(v - med)),
     0.5,
   )
   return med + k * 1.4826 * mad
@@ -244,8 +258,9 @@ export function madThreshold(scores: readonly number[], k: number = 3.5): number
  * flagOutliers([0.1, 0.4, 0.9], 0.5) // => [false, false, true]
  * ```
  */
-export function flagOutliers(scores: readonly number[], threshold: number): boolean[] {
-  return scores.map((s) => s > threshold)
+export function flagOutliers(scores: TensorLike, threshold: number): boolean[] {
+  const scoresFlat = toVector(scores, 'flagOutliers')
+  return scoresFlat.map((s) => s > threshold)
 }
 
 /**
@@ -273,10 +288,11 @@ export function outlierExposition(
   method: string,
   threshold: number,
   evidence: { readonly name: string; readonly values: readonly number[] },
-  training?: readonly number[],
+  training?: TensorLike,
 ): Exposition[] {
+  const trainingFlat = training === undefined ? undefined : toVector(training, 'outlierExposition')
   const out: Exposition[] = [
-    anomalyScores({ method, scores: training ?? toFlat(fitted.scoreSamples(x)), threshold, evidence }),
+    anomalyScores({ method, scores: trainingFlat ?? toFlat(fitted.scoreSamples(x)), threshold, evidence }),
   ]
   const d = matrixView(x, method).d
   if (d <= 2)
@@ -308,12 +324,13 @@ export type ScoreNormalisation = 'minmax' | 'zscore' | 'rank' | 'unify' | 'gauss
  * zscoreNormalise([1, 2, 3]) // => [-1.224744871391589, 0, 1.224744871391589]
  * ```
  */
-export function zscoreNormalise(scores: readonly number[]): number[] {
-  const n = scores.length
+export function zscoreNormalise(scores: TensorLike): number[] {
+  const scoresFlat = toVector(scores, 'zscoreNormalise')
+  const n = scoresFlat.length
   if (n === 0) return []
-  const mean = scores.reduce((a, v) => a + v, 0) / n
-  const sd = Math.sqrt(scores.reduce((a, v) => a + (v - mean) ** 2, 0) / n)
-  return scores.map((v) => (sd > 0 ? (v - mean) / sd : 0))
+  const mean = scoresFlat.reduce((a, v) => a + v, 0) / n
+  const sd = Math.sqrt(scoresFlat.reduce((a, v) => a + (v - mean) ** 2, 0) / n)
+  return scoresFlat.map((v) => (sd > 0 ? (v - mean) / sd : 0))
 }
 
 /**
@@ -327,12 +344,13 @@ export function zscoreNormalise(scores: readonly number[]): number[] {
  * minmaxNormalise([1, 5, 9]) // => [0, 0.5, 1]
  * ```
  */
-export function minmaxNormalise(scores: readonly number[]): number[] {
-  const n = scores.length
+export function minmaxNormalise(scores: TensorLike): number[] {
+  const scoresFlat = toVector(scores, 'minmaxNormalise')
+  const n = scoresFlat.length
   if (n === 0) return []
-  const lo = minOf(scores)
-  const hi = maxOf(scores)
-  return scores.map((v) => (hi > lo ? (v - lo) / (hi - lo) : 0))
+  const lo = minOf(scoresFlat)
+  const hi = maxOf(scoresFlat)
+  return scoresFlat.map((v) => (hi > lo ? (v - lo) / (hi - lo) : 0))
 }
 
 /**
@@ -346,9 +364,10 @@ export function minmaxNormalise(scores: readonly number[]): number[] {
  * rankNormalise([3, 1, 1]) // => [1, 0.25, 0.25]
  * ```
  */
-export function rankNormalise(scores: readonly number[]): number[] {
-  const n = scores.length
-  return Array.from(ranksOf(scores).data, (r) => (n > 1 ? (r - 1) / (n - 1) : 0))
+export function rankNormalise(scores: TensorLike): number[] {
+  const scoresFlat = toVector(scores, 'rankNormalise')
+  const n = scoresFlat.length
+  return Array.from(ranksOf(scoresFlat).data, (r) => (n > 1 ? (r - 1) / (n - 1) : 0))
 }
 
 /**
@@ -363,14 +382,15 @@ export function rankNormalise(scores: readonly number[]): number[] {
  * unifyScores([0, 0, 10])[0] // => 0
  * ```
  */
-export function unifyScores(scores: readonly number[]): number[] {
-  const n = scores.length
+export function unifyScores(scores: TensorLike): number[] {
+  const scoresFlat = toVector(scores, 'unifyScores')
+  const n = scoresFlat.length
   if (n === 0) return []
-  const mean = scores.reduce((a, v) => a + v, 0) / n
-  const sd = Math.sqrt(scores.reduce((a, v) => a + (v - mean) ** 2, 0) / n)
+  const mean = scoresFlat.reduce((a, v) => a + v, 0) / n
+  const sd = Math.sqrt(scoresFlat.reduce((a, v) => a + (v - mean) ** 2, 0) / n)
   if (!(sd > 0)) return new Array<number>(n).fill(0)
   const inv = 1 / (sd * Math.SQRT2)
-  const scaled = scores.map((v) => (v - mean) * inv)
+  const scaled = scoresFlat.map((v) => (v - mean) * inv)
   const erfs = toFlat(special.erf(scaled) as Tensor)
   return erfs.map((v) => Math.max(0, Math.min(1, v)))
 }

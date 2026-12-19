@@ -8,7 +8,7 @@
 import { OmaiError } from '../../base/index.ts'
 import { dnrm2 } from '../../numerics/linalg/index.ts'
 import { type CsrMatrix, cg, fromCoo, gmres } from '../../numerics/sparse/index.ts'
-import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat } from '../../tensor/index.ts'
+import { arange, asTensor, fromStorage, type Tensor, type TensorLike, toFlat } from '../../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -829,7 +829,7 @@ function krylovPoisson(
 ): PoissonResult {
   // The free-node system -A_ff u_f = -(rhs_f - A_fd g): symmetric positive definite for Dirichlet problems.
   const n = op.size
-  const free = Array.from({ length: n }, (_, i) => i).filter((i) => !fixed.has(i))
+  const free = toFlat(arange(n)).filter((i) => !fixed.has(i))
   const pos = new Map(free.map((g, k) => [g, k]))
   const rows: number[] = []
   const cols: number[] = []

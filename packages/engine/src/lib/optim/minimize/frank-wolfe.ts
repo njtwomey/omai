@@ -6,7 +6,7 @@
 
 import { argmaxOf, argminOf, OmaiError } from '../../base/index.ts'
 import { daxpy, ddot, dnrm2, svd } from '../../numerics/linalg/index.ts'
-import { fromStorage, primalOf, toFlat } from '../../tensor/index.ts'
+import { fromStorage, primalOf, type TensorLike, toFlat, toVector } from '../../tensor/index.ts'
 import type { Algorithm } from '../../trace/index.ts'
 import {
   type ChannelTable,
@@ -124,10 +124,11 @@ export function boxLmo(lo: number | ArrayLike<number>, hi: number | ArrayLike<nu
  * Array.from(l2BallLmo(5)(new Float64Array([3, 4])).vertex) // => [-3, -4]
  * ```
  */
-export function l2BallLmo(r = 1, center?: ArrayLike<number>): Lmo {
+export function l2BallLmo(r = 1, center?: TensorLike): Lmo {
+  const centerFlat = center === undefined ? undefined : toVector(center, 'l2BallLmo')
   return (g) => {
     const norm = dnrm2(g)
-    return { vertex: Float64Array.from(g, (v, i) => (center?.[i] ?? 0) - (norm === 0 ? 0 : (r * v) / norm)) }
+    return { vertex: Float64Array.from(g, (v, i) => (centerFlat?.[i] ?? 0) - (norm === 0 ? 0 : (r * v) / norm)) }
   }
 }
 

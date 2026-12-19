@@ -6,6 +6,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { type TensorLike, toVector } from '../tensor/index.ts'
 
 function count(n: number, name: string): number {
   if (!(Number.isSafeInteger(n) && n >= 0))
@@ -70,10 +71,11 @@ export function binomialExact(n: number, k: number): bigint {
  * multinomialExact([1, 4, 4, 2]) // => 34650n
  * ```
  */
-export function multinomialExact(ks: readonly number[]): bigint {
+export function multinomialExact(ks: TensorLike): bigint {
+  const ksFlat = toVector(ks, 'multinomialExact')
   let total = 0
   let c = 1n
-  for (const k of ks) {
+  for (const k of ksFlat) {
     total += count(k, 'multinomialExact')
     c *= binomialExact(total, k)
   }

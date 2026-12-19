@@ -33,6 +33,7 @@ import {
   swapaxes,
   type TensorLike,
   take,
+  toVector,
   type Value,
   where,
 } from '../tensor/index.ts'
@@ -208,17 +209,14 @@ export function proxHardThreshold(x: TensorLike, t: number, lambda: number): Val
  * toArray(proxGroupLasso([3, 4, 0.1, 0.1], 2.5, [0, 0, 1, 1])) // => [1.5, 2, 0, 0]
  * ```
  */
-export function proxGroupLasso(
-  x: TensorLike,
-  t: number,
-  groups: readonly number[],
-  weights?: readonly number[],
-): Value {
+export function proxGroupLasso(x: TensorLike, t: number, groups: TensorLike, weights?: TensorLike): Value {
+  const weightsFlat = weights === undefined ? undefined : toVector(weights, 'proxGroupLasso')
+  const groupsFlat = toVector(groups, 'proxGroupLasso')
   const v = reshape(asTensor(x), [-1])
-  if (groups.length !== v.shape[0]) throw new OmaiError('shape', 'proxGroupLasso: one group index per entry')
-  const g = groups.reduce((m, i) => Math.max(m, i + 1), 0)
-  const w = Float64Array.from({ length: g }, (_, i) => t * (weights?.[i] ?? 1))
-  const ids = fromStorage(Int32Array.from(groups), [groups.length], 'int32')
+  if (groupsFlat.length !== v.shape[0]) throw new OmaiError('shape', 'proxGroupLasso: one group index per entry')
+  const g = groupsFlat.reduce((m, i) => Math.max(m, i + 1), 0)
+  const w = Float64Array.from({ length: g }, (_, i) => t * (weightsFlat?.[i] ?? 1))
+  const ids = fromStorage(Int32Array.from(groupsFlat), [groupsFlat.length], 'int32')
   const norms = sqrt(segmentSum(square(v), ids, g))
   const thresholds = fromStorage(w, [g], 'float64')
   const factor = relu(sub(1, div(thresholds, maximum(norms, thresholds))))

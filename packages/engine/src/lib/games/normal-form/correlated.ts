@@ -6,7 +6,7 @@
 
 import { OmaiError } from '../../base/index.ts'
 import { type LinprogOptions, linprog } from '../../optim/index.ts'
-import { stridesOf, toFlat } from '../../tensor/index.ts'
+import { stridesOf, type TensorLike, toFlat, toVector } from '../../tensor/index.ts'
 import { decodeProfile, profileCount } from './_profiles.ts'
 import type { NormalFormGame } from './game.ts'
 
@@ -143,11 +143,12 @@ export function correlatedEquilibrium(game: NormalFormGame, options: CorrelatedO
  */
 export function correlatedGains(
   game: NormalFormGame,
-  distribution: ArrayLike<number>,
+  distribution: TensorLike,
   options: { readonly coarse?: boolean } = {},
 ): number[] {
+  const distributionFlat = toVector(distribution, 'correlatedGains')
   const total = profileCount(game.shape)
-  if (distribution.length !== total)
+  if (distributionFlat.length !== total)
     throw new OmaiError('shape', `${game.name}: ${total} profile probabilities expected`)
   const strides = stridesOf(game.shape)
   return game.shape.map((k, p) => {
@@ -157,7 +158,7 @@ export function correlatedGains(
     const groups = options.coarse === true ? 1 : k
     const gain = Array.from({ length: groups }, () => new Array<number>(k).fill(0))
     for (let s = 0; s < total; s++) {
-      const w = distribution[s] ?? 0
+      const w = distributionFlat[s] ?? 0
       if (w === 0) continue
       const own = Math.floor(s / stride) % k
       const g = gain[options.coarse === true ? 0 : own] ?? []
@@ -189,17 +190,18 @@ export function correlatedGains(
  */
 export function isCorrelatedEquilibrium(
   game: NormalFormGame,
-  distribution: ArrayLike<number>,
+  distribution: TensorLike,
   options: { readonly coarse?: boolean; readonly tol?: number } = {},
 ): boolean {
+  const distributionFlat = toVector(distribution, 'isCorrelatedEquilibrium')
   const tol = options.tol ?? 1e-8
   let mass = 0
-  for (let s = 0; s < distribution.length; s++) {
-    if ((distribution[s] ?? 0) < -tol) return false
-    mass += distribution[s] ?? 0
+  for (let s = 0; s < distributionFlat.length; s++) {
+    if ((distributionFlat[s] ?? 0) < -tol) return false
+    mass += distributionFlat[s] ?? 0
   }
   if (Math.abs(mass - 1) > tol) return false
-  return correlatedGains(game, distribution, options).every((g) => g <= tol)
+  return correlatedGains(game, distributionFlat, options).every((g) => g <= tol)
 }
 
 /**

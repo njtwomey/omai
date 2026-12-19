@@ -14,7 +14,7 @@ Part of [learn](../learn.md).
 - estimator `fixedThresholdClassifier`: Cut a binary classifier's probabilities or scores at a fixed threshold. `src/lib/learn/model-selection/threshold.ts:235` `omai-engine/learn/model-selection`
 - estimator `tunedThresholdClassifierCV`: Choose a binary classifier's decision threshold by cross-validation to maximise a metric. `src/lib/learn/model-selection/threshold.ts:325` `omai-engine/learn/model-selection`
 
-- algorithm `bootstrap632Algorithm`: The .632 bootstrap error estimate. `src/lib/learn/model-selection/criteria.ts:398` `omai-engine/learn/model-selection`
+- algorithm `bootstrap632Algorithm`: The .632 bootstrap error estimate. `src/lib/learn/model-selection/criteria.ts:400` `omai-engine/learn/model-selection`
 - algorithm `crossValPredictAlgorithm`: Out-of-fold predictions, one fold per step. `src/lib/learn/model-selection/cross-validation.ts:580` `omai-engine/learn/model-selection`
 - algorithm `evaluateCandidatesAlgorithm`: Evaluate candidate configurations one by one. `src/lib/learn/model-selection/search.ts:322` `omai-engine/learn/model-selection`
 - algorithm `ladderAlgorithm`: Ladder mechanism for leaderboard reporting. `src/lib/learn/model-selection/adaptive.ts:299` `omai-engine/learn/model-selection`

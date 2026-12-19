@@ -6,7 +6,7 @@
 
 import { OmaiError } from '../../base/index.ts'
 import { extendIndex } from '../../numerics/convolution/index.ts'
-import { fromStorage, primalOf, type Tensor, type TensorLike, toFlat } from '../../tensor/index.ts'
+import { fromStorage, full, primalOf, type Tensor, type TensorLike, toFlat, zeros } from '../../tensor/index.ts'
 import { float } from '../_shared.ts'
 import { gaussianFilter } from './filters.ts'
 
@@ -37,7 +37,7 @@ interface Image {
 function imageOf(x: TensorLike): Image {
   const v = primalOf(float(x))
   const shape = [...v.shape]
-  const strides = new Array<number>(shape.length).fill(1)
+  const strides = toFlat(full([shape.length], 1))
   for (let d = shape.length - 2; d >= 0; d--) strides[d] = (strides[d + 1] ?? 1) * (shape[d + 1] ?? 1)
   return { data: Float64Array.from(v.data), shape, strides }
 }
@@ -120,8 +120,8 @@ function transformInto(
   const sample = sampler(img, options)
   const total = outShape.reduce((a, b) => a * b, 1)
   const out = new Float64Array(total)
-  const o = new Array<number>(outShape.length).fill(0)
-  const c = new Array<number>(img.shape.length).fill(0)
+  const o = toFlat(zeros([outShape.length]))
+  const c = toFlat(zeros([img.shape.length]))
   for (let flat = 0; flat < total; flat++) {
     let rem = flat
     for (let d = outShape.length - 1; d >= 0; d--) {
@@ -207,7 +207,7 @@ export function affineTransform(
   let off =
     typeof options.offset === 'number'
       ? new Array<number>(rank).fill(options.offset)
-      : [...(options.offset ?? new Array<number>(rank).fill(0))]
+      : [...(options.offset ?? toFlat(zeros([rank])))]
   if (m.shape.length === 1)
     lin = Array.from({ length: rank }, (_, i) => Array.from({ length: rank }, (_, j) => (i === j ? (md[i] ?? 0) : 0)))
   else {
@@ -247,7 +247,7 @@ export function affineTransform(
 export function shift(x: TensorLike, shift: number | readonly number[], options: InterpolationOptions = {}): Tensor {
   const img = imageOf(x)
   const s = typeof shift === 'number' ? new Array<number>(img.shape.length).fill(shift) : [...shift]
-  return affineTransform(x, new Array<number>(img.shape.length).fill(1), { ...options, offset: s.map((v) => -v) })
+  return affineTransform(x, toFlat(full([img.shape.length], 1)), { ...options, offset: s.map((v) => -v) })
 }
 
 /**

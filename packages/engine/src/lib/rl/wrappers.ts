@@ -7,6 +7,7 @@
 import { OmaiError } from '../base/index.ts'
 import { foldIn, type Key, uniform } from '../random/index.ts'
 import { type BoxSpace, box, type Space } from '../space/index.ts'
+import { type TensorLike, toMatrix } from '../tensor/index.ts'
 import { type Env, type EnvModel, type EnvOracle, type Reset, resetAfter, type Step } from './env.ts'
 
 // Stateless wrappers keep the inner state; they rewrite the spaces, observations, rewards or actions.
@@ -201,8 +202,9 @@ export function runningMeanStd(size: number, epsilon = 1e-4): RunningMeanStd {
  * updateRunningMeanStd(runningMeanStd(1, 0), [[1], [3]]).mean // => [2]
  * ```
  */
-export function updateRunningMeanStd(stats: RunningMeanStd, batch: readonly (readonly number[])[]): RunningMeanStd {
-  const n = batch.length
+export function updateRunningMeanStd(stats: RunningMeanStd, batch: TensorLike): RunningMeanStd {
+  const batchRows = toMatrix(batch, 'updateRunningMeanStd')
+  const n = batchRows.length
   if (n === 0) return stats
   const d = stats.mean.length
   const mean: number[] = []
@@ -210,10 +212,10 @@ export function updateRunningMeanStd(stats: RunningMeanStd, batch: readonly (rea
   const total = stats.count + n
   for (let j = 0; j < d; j++) {
     let bm = 0
-    for (const row of batch) bm += row[j] ?? 0
+    for (const row of batchRows) bm += row[j] ?? 0
     bm /= n
     let bv = 0
-    for (const row of batch) bv += ((row[j] ?? 0) - bm) ** 2
+    for (const row of batchRows) bv += ((row[j] ?? 0) - bm) ** 2
     bv /= n
     const m0 = stats.mean[j] ?? 0
     const delta = bm - m0

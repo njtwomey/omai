@@ -8,7 +8,7 @@
 import { OmaiError } from '../../base/index.ts'
 import { kalmanPredict, kalmanUpdate, rtsStep } from '../../dynamics/filtering/index.ts'
 import { foldIn, type Key, normal, uniform } from '../../random/index.ts'
-import { asTensor, item, stack, sum, toArray, type Value } from '../../tensor/index.ts'
+import { asTensor, item, stack, sum, type TensorLike, toArray, toMatrix, type Value } from '../../tensor/index.ts'
 import { checkSquare, choleskyLower, dotVec, logdetPositive, matVec, type Rows, solveVector, sub } from '../_dense.ts'
 import { gaussianFromMoments, gaussianLogValue } from '../gaussian-factor.ts'
 import type { ChainModel } from '../inference/chain.ts'
@@ -404,11 +404,12 @@ interface StateMoments {
  */
 export function ldsPosterior(
   lds: LinearDynamicalSystem,
-  observations: readonly (readonly number[])[],
+  observations: TensorLike,
 ): { readonly means: number[][]; readonly covariances: number[][][]; readonly logLikelihood: number } {
-  const T = observations.length
+  const observationsRows = toMatrix(observations, 'ldsPosterior')
+  const T = observationsRows.length
   const m = lds.observation.length
-  for (const [t, y] of observations.entries())
+  for (const [t, y] of observationsRows.entries())
     if (y.length !== m)
       throw new OmaiError('shape', `ldsPosterior: observation ${t} has ${y.length} values, expected ${m}`)
   if (T === 0) return { means: [], covariances: [], logLikelihood: 0 }
@@ -422,7 +423,7 @@ export function ldsPosterior(
   ]
   const filtered: StateMoments[] = []
   const evidence: Value[] = []
-  for (const [t, y] of observations.entries()) {
+  for (const [t, y] of observationsRows.entries()) {
     const prior = predicted[t] as StateMoments
     const update = kalmanUpdate(prior.x, prior.P, y, H, R)
     filtered.push({ x: update.x, P: update.P })

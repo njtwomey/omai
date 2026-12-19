@@ -24,7 +24,7 @@ import {
   tp,
   ts,
 } from '../stats/smoothing/index.ts'
-import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import { fromStorage, type Tensor, type TensorLike, toFlat, toVector } from '../tensor/index.ts'
 import { type ConstraintBlock, type ShapeKind, shapeRows } from './shape.ts'
 
 /** The bases a smooth term can use (`stats/smoothing`): the names are mgcv's. */
@@ -163,8 +163,9 @@ function tensorTerm(kind: 'te' | 'ti', features: readonly number[], options: Ten
  * te([0, 1], { k: [5, 4] }).label // => 'te(x0,x1)'
  * ```
  */
-export function te(features: readonly number[], options: TensorOptions = {}): GamTerm {
-  return tensorTerm('te', features, options)
+export function te(features: TensorLike, options: TensorOptions = {}): GamTerm {
+  const featuresFlat = toVector(features, 'te')
+  return tensorTerm('te', featuresFlat, options)
 }
 
 /**
@@ -181,8 +182,9 @@ export function te(features: readonly number[], options: TensorOptions = {}): Ga
  * ti([0, 1]).kind // => 'ti'
  * ```
  */
-export function ti(features: readonly number[], options: TensorOptions = {}): GamTerm {
-  return tensorTerm('ti', features, options)
+export function ti(features: TensorLike, options: TensorOptions = {}): GamTerm {
+  const featuresFlat = toVector(features, 'ti')
+  return tensorTerm('ti', featuresFlat, options)
 }
 
 /**

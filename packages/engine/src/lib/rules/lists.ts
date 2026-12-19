@@ -14,7 +14,7 @@ import type { LearnData } from '../estimator/estimator.ts'
 import { lgamma } from '../numerics/special/index.ts'
 import { eclat } from '../patterns/index.ts'
 import { foldIn, uniform } from '../random/index.ts'
-import { item } from '../tensor/index.ts'
+import { item, type TensorLike, toVector } from '../tensor/index.ts'
 import {
   type Algorithm,
   channelSchema,
@@ -525,12 +525,9 @@ function posteriorOf(
  * ruleListLogPosterior(data, [0], o) > ruleListLogPosterior(data, [], o) // => true
  * ```
  */
-export function ruleListLogPosterior(
-  data: LearnData,
-  list: readonly number[],
-  options: BayesianRuleListOptions = {},
-): number {
-  return posteriorOf(data, options).logPosterior(list)
+export function ruleListLogPosterior(data: LearnData, list: TensorLike, options: BayesianRuleListOptions = {}): number {
+  const listFlat = toVector(list, 'ruleListLogPosterior')
+  return posteriorOf(data, options).logPosterior(listFlat)
 }
 
 /**

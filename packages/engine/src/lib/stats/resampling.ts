@@ -15,7 +15,7 @@ import {
   varianceOf,
 } from '../base/index.ts'
 import { bootstrapIndices, foldIn, type Key, permutation, randint } from '../random/index.ts'
-import { type Tensor, type TensorLike, toVector } from '../tensor/index.ts'
+import { arange, type Tensor, type TensorLike, toFlat, toVector } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -91,7 +91,7 @@ function unrankCombination(N: number, m: number, rank: number): number[] {
 
 // The permutation of 0..n-1 with Lehmer rank r.
 function unrankPermutation(n: number, rank: number): number[] {
-  const items = Array.from({ length: n }, (_, i) => i)
+  const items = toFlat(arange(n))
   const out: number[] = []
   let r = rank
   for (let i = n; i >= 1; i--) {
@@ -135,7 +135,7 @@ function arrange(type: PermutationType, data: readonly Float64Array[], rank: num
     let order: number[]
     if (exact) {
       order = []
-      let remaining = Array.from({ length: N }, (_, i) => i)
+      let remaining = toFlat(arange(N))
       let r = rank
       for (let g = 0; g < sizes.length - 1; g++) {
         const n = sizes[g] ?? 0

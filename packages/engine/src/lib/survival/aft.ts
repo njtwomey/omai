@@ -32,6 +32,7 @@ import {
   take,
   tensor,
   toFlat,
+  toVector,
   type Value,
   zeros,
 } from '../tensor/index.ts'
@@ -486,11 +487,12 @@ export function aftPredictSurvival(
  */
 export function aftPredictQuantile(
   fit: Pick<AftFit, 'distribution' | 'intercept' | 'beta' | 'scale'>,
-  x: ArrayLike<number>,
+  x: TensorLike,
   p = 0.5,
 ): number {
+  const xFlat = toVector(x, 'aftPredictQuantile')
   if (!(p > 0 && p < 1)) throw new OmaiError('value', `aftPredictQuantile: p must be in (0, 1), got ${p}`)
   let eta = fit.intercept
-  for (let j = 0; j < fit.beta.length; j++) eta += (x[j] ?? 0) * (fit.beta[j] ?? 0)
+  for (let j = 0; j < fit.beta.length; j++) eta += (xFlat[j] ?? 0) * (fit.beta[j] ?? 0)
   return Math.exp(eta + fit.scale * baseQuantile(fit.distribution, p))
 }

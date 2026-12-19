@@ -8,7 +8,7 @@
 
 import { allFinite, OmaiError } from '../base/index.ts'
 import { foldIn, type Key, key as makeKey, normal } from '../random/index.ts'
-import { add, mul, ravel, type Tensor, tensor, toFlat, type Value } from '../tensor/index.ts'
+import { add, mul, ravel, type Tensor, type TensorLike, tensor, toFlat, toVector, type Value } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -74,13 +74,15 @@ export function swagState(dim: number, rank = 20): SwagState {
  * s.mean // => [2, 2]
  * ```
  */
-export function swagCollect(state: SwagState, theta: ArrayLike<number>): SwagState {
+export function swagCollect(state: SwagState, theta: TensorLike): SwagState {
+  const thetaFlat = toVector(theta, 'swagCollect')
   const d = state.mean.length
-  if (theta.length !== d) throw new OmaiError('shape', `swagCollect: expected ${d} parameters, got ${theta.length}`)
+  if (thetaFlat.length !== d)
+    throw new OmaiError('shape', `swagCollect: expected ${d} parameters, got ${thetaFlat.length}`)
   const n = state.count
-  const mean = state.mean.map((m, i) => (n * m + (theta[i] as number)) / (n + 1))
-  const squares = state.squares.map((m, i) => (n * m + (theta[i] as number) ** 2) / (n + 1))
-  const deviation = mean.map((m, i) => (theta[i] as number) - m)
+  const mean = state.mean.map((m, i) => (n * m + (thetaFlat[i] as number)) / (n + 1))
+  const squares = state.squares.map((m, i) => (n * m + (thetaFlat[i] as number) ** 2) / (n + 1))
+  const deviation = mean.map((m, i) => (thetaFlat[i] as number) - m)
   const deviations = [...state.deviations, deviation].slice(-state.rank)
   return { ...state, count: n + 1, mean, squares, deviations }
 }

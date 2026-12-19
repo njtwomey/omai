@@ -6,6 +6,7 @@
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
+import { arange, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -124,7 +125,7 @@ export function hopcroftKarpAlgorithm(
     adj[l]?.push(r)
   }
   for (const list of adj) list.sort((a, b) => a - b)
-  const left = Array.from({ length: g.n }, (_, v) => v).filter((v) => isLeft[v] === 1)
+  const left = toFlat(arange(g.n)).filter((v) => isLeft[v] === 1)
 
   /** Layer the left nodes by alternating-path distance from the free ones; returns the layer of the first free right node. */
   const layers = (mate: Int32Array, dist: Float64Array): number => {

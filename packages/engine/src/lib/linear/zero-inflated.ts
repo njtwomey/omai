@@ -60,7 +60,9 @@ import {
   type Tensor,
   type TensorLike,
   take,
+  toArray,
   toFlat,
+  toVector,
   where,
 } from '../tensor/index.ts'
 import type { Algorithm, ModeSpec, ModeTable, ObservationOf } from '../trace/index.ts'
@@ -109,8 +111,7 @@ export function countProblemOf(data: LearnData, inflation: Inflation, who: strin
   const y = targetVector(data.y ?? [], who, m.n)
   for (const v of y)
     if (!(v >= 0) || !Number.isInteger(v)) throw new OmaiError('value', `${who}: counts must be non-negative integers`)
-  const zeroFeatures =
-    inflation === 'constant' ? [] : inflation === 'all' ? Array.from({ length: m.d }, (_, j) => j) : [...inflation]
+  const zeroFeatures = inflation === 'constant' ? [] : inflation === 'all' ? toFlat(arange(m.d)) : [...inflation]
   for (const j of zeroFeatures)
     if (!Number.isInteger(j) || j < 0 || j >= m.d)
       throw new OmaiError('value', `${who}: inflation feature ${j} is not a column`)
@@ -338,13 +339,10 @@ export interface CountModelProblem {
  * z[1] // => 0
  * ```
  */
-export function countStructuralProbability(
-  problem: CountProblem,
-  family: CountFamily,
-  theta: ArrayLike<number>,
-): number[] {
+export function countStructuralProbability(problem: CountProblem, family: CountFamily, theta: TensorLike): number[] {
+  const thetaFlat = toVector(theta, 'countStructuralProbability')
   const { n, p, q } = problem
-  const t = Float64Array.from(theta)
+  const t = Float64Array.from(thetaFlat)
   const mu = exp(fromStorage(dgemv(problem.x, n, p, t.slice(0, p)), [n], 'float64'))
   const pi = expit(fromStorage(dgemv(problem.z, n, q, t.slice(p, p + q)), [n], 'float64'))
   // The chance of a zero from the count part: exp(-mu), or (1 + alpha mu)^(-1/alpha) with r = 1 / alpha.
@@ -634,7 +632,7 @@ function paramsOf(
       info[j * m + i] = v
     }
   const chol = dpotrf(info, m)
-  const covariance = Array.from({ length: m }, () => new Array<number>(m).fill(Number.NaN))
+  const covariance = toArray(full([m, m], Number.NaN)) as number[][]
   if (chol.info === 0)
     for (let c = 0; c < m; c++) {
       const e = new Float64Array(m)

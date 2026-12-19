@@ -24,7 +24,9 @@ import {
   reshape,
   sliceAxis,
   sum,
+  type TensorLike,
   take,
+  toVector,
   type Value,
 } from '../tensor/index.ts'
 import { fastTextBuckets, type WordMatrix } from '../text/index.ts'
@@ -663,10 +665,11 @@ export interface Word2vecModel {
  */
 export function word2vecModel(
   problem: Word2vecProblem,
-  x: ArrayLike<number>,
+  x: TensorLike,
   extra: { readonly loss?: number; readonly steps?: number } = {},
 ): Word2vecModel {
-  const { input, output } = problem.unravel(x)
+  const xFlat = toVector(x, 'word2vecModel')
+  const { input, output } = problem.unravel(xFlat)
   const d = problem.options.dimension
   const rows = problem.rowsOfWord.map((rs) => {
     const v = new Float64Array(d)

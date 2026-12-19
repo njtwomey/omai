@@ -6,7 +6,7 @@
  */
 
 import { argmaxOf, OmaiError } from '../base/index.ts'
-import { add, minimum, reshape, type TensorLike, tensor, toArray, toFlat, zeros } from '../tensor/index.ts'
+import { add, minimum, reshape, type TensorLike, tensor, toArray, toFlat, toMatrix, zeros } from '../tensor/index.ts'
 import { qFromV, type TabularMdp } from './mdp.ts'
 
 /** Options of {@link finiteHorizonValueIteration}. */
@@ -110,14 +110,15 @@ export function finiteHorizonValueIteration(
  */
 export function evaluateNonStationaryPolicy(
   mdp: TabularMdp,
-  policy: readonly (readonly number[])[],
+  policy: TensorLike,
   options: { readonly gamma?: number } = {},
 ): number[] {
-  if (policy.length === 0) throw new OmaiError('value', 'evaluateNonStationaryPolicy: the policy has no steps')
+  const policyRows = toMatrix(policy, 'evaluateNonStationaryPolicy')
+  if (policyRows.length === 0) throw new OmaiError('value', 'evaluateNonStationaryPolicy: the policy has no steps')
   const gamma = options.gamma ?? 1
   let V: number[] = toFlat(zeros([mdp.nStates]))
-  for (let h = policy.length - 1; h >= 0; h--) {
-    const row = policy[h] ?? []
+  for (let h = policyRows.length - 1; h >= 0; h--) {
+    const row = policyRows[h] ?? []
     if (row.length !== mdp.nStates)
       throw new OmaiError(
         'shape',

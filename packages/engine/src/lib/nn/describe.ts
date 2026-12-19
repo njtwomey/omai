@@ -12,7 +12,7 @@ import {
   type StructureNode,
   structure,
 } from '../scene/index.ts'
-import { item, sizeOf, treeCount, treePaths, type Value, zeros } from '../tensor/index.ts'
+import { item, sizeOf, type TensorLike, toVector, treeCount, treePaths, type Value, zeros } from '../tensor/index.ts'
 import { NamedSequential, Parallel, Residual, Sequential } from './module/containers.ts'
 import type { Module as BaseModule, Params } from './module/module.ts'
 
@@ -231,7 +231,8 @@ function trainableCount(m: Module): number {
  * layerTable(mlp([2, 4, 1]), [8, 2]).map((r) => r.flops) // => [160, 32, 72]
  * ```
  */
-export function layerTable(module: Module, inputShape: readonly number[]): LayerInfo[] {
+export function layerTable(module: Module, inputShape: TensorLike): LayerInfo[] {
+  const inputShapeFlat = toVector(inputShape, 'layerTable')
   const rows: LayerInfo[] = []
   const visit = (m: Module, path: string, shape: readonly number[], depth: number): number[] => {
     if (inOrder(m))
@@ -258,7 +259,7 @@ export function layerTable(module: Module, inputShape: readonly number[]): Layer
     })
     return out
   }
-  visit(module, '', inputShape, 0)
+  visit(module, '', inputShapeFlat, 0)
   return rows
 }
 
@@ -285,12 +286,13 @@ export interface MemoryEstimate {
  * memoryEstimate(new Linear(4, 2), [8, 4]).params // => 80
  * ```
  */
-export function memoryEstimate(module: Module, inputShape: readonly number[]): MemoryEstimate {
-  const rows = layerTable(module, inputShape)
+export function memoryEstimate(module: Module, inputShape: TensorLike): MemoryEstimate {
+  const inputShapeFlat = toVector(inputShape, 'memoryEstimate')
+  const rows = layerTable(module, inputShapeFlat)
   const params = module.parameterCount() * BYTES
   const buffers = treeCount(module.buffers) * BYTES
   const activations = rows.reduce((s, r) => s + sizeOf(r.outputShape), 0) * BYTES
-  const input = sizeOf(inputShape) * BYTES
+  const input = sizeOf(inputShapeFlat) * BYTES
   return { params, buffers, activations, input, total: params + buffers + activations + input }
 }
 
@@ -306,8 +308,9 @@ export function memoryEstimate(module: Module, inputShape: readonly number[]): M
  * flops(new Conv2d(1, 1, 3, { bias: false }), [1, 1, 5, 5]) // => 162
  * ```
  */
-export function flops(module: Module, inputShape: readonly number[]): number {
-  return layerTable(module, inputShape).reduce((s, r) => s + (r.flops ?? 0), 0)
+export function flops(module: Module, inputShape: TensorLike): number {
+  const inputShapeFlat = toVector(inputShape, 'flops')
+  return layerTable(module, inputShapeFlat).reduce((s, r) => s + (r.flops ?? 0), 0)
 }
 
 /** Options of {@link describe}. */

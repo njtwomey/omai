@@ -6,8 +6,8 @@ Generalised additive models: the terms of an additive predictor on the penalised
 
 - structure `channels.ts` (file): The typed channels of the additive models. `src/lib/gam/channels.ts:1` `omai-engine/gam`
 
-- function `centiles`: Fitted centile curves of a GAMLSS model at new covariates. `src/lib/gam/gamlss.ts:689` `omai-engine/gam`
-- function `gaic`: GAIC of a fitted GAMLSS: global deviance plus k times the effective degrees of freedom. `src/lib/gam/gamlss.ts:662` `omai-engine/gam`
+- function `centiles`: Fitted centile curves of a GAMLSS model at new covariates. `src/lib/gam/gamlss.ts:692` `omai-engine/gam`
+- function `gaic`: GAIC of a fitted GAMLSS: global deviance plus k times the effective degrees of freedom. `src/lib/gam/gamlss.ts:665` `omai-engine/gam`
 - function `s`: A smooth term of a GAM; te and ti sit beside it. `src/lib/gam/terms.ts:121` `omai-engine/gam`
 - function `waveletBasis`: The wavelet regression basis of a covariate, coarse to fine. `src/lib/gam/wavelet-basis.ts:68` `omai-engine/gam`
 
@@ -21,6 +21,6 @@ Generalised additive models: the terms of an additive predictor on the penalised
 - algorithm `backfittingAlgorithm`: GAM backfitting over the terms. `src/lib/gam/backfitting.ts:85` `omai-engine/gam`
 - algorithm `expectileGamAlgorithm`: Expectile additive model by asymmetrically weighted least squares. `src/lib/gam/expectile.ts:149` `omai-engine/gam`
 - algorithm `extendedAlgorithm`: Outer iteration for extended GAM families. `src/lib/gam/extended.ts:1002` `omai-engine/gam`
-- algorithm `gamOuterAlgorithm`: Smoothing-parameter selection for a GAM. `src/lib/gam/outer.ts:594` `omai-engine/gam`
-- algorithm `gamlssAlgorithm`: GAMLSS fit, stepped. `src/lib/gam/gamlss.ts:265` `omai-engine/gam`
-- algorithm `posteriorSampler`: Posterior sampling of GAM coefficients. `src/lib/gam/posterior.ts:249` `omai-engine/gam`
+- algorithm `gamOuterAlgorithm`: Smoothing-parameter selection for a GAM. `src/lib/gam/outer.ts:606` `omai-engine/gam`
+- algorithm `gamlssAlgorithm`: GAMLSS fit, stepped. `src/lib/gam/gamlss.ts:266` `omai-engine/gam`
+- algorithm `posteriorSampler`: Posterior sampling of GAM coefficients. `src/lib/gam/posterior.ts:248` `omai-engine/gam`

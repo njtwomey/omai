@@ -11,6 +11,7 @@ import { lstsq } from '../../numerics/linalg/index.ts'
 import { type Lti, toSos, toTf } from '../../systems/index.ts'
 import {
   add,
+  arange,
   concat,
   cumsum,
   div,
@@ -352,7 +353,7 @@ function extendRows(x: Value, edge: number, type: PadType): Value {
   const first = sliceAxis(x, 1, 0, 1)
   const last = sliceAxis(x, 1, n - 1, n)
   if (type === 'constant') {
-    const idx = indexTensor(new Array<number>(edge).fill(0))
+    const idx = indexTensor(toFlat(zeros([edge])))
     return concat([take(first, idx, 1), x, take(last, idx, 1)], 1)
   }
   const left = flip(sliceAxis(x, 1, 1, edge + 1), 1)
@@ -700,7 +701,7 @@ function edgeMatrix(
   delta: number,
   at: readonly number[],
 ): Value {
-  const t = Array.from({ length: windowLength }, (_, i) => i)
+  const t = toFlat(arange(windowLength))
   const fit = polyfitMatrix(t, polyorder)
   const rows = at.map((p) =>
     t.map((_, c) => {
@@ -755,15 +756,7 @@ export function savgolFilter(
   const middle = convolveAlong(r.rows, coeffs, 1, 'constant', 0)
   const left = matmul(
     sliceAxis(r.rows, 1, 0, windowLength),
-    transpose(
-      edgeMatrix(
-        windowLength,
-        polyorder,
-        deriv,
-        delta,
-        Array.from({ length: half }, (_, i) => i),
-      ),
-    ),
+    transpose(edgeMatrix(windowLength, polyorder, deriv, delta, toFlat(arange(half)))),
   )
   const right = matmul(
     sliceAxis(r.rows, 1, n - windowLength, n),

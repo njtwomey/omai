@@ -7,6 +7,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import type { Paint } from '../scene/index.ts'
+import { type TensorLike, toVector } from '../tensor/index.ts'
 import {
   cellAt,
   cellCount,
@@ -305,11 +306,12 @@ export function setWalls(w: World, pairs: readonly (readonly [number, number])[]
  * passable(setTerrain(world({ topology: { kind: 'square', rows: 1, cols: 2 } }), [1], 'wall'), 1) // => false
  * ```
  */
-export function setTerrain(w: World, cells: readonly number[], name: string): World {
+export function setTerrain(w: World, cells: TensorLike, name: string): World {
+  const cellsFlat = toVector(cells, 'setTerrain')
   const k = w.terrains.findIndex((x) => x.name === name)
   if (k < 0) throw new OmaiError('value', `setTerrain: unknown terrain '${name}'`)
   const out = Uint8Array.from(w.terrain)
-  for (const c of cells) out[checkCell(w.n, c, 'cell')] = k
+  for (const c of cellsFlat) out[checkCell(w.n, c, 'cell')] = k
   return { ...w, terrain: out }
 }
 

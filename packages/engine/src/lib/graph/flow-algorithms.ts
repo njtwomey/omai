@@ -8,6 +8,7 @@
 
 import { type Json, kahanSum, OmaiError } from '../base/index.ts'
 import { dict, knobOption, type OptionTable, optionTable } from '../space/index.ts'
+import { type TensorLike, toVector } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -449,14 +450,16 @@ export const minCostFlowChannels: ChannelTable<MinCostFlowChannels> = {
  */
 export function minCostFlowAlgorithm(
   g: Graph,
-  demand: ArrayLike<number>,
+  demand: TensorLike,
   options: MinCostFlowAlgorithmOptions = {},
 ): Algorithm<MinCostFlowState, FlowPath> {
+  const demandFlat = toVector(demand, 'minCostFlowAlgorithm')
   if (!g.directed) throw new OmaiError('value', 'minCostFlow: the graph must be directed')
-  if (demand.length !== g.n) throw new OmaiError('value', 'minCostFlow: give one demand per node')
+  if (demandFlat.length !== g.n) throw new OmaiError('value', 'minCostFlow: give one demand per node')
   for (let v = 0; v < g.n; v++)
-    if (!Number.isFinite(demand[v])) throw new OmaiError('value', `minCostFlow: the demand of node ${v} is not finite`)
-  const total = kahanSum(demand)
+    if (!Number.isFinite(demandFlat[v]))
+      throw new OmaiError('value', `minCostFlow: the demand of node ${v} is not finite`)
+  const total = kahanSum(demandFlat)
   if (Math.abs(total) > 1e-9) throw new OmaiError('value', 'minCostFlow: the demands do not sum to zero')
   const m = g.edges.length
   const cost = Float64Array.from({ length: m }, (_, e) => options.cost?.[e] ?? 1)
@@ -469,7 +472,7 @@ export function minCostFlowAlgorithm(
   const residual0 = new Float64Array(arcCount)
   const arcCost = new Float64Array(arcCount)
   const lists: number[][] = Array.from({ length: g.n + 2 }, () => [])
-  const imbalance = Float64Array.from({ length: g.n }, (_, v) => -(demand[v] ?? 0))
+  const imbalance = Float64Array.from({ length: g.n }, (_, v) => -(demandFlat[v] ?? 0))
   let base = 0
   const saturated = new Float64Array(m)
   const addArc = (a: number, from: number, head: number, cap: number, c: number): void => {

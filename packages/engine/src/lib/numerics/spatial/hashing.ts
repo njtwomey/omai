@@ -7,7 +7,16 @@
 
 import { heap, OmaiError } from '../../base/index.ts'
 import { cauchy, foldIn, type Key, normal, randint, uniform } from '../../random/index.ts'
-import { concreteOrThrow, item, promoteFloat, type Tensor, type TensorLike, toFlat } from '../../tensor/index.ts'
+import {
+  concreteOrThrow,
+  item,
+  promoteFloat,
+  type Tensor,
+  type TensorLike,
+  toFlat,
+  toMatrix,
+  toVector,
+} from '../../tensor/index.ts'
 import { type DistanceMetric, metricFunction } from '../geometry/index.ts'
 import { ndtr } from '../special/index.ts'
 
@@ -211,10 +220,12 @@ export function minHash(sets: readonly (readonly number[])[], key: Key, n = 128)
  * estimateJaccard([1, 2, 3, 4], [1, 2, 0, 4]) // => 0.75
  * ```
  */
-export function estimateJaccard(a: readonly number[], b: readonly number[]): number {
+export function estimateJaccard(a: TensorLike, b: TensorLike): number {
+  const bFlat = toVector(b, 'estimateJaccard')
+  const aFlat = toVector(a, 'estimateJaccard')
   let same = 0
-  for (let i = 0; i < a.length; i++) if (a[i] === b[i]) same++
-  return a.length === 0 ? 0 : same / a.length
+  for (let i = 0; i < aFlat.length; i++) if (aFlat[i] === bFlat[i]) same++
+  return aFlat.length === 0 ? 0 : same / aFlat.length
 }
 
 /**
@@ -231,15 +242,12 @@ export function estimateJaccard(a: readonly number[], b: readonly number[]): num
  * minHashBanding([[1, 2, 3, 4], [1, 2, 9, 9], [7, 7, 7, 7]], 2, 2) // => [[0, 1]]
  * ```
  */
-export function minHashBanding(
-  signatures: readonly (readonly number[])[],
-  bands: number,
-  rows: number,
-): [number, number][] {
+export function minHashBanding(signatures: TensorLike, bands: number, rows: number): [number, number][] {
+  const signaturesRows = toMatrix(signatures, 'minHashBanding')
   const pairs = new Set<string>()
   for (let band = 0; band < bands; band++) {
     const buckets = new Map<string, number[]>()
-    signatures.forEach((sig, i) => {
+    signaturesRows.forEach((sig, i) => {
       const k = sig.slice(band * rows, band * rows + rows).join(',')
       const list = buckets.get(k) ?? []
       list.push(i)

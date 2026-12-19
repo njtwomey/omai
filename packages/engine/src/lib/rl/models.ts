@@ -9,7 +9,7 @@ import { OmaiError } from '../base/index.ts'
 import { foldIn, type Key, normal, uniform } from '../random/index.ts'
 import { scene } from '../scene/index.ts'
 import type { Space } from '../space/index.ts'
-import { exp, fromStorage, take, toFlat, type Value } from '../tensor/index.ts'
+import { exp, fromStorage, type TensorLike, take, toFlat, toMatrix, type Value } from '../tensor/index.ts'
 import type { Transition } from './agent.ts'
 import type { Env } from './env.ts'
 
@@ -59,19 +59,20 @@ const rows = (xs: readonly (readonly number[])[], width: number): Value => {
  */
 export function ensemblePredict<P>(
   ensemble: Ensemble<P>,
-  observations: readonly (readonly number[])[],
+  observations: TensorLike,
   actions: readonly (readonly number[])[],
 ): { readonly mean: number[][]; readonly epistemic: number[][]; readonly aleatoric: number[][] } {
+  const observationsRows = toMatrix(observations, 'ensemblePredict')
   const { model, members } = ensemble
   if (members.length === 0) throw new OmaiError('value', 'ensemblePredict: the ensemble has no members')
-  const o = rows(observations, model.observationSize)
+  const o = rows(observationsRows, model.observationSize)
   const a = rows(actions, model.actionSize)
   const width = model.observationSize + 1
   const preds = members.map((p) => {
     const r = model.predict(p, o, a)
     return { mean: toFlat(r.mean), variance: r.logVar === undefined ? undefined : toFlat(exp(r.logVar)) }
   })
-  const n = observations.length
+  const n = observationsRows.length
   const m = members.length
   const mean: number[][] = []
   const epistemic: number[][] = []

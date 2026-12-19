@@ -12,7 +12,7 @@
 
 import { betainc, lgamma } from '../../numerics/special/index.ts'
 import { uniform as drawUniform, foldIn, type Key } from '../../random/index.ts'
-import { arange, div, full, item, toArray, toFlat, zeros } from '../../tensor/index.ts'
+import { arange, div, full, item, type TensorLike, toArray, toFlat, toMatrix, zeros } from '../../tensor/index.ts'
 import * as d from '../model/dists/index.ts'
 import { defineModel } from '../model/index.ts'
 import type { MarginalOracle } from '../validation/index.ts'
@@ -146,7 +146,8 @@ function betaMixtureOracle(
  * [Object.keys(t.marginals).length, t.kind] // => [26, 'exact']
  * ```
  */
-export function ldaLiteTruth(w: readonly (readonly number[])[]): BenchmarkTruth {
+export function ldaLiteTruth(w: TensorLike): BenchmarkTruth {
+  const wRows = toMatrix(w, 'ldaLiteTruth')
   const T = DOCS * TOKENS
   const logPrior = (counts: readonly number[], conc: readonly number[]): number => {
     const sumC = conc.reduce((a, c) => a + c, 0)
@@ -167,7 +168,7 @@ export function ldaLiteTruth(w: readonly (readonly number[])[]): BenchmarkTruth 
     for (let dd = 0; dd < DOCS; dd++)
       for (let t = 0; t < TOKENS; t++) {
         const topic = (c >> (dd * TOKENS + t)) & 1
-        const word = (w[dd] as readonly number[])[t] as number
+        const word = (wRows[dd] as readonly number[])[t] as number
         ;(m[topic] as number[])[word] = ((m[topic] as number[])[word] as number) + 1
       }
     return m

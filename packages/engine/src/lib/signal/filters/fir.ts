@@ -7,7 +7,7 @@
 import { OmaiError } from '../../base/index.ts'
 import { fft, ifft, irfft } from '../../numerics/fourier/index.ts'
 import { interp } from '../../numerics/interpolate/index.ts'
-import { type Tensor, type TensorLike, toFlat } from '../../tensor/index.ts'
+import { type Tensor, type TensorLike, toFlat, toVector } from '../../tensor/index.ts'
 import { constant, samples, sinc } from '../_shared.ts'
 import { getWindow, type WindowSpec } from '../windows/index.ts'
 import { type RemezType, remezKernel } from './_remez.ts'
@@ -179,19 +179,17 @@ export interface Firwin2Options {
  * toFlat(firwin2(3, [0, 0.5, 1], [1, 1, 0])).map((v) => Math.round(v * 1e8) / 1e8) // => [0.01707107, 0.75, 0.01707107]
  * ```
  */
-export function firwin2(
-  numtaps: number,
-  freq: readonly number[],
-  gain: readonly number[],
-  options: Firwin2Options = {},
-): Tensor {
+export function firwin2(numtaps: number, freq: TensorLike, gain: TensorLike, options: Firwin2Options = {}): Tensor {
+  const gainFlat = toVector(gain, 'firwin2')
+  const freqFlat = toVector(freq, 'firwin2')
   const nyq = (options.fs ?? 2) / 2
-  if (freq.length !== gain.length) throw new OmaiError('value', 'firwin2: freq and gain must have the same length')
+  if (freqFlat.length !== gainFlat.length)
+    throw new OmaiError('value', 'firwin2: freq and gain must have the same length')
   const nfreqs = options.nfreqs ?? 1 + 2 ** Math.ceil(Math.log2(numtaps))
   if (numtaps >= nfreqs) throw new OmaiError('value', 'firwin2: numtaps must be less than nfreqs')
-  if (freq[0] !== 0 || freq[freq.length - 1] !== nyq)
+  if (freqFlat[0] !== 0 || freqFlat[freqFlat.length - 1] !== nyq)
     throw new OmaiError('value', 'firwin2: freq must run from 0 to fs / 2')
-  const f = [...freq]
+  const f = [...freqFlat]
   for (let k = 1; k < f.length; k++) {
     if ((f[k] ?? 0) < (f[k - 1] ?? 0)) throw new OmaiError('value', 'firwin2: freq must be non-decreasing')
     if (k >= 2 && f[k] === f[k - 2]) throw new OmaiError('value', 'firwin2: a frequency may occur at most twice')
@@ -199,8 +197,8 @@ export function firwin2(
   if (f[1] === 0 || f[f.length - 2] === nyq) throw new OmaiError('value', 'firwin2: 0 and fs / 2 must not repeat')
   const anti = options.antisymmetric ?? false
   const ftype = anti ? (numtaps % 2 === 0 ? 4 : 3) : numtaps % 2 === 0 ? 2 : 1
-  const g0 = gain[0] ?? 0
-  const gl = gain[gain.length - 1] ?? 0
+  const g0 = gainFlat[0] ?? 0
+  const gl = gainFlat[gainFlat.length - 1] ?? 0
   if ((ftype === 2 && gl !== 0) || (ftype === 3 && (g0 !== 0 || gl !== 0)) || (ftype === 4 && g0 !== 0))
     throw new OmaiError('value', `firwin2: a type ${ftype} filter cannot have this gain at 0 or Nyquist`)
   const eps = Number.EPSILON * nyq
@@ -211,7 +209,7 @@ export function firwin2(
     }
   }
   const x = Array.from({ length: nfreqs }, (_, i) => (nfreqs === 1 ? 0 : (i * nyq) / (nfreqs - 1)))
-  const fx = toFlat(interp(constant(x), constant(f), constant([...gain])))
+  const fx = toFlat(interp(constant(x), constant(f), constant([...gainFlat])))
   const re = new Float64Array(nfreqs)
   const im = new Float64Array(nfreqs)
   for (let i = 0; i < nfreqs; i++) {
@@ -264,24 +262,21 @@ export interface RemezOptions {
  * Math.abs(h.reduce((a, v) => a + v, 0) - 1) < 0.05 // => true
  * ```
  */
-export function remez(
-  numtaps: number,
-  bands: readonly number[],
-  desired: readonly number[],
-  options: RemezOptions = {},
-): Tensor {
+export function remez(numtaps: number, bands: TensorLike, desired: TensorLike, options: RemezOptions = {}): Tensor {
+  const desiredFlat = toVector(desired, 'remez')
+  const bandsFlat = toVector(bands, 'remez')
   const fs = options.fs ?? 1
-  if (bands.length !== 2 * desired.length)
+  if (bandsFlat.length !== 2 * desiredFlat.length)
     throw new OmaiError('value', 'remez: bands must be pairs, one per desired gain')
-  const weight = options.weight ?? desired.map(() => 1)
-  if (weight.length !== desired.length) throw new OmaiError('value', 'remez: one weight per band')
-  for (const b of bands)
+  const weight = options.weight ?? desiredFlat.map(() => 1)
+  if (weight.length !== desiredFlat.length) throw new OmaiError('value', 'remez: one weight per band')
+  for (const b of bandsFlat)
     if (b < 0 || b > fs / 2) throw new OmaiError('value', 'remez: band edges must lie in [0, fs / 2]')
   return constant(
     remezKernel(
       numtaps,
-      bands.map((b) => b / fs),
-      desired,
+      bandsFlat.map((b) => b / fs),
+      desiredFlat,
       weight,
       options.type ?? 'bandpass',
       options.maxiter ?? 25,

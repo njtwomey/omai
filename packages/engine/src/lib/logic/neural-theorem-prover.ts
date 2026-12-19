@@ -42,7 +42,9 @@ import {
   sliceAxis,
   sub,
   sum,
+  type TensorLike,
   toFlat,
+  toVector,
   type Value,
 } from '../tensor/index.ts'
 import {
@@ -655,6 +657,7 @@ export function trainNtp(
  * ntpScores(ntp, ntp.x0, [{ predicate: 'p', args: ['a', 'b'] }]) // => [1]
  * ```
  */
-export function ntpScores(prover: NeuralTheoremProver, theta: readonly number[], goals: readonly NtpAtom[]): number[] {
-  return goals.map((g) => Number(toFlat(prover.score(theta, g))[0]))
+export function ntpScores(prover: NeuralTheoremProver, theta: TensorLike, goals: readonly NtpAtom[]): number[] {
+  const thetaFlat = toVector(theta, 'ntpScores')
+  return goals.map((g) => Number(toFlat(prover.score(thetaFlat, g))[0]))
 }

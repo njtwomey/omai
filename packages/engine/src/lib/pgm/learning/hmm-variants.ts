@@ -8,6 +8,7 @@
  */
 
 import { OmaiError } from '../../base/index.ts'
+import { type TensorLike, toMatrix } from '../../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -48,8 +49,9 @@ export function leftRightParameters(params: HmmParameters, maxJump = 1): HmmPara
 }
 
 /** Whether a transition matrix is left-right: no probability on a move backwards. */
-export function isLeftRight(transition: readonly (readonly number[])[]): boolean {
-  return transition.every((row, i) => row.every((v, j) => j >= i || v === 0))
+export function isLeftRight(transition: TensorLike): boolean {
+  const transitionRows = toMatrix(transition, 'isLeftRight')
+  return transitionRows.every((row, i) => row.every((v, j) => j >= i || v === 0))
 }
 
 /** The state of {@link viterbiTrainingAlgorithm}. */

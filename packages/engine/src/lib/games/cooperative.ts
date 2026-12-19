@@ -10,7 +10,7 @@ import { meanOf, OmaiError, popcount, varianceOf } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
 import { foldIn, type Key, permutation } from '../random/index.ts'
 import { dict, type OptionTable, optionTable } from '../space/index.ts'
-import { toFlat } from '../tensor/index.ts'
+import { type TensorLike, toFlat, toVector } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -129,14 +129,15 @@ export function coalitionValue(game: CoalitionalGame, members: readonly number[]
  */
 export function weightedVotingGame(
   quota: number,
-  weights: readonly number[],
+  weights: TensorLike,
   options: { readonly players?: readonly string[] } = {},
 ): CoalitionalGame {
+  const weightsFlat = toVector(weights, 'weightedVotingGame')
   return coalitionalGame(
-    weights.length,
+    weightsFlat.length,
     (s) => {
       let w = 0
-      for (const i of s) w += weights[i] ?? 0
+      for (const i of s) w += weightsFlat[i] ?? 0
       return w >= quota ? 1 : 0
     },
     options,
@@ -179,12 +180,13 @@ export function gloveGame(left: number, right: number): CoalitionalGame {
  * coalitionValue(bankruptcyGame(200, [100, 200, 300]), [2]) // => 0
  * ```
  */
-export function bankruptcyGame(estate: number, claims: readonly number[]): CoalitionalGame {
+export function bankruptcyGame(estate: number, claims: TensorLike): CoalitionalGame {
+  const claimsFlat = toVector(claims, 'bankruptcyGame')
   let total = 0
-  for (const c of claims) total += c
-  return coalitionalGame(claims.length, (s) => {
+  for (const c of claimsFlat) total += c
+  return coalitionalGame(claimsFlat.length, (s) => {
     let own = 0
-    for (const i of s) own += claims[i] ?? 0
+    for (const i of s) own += claimsFlat[i] ?? 0
     return Math.max(0, estate - (total - own))
   })
 }
@@ -202,9 +204,10 @@ export function bankruptcyGame(estate: number, claims: readonly number[]): Coali
  * shapleyValue(unanimityGame(3, [0, 2])) // => [0.5, 0, 0.5]
  * ```
  */
-export function unanimityGame(n: number, coalition: readonly number[]): CoalitionalGame {
+export function unanimityGame(n: number, coalition: TensorLike): CoalitionalGame {
+  const coalitionFlat = toVector(coalition, 'unanimityGame')
   let t = 0
-  for (const i of coalition) t |= 1 << i
+  for (const i of coalitionFlat) t |= 1 << i
   return coalitionalGame(n, (s) => {
     let mask = 0
     for (const i of s) mask |= 1 << i

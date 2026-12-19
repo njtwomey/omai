@@ -27,7 +27,7 @@ import {
   targetVector,
 } from '../estimator/validation.ts'
 import { choice, dict, real } from '../space/index.ts'
-import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
+import { fromStorage, full, type Tensor, type TensorLike, toArray, toFlat, zeros } from '../tensor/index.ts'
 import {
   type Algorithm,
   type Contract,
@@ -107,7 +107,7 @@ export interface NaiveBayesVerbs extends ScoreClassifierVerbs {
 
 const MIN_ALPHA = 1e-10
 
-const zeros = (k: number, d: number): number[][] => Array.from({ length: k }, () => new Array<number>(d).fill(0))
+const zeroRows = (k: number, d: number): number[][] => toArray(zeros([k, d])) as number[][]
 
 /**
  * The empty statistics of a naive Bayes over known classes and a feature count.
@@ -134,17 +134,19 @@ export function naiveBayesInit(
     family: hyper.family,
     classes: [...classes],
     nFeatures,
-    classCount: new Array<number>(k).fill(0),
-    mean: gaussian ? zeros(k, nFeatures) : [],
-    m2: gaussian ? zeros(k, nFeatures) : [],
+    classCount: toFlat(zeros([k])),
+    mean: gaussian ? zeroRows(k, nFeatures) : [],
+    m2: gaussian ? zeroRows(k, nFeatures) : [],
     overall: {
       weight: 0,
-      mean: gaussian ? new Array<number>(nFeatures).fill(0) : [],
-      m2: gaussian ? new Array<number>(nFeatures).fill(0) : [],
+      mean: gaussian ? toFlat(zeros([nFeatures])) : [],
+      m2: gaussian ? toFlat(zeros([nFeatures])) : [],
     },
-    featureCount: counting ? zeros(k, nFeatures) : [],
+    featureCount: counting ? zeroRows(k, nFeatures) : [],
     categoryCount:
-      hyper.family === 'categorical' ? Array.from({ length: nFeatures }, () => zeros(k, hyper.minCategories ?? 0)) : [],
+      hyper.family === 'categorical'
+        ? Array.from({ length: nFeatures }, () => zeroRows(k, hyper.minCategories ?? 0))
+        : [],
   }
 }
 
@@ -228,7 +230,7 @@ const logPriorOf = (p: NaiveBayesParams, h: NaiveBayesHyper): number[] => {
   const k = p.classes.length
   if (h.classPrior !== undefined) return h.classPrior.map(Math.log)
   const total = p.classCount.reduce((a, b) => a + b, 0)
-  if (!h.fitPrior || total === 0) return new Array<number>(k).fill(-Math.log(k))
+  if (!h.fitPrior || total === 0) return toFlat(full([k], -Math.log(k)))
   return p.classCount.map((n) => Math.log(n) - Math.log(total))
 }
 
@@ -659,11 +661,11 @@ export type DiscreteCounts = {
 function emptyCounts(classes: readonly number[], nCategories: readonly number[]): DiscreteCounts {
   const k = classes.length
   const d = nCategories.length
-  const grid = (a: number, b: number): number[][] => Array.from({ length: a }, () => new Array<number>(b).fill(0))
+  const grid = (a: number, b: number): number[][] => toArray(zeros([a, b])) as number[][]
   return {
     classes: [...classes],
     nCategories: [...nCategories],
-    classCount: new Array<number>(k).fill(0),
+    classCount: toFlat(zeros([k])),
     single: nCategories.map((v) => grid(k, v)),
     pair: Array.from({ length: d }, (_, i) =>
       Array.from({ length: d }, (_, j) =>
@@ -750,7 +752,7 @@ export function discreteCounts(x: TensorLike, y: TensorLike, minCategories = 0):
 export function conditionalMutualInformation(counts: DiscreteCounts): number[][] {
   const d = counts.nCategories.length
   const n = counts.classCount.reduce((a, b) => a + b, 0)
-  const out = Array.from({ length: d }, () => new Array<number>(d).fill(0))
+  const out = toArray(zeros([d, d])) as number[][]
   for (let i = 0; i < d; i++)
     for (let j = i + 1; j < d; j++) {
       let total = 0
@@ -808,7 +810,7 @@ function tanParams(s: DiscreteCounts, edges: readonly TreeEdge[], alpha: number)
   const d = s.nCategories.length
   const k = s.classes.length
   const n = s.classCount.reduce((a, b) => a + b, 0)
-  const parent = new Array<number>(d).fill(-1)
+  const parent = toFlat(full([d], -1))
   for (const e of edges) parent[e.child] = e.parent
   const logCpt = Array.from({ length: d }, (_, j) => {
     const p = parent[j] ?? -1

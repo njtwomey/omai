@@ -29,8 +29,10 @@ import {
   sub,
   sum,
   type Tensor,
+  type TensorLike,
   tensor,
   toFlat,
+  toVector,
   transpose,
   type Value,
   where,
@@ -139,19 +141,20 @@ const rowsOf = (v: Value): Value => reshape(v, [v.shape[1] ?? 1, v.shape[2] ?? 1
 export function attributionGraph(
   model: ResidualModel,
   transcoders: readonly TranscoderParams[],
-  tokens: readonly number[],
+  tokens: TensorLike,
   options: AttributionGraphOptions = {},
 ): AttributionGraph {
+  const tokensFlat = toVector(tokens, 'attributionGraph')
   const L = model.numLayers
   if (transcoders.length !== L)
     throw new OmaiError('shape', `attributionGraph: give one transcoder per block (${L}), got ${transcoders.length}`)
-  if (tokens.length === 0) throw new OmaiError('value', 'attributionGraph: the prompt is empty')
-  const T = tokens.length
+  if (tokensFlat.length === 0) throw new OmaiError('value', 'attributionGraph: the prompt is empty')
+  const T = tokensFlat.length
   const code: TranscoderCode = {
     ...(options.sparsity === undefined ? {} : { sparsity: options.sparsity }),
     ...(options.k === undefined ? {} : { k: options.k }),
   }
-  const run = model.run([tokens], undefined, { readouts: true })
+  const run = model.run([tokensFlat], undefined, { readouts: true })
   const circuit = model.circuit()
   const site = (name: string): Value => rowsOf(run.sites.get(name) as Value)
   const embedding = site('embed')
@@ -181,7 +184,7 @@ export function attributionGraph(
   const edges: AttributionEdge[] = []
   const lengths = (v: Value): ArrayLike<number> => toFlat(sqrt(sum(square(v), -1)))
   const embedLength = lengths(embedding)
-  tokens.forEach((token, p) => {
+  tokensFlat.forEach((token, p) => {
     nodes.push({
       id: `embed:${p}`,
       kind: 'embedding',
@@ -307,7 +310,7 @@ export function attributionGraph(
     sources(id, L - 1, g)
     trace(id, g, L - 1)
   }
-  return { tokens, numLayers: L, nodes, edges }
+  return { tokens: tokensFlat, numLayers: L, nodes, edges }
 }
 
 /** Options of {@link pruneAttributionGraph}. */

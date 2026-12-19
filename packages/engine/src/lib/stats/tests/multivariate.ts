@@ -6,7 +6,7 @@
 
 import { OmaiError, type TestResult } from '../../base/index.ts'
 import { dpotrf, dsyev, dtrsv } from '../../numerics/linalg/index.ts'
-import type { TensorLike } from '../../tensor/index.ts'
+import { type TensorLike, toFlat, zeros } from '../../tensor/index.ts'
 import { covarianceOfColumns, logdetSpd, pinvSym } from '../_linear.ts'
 import { chi2Sf, fSf, normSf, type Rows, rowsOf } from '../_util.ts'
 import { testResult } from './result.ts'
@@ -61,7 +61,7 @@ export function hotellingT2(x: TensorLike, y?: TensorLike, options: HotellingOpt
     }
     if (a.rows < 5) throw new OmaiError('value', 'hotellingT2: needs at least five observations')
     n = a.rows
-    const mu = options.mu ?? new Array<number>(k).fill(0)
+    const mu = options.mu ?? toFlat(zeros([k]))
     const m = colMeans(a)
     const diff = Float64Array.from(m, (v, j) => v - (mu[j] ?? 0))
     t2 = n * quadForm(diff, pinvSym(covarianceOfColumns(a.data, a.rows, k), k), k)

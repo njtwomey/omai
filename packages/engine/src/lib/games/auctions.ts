@@ -6,6 +6,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { type TensorLike, toMatrix, toVector } from '../tensor/index.ts'
 
 /** The outcome of a single-item auction. */
 export interface AuctionOutcome {
@@ -74,12 +75,13 @@ function outcome(
  * firstPriceAuction([3, 7, 5]).price // => 7
  * ```
  */
-export function firstPriceAuction(bids: readonly number[], options: AuctionOptions = {}): AuctionOutcome {
-  const { winner } = highest(bids, options.reserve ?? 0)
+export function firstPriceAuction(bids: TensorLike, options: AuctionOptions = {}): AuctionOutcome {
+  const bidsFlat = toVector(bids, 'firstPriceAuction')
+  const { winner } = highest(bidsFlat, options.reserve ?? 0)
   return outcome(
-    bids,
+    bidsFlat,
     winner,
-    bids.map((b, i) => (i === winner ? b : 0)),
+    bidsFlat.map((b, i) => (i === winner ? b : 0)),
     options.values,
   )
 }
@@ -98,14 +100,15 @@ export function firstPriceAuction(bids: readonly number[], options: AuctionOptio
  * secondPriceAuction([3, 7, 5], { values: [3, 7, 5] }).utilities // => [0, 2, 0]
  * ```
  */
-export function secondPriceAuction(bids: readonly number[], options: AuctionOptions = {}): AuctionOutcome {
+export function secondPriceAuction(bids: TensorLike, options: AuctionOptions = {}): AuctionOutcome {
+  const bidsFlat = toVector(bids, 'secondPriceAuction')
   const reserve = options.reserve ?? 0
-  const { winner, second } = highest(bids, reserve)
+  const { winner, second } = highest(bidsFlat, reserve)
   const price = Math.max(reserve, Number.isFinite(second) ? second : reserve)
   return outcome(
-    bids,
+    bidsFlat,
     winner,
-    bids.map((_, i) => (i === winner ? price : 0)),
+    bidsFlat.map((_, i) => (i === winner ? price : 0)),
     options.values,
   )
 }
@@ -124,9 +127,10 @@ export function secondPriceAuction(bids: readonly number[], options: AuctionOpti
  * allPayAuction([3, 7, 5]).payments // => [3, 7, 5]
  * ```
  */
-export function allPayAuction(bids: readonly number[], options: AuctionOptions = {}): AuctionOutcome {
-  const { winner } = highest(bids, options.reserve ?? 0)
-  return outcome(bids, winner, [...bids], options.values)
+export function allPayAuction(bids: TensorLike, options: AuctionOptions = {}): AuctionOutcome {
+  const bidsFlat = toVector(bids, 'allPayAuction')
+  const { winner } = highest(bidsFlat, options.reserve ?? 0)
+  return outcome(bidsFlat, winner, [...bidsFlat], options.values)
 }
 
 /**
@@ -209,13 +213,14 @@ export interface VcgOutcome {
  * vcg([[3, 0, 0], [0, 7, 0], [0, 0, 5]]).payments // => [0, 5, 0]
  * ```
  */
-export function vcg(valuations: readonly (readonly number[])[]): VcgOutcome {
-  const k = valuations[0]?.length ?? 0
-  if (k === 0 || valuations.some((v) => v.length !== k))
+export function vcg(valuations: TensorLike): VcgOutcome {
+  const valuationsRows = toMatrix(valuations, 'vcg')
+  const k = valuationsRows[0]?.length ?? 0
+  if (k === 0 || valuationsRows.some((v) => v.length !== k))
     throw new OmaiError('shape', 'vcg: every agent values the same outcomes')
   const welfare = (o: number, skip: number): number => {
     let s = 0
-    for (const [i, v] of valuations.entries()) if (i !== skip) s += v[o] ?? 0
+    for (const [i, v] of valuationsRows.entries()) if (i !== skip) s += v[o] ?? 0
     return s
   }
   const best = (skip: number): number => {
@@ -224,12 +229,12 @@ export function vcg(valuations: readonly (readonly number[])[]): VcgOutcome {
     return arg
   }
   const chosen = best(-1)
-  const payments = valuations.map((_, i) => welfare(best(i), i) - welfare(chosen, i))
+  const payments = valuationsRows.map((_, i) => welfare(best(i), i) - welfare(chosen, i))
   return {
     outcome: chosen,
     welfare: welfare(chosen, -1),
     payments,
-    utilities: valuations.map((v, i) => (v[chosen] ?? 0) - (payments[i] ?? 0)),
+    utilities: valuationsRows.map((v, i) => (v[chosen] ?? 0) - (payments[i] ?? 0)),
   }
 }
 

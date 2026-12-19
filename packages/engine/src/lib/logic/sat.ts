@@ -7,7 +7,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { Generator } from '../random/index.ts'
-import { type Tensor, tensor } from '../tensor/index.ts'
+import { type Tensor, type TensorLike, tensor, toMatrix } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -79,16 +79,17 @@ export type SatRunOptions = Partial<Pick<RunOptions, 'tracer' | 'policy' | 'pare
  * cnf([[1, -2], [2, 3]]).numVars // => 3
  * ```
  */
-export function cnf(clauses: readonly (readonly number[])[], numVars?: number): Cnf {
+export function cnf(clauses: TensorLike, numVars?: number): Cnf {
+  const clausesRows = toMatrix(clauses, 'cnf')
   let n = 0
-  for (const c of clauses) {
+  for (const c of clausesRows) {
     for (const l of c) {
       if (!Number.isInteger(l) || l === 0) throw new OmaiError('value', `cnf: invalid literal ${l}`)
       n = Math.max(n, Math.abs(l))
     }
   }
   if (numVars !== undefined && numVars < n) throw new OmaiError('value', `cnf: numVars ${numVars} < ${n}`)
-  return { numVars: numVars ?? n, clauses: clauses.map((c) => [...c]) }
+  return { numVars: numVars ?? n, clauses: clausesRows.map((c) => [...c]) }
 }
 
 /**

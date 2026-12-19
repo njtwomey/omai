@@ -12,10 +12,12 @@ import {
   reshape,
   sliceAxis,
   sum,
+  type TensorLike,
   take,
   takeAlongAxis,
   tensor,
   toFlat,
+  toVector,
   type Value,
   zeros,
 } from '../tensor/index.ts'
@@ -207,9 +209,10 @@ export function languageModelFromModule(
  * nextTokenLogits(bigramLanguageModel([[0, 1], [2, 3]]), [0, 1]) // => [2, 3]
  * ```
  */
-export function nextTokenLogits(lm: LanguageModel, prefix: readonly number[]): number[] {
-  if (prefix.length === 0) throw new OmaiError('value', 'nextTokenLogits: need at least one token')
-  const y = lm.logits([prefix])
+export function nextTokenLogits(lm: LanguageModel, prefix: TensorLike): number[] {
+  const prefixFlat = toVector(prefix, 'nextTokenLogits')
+  if (prefixFlat.length === 0) throw new OmaiError('value', 'nextTokenLogits: need at least one token')
+  const y = lm.logits([prefixFlat])
   const n = y.shape[1] ?? 0
   return toFlat(sliceAxis(y, 1, n - 1, n))
 }
@@ -232,14 +235,15 @@ export function nextTokenLogits(lm: LanguageModel, prefix: readonly number[]): n
  * toFlat(sequenceLogProbs(bigramLanguageModel([[0, 0], [0, 0]]), [0, 1, 1]).logprobs) // => [-0.6931471805599453, -0.6931471805599453]
  * ```
  */
-export function sequenceLogProbs(lm: LanguageModel, tokens: readonly number[]): { readonly logprobs: Value } {
-  if (tokens.length < 2) return { logprobs: zeros([0]) }
-  for (const t of tokens)
+export function sequenceLogProbs(lm: LanguageModel, tokens: TensorLike): { readonly logprobs: Value } {
+  const tokensFlat = toVector(tokens, 'sequenceLogProbs')
+  if (tokensFlat.length < 2) return { logprobs: zeros([0]) }
+  for (const t of tokensFlat)
     if (!Number.isInteger(t) || t < 0 || t >= lm.vocabSize)
       throw new OmaiError('value', `sequenceLogProbs: token ${t} is not in the vocabulary of ${lm.vocabSize}`)
-  const lp = logSoftmax(lm.logits([tokens.slice(0, -1)]), -1)
-  const next = reshape(tensor(tokens.slice(1), { dtype: 'int32' }), [1, tokens.length - 1, 1])
-  return { logprobs: reshape(takeAlongAxis(lp, next, 2), [tokens.length - 1]) }
+  const lp = logSoftmax(lm.logits([tokensFlat.slice(0, -1)]), -1)
+  const next = reshape(tensor(tokensFlat.slice(1), { dtype: 'int32' }), [1, tokensFlat.length - 1, 1])
+  return { logprobs: reshape(takeAlongAxis(lp, next, 2), [tokensFlat.length - 1]) }
 }
 
 /**
@@ -256,8 +260,9 @@ export function sequenceLogProbs(lm: LanguageModel, tokens: readonly number[]): 
  * sequenceLogProb(bigramLanguageModel([[0, 0], [0, 0]]), [0, 1, 1]) // => -1.3862943611198906
  * ```
  */
-export function sequenceLogProb(lm: LanguageModel, tokens: readonly number[]): number {
-  return toFlat(sum(sequenceLogProbs(lm, tokens).logprobs))[0] ?? 0
+export function sequenceLogProb(lm: LanguageModel, tokens: TensorLike): number {
+  const tokensFlat = toVector(tokens, 'sequenceLogProb')
+  return toFlat(sum(sequenceLogProbs(lm, tokensFlat).logprobs))[0] ?? 0
 }
 
 /**
@@ -272,7 +277,8 @@ export function sequenceLogProb(lm: LanguageModel, tokens: readonly number[]): n
  * perplexity(bigramLanguageModel([[0, 0], [0, 0]]), [0, 1, 0]) // => 2
  * ```
  */
-export function perplexity(lm: LanguageModel, tokens: readonly number[]): number {
-  if (tokens.length < 2) throw new OmaiError('value', 'perplexity: need at least two tokens')
-  return Math.exp(-sequenceLogProb(lm, tokens) / (tokens.length - 1))
+export function perplexity(lm: LanguageModel, tokens: TensorLike): number {
+  const tokensFlat = toVector(tokens, 'perplexity')
+  if (tokensFlat.length < 2) throw new OmaiError('value', 'perplexity: need at least two tokens')
+  return Math.exp(-sequenceLogProb(lm, tokensFlat) / (tokensFlat.length - 1))
 }

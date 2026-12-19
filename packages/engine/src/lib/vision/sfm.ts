@@ -12,7 +12,17 @@ import { OmaiError } from '../base/index.ts'
 import type { Point2 } from '../numerics/geometry/index.ts'
 import type { Key } from '../random/index.ts'
 import { type RansacState, ransacAlgorithm } from '../stats/index.ts'
-import { concat, reshape, sliceAxis, sub, type TensorLike, take, tensor, type Value } from '../tensor/index.ts'
+import {
+  concat,
+  reshape,
+  sliceAxis,
+  sub,
+  type TensorLike,
+  take,
+  tensor,
+  toMatrix,
+  type Value,
+} from '../tensor/index.ts'
 import type { Algorithm } from '../trace/index.ts'
 import { type ChannelTable, type RealSteps, stepChannels, type TensorSteps } from '../trace/index.ts'
 import { type PointsLike, pointsOf } from './_image.ts'
@@ -103,15 +113,16 @@ export const essentialRansacChannels: ChannelTable<EssentialRansacChannels> = {
 export function essentialRansacAlgorithm(
   points1: PointsLike,
   points2: PointsLike,
-  cameraMatrix: readonly (readonly number[])[],
+  cameraMatrix: TensorLike,
   options: EssentialRansacOptions = {},
 ): Algorithm<RansacState<MutableRows>, keyof EssentialRansacChannels> {
+  const cameraMatrixRows = toMatrix(cameraMatrix, 'essentialRansacAlgorithm')
   const p1 = pointsOf(points1, 'essentialRansacAlgorithm')
   const p2 = pointsOf(points2, 'essentialRansacAlgorithm')
   if (p1.length !== p2.length) throw new OmaiError('shape', 'essentialRansacAlgorithm: the point sets differ in size')
-  const a = normalise(p1, cameraMatrix)
-  const b = normalise(p2, cameraMatrix)
-  const focal = ((cameraMatrix[0]?.[0] ?? 1) + (cameraMatrix[1]?.[1] ?? 1)) / 2
+  const a = normalise(p1, cameraMatrixRows)
+  const b = normalise(p2, cameraMatrixRows)
+  const focal = ((cameraMatrixRows[0]?.[0] ?? 1) + (cameraMatrixRows[1]?.[1] ?? 1)) / 2
   const identity: MutableRows = [
     [1, 0, 0],
     [0, 1, 0],
@@ -182,24 +193,25 @@ export function twoViewReconstruction(
   ransac: RansacState<MutableRows>,
   points1: PointsLike,
   points2: PointsLike,
-  cameraMatrix: readonly (readonly number[])[],
+  cameraMatrix: TensorLike,
 ): TwoViewReconstruction {
+  const cameraMatrixRows = toMatrix(cameraMatrix, 'twoViewReconstruction')
   const p1 = pointsOf(points1, 'twoViewReconstruction')
   const p2 = pointsOf(points2, 'twoViewReconstruction')
   const inl = ransac.bestInliers
   if (inl.length < 8) throw new OmaiError('value', 'twoViewReconstruction: fewer than eight inliers')
   const s1 = inl.map((i) => p1[i] as Point2)
   const s2 = inl.map((i) => p2[i] as Point2)
-  const essential = findEssentialMat(s1, s2, cameraMatrix, { method: 'all' }).model
-  const pose = recoverPose(essential, s1, s2, cameraMatrix)
+  const essential = findEssentialMat(s1, s2, cameraMatrixRows, { method: 'all' }).model
+  const pose = recoverPose(essential, s1, s2, cameraMatrixRows)
   const keep = inl.filter((_, k) => pose.mask[k] === 1)
   const n1 = normalise(
     keep.map((i) => p1[i] as Point2),
-    cameraMatrix,
+    cameraMatrixRows,
   )
   const n2 = normalise(
     keep.map((i) => p2[i] as Point2),
-    cameraMatrix,
+    cameraMatrixRows,
   )
   const P0 = [
     [1, 0, 0, 0],
@@ -289,9 +301,10 @@ export const bundleAdjustmentChannels: ChannelTable<BundleAdjustmentChannels> = 
  */
 export function bundleAdjustmentAlgorithm(
   scene: BundleScene,
-  cameraMatrix: readonly (readonly number[])[],
+  cameraMatrix: TensorLike,
   options: { readonly iterations?: number } = {},
 ): Algorithm<BundleState, keyof BundleAdjustmentChannels> {
+  const cameraMatrixRows = toMatrix(cameraMatrix, 'bundleAdjustmentAlgorithm')
   const V = scene.poses.length
   const N = scene.points.length
   if (V < 2 || scene.observations.length !== V)
@@ -304,10 +317,10 @@ export function bundleAdjustmentAlgorithm(
   const index = seen.map((s) => s.flatMap((v, j) => (v ? [j] : [])))
   const observed = obs.map((o, c) => tensor((index[c] as number[]).map((j) => [...(o[j] as Point2)])))
   const intr = tensor([
-    cameraMatrix[0]?.[0] ?? 1,
-    cameraMatrix[1]?.[1] ?? 1,
-    cameraMatrix[0]?.[2] ?? 0,
-    cameraMatrix[1]?.[2] ?? 0,
+    cameraMatrixRows[0]?.[0] ?? 1,
+    cameraMatrixRows[1]?.[1] ?? 1,
+    cameraMatrixRows[0]?.[2] ?? 0,
+    cameraMatrixRows[1]?.[2] ?? 0,
   ])
   const noDistortion = tensor([0, 0, 0, 0])
   const poseStart = scene.poses.slice(1).flatMap((p) => [...p.rvec, ...p.tvec])
@@ -398,11 +411,12 @@ export function addView(
  * bundleReprojectionError({ poses, points: X, observations: (poses as Parameters<typeof projectPoints>[1][]).map((p) => projectPoints(X, p, K)) }, K) // => 0
  * ```
  */
-export function bundleReprojectionError(scene: BundleScene, cameraMatrix: readonly (readonly number[])[]): number {
+export function bundleReprojectionError(scene: BundleScene, cameraMatrix: TensorLike): number {
+  const cameraMatrixRows = toMatrix(cameraMatrix, 'bundleReprojectionError')
   let total = 0
   let count = 0
   scene.poses.forEach((pose, c) => {
-    const projected = projectPoints(scene.points as number[][], pose, cameraMatrix)
+    const projected = projectPoints(scene.points as number[][], pose, cameraMatrixRows)
     const seen = pointsOf(scene.observations[c] as PointsLike, 'bundleReprojectionError')
     projected.forEach(([u, v], j) => {
       if (scene.visible?.[c]?.[j] === false) return

@@ -20,6 +20,7 @@ import {
   type TensorLike,
   take,
   toFlat,
+  toVector,
   type Value,
 } from '../tensor/index.ts'
 import {
@@ -145,12 +146,13 @@ export function inclusionProbability(l: TensorLike, subset: readonly number[]): 
  * Array.from(elementarySymmetric([1, 2, 3], 3)) // => [1, 6, 11, 6]
  * ```
  */
-export function elementarySymmetric(values: ArrayLike<number>, k: number): Float64Array {
+export function elementarySymmetric(values: TensorLike, k: number): Float64Array {
+  const valuesFlat = toVector(values, 'elementarySymmetric')
   if (!(Number.isInteger(k) && k >= 0)) throw new OmaiError('value', 'elementarySymmetric: k must be >= 0')
   const e = new Float64Array(k + 1)
   e[0] = 1
-  for (let n = 0; n < values.length; n++) {
-    const lam = values[n] ?? 0
+  for (let n = 0; n < valuesFlat.length; n++) {
+    const lam = valuesFlat[n] ?? 0
     for (let j = Math.min(k, n + 1); j >= 1; j--) e[j] = (e[j] ?? 0) + lam * (e[j - 1] ?? 0)
   }
   return e

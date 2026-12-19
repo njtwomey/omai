@@ -24,7 +24,7 @@ import {
 } from '../../optim/index.ts'
 import { foldIn, type Key, key as makeKey, permutation } from '../../random/index.ts'
 import { bool, dict, real, type SpaceValue } from '../../space/index.ts'
-import { toFlat } from '../../tensor/index.ts'
+import { type TensorLike, toFlat, toVector } from '../../tensor/index.ts'
 import {
   type Algorithm,
   channelSchema,
@@ -63,14 +63,15 @@ export type StructuredMode = ModeSpec<AnyStructuredProblem, any, VectorParams>
  */
 export function structuredErrors<X, Y>(
   problem: StructuredProblem<X, Y>,
-  w: ArrayLike<number>,
+  w: TensorLike,
 ): { readonly loss: number; readonly error: number } {
+  const wFlat = toVector(w, 'structuredErrors')
   const { oracle, data } = problem
   if (data.length === 0) return { loss: 0, error: 0 }
   let loss = 0
   let wrong = 0
   for (const { x, y } of data) {
-    const l = oracle.loss(y, oracle.decode(w, x).y)
+    const l = oracle.loss(y, oracle.decode(wFlat, x).y)
     loss += l
     if (l !== 0) wrong++
   }

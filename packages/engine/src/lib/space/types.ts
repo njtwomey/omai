@@ -8,6 +8,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { type TensorLike, toVector } from '../tensor/index.ts'
 
 /**
  * Descriptive metadata every space can carry (for documentation, controls and reports), and the condition that makes
@@ -297,13 +298,14 @@ export function discrete(n: number, options: Omit<DiscreteSpace, 'kind' | 'n'> =
  * ```
  */
 export function multiDiscrete(
-  nvec: readonly number[],
+  nvec: TensorLike,
   meta: Omit<MultiDiscreteSpace, 'kind' | 'nvec'> = {},
 ): MultiDiscreteSpace {
-  if (nvec.some((n) => !Number.isInteger(n) || n < 1)) {
-    throw new OmaiError('value', `multiDiscrete: every count must be a positive integer, got [${nvec.join(', ')}]`)
+  const nvecFlat = toVector(nvec, 'multiDiscrete')
+  if (nvecFlat.some((n) => !Number.isInteger(n) || n < 1)) {
+    throw new OmaiError('value', `multiDiscrete: every count must be a positive integer, got [${nvecFlat.join(', ')}]`)
   }
-  return { kind: 'multiDiscrete', nvec, ...meta }
+  return { kind: 'multiDiscrete', nvec: nvecFlat, ...meta }
 }
 
 /**

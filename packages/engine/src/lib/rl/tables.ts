@@ -5,7 +5,7 @@
  */
 
 import { argmaxOf, maxOf } from '../base/index.ts'
-import { asTensor, reshape, toArray } from '../tensor/index.ts'
+import { asTensor, reshape, type TensorLike, toArray, toVector } from '../tensor/index.ts'
 
 /** The state of a tabular control agent: the action-value table `Q[s * nActions + a]`, visit counts and counters. */
 export interface TabularState {
@@ -110,6 +110,7 @@ export function tableRow(table: Float64Array, s: number, nA: number): Float64Arr
  * nestedTable([1, 2, 3, 4], 2, 2) // => [[1, 2], [3, 4]]
  * ```
  */
-export function nestedTable(table: ArrayLike<number>, rows: number, cols: number): number[][] {
-  return toArray(reshape(asTensor(Array.from(table), 'float64'), [rows, cols])) as number[][]
+export function nestedTable(table: TensorLike, rows: number, cols: number): number[][] {
+  const tableFlat = toVector(table, 'nestedTable')
+  return toArray(reshape(asTensor(Array.from(tableFlat), 'float64'), [rows, cols])) as number[][]
 }

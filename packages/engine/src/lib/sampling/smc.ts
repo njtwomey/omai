@@ -7,7 +7,7 @@
 
 import { type Estimate, type Json, logSumExpOf, OmaiError } from '../base/index.ts'
 import { foldIn, type Key, uniform } from '../random/index.ts'
-import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat, toVector } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -108,13 +108,14 @@ export function systematicResample(weights: TensorLike, u: number, n?: number): 
  * Array.from(stratifiedResample([0.5, 0.5], [0.9, 0.1])) // => [0, 1]
  * ```
  */
-export function stratifiedResample(weights: TensorLike, u: ArrayLike<number>, n?: number): Int32Array {
+export function stratifiedResample(weights: TensorLike, u: TensorLike, n?: number): Int32Array {
+  const uFlat = toVector(u, 'stratifiedResample')
   const w = weightsOf(weights, 'stratifiedResample')
   const m = n ?? w.length
-  if (u.length !== m) throw new OmaiError('shape', `stratifiedResample: need ${m} uniforms, got ${u.length}`)
+  if (uFlat.length !== m) throw new OmaiError('shape', `stratifiedResample: need ${m} uniforms, got ${uFlat.length}`)
   return inverseCdf(
     cumulative(w),
-    Float64Array.from({ length: m }, (_, k) => (k + (u[k] ?? 0)) / m),
+    Float64Array.from({ length: m }, (_, k) => (k + (uFlat[k] ?? 0)) / m),
   )
 }
 
@@ -146,11 +147,13 @@ function sortedUniforms(u: ArrayLike<number>, m: number): Float64Array {
  * Array.from(multinomialResample([0, 1, 0], [0.3, 0.6, 0.2, 0.9])) // => [1, 1, 1]
  * ```
  */
-export function multinomialResample(weights: TensorLike, u: ArrayLike<number>, n?: number): Int32Array {
+export function multinomialResample(weights: TensorLike, u: TensorLike, n?: number): Int32Array {
+  const uFlat = toVector(u, 'multinomialResample')
   const w = weightsOf(weights, 'multinomialResample')
   const m = n ?? w.length
-  if (u.length !== m + 1) throw new OmaiError('shape', `multinomialResample: need ${m + 1} uniforms, got ${u.length}`)
-  return inverseCdf(cumulative(w), sortedUniforms(u, m))
+  if (uFlat.length !== m + 1)
+    throw new OmaiError('shape', `multinomialResample: need ${m + 1} uniforms, got ${uFlat.length}`)
+  return inverseCdf(cumulative(w), sortedUniforms(uFlat, m))
 }
 
 /**
@@ -171,10 +174,12 @@ export function multinomialResample(weights: TensorLike, u: ArrayLike<number>, n
  * Array.from(residualResample([0.5, 0.5], [0.1, 0.2, 0.3, 0.4], 3)).slice(0, 2) // => [0, 1]
  * ```
  */
-export function residualResample(weights: TensorLike, u: ArrayLike<number>, n?: number): Int32Array {
+export function residualResample(weights: TensorLike, u: TensorLike, n?: number): Int32Array {
+  const uFlat = toVector(u, 'residualResample')
   const w = weightsOf(weights, 'residualResample')
   const m = n ?? w.length
-  if (u.length !== m + 1) throw new OmaiError('shape', `residualResample: need ${m + 1} uniforms, got ${u.length}`)
+  if (uFlat.length !== m + 1)
+    throw new OmaiError('shape', `residualResample: need ${m + 1} uniforms, got ${uFlat.length}`)
   const out = new Int32Array(m)
   let k = 0
   const residual = new Float64Array(w.length)
@@ -185,7 +190,7 @@ export function residualResample(weights: TensorLike, u: ArrayLike<number>, n?: 
   }
   const rest = m - k
   if (rest > 0) {
-    const draws = inverseCdf(cumulative(weightsOf(residual, 'residualResample')), sortedUniforms(u, m))
+    const draws = inverseCdf(cumulative(weightsOf(residual, 'residualResample')), sortedUniforms(uFlat, m))
     for (let i = 0; i < rest; i++) out[k + i] = draws[i] ?? 0
   }
   return out

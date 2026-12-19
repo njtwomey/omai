@@ -17,6 +17,7 @@ import {
   sub,
   sum,
   type TensorLike,
+  toVector,
   type Value,
 } from '../tensor/index.ts'
 import { constant, float, samples } from './_shared.ts'
@@ -267,10 +268,11 @@ function fapOf(z: number, t: Float64Array, fmax: number, method: FalseAlarmMetho
  * falseAlarmProbability([0.5], { t, fmax: 0.5 })[0] < 0.01 // => true
  * ```
  */
-export function falseAlarmProbability(z: readonly number[], options: FalseAlarmOptions): number[] {
+export function falseAlarmProbability(z: TensorLike, options: FalseAlarmOptions): number[] {
+  const zFlat = toVector(z, 'falseAlarmProbability')
   const t = samples(options.t, 'falseAlarmProbability')
   if (t.length < 4) throw new OmaiError('value', 'falseAlarmProbability: at least four samples are needed')
-  return z.map((v) => fapOf(v, t, options.fmax, options.method ?? 'baluev'))
+  return zFlat.map((v) => fapOf(v, t, options.fmax, options.method ?? 'baluev'))
 }
 
 /**
@@ -289,10 +291,11 @@ export function falseAlarmProbability(z: readonly number[], options: FalseAlarmO
  * Math.round((falseAlarmProbability(z, { t, fmax: 0.5 })[0] ?? 0) * 1e8) / 1e8 // => 0.01
  * ```
  */
-export function falseAlarmLevel(p: readonly number[], options: FalseAlarmOptions): number[] {
+export function falseAlarmLevel(p: TensorLike, options: FalseAlarmOptions): number[] {
+  const pFlat = toVector(p, 'falseAlarmLevel')
   const t = samples(options.t, 'falseAlarmLevel')
   const method = options.method ?? 'baluev'
-  return p.map((target) => {
+  return pFlat.map((target) => {
     if (!(target > 0 && target < 1)) throw new OmaiError('value', 'falseAlarmLevel: probabilities must lie in (0, 1)')
     let lo = 0
     let hi = 1

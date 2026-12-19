@@ -6,7 +6,7 @@
  */
 
 import { maxOf, OmaiError } from '../../base/index.ts'
-import { asTensor, stridesOf, type TensorLike, toFlat } from '../../tensor/index.ts'
+import { asTensor, stridesOf, type TensorLike, toFlat, toVector } from '../../tensor/index.ts'
 import type { RunOptions } from '../../trace/index.ts'
 import { decodeProfile, encodeProfile, profileCount, profileWeights } from './_profiles.ts'
 
@@ -150,8 +150,9 @@ function checkStrategies(game: NormalFormGame, strategies: readonly ArrayLike<nu
  * profilePayoffs(prisonersDilemma(), [1, 0]) // => [5, 0]
  * ```
  */
-export function profilePayoffs(game: NormalFormGame, profile: readonly number[]): number[] {
-  const idx = encodeProfile(profile, stridesOf(game.shape))
+export function profilePayoffs(game: NormalFormGame, profile: TensorLike): number[] {
+  const profileFlat = toVector(profile, 'profilePayoffs')
+  const idx = encodeProfile(profileFlat, stridesOf(game.shape))
   return game.payoffs.map((u) => u[idx] ?? 0)
 }
 

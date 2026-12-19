@@ -12,6 +12,7 @@ import {
   concat,
   flip,
   fromStorage,
+  full,
   matmul,
   moveaxis,
   mul,
@@ -22,6 +23,7 @@ import {
   sliceAxis,
   type Tensor,
   type TensorLike,
+  toFlat,
   type Value,
   zerosLike,
 } from '../../tensor/index.ts'
@@ -106,7 +108,7 @@ function factor(kind: 'dct' | 'dst', type: TrigType, n: number): number {
 function orthoTransform(kind: 'dct' | 'dst', x: Value, type: TrigType): Value {
   const n = x.shape[x.shape.length - 1] ?? 0
   const raw = kind === 'dct' ? rawDct : rawDst
-  const ones = (): number[] => new Array<number>(n).fill(1)
+  const ones = (): number[] => toFlat(full([n], 1))
   switch (type) {
     case 1: {
       if (kind === 'dst') return mul(raw(x, 1), 1 / Math.sqrt(2 * (n + 1)))

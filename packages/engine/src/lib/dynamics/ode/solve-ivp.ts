@@ -9,7 +9,7 @@
 
 import { type Json, OmaiError } from '../../base/index.ts'
 import { brentq } from '../../numerics/roots/index.ts'
-import { stack, type TensorLike, type Value, zeros } from '../../tensor/index.ts'
+import { stack, type TensorLike, toVector, type Value, zeros } from '../../tensor/index.ts'
 import { type Algorithm, channels, type RunOptions, runAlgorithm } from '../../trace/index.ts'
 import { matVec } from './_newton.ts'
 import { floatState, numbersOf, rms } from './_vec.ts'
@@ -713,13 +713,9 @@ export interface OdeintOptions extends Omit<SolveIvpOptions, 'tEval' | 'events' 
  * odeint((_t, y) => neg(y), [1], [0, 1, 2]).shape // => [3, 1]
  * ```
  */
-export function odeint(
-  f: OdeVectorField,
-  y0: TensorLike,
-  times: readonly number[],
-  options: OdeintOptions = {},
-): Value {
-  return stack(odeintStates(f, y0, times, options))
+export function odeint(f: OdeVectorField, y0: TensorLike, times: TensorLike, options: OdeintOptions = {}): Value {
+  const timesFlat = toVector(times, 'odeint')
+  return stack(odeintStates(f, y0, timesFlat, options))
 }
 
 function odeintStates(f: OdeVectorField, y0: TensorLike, times: readonly number[], options: OdeintOptions): Value[] {

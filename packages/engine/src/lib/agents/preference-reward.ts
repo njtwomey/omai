@@ -40,9 +40,12 @@ import {
   sub,
   sum,
   type Tensor,
+  type TensorLike,
   tensor,
   toArray,
   toFlat,
+  toMatrix,
+  toVector,
   transpose,
   type Value,
   zeros,
@@ -160,15 +163,13 @@ const modelOf = (
  * preferenceProblem([[1], [-1]], [1, 0]).x0.length // => 1
  * ```
  */
-export function preferenceProblem(
-  differences: readonly (readonly number[])[],
-  preferred: readonly number[],
-  alpha = 0.01,
-): SmoothProblem {
-  const n = differences.length
-  const m = differences[0]?.length ?? 0
-  const d = tensor(differences.map((row) => [...row]))
-  const y = tensor(preferred.map((v) => [v]))
+export function preferenceProblem(differences: TensorLike, preferred: TensorLike, alpha = 0.01): SmoothProblem {
+  const preferredFlat = toVector(preferred, 'preferenceProblem')
+  const differencesRows = toMatrix(differences, 'preferenceProblem')
+  const n = differencesRows.length
+  const m = differencesRows[0]?.length ?? 0
+  const d = tensor(differencesRows.map((row) => [...row]))
+  const y = tensor(preferredFlat.map((v) => [v]))
   const margins = (w: ArrayLike<number>): Value => matmul(d, tensor(Array.from(w, (x) => [x])))
   const penalty = (w: ArrayLike<number>): number => (alpha * Array.from(w).reduce((acc, x) => acc + x * x, 0)) / 2
   return {
@@ -369,21 +370,23 @@ function information(model: PreferenceModel, answered: readonly (readonly number
  */
 export function selectQuery(
   model: PreferenceModel,
-  candidates: readonly (readonly number[])[],
-  answered: readonly (readonly number[])[],
+  candidates: TensorLike,
+  answered: TensorLike,
   rule: QueryRule,
   options: SelectQueryOptions = {},
 ): number {
-  if (candidates.length === 0) throw new OmaiError('value', 'selectQuery: no candidates')
+  const answeredRows = toMatrix(answered, 'selectQuery')
+  const candidatesRows = toMatrix(candidates, 'selectQuery')
+  if (candidatesRows.length === 0) throw new OmaiError('value', 'selectQuery: no candidates')
   const prior = options.prior ?? 1
-  const p = candidates.map((d) => model.probability(d))
-  const blank = candidates.map((d) => d.every((x) => x === 0))
+  const p = candidatesRows.map((d) => model.probability(d))
+  const blank = candidatesRows.map((d) => d.every((x) => x === 0))
   let score: number[]
   if (rule === 'uncertainty') {
     score = p.map((q) => q * (1 - q))
   } else {
-    const a = information(model, answered, prior)
-    const c = tensor(candidates.map((d) => [...d]))
+    const a = information(model, answeredRows, prior)
+    const c = tensor(candidatesRows.map((d) => [...d]))
     if (rule === 'information') {
       const quad = toFlat(sum(mul(c, transpose(solve(a, transpose(c)))), 1))
       score = p.map((q, i) => q * (1 - q) * (quad[i] ?? 0))
