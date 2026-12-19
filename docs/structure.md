@@ -10851,6 +10851,10 @@ library for the same computation. They do not set a higher bar than that library
   block anywhere in the engine or the pocs, `new Array`, `.fill(`, `Array.from(`, typed arrays, `.push(` and `for (` loops fail
   the check (a line ending `// hide` is not shown and is not checked). There is no allow-list and no marker comment; shown code
   is written with tensor operations. The general rule against hand-built numeric arrays is in CLAUDE.md.
+- `scripts/array-ratchet.ts` (`make lint`): the ratchet on that general rule. It counts `new Array`, `.fill(`,
+  `Array.from({ length` and typed arrays made by hand (`new`, `.from`, `.of`) in the published source of each engine domain
+  (counting rules in `scripts/banned-arrays.ts`) and fails when a domain is over its baseline in `scripts/array-ratchet.json`.
+  Counts go down, never up; `make array-ratchet` lowers the baseline after a conversion and refuses to raise it.
 - `scripts/release.ts` (`make release`): the release: the next version is the highest `v<version>` tag (here or on origin) plus 0.0.1; it
   writes it to the three package manifests and `base/version.ts`, commits "Release <version>" and makes one tag `v<version>` for all three packages;
   `ARGS="--dry-run"` previews, `ARGS="--push"` pushes the commit and the tag, and the `pack` workflow then publishes one GitHub release with the
