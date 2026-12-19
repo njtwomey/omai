@@ -6,7 +6,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { distanceMatrix } from '../distances/index.ts'
-import { matrixView } from '../learn/index.ts'
+import { matrixView } from '../estimator/index.ts'
 import { geometry } from '../numerics/index.ts'
 import { type TensorLike, toFlat } from '../tensor/index.ts'
 

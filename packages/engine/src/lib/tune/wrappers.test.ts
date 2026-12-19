@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { xy, xyClasses } from '../data/index.ts'
-import { defineEstimator, isEstimator, NOTHING_TO_OBSERVE } from '../learn/index.ts'
+import { defineEstimator, isEstimator, NOTHING_TO_OBSERVE } from '../estimator/index.ts'
 import { crossValScore } from '../learn/model-selection/index.ts'
 import { linearModel } from '../linear/index.ts'
 import { accuracyScore, meanSquaredError } from '../metrics/index.ts'

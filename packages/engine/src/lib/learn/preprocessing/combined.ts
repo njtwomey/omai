@@ -6,8 +6,8 @@
  */
 
 import { OmaiError } from '../../base/index.ts'
+import type { LearnData } from '../../estimator/estimator.ts'
 import { fromStorage } from '../../tensor/index.ts'
-import type { LearnData } from '../estimator.ts'
 import { RESAMPLER_CHAIN_FIT, type ResamplerChainChannels } from './channels.ts'
 import { type ObservableResampler, observableResampler, type Resampled, type Resampler } from './resampler.ts'
 import { type SamplingStrategy, smote, tomekLinks } from './resampling.ts'

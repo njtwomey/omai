@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { gaussianNB, logisticRegression, ridge, rows } from '../../testing/learn.ts'
+import { requireVerb, revive, serialiseFitted } from '../estimator/estimator.ts'
 import { key } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
 import { policies, recorder, runTree, startRun, type TraceEvent, tensorSeries } from '../trace/index.ts'
@@ -13,7 +14,6 @@ import {
   transformedTargetRegressor,
 } from './compose.ts'
 import { dummyRegressor } from './dummy.ts'
-import { requireVerb, revive, serialiseFitted } from './estimator.ts'
 import {
   minMaxScaler,
   polynomialFeatures,

@@ -8,7 +8,8 @@
 
 import { type Json, OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
-import { type Estimator, kNeighboursClassifier, kNeighboursRegressor } from '../learn/index.ts'
+import type { Estimator } from '../estimator/index.ts'
+import { kNeighboursClassifier, kNeighboursRegressor } from '../learn/index.ts'
 import { foldIn, type Key } from '../random/index.ts'
 import { dict } from '../space/index.ts'
 import {

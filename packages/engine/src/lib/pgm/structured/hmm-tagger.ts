@@ -19,7 +19,7 @@ import {
   type SerialisedFitted,
   type Verbs,
   type WrittenChoices,
-} from '../../learn/index.ts'
+} from '../../estimator/index.ts'
 import { bool, choice, dict, int, real } from '../../space/index.ts'
 import {
   add,

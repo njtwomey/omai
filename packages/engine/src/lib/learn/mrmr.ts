@@ -7,6 +7,7 @@
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
+import { columnOf, matrixView, targetVector } from '../estimator/validation.ts'
 import { ksgMutualInformation, mixedMutualInformation, plugInMutualInformation } from '../information/index.ts'
 import { ranksOf } from '../stats/index.ts'
 import type { TensorLike } from '../tensor/index.ts'
@@ -21,7 +22,6 @@ import {
   type TensorSteps,
   withRole,
 } from '../trace/index.ts'
-import { columnOf, matrixView, targetVector } from './validation.ts'
 
 /** How relevance and redundancy are combined: their difference (MID) or their quotient (MIQ). */
 export type MrmrCriterion = 'mid' | 'miq'

@@ -1,7 +1,7 @@
 import { learnGolden, leastSquares, ridge, str } from '../../testing/learn.ts'
+import type { Fitted } from '../estimator/estimator.ts'
 import type { Tensor } from '../tensor/index.ts'
 import { columnTransformer, featureUnion, pipeline, transformedTargetRegressor } from './compose.ts'
-import type { Fitted } from './estimator.ts'
 import { kFold } from './model-selection/splitters.ts'
 import {
   minMaxScaler,

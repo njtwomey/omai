@@ -4,9 +4,9 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import type { Chain, NoAnswers, NoChannels } from '../estimator/bases/observable.ts'
+import type { LearnData } from '../estimator/estimator.ts'
 import { add, asTensor, full, reshape, scatterAdd, type Tensor, toFlat, topk } from '../tensor/index.ts'
-import type { Chain, NoAnswers, NoChannels } from './bases/observable.ts'
-import type { LearnData } from './estimator.ts'
 import type { RecommenderVerbs } from './recommender.ts'
 
 /** The fitted history every recommender keeps: whose items are left out of what it recommends. */

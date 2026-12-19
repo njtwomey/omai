@@ -6,6 +6,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { normal as gaussian } from '../dists/index.ts'
+import type { LearnData } from '../estimator/estimator.ts'
 import { gaussianKl, gaussianLogLikelihood, negativeElbo } from '../losses/index.ts'
 import {
   type ApplyContext,
@@ -36,7 +37,6 @@ import {
 } from '../tensor/index.ts'
 import { heldOut } from './bases/_trainer.ts'
 import type { TrainerSettings } from './bases/trainer.ts'
-import type { LearnData } from './estimator.ts'
 
 /** The mean squared reconstruction error of the rows of `x`, over every entry. */
 export const errorOf = (x: TensorLike, rebuilt: TensorLike): number =>

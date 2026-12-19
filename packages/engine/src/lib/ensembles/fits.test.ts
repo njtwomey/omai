@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import { gaussianNB } from '../../testing/learn.ts'
 import { plantedTable } from '../../testing/supervised.ts'
-import type { Fitted } from '../learn/estimator.ts'
+import type { Fitted } from '../estimator/estimator.ts'
 import { key } from '../random/index.ts'
 import {
   equal,

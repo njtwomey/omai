@@ -7,7 +7,8 @@
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
-import { type LearnData, modelSelection, observable, type RegressorAnswers } from '../learn/index.ts'
+import { type LearnData, observable, type RegressorAnswers } from '../estimator/index.ts'
+import { modelSelection } from '../learn/index.ts'
 import { ddot, dgemv, dpotrf, dpotrs, weightedGram } from '../numerics/linalg/index.ts'
 import { choice, dict } from '../space/index.ts'
 import { type Algorithm, channelSchema, type ObservationOf } from '../trace/index.ts'

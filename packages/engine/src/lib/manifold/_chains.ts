@@ -2,7 +2,7 @@
 // inverse-distance weighted mean of the embeddings of its nearest training rows, or at the fitted embedding of a training
 // row it equals.
 
-import { type Chain, matrixView, type TransformerAnswers } from '../learn/index.ts'
+import { type Chain, matrixView, type TransformerAnswers } from '../estimator/index.ts'
 import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
 import type { EmbeddingParams, EmbeddingVerbs } from './_support.ts'
 import type { EmbeddingPredictChannels } from './channels.ts'

@@ -6,7 +6,7 @@
  */
 
 import { OmaiError, toRows } from '../base/index.ts'
-import { matrixView, observable, type TransformerAnswers } from '../learn/index.ts'
+import { matrixView, observable, type TransformerAnswers } from '../estimator/index.ts'
 import { dnrm2 } from '../numerics/linalg/index.ts'
 import { type Key, normal } from '../random/index.ts'
 import { choice, dict, int } from '../space/index.ts'

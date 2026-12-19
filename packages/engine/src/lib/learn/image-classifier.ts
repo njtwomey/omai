@@ -8,6 +8,8 @@
 
 import type { Json } from '../base/index.ts'
 import { OmaiError } from '../base/index.ts'
+import type { ClassifierAnswers } from '../estimator/bases/observable.ts'
+import type { LearnData } from '../estimator/estimator.ts'
 import { crossEntropy } from '../losses/index.ts'
 import { blocks, layerActivations, lossAndGrads, NamedSequential, type Params, type TrainState } from '../nn/index.ts'
 import type { Module } from '../nn/module/module.ts'
@@ -33,7 +35,6 @@ import {
   zeros,
 } from '../tensor/index.ts'
 import { type ChannelTable, type Contract, derived, onceChannel, stateFromJson, valueTypes } from '../trace/index.ts'
-import type { ClassifierAnswers } from './bases/observable.ts'
 import {
   CLASSIFIER_TRAINER_FIT,
   type ClassifierTrainerFitChannels,
@@ -43,7 +44,6 @@ import {
 } from './bases/observable-trainer.ts'
 import type { TrainerParams } from './bases/trainer.ts'
 import { NETWORK_PREDICT, type NetworkPredictChannels } from './channels.ts'
-import type { LearnData } from './estimator.ts'
 
 /** The hyperparameters of {@link imageClassifier}. */
 export interface ImageClassifierHyper {

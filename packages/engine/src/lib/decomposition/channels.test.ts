@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest'
 import { type ChannelRow, describeChannels, type Sum } from '../../testing/channels.ts'
 import { indexedMethods } from '../../testing/observables.ts'
-import type { LearnData } from '../learn/index.ts'
+import type { LearnData } from '../estimator/index.ts'
 import { key, normal } from '../random/index.ts'
 import { abs, add, eye, floor, matmul, mul, swapaxes, tensor, toArray, toFlat } from '../tensor/index.ts'
 import * as decomposition from './index.ts'

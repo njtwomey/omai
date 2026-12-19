@@ -8,7 +8,7 @@
  */
 
 import { maxOf, OmaiError } from '../base/index.ts'
-import { type MatrixView, matrixView, targetVector } from '../learn/index.ts'
+import { type MatrixView, matrixView, targetVector } from '../estimator/index.ts'
 import { leastSquaresSolve, matrixTensor, vectorTensor } from '../linear/index.ts'
 import { cholesky, choSolve, ddot } from '../numerics/linalg/index.ts'
 import { foldIn, type Key, permutation } from '../random/index.ts'

@@ -111,7 +111,7 @@ export interface SteppedEstimator<
  * @returns The same loop, timed.
  * @example
  * ```ts
- * import { timedSteps } from 'omai-engine/learn'
+ * import { timedSteps } from 'omai-engine/estimator'
  * import { runAlgorithm } from 'omai-engine/trace'
  * const labels = []
  * const span = (label, compute) => (labels.push(label), compute())
@@ -145,7 +145,7 @@ const nativeName = (name: string): string => name.replace(/^solver\//, '')
  * @index function Give a one-call estimator that iterates a session of its loop.
  * @example
  * ```ts
- * import { steppedEstimator } from 'omai-engine/learn'
+ * import { steppedEstimator } from 'omai-engine/estimator'
  * import { full } from 'omai-engine/tensor'
  * import { stepChannel, valueTypes } from 'omai-engine/trace'
  * // Halve a number until it is below one.

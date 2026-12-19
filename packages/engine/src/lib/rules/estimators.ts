@@ -28,7 +28,6 @@ export type CoveringPath =
  */
 
 import type { Json } from '../base/index.ts'
-import type { Exposition } from '../exposition/index.ts'
 import {
   type Chain,
   type ClassifierAnswers,
@@ -40,7 +39,8 @@ import {
   type ObservableEstimator,
   observable,
   type Verbs,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
+import type { Exposition } from '../exposition/index.ts'
 import { accuracyScore } from '../metrics/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'

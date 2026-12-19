@@ -6,6 +6,27 @@
 
 import { type Json, OmaiError } from '../../base/index.ts'
 import { resolveKey } from '../../context/index.ts'
+import { type DefinedEstimator, defineEstimator, NOTHING_TO_OBSERVE } from '../../estimator/bases/defined.ts'
+import {
+  NO_CHANNELS,
+  type NoChannels,
+  type PredictChain,
+  type TransformerAnswers,
+} from '../../estimator/bases/observable.ts'
+import {
+  type DirectValue,
+  type ObservableDirectEstimator,
+  observableEstimator,
+} from '../../estimator/bases/observable-direct.ts'
+import type { FitOptions, Fitted, LearnData } from '../../estimator/estimator.ts'
+import {
+  columnOf,
+  fromView,
+  type MatrixView,
+  matrixView,
+  sampleWeightsOf,
+  takeRows,
+} from '../../estimator/validation.ts'
 import { interp } from '../../numerics/interpolate/index.ts'
 import { ndtr, ndtri } from '../../numerics/special/index.ts'
 import { subsample } from '../../random/index.ts'
@@ -14,11 +35,6 @@ import { boxcox, invBoxcox, invYeojohnson, quantile, yeojohnson } from '../../st
 import { fromStorage, linspace, type Tensor, type TensorLike, toFlat } from '../../tensor/index.ts'
 import type { ChannelTable } from '../../trace/index.ts'
 import { handleZeros, inputNames, mapColumns, mapEntries, present } from '../_shared.ts'
-import { type DefinedEstimator, defineEstimator, NOTHING_TO_OBSERVE } from '../bases/defined.ts'
-import { NO_CHANNELS, type NoChannels, type PredictChain, type TransformerAnswers } from '../bases/observable.ts'
-import { type DirectValue, type ObservableDirectEstimator, observableEstimator } from '../bases/observable-direct.ts'
-import type { FitOptions, Fitted, LearnData } from '../estimator.ts'
-import { columnOf, fromView, type MatrixView, matrixView, sampleWeightsOf, takeRows } from '../validation.ts'
 import {
   CENTRED_PREDICT,
   type CentredPredictChannels,

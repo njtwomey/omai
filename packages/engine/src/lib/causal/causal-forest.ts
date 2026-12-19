@@ -10,7 +10,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
-import { matrixView } from '../learn/validation.ts'
+import { matrixView } from '../estimator/validation.ts'
 import { foldIn, permutation } from '../random/index.ts'
 import { fromStorage, type TensorLike, toFlat } from '../tensor/index.ts'
 import {

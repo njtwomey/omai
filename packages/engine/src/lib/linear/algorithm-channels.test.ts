@@ -1,5 +1,5 @@
 import { algorithmRow, describeAlgorithmChannels } from '../../testing/algorithm-channels.ts'
-import { matrixView, targetVector } from '../learn/validation.ts'
+import { matrixView, targetVector } from '../estimator/validation.ts'
 import { key } from '../random/index.ts'
 import {
   add,

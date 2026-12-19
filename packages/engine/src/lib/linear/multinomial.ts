@@ -9,7 +9,6 @@
 
 import { type Json, OmaiError } from '../base/index.ts'
 import { categorical } from '../dists/index.ts'
-import type { CoefficientTable, Exposition } from '../exposition/index.ts'
 import {
   type Chain,
   type ClassifierAnswers,
@@ -20,7 +19,8 @@ import {
   observable,
   sampleWeightsOf,
   withDefaultScore,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
+import type { CoefficientTable, Exposition } from '../exposition/index.ts'
 import { dpotrf, dpotrs } from '../numerics/linalg/index.ts'
 import { analyticObjective, type SmoothProblem, smoothSolvers, solverRecordChannels } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
@@ -209,7 +209,7 @@ function multinomialHessian(
  * @example
  * ```ts
  * import { multinomialSmoothProblem } from 'omai-engine/linear'
- * import { matrixView } from 'omai-engine/learn'
+ * import { matrixView } from 'omai-engine/estimator'
  * const x = matrixView([[0], [1], [2], [3], [0.5], [2.5]], 'demo')
  * multinomialSmoothProblem({ x, codes: [0, 0, 1, 2, 1, 2], w: [1, 1, 1, 1, 1, 1], nClasses: 3 }).x0.length // => 4
  * ```
@@ -273,7 +273,7 @@ export function multinomialSmoothProblem(problem: MultinomialProblem, options: M
  * @example
  * ```ts
  * import { multinomialAlgorithm } from 'omai-engine/linear'
- * import { matrixView } from 'omai-engine/learn'
+ * import { matrixView } from 'omai-engine/estimator'
  * import { runAlgorithm } from 'omai-engine/trace'
  * const x = matrixView([[0], [1], [2], [3], [0.5], [2.5], [1.5], [3.5]], 'demo')
  * const problem = { x, codes: [0, 0, 1, 2, 1, 2, 0, 2], w: [1, 1, 1, 1, 1, 1, 1, 1], nClasses: 3 }

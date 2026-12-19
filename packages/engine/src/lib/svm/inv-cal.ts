@@ -7,6 +7,15 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import {
+  type Chain,
+  type ClassifierAnswers,
+  fromView,
+  type LearnData,
+  matrixView,
+  observable,
+  type PredictChain,
+} from '../estimator/index.ts'
 import { marginRecord } from '../exposition/index.ts'
 import { type ExpansionPredictChannels, expansionSteps } from '../kernel-methods/index.ts'
 import {
@@ -18,16 +27,7 @@ import {
   type ResolvedKernel,
   resolveKernel,
 } from '../kernels/index.ts'
-import {
-  type BagData,
-  type Chain,
-  type ClassifierAnswers,
-  fromView,
-  type LearnData,
-  matrixView,
-  observable,
-  type PredictChain,
-} from '../learn/index.ts'
+import type { BagData } from '../learn/index.ts'
 import { accuracyScore } from '../metrics/index.ts'
 import type { Key } from '../random/index.ts'
 import { dict, real } from '../space/index.ts'

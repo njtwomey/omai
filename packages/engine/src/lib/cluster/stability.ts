@@ -8,7 +8,7 @@
  */
 
 import { OmaiError, toRows } from '../base/index.ts'
-import { matrixView } from '../learn/index.ts'
+import { matrixView } from '../estimator/index.ts'
 import { bootstrapIndices, foldIn, type Key, subsample } from '../random/index.ts'
 import type { TensorLike } from '../tensor/index.ts'
 import { type TraceTarget, traceGrid } from '../trace/index.ts'

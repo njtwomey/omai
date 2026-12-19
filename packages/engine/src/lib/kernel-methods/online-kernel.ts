@@ -10,6 +10,15 @@
 import { OmaiError } from '../base/index.ts'
 import { type Distribution, normal } from '../dists/index.ts'
 import {
+  type Chain,
+  type LearnData,
+  matrixView,
+  observable,
+  type PredictChain,
+  type RegressorAnswers,
+  targetVector,
+} from '../estimator/index.ts'
+import {
   type Kernel,
   type KernelChoice,
   kernelMatrix,
@@ -18,15 +27,6 @@ import {
   type ResolvedKernel,
   resolveKernel,
 } from '../kernels/index.ts'
-import {
-  type Chain,
-  type LearnData,
-  matrixView,
-  observable,
-  type PredictChain,
-  type RegressorAnswers,
-  targetVector,
-} from '../learn/index.ts'
 import { r2Score } from '../metrics/index.ts'
 import { ddot } from '../numerics/linalg/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'

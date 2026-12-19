@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { pairwiseDistances } from '../distances/index.ts'
+import { revive, serialiseFitted } from '../estimator/estimator.ts'
 import { key, normal } from '../random/index.ts'
 import type { DictSpace } from '../space/index.ts'
 import { mul, round, toFlat, zeros } from '../tensor/index.ts'
 import { exportRun, parseRun, readChannel } from '../trace/index.ts'
-import { revive, serialiseFitted } from './estimator.ts'
 import {
   K_CLASSIFIER_CHANNELS,
   kNeighboursClassifier,

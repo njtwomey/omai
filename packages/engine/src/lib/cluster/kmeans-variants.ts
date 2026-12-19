@@ -5,8 +5,8 @@
  */
 
 import { maxOf, OmaiError, toRows } from '../base/index.ts'
+import { type Chain, type ClustererAnswers, matrixView, observable } from '../estimator/index.ts'
 import { type PairwiseKernelMetric, pairwiseKernels } from '../kernels/index.ts'
-import { type Chain, type ClustererAnswers, matrixView, observable } from '../learn/index.ts'
 import { eigh } from '../numerics/linalg/index.ts'
 import { foldIn, type Key } from '../random/index.ts'
 import { choice, dict, real } from '../space/index.ts'

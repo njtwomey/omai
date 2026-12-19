@@ -3,7 +3,7 @@
 // condition numbers and the Gaussian log likelihood of held-out rows.
 
 import { OmaiError } from '../base/index.ts'
-import { matrixView } from '../learn/index.ts'
+import { matrixView } from '../estimator/index.ts'
 import { linalg } from '../numerics/index.ts'
 import { asTensor, type TensorLike, toArray, toFlat } from '../tensor/index.ts'
 

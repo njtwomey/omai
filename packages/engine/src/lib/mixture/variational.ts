@@ -7,7 +7,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { type MatrixView, matrixView } from '../learn/index.ts'
+import { type MatrixView, matrixView } from '../estimator/index.ts'
 import { slogdet } from '../numerics/linalg/index.ts'
 import { digamma, lgamma } from '../numerics/special/index.ts'
 import { item, type TensorLike, toFlat } from '../tensor/index.ts'

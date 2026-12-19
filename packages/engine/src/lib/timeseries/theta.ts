@@ -13,7 +13,7 @@ import {
   type NoChannels,
   type ObservableEstimator,
   observable,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
 import { type SolverStepChannels, smoothSolverConfig, smoothSolvers, solverStepChannels } from '../optim/index.ts'
 import { choice, dict, int, real, type SpaceValue } from '../space/index.ts'
 import { add, arange, asTensor, full, mod, mul, sqrt, type Tensor, take } from '../tensor/index.ts'

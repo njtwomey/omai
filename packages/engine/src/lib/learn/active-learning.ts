@@ -8,6 +8,24 @@
 
 import { argTopKOf, OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
+import {
+  type CallOptions,
+  type Estimator,
+  type FitOptions,
+  type Fitted,
+  type Hyper,
+  type LearnData,
+  requireVerb,
+} from '../estimator/estimator.ts'
+import {
+  encodeLabels,
+  fromView,
+  integerOption,
+  type MatrixView,
+  matrixView,
+  takeRows,
+  targetVector,
+} from '../estimator/validation.ts'
 import { ddot, dnrm2 } from '../numerics/linalg/index.ts'
 import { bootstrapIndices, categorical, foldIn, type Key, permutation, uniform } from '../random/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
@@ -25,25 +43,7 @@ import {
 } from '../trace/index.ts'
 import { innerFitOptions, rbfGram, runOptionsFor } from './_shared.ts'
 import { kCenterGreedy } from './coresets.ts'
-import {
-  type CallOptions,
-  type Estimator,
-  type FitOptions,
-  type Fitted,
-  type Hyper,
-  type LearnData,
-  requireVerb,
-} from './estimator.ts'
 import { type Scorer, type Scoring, scorersOf } from './scoring.ts'
-import {
-  encodeLabels,
-  fromView,
-  integerOption,
-  type MatrixView,
-  matrixView,
-  takeRows,
-  targetVector,
-} from './validation.ts'
 
 /** Class probabilities as rows. */
 function probaRows(
@@ -1017,7 +1017,8 @@ export const activeLearningChannels: ChannelTable<ActiveLearningChannels> = {
  * @concept active-learning
  * @example
  * ```ts
- * import { activeLearningAlgorithm, defineEstimator, NOTHING_TO_OBSERVE, uncertaintySampling } from 'omai-engine/learn'
+ * import { activeLearningAlgorithm, uncertaintySampling } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
  * import { tensor } from 'omai-engine/tensor'
  * import { runAlgorithm } from 'omai-engine/trace'
  * const est = defineEstimator({ name: 't', kind: 'classifier', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: () => ({ classes: [0, 1], predictProba: (x) => tensor(Array.from({ length: x.shape[0] }, () => [0.5, 0.5])) }) }, {})
@@ -1127,7 +1128,7 @@ export function activeLearningAlgorithm(
  * @example
  * ```ts
  * import { activeLearning, uncertaintySampling } from 'omai-engine/learn'
- * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
  * import { tensor } from 'omai-engine/tensor'
  * const threshold = defineEstimator(
  *   { name: 't', kind: 'classifier', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: () => ({ classes: [0, 1], predictProba: (x) => tensor(Array.from({ length: x.shape[0] }, (_, i) => { const p = 1 / (1 + Math.exp(-x.data[i])); return [1 - p, p] })) }) },

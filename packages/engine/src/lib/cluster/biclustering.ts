@@ -7,7 +7,7 @@
  */
 
 import { OmaiError, toRows } from '../base/index.ts'
-import { type Chain, matrixView, NO_CHANNELS, type NoAnswers, type NoChannels, observable } from '../learn/index.ts'
+import { type Chain, matrixView, NO_CHANNELS, type NoAnswers, type NoChannels, observable } from '../estimator/index.ts'
 import { choice, dict, int } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
 import { type Algorithm, type Contract, defineContract, derived } from '../trace/index.ts'

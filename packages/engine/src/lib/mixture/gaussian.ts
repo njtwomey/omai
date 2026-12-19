@@ -8,7 +8,7 @@
 import { maxOf, OmaiError } from '../base/index.ts'
 import { initialCentres, lloydAlgorithm } from '../cluster/index.ts'
 import { multivariateNormal } from '../dists/index.ts'
-import { type MatrixView, matrixView } from '../learn/index.ts'
+import { type MatrixView, matrixView } from '../estimator/index.ts'
 import { type Key, uniform } from '../random/index.ts'
 import {
   add,

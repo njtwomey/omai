@@ -1,5 +1,6 @@
 import { algorithmRow, describeAlgorithmChannels } from '../../testing/algorithm-channels.ts'
 import { heatProblem } from '../dynamics/pde/index.ts'
+import { defineEstimator, NOTHING_TO_OBSERVE } from '../estimator/index.ts'
 import * as Lin from '../linear/index.ts'
 import { Linear } from '../nn/index.ts'
 import { sgd } from '../optim/index.ts'
@@ -52,7 +53,6 @@ import { dpSgdChannels } from './dp-sgd.ts'
 import { ddmChannels } from './drift.ts'
 import { rfeChannels, rfecvChannels } from './feature-selection-wrappers.ts'
 import * as Learn from './index.ts'
-import { gaussianNaiveBayes } from './index.ts'
 import { knockoffScaleChannels } from './knockoffs.ts'
 import { ladderChannels, thresholdoutChannels } from './model-selection/adaptive.ts'
 import { bootstrap632Channels } from './model-selection/criteria.ts'
@@ -66,6 +66,7 @@ import * as Selection from './model-selection/index.ts'
 import * as Sel from './model-selection/index.ts'
 import { evaluateCandidatesChannels, nestedCrossValidationChannels } from './model-selection/search.ts'
 import { mrmrChannels } from './mrmr.ts'
+import { gaussianNaiveBayes } from './naive-bayes.ts'
 import { pavaChannels } from './pava.ts'
 import { physicsInformedChannels } from './physics-informed-network.ts'
 import { hartCondensingChannels } from './preprocessing/hart-condensing.ts'
@@ -81,11 +82,11 @@ import { svfmChannels } from './svfm.ts'
 import { biasVarianceChannels, degreesOfFreedomChannels, rademacherChannels } from './theory.ts'
 import { deepEnsembleChannels, mcDropoutChannels } from './uncertainty.ts'
 
-const exByColumnSum = Learn.defineEstimator(
+const exByColumnSum = defineEstimator(
   {
     name: 'sums',
     kind: 'regressor',
-    channels: Learn.NOTHING_TO_OBSERVE,
+    channels: NOTHING_TO_OBSERVE,
     fit: (d) => ({ imp: tf.toFlat(tf.sum(d.x, 0)) }),
     methods: (p) => ({
       featureImportances: p.imp,
@@ -94,21 +95,21 @@ const exByColumnSum = Learn.defineEstimator(
   },
   {},
 )
-const exZero = Learn.defineEstimator(
+const exZero = defineEstimator(
   {
     name: 'exZero',
     kind: 'regressor',
-    channels: Learn.NOTHING_TO_OBSERVE,
+    channels: NOTHING_TO_OBSERVE,
     fit: () => ({}),
     methods: () => ({ predict: (x) => tf.full([tf.asTensor(x).shape[0] as number], 0) }),
   },
   {},
 )
-const exCoin = Learn.defineEstimator(
+const exCoin = defineEstimator(
   {
     name: 'coin',
     kind: 'classifier',
-    channels: Learn.NOTHING_TO_OBSERVE,
+    channels: NOTHING_TO_OBSERVE,
     fit: () => ({}),
     methods: () => ({
       classes: [0, 1],

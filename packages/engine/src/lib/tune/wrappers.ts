@@ -16,7 +16,7 @@ import {
   type ObservableDirectEstimator,
   observableEstimator,
   type Verbs,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
 import {
   checkCv,
   type Fold,
@@ -385,7 +385,7 @@ function baseFolds(
  * @example
  * ```ts
  * import { gridSearchCv } from 'omai-engine/tune'
- * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
  * import { meanSquaredError } from 'omai-engine/metrics'
  * import { asTensor, full } from 'omai-engine/tensor'
  * const constant = defineEstimator(
@@ -434,7 +434,7 @@ export function gridSearchCv<F extends Fitted = Fitted>(
  * @example
  * ```ts
  * import { randomizedSearchCv } from 'omai-engine/tune'
- * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
  * import { meanSquaredError } from 'omai-engine/metrics'
  * import { real } from 'omai-engine/space'
  * import { asTensor, full } from 'omai-engine/tensor'
@@ -603,7 +603,7 @@ function halving<F extends Fitted>(
  * @example
  * ```ts
  * import { halvingGridSearchCv } from 'omai-engine/tune'
- * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
  * import { meanSquaredError } from 'omai-engine/metrics'
  * import { asTensor, full } from 'omai-engine/tensor'
  * const constant = defineEstimator(
@@ -641,7 +641,7 @@ export function halvingGridSearchCv<F extends Fitted = Fitted>(
  * @example
  * ```ts
  * import { halvingRandomSearchCv } from 'omai-engine/tune'
- * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
  * import { meanSquaredError } from 'omai-engine/metrics'
  * import { real } from 'omai-engine/space'
  * import { asTensor, full } from 'omai-engine/tensor'

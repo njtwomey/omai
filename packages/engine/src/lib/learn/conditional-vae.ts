@@ -10,6 +10,8 @@
 
 import { type Json, OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
+import type { RegressorAnswers, TransformerAnswers } from '../estimator/bases/observable.ts'
+import type { LearnData } from '../estimator/estimator.ts'
 import { gaussianKl } from '../losses/index.ts'
 import { type ApplyContext, Module, type Params, Sequential, type TrainState } from '../nn/index.ts'
 import { optimisers } from '../optim/index.ts'
@@ -72,14 +74,12 @@ import {
   widthOf,
 } from './_autoencoding.ts'
 import { described } from './_trainer-paths.ts'
-import type { RegressorAnswers, TransformerAnswers } from './bases/observable.ts'
 import {
   type ObservableTrainerEstimator,
   observableTrainer,
   REGRESSOR_TRAINER_FIT,
   type RegressorTrainerFitChannels,
 } from './bases/observable-trainer.ts'
-import type { LearnData } from './estimator.ts'
 import { referenceRows } from './kan.ts'
 import { nearestCentroid } from './neighbours.ts'
 import { VAE_DEFAULTS, type VaeHyper } from './vae.ts'

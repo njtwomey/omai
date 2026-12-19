@@ -12,6 +12,14 @@
  */
 
 import type { Json } from '../base/index.ts'
+import {
+  type Chain,
+  type ObservableEstimator,
+  observable,
+  type PredictChain,
+  type RegressorAnswers,
+} from '../estimator/bases/observable.ts'
+import type { FittedFacts, LearnData, Verbs } from '../estimator/estimator.ts'
 import { mse } from '../losses/index.ts'
 import { r2Score } from '../metrics/index.ts'
 import {
@@ -50,19 +58,11 @@ import {
 } from '../trace/index.ts'
 import { sideBySideLayers, tabular } from './bases/_trainer.ts'
 import {
-  type Chain,
-  type ObservableEstimator,
-  observable,
-  type PredictChain,
-  type RegressorAnswers,
-} from './bases/observable.ts'
-import {
   KAN_PREDICT,
   type KanPredictChannels,
   PROGRESSIVE_KAN_FIT,
   type ProgressiveKanFitChannels,
 } from './channels.ts'
-import type { FittedFacts, LearnData, Verbs } from './estimator.ts'
 import { completeOption, type KanVerbs, kanVerbs, referenceRows } from './kan.ts'
 
 /** One phase of the procedure. */

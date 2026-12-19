@@ -6,6 +6,16 @@
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
+import { type ClassifierAnswers, type ObservableEstimator, observable } from '../estimator/bases/observable.ts'
+import {
+  type Estimator,
+  type Holding,
+  holding,
+  type LearnData,
+  requireTargets,
+  requireVerb,
+} from '../estimator/estimator.ts'
+import { matrixView, takeData } from '../estimator/validation.ts'
 import { inv } from '../numerics/linalg/index.ts'
 import { foldIn, type Key, permutation } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
@@ -26,7 +36,6 @@ import {
 import { type Algorithm, channelSchema, type ObservationOf } from '../trace/index.ts'
 import { accuracyOf } from './_classify.ts'
 import { BROKEN_BASE, brokenFit } from './_staged.ts'
-import { type ClassifierAnswers, type ObservableEstimator, observable } from './bases/observable.ts'
 import {
   CO_TEACHING_FIT,
   CO_TEACHING_PREDICT,
@@ -35,8 +44,6 @@ import {
   type CoTeachingPredictChannels,
   coTeachingChannels,
 } from './channels.ts'
-import { type Estimator, type Holding, holding, type LearnData, requireTargets, requireVerb } from './estimator.ts'
-import { matrixView, takeData } from './validation.ts'
 
 const oneHot = (labels: TensorLike, k: number): Tensor => {
   const y = toFlat(asTensor(labels))

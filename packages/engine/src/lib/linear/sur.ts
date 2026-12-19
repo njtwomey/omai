@@ -7,8 +7,8 @@
  */
 
 import { type Json, maxOf, OmaiError } from '../base/index.ts'
+import { type LearnData, matrixView, observable, type RegressorAnswers, requireTargets } from '../estimator/index.ts'
 import type { CoefficientTable, Exposition } from '../exposition/index.ts'
-import { type LearnData, matrixView, observable, type RegressorAnswers, requireTargets } from '../learn/index.ts'
 import { slogdet } from '../numerics/linalg/index.ts'
 import { dict, int } from '../space/index.ts'
 import { asTensor, fromStorage, item, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'

@@ -7,7 +7,7 @@
  * is the estimator on the iterative base, with the posterior predictive standard deviation as a verb.
  */
 
-import { type LearnData, type MatrixView, observable, type RegressorAnswers, targetVector } from '../learn/index.ts'
+import { type LearnData, type MatrixView, observable, type RegressorAnswers, targetVector } from '../estimator/index.ts'
 import { r2Score } from '../metrics/index.ts'
 import { dgemm, dgemv, eigh, slogdet } from '../numerics/linalg/index.ts'
 import { dict, real } from '../space/index.ts'

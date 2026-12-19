@@ -1,8 +1,8 @@
 // Scores and records shared by the ensembles: the score of a running sum of member outputs, class alignment of a
 // member's probabilities, and the `ensemble/stages` record, made from the state of a fit or from a tape.
 import { argmaxOf } from '../base/index.ts'
+import { type Fitted, requireVerb } from '../estimator/estimator.ts'
 import { type EnsembleStages, ensembleStages } from '../exposition/index.ts'
-import { type Fitted, requireVerb } from '../learn/estimator.ts'
 import { accuracyScore, r2Score } from '../metrics/index.ts'
 import { type TensorLike, toFlat } from '../tensor/index.ts'
 import { metricSeries, type Run, tensorSeries } from '../trace/index.ts'

@@ -11,7 +11,7 @@
  */
 
 import { OmaiError, type TestResult } from '../base/index.ts'
-import { type LearnData, matrixView, sampleWeightsOf } from '../learn/index.ts'
+import { type LearnData, matrixView, sampleWeightsOf } from '../estimator/index.ts'
 import { chdtrc, stdtr } from '../numerics/special/index.ts'
 import { durbinWatson, testResult } from '../stats/tests/index.ts'
 import { fromStorage, item, type Tensor, type TensorLike } from '../tensor/index.ts'

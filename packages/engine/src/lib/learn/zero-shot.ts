@@ -8,6 +8,18 @@
 
 import type { Json } from '../base/index.ts'
 import { OmaiError, range } from '../base/index.ts'
+import { type ClassifierAnswers, NO_CHANNELS, type NoChannels } from '../estimator/bases/observable.ts'
+import {
+  type Estimator,
+  type FitOptions,
+  type FittedFacts,
+  type Holding,
+  holding,
+  type LearnData,
+  type Verbs,
+} from '../estimator/estimator.ts'
+import { type SteppedEstimator, steppedEstimator } from '../estimator/stepped.ts'
+import { matrixView } from '../estimator/validation.ts'
 import {
   argmax,
   asTensor,
@@ -39,19 +51,7 @@ import {
   transpose,
   type Value,
 } from '../tensor/index.ts'
-import { type ClassifierAnswers, NO_CHANNELS, type NoChannels } from './bases/observable.ts'
 import { ATTRIBUTE_PREDICT, type AttributePredictChannels } from './channels.ts'
-import {
-  type Estimator,
-  type FitOptions,
-  type FittedFacts,
-  type Holding,
-  holding,
-  type LearnData,
-  type Verbs,
-} from './estimator.ts'
-import { type SteppedEstimator, steppedEstimator } from './stepped.ts'
-import { matrixView } from './validation.ts'
 
 /** The hyperparameters of {@link attributeClassifier}. */
 export interface AttributeClassifierHyper {

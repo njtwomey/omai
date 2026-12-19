@@ -8,10 +8,15 @@
  */
 
 import { maxOf, OmaiError } from '../base/index.ts'
-import { type Chain, type ClassifierAnswers, type ObservableEstimator, observable } from '../learn/bases/observable.ts'
-import type { FittedFacts, LearnData, Verbs } from '../learn/estimator.ts'
-import { withDefaultScore } from '../learn/estimator.ts'
-import { columnOf, encodeLabels, matrixView, targetVector } from '../learn/validation.ts'
+import {
+  type Chain,
+  type ClassifierAnswers,
+  type ObservableEstimator,
+  observable,
+} from '../estimator/bases/observable.ts'
+import type { FittedFacts, LearnData, Verbs } from '../estimator/estimator.ts'
+import { withDefaultScore } from '../estimator/estimator.ts'
+import { columnOf, encodeLabels, matrixView, targetVector } from '../estimator/validation.ts'
 import { dict, int, real, type SpaceValue } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
 import {

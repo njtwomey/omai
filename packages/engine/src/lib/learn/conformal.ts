@@ -10,6 +10,15 @@
 
 import { maxOf, OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
+import {
+  type CallOptions,
+  type Estimator,
+  type Fitted,
+  type LearnData,
+  requireTargets,
+  requireVerb,
+} from '../estimator/estimator.ts'
+import { encodeLabels, fractionOption, matrixView, rowsOf, takeData, targetVector } from '../estimator/validation.ts'
 import { foldIn, type Key, permutation, uniform } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
 import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
@@ -33,18 +42,9 @@ import {
 } from '../trace/index.ts'
 import { innerFitOptions, runOptionsFor } from './_shared.ts'
 import { scoreMemories } from './conformal-options.ts'
-import {
-  type CallOptions,
-  type Estimator,
-  type Fitted,
-  type LearnData,
-  requireTargets,
-  requireVerb,
-} from './estimator.ts'
 import { scoresFromJson, scoresToJson } from './model-selection/_state.ts'
 import { type CvOption, checkCv, splitInputOf } from './model-selection/cross-validation.ts'
 import { splitIndices } from './model-selection/splitters.ts'
-import { encodeLabels, fractionOption, matrixView, rowsOf, takeData, targetVector } from './validation.ts'
 
 const EPSILON = 1e-8
 
@@ -372,7 +372,8 @@ export const crossConformalChannels: ChannelTable<CrossConformalChannels> = {
  * @index algorithm Jackknife+ and CV+ conformal folds.
  * @example
  * ```ts
- * import { crossConformalAlgorithm, defineEstimator, NOTHING_TO_OBSERVE, rowsOf } from 'omai-engine/learn'
+ * import { crossConformalAlgorithm } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE, rowsOf } from 'omai-engine/estimator'
  * import { runAlgorithm } from 'omai-engine/trace'
  * import { full, item, mean } from 'omai-engine/tensor'
  * const meanModel = defineEstimator(
@@ -404,7 +405,8 @@ export function crossConformalAlgorithm(
  * @returns The conformal regressor (prediction: the mean of the fold models; its `quantile` is the residual quantile).
  * @example
  * ```ts
- * import { crossConformalRegressor, defineEstimator, NOTHING_TO_OBSERVE, rowsOf } from 'omai-engine/learn'
+ * import { crossConformalRegressor } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE, rowsOf } from 'omai-engine/estimator'
  * import { leaveOneOut } from 'omai-engine/learn/model-selection'
  * import { full, item, mean, toFlat } from 'omai-engine/tensor'
  * const meanModel = defineEstimator(

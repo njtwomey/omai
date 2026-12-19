@@ -10,6 +10,14 @@
 
 import { customVjp } from '../autodiff/index.ts'
 import { type Json, OmaiError } from '../base/index.ts'
+import {
+  type Chain,
+  type ObservableEstimator,
+  observable,
+  type TransformerAnswers,
+} from '../estimator/bases/observable.ts'
+import type { LearnData } from '../estimator/estimator.ts'
+import { encodeLabels, type MatrixView, matrixView } from '../estimator/validation.ts'
 import { dgemm, eigh } from '../numerics/linalg/index.ts'
 import {
   familySolvers,
@@ -35,7 +43,6 @@ import {
   type Value,
 } from '../tensor/index.ts'
 import type { Algorithm, ModeSpec, ModeTable } from '../trace/index.ts'
-import { type Chain, type ObservableEstimator, observable, type TransformerAnswers } from './bases/observable.ts'
 import {
   LINEAR_MAP_PREDICT,
   type LinearMapPredictChannels,
@@ -49,8 +56,6 @@ import {
   ncaChannels,
 } from './channels.ts'
 import { fitDiscriminant } from './discriminant.ts'
-import type { LearnData } from './estimator.ts'
-import { encodeLabels, type MatrixView, matrixView } from './validation.ts'
 
 /** The value and gradient of the NCA objective at a map. */
 export interface NcaEvaluation {
@@ -74,7 +79,8 @@ export interface NcaEvaluation {
  * @returns The value, gradient and per-point probabilities.
  * @example
  * ```ts
- * import { matrixView, ncaValueAndGradient } from 'omai-engine/learn'
+ * import { matrixView } from 'omai-engine/estimator'
+ * import { ncaValueAndGradient } from 'omai-engine/learn'
  * const x = matrixView([[0], [0.1], [5], [5.1]], 'demo')
  * const r = ncaValueAndGradient([1], 1, x, [0, 0, 1, 1])
  * r.value // => 3.999999999858

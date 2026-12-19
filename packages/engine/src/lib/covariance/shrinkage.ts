@@ -6,7 +6,6 @@
  */
 
 import { chi2 } from '../dists/index.ts'
-import { type AnomalyScores, anomalyScores } from '../exposition/index.ts'
 import {
   ExplainedEstimatorClass,
   type Fitted,
@@ -14,7 +13,8 @@ import {
   type LearnData,
   matrixView,
   observable,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
+import { type AnomalyScores, anomalyScores } from '../exposition/index.ts'
 import { linalg } from '../numerics/index.ts'
 import { dpotrf, dpotrs } from '../numerics/linalg/index.ts'
 import { bool, choice, dict, real } from '../space/index.ts'

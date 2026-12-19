@@ -44,11 +44,12 @@ import { completeOption, dict, int, real, type SpaceValue } from '../space/index
 
 export { completeOption }
 
+import type { IterativeSession } from '../estimator/bases/iterative.ts'
+import type { ClassifierAnswers, RegressorAnswers } from '../estimator/bases/observable.ts'
+import type { FittedFacts, LearnData, Verbs } from '../estimator/estimator.ts'
 import { asTensor, item, reshape, type Tensor, toFlat, type Value } from '../tensor/index.ts'
 import { type ChannelTable, type Contract, type DerivedSource, derived } from '../trace/index.ts'
 import { sideBySideLayers } from './bases/_trainer.ts'
-import type { IterativeSession } from './bases/iterative.ts'
-import type { ClassifierAnswers, RegressorAnswers } from './bases/observable.ts'
 import {
   CLASSIFIER_TRAINER_FIT,
   type ClassifierTrainerFitChannels,
@@ -60,7 +61,6 @@ import {
 } from './bases/observable-trainer.ts'
 import type { TrainerFitted, TrainerParams, TrainerPath } from './bases/trainer.ts'
 import { KAN_FIT, KAN_PREDICT, type KanFitChannels, type KanPredictChannels } from './channels.ts'
-import type { FittedFacts, LearnData, Verbs } from './estimator.ts'
 
 /** The paths a KAN trainer's session adds to the trainer base's. */
 export type KanPath =

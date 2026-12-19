@@ -6,6 +6,32 @@
 
 import { type Json, OmaiError, range } from '../../base/index.ts'
 import { resolveKey } from '../../context/index.ts'
+import { defineEstimator, NOTHING_TO_OBSERVE } from '../../estimator/bases/defined.ts'
+import { NO_CHANNELS, type NoChannels, type TransformerAnswers } from '../../estimator/bases/observable.ts'
+import {
+  type DirectValue,
+  type ObservableDirectEstimator,
+  observableEstimator,
+} from '../../estimator/bases/observable-direct.ts'
+import {
+  type Estimator,
+  type FitOptions,
+  type Holding,
+  holding,
+  type LearnData,
+  requireVerb,
+} from '../../estimator/estimator.ts'
+import { type SteppedEstimator, steppedEstimator, timedSteps } from '../../estimator/stepped.ts'
+import {
+  columnOf,
+  fromView,
+  hstackViews,
+  type MatrixView,
+  matrixView,
+  takeColumns,
+  takeRows,
+  targetVector,
+} from '../../estimator/validation.ts'
 import { solve } from '../../numerics/linalg/index.ts'
 import { foldIn, type Key, permutation, uniform } from '../../random/index.ts'
 import { choice, dict, int, type Space } from '../../space/index.ts'
@@ -36,21 +62,6 @@ import {
 } from '../../tensor/index.ts'
 import { type Algorithm, channels, runAlgorithm } from '../../trace/index.ts'
 import { innerFitOptions, inputNames, present, runOptionsFor } from '../_shared.ts'
-import { defineEstimator, NOTHING_TO_OBSERVE } from '../bases/defined.ts'
-import { NO_CHANNELS, type NoChannels, type TransformerAnswers } from '../bases/observable.ts'
-import { type DirectValue, type ObservableDirectEstimator, observableEstimator } from '../bases/observable-direct.ts'
-import { type Estimator, type FitOptions, type Holding, holding, type LearnData, requireVerb } from '../estimator.ts'
-import { type SteppedEstimator, steppedEstimator, timedSteps } from '../stepped.ts'
-import {
-  columnOf,
-  fromView,
-  hstackViews,
-  type MatrixView,
-  matrixView,
-  takeColumns,
-  takeRows,
-  targetVector,
-} from '../validation.ts'
 import {
   ITERATIVE_IMPUTER_FIT,
   ITERATIVE_IMPUTER_PREDICT,

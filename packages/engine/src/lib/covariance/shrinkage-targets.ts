@@ -9,8 +9,8 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { ExplainedEstimatorClass, type Fitted, type LearnData, observable } from '../estimator/index.ts'
 import { curveSet, type Exposition } from '../exposition/index.ts'
-import { ExplainedEstimatorClass, type Fitted, type LearnData, observable } from '../learn/index.ts'
 import { linalg } from '../numerics/index.ts'
 import { bool, choice, dict, real } from '../space/index.ts'
 import { ledoitWolf, oas } from '../stats/index.ts'

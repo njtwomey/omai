@@ -6,7 +6,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { type LearnData, matrixView, observable, type RegressorAnswers, targetVector } from '../learn/index.ts'
+import { type LearnData, matrixView, observable, type RegressorAnswers, targetVector } from '../estimator/index.ts'
 import { foldIn, permutation } from '../random/index.ts'
 import { choice, dict, real } from '../space/index.ts'
 import { arange, toFlat, zeros } from '../tensor/index.ts'
@@ -145,7 +145,7 @@ function lossValue(loss: SgdLoss, r: number, epsilon: number): number {
  * gradient descent training for L1-regularized log-linear models with cumulative penalty, ACL (2009).
  * @example
  * ```ts
- * import { matrixView, targetVector } from 'omai-engine/learn'
+ * import { matrixView, targetVector } from 'omai-engine/estimator'
  * import { sgdAlgorithm } from 'omai-engine/linear'
  * import { key } from 'omai-engine/random'
  * import { runAlgorithm } from 'omai-engine/trace'

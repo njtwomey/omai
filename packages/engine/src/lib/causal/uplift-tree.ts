@@ -9,7 +9,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
-import { matrixView, targetVector } from '../learn/validation.ts'
+import { matrixView, targetVector } from '../estimator/validation.ts'
 import { bootstrapIndices, foldIn, type Key } from '../random/index.ts'
 import { type TensorLike, toFlat } from '../tensor/index.ts'
 import type { CausalData } from './data.ts'

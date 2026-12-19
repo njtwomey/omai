@@ -1,9 +1,9 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { rows } from '../../../testing/learn.ts'
+import type { Estimator } from '../../estimator/estimator.ts'
+import { matrixView } from '../../estimator/validation.ts'
 import { exp, fromStorage, type Tensor } from '../../tensor/index.ts'
-import type { Estimator } from '../estimator.ts'
-import { matrixView } from '../validation.ts'
 import {
   maxAbsScaler,
   minMaxScaler,

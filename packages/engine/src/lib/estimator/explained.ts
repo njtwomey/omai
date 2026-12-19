@@ -74,7 +74,7 @@ const ROW_KINDS: ReadonlySet<string> = new Set([
  * @returns The records, the row-indexed ones with `rows`.
  * @example
  * ```ts
- * import { withInputRows } from 'omai-engine/learn'
+ * import { withInputRows } from 'omai-engine/estimator'
  * import { anomalyScores } from 'omai-engine/exposition'
  * const [r] = withInputRows([anomalyScores({ method: 'z', scores: [0.1, 0.9], threshold: 0.5 })], { x: [[0, 1], [5, 5]] })
  * r?.kind === 'anomalyScores' && r.rows?.points // => [[0, 1], [5, 5]]
@@ -193,7 +193,7 @@ export function withInputRows(
  * @concept estimator-protocol
  * @example
  * ```ts
- * import { defineExplainedEstimator, ExplainedEstimatorClass, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
+ * import { defineExplainedEstimator, ExplainedEstimatorClass, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
  * import { full } from 'omai-engine/tensor'
  * const zero = defineExplainedEstimator(
  *   { name: 'zero', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({ params: {}, exposition: [] }), methods: () => ({ predict: (x) => full([x.length], 0) }) },
@@ -248,7 +248,7 @@ export interface SurfaceStepsInput {
  * @returns The steps, or `undefined` for fewer than two stages.
  * @example
  * ```ts
- * import { stagedSteps } from 'omai-engine/learn'
+ * import { stagedSteps } from 'omai-engine/estimator'
  * const model = { estimator: 'm', kind: 'regressor', params: {} }
  * stagedSteps(100, () => model, {}, 4)?.iterations // => [1, 5, 22, 100]
  * ```
@@ -328,7 +328,7 @@ type SurfaceFields = Pick<DecisionSurface, 'labels' | 'probabilities' | 'decisio
  * drawn uncoloured by value; unlabelled rows of a classification are class -1 and are kept.
  * @example
  * ```ts
- * import { inputRowsOf } from 'omai-engine/learn'
+ * import { inputRowsOf } from 'omai-engine/estimator'
  * inputRowsOf([[1, 2, 3], [4, 5, 6]], { y: [7, 9], classes: [7, 9] })?.labels // => [0, 1]
  * inputRowsOf([[1, 2], [3, 4]], { limit: 1 }) // => undefined
  * inputRowsOf([[1, 2], [3, 4]], { y: [5, Number.NaN], numeric: true })?.targets // => undefined
@@ -387,7 +387,7 @@ export function inputRowsOf(
  * @returns The steps, increasing.
  * @example
  * ```ts
- * import { geometricSteps } from 'omai-engine/learn'
+ * import { geometricSteps } from 'omai-engine/estimator'
  * geometricSteps(3) // => [0, 1, 2, 3]
  * geometricSteps(1000, 5) // => [0, 5, 31, 177, 1000]
  * ```
@@ -410,7 +410,7 @@ export function geometricSteps(total: number, limit = 40): number[] {
  * @returns Whether to snapshot.
  * @example
  * ```ts
- * import { onGeometricSchedule } from 'omai-engine/learn'
+ * import { onGeometricSchedule } from 'omai-engine/estimator'
  * [1, 2, 9, 12, 13, 14].map((t) => onGeometricSchedule(t)) // => [true, true, true, false, true, false]
  * ```
  */
@@ -431,7 +431,7 @@ export function onGeometricSchedule(t: number, ratio = 1.15): boolean {
  * @throws OmaiError `value` when the estimator cannot predict.
  * @example
  * ```ts
- * import { decisionSurfaceOf, defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
+ * import { decisionSurfaceOf, defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
  * import { asTensor, tensor, toArray } from 'omai-engine/tensor'
  * const signOfFirst = (x) => tensor(toArray(asTensor(x)).map((r) => Math.sign(r[0])))
  * const sign = defineEstimator(
@@ -591,7 +591,7 @@ export interface Collecting<S, T> {
  * @concept algorithm-protocol
  * @example
  * ```ts
- * import { collecting } from 'omai-engine/learn'
+ * import { collecting } from 'omai-engine/estimator'
  * import { runAlgorithm } from 'omai-engine/trace'
  * const halve = { name: 'halve', config: {}, init: () => 8, step: (x) => x / 2 }
  * const c = collecting(halve, (x) => x)
@@ -629,7 +629,7 @@ export function collecting<S, T>(algorithm: Algorithm<S>, summarise: (state: S, 
  * @returns The names.
  * @example
  * ```ts
- * import { featureNamesOf } from 'omai-engine/learn'
+ * import { featureNamesOf } from 'omai-engine/estimator'
  * featureNamesOf({ x: [[1, 2]] }, 2) // => ['x0', 'x1']
  * featureNamesOf({ x: [[1, 2]], featureNames: ['a', 'b'] }, 2) // => ['a', 'b']
  * ```
@@ -649,7 +649,7 @@ export function featureNamesOf(data: LearnData, d: number): string[] {
  * @returns One name per class.
  * @example
  * ```ts
- * import { classNamesOf } from 'omai-engine/learn'
+ * import { classNamesOf } from 'omai-engine/estimator'
  * classNamesOf({ x: [[0]], classes: ['cat', 'dog'] }, [0, 1]) // => ['cat', 'dog']
  * classNamesOf({ x: [[0]] }, [2, 5]) // => ['2', '5']
  * ```
@@ -671,7 +671,7 @@ export function classNamesOf(data: LearnData, classes: readonly number[]): strin
  * @returns Options to spread into `runAlgorithm`.
  * @example
  * ```ts
- * import { fitRunOptions } from 'omai-engine/learn'
+ * import { fitRunOptions } from 'omai-engine/estimator'
  * import { key } from 'omai-engine/random'
  * fitRunOptions({ key: key(0) }, 'kmeans').key !== undefined // => true
  * ```

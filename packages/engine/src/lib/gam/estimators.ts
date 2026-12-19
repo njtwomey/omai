@@ -20,7 +20,7 @@ import {
   observable,
   type PredictChain,
   type RegressorAnswers,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
 import { accuracyScore, r2Score } from '../metrics/index.ts'
 import { dgemm } from '../numerics/linalg/index.ts'
 import { glmSolvers } from '../optim/index.ts'

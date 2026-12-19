@@ -11,6 +11,8 @@
 import { valueAndGrad } from '../autodiff/index.ts'
 import { type Json, OmaiError, range } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
+import { type ObservableEstimator, observable } from '../estimator/bases/observable.ts'
+import { type LearnData, requireTargets, type Verbs } from '../estimator/estimator.ts'
 import {
   classBalancedBatch,
   crossEntropy,
@@ -73,8 +75,6 @@ import {
   type TensorSteps,
   valueTypes,
 } from '../trace/index.ts'
-import { type ObservableEstimator, observable } from './bases/observable.ts'
-import { type LearnData, requireTargets, type Verbs } from './estimator.ts'
 
 const WHO = 'fewShotNetwork'
 

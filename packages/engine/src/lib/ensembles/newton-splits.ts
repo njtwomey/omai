@@ -253,7 +253,7 @@ export interface GradientHistogram {
  * @example
  * ```ts
  * import { binFeatures, gradientHistogram } from 'omai-engine/ensembles'
- * import { matrixView } from 'omai-engine/learn'
+ * import { matrixView } from 'omai-engine/estimator'
  * import { toArray } from 'omai-engine/tensor'
  * const binning = binFeatures(matrixView([[1], [2], [2], [3], [Number.NaN]], 'demo', { allowNaN: true }))
  * const hist = gradientHistogram(binning, [1, 2, 3, 4, 5], [1, 1, 1, 1, 1])
@@ -302,7 +302,7 @@ export function gradientHistogram(
  * @example
  * ```ts
  * import { binFeatures, gradientHistogram, subtractHistogram } from 'omai-engine/ensembles'
- * import { matrixView } from 'omai-engine/learn'
+ * import { matrixView } from 'omai-engine/estimator'
  * import { toArray } from 'omai-engine/tensor'
  * const binning = binFeatures(matrixView([[1], [2], [3], [4]], 'demo'))
  * const all = gradientHistogram(binning, [1, 2, 3, 4], [1, 1, 1, 1])
@@ -355,7 +355,7 @@ export interface HistogramSplit {
  * @example
  * ```ts
  * import { binFeatures, gradientHistogram, histogramSplits } from 'omai-engine/ensembles'
- * import { matrixView } from 'omai-engine/learn'
+ * import { matrixView } from 'omai-engine/estimator'
  * const x = [[1], [2], [3], [4]]
  * const hist = gradientHistogram(binFeatures(matrixView(x, 'demo')), [-1, -1, 1, 1], [1, 1, 1, 1])
  * const best = histogramSplits(hist, { lambda: 0 })[0]

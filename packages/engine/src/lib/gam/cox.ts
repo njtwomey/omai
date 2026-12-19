@@ -9,7 +9,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { matrixView, targetVector } from '../learn/index.ts'
+import { matrixView, targetVector } from '../estimator/index.ts'
 import type { Key } from '../random/index.ts'
 import { type CoxTies, coxData, coxProblem } from '../survival/index.ts'
 import { fromStorage, type TensorLike } from '../tensor/index.ts'

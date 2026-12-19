@@ -7,11 +7,12 @@
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
+import { type Chain, type ObservableEstimator, observable } from '../estimator/bases/observable.ts'
+import { type Estimator, type Holding, holding, type LearnData } from '../estimator/estimator.ts'
+import { matrixView, takeData } from '../estimator/validation.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import { matrix, type StagedState, stagedAlgorithm } from './_staged.ts'
-import { type Chain, type ObservableEstimator, observable } from './bases/observable.ts'
 import { POWERSET_PREDICT, type PowersetPredictChannels, PROBLEM_FIT, type ProblemFitChannels } from './channels.ts'
-import { type Estimator, type Holding, holding, type LearnData } from './estimator.ts'
 import {
   type ChainMethod,
   independentOutputs,
@@ -19,7 +20,6 @@ import {
   type OutputsHyper,
   outputChain,
 } from './multioutput.ts'
-import { matrixView, takeData } from './validation.ts'
 
 /**
  * Binary relevance (`sklearn.multiclass.OneVsRestClassifier` on a label matrix, `skmultilearn`'s BinaryRelevance): one

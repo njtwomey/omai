@@ -5,8 +5,8 @@
  * public API: `lib/fairness/observables.test.ts` reads it, with the exemptions beside it.
  */
 
+import { defineEstimator, matrixView, NOTHING_TO_OBSERVE } from '../lib/estimator/index.ts'
 import * as fairness from '../lib/fairness/index.ts'
-import { defineEstimator, matrixView, NOTHING_TO_OBSERVE } from '../lib/learn/index.ts'
 import { tensor } from '../lib/tensor/index.ts'
 import { failureFixture, type ObservableCase, pathCase, solverCase } from '../lib/trace/index.ts'
 

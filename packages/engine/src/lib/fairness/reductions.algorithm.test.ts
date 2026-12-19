@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { defineEstimator, matrixView, NOTHING_TO_OBSERVE } from '../learn/index.ts'
+import { defineEstimator, matrixView, NOTHING_TO_OBSERVE } from '../estimator/index.ts'
 import { tensor } from '../tensor/index.ts'
 import { encodeState, policies, recorder, runAlgorithm } from '../trace/index.ts'
 import {

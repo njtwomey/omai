@@ -18,7 +18,7 @@ import {
   type ObservableDirectEstimator,
   type OutlierAnswers,
   observableEstimator,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
 import { bool, dict, int, real } from '../space/index.ts'
 import { type BinRule, histogram, histogramBinEdges, skewness } from '../stats/index.ts'
 import {

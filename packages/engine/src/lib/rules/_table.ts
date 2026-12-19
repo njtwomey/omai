@@ -2,9 +2,9 @@
 // candidate literals (every category of a nominal feature, thresholds between consecutive values of a numeric one)
 // with their coverage masks, computed once. Rows in play are index arrays so covering can remove rows cheaply.
 
-import type { LearnData } from '../learn/estimator.ts'
-import { requireTargets } from '../learn/estimator.ts'
-import { encodeLabels, matrixView } from '../learn/validation.ts'
+import type { LearnData } from '../estimator/estimator.ts'
+import { requireTargets } from '../estimator/estimator.ts'
+import { encodeLabels, matrixView } from '../estimator/validation.ts'
 import type { Literal } from './rule.ts'
 
 /** Training data prepared for rule search. */

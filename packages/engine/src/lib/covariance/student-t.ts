@@ -7,7 +7,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { type ObservableEstimator, observable } from '../learn/index.ts'
+import { type ObservableEstimator, observable } from '../estimator/index.ts'
 import { digamma, lgamma } from '../numerics/special/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import {

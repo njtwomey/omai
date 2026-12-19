@@ -13,7 +13,7 @@ import { OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
 import { generate } from '../data/index.ts'
 import { toySuperposition } from '../datasets/index.ts'
-import { matrixView } from '../learn/validation.ts'
+import { matrixView } from '../estimator/validation.ts'
 import { adam, applyUpdates, globalNorm, type LearningRate } from '../optim/index.ts'
 import { foldIn, type Key, normal } from '../random/index.ts'
 import {

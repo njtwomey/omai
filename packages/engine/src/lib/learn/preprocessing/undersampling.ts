@@ -10,16 +10,16 @@
 
 import { minOf, OmaiError, quantileOf } from '../../base/index.ts'
 import { resolveKey } from '../../context/index.ts'
+import { NOTHING_TO_OBSERVE } from '../../estimator/bases/defined.ts'
+import type { NoChannels } from '../../estimator/bases/observable.ts'
+import type { Estimator } from '../../estimator/estimator.ts'
+import { type MatrixView, takeRows } from '../../estimator/validation.ts'
 import { kmeansCodebook } from '../../numerics/spatial/index.ts'
 import { choice as drawChoice, foldIn } from '../../random/index.ts'
 import { fromStorage, tensor, toFlat } from '../../tensor/index.ts'
-import { NOTHING_TO_OBSERVE } from '../bases/defined.ts'
-import type { NoChannels } from '../bases/observable.ts'
-import type { Estimator } from '../estimator.ts'
 import { type CvOption, crossValPredict } from '../model-selection/cross-validation.ts'
 import { stratifiedKFold } from '../model-selection/splitters.ts'
 import { naiveBayes } from '../naive-bayes.ts'
-import { type MatrixView, takeRows } from '../validation.ts'
 import {
   assemble,
   type Classes,

@@ -14,6 +14,9 @@
 import type { Json } from '../base/index.ts'
 import { maxOf, minOf } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
+import type { IterativeSession } from '../estimator/bases/iterative.ts'
+import type { ClassifierAnswers, RegressorAnswers } from '../estimator/bases/observable.ts'
+import type { FittedFacts, LearnData, Verbs } from '../estimator/estimator.ts'
 import {
   bayesEstimators,
   bayesianElbo,
@@ -55,8 +58,6 @@ import {
   where,
 } from '../tensor/index.ts'
 import { type ChannelTable, type Contract, derived } from '../trace/index.ts'
-import type { IterativeSession } from './bases/iterative.ts'
-import type { ClassifierAnswers, RegressorAnswers } from './bases/observable.ts'
 import {
   CLASSIFIER_TRAINER_FIT,
   type ClassifierTrainerFitChannels,
@@ -68,7 +69,6 @@ import {
 } from './bases/observable-trainer.ts'
 import type { TrainerFitted, TrainerParams, TrainerPath } from './bases/trainer.ts'
 import { BAYES_FIT, BAYES_PREDICT, type BayesFitChannels, type BayesPredictChannels } from './channels.ts'
-import type { FittedFacts, LearnData, Verbs } from './estimator.ts'
 
 /** The paths a Bayes by Backprop trainer's session adds to the trainer base's. */
 export type BayesByBackpropPath =

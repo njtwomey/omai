@@ -9,6 +9,7 @@
 
 import { type Json, OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
+import { matrixView, targetVector } from '../estimator/validation.ts'
 import { lassoCoordinateDescent } from '../optim/sparse.ts'
 import { type Key, subsample } from '../random/index.ts'
 import { fromStorage, type TensorLike, toFlat } from '../tensor/index.ts'
@@ -23,7 +24,6 @@ import {
   type TensorSteps,
   withRole,
 } from '../trace/index.ts'
-import { matrixView, targetVector } from './validation.ts'
 
 /**
  * The Meinshausen-Buhlmann bound on the expected number of falsely selected variables, E[V] <= q^2 / ((2 pi - 1) p), for a

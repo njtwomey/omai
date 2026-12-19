@@ -8,6 +8,19 @@
 
 import { type Json, maxOf, minOf, OmaiError } from '../../base/index.ts'
 import { resolveKey } from '../../context/index.ts'
+import { type Chain, NO_CHANNELS, type NoChannels, type PredictChain } from '../../estimator/bases/observable.ts'
+import { type ObservableDirectEstimator, observableEstimator } from '../../estimator/bases/observable-direct.ts'
+import {
+  type Estimator,
+  type Fitted,
+  type Holding,
+  type Hyper,
+  holding,
+  type LearnData,
+  requireTargets,
+  requireVerb,
+} from '../../estimator/estimator.ts'
+import { encodeLabels, rowsOf, takeData } from '../../estimator/validation.ts'
 import {
   accuracyScore,
   balancedAccuracyScore,
@@ -23,20 +36,7 @@ import { choice, dict, int } from '../../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../../tensor/index.ts'
 import type { Run } from '../../trace/index.ts'
 import { innerFitOptions } from '../_shared.ts'
-import { type Chain, NO_CHANNELS, type NoChannels, type PredictChain } from '../bases/observable.ts'
-import { type ObservableDirectEstimator, observableEstimator } from '../bases/observable-direct.ts'
 import { THRESHOLD_PREDICT, type ThresholdPredictChannels } from '../channels.ts'
-import {
-  type Estimator,
-  type Fitted,
-  type Holding,
-  type Hyper,
-  holding,
-  type LearnData,
-  requireTargets,
-  requireVerb,
-} from '../estimator.ts'
-import { encodeLabels, rowsOf, takeData } from '../validation.ts'
 import { type CvOption, checkCv, splitInputOf } from './cross-validation.ts'
 import { splitIndices } from './splitters.ts'
 
@@ -218,7 +218,7 @@ function nestedWith<H extends { readonly estimator: Estimator }>(
  * @index estimator Cut a binary classifier's probabilities or scores at a fixed threshold.
  * @example
  * ```ts
- * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
  * import { fixedThresholdClassifier } from 'omai-engine/learn/model-selection'
  * import { fromStorage, toFlat } from 'omai-engine/tensor'
  * // A classifier whose probability of class 1 is the feature itself.

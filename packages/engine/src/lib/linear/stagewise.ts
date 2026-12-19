@@ -6,7 +6,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { type LearnData, observable, type RegressorAnswers } from '../learn/index.ts'
+import { type LearnData, observable, type RegressorAnswers } from '../estimator/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import {
   abs,

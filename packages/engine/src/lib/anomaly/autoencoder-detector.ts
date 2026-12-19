@@ -7,14 +7,13 @@
  */
 
 import type { Json } from '../base/index.ts'
+import { type LearnData, matrixView } from '../estimator/index.ts'
 import {
   AUTOENCODER_DEFAULTS,
   AUTOENCODER_FIT,
   type AutoencoderFitChannels,
   type AutoencoderHyper,
   autoencoder,
-  type LearnData,
-  matrixView,
   TRAINER_FIT,
   type TrainerFitChannels,
   type TrainerParams,

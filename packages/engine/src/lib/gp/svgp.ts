@@ -11,8 +11,6 @@
 
 import { valueAndGrad } from '../autodiff/index.ts'
 import { type Json, OmaiError } from '../base/index.ts'
-import type { PosteriorGrid } from '../exposition/index.ts'
-import { hyperparameters, type Kernel, rbfKernel, scaleKernel, theta as thetaOf, withTheta } from '../kernels/index.ts'
 import {
   type Chain,
   type LearnData,
@@ -22,7 +20,9 @@ import {
   type PredictChain,
   type RegressorAnswers,
   targetVector,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
+import type { PosteriorGrid } from '../exposition/index.ts'
+import { hyperparameters, type Kernel, rbfKernel, scaleKernel, theta as thetaOf, withTheta } from '../kernels/index.ts'
 import { cholesky } from '../numerics/linalg/index.ts'
 import { gaussHermite, type QuadratureRule } from '../numerics/quadrature/index.ts'
 import { applyUpdates, globalNorm, optimisers, schedules } from '../optim/index.ts'

@@ -8,6 +8,8 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import type { CallOptions } from '../estimator/estimator.ts'
+import { fractionOption, integerOption, targetVector } from '../estimator/validation.ts'
 import { permutation } from '../random/index.ts'
 import { ks2samp } from '../stats/tests/two-sample.ts'
 import { type TensorLike, toFlat } from '../tensor/index.ts'
@@ -25,8 +27,6 @@ import {
   valueTypes,
 } from '../trace/index.ts'
 import { runOptionsFor } from './_shared.ts'
-import type { CallOptions } from './estimator.ts'
-import { fractionOption, integerOption, targetVector } from './validation.ts'
 
 /** State of a stream drift detector at a single step. */
 export type DriftStatus = 'normal' | 'warning' | 'drift'

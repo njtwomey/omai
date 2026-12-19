@@ -6,7 +6,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { type ClustererAnswers, matrixView, observable } from '../learn/index.ts'
+import { type ClustererAnswers, matrixView, observable } from '../estimator/index.ts'
 import { cholesky, choSolve } from '../numerics/linalg/index.ts'
 import { proxL1 } from '../optim/index.ts'
 import { type Key, key as keyOf, split, uniform } from '../random/index.ts'

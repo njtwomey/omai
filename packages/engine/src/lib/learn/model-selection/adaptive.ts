@@ -9,6 +9,8 @@
 
 import { minOf, OmaiError } from '../../base/index.ts'
 import { resolveKey } from '../../context/index.ts'
+import type { LearnData } from '../../estimator/estimator.ts'
+import { matrixView, targetVector } from '../../estimator/validation.ts'
 import { foldIn, type Key, laplace, randint } from '../../random/index.ts'
 import { toFlat } from '../../tensor/index.ts'
 import {
@@ -20,8 +22,6 @@ import {
   runAlgorithm,
   stepChannels,
 } from '../../trace/index.ts'
-import type { LearnData } from '../estimator.ts'
-import { matrixView, targetVector } from '../validation.ts'
 
 /** A statistical query: a function of one example (its features and label) whose average over a sample is asked for. */
 export type HoldoutQuery = (x: ArrayLike<number>, y: number) => number

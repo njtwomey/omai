@@ -10,7 +10,7 @@
  */
 
 import { type Json, maxOf, minOf, OmaiError } from '../base/index.ts'
-import type { LearnData } from '../learn/estimator.ts'
+import type { LearnData } from '../estimator/estimator.ts'
 import { lgamma } from '../numerics/special/index.ts'
 import { eclat } from '../patterns/index.ts'
 import { foldIn, uniform } from '../random/index.ts'

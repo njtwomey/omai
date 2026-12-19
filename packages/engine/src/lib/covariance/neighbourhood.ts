@@ -8,7 +8,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { matrixView } from '../learn/index.ts'
+import { matrixView } from '../estimator/index.ts'
 import { ndtri } from '../numerics/special/index.ts'
 import { lassoCoordinateDescent, linprog } from '../optim/index.ts'
 import { asTensor, item, type TensorLike, toArray } from '../tensor/index.ts'

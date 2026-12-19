@@ -2,9 +2,9 @@
 // network whose training diverged still returns parameters: the wrappers used to end `converged` over them.
 
 import { describe, expect, it } from 'vitest'
+import type { Estimator, Fitted, LearnData } from '../estimator/estimator.ts'
 import { key } from '../random/index.ts'
 import { recorder, runAlgorithm } from '../trace/index.ts'
-import type { Estimator, Fitted, LearnData } from './estimator.ts'
 import { mlpClassifier, mlpRegressor } from './mlp.ts'
 import { oneVsRest } from './multiclass.ts'
 import { classifierChain } from './multilabel.ts'

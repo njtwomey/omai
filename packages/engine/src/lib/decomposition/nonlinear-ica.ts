@@ -14,7 +14,7 @@ import {
   type ObservableEstimator,
   observable,
   type TransformerAnswers,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
 import { adam, applyUpdates } from '../optim/index.ts'
 import { foldIn, type Key, normal, randint } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'

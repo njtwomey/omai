@@ -5,7 +5,7 @@
  */
 
 import { maxOf, OmaiError, toRows } from '../base/index.ts'
-import { type Chain, type ClassifierAnswers, matrixView, observable } from '../learn/index.ts'
+import { type Chain, type ClassifierAnswers, matrixView, observable } from '../estimator/index.ts'
 import { dict, real } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike, tensor } from '../tensor/index.ts'
 import {

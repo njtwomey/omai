@@ -10,9 +10,9 @@
 
 import { maxOf, minOf, OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
+import type { CallOptions } from '../estimator/estimator.ts'
+import { encodeLabels, type MatrixView, matrixView } from '../estimator/validation.ts'
 import { runOptionsFor } from '../learn/_shared.ts'
-import type { CallOptions } from '../learn/estimator.ts'
-import { encodeLabels, type MatrixView, matrixView } from '../learn/validation.ts'
 import { ndtri } from '../numerics/special/index.ts'
 import { foldIn, type Key, uniform } from '../random/index.ts'
 import { type GaussianKde, gaussianKde } from '../stats/index.ts'

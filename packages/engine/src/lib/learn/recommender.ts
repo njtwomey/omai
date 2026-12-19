@@ -8,6 +8,15 @@
 
 import { OmaiError } from '../base/index.ts'
 import { type InteractionData, take } from '../data/index.ts'
+import {
+  NO_CHANNELS,
+  type NoAnswers,
+  type NoChannels,
+  type ObservableEstimator,
+  observable,
+} from '../estimator/bases/observable.ts'
+import { type ObservableDirectEstimator, observableEstimator } from '../estimator/bases/observable-direct.ts'
+import type { FitOptions, Fitted, FittedFacts, LearnData, Verbs } from '../estimator/estimator.ts'
 import { catalogCoverage, ndcgScore, recallAtK } from '../metrics/index.ts'
 import {
   type FactorChannels,
@@ -39,15 +48,6 @@ import {
 } from '../tensor/index.ts'
 import { type ChannelTable, onceChannel, type Run, valueTypes } from '../trace/index.ts'
 import { indices, logOf, noRows, pairsTaken, takenMatrix, userOf, verbsOf } from './_recommender.ts'
-import {
-  NO_CHANNELS,
-  type NoAnswers,
-  type NoChannels,
-  type ObservableEstimator,
-  observable,
-} from './bases/observable.ts'
-import { type ObservableDirectEstimator, observableEstimator } from './bases/observable-direct.ts'
-import type { FitOptions, Fitted, FittedFacts, LearnData, Verbs } from './estimator.ts'
 
 /** The k best items for a user, the best first. */
 export interface Recommendation {

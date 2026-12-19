@@ -11,6 +11,13 @@ import { jvp, valueAndGrad } from '../autodiff/index.ts'
 import { OmaiError } from '../base/index.ts'
 import type { CollocationDerivatives, PdeProblem } from '../dynamics/pde/index.ts'
 import { heatProblem } from '../dynamics/pde/index.ts'
+import {
+  type Chain,
+  type ObservableEstimator,
+  observable,
+  type RegressorAnswers,
+} from '../estimator/bases/observable.ts'
+import { matrixView, targetVector } from '../estimator/validation.ts'
 import { gradientNormWeights, ntkWeights } from '../losses/index.ts'
 import { fourierFeatures } from '../nn/index.ts'
 import { adam, applyUpdates, flatObjective, type LbfgsState, lbfgsFlatAlgorithm } from '../optim/index.ts'
@@ -69,8 +76,6 @@ import {
   valueTypes,
   withRole,
 } from '../trace/index.ts'
-import { type Chain, type ObservableEstimator, observable, type RegressorAnswers } from './bases/observable.ts'
-import { matrixView, targetVector } from './validation.ts'
 
 const WHO = 'physicsInformedNetwork'
 

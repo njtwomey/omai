@@ -9,6 +9,22 @@
 import { type Json, OmaiError, sigmoidOf } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
 import type { Distribution } from '../dists/index.ts'
+import { type Chain, NO_CHANNELS, type NoChannels } from '../estimator/bases/observable.ts'
+import {
+  type CompositeParticular,
+  type ObservableDirectEstimator,
+  observableComposite,
+} from '../estimator/bases/observable-direct.ts'
+import {
+  type Estimator,
+  type FitOptions,
+  type Fitted,
+  type Holding,
+  holding,
+  type LearnData,
+  requireTargets,
+} from '../estimator/estimator.ts'
+import { encodeLabels, matrixView, sampleWeightsOf, takeData, targetVector } from '../estimator/validation.ts'
 import { interp } from '../numerics/interpolate/index.ts'
 import { solve } from '../numerics/linalg/index.ts'
 import { fminbound, lbfgs } from '../optim/index.ts'
@@ -34,26 +50,10 @@ import {
 } from '../tensor/index.ts'
 import { steps as querySteps, type Run, runAlgorithm } from '../trace/index.ts'
 import { innerFitOptions } from './_shared.ts'
-import { type Chain, NO_CHANNELS, type NoChannels } from './bases/observable.ts'
-import {
-  type CompositeParticular,
-  type ObservableDirectEstimator,
-  observableComposite,
-} from './bases/observable-direct.ts'
 import { CALIBRATED_PREDICT, type CalibratedPredictChannels } from './channels.ts'
-import {
-  type Estimator,
-  type FitOptions,
-  type Fitted,
-  type Holding,
-  holding,
-  type LearnData,
-  requireTargets,
-} from './estimator.ts'
 import { type CvOption, checkCv, crossValPredict, splitInputOf } from './model-selection/cross-validation.ts'
 import { splitIndices } from './model-selection/splitters.ts'
 import { pavaAlgorithm, pavaFitted } from './pava.ts'
-import { encodeLabels, matrixView, sampleWeightsOf, takeData, targetVector } from './validation.ts'
 
 /** A fitted calibration map from scores to probabilities: its method, its parameters as data, and the map. */
 export interface Calibrator {
@@ -785,7 +785,8 @@ export interface FittedCalibrated extends Fitted<CalibratedParams> {
  * @index estimator Calibrate a classifier's probabilities by cross-validation.
  * @example
  * ```ts
- * import { calibratedClassifierCV, defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
+ * import { calibratedClassifierCV } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
  * import { tensor } from 'omai-engine/tensor'
  * const scoreByFirst = defineEstimator(
  *   { name: 'first', kind: 'classifier', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: () => ({ classes: [0, 1], decisionFunction: (x) => tensor(x.shape === undefined ? x.map((r) => r[0]) : Array.from({ length: x.shape[0] }, (_, i) => x.data[i * x.shape[1]])) }) },

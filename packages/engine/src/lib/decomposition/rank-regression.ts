@@ -17,7 +17,7 @@ import {
   requireTargets,
   targetVector,
   withDefaultScore,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import { asTensor, fromStorage, mul, type Tensor, type TensorLike, tensor, toFlat } from '../tensor/index.ts'
 import { contributionsOf, matrixTensor, rowsTensor } from './_chains.ts'

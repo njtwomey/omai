@@ -9,6 +9,7 @@
  */
 
 import { OmaiError } from '../../base/index.ts'
+import type { LearnData } from '../../estimator/estimator.ts'
 import { type Key, permutation } from '../../random/index.ts'
 import { arange, toFlat } from '../../tensor/index.ts'
 import {
@@ -21,7 +22,6 @@ import {
   runAlgorithm,
   stepChannels,
 } from '../../trace/index.ts'
-import type { LearnData } from '../estimator.ts'
 import { type Classes, classesOf, vote } from './_sampling.ts'
 
 /** What the rule needs besides the data. */

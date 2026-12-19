@@ -6,6 +6,16 @@
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
+import { type ClassifierAnswers, type ObservableEstimator, observable } from '../estimator/bases/observable.ts'
+import {
+  type Estimator,
+  type Fitted,
+  type Holding,
+  holding,
+  type LearnData,
+  requireVerb,
+} from '../estimator/estimator.ts'
+import { fromView, matrixView, targetVector } from '../estimator/validation.ts'
 import { foldIn, type Key } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import { quantile } from '../stats/index.ts'
@@ -59,9 +69,6 @@ import {
 } from '../trace/index.ts'
 import { accuracyOf, r2Of } from './_classify.ts'
 import { BROKEN_BASE, brokenFit } from './_staged.ts'
-import { type ClassifierAnswers, type ObservableEstimator, observable } from './bases/observable.ts'
-import { type Estimator, type Fitted, type Holding, holding, type LearnData, requireVerb } from './estimator.ts'
-import { fromView, matrixView, targetVector } from './validation.ts'
 
 /** How a row's weight falls with its loss below the threshold. */
 export type SelfPacedWeighting = 'hard' | 'linear' | 'log'

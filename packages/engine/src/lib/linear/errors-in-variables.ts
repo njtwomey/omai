@@ -7,7 +7,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { observableEstimator, type RegressorAnswers } from '../learn/index.ts'
+import { observableEstimator, type RegressorAnswers } from '../estimator/index.ts'
 import { linalg } from '../numerics/index.ts'
 import { dict, real } from '../space/index.ts'
 import { fromStorage, toFlat } from '../tensor/index.ts'

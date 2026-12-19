@@ -14,6 +14,8 @@
 import { valueAndGrad } from '../autodiff/index.ts'
 import { type Json, OmaiError, range } from '../base/index.ts'
 import { batchGraphs, type GraphBatch } from '../data/index.ts'
+import { type ObservableEstimator, observable } from '../estimator/bases/observable.ts'
+import { type LearnData, requireTargets, type Verbs } from '../estimator/estimator.ts'
 import { randomWalkPositionalEncoding } from '../graph/index.ts'
 import { crossEntropy } from '../losses/index.ts'
 import { r2Score } from '../metrics/index.ts'
@@ -97,8 +99,6 @@ import {
   type TensorSteps,
   valueTypes,
 } from '../trace/index.ts'
-import { type ObservableEstimator, observable } from './bases/observable.ts'
-import { type LearnData, requireTargets, type Verbs } from './estimator.ts'
 
 /** What a graph network reads at each node. `auto` is `features` when the graphs have any, else `degree`. */
 export type GraphInputs = 'auto' | 'features' | 'constant' | 'degree' | 'random-walk'

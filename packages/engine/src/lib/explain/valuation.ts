@@ -7,10 +7,10 @@
 import { grad, hessian } from '../autodiff/index.ts'
 import { meanOf, OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
+import type { CallOptions, Estimator, FitOptions, LearnData } from '../estimator/estimator.ts'
+import { matrixView, rowsOf, takeData, targetVector } from '../estimator/validation.ts'
 import { innerFitOptions, runOptionsFor } from '../learn/_shared.ts'
-import type { CallOptions, Estimator, FitOptions, LearnData } from '../learn/estimator.ts'
 import { type Scorer, type Scoring, scorersOf } from '../learn/scoring.ts'
-import { matrixView, rowsOf, takeData, targetVector } from '../learn/validation.ts'
 import { solve } from '../numerics/linalg/index.ts'
 import { lgamma as logGamma } from '../numerics/special/_kernels.ts'
 import { foldIn, type Key, permutation, uniform } from '../random/index.ts'
@@ -303,7 +303,7 @@ function dataShapleyRun(
  * @example
  * ```ts
  * import { dataShapleyAlgorithm, shapleyEstimates } from 'omai-engine/explain'
- * import { defineEstimator, NOTHING_TO_OBSERVE, rowsOf } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE, rowsOf } from 'omai-engine/estimator'
  * import { runAlgorithm } from 'omai-engine/trace'
  * import { full, item, mean } from 'omai-engine/tensor'
  * const meanModel = defineEstimator(
@@ -338,7 +338,7 @@ export function dataShapleyAlgorithm(
  * @example
  * ```ts
  * import { dataShapley } from 'omai-engine/explain'
- * import { defineEstimator, NOTHING_TO_OBSERVE, rowsOf } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE, rowsOf } from 'omai-engine/estimator'
  * import { full, item, mean } from 'omai-engine/tensor'
  * const meanModel = defineEstimator(
  *   { name: 'mean', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: (d) => ({ m: item(mean(d.y)) }), methods: (p) => ({ predict: (x) => full([rowsOf(x)], p.m) }) },
@@ -495,7 +495,7 @@ export type SubsetUtility = (rows: readonly number[]) => number
  * @example
  * ```ts
  * import { subsetUtility } from 'omai-engine/explain'
- * import { defineEstimator, NOTHING_TO_OBSERVE, rowsOf } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE, rowsOf } from 'omai-engine/estimator'
  * import { full, item, mean } from 'omai-engine/tensor'
  * const meanModel = defineEstimator({ name: 'mean', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: (d) => ({ m: item(mean(d.y)) }), methods: (p) => ({ predict: (x) => full([rowsOf(x)], p.m) }) }, {})
  * const u = subsetUtility(meanModel, { x: [[0], [0]], y: [1, 3] }, { x: [[0]], y: [1] }, { scoring: 'neg_mean_absolute_error' })

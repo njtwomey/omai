@@ -7,14 +7,14 @@
 import { OmaiError } from '../base/index.ts'
 import { type Affinity, affinityMatrix } from '../cluster/index.ts'
 import { distanceMatrix } from '../distances/index.ts'
-import { spectralEmbedding as graphSpectralEmbedding, normalisedLaplacian } from '../graph/index.ts'
 import {
   matrixView,
   NO_CHANNELS,
   type NoChannels,
   observableEstimator,
   type TransformerAnswers,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
+import { spectralEmbedding as graphSpectralEmbedding, normalisedLaplacian } from '../graph/index.ts'
 import { linalg } from '../numerics/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import { fromStorage, matmul, mul, sum, type TensorLike, toArray, toFlat } from '../tensor/index.ts'

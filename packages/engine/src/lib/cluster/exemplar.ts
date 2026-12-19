@@ -5,7 +5,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { distanceMatrix } from '../distances/index.ts'
-import { type ClustererAnswers, matrixView, observable } from '../learn/index.ts'
+import { type ClustererAnswers, matrixView, observable } from '../estimator/index.ts'
 import { foldIn, type Key, normal } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import { quantile } from '../stats/index.ts'

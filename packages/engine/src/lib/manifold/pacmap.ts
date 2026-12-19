@@ -8,7 +8,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { matrixView, observable, type TransformerAnswers } from '../learn/index.ts'
+import { matrixView, observable, type TransformerAnswers } from '../estimator/index.ts'
 import { dnrm2 } from '../numerics/linalg/index.ts'
 import { analyticObjective, type OptimiserShape, optimisers, type SmoothProblem } from '../optim/index.ts'
 import { foldIn, type Key, normal } from '../random/index.ts'

@@ -9,7 +9,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { observable, type RegressorAnswers } from '../learn/index.ts'
+import { observable, type RegressorAnswers } from '../estimator/index.ts'
 import { ndtr } from '../numerics/special/index.ts'
 import { type Key, key as makeKey } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'

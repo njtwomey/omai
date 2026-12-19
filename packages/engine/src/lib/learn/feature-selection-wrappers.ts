@@ -8,6 +8,25 @@
 
 import { type Json, meanOf, OmaiError, varianceOf } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
+import {
+  type Chain,
+  NO_CHANNELS,
+  type NoChannels,
+  type ObservableEstimator,
+  observable,
+  type PredictChain,
+} from '../estimator/bases/observable.ts'
+import {
+  type Estimator,
+  type FitOptions,
+  type Fitted,
+  type Holding,
+  holding,
+  type LearnData,
+  type Verbs,
+} from '../estimator/estimator.ts'
+import { type SteppedEstimator, steppedEstimator, timedSteps } from '../estimator/stepped.ts'
+import { fromView, matrixView, takeColumns, takeData } from '../estimator/validation.ts'
 import { foldIn, type Key, subsample } from '../random/index.ts'
 import { dict, int, type SpaceValue } from '../space/index.ts'
 import {
@@ -39,14 +58,6 @@ import {
 } from '../trace/index.ts'
 import { innerFitOptions, runOptionsFor } from './_shared.ts'
 import {
-  type Chain,
-  NO_CHANNELS,
-  type NoChannels,
-  type ObservableEstimator,
-  observable,
-  type PredictChain,
-} from './bases/observable.ts'
-import {
   RFE_FIT,
   RFECV_FIT,
   type RfecvFitChannels,
@@ -58,23 +69,12 @@ import {
   STABILITY_FIT,
   type StabilityFitChannels,
 } from './channels.ts'
-import {
-  type Estimator,
-  type FitOptions,
-  type Fitted,
-  type Holding,
-  holding,
-  type LearnData,
-  type Verbs,
-} from './estimator.ts'
 import { type SelectorVerbs, selectorVerbs } from './feature-selection.ts'
 import { eliminationSchedules } from './feature-selection-options.ts'
 import { scoresFromJson, scoresToJson } from './model-selection/_state.ts'
 import { type CvOption, checkCv, crossValScore, splitInputOf } from './model-selection/cross-validation.ts'
 import { splitIndices } from './model-selection/splitters.ts'
 import { type Scoring, scorersOf } from './scoring.ts'
-import { type SteppedEstimator, steppedEstimator, timedSteps } from './stepped.ts'
-import { fromView, matrixView, takeColumns, takeData } from './validation.ts'
 
 function columns(data: LearnData, support: readonly boolean[]): LearnData {
   const m = matrixView(data.x, 'featureSelection', { allowNaN: true })
@@ -274,7 +274,8 @@ export const rfeChannels: ChannelTable<RfeChannels> = {
  * @concept feature-selection
  * @example
  * ```ts
- * import { defineEstimator, NOTHING_TO_OBSERVE, rfeAlgorithm } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
+ * import { rfeAlgorithm } from 'omai-engine/learn'
  * import { runAlgorithm } from 'omai-engine/trace'
  * import { sum, toFlat } from 'omai-engine/tensor'
  * const byColumnSum = defineEstimator(
@@ -399,7 +400,8 @@ const rfeVerbs = (p: RfeParams, h: { readonly estimator: Estimator }, who: strin
  * @index estimator Recursive feature elimination.
  * @example
  * ```ts
- * import { defineEstimator, NOTHING_TO_OBSERVE, rfe } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
+ * import { rfe } from 'omai-engine/learn'
  * import { sum, toFlat } from 'omai-engine/tensor'
  * const byColumnSum = defineEstimator(
  *   { name: 'sums', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: (d) => ({ imp: toFlat(sum(d.x, 0)) }), methods: (p) => ({ featureImportances: p.imp }) },
@@ -568,7 +570,8 @@ export const rfecvChannels: ChannelTable<RfecvChannels> = {
  * @concept feature-selection
  * @example
  * ```ts
- * import { defineEstimator, NOTHING_TO_OBSERVE, rfecvAlgorithm } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
+ * import { rfecvAlgorithm } from 'omai-engine/learn'
  * import { key } from 'omai-engine/random'
  * import { runAlgorithm } from 'omai-engine/trace'
  * import { full } from 'omai-engine/tensor'
@@ -684,7 +687,7 @@ export function rfecvAlgorithm(
  * @example
  * ```ts
  * import { rfecv } from 'omai-engine/learn'
- * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
  * import { full } from 'omai-engine/tensor'
  * const constant = defineEstimator(
  *   { name: 'c', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: (d) => ({ d: d.x.shape[1] }), methods: (p) => ({ featureImportances: Array.from({ length: p.d }, (_, j) => j), predict: (x) => full([x.shape[0]], 0) }) },
@@ -794,7 +797,7 @@ export type SequentialParams = { readonly support: boolean[]; readonly order: nu
  * @example
  * ```ts
  * import { sequentialFeatureSelector } from 'omai-engine/learn'
- * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
  * import { tensor } from 'omai-engine/tensor'
  * const firstColumn = defineEstimator(
  *   { name: 'first', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: () => ({ predict: (x) => tensor(Array.from({ length: x.shape[0] }, (_, i) => x.data[i * x.shape[1]])) }) },

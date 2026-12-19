@@ -18,7 +18,6 @@ import {
   poisson,
   zeroInflated as zeroInflatedLaw,
 } from '../dists/index.ts'
-import type { CoefficientTable, Exposition } from '../exposition/index.ts'
 import {
   type Chain,
   type LearnData,
@@ -28,7 +27,8 @@ import {
   sampleWeightsOf,
   targetVector,
   withDefaultScore,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
+import type { CoefficientTable, Exposition } from '../exposition/index.ts'
 import { ddot, dgemv, dnrm2, dpotrf, dpotrs } from '../numerics/linalg/index.ts'
 import { digamma, expit, lgamma } from '../numerics/special/index.ts'
 import {

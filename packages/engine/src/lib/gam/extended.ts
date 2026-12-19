@@ -17,7 +17,7 @@
 import { maxOf, OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
 import type { AuxParameter, ExtendedFamily, Link } from '../dists/families/index.ts'
-import { matrixView, targetVector } from '../learn/index.ts'
+import { matrixView, targetVector } from '../estimator/index.ts'
 import { ddot, dgemv, dpotrf, dpotrs, dsyev } from '../numerics/linalg/index.ts'
 import { analyticObjective, smoothSolvers } from '../optim/index.ts'
 import { type Key, key as makeKey } from '../random/index.ts'

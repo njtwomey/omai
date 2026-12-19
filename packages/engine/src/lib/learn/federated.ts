@@ -9,6 +9,8 @@
 import { type Json, OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
 import { type TabularData, xy } from '../data/index.ts'
+import { type ClassifierAnswers, type ObservableEstimator, observable } from '../estimator/bases/observable.ts'
+import { type LearnData, requireTargets, type Verbs, withDefaultScore } from '../estimator/estimator.ts'
 import { crossEntropy } from '../losses/index.ts'
 import { fit, type Module, mergeModels, mlp, type Params } from '../nn/index.ts'
 import { type GradientTransformation, optimisers } from '../optim/index.ts'
@@ -65,8 +67,6 @@ import {
   valueTypes,
 } from '../trace/index.ts'
 import { parameterVector } from './_parameters.ts'
-import { type ClassifierAnswers, type ObservableEstimator, observable } from './bases/observable.ts'
-import { type LearnData, requireTargets, type Verbs, withDefaultScore } from './estimator.ts'
 
 /** How rows are dealt to the clients. */
 export type ClientSplit = 'uniform' | 'shards' | 'dirichlet'

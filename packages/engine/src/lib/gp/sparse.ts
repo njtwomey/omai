@@ -8,6 +8,16 @@
  */
 
 import { maxOf, minOf, OmaiError } from '../base/index.ts'
+import {
+  type Chain,
+  type LearnData,
+  matrixView,
+  type ObservableEstimator,
+  observable,
+  type PredictChain,
+  type RegressorAnswers,
+  targetVector,
+} from '../estimator/index.ts'
 import { type PosteriorGrid, posteriorGrid } from '../exposition/index.ts'
 import {
   asRows,
@@ -18,16 +28,6 @@ import {
   theta as thetaOf,
   withTheta,
 } from '../kernels/index.ts'
-import {
-  type Chain,
-  type LearnData,
-  matrixView,
-  type ObservableEstimator,
-  observable,
-  type PredictChain,
-  type RegressorAnswers,
-  targetVector,
-} from '../learn/index.ts'
 import { cholesky, solveTriangular } from '../numerics/linalg/index.ts'
 import { boundedSolvers } from '../optim/index.ts'
 import { foldIn, type Key, permutation } from '../random/index.ts'

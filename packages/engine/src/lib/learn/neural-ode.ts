@@ -12,6 +12,8 @@
  */
 
 import { odeSolver } from '../dynamics/ode/index.ts'
+import type { ClassifierAnswers } from '../estimator/bases/observable.ts'
+import type { LearnData } from '../estimator/estimator.ts'
 import { crossEntropy } from '../losses/index.ts'
 import { blocks, Linear, type Module, mlp, type Params, ReLU, Residual, Sequential, Tanh } from '../nn/index.ts'
 import { optimisers } from '../optim/index.ts'
@@ -20,7 +22,6 @@ import { choice, completeOption, dict, real, type SpaceValue } from '../space/in
 import { asTensor, linspace, stack, type Tensor, type TensorLike, toFlat, type Value } from '../tensor/index.ts'
 import { type ChannelTable, onceChannel, valueTypes } from '../trace/index.ts'
 import { heldOut } from './bases/_trainer.ts'
-import type { ClassifierAnswers } from './bases/observable.ts'
 import {
   CLASSIFIER_TRAINER_FIT,
   type ClassifierTrainerFitChannels,
@@ -29,7 +30,6 @@ import {
   observableTrainer,
 } from './bases/observable-trainer.ts'
 import type { TrainerParticular } from './bases/trainer.ts'
-import type { LearnData } from './estimator.ts'
 
 /** Which continuous-depth network: a neural ODE, an augmented one, or a ResNet. */
 export type NeuralOdeKind = 'node' | 'anode' | 'resnet'

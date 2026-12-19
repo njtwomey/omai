@@ -8,8 +8,8 @@
 
 import { maxOf, toRows } from '../base/index.ts'
 import { type DistanceAlias, type DistanceName, type DistanceOptions, distanceMatrix } from '../distances/index.ts'
+import { type Chain, type ClustererAnswers, matrixView, observable } from '../estimator/index.ts'
 import { UnionFind } from '../graph/index.ts'
-import { type Chain, type ClustererAnswers, matrixView, observable } from '../learn/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import { pearson } from '../stats/index.ts'
 import { fromStorage, full, type Tensor, type TensorLike, tensor, toFlat } from '../tensor/index.ts'

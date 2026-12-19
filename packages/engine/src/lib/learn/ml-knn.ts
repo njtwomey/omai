@@ -7,6 +7,9 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { type Chain, type ObservableEstimator, observable } from '../estimator/bases/observable.ts'
+import type { LearnData } from '../estimator/estimator.ts'
+import { matrixView, rowsOf } from '../estimator/validation.ts'
 import type { DistanceMetric, MetricOptions } from '../numerics/geometry/index.ts'
 import { kNearest } from '../numerics/spatial/index.ts'
 import { dict, int, real } from '../space/index.ts'
@@ -35,11 +38,8 @@ import {
 } from '../tensor/index.ts'
 import { type ChannelTable, onceChannel, steps as querySteps, valueTypes } from '../trace/index.ts'
 import { prefixOf, type RowsState, rowsAlgorithm } from './_classify.ts'
-import { type Chain, type ObservableEstimator, observable } from './bases/observable.ts'
 import { ROWS_FIT, type RowsFitChannels } from './channels.ts'
-import type { LearnData } from './estimator.ts'
 import { K_CLASSIFIER_CHANNELS, type Neighbours } from './neighbours.ts'
-import { matrixView, rowsOf } from './validation.ts'
 
 /** The hyperparameters of {@link mlKnn}. */
 export interface MlKnnHyper {

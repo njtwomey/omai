@@ -11,7 +11,6 @@
 
 import { type Json, OmaiError } from '../base/index.ts'
 import { categorical } from '../dists/index.ts'
-import type { CoefficientTable, Exposition } from '../exposition/index.ts'
 import {
   type Chain,
   type ClassifierAnswers,
@@ -24,7 +23,8 @@ import {
   observable,
   sampleWeightsOf,
   withDefaultScore,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
+import type { CoefficientTable, Exposition } from '../exposition/index.ts'
 import { dgemv, dpotrf, dpotrs } from '../numerics/linalg/index.ts'
 import { ndtr, ndtri } from '../numerics/special/index.ts'
 import { analyticObjective, type SmoothProblem, smoothSolvers } from '../optim/index.ts'
@@ -219,7 +219,7 @@ function adjacentLogLikelihood(
  * @example
  * ```ts
  * import { ordinalLogLikelihood } from 'omai-engine/linear'
- * import { matrixView } from 'omai-engine/learn'
+ * import { matrixView } from 'omai-engine/estimator'
  * const problem = { x: matrixView([[0], [1]], 'demo'), codes: [0, 1], w: [1, 1], nClasses: 2 }
  * ordinalLogLikelihood(problem, [0], [0]).logLikelihood // => -1.3862943611198906
  * ```
@@ -418,7 +418,7 @@ export function ordinalProblemOf(
  * @example
  * ```ts
  * import { ordinalSmoothProblem } from 'omai-engine/linear'
- * import { matrixView } from 'omai-engine/learn'
+ * import { matrixView } from 'omai-engine/estimator'
  * const x = matrixView([[0], [1], [2], [3], [4], [5]], 'demo')
  * ordinalSmoothProblem({ x, codes: [0, 0, 1, 0, 1, 1], w: [1, 1, 1, 1, 1, 1], nClasses: 2 }).x0.length // => 2
  * ```
@@ -502,7 +502,7 @@ export const ordinalChannels: ChannelTable<OrdinalChannels> = {
  * @example
  * ```ts
  * import { ordinalAlgorithm } from 'omai-engine/linear'
- * import { matrixView } from 'omai-engine/learn'
+ * import { matrixView } from 'omai-engine/estimator'
  * import { runAlgorithm } from 'omai-engine/trace'
  * const x = matrixView([[0], [1], [2], [3], [4], [5]], 'demo')
  * const problem = { x, codes: [0, 0, 1, 0, 1, 1], w: [1, 1, 1, 1, 1, 1], nClasses: 2 }

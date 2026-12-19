@@ -6,7 +6,13 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { NO_CHANNELS, type NoAnswers, type NoChannels, type ObservableEstimator, observable } from '../learn/index.ts'
+import {
+  NO_CHANNELS,
+  type NoAnswers,
+  type NoChannels,
+  type ObservableEstimator,
+  observable,
+} from '../estimator/index.ts'
 import { choice, dict, real } from '../space/index.ts'
 import { asTensor, full, sizeOf, type TensorLike } from '../tensor/index.ts'
 import {

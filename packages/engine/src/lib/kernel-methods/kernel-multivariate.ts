@@ -6,6 +6,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { type Chain, type LearnData, matrixView, observable, type RegressorAnswers } from '../estimator/index.ts'
 import {
   centerKernel,
   type Kernel,
@@ -16,7 +17,6 @@ import {
   rbfKernel,
   resolveKernel,
 } from '../kernels/index.ts'
-import { type Chain, type LearnData, matrixView, observable, type RegressorAnswers } from '../learn/index.ts'
 import { r2Score } from '../metrics/index.ts'
 import { ddot, dgemm, dgemv, dnrm2, solve, svd } from '../numerics/linalg/index.ts'
 import { dict, int } from '../space/index.ts'

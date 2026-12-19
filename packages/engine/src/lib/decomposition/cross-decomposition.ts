@@ -8,7 +8,6 @@
 import { OmaiError } from '../base/index.ts'
 import {
   type Chain,
-  canonicalDirections,
   type DirectValue,
   type LearnData,
   matrixView,
@@ -20,7 +19,8 @@ import {
   type PredictChain,
   requireTargets,
   type TransformerAnswers,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
+import { canonicalDirections } from '../learn/index.ts'
 import { r2Score } from '../metrics/index.ts'
 import { ddot } from '../numerics/linalg/index.ts'
 import { dict, int, real } from '../space/index.ts'

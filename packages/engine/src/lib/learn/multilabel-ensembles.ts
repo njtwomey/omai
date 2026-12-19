@@ -7,6 +7,9 @@
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
+import { type Chain, type ObservableEstimator, observable } from '../estimator/bases/observable.ts'
+import { type Estimator, type Holding, holding, type LearnData } from '../estimator/estimator.ts'
+import { matrixView } from '../estimator/validation.ts'
 import { foldIn, type Key, permutation } from '../random/index.ts'
 import {
   cast,
@@ -29,7 +32,6 @@ import {
   zeros,
 } from '../tensor/index.ts'
 import { type StagedState, stagedAlgorithm } from './_staged.ts'
-import { type Chain, type ObservableEstimator, observable } from './bases/observable.ts'
 import {
   ENSEMBLE_OF_CHAINS_PREDICT,
   type EnsembleOfChainsPredictChannels,
@@ -38,10 +40,8 @@ import {
   RAKEL_PREDICT,
   type RakelPredictChannels,
 } from './channels.ts'
-import { type Estimator, type Holding, holding, type LearnData } from './estimator.ts'
 import { classifierChain, labelPowerset } from './multilabel.ts'
 import type { ChainMethod } from './multioutput.ts'
-import { matrixView } from './validation.ts'
 
 const tensorOf = (x: TensorLike): Tensor => primalOf(promoteFloat(x)[0] as Value)
 

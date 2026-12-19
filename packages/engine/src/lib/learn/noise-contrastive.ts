@@ -7,6 +7,9 @@
 
 import { type Json, OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
+import type { Chain, FitReport } from '../estimator/bases/observable.ts'
+import type { FitOptions, LearnData, Verbs } from '../estimator/estimator.ts'
+import { type SteppedEstimator, type SteppedLoop, steppedEstimator, timedSteps } from '../estimator/stepped.ts'
 import { key as makeKey } from '../random/index.ts'
 import {
   type NceFit,
@@ -30,9 +33,6 @@ import {
   tee,
   valueTypes,
 } from '../trace/index.ts'
-import type { Chain, FitReport } from './bases/observable.ts'
-import type { FitOptions, LearnData, Verbs } from './estimator.ts'
-import { type SteppedEstimator, type SteppedLoop, steppedEstimator, timedSteps } from './stepped.ts'
 
 /** What a noise-contrastive fit records at every solver step. */
 export interface NceFitChannels {

@@ -9,6 +9,7 @@
 
 import { type Json, OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
+import { matrixView, targetVector } from '../estimator/validation.ts'
 import { cholesky, dgemm, eigh, solve } from '../numerics/linalg/index.ts'
 import { lassoCoordinateDescent } from '../optim/sparse.ts'
 import { type Key, normal } from '../random/index.ts'
@@ -25,7 +26,6 @@ import {
   type TensorSteps,
   withRole,
 } from '../trace/index.ts'
-import { matrixView, targetVector } from './validation.ts'
 
 const flat = (v: Parameters<typeof primalOf>[0]): Float64Array => Float64Array.from(toFlat(primalOf(v)))
 const square = (data: ArrayLike<number>, p: number): Tensor => fromStorage(Float64Array.from(data), [p, p], 'float64')

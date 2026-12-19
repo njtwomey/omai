@@ -12,7 +12,7 @@ import {
   type ObservableEstimator,
   observable,
   type Verbs,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
 import { foldIn, type Key, uniform } from '../random/index.ts'
 import { dtwDistance } from '../signal/index.ts'
 import { dict, int } from '../space/index.ts'

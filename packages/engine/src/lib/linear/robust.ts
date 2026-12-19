@@ -8,7 +8,7 @@
  */
 
 import { OmaiError, penaltyOf } from '../base/index.ts'
-import { type LearnData, observable, observableEstimator, type RegressorAnswers } from '../learn/index.ts'
+import { type LearnData, observable, observableEstimator, type RegressorAnswers } from '../estimator/index.ts'
 import { ddot, pinv } from '../numerics/linalg/index.ts'
 import { linprog } from '../optim/index.ts'
 import { foldIn, type Key, key as makeKey, permutation } from '../random/index.ts'

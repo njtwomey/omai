@@ -6,7 +6,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { matrixView, observable, type TransformerAnswers } from '../learn/index.ts'
+import { matrixView, observable, type TransformerAnswers } from '../estimator/index.ts'
 import { linalg } from '../numerics/index.ts'
 import { choice, dict, int } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'

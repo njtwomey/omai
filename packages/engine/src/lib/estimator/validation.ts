@@ -23,7 +23,7 @@ export interface MatrixView {
  * @returns True for a view.
  * @example
  * ```ts
- * import { isMatrixView, matrixView } from 'omai-engine/learn'
+ * import { isMatrixView, matrixView } from 'omai-engine/estimator'
  * [isMatrixView(matrixView([[1, 2]], 'demo')), isMatrixView([[1, 2]])] // => [true, false]
  * ```
  */
@@ -59,7 +59,7 @@ export interface MatrixCheckOptions {
  * @throws OmaiError with code `shape` for a non-2-D input or a wrong column count, `value` for non-finite entries.
  * @example
  * ```ts
- * import { matrixView } from 'omai-engine/learn'
+ * import { matrixView } from 'omai-engine/estimator'
  * matrixView([[1, 2], [3, 4]], 'demo').d // => 2
  * matrixView([1, 2], 'demo') // => throws shape
  * matrixView([[1, NaN]], 'demo') // => throws value
@@ -144,7 +144,7 @@ function scanEntries(data: Float64Array): Scanned {
  * @returns The `[n, d]` float64 tensor.
  * @example
  * ```ts
- * import { asFloatMatrix } from 'omai-engine/learn'
+ * import { asFloatMatrix } from 'omai-engine/estimator'
  * asFloatMatrix([[1, 2]], 'demo').dtype // => 'float64'
  * ```
  */
@@ -160,7 +160,7 @@ export function asFloatMatrix(x: TensorLike, who: string, options: MatrixCheckOp
  * @returns The `[n, d]` tensor.
  * @example
  * ```ts
- * import { fromView } from 'omai-engine/learn'
+ * import { fromView } from 'omai-engine/estimator'
  * fromView({ n: 1, d: 2, data: new Float64Array([1, 2]) }).shape // => [1, 2]
  * ```
  */
@@ -176,7 +176,7 @@ export function fromView(m: MatrixView): Tensor<'float64'> {
  * @returns Its values.
  * @example
  * ```ts
- * import { columnOf, matrixView } from 'omai-engine/learn'
+ * import { columnOf, matrixView } from 'omai-engine/estimator'
  * Array.from(columnOf(matrixView([[1, 2], [3, 4]], 'demo'), 1)) // => [2, 4]
  * ```
  */
@@ -194,7 +194,7 @@ export function columnOf(m: MatrixView, j: number): Float64Array {
  * @returns A new view.
  * @example
  * ```ts
- * import { matrixView, takeRows } from 'omai-engine/learn'
+ * import { matrixView, takeRows } from 'omai-engine/estimator'
  * Array.from(takeRows(matrixView([[1], [2], [3]], 'demo'), [2, 0]).data) // => [3, 1]
  * ```
  */
@@ -215,7 +215,7 @@ export function takeRows(m: MatrixView, rows: ArrayLike<number>): MatrixView {
  * @returns A new view.
  * @example
  * ```ts
- * import { matrixView, takeColumns } from 'omai-engine/learn'
+ * import { matrixView, takeColumns } from 'omai-engine/estimator'
  * Array.from(takeColumns(matrixView([[1, 2, 3]], 'demo'), [2, 0]).data) // => [3, 1]
  * ```
  */
@@ -235,7 +235,7 @@ export function takeColumns(m: MatrixView, cols: readonly number[]): MatrixView 
  * @throws OmaiError with code `shape` when the row counts differ.
  * @example
  * ```ts
- * import { hstackViews, matrixView } from 'omai-engine/learn'
+ * import { hstackViews, matrixView } from 'omai-engine/estimator'
  * Array.from(hstackViews([matrixView([[1]], 'a'), matrixView([[2, 3]], 'b')]).data) // => [1, 2, 3]
  * ```
  */
@@ -265,7 +265,7 @@ export function hstackViews(parts: readonly MatrixView[]): MatrixView {
  * @throws OmaiError with code `shape` for other shapes or lengths, `value` for non-finite entries.
  * @example
  * ```ts
- * import { targetVector } from 'omai-engine/learn'
+ * import { targetVector } from 'omai-engine/estimator'
  * Array.from(targetVector([[1], [2]], 'demo')) // => [1, 2]
  * targetVector([1, 2], 'demo', 3) // => throws shape
  * ```
@@ -300,7 +300,7 @@ export interface EncodedLabels {
  * @returns The classes and codes.
  * @example
  * ```ts
- * import { encodeLabels } from 'omai-engine/learn'
+ * import { encodeLabels } from 'omai-engine/estimator'
  * const e = encodeLabels([5, 2, 5], 'demo')
  * e.classes // => [2, 5]
  * Array.from(e.codes) // => [1, 0, 1]
@@ -323,7 +323,7 @@ export function encodeLabels(y: TensorLike, who: string, n?: number): EncodedLab
  * @throws OmaiError with code `value` for a label not among the classes.
  * @example
  * ```ts
- * import { codesFor } from 'omai-engine/learn'
+ * import { codesFor } from 'omai-engine/estimator'
  * Array.from(codesFor([5, 2], [2, 5], 'demo')) // => [1, 0]
  * codesFor([3], [2, 5], 'demo') // => throws value
  * ```
@@ -347,7 +347,7 @@ export function codesFor(y: TensorLike, classes: readonly number[], who: string)
  * @throws OmaiError with code `shape` for a wrong length, `value` for negative or non-finite weights.
  * @example
  * ```ts
- * import { sampleWeightsOf } from 'omai-engine/learn'
+ * import { sampleWeightsOf } from 'omai-engine/estimator'
  * Array.from(sampleWeightsOf(undefined, 2, 'demo')) // => [1, 1]
  * sampleWeightsOf([1, -1], 2, 'demo') // => throws value
  * ```
@@ -369,7 +369,7 @@ export function sampleWeightsOf(weights: TensorLike | undefined, n: number, who:
  * @returns The number of rows.
  * @example
  * ```ts
- * import { rowsOf } from 'omai-engine/learn'
+ * import { rowsOf } from 'omai-engine/estimator'
  * rowsOf([[1, 2], [3, 4], [5, 6]]) // => 3
  * ```
  */
@@ -389,7 +389,7 @@ export function rowsOf(x: TensorLike): number {
  * @throws OmaiError with code `shape` when they differ.
  * @example
  * ```ts
- * import { consistentLength } from 'omai-engine/learn'
+ * import { consistentLength } from 'omai-engine/estimator'
  * consistentLength('demo', { x: 3, y: 3 }) // => 3
  * consistentLength('demo', { x: 3, y: 2 }) // => throws shape
  * ```
@@ -422,7 +422,7 @@ export function consistentLength(who: string, lengths: Readonly<Record<string, n
  * @throws OmaiError with code `value` otherwise.
  * @example
  * ```ts
- * import { integerOption } from 'omai-engine/learn'
+ * import { integerOption } from 'omai-engine/estimator'
  * integerOption(3, 'nSplits', 'demo', 2) // => 3
  * integerOption(1.5, 'nSplits', 'demo') // => throws value
  * ```
@@ -446,7 +446,7 @@ export function integerOption(value: number, name: string, who: string, min = 1)
  * @throws OmaiError with code `value` otherwise.
  * @example
  * ```ts
- * import { fractionOption } from 'omai-engine/learn'
+ * import { fractionOption } from 'omai-engine/estimator'
  * fractionOption(0.1, 'alpha', 'demo') // => 0.1
  * fractionOption(1, 'alpha', 'demo') // => throws value
  * ```
@@ -467,7 +467,7 @@ export function fractionOption(value: number, name: string, who: string, lo = 0,
  * @returns The subset.
  * @example
  * ```ts
- * import { takeData } from 'omai-engine/learn'
+ * import { takeData } from 'omai-engine/estimator'
  * import { toArray } from 'omai-engine/tensor'
  * const d = takeData({ x: [[1], [2], [3]], y: [10, 20, 30] }, [2, 0])
  * toArray(d.y) // => [30, 10]

@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import { defineEstimator, NOTHING_TO_OBSERVE } from '../../estimator/bases/defined.ts'
+import type { LearnData } from '../../estimator/estimator.ts'
+import { rowsOf } from '../../estimator/validation.ts'
 import { key } from '../../random/index.ts'
 import { full, item, mean, toFlat } from '../../tensor/index.ts'
 import { type Algorithm, encodeState, policies, recorder, runAlgorithm } from '../../trace/index.ts'
-import { defineEstimator, NOTHING_TO_OBSERVE } from '../bases/defined.ts'
-import type { LearnData } from '../estimator.ts'
 import { pavaAlgorithm } from '../pava.ts'
-import { rowsOf } from '../validation.ts'
 import { bootstrap632, bootstrap632Algorithm } from './criteria.ts'
 import {
   type CrossValidateOptions,

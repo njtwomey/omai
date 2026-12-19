@@ -7,7 +7,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { type Chain, type ClustererAnswers, matrixView, observable } from '../learn/index.ts'
+import { type Chain, type ClustererAnswers, matrixView, observable } from '../estimator/index.ts'
 import { type Key, subsample, uniform } from '../random/index.ts'
 import { dict, int } from '../space/index.ts'
 import {

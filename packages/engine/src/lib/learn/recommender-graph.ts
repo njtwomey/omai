@@ -7,6 +7,14 @@
 
 import { valueAndGrad } from '../autodiff/index.ts'
 import { type Json, OmaiError, range } from '../base/index.ts'
+import {
+  NO_CHANNELS,
+  type NoAnswers,
+  type NoChannels,
+  type ObservableEstimator,
+  observable,
+} from '../estimator/bases/observable.ts'
+import type { LearnData } from '../estimator/estimator.ts'
 import { bpr } from '../losses/index.ts'
 import { gcnNorm } from '../nn/index.ts'
 import { fromCoo, spmm } from '../numerics/sparse/index.ts'
@@ -45,14 +53,6 @@ import {
   withRole,
 } from '../trace/index.ts'
 import { indices, logOf, noRows, pairsTaken, userOf, verbsOf } from './_recommender.ts'
-import {
-  NO_CHANNELS,
-  type NoAnswers,
-  type NoChannels,
-  type ObservableEstimator,
-  observable,
-} from './bases/observable.ts'
-import type { LearnData } from './estimator.ts'
 import type { RecommenderVerbs } from './recommender.ts'
 
 /** Who took what: pair `k` says that user `rows[k]` took item `cols[k]`. */

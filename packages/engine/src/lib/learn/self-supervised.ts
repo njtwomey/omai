@@ -12,6 +12,8 @@
 import { stopGradient } from '../autodiff/index.ts'
 import { OmaiError, range } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
+import type { RegressorAnswers, TransformerAnswers } from '../estimator/bases/observable.ts'
+import type { LearnData } from '../estimator/estimator.ts'
 import { cosineEmbedding, ntXent } from '../losses/index.ts'
 import {
   type ApplyContext,
@@ -79,7 +81,6 @@ import {
 } from '../trace/index.ts'
 import { described } from './_trainer-paths.ts'
 import { heldOut } from './bases/_trainer.ts'
-import type { RegressorAnswers, TransformerAnswers } from './bases/observable.ts'
 import {
   type NetworkSteps,
   type ObservableTrainerEstimator,
@@ -87,7 +88,6 @@ import {
   TRAINER_FIT,
   type TrainerFitChannels,
 } from './bases/observable-trainer.ts'
-import type { LearnData } from './estimator.ts'
 import { alignment, effectiveRank, uniformity } from './representation.ts'
 import { type ViewOfRows, viewMakers } from './views.ts'
 

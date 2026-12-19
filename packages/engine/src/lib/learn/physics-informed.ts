@@ -8,6 +8,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import type { RegressorAnswers } from '../estimator/bases/observable.ts'
 import { fieldDerivatives, initialConditionLoss, mse, pdeResidualLoss } from '../losses/index.ts'
 import { type FitPhase, Lambda, type Module, mlp, ReLU, Sequential, Tanh, type TrainState } from '../nn/index.ts'
 import { optimisers } from '../optim/index.ts'
@@ -42,7 +43,6 @@ import {
   valueTypes,
 } from '../trace/index.ts'
 import { described } from './_trainer-paths.ts'
-import type { RegressorAnswers } from './bases/observable.ts'
 import {
   type ObservableTrainerEstimator,
   observableTrainer,

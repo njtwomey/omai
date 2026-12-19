@@ -6,8 +6,8 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { type Chain, type ObservableEstimator, observable } from '../learn/bases/observable.ts'
-import type { LearnData } from '../learn/estimator.ts'
+import { type Chain, type ObservableEstimator, observable } from '../estimator/bases/observable.ts'
+import type { LearnData } from '../estimator/estimator.ts'
 import { cholesky, solveTriangular } from '../numerics/linalg/index.ts'
 import { lgamma } from '../numerics/special/index.ts'
 import { categorical, foldIn, type Key, permutation } from '../random/index.ts'

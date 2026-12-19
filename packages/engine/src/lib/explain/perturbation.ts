@@ -6,7 +6,7 @@
  */
 import { OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
-import { matrixView } from '../learn/validation.ts'
+import { matrixView } from '../estimator/validation.ts'
 import { foldIn, type Key, permutation, randint, uniform } from '../random/index.ts'
 import { type TensorLike, toFlat } from '../tensor/index.ts'
 import { baselineRows, targetOutputs } from './_outputs.ts'

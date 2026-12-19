@@ -6,7 +6,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { fromView, matrixView, type ObservableEstimator, type OutlierAnswers, observable } from '../learn/index.ts'
+import { fromView, matrixView, type ObservableEstimator, type OutlierAnswers, observable } from '../estimator/index.ts'
 import { dict, real } from '../space/index.ts'
 import {
   type KdeBandwidthChannels,

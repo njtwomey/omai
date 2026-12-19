@@ -1,6 +1,6 @@
 import { learnGolden, num, str } from '../../../testing/learn.ts'
+import type { Estimator, Fitted } from '../../estimator/estimator.ts'
 import type { Tensor } from '../../tensor/index.ts'
-import type { Estimator, Fitted } from '../estimator.ts'
 import {
   maxAbsScaler,
   minMaxScaler,

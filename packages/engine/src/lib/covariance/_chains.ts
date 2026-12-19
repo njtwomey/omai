@@ -1,6 +1,6 @@
 // Private: the squared Mahalanobis distance of a query under a fitted location and precision, as the steps of a chain.
 
-import { type Chain, matrixView } from '../learn/index.ts'
+import { type Chain, matrixView } from '../estimator/index.ts'
 import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
 import type { Step, Steps } from '../trace/index.ts'
 import { squaredDistances } from './_matrix.ts'

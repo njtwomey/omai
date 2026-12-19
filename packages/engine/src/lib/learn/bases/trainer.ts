@@ -11,6 +11,9 @@
  */
 
 import type { Json } from '../../base/index.ts'
+import type { IterativeSession, IterativeSessionOptions } from '../../estimator/bases/iterative.ts'
+import type { KindPath } from '../../estimator/bases/kinds.ts'
+import type { Estimator, EstimatorKind, Fitted, FittedFacts, LearnData, Verbs } from '../../estimator/estimator.ts'
 import type { Exposition } from '../../exposition/index.ts'
 import type { Callback, FitPhase, Module, Params, Readout, TrainState } from '../../nn/index.ts'
 import type { GradientTransformation, LearningRate } from '../../optim/index.ts'
@@ -18,10 +21,7 @@ import type { Key } from '../../random/index.ts'
 import type { DictSpace, SpaceValue } from '../../space/index.ts'
 import type { Value } from '../../tensor/index.ts'
 import type { Config, Contract, Method, Run, Subscription, TimingChoice } from '../../trace/index.ts'
-import type { Estimator, EstimatorKind, Fitted, FittedFacts, LearnData, Verbs } from '../estimator.ts'
 import type { LayerPath } from './_trainer.ts'
-import type { IterativeSession, IterativeSessionOptions } from './iterative.ts'
-import type { KindPath } from './kinds.ts'
 
 /** Data that arrives rather than sits: `draw(n, key)` gives `n` fresh rows, and a trainer draws what its budget needs. */
 export interface LearnStream {

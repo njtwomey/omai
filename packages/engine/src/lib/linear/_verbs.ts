@@ -4,7 +4,7 @@
  * generalised least-squares estimators of this folder share it. Prediction reads the model's query chain.
  */
 
-import { type LearnData, withDefaultScore } from '../learn/index.ts'
+import { type LearnData, withDefaultScore } from '../estimator/index.ts'
 import type { Tensor, TensorLike } from '../tensor/index.ts'
 
 /** What a fitted affine regressor offers. */

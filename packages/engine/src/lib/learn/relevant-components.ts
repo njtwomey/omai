@@ -8,6 +8,14 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import type { TransformerAnswers } from '../estimator/bases/observable.ts'
+import {
+  type DirectValue,
+  type ObservableDirectEstimator,
+  observableEstimator,
+} from '../estimator/bases/observable-direct.ts'
+import { requireTargets } from '../estimator/estimator.ts'
+import { fromView, matrixView, targetVector } from '../estimator/validation.ts'
 import { eigh } from '../numerics/linalg/index.ts'
 import { dict, real } from '../space/index.ts'
 import {
@@ -32,12 +40,8 @@ import {
   type Value,
 } from '../tensor/index.ts'
 import { type ChannelTable, onceChannel, valueTypes } from '../trace/index.ts'
-import type { TransformerAnswers } from './bases/observable.ts'
-import { type DirectValue, type ObservableDirectEstimator, observableEstimator } from './bases/observable-direct.ts'
 import { LINEAR_MAP_PREDICT, type LinearMapPredictChannels } from './channels.ts'
-import { requireTargets } from './estimator.ts'
 import { type LinearMapVerbs, mapReading } from './metric-learning.ts'
-import { fromView, matrixView, targetVector } from './validation.ts'
 
 const WHO = 'relevantComponentAnalysis'
 

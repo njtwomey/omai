@@ -2,12 +2,12 @@
 // a classifier built from per-class scores, the default score, and the algorithm that absorbs the training rows one per
 // step, which closed-form and memory-based learners use to give a session a meaning (the model on the first t rows).
 import { argmaxOf, logSumExpOf } from '../base/index.ts'
+import type { LearnData } from '../estimator/estimator.ts'
+import { type MatrixView, matrixView, rowsOf, takeData } from '../estimator/validation.ts'
 import { accuracyScore, r2Score } from '../metrics/index.ts'
 import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
 import { type Algorithm, channelSchema, type Step, type Steps } from '../trace/index.ts'
 import { type RowsCounterChannels, rowsCounterChannels } from './channels.ts'
-import type { LearnData } from './estimator.ts'
-import { type MatrixView, matrixView, rowsOf, takeData } from './validation.ts'
 
 /** The verbs every classifier built from class scores offers. */
 export interface ScoreClassifierVerbs {

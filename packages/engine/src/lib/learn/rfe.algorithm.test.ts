@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { defineEstimator, NOTHING_TO_OBSERVE } from '../estimator/bases/defined.ts'
+import { rowsOf } from '../estimator/validation.ts'
 import { key } from '../random/index.ts'
 import { full, sum, toFlat } from '../tensor/index.ts'
 import {
@@ -11,10 +13,8 @@ import {
   type TraceSchema,
   validateAgainstSchema,
 } from '../trace/index.ts'
-import { defineEstimator, NOTHING_TO_OBSERVE } from './bases/defined.ts'
 import { eliminationSchedules } from './feature-selection-options.ts'
 import { rfe, rfeAlgorithm, rfecv, rfecvAlgorithm } from './feature-selection-wrappers.ts'
-import { rowsOf } from './validation.ts'
 
 const viaJson = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T
 const policy = {

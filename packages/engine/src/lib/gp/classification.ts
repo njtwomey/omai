@@ -8,8 +8,6 @@
  */
 
 import { maxOf, minOf, OmaiError } from '../base/index.ts'
-import { type PosteriorGrid, posteriorGrid } from '../exposition/index.ts'
-import { hyperparameters, type Kernel, rbfKernel, scaleKernel, theta as thetaOf, withTheta } from '../kernels/index.ts'
 import {
   type Chain,
   type ClassifierAnswers,
@@ -20,7 +18,9 @@ import {
   observable,
   type PredictChain,
   targetVector,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
+import { type PosteriorGrid, posteriorGrid } from '../exposition/index.ts'
+import { hyperparameters, type Kernel, rbfKernel, scaleKernel, theta as thetaOf, withTheta } from '../kernels/index.ts'
 import { cholesky, choSolve, solveTriangular } from '../numerics/linalg/index.ts'
 import { gaussHermite } from '../numerics/quadrature/index.ts'
 import { erf, ndtr } from '../numerics/special/index.ts'

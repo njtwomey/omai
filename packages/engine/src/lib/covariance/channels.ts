@@ -8,7 +8,7 @@
  */
 
 import type { Json } from '../base/index.ts'
-import type { ObservableEstimator, OutlierAnswers, Verbs } from '../learn/index.ts'
+import type { ObservableEstimator, OutlierAnswers, Verbs } from '../estimator/index.ts'
 import type { Tensor } from '../tensor/index.ts'
 import {
   type ChannelTable,

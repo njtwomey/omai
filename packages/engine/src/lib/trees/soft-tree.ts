@@ -23,7 +23,7 @@ import {
   type RegressorAnswers,
   type Verbs,
   withDefaultScore,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
 import { type SlotState, type SmoothProblem, slotAlgorithm, smoothSolverConfig, smoothSolvers } from '../optim/index.ts'
 import { foldIn, type Key, normal } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'

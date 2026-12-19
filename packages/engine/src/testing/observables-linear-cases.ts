@@ -5,7 +5,7 @@
  * part of the public API: `lib/linear/observables.test.ts` reads it, with the exemptions beside it.
  */
 
-import { matrixView, targetVector } from '../lib/learn/validation.ts'
+import { matrixView, targetVector } from '../lib/estimator/validation.ts'
 import * as Lin from '../lib/linear/index.ts'
 import { key } from '../lib/random/index.ts'
 import {

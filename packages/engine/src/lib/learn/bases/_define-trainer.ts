@@ -7,6 +7,11 @@
 import { type Json, OmaiError } from '../../base/index.ts'
 import { resolveKey } from '../../context/index.ts'
 import { rowCount, type TabularData, take } from '../../data/index.ts'
+import { fitLogs } from '../../estimator/bases/_observed.ts'
+import { fittedSession, type IterativeSessionOptions } from '../../estimator/bases/iterative.ts'
+import { kindProbes } from '../../estimator/bases/kinds.ts'
+import type { FitOptions, Fitted, FittedFacts, LearnData, Verbs } from '../../estimator/estimator.ts'
+import { withInputRows } from '../../estimator/explained.ts'
 import type { Exposition } from '../../exposition/index.ts'
 import { fitAlgorithm, type Module, type Params, type TrainState } from '../../nn/index.ts'
 import { type LearningRate, schedules } from '../../optim/index.ts'
@@ -35,9 +40,6 @@ import {
   tensor,
   withBuildKey,
 } from '../../trace/index.ts'
-import type { FitOptions, Fitted, FittedFacts, LearnData, Verbs } from '../estimator.ts'
-import { withInputRows } from '../explained.ts'
-import { fitLogs } from './_observed.ts'
 import {
   curveLogs,
   curvesOf,
@@ -53,8 +55,6 @@ import {
   recordLayers,
   tabular,
 } from './_trainer.ts'
-import { fittedSession, type IterativeSessionOptions } from './iterative.ts'
-import { kindProbes } from './kinds.ts'
 import type {
   LearnStream,
   TrainerEstimator,

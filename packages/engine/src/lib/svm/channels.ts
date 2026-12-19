@@ -8,13 +8,13 @@
  */
 
 import type { Json } from '../base/index.ts'
+import type { FittedFacts, ObservableEstimator, Verbs } from '../estimator/index.ts'
 import {
   EXPANSION_PREDICT,
   type ExpansionPredictChannels,
   OUTPUTS_PREDICT,
   type OutputsPredictChannels,
 } from '../kernel-methods/index.ts'
-import type { FittedFacts, ObservableEstimator, Verbs } from '../learn/index.ts'
 import type { Tensor } from '../tensor/index.ts'
 import {
   type ChannelTable,

@@ -9,6 +9,15 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import {
+  type Chain,
+  encodeLabels,
+  type LearnData,
+  matrixView,
+  observable,
+  type PredictChain,
+  sampleWeightsOf,
+} from '../estimator/index.ts'
 import { marginRecord } from '../exposition/index.ts'
 import {
   type Kernel,
@@ -19,16 +28,7 @@ import {
   type ResolvedKernel,
   resolveKernel,
 } from '../kernels/index.ts'
-import {
-  type Chain,
-  encodeLabels,
-  type LearnData,
-  matrixView,
-  observable,
-  type PredictChain,
-  plattScaling,
-  sampleWeightsOf,
-} from '../learn/index.ts'
+import { plattScaling } from '../learn/index.ts'
 import { type SmoState, nuSvcDual as solveNuSvc, solverConfigOf, svcDual as solveSvc } from '../optim/index.ts'
 import { foldIn, type Key, key as makeKey, permutation } from '../random/index.ts'
 import { choice, dict, real, type SpaceValue } from '../space/index.ts'

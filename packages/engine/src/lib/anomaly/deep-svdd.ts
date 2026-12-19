@@ -8,7 +8,7 @@
 
 import { type Json, OmaiError } from '../base/index.ts'
 import { xy } from '../data/index.ts'
-import { type LearnData, matrixView } from '../learn/index.ts'
+import { type LearnData, matrixView } from '../estimator/index.ts'
 import {
   concreteTree,
   type FitObjective,

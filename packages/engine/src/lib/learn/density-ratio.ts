@@ -9,6 +9,8 @@
 
 import { type Json, maxOf, OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
+import { type CallOptions, type Estimator, requireVerb } from '../estimator/estimator.ts'
+import { fractionOption, fromView, integerOption, type MatrixView, matrixView } from '../estimator/validation.ts'
 import { ddot, dgemv, dnrm2, solve } from '../numerics/linalg/index.ts'
 import { declaredSolver, type SmoothProblem, smoothSolvers, type VectorParams } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
@@ -44,8 +46,6 @@ import {
 } from '../trace/index.ts'
 import { innerFitOptions, rbfGram, runOptionsFor, squaredDistances } from './_shared.ts'
 import { linearDiscriminant } from './discriminant.ts'
-import { type CallOptions, type Estimator, requireVerb } from './estimator.ts'
-import { fractionOption, fromView, integerOption, type MatrixView, matrixView } from './validation.ts'
 
 /** What every density-ratio estimator returns: the weights at the data and the fitted ratio as a function. */
 export interface DensityRatioResult {

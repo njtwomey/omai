@@ -6,7 +6,7 @@
 
 import { pca } from '../decomposition/index.ts'
 import { distanceMatrix } from '../distances/index.ts'
-import { matrixView } from '../learn/index.ts'
+import { matrixView } from '../estimator/index.ts'
 import { foldIn, type Key, randint } from '../random/index.ts'
 import { type Tensor, type TensorLike, toArray, toFlat } from '../tensor/index.ts'
 

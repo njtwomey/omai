@@ -12,8 +12,8 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { observable, type TransformerAnswers } from '../estimator/index.ts'
 import { componentsRecord } from '../exposition/index.ts'
-import { observable, type TransformerAnswers } from '../learn/index.ts'
 import { dnrm2 } from '../numerics/linalg/index.ts'
 import { foldIn, type Key } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'

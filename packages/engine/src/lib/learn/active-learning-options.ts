@@ -5,10 +5,10 @@
  * `union` space for controls, grids and tuners, and builds the measure from a configuration.
  */
 
+import { matrixView } from '../estimator/validation.ts'
 import { dict, type Option, type OptionTable, optionTable } from '../space/index.ts'
 import type { TensorLike } from '../tensor/index.ts'
 import { classMargin, leastConfidence, predictiveEntropy } from './active-learning.ts'
-import { matrixView } from './validation.ts'
 
 /** Uncertainty of each row of class probabilities `[n, k]`, in `[0, 1]`, larger meaning less certain. */
 export type UncertaintyMeasure = (proba: TensorLike) => number[]

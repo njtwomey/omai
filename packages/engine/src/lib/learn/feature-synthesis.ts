@@ -8,9 +8,9 @@
  */
 
 import { type Json, maxOf, minOf, OmaiError } from '../base/index.ts'
-import type { Estimator, LearnData } from './estimator.ts'
+import type { Estimator, LearnData } from '../estimator/estimator.ts'
+import { fromView } from '../estimator/validation.ts'
 import { crossValScore } from './model-selection/cross-validation.ts'
-import { fromView } from './validation.ts'
 
 /** A table of rows with numeric columns. A child table names the parent table and the column holding the parent row's index. */
 export interface EntityTable {
@@ -263,7 +263,7 @@ function correlation(a: ArrayLike<number>, b: ArrayLike<number>): number {
  * @example
  * ```ts
  * import { selectSynthesised } from 'omai-engine/learn'
- * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
  * import { asTensor, full, item, mean } from 'omai-engine/tensor'
  * const meanModel = defineEstimator({ name: 'mean', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: (d) => ({ m: item(mean(d.y as never)) }), methods: (p) => ({ predict: (x) => full([asTensor(x).shape[0] as number], p.m) }) }, {})
  * const f = { name: 'a', values: Float64Array.from([1, 2, 3, 4, 5, 6, 7, 8]), depth: 0, definition: 'a' }

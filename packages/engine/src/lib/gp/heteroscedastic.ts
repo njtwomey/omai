@@ -8,6 +8,15 @@
 import { OmaiError } from '../base/index.ts'
 import { type Distribution, normal } from '../dists/index.ts'
 import {
+  type Chain,
+  type LearnData,
+  matrixView,
+  type ObservableEstimator,
+  observable,
+  type RegressorAnswers,
+  targetVector,
+} from '../estimator/index.ts'
+import {
   type Kernel,
   rbfKernel,
   scaleKernel,
@@ -16,15 +25,6 @@ import {
   whiteNoiseKernel,
   withTheta,
 } from '../kernels/index.ts'
-import {
-  type Chain,
-  type LearnData,
-  matrixView,
-  type ObservableEstimator,
-  observable,
-  type RegressorAnswers,
-  targetVector,
-} from '../learn/index.ts'
 import { choleskyJitter, choSolve, solveTriangular } from '../numerics/linalg/index.ts'
 import { dict, int } from '../space/index.ts'
 import { medianHeuristic } from '../stats/tests/index.ts'

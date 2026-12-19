@@ -8,8 +8,8 @@
 import { maxOf, OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
 import type { DispersionFamily, Link, LinkName } from '../dists/families/index.ts'
+import { type LearnData, takeData } from '../estimator/index.ts'
 import type { CrossValidationCurve } from '../exposition/index.ts'
-import { type LearnData, takeData } from '../learn/index.ts'
 import { kFold, type Splitter, splitIndices } from '../learn/model-selection/index.ts'
 import type { Key } from '../random/index.ts'
 import {

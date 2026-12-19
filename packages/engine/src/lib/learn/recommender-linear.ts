@@ -6,6 +6,15 @@
  */
 
 import { type Json, OmaiError, range } from '../base/index.ts'
+import {
+  NO_CHANNELS,
+  type NoAnswers,
+  type NoChannels,
+  type ObservableEstimator,
+  observable,
+} from '../estimator/bases/observable.ts'
+import { type ObservableDirectEstimator, observableEstimator } from '../estimator/bases/observable-direct.ts'
+import type { Fitted, LearnData } from '../estimator/estimator.ts'
 import { inv } from '../numerics/linalg/index.ts'
 import { type LassoCoordinateDescentGramState, lassoCoordinateDescentGramAlgorithm } from '../optim/index.ts'
 import { dict, int, real } from '../space/index.ts'
@@ -45,15 +54,6 @@ import {
   withRole,
 } from '../trace/index.ts'
 import { type History, indices, logOf, noRows, takenMatrix, userOf, verbsOf } from './_recommender.ts'
-import {
-  NO_CHANNELS,
-  type NoAnswers,
-  type NoChannels,
-  type ObservableEstimator,
-  observable,
-} from './bases/observable.ts'
-import { type ObservableDirectEstimator, observableEstimator } from './bases/observable-direct.ts'
-import type { Fitted, LearnData } from './estimator.ts'
 import type { RecommenderVerbs } from './recommender.ts'
 
 /** The fitted parameters of {@link easeRecommender} and {@link slimRecommender}. */

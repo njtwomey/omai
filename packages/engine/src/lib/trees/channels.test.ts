@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest'
 import { type ChannelRow, describeChannels } from '../../testing/channels.ts'
 import { indexedMethods } from '../../testing/observables.ts'
-import type { LearnData } from '../learn/index.ts'
+import type { LearnData } from '../estimator/index.ts'
 import { key, normal } from '../random/index.ts'
 import { arange, greater, mod, mul, reshape, stack, type Tensor, toArray, toFlat } from '../tensor/index.ts'
 import * as trees from './index.ts'

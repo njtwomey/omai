@@ -40,7 +40,7 @@ import type { KindPath } from './kinds.ts'
  *
  * @example
  * ```ts
- * import type { IterativePath } from 'omai-engine/learn'
+ * import type { IterativePath } from 'omai-engine/estimator'
  * type P = IterativePath<'tree/split'>   // 'tree/split' | 'fit/iteration/end' | 'model/params' | ... | `solver/${string}`
  * ```
  */
@@ -177,7 +177,7 @@ export interface IterativeEstimator<
  * @returns The session with `fittedAt`.
  * @example
  * ```ts
- * import { fittedSession } from 'omai-engine/learn'
+ * import { fittedSession } from 'omai-engine/estimator'
  * import { defineMethod, session } from 'omai-engine/trace'
  * import { dict } from 'omai-engine/space'
  * const m = defineMethod({

@@ -10,7 +10,6 @@ import { OmaiError } from '../base/index.ts'
 import type { DispersionFamily, Link, LinkName } from '../dists/families/index.ts'
 import type { Distribution } from '../dists/index.ts'
 import { families } from '../dists/index.ts'
-import { type CoefficientTable, coefficientTable, type Exposition } from '../exposition/index.ts'
 import {
   type Chain,
   ExplainedEstimatorClass,
@@ -26,7 +25,8 @@ import {
   observableExplained,
   type PredictChain,
   takeColumns,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
+import { type CoefficientTable, coefficientTable, type Exposition } from '../exposition/index.ts'
 import { glmSolvers, nnls, writeSolverRecord } from '../optim/index.ts'
 import { bool, choice, dict, real, type Space, type SpaceValue } from '../space/index.ts'
 import {

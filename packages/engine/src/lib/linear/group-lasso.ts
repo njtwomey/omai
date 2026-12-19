@@ -15,7 +15,7 @@ import {
   type RegressorAnswers,
   sampleWeightsOf,
   withDefaultScore,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
 import { ddot, dgemm, dgemv, dsyev } from '../numerics/linalg/index.ts'
 import { proxGroupLasso } from '../optim/index.ts'
 import { dict, real } from '../space/index.ts'

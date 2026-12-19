@@ -1,5 +1,5 @@
 import { goldenSuite } from '../../testing/suite.ts'
-import type { Estimator, Fitted, LearnData } from '../learn/index.ts'
+import type { Estimator, Fitted, LearnData } from '../estimator/index.ts'
 import { lstsq } from '../numerics/linalg/index.ts'
 import { asTensor, fromStorage, type Tensor, type TensorLike, tensor, toFlat } from '../tensor/index.ts'
 import { exponentiatedGradientReduction, gridReduction, type ReductionConstraint } from './in-processing.ts'

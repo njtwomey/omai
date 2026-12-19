@@ -8,12 +8,12 @@
 
 import { OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
+import { type DefinedEstimator, defineEstimator, NOTHING_TO_OBSERVE } from '../estimator/bases/defined.ts'
+import { requireTargets } from '../estimator/estimator.ts'
+import { encodeLabels, rowsOf, sampleWeightsOf, targetVector } from '../estimator/validation.ts'
 import { categorical, type Key, randint } from '../random/index.ts'
 import { choice, dict, real } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
-import { type DefinedEstimator, defineEstimator, NOTHING_TO_OBSERVE } from './bases/defined.ts'
-import { requireTargets } from './estimator.ts'
-import { encodeLabels, rowsOf, sampleWeightsOf, targetVector } from './validation.ts'
 
 /** How {@link dummyClassifier} predicts: see its documentation. */
 export type DummyClassifierStrategy = 'prior' | 'most_frequent' | 'stratified' | 'uniform' | 'constant'

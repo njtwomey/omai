@@ -9,7 +9,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
-import { type LearnData, matrixView } from '../learn/index.ts'
+import { type LearnData, matrixView } from '../estimator/index.ts'
 import { foldIn, type Key, uniform } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import {

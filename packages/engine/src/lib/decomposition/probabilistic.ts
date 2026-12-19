@@ -6,7 +6,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { type Chain, type LearnData, matrixView, observable, type PredictChain } from '../learn/index.ts'
+import { type Chain, type LearnData, matrixView, observable, type PredictChain } from '../estimator/index.ts'
 import { linalg } from '../numerics/index.ts'
 import { choice, dict, int } from '../space/index.ts'
 import {

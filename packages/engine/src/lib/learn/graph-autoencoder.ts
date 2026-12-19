@@ -11,6 +11,8 @@
 
 import { valueAndGrad } from '../autodiff/index.ts'
 import { type Json, OmaiError } from '../base/index.ts'
+import { type ObservableEstimator, observable } from '../estimator/bases/observable.ts'
+import { type LearnData, requireTargets, type Verbs } from '../estimator/estimator.ts'
 import { fromAdjacency, type LinkExamples, splitEdges } from '../graph/index.ts'
 import { rocAucScore } from '../metrics/index.ts'
 import { GCNConv, type Params, relu } from '../nn/index.ts'
@@ -61,8 +63,6 @@ import {
   type TensorSteps,
   valueTypes,
 } from '../trace/index.ts'
-import { type ObservableEstimator, observable } from './bases/observable.ts'
-import { type LearnData, requireTargets, type Verbs } from './estimator.ts'
 
 /** The hyperparameters of {@link graphAutoencoder}. */
 export interface GraphAutoencoderHyper {

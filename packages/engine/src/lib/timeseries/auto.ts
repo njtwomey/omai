@@ -13,7 +13,7 @@ import {
   type NoChannels,
   type ObservableEstimator,
   observable,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
 import { bool, choice, dict, int } from '../space/index.ts'
 import { kpss } from '../stats/tests/index.ts'
 import type { TensorLike } from '../tensor/index.ts'

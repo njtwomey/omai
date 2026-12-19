@@ -15,6 +15,16 @@ import {
   distanceAliases,
   pairwiseDistances,
 } from '../distances/index.ts'
+import type { FittedFacts, LearnData, Verbs } from '../estimator/estimator.ts'
+import {
+  type Chain,
+  type ClassifierAnswers,
+  type ObservableEstimator,
+  observable,
+  type PredictChain,
+  type RegressorAnswers,
+} from '../estimator/index.ts'
+import { encodeLabels, type MatrixView, matrixView, rowsOf, targetVector } from '../estimator/validation.ts'
 import { inv } from '../numerics/linalg/index.ts'
 import { ballTree, kdTree, nearestColumns, type SpatialTree } from '../numerics/spatial/index.ts'
 import { choice, type DictSpace, dict, int, real } from '../space/index.ts'
@@ -39,17 +49,7 @@ import {
   r2Of,
   rowsAlgorithm,
 } from './_classify.ts'
-import {
-  type Chain,
-  type ClassifierAnswers,
-  type ObservableEstimator,
-  observable,
-  type PredictChain,
-  type RegressorAnswers,
-} from './bases/index.ts'
 import { CENTROID_PREDICT, type CentroidPredictChannels, ROWS_FIT, type RowsFitChannels } from './channels.ts'
-import type { FittedFacts, LearnData, Verbs } from './estimator.ts'
-import { encodeLabels, type MatrixView, matrixView, rowsOf, targetVector } from './validation.ts'
 
 /** How a neighbour's vote or value is weighted. */
 export type NeighbourWeighting = 'uniform' | 'distance'

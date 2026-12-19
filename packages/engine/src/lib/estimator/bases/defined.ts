@@ -33,7 +33,7 @@ export interface NothingToObserve {
  *
  * @example
  * ```ts
- * import { NOTHING_TO_OBSERVE } from 'omai-engine/learn'
+ * import { NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
  * Object.keys(NOTHING_TO_OBSERVE.fit).length // => 0
  * ```
  */
@@ -52,7 +52,7 @@ export type VerbAnswers<V> = (V extends { readonly predict: unknown } ? { readon
  * @returns The chain.
  * @example
  * ```ts
- * import { verbChain } from 'omai-engine/learn'
+ * import { verbChain } from 'omai-engine/estimator'
  * import { asTensor, mul, toFlat } from 'omai-engine/tensor'
  * import { steps } from 'omai-engine/trace'
  * const chain = verbChain({ transform: (x) => mul(asTensor(x), 2) })
@@ -131,7 +131,7 @@ function particular<H extends Hyper, P extends Json, V extends Verbs & FittedFac
  * @index function Build an estimator with nothing to observe from a spec.
  * @example
  * ```ts
- * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
  * import { full, mean, item, toFlat } from 'omai-engine/tensor'
  * const meanRegressor = defineEstimator(
  *   {
@@ -171,7 +171,7 @@ export function defineEstimator<H extends Hyper, P extends Json, V extends Verbs
  * @index function Build an estimator with nothing to observe whose fits carry records.
  * @example
  * ```ts
- * import { defineExplainedEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
+ * import { defineExplainedEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
  * import { coefficientTable } from 'omai-engine/exposition'
  * import { full, item, mean } from 'omai-engine/tensor'
  * const meanRegressor = defineExplainedEstimator(

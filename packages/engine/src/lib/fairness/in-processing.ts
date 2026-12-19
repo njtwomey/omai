@@ -7,7 +7,7 @@
 
 import { maxOf, minOf, OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
-import { type Estimator, type Fitted, type Hyper, requireVerb } from '../learn/index.ts'
+import { type Estimator, type Fitted, type Hyper, requireVerb } from '../estimator/index.ts'
 import { ddot } from '../numerics/linalg/index.ts'
 import { linprog } from '../optim/index.ts'
 import { foldIn, type Key } from '../random/index.ts'
@@ -637,7 +637,7 @@ function exponentiatedGradientRun<F extends Fitted>(
  * @example
  * ```ts
  * import { exponentiatedGradientAlgorithm } from 'omai-engine/fairness'
- * import { defineEstimator, matrixView, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
+ * import { defineEstimator, matrixView, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
  * import { runAlgorithm } from 'omai-engine/trace'
  * import { asTensor } from 'omai-engine/tensor'
  * const stump = defineEstimator({
@@ -679,7 +679,7 @@ export function exponentiatedGradientAlgorithm(
  * @example
  * ```ts
  * import { exponentiatedGradientReduction } from 'omai-engine/fairness'
- * import { defineEstimator, matrixView, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
+ * import { defineEstimator, matrixView, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
  * import { asTensor } from 'omai-engine/tensor'
  * // A stump on the first feature: the simplest classifier an estimator can be.
  * const stump = defineEstimator({
@@ -898,7 +898,7 @@ function gridReductionRun<F extends Fitted>(
  * @example
  * ```ts
  * import { gridReductionAlgorithm } from 'omai-engine/fairness'
- * import { defineEstimator, matrixView, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
+ * import { defineEstimator, matrixView, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
  * import { runAlgorithm } from 'omai-engine/trace'
  * import { asTensor } from 'omai-engine/tensor'
  * const stump = defineEstimator({
@@ -937,7 +937,7 @@ export function gridReductionAlgorithm(
  * @example
  * ```ts
  * import { gridReduction } from 'omai-engine/fairness'
- * import { defineEstimator, matrixView, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
+ * import { defineEstimator, matrixView, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
  * import { asTensor } from 'omai-engine/tensor'
  * // A stump on the first feature: the simplest classifier an estimator can be.
  * const stump = defineEstimator({

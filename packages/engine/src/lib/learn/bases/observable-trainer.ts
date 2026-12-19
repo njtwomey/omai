@@ -12,6 +12,27 @@
 
 import { type Json, OmaiError } from '../../base/index.ts'
 import {
+  answering,
+  answeringSession,
+  cached,
+  EMPTY_RUN,
+  fitChoice,
+  listing,
+  queries,
+  withStandard,
+} from '../../estimator/bases/_observed.ts'
+import type { IterativeSessionOptions } from '../../estimator/bases/iterative.ts'
+import type {
+  ChannelListing,
+  ModelChannels,
+  NoChannels,
+  ObservableSession,
+  ObservableValue,
+  PredictChain,
+  WrittenChoices,
+} from '../../estimator/bases/observable.ts'
+import type { FitOptions, FittedFacts, LearnData, Verbs } from '../../estimator/estimator.ts'
+import {
   activationLogger,
   type Callback,
   gradNormLogger,
@@ -40,29 +61,8 @@ import {
   stepChannels,
   valueTypes,
 } from '../../trace/index.ts'
-import type { FitOptions, FittedFacts, LearnData, Verbs } from '../estimator.ts'
 import { defineTrainer } from './_define-trainer.ts'
-import {
-  answering,
-  answeringSession,
-  cached,
-  EMPTY_RUN,
-  fitChoice,
-  listing,
-  queries,
-  withStandard,
-} from './_observed.ts'
 import { curveLogs, networkVerbs } from './_trainer.ts'
-import type { IterativeSessionOptions } from './iterative.ts'
-import type {
-  ChannelListing,
-  ModelChannels,
-  NoChannels,
-  ObservableSession,
-  ObservableValue,
-  PredictChain,
-  WrittenChoices,
-} from './observable.ts'
 import type { TrainerEstimator, TrainerFitted, TrainerParams, TrainerParticular, TrainerPath } from './trainer.ts'
 
 /**

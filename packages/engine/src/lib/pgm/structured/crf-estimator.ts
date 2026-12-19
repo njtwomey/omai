@@ -17,7 +17,6 @@
  */
 
 import { type Json, OmaiError } from '../../base/index.ts'
-import type { Exposition } from '../../exposition/index.ts'
 import {
   type Chain,
   type ChannelListing,
@@ -34,7 +33,8 @@ import {
   type SerialisedFitted,
   type Verbs,
   type WrittenChoices,
-} from '../../learn/index.ts'
+} from '../../estimator/index.ts'
+import type { Exposition } from '../../exposition/index.ts'
 import {
   familySolvers,
   owlqnMode,

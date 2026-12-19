@@ -8,6 +8,16 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import {
+  type Chain,
+  type LearnData,
+  matrixView,
+  observable,
+  type PredictChain,
+  type RegressorAnswers,
+  sampleWeightsOf,
+  targetVector,
+} from '../estimator/index.ts'
 import { marginRecord } from '../exposition/index.ts'
 import { type ExpansionPredictChannels, expansionSteps } from '../kernel-methods/index.ts'
 import {
@@ -19,16 +29,6 @@ import {
   type ResolvedKernel,
   resolveKernel,
 } from '../kernels/index.ts'
-import {
-  type Chain,
-  type LearnData,
-  matrixView,
-  observable,
-  type PredictChain,
-  type RegressorAnswers,
-  sampleWeightsOf,
-  targetVector,
-} from '../learn/index.ts'
 import { type SmoState, solverConfigOf } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
 import { key as makeKey } from '../random/index.ts'

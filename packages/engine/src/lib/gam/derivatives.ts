@@ -7,7 +7,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { matrixView } from '../learn/index.ts'
+import { matrixView } from '../estimator/index.ts'
 import type { TensorLike } from '../tensor/index.ts'
 import { type Band, type BandOptions, bandFromDesign, type GamFitContext } from './inference.ts'
 

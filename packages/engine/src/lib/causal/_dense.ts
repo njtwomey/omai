@@ -3,7 +3,7 @@
 // distribution functions, and the small row and column selections the estimators share. Nothing here is exported
 // from the domain.
 import { OmaiError } from '../base/index.ts'
-import { matrixView, targetVector } from '../learn/validation.ts'
+import { matrixView, targetVector } from '../estimator/validation.ts'
 import { dgesv, weightedGram } from '../numerics/linalg/index.ts'
 import { betainc, chdtrc, fdtrc, ndtr, ndtri, stdtr, stdtrit } from '../numerics/special/index.ts'
 import { primalOf, type TensorLike, toFlat } from '../tensor/index.ts'

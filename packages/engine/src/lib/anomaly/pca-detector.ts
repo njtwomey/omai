@@ -19,7 +19,7 @@ import {
   type ObservableDirectEstimator,
   type OutlierAnswers,
   observableEstimator,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
 import { svd } from '../numerics/linalg/index.ts'
 import { ndtri } from '../numerics/special/index.ts'
 import { dict, real } from '../space/index.ts'

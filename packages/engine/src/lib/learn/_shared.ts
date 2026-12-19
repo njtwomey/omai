@@ -1,11 +1,11 @@
 // Helpers shared by the learn modules (not exported from the domain).
 import { OmaiError } from '../base/index.ts'
+import type { FitOptions } from '../estimator/estimator.ts'
+import { fitRunOptions } from '../estimator/explained.ts'
+import type { MatrixView } from '../estimator/validation.ts'
 import { dgemm } from '../numerics/linalg/index.ts'
 import type { Key } from '../random/index.ts'
 import type { RunOptions } from '../trace/index.ts'
-import type { FitOptions } from './estimator.ts'
-import { fitRunOptions } from './explained.ts'
-import type { MatrixView } from './validation.ts'
 
 const EPS = Number.EPSILON
 

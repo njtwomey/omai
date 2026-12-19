@@ -7,13 +7,13 @@
 import type { Config, ForkOptions, Session } from '../../trace/index.ts'
 
 /**
- * What a fork of a session may change: the `ForkOptions` of `Session.fork` under the name the learn bases have always
+ * What a fork of a session may change: the `ForkOptions` of `Session.fork` under the name the estimator bases have always
  * given it. The bases pass the options on to the session they wrap, so a fork of an estimator's session is asked as any
  * session's is.
  *
  * @example
  * ```ts
- * import type { SessionForkOptions } from 'omai-engine/learn'
+ * import type { SessionForkOptions } from 'omai-engine/estimator'
  * const options: SessionForkOptions<{ readonly i: number }> = { seed: 3, edit: (state) => ({ ...state, i: 0 }) }
  * options.seed // => 3
  * ```

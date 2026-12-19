@@ -10,6 +10,23 @@
  */
 
 import { argmaxOf, type Json, maxOf, minOf, OmaiError } from '../base/index.ts'
+import {
+  type Chain,
+  type ClassifierAnswers,
+  type ObservableEstimator,
+  observable,
+  type PredictChain,
+} from '../estimator/bases/observable.ts'
+import {
+  type Estimator,
+  type Fitted,
+  type Holding,
+  holding,
+  type LearnData,
+  requireTargets,
+  requireVerb,
+} from '../estimator/estimator.ts'
+import { fromView, type MatrixView, matrixView, takeColumns, takeData, takeRows } from '../estimator/validation.ts'
 import { type KernelChoice, kernelMatrix, kernelSpace, type ResolvedKernel, resolveKernel } from '../kernels/index.ts'
 import { dgemm, solve } from '../numerics/linalg/index.ts'
 import { kNearest } from '../numerics/spatial/index.ts'
@@ -69,13 +86,6 @@ import { accuracyOf, r2Of } from './_classify.ts'
 import { augmented, softmaxLinearChain } from './_linear-softmax.ts'
 import { BROKEN_BASE, brokenFit, confidence, predicted } from './_staged.ts'
 import {
-  type Chain,
-  type ClassifierAnswers,
-  type ObservableEstimator,
-  observable,
-  type PredictChain,
-} from './bases/observable.ts'
-import {
   CO_TRAINING_FIT,
   CO_TRAINING_PREDICT,
   type CoTrainingChannels,
@@ -115,16 +125,6 @@ import {
   type TriTrainingPredictChannels,
   triTrainingChannels,
 } from './channels.ts'
-import {
-  type Estimator,
-  type Fitted,
-  type Holding,
-  holding,
-  type LearnData,
-  requireTargets,
-  requireVerb,
-} from './estimator.ts'
-import { fromView, type MatrixView, matrixView, takeColumns, takeData, takeRows } from './validation.ts'
 
 /** The label that marks an unlabelled row of a classification target. */
 export const UNLABELLED = -1

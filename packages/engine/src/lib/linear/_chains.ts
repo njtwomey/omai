@@ -3,7 +3,7 @@
  * the answers, each computed once and only when asked for. The verbs of a fitted model read the same steps as `query`.
  */
 
-import { type Chain, type MatrixView, matrixView, type RegressorAnswers } from '../learn/index.ts'
+import { type Chain, type MatrixView, matrixView, type RegressorAnswers } from '../estimator/index.ts'
 import { expandDims, fromStorage, mul, type Tensor, type TensorLike } from '../tensor/index.ts'
 import type { Step, Steps } from '../trace/index.ts'
 import type { LinearPredictChannels, OutputsPredictChannels, StdPredictChannels } from './channels.ts'

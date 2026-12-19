@@ -6,7 +6,6 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { gramGradient, type Kernel, rbfKernel, scaleKernel, theta as thetaOf, withTheta } from '../kernels/index.ts'
 import {
   type Chain,
   type LearnData,
@@ -15,7 +14,8 @@ import {
   observable,
   type RegressorAnswers,
   targetVector,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
+import { gramGradient, type Kernel, rbfKernel, scaleKernel, theta as thetaOf, withTheta } from '../kernels/index.ts'
 import { choInverse, choleskyJitter, choSolve, solveTriangular } from '../numerics/linalg/index.ts'
 import { foldIn, uniform } from '../random/index.ts'
 import { dict, int } from '../space/index.ts'

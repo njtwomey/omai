@@ -5,8 +5,8 @@
  */
 import { OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
-import type { LearnData } from '../learn/estimator.ts'
-import { matrixView, targetVector } from '../learn/validation.ts'
+import type { LearnData } from '../estimator/estimator.ts'
+import { matrixView, targetVector } from '../estimator/validation.ts'
 import { lassoCoordinateDescent } from '../optim/index.ts'
 import { foldIn, type Key, subsample, uniform } from '../random/index.ts'
 import { asTensor, fromStorage, type TensorLike, toFlat } from '../tensor/index.ts'

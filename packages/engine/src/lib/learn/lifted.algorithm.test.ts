@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { gaussianNB } from '../../testing/learn.ts'
+import { defineEstimator, NOTHING_TO_OBSERVE } from '../estimator/bases/defined.ts'
+import { rowsOf } from '../estimator/validation.ts'
 import { full, item, mean } from '../tensor/index.ts'
 import { encodeState, policies, recorder, runAlgorithm } from '../trace/index.ts'
 import { streamUncertainties } from './active-learning-options.ts'
-import { defineEstimator, NOTHING_TO_OBSERVE } from './bases/defined.ts'
 import {
   adaptiveConformalAlgorithm,
   adaptiveConformalInference,
@@ -13,7 +14,6 @@ import {
 } from './conformal.ts'
 import { scoreMemories } from './conformal-options.ts'
 import { streamActiveLearning, streamActiveLearningAlgorithm } from './stream-active-learning.ts'
-import { rowsOf } from './validation.ts'
 
 const viaJson = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T
 const policy = {

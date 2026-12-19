@@ -6,7 +6,6 @@
 
 import { meanOf, OmaiError, quantilesOf, varianceOf } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
-import { runOptionsFor } from '../learn/_shared.ts'
 import {
   type CallOptions,
   type Estimator,
@@ -14,8 +13,7 @@ import {
   type Fitted,
   type LearnData,
   requireTargets,
-} from '../learn/estimator.ts'
-import { type Scoring, scorersOf } from '../learn/scoring.ts'
+} from '../estimator/estimator.ts'
 import {
   columnOf,
   fromView,
@@ -24,7 +22,9 @@ import {
   sampleWeightsOf,
   takeColumns,
   takeRows,
-} from '../learn/validation.ts'
+} from '../estimator/validation.ts'
+import { runOptionsFor } from '../learn/_shared.ts'
+import { type Scoring, scorersOf } from '../learn/scoring.ts'
 import { foldIn, permutation, subsample } from '../random/index.ts'
 import { arange, div, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
@@ -885,7 +885,7 @@ export interface DropColumnResult {
  * @example
  * ```ts
  * import { dropColumnImportance } from 'omai-engine/explain'
- * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
  * import { tensor } from 'omai-engine/tensor'
  * // Predicts the first column (0 when it is dropped).
  * const firstOrZero = defineEstimator({ name: 'first', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: () => ({ predict: (x) => tensor(x.map((row) => row[0] ?? 0)) }) }, {})

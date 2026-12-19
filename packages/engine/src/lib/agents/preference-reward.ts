@@ -8,7 +8,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
-import { type LearnData, type ObservableEstimator, observable } from '../learn/index.ts'
+import { type LearnData, type ObservableEstimator, observable } from '../estimator/index.ts'
 import { cholesky, solve } from '../numerics/linalg/index.ts'
 import {
   analyticObjective,

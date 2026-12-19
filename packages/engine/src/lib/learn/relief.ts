@@ -8,6 +8,7 @@
 
 import { type Json, maxOf, OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
+import { encodeLabels, matrixView } from '../estimator/validation.ts'
 import { type Key, permutation, randint } from '../random/index.ts'
 import { type TensorLike, toFlat } from '../tensor/index.ts'
 import {
@@ -21,7 +22,6 @@ import {
   type TensorSteps,
   withRole,
 } from '../trace/index.ts'
-import { encodeLabels, matrixView } from './validation.ts'
 
 /** Options of {@link reliefAlgorithm} and {@link relief}. */
 export interface ReliefOptions {

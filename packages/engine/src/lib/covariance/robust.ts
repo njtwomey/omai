@@ -19,7 +19,7 @@ import {
   matrixView,
   type ObservableEstimator,
   observable,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
 import { linalg } from '../numerics/index.ts'
 import { foldIn, type Key, keys, permutation } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'

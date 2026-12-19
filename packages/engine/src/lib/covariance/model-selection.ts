@@ -8,8 +8,8 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { ExplainedEstimatorClass, type Fitted, type LearnData, observable } from '../estimator/index.ts'
 import { type Exposition, importances } from '../exposition/index.ts'
-import { ExplainedEstimatorClass, type Fitted, type LearnData, observable } from '../learn/index.ts'
 import { linalg } from '../numerics/index.ts'
 import { type Key, permutation } from '../random/index.ts'
 import { dict, int } from '../space/index.ts'

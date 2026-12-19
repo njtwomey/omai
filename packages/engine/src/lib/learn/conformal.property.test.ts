@@ -1,6 +1,7 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { leastSquares } from '../../testing/learn.ts'
+import type { Fitted } from '../estimator/estimator.ts'
 import { foldIn, key, normal, uniform } from '../random/index.ts'
 import { fromStorage, toFlat } from '../tensor/index.ts'
 import {
@@ -11,7 +12,6 @@ import {
   splitConformalClassifier,
   splitConformalRegressor,
 } from './conformal.ts'
-import type { Fitted } from './estimator.ts'
 
 function regressionData(seed: number, n: number) {
   const z = toFlat(normal(key(seed), [n, 2]))

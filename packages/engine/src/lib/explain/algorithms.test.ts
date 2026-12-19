@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { defineEstimator, type Fitted, type LearnData, NOTHING_TO_OBSERVE, rowsOf } from '../learn/index.ts'
+import { defineEstimator, type Fitted, type LearnData, NOTHING_TO_OBSERVE, rowsOf } from '../estimator/index.ts'
 import { key } from '../random/index.ts'
 import {
   asTensor,

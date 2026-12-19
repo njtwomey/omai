@@ -8,7 +8,7 @@
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
-import type { LearnData } from '../learn/estimator.ts'
+import type { LearnData } from '../estimator/estimator.ts'
 import { fromStorage } from '../tensor/index.ts'
 import {
   type Algorithm,

@@ -16,6 +16,13 @@
 import { valueAndGrad } from '../autodiff/index.ts'
 import { OmaiError } from '../base/index.ts'
 import { odeSolver } from '../dynamics/ode/index.ts'
+import {
+  type Chain,
+  type ObservableEstimator,
+  observable,
+  type RegressorAnswers,
+} from '../estimator/bases/observable.ts'
+import { matrixView } from '../estimator/validation.ts'
 import { mixtureDensityNll } from '../losses/index.ts'
 import { adam, applyUpdates, chain as chainOptimisers, clipByGlobalNorm, globalNorm } from '../optim/index.ts'
 import { foldIn, type Key, permutation, uniform } from '../random/index.ts'
@@ -76,8 +83,6 @@ import {
   valueTypes,
   withRole,
 } from '../trace/index.ts'
-import { type Chain, type ObservableEstimator, observable, type RegressorAnswers } from './bases/observable.ts'
-import { matrixView } from './validation.ts'
 
 const WHO = 'svfm'
 

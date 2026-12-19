@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { gaussianNB } from '../../testing/learn.ts'
+import { requireVerb } from '../estimator/estimator.ts'
 import { foldIn, key, normal, uniform } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
 import { runAlgorithm } from '../trace/index.ts'
-import { requireVerb } from './estimator.ts'
 import { adjustPriors, blackBoxShiftEstimate, emPriorAdjustment, emPriorAdjustmentAlgorithm } from './shift.ts'
 
 /** n rows of a one-dimensional two-class problem, class means 0 and 2, unit variance, with the given class-1 share. */

@@ -8,7 +8,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { type DistanceAlias, type DistanceName, distanceMatrix } from '../distances/index.ts'
-import { type ClustererAnswers, type MatrixView, matrixView, observable } from '../learn/index.ts'
+import { type ClustererAnswers, type MatrixView, matrixView, observable } from '../estimator/index.ts'
 import { foldIn, type Key, subsample } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import {

@@ -9,6 +9,13 @@
 
 import { valueAndGrad } from '../autodiff/index.ts'
 import { OmaiError } from '../base/index.ts'
+import {
+  type Chain,
+  type ObservableEstimator,
+  observable,
+  type TransformerAnswers,
+} from '../estimator/bases/observable.ts'
+import { matrixView } from '../estimator/validation.ts'
 import { clipLoss, sigmoidContrastive } from '../losses/index.ts'
 import { type Functional, functional, mlp, type Params as NetworkParams } from '../nn/index.ts'
 import { adam, applyUpdates, chain as chainOptimisers, globalNorm } from '../optim/index.ts'
@@ -53,8 +60,6 @@ import {
   type TensorSteps,
   valueTypes,
 } from '../trace/index.ts'
-import { type Chain, type ObservableEstimator, observable, type TransformerAnswers } from './bases/observable.ts'
-import { matrixView } from './validation.ts'
 
 const WHO = 'contrastiveDualEncoder'
 

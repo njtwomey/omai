@@ -6,7 +6,6 @@
 
 import { OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
-import { fromAdjacency } from '../graph/index.ts'
 import {
   type Chain,
   type LearnData,
@@ -17,7 +16,8 @@ import {
   steppedEstimator,
   type TransformerAnswers,
   timedSteps,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
+import { fromAdjacency } from '../graph/index.ts'
 import { asTensor, fromStorage, type Tensor, type TensorLike, take, toArray, toFlat } from '../tensor/index.ts'
 import {
   type ChannelTable,

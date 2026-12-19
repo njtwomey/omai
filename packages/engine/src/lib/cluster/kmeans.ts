@@ -15,7 +15,7 @@ import {
   observable,
   type PredictChain,
   type TransformerAnswers,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
 import { kmeansCodebook } from '../numerics/spatial/index.ts'
 import { type Key, subsample, uniform } from '../random/index.ts'
 import { dict } from '../space/index.ts'

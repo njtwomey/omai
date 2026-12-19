@@ -9,6 +9,7 @@
 import { graphRecord, stackGraphs, xy } from '../lib/data/index.ts'
 import { normal as gaussian } from '../lib/dists/index.ts'
 import { heatProblem, poissonProblem } from '../lib/dynamics/pde/index.ts'
+import type { LearnData } from '../lib/estimator/index.ts'
 import { adjacencyMatrix, barbellGraph } from '../lib/graph/index.ts'
 import * as Learn from '../lib/learn/index.ts'
 import * as Sel from '../lib/learn/model-selection/index.ts'
@@ -193,8 +194,8 @@ const yImbalanced = where(equal(mod(i, 4), 0), 1, 0)
 const xImbalanced = stack([add(c0, mul(yImbalanced, 4)), add(c1, mul(yImbalanced, 4)), mod(i, 3)], 1)
 
 // A resampler has fitResample where an estimator has fit: wrap it so the case runs it with the tracer it is given.
-function resamplerCase(id: string, make: () => Pre.Resampler, data: Learn.LearnData): ObservableCase {
-  return estimatorCase(id, () => ({ fit: (d: Learn.LearnData, options) => make().fitResample(d, options) }), data, {
+function resamplerCase(id: string, make: () => Pre.Resampler, data: LearnData): ObservableCase {
+  return estimatorCase(id, () => ({ fit: (d: LearnData, options) => make().fitResample(d, options) }), data, {
     plain: plainFit,
   })
 }

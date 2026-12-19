@@ -7,7 +7,8 @@
 
 import { OmaiError } from '../base/index.ts'
 import { type DistanceAlias, type DistanceName, distanceMatrix, type MetricSlot } from '../distances/index.ts'
-import { matrixView, observable, poolAdjacentViolators, type TransformerAnswers } from '../learn/index.ts'
+import { matrixView, observable, type TransformerAnswers } from '../estimator/index.ts'
+import { poolAdjacentViolators } from '../learn/index.ts'
 import { linalg } from '../numerics/index.ts'
 import { uniform } from '../random/index.ts'
 import { choice, dict, int } from '../space/index.ts'

@@ -21,8 +21,8 @@ import {
   timedSteps,
   type Verbs,
   type WrittenChoices,
-} from '../learn/index.ts'
-import { matrixView } from '../learn/validation.ts'
+} from '../estimator/index.ts'
+import { matrixView } from '../estimator/validation.ts'
 import type { Key } from '../random/index.ts'
 import { ranksOf } from '../stats/index.ts'
 import {

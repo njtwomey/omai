@@ -24,7 +24,7 @@ import {
   timedSteps,
   type Verbs,
   type WrittenChoices,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
 import { bootstrapIndices, foldIn, type Key, permutation, randint } from '../random/index.ts'
 import { asTensor, bincount, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {

@@ -8,10 +8,10 @@
 
 import { factorialOf, minOf, OmaiError, popcount } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
+import { type CallOptions, type LearnData, requireTargets } from '../estimator/estimator.ts'
+import { type MatrixView, matrixView } from '../estimator/validation.ts'
 import { type CoalitionalGame, coalitionalGame, shapleyInteractionIndex, shapleyValue } from '../games/index.ts'
 import { runOptionsFor } from '../learn/_shared.ts'
-import { type CallOptions, type LearnData, requireTargets } from '../learn/estimator.ts'
-import { type MatrixView, matrixView } from '../learn/validation.ts'
 import { choleskyJitter, pinv, solve } from '../numerics/linalg/index.ts'
 import { foldIn, type Key, normal, permutation, randint } from '../random/index.ts'
 import { asTensor, fromStorage, type Tensor, type TensorLike, toArray, toFlat } from '../tensor/index.ts'

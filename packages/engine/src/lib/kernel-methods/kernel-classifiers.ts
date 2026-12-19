@@ -10,9 +10,9 @@
 
 import { OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
+import { type Chain, type ClassifierAnswers, encodeLabels, type LearnData, observable } from '../estimator/index.ts'
 import type { ResolvedKernel } from '../kernels/index.ts'
 import { kernelSpace } from '../kernels/index.ts'
-import { type Chain, type ClassifierAnswers, encodeLabels, type LearnData, observable } from '../learn/index.ts'
 import type { LabelAnswers } from '../linear/index.ts'
 import { dgemm, solve } from '../numerics/linalg/index.ts'
 import { type SmoothProblem, smoothSolvers } from '../optim/index.ts'

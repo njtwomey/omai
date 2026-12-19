@@ -9,6 +9,8 @@
  */
 
 import type { Json } from '../base/index.ts'
+import type { RegressorAnswers } from '../estimator/bases/observable.ts'
+import type { LearnData } from '../estimator/estimator.ts'
 import { crossEntropy } from '../losses/index.ts'
 import { SequenceModel, sequenceMixers } from '../nn/blocks/index.ts'
 import type { TrainState } from '../nn/index.ts'
@@ -18,7 +20,6 @@ import { type Key, key as makeKey } from '../random/index.ts'
 import { completeOption, dict, int, real, type SpaceValue } from '../space/index.ts'
 import { asTensor, sliceAxis, type Tensor, type TensorLike, toFlat, treePaths, type Value } from '../tensor/index.ts'
 import { type Contract, derived, stateFromJson, tapContext } from '../trace/index.ts'
-import type { RegressorAnswers } from './bases/observable.ts'
 import {
   CLASSIFIER_TRAINER_FIT,
   type ClassifierTrainerFitChannels,
@@ -28,7 +29,6 @@ import {
 } from './bases/observable-trainer.ts'
 import type { TrainerParams } from './bases/trainer.ts'
 import { SEQUENCE_PREDICT, type SequencePredictChannels } from './channels.ts'
-import type { LearnData } from './estimator.ts'
 
 /** The hyperparameters of the sequence-model trainer. */
 export interface SequenceModelHyper {

@@ -8,8 +8,8 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { matrixView, observable, type RegressorAnswers, targetVector } from '../estimator/index.ts'
 import { type KernelChoice, kernelMatrix, kernelSpace, type ResolvedKernel, resolveKernel } from '../kernels/index.ts'
-import { matrixView, observable, type RegressorAnswers, targetVector } from '../learn/index.ts'
 import { quantileRegression } from '../linear/index.ts'
 import { solve } from '../numerics/linalg/index.ts'
 import { type SmoothProblem, smoothSolvers } from '../optim/index.ts'

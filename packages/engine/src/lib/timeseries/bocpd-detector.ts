@@ -21,7 +21,6 @@ import {
   mapChangepoints,
   segmentModels,
 } from '../dynamics/filtering/index.ts'
-import { runLengthStrip } from '../exposition/index.ts'
 import {
   type Chain,
   type FittedFacts,
@@ -32,7 +31,8 @@ import {
   type ObservableEstimator,
   observable,
   type Verbs,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
+import { runLengthStrip } from '../exposition/index.ts'
 import { dict, type RealSpace, real, type SpaceValue } from '../space/index.ts'
 import { asTensor, type Tensor, toFlat } from '../tensor/index.ts'
 import { defineContract, derived } from '../trace/index.ts'

@@ -15,7 +15,7 @@ import {
   observable,
   type RegressorAnswers,
   targetVector,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
 import { dict, real } from '../space/index.ts'
 import {
   abs,

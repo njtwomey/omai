@@ -9,7 +9,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { kendallTauMatrix } from '../dists/index.ts'
-import { matrixView } from '../learn/index.ts'
+import { matrixView } from '../estimator/index.ts'
 import { linalg } from '../numerics/index.ts'
 import { ndtri } from '../numerics/special/index.ts'
 import { empiricalCovariance, ranksOf, standardise } from '../stats/index.ts'

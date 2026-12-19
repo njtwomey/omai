@@ -14,7 +14,7 @@ import {
   type NoChannels,
   type ObservableEstimator,
   observable,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
 import {
   analyticObjective,
   familySolvers,

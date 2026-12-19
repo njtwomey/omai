@@ -7,7 +7,7 @@
 
 import { valueAndGrad } from '../autodiff/index.ts'
 import { OmaiError } from '../base/index.ts'
-import { type Chain, type ClustererAnswers, matrixView, observable } from '../learn/index.ts'
+import { type Chain, type ClustererAnswers, matrixView, observable } from '../estimator/index.ts'
 import { kmeansCodebook } from '../numerics/spatial/index.ts'
 import { adam, applyUpdates } from '../optim/index.ts'
 import { foldIn, type Key, key as keyOf, normal } from '../random/index.ts'

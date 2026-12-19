@@ -9,6 +9,8 @@
  */
 
 import { OmaiError, range } from '../base/index.ts'
+import type { RegressorAnswers, TransformerAnswers } from '../estimator/bases/observable.ts'
+import type { LearnData } from '../estimator/estimator.ts'
 import { mse } from '../losses/index.ts'
 import {
   Dropout,
@@ -40,7 +42,6 @@ import {
 import { errorOf, rowErrors } from './_autoencoding.ts'
 import { described } from './_trainer-paths.ts'
 import { heldOut, type Layer, layersOf, under } from './bases/_trainer.ts'
-import type { RegressorAnswers, TransformerAnswers } from './bases/observable.ts'
 import {
   type NetworkSteps,
   type ObservableTrainerEstimator,
@@ -48,7 +49,6 @@ import {
   REGRESSOR_TRAINER_FIT,
   type RegressorTrainerFitChannels,
 } from './bases/observable-trainer.ts'
-import type { LearnData } from './estimator.ts'
 import { referenceRows } from './kan.ts'
 
 /**

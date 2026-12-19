@@ -9,6 +9,21 @@
  */
 
 import { logSumExpOf } from '../base/index.ts'
+import {
+  type Chain,
+  type ClassifierAnswers,
+  type ObservableEstimator,
+  observable,
+} from '../estimator/bases/observable.ts'
+import type { LearnData } from '../estimator/estimator.ts'
+import {
+  encodeLabels,
+  type MatrixView,
+  matrixView,
+  rowsOf,
+  sampleWeightsOf,
+  targetVector,
+} from '../estimator/validation.ts'
 import { choice, dict, real } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
 import {
@@ -20,7 +35,6 @@ import {
   type ObservationOf,
 } from '../trace/index.ts'
 import { classifierFromScores, type ScoreClassifierVerbs, scoredAnswers } from './_classify.ts'
-import { type Chain, type ClassifierAnswers, type ObservableEstimator, observable } from './bases/observable.ts'
 import {
   AODE_PREDICT,
   type AodePredictChannels,
@@ -35,8 +49,6 @@ import {
   type TreeFitChannels,
   tanChannels,
 } from './channels.ts'
-import type { LearnData } from './estimator.ts'
-import { encodeLabels, type MatrixView, matrixView, rowsOf, sampleWeightsOf, targetVector } from './validation.ts'
 
 /** The five likelihood families. */
 export type NaiveBayesFamily = 'gaussian' | 'multinomial' | 'bernoulli' | 'categorical' | 'complement'

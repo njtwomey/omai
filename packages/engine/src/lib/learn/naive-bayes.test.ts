@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import { revive, serialiseFitted } from '../estimator/estimator.ts'
 import { key } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
 import { metricSeries } from '../trace/index.ts'
-import { revive, serialiseFitted } from './estimator.ts'
 import {
   aode,
   conditionalMutualInformation,

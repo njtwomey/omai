@@ -6,7 +6,6 @@
  */
 
 import { maxOf, OmaiError, penaltyOf } from '../base/index.ts'
-import { regularisationPath } from '../exposition/index.ts'
 import {
   ExplainedEstimatorClass,
   type Fitted,
@@ -15,7 +14,8 @@ import {
   type LearnData,
   matrixView,
   observable,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
+import { regularisationPath } from '../exposition/index.ts'
 import { linalg } from '../numerics/index.ts'
 import { lassoCoordinateDescent } from '../optim/index.ts'
 import { dict, int, real } from '../space/index.ts'

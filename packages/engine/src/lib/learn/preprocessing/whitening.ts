@@ -7,6 +7,9 @@
  */
 
 import { OmaiError } from '../../base/index.ts'
+import { NO_CHANNELS, type NoChannels, type TransformerAnswers } from '../../estimator/bases/observable.ts'
+import { observableEstimator } from '../../estimator/bases/observable-direct.ts'
+import { fromView, matrixView } from '../../estimator/validation.ts'
 import { cholesky, eigh, inv } from '../../numerics/linalg/index.ts'
 import { choice, dict, real, type Space } from '../../space/index.ts'
 import {
@@ -30,9 +33,6 @@ import {
   type Value,
 } from '../../tensor/index.ts'
 import { inputNames } from '../_shared.ts'
-import { NO_CHANNELS, type NoChannels, type TransformerAnswers } from '../bases/observable.ts'
-import { observableEstimator } from '../bases/observable-direct.ts'
-import { fromView, matrixView } from '../validation.ts'
 import { WHITENING_PREDICT, type WhiteningPredictChannels } from './channels.ts'
 import type { ScalerEstimator, ScalerVerbs } from './scalers.ts'
 

@@ -3,7 +3,7 @@
  * has hyperparameters and an optional tuning space, `fit` returns a new `Fitted` value whose parameters are plain JSON
  * and whose verbs (`predict`, `transform`, `predictProba` and so on) are closures over them, and `channels` lists what
  * it can report, switched on by `withObservables`. Every estimator has both: the bases that make one
- * (`learn/bases`) require a channel table. Here also cloning, capability guards, serialisation and revival, and the
+ * (`estimator/bases`) require a channel table. Here also cloning, capability guards, serialisation and revival, and the
  * `EstimatorClass` wrapper for `new X().fit(x, y).predict(x)` code.
  *
  * @index structure The estimator protocol: hyperparameters, fitted values with verbs, channels, serialisation.
@@ -60,7 +60,7 @@ export interface FitOptions {
    */
   readonly explain?: boolean
   /**
-   * For estimators on the log contract (`lib/learn/bases`): what the fit's session keeps (default the method's
+   * For estimators on the log contract (`lib/estimator/bases`): what the fit's session keeps (default the method's
    * `defaults`, or `off` when `explain` is false).
    */
   readonly logs?: Subscription
@@ -225,7 +225,7 @@ function defaultScore(kind: EstimatorKind, verbs: Verbs): ((data: LearnData) => 
  * @returns The same verbs plus `score`, when the kind has a default and the verbs predict.
  * @example
  * ```ts
- * import { withDefaultScore } from 'omai-engine/learn'
+ * import { withDefaultScore } from 'omai-engine/estimator'
  * const verbs = withDefaultScore('regressor', { predict: (x) => x })
  * verbs.score({ x: [1, 2], y: [1, 2] }) // => 1
  * ```
@@ -251,7 +251,7 @@ function optionalWeights(data: LearnData): { readonly sampleWeight?: TensorLike 
  * @throws OmaiError with code `value` when `y` is missing.
  * @example
  * ```ts
- * import { requireTargets } from 'omai-engine/learn'
+ * import { requireTargets } from 'omai-engine/estimator'
  * requireTargets({ x: [[1]], y: [2] }, 'demo') // => [2]
  * requireTargets({ x: [[1]] }, 'demo') // => throws value
  * ```
@@ -271,7 +271,7 @@ export function requireTargets(data: LearnData, who: string): TensorLike {
  * @index function Copy an estimator with some hyperparameters changed.
  * @example
  * ```ts
- * import { cloneEstimator } from 'omai-engine/learn'
+ * import { cloneEstimator } from 'omai-engine/estimator'
  * import { standardScaler } from 'omai-engine/learn/preprocessing'
  * cloneEstimator(standardScaler(), { withMean: false }).hyper.withMean // => false
  * ```
@@ -304,7 +304,8 @@ export type Holding<W extends { readonly hyper: object }, M, F extends string = 
  * @throws OmaiError with code `value` when the wrapper holds another model.
  * @example
  * ```ts
- * import { dummyClassifier, holding, oneVsRest } from 'omai-engine/learn'
+ * import { dummyClassifier, oneVsRest } from 'omai-engine/learn'
+ * import { holding } from 'omai-engine/estimator'
  * const base = dummyClassifier()
  * holding(oneVsRest(base), 'estimator', base).hyper.estimator === base // => true
  * holding(oneVsRest(base), 'estimator', dummyClassifier()) // => throws value
@@ -333,7 +334,7 @@ function holds<R>(made: unknown, hyper: object, field: string, model: unknown): 
  * @returns `true` for an estimator.
  * @example
  * ```ts
- * import { isEstimator } from 'omai-engine/learn'
+ * import { isEstimator } from 'omai-engine/estimator'
  * import { standardScaler } from 'omai-engine/learn/preprocessing'
  * isEstimator(standardScaler()) // => true
  * isEstimator({ fit: 1 }) // => false
@@ -363,7 +364,7 @@ export type With<V extends keyof Verbs> = Fitted & Required<Pick<Verbs, V>>
  * @returns `true` when the verb is available; the type narrows.
  * @example
  * ```ts
- * import { can } from 'omai-engine/learn'
+ * import { can } from 'omai-engine/estimator'
  * import { standardScaler } from 'omai-engine/learn/preprocessing'
  * const f = standardScaler().fit({ x: [[1], [3]] })
  * can(f, 'inverseTransform') // => true
@@ -384,7 +385,7 @@ export function can<V extends keyof Verbs>(fitted: Fitted, verb: V): fitted is W
  * @throws OmaiError with code `value` when the estimator lacks the verb.
  * @example
  * ```ts
- * import { requireVerb } from 'omai-engine/learn'
+ * import { requireVerb } from 'omai-engine/estimator'
  * import { standardScaler } from 'omai-engine/learn/preprocessing'
  * const f = standardScaler().fit({ x: [[1], [3]] })
  * typeof requireVerb(f, 'transform', 'demo') // => 'function'
@@ -406,7 +407,7 @@ export function requireVerb<V extends keyof Verbs>(fitted: Fitted, verb: V, who:
  * @returns `true` for classifiers.
  * @example
  * ```ts
- * import { isClassifier } from 'omai-engine/learn'
+ * import { isClassifier } from 'omai-engine/estimator'
  * import { standardScaler } from 'omai-engine/learn/preprocessing'
  * isClassifier(standardScaler().fit({ x: [[1], [3]] })) // => false
  * ```
@@ -428,7 +429,7 @@ export interface SerialisedFitted {
  * @returns `{ estimator, params }`.
  * @example
  * ```ts
- * import { serialiseFitted } from 'omai-engine/learn'
+ * import { serialiseFitted } from 'omai-engine/estimator'
  * import { standardScaler } from 'omai-engine/learn/preprocessing'
  * serialiseFitted(standardScaler().fit({ x: [[1], [3]] })).estimator // => 'standard-scaler'
  * ```
@@ -446,7 +447,7 @@ export function serialiseFitted(fitted: Fitted): SerialisedFitted {
  * @throws OmaiError with code `value` when the names differ.
  * @example
  * ```ts
- * import { revive, serialiseFitted } from 'omai-engine/learn'
+ * import { revive, serialiseFitted } from 'omai-engine/estimator'
  * import { standardScaler } from 'omai-engine/learn/preprocessing'
  * import { toArray } from 'omai-engine/tensor'
  * const est = standardScaler()
@@ -469,7 +470,7 @@ export function revive<H extends Hyper, F extends Fitted>(estimator: Estimator<H
  * @concept estimator-protocol
  * @example
  * ```ts
- * import { EstimatorClass } from 'omai-engine/learn'
+ * import { EstimatorClass } from 'omai-engine/estimator'
  * import { standardScaler } from 'omai-engine/learn/preprocessing'
  * import { toArray } from 'omai-engine/tensor'
  * const scaler = new EstimatorClass(standardScaler())

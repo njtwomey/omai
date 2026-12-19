@@ -22,8 +22,8 @@ import {
   type PredictChain,
   type Verbs,
   withDefaultScore,
-} from '../learn/index.ts'
-import { encodeLabels } from '../learn/validation.ts'
+} from '../estimator/index.ts'
+import { encodeLabels } from '../estimator/validation.ts'
 import { choInverse, cholesky, choleskyLogdet, choSolve } from '../numerics/linalg/index.ts'
 import { expit, logisticNormalMean } from '../numerics/special/index.ts'
 import { type Key, normal } from '../random/index.ts'

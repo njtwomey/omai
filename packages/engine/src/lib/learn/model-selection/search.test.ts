@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import type { Estimator } from '../../estimator/estimator.ts'
 import { linearModel } from '../../linear/index.ts'
 import { key, normal } from '../../random/index.ts'
 import { dict, union } from '../../space/index.ts'
 import { toArray } from '../../tensor/index.ts'
 import { pipeline } from '../compose.ts'
-import type { Estimator } from '../estimator.ts'
 import { validationCurve } from './cross-validation.ts'
 import { gridSearchCV, randomizedSearchCV } from './search.ts'
 

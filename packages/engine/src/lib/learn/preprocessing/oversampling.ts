@@ -9,13 +9,13 @@
 
 import { OmaiError } from '../../base/index.ts'
 import { resolveKey } from '../../context/index.ts'
+import { NOTHING_TO_OBSERVE } from '../../estimator/bases/defined.ts'
+import type { NoChannels } from '../../estimator/bases/observable.ts'
+import type { Estimator } from '../../estimator/estimator.ts'
+import { encodeLabels, type MatrixView, matrixView, takeRows } from '../../estimator/validation.ts'
 import { kmeansCodebook } from '../../numerics/spatial/index.ts'
 import { beta, choice as drawChoice, foldIn, uniform } from '../../random/index.ts'
 import { fromStorage, type Tensor, type TensorLike, tensor, toFlat } from '../../tensor/index.ts'
-import { NOTHING_TO_OBSERVE } from '../bases/defined.ts'
-import type { NoChannels } from '../bases/observable.ts'
-import type { Estimator } from '../estimator.ts'
-import { encodeLabels, type MatrixView, matrixView, takeRows } from '../validation.ts'
 import {
   assemble,
   type Classes,

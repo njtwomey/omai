@@ -7,7 +7,6 @@
 
 import { OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
-import { type Graph, graph as makeGraph } from '../graph/index.ts'
 import {
   type DirectValue,
   NO_CHANNELS,
@@ -15,7 +14,8 @@ import {
   type ObservableDirectEstimator,
   observableEstimator,
   type TransformerAnswers,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
+import { type Graph, graph as makeGraph } from '../graph/index.ts'
 import { foldIn, type Key, randint } from '../random/index.ts'
 import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
 import { type Raster, rasterOf, valuesOf } from './_image.ts'

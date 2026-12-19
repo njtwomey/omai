@@ -51,7 +51,7 @@ function verb<K extends 'predict' | 'transform' | 'decisionFunction'>(fitted: Fi
  * @concept log-contract
  * @example
  * ```ts
- * import { kindProbes } from 'omai-engine/learn'
+ * import { kindProbes } from 'omai-engine/estimator'
  * const fitted = () => ({ estimator: 'x', kind: 'classifier', params: {} })
  * Object.keys(kindProbes('classifier', { data: { x: [[0, 0]] }, fitted })) // => ['model/decision-surface', 'model/predictions']
  * ```

@@ -5,7 +5,7 @@
  * public API: `lib/tune/observables.test.ts` reads it, with the exemptions beside it.
  */
 
-import { defineEstimator, NOTHING_TO_OBSERVE } from '../lib/learn/index.ts'
+import { defineEstimator, NOTHING_TO_OBSERVE } from '../lib/estimator/index.ts'
 import { meanSquaredError } from '../lib/metrics/index.ts'
 import { choice, real } from '../lib/space/index.ts'
 import { arange, asTensor, full, reshape, toArray, toFlat } from '../lib/tensor/index.ts'

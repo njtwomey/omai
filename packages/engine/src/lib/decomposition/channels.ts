@@ -22,7 +22,7 @@ import type {
   RegressorAnswers,
   TransformerAnswers,
   Verbs,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
 import type { Tensor } from '../tensor/index.ts'
 import {
   type ChannelTable,

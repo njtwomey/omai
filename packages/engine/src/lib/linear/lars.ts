@@ -8,7 +8,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { type LearnData, observable, type RegressorAnswers, takeColumns, targetVector } from '../learn/index.ts'
+import { type LearnData, observable, type RegressorAnswers, takeColumns, targetVector } from '../estimator/index.ts'
 import { ddot, dgemm, dgemv, lstsq, solve } from '../numerics/linalg/index.ts'
 import { choice, dict, real } from '../space/index.ts'
 import { fromStorage, ones, primalOf, type Tensor, type TensorLike, toFlat, zeros } from '../tensor/index.ts'

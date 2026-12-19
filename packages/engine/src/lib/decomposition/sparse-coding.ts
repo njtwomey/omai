@@ -13,7 +13,7 @@ import {
   type NoChannels,
   observableEstimator,
   type TransformerAnswers,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
 import { coefficientsAt, larsPath } from '../linear/index.ts'
 import { sparseEncode } from '../optim/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'

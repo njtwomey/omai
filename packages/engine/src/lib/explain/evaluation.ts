@@ -8,9 +8,9 @@
 
 import { maxOf, OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
-import type { Estimator, LearnData } from '../learn/estimator.ts'
+import type { Estimator, LearnData } from '../estimator/estimator.ts'
+import { matrixView } from '../estimator/validation.ts'
 import { type Scoring, scorersOf } from '../learn/scoring.ts'
-import { matrixView } from '../learn/validation.ts'
 import { foldIn, type Key, permutation, uniform } from '../random/index.ts'
 import { fromStorage, type TensorLike, toFlat } from '../tensor/index.ts'
 import { baselineRows, targetOutputs } from './_outputs.ts'
@@ -258,7 +258,7 @@ export interface RoarOptions {
  * @example
  * ```ts
  * import * as explain from 'omai-engine/explain'
- * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
  * import { tensor } from 'omai-engine/tensor'
  * // A model that predicts the first column: removing it first ruins the score at once.
  * const first = defineEstimator({ name: 'first', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: () => ({ predict: (x) => tensor(x.map((r) => r[0])) }) }, {})

@@ -7,7 +7,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { type Estimator, requireVerb, takeData } from '../learn/index.ts'
+import { type Estimator, requireVerb, takeData } from '../estimator/index.ts'
 import { kFold, splitIndices, stratifiedKFold } from '../learn/model-selection/index.ts'
 import { cdist } from '../numerics/geometry/index.ts'
 import { ndtri } from '../numerics/special/index.ts'

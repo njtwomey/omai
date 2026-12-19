@@ -7,7 +7,6 @@
  */
 
 import { type Json, maxOf, minOf, OmaiError } from '../base/index.ts'
-import { type AnomalyScores, anomalyScores, type Exposition } from '../exposition/index.ts'
 import {
   decisionSurfaceOf,
   type Fitted,
@@ -15,7 +14,8 @@ import {
   matrixView,
   type ObservableEstimator,
   type OutlierAnswers,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
+import { type AnomalyScores, anomalyScores, type Exposition } from '../exposition/index.ts'
 import { special } from '../numerics/index.ts'
 import { type Key, permutation } from '../random/index.ts'
 import { fitGpd, peaksOverThreshold, quantile, ranksOf } from '../stats/index.ts'

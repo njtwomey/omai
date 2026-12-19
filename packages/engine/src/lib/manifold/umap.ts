@@ -6,8 +6,8 @@
  */
 
 import { maxOf, minOf, OmaiError } from '../base/index.ts'
+import { matrixView, observable, type TransformerAnswers } from '../estimator/index.ts'
 import { spectralEmbedding as graphSpectralEmbedding } from '../graph/index.ts'
-import { matrixView, observable, type TransformerAnswers } from '../learn/index.ts'
 import { curveFit } from '../optim/index.ts'
 import { foldIn, type Key, uniform } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'

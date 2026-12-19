@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { algorithmRow, describeAlgorithmChannels } from '../../testing/algorithm-channels.ts'
-import type { LearnData } from '../learn/index.ts'
+import type { LearnData } from '../estimator/index.ts'
 import { key, normal } from '../random/index.ts'
 import { arange, greater, mod, mul, reshape, stack, toArray, toFlat } from '../tensor/index.ts'
 import { observedRun, policies, readChannel, recorder, runAlgorithm } from '../trace/index.ts'

@@ -10,7 +10,6 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { coefficientTable, type Exposition } from '../exposition/index.ts'
 import {
   type IterativeSessionOptions,
   type LearnData,
@@ -20,7 +19,8 @@ import {
   observable,
   type Verbs,
   type WrittenChoices,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
+import { coefficientTable, type Exposition } from '../exposition/index.ts'
 import { newtonAt, type SlotState, slotAlgorithm, smoothSolvers } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
 import { choice, dict, type SpaceValue } from '../space/index.ts'

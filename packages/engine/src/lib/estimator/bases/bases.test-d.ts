@@ -1,5 +1,19 @@
 import { describe, expectTypeOf, it } from 'vitest'
 import { qLearning } from '../../agents/index.ts'
+import { type BareTrainerEstimator, defineTrainer } from '../../learn/bases/_define-trainer.ts'
+import { type AgentMethod, type AgentPath, defineAgentMethod } from '../../learn/bases/agent.ts'
+import {
+  type RacePath,
+  race,
+  type SweepLoggedPath,
+  type SweepPath,
+  type SweepSpec,
+  type SweepState,
+  sweep,
+  sweepMethod,
+} from '../../learn/bases/sweep.ts'
+import type { TrainerEstimator, TrainerPath, TrainerSession } from '../../learn/bases/trainer.ts'
+import { mlpClassifier } from '../../learn/mlp.ts'
 import { lars } from '../../linear/index.ts'
 import type { TrainState as NetState } from '../../nn/index.ts'
 import type { TrainState } from '../../rl/index.ts'
@@ -19,22 +33,8 @@ import {
 } from '../../trace/index.ts'
 import { decisionTreeClassifier } from '../../trees/index.ts'
 import type { LearnData } from '../estimator.ts'
-import { mlpClassifier } from '../mlp.ts'
-import { type BareTrainerEstimator, defineTrainer } from './_define-trainer.ts'
 import { type BareIterativeEstimator, iterative } from './_iterative.ts'
-import { type AgentMethod, type AgentPath, defineAgentMethod } from './agent.ts'
 import type { IterativePath, IterativeSession, IterativeSessionOptions } from './iterative.ts'
-import {
-  type RacePath,
-  race,
-  type SweepLoggedPath,
-  type SweepPath,
-  type SweepSpec,
-  type SweepState,
-  sweep,
-  sweepMethod,
-} from './sweep.ts'
-import type { TrainerEstimator, TrainerPath, TrainerSession } from './trainer.ts'
 
 const data: LearnData = { x: [[0], [1]], y: [0, 1] }
 

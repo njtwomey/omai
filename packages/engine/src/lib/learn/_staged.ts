@@ -2,11 +2,11 @@
 // multilabel and multi-output wrappers share, the small readers of a fitted binary base they all use, and the check of
 // an inner fit that every wrapper of a base estimator ends on.
 import type { Json } from '../base/index.ts'
+import type { Estimator, Fitted, LearnData } from '../estimator/estimator.ts'
 import { foldIn, type Key } from '../random/index.ts'
 import { asTensor, fromStorage, sliceAxis, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import { type Algorithm, channelSchema } from '../trace/index.ts'
 import { type ProblemCounterChannels, problemCounterChannels } from './channels.ts'
-import type { Estimator, Fitted, LearnData } from './estimator.ts'
 
 /** The reason of a run that ends `diverged` because an inner fit of its base estimator did. */
 export const BROKEN_BASE = 'a fit of the base estimator gives values that are not numbers'

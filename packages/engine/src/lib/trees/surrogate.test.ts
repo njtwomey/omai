@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { matrixView } from '../learn/index.ts'
+import { matrixView } from '../estimator/index.ts'
 import { Generator, keyFromPath } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
 import { growTree, treeData, treeRecordOf } from './grow.ts'

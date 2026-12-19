@@ -8,7 +8,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { type LearnData, observable } from '../learn/index.ts'
+import { type LearnData, observable } from '../estimator/index.ts'
 import { linalg } from '../numerics/index.ts'
 import { bool, choice, dict, int, real } from '../space/index.ts'
 import {

@@ -8,7 +8,13 @@
  */
 
 import type { Json } from '../base/index.ts'
-import type { FittedFacts, ObservableEstimator, RegressorAnswers, TransformerAnswers, Verbs } from '../learn/index.ts'
+import type {
+  FittedFacts,
+  ObservableEstimator,
+  RegressorAnswers,
+  TransformerAnswers,
+  Verbs,
+} from '../estimator/index.ts'
 import { KERNEL_PREDICT, type KernelPredictChannels } from '../linear/index.ts'
 import { type SolverChannels, solverChannels } from '../optim/index.ts'
 import type { Tensor } from '../tensor/index.ts'

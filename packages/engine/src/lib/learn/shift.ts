@@ -5,6 +5,8 @@
  */
 
 import { argmaxOf, OmaiError } from '../base/index.ts'
+import type { CallOptions } from '../estimator/estimator.ts'
+import { encodeLabels, integerOption, matrixView, targetVector } from '../estimator/validation.ts'
 import { dgemm, dgemv, pinv, solve } from '../numerics/linalg/index.ts'
 import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
@@ -20,8 +22,6 @@ import {
   withRole,
 } from '../trace/index.ts'
 import { runOptionsFor } from './_shared.ts'
-import type { CallOptions } from './estimator.ts'
-import { encodeLabels, integerOption, matrixView, targetVector } from './validation.ts'
 
 /**
  * Recalibrate source posterior probabilities `p_S(y | x)` to target class priors `pi_T` under label shift

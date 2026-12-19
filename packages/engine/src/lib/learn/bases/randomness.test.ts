@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { createContext, setDefaultContext } from '../../context/index.ts'
 import { generate } from '../../data/index.ts'
 import { moons } from '../../datasets/index.ts'
+import type { LearnData } from '../../estimator/estimator.ts'
 import { crossEntropy } from '../../losses/index.ts'
 import { Dropout, Linear, mlp, ReLU, Sequential } from '../../nn/index.ts'
 import { adam } from '../../optim/index.ts'
 import { key } from '../../random/index.ts'
 import { toFlat } from '../../tensor/index.ts'
-import type { LearnData } from '../estimator.ts'
 import { defineTrainer } from './_define-trainer.ts'
 
 // One owner of randomness (decision D1 of the December 2026 review): a step draws only from its step key, a module

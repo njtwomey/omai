@@ -5,7 +5,7 @@
  * of the public API: `lib/trees/observables.test.ts` reads it, with the exemptions beside it.
  */
 
-import type { LearnData } from '../lib/learn/index.ts'
+import type { LearnData } from '../lib/estimator/index.ts'
 import { key, normal } from '../lib/random/index.ts'
 import { arange, greater, mod, mul, reshape, stack, toArray, toFlat } from '../lib/tensor/index.ts'
 import {

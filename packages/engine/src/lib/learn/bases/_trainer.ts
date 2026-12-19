@@ -5,6 +5,13 @@
  */
 
 import { type TabularData, xy, xyClasses } from '../../data/index.ts'
+import {
+  type EstimatorKind,
+  type FittedFacts,
+  type LearnData,
+  requireTargets,
+  type Verbs,
+} from '../../estimator/estimator.ts'
 import { type CurveSeries, curveSet, type Exposition } from '../../exposition/index.ts'
 import { accuracyScore, r2Score } from '../../metrics/index.ts'
 import { type Module, type Params, Sequential, type TrainState } from '../../nn/index.ts'
@@ -27,7 +34,6 @@ import {
   zeros,
 } from '../../tensor/index.ts'
 import { Log, metricSeries, type Run, type StepContext, tapContext } from '../../trace/index.ts'
-import { type EstimatorKind, type FittedFacts, type LearnData, requireTargets, type Verbs } from '../estimator.ts'
 
 /** The rows held out of `n` by a fraction (at least one when a fraction is asked for). */
 export const heldOut = (n: number, fraction: number | undefined): number =>

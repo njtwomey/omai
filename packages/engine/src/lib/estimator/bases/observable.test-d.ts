@@ -2,6 +2,13 @@
 // is not is not, and a wrong name does not compile.
 
 import { describe, expectTypeOf, it } from 'vitest'
+import {
+  kNeighboursClassifier,
+  kNeighboursRegressor,
+  type Neighbours,
+  type RadiusNeighbours,
+  radiusNeighboursClassifier,
+} from '../../learn/neighbours.ts'
 import type { Tensor } from '../../tensor/index.ts'
 import { Log, type Stepped, type TimingSpan } from '../../trace/index.ts'
 import {
@@ -11,13 +18,6 @@ import {
   type TreePathTests,
   type TreeSplit,
 } from '../../trees/index.ts'
-import {
-  kNeighboursClassifier,
-  kNeighboursRegressor,
-  type Neighbours,
-  type RadiusNeighbours,
-  radiusNeighboursClassifier,
-} from '../neighbours.ts'
 import type { FitKey, PredictKey } from './observable.ts'
 
 const data = { x: [[0], [1]], y: [0, 1] }

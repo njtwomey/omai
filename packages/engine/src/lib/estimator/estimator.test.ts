@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { gaussianNB, leastSquares, nearestCentroid, ridge, rows } from '../../testing/learn.ts'
 import { isOmaiError } from '../base/index.ts'
+import { standardScaler } from '../learn/preprocessing/index.ts'
 import { toFlat } from '../tensor/index.ts'
 import {
   can,
@@ -14,7 +15,6 @@ import {
   revive,
   serialiseFitted,
 } from './estimator.ts'
-import { standardScaler } from './preprocessing/index.ts'
 import { asFloatMatrix, codesFor, consistentLength, encodeLabels, matrixView, sampleWeightsOf } from './validation.ts'
 
 const x = [

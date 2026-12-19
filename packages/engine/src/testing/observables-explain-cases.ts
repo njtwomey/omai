@@ -5,8 +5,8 @@
  * API: `lib/explain/observables.test.ts` reads it, with the exemptions beside it.
  */
 
+import { defineEstimator, NOTHING_TO_OBSERVE, rowsOf } from '../lib/estimator/index.ts'
 import * as explain from '../lib/explain/index.ts'
-import { defineEstimator, NOTHING_TO_OBSERVE, rowsOf } from '../lib/learn/index.ts'
 import { blocks } from '../lib/nn/index.ts'
 import { key } from '../lib/random/index.ts'
 import { full, item, matmul, mean, mul, sigmoid, type Tensor, tensor, type Value } from '../lib/tensor/index.ts'

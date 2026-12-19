@@ -5,16 +5,20 @@
  */
 
 import { type Json, OmaiError } from '../../base/index.ts'
+import { type DefinedEstimator, defineEstimator, NOTHING_TO_OBSERVE } from '../../estimator/bases/defined.ts'
+import { NO_CHANNELS, type NoChannels, type TransformerAnswers } from '../../estimator/bases/observable.ts'
+import {
+  type DirectValue,
+  type ObservableDirectEstimator,
+  observableEstimator,
+} from '../../estimator/bases/observable-direct.ts'
+import { columnOf, fromView, type MatrixView, matrixView } from '../../estimator/validation.ts'
 import { bspline } from '../../numerics/interpolate/index.ts'
 import { kmeansCodebook } from '../../numerics/spatial/index.ts'
 import { bool, choice, dict, int, type Space } from '../../space/index.ts'
 import { quantile } from '../../stats/index.ts'
 import { fromStorage, linspace, type Tensor, type TensorLike, toFlat } from '../../tensor/index.ts'
 import { inputNames, present } from '../_shared.ts'
-import { type DefinedEstimator, defineEstimator, NOTHING_TO_OBSERVE } from '../bases/defined.ts'
-import { NO_CHANNELS, type NoChannels, type TransformerAnswers } from '../bases/observable.ts'
-import { type DirectValue, type ObservableDirectEstimator, observableEstimator } from '../bases/observable-direct.ts'
-import { columnOf, fromView, type MatrixView, matrixView } from '../validation.ts'
 import { BIN_PREDICT, type BinPredictChannels, SPLINE_PREDICT, type SplinePredictChannels } from './channels.ts'
 
 /** The verbs of a fitted feature transformer. */

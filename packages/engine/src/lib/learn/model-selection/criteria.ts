@@ -8,6 +8,8 @@
 
 import { meanOf, OmaiError } from '../../base/index.ts'
 import { resolveKey } from '../../context/index.ts'
+import { type CallOptions, type Estimator, type LearnData, requireVerb } from '../../estimator/estimator.ts'
+import { rowsOf, takeData, targetVector } from '../../estimator/validation.ts'
 import { bootstrapIndices, foldIn } from '../../random/index.ts'
 import { asTensor, isTensor, type TensorLike, toFlat } from '../../tensor/index.ts'
 import {
@@ -27,8 +29,6 @@ import {
   withContract,
 } from '../../trace/index.ts'
 import { innerFitOptions, runOptionsFor } from '../_shared.ts'
-import { type CallOptions, type Estimator, type LearnData, requireVerb } from '../estimator.ts'
-import { rowsOf, takeData, targetVector } from '../validation.ts'
 import { scoresFromJson, scoresToJson } from './_state.ts'
 
 /**
@@ -386,7 +386,7 @@ function bootstrapRun(estimator: Estimator, data: LearnData, options: Bootstrap6
  * @example
  * ```ts
  * import { bootstrap632Algorithm } from 'omai-engine/learn/model-selection'
- * import { defineEstimator, NOTHING_TO_OBSERVE, rowsOf } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE, rowsOf } from 'omai-engine/estimator'
  * import { runAlgorithm } from 'omai-engine/trace'
  * import { full } from 'omai-engine/tensor'
  * const zero = defineEstimator({ name: 'zero', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: () => ({ predict: (x) => full([rowsOf(x)], 0) }) }, {})
@@ -416,7 +416,7 @@ export function bootstrap632Algorithm(
  * @example
  * ```ts
  * import { bootstrap632 } from 'omai-engine/learn/model-selection'
- * import { defineEstimator, NOTHING_TO_OBSERVE, rowsOf } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE, rowsOf } from 'omai-engine/estimator'
  * import { full } from 'omai-engine/tensor'
  * const zero = defineEstimator({ name: 'zero', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: () => ({ predict: (x) => full([rowsOf(x)], 0) }) }, {})
  * bootstrap632(zero, { x: [[0], [1], [2], [3]], y: [1, 1, 1, 1] }, { nBootstraps: 20 }).error // => 1

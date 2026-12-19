@@ -5,7 +5,7 @@
  */
 
 import { type DistanceAlias, type DistanceName, pairwiseDistances } from '../distances/index.ts'
-import { type Chain, type ClustererAnswers, matrixView, type PredictChain } from '../learn/index.ts'
+import { type Chain, type ClustererAnswers, matrixView, type PredictChain } from '../estimator/index.ts'
 import { fromStorage, type Tensor, type TensorLike, tensor, toFlat, zeros } from '../tensor/index.ts'
 import type { Step, Steps } from '../trace/index.ts'
 import { rowsTensor, smallestOfRows, squaredRows } from './_support.ts'

@@ -14,7 +14,7 @@ import {
   type MetricSlot,
   pairwiseDistances,
 } from '../distances/index.ts'
-import { type Chain, type ClustererAnswers, matrixView, observable } from '../learn/index.ts'
+import { type Chain, type ClustererAnswers, matrixView, observable } from '../estimator/index.ts'
 import { subsample } from '../random/index.ts'
 import { choice, dict } from '../space/index.ts'
 import { type Tensor, type TensorLike, tensor, toFlat } from '../tensor/index.ts'

@@ -8,7 +8,6 @@
  */
 
 import { type Json, LOG_2PI, OmaiError } from '../base/index.ts'
-import type { CoefficientTable, Exposition } from '../exposition/index.ts'
 import {
   type Chain,
   type LearnData,
@@ -18,7 +17,8 @@ import {
   type RegressorAnswers,
   targetVector,
   withDefaultScore,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
+import type { CoefficientTable, Exposition } from '../exposition/index.ts'
 import { dpotrf, dpotrs } from '../numerics/linalg/index.ts'
 import { analyticObjective, type SmoothProblem, smoothSolvers } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'

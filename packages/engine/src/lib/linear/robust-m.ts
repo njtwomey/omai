@@ -8,7 +8,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { type LearnData, observable, type RegressorAnswers } from '../learn/index.ts'
+import { type LearnData, observable, type RegressorAnswers } from '../estimator/index.ts'
 import { ndtr } from '../numerics/special/index.ts'
 import { choice, dict, real } from '../space/index.ts'
 import { median, medianAbsoluteDeviation } from '../stats/index.ts'

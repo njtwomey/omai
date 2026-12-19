@@ -11,6 +11,8 @@
 
 import { grad, valueAndGrad } from '../autodiff/index.ts'
 import { type Json, OmaiError } from '../base/index.ts'
+import { type ClassifierAnswers, type ObservableEstimator, observable } from '../estimator/bases/observable.ts'
+import { type LearnData, requireTargets, type Verbs } from '../estimator/estimator.ts'
 import { emaUpdate, mlp, type Params, ReLU, Tanh } from '../nn/index.ts'
 import { applyUpdates, type GradientTransformation, optimisers } from '../optim/index.ts'
 import { foldIn, type Key, normal, randint } from '../random/index.ts'
@@ -69,8 +71,6 @@ import {
   type TensorSteps,
   valueTypes,
 } from '../trace/index.ts'
-import { type ClassifierAnswers, type ObservableEstimator, observable } from './bases/observable.ts'
-import { type LearnData, requireTargets, type Verbs } from './estimator.ts'
 import { viewMakers } from './views.ts'
 
 const WHO = 'semiSupervisedClassifier'

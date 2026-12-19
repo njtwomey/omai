@@ -18,7 +18,7 @@ import {
   observable,
   observableEstimator,
   type Verbs,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
 import type { BfgsState } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
 import { choice, dict, int } from '../space/index.ts'

@@ -7,6 +7,14 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { type ClassifierAnswers, NO_CHANNELS, type NoChannels } from '../estimator/bases/observable.ts'
+import {
+  type DirectValue,
+  type ObservableDirectEstimator,
+  observableEstimator,
+} from '../estimator/bases/observable-direct.ts'
+import type { FittedFacts, LearnData, Verbs } from '../estimator/estimator.ts'
+import { encodeLabels, matrixView } from '../estimator/validation.ts'
 import { type PrototypeMetric, prototypeDistances } from '../losses/index.ts'
 import { choice, dict, real } from '../space/index.ts'
 import {
@@ -33,11 +41,7 @@ import {
   toFlat,
   transpose,
 } from '../tensor/index.ts'
-import { type ClassifierAnswers, NO_CHANNELS, type NoChannels } from './bases/observable.ts'
-import { type DirectValue, type ObservableDirectEstimator, observableEstimator } from './bases/observable-direct.ts'
 import { PROTOTYPE_PREDICT, type PrototypePredictChannels } from './channels.ts'
-import type { FittedFacts, LearnData, Verbs } from './estimator.ts'
-import { encodeLabels, matrixView } from './validation.ts'
 
 /** The hyperparameters of {@link prototypeClassifier}. */
 export interface PrototypeClassifierHyper {

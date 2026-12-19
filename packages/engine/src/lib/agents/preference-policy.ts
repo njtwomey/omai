@@ -25,7 +25,7 @@ import {
   type SerialisedFitted,
   type Verbs,
   type WrittenChoices,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
 import { type PreferenceLoss, preferenceLosses } from '../losses/index.ts'
 import { adam, applyUpdates, globalNorm } from '../optim/index.ts'
 import { foldIn, gumbel, type Key } from '../random/index.ts'

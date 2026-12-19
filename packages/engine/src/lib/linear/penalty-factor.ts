@@ -7,7 +7,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { takeColumns } from '../learn/index.ts'
+import { takeColumns } from '../estimator/index.ts'
 import { pinv } from '../numerics/linalg/index.ts'
 import { matmul, primalOf, sub, toFlat } from '../tensor/index.ts'
 import { centre, type Design, interceptFor, matrixTensor } from './design.ts'

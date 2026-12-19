@@ -8,8 +8,8 @@
  */
 
 import { type Json, OmaiError, toRows } from '../base/index.ts'
+import { matrixView, type NoChannels, observable, type TransformerAnswers } from '../estimator/index.ts'
 import { componentsRecord } from '../exposition/index.ts'
-import { matrixView, type NoChannels, observable, type TransformerAnswers } from '../learn/index.ts'
 import { digamma, lgamma } from '../numerics/special/index.ts'
 import { foldIn, gammaVariates, type Key } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'

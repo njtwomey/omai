@@ -16,15 +16,12 @@ import {
   type IterativeFitted,
   type MatrixView,
   matrixView,
-  type NeighbourHits,
-  type NeighbourIndex,
-  type NeighbourSearch,
-  neighbourIndex,
   type ObservableEstimator,
   type OutlierAnswers,
   observable,
   type PredictChain,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
+import { type NeighbourHits, type NeighbourIndex, type NeighbourSearch, neighbourIndex } from '../learn/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import { median } from '../stats/index.ts'
 import { fromStorage, primalOf, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'

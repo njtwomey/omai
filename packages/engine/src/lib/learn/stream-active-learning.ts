@@ -6,6 +6,15 @@
  */
 
 import { resolveKey } from '../context/index.ts'
+import {
+  type CallOptions,
+  type Estimator,
+  type FitOptions,
+  type Fitted,
+  type LearnData,
+  requireVerb,
+} from '../estimator/estimator.ts'
+import { fromView, type MatrixView, matrixView, takeRows, targetVector } from '../estimator/validation.ts'
 import { foldIn } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
 import type { TensorLike } from '../tensor/index.ts'
@@ -26,16 +35,7 @@ import {
 import { innerFitOptions, runOptionsFor } from './_shared.ts'
 import { appendRows } from './active-learning.ts'
 import { streamUncertainties } from './active-learning-options.ts'
-import {
-  type CallOptions,
-  type Estimator,
-  type FitOptions,
-  type Fitted,
-  type LearnData,
-  requireVerb,
-} from './estimator.ts'
 import { type Scoring, scorersOf } from './scoring.ts'
-import { fromView, type MatrixView, matrixView, takeRows, targetVector } from './validation.ts'
 
 const stackRows = (a: MatrixView, b: MatrixView): MatrixView =>
   matrixView(appendRows(fromView(a), fromView(b)), 'streamActiveLearning')
@@ -192,7 +192,8 @@ function streamRun(
  * @index algorithm Stream-based active learning.
  * @example
  * ```ts
- * import { defineEstimator, NOTHING_TO_OBSERVE, streamActiveLearningAlgorithm } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
+ * import { streamActiveLearningAlgorithm } from 'omai-engine/learn'
  * import { runAlgorithm } from 'omai-engine/trace'
  * import { tensor } from 'omai-engine/tensor'
  * const logistic = defineEstimator(
@@ -220,7 +221,8 @@ export function streamActiveLearningAlgorithm(
  * @returns The final model and the stream indices queried.
  * @example
  * ```ts
- * import { defineEstimator, NOTHING_TO_OBSERVE, streamActiveLearning } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
+ * import { streamActiveLearning } from 'omai-engine/learn'
  * import { tensor } from 'omai-engine/tensor'
  * const logistic = defineEstimator(
  *   { name: 'l', kind: 'classifier', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: () => ({ classes: [0, 1], predictProba: (x) => tensor(Array.from({ length: x.shape[0] }, (_, i) => { const p = 1 / (1 + Math.exp(-x.data[i])); return [1 - p, p] })) }) },

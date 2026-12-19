@@ -6,7 +6,13 @@
  * mixture the information criteria (`bic`, `aic`). Nothing is recorded unless switched on (`withObservables`).
  */
 
-import { type Chain, type LearnData, type ObservableEstimator, observable, type PredictChain } from '../learn/index.ts'
+import {
+  type Chain,
+  type LearnData,
+  type ObservableEstimator,
+  observable,
+  type PredictChain,
+} from '../estimator/index.ts'
 import { choice, dict, int } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike, tensor } from '../tensor/index.ts'
 import {

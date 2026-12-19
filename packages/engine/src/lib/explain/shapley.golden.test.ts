@@ -1,6 +1,6 @@
 import { learnGolden, leastSquares, num, rows } from '../../testing/learn.ts'
+import { requireVerb } from '../estimator/estimator.ts'
 import { pipeline } from '../learn/compose.ts'
-import { requireVerb } from '../learn/estimator.ts'
 import { polynomialFeatures } from '../learn/preprocessing/index.ts'
 import { type Tensor, toFlat } from '../tensor/index.ts'
 import {

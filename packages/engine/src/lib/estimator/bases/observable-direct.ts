@@ -207,7 +207,7 @@ function direct<H extends Hyper, P extends Json, V extends Verbs & FittedFacts, 
  * @index function Build a one-call estimator with typed observables.
  * @example
  * ```ts
- * import { observableEstimator } from 'omai-engine/learn'
+ * import { observableEstimator } from 'omai-engine/estimator'
  * import { full, item, mean, toFlat } from 'omai-engine/tensor'
  * import { onceChannel, stepChannel, valueTypes } from 'omai-engine/trace'
  * const meanRegressor = observableEstimator({
@@ -283,7 +283,7 @@ export interface CompositeParticular<H extends Hyper, B extends Fitted, A, F, Q>
  * @index function Give a composite estimator typed observables.
  * @example
  * ```ts
- * import { observableComposite } from 'omai-engine/learn'
+ * import { observableComposite } from 'omai-engine/estimator'
  * import { full, toFlat } from 'omai-engine/tensor'
  * import { onceChannel, valueTypes } from 'omai-engine/trace'
  * const rows = (x: unknown) => (x as number[]).length
@@ -351,7 +351,7 @@ export function observableComposite<H extends Hyper, B extends Fitted, A, F, Q>(
  * @index function Build a one-call estimator with exposition and typed observables.
  * @example
  * ```ts
- * import { observableExplained } from 'omai-engine/learn'
+ * import { observableExplained } from 'omai-engine/estimator'
  * import { full } from 'omai-engine/tensor'
  * const zero = observableExplained({
  *   name: 'zero', kind: 'regressor', defaults: {}, channels: { fit: {}, predict: {} },

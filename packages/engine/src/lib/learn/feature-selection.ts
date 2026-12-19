@@ -6,15 +6,22 @@
  */
 
 import { type Json, OmaiError, quantileOf } from '../base/index.ts'
+import { type DefinedEstimator, defineEstimator, NOTHING_TO_OBSERVE } from '../estimator/bases/defined.ts'
+import {
+  type Estimator,
+  type FitOptions,
+  type Fitted,
+  type Holding,
+  holding,
+  type LearnData,
+} from '../estimator/estimator.ts'
+import { columnOf, encodeLabels, fromView, matrixView, takeColumns, targetVector } from '../estimator/validation.ts'
 import { ksgMutualInformation, mixedMutualInformation, plugInMutualInformation } from '../information/index.ts'
 import { chdtrc, fdtrc } from '../numerics/special/index.ts'
 import { dict, int, real, type Space } from '../space/index.ts'
 import { fOneway } from '../stats/tests/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import { inputNames } from './_shared.ts'
-import { type DefinedEstimator, defineEstimator, NOTHING_TO_OBSERVE } from './bases/defined.ts'
-import { type Estimator, type FitOptions, type Fitted, type Holding, holding, type LearnData } from './estimator.ts'
-import { columnOf, encodeLabels, fromView, matrixView, takeColumns, targetVector } from './validation.ts'
 
 /** Scores and p-values of each feature from a univariate test. */
 export interface UnivariateScores {
@@ -514,7 +521,8 @@ function resolveThreshold(threshold: number | string, importances: readonly numb
  * @index estimator Keep the features a fitted model finds important.
  * @example
  * ```ts
- * import { defineEstimator, NOTHING_TO_OBSERVE, selectFromModel } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
+ * import { selectFromModel } from 'omai-engine/learn'
  * const fixed = defineEstimator({ name: 'fixed', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: () => ({ featureImportances: [0.1, 2, 0.5] }) }, {})
  * selectFromModel({ estimator: fixed }).fit({ x: [[0, 0, 0]], y: [0] }).support // => [false, true, false]
  * ```

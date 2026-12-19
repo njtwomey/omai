@@ -6,6 +6,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { matrixView } from '../estimator/validation.ts'
 import { eigh } from '../numerics/linalg/index.ts'
 import {
   add,
@@ -23,7 +24,6 @@ import {
   transpose,
   type Value,
 } from '../tensor/index.ts'
-import { matrixView } from './validation.ts'
 
 /** What {@link coralTransform} returns. */
 export interface CoralTransform {

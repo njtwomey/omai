@@ -7,8 +7,6 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { marginRecord } from '../exposition/index.ts'
-import { type Kernel, rbfKernel } from '../kernels/index.ts'
 import {
   type Chain,
   type LearnData,
@@ -18,7 +16,9 @@ import {
   type PredictChain,
   type RegressorAnswers,
   targetVector,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
+import { marginRecord } from '../exposition/index.ts'
+import { type Kernel, rbfKernel } from '../kernels/index.ts'
 import { choInverse, cholesky } from '../numerics/linalg/index.ts'
 import { dict, real } from '../space/index.ts'
 import {

@@ -19,7 +19,7 @@ import {
   type OutlierAnswers,
   observable,
   type PredictChain,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
 import { foldIn, type Key, normal, subsample, uniformStream } from '../random/index.ts'
 import { bool, dict, int, real } from '../space/index.ts'
 import { type TensorLike, toFlat } from '../tensor/index.ts'

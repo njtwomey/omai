@@ -7,8 +7,8 @@
 
 import { grad } from '../autodiff/index.ts'
 import { OmaiError } from '../base/index.ts'
-import type { LearnData } from '../learn/estimator.ts'
-import { matrixView, targetVector } from '../learn/validation.ts'
+import type { LearnData } from '../estimator/estimator.ts'
+import { matrixView, targetVector } from '../estimator/validation.ts'
 import { cholesky, choleskyLogdet } from '../numerics/linalg/index.ts'
 import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat, type Value } from '../tensor/index.ts'
 import type { ExampleLoss } from './valuation.ts'

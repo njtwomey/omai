@@ -8,8 +8,8 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { ExplainedEstimatorClass, type Fitted, type LearnData, observable } from '../estimator/index.ts'
 import { curveSet, type Exposition } from '../exposition/index.ts'
-import { ExplainedEstimatorClass, type Fitted, type LearnData, observable } from '../learn/index.ts'
 import { linalg } from '../numerics/index.ts'
 import { bool, dict } from '../space/index.ts'
 import { type TensorLike, toArray } from '../tensor/index.ts'

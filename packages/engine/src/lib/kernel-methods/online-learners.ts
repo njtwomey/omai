@@ -10,7 +10,6 @@
 
 import { OmaiError } from '../base/index.ts'
 import { type Distribution, normal } from '../dists/index.ts'
-import { type KernelChoice, kernelMatrix, kernelSpace, type ResolvedKernel, resolveKernel } from '../kernels/index.ts'
 import {
   type Chain,
   encodeLabels,
@@ -20,7 +19,8 @@ import {
   type PredictChain,
   type RegressorAnswers,
   targetVector,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
+import { type KernelChoice, kernelMatrix, kernelSpace, type ResolvedKernel, resolveKernel } from '../kernels/index.ts'
 import type { LabelAnswers } from '../linear/index.ts'
 import { r2Score } from '../metrics/index.ts'
 import { solve } from '../numerics/linalg/index.ts'

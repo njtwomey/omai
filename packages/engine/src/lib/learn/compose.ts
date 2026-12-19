@@ -7,6 +7,36 @@
 
 import { type Json, OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
+import { verbChain } from '../estimator/bases/defined.ts'
+import { type Chain, NO_CHANNELS, type NoChannels, type PredictChain } from '../estimator/bases/observable.ts'
+import {
+  type CompositeParticular,
+  type ObservableDirectEstimator,
+  observableComposite,
+} from '../estimator/bases/observable-direct.ts'
+import {
+  type Estimator,
+  type EstimatorKind,
+  type FitOptions,
+  type Fitted,
+  type FittedByName,
+  type Holding,
+  holding,
+  isEstimator,
+  type LearnData,
+  requireTargets,
+  requireVerb,
+  type Verbs,
+} from '../estimator/estimator.ts'
+import { classNamesOf, featureNamesOf } from '../estimator/explained.ts'
+import {
+  fromView,
+  hstackViews,
+  type MatrixView,
+  matrixView,
+  takeColumns,
+  targetVector,
+} from '../estimator/validation.ts'
 import { type Exposition, type PipelineStage, pipelineStages } from '../exposition/index.ts'
 import { r2Score } from '../metrics/index.ts'
 import { foldIn } from '../random/index.ts'
@@ -22,13 +52,6 @@ import {
 } from '../trace/index.ts'
 import { innerFitOptions, inputNames, runOptionsFor } from './_shared.ts'
 import { parametersOf, rowTargetsOf, STAGE_ROWS, stageDataOf, surfaceAndLossOf } from './_stages.ts'
-import { verbChain } from './bases/defined.ts'
-import { type Chain, NO_CHANNELS, type NoChannels, type PredictChain } from './bases/observable.ts'
-import {
-  type CompositeParticular,
-  type ObservableDirectEstimator,
-  observableComposite,
-} from './bases/observable-direct.ts'
 import {
   PIPELINE_FIT,
   PIPELINE_PREDICT,
@@ -37,23 +60,7 @@ import {
   TARGET_PREDICT,
   type TargetPredictChannels,
 } from './channels.ts'
-import {
-  type Estimator,
-  type EstimatorKind,
-  type FitOptions,
-  type Fitted,
-  type FittedByName,
-  type Holding,
-  holding,
-  isEstimator,
-  type LearnData,
-  requireTargets,
-  requireVerb,
-  type Verbs,
-} from './estimator.ts'
-import { classNamesOf, featureNamesOf } from './explained.ts'
 import { isResampler, type Resampler } from './preprocessing/resampler.ts'
-import { fromView, hstackViews, type MatrixView, matrixView, takeColumns, targetVector } from './validation.ts'
 
 /** A pipeline step: an estimator, a resampler (applied only in fit), or `'passthrough'`. */
 export type Step = Estimator | Resampler | 'passthrough'
@@ -1049,7 +1056,8 @@ export type TransformedTargetEstimator = ObservableDirectEstimator<
  * @index estimator Regression on a transformed target.
  * @example
  * ```ts
- * import { defineEstimator, NOTHING_TO_OBSERVE, transformedTargetRegressor } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
+ * import { transformedTargetRegressor } from 'omai-engine/learn'
  * import { tensor, toFlat } from 'omai-engine/tensor'
  * const meanOfTargets = defineEstimator(
  *   {

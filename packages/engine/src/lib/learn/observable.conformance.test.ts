@@ -6,32 +6,33 @@
 
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { type ChannelRow, describeChannels, type Sum } from '../../../testing/channels.ts'
-import { leastSquares, logisticRegression } from '../../../testing/learn.ts'
-import { graphRecord, stackGraphs } from '../../data/index.ts'
-import { multivariateNormal } from '../../dists/multivariate/normal.ts'
-import { poissonProblem } from '../../dynamics/pde/index.ts'
-import { adjacencyMatrix, barbellGraph } from '../../graph/index.ts'
-import { mlp } from '../../nn/module/containers.ts'
-import { reservoir } from '../../nn/reservoir.ts'
-import { gaussianLikelihood } from '../../nn/variational/elbo.ts'
-import { key, normal } from '../../random/index.ts'
-import { mul, square, sum, type Tensor, toArray, toFlat } from '../../tensor/index.ts'
-import { policies, recorder, runTree, type Stepped, startRun } from '../../trace/index.ts'
-import { decisionTreeClassifier, decisionTreeRegressor } from '../../trees/index.ts'
-import * as learn from '../index.ts'
-import { predefinedSplit } from '../model-selection/splitters.ts'
-import { fixedThresholdClassifier, tunedThresholdClassifierCV } from '../model-selection/threshold.ts'
-import { standardScaler } from '../preprocessing/index.ts'
+import { type ChannelRow, describeChannels, type Sum } from '../../testing/channels.ts'
+import { leastSquares, logisticRegression } from '../../testing/learn.ts'
+import { graphRecord, stackGraphs } from '../data/index.ts'
+import { multivariateNormal } from '../dists/multivariate/normal.ts'
+import { poissonProblem } from '../dynamics/pde/index.ts'
+import type { LearnData } from '../estimator/index.ts'
+import { adjacencyMatrix, barbellGraph } from '../graph/index.ts'
+import { mlp } from '../nn/module/containers.ts'
+import { reservoir } from '../nn/reservoir.ts'
+import { gaussianLikelihood } from '../nn/variational/elbo.ts'
+import { key, normal } from '../random/index.ts'
+import { mul, square, sum, type Tensor, toArray, toFlat } from '../tensor/index.ts'
+import { policies, recorder, runTree, type Stepped, startRun } from '../trace/index.ts'
+import { decisionTreeClassifier, decisionTreeRegressor } from '../trees/index.ts'
+import * as learn from './index.ts'
+import { predefinedSplit } from './model-selection/splitters.ts'
+import { fixedThresholdClassifier, tunedThresholdClassifierCV } from './model-selection/threshold.ts'
+import { standardScaler } from './preprocessing/index.ts'
 
 const x = toArray(normal(key(1), [30, 2])) as number[][]
 const queries = toArray(normal(key(2), [5, 2])) as number[][]
-const classes: learn.LearnData = { x, y: x.map(([a = 0, b = 0]) => (a + b > 0.5 ? 2 : a > 0 ? 1 : 0)) }
-const values: learn.LearnData = { x, y: x.map(([a = 0, b = 0]) => a - 2 * b) }
+const classes: LearnData = { x, y: x.map(([a = 0, b = 0]) => (a + b > 0.5 ? 2 : a > 0 ? 1 : 0)) }
+const values: LearnData = { x, y: x.map(([a = 0, b = 0]) => a - 2 * b) }
 
 /** 4 by 4 pictures whose brightness is their class, for the image networks. */
 const pictureRows = toArray(normal(key(9), [24, 16])) as number[][]
-const pictures: learn.LearnData = {
+const pictures: LearnData = {
   x: pictureRows.map((r, i) => r.map((v) => (i % 2) + 0.1 * v)),
   y: pictureRows.map((_, i) => i % 2),
 }
@@ -40,8 +41,8 @@ const pictureQueries = (pictures.x as number[][]).slice(0, 5)
 /** Three features, for the wrappers that drop one or more. */
 const wide = toArray(normal(key(3), [40, 3])) as number[][]
 const wideQueries = toArray(normal(key(4), [5, 3])) as number[][]
-const wideClasses: learn.LearnData = { x: wide, y: wide.map(([a = 0, b = 0]) => (a + b > 0 ? 1 : 0)) }
-const wideValues: learn.LearnData = { x: wide, y: wide.map(([a = 0, b = 0]) => 1 + 2 * a - b) }
+const wideClasses: LearnData = { x: wide, y: wide.map(([a = 0, b = 0]) => (a + b > 0 ? 1 : 0)) }
+const wideValues: LearnData = { x: wide, y: wide.map(([a = 0, b = 0]) => 1 + 2 * a - b) }
 const tree = decisionTreeClassifier({ maxDepth: 3 })
 
 /** Six paths of two to seven nodes, stacked. */
@@ -62,7 +63,7 @@ const somePairs = [
 /** Two cliques of four nodes joined by one edge, as an adjacency matrix. */
 const joined = toArray(adjacencyMatrix(barbellGraph(4, 0), { weighted: false })) as number[][]
 
-const row = (name: string, make: () => unknown, data: learn.LearnData, rest: Partial<ChannelRow> = {}): ChannelRow => ({
+const row = (name: string, make: () => unknown, data: LearnData, rest: Partial<ChannelRow> = {}): ChannelRow => ({
   name,
   make,
   data,
@@ -71,16 +72,16 @@ const row = (name: string, make: () => unknown, data: learn.LearnData, rest: Par
 })
 
 /** Who took what: eight users and five items. */
-const taken: learn.LearnData = { x: Array.from({ length: 24 }, (_, i) => [i % 8, (i * 3) % 5]) }
+const taken: LearnData = { x: Array.from({ length: 24 }, (_, i) => [i % 8, (i * 3) % 5]) }
 
 /** A label matrix of two labels, and two targets. */
-const labelled: learn.LearnData = { x, y: x.map(([a = 0, b = 0]) => [a > 0 ? 1 : 0, b > 0 ? 1 : 0]) }
-const targets: learn.LearnData = { x, y: x.map(([a = 0, b = 0]) => [a - 2 * b, a * b]) }
+const labelled: LearnData = { x, y: x.map(([a = 0, b = 0]) => [a > 0 ? 1 : 0, b > 0 ? 1 : 0]) }
+const targets: LearnData = { x, y: x.map(([a = 0, b = 0]) => [a - 2 * b, a * b]) }
 const regressor = decisionTreeRegressor({ maxDepth: 3 })
 
 /** The signs of the features, for the estimators of discrete features. */
 const signsOf = (rows: readonly (readonly number[])[]): number[][] => rows.map((r) => r.map((v) => (v > 0 ? 1 : 0)))
-const signs: learn.LearnData = { x: signsOf(x), y: classes.y as number[] }
+const signs: LearnData = { x: signsOf(x), y: classes.y as number[] }
 const signQueries = signsOf(queries)
 /** Two attributes of the three classes of `classes` and of one never seen. */
 const ATTRIBUTES = [
@@ -92,14 +93,14 @@ const ATTRIBUTES = [
 
 /** Token rows and the next token of each position (0 where there is none), for the sequence model. */
 const tokenRows = x.map((_, i) => [1 + (i % 3), 1 + ((i + 1) % 3), 1 + ((i + 2) % 3), 1 + (i % 2)])
-const tokens: learn.LearnData = { x: tokenRows, y: tokenRows.map((t) => [...t.slice(1), 0]) }
+const tokens: LearnData = { x: tokenRows, y: tokenRows.map((t) => [...t.slice(1), 0]) }
 const tokenQueries = tokenRows.slice(0, 3)
 
 /** Two classes of the rows of `x`, for the estimators that need exactly two. */
-const twoClasses: learn.LearnData = { x, y: x.map(([a = 0, b = 0]) => (a + b > 0 ? 1 : 0)) }
+const twoClasses: LearnData = { x, y: x.map(([a = 0, b = 0]) => (a + b > 0 ? 1 : 0)) }
 
 /** One feature and a value that splits into two branches, for the vector-field mixture. */
-const oneFeature: learn.LearnData = { x: x.map(([a = 0]) => [a]), y: x.map(([a = 0, b = 0]) => Math.sign(a) + 0.1 * b) }
+const oneFeature: LearnData = { x: x.map(([a = 0]) => [a]), y: x.map(([a = 0, b = 0]) => Math.sign(a) + 0.1 * b) }
 const oneFeatureQueries = queries.map(([a = 0]) => [a])
 
 /** The equation of the physics-informed network: Poisson in one dimension, with its conditions as the data. */
@@ -107,18 +108,18 @@ const poisson = poissonProblem()
 
 /** The same rows with most labels hidden (-1, or NaN for a real target), for the semi-supervised estimators. */
 const hidden = (y: readonly number[], mark: number): number[] => y.map((v, i) => (i % 3 === 0 ? v : mark))
-const partly: learn.LearnData = { x, y: hidden(classes.y as number[], -1) }
-const partlyTwo: learn.LearnData = {
+const partly: LearnData = { x, y: hidden(classes.y as number[], -1) }
+const partlyTwo: LearnData = {
   x,
   y: hidden(
     x.map(([a = 0, b = 0]) => (a + b > 0 ? 1 : 0)),
     -1,
   ),
 }
-const partlyValued: learn.LearnData = { x, y: hidden(values.y as number[], Number.NaN) }
+const partlyValued: LearnData = { x, y: hidden(values.y as number[], Number.NaN) }
 
 /** The votes of three sources, one of which abstains now and then, for the label models. */
-const votes: learn.LearnData = {
+const votes: LearnData = {
   x: x.map(([a = 0, b = 0], i) => [a > 0 ? 1 : 0, b > 0 ? 1 : 0, i % 5 === 0 ? -1 : a + b > 0 ? 1 : 0]),
 }
 const voteQueries = [
@@ -130,7 +131,7 @@ const voteQueries = [
 ]
 const logPriors: Sum['intercept'] = (p) => (p['priors'] as number[]).map((v) => Math.log(Math.max(v, 1e-300)))
 /** Some of the rows of one side labelled positive, the rest unlabelled. */
-const positives: learn.LearnData = { x, y: x.map(([a = 0, b = 0], i) => (a + b > 0 && i % 3 !== 0 ? 1 : 0)) }
+const positives: LearnData = { x, y: x.map(([a = 0, b = 0], i) => (a + b > 0 && i % 3 !== 0 ? 1 : 0)) }
 /** Six bags of five rows, with the class proportions of each, or with a label for each. */
 const bagOf = x.map((_, i) => Math.floor(i / 5))
 const proportioned = learn.bagData(x, bagOf, {

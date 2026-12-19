@@ -17,7 +17,7 @@ import {
   observable,
   type RegressorAnswers,
   type Verbs,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
 import { r2Score } from '../metrics/index.ts'
 import { ddot, dgemv } from '../numerics/linalg/index.ts'
 import { bool, dict, real } from '../space/index.ts'

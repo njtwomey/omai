@@ -16,6 +16,8 @@
  * given: as scikit-learn advises, put a scaler in front in a `pipeline`.
  */
 
+import type { ClassifierAnswers, RegressorAnswers } from '../estimator/bases/observable.ts'
+import type { LearnData } from '../estimator/estimator.ts'
 import { crossEntropy, mse } from '../losses/index.ts'
 import { type FitPhase, Identity, type Module, mlp, type Params, ReLU, Sigmoid, Tanh } from '../nn/index.ts'
 import { optimisers } from '../optim/index.ts'
@@ -33,7 +35,6 @@ import {
   type Value,
 } from '../tensor/index.ts'
 import { heldOut, layersOf, sideBySideLayers, under } from './bases/_trainer.ts'
-import type { ClassifierAnswers, RegressorAnswers } from './bases/observable.ts'
 import {
   CLASSIFIER_TRAINER_FIT,
   type ClassifierTrainerFitChannels,
@@ -45,7 +46,6 @@ import {
 } from './bases/observable-trainer.ts'
 import type { TrainerParticular } from './bases/trainer.ts'
 import { NETWORK_PREDICT, type NetworkPredictChannels } from './channels.ts'
-import type { LearnData } from './estimator.ts'
 
 /**
  * The hyperparameters of {@link mlpClassifier} and {@link mlpRegressor}, with scikit-learn's names in the descriptions.

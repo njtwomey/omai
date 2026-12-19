@@ -13,7 +13,7 @@ import {
   type NoChannels,
   observableEstimator,
   type TransformerAnswers,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
 import { geometry, linalg } from '../numerics/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import { type Tensor, type TensorLike, toArray, toFlat } from '../tensor/index.ts'

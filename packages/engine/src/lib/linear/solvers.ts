@@ -10,7 +10,7 @@
 import { type Json, OmaiError, toRows } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
 import type { DispersionFamily, Link } from '../dists/families/index.ts'
-import { collecting, type MatrixView } from '../learn/index.ts'
+import { collecting, type MatrixView } from '../estimator/index.ts'
 import { cholesky, choSolve, ddot, dgemv, dnrm2, lstsq, pinv, svd, weightedGram } from '../numerics/linalg/index.ts'
 import {
   type GlmProblem as FactoryProblem,

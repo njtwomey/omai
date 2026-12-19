@@ -7,7 +7,7 @@
  */
 
 import { maxOf, OmaiError } from '../base/index.ts'
-import { type LearnData, observableEstimator, type RegressorAnswers, takeColumns } from '../learn/index.ts'
+import { type LearnData, observableEstimator, type RegressorAnswers, takeColumns } from '../estimator/index.ts'
 import { ddot } from '../numerics/linalg/index.ts'
 import { toFlat, zeros } from '../tensor/index.ts'
 import { affineChain } from './_chains.ts'

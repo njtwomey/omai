@@ -9,12 +9,6 @@
 
 import { OmaiError } from '../base/index.ts'
 import {
-  type Kernel,
-  type PairwiseKernelMetric,
-  type PairwiseKernelOptions,
-  pairwiseKernels,
-} from '../kernels/index.ts'
-import {
   type Chain,
   encodeLabels,
   type LearnData,
@@ -25,7 +19,13 @@ import {
   type RegressorAnswers,
   rowsOf,
   targetVector,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
+import {
+  type Kernel,
+  type PairwiseKernelMetric,
+  type PairwiseKernelOptions,
+  pairwiseKernels,
+} from '../kernels/index.ts'
 import { ddot } from '../numerics/linalg/index.ts'
 import { foldIn, type Key, permutation } from '../random/index.ts'
 import { dict, real } from '../space/index.ts'

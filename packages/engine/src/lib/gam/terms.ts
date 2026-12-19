@@ -7,7 +7,7 @@
  */
 
 import { maxOf, minOf, OmaiError } from '../base/index.ts'
-import { type MatrixView, matrixView } from '../learn/index.ts'
+import { type MatrixView, matrixView } from '../estimator/index.ts'
 import { dgemm, dsyev } from '../numerics/linalg/index.ts'
 import {
   bs,

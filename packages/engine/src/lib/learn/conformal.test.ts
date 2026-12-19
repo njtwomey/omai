@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { gaussianNB, leastSquares } from '../../testing/learn.ts'
+import { rowsOf } from '../estimator/validation.ts'
 import { key } from '../random/index.ts'
 import { full } from '../tensor/index.ts'
 import { conformalQuantile, splitConformalClassifier, splitConformalRegressor, tuneRaps } from './conformal.ts'
-import { rowsOf } from './validation.ts'
 
 const x = Array.from({ length: 60 }, (_, i) => [Math.sin(i) * 2, Math.cos(1.3 * i) * 2])
 const y = x.map(([a = 0, b = 0]) => (a + b > 0.5 ? 2 : a - b > 0 ? 1 : 0))

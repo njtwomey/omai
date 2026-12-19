@@ -12,18 +12,15 @@
 
 import type { Json } from '../base/index.ts'
 import { families } from '../dists/index.ts'
+import type { ClassifierAnswers, LearnData, ModelChannels, RegressorAnswers } from '../estimator/index.ts'
 import { type Dependence, dependence, type Exposition } from '../exposition/index.ts'
 import {
   CLASSIFIER_TRAINER_FIT,
-  type ClassifierAnswers,
   type ClassifierTrainerFitChannels,
-  type LearnData,
-  type ModelChannels,
   type NetworkSteps,
   type ObservableTrainerEstimator,
   observableTrainer,
   REGRESSOR_TRAINER_FIT,
-  type RegressorAnswers,
   type RegressorTrainerFitChannels,
   TRAINER_FIT,
   type TrainerFitChannels,

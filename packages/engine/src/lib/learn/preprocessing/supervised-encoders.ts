@@ -8,6 +8,9 @@
 
 import { OmaiError, quantileOf } from '../../base/index.ts'
 import { resolveKey } from '../../context/index.ts'
+import { NO_CHANNELS, type NoChannels, type TransformerAnswers } from '../../estimator/bases/observable.ts'
+import { observableEstimator } from '../../estimator/bases/observable-direct.ts'
+import { encodeLabels, fromView, matrixView, targetVector } from '../../estimator/validation.ts'
 import { dict, real, type Space } from '../../space/index.ts'
 import {
   add,
@@ -43,10 +46,7 @@ import {
   zeros,
 } from '../../tensor/index.ts'
 import { inputNames } from '../_shared.ts'
-import { NO_CHANNELS, type NoChannels, type TransformerAnswers } from '../bases/observable.ts'
-import { observableEstimator } from '../bases/observable-direct.ts'
 import { kFold, type Splitter, splitIndices, stratifiedKFold } from '../model-selection/splitters.ts'
-import { encodeLabels, fromView, matrixView, targetVector } from '../validation.ts'
 import { categoryCodeTensor } from './_categories.ts'
 import { CATEGORY_CODE_PREDICT, type CategoryCodePredictChannels } from './channels.ts'
 import { type EncoderEstimator, type EncoderVerbs, type FeatureCategories, fitCategories } from './encoders.ts'

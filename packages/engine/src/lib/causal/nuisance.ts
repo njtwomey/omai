@@ -8,7 +8,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
-import type { Estimator, Fitted } from '../learn/estimator.ts'
+import type { Estimator, Fitted } from '../estimator/estimator.ts'
 import { type Fold, splitIndices, stratifiedKFold } from '../learn/model-selection/splitters.ts'
 import { linearModel } from '../linear/model.ts'
 import { foldIn, type Key, key as makeKey } from '../random/index.ts'

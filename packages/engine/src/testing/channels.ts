@@ -8,7 +8,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import type { LearnData } from '../lib/learn/index.ts'
+import type { LearnData } from '../lib/estimator/index.ts'
 import { key } from '../lib/random/index.ts'
 import { asTensor, type TensorLike, toFlat } from '../lib/tensor/index.ts'
 import {

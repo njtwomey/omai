@@ -1,5 +1,5 @@
 import { algorithmRow, describeAlgorithmChannels } from '../../testing/algorithm-channels.ts'
-import { defineEstimator, matrixView, NOTHING_TO_OBSERVE } from '../learn/index.ts'
+import { defineEstimator, matrixView, NOTHING_TO_OBSERVE } from '../estimator/index.ts'
 import { tensor } from '../tensor/index.ts'
 import { adversarialDebiasingChannels, gerryFairChannels } from './fair-classifiers.ts'
 import { exponentiatedGradientChannels, gridReductionChannels } from './in-processing.ts'

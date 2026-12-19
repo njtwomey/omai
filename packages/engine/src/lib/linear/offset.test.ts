@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { takeData } from '../estimator/index.ts'
 import type { CoefficientTable } from '../exposition/index.ts'
-import { takeData } from '../learn/index.ts'
 import { toFlat, toVector } from '../tensor/index.ts'
 import { lassoPath, linearModel } from './index.ts'
 

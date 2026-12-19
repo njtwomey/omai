@@ -26,7 +26,7 @@ import {
   type SerialisedFitted,
   type Verbs,
   type WrittenChoices,
-} from '../../learn/index.ts'
+} from '../../estimator/index.ts'
 import type { SpaceValue } from '../../space/index.ts'
 import { asTensor, fromStorage, type Tensor, type TensorLike } from '../../tensor/index.ts'
 import {

@@ -13,9 +13,9 @@ import {
   type ObservableEstimator,
   observable,
   type PredictChain,
-} from '../learn/bases/observable.ts'
-import { type LearnData, withDefaultScore } from '../learn/estimator.ts'
-import { encodeLabels, matrixView, rowsOf } from '../learn/validation.ts'
+} from '../estimator/bases/observable.ts'
+import { type LearnData, withDefaultScore } from '../estimator/estimator.ts'
+import { encodeLabels, matrixView, rowsOf } from '../estimator/validation.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import type { TensorLike } from '../tensor/index.ts'
 import {

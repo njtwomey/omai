@@ -7,6 +7,17 @@
  * @index structure The resampler protocol and its bases, with typed channels.
  */
 
+import { fitChoice, fitTape } from '../../estimator/bases/_observed.ts'
+import type { NothingToObserve } from '../../estimator/bases/defined.ts'
+import {
+  type ChannelListing,
+  type FitReport,
+  NO_CHANNELS,
+  type NoChannels,
+  type ObservableFitOptions,
+  type WrittenChoices,
+} from '../../estimator/bases/observable.ts'
+import type { AnyChannels, FitOptions, LearnData } from '../../estimator/estimator.ts'
 import type { Tensor } from '../../tensor/index.ts'
 import {
   type ChannelChoices,
@@ -18,17 +29,6 @@ import {
   type StandardChannels,
   standardChannels,
 } from '../../trace/index.ts'
-import { fitChoice, fitTape } from '../bases/_observed.ts'
-import type { NothingToObserve } from '../bases/defined.ts'
-import {
-  type ChannelListing,
-  type FitReport,
-  NO_CHANNELS,
-  type NoChannels,
-  type ObservableFitOptions,
-  type WrittenChoices,
-} from '../bases/observable.ts'
-import type { AnyChannels, FitOptions, LearnData } from '../estimator.ts'
 
 /** The result of resampling: new rows and labels, and for each row the original row it copies (-1 if synthetic). */
 export interface Resampled {
@@ -163,7 +163,7 @@ export interface DefinedResamplerSpec {
  * @index function Build a resampler with nothing to observe from a spec.
  * @example
  * ```ts
- * import { NOTHING_TO_OBSERVE } from 'omai-engine/learn'
+ * import { NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
  * import { defineResampler } from 'omai-engine/learn/preprocessing'
  * import { tensor, toFlat } from 'omai-engine/tensor'
  * const first = defineResampler({

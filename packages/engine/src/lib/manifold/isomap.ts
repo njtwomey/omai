@@ -6,14 +6,14 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { floydWarshall, graph as makeGraph } from '../graph/index.ts'
 import {
   matrixView,
   NO_CHANNELS,
   type NoChannels,
   observableEstimator,
   type TransformerAnswers,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
+import { floydWarshall, graph as makeGraph } from '../graph/index.ts'
 import { kNearest } from '../numerics/spatial/index.ts'
 import { dict, int } from '../space/index.ts'
 import { type TensorLike, toArray, toFlat } from '../tensor/index.ts'

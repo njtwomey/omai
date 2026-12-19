@@ -4,7 +4,7 @@
 // estimator's session against itself read at different times.
 import { describe, expect, it } from 'vitest'
 import { distanceMatrix } from '../distances/index.ts'
-import type { Fitted } from '../learn/estimator.ts'
+import type { Fitted } from '../estimator/estimator.ts'
 import { key, normal } from '../random/index.ts'
 import { fromStorage, toFlat } from '../tensor/index.ts'
 import { stateToJson } from '../trace/index.ts'

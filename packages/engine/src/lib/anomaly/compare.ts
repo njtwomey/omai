@@ -7,7 +7,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import type { FitOptions, LearnData } from '../learn/index.ts'
+import type { FitOptions, LearnData } from '../estimator/index.ts'
 import { averagePrecisionScore, precisionAtK, rocAucScore } from '../metrics/index.ts'
 import { foldIn, type Key } from '../random/index.ts'
 import { asTensor, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'

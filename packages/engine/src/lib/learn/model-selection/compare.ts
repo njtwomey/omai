@@ -10,14 +10,14 @@
 import { type Alternative, meanOf, OmaiError, type TestResult, varianceOf } from '../../base/index.ts'
 import { resolveKey } from '../../context/index.ts'
 import { studentisedRange } from '../../dists/index.ts'
+import type { Estimator, LearnData } from '../../estimator/estimator.ts'
+import { takeData } from '../../estimator/validation.ts'
 import { fdtrc, ndtr, stdtr, stdtrit } from '../../numerics/special/index.ts'
 import { type Key, key as makeKey } from '../../random/index.ts'
 import { ranksOf } from '../../stats/index.ts'
 import { friedman, holm, type TestOptions, testResult } from '../../stats/tests/index.ts'
 import { asTensor, item, type TensorLike, toFlat } from '../../tensor/index.ts'
-import type { Estimator, LearnData } from '../estimator.ts'
 import { type Scorer, type ScorerName, scorerFor } from '../scoring.ts'
-import { takeData } from '../validation.ts'
 import { splitInputOf } from './cross-validation.ts'
 import { repeatedKFold, type Splitter, splitIndices } from './splitters.ts'
 
@@ -299,7 +299,7 @@ export interface PairedScoresOptions {
  * @example
  * ```ts
  * import { pairedCvScores } from 'omai-engine/learn/model-selection'
- * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
  * import { full, mean, item } from 'omai-engine/tensor'
  * const meanModel = defineEstimator(
  *   { name: 'mean', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: (d) => ({ m: item(mean(d.y)) }), methods: (p) => ({ predict: (x) => full([x.shape[0]], p.m) }) },

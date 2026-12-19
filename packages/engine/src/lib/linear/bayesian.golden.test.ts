@@ -1,5 +1,5 @@
 import { learnGolden, num } from '../../testing/learn.ts'
-import { matrixView } from '../learn/index.ts'
+import { matrixView } from '../estimator/index.ts'
 import { type Tensor, toFlat } from '../tensor/index.ts'
 import { runAlgorithm } from '../trace/index.ts'
 import { bayesianLinearAlgorithm, bayesianLinearFit, maximiseEvidence, posteriorPredictive } from './bayesian.ts'

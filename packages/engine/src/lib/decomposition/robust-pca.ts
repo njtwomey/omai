@@ -8,7 +8,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { matrixView, observable } from '../learn/index.ts'
+import { matrixView, observable } from '../estimator/index.ts'
 import { linalg } from '../numerics/index.ts'
 import { proxL1 } from '../optim/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'

@@ -16,7 +16,7 @@ import {
   type ObservableEstimator,
   observable,
   type Verbs,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
 import { solve } from '../numerics/linalg/index.ts'
 import {
   familySolvers,

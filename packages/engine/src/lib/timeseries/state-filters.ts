@@ -35,7 +35,7 @@ import {
   type ObservableEstimator,
   observable,
   type Verbs,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
 import { completeOption, dict, int, type SpaceValue } from '../space/index.ts'
 import { asTensor, reshape, type TensorLike, toFlat } from '../tensor/index.ts'
 import { type Contract, defineContract, tensor } from '../trace/index.ts'

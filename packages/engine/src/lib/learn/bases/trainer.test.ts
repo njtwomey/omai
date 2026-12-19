@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { generate } from '../../data/index.ts'
 import { moons } from '../../datasets/index.ts'
+import type { LearnData } from '../../estimator/estimator.ts'
 import { crossEntropy, mse } from '../../losses/index.ts'
 import { Linear, mlp } from '../../nn/index.ts'
 import { adam, sgd } from '../../optim/index.ts'
@@ -8,7 +9,6 @@ import { key } from '../../random/index.ts'
 import { dict, real } from '../../space/index.ts'
 import { mul, reshape, square, sum, type Tensor, tensor, toFlat, type Value } from '../../tensor/index.ts'
 import { Log, messages, metricSeries, type Run, type RunEvent, tensorSeries } from '../../trace/index.ts'
-import type { LearnData } from '../estimator.ts'
 import { defineTrainer } from './_define-trainer.ts'
 
 const draw = (n: number, seed: number): LearnData => {

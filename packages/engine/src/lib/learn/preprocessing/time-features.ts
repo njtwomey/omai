@@ -6,6 +6,9 @@
  */
 
 import { OmaiError } from '../../base/index.ts'
+import { NO_CHANNELS, type NoChannels, type TransformerAnswers } from '../../estimator/bases/observable.ts'
+import { observableEstimator } from '../../estimator/bases/observable-direct.ts'
+import { fromView, matrixView } from '../../estimator/validation.ts'
 import { dict } from '../../space/index.ts'
 import {
   add,
@@ -41,9 +44,6 @@ import {
   where,
 } from '../../tensor/index.ts'
 import { inputNames } from '../_shared.ts'
-import { NO_CHANNELS, type NoChannels, type TransformerAnswers } from '../bases/observable.ts'
-import { observableEstimator } from '../bases/observable-direct.ts'
-import { fromView, matrixView } from '../validation.ts'
 import { PARTS_PREDICT, type PartsPredictChannels, PHASE_PREDICT, type PhasePredictChannels } from './channels.ts'
 import type { EncoderEstimator } from './encoders.ts'
 

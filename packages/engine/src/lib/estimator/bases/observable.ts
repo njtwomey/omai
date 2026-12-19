@@ -314,7 +314,7 @@ export interface ObservableParticular<
  * @index function Build an estimator with typed, opt-in observables.
  * @example
  * ```ts
- * import { observable } from 'omai-engine/learn'
+ * import { observable } from 'omai-engine/estimator'
  * import { asTensor, full, mul, toFlat } from 'omai-engine/tensor'
  * import { onceChannel, stepChannel, valueTypes } from 'omai-engine/trace'
  * // A model that doubles its input: it reports the rows seen by the fit, and the doubled values of a query.

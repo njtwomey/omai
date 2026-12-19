@@ -8,13 +8,6 @@
 import { maxOf, minOf, OmaiError } from '../base/index.ts'
 import { type Distribution, normal as normalDistribution } from '../dists/index.ts'
 import {
-  type HyperparameterSurface,
-  hyperparameterSurface,
-  type PosteriorGrid,
-  posteriorGrid,
-} from '../exposition/index.ts'
-import { hyperparameters, type Kernel, rbfKernel, scaleKernel, theta as thetaOf, withTheta } from '../kernels/index.ts'
-import {
   type Chain,
   type LearnData,
   matrixView,
@@ -23,7 +16,14 @@ import {
   type PredictChain,
   type RegressorAnswers,
   targetVector,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
+import {
+  type HyperparameterSurface,
+  hyperparameterSurface,
+  type PosteriorGrid,
+  posteriorGrid,
+} from '../exposition/index.ts'
+import { hyperparameters, type Kernel, rbfKernel, scaleKernel, theta as thetaOf, withTheta } from '../kernels/index.ts'
 import { choleskyJitter, choSolve, solveTriangular } from '../numerics/linalg/index.ts'
 import { boundedSolvers } from '../optim/index.ts'
 import { foldIn, type Key, uniform } from '../random/index.ts'

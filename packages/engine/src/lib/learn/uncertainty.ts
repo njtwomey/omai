@@ -5,6 +5,18 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import {
+  type CallOptions,
+  type Estimator,
+  type Fitted,
+  type Hyper,
+  type LearnData,
+  requireVerb,
+  revive,
+  type SerialisedFitted,
+  serialiseFitted,
+} from '../estimator/estimator.ts'
+import { integerOption, matrixView, takeData, targetVector } from '../estimator/validation.ts'
 import { bootstrapIndices, foldIn, type Key } from '../random/index.ts'
 import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
@@ -23,18 +35,6 @@ import {
 import { innerFitOptions, runOptionsFor } from './_shared.ts'
 import { BROKEN_BASE, brokenFit } from './_staged.ts'
 import { baldAcquisition, predictiveEntropy } from './active-learning.ts'
-import {
-  type CallOptions,
-  type Estimator,
-  type Fitted,
-  type Hyper,
-  type LearnData,
-  requireVerb,
-  revive,
-  type SerialisedFitted,
-  serialiseFitted,
-} from './estimator.ts'
-import { integerOption, matrixView, takeData, targetVector } from './validation.ts'
 
 /** Decomposition of predictive uncertainty across ensemble members or stochastic passes. */
 export interface UncertaintySummary {
@@ -314,7 +314,7 @@ export const deepEnsembleChannels: ChannelTable<DeepEnsembleChannels> = {
  * @example
  * ```ts
  * import { deepEnsembleAlgorithm } from 'omai-engine/learn'
- * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
  * import { runAlgorithm } from 'omai-engine/trace'
  * const mean = defineEstimator(
  *   { name: 'mean', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: (d) => ({ m: d.y.reduce((a, b) => a + b, 0) / d.y.length }), methods: (p) => ({ predict: (x) => x.map(() => p.m) }) },
@@ -381,7 +381,7 @@ export interface DeepEnsemble<F extends Fitted = Fitted> {
  * @example
  * ```ts
  * import { deepEnsemble } from 'omai-engine/learn'
- * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
  * import { toFlat } from 'omai-engine/tensor'
  * const mean = defineEstimator(
  *   { name: 'mean', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: (d) => ({ m: d.y.reduce((a, b) => a + b, 0) / d.y.length }), methods: (p) => ({ predict: (x) => x.map(() => p.m) }) },

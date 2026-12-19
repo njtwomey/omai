@@ -5,9 +5,9 @@
 
 import { OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
+import type { CallOptions } from '../estimator/estimator.ts'
+import { columnOf, type MatrixView, matrixView, takeColumns, targetVector } from '../estimator/validation.ts'
 import { runOptionsFor } from '../learn/_shared.ts'
-import type { CallOptions } from '../learn/estimator.ts'
-import { columnOf, type MatrixView, matrixView, takeColumns, targetVector } from '../learn/validation.ts'
 import { pinv } from '../numerics/linalg/index.ts'
 import { foldIn, type Key, normal, permutation, randint } from '../random/index.ts'
 import { asTensor, fromStorage, matmul, type TensorLike, toFlat } from '../tensor/index.ts'

@@ -8,7 +8,7 @@
  */
 
 import { LOG_2PI, OmaiError } from '../base/index.ts'
-import { type MatrixView, matrixView } from '../learn/index.ts'
+import { type MatrixView, matrixView } from '../estimator/index.ts'
 import { type MinMaxScalerParams, minMaxScaler, polynomialFeatures } from '../learn/preprocessing/index.ts'
 import { cholesky, choleskyLogdet, choSolve, ddot, dgemv, eigvalsh, weightedGram } from '../numerics/linalg/index.ts'
 import type { SpaceValue } from '../space/index.ts'

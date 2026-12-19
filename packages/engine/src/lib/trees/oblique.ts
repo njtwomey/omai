@@ -24,7 +24,7 @@ import {
   type RegressorAnswers,
   type Verbs,
   withDefaultScore,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
 import { linearModel } from '../linear/index.ts'
 import { foldIn, type Key, normal } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'

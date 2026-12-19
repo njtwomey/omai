@@ -16,7 +16,7 @@ import {
   observable,
   type RegressorAnswers,
   targetVector,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
 import { lstsq } from '../numerics/linalg/index.ts'
 import { chisquare, foldIn, type Key, key as keyOf, normal, uniform } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'

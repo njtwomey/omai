@@ -12,14 +12,14 @@ import {
   type NoChannels,
   type PredictChain,
   type RegressorAnswers,
-} from '../learn/bases/observable.ts'
+} from '../estimator/bases/observable.ts'
 import {
   type DirectValue,
   type ObservableDirectEstimator,
   observableEstimator,
-} from '../learn/bases/observable-direct.ts'
-import type { LearnData } from '../learn/estimator.ts'
-import { matrixView, targetVector } from '../learn/validation.ts'
+} from '../estimator/bases/observable-direct.ts'
+import type { LearnData } from '../estimator/estimator.ts'
+import { matrixView, targetVector } from '../estimator/validation.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import { applyTree, type FittedTree, treeOutputs } from '../trees/tree.ts'
 import { QUANTILE_FOREST_PREDICT, type QuantileForestPredictChannels } from './channels.ts'

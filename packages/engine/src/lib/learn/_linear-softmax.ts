@@ -2,6 +2,8 @@
 // proportions, the mean map, entropy minimisation): the design with a column of ones and the query chain. Not exported
 // from the barrel.
 
+import type { Chain, ClassifierAnswers } from '../estimator/bases/observable.ts'
+import { fromView, matrixView } from '../estimator/validation.ts'
 import {
   argmax,
   asTensor,
@@ -16,9 +18,7 @@ import {
   type TensorLike,
   take,
 } from '../tensor/index.ts'
-import type { Chain, ClassifierAnswers } from './bases/observable.ts'
 import type { ProportionPredictChannels } from './channels.ts'
-import { fromView, matrixView } from './validation.ts'
 
 /** A softmax-linear model: the weights `[d + 1][k]` row-major, the last row the bias. */
 export interface SoftmaxLinear {

@@ -7,7 +7,7 @@
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
-import type { LearnData } from '../learn/index.ts'
+import type { LearnData } from '../estimator/index.ts'
 import { choice, dict, real } from '../space/index.ts'
 import { quantile } from '../stats/index.ts'
 import {

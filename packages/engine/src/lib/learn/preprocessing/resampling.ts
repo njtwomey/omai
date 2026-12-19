@@ -6,12 +6,12 @@
 
 import { OmaiError } from '../../base/index.ts'
 import { resolveKey } from '../../context/index.ts'
+import { NOTHING_TO_OBSERVE } from '../../estimator/bases/defined.ts'
+import type { NoChannels } from '../../estimator/bases/observable.ts'
+import type { LearnData } from '../../estimator/estimator.ts'
+import { type MatrixView, takeRows } from '../../estimator/validation.ts'
 import { beta, choice as drawChoice, foldIn, type Key, randint } from '../../random/index.ts'
 import { tensor, toFlat } from '../../tensor/index.ts'
-import { NOTHING_TO_OBSERVE } from '../bases/defined.ts'
-import type { NoChannels } from '../bases/observable.ts'
-import type { LearnData } from '../estimator.ts'
-import { type MatrixView, takeRows } from '../validation.ts'
 import {
   assemble,
   classesOf,

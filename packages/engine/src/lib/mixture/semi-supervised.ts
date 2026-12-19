@@ -7,9 +7,14 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import {
+  type Chain,
+  type ClassifierAnswers,
+  type ObservableEstimator,
+  observable,
+} from '../estimator/bases/observable.ts'
+import { type MatrixView, matrixView, targetVector } from '../estimator/validation.ts'
 import { classifierFromScores, type ScoreClassifierVerbs, scoredAnswers } from '../learn/_classify.ts'
-import { type Chain, type ClassifierAnswers, type ObservableEstimator, observable } from '../learn/bases/observable.ts'
-import { type MatrixView, matrixView, targetVector } from '../learn/validation.ts'
 import { choice, dict, real } from '../space/index.ts'
 import {
   argmax,

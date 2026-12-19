@@ -6,7 +6,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { type Chain, matrixView, type ObservableEstimator, observable } from '../learn/index.ts'
+import { type Chain, matrixView, type ObservableEstimator, observable } from '../estimator/index.ts'
 import { geometry } from '../numerics/index.ts'
 import { permutation, subsample } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'

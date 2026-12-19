@@ -9,12 +9,17 @@
  */
 
 import { argmaxOf, maxOf, OmaiError } from '../base/index.ts'
+import {
+  type Chain,
+  type ClassifierAnswers,
+  type ObservableEstimator,
+  observable,
+} from '../estimator/bases/observable.ts'
+import type { FittedFacts, LearnData, Verbs } from '../estimator/estimator.ts'
+import { withDefaultScore } from '../estimator/estimator.ts'
+import { classNamesOf, featureNamesOf } from '../estimator/explained.ts'
+import { encodeLabels, type MatrixView, matrixView, rowsOf, sampleWeightsOf } from '../estimator/validation.ts'
 import { type SplitCandidate, type TreeNode, type TreeRecord, treeRecord } from '../exposition/index.ts'
-import { type Chain, type ClassifierAnswers, type ObservableEstimator, observable } from '../learn/bases/observable.ts'
-import type { FittedFacts, LearnData, Verbs } from '../learn/estimator.ts'
-import { withDefaultScore } from '../learn/estimator.ts'
-import { classNamesOf, featureNamesOf } from '../learn/explained.ts'
-import { encodeLabels, type MatrixView, matrixView, rowsOf, sampleWeightsOf } from '../learn/validation.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import { chi2Contingency } from '../stats/tests/contingency.ts'
 import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'

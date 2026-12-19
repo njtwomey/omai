@@ -5,9 +5,9 @@
  */
 
 import { OmaiError, toRows } from '../base/index.ts'
+import { type ClustererAnswers, matrixView, observable } from '../estimator/index.ts'
 import { spectralEmbedding } from '../graph/index.ts'
 import { pairwiseKernels } from '../kernels/index.ts'
-import { type ClustererAnswers, matrixView, observable } from '../learn/index.ts'
 import { kNearest } from '../numerics/spatial/index.ts'
 import type { Key } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'

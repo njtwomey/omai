@@ -19,7 +19,7 @@ import {
   type ObservableEstimator,
   type RegressorAnswers,
   type Verbs,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
 import {
   type SolverChannels,
   type SolverRecordChannels,

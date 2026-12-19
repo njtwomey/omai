@@ -10,6 +10,8 @@
 import { grad, vmap } from '../autodiff/index.ts'
 import { type Json, OmaiError, range } from '../base/index.ts'
 import { type TabularData, xy } from '../data/index.ts'
+import { type ClassifierAnswers, type ObservableEstimator, observable } from '../estimator/bases/observable.ts'
+import { type LearnData, requireTargets, type Verbs, withDefaultScore } from '../estimator/estimator.ts'
 import { crossEntropy } from '../losses/index.ts'
 import { fit, type Module, mlp, type Params } from '../nn/index.ts'
 import { type GradientTransformation, optimisers } from '../optim/index.ts'
@@ -65,8 +67,6 @@ import {
   valueTypes,
 } from '../trace/index.ts'
 import { parameterVector } from './_parameters.ts'
-import { type ClassifierAnswers, type ObservableEstimator, observable } from './bases/observable.ts'
-import { type LearnData, requireTargets, type Verbs, withDefaultScore } from './estimator.ts'
 
 /** What is done against forgetting. */
 export type ContinualStrategy = 'plain' | 'rehearsal' | 'ewc'

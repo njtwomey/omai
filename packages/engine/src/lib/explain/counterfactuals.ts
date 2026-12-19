@@ -9,10 +9,10 @@
 import { grad } from '../autodiff/index.ts'
 import { argmaxOf, type Json, OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
+import type { CallOptions } from '../estimator/estimator.ts'
+import { columnOf, matrixView } from '../estimator/validation.ts'
 import { dijkstraAlgorithm, graph, type PathSearchState, type ShortestPathPath } from '../graph/index.ts'
 import { runOptionsFor } from '../learn/_shared.ts'
-import type { CallOptions } from '../learn/estimator.ts'
-import { columnOf, matrixView } from '../learn/validation.ts'
 import { foldIn, type Key, normal, uniform } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
 import {

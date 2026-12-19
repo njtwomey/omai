@@ -22,7 +22,7 @@ import {
   type SerialisedFitted,
   type Verbs,
   type WrittenChoices,
-} from '../../learn/index.ts'
+} from '../../estimator/index.ts'
 import { choice, dict, int } from '../../space/index.ts'
 import { arange, asTensor, type Tensor, type TensorLike, tensor, zeros } from '../../tensor/index.ts'
 import {

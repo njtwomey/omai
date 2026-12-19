@@ -9,7 +9,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { chi2 } from '../dists/index.ts'
-import { type SteppedEstimator, steppedEstimator } from '../learn/index.ts'
+import { type SteppedEstimator, steppedEstimator } from '../estimator/index.ts'
 import { quantile } from '../stats/index.ts'
 import {
   abs,

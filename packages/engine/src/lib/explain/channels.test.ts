@@ -1,5 +1,5 @@
 import { algorithmRow, describeAlgorithmChannels } from '../../testing/algorithm-channels.ts'
-import { defineEstimator, NOTHING_TO_OBSERVE, rowsOf } from '../learn/index.ts'
+import { defineEstimator, NOTHING_TO_OBSERVE, rowsOf } from '../estimator/index.ts'
 import { blocks } from '../nn/index.ts'
 import { key } from '../random/index.ts'
 import { full, item, matmul, mean, sigmoid, type Tensor, tensor, type Value } from '../tensor/index.ts'

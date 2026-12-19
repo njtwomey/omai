@@ -7,6 +7,8 @@
 
 import { OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
+import type { CallOptions } from '../estimator/estimator.ts'
+import { fromView, integerOption, matrixView, takeRows } from '../estimator/validation.ts'
 import { ddot, dnrm2, svd } from '../numerics/linalg/index.ts'
 import { categorical, foldIn, type Key } from '../random/index.ts'
 import { type TensorLike, toFlat } from '../tensor/index.ts'
@@ -23,8 +25,6 @@ import {
   withRole,
 } from '../trace/index.ts'
 import { rbfGram, runOptionsFor, squaredDistances } from './_shared.ts'
-import type { CallOptions } from './estimator.ts'
-import { fromView, integerOption, matrixView, takeRows } from './validation.ts'
 
 /** Options of {@link kCenterGreedyAlgorithm} and {@link kCenterGreedy}. */
 export interface KCenterOptions extends CallOptions {

@@ -9,6 +9,22 @@
 
 import { type Json, logSumExpOf, maxOf, OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
+import {
+  type Chain,
+  type ClassifierAnswers,
+  type ObservableEstimator,
+  observable,
+  type PredictChain,
+} from '../estimator/bases/observable.ts'
+import {
+  type Estimator,
+  type Fitted,
+  type Holding,
+  holding,
+  type LearnData,
+  requireTargets,
+} from '../estimator/estimator.ts'
+import { fromView, matrixView, takeData } from '../estimator/validation.ts'
 import { cdist } from '../numerics/geometry/index.ts'
 import { lstsq, matrixRank, solve } from '../numerics/linalg/index.ts'
 import { logSigmoid } from '../numerics/special/index.ts'
@@ -67,13 +83,6 @@ import { accuracyOf } from './_classify.ts'
 import { argmaxIndex, augmented, softmaxLinearChain } from './_linear-softmax.ts'
 import { BROKEN_BASE, brokenFit, confidence } from './_staged.ts'
 import {
-  type Chain,
-  type ClassifierAnswers,
-  type ObservableEstimator,
-  observable,
-  type PredictChain,
-} from './bases/observable.ts'
-import {
   type BaseScorePredictChannels,
   DAWID_SKENE_FIT,
   type DawidSkeneChannels,
@@ -102,8 +111,6 @@ import {
   VOTE_PREDICT,
   type VotePredictChannels,
 } from './channels.ts'
-import { type Estimator, type Fitted, type Holding, holding, type LearnData, requireTargets } from './estimator.ts'
-import { fromView, matrixView, takeData } from './validation.ts'
 
 /** The vote of a source that does not label an item. */
 export const ABSTAIN = -1

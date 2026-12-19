@@ -15,7 +15,7 @@ import {
   type NoChannels,
   type ObservableDirectEstimator,
   observableExplained,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
 import { minimizeScalar } from '../optim/index.ts'
 import { bool, dict, type SpaceValue } from '../space/index.ts'
 import { item, type TensorLike, toVector } from '../tensor/index.ts'

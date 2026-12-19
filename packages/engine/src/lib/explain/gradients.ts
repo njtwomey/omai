@@ -8,7 +8,7 @@
 import { vjp } from '../autodiff/index.ts'
 import { OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
-import { matrixView } from '../learn/validation.ts'
+import { matrixView } from '../estimator/validation.ts'
 import { gaussLegendre } from '../numerics/quadrature/index.ts'
 import { foldIn, type Key, normal, randint, uniform } from '../random/index.ts'
 import {

@@ -9,6 +9,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
+import { type Chain, type LearnData, matrixView, observable } from '../estimator/index.ts'
 import {
   type FeatureMap,
   type Kernel,
@@ -18,7 +19,6 @@ import {
   randomFourierFeatures,
   rbfKernel,
 } from '../kernels/index.ts'
-import { type Chain, type LearnData, matrixView, observable } from '../learn/index.ts'
 import { r2Score } from '../metrics/index.ts'
 import { dgemm, solve, svdvals } from '../numerics/linalg/index.ts'
 import { type SmoothProblem, smoothSolvers } from '../optim/index.ts'

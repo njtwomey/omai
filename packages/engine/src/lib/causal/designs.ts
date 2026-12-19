@@ -9,8 +9,8 @@
 
 import { minOf, OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
-import type { LearnData } from '../learn/estimator.ts'
-import { matrixView, targetVector } from '../learn/validation.ts'
+import type { LearnData } from '../estimator/estimator.ts'
+import { matrixView, targetVector } from '../estimator/validation.ts'
 import { quadprog } from '../optim/index.ts'
 import { bootstrapIndices, foldIn, type Key, key as makeKey } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'

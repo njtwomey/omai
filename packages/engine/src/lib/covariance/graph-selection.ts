@@ -11,19 +11,19 @@
 
 import { OmaiError } from '../base/index.ts'
 import {
-  type CrossValidationCurve,
-  crossValidationCurve,
-  type RegularisationPath,
-  regularisationPath,
-} from '../exposition/index.ts'
-import {
   ExplainedEstimatorClass,
   type Fitted,
   featureNamesOf,
   type IterativeFitted,
   matrixView,
   observable,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
+import {
+  type CrossValidationCurve,
+  crossValidationCurve,
+  type RegularisationPath,
+  regularisationPath,
+} from '../exposition/index.ts'
 import { kFold, type Splitter, splitIndices } from '../learn/model-selection/index.ts'
 import { linalg } from '../numerics/index.ts'
 import { foldIn, type Key, permutation } from '../random/index.ts'

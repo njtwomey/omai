@@ -9,7 +9,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { type DispersionFamily, gaussian, type Link } from '../dists/families/index.ts'
-import { matrixView, sampleWeightsOf, targetVector } from '../learn/index.ts'
+import { matrixView, sampleWeightsOf, targetVector } from '../estimator/index.ts'
 import { fitGlm, glmSolvers, solverConfigOf } from '../optim/index.ts'
 import { type Key, key as makeKey } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'

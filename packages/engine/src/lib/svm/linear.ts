@@ -18,7 +18,7 @@ import {
   type RegressorAnswers,
   sampleWeightsOf,
   targetVector,
-} from '../learn/index.ts'
+} from '../estimator/index.ts'
 import { type LabelAnswers, LINEAR_PREDICT, type LinearPredictChannels } from '../linear/index.ts'
 import { solverConfigOf, type VectorParams } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
