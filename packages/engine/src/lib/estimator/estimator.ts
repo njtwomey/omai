@@ -56,19 +56,40 @@ export interface FitOptions {
   readonly parent?: RunHandle
   /**
    * Whether to record how training went in the exposition (a decision surface at each step, say): default true. Fits
-   * inside model selection (folds, trials) pass false, so a search does not pay for records nobody reads.
+   * inside model selection (folds, trials) pass false, so a search does not pay for records nobody reads. A fit with
+   * `explain: false` also keeps only what its estimator's `withObservables` switched on, as a member does.
    */
   readonly explain?: boolean
   /**
    * For estimators on the log contract (`lib/estimator/bases`): what the fit's session keeps (default the method's
-   * `defaults`, or `off` when `explain` is false).
+   * `defaults`, or only what `withObservables` switched on for a member or when `explain` is false).
    */
   readonly logs?: Subscription
   /**
-   * What the runs inside the fit keep (an inner solve, the fit of a part): a policy, or `off`. Without it they share the
-   * fit's subscription: their `run` and `end` are on the fit's tape, and what they report under its own paths.
+   * What the runs inside the fit keep (an inner solve): a policy, or `off`. Without it an inner solve shares the fit's
+   * subscription: its `run` and `end` are on the fit's tape, and what it reports under the fit's own paths. The fit of
+   * a member, which keeps a tape of its own, is put on the fit's tape as that tape is (what its own estimator chose),
+   * unless `inner` (or `members`) is `off`.
    */
   readonly inner?: TracePolicy | 'off'
+  /**
+   * Fitted as a member of a composite (a fold of a cross-validation, a candidate of a search, a step of a pipeline, a model
+   * of an ensemble): the fit keeps what its estimator's `withObservables` switched on and nothing else (its run and end
+   * always), whatever `explain` is. `innerFitOptions` sets it; a composite never switches a member's channels on or off.
+   */
+  readonly member?: boolean
+  /**
+   * For a composite: `off` keeps nothing of its members' fits on its tape, not even their run and end (their own tapes
+   * keep only those). The composite's own records (its scores by fold or candidate) are kept all the same.
+   */
+  readonly members?: 'off'
+  /**
+   * Rows held out by the caller to watch the fit on, never trained on (a cross-validation's test fold, under
+   * `validateOnHeldOut`): a trainer reports its `eval/` channels on them in place of a split of its own
+   * (`validationFraction`), and refuses a callback that would act on them (an early stop, a plateau schedule, a best
+   * checkpoint on a validation metric). An estimator that watches no validation rows does not read them.
+   */
+  readonly validation?: LearnData
 }
 
 /**

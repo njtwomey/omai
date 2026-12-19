@@ -10,11 +10,11 @@ import { candidateOf, withCandidate } from '../../estimator/candidate.ts'
 import type { CallOptions, Estimator, Fitted, Hyper, LearnData } from '../../estimator/estimator.ts'
 import { fitRunOptions } from '../../estimator/explained.ts'
 import { innerFitOptions } from '../../estimator/members.ts'
-import { takeData } from '../../estimator/validation.ts'
+import { rowsOf, takeData } from '../../estimator/validation.ts'
 import { crossValidationCurve, type Explained, type Exposition, searchTrials } from '../../exposition/index.ts'
 import { foldIn, permutation } from '../../random/index.ts'
 import { type Space, sample } from '../../space/index.ts'
-import { toFlat } from '../../tensor/index.ts'
+import { arange, type Tensor, toFlat } from '../../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -36,7 +36,8 @@ import {
 } from '../../trace/index.ts'
 import { type Scoring, scorersOf } from '../scoring.ts'
 import { scoreRecordFromJson, scoreRecordToJson, scoresFromJson, scoresToJson } from './_state.ts'
-import { type CvOption, checkCv, crossValidate, splitInputOf } from './cross-validation.ts'
+import { type CrossValidateResult, type CvOption, checkCv, crossValidate, splitInputOf } from './cross-validation.ts'
+import { foldMasks, type MemberSeries, memberSeries, runOfFitted } from './member-runs.ts'
 import { type Fold, type Splitter, splitIndices } from './splitters.ts'
 
 /** Hyperparameter settings: each a record of values by name (`step.param` for composites). */
@@ -127,6 +128,12 @@ export interface SearchOptions extends CallOptions {
   readonly returnTrainScore?: boolean
   readonly groups?: ArrayLike<number>
   readonly errorScore?: number | 'raise'
+  /**
+   * Give each fold's held-out rows to every candidate as validation rows to watch, never to train on, as
+   * `crossValidate`'s option of the same name (default false): for watching only, refused with a model that would act
+   * on them or that watches none.
+   */
+  readonly validateOnHeldOut?: boolean
 }
 
 /** The results of a search (sklearn's `cv_results_` and best attributes). */
@@ -145,6 +152,36 @@ export interface SearchResult<F extends Fitted = Fitted> {
   /** The best candidate refitted on all the data (when `refit`). */
   readonly bestEstimator?: F
   readonly folds: readonly Fold[]
+  /** Which rows each fold trained on, `[fold, row]` (int32): 1 a training row, 0 held out, -1 not used by the fold. */
+  readonly masks: Tensor
+  /**
+   * The model a candidate fitted on a fold, with its run and, for a model given `withObservables`, what it recorded.
+   *
+   * @throws OmaiError with code `value` for an index out of range or a fit that failed (`errorScore`).
+   */
+  readonly fit: (candidate: number, fold: number) => F
+  /**
+   * The member fit picked by its hyperparameters and its fold: `{ learningRate: 0.01, fold: 3 }`. The values given must
+   * match exactly one candidate (compared as JSON, so `[8]` matches `[8]`).
+   *
+   * @throws OmaiError with code `value` without a fold, or when no candidate or several match.
+   */
+  readonly select: (where: Candidate & { readonly fold: number }) => F
+  /**
+   * One recorded metric of every member fit, padded with NaN to the longest, with each member's length. The axes are
+   * `['candidate', 'fold', 'step']`; for a single grid of `gridSearchCV`, the grid's names in their sorted order
+   * then `['fold', 'step']`, with each name's values in `coords`.
+   *
+   * @throws OmaiError with code `value` when no member recorded the path.
+   */
+  readonly series: (path: string) => MemberSeries
+}
+
+/** How a search's candidates lie on axes: one `candidate` axis, or the names of a single grid. */
+interface Layout {
+  readonly axes: readonly string[]
+  readonly sizes: readonly number[]
+  readonly coords: Readonly<Record<string, readonly unknown[]>>
 }
 
 function rankMin(values: readonly number[]): number[] {
@@ -221,6 +258,8 @@ function evaluateRun(
   readonly scorerNames: string[]
   readonly refitBy: string
   readonly key: ReturnType<typeof resolveKey>
+  /** The cross-validation of each candidate so far, with its member fits. */
+  readonly results: CrossValidateResult[]
 } {
   if (candidates.length === 0) throw new OmaiError('value', 'search: no candidates')
   const key = resolveKey(options, 'search')
@@ -238,6 +277,7 @@ function evaluateRun(
   const refitBy = typeof options.refit === 'string' ? options.refit : scorerNames[0]
   if (refitBy === undefined || !scorerNames.includes(refitBy))
     throw new OmaiError('value', `search: refit by unknown scorer ${String(refitBy)}`)
+  const results: CrossValidateResult[] = []
   const algorithm: Algorithm<SearchState, SearchPath> = {
     name: 'search',
     config: { estimator: estimator.name, candidates: candidates.length, folds: folds.length },
@@ -252,7 +292,9 @@ function evaluateRun(
         ...(options.scoring === undefined ? {} : { scoring: options.scoring }),
         ...(options.returnTrainScore === true ? { returnTrainScore: true } : {}),
         ...(options.errorScore === undefined ? {} : { errorScore: options.errorScore }),
+        ...(options.validateOnHeldOut === true ? { validateOnHeldOut: true } : {}),
       })
+      results.push(r)
       const rows = [...s.rows, { test: r.testScores, ...(r.trainScores === undefined ? {} : { train: r.trainScores }) }]
       const means = rows.map((row) => meanOf(row.test[refitBy] ?? []))
       const best = means.reduce((a, b) => (b > a || Number.isNaN(a) ? b : a))
@@ -292,7 +334,7 @@ function evaluateRun(
       }
     },
   }
-  return { algorithm, folds, scorerNames, refitBy, key }
+  return { algorithm, folds, scorerNames, refitBy, key, results }
 }
 
 /**
@@ -354,7 +396,24 @@ export function evaluateCandidates<F extends Fitted = Fitted>(
   data: LearnData,
   options: SearchOptions = {},
 ): SearchResult<F> {
-  const { algorithm, folds, scorerNames, refitBy, key } = evaluateRun(estimator, candidates, data, options)
+  return evaluate(estimator, candidates, data, options, {
+    axes: ['candidate'],
+    sizes: [candidates.length],
+    coords: { candidate: candidates },
+  })
+}
+
+// The same as JSON, for matching a hyperparameter's value given to `select` (`[8]` against `[8]`).
+const sameValue = (a: unknown, b: unknown): boolean => a === b || JSON.stringify(a) === JSON.stringify(b)
+
+function evaluate<F extends Fitted>(
+  estimator: Estimator<Hyper, F>,
+  candidates: readonly Candidate[],
+  data: LearnData,
+  options: SearchOptions,
+  layout: Layout,
+): SearchResult<F> {
+  const { algorithm, folds, scorerNames, refitBy, key, results } = evaluateRun(estimator, candidates, data, options)
   const { state: end } = runAlgorithm(algorithm, { ...fitRunOptions(options, 'search'), maxSteps: candidates.length })
   const state = end.rows
   const by = (
@@ -371,6 +430,12 @@ export function evaluateCandidates<F extends Fitted = Fitted>(
   const bestIndex = ranks.indexOf(ranks.reduce((a, b) => Math.min(a, b)))
   const bestParams = candidates[bestIndex] as Candidate
   const refit = options.refit !== false
+  const fit = (candidate: number, fold: number): F => {
+    const r = results[candidate]
+    if (r === undefined)
+      throw new OmaiError('value', `search: no candidate ${candidate} (there are ${candidates.length})`)
+    return r.fit(fold) as F
+  }
   return {
     params: candidates,
     meanTestScore,
@@ -390,6 +455,41 @@ export function evaluateCandidates<F extends Fitted = Fitted>(
         }
       : {}),
     folds,
+    masks: foldMasks(folds, rowsOf(data.x)),
+    fit,
+    select: (where) => {
+      const { fold, ...given } = where
+      if (typeof fold !== 'number') throw new OmaiError('value', 'search.select: say which fold, as { ..., fold: 0 }')
+      const matching = candidates.flatMap((c, i) =>
+        Object.entries(given).every(([name, v]) => name in c && sameValue(c[name], v)) ? [i] : [],
+      )
+      if (matching.length !== 1)
+        throw new OmaiError(
+          'value',
+          matching.length === 0
+            ? `search.select: no candidate has ${JSON.stringify(given)}`
+            : `search.select: ${matching.length} candidates have ${JSON.stringify(given)}; give the other ` +
+                `hyperparameters too (${JSON.stringify(matching.map((i) => candidates[i]))})`,
+        )
+      return fit(matching[0] as number, fold)
+    },
+    series: (path) =>
+      memberSeries(
+        results.flatMap((r) => folds.map((_, f) => runOfFitted(memberOf(r, f)))),
+        path,
+        [...layout.axes, 'fold'],
+        [...layout.sizes, folds.length],
+        { ...layout.coords, fold: toFlat(arange(folds.length)) },
+      ),
+  }
+}
+
+/** A fold's fit of a candidate's cross-validation, or undefined when it failed. */
+function memberOf<F extends Fitted>(r: CrossValidateResult<F>, fold: number): F | undefined {
+  try {
+    return r.fit(fold)
+  } catch {
+    return undefined
   }
 }
 
@@ -419,8 +519,22 @@ export function gridSearchCV<F extends Fitted = Fitted>(
   data: LearnData,
   options: SearchOptions = {},
 ): Explained<SearchResult<F>> {
-  const result = evaluateCandidates(estimator, parameterGrid(grid), data, options)
+  const candidates = parameterGrid(grid)
+  const result = evaluate(estimator, candidates, data, options, gridLayout(grid, candidates))
   return { ...result, exposition: searchExposition(result, 'grid') }
+}
+
+// A single grid lies on one axis per name, in parameterGrid's order (names sorted, the last varying fastest); several
+// grids, one after another, on a single candidate axis.
+function gridLayout(grid: ParamGrid, candidates: readonly Candidate[]): Layout {
+  if (Array.isArray(grid)) return { axes: ['candidate'], sizes: [candidates.length], coords: { candidate: candidates } }
+  const single = grid as Readonly<Record<string, readonly unknown[]>>
+  const names = Object.keys(single).sort()
+  return {
+    axes: names,
+    sizes: names.map((n) => single[n]?.length ?? 0),
+    coords: Object.fromEntries(names.map((n) => [n, single[n] ?? []])),
+  }
 }
 
 /** A candidate's value as columns of a table: one with knobs has a column for each (`solver.kind`). */

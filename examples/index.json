@@ -106,6 +106,17 @@
     "tapes": ["tape.json"]
   },
   {
+    "name": "cross-validation",
+    "title": "Cross-validation, fold by fold",
+    "summary": "A network cross-validated on five folds: the training and held-out loss of every fold, read off the tape.",
+    "alt": "The training loss and the held-out loss of a small network on each of five cross-validation folds, by epoch",
+    "readme": false,
+    "hasReadme": false,
+    "animation": false,
+    "home": null,
+    "tapes": ["tape.json"]
+  },
+  {
     "name": "embedding",
     "title": "Handwritten digits in two dimensions",
     "summary": "600 handwritten digits, each 64 numbers, placed on a plane by PCA, t-SNE and UMAP and coloured by the digit.",

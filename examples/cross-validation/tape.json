@@ -1,0 +1,4999 @@
+{
+  "schema": "omai.run/1",
+  "events": [
+    {
+      "type": "run",
+      "runId": "cross-validate:1",
+      "name": "cross-validate",
+      "seed": 1,
+      "version": "0.1.18",
+      "config": {
+        "estimator": "mlp-classifier",
+        "splitter": "stratified-k-fold",
+        "folds": 5,
+        "scoring": ["accuracy"]
+      },
+      "channels": {
+        "metrics": {
+          "cv/fold": {
+            "description": "the fold just fitted and scored (from 0)",
+            "quantity": "progress"
+          },
+          "cv/trainSize": {
+            "description": "rows the fold was fitted on"
+          },
+          "cv/testSize": {
+            "description": "rows the fold was scored on"
+          },
+          "cv/testScore": {
+            "description": "the test score of the fold under the first scorer",
+            "direction": "higher"
+          },
+          "cv/test/accuracy": {
+            "description": "the test score of the fold under each scorer, by name"
+          }
+        },
+        "tensors": {},
+        "messages": {
+          "fold": {
+            "description": "a fold was fitted and scored",
+            "payload": {
+              "fold": "number",
+              "train": "number",
+              "test": "number"
+            }
+          }
+        },
+        "episodes": false,
+        "frames": false
+      }
+    },
+    {
+      "type": "run",
+      "runId": "cross-validate:1/fold#1",
+      "name": "fold",
+      "seed": null,
+      "key": [3188886339,2451296621],
+      "version": "0.1.18",
+      "config": {
+        "fold": 0,
+        "train": 160,
+        "test": 40
+      },
+      "parent": "cross-validate:1",
+      "channels": {
+        "metrics": {
+          "accuracy": {
+            "description": "the score accuracy on the fold’s test rows"
+          }
+        },
+        "tensors": {},
+        "messages": {},
+        "episodes": false,
+        "frames": false
+      }
+    },
+    {
+      "type": "run",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "name": "mlp-classifier",
+      "seed": null,
+      "key": [3274592242,2482186185],
+      "version": "0.1.18",
+      "config": {
+        "activation": "relu",
+        "solver": "gradient",
+        "optimiser": {
+          "b1": 0.9,
+          "b2": 0.999,
+          "eps": 1e-8,
+          "weightDecay": 0,
+          "kind": "adam"
+        },
+        "learningRate": 0.03,
+        "alpha": 0.0001
+      },
+      "data": {
+        "shape": {
+          "x": [160,2],
+          "y": [160]
+        },
+        "columns": ["x0","x1"]
+      },
+      "channels": {
+        "metrics": {
+          "train/loss": {
+            "description": "minibatch loss (the epoch’s mean per epoch step)",
+            "direction": "lower",
+            "quantity": "objective"
+          },
+          "train/gradNorm": {
+            "description": "global gradient norm",
+            "quantity": "stationarity"
+          },
+          "train/lr": {
+            "description": "learning rate (times the plateau scale)"
+          },
+          "eval/loss": {
+            "description": "the objective on the validation rows",
+            "direction": "lower"
+          },
+          "eval/accuracy": {
+            "description": "accuracy on the validation rows"
+          }
+        },
+        "tensors": {
+          "layer/0/activations": {
+            "role": "activation",
+            "description": "the layer’s output on the probe rows"
+          },
+          "layer/0/weights": {
+            "role": "param",
+            "description": "the layer’s weight (summarised unless asked in full)"
+          },
+          "layer/0/params": {
+            "role": "param",
+            "description": "all of the layer’s parameters, flattened"
+          },
+          "layer/1/activations": {
+            "role": "activation",
+            "description": "the layer’s output on the probe rows"
+          },
+          "layer/2/activations": {
+            "role": "activation",
+            "description": "the layer’s output on the probe rows"
+          },
+          "layer/2/weights": {
+            "role": "param",
+            "description": "the layer’s weight (summarised unless asked in full)"
+          },
+          "layer/2/params": {
+            "role": "param",
+            "description": "all of the layer’s parameters, flattened"
+          }
+        },
+        "messages": {
+          "train/step/end": {
+            "description": "",
+            "payload": {
+              "t": "the step just finished",
+              "step": "minibatches so far"
+            }
+          },
+          "train/epoch/end": {
+            "description": "",
+            "payload": {
+              "t": "the step just finished",
+              "epoch": "epochs so far"
+            }
+          }
+        },
+        "episodes": false,
+        "frames": false
+      },
+      "parent": "cross-validate:1/fold#1"
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 0,
+      "name": "train/loss",
+      "value": 0.6612799535093119
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 0,
+      "name": "eval/loss",
+      "value": 0.6244947584954627
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 1,
+      "name": "train/loss",
+      "value": 0.599074141797908
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 1,
+      "name": "eval/loss",
+      "value": 0.5761247669307863
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 2,
+      "name": "train/loss",
+      "value": 0.5482234864875999
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 2,
+      "name": "eval/loss",
+      "value": 0.5341764390952539
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 3,
+      "name": "train/loss",
+      "value": 0.5050833070825617
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 3,
+      "name": "eval/loss",
+      "value": 0.495983768331212
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 4,
+      "name": "train/loss",
+      "value": 0.46690483133310706
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 4,
+      "name": "eval/loss",
+      "value": 0.459550644937177
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 5,
+      "name": "train/loss",
+      "value": 0.43264338379694006
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 5,
+      "name": "eval/loss",
+      "value": 0.426261675828688
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 6,
+      "name": "train/loss",
+      "value": 0.40263451054433025
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 6,
+      "name": "eval/loss",
+      "value": 0.3973718926147806
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 7,
+      "name": "train/loss",
+      "value": 0.37720044481923937
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 7,
+      "name": "eval/loss",
+      "value": 0.374056813667015
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 8,
+      "name": "train/loss",
+      "value": 0.3563339751391937
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 8,
+      "name": "eval/loss",
+      "value": 0.3580607662708032
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 9,
+      "name": "train/loss",
+      "value": 0.34035698951706467
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 9,
+      "name": "eval/loss",
+      "value": 0.34796983744098525
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 10,
+      "name": "train/loss",
+      "value": 0.3290148948720975
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 10,
+      "name": "eval/loss",
+      "value": 0.34353266206062305
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 11,
+      "name": "train/loss",
+      "value": 0.321279271672364
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 11,
+      "name": "eval/loss",
+      "value": 0.3434381290833957
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 12,
+      "name": "train/loss",
+      "value": 0.3163281682890983
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 12,
+      "name": "eval/loss",
+      "value": 0.34725572547271116
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 13,
+      "name": "train/loss",
+      "value": 0.31367256464473514
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 13,
+      "name": "eval/loss",
+      "value": 0.35381798797829556
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 14,
+      "name": "train/loss",
+      "value": 0.3125896025645503
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 14,
+      "name": "eval/loss",
+      "value": 0.3618093695220486
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 15,
+      "name": "train/loss",
+      "value": 0.3119528216289684
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 15,
+      "name": "eval/loss",
+      "value": 0.36984065198947885
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 16,
+      "name": "train/loss",
+      "value": 0.31129873107108413
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 16,
+      "name": "eval/loss",
+      "value": 0.37705098400371184
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 17,
+      "name": "train/loss",
+      "value": 0.3099892391487432
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 17,
+      "name": "eval/loss",
+      "value": 0.38365384257594026
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 18,
+      "name": "train/loss",
+      "value": 0.3080945441052895
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 18,
+      "name": "eval/loss",
+      "value": 0.3885205588174444
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 19,
+      "name": "train/loss",
+      "value": 0.3057370247059212
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 19,
+      "name": "eval/loss",
+      "value": 0.3911955742188826
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 20,
+      "name": "train/loss",
+      "value": 0.30284633367652564
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 20,
+      "name": "eval/loss",
+      "value": 0.3925572077010801
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 21,
+      "name": "train/loss",
+      "value": 0.29944334505559544
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 21,
+      "name": "eval/loss",
+      "value": 0.39204995627041495
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 22,
+      "name": "train/loss",
+      "value": 0.2959935449988083
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 22,
+      "name": "eval/loss",
+      "value": 0.38965709892282063
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 23,
+      "name": "train/loss",
+      "value": 0.292461441797579
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 23,
+      "name": "eval/loss",
+      "value": 0.3854700029826025
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 24,
+      "name": "train/loss",
+      "value": 0.2886385188317587
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 24,
+      "name": "eval/loss",
+      "value": 0.3795921292930448
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 25,
+      "name": "train/loss",
+      "value": 0.2849034484764772
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 25,
+      "name": "eval/loss",
+      "value": 0.3723516205467733
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 26,
+      "name": "train/loss",
+      "value": 0.28135491637883386
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 26,
+      "name": "eval/loss",
+      "value": 0.364995054845435
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 27,
+      "name": "train/loss",
+      "value": 0.27804610000436863
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 27,
+      "name": "eval/loss",
+      "value": 0.35807205732707637
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 28,
+      "name": "train/loss",
+      "value": 0.27523143510942655
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 28,
+      "name": "eval/loss",
+      "value": 0.3524380427674786
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 29,
+      "name": "train/loss",
+      "value": 0.27276204818989475
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 29,
+      "name": "eval/loss",
+      "value": 0.3475679616314261
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 30,
+      "name": "train/loss",
+      "value": 0.27050048307787733
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 30,
+      "name": "eval/loss",
+      "value": 0.3436076300693204
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 31,
+      "name": "train/loss",
+      "value": 0.26860247461553344
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 31,
+      "name": "eval/loss",
+      "value": 0.34048786489506194
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 32,
+      "name": "train/loss",
+      "value": 0.2667462750200568
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 32,
+      "name": "eval/loss",
+      "value": 0.3381503598960319
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 33,
+      "name": "train/loss",
+      "value": 0.2649159794483138
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 33,
+      "name": "eval/loss",
+      "value": 0.3362897824084287
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 34,
+      "name": "train/loss",
+      "value": 0.2629375605791134
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 34,
+      "name": "eval/loss",
+      "value": 0.3346999825244588
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 35,
+      "name": "train/loss",
+      "value": 0.2607685270970287
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 35,
+      "name": "eval/loss",
+      "value": 0.3333790106174382
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 36,
+      "name": "train/loss",
+      "value": 0.2584068571146166
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 36,
+      "name": "eval/loss",
+      "value": 0.3322374085525063
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 37,
+      "name": "train/loss",
+      "value": 0.2558483182967888
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 37,
+      "name": "eval/loss",
+      "value": 0.33123782742765406
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 38,
+      "name": "train/loss",
+      "value": 0.25316582456990394
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 38,
+      "name": "eval/loss",
+      "value": 0.33049464669714784
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 39,
+      "name": "train/loss",
+      "value": 0.25037079471898727
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 39,
+      "name": "eval/loss",
+      "value": 0.32951243628497623
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 40,
+      "name": "train/loss",
+      "value": 0.24756596472921769
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 40,
+      "name": "eval/loss",
+      "value": 0.3281251985675292
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 41,
+      "name": "train/loss",
+      "value": 0.24472135038205742
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 41,
+      "name": "eval/loss",
+      "value": 0.32639851449368873
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 42,
+      "name": "train/loss",
+      "value": 0.24181630279878297
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 42,
+      "name": "eval/loss",
+      "value": 0.3245400916425194
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 43,
+      "name": "train/loss",
+      "value": 0.23893312763325644
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 43,
+      "name": "eval/loss",
+      "value": 0.3225384227563888
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 44,
+      "name": "train/loss",
+      "value": 0.23603447774693728
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 44,
+      "name": "eval/loss",
+      "value": 0.32039768838320876
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 45,
+      "name": "train/loss",
+      "value": 0.2332153114364924
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 45,
+      "name": "eval/loss",
+      "value": 0.3180809773494541
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 46,
+      "name": "train/loss",
+      "value": 0.23048349665395979
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 46,
+      "name": "eval/loss",
+      "value": 0.3156941739725526
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 47,
+      "name": "train/loss",
+      "value": 0.2277740906616075
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 47,
+      "name": "eval/loss",
+      "value": 0.3132969983711718
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 48,
+      "name": "train/loss",
+      "value": 0.2250538782787809
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 48,
+      "name": "eval/loss",
+      "value": 0.31072406788122764
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 49,
+      "name": "train/loss",
+      "value": 0.22225823679365592
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 49,
+      "name": "eval/loss",
+      "value": 0.3082771465063833
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 50,
+      "name": "train/loss",
+      "value": 0.21935015383313522
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 50,
+      "name": "eval/loss",
+      "value": 0.3059440850627525
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 51,
+      "name": "train/loss",
+      "value": 0.2163960616840128
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 51,
+      "name": "eval/loss",
+      "value": 0.30311930607622994
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 52,
+      "name": "train/loss",
+      "value": 0.2135135143892275
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 52,
+      "name": "eval/loss",
+      "value": 0.30005641152720497
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 53,
+      "name": "train/loss",
+      "value": 0.2107113173868664
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 53,
+      "name": "eval/loss",
+      "value": 0.2969237503024892
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 54,
+      "name": "train/loss",
+      "value": 0.2079189845235578
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 54,
+      "name": "eval/loss",
+      "value": 0.29367993412398025
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 55,
+      "name": "train/loss",
+      "value": 0.20522345517653529
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 55,
+      "name": "eval/loss",
+      "value": 0.29069428315670154
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 56,
+      "name": "train/loss",
+      "value": 0.20255302490262814
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 56,
+      "name": "eval/loss",
+      "value": 0.2883384668555168
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 57,
+      "name": "train/loss",
+      "value": 0.19989335990687013
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 57,
+      "name": "eval/loss",
+      "value": 0.28663994452337044
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 58,
+      "name": "train/loss",
+      "value": 0.1972799758987778
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 58,
+      "name": "eval/loss",
+      "value": 0.28516578656057556
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 59,
+      "name": "train/loss",
+      "value": 0.1947313509610069
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "step": 59,
+      "name": "eval/loss",
+      "value": 0.28358328313975456
+    },
+    {
+      "type": "end",
+      "runId": "cross-validate:1/fold#1/mlp-classifier#1",
+      "status": "completed",
+      "steps": 60,
+      "summary": {},
+      "reason": "all 60 epochs done"
+    },
+    {"type":"metric","runId":"cross-validate:1/fold#1","step":1,"name":"accuracy","value":0.825},
+    {
+      "type": "end",
+      "runId": "cross-validate:1/fold#1",
+      "status": "completed",
+      "steps": 1,
+      "summary": {
+        "accuracy": 0.825
+      }
+    },
+    {"type":"metric","runId":"cross-validate:1","step":0,"name":"cv/fold","value":0},
+    {"type":"metric","runId":"cross-validate:1","step":0,"name":"cv/trainSize","value":160},
+    {"type":"metric","runId":"cross-validate:1","step":0,"name":"cv/testSize","value":40},
+    {"type":"metric","runId":"cross-validate:1","step":0,"name":"cv/testScore","value":0.825},
+    {"type":"metric","runId":"cross-validate:1","step":0,"name":"cv/test/accuracy","value":0.825},
+    {
+      "type": "run",
+      "runId": "cross-validate:1/fold#2",
+      "name": "fold",
+      "seed": null,
+      "key": [2210328348,1417177116],
+      "version": "0.1.18",
+      "config": {
+        "fold": 1,
+        "train": 160,
+        "test": 40
+      },
+      "parent": "cross-validate:1",
+      "channels": {
+        "metrics": {
+          "accuracy": {
+            "description": "the score accuracy on the fold’s test rows"
+          }
+        },
+        "tensors": {},
+        "messages": {},
+        "episodes": false,
+        "frames": false
+      }
+    },
+    {
+      "type": "run",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "name": "mlp-classifier",
+      "seed": null,
+      "key": [2100027214,433582198],
+      "version": "0.1.18",
+      "config": {
+        "activation": "relu",
+        "solver": "gradient",
+        "optimiser": {
+          "b1": 0.9,
+          "b2": 0.999,
+          "eps": 1e-8,
+          "weightDecay": 0,
+          "kind": "adam"
+        },
+        "learningRate": 0.03,
+        "alpha": 0.0001
+      },
+      "data": {
+        "shape": {
+          "x": [160,2],
+          "y": [160]
+        },
+        "columns": ["x0","x1"]
+      },
+      "channels": {
+        "metrics": {
+          "train/loss": {
+            "description": "minibatch loss (the epoch’s mean per epoch step)",
+            "direction": "lower",
+            "quantity": "objective"
+          },
+          "train/gradNorm": {
+            "description": "global gradient norm",
+            "quantity": "stationarity"
+          },
+          "train/lr": {
+            "description": "learning rate (times the plateau scale)"
+          },
+          "eval/loss": {
+            "description": "the objective on the validation rows",
+            "direction": "lower"
+          },
+          "eval/accuracy": {
+            "description": "accuracy on the validation rows"
+          }
+        },
+        "tensors": {
+          "layer/0/activations": {
+            "role": "activation",
+            "description": "the layer’s output on the probe rows"
+          },
+          "layer/0/weights": {
+            "role": "param",
+            "description": "the layer’s weight (summarised unless asked in full)"
+          },
+          "layer/0/params": {
+            "role": "param",
+            "description": "all of the layer’s parameters, flattened"
+          },
+          "layer/1/activations": {
+            "role": "activation",
+            "description": "the layer’s output on the probe rows"
+          },
+          "layer/2/activations": {
+            "role": "activation",
+            "description": "the layer’s output on the probe rows"
+          },
+          "layer/2/weights": {
+            "role": "param",
+            "description": "the layer’s weight (summarised unless asked in full)"
+          },
+          "layer/2/params": {
+            "role": "param",
+            "description": "all of the layer’s parameters, flattened"
+          }
+        },
+        "messages": {
+          "train/step/end": {
+            "description": "",
+            "payload": {
+              "t": "the step just finished",
+              "step": "minibatches so far"
+            }
+          },
+          "train/epoch/end": {
+            "description": "",
+            "payload": {
+              "t": "the step just finished",
+              "epoch": "epochs so far"
+            }
+          }
+        },
+        "episodes": false,
+        "frames": false
+      },
+      "parent": "cross-validate:1/fold#2"
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 0,
+      "name": "train/loss",
+      "value": 0.7513659344768099
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 0,
+      "name": "eval/loss",
+      "value": 0.6822139403253475
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 1,
+      "name": "train/loss",
+      "value": 0.6695835362992986
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 1,
+      "name": "eval/loss",
+      "value": 0.6104283081914441
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 2,
+      "name": "train/loss",
+      "value": 0.6044305474607062
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 2,
+      "name": "eval/loss",
+      "value": 0.5529123310355704
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 3,
+      "name": "train/loss",
+      "value": 0.5519567246661169
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 3,
+      "name": "eval/loss",
+      "value": 0.5060865395675548
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 4,
+      "name": "train/loss",
+      "value": 0.5091153700957138
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 4,
+      "name": "eval/loss",
+      "value": 0.46722476829676474
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 5,
+      "name": "train/loss",
+      "value": 0.4738352032688386
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 5,
+      "name": "eval/loss",
+      "value": 0.43471765813893104
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 6,
+      "name": "train/loss",
+      "value": 0.44565971131642523
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 6,
+      "name": "eval/loss",
+      "value": 0.40761991981755674
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 7,
+      "name": "train/loss",
+      "value": 0.4244820798595536
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 7,
+      "name": "eval/loss",
+      "value": 0.38564203359231614
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 8,
+      "name": "train/loss",
+      "value": 0.4098342303284716
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 8,
+      "name": "eval/loss",
+      "value": 0.36843297212595594
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 9,
+      "name": "train/loss",
+      "value": 0.39943611576140037
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 9,
+      "name": "eval/loss",
+      "value": 0.3538797291506249
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 10,
+      "name": "train/loss",
+      "value": 0.39071910352895467
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 10,
+      "name": "eval/loss",
+      "value": 0.34079325507528563
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 11,
+      "name": "train/loss",
+      "value": 0.382250145313849
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 11,
+      "name": "eval/loss",
+      "value": 0.3278184673320156
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 12,
+      "name": "train/loss",
+      "value": 0.3739796959362172
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 12,
+      "name": "eval/loss",
+      "value": 0.3144036388302996
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 13,
+      "name": "train/loss",
+      "value": 0.3658084086131267
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 13,
+      "name": "eval/loss",
+      "value": 0.3004984800611349
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 14,
+      "name": "train/loss",
+      "value": 0.35762318745140653
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 14,
+      "name": "eval/loss",
+      "value": 0.2861412138916156
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 15,
+      "name": "train/loss",
+      "value": 0.3496936562167506
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 15,
+      "name": "eval/loss",
+      "value": 0.27168955607715606
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 16,
+      "name": "train/loss",
+      "value": 0.3422028267265041
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 16,
+      "name": "eval/loss",
+      "value": 0.2585132865391374
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 17,
+      "name": "train/loss",
+      "value": 0.3356352515998489
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 17,
+      "name": "eval/loss",
+      "value": 0.24705442181065856
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 18,
+      "name": "train/loss",
+      "value": 0.330193938214866
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 18,
+      "name": "eval/loss",
+      "value": 0.23794821544768147
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 19,
+      "name": "train/loss",
+      "value": 0.3261957339963755
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 19,
+      "name": "eval/loss",
+      "value": 0.23166948035045118
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 20,
+      "name": "train/loss",
+      "value": 0.3235041674910612
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 20,
+      "name": "eval/loss",
+      "value": 0.22773440885606638
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 21,
+      "name": "train/loss",
+      "value": 0.32206346973001515
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 21,
+      "name": "eval/loss",
+      "value": 0.22541992211470002
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 22,
+      "name": "train/loss",
+      "value": 0.32133135274154817
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 22,
+      "name": "eval/loss",
+      "value": 0.22324399129849434
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 23,
+      "name": "train/loss",
+      "value": 0.3200374182621579
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 23,
+      "name": "eval/loss",
+      "value": 0.22057469868515955
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 24,
+      "name": "train/loss",
+      "value": 0.31779444564778814
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 24,
+      "name": "eval/loss",
+      "value": 0.21716576258136994
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 25,
+      "name": "train/loss",
+      "value": 0.3149300910982293
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 25,
+      "name": "eval/loss",
+      "value": 0.21305685689622683
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 26,
+      "name": "train/loss",
+      "value": 0.3118766845558279
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 26,
+      "name": "eval/loss",
+      "value": 0.2087447476267399
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 27,
+      "name": "train/loss",
+      "value": 0.3090879051821829
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 27,
+      "name": "eval/loss",
+      "value": 0.20426488107742688
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 28,
+      "name": "train/loss",
+      "value": 0.30646595132297566
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 28,
+      "name": "eval/loss",
+      "value": 0.19992871929162206
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 29,
+      "name": "train/loss",
+      "value": 0.30381837453382543
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 29,
+      "name": "eval/loss",
+      "value": 0.19599687054045095
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 30,
+      "name": "train/loss",
+      "value": 0.30114835010735813
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 30,
+      "name": "eval/loss",
+      "value": 0.19261781396327335
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 31,
+      "name": "train/loss",
+      "value": 0.29863204327376175
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 31,
+      "name": "eval/loss",
+      "value": 0.18985119173183387
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 32,
+      "name": "train/loss",
+      "value": 0.29625288102139385
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 32,
+      "name": "eval/loss",
+      "value": 0.18766458203398043
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 33,
+      "name": "train/loss",
+      "value": 0.2938501492752208
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 33,
+      "name": "eval/loss",
+      "value": 0.18599011811494678
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 34,
+      "name": "train/loss",
+      "value": 0.29116435856071354
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 34,
+      "name": "eval/loss",
+      "value": 0.18473520869547144
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 35,
+      "name": "train/loss",
+      "value": 0.28807856228728324
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 35,
+      "name": "eval/loss",
+      "value": 0.1838497233644955
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 36,
+      "name": "train/loss",
+      "value": 0.28481587670732034
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 36,
+      "name": "eval/loss",
+      "value": 0.18310802668214626
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 37,
+      "name": "train/loss",
+      "value": 0.28172515168889073
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 37,
+      "name": "eval/loss",
+      "value": 0.18246865237589707
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 38,
+      "name": "train/loss",
+      "value": 0.2787403398008388
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 38,
+      "name": "eval/loss",
+      "value": 0.1819383696531134
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 39,
+      "name": "train/loss",
+      "value": 0.27598954794143843
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 39,
+      "name": "eval/loss",
+      "value": 0.1816359155257641
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 40,
+      "name": "train/loss",
+      "value": 0.2731919809831272
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 40,
+      "name": "eval/loss",
+      "value": 0.18138527184730577
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 41,
+      "name": "train/loss",
+      "value": 0.2704274225460504
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 41,
+      "name": "eval/loss",
+      "value": 0.1808182704642201
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 42,
+      "name": "train/loss",
+      "value": 0.2676662075663331
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 42,
+      "name": "eval/loss",
+      "value": 0.1794519678745953
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 43,
+      "name": "train/loss",
+      "value": 0.26457553011753887
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 43,
+      "name": "eval/loss",
+      "value": 0.17722994509064363
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 44,
+      "name": "train/loss",
+      "value": 0.2610920969682262
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 44,
+      "name": "eval/loss",
+      "value": 0.17427218132267147
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 45,
+      "name": "train/loss",
+      "value": 0.25744813714829207
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 45,
+      "name": "eval/loss",
+      "value": 0.17080639479969498
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 46,
+      "name": "train/loss",
+      "value": 0.253901835011966
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 46,
+      "name": "eval/loss",
+      "value": 0.167200120262963
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 47,
+      "name": "train/loss",
+      "value": 0.2504865552091761
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 47,
+      "name": "eval/loss",
+      "value": 0.16356894975488562
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 48,
+      "name": "train/loss",
+      "value": 0.2472301699629529
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 48,
+      "name": "eval/loss",
+      "value": 0.15995046098602983
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 49,
+      "name": "train/loss",
+      "value": 0.2441202774332845
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 49,
+      "name": "eval/loss",
+      "value": 0.1564793760252287
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 50,
+      "name": "train/loss",
+      "value": 0.2410606308022709
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 50,
+      "name": "eval/loss",
+      "value": 0.15321248188337785
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 51,
+      "name": "train/loss",
+      "value": 0.23793622159590228
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 51,
+      "name": "eval/loss",
+      "value": 0.15022394826276114
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 52,
+      "name": "train/loss",
+      "value": 0.23469290560704986
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 52,
+      "name": "eval/loss",
+      "value": 0.14760267264543123
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 53,
+      "name": "train/loss",
+      "value": 0.23134724039784704
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 53,
+      "name": "eval/loss",
+      "value": 0.1452548403204904
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 54,
+      "name": "train/loss",
+      "value": 0.22803425679889536
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 54,
+      "name": "eval/loss",
+      "value": 0.14307934975602893
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 55,
+      "name": "train/loss",
+      "value": 0.22494223297534344
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 55,
+      "name": "eval/loss",
+      "value": 0.14094783050163834
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 56,
+      "name": "train/loss",
+      "value": 0.221975321936622
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 56,
+      "name": "eval/loss",
+      "value": 0.13873073365235583
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 57,
+      "name": "train/loss",
+      "value": 0.21909553018233296
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 57,
+      "name": "eval/loss",
+      "value": 0.13637810053741334
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 58,
+      "name": "train/loss",
+      "value": 0.21625560829155527
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 58,
+      "name": "eval/loss",
+      "value": 0.1338614966812422
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 59,
+      "name": "train/loss",
+      "value": 0.21345157078875235
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "step": 59,
+      "name": "eval/loss",
+      "value": 0.1312210423033487
+    },
+    {
+      "type": "end",
+      "runId": "cross-validate:1/fold#2/mlp-classifier#1",
+      "status": "completed",
+      "steps": 60,
+      "summary": {},
+      "reason": "all 60 epochs done"
+    },
+    {"type":"metric","runId":"cross-validate:1/fold#2","step":1,"name":"accuracy","value":0.95},
+    {
+      "type": "end",
+      "runId": "cross-validate:1/fold#2",
+      "status": "completed",
+      "steps": 1,
+      "summary": {
+        "accuracy": 0.95
+      }
+    },
+    {"type":"metric","runId":"cross-validate:1","step":1,"name":"cv/fold","value":1},
+    {"type":"metric","runId":"cross-validate:1","step":1,"name":"cv/trainSize","value":160},
+    {"type":"metric","runId":"cross-validate:1","step":1,"name":"cv/testSize","value":40},
+    {"type":"metric","runId":"cross-validate:1","step":1,"name":"cv/testScore","value":0.95},
+    {"type":"metric","runId":"cross-validate:1","step":1,"name":"cv/test/accuracy","value":0.95},
+    {
+      "type": "run",
+      "runId": "cross-validate:1/fold#3",
+      "name": "fold",
+      "seed": null,
+      "key": [2267324671,3126278077],
+      "version": "0.1.18",
+      "config": {
+        "fold": 2,
+        "train": 160,
+        "test": 40
+      },
+      "parent": "cross-validate:1",
+      "channels": {
+        "metrics": {
+          "accuracy": {
+            "description": "the score accuracy on the fold’s test rows"
+          }
+        },
+        "tensors": {},
+        "messages": {},
+        "episodes": false,
+        "frames": false
+      }
+    },
+    {
+      "type": "run",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "name": "mlp-classifier",
+      "seed": null,
+      "key": [1241984134,2869261978],
+      "version": "0.1.18",
+      "config": {
+        "activation": "relu",
+        "solver": "gradient",
+        "optimiser": {
+          "b1": 0.9,
+          "b2": 0.999,
+          "eps": 1e-8,
+          "weightDecay": 0,
+          "kind": "adam"
+        },
+        "learningRate": 0.03,
+        "alpha": 0.0001
+      },
+      "data": {
+        "shape": {
+          "x": [160,2],
+          "y": [160]
+        },
+        "columns": ["x0","x1"]
+      },
+      "channels": {
+        "metrics": {
+          "train/loss": {
+            "description": "minibatch loss (the epoch’s mean per epoch step)",
+            "direction": "lower",
+            "quantity": "objective"
+          },
+          "train/gradNorm": {
+            "description": "global gradient norm",
+            "quantity": "stationarity"
+          },
+          "train/lr": {
+            "description": "learning rate (times the plateau scale)"
+          },
+          "eval/loss": {
+            "description": "the objective on the validation rows",
+            "direction": "lower"
+          },
+          "eval/accuracy": {
+            "description": "accuracy on the validation rows"
+          }
+        },
+        "tensors": {
+          "layer/0/activations": {
+            "role": "activation",
+            "description": "the layer’s output on the probe rows"
+          },
+          "layer/0/weights": {
+            "role": "param",
+            "description": "the layer’s weight (summarised unless asked in full)"
+          },
+          "layer/0/params": {
+            "role": "param",
+            "description": "all of the layer’s parameters, flattened"
+          },
+          "layer/1/activations": {
+            "role": "activation",
+            "description": "the layer’s output on the probe rows"
+          },
+          "layer/2/activations": {
+            "role": "activation",
+            "description": "the layer’s output on the probe rows"
+          },
+          "layer/2/weights": {
+            "role": "param",
+            "description": "the layer’s weight (summarised unless asked in full)"
+          },
+          "layer/2/params": {
+            "role": "param",
+            "description": "all of the layer’s parameters, flattened"
+          }
+        },
+        "messages": {
+          "train/step/end": {
+            "description": "",
+            "payload": {
+              "t": "the step just finished",
+              "step": "minibatches so far"
+            }
+          },
+          "train/epoch/end": {
+            "description": "",
+            "payload": {
+              "t": "the step just finished",
+              "epoch": "epochs so far"
+            }
+          }
+        },
+        "episodes": false,
+        "frames": false
+      },
+      "parent": "cross-validate:1/fold#3"
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 0,
+      "name": "train/loss",
+      "value": 0.6453370610612037
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 0,
+      "name": "eval/loss",
+      "value": 0.6152792811586522
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 1,
+      "name": "train/loss",
+      "value": 0.6020794380116439
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 1,
+      "name": "eval/loss",
+      "value": 0.5809713653432953
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 2,
+      "name": "train/loss",
+      "value": 0.5634419423578858
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 2,
+      "name": "eval/loss",
+      "value": 0.5480524824580574
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 3,
+      "name": "train/loss",
+      "value": 0.5225268743098078
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 3,
+      "name": "eval/loss",
+      "value": 0.5157529008179458
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 4,
+      "name": "train/loss",
+      "value": 0.4797193955408359
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 4,
+      "name": "eval/loss",
+      "value": 0.4868994837543969
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 5,
+      "name": "train/loss",
+      "value": 0.43801122461419456
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 5,
+      "name": "eval/loss",
+      "value": 0.4652015876063892
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 6,
+      "name": "train/loss",
+      "value": 0.4009105823715895
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 6,
+      "name": "eval/loss",
+      "value": 0.452934980742118
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 7,
+      "name": "train/loss",
+      "value": 0.37099423046022095
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 7,
+      "name": "eval/loss",
+      "value": 0.45031049750563507
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 8,
+      "name": "train/loss",
+      "value": 0.34849028484571865
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 8,
+      "name": "eval/loss",
+      "value": 0.4553523361226808
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 9,
+      "name": "train/loss",
+      "value": 0.332275534259528
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 9,
+      "name": "eval/loss",
+      "value": 0.46401792400588304
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 10,
+      "name": "train/loss",
+      "value": 0.3205263337767546
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 10,
+      "name": "eval/loss",
+      "value": 0.47364940803573274
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 11,
+      "name": "train/loss",
+      "value": 0.3116717545635909
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 11,
+      "name": "eval/loss",
+      "value": 0.4815759795395353
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 12,
+      "name": "train/loss",
+      "value": 0.30428407424234816
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 12,
+      "name": "eval/loss",
+      "value": 0.48712140444553886
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 13,
+      "name": "train/loss",
+      "value": 0.29722201293346856
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 13,
+      "name": "eval/loss",
+      "value": 0.4903840238496566
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 14,
+      "name": "train/loss",
+      "value": 0.290625278352553
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 14,
+      "name": "eval/loss",
+      "value": 0.4915826662938894
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 15,
+      "name": "train/loss",
+      "value": 0.2844504319358694
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 15,
+      "name": "eval/loss",
+      "value": 0.4906854409823994
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 16,
+      "name": "train/loss",
+      "value": 0.2791384337041817
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 16,
+      "name": "eval/loss",
+      "value": 0.48838212983027285
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 17,
+      "name": "train/loss",
+      "value": 0.27537716373529675
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 17,
+      "name": "eval/loss",
+      "value": 0.48499103213294725
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 18,
+      "name": "train/loss",
+      "value": 0.2729550543825341
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 18,
+      "name": "eval/loss",
+      "value": 0.4818822540493281
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 19,
+      "name": "train/loss",
+      "value": 0.2718997860956551
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 19,
+      "name": "eval/loss",
+      "value": 0.47976314650652496
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 20,
+      "name": "train/loss",
+      "value": 0.271988239398034
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 20,
+      "name": "eval/loss",
+      "value": 0.4780113882923864
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 21,
+      "name": "train/loss",
+      "value": 0.27245044758775866
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 21,
+      "name": "eval/loss",
+      "value": 0.4762446742575194
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 22,
+      "name": "train/loss",
+      "value": 0.27260665010608254
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 22,
+      "name": "eval/loss",
+      "value": 0.4740846939477869
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 23,
+      "name": "train/loss",
+      "value": 0.27222235167181585
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 23,
+      "name": "eval/loss",
+      "value": 0.471683775431767
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 24,
+      "name": "train/loss",
+      "value": 0.27098989968374565
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 24,
+      "name": "eval/loss",
+      "value": 0.4690800582101146
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 25,
+      "name": "train/loss",
+      "value": 0.26885009128741305
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 25,
+      "name": "eval/loss",
+      "value": 0.46638675772042915
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 26,
+      "name": "train/loss",
+      "value": 0.265943296328701
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 26,
+      "name": "eval/loss",
+      "value": 0.46370243306243725
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 27,
+      "name": "train/loss",
+      "value": 0.26276806326980295
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 27,
+      "name": "eval/loss",
+      "value": 0.46129768924942854
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 28,
+      "name": "train/loss",
+      "value": 0.2596598547671242
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 28,
+      "name": "eval/loss",
+      "value": 0.45927666763062014
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 29,
+      "name": "train/loss",
+      "value": 0.2570482264434216
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 29,
+      "name": "eval/loss",
+      "value": 0.4572947849818762
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 30,
+      "name": "train/loss",
+      "value": 0.2548903020235187
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 30,
+      "name": "eval/loss",
+      "value": 0.45526049768720417
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 31,
+      "name": "train/loss",
+      "value": 0.25313565919055164
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 31,
+      "name": "eval/loss",
+      "value": 0.4529069643853877
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 32,
+      "name": "train/loss",
+      "value": 0.251617585798261
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 32,
+      "name": "eval/loss",
+      "value": 0.45000259234078976
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 33,
+      "name": "train/loss",
+      "value": 0.25020587671807776
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 33,
+      "name": "eval/loss",
+      "value": 0.44633211625156316
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 34,
+      "name": "train/loss",
+      "value": 0.24875453009550855
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 34,
+      "name": "eval/loss",
+      "value": 0.4419810171969333
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 35,
+      "name": "train/loss",
+      "value": 0.24741219780122095
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 35,
+      "name": "eval/loss",
+      "value": 0.43682838426601317
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 36,
+      "name": "train/loss",
+      "value": 0.24597404046304827
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 36,
+      "name": "eval/loss",
+      "value": 0.4309675759800967
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 37,
+      "name": "train/loss",
+      "value": 0.24461027036559374
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 37,
+      "name": "eval/loss",
+      "value": 0.42468570040160414
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 38,
+      "name": "train/loss",
+      "value": 0.2432560624706613
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 38,
+      "name": "eval/loss",
+      "value": 0.4182727583981035
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 39,
+      "name": "train/loss",
+      "value": 0.24205146721069898
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 39,
+      "name": "eval/loss",
+      "value": 0.4125692600918617
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 40,
+      "name": "train/loss",
+      "value": 0.2411037041453063
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 40,
+      "name": "eval/loss",
+      "value": 0.40770616732327997
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 41,
+      "name": "train/loss",
+      "value": 0.24009668143616042
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 41,
+      "name": "eval/loss",
+      "value": 0.40381464408211976
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 42,
+      "name": "train/loss",
+      "value": 0.23897216580703454
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 42,
+      "name": "eval/loss",
+      "value": 0.400872774619494
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 43,
+      "name": "train/loss",
+      "value": 0.237691987254139
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 43,
+      "name": "eval/loss",
+      "value": 0.3987665323338084
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 44,
+      "name": "train/loss",
+      "value": 0.23623898009351146
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 44,
+      "name": "eval/loss",
+      "value": 0.3972442400259801
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 45,
+      "name": "train/loss",
+      "value": 0.23460441057260514
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 45,
+      "name": "eval/loss",
+      "value": 0.3961922361343171
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 46,
+      "name": "train/loss",
+      "value": 0.23281637410683126
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 46,
+      "name": "eval/loss",
+      "value": 0.3957052263174146
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 47,
+      "name": "train/loss",
+      "value": 0.23114100677236213
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 47,
+      "name": "eval/loss",
+      "value": 0.3950631078682735
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 48,
+      "name": "train/loss",
+      "value": 0.22954969707973133
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 48,
+      "name": "eval/loss",
+      "value": 0.39431998830869985
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 49,
+      "name": "train/loss",
+      "value": 0.22797160741068342
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 49,
+      "name": "eval/loss",
+      "value": 0.39345398305415513
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 50,
+      "name": "train/loss",
+      "value": 0.2263418976874845
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 50,
+      "name": "eval/loss",
+      "value": 0.39238484080537567
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 51,
+      "name": "train/loss",
+      "value": 0.22463775629630273
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 51,
+      "name": "eval/loss",
+      "value": 0.390994928146191
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 52,
+      "name": "train/loss",
+      "value": 0.22286399397465068
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 52,
+      "name": "eval/loss",
+      "value": 0.38916630715654366
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 53,
+      "name": "train/loss",
+      "value": 0.22105371472842036
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 53,
+      "name": "eval/loss",
+      "value": 0.386857593652404
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 54,
+      "name": "train/loss",
+      "value": 0.2191986248652732
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 54,
+      "name": "eval/loss",
+      "value": 0.3841333173673542
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 55,
+      "name": "train/loss",
+      "value": 0.21734099980408925
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 55,
+      "name": "eval/loss",
+      "value": 0.381171937710272
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 56,
+      "name": "train/loss",
+      "value": 0.21544926030550887
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 56,
+      "name": "eval/loss",
+      "value": 0.3782147498135414
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 57,
+      "name": "train/loss",
+      "value": 0.2135451659375543
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 57,
+      "name": "eval/loss",
+      "value": 0.37542516116922847
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 58,
+      "name": "train/loss",
+      "value": 0.21160578127846122
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 58,
+      "name": "eval/loss",
+      "value": 0.37304499362889454
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 59,
+      "name": "train/loss",
+      "value": 0.20961762058972816
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "step": 59,
+      "name": "eval/loss",
+      "value": 0.37130130616770984
+    },
+    {
+      "type": "end",
+      "runId": "cross-validate:1/fold#3/mlp-classifier#1",
+      "status": "completed",
+      "steps": 60,
+      "summary": {},
+      "reason": "all 60 epochs done"
+    },
+    {"type":"metric","runId":"cross-validate:1/fold#3","step":1,"name":"accuracy","value":0.8},
+    {
+      "type": "end",
+      "runId": "cross-validate:1/fold#3",
+      "status": "completed",
+      "steps": 1,
+      "summary": {
+        "accuracy": 0.8
+      }
+    },
+    {"type":"metric","runId":"cross-validate:1","step":2,"name":"cv/fold","value":2},
+    {"type":"metric","runId":"cross-validate:1","step":2,"name":"cv/trainSize","value":160},
+    {"type":"metric","runId":"cross-validate:1","step":2,"name":"cv/testSize","value":40},
+    {"type":"metric","runId":"cross-validate:1","step":2,"name":"cv/testScore","value":0.8},
+    {"type":"metric","runId":"cross-validate:1","step":2,"name":"cv/test/accuracy","value":0.8},
+    {
+      "type": "run",
+      "runId": "cross-validate:1/fold#4",
+      "name": "fold",
+      "seed": null,
+      "key": [1523627335,1455549933],
+      "version": "0.1.18",
+      "config": {
+        "fold": 3,
+        "train": 160,
+        "test": 40
+      },
+      "parent": "cross-validate:1",
+      "channels": {
+        "metrics": {
+          "accuracy": {
+            "description": "the score accuracy on the fold’s test rows"
+          }
+        },
+        "tensors": {},
+        "messages": {},
+        "episodes": false,
+        "frames": false
+      }
+    },
+    {
+      "type": "run",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "name": "mlp-classifier",
+      "seed": null,
+      "key": [1340460800,969422694],
+      "version": "0.1.18",
+      "config": {
+        "activation": "relu",
+        "solver": "gradient",
+        "optimiser": {
+          "b1": 0.9,
+          "b2": 0.999,
+          "eps": 1e-8,
+          "weightDecay": 0,
+          "kind": "adam"
+        },
+        "learningRate": 0.03,
+        "alpha": 0.0001
+      },
+      "data": {
+        "shape": {
+          "x": [160,2],
+          "y": [160]
+        },
+        "columns": ["x0","x1"]
+      },
+      "channels": {
+        "metrics": {
+          "train/loss": {
+            "description": "minibatch loss (the epoch’s mean per epoch step)",
+            "direction": "lower",
+            "quantity": "objective"
+          },
+          "train/gradNorm": {
+            "description": "global gradient norm",
+            "quantity": "stationarity"
+          },
+          "train/lr": {
+            "description": "learning rate (times the plateau scale)"
+          },
+          "eval/loss": {
+            "description": "the objective on the validation rows",
+            "direction": "lower"
+          },
+          "eval/accuracy": {
+            "description": "accuracy on the validation rows"
+          }
+        },
+        "tensors": {
+          "layer/0/activations": {
+            "role": "activation",
+            "description": "the layer’s output on the probe rows"
+          },
+          "layer/0/weights": {
+            "role": "param",
+            "description": "the layer’s weight (summarised unless asked in full)"
+          },
+          "layer/0/params": {
+            "role": "param",
+            "description": "all of the layer’s parameters, flattened"
+          },
+          "layer/1/activations": {
+            "role": "activation",
+            "description": "the layer’s output on the probe rows"
+          },
+          "layer/2/activations": {
+            "role": "activation",
+            "description": "the layer’s output on the probe rows"
+          },
+          "layer/2/weights": {
+            "role": "param",
+            "description": "the layer’s weight (summarised unless asked in full)"
+          },
+          "layer/2/params": {
+            "role": "param",
+            "description": "all of the layer’s parameters, flattened"
+          }
+        },
+        "messages": {
+          "train/step/end": {
+            "description": "",
+            "payload": {
+              "t": "the step just finished",
+              "step": "minibatches so far"
+            }
+          },
+          "train/epoch/end": {
+            "description": "",
+            "payload": {
+              "t": "the step just finished",
+              "epoch": "epochs so far"
+            }
+          }
+        },
+        "episodes": false,
+        "frames": false
+      },
+      "parent": "cross-validate:1/fold#4"
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 0,
+      "name": "train/loss",
+      "value": 0.7636334196758036
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 0,
+      "name": "eval/loss",
+      "value": 0.6810709480076907
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 1,
+      "name": "train/loss",
+      "value": 0.6873788026343274
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 1,
+      "name": "eval/loss",
+      "value": 0.6297859162395165
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 2,
+      "name": "train/loss",
+      "value": 0.6239456248011286
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 2,
+      "name": "eval/loss",
+      "value": 0.5892371469510241
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 3,
+      "name": "train/loss",
+      "value": 0.5714211322707374
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 3,
+      "name": "eval/loss",
+      "value": 0.5583092965057708
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 4,
+      "name": "train/loss",
+      "value": 0.5276825672569349
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 4,
+      "name": "eval/loss",
+      "value": 0.5347623576266148
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 5,
+      "name": "train/loss",
+      "value": 0.4911710585939767
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 5,
+      "name": "eval/loss",
+      "value": 0.5151328072389687
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 6,
+      "name": "train/loss",
+      "value": 0.45967636505365245
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 6,
+      "name": "eval/loss",
+      "value": 0.49680128618276387
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 7,
+      "name": "train/loss",
+      "value": 0.430591098587475
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 7,
+      "name": "eval/loss",
+      "value": 0.4768372707299145
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 8,
+      "name": "train/loss",
+      "value": 0.40240881749278434
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 8,
+      "name": "eval/loss",
+      "value": 0.45444062423685894
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 9,
+      "name": "train/loss",
+      "value": 0.3753511225293476
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 9,
+      "name": "eval/loss",
+      "value": 0.43060559127366094
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 10,
+      "name": "train/loss",
+      "value": 0.35032171335984874
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 10,
+      "name": "eval/loss",
+      "value": 0.40928202953502735
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 11,
+      "name": "train/loss",
+      "value": 0.32957647774900944
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 11,
+      "name": "eval/loss",
+      "value": 0.3935201033466946
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 12,
+      "name": "train/loss",
+      "value": 0.3150169215989282
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 12,
+      "name": "eval/loss",
+      "value": 0.3842579422636335
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 13,
+      "name": "train/loss",
+      "value": 0.30658008949938376
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 13,
+      "name": "eval/loss",
+      "value": 0.38133623396213623
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 14,
+      "name": "train/loss",
+      "value": 0.3030857807556006
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 14,
+      "name": "eval/loss",
+      "value": 0.38286039711786446
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 15,
+      "name": "train/loss",
+      "value": 0.30191136992759854
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 15,
+      "name": "eval/loss",
+      "value": 0.3871361633163093
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 16,
+      "name": "train/loss",
+      "value": 0.30078063618660056
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 16,
+      "name": "eval/loss",
+      "value": 0.3937464774627244
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 17,
+      "name": "train/loss",
+      "value": 0.29906927521143317
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 17,
+      "name": "eval/loss",
+      "value": 0.4029838966169418
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 18,
+      "name": "train/loss",
+      "value": 0.29725228660701075
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 18,
+      "name": "eval/loss",
+      "value": 0.4139112987555422
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 19,
+      "name": "train/loss",
+      "value": 0.29615087244085087
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 19,
+      "name": "eval/loss",
+      "value": 0.4232343127883107
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 20,
+      "name": "train/loss",
+      "value": 0.29524270770196626
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 20,
+      "name": "eval/loss",
+      "value": 0.4293420412605661
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 21,
+      "name": "train/loss",
+      "value": 0.2935665305499601
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 21,
+      "name": "eval/loss",
+      "value": 0.4313780069118304
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 22,
+      "name": "train/loss",
+      "value": 0.29084063613243794
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 22,
+      "name": "eval/loss",
+      "value": 0.4293968739004009
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 23,
+      "name": "train/loss",
+      "value": 0.2872664386756434
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 23,
+      "name": "eval/loss",
+      "value": 0.4250820683161246
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 24,
+      "name": "train/loss",
+      "value": 0.2835116940411664
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 24,
+      "name": "eval/loss",
+      "value": 0.41983731291491144
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 25,
+      "name": "train/loss",
+      "value": 0.2798145221219284
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 25,
+      "name": "eval/loss",
+      "value": 0.4136434764347229
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 26,
+      "name": "train/loss",
+      "value": 0.2763730331383593
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 26,
+      "name": "eval/loss",
+      "value": 0.40692332602279657
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 27,
+      "name": "train/loss",
+      "value": 0.2727971902619913
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 27,
+      "name": "eval/loss",
+      "value": 0.401147261889294
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 28,
+      "name": "train/loss",
+      "value": 0.26907972640203104
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 28,
+      "name": "eval/loss",
+      "value": 0.3963106579145597
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 29,
+      "name": "train/loss",
+      "value": 0.2654363492812077
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 29,
+      "name": "eval/loss",
+      "value": 0.39259043580261055
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 30,
+      "name": "train/loss",
+      "value": 0.26173896474074365
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 30,
+      "name": "eval/loss",
+      "value": 0.39018623857605933
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 31,
+      "name": "train/loss",
+      "value": 0.25831432565624624
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 31,
+      "name": "eval/loss",
+      "value": 0.38829639955859996
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 32,
+      "name": "train/loss",
+      "value": 0.2553751650275775
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 32,
+      "name": "eval/loss",
+      "value": 0.3855499556027268
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 33,
+      "name": "train/loss",
+      "value": 0.2526816030437071
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 33,
+      "name": "eval/loss",
+      "value": 0.38114011791024077
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 34,
+      "name": "train/loss",
+      "value": 0.249875933933105
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 34,
+      "name": "eval/loss",
+      "value": 0.37526574373192295
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 35,
+      "name": "train/loss",
+      "value": 0.24727362434076522
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 35,
+      "name": "eval/loss",
+      "value": 0.3688643283357537
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 36,
+      "name": "train/loss",
+      "value": 0.24530804117803046
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 36,
+      "name": "eval/loss",
+      "value": 0.3626636116677716
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 37,
+      "name": "train/loss",
+      "value": 0.243610274059653
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 37,
+      "name": "eval/loss",
+      "value": 0.35753811583354295
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 38,
+      "name": "train/loss",
+      "value": 0.24210186674375578
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 38,
+      "name": "eval/loss",
+      "value": 0.35393338161573873
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 39,
+      "name": "train/loss",
+      "value": 0.24057134186468435
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 39,
+      "name": "eval/loss",
+      "value": 0.35163936511298804
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 40,
+      "name": "train/loss",
+      "value": 0.23888934299318404
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 40,
+      "name": "eval/loss",
+      "value": 0.3504595088466356
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 41,
+      "name": "train/loss",
+      "value": 0.23712624698828866
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 41,
+      "name": "eval/loss",
+      "value": 0.34964416172284485
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 42,
+      "name": "train/loss",
+      "value": 0.2353813098180059
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 42,
+      "name": "eval/loss",
+      "value": 0.3483992553633871
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 43,
+      "name": "train/loss",
+      "value": 0.23353134277197965
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 43,
+      "name": "eval/loss",
+      "value": 0.34602855224551166
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 44,
+      "name": "train/loss",
+      "value": 0.2314119590818798
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 44,
+      "name": "eval/loss",
+      "value": 0.34234449152354135
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 45,
+      "name": "train/loss",
+      "value": 0.22897103668788193
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 45,
+      "name": "eval/loss",
+      "value": 0.33778494036561424
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 46,
+      "name": "train/loss",
+      "value": 0.2263847786858479
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 46,
+      "name": "eval/loss",
+      "value": 0.3331554136449374
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 47,
+      "name": "train/loss",
+      "value": 0.22373106754749522
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 47,
+      "name": "eval/loss",
+      "value": 0.3289982898834712
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 48,
+      "name": "train/loss",
+      "value": 0.22109490137921511
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 48,
+      "name": "eval/loss",
+      "value": 0.3257911385344471
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 49,
+      "name": "train/loss",
+      "value": 0.21846691946083113
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 49,
+      "name": "eval/loss",
+      "value": 0.32353228115853183
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 50,
+      "name": "train/loss",
+      "value": 0.21581981240175896
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 50,
+      "name": "eval/loss",
+      "value": 0.32203158847786645
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 51,
+      "name": "train/loss",
+      "value": 0.21316407672409762
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 51,
+      "name": "eval/loss",
+      "value": 0.32096703062474496
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 52,
+      "name": "train/loss",
+      "value": 0.2106737221136977
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 52,
+      "name": "eval/loss",
+      "value": 0.31994086369116104
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 53,
+      "name": "train/loss",
+      "value": 0.20855891769704932
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 53,
+      "name": "eval/loss",
+      "value": 0.31837380723756864
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 54,
+      "name": "train/loss",
+      "value": 0.20639719941738277
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 54,
+      "name": "eval/loss",
+      "value": 0.3164738542106929
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 55,
+      "name": "train/loss",
+      "value": 0.20412714822575043
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 55,
+      "name": "eval/loss",
+      "value": 0.3146171468707644
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 56,
+      "name": "train/loss",
+      "value": 0.201834732435799
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 56,
+      "name": "eval/loss",
+      "value": 0.31301187915629813
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 57,
+      "name": "train/loss",
+      "value": 0.19952160641226
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 57,
+      "name": "eval/loss",
+      "value": 0.31181077054363704
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 58,
+      "name": "train/loss",
+      "value": 0.1971662677667704
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 58,
+      "name": "eval/loss",
+      "value": 0.3106650656127747
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 59,
+      "name": "train/loss",
+      "value": 0.19488312119035803
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "step": 59,
+      "name": "eval/loss",
+      "value": 0.30926798095895364
+    },
+    {
+      "type": "end",
+      "runId": "cross-validate:1/fold#4/mlp-classifier#1",
+      "status": "completed",
+      "steps": 60,
+      "summary": {},
+      "reason": "all 60 epochs done"
+    },
+    {"type":"metric","runId":"cross-validate:1/fold#4","step":1,"name":"accuracy","value":0.85},
+    {
+      "type": "end",
+      "runId": "cross-validate:1/fold#4",
+      "status": "completed",
+      "steps": 1,
+      "summary": {
+        "accuracy": 0.85
+      }
+    },
+    {"type":"metric","runId":"cross-validate:1","step":3,"name":"cv/fold","value":3},
+    {"type":"metric","runId":"cross-validate:1","step":3,"name":"cv/trainSize","value":160},
+    {"type":"metric","runId":"cross-validate:1","step":3,"name":"cv/testSize","value":40},
+    {"type":"metric","runId":"cross-validate:1","step":3,"name":"cv/testScore","value":0.85},
+    {"type":"metric","runId":"cross-validate:1","step":3,"name":"cv/test/accuracy","value":0.85},
+    {
+      "type": "run",
+      "runId": "cross-validate:1/fold#5",
+      "name": "fold",
+      "seed": null,
+      "key": [3268268384,957899293],
+      "version": "0.1.18",
+      "config": {
+        "fold": 4,
+        "train": 160,
+        "test": 40
+      },
+      "parent": "cross-validate:1",
+      "channels": {
+        "metrics": {
+          "accuracy": {
+            "description": "the score accuracy on the fold’s test rows"
+          }
+        },
+        "tensors": {},
+        "messages": {},
+        "episodes": false,
+        "frames": false
+      }
+    },
+    {
+      "type": "run",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "name": "mlp-classifier",
+      "seed": null,
+      "key": [1353385018,4079259121],
+      "version": "0.1.18",
+      "config": {
+        "activation": "relu",
+        "solver": "gradient",
+        "optimiser": {
+          "b1": 0.9,
+          "b2": 0.999,
+          "eps": 1e-8,
+          "weightDecay": 0,
+          "kind": "adam"
+        },
+        "learningRate": 0.03,
+        "alpha": 0.0001
+      },
+      "data": {
+        "shape": {
+          "x": [160,2],
+          "y": [160]
+        },
+        "columns": ["x0","x1"]
+      },
+      "channels": {
+        "metrics": {
+          "train/loss": {
+            "description": "minibatch loss (the epoch’s mean per epoch step)",
+            "direction": "lower",
+            "quantity": "objective"
+          },
+          "train/gradNorm": {
+            "description": "global gradient norm",
+            "quantity": "stationarity"
+          },
+          "train/lr": {
+            "description": "learning rate (times the plateau scale)"
+          },
+          "eval/loss": {
+            "description": "the objective on the validation rows",
+            "direction": "lower"
+          },
+          "eval/accuracy": {
+            "description": "accuracy on the validation rows"
+          }
+        },
+        "tensors": {
+          "layer/0/activations": {
+            "role": "activation",
+            "description": "the layer’s output on the probe rows"
+          },
+          "layer/0/weights": {
+            "role": "param",
+            "description": "the layer’s weight (summarised unless asked in full)"
+          },
+          "layer/0/params": {
+            "role": "param",
+            "description": "all of the layer’s parameters, flattened"
+          },
+          "layer/1/activations": {
+            "role": "activation",
+            "description": "the layer’s output on the probe rows"
+          },
+          "layer/2/activations": {
+            "role": "activation",
+            "description": "the layer’s output on the probe rows"
+          },
+          "layer/2/weights": {
+            "role": "param",
+            "description": "the layer’s weight (summarised unless asked in full)"
+          },
+          "layer/2/params": {
+            "role": "param",
+            "description": "all of the layer’s parameters, flattened"
+          }
+        },
+        "messages": {
+          "train/step/end": {
+            "description": "",
+            "payload": {
+              "t": "the step just finished",
+              "step": "minibatches so far"
+            }
+          },
+          "train/epoch/end": {
+            "description": "",
+            "payload": {
+              "t": "the step just finished",
+              "epoch": "epochs so far"
+            }
+          }
+        },
+        "episodes": false,
+        "frames": false
+      },
+      "parent": "cross-validate:1/fold#5"
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 0,
+      "name": "train/loss",
+      "value": 0.6770135668239368
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 0,
+      "name": "eval/loss",
+      "value": 0.5659133897186226
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 1,
+      "name": "train/loss",
+      "value": 0.599174301764684
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 1,
+      "name": "eval/loss",
+      "value": 0.46786315794324534
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 2,
+      "name": "train/loss",
+      "value": 0.5333198679165181
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 2,
+      "name": "eval/loss",
+      "value": 0.3859473876548823
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 3,
+      "name": "train/loss",
+      "value": 0.4806180747592433
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 3,
+      "name": "eval/loss",
+      "value": 0.32141767789425124
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 4,
+      "name": "train/loss",
+      "value": 0.4423663541919657
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 4,
+      "name": "eval/loss",
+      "value": 0.27166233839335613
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 5,
+      "name": "train/loss",
+      "value": 0.41716000149119564
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 5,
+      "name": "eval/loss",
+      "value": 0.23419033465417005
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 6,
+      "name": "train/loss",
+      "value": 0.40163102553228136
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 6,
+      "name": "eval/loss",
+      "value": 0.20690686820059487
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 7,
+      "name": "train/loss",
+      "value": 0.39267434704382154
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 7,
+      "name": "eval/loss",
+      "value": 0.186769758409927
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 8,
+      "name": "train/loss",
+      "value": 0.3875562209735332
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 8,
+      "name": "eval/loss",
+      "value": 0.17157114904486465
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 9,
+      "name": "train/loss",
+      "value": 0.38399338486657886
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 9,
+      "name": "eval/loss",
+      "value": 0.1594042114174084
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 10,
+      "name": "train/loss",
+      "value": 0.3807643562317481
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 10,
+      "name": "eval/loss",
+      "value": 0.15016972546510182
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 11,
+      "name": "train/loss",
+      "value": 0.37724447498983654
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 11,
+      "name": "eval/loss",
+      "value": 0.14386557315037662
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 12,
+      "name": "train/loss",
+      "value": 0.37337654144680754
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 12,
+      "name": "eval/loss",
+      "value": 0.1403594034964402
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 13,
+      "name": "train/loss",
+      "value": 0.3703320929060707
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 13,
+      "name": "eval/loss",
+      "value": 0.1398622605782353
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 14,
+      "name": "train/loss",
+      "value": 0.3688784093355323
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 14,
+      "name": "eval/loss",
+      "value": 0.14181104388885024
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 15,
+      "name": "train/loss",
+      "value": 0.36852202864823186
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 15,
+      "name": "eval/loss",
+      "value": 0.1451837515727156
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 16,
+      "name": "train/loss",
+      "value": 0.3684263129277329
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 16,
+      "name": "eval/loss",
+      "value": 0.1489130004868406
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 17,
+      "name": "train/loss",
+      "value": 0.3678260824479907
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 17,
+      "name": "eval/loss",
+      "value": 0.15207899465457272
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 18,
+      "name": "train/loss",
+      "value": 0.3660014905020082
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 18,
+      "name": "eval/loss",
+      "value": 0.1539663621296792
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 19,
+      "name": "train/loss",
+      "value": 0.3624632439675682
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 19,
+      "name": "eval/loss",
+      "value": 0.15444048398786597
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 20,
+      "name": "train/loss",
+      "value": 0.3573669105543666
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 20,
+      "name": "eval/loss",
+      "value": 0.15396140923697504
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 21,
+      "name": "train/loss",
+      "value": 0.3510888599655964
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 21,
+      "name": "eval/loss",
+      "value": 0.15319188900123967
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 22,
+      "name": "train/loss",
+      "value": 0.3445381849471376
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 22,
+      "name": "eval/loss",
+      "value": 0.15246235977122055
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 23,
+      "name": "train/loss",
+      "value": 0.33882407140587717
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 23,
+      "name": "eval/loss",
+      "value": 0.15215033845379441
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 24,
+      "name": "train/loss",
+      "value": 0.3342758965954228
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 24,
+      "name": "eval/loss",
+      "value": 0.15246127478267518
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 25,
+      "name": "train/loss",
+      "value": 0.3307526570353762
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 25,
+      "name": "eval/loss",
+      "value": 0.1535844961455181
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 26,
+      "name": "train/loss",
+      "value": 0.3280480044512802
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 26,
+      "name": "eval/loss",
+      "value": 0.15545748468290446
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 27,
+      "name": "train/loss",
+      "value": 0.32592060466230777
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 27,
+      "name": "eval/loss",
+      "value": 0.15772230564232506
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 28,
+      "name": "train/loss",
+      "value": 0.3241127888913165
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 28,
+      "name": "eval/loss",
+      "value": 0.15992363569873405
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 29,
+      "name": "train/loss",
+      "value": 0.32221077384985664
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 29,
+      "name": "eval/loss",
+      "value": 0.16210389103336223
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 30,
+      "name": "train/loss",
+      "value": 0.32004956449961447
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 30,
+      "name": "eval/loss",
+      "value": 0.16421738723401877
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 31,
+      "name": "train/loss",
+      "value": 0.31770397369619935
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 31,
+      "name": "eval/loss",
+      "value": 0.16618682200773294
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 32,
+      "name": "train/loss",
+      "value": 0.3149961195510055
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 32,
+      "name": "eval/loss",
+      "value": 0.16788115352394217
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 33,
+      "name": "train/loss",
+      "value": 0.312082906768051
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 33,
+      "name": "eval/loss",
+      "value": 0.16871908318683243
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 34,
+      "name": "train/loss",
+      "value": 0.309105272048459
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 34,
+      "name": "eval/loss",
+      "value": 0.1687247835744127
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 35,
+      "name": "train/loss",
+      "value": 0.30571126244826285
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 35,
+      "name": "eval/loss",
+      "value": 0.16776706958068627
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 36,
+      "name": "train/loss",
+      "value": 0.30198812779365997
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 36,
+      "name": "eval/loss",
+      "value": 0.16584414036210698
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 37,
+      "name": "train/loss",
+      "value": 0.2979706353147976
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 37,
+      "name": "eval/loss",
+      "value": 0.16315137759895185
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 38,
+      "name": "train/loss",
+      "value": 0.29370869612373224
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 38,
+      "name": "eval/loss",
+      "value": 0.15946778296012337
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 39,
+      "name": "train/loss",
+      "value": 0.28927585481852547
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 39,
+      "name": "eval/loss",
+      "value": 0.15513609913561746
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 40,
+      "name": "train/loss",
+      "value": 0.2849383228905348
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 40,
+      "name": "eval/loss",
+      "value": 0.15062577774086786
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 41,
+      "name": "train/loss",
+      "value": 0.28083080754846584
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 41,
+      "name": "eval/loss",
+      "value": 0.1462233611111381
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 42,
+      "name": "train/loss",
+      "value": 0.277118910981413
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 42,
+      "name": "eval/loss",
+      "value": 0.14267285400599344
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 43,
+      "name": "train/loss",
+      "value": 0.2735019596777089
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 43,
+      "name": "eval/loss",
+      "value": 0.13989042808039603
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 44,
+      "name": "train/loss",
+      "value": 0.26984433175812367
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 44,
+      "name": "eval/loss",
+      "value": 0.13777811987530877
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 45,
+      "name": "train/loss",
+      "value": 0.2660695362619023
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 45,
+      "name": "eval/loss",
+      "value": 0.13634321377492142
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 46,
+      "name": "train/loss",
+      "value": 0.2621443817728696
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 46,
+      "name": "eval/loss",
+      "value": 0.1356228040625337
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 47,
+      "name": "train/loss",
+      "value": 0.25814296920241614
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 47,
+      "name": "eval/loss",
+      "value": 0.13560264995773624
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 48,
+      "name": "train/loss",
+      "value": 0.2543353350103596
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 48,
+      "name": "eval/loss",
+      "value": 0.1356888136154154
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 49,
+      "name": "train/loss",
+      "value": 0.2506721577462534
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 49,
+      "name": "eval/loss",
+      "value": 0.1357473467890827
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 50,
+      "name": "train/loss",
+      "value": 0.2469716843476345
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 50,
+      "name": "eval/loss",
+      "value": 0.1356648097414742
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 51,
+      "name": "train/loss",
+      "value": 0.2432470113302074
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 51,
+      "name": "eval/loss",
+      "value": 0.13530090888159982
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 52,
+      "name": "train/loss",
+      "value": 0.239656448589849
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 52,
+      "name": "eval/loss",
+      "value": 0.13459384654252587
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 53,
+      "name": "train/loss",
+      "value": 0.23610161061129767
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 53,
+      "name": "eval/loss",
+      "value": 0.1335453761147642
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 54,
+      "name": "train/loss",
+      "value": 0.23266514869989716
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 54,
+      "name": "eval/loss",
+      "value": 0.13277311322804458
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 55,
+      "name": "train/loss",
+      "value": 0.22944266962997342
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 55,
+      "name": "eval/loss",
+      "value": 0.1322526436189365
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 56,
+      "name": "train/loss",
+      "value": 0.2263052148995745
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 56,
+      "name": "eval/loss",
+      "value": 0.13176790595380822
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 57,
+      "name": "train/loss",
+      "value": 0.2232116493196071
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 57,
+      "name": "eval/loss",
+      "value": 0.13143470346816416
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 58,
+      "name": "train/loss",
+      "value": 0.22017667348333672
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 58,
+      "name": "eval/loss",
+      "value": 0.13122863388349687
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 59,
+      "name": "train/loss",
+      "value": 0.2172016174395362
+    },
+    {
+      "type": "metric",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "step": 59,
+      "name": "eval/loss",
+      "value": 0.1310670344601891
+    },
+    {
+      "type": "end",
+      "runId": "cross-validate:1/fold#5/mlp-classifier#1",
+      "status": "completed",
+      "steps": 60,
+      "summary": {},
+      "reason": "all 60 epochs done"
+    },
+    {"type":"metric","runId":"cross-validate:1/fold#5","step":1,"name":"accuracy","value":0.975},
+    {
+      "type": "end",
+      "runId": "cross-validate:1/fold#5",
+      "status": "completed",
+      "steps": 1,
+      "summary": {
+        "accuracy": 0.975
+      }
+    },
+    {"type":"metric","runId":"cross-validate:1","step":4,"name":"cv/fold","value":4},
+    {"type":"metric","runId":"cross-validate:1","step":4,"name":"cv/trainSize","value":160},
+    {"type":"metric","runId":"cross-validate:1","step":4,"name":"cv/testSize","value":40},
+    {"type":"metric","runId":"cross-validate:1","step":4,"name":"cv/testScore","value":0.975},
+    {"type":"metric","runId":"cross-validate:1","step":4,"name":"cv/test/accuracy","value":0.975},
+    {
+      "type": "end",
+      "runId": "cross-validate:1",
+      "status": "completed",
+      "steps": 5,
+      "summary": {}
+    }
+  ]
+}

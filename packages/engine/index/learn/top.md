@@ -111,7 +111,7 @@ Part of [learn](../learn.md).
 - algorithm `crossConformalAlgorithm`: Jackknife+ and CV+ conformal folds. `src/lib/learn/conformal.ts:397` `omai-engine/learn`
 - algorithm `dbnAlgorithm`: DBN click model by EM. `src/lib/learn/click-models.ts:492` `omai-engine/learn`
 - algorithm `ddmAlgorithm`: Drift detection method (DDM). `src/lib/learn/drift.ts:154` `omai-engine/learn`
-- algorithm `deepEnsembleAlgorithm`: Deep ensembles. `src/lib/learn/uncertainty.ts:326` `omai-engine/learn`
+- algorithm `deepEnsembleAlgorithm`: Deep ensembles. `src/lib/learn/uncertainty.ts:329` `omai-engine/learn`
 - algorithm `degreesOfFreedomAlgorithm`: Effective degrees of freedom by simulation. `src/lib/learn/theory.ts:1471` `omai-engine/learn`
 - algorithm `eddmAlgorithm`: Early drift detection method (EDDM). `src/lib/learn/drift.ts:329` `omai-engine/learn`
 - algorithm `emPriorAdjustmentAlgorithm`: EM adjustment for label shift. `src/lib/learn/shift.ts:332` `omai-engine/learn`
@@ -120,7 +120,7 @@ Part of [learn](../learn.md).
 - algorithm `knockoffScaleAlgorithm`: Scale for model-X knockoffs. `src/lib/learn/knockoffs.ts:116` `omai-engine/learn`
 - algorithm `kswinAlgorithm`: KSWIN drift detection. `src/lib/learn/drift.ts:749` `omai-engine/learn`
 - algorithm `lassoStabilityAlgorithm`: Stability selection with the lasso. `src/lib/learn/stability-selection.ts:155` `omai-engine/learn`
-- algorithm `mcDropoutAlgorithm`: Monte Carlo dropout predictions. `src/lib/learn/uncertainty.ts:511` `omai-engine/learn`
+- algorithm `mcDropoutAlgorithm`: Monte Carlo dropout predictions. `src/lib/learn/uncertainty.ts:517` `omai-engine/learn`
 - algorithm `mrmrAlgorithm`: mRMR feature selection. `src/lib/learn/mrmr.ts:101` `omai-engine/learn`
 - algorithm `pavaAlgorithm`: Pool adjacent violators (isotonic regression). `src/lib/learn/pava.ts:173` `omai-engine/learn`
 - algorithm `positionBasedAlgorithm`: Position-based click model by EM. `src/lib/learn/click-models.ts:147` `omai-engine/learn`

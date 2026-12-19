@@ -9,6 +9,6 @@ Part of [nn](../nn.md).
 - structure `observable-trainer.ts` (file): Observable trainer base: network training with typed, opt-in channels. `src/lib/nn/trainer/observable-trainer.ts:1` `omai-engine/nn`
 - structure `trainer.ts` (file): Trainer base: minibatch training of an nn module as a session. `src/lib/nn/trainer/trainer.ts:1` `omai-engine/nn`
 
-- function `observableTrainer`: Build a network estimator with typed, opt-in observables. `src/lib/nn/trainer/observable-trainer.ts:363` `omai-engine/nn`
+- function `observableTrainer`: Build a network estimator with typed, opt-in observables. `src/lib/nn/trainer/observable-trainer.ts:365` `omai-engine/nn`
 
-- structure `SiteRequest`: Which network sites a fit records, chosen by name pattern. `src/lib/nn/trainer/observable-trainer.ts:144` `omai-engine/nn`
+- structure `SiteRequest`: Which network sites a fit records, chosen by name pattern. `src/lib/nn/trainer/observable-trainer.ts:146` `omai-engine/nn`

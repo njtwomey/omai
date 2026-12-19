@@ -50,6 +50,7 @@ import {
   answeringSession,
   cachedByParams,
   channelListing,
+  chosenOnly,
   EMPTY_RUN,
   fitChoice,
   modelQuery,
@@ -409,8 +410,8 @@ export function observable<
     ) as ObservableFitted<P, V, A, F, Q, FC, C, O>
   const withLogs = <T extends { readonly logs?: unknown }>(options: T): T =>
     options.logs === undefined && chosen.names.length > 0
-      ? // `explain: false` records no curves; what is switched on is recorded all the same.
-        { ...options, logs: (options as { readonly explain?: boolean }).explain === false ? chosen.logs : recorded }
+      ? // A member (or `explain: false`) records no curves; what is switched on is recorded all the same.
+        { ...options, logs: chosenOnly(options as FitOptions) ? chosen.logs : recorded }
       : options
   return {
     ...base,

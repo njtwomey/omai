@@ -21,7 +21,7 @@ import type { TensorRole, TraceEvent } from './events.ts'
 import { summarise } from './summaries.ts'
 import { type TapContext, tapContext } from './taps.ts'
 import { type Span, spans, untimed } from './timing.ts'
-import type { Recorder, RunHandle, Tracer } from './tracer.ts'
+import { passOn, type Recorder, type RunHandle, type Tracer } from './tracer.ts'
 
 /** Whether a path is due at a step, by its subscription's schedule; counts events and the paths that wait on them. */
 export interface Scheduler<S = unknown> {
@@ -350,7 +350,9 @@ export function defaultLogContext(run: RunHandle, t: number): LogContext {
  * @param resolved - The resolved subscription.
  * @param sched - Its scheduler (shared with the log context, so a path is consumed once).
  * @param options - With `inner`, the events of runs inside this one (those whose `run` event names a parent) pass as
- *   they are: they are under those runs' ids, and the subscription's paths are not theirs.
+ *   they are: they are under those runs' ids, and the subscription's paths are not theirs. The events of a run adopted
+ *   by this one (a member's fit with a tape of its own, handed on through `pass`) always pass as they are: what they
+ *   hold is what that run's own subscription chose.
  * @returns The gating tracer.
  * @example
  * ```ts
@@ -423,6 +425,7 @@ export function gated<S>(
   }
   return {
     enabled: tracer.enabled,
+    pass: (e: TraceEvent) => passOn(tracer, e),
     emit: (e: TraceEvent) => {
       if (options.inner === true) {
         if (e.type === 'run' && e.parent !== undefined) children.add(e.runId)

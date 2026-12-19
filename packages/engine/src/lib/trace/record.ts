@@ -52,8 +52,9 @@ export interface ChannelRunOptions {
   readonly parent?: RunHandle
   /**
    * What the runs inside this one keep (an inner solve, the fit of a part): with a policy, they are recorded whole, under
-   * their own ids; with `off`, nothing of them. Without it they share this run's subscription, so their `run` and
-   * `end` are kept and what they report under this run's own paths.
+   * their own ids; with `off`, nothing of them. Without it an inner solve shares this run's subscription, so its `run`
+   * and `end` are kept and what it reports under this run's own paths; a fit with a tape of its own (adopted) is kept
+   * as its own subscription recorded it.
    */
   readonly inner?: TracePolicy | 'off'
   /** Time the run on the `timing` channel with the caller's clock. */

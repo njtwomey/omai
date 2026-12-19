@@ -26,12 +26,14 @@ import {
   answeringSession,
   cachedByParams,
   channelListing,
+  chosenOnly,
   EMPTY_RUN,
   fitChoice,
   modelQuery,
   withStandardChannels,
 } from '../../estimator/bases/observed.ts'
 import type { FitOptions, FittedFacts, LearnData, Verbs } from '../../estimator/estimator.ts'
+import { WITH_VALIDATION_ROWS } from '../../estimator/members.ts'
 import { estimatorOptions } from '../../estimator/options.ts'
 import { asTensor, type Tensor, type TensorLike, treePaths } from '../../tensor/index.ts'
 import {
@@ -76,7 +78,7 @@ export interface TrainerFitChannels {
   readonly 'activation_zeros/*': NormSteps
 }
 
-const VALIDATED = 'with validation rows'
+const VALIDATED = WITH_VALIDATION_ROWS
 const BY_GRADIENT = 'for the minibatch steps of a gradient optimiser'
 
 const byName = (description: string) =>
@@ -463,9 +465,11 @@ function trainerWith<H extends object, K extends string, B, A, F, Q, FC, C>(
     const chain = chains.get((fitted as unknown as { readonly query: object }).query) as Chained
     return answeringFitted(fitted, observed, p.name, tables.predict, predictChosen, chain) as Value_
   }
-  // `explain: false` records no curves, as on the trainer base; what is switched on is recorded all the same.
-  const withLogs = <T extends { readonly logs?: unknown; readonly explain?: boolean }>(options: T): T =>
-    options.logs === undefined && options.explain === false && chosen.names.length > 0
+  // A member (or `explain: false`) records no curves, as on the trainer base; what is switched on is recorded all the same.
+  const withLogs = <T extends { readonly logs?: unknown; readonly explain?: boolean; readonly member?: boolean }>(
+    options: T,
+  ): T =>
+    options.logs === undefined && chosenOnly(options) && chosen.names.length > 0
       ? { ...options, logs: chosen.logs }
       : options
   return {

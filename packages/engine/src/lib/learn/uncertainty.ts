@@ -261,8 +261,11 @@ export function ensembleUncertainty(
   return deepEnsemblePredict(predictions, { kind: classifier ? 'classification' : 'regression', ...options })
 }
 
-/** Options of {@link deepEnsembleAlgorithm} and {@link deepEnsemble}. */
-export interface DeepEnsembleOptions extends CallOptions {
+/**
+ * Options of {@link deepEnsembleAlgorithm} and {@link deepEnsemble}. `members` is the number of members here, not the
+ * `members: 'off'` of other composites.
+ */
+export interface DeepEnsembleOptions extends Omit<CallOptions, 'members'> {
   /** The number of members (default 5). */
   readonly members?: number
   /** Fit each member on a bootstrap resample of the rows instead of all of them (default false: only the key differs). */
@@ -329,7 +332,8 @@ export function deepEnsembleAlgorithm(
   options: Omit<DeepEnsembleOptions, 'key' | 'ctx'> = {},
 ): Algorithm<DeepEnsembleState, keyof DeepEnsembleChannels> {
   const who = 'deepEnsemble'
-  const count = integerOption(options.members ?? 5, 'members', who, 1)
+  const { members: asked, ...fitOptions } = options
+  const count = integerOption(asked ?? 5, 'members', who, 1)
   const rows = matrixView(data.x, who).n
   const evaluation = options.evaluation
   return {
@@ -341,7 +345,8 @@ export function deepEnsembleAlgorithm(
       const memberKey = ctx.key
       const sample =
         options.bootstrap === true ? takeData(data, toFlat(bootstrapIndices(foldIn(memberKey, 1), rows))) : data
-      const fitted = estimator.fit(sample, innerFitOptions(options, memberKey, options.parent))
+      // Each member's fit nests under this step's run, so a traced caller sees it.
+      const fitted = estimator.fit(sample, innerFitOptions(fitOptions, memberKey, ctx.run))
       const members = [...s.members, serialiseFitted(fitted)]
       let spread = 0
       if (evaluation !== undefined && members.length > 1) {
@@ -396,8 +401,9 @@ export function deepEnsemble<F extends Fitted = Fitted>(
   options: DeepEnsembleOptions = {},
 ): DeepEnsemble<F> {
   const alg = deepEnsembleAlgorithm(estimator, data, options)
+  const { members: _count, ...call } = options
   const { state } = runAlgorithm(alg, {
-    ...fitRunOptions(options, 'deepEnsemble'),
+    ...fitRunOptions(call, 'deepEnsemble'),
     maxSteps: integerOption(options.members ?? 5, 'members', 'deepEnsemble', 1),
   })
   const members = state.members.map((m) => revive(estimator, m))

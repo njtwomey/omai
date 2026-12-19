@@ -4,7 +4,7 @@
 
 The toolkit around models, scikit-learn style, on the estimator protocol of `estimator`: preprocessing (scalers, encoders, imputers, resamplers) and model selection (cross-validation, searches, criteria) as namespaces; composition (pipelines, column transformers, target transforms); the meta-estimators that turn one learner into another (one-vs-rest and one-vs-one, output codes, multilabel and multioutput wrappers, feature selectors); calibration, conformal prediction and decision thresholds; semi-supervised, weakly supervised and noisy-label learning; active learning; the small classical models the toolkit is checked with (nearest neighbours, discriminants, naive Bayes, dummies, prototypes, metric learning); and measures around them (density ratios, shift and drift, privacy accounting, representation similarity, learning theory). The networks trained as estimators are in `networks` and the recommenders in `recommenders`; `kan.ts` stays here until the pages that import `kanRegressor` from this entry point move to `networks`, and it is the one file of `learn` that loads `nn`. Explanation lives in `explain`, fairness in `fairness`.
 
-176 entries, too many for one page, so this one has the names by folder and file. For a line on each,
+177 entries, too many for one page, so this one has the names by folder and file. For a line on each,
 with its `path:line`, open the page linked under the folder, or search that page for the name.
 
 ## learn
@@ -68,6 +68,7 @@ Files in `src/lib/learn/model-selection/`; import from `omai-engine/learn/model-
 - `criteria.ts`: AIC, BIC, GCV and other model-selection criteria. Names: `bootstrap632Algorithm`
 - `adaptive.ts`: `ladderAlgorithm`, `thresholdoutAlgorithm`
 - `cross-validation.ts`: `crossValidate`, `crossValPredictAlgorithm`, `learningCurveAlgorithm`
+- `member-runs.ts`: `memberSeries`
 - `search.ts`: `evaluateCandidatesAlgorithm`, `nestedCrossValidationAlgorithm`
 - `splitters.ts`: `kFold`
 - `threshold.ts`: `fixedThresholdClassifier`, `tunedThresholdClassifierCV`

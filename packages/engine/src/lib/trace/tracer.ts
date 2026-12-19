@@ -21,6 +21,30 @@ import type { RunView, Tape } from './tape.ts'
 export interface Tracer {
   readonly enabled: boolean
   emit(event: TraceEvent): void
+  /**
+   * Take an event of a run that keeps a tape of its own and was adopted by a run of this tracer (`RunHandle.adopt`):
+   * what that run's own subscription already chose, which a tracer that filters by a subscription of its own lets
+   * through as it is. Without it the event is emitted like any other.
+   */
+  pass?(event: TraceEvent): void
+}
+
+/**
+ * Hand a tracer an event of an adopted run: through its `pass` when it has one, else its `emit`.
+ *
+ * @param tracer - The destination.
+ * @param event - The event.
+ * @example
+ * ```ts
+ * import { passOn, recorder } from 'omai-engine/trace'
+ * const rec = recorder()
+ * passOn(rec, { type: 'log', runId: 'a', step: 0, level: 'info', text: 'hi' })
+ * rec.events.length // => 1
+ * ```
+ */
+export function passOn(tracer: Tracer, event: TraceEvent): void {
+  if (tracer.pass === undefined) tracer.emit(event)
+  else tracer.pass(event)
 }
 
 /**
@@ -379,19 +403,20 @@ export function startRun(tracer: Tracer, info: RunInfo): RunHandle {
         own === undefined || (id !== own && !id.startsWith(`${own}/`)) ? id : nested + id.slice(own.length)
       return {
         enabled: true,
+        // What the adopted run sends is what its own subscription chose: a gate of this run's lets it through.
         emit: (event) => {
           if (event.type === 'checkpoint') return
           if (event.type === 'run') {
             own ??= event.runId
             const top = event.runId === own
-            tracer.emit({
+            passOn(tracer, {
               ...event,
               runId: rename(event.runId),
               ...(top ? { parent: runId } : event.parent === undefined ? {} : { parent: rename(event.parent) }),
             })
             return
           }
-          tracer.emit({ ...event, runId: rename(event.runId) })
+          passOn(tracer, { ...event, runId: rename(event.runId) })
         },
       }
     },

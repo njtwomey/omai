@@ -5129,6 +5129,9 @@ modAL for active learning, diffprivlib and opacus for privacy
   embargoed); spatial and cluster blocks; index-pair adapters.
 - `model-selection/cross-validation.ts`: `crossValidate` (traced, one child run per fold), `crossValPredict`, learning
   and validation curves, permutation-test scores.
+- `model-selection/member-runs.ts`: reading the member fits of a cross-validation or a search: the folds' row masks
+  (`foldMasks`) and one recorded curve of every member as a tensor on named axes, NaN padded, with the lengths
+  (`memberSeries`); what `crossValidate(...).series` and a search's `series` and `select` return.
 - `model-selection/search.ts`: parameter grids and samplers, `gridSearchCV` and `randomizedSearchCV` (traced, one
   child run per candidate), nested cross-validation. The general studies (samplers, pruners, multi-fidelity) are
   `lib/tune`; these are the sklearn-shaped searches it can generalise.
@@ -10866,6 +10869,10 @@ implicit, optuna).
 - `packages/engine/src/testing/algorithm-channels.ts` (not published): `describeAlgorithmChannels` and `algorithmRow`,
   the checks of a plain algorithm with a channel table (writes its names and no others, reads each back with its type,
   records nothing when nothing is chosen, leaves a caller's tape as it was).
+- `packages/engine/src/testing/composite-members.ts` (not published): `describeCompositeMembers`, the checks of a
+  composite (cross-validation, search, pipeline, ensemble, calibration) with its members' observables: under a traced
+  caller each member run carries what its model switched on with `withObservables`, run and end only without it, and
+  nothing with `members: 'off'`; `composite-members.test.ts` holds the composites as cases.
 - `packages/engine/src/testing/editor.ts` (not published): `completionsAt`, the names the TypeScript language server offers at
   marked places of a snippet, for tests of what an editor lists.
 - `packages/engine/src/testing/signs.ts` (not published): `signFixedColumns`, each column flipped so its largest entry is
