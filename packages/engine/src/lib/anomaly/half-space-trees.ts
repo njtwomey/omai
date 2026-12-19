@@ -10,6 +10,7 @@
 import { OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
 import { type LearnData, matrixView } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { foldIn, type Key, uniform } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import {
@@ -483,6 +484,12 @@ function fitOf(data: LearnData, h: HalfSpaceTreesHyper): DetectorFit<HalfSpaceSt
  * ```
  */
 export function halfSpaceTrees(hyper: Partial<HalfSpaceTreesHyper> = {}): HalfSpaceTrees {
+  checkOptions('half-space-trees', hyper, {
+    trees: 'number',
+    height: 'number',
+    window: 'number',
+    contamination: 'number',
+  })
   const full: HalfSpaceTreesHyper = { trees: 25, height: 8, window: 250, contamination: 0.1, ...hyper }
   return fittedDetector<
     HalfSpaceTreesHyper,

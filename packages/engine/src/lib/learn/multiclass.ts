@@ -10,6 +10,7 @@
 import { argmaxOf, type Json, OmaiError } from '../base/index.ts'
 import { type Chain, type ObservableEstimator, observable } from '../estimator/bases/observable.ts'
 import { type Estimator, type Fitted, type Holding, holding, type LearnData } from '../estimator/estimator.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { encodeLabels, matrixView, rowsOf, takeData } from '../estimator/validation.ts'
 import { foldIn, type Key, permutation, uniform } from '../random/index.ts'
 import { choice, type DictSpace, dict, real } from '../space/index.ts'
@@ -263,11 +264,11 @@ export type OneVsRestPlan = { readonly positives: number[] }
  * toFlat(f.predict([[0.5], [5.5], [10.5]])) // => [0, 1, 2]
  * ```
  */
-export function oneVsRest<E extends Estimator>({
-  estimator,
-}: {
+export function oneVsRest<E extends Estimator>(options: {
   readonly estimator: E
 }): Holding<MulticlassEstimator<MulticlassHyper, OneVsRestPlan, ProblemPredictChannels>, E> {
+  checkOptions('one-vs-rest', options, { estimator: 'any' })
+  const { estimator } = options
   return holding(
     build<OneVsRestPlan, MulticlassHyper, ProblemPredictChannels>(
       'one-vs-rest',
@@ -410,6 +411,11 @@ export function oneVsOne<E extends Estimator>({
   MulticlassEstimator<OneVsOneHyper, OneVsOnePlan, OneVsOnePredictChannels>,
   E
 > {
+  checkOptions(
+    'one-vs-one',
+    { ...hyper, estimator },
+    { order: 'any', combine: ['votes', 'dag', 'coupling'], ties: ['none', 'confidence'], estimator: 'any' },
+  )
   return holding(
     build<OneVsOnePlan, OneVsOneHyper, OneVsOnePredictChannels>(
       'one-vs-one',
@@ -670,6 +676,17 @@ export function outputCode<E extends Estimator>({
   MulticlassEstimator<OutputCodeHyper, OutputCodePlan, OutputCodePredictChannels>,
   E
 > {
+  checkOptions(
+    'output-code',
+    { ...hyper, estimator },
+    {
+      loss: ['logistic', 'exponential', 'squared', 'hinge'],
+      codeSize: 'number',
+      codeBook: 'any',
+      decoding: ['euclidean', 'hamming', 'loss'],
+      estimator: 'any',
+    },
+  )
   return holding(
     build<OutputCodePlan, OutputCodeHyper, OutputCodePredictChannels>(
       'output-code',
@@ -827,6 +844,7 @@ export function nestedDichotomies<E extends Estimator>({
   MulticlassEstimator<NestedDichotomiesHyper, NestedDichotomiesPlan, ProblemPredictChannels>,
   E
 > {
+  checkOptions('nested-dichotomies', { ...hyper, estimator }, { trees: 'number', hierarchy: 'any', estimator: 'any' })
   return holding(
     build<NestedDichotomiesPlan, NestedDichotomiesHyper, ProblemPredictChannels>(
       'nested-dichotomies',

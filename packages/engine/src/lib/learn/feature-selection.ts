@@ -15,6 +15,7 @@ import {
   holding,
   type LearnData,
 } from '../estimator/estimator.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { columnOf, encodeLabels, fromView, matrixView, takeColumns, targetVector } from '../estimator/validation.ts'
 import { ksgMutualInformation, mixedMutualInformation, plugInMutualInformation } from '../information/index.ts'
 import { chdtrc, fdtrc } from '../numerics/special/index.ts'
@@ -333,6 +334,7 @@ function selector<H extends object = Record<string, never>>(
 export function varianceThreshold(
   options: { readonly threshold?: number } = {},
 ): DefinedEstimator<{ readonly threshold: number }, SelectorParams, SelectorVerbs> {
+  checkOptions('variance-threshold', options, { threshold: 'number' })
   return selector(
     'variance-threshold',
     () => dict({ threshold: real(0, 10, { default: options.threshold ?? 0 }) }),
@@ -393,6 +395,7 @@ function univariate(
 export function selectKBest(
   options: { readonly scoreFunc?: ScoreFunction; readonly k?: number | 'all' } = {},
 ): DefinedEstimator<{ readonly k: number | 'all' }, SelectorParams, SelectorVerbs> {
+  checkOptions('select-k-best', options, { scoreFunc: 'any', k: 'any' })
   const scoreFunc = options.scoreFunc ?? fClassif
   return selector(
     'select-k-best',
@@ -426,6 +429,7 @@ export function selectKBest(
 export function selectPercentile(
   options: { readonly scoreFunc?: ScoreFunction; readonly percentile?: number } = {},
 ): DefinedEstimator<{ readonly percentile: number }, SelectorParams, SelectorVerbs> {
+  checkOptions('select-percentile', options, { scoreFunc: 'any', percentile: 'number' })
   const scoreFunc = options.scoreFunc ?? fClassif
   const checked = (percentile: number): number => {
     if (!(percentile >= 0 && percentile <= 100))

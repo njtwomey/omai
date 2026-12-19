@@ -208,6 +208,13 @@ export const spectralCoclustering: EstimatorFactory<
     chain: () => noAnswers,
     verbs: (p) => biclusterVerbs(p),
   }),
+  {
+    nClusters: 'number',
+    svdMethod: ['exact', 'randomized'],
+    nSvdVecs: 'number',
+    nInit: 'number',
+    init: ['k-means++', 'random'],
+  },
 )
 
 /** Hyperparameters of {@link spectralBiclustering}. */
@@ -314,4 +321,14 @@ export const spectralBiclustering: EstimatorFactory<
     chain: () => noAnswers,
     verbs: (p) => biclusterVerbs(p),
   }),
+  {
+    nClusters: 'any',
+    method: ['scale', 'bistochastic', 'log'],
+    nComponents: 'number',
+    nBest: 'number',
+    svdMethod: ['exact', 'randomized'],
+    nSvdVecs: 'number',
+    nInit: 'number',
+    init: ['k-means++', 'random'],
+  },
 )

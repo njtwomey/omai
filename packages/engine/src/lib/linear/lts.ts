@@ -10,6 +10,7 @@
 
 import { argsortOf, OmaiError } from '../base/index.ts'
 import { observable, type RegressorAnswers } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { ndtri } from '../numerics/special/index.ts'
 import { type Key, key as makeKey } from '../random/index.ts'
 import { dict, int } from '../space/index.ts'
@@ -262,6 +263,14 @@ const LTS_DEFAULTS: LtsHyper = { starts: 500, cSteps: 20, keep: 10, fitIntercept
 export function leastTrimmedSquares(
   hyper: Partial<LtsHyper> = {},
 ): LinearEstimator<LtsHyper, LtsState, LtsParams, AffineVerbs, LtsFitChannels> {
+  checkOptions('least-trimmed-squares', hyper, {
+    h: 'number',
+    starts: 'number',
+    cSteps: 'number',
+    keep: 'number',
+    reweight: 'any',
+    fitIntercept: 'boolean',
+  })
   return observable<
     LtsHyper,
     LtsState,

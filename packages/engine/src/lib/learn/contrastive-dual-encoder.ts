@@ -15,6 +15,7 @@ import {
   observable,
   type TransformerAnswers,
 } from '../estimator/bases/observable.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { matrixView } from '../estimator/validation.ts'
 import { clipLoss, sigmoidContrastive } from '../losses/index.ts'
 import { type Functional, functional, mlp, type Params as NetworkParams } from '../nn/index.ts'
@@ -484,6 +485,17 @@ export function contrastiveDualEncoder(
   FitChannels,
   PredictChannels
 > {
+  checkOptions('learn/dual-encoder', hyper, {
+    hidden: 'any',
+    dim: 'number',
+    loss: ['sigmoid', 'softmax'],
+    temperature: 'any',
+    freeze: ['a', 'b'],
+    start: 'any',
+    batchSize: 'number',
+    steps: 'number',
+    learningRate: 'number',
+  })
   const given = { ...CONTRASTIVE_DUAL_ENCODER_DEFAULTS, ...hyper }
   check(given)
   return observable<

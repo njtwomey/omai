@@ -600,4 +600,5 @@ export const dirichletProcessMixture: EstimatorFactory<DpMixtureEstimator> = est
       }
     },
   }),
+  { alpha: 'number', sweeps: 'number', spread: 'number', kappa: 'number' },
 )

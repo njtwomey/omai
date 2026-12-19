@@ -9,6 +9,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { ExplainedEstimatorClass, type Fitted, type LearnData, observable } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { curveSet, type Exposition } from '../exposition/index.ts'
 import { linalg } from '../numerics/index.ts'
 import { bool, dict } from '../space/index.ts'
@@ -260,6 +261,7 @@ export function nonlinearShrinkageEstimator(
   CovarianceVerbs,
   NonlinearShrinkageFitChannels
 > {
+  checkOptions('nonlinear-shrinkage', hyper, { assumeCentered: 'boolean' })
   return observable<
     Required<NonlinearShrinkageHyper>,
     NonlinearShrinkageState,

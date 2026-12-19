@@ -222,6 +222,7 @@ export const nonlinearFilter: EstimatorFactory<
     contract: () => filterContract(),
     records: () => [],
   }),
+  { model: 'any', filter: 'any' },
 )
 
 /** The hyperparameters of {@link particleFilter}. */
@@ -349,4 +350,5 @@ export const particleFilter: EstimatorFactory<
     }),
     contract: () => particleExtras,
   }),
+  { model: 'any', proposal: 'any', resampling: 'any', particles: 'number' },
 )

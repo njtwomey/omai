@@ -430,4 +430,14 @@ export const nmf: EstimatorFactory<
       }
     },
   }),
+  {
+    nComponents: 'number',
+    betaLoss: ['frobenius', 'kullback-leibler'],
+    solver: ['mu', 'hals'],
+    init: ['random', 'custom', 'nndsvda'],
+    wInit: 'any',
+    hInit: 'any',
+    maxIter: 'number',
+    tol: 'number',
+  },
 )

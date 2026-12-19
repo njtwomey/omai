@@ -25,6 +25,7 @@ import {
   requireTargets,
 } from '../estimator/estimator.ts'
 import { fittedEnd, innerFitOptions, type MemberEnd, membersEnd } from '../estimator/members.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { fromView, matrixView, takeData } from '../estimator/validation.ts'
 import { cdist } from '../numerics/geometry/index.ts'
 import { lstsq, matrixRank, solve } from '../numerics/linalg/index.ts'
@@ -789,6 +790,14 @@ export type DawidSkeneEstimator = ObservableEstimator<
  * ```
  */
 export function dawidSkene(hyper: Partial<DawidSkeneHyper> = {}): DawidSkeneEstimator {
+  checkOptions('dawid-skene', hyper, {
+    mode: ['full', 'one-coin', 'glad'],
+    classes: 'any',
+    smoothing: 'number',
+    maxIterations: 'number',
+    tol: 'number',
+    mSteps: 'number',
+  })
   const h = { ...DS_DEFAULTS, ...hyper }
   return observable<
     DawidSkeneHyper,
@@ -1084,6 +1093,13 @@ export type LabelModelEstimator = ObservableEstimator<
  * ```
  */
 export function labelModel(hyper: Partial<LabelModelHyper> = {}): LabelModelEstimator {
+  checkOptions('label-model', hyper, {
+    classes: 'any',
+    ignore: 'any',
+    classBalance: 'any',
+    maxIterations: 'number',
+    tol: 'number',
+  })
   const h = { ...LM_DEFAULTS, ...hyper }
   return observable<
     LabelModelHyper,
@@ -1598,6 +1614,13 @@ export type PuClassifierEstimator = ObservableEstimator<
  * ```
  */
 export function puClassifier(hyper: Partial<PuClassifierHyper> = {}): PuClassifierEstimator {
+  checkOptions('pu-classifier', hyper, {
+    prior: 'number',
+    loss: ['logistic', 'sigmoid', 'squared'],
+    nonNegative: 'boolean',
+    l2: 'number',
+    maxIterations: 'number',
+  })
   const h: PuClassifierHyper = {
     prior: 0.5,
     loss: 'logistic',
@@ -1779,6 +1802,7 @@ export function elkanNoto<E extends Estimator>({
   estimator: base,
   ...hyper
 }: { readonly holdout?: number } & { readonly estimator: E }): Holding<ElkanNotoEstimator, E, 'estimator'> {
+  checkOptions('elkan-noto', { ...hyper, estimator: base }, { holdout: 'number', estimator: 'any' })
   const h = { estimator: base, holdout: hyper.holdout ?? 0.2 }
   type H = typeof h
   return holding(
@@ -1991,6 +2015,7 @@ export type LabelProportionEstimator = ObservableEstimator<
  * ```
  */
 export function labelProportionClassifier(hyper: Partial<LabelProportionHyper> = {}): LabelProportionEstimator {
+  checkOptions('label-proportions', hyper, { l2: 'number', maxIterations: 'number' })
   const h: LabelProportionHyper = { l2: 1e-3, maxIterations: 300, ...hyper }
   const read = (
     data: LearnData,
@@ -2232,6 +2257,12 @@ export type MeanMapEstimator = ObservableEstimator<
  * ```
  */
 export function meanMapClassifier(hyper: Partial<MeanMapHyper> = {}): MeanMapEstimator {
+  checkOptions('mean-map', hyper, {
+    l2: 'number',
+    maxIterations: 'number',
+    gamma: 'number',
+    graph: ['feature', 'proportion'],
+  })
   const h: MeanMapHyper = { l2: 1e-3, maxIterations: 300, gamma: 0, graph: 'feature', ...hyper }
   const read = (data: LearnData, c: MeanMapHyper) => {
     const { aug, d } = augmented(data.x, 'meanMap')
@@ -2542,6 +2573,11 @@ export function multipleInstanceSvm<E extends Estimator>({
   E,
   'estimator'
 > {
+  checkOptions(
+    'multiple-instance-svm',
+    { ...hyper, estimator: base },
+    { maxIterations: 'number', mode: ['instance', 'bag'], estimator: 'any' },
+  )
   const h: MultipleInstanceHyper = { estimator: base, mode: 'instance', maxIterations: 30, ...hyper }
   return holding(
     observable<

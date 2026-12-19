@@ -9,6 +9,7 @@
 
 import { type Json, OmaiError } from '../base/index.ts'
 import { type LearnData, observable, type RegressorAnswers } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import type { CoefficientTable, Exposition } from '../exposition/index.ts'
 import { weightedGram } from '../numerics/linalg/index.ts'
 import { analyticObjective, type SmoothProblem, smoothSolvers } from '../optim/index.ts'
@@ -365,6 +366,14 @@ function tableOf(par: ExpectileParams, fitIntercept: boolean): CoefficientTable 
 export function expectileRegressor(
   hyper: Partial<ExpectileHyper> = {},
 ): LinearEstimator<ExpectileHyper, ExpectileState, ExpectileParams, AffineVerbs, ParameterFitChannels> {
+  checkOptions('expectile-regressor', hyper, {
+    tau: 'number',
+    alpha: 'number',
+    fitIntercept: 'boolean',
+    tol: 'number',
+    maxIter: 'number',
+    solver: 'any',
+  })
   return observable<
     ExpectileHyper,
     ExpectileState,

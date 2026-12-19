@@ -10,10 +10,21 @@ import { OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
 import { type DefinedEstimator, defineEstimator, NOTHING_TO_OBSERVE } from '../estimator/bases/defined.ts'
 import { requireTargets } from '../estimator/estimator.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { encodeLabels, rowsOf, sampleWeightsOf, targetVector } from '../estimator/validation.ts'
 import { categorical, type Key, randint } from '../random/index.ts'
 import { choice, dict, real } from '../space/index.ts'
-import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
+import {
+  argmax,
+  broadcastTo,
+  fromStorage,
+  full,
+  oneHot,
+  type Tensor,
+  type TensorLike,
+  take,
+  tensor,
+} from '../tensor/index.ts'
 
 /** How {@link dummyClassifier} predicts: see its documentation. */
 export type DummyClassifierStrategy = 'prior' | 'most_frequent' | 'stratified' | 'uniform' | 'constant'
@@ -47,34 +58,24 @@ export interface DummyClassifierVerbs {
 
 const keyOf = (words: readonly number[]): Key => ({ kind: 'key', words: [words[0] ?? 0, words[1] ?? 0] })
 
-/** The class index of each of `n` rows, and the probability rows, under a strategy. */
-function dummyProbabilities(p: DummyClassifierParams, n: number): number[] {
+/** The probability rows of `n` rows under a strategy, an `n` by `k` tensor. */
+function dummyProbabilities(p: DummyClassifierParams, n: number): Tensor {
   const k = p.classes.length
-  const out = new Array<number>(n * k).fill(0)
-  const oneHot = (i: number, c: number): void => {
-    out[i * k + c] = 1
-  }
   const mostFrequent = p.prior.reduce((best, v, c) => (v > (p.prior[best] ?? 0) ? c : best), 0)
   switch (p.strategy) {
     case 'prior':
-      for (let i = 0; i < n; i++) for (let c = 0; c < k; c++) out[i * k + c] = p.prior[c] ?? 0
-      break
+      return broadcastTo(tensor([p.prior]), [n, k]) as Tensor
     case 'most_frequent':
-      for (let i = 0; i < n; i++) oneHot(i, mostFrequent)
-      break
+      return oneHot(full([n], mostFrequent), k) as Tensor
     case 'constant':
-      for (let i = 0; i < n; i++) oneHot(i, p.constantIndex)
-      break
+      return oneHot(full([n], p.constantIndex), k) as Tensor
     case 'uniform':
-      for (let i = 0; i < n; i++) for (let c = 0; c < k; c++) out[i * k + c] = 1 / k
-      break
-    case 'stratified': {
-      const draws = categorical(keyOf(p.keyWords), p.prior, [n]).data
-      for (let i = 0; i < n; i++) oneHot(i, draws[i] ?? 0)
-      break
-    }
+      return full([n, k], 1 / k)
+    case 'stratified':
+      return oneHot(categorical(keyOf(p.keyWords), p.prior, [n]), k) as Tensor
+    default:
+      throw new OmaiError('value', `dummyClassifier: unknown strategy '${String(p.strategy)}'`)
   }
-  return out
 }
 
 function dummyClassifierVerbs(p: DummyClassifierParams): DummyClassifierVerbs {
@@ -82,28 +83,13 @@ function dummyClassifierVerbs(p: DummyClassifierParams): DummyClassifierVerbs {
   return {
     classes: p.classes,
     nFeaturesIn: p.nFeaturesIn,
-    predictProba: (x) => {
-      const n = rowsOf(x)
-      return fromStorage(Float64Array.from(dummyProbabilities(p, n)), [n, k], 'float64')
-    },
+    predictProba: (x) => dummyProbabilities(p, rowsOf(x)),
     predict: (x) => {
       const n = rowsOf(x)
-      let index: ArrayLike<number>
-      if (p.strategy === 'uniform') index = randint(keyOf(p.keyWords), [n], 0, k).data
-      else {
-        const proba = dummyProbabilities(p, n)
-        // prior: the most frequent class (the first on ties), as the others' one-hot rows say.
-        index = Array.from({ length: n }, (_, i) => {
-          let best = 0
-          for (let c = 1; c < k; c++) if ((proba[i * k + c] ?? 0) > (proba[i * k + best] ?? 0)) best = c
-          return best
-        })
-      }
-      return fromStorage(
-        Float64Array.from(index, (c) => p.classes[c] ?? 0),
-        [n],
-        'float64',
-      )
+      // uniform draws its own labels; the others predict the most probable class of their rows (the first on ties).
+      const index =
+        p.strategy === 'uniform' ? randint(keyOf(p.keyWords), [n], 0, k) : argmax(dummyProbabilities(p, n), 1)
+      return take(tensor(p.classes), index) as Tensor
     },
   }
 }
@@ -130,6 +116,10 @@ function dummyClassifierVerbs(p: DummyClassifierParams): DummyClassifierVerbs {
 export function dummyClassifier(
   hyper: Partial<DummyClassifierHyper> = {},
 ): DefinedEstimator<DummyClassifierHyper, DummyClassifierParams, DummyClassifierVerbs> {
+  checkOptions('dummy/classifier', hyper, {
+    strategy: ['constant', 'most_frequent', 'uniform', 'prior', 'stratified'],
+    constant: 'number',
+  })
   const h: DummyClassifierHyper = {
     strategy: hyper.strategy ?? 'prior',
     ...(hyper.constant === undefined ? {} : { constant: hyper.constant }),
@@ -257,6 +247,11 @@ export function weightedQuantile(y: ArrayLike<number>, w: ArrayLike<number> | un
 export function dummyRegressor(
   hyper: Partial<DummyRegressorHyper> = {},
 ): DefinedEstimator<DummyRegressorHyper, DummyRegressorParams, DummyRegressorVerbs> {
+  checkOptions('dummy/regressor', hyper, {
+    strategy: ['mean', 'median', 'constant', 'quantile'],
+    constant: 'number',
+    quantile: 'number',
+  })
   const h: DummyRegressorHyper = {
     strategy: hyper.strategy ?? 'mean',
     ...(hyper.constant === undefined ? {} : { constant: hyper.constant }),

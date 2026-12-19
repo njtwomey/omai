@@ -9,6 +9,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { ExplainedEstimatorClass, type Fitted, type LearnData, observable } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { type Exposition, importances } from '../exposition/index.ts'
 import { linalg } from '../numerics/index.ts'
 import { type Key, permutation } from '../random/index.ts'
@@ -381,6 +382,7 @@ export function covarianceSelectionEstimator(
   CovarianceVerbs,
   CovarianceSelectionFitChannels
 > {
+  checkOptions('covariance-selection', hyper, { folds: 'number' })
   return observable<
     Required<CovarianceSelectionHyper>,
     SelectionState,

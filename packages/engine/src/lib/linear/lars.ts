@@ -9,6 +9,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { type LearnData, observable, type RegressorAnswers, takeColumns, targetVector } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { ddot, dgemm, dgemv, lstsq, solve } from '../numerics/linalg/index.ts'
 import { choice, dict, real } from '../space/index.ts'
 import { fromStorage, ones, primalOf, type Tensor, type TensorLike, toFlat, zeros } from '../tensor/index.ts'
@@ -509,6 +510,13 @@ const LARS_DEFAULTS: LarsHyper = { method: 'lasso', alpha: 0, fitIntercept: true
 export function lars(
   hyper: Partial<LarsHyper> = {},
 ): LinearEstimator<LarsHyper, LarsState, LarsParams, LarsVerbs, LarsFitChannels> {
+  checkOptions('lars', hyper, {
+    method: ['lar', 'lasso'],
+    alpha: 'number',
+    nNonzeroCoefs: 'number',
+    fitIntercept: 'boolean',
+    positive: 'boolean',
+  })
   return observable<
     LarsHyper,
     LarsState,
@@ -604,6 +612,7 @@ export type LassoLarsIcParams = LarsParams & {
 export function lassoLarsIC(
   hyper: Partial<LassoLarsIcHyper> = {},
 ): LinearEstimator<LassoLarsIcHyper, LarsState, LassoLarsIcParams, LarsVerbs, LarsFitChannels> {
+  checkOptions('lasso-lars-ic', hyper, { criterion: ['aic', 'bic'], fitIntercept: 'boolean', noiseVariance: 'number' })
   const defaults: LassoLarsIcHyper = { criterion: 'aic', fitIntercept: true }
   return observable<
     LassoLarsIcHyper,

@@ -13,6 +13,7 @@ import { valueAndGrad } from '../autodiff/index.ts'
 import { type Json, OmaiError, range } from '../base/index.ts'
 import { type ObservableEstimator, observable } from '../estimator/bases/observable.ts'
 import { type LearnData, requireTargets, type Verbs } from '../estimator/estimator.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { clipLoss, sigmoidContrastive } from '../losses/index.ts'
 import { hitRate } from '../metrics/index.ts'
 import { mlp, type Params, ReLU, Tanh } from '../nn/index.ts'
@@ -302,6 +303,16 @@ const partnerRecall = (similarity: Value, k = 1): number =>
  * ```
  */
 export function dualEncoder(hyper: Partial<DualEncoderHyper> = {}): DualEncoder {
+  checkOptions('dualEncoder', hyper, {
+    loss: 'any',
+    code: 'number',
+    hidden: 'any',
+    activation: ['relu', 'tanh'],
+    batchSize: 'number',
+    steps: 'number',
+    optimiser: 'any',
+    learningRate: 'number',
+  })
   const complete = (h: Partial<DualEncoderHyper>): DualEncoderHyper => {
     const all = { ...DUAL_ENCODER_DEFAULTS, ...h }
     return {

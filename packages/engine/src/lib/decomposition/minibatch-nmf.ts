@@ -687,4 +687,22 @@ export const miniBatchNmf: EstimatorFactory<
       }
     },
   }),
+  {
+    nComponents: 'number',
+    init: ['random', 'custom', 'nndsvda'],
+    wInit: 'any',
+    hInit: 'any',
+    betaLoss: 'any',
+    batchSize: 'number',
+    tol: 'number',
+    maxNoImprovement: 'number',
+    maxIter: 'number',
+    alphaW: 'number',
+    alphaH: 'any',
+    l1Ratio: 'number',
+    forgetFactor: 'number',
+    freshRestarts: 'boolean',
+    freshRestartsMaxIter: 'number',
+    transformMaxIter: 'number',
+  },
 )

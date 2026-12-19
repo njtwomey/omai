@@ -27,6 +27,7 @@ import {
   type Verbs,
   withDefaultScore,
 } from '../estimator/estimator.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { encodeLabels, matrixView, rowsOf, sampleWeightsOf, takeData, targetVector } from '../estimator/validation.ts'
 import type { Exposition } from '../exposition/index.ts'
 import { type BalancedBagOptions, balancedBag } from '../learn/preprocessing/resampling.ts'
@@ -884,6 +885,14 @@ function adaDefaults(hyper: Partial<AdaBoostHyper>, estimator: Estimator): AdaBo
 export function adaBoostClassifier<E extends Estimator = Estimator>(
   hyper: Partial<AdaBoostHyper> & { readonly estimator?: E } = {},
 ): Holding<AdaBoostClassifierEstimator, E> {
+  checkOptions('ada-boost-classifier', hyper, {
+    estimator: 'any',
+    nEstimators: 'number',
+    learningRate: 'number',
+    algorithm: ['SAMME', 'SAMME.R'],
+    loss: ['linear', 'square', 'exponential'],
+    balance: 'any',
+  })
   return holding(
     adaBoostEstimator(
       'ada-boost-classifier',
@@ -915,6 +924,14 @@ export function adaBoostClassifier<E extends Estimator = Estimator>(
 export function adaBoostRegressor<E extends Estimator = Estimator>(
   hyper: Partial<AdaBoostHyper> & { readonly estimator?: E } = {},
 ): Holding<AdaBoostEstimator, E> {
+  checkOptions('ada-boost-regressor', hyper, {
+    estimator: 'any',
+    nEstimators: 'number',
+    learningRate: 'number',
+    algorithm: ['SAMME', 'SAMME.R'],
+    loss: ['linear', 'square', 'exponential'],
+    balance: 'any',
+  })
   return holding(
     adaBoostEstimator(
       'ada-boost-regressor',

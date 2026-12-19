@@ -20,6 +20,7 @@ import {
   type Verbs,
   type WrittenChoices,
 } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { coefficientTable, type Exposition } from '../exposition/index.ts'
 import { newtonAt, type SlotState, slotAlgorithm, smoothSolvers } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
@@ -374,6 +375,14 @@ function hazardAt(par: CoxRegressionParams, times: ArrayLike<number> | undefined
  * ```
  */
 export function coxRegression(hyper: Partial<CoxRegressionHyper> = {}): CoxRegressionEstimator {
+  checkOptions('cox-regression', hyper, {
+    ties: ['efron', 'breslow'],
+    ridge: 'number',
+    solver: 'any',
+    tol: 'number',
+    maxIter: 'number',
+    level: 'number',
+  })
   return observable<
     CoxRegressionHyper,
     CoxRegressionState,

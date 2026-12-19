@@ -8,6 +8,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { observableEstimator, type RegressorAnswers } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { linalg } from '../numerics/index.ts'
 import { dict, real } from '../space/index.ts'
 import { fromStorage, toFlat } from '../tensor/index.ts'
@@ -66,6 +67,7 @@ export type TotalLeastSquaresParams = {
 export function totalLeastSquares(
   hyper: Partial<TotalLeastSquaresHyper> = {},
 ): DirectLinearEstimator<TotalLeastSquaresHyper, TotalLeastSquaresParams, AffineVerbs> {
+  checkOptions('total-least-squares', hyper, { errorX: 'any', errorY: 'number', fitIntercept: 'boolean' })
   return observableEstimator<
     TotalLeastSquaresHyper,
     TotalLeastSquaresParams,
@@ -150,6 +152,7 @@ export interface DemingHyper {
 export function deming(
   hyper: Partial<DemingHyper> = {},
 ): DirectLinearEstimator<TotalLeastSquaresHyper, TotalLeastSquaresParams, AffineVerbs> {
+  checkOptions('total-least-squares', hyper, { delta: 'number', fitIntercept: 'boolean' })
   const delta = hyper.delta ?? 1
   if (!(delta > 0)) throw new OmaiError('value', `deming: delta must be positive, got ${delta}`)
   return totalLeastSquares({ errorX: 1, errorY: Math.sqrt(delta), fitIntercept: hyper.fitIntercept ?? true })

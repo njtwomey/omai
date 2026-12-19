@@ -495,4 +495,5 @@ export const heteroscedasticGp: EstimatorFactory<
       }
     },
   }),
+  { kernel: 'any', noiseKernel: 'any', alpha: 'number', optimise: 'boolean', tol: 'number', maxIter: 'number' },
 )

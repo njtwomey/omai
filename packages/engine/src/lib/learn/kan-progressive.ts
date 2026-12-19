@@ -434,7 +434,30 @@ function progressiveVerbs(
  * progressivePlan(progressiveKan().hyper).map((p) => p.kind) // => ['train', 'prune', 'refine', 'train', 'refine', 'train']
  * ```
  */
-export const progressiveKan: EstimatorFactory<ProgressiveKanEstimator> = estimatorFactory(progressiveEstimator())
+export const progressiveKan: EstimatorFactory<ProgressiveKanEstimator> = estimatorFactory(progressiveEstimator(), {
+  hidden: 'any',
+  grids: 'any',
+  degree: 'number',
+  basis: 'any',
+  base: 'any',
+  knots: 'any',
+  stepsPerStage: 'number',
+  lambdaL1: 'number',
+  lambdaEntropy: 'number',
+  lambdaCoef: 'number',
+  regularisedStages: 'number',
+  prune: 'any',
+  gridUpdate: 'any',
+  plan: 'any',
+  optimiser: 'any',
+  learningRate: 'number',
+  schedule: 'any',
+  batchSize: 'number',
+  clipNorm: 'number',
+  regRows: 'number',
+  curvePoints: 'number',
+  sparsityThreshold: 'number',
+})
 
 /**
  * The progressive KAN's estimator type: the iterative base's with typed observables. A fit records its curves (the

@@ -9,6 +9,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { matrixView, observable, type RegressorAnswers, targetVector } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { type KernelChoice, kernelMatrix, kernelSpace, type ResolvedKernel, resolveKernel } from '../kernels/index.ts'
 import { quantileRegression } from '../linear/index.ts'
 import { solve } from '../numerics/linalg/index.ts'
@@ -193,6 +194,17 @@ export function kernelExpectileRegression(
   OnlineRegressorVerbs,
   KernelSlotFitChannels
 > {
+  checkOptions('kernel-methods/kernel-expectile-regression', hyper, {
+    tau: 'number',
+    alpha: 'number',
+    solver: 'any',
+    tol: 'number',
+    maxIter: 'number',
+    kernel: 'any',
+    gamma: 'any',
+    degree: 'number',
+    coef0: 'number',
+  })
   const who = 'kernelExpectileRegression'
   const setup = (data: { readonly x: TensorLike; readonly y?: TensorLike }, h: KernelExpectileHyper) => {
     checkTau(h.tau, who)

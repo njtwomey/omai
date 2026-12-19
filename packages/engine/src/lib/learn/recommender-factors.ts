@@ -12,6 +12,7 @@ import {
   observable,
 } from '../estimator/bases/observable.ts'
 import type { LearnData } from '../estimator/estimator.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { type SvdppChannels, type SvdppState, svdppAlgorithm, svdppChannels } from '../numerics/linalg/index.ts'
 import { bool, dict, int, real } from '../space/index.ts'
 import { add, asTensor, full, matmul, mul, reshape, sum, type Tensor, take, toFlat } from '../tensor/index.ts'
@@ -80,6 +81,14 @@ export type SvdppRecommender = ObservableEstimator<
  * ```
  */
 export function svdppRecommender(hyper: Partial<SvdppHyper> = {}): SvdppRecommender {
+  checkOptions('learn/svdpp-recommender', hyper, {
+    rank: 'number',
+    lambda: 'number',
+    learningRate: 'number',
+    epochs: 'number',
+    negatives: 'number',
+    useValues: 'boolean',
+  })
   const defaults: SvdppHyper = {
     rank: 16,
     lambda: 0.05,

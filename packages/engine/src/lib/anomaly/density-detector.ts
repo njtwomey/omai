@@ -7,6 +7,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { fromView, matrixView, type ObservableEstimator, type OutlierAnswers, observable } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { dict, real } from '../space/index.ts'
 import {
   type KdeBandwidthChannels,
@@ -91,6 +92,7 @@ const WHO = 'kernelDensityDetector'
  * ```
  */
 export function kernelDensityDetector(hyper: Partial<DensityDetectorHyper> = {}): DensityDetectorModel {
+  checkOptions('kernel-density-detector', hyper, { bandwidth: 'any', contamination: 'number', leaveOneOut: 'boolean' })
   const full: DensityDetectorHyper = {
     bandwidth: hyper.bandwidth ?? 'cv-likelihood',
     contamination: hyper.contamination ?? 0.1,

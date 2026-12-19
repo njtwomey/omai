@@ -9,7 +9,7 @@
 
 import { type Json, OmaiError } from '../base/index.ts'
 import { type Key, key as makeKey } from '../random/index.ts'
-import { contains, type DictSpace, defaults, type SpaceValue } from '../space/index.ts'
+import { contains, type DictSpace, defaults, type Space, type SpaceValue } from '../space/index.ts'
 import { asTensor, type TensorLike } from '../tensor/index.ts'
 import { captureState, detachedState, encodeChecked, expectCheckpointable } from './_capture.ts'
 import { closeRun, failRun } from './_end.ts'
@@ -381,8 +381,32 @@ export interface Session<S, C extends Config = Config, K extends string = string
 
 function configOf<C extends Config>(space: DictSpace, given: Partial<C> | undefined, who: string): C {
   const config = { ...(defaults(space) as Config), ...given } as C
-  if (!contains(space, config)) throw new OmaiError('value', `${who}: the configuration is outside the method's space`)
-  return config
+  if (contains(space, config)) return config
+  const record = config as Readonly<Record<string, SpaceValue>>
+  const off = Object.keys(space.spaces).find(
+    (k) => k in record && !contains(space.spaces[k] as Space, record[k] as SpaceValue),
+  )
+  if (off === undefined) throw new OmaiError('value', `${who}: the configuration is outside the method's space`)
+  throw new OmaiError(
+    'value',
+    `${who}: ${off} = ${JSON.stringify(record[off])} is outside the method's space (${rangeText(space.spaces[off] as Space)})`,
+  )
+}
+
+// What a dimension of a space takes, in words.
+function rangeText(space: Space): string {
+  switch (space.kind) {
+    case 'real':
+      return `a number in [${space.low}, ${space.high}]`
+    case 'int':
+      return `an integer in [${space.low}, ${space.high}]`
+    case 'choice':
+      return `one of ${space.options.map((o) => JSON.stringify(o)).join(', ')}`
+    case 'bool':
+      return 'true or false'
+    default:
+      return `a value of a ${space.kind} space`
+  }
 }
 
 /**

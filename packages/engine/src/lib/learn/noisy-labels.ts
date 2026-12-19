@@ -15,6 +15,7 @@ import {
   requireTargets,
   requireVerb,
 } from '../estimator/estimator.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { matrixView, takeData } from '../estimator/validation.ts'
 import { inv } from '../numerics/linalg/index.ts'
 import { foldIn, type Key, permutation } from '../random/index.ts'
@@ -328,6 +329,11 @@ export function coTeaching<E extends Estimator>({
   E,
   'estimator'
 > {
+  checkOptions(
+    'co-teaching',
+    { ...hyper, estimator: base },
+    { forgetRate: 'number', rampRounds: 'number', maxRounds: 'number', estimator: 'any' },
+  )
   const h: CoTeachingHyper = { estimator: base, forgetRate: 0.2, rampRounds: 5, maxRounds: 15, ...hyper }
   return holding(
     observable<

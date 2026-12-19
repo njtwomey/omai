@@ -258,4 +258,5 @@ export const fuzzyCMeans: EstimatorFactory<
       predictProba: (x) => chain(x).answers.proba(),
     }),
   }),
+  { nClusters: 'number', m: 'number', maxIter: 'number', tol: 'number' },
 )

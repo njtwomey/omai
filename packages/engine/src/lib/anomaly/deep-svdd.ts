@@ -9,6 +9,7 @@
 import { type Json, OmaiError } from '../base/index.ts'
 import { xy } from '../data/index.ts'
 import { type LearnData, matrixView } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import {
   concreteTree,
   type FitObjective,
@@ -331,6 +332,20 @@ export type DeepSvdd = FittedDetector<
  * ```
  */
 export function deepSvdd(hyper: Partial<DeepSvddHyper> = {}): DeepSvdd {
+  checkOptions('deep-svdd', hyper, {
+    code: 'number',
+    hidden: 'any',
+    activation: ['relu', 'leaky-relu'],
+    objective: ['one-class', 'soft-boundary'],
+    nu: 'number',
+    weightDecay: 'number',
+    epochs: 'number',
+    batchSize: 'number',
+    learningRate: 'number',
+    scale: ['minmax', 'none'],
+    contamination: 'number',
+    threshold: ['contamination', 'radius'],
+  })
   const full: DeepSvddHyper = { ...DEFAULTS, ...hyper }
   if (full.threshold === 'radius' && full.objective !== 'soft-boundary')
     throw new OmaiError('value', "deepSvdd: threshold 'radius' needs objective 'soft-boundary'")

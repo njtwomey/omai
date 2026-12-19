@@ -348,4 +348,5 @@ export const expectileGam: EstimatorFactory<
       }
     },
   }),
+  { terms: 'any', tau: 'number', lambda: 'any', maxIter: 'number' },
 )

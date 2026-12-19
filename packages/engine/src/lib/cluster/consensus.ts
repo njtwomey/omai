@@ -380,6 +380,33 @@ export const consensusClustering: EstimatorFactory<
     chain: (p) => centreChain(p.centres),
     verbs: (_p, _h, chain) => predictVerbs(chain),
   }),
+  {
+    nClusters: 'number',
+    base: ['average', 'kmeans', 'pam'],
+    runs: 'number',
+    fraction: 'number',
+    metric: [
+      'euclidean',
+      'squaredEuclidean',
+      'manhattan',
+      'chebyshev',
+      'minkowski',
+      'seuclidean',
+      'cosine',
+      'correlation',
+      'mahalanobis',
+      'hamming',
+      'jaccard',
+      'canberra',
+      'braycurtis',
+      'haversine',
+      'l1',
+      'l2',
+      'cityblock',
+      'sqeuclidean',
+      'linf',
+    ],
+  },
 )
 
 /** What {@link consensusSweep} finds for each number of clusters. */

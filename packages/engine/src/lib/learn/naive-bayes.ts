@@ -16,6 +16,7 @@ import {
   observable,
 } from '../estimator/bases/observable.ts'
 import type { LearnData } from '../estimator/estimator.ts'
+import { checkOptions } from '../estimator/options.ts'
 import {
   encodeLabels,
   type MatrixView,
@@ -509,6 +510,16 @@ export type NaiveBayesEstimator = ObservableEstimator<
  * ```
  */
 export function naiveBayes(hyper: Partial<NaiveBayesHyper> = {}): NaiveBayesEstimator {
+  checkOptions('naive-bayes', hyper, {
+    family: ['categorical', 'gaussian', 'multinomial', 'bernoulli', 'complement'],
+    alpha: 'number',
+    varSmoothing: 'number',
+    binarize: 'number',
+    norm: 'boolean',
+    fitPrior: 'boolean',
+    classPrior: 'any',
+    minCategories: 'number',
+  })
   return observable<
     NaiveBayesHyper,
     NaiveBayesState,
@@ -965,6 +976,12 @@ export type TreeAugmentedEstimator = ObservableEstimator<
  * ```
  */
 export function treeAugmentedNaiveBayes(hyper: Partial<DiscreteBayesHyper> = {}): TreeAugmentedEstimator {
+  checkOptions('tree-augmented-naive-bayes', hyper, {
+    alpha: 'number',
+    minCategories: 'number',
+    minCount: 'number',
+    root: 'number',
+  })
   return observable<
     DiscreteBayesHyper,
     TanState,
@@ -1208,6 +1225,7 @@ export type AodeEstimator = ObservableEstimator<
  * ```
  */
 export function aode(hyper: Partial<DiscreteBayesHyper> = {}): AodeEstimator {
+  checkOptions('aode', hyper, { alpha: 'number', minCategories: 'number', minCount: 'number', root: 'number' })
   return observable<
     DiscreteBayesHyper,
     AodeState,

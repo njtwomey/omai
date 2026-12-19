@@ -24,6 +24,7 @@ import {
   sampleWeightsOf,
   withDefaultScore,
 } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import type { CoefficientTable, Exposition } from '../exposition/index.ts'
 import { dgemv, dpotrf, dpotrs } from '../numerics/linalg/index.ts'
 import { ndtr, ndtri } from '../numerics/special/index.ts'
@@ -711,6 +712,14 @@ function ordinalChain(p: OrdinalParams): Chain<ClassifierAnswers, LinearPredictC
 export function ordinal(
   hyper: Partial<OrdinalHyper> = {},
 ): LinearClassifier<OrdinalHyper, OrdinalState, OrdinalParams, OrdinalVerbs, ParameterFitChannels> {
+  checkOptions('ordinal', hyper, {
+    link: ['logit', 'probit', 'cloglog', 'loglog'],
+    mode: ['cumulative', 'sequential', 'adjacent'],
+    alpha: 'number',
+    tol: 'number',
+    maxIter: 'number',
+    solver: 'any',
+  })
   return observable<
     OrdinalHyper,
     OrdinalState,

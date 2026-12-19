@@ -20,7 +20,7 @@ import {
   requireTargets,
   type TransformerAnswers,
 } from '../estimator/index.ts'
-import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
+import { checkOptions, type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { canonicalDirections } from '../learn/similarity.ts'
 import { r2Score } from '../metrics/index.ts'
 import { ddot } from '../numerics/linalg/index.ts'
@@ -469,6 +469,7 @@ export const plsRegression: EstimatorFactory<
     plsRegressionChain,
     (p, chain) => plsVerbs(p, chain, (x) => chain(x).answers.predicted()),
   ),
+  { nComponents: 'number', scale: 'boolean', maxIter: 'number', tol: 'number' },
 )
 
 /**
@@ -493,6 +494,7 @@ export const plsCanonical: EstimatorFactory<
     plsChain,
     plsVerbs,
   ),
+  { nComponents: 'number', scale: 'boolean', maxIter: 'number', tol: 'number' },
 )
 
 /**
@@ -512,6 +514,7 @@ export const cca: EstimatorFactory<
   ObservableTransformer<PlsHyper, PlsState, PlsParams, PlsVerbs, PlsFitChannels, PlsPredictChannels>
 > = estimatorFactory(
   plsEstimator<TransformerAnswers, PlsPredictChannels>('cca', 'decomposition/cca', PLS_PREDICT, plsChain, plsVerbs),
+  { nComponents: 'number', scale: 'boolean', maxIter: 'number', tol: 'number' },
 )
 
 /** Hyperparameters of {@link plsSvd}. */
@@ -537,6 +540,7 @@ export interface PlsSvdHyper {
 export function plsSvd(
   hyper: Partial<PlsSvdHyper> = {},
 ): DirectTransformer<PlsSvdHyper, PlsParams, PlsVerbs, PlsPredictChannels> {
+  checkOptions('decomposition/pls-svd', hyper, { nComponents: 'number', scale: 'boolean' })
   return observableEstimator<PlsSvdHyper, PlsParams, PlsVerbs, TransformerAnswers, NoChannels, PlsPredictChannels>(
     {
       name: 'decomposition/pls-svd',
@@ -647,6 +651,7 @@ function columnsOf(values: TensorLike, scale: boolean) {
  * ```
  */
 export function regularisedCca(hyper: Partial<RegularisedCcaHyper> = {}): RegularisedCcaEstimator {
+  checkOptions('decomposition/regularised-cca', hyper, { nComponents: 'number', reg: 'number', scale: 'boolean' })
   const name = 'decomposition/regularised-cca'
   const defaults: RegularisedCcaHyper = { nComponents: 2, reg: 0.1, scale: true }
   return observableEstimator<

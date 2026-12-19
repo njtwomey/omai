@@ -21,6 +21,7 @@ import {
   type LearnData,
   requireVerb,
 } from '../../estimator/estimator.ts'
+import { checkOptions } from '../../estimator/options.ts'
 import { type SteppedEstimator, steppedEstimator, timedSteps } from '../../estimator/stepped.ts'
 import {
   columnOf,
@@ -180,6 +181,11 @@ function indicatorView(m: MatrixView, features: readonly number[], marker: numbe
 export function missingIndicator(
   hyper: Partial<MissingIndicatorHyper> = {},
 ): ImputerEstimator<MissingIndicatorHyper, MissingIndicatorParams, MissingPredictChannels> {
+  checkOptions('missing-indicator', hyper, {
+    features: ['all', 'missing-only'],
+    missingValues: 'number',
+    errorOnNew: 'boolean',
+  })
   const chosen = {
     features: hyper.features ?? 'missing-only',
     missingValues: hyper.missingValues ?? Number.NaN,
@@ -299,6 +305,13 @@ export function simpleImputer(
   NoChannels,
   ImputerVerbs & { readonly inverseTransform: (x: TensorLike) => Tensor }
 > {
+  checkOptions('simple-imputer', hyper, {
+    strategy: ['mean', 'median', 'constant', 'most_frequent'],
+    fillValue: 'number',
+    missingValues: 'number',
+    addIndicator: 'boolean',
+    keepEmptyFeatures: 'boolean',
+  })
   const chosen = {
     strategy: hyper.strategy ?? 'mean',
     fillValue: hyper.fillValue ?? 0,
@@ -434,6 +447,13 @@ function nanEuclidean(a: ArrayLike<number>, b: ArrayLike<number>, d: number): nu
 export function knnImputer(
   hyper: Partial<KnnImputerHyper> = {},
 ): ImputerEstimator<KnnImputerHyper, KnnImputerParams, KnnImputerPredictChannels> {
+  checkOptions('knn-imputer', hyper, {
+    nNeighbors: 'number',
+    weights: ['uniform', 'distance'],
+    missingValues: 'number',
+    addIndicator: 'boolean',
+    keepEmptyFeatures: 'boolean',
+  })
   const chosen = {
     nNeighbors: hyper.nNeighbors ?? 5,
     weights: hyper.weights ?? 'uniform',
@@ -807,6 +827,19 @@ export function iterativeImputer<E extends Estimator = Estimator>(
   >,
   E
 > {
+  checkOptions('iterative-imputer', hyper, {
+    estimator: 'any',
+    maxIterations: 'number',
+    tol: 'number',
+    initialStrategy: ['mean', 'median', 'constant', 'most_frequent'],
+    imputationOrder: ['random', 'ascending', 'descending', 'roman', 'arabic'],
+    skipComplete: 'boolean',
+    nNearestFeatures: 'number',
+    minValue: 'number',
+    maxValue: 'number',
+    missingValues: 'number',
+    addIndicator: 'boolean',
+  })
   const chosen = {
     estimator: hyper.estimator ?? ridgeImputationModel(),
     maxIterations: hyper.maxIterations ?? 10,

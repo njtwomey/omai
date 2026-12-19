@@ -24,6 +24,7 @@ import {
   type Verbs,
   withDefaultScore,
 } from '../estimator/index.ts'
+import { checkOptions as checkFactoryOptions } from '../estimator/options.ts'
 import { type SlotState, type SmoothProblem, slotAlgorithm, smoothSolverConfig, smoothSolvers } from '../optim/index.ts'
 import { foldIn, type Key, normal } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
@@ -817,6 +818,15 @@ function softEstimator<A>(name: string, classifier: boolean, hyper: Partial<Soft
  * ```
  */
 export function softTreeClassifier(hyper: Partial<SoftTreeHyper> = {}): SoftClassifierEstimator {
+  checkFactoryOptions('soft-tree-classifier', hyper, {
+    depth: 'number',
+    temperature: 'any',
+    ridge: 'number',
+    init: ['random', 'oblique'],
+    solver: 'any',
+    maxIter: 'number',
+    tol: 'number',
+  })
   return softEstimator<ClassifierAnswers>('soft-tree-classifier', true, hyper)
 }
 
@@ -837,5 +847,14 @@ export function softTreeClassifier(hyper: Partial<SoftTreeHyper> = {}): SoftClas
  * ```
  */
 export function softTreeRegressor(hyper: Partial<SoftTreeHyper> = {}): SoftRegressorEstimator {
+  checkFactoryOptions('soft-tree-regressor', hyper, {
+    depth: 'number',
+    temperature: 'any',
+    ridge: 'number',
+    init: ['random', 'oblique'],
+    solver: 'any',
+    maxIter: 'number',
+    tol: 'number',
+  })
   return softEstimator<RegressorAnswers>('soft-tree-regressor', false, hyper)
 }

@@ -501,4 +501,14 @@ export const clusterThenLabelClassifier: EstimatorFactory<ClusterThenLabelEstima
       clusterClass: p.clusterClass,
     }),
   }),
+  {
+    nComponents: 'number',
+    covarianceType: ['full', 'tied', 'diag', 'spherical'],
+    tol: 'number',
+    regCovar: 'number',
+    maxIter: 'number',
+    minMass: 'number',
+    nInit: 'number',
+    init: 'any',
+  },
 )

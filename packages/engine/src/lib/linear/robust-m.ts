@@ -9,6 +9,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { type LearnData, observable, type RegressorAnswers } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { ndtr } from '../numerics/special/index.ts'
 import { choice, dict, real } from '../space/index.ts'
 import { median, medianAbsoluteDeviation } from '../stats/index.ts'
@@ -403,6 +404,16 @@ const ROBUST_LINEAR_DEFAULTS: RobustLinearHyper = {
 export function robustLinearModel(
   hyper: Partial<RobustLinearHyper> = {},
 ): LinearEstimator<RobustLinearHyper, RobustLinearState, RobustLinearParams, AffineVerbs, RobustFitChannels> {
+  checkOptions('robust-linear-model', hyper, {
+    norm: ['huber', 'tukey', 'hampel', 'andrews', 'cauchy'],
+    c: 'number',
+    scale: ['fixed', 'mad', 'huber2'],
+    scaleValue: 'number',
+    start: 'any',
+    fitIntercept: 'boolean',
+    tol: 'number',
+    maxIter: 'number',
+  })
   return observable<
     RobustLinearHyper,
     RobustLinearState,

@@ -14,6 +14,7 @@ import {
   type Verbs,
 } from '../estimator/index.ts'
 import { labelTensor } from '../estimator/labels.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { foldIn, type Key, uniform } from '../random/index.ts'
 import { dtwDistance } from '../signal/index.ts'
 import { dict, int } from '../space/index.ts'
@@ -310,6 +311,7 @@ export type DtwKMeans = ObservableEstimator<
  * ```
  */
 export function dtwKMeans(hyper: Partial<DtwKMeansHyper> = {}): DtwKMeans {
+  checkOptions('timeseries/dtw-kmeans', hyper, { nClusters: 'number', window: 'number', maxIterations: 'number' })
   const who = 'dtwKMeans'
   const defaults: DtwKMeansHyper = { nClusters: 3, maxIterations: 30 }
   const chain =

@@ -14,6 +14,7 @@ import {
   observableEstimator,
   type TransformerAnswers,
 } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { spectralEmbedding as graphSpectralEmbedding, normalisedLaplacian } from '../graph/index.ts'
 import { linalg } from '../numerics/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
@@ -51,6 +52,13 @@ export interface SpectralEmbeddingHyper {
  * ```
  */
 export function spectralEmbedding(hyper: Partial<SpectralEmbeddingHyper> = {}): EmbeddingModel<SpectralEmbeddingHyper> {
+  checkOptions('manifold/spectral-embedding', hyper, {
+    nComponents: 'number',
+    affinity: ['rbf', 'nearest_neighbors', 'precomputed', 'heat'],
+    nNeighbors: 'number',
+    gamma: 'number',
+    heatWidth: 'number',
+  })
   const full: SpectralEmbeddingHyper = {
     nComponents: 2,
     affinity: 'nearest_neighbors',
@@ -162,6 +170,14 @@ export interface DiffusionMapHyper {
  * ```
  */
 export function diffusionMap(hyper: Partial<DiffusionMapHyper> = {}): EmbeddingModel<DiffusionMapHyper> {
+  checkOptions('manifold/diffusion-map', hyper, {
+    nComponents: 'number',
+    epsilon: 'number',
+    bandwidth: 'number',
+    time: 'number',
+    alpha: 'number',
+    nNeighbors: 'number',
+  })
   const full: DiffusionMapHyper = {
     nComponents: 2,
     epsilon: null,

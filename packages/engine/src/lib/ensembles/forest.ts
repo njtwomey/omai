@@ -18,6 +18,7 @@ import {
   type TransformerAnswers,
 } from '../estimator/bases/observable.ts'
 import { type FittedFacts, type LearnData, type Verbs, withDefaultScore } from '../estimator/estimator.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { matrixView, sampleWeightsOf, takeRows } from '../estimator/validation.ts'
 import type { Exposition } from '../exposition/index.ts'
 import { type BalancedBagOptions, balancedBag } from '../learn/preprocessing/resampling.ts'
@@ -502,6 +503,34 @@ const base = (
  * ```
  */
 export function randomForestClassifier(hyper: Partial<ForestHyper> = {}): ForestClassifierEstimator {
+  checkOptions('random-forest-classifier', hyper, {
+    nEstimators: 'number',
+    criterion: [
+      'gini',
+      'entropy',
+      'log_loss',
+      'squared_error',
+      'friedman_mse',
+      'absolute_error',
+      'poisson',
+      'gain_ratio',
+    ],
+    maxDepth: 'number',
+    minSamplesSplit: 'number',
+    minSamplesLeaf: 'number',
+    maxFeatures: 'any',
+    maxLeafNodes: 'number',
+    minImpurityDecrease: 'number',
+    bootstrap: 'boolean',
+    maxSamples: 'number',
+    splitter: ['random', 'best'],
+    categorical: 'any',
+    balance: 'any',
+    missing: ['direction', 'surrogate'],
+    maxSurrogates: 'number',
+    monotonic: 'any',
+    interactions: 'any',
+  })
   return forestEstimator(
     'random-forest-classifier',
     true,
@@ -528,6 +557,25 @@ export function randomForestClassifier(hyper: Partial<ForestHyper> = {}): Forest
 export function randomForestRegressor(
   hyper: Partial<ForestHyper & { readonly criterion: RegressionCriterion }> = {},
 ): ForestEstimator {
+  checkOptions('random-forest-regressor', hyper, {
+    nEstimators: 'number',
+    criterion: ['squared_error', 'friedman_mse', 'absolute_error', 'poisson'],
+    maxDepth: 'number',
+    minSamplesSplit: 'number',
+    minSamplesLeaf: 'number',
+    maxFeatures: 'any',
+    maxLeafNodes: 'number',
+    minImpurityDecrease: 'number',
+    bootstrap: 'boolean',
+    maxSamples: 'number',
+    splitter: ['random', 'best'],
+    categorical: 'any',
+    balance: 'any',
+    missing: ['direction', 'surrogate'],
+    maxSurrogates: 'number',
+    monotonic: 'any',
+    interactions: 'any',
+  })
   return forestEstimator(
     'random-forest-regressor',
     false,
@@ -553,6 +601,34 @@ export function randomForestRegressor(
  * ```
  */
 export function extraTreesClassifier(hyper: Partial<ForestHyper> = {}): ForestClassifierEstimator {
+  checkOptions('extra-trees-classifier', hyper, {
+    nEstimators: 'number',
+    criterion: [
+      'gini',
+      'entropy',
+      'log_loss',
+      'squared_error',
+      'friedman_mse',
+      'absolute_error',
+      'poisson',
+      'gain_ratio',
+    ],
+    maxDepth: 'number',
+    minSamplesSplit: 'number',
+    minSamplesLeaf: 'number',
+    maxFeatures: 'any',
+    maxLeafNodes: 'number',
+    minImpurityDecrease: 'number',
+    bootstrap: 'boolean',
+    maxSamples: 'number',
+    splitter: ['random', 'best'],
+    categorical: 'any',
+    balance: 'any',
+    missing: ['direction', 'surrogate'],
+    maxSurrogates: 'number',
+    monotonic: 'any',
+    interactions: 'any',
+  })
   return forestEstimator(
     'extra-trees-classifier',
     true,
@@ -578,6 +654,25 @@ export function extraTreesClassifier(hyper: Partial<ForestHyper> = {}): ForestCl
 export function extraTreesRegressor(
   hyper: Partial<ForestHyper & { readonly criterion: RegressionCriterion }> = {},
 ): ForestEstimator {
+  checkOptions('extra-trees-regressor', hyper, {
+    nEstimators: 'number',
+    criterion: ['squared_error', 'friedman_mse', 'absolute_error', 'poisson'],
+    maxDepth: 'number',
+    minSamplesSplit: 'number',
+    minSamplesLeaf: 'number',
+    maxFeatures: 'any',
+    maxLeafNodes: 'number',
+    minImpurityDecrease: 'number',
+    bootstrap: 'boolean',
+    maxSamples: 'number',
+    splitter: ['random', 'best'],
+    categorical: 'any',
+    balance: 'any',
+    missing: ['direction', 'surrogate'],
+    maxSurrogates: 'number',
+    monotonic: 'any',
+    interactions: 'any',
+  })
   return forestEstimator(
     'extra-trees-regressor',
     false,
@@ -750,6 +845,11 @@ function embeddingChain(p: EmbeddingParams): Chain<TransformerAnswers, LeavesCha
  * ```
  */
 export function randomTreesEmbedding(hyper: Partial<EmbeddingHyper> = {}): EmbeddingEstimator {
+  checkOptions('random-trees-embedding', hyper, {
+    nEstimators: 'number',
+    maxDepth: 'number',
+    minSamplesSplit: 'number',
+  })
   const defaults: EmbeddingHyper = {
     nEstimators: hyper.nEstimators ?? 10,
     maxDepth: hyper.maxDepth ?? 5,

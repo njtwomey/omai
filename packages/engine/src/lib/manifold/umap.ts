@@ -424,6 +424,16 @@ export const umap: EstimatorFactory<EmbeddingSolver<UmapHyper, UmapState, UmapFi
     chain: (p) => embeddingChain(p),
     verbs: (p, _h, query) => embeddingVerbs(p, 'umap', query),
   }),
+  {
+    nNeighbors: 'number',
+    nComponents: 'number',
+    minDist: 'number',
+    spread: 'number',
+    nEpochs: 'number',
+    negativeSampleRate: 'number',
+    learningRate: 'number',
+    init: ['random', 'spectral'],
+  },
 )
 
 const graphs = new WeakMap<object, { readonly key: string; readonly weights: number[][] }>()

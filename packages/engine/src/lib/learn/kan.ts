@@ -429,7 +429,30 @@ function kanTrainer<A, F>(kind: 'regressor' | 'classifier'): KanEstimator<A, F> 
  * fit.network.widths // => [1, 1]
  * ```
  */
-export const kanRegressor: EstimatorFactory<KanEstimator> = estimatorFactory(kanTrainer('regressor'))
+export const kanRegressor: EstimatorFactory<KanEstimator> = estimatorFactory(kanTrainer('regressor'), {
+  hidden: 'any',
+  widths: 'any',
+  grid: 'number',
+  degree: 'number',
+  basis: 'any',
+  base: 'any',
+  knots: 'any',
+  bias: 'boolean',
+  lambdaL1: 'number',
+  lambdaEntropy: 'number',
+  lambdaCoef: 'number',
+  regRows: 'number',
+  optimiser: 'any',
+  learningRate: 'number',
+  schedule: 'any',
+  epochs: 'number',
+  steps: 'number',
+  batchSize: 'number',
+  clipNorm: 'number',
+  validationFraction: 'number',
+  curvePoints: 'number',
+  sparsityThreshold: 'number',
+})
 
 /**
  * A Kolmogorov-Arnold classifier: a logit per class, trained by cross-entropy.
@@ -442,4 +465,27 @@ export const kanRegressor: EstimatorFactory<KanEstimator> = estimatorFactory(kan
  * kanClassifier().name // => 'kan-classifier'
  * ```
  */
-export const kanClassifier: EstimatorFactory<KanClassifierEstimator> = estimatorFactory(kanTrainer('classifier'))
+export const kanClassifier: EstimatorFactory<KanClassifierEstimator> = estimatorFactory(kanTrainer('classifier'), {
+  hidden: 'any',
+  widths: 'any',
+  grid: 'number',
+  degree: 'number',
+  basis: 'any',
+  base: 'any',
+  knots: 'any',
+  bias: 'boolean',
+  lambdaL1: 'number',
+  lambdaEntropy: 'number',
+  lambdaCoef: 'number',
+  regRows: 'number',
+  optimiser: 'any',
+  learningRate: 'number',
+  schedule: 'any',
+  epochs: 'number',
+  steps: 'number',
+  batchSize: 'number',
+  clipNorm: 'number',
+  validationFraction: 'number',
+  curvePoints: 'number',
+  sparsityThreshold: 'number',
+})

@@ -14,6 +14,7 @@ import { OmaiError, range } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
 import type { RegressorAnswers, TransformerAnswers } from '../estimator/bases/observable.ts'
 import type { LearnData } from '../estimator/estimator.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { cosineEmbedding, ntXent } from '../losses/index.ts'
 import {
   type ApplyContext,
@@ -655,6 +656,24 @@ const settingsOf = (h: SelfSupervisedHyper, data: LearnData, who: string) => ({
  * ```
  */
 export function simclr(hyper: Partial<SimclrHyper> = {}): SimclrEstimator {
+  checkOptions('simclr', hyper, {
+    temperature: 'number',
+    code: 'number',
+    hidden: 'any',
+    projectionHidden: 'number',
+    projection: 'number',
+    activation: ['relu', 'tanh', 'logistic'],
+    normalisation: ['none', 'batch', 'layer'],
+    views: 'any',
+    optimiser: 'any',
+    learningRate: 'number',
+    schedule: 'any',
+    epochs: 'number',
+    steps: 'number',
+    batchSize: 'number',
+    validationFraction: 'number',
+    clipNorm: 'number',
+  })
   const complete = (h: Partial<SimclrHyper>): SimclrHyper => completed({ ...SIMCLR_DEFAULTS, ...h })
   return observableTrainer<
     SimclrHyper,
@@ -717,6 +736,26 @@ export function simclr(hyper: Partial<SimclrHyper> = {}): SimclrEstimator {
  * ```
  */
 export function byol(hyper: Partial<ByolHyper> = {}): ByolEstimator {
+  checkOptions('byol', hyper, {
+    momentum: 'number',
+    predictor: 'boolean',
+    stopGradient: 'boolean',
+    code: 'number',
+    hidden: 'any',
+    projectionHidden: 'number',
+    projection: 'number',
+    activation: ['relu', 'tanh', 'logistic'],
+    normalisation: ['none', 'batch', 'layer'],
+    views: 'any',
+    optimiser: 'any',
+    learningRate: 'number',
+    schedule: 'any',
+    epochs: 'number',
+    steps: 'number',
+    batchSize: 'number',
+    validationFraction: 'number',
+    clipNorm: 'number',
+  })
   const complete = (h: Partial<ByolHyper>): ByolHyper => completed({ ...BYOL_DEFAULTS, ...h })
   const network = (data: LearnData, h: ByolHyper, key: Key): Bootstrap => {
     if (!(h.momentum >= 0 && h.momentum <= 1)) throw new OmaiError('value', 'byol: momentum must be in [0, 1]')

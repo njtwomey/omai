@@ -8,6 +8,7 @@
 
 import type { Json } from '../base/index.ts'
 import { type LearnData, matrixView } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import {
   AUTOENCODER_DEFAULTS,
   AUTOENCODER_FIT,
@@ -176,6 +177,24 @@ export type AutoencoderDetector = FittedDetector<
  * ```
  */
 export function autoencoderDetector(hyper: Partial<AutoencoderDetectorHyper> = {}): AutoencoderDetector {
+  checkOptions('autoencoder-detector', hyper, {
+    contamination: 'number',
+    code: 'number',
+    hidden: 'any',
+    activation: ['relu', 'tanh', 'logistic', 'identity'],
+    noise: 'number',
+    masking: 'number',
+    solver: ['gradient', 'lbfgs'],
+    optimiser: 'any',
+    learningRate: 'number',
+    schedule: 'any',
+    epochs: 'number',
+    steps: 'number',
+    batchSize: 'number',
+    tol: 'number',
+    validationFraction: 'number',
+    clipNorm: 'number',
+  })
   const full: AutoencoderDetectorHyper = { ...AUTOENCODER_DEFAULTS, contamination: 0.1, ...hyper }
   const inner = (h: AutoencoderDetectorHyper) => {
     const { contamination: _, ...rest } = h

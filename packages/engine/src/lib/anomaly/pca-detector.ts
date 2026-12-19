@@ -20,6 +20,7 @@ import {
   type OutlierAnswers,
   observableEstimator,
 } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { svd } from '../numerics/linalg/index.ts'
 import { ndtri } from '../numerics/special/index.ts'
 import { dict, real } from '../space/index.ts'
@@ -291,6 +292,13 @@ function pcaChain(p: PcaDetectorParams): Chain<OutlierAnswers, PcaDetectorPredic
  * ```
  */
 export function pcaDetector(hyper: Partial<PcaDetectorHyper> = {}): PcaDetectorModel {
+  checkOptions('pca-detector', hyper, {
+    nComponents: 'number',
+    statistic: ['q', 't2', 'both'],
+    threshold: ['contamination', 'control-limit'],
+    contamination: 'number',
+    confidence: 'number',
+  })
   const full: PcaDetectorHyper = {
     nComponents: hyper.nComponents ?? 0.95,
     statistic: hyper.statistic ?? 'q',

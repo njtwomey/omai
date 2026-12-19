@@ -13,6 +13,7 @@ import {
   type ObservableEstimator,
   observable,
 } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { choice, dict, real } from '../space/index.ts'
 import { asTensor, full, sizeOf, type TensorLike } from '../tensor/index.ts'
 import {
@@ -244,6 +245,11 @@ export type CrostonForecaster = ObservableEstimator<
  * ```
  */
 export function crostonForecaster(hyper: Partial<CrostonForecasterHyper> = {}): CrostonForecaster {
+  checkOptions('timeseries/croston-forecaster', hyper, {
+    method: ['croston', 'sba', 'tsb'],
+    alpha: 'number',
+    beta: 'number',
+  })
   const defaults: CrostonForecasterHyper = { method: 'croston', alpha: 0.1 }
   return observable<
     CrostonForecasterHyper,

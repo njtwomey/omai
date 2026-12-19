@@ -9,6 +9,7 @@
 import { OmaiError } from '../../base/index.ts'
 import { NO_CHANNELS, type NoChannels, type TransformerAnswers } from '../../estimator/bases/observable.ts'
 import { observableEstimator } from '../../estimator/bases/observable-direct.ts'
+import { checkOptions } from '../../estimator/options.ts'
 import { fromView, matrixView } from '../../estimator/validation.ts'
 import { cholesky, eigh, inv } from '../../numerics/linalg/index.ts'
 import { choice, dict, real, type Space } from '../../space/index.ts'
@@ -77,6 +78,7 @@ export type WhiteningParams = {
 export function whitening(
   hyper: Partial<WhiteningHyper> = {},
 ): ScalerEstimator<WhiteningHyper, WhiteningParams, WhiteningPredictChannels> {
+  checkOptions('whitening', hyper, { method: ['zca', 'pca', 'cholesky'], epsilon: 'number', nComponents: 'number' })
   const chosen = {
     method: hyper.method ?? 'zca',
     epsilon: hyper.epsilon ?? 0,

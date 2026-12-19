@@ -401,6 +401,7 @@ export const kPrototypes: EstimatorFactory<PrototypeClusterer<KPrototypesHyper>>
     chain: prototypeChain,
     verbs: (_p, _h, chain) => predictVerbs(chain),
   }),
+  { nClusters: 'number', categorical: 'any', gamma: 'number', init: 'any', nInit: 'number', maxIter: 'number' },
 )
 
 /** Hyperparameters of {@link kModes}. */
@@ -461,4 +462,5 @@ export const kModes: EstimatorFactory<PrototypeClusterer<KModesHyper>> = estimat
     chain: prototypeChain,
     verbs: (_p, _h, chain) => predictVerbs(chain),
   }),
+  { nClusters: 'number', init: 'any', nInit: 'number', maxIter: 'number' },
 )

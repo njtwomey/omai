@@ -364,4 +364,12 @@ export const fastIca: EstimatorFactory<
       featureNamesOut: () => p.components.map((_, c) => `fastica${c}`),
     }),
   }),
+  {
+    nComponents: 'number',
+    fun: ['logcosh', 'exp', 'cube'],
+    algorithm: ['parallel', 'deflation'],
+    tol: 'number',
+    maxIter: 'number',
+    wInit: 'any',
+  },
 )

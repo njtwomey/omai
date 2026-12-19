@@ -7,6 +7,7 @@
 import { OmaiError } from '../base/index.ts'
 import { type ObservableDirectEstimator, observableEstimator } from '../estimator/bases/observable-direct.ts'
 import { type Fitted, type LearnData, requireTargets, type Verbs } from '../estimator/estimator.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { fromAdjacency, graph, type LinkScore, linkPredictionScores, linkScoreTerms } from '../graph/index.ts'
 import { rocAucScore } from '../metrics/index.ts'
 import { choice, dict } from '../space/index.ts'
@@ -111,6 +112,9 @@ const KINDS: readonly LinkScore[] = [
  * ```
  */
 export function neighbourhoodLinkPredictor(hyper: Partial<NeighbourhoodLinkHyper> = {}): NeighbourhoodLinkPredictor {
+  checkOptions('neighbourhoodLinkPredictor', hyper, {
+    kind: ['jaccard', 'common-neighbours', 'adamic-adar', 'resource-allocation', 'preferential-attachment'],
+  })
   const who = 'neighbourhoodLinkPredictor'
   const complete = (h: Partial<NeighbourhoodLinkHyper>): NeighbourhoodLinkHyper => {
     const full = { ...NEIGHBOURHOOD_LINK_DEFAULTS, ...h }

@@ -40,6 +40,7 @@ import {
   observable,
   type Verbs,
 } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import type { Exposition } from '../exposition/index.ts'
 import { accuracyScore } from '../metrics/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
@@ -320,6 +321,18 @@ function coveringDefaults(mode: CoveringOptions['mode'], hyper: Partial<Covering
 export function cn2Classifier(
   hyper: Partial<CoveringHyper> = {},
 ): RuleEstimator<CoveringHyper, CoveringState, CoveringPath, CoveringFitChannels> {
+  checkOptions('cn2-classifier', hyper, {
+    nominal: 'any',
+    m: 'number',
+    alpha: 'number',
+    mode: ['ordered', 'unordered', 'prism'],
+    maxThresholds: 'number',
+    heuristic: ['entropy', 'laplace', 'precision', 'rule-accuracy', 'm-estimate', 'wracc'],
+    beamWidth: 'number',
+    maxLength: 'number',
+    minCovered: 'number',
+    maxRules: 'number',
+  })
   const h = coveringDefaults(hyper.mode === 'unordered' ? 'unordered' : 'ordered', hyper)
   return coveringEstimator(h.mode === 'unordered' ? 'cn2-unordered-classifier' : 'cn2-classifier', h)
 }
@@ -342,6 +355,18 @@ export function cn2Classifier(
 export function prismClassifier(
   hyper: Partial<CoveringHyper> = {},
 ): RuleEstimator<CoveringHyper, CoveringState, CoveringPath, CoveringFitChannels> {
+  checkOptions('prism-classifier', hyper, {
+    nominal: 'any',
+    m: 'number',
+    alpha: 'number',
+    mode: ['ordered', 'unordered', 'prism'],
+    maxThresholds: 'number',
+    heuristic: ['entropy', 'laplace', 'precision', 'rule-accuracy', 'm-estimate', 'wracc'],
+    beamWidth: 'number',
+    maxLength: 'number',
+    minCovered: 'number',
+    maxRules: 'number',
+  })
   return coveringEstimator(
     'prism-classifier',
     coveringDefaults('prism', { ...hyper, minCovered: hyper.minCovered ?? 1 }),
@@ -386,6 +411,15 @@ export type RipperPath = 'rule/descriptionLength' | 'pass/revision' | 'ruleset/s
 export function ripperClassifier(
   hyper: Partial<RipperHyper> = {},
 ): RuleEstimator<RipperHyper, RipperState, RipperPath, RipperFitChannels> {
+  checkOptions('ripper-classifier', hyper, {
+    nominal: 'any',
+    mode: ['ripper', 'irep'],
+    maxThresholds: 'number',
+    maxLength: 'number',
+    optimisations: 'number',
+    growFraction: 'number',
+    slack: 'number',
+  })
   const mode = hyper.mode ?? 'ripper'
   const defaults: RipperHyper = {
     mode,
@@ -482,6 +516,14 @@ export type CorelsPath = 'search/bound' | 'search/incumbent' | 'search/nodes' | 
 export function corelsClassifier(
   hyper: Partial<CorelsHyper> = {},
 ): RuleEstimator<CorelsHyper, CorelsState, CorelsPath, CorelsFitChannels> {
+  checkOptions('corels-classifier', hyper, {
+    nominal: 'any',
+    lambda: 'number',
+    minSupport: 'number',
+    maxCardinality: 'number',
+    maxThresholds: 'number',
+    maxNodes: 'number',
+  })
   const defaults: CorelsHyper = {
     lambda: hyper.lambda ?? 0.01,
     maxNodes: hyper.maxNodes ?? 200_000,
@@ -574,6 +616,16 @@ export type BayesianRuleListPath = 'chain/logPosterior' | 'chain/accepted' | 'ch
 export function bayesianRuleListClassifier(
   hyper: Partial<BayesianRuleListHyper> = {},
 ): RuleEstimator<BayesianRuleListHyper, BayesianRuleListState, BayesianRuleListPath, BayesianRuleListFitChannels> {
+  checkOptions('bayesian-rule-list-classifier', hyper, {
+    nominal: 'any',
+    steps: 'number',
+    alpha: 'number',
+    listLength: 'number',
+    ruleSize: 'number',
+    minSupport: 'number',
+    maxCardinality: 'number',
+    maxThresholds: 'number',
+  })
   const defaults: BayesianRuleListHyper = {
     listLength: hyper.listLength ?? 3,
     ruleSize: hyper.ruleSize ?? 1,
@@ -668,6 +720,7 @@ export type OneRPath = 'ruleset/errors' | 'ruleset/bestErrors' | 'model/rules'
 export function oneRClassifier(
   hyper: Partial<OneRHyper> = {},
 ): RuleEstimator<OneRHyper, OneRState, OneRPath, OneRFitChannels> {
+  checkOptions('one-r-classifier', hyper, { nominal: 'any', minBucket: 'number' })
   const defaults: OneRHyper = { minBucket: hyper.minBucket ?? 6, nominal: hyper.nominal ?? [] }
   return observable<
     OneRHyper,
@@ -747,6 +800,7 @@ export type DecisionTablePath = 'ruleset/accuracy' | 'features/chosen' | 'model/
 export function decisionTableClassifier(
   hyper: Partial<DecisionTableHyper> = {},
 ): RuleEstimator<DecisionTableHyper, DecisionTableState, DecisionTablePath, DecisionTableFitChannels> {
+  checkOptions('decision-table-classifier', hyper, { nominal: 'any', maxFeatures: 'number', bins: 'number' })
   const defaults: DecisionTableHyper = {
     bins: hyper.bins ?? 5,
     nominal: hyper.nominal ?? [],

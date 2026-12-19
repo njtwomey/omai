@@ -19,6 +19,7 @@ import {
   observableEstimator,
 } from '../estimator/bases/observable-direct.ts'
 import type { LearnData } from '../estimator/estimator.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { matrixView, targetVector } from '../estimator/validation.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import { applyTree, type FittedTree, treeOutputs } from '../trees/tree.ts'
@@ -382,6 +383,26 @@ function quantileForestVerbs(
  * ```
  */
 export function quantileForest(hyper: QuantileForestHyper = {}): QuantileForestEstimator {
+  checkOptions('quantile-forest', hyper, {
+    nEstimators: 'number',
+    criterion: ['squared_error', 'friedman_mse', 'absolute_error', 'poisson'],
+    maxDepth: 'number',
+    minSamplesSplit: 'number',
+    minSamplesLeaf: 'number',
+    maxFeatures: 'any',
+    maxLeafNodes: 'number',
+    minImpurityDecrease: 'number',
+    bootstrap: 'boolean',
+    maxSamples: 'number',
+    splitter: ['random', 'best'],
+    categorical: 'any',
+    balance: 'any',
+    missing: ['direction', 'surrogate'],
+    maxSurrogates: 'number',
+    monotonic: 'any',
+    interactions: 'any',
+    weights: ['leaf', 'bootstrap'],
+  })
   return observableEstimator<
     QuantileForestHyper,
     QuantileForestParams,

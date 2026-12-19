@@ -239,6 +239,7 @@ export const bocpdDetector: EstimatorFactory<
       }),
     records: (s, data) => [runLengthStrip(stripOf(s, truthOf(data)))],
   }),
+  { model: 'any', hazard: 'any', threshold: 'number', changeThreshold: 'number' },
 )
 
 function stripOf(s: BocpdState, truth: readonly number[] | undefined): Parameters<typeof runLengthStrip>[0] {

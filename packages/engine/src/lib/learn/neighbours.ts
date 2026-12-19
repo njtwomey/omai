@@ -24,6 +24,7 @@ import {
   type PredictChain,
   type RegressorAnswers,
 } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { encodeLabels, type MatrixView, matrixView, rowsOf, targetVector } from '../estimator/validation.ts'
 import { inv } from '../numerics/linalg/index.ts'
 import { ballTree, kdTree, nearestColumns, type SpatialTree } from '../numerics/spatial/index.ts'
@@ -798,6 +799,34 @@ export type RadiusNeighboursRegressorEstimator = NeighbourEstimator<
  * ```
  */
 export function kNeighboursClassifier(hyper: Partial<KNeighboursHyper> = {}): KNeighboursClassifierEstimator {
+  checkOptions('k-neighbours-classifier', hyper, {
+    nNeighbors: 'number',
+    weights: ['uniform', 'distance'],
+    metric: [
+      'euclidean',
+      'squaredEuclidean',
+      'manhattan',
+      'chebyshev',
+      'minkowski',
+      'seuclidean',
+      'cosine',
+      'correlation',
+      'mahalanobis',
+      'hamming',
+      'jaccard',
+      'canberra',
+      'braycurtis',
+      'haversine',
+      'l1',
+      'l2',
+      'cityblock',
+      'sqeuclidean',
+      'linf',
+    ],
+    metricOptions: 'any',
+    algorithm: ['auto', 'brute', 'kd-tree', 'ball-tree'],
+    leafSize: 'number',
+  })
   const who = 'kNeighboursClassifier'
   return observable(
     {
@@ -834,6 +863,34 @@ export function kNeighboursClassifier(hyper: Partial<KNeighboursHyper> = {}): KN
  * ```
  */
 export function kNeighboursRegressor(hyper: Partial<KNeighboursHyper> = {}): KNeighboursRegressorEstimator {
+  checkOptions('k-neighbours-regressor', hyper, {
+    nNeighbors: 'number',
+    weights: ['uniform', 'distance'],
+    metric: [
+      'euclidean',
+      'squaredEuclidean',
+      'manhattan',
+      'chebyshev',
+      'minkowski',
+      'seuclidean',
+      'cosine',
+      'correlation',
+      'mahalanobis',
+      'hamming',
+      'jaccard',
+      'canberra',
+      'braycurtis',
+      'haversine',
+      'l1',
+      'l2',
+      'cityblock',
+      'sqeuclidean',
+      'linf',
+    ],
+    metricOptions: 'any',
+    algorithm: ['auto', 'brute', 'kd-tree', 'ball-tree'],
+    leafSize: 'number',
+  })
   const who = 'kNeighboursRegressor'
   return observable(
     {
@@ -874,6 +931,35 @@ export function kNeighboursRegressor(hyper: Partial<KNeighboursHyper> = {}): KNe
 export function radiusNeighboursClassifier(
   hyper: Partial<RadiusNeighboursHyper> = {},
 ): RadiusNeighboursClassifierEstimator {
+  checkOptions('radius-neighbours-classifier', hyper, {
+    radius: 'number',
+    weights: ['uniform', 'distance'],
+    outlierLabel: 'any',
+    metric: [
+      'euclidean',
+      'squaredEuclidean',
+      'manhattan',
+      'chebyshev',
+      'minkowski',
+      'seuclidean',
+      'cosine',
+      'correlation',
+      'mahalanobis',
+      'hamming',
+      'jaccard',
+      'canberra',
+      'braycurtis',
+      'haversine',
+      'l1',
+      'l2',
+      'cityblock',
+      'sqeuclidean',
+      'linf',
+    ],
+    metricOptions: 'any',
+    algorithm: ['auto', 'brute', 'kd-tree', 'ball-tree'],
+    leafSize: 'number',
+  })
   const who = 'radiusNeighboursClassifier'
   return observable(
     {
@@ -911,6 +997,35 @@ export function radiusNeighboursClassifier(
 export function radiusNeighboursRegressor(
   hyper: Partial<RadiusNeighboursHyper> = {},
 ): RadiusNeighboursRegressorEstimator {
+  checkOptions('radius-neighbours-regressor', hyper, {
+    radius: 'number',
+    weights: ['uniform', 'distance'],
+    outlierLabel: 'any',
+    metric: [
+      'euclidean',
+      'squaredEuclidean',
+      'manhattan',
+      'chebyshev',
+      'minkowski',
+      'seuclidean',
+      'cosine',
+      'correlation',
+      'mahalanobis',
+      'hamming',
+      'jaccard',
+      'canberra',
+      'braycurtis',
+      'haversine',
+      'l1',
+      'l2',
+      'cityblock',
+      'sqeuclidean',
+      'linf',
+    ],
+    metricOptions: 'any',
+    algorithm: ['auto', 'brute', 'kd-tree', 'ball-tree'],
+    leafSize: 'number',
+  })
   const who = 'radiusNeighboursRegressor'
   return observable(
     {
@@ -1126,6 +1241,11 @@ export type NearestCentroidEstimator = ObservableEstimator<
  * ```
  */
 export function nearestCentroid(hyper: Partial<NearestCentroidHyper> = {}): NearestCentroidEstimator {
+  checkOptions('nearest-centroid', hyper, {
+    metric: ['euclidean', 'manhattan'],
+    shrinkThreshold: 'number',
+    priors: 'any',
+  })
   const defaults: NearestCentroidHyper = { metric: 'euclidean', priors: 'uniform', shrinkThreshold: 0 }
   return observable<
     NearestCentroidHyper,

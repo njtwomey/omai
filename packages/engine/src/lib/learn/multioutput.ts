@@ -17,6 +17,7 @@ import {
   holding,
   type LearnData,
 } from '../estimator/estimator.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { fromView, hstackViews, type MatrixView, matrixView } from '../estimator/validation.ts'
 import { type Key, permutation } from '../random/index.ts'
 import { fromStorage, stack, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
@@ -461,11 +462,11 @@ export function outputChain<E extends Estimator>(
  * toArray(f.predict([[1.1]])) // => [[1, 11]]
  * ```
  */
-export function multiOutputRegressor<E extends Estimator>({
-  estimator,
-}: {
+export function multiOutputRegressor<E extends Estimator>(options: {
   readonly estimator: E
 }): Holding<OutputsEstimator, E> {
+  checkOptions('multi-output-regressor', options, { estimator: 'any' })
+  const { estimator } = options
   return independentOutputs('multi-output-regressor', estimator, 'regression')
 }
 
@@ -486,11 +487,11 @@ export function multiOutputRegressor<E extends Estimator>({
  * toArray(f.predict([[0.4], [10.6]])) // => [[0, 5], [1, 7]]
  * ```
  */
-export function multiOutputClassifier<E extends Estimator>({
-  estimator,
-}: {
+export function multiOutputClassifier<E extends Estimator>(options: {
   readonly estimator: E
 }): Holding<OutputsEstimator, E> {
+  checkOptions('multi-output-classifier', options, { estimator: 'any' })
+  const { estimator } = options
   return independentOutputs('multi-output-classifier', estimator, 'classification')
 }
 
@@ -518,5 +519,6 @@ export function regressorChain<E extends Estimator>({
   estimator,
   ...options
 }: { readonly order?: OutputsHyper['order'] } & { readonly estimator: E }): Holding<OutputsEstimator, E> {
+  checkOptions('regressor-chain', { ...options, estimator }, { order: 'any', estimator: 'any' })
   return outputChain('regressor-chain', estimator, 'regression', options)
 }

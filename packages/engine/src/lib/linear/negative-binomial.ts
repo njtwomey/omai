@@ -16,6 +16,7 @@ import {
   type ObservableDirectEstimator,
   observableExplained,
 } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { minimizeScalar } from '../optim/index.ts'
 import { bool, dict, type SpaceValue } from '../space/index.ts'
 import { item, type TensorLike, toVector } from '../tensor/index.ts'
@@ -111,6 +112,15 @@ export type NegativeBinomialEstimator = ObservableDirectEstimator<
  * ```
  */
 export function negativeBinomialRegression(hyper: Partial<NegativeBinomialHyper> = {}): NegativeBinomialEstimator {
+  checkOptions('negative-binomial-regression', hyper, {
+    alpha: 'any',
+    link: ['identity', 'sqrt', 'log', 'logit', 'probit', 'cloglog', 'loglog', 'cauchit', 'inverse', 'inverseSquared'],
+    fitIntercept: 'boolean',
+    solver: 'any',
+    maxIter: 'number',
+    tol: 'number',
+    alphaBounds: 'any',
+  })
   const who = 'negativeBinomialRegression'
   const glm = (h: NegativeBinomialHyper, alpha: number): LinearModelHyper =>
     linearModelDefaults({ family: 'negative-binomial', link: h.link, nbAlpha: alpha })

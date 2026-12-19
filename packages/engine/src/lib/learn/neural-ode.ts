@@ -14,6 +14,7 @@
 import { odeSolver } from '../dynamics/ode/index.ts'
 import type { ClassifierAnswers } from '../estimator/bases/observable.ts'
 import type { LearnData } from '../estimator/estimator.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { crossEntropy } from '../losses/index.ts'
 import { blocks, Linear, type Module, mlp, type Params, ReLU, Residual, Sequential, Tanh } from '../nn/index.ts'
 import {
@@ -334,6 +335,28 @@ const neuralOdeParticular: TrainerParticular<NeuralOdeHyper> = {
  * ```
  */
 export function neuralOdeClassifier(hyper: Partial<NeuralOdeHyper> = {}): NeuralOdeClassifierEstimator {
+  checkOptions('neural-ode-classifier', hyper, {
+    kind: ['node', 'anode', 'resnet'],
+    hidden: 'any',
+    activation: ['relu', 'tanh'],
+    augment: 'number',
+    timeDependent: 'boolean',
+    horizon: 'number',
+    solver: ['Euler', 'Heun', 'RK4', 'RK45', 'Tsit5'],
+    dt: 'number',
+    rtol: 'number',
+    frames: 'number',
+    gradient: ['backprop', 'adjoint'],
+    depth: 'number',
+    optimiser: 'any',
+    learningRate: 'number',
+    schedule: 'any',
+    epochs: 'number',
+    steps: 'number',
+    batchSize: 'number',
+    validationFraction: 'number',
+    clipNorm: 'number',
+  })
   return observableTrainer<
     NeuralOdeHyper,
     string,

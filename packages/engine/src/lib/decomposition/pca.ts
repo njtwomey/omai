@@ -477,6 +477,7 @@ export const pca: EstimatorFactory<
     chain: (p) => pcaChain(p),
     verbs: (p, _h, chain) => pcaVerbs(p, 'pca', chain),
   }),
+  { nComponents: 'number', whiten: 'boolean', solver: ['power', 'randomized', 'full'] },
 )
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -666,6 +667,7 @@ export const incrementalPca: EstimatorFactory<
     chain: (p) => pcaChain(p),
     verbs: (p, _h, chain) => pcaVerbs(p, 'incrementalpca', chain),
   }),
+  { nComponents: 'number', batchSize: 'number', whiten: 'boolean' },
 )
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -914,4 +916,5 @@ export const sparsePca: EstimatorFactory<
       }
     },
   }),
+  { nComponents: 'number', alpha: 'number', ridgeAlpha: 'number' },
 )

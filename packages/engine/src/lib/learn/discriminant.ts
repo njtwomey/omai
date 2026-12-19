@@ -11,6 +11,7 @@
 import { OmaiError } from '../base/index.ts'
 import { type Chain, type ObservableEstimator, observable } from '../estimator/bases/observable.ts'
 import type { LearnData } from '../estimator/estimator.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { encodeLabels, type MatrixView, matrixView, rowsOf, targetVector } from '../estimator/validation.ts'
 import {
   type Kernel,
@@ -542,6 +543,18 @@ export type DiscriminantEstimator = ObservableEstimator<
  * ```
  */
 export function discriminantAnalysis(hyper: Partial<DiscriminantHyper> = {}): DiscriminantEstimator {
+  checkOptions('discriminant-analysis', hyper, {
+    covariance: ['pooled', 'class'],
+    shrinkage: 'any',
+    regParam: 'number',
+    mix: 'number',
+    mixWeighting: ['convex', 'scatter'],
+    shrinkageTarget: ['identity', 'diagonal'],
+    unbiased: 'boolean',
+    priors: 'any',
+    nComponents: 'number',
+    rankTolerance: 'number',
+  })
   return observable<
     DiscriminantHyper,
     RowsState,
@@ -852,6 +865,12 @@ export type KernelFisherEstimator = ObservableEstimator<
  * ```
  */
 export function kernelFisherDiscriminant(hyper: Partial<KernelFisherHyper> = {}): KernelFisherEstimator {
+  checkOptions('kernel-fisher-discriminant', hyper, {
+    kernel: 'any',
+    kernelOptions: 'any',
+    regularisation: 'number',
+    nComponents: 'number',
+  })
   // The queries and the verbs of one set of parameters read the same training rows.
   const readings = new WeakMap<KernelFisherParams, ReturnType<typeof kernelFisherReading>>()
   const reading = (p: KernelFisherParams, h: KernelFisherHyper): ReturnType<typeof kernelFisherReading> => {

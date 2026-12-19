@@ -23,6 +23,7 @@ import {
   type Verbs,
   withDefaultScore,
 } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { encodeLabels } from '../estimator/validation.ts'
 import { choInverse, cholesky, choleskyLogdet, choSolve } from '../numerics/linalg/index.ts'
 import { expit, logisticNormalMean } from '../numerics/special/index.ts'
@@ -171,6 +172,13 @@ export type BayesianLogisticEstimator = ObservableDirectEstimator<
  * ```
  */
 export function bayesianLogistic(hyper: Partial<BayesianLogisticHyper> = {}): BayesianLogisticEstimator {
+  checkOptions('bayesian-logistic', hyper, {
+    priorVariance: 'any',
+    interceptPriorVariance: 'number',
+    fitIntercept: 'boolean',
+    solver: ['lbfgs', 'auto', 'svd', 'qr', 'irls', 'cholesky', 'coordinate-descent', 'owlqn'],
+    maxIter: 'number',
+  })
   return observableEstimator<
     BayesianLogisticHyper,
     BayesianLogisticParams & Json,

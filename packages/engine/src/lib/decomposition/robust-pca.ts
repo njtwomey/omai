@@ -368,4 +368,5 @@ export const robustPca: EstimatorFactory<
       }
     },
   }),
+  { lambda: 'number', tol: 'number', maxIter: 'number', solver: ['admm', 'alm'] },
 )

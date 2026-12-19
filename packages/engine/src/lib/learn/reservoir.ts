@@ -11,6 +11,7 @@ import {
   observableEstimator,
 } from '../estimator/bases/observable-direct.ts'
 import { requireTargets } from '../estimator/estimator.ts'
+import { checkOptions } from '../estimator/options.ts'
 import {
   type EsnGenerateOptions,
   type EsnModel,
@@ -135,6 +136,7 @@ const echoChain =
  * ```
  */
 export function echoStateNetwork(hyper: EchoStateHyper): EchoStateEstimator {
+  checkOptions('echo-state-network', hyper, { reservoir: 'any', washout: 'number', ridge: 'number' })
   return observableEstimator<
     EchoStateHyper,
     EchoStateParams,

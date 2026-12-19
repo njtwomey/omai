@@ -9,6 +9,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { type LearnData, observable } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { linalg } from '../numerics/index.ts'
 import { bool, choice, dict, int, real } from '../space/index.ts'
 import {
@@ -296,6 +297,13 @@ export function poetAlgorithm(x: TensorLike, options: PoetHyper = {}): Algorithm
 export function poetEstimator(
   hyper: PoetHyper = {},
 ): CovarianceModel<Required<PoetHyper>, PoetState, PoetParams, CovarianceVerbs, PoetFitChannels> {
+  checkOptions('poet', hyper, {
+    selection: ['eigenvalue-ratio', 'ic', 'fixed'],
+    factors: 'number',
+    constant: 'number',
+    rule: ['soft', 'hard', 'adaptive', 'scad'],
+    assumeCentered: 'boolean',
+  })
   return observable<
     Required<PoetHyper>,
     PoetState,

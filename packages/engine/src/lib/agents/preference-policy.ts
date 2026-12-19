@@ -26,7 +26,7 @@ import {
   type Verbs,
   type WrittenChoices,
 } from '../estimator/index.ts'
-import { estimatorOptions } from '../estimator/options.ts'
+import { checkOptions, estimatorOptions } from '../estimator/options.ts'
 import { type PreferenceLoss, preferenceLosses } from '../losses/index.ts'
 import { adam, applyUpdates, globalNorm } from '../optim/index.ts'
 import { foldIn, gumbel, type Key } from '../random/index.ts'
@@ -787,6 +787,7 @@ function estimatorOf<FC, C>(base: Base, hyper: PreferencePolicyHyper): Preferenc
  * ```
  */
 export function preferencePolicy(hyper: Partial<PreferencePolicyHyper> = {}): PreferencePolicyEstimator {
+  checkOptions('agents/preferencePolicy', hyper, { objective: 'any', learningRate: 'number', steps: 'number' })
   const full = whole({ ...defaults, ...hyper })
   return estimatorOf(baseOf(full), full)
 }

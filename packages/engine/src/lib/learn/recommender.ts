@@ -17,6 +17,7 @@ import {
 } from '../estimator/bases/observable.ts'
 import { type ObservableDirectEstimator, observableEstimator } from '../estimator/bases/observable-direct.ts'
 import type { FitOptions, Fitted, FittedFacts, LearnData, Verbs } from '../estimator/estimator.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { catalogCoverage, ndcgScore, recallAtK } from '../metrics/index.ts'
 import {
   type FactorChannels,
@@ -128,7 +129,8 @@ export type PopularityRecommender = ObservableDirectEstimator<
  * fitted.recommend(0, 1).items // => [0]
  * ```
  */
-export function popularityRecommender(): PopularityRecommender {
+export function popularityRecommender(options: Readonly<Record<string, never>> = {}): PopularityRecommender {
+  checkOptions('popularity-recommender', options, {})
   return observableEstimator<
     Record<string, never>,
     PopularityParams,
@@ -227,6 +229,7 @@ export type ItemKnnRecommender = ObservableDirectEstimator<
  * ```
  */
 export function itemKnnRecommender(hyper: Partial<ItemKnnHyper> = {}): ItemKnnRecommender {
+  checkOptions('learn/item-knn-recommender', hyper, { neighbours: 'number', shrinkage: 'number' })
   const defaults: ItemKnnHyper = { neighbours: 10, shrinkage: 10 }
   return observableEstimator<ItemKnnHyper, ItemKnnParams, RecommenderVerbs, NoAnswers, ItemKnnFitChannels, NoChannels>(
     {
@@ -343,6 +346,7 @@ export type UserKnnRecommender = ObservableDirectEstimator<
  * ```
  */
 export function userKnnRecommender(hyper: Partial<UserKnnHyper> = {}): UserKnnRecommender {
+  checkOptions('learn/user-knn-recommender', hyper, { neighbours: 'number', shrinkage: 'number' })
   const defaults: UserKnnHyper = { neighbours: 20, shrinkage: 10 }
   return observableEstimator<UserKnnHyper, UserKnnParams, RecommenderVerbs, NoAnswers, UserKnnFitChannels, NoChannels>(
     {
@@ -450,6 +454,13 @@ export type ImplicitAlsRecommender = ObservableEstimator<
  * ```
  */
 export function implicitAlsRecommender(hyper: Partial<ImplicitAlsHyper> = {}): ImplicitAlsRecommender {
+  checkOptions('learn/implicit-als-recommender', hyper, {
+    rank: 'number',
+    lambda: 'number',
+    alpha: 'number',
+    sweeps: 'number',
+    useValues: 'boolean',
+  })
   const defaults: ImplicitAlsHyper = { rank: 16, lambda: 10, alpha: 10, sweeps: 10, useValues: false }
   const problem = (data: LearnData, h: ImplicitAlsHyper) => {
     const log = logOf(data, 'implicitAlsRecommender')

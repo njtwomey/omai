@@ -20,6 +20,7 @@ import {
   type RegressorAnswers,
   targetVector,
 } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { type KernelChoice, kernelMatrix, kernelSpace, type ResolvedKernel, resolveKernel } from '../kernels/index.ts'
 import type { LabelAnswers } from '../linear/index.ts'
 import { r2Score } from '../metrics/index.ts'
@@ -389,6 +390,16 @@ function klmsEstimator(
 export function klms(
   hyper: Partial<KlmsHyper> = {},
 ): KernelEstimator<KlmsHyper, ExpansionState, ExpansionParams, OnlineRegressorVerbs, OnlineRegressionFitChannels> {
+  checkOptions('kernel-methods/klms', hyper, {
+    eta: 'number',
+    quantisation: 'number',
+    budget: 'number',
+    epochs: 'number',
+    kernel: 'any',
+    gamma: 'any',
+    degree: 'number',
+    coef0: 'number',
+  })
   return klmsEstimator('kernel-methods/klms', KLMS_DEFAULTS, hyper)
 }
 
@@ -410,6 +421,16 @@ export function klms(
 export function qklms(
   hyper: Partial<KlmsHyper> = {},
 ): KernelEstimator<KlmsHyper, ExpansionState, ExpansionParams, OnlineRegressorVerbs, OnlineRegressionFitChannels> {
+  checkOptions('kernel-methods/qklms', hyper, {
+    eta: 'number',
+    quantisation: 'number',
+    budget: 'number',
+    epochs: 'number',
+    kernel: 'any',
+    gamma: 'any',
+    degree: 'number',
+    coef0: 'number',
+  })
   return klmsEstimator('kernel-methods/qklms', { ...KLMS_DEFAULTS, quantisation: 0.5 }, hyper)
 }
 
@@ -764,6 +785,17 @@ export function kernelPerceptron(
   ExpansionPredictChannels,
   LabelAnswers
 > {
+  checkOptions('kernel-methods/kernel-perceptron', hyper, {
+    budget: ['none', 'random-removal', 'oldest', 'forgetron', 'projectron'],
+    size: 'number',
+    forgetting: 'number',
+    eta: 'number',
+    epochs: 'number',
+    kernel: 'any',
+    gamma: 'any',
+    degree: 'number',
+    coef0: 'number',
+  })
   return onlineClassifier(
     'kernel-methods/kernel-perceptron',
     CLASSIFIER_DEFAULTS,
@@ -807,6 +839,19 @@ export function kernelPassiveAggressive(
   ExpansionPredictChannels,
   LabelAnswers
 > {
+  checkOptions('kernel-methods/kernel-passive-aggressive', hyper, {
+    variant: ['pa', 'pa1', 'pa2'],
+    C: 'number',
+    budget: ['none', 'random-removal', 'oldest', 'forgetron', 'projectron'],
+    size: 'number',
+    forgetting: 'number',
+    eta: 'number',
+    epochs: 'number',
+    kernel: 'any',
+    gamma: 'any',
+    degree: 'number',
+    coef0: 'number',
+  })
   return onlineClassifier(
     'kernel-methods/kernel-passive-aggressive',
     kernelPassiveAggressiveDefaults,

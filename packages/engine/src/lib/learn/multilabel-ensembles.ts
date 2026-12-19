@@ -9,6 +9,7 @@
 import { type Json, OmaiError } from '../base/index.ts'
 import { type Chain, type ObservableEstimator, observable } from '../estimator/bases/observable.ts'
 import { type Estimator, type Holding, holding, type LearnData } from '../estimator/estimator.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { matrixView } from '../estimator/validation.ts'
 import { foldIn, type Key, permutation } from '../random/index.ts'
 import {
@@ -188,6 +189,18 @@ export function ensembleOfChains<E extends Estimator>({
   EnsembleOfChainsEstimator,
   E
 > {
+  checkOptions(
+    'ensemble-of-chains',
+    { ...options, estimator },
+    {
+      key: 'any',
+      threshold: 'number',
+      orders: 'any',
+      nChains: 'number',
+      chainMethod: ['predict', 'predict_proba', 'decision_function'],
+      estimator: 'any',
+    },
+  )
   const hyper: EnsembleOfChainsHyper = { ...ENSEMBLE_DEFAULTS, ...options, estimator }
   const chainOf = (h: EnsembleOfChainsHyper, order: readonly number[]): Estimator =>
     classifierChain({ estimator: h.estimator, order, chainMethod: h.chainMethod })
@@ -416,6 +429,11 @@ export function rakel<E extends Estimator>({
   estimator,
   ...options
 }: Partial<Omit<RakelHyper, 'estimator'>> & { readonly estimator: E }): Holding<RakelEstimator, E> {
+  checkOptions(
+    'rakel',
+    { ...options, estimator },
+    { key: 'any', threshold: 'number', k: 'number', nSets: 'number', sets: 'any', estimator: 'any' },
+  )
   const hyper: RakelHyper = { k: 3, threshold: 0.5, ...options, estimator }
   // The queries and the verbs of one set of parameters read the same revived models.
   const readings = new WeakMap<RakelParams, ReturnType<typeof readingOf>>()

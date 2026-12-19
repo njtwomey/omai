@@ -21,6 +21,7 @@ import {
   observable,
   type PredictChain,
 } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { type NeighbourHits, type NeighbourIndex, type NeighbourSearch, neighbourIndex } from '../learn/neighbours.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import { median } from '../stats/index.ts'
@@ -326,6 +327,34 @@ export function localOutlierFactor(
   LofFitChannels,
   LofPredictChannels
 > {
+  checkOptions('local-outlier-factor', hyper, {
+    nNeighbors: 'number',
+    contamination: 'any',
+    metric: [
+      'euclidean',
+      'squaredEuclidean',
+      'manhattan',
+      'chebyshev',
+      'minkowski',
+      'seuclidean',
+      'cosine',
+      'correlation',
+      'mahalanobis',
+      'hamming',
+      'jaccard',
+      'canberra',
+      'braycurtis',
+      'haversine',
+      'l1',
+      'l2',
+      'cityblock',
+      'sqeuclidean',
+      'linf',
+    ],
+    metricOptions: 'any',
+    algorithm: ['auto', 'brute', 'kd-tree', 'ball-tree'],
+    leafSize: 'number',
+  })
   return observable<LofHyper, LofState, LofParams, LofVerbs, never, OutlierAnswers, LofFitChannels, LofPredictChannels>(
     {
       name: 'local-outlier-factor',
@@ -723,6 +752,34 @@ export function connectivityOutlierFactor(
   CofFitChannels,
   CofPredictChannels
 > {
+  checkOptions('connectivity-outlier-factor', hyper, {
+    nNeighbors: 'number',
+    contamination: 'number',
+    metric: [
+      'euclidean',
+      'squaredEuclidean',
+      'manhattan',
+      'chebyshev',
+      'minkowski',
+      'seuclidean',
+      'cosine',
+      'correlation',
+      'mahalanobis',
+      'hamming',
+      'jaccard',
+      'canberra',
+      'braycurtis',
+      'haversine',
+      'l1',
+      'l2',
+      'cityblock',
+      'sqeuclidean',
+      'linf',
+    ],
+    metricOptions: 'any',
+    algorithm: ['auto', 'brute', 'kd-tree', 'ball-tree'],
+    leafSize: 'number',
+  })
   const paramsOf = (s: CofState, data: { readonly x: TensorLike }, h: CofHyper): CofParams => ({
     k: s.k,
     x: rowsOf(matrixView(data.x, 'connectivityOutlierFactor', { minSamples: 2 })),
@@ -956,6 +1013,35 @@ export function knnDetector(
   KnnDetectorFitChannels,
   NeighbourPredictChannels
 > {
+  checkOptions('knn-distance', hyper, {
+    nNeighbors: 'number',
+    aggregation: ['mean', 'largest', 'median'],
+    contamination: 'number',
+    metric: [
+      'euclidean',
+      'squaredEuclidean',
+      'manhattan',
+      'chebyshev',
+      'minkowski',
+      'seuclidean',
+      'cosine',
+      'correlation',
+      'mahalanobis',
+      'hamming',
+      'jaccard',
+      'canberra',
+      'braycurtis',
+      'haversine',
+      'l1',
+      'l2',
+      'cityblock',
+      'sqeuclidean',
+      'linf',
+    ],
+    metricOptions: 'any',
+    algorithm: ['auto', 'brute', 'kd-tree', 'ball-tree'],
+    leafSize: 'number',
+  })
   const paramsOf = (s: KnnState, data: { readonly x: TensorLike }, h: KnnDetectorHyper): KnnDetectorParams => ({
     k: s.k,
     x: rowsOf(matrixView(data.x, 'knnDetector', { minSamples: 2 })),

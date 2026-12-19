@@ -18,6 +18,7 @@
 
 import type { ClassifierAnswers, RegressorAnswers } from '../estimator/bases/observable.ts'
 import type { LearnData } from '../estimator/estimator.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { crossEntropy, mse } from '../losses/index.ts'
 import { type FitPhase, Identity, type Module, mlp, type Params, ReLU, Sigmoid, Tanh } from '../nn/index.ts'
 import { layersOf, layerTree, sideBySideLayers } from '../nn/trainer/layers.ts'
@@ -172,6 +173,21 @@ export type MlpRegressorEstimator = ObservableTrainerEstimator<
  * ```
  */
 export function mlpClassifier(hyper: Partial<MlpHyper> = {}): MlpClassifierEstimator {
+  checkOptions('mlp-classifier', hyper, {
+    hidden: 'any',
+    activation: ['relu', 'tanh', 'logistic', 'identity'],
+    solver: ['gradient', 'lbfgs'],
+    optimiser: 'any',
+    learningRate: 'number',
+    schedule: 'any',
+    alpha: 'number',
+    epochs: 'number',
+    steps: 'number',
+    batchSize: 'number',
+    tol: 'number',
+    validationFraction: 'number',
+    clipNorm: 'number',
+  })
   return observableTrainer<
     MlpHyper,
     string,
@@ -212,6 +228,21 @@ export function mlpClassifier(hyper: Partial<MlpHyper> = {}): MlpClassifierEstim
  * ```
  */
 export function mlpRegressor(hyper: Partial<MlpHyper> = {}): MlpRegressorEstimator {
+  checkOptions('mlp-regressor', hyper, {
+    hidden: 'any',
+    activation: ['relu', 'tanh', 'logistic', 'identity'],
+    solver: ['gradient', 'lbfgs'],
+    optimiser: 'any',
+    learningRate: 'number',
+    schedule: 'any',
+    alpha: 'number',
+    epochs: 'number',
+    steps: 'number',
+    batchSize: 'number',
+    tol: 'number',
+    validationFraction: 'number',
+    clipNorm: 'number',
+  })
   return observableTrainer<
     MlpHyper,
     string,

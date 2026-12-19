@@ -26,6 +26,7 @@ import {
   type PredictChain,
   takeColumns,
 } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { type CoefficientTable, coefficientTable, type Exposition } from '../exposition/index.ts'
 import { glmSolvers, nnls, writeSolverRecord } from '../optim/index.ts'
 import { bool, choice, dict, real, type Space, type SpaceValue } from '../space/index.ts'
@@ -641,6 +642,21 @@ export function penaltySpace(defaults: { readonly alpha: number; readonly l1Rati
  * ```
  */
 export function linearModel(hyper: Partial<LinearModelHyper> = {}): LinearModelEstimator {
+  checkOptions('linear-model', hyper, {
+    family: ['gamma', 'gaussian', 'poisson', 'tweedie', 'negative-binomial', 'binomial', 'inverse-gaussian'],
+    link: ['identity', 'sqrt', 'log', 'logit', 'probit', 'cloglog', 'loglog', 'cauchit', 'inverse', 'inverseSquared'],
+    power: 'number',
+    nbAlpha: 'number',
+    alpha: 'number',
+    l1Ratio: 'number',
+    fitIntercept: 'boolean',
+    solver: 'any',
+    maxIter: 'number',
+    tol: 'number',
+    penaltyFactor: 'any',
+    positive: 'boolean',
+    centre: 'any',
+  })
   return observableExplained<
     LinearModelHyper,
     LinearModelParams,

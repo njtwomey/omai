@@ -485,6 +485,14 @@ const contrastive = (task: ContrastiveTask, name: string, unmix: boolean): Contr
  */
 export const timeContrastiveLearning: EstimatorFactory<Contrastive> = estimatorFactory(
   contrastive('time', 'decomposition/time-contrastive', true),
+  {
+    components: 'number',
+    hidden: 'any',
+    steps: 'number',
+    batchSize: 'number',
+    learningRate: 'number',
+    unmix: 'boolean',
+  },
 )
 
 /**
@@ -503,6 +511,14 @@ export const timeContrastiveLearning: EstimatorFactory<Contrastive> = estimatorF
  */
 export const permutationContrastiveLearning: EstimatorFactory<Contrastive> = estimatorFactory(
   contrastive('permutation', 'decomposition/permutation-contrastive', false),
+  {
+    components: 'number',
+    hidden: 'any',
+    steps: 'number',
+    batchSize: 'number',
+    learningRate: 'number',
+    unmix: 'boolean',
+  },
 )
 
 /**
@@ -522,4 +538,12 @@ export const permutationContrastiveLearning: EstimatorFactory<Contrastive> = est
  */
 export const generalisedContrastiveLearning: EstimatorFactory<Contrastive> = estimatorFactory(
   contrastive('auxiliary', 'decomposition/generalised-contrastive', false),
+  {
+    components: 'number',
+    hidden: 'any',
+    steps: 'number',
+    batchSize: 'number',
+    learningRate: 'number',
+    unmix: 'boolean',
+  },
 )

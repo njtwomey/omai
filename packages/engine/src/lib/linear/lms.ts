@@ -10,6 +10,7 @@
 
 import { argsortOf, OmaiError } from '../base/index.ts'
 import { observable, type RegressorAnswers } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { ndtri } from '../numerics/special/index.ts'
 import { type Key, key as makeKey } from '../random/index.ts'
 import { dict, int } from '../space/index.ts'
@@ -286,6 +287,13 @@ const LMS_DEFAULTS: LmsHyper = { starts: 500, batch: 50, fitIntercept: true }
 export function leastMedianOfSquares(
   hyper: Partial<LmsHyper> = {},
 ): LinearEstimator<LmsHyper, LmsState, LmsParams, AffineVerbs, LmsFitChannels> {
+  checkOptions('least-median-of-squares', hyper, {
+    h: 'number',
+    starts: 'number',
+    batch: 'number',
+    reweight: 'any',
+    fitIntercept: 'boolean',
+  })
   return observable<
     LmsHyper,
     LmsState,

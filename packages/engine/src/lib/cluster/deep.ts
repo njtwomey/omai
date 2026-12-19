@@ -635,4 +635,17 @@ export const deepEmbeddedClustering: EstimatorFactory<DeepClusteringEstimator> =
       transform: (x) => chain(x).answers.transformed(),
     }),
   }),
+  {
+    nClusters: 'number',
+    encoder: 'any',
+    pretrain: 'number',
+    steps: 'number',
+    updateInterval: 'number',
+    power: 'number',
+    balance: 'boolean',
+    gamma: 'number',
+    learningRate: 'number',
+    tol: 'number',
+    seed: 'number',
+  },
 )

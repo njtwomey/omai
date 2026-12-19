@@ -11,6 +11,7 @@
 import type { Json } from '../base/index.ts'
 import type { RegressorAnswers } from '../estimator/bases/observable.ts'
 import type { LearnData } from '../estimator/estimator.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { crossEntropy } from '../losses/index.ts'
 import { SequenceModel, sequenceMixers } from '../nn/blocks/index.ts'
 import type { TrainState } from '../nn/index.ts'
@@ -147,6 +148,20 @@ export type SequenceModelEstimator = ObservableTrainerEstimator<
  * ```
  */
 export function sequenceModelTrainer(changes: Partial<SequenceModelHyper> = {}): SequenceModelEstimator {
+  checkOptions('sequence-model', changes, {
+    dim: 'number',
+    layers: 'number',
+    mixer: 'any',
+    ffn: ['none', 'gated'],
+    optimiser: 'any',
+    learningRate: 'number',
+    schedule: 'any',
+    steps: 'number',
+    batchSize: 'number',
+    clipNorm: 'number',
+    validationFraction: 'number',
+    vocabSize: 'number',
+  })
   const completed = (given: Partial<SequenceModelHyper>): SequenceModelHyper => ({
     ...sequenceModelDefaults,
     ...given,

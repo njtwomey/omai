@@ -7,6 +7,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { type Chain, type LearnData, matrixView, observable, type RegressorAnswers } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import {
   centerKernel,
   type Kernel,
@@ -409,6 +410,15 @@ export function kernelPlsRegression(
   KernelPlsFitChannels,
   KernelPlsPredictChannels
 > {
+  checkOptions('kernel-methods/kernel-pls-regression', hyper, {
+    nComponents: 'number',
+    maxIter: 'number',
+    tol: 'number',
+    kernel: 'any',
+    gamma: 'any',
+    degree: 'number',
+    coef0: 'number',
+  })
   return observable<
     KernelPlsHyper,
     KernelPlsState,

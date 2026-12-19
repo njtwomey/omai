@@ -17,6 +17,7 @@ import {
   type TransformerAnswers,
 } from '../estimator/bases/observable.ts'
 import type { LearnData } from '../estimator/estimator.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { encodeLabels, type MatrixView, matrixView } from '../estimator/validation.ts'
 import { dgemm, eigh } from '../numerics/linalg/index.ts'
 import {
@@ -417,6 +418,13 @@ export type NcaEstimator = ObservableEstimator<
  * ```
  */
 export function neighbourhoodComponentsAnalysis(hyper: Partial<NcaHyper> = {}): NcaEstimator {
+  checkOptions('nca', hyper, {
+    nComponents: 'number',
+    init: 'any',
+    maxIterations: 'number',
+    gradTol: 'number',
+    solver: 'any',
+  })
   return observable<
     NcaHyper,
     NcaState,
@@ -770,6 +778,16 @@ export type LmnnEstimator = ObservableEstimator<
  * ```
  */
 export function largeMarginNearestNeighbour(hyper: Partial<LmnnHyper> = {}): LmnnEstimator {
+  checkOptions('lmnn', hyper, {
+    nNeighbors: 'number',
+    mu: 'number',
+    nComponents: 'number',
+    init: 'any',
+    maxIterations: 'number',
+    learningRate: 'number',
+    tol: 'number',
+    solver: 'any',
+  })
   return observable<
     LmnnHyper,
     LmnnState,

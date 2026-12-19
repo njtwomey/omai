@@ -7,20 +7,133 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { levenshtein } from '../text/similarity.ts'
+
+/**
+ * What an option takes, as the factory's check reads it: `'boolean'`, `'number'` or `'string'`, a list of the words
+ * it takes, or `'any'` for a value the check does not look into (a model, a function, an array, a union of kinds).
+ * `null` and `undefined` pass every kind (they mean the default).
+ */
+export type OptionKind = 'boolean' | 'number' | 'string' | 'any' | readonly string[]
+
+/** Every option of an estimator with what it takes: the keys are exactly the options of `H`. */
+export type OptionSpec<H> = { readonly [K in keyof H]-?: OptionKind }
+
+// The options of each estimator by its name, kept when its factory first runs; `with` reads them.
+const registered = new Map<string, Readonly<Record<string, OptionKind>>>()
+
+// Record an estimator's options under its name; two factories of one name keep the options of both.
+function register(name: string, spec: Readonly<Record<string, OptionKind>>): void {
+  const known = registered.get(name)
+  if (known === undefined || known === spec) {
+    registered.set(name, spec)
+    return
+  }
+  const merged: Record<string, OptionKind> = { ...known }
+  for (const [k, kind] of Object.entries(spec)) merged[k] = merged[k] === undefined || merged[k] === kind ? kind : 'any'
+  registered.set(name, merged)
+}
+
+// Whether a value is what the kind takes.
+function takes(kind: OptionKind, value: unknown): boolean {
+  if (value === undefined || value === null || kind === 'any') return true
+  if (typeof kind !== 'string') return typeof value === 'string' && kind.includes(value)
+  return typeof value === kind
+}
+
+// The kind in words, for a message.
+function kindText(kind: OptionKind): string {
+  if (typeof kind !== 'string') return `one of ${kind.map((w) => `'${w}'`).join(', ')}`
+  return kind === 'boolean' ? 'true or false' : `a ${kind}`
+}
+
+// The known name nearest to an unknown one, when it is close enough to be a slip.
+function nearest(name: string, known: readonly string[]): string | undefined {
+  let best: string | undefined
+  let distance = Number.POSITIVE_INFINITY
+  for (const k of known) {
+    const d = levenshtein(name.toLowerCase(), k.toLowerCase())
+    if (d < distance) {
+      best = k
+      distance = d
+    }
+  }
+  return best !== undefined && distance <= Math.max(2, Math.floor(name.length / 4)) ? best : undefined
+}
+
+// Check the names and values given against the options, naming the option in the message.
+function checkGiven(
+  name: string,
+  given: Readonly<Record<string, unknown>>,
+  spec: Readonly<Record<string, OptionKind>>,
+  alsoKnown: readonly string[],
+  dotted: boolean,
+): void {
+  const known = [...new Set([...Object.keys(spec), ...alsoKnown])]
+  for (const [option, value] of Object.entries(given)) {
+    const kind = spec[option]
+    if (kind === undefined) {
+      if (alsoKnown.includes(option) || (dotted && option.includes('.'))) continue
+      const near = nearest(option, known)
+      throw new OmaiError(
+        'value',
+        `${name}: unknown option '${option}'${near === undefined ? '' : ` (did you mean '${near}'?)`}; its options are ` +
+          known.join(', '),
+      )
+    }
+    if (!takes(kind, value))
+      throw new OmaiError('value', `${name}: option '${option}' takes ${kindText(kind)}, got ${JSON.stringify(value)}`)
+  }
+}
+
+/**
+ * Check the options given to an estimator's factory: every name must be one of its options and every value of the kind
+ * the option takes, else it throws with a message that names the option (and the nearest name, for a slip). The
+ * options are kept under the estimator's name, so its `with` checks the same way.
+ *
+ * @param name - The estimator's name (its `name`), for the message and the record.
+ * @param given - The options given to the factory.
+ * @param spec - Every option with what it takes.
+ * @throws OmaiError `value` for an unknown option or a value of the wrong kind.
+ * @index function Check a factory's options: unknown names and wrong kinds throw.
+ * @example
+ * ```ts
+ * import { checkOptions } from 'omai-engine/estimator'
+ * const spec = { k: 'number', weights: ['uniform', 'distance'], scale: 'boolean' } as const
+ * checkOptions('demo', { k: 3 }, spec) // => undefined
+ * checkOptions('demo', { kk: 3 }, spec) // => throws value
+ * checkOptions('demo', { weights: 'none' }, spec) // => throws value
+ * checkOptions('demo', { scale: 'no' }, spec) // => throws value
+ * ```
+ */
+export function checkOptions<H extends object>(name: string, given: H | undefined, spec: OptionSpec<H>): void {
+  const table = spec as Readonly<Record<string, OptionKind>>
+  register(name, table)
+  if (given === undefined) return
+  if (given === null || typeof given !== 'object' || Array.isArray(given))
+    throw new OmaiError('value', `${name}: the hyperparameters are given as an object of names and values`)
+  checkGiven(name, given as Readonly<Record<string, unknown>>, table, [], false)
+}
 
 /**
  * Hyperparameters checked and applied the one way every estimator takes them: `given` must be an object of names and
- * values (or nothing), applied by `update` when the estimator has one, else over `base`.
+ * values (or nothing), applied by `update` when the estimator has one, else over `base`. When the estimator's factory
+ * declared its options (`checkOptions`), a name that is not one of them (nor of `base`) and a value of the wrong kind
+ * throw; a dotted `step.param` name is left to the composite that routes it.
  *
  * @param name - The estimator, for the message.
  * @param base - The hyperparameters to change (the defaults, or the estimator's own).
  * @param given - The hyperparameters asked for.
  * @param update - The estimator's own way to apply changes, when it has one.
  * @returns The hyperparameters.
+ * @throws OmaiError `value` for hyperparameters that are not an object, or, once the factory declared its options, an
+ *   unknown name or a value of the wrong kind.
  * @example
  * ```ts
- * import { estimatorOptions } from 'omai-engine/estimator'
+ * import { checkOptions, estimatorOptions } from 'omai-engine/estimator'
  * estimatorOptions('demo', { k: 3, tol: 1e-4 }, { k: 5 }) // => { k: 5, tol: 1e-4 }
+ * checkOptions('declared', undefined, { k: 'number' })
+ * estimatorOptions('declared', { k: 3 }, { kk: 5 }) // => throws value
  * ```
  */
 export function estimatorOptions<H extends object, C = Readonly<Record<string, unknown>>>(
@@ -32,6 +145,8 @@ export function estimatorOptions<H extends object, C = Readonly<Record<string, u
   if (given === undefined) return base
   if (given === null || typeof given !== 'object' || Array.isArray(given))
     throw new OmaiError('value', `${name}: the hyperparameters are given as an object of names and values`)
+  const spec = registered.get(name)
+  if (spec !== undefined) checkGiven(name, given as Readonly<Record<string, unknown>>, spec, Object.keys(base), true)
   return update?.(base, given as C) ?? ({ ...base, ...given } as H)
 }
 
@@ -59,6 +174,7 @@ export type ObservablesOfDefaults<E> = E extends { readonly withObservables: inf
  * estimator with its defaults.
  *
  * @param prototype - The estimator with its default hyperparameters.
+ * @param spec - Every option with what it takes (see `checkOptions`); with it, unknown names and wrong kinds throw.
  * @returns The factory.
  * @example
  * ```ts
@@ -80,9 +196,10 @@ export type ObservablesOfDefaults<E> = E extends { readonly withObservables: inf
  * constant({ value: 2 }).hyper // => { value: 2 }
  * ```
  */
-export function estimatorFactory<E extends { readonly hyper: object; with(changes: never): unknown }>(
-  prototype: E,
-): EstimatorFactory<E> {
+export function estimatorFactory<
+  E extends { readonly name: string; readonly hyper: object; with(changes: never): unknown },
+>(prototype: E, spec?: OptionSpec<E['hyper']>): EstimatorFactory<E> {
+  if (spec !== undefined) register(prototype.name, spec as Readonly<Record<string, OptionKind>>)
   const make = (hyper?: Partial<E['hyper']>): E =>
     hyper === undefined ? prototype : ((prototype.with as (changes: object) => E)(hyper as object) as E)
   const observables = (prototype as { readonly withObservables?: (choices: object) => unknown }).withObservables

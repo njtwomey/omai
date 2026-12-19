@@ -13,6 +13,7 @@ import { grad, valueAndGrad } from '../autodiff/index.ts'
 import { type Json, OmaiError } from '../base/index.ts'
 import { type ClassifierAnswers, type ObservableEstimator, observable } from '../estimator/bases/observable.ts'
 import { type LearnData, requireTargets, type Verbs } from '../estimator/estimator.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { emaUpdate, mlp, type Params, ReLU, Tanh } from '../nn/index.ts'
 import { applyUpdates, type GradientTransformation, optimisers } from '../optim/index.ts'
 import { foldIn, type Key, normal, randint } from '../random/index.ts'
@@ -466,6 +467,20 @@ const ramp = (step: number, length: number): number =>
  * ```
  */
 export function semiSupervisedClassifier(hyper: Partial<SemiSupervisedHyper> = {}): SemiSupervisedClassifier {
+  checkOptions('semiSupervisedClassifier', hyper, {
+    method: 'any',
+    hidden: 'any',
+    activation: ['relu', 'tanh'],
+    weight: 'number',
+    rampUp: 'number',
+    weak: 'any',
+    strong: 'any',
+    steps: 'number',
+    batchSize: 'number',
+    labelledBatchSize: 'number',
+    optimiser: 'any',
+    learningRate: 'number',
+  })
   const complete = (h: Partial<SemiSupervisedHyper>): SemiSupervisedHyper => {
     const all = { ...SEMI_SUPERVISED_DEFAULTS, ...h }
     return {

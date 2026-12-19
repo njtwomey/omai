@@ -15,6 +15,7 @@ import {
   type PredictChain,
 } from '../estimator/bases/observable.ts'
 import { type LearnData, withDefaultScore } from '../estimator/estimator.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { encodeLabels, matrixView, rowsOf } from '../estimator/validation.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import type { TensorLike } from '../tensor/index.ts'
@@ -443,6 +444,17 @@ export type HoeffdingEstimator = ObservableEstimator<
  * ```
  */
 export function hoeffdingTreeClassifier(hyper: Partial<HoeffdingOptions> = {}): HoeffdingEstimator {
+  checkOptions('hoeffding-tree-classifier', hyper, {
+    gracePeriod: 'number',
+    delta: 'number',
+    tieThreshold: 'number',
+    criterion: ['gini', 'entropy'],
+    nSplitPoints: 'number',
+    minBranchFraction: 'number',
+    maxDepth: 'number',
+    categorical: 'any',
+    passes: 'number',
+  })
   const defaults: HoeffdingOptions = {
     gracePeriod: hyper.gracePeriod ?? 200,
     delta: hyper.delta ?? 1e-7,

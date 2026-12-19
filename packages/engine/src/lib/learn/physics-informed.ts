@@ -9,6 +9,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import type { RegressorAnswers } from '../estimator/bases/observable.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { fieldDerivatives, initialConditionLoss, mse, pdeResidualLoss } from '../losses/index.ts'
 import { type FitPhase, Lambda, type Module, mlp, ReLU, Sequential, Tanh, type TrainState } from '../nn/index.ts'
 import {
@@ -268,6 +269,22 @@ function column(x: TensorLike): Tensor {
  * ```
  */
 export function physicsInformedOscillator(hyper: Partial<OscillatorPinnHyper> = {}): OscillatorPinnEstimator {
+  checkOptions('physicsInformedOscillator', hyper, {
+    horizon: 'number',
+    collocation: 'number',
+    physicsWeight: 'number',
+    initialWeight: 'number',
+    hidden: 'any',
+    activation: ['relu', 'tanh'],
+    steps: 'number',
+    polish: 'number',
+    optimiser: 'any',
+    learningRate: 'number',
+    frequency: 'number',
+    damping: 'number',
+    initialValue: 'number',
+    initialVelocity: 'number',
+  })
   const complete = (h: Partial<OscillatorPinnHyper>): OscillatorPinnHyper => ({
     ...OSCILLATOR_PINN_DEFAULTS,
     ...h,

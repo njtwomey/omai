@@ -12,6 +12,7 @@ import { type Json, OmaiError, range } from '../base/index.ts'
 import { type TabularData, xy } from '../data/index.ts'
 import { type ClassifierAnswers, type ObservableEstimator, observable } from '../estimator/bases/observable.ts'
 import { type LearnData, requireTargets, type Verbs, withDefaultScore } from '../estimator/estimator.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { crossEntropy } from '../losses/index.ts'
 import { fit, type Module, mlp, type Params } from '../nn/index.ts'
 import { type GradientTransformation, optimisers } from '../optim/index.ts'
@@ -502,6 +503,21 @@ function tasksOf(data: LearnData, h: ContinualHyper, key: Key): ContinualTask[] 
  * ```
  */
 export function continualClassifier(hyper: Partial<ContinualHyper> = {}): ContinualClassifier {
+  checkOptions('continualClassifier', hyper, {
+    strategy: ['plain', 'rehearsal', 'ewc'],
+    shift: ['permuted', 'classes'],
+    tasks: 'number',
+    hidden: 'any',
+    steps: 'number',
+    batchSize: 'number',
+    optimiser: 'any',
+    learningRate: 'number',
+    memory: 'number',
+    lambda: 'number',
+    fisherRows: 'number',
+    every: 'number',
+    testFraction: 'number',
+  })
   const complete = (h: Partial<ContinualHyper>): ContinualHyper => ({
     ...CONTINUAL_DEFAULTS,
     ...h,

@@ -13,6 +13,7 @@ import { valueAndGrad } from '../autodiff/index.ts'
 import { type Json, OmaiError } from '../base/index.ts'
 import { type ObservableEstimator, observable } from '../estimator/bases/observable.ts'
 import { type LearnData, requireTargets, type Verbs } from '../estimator/estimator.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { fromAdjacency, type LinkExamples, splitEdges } from '../graph/index.ts'
 import { rocAucScore } from '../metrics/index.ts'
 import { GCNConv, type Params, relu } from '../nn/index.ts'
@@ -565,6 +566,15 @@ function autoencoder<H extends GraphAutoencoderHyper, F>(
  * ```
  */
 export function graphAutoencoder(hyper: Partial<GraphAutoencoderHyper> = {}): GraphAutoencoder {
+  checkOptions('graphAutoencoder', hyper, {
+    hidden: 'number',
+    latent: 'number',
+    steps: 'number',
+    optimiser: 'any',
+    learningRate: 'number',
+    negatives: ['all', 'sampled'],
+    validationFraction: 'number',
+  })
   return autoencoder<GraphAutoencoderHyper, GraphAutoencoderFitChannels>(
     'graphAutoencoder',
     false,
@@ -596,6 +606,16 @@ export function graphAutoencoder(hyper: Partial<GraphAutoencoderHyper> = {}): Gr
 export function variationalGraphAutoencoder(
   hyper: Partial<VariationalGraphAutoencoderHyper> = {},
 ): VariationalGraphAutoencoder {
+  checkOptions('variationalGraphAutoencoder', hyper, {
+    beta: 'number',
+    hidden: 'number',
+    latent: 'number',
+    steps: 'number',
+    optimiser: 'any',
+    learningRate: 'number',
+    negatives: ['all', 'sampled'],
+    validationFraction: 'number',
+  })
   return autoencoder<VariationalGraphAutoencoderHyper, VariationalGraphAutoencoderFitChannels>(
     'variationalGraphAutoencoder',
     true,

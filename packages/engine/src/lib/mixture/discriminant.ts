@@ -412,4 +412,13 @@ export const mixtureDiscriminant: EstimatorFactory<MixtureDiscriminantEstimator>
       }
     },
   }),
+  {
+    subclasses: 'number',
+    covariance: ['pooled', 'class', 'subclass'],
+    regCovar: 'number',
+    tol: 'number',
+    maxIter: 'number',
+    nInit: 'number',
+    init: 'any',
+  },
 )

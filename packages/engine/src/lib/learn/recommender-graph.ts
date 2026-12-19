@@ -15,6 +15,7 @@ import {
   observable,
 } from '../estimator/bases/observable.ts'
 import type { LearnData } from '../estimator/estimator.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { bpr } from '../losses/index.ts'
 import { gcnNorm } from '../nn/index.ts'
 import { fromCoo, spmm } from '../numerics/sparse/index.ts'
@@ -373,6 +374,14 @@ export type LightGcnRecommender = ObservableEstimator<
  * ```
  */
 export function lightGcnRecommender(hyper: Partial<LightGcnHyper> = {}): LightGcnRecommender {
+  checkOptions('learn/light-gcn-recommender', hyper, {
+    rank: 'number',
+    layers: 'number',
+    lambda: 'number',
+    learningRate: 'number',
+    epochs: 'number',
+    optimiser: 'any',
+  })
   const defaults: LightGcnHyper = {
     rank: 32,
     layers: 3,

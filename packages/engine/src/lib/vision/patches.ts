@@ -15,6 +15,7 @@ import {
   observableEstimator,
   type TransformerAnswers,
 } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { type Graph, graph as makeGraph } from '../graph/index.ts'
 import { foldIn, type Key, randint } from '../random/index.ts'
 import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
@@ -271,6 +272,7 @@ interface ExtractedPatches {
  * ```
  */
 export function patchExtractor(hyper: PatchExtractorHyper = {}): PatchExtractorEstimator {
+  checkOptions('patch-extractor', hyper, { patchSize: 'any', maxPatches: 'number' })
   return observableEstimator<
     PatchExtractorHyper,
     PatchExtractorParams,

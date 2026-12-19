@@ -12,6 +12,7 @@ import { OmaiError, range } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
 import type { RegressorAnswers, TransformerAnswers } from '../estimator/bases/observable.ts'
 import type { LearnData } from '../estimator/estimator.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { gaussianKl, vectorQuantise } from '../losses/index.ts'
 import { type ApplyContext, Module, type Params, type Sequential, type TrainState } from '../nn/index.ts'
 import {
@@ -210,6 +211,21 @@ export type VaeEstimator = ObservableTrainerEstimator<
  * ```
  */
 export function variationalAutoencoder(hyper: Partial<VaeHyper> = {}): VaeEstimator {
+  checkOptions('variationalAutoencoder', hyper, {
+    latent: 'number',
+    beta: 'number',
+    outputNoise: 'number',
+    hidden: 'any',
+    activation: ['relu', 'tanh', 'logistic'],
+    optimiser: 'any',
+    learningRate: 'number',
+    schedule: 'any',
+    epochs: 'number',
+    steps: 'number',
+    batchSize: 'number',
+    validationFraction: 'number',
+    clipNorm: 'number',
+  })
   const complete = (h: Partial<VaeHyper>): VaeHyper => ({
     ...VAE_DEFAULTS,
     ...h,
@@ -495,6 +511,23 @@ const quantised = (model: VqNetwork, state: State, x: TensorLike): ReturnType<ty
  * ```
  */
 export function vectorQuantisedAutoencoder(hyper: Partial<VqVaeHyper> = {}): VqVaeEstimator {
+  checkOptions('vectorQuantisedAutoencoder', hyper, {
+    codes: 'number',
+    slots: 'number',
+    codeWidth: 'number',
+    commitment: 'number',
+    start: ['uniform', 'data'],
+    hidden: 'any',
+    activation: ['relu', 'tanh', 'logistic'],
+    optimiser: 'any',
+    learningRate: 'number',
+    schedule: 'any',
+    epochs: 'number',
+    steps: 'number',
+    batchSize: 'number',
+    validationFraction: 'number',
+    clipNorm: 'number',
+  })
   const complete = (h: Partial<VqVaeHyper>): VqVaeHyper => ({
     ...VQ_VAE_DEFAULTS,
     ...h,

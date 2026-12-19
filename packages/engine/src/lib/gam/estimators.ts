@@ -431,6 +431,19 @@ export const gam: EstimatorFactory<
   observable<GamHyper, GamState, GamParams, GamVerbs, string, RegressorAnswers, GamFitChannels, GamPredictChannels>(
     particular('regressor', regressorChain),
   ),
+  {
+    terms: 'any',
+    family: 'any',
+    link: 'any',
+    method: ['fixed', 'gcv', 'ubre', 'reml', 'ml'],
+    iteration: ['performance', 'outer'],
+    sp: 'any',
+    gamma: 'number',
+    scale: 'number',
+    maxIter: 'number',
+    tol: 'number',
+    solver: 'any',
+  },
 )
 
 /**
@@ -462,4 +475,17 @@ export const gamClassifier: EstimatorFactory<
   observable<GamHyper, GamState, GamParams, GamVerbs, string, ClassifierAnswers, GamFitChannels, GamPredictChannels>(
     particular('classifier', classifierChain),
   ),
+  {
+    terms: 'any',
+    family: 'any',
+    link: 'any',
+    method: ['fixed', 'gcv', 'ubre', 'reml', 'ml'],
+    iteration: ['performance', 'outer'],
+    sp: 'any',
+    gamma: 'number',
+    scale: 'number',
+    maxIter: 'number',
+    tol: 'number',
+    solver: 'any',
+  },
 )

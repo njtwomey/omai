@@ -24,6 +24,7 @@ import {
   type Verbs,
   type WrittenChoices,
 } from '../../estimator/index.ts'
+import { checkOptions } from '../../estimator/options.ts'
 import { bool, choice, dict, int, real } from '../../space/index.ts'
 import {
   add,
@@ -540,6 +541,12 @@ function estimatorOf<FC, C>(base: Base, h: HmmTaggerHyper): HmmTaggerEstimator<F
  * ```
  */
 export function hmmTagger(hyper: Partial<HmmTaggerHyper> = {}): HmmTaggerEstimator {
+  checkOptions('pgm/hmmTagger', hyper, {
+    transitions: 'boolean',
+    alpha: 'number',
+    unknown: ['smooth', 'shape'],
+    rare: 'number',
+  })
   const full = { ...defaults, ...hyper }
   return estimatorOf(baseOf(full), full)
 }

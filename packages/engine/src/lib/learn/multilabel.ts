@@ -9,6 +9,7 @@
 import { type Json, OmaiError } from '../base/index.ts'
 import { type Chain, type ObservableEstimator, observable } from '../estimator/bases/observable.ts'
 import { type Estimator, type Holding, holding, type LearnData } from '../estimator/estimator.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { matrixView, takeData } from '../estimator/validation.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import { matrix, type StagedState, stagedAlgorithm } from './_staged.ts'
@@ -39,11 +40,9 @@ import {
  * toArray(f.predict([[0.4], [10.6]])) // => [[1, 0], [1, 1]]
  * ```
  */
-export function binaryRelevance<E extends Estimator>({
-  estimator,
-}: {
-  readonly estimator: E
-}): Holding<OutputsEstimator, E> {
+export function binaryRelevance<E extends Estimator>(options: { readonly estimator: E }): Holding<OutputsEstimator, E> {
+  checkOptions('binary-relevance', options, { estimator: 'any' })
+  const { estimator } = options
   return independentOutputs('binary-relevance', estimator, 'classification')
 }
 
@@ -75,6 +74,11 @@ export function classifierChain<E extends Estimator>({
   OutputsEstimator,
   E
 > {
+  checkOptions(
+    'classifier-chain',
+    { ...options, estimator },
+    { order: 'any', chainMethod: ['predict', 'predict_proba', 'decision_function'], estimator: 'any' },
+  )
   return outputChain('classifier-chain', estimator, 'classification', options)
 }
 
@@ -246,6 +250,11 @@ export function labelPowerset<E extends Estimator>({
   LabelPowersetEstimator,
   E
 > {
+  checkOptions(
+    'label-powerset',
+    { ...options, estimator },
+    { minCount: 'number', reintroduce: 'number', estimator: 'any' },
+  )
   const hyper: LabelPowersetHyper = {
     estimator,
     minCount: options.minCount ?? 1,

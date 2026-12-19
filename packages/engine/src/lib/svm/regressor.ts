@@ -318,6 +318,21 @@ export const svr: EstimatorFactory<
         }),
       }) as unknown as Contract<SvrState, SvmPath | 'solver/pair'>,
   }),
+  {
+    form: ['nu', 'epsilon'],
+    C: 'number',
+    epsilon: 'number',
+    nu: 'number',
+    kernel: 'any',
+    gamma: 'any',
+    degree: 'number',
+    coef0: 'number',
+    tol: 'number',
+    selection: ['second-order', 'first-order'],
+    maxIter: 'number',
+    loss: ['epsilonInsensitive', 'squaredEpsilonInsensitive'],
+    solver: 'any',
+  },
 )
 
 /**
@@ -342,4 +357,18 @@ export const nuSvr: EstimatorFactory<
     RegressorAnswers,
     SvmPath | 'solver/pair'
   >
-> = estimatorFactory(svr({ form: 'nu' }))
+> = estimatorFactory(svr({ form: 'nu' }), {
+  form: ['nu', 'epsilon'],
+  C: 'number',
+  epsilon: 'number',
+  nu: 'number',
+  kernel: 'any',
+  gamma: 'any',
+  degree: 'number',
+  coef0: 'number',
+  tol: 'number',
+  selection: ['second-order', 'first-order'],
+  maxIter: 'number',
+  loss: ['epsilonInsensitive', 'squaredEpsilonInsensitive'],
+  solver: 'any',
+})

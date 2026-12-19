@@ -510,6 +510,29 @@ function bayesByBackpropTrainer<A, F>(kind: 'regressor' | 'classifier'): BayesBy
  */
 export const bayesByBackpropRegressor: EstimatorFactory<BayesByBackpropEstimator> = estimatorFactory(
   bayesByBackpropTrainer('regressor'),
+  {
+    hidden: 'any',
+    activation: ['relu', 'tanh', 'gelu', 'silu'],
+    estimator: 'any',
+    priorScale: 'number',
+    initialScale: 'number',
+    parameterisation: ['log', 'softplus'],
+    noise: 'number',
+    initialNoise: 'number',
+    klWeight: 'number',
+    klWarmup: 'number',
+    predictSamples: 'number',
+    optimiser: 'any',
+    learningRate: 'number',
+    schedule: 'any',
+    epochs: 'number',
+    steps: 'number',
+    batchSize: 'number',
+    clipNorm: 'number',
+    probeDraws: 'number',
+    gridPoints: 'number',
+    gridDraws: 'number',
+  },
 )
 
 /**
@@ -526,4 +549,27 @@ export const bayesByBackpropRegressor: EstimatorFactory<BayesByBackpropEstimator
  */
 export const bayesByBackpropClassifier: EstimatorFactory<BayesByBackpropClassifierEstimator> = estimatorFactory(
   bayesByBackpropTrainer('classifier'),
+  {
+    hidden: 'any',
+    activation: ['relu', 'tanh', 'gelu', 'silu'],
+    estimator: 'any',
+    priorScale: 'number',
+    initialScale: 'number',
+    parameterisation: ['log', 'softplus'],
+    noise: 'number',
+    initialNoise: 'number',
+    klWeight: 'number',
+    klWarmup: 'number',
+    predictSamples: 'number',
+    optimiser: 'any',
+    learningRate: 'number',
+    schedule: 'any',
+    epochs: 'number',
+    steps: 'number',
+    batchSize: 'number',
+    clipNorm: 'number',
+    probeDraws: 'number',
+    gridPoints: 'number',
+    gridDraws: 'number',
+  },
 )

@@ -468,4 +468,5 @@ export const kernelRidge: EstimatorFactory<
     chain: ridgeChain,
     verbs: verbsOf,
   }),
+  { alpha: 'number', kernel: 'any', gamma: 'any', degree: 'number', coef0: 'number' },
 )

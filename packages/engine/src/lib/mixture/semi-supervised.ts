@@ -295,4 +295,11 @@ export const semiSupervisedMixture: EstimatorFactory<SemiSupervisedMixtureEstima
       transduction: p.transduction,
     }),
   }),
+  {
+    covarianceType: ['full', 'tied', 'diag', 'spherical'],
+    regCovar: 'number',
+    unlabelledWeight: 'number',
+    tol: 'number',
+    maxIter: 'number',
+  },
 )

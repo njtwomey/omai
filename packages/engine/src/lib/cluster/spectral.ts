@@ -268,4 +268,11 @@ export const spectralClustering: EstimatorFactory<
     chain: (p) => nearestChain(p.data, p.labels, Number.POSITIVE_INFINITY, 'euclidean', p.data[0]?.length ?? 0),
     verbs: (_p, _h, chain) => predictVerbs(chain),
   }),
+  {
+    nClusters: 'number',
+    affinity: ['rbf', 'nearest_neighbors'],
+    nNeighbors: 'number',
+    gamma: 'number',
+    nInit: 'number',
+  },
 )

@@ -118,7 +118,9 @@ describe('decision tree estimators', () => {
     const y = [0, 1, 0, 1]
     const heavy = decisionTreeClassifier({ maxDepth: 1 }).fit({ x, y, weights: [1, 1, 1, 100] })
     expect(heavy.params.weightedNSamples[0]).toBe(103)
-    expect(() => decisionTreeClassifier({ criterion: 'poisson' as never }).fit({ x, y })).toThrow(/does not suit/)
+    expect(() => decisionTreeClassifier({ criterion: 'poisson' as never }).fit({ x, y })).toThrow(
+      /option 'criterion' takes one of 'gini', 'entropy', 'log_loss', 'gain_ratio', got "poisson"/,
+    )
   })
 
   it('serialises: parameters survive JSON and revive into the same predictions', () => {

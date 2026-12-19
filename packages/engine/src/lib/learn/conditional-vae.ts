@@ -12,6 +12,7 @@ import { type Json, OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
 import type { RegressorAnswers, TransformerAnswers } from '../estimator/bases/observable.ts'
 import type { LearnData } from '../estimator/estimator.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { gaussianKl } from '../losses/index.ts'
 import { type ApplyContext, Module, type Params, Sequential, type TrainState } from '../nn/index.ts'
 import {
@@ -445,6 +446,22 @@ export type CvaeEstimator = ObservableTrainerEstimator<
  * ```
  */
 export function conditionalVariationalAutoencoder(hyper: Partial<CvaeHyper> = {}): CvaeEstimator {
+  checkOptions('conditionalVariationalAutoencoder', hyper, {
+    probeDraws: 'number',
+    latent: 'number',
+    beta: 'number',
+    outputNoise: 'number',
+    hidden: 'any',
+    activation: ['relu', 'tanh', 'logistic'],
+    optimiser: 'any',
+    learningRate: 'number',
+    schedule: 'any',
+    epochs: 'number',
+    steps: 'number',
+    batchSize: 'number',
+    validationFraction: 'number',
+    clipNorm: 'number',
+  })
   const complete = (h: Partial<CvaeHyper>): CvaeHyper => ({
     ...CVAE_DEFAULTS,
     ...h,

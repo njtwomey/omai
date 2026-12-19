@@ -391,6 +391,7 @@ export const bayesianOnlineLinear: EstimatorFactory<
       return rest as typeof all
     },
   }),
+  { alpha: 'number', beta: 'number', intercept: 'boolean' },
 )
 
 // Fixed standard normal draws `[count, p]`: the same every call, so a drawn line moves only as the belief does.

@@ -13,6 +13,7 @@ import { type Json, OmaiError, range } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
 import { type ObservableEstimator, observable } from '../estimator/bases/observable.ts'
 import { type LearnData, requireTargets, type Verbs } from '../estimator/estimator.ts'
+import { checkOptions } from '../estimator/options.ts'
 import {
   classBalancedBatch,
   crossEntropy,
@@ -383,6 +384,18 @@ const hits = (logProbabilities: Value, truth: Tensor): Tensor =>
  * ```
  */
 export function fewShotNetwork(hyper: Partial<FewShotNetworkHyper> = {}): FewShotNetwork {
+  checkOptions('fewShotNetwork', hyper, {
+    method: 'any',
+    code: 'number',
+    hidden: 'any',
+    activation: ['relu', 'tanh'],
+    ways: 'number',
+    shots: 'number',
+    queries: 'number',
+    steps: 'number',
+    optimiser: 'any',
+    learningRate: 'number',
+  })
   const complete = (h: Partial<FewShotNetworkHyper>): FewShotNetworkHyper => {
     const all = { ...FEW_SHOT_NETWORK_DEFAULTS, ...h }
     return {

@@ -20,6 +20,7 @@ import {
   observable,
   type PredictChain,
 } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { foldIn, type Key, normal, subsample, uniformStream } from '../random/index.ts'
 import { bool, dict, int, real } from '../space/index.ts'
 import { type TensorLike, toFlat } from '../tensor/index.ts'
@@ -484,6 +485,13 @@ export type IsolationModel = ObservableEstimator<
  * ```
  */
 export function isolationForest(hyper: Partial<IsolationForestHyper> = {}): IsolationModel {
+  checkOptions('isolation-forest', hyper, {
+    nEstimators: 'number',
+    maxSamples: 'number',
+    contamination: 'any',
+    extended: 'boolean',
+    extensionLevel: 'number',
+  })
   const defaults: IsolationForestHyper = {
     nEstimators: hyper.nEstimators ?? 100,
     maxSamples: hyper.maxSamples ?? 256,
@@ -619,6 +627,12 @@ export function isolationForest(hyper: Partial<IsolationForestHyper> = {}): Isol
  * ```
  */
 export function extendedIsolationForest(hyper: Partial<Omit<IsolationForestHyper, 'extended'>> = {}): IsolationModel {
+  checkOptions('extended-isolation-forest', hyper, {
+    contamination: 'any',
+    nEstimators: 'number',
+    maxSamples: 'number',
+    extensionLevel: 'number',
+  })
   return isolationForest({ ...hyper, extended: true })
 }
 

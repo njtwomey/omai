@@ -704,4 +704,23 @@ export const latentDirichletAllocation: EstimatorFactory<
       }
     },
   }),
+  {
+    nComponents: 'number',
+    docTopicPrior: 'number',
+    topicWordPrior: 'number',
+    learningMethod: ['batch', 'online'],
+    learningDecay: 'number',
+    learningOffset: 'number',
+    maxIter: 'number',
+    batchSize: 'number',
+    evaluateEvery: 'number',
+    perpTol: 'number',
+    meanChangeTol: 'number',
+    maxDocUpdateIter: 'number',
+    totalSamples: 'number',
+    componentsInit: 'any',
+    docInit: ['random', 'constant'],
+    evaluate: ['step', 'epoch'],
+    vocabulary: 'any',
+  },
 )

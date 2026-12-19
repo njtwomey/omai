@@ -9,6 +9,7 @@ import { valueAndGrad } from '../autodiff/index.ts'
 import { type Json, OmaiError } from '../base/index.ts'
 import { type ClassifierAnswers, type ObservableEstimator, observable } from '../estimator/bases/observable.ts'
 import { type LearnData, requireTargets, type Verbs } from '../estimator/estimator.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { crossEntropy } from '../losses/index.ts'
 import { GCNConv, type Params, relu } from '../nn/index.ts'
 import { applyUpdates, type GradientTransformation, optimisers } from '../optim/index.ts'
@@ -265,6 +266,14 @@ const widthsOf = (n: number, k: number, h: GcnHyper): number[] => [
  * ```
  */
 export function gcnClassifier(hyper: Partial<GcnHyper> = {}): GcnClassifier {
+  checkOptions('gcnClassifier', hyper, {
+    layers: 'number',
+    hidden: 'number',
+    activation: ['relu', 'tanh'],
+    steps: 'number',
+    optimiser: 'any',
+    learningRate: 'number',
+  })
   const complete = (h: Partial<GcnHyper>): GcnHyper => ({
     ...GCN_DEFAULTS,
     ...h,

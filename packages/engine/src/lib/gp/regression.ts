@@ -570,6 +570,17 @@ export const gpRegression: EstimatorFactory<
       })
     },
   }),
+  {
+    kernel: 'any',
+    alpha: 'number',
+    normalizeY: 'boolean',
+    optimise: 'boolean',
+    restarts: 'number',
+    bounds: 'any',
+    gradTol: 'number',
+    maxIter: 'number',
+    solver: 'any',
+  },
 )
 
 import { key as keyOf } from '../random/index.ts'

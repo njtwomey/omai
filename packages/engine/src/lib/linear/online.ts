@@ -20,6 +20,7 @@ import {
   rowsOf,
   targetVector,
 } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import {
   type Kernel,
   type PairwiseKernelMetric,
@@ -396,6 +397,12 @@ export function perceptron(
   MaybeLinearPredictChannels,
   LabelAnswers
 > {
+  checkOptions('perceptron', hyper, {
+    variant: ['plain', 'averaged', 'voted', 'pocket'],
+    maxEpochs: 'number',
+    shuffle: 'boolean',
+    fitIntercept: 'boolean',
+  })
   return observable<
     PerceptronHyper,
     PerceptronState,
@@ -625,6 +632,12 @@ export function kernelPerceptron(
   KernelPredictChannels,
   LabelAnswers
 > {
+  checkOptions('kernel-perceptron', hyper, {
+    kernel: 'any',
+    kernelOptions: 'any',
+    maxEpochs: 'number',
+    shuffle: 'boolean',
+  })
   return observable<
     KernelPerceptronHyper,
     KernelPerceptronState,
@@ -851,6 +864,14 @@ export function passiveAggressive(
   LinearPredictChannels,
   LabelAnswers
 > {
+  checkOptions('passive-aggressive', hyper, {
+    variant: ['pa', 'pa1', 'pa2'],
+    c: 'number',
+    epsilon: 'number',
+    maxEpochs: 'number',
+    shuffle: 'boolean',
+    fitIntercept: 'boolean',
+  })
   return observable<
     PassiveAggressiveHyper,
     PassiveAggressiveState,
@@ -926,6 +947,14 @@ export function passiveAggressiveRegressor(
   PassiveRegressorVerbs,
   PassiveAggressiveFitChannels
 > {
+  checkOptions('passive-aggressive-regressor', hyper, {
+    variant: ['pa', 'pa1', 'pa2'],
+    c: 'number',
+    epsilon: 'number',
+    maxEpochs: 'number',
+    shuffle: 'boolean',
+    fitIntercept: 'boolean',
+  })
   return observable<
     PassiveAggressiveHyper,
     PassiveAggressiveState,

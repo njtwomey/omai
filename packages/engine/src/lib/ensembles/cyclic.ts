@@ -16,6 +16,7 @@ import {
 } from '../estimator/bases/observable.ts'
 import type { FittedFacts, LearnData, Verbs } from '../estimator/estimator.ts'
 import { withDefaultScore } from '../estimator/estimator.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { columnOf, encodeLabels, matrixView, targetVector } from '../estimator/validation.ts'
 import { dict, int, real, type SpaceValue } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
@@ -577,6 +578,16 @@ function ebmEstimator(name: string, classifier: boolean, options: ExplainableBoo
  * ```
  */
 export function explainableBoostingRegressor(options: Omit<ExplainableBoostingOptions, 'task'> = {}): EbmEstimator {
+  checkOptions('explainable-boosting-regressor', options, {
+    learningRate: 'number',
+    bins: 'number',
+    rounds: 'number',
+    loss: 'any',
+    interactions: 'number',
+    pairBins: 'number',
+    binning: 'any',
+    pairRounds: 'number',
+  })
   return ebmEstimator('explainable-boosting-regressor', false, options)
 }
 
@@ -600,5 +611,15 @@ export function explainableBoostingRegressor(options: Omit<ExplainableBoostingOp
 export function explainableBoostingClassifier(
   options: Omit<ExplainableBoostingOptions, 'task'> = {},
 ): EbmClassifierEstimator {
+  checkOptions('explainable-boosting-classifier', options, {
+    learningRate: 'number',
+    bins: 'number',
+    rounds: 'number',
+    loss: 'any',
+    interactions: 'number',
+    pairBins: 'number',
+    binning: 'any',
+    pairRounds: 'number',
+  })
   return ebmEstimator('explainable-boosting-classifier', true, options) as EbmClassifierEstimator
 }

@@ -34,6 +34,7 @@ import {
   type Verbs,
   type WrittenChoices,
 } from '../../estimator/index.ts'
+import { checkOptions } from '../../estimator/options.ts'
 import type { Exposition } from '../../exposition/index.ts'
 import {
   familySolvers,
@@ -945,6 +946,49 @@ interface ObservedCrf<C> {
  * ```
  */
 export function crf<I = CrfSequence>(hyper: Partial<CrfHyper<I>> = {}): CrfEstimator<I> {
+  checkOptions('pgm/crf', hyper, {
+    features: 'any',
+    algorithm: [
+      'gradient',
+      'lbfgs',
+      'newton',
+      'pa',
+      'owlqn',
+      'averaged',
+      'subgradient',
+      'l2sgd',
+      'ap',
+      'arow',
+      'perceptron',
+      'passive-aggressive',
+      'bcfw',
+      'one-slack',
+      'n-slack',
+      'gradientDescent',
+      'conjugateGradient',
+      'bfgs',
+      'coordinateDescent',
+    ],
+    solver: 'any',
+    c1: 'number',
+    c2: 'number',
+    maxIterations: 'number',
+    minFreq: 'number',
+    minAttributeFrequency: 'number',
+    allPossibleStates: 'boolean',
+    allPossibleTransitions: 'boolean',
+    transitions: 'boolean',
+    epsilon: 'number',
+    delta: 'number',
+    period: 'number',
+    c: 'number',
+    variance: 'number',
+    gamma: 'number',
+    labels: 'any',
+    decoder: 'any',
+    constraints: 'any',
+    verbose: 'boolean',
+  })
   const full: CrfHyper<I> = { ...(defaults as CrfHyper<I>), ...hyper }
   return estimatorOf(baseOf(full), full)
 }

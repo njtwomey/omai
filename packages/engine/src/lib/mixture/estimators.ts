@@ -235,6 +235,15 @@ export const gaussianMixture: EstimatorFactory<
     },
     verbs: (p, _h, chain) => gaussianMixtureVerbs(p, chain),
   }),
+  {
+    nComponents: 'number',
+    covarianceType: ['full', 'tied', 'diag', 'spherical'],
+    tol: 'number',
+    regCovar: 'number',
+    maxIter: 'number',
+    nInit: 'number',
+    init: 'any',
+  },
 )
 
 /** The variational posterior as plain data (the fields of `VariationalPosterior`, as a type with the shape JSON needs). */
@@ -382,4 +391,17 @@ export const bayesianGaussianMixture: EstimatorFactory<
     }),
     verbs: (p, _h, chain) => bayesianMixtureVerbs(p, chain),
   }),
+  {
+    nComponents: 'number',
+    covarianceType: ['full', 'tied', 'diag', 'spherical'],
+    weightPrior: ['dirichlet_distribution', 'dirichlet_process'],
+    weightConcentrationPrior: 'number',
+    meanPrecisionPrior: 'number',
+    degreesOfFreedomPrior: 'number',
+    tol: 'number',
+    regCovar: 'number',
+    maxIter: 'number',
+    nInit: 'number',
+    init: ['kmeans', 'random'],
+  },
 )

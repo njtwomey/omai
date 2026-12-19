@@ -18,6 +18,7 @@ import {
   type RegressorAnswers,
   withDefaultScore,
 } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { matrixView, takeData, targetVector } from '../estimator/validation.ts'
 import { dict, int, real } from '../space/index.ts'
 import { median, type RansacModel, type RansacState, ransacAlgorithm } from '../stats/index.ts'
@@ -148,6 +149,13 @@ export function ransacRegressor<E extends Estimator = Estimator>(
   E,
   'estimator'
 > {
+  checkOptions('ransac-regressor', hyper, {
+    estimator: 'any',
+    minSamples: 'number',
+    residualThreshold: 'any',
+    maxTrials: 'number',
+    stopProbability: 'number',
+  })
   return holding(
     observable<
       RansacRegressorHyper,

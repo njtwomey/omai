@@ -11,6 +11,7 @@
 import { OmaiError, range } from '../base/index.ts'
 import type { RegressorAnswers, TransformerAnswers } from '../estimator/bases/observable.ts'
 import type { LearnData } from '../estimator/estimator.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { mse } from '../losses/index.ts'
 import {
   Dropout,
@@ -277,6 +278,23 @@ const withDefaults = (hyper: Partial<AutoencoderHyper>): AutoencoderHyper => ({
  * ```
  */
 export function autoencoder(hyper: Partial<AutoencoderHyper> = {}): AutoencoderEstimator {
+  checkOptions('autoencoder', hyper, {
+    code: 'number',
+    hidden: 'any',
+    activation: ['relu', 'tanh', 'logistic', 'identity'],
+    noise: 'number',
+    masking: 'number',
+    solver: ['gradient', 'lbfgs'],
+    optimiser: 'any',
+    learningRate: 'number',
+    schedule: 'any',
+    epochs: 'number',
+    steps: 'number',
+    batchSize: 'number',
+    tol: 'number',
+    validationFraction: 'number',
+    clipNorm: 'number',
+  })
   return observableTrainer<
     AutoencoderHyper,
     AutoencoderPath,

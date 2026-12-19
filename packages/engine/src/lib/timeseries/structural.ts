@@ -16,6 +16,7 @@ import {
   type ObservableEstimator,
   observable,
 } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { blockDiag } from '../numerics/linalg/index.ts'
 import { type SolverStepChannels, smoothSolverConfig, smoothSolvers, solverStepChannels } from '../optim/index.ts'
 import { choice, dict, int, type SpaceValue } from '../space/index.ts'
@@ -596,6 +597,14 @@ function structuralVerb(p: StructuralForecasterParams, horizon: number, options:
  * ```
  */
 export function structuralForecaster(hyper: Partial<StructuralForecasterHyper> = {}): StructuralForecaster {
+  checkOptions('timeseries/structural-forecaster', hyper, {
+    trend: ['smooth', 'level', 'local-linear'],
+    seasonal: ['none', 'dummy', 'trigonometric'],
+    period: 'number',
+    harmonics: 'number',
+    solver: 'any',
+    maxIterations: 'number',
+  })
   const defaults: StructuralForecasterHyper = {
     trend: 'local-linear',
     seasonal: 'none',

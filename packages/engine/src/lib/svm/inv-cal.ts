@@ -320,4 +320,16 @@ export const invCal: EstimatorFactory<
         }),
       }) as unknown as Contract<RegressionRun, SvmPath | 'solver/pair'>,
   }),
+  {
+    C: 'number',
+    epsilon: 'number',
+    clip: 'number',
+    kernel: 'any',
+    gamma: 'any',
+    degree: 'number',
+    coef0: 'number',
+    tol: 'number',
+    selection: ['second-order', 'first-order'],
+    maxIter: 'number',
+  },
 )

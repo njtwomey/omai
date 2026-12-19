@@ -15,6 +15,7 @@ import {
 } from '../estimator/bases/observable.ts'
 import { type ObservableDirectEstimator, observableEstimator } from '../estimator/bases/observable-direct.ts'
 import type { Fitted, LearnData } from '../estimator/estimator.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { inv } from '../numerics/linalg/index.ts'
 import { type LassoCoordinateDescentGramState, lassoCoordinateDescentGramAlgorithm } from '../optim/index.ts'
 import { dict, int, real } from '../space/index.ts'
@@ -130,6 +131,7 @@ export type EaseRecommender = ObservableDirectEstimator<
  * ```
  */
 export function easeRecommender(hyper: Partial<EaseHyper> = {}): EaseRecommender {
+  checkOptions('learn/ease-recommender', hyper, { lambda: 'number' })
   const defaults: EaseHyper = { lambda: 100 }
   return observableEstimator<EaseHyper, ItemWeightParams, RecommenderVerbs, NoAnswers, EaseFitChannels, NoChannels>(
     {
@@ -342,6 +344,7 @@ export type SlimRecommender = ObservableEstimator<
  * ```
  */
 export function slimRecommender(hyper: Partial<SlimHyper> = {}): SlimRecommender {
+  checkOptions('learn/slim-recommender', hyper, { l1: 'number', l2: 'number', maxSweeps: 'number', tol: 'number' })
   const defaults: SlimHyper = { l1: 0.5, l2: 300, maxSweeps: 100, tol: 1e-4 }
   const problem = (data: LearnData) => logOf(data, 'slimRecommender')
   return observable<

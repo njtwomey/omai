@@ -20,6 +20,7 @@ import {
   sampleWeightsOf,
   withDefaultScore,
 } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import type { CoefficientTable, Exposition } from '../exposition/index.ts'
 import { dpotrf, dpotrs } from '../numerics/linalg/index.ts'
 import { analyticObjective, type SmoothProblem, smoothSolvers, solverRecordChannels } from '../optim/index.ts'
@@ -507,6 +508,13 @@ export function multinomial(
   MultinomialFitChannels,
   ClassScorePredictChannels
 > {
+  checkOptions('multinomial', hyper, {
+    alpha: 'number',
+    fitIntercept: 'boolean',
+    tol: 'number',
+    maxIter: 'number',
+    solver: 'any',
+  })
   return observable<
     MultinomialHyper,
     MultinomialState,

@@ -12,6 +12,7 @@ import { valueAndGrad } from '../autodiff/index.ts'
 import { type Json, OmaiError, range } from '../base/index.ts'
 import { type ObservableEstimator, observable } from '../estimator/bases/observable.ts'
 import { type LearnData, requireTargets, type Verbs } from '../estimator/estimator.ts'
+import { checkOptions } from '../estimator/options.ts'
 import {
   classBalancedBatch,
   type MiningStrategy,
@@ -368,6 +369,18 @@ const meanWhere = (d: Value, mask: Value): number =>
  * ```
  */
 export function metricEncoder(hyper: Partial<MetricEncoderHyper> = {}): MetricEncoder {
+  checkOptions('metricEncoder', hyper, {
+    loss: 'any',
+    code: 'number',
+    hidden: 'any',
+    activation: ['relu', 'tanh'],
+    normalise: 'boolean',
+    classesPerBatch: 'number',
+    perClass: 'number',
+    steps: 'number',
+    optimiser: 'any',
+    learningRate: 'number',
+  })
   const complete = (h: Partial<MetricEncoderHyper>): MetricEncoderHyper => {
     const all = { ...METRIC_ENCODER_DEFAULTS, ...h }
     return {

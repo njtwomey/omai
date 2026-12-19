@@ -26,6 +26,7 @@ import {
   requireTargets,
   requireVerb,
 } from '../estimator/estimator.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { fromView, type MatrixView, matrixView, takeColumns, takeData, takeRows } from '../estimator/validation.ts'
 import { type KernelChoice, kernelMatrix, kernelSpace, type ResolvedKernel, resolveKernel } from '../kernels/index.ts'
 import { dgemm, solve } from '../numerics/linalg/index.ts'
@@ -487,6 +488,18 @@ export function selfTraining<E extends Estimator>({
   E,
   'estimator'
 > {
+  checkOptions(
+    'self-training',
+    { ...hyper, estimator: base },
+    {
+      threshold: 'number',
+      criterion: ['threshold', 'k_best', 'k_best_per_class'],
+      maxIterations: 'number',
+      kBest: 'number',
+      fullConfidence: 'boolean',
+      estimator: 'any',
+    },
+  )
   const h: SelfTrainingHyper = { estimator: base, ...SELF_DEFAULTS, ...hyper }
   return holding(
     observable<
@@ -838,6 +851,19 @@ export function coTraining<E extends Estimator>({
   E,
   'estimator'
 > {
+  checkOptions(
+    'co-training',
+    { ...hyper, estimator: base },
+    {
+      threshold: 'number',
+      maxRounds: 'number',
+      viewA: 'any',
+      viewB: 'any',
+      growth: 'number',
+      pool: 'number',
+      estimator: 'any',
+    },
+  )
   const h: CoTrainingHyper = { estimator: base, ...CO_DEFAULTS, ...hyper }
   return holding(
     observable<
@@ -1164,6 +1190,7 @@ export function triTraining<E extends Estimator>({
   E,
   'estimator'
 > {
+  checkOptions('tri-training', { ...hyper, estimator: base }, { maxRounds: 'number', estimator: 'any' })
   const h: TriTrainingHyper = { estimator: base, maxRounds: 30, ...hyper }
   return holding(
     observable<
@@ -1592,6 +1619,14 @@ export type GraphLabelEstimator = ObservableEstimator<
  * ```
  */
 export function labelPropagation(hyper: Partial<GraphLabelHyper> = {}): GraphLabelEstimator {
+  checkOptions('label-propagation', hyper, {
+    kernel: ['rbf', 'knn', 'precomputed'],
+    gamma: 'number',
+    nNeighbors: 'number',
+    alpha: 'number',
+    maxIterations: 'number',
+    tol: 'number',
+  })
   return graphEstimator(
     'propagation',
     { kernel: 'rbf', gamma: 20, nNeighbors: 7, alpha: 0.2, maxIterations: 1000, tol: 1e-3 },
@@ -1615,6 +1650,14 @@ export function labelPropagation(hyper: Partial<GraphLabelHyper> = {}): GraphLab
  * ```
  */
 export function labelSpreading(hyper: Partial<GraphLabelHyper> = {}): GraphLabelEstimator {
+  checkOptions('label-spreading', hyper, {
+    kernel: ['rbf', 'knn', 'precomputed'],
+    gamma: 'number',
+    nNeighbors: 'number',
+    alpha: 'number',
+    maxIterations: 'number',
+    tol: 'number',
+  })
   return graphEstimator(
     'spreading',
     { kernel: 'rbf', gamma: 20, nNeighbors: 7, alpha: 0.2, maxIterations: 30, tol: 1e-3 },
@@ -2081,6 +2124,17 @@ export type LaplacianRlsEstimator = ObservableEstimator<
  * ```
  */
 export function laplacianRlsClassifier(hyper: Partial<LaplacianRlsHyper> = {}): LaplacianRlsEstimator {
+  checkOptions('laplacian-rls-classifier', hyper, {
+    gammaA: 'number',
+    gammaI: 'number',
+    nNeighbors: 'number',
+    graphGamma: 'number',
+    normalised: 'boolean',
+    kernel: 'any',
+    gamma: 'any',
+    degree: 'number',
+    coef0: 'number',
+  })
   return laplacianRls('classification', hyper)
 }
 
@@ -2101,6 +2155,17 @@ export function laplacianRlsClassifier(hyper: Partial<LaplacianRlsHyper> = {}): 
  * ```
  */
 export function laplacianRlsRegressor(hyper: Partial<LaplacianRlsHyper> = {}): LaplacianRlsEstimator {
+  checkOptions('laplacian-rls-regressor', hyper, {
+    gammaA: 'number',
+    gammaI: 'number',
+    nNeighbors: 'number',
+    graphGamma: 'number',
+    normalised: 'boolean',
+    kernel: 'any',
+    gamma: 'any',
+    degree: 'number',
+    coef0: 'number',
+  })
   return laplacianRls('regression', hyper)
 }
 
@@ -2341,6 +2406,17 @@ export function s3vm<E extends Estimator>({
   estimator: base,
   ...hyper
 }: Partial<Omit<S3vmHyper, 'estimator'>> & { readonly estimator: E }): Holding<S3vmEstimator, E, 'estimator'> {
+  checkOptions(
+    's3vm',
+    { ...hyper, estimator: base },
+    {
+      maxIterations: 'number',
+      unlabelledWeight: 'number',
+      startWeight: 'number',
+      positiveFraction: 'number',
+      estimator: 'any',
+    },
+  )
   const h: S3vmHyper = {
     estimator: base,
     unlabelledWeight: 1,
@@ -2497,6 +2573,7 @@ function entropyProblem(data: LearnData, who: string) {
  * ```
  */
 export function entropyMinimisation(hyper: Partial<EntropyMinimisationHyper> = {}): EntropyMinimisationEstimator {
+  checkOptions('entropy-minimisation', hyper, { lambda: 'number', l2: 'number', maxIterations: 'number' })
   const h: EntropyMinimisationHyper = { lambda: 1, l2: 0.01, maxIterations: 300, ...hyper }
   const who = 'entropyMinimisation'
   return observable<

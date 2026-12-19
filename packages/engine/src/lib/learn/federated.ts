@@ -11,6 +11,7 @@ import { resolveKey } from '../context/index.ts'
 import { type TabularData, xy } from '../data/index.ts'
 import { type ClassifierAnswers, type ObservableEstimator, observable } from '../estimator/bases/observable.ts'
 import { type LearnData, requireTargets, type Verbs, withDefaultScore } from '../estimator/estimator.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { crossEntropy } from '../losses/index.ts'
 import { fit, type Module, mergeModels, mlp, type Params } from '../nn/index.ts'
 import { type GradientTransformation, optimisers } from '../optim/index.ts'
@@ -374,6 +375,18 @@ function problemOf(data: LearnData, h: FederatedHyper, key: Key) {
  * ```
  */
 export function federatedClassifier(hyper: Partial<FederatedHyper> = {}): FederatedClassifier {
+  checkOptions('federatedClassifier', hyper, {
+    clients: 'number',
+    split: ['uniform', 'shards', 'dirichlet'],
+    alpha: 'number',
+    rounds: 'number',
+    localSteps: 'number',
+    batchSize: 'number',
+    hidden: 'any',
+    optimiser: 'any',
+    learningRate: 'number',
+    mu: 'number',
+  })
   const complete = (h: Partial<FederatedHyper>): FederatedHyper => ({
     ...FEDERATED_DEFAULTS,
     ...h,

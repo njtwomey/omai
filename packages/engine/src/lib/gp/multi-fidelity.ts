@@ -583,4 +583,14 @@ export const multiFidelityGp: EstimatorFactory<
       }
     },
   }),
+  {
+    low: 'any',
+    kernel: 'any',
+    deltaKernel: 'any',
+    alpha: 'number',
+    optimise: 'boolean',
+    rho: 'number',
+    restarts: 'number',
+    maxIter: 'number',
+  },
 )

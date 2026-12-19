@@ -10,6 +10,7 @@ import type { Json } from '../base/index.ts'
 import { OmaiError } from '../base/index.ts'
 import type { ClassifierAnswers } from '../estimator/bases/observable.ts'
 import type { LearnData } from '../estimator/estimator.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { crossEntropy } from '../losses/index.ts'
 import { blocks, layerActivations, lossAndGrads, NamedSequential, type Params, type TrainState } from '../nn/index.ts'
 import type { Module } from '../nn/module/module.ts'
@@ -168,6 +169,18 @@ export type ImageClassifierEstimator = ObservableTrainerEstimator<
  * ```
  */
 export function imageClassifier(changes: Partial<ImageClassifierHyper> = {}): ImageClassifierEstimator {
+  checkOptions('image-classifier', changes, {
+    network: 'any',
+    image: 'any',
+    optimiser: 'any',
+    learningRate: 'number',
+    schedule: 'any',
+    epochs: 'number',
+    steps: 'number',
+    batchSize: 'number',
+    validationFraction: 'number',
+    clipNorm: 'number',
+  })
   const completed = (given: Partial<ImageClassifierHyper>): ImageClassifierHyper => ({
     ...DEFAULTS,
     ...given,

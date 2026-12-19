@@ -8,6 +8,7 @@
 import { OmaiError } from '../../base/index.ts'
 import { NO_CHANNELS, type NoChannels, type TransformerAnswers } from '../../estimator/bases/observable.ts'
 import { observableEstimator } from '../../estimator/bases/observable-direct.ts'
+import { checkOptions } from '../../estimator/options.ts'
 import { fromView, matrixView } from '../../estimator/validation.ts'
 import { dict } from '../../space/index.ts'
 import {
@@ -232,6 +233,7 @@ const PARTS: readonly DatePart[] = [
 export function datePartsEncoder(
   hyper: Partial<DatePartsHyper> = {},
 ): EncoderEstimator<DatePartsHyper, DatePartsParams, PartsPredictChannels, TimeVerbs> {
+  checkOptions('date-parts-encoder', hyper, { parts: 'any', unit: ['day', 's', 'ms'], cyclical: 'boolean' })
   type Hyper = DatePartsHyper & Readonly<Record<string, unknown>>
   const chosen = {
     parts: hyper.parts ?? ['year', 'month', 'day', 'dayOfWeek', 'hour'],
@@ -347,6 +349,7 @@ export type CyclicalEncoderParams = { readonly periods: (number | null)[] }
 export function cyclicalEncoder(
   hyper: Partial<CyclicalEncoderHyper> = {},
 ): EncoderEstimator<CyclicalEncoderHyper, CyclicalEncoderParams, PhasePredictChannels, CyclicalVerbs> {
+  checkOptions('cyclical-encoder', hyper, { periods: 'any' })
   type Hyper = CyclicalEncoderHyper & Readonly<Record<string, unknown>>
   const chosen = { periods: hyper.periods ?? 24 } as Hyper
   const label = 'cyclicalEncoder'

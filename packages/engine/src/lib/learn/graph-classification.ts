@@ -16,6 +16,7 @@ import { type Json, OmaiError, range } from '../base/index.ts'
 import { batchGraphs, type GraphBatch } from '../data/index.ts'
 import { type ObservableEstimator, observable } from '../estimator/bases/observable.ts'
 import { type LearnData, requireTargets, type Verbs } from '../estimator/estimator.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { randomWalkPositionalEncoding } from '../graph/index.ts'
 import { crossEntropy } from '../losses/index.ts'
 import { r2Score } from '../metrics/index.ts'
@@ -855,6 +856,17 @@ const inUnits = (out: Value, p: { readonly centre?: number; readonly scale?: num
  * ```
  */
 export function graphClassifier(hyper: Partial<GraphLevelHyper> = {}): GraphClassifier {
+  checkOptions('graphClassifier', hyper, {
+    layer: 'any',
+    layers: 'number',
+    hidden: 'number',
+    inputs: ['auto', 'constant', 'degree', 'features', 'random-walk'],
+    pooling: 'any',
+    epochs: 'number',
+    batchSize: 'number',
+    optimiser: 'any',
+    learningRate: 'number',
+  })
   return estimator<GraphClassifierVerbs, GraphClassifierAnswers, GraphClassifierChannels>(
     classification,
     GRAPH_CLASSIFIER_FIT,
@@ -907,6 +919,17 @@ export function graphClassifier(hyper: Partial<GraphLevelHyper> = {}): GraphClas
  * ```
  */
 export function graphRegressor(hyper: Partial<GraphLevelHyper> = {}): GraphRegressor {
+  checkOptions('graphRegressor', hyper, {
+    layer: 'any',
+    layers: 'number',
+    hidden: 'number',
+    inputs: ['auto', 'constant', 'degree', 'features', 'random-walk'],
+    pooling: 'any',
+    epochs: 'number',
+    batchSize: 'number',
+    optimiser: 'any',
+    learningRate: 'number',
+  })
   return estimator<GraphRegressorVerbs, GraphRegressorAnswers, GraphRegressorChannels>(
     regression,
     GRAPH_REGRESSOR_FIT,

@@ -17,6 +17,7 @@ import {
   observable,
   type Verbs,
 } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { solve } from '../numerics/linalg/index.ts'
 import {
   familySolvers,
@@ -676,6 +677,20 @@ function forecastOf(p: DecomposableForecasterParams, horizon: number, options: F
  * ```
  */
 export function decomposableForecaster(hyper: Partial<DecomposableForecasterHyper> = {}): DecomposableForecaster {
+  checkOptions('timeseries/decomposable-forecaster', hyper, {
+    solver: 'any',
+    maxIterations: 'number',
+    tol: 'number',
+    changepoints: 'number',
+    changepointRange: 'number',
+    changepointScale: 'number',
+    seasonalities: 'any',
+    seasonalScale: 'number',
+    holidays: 'any',
+    holidayWindow: 'any',
+    holidayScale: 'number',
+    seasonality: ['multiplicative', 'additive'],
+  })
   const defaults: DecomposableForecasterHyper = {
     ...specOf({}),
     solver: solverConfigOf(decomposableSolvers, { kind: 'lasso' }),
