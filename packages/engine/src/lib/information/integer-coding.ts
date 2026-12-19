@@ -4,6 +4,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { type TensorLike, toVector } from '../tensor/index.ts'
 
 /** The Elias universal codes for positive integers. */
 export type EliasKind = 'gamma' | 'delta' | 'omega'
@@ -51,9 +52,10 @@ function eliasOne(n: number, kind: EliasKind): number[] {
  * eliasEncode([10], 'omega') // => [1, 1, 1, 0, 1, 0, 0]
  * ```
  */
-export function eliasEncode(values: readonly number[], kind: EliasKind): number[] {
+export function eliasEncode(values: TensorLike, kind: EliasKind): number[] {
+  const valuesFlat = toVector(values, 'eliasEncode')
   const out: number[] = []
-  for (const n of values) {
+  for (const n of valuesFlat) {
     checkInteger(n, 1, 'eliasEncode')
     out.push(...eliasOne(n, kind))
   }
@@ -74,24 +76,25 @@ export function eliasEncode(values: readonly number[], kind: EliasKind): number[
  * eliasDecode(eliasEncode([1, 2, 300], 'omega'), 'omega') // => [1, 2, 300]
  * ```
  */
-export function eliasDecode(bits: readonly number[], kind: EliasKind): number[] {
+export function eliasDecode(bits: TensorLike, kind: EliasKind): number[] {
+  const bitsFlat = toVector(bits, 'eliasDecode')
   let i = 0
   const take = (k: number): number => {
-    if (i + k > bits.length) throw new OmaiError('value', 'eliasDecode: the bits end inside a codeword')
+    if (i + k > bitsFlat.length) throw new OmaiError('value', 'eliasDecode: the bits end inside a codeword')
     let v = 0
-    for (let j = 0; j < k; j++) v = 2 * v + ((bits[i++] ?? 0) & 1)
+    for (let j = 0; j < k; j++) v = 2 * v + ((bitsFlat[i++] ?? 0) & 1)
     return v
   }
   const gamma = (): number => {
     let zeros = 0
-    while (i < bits.length && bits[i] === 0) {
+    while (i < bitsFlat.length && bitsFlat[i] === 0) {
       zeros++
       i++
     }
     return take(zeros + 1)
   }
   const out: number[] = []
-  while (i < bits.length) {
+  while (i < bitsFlat.length) {
     if (kind === 'gamma') out.push(gamma())
     else if (kind === 'delta') {
       const length = gamma()
@@ -99,8 +102,8 @@ export function eliasDecode(bits: readonly number[], kind: EliasKind): number[] 
     } else {
       let n = 1
       for (;;) {
-        if (i >= bits.length) throw new OmaiError('value', 'eliasDecode: the bits end inside a codeword')
-        if (bits[i] === 0) {
+        if (i >= bitsFlat.length) throw new OmaiError('value', 'eliasDecode: the bits end inside a codeword')
+        if (bitsFlat[i] === 0) {
           i++
           break
         }
@@ -128,12 +131,13 @@ export function eliasDecode(bits: readonly number[], kind: EliasKind): number[] 
  * golombEncode([5], 4) // => [1, 0, 0, 1]
  * ```
  */
-export function golombEncode(values: readonly number[], m: number): number[] {
+export function golombEncode(values: TensorLike, m: number): number[] {
+  const valuesFlat = toVector(values, 'golombEncode')
   checkInteger(m, 1, 'golombEncode')
   const b = Math.ceil(Math.log2(m))
   const cutoff = 2 ** b - m
   const out: number[] = []
-  for (const n of values) {
+  for (const n of valuesFlat) {
     checkInteger(n, 0, 'golombEncode')
     const q = Math.floor(n / m)
     const r = n - q * m
@@ -159,17 +163,18 @@ export function golombEncode(values: readonly number[], m: number): number[] {
  * golombDecode(golombEncode([0, 4, 9, 2], 5), 5) // => [0, 4, 9, 2]
  * ```
  */
-export function golombDecode(bits: readonly number[], m: number): number[] {
+export function golombDecode(bits: TensorLike, m: number): number[] {
+  const bitsFlat = toVector(bits, 'golombDecode')
   checkInteger(m, 1, 'golombDecode')
   const b = Math.ceil(Math.log2(m))
   const cutoff = 2 ** b - m
   let i = 0
   const bit = (): number => {
-    if (i >= bits.length) throw new OmaiError('value', 'golombDecode: the bits end inside a codeword')
-    return (bits[i++] ?? 0) & 1
+    if (i >= bitsFlat.length) throw new OmaiError('value', 'golombDecode: the bits end inside a codeword')
+    return (bitsFlat[i++] ?? 0) & 1
   }
   const out: number[] = []
-  while (i < bits.length) {
+  while (i < bitsFlat.length) {
     let q = 0
     while (bit() === 1) q++
     let r = 0

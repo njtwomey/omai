@@ -9,6 +9,7 @@
 
 import { maxOf, OmaiError } from '../base/index.ts'
 import { foldIn, type Key, permutation, subsample, uniformStream } from '../random/index.ts'
+import { type TensorLike, toMatrix, toVector } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -529,10 +530,11 @@ export interface SmallWorldPoint {
  * smallWorldSweep(key(0), 40, 4, [0], 1) // => [{ p: 0, clustering: 1, pathLength: 1 }]
  * ```
  */
-export function smallWorldSweep(key: Key, n: number, k: number, ps: readonly number[], trials = 5): SmallWorldPoint[] {
+export function smallWorldSweep(key: Key, n: number, k: number, ps: TensorLike, trials = 5): SmallWorldPoint[] {
+  const psFlat = toVector(ps, 'smallWorldSweep')
   const c0 = averageClustering(wattsStrogatzGraph(key, n, k, 0))
   const l0 = ringLatticePathLength(n, k)
-  return ps.map((p, a) => {
+  return psFlat.map((p, a) => {
     let c = 0
     let l = 0
     for (let t = 0; t < trials; t++) {
@@ -607,29 +609,31 @@ export const blockGrowthChannels: ChannelTable<BlockGrowthChannels> = {
  */
 export function blockGrowthAlgorithm(
   n: number,
-  shares: readonly number[],
-  probs: readonly (readonly number[])[],
+  shares: TensorLike,
+  probs: TensorLike,
 ): Algorithm<BlockGrowthState, GrowthPath> {
-  checkBlocks(shares, probs)
+  const probsRows = toMatrix(probs, 'blockGrowthAlgorithm')
+  const sharesFlat = toVector(shares, 'blockGrowthAlgorithm')
+  checkBlocks(sharesFlat, probsRows)
   if (!(Number.isInteger(n) && n >= 1)) throw new OmaiError('value', 'blockGrowthAlgorithm: need at least one node')
   const draw = (u: number): number => {
     let acc = 0
-    for (let b = 0; b < shares.length; b++) {
-      acc += shares[b] ?? 0
+    for (let b = 0; b < sharesFlat.length; b++) {
+      acc += sharesFlat[b] ?? 0
       if (u < acc) return b
     }
-    return shares.length - 1
+    return sharesFlat.length - 1
   }
   return {
     name: 'graph/block-growth',
-    config: { nodes: n, shares: [...shares], probs: probs.map((r) => [...r]) },
+    config: { nodes: n, shares: [...sharesFlat], probs: probsRows.map((r) => [...r]) },
     schema: growthSchema('graph/blocks'),
     init: (key) => ({ blocks: Int32Array.of(draw(uniformStream(key, 1)())), edges: new Int32Array(0) }),
     step: (s, ctx) => {
       const next = uniformStream(ctx.key, 64)
       const b = draw(next())
       const fresh: number[] = []
-      for (let v = 0; v < s.blocks.length; v++) if (next() < (probs[b]?.[s.blocks[v] ?? 0] ?? 0)) fresh.push(v)
+      for (let v = 0; v < s.blocks.length; v++) if (next() < (probsRows[b]?.[s.blocks[v] ?? 0] ?? 0)) fresh.push(v)
       const edges = new Int32Array(s.edges.length + 2 * fresh.length)
       edges.set(s.edges)
       fresh.forEach((v, i) => {
@@ -677,15 +681,14 @@ function checkBlocks(shares: readonly number[], probs: readonly (readonly number
  * blockModelExpectedEdges(10, [0.5, 0.5], [[1, 0], [0, 1]]) // => 22.5
  * ```
  */
-export function blockModelExpectedEdges(
-  n: number,
-  shares: readonly number[],
-  probs: readonly (readonly number[])[],
-): number {
-  checkBlocks(shares, probs)
+export function blockModelExpectedEdges(n: number, shares: TensorLike, probs: TensorLike): number {
+  const probsRows = toMatrix(probs, 'blockModelExpectedEdges')
+  const sharesFlat = toVector(shares, 'blockModelExpectedEdges')
+  checkBlocks(sharesFlat, probsRows)
   let link = 0
-  for (let b = 0; b < shares.length; b++)
-    for (let c = 0; c < shares.length; c++) link += (shares[b] ?? 0) * (shares[c] ?? 0) * (probs[b]?.[c] ?? 0)
+  for (let b = 0; b < sharesFlat.length; b++)
+    for (let c = 0; c < sharesFlat.length; c++)
+      link += (sharesFlat[b] ?? 0) * (sharesFlat[c] ?? 0) * (probsRows[b]?.[c] ?? 0)
   return ((n * (n - 1)) / 2) * link
 }
 

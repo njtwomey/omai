@@ -6,7 +6,7 @@
 
 import { grad } from '../../autodiff/index.ts'
 import { OmaiError } from '../../base/index.ts'
-import { item, mul, reshape, sliceAxis, stack, sum, type TensorLike, type Value } from '../../tensor/index.ts'
+import { item, mul, reshape, sliceAxis, stack, sum, type TensorLike, toVector, type Value } from '../../tensor/index.ts'
 import { type Algorithm, channels, divergedIfNotFinite, type RunOptions, runAlgorithm } from '../../trace/index.ts'
 import { combine, floatState, numbersOf } from './_vec.ts'
 import type { OdeVectorField } from './problem.ts'
@@ -322,21 +322,23 @@ export interface EnergyDrift {
  * Math.round(energyDrift([0, 1, 2], [1, 1.1, 1.2]).slope * 10) / 10 // => 0.1
  * ```
  */
-export function energyDrift(t: readonly number[], energy: readonly number[]): EnergyDrift {
-  if (t.length !== energy.length || t.length === 0) {
+export function energyDrift(t: TensorLike, energy: TensorLike): EnergyDrift {
+  const energyFlat = toVector(energy, 'energyDrift')
+  const tFlat = toVector(t, 'energyDrift')
+  if (tFlat.length !== energyFlat.length || tFlat.length === 0) {
     throw new OmaiError('value', 'energyDrift: give one energy per time')
   }
-  const h0 = energy[0] ?? 0
+  const h0 = energyFlat[0] ?? 0
   const scale = Math.max(Math.abs(h0), Number.MIN_VALUE)
   let maxRelative = 0
-  for (const e of energy) maxRelative = Math.max(maxRelative, Math.abs(e - h0) / scale)
-  const mt = t.reduce((a, b) => a + b, 0) / t.length
-  const me = energy.reduce((a, b) => a + b, 0) / energy.length
+  for (const e of energyFlat) maxRelative = Math.max(maxRelative, Math.abs(e - h0) / scale)
+  const mt = tFlat.reduce((a, b) => a + b, 0) / tFlat.length
+  const me = energyFlat.reduce((a, b) => a + b, 0) / energyFlat.length
   let sxy = 0
   let sxx = 0
-  for (let i = 0; i < t.length; i++) {
-    sxy += ((t[i] ?? 0) - mt) * ((energy[i] ?? 0) - me)
-    sxx += ((t[i] ?? 0) - mt) ** 2
+  for (let i = 0; i < tFlat.length; i++) {
+    sxy += ((tFlat[i] ?? 0) - mt) * ((energyFlat[i] ?? 0) - me)
+    sxx += ((tFlat[i] ?? 0) - mt) ** 2
   }
-  return { maxRelative, slope: sxx === 0 ? 0 : sxy / sxx, final: (energy[energy.length - 1] ?? h0) - h0 }
+  return { maxRelative, slope: sxx === 0 ? 0 : sxy / sxx, final: (energyFlat[energyFlat.length - 1] ?? h0) - h0 }
 }

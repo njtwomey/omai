@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { invoke, mountElement, resetGlobals } from './_harness.tsx'
+import type { PlaybackController } from './controller.ts'
 import { Player } from './Player.tsx'
-import type { PlaybackController } from './usePlayback.ts'
 
 afterEach(resetGlobals)
 

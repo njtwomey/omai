@@ -8,7 +8,7 @@ import { OmaiError } from '../base/index.ts'
 import { distanceMatrix } from '../distances/index.ts'
 import { matrixView } from '../estimator/index.ts'
 import { geometry } from '../numerics/index.ts'
-import { type TensorLike, toFlat } from '../tensor/index.ts'
+import { type TensorLike, toFlat, toMatrix } from '../tensor/index.ts'
 
 /**
  * Neighbour ranks: ranks[i][j] is the rank (1 = nearest) of row j among row i's neighbours by Euclidean distance, ties
@@ -157,14 +157,15 @@ export function coRankingMatrix(x: TensorLike, embedded: TensorLike): number[][]
  * rnxCurve([[4, 0, 0], [0, 4, 0], [0, 0, 4]]).curve // => [1, 1]
  * ```
  */
-export function rnxCurve(q: readonly (readonly number[])[]): { readonly curve: number[]; readonly auc: number } {
-  const n = q.length + 1
+export function rnxCurve(q: TensorLike): { readonly curve: number[]; readonly auc: number } {
+  const qRows = toMatrix(q, 'rnxCurve')
+  const n = qRows.length + 1
   const curve: number[] = []
   // The count of pairs within rank K in both spaces is the K x K corner of Q, which grows by a row and a column at a time.
   let kept = 0
   for (let k = 1; k <= n - 2; k++) {
-    for (let j = 0; j < k; j++) kept += q[k - 1]?.[j] ?? 0
-    for (let i = 0; i < k - 1; i++) kept += q[i]?.[k - 1] ?? 0
+    for (let j = 0; j < k; j++) kept += qRows[k - 1]?.[j] ?? 0
+    for (let i = 0; i < k - 1; i++) kept += qRows[i]?.[k - 1] ?? 0
     const qnx = kept / (k * n)
     curve.push(((n - 1) * qnx - k) / (n - 1 - k))
   }
@@ -203,19 +204,20 @@ export interface CoRankingCurves {
  * coRankingCurves(coRankingMatrix(x, x)).trustworthiness // => [1, 1]
  * ```
  */
-export function coRankingCurves(q: readonly (readonly number[])[]): CoRankingCurves {
-  const n = q.length + 1
+export function coRankingCurves(q: TensorLike): CoRankingCurves {
+  const qRows = toMatrix(q, 'coRankingCurves')
+  const n = qRows.length + 1
   // Per rank r, the pairs of row r among the first K columns (and of column r among the first K rows).
-  const row = q.map(() => 0)
-  const column = q.map(() => 0)
+  const row = qRows.map(() => 0)
+  const column = qRows.map(() => 0)
   const trust: number[] = []
   const cont: number[] = []
   for (let k = 1; k < n / 2; k++) {
     let t = 0
     let c = 0
     for (let r = 0; r < n - 1; r++) {
-      row[r] = (row[r] ?? 0) + (q[r]?.[k - 1] ?? 0)
-      column[r] = (column[r] ?? 0) + (q[k - 1]?.[r] ?? 0)
+      row[r] = (row[r] ?? 0) + (qRows[r]?.[k - 1] ?? 0)
+      column[r] = (column[r] ?? 0) + (qRows[k - 1]?.[r] ?? 0)
       if (r >= k) {
         t += (r + 1 - k) * (row[r] ?? 0)
         c += (r + 1 - k) * (column[r] ?? 0)
@@ -225,7 +227,7 @@ export function coRankingCurves(q: readonly (readonly number[])[]): CoRankingCur
     trust.push(1 - (t * 2) / scale)
     cont.push(1 - (c * 2) / scale)
   }
-  const { curve, auc } = rnxCurve(q)
+  const { curve, auc } = rnxCurve(qRows)
   return { trustworthiness: trust, continuity: cont, rnx: curve, auc }
 }
 

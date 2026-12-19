@@ -7,7 +7,7 @@
  */
 
 import { OmaiError } from '../../base/index.ts'
-import { tensor, type Value } from '../../tensor/index.ts'
+import { type TensorLike, tensor, toVector, type Value } from '../../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -158,9 +158,10 @@ export function mapCloud(map: IteratedMap, options: MapCloudOptions = {}): Algor
  * fractals.lobeSwitches([1, 2, -1, -3, 4, 5, -2]) // => 3
  * ```
  */
-export function lobeSwitches(series: ArrayLike<number>, threshold = 0): number {
+export function lobeSwitches(series: TensorLike, threshold = 0): number {
+  const seriesFlat = toVector(series, 'lobeSwitches')
   let switches = 0
-  for (let i = 1; i < series.length; i++)
-    if ((series[i] as number) >= threshold !== (series[i - 1] as number) >= threshold) switches++
+  for (let i = 1; i < seriesFlat.length; i++)
+    if ((seriesFlat[i] as number) >= threshold !== (seriesFlat[i - 1] as number) >= threshold) switches++
   return switches
 }

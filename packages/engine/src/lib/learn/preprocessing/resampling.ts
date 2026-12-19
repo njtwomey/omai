@@ -18,7 +18,7 @@ import {
 import type { LearnData } from '../../estimator/estimator.ts'
 import { type MatrixView, takeRows } from '../../estimator/validation.ts'
 import { beta, choice as drawChoice, foldIn, type Key, randint } from '../../random/index.ts'
-import { tensor, toFlat } from '../../tensor/index.ts'
+import { arange, tensor, toFlat } from '../../tensor/index.ts'
 import {
   assemble,
   classesOf,
@@ -261,7 +261,7 @@ function randomOverSamplerWith(options: RandomSamplerOptions): ObservableResampl
         if (t === undefined || t <= members.length) return []
         return toFlat(randint(foldIn(key, k), [t - members.length], 0, members.length)).map((r) => members[r] ?? 0)
       })
-      return assemble(c, [...Array.from({ length: c.m.n }, (_, i) => i), ...extra], [], [])
+      return assemble(c, [...toFlat(arange(c.m.n)), ...extra], [], [])
     },
   })
 }
@@ -328,13 +328,7 @@ function smoteWith(options: SmoteOptions): ObservableResampler<NoChannels> {
         for (const v of made) synthetic.push(v)
         for (const v of made.map(() => c.classes[cls] ?? 0)) labels.push(v)
       })
-      return assemble(
-        c,
-        Array.from({ length: c.m.n }, (_, i) => i),
-        synthetic,
-        labels,
-        provenance,
-      )
+      return assemble(c, toFlat(arange(c.m.n)), synthetic, labels, provenance)
     },
   })
 }
@@ -456,13 +450,7 @@ function borderlineSmoteWith(options: BorderlineSmoteOptions): ObservableResampl
         }
         while (labels.length < synthetic.length) labels.push(label)
       })
-      return assemble(
-        c,
-        Array.from({ length: c.m.n }, (_, i) => i),
-        synthetic,
-        labels,
-        provenance,
-      )
+      return assemble(c, toFlat(arange(c.m.n)), synthetic, labels, provenance)
     },
   })
 }
@@ -562,13 +550,7 @@ function adasynWith(options: SmoteOptions): ObservableResampler<AdasynChannels> 
           for (const v of made.map(() => label)) labels.push(v)
         })
       })
-      return assemble(
-        c,
-        Array.from({ length: c.m.n }, (_, i) => i),
-        synthetic,
-        labels,
-        provenance,
-      )
+      return assemble(c, toFlat(arange(c.m.n)), synthetic, labels, provenance)
     },
   })
 }
@@ -607,7 +589,7 @@ function tomekLinksWith(options: RandomSamplerOptions): ObservableResampler<NoCh
       )
       const keep = tomekKeep(
         c.m,
-        Array.from({ length: c.m.n }, (_, i) => i),
+        toFlat(arange(c.m.n)),
         c.labels,
         (label) => targets[c.classes.indexOf(label)] !== undefined,
       )

@@ -19,9 +19,11 @@ import {
   sub,
   type Tensor,
   type TensorLike,
+  toArray,
   toFlat,
   toVector,
   type Value,
+  zeros,
 } from '../../tensor/index.ts'
 import { type TraceTarget, traceGrid } from '../../trace/index.ts'
 import { vectorOf } from '../_vector.ts'
@@ -330,7 +332,7 @@ export function finiteDifferenceWeights(order: number, points: TensorLike, x0 = 
   if (new Set(stencil).size !== n)
     throw new OmaiError('value', 'finiteDifferenceWeights: the stencil points must be distinct')
   // c[j][k]: weight of point j for derivative k, built point by point.
-  const c: number[][] = Array.from({ length: n }, () => new Array<number>(order + 1).fill(0))
+  const c: number[][] = toArray(zeros([n, order + 1])) as number[][]
   let c1 = 1
   let c4 = (stencil[0] ?? 0) - x0
   ;(c[0] as number[])[0] = 1

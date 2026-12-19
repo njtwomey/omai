@@ -5,10 +5,12 @@
 
 import { type Paint, projectLayers, recolour, type Scene, type SceneNode, type Style } from 'omai-engine/scene'
 import { type CSSProperties, type PointerEvent, type ReactElement, type ReactNode, useMemo } from 'react'
+import { type LinkState, type LinkStore, linkStore, toggleSelection } from '../figure/linking.ts'
 import { arrowHeadPoints, roundedPathData, smoothPathData, straightPathData } from '../svg/paths.ts'
 import { pngDataUrl } from '../svg/png.ts'
 import type { ColourMode, Tokens } from '../theme/tokens.ts'
 import { MathTspans } from './_MathTspans.tsx'
+import { useLinkState } from './interaction/useLinkState.ts'
 import { Tex } from './MathView.tsx'
 import { STATE_ATTRIBUTE, useCommitted } from './settled.ts'
 import { useTokens } from './theme.tsx'
@@ -27,6 +29,12 @@ export interface SceneViewProps {
   readonly onNodeHover?: (id: string | null, node: SceneNode | null) => void
   /** Ids of nodes to draw emphasised (an accent outline). */
   readonly highlight?: readonly string[]
+  /**
+   * A store shared with other figures: hovering a node with an id writes it as the store's `hover` and a click toggles
+   * it in the `selection`; the store's hovered and selected ids are highlighted here, so hover in a chart reaches the
+   * scene and back.
+   */
+  readonly link?: LinkStore
   /**
    * Paints to draw named nodes in, by node id (`recolour` in `omai-engine/scene`): the pole of a cart-pole at its limit
    * in a warning colour, a chosen cell in the accent. The scene itself is not changed.
@@ -260,6 +268,13 @@ function findNode(nodes: readonly SceneNode[], id: string): SceneNode | null {
   return null
 }
 
+// The ids to highlight: the ones given, and the store's hovered and selected ones.
+function linkedIds(given: readonly string[], state: LinkState | undefined): readonly string[] {
+  if (state === undefined) return given
+  const ids = [...given, ...state.selection.map(String), ...(state.hover === undefined ? [] : [String(state.hover)])]
+  return ids.length === given.length ? given : [...new Set(ids)]
+}
+
 /**
  * A `Scene` (plain data from omai-engine: environments, diagrams and models produce them) drawn as SVG elements,
  * with theme tokens resolved for the colour mode, 3-D layers projected, TeX labels typeset, and hover and click
@@ -274,7 +289,33 @@ function findNode(nodes: readonly SceneNode[], id: string): SceneNode | null {
  * @index function React component: draw a Scene as SVG with click and hover: `<SceneView scene={scene} />`
  */
 export function SceneView(props: SceneViewProps): ReactElement {
-  const { scene, onNodeClick, onNodeHover, highlight = [], children, className, style } = props
+  const { scene, children, className, style } = props
+  const idle = useMemo(() => linkStore(), [])
+  const link = props.link
+  const linked = useLinkState(link ?? idle)
+  const highlight = useMemo(
+    () => linkedIds(props.highlight ?? [], link === undefined ? undefined : linked),
+    [props.highlight, link, linked],
+  )
+  const onNodeHover =
+    link === undefined
+      ? props.onNodeHover
+      : (id: string | null, node: SceneNode | null): void => {
+          link.set((s) => {
+            if (id !== null) return s.hover === id ? s : { ...s, hover: id }
+            if (s.hover === undefined) return s
+            const { hover: _, ...rest } = s
+            return rest as LinkState
+          })
+          props.onNodeHover?.(id, node)
+        }
+  const onNodeClick =
+    link === undefined
+      ? props.onNodeClick
+      : (id: string, node: SceneNode): void => {
+          link.set((s) => ({ ...s, selection: toggleSelection(s.selection, id) }))
+          props.onNodeClick?.(id, node)
+        }
   const t = useTokens(props.mode)
   const state = useCommitted()
   const toneKey = props.tones === undefined ? '' : JSON.stringify(props.tones)

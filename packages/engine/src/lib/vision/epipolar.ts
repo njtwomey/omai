@@ -10,7 +10,7 @@ import type { Point2 } from '../numerics/geometry/index.ts'
 import { fundamentalMatrix } from '../numerics/geometry/index.ts'
 import type { Key } from '../random/index.ts'
 import { ransac } from '../stats/index.ts'
-import { toArray } from '../tensor/index.ts'
+import { full, type TensorLike, toArray, toFlat, toMatrix, zeros } from '../tensor/index.ts'
 import { type PointsLike, pointsOf } from './_image.ts'
 import { det3, invOf, type MutableRows, matMul, nullVector, svdOf, transposeOf } from './_refine.ts'
 import type { RobustFit } from './geometry.ts'
@@ -76,7 +76,7 @@ function fitEssential(a: readonly Point2[], b: readonly Point2[]): MutableRows {
 export function findEssentialMat(
   points1: PointsLike,
   points2: PointsLike,
-  cameraMatrix: readonly (readonly number[])[],
+  cameraMatrix: TensorLike,
   options: {
     readonly method?: 'ransac' | 'all'
     readonly threshold?: number
@@ -85,15 +85,16 @@ export function findEssentialMat(
     readonly key?: Key
   } = {},
 ): RobustFit {
+  const cameraMatrixRows = toMatrix(cameraMatrix, 'findEssentialMat')
   const p1 = pointsOf(points1, 'findEssentialMat')
   const p2 = pointsOf(points2, 'findEssentialMat')
   if (p1.length !== p2.length) throw new OmaiError('shape', 'findEssentialMat: the point sets differ in size')
   if (p1.length < 8) throw new OmaiError('value', 'findEssentialMat: at least eight correspondences are needed')
-  const a = normalised(p1, cameraMatrix)
-  const b = normalised(p2, cameraMatrix)
+  const a = normalised(p1, cameraMatrixRows)
+  const b = normalised(p2, cameraMatrixRows)
   const n = a.length
-  if ((options.method ?? 'ransac') === 'all') return { model: fitEssential(a, b), mask: new Array<number>(n).fill(1) }
-  const focal = ((cameraMatrix[0]?.[0] ?? 1) + (cameraMatrix[1]?.[1] ?? 1)) / 2
+  if ((options.method ?? 'ransac') === 'all') return { model: fitEssential(a, b), mask: toFlat(full([n], 1)) }
+  const focal = ((cameraMatrixRows[0]?.[0] ?? 1) + (cameraMatrixRows[1]?.[1] ?? 1)) / 2
   const error = (e: MutableRows, i: number): number => {
     const [x1, y1] = a[i] as Point2
     const [x2, y2] = b[i] as Point2
@@ -128,7 +129,7 @@ export function findEssentialMat(
     },
   )
   if (r.model === undefined) throw new OmaiError('value', 'findEssentialMat: the inliers are degenerate')
-  const mask = new Array<number>(n).fill(0)
+  const mask = toFlat(zeros([n]))
   for (const i of r.inliers) mask[i] = 1
   return { model: r.model, mask }
 }
@@ -147,12 +148,13 @@ export function findEssentialMat(
  * t.map((v) => Math.abs(v)) // => [1, 0, 0]
  * ```
  */
-export function decomposeEssentialMat(e: readonly (readonly number[])[]): {
+export function decomposeEssentialMat(e: TensorLike): {
   readonly R1: MutableRows
   readonly R2: MutableRows
   readonly t: [number, number, number]
 } {
-  let { u, v } = svdOf(e.map((r) => [...r]))
+  const eRows = toMatrix(e, 'decomposeEssentialMat')
+  let { u, v } = svdOf(eRows.map((r) => [...r]))
   if (det3(u) < 0) u = u.map((r) => r.map((x) => -x))
   if (det3(v) < 0) v = v.map((r) => r.map((x) => -x))
   const W = [
@@ -230,16 +232,18 @@ export function triangulatePoints(
  * ```
  */
 export function recoverPose(
-  e: readonly (readonly number[])[],
+  e: TensorLike,
   points1: PointsLike,
   points2: PointsLike,
-  cameraMatrix: readonly (readonly number[])[],
+  cameraMatrix: TensorLike,
   options: { readonly distanceThreshold?: number; readonly mask?: readonly number[] } = {},
 ): { readonly R: MutableRows; readonly t: [number, number, number]; readonly good: number; readonly mask: number[] } {
-  const a = normalised(pointsOf(points1, 'recoverPose'), cameraMatrix)
-  const b = normalised(pointsOf(points2, 'recoverPose'), cameraMatrix)
+  const cameraMatrixRows = toMatrix(cameraMatrix, 'recoverPose')
+  const eRows = toMatrix(e, 'recoverPose')
+  const a = normalised(pointsOf(points1, 'recoverPose'), cameraMatrixRows)
+  const b = normalised(pointsOf(points2, 'recoverPose'), cameraMatrixRows)
   const dist = options.distanceThreshold ?? 50
-  const { R1, R2, t } = decomposeEssentialMat(e)
+  const { R1, R2, t } = decomposeEssentialMat(eRows)
   const P0 = [
     [1, 0, 0, 0],
     [0, 1, 0, 0],
@@ -281,12 +285,11 @@ export function recoverPose(
  * essentialFromFundamental([[0, 0, 0], [0, 0, -1], [0, 1, 0]], [[1, 0, 0], [0, 1, 0], [0, 0, 1]]) // => [[0, 0, 0], [0, 0, -1], [0, 1, 0]]
  * ```
  */
-export function essentialFromFundamental(
-  f: readonly (readonly number[])[],
-  k1: readonly (readonly number[])[],
-  k2: readonly (readonly number[])[] = k1,
-): MutableRows {
-  return matMul(matMul(transposeOf(k2), f), k1)
+export function essentialFromFundamental(f: TensorLike, k1: TensorLike, k2: TensorLike = k1): MutableRows {
+  const k2Rows = toMatrix(k2, 'essentialFromFundamental')
+  const k1Rows = toMatrix(k1, 'essentialFromFundamental')
+  const fRows = toMatrix(f, 'essentialFromFundamental')
+  return matMul(matMul(transposeOf(k2Rows), fRows), k1Rows)
 }
 
 /**
@@ -303,10 +306,9 @@ export function essentialFromFundamental(
  * fundamentalFromEssential([[0, 0, 0], [0, 0, -1], [0, 1, 0]], [[2, 0, 0], [0, 2, 0], [0, 0, 1]]) // => [[0, 0, 0], [0, 0, -0.5], [0, 0.5, 0]]
  * ```
  */
-export function fundamentalFromEssential(
-  e: readonly (readonly number[])[],
-  k1: readonly (readonly number[])[],
-  k2: readonly (readonly number[])[] = k1,
-): MutableRows {
-  return matMul(matMul(transposeOf(invOf(k2)), e), invOf(k1))
+export function fundamentalFromEssential(e: TensorLike, k1: TensorLike, k2: TensorLike = k1): MutableRows {
+  const k2Rows = toMatrix(k2, 'fundamentalFromEssential')
+  const k1Rows = toMatrix(k1, 'fundamentalFromEssential')
+  const eRows = toMatrix(e, 'fundamentalFromEssential')
+  return matMul(matMul(transposeOf(invOf(k2Rows)), eRows), invOf(k1Rows))
 }

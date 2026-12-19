@@ -13,18 +13,23 @@ import { dgesv, lstsq } from '../numerics/linalg/index.ts'
 import type { Key } from '../random/index.ts'
 import { ransac } from '../stats/index.ts'
 import {
+  arange,
   concat,
   div,
+  full,
   matmul,
   reshape,
   sliceAxis,
   sub,
   type Tensor,
+  type TensorLike,
   tensor,
   toArray,
   toFlat,
+  toMatrix,
   transpose,
   type Value,
+  zeros,
 } from '../tensor/index.ts'
 import { type PointsLike, pointsOf } from './_image.ts'
 import { type MutableRows, refine } from './_refine.ts'
@@ -141,10 +146,11 @@ export function getAffineTransform(src: PointsLike, dst: PointsLike): MutableRow
  * perspectiveTransform([[2, 1]], [[1, 0, 0], [0, 1, 0], [0, 1, 1]]) // => [[1, 0.5]]
  * ```
  */
-export function perspectiveTransform(points: PointsLike, h: readonly (readonly number[])[]): [number, number][] {
+export function perspectiveTransform(points: PointsLike, h: TensorLike): [number, number][] {
+  const hRows = toMatrix(h, 'perspectiveTransform')
   const p = pointsOf(points, 'perspectiveTransform')
   if (p.length === 0) return []
-  return toArray(applyHomography(h, p) as Tensor) as [number, number][]
+  return toArray(applyHomography(hRows, p) as Tensor) as [number, number][]
 }
 
 /** Reprojection residuals (dst - H src) of a homography with H[2][2] = 1, as a differentiable function of H[0..7]. */
@@ -190,8 +196,8 @@ function robust(
   name: string,
 ): RobustFit {
   const n = a.length
-  if ((options.method ?? 'ransac') === 'all') return { model: fit(a, b, true), mask: new Array<number>(n).fill(1) }
-  const idx = Array.from({ length: n }, (_, i) => i)
+  if ((options.method ?? 'ransac') === 'all') return { model: fit(a, b, true), mask: toFlat(full([n], 1)) }
+  const idx = toFlat(arange(n))
   let final = false
   const model = {
     fit: (sample: readonly number[]): MutableRows | undefined => {
@@ -229,7 +235,7 @@ function robust(
     inliers = next
   }
   if (refit === undefined) throw new OmaiError('value', `${name}: the inliers are degenerate`)
-  const mask = new Array<number>(n).fill(0)
+  const mask = toFlat(zeros([n]))
   for (const i of inliers) mask[i] = 1
   return { model: refit, mask }
 }
@@ -369,10 +375,11 @@ export function findFundamentalMat(
 export function computeCorrespondEpilines(
   points: PointsLike,
   whichImage: 1 | 2,
-  f: readonly (readonly number[])[],
+  f: TensorLike,
 ): [number, number, number][] {
+  const fRows = toMatrix(f, 'computeCorrespondEpilines')
   const p = pointsOf(points, 'computeCorrespondEpilines')
-  const F = (i: number, j: number): number => (whichImage === 1 ? f[i]?.[j] : f[j]?.[i]) ?? 0
+  const F = (i: number, j: number): number => (whichImage === 1 ? fRows[i]?.[j] : fRows[j]?.[i]) ?? 0
   return p.map(([x, y]) => {
     const a = F(0, 0) * x + F(0, 1) * y + F(0, 2)
     const b = F(1, 0) * x + F(1, 1) * y + F(1, 2)
@@ -397,12 +404,9 @@ export function computeCorrespondEpilines(
  * sampsonDistance([1, 2], [3, 2], [[0, 0, 0], [0, 0, -1], [0, 1, 0]]) // => 0
  * ```
  */
-export function sampsonDistance(
-  p1: readonly [number, number],
-  p2: readonly [number, number],
-  f: readonly (readonly number[])[],
-): number {
-  const F = (i: number, j: number): number => f[i]?.[j] ?? 0
+export function sampsonDistance(p1: readonly [number, number], p2: readonly [number, number], f: TensorLike): number {
+  const fRows = toMatrix(f, 'sampsonDistance')
+  const F = (i: number, j: number): number => fRows[i]?.[j] ?? 0
   const fx = [0, 1, 2].map((i) => F(i, 0) * p1[0] + F(i, 1) * p1[1] + F(i, 2))
   const ftx = [0, 1, 2].map((j) => F(0, j) * p2[0] + F(1, j) * p2[1] + F(2, j))
   const num = p2[0] * (fx[0] ?? 0) + p2[1] * (fx[1] ?? 0) + (fx[2] ?? 0)

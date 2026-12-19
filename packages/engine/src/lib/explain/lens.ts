@@ -31,7 +31,9 @@ import {
   sub,
   sum,
   type Tensor,
+  type TensorLike,
   toFlat,
+  toVector,
   type Value,
   zeros,
 } from '../tensor/index.ts'
@@ -115,11 +117,12 @@ function lensLogits(model: ResidualModel, residual: readonly Value[], lens: Tune
  * logitLens(m, [1, 2, 3]).logits.shape // => [3, 3, 7]
  * ```
  */
-export function logitLens(model: ResidualModel, tokens: readonly number[], options: LensOptions = {}): LensResult {
-  const run = model.run([tokens])
+export function logitLens(model: ResidualModel, tokens: TensorLike, options: LensOptions = {}): LensResult {
+  const tokensFlat = toVector(tokens, 'logitLens')
+  const run = model.run([tokensFlat])
   const logits = lensLogits(model, run.residual, options.translators)
   const depth = logits.length
-  const t = tokens.length
+  const t = tokensFlat.length
   const v = model.vocabSize
   const all = stack(
     logits.map((l) => reshape(l, [t, v])),

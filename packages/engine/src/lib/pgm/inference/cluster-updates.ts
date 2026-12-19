@@ -11,6 +11,7 @@
 
 import { maxOf, OmaiError } from '../../base/index.ts'
 import { uniformStream } from '../../random/index.ts'
+import { type TensorLike, toVector } from '../../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -358,10 +359,11 @@ export function pottsSamplerAlgorithm(
  * integratedAutocorrelationTime([1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1]) < 1 // => true
  * ```
  */
-export function integratedAutocorrelationTime(x: ArrayLike<number>): number {
-  const n = x.length
-  const mean = Array.from(x).reduce((a, b) => a + b, 0) / n
-  const d = Array.from(x, (v) => v - mean)
+export function integratedAutocorrelationTime(x: TensorLike): number {
+  const xFlat = toVector(x, 'integratedAutocorrelationTime')
+  const n = xFlat.length
+  const mean = Array.from(xFlat).reduce((a, b) => a + b, 0) / n
+  const d = Array.from(xFlat, (v) => v - mean)
   const c0 = d.reduce((a, v) => a + v * v, 0) / n
   if (c0 === 0) return 0.5
   let tau = 0.5

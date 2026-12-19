@@ -7,6 +7,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { type TensorLike, toVector } from '../tensor/index.ts'
 import { offset, SQUARE_OFFSETS } from './_topology.ts'
 import { cellCoords, cellIndex, destination, type MoveOptions, passable, terrainOf, type World } from './world.ts'
 
@@ -371,12 +372,13 @@ export function slipUniform(success: number, ring = 4): Rule {
  * wind([0, 1, 2]).name // => 'wind'
  * ```
  */
-export function wind(strengths: readonly number[], options: { readonly stochastic?: boolean } = {}): Rule {
+export function wind(strengths: TensorLike, options: { readonly stochastic?: boolean } = {}): Rule {
+  const strengthsFlat = toVector(strengths, 'wind')
   return {
     name: 'wind',
     moves: (ms, w, s) => {
       const c = cellCoords(w, s.cell)[1]
-      const strength = strengths[c] ?? 0
+      const strength = strengthsFlat[c] ?? 0
       const gusts = options.stochastic === true && strength > 0 ? [-1, 0, 1] : [0]
       return ms.flatMap((m) =>
         gusts.map((g) => ({

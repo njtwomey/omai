@@ -19,8 +19,10 @@ import {
   reshape,
   scatterAdd,
   sub,
+  type TensorLike,
   tensor,
   toFlat,
+  toVector,
   type Value,
   zeros,
 } from '../tensor/index.ts'
@@ -103,9 +105,10 @@ const linear = (constant: number, terms: Terms, y: ArrayLike<number>): number =>
  */
 export function hingeMrfObjective(
   potentials: readonly HingePotential[],
-  y: ArrayLike<number>,
+  y: TensorLike,
 ): { readonly distances: number[]; readonly objective: number } {
-  const distances = potentials.map((p) => Math.max(0, linear(p.constant, p.terms, y)))
+  const yFlat = toVector(y, 'hingeMrfObjective')
+  const distances = potentials.map((p) => Math.max(0, linear(p.constant, p.terms, yFlat)))
   // Infinity times a distance of 0 would be NaN, so a satisfied potential is left out of the sum.
   const objective = potentials.reduce((s, p, r) => {
     const d = distances[r] as number

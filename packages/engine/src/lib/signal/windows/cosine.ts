@@ -4,7 +4,7 @@
  * segment to reduce spectral leakage.
  */
 
-import type { Tensor } from '../../tensor/index.ts'
+import { type Tensor, type TensorLike, toVector } from '../../tensor/index.ts'
 import { build } from './_build.ts'
 
 /** Options shared by the windows. */
@@ -28,12 +28,13 @@ export interface WindowOptions {
  * toArray(generalCosine(3, [0.5, 0.5])) // => [0, 1, 0]
  * ```
  */
-export function generalCosine(m: number, a: readonly number[], options: WindowOptions = {}): Tensor {
+export function generalCosine(m: number, a: TensorLike, options: WindowOptions = {}): Tensor {
+  const aFlat = toVector(a, 'generalCosine')
   return build(m, options.sym ?? true, (len) =>
     Float64Array.from({ length: len }, (_, n) => {
       const x = len === 1 ? -Math.PI : -Math.PI + (2 * Math.PI * n) / (len - 1)
       let s = 0
-      for (const [k, c] of a.entries()) s += c * Math.cos(k * x)
+      for (const [k, c] of aFlat.entries()) s += c * Math.cos(k * x)
       return s
     }),
   )

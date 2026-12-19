@@ -9,6 +9,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { type TensorLike, toVector } from '../tensor/index.ts'
 import { type ConvLayerSpec, type ReceptiveFieldLevel, receptiveField } from './receptive-field.ts'
 
 /**
@@ -151,11 +152,12 @@ function check(cond: boolean, message: string): void {
  * layerCost({ kind: 'conv', outChannels: 64, kernel: 3, padding: 1 }, [3, 224, 224]) // => { params: 1792, multiplyAdds: 86704128, outputShape: [64, 224, 224] }
  * ```
  */
-export function layerCost(spec: LayerSpec, input: readonly number[]): LayerCost {
+export function layerCost(spec: LayerSpec, input: TensorLike): LayerCost {
+  const inputFlat = toVector(input, 'layerCost')
   switch (spec.kind) {
     case 'conv': {
-      check(input.length >= 2, `a convolution needs [C, ...spatial], got [${input.join(', ')}]`)
-      const [c = 0, ...spatial] = input
+      check(inputFlat.length >= 2, `a convolution needs [C, ...spatial], got [${inputFlat.join(', ')}]`)
+      const [c = 0, ...spatial] = inputFlat
       const d = spatial.length
       const groups = spec.groups ?? 1
       check(
@@ -179,7 +181,7 @@ export function layerCost(spec: LayerSpec, input: readonly number[]): LayerCost 
             )
       check(
         out.every((n) => n >= 1),
-        `the kernel does not fit the input [${input.join(', ')}]`,
+        `the kernel does not fit the input [${inputFlat.join(', ')}]`,
       )
       const volume = product(k) * (c / groups)
       return {
@@ -189,8 +191,8 @@ export function layerCost(spec: LayerSpec, input: readonly number[]): LayerCost 
       }
     }
     case 'pool': {
-      check(input.length >= 2, `pooling needs [C, ...spatial], got [${input.join(', ')}]`)
-      const [c = 0, ...spatial] = input
+      check(inputFlat.length >= 2, `pooling needs [C, ...spatial], got [${inputFlat.join(', ')}]`)
+      const [c = 0, ...spatial] = inputFlat
       const d = spatial.length
       const k = perAxis(spec.kernel, d, 1)
       const s = perAxis(spec.stride ?? spec.kernel, d, 1)
@@ -198,38 +200,38 @@ export function layerCost(spec: LayerSpec, input: readonly number[]): LayerCost 
       const out = spatial.map((n, i) => windowOut(n, k[i] ?? 1, s[i] ?? 1, p[i] ?? 0, 1))
       check(
         out.every((n) => n >= 1),
-        `the window does not fit the input [${input.join(', ')}]`,
+        `the window does not fit the input [${inputFlat.join(', ')}]`,
       )
       return { params: 0, multiplyAdds: 0, outputShape: [c, ...out] }
     }
     case 'adaptivePool': {
-      const [c = 0, ...spatial] = input
+      const [c = 0, ...spatial] = inputFlat
       return { params: 0, multiplyAdds: 0, outputShape: [c, ...perAxis(spec.output, spatial.length, 1)] }
     }
     case 'dense': {
-      const inFeatures = input.at(-1) ?? 1
-      const rows = product(input.slice(0, -1))
+      const inFeatures = inputFlat.at(-1) ?? 1
+      const rows = product(inputFlat.slice(0, -1))
       return {
         params: inFeatures * spec.outFeatures + (spec.bias === false ? 0 : spec.outFeatures),
         multiplyAdds: rows * inFeatures * spec.outFeatures,
-        outputShape: [...input.slice(0, -1), spec.outFeatures],
+        outputShape: [...inputFlat.slice(0, -1), spec.outFeatures],
       }
     }
     case 'norm': {
-      const width = spec.over === 'feature' ? (input.at(-1) ?? 1) : (input[0] ?? 1)
+      const width = spec.over === 'feature' ? (inputFlat.at(-1) ?? 1) : (inputFlat[0] ?? 1)
       return {
         params: spec.affine === false ? 0 : 2 * width,
-        multiplyAdds: product(input),
-        outputShape: [...input],
+        multiplyAdds: product(inputFlat),
+        outputShape: [...inputFlat],
       }
     }
     case 'flatten':
-      return { params: 0, multiplyAdds: 0, outputShape: [product(input)] }
+      return { params: 0, multiplyAdds: 0, outputShape: [product(inputFlat)] }
     case 'activation':
     case 'dropout':
-      return { params: 0, multiplyAdds: 0, outputShape: [...input] }
+      return { params: 0, multiplyAdds: 0, outputShape: [...inputFlat] }
     case 'sequence': {
-      const net = networkCost(spec.layers, input)
+      const net = networkCost(spec.layers, inputFlat)
       return { params: net.params, multiplyAdds: net.multiplyAdds, outputShape: net.outputShape }
     }
   }
@@ -279,11 +281,12 @@ function geometryOf(spec: LayerSpec): ConvLayerSpec | 'keeps' | undefined {
  * cost.layers[1]?.receptiveField?.size // => [4, 4]
  * ```
  */
-export function networkCost(layers: readonly LayerSpec[], input: readonly number[]): NetworkCost {
+export function networkCost(layers: readonly LayerSpec[], input: TensorLike): NetworkCost {
+  const inputFlat = toVector(input, 'networkCost')
   const rows: LayerCostRow[] = []
   const geometry: ConvLayerSpec[] = []
   let mixed = false
-  let shape: readonly number[] = [...input]
+  let shape: readonly number[] = [...inputFlat]
   const visit = (spec: LayerSpec): void => {
     if (spec.kind === 'sequence') {
       for (const inner of spec.layers) visit(inner)

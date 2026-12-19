@@ -12,6 +12,7 @@ import {
   concreteOrThrow,
   div,
   fromStorage,
+  full,
   mul,
   primalOf,
   promoteFloat,
@@ -41,7 +42,7 @@ function prepare(x: TensorLike, y: TensorLike, name: string): { xs: number[]; y:
   return {
     xs,
     y: yv,
-    h: rank <= 1 ? h : (reshape(h, [dx.length, ...new Array<number>(rank - 1).fill(1)]) as Tensor),
+    h: rank <= 1 ? h : (reshape(h, [dx.length, ...toFlat(full([rank - 1], 1))]) as Tensor),
     rank,
   }
 }

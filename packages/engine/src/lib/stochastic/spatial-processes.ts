@@ -15,6 +15,7 @@ import {
   sub,
   type Tensor,
   type TensorLike,
+  toVector,
   type Value,
 } from '../tensor/index.ts'
 import { primalNumbers } from './_shared.ts'
@@ -235,9 +236,10 @@ export type RipleyCorrection = 'none' | 'translation' | 'ohser' | 'var-width' | 
  */
 export function ripleysK(
   points: TensorLike,
-  radii: ArrayLike<number>,
+  radii: TensorLike,
   options: { readonly window?: Window; readonly correction?: RipleyCorrection } = {},
 ): Float64Array {
+  const radiiFlat = toVector(radii, 'ripleysK')
   const w = options.window ?? UNIT
   const area = areaOf(w)
   const p = primalNumbers(points)
@@ -245,11 +247,11 @@ export function ripleysK(
   if (n < 2) throw new OmaiError('value', 'ripleysK: needs at least two points')
   const width = w.xmax - w.xmin
   const height = w.ymax - w.ymin
-  const out = new Float64Array(radii.length)
+  const out = new Float64Array(radiiFlat.length)
   const mode = options.correction ?? 'none'
   if (mode === 'var-width') {
-    for (let r = 0; r < radii.length; r++) {
-      const rad = radii[r] ?? 0
+    for (let r = 0; r < radiiFlat.length; r++) {
+      const rad = radiiFlat[r] ?? 0
       let total = 0
       let interior = 0
       for (let i = 0; i < n; i++) {
@@ -294,11 +296,11 @@ export function ripleysK(
         const w2 = 0.75 - (0.5 * (Math.acos(ver / d) + Math.acos(hor / d))) / Math.PI
         weight = 1 / (inside ? w1 : w2)
       }
-      for (let r = 0; r < radii.length; r++) if (d < (radii[r] ?? 0)) out[r] = (out[r] ?? 0) + weight
+      for (let r = 0; r < radiiFlat.length; r++) if (d < (radiiFlat[r] ?? 0)) out[r] = (out[r] ?? 0) + weight
     }
   }
   const scale = mode === 'none' || mode === 'ripley' ? (2 * area) / (n * (n - 1)) : (2 * area * area) / (n * (n - 1))
-  for (let r = 0; r < radii.length; r++) out[r] = (out[r] ?? 0) * scale
+  for (let r = 0; r < radiiFlat.length; r++) out[r] = (out[r] ?? 0) * scale
   return out
 }
 
@@ -318,8 +320,9 @@ export function ripleysK(
  */
 export function ripleysL(
   points: TensorLike,
-  radii: ArrayLike<number>,
+  radii: TensorLike,
   options: { readonly window?: Window; readonly correction?: RipleyCorrection } = {},
 ): Float64Array {
-  return Float64Array.from(ripleysK(points, radii, options), (k) => Math.sqrt(k / Math.PI))
+  const radiiFlat = toVector(radii, 'ripleysL')
+  return Float64Array.from(ripleysK(points, radiiFlat, options), (k) => Math.sqrt(k / Math.PI))
 }

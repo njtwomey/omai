@@ -32,6 +32,7 @@ import {
   type TensorLike,
   toFlat,
   type Value,
+  zeros,
 } from '../tensor/index.ts'
 import {
   type Algorithm,
@@ -275,7 +276,7 @@ export function kliepProblem(xTrain: TensorLike, xTest: TensorLike, options: Kli
   const logMean = fromStorage(logKernelMean, [b], 'float64')
   const objective = (theta: Value): Value =>
     sub(logsumexp(add(logMean, theta)), mean(logsumexp(add(logTest, theta), 1)))
-  return { objective, x0: new Array<number>(b).fill(0), model, logPhiTest, phiTrain, phiTest, kernelMean }
+  return { objective, x0: toFlat(zeros([b])), model, logPhiTest, phiTrain, phiTest, kernelMean }
 }
 
 /** Options of {@link kliepAlgorithm} and {@link kliep}. */
@@ -674,7 +675,7 @@ export function ulsifProblem(xTrain: TensorLike, xTest: TensorLike, options: Uls
   )
   const hv = fromStorage(h, [b], 'float64')
   const objective = (theta: Value): Value => sub(mul(0.5, sum(mul(theta, matmul(A, theta)))), sum(mul(hv, theta)))
-  return { objective, x0: new Array<number>(b).fill(0), model, lambda, alpha, H, h }
+  return { objective, x0: toFlat(zeros([b])), model, lambda, alpha, H, h }
 }
 
 const closedForm: ModeSpec<UlsifProblem, { readonly theta: Float64Array; readonly solved: boolean }, VectorParams> = {

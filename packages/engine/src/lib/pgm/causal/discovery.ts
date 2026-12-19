@@ -9,7 +9,7 @@ import { argmaxOf, type Json, OmaiError } from '../../base/index.ts'
 import { expm, lstsq } from '../../numerics/linalg/index.ts'
 import { applyUpdates, type GradientTransformation } from '../../optim/index.ts'
 import { dict, type OptionTable, optionTable } from '../../space/index.ts'
-import { fromStorage, toArray, toFlat, type Value } from '../../tensor/index.ts'
+import { fromStorage, toArray, toFlat, type Value, zeros } from '../../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -628,7 +628,7 @@ export function directLingam(
   ).state
   const threshold = options.threshold ?? 0
   const n = data.length
-  const B = Array.from({ length: d }, () => new Array<number>(d).fill(0))
+  const B = toArray(zeros([d, d])) as number[][]
   for (const [k, target] of order.entries()) {
     if (k === 0) continue
     const preds = order.slice(0, k)

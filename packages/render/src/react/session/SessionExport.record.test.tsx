@@ -2,7 +2,10 @@ import { choice, dict } from 'omai-engine/space'
 import { defineMethod, metricSeries, scalar, session } from 'omai-engine/trace'
 import { act, type RefObject } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { figure } from '../../figure/figure.ts'
 import { parseTape } from '../../producer/tape.ts'
+import { figureClock } from '../../spec/clock.ts'
+import { figureSpec, ruleMark } from '../../spec/spec.ts'
 import { invoke, mountElement, resetGlobals } from '../_harness.tsx'
 import { SessionExport } from './SessionExport.tsx'
 
@@ -17,7 +20,6 @@ vi.mock('../_download.ts', () => ({
   },
   saveUrl: () => undefined,
 }))
-vi.mock('../FigureFrame.tsx', () => ({ figureSvg: () => '<svg xmlns="http://www.w3.org/2000/svg"/>' }))
 vi.mock('../../svg/export.ts', async (original) => ({
   ...(await original<object>()),
   svgToPixels: async () => ({ width: 1, height: 1, rgba: new Uint8ClampedArray(4) }),
@@ -32,27 +34,6 @@ afterEach(() => {
 
 // Lets the recorder run until it waits for the page to draw (or ends).
 const letRun = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 5))
-const draw = (): Promise<void> =>
-  act(async () => {
-    paint.release.shift()?.()
-    await letRun()
-  })
-
-function setup(playing: boolean) {
-  const order: string[] = []
-  const live = {
-    head: 2,
-    playing,
-    pause: () => order.push('pause'),
-    play: () => order.push('play'),
-    session: {},
-  } as never
-  const el = { offsetWidth: 10, offsetHeight: 10 } as unknown as HTMLElement
-  const root = { current: el } as RefObject<HTMLElement | null>
-  const onScrub = (t: number | null): number => order.push(`scrub ${t}`)
-  const element = <SessionExport live={live} at={1} onScrub={onScrub} root={root} filename="p" />
-  return { order, element }
-}
 
 const record = (m: Awaited<ReturnType<typeof mountElement>>) =>
   invoke(
@@ -60,35 +41,87 @@ const record = (m: Awaited<ReturnType<typeof mountElement>>) =>
     'onClick',
   )
 
-describe('SessionExport recording', () => {
-  const start = async (playing: boolean) => {
-    const { order, element } = setup(playing)
+describe('SessionExport recording a layout', () => {
+  it('draws every frame of the layout headless: no cursor moved, no pause, and nothing after the menu unmounts', async () => {
+    const order: string[] = []
+    const count = defineMethod({
+      name: 'count',
+      config: dict({}),
+      make: () => ({
+        name: 'count',
+        config: {},
+        init: () => 0,
+        step: (s: number, ctx: { log(path: string, value: number): void }) => {
+          ctx.log('loss', 1 / (s + 1))
+          return s + 1
+        },
+      }),
+      contract: { loss: scalar() },
+    })
+    const live = {
+      head: 2,
+      playing: true,
+      pause: () => order.push('pause'),
+      play: () => order.push('play'),
+      session: session(count, { steps: 2, mode: 'eager', logs: 'all' }),
+    } as never
+    const element = (
+      <SessionExport
+        live={live}
+        at={1}
+        onScrub={(t) => order.push(`scrub ${t}`)}
+        filename="p"
+        layout={[{ kind: 'curves', paths: ['loss'] }]}
+      />
+    )
     const m = await mountElement(element, { browser: true })
     await invoke(
       m.elements().find((e) => e.props['aria-label'] === 'Export the page'),
       'onClick',
     )
     await record(m)
-    return { order, m }
-  }
-
-  it('pauses playback while it records and restores the cursor and playing; it stops when the menu unmounts', async () => {
-    const whole = await start(true)
-    for (let i = 0; i < 3; i++) await draw()
     await act(letRun)
-    expect(whole.order).toEqual(['pause', 'scrub 0', 'scrub 1', 'scrub 2', 'scrub 1', 'play'])
+    expect(order).toEqual([])
     expect(saved.blobs).toEqual(['p.gif'])
-    await whole.m.unmount()
+    await m.unmount()
+  })
+})
 
-    // Unmounted part way: no more scrubbing, no cursor restore, no file.
-    saved.blobs.length = 0
-    paint.release.length = 0
-    const cut = await start(false)
-    await draw()
-    await cut.m.unmount()
-    for (let i = 0; i < 3; i++) await draw()
-    expect(cut.order).toEqual(['pause', 'scrub 0', 'scrub 1'])
-    expect(saved.blobs).toEqual([])
+describe('SessionExport from a page clock', () => {
+  it('draws every frame from the clock, headless: no cursor moved, no pause, nothing waited for', async () => {
+    const order: string[] = []
+    const drawn: number[] = []
+    const page = figureClock(2, (t) => {
+      drawn.push(t)
+      return figureSpec({
+        figure: figure({ width: 60, height: 40 }),
+        panels: [{ id: 'p', marks: [ruleMark({ x: t })] }],
+      })
+    })
+    const live = { head: 2, playing: true, pause: () => order.push('pause'), play: () => order.push('play') } as never
+    const root = { current: null } as RefObject<HTMLElement | null>
+    const m = await mountElement(
+      <SessionExport
+        live={live}
+        at={1}
+        onScrub={(t) => order.push(`scrub ${t}`)}
+        root={root}
+        filename="c"
+        page={page}
+        title="A page"
+      />,
+      { browser: true },
+    )
+    await invoke(
+      m.elements().find((e) => e.props['aria-label'] === 'Export the page'),
+      'onClick',
+    )
+    await record(m)
+    await act(letRun)
+    expect(order).toEqual([])
+    expect(drawn).toEqual([0, 1, 2])
+    expect(saved.blobs).toEqual(['c.gif'])
+    await m.unmount()
   })
 })
 

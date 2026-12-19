@@ -25,6 +25,7 @@ import {
   equal,
   expandDims,
   floor,
+  full,
   greaterEqual,
   less,
   mean,
@@ -49,7 +50,7 @@ function gaussianClasses(
   d: number,
   separation: number,
 ): { x: Float64Array; y: number[] } {
-  const y = Array.from(categorical(foldIn(k, 0), new Array<number>(classes).fill(1), [n]).data)
+  const y = Array.from(categorical(foldIn(k, 0), toFlat(full([classes], 1)), [n]).data)
   const z = normal(foldIn(k, 1), [n, d]).data
   const x = Float64Array.from(z, (v, i) => v + (i % d === (y[Math.floor(i / d)] ?? 0) % d ? separation : 0))
   return { x, y }

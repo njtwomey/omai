@@ -16,6 +16,7 @@ import {
   asTensor,
   div,
   fromStorage,
+  full,
   isTensor,
   matmul,
   mul,
@@ -28,6 +29,7 @@ import {
   type TensorLike,
   toArray,
   toFlat,
+  toMatrix,
   type Value,
   where,
 } from '../tensor/index.ts'
@@ -150,7 +152,7 @@ export function pathRule(method: PathMethod, n: number): { readonly alphas: numb
     const r = gaussLegendre(n)
     return { alphas: toFlat(r.nodes).map((v) => 0.5 * (1 + v)), weights: toFlat(r.weights).map((w) => 0.5 * w) }
   }
-  const weights = new Array<number>(n).fill(1 / n)
+  const weights = toFlat(full([n], 1 / n))
   if (method === 'riemann_trapezoid') {
     weights[0] = 0.5 / n
     weights[n - 1] = 0.5 / n
@@ -761,16 +763,17 @@ export function classActivationMap(features: TensorLike, classWeights: TensorLik
  * ```
  */
 export function interpolateMap(
-  map: readonly (readonly number[])[],
+  map: TensorLike,
   size: readonly [number, number],
   mode: 'nearest' | 'bilinear' = 'nearest',
 ): number[][] {
-  const h = map.length
-  const w = map[0]?.length ?? 0
+  const mapRows = toMatrix(map, 'interpolateMap')
+  const h = mapRows.length
+  const w = mapRows[0]?.length ?? 0
   const [H, W] = size
   if (h === 0 || w === 0) throw new OmaiError('shape', 'interpolateMap: an empty map')
   const at = (r: number, q: number): number =>
-    map[Math.min(h - 1, Math.max(0, r))]?.[Math.min(w - 1, Math.max(0, q))] ?? 0
+    mapRows[Math.min(h - 1, Math.max(0, r))]?.[Math.min(w - 1, Math.max(0, q))] ?? 0
   return Array.from({ length: H }, (_, i) =>
     Array.from({ length: W }, (_, j) => {
       if (mode === 'nearest') return at(Math.floor((i * h) / H), Math.floor((j * w) / W))

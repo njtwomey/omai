@@ -28,7 +28,10 @@ import {
   square,
   sub,
   sum,
+  type TensorLike,
   toFlat,
+  toMatrix,
+  toVector,
   transpose,
   type Value,
 } from '../tensor/index.ts'
@@ -220,17 +223,19 @@ function buildSurrogate(
  * ```
  */
 export function gpSurrogate(
-  x: readonly (readonly number[])[],
-  y: readonly number[],
+  x: TensorLike,
+  y: TensorLike,
   hyper: GpHyperparameters,
   options: GpOptions = {},
 ): GpSurrogate {
-  if (x.length === 0 || y.length !== x.length)
+  const yFlat = toVector(y, 'gpSurrogate')
+  const xRows = toMatrix(x, 'gpSurrogate')
+  if (xRows.length === 0 || yFlat.length !== xRows.length)
     throw new OmaiError('shape', 'gpSurrogate: need rows with one value each')
-  const d = x[0]?.length ?? 0
+  const d = xRows[0]?.length ?? 0
   return buildSurrogate(
-    x,
-    y,
+    xRows,
+    yFlat,
     hyper,
     options.categorical ?? new Array<boolean>(d).fill(false),
     options.sizes ?? new Array<number>(d).fill(1),
@@ -259,13 +264,16 @@ export function gpSurrogate(
  * ```
  */
 export function gpPosterior(
-  x: readonly (readonly number[])[],
-  y: readonly number[],
-  points: readonly (readonly number[])[],
+  x: TensorLike,
+  y: TensorLike,
+  points: TensorLike,
   hyper: GpHyperparameters,
   options: GpOptions = {},
 ): { readonly mean: number[]; readonly std: number[] } {
-  return gpSurrogate(x, y, hyper, options).predict(points)
+  const pointsRows = toMatrix(points, 'gpPosterior')
+  const yFlat = toVector(y, 'gpPosterior')
+  const xRows = toMatrix(x, 'gpPosterior')
+  return gpSurrogate(xRows, yFlat, hyper, options).predict(pointsRows)
 }
 
 /**
@@ -290,21 +298,19 @@ export function gpPosterior(
  * Math.abs((gp.predict([[0.5]]).mean[0] ?? 0) - Math.sin(3)) < 0.05 // => true
  * ```
  */
-export function fitGpSurrogate(
-  x: readonly (readonly number[])[],
-  y: readonly number[],
-  options: GpOptions = {},
-): GpSurrogate {
-  const n = x.length
-  if (n === 0 || y.length !== n) throw new OmaiError('shape', 'fitGpSurrogate: need rows with one value each')
-  const d = x[0]?.length ?? 0
+export function fitGpSurrogate(x: TensorLike, y: TensorLike, options: GpOptions = {}): GpSurrogate {
+  const yFlat = toVector(y, 'fitGpSurrogate')
+  const xRows = toMatrix(x, 'fitGpSurrogate')
+  const n = xRows.length
+  if (n === 0 || yFlat.length !== n) throw new OmaiError('shape', 'fitGpSurrogate: need rows with one value each')
+  const d = xRows[0]?.length ?? 0
   const categorical = options.categorical ?? new Array<boolean>(d).fill(false)
   const sizes = options.sizes ?? new Array<number>(d).fill(1)
-  const mu = meanOf(y)
-  const sd = Math.sqrt(varianceOf(y)) || 1
-  const yn = asTensor(y.map((v) => (v - mu) / sd))
+  const mu = meanOf(yFlat)
+  const sd = Math.sqrt(varianceOf(yFlat)) || 1
+  const yn = asTensor(yFlat.map((v) => (v - mu) / sd))
   const emb = embedding(categorical, sizes)
-  const xe = asTensor(x.map(emb.embed))
+  const xe = asTensor(xRows.map(emb.embed))
   const spread = asTensor(emb.spread)
   const anchor = sliceAxis(xe, 0, 0, 1)
   // A noise given in the units of the observations is held fixed in the units of the standardised ones.
@@ -340,5 +346,5 @@ export function fitGpSurrogate(
     kernelScale: Math.exp(theta[d] ?? 0),
     noise: fixedNoise ?? Math.exp(theta[d + 1] ?? 0) + MIN_NOISE,
   }
-  return buildSurrogate(x, y, hyper, categorical, sizes, true)
+  return buildSurrogate(xRows, yFlat, hyper, categorical, sizes, true)
 }

@@ -11,7 +11,18 @@
 import { type Json, minOf, OmaiError } from '../base/index.ts'
 import { ddot } from '../numerics/linalg/index.ts'
 import { categorical, exponential, foldIn, type Key, key as makeKey } from '../random/index.ts'
-import { add, asTensor, type Tensor, type TensorLike, toArray, toFlat, toVector, type Value } from '../tensor/index.ts'
+import {
+  add,
+  asTensor,
+  full,
+  type Tensor,
+  type TensorLike,
+  toArray,
+  toFlat,
+  toVector,
+  type Value,
+  zeros,
+} from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -81,8 +92,8 @@ export interface WeightState {
 }
 
 const initWeights = (n: number): WeightState => ({
-  cumulative: new Array<number>(n).fill(0),
-  weights: new Array<number>(n).fill(1 / n),
+  cumulative: toFlat(zeros([n])),
+  weights: toFlat(full([n], 1 / n)),
 })
 const addLoss = (cum: readonly number[], l: ArrayLike<number>): number[] => cum.map((c, i) => c + (l[i] ?? 0))
 
@@ -219,7 +230,7 @@ export function weightedMajority(options: WeightedMajorityOptions = {}): Experts
   return {
     name: randomised ? 'randomised-weighted-majority' : 'weighted-majority',
     config: { beta, randomised },
-    init: (n) => ({ cumulative: new Array<number>(n).fill(0), weights: new Array<number>(n).fill(1) }),
+    init: (n) => ({ cumulative: toFlat(zeros([n])), weights: toFlat(full([n], 1)) }),
     play: (s, round) => {
       const p = normalise(Float64Array.from(s.weights))
       if (round.predictions === undefined || round.outcome === undefined)
@@ -385,7 +396,7 @@ export function bestSwitchingLoss(losses: TensorLike, switches: number): Tensor<
   const n = rows[0]?.length ?? 0
   const out: number[] = []
   // dp[s][i]: best loss so far with s switches used, currently on expert i.
-  let dp: number[][] = Array.from({ length: switches + 1 }, () => new Array<number>(n).fill(Number.POSITIVE_INFINITY))
+  let dp: number[][] = toArray(full([switches + 1, n], Number.POSITIVE_INFINITY)) as number[][]
   rows.forEach((row, t) => {
     const next = Array.from({ length: switches + 1 }, () => new Array<number>(n).fill(Number.POSITIVE_INFINITY))
     for (let s = 0; s <= switches; s++) {
@@ -510,10 +521,10 @@ export function expertsAlgorithm<S>(
     init: (key) => ({
       t: 0,
       rule: rule.init(n, key),
-      probabilities: new Array<number>(n).fill(1 / n),
+      probabilities: toFlat(full([n], 1 / n)),
       loss: 0,
       cumulativeLoss: 0,
-      expertLosses: new Array<number>(n).fill(0),
+      expertLosses: toFlat(zeros([n])),
     }),
     step: (s, ctx) => {
       const losses = lossRows[s.t] as readonly number[]
@@ -713,8 +724,8 @@ export function exp4Algorithm(
     }),
     init: () => ({
       t: 0,
-      estimated: new Array<number>(n).fill(0),
-      armProbabilities: new Array<number>(k).fill(1 / k),
+      estimated: toFlat(zeros([n])),
+      armProbabilities: toFlat(full([k], 1 / k)),
       arm: -1,
       expectedLoss: 0,
       realisedLoss: 0,

@@ -20,7 +20,7 @@ import {
 import { checkOptions } from '../estimator/options.ts'
 import { fromView, hstackViews, type MatrixView, matrixView } from '../estimator/validation.ts'
 import { type Key, permutation } from '../random/index.ts'
-import { fromStorage, stack, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import { arange, fromStorage, stack, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import { confidence, matrix, type StagedState, stagedAlgorithm } from './_staged.ts'
 import { OUTPUTS_PREDICT, PROBLEM_FIT, type ProblemFitChannels, type ProblemPredictChannels } from './channels.ts'
 
@@ -104,7 +104,7 @@ function targetsOf(data: LearnData, who: string): MatrixView {
 
 function orderOf(order: OutputsHyper['order'], t: number, key: Key): number[] {
   if (order === 'random') return Array.from(toFlat(permutation(key, t)))
-  if (order === undefined) return Array.from({ length: t }, (_, i) => i)
+  if (order === undefined) return toFlat(arange(t))
   if ([...order].sort((a, b) => a - b).some((v, i) => v !== i) || order.length !== t) {
     throw new OmaiError('value', `outputs: the order ${order.join(',')} is not a permutation of 0..${t - 1}`)
   }

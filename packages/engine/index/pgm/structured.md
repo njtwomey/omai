@@ -21,18 +21,18 @@ Part of [pgm](../pgm.md).
 - function `crfppExtractor`: CRF++ templates as a feature extractor over token tables. `src/lib/pgm/structured/features.ts:110` `omai-engine/pgm`
 - function `functionExtractor`: An extractor from your own per-item (and per-edge) feature functions. `src/lib/pgm/structured/features.ts:310` `omai-engine/pgm`
 - function `generalCrfOracle`: The structured-model oracle of a general CRF with per-assignment feature tables. `src/lib/pgm/structured/general-crf-oracle.ts:55` `omai-engine/pgm`
-- function `graphOracle`: The structured-model oracle of a CRF on trees, grids and arbitrary graphs. `src/lib/pgm/structured/graph-oracle.ts:284` `omai-engine/pgm`
+- function `graphOracle`: The structured-model oracle of a CRF on trees, grids and arbitrary graphs. `src/lib/pgm/structured/graph-oracle.ts:282` `omai-engine/pgm`
 - function `graphPseudoLikelihood`: Besag pseudo-likelihood objective and gradient for graph CRFs, no partition function. `src/lib/pgm/structured/graph-pseudo-likelihood.ts:114` `omai-engine/pgm`
 - function `hashedExtractor`: Hash an extractor's features into a fixed number of buckets (the hashing trick). `src/lib/pgm/structured/features.ts:450` `omai-engine/pgm`
 - function `hiddenStateOracle`: Hidden-state and latent-dynamic CRF oracle: substates per label, clamped sums over hidden paths. `src/lib/pgm/structured/latent-crf.ts:226` `omai-engine/pgm`
 - function `memmObjective`: MEMM negative log-likelihood and gradient, a sum of local softmax regressions. `src/lib/pgm/structured/memm.ts:183` `omai-engine/pgm`
-- function `neuralCrfDecode`: Exact batched, masked Viterbi decoding of a CRF layer, optionally with allowed transitions. `src/lib/pgm/structured/neural-crf.ts:391` `omai-engine/pgm`
-- function `neuralCrfLogLikelihood`: CRF layer: log-likelihood of tag sequences from emissions, differentiable in the encoder. `src/lib/pgm/structured/neural-crf.ts:319` `omai-engine/pgm`
+- function `neuralCrfDecode`: Exact batched, masked Viterbi decoding of a CRF layer, optionally with allowed transitions. `src/lib/pgm/structured/neural-crf.ts:393` `omai-engine/pgm`
+- function `neuralCrfLogLikelihood`: CRF layer: log-likelihood of tag sequences from emissions, differentiable in the encoder. `src/lib/pgm/structured/neural-crf.ts:321` `omai-engine/pgm`
 - function `partialLabelOracle`: Linear-chain CRF oracle for partial labels: per-position label sets, clamped forward-backward. `src/lib/pgm/structured/latent-crf.ts:95` `omai-engine/pgm`
-- function `semiMarkovOracle`: Semi-Markov CRF oracle: segment features, exact expectations, cost-augmented Viterbi over segmentations. `src/lib/pgm/structured/semi-markov-crf.ts:659` `omai-engine/pgm`
+- function `semiMarkovOracle`: Semi-Markov CRF oracle: segment features, exact expectations, cost-augmented Viterbi over segmentations. `src/lib/pgm/structured/semi-markov-crf.ts:663` `omai-engine/pgm`
 - function `structuredHingeObjective`: Structured hinge loss (margin rescaling) of an oracle with its subgradient. `src/lib/pgm/structured/structured-svm.ts:149` `omai-engine/pgm`
-- function `structuredSolversWith`: Structured solver table with a family's extra modes. `src/lib/pgm/structured/solvers.ts:290` `omai-engine/pgm`
-- function `trainStructuredSvm`: Train a structured SVM by subgradient, Frank-Wolfe or cutting planes, with duality gap. `src/lib/pgm/structured/structured-svm.ts:845` `omai-engine/pgm`
+- function `structuredSolversWith`: Structured solver table with a family's extra modes. `src/lib/pgm/structured/solvers.ts:291` `omai-engine/pgm`
+- function `trainStructuredSvm`: Train a structured SVM by subgradient, Frank-Wolfe or cutting planes, with duality gap. `src/lib/pgm/structured/structured-svm.ts:846` `omai-engine/pgm`
 - function `wapitiExtractor`: Wapiti patterns (with regular-expression tests) as a feature extractor. `src/lib/pgm/structured/features.ts:171` `omai-engine/pgm`
 - function `wordExtractor`: Word attributes as a CRF feature extractor, for tagging sentences. `src/lib/pgm/structured/word-tagging.ts:30` `omai-engine/pgm`
 
@@ -42,15 +42,15 @@ Part of [pgm](../pgm.md).
 - estimator `wordAligner`: Word alignment of parallel sentences by IBM Models 1 and 2. `src/lib/pgm/structured/word-aligner.ts:384` `omai-engine/pgm`
 
 - algorithm `crfTrainAlgorithm`: Linear-chain CRF training. `src/lib/pgm/structured/crf-training.ts:166` `omai-engine/pgm`
-- algorithm `crfTrainingAlgorithm`: Linear-chain CRF training, stepped by solver. `src/lib/pgm/structured/crf.ts:657` `omai-engine/pgm`
-- algorithm `structuredSvmAlgorithm`: Structured SVM training. `src/lib/pgm/structured/structured-svm.ts:772` `omai-engine/pgm`
-- algorithm `structuredTrainAlgorithm`: Structured prediction training. `src/lib/pgm/structured/solvers.ts:396` `omai-engine/pgm`
-- algorithm `taggerAlgorithm`: Train a BiLSTM-CRF tagger end to end, scoring each epoch. `src/lib/pgm/structured/sequence-tagger.ts:438` `omai-engine/pgm`
+- algorithm `crfTrainingAlgorithm`: Linear-chain CRF training, stepped by solver. `src/lib/pgm/structured/crf.ts:658` `omai-engine/pgm`
+- algorithm `structuredSvmAlgorithm`: Structured SVM training. `src/lib/pgm/structured/structured-svm.ts:773` `omai-engine/pgm`
+- algorithm `structuredTrainAlgorithm`: Structured prediction training. `src/lib/pgm/structured/solvers.ts:397` `omai-engine/pgm`
+- algorithm `taggerAlgorithm`: Train a BiLSTM-CRF tagger end to end, scoring each epoch. `src/lib/pgm/structured/sequence-tagger.ts:439` `omai-engine/pgm`
 
 - structure `FeatureExtractor`: A template language and its options as a map from an input to CRF attribute records. `src/lib/pgm/structured/features.ts:71` `omai-engine/pgm`
 - structure `StructuredOracle`: The contract a structured model offers a learner: features, expectations, decoding, loss. `src/lib/pgm/structured/oracle.ts:20` `omai-engine/pgm`
 - structure `chainOracle`: Linear-chain CRF as a structured oracle: counts, expectations, Viterbi, Hamming loss. `src/lib/pgm/structured/chain-oracle.ts:59` `omai-engine/pgm`
-- structure `graphCrf`: CRF model for trees, grids and any graph, with weights tied by type. `src/lib/pgm/structured/graph-crf.ts:140` `omai-engine/pgm`
+- structure `graphCrf`: CRF model for trees, grids and any graph, with weights tied by type. `src/lib/pgm/structured/graph-crf.ts:141` `omai-engine/pgm`
 - structure `gridCrf`: Grid CRF: 4- or 8-neighbourhood, undirected or directional edge types. `src/lib/pgm/structured/graph-structures.ts:179` `omai-engine/pgm`
 - structure `higherOrderChainCrf`: Order-k chain CRF with tied label n-gram weights, exact by junction tree. `src/lib/pgm/structured/graph-structures.ts:312` `omai-engine/pgm`
 - structure `skipChainCrf`: Skip-chain CRF: a chain plus edges between repeated tokens. `src/lib/pgm/structured/graph-structures.ts:256` `omai-engine/pgm`
@@ -58,8 +58,8 @@ Part of [pgm](../pgm.md).
 
 - table `crfEstimatorSolvers`: CRF estimator solvers: L-BFGS, OWL-QN, SGD, perceptron family and structured SVMs over free features. `src/lib/pgm/structured/crf-estimator.ts:368` `omai-engine/pgm`
 - table `crfSolvers`: CRF training solvers: L-BFGS, OWL-QN for L1, SGD, perceptron, passive-aggressive, AROW. `src/lib/pgm/structured/crf-training.ts:107` `omai-engine/pgm`
-- table `structuredSolvers`: Structured-model solvers: L-BFGS, OWL-QN for L1, SGD, perceptron, passive-aggressive, AROW. `src/lib/pgm/structured/solvers.ts:313` `omai-engine/pgm`
-- table `structuredSvmSolvers`: Structured-SVM solvers: subgradient, block-coordinate Frank-Wolfe, one-slack and n-slack cutting planes. `src/lib/pgm/structured/structured-svm.ts:676` `omai-engine/pgm`
+- table `structuredSolvers`: Structured-model solvers: L-BFGS, OWL-QN for L1, SGD, perceptron, passive-aggressive, AROW. `src/lib/pgm/structured/solvers.ts:314` `omai-engine/pgm`
+- table `structuredSvmSolvers`: Structured-SVM solvers: subgradient, block-coordinate Frank-Wolfe, one-slack and n-slack cutting planes. `src/lib/pgm/structured/structured-svm.ts:677` `omai-engine/pgm`
 
-- module `NeuralCrf`: CRF layer over emission scores: transition, start and end parameters, log-likelihood, Viterbi. `src/lib/pgm/structured/neural-crf.ts:489` `omai-engine/pgm`
-- module `SequenceTagger`: BiLSTM-CRF sequence tagger over token ids, trained end to end (Lample et al., flair SequenceTagger). `src/lib/pgm/structured/sequence-tagger.ts:153` `omai-engine/pgm`
+- module `NeuralCrf`: CRF layer over emission scores: transition, start and end parameters, log-likelihood, Viterbi. `src/lib/pgm/structured/neural-crf.ts:491` `omai-engine/pgm`
+- module `SequenceTagger`: BiLSTM-CRF sequence tagger over token ids, trained end to end (Lample et al., flair SequenceTagger). `src/lib/pgm/structured/sequence-tagger.ts:154` `omai-engine/pgm`

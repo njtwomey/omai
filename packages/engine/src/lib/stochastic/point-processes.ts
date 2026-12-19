@@ -29,6 +29,7 @@ import {
   sub,
   sum,
   type TensorLike,
+  toVector,
   type Value,
   where,
   zeros,
@@ -368,15 +369,17 @@ export function inhomogeneousPoisson(
  * Array.from(countingProcess([0.5, 1.2, 3], [0, 1, 2, 5])) // => [0, 1, 2, 3]
  * ```
  */
-export function countingProcess(events: ArrayLike<number>, times: ArrayLike<number>): Int32Array {
-  const out = new Int32Array(times.length)
-  for (let k = 0; k < times.length; k++) {
+export function countingProcess(events: TensorLike, times: TensorLike): Int32Array {
+  const timesFlat = toVector(times, 'countingProcess')
+  const eventsFlat = toVector(events, 'countingProcess')
+  const out = new Int32Array(timesFlat.length)
+  for (let k = 0; k < timesFlat.length; k++) {
     let lo = 0
-    let hi = events.length
-    const t = times[k] ?? 0
+    let hi = eventsFlat.length
+    const t = timesFlat[k] ?? 0
     while (lo < hi) {
       const mid = (lo + hi) >> 1
-      if ((events[mid] ?? 0) <= t) lo = mid + 1
+      if ((eventsFlat[mid] ?? 0) <= t) lo = mid + 1
       else hi = mid
     }
     out[k] = lo

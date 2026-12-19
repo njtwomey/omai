@@ -23,6 +23,7 @@ import {
   type TensorLike,
   tensor,
   toFlat,
+  toVector,
   type Value,
   zeros,
 } from '../tensor/index.ts'
@@ -474,14 +475,12 @@ export interface StepMeasureOptions {
  * [m.overshoot.toFixed(1), m.peakTime, m.riseTime] // => ['20.0', 2, 1]
  * ```
  */
-export function stepMeasures(
-  t: ArrayLike<number>,
-  y: ArrayLike<number>,
-  options: StepMeasureOptions = {},
-): StepMeasures {
-  const n = t.length
-  if (n === 0 || y.length !== n) throw new OmaiError('shape', 'stepMeasures: give one response value per time')
-  const final = options.final ?? (y[n - 1] as number)
+export function stepMeasures(t: TensorLike, y: TensorLike, options: StepMeasureOptions = {}): StepMeasures {
+  const yFlat = toVector(y, 'stepMeasures')
+  const tFlat = toVector(t, 'stepMeasures')
+  const n = tFlat.length
+  if (n === 0 || yFlat.length !== n) throw new OmaiError('shape', 'stepMeasures: give one response value per time')
+  const final = options.final ?? (yFlat[n - 1] as number)
   const band = options.settlingThreshold ?? 0.02
   const [lowFraction, highFraction] = options.riseLimits ?? [0.1, 0.9]
   const nan: StepMeasures = {
@@ -497,7 +496,7 @@ export function stepMeasures(
   }
   if (!Number.isFinite(final)) return nan
   const sign = Math.sign(final)
-  const yv = Array.from(y)
+  const yv = Array.from(yFlat)
   const first = (limit: number): number => yv.findIndex((v) => sign * (v - limit * final) >= 0)
   const lower = first(lowFraction)
   const upper = first(highFraction)
@@ -518,14 +517,14 @@ export function stepMeasures(
   const undershoot = sign * dip < 0 ? (-100 * dip) / final : 0
   const peakIndex = yv.reduce((best, v, i) => (Math.abs(v) > Math.abs(yv[best] as number) ? i : best), 0)
   return {
-    riseTime: (t[upper] as number) - (t[lower] as number),
-    settlingTime: settled < n ? (t[settled] as number) : Number.NaN,
+    riseTime: (tFlat[upper] as number) - (tFlat[lower] as number),
+    settlingTime: settled < n ? (tFlat[settled] as number) : Number.NaN,
     settlingMin: Math.min(minOf(after), final),
     settlingMax: Math.max(maxOf(after), final),
     overshoot,
     undershoot,
     peak: Math.abs(yv[peakIndex] as number),
-    peakTime: t[peakIndex] as number,
+    peakTime: tFlat[peakIndex] as number,
     steadyStateValue: final,
   }
 }

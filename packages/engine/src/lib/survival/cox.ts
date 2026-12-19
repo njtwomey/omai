@@ -33,6 +33,7 @@ import {
   take,
   tensor,
   toFlat,
+  toVector,
   type Value,
   zeros,
 } from '../tensor/index.ts'
@@ -387,14 +388,16 @@ export function baselineHazardAt(fit: Pick<CoxFit, 'baseline'>, t: number, strat
  */
 export function coxPredictSurvival(
   fit: Pick<CoxFit, 'baseline' | 'beta'>,
-  x: ArrayLike<number>,
-  times: ArrayLike<number>,
+  x: TensorLike,
+  times: TensorLike,
   stratum = 0,
 ): number[] {
+  const timesFlat = toVector(times, 'coxPredictSurvival')
+  const xFlat = toVector(x, 'coxPredictSurvival')
   let eta = 0
-  for (let j = 0; j < fit.beta.length; j++) eta += (x[j] ?? 0) * (fit.beta[j] ?? 0)
+  for (let j = 0; j < fit.beta.length; j++) eta += (xFlat[j] ?? 0) * (fit.beta[j] ?? 0)
   const risk = Math.exp(eta)
-  return Array.from(times, (t) => Math.exp(-baselineHazardAt(fit, t, stratum) * risk))
+  return Array.from(timesFlat, (t) => Math.exp(-baselineHazardAt(fit, t, stratum) * risk))
 }
 
 /**
@@ -415,13 +418,14 @@ export function coxPredictSurvival(
  * r.shape // => [4, 1]
  * ```
  */
-export function schoenfeldResiduals(data: CoxData, beta: readonly number[]): Tensor {
+export function schoenfeldResiduals(data: CoxData, beta: TensorLike): Tensor {
+  const betaFlat = toVector(beta, 'schoenfeldResiduals')
   const plan = planOf(data)
   const { n, p } = plan
   const e = new Float64Array(n)
   for (let k = 0; k < n; k++) {
     let eta = 0
-    for (let j = 0; j < p; j++) eta += (plan.x[k * p + j] ?? 0) * (beta[j] ?? 0)
+    for (let j = 0; j < p; j++) eta += (plan.x[k * p + j] ?? 0) * (betaFlat[j] ?? 0)
     e[k] = Math.exp(eta)
   }
   const means = riskSetMeans(plan, e)

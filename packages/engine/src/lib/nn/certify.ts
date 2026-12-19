@@ -26,6 +26,7 @@ import {
   type Tensor,
   type TensorLike,
   toFlat,
+  toVector,
   transpose,
   type Value,
 } from '../tensor/index.ts'
@@ -219,12 +220,13 @@ export function certifiedAccuracy(
   model: LogitsFunction,
   x: TensorLike,
   labels: TensorLike,
-  radii: readonly number[],
+  radii: TensorLike,
   options: SmoothingOptions,
 ): {
   readonly predictions: readonly SmoothedPrediction[]
   readonly curve: { readonly radius: number; readonly accuracy: number }[]
 } {
+  const radiiFlat = toVector(radii, 'certifiedAccuracy')
   const xs = asTensor(x) as Tensor
   const n = xs.shape[0] ?? 0
   const d = n === 0 ? 0 : xs.data.length / n
@@ -239,7 +241,7 @@ export function certifiedAccuracy(
       },
     ),
   )
-  const curve = radii.map((radius) => ({
+  const curve = radiiFlat.map((radius) => ({
     radius,
     accuracy: predictions.filter((p, i) => p.prediction === y[i] && p.radius >= radius).length / Math.max(1, n),
   }))
@@ -264,13 +266,15 @@ export function certifiedAccuracy(
  * ```
  */
 export function linearSmoothedRadius(
-  w: readonly number[],
+  w: TensorLike,
   b: number,
-  x: readonly number[],
+  x: TensorLike,
   sigma: number,
 ): { readonly probability: number; readonly radius: number } {
-  const norm2 = Math.hypot(...w)
-  const margin = w.reduce((s, wi, i) => s + wi * (x[i] ?? 0), b)
+  const xFlat = toVector(x, 'linearSmoothedRadius')
+  const wFlat = toVector(w, 'linearSmoothedRadius')
+  const norm2 = Math.hypot(...wFlat)
+  const margin = wFlat.reduce((s, wi, i) => s + wi * (xFlat[i] ?? 0), b)
   const probability = item(ndtr(Math.abs(margin) / (sigma * norm2)))
   return { probability, radius: Math.abs(margin) / norm2 }
 }

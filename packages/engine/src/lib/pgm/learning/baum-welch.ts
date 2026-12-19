@@ -10,6 +10,7 @@
 import { OmaiError } from '../../base/index.ts'
 import { initialCentres } from '../../cluster/index.ts'
 import { type Key, uniform } from '../../random/index.ts'
+import { full, toArray, toFlat, zeros } from '../../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -181,7 +182,7 @@ export function initialHmmParameters(
   const transition = Array.from({ length: K }, (_, i) =>
     Array.from({ length: K }, (_, j) => (K === 1 ? 1 : i === j ? stay : (1 - stay) / (K - 1))),
   )
-  const start = new Array<number>(K).fill(1 / K)
+  const start = toFlat(full([K], 1 / K))
   if (options.emission === 'categorical') {
     let largest = 0
     for (const r of rows) {
@@ -244,10 +245,10 @@ export function emissionMStep(
   const categorical = params.kind === 'categorical'
   const S = categorical ? (params.emission[0]?.length ?? 0) : 0
   const d = params.kind === 'gaussian' ? (params.means[0]?.length ?? 1) : 1
-  const post = new Array<number>(K).fill(0)
-  const symbolCounts = Array.from({ length: K }, () => new Array<number>(S).fill(0))
-  const obs = Array.from({ length: K }, () => new Array<number>(d).fill(0))
-  const obs2 = Array.from({ length: K }, () => Array.from({ length: d }, () => new Array<number>(d).fill(0)))
+  const post = toFlat(zeros([K]))
+  const symbolCounts = toArray(zeros([K, S])) as number[][]
+  const obs = toArray(zeros([K, d])) as number[][]
+  const obs2 = Array.from({ length: K }, () => toArray(zeros([d, d])) as number[][])
   for (const [n, seq] of observations.entries()) {
     for (const [t, g] of (occupancy[n] ?? []).entries()) {
       const row = categorical ? [] : vector(seq[t] ?? 0)
@@ -298,8 +299,8 @@ function emStep(
 ): { params: HmmParameters; logLikelihood: number; posteriors: number[][][] } {
   const K = params.start.length
   const model = hmmFromParameters(params)
-  const startCounts = new Array<number>(K).fill(0)
-  const trans = Array.from({ length: K }, () => new Array<number>(K).fill(0))
+  const startCounts = toFlat(zeros([K]))
+  const trans = toArray(zeros([K, K])) as number[][]
   const occupancy: number[][][] = []
   let logLikelihood = 0
   for (const seq of observations) {

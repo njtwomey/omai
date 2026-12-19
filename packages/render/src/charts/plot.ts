@@ -11,6 +11,7 @@ import type { EChartsOption, SeriesOption } from 'echarts'
 import { boxForAspect, type DataAspect, fitDataAspect, type Range } from '../figure/aspect.ts'
 import { type Figure, figure as makeFigure, plotArea, type Rect } from '../figure/figure.ts'
 import { type Limits, legibleRange, padRange, resolveLimits, unionRange } from '../figure/limits.ts'
+import { builtIn } from '../theme/_built.ts'
 import { axisStyle, baseOption } from '../theme/echarts.ts'
 import { formatNumber, formatPercent, formatPower } from '../theme/format.ts'
 import { type ColourMode, tokens } from '../theme/tokens.ts'
@@ -718,5 +719,5 @@ export function cartesian(layers: readonly Layer[], options: PlotOptions = {}): 
         }
       : {}),
   }
-  return option as EChartsOption
+  return builtIn(option, mode) as EChartsOption
 }

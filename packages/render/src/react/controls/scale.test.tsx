@@ -1,9 +1,9 @@
 import { type ReactElement, useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { inAct, invoke, mountElement, resetGlobals } from '../_harness.tsx'
+import type { PlaybackController } from '../controller.ts'
 import { Player } from '../Player.tsx'
 import { ThemeProvider } from '../theme.tsx'
-import type { PlaybackController } from '../usePlayback.ts'
 import {
   controlSizes,
   iconButtonClass,

@@ -17,7 +17,7 @@ import { checkOptions } from '../../estimator/options.ts'
 import { columnOf, encodeLabels, fromView, matrixView, targetVector } from '../../estimator/validation.ts'
 import { foldIn } from '../../random/index.ts'
 import { choice, dict, real, type Space } from '../../space/index.ts'
-import { fromStorage, type Tensor, type TensorLike, toFlat } from '../../tensor/index.ts'
+import { arange, fromStorage, type Tensor, type TensorLike, toArray, toFlat, zeros } from '../../tensor/index.ts'
 import { inputNames } from '../_shared.ts'
 import { kFold, type Splitter, splitIndices, stratifiedKFold } from '../model-selection/splitters.ts'
 import { categoryCodes, categoryIndex, codesTensor } from './_categories.ts'
@@ -817,14 +817,14 @@ export function targetEncoder(
               : classes.map((_, k) => Float64Array.from(labels.codes, (c) => (c === k ? 1 : 0)))
         const features = fitCategories(fromView(m))
         const codes = features.map((f, j) => Int32Array.from(columnOf(m, j), (v) => categoryIndex(f, v)))
-        const all = Array.from({ length: m.n }, (_, i) => i)
+        const all = toFlat(arange(m.n))
         const meanOf = (t: Float64Array, rows: readonly number[]): number =>
           rows.reduce((s, i) => s + (t[i] ?? 0), 0) / rows.length
         const encodings = features.map((f, j) =>
           targets.map((t) => encodeColumn(codes[j] as Int32Array, t, all, f.categories.length, h.smooth)),
         )
         const width = m.d * targets.length
-        const crossFitted = Array.from({ length: m.n }, () => new Array<number>(width).fill(0))
+        const crossFitted = toArray(zeros([m.n, width])) as number[][]
         const splitter =
           h.cv ??
           (targetType === 'continuous'
@@ -852,8 +852,7 @@ export function targetEncoder(
         }
         const scheme = h.scheme ?? 'out-of-fold'
         const targetMean = targets.map((t) => meanOf(t, all))
-        const trainEncoded =
-          scheme === 'out-of-fold' ? undefined : Array.from({ length: m.n }, () => new Array<number>(width).fill(0))
+        const trainEncoded = scheme === 'out-of-fold' ? undefined : (toArray(zeros([m.n, width])) as number[][])
         if (trainEncoded !== undefined)
           for (let j = 0; j < m.d; j++) {
             const f = features[j] as FeatureCategories

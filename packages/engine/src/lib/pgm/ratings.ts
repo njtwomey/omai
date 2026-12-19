@@ -10,7 +10,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { ndtr, ndtri } from '../numerics/special/index.ts'
-import { item } from '../tensor/index.ts'
+import { full, item, toFlat } from '../tensor/index.ts'
 import { type Algorithm, channels } from '../trace/index.ts'
 
 const Phi = (x: number): number => item(ndtr(x))
@@ -364,7 +364,7 @@ export function ratingAlgorithm(
     t: 0,
     rating: new Array<number>(nPlayers).fill(system === 'trueskill' ? ts.mu : 1500),
     deviation: new Array<number>(nPlayers).fill(system === 'elo' ? 0 : system === 'trueskill' ? ts.sigma : 350),
-    volatility: new Array<number>(nPlayers).fill(0.06),
+    volatility: toFlat(full([nPlayers], 0.06)),
     logLoss: 0,
   })
   const winProbability = (s: RatingState, a: number, b: number): number => {

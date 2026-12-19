@@ -384,6 +384,7 @@ export interface FieldImage {
  *
  * @param z - Values `[rows, cols]`; `z[i][j]` is the field at `(x[j], y[i])`.
  * @param options - Coordinates, smoothing, ramp, range, centre, levels, resolution and colour mode.
+ * @param keep - How far each value is selected (a colour-bar selection): the rest is dimmed (default none dimmed).
  * @returns The image, its rectangle and its colour bar.
  * @example
  * ```ts
@@ -392,10 +393,10 @@ export interface FieldImage {
  * [f.x, f.colourBar.max] // => [[-0.5, 1.5], 2]
  * ```
  */
-export function fieldImage(z: TensorLike, options: HeatmapOptions = {}): FieldImage {
+export function fieldImage(z: TensorLike, options: HeatmapOptions = {}, keep?: ValueFilter): FieldImage {
   const f = paintedField(z, options)
   return {
-    pixels: f.paint(),
+    pixels: f.paint(keep),
     x: f.xr,
     y: f.yr,
     colourBar: {
@@ -737,22 +738,4 @@ export function maskMatrix(
     ...(options.colColours === undefined ? {} : { colColours: options.colColours }),
     ...(marks === undefined ? {} : { marks: (v: number, r: number, c: number) => marks(v !== 0, r, c) }),
   })
-}
-
-/**
- * A heatmap chart of a gridded field (smooth by default) with its colour bar.
- *
- * @param z - Values `[rows, cols]`.
- * @param heat - Heatmap options (coordinates, smoothing, ramp, range, colour bar).
- * @param options - Plot options.
- * @returns The ECharts option.
- * @index function A heatmap of a 2-D array: `heatmapChart(z)`.
- * @example
- * ```ts
- * import { heatmapChart } from 'omai-render/charts'
- * heatmapChart([[0, 1], [2, 3]], { smooth: 'cells' }).xAxis[0].min // => -0.5
- * ```
- */
-export function heatmapChart(z: TensorLike, heat: HeatmapOptions = {}, options: PlotOptions = {}): EChartsOption {
-  return cartesian([heatmap(z, { mode: modeOf(options), ...heat })], options)
 }

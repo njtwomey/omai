@@ -6,6 +6,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { foldIn, type Key, uniform } from '../random/index.ts'
+import { type TensorLike, toVector } from '../tensor/index.ts'
 
 /** A travelling-salesman instance: city coordinates, the distance matrix and the best tour known with its length. */
 export interface TspInstance {
@@ -52,17 +53,15 @@ export function tourLength(distances: ArrayLike<number>, tour: readonly number[]
  * heldKarp(Float64Array.of(0, 1, 5, 1, 0, 1, 5, 1, 0), 3).length // => 7
  * ```
  */
-export function heldKarp(
-  distances: ArrayLike<number>,
-  n: number,
-): { readonly tour: number[]; readonly length: number } {
+export function heldKarp(distances: TensorLike, n: number): { readonly tour: number[]; readonly length: number } {
+  const distancesFlat = toVector(distances, 'heldKarp')
   if (n > 16) throw new OmaiError('value', `heldKarp: ${n} cities is too many for the exact method`)
   if (n === 1) return { tour: [0], length: 0 }
   const m = n - 1
   const full = 1 << m
   const best = new Float64Array(full * m).fill(Number.POSITIVE_INFINITY)
   const from = new Int8Array(full * m).fill(-1)
-  const d = (a: number, b: number): number => distances[a * n + b] ?? 0
+  const d = (a: number, b: number): number => distancesFlat[a * n + b] ?? 0
   for (let j = 0; j < m; j++) best[(1 << j) * m + j] = d(0, j + 1)
   for (let set = 1; set < full; set++) {
     for (let j = 0; j < m; j++) {

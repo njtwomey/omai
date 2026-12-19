@@ -8,6 +8,7 @@
 
 import { type Json, OmaiError } from '../base/index.ts'
 import { connectedComponents, graph } from '../graph/index.ts'
+import { type TensorLike, toVector } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -224,10 +225,11 @@ export function matchPosterior(model: FellegiSunterModel, levels: ArrayLike<numb
  * matchWeight({ lambda: 0.1, m: [[0.1, 0.9]], u: [[0.9, 0.1]] }, Int32Array.of(1)) // => 3.169925001442312
  * ```
  */
-export function matchWeight(model: FellegiSunterModel, levels: ArrayLike<number>): number {
+export function matchWeight(model: FellegiSunterModel, levels: TensorLike): number {
+  const levelsFlat = toVector(levels, 'matchWeight')
   let w = 0
   for (let f = 0; f < model.m.length; f++)
-    w += Math.log2((model.m[f]?.[levels[f] ?? 0] ?? FLOOR) / (model.u[f]?.[levels[f] ?? 0] ?? FLOOR))
+    w += Math.log2((model.m[f]?.[levelsFlat[f] ?? 0] ?? FLOOR) / (model.u[f]?.[levelsFlat[f] ?? 0] ?? FLOOR))
   return w
 }
 
@@ -274,16 +276,17 @@ export const fellegiSunterChannels: ChannelTable<FellegiSunterChannels> = {
  */
 export function fellegiSunterAlgorithm(
   vectors: readonly Int32Array[],
-  levels: readonly number[],
+  levels: TensorLike,
   options: { readonly lambda?: number; readonly tol?: number } = {},
 ): Algorithm<FellegiSunterState, keyof FellegiSunterChannels> {
+  const levelsFlat = toVector(levels, 'fellegiSunterAlgorithm')
   if (vectors.length === 0) throw new OmaiError('value', 'fellegiSunter: needs at least one pair')
   const { patterns, counts } = patternsOf(vectors)
   const N = vectors.length
   const tol = options.tol ?? 1e-8
   const lambda0 = options.lambda ?? 0.1
   const start = (up: boolean): number[][] =>
-    levels.map((L) => {
+    levelsFlat.map((L) => {
       const w = Array.from({ length: L }, (_, l) => (up ? l + 1 : L - l) ** 2)
       const z = w.reduce((a, b) => a + b, 0)
       return w.map((x) => x / z)
@@ -293,7 +296,7 @@ export function fellegiSunterAlgorithm(
     for (const [p, v] of patterns.entries()) {
       let a = Math.log(s.lambda)
       let b = Math.log(1 - s.lambda)
-      for (let f = 0; f < levels.length; f++) {
+      for (let f = 0; f < levelsFlat.length; f++) {
         a += Math.log(s.m[f]?.[v[f] ?? 0] ?? FLOOR)
         b += Math.log(s.u[f]?.[v[f] ?? 0] ?? FLOOR)
       }
@@ -304,7 +307,7 @@ export function fellegiSunterAlgorithm(
   }
   return {
     name: 'fellegiSunterEm',
-    config: { pairs: N, patterns: patterns.length, levels: [...levels] } as Json,
+    config: { pairs: N, patterns: patterns.length, levels: [...levelsFlat] } as Json,
     schema: channels({
       metrics: {
         logLikelihood: {
@@ -324,10 +327,10 @@ export function fellegiSunterAlgorithm(
       const g = patterns.map((v) => matchPosterior(s, v))
       let sumG = 0
       for (const [p, c] of counts.entries()) sumG += c * (g[p] ?? 0)
-      const m = levels.map((L) => new Array<number>(L).fill(0))
-      const u = levels.map((L) => new Array<number>(L).fill(0))
+      const m = levelsFlat.map((L) => new Array<number>(L).fill(0))
+      const u = levelsFlat.map((L) => new Array<number>(L).fill(0))
       for (const [p, v] of patterns.entries())
-        for (let f = 0; f < levels.length; f++) {
+        for (let f = 0; f < levelsFlat.length; f++) {
           const c = counts[p] ?? 0
           ;(m[f] as number[])[v[f] ?? 0] = ((m[f] as number[])[v[f] ?? 0] ?? 0) + c * (g[p] ?? 0)
           ;(u[f] as number[])[v[f] ?? 0] = ((u[f] as number[])[v[f] ?? 0] ?? 0) + c * (1 - (g[p] ?? 0))
@@ -337,8 +340,8 @@ export function fellegiSunterAlgorithm(
       const nu = u.map((r) => norm(r, N - sumG))
       const lambda = Math.min(1 - FLOOR, Math.max(FLOOR, sumG / N))
       let change = Math.abs(lambda - s.lambda)
-      for (let f = 0; f < levels.length; f++)
-        for (let l = 0; l < (levels[f] ?? 0); l++)
+      for (let f = 0; f < levelsFlat.length; f++)
+        for (let l = 0; l < (levelsFlat[f] ?? 0); l++)
           change = Math.max(
             change,
             Math.abs((nm[f]?.[l] ?? 0) - (s.m[f]?.[l] ?? 0)),
@@ -386,10 +389,11 @@ export function fellegiSunterAlgorithm(
  */
 export function fellegiSunter(
   vectors: readonly Int32Array[],
-  levels: readonly number[],
+  levels: TensorLike,
   options: { readonly lambda?: number; readonly tol?: number; readonly maxIterations?: number } & TraceTarget = {},
 ): { readonly model: FellegiSunterModel; readonly logLikelihood: number; readonly iterations: number } {
-  const r = runAlgorithm(fellegiSunterAlgorithm(vectors, levels, options), {
+  const levelsFlat = toVector(levels, 'fellegiSunter')
+  const r = runAlgorithm(fellegiSunterAlgorithm(vectors, levelsFlat, options), {
     maxSteps: options.maxIterations ?? 500,
     seed: 0,
     ...traceTarget(options),

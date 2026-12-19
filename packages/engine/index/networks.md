@@ -48,8 +48,8 @@ Neural networks as estimators, on the trainer base of `nn` and the toolkit of `l
 - algorithm `domainAdaptationAlgorithm`: Unsupervised domain adaptation loop: source-only, importance, CORAL, MMD and DANN. `src/lib/networks/domain-adaptation.ts:233` `omai-engine/networks`
 - algorithm `dpSgdAlgorithm`: Differentially private SGD. `src/lib/networks/dp-sgd.ts:490` `omai-engine/networks`
 - algorithm `federatedAveragingAlgorithm`: Federated averaging and FedProx, one round a step. `src/lib/networks/federated.ts:199` `omai-engine/networks`
-- algorithm `gradientLeakageAlgorithm`: Gradient leakage attack on training data. `src/lib/networks/privacy-attacks.ts:684` `omai-engine/networks`
-- algorithm `modelInversionAlgorithm`: Model inversion attack. `src/lib/networks/privacy-attacks.ts:531` `omai-engine/networks`
+- algorithm `gradientLeakageAlgorithm`: Gradient leakage attack on training data. `src/lib/networks/privacy-attacks.ts:690` `omai-engine/networks`
+- algorithm `modelInversionAlgorithm`: Model inversion attack. `src/lib/networks/privacy-attacks.ts:536` `omai-engine/networks`
 - algorithm `physicsInformedAlgorithm`: Train a physics-informed network, recording losses, field and collocation points. `src/lib/networks/physics-informed-network.ts:379` `omai-engine/networks`
 
 - table `fewShotMethods`: Few-shot methods: prototypical and matching networks. `src/lib/networks/few-shot-network.ts:120` `omai-engine/networks`

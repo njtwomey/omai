@@ -10,6 +10,7 @@ import { resolveKey } from '../context/index.ts'
 import { analyticObjective, declaredSolver, type SmoothProblem } from '../optim/index.ts'
 import { type Key, key as makeKey } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
+import { type TensorLike, toVector } from '../tensor/index.ts'
 import type { Algorithm, TraceTarget } from '../trace/index.ts'
 import { type ChannelTable, type RealSteps, stepChannels } from '../trace/index.ts'
 import { mean, type Prepared, prepare, variance } from './_dense.ts'
@@ -34,13 +35,14 @@ import { type BalanceRow, balanceTable } from './nuisance.ts'
  * entropyBalancingProblem([-1, 0, 1, 2], 1, [0.5]).x0 // => [0]
  * ```
  */
-export function entropyBalancingProblem(
-  moments: ArrayLike<number>,
-  q: number,
-  target: ArrayLike<number>,
-): SmoothProblem {
-  const m = moments.length / q
-  const centred = Float64Array.from({ length: moments.length }, (_, k) => (moments[k] ?? 0) - (target[k % q] ?? 0))
+export function entropyBalancingProblem(moments: TensorLike, q: number, target: TensorLike): SmoothProblem {
+  const targetFlat = toVector(target, 'entropyBalancingProblem')
+  const momentsFlat = toVector(moments, 'entropyBalancingProblem')
+  const m = momentsFlat.length / q
+  const centred = Float64Array.from(
+    { length: momentsFlat.length },
+    (_, k) => (momentsFlat[k] ?? 0) - (targetFlat[k % q] ?? 0),
+  )
   const softmax = (lambda: ArrayLike<number>): Float64Array => {
     const a = new Float64Array(m)
     let top = Number.NEGATIVE_INFINITY
@@ -141,13 +143,15 @@ export const entropyBalancingChannels: ChannelTable<EntropyBalancingChannels> = 
  * ```
  */
 export function entropyBalancingAlgorithm(
-  moments: ArrayLike<number>,
+  moments: TensorLike,
   q: number,
-  target: ArrayLike<number>,
+  target: TensorLike,
   solver: SpaceValue = newtonSolver(1e-10),
   key: Key = makeKey(0),
 ): Algorithm<unknown, keyof EntropyBalancingChannels> {
-  return declaredSolver(entropyBalancingProblem(moments, q, target), solver, key)
+  const targetFlat = toVector(target, 'entropyBalancingAlgorithm')
+  const momentsFlat = toVector(moments, 'entropyBalancingAlgorithm')
+  return declaredSolver(entropyBalancingProblem(momentsFlat, q, targetFlat), solver, key)
 }
 
 /** Options of {@link entropyBalancing}. */

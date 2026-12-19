@@ -6,10 +6,10 @@ Discrete worlds shared by search, reinforcement learning and graphics: grid, hex
 
 - function `rules.ts` (file): Composable rules turning a world into a task. `src/lib/worlds/rules.ts:1` `omai-engine/worlds`
 
-- function `greedyPath`: The greedy path up a value per cell, for drawing a policy. `src/lib/worlds/paths.ts:32` `omai-engine/worlds`
-- function `policyPath`: The path a policy takes from a cell, for drawing a rollout. `src/lib/worlds/paths.ts:76` `omai-engine/worlds`
+- function `greedyPath`: The greedy path up a value per cell, for drawing a policy. `src/lib/worlds/paths.ts:33` `omai-engine/worlds`
+- function `policyPath`: The path a policy takes from a cell, for drawing a rollout. `src/lib/worlds/paths.ts:78` `omai-engine/worlds`
 
 - algorithm `caveAlgorithm`: Cellular-automaton cave generation. `src/lib/worlds/levels.ts:199` `omai-engine/worlds`
 - algorithm `mazeAlgorithm`: Maze generation. `src/lib/worlds/generators.ts:146` `omai-engine/worlds`
 
-- structure `world`: A grid, hex or graph world with walls, terrain and items. `src/lib/worlds/world.ts:211` `omai-engine/worlds`
+- structure `world`: A grid, hex or graph world with walls, terrain and items. `src/lib/worlds/world.ts:212` `omai-engine/worlds`

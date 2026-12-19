@@ -43,6 +43,7 @@ import {
   type TensorLike,
   toArray,
   toFlat,
+  toMatrix,
   where,
   zeros,
 } from '../tensor/index.ts'
@@ -194,17 +195,19 @@ export interface PlsOptions {
  * ```
  */
 export function plsAlgorithm(
-  x: number[][],
-  y: number[][],
+  x: TensorLike,
+  y: TensorLike,
   variant: 'regression' | 'canonical' | 'cca',
   k: number,
   options: PlsOptions = {},
 ): Algorithm<PlsState, keyof PlsChannels> {
-  const q = y[0]?.length ?? 1
-  const p = x[0]?.length ?? 0
+  const yRows = toMatrix(y, 'plsAlgorithm')
+  const xRows = toMatrix(x, 'plsAlgorithm')
+  const q = yRows[0]?.length ?? 1
+  const p = xRows[0]?.length ?? 0
   const mode = variant === 'cca' ? 'B' : 'A'
   const normY = variant !== 'regression'
-  const limit = variant === 'regression' ? p : Math.min(x.length, p, q)
+  const limit = variant === 'regression' ? p : Math.min(xRows.length, p, q)
   if (!(Number.isInteger(k) && k >= 1 && k <= limit))
     throw new OmaiError('value', `pls: nComponents must be in 1..${limit}`)
   return {
@@ -212,8 +215,8 @@ export function plsAlgorithm(
     config: { variant, k },
     schema: channelSchema(plsChannels),
     init: () => ({
-      xResidual: x.map((r) => [...r]),
-      yResidual: y.map((r) => [...r]),
+      xResidual: xRows.map((r) => [...r]),
+      yResidual: yRows.map((r) => [...r]),
       xWeights: [],
       yWeights: [],
       xLoadings: [],

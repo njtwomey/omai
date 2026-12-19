@@ -23,6 +23,7 @@ import {
   type TensorLike,
   tanh,
   toFlat,
+  toVector,
   type Value,
   zeros,
 } from '../tensor/index.ts'
@@ -88,13 +89,15 @@ function maximisers(q: ArrayLike<number>, legal: readonly number[]): number[] {
  * ```
  */
 export function epsilonGreedyProbabilities(
-  q: ArrayLike<number>,
+  q: TensorLike,
   epsilon: number,
   options: EpsilonGreedyOptions = {},
 ): number[] {
-  const n = q.length
+  const qFlat = toVector(q, 'epsilonGreedyProbabilities')
+  const n = qFlat.length
   const legal = legalOf(n, options.legal, 'epsilonGreedyProbabilities')
-  const top = options.ties === 'random' ? maximisers(q, legal) : [legal[argmaxOf(legal.map((a) => q[a] ?? 0))] ?? 0]
+  const top =
+    options.ties === 'random' ? maximisers(qFlat, legal) : [legal[argmaxOf(legal.map((a) => qFlat[a] ?? 0))] ?? 0]
   const out = toFlat(zeros([n]))
   for (const a of legal) out[a] = epsilon / legal.length
   for (const a of top) out[a] = (out[a] ?? 0) + (1 - epsilon) / top.length
@@ -127,26 +130,22 @@ export function epsilonGreedyProbabilities(
  * epsilonGreedy([0, 5, 1], 0, key(0), { legal: [0, 2] }) // => 2
  * ```
  */
-export function epsilonGreedy(
-  q: ArrayLike<number>,
-  epsilon: number,
-  key: Key,
-  options: EpsilonGreedyOptions = {},
-): number {
-  if (q.length === 0) throw new OmaiError('value', 'epsilonGreedy: no actions')
+export function epsilonGreedy(q: TensorLike, epsilon: number, key: Key, options: EpsilonGreedyOptions = {}): number {
+  const qFlat = toVector(q, 'epsilonGreedy')
+  if (qFlat.length === 0) throw new OmaiError('value', 'epsilonGreedy: no actions')
   // The common call, with neither option, keeps the plain path.
   if (options.legal === undefined && options.ties !== 'random') {
-    if (u1(foldIn(key, 0)) < epsilon) return Math.min(q.length - 1, Math.floor(u1(foldIn(key, 1)) * q.length))
-    return argmaxOf(q)
+    if (u1(foldIn(key, 0)) < epsilon) return Math.min(qFlat.length - 1, Math.floor(u1(foldIn(key, 1)) * qFlat.length))
+    return argmaxOf(qFlat)
   }
-  const legal = legalOf(q.length, options.legal, 'epsilonGreedy')
+  const legal = legalOf(qFlat.length, options.legal, 'epsilonGreedy')
   if (u1(foldIn(key, 0)) < epsilon)
     return legal[Math.min(legal.length - 1, Math.floor(u1(foldIn(key, 1)) * legal.length))] ?? 0
   if (options.ties === 'random') {
-    const top = maximisers(q, legal)
+    const top = maximisers(qFlat, legal)
     return top[Math.min(top.length - 1, Math.floor(u1(foldIn(key, 2)) * top.length))] ?? 0
   }
-  return legal[argmaxOf(legal.map((a) => q[a] ?? 0))] ?? 0
+  return legal[argmaxOf(legal.map((a) => qFlat[a] ?? 0))] ?? 0
 }
 
 /**
@@ -162,11 +161,12 @@ export function epsilonGreedy(
  * boltzmannProbabilities([0, Math.log(3)], 1).map((p) => Number(p.toFixed(12))) // => [0.25, 0.75]
  * ```
  */
-export function boltzmannProbabilities(q: ArrayLike<number>, temperature: number): number[] {
+export function boltzmannProbabilities(q: TensorLike, temperature: number): number[] {
+  const qFlat = toVector(q, 'boltzmannProbabilities')
   if (!(temperature > 0)) throw new OmaiError('value', 'boltzmann: the temperature must be positive')
   let m = -Infinity
-  for (let i = 0; i < q.length; i++) m = Math.max(m, (q[i] ?? 0) / temperature)
-  const w = Array.from({ length: q.length }, (_, i) => Math.exp((q[i] ?? 0) / temperature - m))
+  for (let i = 0; i < qFlat.length; i++) m = Math.max(m, (qFlat[i] ?? 0) / temperature)
+  const w = Array.from({ length: qFlat.length }, (_, i) => Math.exp((qFlat[i] ?? 0) / temperature - m))
   let z = 0
   for (const x of w) z += x
   return w.map((x) => x / z)
@@ -187,8 +187,9 @@ export function boltzmannProbabilities(q: ArrayLike<number>, temperature: number
  * boltzmann([0, 100], 1, key(0)) // => 1
  * ```
  */
-export function boltzmann(q: ArrayLike<number>, temperature: number, key: Key): number {
-  const p = boltzmannProbabilities(q, temperature)
+export function boltzmann(q: TensorLike, temperature: number, key: Key): number {
+  const qFlat = toVector(q, 'boltzmann')
+  const p = boltzmannProbabilities(qFlat, temperature)
   const u = u1(key)
   let c = 0
   for (const [i, x] of p.entries()) {

@@ -22,7 +22,7 @@ import type { Estimator } from '../../estimator/estimator.ts'
 import { encodeLabels, type MatrixView, matrixView, takeRows } from '../../estimator/validation.ts'
 import { kmeansCodebook } from '../../numerics/spatial/index.ts'
 import { beta, choice as drawChoice, foldIn, uniform } from '../../random/index.ts'
-import { fromStorage, type Tensor, type TensorLike, tensor, toFlat } from '../../tensor/index.ts'
+import { arange, fromStorage, type Tensor, type TensorLike, tensor, toFlat } from '../../tensor/index.ts'
 import {
   assemble,
   type Classes,
@@ -213,12 +213,7 @@ function smotenWith(options: SmoteVariantOptions): ObservableResampler<NoChannel
           labels.push(label)
         }
       }
-      return assemble(
-        c,
-        Array.from({ length: c.m.n }, (_, i) => i),
-        synthetic,
-        labels,
-      )
+      return assemble(c, toFlat(arange(c.m.n)), synthetic, labels)
     },
   })
 }
@@ -266,7 +261,7 @@ function smotencWith(options: SmoteNcOptions): ObservableResampler<NoChannels> {
     fitResample: (data, fit = {}) => {
       const c = classesOf(data, 'smotenc')
       const cat = [...options.categorical].sort((a, b) => a - b)
-      const cont = Array.from({ length: c.m.d }, (_, j) => j).filter((j) => !cat.includes(j))
+      const cont = toFlat(arange(c.m.d)).filter((j) => !cat.includes(j))
       if (cat.length === 0 || cont.length === 0)
         throw new OmaiError('value', 'smotenc: needs both categorical and continuous features')
       const key = resolveKey(fit, 'smotenc')
@@ -321,13 +316,7 @@ function smotencWith(options: SmoteNcOptions): ObservableResampler<NoChannels> {
           provenance.gap.push(step[s] ?? 0)
         })
       }
-      return assemble(
-        c,
-        Array.from({ length: c.m.n }, (_, i) => i),
-        synthetic,
-        labels,
-        provenance,
-      )
+      return assemble(c, toFlat(arange(c.m.n)), synthetic, labels, provenance)
     },
   })
 }
@@ -434,13 +423,7 @@ function svmSmoteWith(options: SvmSmoteOptions): ObservableResampler<SvmSmoteCha
           if (safe.length > 0) group(safe, 200, need - fromDanger, -outStep)
         }
       }
-      return assemble(
-        c,
-        Array.from({ length: c.m.n }, (_, i) => i),
-        synthetic,
-        labels,
-        provenance,
-      )
+      return assemble(c, toFlat(arange(c.m.n)), synthetic, labels, provenance)
     },
   })
 }
@@ -552,13 +535,7 @@ function kMeansSmoteWith(options: KMeansSmoteOptions): ObservableResampler<KMean
           }
         })
       }
-      return assemble(
-        c,
-        Array.from({ length: c.m.n }, (_, i) => i),
-        synthetic,
-        labels,
-        provenance,
-      )
+      return assemble(c, toFlat(arange(c.m.n)), synthetic, labels, provenance)
     },
   })
 }

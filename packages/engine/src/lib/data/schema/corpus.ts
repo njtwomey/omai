@@ -5,7 +5,7 @@
  */
 
 import { OmaiError } from '../../base/index.ts'
-import type { Tensor, TensorLike } from '../../tensor/index.ts'
+import { type Tensor, type TensorLike, toMatrix } from '../../tensor/index.ts'
 import { checkRows, concrete, metaFor } from './_coerce.ts'
 import type { DatasetMeta } from './common.ts'
 
@@ -110,19 +110,20 @@ export function corpus(options: CorpusOptions, meta: Partial<DatasetMeta> = {}):
  */
 export function sequenceLabelling(
   tokens: readonly (readonly string[])[],
-  tags: readonly (readonly number[])[],
+  tags: TensorLike,
   tagNames: readonly string[],
   meta: Partial<DatasetMeta> = {},
 ): SequenceLabellingData {
-  checkRows('sequenceLabelling', tokens.length, { tags })
+  const tagsRows = toMatrix(tags, 'sequenceLabelling')
+  checkRows('sequenceLabelling', tokens.length, { tags: tagsRows })
   tokens.forEach((sentence, i) => {
-    if ((tags[i]?.length ?? -1) !== sentence.length)
+    if ((tagsRows[i]?.length ?? -1) !== sentence.length)
       throw new OmaiError(
         'shape',
-        `sequenceLabelling: sentence ${i} has ${sentence.length} tokens and ${tags[i]?.length} tags`,
+        `sequenceLabelling: sentence ${i} has ${sentence.length} tokens and ${tagsRows[i]?.length} tags`,
       )
   })
-  return { kind: 'sequence-labelling', tokens, tags, tagNames, meta: metaFor('sequence-labelling', meta) }
+  return { kind: 'sequence-labelling', tokens, tags: tagsRows, tagNames, meta: metaFor('sequence-labelling', meta) }
 }
 
 /**

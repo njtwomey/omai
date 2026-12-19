@@ -27,7 +27,17 @@ import {
   type ShrunkCovariance,
   shrunkCovariance,
 } from '../stats/index.ts'
-import { eye, fromStorage, item, type Tensor, type TensorLike, toArray, toFlat } from '../tensor/index.ts'
+import {
+  eye,
+  fromStorage,
+  item,
+  type Tensor,
+  type TensorLike,
+  toArray,
+  toFlat,
+  toMatrix,
+  toVector,
+} from '../tensor/index.ts'
 import { type Algorithm, channelSchema, divergedIfNotFinite, type ObservationOf } from '../trace/index.ts'
 import { covarianceChain } from './_chains.ts'
 import { squaredDistances } from './_matrix.ts'
@@ -117,11 +127,13 @@ export function squaredMahalanobis(
  */
 export function mahalanobisDistances(
   x: TensorLike,
-  location: readonly number[],
-  precision: readonly (readonly number[])[],
+  location: TensorLike,
+  precision: TensorLike,
   options: { readonly squared?: boolean } = {},
 ): Tensor {
-  const sq = squaredMahalanobis(x, location, precision)
+  const precisionRows = toMatrix(precision, 'mahalanobisDistances')
+  const locationFlat = toVector(location, 'mahalanobisDistances')
+  const sq = squaredMahalanobis(x, locationFlat, precisionRows)
   const out = options.squared === true ? Float64Array.from(sq) : Float64Array.from(sq, (v) => Math.sqrt(Math.max(0, v)))
   return fromStorage(out, [out.length], 'float64')
 }

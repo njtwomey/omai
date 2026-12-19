@@ -12,6 +12,7 @@ import { foldIn, type Key, uniform } from '../random/index.ts'
 import type { Env, EnvDefinition } from '../rl/index.ts'
 import { circle, line, rect, scene } from '../scene/index.ts'
 import { box, dict, discrete, int, real } from '../space/index.ts'
+import { type TensorLike, toVector } from '../tensor/index.ts'
 
 /** Options of {@link makeReachGoal}. */
 export interface ReachGoalOptions {
@@ -50,8 +51,9 @@ const MOVES: readonly (readonly [number, number])[] = [
  * achievedGoal([0.1, 0.2, 0.9, 0.8]) // => [0.1, 0.2]
  * ```
  */
-export function achievedGoal(observation: readonly number[]): [number, number] {
-  return [observation[0] ?? 0, observation[1] ?? 0]
+export function achievedGoal(observation: TensorLike): [number, number] {
+  const observationFlat = toVector(observation, 'achievedGoal')
+  return [observationFlat[0] ?? 0, observationFlat[1] ?? 0]
 }
 
 /**
@@ -65,8 +67,9 @@ export function achievedGoal(observation: readonly number[]): [number, number] {
  * desiredGoal([0.1, 0.2, 0.9, 0.8]) // => [0.9, 0.8]
  * ```
  */
-export function desiredGoal(observation: readonly number[]): [number, number] {
-  return [observation[2] ?? 0, observation[3] ?? 0]
+export function desiredGoal(observation: TensorLike): [number, number] {
+  const observationFlat = toVector(observation, 'desiredGoal')
+  return [observationFlat[2] ?? 0, observationFlat[3] ?? 0]
 }
 
 /**
@@ -82,8 +85,13 @@ export function desiredGoal(observation: readonly number[]): [number, number] {
  * goalReached([0.5, 0.5], [0.52, 0.5]) // => true
  * ```
  */
-export function goalReached(achieved: readonly number[], desired: readonly number[], tolerance = 0.075): boolean {
-  return Math.hypot((achieved[0] ?? 0) - (desired[0] ?? 0), (achieved[1] ?? 0) - (desired[1] ?? 0)) <= tolerance
+export function goalReached(achieved: TensorLike, desired: TensorLike, tolerance = 0.075): boolean {
+  const desiredFlat = toVector(desired, 'goalReached')
+  const achievedFlat = toVector(achieved, 'goalReached')
+  return (
+    Math.hypot((achievedFlat[0] ?? 0) - (desiredFlat[0] ?? 0), (achievedFlat[1] ?? 0) - (desiredFlat[1] ?? 0)) <=
+    tolerance
+  )
 }
 
 /**
@@ -100,8 +108,10 @@ export function goalReached(achieved: readonly number[], desired: readonly numbe
  * goalReward([0, 0], [1, 1]) // => -1
  * ```
  */
-export function goalReward(achieved: readonly number[], desired: readonly number[], tolerance = 0.075): number {
-  return goalReached(achieved, desired, tolerance) ? 0 : -1
+export function goalReward(achieved: TensorLike, desired: TensorLike, tolerance = 0.075): number {
+  const desiredFlat = toVector(desired, 'goalReward')
+  const achievedFlat = toVector(achieved, 'goalReward')
+  return goalReached(achievedFlat, desiredFlat, tolerance) ? 0 : -1
 }
 
 /**
@@ -118,15 +128,13 @@ export function goalReward(achieved: readonly number[], desired: readonly number
  * reachGoalOptimalSteps([0.5, 0.5], [0.8, 0.5]) // => 3
  * ```
  */
-export function reachGoalOptimalSteps(
-  from: readonly number[],
-  to: readonly number[],
-  options: ReachGoalOptions = {},
-): number {
+export function reachGoalOptimalSteps(from: TensorLike, to: TensorLike, options: ReachGoalOptions = {}): number {
+  const toFlat = toVector(to, 'reachGoalOptimalSteps')
+  const fromFlat = toVector(from, 'reachGoalOptimalSteps')
   const h = options.stepSize ?? 0.1
   const tol = options.tolerance ?? 0.075
-  const dx = ((to[0] ?? 0) - (from[0] ?? 0)) / h
-  const dy = ((to[1] ?? 0) - (from[1] ?? 0)) / h
+  const dx = ((toFlat[0] ?? 0) - (fromFlat[0] ?? 0)) / h
+  const dy = ((toFlat[1] ?? 0) - (fromFlat[1] ?? 0)) / h
   const reach = tol / h
   let best = Number.POSITIVE_INFINITY
   const span = Math.ceil(Math.abs(dx) + Math.abs(dy) + reach) + 1
@@ -270,10 +278,11 @@ export interface BitFlippingState {
  * bitFlippingDistance([1, 0, 1, 0, 0, 0]) // => 2
  * ```
  */
-export function bitFlippingDistance(observation: readonly number[]): number {
-  const n = Math.floor(observation.length / 2)
+export function bitFlippingDistance(observation: TensorLike): number {
+  const observationFlat = toVector(observation, 'bitFlippingDistance')
+  const n = Math.floor(observationFlat.length / 2)
   let differ = 0
-  for (let i = 0; i < n; i++) if ((observation[i] ?? 0) !== (observation[n + i] ?? 0)) differ += 1
+  for (let i = 0; i < n; i++) if ((observationFlat[i] ?? 0) !== (observationFlat[n + i] ?? 0)) differ += 1
   return differ
 }
 

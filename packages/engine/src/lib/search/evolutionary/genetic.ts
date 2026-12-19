@@ -7,6 +7,7 @@
 
 import { beats, type Json, meanOf, minOf, nanArgmaxOf, OmaiError } from '../../base/index.ts'
 import { foldIn, type Key, permutation } from '../../random/index.ts'
+import { type TensorLike, toVector } from '../../tensor/index.ts'
 import {
   type Algorithm,
   type CandidateTally,
@@ -149,26 +150,28 @@ export function permutations(
  * ```
  */
 export function realVectors(
-  lower: readonly number[],
-  upper: readonly number[],
+  lower: TensorLike,
+  upper: TensorLike,
   options: {
     readonly crossover?: 'blend' | 'sbx' | 'arithmetic'
     readonly mutation?: 'gaussian' | 'polynomial'
     readonly sigma?: number
   } = {},
 ): Representation<number[]> {
-  if (lower.length !== upper.length) throw new OmaiError('shape', 'realVectors: bounds differ in length')
-  if (lower.some((lo, i) => !((upper[i] ?? lo) >= lo))) throw new OmaiError('value', 'realVectors: empty range')
+  const upperFlat = toVector(upper, 'realVectors')
+  const lowerFlat = toVector(lower, 'realVectors')
+  if (lowerFlat.length !== upperFlat.length) throw new OmaiError('shape', 'realVectors: bounds differ in length')
+  if (lowerFlat.some((lo, i) => !((upperFlat[i] ?? lo) >= lo))) throw new OmaiError('value', 'realVectors: empty range')
   const cross = options.crossover ?? 'sbx'
   const mutation = options.mutation ?? 'polynomial'
   const clip = (x: readonly number[]): number[] =>
-    x.map((v, i) => Math.min(upper[i] as number, Math.max(lower[i] as number, v)))
+    x.map((v, i) => Math.min(upperFlat[i] as number, Math.max(lowerFlat[i] as number, v)))
   // Gaussian steps are a fraction of the mean range.
-  const scale = (options.sigma ?? 0.1) * meanOf(upper.map((hi, i) => hi - (lower[i] as number)))
+  const scale = (options.sigma ?? 0.1) * meanOf(upperFlat.map((hi, i) => hi - (lowerFlat[i] as number)))
   return {
     random: (k) => {
       const d = draws(k)
-      return lower.map((lo, i) => lo + d.uniform() * ((upper[i] as number) - lo))
+      return lowerFlat.map((lo, i) => lo + d.uniform() * ((upperFlat[i] as number) - lo))
     },
     crossover: (k, a, b) => {
       const [c, e] =
@@ -176,13 +179,13 @@ export function realVectors(
           ? blendCrossover(k, a, b)
           : cross === 'arithmetic'
             ? arithmeticCrossover(k, a, b)
-            : simulatedBinaryCrossover(k, a, b, { lower, upper })
+            : simulatedBinaryCrossover(k, a, b, { lower: lowerFlat, upper: upperFlat })
       return [clip(c), clip(e)]
     },
     mutate: (k, g) =>
       mutation === 'polynomial'
-        ? polynomialMutation(k, g, lower, upper)
-        : gaussianMutation(k, g, { sigma: scale, lower, upper, rate: 1 / Math.max(1, g.length) }),
+        ? polynomialMutation(k, g, lowerFlat, upperFlat)
+        : gaussianMutation(k, g, { sigma: scale, lower: lowerFlat, upper: upperFlat, rate: 1 / Math.max(1, g.length) }),
   }
 }
 

@@ -1,7 +1,8 @@
 import type { Algorithm } from 'omai-engine/trace'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { type FakeFrames, fakeFrames, inAct, mountHook, resetGlobals } from './_harness.tsx'
-import { type LiveRun, type LiveRunOptions, useLiveRun, useTicker } from './usePlayback.ts'
+import { useTicker } from './ticker.ts'
+import { type LiveRun, type LiveRunOptions, useLiveRun } from './usePlayback.ts'
 
 const counter: Algorithm<number> = { name: 'counter', config: {}, init: () => 0, step: (s) => s + 1 }
 
@@ -42,6 +43,22 @@ describe('useLiveRun history', () => {
     expect(m.current.status).toBe('completed')
     expect(m.current.controller.count).toBe(31)
     expect(m.current.oldest).toBe(0)
+  })
+})
+
+describe('useLiveRun as a clock', () => {
+  it('gives its states as a figure clock that advances the run and never changes a state already kept', async () => {
+    const m = await mountRun({ maxSteps: 12, history: 5 })
+    const clock = m.current.clock
+    expect([clock.start, clock.end(), clock.open?.(), clock.at(0)]).toEqual([0, 0, true, 0])
+    await inAct(() => clock.advance?.(3))
+    expect([clock.end(), clock.at(2), clock.at(3)]).toEqual([3, 2, 3])
+    await inAct(() => clock.advance?.(4))
+    // Five states kept: steps 3 to 7; a step past those kept reads the nearest end.
+    expect([clock.start, clock.end(), clock.at(3), clock.at(7)]).toEqual([3, 7, 3, 7])
+    await inAct(() => clock.advance?.(50))
+    expect([clock.end(), clock.open?.(), clock.at(12)]).toEqual([12, false, 12])
+    expect(m.current.clock).toBe(clock)
   })
 })
 

@@ -10,6 +10,7 @@
 import { OmaiError } from '../base/index.ts'
 import { type Key, permutation } from '../random/index.ts'
 import { dict, knobOption, type Option, type OptionTable, optionTable } from '../space/index.ts'
+import { arange, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -521,7 +522,7 @@ export function maximalIndependentSetAlgorithm(
     blocked.add(v)
     for (const u of nb[v] ?? []) blocked.add(u)
   }
-  const free = Array.from({ length: g.n }, (_, v) => v).filter((v) => !blocked.has(v))
+  const free = toFlat(arange(g.n)).filter((v) => !blocked.has(v))
   const order = options.key === undefined ? [] : Array.from(permutation(options.key, g.n).data)
   // What a step needs beside the state, found by the state's `free` array (the one array a run's states share). A state
   // that has none (the first step, a resumed or restored one) gets it built from the state, so it never changes a result.
@@ -821,7 +822,7 @@ export function bronKerboschAlgorithm(
     init: () => {
       const stack: CliqueFrame[] = []
       const cliques: (readonly number[])[] = []
-      const p = Array.from({ length: g.n }, (_, v) => v)
+      const p = toFlat(arange(g.n))
       const pivot = call([], p, [], stack, cliques)
       settle(stack)
       return { stack, cliques, last: { r: [], p, x: [], pivot } }

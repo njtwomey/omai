@@ -13,6 +13,7 @@ import { eigsh } from '../numerics/sparse/index.ts'
 import { foldIn, type Key, normal, uniform } from '../random/index.ts'
 import {
   add,
+  arange,
   asTensor,
   div,
   fromStorage,
@@ -24,6 +25,7 @@ import {
   reshape,
   type Tensor,
   type TensorLike,
+  toFlat,
   toVector,
   transpose,
   treeFlatten,
@@ -68,7 +70,7 @@ function normaliseLeaf(d: Value, theta: Value, options: FilterNormOptions): Valu
   if (axis < 0 || axis >= rank)
     throw new OmaiError('value', `filterNormalise: filterAxis ${axis} is outside a rank-${rank} tensor`)
   // View each tensor as [filters, rest] by moving the filter axis first.
-  const perm = [axis, ...Array.from({ length: rank }, (_, i) => i).filter((i) => i !== axis)]
+  const perm = [axis, ...toFlat(arange(rank)).filter((i) => i !== axis)]
   const inverse = perm.map((_, i) => perm.indexOf(i))
   const moved = (v: Value): Value => transpose(v, perm)
   const rows = (v: Value): Value => reshape(moved(v), [theta.shape[axis] ?? 1, -1])

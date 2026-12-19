@@ -7,6 +7,7 @@
 import { type Json, OmaiError, quantileOf } from '../base/index.ts'
 import { crc32 } from '../information/index.ts'
 import type { SpaceValue } from '../space/index.ts'
+import { type TensorLike, toVector } from '../tensor/index.ts'
 import type { IntermediateValue, Study, StudyDirection, Trial } from './study.ts'
 
 /** The trial a pruner decides about: its reports so far (in report order) and the rungs it has passed. */
@@ -396,14 +397,15 @@ function hyperbandBrackets(maxResource: number, minResource: number, eta: number
  * hyperbandBracketOf('study', 0, [3, 2, 1]) // => 0
  * ```
  */
-export function hyperbandBracketOf(studyName: string, number: number, budgets: readonly number[]): number {
-  const total = budgets.reduce((a, b) => a + b, 0)
+export function hyperbandBracketOf(studyName: string, number: number, budgets: TensorLike): number {
+  const budgetsFlat = toVector(budgets, 'hyperbandBracketOf')
+  const total = budgetsFlat.reduce((a, b) => a + b, 0)
   let n = crc32(`${studyName}_${number}`) % total
-  for (const [b, budget] of budgets.entries()) {
+  for (const [b, budget] of budgetsFlat.entries()) {
     n -= budget
     if (n < 0) return b
   }
-  return budgets.length - 1
+  return budgetsFlat.length - 1
 }
 
 /**

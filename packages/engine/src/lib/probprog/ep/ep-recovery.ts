@@ -5,6 +5,7 @@
  * coefficients are non-zero) against the true one. The EP programs of the pocs group use these for their check and their test.
  */
 
+import { type TensorLike, toVector } from '../../tensor/index.ts'
 import { type MixtureComponent, normalCdf } from '../validation/index.ts'
 
 /**
@@ -130,23 +131,20 @@ export interface ActiveSetScore {
  * activeSetScore([0.99, 0.2, 0.7, 0.01], [true, false, false, false]) // => { auc: 1, found: 1, missed: 0, falsePositives: 1 }
  * ```
  */
-export function activeSetScore(
-  probability: readonly number[],
-  active: readonly boolean[],
-  threshold = 0.5,
-): ActiveSetScore {
+export function activeSetScore(probability: TensorLike, active: readonly boolean[], threshold = 0.5): ActiveSetScore {
+  const probabilityFlat = toVector(probability, 'activeSetScore')
   let wins = 0
   let pairs = 0
   let found = 0
   let missed = 0
   let falsePositives = 0
-  probability.forEach((p, i) => {
+  probabilityFlat.forEach((p, i) => {
     if (active[i] === true) {
       if (p > threshold) found++
       else missed++
     } else if (p > threshold) falsePositives++
     if (active[i] !== true) return
-    probability.forEach((q, j) => {
+    probabilityFlat.forEach((q, j) => {
       if (active[j] === true) return
       pairs++
       wins += p > q ? 1 : p === q ? 0.5 : 0

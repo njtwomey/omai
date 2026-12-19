@@ -10,7 +10,7 @@ import { type Json, maxOf, OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
 import { encodeLabels, matrixView } from '../estimator/validation.ts'
 import { type Key, permutation, randint } from '../random/index.ts'
-import { type TensorLike, toFlat } from '../tensor/index.ts'
+import { type TensorLike, toFlat, zeros } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -119,7 +119,7 @@ export function reliefAlgorithm(
     schema: channelSchema(reliefChannels),
     init: (key) => ({
       t: 0,
-      weights: new Array<number>(d).fill(0),
+      weights: toFlat(zeros([d])),
       order:
         iterations <= n
           ? Array.from(toFlat(permutation(key, n)).slice(0, iterations))

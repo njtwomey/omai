@@ -200,30 +200,28 @@ export interface KktResiduals {
  * kktResiduals(qp, [0.5], [], [1]).stationarity // => 0
  * ```
  */
-export function kktResiduals(
-  qp: QpArrays,
-  x: ArrayLike<number>,
-  y: ArrayLike<number>,
-  z: ArrayLike<number>,
-): KktResiduals {
-  const grad = matVec({ data: qp.P, rows: qp.n, cols: qp.n }, x)
-  const aty = matVec(qp.A, y, true)
-  const gtz = matVec(qp.G, z, true)
+export function kktResiduals(qp: QpArrays, x: TensorLike, y: TensorLike, z: TensorLike): KktResiduals {
+  const zFlat = toVector(z, 'kktResiduals')
+  const yFlat = toVector(y, 'kktResiduals')
+  const xFlat = toVector(x, 'kktResiduals')
+  const grad = matVec({ data: qp.P, rows: qp.n, cols: qp.n }, xFlat)
+  const aty = matVec(qp.A, yFlat, true)
+  const gtz = matVec(qp.G, zFlat, true)
   let stationarity = 0
   for (let j = 0; j < qp.n; j++)
     stationarity = Math.max(stationarity, Math.abs((grad[j] ?? 0) + (qp.q[j] ?? 0) + (aty[j] ?? 0) + (gtz[j] ?? 0)))
-  const ax = matVec(qp.A, x)
+  const ax = matVec(qp.A, xFlat)
   let primalEquality = 0
   for (let i = 0; i < qp.A.rows; i++) primalEquality = Math.max(primalEquality, Math.abs((ax[i] ?? 0) - (qp.b[i] ?? 0)))
-  const gx = matVec(qp.G, x)
+  const gx = matVec(qp.G, xFlat)
   let primalInequality = 0
   let dualFeasibility = 0
   let complementarity = 0
   for (let i = 0; i < qp.G.rows; i++) {
     const slack = (qp.h[i] ?? 0) - (gx[i] ?? 0)
     primalInequality = Math.max(primalInequality, -slack)
-    dualFeasibility = Math.max(dualFeasibility, -(z[i] ?? 0))
-    complementarity = Math.max(complementarity, Math.abs((z[i] ?? 0) * slack))
+    dualFeasibility = Math.max(dualFeasibility, -(zFlat[i] ?? 0))
+    complementarity = Math.max(complementarity, Math.abs((zFlat[i] ?? 0) * slack))
   }
   return { stationarity, primalEquality, primalInequality, dualFeasibility, complementarity }
 }

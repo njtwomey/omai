@@ -18,7 +18,7 @@ import { bspline } from '../../numerics/interpolate/index.ts'
 import { kmeansCodebook } from '../../numerics/spatial/index.ts'
 import { bool, choice, dict, int, type Space } from '../../space/index.ts'
 import { quantile } from '../../stats/index.ts'
-import { fromStorage, linspace, type Tensor, type TensorLike, toFlat } from '../../tensor/index.ts'
+import { fromStorage, linspace, type Tensor, type TensorLike, toFlat, zeros } from '../../tensor/index.ts'
 import { inputNames, present } from '../_shared.ts'
 import { BIN_PREDICT, type BinPredictChannels, SPLINE_PREDICT, type SplinePredictChannels } from './channels.ts'
 
@@ -111,7 +111,7 @@ export function polynomialFeatures(
           throw new OmaiError('value', 'polynomialFeatures: degree must be integers 0 <= min <= max')
         }
         const powers: number[][] = []
-        if (h.includeBias) powers.push(new Array<number>(d).fill(0))
+        if (h.includeBias) powers.push(toFlat(zeros([d])))
         for (let k = Math.max(1, lo); k <= hi; k++) {
           for (const c of combos(d, k, !h.interactionOnly)) {
             const row = new Array<number>(d).fill(0)

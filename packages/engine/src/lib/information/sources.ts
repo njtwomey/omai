@@ -8,7 +8,7 @@
 import { OmaiError } from '../base/index.ts'
 import { solve } from '../numerics/linalg/index.ts'
 import { categorical, foldIn, type Key, uniform } from '../random/index.ts'
-import { type TensorLike, toFlat } from '../tensor/index.ts'
+import { type TensorLike, toFlat, toMatrix } from '../tensor/index.ts'
 import { float } from './_shared.ts'
 
 /** A sample from a source with the truth about it. */
@@ -81,12 +81,13 @@ export interface MarkovSample extends SourceSample {
  * [s.stationary, Math.round(s.entropy * 1e6) / 1e6] // => [[0.5, 0.5], 0.468996]
  * ```
  */
-export function markovSource(key: Key, transition: readonly (readonly number[])[], n: number): MarkovSample {
-  const m = transition.length
-  if (m === 0 || transition.some((r) => r.length !== m))
+export function markovSource(key: Key, transition: TensorLike, n: number): MarkovSample {
+  const transitionRows = toMatrix(transition, 'markovSource')
+  const m = transitionRows.length
+  if (m === 0 || transitionRows.some((r) => r.length !== m))
     throw new OmaiError('value', 'markovSource: the transition matrix must be square')
-  const rows = transition.map((r) => normalised(r, 'markovSource'))
-  if (transition.some((r) => Math.abs(r.reduce((a, b) => a + b, 0) - 1) > 1e-9))
+  const rows = transitionRows.map((r) => normalised(r, 'markovSource'))
+  if (transitionRows.some((r) => Math.abs(r.reduce((a, b) => a + b, 0) - 1) > 1e-9))
     throw new OmaiError('value', 'markovSource: the rows of the transition matrix must sum to 1')
   // The stationary distribution solves pi (P - I) = 0 with the sum of pi equal to 1.
   const a = Array.from({ length: m }, (_, i) =>

@@ -6,14 +6,12 @@
 
 import type { VectorField } from 'omai-engine/exposition'
 import { type ReactNode, useMemo } from 'react'
-import { cartesian, type Layer } from '../../charts/plot.ts'
-import { vectorFieldLayers } from '../../views/fields.ts'
 import { Chart } from '../Chart.tsx'
 import { FigureChromeProvider, FigureFrame } from '../FigureFrame.tsx'
 import { useColourMode } from '../theme.tsx'
+import { fieldOption } from './field.ts'
 import type { Panel } from './layout.ts'
 import { Note, usePanelFigure, useProbe, useRun } from './RowsPanel.tsx'
-import { trajectoryLayers } from './trajectory.ts'
 import type { LiveSession } from './useSession.ts'
 
 /**
@@ -42,40 +40,10 @@ export function FieldPanel(props: {
   const probed = useProbe(live, t, panel.path, panel.args)
   const record =
     (probed.value as { kind?: unknown } | undefined)?.kind === 'vectorField' ? (probed.value as VectorField) : undefined
-  const option = useMemo(() => {
-    if (record === undefined) return undefined
-    const over = panel.trajectory
-    const layers: Layer[] = [
-      ...vectorFieldLayers(record, {
-        mode,
-        style: panel.style ?? 'arrows',
-        // Under a trajectory the field recedes.
-        ...(over === undefined ? {} : { colour: 'muted' }),
-      }),
-      ...(over === undefined
-        ? []
-        : trajectoryLayers(run, t, {
-            paths: over.paths,
-            mode,
-            ...(over.dims === undefined ? {} : { dims: over.dims }),
-            ...(over.trail === undefined ? {} : { trail: over.trail }),
-            ...(over.points === undefined ? {} : { points: over.points }),
-          })),
-    ]
-    const names = record.features ?? ['x', 'y']
-    const x0 = record.x[0] ?? 0
-    const y0 = record.y[0] ?? 0
-    return {
-      ...cartesian(layers, {
-        mode,
-        figure: base,
-        x: { label: names[0], limits: [x0, record.x[record.x.length - 1] ?? x0 + 1] },
-        y: { label: names[1], limits: [y0, record.y[record.y.length - 1] ?? y0 + 1] },
-        legend: (record.nullclines?.length ?? 0) + (record.fixedPoints?.length ?? 0) > 0,
-      }),
-      animation: false,
-    }
-  }, [record, panel.style, panel.trajectory, run, t, mode, base])
+  const option = useMemo(
+    () => (record === undefined ? undefined : fieldOption(record, panel, run, t, { mode, figure: base })),
+    [record, panel, run, t, mode, base],
+  )
   const problem =
     probed.error ?? (record === undefined && probed.value !== undefined ? 'the probe is not a vector field' : undefined)
   return (

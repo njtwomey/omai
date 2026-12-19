@@ -7,6 +7,7 @@
 import { OmaiError } from '../base/index.ts'
 import { key as makeKey, randomBits } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
+import { type TensorLike, toVector } from '../tensor/index.ts'
 import { boardPlanes, drawBoard, other, type Seat, type TurnState, twoPlayerGame, winLoss } from './_two-player.ts'
 import type { GameDefinition } from './games.ts'
 
@@ -112,11 +113,12 @@ function group(board: readonly number[], size: number, p: number): { stones: num
  * goArea([1, 0, 0, 0, 1, 0, 0, 0, 2], 3) // => [2, 1]
  * ```
  */
-export function goArea(board: readonly number[], size: number): [number, number] {
+export function goArea(board: TensorLike, size: number): [number, number] {
+  const boardFlat = toVector(board, 'goArea')
   const nb = neighbours(size)
   const area: [number, number] = [0, 0]
   const seen = new Set<number>()
-  for (const [p, v] of board.entries()) {
+  for (const [p, v] of boardFlat.entries()) {
     if (v === 1) area[0] += 1
     else if (v === 2) area[1] += 1
     else if (!seen.has(p)) {
@@ -128,7 +130,7 @@ export function goArea(board: readonly number[], size: number): [number, number]
         const q = stack.pop() as number
         count += 1
         for (const n of nb[q] ?? []) {
-          const w = board[n]
+          const w = boardFlat[n]
           if (w === 0) {
             if (!seen.has(n)) {
               seen.add(n)

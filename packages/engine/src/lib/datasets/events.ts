@@ -7,6 +7,7 @@
 import { type DatasetGenerator, type EventData, events, type Generated } from '../data/index.ts'
 import { exponential, foldIn, type Key, poisson, uniform } from '../random/index.ts'
 import { choice, dict, real } from '../space/index.ts'
+import { toFlat, zeros } from '../tensor/index.ts'
 import { labels, matrix, stamp } from './_util.ts'
 
 /** Draw a Poisson count. */
@@ -208,7 +209,7 @@ function hawkesTruth(
   }
   // Recursive form: the excitation of each type decays by exp(-beta dt) between events.
   const kTypes = mu.length
-  const excitation = new Array<number>(kTypes).fill(0)
+  const excitation = toFlat(zeros([kTypes]))
   let last = 0
   let logLik = 0
   for (const [i, t] of times.entries()) {

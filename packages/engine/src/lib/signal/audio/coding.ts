@@ -6,7 +6,7 @@
 
 import { OmaiError } from '../../base/index.ts'
 import { imdct, mdct, rfft, sineWindow } from '../../numerics/fourier/index.ts'
-import { fromStorage, primalOf, type Tensor, type TensorLike, toFlat } from '../../tensor/index.ts'
+import { fromStorage, primalOf, type Tensor, type TensorLike, toFlat, toVector } from '../../tensor/index.ts'
 import { samples } from '../_shared.ts'
 import { getWindow } from '../windows/index.ts'
 import { hzToBark } from './scales.ts'
@@ -28,8 +28,9 @@ import { hzToBark } from './scales.ts'
  * Array.from(audio.absoluteThreshold([1000])).map((v) => Math.round(v * 100) / 100) // => [3.37]
  * ```
  */
-export function absoluteThreshold(f: ArrayLike<number>): Float64Array {
-  return Float64Array.from(f, (hz) => {
+export function absoluteThreshold(f: TensorLike): Float64Array {
+  const fFlat = toVector(f, 'absoluteThreshold')
+  return Float64Array.from(fFlat, (hz) => {
     const k = Math.max(hz, 1) / 1000
     return 3.64 * k ** -0.8 - 6.5 * Math.exp(-0.6 * (k - 3.3) ** 2) + 1e-3 * k ** 4
   })
@@ -48,8 +49,9 @@ export function absoluteThreshold(f: ArrayLike<number>): Float64Array {
  * Array.from(audio.spreadingFunction([0, 1, -1])).map((v) => Math.round(v * 10) / 10) // => [0, -4.3, -7.9]
  * ```
  */
-export function spreadingFunction(dz: ArrayLike<number>): Float64Array {
-  return Float64Array.from(dz, (d) => 15.81 + 7.5 * (d + 0.474) - 17.5 * Math.sqrt(1 + (d + 0.474) ** 2))
+export function spreadingFunction(dz: TensorLike): Float64Array {
+  const dzFlat = toVector(dz, 'spreadingFunction')
+  return Float64Array.from(dzFlat, (d) => 15.81 + 7.5 * (d + 0.474) - 17.5 * Math.sqrt(1 + (d + 0.474) ** 2))
 }
 
 /** Options of {@link maskingThreshold}. */

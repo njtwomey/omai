@@ -18,6 +18,7 @@ import { foldIn, type Key, permutation, uniform } from '../random/index.ts'
 import type { ParallelEnv, PerAgent } from '../rl/index.ts'
 import { circle, line, rect, type SceneNode, scene, text } from '../scene/index.ts'
 import { bool, box, choice, type DictSpace, dict, discrete, int, real, type Space } from '../space/index.ts'
+import { type TensorLike, toMatrix } from '../tensor/index.ts'
 
 /**
  * A named factory of a simultaneous-move multi-agent environment (the parallel counterpart of `EnvDefinition`):
@@ -512,10 +513,11 @@ export const MPE: {
 export function particleStep(
   positions: readonly (readonly [number, number])[],
   velocities: readonly (readonly [number, number])[],
-  forces: readonly (readonly number[])[],
+  forces: TensorLike,
 ): { positions: [number, number][]; velocities: [number, number][] } {
+  const forcesRows = toMatrix(forces, 'particleStep')
   const n = positions.length
-  const f: [number, number][] = forces.map((u) => [(u[0] ?? 0) * MPE.sensitivity, (u[1] ?? 0) * MPE.sensitivity])
+  const f: [number, number][] = forcesRows.map((u) => [(u[0] ?? 0) * MPE.sensitivity, (u[1] ?? 0) * MPE.sensitivity])
   for (let a = 0; a < n; a++)
     for (let b = a + 1; b < n; b++) {
       const pa = positions[a] ?? [0, 0]

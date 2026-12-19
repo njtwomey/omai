@@ -8516,8 +8516,11 @@ zoomed by wheel, drag and pinch, with a minimap, reset and a pixel inspector; `Z
 `views/zoom.ts`), `landscape` (`landscapeSlice`), `stability` (`stabilityRegion`), `equation` (`equationFit`), `audio`
 (`audio`: a playhead locked to the step cursor, WebAudio playback), `transcript`, `samples` (`sampleGrid` with a
 filmstrip) and `inner` (a session registered by name on `SessionPanels` (`inner` prop, `InnerSessionSpec`), run for
-the viewed outer step and drawn with its own layout and cursor, or the outer one; `InnerPanel.tsx`); and the layout
-feature `multiples` (one panel spec repeated over a facet: the variants of a comparison, the paths of a curves panel or
+the viewed outer step and drawn with its own layout and cursor, or the outer one; `InnerPanel.tsx`); the generic
+`figure` panel (a figure the page registers by name in `figures`: a builder from the viewed step to a figure spec or a
+scene, or a clock of its own, played on the page's step and link store; `figures.ts`, `SessionFigurePanel.tsx`), the
+panel every new picture takes: the kinds that draw one model's record are frozen (`FROZEN_PANEL_KINDS`, no new ones);
+and the layout feature `multiples` (one panel spec repeated over a facet: the variants of a comparison, the paths of a curves panel or
 the values of a probe argument, with the vertical axis of curves shared; `Multiples.tsx`, `multiples.ts`);
 `record-panels` in `RecordPanels.tsx`, `FieldPanel.tsx`, `trajectory.ts`), `SessionPanels` that draws a layout under one
 `StepCursor` (`cursor.tsx`; curves scrub it on click, `scrub.ts`), the rows panel, and the generic `TapeView`. A page
@@ -10121,6 +10124,8 @@ Design rules:
 - `echarts.ts`: `echartsTheme(mode, tokens?)` (registered light and dark themes with tab10, or a theme made from
   overridden tokens), `themeName(mode, variant?)`, `baseOption`.
 - `format.ts`: number formatting, nice ticks, log ticks, time formatting.
+- `_built.ts` (internal): the colour mode an ECharts option was built in (`builtIn`, `builtMode`, on a symbol key), so an
+  export draws a chart in the mode its colours were resolved in.
 
 `charts/` (ECharts option builders; each returns an `EChartsOption`, built from layers)
 - `plot.ts`: `Layer` (series with their data extent, colour bar and categories; every builder returns layers so they
@@ -10144,7 +10149,10 @@ Design rules:
 - `bars.ts`: bar charts, histograms, Pareto charts.
 - `distributions.ts`: densities from a `Distribution` or KDE, ECDFs, box and violin plots, QQ plots, PMFs, prior and
   posterior overlays.
-- `matrices.ts`: heatmaps, images from tensors; gridded fields smooth by
+- `heatmap.ts`: `heatmapSpec` (a heatmap as a figure spec: the field on a sequential or diverging colour scale with its
+  bar, `cellText` as transparent rectangles with their own hover text; its bar takes a live range selection in
+  `SpecChart`) and `heatmapChart` (the spec through the ECharts backend).
+- `matrices.ts`: the layer heatmap (`heatmap`, its colour bar a visual map whose selection repaints the image), images from tensors; gridded fields smooth by
   default (bilinear or bicubic upsampling to one image, or filled contours), blocky cells on request. `cellText(value, row, col, x, y)` gives per-cell hover text (a transparent hit area per cell, so suited to grids of a few
   thousand cells); `image` takes `Pixels` (RGBA bytes) as well as image data. `fieldImage` is the painting step of
   `heatmap` (the image and its colour bar), for backends other than ECharts.
@@ -10163,9 +10171,9 @@ Design rules:
 - `compose.ts`: `subplots` (a gridspec as one option: spans, shared and linked axes, zero gaps, marginals, per-panel
   legends and titles, text cells), `subplotRects`.
 - `downsample.ts`: LTTB and min-max decimation.
-- `_spec.ts` (internal): what lets a builder draw through the figure spec (`curveMark`, `plainPlot`: options the spec
-  does not express keep the layer path). The builders of `lines.ts`, `points.ts`, `bars.ts`, `distributions.ts`,
-  `evaluation.ts`, `multivariate.ts` and `tuning.ts` draw through `spec/plot.ts`; the spec imports `plot.ts`, `symbols.ts`,
+- `_spec.ts` (internal): a curve as a spec mark (`curveMark`). The builders of `lines.ts`, `points.ts`, `bars.ts`,
+  `distributions.ts`, `evaluation.ts`, `multivariate.ts`, `tuning.ts` and `heatmap.ts` draw through `spec/plot.ts` (of
+  `points`, only `image://` symbols keep the layer path); the spec imports `plot.ts`, `symbols.ts`,
   `matrices.ts` and `fields.ts`, which therefore draw no figure through it (no cycle).
 - `_ticks.ts` (internal): the tick step ECharts would choose for a range and a length in pixels, and the ticks at its
   multiples, shared by `plot.ts` and `spec/`.
@@ -10183,38 +10191,50 @@ Design rules:
 `spec/` (the figure spec: render's own description of a figure, drawn by backends; R1, R2 and R5 of the render
 programme, design in `docs/design/figure-spec.md`)
 - `spec.ts`: `FigureSpec` as plain data: panels on a grid (row, column, spans, titles, data aspect), each naming its x,
-  y and secondary y scales; text cells; layers of marks (`lineMark` with steps and markers, `areaMark`, `bandMark`,
-  `pointMark` coloured, sized and shaped by value, `barMark` grouped, stacked or horizontal with labels and error bars,
-  `rectMark` with labelled cells, `errorBarMark`, `textMark`, `fieldMark` for values or class probabilities,
+  y and secondary y scales; text cells; scene cells (`scenes`: any engine `Scene` beside the panels, at its own aspect);
+  layers of marks (`lineMark` with steps and markers, `areaMark`, `bandMark`,
+  `pointMark` coloured, sized and shaped by value, with markers of its own (`symbol`), turned (`rotate`), hollow and
+  labelled (`labels`, `label`), `barMark` grouped, stacked or horizontal with labels and error bars,
+  `rectMark` with labelled cells, `errorBarMark`, `textMark`, `fieldMark` for values (smoothing modes, a selection
+  dimmed) or class probabilities,
   `contourMark`, `vectorMark`, `ruleMark`, `spanMark`) with their encodings; named scales the figure owns (linear, log,
-  time, band, categorical, sequential, diverging, size, shape); the figure (size, padding, mode), its legend and where
-  it goes.
+  time, band, categorical, sequential, diverging, size, shape; tick fonts, one category label in every n); ids and
+  tooltip text per datum; the figure (size, padding, mode), its legend and where it goes.
 - `derived.ts`: marks computed from data: `histogramMark` (bins from `stats.histogram`; density, cumulative, weights)
   and `cellMark` (a matrix as labelled cells on two band scales).
 - `plot.ts`: the bridge from a chart builder's `PlotOptions` to a one-panel spec: `axisScale`, `plotSpec`, `plotChart`
   (the builders of `charts/` that draw through the spec call it).
 - `_scales.ts`, `_read.ts` (internal): a value on a scale (time, band and log included) and the readers of mark data
-  (tensors or arrays, finite values only).
+  (tensors or arrays, finite values only; a field of cells reaches half a cell past its end nodes).
+- `_symbol.ts` (internal): an SVG path as polygons (`pathPolygons`, curves flattened) fitted to a marker's size
+  (`fitPolygons`), for the scene backend's own markers.
 - `_families.ts` (internal, unpublished): one figure per mark family (areas, bars, histogram, points, fields, axes,
   layout, cells, boundaries) for the reference SVGs `family-*.svg`.
 - `resolve.ts`: `resolveFigure`, the backend-neutral step: colours from one cycle across the figure (a key keeps its
   colour, categorical scales first), `scaleDomains` (shared scales one domain, tight fields unpadded, rules left out;
   over several specs at once for a whole run), ticks at multiples of ECharts' step, panel rectangles (inner tick
-  labels hidden on shared scales, room for colour bars), painted fields (cached by mark), the figure-level legend.
-  `implicitScales`.
+  labels hidden on shared scales, room for colour bars), painted fields (cached by mark), the figure-level legend,
+  the range selected on each colour bar. `implicitScales`, `barSelection` (where a bar's selection sits, in pixels).
 - `echarts.ts`: `specToECharts` (grids pinned to the resolved rectangles, `outerBoundsMode: 'none'`; axes, layers,
   colour bars and legend from the resolved figure) and `specToChartSvg`.
 - `scene.ts`: `specToScene`, the same resolved figure as an engine `Scene` (clipped marks, axes, ticks, colour bars,
   legend), for `sceneToSvg` and the rasteriser.
-- `clock.ts`: `FigureClock` (the figure at step t, a pure function of a run and t; `end`, and for a live run `open`
-  and `advance`), `figureClock`, `sessionClock` over an engine session, `holdStill` (scales fixed over the run),
-  `clockSteps`, `seriesUpTo`.
-- `animate.ts`: a clock exported headless: `clockScenes`, `clockAnimatedSvg` (CSS keyframes, with text) and
-  `clockGif` (rasterised frames, no text in Node).
-- `links.ts`: `panelAt` (a pixel read as data on its panel) and `withLinks` (the shared pointer marked on every panel
-  on its scale).
+- `clock.ts`: `FigureClock<F>` (the one definition of the figure at step t, a pure function of a run and t; `end`,
+  `label`, for a live run `open` and `advance`, `fork`), `figureClock`, `framesClock`, `timelineClock`, `mapClock`,
+  `sessionClock` over an engine session (seek and fork through the session), `clockOfClocks` with `spanRates`
+  (several runs on one step axis), `holdStill` (scales fixed over the run), `clockSteps`, `seriesUpTo`.
+- `animate.ts`: a clock exported headless through the scene backend: `clockScenes`, `clockAnimatedSvg` (CSS
+  keyframes, with text), `clockFrames` and `clockGif` (rasterised frames, text in stroke glyphs);
+  `timelineSceneClock`. WebM stays in the browser (`animation/video.ts`, WebCodecs).
+- `page.ts`: `pageScene` and `pageClock` (figures on a page with a title and a caption, as one scene per step: the
+  page export of a session, headless), `wrapText`.
+- `links.ts`: what a spec needs in linked figures: `panelAt`, `linkHit` (the datum or scene node under a pixel, by
+  id), `tooltipAt`, `highlightScene`, `linkHandlers` (the pointer on a `LinkStore`: hover, select, seek, brush,
+  zoom, a range dragged along a colour bar) and `withLinks` (the store drawn back: pointer, zoom, brush, rings, scene
+  highlight, the colour range as the `selected` of the fields of its scale).
 - `_acceptance.ts` (internal, unpublished): the acceptance figures 01 (loss with a band and a playhead), 03 (a live
-  decision boundary) and 07 (small multiples with one playhead) as clocks over toy runs; their reference SVGs, from both
+  decision boundary), 04 (a tree growing beside its size), 06 (a gridworld episode beside its return), 07 (small
+  multiples with one playhead) and 08 (a synchronised pair from one link state) as clocks over toy runs; their reference SVGs, from both
   backends, are `packages/render/fixtures/spec/` (`references.test.ts`).
 
 `layout/` (positions only; no layout dependency)
@@ -10306,14 +10326,17 @@ programme, design in `docs/design/figure-spec.md`)
 - `video.ts`: `muxWebm` (a pure WebM muxer), `encodeWebm` (WebCodecs VP8 in the browser, else a `MediaRecorder`),
   `canEncodeVideo`. TODO: MP4, and raw frames piped to ffmpeg in Node.
 - `frames.ts`: `timelineScenes` (structure frames on one steady layout), `rasteriseScene` (canvas in the browser, the
-  engine's rasteriser in Node, which leaves out text) and `timelineFrames`.
+  engine's rasteriser in Node, text drawn as strokes) and `timelineFrames`.
+- `strokes.ts`: a single-stroke font (digits from the engine's `digitPenPaths`): `strokeText`, `strokeTextWidth`,
+  `strokeScene` (text and TeX nodes as paths, for the rasteriser).
 
 `svg/`
 - `svg.ts`: `sceneToSvg` (tokens resolved for a theme, 3-D layers projected).
 - `paths.ts`: SVG path data (straight and smooth) and arrow heads, shared by `sceneToSvg` and `SceneView`.
 - `png.ts`: `encodePng` (dependency-free PNG: filtered rows, a small synchronous deflate in `_deflate.ts`),
   `encodePngAsync` (the platform's `CompressionStream`), `pngDataUrl`, `base64`.
-- `export.ts`: whole-figure export: `chartToSvg` (ECharts server-side rendering), `composeSvg` (charts and overlay
+- `export.ts`: whole-figure export: `chartToSvg` (ECharts server-side rendering, in the mode the option was built in,
+  a hand-written option in the site's dark theme unless asked for light, with an optional background), `composeSvg` (charts and overlay
   cells as one SVG), `svgDataUrl`, `svgToPng` (canvas), `exportSize` for slides and blogs.
 
 `views/` (headless: one builder per exposition record kind, from `lib/exposition`)
@@ -10480,9 +10503,12 @@ programme, design in `docs/design/figure-spec.md`)
   figure (`onDrawEnd`); `handleFill`; normalised whichever way the axes run), `Handle.tsx` (the shared bar, square, circle
   or diamond grip both draw, with `handleFillOf` and an optional focus ring) and `useFocusRing.ts` (which part of a tool
   shows its keyboard focus ring, in React state since `:focus-visible` cannot style inline SVG).
-- `spec/`: figure clocks in React: `SpecChart` (a clock drawn at the step a `LinkStore` holds, the pointer written to
-  the store and marked on every panel on its scale, a click seeking the run) and `useClockPlayback` (the controller a
-  `Player` takes, moving the store's step; a live clock advances at its end), so figures on one store play together.
+- `spec/`: figure clocks in React: `SpecChart` (a clock drawn at the step a `LinkStore` holds; hover, selection,
+  brush and zoom written to the store and drawn back, a tooltip of the marks under the pointer, a click seeking the run)
+  and `useClockPlayback` (the one playback controller: `usePlayback`, `useTimelinePlayback` and the views' players
+  are clocks under it; a live clock advances at its end), so figures on one store play together. `Chart` and
+  `SceneView` take `link` too. `controller.ts` (`PlaybackController`) and `ticker.ts` (`useTicker`) sit beside
+  `usePlayback.ts`.
 - `MathView.tsx`: `Tex`, `Equation` (live), `Derivation`, `MathProvider` (KaTeX HTML with its stylesheet, MathML for
   assistive technology; live values highlighted).
 - `controls/` (shadcn/ui components): controls generated from a `Space` (`SpaceControls`); `NumberField` (type a
@@ -10548,16 +10574,21 @@ programme, design in `docs/design/figure-spec.md`)
   `preferences.ts`, `layout.ts` (the `Panel` vocabulary), `SessionPanels.tsx`, `RowsPanel.tsx`,
   `cursor.tsx`, `scrub.ts` and `TapeView.tsx`; `useSession`'s hook options take a `producer` (see `producer/`), so the same
   hook computes in a worker; `SessionExport.tsx` (the player's `pageExport` menu: the whole page as PNG or SVG, a recording from step
-  a to b as GIF or WebM, the tape as JSON in and out) over `export.ts` (`probeRequestsOf` a layout, `framesBetween`, `pageSvg`);
+  a to b as GIF or WebM, the tape as JSON in and out; every panel drawn headless from the session, no cursor moved) over
+  `export.ts` (`probeRequestsOf` a layout, `framesBetween`, `pageSvg`) and `stills.ts` (`layoutParts`: each panel of a
+  layout at a step as SVG, from the session alone; `partsPage`); `rows.ts` and `field.ts` (the rows and field panels'
+  pictures as pure functions, shared by the panels and the export); `figures.ts` (`panelFigureClock`, `drawableSpec`)
+  and `SessionFigurePanel.tsx` (`PlayedFigure`: a clock in a figure frame on the page's step);
   `useTape.ts` (`useTape(file, registry, onError?)`: a tape file as the live handle, or `undefined` with the reason
   handed to `onError` for a file its registry cannot replay); `narrative.ts` (moments resolved against the tape,
   the page switcher that keeps the cursor, the step-through) and `NarrativeView.tsx` (page tabs, text, panels, moments). The rows panel's channels are one mechanism in `overlays.ts` (a number
   per row as colour with a colour bar or as size, a category per row or named sets as hollow marks, regions of the plane
   as boxes or ellipses, one chosen row with its neighbours, a path, a radius and a related point; each is read at the
   viewed step from a probe or a tensor path of the tape, `readChannel`, and drawn as chart layers, `channelLayers`); the
-  curve families of the `curves` and `sweep` panels are pure layer builders in `families.ts` (`curveFamily`: many runs
-  faint with their mean in bold, bands and fans, a truth line, reference slopes on log-log axes, event marks;
-  `intervalStrip`: many intervals as bars against a truth, the misses in red); and `slots.ts` is the comparison over a
+  tape panels (`curves`, `sweep`, `series`, `trajectory`, `tensor`) are figure specs at a step in `channels.ts`
+  (`curvesSpec`: runs overlaid or a family faint with its mean in bold, bands, a truth, reference slopes, events and the
+  step marker; `sweepSpec`; `intervalStripSpec`: intervals as bars against a truth, the misses in red; `seriesSpec`,
+  `trajectorySpec`, `tensorSpec`), played as clocks; `families.ts` keeps their options; and `slots.ts` is the comparison over a
   slot (`variantsOfSlot`: one `Variant` per option of a union of a method's configuration, each with its knobs, for
   `useSessions`). The gallery's `pages/linear-classifier` is the template of a method page (a dataset picker, the
   objective's controls with validity greying, `SlotVariants` for the solvers, one player, curves overlaid and the
@@ -10862,6 +10893,10 @@ library for the same computation. They do not set a higher bar than that library
   block anywhere in the engine or the pocs, `new Array`, `.fill(`, `Array.from(`, typed arrays, `.push(` and `for (` loops fail
   the check (a line ending `// hide` is not shown and is not checked). There is no allow-list and no marker comment; shown code
   is written with tensor operations. The general rule against hand-built numeric arrays is in CLAUDE.md.
+- `scripts/array-ratchet.ts` (`make lint`): the ratchet on that general rule. It counts `new Array`, `.fill(`,
+  `Array.from({ length` and typed arrays made by hand (`new`, `.from`, `.of`) in the published source of each engine domain
+  (counting rules in `scripts/banned-arrays.ts`) and fails when a domain is over its baseline in `scripts/array-ratchet.json`.
+  Counts go down, never up; `make array-ratchet` lowers the baseline after a conversion and refuses to raise it.
 - `scripts/release.ts` (`make release`): the release: the next version is the highest `v<version>` tag (here or on origin) plus 0.0.1; it
   writes it to the three package manifests and `base/version.ts`, commits "Release <version>" and makes one tag `v<version>` for all three packages;
   `ARGS="--dry-run"` previews, `ARGS="--push"` pushes the commit and the tag, and the `pack` workflow then publishes one GitHub release with the

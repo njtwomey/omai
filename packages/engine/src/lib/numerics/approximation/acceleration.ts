@@ -5,7 +5,7 @@
  */
 
 import { OmaiError } from '../../base/index.ts'
-import { type Tensor, type TensorLike, toVector } from '../../tensor/index.ts'
+import { type Tensor, type TensorLike, toFlat, toVector, zeros } from '../../tensor/index.ts'
 import { vectorOf } from '../_vector.ts'
 
 /**
@@ -97,7 +97,7 @@ export function wynnEpsilon(sequence: TensorLike): { value: number; columns: num
 }
 
 function wynnKernel(s: readonly number[]): { value: number; columns: number[][] } {
-  let prev: number[] = new Array<number>(s.length + 1).fill(0)
+  let prev: number[] = toFlat(zeros([s.length + 1]))
   let curr: number[] = [...s]
   const columns: number[][] = [[...s]]
   let value = s[s.length - 1] ?? Number.NaN

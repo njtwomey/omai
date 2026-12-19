@@ -6,6 +6,7 @@
  * panels and leaving out what is not finite.
  */
 
+import type { Vec2 } from 'omai-engine/base'
 import { polygonClip } from 'omai-engine/numerics/geometry'
 import type { Paint, Scene, SceneNode } from 'omai-engine/scene'
 import { textWidth } from '../charts/_header.ts'
@@ -14,7 +15,9 @@ import { formatNumber } from '../theme/format.ts'
 import { interpolateColours } from '../theme/palettes.ts'
 import { tokens } from '../theme/tokens.ts'
 import { fraction } from './_scales.ts'
+import { fitPolygons, pathPolygons } from './_symbol.ts'
 import {
+  barSelection,
   type LegendEntry,
   type ResolvedAxis,
   type ResolvedFigure,
@@ -22,9 +25,7 @@ import {
   type ResolvedPanel,
   resolveFigure,
 } from './resolve.ts'
-import type { FigureSpec, Shape } from './spec.ts'
-
-type Point = readonly [number, number]
+import type { FigureSpec, MarkShape } from './spec.ts'
 
 // Where a value lands along each axis of a panel, in pixels (y grows downwards); the y of a secondary mark is read on
 // the panel's secondary axis.
@@ -41,7 +42,7 @@ function projector(panel: ResolvedPanel): {
 }
 
 // A segment clipped to a rectangle (Liang-Barsky), or undefined when it lies outside.
-function clipSegment(a: Point, b: Point, r: Rect): [Point, Point] | undefined {
+function clipSegment(a: Vec2, b: Vec2, r: Rect): [Vec2, Vec2] | undefined {
   const dx = b[0] - a[0]
   const dy = b[1] - a[1]
   let t0 = 0
@@ -69,16 +70,16 @@ function clipSegment(a: Point, b: Point, r: Rect): [Point, Point] | undefined {
 }
 
 // A polyline cut where it leaves the rectangle and at non-finite points, as the runs that stay inside.
-function clipPolyline(points: readonly Point[], r: Rect): Point[][] {
-  const runs: Point[][] = []
-  let run: Point[] = []
+function clipPolyline(points: readonly Vec2[], r: Rect): Vec2[][] {
+  const runs: Vec2[][] = []
+  let run: Vec2[] = []
   const flush = (): void => {
     if (run.length > 1) runs.push(run)
     run = []
   }
   for (let i = 1; i < points.length; i++) {
-    const a = points[i - 1] as Point
-    const b = points[i] as Point
+    const a = points[i - 1] as Vec2
+    const b = points[i] as Vec2
     if (![a[0], a[1], b[0], b[1]].every(Number.isFinite)) {
       flush()
       continue
@@ -105,14 +106,29 @@ function dashOf(dash: 'solid' | 'dashed' | 'dotted', width: number): readonly nu
   return dash === 'dashed' ? [4 * width + 1, 3 * width + 1] : dash === 'dotted' ? [width, 2 * width + 1] : undefined
 }
 
-function inside(p: Point, r: Rect): boolean {
+function inside(p: Vec2, r: Rect): boolean {
   return p[0] >= r.x - 1e-9 && p[0] <= r.x + r.width + 1e-9 && p[1] >= r.y - 1e-9 && p[1] <= r.y + r.height + 1e-9
 }
 
 // A marker of a shape and size (its box's side in pixels) centred on a point.
-function marker(shape: Shape, cx: number, cy: number, size: number, style: Record<string, unknown>): SceneNode {
+// The polygons of the path symbols drawn so far, by path: a symbol is read once however many points use it.
+const SYMBOL_POLYGONS = new Map<string, Vec2[][]>()
+
+// A marker of its own (an SVG path) fitted to a box of the size about the origin, keeping its aspect.
+function symbolNode(symbol: string, size: number, style: Record<string, unknown>): SceneNode {
+  let polygons = SYMBOL_POLYGONS.get(symbol)
+  if (polygons === undefined) {
+    polygons = pathPolygons(symbol)
+    SYMBOL_POLYGONS.set(symbol, polygons)
+  }
+  const fitted = fitPolygons(polygons, size)
+  const paths = fitted.map((points) => ({ kind: 'path', points, closed: true, ...style }) as SceneNode)
+  return paths.length === 1 ? (paths[0] as SceneNode) : { kind: 'group', children: paths }
+}
+
+function marker(shape: MarkShape, cx: number, cy: number, size: number, style: Record<string, unknown>): SceneNode {
   const h = size / 2
-  const poly = (pts: readonly Point[]): SceneNode =>
+  const poly = (pts: readonly Vec2[]): SceneNode =>
     ({ kind: 'path', points: pts.map((q) => [cx + q[0], cy + q[1]] as const), closed: true, ...style }) as SceneNode
   switch (shape) {
     case 'circle':
@@ -135,7 +151,7 @@ function marker(shape: Shape, cx: number, cy: number, size: number, style: Recor
     case 'cross': {
       // The filled x of the ECharts symbol `SYMBOLS.cross`, fitted to the box.
       const s = size / 6
-      const pts: readonly Point[] = [
+      const pts: readonly Vec2[] = [
         [-3, -2],
         [-2, -3],
         [0, -1],
@@ -155,7 +171,7 @@ function marker(shape: Shape, cx: number, cy: number, size: number, style: Recor
 }
 
 // The two edges of an arrow head at a tip, pointing along a direction, as a filled triangle.
-function arrowHead(from: Point, tip: Point, length: number): Point[] {
+function arrowHead(from: Vec2, tip: Vec2, length: number): Vec2[] {
   const dx = tip[0] - from[0]
   const dy = tip[1] - from[1]
   const d = Math.hypot(dx, dy) || 1
@@ -171,7 +187,7 @@ function markNodes(mark: ResolvedMark, panel: ResolvedPanel, bg: string): SceneN
   const { px, py } = projector(panel)
   const r = panel.rect
   const second = 'secondary' in mark && mark.secondary === true
-  const to = (x: number, y: number): Point => [px(x), py(y, second)]
+  const to = (x: number, y: number): Vec2 => [px(x), py(y, second)]
   switch (mark.kind) {
     case 'line': {
       const pts = mark.x.map((x, i) => to(x, mark.y[i] ?? Number.NaN))
@@ -189,7 +205,7 @@ function markNodes(mark: ResolvedMark, panel: ResolvedPanel, bg: string): SceneN
       // One polygon per run of finite values: the upper edge, then the lower edge back.
       const out: SceneNode[] = []
       let run: number[] = []
-      const box: Point[] = [
+      const box: Vec2[] = [
         [r.x, r.y],
         [r.x + r.width, r.y],
         [r.x + r.width, r.y + r.height],
@@ -219,21 +235,63 @@ function markNodes(mark: ResolvedMark, panel: ResolvedPanel, bg: string): SceneN
       flush()
       return out
     }
-    case 'points':
-      return mark.x.flatMap((x, i): SceneNode[] => {
+    case 'points': {
+      const shown = mark.x.flatMap((x, i): { readonly p: Vec2; readonly i: number; readonly size: number }[] => {
         const p = to(x, mark.y[i] ?? Number.NaN)
-        if (!Number.isFinite(p[0]) || !Number.isFinite(p[1]) || !inside(p, r)) return []
-        const fill = (mark.colours?.[i] ?? mark.colour) as Paint
         const size = mark.sizes?.[i] ?? mark.size
-        if (!(size > 0)) return []
-        return [
-          marker(mark.shapes?.[i] ?? mark.shape, p[0], p[1], size, {
-            fill,
-            ...(mark.outline ? { stroke: bg as Paint, strokeWidth: 1 } : {}),
-            ...(mark.opacity === 1 ? {} : { opacity: mark.opacity }),
-          }),
-        ]
+        if (!Number.isFinite(p[0]) || !Number.isFinite(p[1]) || !inside(p, r) || !(size > 0)) return []
+        return [{ p, i, size }]
       })
+      const markers = shown.map(({ p, i, size }): SceneNode => {
+        const colour = (mark.colours?.[i] ?? mark.colour) as Paint
+        // A hollow marker is its outline in the colour; a filled one is outlined in the background.
+        const style = {
+          ...(mark.hollow
+            ? { fill: 'none' as Paint, stroke: colour, strokeWidth: 1.5 }
+            : { fill: colour, ...(mark.outline ? { stroke: bg as Paint, strokeWidth: 1 } : {}) }),
+          ...(mark.opacity === 1 ? {} : { opacity: mark.opacity }),
+        }
+        const angle = mark.rotations?.[i] ?? 0
+        const shape = mark.shapes?.[i] ?? mark.shape
+        if (mark.symbol === undefined && angle === 0) return marker(shape, p[0], p[1], size, style)
+        const drawn =
+          mark.symbol === undefined ? marker(shape, 0, 0, size, style) : symbolNode(mark.symbol, size, style)
+        return { kind: 'group', translate: [p[0], p[1]], ...(angle === 0 ? {} : { rotate: angle }), children: [drawn] }
+      })
+      // Labels over every marker, each clear of its own marker's size.
+      const style = mark.label
+      const labels =
+        mark.labels === undefined || style === undefined
+          ? []
+          : shown.flatMap(({ p, i, size }): SceneNode[] => {
+              const text = mark.labels?.[i]
+              if (text === undefined || text === '') return []
+              const gap = style.position === 'inside' ? 0 : size / 2 + 4
+              const [dx, dy] = style.offset
+              const place = {
+                right: { x: p[0] + gap, y: p[1], anchor: 'start', baseline: 'middle' },
+                left: { x: p[0] - gap, y: p[1], anchor: 'end', baseline: 'middle' },
+                top: { x: p[0], y: p[1] - gap, anchor: 'middle', baseline: 'bottom' },
+                bottom: { x: p[0], y: p[1] + gap, anchor: 'middle', baseline: 'top' },
+                inside: { x: p[0], y: p[1], anchor: 'middle', baseline: 'middle' },
+              } as const
+              const at = place[style.position]
+              return [
+                {
+                  kind: 'text',
+                  x: at.x + dx,
+                  y: at.y + dy,
+                  text,
+                  size: style.size,
+                  fill: style.colour as Paint,
+                  anchor: at.anchor,
+                  baseline: at.baseline,
+                  ...(style.weight === 'bold' ? { weight: 'bold' as const } : {}),
+                },
+              ]
+            })
+      return [...markers, ...labels]
+    }
     case 'image': {
       const [x0, y1] = to(mark.x[0], mark.y[0])
       const [x1, y0] = to(mark.x[1], mark.y[1])
@@ -288,10 +346,11 @@ function markNodes(mark: ResolvedMark, panel: ResolvedPanel, bg: string): SceneN
         const bottom = Math.min(r.y + r.height, Math.max(a[1], b[1]))
         if (!(right > left && bottom > top)) return []
         const fill = (mark.colours?.[i] ?? mark.colour) as Paint
-        if (fill === 'none') return []
-        return [
-          { kind: 'rect', x: left, y: top, width: right - left, height: bottom - top, fill, fillOpacity: mark.opacity },
-        ]
+        const title = mark.tooltip?.[i]
+        // A transparent rectangle is drawn only to carry its hover text (a heatmap's cells).
+        if (fill === 'none' || (mark.opacity === 0 && title === undefined)) return []
+        const box = { x: left, y: top, width: right - left, height: bottom - top }
+        return [{ kind: 'rect', ...box, fill, fillOpacity: mark.opacity, ...(title === undefined ? {} : { title }) }]
       })
     case 'text':
       return mark.x.flatMap((x, i): SceneNode[] => {
@@ -389,7 +448,7 @@ function panelNodes(panel: ResolvedPanel, fig: ResolvedFigure): SceneNode[] {
     anchor: 'start' | 'middle' | 'end',
     baseline: 'top' | 'middle' | 'bottom',
   ): SceneNode => ({ kind: 'text', x, y, text: s, size, fill: t.muted as Paint, anchor, baseline })
-  // A tick label, turned about its anchor when the axis asks.
+  // A tick label in the axis' font, turned about its anchor when the axis asks.
   const tick = (
     a: ResolvedAxis,
     x: number,
@@ -397,15 +456,27 @@ function panelNodes(panel: ResolvedPanel, fig: ResolvedFigure): SceneNode[] {
     s: string,
     anchor: 'start' | 'middle' | 'end',
     baseline: 'top' | 'middle' | 'bottom',
-  ): SceneNode =>
-    a.rotate === undefined || a.rotate === 0
-      ? text(x, y, s, anchor, baseline)
+  ): SceneNode => {
+    const f = a.tickFont
+    const font = (n: SceneNode): SceneNode =>
+      n.kind !== 'text' || f === undefined
+        ? n
+        : {
+            ...n,
+            ...(f.size === undefined ? {} : { size: f.size }),
+            ...(f.weight === 'bold' || (typeof f.weight === 'number' && f.weight >= 600) ? { weight: 'bold' } : {}),
+          }
+    return a.rotate === undefined || a.rotate === 0
+      ? font(text(x, y, s, anchor, baseline))
       : {
           kind: 'group',
           translate: [x, y],
           rotate: -a.rotate,
-          children: [text(0, 0, s, a.rotate > 0 ? 'end' : 'start', 'middle')],
+          children: [font(text(0, 0, s, a.rotate > 0 ? 'end' : 'start', 'middle'))],
         }
+  }
+  // The labels a band scale shows (one in `every`), the rest blank.
+  const shown = (a: ResolvedAxis, i: number, s: string): string => (a.every === undefined || i % a.every === 0 ? s : '')
   const name = (x: number, y: number, s: string, rotate?: number): SceneNode => {
     const node: SceneNode = {
       kind: 'text',
@@ -429,14 +500,16 @@ function panelNodes(panel: ResolvedPanel, fig: ResolvedFigure): SceneNode[] {
       stroke: t.axis as Paint,
     })
     for (const [i, v] of panel.x.ticks.entries())
-      nodes.push(tick(panel.x, px(v), r.y + r.height + 8, panel.x.tickLabels[i] ?? '', 'middle', 'top'))
+      nodes.push(
+        tick(panel.x, px(v), r.y + r.height + 8, shown(panel.x, i, panel.x.tickLabels[i] ?? ''), 'middle', 'top'),
+      )
     if (panel.x.label !== undefined)
       nodes.push(name(r.x + r.width / 2, r.y + r.height + Math.round(fig.fontSize * 2.5), panel.x.label))
   }
   if (panel.y.showLabels) {
     nodes.push({ kind: 'line', x1: r.x, y1: r.y, x2: r.x, y2: r.y + r.height, stroke: t.axis as Paint })
     for (const [i, v] of panel.y.ticks.entries())
-      nodes.push(tick(panel.y, r.x - 8, py(v), panel.y.tickLabels[i] ?? '', 'end', 'middle'))
+      nodes.push(tick(panel.y, r.x - 8, py(v), shown(panel.y, i, panel.y.tickLabels[i] ?? ''), 'end', 'middle'))
     if (panel.y.label !== undefined)
       nodes.push(name(r.x - Math.round(fig.fontSize * 3.75), r.y + r.height / 2, panel.y.label, -90))
   }
@@ -480,6 +553,19 @@ function colourBarNodes(fig: ResolvedFigure): SceneNode[] {
         height: h + 0.5,
         fill: interpolateColours(bar.colours, (k + 0.5) / n) as Paint,
       })
+    // A selection on the bar: the parts outside it veiled in the background, a handle at each end.
+    const chosen = barSelection(bar)
+    if (chosen !== undefined) {
+      const { x, y, width, height } = bar.rect
+      const veil = { fill: t.bg as Paint, fillOpacity: 0.75 }
+      nodes.push(
+        { kind: 'rect', x, y, width, height: chosen.top - y, ...veil },
+        { kind: 'rect', x, y: chosen.bottom, width, height: y + height - chosen.bottom, ...veil },
+        ...[chosen.top, chosen.bottom].map(
+          (at): SceneNode => ({ kind: 'rect', x: x - 3, y: at - 1, width: width + 6, height: 2, fill: t.fg as Paint }),
+        ),
+      )
+    }
     const at = bar.rect.x + bar.rect.width + 6
     const text = (y: number, s: string, baseline: 'top' | 'bottom', x = at): SceneNode => ({
       kind: 'text',
@@ -599,10 +685,37 @@ function textCellNodes(fig: ResolvedFigure): SceneNode[] {
   })
 }
 
+// Each scene cell: the scene's nodes, scaled into its box (its background first), and its title above it.
+function sceneCellNodes(fig: ResolvedFigure): SceneNode[] {
+  const t = tokens(fig.mode)
+  return fig.scenes.flatMap((c): SceneNode[] => {
+    const s = c.scene
+    const back: SceneNode[] =
+      s.background === undefined || s.background === 'none'
+        ? []
+        : [{ kind: 'rect', x: 0, y: 0, width: s.width, height: s.height, fill: s.background }]
+    const nodes: SceneNode[] = [
+      { kind: 'group', translate: [c.box.x, c.box.y], scale: c.scale, children: [...back, ...s.children] },
+    ]
+    if (c.title !== undefined)
+      nodes.push({
+        kind: 'text',
+        x: c.box.x,
+        y: c.box.y - 8,
+        text: c.title,
+        size: fig.fontSize + 1,
+        fill: t.fg as Paint,
+        weight: 'bold',
+        baseline: 'bottom',
+      })
+    return nodes
+  })
+}
+
 /**
  * A figure spec (or a resolved one) drawn as a scene: grid lines, marks clipped to their panels, axes with the spec's
- * ticks (a secondary axis on the right), axis names, panel titles, text cells, colour bars, the figure's title and its
- * legend, on the theme's background. The headless backend: write it with `sceneToSvg`, rasterise it for GIF frames, or
+ * ticks (a secondary axis on the right), axis names, panel titles, text cells, scene cells (scaled into their boxes),
+ * colour bars, the figure's title and its legend, on the theme's background. The headless backend: write it with `sceneToSvg`, rasterise it for GIF frames, or
  * place it inside another scene.
  *
  * @param spec - The figure spec, or the figure already resolved.
@@ -622,6 +735,7 @@ export function specToScene(spec: FigureSpec | ResolvedFigure): Scene {
   const children: SceneNode[] = [
     ...r.panels.flatMap((p) => panelNodes(p, r)),
     ...textCellNodes(r),
+    ...sceneCellNodes(r),
     ...colourBarNodes(r),
     ...legendNodes(r),
     ...(r.title === undefined

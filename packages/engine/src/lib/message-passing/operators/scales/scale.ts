@@ -10,6 +10,7 @@
 
 import { OmaiError } from '../../../base/index.ts'
 import { dgemv } from '../../../numerics/linalg/index.ts'
+import { type TensorLike, toVector } from '../../../tensor/index.ts'
 import { arg } from '../../core/_messages.ts'
 import { etaOf, vectorParam } from '../../core/args.ts'
 import { defineOperator, messageRule, siteRule } from '../../core/define.ts'
@@ -157,18 +158,20 @@ function summarise(nodes: readonly Node[], step: number, d: number): VectorScale
  * @returns The tilted moments.
  */
 export function vectorScaleTilt(
-  h: readonly number[],
-  jmat: readonly number[],
+  h: TensorLike,
+  jmat: TensorLike,
   model: VectorScaleModel,
 ): VectorScaleTilt & { readonly d: number } {
-  const d = h.length
+  const jmatFlat = toVector(jmat, 'vectorScaleTilt')
+  const hFlat = toVector(h, 'vectorScaleTilt')
+  const d = hFlat.length
   const coarsePoints = model.coarsePoints ?? COARSE_POINTS
   const finePoints = model.finePoints ?? FINE_POINTS
   const grid = (lo: number, hi: number, points: number, conditional: boolean) => {
     const step = (hi - lo) / (points - 1)
     const nodes: Node[] = []
     for (let i = 0; i < points; i++) {
-      const n = nodeAt(lo + step * i, h, jmat, model, conditional)
+      const n = nodeAt(lo + step * i, hFlat, jmatFlat, model, conditional)
       if (n !== undefined) nodes.push(n)
     }
     return { nodes, step }

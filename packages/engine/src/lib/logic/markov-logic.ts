@@ -11,6 +11,7 @@
 
 import { type Json, OmaiError, sigmoidOf } from '../base/index.ts'
 import { categorical, type Key, uniformStream } from '../random/index.ts'
+import { type TensorLike, toMatrix, toVector } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -331,13 +332,14 @@ export function groundMln(network: MarkovLogicNetwork): GroundMln {
  * withWeights(g, [2]).formulas[0]?.weight // => 2
  * ```
  */
-export function withWeights(ground: GroundMln, weights: readonly number[]): GroundMln {
-  if (weights.length !== ground.weights.length)
-    throw new OmaiError('value', `withWeights: expected ${ground.weights.length} weights, got ${weights.length}`)
+export function withWeights(ground: GroundMln, weights: TensorLike): GroundMln {
+  const weightsFlat = toVector(weights, 'withWeights')
+  if (weightsFlat.length !== ground.weights.length)
+    throw new OmaiError('value', `withWeights: expected ${ground.weights.length} weights, got ${weightsFlat.length}`)
   return {
     ...ground,
-    weights,
-    formulas: ground.formulas.map((g) => ({ ...g, weight: weights[g.source] as number })),
+    weights: weightsFlat,
+    formulas: ground.formulas.map((g) => ({ ...g, weight: weightsFlat[g.source] as number })),
   }
 }
 
@@ -380,8 +382,9 @@ export function worldVector(ground: GroundMln, world: World): Uint8Array {
  * worldRecord(g, Uint8Array.of(1)) // => { 'p(a)': true }
  * ```
  */
-export function worldRecord(ground: GroundMln, vector: ArrayLike<number>): Record<string, boolean> {
-  return Object.fromEntries(ground.atoms.map((a, i) => [a, (vector[i] ?? 0) === 1]))
+export function worldRecord(ground: GroundMln, vector: TensorLike): Record<string, boolean> {
+  const vectorFlat = toVector(vector, 'worldRecord')
+  return Object.fromEntries(ground.atoms.map((a, i) => [a, (vectorFlat[i] ?? 0) === 1]))
 }
 
 /**
@@ -900,12 +903,13 @@ export const sampleSatChannels: ChannelTable<SampleSatChannels> = {
  * ```
  */
 export function sampleSatAlgorithm(
-  clauses: readonly (readonly number[])[],
+  clauses: TensorLike,
   numVars: number,
   key: Key,
   options: SampleSatOptions = {},
 ): Algorithm<SampleSatState, SampleSatPath> {
-  const machine = sampleSatMachine(clauses, numVars, options)
+  const clausesRows = toMatrix(clauses, 'sampleSatAlgorithm')
+  const machine = sampleSatMachine(clausesRows, numVars, options)
   // A counter-based stream positioned at the coins drawn so far (kept across steps while the state is the same run).
   let cursor: { stream: () => number; at: number } | undefined
   const draw = (s: SampleSatState): (() => number) => {
@@ -921,7 +925,7 @@ export function sampleSatAlgorithm(
   return {
     name: 'logic/sample-sat',
     schema: withContract(channels({}), sampleSatContract),
-    config: { clauses: clauses.length, numVars, ...options } as Json,
+    config: { clauses: clausesRows.length, numVars, ...options } as Json,
     init: () => {
       let drawn = 0
       const stream = uniformStream(key, 256, 0)
@@ -967,12 +971,13 @@ export function sampleSatAlgorithm(
  * ```
  */
 export function sampleSat(
-  clauses: readonly (readonly number[])[],
+  clauses: TensorLike,
   numVars: number,
   uniform: () => number,
   options: SampleSatOptions = {},
 ): Uint8Array | null {
-  const machine = sampleSatMachine(clauses, numVars, options)
+  const clausesRows = toMatrix(clauses, 'sampleSat')
+  const machine = sampleSatMachine(clausesRows, numVars, options)
   const s = machine.start(uniform)
   while (s.status === 'running') machine.flip(s, uniform)
   return s.status === 'sampled' ? s.value : null

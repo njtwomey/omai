@@ -6,6 +6,7 @@
  */
 
 import { maxOf, minOf, OmaiError } from '../base/index.ts'
+import { type TensorLike, toVector } from '../tensor/index.ts'
 
 /** How attention falls off with position (1-based): logarithmic (DCG's 1 / log2(1 + rank)) or geometric. */
 export type PositionBias = { readonly kind: 'log' } | { readonly kind: 'geometric'; readonly p: number }
@@ -142,14 +143,15 @@ export interface FairRanking {
  * ```
  */
 export function fairTopK(
-  scores: readonly number[],
+  scores: TensorLike,
   isProtected: readonly boolean[],
   k: number,
   options: { readonly p?: number; readonly alpha?: number } = {},
 ): FairRanking {
-  if (scores.length !== isProtected.length) throw new OmaiError('shape', 'fairTopK: one protected flag per score')
+  const scoresFlat = toVector(scores, 'fairTopK')
+  if (scoresFlat.length !== isProtected.length) throw new OmaiError('shape', 'fairTopK: one protected flag per score')
   const minimums = fairMinimumTable(k, options.p ?? 0.5, options.alpha ?? 0.1)
-  const order = scores.map((_, i) => i).sort((a, b) => (scores[b] ?? 0) - (scores[a] ?? 0) || a - b)
+  const order = scoresFlat.map((_, i) => i).sort((a, b) => (scoresFlat[b] ?? 0) - (scoresFlat[a] ?? 0) || a - b)
   const prot = order.filter((i) => isProtected[i] === true)
   const rest = order.filter((i) => isProtected[i] !== true)
   const ranking: number[] = []
@@ -157,10 +159,11 @@ export function fairTopK(
   let have = 0
   let pi = 0
   let ri = 0
-  for (let i = 0; i < Math.min(k, scores.length); i++) {
+  for (let i = 0; i < Math.min(k, scoresFlat.length); i++) {
     const need = (minimums[i] ?? 0) > have
     const takeProtected =
-      pi < prot.length && (need || ri >= rest.length || (scores[prot[pi] ?? 0] ?? 0) >= (scores[rest[ri] ?? 0] ?? 0))
+      pi < prot.length &&
+      (need || ri >= rest.length || (scoresFlat[prot[pi] ?? 0] ?? 0) >= (scoresFlat[rest[ri] ?? 0] ?? 0))
     if (takeProtected) {
       ranking.push(prot[pi] ?? 0)
       pi++

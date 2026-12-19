@@ -17,14 +17,14 @@ Part of [stats](../stats.md).
 - function `chernoffBound`: Chernoff tail bound. `src/lib/stats/concentration.ts:145` `omai-engine/stats`
 - function `cohensD`: Cohen's d. `src/lib/stats/effect-size.ts:75` `omai-engine/stats`
 - function `computeOptimal`: Compute-optimal parameters and tokens for a FLOP budget under a loss law. `src/lib/stats/scaling-laws.ts:198` `omai-engine/stats`
-- function `corrcoef`: The correlation matrix, the covariance scaled to unit diagonal. `src/lib/stats/correlation.ts:398` `omai-engine/stats`
-- function `cov`: The covariance matrix. `src/lib/stats/correlation.ts:340` `omai-engine/stats`
+- function `corrcoef`: The correlation matrix, the covariance scaled to unit diagonal. `src/lib/stats/correlation.ts:396` `omai-engine/stats`
+- function `cov`: The covariance matrix. `src/lib/stats/correlation.ts:338` `omai-engine/stats`
 - function `cuped`: CUPED variance reduction for experiments. `src/lib/stats/experiments.ts:147` `omai-engine/stats`
 - function `dataConstrainedLoss`: Loss under repeated data: Muennighoff's effective tokens and parameters. `src/lib/stats/scaling-laws.ts:339` `omai-engine/stats`
 - function `deltaMethodRatio`: Delta-method estimate for a ratio metric. `src/lib/stats/experiments.ts:682` `omai-engine/stats`
 - function `densityFunctional`: Kernel estimate of a density functional for plug-in bandwidths. `src/lib/stats/bandwidth-plugin.ts:94` `omai-engine/stats`
 - function `describe`: Summary statistics: size, range, mean, variance, skewness and excess kurtosis. `src/lib/stats/descriptive.ts:246` `omai-engine/stats`
-- function `distanceCorrelation`: The distance correlation of Szekely. `src/lib/stats/correlation.ts:571` `omai-engine/stats`
+- function `distanceCorrelation`: The distance correlation of Szekely. `src/lib/stats/correlation.ts:569` `omai-engine/stats`
 - function `ecdf`: The empirical cumulative distribution function, with Greenwood pointwise intervals. `src/lib/stats/quantiles.ts:301` `omai-engine/stats`
 - function `effectiveTokens`: Effective number of tokens when data repeats. `src/lib/stats/scaling-laws.ts:311` `omai-engine/stats`
 - function `expectile`: The tau-expectile of a weighted sample, exact, along an axis. `src/lib/stats/expectile.ts:54` `omai-engine/stats`
@@ -57,7 +57,7 @@ Part of [stats](../stats.md).
 - function `oas`: The oracle approximating shrinkage covariance. `src/lib/stats/covariance.ts:164` `omai-engine/stats`
 - function `oneWayAnova`: One-way analysis of variance. `src/lib/stats/design.ts:1216` `omai-engine/stats`
 - function `pearson`: Pearson's correlation coefficient with its test. `src/lib/stats/correlation.ts:68` `omai-engine/stats`
-- function `periodicCopies`: The copies of a periodic value a period or more away, to score in one log-sum-exp. `src/lib/stats/periodic.ts:46` `omai-engine/stats`
+- function `periodicCopies`: The copies of a periodic value a period or more away, to score in one log-sum-exp. `src/lib/stats/periodic.ts:47` `omai-engine/stats`
 - function `permutationTest`: Permutation test of any statistic, exact when feasible. `src/lib/stats/resampling.ts:323` `omai-engine/stats`
 - function `powerProportions`: Power of a two-proportion test. `src/lib/stats/power.ts:122` `omai-engine/stats`
 - function `powerTTest`: The power of a t test. `src/lib/stats/power.ts:49` `omai-engine/stats`
@@ -75,13 +75,13 @@ Part of [stats](../stats.md).
 - function `sure`: Stein's unbiased estimate of an estimator's squared error. `src/lib/stats/normal-means.ts:239` `omai-engine/stats`
 - function `sureSoftThreshold`: The soft threshold of least unbiased risk estimate. `src/lib/stats/normal-means.ts:264` `omai-engine/stats`
 - function `theilslopes`: Theil-Sen line: median of pairwise slopes with Sen's interval. `src/lib/stats/slopes.ts:106` `omai-engine/stats`
-- function `threeCopiesBound`: Relative error bound of the three-copy wrapped density. `src/lib/stats/periodic.ts:118` `omai-engine/stats`
+- function `threeCopiesBound`: Relative error bound of the three-copy wrapped density. `src/lib/stats/periodic.ts:121` `omai-engine/stats`
 - function `tokensForLoss`: Training tokens a model needs to reach a loss. `src/lib/stats/scaling-laws.ts:224` `omai-engine/stats`
 - function `twoWayAnova`: Two-way analysis of variance. `src/lib/stats/design.ts:1394` `omai-engine/stats`
 - function `variableKde`: Abramson variable-bandwidth kernel density estimate from a pilot density. `src/lib/stats/kernel-density.ts:240` `omai-engine/stats`
 - function `verifierCeiling`: Large-n limit of verifier-selection accuracy. `src/lib/stats/answer-selection.ts:193` `omai-engine/stats`
 - function `verifierSelectionAccuracy`: Accuracy of returning a random accepted sample among n, given a verifier. `src/lib/stats/answer-selection.ts:163` `omai-engine/stats`
-- function `wrappedNormalLogPdf`: Wrapped normal log density as a log-sum-exp of ordinary normals at the copies. `src/lib/stats/periodic.ts:95` `omai-engine/stats`
+- function `wrappedNormalLogPdf`: Wrapped normal log density as a log-sum-exp of ordinary normals at the copies. `src/lib/stats/periodic.ts:98` `omai-engine/stats`
 - function `yeojohnson`: The Yeo-Johnson power transform. `src/lib/stats/transforms.ts:254` `omai-engine/stats`
 - function `zscore`: Standard scores (x - mean) / std (scipy.stats.zscore). `src/lib/stats/descriptive.ts:282` `omai-engine/stats`
 

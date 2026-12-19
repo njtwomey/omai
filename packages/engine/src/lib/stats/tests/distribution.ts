@@ -9,7 +9,7 @@ import { resolveKey } from '../../context/index.ts'
 import type { Distribution } from '../../dists/index.ts'
 import { kolmogorov, logNdtr, ndtr, smirnov } from '../../numerics/special/index.ts'
 import { exponential as expNoise, foldIn, type Key, normal as normalNoise } from '../../random/index.ts'
-import { item, type TensorLike, toFlat } from '../../tensor/index.ts'
+import { item, type TensorLike, toFlat, toVector } from '../../tensor/index.ts'
 import { checkCount, chi2Sf, rootAbove, sample, sortedCopy, vec } from '../_util.ts'
 import { kurtosis, skewness } from '../descriptive.ts'
 import { cvmCdf } from './_cvm.ts'
@@ -59,16 +59,18 @@ const LAMBDAS: Readonly<Record<string, number>> = {
  * ```
  */
 export function powerDivergenceStatistic(
-  observed: ArrayLike<number>,
-  expected: ArrayLike<number>,
+  observed: TensorLike,
+  expected: TensorLike,
   lambda: DivergenceLambda = 1,
 ): number {
+  const expectedFlat = toVector(expected, 'powerDivergenceStatistic')
+  const observedFlat = toVector(observed, 'powerDivergenceStatistic')
   const l = typeof lambda === 'number' ? lambda : LAMBDAS[lambda]
   if (l === undefined) throw new OmaiError('value', `powerDivergence: unknown lambda ${String(lambda)}`)
   let s = 0
-  for (let i = 0; i < observed.length; i++) {
-    const o = observed[i] ?? 0
-    const e = expected[i] ?? 0
+  for (let i = 0; i < observedFlat.length; i++) {
+    const o = observedFlat[i] ?? 0
+    const e = expectedFlat[i] ?? 0
     if (l === 1) s += (o - e) ** 2 / e
     else if (l === 0) s += o === 0 ? 0 : 2 * o * Math.log(o / e)
     else if (l === -1) s += e === 0 ? 0 : 2 * e * Math.log(e / o)

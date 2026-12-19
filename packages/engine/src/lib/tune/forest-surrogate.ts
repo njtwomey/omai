@@ -19,6 +19,8 @@ import {
   type TensorLike,
   take,
   toFlat,
+  toMatrix,
+  toVector,
   variance,
 } from '../tensor/index.ts'
 import { applyTree, type FittedTree, treeOutputs } from '../trees/index.ts'
@@ -99,12 +101,14 @@ export function treePredictions(trees: readonly FittedTree[], x: TensorLike): Te
  * ```
  */
 export function fitForestSurrogate(
-  x: readonly (readonly number[])[],
-  y: readonly number[],
+  x: TensorLike,
+  y: TensorLike,
   key: Key,
   options: ForestSurrogateOptions = {},
 ): ForestSurrogate {
-  if (x.length === 0 || y.length !== x.length)
+  const yFlat = toVector(y, 'fitForestSurrogate')
+  const xRows = toMatrix(x, 'fitForestSurrogate')
+  if (xRows.length === 0 || yFlat.length !== xRows.length)
     throw new OmaiError('shape', 'fitForestSurrogate: need rows with one value each')
   const forest = randomForestRegressor({
     nEstimators: options.trees ?? 30,
@@ -112,9 +116,9 @@ export function fitForestSurrogate(
     bootstrap: options.bootstrap ?? false,
     splitter: options.splitter ?? 'random',
     ...(options.categorical === undefined ? {} : { categorical: options.categorical }),
-  }).fit({ x: x as number[][], y: y as number[] }, { key })
+  }).fit({ x: xRows as number[][], y: yFlat as number[] }, { key })
   const trees = forest.params.trees
-  const spread = toFlat(variance(asTensor(y as number[])))[0] ?? 0
+  const spread = toFlat(variance(asTensor(yFlat as number[])))[0] ?? 0
   const floor = 1e-12 * (spread > 0 ? spread : 1)
   return {
     trees,

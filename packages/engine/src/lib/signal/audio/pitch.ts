@@ -7,7 +7,7 @@
 import { OmaiError } from '../../base/index.ts'
 import { irfft, nextFastLen, rfft } from '../../numerics/fourier/index.ts'
 import { betainc } from '../../numerics/special/index.ts'
-import { fromStorage, type Tensor, type TensorLike, toFlat } from '../../tensor/index.ts'
+import { fromStorage, full, type Tensor, type TensorLike, toFlat } from '../../tensor/index.ts'
 import { samples } from '../_shared.ts'
 import { getWindow } from '../windows/index.ts'
 
@@ -416,7 +416,7 @@ export function harmonicProductSpectrum(
   const x = samples(y, 'harmonicProductSpectrum')
   const harmonics = options.harmonics ?? 5
   const nfft = options.nfft ?? 2 ** Math.ceil(Math.log2(4 * x.length))
-  const w = (options.window ?? true) ? toFlat(getWindow('hann', x.length)) : new Array<number>(x.length).fill(1)
+  const w = (options.window ?? true) ? toFlat(getWindow('hann', x.length)) : toFlat(full([x.length], 1))
   const spec = rfft(
     Float64Array.from(x, (v, i) => v * (w[i] ?? 1)),
     nfft,

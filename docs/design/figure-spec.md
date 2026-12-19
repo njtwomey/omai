@@ -19,8 +19,15 @@ Built in stage 1: every cartesian mark and scale below, in both backends; colour
 a secondary y axis and text cells; `histogramMark` and `cellMark` (`spec/derived.ts`); the bridge from a chart builder's
 `PlotOptions` to a one-panel spec (`spec/plot.ts`: `plotSpec`, `plotChart`, `axisScale`); twenty builders of `charts/`
 drawing through the spec (below); reference SVGs of one figure per mark family from both backends (`family-*.svg`); the
-recipe `charts/17-figure-spec-marks`. Not built: brush and zoom on the store, scenes as panels, fork, export of a page,
-tooltip content per mark.
+recipe `charts/17-figure-spec-marks`. Not built in stage 1: brush and zoom on the store, scenes as panels, fork,
+export of a page, tooltip content per mark (all built in stage 2, below).
+
+Built in stage 2: one clock for every player and export, scenes under the spec, one link store, the stage-1 leftovers
+that the spec can now say, and the references of a played, a composed and a synchronised figure (section "Stage 2").
+
+Built in stage 3: the generic figure panel of session layouts and the frozen record kinds, the tape panels as figure
+clocks, every panel exported headless, the colour mode fixed when a figure is built, a live colour-bar range selection,
+and the stage-2 leftovers (section "Stage 3").
 
 ## The spec
 
@@ -29,21 +36,21 @@ named scales, panels, cells of text, a legend (shown or not, and where) and what
 zoom). A panel has a place on the grid (row, column, spans), a title, the names of its x, y and secondary y scales
 (default `x`, `y` and `y2`), a data aspect and a list of marks. A mark is one layer with its encodings:
 
-| mark | encodings |
-| --- | --- |
-| `line` | x (numbers or category names), y, width, dash, steps, markers |
-| `area` | x, y, a base, a stack, its edge line, steps |
-| `band` | x, lower, upper |
-| `points` | x, y; classes (categorical colour), values (sequential or diverging colour), sizes (size scale), shapes (shape scale) |
-| `bars` | positions (a band or a number scale), values, a base, a stack, horizontal, value labels, error bars |
-| `rect` | x0, x1, y0, y1, values, a gap, labels written in contrasting ink |
-| `errorbars` | positions, lower, upper, horizontal, caps |
-| `text` | x, y, strings, anchor, baseline, offset in pixels |
-| `field` | a grid of values on a colour scale, or class probabilities with their boundaries |
-| `contours` | a grid of values, levels (a count or values), coloured on a scale or fixed |
-| `vectors` | x, y, u, v, arrow scale and head |
-| `rule` | a line at an x or a y across the panel |
-| `span` | an x range, a y range or both, filled across the panel |
+| mark        | encodings                                                                                                             |
+| ----------- | --------------------------------------------------------------------------------------------------------------------- |
+| `line`      | x (numbers or category names), y, width, dash, steps, markers                                                         |
+| `area`      | x, y, a base, a stack, its edge line, steps                                                                           |
+| `band`      | x, lower, upper                                                                                                       |
+| `points`    | x, y; classes (categorical colour), values (sequential or diverging colour), sizes (size scale), shapes (shape scale) |
+| `bars`      | positions (a band or a number scale), values, a base, a stack, horizontal, value labels, error bars                   |
+| `rect`      | x0, x1, y0, y1, values, a gap, labels written in contrasting ink                                                      |
+| `errorbars` | positions, lower, upper, horizontal, caps                                                                             |
+| `text`      | x, y, strings, anchor, baseline, offset in pixels                                                                     |
+| `field`     | a grid of values on a colour scale, or class probabilities with their boundaries                                      |
+| `contours`  | a grid of values, levels (a count or values), coloured on a scale or fixed                                            |
+| `vectors`   | x, y, u, v, arrow scale and head                                                                                      |
+| `rule`      | a line at an x or a y across the panel                                                                                |
+| `span`      | an x range, a y range or both, filled across the panel                                                                |
 
 `histogramMark` (bins from the engine's `stats.histogram`) and `cellMark` (a matrix as labelled cells on two band scales)
 make rectangle marks. A mark may carry a `key` (its legend entry and colour), a fixed colour, and `secondary` (the
@@ -177,7 +184,6 @@ own) so the figure owns their colour, padding and legend: `lineChart`, `scatterC
 `waterfallChart`, `densityChart`, `rocChart`, `precisionRecallChart`, `prGainChart`, `calibrationChart`,
 `learningCurveChart`, `residualChart`, `metricBarChart`, `confusionMatrixChart`, `correlationChart`, `historyChart`,
 `importanceChart`, `sliceChart`, `contourChart` and `intermediateChart`.
-
 - The ECharts backend draws curves, bands and rules with series of its own and imports from `charts/` only the axes
   (`plot.ts`), symbols and the image series of `matrices.ts`. So a builder in a file the spec does not import can draw
   through the spec without an import cycle; `confusionMatrixChart` and `correlationChart` moved out of `matrices.ts`
@@ -191,6 +197,118 @@ own) so the figure owns their colour, padding and legend: `lineChart`, `scatterC
   drawn grid agree.
 - Cost: resolving a family figure takes 0.3 to 5 ms (painting a field is the 5), the ECharts option 0.1 to 1.5 ms,
   ECharts' server-side SVG 3 to 35 ms and the scene's SVG 0.3 to 3.4 ms.
+
+## Stage 2: one clock, scenes under the spec, one link store
+
+**The figure at step t.** `FigureClock<F>` (`spec/clock.ts`) is the one definition, for any kind of figure (a spec, a
+scene, an ECharts option, a frame of a timeline). The six definitions the review found now sit on it:
+
+| Before                                                           | Now                                                                                                                                                                                                        |
+| ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ViewFrames` (`views/_view.ts`) read by `FramesPlayer`           | `viewClock(frames)`; `FramesPlayer` plays it with `useClockPlayback`, on a shared store when given `link`                                                                                                  |
+| `Timeline` frames (`animation/`)                                 | `timelineClock` and `timelineSceneClock` (one steady layout)                                                                                                                                               |
+| `usePlayback(count)`                                             | `useClockPlayback` over `framesClock(count)` on a store of its own                                                                                                                                         |
+| `useTimelinePlayback`                                            | `useClockPlayback` over `timelineClock`                                                                                                                                                                    |
+| `useLiveRun`'s ring of states                                    | `LiveRun.clock` (`start` moves as the ring drops states; `open` and `advance`)                                                                                                                             |
+| `useSession` + `StepCursor`, and the page export reading the DOM | the cursor reads and writes a `LinkStore` (`useStepLink`); `SessionExport` takes a `page` clock and records it headless with `pageClock` and `clockFrames` (the DOM path stays for layout panels until R3) |
+
+`useClockPlayback` is the one controller: `usePlayback` and `useTimelinePlayback` are clocks under it. Seek is a
+write of `LinkState.step`; `sessionClock(s).fork(t, { seed, config, edit })` forks through the session API and gives
+a clock starting at `t`. A live clock (`open`) advances only forward: past frames do not change (tested on two runs
+in `clock.test.ts`). `clockOfClocks` puts several clocks (different methods, different lengths) on one step axis;
+`spanRates` maps a short run onto a long one so they end together, and while any clock is live the outer end is the
+least reach of the live ones.
+
+**Export.** `clockFrames` and `clockGif` draw through the scene backend and the rasteriser, headless, with text as
+stroke glyphs (`animation/strokes.ts`, digits from the engine's `digitPenPaths`). `pageClock` lays figures out as a
+page with a title and a caption. Cost in Node: a 640 by 400 frame about 37 ms, an 860 by 480 frame about 32 ms, a GIF
+of 11 frames 315 ms (about 29 ms a frame, 112 KB). WebM needs WebCodecs and so stays browser-only
+(`animation/video.ts`).
+
+**Scenes under the spec.** `FigureSpec.scenes` holds scene cells (`SceneCellSpec`: a `Scene`, a title, `fit`)
+laid out on the grid with the panels; the scene backend draws them as a scaled group, the ECharts backend as an image of
+`sceneToSvg`. A chart and a diagram so compose in one figure and play on one clock (acceptance figures 04 and 06).
+
+**One link store.** `LinkState` gains `zoomScale` and the brush's scale names. `spec/links.ts`: `linkHit` (the datum
+or scene node under a pixel by id), `tooltipAt` (a row per mark there, with a mark's own `tooltip` text per datum),
+`highlightScene`, `linkHandlers` (hover, select, seek, brush by drag, zoom by wheel, reset by double click) and
+`withLinks` (the state drawn back on a spec). `SpecChart` uses them with a tooltip of its own (ECharts' is off);
+`Chart` (`bindLink`: item hover by data id or name, `datazoom`, `brushEnd`; it highlights the store's hover and
+follows its zoom) and `SceneView` (hover and click by node id, highlight of the hovered and selected) write the same
+store. `react/linked.test.tsx` hovers a chart, reaches a scene and comes back.
+
+**Stage 1 leftovers.** Scales take tick fonts (`size`, `family` in the live backend, `weight`) and `every` (one
+category label in so many, or `auto`); `axisScale` maps ECharts' `interval` and fonts onto them, so no axis option
+sends a builder back to the layer path. `intervalChart` draws through the spec. `barChart`'s `labelSize` and
+`colourOffset` are spec options. Field marks paint the smoothing modes (`smooth`, `levels`) and dim the values
+outside `selected`; `heatmapChart` keeps the layer path because its colour bar takes a live range selection.
+
+**Left for stage 3.** Point markers of their own (`plane`, `path://`), turned markers and labels on bubbles; a live
+colour-bar selection on the spec (then `heatmapChart` moves); `cellText` hover cells; the DOM fallback of the page
+export for layout panels (R3); removing the layer branches that `plainPlot` no longer reaches.
+
+## Stage 3: the session panels, the colour mode and the leftovers
+
+**One generic panel (R3).** A layout's `figure` panel (`{ kind: 'figure', name, args?, hold?, seek? }`) draws a figure
+the page registers by name in `figures`: a builder from what the viewed step shows (the step, the run so far, the
+state at the step, probes, the page's figure and mode, the panel's arguments) to a figure spec or a scene, or a
+`FigureClock` of its own. `panelFigureClock` (`react/session/figures.ts`) makes the builder a clock over the session;
+`PlayedFigure` (`SessionFigurePanel.tsx`) plays it on the page's step and link store through `SpecChart`, so it
+seeks, links and exports with the page. The record kinds are frozen: `FROZEN_PANEL_KINDS` (rows, field, strip, table,
+images, graph, points, scene, zoom, landscape, stability, equation, audio, transcript, samples) keep working and take no
+new options or siblings; `GenericPanel` is the rest. A new picture is a figure panel.
+
+**The tape panels onto the generic panel.** The panels that are only a chart of channels now build a figure spec at
+step t (`react/session/channels.ts`) and play it as a clock in `PlayedFigure`:
+
+| Panel                           | Before (layer path)                                    | After (spec clock)                                                    |
+| ------------------------------- | ------------------------------------------------------ | --------------------------------------------------------------------- |
+| `curves` (overlay, comparison)  | ECharts lines, a step marker layer                     | the same lines and legend; truth and events keyed rules in the legend |
+| `curves` with `runs` (a family) | faint runs, the mean in bold                           | the same                                                              |
+| `curves` with intervals         | an interval strip on y from -1                         | the same bars and colours; y from 0                                   |
+| `sweep`                         | trials, the viewed one an `emptyCircle`                | the same, the viewed one a hollow spec marker                         |
+| `series`                        | one line per element                                   | the same                                                              |
+| `trajectory`                    | paths, heads, an ellipse, the surface as a ramp at 0.6 | the same paths; the surface as muted contour lines                    |
+| `tensor` (no labels or marks)   | an ECharts heatmap of cells                            | labelled cells (values written up to 36), a viridis bar               |
+
+The marked tensor (row and column labels, marks) keeps `matrixMarksView`; `probe` and `projection` draw records
+through their views. Two backend fixes came with it: keyed rules reach the ECharts legend, and cells on a one-category
+band axis no longer collapse.
+
+**Every panel exports headless.** `layoutParts(layout, ctx, t)` (`react/session/stills.ts`) draws each panel of a
+layout at a step from the session alone: figure panels from their clocks, the tape panels from `channels.ts`, the rows
+and field panels from pure builders split out of their components (`rows.ts`, `field.ts`), record panels from their
+still views (`stillOf`), multiples per facet cell; `partsPage` sets the parts in a grid under their titles and
+`pageSvg` frames it. `SessionExport` draws stills and recordings from it: the DOM capture and the recorder that moved
+the cursor are gone (`root` is accepted and unused). Not exported yet: the `tape` debug view and `inner` sessions.
+
+**The colour mode is fixed when a figure is built (R6).** Builders note the mode an option was built in
+(`theme/_built.ts`, on a symbol key, kept by a spread copy and ignored by ECharts and JSON); `chartToSvg` draws it in
+that mode, so an export never puts a light chart under the dark theme, and draws a hand-written option in the site's
+dark theme unless asked for light, with an optional background. Headless clock frames of scenes default to dark.
+Building defaults stay light (a decision for the owner). Contrast against the background: text at least 4.5:1 in both
+modes (muted 4.74 light, 7.85 dark); grid and axis lines are faint by design (1.3 to 1.9); the Tableau palette reaches
+3:1 for every colour in dark, but in light tab1, tab6, tab8 and tab9 fall to 2.0 to 2.7.
+
+**A live colour-bar selection.** `LinkState.colourRange` (a colour scale and a range of its values): `withLinks` sets
+it as the `selected` of every field on that scale (kept per field and range, so a hover repaints nothing), the
+resolved bar carries it (`ResolvedColourBar.selected`, `barSelection`) and both backends veil the bar outside the
+range with a handle at each end. `linkHandlers` selects by a drag along a bar and clears by a click on it
+(`colourRange`, default on), so `SpecChart` has it with no option. `heatmapSpec` (`charts/heatmap.ts`) builds a
+heatmap as a spec and `heatmapChart` draws it through the ECharts backend; the layer `heatmap` keeps its visual-map
+selection for the views that compose it.
+
+**The stage-2 leftovers.** Point marks take markers of their own (`symbol`, an SVG path, drawn as polygons by the scene
+backend, `spec/_symbol.ts`), turned markers (`rotate`, clockwise, one or per point), `hollow` markers and labels beside
+each marker clear of its size (`labels`, `label`); `scatterChart` keeps the layer path only for `image://` symbols.
+`cellText` becomes transparent rectangles with their own tooltip text (an ECharts formatter, a scene `<title>`).
+`plainPlot` and its fourteen unreachable layer branches are gone (no reference to it remains). A field of cells now
+reaches half a cell past its end nodes, as its image is painted.
+
+**References.** `panel-figure-t{1,4,8}.scene.svg` (a builder over a session at three steps), `page-dark.svg` (a page
+exported headless, dark) and `heatmap-selected-{light,dark}.{echarts,scene}.svg` (`react/session/references.test.ts`,
+`spec/references.test.ts`). Gallery: `charts/18-point-markers`, `interaction/08-colour-bar-selection`,
+`panels/12-figure-panel`.
 
 ## Changes to the plan the prototype suggests
 

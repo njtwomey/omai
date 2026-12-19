@@ -22,6 +22,7 @@ import {
   stack,
   type Tensor,
   type TensorLike,
+  toVector,
   type Value,
   zerosLike,
 } from '../../tensor/index.ts'
@@ -345,10 +346,11 @@ export interface ForwardSensitivities {
 export function forwardSensitivities(
   f: ParametricField,
   y0: TensorLike,
-  times: readonly number[],
+  times: TensorLike,
   params: TensorLike,
   options: AdjointOptions = {},
 ): ForwardSensitivities {
+  const timesFlat = toVector(times, 'forwardSensitivities')
   const y = floatState(y0)
   const p = floatState(params)
   const n = numbersOf(y).length
@@ -372,23 +374,23 @@ export function forwardSensitivities(
   const s0 = new Float64Array(n * m)
   for (let i = 0; i < n; i++) s0[i * m + i] = 1
   const z0 = fromNumbers(concatNumbers(numbersOf(y), s0), [n + n * m])
-  const t0 = times[0] as number
-  const t1 = times[times.length - 1] as number
+  const t0 = timesFlat[0] as number
+  const t1 = timesFlat[timesFlat.length - 1] as number
   const zs =
-    times.length === 1 || t0 === t1
-      ? times.map(() => z0)
+    timesFlat.length === 1 || t0 === t1
+      ? timesFlat.map(() => z0)
       : (() => {
           const sol = solveIvp(field, [t0, t1], z0, {
             method: options.method ?? 'DOP853',
             rtol: options.rtol ?? 1e-8,
             atol: options.atol ?? 1e-10,
-            tEval: times,
+            tEval: timesFlat,
             maxSteps: options.maxSteps ?? 100000,
           })
           if (!sol.success) throw new OmaiError('convergence', `forwardSensitivities: ${sol.message}`)
           return [z0, ...sol.ys.slice(1)]
         })()
-  const nt = times.length
+  const nt = timesFlat.length
   const yOut = new Float64Array(nt * n)
   const d0 = new Float64Array(nt * n * n)
   const dpOut = new Float64Array(nt * n * np)
@@ -453,11 +455,12 @@ export interface GradientEstimate {
 export function compareGradientMethods(
   f: ParametricField,
   y0: TensorLike,
-  times: readonly number[],
+  times: TensorLike,
   params: TensorLike,
   loss: (ys: Value) => Value,
   options: AdjointOptions = {},
 ): GradientEstimate[] {
+  const timesFlat = toVector(times, 'compareGradientMethods')
   const y = floatState(y0)
   const p = floatState(params)
   const gradOf = (solve: (yy: Value, pp: Value) => Value): [Tensor, Tensor] => {
@@ -466,14 +469,14 @@ export function compareGradientMethods(
   }
   // The reference: forward sensitivities at tight tolerance, contracted with dloss/dys.
   const sensitivity = (opts: AdjointOptions): { y0: Tensor; p: Tensor; nfev: number } => {
-    const s = forwardSensitivities(f, y, times, p, opts)
-    const ys = reshape(s.y, [times.length, ...y.shape])
+    const s = forwardSensitivities(f, y, timesFlat, p, opts)
+    const ys = reshape(s.y, [timesFlat.length, ...y.shape])
     const dl = numbersOf(primalOf(grad((v: Value) => loss(v))(ys)))
     const n = numbersOf(y).length
     const np = numbersOf(p).length
     const gy = new Float64Array(n)
     const gp = new Float64Array(np)
-    for (let k = 0; k < times.length; k++) {
+    for (let k = 0; k < timesFlat.length; k++) {
       for (let i = 0; i < n; i++) {
         const w = dl[k * n + i] ?? 0
         for (let j = 0; j < n; j++) gy[j] = (gy[j] ?? 0) + w * (s.dy0.data[k * n * n + i * n + j] ?? 0)
@@ -527,20 +530,20 @@ export function compareGradientMethods(
   }
   estimate('direct', (field) => {
     let calls = 0
-    const fwd = forwardSolve(f, y, p, times, options, false)
+    const fwd = forwardSolve(f, y, p, timesFlat, options, false)
     const [gy, gp] = gradOf((yy, pp) => {
       const sol = solveIvp(
         (t, s) => {
           calls += 1
           return field(t, s, pp)
         },
-        [times[0] as number, times[times.length - 1] as number],
+        [timesFlat[0] as number, timesFlat[timesFlat.length - 1] as number],
         yy,
         {
           method: options.method ?? 'DOP853',
           rtol: options.rtol ?? 1e-8,
           atol: options.atol ?? 1e-10,
-          tEval: times,
+          tEval: timesFlat,
         },
       )
       if (!sol.success) throw new OmaiError('convergence', `compareGradientMethods: ${sol.message}`)
@@ -554,9 +557,9 @@ export function compareGradientMethods(
   })
   for (const adjoint of ['backsolve', 'interpolated', 'checkpointed'] as const)
     estimate(adjoint, (field) => {
-      const ys = primalOf(odeintAdjoint(field, y, times, p, { ...options, adjoint }))
+      const ys = primalOf(odeintAdjoint(field, y, timesFlat, p, { ...options, adjoint }))
       const dl = primalOf(grad((v: Value) => loss(v))(ys))
-      const pass = adjointPass(field, primalOf(y), primalOf(p), times, ys, dl, { ...options, adjoint })
+      const pass = adjointPass(field, primalOf(y), primalOf(p), timesFlat, ys, dl, { ...options, adjoint })
       return { y0: pass.y0Bar, params: pass.pBar, nfev: pass.nfev, stored: pass.stored }
     })
   return out

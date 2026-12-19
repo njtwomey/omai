@@ -30,7 +30,7 @@ import {
 } from '../estimator/validation.ts'
 import { ddot, dnrm2 } from '../numerics/linalg/index.ts'
 import { bootstrapIndices, categorical, foldIn, type Key, permutation, uniform } from '../random/index.ts'
-import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import { arange, fromStorage, type Tensor, type TensorLike, toFlat, toVector } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -729,12 +729,13 @@ export interface DensityWeightedOptions {
  * ```
  */
 export function densityWeightedUncertainty(
-  uncertainty: ArrayLike<number>,
+  uncertainty: TensorLike,
   x: TensorLike,
   options: DensityWeightedOptions = {},
 ): number[] {
+  const uncertaintyFlat = toVector(uncertainty, 'densityWeightedUncertainty')
   const m = matrixView(x, 'densityWeightedUncertainty')
-  const u = targetVector(Array.from(uncertainty), 'densityWeightedUncertainty', m.n)
+  const u = targetVector(Array.from(uncertaintyFlat), 'densityWeightedUncertainty', m.n)
   const beta = options.beta ?? 1
   if (!(beta >= 0)) throw new OmaiError('value', 'densityWeightedUncertainty: beta must be >= 0')
   const gamma = options.gamma ?? 1 / Math.max(1, m.d)
@@ -1055,7 +1056,7 @@ export function activeLearningAlgorithm(
     init: () => ({
       x: labeled0,
       y: Array.from(y0),
-      remaining: Array.from({ length: pool.n }, (_, i) => i),
+      remaining: toFlat(arange(pool.n)),
       queried: [],
       scores: [],
     }),

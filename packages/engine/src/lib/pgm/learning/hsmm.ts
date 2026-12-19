@@ -12,7 +12,7 @@ import { logSumExpOf, OmaiError } from '../../base/index.ts'
 import { brentq } from '../../numerics/roots/index.ts'
 import { fminbound } from '../../optim/index.ts'
 import { foldIn, type Key, normal, uniform } from '../../random/index.ts'
-import { toFlat } from '../../tensor/index.ts'
+import { type TensorLike, toFlat, toVector } from '../../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -66,8 +66,9 @@ export type DurationFamily = 'nonparametric' | 'poisson' | 'negative-binomial'
  * learning.geometricDurations([0.5], 3) // => [[0.5, 0.25, 0.25]]
  * ```
  */
-export function geometricDurations(stay: readonly number[], cap: number): number[][] {
-  return stay.map((a) => Array.from({ length: cap }, (_, u) => (u < cap - 1 ? a ** u * (1 - a) : a ** u)))
+export function geometricDurations(stay: TensorLike, cap: number): number[][] {
+  const stayFlat = toVector(stay, 'geometricDurations')
+  return stayFlat.map((a) => Array.from({ length: cap }, (_, u) => (u < cap - 1 ? a ** u * (1 - a) : a ** u)))
 }
 
 /**

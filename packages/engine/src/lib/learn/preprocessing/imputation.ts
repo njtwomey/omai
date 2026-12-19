@@ -41,6 +41,7 @@ import { choice, dict, int, type Space } from '../../space/index.ts'
 import { quantile } from '../../stats/index.ts'
 import {
   abs,
+  arange,
   cast,
   fromStorage,
   full,
@@ -208,8 +209,7 @@ export function missingIndicator(
       channels: { fit: NO_CHANNELS, predict: MISSING_PREDICT },
       fit: (data, h) => {
         const m = matrixView(data.x, 'missingIndicator', { allowNaN: true })
-        const features =
-          h.features === 'all' ? Array.from({ length: m.d }, (_, j) => j) : missingColumns(m, h.missingValues)
+        const features = h.features === 'all' ? toFlat(arange(m.d)) : missingColumns(m, h.missingValues)
         return { features, nFeatures: m.d }
       },
       chain: (p, h) => (x, step) => {
@@ -583,7 +583,7 @@ export function knnImputer(
 
 /** The columns a nearest-neighbour imputer returns: those with a value in some fitted row, or all of them. */
 function keptColumns(rows: readonly (readonly (number | null)[])[], keepEmpty: boolean): number[] {
-  return Array.from({ length: rows[0]?.length ?? 0 }, (_, j) => j).filter(
+  return toFlat(arange(rows[0]?.length ?? 0)).filter(
     (j) => keepEmpty || rows.some((r) => !Number.isNaN(r[j] ?? Number.NaN)),
   )
 }

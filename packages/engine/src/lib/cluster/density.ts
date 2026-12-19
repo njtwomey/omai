@@ -36,6 +36,7 @@ import {
   type TensorLike,
   take,
   toFlat,
+  toVector,
   where,
 } from '../tensor/index.ts'
 import {
@@ -790,9 +791,11 @@ function linkageNext(p: LinkageProgress, e: MutualReachabilityEdges, n: number):
  * mutualReachabilityTree([0, 1, 1, 0], [0, 2]) // => [[0, 1, 2, 2]]
  * ```
  */
-export function mutualReachabilityTree(dist: ArrayLike<number>, core: readonly number[], alpha = 1): Merge[] {
-  const n = core.length
-  const edges = mutualReachabilityEdges(dist, core, alpha)
+export function mutualReachabilityTree(dist: TensorLike, core: TensorLike, alpha = 1): Merge[] {
+  const coreFlat = toVector(core, 'mutualReachabilityTree')
+  const distFlat = toVector(dist, 'mutualReachabilityTree')
+  const n = coreFlat.length
+  const edges = mutualReachabilityEdges(distFlat, coreFlat, alpha)
   let p: LinkageProgress = { cursor: 0, component: Array.from({ length: n }, (_, i) => i), merges: [] }
   while (p.merges.length < n - 1 && p.cursor < edges.order.length) p = linkageNext(p, edges, n)
   return [...p.merges]

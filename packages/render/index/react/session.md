@@ -2,7 +2,7 @@
 
 # react/session
 
-Sessions in React. `useSession` runs a method live (`useSessions` runs several variants of it in step under one producer, `variantsOfSlot` makes one variant per option of a slot) and gives a live handle; `SessionPlayer` plays it; a layout (`Panel`, in `layout.ts`) declares what to draw and `SessionPanels` draws it over the tape (overlaying the variants of a comparison on curves and sweeps, and drawing the rest side by side), with `NarrativeView` for a session told in pages and `TapeView` for the generic viewer of everything a tape holds. All share one step cursor (`useStepCursor`) that charts of the tape move on click. `SessionExport` exports a page and `useTape` replays a saved tape. The rows panel's channels (values, sizes, marks, regions, a focus), the curve families (many runs, bands, truth lines, log axes, events, interval strips) and the variants of a slot are pure modules beside the panels.
+Sessions in React. `useSession` runs a method live (`useSessions` runs several variants of it in step under one producer, `variantsOfSlot` makes one variant per option of a slot) and gives a live handle; `SessionPlayer` plays it; a layout (`Panel`, in `layout.ts`) declares what to draw and `SessionPanels` draws it over the tape (overlaying the variants of a comparison on curves and sweeps, and drawing the rest side by side; the generic `figure` panel draws a figure the page registers by name, `figures.ts`, and the kinds of one record are frozen), with `NarrativeView` for a session told in pages and `TapeView` for the generic viewer of everything a tape holds. All share one step cursor (`useStepCursor`) that charts of the tape move on click. `SessionExport` exports a page and `useTape` replays a saved tape. The rows panel's channels (values, sizes, marks, regions, a focus), the curve families (many runs, bands, truth lines, log axes, events, interval strips) and the variants of a slot are pure modules beside the panels.
 
 Part of [react](../react.md).
 
@@ -10,19 +10,21 @@ Part of [react](../react.md).
 
 - function `AudioPanel`: React component: audio clip with a playhead on the step cursor. `src/react/session/RecordPanels.tsx:366` `omai-render/react`
 - function `EquationPanel`: React component: fitted equation against the truth. `src/react/session/RecordPanels.tsx:337` `omai-render/react`
-- function `FieldPanel`: React component: vector field with trajectories at the viewed step. `src/react/session/FieldPanel.tsx:28` `omai-render/react`
+- function `FieldPanel`: React component: vector field with trajectories at the viewed step. `src/react/session/FieldPanel.tsx:26` `omai-render/react`
 - function `GraphPanel`: React component: graph at the viewed step. `src/react/session/RecordPanels.tsx:177` `omai-render/react`
 - function `ImagesPanel`: React component: image grid at the viewed step. `src/react/session/RecordPanels.tsx:137` `omai-render/react`
 - function `InnerPanel`: React component: a session nested inside an outer step. `src/react/session/InnerPanel.tsx:68` `omai-render/react`
 - function `LandscapePanel`: React component: loss-landscape slice with iterates. `src/react/session/RecordPanels.tsx:276` `omai-render/react`
 - function `NarrativeView`: React component: one session told in pages: `<NarrativeView id="n" narrative={n} live={live} ... />` `src/react/session/NarrativeView.tsx:60` `omai-render/react`
+- function `PlayedFigure`: React component: a panel's figure clock played on the session's step cursor. `src/react/session/SessionFigurePanel.tsx:100` `omai-render/react`
 - function `PointsPanel`: React component: point set at the viewed step. `src/react/session/RecordPanels.tsx:212` `omai-render/react`
-- function `RowsPanel`: React component: training rows with the model overlay. `src/react/session/RowsPanel.tsx:257` `omai-render/react`
+- function `RowsPanel`: React component: training rows with the model overlay. `src/react/session/RowsPanel.tsx:205` `omai-render/react`
 - function `SamplesPanel`: React component: generated samples over training. `src/react/session/RecordPanels.tsx:426` `omai-render/react`
 - function `ScenePanel`: React component: scene at the viewed step. `src/react/session/RecordPanels.tsx:249` `omai-render/react`
-- function `SessionExport`: React component: page export menu: PNG, SVG, GIF, WebM, tape JSON: `<SessionExport live={live} ... />` `src/react/session/SessionExport.tsx:75` `omai-render/react`
-- function `SessionPanels`: React component: panels of a layout over a session: `<SessionPanels id="p" live={live} at={at} layout={l} />` `src/react/session/SessionPanels.tsx:96` `omai-render/react`
-- function `SessionPlayer`: React component: play a session with controls: `<SessionPlayer live={live} at={at} onScrub={setAt} />` `src/react/session/SessionPlayer.tsx:51` `omai-render/react`
+- function `SessionExport`: React component: page export menu: PNG, SVG, GIF, WebM, tape JSON: `<SessionExport live={live} ... />` `src/react/session/SessionExport.tsx:88` `omai-render/react`
+- function `SessionFigurePanel`: React component: a figure clock played on the page's step and store. `src/react/session/SessionFigurePanel.tsx:30` `omai-render/react`
+- function `SessionPanels`: React component: panels of a layout over a session: `<SessionPanels id="p" live={live} at={at} layout={l} />` `src/react/session/SessionPanels.tsx:116` `omai-render/react`
+- function `SessionPlayer`: React component: play a session with controls: `<SessionPlayer live={live} at={at} onScrub={setAt} />` `src/react/session/SessionPlayer.tsx:52` `omai-render/react`
 - function `SessionPreferencesProvider`: React component: a store of session preferences for a subtree: `<SessionPreferencesProvider defaults={{ fps: 30 }} storage={false}>` `src/react/session/preferences.ts:183` `omai-render/react`
 - function `SpecialisedPanel`: React component: one specialised panel of a session. `src/react/session/SpecialisedPanels.tsx:33` `omai-render/react`
 - function `StabilityPanel`: React component: stability region at the viewed step. `src/react/session/RecordPanels.tsx:310` `omai-render/react`
@@ -31,17 +33,19 @@ Part of [react](../react.md).
 - function `TapeView`: React component: draw whatever a session logged: `<TapeView live={live} at={at} onScrub={setAt} />` `src/react/session/TapeView.tsx:68` `omai-render/react`
 - function `TranscriptPanel`: React component: transcript tokens at the viewed step. `src/react/session/RecordPanels.tsx:399` `omai-render/react`
 - function `ZoomPanel`: React component: zoomable grid with minimap and pixel inspector. `src/react/session/ZoomPanel.tsx:76` `omai-render/react`
-- function `useChannel`: React hook: one channel of the rows panel at a step. `src/react/session/RowsPanel.tsx:205` `omai-render/react`
-- function `useProbe`: React hook: probe a session at a step, never throwing. `src/react/session/RowsPanel.tsx:153` `omai-render/react`
-- function `useRun`: React hook: run state of a session. `src/react/session/RowsPanel.tsx:187` `omai-render/react`
+- function `panelFigureClock`: The clock of a session layout's generic figure panel: `panelFigureClock(builder, { session, figure })`. `src/react/session/figures.ts:76` `omai-render/react`
+- function `useChannel`: React hook: one channel of the rows panel at a step. `src/react/session/RowsPanel.tsx:165` `omai-render/react`
+- function `useProbe`: React hook: probe a session at a step, never throwing. `src/react/session/RowsPanel.tsx:114` `omai-render/react`
+- function `useRun`: React hook: run state of a session. `src/react/session/RowsPanel.tsx:148` `omai-render/react`
 - function `useSession`: React hook: run a method live: `useSession(method, { config, steps }, [config])` `src/react/session/useSession.ts:601` `omai-render/react`
 - function `useSessionPreferences`: React hook: the reader's live or eager mode, hold and rate: `useSessionPreferences().mode` `src/react/session/preferences.ts:147` `omai-render/react`
 - function `useSessions`: React hook: run variants of one method in step: `useSessions(method, options, variants, deps)` `src/react/session/useSession.ts:307` `omai-render/react`
 - function `useSettled`: React hook: a value once it has stopped changing, for heavy work. `src/react/session/parts.tsx:63` `omai-render/react`
-- function `useStepCursor`: React hook: the viewed step inside a panel: `useStepCursor()` `src/react/session/cursor.tsx:33` `omai-render/react`
+- function `useStepCursor`: React hook: the viewed step inside a panel: `useStepCursor()` `src/react/session/cursor.tsx:39` `omai-render/react`
+- function `useStepLink`: React hook: a link store's step as a session page's scrubbed step: `useStepLink(link)` `src/react/session/cursor.tsx:52` `omai-render/react`
 - function `useTape`: React hook: replay a loaded tape file as a live handle: `useTape(file, registry)` `src/react/session/useTape.ts:74` `omai-render/react`
 - function `variantsOfSlot`: Make one comparison variant per option of a slot: `variantsOfSlot(method.config, 'solver')` `src/react/session/slots.ts:57` `omai-render/react`
 
 - structure `LiveSession`: A live session: `live.session`, `live.head`, `live.compute()`, `live.apply()` `src/react/session/useSession.ts:170` `omai-render/react`
 - structure `LiveSessions`: A comparison of variants under one producer: `live.variants`, `live.head` `src/react/session/useSession.ts:197` `omai-render/react`
-- structure `Narrative`: A session told in pages: `{ pages: [{ id, title, text, layout }] }` `src/react/session/layout.ts:407` `omai-render/react`
+- structure `Narrative`: A session told in pages: `{ pages: [{ id, title, text, layout }] }` `src/react/session/layout.ts:481` `omai-render/react`

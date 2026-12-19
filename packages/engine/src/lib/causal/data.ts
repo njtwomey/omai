@@ -10,7 +10,7 @@
 import { type Estimate, estimate, OmaiError } from '../base/index.ts'
 import type { LearnData } from '../estimator/estimator.ts'
 import { matrixView } from '../estimator/validation.ts'
-import { fromStorage, type TensorLike } from '../tensor/index.ts'
+import { fromStorage, type TensorLike, toVector } from '../tensor/index.ts'
 import { tPpf, twoSided, variance } from './_dense.ts'
 
 /** What an estimator of a treatment effect is given: covariates `[n, d]`, a 0/1 treatment `[n]` and an outcome `[n]`. */
@@ -117,11 +117,12 @@ export function effectFromSe(
 export function effectFromInfluence(
   estimand: Estimand,
   value: number,
-  influence: ArrayLike<number>,
+  influence: TensorLike,
   options: { readonly level?: number; readonly method?: string } = {},
 ): EffectEstimate {
-  const n = influence.length
-  const inf = Float64Array.from(influence)
+  const influenceFlat = toVector(influence, 'effectFromInfluence')
+  const n = influenceFlat.length
+  const inf = Float64Array.from(influenceFlat)
   const se = Math.sqrt(variance(inf, 1) / n)
   const base = effectFromSe(estimand, value, se, n, options)
   return { ...base, influence: inf }

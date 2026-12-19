@@ -15,21 +15,21 @@ Part of [signal](../signal.md).
 - function `cornerHarris`: The Harris corner response. `src/lib/signal/image/features.ts:93` `omai-engine/signal/image`
 - function `distanceTransformEdt`: The exact Euclidean distance transform. `src/lib/signal/image/morphology.ts:580` `omai-engine/signal/image`
 - function `felzenszwalb`: Felzenszwalb and Huttenlocher's graph-based segmentation. `src/lib/signal/image/segmentation.ts:730` `omai-engine/signal/image`
-- function `gaussianFilter`: Multidimensional Gaussian filter. `src/lib/signal/image/filters.ts:127` `omai-engine/signal/image`
+- function `gaussianFilter`: Multidimensional Gaussian filter. `src/lib/signal/image/filters.ts:130` `omai-engine/signal/image`
 - function `hornSchunck`: Horn-Schunck optical flow, run to convergence (or maxIterations iterations). `src/lib/signal/image/motion.ts:424` `omai-engine/signal/image`
 - function `houghLine`: The straight-line Hough transform. `src/lib/signal/image/features.ts:584` `omai-engine/signal/image`
 - function `label`: Connected-component labelling. `src/lib/signal/image/morphology.ts:470` `omai-engine/signal/image`
 - function `lucasKanade`: Dense Lucas-Kanade optical flow. `src/lib/signal/image/motion.ts:251` `omai-engine/signal/image`
 - function `mapCoordinates`: Interpolate an array at coordinates. `src/lib/signal/image/geometry.ts:154` `omai-engine/signal/image`
 - function `matchTemplate`: Template matching by normalised cross-correlation. `src/lib/signal/image/motion.ts:48` `omai-engine/signal/image`
-- function `medianFilter`: The median in a box around every element (scipy.ndimage.median_filter). `src/lib/signal/image/filters.ts:411` `omai-engine/signal/image`
+- function `medianFilter`: The median in a box around every element (scipy.ndimage.median_filter). `src/lib/signal/image/filters.ts:414` `omai-engine/signal/image`
 - function `phaseCrossCorrelation`: Translation between two images by phase correlation. `src/lib/signal/image/motion.ts:110` `omai-engine/signal/image`
 - function `resample`: Resize an image with an antialiasing filter or by area. `src/lib/signal/image/resample.ts:188` `omai-engine/signal/image`
 - function `resampleWeights`: The weight matrix of a resize along one axis. `src/lib/signal/image/resample.ts:123` `omai-engine/signal/image`
 - function `resize`: Resize an image. `src/lib/signal/image/geometry.ts:424` `omai-engine/signal/image`
 - function `rotate`: Rotate an image by an angle. `src/lib/signal/image/geometry.ts:320` `omai-engine/signal/image`
 - function `skeletonize`: The skeleton of a binary image by Zhang and Suen's parallel thinning. `src/lib/signal/image/morphology.ts:686` `omai-engine/signal/image`
-- function `sobel`: The Sobel edge filter. `src/lib/signal/image/filters.ts:526` `omai-engine/signal/image`
+- function `sobel`: The Sobel edge filter. `src/lib/signal/image/filters.ts:529` `omai-engine/signal/image`
 - function `thresholdOtsu`: Otsu's threshold. `src/lib/signal/image/segmentation.ts:77` `omai-engine/signal/image`
 - function `warpPerspective`: A projective warp. `src/lib/signal/image/geometry.ts:631` `omai-engine/signal/image`
 - function `watershed`: Marker-based watershed. `src/lib/signal/image/segmentation.ts:255` `omai-engine/signal/image`

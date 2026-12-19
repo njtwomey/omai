@@ -8,6 +8,7 @@
  */
 
 import { maxOf, minOf, OmaiError } from '../base/index.ts'
+import { type TensorLike, toVector } from '../tensor/index.ts'
 import { type TraceTarget, traceGrid } from '../trace/index.ts'
 
 /** The fairness constraint a threshold optimiser equalises across groups. */
@@ -206,11 +207,13 @@ export interface OptimisedThresholds {
  * ```
  */
 export function optimiseThresholds(
-  scores: readonly number[],
+  scores: TensorLike,
   labels: readonly number[],
-  groups: readonly number[],
+  groups: TensorLike,
   options: OptimiseThresholdsOptions & TraceTarget = {},
 ): OptimisedThresholds {
+  const groupsFlat = toVector(groups, 'optimiseThresholds')
+  const scoresFlat = toVector(scores, 'optimiseThresholds')
   // One step per point of the grid of the constrained rate, for a caller who is recording.
   const traced = (result: OptimisedThresholds): OptimisedThresholds =>
     traceGrid(
@@ -231,10 +234,10 @@ export function optimiseThresholds(
   const objective = options.objective ?? 'accuracy'
   const size = options.gridSize ?? 1000
   const grid = Array.from({ length: size + 1 }, (_, i) => i / size)
-  const k = maxOf(groups) + 1
+  const k = maxOf(groupsFlat) + 1
   const members = Array.from({ length: k }, (): number[] => [])
-  for (const [i, g] of groups.entries()) members[g]?.push(i)
-  const n = scores.length
+  for (const [i, g] of groupsFlat.entries()) members[g]?.push(i)
+  const n = scoresFlat.length
   const eo = constraint === 'equalisedOdds'
   const xMetric: RateMetric =
     constraint === 'demographicParity'
@@ -246,7 +249,7 @@ export function optimiseThresholds(
     interpolate(
       upperHull(
         tradeoffPoints(
-          rows.map((i) => scores[i] ?? 0),
+          rows.map((i) => scoresFlat[i] ?? 0),
           rows.map((i) => labels[i] ?? 0),
           eo ? 'falsePositiveRate' : xMetric,
           eo ? 'truePositiveRate' : objective,
@@ -334,11 +337,13 @@ const applies = (r: ThresholdRule, s: number): number =>
  */
 export function thresholdDecisions(
   rules: readonly GroupThresholdRule[],
-  scores: readonly number[],
-  groups: readonly number[],
+  scores: TensorLike,
+  groups: TensorLike,
 ): number[] {
-  return scores.map((s, i) => {
-    const r = rules[groups[i] ?? 0]
+  const groupsFlat = toVector(groups, 'thresholdDecisions')
+  const scoresFlat = toVector(scores, 'thresholdDecisions')
+  return scoresFlat.map((s, i) => {
+    const r = rules[groupsFlat[i] ?? 0]
     if (r === undefined) return 0
     const p = r.p0 * applies(r.rule0, s) + r.p1 * applies(r.rule1, s)
     return r.pIgnore === undefined ? p : r.pIgnore * (r.constant ?? 0) + (1 - r.pIgnore) * p
@@ -413,15 +418,17 @@ function generalisedRates(
  * ```
  */
 export function calibratedEqualisedOdds(
-  scores: readonly number[],
+  scores: TensorLike,
   labels: readonly number[],
-  groups: readonly number[],
+  groups: TensorLike,
   options: CalibratedEqualisedOddsOptions = {},
 ): CalibratedEqualisedOdds {
-  if (scores.length !== labels.length || scores.length !== groups.length)
+  const groupsFlat = toVector(groups, 'calibratedEqualisedOdds')
+  const scoresFlat = toVector(scores, 'calibratedEqualisedOdds')
+  if (scoresFlat.length !== labels.length || scoresFlat.length !== groupsFlat.length)
     throw new OmaiError('shape', 'calibratedEqualisedOdds: inputs differ in length')
   const privileged = options.privileged ?? 0
-  const sides = [0, 1].map((side) => groups.flatMap((g, i) => ((g === privileged) === (side === 0) ? [i] : [])))
+  const sides = [0, 1].map((side) => groupsFlat.flatMap((g, i) => ((g === privileged) === (side === 0) ? [i] : [])))
   const baseRates = sides.map(
     (rows) => rows.reduce((s, i) => s + (labels[i] === 1 ? 1 : 0), 0) / Math.max(1, rows.length),
   )
@@ -434,8 +441,8 @@ export function calibratedEqualisedOdds(
     // AIF360's weighted cost with equal weights (fp_rate = fn_rate = 1, normalised to 1/2 each).
     return 0.5 * gfpr * (1 - b) + 0.5 * gfnr * b
   }
-  const trivial = scores.map((_, i) => baseRates[groups[i] === privileged ? 0 : 1] ?? 0)
-  const costs: [number, number] = [costOf(scores, 0), costOf(scores, 1)]
+  const trivial = scoresFlat.map((_, i) => baseRates[groupsFlat[i] === privileged ? 0 : 1] ?? 0)
+  const costs: [number, number] = [costOf(scoresFlat, 0), costOf(scoresFlat, 1)]
   const trivialCosts: [number, number] = [costOf(trivial, 0), costOf(trivial, 1)]
   const unprivCostsMore = costs[1] > costs[0]
   const mixRates: [number, number] = unprivCostsMore
@@ -463,12 +470,14 @@ export function calibratedEqualisedOdds(
  */
 export function calibratedEqualisedOddsDecisions(
   fitted: CalibratedEqualisedOdds,
-  scores: readonly number[],
-  groups: readonly number[],
+  scores: TensorLike,
+  groups: TensorLike,
   threshold = 0.5,
 ): number[] {
-  return scores.map((s, i) => {
-    const side = groups[i] === fitted.privileged ? 0 : 1
+  const groupsFlat = toVector(groups, 'calibratedEqualisedOddsDecisions')
+  const scoresFlat = toVector(scores, 'calibratedEqualisedOddsDecisions')
+  return scoresFlat.map((s, i) => {
+    const side = groupsFlat[i] === fitted.privileged ? 0 : 1
     const mix = fitted.mixRates[side] ?? 0
     const own = s >= threshold ? 1 : 0
     const base = (fitted.baseRates[side] ?? 0) >= threshold ? 1 : 0
@@ -569,19 +578,21 @@ function linspace(a: number, b: number, n: number): number[] {
  * ```
  */
 export function rejectOptionClassification(
-  scores: readonly number[],
+  scores: TensorLike,
   labels: readonly number[],
-  groups: readonly number[],
+  groups: TensorLike,
   options: RejectOptionOptions & TraceTarget = {},
 ): RejectOption {
-  if (scores.length !== labels.length || scores.length !== groups.length)
+  const groupsFlat = toVector(groups, 'rejectOptionClassification')
+  const scoresFlat = toVector(scores, 'rejectOptionClassification')
+  if (scoresFlat.length !== labels.length || scoresFlat.length !== groupsFlat.length)
     throw new OmaiError('shape', 'rejectOptionClassification: inputs differ in length')
   const privileged = options.privileged ?? 0
   const metricName = options.metric ?? 'statisticalParity'
   const [lb, ub] = options.bounds ?? [-0.05, 0.05]
   const [lo, hi, count] = options.thresholds ?? [0.01, 0.99, 100]
   const nMargins = options.margins ?? 50
-  const priv = groups.map((g) => g === privileged)
+  const priv = groupsFlat.map((g) => g === privileged)
   const evaluate = (d: readonly number[]): { bacc: number; metric: number } => {
     // Counts per side (0 privileged, 1 unprivileged) and overall: [tp, fp, tn, fn, selected, n].
     const c = [new Array<number>(6).fill(0), new Array<number>(6).fill(0)]
@@ -613,7 +624,7 @@ export function rejectOptionClassification(
   const metrics: number[] = []
   for (const t of linspace(lo, hi, count))
     for (const m of linspace(0, t <= 0.5 ? t : 1 - t, nMargins)) {
-      const e = evaluate(rejectOptionDecisions({ privileged, threshold: t, margin: m }, scores, groups))
+      const e = evaluate(rejectOptionDecisions({ privileged, threshold: t, margin: m }, scoresFlat, groupsFlat))
       thresholds.push(t)
       margins.push(m)
       baccs.push(e.bacc)

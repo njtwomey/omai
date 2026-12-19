@@ -1,14 +1,15 @@
 import type { EChartsOption } from 'echarts'
 import { type ReactElement, type ReactNode, useCallback, useEffect, useMemo, useRef } from 'react'
 import { type Figure, figure as makeFigure, scaleFigure } from '../../figure/figure.ts'
+import { type LinkStore, linkStore } from '../../figure/linking.ts'
 import type { TableData } from '../../trace/tables.ts'
-import type { ViewFrames } from '../../views/_view.ts'
+import { type ViewFrames, viewClock } from '../../views/_view.ts'
 import { prefersReducedMotion } from '../_motion.ts'
 import { Chart, type ChartEventHandler } from '../Chart.tsx'
 import { FigureFrame, useFrameSize } from '../FigureFrame.tsx'
 import { Player } from '../Player.tsx'
+import { useClockPlayback } from '../spec/useClockPlayback.ts'
 import { useColourMode, useTokens } from '../theme.tsx'
-import { usePlayback } from '../usePlayback.ts'
 
 /** Props every record view shares: the record, its figure and the frame's title, caption and file name. */
 export interface RecordViewProps<R> {
@@ -93,10 +94,16 @@ export interface PlayerViewProps {
   readonly fps?: number
   /** Start on the first frame rather than the last (default false: show the result, play from the start). */
   readonly startAtFirst?: boolean
+  /**
+   * A store shared with other figures: its `step` is the frame shown, so this view plays, scrubs and seeks with every
+   * figure and player on the store (default a store of its own).
+   */
+  readonly link?: LinkStore
 }
 
-// Frames from a builder of the figure, with a player beneath the figure. The view opens on its last frame (the
-// result); playing from there starts again from the first.
+// Frames from a builder of the figure, as a clock (`viewClock`), with a player beneath the figure. The view opens on
+// its last frame (the result); playing from there starts again from the first. On a shared store it shows the store's
+// step and opens wherever the store stands.
 export function FramesPlayer(props: {
   readonly figure: Figure
   readonly frames: (fig: Figure) => ViewFrames
@@ -110,24 +117,31 @@ export function FramesPlayer(props: {
    * reduced motion gets it paused on its last frame.
    */
   readonly cycle?: boolean
+  readonly link?: LinkStore
 }): ReactElement {
   const { figure, frames } = props
-  const count = frames(figure).count
+  const clock = useMemo(() => viewClock(frames(figure)), [frames, figure])
+  const count = clock.end() + 1
+  const own = useMemo(() => linkStore({ step: 0 }), [])
+  const shared = props.link !== undefined
   // By default a whole run plays in about ten seconds, at 2 to 30 frames per second.
-  const playback = usePlayback(count, {
+  const playback = useClockPlayback(props.link ?? own, clock, {
     fps: props.fps ?? 10,
     ...(props.cycle === true ? { loop: true, autoplay: true } : {}),
   })
   const seek = useRef(playback.seek)
   seek.current = playback.seek
-  // A new record (new frames) opens on its result, or on its first frame when asked.
+  // A new record (new frames) opens on its result, or on its first frame when asked; on a shared store it stays where
+  // the store stands.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `frames` changes with the record, which resets the view
   useEffect(() => {
+    if (shared) return
     seek.current(props.startAtFirst === true || (props.cycle === true && !prefersReducedMotion()) ? 0 : count - 1)
-  }, [frames, count, props.startAtFirst, props.cycle])
+  }, [frames, count, props.startAtFirst, props.cycle, shared])
   const frame = playback.frame
-  const build = useCallback((fig: Figure) => frames(fig).option(frame), [frames, frame])
-  const label = frames(figure).label
+  // The figure at the step: the view's frames for the frame's size (the modal's when expanded).
+  const build = useCallback((fig: Figure) => viewClock(frames(fig)).at(frame), [frames, frame])
+  const label = (f: number): string => clock.label?.(f) ?? `step ${f}`
   return (
     <RecordFigure
       figure={figure}

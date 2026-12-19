@@ -10,7 +10,7 @@ import { type LearnData, matrixView, observable, type RegressorAnswers, targetVe
 import { checkOptions } from '../estimator/options.ts'
 import { foldIn, permutation } from '../random/index.ts'
 import { choice, dict, real } from '../space/index.ts'
-import { arange, toFlat, zeros } from '../tensor/index.ts'
+import { arange, type TensorLike, toFlat, toVector, zeros } from '../tensor/index.ts'
 import {
   type Algorithm,
   channelSchema,
@@ -158,9 +158,10 @@ function lossValue(loss: SgdLoss, r: number, epsilon: number): number {
  */
 export function sgdAlgorithm(
   x: ReturnType<typeof matrixView>,
-  y: ArrayLike<number>,
+  y: TensorLike,
   options: SgdOptions = {},
 ): Algorithm<SgdState, keyof SgdChannels> {
+  const yFlat = toVector(y, 'sgdAlgorithm')
   const loss = options.loss ?? 'squared'
   const penalty = options.penalty ?? 'l2'
   const alpha = options.alpha ?? 1e-4
@@ -227,7 +228,7 @@ export function sgdAlgorithm(
         const eta = sgdLearningRate(schedule, t, { eta0, powerT, alpha, t0 })
         let p = b
         for (let j = 0; j < d; j++) p += (w[j] ?? 0) * (x.data[i * d + j] ?? 0)
-        const r = p - (y[i] ?? 0)
+        const r = p - (yFlat[i] ?? 0)
         total += lossValue(loss, r, epsilon)
         const g = lossGradient(loss, r, epsilon)
         // L2: multiplicative shrinkage; the gradient step; the intercept is not penalised.

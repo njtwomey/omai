@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { chartToSvg } from '../svg/export.ts'
 import { resample } from './_resample.ts'
 import { confusionMatrixChart } from './evaluation.ts'
-import { heatmap, heatmapChart, image, matrix, rampStops, reencodeImages } from './matrices.ts'
+import { heatmapChart } from './heatmap.ts'
+import { heatmap, image, matrix, rampStops, reencodeImages } from './matrices.ts'
 import { correlationChart } from './multivariate.ts'
+import { cartesian } from './plot.ts'
 
 // biome-ignore lint/suspicious/noExplicitAny: tests inspect untyped ECharts option trees
 type Opt = any
@@ -114,14 +116,19 @@ describe('heatmap', () => {
     expect(heatmap([[1, 2]], { colourBar: false }).colourBar).toBeUndefined()
     expect(() => heatmap([[]])).toThrow()
     expect(() => heatmap([1, 2])).toThrow()
+    // The layer's colour bar is a visual map in a chart (`heatmapChart` now draws the figure spec's bar).
     expect(
       opt(
-        heatmapChart(
+        cartesian(
           [
-            [0, 1],
-            [1, 0],
+            heatmap(
+              [
+                [0, 1],
+                [1, 0],
+              ],
+              { smooth: 'bilinear', mode: 'dark' },
+            ),
           ],
-          { smooth: 'bilinear' },
           { mode: 'dark' },
         ),
       ).visualMap,
@@ -299,8 +306,8 @@ describe('heatmap cellText', () => {
     expect(item.style.fill).toBe('rgba(0,0,0,0)')
   })
 
-  it('works through heatmapChart, and the chart keeps its image series first', () => {
-    const o = opt(heatmapChart(z, { cellText: text, smooth: 'cells' }))
+  it('works through cartesian, and the chart keeps its image series first', () => {
+    const o = opt(cartesian([heatmap(z, { cellText: text, smooth: 'cells', mode: 'light' })]))
     expect(o.series.map((s: Opt) => s.name).at(-1)).toBe('__cells')
     expect(o.series[0].type).toBe('custom')
     expect(o.visualMap[0].seriesIndex).toBe(1)

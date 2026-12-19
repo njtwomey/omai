@@ -6,7 +6,7 @@
  */
 
 import { heap, type Json, OmaiError, pairwiseSum } from '../base/index.ts'
-import { type TensorLike, toFlat } from '../tensor/index.ts'
+import { type TensorLike, toFlat, toVector } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -527,9 +527,10 @@ export function shannonCode(probs: TensorLike, options: { readonly arity?: numbe
  * prefixEncode(canonicalCode([1, 2, 2]), [0, 2, 1]) // => [0, 1, 1, 1, 0]
  * ```
  */
-export function prefixEncode(code: PrefixCode, symbols: readonly number[]): number[] {
+export function prefixEncode(code: PrefixCode, symbols: TensorLike): number[] {
+  const symbolsFlat = toVector(symbols, 'prefixEncode')
   const out: number[] = []
-  for (const s of symbols) {
+  for (const s of symbolsFlat) {
     const w = code.codewords[s]
     if (w === undefined || w.length === 0) throw new OmaiError('value', `prefixEncode: symbol ${s} has no codeword`)
     out.push(...w)
@@ -552,7 +553,8 @@ export function prefixEncode(code: PrefixCode, symbols: readonly number[]): numb
  * prefixDecode(canonicalCode([1, 2, 2]), [0, 1, 1, 1, 0]) // => [0, 2, 1]
  * ```
  */
-export function prefixDecode(code: PrefixCode, digits: readonly number[]): number[] {
+export function prefixDecode(code: PrefixCode, digits: TensorLike): number[] {
+  const digitsFlat = toVector(digits, 'prefixDecode')
   if (!isPrefixFree(code.codewords)) throw new OmaiError('value', 'prefixDecode: the code is not prefix-free')
   interface Trie {
     symbol?: number
@@ -574,7 +576,7 @@ export function prefixDecode(code: PrefixCode, digits: readonly number[]): numbe
   })
   const out: number[] = []
   let t = root
-  for (const d of digits) {
+  for (const d of digitsFlat) {
     const n = t.next.get(d)
     if (n === undefined) throw new OmaiError('value', 'prefixDecode: the digits are not a sequence of codewords')
     if (n.symbol !== undefined) {
@@ -673,36 +675,37 @@ export const prefixEncoderChannels: ChannelTable<PrefixEncoderChannels> = {
  */
 export function prefixEncoderAlgorithm(
   code: PrefixCode,
-  symbols: readonly number[],
+  symbols: TensorLike,
   probs?: TensorLike,
 ): Algorithm<PrefixEncoderState, PrefixEncoderPath> {
+  const symbolsFlat = toVector(symbols, 'prefixEncoderAlgorithm')
   const p = probs === undefined ? undefined : probabilities(probs, 'prefixEncoderAlgorithm')
-  for (const s of symbols) {
+  for (const s of symbolsFlat) {
     if ((code.codewords[s]?.length ?? 0) === 0)
       throw new OmaiError('value', `prefixEncoderAlgorithm: symbol ${s} has no codeword`)
   }
   return {
     name: 'information/prefix-encoder',
-    config: { symbols: symbols.length, arity: code.arity },
+    config: { symbols: symbolsFlat.length, arity: code.arity },
     schema: contractSchema(prefixEncoderContract),
     init: () => ({ index: 0, output: [], ideal: 0 }),
     step: (s, ctx) => {
-      const symbol = symbols[s.index] as number
+      const symbol = symbolsFlat[s.index] as number
       const word = code.codewords[symbol] as readonly number[]
       const next = {
         index: s.index + 1,
         output: [...s.output, ...word],
         ideal: s.ideal + (p === undefined ? 0 : -Math.log2(p[symbol] ?? 1)),
       }
-      if (next.index >= symbols.length) ctx.emit('code/done', { digits: next.output.length })
+      if (next.index >= symbolsFlat.length) ctx.emit('code/done', { digits: next.output.length })
       return next
     },
-    done: (s) => (s.index >= symbols.length ? 'completed' : undefined),
-    reason: () => `every symbol of the message is encoded (${symbols.length})`,
+    done: (s) => (s.index >= symbolsFlat.length ? 'completed' : undefined),
+    reason: () => `every symbol of the message is encoded (${symbolsFlat.length})`,
     observe: (s): ObservationOf<PrefixEncoderChannels> => ({
       metrics: {
         'symbol/index': s.index,
-        'code/length': s.index === 0 ? 0 : (code.codewords[symbols[s.index - 1] as number]?.length ?? 0),
+        'code/length': s.index === 0 ? 0 : (code.codewords[symbolsFlat[s.index - 1] as number]?.length ?? 0),
         'code/bits': s.output.length,
         'code/ideal': s.ideal,
       },

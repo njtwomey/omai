@@ -6,5 +6,5 @@ Figure specs (`omai-render/spec`) live in React: `SpecChart` draws a figure cloc
 
 Part of [react](../react.md).
 
-- function `SpecChart`: React component: a figure clock drawn at a link store's step, hover linked. `src/react/spec/SpecChart.tsx:42` `omai-render/react`
-- function `useClockPlayback`: React hook: play a figure clock through a link store's shared step. `src/react/spec/useClockPlayback.ts:34` `omai-render/react`
+- function `SpecChart`: React component: a figure clock drawn at a link store's step, hover, brush and zoom linked. `src/react/spec/SpecChart.tsx:60` `omai-render/react`
+- function `useClockPlayback`: React hook: play a figure clock through a link store's shared step. `src/react/spec/useClockPlayback.ts:39` `omai-render/react`

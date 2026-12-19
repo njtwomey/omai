@@ -7,6 +7,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { brentq } from '../numerics/roots/index.ts'
+import { type TensorLike, toVector } from '../tensor/index.ts'
 import type { Env, EnvOracle } from './env.ts'
 
 /**
@@ -256,14 +257,15 @@ export function klUcbIndex(
  * ```
  */
 export function laiRobbinsBound(
-  means: readonly number[],
+  means: TensorLike,
   horizon: number,
   options: { readonly family?: BanditFamily; readonly variance?: number } = {},
 ): number {
+  const meansFlat = toVector(means, 'laiRobbinsBound')
   let best = -Infinity
-  for (const m of means) best = Math.max(best, m)
+  for (const m of meansFlat) best = Math.max(best, m)
   let constant = 0
-  for (const m of means) {
+  for (const m of meansFlat) {
     if (m < best) constant += (best - m) / klDivergence(options.family ?? 'bernoulli', m, best, options.variance ?? 1)
   }
   return constant * Math.log(horizon)

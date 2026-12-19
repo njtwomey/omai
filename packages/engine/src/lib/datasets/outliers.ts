@@ -15,7 +15,7 @@ import {
 } from '../data/index.ts'
 import { foldIn, type Key, normal, permutation, uniform } from '../random/index.ts'
 import { bool, choice, dict, int, real } from '../space/index.ts'
-import { add, mul, sliceAxis, squeeze, type Value } from '../tensor/index.ts'
+import { add, arange, mul, sliceAxis, squeeze, toFlat, type Value } from '../tensor/index.ts'
 import { labels, matrix, stamp, vector } from './_util.ts'
 import { moonPoints } from './classification.ts'
 
@@ -42,7 +42,7 @@ function outlierCount(n: number, contamination: number): number {
 
 /** A row order: a keyed permutation, or the identity without shuffling. */
 function rowOrder(k: Key, n: number, shuffle: boolean): readonly number[] {
-  return shuffle ? Array.from(permutation(k, n).data) : Array.from({ length: n }, (_, i) => i)
+  return shuffle ? Array.from(permutation(k, n).data) : toFlat(arange(n))
 }
 
 /**

@@ -9,7 +9,19 @@
  */
 
 import { normal as drawNormal, uniform as drawUniform, foldIn, type Key } from '../../random/index.ts'
-import { add, arange, equal, mul, stack, sum, tensor, toFlat, where } from '../../tensor/index.ts'
+import {
+  add,
+  arange,
+  equal,
+  mul,
+  stack,
+  sum,
+  type TensorLike,
+  tensor,
+  toFlat,
+  toVector,
+  where,
+} from '../../tensor/index.ts'
 import * as d from '../model/dists/index.ts'
 import { defineModel, ops } from '../model/index.ts'
 import { type MarginalOracle, weightedOracle } from '../validation/index.ts'
@@ -50,10 +62,11 @@ function generateReturns(key: Key, size = 30): BenchmarkData {
  * ```
  */
 export function stochasticVolatilityTruth(
-  y: readonly number[],
+  y: TensorLike,
   points = 800,
   parameters: { readonly mu: number; readonly phi: number; readonly sigma: number } = SV,
 ): BenchmarkTruth {
+  const yFlat = toVector(y, 'stochasticVolatilityTruth')
   const SV = parameters
   const SV_S0 = SV.sigma / Math.sqrt(1 - SV.phi ** 2)
   const G = points
@@ -71,11 +84,11 @@ export function stochasticVolatilityTruth(
   }
   const lik = (t: number, g: number): number => {
     const sd = Math.exp((h[g] as number) / 2)
-    return Math.exp(-0.5 * ((y[t] as number) / sd) ** 2) / (sd * Math.sqrt(2 * Math.PI))
+    return Math.exp(-0.5 * ((yFlat[t] as number) / sd) ** 2) / (sd * Math.sqrt(2 * Math.PI))
   }
   const alpha: Float64Array[] = []
   const scale: number[] = []
-  for (let t = 0; t < y.length; t++) {
+  for (let t = 0; t < yFlat.length; t++) {
     const a = new Float64Array(G)
     if (t === 0)
       for (let g = 0; g < G; g++)
@@ -94,8 +107,8 @@ export function stochasticVolatilityTruth(
     scale[t] = z
     alpha[t] = a.map((v) => v / z)
   }
-  const beta: Float64Array[] = Array.from({ length: y.length }, () => new Float64Array(G).fill(1))
-  for (let t = y.length - 2; t >= 0; t--) {
+  const beta: Float64Array[] = Array.from({ length: yFlat.length }, () => new Float64Array(G).fill(1))
+  for (let t = yFlat.length - 2; t >= 0; t--) {
     const next = beta[t + 1] as Float64Array
     const w = Float64Array.from({ length: G }, (_, g) => (next[g] as number) * lik(t + 1, g))
     const b = beta[t] as Float64Array
@@ -106,7 +119,7 @@ export function stochasticVolatilityTruth(
     }
   }
   const marginals: Record<string, MarginalOracle> = {}
-  for (let t = 0; t < y.length; t++) {
+  for (let t = 0; t < yFlat.length; t++) {
     const weights = toFlat(mul(alpha[t] as Float64Array, beta[t] as Float64Array))
     marginals[`h[${t}]`] = weightedOracle(`h[${t}]`, h, weights)
   }
@@ -238,8 +251,9 @@ function visitsOfLastState(draws: Readonly<Record<string, ArrayLike<number>>>): 
  * Object.keys(gaussianHmmTruth([0.1, 1.4, 1.2]).marginals) // => ['z[0]', 'z[1]', 'z[2]', 'visits_2']
  * ```
  */
-export function gaussianHmmTruth(y: readonly number[]): BenchmarkTruth {
-  const s = hmmSmoothing(y, HMM.initial, HMM.transition, HMM.means, HMM.sd)
+export function gaussianHmmTruth(y: TensorLike): BenchmarkTruth {
+  const yFlat = toVector(y, 'gaussianHmmTruth')
+  const s = hmmSmoothing(yFlat, HMM.initial, HMM.transition, HMM.means, HMM.sd)
   const marginals: Record<string, MarginalOracle> = {}
   s.marginals.forEach((p, t) => {
     marginals[`z[${t}]`] = pmfOracle(`z[${t}]`, [0, 1, 2], p)

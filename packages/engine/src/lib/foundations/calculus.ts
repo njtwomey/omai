@@ -10,7 +10,16 @@ import { taylorCoefficients, taylorPolynomial } from '../autodiff/index.ts'
 import { OmaiError } from '../base/index.ts'
 import { quad } from '../numerics/quadrature/index.ts'
 import { brentq } from '../numerics/roots/index.ts'
-import { item, linspace, onesLike, promoteFloat, type TensorLike, toFlat, type Value } from '../tensor/index.ts'
+import {
+  item,
+  linspace,
+  onesLike,
+  promoteFloat,
+  type TensorLike,
+  toFlat,
+  toVector,
+  type Value,
+} from '../tensor/index.ts'
 import { extrapolateToZero } from './_extrapolate.ts'
 
 /**
@@ -280,20 +289,16 @@ export interface FundamentalTheoremCheck {
  * fundamentalTheorem(cos, 0, [0.5, 1, 2]).maxError < 1e-7 // => true
  * ```
  */
-export function fundamentalTheorem(
-  f: RealFunction,
-  a: number,
-  xs: readonly number[],
-  h = 1e-4,
-): FundamentalTheoremCheck {
+export function fundamentalTheorem(f: RealFunction, a: number, xs: TensorLike, h = 1e-4): FundamentalTheoremCheck {
+  const xsFlat = toVector(xs, 'fundamentalTheorem')
   const F = (x: number): number => item(quad(f, a, x, { epsabs: 1e-13, epsrel: 1e-13 }).value)
-  const accumulated = xs.map(F)
-  const derivative = xs.map((x) => (F(x + h) - F(x - h)) / (2 * h))
-  const integrand = evalAt(f, xs)
+  const accumulated = xsFlat.map(F)
+  const derivative = xsFlat.map((x) => (F(x + h) - F(x - h)) / (2 * h))
+  const integrand = evalAt(f, xsFlat)
   let maxError = 0
-  for (let i = 0; i < xs.length; i++)
+  for (let i = 0; i < xsFlat.length; i++)
     maxError = Math.max(maxError, Math.abs((derivative[i] ?? 0) - (integrand[i] ?? 0)))
-  return { x: [...xs], accumulated, derivative, integrand, maxError }
+  return { x: [...xsFlat], accumulated, derivative, integrand, maxError }
 }
 
 /** A Taylor polynomial with the Lagrange bound on its error over an interval. */

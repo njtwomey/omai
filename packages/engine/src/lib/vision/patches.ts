@@ -18,7 +18,7 @@ import {
 import { checkOptions } from '../estimator/options.ts'
 import { type Graph, graph as makeGraph } from '../graph/index.ts'
 import { foldIn, type Key, randint } from '../random/index.ts'
-import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
+import { arange, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import { type Raster, rasterOf, valuesOf } from './_image.ts'
 import { PATCH_EXTRACTOR_PREDICT, type PatchExtractorPredictChannels } from './channels.ts'
 
@@ -334,7 +334,7 @@ export function imgToGraph(image: TensorLike, options: { readonly mask?: TensorL
     throw new OmaiError('shape', `${who}: the image is [H, W] or [X, Y, Z]`)
   const [nx = 0, ny = 0, nz = 1] = t.shape
   const total = nx * ny * nz
-  let kept: number[] = Array.from({ length: total }, (_, v) => v)
+  let kept: number[] = toFlat(arange(total))
   if (options.mask !== undefined) {
     const m = valuesOf(options.mask)
     if (m.data.length !== total)

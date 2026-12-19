@@ -39,6 +39,7 @@ import {
   take,
   tanh,
   toFlat,
+  toVector,
   type Value,
   where,
   zeros,
@@ -185,14 +186,15 @@ export function messagePassing(x: TensorLike, edgeIndex: TensorLike, options: Me
  * toArray(edgeSoftmax([0, 0, 3], [1, 1, 0], 2)) // => [0.5, 0.5, 1]
  * ```
  */
-export function edgeSoftmax(scores: TensorLike, target: readonly number[], numNodes: number): Value {
+export function edgeSoftmax(scores: TensorLike, target: TensorLike, numNodes: number): Value {
+  const targetFlat = toVector(target, 'edgeSoftmax')
   const s = fl(scores)
   const rest = s.shape.slice(1)
   const width = rest.reduce((a, b) => a * b, 1)
   // The per-node maximum is a constant shift (softmax is invariant to it), taken from the concrete scores.
   const values = toFlat(primalOf(s))
   const top = new Float64Array(numNodes * width).fill(Number.NEGATIVE_INFINITY)
-  for (const [e, t] of target.entries()) {
+  for (const [e, t] of targetFlat.entries()) {
     for (let k = 0; k < width; k++) top[t * width + k] = Math.max(top[t * width + k] ?? 0, values[e * width + k] ?? 0)
   }
   const shift = take(
@@ -201,11 +203,11 @@ export function edgeSoftmax(scores: TensorLike, target: readonly number[], numNo
       [numNodes, ...rest],
       'float64',
     ),
-    indexTensor(target),
+    indexTensor(targetFlat),
     0,
   )
   const e = exp(sub(s, shift))
-  const total = take(segmentSum(e, indexTensor(target), numNodes), indexTensor(target), 0)
+  const total = take(segmentSum(e, indexTensor(targetFlat), numNodes), indexTensor(targetFlat), 0)
   return div(e, total)
 }
 

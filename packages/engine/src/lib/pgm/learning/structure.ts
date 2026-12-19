@@ -6,6 +6,7 @@
 
 import { type Json, OmaiError } from '../../base/index.ts'
 import { dict, type OptionTable, optionTable } from '../../space/index.ts'
+import { arange, toFlat } from '../../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -320,7 +321,7 @@ function chowLiuSetup(
   const names = all.filter((v) => v !== cls)
   const d = code(data, all, options.states)
   const estimate = mutualInformationEstimators.make({ kind: options.estimator ?? 'plug-in' })
-  const rows = Array.from({ length: d.n }, (_, i) => i)
+  const rows = toFlat(arange(d.n))
   const groups =
     cls === undefined
       ? [rows]
@@ -913,6 +914,6 @@ export function mutualInformationOf(data: readonly DataRow[], x: string, y: stri
     d.codes[y] ?? new Int32Array(0),
     d.states[x]?.length ?? 1,
     d.states[y]?.length ?? 1,
-    Array.from({ length: d.n }, (_, i) => i),
+    toFlat(arange(d.n)),
   )
 }

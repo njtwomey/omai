@@ -4,6 +4,7 @@
  * policy implies.
  */
 
+import { type TensorLike, toVector } from '../tensor/index.ts'
 import { destination, type MoveOptions, neighbours, terrainOf, type World } from './world.ts'
 
 /**
@@ -31,10 +32,11 @@ import { destination, type MoveOptions, neighbours, terrainOf, type World } from
  */
 export function greedyPath(
   w: World,
-  values: ArrayLike<number>,
+  values: TensorLike,
   start: number,
   options: MoveOptions & { readonly maxSteps?: number; readonly skip?: (cell: number) => boolean } = {},
 ): number[] {
+  const valuesFlat = toVector(values, 'greedyPath')
   const goals = new Set(w.goals)
   const skip = options.skip ?? ((cell: number): boolean => terrainOf(w, cell).hazard)
   const out = [start]
@@ -42,7 +44,7 @@ export function greedyPath(
   for (let step = 0; step < (options.maxSteps ?? w.n) && !goals.has(cell); step++) {
     let best = cell
     for (const next of neighbours(w, cell, options))
-      if (!skip(next) && (values[next] ?? -Infinity) > (values[best] ?? -Infinity)) best = next
+      if (!skip(next) && (valuesFlat[next] ?? -Infinity) > (valuesFlat[best] ?? -Infinity)) best = next
     if (best === cell) break
     out.push(best)
     cell = best

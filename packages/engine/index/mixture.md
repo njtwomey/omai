@@ -18,8 +18,8 @@ Mixture models as traced `Algorithm`s: expectation-maximisation for a Gaussian m
 
 - algorithm `clusterThenLabelAlgorithm`: Gaussian EM on all rows, naming clusters by their labelled rows each step. `src/lib/mixture/cluster-then-label.ts:305` `omai-engine/mixture`
 - algorithm `dpMixtureAlgorithm`: Collapsed Gibbs sampler of a Dirichlet process Gaussian mixture. `src/lib/mixture/bayesian.ts:316` `omai-engine/mixture`
-- algorithm `gaussianEmAlgorithm`: Gaussian mixture by EM, stepwise; no estimator wraps it. `src/lib/mixture/gaussian.ts:214` `omai-engine/mixture`
+- algorithm `gaussianEmAlgorithm`: Gaussian mixture by EM, stepwise; no estimator wraps it. `src/lib/mixture/gaussian.ts:217` `omai-engine/mixture`
 - algorithm `mixtureDiscriminantAlgorithm`: Mixture discriminant analysis by EM, one round per step. `src/lib/mixture/discriminant.ts:135` `omai-engine/mixture`
-- algorithm `mixtureOfExpertsAlgorithm`: EM for a mixture of linear experts. `src/lib/mixture/experts.ts:458` `omai-engine/mixture`
+- algorithm `mixtureOfExpertsAlgorithm`: EM for a mixture of linear experts. `src/lib/mixture/experts.ts:460` `omai-engine/mixture`
 - algorithm `semiSupervisedEmAlgorithm`: EM for a Gaussian mixture with some rows labelled. `src/lib/mixture/semi-supervised.ts:115` `omai-engine/mixture`
 - algorithm `variationalMixtureAlgorithm`: Variational Bayesian Gaussian mixture. `src/lib/mixture/variational.ts:335` `omai-engine/mixture`

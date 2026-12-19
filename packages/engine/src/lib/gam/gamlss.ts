@@ -30,6 +30,7 @@ import {
   type Tensor,
   type TensorLike,
   toFlat,
+  toVector,
   type Value,
 } from '../tensor/index.ts'
 import {
@@ -569,16 +570,17 @@ export function fitGamlss(
 export function quantileResiduals(
   model: ExtendedModel,
   fit: ExtendedFitResult,
-  y: ArrayLike<number>,
+  y: TensorLike,
   key: Key,
   options: { readonly discrete?: boolean } = {},
 ): Float64Array {
+  const yFlat = toVector(y, 'quantileResiduals')
   const family = model.family
   if (family?.distribution === undefined)
     throw new OmaiError('value', 'quantileResiduals: the family has no distribution')
-  const n = y.length
+  const n = yFlat.length
   const dist = family.distribution(fit.eta, fit.state.aux)
-  const yv = fromStorage(Float64Array.from(y), [n], 'float64')
+  const yv = fromStorage(Float64Array.from(yFlat), [n], 'float64')
   const upper = Array.from(toFlat(dist.cdf(yv)))
   let u = upper
   if (options.discrete === true) {
@@ -586,7 +588,7 @@ export function quantileResiduals(
       toFlat(
         dist.cdf(
           fromStorage(
-            Float64Array.from(y, (v) => v - 1),
+            Float64Array.from(yFlat, (v) => v - 1),
             [n],
             'float64',
           ),
@@ -623,9 +625,10 @@ export interface WormPlot {
  * wormPlot([0.5, -1, 0.2, 1.1, -0.3]).quantile.length // => 5
  * ```
  */
-export function wormPlot(residuals: ArrayLike<number>): WormPlot {
-  const n = residuals.length
-  const sorted = Float64Array.from(residuals).sort()
+export function wormPlot(residuals: TensorLike): WormPlot {
+  const residualsFlat = toVector(residuals, 'wormPlot')
+  const n = residualsFlat.length
+  const sorted = Float64Array.from(residualsFlat).sort()
   const quantile = new Float64Array(n)
   const deviation = new Float64Array(n)
   const band = new Float64Array(n)

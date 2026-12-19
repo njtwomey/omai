@@ -24,6 +24,7 @@ import {
   sub,
   sum,
   type TensorLike,
+  toVector,
   type Value,
   where,
   zeros,
@@ -54,15 +55,12 @@ export interface OnlineSoftmaxState {
  * onlineSoftmaxInit(3, 2).accumulator.shape // => [3, 2]
  * ```
  */
-export function onlineSoftmaxInit(
-  queries: number,
-  valueWidth: number,
-  batch: readonly number[] = [],
-): OnlineSoftmaxState {
+export function onlineSoftmaxInit(queries: number, valueWidth: number, batch: TensorLike = []): OnlineSoftmaxState {
+  const batchFlat = toVector(batch, 'onlineSoftmaxInit')
   return {
-    max: full([...batch, queries], Number.NEGATIVE_INFINITY),
-    normaliser: zeros([...batch, queries]),
-    accumulator: zeros([...batch, queries, valueWidth]),
+    max: full([...batchFlat, queries], Number.NEGATIVE_INFINITY),
+    normaliser: zeros([...batchFlat, queries]),
+    accumulator: zeros([...batchFlat, queries, valueWidth]),
   }
 }
 

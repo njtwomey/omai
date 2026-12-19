@@ -18,6 +18,7 @@ import {
   sin,
   type TensorLike,
   toFlat,
+  toVector,
   type Value,
   zerosLike,
 } from '../tensor/index.ts'
@@ -56,11 +57,12 @@ export function sequenceTerms(a: Sequence, count: number, start = 0): number[] {
  * partialSums([1, 0.5, 0.25, 0.125]) // => [1, 1.5, 1.75, 1.875]
  * ```
  */
-export function partialSums(terms: readonly number[]): number[] {
+export function partialSums(terms: TensorLike): number[] {
+  const termsFlat = toVector(terms, 'partialSums')
   const out: number[] = []
   let s = 0
   let c = 0
-  for (const t of terms) {
+  for (const t of termsFlat) {
     const y = t - c
     const next = s + y
     c = next - s - y
@@ -524,13 +526,15 @@ function fourierValues(coefficients: FourierCoefficients, xs: readonly number[],
  * rationalSeries([0, 1], [1, -1, -1], 8) // => [0, 1, 1, 2, 3, 5, 8, 13]
  * ```
  */
-export function rationalSeries(numerator: readonly number[], denominator: readonly number[], n: number): number[] {
-  const q0 = denominator[0] ?? 0
+export function rationalSeries(numerator: TensorLike, denominator: TensorLike, n: number): number[] {
+  const denominatorFlat = toVector(denominator, 'rationalSeries')
+  const numeratorFlat = toVector(numerator, 'rationalSeries')
+  const q0 = denominatorFlat[0] ?? 0
   if (q0 === 0) throw new OmaiError('value', 'rationalSeries: the denominator must not vanish at 0')
   const c: number[] = []
   for (let k = 0; k < n; k++) {
-    let s = numerator[k] ?? 0
-    for (let j = 1; j <= Math.min(k, denominator.length - 1); j++) s -= (denominator[j] ?? 0) * (c[k - j] ?? 0)
+    let s = numeratorFlat[k] ?? 0
+    for (let j = 1; j <= Math.min(k, denominatorFlat.length - 1); j++) s -= (denominatorFlat[j] ?? 0) * (c[k - j] ?? 0)
     c.push(s / q0)
   }
   return c
@@ -552,8 +556,10 @@ export function rationalSeries(numerator: readonly number[], denominator: readon
  * seriesProduct([1, 1, 1, 1], [1, 1, 1, 1], 4) // => [1, 2, 3, 4]
  * ```
  */
-export function seriesProduct(a: readonly number[], b: readonly number[], n?: number): number[] {
-  const full = toFlat(polymul(a, b))
+export function seriesProduct(a: TensorLike, b: TensorLike, n?: number): number[] {
+  const bFlat = toVector(b, 'seriesProduct')
+  const aFlat = toVector(a, 'seriesProduct')
+  const full = toFlat(polymul(aFlat, bFlat))
   return full.slice(0, n ?? full.length)
 }
 
@@ -572,12 +578,14 @@ export function seriesProduct(a: readonly number[], b: readonly number[], n?: nu
  * linearRecurrence([1, 1], [2, 1], 6) // => [2, 1, 3, 4, 7, 11]
  * ```
  */
-export function linearRecurrence(coefficients: readonly number[], initial: readonly number[], n: number): number[] {
-  const d = coefficients.length
-  if (initial.length !== d) throw new OmaiError('value', 'linearRecurrence: give one initial term per coefficient')
-  const out = initial.slice(0, n)
+export function linearRecurrence(coefficients: TensorLike, initial: TensorLike, n: number): number[] {
+  const initialFlat = toVector(initial, 'linearRecurrence')
+  const coefficientsFlat = toVector(coefficients, 'linearRecurrence')
+  const d = coefficientsFlat.length
+  if (initialFlat.length !== d) throw new OmaiError('value', 'linearRecurrence: give one initial term per coefficient')
+  const out = initialFlat.slice(0, n)
   for (let k = d; k < n; k++) {
-    out.push(kahanSum(coefficients.map((c, j) => c * (out[k - 1 - j] ?? 0))))
+    out.push(kahanSum(coefficientsFlat.map((c, j) => c * (out[k - 1 - j] ?? 0))))
   }
   return out
 }
@@ -597,10 +605,12 @@ export function linearRecurrence(coefficients: readonly number[], initial: reado
  * ```
  */
 export function recurrenceGeneratingFunction(
-  coefficients: readonly number[],
-  initial: readonly number[],
+  coefficients: TensorLike,
+  initial: TensorLike,
 ): { readonly numerator: number[]; readonly denominator: number[] } {
-  const denominator = [1, ...coefficients.map((c) => -c)]
-  const numerator = seriesProduct(denominator, initial, initial.length)
+  const initialFlat = toVector(initial, 'recurrenceGeneratingFunction')
+  const coefficientsFlat = toVector(coefficients, 'recurrenceGeneratingFunction')
+  const denominator = [1, ...coefficientsFlat.map((c) => -c)]
+  const numerator = seriesProduct(denominator, initialFlat, initialFlat.length)
   return { numerator, denominator }
 }

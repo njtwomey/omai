@@ -40,6 +40,7 @@ import {
   type Tensor,
   toFlat,
   type Value,
+  zeros,
 } from '../tensor/index.ts'
 import { AIR_PASSENGERS_COLUMNS, AIR_PASSENGERS_SHA256 } from './_data/air-passengers.data.ts'
 import { COAL_COLUMNS, COAL_SHA256 } from './_data/coal.data.ts'
@@ -49,7 +50,7 @@ import { column, stamp, vector } from './_util.ts'
 
 /** The psi weights of the MA(infinity) form of an ARMA process: `x_t = sum_j psi_j e_{t-j}`. */
 function psiWeights(ar: readonly number[], ma: readonly number[], count: number): number[] {
-  const psi = new Array<number>(count).fill(0)
+  const psi = toFlat(zeros([count]))
   psi[0] = 1
   for (let j = 1; j < count; j++) {
     let s = ma[j - 1] ?? 0
@@ -410,7 +411,7 @@ export function subsampleSeries(data: TimeSeriesData, key: Key, fraction = 0.5):
   const n = data.times.shape[0] ?? 0
   const m = Math.max(1, Math.round(fraction * n))
   const u = uniform(key, [n]).data
-  const keep = Array.from({ length: n }, (_, i) => i)
+  const keep = toFlat(arange(n))
     .sort((a, b) => (u[a] ?? 0) - (u[b] ?? 0))
     .slice(0, m)
     .sort((a, b) => a - b)
@@ -530,7 +531,7 @@ export function coalMiningDisasters(): EventData {
  * ```
  */
 export function coalMiningCounts(): TimeSeriesData {
-  const counts = new Array<number>(112).fill(0)
+  const counts = toFlat(zeros([112]))
   for (const d of COAL_COLUMNS['date'] as readonly number[]) {
     const y = Math.floor(d) - 1851
     if (y >= 0 && y < 112) counts[y] = (counts[y] ?? 0) + 1

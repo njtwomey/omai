@@ -9,6 +9,7 @@ import { foldIn, Generator, type Key, uniform } from '../random/index.ts'
 import type { Env, EnvDefinition } from '../rl/index.ts'
 import { type Paint, rect, type Scene, type SceneNode, scene } from '../scene/index.ts'
 import { bool, box, dict, discrete, real } from '../space/index.ts'
+import { type TensorLike, toVector } from '../tensor/index.ts'
 
 // MinAtar (Young and Tian 2019, github.com/kenjyoung/MinAtar): five Atari games reduced to a 10 x 10 grid with one
 // boolean channel per kind of object. The rules below follow MinAtar's game modules line by line; MinAtar draws its
@@ -99,10 +100,11 @@ function observation(cells: readonly [number, number, number][], nc: number): nu
  * minatarGrid(obs, 4)[9]?.[4] // => [true, false, false, false]
  * ```
  */
-export function minatarGrid(observation: readonly number[], channels: number): boolean[][][] {
+export function minatarGrid(observation: TensorLike, channels: number): boolean[][][] {
+  const observationFlat = toVector(observation, 'minatarGrid')
   return Array.from({ length: 10 }, (_, y) =>
     Array.from({ length: 10 }, (_, x) =>
-      Array.from({ length: channels }, (_, c) => (observation[(y * 10 + x) * channels + c] ?? 0) === 1),
+      Array.from({ length: channels }, (_, c) => (observationFlat[(y * 10 + x) * channels + c] ?? 0) === 1),
     ),
   )
 }

@@ -15,7 +15,7 @@ import { linprog } from '../optim/index.ts'
 import { foldIn, type Key, key as makeKey, permutation } from '../random/index.ts'
 import { dict, real } from '../space/index.ts'
 import { median } from '../stats/index.ts'
-import { primalOf, toFlat } from '../tensor/index.ts'
+import { arange, full, primalOf, type TensorLike, toFlat, toVector, zeros } from '../tensor/index.ts'
 import {
   type Algorithm,
   channelSchema,
@@ -149,7 +149,7 @@ function weiszfeldStep(points: Float64Array, n: number, dim: number, old: readon
       return s / sumInv
     })
   } else {
-    direction = new Array<number>(dim).fill(1)
+    direction = toFlat(full([dim], 1))
     quotientNorm = 1
   }
   const a = Math.max(0, 1 - atOld / quotientNorm)
@@ -194,7 +194,7 @@ export function theilSenAlgorithm(
   const total = combinationCount(n, subsetSize, maxSub)
   const solutions: Float64Array[] = []
   if (total <= maxSub) {
-    const idx = Array.from({ length: subsetSize }, (_, i) => i)
+    const idx = toFlat(arange(subsetSize))
     do solutions.push(subsetFit(design, idx, fitIntercept))
     while (nextCombination(idx, n))
   } else {
@@ -375,21 +375,22 @@ export type HuberState = {
  */
 export function huberObjective(
   design: Design,
-  coef: ArrayLike<number>,
+  coef: TensorLike,
   intercept: number,
   scale: number,
   epsilon: number,
   alpha: number,
 ): number {
+  const coefFlat = toVector(coef, 'huberObjective')
   const { n, d } = design.x
   let total = 0
   for (let i = 0; i < n; i++) {
-    const r = (design.y[i] ?? 0) - intercept - ddot(design.x.data.subarray(i * d, (i + 1) * d), coef)
+    const r = (design.y[i] ?? 0) - intercept - ddot(design.x.data.subarray(i * d, (i + 1) * d), coefFlat)
     const z = Math.abs(r) / scale
     const w = design.w[i] ?? 0
     total += w * (scale + (z <= epsilon ? (r * r) / scale : 2 * epsilon * Math.abs(r) - epsilon * epsilon * scale))
   }
-  return total + penaltyOf(alpha, ddot(coef, coef))
+  return total + penaltyOf(alpha, ddot(coefFlat, coefFlat))
 }
 
 /**
@@ -429,7 +430,7 @@ export function huberAlgorithm(design: Design, options: HuberOptions = {}): Algo
     config: { epsilon, alpha, fitIntercept, tol },
     schema: channelSchema(huberChannels),
     init: () => {
-      const coef = new Array<number>(d).fill(0)
+      const coef = toFlat(zeros([d]))
       return {
         coef,
         intercept: 0,

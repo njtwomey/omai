@@ -8,7 +8,7 @@
 
 import { LOG_SQRT_2PI, OmaiError } from '../base/index.ts'
 import { logNdtr } from '../numerics/special/index.ts'
-import { item, type TensorLike } from '../tensor/index.ts'
+import { item, type TensorLike, toVector } from '../tensor/index.ts'
 import { survivalSample } from './data.ts'
 
 /** The standard error distribution of the log time: normal (log-normal times), logistic or extreme value (Weibull times). */
@@ -57,15 +57,16 @@ const sigmoid = (z: number): number => (z >= 0 ? 1 / (1 + Math.exp(-z)) : Math.e
  * ```
  */
 export function aftLocationDerivatives(
-  location: ArrayLike<number>,
+  location: TensorLike,
   time: TensorLike,
   event?: TensorLike,
   options: AftLocationOptions = {},
 ): AftLocationDerivatives {
+  const locationFlat = toVector(location, 'aftLocationDerivatives')
   const sample = survivalSample(time, event, 'aftLocationDerivatives')
   const n = sample.n
-  if (location.length !== n)
-    throw new OmaiError('shape', `aftLocationDerivatives: ${location.length} locations for ${n} times`)
+  if (locationFlat.length !== n)
+    throw new OmaiError('shape', `aftLocationDerivatives: ${locationFlat.length} locations for ${n} times`)
   const sigma = options.scale ?? 1
   if (!(sigma > 0)) throw new OmaiError('value', `aftLocationDerivatives: scale must be positive, got ${sigma}`)
   const error = options.error ?? 'extreme'
@@ -75,7 +76,7 @@ export function aftLocationDerivatives(
   for (let i = 0; i < n; i++) {
     const t = sample.time[i] ?? 0
     if (!(t > 0)) throw new OmaiError('value', `aftLocationDerivatives: time ${i} must be positive, got ${t}`)
-    const z = (Math.log(t) - (location[i] ?? 0)) / sigma
+    const z = (Math.log(t) - (locationFlat[i] ?? 0)) / sigma
     const observed = sample.event[i] === 1
     // g = (log p)'(z) and its derivative for an event; the hazard h(z) and its derivative for a censoring.
     let value: number

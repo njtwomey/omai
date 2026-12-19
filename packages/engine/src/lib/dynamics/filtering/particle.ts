@@ -8,6 +8,7 @@ import { logSumExpOf, OmaiError } from '../../base/index.ts'
 import { resolveKey } from '../../context/index.ts'
 import { foldIn, type Key, uniform } from '../../random/index.ts'
 import {
+  arange,
   asTensor,
   primalOf,
   reshape,
@@ -15,6 +16,7 @@ import {
   type Tensor,
   type TensorLike,
   take,
+  toFlat,
   type Value,
 } from '../../tensor/index.ts'
 import {
@@ -308,7 +310,7 @@ function pfAlgorithm(
   if (auxiliary && model.predict === undefined)
     throw new OmaiError('value', 'auxiliaryParticleFilter: the model needs predict')
   const zAt = (t: number): Value => reshape(sliceAxis(Z, 0, t, t + 1), Z.shape.slice(1))
-  const identity = Array.from({ length: N }, (_, i) => i)
+  const identity = toFlat(arange(N))
   return {
     name,
     config: { particles: N, resampling: scheme, threshold, steps: T },

@@ -9,6 +9,7 @@ import { type Json, linspaceNumbers, OmaiError } from '../base/index.ts'
 import { type TableData, table } from '../data/index.ts'
 import { hypervolume } from '../optim/index.ts'
 import type { SpaceValue } from '../space/index.ts'
+import { type TensorLike, toVector } from '../tensor/index.ts'
 import { type Leaf, leafCoordinate, leavesOf, nativeOf } from './_leaves.ts'
 import {
   bestTrials,
@@ -346,10 +347,11 @@ export function paretoFrontData(study: Study): {
  * hypervolumeHistory(study, [3, 3]) // => [2, 3]
  * ```
  */
-export function hypervolumeHistory(study: Study, reference: readonly number[]): number[] {
-  if (reference.length !== study.directions.length)
+export function hypervolumeHistory(study: Study, reference: TensorLike): number[] {
+  const referenceFlat = toVector(reference, 'hypervolumeHistory')
+  if (referenceFlat.length !== study.directions.length)
     throw new OmaiError('shape', 'hypervolumeHistory: one reference coordinate per objective')
-  const ref = study.directions.map((d, j) => lossOf(d, reference[j] ?? 0))
+  const ref = study.directions.map((d, j) => lossOf(d, referenceFlat[j] ?? 0))
   const losses = lossMatrix(study, study.trials)
   const kept: number[][] = []
   return study.trials.map((t, i) => {

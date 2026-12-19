@@ -10,7 +10,7 @@
 import { meanOf, OmaiError, type TestResult } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
 import { categorical, foldIn, type Key, permutation, split, uniform } from '../random/index.ts'
-import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
+import { fromStorage, full, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -67,7 +67,7 @@ export function simpleRandomisation(k: Key, n: number, options: SimpleRandomisat
   if (!Number.isInteger(nArms) || nArms < 2) {
     throw new OmaiError('value', `simpleRandomisation: nArms must be an integer >= 2, got ${nArms}`)
   }
-  const probs = options.probabilities ?? new Array<number>(nArms).fill(1 / nArms)
+  const probs = options.probabilities ?? toFlat(full([nArms], 1 / nArms))
   if (probs.length !== nArms) {
     throw new OmaiError('shape', `simpleRandomisation: probabilities length ${probs.length} must equal nArms=${nArms}`)
   }
@@ -140,7 +140,7 @@ function buildBlockTemplate(options: PermutedBlockOptions, name: string): Int32A
   if (!Number.isInteger(nArms) || nArms < 2) {
     throw new OmaiError('value', `${name}: nArms must be an integer >= 2, got ${nArms}`)
   }
-  const ratios = options.ratios ?? new Array<number>(nArms).fill(1)
+  const ratios = options.ratios ?? toFlat(full([nArms], 1))
   if (ratios.length !== nArms) {
     throw new OmaiError('shape', `${name}: ratios length ${ratios.length} must equal nArms=${nArms}`)
   }

@@ -6,6 +6,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { type TensorLike, toVector } from '../tensor/index.ts'
 
 /** A learning-rate schedule: the rate at each step count (from 0). */
 export type LearningRateSchedule = (step: number) => number
@@ -72,8 +73,9 @@ export function stepDecay(init: number, stepSize: number, gamma = 0.1): Learning
  * multiStepDecay(1, [5, 8], 0.5)(8) // => 0.25
  * ```
  */
-export function multiStepDecay(init: number, milestones: readonly number[], gamma = 0.1): LearningRateSchedule {
-  return (t) => init * gamma ** milestones.filter((m) => t >= m).length
+export function multiStepDecay(init: number, milestones: TensorLike, gamma = 0.1): LearningRateSchedule {
+  const milestonesFlat = toVector(milestones, 'multiStepDecay')
+  return (t) => init * gamma ** milestonesFlat.filter((m) => t >= m).length
 }
 
 /** Optional parts of {@link exponentialDecay} (optax.exponential_decay). */
@@ -460,11 +462,13 @@ export function warmupConstant(start: number, peak: number, warmupSteps: number)
  * piecewiseConstant([10, 20], [1, 0.1, 0.01])(15) // => 0.1
  * ```
  */
-export function piecewiseConstant(boundaries: readonly number[], values: readonly number[]): LearningRateSchedule {
+export function piecewiseConstant(boundaries: TensorLike, values: TensorLike): LearningRateSchedule {
+  const valuesFlat = toVector(values, 'piecewiseConstant')
+  const boundariesFlat = toVector(boundaries, 'piecewiseConstant')
   return (t) => {
     let i = 0
-    while (i < boundaries.length && t >= (boundaries[i] ?? Infinity)) i += 1
-    return values[i] ?? values[values.length - 1] ?? 0
+    while (i < boundariesFlat.length && t >= (boundariesFlat[i] ?? Infinity)) i += 1
+    return valuesFlat[i] ?? valuesFlat[valuesFlat.length - 1] ?? 0
   }
 }
 
@@ -520,14 +524,15 @@ export function piecewiseInterpolate(
  */
 export function joinSchedules(
   schedules: readonly LearningRateSchedule[],
-  boundaries: readonly number[],
+  boundaries: TensorLike,
 ): LearningRateSchedule {
-  if (schedules.length !== boundaries.length + 1)
+  const boundariesFlat = toVector(boundaries, 'joinSchedules')
+  if (schedules.length !== boundariesFlat.length + 1)
     throw new OmaiError('value', 'joinSchedules needs one more schedule than boundaries')
   return (t) => {
     let i = 0
-    while (i < boundaries.length && t >= (boundaries[i] ?? Infinity)) i += 1
-    const offset = i === 0 ? 0 : (boundaries[i - 1] ?? 0)
+    while (i < boundariesFlat.length && t >= (boundariesFlat[i] ?? Infinity)) i += 1
+    const offset = i === 0 ? 0 : (boundariesFlat[i - 1] ?? 0)
     return (schedules[i] as LearningRateSchedule)(t - offset)
   }
 }

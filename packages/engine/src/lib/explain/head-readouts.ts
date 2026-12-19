@@ -5,7 +5,7 @@
  * patterns of the later blocks, which is what circuit analysis and head ablations need to see.
  */
 import { OmaiError } from '../base/index.ts'
-import { reshape, sliceAxis, stack, type Value } from '../tensor/index.ts'
+import { reshape, sliceAxis, stack, type TensorLike, toVector, type Value } from '../tensor/index.ts'
 import type { ResidualModel, SiteHook } from './residual.ts'
 
 /** The attention of every head of every block on one prompt. */
@@ -44,12 +44,9 @@ export interface HeadReadoutOptions {
  * [r.weights.shape, r.valueNorms.shape] // => [[2, 2, 4, 4], [2, 2, 4]]
  * ```
  */
-export function headReadouts(
-  model: ResidualModel,
-  tokens: readonly number[],
-  options: HeadReadoutOptions = {},
-): HeadReadouts {
-  const run = model.run([tokens], options.hook, { readouts: true })
+export function headReadouts(model: ResidualModel, tokens: TensorLike, options: HeadReadoutOptions = {}): HeadReadouts {
+  const tokensFlat = toVector(tokens, 'headReadouts')
+  const run = model.run([tokensFlat], options.hook, { readouts: true })
   const layers = run.heads ?? []
   if (layers.length === 0) throw new OmaiError('value', 'headReadouts: the model has no attention heads')
   // Drop the batch axis of the single prompt.

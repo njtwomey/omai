@@ -14,7 +14,16 @@ import { dnrm2 } from '../numerics/linalg/index.ts'
 import { analyticObjective, type OptimiserShape, optimisers, type SmoothProblem } from '../optim/index.ts'
 import { foldIn, type Key, normal } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
-import { asTensor, primalOf, type TensorLike, toArray, toFlat, type Value } from '../tensor/index.ts'
+import {
+  asTensor,
+  primalOf,
+  type TensorLike,
+  toArray,
+  toFlat,
+  toMatrix,
+  toVector,
+  type Value,
+} from '../tensor/index.ts'
 import { type Algorithm, channelSchema, divergedIfNotFinite, type ObservationOf } from '../trace/index.ts'
 import { embeddingChain, embeddingVerbs } from './_chains.ts'
 import {
@@ -170,28 +179,30 @@ export function trimapTriplets(x: TensorLike, key: Key, options: TrimapTripletOp
  * ```
  */
 export function trimapLoss(
-  y: ArrayLike<number>,
+  y: TensorLike,
   k: number,
   triplets: readonly Triplet[],
-  weights: readonly number[],
+  weights: TensorLike,
 ): { readonly loss: number; readonly grad: Float64Array; readonly violations: number } {
-  const grad = new Float64Array(y.length)
+  const weightsFlat = toVector(weights, 'trimapLoss')
+  const yFlat = toVector(y, 'trimapLoss')
+  const grad = new Float64Array(yFlat.length)
   let loss = 0
   let violations = 0
   for (const [t, [i, j, o]] of triplets.entries()) {
     let dij = 1
     let dik = 1
     for (let q = 0; q < k; q++) {
-      dij += ((y[i * k + q] ?? 0) - (y[j * k + q] ?? 0)) ** 2
-      dik += ((y[i * k + q] ?? 0) - (y[o * k + q] ?? 0)) ** 2
+      dij += ((yFlat[i * k + q] ?? 0) - (yFlat[j * k + q] ?? 0)) ** 2
+      dik += ((yFlat[i * k + q] ?? 0) - (yFlat[o * k + q] ?? 0)) ** 2
     }
-    const w = weights[t] ?? 0
+    const w = weightsFlat[t] ?? 0
     if (dij > dik) violations++
     loss += (w * dij) / (dij + dik)
     const c = (2 * w) / (dij + dik) ** 2
     for (let q = 0; q < k; q++) {
-      const yij = (y[i * k + q] ?? 0) - (y[j * k + q] ?? 0)
-      const yik = (y[i * k + q] ?? 0) - (y[o * k + q] ?? 0)
+      const yij = (yFlat[i * k + q] ?? 0) - (yFlat[j * k + q] ?? 0)
+      const yik = (yFlat[i * k + q] ?? 0) - (yFlat[o * k + q] ?? 0)
       grad[i * k + q] = (grad[i * k + q] ?? 0) + c * (dik * yij - dij * yik)
       grad[j * k + q] = (grad[j * k + q] ?? 0) - c * dik * yij
       grad[o * k + q] = (grad[o * k + q] ?? 0) + c * dij * yik
@@ -214,18 +225,16 @@ export function trimapLoss(
  * trimapProblem([[0, 1, 2]], [1], [[0], [1], [3]]).x0 // => [0, 1, 3]
  * ```
  */
-export function trimapProblem(
-  triplets: readonly Triplet[],
-  weights: readonly number[],
-  y0: readonly (readonly number[])[],
-): SmoothProblem {
-  const k = y0[0]?.length ?? 0
+export function trimapProblem(triplets: readonly Triplet[], weights: TensorLike, y0: TensorLike): SmoothProblem {
+  const y0Rows = toMatrix(y0, 'trimapProblem')
+  const weightsFlat = toVector(weights, 'trimapProblem')
+  const k = y0Rows[0]?.length ?? 0
   return {
     objective: analyticObjective({
-      value: (y) => trimapLoss(y, k, triplets, weights).loss,
-      gradient: (y) => trimapLoss(y, k, triplets, weights).grad,
+      value: (y) => trimapLoss(y, k, triplets, weightsFlat).loss,
+      gradient: (y) => trimapLoss(y, k, triplets, weightsFlat).grad,
     }),
-    x0: y0.flat(),
+    x0: y0Rows.flat(),
   }
 }
 
@@ -284,12 +293,14 @@ export interface TrimapOptions {
  */
 export function trimapAlgorithm(
   triplets: readonly Triplet[],
-  weights: readonly number[],
-  init: readonly (readonly number[])[],
+  weights: TensorLike,
+  init: TensorLike,
   options: TrimapOptions = {},
 ): Algorithm<TrimapState, keyof TrimapChannels> {
-  const n = init.length
-  const k = init[0]?.length ?? 0
+  const initRows = toMatrix(init, 'trimapAlgorithm')
+  const weightsFlat = toVector(weights, 'trimapAlgorithm')
+  const n = initRows.length
+  const k = initRows[0]?.length ?? 0
   const nIters = options.nIters ?? 400
   const switchIter = options.switchIter ?? 150
   const slot = options.optimiser
@@ -297,9 +308,9 @@ export function trimapAlgorithm(
     (options.learningRate ?? (slot === undefined ? 1000 : 0.1)) *
     (slot === undefined ? n / Math.max(1, triplets.length) : 1)
   const optimiser = slot?.(lr0)
-  const zeros = (): number[][] => init.map((r) => r.map(() => 0))
+  const zeros = (): number[][] => initRows.map((r) => r.map(() => 0))
   const evaluate = (y: number[][]): { loss: number; grad: number[]; gradNorm: number; violations: number } => {
-    const r = trimapLoss(y.flat(), k, triplets, weights)
+    const r = trimapLoss(y.flat(), k, triplets, weightsFlat)
     return { loss: r.loss, grad: Array.from(r.grad), gradNorm: dnrm2(r.grad), violations: r.violations }
   }
   return {
@@ -313,13 +324,13 @@ export function trimapAlgorithm(
     },
     schema: channelSchema(trimapChannels),
     init: () => {
-      const y = init.map((r) => [...r])
+      const y = initRows.map((r) => [...r])
       return {
         y,
         vel: zeros(),
-        gain: init.map((r) => r.map(() => 1)),
+        gain: initRows.map((r) => r.map(() => 1)),
         lr: lr0,
-        opt: optimiser?.init(asTensor(Float64Array.from(init.flat()))),
+        opt: optimiser?.init(asTensor(Float64Array.from(initRows.flat()))),
         ...evaluate(y),
       }
     },

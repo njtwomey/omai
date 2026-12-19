@@ -30,7 +30,7 @@ import { linalg } from '../numerics/index.ts'
 import { foldIn, type Key, permutation } from '../random/index.ts'
 import { bool, choice, dict, int } from '../space/index.ts'
 import { empiricalCovariance } from '../stats/index.ts'
-import { asTensor, item, type TensorLike, toArray } from '../tensor/index.ts'
+import { asTensor, item, type TensorLike, toArray, toMatrix } from '../tensor/index.ts'
 import {
   type Algorithm,
   channelSchema,
@@ -180,16 +180,13 @@ export function gaussianLogLikelihood(
  * graphicalLassoEbic([[1, 0], [0, 1]], [[1, 0], [0, 1]], 100, 0) // => 567.575413281869
  * ```
  */
-export function graphicalLassoEbic(
-  s: readonly (readonly number[])[],
-  precision: readonly (readonly number[])[],
-  n: number,
-  gamma = 0.5,
-): number {
-  const p = s.length
+export function graphicalLassoEbic(s: TensorLike, precision: TensorLike, n: number, gamma = 0.5): number {
+  const precisionRows = toMatrix(precision, 'graphicalLassoEbic')
+  const sRows = toMatrix(s, 'graphicalLassoEbic')
+  const p = sRows.length
   let edges = 0
-  for (let a = 0; a < p; a++) for (let b = a + 1; b < p; b++) if (Math.abs(precision[a]?.[b] ?? 0) > 1e-10) edges++
-  return -2 * n * gaussianLogLikelihood(s, precision) + edges * (Math.log(n) + 4 * gamma * Math.log(p))
+  for (let a = 0; a < p; a++) for (let b = a + 1; b < p; b++) if (Math.abs(precisionRows[a]?.[b] ?? 0) > 1e-10) edges++
+  return -2 * n * gaussianLogLikelihood(sRows, precisionRows) + edges * (Math.log(n) + 4 * gamma * Math.log(p))
 }
 
 function covarianceOfRows(rows: readonly (readonly number[])[], assumeCentered = false): number[][] {

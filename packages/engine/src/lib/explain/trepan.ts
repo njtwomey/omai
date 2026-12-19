@@ -21,6 +21,7 @@ import {
   asTensor,
   concat,
   fromStorage,
+  full,
   item,
   ones,
   type Tensor,
@@ -363,7 +364,7 @@ export function trepanAlgorithm(
     config: { inputModel: kind, sMin, maxInternalNodes: maxInternal, epsilon, delta },
     init: () => {
       const labels = oracleLabels(predict, x)
-      const infinite = Array.from({ length: d }, () => Number.POSITIVE_INFINITY)
+      const infinite = toFlat(full([d], Number.POSITIVE_INFINITY))
       const root = grow(
         0,
         infinite.map((v) => -v),

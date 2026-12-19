@@ -7,6 +7,7 @@
  */
 
 import { type Json, maxOf, minOf, OmaiError } from '../base/index.ts'
+import { type TensorLike, toVector } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -528,24 +529,22 @@ export type Defuzzifier = 'centroid' | 'bisector' | 'mom' | 'som' | 'lom'
  * defuzzify([0, 1, 2, 3, 4], [0, 0.5, 1, 0.5, 0], 'centroid') // => 2
  * ```
  */
-export function defuzzify(
-  universe: readonly number[],
-  membership: readonly number[],
-  method: Defuzzifier = 'centroid',
-): number {
-  const n = universe.length
-  const mid = ((universe[0] ?? 0) + (universe[n - 1] ?? 0)) / 2
-  const total = membership.reduce((s, v) => s + v, 0)
+export function defuzzify(universe: TensorLike, membership: TensorLike, method: Defuzzifier = 'centroid'): number {
+  const membershipFlat = toVector(membership, 'defuzzify')
+  const universeFlat = toVector(universe, 'defuzzify')
+  const n = universeFlat.length
+  const mid = ((universeFlat[0] ?? 0) + (universeFlat[n - 1] ?? 0)) / 2
+  const total = membershipFlat.reduce((s, v) => s + v, 0)
   if (total === 0) return mid
   if (method === 'centroid') {
     // The centre of area of the piecewise-linear curve through the samples, exactly (as scikit-fuzzy computes it).
     let moment = 0
     let area = 0
     for (let i = 0; i + 1 < n; i++) {
-      const x1 = universe[i] as number
-      const dx = (universe[i + 1] as number) - x1
-      const y1 = membership[i] ?? 0
-      const y2 = membership[i + 1] ?? 0
+      const x1 = universeFlat[i] as number
+      const dx = (universeFlat[i + 1] as number) - x1
+      const y1 = membershipFlat[i] ?? 0
+      const y2 = membershipFlat[i + 1] ?? 0
       area += (dx * (y1 + y2)) / 2
       moment += dx * (x1 * y1 + (x1 * (y2 - y1)) / 2 + (dx * y1) / 2 + (dx * (y2 - y1)) / 3)
     }
@@ -554,13 +553,13 @@ export function defuzzify(
   if (method === 'bisector') {
     let acc = 0
     for (let i = 0; i < n; i++) {
-      acc += membership[i] ?? 0
-      if (acc >= total / 2) return universe[i] as number
+      acc += membershipFlat[i] ?? 0
+      if (acc >= total / 2) return universeFlat[i] as number
     }
     return mid
   }
-  const top = maxOf(membership)
-  const at = universe.filter((_, i) => Math.abs((membership[i] ?? 0) - top) < 1e-12)
+  const top = maxOf(membershipFlat)
+  const at = universeFlat.filter((_, i) => Math.abs((membershipFlat[i] ?? 0) - top) < 1e-12)
   return method === 'som'
     ? (at[0] as number)
     : method === 'lom'

@@ -8,7 +8,7 @@
 import { OmaiError } from '../../base/index.ts'
 import { integerOption } from '../../estimator/validation.ts'
 import { foldIn, type Key, key as makeKey, permutation } from '../../random/index.ts'
-import { toFlat } from '../../tensor/index.ts'
+import { arange, type TensorLike, toFlat, toVector } from '../../tensor/index.ts'
 
 /** What a splitter partitions: the number of samples and, when it needs them, labels, groups or coordinates. */
 export interface SplitInput {
@@ -385,7 +385,7 @@ export function leaveOneOut(): Splitter {
 /** All k-subsets of 0..n-1 in lexicographic order (itertools.combinations), capped. */
 function combinations(n: number, k: number, cap: number, who: string): number[][] {
   const out: number[][] = []
-  const c = Array.from({ length: k }, (_, i) => i)
+  const c = toFlat(arange(k))
   if (k > n) return out
   for (;;) {
     out.push([...c])
@@ -490,21 +490,22 @@ export function leavePGroupsOut(p: number, name = 'leave-p-groups-out'): Splitte
  * splitIndices(predefinedSplit([0, 1, -1, 1]), { n: 4 }).map((f) => Array.from(f.test)) // => [[0], [1, 3]]
  * ```
  */
-export function predefinedSplit(testFold: readonly number[]): Splitter {
-  const folds = Array.from(new Set(testFold.filter((f) => f !== -1))).sort((a, b) => a - b)
+export function predefinedSplit(testFold: TensorLike): Splitter {
+  const testFoldFlat = toVector(testFold, 'predefinedSplit')
+  const folds = Array.from(new Set(testFoldFlat.filter((f) => f !== -1))).sort((a, b) => a - b)
   return {
     name: 'predefined-split',
     randomised: false,
-    partition: !testFold.includes(-1),
+    partition: !testFoldFlat.includes(-1),
     nSplits: () => folds.length,
     split: (input) => {
-      if (input.n !== testFold.length) {
-        throw new OmaiError('shape', `predefinedSplit: ${testFold.length} fold ids for ${input.n} samples`)
+      if (input.n !== testFoldFlat.length) {
+        throw new OmaiError('shape', `predefinedSplit: ${testFoldFlat.length} fold ids for ${input.n} samples`)
       }
       return folds.map((f) =>
         complementFold(
           input.n,
-          testFold.flatMap((t, i) => (t === f ? [i] : [])),
+          testFoldFlat.flatMap((t, i) => (t === f ? [i] : [])),
         ),
       )
     },

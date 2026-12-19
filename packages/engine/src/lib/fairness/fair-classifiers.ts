@@ -29,7 +29,10 @@ import {
   sub,
   sum,
   type Tensor,
+  type TensorLike,
   toFlat,
+  toMatrix,
+  toVector,
   type Value,
 } from '../tensor/index.ts'
 import {
@@ -91,8 +94,9 @@ export interface LinearClassifier {
  * linearProbabilities({ intercept: 0, weights: [1] }, [[0]]) // => [0.5]
  * ```
  */
-export function linearProbabilities(model: LinearClassifier, x: readonly (readonly number[])[]): number[] {
-  return x.map(
+export function linearProbabilities(model: LinearClassifier, x: TensorLike): number[] {
+  const xRows = toMatrix(x, 'linearProbabilities')
+  return xRows.map(
     (row) => 1 / (1 + Math.exp(-(model.intercept + row.reduce((s, v, j) => s + v * (model.weights[j] ?? 0), 0)))),
   )
 }
@@ -137,20 +141,22 @@ export interface PrejudiceRemover {
  * ```
  */
 export function prejudiceRemover(
-  x: readonly (readonly number[])[],
+  x: TensorLike,
   labels: readonly number[],
-  groups: readonly number[],
+  groups: TensorLike,
   options: PrejudiceRemoverOptions & TraceTarget = {},
 ): PrejudiceRemover {
-  const { t: X, n, d } = design('prejudiceRemover', x)
-  if (labels.length !== n || groups.length !== n)
+  const groupsFlat = toVector(groups, 'prejudiceRemover')
+  const xRows = toMatrix(x, 'prejudiceRemover')
+  const { t: X, n, d } = design('prejudiceRemover', xRows)
+  if (labels.length !== n || groupsFlat.length !== n)
     throw new OmaiError('shape', 'prejudiceRemover: one label and group per row')
-  const k = maxOf(groups) + 1
+  const k = maxOf(groupsFlat) + 1
   const eta = options.eta ?? 1
   const l2 = options.l2 ?? 1e-2
   const onehot = new Float64Array(n * k)
   const counts = new Array<number>(k).fill(0)
-  for (const [i, g] of groups.entries()) {
+  for (const [i, g] of groupsFlat.entries()) {
     onehot[i * k + g] = 1
     counts[g] = (counts[g] ?? 0) + 1
   }
@@ -298,13 +304,15 @@ export const adversarialDebiasingChannels: ChannelTable<AdversarialDebiasingChan
  * ```
  */
 export function adversarialDebiasingAlgorithm(
-  x: readonly (readonly number[])[],
+  x: TensorLike,
   labels: readonly number[],
-  groups: readonly number[],
+  groups: TensorLike,
   options: AdversarialDebiasingOptions = {},
 ): Algorithm<AdversarialDebiasingState, keyof AdversarialDebiasingChannels> {
-  const { t: X, n, d } = design('adversarialDebiasing', x)
-  if (labels.length !== n || groups.length !== n)
+  const groupsFlat = toVector(groups, 'adversarialDebiasingAlgorithm')
+  const xRows = toMatrix(x, 'adversarialDebiasingAlgorithm')
+  const { t: X, n, d } = design('adversarialDebiasing', xRows)
+  if (labels.length !== n || groupsFlat.length !== n)
     throw new OmaiError('shape', 'adversarialDebiasing: one label and group per row')
   const eo = options.constraint === 'equalisedOdds'
   const alpha = options.adversaryWeight ?? 1
@@ -313,7 +321,7 @@ export function adversarialDebiasingAlgorithm(
   const inner = options.adversarySteps ?? 5
   const total = options.steps ?? 500
   const y = column(labels.map((v) => (v === 1 ? 1 : 0)))
-  const z = column(groups.map((g) => (g === 0 ? 0 : 1)))
+  const z = column(groupsFlat.map((g) => (g === 0 ? 0 : 1)))
   const yv = labels.map((v) => (v === 1 ? 1 : 0))
   const k = resolveKey(options, 'adversarialDebiasingAlgorithm')
   // The adversary's inputs: s = sigmoid((1 + |c|) logit), and for equalised odds s y and s (1 - y); then an intercept.
@@ -451,12 +459,14 @@ export function adversarialDebiasingAlgorithm(
  * ```
  */
 export function adversarialDebiasing(
-  x: readonly (readonly number[])[],
+  x: TensorLike,
   labels: readonly number[],
-  groups: readonly number[],
+  groups: TensorLike,
   options: AdversarialDebiasingOptions & TraceTarget = {},
 ): AdversarialDebiasing {
-  const { state } = runAlgorithm(adversarialDebiasingAlgorithm(x, labels, groups, options), {
+  const groupsFlat = toVector(groups, 'adversarialDebiasing')
+  const xRows = toMatrix(x, 'adversarialDebiasing')
+  const { state } = runAlgorithm(adversarialDebiasingAlgorithm(xRows, labels, groupsFlat, options), {
     maxSteps: Math.max(0, options.steps ?? 500),
     seed: 0,
     ...traceTarget(options),
@@ -509,16 +519,18 @@ export interface FairConstrainedLogistic {
  * ```
  */
 export function fairConstrainedLogistic(
-  x: readonly (readonly number[])[],
+  x: TensorLike,
   labels: readonly number[],
-  groups: readonly number[],
+  groups: TensorLike,
   options: FairConstrainedOptions & TraceTarget = {},
 ): FairConstrainedLogistic {
-  const { t: X, n, d } = design('fairConstrainedLogistic', x)
-  if (labels.length !== n || groups.length !== n)
+  const groupsFlat = toVector(groups, 'fairConstrainedLogistic')
+  const xRows = toMatrix(x, 'fairConstrainedLogistic')
+  const { t: X, n, d } = design('fairConstrainedLogistic', xRows)
+  if (labels.length !== n || groupsFlat.length !== n)
     throw new OmaiError('shape', 'fairConstrainedLogistic: one label and group per row')
   const y = column(labels.map((v) => (v === 1 ? 1 : 0)))
-  const zs = groups.map((g) => (g === 0 ? 0 : 1))
+  const zs = groupsFlat.map((g) => (g === 0 ? 0 : 1))
   const zbar = zs.reduce((s: number, v) => s + v, 0) / n
   const zc = fromStorage(
     Float64Array.from(zs, (v) => (v - zbar) / n),
@@ -590,24 +602,28 @@ export interface MetaFair {
  * ```
  */
 export function metaFairClassifier(
-  posteriors: readonly number[],
-  groups: readonly number[],
+  posteriors: TensorLike,
+  groups: TensorLike,
   options: MetaFairOptions & TraceTarget = {},
 ): MetaFair {
-  if (posteriors.length !== groups.length) throw new OmaiError('shape', 'metaFairClassifier: one group per row')
+  const groupsFlat = toVector(groups, 'metaFairClassifier')
+  const posteriorsFlat = toVector(posteriors, 'metaFairClassifier')
+  if (posteriorsFlat.length !== groupsFlat.length) throw new OmaiError('shape', 'metaFairClassifier: one group per row')
   const tau = options.tau ?? 0.8
   if (!(tau > 0 && tau <= 1)) throw new OmaiError('value', 'metaFairClassifier: tau is in (0, 1]')
-  const k = maxOf(groups) + 1
-  const n = posteriors.length
+  const k = maxOf(groupsFlat) + 1
+  const n = posteriorsFlat.length
   // Each group's posteriors, highest first, and the expected accuracy gain of selecting its top j: sum of (2 eta - 1).
-  const sorted = Array.from({ length: k }, (_, g) => posteriors.filter((_, i) => groups[i] === g).sort((a, b) => b - a))
+  const sorted = Array.from({ length: k }, (_, g) =>
+    posteriorsFlat.filter((_, i) => groupsFlat[i] === g).sort((a, b) => b - a),
+  )
   const gains = sorted.map((s) => {
     const out = [0]
     for (const p of s) out.push((out[out.length - 1] ?? 0) + 2 * p - 1)
     return out
   })
   const best = gains.map((gain) => gain.indexOf(maxOf(gain)))
-  const baseline = posteriors.reduce((s, p) => s + (1 - p), 0)
+  const baseline = posteriorsFlat.reduce((s, p) => s + (1 - p), 0)
   const steps = options.grid ?? 201
   const search = (): { choice: number[]; rate: number[]; accuracy: number[] } => {
     let choice: number[] = best
@@ -751,13 +767,15 @@ export const gerryFairChannels: ChannelTable<GerryFairChannels> = {
  * ```
  */
 export function gerryFairAlgorithm(
-  x: readonly (readonly number[])[],
-  protectedFeatures: readonly (readonly number[])[],
+  x: TensorLike,
+  protectedFeatures: TensorLike,
   labels: readonly number[],
   options: GerryFairOptions = {},
 ): Algorithm<GerryFairState, keyof GerryFairChannels> {
-  const n = x.length
-  if (protectedFeatures.length !== n || labels.length !== n)
+  const protectedFeaturesRows = toMatrix(protectedFeatures, 'gerryFairAlgorithm')
+  const xRows = toMatrix(x, 'gerryFairAlgorithm')
+  const n = xRows.length
+  if (protectedFeaturesRows.length !== n || labels.length !== n)
     throw new OmaiError('shape', 'gerryFairClassifier: one protected row and label per row')
   const rate = options.rate ?? 'falsePositive'
   const C = options.C ?? 10
@@ -767,7 +785,7 @@ export function gerryFairAlgorithm(
   const fp = rate === 'falsePositive'
   // The audited class: negatives for false positives, positives for false negatives.
   const audited = y.map((v) => (fp ? v === 0 : v === 1))
-  const designRows = x.map((row) => [1, ...row])
+  const designRows = xRows.map((row) => [1, ...row])
   const width = designRows[0]?.length ?? 1
   const fit = (target: readonly number[]): number[] =>
     toFlat(
@@ -809,10 +827,10 @@ export function gerryFairAlgorithm(
       const h = designRows.map((row) => (score(cost1, row) < score(cost0, row) ? 1 : 0))
       const predictions = s.decisions.map((p, i) => ((t - 1) / t) * p + (h[i] ?? 0) / t)
       const error = predictions.reduce((acc, p, i) => acc + Math.abs(p - (y[i] ?? 0)), 0) / n
-      const group = richSubgroupAudit(protectedFeatures, y, predictions, { rate })
+      const group = richSubgroupAudit(protectedFeaturesRows, y, predictions, { rate })
       // Charge the audited rows by their membership of the subgroup, against its weight among them.
       const m = audited.filter(Boolean).length
-      const inside = protectedFeatures.filter((_, i) => audited[i] === true && group.members[i] === 1).length
+      const inside = protectedFeaturesRows.filter((_, i) => audited[i] === true && group.members[i] === 1).length
       const weight = m === 0 ? 0 : inside / m
       const charge = group.weightedDisparity < gamma ? 0 : 1
       const next = y.map((_, i) => {
@@ -880,12 +898,14 @@ export function gerryFairAlgorithm(
  * ```
  */
 export function gerryFairClassifier(
-  x: readonly (readonly number[])[],
-  protectedFeatures: readonly (readonly number[])[],
+  x: TensorLike,
+  protectedFeatures: TensorLike,
   labels: readonly number[],
   options: GerryFairOptions & TraceTarget = {},
 ): GerryFair {
-  const { state } = runAlgorithm(gerryFairAlgorithm(x, protectedFeatures, labels, options), {
+  const protectedFeaturesRows = toMatrix(protectedFeatures, 'gerryFairClassifier')
+  const xRows = toMatrix(x, 'gerryFairClassifier')
+  const { state } = runAlgorithm(gerryFairAlgorithm(xRows, protectedFeaturesRows, labels, options), {
     maxSteps: Math.max(0, Math.ceil((options.iterations ?? 10) - 1)),
     seed: 0,
     ...traceTarget(options),

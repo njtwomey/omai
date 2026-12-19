@@ -11,7 +11,7 @@
 import { type Json, OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
 import { type Key, permutation } from '../random/index.ts'
-import { asTensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import { arange, asTensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -235,7 +235,7 @@ export function linearSvmDualCdAlgorithm(
       alpha: new Float64Array(p.n),
       w: new Float64Array(p.d),
       sweep: 0,
-      active: Array.from({ length: p.n }, (_, i) => i),
+      active: toFlat(arange(p.n)),
       maxViolation: Number.POSITIVE_INFINITY,
       minViolation: Number.NEGATIVE_INFINITY,
       shrinkMax: Number.POSITIVE_INFINITY,

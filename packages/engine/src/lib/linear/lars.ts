@@ -137,7 +137,7 @@ export function larsAlgorithm(design: Design, options: LarsOptions = {}): Algori
     for (let j = 0; j < d; j++) m = Math.max(m, sized(c[j] ?? 0))
     return m
   }
-  const zeroCoef = new Array<number>(d).fill(0)
+  const zeroCoef = toFlat(zeros([d]))
   return {
     name: `lars-${method}`,
     config: { method, alphaMin, maxFeatures, fitIntercept, positive },

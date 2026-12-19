@@ -6,6 +6,7 @@ import { bool, choice, dict, int, real } from 'omai-engine/space'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { ContingencyTable } from './ContingencyTable.tsx'
+import type { PlaybackController } from './controller.ts'
 import { Choice } from './controls/Choice.tsx'
 import { ColumnOrder, moveItem } from './controls/ColumnOrder.tsx'
 import { ControlLayout, ControlPanel, PanelArea } from './controls/ControlPanel.tsx'
@@ -31,7 +32,6 @@ import { Tex } from './MathView.tsx'
 import { Player } from './Player.tsx'
 import { StructureView } from './StructureView.tsx'
 import { ThresholdExplorer } from './ThresholdExplorer.tsx'
-import type { PlaybackController } from './usePlayback.ts'
 
 const noop = (): void => {}
 

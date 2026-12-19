@@ -10,6 +10,7 @@
  */
 
 import { OmaiError } from '../../base/index.ts'
+import { type TensorLike, toVector } from '../../tensor/index.ts'
 import type { ItemFeatures } from './crf.ts'
 
 /** What a graph CRF labels with: one label per node, as names or indices into the model's labels. */
@@ -263,8 +264,9 @@ export function graphParameters(model: GraphCrf): Float64Array {
  * Array.from(withGraphParameters(graphCrf(['a', 'b'], [], { bias: false }), [1, 2, 3, 4]).weights) // => [1, 2, 3, 4]
  * ```
  */
-export function withGraphParameters(model: GraphCrf, weights: ArrayLike<number>): GraphCrf {
-  if (weights.length !== model.layout.size)
+export function withGraphParameters(model: GraphCrf, weights: TensorLike): GraphCrf {
+  const weightsFlat = toVector(weights, 'withGraphParameters')
+  if (weightsFlat.length !== model.layout.size)
     throw new OmaiError('shape', `withGraphParameters: the weights need ${model.layout.size} entries`)
-  return { ...model, weights: Float64Array.from(weights) }
+  return { ...model, weights: Float64Array.from(weightsFlat) }
 }

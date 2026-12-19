@@ -37,6 +37,8 @@ import {
   type TensorLike,
   take,
   toFlat,
+  toMatrix,
+  toVector,
   transpose,
   type Value,
   zeros,
@@ -384,18 +386,20 @@ function staircase(front: readonly (readonly number[])[], reference: readonly [n
 export function expectedHypervolumeImprovement(
   means: TensorLike,
   stds: TensorLike,
-  front: readonly (readonly number[])[],
-  reference: readonly number[],
+  front: TensorLike,
+  reference: TensorLike,
 ): Value {
+  const referenceFlat = toVector(reference, 'expectedHypervolumeImprovement')
+  const frontRows = toMatrix(front, 'expectedHypervolumeImprovement')
   const mu = asTensor(means)
   const sd = asTensor(stds)
-  if (mu.shape.length !== 2 || mu.shape[1] !== 2 || sd.shape.join() !== mu.shape.join() || reference.length !== 2)
+  if (mu.shape.length !== 2 || mu.shape[1] !== 2 || sd.shape.join() !== mu.shape.join() || referenceFlat.length !== 2)
     throw new OmaiError(
       'shape',
       'expectedHypervolumeImprovement: predictions must be [n, 2] and the reference two values',
     )
-  const r: [number, number] = [reference[0] as number, reference[1] as number]
-  const points = staircase(front, r)
+  const r: [number, number] = [referenceFlat[0] as number, referenceFlat[1] as number]
+  const points = staircase(frontRows, r)
   const column = (x: Value, j: number): Value => sliceAxis(x, 1, j, j + 1)
   const mu1 = column(mu, 0)
   const mu2 = column(mu, 1)

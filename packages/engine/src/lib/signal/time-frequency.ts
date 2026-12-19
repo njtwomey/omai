@@ -100,7 +100,7 @@ function extend(rows: Value, e: number, type: StftBoundary): Value {
   const first = sliceAxis(rows, 1, 0, 1)
   const last = sliceAxis(rows, 1, n - 1, n)
   if (type === 'constant') {
-    const idx = indexTensor(new Array<number>(e).fill(0))
+    const idx = indexTensor(toFlat(zeros([e])))
     return concat([take(first, idx, 1), rows, take(last, idx, 1)], 1)
   }
   if (e >= n) throw new OmaiError('value', 'stft: the extension is longer than the signal')

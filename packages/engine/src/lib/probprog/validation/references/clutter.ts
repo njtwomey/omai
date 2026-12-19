@@ -4,7 +4,7 @@
  * atoms' pages draw: marginals as curves with their moments, and the probability that each switch is on.
  */
 
-import { add, arange, div, mul, toFlat, zeros } from '../../../tensor/index.ts'
+import { add, arange, div, mul, type TensorLike, toFlat, toVector, zeros } from '../../../tensor/index.ts'
 import { type ExactMarginal, weightedMarginal } from './marginal.ts'
 import { lg } from './special.ts'
 
@@ -49,9 +49,10 @@ const logGammaDensity = (t: number, shape: number, rate: number, constant: numbe
  * clutterPosterior([1.4, 1.6, 1.5, 1.3, 9, 1.5], priors, 8).clutterProbability.length // => 6
  * ```
  */
-export function clutterPosterior(y: readonly number[], priors: ClutterPriors, points = 20): ClutterPosterior {
-  const n = y.length
-  const median = [...y].sort((a, b) => a - b)[Math.floor(n / 2)] as number
+export function clutterPosterior(y: TensorLike, priors: ClutterPriors, points = 20): ClutterPosterior {
+  const yFlat = toVector(y, 'clutterPosterior')
+  const n = yFlat.length
+  const median = [...yFlat].sort((a, b) => a - b)[Math.floor(n / 2)] as number
   const span = (lo: number, hi: number, m: number): number[] =>
     toFlat(add(div(mul(add(arange(m), 0.5), hi - lo), m), lo))
   const centres = span(median - 1.2, median + 1.2, Math.round(points * 1.4))
@@ -65,7 +66,7 @@ export function clutterPosterior(y: readonly number[], priors: ClutterPriors, po
   const lbeta = lg(priors.weight.a + priors.weight.b) - lg(priors.weight.a) - lg(priors.weight.b)
   const half = 0.5 * Math.log(2 * Math.PI)
   // log N(y_i; 0, 1/tau) for each clutter precision.
-  const outLog = tOut.map((t) => y.map((v) => 0.5 * Math.log(t) - half - 0.5 * t * v * v))
+  const outLog = tOut.map((t) => yFlat.map((v) => 0.5 * Math.log(t) - half - 0.5 * t * v * v))
   const logw = weights.map(Math.log)
   const log1w = weights.map((w) => Math.log(1 - w))
   const na = centres.length
@@ -78,7 +79,7 @@ export function clutterPosterior(y: readonly number[], priors: ClutterPriors, po
     for (let b = 0; b < points; b++) {
       const t = tIn[b] as number
       for (let i = 0; i < n; i++)
-        inlier[i] = 0.5 * Math.log(t) - half - 0.5 * t * ((y[i] as number) - (centres[a] as number)) ** 2
+        inlier[i] = 0.5 * Math.log(t) - half - 0.5 * t * ((yFlat[i] as number) - (centres[a] as number)) ** 2
       const prior =
         -0.5 * ((centres[a] as number) / priors.centre) ** 2 +
         logGammaDensity(t, priors.inlier.shape, priors.inlier.rate, lgIn) +
@@ -130,7 +131,7 @@ export function clutterPosterior(y: readonly number[], priors: ClutterPriors, po
               (log1w[e] as number) +
               0.5 * Math.log(t) -
               half -
-              0.5 * t * ((y[i] as number) - (centres[a] as number)) ** 2
+              0.5 * t * ((yFlat[i] as number) - (centres[a] as number)) ** 2
             clutter[i] = (clutter[i] as number) + w / (1 + Math.exp(p - ((logw[e] as number) + (out[i] as number))))
           }
         }
@@ -179,12 +180,13 @@ export interface OutlierMixturePosterior {
  * ```
  */
 export function outlierMixturePosterior(
-  y: readonly number[],
+  y: TensorLike,
   priors: OutlierMixturePriors,
   points = 40,
 ): OutlierMixturePosterior {
-  const n = y.length
-  const median = [...y].sort((a, b) => a - b)[Math.floor(n / 2)] as number
+  const yFlat = toVector(y, 'outlierMixturePosterior')
+  const n = yFlat.length
+  const median = [...yFlat].sort((a, b) => a - b)[Math.floor(n / 2)] as number
   const span = (lo: number, hi: number): number[] =>
     toFlat(add(div(mul(add(arange(points), 0.5), hi - lo), points), lo))
   const centres = span(median - 1.2, median + 1.2)
@@ -202,8 +204,8 @@ export function outlierMixturePosterior(
   for (let a = 0; a < points; a++)
     for (let b = 0; b < points; b++) {
       const t = tau[b] as number
-      const inlier = y.map((v) => 0.5 * Math.log(t) - half - 0.5 * t * (v - (centres[a] as number)) ** 2)
-      const outlier = y.map(
+      const inlier = yFlat.map((v) => 0.5 * Math.log(t) - half - 0.5 * t * (v - (centres[a] as number)) ** 2)
+      const outlier = yFlat.map(
         (v) => 0.5 * Math.log(t) - lw - half - (0.5 * t * (v - (centres[a] as number)) ** 2) / priors.width ** 2,
       )
       const prior =

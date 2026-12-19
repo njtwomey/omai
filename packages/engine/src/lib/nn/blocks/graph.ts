@@ -26,6 +26,7 @@ import {
   take,
   tanh,
   toFlat,
+  toVector,
   type Value,
   zeros,
 } from '../../tensor/index.ts'
@@ -74,32 +75,28 @@ export interface RgcnOptions {
  * toArray(rgcnConv([[1], [2]], [[0], [1]], [1], { weight: [[[3]], [[5]]] })) // => [[0], [5]]
  * ```
  */
-export function rgcnConv(
-  x: TensorLike,
-  edgeIndex: TensorLike,
-  edgeType: readonly number[],
-  options: RgcnOptions,
-): Value {
+export function rgcnConv(x: TensorLike, edgeIndex: TensorLike, edgeType: TensorLike, options: RgcnOptions): Value {
+  const edgeTypeFlat = toVector(edgeType, 'rgcnConv')
   const h = asTensor(x)
   const n = h.shape[0] ?? 0
   const { source, target } = edgeList(edgeIndex)
-  if (edgeType.length !== source.length) throw new OmaiError('shape', 'rgcnConv: one edge type per edge')
+  if (edgeTypeFlat.length !== source.length) throw new OmaiError('shape', 'rgcnConv: one edge type per edge')
   const raw = asTensor(options.weight)
   const w = options.comp === undefined ? raw : einsum('rb,bio->rio', options.comp, raw)
   const [r, , out] = w.shape as [number, number, number]
-  if (edgeType.some((t) => !Number.isInteger(t) || t < 0 || t >= r))
+  if (edgeTypeFlat.some((t) => !Number.isInteger(t) || t < 0 || t >= r))
     throw new OmaiError('value', `rgcnConv: edge types must be in [0, ${r})`)
   // Every node through every relation's weight, then one gather: row (type * N + source).
   const transformed = reshape(einsum('ni,rio->rno', h, w), [r * n, out])
-  const messages = take(transformed, index(source.map((s, e) => (edgeType[e] as number) * n + s)), 0)
+  const messages = take(transformed, index(source.map((s, e) => (edgeTypeFlat[e] as number) * n + s)), 0)
   let weights: number[] = source.map(() => 1)
   if ((options.aggregate ?? 'mean') === 'mean') {
     const counts = new Map<number, number>()
     for (const [e, t] of target.entries()) {
-      const key = t * r + (edgeType[e] as number)
+      const key = t * r + (edgeTypeFlat[e] as number)
       counts.set(key, (counts.get(key) ?? 0) + 1)
     }
-    weights = target.map((t, e) => 1 / (counts.get(t * r + (edgeType[e] as number)) as number))
+    weights = target.map((t, e) => 1 / (counts.get(t * r + (edgeTypeFlat[e] as number)) as number))
   }
   const column = reshape(fromStorage(Float64Array.from(weights), [weights.length], 'float64'), [-1, 1])
   let y = aggregate(mul(messages, column), target, n, 'sum')

@@ -49,6 +49,7 @@ import {
   type Value,
   variance,
   where,
+  zeros,
 } from '../tensor/index.ts'
 
 /** How a code dimension's importance for a factor is read in {@link dciScores}. */
@@ -535,7 +536,7 @@ export function factorVaeScore(encoder: CodeEncoder, sampler: FactorSampler, opt
     return variances.indexOf(Math.min(...variances))
   })
   const half = Math.floor(votes / 2)
-  const counts = Array.from({ length: dimensions }, () => Array.from({ length: levels.length }, () => 0))
+  const counts = Array.from({ length: dimensions }, () => toFlat(zeros([levels.length])))
   for (let m = 0; m < half; m++) {
     const row = counts[winner[m] as number] as number[]
     row[factor[m] as number] = (row[factor[m] as number] ?? 0) + 1

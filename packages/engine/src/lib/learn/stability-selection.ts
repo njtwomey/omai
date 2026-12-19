@@ -12,7 +12,7 @@ import { resolveKey } from '../context/index.ts'
 import { matrixView, targetVector } from '../estimator/validation.ts'
 import { lassoCoordinateDescent } from '../optim/sparse.ts'
 import { type Key, subsample } from '../random/index.ts'
-import { fromStorage, type TensorLike, toFlat } from '../tensor/index.ts'
+import { fromStorage, type TensorLike, toFlat, zeros } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -168,7 +168,7 @@ export function lassoStabilityAlgorithm(
     name: 'lasso-stability-selection',
     config: { n, p, q, subsamples } as Json,
     schema: channelSchema(lassoStabilityChannels),
-    init: () => ({ t: 0, counts: new Array<number>(p).fill(0), sizes: [] }),
+    init: () => ({ t: 0, counts: toFlat(zeros([p])), sizes: [] }),
     step: (s, ctx) => {
       const rows = toFlat(subsample(ctx.key, n, half))
       const design = new Float64Array(half * p)
